@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::refusal::forms::ValueForm;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclarationId, DeclarationKind, DefinitionData, BodyExpressionId, BodyExpressionKind, Resolution};
+use crate::pom::{DeclarationId, DeclarationKind, DefinitionData, BodyExpressionId, BodyExpressionKind, PomResolution};
 
 use crate::types::analog::nature_rules::NatureRules;
 use super::CarrierTyping;
@@ -57,7 +57,7 @@ impl CarrierTyping<'_, '_> {
         let file = self.file_of_expression(place);
         match &node.kind {
             BodyExpressionKind::Parenthesized(inner) => self.written_target(*inner, what),
-            BodyExpressionKind::Index { .. } | BodyExpressionKind::Field { resolution: Resolution::Deferred(_) | Resolution::Unresolved, .. } => {
+            BodyExpressionKind::Index { .. } | BodyExpressionKind::Field { resolution: PomResolution::Deferred(_) | PomResolution::Unresolved, .. } => {
                 let target = self.projected_target(place, what)?;
                 self.state.result.expressions[place.index()] = Some(target.held.clone());
                 Some(target)
@@ -72,7 +72,7 @@ impl CarrierTyping<'_, '_> {
                 self.state.result.expressions[place.index()] = Some(target.held.clone());
                 Some(target)
             }
-            BodyExpressionKind::Field { resolution: Resolution::Declaration(item), .. } => {
+            BodyExpressionKind::Field { resolution: PomResolution::Declaration(item), .. } => {
                 // a field of a bundle read through a handle: the handle is read-only (§7 rule 13), `generics` B's rule
                 if matches!(&self.state.design.declaration_data(*item).kind, DeclarationKind::Field(field) if field.directory.is_some()) {
                     return None;
@@ -89,9 +89,9 @@ impl CarrierTyping<'_, '_> {
                 None
             }
             BodyExpressionKind::Path(path) => {
-                let res = self.state.design.path_node(*path).segments.last().map_or(Resolution::Unresolved, |s| s.resolution);
-                let Resolution::Declaration(decl) = res else {
-                    if matches!(res, Resolution::Builtin(_)) {
+                let res = self.state.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution);
+                let PomResolution::Declaration(decl) = res else {
+                    if matches!(res, PomResolution::Builtin(_)) {
                         self.coded(file, "E0222", node.span, format!("the target of a {what} is not a discrete carrier (§8.2.10)"), "not a carrier");
                     }
                     return None;
@@ -249,7 +249,7 @@ impl CarrierTyping<'_, '_> {
         }
         let node = self.state.design.expression_node(expr);
         if let BodyExpressionKind::Path(path) = &node.kind
-            && let Some(Resolution::Declaration(d)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution)
+            && let Some(PomResolution::Declaration(d)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution)
         {
             if self.state.result.carriers.contains_key(&d) {
                 out.insert(d);

@@ -22,15 +22,15 @@ use super::design::Design;
 use super::ids::DeclarationId;
 
 pub use attribute::ReflectedAttribute;
-pub use behavior::{Behavior, Reaction};
-pub use body::{Argument, Block, Commit, Contribution, ReflectedExpression, FieldBinding, ReflectedPattern, Path, SourceFile, ReflectedStatement, Type};
+pub use behavior::{Behavior, ReflectedReaction};
+pub use body::{ReflectedArgument, ReflectedBlock, ReflectedCommit, ReflectedContribution, ReflectedExpression, FieldBinding, ReflectedPattern, ReflectedPath, SourceFile, ReflectedStatement, ReflectedType};
 pub use crates::Crate;
 pub use handle::Reflect;
-pub use index::{Reference, Writer};
-pub use instance::Instance;
-pub use items::{Const, Enum, Field, FnParam, Function, GenericParam, Impl, ImportRef, Namespace, Struct, Trait, Use, Variant};
-pub use module::{Binding, Definition, GenerationArm, Generation, Let, Module, Param, Port, Signal};
-pub use nature::{Nature, Quantity};
+pub use index::{ReflectedReference, ReflectedWriter};
+pub use instance::ReflectedInstance;
+pub use items::{Const, Enum, ReflectedField, ReflectedFnParam, ReflectedFunction, ReflectedGenericParam, Impl, ImportRef, Namespace, Struct, ReflectedTrait, Use, ReflectedVariant};
+pub use module::{ReflectedBinding, Definition, GenerationArm, Generation, Let, ReflectedModule, ReflectedParam, ReflectedPort, Signal};
+pub use nature::{ReflectedNature, ReflectedQuantity};
 
 /// The generic declaration handle: any kind, read through [`Declaration::kind`].
 #[derive(Clone, Copy)]

@@ -4,9 +4,9 @@
 
 use crate::refusal::forms::AnalogForm;
 use crate::msl::Span;
-use crate::pom::{BodyArgument, CoreFunctionClass, DeclarationId, DeclarationKind, DeferReason, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, QuantityRole, Resolution};
+use crate::pom::{BodyArgument, CoreFunctionClass, DeclarationId, DeclarationKind, DeferReason, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, QuantityRole, PomResolution};
 
-use crate::types::check::Context;
+use crate::types::check::TypeCheckContext;
 use super::AnalogTyping;
 use super::nature_rules::NatureRules;
 use crate::types::{Callee, CheckedType};
@@ -15,7 +15,7 @@ impl AnalogTyping<'_, '_> {
     /// The statement `lhs +> rhs;`: `lhs` is a probe of a branch (`E0410`), `rhs` is an `f64`
     /// (`E0417`).
     pub(in crate::types) fn contribution(&mut self, file: crate::pom::FileId, span: crate::msl::Span, lhs: BodyExpressionId, rhs: BodyExpressionId) {
-        if self.state.values.context() != Context::Analog {
+        if self.state.values.context() != TypeCheckContext::Analog {
             self.refuse(file, span, AnalogForm::ContributionOutsideAnalogBlock);
             return;
         }
@@ -36,7 +36,7 @@ impl AnalogTyping<'_, '_> {
     pub(in crate::types) fn inflow_read(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expression(expr);
-        if matches!(self.state.values.context(), Context::Function | Context::Const) {
+        if matches!(self.state.values.context(), TypeCheckContext::Function | TypeCheckContext::Const) {
             self.coded(file, "E0450", node.span, "`inflow()` is allowed in an `analog` block and a module body only".to_string(), "core primitive out of place");
         }
         self.expressions().apply(expr, &[], args)?;
@@ -64,8 +64,8 @@ impl AnalogTyping<'_, '_> {
         let (role, nature) = self.probe_access(*callee, args, node.span, file, target)?;
         // a function probes through a handle (§3 rule 7, §3.1.5); a probe of anything else is out of place
         let operands: Vec<BodyExpressionId> = args.iter().map(|arg| arg.value).collect();
-        let through_handles = self.state.values.context() == Context::Function && self.modules().probes_only_handles(&operands);
-        if matches!(self.state.values.context(), Context::Function | Context::Const) && !through_handles {
+        let through_handles = self.state.values.context() == TypeCheckContext::Function && self.modules().probes_only_handles(&operands);
+        if matches!(self.state.values.context(), TypeCheckContext::Function | TypeCheckContext::Const) && !through_handles {
             self.coded(file, "E0450", node.span, "a probe is allowed in an `analog` block and a module body only".to_string(), "core primitive out of place");
         }
         if args.is_empty() || args.len() > 2 {
@@ -125,33 +125,33 @@ impl AnalogTyping<'_, '_> {
     /// it: a diagnostic of the place (`E0323`, `E0350`, `E0352` or `E0450`) when it may not stand there.
     fn judge_core_place(&mut self, name: &str, class: CoreFunctionClass, file: crate::pom::FileId, span: crate::msl::Span) {
         match (class, self.state.values.context()) {
-            (CoreFunctionClass::Constant | CoreFunctionClass::Solve, Context::Const) => {
+            (CoreFunctionClass::Constant | CoreFunctionClass::Solve, TypeCheckContext::Const) => {
                 let message = format!("`{name}` is an environment function and is not allowed in a const context");
                 self.coded(file, "E0323", span, message, "environment function in a const context");
             }
-            (CoreFunctionClass::Constant | CoreFunctionClass::Solve, _) | (CoreFunctionClass::Structure, Context::Analog | Context::Module) | (CoreFunctionClass::Analog, Context::Analog) => {}
+            (CoreFunctionClass::Constant | CoreFunctionClass::Solve, _) | (CoreFunctionClass::Structure, TypeCheckContext::Analog | TypeCheckContext::Module) | (CoreFunctionClass::Analog, TypeCheckContext::Analog) => {}
             // §8.3: a core module placed in a reaction body is `E0350` as well.
-            (CoreFunctionClass::Structure, Context::Reaction) => {
+            (CoreFunctionClass::Structure, TypeCheckContext::Reaction) => {
                 let message = format!("`{name}` is a core module and cannot be placed in a reaction body");
                 self.coded(file, "E0350", span, message, "placement in a reaction body");
             }
             // §14 errors (§8.3) and §8.3.4: `ddt` and `limit` are core modules, so a placement in
             // a `fn` or a closure is `E0350` and one in a const context is `E0352`.
-            (CoreFunctionClass::Structure, Context::Function) => {
+            (CoreFunctionClass::Structure, TypeCheckContext::Function) => {
                 let message = format!("`{name}` is a core module and cannot be placed in a `fn` or a closure");
                 self.coded(file, "E0350", span, message, "placement in a `fn` or a closure");
             }
-            (CoreFunctionClass::Structure, Context::Const) => {
+            (CoreFunctionClass::Structure, TypeCheckContext::Const) => {
                 let message = format!("`{name}` is a core module and cannot be placed in a const context");
                 self.coded(file, "E0352", span, message, "placement in a const context");
             }
             (CoreFunctionClass::Analog, context) => {
                 let place = match context {
-                    Context::Function => "a `fn` or a closure",
-                    Context::Reaction => "a reaction body",
-                    Context::Const => "a param default, a `where` or a `const`",
-                    Context::Module => "a module body",
-                    Context::Analog => "an `analog` block",
+                    TypeCheckContext::Function => "a `fn` or a closure",
+                    TypeCheckContext::Reaction => "a reaction body",
+                    TypeCheckContext::Const => "a param default, a `where` or a `const`",
+                    TypeCheckContext::Module => "a module body",
+                    TypeCheckContext::Analog => "an `analog` block",
                 };
                 self.coded(file, "E0450", span, format!("`{name}` is not allowed in {place}"), "core primitive out of place");
             }
@@ -163,9 +163,9 @@ impl AnalogTyping<'_, '_> {
     /// (§6 rule 4). `None` once the probe was refused.
     fn probe_access(&mut self, callee: BodyExpressionId, args: &[BodyArgument], span: crate::msl::Span, file: crate::pom::FileId, target: bool) -> Option<(QuantityRole, Option<DeclarationId>)> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return None };
-        let res = self.state.design.path_node(*path).segments.last().map_or(Resolution::Unresolved, |s| s.resolution);
+        let res = self.state.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution);
         let result = match res {
-            Resolution::Declaration(q) => match &self.state.design.declaration_data(q).kind {
+            PomResolution::Declaration(q) => match &self.state.design.declaration_data(q).kind {
                 DeclarationKind::Quantity(data) => (data.role, self.state.design.declaration_data(q).parent),
                 _ => match self.state.design.language_items().probe_role(res) {
                     Some(role) => (role, None),
@@ -175,19 +175,19 @@ impl AnalogTyping<'_, '_> {
                     }
                 },
             },
-            Resolution::Builtin(_) => {
+            PomResolution::Builtin(_) => {
                 self.refuse(file, span, AnalogForm::ProbeThroughThisName);
                 return None;
             }
             // `v(bank.c0.sn)`: the nature of the item is the concrete module's, known at elaboration; a potential access
             // name is read as a potential probe until then
-            Resolution::Deferred(DeferReason::AmbiguousAccess) if self.reads_a_template_potential(callee, args) => {
+            PomResolution::Deferred(DeferReason::AmbiguousAccess) if self.reads_a_template_potential(callee, args) => {
                 self.state.result.access_roles.insert(callee, QuantityRole::Potential);
                 (QuantityRole::Potential, None)
             }
             // `v(y)` with `let y = x;`: the resolver names no nature for a local, the node it holds does (§6 rule 4); the role is
             // recorded for the elaborator, which reads a probe and a contribution target alike through it
-            Resolution::Deferred(DeferReason::AmbiguousAccess) => match self.access_of_operand(callee, args) {
+            PomResolution::Deferred(DeferReason::AmbiguousAccess) => match self.access_of_operand(callee, args) {
                 OperandAccess::Found(role, nature) => {
                     self.state.result.access_roles.insert(callee, role);
                     (role, Some(nature))
@@ -204,7 +204,7 @@ impl AnalogTyping<'_, '_> {
                     return None;
                 }
             },
-            Resolution::Deferred(_) | Resolution::Unresolved => {
+            PomResolution::Deferred(_) | PomResolution::Unresolved => {
                 self.refuse(file, span, AnalogForm::ProbeThroughUnresolvedName);
                 return None;
             }
@@ -217,16 +217,16 @@ impl AnalogTyping<'_, '_> {
     fn contributes_potential_to(&self, args: &[BodyArgument]) -> bool {
         let Some(owner) = self.state.values.owner() else { return false };
         let DeclarationKind::Module(m) = &self.state.design.declaration_data(owner).kind else { return false };
-        let nodes = |args: &[BodyArgument]| -> Vec<Resolution> {
+        let nodes = |args: &[BodyArgument]| -> Vec<PomResolution> {
             args.iter()
                 .map(|a| match &self.state.design.expression_node(a.value).kind {
-                    BodyExpressionKind::Path(path) => self.state.design.path_node(*path).segments.last().map_or(Resolution::Unresolved, |s| s.resolution),
-                    _ => Resolution::Unresolved,
+                    BodyExpressionKind::Path(path) => self.state.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution),
+                    _ => PomResolution::Unresolved,
                 })
                 .collect()
         };
         let wanted = nodes(args);
-        if wanted.contains(&Resolution::Unresolved) {
+        if wanted.contains(&PomResolution::Unresolved) {
             return false;
         }
         m.behaviors.iter().any(|b| {
@@ -237,9 +237,9 @@ impl AnalogTyping<'_, '_> {
                         BodyExpressionKind::Call { callee, arguments: lhs_args, class: crate::pom::CallClass::Probe, .. } => {
                             let role = match &self.state.design.expression_node(*callee).kind {
                                 BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                                    Some(Resolution::Declaration(q)) => match &self.state.design.declaration_data(q).kind {
+                                    Some(PomResolution::Declaration(q)) => match &self.state.design.declaration_data(q).kind {
                                         DeclarationKind::Quantity(data) => Some(data.role),
-                                        _ => self.state.design.language_items().probe_role(Resolution::Declaration(q)),
+                                        _ => self.state.design.language_items().probe_role(PomResolution::Declaration(q)),
                                     },
                                     _ => None,
                                 },
@@ -385,7 +385,7 @@ impl AnalogTyping<'_, '_> {
         };
         let kind = match resolution {
             // the kind is read at elaboration: the argument is no value of the run, so it takes no type
-            Some(Resolution::Declaration(variant)) => {
+            Some(PomResolution::Declaration(variant)) => {
                 let analysis = self.state.design.language_items().declaration(LanguageItem::Analysis);
                 analysis.is_some() && self.state.design.declaration_data(variant).parent == analysis && matches!(self.state.design.declaration_data(variant).kind, DeclarationKind::Variant(_))
             }

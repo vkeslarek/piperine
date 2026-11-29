@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use piperine_lang::msl::format::Formatter;
-use piperine_lang::pom::{Design, BodyExpressionKind, Reference, Reflect, Resolution};
+use piperine_lang::pom::{Design, BodyExpressionKind, ReflectedReference, Reflect, PomResolution};
 use piperine_lang_fixtures::spec_corpus::{BlockClass, SpecBlock, SpecCorpus};
 
 /// One gallery section: (section, fixture models appended to its fence, `std` items it must
@@ -191,7 +191,7 @@ impl GalleryDesign {
         let mut out = Vec::new();
         for decl in design.root_crate().declarations() {
             for expr in decl.expressions() {
-                if matches!(expr.kind(), BodyExpressionKind::Field { .. } | BodyExpressionKind::MethodCall { .. }) && expr.resolution() == Resolution::Unresolved {
+                if matches!(expr.kind(), BodyExpressionKind::Field { .. } | BodyExpressionKind::MethodCall { .. }) && expr.resolution() == PomResolution::Unresolved {
                     out.push(format!("{}:{}: unresolved member `{}`", g.block.file, g.block.line, expr.text()));
                 }
             }
@@ -206,9 +206,9 @@ impl GalleryDesign {
             .filter(|name| match design.std_crate().find(name) {
                 Some(item) => {
                     let in_root = item.references().iter().any(|r| match r {
-                        Reference::Path(p) => p.enclosing().crate_name().is_root(),
-                        Reference::Member(e) => e.enclosing().crate_name().is_root(),
-                        Reference::Pattern(p) => p.enclosing().crate_name().is_root(),
+                        ReflectedReference::Path(p) => p.enclosing().crate_name().is_root(),
+                        ReflectedReference::Member(e) => e.enclosing().crate_name().is_root(),
+                        ReflectedReference::Pattern(p) => p.enclosing().crate_name().is_root(),
                     });
                     !(item.crate_name().is_std() && in_root)
                 }

@@ -1,11 +1,11 @@
 //! Sequences in a const expression: ranges and arrays read as iterators, and the adapters and reductions of Appendix H.7.
 
 use piperine_ir::{TypeConstant, IrReal};
-use super::control::{Argument, FnValue};
+use super::control::{ControlArgument, FnValue};
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
 use crate::refusal::forms::{ConstantForm, StructureForm, ValueForm};
 use crate::pom::{BinOp, BodyExpressionId};
-use crate::types::{Method, CheckedType};
+use crate::types::{CalleeMethod, CheckedType};
 
 impl ConstEval<'_, '_> {
     /// The elements of the iterator, array or range `value` is, in order. A range without both
@@ -30,10 +30,10 @@ impl ConstEval<'_, '_> {
 
     /// A row of Appendix H.5 to H.7 over an array, a range or an iterator: `Some` result, `None`
     /// when `method` is not one of those rows.
-    pub(super) fn sequence_row(&mut self, expr: BodyExpressionId, method: Method, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
+    pub(super) fn sequence_row(&mut self, expr: BodyExpressionId, method: CalleeMethod, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
         let is_row = matches!(
             method,
-            Method::ArrayLen | Method::ArrayIsEmpty | Method::ArrayIter | Method::ArrayContains | Method::ArrayFirst | Method::ArrayLast | Method::ArrayGet | Method::RangeContains | Method::RangeIsEmpty | Method::IteratorMap | Method::IteratorFilter | Method::IteratorFold | Method::IteratorSum | Method::IteratorCount | Method::IteratorZip | Method::IteratorEnumerate | Method::IteratorRev | Method::IteratorAny | Method::IteratorAll
+            CalleeMethod::ArrayLen | CalleeMethod::ArrayIsEmpty | CalleeMethod::ArrayIter | CalleeMethod::ArrayContains | CalleeMethod::ArrayFirst | CalleeMethod::ArrayLast | CalleeMethod::ArrayGet | CalleeMethod::RangeContains | CalleeMethod::RangeIsEmpty | CalleeMethod::IteratorMap | CalleeMethod::IteratorFilter | CalleeMethod::IteratorFold | CalleeMethod::IteratorSum | CalleeMethod::IteratorCount | CalleeMethod::IteratorZip | CalleeMethod::IteratorEnumerate | CalleeMethod::IteratorRev | CalleeMethod::IteratorAny | CalleeMethod::IteratorAll
         );
         is_row.then(|| self.run_row(expr, method, recv, args, bindings))
     }
@@ -45,7 +45,7 @@ impl ConstEval<'_, '_> {
 
     /// `function` called on `values`.
     pub(super) fn call_with(&mut self, expr: BodyExpressionId, function: &FnValue, values: Vec<TypeConstant>, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let arguments = values.into_iter().map(|value| Argument { value: Some(value), function: None }).collect();
+        let arguments = values.into_iter().map(|value| ControlArgument { value: Some(value), function: None }).collect();
         self.apply_value(expr, function.clone(), arguments, bindings)
     }
 
@@ -63,18 +63,18 @@ impl ConstEval<'_, '_> {
     }
 
     /// One row, its receiver and arguments evaluated here.
-    pub(super) fn run_row(&mut self, expr: BodyExpressionId, method: Method, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+    pub(super) fn run_row(&mut self, expr: BodyExpressionId, method: CalleeMethod, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let receiver = self.fold(recv, bindings)?;
         let known = |value: bool| Ok(TypeConstant::Bool(value));
         let count = |value: usize| Ok(TypeConstant::Integer(value as i128));
         match method {
-            Method::ArrayLen => count(self.elements_of(expr, receiver)?.len()),
-            Method::ArrayIsEmpty => known(self.elements_of(expr, receiver)?.is_empty()),
-            Method::ArrayIter => {
+            CalleeMethod::ArrayLen => count(self.elements_of(expr, receiver)?.len()),
+            CalleeMethod::ArrayIsEmpty => known(self.elements_of(expr, receiver)?.is_empty()),
+            CalleeMethod::ArrayIter => {
                 let elements = self.elements_of(expr, receiver)?;
                 Ok(self.make(CompositeKind::Array, elements))
             }
-            Method::ArrayContains => {
+            CalleeMethod::ArrayContains => {
                 let sought = self.fold(args[0], bindings)?;
                 for element in self.elements_of(expr, receiver)? {
                     if self.equal(element, sought) {
@@ -83,23 +83,23 @@ impl ConstEval<'_, '_> {
                 }
                 known(false)
             }
-            Method::ArrayFirst => {
+            CalleeMethod::ArrayFirst => {
                 let elements = self.elements_of(expr, receiver)?;
                 Ok(self.optional(elements.first().copied()))
             }
-            Method::ArrayLast => {
+            CalleeMethod::ArrayLast => {
                 let elements = self.elements_of(expr, receiver)?;
                 Ok(self.optional(elements.last().copied()))
             }
-            Method::ArrayGet => {
+            CalleeMethod::ArrayGet => {
                 let elements = self.elements_of(expr, receiver)?;
                 match self.fold(args[0], bindings)? {
                     TypeConstant::Integer(at) => Ok(self.optional(usize::try_from(at).ok().and_then(|at| elements.get(at)).copied())),
                     _ => Err(ConstFault::refused(expr, StructureForm::IndexThatIsNotInteger)),
                 }
             }
-            Method::RangeContains => self.range_contains(expr, receiver, args[0], bindings),
-            Method::RangeIsEmpty => {
+            CalleeMethod::RangeContains => self.range_contains(expr, receiver, args[0], bindings),
+            CalleeMethod::RangeIsEmpty => {
                 let (kind, parts) = self.parts_of(expr, receiver, "`is_empty` of a value")?;
                 match (kind, parts.as_slice()) {
                     (CompositeKind::Range { low: true, high: true, inclusive }, [lo, hi]) => match self.ordering(*lo, *hi) {
@@ -109,12 +109,12 @@ impl ConstEval<'_, '_> {
                     _ => Err(ConstFault::refused(expr, ValueForm::IsEmptyOfRangeWithMissingBound)),
                 }
             }
-            Method::IteratorMap | Method::IteratorFilter | Method::IteratorAny | Method::IteratorAll => {
+            CalleeMethod::IteratorMap | CalleeMethod::IteratorFilter | CalleeMethod::IteratorAny | CalleeMethod::IteratorAll => {
                 let function = self.closure_argument(expr, args[0])?;
                 let elements = self.elements_of(expr, receiver)?;
                 self.adapt(expr, method, &function, elements, bindings)
             }
-            Method::IteratorFold => {
+            CalleeMethod::IteratorFold => {
                 let mut accumulator = self.fold(args[0], bindings)?;
                 let function = self.closure_argument(expr, args[1])?;
                 for element in self.elements_of(expr, receiver)? {
@@ -122,20 +122,20 @@ impl ConstEval<'_, '_> {
                 }
                 Ok(accumulator)
             }
-            Method::IteratorSum => self.sum(expr, receiver),
-            Method::IteratorCount => count(self.elements_of(expr, receiver)?.len()),
-            Method::IteratorZip => {
+            CalleeMethod::IteratorSum => self.sum(expr, receiver),
+            CalleeMethod::IteratorCount => count(self.elements_of(expr, receiver)?.len()),
+            CalleeMethod::IteratorZip => {
                 let other = self.fold(args[0], bindings)?;
                 let (first, second) = (self.elements_of(expr, receiver)?, self.elements_of(expr, other)?);
                 let pairs = first.into_iter().zip(second).map(|(a, b)| self.make(CompositeKind::Tuple, vec![a, b])).collect();
                 Ok(self.make(CompositeKind::Array, pairs))
             }
-            Method::IteratorEnumerate => {
+            CalleeMethod::IteratorEnumerate => {
                 let elements = self.elements_of(expr, receiver)?;
                 let pairs = elements.into_iter().enumerate().map(|(k, x)| self.make(CompositeKind::Tuple, vec![TypeConstant::Integer(k as i128), x])).collect();
                 Ok(self.make(CompositeKind::Array, pairs))
             }
-            Method::IteratorRev => {
+            CalleeMethod::IteratorRev => {
                 let mut elements = self.elements_of(expr, receiver)?;
                 elements.reverse();
                 Ok(self.make(CompositeKind::Array, elements))
@@ -146,16 +146,16 @@ impl ConstEval<'_, '_> {
 
     /// `map`, `filter`, `any` and `all`: the closure runs once per element in order; `any` and `all`
     /// stop at the element that decides (H.7 rule 10).
-    pub(super) fn adapt(&mut self, expr: BodyExpressionId, method: Method, function: &FnValue, elements: Vec<TypeConstant>, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+    pub(super) fn adapt(&mut self, expr: BodyExpressionId, method: CalleeMethod, function: &FnValue, elements: Vec<TypeConstant>, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         match method {
-            Method::IteratorMap => {
+            CalleeMethod::IteratorMap => {
                 let mut mapped = Vec::with_capacity(elements.len());
                 for element in elements {
                     mapped.push(self.call_with(expr, function, vec![element], bindings)?);
                 }
                 Ok(self.make(CompositeKind::Array, mapped))
             }
-            Method::IteratorFilter => {
+            CalleeMethod::IteratorFilter => {
                 let mut kept = Vec::new();
                 for element in elements {
                     if self.test_with(expr, function, vec![element], bindings)? {
@@ -164,7 +164,7 @@ impl ConstEval<'_, '_> {
                 }
                 Ok(self.make(CompositeKind::Array, kept))
             }
-            Method::IteratorAny => {
+            CalleeMethod::IteratorAny => {
                 for element in elements {
                     if self.test_with(expr, function, vec![element], bindings)? {
                         return Ok(TypeConstant::Bool(true));

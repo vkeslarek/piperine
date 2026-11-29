@@ -1,16 +1,16 @@
 //! The printer of hardware: modules, their items, behavior blocks, digital reactions and generation.
 
-use super::{SyntaxChild, Printer};
+use super::{SyntaxChild, SyntaxPrinter};
 use crate::msl::ast::*;
 use crate::msl::span::Span;
 
-impl Printer<'_> {
-    pub(super) fn signal(&self, name: &Identifier, t: &Type, init: &Option<SyntaxExpression>) -> String {
+impl SyntaxPrinter<'_> {
+    pub(super) fn signal(&self, name: &Identifier, t: &SyntaxType, init: &Option<SyntaxExpression>) -> String {
         let init = init.as_ref().map_or(String::new(), |e| format!(" = {}", self.expression(e)));
         format!("signal {}: {}{init};", name.spelled(), self.value_type(t))
     }
 
-    pub(super) fn reaction(&self, r: &Reaction) -> String {
+    pub(super) fn reaction(&self, r: &SyntaxReaction) -> String {
         format!("on {} {}", self.expression(&r.event), self.block(&r.body))
     }
 

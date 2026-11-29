@@ -12,7 +12,7 @@ use piperine_ir::{Expression, FunctionId, BuildFunctionSpec, Local, IrTypeId, Va
 
 use crate::elab::functions::variants::Half;
 use crate::pom::{DeclarationId, DeclarationKind};
-use crate::elab::functions::instances::{ConcreteValue, Instance};
+use crate::elab::functions::instances::{ConcreteValue, FunctionInstance};
 use crate::types::{ImplTarget, Nominal, CheckedType};
 
 /// A hand-written layout whose functions exist, set on its type once they are in the IR.
@@ -115,7 +115,7 @@ impl ValueLowering<'_, '_, '_> {
         let value = self.emit(Expression::Call { function: payload, arguments: val_args }, own.clone(), origin.clone());
         let body = self.emit(Expression::OptionPack { is, value }, option.clone(), origin.clone());
         let levels_param = Local { name: "levels".into(), value_type: levels, mutable: false };
-        let name = if arguments.is_empty() { self.impl_qualified_name(item) } else { Instance { item, arguments: arguments.to_vec() }.name(self) };
+        let name = if arguments.is_empty() { self.impl_qualified_name(item) } else { FunctionInstance { item, arguments: arguments.to_vec() }.name(self) };
         self.state.functions.variants.add_synthetic(BuildFunctionSpec { name, origin, params: vec![levels_param.clone()], return_type: option, locals: vec![levels_param], body })
     }
 

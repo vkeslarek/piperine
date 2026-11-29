@@ -16,13 +16,13 @@ use super::FunctionLowering;
 use crate::elab::digital::events::Disjunct;
 use crate::elab::analog::expansion::Environment;
 use super::instances::ConcreteValue;
-use crate::elab::elaborator::Scope;
-use crate::elab::value::patterns::Subject;
-use crate::elab::analog::symbolic::{ExpandedBody, Flow, Step};
+use crate::elab::elaborator::ElaboratorScope;
+use crate::elab::value::patterns::PatternSubject;
+use crate::elab::analog::symbolic::{ExpandedBody, SymbolicFlow, SymbolicStep};
 use crate::elab::analog::unroll::Expansion;
 use crate::refusal::forms::EventFunctionForm;
 use crate::msl::Span;
-use crate::pom::{Arm, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind};
+use crate::pom::{BodyArm, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind};
 use crate::types::{Callee, Substitution, CheckedType};
 use piperine_ir::{TypeConstant, Expression, ValueType};
 
@@ -36,7 +36,7 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// The disjuncts of the call `call` of the event function `function`: those of the event its body yields, over the
     /// parameters the call binds (§13 rule 7). `None` after a diagnostic.
-    pub(in crate::elab) fn event_function_disjuncts(&mut self, scope: &mut Scope, call: BodyExpressionId, function: DeclarationId) -> Option<Vec<Disjunct>> {
+    pub(in crate::elab) fn event_function_disjuncts(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId) -> Option<Vec<Disjunct>> {
         let Some(slots) = self.state.types.binding(call).map(<[_]>::to_vec) else {
             self.elaboration.refuse(scope.values.file, self.state.design.expression_node(call).span, EventFunctionForm::CallWhoseArgumentsTypeCheckerDidNot);
             return None;
@@ -58,7 +58,7 @@ impl FunctionLowering<'_, '_, '_> {
     /// The disjuncts of the call `call` of a method whose result is an `Event` (`x.fires()`, `Trait::fires(x)`, or a
     /// call through a bound): the body of the `impl`'s function for the receiver's type, or the trait's default body,
     /// over the receiver and the arguments (§3.7.8, §13 rule 7). `None` after a diagnostic.
-    pub(in crate::elab) fn event_method_disjuncts(&mut self, scope: &mut Scope, call: BodyExpressionId) -> Option<Vec<Disjunct>> {
+    pub(in crate::elab) fn event_method_disjuncts(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId) -> Option<Vec<Disjunct>> {
         let span = self.state.design.expression_node(call).span;
         let (Some(Callee::Method(named) | Callee::Bound { item: named }), Some((receiver, arguments))) = (self.state.types.callee(call), self.method_operands(call)) else { return None };
         let receiver_type = self.typed(receiver)?;
@@ -95,7 +95,7 @@ impl FunctionLowering<'_, '_, '_> {
     }
 
     /// `event_function_body` under the substitution of the instance, when there is one.
-    fn event_function_under(&mut self, scope: &mut Scope, call: BodyExpressionId, function: DeclarationId, slots: Vec<Option<BodyExpressionId>>, substitution: Option<Substitution>) -> Option<Vec<Disjunct>> {
+    fn event_function_under(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId, slots: Vec<Option<BodyExpressionId>>, substitution: Option<Substitution>) -> Option<Vec<Disjunct>> {
         let outer = substitution.map(|substitution| self.state.constants.set_substitution(substitution));
         let disjuncts = self.event_function_body(scope, call, function, slots);
         if let Some(outer) = outer {
@@ -108,7 +108,7 @@ impl FunctionLowering<'_, '_, '_> {
     /// for the length of the walk the way an ordinary call binds them (the checker's slot per parameter: a named
     /// argument in its place, a left-out optional one `None`, an `Option` as its flag and payload). A recursion unrolls
     /// while its decisions fold and is `E0126` naming the function when it does not (§3 rule 12).
-    fn event_function_body(&mut self, scope: &mut Scope, call: BodyExpressionId, function: DeclarationId, mut slots: Vec<Option<BodyExpressionId>>) -> Option<Vec<Disjunct>> {
+    fn event_function_body(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId, mut slots: Vec<Option<BodyExpressionId>>) -> Option<Vec<Disjunct>> {
         let span = self.state.design.expression_node(call).span;
         let data = self.state.design.declaration_data(function).clone();
         let DeclarationKind::Fn(function_data) = &data.kind else { return None };
@@ -134,7 +134,7 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// The disjuncts of the event the statements `stmts` of a body yield, run in order (see the module): the value of
     /// the body is its event (§13: the return value of a function). `None` after a diagnostic.
-    fn run_event_body(&mut self, scope: &mut Scope, stmts: &[BodyStatementId], at: Span) -> Option<Vec<Disjunct>> {
+    fn run_event_body(&mut self, scope: &mut ElaboratorScope, stmts: &[BodyStatementId], at: Span) -> Option<Vec<Disjunct>> {
         if stmts.is_empty() {
             self.refuse(scope.values.file, at, EventFunctionForm::FunctionThatReturnsEventWithEmptyBody);
             return None;
@@ -145,21 +145,21 @@ impl FunctionLowering<'_, '_, '_> {
     }
 
     /// Runs `steps` to the event the body yields. `None` after a diagnostic.
-    fn run_event_steps(&mut self, scope: &mut Scope, mut steps: Vec<Step>, at: Span) -> Option<Vec<Disjunct>> {
+    fn run_event_steps(&mut self, scope: &mut ElaboratorScope, mut steps: Vec<SymbolicStep>, at: Span) -> Option<Vec<Disjunct>> {
         while let Some(step) = steps.pop() {
             let flow = match step {
-                Step::Iterate(variable, value) => {
+                SymbolicStep::Iterate(variable, value) => {
                     scope.values.unrolled.bind(variable, TypeConstant::Integer(value));
-                    Flow::Next
+                    SymbolicFlow::Next
                 }
-                Step::Leave(variable) => {
+                SymbolicStep::Leave(variable) => {
                     scope.values.unrolled.unbind(variable);
-                    Flow::Next
+                    SymbolicFlow::Next
                 }
-                Step::Statement(stmt) => self.run_event_statement(scope, stmt)?,
-                Step::Expression { expr, value } => self.run_event_expression(scope, expr, value, &mut steps, at)?,
+                SymbolicStep::Statement(stmt) => self.run_event_statement(scope, stmt)?,
+                SymbolicStep::Expression { expression: expr, value } => self.run_event_expression(scope, expr, value, &mut steps, at)?,
             };
-            if let Flow::Done(disjuncts) = flow {
+            if let SymbolicFlow::Done(disjuncts) = flow {
                 return Some(disjuncts);
             }
         }
@@ -168,13 +168,13 @@ impl FunctionLowering<'_, '_, '_> {
     }
 
     /// A statement that is no expression: a `let` of a name, or a lone `;`.
-    fn run_event_statement(&mut self, scope: &mut Scope, stmt: BodyStatementId) -> Option<Flow<Vec<Disjunct>>> {
+    fn run_event_statement(&mut self, scope: &mut ElaboratorScope, stmt: BodyStatementId) -> Option<SymbolicFlow<Vec<Disjunct>>> {
         let node = self.state.design.statement_node(stmt).clone();
         match &node.kind {
-            BodyStatementKind::Empty => Some(Flow::Next),
+            BodyStatementKind::Empty => Some(SymbolicFlow::Next),
             BodyStatementKind::Let { pattern: pat, initial_value: Some(init), else_: None, .. } => {
                 self.analog().bind_expanded_let(scope, *pat, *init, node.span, ExpandedBody::EventFunction)?;
-                Some(Flow::Next)
+                Some(SymbolicFlow::Next)
             }
             _ => {
                 self.refuse(scope.values.file, node.span, EventFunctionForm::StatementThatIsNoLetOfNameBefore);
@@ -184,25 +184,25 @@ impl FunctionLowering<'_, '_, '_> {
     }
 
     /// An expression statement of the body, or the value of the body when `value`.
-    fn run_event_expression(&mut self, scope: &mut Scope, expr: BodyExpressionId, value: bool, steps: &mut Vec<Step>, at: Span) -> Option<Flow<Vec<Disjunct>>> {
+    fn run_event_expression(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, value: bool, steps: &mut Vec<SymbolicStep>, at: Span) -> Option<SymbolicFlow<Vec<Disjunct>>> {
         let expr = self.peel_parentheses(expr);
         let node = self.state.design.expression_node(expr).clone();
         match &node.kind {
             BodyExpressionKind::Return(Some(returned)) => {
-                let event = vec![Step::Expression { expr: *returned, value: true }];
-                Some(Flow::Done(self.run_event_steps(scope, event, at)?))
+                let event = vec![SymbolicStep::Expression { expression: *returned, value: true }];
+                Some(SymbolicFlow::Done(self.run_event_steps(scope, event, at)?))
             }
             BodyExpressionKind::Assign { .. } => {
                 self.analog().run_assignment(scope, expr, ExpandedBody::EventFunction)?;
-                Some(Flow::Next)
+                Some(SymbolicFlow::Next)
             }
             BodyExpressionKind::Block(block) => {
                 self.analog().push_block(steps, &block.statements, value);
-                Some(Flow::Next)
+                Some(SymbolicFlow::Next)
             }
             BodyExpressionKind::For { pattern: pat, iter, body } => {
                 self.analog().unroll_expanded(scope, *pat, *iter, body, steps, node.span, ExpandedBody::EventFunction)?;
-                Some(Flow::Next)
+                Some(SymbolicFlow::Next)
             }
             BodyExpressionKind::If { condition: cond, then, else_ } => self.run_event_if(scope, *cond, then, *else_, value, steps, at),
             BodyExpressionKind::Match { scrutinee, arms } if value => self.run_event_match(scope, *scrutinee, arms, steps, at),
@@ -210,7 +210,7 @@ impl FunctionLowering<'_, '_, '_> {
                 self.refuse(scope.values.file, node.span, EventFunctionForm::WhileLoopBreakContinueOrReturnWith);
                 None
             }
-            _ if value => Some(Flow::Done(self.digital().disjuncts(scope, expr)?)),
+            _ if value => Some(SymbolicFlow::Done(self.digital().disjuncts(scope, expr)?)),
             _ => {
                 self.refuse(scope.values.file, node.span, EventFunctionForm::StatementThatIsNoLetAssignmentIf);
                 None
@@ -221,7 +221,7 @@ impl FunctionLowering<'_, '_, '_> {
     /// `if cond { then } else { else_ }` in the body. A condition that folds takes its branch. One decided at the
     /// instant forks the run: each branch runs on to the end of the body and the event it yields is guarded by `cond`,
     /// or by `!cond` for the `else`.
-    fn run_event_if(&mut self, scope: &mut Scope, cond: BodyExpressionId, then: &crate::pom::BlockNode, else_: Option<BodyExpressionId>, value: bool, steps: &mut Vec<Step>, at: Span) -> Option<Flow<Vec<Disjunct>>> {
+    fn run_event_if(&mut self, scope: &mut ElaboratorScope, cond: BodyExpressionId, then: &crate::pom::BlockNode, else_: Option<BodyExpressionId>, value: bool, steps: &mut Vec<SymbolicStep>, at: Span) -> Option<SymbolicFlow<Vec<Disjunct>>> {
         let span = self.state.design.expression_node(cond).span;
         if matches!(self.state.design.expression_node(cond).kind, BodyExpressionKind::Let { .. }) {
             self.refuse(scope.values.file, span, EventFunctionForm::IfLetInFunctionThatReturnsEvent);
@@ -233,7 +233,7 @@ impl FunctionLowering<'_, '_, '_> {
                 (false, Some(otherwise)) => self.analog().push_else(scope, otherwise, value, steps, ExpandedBody::EventFunction)?,
                 (false, None) => {}
             }
-            return Some(Flow::Next);
+            return Some(SymbolicFlow::Next);
         }
         let before = Environment::of(scope);
         scope.values.decisions += 1;
@@ -257,12 +257,12 @@ impl FunctionLowering<'_, '_, '_> {
             self.guard_by_condition(scope, cond, true, disjunct)?;
         }
         first.extend(second);
-        Some(Flow::Done(first))
+        Some(SymbolicFlow::Done(first))
     }
 
     /// The condition `cond`, or its negation, joins the guard of `disjunct`; each disjunct has its own lowering (an IR
     /// expression has one place). `None` after a diagnostic.
-    fn guard_by_condition(&mut self, scope: &mut Scope, cond: BodyExpressionId, negated: bool, disjunct: &mut Disjunct) -> Option<()> {
+    fn guard_by_condition(&mut self, scope: &mut ElaboratorScope, cond: BodyExpressionId, negated: bool, disjunct: &mut Disjunct) -> Option<()> {
         let locals = scope.values.locals.len();
         let mut lowered = self.values().lower_expression(scope, cond)?;
         if negated {
@@ -276,12 +276,12 @@ impl FunctionLowering<'_, '_, '_> {
     /// `match scrutinee { arms }` that yields the event. A scrutinee that folds takes its arm. One decided at the instant
     /// forks the run per arm, the event of arm `k` guarded by the tests that select it: no earlier pattern matched
     /// and this one did. An arm with a guard or a name in its pattern is refused. `None` after a diagnostic.
-    fn run_event_match(&mut self, scope: &mut Scope, scrutinee: BodyExpressionId, arms: &[Arm], steps: &mut Vec<Step>, at: Span) -> Option<Flow<Vec<Disjunct>>> {
+    fn run_event_match(&mut self, scope: &mut ElaboratorScope, scrutinee: BodyExpressionId, arms: &[BodyArm], steps: &mut Vec<SymbolicStep>, at: Span) -> Option<SymbolicFlow<Vec<Disjunct>>> {
         if let Some(selected) = self.analog().folded_selection(scope, scrutinee, arms) {
-            steps.push(Step::Expression { expr: arms[selected].body, value: true });
-            return Some(Flow::Next);
+            steps.push(SymbolicStep::Expression { expression: arms[selected].body, value: true });
+            return Some(SymbolicFlow::Next);
         }
-        let subject = if matches!(self.typed(scrutinee), Some(CheckedType::Option(_))) { Subject::RereadPair(scrutinee) } else { Subject::Reread(scrutinee) };
+        let subject = if matches!(self.typed(scrutinee), Some(CheckedType::Option(_))) { PatternSubject::RereadPair(scrutinee) } else { PatternSubject::Reread(scrutinee) };
         for arm in arms {
             let span = self.state.design.expression_node(arm.body).span;
             if arm.guard.is_some() {
@@ -296,15 +296,15 @@ impl FunctionLowering<'_, '_, '_> {
         scope.values.decisions += 1;
         let all = self.event_of_arms(scope, scrutinee, arms, at);
         scope.values.decisions -= 1;
-        Some(Flow::Done(all?))
+        Some(SymbolicFlow::Done(all?))
     }
 
     /// The disjuncts of every arm of a `match` on `scrutinee`, each guarded by the tests that select its arm.
-    fn event_of_arms(&mut self, scope: &mut Scope, scrutinee: BodyExpressionId, arms: &[Arm], at: Span) -> Option<Vec<Disjunct>> {
+    fn event_of_arms(&mut self, scope: &mut ElaboratorScope, scrutinee: BodyExpressionId, arms: &[BodyArm], at: Span) -> Option<Vec<Disjunct>> {
         let before = Environment::of(scope);
         let mut all = Vec::new();
         for (position, arm) in arms.iter().enumerate() {
-            let body = vec![Step::Expression { expr: arm.body, value: true }];
+            let body = vec![SymbolicStep::Expression { expression: arm.body, value: true }];
             let found = self.run_event_steps(scope, body, at);
             before.clone().restore(scope);
             let last = position + 1 == arms.len();

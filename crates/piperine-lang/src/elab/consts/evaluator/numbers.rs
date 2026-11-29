@@ -27,7 +27,7 @@ use super::{ConstEval, ConstFault};
 use crate::refusal::forms::ConstantForm;
 use crate::msl::lexer::NumberLiteral;
 use crate::pom::{BinOp, BodyExpressionId, LiteralKind, SyntaxUnaryOp};
-use crate::types::{FloatText, Method, CheckedType};
+use crate::types::{FloatText, CalleeMethod, CheckedType};
 
 impl ConstEval<'_, '_> {
     /// The wide constants made since the last call, in handle order: the elaborator copies them
@@ -225,7 +225,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// A catalogue row applied to a receiver that is a number width.
-    pub(super) fn number_method(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyExpressionId], method: Method, receiver: TypeConstant, values: &[TypeConstant]) -> Option<Result<TypeConstant, ConstFault>> {
+    pub(super) fn number_method(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyExpressionId], method: CalleeMethod, receiver: TypeConstant, values: &[TypeConstant]) -> Option<Result<TypeConstant, ConstFault>> {
         let ty = self.typed(recv)?;
         if ty.is_other_float() {
             return Some(self.float_method(expr, &ty, method, receiver, values));
@@ -238,7 +238,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// An H.2 row over a float of one of the three formats.
-    fn float_method(&self, expr: BodyExpressionId, ty: &CheckedType, method: Method, receiver: TypeConstant, values: &[TypeConstant]) -> Result<TypeConstant, ConstFault> {
+    fn float_method(&self, expr: BodyExpressionId, ty: &CheckedType, method: CalleeMethod, receiver: TypeConstant, values: &[TypeConstant]) -> Result<TypeConstant, ConstFault> {
         let Some(pattern) = Self::float_pattern(receiver) else { return Err(ConstFault::refused(expr, ConstantForm::MethodOfFloatOverNonFloat)) };
         let arguments: Vec<u128> = values.iter().filter_map(|value| Self::float_pattern(*value)).collect();
         let powi = || match values {
@@ -253,15 +253,15 @@ impl ConstEval<'_, '_> {
     }
 
     /// The H.2 row `method` of the float type `T` over its receiver and arguments.
-    fn float_row<T: Ieee754>(expr: BodyExpressionId, method: Method, pattern: u128, arguments: &[u128], exponent: Option<i32>) -> Result<TypeConstant, ConstFault> {
+    fn float_row<T: Ieee754>(expr: BodyExpressionId, method: CalleeMethod, pattern: u128, arguments: &[u128], exponent: Option<i32>) -> Result<TypeConstant, ConstFault> {
         let x = T::from_pattern(pattern);
         let float = |value: T| Ok(TypeConstant::FloatBits(value.pattern()));
         match (method, arguments) {
-            (Method::IsNan, []) => Ok(TypeConstant::Bool(x.is_nan())),
-            (Method::IsFinite, []) => Ok(TypeConstant::Bool(x.is_finite())),
-            (Method::IsInfinite, []) => Ok(TypeConstant::Bool(x.is_infinite())),
-            (Method::Powi, []) => exponent.map_or_else(|| Err(ConstFault::refused(expr, ConstantForm::PowiByNonConstantExponent)), |e| float(x.power_integer(e))),
-            (Method::Clamp, [low, high]) => x.clamp(T::from_pattern(*low), T::from_pattern(*high)).map_or_else(|| Err(Self::panic(expr, "a `clamp` whose bounds are crossed or NaN")), float),
+            (CalleeMethod::IsNan, []) => Ok(TypeConstant::Bool(x.is_nan())),
+            (CalleeMethod::IsFinite, []) => Ok(TypeConstant::Bool(x.is_finite())),
+            (CalleeMethod::IsInfinite, []) => Ok(TypeConstant::Bool(x.is_infinite())),
+            (CalleeMethod::Powi, []) => exponent.map_or_else(|| Err(ConstFault::refused(expr, ConstantForm::PowiByNonConstantExponent)), |e| float(x.power_integer(e))),
+            (CalleeMethod::Clamp, [low, high]) => x.clamp(T::from_pattern(*low), T::from_pattern(*high)).map_or_else(|| Err(Self::panic(expr, "a `clamp` whose bounds are crossed or NaN")), float),
             (_, []) => x.unary(method).map_or_else(|| Err(ConstFault::refused(expr, ConstantForm::MethodOfFloat)), float),
             (_, [other]) => x.binary(method, T::from_pattern(*other)).map_or_else(|| Err(ConstFault::refused(expr, ConstantForm::MethodOfFloat)), float),
             _ => Err(ConstFault::refused(expr, ConstantForm::MethodOfFloat)),
@@ -269,23 +269,23 @@ impl ConstEval<'_, '_> {
     }
 
     /// An H.1 row over an integer wider than 64 bits.
-    fn integer_method(&mut self, expr: BodyExpressionId, ty: &CheckedType, method: Method, receiver: TypeConstant, values: &[TypeConstant], arg_types: &[CheckedType]) -> Result<TypeConstant, ConstFault> {
+    fn integer_method(&mut self, expr: BodyExpressionId, ty: &CheckedType, method: CalleeMethod, receiver: TypeConstant, values: &[TypeConstant], arg_types: &[CheckedType]) -> Result<TypeConstant, ConstFault> {
         let Some(x) = self.integer_of(ty, receiver) else { return Err(ConstFault::refused(expr, ConstantForm::MethodOfIntegerOverNonInteger)) };
         let same: Vec<DynamicInteger> = values.iter().filter_map(|value| self.integer_of(ty, *value)).collect();
         let result = match (method, same.as_slice()) {
-            (Method::Pow, _) => {
+            (CalleeMethod::Pow, _) => {
                 let exponent = values.first().zip(arg_types.first()).and_then(|(value, ty)| self.integer_of(ty, *value)).and_then(|e| e.shift_amount());
                 x.power(exponent.ok_or_else(|| ConstFault::refused(expr, ConstantForm::PowByNonConstantExponent))?)
             }
-            (Method::Min, [y]) => x.minimum(y),
-            (Method::Max, [y]) => x.maximum(y),
-            (Method::Clamp, [low, high]) => x.clamp(low, high).ok_or_else(|| Self::panic(expr, "a `clamp` whose lower bound is above its upper bound"))?,
-            (Method::RemEuclid, [d]) => x.remainder_euclid(d).ok_or_else(|| Self::panic(expr, "a `rem_euclid` by zero"))?,
-            (Method::IntegerAbs, []) => x.absolute(),
-            (Method::Signum, []) => x.signum(),
-            (Method::SaturatingAdd, [y]) => x.saturating_add(y),
-            (Method::SaturatingSub, [y]) => x.saturating_sub(y),
-            (Method::SaturatingMul, [y]) => x.saturating_mul(y),
+            (CalleeMethod::Min, [y]) => x.minimum(y),
+            (CalleeMethod::Max, [y]) => x.maximum(y),
+            (CalleeMethod::Clamp, [low, high]) => x.clamp(low, high).ok_or_else(|| Self::panic(expr, "a `clamp` whose lower bound is above its upper bound"))?,
+            (CalleeMethod::RemEuclid, [d]) => x.remainder_euclid(d).ok_or_else(|| Self::panic(expr, "a `rem_euclid` by zero"))?,
+            (CalleeMethod::IntegerAbs, []) => x.absolute(),
+            (CalleeMethod::Signum, []) => x.signum(),
+            (CalleeMethod::SaturatingAdd, [y]) => x.saturating_add(y),
+            (CalleeMethod::SaturatingSub, [y]) => x.saturating_sub(y),
+            (CalleeMethod::SaturatingMul, [y]) => x.saturating_mul(y),
             _ => return Err(ConstFault::refused(expr, ConstantForm::MethodOfInteger)),
         };
         Ok(self.integer_constant(&result))

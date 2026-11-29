@@ -5,7 +5,7 @@
 use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, PatternId};
 
 use super::ExpressionTyping;
-use super::flow::{Assigned, LoopFrame};
+use super::flow::{Assigned, FlowLoopFrame};
 use crate::types::CheckedType;
 
 impl ExpressionTyping<'_, '_> {
@@ -14,7 +14,7 @@ impl ExpressionTyping<'_, '_> {
     pub(super) fn while_loop(&mut self, cond: BodyExpressionId, body: &BlockNode) -> Option<CheckedType> {
         self.condition(cond);
         let after_condition = self.state.values.flow.assigned.clone();
-        self.loop_body(LoopFrame::new(false, None), body);
+        self.loop_body(FlowLoopFrame::new(false, None), body);
         self.state.values.flow.assigned = after_condition;
         Some(CheckedType::Unit)
     }
@@ -22,7 +22,7 @@ impl ExpressionTyping<'_, '_> {
     /// `loop { body }`: the type of its `break` values, `()` when they give none, and `!` when it
     /// has no `break` (§1.8.8, §1.5.16). `expected` is the type the position gives it.
     pub(super) fn loop_expression(&mut self, body: &BlockNode, expected: Option<&CheckedType>) -> Option<CheckedType> {
-        let frame = self.loop_body(LoopFrame::new(true, expected.cloned()), body);
+        let frame = self.loop_body(FlowLoopFrame::new(true, expected.cloned()), body);
         self.state.values.flow.assigned = Assigned::join(frame.exits);
         match (frame.broke, frame.value) {
             (false, _) => Some(CheckedType::Never),
@@ -39,17 +39,17 @@ impl ExpressionTyping<'_, '_> {
             self.for_binding(pat, element);
         }
         let after_iter = self.state.values.flow.assigned.clone();
-        self.loop_body(LoopFrame::new(false, None), body);
+        self.loop_body(FlowLoopFrame::new(false, None), body);
         self.state.values.flow.assigned = after_iter;
         Some(CheckedType::Unit)
     }
 
     /// The block of a loop, checked inside `frame`: its type is `()` (§1.8.7). Gives the frame
     /// with what the body's `break`s recorded.
-    fn loop_body(&mut self, frame: LoopFrame, body: &BlockNode) -> LoopFrame {
+    fn loop_body(&mut self, frame: FlowLoopFrame, body: &BlockNode) -> FlowLoopFrame {
         self.state.values.flow.loops.push(frame);
         self.statements(&body.statements, Some(&CheckedType::Unit));
-        self.state.values.flow.loops.pop().unwrap_or_else(|| LoopFrame::new(false, None))
+        self.state.values.flow.loops.pop().unwrap_or_else(|| FlowLoopFrame::new(false, None))
     }
 
     /// The element type of the range `iter` of a `for`: an integer type both bounds have.

@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use piperine_ir::{TypeConstant, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
 use crate::elab::consts::Bindings;
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::refusal::forms::StructureForm;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, GenerationElseNode, GenerationData, BodyPatternKind};
 
@@ -307,7 +307,7 @@ impl StructureLowering<'_, '_, '_> {
     /// the iteration being lowered; outside some of them, the array of the values of their iterations, nested once for each,
     /// of the type `ty` the read has (§8.2.23). `E0342` for a `let` of an arm that was not elaborated. `None` after a
     /// diagnostic.
-    pub(in crate::elab) fn lower_generated_let(&mut self, scope: &mut Scope, expr: BodyExpressionId, binding: DeclarationId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn lower_generated_let(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, binding: DeclarationId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let item = self.state.design.declaration_data(binding).parent?;
         let value = self.body_let_value(binding)?;
         let iterations = self.state.structure.generated.of(item)?.clone();
@@ -323,7 +323,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The values of the `let` `value` over the iterations `reached`, from the level `level` of the generation `for`s
     /// `loops` on: one value at the innermost level, else the array of the values below each ordinal of this level.
-    fn generated_let_level(&mut self, scope: &mut Scope, site: &GeneratedLet<'_>, level: usize, reached: &[Iteration], ty: ValueType) -> Option<LoweredExpr> {
+    fn generated_let_level(&mut self, scope: &mut ElaboratorScope, site: &GeneratedLet<'_>, level: usize, reached: &[Iteration], ty: ValueType) -> Option<LoweredExpr> {
         let GeneratedLet { expression: expr, value, loops, origin } = *site;
         if level == loops.len() {
             let iteration = reached.first()?;

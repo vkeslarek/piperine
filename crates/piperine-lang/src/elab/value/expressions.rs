@@ -10,17 +10,17 @@ use crate::elab::analog::AnalogLowering;
 use super::ValueLowering;
 use piperine_ir::{BinaryOp, TypeConstant, Expression, ExpressionId as LoweredExpr, Local, MathFn, ValueMethod as IrMethod, IrOrigin, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
-use crate::elab::digital::elements::ElementPart;
+use crate::elab::digital::elements::DigitalElementPart;
 use super::compound::EnumLayout;
 use crate::elab::functions::variants::Half;
 use crate::elab::consts::Bindings;
-use crate::elab::elaborator::{Scope};
+use crate::elab::elaborator::{ElaboratorScope};
 use crate::elab::analog::selectors::ArmCondition;
 use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
-use crate::pom::{BinOp, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LiteralKind, BodyPatternKind, Resolution, BodyStatementId, BodyStatementKind, SyntaxUnaryOp};
-use crate::types::{Callee, Method, CheckedType};
+use crate::pom::{BinOp, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, SyntaxUnaryOp};
+use crate::types::{Callee, CalleeMethod, CheckedType};
 
 /// The IR type of a type of the subset.
 pub(in crate::elab) struct ValueTypes<'a> {
@@ -68,41 +68,41 @@ impl ValueLowering<'_, '_, '_> {
     /// The IR method a numeric row of Appendix H lowers to; `None` for the rows that lower
     /// elsewhere (`exp`, `ln`, `sqrt`, `abs` of `f64` are `Math`; `checked_*` and the `Option`
     /// and `bool` rows are pairs).
-    pub(super) fn ir_method(method: Method) -> Option<IrMethod> {
+    pub(super) fn ir_method(method: CalleeMethod) -> Option<IrMethod> {
         Some(match method {
-            Method::Min => IrMethod::Min,
-            Method::Max => IrMethod::Max,
-            Method::Clamp => IrMethod::Clamp,
-            Method::Floor => IrMethod::Floor,
-            Method::Sin => IrMethod::Sin,
-            Method::Cos => IrMethod::Cos,
-            Method::Tan => IrMethod::Tan,
-            Method::Asin => IrMethod::Asin,
-            Method::Acos => IrMethod::Acos,
-            Method::Atan => IrMethod::Atan,
-            Method::Atan2 => IrMethod::Atan2,
-            Method::Sinh => IrMethod::Sinh,
-            Method::Cosh => IrMethod::Cosh,
-            Method::Tanh => IrMethod::Tanh,
-            Method::Powf => IrMethod::Powf,
-            Method::Powi => IrMethod::Powi,
-            Method::Log10 => IrMethod::Log10,
-            Method::Log2 => IrMethod::Log2,
-            Method::Ceil => IrMethod::Ceil,
-            Method::Round => IrMethod::Round,
-            Method::Trunc => IrMethod::Trunc,
-            Method::Fract => IrMethod::Fract,
-            Method::Signum => IrMethod::Signum,
-            Method::RemEuclid => IrMethod::RemEuclid,
-            Method::Hypot => IrMethod::Hypot,
-            Method::IsNan => IrMethod::IsNan,
-            Method::IsFinite => IrMethod::IsFinite,
-            Method::IsInfinite => IrMethod::IsInfinite,
-            Method::IntegerAbs => IrMethod::IntegerAbs,
-            Method::Pow => IrMethod::Pow,
-            Method::SaturatingAdd => IrMethod::SaturatingAdd,
-            Method::SaturatingSub => IrMethod::SaturatingSub,
-            Method::SaturatingMul => IrMethod::SaturatingMul,
+            CalleeMethod::Min => IrMethod::Min,
+            CalleeMethod::Max => IrMethod::Max,
+            CalleeMethod::Clamp => IrMethod::Clamp,
+            CalleeMethod::Floor => IrMethod::Floor,
+            CalleeMethod::Sin => IrMethod::Sin,
+            CalleeMethod::Cos => IrMethod::Cos,
+            CalleeMethod::Tan => IrMethod::Tan,
+            CalleeMethod::Asin => IrMethod::Asin,
+            CalleeMethod::Acos => IrMethod::Acos,
+            CalleeMethod::Atan => IrMethod::Atan,
+            CalleeMethod::Atan2 => IrMethod::Atan2,
+            CalleeMethod::Sinh => IrMethod::Sinh,
+            CalleeMethod::Cosh => IrMethod::Cosh,
+            CalleeMethod::Tanh => IrMethod::Tanh,
+            CalleeMethod::Powf => IrMethod::Powf,
+            CalleeMethod::Powi => IrMethod::Powi,
+            CalleeMethod::Log10 => IrMethod::Log10,
+            CalleeMethod::Log2 => IrMethod::Log2,
+            CalleeMethod::Ceil => IrMethod::Ceil,
+            CalleeMethod::Round => IrMethod::Round,
+            CalleeMethod::Trunc => IrMethod::Trunc,
+            CalleeMethod::Fract => IrMethod::Fract,
+            CalleeMethod::Signum => IrMethod::Signum,
+            CalleeMethod::RemEuclid => IrMethod::RemEuclid,
+            CalleeMethod::Hypot => IrMethod::Hypot,
+            CalleeMethod::IsNan => IrMethod::IsNan,
+            CalleeMethod::IsFinite => IrMethod::IsFinite,
+            CalleeMethod::IsInfinite => IrMethod::IsInfinite,
+            CalleeMethod::IntegerAbs => IrMethod::IntegerAbs,
+            CalleeMethod::Pow => IrMethod::Pow,
+            CalleeMethod::SaturatingAdd => IrMethod::SaturatingAdd,
+            CalleeMethod::SaturatingSub => IrMethod::SaturatingSub,
+            CalleeMethod::SaturatingMul => IrMethod::SaturatingMul,
             _ => return None,
         })
     }
@@ -110,7 +110,7 @@ impl ValueLowering<'_, '_, '_> {
     /// `expr` lowered, or `None` after the diagnostics of what could not be. An expression that fails while nothing
     /// has been reported is refused by name here, so no position (a statement, a definition, an event expression, a
     /// value input) can drop it silently.
-    pub(in crate::elab) fn lower_expression(&mut self, scope: &mut Scope, expr: BodyExpressionId) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn lower_expression(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<LoweredExpr> {
         let lowered = self.lower_expression_unchecked(scope, expr);
         if lowered.is_none() && self.state.diagnostics.is_empty() {
             self.elaboration.refuse_silent_failure(scope.values.file, self.state.design.expression_node(expr).span, ValueForm::ThisExpression);
@@ -118,7 +118,7 @@ impl ValueLowering<'_, '_, '_> {
         lowered
     }
 
-    fn lower_expression_unchecked(&mut self, scope: &mut Scope, expr: BodyExpressionId) -> Option<LoweredExpr> {
+    fn lower_expression_unchecked(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<LoweredExpr> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.state.design.declaration_data(node.owner).file;
         let origin = self.expression_origin(expr);
@@ -185,7 +185,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A constant integer expression, or a method of a module type run on the template its param holds (§3.1.4, §8.4.5),
     /// folded at elaboration: the fold's result (`None` after a diagnostic), or `None` when `expr` is neither.
-    fn lower_folded_expression(&mut self, scope: &mut Scope, expr: BodyExpressionId, ty: &ValueType, origin: &IrOrigin) -> Option<Option<LoweredExpr>> {
+    fn lower_folded_expression(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, ty: &ValueType, origin: &IrOrigin) -> Option<Option<LoweredExpr>> {
         if ty.is_integer() && self.constant_form(expr) {
             return Some(match self.state.constants.value(expr, &Bindings::new()) {
                 Ok(value) => Some(self.constant_expression(value, ty.clone(), origin.clone())),
@@ -210,7 +210,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// A unary `-` or `!`.
-    fn lower_unary(&mut self, scope: &mut Scope, op: SyntaxUnaryOp, operand: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_unary(&mut self, scope: &mut ElaboratorScope, op: SyntaxUnaryOp, operand: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let op = match op {
             SyntaxUnaryOp::Neg => UnaryOp::Neg,
             SyntaxUnaryOp::Not => UnaryOp::Not,
@@ -220,7 +220,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// A binary operator of two values; the right operand of `&&` and `||` is conditional exactly like an `if` arm.
-    fn lower_binary(&mut self, scope: &mut Scope, op: BinOp, lhs: BodyExpressionId, rhs: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_binary(&mut self, scope: &mut ElaboratorScope, op: BinOp, lhs: BodyExpressionId, rhs: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         // The right operand of `&&`/`||` runs only when the left does not decide: it is
         // conditional exactly like an `if` arm.
         let short_circuit = matches!(op, BinOp::And | BinOp::Or);
@@ -241,7 +241,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// An `if` whose condition reads only key params and constants: only the arm it selects is lowered (`structural.rs`,
     /// §11 rule 3).
-    fn lower_folded_if(&mut self, scope: &mut Scope, expr: BodyExpressionId, holds: bool, then: &[BodyStatementId], else_: Option<BodyExpressionId>, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_folded_if(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, holds: bool, then: &[BodyStatementId], else_: Option<BodyExpressionId>, origin: IrOrigin) -> Option<LoweredExpr> {
         let node = self.state.design.expression_node(expr);
         let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
         if holds {
@@ -254,7 +254,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// An `if` with both arms lowered, each under its own condition.
-    fn lower_if(&mut self, scope: &mut Scope, expr: BodyExpressionId, cond: BodyExpressionId, then: &[BodyStatementId], else_: Option<BodyExpressionId>, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_if(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, cond: BodyExpressionId, then: &[BodyStatementId], else_: Option<BodyExpressionId>, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let node = self.state.design.expression_node(expr);
         let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
         let source = cond;
@@ -283,7 +283,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A method call the checker typed by a row of Appendix H that lowers to a math function or an IR method; the rows that
     /// are `Option`s lower on their pair.
-    fn lower_numeric_method(&mut self, scope: &mut Scope, expr: BodyExpressionId, recv: BodyExpressionId, args: &[crate::pom::BodyArgument], name: &str, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_numeric_method(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, recv: BodyExpressionId, args: &[crate::pom::BodyArgument], name: &str, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let node = self.state.design.expression_node(expr);
         let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
         let Some(method) = self.state.types.method(expr) else {
@@ -295,10 +295,10 @@ impl ValueLowering<'_, '_, '_> {
             return None;
         };
         let f = match method {
-            Method::Exp => MathFn::Exp,
-            Method::Ln => MathFn::Ln,
-            Method::Sqrt => MathFn::Sqrt,
-            Method::Abs => MathFn::Abs,
+            CalleeMethod::Exp => MathFn::Exp,
+            CalleeMethod::Ln => MathFn::Ln,
+            CalleeMethod::Sqrt => MathFn::Sqrt,
+            CalleeMethod::Abs => MathFn::Abs,
             row if Self::ir_method(row).is_some() => {
                 let method = Self::ir_method(row)?;
                 let receiver = self.lower_expression(scope, recv);
@@ -310,7 +310,7 @@ impl ValueLowering<'_, '_, '_> {
                 return Some(self.emit(Expression::Method { method, receiver, arguments: args }, ty, origin));
             }
             // Lowered as a flag and a payload from msl-digital T27 on.
-            Method::IsSome | Method::IsNone | Method::UnwrapOr | Method::Unwrap | Method::Expect | Method::UnwrapOrElse => {
+            CalleeMethod::IsSome | CalleeMethod::IsNone | CalleeMethod::UnwrapOr | CalleeMethod::Unwrap | CalleeMethod::Expect | CalleeMethod::UnwrapOrElse => {
                 let args: Vec<BodyExpressionId> = args.iter().map(|a| a.value).collect();
                 return self.lower_option_method(scope, method, recv, &args, ty, origin);
             }
@@ -326,7 +326,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// A field read: of a struct or tuple value, of one element of an array of bundles, or of a node of a bundle.
-    fn lower_field_expression(&mut self, scope: &mut Scope, expr: BodyExpressionId, recv: BodyExpressionId, name: &str, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_field_expression(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, recv: BodyExpressionId, name: &str, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         if matches!(self.typed(recv), Some(CheckedType::Struct(_) | CheckedType::Tuple(_))) && self.structure().bundle_leaf(scope, expr).is_none() {
             return self.lower_field_value(scope, recv, name, ty, origin);
         }
@@ -339,7 +339,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A method call, by what the checker resolved it to: a method of the project, a method through a bound, a row of the
     /// sequence methods, a read of a built-in, or a row of Appendix H.
-    fn lower_method_expression(&mut self, scope: &mut Scope, expr: BodyExpressionId, recv: BodyExpressionId, args: &[crate::pom::BodyArgument], name: &str, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_method_expression(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, recv: BodyExpressionId, args: &[crate::pom::BodyArgument], name: &str, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         if let Some(Callee::Method(function)) = self.state.types.callee(expr) {
             let arguments: Vec<BodyExpressionId> = args.iter().map(|a| a.value).collect();
             return self.lower_method_call(scope, expr, function, recv, &arguments, origin);
@@ -348,7 +348,7 @@ impl ValueLowering<'_, '_, '_> {
             let arguments: Vec<BodyExpressionId> = args.iter().map(|a| a.value).collect();
             return self.lower_bound_call(scope, expr, item, recv, &arguments, origin);
         }
-        if self.state.types.method(expr).is_some_and(Method::is_sequence_row) {
+        if self.state.types.method(expr).is_some_and(CalleeMethod::is_sequence_row) {
             let method = self.state.types.method(expr)?;
             let args: Vec<BodyExpressionId> = args.iter().map(|a| a.value).collect();
             return self.lower_sequence_method(scope, expr, method, recv, &args, ty, origin);
@@ -372,7 +372,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// A block as an expression, one level deeper in the analog block it sits in.
-    fn lower_block_expression(&mut self, scope: &mut Scope, file: FileId, stmts: &[BodyStatementId], span: Span) -> Option<LoweredExpr> {
+    fn lower_block_expression(&mut self, scope: &mut ElaboratorScope, file: FileId, stmts: &[BodyStatementId], span: Span) -> Option<LoweredExpr> {
         scope.analog.block_depth += 1;
         let lowered = self.lower_block(scope, file, stmts, span);
         scope.analog.block_depth -= 1;
@@ -380,13 +380,13 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// An `as` cast of `operand` to the type of the expression.
-    fn lower_cast(&mut self, scope: &mut Scope, operand: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_cast(&mut self, scope: &mut ElaboratorScope, operand: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let operand = self.lower_expression(scope, operand)?;
         Some(self.emit(Expression::Cast { expression: operand, to: ty.clone() }, ty, origin))
     }
 
     /// A `match` that is a decision of the code it sits in.
-    fn lower_decided_match(&mut self, scope: &mut Scope, scrutinee: BodyExpressionId, arms: &[crate::pom::Arm], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_decided_match(&mut self, scope: &mut ElaboratorScope, scrutinee: BodyExpressionId, arms: &[crate::pom::BodyArm], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         scope.values.decisions += 1;
         let lowered = self.lower_match(scope, scrutinee, arms, ty, None, origin);
         scope.values.decisions -= 1;
@@ -395,7 +395,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A read of a param of the module: its index in the body, the constant its placement bound, or the value it was given
     /// read in place.
-    fn lower_param_path(&mut self, scope: &mut Scope, decl: DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_param_path(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         match (scope.values.params.get(&decl), self.state.structure.frames.get(scope.values.frame).and_then(|f| f.params.get(&decl)).copied()) {
             (Some(index), _) if scope.values.frame == 0 => Some(self.emit(Expression::Param(*index), ty, origin)),
@@ -412,17 +412,17 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A read of a port or a signal: an element of the carrier a generation made, the carrier itself, the expression a
     /// hoisted module's caller gave it, or the empty array.
-    fn lower_carrier_path(&mut self, scope: &mut Scope, decl: DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_carrier_path(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         // a carrier declared inside generation, read inside its loops, is the iteration's element (§8.2.23)
         if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Signal(_)) && !self.digital().generated_carrier_levels(scope, expr).is_empty() {
             return match self.digital().element_lookup(scope, expr) {
-                crate::elab::digital::elements::Lookup::Found(element) => Some(self.digital().carrier_element_read(scope, element, origin)),
+                crate::elab::digital::elements::ElementLookup::Found(element) => Some(self.digital().carrier_element_read(scope, element, origin)),
                 _ => None,
             };
         }
         match (self.structure().frame_carrier(scope.values.frame, decl), self.structure().input_of(scope, decl)) {
-            (Some(index), _) if scope.analog.in_analog_block && self.state.digital.structure.carriers[index as usize].count.is_some() => Some(self.digital().elements_of_array(scope, index, ElementPart::Value, origin)),
+            (Some(index), _) if scope.analog.in_analog_block && self.state.digital.structure.carriers[index as usize].count.is_some() => Some(self.digital().elements_of_array(scope, index, DigitalElementPart::Value, origin)),
             (Some(index), _) => Some(self.digital().carrier_read(index, origin)),
             // A value input of a hoisted module: the caller's expression, in the caller's frame.
             (None, Some(Some(given))) => self.structure().in_caller(scope, |this, scope| this.values().lower_expression(scope, given)),
@@ -441,7 +441,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A read of a function parameter or a binding: the constant of the unrolled iteration or call, the carrier a handle was
     /// bound to, a local, a `let` of the body written in generation or not, or a block-local `let` read as its source.
-    fn lower_binding_path(&mut self, scope: &mut Scope, decl: DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_binding_path(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         // The loop variable of an unrolled analog loop and the parameter of an expanded recursion
         // are the constant of this iteration or call (`unroll.rs`).
@@ -481,7 +481,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A call: of a function of the reachable set (one `Call` node, the function lowered once
     /// however many bodies call it), or of a core primitive or a probe (see `analog.rs`).
-    fn lower_call(&mut self, scope: &mut Scope, expr: BodyExpressionId, args: &[BodyExpressionId], class: CallClass, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, args: &[BodyExpressionId], class: CallClass, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         // a `fn` called in a value that is differentiated is expanded where it stands (`expansion.rs`)
         if scope.analog.differentiated && class != CallClass::Probe && let Some(expanded) = self.analog().expand_function_call(scope, expr) {
@@ -573,7 +573,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The arguments of the call `expr` of `function`, one IR argument per parameter in parameter
     /// order, from the checker's binding of the call (§3.2): an `Option<T>` parameter takes two,
     /// its flag and its payload, a parameter left out `(false, zero)`. `None` after a diagnostic.
-    pub(in crate::elab) fn lower_arguments(&mut self, scope: &mut Scope, expr: BodyExpressionId, function: DeclarationId) -> Option<Vec<LoweredExpr>> {
+    pub(in crate::elab) fn lower_arguments(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, function: DeclarationId) -> Option<Vec<LoweredExpr>> {
         let Some(binding) = self.state.types.binding(expr).map(<[_]>::to_vec) else {
             self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, ValueForm::CallWhoseArgumentsTypeCheckerDidNot);
             return None;
@@ -599,14 +599,14 @@ impl ValueLowering<'_, '_, '_> {
     /// Allocate the local a `Binding` declaration names: its name and its type, in declaration
     /// order, assignable exactly when the body assigns it (§1.5.12). `None` after a diagnostic
     /// when the checker typed it with a non-value type.
-    pub(in crate::elab) fn bind_local(&mut self, scope: &mut Scope, binding: DeclarationId) -> Option<u32> {
+    pub(in crate::elab) fn bind_local(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId) -> Option<u32> {
         let assignable = self.state.types.is_assigned(binding);
         self.bind_local_as(scope, binding, assignable)
     }
 
     /// `bind_local` with the assignable flag given: a loop's own variable is bound with `false`
     /// and copied (`assignable_copy`), so the loop's counter is never written.
-    pub(super) fn bind_local_as(&mut self, scope: &mut Scope, binding: DeclarationId, assignable: bool) -> Option<u32> {
+    pub(super) fn bind_local_as(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, assignable: bool) -> Option<u32> {
         let data = self.state.design.declaration_data(binding);
         let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let (file, span) = (data.file, data.span);
@@ -622,7 +622,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The statements of a block as one expression: a block with statements is a `Block`, one
     /// that is only its value is that value (`{ x }` is `x`).
-    pub(super) fn lower_block(&mut self, scope: &mut Scope, file: FileId, stmts: &[BodyStatementId], span: Span) -> Option<LoweredExpr> {
+    pub(super) fn lower_block(&mut self, scope: &mut ElaboratorScope, file: FileId, stmts: &[BodyStatementId], span: Span) -> Option<LoweredExpr> {
         let origin = self.state.locator.origin(file, span);
         let (stmts, value) = self.lower_statements(scope, stmts)?;
         match (stmts.is_empty(), value) {
@@ -638,7 +638,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The statements of a block in order and its value (the last expression without `;`).
     /// `None` after the diagnostics of every statement that could not be lowered.
-    pub(in crate::elab) fn lower_statements(&mut self, scope: &mut Scope, stmts: &[BodyStatementId]) -> Option<(Vec<LoweredStmt>, Option<LoweredExpr>)> {
+    pub(in crate::elab) fn lower_statements(&mut self, scope: &mut ElaboratorScope, stmts: &[BodyStatementId]) -> Option<(Vec<LoweredStmt>, Option<LoweredExpr>)> {
         let mut out = Vec::new();
         let mut value = None;
         let mut ok = true;
@@ -693,7 +693,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `let pat = init;`: a name, an `Option` (a flag local and a payload local) or a tuple
     /// (one local per component). `false` after a diagnostic.
-    fn lower_let(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, pat: crate::pom::PatternId, init: BodyExpressionId, file: FileId, span: Span) -> bool {
+    fn lower_let(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, pat: crate::pom::PatternId, init: BodyExpressionId, file: FileId, span: Span) -> bool {
         match self.state.design.pattern_node(pat).kind.clone() {
             BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Str)) => self.digital().lower_text_let(scope, binding, init),
             BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Option(_))) => self.lower_option_let(scope, out, binding, init),
@@ -775,7 +775,7 @@ impl ValueLowering<'_, '_, '_> {
         match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Literal(lit) => matches!(lit.kind, LiteralKind::Integer(_) | LiteralKind::Float { .. } | LiteralKind::Bool(_)),
             BodyExpressionKind::Parenthesized(inner) => self.constant_form(*inner),
-            BodyExpressionKind::Path(path) => self.state.types.width(expr).is_some() || matches!(self.state.design.path_node(*path).segments.last().map(|s| s.resolution), Some(Resolution::Declaration(d)) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Const(_) | DeclarationKind::Variant(_))),
+            BodyExpressionKind::Path(path) => self.state.types.width(expr).is_some() || matches!(self.state.design.path_node(*path).segments.last().map(|s| s.resolution), Some(PomResolution::Declaration(d)) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Const(_) | DeclarationKind::Variant(_))),
             BodyExpressionKind::Unary { op: SyntaxUnaryOp::Neg | SyntaxUnaryOp::Not, expression: operand } => self.constant_form(*operand),
             BodyExpressionKind::Binary { left: lhs, right: rhs, .. } => self.constant_form(*lhs) && self.constant_form(*rhs),
             BodyExpressionKind::Cast { expression: operand, .. } => self.constant_form(*operand),
@@ -813,14 +813,14 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// A name: a `const` (folded), a param of the body (a read), a local.
-    fn lower_path(&mut self, scope: &mut Scope, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_path(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let node = self.state.design.expression_node(expr).clone();
         let BodyExpressionKind::Path(path) = &node.kind else { return None };
-        let res = self.state.design.path_node(*path).segments.last().map_or(Resolution::Unresolved, |s| s.resolution);
+        let res = self.state.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution);
         if let Some(levels) = self.state.constants.parameter_levels(expr) {
             return Some(self.constant_expression(TypeConstant::Integer(i128::from(levels)), ty, origin));
         }
-        let Resolution::Declaration(decl) = res else {
+        let PomResolution::Declaration(decl) = res else {
             self.refuse(scope.values.file, node.span, ValueForm::BuiltInNameUsedAsValue);
             return None;
         };

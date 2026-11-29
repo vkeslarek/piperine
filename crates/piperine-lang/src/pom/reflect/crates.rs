@@ -2,7 +2,7 @@
 
 use super::super::design::Design;
 use super::super::ids::{CrateId, FileId};
-use super::{Declaration, Impl, Module, Namespace, Reflect, SourceFile};
+use super::{Declaration, Impl, ReflectedModule, Namespace, Reflect, SourceFile};
 
 /// A crate of a [`Design`]: the root crate, a dependency, or `std`.
 #[derive(Clone, Copy)]
@@ -58,7 +58,7 @@ impl<'d> Crate<'d> {
     }
 
     /// Every module of this crate, in source order.
-    pub fn modules(self) -> Vec<Module<'d>> {
+    pub fn modules(self) -> Vec<ReflectedModule<'d>> {
         self.declarations().into_iter().filter_map(Declaration::as_module).collect()
     }
 

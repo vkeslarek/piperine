@@ -11,7 +11,7 @@ use crate::msl::Span;
 use crate::pom::{BodyArgument, DeclarationId, BodyExpressionId, FileId, GenericArgumentNode, GenericArgumentsNode, LanguageItem, PathId};
 
 use super::ExpressionTyping;
-use crate::types::{Method, CheckedType};
+use crate::types::{CalleeMethod, CheckedType};
 
 impl ExpressionTyping<'_, '_> {
     /// The range expression `lo..hi` with some bounds missing: both bounds one integer or float
@@ -96,13 +96,13 @@ impl ExpressionTyping<'_, '_> {
     /// integer or a float; `fold`, whose accumulator is an integer literal's of the element's type; and `zip`, whose argument
     /// is an iterator or an integer range and whose result is reversible when both are. The other rows are typed from their
     /// declarations (`intrinsic_method_call`).
-    pub(super) fn sequence_row(&mut self, expr: BodyExpressionId, row: Method, recv: &CheckedType, args: &[BodyArgument]) -> Option<CheckedType> {
+    pub(super) fn sequence_row(&mut self, expr: BodyExpressionId, row: CalleeMethod, recv: &CheckedType, args: &[BodyArgument]) -> Option<CheckedType> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         let (element, reversible) = Self::sequence_of(recv)?;
         let (element, reversible) = (element.clone(), reversible);
         let result = match row {
-            Method::IteratorSum => {
+            CalleeMethod::IteratorSum => {
                 self.apply(expr, &[], args)?;
                 if !(element.is_integer() || element == CheckedType::F64) {
                     self.checker.mismatch_text(file, span, "an integer or a float element type", &element.name(self.checker.state.design));
@@ -110,8 +110,8 @@ impl ExpressionTyping<'_, '_> {
                 }
                 element
             }
-            Method::IteratorZip => self.zip(expr, &element, reversible, args)?,
-            Method::IteratorFold => self.fold(expr, &element, args)?,
+            CalleeMethod::IteratorZip => self.zip(expr, &element, reversible, args)?,
+            CalleeMethod::IteratorFold => self.fold(expr, &element, args)?,
             _ => return None,
         };
         self.state.result.methods.insert(expr, row);

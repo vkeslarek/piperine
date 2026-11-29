@@ -1,7 +1,7 @@
 //! Handles over modules: their ports, params, signals, `let` names, definitions and generation.
 
-use super::{Behavior, Declaration, ReflectedExpression, Instance, Nature, ReflectedPattern, Reflect, Type};
-use crate::pom::body::{BehaviorKind, TypeKind};
+use super::{Behavior, Declaration, ReflectedExpression, ReflectedInstance, ReflectedNature, ReflectedPattern, Reflect, ReflectedType};
+use crate::pom::body::{BehaviorKind, BodyTypeKind};
 use crate::pom::decl::{
     BindingData, BindingOrigin, DeclarationKind, DefinitionData, Direction, GenerationElseNode, GenerationData, LetData,
     ModuleData, ParamData, PortData, SignalData,
@@ -9,7 +9,7 @@ use crate::pom::decl::{
 use crate::pom::bundles::BundleView;
 use crate::pom::design::Design;
 use crate::pom::ids::DeclarationId;
-use crate::pom::resolution::{PortKind, Resolution};
+use crate::pom::resolution::{PortKind, PomResolution};
 use crate::pom::body::LiteralKind;
 use crate::pom::language_items::LanguageItem;
 
@@ -17,12 +17,12 @@ use crate::pom::language_items::LanguageItem;
 
 /// `[extern "abi"] module Name<..>(ports) -> ret where cond { body }`
 #[derive(Clone, Copy)]
-pub struct Module<'d> {
+pub struct ReflectedModule<'d> {
     declaration: Declaration<'d>,
 }
 
 
-impl<'d> Module<'d> {
+impl<'d> ReflectedModule<'d> {
     fn data(self) -> &'d ModuleData {
         match self.declaration.kind() {
             DeclarationKind::Module(m) => m,
@@ -30,7 +30,7 @@ impl<'d> Module<'d> {
         }
     }
 
-    pub fn generics(self) -> Vec<super::GenericParam<'d>> {
+    pub fn generics(self) -> Vec<super::ReflectedGenericParam<'d>> {
         self.declaration.children().into_iter().filter_map(|c| c.as_generic_param()).collect()
     }
 
@@ -44,13 +44,13 @@ impl<'d> Module<'d> {
     /// order: named ones written as `let name = Callee(..)` and anonymous
     /// ones (a built-in or declared module called in a block). Generation is
     /// not unrolled: an instance in a loop body is listed once.
-    pub fn instances(self) -> Vec<Instance<'d>> {
+    pub fn instances(self) -> Vec<ReflectedInstance<'d>> {
         let design = self.declaration.design();
-        self.data().instances.iter().map(|e| Instance::new(design, *e)).collect()
+        self.data().instances.iter().map(|e| ReflectedInstance::new(design, *e)).collect()
     }
 
     /// The instance named `name` by its `let`.
-    pub fn instance(self, name: &str) -> Option<Instance<'d>> {
+    pub fn instance(self, name: &str) -> Option<ReflectedInstance<'d>> {
         self.instances().into_iter().find(|i| i.name() == Some(name))
     }
 
@@ -73,11 +73,11 @@ impl<'d> Module<'d> {
     }
 
     /// The ports in source order.
-    pub fn ports(self) -> Vec<Port<'d>> {
+    pub fn ports(self) -> Vec<ReflectedPort<'d>> {
         self.declaration.children().into_iter().filter_map(|c| c.as_port()).collect()
     }
 
-    pub fn port(self, name: &str) -> Option<Port<'d>> {
+    pub fn port(self, name: &str) -> Option<ReflectedPort<'d>> {
         self.first_declared(name, Declaration::as_port)
     }
 
@@ -99,11 +99,11 @@ impl<'d> Module<'d> {
     }
 
     /// The params in source order.
-    pub fn params(self) -> Vec<Param<'d>> {
+    pub fn params(self) -> Vec<ReflectedParam<'d>> {
         self.deep().into_iter().filter_map(|c| c.as_param()).collect()
     }
 
-    pub fn param(self, name: &str) -> Option<Param<'d>> {
+    pub fn param(self, name: &str) -> Option<ReflectedParam<'d>> {
         self.first_declared(name, Declaration::as_param)
     }
 
@@ -123,7 +123,7 @@ impl<'d> Module<'d> {
     }
 
     /// The named expression `name` introduced by a body `let`.
-    pub fn named(self, name: &str) -> Option<Binding<'d>> {
+    pub fn named(self, name: &str) -> Option<ReflectedBinding<'d>> {
         self.lets().into_iter().flat_map(|l| l.bindings()).find(|b| b.name() == Some(name))
     }
 
@@ -156,7 +156,7 @@ impl<'d> Module<'d> {
     }
 
     /// The `-> T` type.
-    pub fn result_type(self) -> Option<Type<'d>> {
+    pub fn result_type(self) -> Option<ReflectedType<'d>> {
         self.data().return_type.map(|t| self.declaration.design().value_type(t))
     }
 
@@ -189,12 +189,12 @@ impl<'d> Module<'d> {
 
 /// One port of a module.
 #[derive(Clone, Copy)]
-pub struct Port<'d> {
+pub struct ReflectedPort<'d> {
     declaration: Declaration<'d>,
 }
 
 
-impl<'d> Port<'d> {
+impl<'d> ReflectedPort<'d> {
     fn data(self) -> &'d PortData {
         match self.declaration.kind() {
             DeclarationKind::Port(p) => p,
@@ -214,7 +214,7 @@ impl<'d> Port<'d> {
         self.data().directory
     }
 
-    pub fn value_type(self) -> Type<'d> {
+    pub fn value_type(self) -> ReflectedType<'d> {
         self.declaration.design().value_type(self.data().value_type)
     }
 
@@ -228,7 +228,7 @@ impl<'d> Port<'d> {
     }
 
     /// The nature of the port's type, through arrays and `flip`.
-    pub fn nature(self) -> Option<Nature<'d>> {
+    pub fn nature(self) -> Option<ReflectedNature<'d>> {
         let design = self.declaration.design();
         design.nature_of(self.data().value_type).and_then(|n| Declaration::new(design, n).as_nature())
     }
@@ -244,12 +244,12 @@ impl<'d> Port<'d> {
 
 /// `name: ty = default where cond;` in a module body.
 #[derive(Clone, Copy)]
-pub struct Param<'d> {
+pub struct ReflectedParam<'d> {
     declaration: Declaration<'d>,
 }
 
 
-impl<'d> Param<'d> {
+impl<'d> ReflectedParam<'d> {
     fn data(self) -> &'d ParamData {
         match self.declaration.kind() {
             DeclarationKind::Param(p) => p,
@@ -257,7 +257,7 @@ impl<'d> Param<'d> {
         }
     }
 
-    pub fn value_type(self) -> Type<'d> {
+    pub fn value_type(self) -> ReflectedType<'d> {
         self.declaration.design().value_type(self.data().value_type)
     }
 
@@ -276,7 +276,7 @@ impl<'d> Param<'d> {
         }
         let design = self.declaration.design();
         match &design.type_node(self.data().value_type).kind {
-            TypeKind::Path(p) => design.path_node(*p).segments.last().is_none_or(|s| !design.language_items().names(s.resolution, LanguageItem::Option)),
+            BodyTypeKind::Path(p) => design.path_node(*p).segments.last().is_none_or(|s| !design.language_items().names(s.resolution, LanguageItem::Option)),
             _ => true,
         }
     }
@@ -298,7 +298,7 @@ impl<'d> Signal<'d> {
         }
     }
 
-    pub fn value_type(self) -> Type<'d> {
+    pub fn value_type(self) -> ReflectedType<'d> {
         self.declaration.design().value_type(self.data().value_type)
     }
 
@@ -307,7 +307,7 @@ impl<'d> Signal<'d> {
     }
 
     /// The nature of the signal's type, through arrays and `flip`.
-    pub fn nature(self) -> Option<Nature<'d>> {
+    pub fn nature(self) -> Option<ReflectedNature<'d>> {
         let design = self.declaration.design();
         design.nature_of(self.data().value_type).and_then(|n| Declaration::new(design, n).as_nature())
     }
@@ -344,7 +344,7 @@ impl<'d> Let<'d> {
     }
 
     /// The names the pattern introduces, in source order.
-    pub fn bindings(self) -> Vec<Binding<'d>> {
+    pub fn bindings(self) -> Vec<ReflectedBinding<'d>> {
         self.declaration.children().into_iter().filter_map(|c| c.as_binding()).collect()
     }
 }
@@ -352,12 +352,12 @@ impl<'d> Let<'d> {
 
 /// One identifier a pattern introduces.
 #[derive(Clone, Copy)]
-pub struct Binding<'d> {
+pub struct ReflectedBinding<'d> {
     declaration: Declaration<'d>,
 }
 
 
-impl<'d> Binding<'d> {
+impl<'d> ReflectedBinding<'d> {
     fn data(self) -> &'d BindingData {
         match self.declaration.kind() {
             DeclarationKind::Binding(b) => b,
@@ -373,7 +373,7 @@ impl<'d> Binding<'d> {
     /// identifier that names a constant, a unit variant or a unit struct:
     /// that pattern is a path (§1), and this declaration stays for navigation.
     pub fn is_binding(self) -> bool {
-        !matches!(self.pattern().kind(), crate::pom::body::BodyPatternKind::Identifier { resolution: res, .. } if *res != Resolution::Unresolved)
+        !matches!(self.pattern().kind(), crate::pom::body::BodyPatternKind::Identifier { resolution: res, .. } if *res != PomResolution::Unresolved)
     }
 
     /// The pattern that introduces the name.
@@ -388,7 +388,7 @@ impl<'d> Binding<'d> {
 
     /// The instance this name names: the `let` value is a call classified as
     /// an instance and the pattern is this one identifier.
-    pub fn instance(self) -> Option<Instance<'d>> {
+    pub fn instance(self) -> Option<ReflectedInstance<'d>> {
         let value = self.value()?;
         let instance = value.as_instance()?;
         (instance.name() == self.name()).then_some(instance)
@@ -524,63 +524,63 @@ impl<'d> GenerationArm<'d> {
 }
 
 
-impl<'d> Reflect<'d> for Module<'d> {
+impl<'d> Reflect<'d> for ReflectedModule<'d> {
     fn declaration(self) -> Declaration<'d> {
         self.declaration
     }
 }
 
 
-impl PartialEq for Module<'_> {
+impl PartialEq for ReflectedModule<'_> {
     fn eq(&self, other: &Self) -> bool {
         self.declaration == other.declaration
     }
 }
 
 
-impl std::fmt::Debug for Module<'_> {
+impl std::fmt::Debug for ReflectedModule<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "Module({:?})", self.declaration.id())
     }
 }
 
 
-impl<'d> Reflect<'d> for Port<'d> {
+impl<'d> Reflect<'d> for ReflectedPort<'d> {
     fn declaration(self) -> Declaration<'d> {
         self.declaration
     }
 }
 
 
-impl PartialEq for Port<'_> {
+impl PartialEq for ReflectedPort<'_> {
     fn eq(&self, other: &Self) -> bool {
         self.declaration == other.declaration
     }
 }
 
 
-impl std::fmt::Debug for Port<'_> {
+impl std::fmt::Debug for ReflectedPort<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "Port({:?})", self.declaration.id())
     }
 }
 
 
-impl<'d> Reflect<'d> for Param<'d> {
+impl<'d> Reflect<'d> for ReflectedParam<'d> {
     fn declaration(self) -> Declaration<'d> {
         self.declaration
     }
 }
 
 
-impl PartialEq for Param<'_> {
+impl PartialEq for ReflectedParam<'_> {
     fn eq(&self, other: &Self) -> bool {
         self.declaration == other.declaration
     }
 }
 
 
-impl std::fmt::Debug for Param<'_> {
+impl std::fmt::Debug for ReflectedParam<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "Param({:?})", self.declaration.id())
     }
@@ -629,21 +629,21 @@ impl std::fmt::Debug for Let<'_> {
 }
 
 
-impl<'d> Reflect<'d> for Binding<'d> {
+impl<'d> Reflect<'d> for ReflectedBinding<'d> {
     fn declaration(self) -> Declaration<'d> {
         self.declaration
     }
 }
 
 
-impl PartialEq for Binding<'_> {
+impl PartialEq for ReflectedBinding<'_> {
     fn eq(&self, other: &Self) -> bool {
         self.declaration == other.declaration
     }
 }
 
 
-impl std::fmt::Debug for Binding<'_> {
+impl std::fmt::Debug for ReflectedBinding<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "Binding({:?})", self.declaration.id())
     }
@@ -692,16 +692,16 @@ impl std::fmt::Debug for Generation<'_> {
 }
 
 impl<'d> Declaration<'d> {
-    pub fn as_module(self) -> Option<Module<'d>> {
-        matches!(self.kind(), DeclarationKind::Module(_)).then_some(Module { declaration: self })
+    pub fn as_module(self) -> Option<ReflectedModule<'d>> {
+        matches!(self.kind(), DeclarationKind::Module(_)).then_some(ReflectedModule { declaration: self })
     }
 
-    pub fn as_port(self) -> Option<Port<'d>> {
-        matches!(self.kind(), DeclarationKind::Port(_)).then_some(Port { declaration: self })
+    pub fn as_port(self) -> Option<ReflectedPort<'d>> {
+        matches!(self.kind(), DeclarationKind::Port(_)).then_some(ReflectedPort { declaration: self })
     }
 
-    pub fn as_param(self) -> Option<Param<'d>> {
-        matches!(self.kind(), DeclarationKind::Param(_)).then_some(Param { declaration: self })
+    pub fn as_param(self) -> Option<ReflectedParam<'d>> {
+        matches!(self.kind(), DeclarationKind::Param(_)).then_some(ReflectedParam { declaration: self })
     }
 
     pub fn as_signal(self) -> Option<Signal<'d>> {
@@ -712,8 +712,8 @@ impl<'d> Declaration<'d> {
         matches!(self.kind(), DeclarationKind::Let(_)).then_some(Let { declaration: self })
     }
 
-    pub fn as_binding(self) -> Option<Binding<'d>> {
-        matches!(self.kind(), DeclarationKind::Binding(_)).then_some(Binding { declaration: self })
+    pub fn as_binding(self) -> Option<ReflectedBinding<'d>> {
+        matches!(self.kind(), DeclarationKind::Binding(_)).then_some(ReflectedBinding { declaration: self })
     }
 
     pub fn as_definition(self) -> Option<Definition<'d>> {

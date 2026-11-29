@@ -3343,6 +3343,8 @@ T152 → T153 → T154 → T155
 
 **Commit**: `refactor(msl): spell out the abbreviated names`
 
+**Departures (T127)**: Method: declaration sites renamed from the rows' file and scope (a brace-matching pass, no token rename of bodies), then a compile-driven loop over `cargo check --workspace --all-targets` that renames each unresolved name at its error span (a struct shorthand kept as `new: old`); a name with several new spellings was chosen by the module path of the `use` prefix, a glob import or a qualifier. 180 rows of `msl/`; a variant glob-imported by `use Enum::*` (`Gt`, `Lt`, `Priv`, ...) became a silent binding and was renamed by hand in `lexer.rs`, `print.rs` and `parser/{diagnostics,entry}.rs` (the formatter tests caught it); the serde `from = "LiteralKindRepr"` string follows; `Dir` is now `Direction` in `docs/pom`. The Rust names of the POM docs that belong to `pom/` follow in T128.
+
 ---
 
 ### T128: The names of `pom/`
@@ -3364,6 +3366,8 @@ T152 → T153 → T154 → T155
 **Gate**: quick
 
 **Commit**: `refactor(pom): spell out the abbreviated names`
+
+**Departures (T128)**: Method: declaration sites renamed from the rows' file and scope (a brace-matching pass, no token rename of bodies), then a compile-driven loop over `cargo check --workspace --all-targets` that renames each unresolved name at its error span (a struct shorthand kept as `new: old`); a name with several new spellings was chosen by the module path of the `use` prefix, a glob import or a qualifier. 298 rows of `pom/`; the POM's serde keys follow the Rust names (`crate_name`, `expressions`, `statements`, `declarations`, `expression_parent`, `resolution`, the `Declaration` variant), and the tests that hand-edit the design JSON (`tests/pom/{corpus,body,crates,reflect}.rs`) follow; `docs/pom` headings, signatures, field and variant-field tables and fences follow (`every_public_pom_type_has_a_heading`, `every_reflection_method_is_documented`, the fence doctests are green).
 
 ---
 
@@ -3387,6 +3391,8 @@ T152 → T153 → T154 → T155
 
 **Commit**: `refactor(types): spell out the abbreviated names`
 
+**Departures (T129)**: Method: declaration sites renamed from the rows' file and scope (a brace-matching pass, no token rename of bodies), then a compile-driven loop over `cargo check --workspace --all-targets` that renames each unresolved name at its error span (a struct shorthand kept as `new: old`); a name with several new spellings was chosen by the module path of the `use` prefix, a glob import or a qualifier. 33 rows of `types/`; the row `IntAbs` of `callee.rs` names a variant that file does not declare (it is the IR's, renamed in T126), so it closes with nothing to do.
+
 ---
 
 ### T130: The names of `elab/`
@@ -3408,6 +3414,8 @@ T152 → T153 → T154 → T155
 **Gate**: golden
 
 **Commit**: `refactor(elab): spell out the abbreviated names`
+
+**Departures (T130)**: 196 rows of `elab/` (the 75 test functions with `repoints/T130.tsv`, see above); `crates/piperine-api/src/source.rs` changed at one call site only. The goldens, twins and Book outputs are unchanged.
 
 **Departures (T130)**: the 75 test functions of the map's `function` rows were renamed with `repoints/T130.tsv`; thirteen of them were cited only by closed features' `proofs*.md` under their old names, which a rename does not rewrite, so this paragraph cites the new names (`UnnamedTests::named_words` reads every `tasks*.md`): a_site_under_an_if_is_refused_not_incorrectly_lowered, frequency_analysis_and_bound_step_lower, the_standard_library_digital_to_analog_gives_transition_the_level_of_its_input, division_by_zero_is_infinity_not_an_error, numeric_rows_lower_to_methods_and_checked_operations_to_pairs, the_standard_library_polynomial_helpers_fold, inherited_lexical_forms_tokenize, functions_constants_metas_and_generics_round_trip, construct_counts_58_constructs, frequency_analysis_kinds_and_bound_step_type, multiplicity_and_dtemp_bound_in_a_param_block_are_e0320_like_any_unknown_param, instance_name_types_as_the_pub_item, the_rows_of_aggregate_method_to_aggregate_method_type_check.
 
@@ -3432,6 +3440,8 @@ T152 → T153 → T154 → T155
 **Gate**: golden
 
 **Commit**: `refactor(lang): each type name says its subject`
+
+**Departures (T131)**: Method: declaration sites renamed from the rows' file and scope (a brace-matching pass, no token rename of bodies), then a compile-driven loop over `cargo check --workspace --all-targets` that renames each unresolved name at its error span (a struct shorthand kept as `new: old`); a name with several new spellings was chosen by the module path of the `use` prefix, a glob import or a qualifier. 99 rows of `piperine-lang`: the types carry `Syntax`, `Reflected`, `Body`, `Declared`, `Pom` and the like; `docs/pom` follows for the reflection types (headings, `Name<'d>` signatures, mapping-table cells, fences, a variant spelled `Type::Path` stays `Path`). The data file `owners.tsv` row `Printer` is `SyntaxPrinter`; comments that name an old bare type in backticks are left for T140's guard, since a bare word such as `Path` or `Field` also names MSL syntax there.
 
 ---
 

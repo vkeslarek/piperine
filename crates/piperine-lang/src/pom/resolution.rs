@@ -9,7 +9,7 @@ use super::ids::DeclarationId;
 
 /// What a name refers to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum Resolution {
+pub enum PomResolution {
     /// Not looked at yet, or nothing has that name (then `E0161`).
     #[default]
     Unresolved,

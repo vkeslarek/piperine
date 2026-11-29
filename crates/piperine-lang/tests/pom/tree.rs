@@ -67,13 +67,13 @@ fn inline_mod_is_a_namespace() {
 
 #[test]
 fn const_type_and_value() {
-    use piperine_lang::pom::{BodyExpressionKind, LiteralKind, TypeKind};
+    use piperine_lang::pom::{BodyExpressionKind, LiteralKind, BodyTypeKind};
     let design = PomSource::build("const N: u32 = 8;\nfn f() {}");
     assert!(design.diagnostics().is_empty());
     let n = design.find("N").and_then(|d| d.as_const()).expect("constant N");
     assert_eq!(n.name(), Some("N"));
     assert_eq!(n.value_type().text(), "u32");
-    assert!(matches!(n.value_type().kind(), TypeKind::Path(_)));
+    assert!(matches!(n.value_type().kind(), BodyTypeKind::Path(_)));
     let value = n.value().expect("a value expression");
     assert_eq!(value.text(), "8");
     assert!(matches!(value.kind(), BodyExpressionKind::Literal(l) if l.kind == LiteralKind::Integer("8".into())));
@@ -83,7 +83,7 @@ fn const_type_and_value() {
 
 #[test]
 fn fn_abi_params_return_type_body() {
-    use piperine_lang::pom::{Reflect, TypeKind};
+    use piperine_lang::pom::{Reflect, BodyTypeKind};
     let text = "\
 #[derivative(f_dx)] extern \"C\" fn f(x: f64) -> f64;
 const fn g<T: Repr, const N: u32 = 4>(self, a: T, b: f64) -> T where N >= 1 { a }
@@ -110,7 +110,7 @@ const fn g<T: Repr, const N: u32 = 4>(self, a: T, b: f64) -> T where N >= 1 { a 
     let params = g.params();
     assert_eq!(params.iter().map(|p| p.name()).collect::<Vec<_>>(), [Some("self"), Some("a"), Some("b")]);
     assert!(params[0].is_self() && params[0].value_type().is_none());
-    assert!(matches!(params[1].value_type().map(|t| t.kind()), Some(TypeKind::Path(_))));
+    assert!(matches!(params[1].value_type().map(|t| t.kind()), Some(BodyTypeKind::Path(_))));
     assert_eq!(g.where_clause().map(|e| e.text()), Some("N >= 1"));
     let body = g.body().expect("a body");
     assert_eq!(body.statements().len(), 1);
@@ -239,14 +239,14 @@ const M: u32 = 2;
     assert_eq!(doc.value().map(|e| e.text()), Some("\"hello\""));
 
     // The path is stored as written, never resolved.
-    assert_eq!(link.path().segments()[0].resolution, piperine_lang::pom::Resolution::Unresolved);
+    assert_eq!(link.path().segments()[0].resolution, piperine_lang::pom::PomResolution::Unresolved);
     assert!(n.attribute("missing").is_none());
     assert!(design.find("M").unwrap().attributes().is_empty());
 }
 
 #[test]
 fn struct_fields_and_enum_variants() {
-    use piperine_lang::pom::{Direction, FieldsForm};
+    use piperine_lang::pom::{Direction, DeclaredFieldsForm};
     let text = "\
 struct S<T> { pub in a: u32, out valid: Bit, c: T }
 struct P(u8, u16);
@@ -257,7 +257,7 @@ enum E { A, Data(u8) = 3, Named { x: u8, y: u16 } }
     assert!(LoweringCodes::of(&design).is_empty(), "{:?}", design.diagnostics());
 
     let s = design.find("S").and_then(|d| d.as_struct()).expect("struct S");
-    assert_eq!(s.form(), FieldsForm::Named);
+    assert_eq!(s.form(), DeclaredFieldsForm::Named);
     assert_eq!(s.generics().len(), 1);
     assert_eq!(s.bundle(), Some(false), "a classified non-bundle struct carries Some(false)");
     let fields = s.fields();
@@ -269,19 +269,19 @@ enum E { A, Data(u8) = 3, Named { x: u8, y: u16 } }
     assert_eq!(fields[1].text(), "out valid: Bit");
 
     let p = design.find("P").and_then(|d| d.as_struct()).expect("tuple struct P");
-    assert_eq!(p.form(), FieldsForm::Tuple);
+    assert_eq!(p.form(), DeclaredFieldsForm::Tuple);
     let pf = p.fields();
     assert_eq!(pf.iter().map(|f| f.name()).collect::<Vec<_>>(), [None, None]);
     assert_eq!(pf.iter().map(|f| f.value_type().text()).collect::<Vec<_>>(), ["u8", "u16"]);
 
     let u = design.find("U").and_then(|d| d.as_struct()).expect("unit struct U");
-    assert_eq!(u.form(), FieldsForm::Unit);
+    assert_eq!(u.form(), DeclaredFieldsForm::Unit);
     assert!(u.fields().is_empty());
 
     let e = design.find("E").and_then(|d| d.as_enum()).expect("enum E");
     let variants = e.variants();
     assert_eq!(variants.iter().map(|v| v.name()).collect::<Vec<_>>(), [Some("A"), Some("Data"), Some("Named")]);
-    assert_eq!(variants.iter().map(|v| v.form()).collect::<Vec<_>>(), [FieldsForm::Unit, FieldsForm::Tuple, FieldsForm::Named]);
+    assert_eq!(variants.iter().map(|v| v.form()).collect::<Vec<_>>(), [DeclaredFieldsForm::Unit, DeclaredFieldsForm::Tuple, DeclaredFieldsForm::Named]);
     assert!(variants[0].discriminant().is_none());
     assert_eq!(variants[1].discriminant().map(|d| d.text()), Some("3"));
     assert_eq!(variants[1].fields().iter().map(|f| f.value_type().text()).collect::<Vec<_>>(), ["u8"]);
@@ -341,7 +341,7 @@ fn use_tree_flattens_to_imports() {
     assert_eq!(uses.len(), 3);
     assert!(uses.iter().all(|u| u.name().is_none() && u.kind().label() == "Use"));
 
-    let segs = |p: piperine_lang::pom::Path<'_>| p.segments().iter().map(|s| s.name.text.clone()).collect::<Vec<_>>();
+    let segs = |p: piperine_lang::pom::ReflectedPath<'_>| p.segments().iter().map(|s| s.name.text.clone()).collect::<Vec<_>>();
     let imports = uses[0].as_use().expect("use item").imports();
     assert_eq!(imports.len(), 3);
     assert_eq!(segs(imports[0].path), ["a", "b"]);
@@ -367,7 +367,7 @@ fn use_tree_flattens_to_imports() {
 
 #[test]
 fn nature_quantities_and_kind() {
-    use piperine_lang::msl::ast::Quantity as Role;
+    use piperine_lang::msl::ast::SyntaxQuantity as Role;
     use piperine_lang::pom::NatureKind;
     let text = "\
 nature Electrical {
@@ -783,7 +783,7 @@ fn f() -> f64 {
 }
 ";
     let design = PomSource::build(text);
-    let docs = |d: &[piperine_lang::pom::Doc]| d.iter().map(|x| x.text.clone()).collect::<Vec<_>>();
+    let docs = |d: &[piperine_lang::pom::MetaDoc]| d.iter().map(|x| x.text.clone()).collect::<Vec<_>>();
     let volt = design.nature("Volt").unwrap();
     let quantities = volt.quantities();
     assert_eq!(docs(quantities[0].docs()), [" the potential"]);

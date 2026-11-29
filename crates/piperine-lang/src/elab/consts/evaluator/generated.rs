@@ -15,9 +15,9 @@ use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressio
 #[derive(Clone, Copy)]
 enum GenerationLevel {
     /// A `for` over `lo..hi` (`..=` when `inclusive`) whose variable is `variable`.
-    For { variable: Option<DeclarationId>, lo: BodyExpressionId, hi: BodyExpressionId, inclusive: bool },
+    For { variable: Option<DeclarationId>, low: BodyExpressionId, high: BodyExpressionId, inclusive: bool },
     /// An `if` whose condition is `cond`; the `let` is in its `then` arm when `then`, else in its `else` arm.
-    If { cond: BodyExpressionId, then: bool },
+    If { condition: BodyExpressionId, then: bool },
 }
 
 impl ConstEval<'_, '_> {
@@ -34,7 +34,7 @@ impl ConstEval<'_, '_> {
         match *level {
             // the reader is inside this `for`: its variable is the iteration's constant already
             GenerationLevel::For { variable: Some(variable), .. } if bindings.get(variable).is_some() => self.fold_level(expr, binding, value, inner, bindings, inside_for),
-            GenerationLevel::For { variable, lo, hi, inclusive } => {
+            GenerationLevel::For { variable, low: lo, high: hi, inclusive } => {
                 let (first, last) = (self.integer_bound(expr, lo, bindings)?, self.integer_bound(expr, hi, bindings)?);
                 let mut parts = Vec::new();
                 for at in first..last + i128::from(inclusive) {
@@ -46,7 +46,7 @@ impl ConstEval<'_, '_> {
                 }
                 Ok(self.make(CompositeKind::Array, parts))
             }
-            GenerationLevel::If { cond, then } => match self.fold(cond, bindings)? {
+            GenerationLevel::If { condition: cond, then } => match self.fold(cond, bindings)? {
                 TypeConstant::Bool(taken) if taken == then => self.fold_level(expr, binding, value, inner, bindings, inside_for),
                 _ if inside_for => Err(ConstFault::refused(expr, StructureForm::LetDeclaredInGenerationIfThatNot)),
                 _ => {
@@ -77,13 +77,13 @@ impl ConstEval<'_, '_> {
                         BodyPatternKind::Identifier { binding, sub: None, .. } => Some(binding),
                         _ => None,
                     };
-                    levels.push(GenerationLevel::For { variable, lo, hi, inclusive });
+                    levels.push(GenerationLevel::For { variable, low: lo, high: hi, inclusive });
                 }
                 DeclarationKind::Generation(GenerationData::If { condition: cond, then, else_ }) => {
                     let in_then = then.contains(&child);
                     let in_else = matches!(else_, Some(GenerationElseNode::Block(items)) if items.contains(&child)) || matches!(else_, Some(GenerationElseNode::If(next)) if *next == child);
                     if in_then || in_else {
-                        levels.push(GenerationLevel::If { cond: *cond, then: in_then });
+                        levels.push(GenerationLevel::If { condition: *cond, then: in_then });
                     }
                 }
                 DeclarationKind::Module(_) => break,

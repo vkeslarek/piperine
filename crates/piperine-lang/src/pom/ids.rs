@@ -31,7 +31,7 @@ pub struct PatternId(pub u32);
 
 /// A type node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub struct TypeId(pub u32);
+pub struct BodyTypeId(pub u32);
 
 /// A path node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -73,7 +73,7 @@ impl PatternId {
     }
 }
 
-impl TypeId {
+impl BodyTypeId {
     pub fn index(self) -> usize {
         self.0 as usize
     }

@@ -6,24 +6,24 @@
 
 use std::collections::BTreeMap;
 
-use super::super::body::{BodyExpressionKind, BodyPatternKind, BodyStatementKind, TypeKind};
+use super::super::body::{BodyExpressionKind, BodyPatternKind, BodyStatementKind, BodyTypeKind};
 use super::super::builtin::builtin_method;
 use super::super::decl::{DeclarationKind, FnParamData, GenericParamData, NatureFieldNode};
 use super::super::design::Design;
-use super::super::ids::{DeclarationId, BodyExpressionId, FileId, PathId, TypeId};
+use super::super::ids::{DeclarationId, BodyExpressionId, FileId, PathId, BodyTypeId};
 use super::super::language_items::LanguageItem;
 use super::classify::Classifier;
-use super::super::resolution::{CallClass, DeferReason, Resolution};
+use super::super::resolution::{CallClass, DeferReason, PomResolution};
 use crate::msl::Diagnostic;
 
 /// What stage 7 computed, not yet written into the design.
 #[derive(Default)]
 pub(super) struct Members {
     /// `(field access or method call, what its member names)`.
-    pub resolution: Vec<(BodyExpressionId, Resolution)>,
+    pub resolution: Vec<(BodyExpressionId, PomResolution)>,
     /// `(path, segment, what it names)`: the callee of an access call whose first node is a reached
     /// item (`v(c.mid)`), which classification could not give a nature (stage 6 leaves it ambiguous).
-    pub segments: Vec<(PathId, usize, Resolution)>,
+    pub segments: Vec<(PathId, usize, PomResolution)>,
     pub diagnostics: Vec<(FileId, Diagnostic)>,
 }
 
@@ -61,7 +61,7 @@ enum MemberReceiver {
 pub(super) struct MemberResolution<'a> {
     design: &'a Design,
     /// The annotated type of each `let` binding of a block.
-    local_types: BTreeMap<DeclarationId, TypeId>,
+    local_types: BTreeMap<DeclarationId, BodyTypeId>,
     /// Whether a trait is in scope for the code of a declaration (blanket methods need it).
     in_scope: InScope<'a>,
 }
@@ -127,7 +127,7 @@ impl<'a> MemberResolution<'a> {
     }
 
     /// `let x: T = ..;` in a block: the binding `x` and its type.
-    fn local_types(design: &Design) -> BTreeMap<DeclarationId, TypeId> {
+    fn local_types(design: &Design) -> BTreeMap<DeclarationId, BodyTypeId> {
         let mut types = BTreeMap::new();
         for i in 0..design.statement_count() {
             let BodyStatementKind::Let { pattern: pat, value_type: Some(ty), .. } = &design.statement_node(super::super::ids::BodyStatementId(i as u32)).kind else { continue };
@@ -141,11 +141,11 @@ impl<'a> MemberResolution<'a> {
     /// The callee of the access call `expr` (`v(c.mid)`) when classification left it ambiguous and
     /// its first node is a `pub` port or signal of a placed child: the quantity of that item's
     /// nature, which the declarations alone decide (§8.2.8). The segment to write and what it names.
-    fn reached_access(&self, expr: BodyExpressionId, access: &BTreeMap<String, Vec<DeclarationId>>) -> Option<(PathId, usize, Resolution)> {
+    fn reached_access(&self, expr: BodyExpressionId, access: &BTreeMap<String, Vec<DeclarationId>>) -> Option<(PathId, usize, PomResolution)> {
         let BodyExpressionKind::Call { callee, arguments: args, .. } = &self.design.expression_node(expr).kind else { return None };
         let BodyExpressionKind::Path(path) = &self.design.expression_node(*callee).kind else { return None };
         let segment = self.design.path_node(*path).segments.last()?;
-        if segment.resolution != Resolution::Deferred(DeferReason::AmbiguousAccess) {
+        if segment.resolution != PomResolution::Deferred(DeferReason::AmbiguousAccess) {
             return None;
         }
         // an element `c.tap[k]` of a `pub` array of nodes is read through the item `tap`
@@ -162,7 +162,7 @@ impl<'a> MemberResolution<'a> {
         };
         let nature = self.design.nature_of(self.design.declared_type(item)?)?;
         let quantity = access.get(&segment.name.text)?.iter().copied().find(|q| self.design.declaration_data(*q).parent == Some(nature))?;
-        Some((*path, self.design.path_node(*path).segments.len() - 1, Resolution::Declaration(quantity)))
+        Some((*path, self.design.path_node(*path).segments.len() - 1, PomResolution::Declaration(quantity)))
     }
 
     /// The nodes named by the arguments of every access call (`v(c.x)`, `i(a, c.x)`, `potential(..)`)
@@ -173,8 +173,8 @@ impl<'a> MemberResolution<'a> {
             let BodyExpressionKind::Call { callee, arguments: args, .. } = &self.design.expression_node(BodyExpressionId(i as u32)).kind else { continue };
             let BodyExpressionKind::Path(path) = &self.design.expression_node(*callee).kind else { continue };
             let is_access = match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(Resolution::Deferred(DeferReason::AmbiguousAccess)) => true,
-                Some(Resolution::Declaration(decl)) => matches!(self.design.declaration_data(decl).kind, DeclarationKind::Quantity(_)) || self.design.language_items().names_probe_function(Resolution::Declaration(decl)),
+                Some(PomResolution::Deferred(DeferReason::AmbiguousAccess)) => true,
+                Some(PomResolution::Declaration(decl)) => matches!(self.design.declaration_data(decl).kind, DeclarationKind::Quantity(_)) || self.design.language_items().names_probe_function(PomResolution::Declaration(decl)),
                 _ => false,
             };
             if is_access {
@@ -195,17 +195,17 @@ impl<'a> MemberResolution<'a> {
     /// The member `name` of the receiver expression: what it names, and the
     /// module whose item it is when the item is not `pub` or does not exist
     /// (`true`): both are `E0343` (§8.4.8).
-    fn field(&self, recv: BodyExpressionId, name: &str, owner: DeclarationId) -> (Resolution, Option<(DeclarationId, bool)>) {
-        let deferred = (Resolution::Deferred(DeferReason::ReceiverTypeUnknown), None);
+    fn field(&self, recv: BodyExpressionId, name: &str, owner: DeclarationId) -> (PomResolution, Option<(DeclarationId, bool)>) {
+        let deferred = (PomResolution::Deferred(DeferReason::ReceiverTypeUnknown), None);
         match self.receiver(recv) {
             MemberReceiver::Instance(module) => match self.member_of(module, name) {
-                Some(item) if self.visible(item) || self.written_in_impl_of(owner, module) => (Resolution::Declaration(item), None),
-                Some(item) => (Resolution::Declaration(item), Some((module, false))),
-                None => (Resolution::Unresolved, Some((module, true))),
+                Some(item) if self.visible(item) || self.written_in_impl_of(owner, module) => (PomResolution::Declaration(item), None),
+                Some(item) => (PomResolution::Declaration(item), Some((module, false))),
+                None => (PomResolution::Unresolved, Some((module, true))),
             },
             MemberReceiver::Struct(s) => match self.child_field(s, name) {
-                Some(f) => (Resolution::Declaration(f), None),
-                None => (Resolution::Unresolved, None),
+                Some(f) => (PomResolution::Declaration(f), None),
+                None => (PomResolution::Unresolved, None),
             },
             // The fields of a carrier come from its value type, which needs inference.
             MemberReceiver::Carrier(_) | MemberReceiver::CarrierArray(..) | MemberReceiver::StructArray(_) | MemberReceiver::InstanceArray(_) | MemberReceiver::Unknown => deferred,
@@ -218,7 +218,7 @@ impl<'a> MemberResolution<'a> {
         let mut at = Some(owner);
         while let Some(decl) = at {
             if let DeclarationKind::Impl(data) = &self.design.declaration_data(decl).kind {
-                return self.design.type_resolution(data.self_value_type) == Resolution::Declaration(module);
+                return self.design.type_resolution(data.self_value_type) == PomResolution::Declaration(module);
             }
             at = self.design.declaration_data(decl).parent;
         }
@@ -228,11 +228,11 @@ impl<'a> MemberResolution<'a> {
     /// The method `name` of the receiver: the carrier built-ins, then the
     /// `impl`s of its nature or bundle, then those of the value it reads. The
     /// second answer says whether a carrier method was applied to an array of carriers or to a whole bundle (`E0211`).
-    fn method(&self, recv: BodyExpressionId, name: &str, owner: DeclarationId) -> (Resolution, Misapplied) {
+    fn method(&self, recv: BodyExpressionId, name: &str, owner: DeclarationId) -> (PomResolution, Misapplied) {
         let design = self.design;
-        let in_impls = |target: DeclarationId| design.impls_of(target).into_iter().find_map(|i| self.child_fn(i, name)).map(Resolution::Declaration);
-        let carrier_method = |nature: Option<DeclarationId>| -> Option<Resolution> {
-            builtin_method(name).map(Resolution::Builtin).or_else(|| {
+        let in_impls = |target: DeclarationId| design.impls_of(target).into_iter().find_map(|i| self.child_fn(i, name)).map(PomResolution::Declaration);
+        let carrier_method = |nature: Option<DeclarationId>| -> Option<PomResolution> {
+            builtin_method(name).map(PomResolution::Builtin).or_else(|| {
                 let nature = nature?;
                 in_impls(nature).or_else(|| {
                     let DeclarationKind::Nature(n) = &design.declaration_data(nature).kind else { return None };
@@ -241,34 +241,34 @@ impl<'a> MemberResolution<'a> {
                         _ => None,
                     })?;
                     match design.type_resolution(ty) {
-                        Resolution::Declaration(value) => in_impls(value),
+                        PomResolution::Declaration(value) => in_impls(value),
                         _ => None,
                     }
                 })
             })
             // Last: a blanket `impl<T: Repr> Tr for T`, which every carrier satisfies (§4).
-            .or_else(|| self.blanket_method(name, owner).map(Resolution::Declaration))
+            .or_else(|| self.blanket_method(name, owner).map(PomResolution::Declaration))
         };
         let found = match self.receiver(recv) {
             MemberReceiver::Carrier(nature) => carrier_method(nature),
             MemberReceiver::CarrierArray(nature, _) => {
                 return match carrier_method(nature) {
-                    Some(_) => (Resolution::Unresolved, Misapplied::OnArray),
-                    None => (Resolution::Deferred(DeferReason::ReceiverTypeUnknown), Misapplied::Nowhere),
+                    Some(_) => (PomResolution::Unresolved, Misapplied::OnArray),
+                    None => (PomResolution::Deferred(DeferReason::ReceiverTypeUnknown), Misapplied::Nowhere),
                 };
             }
             MemberReceiver::Struct(s) => match in_impls(s) {
                 Some(found) => Some(found),
                 // a carrier method of the built-in catalogue on a whole bundle (§7 rule 12)
                 None if matches!(&design.declaration_data(s).kind, DeclarationKind::Struct(data) if data.bundle == Some(true)) && builtin_method(name).is_some() => {
-                    return (Resolution::Unresolved, Misapplied::OnBundle(s));
+                    return (PomResolution::Unresolved, Misapplied::OnBundle(s));
                 }
                 None => None,
             },
             MemberReceiver::Instance(_) => None,
-            MemberReceiver::StructArray(_) | MemberReceiver::InstanceArray(_) | MemberReceiver::Unknown => return (Resolution::Deferred(DeferReason::ReceiverTypeUnknown), Misapplied::Nowhere),
+            MemberReceiver::StructArray(_) | MemberReceiver::InstanceArray(_) | MemberReceiver::Unknown => return (PomResolution::Deferred(DeferReason::ReceiverTypeUnknown), Misapplied::Nowhere),
         };
-        (found.unwrap_or(Resolution::Unresolved), Misapplied::Nowhere)
+        (found.unwrap_or(PomResolution::Unresolved), Misapplied::Nowhere)
     }
 
     /// The method `name` of a trait that a blanket `impl<T: B> Tr for T` gives every carrier, `B`
@@ -279,14 +279,14 @@ impl<'a> MemberResolution<'a> {
         let design = self.design;
         (0..design.declaration_count()).map(|i| DeclarationId(i as u32)).find_map(|imp| {
             let DeclarationKind::Impl(i) = &design.declaration_data(imp).kind else { return None };
-            let TypeKind::Path(self_path) = &design.type_node(i.self_value_type).kind else { return None };
-            let Some(Resolution::Declaration(generic)) = design.path_node(*self_path).segments.last().map(|s| s.resolution) else { return None };
+            let BodyTypeKind::Path(self_path) = &design.type_node(i.self_value_type).kind else { return None };
+            let Some(PomResolution::Declaration(generic)) = design.path_node(*self_path).segments.last().map(|s| s.resolution) else { return None };
             let DeclarationKind::GenericParam(GenericParamData::Type { bounds, .. }) = &design.declaration_data(generic).kind else { return None };
             let only_repr = bounds.iter().all(|b| design.path_node(*b).segments.last().is_some_and(|s| design.language_items().names(s.resolution, LanguageItem::Repr)));
             if !only_repr || design.declaration_data(generic).parent != Some(imp) {
                 return None;
             }
-            let Some(Resolution::Declaration(tr)) = i.trait_.and_then(|t| design.path_node(t).segments.last().map(|s| s.resolution)) else { return None };
+            let Some(PomResolution::Declaration(tr)) = i.trait_.and_then(|t| design.path_node(t).segments.last().map(|s| s.resolution)) else { return None };
             if !matches!(design.declaration_data(tr).kind, DeclarationKind::Trait(_)) {
                 return None;
             }
@@ -311,7 +311,7 @@ impl<'a> MemberResolution<'a> {
                 other => other,
             },
             BodyExpressionKind::Path(p) => match self.design.path_node(*p).segments.last().map(|s| s.resolution) {
-                Some(Resolution::Declaration(d)) => self.of_declaration(d),
+                Some(PomResolution::Declaration(d)) => self.of_declaration(d),
                 _ => MemberReceiver::Unknown,
             },
             BodyExpressionKind::Field { expression: inner, name, .. } => match self.receiver(*inner) {
@@ -355,10 +355,10 @@ impl<'a> MemberResolution<'a> {
 
     /// What a declared type is a value of. An array of carriers is its own
     /// receiver: it reads as a carrier only after an index.
-    fn of_type(&self, ty: TypeId) -> MemberReceiver {
+    fn of_type(&self, ty: BodyTypeId) -> MemberReceiver {
         match &self.design.type_node(ty).kind {
-            TypeKind::Flip(inner) => self.of_type(*inner),
-            TypeKind::Array { element: elem, .. } => match self.of_type(*elem) {
+            BodyTypeKind::Flip(inner) => self.of_type(*inner),
+            BodyTypeKind::Array { element: elem, .. } => match self.of_type(*elem) {
                 MemberReceiver::Carrier(nature) => MemberReceiver::CarrierArray(nature, 1),
                 MemberReceiver::CarrierArray(nature, depth) => MemberReceiver::CarrierArray(nature, depth + 1),
                 MemberReceiver::Struct(s) | MemberReceiver::StructArray(s) => MemberReceiver::StructArray(s),
@@ -366,7 +366,7 @@ impl<'a> MemberResolution<'a> {
                 MemberReceiver::Unknown => MemberReceiver::Unknown,
             },
             _ => match self.design.type_resolution(ty) {
-                Resolution::Declaration(t) => match &self.design.declaration_data(t).kind {
+                PomResolution::Declaration(t) => match &self.design.declaration_data(t).kind {
                     DeclarationKind::Struct(_) => MemberReceiver::Struct(t),
                     DeclarationKind::Module(_) => MemberReceiver::Instance(t),
                     DeclarationKind::Nature(_) => MemberReceiver::Carrier(Some(t)),

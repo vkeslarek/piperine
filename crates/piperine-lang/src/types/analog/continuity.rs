@@ -8,14 +8,14 @@
 
 use std::collections::BTreeMap;
 
-use crate::pom::{CallClass, CoreFunctionClass, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, PatternId, BodyPatternKind, Resolution, BodyStatementKind};
+use crate::pom::{CallClass, CoreFunctionClass, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, PatternId, BodyPatternKind, PomResolution, BodyStatementKind};
 
 use super::AnalogTyping;
 use crate::types::Builtin;
 
 /// What the checker knows of continuity, filled as it goes.
 #[derive(Debug, Default)]
-pub(super) struct Continuity {
+pub(super) struct AnalogContinuity {
     expressions: BTreeMap<BodyExpressionId, bool>,
     functions: BTreeMap<DeclarationId, bool>,
     /// The expression each binding stands for: a `let`, a pattern of an `if let`, a `match` arm.
@@ -24,7 +24,7 @@ pub(super) struct Continuity {
     open: Vec<BodyExpressionId>,
 }
 
-impl Continuity {
+impl AnalogContinuity {
     pub(in crate::types) fn new(design: &Design) -> Self {
         let mut inits = BTreeMap::new();
         for i in 0..design.declaration_count() {
@@ -44,7 +44,7 @@ impl Continuity {
                 _ => {}
             }
         }
-        Continuity { expressions: BTreeMap::new(), functions: BTreeMap::new(), initializers: inits, open: Vec::new() }
+        AnalogContinuity { expressions: BTreeMap::new(), functions: BTreeMap::new(), initializers: inits, open: Vec::new() }
     }
 
     /// Every expression decided continuous so far.
@@ -98,10 +98,10 @@ impl AnalogTyping<'_, '_> {
         match &node.kind {
             BodyExpressionKind::Call { class: CallClass::Probe, .. } => return true,
             // `p.inflow()` is a probe of the ammeter branch (§6 rule 5).
-            BodyExpressionKind::MethodCall { resolution: Resolution::Builtin(id), .. } if Builtin::of(*id) == Some(Builtin::Inflow) => return true,
+            BodyExpressionKind::MethodCall { resolution: PomResolution::Builtin(id), .. } if Builtin::of(*id) == Some(Builtin::Inflow) => return true,
             BodyExpressionKind::Path(path) => {
                 return match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                    Some(Resolution::Declaration(d)) => match self.state.analog.continuity.initializers.get(&d).copied() {
+                    Some(PomResolution::Declaration(d)) => match self.state.analog.continuity.initializers.get(&d).copied() {
                         Some(init) => self.continuous(init),
                         None => false,
                     },
@@ -113,12 +113,12 @@ impl AnalogTyping<'_, '_> {
                     match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
                         // a core function of `std::core::solve` reads the solve (§14.4.2); `analysis(Analysis::Dc)` and the
                         // other kinds are constant during an analysis (§14.4.1)
-                        Some(Resolution::Declaration(f)) if self.state.design.core_function_class(f).is_some() => {
+                        Some(PomResolution::Declaration(f)) if self.state.design.core_function_class(f).is_some() => {
                             if self.state.design.core_function_class(f) == Some(CoreFunctionClass::Solve) {
                                 return true;
                             }
                         }
-                        Some(Resolution::Declaration(f)) if matches!(self.state.design.declaration_data(f).kind, DeclarationKind::Fn(_)) && self.function_continuous(f) => return true,
+                        Some(PomResolution::Declaration(f)) if matches!(self.state.design.declaration_data(f).kind, DeclarationKind::Fn(_)) && self.function_continuous(f) => return true,
                         _ => {}
                     }
                 }

@@ -7,7 +7,7 @@
 use super::ValueLowering;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::refusal::forms::AnalogForm;
 use crate::pom::BodyExpressionId;
 use crate::types::{ConstTerm, GenericValue, Intrinsic, LogicPattern, Nominal, CheckedType};
@@ -15,7 +15,7 @@ use piperine_ir::BinaryOp;
 
 impl ValueLowering<'_, '_, '_> {
     /// A call of an intrinsic whose call expression is `expr` and its arguments `args`.
-    pub(super) fn lower_intrinsic(&mut self, scope: &mut Scope, expr: BodyExpressionId, intrinsic: Intrinsic, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_intrinsic(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, intrinsic: Intrinsic, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
         match (intrinsic, args) {
             (Intrinsic::Logic, [pattern]) => self.lower_logic_pattern(scope, expr, *pattern, origin),
             (Intrinsic::MatchesBits, [subject, pattern]) => self.lower_matches_bits(scope, expr, *subject, *pattern, origin),
@@ -42,7 +42,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The pattern a call names: its text (a literal, or a `str` the front end knows), parsed, and `E0702` for a character
     /// that names no level or a length other than `levels` (§22.1.4 rule 2). `None` after a diagnostic.
-    fn call_pattern(&mut self, scope: &Scope, pattern: BodyExpressionId, levels: u32) -> Option<LogicPattern> {
+    fn call_pattern(&mut self, scope: &ElaboratorScope, pattern: BodyExpressionId, levels: u32) -> Option<LogicPattern> {
         let span = self.state.design.expression_node(pattern).span;
         let Some(text) = self.digital().text_of(scope, pattern) else {
             self.refuse(scope.values.file, span, AnalogForm::PatternThatIsNotTextKnownWhere);
@@ -65,7 +65,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `logic(p)`: the struct of the two planes the pattern names.
-    fn lower_logic_pattern(&mut self, scope: &mut Scope, expr: BodyExpressionId, pattern: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_logic_pattern(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, pattern: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let ty = self.typed(expr)?;
         let (Some(levels), Some(stored)) = (self.logic_levels(&ty), self.value_type(&ty)) else {
             self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, AnalogForm::LogicCallWhoseTypeIsNotLogic);
@@ -79,7 +79,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `matches_bits(s, p)`: both planes of `s` under the masks of the pattern equal what the pattern wants.
-    fn lower_matches_bits(&mut self, scope: &mut Scope, expr: BodyExpressionId, subject: BodyExpressionId, pattern: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_matches_bits(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, subject: BodyExpressionId, pattern: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let subject_type = self.typed(subject)?;
         let Some(levels) = self.logic_levels(&subject_type) else {
             self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, AnalogForm::MatchesBitsSubjectThatIsNotLogic);

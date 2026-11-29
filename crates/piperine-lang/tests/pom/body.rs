@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use piperine_lang::pom::{
     BindingOrigin, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, FnParamData, PatternId, BodyPatternKind, PathId, Reflect, BodyStatementId,
-    BodyStatementKind, TypeId, TypeKind,
+    BodyStatementKind, BodyTypeId, BodyTypeKind,
 };
 use piperine_lang_fixtures::lowering::LoweringCodes;
 use piperine_lang_fixtures::pom::PomSource;
@@ -66,14 +66,14 @@ impl KindNames {
         }
     }
 
-    fn type_kind_name(k: &TypeKind) -> &'static str {
+    fn type_kind_name(k: &BodyTypeKind) -> &'static str {
         match k {
-            TypeKind::Path(_) => "Path",
-            TypeKind::Array { .. } => "Array",
-            TypeKind::Tuple(_) => "Tuple",
-            TypeKind::Flip(_) => "Flip",
-            TypeKind::FnPointer { .. } => "FnPtr",
-            TypeKind::Infer => "Infer",
+            BodyTypeKind::Path(_) => "Path",
+            BodyTypeKind::Array { .. } => "Array",
+            BodyTypeKind::Tuple(_) => "Tuple",
+            BodyTypeKind::Flip(_) => "Flip",
+            BodyTypeKind::FnPointer { .. } => "FnPtr",
+            BodyTypeKind::Infer => "Infer",
         }
     }
 
@@ -206,7 +206,7 @@ const X: u32 = {
         ["Array", "Ident", "Lit", "Or", "Path", "Range", "Rest", "Struct", "Tuple", "TupleStruct", "Wild"]
     );
     let types: BTreeSet<_> =
-        (0..design.type_count()).map(|i| KindNames::type_kind_name(&design.type_node(TypeId(i as u32)).kind)).collect();
+        (0..design.type_count()).map(|i| KindNames::type_kind_name(&design.type_node(BodyTypeId(i as u32)).kind)).collect();
     assert_eq!(types.into_iter().collect::<Vec<_>>(), ["Array", "Flip", "Infer", "Path", "Tuple"]);
 
     // One Binding per bound identifier, owned by the const, in source order.
@@ -265,7 +265,7 @@ fn node_text_is_authored_text_and_enclosing_is_nearest_declaration() {
     }
     let pat_texts: Vec<&str> = (0..design.pattern_count()).map(|i| design.pattern(PatternId(i as u32)).text()).collect();
     assert_eq!(pat_texts, ["a"]);
-    let ty_texts: Vec<&str> = (0..design.type_count()).map(|i| design.value_type(TypeId(i as u32)).text()).collect();
+    let ty_texts: Vec<&str> = (0..design.type_count()).map(|i| design.value_type(BodyTypeId(i as u32)).text()).collect();
     assert_eq!(ty_texts, ["u32"]);
 
     // A body inside a function is enclosed by the function, not the file.
@@ -275,7 +275,7 @@ fn node_text_is_authored_text_and_enclosing_is_nearest_declaration() {
     assert_eq!(body_expr.enclosing(), f);
     // A parameter's type is enclosed by the parameter.
     let param = f.children().into_iter().find(|c| c.name() == Some("x")).unwrap();
-    let ty = (0..design.type_count()).map(|i| design.value_type(TypeId(i as u32))).find(|t| t.text() == "u32" && t.enclosing() == param);
+    let ty = (0..design.type_count()).map(|i| design.value_type(BodyTypeId(i as u32))).find(|t| t.text() == "u32" && t.enclosing() == param);
     assert!(ty.is_some(), "the parameter type is enclosed by the parameter");
 
     // The audit: every node of every arena, nearest declaration that contains it.
@@ -314,7 +314,7 @@ fn node_text_is_authored_text_and_enclosing_is_nearest_declaration() {
         audited += 1;
     }
     for i in 0..design.type_count() {
-        let t = design.value_type(TypeId(i as u32));
+        let t = design.value_type(BodyTypeId(i as u32));
         assert_eq!(t.text(), &text[t.span().range()]);
         nearest(t.span(), t.enclosing().id());
         audited += 1;
@@ -484,8 +484,8 @@ fn function_pointer_type_round_trips() {
     let design = PomSource::build(src);
     assert!(PomSource::codes(&design).is_empty(), "{:?}", PomSource::codes(&design));
     let ptrs: Vec<_> = (0..design.type_count())
-        .filter_map(|i| match &design.type_node(TypeId(i as u32)).kind {
-            TypeKind::FnPointer { params, return_type: ret } => Some((params.len(), ret.is_some())),
+        .filter_map(|i| match &design.type_node(BodyTypeId(i as u32)).kind {
+            BodyTypeKind::FnPointer { params, return_type: ret } => Some((params.len(), ret.is_some())),
             _ => None,
         })
         .collect();
@@ -609,7 +609,7 @@ fn block_and_statement_handles_walk_a_body() {
     let design = PomSource::build(src);
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     // POL-20 AC 6: the handle is `pom::Block`; its storage type is `BlockNode`.
-    let body: piperine_lang::pom::Block<'_> = design.function("f").unwrap().body().unwrap();
+    let body: piperine_lang::pom::ReflectedBlock<'_> = design.function("f").unwrap().body().unwrap();
     let _raw: &piperine_lang::pom::BlockNode = body.node();
     assert_eq!(body.span().range(), 20..src.find("\nfn e").unwrap());
     let stmts = body.statements();

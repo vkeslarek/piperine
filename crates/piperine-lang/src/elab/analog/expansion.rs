@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use piperine_ir::{TypeConstant, ExpressionId as LoweredExpr};
 
 use crate::elab::consts::Bindings;
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use super::unroll::{DEPTH, Expansion};
 use crate::refusal::forms::StructureForm;
 use crate::msl::Span;
@@ -42,12 +42,12 @@ pub(in crate::elab) struct Environment {
 
 impl Environment {
     /// The environment `scope` has now.
-    pub(in crate::elab) fn of(scope: &Scope) -> Environment {
+    pub(in crate::elab) fn of(scope: &ElaboratorScope) -> Environment {
         Environment { values: scope.analog.values.clone(), options: scope.analog.option_values.clone(), texts: scope.digital.texts.clone(), handles: scope.digital.handles.clone(), unrolled: scope.values.unrolled.clone() }
     }
 
     /// Puts this environment back in `scope`.
-    pub(in crate::elab) fn restore(self, scope: &mut Scope) {
+    pub(in crate::elab) fn restore(self, scope: &mut ElaboratorScope) {
         scope.analog.values = self.values;
         scope.analog.option_values = self.options;
         scope.digital.texts = self.texts;
@@ -57,7 +57,7 @@ impl Environment {
 }
 
 /// One parameter of an expanded `fn`, evaluated where the call stands, before any parameter is rebound.
-pub(in crate::elab) enum Argument {
+pub(in crate::elab) enum ExpansionArgument {
     /// A value, and the constant it folds to when it does.
     Value { param: DeclarationId, value: LoweredExpr, folded: Option<TypeConstant> },
     /// An `Option`: its flag and its payload.
@@ -68,11 +68,11 @@ pub(in crate::elab) enum Argument {
     Handle { param: DeclarationId, target: BodyExpressionId },
 }
 
-impl Argument {
+impl ExpansionArgument {
     /// Binds the parameter in `scope`.
-    pub(in crate::elab) fn bind(self, scope: &mut Scope) {
+    pub(in crate::elab) fn bind(self, scope: &mut ElaboratorScope) {
         match self {
-            Argument::Value { param, value, folded } => {
+            ExpansionArgument::Value { param, value, folded } => {
                 scope.analog.values.insert(param, value);
                 match folded {
                     Some(constant) => scope.values.unrolled.bind(param, constant),
@@ -81,13 +81,13 @@ impl Argument {
                     }
                 }
             }
-            Argument::Option { param, flag, payload } => {
+            ExpansionArgument::Option { param, flag, payload } => {
                 scope.analog.option_values.insert(param, (flag, payload));
             }
-            Argument::Text { param, text } => {
+            ExpansionArgument::Text { param, text } => {
                 scope.digital.texts.insert(param, text);
             }
-            Argument::Handle { param, target } => {
+            ExpansionArgument::Handle { param, target } => {
                 scope.digital.handles.insert(param, target);
             }
         }
@@ -98,7 +98,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// A call of a plain or generic `fn` inside a differentiated value, expanded; `None` for a call that is no `fn` (a
     /// probe, a core primitive, an `extern` function, a module) and is lowered as it always is. `Some(None)` after a
     /// diagnostic.
-    pub(in crate::elab) fn expand_function_call(&mut self, scope: &mut Scope, call: BodyExpressionId) -> Option<Option<LoweredExpr>> {
+    pub(in crate::elab) fn expand_function_call(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId) -> Option<Option<LoweredExpr>> {
         let Some(Callee::Function(function)) = self.state.types.callee(call) else { return None };
         if matches!(&self.state.design.declaration_data(function).kind, DeclarationKind::Fn(f) if f.abi.is_some()) {
             return None;
@@ -118,14 +118,14 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The call `receiver.f(arguments)` of the method `function` inside a differentiated value, expanded for the
     /// `impl` arguments `instance` the receiver's type gives. `None` after a diagnostic.
-    pub(in crate::elab) fn expand_method_call(&mut self, scope: &mut Scope, call: BodyExpressionId, function: DeclarationId, receiver: BodyExpressionId, arguments: &[BodyExpressionId], instance: Vec<ConcreteValue>) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn expand_method_call(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId, receiver: BodyExpressionId, arguments: &[BodyExpressionId], instance: Vec<ConcreteValue>) -> Option<LoweredExpr> {
         let slots: Vec<Option<BodyExpressionId>> = std::iter::once(receiver).chain(arguments.iter().copied()).map(Some).collect();
         let substitution = (!instance.is_empty()).then(|| self.instance_substitution(function, &instance));
         self.expand_under(scope, call, function, slots, substitution)
     }
 
     /// `expand` under the substitution of the instance, when there is one.
-    fn expand_under(&mut self, scope: &mut Scope, call: BodyExpressionId, function: DeclarationId, slots: Vec<Option<BodyExpressionId>>, substitution: Option<Substitution>) -> Option<LoweredExpr> {
+    fn expand_under(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId, slots: Vec<Option<BodyExpressionId>>, substitution: Option<Substitution>) -> Option<LoweredExpr> {
         let outer = substitution.map(|substitution| self.state.constants.set_substitution(substitution));
         let expanded = self.expand(scope, call, function, &slots);
         if let Some(outer) = outer {
@@ -136,7 +136,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The call `call` of `function` with the argument `slots` (one per parameter, `None` for one left out),
     /// expanded: its body run over the environment its parameters make (`symbolic.rs`). `None` after a diagnostic.
-    fn expand(&mut self, scope: &mut Scope, call: BodyExpressionId, function: DeclarationId, slots: &[Option<BodyExpressionId>]) -> Option<LoweredExpr> {
+    fn expand(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId, slots: &[Option<BodyExpressionId>]) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(call).span;
         let data = self.state.design.declaration_data(function).clone();
         let DeclarationKind::Fn(f) = &data.kind else { return None };
@@ -168,7 +168,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// Whether the call of `function` may be expanded one level deeper: a recursion is followed to 1 024 calls and
     /// while the decisions it hangs on fold (`E0126` naming the function otherwise, §3 rule 12).
-    pub(in crate::elab) fn may_expand(&mut self, scope: &Scope, function: DeclarationId, span: Span) -> bool {
+    pub(in crate::elab) fn may_expand(&mut self, scope: &ElaboratorScope, function: DeclarationId, span: Span) -> bool {
         // the depth is the recursion's: a function that is not open is no part of it, however deep the calls around it
         if scope.analog.expanding.len() >= DEPTH && scope.analog.expanding.iter().any(|open| open.is_of(function)) {
             self.unfoldable_recursion(scope, function, span, "it is deeper than 1 024 calls");
@@ -182,7 +182,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// Each parameter of `function` with its argument evaluated where the call stands. `None` after a diagnostic.
-    pub(in crate::elab) fn expanded_arguments(&mut self, scope: &mut Scope, call: BodyExpressionId, children: &[DeclarationId], slots: &[Option<BodyExpressionId>]) -> Option<Vec<Argument>> {
+    pub(in crate::elab) fn expanded_arguments(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, children: &[DeclarationId], slots: &[Option<BodyExpressionId>]) -> Option<Vec<ExpansionArgument>> {
         let span = self.state.design.expression_node(call).span;
         let params: Vec<DeclarationId> = children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_))).collect();
         let mut arguments = Vec::new();
@@ -190,15 +190,15 @@ impl AnalogLowering<'_, '_, '_> {
             let argument = match (self.typed_local(*param), *slot) {
                 (Some(CheckedType::Option(payload)), slot) => {
                     let [flag, payload] = self.values().lower_option_slot(scope, slot, &payload, call)?;
-                    Argument::Option { param: *param, flag, payload }
+                    ExpansionArgument::Option { param: *param, flag, payload }
                 }
                 (_, None) => {
                     self.refuse(scope.values.file, span, StructureForm::CallThatLeavesOutArgumentInsideDdx);
                     return None;
                 }
-                (_, Some(arg)) if self.state.types.handle(*param) => Argument::Handle { param: *param, target: self.functions().handle_argument_target(scope, arg) },
+                (_, Some(arg)) if self.state.types.handle(*param) => ExpansionArgument::Handle { param: *param, target: self.functions().handle_argument_target(scope, arg) },
                 (Some(CheckedType::Str), Some(arg)) => match self.digital().text_of(scope, arg) {
-                    Some(text) => Argument::Text { param: *param, text },
+                    Some(text) => ExpansionArgument::Text { param: *param, text },
                     None => {
                         self.elaboration.refuse(scope.values.file, self.state.design.expression_node(arg).span, StructureForm::StrThatIsNotTextAfterExpansion);
                         return None;
@@ -206,7 +206,7 @@ impl AnalogLowering<'_, '_, '_> {
                 },
                 (_, Some(arg)) => {
                     let folded = self.fold_scalar(scope, arg);
-                    Argument::Value { param: *param, value: self.values().lower_expression(scope, arg)?, folded }
+                    ExpansionArgument::Value { param: *param, value: self.values().lower_expression(scope, arg)?, folded }
                 }
             };
             arguments.push(argument);
@@ -216,7 +216,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The constant `expr` folds to over the frame's params and the names an expansion has bound; `None` when it is no
     /// scalar constant here.
-    pub(super) fn fold_scalar(&mut self, scope: &Scope, expr: BodyExpressionId) -> Option<TypeConstant> {
+    pub(super) fn fold_scalar(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<TypeConstant> {
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         match self.state.constants.value(expr, &bindings) {
             Ok(constant @ (TypeConstant::Integer(_) | TypeConstant::Bool(_) | TypeConstant::Real(_))) => Some(constant),

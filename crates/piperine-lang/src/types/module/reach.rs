@@ -5,7 +5,7 @@
 //! the `field access` refusal.
 
 use crate::refusal::forms::StructureForm;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, Resolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
 
 use super::ModuleTyping;
 use crate::types::carrier::element_target::{DriveTarget, Element};
@@ -34,11 +34,11 @@ impl ModuleTyping<'_, '_> {
         match res {
             // a node of an instance whose `let` is being typed (`let p = D2(q.sn); let q = D2(p.sn);`, `let p = D2(p.sn);`): a
             // connection is hardware, not a value (§8.2.14), so the cycle it closes holds an unknown, the node (§8.3.5)
-            Resolution::Declaration(item) if self.is_node_item(*item) && self.names_an_open_instance(*receiver) => {
+            PomResolution::Declaration(item) if self.is_node_item(*item) && self.names_an_open_instance(*receiver) => {
                 self.open_instance(*receiver)?;
                 self.item_type(*item, file, node.span)
             }
-            Resolution::Declaration(item) if self.is_child_item(*item) => {
+            PomResolution::Declaration(item) if self.is_child_item(*item) => {
                 self.infer_receiver(*receiver)?;
                 self.item_type(*item, file, node.span)
             }
@@ -75,10 +75,10 @@ impl ModuleTyping<'_, '_> {
         }
         let binding = match &self.state.design.expression_node(at).kind {
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(Resolution::Declaration(decl)) => decl,
+                Some(PomResolution::Declaration(decl)) => decl,
                 _ => return false,
             },
-            BodyExpressionKind::Field { resolution: Resolution::Declaration(decl), .. } => *decl,
+            BodyExpressionKind::Field { resolution: PomResolution::Declaration(decl), .. } => *decl,
             _ => return false,
         };
         let Some(parent) = self.state.design.declaration_data(binding).parent else { return false };
@@ -90,7 +90,7 @@ impl ModuleTyping<'_, '_> {
         let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(value).kind else { return false };
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(*callee).kind else { return false };
         match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-            Some(Resolution::Declaration(param)) => matches!(self.state.design.declaration_data(param).kind, DeclarationKind::Param(_)) && self.generics().module_param_callable(param).is_some(),
+            Some(PomResolution::Declaration(param)) => matches!(self.state.design.declaration_data(param).kind, DeclarationKind::Param(_)) && self.generics().module_param_callable(param).is_some(),
             _ => false,
         }
     }
@@ -119,11 +119,11 @@ impl ModuleTyping<'_, '_> {
             BodyExpressionKind::Path(path) => {
                 self.open_placement(receiver)?;
                 match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                    Some(Resolution::Declaration(binding)) => Some(binding),
+                    Some(PomResolution::Declaration(binding)) => Some(binding),
                     _ => None,
                 }
             }
-            BodyExpressionKind::Field { expression: inner, resolution: Resolution::Declaration(item), .. } if self.is_child_item(*item) && !self.is_node_item(*item) => self.open_head(*inner),
+            BodyExpressionKind::Field { expression: inner, resolution: PomResolution::Declaration(item), .. } if self.is_child_item(*item) && !self.is_node_item(*item) => self.open_head(*inner),
             _ => None,
         }
     }
@@ -144,7 +144,7 @@ impl ModuleTyping<'_, '_> {
                 }
             }
             BodyExpressionKind::Path(_) => CheckedType::module(self.open_placement(receiver)?),
-            BodyExpressionKind::Field { expression: inner, resolution: Resolution::Declaration(item), .. } => {
+            BodyExpressionKind::Field { expression: inner, resolution: PomResolution::Declaration(item), .. } => {
                 self.open_instance(*inner)?;
                 let file = self.file_of_expression(receiver);
                 self.item_type(*item, file, node.span)?
@@ -158,7 +158,7 @@ impl ModuleTyping<'_, '_> {
     /// The module placed by the `let` the path `receiver` names while that `let` is being typed. `None` for any other path.
     fn open_placement(&self, receiver: BodyExpressionId) -> Option<DeclarationId> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(receiver).kind else { return None };
-        let Some(Resolution::Declaration(binding)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { return None };
+        let Some(PomResolution::Declaration(binding)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { return None };
         let mut value = *self.state.modules.lets_open.get(&binding)?;
         while let BodyExpressionKind::Parenthesized(inner) = &self.state.design.expression_node(value).kind {
             value = *inner;
@@ -193,7 +193,7 @@ impl ModuleTyping<'_, '_> {
     /// a value read (§8.2.14, so no `E0333`); any other receiver is inferred as usual.
     pub(super) fn infer_receiver(&mut self, receiver: BodyExpressionId) -> Option<CheckedType> {
         if let BodyExpressionKind::Path(path) = &self.state.design.expression_node(receiver).kind {
-            if let Some(Resolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
+            if let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
                 // a placement in generation is the array of its instances; inside its loops the name is the iteration's (§8.2.23)
                 let local = self.binding_type(decl).map(|whole| self.generated_local(receiver, decl, whole));
                 if let Some(instance @ CheckedType::Module(_)) = local {
@@ -214,7 +214,7 @@ impl ModuleTyping<'_, '_> {
         match &self.state.design.expression_node(recv).kind {
             BodyExpressionKind::Parenthesized(inner) => self.param_receiver(*inner),
             BodyExpressionKind::Path(path) => {
-                let Some(Resolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { return None };
+                let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { return None };
                 let DeclarationKind::Param(p) = self.state.design.declaration_data(decl).kind.clone() else { return None };
                 self.expressions().lower_type(p.value_type).map(|ty| (decl, ty))
             }

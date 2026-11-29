@@ -103,7 +103,7 @@ A pattern node.
 | --- | --- | --- |
 | `0` | `u32` | Index into the pattern arena. |
 
-### `TypeId`
+### `BodyTypeId`
 
 *struct* in `src/pom/ids.rs`.
 
@@ -504,7 +504,7 @@ Read through the handle `FnParam` (see [Reflection](reflection.md#fnparam)).
 | `Named` | `{ value_type: TypeId }` | A parameter `name: ty`. |
 | `Error` | — | A malformed parameter already reported by a diagnostic. |
 
-### `FieldsForm`
+### `DeclaredFieldsForm`
 
 *enum* in `src/pom/decl.rs`.
 
@@ -552,7 +552,7 @@ Read through the handle `Field` (see [Reflection](reflection.md#field)).
 
 Read through the handle `Enum` (see [Reflection](reflection.md#enum)).
 
-### `VariantData`
+### `DeclaredVariantData`
 
 *struct* in `src/pom/decl.rs`.
 
@@ -603,7 +603,7 @@ Read through the handle `GenericParam` (see [Reflection](reflection.md#genericpa
 | `Type` | `{ bounds: Vec<PathId>, default: Option<TypeId> }` | `T: Bound = Default`. |
 | `Const` | `{ value_type: TypeId, default: Option<BodyExpressionId> }` | `const N: ty = default`. |
 
-### `NatureData`
+### `DeclaredNatureData`
 
 *struct* in `src/pom/decl.rs`.
 
@@ -870,7 +870,7 @@ A type expression node. Types live in their own arena (`TypeId`).
 | `span` | `Span` | Byte range in the file text. |
 | `owner` | `DeclarationId` | The nearest enclosing declaration; ties the node to the authored tree. |
 
-### `TypeKind`
+### `BodyTypeKind`
 
 *enum* in `src/pom/body.rs`.
 
@@ -970,7 +970,7 @@ An argument: positional, or `name: value` after the positional ones. The name li
 | `resolution` | `Resolution` | What the name refers to (`Unresolved` until name resolution). |
 | `span` | `Span` | Byte range in the file text. |
 
-### `Arm`
+### `BodyArm`
 
 *struct* in `src/pom/body.rs`.
 
@@ -984,7 +984,7 @@ One arm of a `match`: `#[attrs] pat if guard => body`.
 | `body` | `BodyExpressionId` | The arm expression. |
 | `span` | `Span` | Byte range in the file text. |
 
-### `ClosureParam`
+### `BodyClosureParam`
 
 *struct* in `src/pom/body.rs`.
 
@@ -1079,7 +1079,7 @@ The forms of a statement.
 
 Every slot that name resolution writes starts in its first state (`Unresolved`, `Unclassified`, `Unknown`). Resolution only fills these slots and appends diagnostics; it never adds, removes or moves a node.
 
-### `Resolution`
+### `PomResolution`
 
 *enum* in `src/pom/resolution.rs`.
 
@@ -1173,7 +1173,7 @@ The kind of a nature, from the fields it declares.
 
 What precedes an item: doc comments and attributes, kept in order and verbatim.
 
-### `Doc`
+### `MetaDoc`
 
 *struct* in `src/pom/meta.rs`.
 
@@ -1187,7 +1187,7 @@ A doc comment: the text after the marker, or between the markers of a block comm
 | `file` | `FileId` | The file the comment was written in; `span` is an offset in that file. |
 | `span` | `Span` | Byte range of the comment. |
 
-### `Meta`
+### `PomMeta`
 
 *struct* in `src/pom/meta.rs`.
 
@@ -1261,7 +1261,7 @@ A statement or item that writes a place.
 | `Definition` | `(DeclarationId)` | `place = value;` in a module body. |
 | `Commit` | `(BodyStatementId)` | `place <- value;` in a reaction. |
 
-### `Index`
+### `PomIndex`
 
 *struct* in `src/pom/index.rs`.
 
@@ -1523,55 +1523,55 @@ Methods: [Reflection](reflection.md#stmt).
 
 Methods: [Reflection](reflection.md#pat).
 
-### `Type`
+### `ReflectedType`
 
 *struct* in `src/pom/reflect/body.rs`. A type node.
 
 Methods: [Reflection](reflection.md#type).
 
-### `Path`
+### `ReflectedPath`
 
 *struct* in `src/pom/reflect/body.rs`. A path node.
 
 Methods: [Reflection](reflection.md#path).
 
-### `Contribution`
+### `ReflectedContribution`
 
 *struct* in `src/pom/reflect/body.rs`. `lhs +> rhs;`
 
 Methods: [Reflection](reflection.md#contribution).
 
-### `Commit`
+### `ReflectedCommit`
 
 *struct* in `src/pom/reflect/body.rs`. `place <- value [after delay];`
 
 Methods: [Reflection](reflection.md#commit).
 
-### `Nature`
+### `ReflectedNature`
 
 *struct* in `src/pom/reflect/nature.rs`. `nature Name { potential: .., flow: .., value: .. }`
 
 Methods: [Reflection](reflection.md#nature).
 
-### `Quantity`
+### `ReflectedQuantity`
 
 *struct* in `src/pom/reflect/nature.rs`. `potential: Voltage { access: v, units: "V", abstol: 1u }`
 
 Methods: [Reflection](reflection.md#quantity).
 
-### `Module`
+### `ReflectedModule`
 
 *struct* in `src/pom/reflect/module.rs`. `[extern "abi"] module Name<..>(ports) -> ret where cond { body }`
 
 Methods: [Reflection](reflection.md#module).
 
-### `Port`
+### `ReflectedPort`
 
 *struct* in `src/pom/reflect/module.rs`. One port of a module.
 
 Methods: [Reflection](reflection.md#port).
 
-### `Param`
+### `ReflectedParam`
 
 *struct* in `src/pom/reflect/module.rs`. `name: ty = default where cond;` in a module body.
 
@@ -1589,7 +1589,7 @@ Methods: [Reflection](reflection.md#signal).
 
 Methods: [Reflection](reflection.md#let).
 
-### `Binding`
+### `ReflectedBinding`
 
 *struct* in `src/pom/reflect/module.rs`. One identifier a pattern introduces.
 
@@ -1619,19 +1619,19 @@ Methods: [Reflection](reflection.md#genarm).
 
 Methods: [Reflection](reflection.md#behavior).
 
-### `Reaction`
+### `ReflectedReaction`
 
 *struct* in `src/pom/reflect/behavior.rs`. `on event { .. }`
 
 Methods: [Reflection](reflection.md#reaction).
 
-### `Instance`
+### `ReflectedInstance`
 
 *struct* in `src/pom/reflect/instance.rs`. A placement: a view over a call expression classified as an instance. It is not a declaration and not a node of its own.
 
 Methods: [Reflection](reflection.md#instance).
 
-### `Reference`
+### `ReflectedReference`
 
 *enum* in `src/pom/reflect/index.rs`.
 
@@ -1639,10 +1639,10 @@ A node that names a declaration: see `Reflect::references`.
 
 | Variant | Payload | Meaning |
 | --- | --- | --- |
-| `Path` | `(Path<'d>)` | A path (a segment of it resolved to the declaration). |
+| `Path` | `(ReflectedPath<'d>)` | A path (a segment of it resolved to the declaration). |
 | `Member` | `(ReflectedExpression<'d>)` | A `.name` or `.method()` expression. |
 
-### `Writer`
+### `ReflectedWriter`
 
 *enum* in `src/pom/reflect/index.rs`.
 
@@ -1651,7 +1651,7 @@ Something that writes a place: see `Signal::writers`.
 | Variant | Payload | Meaning |
 | --- | --- | --- |
 | `Definition` | `(Definition<'d>)` | `place = value;` in a module body. |
-| `Commit` | `(Commit<'d>)` | `place <- value;` in a reaction. |
+| `Commit` | `(ReflectedCommit<'d>)` | `place <- value;` in a reaction. |
 
 ### `Const`
 
@@ -1659,19 +1659,19 @@ Something that writes a place: see `Signal::writers`.
 
 Methods: [Reflection](reflection.md#const).
 
-### `Function`
+### `ReflectedFunction`
 
 *struct* in `src/pom/reflect/items.rs`. `fn name<..>(params) -> ret where cond { body }`
 
 Methods: [Reflection](reflection.md#function).
 
-### `FnParam`
+### `ReflectedFnParam`
 
 *struct* in `src/pom/reflect/items.rs`. One parameter of a function.
 
 Methods: [Reflection](reflection.md#fnparam).
 
-### `GenericParam`
+### `ReflectedGenericParam`
 
 *struct* in `src/pom/reflect/items.rs`. `<T: Bound = Default>` or `<const N: u32 = 4>`.
 
@@ -1683,7 +1683,7 @@ Methods: [Reflection](reflection.md#genericparam).
 
 Methods: [Reflection](reflection.md#struct).
 
-### `Field`
+### `ReflectedField`
 
 *struct* in `src/pom/reflect/items.rs`. A field of a struct or of a variant.
 
@@ -1695,13 +1695,13 @@ Methods: [Reflection](reflection.md#field).
 
 Methods: [Reflection](reflection.md#enum).
 
-### `Variant`
+### `ReflectedVariant`
 
 *struct* in `src/pom/reflect/items.rs`. A variant of an enum.
 
 Methods: [Reflection](reflection.md#variant).
 
-### `Trait`
+### `ReflectedTrait`
 
 *struct* in `src/pom/reflect/items.rs`. `trait Name<..>: Super { items }`
 

@@ -34,12 +34,12 @@ pub enum ConstFault {
     Ungenerated { expression: BodyExpressionId, message: String },
     /// A `break`, `continue` or `return` on its way to the loop or function it leaves; the value it
     /// carries waits in the evaluator. Never reaches a caller of [`ConstEval::value`].
-    Leaves { expression: BodyExpressionId, exit: Exit },
+    Leaves { expression: BodyExpressionId, exit: FaultExit },
 }
 
 /// Which exit a [`ConstFault::Leaves`] is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Exit {
+pub enum FaultExit {
     /// `break`, with or without a value.
     Break,
     /// `continue`.

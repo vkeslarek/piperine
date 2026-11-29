@@ -4,7 +4,7 @@
 //! by the value a `Bit<T>` carrier holds or a value input has, a const parameter by the length of an array connected.
 //! Two natures for one nature parameter are `E0180` naming both (DC4); a parameter nothing gives is `E0181`.
 
-use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyFieldInitializer, FileId, Resolution, TypeId};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyFieldInitializer, FileId, PomResolution, BodyTypeId};
 
 use super::GenericsSolver;
 use super::inference::Inference;
@@ -74,7 +74,7 @@ impl GenericsSolver<'_, '_> {
 
     /// The type of each port of `module` as it is declared, its generic parameters opaque; `None` when one is refused.
     pub(super) fn module_port_types(&mut self, module: DeclarationId) -> Option<Vec<CheckedType>> {
-        let ports: Vec<(DeclarationId, TypeId)> = self.state.design.declaration_data(module).children.iter().filter_map(|child| match &self.state.design.declaration_data(*child).kind {
+        let ports: Vec<(DeclarationId, BodyTypeId)> = self.state.design.declaration_data(module).children.iter().filter_map(|child| match &self.state.design.declaration_data(*child).kind {
             DeclarationKind::Port(port) => Some((*child, port.value_type)),
             _ => None,
         }).collect();
@@ -119,13 +119,13 @@ impl GenericsSolver<'_, '_> {
     /// (`MemoryBank(wl, bl) { cell: Dram1T1C { cs: 30f } }` gives `C = Dram1T1C`, §8.4.1).
     fn learn_from_templates(&mut self, inference: &mut Inference<'_>, module: DeclarationId, fields: &[BodyFieldInitializer]) -> Option<()> {
         for field in fields {
-            let Resolution::Declaration(param) = field.resolution else { continue };
+            let PomResolution::Declaration(param) = field.resolution else { continue };
             let DeclarationKind::Param(data) = &self.state.design.declaration_data(param).kind else { continue };
             let outer = std::mem::replace(&mut self.state.generics.generic_item, Some(module));
             let declared = self.expressions().lower_type(data.value_type);
             self.state.generics.generic_item = outer;
             let Some(declared @ CheckedType::Param(parameter)) = declared else { continue };
-            if !self.bounds_of(parameter).iter().any(|bound| matches!(bound, crate::types::Bound::Callable { .. })) {
+            if !self.bounds_of(parameter).iter().any(|bound| matches!(bound, crate::types::GenericBound::Callable { .. })) {
                 continue;
             }
             // a template that did not type was refused where it is written: nothing is left to infer from it
@@ -136,7 +136,7 @@ impl GenericsSolver<'_, '_> {
     }
 
     /// The type of a port as a placement sees it: its declared type under the arguments the placement gives.
-    pub(in crate::types) fn port_type_under_placement(&mut self, ty: TypeId) -> Option<CheckedType> {
+    pub(in crate::types) fn port_type_under_placement(&mut self, ty: BodyTypeId) -> Option<CheckedType> {
         let declared = match &self.state.generics.placement_substitution {
             Some(_) => {
                 let outer = std::mem::replace(&mut self.checker.state.generics.generic_item, self.checker.state.modules.innermost_placement());

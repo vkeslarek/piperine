@@ -13,13 +13,13 @@
 use super::AnalogLowering;
 use piperine_ir::{BodyId, Differentiation, Expression, ExpressionId as LoweredExpr, IrOrigin, PartialDerivative, Terminal, ValueType, Variable};
 
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::refusal::forms::AnalogForm;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, QuantityRole};
 
 impl AnalogLowering<'_, '_, '_> {
     /// A `ddx(e, probe)` read as a value: the derivative expression; `None` after a diagnostic.
-    pub(super) fn lower_ddx(&mut self, scope: &mut Scope, call: BodyExpressionId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_ddx(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(call).span;
         let [value, probe] = args else { return None };
         let (unknown, reversed) = self.ddx_variable(scope, *probe)?;
@@ -58,7 +58,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// probe's nodes, or the flow of the branch between them (the type checker accepted a probe call only). A
     /// branch the module gives no potential contribution is a leaf like any other (`flow_leaf_branch`), so a probe
     /// of the same flow contributes 1 and any other quantity is held constant (§14.2.3). `None` is a diagnostic.
-    fn ddx_variable(&mut self, scope: &mut Scope, probe: BodyExpressionId) -> Option<(Variable, bool)> {
+    fn ddx_variable(&mut self, scope: &mut ElaboratorScope, probe: BodyExpressionId) -> Option<(Variable, bool)> {
         let node = self.state.design.expression_node(probe).clone();
         let BodyExpressionKind::Call { callee, arguments: args, .. } = &node.kind else { return None };
         let mut terminals = Vec::new();

@@ -21,7 +21,7 @@ impl<'d, 't> Elaboration<'d, 't> {
     }
 
     /// The type the type node `ty` writes, under the substitution.
-    pub(in crate::elab) fn typed_written(&self, ty: crate::pom::TypeId) -> Option<CheckedType> {
+    pub(in crate::elab) fn typed_written(&self, ty: crate::pom::BodyTypeId) -> Option<CheckedType> {
         self.state.constants.typed_written(ty).map(|ty| self.with_hand_written_widths(&ty))
     }
 

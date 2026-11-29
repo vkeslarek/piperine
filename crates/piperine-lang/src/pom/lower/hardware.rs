@@ -5,7 +5,7 @@ use super::Lowerer;
 use crate::msl::ast;
 use crate::pom::body::QuantityRole;
 use crate::pom::decl::{
-    BehaviorData, DeclarationKind, DefinitionData, GenerationElseNode, GenerationData, LetData, ModuleData, NatureData,
+    BehaviorData, DeclarationKind, DefinitionData, GenerationElseNode, GenerationData, LetData, ModuleData, DeclaredNatureData,
     NatureFieldNode, ParamData, PortData, QuantityData, SignalData,
 };
 use crate::pom::ids::DeclarationId;
@@ -50,7 +50,7 @@ impl Lowerer<'_> {
                 }
             })
             .collect();
-        DeclarationKind::Nature(NatureData { fields, kind: Self::nature_kind(&n.fields) })
+        DeclarationKind::Nature(DeclaredNatureData { fields, kind: Self::nature_kind(&n.fields) })
     }
 
     /// A module: generics, ports, then the body items, as children.

@@ -12,7 +12,7 @@ use piperine_ir::{CarrierRole, TypeConstant, InstanceId, ReachedItem, InstanceSp
 
 use super::body::{ModulePlan, ParamPlan};
 use crate::elab::consts::Bindings;
-use crate::elab::functions::instances::Instance;
+use crate::elab::functions::instances::FunctionInstance;
 use super::structural::BodyKey;
 use crate::elab::analog::host_sources::{HostPort, HostSources};
 use crate::elab::digital::resolvers::{DeclaredNet, ResolvedUse};
@@ -25,7 +25,7 @@ use piperine_ir::NodeRole;
 struct Placing {
     module: DeclarationId,
     /// The arguments of the instance of a generic module this placement makes.
-    instance: Option<Instance>,
+    instance: Option<FunctionInstance>,
     /// `Top.r1`: the path of the instance.
     path: String,
     name: String,

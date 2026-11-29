@@ -5,9 +5,9 @@
 
 use crate::refusal::forms::StructureForm;
 use crate::msl::Span;
-use crate::pom::{CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, ModuleData, Resolution};
+use crate::pom::{CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, ModuleData, PomResolution};
 
-use crate::types::check::Context;
+use crate::types::check::TypeCheckContext;
 use super::ModuleTyping;
 use crate::types::{Callee, CheckedType};
 
@@ -74,7 +74,7 @@ impl ModuleTyping<'_, '_> {
     /// result) read in a const context (a param default, a `where`, a `const` initializer), where no
     /// probe may be written. Reports and returns true when it is one.
     pub(in crate::types) fn continuous_result_in_const(&mut self, file: FileId, span: Span, binding: DeclarationId) -> bool {
-        if self.state.values.context() != Context::Const {
+        if self.state.values.context() != TypeCheckContext::Const {
             return false;
         }
         let Some(init) = self.analog().binding_initial_value(binding) else { return false };
@@ -114,7 +114,7 @@ impl ModuleTyping<'_, '_> {
     pub(in crate::types) fn reads_declaration(&mut self, expr: BodyExpressionId, target: DeclarationId, followed: &mut Vec<BodyExpressionId>) -> bool {
         let node = self.state.design.expression_node(expr);
         if let BodyExpressionKind::Path(path) = &node.kind
-            && let Some(Resolution::Declaration(d)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution)
+            && let Some(PomResolution::Declaration(d)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution)
         {
             if d == target {
                 return true;

@@ -6,10 +6,10 @@ use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::lexer::NumberLiteral;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BodyArgument, BinOp, BlockNode, ExpressionNode, FileId, BuiltinKind, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, BodyPatternKind, Resolution, BodyStatementId, BodyStatementKind, StructClass, SyntaxUnaryOp};
+use crate::pom::{BodyArgument, BinOp, BlockNode, ExpressionNode, FileId, BuiltinKind, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, StructClass, SyntaxUnaryOp};
 use crate::stack::Stack;
 
-use crate::types::check::Context;
+use crate::types::check::TypeCheckContext;
 use super::ExpressionTyping;
 use crate::types::traits::derives::DerivedTrait;
 use super::flow::Assigned;
@@ -193,7 +193,7 @@ impl ExpressionTyping<'_, '_> {
     /// The function a plain path names, if it names one.
     fn function_named(&self, expr: BodyExpressionId) -> Option<crate::pom::DeclarationId> {
         match self.callee_resolution(expr) {
-            Some(Resolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Fn(_)) => Some(decl),
+            Some(PomResolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Fn(_)) => Some(decl),
             _ => None,
         }
     }
@@ -315,7 +315,7 @@ impl ExpressionTyping<'_, '_> {
             self.coded(file, "E0611", at, "the argument of `include_str` is not a string literal".to_string(), "write `include_str(\"path/to/file\")`");
             return None;
         }
-        let in_const_item = self.state.values.context == Context::Const && self.state.values.owner.is_some_and(|owner| matches!(self.state.design.declaration_data(owner).kind, DeclarationKind::Const(_)));
+        let in_const_item = self.state.values.context == TypeCheckContext::Const && self.state.values.owner.is_some_and(|owner| matches!(self.state.design.declaration_data(owner).kind, DeclarationKind::Const(_)));
         if !in_const_item {
             self.coded(file, "E0610", span, "`include_str` outside a `const` item".to_string(), "`include_str` is allowed in the initializer of a `const` item only");
             return None;
@@ -476,7 +476,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// `expr as T`: between any two of the integer types and `f64`, and from `bool` to an integer
     /// type (§1 rule 1); any other pair is `E0182` naming both types (§1.4.5).
-    fn cast(&mut self, operand: BodyExpressionId, ty: crate::pom::TypeId) -> Option<CheckedType> {
+    fn cast(&mut self, operand: BodyExpressionId, ty: crate::pom::BodyTypeId) -> Option<CheckedType> {
         let target = self.lower_type(ty);
         // `c0.n as f64`: `as` gives its result a type, never its operand (§1.4.5), so an item read through a template there has
         // no type the checker can give (§8.4.8, `E0181`)
@@ -643,7 +643,7 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The resolution of the callee of the call `expr`.
-    fn callee_resolution_of_call(&self, expr: BodyExpressionId) -> Option<Resolution> {
+    fn callee_resolution_of_call(&self, expr: BodyExpressionId) -> Option<PomResolution> {
         match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Call { callee, .. } => self.callee_resolution(*callee),
             _ => None,
@@ -655,17 +655,17 @@ impl ExpressionTyping<'_, '_> {
         let node = self.state.design.expression_node(expr).clone();
         let BodyExpressionKind::Path(path) = &node.kind else { return None };
         let file = self.file_of_expression(expr);
-        let res = self.state.design.path_node(*path).segments.last().map_or(Resolution::Unresolved, |s| s.resolution);
+        let res = self.state.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution);
         match res {
             // `T::WIDTH` (§2): the level count of the owner's `Repr`, which the core knows for every type that has one
-            Resolution::Declaration(decl) if self.state.design.language_items().item(decl) == Some(LanguageItem::ReprWidth) => self.repr_width_path(expr, decl, file, node.span),
+            PomResolution::Declaration(decl) if self.state.design.language_items().item(decl) == Some(LanguageItem::ReprWidth) => self.repr_width_path(expr, decl, file, node.span),
             // `None` with no `Option<T>` expected: no type to give it
-            Resolution::Declaration(decl) if self.state.design.language_items().item(decl) == Some(LanguageItem::OptionNone) => {
+            PomResolution::Declaration(decl) if self.state.design.language_items().item(decl) == Some(LanguageItem::OptionNone) => {
                 let message = "`None` has no type here: write it where an `Option<T>` is expected";
                 self.report(file, Diagnostic::new("E0180", format!("mismatched types: {message}"), node.span, "`Option` of what?"));
                 None
             }
-            Resolution::Declaration(decl) => {
+            PomResolution::Declaration(decl) => {
                 let kind = self.state.design.declaration_data(decl).kind.clone();
                 match kind {
                     DeclarationKind::Const(c) => {
@@ -692,19 +692,19 @@ impl ExpressionTyping<'_, '_> {
                     }
                 }
             }
-            Resolution::Builtin(id) if id.info().kind == BuiltinKind::Node => Some(CheckedType::AnyNode),
-            Resolution::Builtin(id) => {
+            PomResolution::Builtin(id) if id.info().kind == BuiltinKind::Node => Some(CheckedType::AnyNode),
+            PomResolution::Builtin(id) => {
                 self.refuse_with(file, node.span, ValueForm::BuiltIn, [id.name().to_string()]);
                 None
             }
-            Resolution::Deferred(_) => match self.carriers().width_read(expr) {
+            PomResolution::Deferred(_) => match self.carriers().width_read(expr) {
                 Some(width) => Some(width),
                 None => {
                     self.refuse(file, node.span, ValueForm::UnresolvedName);
                     None
                 }
             },
-            Resolution::Unresolved => {
+            PomResolution::Unresolved => {
                 self.refuse(file, node.span, ValueForm::UnresolvedName);
                 None
             }
@@ -816,9 +816,9 @@ impl ExpressionTyping<'_, '_> {
     /// `let x = init;`, `let x: T = init;`, and `let x;` or `let x: T;` (§1.7.5):
     /// the binding takes the annotation, else the type of the initializer, else the type of its
     /// first assignment.
-    fn let_statement(&mut self, file: crate::pom::FileId, pat: crate::pom::PatternId, ty: Option<crate::pom::TypeId>, init: Option<BodyExpressionId>, else_: Option<&BlockNode>) {
+    fn let_statement(&mut self, file: crate::pom::FileId, pat: crate::pom::PatternId, ty: Option<crate::pom::BodyTypeId>, init: Option<BodyExpressionId>, else_: Option<&BlockNode>) {
         let pat_node = self.state.design.pattern_node(pat).clone();
-        let BodyPatternKind::Identifier { sub: None, binding, resolution: Resolution::Unresolved, .. } = &pat_node.kind else {
+        let BodyPatternKind::Identifier { sub: None, binding, resolution: PomResolution::Unresolved, .. } = &pat_node.kind else {
             self.patterns().let_pattern(file, pat, ty, init, else_);
             return;
         };

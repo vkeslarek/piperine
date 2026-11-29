@@ -83,7 +83,7 @@ enum StatementTail {
 
 impl ExpressionGrammar {
     /// Parse `src` as one braced block `{ stmt* }`.
-    pub fn parse_block(src: &str) -> Parsed<Block> {
+    pub fn parse_block(src: &str) -> Parsed<SyntaxBlock> {
         let (tokens, diags) = SourceParser::tokenize_limited(src);
         let input = TokenInput::over(&tokens, src.len());
         let h = Handles::declare();
@@ -365,7 +365,7 @@ impl ExpressionGrammar {
         let forwarded = TokenInput::punctuation(Punctuation::DotDot).ignore_then(TokenInput::identifier()).map_with(|name, e| SyntaxArgument {
             name: None,
             forward: true,
-            value: SyntaxExpression { span: name.span, kind: SyntaxExpressionKind::Path(Path { segments: vec![SyntaxPathSegment { identifier: name.clone(), arguments: None }], span: name.span }) },
+            value: SyntaxExpression { span: name.span, kind: SyntaxExpressionKind::Path(SyntaxPath { segments: vec![SyntaxPathSegment { identifier: name.clone(), arguments: None }], span: name.span }) },
             span: Location(e.span()),
         });
         let written = TokenInput::identifier()
@@ -518,7 +518,7 @@ impl ExpressionGrammar {
                 let shorthand = value.is_none();
                 let value = value.unwrap_or_else(|| SyntaxExpression {
                     span: name.span,
-                    kind: SyntaxExpressionKind::Path(Path {
+                    kind: SyntaxExpressionKind::Path(SyntaxPath {
                         segments: vec![SyntaxPathSegment { identifier: name.clone(), arguments: None }],
                         span: name.span,
                     }),
@@ -591,7 +591,7 @@ impl ExpressionGrammar {
             .then(TokenInput::first_of(vec![
                 TokenInput::punctuation(Punctuation::Arrow)
                     .ignore_then(handles.value_type.clone())
-                    .then(handles.block.clone().map_with(|b: Block, e| {
+                    .then(handles.block.clone().map_with(|b: SyntaxBlock, e| {
                         Self::node(SyntaxExpressionKind::Block(b), e.span())
                     }))
                     .map(|(ty, body)| (Some(ty), body))
@@ -602,10 +602,10 @@ impl ExpressionGrammar {
     }
 
     /// `||` or `|a, b: T|`.
-    fn closure_parameters<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Vec<ClosureParam>, Extra<'a>> + Clone + use<'a, I> {
+    fn closure_parameters<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Vec<SyntaxClosureParam>, Extra<'a>> + Clone + use<'a, I> {
         let parameter = PatternGrammar::binding(handles)
             .then(TokenInput::punctuation(Punctuation::Colon).ignore_then(handles.value_type.clone()).or_not())
-            .map_with(|(pat, ty), e| ClosureParam { pattern: pat, value_type: ty, span: Location(e.span()) });
+            .map_with(|(pat, ty), e| SyntaxClosureParam { pattern: pat, value_type: ty, span: Location(e.span()) });
         choice((
             TokenInput::punctuation(Punctuation::OrOr).to(Vec::new()),
             parameter
@@ -636,7 +636,7 @@ impl ExpressionGrammar {
 
     /// A block as an expression.
     fn block_expression<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, SyntaxExpression, Extra<'a>> + Clone + use<'a, I> {
-        handles.block.clone().map_with(|b: Block, e| Self::node(SyntaxExpressionKind::Block(b), e.span()))
+        handles.block.clone().map_with(|b: SyntaxBlock, e| Self::node(SyntaxExpressionKind::Block(b), e.span()))
     }
 
     /// `let pat = expr` or an expression, with no struct literal at the top.
@@ -683,7 +683,7 @@ impl ExpressionGrammar {
     }
 
     /// `pat [if guard] => body`, the comma optional after a block-like body.
-    fn match_arm<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Arm, Extra<'a>> + Clone + use<'a, I> {
+    fn match_arm<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, SyntaxArm, Extra<'a>> + Clone + use<'a, I> {
         ItemGrammar::meta(handles)
             .then(handles.pattern.clone())
             .then(TokenInput::keyword(Keyword::If).ignore_then(handles.expression.clone()).or_not())
@@ -696,7 +696,7 @@ impl ExpressionGrammar {
                     .clone()
                     .then_ignore(choice((TokenInput::punctuation(Punctuation::Comma), TokenInput::punctuation(Punctuation::RightBrace).rewind()))),
             )))
-            .map_with(|(((meta, pat), guard), body), e| Arm {
+            .map_with(|(((meta, pat), guard), body), e| SyntaxArm {
                 meta,
                 pattern: pat,
                 guard,
@@ -728,12 +728,12 @@ impl ExpressionGrammar {
     // ---- blocks and statements ----------------------------------------------------------------
 
     /// A block: `{ stmt* }`.
-    pub(crate) fn block<'a, I: In<'a>>(handles: &Handles<'a, I>) -> P<'a, I, Block> {
+    pub(crate) fn block<'a, I: In<'a>>(handles: &Handles<'a, I>) -> P<'a, I, SyntaxBlock> {
         Self::statement(handles)
             .repeated()
             .collect::<Vec<_>>()
             .delimited_by(TokenInput::punctuation(Punctuation::LeftBrace), TokenInput::punctuation(Punctuation::RightBrace))
-            .map_with(|stmts, e| Block { statements: stmts, span: Location(e.span()) })
+            .map_with(|stmts, e| SyntaxBlock { statements: stmts, span: Location(e.span()) })
             .boxed()
     }
 
@@ -752,7 +752,7 @@ impl ExpressionGrammar {
                 Self::block_like_statement(handles).boxed(),
                 Self::simple_statement(handles).boxed(),
             ]))
-            .map(|(meta, mut s): (Meta, SyntaxStatement)| {
+            .map(|(meta, mut s): (SyntaxMeta, SyntaxStatement)| {
                 s.meta = meta;
                 s
             });
@@ -760,7 +760,7 @@ impl ExpressionGrammar {
             .labelled("statement")
             .boxed();
         Recovery::recover(statement, false, |span| SyntaxStatement {
-            meta: Meta::default(),
+            meta: SyntaxMeta::default(),
             kind: SyntaxStatementKind::Expression { expression: SyntaxExpression { kind: SyntaxExpressionKind::Error, span: Location(span) }, semi: true },
             span: Location(span),
         })
@@ -768,7 +768,7 @@ impl ExpressionGrammar {
 
     /// A statement node of `kind` over `span`, with no docs or attributes yet.
     fn statement_node(kind: SyntaxStatementKind, span: Span) -> SyntaxStatement {
-        SyntaxStatement { meta: Meta::default(), kind, span: Location(span) }
+        SyntaxStatement { meta: SyntaxMeta::default(), kind, span: Location(span) }
     }
 
     /// `let pat [: T] [= init [else { .. }]];`.
@@ -872,7 +872,7 @@ impl ExpressionGrammar {
         TokenInput::keyword(Keyword::On)
             .ignore_then(handles.expression_namespace.clone())
             .then(handles.block.clone())
-            .map_with(|(event, body), e| Self::statement_node(SyntaxStatementKind::Reaction(Reaction { event, body }), e.span()))
+            .map_with(|(event, body), e| Self::statement_node(SyntaxStatementKind::Reaction(SyntaxReaction { event, body }), e.span()))
     }
 
     /// A Rust item inside a block: it starts with an item keyword, after any doc comments and

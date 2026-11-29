@@ -88,7 +88,7 @@ module Top(a: Bit) {
 ```
 
 ```rust
-use piperine_lang::pom::{Design, Reference, Reflect};
+use piperine_lang::pom::{Design, ReflectedReference, Reflect};
 
 let src = r#"
 nature Bit { value: bool }
@@ -156,7 +156,7 @@ built in: they are declared in the standard library's `std::prelude` (Part VII o
 specification), and a design that does not load them leaves them `Unresolved`. The library traits (`Repr`, the traits of H.8 and H.10, `Resolve`) have no row: they are declared in `std::traits` and resolve through the prelude to their declarations, like any library item; the `Trait` rows are the two bounds of the language. The core functions of §14 (`potential`, `flow`, `ddx`, `ac_stim`, `bound_step`, `temperature`, `simparam`, `analysis`, `settle`, `is_static`, `now`, `freq`, `gmin`, `source_scale`), the core modules (`ddt`, `delay`, `limit`, `noise`, `cross`, `at`, each an `extern "intrinsic" module`) and the enum `Analysis` have no row either: they are declared in `std::core` and resolve through the prelude; the variants of `Analysis` are written with their enum (`Analysis::Dc`), so a bare `Dc` names nothing, and `Static` is `is_static()`. `Option` and its variants `Some` and `None` have no row: the enum is declared in `std::option` and the prelude re-exports it and its variants, so `Some(x)` and `None` resolve to the variants' declarations. The `Type` rows are kept equal to the table H.9 of Appendix H but `Option` (plus the §1 types). Methods of the catalogue get no row: a method on a value needs its receiver's type and stays `Deferred(ReceiverTypeUnknown)`. An associated name written through a generic (`A::WIDTH`) resolves through its bounds: an item of a trait it is bounded by (`Repr::WIDTH` of `std::traits` for `A: Repr`), `E0161` when no bound has it and none leaves it to the checker, and `Deferred(BuiltinTraitMember)` (silently) through a library trait whose items the core gives each type (`Default`, `PartialOrd`, ..), `Nature` or `Fn`. `Mode::WIDTH` on a struct or an enum reads the item of `Repr` the same way. A namespace item named `gnd`, `Nature` or `str`, the core names of §14, is `E0457`; one named like a core function or module of `std::core` shadows it like any imported item.
 
 ```rust
-use piperine_lang::pom::{builtin, builtin_method, BuiltinKind, Design, Resolution};
+use piperine_lang::pom::{builtin, builtin_method, BuiltinKind, Design, PomResolution};
 
 assert_eq!(builtin("u8").unwrap().width(), Some(8));
 assert_eq!(builtin("u8").unwrap().name(), "u8");
@@ -170,11 +170,11 @@ assert!(builtin("u0").is_none() && builtin("nothing").is_none());
 let design = Design::builder().source("top.msl", "const K: u12 = 1;").build();
 let k = design.root().children()[0].as_const().unwrap();
 let _ = k;
-let id = design.type_node(piperine_lang::pom::TypeId(0));
+let id = design.type_node(piperine_lang::pom::BodyTypeId(0));
 match &id.kind {
-    piperine_lang::pom::TypeKind::Path(p) => {
+    piperine_lang::pom::BodyTypeKind::Path(p) => {
         let resolution = design.path_node(*p).segments[0].resolution;
-        assert!(matches!(resolution, Resolution::Builtin(b) if b.name() == "u12"));
+        assert!(matches!(resolution, PomResolution::Builtin(b) if b.name() == "u12"));
     }
     other => panic!("{other:?}"),
 }
@@ -263,7 +263,7 @@ slot only.
   with no diagnostic: a type checker fills it later.
 
 ```rust
-use piperine_lang::pom::{DeferReason, Design, BodyExpressionKind, Reflect, Resolution};
+use piperine_lang::pom::{DeferReason, Design, BodyExpressionKind, Reflect, PomResolution};
 
 let src = r#"
 nature Bit { value: bool }
@@ -286,9 +286,9 @@ let member = |name: &str| match top.named(name).unwrap().value().unwrap().kind()
     other => panic!("{other:?}"),
 };
 let cell = design.module("Cell").unwrap();
-assert_eq!(member("x"), Resolution::Declaration(design.nature("Bit").unwrap().impls()[0].items()[0].id()));
-assert_eq!(member("y"), Resolution::Declaration(design.structs()[0].fields()[0].declaration().id()));
-assert_eq!(member("z"), Resolution::Deferred(DeferReason::ReceiverTypeUnknown));
+assert_eq!(member("x"), PomResolution::Declaration(design.nature("Bit").unwrap().impls()[0].items()[0].id()));
+assert_eq!(member("y"), PomResolution::Declaration(design.structs()[0].fields()[0].declaration().id()));
+assert_eq!(member("z"), PomResolution::Deferred(DeferReason::ReceiverTypeUnknown));
 // `c.res` is a reference to the `pub signal res` of `Cell`.
 assert_eq!(cell.signal("res").unwrap().references().len(), 1);
 ```

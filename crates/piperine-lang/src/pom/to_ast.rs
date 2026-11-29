@@ -6,16 +6,16 @@
 use std::collections::BTreeSet;
 
 use super::body::{
-    BodyArgument, Arm, BlockNode, ClosureParam, BodyExpressionKind, BodyFieldInitializer, FieldPatternNode, GenericArgumentNode, GenericArgumentsNode, BodyPatternKind,
-    PathNode, BodyStatementKind, TypeKind,
+    BodyArgument, BodyArm, BlockNode, BodyClosureParam, BodyExpressionKind, BodyFieldInitializer, FieldPatternNode, GenericArgumentNode, GenericArgumentsNode, BodyPatternKind,
+    PathNode, BodyStatementKind, BodyTypeKind,
 };
 use super::decl::{
-    DeclarationData, DeclarationKind, FieldsForm, FnParamData, GenerationElseNode, GenericParamData, GenerationData, Name, NamespaceOrigin,
+    DeclarationData, DeclarationKind, DeclaredFieldsForm, FnParamData, GenerationElseNode, GenericParamData, GenerationData, Name, NamespaceOrigin,
     NatureFieldNode, UseTreeKind, UseTreeNode,
 };
 use super::design::Design;
-use super::ids::{DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, TypeId};
-use super::meta::{AttributeArgumentNode, AttributeInputNode, Meta};
+use super::ids::{DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, BodyTypeId};
+use super::meta::{AttributeArgumentNode, AttributeInputNode, PomMeta};
 use super::reflect::SourceFile;
 use crate::msl::{Span, ast};
 
@@ -71,12 +71,12 @@ impl<'d> Rebuild<'d> {
         ast::File { inner_docs, items, span: Self::location(span) }
     }
 
-    fn doc(&self, d: &super::meta::Doc) -> ast::Doc {
-        ast::Doc { text: d.text.clone(), block: d.block, span: Self::location(d.span) }
+    fn doc(&self, d: &super::meta::MetaDoc) -> ast::SyntaxDoc {
+        ast::SyntaxDoc { text: d.text.clone(), block: d.block, span: Self::location(d.span) }
     }
 
-    fn meta(&self, meta: &Meta) -> ast::Meta {
-        ast::Meta {
+    fn meta(&self, meta: &PomMeta) -> ast::SyntaxMeta {
+        ast::SyntaxMeta {
             docs: meta.docs.iter().map(|d| self.doc(d)).collect(),
             attributes: meta
                 .attributes
@@ -104,9 +104,9 @@ impl<'d> Rebuild<'d> {
 
     // ---- paths, generic arguments, types --------------------------------------------------
 
-    fn path(&self, id: PathId) -> ast::Path {
+    fn path(&self, id: PathId) -> ast::SyntaxPath {
         let PathNode { segments, span, .. } = self.design.path_node(id);
-        ast::Path {
+        ast::SyntaxPath {
             segments: segments
                 .iter()
                 .map(|s| ast::SyntaxPathSegment { identifier: Self::identifier(&s.name), arguments: s.arguments.as_ref().map(|a| self.generic_arguments(a)) })
@@ -136,22 +136,22 @@ impl<'d> Rebuild<'d> {
         }
     }
 
-    fn value_type(&self, id: TypeId) -> ast::Type {
+    fn value_type(&self, id: BodyTypeId) -> ast::SyntaxType {
         let node = self.design.type_node(id);
         let kind = match &node.kind {
-            TypeKind::Path(p) => ast::TypeKind::Path(self.path(*p)),
-            TypeKind::Array { element: elem, len } => {
-                ast::TypeKind::Array { element: Box::new(self.value_type(*elem)), len: Box::new(self.expression(*len)) }
+            BodyTypeKind::Path(p) => ast::SyntaxTypeKind::Path(self.path(*p)),
+            BodyTypeKind::Array { element: elem, len } => {
+                ast::SyntaxTypeKind::Array { element: Box::new(self.value_type(*elem)), len: Box::new(self.expression(*len)) }
             }
-            TypeKind::Tuple(items) => ast::TypeKind::Tuple(items.iter().map(|t| self.value_type(*t)).collect()),
-            TypeKind::FnPointer { params, return_type: ret } => ast::TypeKind::FnPointer {
+            BodyTypeKind::Tuple(items) => ast::SyntaxTypeKind::Tuple(items.iter().map(|t| self.value_type(*t)).collect()),
+            BodyTypeKind::FnPointer { params, return_type: ret } => ast::SyntaxTypeKind::FnPointer {
                 params: params.iter().map(|t| self.value_type(*t)).collect(),
                 return_type: ret.map(|r| Box::new(self.value_type(r))),
             },
-            TypeKind::Flip(inner) => ast::TypeKind::Flip(Box::new(self.value_type(*inner))),
-            TypeKind::Infer => ast::TypeKind::Infer,
+            BodyTypeKind::Flip(inner) => ast::SyntaxTypeKind::Flip(Box::new(self.value_type(*inner))),
+            BodyTypeKind::Infer => ast::SyntaxTypeKind::Infer,
         };
-        ast::Type { kind, span: Self::location(node.span) }
+        ast::SyntaxType { kind, span: Self::location(node.span) }
     }
 
     // ---- patterns -------------------------------------------------------------------------
@@ -283,8 +283,8 @@ impl<'d> Rebuild<'d> {
         ast::SyntaxExpression { kind, span: Self::location(node.span) }
     }
 
-    fn arm(&self, a: &Arm) -> ast::Arm {
-        ast::Arm {
+    fn arm(&self, a: &BodyArm) -> ast::SyntaxArm {
+        ast::SyntaxArm {
             meta: self.meta(&a.meta),
             pattern: self.pattern(a.pattern),
             guard: a.guard.map(|g| self.expression(g)),
@@ -293,14 +293,14 @@ impl<'d> Rebuild<'d> {
         }
     }
 
-    fn closure_param(&self, p: &ClosureParam) -> ast::ClosureParam {
-        ast::ClosureParam { pattern: self.pattern(p.pattern), value_type: p.value_type.map(|t| self.value_type(t)), span: Self::location(p.span) }
+    fn closure_param(&self, p: &BodyClosureParam) -> ast::SyntaxClosureParam {
+        ast::SyntaxClosureParam { pattern: self.pattern(p.pattern), value_type: p.value_type.map(|t| self.value_type(t)), span: Self::location(p.span) }
     }
 
     // ---- statements -----------------------------------------------------------------------
 
-    fn block(&self, b: &BlockNode) -> ast::Block {
-        ast::Block { statements: b.statements.iter().map(|s| self.statement(*s)).collect(), span: Self::location(b.span) }
+    fn block(&self, b: &BlockNode) -> ast::SyntaxBlock {
+        ast::SyntaxBlock { statements: b.statements.iter().map(|s| self.statement(*s)).collect(), span: Self::location(b.span) }
     }
 
     fn statement(&self, id: BodyStatementId) -> ast::SyntaxStatement {
@@ -332,9 +332,9 @@ impl<'d> Rebuild<'d> {
         ast::SyntaxStatement { meta: self.meta(&node.meta), kind, span: Self::location(node.span) }
     }
 
-    fn reaction(&self, d: DeclarationId) -> ast::Reaction {
+    fn reaction(&self, d: DeclarationId) -> ast::SyntaxReaction {
         let DeclarationKind::Reaction(r) = &self.data(d).kind else { unreachable!("a Reaction statement holds a Reaction") };
-        ast::Reaction { event: self.expression(r.event), body: self.block(&r.body) }
+        ast::SyntaxReaction { event: self.expression(r.event), body: self.block(&r.body) }
     }
 
     // ---- declarations ---------------------------------------------------------------------
@@ -352,7 +352,7 @@ impl<'d> Rebuild<'d> {
     fn generics(&self, d: DeclarationId) -> Option<ast::Generics> {
         let span = self.data(d).generics_span?;
         let params = self.children_of(d, |c, data| match &data.kind {
-            DeclarationKind::GenericParam(p) => Some(ast::GenericParam {
+            DeclarationKind::GenericParam(p) => Some(ast::SyntaxGenericParam {
                 name: Self::identifier(self.name(c)),
                 kind: match p {
                     GenericParamData::Type { bounds, default } => ast::GenericParamKind::Type {
@@ -378,14 +378,14 @@ impl<'d> Rebuild<'d> {
     fn fn_declaration(&self, d: DeclarationId) -> ast::FnDeclaration {
         let DeclarationKind::Fn(f) = &self.data(d).kind else { unreachable!("caller matched Fn") };
         let params = self.children_of(d, |c, data| match &data.kind {
-            DeclarationKind::FnParam(FnParamData::SelfValue) => Some(ast::FnParam::SelfValue(Self::location(data.span))),
+            DeclarationKind::FnParam(FnParamData::SelfValue) => Some(ast::SyntaxFnParam::SelfValue(Self::location(data.span))),
             DeclarationKind::FnParam(FnParamData::Named { value_type: ty }) => {
-                Some(ast::FnParam::Named { name: Self::identifier(self.name(c)), value_type: self.value_type(*ty), span: Self::location(data.span) })
+                Some(ast::SyntaxFnParam::Named { name: Self::identifier(self.name(c)), value_type: self.value_type(*ty), span: Self::location(data.span) })
             }
             DeclarationKind::FnParam(FnParamData::Variadic { value_type: ty }) => {
-                Some(ast::FnParam::Variadic { name: Self::identifier(self.name(c)), value_type: self.value_type(*ty), span: Self::location(data.span) })
+                Some(ast::SyntaxFnParam::Variadic { name: Self::identifier(self.name(c)), value_type: self.value_type(*ty), span: Self::location(data.span) })
             }
-            DeclarationKind::FnParam(FnParamData::Error) => Some(ast::FnParam::Error(Self::location(data.span))),
+            DeclarationKind::FnParam(FnParamData::Error) => Some(ast::SyntaxFnParam::Error(Self::location(data.span))),
             _ => None,
         });
         ast::FnDeclaration {
@@ -403,7 +403,7 @@ impl<'d> Rebuild<'d> {
     /// The docs and attributes of a declaration. A `mod b;` item that loaded
     /// a file also holds that file's `//!` comments: only the docs the
     /// declaring file wrote (`Doc::inner` is false) belong to the item.
-    fn item_meta(&self, data: &DeclarationData) -> ast::Meta {
+    fn item_meta(&self, data: &DeclarationData) -> ast::SyntaxMeta {
         let mut meta = self.meta(&data.meta);
         let outer = data.meta.docs.iter().filter(|d| !d.inner);
         meta.docs = outer.map(|d| self.doc(d)).collect();
@@ -426,7 +426,7 @@ impl<'d> Rebuild<'d> {
                 name: Self::identifier(self.name(d)),
                 generics: self.generics(d),
                 variants: self.children_of(d, |c, v| match &v.kind {
-                    DeclarationKind::Variant(vd) => Some(ast::Variant {
+                    DeclarationKind::Variant(vd) => Some(ast::SyntaxVariant {
                         meta: self.meta(&v.meta),
                         name: Self::identifier(self.name(c)),
                         fields: self.fields(c, vd.form),
@@ -471,9 +471,9 @@ impl<'d> Rebuild<'d> {
 
     /// The fields of a struct or variant: its `Field` children, in the form
     /// it was written.
-    fn fields(&self, d: DeclarationId, form: FieldsForm) -> ast::Fields {
+    fn fields(&self, d: DeclarationId, form: DeclaredFieldsForm) -> ast::Fields {
         let fields = self.children_of(d, |_, f| match &f.kind {
-            DeclarationKind::Field(fd) => Some(ast::Field {
+            DeclarationKind::Field(fd) => Some(ast::SyntaxField {
                 meta: self.meta(&f.meta),
                 public: f.public,
                 directory: fd.directory,
@@ -485,9 +485,9 @@ impl<'d> Rebuild<'d> {
             _ => None,
         });
         match form {
-            FieldsForm::Named => ast::Fields::Named(fields),
-            FieldsForm::Tuple => ast::Fields::Tuple(fields),
-            FieldsForm::Unit => ast::Fields::Unit,
+            DeclaredFieldsForm::Named => ast::Fields::Named(fields),
+            DeclaredFieldsForm::Tuple => ast::Fields::Tuple(fields),
+            DeclaredFieldsForm::Unit => ast::Fields::Unit,
         }
     }
 
@@ -530,7 +530,7 @@ impl<'d> Rebuild<'d> {
 
     fn module_declaration(&self, d: DeclarationId, m: &super::decl::ModuleData) -> ast::SyntaxModuleDeclaration {
         let ports = self.children_of(d, |c, p| match &p.kind {
-            DeclarationKind::Port(pd) => Some(ast::Port {
+            DeclarationKind::Port(pd) => Some(ast::SyntaxPort {
                 meta: self.meta(&p.meta),
                 directory: pd.directory,
                 name: Self::identifier(self.name(c)),

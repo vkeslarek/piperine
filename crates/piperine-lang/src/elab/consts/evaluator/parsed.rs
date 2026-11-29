@@ -10,7 +10,7 @@ use super::composite::CompositeKind;
 use super::{Bindings, ConstEval, ConstFault, Width};
 use crate::refusal::forms::ConstantForm;
 use crate::elab::value::tables::{HexText, TableFault, TableText};
-use crate::pom::{ConstData, DeclarationKind, BodyExpressionId, BodyExpressionKind, Resolution};
+use crate::pom::{ConstData, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
 use crate::types::{Intrinsic, Length, CheckedType};
 
 impl ConstEval<'_, '_> {
@@ -87,7 +87,7 @@ impl ConstEval<'_, '_> {
     fn path_target(&self, expr: BodyExpressionId) -> Option<crate::pom::DeclarationId> {
         let BodyExpressionKind::Path(path) = &self.design.expression_node(expr).kind else { return None };
         match self.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
-            Some(Resolution::Declaration(decl)) => Some(decl),
+            Some(PomResolution::Declaration(decl)) => Some(decl),
             _ => None,
         }
     }

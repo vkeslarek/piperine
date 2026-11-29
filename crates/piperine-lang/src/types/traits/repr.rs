@@ -3,7 +3,7 @@
 //! `const WIDTH: u32`, an `encode` to `[bool; WIDTH]` and a `decode` back to `Option<Self>`; the
 //! type then has `Repr` of `WIDTH` levels, so a carrier may hold it and `T::WIDTH` reads it.
 
-use crate::pom::{DeclarationId, DeclarationKind, LanguageItem, TypeId};
+use crate::pom::{DeclarationId, DeclarationKind, LanguageItem, BodyTypeId};
 
 use super::TraitTyping;
 use crate::types::{Length, CheckedType, Types};
@@ -68,7 +68,7 @@ impl TraitTyping<'_, '_> {
     /// Holds the `impl Repr for T` `decl` to §2: it defines `WIDTH`, `encode` and `decode` and no other
     /// item, `WIDTH` is a `u32`, `encode` takes `Self` and returns `[bool; WIDTH]`, `decode` takes
     /// `[bool; WIDTH]` and returns `Option<Self>`. Each is `E0187` naming `Repr` and the type.
-    pub(super) fn repr_impl_rules(&mut self, decl: DeclarationId, self_ty: TypeId) {
+    pub(super) fn repr_impl_rules(&mut self, decl: DeclarationId, self_ty: BodyTypeId) {
         let (file, span) = (self.state.design.declaration_data(decl).file, self.state.design.declaration_data(decl).span);
         let Some(own) = self.expressions().lower_type(self_ty) else { return };
         let head = format!("`impl Repr for {}`", own.source_name(self.state.design));

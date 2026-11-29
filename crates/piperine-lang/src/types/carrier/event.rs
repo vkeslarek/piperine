@@ -10,7 +10,7 @@
 use crate::refusal::forms::AnalogForm;
 use crate::pom::{BodyArgument, BehaviorKind, DeclarationId, DeclarationKind, BodyExpressionId};
 
-use crate::types::check::Context;
+use crate::types::check::TypeCheckContext;
 use super::CarrierTyping;
 use crate::types::{Builtin, CheckedType};
 
@@ -39,7 +39,7 @@ impl CarrierTyping<'_, '_> {
     /// Whether an `Event` stands for a `bool` here: inside a guard (§13 rule 9) and in a
     /// reaction body (§13 rule 2).
     fn reads_events(&self) -> bool {
-        self.state.values.in_guard() || self.state.values.context() == Context::Reaction
+        self.state.values.in_guard() || self.state.values.context() == TypeCheckContext::Reaction
     }
 
     /// `expr`, an `Event`, read as a `bool`: whether it fired in this microstep (§13 rule 2). The

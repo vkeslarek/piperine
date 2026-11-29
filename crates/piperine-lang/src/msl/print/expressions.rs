@@ -1,10 +1,10 @@
 //! The printer of patterns, literals, expressions, blocks and statements.
 
-use super::{SyntaxChild, Printer, WIDTH};
+use super::{SyntaxChild, SyntaxPrinter, WIDTH};
 use crate::msl::ast::*;
 use crate::msl::span::Span;
 
-impl Printer<'_> {
+impl SyntaxPrinter<'_> {
     /// A pattern where alternatives are not allowed at the top: parenthesized.
     pub(super) fn pattern1(&self, p: &SyntaxPattern) -> String {
         match p.kind {
@@ -220,7 +220,7 @@ impl Printer<'_> {
     }
 
     /// A match arm, without the `,` the match adds.
-    pub(super) fn arm(&self, a: &Arm) -> String {
+    pub(super) fn arm(&self, a: &SyntaxArm) -> String {
         let mut s = self.attributes_only(&a.meta);
         s.push_str(&self.pattern(&a.pattern));
         if let Some(g) = &a.guard {
@@ -231,13 +231,13 @@ impl Printer<'_> {
     }
 
     /// Documentation and attributes, each on its own line, in front of a node.
-    pub(super) fn attributes_only(&self, m: &Meta) -> String {
+    pub(super) fn attributes_only(&self, m: &SyntaxMeta) -> String {
         self.meta(m)
     }
 
     // ---- blocks and statements ----------------------------------------------------------------
 
-    pub(super) fn block(&self, b: &Block) -> String {
+    pub(super) fn block(&self, b: &SyntaxBlock) -> String {
         Self::braces(&self.lines(self.statements(&b.statements), "", Self::last_brace(b.span)))
     }
 

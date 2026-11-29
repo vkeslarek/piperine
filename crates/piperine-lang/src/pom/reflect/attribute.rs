@@ -1,6 +1,6 @@
 //! The handle over an attribute of a declaration.
 
-use super::{Declaration, ReflectedExpression, Path, Reflect};
+use super::{Declaration, ReflectedExpression, ReflectedPath, Reflect};
 use crate::msl::Span;
 use crate::pom::body::Literal;
 use crate::pom::meta::{AttributeArgumentNode, AttributeInputNode, AttributeNode};
@@ -29,7 +29,7 @@ impl<'d> ReflectedAttribute<'d> {
     }
 
     /// The attribute's path node; its resolution stays `Unresolved`.
-    pub fn path(self) -> Path<'d> {
+    pub fn path(self) -> ReflectedPath<'d> {
         self.owner.design().path(self.node.path)
     }
 
@@ -69,7 +69,7 @@ impl<'d> ReflectedAttribute<'d> {
     }
 
     /// The path arguments, as in `#[derive(Repr, Clone)]`, in order.
-    pub fn paths(self) -> Vec<Path<'d>> {
+    pub fn paths(self) -> Vec<ReflectedPath<'d>> {
         match &self.node.input {
             AttributeInputNode::List(args) => args
                 .iter()

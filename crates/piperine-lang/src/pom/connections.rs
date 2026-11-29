@@ -1,7 +1,7 @@
 //! The arguments of a placement read against the ports of its module (part III §8.1.9, §8.3.7): positional ones
 //! take the ports in order, a named one (`reset: seat`) the port its name resolves to.
 
-use super::{BodyArgument, DeclarationId, DeclarationKind, Design, Resolution};
+use super::{BodyArgument, DeclarationId, DeclarationKind, Design, PomResolution};
 
 /// The argument each port of a placed module is bound to, in the order of the ports.
 pub(crate) struct PortArguments<'a> {
@@ -29,7 +29,7 @@ impl<'a> PortArguments<'a> {
             }
         }
         for arg in args.iter().filter(|arg| arg.name.is_some()) {
-            let Resolution::Declaration(port) = arg.resolution else { continue };
+            let PomResolution::Declaration(port) = arg.resolution else { continue };
             if let Some((_, slot)) = bound.iter_mut().find(|(candidate, slot)| *candidate == port && slot.is_none()) {
                 *slot = Some(arg);
             }

@@ -1,12 +1,4 @@
 crates/piperine-lang/src/elab.rs::consts	1
-crates/piperine-lang/src/elab/analog/symbolic.rs::expr	1
-crates/piperine-lang/src/elab/consts/evaluator/generated.rs::cond	1
-crates/piperine-lang/src/elab/consts/evaluator/generated.rs::hi	1
-crates/piperine-lang/src/elab/consts/evaluator/generated.rs::lo	1
-crates/piperine-lang/src/elab/structure/structural.rs::rhs	1
-crates/piperine-lang/src/elab/value/iterators.rs::hi	1
-crates/piperine-lang/src/elab/value/iterators.rs::lo	1
-crates/piperine-lang/src/elab/value/patterns.rs::val	2
 crates/piperine-lang/src/lib.rs::elab	1
 crates/piperine-lang/src/msl.rs::diag	1
 crates/piperine-lang/src/msl/parser.rs::expr	1

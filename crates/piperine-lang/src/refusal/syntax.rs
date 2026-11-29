@@ -4,7 +4,7 @@
 
 use super::forms::{ItemForm, PatternForm, ValueForm};
 use super::RefusedForm;
-use crate::pom::{BinOp, DeclarationKind, BodyExpressionKind, BodyPatternKind, BodyStatementKind, TypeKind};
+use crate::pom::{BinOp, DeclarationKind, BodyExpressionKind, BodyPatternKind, BodyStatementKind, BodyTypeKind};
 
 impl RefusedForm {
     /// The form of an expression the checker does not type.
@@ -100,15 +100,15 @@ impl RefusedForm {
     }
 
     /// The form of a type outside the supported subset.
-    pub fn type_form(kind: &TypeKind) -> RefusedForm {
+    pub fn type_form(kind: &BodyTypeKind) -> RefusedForm {
         match kind {
-            TypeKind::Path(_) => ValueForm::TypeName.into(),
-            TypeKind::Array { .. } => ValueForm::ArrayType.into(),
-            TypeKind::Tuple(items) if items.is_empty() => ValueForm::UnitType.into(),
-            TypeKind::Tuple(_) => ValueForm::TupleType.into(),
-            TypeKind::Flip(_) => ValueForm::FlipType.into(),
-            TypeKind::FnPointer { .. } => ValueForm::FunctionType.into(),
-            TypeKind::Infer => ValueForm::InferredType.into(),
+            BodyTypeKind::Path(_) => ValueForm::TypeName.into(),
+            BodyTypeKind::Array { .. } => ValueForm::ArrayType.into(),
+            BodyTypeKind::Tuple(items) if items.is_empty() => ValueForm::UnitType.into(),
+            BodyTypeKind::Tuple(_) => ValueForm::TupleType.into(),
+            BodyTypeKind::Flip(_) => ValueForm::FlipType.into(),
+            BodyTypeKind::FnPointer { .. } => ValueForm::FunctionType.into(),
+            BodyTypeKind::Infer => ValueForm::InferredType.into(),
         }
     }
 

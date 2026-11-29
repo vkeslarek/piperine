@@ -3,7 +3,7 @@
 use super::{Bindings, ConstEval, ConstFault};
 use piperine_ir::TypeConstant;
 use crate::refusal::forms::{ConstantForm, ValueForm};
-use crate::pom::{Design, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, Resolution};
+use crate::pom::{Design, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PomResolution};
 use crate::types::{ConstTerm, GenericValue};
 use crate::elab::value::compound::EnumLayout;
 
@@ -18,8 +18,8 @@ impl ConstEval<'_, '_> {
         let BodyExpressionKind::Path(path) = &self.design.expression_node(expr).kind else {
             return Err(ConstFault::refused(expr, ConstantForm::Name));
         };
-        let res = self.design.path_node(*path).segments.last().map_or(Resolution::Unresolved, |s| s.resolution);
-        let Resolution::Declaration(decl) = res else {
+        let res = self.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution);
+        let PomResolution::Declaration(decl) = res else {
             return Err(ConstFault::Dynamic { expression: expr, what: "a built-in name".to_string() });
         };
         match &self.design.declaration_data(decl).kind {

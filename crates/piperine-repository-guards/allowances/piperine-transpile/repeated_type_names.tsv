@@ -7,8 +7,6 @@ crates/piperine-transpile/src/print/expression.rs::Reads	1
 crates/piperine-transpile/src/print/limit.rs::Site	1
 crates/piperine-transpile/src/print/types.rs::Shape	1
 crates/piperine-transpile/src/rt/commits.rs::Entry	1
-crates/piperine-transpile/src/rt/control.rs::Depth	1
-crates/piperine-transpile/src/rt/control.rs::Index	1
 crates/piperine-transpile/src/rt/pin.rs::Field	1
 crates/piperine-transpile/src/rt/pin.rs::Tag	1
 crates/piperine-transpile/src/rt/real.rs::Dual	1

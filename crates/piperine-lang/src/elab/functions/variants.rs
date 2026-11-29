@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::{FunctionId, BuildFunctionSpec, GenericInstance, ValueType};
 
-use super::instances::{ConcreteValue, Instance};
+use super::instances::{ConcreteValue, FunctionInstance};
 use crate::msl::Diagnostic;
 use crate::pom::{DeclarationId, DeclarationKind};
 use crate::types::CheckedType;
@@ -131,7 +131,7 @@ impl FunctionLowering<'_, '_, '_> {
         }
         let id = FunctionId(self.state.functions.variants.results.len() as u32);
         let generic = (!arguments.is_empty()).then(|| {
-            let instance = Instance { item: function, arguments: arguments.clone() };
+            let instance = FunctionInstance { item: function, arguments: arguments.clone() };
             GenericInstance { item: self.impl_qualified_name(function), arguments: instance.argument_names(self) }
         });
         self.state.functions.variants.generic.push(generic);

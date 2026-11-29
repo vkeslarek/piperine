@@ -8,15 +8,15 @@
 use super::ValueLowering;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
 
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::elab::functions::variants::Half;
 use crate::refusal::forms::ValueForm;
 use crate::msl::Span;
-use crate::pom::{ClosureParam, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, Resolution};
+use crate::pom::{BodyClosureParam, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PomResolution};
 
 impl ValueLowering<'_, '_, '_> {
     /// `|params| body`, its captured mutable locals copied first.
-    pub(super) fn lower_closure(&mut self, scope: &mut Scope, closure: BodyExpressionId, params: &[ClosureParam], body: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_closure(&mut self, scope: &mut ElaboratorScope, closure: BodyExpressionId, params: &[BodyClosureParam], body: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(closure).span;
         let (copies, lets) = self.copy_captured(scope, body);
         let mut locals = Vec::new();
@@ -48,13 +48,13 @@ impl ValueLowering<'_, '_, '_> {
     /// The mutable locals `body` reads that were declared outside it: each gets a copy, the name
     /// now stands for the copy while the body is lowered. Gives the (name, original local) pairs to
     /// restore and the statements that make the copies.
-    fn copy_captured(&mut self, scope: &mut Scope, body: BodyExpressionId) -> (Vec<(DeclarationId, u32)>, Vec<LoweredStmt>) {
+    fn copy_captured(&mut self, scope: &mut ElaboratorScope, body: BodyExpressionId) -> (Vec<(DeclarationId, u32)>, Vec<LoweredStmt>) {
         let mut inside = Vec::new();
         crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(body, &mut inside);
         let (mut copies, mut lets) = (Vec::new(), Vec::new());
         for expr in inside {
             let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expr).kind else { continue };
-            let Some(Resolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { continue };
+            let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { continue };
             let Some(original) = scope.values.local_index.get(&decl).copied() else { continue };
             if !scope.values.locals[original as usize].mutable || copies.iter().any(|(d, _)| *d == decl) {
                 continue;
@@ -72,7 +72,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// A function's name used as a value: `Expr::FunctionRef` of its function.
-    pub(super) fn lower_function_value(&mut self, scope: &mut Scope, function: DeclarationId, ty: ValueType, span: Span, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_function_value(&mut self, scope: &mut ElaboratorScope, function: DeclarationId, ty: ValueType, span: Span, origin: IrOrigin) -> Option<LoweredExpr> {
         let parameters = self.state.design.declaration_data(function).children.iter().filter(|c| matches!(self.state.design.declaration_data(**c).kind, DeclarationKind::FnParam(_))).count();
         let ValueType::Fn(types, _) = &ty else { return None };
         if types.len() != parameters || self.calls_option_function_declaration(function) {
@@ -85,17 +85,17 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The local a call `callee(args)` names when it is a local of function type.
-    pub(super) fn called_local(&self, scope: &Scope, expr: BodyExpressionId) -> Option<DeclarationId> {
+    pub(super) fn called_local(&self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<DeclarationId> {
         let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(expr).kind else { return None };
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.peel_parentheses(*callee)).kind else { return None };
         match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-            Some(Resolution::Declaration(decl)) if scope.values.local_index.contains_key(&decl) => Some(decl),
+            Some(PomResolution::Declaration(decl)) if scope.values.local_index.contains_key(&decl) => Some(decl),
             _ => None,
         }
     }
 
     /// `f(args)` where the local `decl` holds a function value.
-    pub(super) fn lower_value_call(&mut self, scope: &mut Scope, expr: BodyExpressionId, decl: DeclarationId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_value_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, decl: DeclarationId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         let mut lowered = Vec::new();
         for arg in args {
@@ -119,11 +119,11 @@ impl ValueLowering<'_, '_, '_> {
             return true;
         }
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.peel_parentheses(callee)).kind else { return false };
-        matches!(self.state.design.path_node(*path).segments.last().map(|s| s.resolution), Some(Resolution::Declaration(decl)) if matches!(self.typed_local(decl), Some(crate::types::CheckedType::Fn(..))))
+        matches!(self.state.design.path_node(*path).segments.last().map(|s| s.resolution), Some(PomResolution::Declaration(decl)) if matches!(self.typed_local(decl), Some(crate::types::CheckedType::Fn(..))))
     }
 
     /// `(callee)(args)` where `callee` is an expression whose value is a function: the value lowered, then called.
-    pub(super) fn lower_expression_call(&mut self, scope: &mut Scope, callee: BodyExpressionId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_expression_call(&mut self, scope: &mut ElaboratorScope, callee: BodyExpressionId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
         let mut lowered = Vec::new();
         for arg in args {
             lowered.push(self.lower_expression(scope, *arg)?);
@@ -133,7 +133,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The function value `callee` (a closure variable, a function's name, any expression of function type) called with the
     /// lowered `values`: how a row of Appendix H that takes an `Fn` runs an argument that is not a closure literal.
-    pub(in crate::elab) fn call_function_value(&mut self, scope: &mut Scope, callee: BodyExpressionId, values: &[LoweredExpr], origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn call_function_value(&mut self, scope: &mut ElaboratorScope, callee: BodyExpressionId, values: &[LoweredExpr], origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(callee).span;
         let function = self.lower_expression(scope, callee)?;
         let callee_ty = self.state.values.expression_types[function.index()].clone();

@@ -37,7 +37,7 @@ struct Level {
 }
 
 /// The two E0910 counts along the path to the current token.
-struct Depth {
+struct EntryDepth {
     /// The level being read.
     current: Level,
     /// The enclosing levels, outermost first: the open delimiters.
@@ -46,9 +46,9 @@ struct Depth {
     link: usize,
 }
 
-impl Depth {
-    fn new() -> Depth {
-        Depth { current: Level::default(), outer: Vec::new(), nest: 0, link: 0 }
+impl EntryDepth {
+    fn new() -> EntryDepth {
+        EntryDepth { current: Level::default(), outer: Vec::new(), nest: 0, link: 0 }
     }
 
     /// The level being read.
@@ -241,13 +241,13 @@ impl SourceParser {
         }
         let closes_a_list = SourceParser::angle_pairs(&tokens);
         let mut out = Vec::with_capacity(tokens.len());
-        let mut depth = Depth::new();
+        let mut depth = EntryDepth::new();
         let mut i = 0;
         while i < tokens.len() {
             let (tok, span) = &tokens[i];
             let prev = i.checked_sub(1).map(|j| &tokens[j].0);
             // The rest of a chain is replaced by one error token.
-            let mut cut = |depth: &mut Depth, diags: &mut Vec<Diagnostic>, nesting: bool| {
+            let mut cut = |depth: &mut EntryDepth, diags: &mut Vec<Diagnostic>, nesting: bool| {
                 let end = SourceParser::skip_overflow(&tokens, i, false);
                 let last = tokens.get(end.saturating_sub(1)).map_or(span.end, |(_, s)| s.end);
                 if nesting { ParseDiagnostics::overflow(diags, *span) } else { ParseDiagnostics::chain_overflow(diags, *span) }
@@ -345,7 +345,7 @@ impl SourceParser {
         let input = TokenInput::over(&tokens, src.len());
         let h = Handles::declare();
         let inner_docs = select! { Token::DocInner(text) => (text, false), Token::DocInnerBlock(text) => (text, true) }
-            .map_with(|(text, block), e| Doc { text, block, span: Location(e.span()) })
+            .map_with(|(text, block), e| SyntaxDoc { text, block, span: Location(e.span()) })
             .repeated()
             .collect::<Vec<_>>();
         // A closing delimiter with no opener is skipped and reported once, so the
@@ -361,7 +361,7 @@ impl SourceParser {
                         help: Some("remove it, or add the opening delimiter".into()),
                     },
                 ));
-                Item { meta: Meta::default(), public: false, kind: ItemKind::Error, span: Location(e.span()) }
+                Item { meta: SyntaxMeta::default(), public: false, kind: ItemKind::Error, span: Location(e.span()) }
             });
         let file = inner_docs
             .then(TokenInput::first_of(vec![h.item.clone().boxed(), stray.boxed()]).repeated().collect::<Vec<_>>())

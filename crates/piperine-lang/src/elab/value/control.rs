@@ -7,18 +7,18 @@
 use super::ValueLowering;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
 
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::refusal::forms::ValueForm;
-use crate::pom::{BlockNode, DeclarationId, BodyExpressionId, BodyExpressionKind, FileId, PatternId, BodyPatternKind, Resolution};
+use crate::pom::{BlockNode, DeclarationId, BodyExpressionId, BodyExpressionKind, FileId, PatternId, BodyPatternKind, PomResolution};
 use crate::types::Callee;
 
 /// One loop the code being lowered sits in; `Scope::loops` counts them, innermost last.
-pub(in crate::elab) struct LoopFrame;
+pub(in crate::elab) struct ValueLoopFrame;
 
 impl ValueLowering<'_, '_, '_> {
     /// `let x;` (§1.7.5): a local with no value yet. The checker proves it is assigned before it is
     /// read, so the IR local starts as the zero of its type and is assignable. `false` after a diagnostic.
-    pub(super) fn lower_deferred_let(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, pat: PatternId, file: FileId, span: crate::msl::Span) -> bool {
+    pub(super) fn lower_deferred_let(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, pat: PatternId, file: FileId, span: crate::msl::Span) -> bool {
         let BodyPatternKind::Identifier { binding, sub: None, .. } = self.state.design.pattern_node(pat).kind.clone() else {
             self.refuse(file, span, ValueForm::DeferredLetWhosePatternIsNotName);
             return false;
@@ -38,7 +38,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `place = value;` or `place op= value;` as a statement of `out`. `false` after a diagnostic.
-    pub(super) fn lower_assignment(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, expr: BodyExpressionId) -> bool {
+    pub(super) fn lower_assignment(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, expr: BodyExpressionId) -> bool {
         let node = self.state.design.expression_node(expr).clone();
         let BodyExpressionKind::Assign { op, left: lhs, right: rhs } = node.kind else { return false };
         let Some(place) = self.place_of(scope, lhs) else { return false };
@@ -63,7 +63,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// An assignment where a value is read (`if c { x = 1.0 }` without braces, a match arm): a
     /// block of the one statement, of type `()`.
-    pub(super) fn lower_assignment_expression(&mut self, scope: &mut Scope, expr: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_assignment_expression(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let mut stmts = Vec::new();
         if !self.lower_assignment(scope, &mut stmts, expr) {
             return None;
@@ -72,13 +72,13 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The IR local an assignment's target names: a `let mut` or deferred local.
-    pub(super) fn assigned_local(&mut self, scope: &Scope, target: BodyExpressionId) -> Option<u32> {
+    pub(super) fn assigned_local(&mut self, scope: &ElaboratorScope, target: BodyExpressionId) -> Option<u32> {
         let node = self.state.design.expression_node(self.peel_parentheses(target)).clone();
         let BodyExpressionKind::Path(path) = &node.kind else {
             self.refuse(scope.values.file, node.span, ValueForm::AssignmentToFieldOrElement);
             return None;
         };
-        let Some(Resolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else {
+        let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else {
             self.refuse(scope.values.file, node.span, ValueForm::AssignmentToNameThatIsNotLocal);
             return None;
         };
@@ -96,7 +96,7 @@ impl ValueLowering<'_, '_, '_> {
 
 impl ValueLowering<'_, '_, '_> {
     /// `while cond { body }`, whose condition is read before every iteration: type `()`.
-    pub(super) fn lower_while(&mut self, scope: &mut Scope, cond: BodyExpressionId, body: &BlockNode, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_while(&mut self, scope: &mut ElaboratorScope, cond: BodyExpressionId, body: &BlockNode, origin: IrOrigin) -> Option<LoweredExpr> {
         if let BodyExpressionKind::Let { pattern: pat, expression: expr } = self.state.design.expression_node(cond).kind.clone() {
             return self.lower_while_let(scope, pat, expr, body, origin);
         }
@@ -107,8 +107,8 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The statements of a loop body, lowered with the frame of a loop whose value has type
     /// `value` pushed (`break` reads it).
-    pub(super) fn lower_loop_body(&mut self, scope: &mut Scope, body: &BlockNode) -> Option<Vec<LoweredStmt>> {
-        scope.values.loops.push(LoopFrame);
+    pub(super) fn lower_loop_body(&mut self, scope: &mut ElaboratorScope, body: &BlockNode) -> Option<Vec<LoweredStmt>> {
+        scope.values.loops.push(ValueLoopFrame);
         let raised = scope.values.inline_exits.last().map(|frame| frame.flag_uses);
         let lowered = self.lower_statements(scope, &body.statements);
         scope.values.loops.pop();
@@ -123,7 +123,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `loop { body }`: its value is what its `break`s carry, of the type the checker gave (`ty`).
-    pub(super) fn lower_loop(&mut self, scope: &mut Scope, body: &BlockNode, ty: ValueType, broke_never: bool, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_loop(&mut self, scope: &mut ElaboratorScope, body: &BlockNode, ty: ValueType, broke_never: bool, origin: IrOrigin) -> Option<LoweredExpr> {
         let body = self.lower_loop_body(scope, body)?;
         let looped = self.emit(Expression::Loop { body: body.clone() }, ty, origin);
         // a `loop` with no `break` never gives a value: it fits any type its position needs
@@ -134,7 +134,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `for k in low..high { body }` (or `..=`) over an integer range: a `ForRange`.
-    pub(super) fn lower_for(&mut self, scope: &mut Scope, pat: PatternId, iter: BodyExpressionId, body: &BlockNode, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_for(&mut self, scope: &mut ElaboratorScope, pat: PatternId, iter: BodyExpressionId, body: &BlockNode, origin: IrOrigin) -> Option<LoweredExpr> {
         let node = self.state.design.expression_node(self.peel_parentheses(iter)).clone();
         // an array, an iterator chain or a named range runs as the loop of `iterators.rs`
         let BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive } = node.kind else {
@@ -151,7 +151,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The local the pattern of a `for` binds, never assignable (the loop writes it), and the name
     /// it binds: a name, or a fresh local for `_`.
-    fn for_variable(&mut self, scope: &mut Scope, pat: PatternId) -> Option<(u32, Option<DeclarationId>)> {
+    fn for_variable(&mut self, scope: &mut ElaboratorScope, pat: PatternId) -> Option<(u32, Option<DeclarationId>)> {
         let node = self.state.design.pattern_node(pat).clone();
         match node.kind {
             BodyPatternKind::Identifier { binding, sub: None, .. } => Some((self.bind_local_as(scope, binding, false)?, Some(binding))),
@@ -167,7 +167,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `break` or `break value`: leaves the innermost loop.
-    pub(super) fn lower_break(&mut self, scope: &mut Scope, value: Option<BodyExpressionId>, span: crate::msl::Span, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_break(&mut self, scope: &mut ElaboratorScope, value: Option<BodyExpressionId>, span: crate::msl::Span, origin: IrOrigin) -> Option<LoweredExpr> {
         if scope.values.loops.is_empty() {
             self.refuse(scope.values.file, span, ValueForm::BreakOutsideLoop);
             return None;

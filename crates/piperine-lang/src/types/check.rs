@@ -24,7 +24,7 @@ use super::{CheckedType, Types};
 
 /// Where the expression being checked is written: the §14 table allows a core primitive by it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Context {
+pub(super) enum TypeCheckContext {
     /// A module body.
     Module,
     /// An `analog` block.
@@ -207,7 +207,7 @@ impl<'d> Checker<'d> {
     }
 
     /// Run `body` with `context` as the place being checked, then restore the one outside.
-    pub(super) fn within<R>(&mut self, context: Context, body: impl FnOnce(&mut Self) -> R) -> R {
+    pub(super) fn within<R>(&mut self, context: TypeCheckContext, body: impl FnOnce(&mut Self) -> R) -> R {
         let outer = self.state.values.replace_context(context);
         let result = body(self);
         self.state.values.set_context(outer);

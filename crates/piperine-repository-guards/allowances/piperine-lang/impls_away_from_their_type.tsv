@@ -2,8 +2,8 @@ crates/piperine-lang/src/pom/bundles.rs::Design	1
 crates/piperine-lang/src/pom/check.rs::Design	1
 crates/piperine-lang/src/pom/reflect/body.rs::Design	2
 crates/piperine-lang/src/pom/reflect/crates.rs::Design	1
-crates/piperine-lang/src/pom/reflect/index.rs::Module	1
-crates/piperine-lang/src/pom/reflect/index.rs::Port	1
+crates/piperine-lang/src/pom/reflect/index.rs::ReflectedModule	1
+crates/piperine-lang/src/pom/reflect/index.rs::ReflectedPort	1
 crates/piperine-lang/src/pom/reflect/index.rs::Signal	1
 crates/piperine-lang/src/pom/reflect/lookups.rs::Design	1
 crates/piperine-lang/src/pom/resolve/classify.rs::Design	1

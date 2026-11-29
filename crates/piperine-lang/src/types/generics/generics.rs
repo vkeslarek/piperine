@@ -5,7 +5,7 @@
 //! (§3.8.7, `E0187`).
 
 use crate::msl::Span;
-use crate::pom::{BuiltinRole, DeclarationId, DeclarationKind, Design, BodyExpressionId, FileId, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, PathId, Resolution, TypeId};
+use crate::pom::{BuiltinRole, DeclarationId, DeclarationKind, Design, BodyExpressionId, FileId, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, PathId, PomResolution, BodyTypeId};
 use crate::types::traits::derives::DerivedTrait;
 
 use super::GenericsSolver;
@@ -32,13 +32,13 @@ pub enum ConstType {
 
 /// One bound of a type parameter (§3.8.6).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Bound {
+pub enum GenericBound {
     /// A trait of the design, with the arguments it is written with (`Resolve<Driven>`), as written.
     Trait {
         /// The trait.
         declaration: DeclarationId,
         /// The generic arguments written after its name.
-        arguments: Vec<TypeId>,
+        arguments: Vec<BodyTypeId>,
     },
     /// A trait of Appendix H.8, by its language item (`PartialEq`, `Default`): the core gives it to the built-in types,
     /// a derive or an `impl` to a struct or an enum.
@@ -52,14 +52,14 @@ pub enum Bound {
     /// discrete carrier in the generic body (§22.3).
     Resolve {
         /// The generic arguments written after `Resolve`, as written.
-        arguments: Vec<TypeId>,
+        arguments: Vec<BodyTypeId>,
     },
     /// `Fn(A, B) -> R`: the inputs and the output as written, lowered where a callable is checked.
     Callable {
         /// The argument types.
-        inputs: Vec<TypeId>,
+        inputs: Vec<BodyTypeId>,
         /// The result type; `None` for a callable that returns `()`.
-        output: Option<TypeId>,
+        output: Option<BodyTypeId>,
     },
 }
 
@@ -67,7 +67,7 @@ pub enum Bound {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParameterDefault {
     /// `T = bool`.
-    Type(TypeId),
+    Type(BodyTypeId),
     /// `const N: u32 = 4`: a literal or a block.
     Const(BodyExpressionId),
 }
@@ -82,7 +82,7 @@ pub struct GenericParameter {
     /// What the parameter stands for.
     pub kind: ParameterKind,
     /// The bounds of a type parameter; empty for a const parameter.
-    pub bounds: Vec<Bound>,
+    pub bounds: Vec<GenericBound>,
     /// The default, when the parameter has one.
     pub default: Option<ParameterDefault>,
 }
@@ -107,8 +107,8 @@ impl GenericSignature {
                 let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
                 Some(match parameter {
                     GenericParamData::Type { bounds, default } => {
-                        let bounds: Vec<Bound> = bounds.iter().filter_map(|path| Self::bound(design, *path)).collect();
-                        let kind = if bounds.contains(&Bound::Nature) { ParameterKind::Nature } else { ParameterKind::Type };
+                        let bounds: Vec<GenericBound> = bounds.iter().filter_map(|path| Self::bound(design, *path)).collect();
+                        let kind = if bounds.contains(&GenericBound::Nature) { ParameterKind::Nature } else { ParameterKind::Type };
                         GenericParameter { declaration: *child, name, kind, bounds, default: default.map(ParameterDefault::Type) }
                     }
                     GenericParamData::Const { value_type: ty, default } => {
@@ -129,10 +129,10 @@ impl GenericSignature {
     }
 
     /// The `Resolve` bound of the nature parameter `param`, when it has one: the arguments it is written with.
-    pub fn resolve_bound(design: &Design, param: DeclarationId) -> Option<Vec<TypeId>> {
+    pub fn resolve_bound(design: &Design, param: DeclarationId) -> Option<Vec<BodyTypeId>> {
         let DeclarationKind::GenericParam(GenericParamData::Type { bounds, .. }) = &design.declaration_data(param).kind else { return None };
         bounds.iter().find_map(|path| match Self::bound(design, *path) {
-            Some(Bound::Resolve { arguments }) => Some(arguments),
+            Some(GenericBound::Resolve { arguments }) => Some(arguments),
             _ => None,
         })
     }
@@ -150,40 +150,40 @@ impl GenericSignature {
     /// Whether the type parameter `param` carries an `Fn(..)` bound: its values are callable, a module's template (§8.4.5).
     pub fn is_callable(design: &Design, param: DeclarationId) -> bool {
         let DeclarationKind::GenericParam(GenericParamData::Type { bounds, .. }) = &design.declaration_data(param).kind else { return false };
-        bounds.iter().any(|path| matches!(Self::bound(design, *path), Some(Bound::Callable { .. })))
+        bounds.iter().any(|path| matches!(Self::bound(design, *path), Some(GenericBound::Callable { .. })))
     }
 
     /// The bound a path names, `None` for a name that is no trait (`GenericsSolver::generic_signature`
     /// reports it). A library trait of `std` whose implementations the core gives (`Repr`, `Resolve`, the traits of
     /// H.8) is the bound of its language item; any other trait, the operator traits among them, is a trait bound.
-    pub(in crate::types) fn bound(design: &Design, path: PathId) -> Option<Bound> {
+    pub(in crate::types) fn bound(design: &Design, path: PathId) -> Option<GenericBound> {
         let segment = design.path_node(path).segments.last()?;
         let written = || match &segment.arguments {
             Some(GenericArgumentsNode::Angle { arguments: args, .. }) => args.iter().filter_map(|arg| if let GenericArgumentNode::Type(ty) = arg { Some(*ty) } else { None }).collect(),
             _ => Vec::new(),
         };
         match segment.resolution {
-            Resolution::Builtin(builtin) => match builtin.role() {
-                BuiltinRole::NatureBound => Some(Bound::Nature),
+            PomResolution::Builtin(builtin) => match builtin.role() {
+                BuiltinRole::NatureBound => Some(GenericBound::Nature),
                 BuiltinRole::FnBound => match &segment.arguments {
-                    Some(GenericArgumentsNode::Parenthesized { inputs, output, .. }) => Some(Bound::Callable { inputs: inputs.clone(), output: *output }),
-                    _ => Some(Bound::Callable { inputs: Vec::new(), output: None }),
+                    Some(GenericArgumentsNode::Parenthesized { inputs, output, .. }) => Some(GenericBound::Callable { inputs: inputs.clone(), output: *output }),
+                    _ => Some(GenericBound::Callable { inputs: Vec::new(), output: None }),
                 },
                 _ => None,
             },
-            Resolution::Declaration(decl) if matches!(design.declaration_data(decl).kind, DeclarationKind::Trait(_)) => match design.language_items().item(decl) {
-                Some(LanguageItem::Repr) => Some(Bound::Repr),
-                Some(LanguageItem::Resolve) => Some(Bound::Resolve { arguments: written() }),
-                Some(item) if DerivedTrait::of_item(item).is_some() => Some(Bound::Library(item)),
-                _ => Some(Bound::Trait { declaration: decl, arguments: written() }),
+            PomResolution::Declaration(decl) if matches!(design.declaration_data(decl).kind, DeclarationKind::Trait(_)) => match design.language_items().item(decl) {
+                Some(LanguageItem::Repr) => Some(GenericBound::Repr),
+                Some(LanguageItem::Resolve) => Some(GenericBound::Resolve { arguments: written() }),
+                Some(item) if DerivedTrait::of_item(item).is_some() => Some(GenericBound::Library(item)),
+                _ => Some(GenericBound::Trait { declaration: decl, arguments: written() }),
             },
             _ => None,
         }
     }
 
     /// The type of a const parameter, `None` when it is neither an integer type nor `bool`.
-    fn const_type(design: &Design, ty: TypeId) -> Option<ConstType> {
-        let Resolution::Builtin(id) = design.type_resolution(ty) else { return None };
+    fn const_type(design: &Design, ty: BodyTypeId) -> Option<ConstType> {
+        let PomResolution::Builtin(id) = design.type_resolution(ty) else { return None };
         match id.role() {
             BuiltinRole::Bool => Some(ConstType::Bool),
             BuiltinRole::Usize | BuiltinRole::Isize | BuiltinRole::SizedUnsigned | BuiltinRole::SizedSigned => Some(ConstType::Integer(id.name())),
@@ -228,7 +228,7 @@ impl GenericsSolver<'_, '_> {
             }
             GenericParamData::Type { bounds, .. } => {
                 for path in bounds {
-                    if let Some(Bound::Resolve { arguments }) = GenericSignature::bound(self.state.design, path) {
+                    if let Some(GenericBound::Resolve { arguments }) = GenericSignature::bound(self.state.design, path) {
                         self.resolve_bound_rules(parameter, &arguments, file);
                     }
                     if GenericSignature::bound(self.state.design, path).is_none() {
@@ -242,8 +242,8 @@ impl GenericsSolver<'_, '_> {
     }
 
     /// A `Resolve` bound names a nature and takes `<X>` or `<X, V>` (§4 rule 8): anything else is `E0187`.
-    fn resolve_bound_rules(&mut self, parameter: &GenericParameter, arguments: &[TypeId], file: FileId) {
-        let (at, nature) = (self.state.design.declaration_data(parameter.declaration).span, parameter.bounds.contains(&Bound::Nature));
+    fn resolve_bound_rules(&mut self, parameter: &GenericParameter, arguments: &[BodyTypeId], file: FileId) {
+        let (at, nature) = (self.state.design.declaration_data(parameter.declaration).span, parameter.bounds.contains(&GenericBound::Nature));
         if !nature {
             let message = format!("`{}` has the bound `Resolve` and no `Nature`: only a nature can resolve (§4 rule 8)", parameter.name);
             self.coded(file, "E0187", at, message, "add `Nature`");

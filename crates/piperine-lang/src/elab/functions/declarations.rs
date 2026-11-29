@@ -4,11 +4,11 @@
 use super::FunctionLowering;
 use piperine_ir::{BuildFunctionSpec, Local, ValueType};
 
-use crate::elab::elaborator::Scope;
-use super::instances::{ConcreteValue, Instance};
+use crate::elab::elaborator::ElaboratorScope;
+use super::instances::{ConcreteValue, FunctionInstance};
 use super::variants::{Half, Variants};
 use crate::refusal::forms::ValueForm;
-use crate::pom::{DeclarationId, DeclarationKind, FileId, TypeId};
+use crate::pom::{DeclarationId, DeclarationKind, FileId, BodyTypeId};
 use crate::types::CheckedType;
 
 impl FunctionLowering<'_, '_, '_> {
@@ -19,9 +19,9 @@ impl FunctionLowering<'_, '_, '_> {
         let DeclarationKind::Fn(f) = &data.kind else { return None };
         let written = self.impl_qualified_name(function);
         // an instance of a generic function is named from the function and its arguments (D8)
-        let name = if arguments.is_empty() { written } else { Instance { item: function, arguments: arguments.to_vec() }.name(self) };
+        let name = if arguments.is_empty() { written } else { FunctionInstance { item: function, arguments: arguments.to_vec() }.name(self) };
         self.register_function_types(function);
-        let mut scope = Scope::new(data.file);
+        let mut scope = ElaboratorScope::new(data.file);
         // `freq()` in a function is the caller's `freq_`: the sweep's in an analog caller, 0 in a reaction.
         scope.analog.in_analog_code = true;
         let mut params = Vec::new();
@@ -93,7 +93,7 @@ impl FunctionLowering<'_, '_, '_> {
     }
 
     /// The IR type a type written in a signature names: the checker's type of it, as an IR type.
-    pub(super) fn lower_type(&mut self, file: FileId, ty: TypeId) -> Option<ValueType> {
+    pub(super) fn lower_type(&mut self, file: FileId, ty: BodyTypeId) -> Option<ValueType> {
         let lowered = self.typed_written(ty).and_then(|t| self.value_type(&t));
         if lowered.is_none() {
             let span = self.state.design.type_node(ty).span;

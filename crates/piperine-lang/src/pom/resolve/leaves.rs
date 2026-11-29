@@ -11,13 +11,13 @@
 
 use std::collections::BTreeMap;
 
-use super::super::body::{BodyExpressionKind, ExpressionNode, GenericArgumentNode, GenericArgumentsNode, PathNode, TypeKind, TypeNode};
+use super::super::body::{BodyExpressionKind, ExpressionNode, GenericArgumentNode, GenericArgumentsNode, PathNode, BodyTypeKind, TypeNode};
 use super::super::bundles::{BundleLeaf, BundleView};
 use super::super::decl::{DeclarationData, DeclarationKind, Direction, GenericParamData, Name, PortData, SignalData};
 use super::super::design::Design;
-use super::super::ids::{DeclarationId, BodyExpressionId, TypeId};
-use super::super::meta::Meta;
-use super::super::resolution::{PortKind, Resolution};
+use super::super::ids::{DeclarationId, BodyExpressionId, BodyTypeId};
+use super::super::meta::PomMeta;
+use super::super::resolution::{PortKind, PomResolution};
 
 /// What each generic parameter of a bundle `struct` is given where the bundle is written (`Stream<u8>`: `T` is `u8`).
 type ParameterArguments = BTreeMap<DeclarationId, GenericArgumentNode>;
@@ -78,7 +78,7 @@ impl<'design> LeafResolution<'design> {
             if !data.parent.is_some_and(|p| matches!(self.design.declaration_data(p).kind, DeclarationKind::Module(_))) {
                 continue;
             }
-            let element_view = if matches!(self.design.type_node(element).kind, TypeKind::Flip(_)) && !lengths.is_empty() { view.flipped() } else { view };
+            let element_view = if matches!(self.design.type_node(element).kind, BodyTypeKind::Flip(_)) && !lengths.is_empty() { view.flipped() } else { view };
             let arguments = self.arguments_of(element, bundle);
             let mut leaves = Vec::new();
             let site = LeafSite { owner, lengths: &lengths };
@@ -90,10 +90,10 @@ impl<'design> LeafResolution<'design> {
 
     /// The element type of `ty` and the lengths of the arrays around it, outermost first, when `ty` is an array of bundles
     /// (`[Lane; N]`, `[[flip Stream<u8>; 2]; 3]`); `ty` itself and no length for any other type.
-    fn element_levels(&self, ty: TypeId) -> (TypeId, Vec<BodyExpressionId>) {
+    fn element_levels(&self, ty: BodyTypeId) -> (BodyTypeId, Vec<BodyExpressionId>) {
         let mut lengths = Vec::new();
         let mut at = ty;
-        while let TypeKind::Array { element: elem, len } = &self.design.type_node(at).kind {
+        while let BodyTypeKind::Array { element: elem, len } = &self.design.type_node(at).kind {
             lengths.push(*len);
             at = *elem;
         }
@@ -102,12 +102,12 @@ impl<'design> LeafResolution<'design> {
 
     /// The type of a leaf whose field is typed `field` under an owner of `lengths` element levels: the field's type, or the array
     /// of it with those lengths, outermost first (`tx.a: [Bit; N]` of `tx: [Lane; N]`).
-    fn leaf_type(&mut self, field: TypeId, lengths: &[BodyExpressionId]) -> TypeId {
+    fn leaf_type(&mut self, field: BodyTypeId, lengths: &[BodyExpressionId]) -> BodyTypeId {
         let mut ty = field;
         for length in lengths.iter().rev() {
             let span = self.design.type_node(field).span;
             let owner = self.design.type_node(field).owner;
-            ty = self.design.push_type(TypeNode { kind: TypeKind::Array { element: ty, len: *length }, span, owner });
+            ty = self.design.push_type(TypeNode { kind: BodyTypeKind::Array { element: ty, len: *length }, span, owner });
         }
         ty
     }
@@ -118,19 +118,19 @@ impl<'design> LeafResolution<'design> {
     }
 
     /// The bundle struct `ty` names, through `flip` only (an array of bundles is taken apart by `element_levels`).
-    fn bundle_of(&self, ty: TypeId) -> Option<DeclarationId> {
+    fn bundle_of(&self, ty: BodyTypeId) -> Option<DeclarationId> {
         self.design.bundle_struct_of_type(ty)
     }
 
     /// The arguments the bundle type `ty` of the struct `bundle` is written with, one per generic parameter of the struct: the
     /// ones written, then the defaults of the parameters it leaves out.
-    fn arguments_of(&self, ty: TypeId, bundle: DeclarationId) -> ParameterArguments {
+    fn arguments_of(&self, ty: BodyTypeId, bundle: DeclarationId) -> ParameterArguments {
         let mut at = ty;
-        while let TypeKind::Flip(inner) = &self.design.type_node(at).kind {
+        while let BodyTypeKind::Flip(inner) = &self.design.type_node(at).kind {
             at = *inner;
         }
         let written = match &self.design.type_node(at).kind {
-            TypeKind::Path(path) => match self.design.path_node(*path).segments.last().and_then(|segment| segment.arguments.clone()) {
+            BodyTypeKind::Path(path) => match self.design.path_node(*path).segments.last().and_then(|segment| segment.arguments.clone()) {
                 Some(GenericArgumentsNode::Angle { arguments: args, .. }) => args,
                 _ => Vec::new(),
             },
@@ -191,11 +191,11 @@ impl<'design> LeafResolution<'design> {
                 span: owner_data.span,
                 generics_span: None,
                 public: owner_data.public,
-                meta: Meta::default(),
+                meta: PomMeta::default(),
             };
             out.push(PlannedLeaf { data, path: path.clone(), nested: nested.is_some() });
             if let Some(inner) = nested {
-                let inner_view = if matches!(self.design.type_node(written.value_type).kind, TypeKind::Flip(_)) { view.flipped() } else { view };
+                let inner_view = if matches!(self.design.type_node(written.value_type).kind, BodyTypeKind::Flip(_)) { view.flipped() } else { view };
                 let inner_arguments = self.arguments_of(field_ty, inner);
                 self.expand(site, inner, inner_view, &path, &inner_arguments, out, depth + 1);
             }
@@ -217,44 +217,44 @@ impl<'design> TypeSubstitution<'design> {
     }
 
     /// The type `ty` with the parameters replaced; `ty` itself when it names none.
-    fn of_type(&mut self, ty: TypeId) -> TypeId {
+    fn of_type(&mut self, ty: BodyTypeId) -> BodyTypeId {
         if self.arguments.is_empty() {
             return ty;
         }
         let node = self.design.type_node(ty).clone();
         let kind = match &node.kind {
-            TypeKind::Path(path) => {
+            BodyTypeKind::Path(path) => {
                 if let Some(GenericArgumentNode::Type(given)) = self.parameter_named_by_type(ty) {
                     return given;
                 }
                 match self.of_path(*path) {
-                    Some(replaced) => TypeKind::Path(replaced),
+                    Some(replaced) => BodyTypeKind::Path(replaced),
                     None => return ty,
                 }
             }
-            TypeKind::Array { element: elem, len } => {
+            BodyTypeKind::Array { element: elem, len } => {
                 let replaced = self.of_type(*elem);
                 let length = self.of_length(*len);
                 if replaced == *elem && length == *len {
                     return ty;
                 }
-                TypeKind::Array { element: replaced, len: length }
+                BodyTypeKind::Array { element: replaced, len: length }
             }
-            TypeKind::Tuple(items) => {
-                let replaced: Vec<TypeId> = items.iter().map(|item| self.of_type(*item)).collect();
+            BodyTypeKind::Tuple(items) => {
+                let replaced: Vec<BodyTypeId> = items.iter().map(|item| self.of_type(*item)).collect();
                 if replaced == *items {
                     return ty;
                 }
-                TypeKind::Tuple(replaced)
+                BodyTypeKind::Tuple(replaced)
             }
-            TypeKind::Flip(inner) => {
+            BodyTypeKind::Flip(inner) => {
                 let replaced = self.of_type(*inner);
                 if replaced == *inner {
                     return ty;
                 }
-                TypeKind::Flip(replaced)
+                BodyTypeKind::Flip(replaced)
             }
-            TypeKind::FnPointer { .. } | TypeKind::Infer => return ty,
+            BodyTypeKind::FnPointer { .. } | BodyTypeKind::Infer => return ty,
         };
         self.design.push_type(TypeNode { kind, span: node.span, owner: node.owner })
     }
@@ -292,22 +292,22 @@ impl<'design> TypeSubstitution<'design> {
         match self.parameter_named_by_path(self.design.path_node(path))? {
             GenericArgumentNode::Const(given) => Some(given),
             GenericArgumentNode::Type(given) => match self.design.type_node(given).kind.clone() {
-                TypeKind::Path(named) => Some(self.design.push_expression(ExpressionNode { kind: BodyExpressionKind::Path(named), span: written.span, owner: written.owner })),
+                BodyTypeKind::Path(named) => Some(self.design.push_expression(ExpressionNode { kind: BodyExpressionKind::Path(named), span: written.span, owner: written.owner })),
                 _ => None,
             },
         }
     }
 
     /// The argument of the generic parameter a lone name `ty` is, if it is one.
-    fn parameter_named_by_type(&self, ty: TypeId) -> Option<GenericArgumentNode> {
-        let TypeKind::Path(path) = &self.design.type_node(ty).kind else { return None };
+    fn parameter_named_by_type(&self, ty: BodyTypeId) -> Option<GenericArgumentNode> {
+        let BodyTypeKind::Path(path) = &self.design.type_node(ty).kind else { return None };
         self.parameter_named_by_path(self.design.path_node(*path))
     }
 
     /// The argument of the generic parameter a one-segment path is the name of, if it is one.
     fn parameter_named_by_path(&self, path: &PathNode) -> Option<GenericArgumentNode> {
         let [segment] = path.segments.as_slice() else { return None };
-        let Resolution::Declaration(parameter) = segment.resolution else { return None };
+        let PomResolution::Declaration(parameter) = segment.resolution else { return None };
         self.arguments.get(&parameter).cloned()
     }
 

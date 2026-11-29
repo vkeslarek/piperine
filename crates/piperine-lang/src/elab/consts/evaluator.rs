@@ -28,7 +28,7 @@ use crate::pom::{DeclarationId, Design};
 use crate::types::Types;
 use composite::Composite;
 use control::FnValue;
-use super::{Bindings, ConstFault, Exit};
+use super::{Bindings, ConstFault, FaultExit};
 
 /// The evaluator: one per elaboration run, so a `const` item is folded once per run.
 pub struct ConstEval<'d, 't> {
@@ -69,7 +69,7 @@ pub struct ConstEval<'d, 't> {
 use std::sync::Arc;
 
 use crate::refusal::forms::ConstantForm;
-use crate::pom::{ConstData, DeclarationKind, BodyExpressionId, BodyExpressionKind, Resolution, StructClass, TypeId};
+use crate::pom::{ConstData, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution, StructClass, BodyTypeId};
 use crate::types::{ConstTerm, GenericValue, Length, CheckedType};
 
 /// The most nested calls an evaluation follows: a call past it is a panic (§1 rule 11, Q5).
@@ -174,12 +174,12 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// The type written at `ty` as the checker typed it, under no substitution: what names an instance the same way
     /// wherever it is asked (`impl_qualified_name`).
-    pub(in crate::elab) fn written_as_declared(&self, ty: TypeId) -> Option<CheckedType> {
+    pub(in crate::elab) fn written_as_declared(&self, ty: BodyTypeId) -> Option<CheckedType> {
         self.types.written(ty).cloned()
     }
 
     /// The type the type node `ty` writes under the substitution.
-    pub(in crate::elab) fn typed_written(&self, ty: TypeId) -> Option<CheckedType> {
+    pub(in crate::elab) fn typed_written(&self, ty: BodyTypeId) -> Option<CheckedType> {
         self.types.written(ty).map(|ty| self.resolved(ty))
     }
 
@@ -315,7 +315,7 @@ impl<'d, 't> ConstEval<'d, 't> {
         if !self.design.language_items().names(member.resolution, crate::pom::LanguageItem::ReprWidth) {
             return None;
         }
-        let Resolution::Declaration(parameter) = owner.resolution else { return None };
+        let PomResolution::Declaration(parameter) = owner.resolution else { return None };
         self.parameter_width(parameter)
     }
 

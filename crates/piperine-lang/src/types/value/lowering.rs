@@ -4,7 +4,7 @@ use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::lexer::Keyword;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BuiltinId, DeclarationId, DeclarationKind, FileId, GenericArgumentNode, GenericArgumentsNode, LanguageItem, NumberFamily, PathId, Resolution, TypeId, TypeKind};
+use crate::pom::{BuiltinId, DeclarationId, DeclarationKind, FileId, GenericArgumentNode, GenericArgumentsNode, LanguageItem, NumberFamily, PathId, PomResolution, BodyTypeId, BodyTypeKind};
 
 use super::ExpressionTyping;
 use crate::types::analog::nature_rules::NatureRules;
@@ -12,7 +12,7 @@ use crate::types::{ConstTerm, CheckedType};
 
 impl ExpressionTyping<'_, '_> {
     /// The type a type node writes, or a `P0001` and `None` for one outside the subset.
-    pub(in crate::types) fn lower_type(&mut self, ty: TypeId) -> Option<CheckedType> {
+    pub(in crate::types) fn lower_type(&mut self, ty: BodyTypeId) -> Option<CheckedType> {
         let lowered = self.lower_type_node(ty);
         if let Some(t) = &lowered {
             self.state.result.written.insert(ty, t.clone());
@@ -48,10 +48,10 @@ impl ExpressionTyping<'_, '_> {
 
     /// The type node `Self` stands for when `ty` is written `Self` inside an `impl` (§1.2.13, §3.7.2): the `impl`'s own
     /// self type, with the `impl`'s generic arguments (`Maybe<T>` in `impl<T> Maybe<T>`), not the bare name it resolves to.
-    fn type_the_impl_gives_self(&self, ty: TypeId) -> Option<TypeId> {
+    fn type_the_impl_gives_self(&self, ty: BodyTypeId) -> Option<BodyTypeId> {
         let design = self.state.design;
         let node = design.type_node(ty);
-        let TypeKind::Path(path) = &node.kind else { return None };
+        let BodyTypeKind::Path(path) = &node.kind else { return None };
         let segments = &design.path_node(*path).segments;
         if segments.len() != 1 || segments[0].name.text != Keyword::SelfUpper.as_str() || segments[0].arguments.is_some() {
             return None;
@@ -66,36 +66,36 @@ impl ExpressionTyping<'_, '_> {
 
     /// The type a type node writes, by what its path resolves to: a built-in, a nature, a struct, an enum, a type parameter or a
     /// module; or by its shape, a tuple, an array or a function pointer.
-    fn lower_type_node(&mut self, ty: TypeId) -> Option<CheckedType> {
+    fn lower_type_node(&mut self, ty: BodyTypeId) -> Option<CheckedType> {
         let node = self.state.design.type_node(ty).clone();
         let file = self.state.design.declaration_data(node.owner).file;
         if let Some(self_type) = self.type_the_impl_gives_self(ty) {
             return self.lower_type(self_type);
         }
         match &node.kind {
-            TypeKind::Path(path) => match self.state.design.type_resolution(ty) {
-                Resolution::Builtin(id) => self.lower_builtin_type(id, *path, file, node.span),
+            BodyTypeKind::Path(path) => match self.state.design.type_resolution(ty) {
+                PomResolution::Builtin(id) => self.lower_builtin_type(id, *path, file, node.span),
                 // §3.3: `Option<T>`, the enum of `std/option.msl`, is the checker's option type
-                Resolution::Declaration(d) if self.state.design.language_items().item(d) == Some(LanguageItem::Option) => self.option_type(file, node.span, *path),
+                PomResolution::Declaration(d) if self.state.design.language_items().item(d) == Some(LanguageItem::Option) => self.option_type(file, node.span, *path),
                 // H.9: `Range<T>` and `Iterator<T>`, the two types of `std/sequences.msl`
-                Resolution::Declaration(d) if let Some(item) = self.state.design.language_items().item(d).filter(|item| item.is_sequence_type()) => self.sequence_type(item, *path, node.owner, file, node.span),
-                Resolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Nature(_)) && NatureRules::of(self.state.design, d).carries_values => self.carriers().discrete_carrier_type(d, file, node.span, *path),
-                Resolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Nature(_)) => Some(CheckedType::Node(d)),
+                PomResolution::Declaration(d) if let Some(item) = self.state.design.language_items().item(d).filter(|item| item.is_sequence_type()) => self.sequence_type(item, *path, node.owner, file, node.span),
+                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Nature(_)) && NatureRules::of(self.state.design, d).carries_values => self.carriers().discrete_carrier_type(d, file, node.span, *path),
+                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Nature(_)) => Some(CheckedType::Node(d)),
                 // §3.8.5: a generic struct or enum is written with its arguments; its fields are typed where it is used
-                Resolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Enum(_) | DeclarationKind::Struct(_)) && self.state.design.declaration_data(d).generics_span.is_some() => self.generics().generic_nominal(*path, d, file, node.span),
-                Resolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Enum(_) | DeclarationKind::Struct(_)) && !self.writes_no_arguments_to_a_plain_type(*path, d, file, node.span) => None,
+                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Enum(_) | DeclarationKind::Struct(_)) && self.state.design.declaration_data(d).generics_span.is_some() => self.generics().generic_nominal(*path, d, file, node.span),
+                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Enum(_) | DeclarationKind::Struct(_)) && !self.writes_no_arguments_to_a_plain_type(*path, d, file, node.span) => None,
                 // §3.8.2: a type or nature parameter is a type of the generic body, opaque
-                Resolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::GenericParam(crate::pom::GenericParamData::Type { .. })) => Some(CheckedType::Param(d)),
-                Resolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Enum(_)) => self.enum_type(d, file, node.span),
-                Resolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Struct(_)) => self.struct_type(d, file, node.span),
+                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::GenericParam(crate::pom::GenericParamData::Type { .. })) => Some(CheckedType::Param(d)),
+                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Enum(_)) => self.enum_type(d, file, node.span),
+                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Struct(_)) => self.struct_type(d, file, node.span),
                 // A module named as a type is the type of a param (§8.1.1, PI-04): a template of it; a generic one's names its
                 // arguments, `G<2>` (§8.4.3)
-                Resolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Module(_)) && self.state.design.declaration_data(d).generics_span.is_some() => self.generics().generic_module_type(*path, d, file, node.span),
-                Resolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Module(_)) => self.writes_no_arguments_to_a_plain_type(*path, d, file, node.span).then(|| CheckedType::module(d)),
+                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Module(_)) && self.state.design.declaration_data(d).generics_span.is_some() => self.generics().generic_module_type(*path, d, file, node.span),
+                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Module(_)) => self.writes_no_arguments_to_a_plain_type(*path, d, file, node.span).then(|| CheckedType::module(d)),
                 // §3.7.1: inside a trait, `Self` is the type the trait is implemented for, a parameter of its items and of
                 // its generic defaults (`trait BitAnd<Rhs = Self>`); an `impl` substitutes it
-                Resolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Trait(_)) && self.state.design.is_declared_within(node.owner, d) => Some(CheckedType::Param(d)),
-                Resolution::Declaration(d) => {
+                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Trait(_)) && self.state.design.is_declared_within(node.owner, d) => Some(CheckedType::Param(d)),
+                PomResolution::Declaration(d) => {
                     let what = RefusedForm::declaration_name(&self.state.design.declaration_data(d).kind);
                     self.refuse_with(file, node.span, ValueForm::UsedAsType, [what.to_string()]);
                     None
@@ -105,14 +105,14 @@ impl ExpressionTyping<'_, '_> {
                     None
                 }
             },
-            TypeKind::Tuple(items) if items.is_empty() => Some(CheckedType::Unit),
-            TypeKind::Tuple(items) => self.tuple_type(items),
-            TypeKind::Array { element: elem, len } => self.array_type(file, node.span, *elem, *len),
-            TypeKind::Flip(_) | TypeKind::Infer => {
+            BodyTypeKind::Tuple(items) if items.is_empty() => Some(CheckedType::Unit),
+            BodyTypeKind::Tuple(items) => self.tuple_type(items),
+            BodyTypeKind::Array { element: elem, len } => self.array_type(file, node.span, *elem, *len),
+            BodyTypeKind::Flip(_) | BodyTypeKind::Infer => {
                 self.refuse(file, node.span, RefusedForm::type_form(&node.kind));
                 None
             }
-            TypeKind::FnPointer { params, return_type: ret } => {
+            BodyTypeKind::FnPointer { params, return_type: ret } => {
                 let params: Option<Vec<CheckedType>> = params.iter().map(|p| self.lower_type(*p)).collect();
                 let ret = match ret {
                     Some(r) => self.lower_type(*r),

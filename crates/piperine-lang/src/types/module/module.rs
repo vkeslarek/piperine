@@ -6,9 +6,9 @@ use std::collections::BTreeSet;
 use crate::refusal::RefusedForm;
 use crate::refusal::forms::StructureForm;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, LetData, ParamData, BodyPatternKind, PortData, Resolution, SignalData, StructClass, TypeId};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, LetData, ParamData, BodyPatternKind, PortData, PomResolution, SignalData, StructClass, BodyTypeId};
 
-use crate::types::check::Context;
+use crate::types::check::TypeCheckContext;
 use super::ModuleTyping;
 use crate::types::carrier::coverage::ElementCoverage;
 use crate::types::traits::derives::DerivedTrait;
@@ -48,7 +48,7 @@ impl ModuleTyping<'_, '_> {
             (Some(array @ CheckedType::Array(..)), Some(crate::msl::ast::Direction::Out | crate::msl::ast::Direction::In)) if array.is_carrier_element() && matches!(array.innermost(), CheckedType::Carrier { .. }) => {
                 self.carriers().initial_reads(default);
                 let value = array.read_value();
-                self.within(Context::Const, |this| this.expressions().check_as(default, &value, "E0210"));
+                self.within(TypeCheckContext::Const, |this| this.expressions().check_as(default, &value, "E0210"));
             }
             // the initial value of a resolved port is the module's first drive of it, of the driven type (§5.2.3)
             (Some(CheckedType::Carrier { nature, .. }), None) if NatureRules::of(self.state.design, *nature).resolved => {
@@ -63,7 +63,7 @@ impl ModuleTyping<'_, '_> {
             // An `in` port of a top level starts at its written value too (§3.3.4, §23.1 rule 9).
             (Some(CheckedType::Carrier { value, .. }), Some(crate::msl::ast::Direction::Out | crate::msl::ast::Direction::In)) => {
                 self.carriers().initial_reads(default);
-                self.within(Context::Const, |this| this.expressions().check_as(default, value, "E0210"));
+                self.within(TypeCheckContext::Const, |this| this.expressions().check_as(default, value, "E0210"));
             }
             _ => {
                 let span = self.state.design.expression_node(default).span;
@@ -94,10 +94,10 @@ impl ModuleTyping<'_, '_> {
             }
         });
         if let (Some(ty), Some(default)) = (&ty, param.default) {
-            self.within(Context::Const, |this| this.expressions().check(default, ty));
+            self.within(TypeCheckContext::Const, |this| this.expressions().check(default, ty));
         }
         if let Some(cond) = param.where_ {
-            self.within(Context::Const, |this| this.expressions().check_as(cond, &CheckedType::Bool, "E0318"));
+            self.within(TypeCheckContext::Const, |this| this.expressions().check_as(cond, &CheckedType::Bool, "E0318"));
             self.where_reads_later_param(decl, cond);
         }
     }
@@ -107,7 +107,7 @@ impl ModuleTyping<'_, '_> {
     fn where_reads_later_param(&mut self, decl: DeclarationId, expr: BodyExpressionId) {
         let node = self.state.design.expression_node(expr).clone();
         if let BodyExpressionKind::Path(path) = &node.kind
-            && let Some(Resolution::Declaration(read)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution)
+            && let Some(PomResolution::Declaration(read)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution)
         {
             let (own, other) = (self.state.design.declaration_data(decl), self.state.design.declaration_data(read));
             if matches!(other.kind, DeclarationKind::Param(_)) && other.parent == own.parent && other.span.start > own.span.start {
@@ -152,7 +152,7 @@ impl ModuleTyping<'_, '_> {
             CheckedType::Array(_, length) => CheckedType::Array(Box::new(CheckedType::F64), length.clone()),
             _ => CheckedType::F64,
         };
-        self.within(Context::Const, |this| this.expressions().check_as(init, &value, "E0210"));
+        self.within(TypeCheckContext::Const, |this| this.expressions().check_as(init, &value, "E0210"));
     }
 
     /// Types the `let` item `decl` of a module body once: in the body's order, or earlier where a read of its name needs its
@@ -163,7 +163,7 @@ impl ModuleTyping<'_, '_> {
         }
         let DeclarationKind::Let(data) = self.state.design.declaration_data(decl).kind.clone() else { return };
         // typed as the body types it, whatever position reads it first (a param default, a `where`)
-        self.within(crate::types::check::Context::Module, |this| this.modules().module_let(decl, &data));
+        self.within(crate::types::check::TypeCheckContext::Module, |this| this.modules().module_let(decl, &data));
     }
 
     /// The type of the local `binding`, the one entry every read of a local goes through: a module-body `let` read before its
@@ -201,7 +201,7 @@ impl ModuleTyping<'_, '_> {
             self.patterns().let_pattern(file, data.pattern, None, Some(data.value), None);
             return;
         }
-        let BodyPatternKind::Identifier { sub: None, binding, resolution: Resolution::Unresolved, .. } = &pat.kind else {
+        let BodyPatternKind::Identifier { sub: None, binding, resolution: PomResolution::Unresolved, .. } = &pat.kind else {
             self.refuse(file, pat.span, RefusedForm::pattern(&pat.kind));
             self.carriers().infer_event_position(data.value);
             return;
@@ -244,12 +244,12 @@ impl ModuleTyping<'_, '_> {
         let BodyExpressionKind::Call { callee, arguments: args, params, .. } = &node.kind else { return None };
         // §8.3.4: a function, a closure and a reaction body place no instance, nor does a const
         // context.
-        if matches!(self.state.values.context(), Context::Function | Context::Reaction | Context::Const) {
+        if matches!(self.state.values.context(), TypeCheckContext::Function | TypeCheckContext::Reaction | TypeCheckContext::Const) {
             let name = self.state.design.declaration_data(module).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
-            if self.state.values.context() == Context::Const {
+            if self.state.values.context() == TypeCheckContext::Const {
                 self.coded(file, "E0352", node.span, format!("`{name}` is placed in a const context: a result is not fixed during a solve (§8.3.4)"), "placement in a const context");
             } else {
-                let place = if self.state.values.context() == Context::Reaction { "a reaction body" } else { "a `fn` or a closure" };
+                let place = if self.state.values.context() == TypeCheckContext::Reaction { "a reaction body" } else { "a `fn` or a closure" };
                 self.coded(file, "E0350", node.span, format!("`{name}` is placed in {place}: it places no instance (§8.3.4)"), "placement out of place");
             }
             for arg in args {
@@ -343,7 +343,7 @@ impl ModuleTyping<'_, '_> {
     /// Whether `expr` is a name whose value already raised a diagnostic.
     pub(super) fn reads_poisoned(&self, expr: BodyExpressionId) -> bool {
         match &self.state.design.expression_node(expr).kind {
-            BodyExpressionKind::Path(path) => matches!(self.state.design.path_node(*path).segments.last().map(|s| s.resolution), Some(Resolution::Declaration(d)) if self.state.values.is_poisoned(d)),
+            BodyExpressionKind::Path(path) => matches!(self.state.design.path_node(*path).segments.last().map(|s| s.resolution), Some(PomResolution::Declaration(d)) if self.state.values.is_poisoned(d)),
             _ => false,
         }
     }
@@ -365,7 +365,7 @@ impl ModuleTyping<'_, '_> {
 
     fn callee_is(&self, callee: BodyExpressionId, module: DeclarationId) -> bool {
         match &self.state.design.expression_node(callee).kind {
-            BodyExpressionKind::Path(path) => self.state.design.path_node(*path).segments.last().map(|s| s.resolution) == Some(Resolution::Declaration(module)),
+            BodyExpressionKind::Path(path) => self.state.design.path_node(*path).segments.last().map(|s| s.resolution) == Some(PomResolution::Declaration(module)),
             _ => false,
         }
     }
@@ -376,7 +376,7 @@ impl ModuleTyping<'_, '_> {
     /// count (`E0312`), or for a module with value inputs or a result, from the required ones to
     /// all of them, a trailing `Option` input being left out as `None` (`E0141`).
     fn connections(&mut self, expr: BodyExpressionId, module: DeclarationId, args: &[BodyArgument], file: FileId) {
-        let ports: Vec<(DeclarationId, TypeId, Option<crate::msl::ast::Direction>)> = self.state.design.declaration_data(module).children.iter().filter_map(|c| match &self.state.design.declaration_data(*c).kind {
+        let ports: Vec<(DeclarationId, BodyTypeId, Option<crate::msl::ast::Direction>)> = self.state.design.declaration_data(module).children.iter().filter_map(|c| match &self.state.design.declaration_data(*c).kind {
             DeclarationKind::Port(p) => Some((*c, p.value_type, p.directory)),
             _ => None,
         }).collect();
@@ -718,7 +718,7 @@ impl ModuleTyping<'_, '_> {
         for field in fields {
             self.no_placement_in(field.value);
             let param = match field.resolution {
-                Resolution::Declaration(d) => match &self.state.design.declaration_data(d).kind {
+                PomResolution::Declaration(d) => match &self.state.design.declaration_data(d).kind {
                     DeclarationKind::Param(p) => Some(p.value_type),
                     _ => None,
                 },

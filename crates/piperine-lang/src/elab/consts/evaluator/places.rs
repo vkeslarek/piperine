@@ -3,10 +3,10 @@
 use piperine_ir::{TypeConstant};
 use super::{Bindings, ConstEval, ConstFault};
 use crate::refusal::forms::{ConstantForm};
-use crate::pom::{BinOp, DeclarationId, BodyExpressionId, BodyExpressionKind, Resolution};
+use crate::pom::{BinOp, DeclarationId, BodyExpressionId, BodyExpressionKind, PomResolution};
 
 /// One step into a composite from a place: a field by position, or an element by value.
-pub(super) enum Step {
+pub(super) enum PlaceStep {
     /// The field at this position of a struct or tuple.
     Field(usize),
     /// The element an index expression names.
@@ -23,22 +23,22 @@ impl ConstEval<'_, '_> {
     }
 
     /// The local and the steps a place expression names, outermost step last; `None` for a name.
-    pub(super) fn place_steps(&self, target: BodyExpressionId) -> Option<(DeclarationId, Vec<Step>)> {
+    pub(super) fn place_steps(&self, target: BodyExpressionId) -> Option<(DeclarationId, Vec<PlaceStep>)> {
         let mut steps = Vec::new();
         let mut at = target;
         loop {
             match &self.design.expression_node(at).kind {
                 BodyExpressionKind::Parenthesized(inner) => at = *inner,
                 BodyExpressionKind::Field { expression: recv, name, .. } => {
-                    steps.push(Step::Field(self.field_position(*recv, &name.text)?));
+                    steps.push(PlaceStep::Field(self.field_position(*recv, &name.text)?));
                     at = *recv;
                 }
                 BodyExpressionKind::Index { expression: base, index } => {
-                    steps.push(Step::Element(*index));
+                    steps.push(PlaceStep::Element(*index));
                     at = *base;
                 }
                 BodyExpressionKind::Path(path) => {
-                    let Some(Resolution::Declaration(local)) = self.design.path_node(*path).segments.last().map(|s| s.resolution) else { return None };
+                    let Some(PomResolution::Declaration(local)) = self.design.path_node(*path).segments.last().map(|s| s.resolution) else { return None };
                     if steps.is_empty() {
                         return None;
                     }
@@ -51,7 +51,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// Evaluates `rhs` and writes it into `local` at `steps`.
-    pub(super) fn write_place(&mut self, expr: BodyExpressionId, local: DeclarationId, steps: &[Step], target: BodyExpressionId, op: Option<BinOp>, rhs: BodyExpressionId, bindings: &Bindings) -> Result<(), ConstFault> {
+    pub(super) fn write_place(&mut self, expr: BodyExpressionId, local: DeclarationId, steps: &[PlaceStep], target: BodyExpressionId, op: Option<BinOp>, rhs: BodyExpressionId, bindings: &Bindings) -> Result<(), ConstFault> {
         let value = self.fold(rhs, bindings)?;
         let assigned = match op {
             None => value,
@@ -66,8 +66,8 @@ impl ConstEval<'_, '_> {
         let mut positions = Vec::new();
         for step in steps {
             positions.push(match step {
-                Step::Field(at) => *at,
-                Step::Element(index) => match self.fold(*index, bindings)? {
+                PlaceStep::Field(at) => *at,
+                PlaceStep::Element(index) => match self.fold(*index, bindings)? {
                     TypeConstant::Integer(at) if at >= 0 => at as usize,
                     _ => return Err(ConstFault::refused(*index, ConstantForm::ElementIndexThatIsNotNonNegative)),
                 },

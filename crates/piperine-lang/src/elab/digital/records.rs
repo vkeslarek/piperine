@@ -11,11 +11,11 @@
 use super::DigitalLowering;
 use piperine_ir::{ReservedField, ReservedStream, EmitField, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, Stream, StreamField, StatementId as LoweredStmt, TraceSite, ValueType};
 
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::refusal::forms::ValueForm;
 use super::state::{BoundField, BoundValue};
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BinOp, BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, Resolution};
+use crate::pom::{BinOp, BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution};
 use crate::types::{Callee, RecordArgument, CheckedType};
 
 /// One field of a record site, in the order written (§19): one the site writes, or one a forwarded named variadic was
@@ -49,7 +49,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// When `expr`, a statement of a block, is a call of `emit` or a call of a function that emits: its
     /// statements appended to `out`, and `Some(false)` after a diagnostic. `None` for any other
     /// expression.
-    pub(in crate::elab) fn lower_record_statement(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, expr: BodyExpressionId) -> Option<bool> {
+    pub(in crate::elab) fn lower_record_statement(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, expr: BodyExpressionId) -> Option<bool> {
         let expr = self.peel_parentheses(expr);
         let node = self.state.design.expression_node(expr).clone();
         let writer = self.reserved_writer(expr);
@@ -122,7 +122,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// `finish(failed, msg)` and `check(kind, name, pass, margin)`: one site of the stream the item writes, with the
     /// arguments given in the order of the parameters; a parameter left out writes no field (§19 rule 4). `finish`
     /// also writes `finish: true`, the field a host reads to end the run.
-    fn lower_reserved_call(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, call: BodyExpressionId, item: LanguageItem, function: DeclarationId) -> bool {
+    fn lower_reserved_call(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, call: BodyExpressionId, item: LanguageItem, function: DeclarationId) -> bool {
         let Some(stream) = item.reserved_stream() else { return false };
         let names: Vec<String> = self
             .state
@@ -148,7 +148,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// `emit(stream, fields)` (§19): one site of the body's stream whose name is the text of `stream`, known at
     /// elaboration (`E0602` otherwise), with the fields the call writes and the ones it forwards, in the order written.
-    fn lower_emit_call(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, call: BodyExpressionId) -> bool {
+    fn lower_emit_call(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, call: BodyExpressionId) -> bool {
         let span = self.state.design.expression_node(call).span;
         let stream = self.state.types.binding(call).and_then(|slots| slots.first().copied().flatten());
         let Some(name) = stream.and_then(|stream| self.text_of(scope, stream)) else {
@@ -179,14 +179,14 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// `P0004` at `span`: a forwarded named variadic is bound to no fields, which no checked model reaches.
-    fn unbound_forward(&mut self, scope: &Scope, span: Span) {
+    fn unbound_forward(&mut self, scope: &ElaboratorScope, span: Span) {
         let message = "internal error: a forwarded named variadic is bound to no fields".to_string();
         self.report(scope.values.file, Diagnostic::new("P0004", message, span, "this is a bug in the elaborator, not in the model"));
     }
 
     /// `E0604` for each name of `names` written twice once the forwarded fields are in (§3.2.15): whether every name
     /// is distinct.
-    fn distinct_fields(&mut self, scope: &Scope, span: Span, names: &[String]) -> bool {
+    fn distinct_fields(&mut self, scope: &ElaboratorScope, span: Span, names: &[String]) -> bool {
         let mut seen = std::collections::BTreeSet::new();
         let mut distinct = true;
         for name in names {
@@ -200,7 +200,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// One site of the body's stream named `name`, at `expr`, with `fields` in order.
-    fn lower_site(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, expr: BodyExpressionId, name: String, fields: Vec<SiteField>) -> bool {
+    fn lower_site(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, expr: BodyExpressionId, name: String, fields: Vec<SiteField>) -> bool {
         let index = match self.state.digital.structure.streams.iter().position(|s| s.name == name) {
             Some(at) => at,
             None => {
@@ -225,7 +225,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// One field of the site `expr` of the stream at `index`: a text kept on the site, or a value field of the stream.
     /// `None` after a diagnostic.
-    fn lower_site_field(&mut self, scope: &mut Scope, index: usize, expr: BodyExpressionId, field: SiteField) -> Option<EmitField> {
+    fn lower_site_field(&mut self, scope: &mut ElaboratorScope, index: usize, expr: BodyExpressionId, field: SiteField) -> Option<EmitField> {
         let (field_name, value) = match field {
             SiteField::Written { name, value } => (name, value),
             SiteField::Raised(name) => {
@@ -276,12 +276,12 @@ impl DigitalLowering<'_, '_, '_> {
     /// The text a `str` expression stands for after inlining: a string literal, a `const` of type
     /// `str` (its literal, or the file an `include_str!` reads, once, §20 rule 3), a `let` bound to a
     /// text, or a `str` param of an inlined function bound to one.
-    pub(in crate::elab) fn text_of(&mut self, scope: &Scope, expr: BodyExpressionId) -> Option<String> {
+    pub(in crate::elab) fn text_of(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<String> {
         let design = self.state.design;
         match &design.expression_node(self.peel_parentheses(expr)).kind {
             BodyExpressionKind::Literal(lit) => lit.str_value(),
             BodyExpressionKind::Path(path) => match design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(Resolution::Declaration(decl)) => match &design.declaration_data(decl).kind {
+                Some(PomResolution::Declaration(decl)) => match &design.declaration_data(decl).kind {
                     DeclarationKind::Const(constant) => match constant.value {
                         Some(value) if design.included_path(value).is_some() => self.state.constants.text(decl).ok().map(|text| text.to_string()),
                         Some(value) => self.text_of(scope, value),
@@ -297,7 +297,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// `let name = text;` of type `str`: the name stands for the text, and no local holds it. `false`
     /// after a diagnostic.
-    pub(in crate::elab) fn lower_text_let(&mut self, scope: &mut Scope, binding: DeclarationId, init: BodyExpressionId) -> bool {
+    pub(in crate::elab) fn lower_text_let(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, init: BodyExpressionId) -> bool {
         match self.text_of(scope, init) {
             Some(text) => {
                 scope.digital.texts.insert(binding, text);
@@ -313,7 +313,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// `a == b` and `a != b` of two `str`: known at elaboration, the `bool` of whether the texts
     /// are the same. `None` after a diagnostic.
-    pub(in crate::elab) fn lower_text_comparison(&mut self, scope: &Scope, op: BinOp, lhs: BodyExpressionId, rhs: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn lower_text_comparison(&mut self, scope: &ElaboratorScope, op: BinOp, lhs: BodyExpressionId, rhs: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let (Some(left), Some(right)) = (self.text_of(scope, lhs), self.text_of(scope, rhs)) else {
             let span = self.state.design.expression_node(lhs).span;
             self.refuse(scope.values.file, span, ValueForm::StrThatIsNotTextAfterInlining);
@@ -325,7 +325,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// A call of `function`, which reaches `emit`, inlined where it stands as statements of
     /// `out`; its value, if any, ends them as an expression statement. `false` after a
     /// diagnostic.
-    fn inline_emitting(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, function: DeclarationId, args: &[BodyExpressionId]) -> bool {
+    fn inline_emitting(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, function: DeclarationId, args: &[BodyExpressionId]) -> bool {
         let Some((stmts, value)) = self.inline_emitting_parts(scope, function, args) else { return false };
         out.extend(stmts);
         if let Some(value) = value {
@@ -338,7 +338,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// `u && noisy()`): inlined as a block whose statements are the call's, so the `emit` runs
     /// in the reaction where the call stands (§19 rule 10), and whose value is the function's.
     /// `None` after a diagnostic.
-    pub(in crate::elab) fn inline_emitting_value(&mut self, scope: &mut Scope, function: DeclarationId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn inline_emitting_value(&mut self, scope: &mut ElaboratorScope, function: DeclarationId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
         if self.takes_handle(function) && self.analog().reaches_recursion(function) {
             let span = self.state.design.declaration_data(function).span;
             self.analog().unfoldable_recursion(scope, function, span, "a recursion through a function that takes a handle is not inlined");
@@ -352,7 +352,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// The statements and the value of the body of `function` inlined for a call with `args`:
     /// each `&str` param bound to its text, each other param to a local holding its argument,
     /// then the body's statements. `None` after a diagnostic.
-    fn inline_emitting_parts(&mut self, scope: &mut Scope, function: DeclarationId, args: &[BodyExpressionId]) -> Option<(Vec<LoweredStmt>, Option<LoweredExpr>)> {
+    fn inline_emitting_parts(&mut self, scope: &mut ElaboratorScope, function: DeclarationId, args: &[BodyExpressionId]) -> Option<(Vec<LoweredStmt>, Option<LoweredExpr>)> {
         let (mut out, body) = self.bind_inlined_arguments(scope, function, args)?;
         let (stmts, value) = self.values().lower_statements(scope, &body.statements)?;
         out.extend(stmts);
@@ -362,7 +362,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// The `let`s that bind the params of `function` for a call with `args` (each `str` param to its
     /// text, each other param to a local holding its argument), and the body to inline after them.
     /// `None` after a diagnostic.
-    pub(in crate::elab) fn bind_inlined_arguments(&mut self, scope: &mut Scope, function: DeclarationId, args: &[BodyExpressionId]) -> Option<(Vec<LoweredStmt>, BlockNode)> {
+    pub(in crate::elab) fn bind_inlined_arguments(&mut self, scope: &mut ElaboratorScope, function: DeclarationId, args: &[BodyExpressionId]) -> Option<(Vec<LoweredStmt>, BlockNode)> {
         let data = self.state.design.declaration_data(function).clone();
         let DeclarationKind::Fn(f) = &data.kind else { return None };
         let Some(body) = f.body.clone() else {
@@ -385,7 +385,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// Binds the parameter `param` of the inlined function `function_name` to the argument `arg`: a handle to its target,
     /// a `str` to its text, any other to a local holding it, whose `let` is appended to `out`. `false` after a diagnostic.
-    fn bind_inlined_argument(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, function_name: &str, param: DeclarationId, arg: BodyExpressionId) -> bool {
+    fn bind_inlined_argument(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, function_name: &str, param: DeclarationId, arg: BodyExpressionId) -> bool {
         if self.state.types.handle(param) {
             scope.digital.handles.insert(param, self.functions().handle_argument_target(scope, arg));
             return true;
@@ -403,7 +403,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The text of the `str` argument `arg` of an inlined call; `None` after `P0001`, for one that is no text.
-    fn inlined_text(&mut self, scope: &Scope, arg: BodyExpressionId) -> Option<String> {
+    fn inlined_text(&mut self, scope: &ElaboratorScope, arg: BodyExpressionId) -> Option<String> {
         let text = self.text_of(scope, arg);
         if text.is_none() {
             let span = self.state.design.expression_node(arg).span;
@@ -413,7 +413,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// A new local named `name` holding `value`, its `let` appended to `out`: the index of the local.
-    fn store_local(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, name: String, value: LoweredExpr) -> u32 {
+    fn store_local(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, name: String, value: LoweredExpr) -> u32 {
         let local = scope.values.locals.len() as u32;
         let ty = self.type_of(value);
         scope.values.locals.push(piperine_ir::Local { name, value_type: ty, mutable: false });
@@ -423,7 +423,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The call `call` of a function that declares a named variadic, as a statement: inlined where it stands (§3.2.14),
     /// its value, if any, ending it as an expression statement. `false` after a diagnostic.
-    fn inline_variadic(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, call: BodyExpressionId) -> bool {
+    fn inline_variadic(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, call: BodyExpressionId) -> bool {
         let Some((stmts, value)) = self.inline_variadic_parts(scope, call) else { return false };
         out.extend(stmts);
         if let Some(value) = value {
@@ -434,7 +434,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The call `call` of a function that declares a named variadic, in a value position: the block of its inlined
     /// statements, whose value is the function's (§3.2.14). `None` after a diagnostic.
-    pub(in crate::elab) fn inline_variadic_value(&mut self, scope: &mut Scope, call: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn inline_variadic_value(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let (stmts, value) = self.inline_variadic_parts(scope, call)?;
         let ty = value.map_or(ValueType::Unit, |v| self.type_of(v));
         Some(self.emit(Expression::Block { statements: stmts, value }, ty, origin))
@@ -444,7 +444,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// instance for the call's record type, its arguments and fields bound under the caller's substitution, then its body
     /// lowered under the instance's. A function with a named variadic is never an IR function: a record is no IR value,
     /// so each call is its instance, inlined. `None` after a diagnostic.
-    fn inline_variadic_parts(&mut self, scope: &mut Scope, call: BodyExpressionId) -> Option<(Vec<LoweredStmt>, Option<LoweredExpr>)> {
+    fn inline_variadic_parts(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId) -> Option<(Vec<LoweredStmt>, Option<LoweredExpr>)> {
         let instance = self.functions().concrete_instance(call)?;
         let function = instance.item;
         let span = self.state.design.expression_node(call).span;
@@ -463,7 +463,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The `let`s that bind the parameters of `function` for the call `call`, its named variadic bound to the call's
     /// fields (§3.2.14, §3.2.15), and the body to inline after them. `None` after a diagnostic.
-    pub(in crate::elab) fn bind_variadic_arguments(&mut self, scope: &mut Scope, call: BodyExpressionId, function: DeclarationId) -> Option<(Vec<LoweredStmt>, BlockNode)> {
+    pub(in crate::elab) fn bind_variadic_arguments(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId) -> Option<(Vec<LoweredStmt>, BlockNode)> {
         let data = self.state.design.declaration_data(function).clone();
         let DeclarationKind::Fn(f) = &data.kind else { return None };
         let Some(body) = f.body.clone() else {
@@ -495,7 +495,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// The fields of the call `call` for the named variadic `variadic` of `function_name`, in the order written: each
     /// written field a text or a local named `function.variadic.field`, each forwarded named variadic the fields it was
     /// bound to (§3.2.15). A name written twice once forwarded fields are in is `E0604`. `None` after a diagnostic.
-    fn bind_record_fields(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, call: BodyExpressionId, function_name: &str, variadic: DeclarationId) -> Option<Vec<BoundField>> {
+    fn bind_record_fields(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, call: BodyExpressionId, function_name: &str, variadic: DeclarationId) -> Option<Vec<BoundField>> {
         let arguments = self.state.types.record_arguments(call).map(<[_]>::to_vec).unwrap_or_default();
         let variadic_name = self.state.design.declaration_data(variadic).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let span = self.state.design.expression_node(call).span;
@@ -524,7 +524,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// The written field `value` of an inlined call, bound where the call stands: a `str` to its text, known at
     /// elaboration (§1.2.9), an `Option` packed as one value (§19 rule 11, D8), and any other value to a local named
     /// `name`. `None` after a diagnostic.
-    fn bind_record_field(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, name: String, value: BodyExpressionId) -> Option<BoundValue> {
+    fn bind_record_field(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, name: String, value: BodyExpressionId) -> Option<BoundValue> {
         if matches!(self.typed(value), Some(CheckedType::Str)) {
             return self.inlined_text(scope, value).map(BoundValue::Text);
         }
@@ -534,7 +534,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The value of the field expression `value` of a record that is no text: an `Option` packed as its presence and its
     /// payload (§19 rule 11, D8), any other value as it is. `None` after a diagnostic.
-    fn record_field_value(&mut self, scope: &mut Scope, value: BodyExpressionId) -> Option<LoweredExpr> {
+    fn record_field_value(&mut self, scope: &mut ElaboratorScope, value: BodyExpressionId) -> Option<LoweredExpr> {
         match self.typed(value) {
             Some(CheckedType::Option(payload)) => match self.value_type(&payload) {
                 Some(payload) => self.values().lower_stored(scope, value, &ValueType::Option(Box::new(payload))),

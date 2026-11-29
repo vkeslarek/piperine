@@ -4,27 +4,27 @@
 
 use crate::refusal::forms::PatternForm;
 use crate::msl::Span;
-use crate::pom::{DeclarationId, DeclarationKind, FieldPatternNode, FileId, PatternId, BodyPatternKind, PathId, Resolution};
+use crate::pom::{DeclarationId, DeclarationKind, FieldPatternNode, FileId, PatternId, BodyPatternKind, PathId, PomResolution};
 
 use super::PatternTyping;
 use super::cover::Covers;
-use super::patterns::{Bound, Matched};
+use super::patterns::{PatternBound, Matched};
 use crate::types::{Length, CheckedType};
 
 /// How the covers of one pattern's fields make the cover of the whole: a tuple, a struct and an
 /// array are a product of their fields, a variant is a constructor over its own.
 #[derive(Clone, Copy)]
-enum Shape {
+enum AggregatePatternShape {
     Fields,
     Variant(DeclarationId),
 }
 
-impl Shape {
+impl AggregatePatternShape {
     /// The cover of the pattern whose fields cover `cells`.
     fn cover(self, cells: Vec<Covers>) -> Covers {
         match self {
-            Shape::Fields => Covers::Product(cells),
-            Shape::Variant(variant) => Covers::Constructor(variant, cells),
+            AggregatePatternShape::Fields => Covers::Product(cells),
+            AggregatePatternShape::Variant(variant) => Covers::Constructor(variant, cells),
         }
     }
 }
@@ -43,7 +43,7 @@ impl PatternTyping<'_, '_> {
         };
         let columns = self.positions(file, span, pats, items.len())?;
         let (parts, bound) = self.fields_matched(file, span, &columns, items)?;
-        Some(Matched::new(Self::product(&parts, Shape::Fields), bound))
+        Some(Matched::new(Self::product(&parts, AggregatePatternShape::Fields), bound))
     }
 
     /// `P(a, b)` and `Tx::Data(a)` (§1.6.5): a tuple struct or a variant with positional fields.
@@ -68,7 +68,7 @@ impl PatternTyping<'_, '_> {
         let mut columns: Vec<Option<&FieldPatternNode>> = vec![None; layout.len()];
         for field in fields {
             let at = match field.resolution {
-                Resolution::Declaration(decl) => layout.iter().position(|f| f.declaration == decl),
+                PomResolution::Declaration(decl) => layout.iter().position(|f| f.declaration == decl),
                 _ => layout.iter().position(|f| f.name.as_deref() == Some(field.name.text.as_str())),
             };
             match at {
@@ -98,7 +98,7 @@ impl PatternTyping<'_, '_> {
                     (Some(pat), _) => self.pattern(file, pat, &field.value_type)?,
                     (None, Some(binding)) => {
                         self.state.result.locals.insert(binding, field.value_type.clone());
-                        Matched::new(vec![Covers::All], vec![Bound::new(node.name.text.clone(), field.value_type.clone())])
+                        Matched::new(vec![Covers::All], vec![PatternBound::new(node.name.text.clone(), field.value_type.clone())])
                     }
                     (None, None) => Matched::covering(Covers::All),
                 },
@@ -140,7 +140,7 @@ impl PatternTyping<'_, '_> {
         let items = vec![element; arity];
         let (parts, bound) = self.fields_matched(file, span, &columns, &items)?;
         let all = self.merge_bound(file, span, matched.into_iter().chain(std::iter::once(Matched::new(vec![Covers::All], bound))).collect())?;
-        Some(Matched::new(Self::product(&parts, Shape::Fields), all))
+        Some(Matched::new(Self::product(&parts, AggregatePatternShape::Fields), all))
     }
 
     // ---- helpers ---------------------------------------------------------------------------
@@ -164,7 +164,7 @@ impl PatternTyping<'_, '_> {
     fn rest_binding(&mut self, pat: PatternId, ty: &CheckedType) -> Option<Matched> {
         let BodyPatternKind::Identifier { name, binding, .. } = &self.state.design.pattern_node(pat).kind.clone() else { return None };
         self.state.result.locals.insert(*binding, ty.clone());
-        Some(Matched::new(vec![Covers::All], vec![Bound::new(name.text.clone(), ty.clone())]))
+        Some(Matched::new(vec![Covers::All], vec![PatternBound::new(name.text.clone(), ty.clone())]))
     }
 
     /// The pattern of each of `arity` fields, `..` standing for those between the patterns before
@@ -196,7 +196,7 @@ impl PatternTyping<'_, '_> {
 
     /// Each column's pattern against its type (a skipped column matches everything): what each
     /// covers and the names they bind together.
-    fn fields_matched(&mut self, file: FileId, span: Span, columns: &[Option<PatternId>], types: &[CheckedType]) -> Option<(Vec<Vec<Covers>>, Vec<Bound>)> {
+    fn fields_matched(&mut self, file: FileId, span: Span, columns: &[Option<PatternId>], types: &[CheckedType]) -> Option<(Vec<Vec<Covers>>, Vec<PatternBound>)> {
         let mut parts = Vec::new();
         let mut matched = Vec::new();
         for (column, ty) in columns.iter().zip(types) {
@@ -211,8 +211,8 @@ impl PatternTyping<'_, '_> {
     }
 
     /// The names the parts of one pattern bind; one bound twice is `E0184` (§1.6.10).
-    fn merge_bound(&mut self, file: FileId, span: Span, parts: Vec<Matched>) -> Option<Vec<Bound>> {
-        let mut all: Vec<Bound> = Vec::new();
+    fn merge_bound(&mut self, file: FileId, span: Span, parts: Vec<Matched>) -> Option<Vec<PatternBound>> {
+        let mut all: Vec<PatternBound> = Vec::new();
         for part in parts {
             for bound in part.bound {
                 if all.iter().any(|b| b.name == bound.name) {
@@ -227,7 +227,7 @@ impl PatternTyping<'_, '_> {
 
     /// Every combination of the alternatives of each column, each as one `Covers` made by `wrap`;
     /// past [`MOST_ROWS`] combinations the coverage is not listed.
-    fn product(columns: &[Vec<Covers>], shape: Shape) -> Vec<Covers> {
+    fn product(columns: &[Vec<Covers>], shape: AggregatePatternShape) -> Vec<Covers> {
         let mut rows: Vec<Vec<Covers>> = vec![Vec::new()];
         for alternatives in columns {
             if rows.len().saturating_mul(alternatives.len().max(1)) > MOST_ROWS {
@@ -240,8 +240,8 @@ impl PatternTyping<'_, '_> {
 
     /// The declaration owning the fields a struct or variant pattern names, and how its coverage is
     /// made: the struct's `Product`, a variant's `Constructor`. The scrutinee must be the type.
-    fn constructor_of(&mut self, file: FileId, span: Span, path: PathId, scrut: &CheckedType) -> Option<(DeclarationId, Shape)> {
-        let Some(Resolution::Declaration(target)) = self.state.design.path_node(path).segments.last().map(|s| s.resolution) else {
+    fn constructor_of(&mut self, file: FileId, span: Span, path: PathId, scrut: &CheckedType) -> Option<(DeclarationId, AggregatePatternShape)> {
+        let Some(PomResolution::Declaration(target)) = self.state.design.path_node(path).segments.last().map(|s| s.resolution) else {
             self.refuse(file, span, PatternForm::PatternNamingSomethingThatIsNoStruct);
             return None;
         };
@@ -256,8 +256,8 @@ impl PatternTyping<'_, '_> {
             return None;
         }
         match self.state.design.declaration_data(target).kind {
-            DeclarationKind::Struct(_) => Some((owner, Shape::Fields)),
-            _ => Some((owner, Shape::Variant(owner))),
+            DeclarationKind::Struct(_) => Some((owner, AggregatePatternShape::Fields)),
+            _ => Some((owner, AggregatePatternShape::Variant(owner))),
         }
     }
 }

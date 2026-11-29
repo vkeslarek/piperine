@@ -3,11 +3,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclarationId, Design, DesignDiagnostic, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, LiteralKind, Reflect, TypeId};
+use crate::pom::{DeclarationId, Design, DesignDiagnostic, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, LiteralKind, Reflect, BodyTypeId};
 
 use super::check;
 use super::whole_model::ModelCheck;
-use super::callee::{Builtin, Callee, Method};
+use super::callee::{Builtin, Callee, CalleeMethod};
 use super::{GenericValue, Nominal, CheckedType};
 
 /// One instantiation of a generic item: the item and the arguments it is given, in the order of its
@@ -40,7 +40,7 @@ pub enum RecordArgument {
 /// Whether an expression reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()` or
 /// `is_static()`, directly or through a `let`, a function argument or a result (part III §8.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Continuity {
+pub enum ResultTableContinuity {
     Discrete,
     Continuous,
 }
@@ -53,7 +53,7 @@ pub struct Types<'d> {
     pub(super) design: &'d Design,
     pub(super) expressions: Vec<Option<CheckedType>>,
     pub(super) locals: BTreeMap<DeclarationId, CheckedType>,
-    pub(super) methods: BTreeMap<BodyExpressionId, Method>,
+    pub(super) methods: BTreeMap<BodyExpressionId, CalleeMethod>,
     pub(super) callees: BTreeMap<BodyExpressionId, Callee>,
     pub(super) bindings: BTreeMap<BodyExpressionId, Vec<Option<BodyExpressionId>>>,
     pub(super) reached: Vec<DeclarationId>,
@@ -70,7 +70,7 @@ pub struct Types<'d> {
     pub(super) layouts: BTreeMap<DeclarationId, Vec<super::FieldType>>,
     /// The tag of every enum the check reached.
     pub(super) enum_tags: BTreeMap<DeclarationId, super::EnumTag>,
-    pub(super) written: BTreeMap<TypeId, CheckedType>,
+    pub(super) written: BTreeMap<BodyTypeId, CheckedType>,
     pub(super) obligations: BTreeMap<DeclarationId, Vec<super::Obligation>>,
     /// The parameters of the functions of the check that are handles (`handles.rs`).
     pub(super) handles: std::collections::BTreeSet<DeclarationId>,
@@ -201,7 +201,7 @@ impl<'d> Types<'d> {
     }
 
     /// The catalogue row a `Deferred` method call resolved to.
-    pub fn method(&self, expr: BodyExpressionId) -> Option<Method> {
+    pub fn method(&self, expr: BodyExpressionId) -> Option<CalleeMethod> {
         self.methods.get(&expr).copied()
     }
 
@@ -283,9 +283,9 @@ impl<'d> Types<'d> {
 
     /// Whether an expression of the reachable set is discrete or continuous (part III §8.2);
     /// `None` outside it.
-    pub fn continuity(&self, expr: BodyExpressionId) -> Option<Continuity> {
+    pub fn continuity(&self, expr: BodyExpressionId) -> Option<ResultTableContinuity> {
         self.value_type(expr)?;
-        Some(if self.continuous.contains(&expr) { Continuity::Continuous } else { Continuity::Discrete })
+        Some(if self.continuous.contains(&expr) { ResultTableContinuity::Continuous } else { ResultTableContinuity::Discrete })
     }
 
     /// The streams a function of the reachable set writes, directly or through the functions it
@@ -418,7 +418,7 @@ impl<'d> Types<'d> {
 
     /// The instantiation a type node of the reachable set writes when it is a use of a generic
     /// struct or enum (`Pair<f64>`); `None` for any other type.
-    pub fn written_instantiation(&self, ty: TypeId) -> Option<Instantiation> {
+    pub fn written_instantiation(&self, ty: BodyTypeId) -> Option<Instantiation> {
         match self.written.get(&ty)? {
             CheckedType::Struct(Nominal { declaration: decl, arguments }) | CheckedType::Enum(Nominal { declaration: decl, arguments }) if !arguments.is_empty() => Some(Instantiation { item: *decl, arguments: arguments.clone() }),
             _ => None,
@@ -426,12 +426,12 @@ impl<'d> Types<'d> {
     }
 
     /// The type a type node of the reachable set writes (a signature, an annotation, a cast).
-    pub fn written(&self, ty: TypeId) -> Option<&CheckedType> {
+    pub fn written(&self, ty: BodyTypeId) -> Option<&CheckedType> {
         self.written.get(&ty)
     }
 
     /// Whether the written type `ty` is the name of a nature parameter of a generic item: a node of the nature a use gives.
-    pub fn is_nature_parameter_type(&self, design: &Design, ty: TypeId) -> bool {
+    pub fn is_nature_parameter_type(&self, design: &Design, ty: BodyTypeId) -> bool {
         matches!(self.written.get(&ty), Some(CheckedType::Param(param)) if super::generics::generics::GenericSignature::is_nature_parameter(design, *param))
     }
 

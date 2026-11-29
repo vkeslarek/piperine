@@ -12,7 +12,7 @@
 use super::AnalogLowering;
 use piperine_ir::{DelaySite, ValueEnvironment, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::refusal::forms::AnalogForm;
 use crate::msl::Diagnostic;
 use crate::pom::BodyExpressionId;
@@ -20,7 +20,7 @@ use crate::pom::BodyExpressionId;
 impl AnalogLowering<'_, '_, '_> {
     /// A `delay` call read as a value: `Expr::Delay(k)`. The site is made the first time the call
     /// is read in the frame; `None` after a diagnostic.
-    pub(super) fn lower_delay(&mut self, scope: &mut Scope, call: BodyExpressionId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_delay(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
         if let Some(site) = self.state.structure.frames[scope.values.frame].delays.get(&call).copied() {
             return Some(self.emit(Expression::Delay(site), ValueType::F64, origin));
         }

@@ -8,7 +8,7 @@
 use crate::refusal::forms::PatternForm;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
-use crate::pom::{BlockNode, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, LiteralKind, Name, PatternId, BodyPatternKind, Resolution, SyntaxUnaryOp};
+use crate::pom::{BlockNode, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, LiteralKind, Name, PatternId, BodyPatternKind, PomResolution, SyntaxUnaryOp};
 
 use super::PatternTyping;
 use super::cover::{Coverage, Covers};
@@ -16,15 +16,15 @@ use crate::types::CheckedType;
 
 /// One name a pattern binds, with its type.
 #[derive(Debug, Clone, PartialEq)]
-pub(super) struct Bound {
+pub(super) struct PatternBound {
     pub(super) name: String,
     pub(super) value_type: CheckedType,
 }
 
-impl Bound {
+impl PatternBound {
     /// The name `name` bound to a value of type `ty`.
     pub(super) fn new(name: String, ty: CheckedType) -> Self {
-        Bound { name, value_type: ty }
+        PatternBound { name, value_type: ty }
     }
 }
 
@@ -32,7 +32,7 @@ impl Bound {
 #[derive(Debug, Clone)]
 pub(in crate::types) struct Matched {
     pub(in crate::types) covers: Vec<Covers>,
-    pub(super) bound: Vec<Bound>,
+    pub(super) bound: Vec<PatternBound>,
 }
 
 impl Matched {
@@ -42,14 +42,14 @@ impl Matched {
     }
 
     /// A pattern covering the alternatives `covers` and binding `bound`.
-    pub(super) fn new(covers: Vec<Covers>, bound: Vec<Bound>) -> Self {
+    pub(super) fn new(covers: Vec<Covers>, bound: Vec<PatternBound>) -> Self {
         Matched { covers, bound }
     }
 }
 
 /// The value of a literal bound of a pattern.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
-enum Number {
+enum PatternNumber {
     Integer(i128),
     Float(f64),
 }
@@ -61,10 +61,10 @@ impl PatternTyping<'_, '_> {
         let node = self.state.design.pattern_node(pat).clone();
         match &node.kind {
             BodyPatternKind::Wild => Some(Matched::covering(Covers::All)),
-            BodyPatternKind::Identifier { name, sub, binding, resolution: Resolution::Unresolved, .. } => self.binder(file, node.span, name, *binding, *sub, scrut),
-            BodyPatternKind::Identifier { sub: None, resolution: res @ (Resolution::Declaration(_) | Resolution::Builtin(_)), .. } => self.path_pattern(file, node.span, *res, scrut),
+            BodyPatternKind::Identifier { name, sub, binding, resolution: PomResolution::Unresolved, .. } => self.binder(file, node.span, name, *binding, *sub, scrut),
+            BodyPatternKind::Identifier { sub: None, resolution: res @ (PomResolution::Declaration(_) | PomResolution::Builtin(_)), .. } => self.path_pattern(file, node.span, *res, scrut),
             BodyPatternKind::Path(path) => {
-                let res = self.state.design.path_node(*path).segments.last().map_or(Resolution::Unresolved, |s| s.resolution);
+                let res = self.state.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution);
                 self.path_pattern(file, node.span, res, scrut)
             }
             BodyPatternKind::Literal(expr) => self.literal_pattern(file, node.span, *expr, scrut),
@@ -111,7 +111,7 @@ impl PatternTyping<'_, '_> {
     /// `let pat = init;` and `let pat = init else { .. };` for a pattern that is not a plain name
     /// (§1.7.3, §1.7.6): without `else` the pattern is irrefutable (`E0184`); with it the pattern
     /// may be refutable and the `else` block must not complete (`E0185`).
-    pub(in crate::types) fn let_pattern(&mut self, file: FileId, pat: PatternId, ty: Option<crate::pom::TypeId>, init: Option<BodyExpressionId>, else_: Option<&BlockNode>) {
+    pub(in crate::types) fn let_pattern(&mut self, file: FileId, pat: PatternId, ty: Option<crate::pom::BodyTypeId>, init: Option<BodyExpressionId>, else_: Option<&BlockNode>) {
         let span = self.state.design.pattern_node(pat).span;
         let Some(init) = init else {
             self.refuse(file, span, PatternForm::LetWithPatternAndNoValue);
@@ -167,7 +167,7 @@ impl PatternTyping<'_, '_> {
             return None;
         }
         self.state.result.locals.insert(binding, scrut.clone());
-        matched.bound.push(Bound { name: name.text.clone(), value_type: scrut.clone() });
+        matched.bound.push(PatternBound { name: name.text.clone(), value_type: scrut.clone() });
         Some(matched)
     }
 
@@ -175,7 +175,7 @@ impl PatternTyping<'_, '_> {
     /// the same types (§1.6.8), else `E0184`.
     fn or_pattern(&mut self, file: FileId, span: Span, alternatives: &[PatternId], scrut: &CheckedType) -> Option<Matched> {
         let mut covers = Vec::new();
-        let mut first: Option<Vec<Bound>> = None;
+        let mut first: Option<Vec<PatternBound>> = None;
         for alternative in alternatives {
             let matched = self.pattern(file, *alternative, scrut)?;
             covers.extend(matched.covers);
@@ -230,7 +230,7 @@ impl PatternTyping<'_, '_> {
 
     /// What a range pattern covers: the integers it holds, when every written bound is known;
     /// nothing the checker can list otherwise, and for a float.
-    fn range_covers(scrut: &CheckedType, low: Option<Option<Number>>, high: Option<Option<Number>>, inclusive: bool) -> Covers {
+    fn range_covers(scrut: &CheckedType, low: Option<Option<PatternNumber>>, high: Option<Option<PatternNumber>>, inclusive: bool) -> Covers {
         let (type_low, type_high) = match scrut {
             // the checker lists the values of a type up to 126 bits; a wider one is opaque (a wildcard covers it)
             CheckedType::UnsignedInteger(n) if *n <= 126 => (0, (1i128 << n) - 1),
@@ -239,13 +239,13 @@ impl PatternTyping<'_, '_> {
         };
         let first = match low {
             None => Some(type_low),
-            Some(Some(Number::Integer(v))) => Some(v),
+            Some(Some(PatternNumber::Integer(v))) => Some(v),
             Some(_) => None,
         };
         let last = match (high, inclusive) {
             (None, _) => Some(type_high),
-            (Some(Some(Number::Integer(v))), true) => Some(v),
-            (Some(Some(Number::Integer(v))), false) => Some(v - 1),
+            (Some(Some(PatternNumber::Integer(v))), true) => Some(v),
+            (Some(Some(PatternNumber::Integer(v))), false) => Some(v - 1),
             (Some(_), _) => None,
         };
         match (first, last) {
@@ -256,24 +256,24 @@ impl PatternTyping<'_, '_> {
 
     /// The value of a literal bound, through parentheses and a minus; `None` for anything else (a
     /// `const` is not folded).
-    fn literal_number(&self, expr: BodyExpressionId) -> Option<Number> {
+    fn literal_number(&self, expr: BodyExpressionId) -> Option<PatternNumber> {
         match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Parenthesized(inner) => self.literal_number(*inner),
             BodyExpressionKind::Literal(lit) => match &lit.kind {
-                LiteralKind::Integer(text) => crate::msl::lexer::NumberLiteral::new(text).integer_value().and_then(|v| i128::try_from(v).ok()).map(Number::Integer),
-                LiteralKind::Float { value, .. } => Some(Number::Float(*value)),
+                LiteralKind::Integer(text) => crate::msl::lexer::NumberLiteral::new(text).integer_value().and_then(|v| i128::try_from(v).ok()).map(PatternNumber::Integer),
+                LiteralKind::Float { value, .. } => Some(PatternNumber::Float(*value)),
                 _ => None,
             },
             BodyExpressionKind::Unary { op: SyntaxUnaryOp::Neg, expression: expr } => match self.literal_number(*expr)? {
-                Number::Integer(v) => Some(Number::Integer(-v)),
-                Number::Float(v) => Some(Number::Float(-v)),
+                PatternNumber::Integer(v) => Some(PatternNumber::Integer(-v)),
+                PatternNumber::Float(v) => Some(PatternNumber::Float(-v)),
             },
             _ => None,
         }
     }
 
     /// A path pattern: a unit variant of the scrutinee's enum, a constant of its type, or `None`.
-    fn path_pattern(&mut self, file: FileId, span: Span, res: Resolution, scrut: &CheckedType) -> Option<Matched> {
+    fn path_pattern(&mut self, file: FileId, span: Span, res: PomResolution, scrut: &CheckedType) -> Option<Matched> {
         match res {
             res if self.state.design.language_items().names(res, LanguageItem::OptionNone) => match scrut {
                 CheckedType::Option(_) => Some(Matched::covering(Covers::Nothing)),
@@ -282,7 +282,7 @@ impl PatternTyping<'_, '_> {
                     None
                 }
             },
-            Resolution::Declaration(d) => match self.state.design.declaration_data(d).kind.clone() {
+            PomResolution::Declaration(d) => match self.state.design.declaration_data(d).kind.clone() {
                 DeclarationKind::Variant(_) => {
                     let parent = self.state.design.declaration_data(d).parent?;
                     let found = self.expressions().enum_type(parent, file, span)?;
@@ -324,7 +324,7 @@ impl PatternTyping<'_, '_> {
                 _ => Covers::Opaque,
             },
             _ => match self.literal_number(expr) {
-                Some(Number::Integer(v)) => Covers::Integers(v, v),
+                Some(PatternNumber::Integer(v)) => Covers::Integers(v, v),
                 _ => Covers::Opaque,
             },
         }

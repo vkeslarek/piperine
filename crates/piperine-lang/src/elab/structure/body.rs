@@ -5,12 +5,12 @@
 use super::StructureLowering;
 use piperine_ir::{BodyId, BodyNode, BodySpec, Carrier, Child, TypeConstant, NatureId, NodeRole, IrOrigin, Merge, BodyParam, IrReal, Terminal, ValueType};
 
-use crate::elab::digital::carriers::{Frame, Structure};
+use crate::elab::digital::carriers::{CarrierFrame, Structure};
 use super::children::ChildPlan;
 use crate::elab::consts::{Bindings, ConstFault};
-use crate::elab::functions::instances::Instance;
+use crate::elab::functions::instances::FunctionInstance;
 use super::structural::BodyKey;
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::refusal::forms::StructureForm;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId};
 use crate::types::CheckedType;
@@ -143,7 +143,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The param plans of `module` as a placement of it sees them: those of its instance when it is generic.
-    pub(super) fn plans_of(&self, module: DeclarationId, instance: Option<&Instance>) -> Option<&Vec<ParamPlan>> {
+    pub(super) fn plans_of(&self, module: DeclarationId, instance: Option<&FunctionInstance>) -> Option<&Vec<ParamPlan>> {
         match instance {
             Some(instance) => self.state.structure.instance_param_plans.get(instance),
             None => self.state.structure.param_plans.get(&module),
@@ -179,10 +179,10 @@ impl StructureLowering<'_, '_, '_> {
     fn lower_body_under_substitution(&mut self, module: DeclarationId, keys: &Bindings, key: BodyKey, expected: BodyId) {
         let data = self.state.design.declaration_data(module).clone();
         let name = self.body_name(&key);
-        let mut scope = Scope::new(data.file);
+        let mut scope = ElaboratorScope::new(data.file);
         scope.values.keys = keys.clone();
         self.state.digital.structure = Structure::default();
-        self.state.structure.frames = vec![Frame::root(module)];
+        self.state.structure.frames = vec![CarrierFrame::root(module)];
         self.state.structure.frames[0].substitution = self.state.constants.substitution().clone();
         self.state.structure.body_keys = keys.clone();
         self.state.constants.set_frame_params(keys.clone());
@@ -254,7 +254,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The param `param` of `module` as the body has it: its type, its `where` lowered over the
     /// body's own params, and whether it fixes the body's structure.
-    fn lower_param(&mut self, scope: &mut Scope, module: DeclarationId, param: DeclarationId) -> Option<BodyParam> {
+    fn lower_param(&mut self, scope: &mut ElaboratorScope, module: DeclarationId, param: DeclarationId) -> Option<BodyParam> {
         let data = self.state.design.declaration_data(param).clone();
         let DeclarationKind::Param(p) = &data.kind else { return None };
         let plan = self.plans_of(module, self.state.structure.lowering.as_ref().and_then(|key| key.instance.as_ref()))?.iter().find(|plan| plan.declaration == param)?.clone();
@@ -282,7 +282,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The type a param of the declared type `ty` holds: one value, an `Option` kept whole as `ValueType::Option`
     /// (its pin is `{ some, v }`, explicit-unknowns P5), unpacked into its halves where a read needs them.
-    fn lower_param_type(&mut self, file: crate::pom::FileId, ty: crate::pom::TypeId) -> Option<ValueType> {
+    fn lower_param_type(&mut self, file: crate::pom::FileId, ty: crate::pom::BodyTypeId) -> Option<ValueType> {
         let stored = self.typed_written(ty).and_then(|t| self.values().stored_type(&t));
         if stored.is_none() {
             let span = self.state.design.type_node(ty).span;
@@ -303,7 +303,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// Lowers code of `frame` from here on: `scope` reads its names and the types read its params. The state of the
     /// frame left comes back with `leave_frame`.
-    pub(in crate::elab) fn enter_frame(&mut self, scope: &mut Scope, frame: usize) -> FrameEntry {
+    pub(in crate::elab) fn enter_frame(&mut self, scope: &mut ElaboratorScope, frame: usize) -> FrameEntry {
         let params = self.frame_bindings(frame);
         let substitution = self.elaboration.state.constants.set_substitution(self.state.structure.frames[frame].substitution.clone());
         let outer = std::mem::replace(&mut scope.values.frame, frame);
@@ -312,7 +312,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// Back to the frame `entry` left.
-    pub(in crate::elab) fn leave_frame(&mut self, scope: &mut Scope, entry: FrameEntry) {
+    pub(in crate::elab) fn leave_frame(&mut self, scope: &mut ElaboratorScope, entry: FrameEntry) {
         self.switch_generation(scope.values.frame, entry.outer);
         scope.values.frame = entry.outer;
         self.state.constants.set_frame_params(entry.params);

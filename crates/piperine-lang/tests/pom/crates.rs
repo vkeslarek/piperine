@@ -2,7 +2,7 @@
 //! and, as later tasks land, the embedded `std` and its prelude (PKG-06), crates in the design
 //! (PKG-04), name resolution across crates (PKG-05) and reflection over crates (PKG-07).
 
-use piperine_lang::pom::{CrateGraph, CrateId, Design, DeclarationId, FileId, GraphError, PathId, Reflect, Resolution};
+use piperine_lang::pom::{CrateGraph, CrateId, Design, DeclarationId, FileId, GraphError, PathId, Reflect, PomResolution};
 
 /// Builds designs over graphs of crates.
 struct CrateGraphs;
@@ -80,7 +80,7 @@ struct CrateResolutions;
 
 impl CrateResolutions {
     /// Every resolution of the first segment of the single-segment paths named `name`.
-    fn resolutions(design: &Design, name: &str) -> Vec<Resolution> {
+    fn resolutions(design: &Design, name: &str) -> Vec<PomResolution> {
         (0..design.path_count())
             .map(|i| design.path_node(PathId(i as u32)))
             .filter(|p| p.segments.len() == 1 && p.segments[0].name.text == name)
@@ -93,13 +93,13 @@ impl CrateResolutions {
     }
 
     /// The file name of the declaration a resolution names.
-    fn declared_in(design: &Design, res: Resolution) -> String {
-        let Resolution::Declaration(d) = res else { panic!("{res:?} is not a declaration") };
+    fn declared_in(design: &Design, res: PomResolution) -> String {
+        let PomResolution::Declaration(d) = res else { panic!("{res:?} is not a declaration") };
         design.declaration(d).file().name().to_string()
     }
 
-    fn declaration_of(res: Resolution) -> DeclarationId {
-        let Resolution::Declaration(d) = res else { panic!("{res:?} is not a declaration") };
+    fn declaration_of(res: PomResolution) -> DeclarationId {
+        let PomResolution::Declaration(d) = res else { panic!("{res:?} is not a declaration") };
         d
     }
 
@@ -108,7 +108,7 @@ impl CrateResolutions {
     }
 
     /// Every resolution list of the paths written `text` (segments joined by `::`).
-    fn path_resolution(design: &Design, text: &str) -> Vec<Vec<Resolution>> {
+    fn path_resolution(design: &Design, text: &str) -> Vec<Vec<PomResolution>> {
         (0..design.path_count())
             .map(|i| design.path_node(PathId(i as u32)))
             .filter(|p| p.segments.iter().map(|s| s.name.text.as_str()).collect::<Vec<_>>().join("::") == text)
@@ -117,8 +117,8 @@ impl CrateResolutions {
     }
 
     /// The crate name of the declaration a resolution names.
-    fn crate_name_of(design: &Design, res: Resolution) -> String {
-        let Resolution::Declaration(d) = res else { panic!("{res:?} is not a declaration") };
+    fn crate_name_of(design: &Design, res: PomResolution) -> String {
+        let PomResolution::Declaration(d) = res else { panic!("{res:?} is not a declaration") };
         design.declaration(d).crate_name().name().to_string()
     }
 
@@ -517,9 +517,9 @@ fn a_dependency_name_starts_a_path() {
     assert_eq!(CrateResolutions::codes(&design), Vec::<String>::new());
     let found = CrateResolutions::path_resolution(&design, "util::K");
     assert_eq!(found.len(), 1);
-    assert_eq!(found[0][0], Resolution::Declaration(design.crates()[1].root().declaration().id()), "the first segment is the root namespace of util");
+    assert_eq!(found[0][0], PomResolution::Declaration(design.crates()[1].root().declaration().id()), "the first segment is the root namespace of util");
     assert_eq!(CrateResolutions::crate_name_of(&design, found[0][1]), "util");
-    assert_eq!(design.declaration(match found[0][1] { Resolution::Declaration(d) => d, _ => unreachable!() }).name(), Some("K"));
+    assert_eq!(design.declaration(match found[0][1] { PomResolution::Declaration(d) => d, _ => unreachable!() }).name(), Some("K"));
 }
 
 #[test]
@@ -547,7 +547,7 @@ fn crate_names_the_root_of_the_containing_crate() {
     assert_eq!(CrateResolutions::codes(&design), Vec::<String>::new());
     let found = CrateResolutions::path_resolution(&design, "crate::A");
     assert_eq!(found.len(), 1);
-    assert_eq!(found[0][0], Resolution::Declaration(design.crates()[1].root().declaration().id()));
+    assert_eq!(found[0][0], PomResolution::Declaration(design.crates()[1].root().declaration().id()));
     assert_eq!(CrateResolutions::crate_name_of(&design, found[0][1]), "util");
 }
 
@@ -598,7 +598,7 @@ fn a_use_path_that_names_a_local_and_a_dependency_is_e0163() {
         let help = d.help.as_deref().unwrap_or("");
         assert!(help.contains("package = \"") && help.contains("crate::util"), "{help}");
         for res in CrateResolutions::path_resolution(&design, "util::K").into_iter().chain(CrateResolutions::path_resolution(&design, "util")).chain(CrateResolutions::path_resolution(&design, "util::*")) {
-            assert!(res.iter().all(|r| *r == Resolution::Unresolved), "the use path stays unresolved: {res:?}");
+            assert!(res.iter().all(|r| *r == PomResolution::Unresolved), "the use path stays unresolved: {res:?}");
         }
     }
 }
@@ -690,7 +690,7 @@ fn std_is_a_dependency_of_every_crate() {
     let found = CrateResolutions::path_resolution(&design, "std::prelude::P");
     assert_eq!(found.len(), 2);
     for res in found {
-        assert_eq!(res[0], Resolution::Declaration(design.std_crate().root().declaration().id()));
+        assert_eq!(res[0], PomResolution::Declaration(design.std_crate().root().declaration().id()));
         assert_eq!(CrateResolutions::crate_name_of(&design, res[2]), "std");
     }
 }

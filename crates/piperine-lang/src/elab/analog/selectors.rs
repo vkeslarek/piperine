@@ -24,7 +24,7 @@ use std::collections::HashSet;
 
 use piperine_ir::{BranchKind, Condition, Expression, ExpressionId as LoweredExpr, QuantityRole, Terminal};
 
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::refusal::forms::ValueForm;
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{DeclarationKind, BodyExpressionId, FileId, PatternId};
@@ -75,7 +75,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// taken when it `holds` or when it does not; `true` when a condition was pushed (a test
     /// that matches everything, or that failed to lower, has none). Pair every call with
     /// `leave_arm`.
-    pub(in crate::elab) fn enter_arm(scope: &mut Scope, condition: Option<LoweredExpr>, holds: bool) -> bool {
+    pub(in crate::elab) fn enter_arm(scope: &mut ElaboratorScope, condition: Option<LoweredExpr>, holds: bool) -> bool {
         match condition {
             Some(expr) => {
                 scope.analog.conditions.push(Condition { expression: expr, holds });
@@ -86,7 +86,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// Leaves the arm `enter_arm` entered, when it pushed a condition.
-    pub(in crate::elab) fn leave_arm(scope: &mut Scope, entered: bool) {
+    pub(in crate::elab) fn leave_arm(scope: &mut ElaboratorScope, entered: bool) {
         if entered {
             scope.analog.conditions.pop();
         }
@@ -95,7 +95,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// Fixes the kind of every branch of the body from the contributions it received (the table
     /// of this file): `E0415` for a potential and a flow contribution that nothing separates. A
     /// branch no contribution reached (a flow read numbered it) keeps the kind it was given.
-    pub(in crate::elab) fn decide_branch_kinds(&mut self, scope: &mut Scope) {
+    pub(in crate::elab) fn decide_branch_kinds(&mut self, scope: &mut ElaboratorScope) {
         for branch in 0..scope.analog.branches.len() {
             let own: Vec<ContributionRecord> = scope.analog.contributions.iter().filter(|r| r.branch == branch as u32).cloned().collect();
             let of = |quantity: QuantityRole| own.iter().filter(move |r| r.quantity == quantity);
@@ -116,7 +116,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// `E0415` for the branch `branch`, at the later of its two unconditional contributions of
     /// different quantities.
-    fn report_unseparated(&mut self, scope: &Scope, branch: usize, own: &[ContributionRecord]) {
+    fn report_unseparated(&mut self, scope: &ElaboratorScope, branch: usize, own: &[ContributionRecord]) {
         let unselected = |quantity: QuantityRole| own.iter().find(|r| r.quantity == quantity && r.unselected());
         let (Some(potential), Some(flow)) = (unselected(QuantityRole::Potential), unselected(QuantityRole::Flow)) else { return };
         let later = if potential.span.start > flow.span.start { potential } else { flow };
@@ -126,7 +126,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// `(a, b)`: the nodes of a branch as the module names them, `gnd` for ground.
-    pub(super) fn branch_name(&self, scope: &Scope, branch: usize) -> String {
+    pub(super) fn branch_name(&self, scope: &ElaboratorScope, branch: usize) -> String {
         let ends = &scope.analog.branches[branch];
         format!("({}, {})", self.terminal_name(ends.plus), self.terminal_name(ends.minus))
     }
@@ -146,7 +146,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// `E0414` for every contribution, to a branch that has a potential contribution, whose
     /// enclosing conditions read a probe (§11 rule 3). Run after `decide_branch_kinds`; a branch
     /// of kind `Flow` has no potential contribution, so a probe may select between its flows.
-    pub(in crate::elab) fn check_selector_rule(&mut self, scope: &Scope) {
+    pub(in crate::elab) fn check_selector_rule(&mut self, scope: &ElaboratorScope) {
         for record in &scope.analog.contributions {
             if scope.analog.branches[record.branch as usize].kind == BranchKind::Flow {
                 continue;
@@ -162,7 +162,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// What the lowered condition `condition` reads: a probe, a branch flow, a derivative or a
     /// `limit` value through any operator, through the initializer of a local it names, and
     /// through the arguments of a call.
-    fn selector_reads(&self, scope: &Scope, condition: LoweredExpr) -> SelectorReads {
+    fn selector_reads(&self, scope: &ElaboratorScope, condition: LoweredExpr) -> SelectorReads {
         let mut reads = SelectorReads::default();
         let mut seen: HashSet<LoweredExpr> = HashSet::new();
         let mut open = vec![condition];
@@ -210,7 +210,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// The conjunction of the conditions of the arms `scope` sits in, lowered standalone (no local
     /// in reach, §14 rule 9); `Some(None)` when nothing encloses the code, `None` after a diagnostic
     /// (`P0001` for an `if let` arm).
-    pub(super) fn standalone_guard(&mut self, scope: &Scope, span: Span, what: &str) -> Option<Option<LoweredExpr>> {
+    pub(super) fn standalone_guard(&mut self, scope: &ElaboratorScope, span: Span, what: &str) -> Option<Option<LoweredExpr>> {
         if scope.analog.guards.is_empty() {
             return Some(None);
         }

@@ -10,7 +10,7 @@ use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId,
 use crate::types::generics::bounds::BoundCheck;
 use super::ExpressionTyping;
 use crate::types::generics::inference::Inference;
-use crate::types::{Callee, GenericValue, Instantiation, Method, Substitution, CheckedType};
+use crate::types::{Callee, GenericValue, Instantiation, CalleeMethod, Substitution, CheckedType};
 
 impl ExpressionTyping<'_, '_> {
     /// The type of the `self` parameter `param` of the function `function`: the type of its `impl`, or
@@ -153,9 +153,9 @@ impl ExpressionTyping<'_, '_> {
     /// arguments inferred (an `Fn` bound admits a closure, a function's name or a closure variable); the call records the row
     /// the elaborator lowers. An iterator a row yields has the reversibility H.7 rule 3 gives it, which `Iterator<T>` does
     /// not write. `None` after a refusal.
-    pub(in crate::types) fn intrinsic_method_call(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, recv_ty: &CheckedType, function: DeclarationId, row: Method, args: &[BodyArgument]) -> Option<CheckedType> {
+    pub(in crate::types) fn intrinsic_method_call(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, recv_ty: &CheckedType, function: DeclarationId, row: CalleeMethod, args: &[BodyArgument]) -> Option<CheckedType> {
         // H.7 rule 3: `rev` is no method of an iterator that cannot run backwards
-        if row == Method::IteratorRev && matches!(recv_ty, CheckedType::Iterator { reversible: false, .. }) {
+        if row == CalleeMethod::IteratorRev && matches!(recv_ty, CheckedType::Iterator { reversible: false, .. }) {
             let node = self.state.design.expression_node(expr).clone();
             let file = self.file_of_expression(expr);
             return self.method_not_found(&node, recv_ty, file);

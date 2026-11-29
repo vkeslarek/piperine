@@ -56,7 +56,7 @@ impl CalleeLinks {
                 BodyExpressionKind::Call { callee, class: piperine_lang::pom::CallClass::Probe, .. } => {
                     let BodyExpressionKind::Path(path) = &design.expression_node(*callee).kind else { panic!("a probe through a path") };
                     let res = design.path_node(*path).segments.last().map(|s| s.resolution);
-                    assert!(matches!(res, Some(piperine_lang::pom::Resolution::Declaration(_) | piperine_lang::pom::Resolution::Builtin(_))), "{text}");
+                    assert!(matches!(res, Some(piperine_lang::pom::PomResolution::Declaration(_) | piperine_lang::pom::PomResolution::Builtin(_))), "{text}");
                 }
                 // `Some(x)` is linked as a probe is, by its own path, to the variant of `std/option.msl`
                 BodyExpressionKind::Call { callee, .. } if matches!(&design.expression_node(*callee).kind, BodyExpressionKind::Path(path) if design.path_node(*path).segments.last().is_some_and(|s| design.language_items().names(s.resolution, piperine_lang::pom::LanguageItem::OptionSome))) => {}
@@ -281,8 +281,8 @@ fn min_max_clamp_and_floor_are_typed() {
     assert_eq!([at("168"), at("256"), at("255"), at("31")], [Some(CheckedType::UnsignedInteger(8)), Some(CheckedType::Integer(16)), Some(CheckedType::Integer(16)), Some(CheckedType::UnsignedInteger(12))]);
     let calls: Vec<_> = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. })).collect();
     let rows: Vec<_> = calls.iter().map(|e| types.method(*e)).collect();
-    use piperine_lang::types::Method;
-    assert_eq!(rows, [Some(Method::Min), Some(Method::Clamp), Some(Method::Max), Some(Method::Floor), Some(Method::Min), Some(Method::Clamp)]);
+    use piperine_lang::types::CalleeMethod;
+    assert_eq!(rows, [Some(CalleeMethod::Min), Some(CalleeMethod::Clamp), Some(CalleeMethod::Max), Some(CalleeMethod::Floor), Some(CalleeMethod::Min), Some(CalleeMethod::Clamp)]);
 
     // `floor` is a row of `f64` only; an argument of another type is a mismatch.
     let (src, d) = CheckedSource::body_diagnostics("", "let d: u8 = 2; let a = d.floor();");
@@ -339,8 +339,8 @@ fn every_accepted_call_has_a_callee() {
 fn every_integer_method_row_types_with_its_signature() {
     // CAT-02 AC 1 (Appendix H.1): 13 rows on `UInt<N>` and `Int<N>`; `pow` takes a `u32`;
     // `checked_*` give `Option<Self>`; every other row gives `Self`.
-    use piperine_lang::types::Method::*;
-    type Row = (&'static str, piperine_lang::types::Method, fn(CheckedType) -> CheckedType);
+    use piperine_lang::types::CalleeMethod::*;
+    type Row = (&'static str, piperine_lang::types::CalleeMethod, fn(CheckedType) -> CheckedType);
     let same: fn(CheckedType) -> CheckedType = |t| t;
     let option: fn(CheckedType) -> CheckedType = |t| CheckedType::Option(Box::new(t));
     let rows: [Row; 13] = [

@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use piperine_interp::Interpreter;
 use piperine_ir::{BranchKind, Ir};
-use piperine_lang::elab::{Elaborator, Overrides};
+use piperine_lang::elab::{Elaborator, StructuralOverrides};
 use piperine_lang::types::Types;
 use piperine_lang::pom::{Design, DesignDiagnostic, Reflect};
 use piperine_solver::prelude::{BranchIdentifier, CircuitInstance, NodeIdentifier, ParamValue};
@@ -54,12 +54,12 @@ impl Bench {
     /// backend transpiles the design and builds it with `rustc` into a cache directory of this
     /// bench's own, unless `PIPERINE_CACHE_DIR` names one; a failure names its stage.
     pub fn load_file_on(fixture: &str, path: impl Into<PathBuf>, backend: Backend) -> Bench {
-        Self::load_file_with_on(fixture, path, backend, &Overrides::none())
+        Self::load_file_with_on(fixture, path, backend, &StructuralOverrides::none())
     }
 
     /// [`load_file_on`](Self::load_file_on) with the before-run bindings `overrides` (`<instance>.<param>`)
     /// handed to the elaborator, so a binding of a structural param selects its body variant.
-    pub fn load_file_with_on(fixture: &str, path: impl Into<PathBuf>, backend: Backend, overrides: &Overrides) -> Bench {
+    pub fn load_file_with_on(fixture: &str, path: impl Into<PathBuf>, backend: Backend, overrides: &StructuralOverrides) -> Bench {
         let design = Design::builder().root_file(path).build();
         if !design.diagnostics().is_empty() {
             Self::fail(fixture, "parse", design.diagnostics());

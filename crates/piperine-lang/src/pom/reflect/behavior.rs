@@ -1,7 +1,7 @@
 //! Handles over behavior blocks and reactions.
 
 use crate::pom::BodyWalk;
-use super::{Block, Commit, Contribution, Declaration, ReflectedExpression, Generation, Module, Path, Reflect};
+use super::{ReflectedBlock, ReflectedCommit, ReflectedContribution, Declaration, ReflectedExpression, Generation, ReflectedModule, ReflectedPath, Reflect};
 use crate::pom::body::{BehaviorKind, BodyStatementKind};
 use crate::pom::decl::{
     BehaviorData, DeclarationKind, ReactionData,
@@ -35,12 +35,12 @@ impl<'d> Behavior<'d> {
 
     /// The module this block belongs to: the one its target names, when that
     /// module is declared in the same file and is not `extern`.
-    pub fn module(self) -> Option<Module<'d>> {
+    pub fn module(self) -> Option<ReflectedModule<'d>> {
         self.data().module.and_then(|m| Declaration::new(self.declaration.design(), m).as_module())
     }
 
     /// The target path as written, generic arguments included.
-    pub fn target(self) -> Path<'d> {
+    pub fn target(self) -> ReflectedPath<'d> {
         self.declaration.design().path(self.data().target)
     }
 
@@ -50,18 +50,18 @@ impl<'d> Behavior<'d> {
     }
 
     /// Every contribution of an `analog` block at any depth, in source order.
-    pub fn contributions(self) -> Vec<Contribution<'d>> {
+    pub fn contributions(self) -> Vec<ReflectedContribution<'d>> {
         let design = self.declaration.design();
         BodyWalk::new(design).nested_statements(&self.data().body)
             .into_iter()
             .filter(|s| matches!(design.statement_node(*s).kind, BodyStatementKind::Contribution { .. }))
-            .map(|s| Contribution::new(design, s))
+            .map(|s| ReflectedContribution::new(design, s))
             .collect()
     }
 
     /// The reactions of a `digital` block in source order, including those
     /// inside generation.
-    pub fn reactions(self) -> Vec<Reaction<'d>> {
+    pub fn reactions(self) -> Vec<ReflectedReaction<'d>> {
         let mut out = Vec::new();
         self.declaration.deep_items(&mut out);
         out.into_iter().filter_map(|d| d.as_reaction()).collect()
@@ -76,12 +76,12 @@ impl<'d> Behavior<'d> {
 
 /// `on event { .. }`
 #[derive(Clone, Copy)]
-pub struct Reaction<'d> {
+pub struct ReflectedReaction<'d> {
     declaration: Declaration<'d>,
 }
 
 
-impl<'d> Reaction<'d> {
+impl<'d> ReflectedReaction<'d> {
     fn data(self) -> &'d ReactionData {
         match self.declaration.kind() {
             DeclarationKind::Reaction(r) => r,
@@ -94,17 +94,17 @@ impl<'d> Reaction<'d> {
     }
 
     /// The body block; the raw block is [`Block::node`].
-    pub fn body(self) -> Block<'d> {
-        Block::new(self.declaration.design(), &self.data().body)
+    pub fn body(self) -> ReflectedBlock<'d> {
+        ReflectedBlock::new(self.declaration.design(), &self.data().body)
     }
 
     /// Every commit of the body at any depth, in source order.
-    pub fn commits(self) -> Vec<Commit<'d>> {
+    pub fn commits(self) -> Vec<ReflectedCommit<'d>> {
         let design = self.declaration.design();
         BodyWalk::new(design).nested_statements(&self.data().body.statements)
             .into_iter()
             .filter(|s| matches!(design.statement_node(*s).kind, BodyStatementKind::Commit { .. }))
-            .map(|s| Commit::new(design, s))
+            .map(|s| ReflectedCommit::new(design, s))
             .collect()
     }
 }
@@ -131,21 +131,21 @@ impl std::fmt::Debug for Behavior<'_> {
 }
 
 
-impl<'d> Reflect<'d> for Reaction<'d> {
+impl<'d> Reflect<'d> for ReflectedReaction<'d> {
     fn declaration(self) -> Declaration<'d> {
         self.declaration
     }
 }
 
 
-impl PartialEq for Reaction<'_> {
+impl PartialEq for ReflectedReaction<'_> {
     fn eq(&self, other: &Self) -> bool {
         self.declaration == other.declaration
     }
 }
 
 
-impl std::fmt::Debug for Reaction<'_> {
+impl std::fmt::Debug for ReflectedReaction<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "Reaction({:?})", self.declaration.id())
     }
@@ -156,7 +156,7 @@ impl<'d> Declaration<'d> {
         matches!(self.kind(), DeclarationKind::Behavior(_)).then_some(Behavior { declaration: self })
     }
 
-    pub fn as_reaction(self) -> Option<Reaction<'d>> {
-        matches!(self.kind(), DeclarationKind::Reaction(_)).then_some(Reaction { declaration: self })
+    pub fn as_reaction(self) -> Option<ReflectedReaction<'d>> {
+        matches!(self.kind(), DeclarationKind::Reaction(_)).then_some(ReflectedReaction { declaration: self })
     }
 }

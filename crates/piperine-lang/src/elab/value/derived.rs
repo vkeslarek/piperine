@@ -12,7 +12,7 @@ use super::ValueLowering;
 use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
 use super::compound::Pair;
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::refusal::forms::GenericsForm;
 use crate::pom::{BinOp, BodyExpressionId};
 
@@ -49,7 +49,7 @@ struct OptionOperands {
 
 impl ValueLowering<'_, '_, '_> {
     /// `lhs op rhs` over two `Option`s with a comparison operator. `None` after a diagnostic.
-    pub(super) fn lower_option_comparison(&mut self, scope: &mut Scope, op: BinOp, lhs: BodyExpressionId, rhs: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_option_comparison(&mut self, scope: &mut ElaboratorScope, op: BinOp, lhs: BodyExpressionId, rhs: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let (left, right) = (self.lower_option(scope, lhs)?, self.lower_option(scope, rhs)?);
         let span = self.state.design.expression_node(lhs).span;
         let mut stmts = Vec::new();
@@ -73,7 +73,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// Binds the halves of both operands to locals, the binding statements added to `stmts`.
-    fn hold_operands(&mut self, scope: &mut Scope, stmts: &mut Vec<LoweredStmt>, left: Pair, right: Pair, origin: IrOrigin) -> OptionOperands {
+    fn hold_operands(&mut self, scope: &mut ElaboratorScope, stmts: &mut Vec<LoweredStmt>, left: Pair, right: Pair, origin: IrOrigin) -> OptionOperands {
         let payload = self.type_of(left.value);
         let mut hold = |this: &mut Self, value: LoweredExpr| {
             let local = scope.values.locals.len() as u32;

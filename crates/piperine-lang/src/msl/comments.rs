@@ -14,7 +14,7 @@ use std::cell::RefCell;
 
 use super::ast::File;
 use super::lexer::{Lexer, Punctuation, Token};
-use super::print::{Close, Hooks, Printer, Shape};
+use super::print::{Close, Hooks, SyntaxPrinter, SyntaxShape};
 use super::span::Span;
 
 /// One plain comment of a source text.
@@ -129,24 +129,24 @@ impl Attached {
 /// container, the members and statements among them, and every container
 /// with its children.
 #[derive(Default)]
-struct Layout {
+struct CommentLayout {
     kids: RefCell<Vec<Span>>,
     members: RefCell<Vec<Span>>,
     containers: RefCell<Vec<(Close, Vec<Span>)>>,
 }
 
-impl Hooks for Layout {
+impl Hooks for CommentLayout {
     fn verbatim(&self, extent: Span) -> Option<String> {
         self.members.borrow_mut().push(extent);
         None
     }
 
-    fn around(&self, extent: Span, text: String, _: Option<Span>, _: Shape) -> String {
+    fn around(&self, extent: Span, text: String, _: Option<Span>, _: SyntaxShape) -> String {
         self.kids.borrow_mut().push(extent);
         text
     }
 
-    fn inside(&self, close: Close, kids: &[Span], _: Shape) -> Vec<String> {
+    fn inside(&self, close: Close, kids: &[Span], _: SyntaxShape) -> Vec<String> {
         self.containers.borrow_mut().push((close, kids.to_vec()));
         Vec::new()
     }
@@ -161,8 +161,8 @@ impl Comments {
     /// anchor reaches makes the innermost member or statement holding it
     /// `Verbatim`, and every comment inside a verbatim node is that node's.
     pub fn attach(&self, file: &File, src: &str) -> Attached {
-        let layout = Layout::default();
-        Printer::new(&layout).file(file);
+        let layout = CommentLayout::default();
+        SyntaxPrinter::new(&layout).file(file);
         let (tokens, _, _) = Lexer::tokenize_with_comments(src);
         let mut attached = Attached { anchors: Vec::new(), verbatim: Vec::new(), tokens, len: src.len() };
         let kids = layout.kids.into_inner();

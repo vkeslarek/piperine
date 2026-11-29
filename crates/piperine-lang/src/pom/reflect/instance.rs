@@ -1,10 +1,10 @@
 //! The placement view over a call expression classified as an instance.
 
-use super::{Declaration, ReflectedExpression, FieldBinding, Module, Port, Reflect};
+use super::{Declaration, ReflectedExpression, FieldBinding, ReflectedModule, ReflectedPort, Reflect};
 use crate::pom::body::{BodyExpressionKind, BodyFieldInitializer};
 use crate::pom::decl::DeclarationKind;
 use crate::pom::design::Design;
-use crate::pom::resolution::{CallClass, Resolution};
+use crate::pom::resolution::{CallClass, PomResolution};
 use crate::pom::ids::BodyExpressionId;
 
 
@@ -12,15 +12,15 @@ use crate::pom::ids::BodyExpressionId;
 /// A placement: a view over a call expression classified as an instance. It
 /// is not a declaration and not a node of its own.
 #[derive(Clone, Copy)]
-pub struct Instance<'d> {
+pub struct ReflectedInstance<'d> {
     design: &'d Design,
     expression: BodyExpressionId,
 }
 
 
-impl<'d> Instance<'d> {
+impl<'d> ReflectedInstance<'d> {
     pub(crate) fn new(design: &'d Design, expr: BodyExpressionId) -> Self {
-        Instance { design, expression: expr }
+        ReflectedInstance { design, expression: expr }
     }
 
     /// The call parts: callee, connections, param block, class.
@@ -55,7 +55,7 @@ impl<'d> Instance<'d> {
     }
 
     /// The module placed, when a declaration names it.
-    pub fn module(self) -> Option<Module<'d>> {
+    pub fn module(self) -> Option<ReflectedModule<'d>> {
         match self.call().3 {
             CallClass::Instance { module: Some(m), .. } => Declaration::new(self.design, m).as_module(),
             _ => None,
@@ -99,13 +99,13 @@ impl<'d> Instance<'d> {
     /// The argument written for `port`: the connection named after it, else
     /// the unnamed one at its position. None when the instance's module is
     /// unknown, is not the port's module, or no argument is written there.
-    pub fn connection(self, port: Port<'d>) -> Option<ReflectedExpression<'d>> {
+    pub fn connection(self, port: ReflectedPort<'d>) -> Option<ReflectedExpression<'d>> {
         let module = self.module()?;
         if port.declared_in()? != module.declaration() {
             return None;
         }
         let args = self.call().1;
-        let named = args.iter().find(|a| a.resolution == Resolution::Declaration(port.declaration().id()));
+        let named = args.iter().find(|a| a.resolution == PomResolution::Declaration(port.declaration().id()));
         let arg = named.or_else(|| args.get(port.index()).filter(|a| a.name.is_none()))?;
         Some(self.design.expression(arg.value))
     }
@@ -117,21 +117,21 @@ impl<'d> Instance<'d> {
 
     /// The core module this call places (`cross(x)`, `ddt(x)`): the `extern "intrinsic"` module of `std` its callee names,
     /// whose body the simulator provides. None for a module of the design and for a call the classifier could not place.
-    pub fn core_module(self) -> Option<Module<'d>> {
-        let Resolution::Declaration(declaration) = self.callee().resolution() else { return None };
+    pub fn core_module(self) -> Option<ReflectedModule<'d>> {
+        let PomResolution::Declaration(declaration) = self.callee().resolution() else { return None };
         Declaration::new(self.design, declaration).as_module().filter(|module| module.is_intrinsic())
     }
 }
 
 
-impl<'d> PartialEq for Instance<'d> {
+impl<'d> PartialEq for ReflectedInstance<'d> {
     fn eq(&self, other: &Self) -> bool {
         std::ptr::eq(self.design, other.design) && self.expression == other.expression
     }
 }
 
 
-impl std::fmt::Debug for Instance<'_> {
+impl std::fmt::Debug for ReflectedInstance<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "Instance({:?})", self.expression)
     }

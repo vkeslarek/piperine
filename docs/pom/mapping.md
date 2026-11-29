@@ -15,34 +15,34 @@ tree one level at a time.
 | --- | --- | --- | --- | --- |
 | `crate` | a package of the build: the root crate, a named dependency, or `std` | `CrateData` in `Design::crates`, linked from `SourceFileData::krate`, with `DependencyData` edges | `Crate` | `design.krate(name)`, `design.crates()`, `Crate::dependencies`, `Crate::dependency(name)`, `Reflect::krate` |
 | `item` | one top-level item of a file | `DeclarationKind` under the file's `NamespaceData` | `Declaration` | `design.root().children()` |
-| `nature_decl` | `pub nature Electrical<..> { .. }` | `NatureData`, with `QuantityData` children | `Nature` | `design.nature("Electrical")` |
-| `nature_field` | `potential: Voltage { access: v, .. }`, `value: T` | `NatureFieldNode` (`Quantity`, `Value`) | `Quantity` | `Nature::quantities`, `value_type` |
-| `struct_field` | `pub in name: Type` in a struct | `FieldData` | `Field` | `Struct::fields`, `Field::dir` |
-| `impl_block` | `impl<..> Trait for Type { .. }` | `ImplData` | `Impl` | `Nature::impls`, `Impl::trait_path`, `self_ty` |
-| `impl_item` | `pub fn ..` or `pub const ..` inside an `impl` | `FnData`, `ConstData` (children of the impl) | `Function`, `Const` | `Impl::items` |
-| `fn_decl` | `const? extern "C"? fn name<..>(..) -> T where c { .. }` | `FnData` | `Function` | `design.functions()`, `Function::params`, `ret`, `body` |
-| `fn_param` | `self`, `name: Type` or the named variadic `..name: Type` | `FnParamData` | `FnParam` | `Function::params`, `FnParam::is_self` |
+| `nature_decl` | `pub nature Electrical<..> { .. }` | `DeclaredNatureData`, with `QuantityData` children | `ReflectedNature` | `design.nature("Electrical")` |
+| `nature_field` | `potential: Voltage { access: v, .. }`, `value: T` | `NatureFieldNode` (`ReflectedQuantity`, `Value`) | `ReflectedQuantity` | `ReflectedNature::quantities`, `value_type` |
+| `struct_field` | `pub in name: Type` in a struct | `FieldData` | `ReflectedField` | `Struct::fields`, `ReflectedField::dir` |
+| `impl_block` | `impl<..> Trait for Type { .. }` | `ImplData` | `Impl` | `ReflectedNature::impls`, `Impl::trait_path`, `self_ty` |
+| `impl_item` | `pub fn ..` or `pub const ..` inside an `impl` | `FnData`, `ConstData` (children of the impl) | `ReflectedFunction`, `Const` | `Impl::items` |
+| `fn_decl` | `const? extern "C"? fn name<..>(..) -> T where c { .. }` | `FnData` | `ReflectedFunction` | `design.functions()`, `ReflectedFunction::params`, `ret`, `body` |
+| `fn_param` | `self`, `name: Type` or the named variadic `..name: Type` | `FnParamData` | `ReflectedFnParam` | `ReflectedFunction::params`, `ReflectedFnParam::is_self` |
 | `call` | `f(a, name: b)` | `BodyExpressionKind::Call` with `CallClass::Function` | `ReflectedExpression` | `ReflectedExpression::kind` |
-| `argument` | `a`, `name: b` or the forwarded `..name` | `BodyArgument` (`name`, `forward`) | `Argument` | `Argument::name`, `ReflectedExpression::args` |
+| `argument` | `a`, `name: b` or the forwarded `..name` | `BodyArgument` (`name`, `forward`) | `ReflectedArgument` | `ReflectedArgument::name`, `ReflectedExpression::args` |
 | `method_call` | `recv.m::<G>(a)` | `BodyExpressionKind::MethodCall` | `ReflectedExpression` | `ReflectedExpression::kind` (`res` holds the member) |
-| `instance` | `Callee(a, b) { p: v }` | `BodyExpressionKind::Call` with `CallClass::Instance` | `Instance` | `Module::instances`, `Module::instance(name)` |
-| `callee` | the called path, call or `(expr)` | `BodyExpressionKind::Call::callee` | `Instance` | `Instance::callee` |
-| `template` | `Path { f: v }` naming a module | `BodyExpressionKind::Struct` with `StructClass::Template` | `ReflectedExpression` | `Instance::via`, `Instance::via_template` |
-| `module_decl` | `pub extern "abi"? module M<..>(ports) -> T where c { .. }` | `ModuleData` | `Module` | `design.module("M")` |
-| `port` | `in a: Bit = false` | `PortData` | `Port` | `Module::ports`, `Module::port(name)` |
-| `dir` | `in` / `out` | `Direction` | `Port`, `Field` | `Port::direction` |
-| `sigtype` | `flip Bit`, `[Bit; 4]` | `TypeKind` (`Path`, `Array`, `Flip`) | `Type` | `Port::ty`, `Signal::ty`, `Signal::nature` |
-| `module_item` | a param, signal, `let`, definition or generation in a body | `DeclarationKind` under the `ModuleData` | `Declaration` | `Module::items` |
-| `param` | `r: f64 = 1k where r > 0.0;` | `ParamData` | `Param` | `Module::params`, `Module::param(name)` |
-| `signal_decl` | `signal s: Bit = false;` | `SignalData` | `Signal` | `Module::signals`, `Module::signal(name)` |
-| `behavior_block` | `analog for M { .. }`, `digital for M { .. }` | `BehaviorData` | `Behavior` | `Module::behaviors`, `analog_blocks`, `digital_blocks` |
+| `instance` | `Callee(a, b) { p: v }` | `BodyExpressionKind::Call` with `CallClass::Instance` | `ReflectedInstance` | `ReflectedModule::instances`, `ReflectedModule::instance(name)` |
+| `callee` | the called path, call or `(expr)` | `BodyExpressionKind::Call::callee` | `ReflectedInstance` | `ReflectedInstance::callee` |
+| `template` | `Path { f: v }` naming a module | `BodyExpressionKind::Struct` with `StructClass::Template` | `ReflectedExpression` | `ReflectedInstance::via`, `ReflectedInstance::via_template` |
+| `module_decl` | `pub extern "abi"? module M<..>(ports) -> T where c { .. }` | `ModuleData` | `ReflectedModule` | `design.module("M")` |
+| `port` | `in a: Bit = false` | `PortData` | `ReflectedPort` | `ReflectedModule::ports`, `ReflectedModule::port(name)` |
+| `dir` | `in` / `out` | `Direction` | `ReflectedPort`, `ReflectedField` | `ReflectedPort::direction` |
+| `sigtype` | `flip Bit`, `[Bit; 4]` | `BodyTypeKind` (`ReflectedPath`, `Array`, `Flip`) | `ReflectedType` | `ReflectedPort::ty`, `Signal::ty`, `Signal::nature` |
+| `module_item` | a param, signal, `let`, definition or generation in a body | `DeclarationKind` under the `ModuleData` | `Declaration` | `ReflectedModule::items` |
+| `param` | `r: f64 = 1k where r > 0.0;` | `ParamData` | `ReflectedParam` | `ReflectedModule::params`, `ReflectedModule::param(name)` |
+| `signal_decl` | `signal s: Bit = false;` | `SignalData` | `Signal` | `ReflectedModule::signals`, `ReflectedModule::signal(name)` |
+| `behavior_block` | `analog for M { .. }`, `digital for M { .. }` | `BehaviorData` | `Behavior` | `ReflectedModule::behaviors`, `analog_blocks`, `digital_blocks` |
 | `names` | the `<N, M>` of `analog<N, M> for ..` | `BehaviorData::names` | `Behavior` | `Behavior::names` |
-| `digital_item` | a reaction or a generation in a `digital` block | `ReactionData`, `GenerationData` | `Reaction`, `Generation` | `Behavior::reactions`, `Behavior::generations` |
-| `gen<X>` | `for pat in e { .. }`, `if c { .. } else ..` over items | `GenerationData` | `Generation` | `Module::generations`, `Generation::arms` |
-| `reaction` | `on event { .. }` | `ReactionData` | `Reaction` | `Behavior::reactions` |
-| `contribution` | `i(p, n) +> expr;` | `BodyStatementKind::Contribution` | `Contribution` | `Behavior::contributions` |
-| `commit` | `q <- v after d;` | `BodyStatementKind::Commit` | `Commit` | `Reaction::commits` |
-| `place` | `s`, `s[i]`, `s.f` as the target of `=` or `<-`; a parenthesized place is `E0900` (B.3.2 note 4) | `BodyExpressionKind` (`Path`, `Index`, `Field`) | `ReflectedExpression` | `Definition::place`, `Commit::place` |
+| `digital_item` | a reaction or a generation in a `digital` block | `ReactionData`, `GenerationData` | `ReflectedReaction`, `Generation` | `Behavior::reactions`, `Behavior::generations` |
+| `gen<X>` | `for pat in e { .. }`, `if c { .. } else ..` over items | `GenerationData` | `Generation` | `ReflectedModule::generations`, `Generation::arms` |
+| `reaction` | `on event { .. }` | `ReactionData` | `ReflectedReaction` | `Behavior::reactions` |
+| `contribution` | `i(p, n) +> expr;` | `BodyStatementKind::Contribution` | `ReflectedContribution` | `Behavior::contributions` |
+| `commit` | `q <- v after d;` | `BodyStatementKind::Commit` | `ReflectedCommit` | `ReflectedReaction::commits` |
+| `place` | `s`, `s[i]`, `s.f` as the target of `=` or `<-`; a parenthesized place is `E0900` (B.3.2 note 4) | `BodyExpressionKind` (`ReflectedPath`, `PomIndex`, `ReflectedField`) | `ReflectedExpression` | `Definition::place`, `ReflectedCommit::place` |
 | `attr_derivative` | `#[derivative(f, g)]` | `AttributeNode` | `ReflectedAttribute` | `Reflect::attr("derivative")`, `ReflectedAttribute::paths` |
 | `attr_derive` | `#[derive(Repr)]` | `AttributeNode` | `ReflectedAttribute` | `Reflect::attr("derive")`, `ReflectedAttribute::paths` |
 | `attr_link` | `#[link("x.osdi", model = "m")]` | `AttributeNode` | `ReflectedAttribute` | `Reflect::attr("link")`, `ReflectedAttribute::positional`, `ReflectedAttribute::named` |
@@ -123,17 +123,17 @@ The specification's B.1.2 no longer lists the contextual keyword `resolve`, the 
 | `use` | `use a::{b, c as d, e::*};` | `UseData` (the tree and its `Import` leaves) | `Use` | `Use::tree`, `Use::imports` |
 | `const` | `const K: T = v;` | `ConstData` | `Const` | `Declaration::as_const` |
 | `struct` | `struct S<..> { f: T }` | `StructData`, `FieldData` children | `Struct` | `design.structs()`, `Struct::fields`, `is_bundle` |
-| `enum` | `enum E { A = 1, B(T), C { f: T } }` | `EnumData`, `VariantData` children | `Enum` | `Declaration::as_enum`, `Enum::variants` |
-| `trait` | `trait T: Super { fn f(self); }` | `TraitData` | `Trait` | `Declaration::as_trait`, `Trait::items` |
-| generic parameter | `<T: Bound = D>`, `<const N: u32 = 4>` | `GenericParamData` | `GenericParam` | `Function::generics`, `Module::generics`, ... |
-| body `let` | `let pat = expr;` in a module body | `LetData` with `BindingData` children | `Let`, `Binding` | `Module::lets`, `Module::named(name)` |
-| block `let` | `let pat: T = e else { .. };` | `BodyStatementKind::Let` with `BindingData` declarations | `ReflectedStatement`, `Binding` | `ReflectedStatement::kind` |
+| `enum` | `enum E { A = 1, B(T), C { f: T } }` | `EnumData`, `DeclaredVariantData` children | `Enum` | `Declaration::as_enum`, `Enum::variants` |
+| `trait` | `trait T: Super { fn f(self); }` | `TraitData` | `ReflectedTrait` | `Declaration::as_trait`, `ReflectedTrait::items` |
+| generic parameter | `<T: Bound = D>`, `<const N: u32 = 4>` | `GenericParamData` | `ReflectedGenericParam` | `ReflectedFunction::generics`, `ReflectedModule::generics`, ... |
+| body `let` | `let pat = expr;` in a module body | `LetData` with `BindingData` children | `Let`, `ReflectedBinding` | `ReflectedModule::lets`, `ReflectedModule::named(name)` |
+| block `let` | `let pat: T = e else { .. };` | `BodyStatementKind::Let` with `BindingData` declarations | `ReflectedStatement`, `ReflectedBinding` | `ReflectedStatement::kind` |
 | expression | every other expression | `BodyExpressionKind` | `ReflectedExpression` | `ReflectedExpression::kind`, `ReflectedExpression::text`, `ReflectedExpression::as_path`, `ReflectedExpression::target` |
 | pattern | `(a, b)`, `S { x, .. }`, `a \| b` | `BodyPatternKind` | `ReflectedPattern` | `Let::pattern` |
-| type | `[T; N]`, `(A, B)`, `flip T` | `TypeKind` | `Type` | `Port::ty`, `Field::ty` |
-| path | `a::b<T>::c` | `PathNode` with `PathSegment`s | `Path` | `Path::segments`, `Path::target` (the declaration it names) |
-| doc comment | `/// text`, `//! text` | `Doc` in `Meta` (`inner`, `file`) | `Reflect` | `Reflect::docs` |
-| attribute | `#[a(b)]` | `AttributeNode` in `Meta` | `ReflectedAttribute` | `Reflect::attrs`, `Reflect::attr(name)` |
+| type | `[T; N]`, `(A, B)`, `flip T` | `BodyTypeKind` | `ReflectedType` | `ReflectedPort::ty`, `ReflectedField::ty` |
+| path | `a::b<T>::c` | `PathNode` with `PathSegment`s | `ReflectedPath` | `ReflectedPath::segments`, `ReflectedPath::target` (the declaration it names) |
+| doc comment | `/// text`, `//! text` | `MetaDoc` in `PomMeta` (`inner`, `file`) | `Reflect` | `Reflect::docs` |
+| attribute | `#[a(b)]` | `AttributeNode` in `PomMeta` | `ReflectedAttribute` | `Reflect::attrs`, `Reflect::attr(name)` |
 | malformed item or expression | any text the parser rejected | `DeclarationKind::Error`, `BodyExpressionKind::Error` | `Declaration`, `ReflectedExpression` | `Declaration::kind` |
 
 ## Worked examples

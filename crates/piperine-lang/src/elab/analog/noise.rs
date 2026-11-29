@@ -13,14 +13,14 @@
 use super::AnalogLowering;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, NoiseSource, IrOrigin, ValueType};
 
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::refusal::forms::AnalogForm;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, LanguageItem, Resolution};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution};
 
 impl AnalogLowering<'_, '_, '_> {
     /// A `noise` call read as a value: `Expr::Noise(k)`. The source is made the first time the call
     /// is read in the frame; `None` after a diagnostic.
-    pub(super) fn lower_noise(&mut self, scope: &mut Scope, call: BodyExpressionId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_noise(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
         if let Some(source) = self.state.structure.frames[scope.values.frame].noise_sources.get(&call).copied() {
             return Some(self.emit(Expression::Noise(source), ValueType::F64, origin));
         }
@@ -45,14 +45,14 @@ impl AnalogLowering<'_, '_, '_> {
     /// The group name `arg` of a `noise` call stands for: `Some(None)` for one left out or `None`,
     /// `Some(Some(text))` for a literal (through `Some(..)`, parentheses, a `const` or a hoisted
     /// module's input the caller gave one), `None` after a diagnostic.
-    fn noise_group(&mut self, scope: &mut Scope, arg: Option<BodyExpressionId>) -> Option<Option<String>> {
+    fn noise_group(&mut self, scope: &mut ElaboratorScope, arg: Option<BodyExpressionId>) -> Option<Option<String>> {
         let Some(arg) = arg else { return Some(None) };
         let node = self.state.design.expression_node(arg).clone();
         match &node.kind {
             BodyExpressionKind::Parenthesized(inner) => return self.noise_group(scope, Some(*inner)),
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
                 Some(resolution) if self.state.design.language_items().names(resolution, LanguageItem::OptionNone) => return Some(None),
-                Some(Resolution::Declaration(decl)) => match self.structure().input_of(scope, decl) {
+                Some(PomResolution::Declaration(decl)) => match self.structure().input_of(scope, decl) {
                     Some(None) => return Some(None),
                     Some(Some(given)) => return self.structure().in_caller(scope, |this, scope| this.analog().noise_group(scope, Some(given))),
                     None => {}

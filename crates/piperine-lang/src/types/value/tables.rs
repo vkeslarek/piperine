@@ -4,10 +4,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::pom::{DeclarationId, BodyExpressionId};
 
-use crate::types::check::Context;
+use crate::types::check::TypeCheckContext;
 use crate::types::CheckedType;
 use super::assign::{Places, Write};
-use super::flow::{Assigned, ExitFrame, Flow};
+use super::flow::{Assigned, ExitFrame, ValueFlow};
 use super::class::FunctionClass;
 use super::closures::ClosureInfo;
 
@@ -16,7 +16,7 @@ pub(in crate::types) struct ValueTables {
     /// The declaration being checked: a module, a function or a constant.
     pub(super) owner: Option<DeclarationId>,
     /// Where the expression being checked is written.
-    pub(super) context: Context,
+    pub(super) context: TypeCheckContext,
     /// Set while the `where` of a `fn` is checked: its parameters are not in scope (§3 rule 8).
     pub(super) fn_where: bool,
     /// The one expression that may be an `Event`: an event position hands it down just before it
@@ -37,7 +37,7 @@ pub(in crate::types) struct ValueTables {
     /// The locals declared without a value (`let x;`, §1.7.5).
     pub(super) deferred: BTreeSet<DeclarationId>,
     /// The control state of the body being checked.
-    pub(super) flow: Flow,
+    pub(super) flow: ValueFlow,
     /// The captures and the function class of each closure typed so far.
     pub(super) closures: BTreeMap<BodyExpressionId, ClosureInfo>,
     /// The closure each local is bound to by `let` (the local's value is that closure).
@@ -62,7 +62,7 @@ impl Default for ValueTables {
     fn default() -> Self {
         ValueTables {
             owner: None,
-            context: Context::Module,
+            context: TypeCheckContext::Module,
             fn_where: false,
             event_slot: None,
             in_guard: false,
@@ -71,7 +71,7 @@ impl Default for ValueTables {
             places: Places::default(),
             open_literals: BTreeMap::new(),
             deferred: BTreeSet::new(),
-            flow: Flow::default(),
+            flow: ValueFlow::default(),
             closures: BTreeMap::new(),
             closure_locals: BTreeMap::new(),
             pending_closures: BTreeMap::new(),
@@ -89,7 +89,7 @@ pub(in crate::types) struct SavedValues {
     /// The declaration that was being checked.
     owner: Option<DeclarationId>,
     /// Where the expression that was being checked is written.
-    context: Context,
+    context: TypeCheckContext,
     /// The event slot that was open.
     event_slot: Option<BodyExpressionId>,
     /// Whether the guard of an event was being typed.
@@ -97,22 +97,22 @@ pub(in crate::types) struct SavedValues {
     /// Whether the `where` of a `fn` was being checked.
     fn_where: bool,
     /// The control state of the body that was being checked.
-    flow: Flow,
+    flow: ValueFlow,
 }
 
 impl ValueTables {
     /// Where the expression being checked is written.
-    pub(in crate::types) fn context(&self) -> Context {
+    pub(in crate::types) fn context(&self) -> TypeCheckContext {
         self.context
     }
 
     /// Set where the expression being checked is written.
-    pub(in crate::types) fn set_context(&mut self, context: Context) {
+    pub(in crate::types) fn set_context(&mut self, context: TypeCheckContext) {
         self.context = context;
     }
 
     /// Set where the expression being checked is written, and give the place it was in.
-    pub(in crate::types) fn replace_context(&mut self, context: Context) -> Context {
+    pub(in crate::types) fn replace_context(&mut self, context: TypeCheckContext) -> TypeCheckContext {
         std::mem::replace(&mut self.context, context)
     }
 
@@ -184,12 +184,12 @@ impl ValueTables {
     /// Start checking `decl`: it is the owner, with no control state yet.
     pub(in crate::types) fn begin_declaration(&mut self, decl: DeclarationId) {
         self.owner = Some(decl);
-        self.flow = Flow::default();
+        self.flow = ValueFlow::default();
     }
 
     /// Start checking a function: its own result for `return`.
     pub(in crate::types) fn begin_function(&mut self, exit: ExitFrame) {
-        self.context = Context::Function;
+        self.context = TypeCheckContext::Function;
         self.flow.exit = Some(exit);
     }
 
@@ -212,7 +212,7 @@ impl ValueTables {
     /// no event open, no control state.
     pub(in crate::types) fn save(&mut self) -> SavedValues {
         let saved = SavedValues { owner: self.owner, context: self.context, event_slot: self.event_slot, in_guard: self.in_guard, fn_where: self.fn_where, flow: std::mem::take(&mut self.flow) };
-        self.context = Context::Module;
+        self.context = TypeCheckContext::Module;
         self.event_slot = None;
         self.in_guard = false;
         self.fn_where = false;

@@ -66,8 +66,8 @@ fn the_impl_table_answers_inherent_visible_and_implementation() {
     let items = Items { design: &design };
     let table = ImplTable::new(&design);
     let sq = items.structure("Sq");
-    let admits = &mut |_: &CheckedType, _: &piperine_lang::types::Bound| true;
-    let refuses = &mut |_: &CheckedType, _: &piperine_lang::types::Bound| false;
+    let admits = &mut |_: &CheckedType, _: &piperine_lang::types::GenericBound| true;
+    let refuses = &mut |_: &CheckedType, _: &piperine_lang::types::GenericBound| false;
 
     // inherent: the `impl Sq` items, a constant included; a trait item is not inherent
     assert!(table.inherent(&sq, "make").is_some() && table.inherent(&sq, "KIND").is_some());
@@ -262,7 +262,7 @@ fn a_blanket_impl_applies_to_every_type_its_bound_admits() {
     let design = PomSource::with_traits(&format!("{HEAD}{items}"));
     let table = piperine_lang::types::ImplTable::new(&design);
     let known = Items { design: &design }.trait_("Known");
-    let all = &mut |_: &CheckedType, _: &piperine_lang::types::Bound| true;
+    let all = &mut |_: &CheckedType, _: &piperine_lang::types::GenericBound| true;
     assert!(table.implements(&CheckedType::F64, known, all));
 }
 

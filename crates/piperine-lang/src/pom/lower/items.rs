@@ -2,9 +2,9 @@
 
 use super::Lowerer;
 use crate::msl::ast;
-use crate::pom::decl::{DeclarationKind, EnumData, FieldData, FieldsForm, FnData, FnParamData, GenericParamData, ImplData, Import, StructData, TraitData, UseData, UseTreeKind, UseTreeNode, VariantData};
+use crate::pom::decl::{DeclarationKind, EnumData, FieldData, DeclaredFieldsForm, FnData, FnParamData, GenericParamData, ImplData, Import, StructData, TraitData, UseData, UseTreeKind, UseTreeNode, DeclaredVariantData};
 use crate::pom::body::{PathNode, PathSegment};
-use crate::pom::resolution::Resolution;
+use crate::pom::resolution::PomResolution;
 
 impl Lowerer<'_> {
     /// One `GenericParam` declaration per parameter, as children of the
@@ -42,23 +42,23 @@ impl Lowerer<'_> {
         DeclarationKind::Fn(FnData { is_const: f.is_const, abi: f.abi.clone(), return_type: ret, where_, body })
     }
 
-    fn fn_param(&mut self, p: &ast::FnParam) {
+    fn fn_param(&mut self, p: &ast::SyntaxFnParam) {
         match p {
-            ast::FnParam::SelfValue(loc) => {
+            ast::SyntaxFnParam::SelfValue(loc) => {
                 let name = ast::Identifier { name: "self".to_string(), raw: false, span: *loc };
                 self.new_declaration(DeclarationKind::FnParam(FnParamData::SelfValue), Some(&name), loc.0, false);
             }
-            ast::FnParam::Named { name, value_type: ty, span } => {
+            ast::SyntaxFnParam::Named { name, value_type: ty, span } => {
                 let id = self.new_declaration(DeclarationKind::Error, Some(name), span.0, false);
                 let ty = self.within(id, |lw| lw.value_type(ty));
                 self.design.declaration_mut(id).kind = DeclarationKind::FnParam(FnParamData::Named { value_type: ty });
             }
-            ast::FnParam::Variadic { name, value_type: ty, span } => {
+            ast::SyntaxFnParam::Variadic { name, value_type: ty, span } => {
                 let id = self.new_declaration(DeclarationKind::Error, Some(name), span.0, false);
                 let ty = self.within(id, |lw| lw.value_type(ty));
                 self.design.declaration_mut(id).kind = DeclarationKind::FnParam(FnParamData::Variadic { value_type: ty });
             }
-            ast::FnParam::Error(loc) => {
+            ast::SyntaxFnParam::Error(loc) => {
                 self.new_declaration(DeclarationKind::FnParam(FnParamData::Error), None, loc.0, false);
             }
         }
@@ -79,7 +79,7 @@ impl Lowerer<'_> {
             let (kind, meta) = self.within(id, |lw| {
                 let form = lw.fields(&v.fields);
                 let discriminant = v.discriminant.as_ref().map(|d| lw.expression(d));
-                (DeclarationKind::Variant(VariantData { form, discriminant }), lw.meta(&v.meta))
+                (DeclarationKind::Variant(DeclaredVariantData { form, discriminant }), lw.meta(&v.meta))
             });
             let decl = self.design.declaration_mut(id);
             decl.kind = kind;
@@ -89,11 +89,11 @@ impl Lowerer<'_> {
     }
 
     /// One `Field` child of the current owner per field; the form as written.
-    fn fields(&mut self, fields: &ast::Fields) -> FieldsForm {
+    fn fields(&mut self, fields: &ast::Fields) -> DeclaredFieldsForm {
         let (list, form) = match fields {
-            ast::Fields::Named(f) => (f.as_slice(), FieldsForm::Named),
-            ast::Fields::Tuple(f) => (f.as_slice(), FieldsForm::Tuple),
-            ast::Fields::Unit => return FieldsForm::Unit,
+            ast::Fields::Named(f) => (f.as_slice(), DeclaredFieldsForm::Named),
+            ast::Fields::Tuple(f) => (f.as_slice(), DeclaredFieldsForm::Tuple),
+            ast::Fields::Unit => return DeclaredFieldsForm::Unit,
         };
         for f in list {
             let id = self.new_declaration(DeclarationKind::Error, f.name.as_ref(), f.span.0, f.public);
@@ -182,7 +182,7 @@ impl Lowerer<'_> {
         let kept = if takes_prefix { &path[..path.len() - 1] } else { path };
         let segments = kept
             .iter()
-            .map(|n| PathSegment { name: n.clone(), arguments: None, resolution: Resolution::Unresolved })
+            .map(|n| PathSegment { name: n.clone(), arguments: None, resolution: PomResolution::Unresolved })
             .collect();
         let path = self.design.push_path(PathNode { segments, span: own, owner: self.owner });
         Import { path, alias, glob }

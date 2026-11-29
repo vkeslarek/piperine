@@ -6,12 +6,12 @@
 use serde::{Deserialize, Serialize};
 
 pub use crate::msl::ast::{BehaviorKind, BinOp, Direction, Literal, LiteralKind, SyntaxUnaryOp};
-pub use crate::msl::ast::Quantity as QuantityRole;
+pub use crate::msl::ast::SyntaxQuantity as QuantityRole;
 
 use super::decl::Name;
-use super::ids::{DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, TypeId};
-use super::meta::Meta;
-use super::resolution::{CallClass, Resolution, StructClass};
+use super::ids::{DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, BodyTypeId};
+use super::meta::PomMeta;
+use super::resolution::{CallClass, PomResolution, StructClass};
 use crate::msl::Span;
 
 // ---- paths and generic arguments ----------------------------------------------------------
@@ -29,7 +29,7 @@ pub struct PathNode {
 pub struct PathSegment {
     pub name: Name,
     pub arguments: Option<GenericArgumentsNode>,
-    pub resolution: Resolution,
+    pub resolution: PomResolution,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -37,12 +37,12 @@ pub enum GenericArgumentsNode {
     /// `<A, B>` or the turbofish `::<A, B>`.
     Angle { arguments: Vec<GenericArgumentNode>, after_double_colon: bool, span: Span },
     /// The `Fn(P) -> R` bound sugar.
-    Parenthesized { inputs: Vec<TypeId>, output: Option<TypeId>, span: Span },
+    Parenthesized { inputs: Vec<BodyTypeId>, output: Option<BodyTypeId>, span: Span },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum GenericArgumentNode {
-    Type(TypeId),
+    Type(BodyTypeId),
     /// A const argument: a literal or a `{ block }`.
     Const(BodyExpressionId),
 }
@@ -51,22 +51,22 @@ pub enum GenericArgumentNode {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TypeNode {
-    pub kind: TypeKind,
+    pub kind: BodyTypeKind,
     pub span: Span,
     pub owner: DeclarationId,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum TypeKind {
+pub enum BodyTypeKind {
     Path(PathId),
     /// `[T; N]`: `len` is a const expression.
-    Array { element: TypeId, len: BodyExpressionId },
+    Array { element: BodyTypeId, len: BodyExpressionId },
     /// `(A, B)`; the empty tuple is `()`.
-    Tuple(Vec<TypeId>),
+    Tuple(Vec<BodyTypeId>),
     /// `flip T`
-    Flip(TypeId),
+    Flip(BodyTypeId),
     /// `fn(A, B) -> R`; `ret` is `None` for `fn()`.
-    FnPointer { params: Vec<TypeId>, return_type: Option<TypeId> },
+    FnPointer { params: Vec<BodyTypeId>, return_type: Option<BodyTypeId> },
     /// `_`
     Infer,
 }
@@ -92,7 +92,7 @@ pub enum BodyPatternKind {
     /// name resolves to when it names a constant, a unit variant or a unit
     /// struct (§1): then the pattern is a path and binds nothing. It stays
     /// `Unresolved` for a binder.
-    Identifier { name: Name, sub: Option<PatternId>, binding: DeclarationId, resolution: Resolution },
+    Identifier { name: Name, sub: Option<PatternId>, binding: DeclarationId, resolution: PomResolution },
     /// A literal, possibly negated.
     Literal(BodyExpressionId),
     /// A path naming a constant or a unit variant.
@@ -114,7 +114,7 @@ pub struct FieldPatternNode {
     pub pattern: Option<PatternId>,
     pub binding: Option<DeclarationId>,
     /// The field of the struct or variant that the name stands for.
-    pub resolution: Resolution,
+    pub resolution: PomResolution,
     pub span: Span,
 }
 
@@ -136,7 +136,7 @@ pub struct BodyArgument {
     /// Written `..name`: `value` is the path `name`, passed whole as the named variadic of the call.
     pub forward: bool,
     pub value: BodyExpressionId,
-    pub resolution: Resolution,
+    pub resolution: PomResolution,
     pub span: Span,
 }
 
@@ -148,7 +148,7 @@ pub struct BodyFieldInitializer {
     pub value: BodyExpressionId,
     /// Written `{ r }` for `{ r: r }`.
     pub shorthand: bool,
-    pub resolution: Resolution,
+    pub resolution: PomResolution,
     pub span: Span,
 }
 
@@ -160,8 +160,8 @@ impl BodyFieldInitializer {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Arm {
-    pub meta: Meta,
+pub struct BodyArm {
+    pub meta: PomMeta,
     pub pattern: PatternId,
     pub guard: Option<BodyExpressionId>,
     pub body: BodyExpressionId,
@@ -169,9 +169,9 @@ pub struct Arm {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ClosureParam {
+pub struct BodyClosureParam {
     pub pattern: PatternId,
-    pub value_type: Option<TypeId>,
+    pub value_type: Option<BodyTypeId>,
     pub span: Span,
 }
 
@@ -191,12 +191,12 @@ pub enum BodyExpressionKind {
     Binary { op: BinOp, left: BodyExpressionId, right: BodyExpressionId },
     /// `lhs = rhs` (`op: None`) or `lhs += rhs`.
     Assign { op: Option<BinOp>, left: BodyExpressionId, right: BodyExpressionId },
-    Cast { expression: BodyExpressionId, value_type: TypeId },
+    Cast { expression: BodyExpressionId, value_type: BodyTypeId },
     /// `params` is the `{ name: value }` block of an instance.
     Call { callee: BodyExpressionId, arguments: Vec<BodyArgument>, params: Option<Vec<BodyFieldInitializer>>, class: CallClass },
-    MethodCall { receiver: BodyExpressionId, method: Name, generics: Option<GenericArgumentsNode>, arguments: Vec<BodyArgument>, resolution: Resolution },
+    MethodCall { receiver: BodyExpressionId, method: Name, generics: Option<GenericArgumentsNode>, arguments: Vec<BodyArgument>, resolution: PomResolution },
     /// `e.name`; a tuple index `e.0` has the digits as its name.
-    Field { expression: BodyExpressionId, name: Name, resolution: Resolution },
+    Field { expression: BodyExpressionId, name: Name, resolution: PomResolution },
     Index { expression: BodyExpressionId, index: BodyExpressionId },
     Range { low: Option<BodyExpressionId>, high: Option<BodyExpressionId>, inclusive: bool },
     Parenthesized(BodyExpressionId),
@@ -208,14 +208,14 @@ pub enum BodyExpressionKind {
     If { condition: BodyExpressionId, then: BlockNode, else_: Option<BodyExpressionId> },
     /// `let pat = expr` in a condition.
     Let { pattern: PatternId, expression: BodyExpressionId },
-    Match { scrutinee: BodyExpressionId, arms: Vec<Arm> },
+    Match { scrutinee: BodyExpressionId, arms: Vec<BodyArm> },
     While { condition: BodyExpressionId, body: BlockNode },
     Loop { body: BlockNode },
     For { pattern: PatternId, iter: BodyExpressionId, body: BlockNode },
     Break(Option<BodyExpressionId>),
     Continue,
     Return(Option<BodyExpressionId>),
-    Closure { params: Vec<ClosureParam>, return_type: Option<TypeId>, body: BodyExpressionId },
+    Closure { params: Vec<BodyClosureParam>, return_type: Option<BodyTypeId>, body: BodyExpressionId },
     /// `e?`
     Try(BodyExpressionId),
     /// A malformed expression already reported by a diagnostic.
@@ -227,7 +227,7 @@ pub enum BodyExpressionKind {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StatementNode {
     /// Outer doc comments and attributes before the statement.
-    pub meta: Meta,
+    pub meta: PomMeta,
     pub kind: BodyStatementKind,
     pub span: Span,
     pub owner: DeclarationId,
@@ -236,7 +236,7 @@ pub struct StatementNode {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum BodyStatementKind {
     /// `let pat: ty = init else { diverge };`
-    Let { pattern: PatternId, value_type: Option<TypeId>, initial_value: Option<BodyExpressionId>, else_: Option<BlockNode> },
+    Let { pattern: PatternId, value_type: Option<BodyTypeId>, initial_value: Option<BodyExpressionId>, else_: Option<BlockNode> },
     /// `semi: false` on the last statement of a block is the block's value.
     Expression { expression: BodyExpressionId, semi: bool },
     /// An item written inside a block; the declaration is a child of the

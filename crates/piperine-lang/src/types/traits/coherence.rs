@@ -4,7 +4,7 @@
 //! `impl Trait for` a bundle is `E0134` while a nature takes trait impls (traits are capabilities,
 //! §3.1.9). A module type takes `impl`s too (§3.1.4), its functions pure (`E0122`).
 
-use crate::pom::{Declaration, DeclarationId, DeclarationKind, LanguageItem, Reflect, Resolution};
+use crate::pom::{Declaration, DeclarationId, DeclarationKind, LanguageItem, Reflect, PomResolution};
 
 use super::TraitTyping;
 use crate::types::CheckedType;
@@ -14,7 +14,7 @@ const CARRIER_METHOD_NAMES: [&str; 4] = ["changed", "prev", "others", "inflow"];
 
 /// What an `impl` is written for, as far as its rules go.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Subject {
+enum CoherenceSubject {
     /// A nature.
     Nature,
     /// A struct with a carrier field.
@@ -42,16 +42,16 @@ impl TraitTyping<'_, '_> {
                 DeclarationKind::Fn(_) if CARRIER_METHOD_NAMES.contains(&name.as_str()) => {
                     self.coded(file, "E0131", span, format!("a method named `{name}` repeats a method of every carrier (§3.1.3)"), "a carrier method's name");
                 }
-                DeclarationKind::Const(_) if inherent && matches!(subject, Subject::Nature | Subject::Bundle) => {
+                DeclarationKind::Const(_) if inherent && matches!(subject, CoherenceSubject::Nature | CoherenceSubject::Bundle) => {
                     self.coded(file, "E0132", span, format!("`{name}` is a constant, and an `impl` on a nature or a bundle holds functions only (§3.1)"), "an item that is not a function");
                 }
                 _ => {}
             }
         }
-        if subject == Subject::Module {
+        if subject == CoherenceSubject::Module {
             self.module_impl_purity(decl);
         }
-        if !inherent && subject == Subject::Bundle {
+        if !inherent && subject == CoherenceSubject::Bundle {
             let (file, span) = (self.state.design.declaration_data(decl).file, self.state.design.type_node(self_ty).span);
             self.coded(file, "E0134", span, "`impl Trait for` a bundle is refused: a trait is a capability of a nature or a value type (§3.1.9)".to_string(), "a bundle");
         } else if !inherent {
@@ -126,7 +126,7 @@ impl TraitTyping<'_, '_> {
             crate::types::analog::nature::ResolveImpls::new(self).check(decl);
             return;
         }
-        let Some(Resolution::Declaration(trait_decl)) = self.state.design.path_node(path).segments.last().map(|segment| segment.resolution) else { return };
+        let Some(PomResolution::Declaration(trait_decl)) = self.state.design.path_node(path).segments.last().map(|segment| segment.resolution) else { return };
         let (file, span) = (self.state.design.declaration_data(decl).file, self.state.design.declaration_data(decl).span);
         let Some(self_ty) = self.expressions().lower_type(data.self_value_type) else { return };
         let trait_name = self.state.design.declaration_data(trait_decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
@@ -157,10 +157,10 @@ impl TraitTyping<'_, '_> {
     }
 
     /// §3.7.7: the `impl` is in the crate that declares the trait or in the crate that declares the type.
-    fn impl_crate_rule(&mut self, decl: DeclarationId, trait_decl: DeclarationId, self_ty: crate::pom::TypeId, head: &str, file: crate::pom::FileId, span: crate::msl::Span) {
+    fn impl_crate_rule(&mut self, decl: DeclarationId, trait_decl: DeclarationId, self_ty: crate::pom::BodyTypeId, head: &str, file: crate::pom::FileId, span: crate::msl::Span) {
         let krate = |item: DeclarationId| Declaration::new(self.state.design, item).crate_name().id();
         let type_crate = match self.state.design.type_resolution(self_ty) {
-            Resolution::Declaration(target) if matches!(self.state.design.declaration_data(target).kind, DeclarationKind::Struct(_) | DeclarationKind::Enum(_) | DeclarationKind::Nature(_)) => Some(krate(target)),
+            PomResolution::Declaration(target) if matches!(self.state.design.declaration_data(target).kind, DeclarationKind::Struct(_) | DeclarationKind::Enum(_) | DeclarationKind::Nature(_)) => Some(krate(target)),
             _ => None,
         };
         if krate(decl) != krate(trait_decl) && type_crate != Some(krate(decl)) {
@@ -228,15 +228,15 @@ impl TraitTyping<'_, '_> {
     }
 
     /// What the self type `self_ty` of an `impl` names.
-    fn subject(&self, self_ty: crate::pom::TypeId) -> Subject {
+    fn subject(&self, self_ty: crate::pom::BodyTypeId) -> CoherenceSubject {
         match self.state.design.type_resolution(self_ty) {
-            Resolution::Declaration(target) => match &self.state.design.declaration_data(target).kind {
-                DeclarationKind::Nature(_) => Subject::Nature,
-                DeclarationKind::Struct(_) if Declaration::new(self.state.design, target).as_struct().is_some_and(|s| s.is_bundle()) => Subject::Bundle,
-                DeclarationKind::Module(_) => Subject::Module,
-                _ => Subject::Other,
+            PomResolution::Declaration(target) => match &self.state.design.declaration_data(target).kind {
+                DeclarationKind::Nature(_) => CoherenceSubject::Nature,
+                DeclarationKind::Struct(_) if Declaration::new(self.state.design, target).as_struct().is_some_and(|s| s.is_bundle()) => CoherenceSubject::Bundle,
+                DeclarationKind::Module(_) => CoherenceSubject::Module,
+                _ => CoherenceSubject::Other,
             },
-            _ => Subject::Other,
+            _ => CoherenceSubject::Other,
         }
     }
 }

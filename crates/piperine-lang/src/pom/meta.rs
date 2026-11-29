@@ -10,7 +10,7 @@ use crate::msl::Span;
 /// A doc comment: the text after the marker, or between the markers of a
 /// block comment, verbatim.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Doc {
+pub struct MetaDoc {
     pub text: String,
     pub block: bool,
     /// Written as `//!` or `/*! */`: it documents the namespace around it,
@@ -23,8 +23,8 @@ pub struct Doc {
 
 /// What precedes an item, field, port, variant or match arm, in order.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-pub struct Meta {
-    pub docs: Vec<Doc>,
+pub struct PomMeta {
+    pub docs: Vec<MetaDoc>,
     pub attributes: Vec<AttributeNode>,
 }
 

@@ -13,7 +13,7 @@ mod scope;
 mod state;
 mod typing;
 
-pub(super) use scope::Scope;
+pub(super) use scope::ElaboratorScope;
 pub(super) use state::ElaborationState;
 
 use crate::elab::analog::AnalogLowering;
@@ -27,7 +27,7 @@ use piperine_ir::{BodyId, Ir, IrBuilder};
 use super::consts::{Bindings};
 use super::digital::loops::DriveLoops;
 use super::analog::signal_flow::SignalFlowCheck;
-use super::structure::structural::{BodyKey, BodyVariants, Overrides};
+use super::structure::structural::{BodyKey, BodyVariants, StructuralOverrides};
 use crate::refusal::forms::ValueForm;
 use crate::msl::{Diagnostic};
 use crate::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic};
@@ -51,17 +51,17 @@ impl<'d> Elaborator<'d> {
     /// top is a net the host drives (§5.2.3), and a node port is driven by the host source the IR
     /// gains for it (§8.1.14, `host_sources.rs`).
     pub fn run(self, top: &str) -> Result<Ir, Vec<DesignDiagnostic>> {
-        self.run_with(top, &Overrides::none())
+        self.run_with(top, &StructuralOverrides::none())
     }
 
     /// [`run`](Self::run) with the params a host bound before the run: a binding of a key param
     /// selects the variant of its value at that instance (`Overrides`); any other is ignored.
-    pub fn run_with(self, top: &str, overrides: &Overrides) -> Result<Ir, Vec<DesignDiagnostic>> {
+    pub fn run_with(self, top: &str, overrides: &StructuralOverrides) -> Result<Ir, Vec<DesignDiagnostic>> {
         self.run_with_statistics(top, overrides).0
     }
 
     /// [`run_with`](Self::run_with), and what the run cost ([`RunStatistics`]).
-    pub fn run_with_statistics(self, top: &str, overrides: &Overrides) -> (Result<Ir, Vec<DesignDiagnostic>>, RunStatistics) {
+    pub fn run_with_statistics(self, top: &str, overrides: &StructuralOverrides) -> (Result<Ir, Vec<DesignDiagnostic>>, RunStatistics) {
         let mut statistics = RunStatistics::default();
         let types = match Types::check(self.design, top) {
             Ok(types) => types,
@@ -126,7 +126,7 @@ impl<'d, 't> Elaboration<'d, 't> {
 
     /// A run over `design`, typed as `types`, with the params the host bound (`overrides`) and the reads through a child
     /// of a child the runs before it found (`demands`).
-    fn new(design: &'d Design, types: &'t Types<'d>, overrides: Overrides, demands: Vec<super::structure::reach::demands::NestedDemand>) -> Self {
+    fn new(design: &'d Design, types: &'t Types<'d>, overrides: StructuralOverrides, demands: Vec<super::structure::reach::demands::NestedDemand>) -> Self {
         Elaboration { state: ElaborationState::new(design, types, overrides, demands) }
     }
 
@@ -259,7 +259,7 @@ mod tests {
     use piperine_ir::{InstanceId, IrBuilder, ValueType};
 
     use super::*;
-    use crate::elab::digital::carriers::Frame;
+    use crate::elab::digital::carriers::CarrierFrame;
 
     #[test]
     fn an_ill_formed_ir_becomes_an_internal_error_and_no_ir() {
@@ -279,8 +279,8 @@ mod tests {
         let design = Design::builder().source("top.msl", "module Top() { }").build();
         let types = Types::check(&design, "Top").expect("a clean model");
         let top = types.reached()[0];
-        let mut elaboration = Elaboration::new(&design, &types, Overrides::default(), Vec::new());
-        elaboration.state.structure.frames = vec![Frame::root(top)];
+        let mut elaboration = Elaboration::new(&design, &types, StructuralOverrides::default(), Vec::new());
+        elaboration.state.structure.frames = vec![CarrierFrame::root(top)];
         let pair = elaboration.state.builder.aggregate(piperine_ir::AggregateData { value_type: ValueType::Array(Box::new(ValueType::F64), 2), variant: None, parts: vec![piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(1.0)); 2] });
         let origin = piperine_ir::IrOrigin { file: "top.msl".to_string(), line: 1, column: 1 };
         elaboration.values().constant_expression(piperine_ir::TypeConstant::Aggregate(pair), ValueType::Bool, origin);

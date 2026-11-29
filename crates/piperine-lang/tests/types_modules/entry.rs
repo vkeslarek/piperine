@@ -133,7 +133,7 @@ fn the_reachable_set_of_a_twin_is_typed() {
     let design = TwinSource::design("diode_iv");
     let types = Types::check(&design, "DiodeIv").expect("the diode twin");
     let exp = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).find(|e| matches!(&design.expression_node(*e).kind, BodyExpressionKind::MethodCall { method, .. } if method.text == "exp")).expect("`.exp()` of the diode");
-    assert_eq!(types.method(exp), Some(piperine_lang::types::Method::Exp));
+    assert_eq!(types.method(exp), Some(piperine_lang::types::CalleeMethod::Exp));
     assert_eq!(types.value_type(exp), Some(&CheckedType::F64));
 
     // For `DiodeIv` the reachable set is the three devices, the two library items they call and

@@ -4,7 +4,7 @@ use piperine_ir::{TypeConstant, IrReal};
 use crate::elab::value::compound::EnumLayout;
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
 use crate::refusal::forms::{ConstantForm, StructureForm, ValueForm};
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, LanguageItem, Resolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, LanguageItem, PomResolution};
 use crate::types::{Length, Nominal, CheckedType};
 
 impl ConstEval<'_, '_> {
@@ -39,7 +39,7 @@ impl ConstEval<'_, '_> {
         let owner = match self.typed(expr) {
             Some(CheckedType::Struct(Nominal { declaration: decl, .. })) => decl,
             _ => match self.design.path_node(path).segments.last().map(|s| s.resolution) {
-                Some(Resolution::Declaration(variant)) if matches!(self.design.declaration_data(variant).kind, DeclarationKind::Variant(_)) => variant,
+                Some(PomResolution::Declaration(variant)) if matches!(self.design.declaration_data(variant).kind, DeclarationKind::Variant(_)) => variant,
                 _ => return Err(ConstFault::refused(expr, ValueForm::StructExpressionThatNamesNeitherStructNor)),
             },
         };
@@ -47,7 +47,7 @@ impl ConstEval<'_, '_> {
         let mut parts: Vec<Option<TypeConstant>> = vec![None; layout.len()];
         for init in inits {
             let at = match init.resolution {
-                Resolution::Declaration(field) => layout.iter().position(|f| *f == field),
+                PomResolution::Declaration(field) => layout.iter().position(|f| *f == field),
                 _ => None,
             };
             let Some(at) = at else {
@@ -87,7 +87,7 @@ impl ConstEval<'_, '_> {
         }
         let BodyExpressionKind::Path(path) = &self.design.expression_node(callee).kind else { return None };
         match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
-            Some(Resolution::Declaration(d)) if matches!(self.design.declaration_data(d).kind, DeclarationKind::Struct(_) | DeclarationKind::Variant(_)) => Some(d),
+            Some(PomResolution::Declaration(d)) if matches!(self.design.declaration_data(d).kind, DeclarationKind::Struct(_) | DeclarationKind::Variant(_)) => Some(d),
             _ => None,
         }
     }

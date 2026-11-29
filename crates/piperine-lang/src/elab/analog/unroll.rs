@@ -20,10 +20,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use piperine_ir::{TypeConstant, Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Statement, StatementId as LoweredStmt};
 
 use crate::elab::consts::{Bindings, ConstFault};
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::refusal::forms::StructureForm;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{Arm, BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, BodyPatternKind, Resolution, BodyStatementKind};
+use crate::pom::{BodyArm, BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, BodyPatternKind, PomResolution, BodyStatementKind};
 use crate::types::{Callee, CheckedType};
 
 /// The most iterations one loop is unrolled into, and the deepest call an expansion follows
@@ -33,7 +33,7 @@ pub(super) const DEPTH: usize = 1024;
 
 /// What an analog loop holds that cannot stay a loop.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Held {
+pub(super) enum UnrollHeld {
     /// A contribution to a branch (§11 rule 12).
     Contribution,
     /// A placement of a module with a result (§8.3.4).
@@ -44,22 +44,22 @@ pub(super) enum Held {
     Delay,
 }
 
-impl Held {
+impl UnrollHeld {
     /// The code of a trip count that does not fold.
     fn code(self) -> &'static str {
         match self {
-            Held::Contribution | Held::NodeElement | Held::Delay => "E0416",
-            Held::Placement => "E0351",
+            UnrollHeld::Contribution | UnrollHeld::NodeElement | UnrollHeld::Delay => "E0416",
+            UnrollHeld::Placement => "E0351",
         }
     }
 
     /// What the loop holds, as the diagnostic names it.
     fn noun(self) -> &'static str {
         match self {
-            Held::Contribution => "a contribution",
-            Held::Placement => "a placement",
-            Held::NodeElement => "an element of an array of nodes",
-            Held::Delay => "a `delay`",
+            UnrollHeld::Contribution => "a contribution",
+            UnrollHeld::Placement => "a placement",
+            UnrollHeld::NodeElement => "an element of an array of nodes",
+            UnrollHeld::Delay => "a `delay`",
         }
     }
 }
@@ -106,7 +106,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// The loop statement `expr` of an `analog` block as its unrolling, its statements appended to
     /// `out`; `None` when it is no loop of an `analog` block or holds nothing that unrolls it,
     /// `Some(false)` after a diagnostic.
-    pub(in crate::elab) fn lower_analog_loop(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, expr: BodyExpressionId) -> Option<bool> {
+    pub(in crate::elab) fn lower_analog_loop(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, expr: BodyExpressionId) -> Option<bool> {
         if !scope.analog.in_analog_block {
             return None;
         }
@@ -138,25 +138,25 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// What `body` holds that unrolls the loop around it: a contribution first, else a placement.
-    fn held_by_loop(&self, body: &BlockNode) -> Option<Held> {
+    fn held_by_loop(&self, body: &BlockNode) -> Option<UnrollHeld> {
         if crate::pom::BodyWalk::new(self.state.design).nested_statements(&body.statements).iter().any(|s| matches!(self.state.design.statement_node(*s).kind, BodyStatementKind::Contribution { .. })) {
-            return Some(Held::Contribution);
+            return Some(UnrollHeld::Contribution);
         }
         if !self.placements_in(body).is_empty() {
-            return Some(Held::Placement);
+            return Some(UnrollHeld::Placement);
         }
         let node_element = |expr: &BodyExpressionId| match &self.state.design.expression_node(*expr).kind {
             BodyExpressionKind::Index { expression: base, .. } => match &self.state.design.expression_node(*base).kind {
-                BodyExpressionKind::Path(path) => matches!(self.state.design.path_node(*path).segments.last().map(|s| s.resolution), Some(Resolution::Declaration(decl)) if self.state.types.node_array(decl).is_some()),
+                BodyExpressionKind::Path(path) => matches!(self.state.design.path_node(*path).segments.last().map(|s| s.resolution), Some(PomResolution::Declaration(decl)) if self.state.types.node_array(decl).is_some()),
                 _ => false,
             },
             _ => false,
         };
         if self.body_expressions(body).iter().any(node_element) {
-            return Some(Held::NodeElement);
+            return Some(UnrollHeld::NodeElement);
         }
         let delay = |expr: &BodyExpressionId| matches!(self.state.types.callee(*expr), Some(Callee::CoreModule(LanguageItem::Delay)));
-        self.body_expressions(body).iter().any(delay).then_some(Held::Delay)
+        self.body_expressions(body).iter().any(delay).then_some(UnrollHeld::Delay)
     }
 
     /// The placements of hoisted modules inside `body`.
@@ -190,7 +190,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// The first value and the end (exclusive) a loop over `(lo, hi)` counts, folded over the
     /// frame's params and the loop variables around it; `None` after a diagnostic: `E0416` or
     /// `E0351` when a bound does not fold, `E0104` when one panics or the trips pass 2^24.
-    fn trip_range(&mut self, scope: &Scope, (lo, hi): (BodyExpressionId, BodyExpressionId), inclusive: bool, held: Held, span: Span) -> Option<(i128, i128)> {
+    fn trip_range(&mut self, scope: &ElaboratorScope, (lo, hi): (BodyExpressionId, BodyExpressionId), inclusive: bool, held: UnrollHeld, span: Span) -> Option<(i128, i128)> {
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         let (low, high) = (self.state.constants.value(lo, &bindings), self.state.constants.value(hi, &bindings));
         let (first, last) = match (low, high) {
@@ -214,7 +214,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// `E0416` or `E0351`: the loop at `span` holds `held` and `why` its trip count is not constant.
-    fn not_constant(&mut self, scope: &Scope, span: Span, held: Held, why: &str) {
+    fn not_constant(&mut self, scope: &ElaboratorScope, span: Span, held: UnrollHeld, why: &str) {
         let message = format!("a loop that holds {} must have a constant trip count: {why} (§11 rule 12, §8.3.4)", held.noun());
         self.report(scope.values.file, Diagnostic::new(held.code(), message, span, "not a constant trip count"));
     }
@@ -222,7 +222,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// The body of a loop lowered once per value of its variable, the statements of every
     /// iteration appended to `out`; `false` after a diagnostic. Each iteration hoists its placements
     /// and derivative sites afresh: the body is a different expression there.
-    fn unroll(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, variable: Option<DeclarationId>, (first, end): (i128, i128), body: &BlockNode) -> bool {
+    fn unroll(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, variable: Option<DeclarationId>, (first, end): (i128, i128), body: &BlockNode) -> bool {
         let inside = self.body_expressions(body);
         let placements: Vec<BodyExpressionId> = inside.iter().copied().filter(|e| self.hoisted_callee(*e).is_some()).collect();
         let mut ok = true;
@@ -255,7 +255,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// Whether the condition `cond` is decided at elaboration: it reads only the key params and
     /// constants (§11 rule 3), or the loop variables and parameters an unrolling has bound.
-    pub(in crate::elab) fn folded_decision(&mut self, scope: &Scope, cond: BodyExpressionId) -> Option<bool> {
+    pub(in crate::elab) fn folded_decision(&mut self, scope: &ElaboratorScope, cond: BodyExpressionId) -> Option<bool> {
         let chain = self.structure().placement_chain(scope.values.frame);
         if let Some(holds) = self.structure().folded_condition(&scope.values.keys.clone(), &chain, cond) {
             return Some(holds);
@@ -268,7 +268,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The arm a `match` on `scrutinee` selects at elaboration, by the same two rules.
-    pub(in crate::elab) fn folded_selection(&mut self, scope: &Scope, scrutinee: BodyExpressionId, arms: &[Arm]) -> Option<usize> {
+    pub(in crate::elab) fn folded_selection(&mut self, scope: &ElaboratorScope, scrutinee: BodyExpressionId, arms: &[BodyArm]) -> Option<usize> {
         let chain = self.structure().placement_chain(scope.values.frame);
         if let Some(selected) = self.structure().folded_arm(&scope.values.keys.clone(), &chain, scrutinee, arms) {
             return Some(selected);
@@ -288,7 +288,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// What a fold reads in `scope` when an unrolling has bound something: the frame's params and
     /// the bindings of the unrolling; `None` when nothing is bound.
-    fn unrolled_bindings(&self, scope: &Scope) -> Option<Bindings> {
+    fn unrolled_bindings(&self, scope: &ElaboratorScope) -> Option<Bindings> {
         (!scope.values.unrolled.is_empty()).then(|| self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled))
     }
 
@@ -356,7 +356,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// `E0126`: the recursion of `function` cannot be expanded; `why` says what stops it.
-    pub(in crate::elab) fn unfoldable_recursion(&mut self, scope: &Scope, function: DeclarationId, span: Span, why: &str) {
+    pub(in crate::elab) fn unfoldable_recursion(&mut self, scope: &ElaboratorScope, function: DeclarationId, span: Span, why: &str) {
         let name = self.state.design.declaration_data(function).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
         let message = format!("the recursion of `{name}` cannot be unrolled: {why} (§3 rule 12)");
         self.report(scope.values.file, Diagnostic::new("E0126", message, span, "recursion does not fold"));
@@ -366,7 +366,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// in place as a block, each parameter a local holding its argument and, when the argument
     /// folds, bound to that constant too, so the decisions of the body fold. `None` after a
     /// diagnostic.
-    pub(in crate::elab) fn lower_expanded_call(&mut self, scope: &mut Scope, expr: BodyExpressionId, function: DeclarationId, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn lower_expanded_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, function: DeclarationId, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         let data = self.state.design.declaration_data(function).clone();
         let DeclarationKind::Fn(f) = &data.kind else { return None };

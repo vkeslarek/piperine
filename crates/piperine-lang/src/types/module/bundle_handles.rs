@@ -3,7 +3,7 @@
 //! place a bundle is named as a type: it is no value), and a field of it (`self.p`) is the carrier or node the field
 //! declares, read through the handle: read, probed and passed on, never written (`E0133`, §3.1.5).
 
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, Resolution, TypeId, TypeKind};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution, BodyTypeId, BodyTypeKind};
 
 use super::ModuleTyping;
 use crate::types::CheckedType;
@@ -11,12 +11,12 @@ use crate::types::CheckedType;
 impl ModuleTyping<'_, '_> {
     /// The type of the bundle a type written as `Stream<u8>` or `flip Stream` names: its `struct`, with the arguments it is
     /// written with; of an array of bundles the array of it. `None` after a diagnostic.
-    pub(in crate::types) fn bundle_type(&mut self, ty: TypeId) -> Option<CheckedType> {
+    pub(in crate::types) fn bundle_type(&mut self, ty: BodyTypeId) -> Option<CheckedType> {
         let node = self.state.design.type_node(ty).clone();
         match node.kind {
-            TypeKind::Flip(inner) => self.bundle_type(inner),
+            BodyTypeKind::Flip(inner) => self.bundle_type(inner),
             // an array of bundles (`[flip Stream<T>; N]`): the array of the element's bundle type, its length as any array's
-            TypeKind::Array { element: elem, len } => {
+            BodyTypeKind::Array { element: elem, len } => {
                 let element = self.bundle_type(elem)?;
                 let file = self.state.design.declaration_data(node.owner).file;
                 let length = self.expressions().array_length(file, node.span, len)?;
@@ -42,7 +42,7 @@ impl ModuleTyping<'_, '_> {
         match self.state.design.expression_node(expr).kind.clone() {
             BodyExpressionKind::Parenthesized(inner) => self.bundle_named_type(inner),
             BodyExpressionKind::Path(path) => {
-                let Some(Resolution::Declaration(decl)) = self.state.design.path_node(path).segments.last().map(|segment| segment.resolution) else { return None };
+                let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(path).segments.last().map(|segment| segment.resolution) else { return None };
                 if self.state.design.is_bundle_owner(decl) || self.state.design.is_bundle_group(decl) {
                     return self.declared_bundle_type(decl);
                 }
@@ -91,7 +91,7 @@ impl ModuleTyping<'_, '_> {
             BodyExpressionKind::Parenthesized(inner) => self.bundle_handle_root(inner),
             BodyExpressionKind::Field { expression: receiver, .. } => self.bundle_handle_root(receiver),
             BodyExpressionKind::Path(path) => match self.state.design.path_node(path).segments.last().map(|segment| segment.resolution) {
-                Some(Resolution::Declaration(decl)) if self.handle_type(decl).is_some_and(|ty| self.is_bundle_type(&ty)) => Some(decl),
+                Some(PomResolution::Declaration(decl)) if self.handle_type(decl).is_some_and(|ty| self.is_bundle_type(&ty)) => Some(decl),
                 _ => None,
             },
             _ => None,

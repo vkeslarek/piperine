@@ -4,7 +4,7 @@
 //! literal, a parenthesis, an `as` cast, integer arithmetic and the name of a `const` give.
 
 use crate::msl::lexer::NumberLiteral;
-use crate::pom::{BinOp, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LiteralKind, Resolution};
+use crate::pom::{BinOp, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LiteralKind, PomResolution};
 
 use super::widths::FloatText;
 use super::ExpressionTyping;
@@ -117,9 +117,9 @@ impl IntegerFolder<'_> {
                 }
             }
             // `T::WIDTH` of a type parameter whose level count the folder was given (a hand-written `Repr` on a generic type)
-            BodyExpressionKind::Path(path) if let [owner, member] = self.design.path_node(*path).segments.as_slice() && self.design.language_items().names(member.resolution, crate::pom::LanguageItem::ReprWidth) && let Resolution::Declaration(parameter) = owner.resolution => self.values.get(&parameter).copied(),
+            BodyExpressionKind::Path(path) if let [owner, member] = self.design.path_node(*path).segments.as_slice() && self.design.language_items().names(member.resolution, crate::pom::LanguageItem::ReprWidth) && let PomResolution::Declaration(parameter) = owner.resolution => self.values.get(&parameter).copied(),
             BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(Resolution::Declaration(decl)) => match &self.design.declaration_data(decl).kind {
+                Some(PomResolution::Declaration(decl)) => match &self.design.declaration_data(decl).kind {
                     DeclarationKind::Const(data) => self.fold(data.value?, nesting),
                     DeclarationKind::GenericParam(_) | DeclarationKind::Param(_) => self.values.get(&decl).copied(),
                     _ => None,

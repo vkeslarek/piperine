@@ -21,13 +21,13 @@ use piperine_ir::{BodyNode, Carrier, CarrierRole, ExpressionId as LoweredExpr, N
 use crate::refusal::forms::ValueForm;
 use crate::elab::structure::body::NodePlan;
 use crate::elab::consts::Bindings;
-use crate::elab::digital::carriers::Frame;
+use crate::elab::digital::carriers::CarrierFrame;
 use crate::elab::structure::hoist::PlacementKey;
 use crate::elab::digital::element_commits::PlaceTarget;
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use super::placement_params::{PlacementParams, PlacementSite};
 use super::demands::ReachedKind;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, Resolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
 use crate::types::CheckedType;
 
 impl StructureLowering<'_, '_, '_> {
@@ -49,7 +49,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The node a field read `c.mid` names, as a terminal of the body.
-    pub(in crate::elab) fn reached_terminal(&mut self, scope: &Scope, expr: BodyExpressionId) -> Option<Terminal> {
+    pub(in crate::elab) fn reached_terminal(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<Terminal> {
         let (frame, item) = self.reached_item(scope, expr)?;
         let terminal = self.frame_node(frame, item);
         if terminal.is_none() {
@@ -61,13 +61,13 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The carrier a field read `c.state` names, as a carrier of the body.
-    pub(in crate::elab) fn reached_carrier(&mut self, scope: &Scope, expr: BodyExpressionId) -> Option<u32> {
+    pub(in crate::elab) fn reached_carrier(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<u32> {
         let (frame, item) = self.reached_item(scope, expr)?;
         self.frame_carrier(frame, item)
     }
 
     /// A field read `c.x` as a value: the carrier, the param or the `let` of the child it names.
-    pub(in crate::elab) fn lower_field(&mut self, scope: &mut Scope, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn lower_field(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         let (frame, item) = self.reached_item(scope, expr)?;
         let substitution = self.state.structure.frames[frame].substitution.clone();
@@ -107,7 +107,7 @@ impl StructureLowering<'_, '_, '_> {
     /// A read through a template (`c0.cs`, §8.4.8) was given its type by its context (`Types::template_item`): the concrete item
     /// `item` of `module`, its type under `substitution`, has it, or the read is `E0180` naming both, an error of this
     /// instantiation (§3 rule 9).
-    pub(in crate::elab) fn read_has_its_type(&mut self, scope: &Scope, expr: BodyExpressionId, module: DeclarationId, item: DeclarationId, substitution: &crate::types::Substitution) -> Option<()> {
+    pub(in crate::elab) fn read_has_its_type(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId, module: DeclarationId, item: DeclarationId, substitution: &crate::types::Substitution) -> Option<()> {
         let Some(wanted) = self.state.types.template_item(expr).cloned() else { return Some(()) };
         let declared = match &self.state.design.declaration_data(item).kind {
             DeclarationKind::Param(param) => self.typed_written(param.value_type),
@@ -132,7 +132,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The frame of the child a field read `c.x` names and the item `x` of it. `None` after a
     /// diagnostic.
-    pub(in crate::elab) fn reached_item(&mut self, scope: &Scope, expr: BodyExpressionId) -> Option<(usize, DeclarationId)> {
+    pub(in crate::elab) fn reached_item(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<(usize, DeclarationId)> {
         // a field of a bundle port or signal is the carrier or node its leaf stands for, in this module's own frame (§7 rule 12)
         if let Some(place) = self.bundle_leaf(scope, expr) {
             // a field of an element of an array of bundles is one element of its leaf: the element forms read it (`elements.rs`)
@@ -149,7 +149,7 @@ impl StructureLowering<'_, '_, '_> {
         };
         let frame = self.child_frame(scope, *receiver)?;
         let item = match res {
-            Resolution::Declaration(item) => *item,
+            PomResolution::Declaration(item) => *item,
             // a child placed through a callable param (`let c0 = cell(a)`, `cell: C`): the module is the folded template's (§8.4.8)
             _ => self.visible_item_of(scope, self.state.structure.frames[frame].module, &name.text, node.span)?,
         };
@@ -159,7 +159,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The frame that holds the names of the child `receiver` is: a name bound by a body `let` to a placement, or an item of a
     /// child that is one, at any depth (`p.mid.c0`, §8.2.8). A hoisted placement has its frame already; any other gets a reach frame,
     /// made the first time it is read.
-    fn child_frame(&mut self, scope: &Scope, receiver: BodyExpressionId) -> Option<usize> {
+    fn child_frame(&mut self, scope: &ElaboratorScope, receiver: BodyExpressionId) -> Option<usize> {
         let span = self.state.design.expression_node(receiver).span;
         let mut at = self.peel_parentheses(receiver);
         let mut indexes = Vec::new();
@@ -182,7 +182,7 @@ impl StructureLowering<'_, '_, '_> {
         };
         let parent = self.child_frame(scope, inner)?;
         let binding = match res {
-            Resolution::Declaration(binding) => binding,
+            PomResolution::Declaration(binding) => binding,
             _ => self.visible_item_of(scope, self.state.structure.frames[parent].module, &name.text, span)?,
         };
         self.nested_child_frame(scope, parent, binding, &indexes, span)
@@ -190,7 +190,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The reach frame of the placement the `let` binding `binding` of the module of the reach frame `parent` is, the iteration of its
     /// generation named by `indexes` (one for each `for` around it). `None` after a diagnostic.
-    fn nested_child_frame(&mut self, scope: &Scope, parent: usize, binding: DeclarationId, indexes: &[BodyExpressionId], span: crate::msl::Span) -> Option<usize> {
+    fn nested_child_frame(&mut self, scope: &ElaboratorScope, parent: usize, binding: DeclarationId, indexes: &[BodyExpressionId], span: crate::msl::Span) -> Option<usize> {
         let Some(call) = self.body_let_value(binding).map(|value| self.peel_parentheses(value)) else {
             self.refuse(scope.values.file, span, ValueForm::FieldOfSomethingThatIsNotName);
             return None;
@@ -216,7 +216,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The reach frame of the placement `key` bound by the `let` binding `binding`, made the first time: a child of the body when the
     /// frame `scope` reads is the body's own (frame 0), else a child of the child that frame is, below it.
-    pub(in crate::elab) fn placement_frame(&mut self, scope: &Scope, binding: DeclarationId, key: PlacementKey, span: crate::msl::Span) -> Option<usize> {
+    pub(in crate::elab) fn placement_frame(&mut self, scope: &ElaboratorScope, binding: DeclarationId, key: PlacementKey, span: crate::msl::Span) -> Option<usize> {
         if let Some(frame) = self.state.structure.frames[scope.values.frame].placements.get(&key) {
             return Some(*frame);
         }
@@ -234,7 +234,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The reach frame [`placement_frame`](Self::placement_frame) makes for the placement `key`, folded under the substitution of the
     /// frame `scope` reads.
-    fn make_placement_frame(&mut self, scope: &Scope, binding: DeclarationId, key: PlacementKey, span: crate::msl::Span) -> Option<usize> {
+    fn make_placement_frame(&mut self, scope: &ElaboratorScope, binding: DeclarationId, key: PlacementKey, span: crate::msl::Span) -> Option<usize> {
         let call = key.call;
         // a frame below a reach frame reads the params the placement bound to it; a hoisted frame has no body of its own to reach into.
         // A hoisted module that holds a placement was refused when it was hoisted (`hoist.rs`), so a read through it adds no second
@@ -262,7 +262,7 @@ impl StructureLowering<'_, '_, '_> {
         let nested = (scope.values.frame != 0).then(|| self.reading_scope(scope, &keys));
         let within = nested.as_ref().unwrap_or(scope);
         let values = self.placement_key_values(within, call, module, self.state.design.expression_node(call).span)?;
-        let mut frame = Frame::root(module);
+        let mut frame = CarrierFrame::root(module);
         frame.parent = Some(scope.values.frame);
         frame.prefix = format!("{}{name}.", self.state.structure.frames[scope.values.frame].prefix);
         frame.child = child;
@@ -307,8 +307,8 @@ impl StructureLowering<'_, '_, '_> {
 
     /// A scope that reads the names of the frame `scope` reads, with its params `keys`: where the arguments of a placement below that
     /// frame are folded.
-    fn reading_scope(&self, scope: &Scope, keys: &Bindings) -> Scope {
-        let mut within = Scope::new(scope.values.file);
+    fn reading_scope(&self, scope: &ElaboratorScope, keys: &Bindings) -> ElaboratorScope {
+        let mut within = ElaboratorScope::new(scope.values.file);
         within.values.frame = scope.values.frame;
         within.values.keys = keys.clone();
         within.values.unrolled = scope.values.unrolled.clone();
@@ -320,7 +320,7 @@ impl StructureLowering<'_, '_, '_> {
     /// given value folds over the caller's constants (every param of the reading frame that folds, its loop variables) and generic
     /// arguments, a default over the params before it under the instance's own (`substitution`). `None` when the placement is
     /// written through a template that does not fold.
-    fn reach_frame_params(&mut self, scope: &Scope, call: BodyExpressionId, module: DeclarationId, substitution: &crate::types::Substitution) -> Option<PlacementParams> {
+    fn reach_frame_params(&mut self, scope: &ElaboratorScope, call: BodyExpressionId, module: DeclarationId, substitution: &crate::types::Substitution) -> Option<PlacementParams> {
         let BodyExpressionKind::Call { class, .. } = self.state.design.expression_node(call).kind.clone() else { return None };
         let Ok(through) = self.template_through(scope, call, &class) else { return None };
         let fields = self.placement_fields(call, module);
@@ -452,7 +452,7 @@ impl StructureLowering<'_, '_, '_> {
     /// a placement written in generation the name is the iteration's instance, and each index outside them names one by
     /// its ordinal (§8.2.23). `None` after a diagnostic: a receiver that is no such name, an index that does not fold
     /// (`E0188`), an instance the generation never made (`E0342`), or a part of a nested array of instances.
-    pub(in crate::elab) fn receiver_placement(&mut self, scope: &Scope, receiver: BodyExpressionId) -> Option<(DeclarationId, PlacementKey)> {
+    pub(in crate::elab) fn receiver_placement(&mut self, scope: &ElaboratorScope, receiver: BodyExpressionId) -> Option<(DeclarationId, PlacementKey)> {
         let span = self.state.design.expression_node(receiver).span;
         let mut at = self.peel_parentheses(receiver);
         let mut indexes = Vec::new();
@@ -494,7 +494,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The `let` binding `receiver` names and the placement call that is its whole value.
     fn placement_bound_to(&self, receiver: BodyExpressionId) -> Option<(DeclarationId, BodyExpressionId)> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.peel_parentheses(receiver)).kind else { return None };
-        let Some(Resolution::Declaration(binding)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { return None };
+        let Some(PomResolution::Declaration(binding)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { return None };
         let value = self.body_let_value(binding)?;
         let call = self.peel_parentheses(value);
         self.placed_module(call, &self.state.structure.body_keys).map(|_| (binding, call))
@@ -578,9 +578,9 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The place `place` when it is `inst.name`, a resolved carrier of a placed child, lowered as a target of a drive: `None`
     /// when it is any other place, `Some(None)` after a diagnostic.
-    pub(in crate::elab) fn reached_place_target(&mut self, scope: &Scope, place: BodyExpressionId) -> Option<Option<PlaceTarget>> {
+    pub(in crate::elab) fn reached_place_target(&mut self, scope: &ElaboratorScope, place: BodyExpressionId) -> Option<Option<PlaceTarget>> {
         let node = self.state.design.expression_node(self.peel_parentheses(place)).clone();
-        let BodyExpressionKind::Field { resolution: Resolution::Declaration(item), .. } = &node.kind else { return None };
+        let BodyExpressionKind::Field { resolution: PomResolution::Declaration(item), .. } = &node.kind else { return None };
         if !matches!(self.state.design.declaration_data(*item).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) || self.state.types.carrier(*item).is_none() {
             return None;
         }
@@ -625,12 +625,12 @@ impl StructureLowering<'_, '_, '_> {
             if self.typed(expr).is_none() {
                 continue;
             }
-            let BodyExpressionKind::Field { resolution: Resolution::Declaration(item), .. } = &self.state.design.expression_node(expr).kind else { continue };
+            let BodyExpressionKind::Field { resolution: PomResolution::Declaration(item), .. } = &self.state.design.expression_node(expr).kind else { continue };
             let Some(module) = self.state.design.declaration_data(*item).parent.and_then(|p| self.module_around(p)) else { continue };
             match &self.state.design.declaration_data(*item).kind {
                 DeclarationKind::Param(_) => found.push((module, *item)),
                 DeclarationKind::Binding(_) => {
-                    if let Some(params) = self.body_let_value(*item).and_then(|value| crate::elab::structure::structural::ParamReads::new(self.state.design, self.state.types).of(value)) {
+                    if let Some(params) = self.body_let_value(*item).and_then(|value| crate::elab::structure::structural::StructuralParamReads::new(self.state.design, self.state.types).of(value)) {
                         found.extend(params.into_iter().map(|p| (module, p)));
                     }
                 }

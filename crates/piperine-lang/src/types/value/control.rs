@@ -6,7 +6,7 @@
 //! nothing (§1 rule 14); one that resolves to nothing binds, at any depth (§1.6.2).
 
 use crate::refusal::forms::ValueForm;
-use crate::pom::{Arm, BodyExpressionId, BodyExpressionKind, LanguageItem, BodyPatternKind};
+use crate::pom::{BodyArm, BodyExpressionId, BodyExpressionKind, LanguageItem, BodyPatternKind};
 
 use super::ExpressionTyping;
 use crate::types::pattern::cover::Coverage;
@@ -55,7 +55,7 @@ impl ExpressionTyping<'_, '_> {
     /// The type of the arms: `expected`, else the first arm that does not wait for another's type.
     /// Each arm starts from the state after the scrutinee; the state after the `match` is where
     /// they meet.
-    fn arms(&mut self, arms: &[Arm], expected: Option<&CheckedType>) -> Option<CheckedType> {
+    fn arms(&mut self, arms: &[BodyArm], expected: Option<&CheckedType>) -> Option<CheckedType> {
         let before = self.state.values.flow.assigned.clone();
         let mut after_arms = Vec::new();
         let ty = self.arm_types(arms, expected, &before, &mut after_arms);
@@ -65,7 +65,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// The type of each arm body, checked in order from `before`; the state each leaves goes to
     /// `after_arms`.
-    fn arm_types(&mut self, arms: &[Arm], expected: Option<&CheckedType>, before: &Assigned, after_arms: &mut Vec<Assigned>) -> Option<CheckedType> {
+    fn arm_types(&mut self, arms: &[BodyArm], expected: Option<&CheckedType>, before: &Assigned, after_arms: &mut Vec<Assigned>) -> Option<CheckedType> {
         let ty = match expected {
             Some(t) => t.clone(),
             None => return self.inferred_arms(arms, before, after_arms),
@@ -80,7 +80,7 @@ impl ExpressionTyping<'_, '_> {
     /// The type of the arms when the position gives none: the first arm that does not wait for
     /// another's type and does not diverge gives it, and the others are checked against it. All
     /// arms diverging is `!`.
-    fn inferred_arms(&mut self, arms: &[Arm], before: &Assigned, after_arms: &mut Vec<Assigned>) -> Option<CheckedType> {
+    fn inferred_arms(&mut self, arms: &[BodyArm], before: &Assigned, after_arms: &mut Vec<Assigned>) -> Option<CheckedType> {
         let first = arms.iter().position(|a| !self.integer_literal_waits(a.body) && !self.is_none_literal(a.body)).unwrap_or(0);
         if arms.is_empty() {
             return Some(CheckedType::Unit);

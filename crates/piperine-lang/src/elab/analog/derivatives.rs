@@ -19,9 +19,9 @@ use std::collections::BTreeSet;
 
 use piperine_ir::{Derivative, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::refusal::forms::AnalogForm;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, Resolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PomResolution};
 
 /// What makes a `ddt` leaf of a contribution a whole addend: the contribution is unconditional,
 /// and the body `let`s that bind a bare `ddt` call and are read only as whole addends.
@@ -54,14 +54,14 @@ impl AnalogLowering<'_, '_, '_> {
     fn read_binding(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expr).kind else { return None };
         match self.state.design.path_node(*path).segments.last().map(|s| s.resolution)? {
-            Resolution::Declaration(decl) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Binding(_)) => Some(decl),
+            PomResolution::Declaration(decl) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Binding(_)) => Some(decl),
             _ => None,
         }
     }
 
     /// The body `let`s of `module` that bind a bare `ddt(x)` call and whose every read, in `module`,
     /// is a whole addend of an unconditional contribution (keys folded as `scope.keys`).
-    pub(in crate::elab) fn addend_only_ddt_lets(&mut self, scope: &Scope, module: DeclarationId) -> BTreeSet<DeclarationId> {
+    pub(in crate::elab) fn addend_only_ddt_lets(&mut self, scope: &ElaboratorScope, module: DeclarationId) -> BTreeSet<DeclarationId> {
         let candidates: Vec<DeclarationId> = self.state.design.declaration_data(module).children.iter().copied().filter_map(|child| self.ddt_let_binding(child)).collect();
         if candidates.is_empty() {
             return BTreeSet::new();
@@ -71,7 +71,7 @@ impl AnalogLowering<'_, '_, '_> {
         let mut leaves: BTreeSet<BodyExpressionId> = BTreeSet::new();
         for contribution in self.structure().written_contributions(module, &scope.values.keys).into_iter().filter(|c| c.conditions.is_empty()) {
             let mut found = Vec::new();
-            self.leaf_expressions(&rules, contribution.rhs, &mut found);
+            self.leaf_expressions(&rules, contribution.right, &mut found);
             leaves.extend(found);
         }
         candidates.into_iter().filter(|binding| self.module_expressions(module).into_iter().filter(|e| self.read_binding(*e) == Some(*binding)).all(|e| leaves.contains(&e))).collect()
@@ -101,7 +101,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// A `ddt` call that is no whole addend, as the site it is: `Expr::Derivative(k)`. The site is
     /// made the first time the call is read in the frame and its state and `abstol` are lowered
     /// standalone; `None` after a diagnostic.
-    pub(super) fn lower_derivative(&mut self, scope: &mut Scope, call: BodyExpressionId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_derivative(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
         if let Some(site) = self.state.structure.frames[scope.values.frame].derivatives.get(&call).copied() {
             return Some(self.emit(Expression::Derivative(site), ValueType::F64, origin));
         }
@@ -127,8 +127,8 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// A scope that reads what `scope` names but holds no local (§14 rule 9): a block-local `let`
     /// is read as its source expression, a `match` scrutinee is read at each test.
-    pub(in crate::elab) fn standalone_scope(scope: &Scope) -> Scope {
-        let mut standalone = Scope::sub_scope(scope);
+    pub(in crate::elab) fn standalone_scope(scope: &ElaboratorScope) -> ElaboratorScope {
+        let mut standalone = ElaboratorScope::sub_scope(scope);
         standalone.digital.no_locals = true;
         standalone.analog.in_analog_code = scope.analog.in_analog_code;
         standalone.analog.at_solution = scope.analog.at_solution;

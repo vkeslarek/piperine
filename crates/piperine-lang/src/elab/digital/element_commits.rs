@@ -8,7 +8,7 @@
 use super::DigitalLowering;
 use piperine_ir::{CommitTarget, ExpressionId as LoweredExpr, Projection, ValueType};
 
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::refusal::RefusedForm;
 use crate::refusal::forms::DigitalForm;
 use crate::pom::{BodyExpressionId, BodyExpressionKind};
@@ -35,7 +35,7 @@ impl PlaceTarget {
 }
 
 /// One step of a place from its root carrier outward.
-enum Step {
+enum ElementCommitStep {
     /// `[index]`.
     Index(BodyExpressionId),
     /// `.name` of the value `inner` evaluates to.
@@ -44,7 +44,7 @@ enum Step {
 
 impl DigitalLowering<'_, '_, '_> {
     /// The place `place` of a commit or a definition, lowered. `None` after a diagnostic.
-    pub(super) fn place_target(&mut self, scope: &mut Scope, place: BodyExpressionId) -> Option<PlaceTarget> {
+    pub(super) fn place_target(&mut self, scope: &mut ElaboratorScope, place: BodyExpressionId) -> Option<PlaceTarget> {
         if let Some(reached) = self.structure().reached_place_target(scope, place) {
             return reached;
         }
@@ -71,7 +71,7 @@ impl DigitalLowering<'_, '_, '_> {
             let mut indexes = Vec::new();
             for _ in generated.len()..shape.dims.len() {
                 match steps.next() {
-                    Some(Step::Index(index)) => indexes.push(index),
+                    Some(ElementCommitStep::Index(index)) => indexes.push(index),
                     _ => {
                         self.refuse(scope.values.file, span, DigitalForm::CommitOrDefinitionOfWholeArrayOf);
                         return None;
@@ -85,14 +85,14 @@ impl DigitalLowering<'_, '_, '_> {
         let mut path = Vec::new();
         for step in steps {
             match step {
-                Step::Index(index) => {
+                ElementCommitStep::Index(index) => {
                     path.push(Projection::Index(self.values().lower_expression(scope, index)?));
                     ty = match ty {
                         ValueType::Array(element, _) => *element,
                         _ => return self.refuse_place(scope, place, DigitalForm::ElementOfValueThatIsNoArray),
                     };
                 }
-                Step::Field { inner, name } => {
+                ElementCommitStep::Field { inner, name } => {
                     let Some(index) = self.typed(inner).and_then(|inner_ty| self.values().field_index(&inner_ty, &name)) else {
                         return self.refuse_place(scope, place, DigitalForm::FieldOfTypeThatHasNone);
                     };
@@ -109,23 +109,23 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The root expression of a place and the steps from it, outermost last.
-    fn place_steps(&self, place: BodyExpressionId) -> (BodyExpressionId, Vec<Step>) {
+    fn place_steps(&self, place: BodyExpressionId) -> (BodyExpressionId, Vec<ElementCommitStep>) {
         let mut steps = Vec::new();
         let mut at = self.peel_parentheses(place);
         loop {
             match self.state.design.expression_node(at).kind.clone() {
                 BodyExpressionKind::Index { expression: expr, index } => {
-                    steps.push(Step::Index(index));
+                    steps.push(ElementCommitStep::Index(index));
                     at = self.peel_parentheses(expr);
                 }
                 // a field of a bundle port or signal is the carrier its leaf stands for: the root of the place (`bundles.rs`), and
                 // the element of an array of bundles it is in names the first levels of that leaf (`tx[k].a`, struct of arrays)
                 BodyExpressionKind::Field { .. } if let Some(place) = self.state.design.bundle_place(at).filter(|place| self.state.design.leaf_owner(place.declaration).is_some()) => {
-                    steps.extend(place.elements.iter().rev().map(|index| Step::Index(*index)));
+                    steps.extend(place.elements.iter().rev().map(|index| ElementCommitStep::Index(*index)));
                     break;
                 }
                 BodyExpressionKind::Field { expression: expr, name, .. } => {
-                    steps.push(Step::Field { inner: expr, name: name.text });
+                    steps.push(ElementCommitStep::Field { inner: expr, name: name.text });
                     at = self.peel_parentheses(expr);
                 }
                 _ => break,
@@ -136,19 +136,19 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The port or signal declaration a root expression names.
-    fn root_declaration(&mut self, scope: &Scope, root: BodyExpressionId) -> Option<crate::pom::DeclarationId> {
+    fn root_declaration(&mut self, scope: &ElaboratorScope, root: BodyExpressionId) -> Option<crate::pom::DeclarationId> {
         if let Some(leaf) = self.structure().bundle_leaf(scope, root) {
             return Some(leaf.declaration);
         }
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(root).kind else { return None };
         match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-            Some(crate::pom::Resolution::Declaration(decl)) => Some(decl),
+            Some(crate::pom::PomResolution::Declaration(decl)) => Some(decl),
             _ => None,
         }
     }
 
     /// The refusal of a place step that does not apply: `P0001` naming it, `None`.
-    fn refuse_place(&mut self, scope: &Scope, place: BodyExpressionId, form: impl Into<RefusedForm>) -> Option<PlaceTarget> {
+    fn refuse_place(&mut self, scope: &ElaboratorScope, place: BodyExpressionId, form: impl Into<RefusedForm>) -> Option<PlaceTarget> {
         self.elaboration.refuse(scope.values.file, self.state.design.expression_node(place).span, form);
         None
     }

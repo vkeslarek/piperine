@@ -4,9 +4,9 @@
 //! array type of its element, one level per generation `for` around it, outermost first (§8.2.23). A reader inside the
 //! `for` sees the current element: the tables hold the whole array, a read peels the levels its own position is inside.
 
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, GenerationData, BodyPatternKind, Resolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, GenerationData, BodyPatternKind, PomResolution};
 
-use crate::types::check::Context;
+use crate::types::check::TypeCheckContext;
 use super::ModuleTyping;
 use crate::types::{ConstTerm, Length, CheckedType};
 
@@ -131,7 +131,7 @@ impl ModuleTyping<'_, '_> {
         let file = self.state.design.declaration_data(decl).file;
         match generation {
             GenerationData::For { pattern: pat, iter, .. } => {
-                let element = self.const_position(*iter, "a generation range").then(|| self.within(Context::Const, |this| this.modules().generation_element(*iter))).flatten();
+                let element = self.const_position(*iter, "a generation range").then(|| self.within(TypeCheckContext::Const, |this| this.modules().generation_element(*iter))).flatten();
                 match element {
                     Some(element) => {
                         self.patterns().irrefutable_pattern(file, *pat, &element, "a generation `for`");
@@ -141,7 +141,7 @@ impl ModuleTyping<'_, '_> {
             }
             GenerationData::If { condition: cond, .. } => {
                 if self.const_position(*cond, "a generation condition") {
-                    self.within(Context::Const, |this| this.expressions().check(*cond, &CheckedType::Bool));
+                    self.within(TypeCheckContext::Const, |this| this.expressions().check(*cond, &CheckedType::Bool));
                 }
             }
         }
@@ -165,7 +165,7 @@ impl ModuleTyping<'_, '_> {
         let node = self.state.design.expression_node(expr);
         match &node.kind {
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(Resolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) => {
+                Some(PomResolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) => {
                     Some(format!("`{}`", self.state.design.declaration_data(decl).name.as_ref().map_or("", |n| n.text.as_str())))
                 }
                 _ => None,

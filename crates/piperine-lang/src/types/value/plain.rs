@@ -7,7 +7,7 @@
 use super::ExpressionTyping;
 use crate::pom::DeclarationId;
 
-use crate::types::{Bound, Nominal, CheckedType};
+use crate::types::{GenericBound, Nominal, CheckedType};
 
 impl ExpressionTyping<'_, '_> {
     /// Whether `ty` is a struct, a tuple, an array or an `Option` all of whose leaves are plain
@@ -31,7 +31,7 @@ impl ExpressionTyping<'_, '_> {
     /// Whether the generic parameter `parameter` stands for a value type: not a nature (a node's) and not a template
     /// (`C: Fn(Cell)`, phase D), so a `param` of it is an ordinary value (§8.1.15).
     pub(in crate::types) fn is_value_type_parameter(&mut self, parameter: DeclarationId) -> bool {
-        !self.generics().bounds_of(parameter).contains(&Bound::Nature) && self.generics().callable_of(parameter).is_none()
+        !self.generics().bounds_of(parameter).contains(&GenericBound::Nature) && self.generics().callable_of(parameter).is_none()
     }
 
     /// Whether every leaf of `ty` is a plain scalar, or `str` when `text` is allowed.

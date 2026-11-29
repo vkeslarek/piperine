@@ -1,6 +1,6 @@
 //! The lookups of the design's reflection face: its declarations and the handles by name.
 
-use super::{Const, Declaration, Enum, Function, Impl, Module, Namespace, Nature, Reflect, Struct, Trait};
+use super::{Const, Declaration, Enum, ReflectedFunction, Impl, ReflectedModule, Namespace, ReflectedNature, Reflect, Struct, ReflectedTrait};
 use crate::pom::design::Design;
 use crate::pom::ids::DeclarationId;
 
@@ -28,7 +28,7 @@ impl Design {
     }
 
     /// Every module of the root crate, in source order.
-    pub fn modules(&self) -> Vec<Module<'_>> {
+    pub fn modules(&self) -> Vec<ReflectedModule<'_>> {
         self.authored().filter_map(Declaration::as_module).collect()
     }
 
@@ -56,13 +56,13 @@ impl Design {
     }
 
     /// The module named `name`: the root crate's, else the first match in crate order.
-    pub fn module(&self, name: &str) -> Option<Module<'_>> {
+    pub fn module(&self, name: &str) -> Option<ReflectedModule<'_>> {
         self.first_named(name, |d| d.as_module().is_some()).and_then(Declaration::as_module)
     }
 
     /// Every free function (a `fn` directly in a namespace) of the root
     /// crate, in source order.
-    pub fn functions(&self) -> Vec<Function<'_>> {
+    pub fn functions(&self) -> Vec<ReflectedFunction<'_>> {
         self.authored().filter(Design::is_free).filter_map(Declaration::as_function).collect()
     }
 
@@ -71,7 +71,7 @@ impl Design {
     }
 
     /// The free function named `name`, the root crate first.
-    pub fn function(&self, name: &str) -> Option<Function<'_>> {
+    pub fn function(&self, name: &str) -> Option<ReflectedFunction<'_>> {
         self.first_named(name, |d| Design::is_free(&d) && d.as_function().is_some()).and_then(Declaration::as_function)
     }
 
@@ -91,7 +91,7 @@ impl Design {
     }
 
     /// Every trait of the root crate, in source order.
-    pub fn traits(&self) -> Vec<Trait<'_>> {
+    pub fn traits(&self) -> Vec<ReflectedTrait<'_>> {
         self.authored().filter_map(Declaration::as_trait).collect()
     }
 
@@ -112,12 +112,12 @@ impl Design {
     }
 
     /// Every nature of the root crate, in source order.
-    pub fn natures(&self) -> Vec<Nature<'_>> {
+    pub fn natures(&self) -> Vec<ReflectedNature<'_>> {
         self.authored().filter_map(Declaration::as_nature).collect()
     }
 
     /// The nature named `name`, the root crate first.
-    pub fn nature(&self, name: &str) -> Option<Nature<'_>> {
+    pub fn nature(&self, name: &str) -> Option<ReflectedNature<'_>> {
         self.first_named(name, |d| d.as_nature().is_some()).and_then(Declaration::as_nature)
     }
 

@@ -3,7 +3,7 @@
 //! the default `i32` (§1.4.2) and stays *open* until a use decides it: a use that requires an
 //! integer type fixes it to that type, any read that requires none closes it at `i32`.
 
-use crate::pom::{DeclarationId, BodyExpressionId, BodyExpressionKind, Resolution};
+use crate::pom::{DeclarationId, BodyExpressionId, BodyExpressionKind, PomResolution};
 use crate::msl::lexer::NumberLiteral;
 
 use super::ExpressionTyping;
@@ -36,7 +36,7 @@ impl ExpressionTyping<'_, '_> {
         match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Parenthesized(inner) => self.open_literal_local(*inner),
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(Resolution::Declaration(decl)) if self.state.values.open_literals.contains_key(&decl) => Some(decl),
+                Some(PomResolution::Declaration(decl)) if self.state.values.open_literals.contains_key(&decl) => Some(decl),
                 _ => None,
             },
             _ => None,

@@ -11,7 +11,7 @@ use piperine_ir::{AggregateData, TypeConstant, ValueType};
 use crate::elab::consts::{Bindings, ConstFault, ConstTree};
 use crate::elab::functions::instances::ConcreteValue;
 use crate::refusal::forms::StructureForm;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, Resolution, BodyStatementKind, StructClass};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution, BodyStatementKind, StructClass};
 
 /// A template folded: the module it names and the value each param of its block gives.
 #[derive(Debug, Clone, PartialEq)]
@@ -162,7 +162,7 @@ impl StructureLowering<'_, '_, '_> {
                 Some(TemplateItems::Written(vec![elem; usize::try_from(count).ok()?]))
             }
             BodyExpressionKind::Path(path) => match self.state.design.path_node(path).segments.last().map(|s| s.resolution) {
-                Some(Resolution::Declaration(decl)) => match self.state.design.declaration_data(decl).kind.clone() {
+                Some(PomResolution::Declaration(decl)) => match self.state.design.declaration_data(decl).kind.clone() {
                     DeclarationKind::Binding(_) => {
                         let value = self.body_let_value(decl)?;
                         self.template_items(value, depth + 1)
@@ -210,7 +210,7 @@ impl StructureLowering<'_, '_, '_> {
         };
         let mut folded = Vec::new();
         for field in &fields {
-            let Resolution::Declaration(param) = field.resolution else { continue };
+            let PomResolution::Declaration(param) = field.resolution else { continue };
             let value = self.fold_param_value(field.value, bindings)?;
             folded.push((param, self.imported_tree(value), field.value));
         }

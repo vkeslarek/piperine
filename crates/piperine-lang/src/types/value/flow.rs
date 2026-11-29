@@ -62,11 +62,11 @@ impl Assigned {
 /// The control state of one body (a module's behavior, a function or a closure): what is saved
 /// and restored when the checker sets a body aside to check another.
 #[derive(Debug, Clone)]
-pub(super) struct Flow {
+pub(super) struct ValueFlow {
     /// Which deferred locals are assigned at the expression being checked.
     pub(super) assigned: Assigned,
     /// The loops the expression being checked is inside, innermost last (§1.8.10).
-    pub(super) loops: Vec<LoopFrame>,
+    pub(super) loops: Vec<FlowLoopFrame>,
     /// The function or closure whose result the next `return` gives (§1.8.11); `None` outside
     /// one.
     pub(super) exit: Option<ExitFrame>,
@@ -94,7 +94,7 @@ impl ExitFrame {
 
 /// One loop being checked: what a `break` or a `continue` in it may do.
 #[derive(Debug, Clone)]
-pub(super) struct LoopFrame {
+pub(super) struct FlowLoopFrame {
     /// Whether it is a `loop`, the one loop whose `break` carries a value (§1.8.10).
     pub(super) valued: bool,
     /// The type the loop's `break` values have: given by the position, else the first `break`'s.
@@ -105,25 +105,25 @@ pub(super) struct LoopFrame {
     pub(super) exits: Vec<Assigned>,
 }
 
-impl LoopFrame {
+impl FlowLoopFrame {
     /// A loop whose `break` values are expected to have the type `value`, when it is known.
     pub(in crate::types) fn new(valued: bool, value: Option<CheckedType>) -> Self {
-        LoopFrame { valued, value, broke: false, exits: Vec::new() }
+        FlowLoopFrame { valued, value, broke: false, exits: Vec::new() }
     }
 }
 
-impl Flow {
+impl ValueFlow {
     /// The state a closure body starts from: what is assigned so far, no loop (`break` and
     /// `continue` do not cross it, §1.8.12) and its own result for `return`. Gives the state of
     /// the enclosing body to hand back to `leave_body`.
-    pub(super) fn enter_body(&mut self, exit: ExitFrame) -> Flow {
-        let inner = Flow { assigned: self.assigned.clone(), loops: Vec::new(), exit: Some(exit) };
+    pub(super) fn enter_body(&mut self, exit: ExitFrame) -> ValueFlow {
+        let inner = ValueFlow { assigned: self.assigned.clone(), loops: Vec::new(), exit: Some(exit) };
         std::mem::replace(self, inner)
     }
 
     /// Back to the enclosing body: what the nested one assigned is dropped. Gives the nested
     /// body's exit frame, with what its `return`s found.
-    pub(super) fn leave_body(&mut self, outer: Flow) -> Option<ExitFrame> {
+    pub(super) fn leave_body(&mut self, outer: ValueFlow) -> Option<ExitFrame> {
         std::mem::replace(self, outer).exit
     }
 
@@ -134,8 +134,8 @@ impl Flow {
     }
 }
 
-impl Default for Flow {
+impl Default for ValueFlow {
     fn default() -> Self {
-        Flow { assigned: Assigned::start(), loops: Vec::new(), exit: None }
+        ValueFlow { assigned: Assigned::start(), loops: Vec::new(), exit: None }
     }
 }

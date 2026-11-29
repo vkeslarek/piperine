@@ -7,11 +7,11 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::body::{BodyExpressionKind, TypeKind};
+use super::body::{BodyExpressionKind, BodyTypeKind};
 use super::decl::{DeclarationKind, Direction};
 use super::design::Design;
-use super::ids::{DeclarationId, BodyExpressionId, TypeId};
-use super::resolution::Resolution;
+use super::ids::{DeclarationId, BodyExpressionId, BodyTypeId};
+use super::resolution::PomResolution;
 
 /// The way one module sees a bundle (§7, the use table).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,10 +26,10 @@ pub enum BundleView {
 
 impl BundleView {
     /// The view of a port written `dir name: ty` (§7 rules 3 to 5): `in` an observer, `flip` a consumer, else a producer.
-    pub(crate) fn of_port(design: &Design, dir: Option<Direction>, ty: TypeId) -> BundleView {
+    pub(crate) fn of_port(design: &Design, dir: Option<Direction>, ty: BodyTypeId) -> BundleView {
         match (dir, &design.type_node(ty).kind) {
             (Some(Direction::In), _) => BundleView::Observer,
-            (_, TypeKind::Flip(_)) => BundleView::Consumer,
+            (_, BodyTypeKind::Flip(_)) => BundleView::Consumer,
             _ => BundleView::Producer,
         }
     }
@@ -177,7 +177,7 @@ impl Design {
         };
         let mut levels = 0;
         let mut at = ty;
-        while let TypeKind::Array { element: elem, .. } = &self.type_node(at).kind {
+        while let BodyTypeKind::Array { element: elem, .. } = &self.type_node(at).kind {
             levels += 1;
             at = *elem;
         }
@@ -247,7 +247,7 @@ impl Design {
                 BodyExpressionKind::Index { expression: base, .. } => at = *base,
                 BodyExpressionKind::Path(root) => {
                     return match self.path_node(*root).segments.last().map(|segment| segment.resolution) {
-                        Some(Resolution::Declaration(named)) => Some(named),
+                        Some(PomResolution::Declaration(named)) => Some(named),
                         _ => None,
                     };
                 }
@@ -276,7 +276,7 @@ impl Design {
                     at = *base;
                 }
                 BodyExpressionKind::Path(root) if !steps.is_empty() => {
-                    let Some(Resolution::Declaration(named)) = self.path_node(*root).segments.last().map(|segment| segment.resolution) else { return None };
+                    let Some(PomResolution::Declaration(named)) = self.path_node(*root).segments.last().map(|segment| segment.resolution) else { return None };
                     steps.reverse();
                     return self.walk_chain(root_bundle(named)?, steps);
                 }
@@ -311,14 +311,14 @@ impl Design {
     }
 
     /// The `struct` a bundle type names, through `flip` (`Stream<u8>`, `flip Stream`): `None` for any other type.
-    pub(crate) fn bundle_struct_of_type(&self, ty: TypeId) -> Option<DeclarationId> {
+    pub(crate) fn bundle_struct_of_type(&self, ty: BodyTypeId) -> Option<DeclarationId> {
         let mut at = ty;
-        while let TypeKind::Flip(inner) = &self.type_node(at).kind {
+        while let BodyTypeKind::Flip(inner) = &self.type_node(at).kind {
             at = *inner;
         }
-        let TypeKind::Path(path) = &self.type_node(at).kind else { return None };
+        let BodyTypeKind::Path(path) = &self.type_node(at).kind else { return None };
         match self.path_node(*path).segments.last().map(|segment| segment.resolution) {
-            Some(Resolution::Declaration(decl)) if matches!(&self.declaration_data(decl).kind, DeclarationKind::Struct(s) if s.bundle == Some(true)) => Some(decl),
+            Some(PomResolution::Declaration(decl)) if matches!(&self.declaration_data(decl).kind, DeclarationKind::Struct(s) if s.bundle == Some(true)) => Some(decl),
             _ => None,
         }
     }
@@ -335,7 +335,7 @@ impl Design {
         match rest {
             None => view.field_direction(data.directory),
             Some(rest) => {
-                let inner = if matches!(self.type_node(data.value_type).kind, TypeKind::Flip(_)) { view.flipped() } else { view };
+                let inner = if matches!(self.type_node(data.value_type).kind, BodyTypeKind::Flip(_)) { view.flipped() } else { view };
                 self.direction_at(self.bundle_struct_of_type(data.value_type)?, inner, rest)
             }
         }
@@ -352,7 +352,7 @@ impl Design {
             DeclarationKind::Signal(signal) => signal.value_type,
             _ => return None,
         };
-        while let TypeKind::Array { element: elem, .. } = &self.type_node(ty).kind {
+        while let BodyTypeKind::Array { element: elem, .. } = &self.type_node(ty).kind {
             ty = *elem;
         }
         let bundle = self.bundle_struct_of_type(ty)?;
@@ -381,7 +381,7 @@ impl Design {
         }
         match &self.expression_node(expr).kind {
             BodyExpressionKind::Path(path) => match self.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(Resolution::Declaration(decl)) if self.is_bundle_owner(decl) => Some(BundlePlace { declaration: decl, elements: Vec::new() }),
+                Some(PomResolution::Declaration(decl)) if self.is_bundle_owner(decl) => Some(BundlePlace { declaration: decl, elements: Vec::new() }),
                 _ => None,
             },
             BodyExpressionKind::Field { .. } | BodyExpressionKind::Index { .. } => self.bundle_place(expr).filter(|place| self.is_bundle_owner(place.declaration) || self.is_bundle_group(place.declaration)),

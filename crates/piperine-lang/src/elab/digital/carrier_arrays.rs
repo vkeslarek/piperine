@@ -10,7 +10,7 @@ use super::DigitalLowering;
 use piperine_ir::{AggregateData, TypeConstant, NodeArray, ValueType};
 
 use crate::elab::consts::Bindings;
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::refusal::forms::DigitalForm;
 use crate::pom::{DeclarationId, BodyExpressionId, BodyExpressionKind};
 use crate::types::{Length, CheckedType};
@@ -132,7 +132,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// `E0313` when the array `argument` handed to the array port `port` of a placement is not of the port's shape,
     /// the port's lengths folded over the placed module's params `keys` (CV-23 AC 3, §8.1.10). A shape that does not
     /// fold, or an argument that is no declared array, is left to the bind. Whether it reported.
-    pub(in crate::elab) fn check_array_argument(&mut self, scope: &Scope, port: DeclarationId, argument: BodyExpressionId, keys: &Bindings) -> bool {
+    pub(in crate::elab) fn check_array_argument(&mut self, scope: &ElaboratorScope, port: DeclarationId, argument: BodyExpressionId, keys: &Bindings) -> bool {
         let Some(wanted) = self.state.constants.typed_carrier_array(port).or_else(|| self.state.constants.typed_node_array(port)) else { return true };
         let Some(wanted_shape) = self.shape_over(&wanted, keys).ok() else { return true };
         let Some(found) = self.typed(argument).filter(|ty| matches!(ty, CheckedType::Array(..))) else { return true };

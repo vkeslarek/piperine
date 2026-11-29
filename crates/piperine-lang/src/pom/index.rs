@@ -8,7 +8,7 @@ use super::body::{BodyExpressionKind, BodyPatternKind, BodyStatementKind};
 use super::decl::DeclarationKind;
 use super::design::Design;
 use super::ids::{DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId};
-use super::resolution::{CallClass, Resolution};
+use super::resolution::{CallClass, PomResolution};
 
 /// A node that names a declaration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -32,13 +32,13 @@ pub enum WriterId {
 
 /// The three tables, each indexed by `DeclarationId`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct Index {
+pub struct PomIndex {
     references: Vec<Vec<ReferenceId>>,
     writers: Vec<Vec<WriterId>>,
     instantiated_by: Vec<Vec<BodyExpressionId>>,
 }
 
-impl Index {
+impl PomIndex {
     /// Every id a table holds names a node of `design`; one message per id that does not.
     pub(crate) fn check(&self, design: &Design, problems: &mut Vec<String>) {
         let (decls, exprs, stmts) = (design.declaration_count(), design.expression_count(), design.statement_count());
@@ -110,7 +110,7 @@ impl<'design> IndexBuilder<'design> {
                 BodyExpressionKind::Field { expression: expr, .. } | BodyExpressionKind::Index { expression: expr, .. } | BodyExpressionKind::Parenthesized(expr) => at = *expr,
                 BodyExpressionKind::Path(p) => {
                     return match self.design.path_node(*p).segments.last()?.resolution {
-                        Resolution::Declaration(d) => Some(d),
+                        PomResolution::Declaration(d) => Some(d),
                         _ => None,
                     };
                 }
@@ -129,7 +129,7 @@ impl<'design> IndexBuilder<'design> {
         loop {
             match &self.design.expression_node(at).kind {
                 BodyExpressionKind::Index { expression: expr, .. } | BodyExpressionKind::Parenthesized(expr) => at = *expr,
-                BodyExpressionKind::Field { expression: expr, resolution: Resolution::Declaration(member), .. } => {
+                BodyExpressionKind::Field { expression: expr, resolution: PomResolution::Declaration(member), .. } => {
                     let item = matches!(self.design.declaration_data(*member).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_) | DeclarationKind::Param(_) | DeclarationKind::Binding(_));
                     let mut targets = vec![*member];
                     if !item {
@@ -144,7 +144,7 @@ impl<'design> IndexBuilder<'design> {
 
 
     /// Compute the tables of a resolved self.design.
-    pub(super) fn build(&self) -> Index {
+    pub(super) fn build(&self) -> PomIndex {
         let n = self.design.declaration_count();
         let mut references: Vec<Vec<(usize, usize, ReferenceId)>> = vec![Vec::new(); n];
         let mut writers: Vec<Vec<(usize, usize, WriterId)>> = vec![Vec::new(); n];
@@ -156,7 +156,7 @@ impl<'design> IndexBuilder<'design> {
             let node = self.design.path_node(id);
             let mut seen: Vec<DeclarationId> = Vec::new();
             for segment in &node.segments {
-                if let Resolution::Declaration(d) = segment.resolution {
+                if let PomResolution::Declaration(d) = segment.resolution {
                     if !seen.contains(&d) {
                         seen.push(d);
                         references[d.index()].push((file_of(node.owner), node.span.start, ReferenceId::Path(id)));
@@ -167,14 +167,14 @@ impl<'design> IndexBuilder<'design> {
         for i in 0..self.design.expression_count() {
             let id = BodyExpressionId(i as u32);
             let node = self.design.expression_node(id);
-            if let BodyExpressionKind::Field { resolution: Resolution::Declaration(d), .. } | BodyExpressionKind::MethodCall { resolution: Resolution::Declaration(d), .. } = &node.kind {
+            if let BodyExpressionKind::Field { resolution: PomResolution::Declaration(d), .. } | BodyExpressionKind::MethodCall { resolution: PomResolution::Declaration(d), .. } = &node.kind {
                 references[d.index()].push((file_of(node.owner), node.span.start, ReferenceId::Member(id)));
             }
         }
         for i in 0..self.design.pattern_count() {
             let id = PatternId(i as u32);
             let node = self.design.pattern_node(id);
-            if let BodyPatternKind::Identifier { resolution: Resolution::Declaration(d), .. } = &node.kind {
+            if let BodyPatternKind::Identifier { resolution: PomResolution::Declaration(d), .. } = &node.kind {
                 references[d.index()].push((file_of(node.owner), node.span.start, ReferenceId::Pattern(id)));
             }
         }
@@ -207,7 +207,7 @@ impl<'design> IndexBuilder<'design> {
             }
         }
 
-        Index {
+        PomIndex {
             references: references.into_iter().map(Self::ordered).collect(),
             writers: writers.into_iter().map(Self::ordered).collect(),
             instantiated_by,

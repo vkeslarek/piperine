@@ -9,13 +9,13 @@ use serde::{Deserialize, Serialize};
 use super::body::{BodyArgument, BodyExpressionKind, ExpressionNode, Literal, LiteralKind, PatternNode, PathNode, PathSegment, StatementNode, TypeNode};
 use super::decl::{DeclarationData, DeclarationKind, FnParamData, NamespaceData, NamespaceOrigin};
 use super::crates::{CrateData, CrateGraph, DependencyData};
-use super::ids::{CrateId, DeclarationId, BodyExpressionId, FileId, PatternId, PathId, BodyStatementId, TypeId};
+use super::ids::{CrateId, DeclarationId, BodyExpressionId, FileId, PatternId, PathId, BodyStatementId, BodyTypeId};
 use super::language_items::{CoreFunctionClass, LanguageItem, LanguageItems};
-use super::resolution::Resolution;
+use super::resolution::PomResolution;
 use super::lower::Lowerer;
 use super::source::{DiskSources, MemorySources, SourceProvider};
 use crate::msl::Span;
-use super::meta::Meta;
+use super::meta::PomMeta;
 use crate::msl::{self, Diagnostic, ast};
 
 /// A source file as the design stores it: its text and the retained syntax
@@ -82,7 +82,7 @@ pub struct Design {
     pub(super) types: Vec<TypeNode>,
     pub(super) paths: Vec<PathNode>,
     diagnostics: Vec<DesignDiagnostic>,
-    pub(super) index: super::index::Index,
+    pub(super) index: super::index::PomIndex,
     /// The expression that contains each expression (see `ReflectedExpression::parent`), by `BodyExpressionId`; filled once
     /// after lowering.
     pub(super) expression_parent: Vec<Option<BodyExpressionId>>,
@@ -156,7 +156,7 @@ impl Design {
     pub fn included_path(&self, expr: BodyExpressionId) -> Option<&Literal> {
         let BodyExpressionKind::Call { callee, arguments: args, .. } = &self.expression_node(expr).kind else { return None };
         let BodyExpressionKind::Path(path) = &self.expression_node(*callee).kind else { return None };
-        let Some(Resolution::Declaration(function)) = self.path_node(*path).segments.last().map(|segment| segment.resolution) else { return None };
+        let Some(PomResolution::Declaration(function)) = self.path_node(*path).segments.last().map(|segment| segment.resolution) else { return None };
         if self.language_items().item(function) != Some(LanguageItem::IncludeStr) {
             return None;
         }
@@ -208,7 +208,7 @@ impl Design {
     /// is written with the name that declaration has.
     pub fn is_library_member(&self, member: &PathSegment, item: LanguageItem) -> bool {
         match member.resolution {
-            Resolution::Deferred(_) => self.is_library_name(&member.name.text, item),
+            PomResolution::Deferred(_) => self.is_library_name(&member.name.text, item),
             resolution => self.language_items().names(resolution, item),
         }
     }
@@ -308,9 +308,9 @@ impl Design {
         PatternId(self.patterns.len() as u32 - 1)
     }
 
-    pub(crate) fn push_type(&mut self, node: TypeNode) -> TypeId {
+    pub(crate) fn push_type(&mut self, node: TypeNode) -> BodyTypeId {
         self.types.push(node);
-        TypeId(self.types.len() as u32 - 1)
+        BodyTypeId(self.types.len() as u32 - 1)
     }
 
     pub(crate) fn push_path(&mut self, node: PathNode) -> PathId {
@@ -331,7 +331,7 @@ impl Design {
         &self.patterns[id.index()]
     }
 
-    pub fn type_node(&self, id: TypeId) -> &TypeNode {
+    pub fn type_node(&self, id: BodyTypeId) -> &TypeNode {
         &self.types[id.index()]
     }
 
@@ -412,7 +412,7 @@ impl Design {
 
     /// Store the class of a call expression and what each of its named
     /// arguments and param bindings names.
-    pub(super) fn set_call(&mut self, expr: BodyExpressionId, class_: super::resolution::CallClass, args: &[(usize, super::resolution::Resolution)], params: &[(usize, super::resolution::Resolution)]) {
+    pub(super) fn set_call(&mut self, expr: BodyExpressionId, class_: super::resolution::CallClass, args: &[(usize, super::resolution::PomResolution)], params: &[(usize, super::resolution::PomResolution)]) {
         if let super::body::BodyExpressionKind::Call { class, arguments: written, params: block, .. } = &mut self.expressions[expr.index()].kind {
             *class = class_;
             for (i, res) in args {
@@ -429,7 +429,7 @@ impl Design {
     }
 
     /// Store the class of a `Name { .. }` expression and what each field names.
-    pub(super) fn set_struct(&mut self, expr: BodyExpressionId, class_: super::resolution::StructClass, names: &[(usize, super::resolution::Resolution)]) {
+    pub(super) fn set_struct(&mut self, expr: BodyExpressionId, class_: super::resolution::StructClass, names: &[(usize, super::resolution::PomResolution)]) {
         if let super::body::BodyExpressionKind::Struct { class, fields, .. } = &mut self.expressions[expr.index()].kind {
             *class = class_;
             for (i, res) in names {
@@ -441,7 +441,7 @@ impl Design {
     }
 
     /// Store what the member of a field access or a method call names.
-    pub(super) fn set_member(&mut self, expr: BodyExpressionId, res_: super::resolution::Resolution) {
+    pub(super) fn set_member(&mut self, expr: BodyExpressionId, res_: super::resolution::PomResolution) {
         match &mut self.expressions[expr.index()].kind {
             super::body::BodyExpressionKind::Field { resolution: res, .. } | super::body::BodyExpressionKind::MethodCall { resolution: res, .. } => *res = res_,
             _ => {}
@@ -456,7 +456,7 @@ impl Design {
     }
 
     /// Store what segment `index` of `path` names.
-    pub(super) fn set_segment_resolution(&mut self, path: PathId, index: usize, res: super::resolution::Resolution) {
+    pub(super) fn set_segment_resolution(&mut self, path: PathId, index: usize, res: super::resolution::PomResolution) {
         if let Some(segment) = self.paths[path.index()].segments.get_mut(index) {
             segment.resolution = res;
         }
@@ -464,7 +464,7 @@ impl Design {
 
     /// Store what an identifier pattern names (it is a path, not a binder).
     /// Store the field a struct pattern's `index`th field names.
-    pub(super) fn set_pattern_field(&mut self, pat: PatternId, index: usize, res_: super::resolution::Resolution) {
+    pub(super) fn set_pattern_field(&mut self, pat: PatternId, index: usize, res_: super::resolution::PomResolution) {
         if let super::body::BodyPatternKind::Struct { fields, .. } = &mut self.patterns[pat.index()].kind {
             if let Some(f) = fields.get_mut(index) {
                 f.resolution = res_;
@@ -472,7 +472,7 @@ impl Design {
         }
     }
 
-    pub(super) fn set_pattern_resolution(&mut self, pat: PatternId, res: super::resolution::Resolution) {
+    pub(super) fn set_pattern_resolution(&mut self, pat: PatternId, res: super::resolution::PomResolution) {
         if let super::body::BodyPatternKind::Identifier { resolution: slot, .. } = &mut self.patterns[pat.index()].kind {
             *slot = res;
         }
@@ -692,7 +692,7 @@ impl Design {
             span: parsed.file.span.0,
             generics_span: None,
             public: true,
-            meta: Meta::default(),
+            meta: PomMeta::default(),
         });
         self.files.push(SourceFileData {
             name: name.to_string(),

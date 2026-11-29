@@ -4,7 +4,7 @@ use crate::refusal::forms::ValueForm;
 use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind};
 
 use super::ModuleTyping;
-use crate::types::check::Context;
+use crate::types::check::TypeCheckContext;
 use crate::types::CheckedType;
 
 /// The order a module body is checked in.
@@ -81,7 +81,7 @@ impl ModuleTyping<'_, '_> {
         }
         if let Some(cond) = m.where_ {
             // Part III §8 errors: the `where` after the port list that is not a `bool` const expression.
-            self.within(Context::Const, |this| this.expressions().check_as(cond, &CheckedType::Bool, "E0304"));
+            self.within(TypeCheckContext::Const, |this| this.expressions().check_as(cond, &CheckedType::Bool, "E0304"));
         }
         // Ports, params and signals first, then the `let`s in order, then definitions: every
         // name of the body is visible in the whole body (§8.2), and a carrier's type is known
@@ -101,9 +101,9 @@ impl ModuleTyping<'_, '_> {
             let DeclarationKind::Behavior(bd) = &b.kind else { continue };
             match bd.kind {
                 BehaviorKind::Analog => {
-                    self.state.values.set_context(Context::Analog);
+                    self.state.values.set_context(TypeCheckContext::Analog);
                     self.expressions().statements(&bd.body, None);
-                    self.state.values.set_context(Context::Module);
+                    self.state.values.set_context(TypeCheckContext::Module);
                 }
                 BehaviorKind::Digital => self.carriers().digital_block(behavior),
             }

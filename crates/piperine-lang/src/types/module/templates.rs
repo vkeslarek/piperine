@@ -3,7 +3,7 @@
 //! expression, so a param value that reads a port, a signal or a probe is `E0362` (§8.4.6).
 
 use crate::msl::Diagnostic;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, Resolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, PomResolution};
 
 use super::ModuleTyping;
 use crate::types::{Nominal, ParamRequirement, CheckedType};
@@ -39,7 +39,7 @@ impl ModuleTyping<'_, '_> {
     pub(in crate::types) fn bare_module(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expr).kind else { return None };
         match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
-            Some(Resolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Module(_)) => Some(decl),
+            Some(PomResolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Module(_)) => Some(decl),
             _ => None,
         }
     }
@@ -53,7 +53,7 @@ impl ModuleTyping<'_, '_> {
         for child in &data.children {
             let child_data = self.state.design.declaration_data(*child).clone();
             let DeclarationKind::Param(param) = &child_data.kind else { continue };
-            if fields.iter().any(|field| field.resolution == Resolution::Declaration(*child)) {
+            if fields.iter().any(|field| field.resolution == PomResolution::Declaration(*child)) {
                 continue;
             }
             let ty = self.expressions().lower_type_quietly(param.value_type);

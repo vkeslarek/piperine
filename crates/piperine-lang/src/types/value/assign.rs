@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::msl::Span;
-use crate::pom::{BinOp, BindingOrigin, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, Resolution};
+use crate::pom::{BinOp, BindingOrigin, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, PomResolution};
 
 use super::ExpressionTyping;
 use crate::types::CheckedType;
@@ -175,7 +175,7 @@ impl ExpressionTyping<'_, '_> {
             BodyExpressionKind::Parenthesized(inner) => self.place_root(*inner),
             BodyExpressionKind::Field { expression: expr, .. } | BodyExpressionKind::Index { expression: expr, .. } => self.place_root(*expr).map(|(local, _)| (local, true)),
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(Resolution::Declaration(decl)) => Some((decl, false)),
+                Some(PomResolution::Declaration(decl)) => Some((decl, false)),
                 _ => None,
             },
             _ => None,

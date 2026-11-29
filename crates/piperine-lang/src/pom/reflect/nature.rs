@@ -1,9 +1,9 @@
 //! Handles over natures and their quantities.
 
-use super::{Declaration, ReflectedExpression, Reflect, Type};
+use super::{Declaration, ReflectedExpression, Reflect, ReflectedType};
 use crate::pom::body::QuantityRole;
 use crate::pom::decl::{
-    DeclarationKind, NatureData, NatureFieldNode, QuantityData,
+    DeclarationKind, DeclaredNatureData, NatureFieldNode, QuantityData,
 };
 use crate::pom::resolution::NatureKind;
 
@@ -11,13 +11,13 @@ use crate::pom::resolution::NatureKind;
 
 /// `nature Name { potential: .., flow: .., value: .. }`
 #[derive(Clone, Copy)]
-pub struct Nature<'d> {
+pub struct ReflectedNature<'d> {
     declaration: Declaration<'d>,
 }
 
 
-impl<'d> Nature<'d> {
-    fn data(self) -> &'d NatureData {
+impl<'d> ReflectedNature<'d> {
+    fn data(self) -> &'d DeclaredNatureData {
         match self.declaration.kind() {
             DeclarationKind::Nature(n) => n,
             _ => unreachable!("Nature handle over a non-nature declaration"),
@@ -30,22 +30,22 @@ impl<'d> Nature<'d> {
         self.data().kind
     }
 
-    pub fn generics(self) -> Vec<super::GenericParam<'d>> {
+    pub fn generics(self) -> Vec<super::ReflectedGenericParam<'d>> {
         self.declaration.children().into_iter().filter_map(|c| c.as_generic_param()).collect()
     }
 
     /// The quantities in source order, repeated ones included.
-    pub fn quantities(self) -> Vec<Quantity<'d>> {
+    pub fn quantities(self) -> Vec<ReflectedQuantity<'d>> {
         self.declaration.children().into_iter().filter_map(|c| c.as_quantity()).collect()
     }
 
     /// The first `potential` quantity.
-    pub fn potential(self) -> Option<Quantity<'d>> {
+    pub fn potential(self) -> Option<ReflectedQuantity<'d>> {
         self.quantities().into_iter().find(|q| q.role() == QuantityRole::Potential)
     }
 
     /// The first `flow` quantity.
-    pub fn flow(self) -> Option<Quantity<'d>> {
+    pub fn flow(self) -> Option<ReflectedQuantity<'d>> {
         self.quantities().into_iter().find(|q| q.role() == QuantityRole::Flow)
     }
 
@@ -56,7 +56,7 @@ impl<'d> Nature<'d> {
     }
 
     /// The type of the first `value: T` field.
-    pub fn value_type(self) -> Option<Type<'d>> {
+    pub fn value_type(self) -> Option<ReflectedType<'d>> {
         self.data().fields.iter().find_map(|f| match f {
             NatureFieldNode::Value { value_type: ty, .. } => Some(self.declaration.design().value_type(*ty)),
             _ => None,
@@ -67,12 +67,12 @@ impl<'d> Nature<'d> {
 
 /// `potential: Voltage { access: v, units: "V", abstol: 1u }`
 #[derive(Clone, Copy)]
-pub struct Quantity<'d> {
+pub struct ReflectedQuantity<'d> {
     declaration: Declaration<'d>,
 }
 
 
-impl<'d> Quantity<'d> {
+impl<'d> ReflectedQuantity<'d> {
     fn data(self) -> &'d QuantityData {
         match self.declaration.kind() {
             DeclarationKind::Quantity(q) => q,
@@ -105,53 +105,53 @@ impl<'d> Quantity<'d> {
 }
 
 
-impl<'d> Reflect<'d> for Nature<'d> {
+impl<'d> Reflect<'d> for ReflectedNature<'d> {
     fn declaration(self) -> Declaration<'d> {
         self.declaration
     }
 }
 
 
-impl PartialEq for Nature<'_> {
+impl PartialEq for ReflectedNature<'_> {
     fn eq(&self, other: &Self) -> bool {
         self.declaration == other.declaration
     }
 }
 
 
-impl std::fmt::Debug for Nature<'_> {
+impl std::fmt::Debug for ReflectedNature<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "Nature({:?})", self.declaration.id())
     }
 }
 
 
-impl<'d> Reflect<'d> for Quantity<'d> {
+impl<'d> Reflect<'d> for ReflectedQuantity<'d> {
     fn declaration(self) -> Declaration<'d> {
         self.declaration
     }
 }
 
 
-impl PartialEq for Quantity<'_> {
+impl PartialEq for ReflectedQuantity<'_> {
     fn eq(&self, other: &Self) -> bool {
         self.declaration == other.declaration
     }
 }
 
 
-impl std::fmt::Debug for Quantity<'_> {
+impl std::fmt::Debug for ReflectedQuantity<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "Quantity({:?})", self.declaration.id())
     }
 }
 
 impl<'d> Declaration<'d> {
-    pub fn as_nature(self) -> Option<Nature<'d>> {
-        matches!(self.kind(), DeclarationKind::Nature(_)).then_some(Nature { declaration: self })
+    pub fn as_nature(self) -> Option<ReflectedNature<'d>> {
+        matches!(self.kind(), DeclarationKind::Nature(_)).then_some(ReflectedNature { declaration: self })
     }
 
-    pub fn as_quantity(self) -> Option<Quantity<'d>> {
-        matches!(self.kind(), DeclarationKind::Quantity(_)).then_some(Quantity { declaration: self })
+    pub fn as_quantity(self) -> Option<ReflectedQuantity<'d>> {
+        matches!(self.kind(), DeclarationKind::Quantity(_)).then_some(ReflectedQuantity { declaration: self })
     }
 }

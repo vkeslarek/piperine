@@ -6,7 +6,7 @@
 //! `..name`, after its own fields; it is read nowhere else (`E0145`).
 
 use crate::msl::Span;
-use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, FnParamData, Resolution};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, FnParamData, PomResolution};
 
 use super::ExpressionTyping;
 use crate::types::generics::bounds::BoundCheck;
@@ -99,7 +99,7 @@ impl ExpressionTyping<'_, '_> {
     /// other parameters (`within`); else it is a field, named or a bare identifier, and anything else is `E0145`.
     fn field_position(&mut self, file: FileId, arg: &BodyArgument, within: bool) -> FieldPosition {
         match (&arg.name, arg.resolution) {
-            (Some(_), Resolution::Declaration(_)) => FieldPosition::Parameter,
+            (Some(_), PomResolution::Declaration(_)) => FieldPosition::Parameter,
             (Some(written), _) => FieldPosition::Field(written.text.clone()),
             (None, _) if within => FieldPosition::Parameter,
             (None, _) => match self.bare_identifier(arg.value) {
@@ -149,7 +149,7 @@ impl ExpressionTyping<'_, '_> {
             _ => None,
         };
         let variadic = match named {
-            Some(Resolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::FnParam(FnParamData::Variadic { .. })) => Some(decl),
+            Some(PomResolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::FnParam(FnParamData::Variadic { .. })) => Some(decl),
             _ => None,
         };
         let given = variadic.and_then(|decl| match self.state.result.locals.get(&decl) {
@@ -175,7 +175,7 @@ impl ExpressionTyping<'_, '_> {
     /// `E0145` for every argument written `..name` of a call whose callee, named by the expression `callee`, declares no
     /// named variadic (§3.2.15): whether there was one.
     pub(in crate::types) fn refuse_forward(&mut self, file: FileId, callee: BodyExpressionId, args: &[BodyArgument]) -> bool {
-        if matches!(self.callee_resolution(callee), Some(Resolution::Declaration(decl)) if self.state.design.named_variadic(decl).is_some()) {
+        if matches!(self.callee_resolution(callee), Some(PomResolution::Declaration(decl)) if self.state.design.named_variadic(decl).is_some()) {
             return false;
         }
         let forwards: Vec<Span> = args.iter().filter(|arg| arg.forward).map(|arg| arg.span).collect();

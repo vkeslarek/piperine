@@ -4,12 +4,12 @@
 use super::Lowerer;
 use crate::msl::ast;
 use crate::pom::body::{
-    BodyArgument, Arm, BlockNode, ClosureParam, BodyExpressionKind, ExpressionNode, BodyFieldInitializer, FieldPatternNode, GenericArgumentNode,
-    GenericArgumentsNode, BodyPatternKind, PatternNode, PathNode, PathSegment, BodyStatementKind, StatementNode, TypeKind, TypeNode,
+    BodyArgument, BodyArm, BlockNode, BodyClosureParam, BodyExpressionKind, ExpressionNode, BodyFieldInitializer, FieldPatternNode, GenericArgumentNode,
+    GenericArgumentsNode, BodyPatternKind, PatternNode, PathNode, PathSegment, BodyStatementKind, StatementNode, BodyTypeKind, TypeNode,
 };
 use crate::pom::decl::{BindingData, BindingOrigin, DeclarationKind, Name, ReactionData, SignalData};
-use crate::pom::ids::{DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, TypeId};
-use crate::pom::resolution::{CallClass, Resolution, StructClass};
+use crate::pom::ids::{DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, BodyTypeId};
+use crate::pom::resolution::{CallClass, PomResolution, StructClass};
 
 impl Lowerer<'_> {
     /// The name an identifier gives its declaration.
@@ -19,14 +19,14 @@ impl Lowerer<'_> {
 
     // ---- paths, generic arguments, types --------------------------------------------------
 
-    pub(crate) fn path(&mut self, p: &ast::Path) -> PathId {
+    pub(crate) fn path(&mut self, p: &ast::SyntaxPath) -> PathId {
         let segments = p
             .segments
             .iter()
             .map(|s| PathSegment {
                 name: Self::name(&s.identifier),
                 arguments: s.arguments.as_ref().map(|a| self.generic_arguments(a)),
-                resolution: Resolution::Unresolved,
+                resolution: PomResolution::Unresolved,
             })
             .collect();
         self.design.push_path(PathNode { segments, span: p.span.0, owner: self.owner })
@@ -53,17 +53,17 @@ impl Lowerer<'_> {
         }
     }
 
-    pub(crate) fn value_type(&mut self, t: &ast::Type) -> TypeId {
+    pub(crate) fn value_type(&mut self, t: &ast::SyntaxType) -> BodyTypeId {
         let kind = match &t.kind {
-            ast::TypeKind::Path(p) => TypeKind::Path(self.path(p)),
-            ast::TypeKind::Array { element: elem, len } => TypeKind::Array { element: self.value_type(elem), len: self.expression(len) },
-            ast::TypeKind::Tuple(items) => TypeKind::Tuple(items.iter().map(|i| self.value_type(i)).collect()),
-            ast::TypeKind::FnPointer { params, return_type: ret } => TypeKind::FnPointer {
+            ast::SyntaxTypeKind::Path(p) => BodyTypeKind::Path(self.path(p)),
+            ast::SyntaxTypeKind::Array { element: elem, len } => BodyTypeKind::Array { element: self.value_type(elem), len: self.expression(len) },
+            ast::SyntaxTypeKind::Tuple(items) => BodyTypeKind::Tuple(items.iter().map(|i| self.value_type(i)).collect()),
+            ast::SyntaxTypeKind::FnPointer { params, return_type: ret } => BodyTypeKind::FnPointer {
                 params: params.iter().map(|i| self.value_type(i)).collect(),
                 return_type: ret.as_ref().map(|r| self.value_type(r)),
             },
-            ast::TypeKind::Flip(inner) => TypeKind::Flip(self.value_type(inner)),
-            ast::TypeKind::Infer => TypeKind::Infer,
+            ast::SyntaxTypeKind::Flip(inner) => BodyTypeKind::Flip(self.value_type(inner)),
+            ast::SyntaxTypeKind::Infer => BodyTypeKind::Infer,
         };
         self.design.push_type(TypeNode { kind, span: t.span.0, owner: self.owner })
     }
@@ -95,7 +95,7 @@ impl Lowerer<'_> {
                     name: Self::name(ident),
                     sub: sub.as_ref().map(|s| self.pattern(s, origin)),
                     binding,
-                    resolution: Resolution::Unresolved,
+                    resolution: PomResolution::Unresolved,
                 }
             }
             ast::SyntaxPatternKind::Literal(e) => BodyPatternKind::Literal(self.expression(e)),
@@ -114,13 +114,13 @@ impl Lowerer<'_> {
                             name: Self::name(&f.name),
                             pattern: Some(self.pattern(sub, origin)),
                             binding: None,
-                            resolution: Resolution::Unresolved,
+                            resolution: PomResolution::Unresolved,
                             span: f.span.0,
                         },
                         None => {
                             let binding = self.binding(&f.name, f.span.0, origin);
                             introduced.push(binding);
-                            FieldPatternNode { name: Self::name(&f.name), pattern: None, binding: Some(binding), resolution: Resolution::Unresolved, span: f.span.0 }
+                            FieldPatternNode { name: Self::name(&f.name), pattern: None, binding: Some(binding), resolution: PomResolution::Unresolved, span: f.span.0 }
                         }
                     })
                     .collect();
@@ -144,11 +144,11 @@ impl Lowerer<'_> {
     // ---- expressions ----------------------------------------------------------------------
 
     fn argument(&mut self, a: &ast::SyntaxArgument) -> BodyArgument {
-        BodyArgument { name: a.name.as_ref().map(Self::name), forward: a.forward, value: self.expression(&a.value), resolution: Resolution::Unresolved, span: a.span.0 }
+        BodyArgument { name: a.name.as_ref().map(Self::name), forward: a.forward, value: self.expression(&a.value), resolution: PomResolution::Unresolved, span: a.span.0 }
     }
 
     pub(crate) fn field_initializer(&mut self, f: &ast::SyntaxFieldInitializer) -> BodyFieldInitializer {
-        BodyFieldInitializer { name: Self::name(&f.name), value: self.expression(&f.value), shorthand: f.shorthand, resolution: Resolution::Unresolved, span: f.span.0 }
+        BodyFieldInitializer { name: Self::name(&f.name), value: self.expression(&f.value), shorthand: f.shorthand, resolution: PomResolution::Unresolved, span: f.span.0 }
     }
 
     fn optional_expression(&mut self, e: &Option<Box<ast::SyntaxExpression>>) -> Option<BodyExpressionId> {
@@ -182,10 +182,10 @@ impl Lowerer<'_> {
                 method: Self::name(method),
                 generics: generics.as_ref().map(|g| self.generic_arguments(g)),
                 arguments: args.iter().map(|a| self.argument(a)).collect(),
-                resolution: Resolution::Unresolved,
+                resolution: PomResolution::Unresolved,
             },
             ast::SyntaxExpressionKind::Field { expression: expr, name: n } => {
-                BodyExpressionKind::Field { expression: self.expression(expr), name: Self::name(n), resolution: Resolution::Unresolved }
+                BodyExpressionKind::Field { expression: self.expression(expr), name: Self::name(n), resolution: PomResolution::Unresolved }
             }
             ast::SyntaxExpressionKind::Index { expression: expr, index } => BodyExpressionKind::Index { expression: self.expression(expr), index: self.expression(index) },
             ast::SyntaxExpressionKind::Range { low: lo, high: hi, inclusive } => {
@@ -213,7 +213,7 @@ impl Lowerer<'_> {
                 scrutinee: self.expression(scrutinee),
                 arms: arms
                     .iter()
-                    .map(|a| Arm {
+                    .map(|a| BodyArm {
                         meta: self.meta(&a.meta),
                         pattern: self.pattern(&a.pattern, BindingOrigin::MatchArm),
                         guard: a.guard.as_ref().map(|g| self.expression(g)),
@@ -235,7 +235,7 @@ impl Lowerer<'_> {
             ast::SyntaxExpressionKind::Closure { params, return_type: ret, body } => BodyExpressionKind::Closure {
                 params: params
                     .iter()
-                    .map(|p| ClosureParam {
+                    .map(|p| BodyClosureParam {
                         pattern: self.pattern(&p.pattern, BindingOrigin::ClosureParam),
                         value_type: p.value_type.as_ref().map(|t| self.value_type(t)),
                         span: p.span.0,
@@ -252,12 +252,12 @@ impl Lowerer<'_> {
 
     // ---- statements -----------------------------------------------------------------------
 
-    pub(crate) fn block(&mut self, b: &ast::Block) -> BlockNode {
+    pub(crate) fn block(&mut self, b: &ast::SyntaxBlock) -> BlockNode {
         BlockNode { statements: b.statements.iter().map(|s| self.statement(s)).collect(), span: b.span.0 }
     }
 
     /// A `Reaction` declaration as the last child of the owner.
-    pub(crate) fn reaction(&mut self, r: &ast::Reaction, span: crate::msl::Span) -> DeclarationId {
+    pub(crate) fn reaction(&mut self, r: &ast::SyntaxReaction, span: crate::msl::Span) -> DeclarationId {
         let id = self.new_declaration(DeclarationKind::Error, None, span, false);
         let data = self.within(id, |lw| ReactionData { event: lw.expression(&r.event), body: lw.block(&r.body) });
         self.design.declaration_mut(id).kind = DeclarationKind::Reaction(data);

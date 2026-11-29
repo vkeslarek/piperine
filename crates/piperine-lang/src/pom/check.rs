@@ -5,15 +5,15 @@
 
 use std::collections::BTreeSet;
 
-use super::body::{BodyArgument, BodyExpressionKind, BodyFieldInitializer, GenericArgumentNode, GenericArgumentsNode, BodyPatternKind, PathNode, BodyStatementKind, TypeKind};
+use super::body::{BodyArgument, BodyExpressionKind, BodyFieldInitializer, GenericArgumentNode, GenericArgumentsNode, BodyPatternKind, PathNode, BodyStatementKind, BodyTypeKind};
 use super::body::BlockNode;
 use super::decl::{
     DeclarationKind, GenerationElseNode, GenerationData, GenericParamData, NamespaceOrigin, NatureFieldNode,
 };
 use super::design::Design;
-use super::ids::{CrateId, DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, TypeId};
-use super::meta::{AttributeArgumentNode, AttributeInputNode, Meta};
-use super::resolution::{CallClass, Resolution, StructClass};
+use super::ids::{CrateId, DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, BodyTypeId};
+use super::meta::{AttributeArgumentNode, AttributeInputNode, PomMeta};
+use super::resolution::{CallClass, PomResolution, StructClass};
 
 /// Every arena id and resolved link one node or declaration holds.
 #[derive(Default)]
@@ -21,7 +21,7 @@ struct Refs {
     expressions: Vec<BodyExpressionId>,
     statements: Vec<BodyStatementId>,
     patterns: Vec<PatternId>,
-    types: Vec<TypeId>,
+    types: Vec<BodyTypeId>,
     paths: Vec<PathId>,
     declarations: Vec<DeclarationId>,
     /// Declarations that resolved names point at.
@@ -29,8 +29,8 @@ struct Refs {
 }
 
 impl Refs {
-    fn resolution(&mut self, r: &Resolution) {
-        if let Resolution::Declaration(d) = r {
+    fn resolution(&mut self, r: &PomResolution) {
+        if let PomResolution::Declaration(d) = r {
             self.resolved.push(*d);
         }
     }
@@ -70,7 +70,7 @@ impl Refs {
         }
     }
 
-    fn meta(&mut self, meta: &Meta) {
+    fn meta(&mut self, meta: &PomMeta) {
         for a in &meta.attributes {
             self.paths.push(a.path);
             match &a.input {
@@ -225,20 +225,20 @@ impl Refs {
         }
     }
 
-    fn value_type(&mut self, kind: &TypeKind) {
+    fn value_type(&mut self, kind: &BodyTypeKind) {
         match kind {
-            TypeKind::Path(p) => self.paths.push(*p),
-            TypeKind::Array { element: elem, len } => {
+            BodyTypeKind::Path(p) => self.paths.push(*p),
+            BodyTypeKind::Array { element: elem, len } => {
                 self.types.push(*elem);
                 self.expressions.push(*len);
             }
-            TypeKind::Flip(t) => self.types.push(*t),
-            TypeKind::Tuple(items) => self.types.extend(items),
-            TypeKind::FnPointer { params, return_type: ret } => {
+            BodyTypeKind::Flip(t) => self.types.push(*t),
+            BodyTypeKind::Tuple(items) => self.types.extend(items),
+            BodyTypeKind::FnPointer { params, return_type: ret } => {
                 self.types.extend(params);
                 self.types.extend(ret);
             }
-            TypeKind::Infer => {}
+            BodyTypeKind::Infer => {}
         }
     }
 

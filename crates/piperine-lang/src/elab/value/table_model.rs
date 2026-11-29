@@ -6,7 +6,7 @@ use super::ValueLowering;
 use piperine_ir::{TypeConstant, Expression, ExpressionId as LoweredExpr, ValueExtrapolation, IrOrigin, IrReal, TableControl, TableDegree, ValueType};
 
 use crate::elab::consts::{Bindings, CompositeKind, ConstTree};
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::refusal::forms::AnalogForm;
 use crate::msl::Diagnostic;
 use crate::pom::BodyExpressionId;
@@ -80,7 +80,7 @@ impl Samples<'_> {
 impl ValueLowering<'_, '_, '_> {
     /// `table_model(x, table, control)` at `expr`: the control and the table are elaboration constants; the call is
     /// `Expr::Table` over `x` and the samples. `None` after a diagnostic (`E0703`, `E0704`).
-    pub(super) fn lower_table_model(&mut self, scope: &mut Scope, expr: BodyExpressionId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_table_model(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
         let [x, table, control] = args else {
             self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, AnalogForm::TableModelCalledWithOtherThanThree);
             return None;
@@ -111,7 +111,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The `(abscissa, value)` pairs the constant `table` folds to; `None` after a diagnostic.
-    fn table_samples(&mut self, scope: &Scope, table: BodyExpressionId) -> Option<Vec<(f64, f64)>> {
+    fn table_samples(&mut self, scope: &ElaboratorScope, table: BodyExpressionId) -> Option<Vec<(f64, f64)>> {
         let span = self.state.design.expression_node(table).span;
         let tree = match self.elaboration.state.constants.tree(table, &self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled)) {
             Ok(tree) => tree,

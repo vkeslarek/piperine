@@ -7,11 +7,11 @@ use std::collections::BTreeMap;
 
 use crate::refusal::forms::GenericsForm;
 use crate::msl::Span;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, GenericParamData, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, LiteralKind, PathId, Resolution, BodyStatementKind, TypeId, TypeKind, SyntaxUnaryOp};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, GenericParamData, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, LiteralKind, PathId, PomResolution, BodyStatementKind, BodyTypeId, BodyTypeKind, SyntaxUnaryOp};
 
 use super::GenericsSolver;
 use super::bounds::BoundCheck;
-use super::generics::{Bound, GenericParameter, GenericSignature, ParameterDefault, ParameterKind};
+use super::generics::{GenericBound, GenericParameter, GenericSignature, ParameterDefault, ParameterKind};
 use crate::types::{ConstTerm, GenericValue, Length, Nominal, RecordField, RecordType, CheckedType};
 
 /// The values the parameters of a generic item are replaced by, by parameter declaration.
@@ -227,10 +227,10 @@ impl GenericsSolver<'_, '_> {
         for (parameter, argument) in signature.parameters().iter().zip(arguments) {
             let GenericValue::Type(ty) = argument else { continue };
             for bound in &parameter.bounds {
-                if let (Bound::Callable { inputs, .. }, CheckedType::Module(module)) = (bound, ty) {
+                if let (GenericBound::Callable { inputs, .. }, CheckedType::Module(module)) = (bound, ty) {
                     // §8.4.5: a template of a module whose ports have the types of `P`
                     satisfied &= self.module_fits_callable(module, &parameter.name, inputs, file, span);
-                } else if matches!(bound, Bound::Callable { .. }) && !matches!(ty, CheckedType::Param(_)) {
+                } else if matches!(bound, GenericBound::Callable { .. }) && !matches!(ty, CheckedType::Param(_)) {
                     self.refuse_with(file, span, GenericsForm::TemplateParameterOfBoundedByFn, [parameter.name.to_string(), item_name.to_string()]);
                     satisfied = false;
                 } else if !BoundCheck::new(self).satisfies(ty, bound) {
@@ -298,10 +298,10 @@ impl GenericsSolver<'_, '_> {
     }
 
     /// The const parameter a type node spells: `N` in `Delay<u8, N>` reads as a type name.
-    pub(in crate::types) fn const_parameter_named_by(&self, ty: TypeId) -> Option<DeclarationId> {
-        let TypeKind::Path(path) = &self.state.design.type_node(ty).kind else { return None };
+    pub(in crate::types) fn const_parameter_named_by(&self, ty: BodyTypeId) -> Option<DeclarationId> {
+        let BodyTypeKind::Path(path) = &self.state.design.type_node(ty).kind else { return None };
         match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
-            Some(Resolution::Declaration(decl)) if self.is_const_parameter(decl) => Some(decl),
+            Some(PomResolution::Declaration(decl)) if self.is_const_parameter(decl) => Some(decl),
             _ => None,
         }
     }
@@ -359,7 +359,7 @@ impl GenericsSolver<'_, '_> {
     pub(in crate::types) fn generic_parameter_of(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
         match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
-                Some(Resolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::GenericParam(_)) => Some(decl),
+                Some(PomResolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::GenericParam(_)) => Some(decl),
                 _ => None,
             },
             BodyExpressionKind::Parenthesized(inner) => self.generic_parameter_of(*inner),
@@ -371,7 +371,7 @@ impl GenericsSolver<'_, '_> {
     pub(in crate::types) fn width_parameter_of(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expr).kind else { return None };
         let [owner, member] = self.state.design.path_node(*path).segments.as_slice() else { return None };
-        let Resolution::Declaration(parameter) = owner.resolution else { return None };
+        let PomResolution::Declaration(parameter) = owner.resolution else { return None };
         (self.state.design.language_items().names(member.resolution, crate::pom::LanguageItem::ReprWidth) && matches!(self.state.design.declaration_data(parameter).kind, DeclarationKind::GenericParam(GenericParamData::Type { .. }))).then_some(parameter)
     }
 
@@ -395,7 +395,7 @@ impl GenericsSolver<'_, '_> {
         match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Path(path) => matches!(
                 self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution),
-                Some(Resolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Param(_))
+                Some(PomResolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Param(_))
             ),
             BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Unary { expression: inner, .. } | BodyExpressionKind::Cast { expression: inner, .. } => self.reads_module_param(*inner),
             BodyExpressionKind::Binary { left: lhs, right: rhs, .. } => self.reads_module_param(*lhs) || self.reads_module_param(*rhs),

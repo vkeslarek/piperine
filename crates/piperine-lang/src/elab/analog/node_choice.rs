@@ -11,8 +11,8 @@ use std::collections::BTreeMap;
 use piperine_ir::TypeConstant;
 
 use crate::elab::consts::Bindings;
-use crate::elab::elaborator::Scope;
-use crate::pom::{Arm, BlockNode, DeclarationId, BodyExpressionId, BodyExpressionKind, BodyPatternKind, Resolution, BodyStatementKind};
+use crate::elab::elaborator::ElaboratorScope;
+use crate::pom::{BodyArm, BlockNode, DeclarationId, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PomResolution, BodyStatementKind};
 
 /// What folding a choice has bound so far: the constants of the `let`s of its blocks, and the `let`s that name a node.
 struct ChoiceScope {
@@ -28,7 +28,7 @@ struct ChoiceScope {
 impl AnalogLowering<'_, '_, '_> {
     /// The node expression the choice `expr` folds to in `scope`: the arm its condition or scrutinee selects, the result of a
     /// block, through every choice nested in them. `None` when `expr` is no choice; `Some(None)` after a diagnostic.
-    pub(super) fn chosen_node(&mut self, scope: &Scope, expr: BodyExpressionId) -> Option<Option<BodyExpressionId>> {
+    pub(super) fn chosen_node(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<Option<BodyExpressionId>> {
         if !matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_)) {
             return None;
         }
@@ -58,7 +58,7 @@ impl AnalogLowering<'_, '_, '_> {
             }
             BodyExpressionKind::Block(block) => self.fold_block(within, &block),
             BodyExpressionKind::Path(path) => match self.state.design.path_node(path).segments.last().map(|s| s.resolution) {
-                Some(Resolution::Declaration(local)) if let Some(init) = within.nodes.get(&local).copied() => self.fold_choice(within, init),
+                Some(PomResolution::Declaration(local)) if let Some(init) = within.nodes.get(&local).copied() => self.fold_choice(within, init),
                 _ => Some(expr),
             },
             _ => Some(expr),
@@ -146,7 +146,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The body of the arm of a `match` over `scrutinee` that its constant selects: the first whose pattern holds and whose guard
     /// is true. `None` when the scrutinee or a guard does not fold, or no arm matches.
-    fn selected_arm(&mut self, within: &mut ChoiceScope, scrutinee: BodyExpressionId, arms: &[Arm]) -> Option<BodyExpressionId> {
+    fn selected_arm(&mut self, within: &mut ChoiceScope, scrutinee: BodyExpressionId, arms: &[BodyArm]) -> Option<BodyExpressionId> {
         let subject = self.choice_value(within, scrutinee).ok()?;
         for arm in arms {
             if !self.structure().constant_pattern_holds(&within.bindings, arm.pattern, subject)? {

@@ -6,7 +6,7 @@
 //! a member (`inst.name`, `bundle.field`, `carrier.method()`) resolves to.
 
 
-use piperine_lang::pom::{CallClass, Design, BodyExpressionId, BodyExpressionKind, PortKind, Reflect, Resolution, StructClass};
+use piperine_lang::pom::{CallClass, Design, BodyExpressionId, BodyExpressionKind, PortKind, Reflect, PomResolution, StructClass};
 use piperine_lang_fixtures::pom::PomSource;
 use piperine_lang_fixtures::prelude_design::PreludeDesign;
 
@@ -207,13 +207,13 @@ module Top() {
     assert_eq!(params.len(), 1);
     assert_eq!(params[0].name(), "r");
     // The param binding links to the param it names.
-    assert_eq!(params[0].node().resolution, Resolution::Declaration(resistor.param("r").unwrap().declaration().id()));
+    assert_eq!(params[0].node().resolution, PomResolution::Declaration(resistor.param("r").unwrap().declaration().id()));
     // A named connection links to its port.
     let BodyExpressionKind::Call { arguments: args, .. } = r1.expression().kind() else { panic!("an instance is a call") };
-    assert!(args.iter().all(|a| a.resolution == Resolution::Unresolved));
+    assert!(args.iter().all(|a| a.resolution == PomResolution::Unresolved));
     let r2 = top.instance("r2").expect("instance r2");
     let BodyExpressionKind::Call { arguments: args, .. } = r2.expression().kind() else { panic!("an instance is a call") };
-    assert_eq!(args[2].resolution, Resolution::Declaration(resistor.port("tc").unwrap().declaration().id()));
+    assert_eq!(args[2].resolution, PomResolution::Declaration(resistor.port("tc").unwrap().declaration().id()));
     // The name is the binding of the `let`, and the binding reaches the instance back.
     let binding = top.named("r1").unwrap();
     assert_eq!(binding.instance(), Some(r1.clone()));
@@ -280,14 +280,14 @@ module Top() {
     assert_eq!(class_of("Nope { z: 1 }"), StructClass::Unclassified);
     assert_eq!(PreludeDesign::with_code(&design, "E0161").len(), 1);
     // The names of a template's fields are its module's params, a literal's are the struct's fields.
-    let field_res = |text: &str| -> Vec<Resolution> {
+    let field_res = |text: &str| -> Vec<PomResolution> {
         let e = (0..design.expression_count()).map(|i| design.expression(BodyExpressionId(i as u32))).find(|e| e.text() == text && !e.enclosing().file().crate_name().is_std()).unwrap();
         let BodyExpressionKind::Struct { fields, .. } = e.kind() else { panic!("a struct expression") };
         fields.iter().map(|f| f.resolution).collect()
     };
-    assert_eq!(field_res("R { r: 2.0 }"), [Resolution::Declaration(r.param("r").unwrap().declaration().id())]);
+    assert_eq!(field_res("R { r: 2.0 }"), [PomResolution::Declaration(r.param("r").unwrap().declaration().id())]);
     let pair = design.find("Pair").and_then(|d| d.as_struct()).unwrap();
-    let pair_fields: Vec<_> = pair.fields().iter().map(|f| Resolution::Declaration(f.declaration().id())).collect();
+    let pair_fields: Vec<_> = pair.fields().iter().map(|f| PomResolution::Declaration(f.declaration().id())).collect();
     assert_eq!(field_res("Pair { a: s, b: s }"), pair_fields);
 }
 
@@ -400,7 +400,7 @@ analog for M {
 }
 ";
     let design = PreludeDesign::with_prelude(src);
-    let callee_res = |call: &str| -> Resolution {
+    let callee_res = |call: &str| -> PomResolution {
         let e = (0..design.expression_count()).map(|i| design.expression(BodyExpressionId(i as u32))).find(|e| e.text() == call && !e.enclosing().file().crate_name().is_std()).unwrap_or_else(|| panic!("call `{call}`"));
         let BodyExpressionKind::Call { callee, .. } = e.kind() else { panic!("a call") };
         let BodyExpressionKind::Path(p) = design.expression(*callee).kind() else { panic!("a path callee") };
@@ -408,7 +408,7 @@ analog for M {
     };
     let quantity_of = |nature: &str, access: &str| {
         let q = design.nature(nature).unwrap().quantities().into_iter().find(|q| q.access().is_some_and(|a| a.text() == access)).unwrap();
-        Resolution::Declaration(q.declaration().id())
+        PomResolution::Declaration(q.declaration().id())
     };
     // The nature of the first argument picks among the natures that declare `v`.
     assert_eq!(callee_res("v(a)"), quantity_of("Electrical", "v"));
@@ -417,7 +417,7 @@ analog for M {
     assert_eq!(callee_res("temp(t)"), quantity_of("Thermal", "temp"));
     assert_eq!(callee_res("i(a)"), quantity_of("Electrical", "i"));
     // The first argument has no declared type and two natures declare `v`.
-    assert_eq!(callee_res("v(q)"), Resolution::Deferred(piperine_lang::pom::DeferReason::AmbiguousAccess));
+    assert_eq!(callee_res("v(q)"), PomResolution::Deferred(piperine_lang::pom::DeferReason::AmbiguousAccess));
     // Every one of them is a probe; so is the built-in `potential`.
     let classes = ClassReading::call_classes(&design);
     for call in ["v(a)", "v(b)", "temp(t)", "i(a)", "v(q)", "potential(o)"] {
@@ -452,7 +452,7 @@ module Top(a: Electrical) {
     let design = PreludeDesign::with_prelude(src);
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     let cell = design.module("Cell").unwrap();
-    let decl = |d: piperine_lang::pom::Declaration| Resolution::Declaration(d.id());
+    let decl = |d: piperine_lang::pom::Declaration| PomResolution::Declaration(d.id());
     assert_eq!(PreludeDesign::member_resolution(&design, "c.sn"), decl(cell.signal("sn").unwrap().declaration()));
     assert_eq!(PreludeDesign::member_resolution(&design, "c.k"), decl(cell.param("k").unwrap().declaration()));
     assert_eq!(PreludeDesign::member_resolution(&design, "c.q"), decl(cell.named("q").unwrap().declaration()));
@@ -479,7 +479,7 @@ module Top(a: Electrical) {
     // At the member name, and the member is still linked.
     assert_eq!(PreludeDesign::primary_text(&design, errors[0]), "hid");
     let cell = design.module("Cell").unwrap();
-    assert_eq!(PreludeDesign::member_resolution(&design, "c.hid"), Resolution::Declaration(cell.signal("hid").unwrap().declaration().id()));
+    assert_eq!(PreludeDesign::member_resolution(&design, "c.hid"), PomResolution::Declaration(cell.signal("hid").unwrap().declaration().id()));
     assert_eq!(PomSource::codes(&design), ["E0343"]);
 }
 
@@ -501,7 +501,7 @@ module Tx(tx: Stream, rx: flip Stream, o: Outer, arr: [Stream; 2]) {
     let design = PreludeDesign::with_prelude(src);
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     let stream = design.find("Stream").and_then(|d| d.as_struct()).unwrap();
-    let field = |s: &piperine_lang::pom::Struct, name: &str| Resolution::Declaration(s.fields().into_iter().find(|f| f.name() == Some(name)).unwrap().declaration().id());
+    let field = |s: &piperine_lang::pom::Struct, name: &str| PomResolution::Declaration(s.fields().into_iter().find(|f| f.name() == Some(name)).unwrap().declaration().id());
     let valid = field(&stream, "valid");
     let ready = field(&stream, "ready");
     assert_eq!(PreludeDesign::member_resolution(&design, "tx.valid"), valid);
@@ -530,7 +530,7 @@ module M<T>(a: f64, g: T) {
 }
 ";
     let design = PreludeDesign::with_prelude(src);
-    let deferred = Resolution::Deferred(piperine_lang::pom::DeferReason::ReceiverTypeUnknown);
+    let deferred = PomResolution::Deferred(piperine_lang::pom::DeferReason::ReceiverTypeUnknown);
     for text in ["q.thing", "f().bar", "a.other", "g.field"] {
         assert_eq!(PreludeDesign::member_resolution(&design, text), deferred, "`{text}`");
     }
@@ -568,12 +568,12 @@ module M(in clk: Bit, p: Electrical, w: Wire, pr: Pair, a: f64) {
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     let impl_fn = |owner: &str, name: &str| {
         let items = design.root().children().into_iter().filter_map(|c| c.as_impl()).filter(|i| i.self_value_type().text() == owner).flat_map(|i| i.items());
-        Resolution::Declaration(items.into_iter().find(|f| f.name() == Some(name)).unwrap_or_else(|| panic!("`{name}` in an impl of {owner}")).id())
+        PomResolution::Declaration(items.into_iter().find(|f| f.name() == Some(name)).unwrap_or_else(|| panic!("`{name}` in an impl of {owner}")).id())
     };
-    let builtin = |name: &str| Resolution::Builtin(piperine_lang::pom::builtin_method(name).unwrap());
+    let builtin = |name: &str| PomResolution::Builtin(piperine_lang::pom::builtin_method(name).unwrap());
     // `rise` is declared by the prelude's `impl Bit`.
     let rise = design.nature("Bit").unwrap().impls().into_iter().flat_map(|i| i.items()).find(|f| f.name() == Some("rise")).unwrap();
-    let prelude_rise = Resolution::Declaration(rise.id());
+    let prelude_rise = PomResolution::Declaration(rise.id());
     assert_eq!(PreludeDesign::member_resolution(&design, "clk.rise()"), prelude_rise);
     // The carrier built-ins come first: a user `impl Bit` cannot take `prev` or `changed`.
     assert_eq!(PreludeDesign::member_resolution(&design, "s.changed()"), builtin("changed"));
@@ -587,8 +587,8 @@ module M(in clk: Bit, p: Electrical, w: Wire, pr: Pair, a: f64) {
     // A carrier field is a carrier: `pr.a.changed()` is the built-in too.
     assert_eq!(PreludeDesign::member_resolution(&design, "pr.a.changed()"), builtin("changed"));
     // A known receiver with no such method names nothing; an unknown receiver defers.
-    assert_eq!(PreludeDesign::member_resolution(&design, "clk.nothere()"), Resolution::Unresolved);
-    assert_eq!(PreludeDesign::member_resolution(&design, "a.rise()"), Resolution::Deferred(piperine_lang::pom::DeferReason::ReceiverTypeUnknown));
+    assert_eq!(PreludeDesign::member_resolution(&design, "clk.nothere()"), PomResolution::Unresolved);
+    assert_eq!(PreludeDesign::member_resolution(&design, "a.rise()"), PomResolution::Deferred(piperine_lang::pom::DeferReason::ReceiverTypeUnknown));
 }
 
 /// POM-09 AC 1: a generic is a carrier because its bound resolves to the
@@ -637,11 +637,11 @@ module Top() {
     let call = |text: &str| (0..design.expression_count()).map(|i| design.expression(BodyExpressionId(i as u32))).find(|e| e.text().starts_with(text)).unwrap();
     let ok = call("R(s, s, k: 1.0)");
     let BodyExpressionKind::Call { arguments: args, .. } = ok.kind() else { panic!("a call") };
-    assert!(matches!(args[2].resolution, Resolution::Declaration(_)));
+    assert!(matches!(args[2].resolution, PomResolution::Declaration(_)));
     let bad = call("R(s, s, q: s)");
     let BodyExpressionKind::Call { arguments: args, params, .. } = bad.kind() else { panic!("a call") };
-    assert_eq!(args[2].resolution, Resolution::Unresolved);
-    assert_eq!(params.as_ref().unwrap()[0].resolution, Resolution::Unresolved);
+    assert_eq!(args[2].resolution, PomResolution::Unresolved);
+    assert_eq!(params.as_ref().unwrap()[0].resolution, PomResolution::Unresolved);
 }
 
 /// POL-18 AC 1: a param block names no param of the module, or names one twice:
@@ -669,8 +669,8 @@ module Top() {
     let call = (0..design.expression_count()).map(|i| design.expression(BodyExpressionId(i as u32))).find(|e| e.text().starts_with("R(a, b) { r: 1.0, r: 2.0 }")).unwrap();
     let BodyExpressionKind::Call { params, .. } = call.kind() else { panic!("a call") };
     let params = params.as_ref().unwrap();
-    assert!(matches!(params[0].resolution, Resolution::Declaration(_)));
-    assert_eq!(params[1].resolution, Resolution::Unresolved);
+    assert!(matches!(params[0].resolution, PomResolution::Declaration(_)));
+    assert_eq!(params[1].resolution, PomResolution::Unresolved);
 }
 
 /// POL-18 AC 2: a named argument that names no parameter written `Option<..>`,
@@ -703,11 +703,11 @@ module Top() {
         let BodyExpressionKind::Call { arguments: args, .. } = e.kind() else { panic!("a call") };
         args.iter().map(|a| a.resolution).collect::<Vec<_>>()
     };
-    assert!(matches!(args_of("g(1.0, c: 2.0, b: 3.0)")[2], Resolution::Declaration(_)));
+    assert!(matches!(args_of("g(1.0, c: 2.0, b: 3.0)")[2], PomResolution::Declaration(_)));
     let e4 = args_of("g(1.0, c: 1.0, c: 2.0)");
-    assert!(matches!(e4[1], Resolution::Declaration(_)));
-    assert_eq!(e4[2], Resolution::Unresolved);
-    assert_eq!(args_of("g(1.0, 2.0, b: 3.0)")[2], Resolution::Unresolved);
+    assert!(matches!(e4[1], PomResolution::Declaration(_)));
+    assert_eq!(e4[2], PomResolution::Unresolved);
+    assert_eq!(args_of("g(1.0, 2.0, b: 3.0)")[2], PomResolution::Unresolved);
 }
 
 /// POL-18 AC 3: a bundle literal that names a field the bundle lacks, or one
@@ -732,8 +732,8 @@ module Top() {
     let e = (0..design.expression_count()).map(|i| design.expression(BodyExpressionId(i as u32))).find(|e| e.text().starts_with("Port2 { hi: a, hi: b")).unwrap();
     let BodyExpressionKind::Struct { fields, class, .. } = e.kind() else { panic!("a struct expression") };
     assert_eq!(*class, StructClass::BundleLiteral);
-    assert!(matches!(fields[0].resolution, Resolution::Declaration(_)));
-    assert_eq!(fields[1].resolution, Resolution::Unresolved);
+    assert!(matches!(fields[0].resolution, PomResolution::Declaration(_)));
+    assert_eq!(fields[1].resolution, PomResolution::Unresolved);
 }
 
 /// POL-18 AC 4: an unknown field of a struct literal and of a struct pattern is
@@ -754,14 +754,14 @@ fn h(s: S) -> f64 {
     let found: Vec<(&str, &str)> = design.diagnostics().iter().map(|d| (d.diagnostic.code.as_ref(), PreludeDesign::primary_text(&design, d))).collect();
     assert_eq!(found, [("E0186", "c"), ("E0186", "q")], "{:?}", design.diagnostics());
     let decl_s = design.find("S").expect("struct S");
-    let field = |name: &str| Resolution::Declaration(decl_s.children().into_iter().find(|f| f.name().as_deref() == Some(name)).unwrap().id());
+    let field = |name: &str| PomResolution::Declaration(decl_s.children().into_iter().find(|f| f.name().as_deref() == Some(name)).unwrap().id());
     let mut seen = Vec::new();
     for i in 0..design.pattern_count() {
         if let piperine_lang::pom::BodyPatternKind::Struct { fields, .. } = &design.pattern_node(piperine_lang::pom::PatternId(i as u32)).kind {
             seen.extend(fields.iter().map(|f| (f.name.text.clone(), f.resolution)));
         }
     }
-    assert_eq!(seen, [("a".to_string(), field("a")), ("q".to_string(), Resolution::Unresolved), ("b".to_string(), field("b"))]);
+    assert_eq!(seen, [("a".to_string(), field("a")), ("q".to_string(), PomResolution::Unresolved), ("b".to_string(), field("b"))]);
 }
 
 /// §8.4.8: a member that is missing or not `pub` is `E0343`.
@@ -780,7 +780,7 @@ module Top(a: Electrical) {
     assert_eq!(errors.len(), 1, "{:?}", design.diagnostics());
     assert_eq!(PreludeDesign::primary_text(&design, errors[0]), "nope");
     assert!(errors[0].diagnostic.message.contains("Cell"), "{:?}", errors[0]);
-    assert_eq!(PreludeDesign::member_resolution(&design, "c.nope"), Resolution::Unresolved);
+    assert_eq!(PreludeDesign::member_resolution(&design, "c.nope"), PomResolution::Unresolved);
     assert_eq!(PomSource::codes(&design), ["E0343"]);
 }
 
@@ -804,9 +804,9 @@ module Top() {
     let fields = inst.param_bindings();
     assert_eq!(fields.len(), 1);
     assert!(fields[0].is_shorthand());
-    assert_eq!(fields[0].node().resolution, Resolution::Declaration(design.module("R").unwrap().param("r").unwrap().declaration().id()));
+    assert_eq!(fields[0].node().resolution, PomResolution::Declaration(design.module("R").unwrap().param("r").unwrap().declaration().id()));
     let BodyExpressionKind::Path(p) = fields[0].value().kind() else { panic!("a path value") };
-    assert_eq!(design.path(*p).segments()[0].resolution, Resolution::Declaration(top.param("r").unwrap().declaration().id()));
+    assert_eq!(design.path(*p).segments()[0].resolution, PomResolution::Declaration(top.param("r").unwrap().declaration().id()));
     let parsed = piperine_lang::msl::parser::SourceParser::parse(src).file;
     let files = design.files();
     let top_file = files.iter().find(|f| !f.crate_name().is_std()).expect("the root file");
@@ -825,7 +825,7 @@ fn nature_bound_is_builtin_and_classifies_the_port() {
         .map(|i| design.path(piperine_lang::pom::PathId(i as u32)))
         .find(|p| p.segments().iter().map(|s| s.name.text.as_str()).collect::<Vec<_>>() == ["Nature"])
         .expect("the bound path");
-    assert!(matches!(bound.segments()[0].resolution, Resolution::Builtin(b) if b.info().kind == piperine_lang::pom::BuiltinKind::Trait));
+    assert!(matches!(bound.segments()[0].resolution, PomResolution::Builtin(b) if b.info().kind == piperine_lang::pom::BuiltinKind::Trait));
 }
 
 /// POL-05 AC 3: on `E0403` each name of the block links to the module's
@@ -842,7 +842,7 @@ digital<N, T> for M<N, T> { on at(1.0) { let a = N; let b = T::WIDTH; let c = Ot
         let m = design.module("M").unwrap().declaration();
         m.children().into_iter().find(|c| c.name() == Some(name)).unwrap_or_else(|| panic!("generic {name}")).id()
     };
-    let read = |joined: &str| -> Vec<Resolution> {
+    let read = |joined: &str| -> Vec<PomResolution> {
         (0..design.path_count())
             .map(|i| design.path(piperine_lang::pom::PathId(i as u32)))
             .filter(|p| p.segments().iter().map(|s| s.name.text.as_str()).collect::<Vec<_>>().join("::") == joined)
@@ -850,13 +850,13 @@ digital<N, T> for M<N, T> { on at(1.0) { let a = N; let b = T::WIDTH; let c = Ot
             .collect()
     };
     // The paths written in the block: `N` (the const), `T::WIDTH`.
-    assert!(read("N").contains(&Resolution::Declaration(generic("N"))), "{:?}", read("N"));
-    assert_eq!(read("T::WIDTH")[0], Resolution::Declaration(generic("T")));
+    assert!(read("N").contains(&PomResolution::Declaration(generic("N"))), "{:?}", read("N"));
+    assert_eq!(read("T::WIDTH")[0], PomResolution::Declaration(generic("T")));
     // The block's own name list and its target's arguments are the other `N` and `T` paths; none names the other generic.
-    assert!(!read("N").contains(&Resolution::Declaration(generic("T"))), "{:?}", read("N"));
-    assert!(!read("T").contains(&Resolution::Declaration(generic("N"))), "{:?}", read("T"));
+    assert!(!read("N").contains(&PomResolution::Declaration(generic("T"))), "{:?}", read("N"));
+    assert!(!read("T").contains(&PomResolution::Declaration(generic("N"))), "{:?}", read("T"));
     // A name the module has no generic of stays unresolved, and E0403 already said why.
-    assert_eq!(read("Other"), [Resolution::Unresolved]);
+    assert_eq!(read("Other"), [PomResolution::Unresolved]);
     assert!(PreludeDesign::with_code(&design, "E0161").is_empty());
 }
 
@@ -972,16 +972,16 @@ analog for M {
     let at: Vec<(&str, &str)> = design.diagnostics().iter().map(|d| (d.diagnostic.code.as_ref(), PreludeDesign::primary_text(&design, d))).collect();
     assert_eq!(at, [("E0206", "i")], "{:?}", design.diagnostics());
     assert_eq!(design.diagnostics()[0].diagnostic.span().range().start, src.find("i(t)").unwrap());
-    let callee_res = |call: &str| -> Resolution {
+    let callee_res = |call: &str| -> PomResolution {
         let e = (0..design.expression_count()).map(|i| design.expression(BodyExpressionId(i as u32))).find(|e| e.text() == call).unwrap();
         let BodyExpressionKind::Call { callee, class, .. } = e.kind() else { panic!("a call") };
         let BodyExpressionKind::Path(p) = design.expression(*callee).kind() else { panic!("a path callee") };
         assert_eq!(*class == CallClass::Probe, call != "i(t)", "{call}");
         design.path(*p).segments()[0].resolution
     };
-    assert_eq!(callee_res("i(t)"), Resolution::Unresolved);
+    assert_eq!(callee_res("i(t)"), PomResolution::Unresolved);
     for call in ["v(t)", "i(a)", "pwr(t)"] {
-        assert!(matches!(callee_res(call), Resolution::Declaration(_)), "{call}");
+        assert!(matches!(callee_res(call), PomResolution::Declaration(_)), "{call}");
     }
 }
 
@@ -1006,13 +1006,13 @@ module M(arr: [Bit; 2], one: Bit, grid: [[Bit; 2]; 2]) {
     assert_eq!(at, [("E0211", "rise"), ("E0211", "rise"), ("E0211", "changed")], "{:?}", design.diagnostics());
     let starts: Vec<usize> = design.diagnostics().iter().map(|d| d.diagnostic.span().range().start).collect();
     assert_eq!(starts, [src.find("arr.rise").unwrap() + 4, src.find("grid[1].rise").unwrap() + 8, src.find("arr.changed").unwrap() + 4]);
-    assert_eq!(PreludeDesign::member_resolution(&design, "arr.rise()"), Resolution::Unresolved);
-    assert_eq!(PreludeDesign::member_resolution(&design, "grid[1].rise()"), Resolution::Unresolved);
-    assert_eq!(PreludeDesign::member_resolution(&design, "arr.len()"), Resolution::Deferred(piperine_lang::pom::DeferReason::ReceiverTypeUnknown));
+    assert_eq!(PreludeDesign::member_resolution(&design, "arr.rise()"), PomResolution::Unresolved);
+    assert_eq!(PreludeDesign::member_resolution(&design, "grid[1].rise()"), PomResolution::Unresolved);
+    assert_eq!(PreludeDesign::member_resolution(&design, "arr.len()"), PomResolution::Deferred(piperine_lang::pom::DeferReason::ReceiverTypeUnknown));
     for call in ["arr[0].rise()", "grid[1][0].rise()", "one.rise()"] {
-        assert!(matches!(PreludeDesign::member_resolution(&design, call), Resolution::Declaration(_)), "{call}");
+        assert!(matches!(PreludeDesign::member_resolution(&design, call), PomResolution::Declaration(_)), "{call}");
     }
-    assert!(matches!(PreludeDesign::member_resolution(&design, "arr[0].rise()"), Resolution::Declaration(d) if design.declaration_data(d).name.as_ref().unwrap().text == "rise"));
+    assert!(matches!(PreludeDesign::member_resolution(&design, "arr[0].rise()"), PomResolution::Declaration(d) if design.declaration_data(d).name.as_ref().unwrap().text == "rise"));
 }
 
 #[test]
@@ -1078,7 +1078,7 @@ fn a_core_module_instance_names_its_std_declaration() {
     let design = PreludeDesign::with_prelude("module T() { let c = cross(1.0); let d = ddt(1.0); }\nmodule U() { signal a: Electrical; }\nmodule V() { let u = U(); }\n");
     let top = design.module("T").unwrap();
     let c = top.instance("c").unwrap();
-    let core = |instance: piperine_lang::pom::Instance<'_>| instance.core_module().map(|module| module.declaration().qualified_name());
+    let core = |instance: piperine_lang::pom::ReflectedInstance<'_>| instance.core_module().map(|module| module.declaration().qualified_name());
     assert_eq!(core(c), Some("core::cross".to_string()));
     assert_eq!(core(top.instance("d").unwrap()), Some("core::structure::ddt".to_string()));
     assert!(c.module().is_none());

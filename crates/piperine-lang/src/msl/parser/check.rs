@@ -41,7 +41,7 @@ impl ParseCheckContext {
     /// `on` whose event expression holds a call of an event module (`on every(..) { .. }`,
     /// `on every(..) && en { .. }`, `on (every(..)) { .. }`) in a reaction, which is that module
     /// placed in a reaction body (`E0350`, §8.3.4).
-    fn nested_reaction(self, reaction: &Reaction, span: Span) -> Diagnostic {
+    fn nested_reaction(self, reaction: &SyntaxReaction, span: Span) -> Diagnostic {
         let placed = match self {
             ParseCheckContext::Reaction => Self::called_module(&reaction.event),
             _ => None,
@@ -257,7 +257,7 @@ impl ParseCheck {
         }
     }
 
-    fn block(b: &Block, ctx: ParseCheckContext, out: &mut Vec<Diagnostic>) {
+    fn block(b: &SyntaxBlock, ctx: ParseCheckContext, out: &mut Vec<Diagnostic>) {
         for s in &b.statements {
             ParseCheck::statement(s, ctx, out);
         }

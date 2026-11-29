@@ -1,12 +1,12 @@
 //! The generic declaration handle's methods, and the [`Reflect`] trait every declaration handle shares.
 
-use super::{ReflectedAttribute, Commit, Crate, Declaration, ReflectedExpression, Impl, Module, Reference, SourceFile, Writer};
+use super::{ReflectedAttribute, ReflectedCommit, Crate, Declaration, ReflectedExpression, Impl, ReflectedModule, ReflectedReference, SourceFile, ReflectedWriter};
 use crate::msl::Span;
 use crate::pom::decl::{DeclarationData, DeclarationKind};
 use crate::pom::design::Design;
 use crate::pom::ids::{DeclarationId, BodyExpressionId};
 use crate::pom::index::{ReferenceId, WriterId};
-use crate::pom::meta::Doc;
+use crate::pom::meta::MetaDoc;
 
 impl<'d> Declaration<'d> {
     pub(crate) fn new(design: &'d Design, id: DeclarationId) -> Self {
@@ -125,14 +125,14 @@ impl<'d> Declaration<'d> {
     }
 
     /// Every definition and commit whose place is rooted at this declaration, in source order.
-    pub(super) fn writers_of(self) -> Vec<Writer<'d>> {
+    pub(super) fn writers_of(self) -> Vec<ReflectedWriter<'d>> {
         self.design
             .index
             .writers(self.id)
             .iter()
             .filter_map(|w| match *w {
-                WriterId::Definition(d) => Declaration::new(self.design, d).as_definition().map(Writer::Definition),
-                WriterId::Commit(st) => Some(Writer::Commit(Commit::new(self.design, st))),
+                WriterId::Definition(d) => Declaration::new(self.design, d).as_definition().map(ReflectedWriter::Definition),
+                WriterId::Commit(st) => Some(ReflectedWriter::Commit(ReflectedCommit::new(self.design, st))),
             })
             .collect()
     }
@@ -196,7 +196,7 @@ pub trait Reflect<'d>: Copy {
 
     /// The doc comments in order, one per comment. On a file's root
     /// namespace these are the file's `//!` comments.
-    fn docs(self) -> &'d [Doc] {
+    fn docs(self) -> &'d [MetaDoc] {
         &self.declaration().data().meta.docs
     }
 
@@ -219,7 +219,7 @@ pub trait Reflect<'d>: Copy {
     /// nearest enclosing module (through generation). None outside any
     /// module. A `signal` written outside a module body (the parser reported
     /// it) belongs to no module.
-    fn module(self) -> Option<Module<'d>> {
+    fn module(self) -> Option<ReflectedModule<'d>> {
         let decl = self.declaration();
         if decl.as_signal().is_some() && !decl.declared_in().is_some_and(|p| matches!(p.kind(), DeclarationKind::Module(_) | DeclarationKind::Generation(_))) {
             return None;
@@ -247,16 +247,16 @@ pub trait Reflect<'d>: Copy {
 
     /// Every path with a segment, and every member expression, that resolved
     /// to this declaration, in source order.
-    fn references(self) -> Vec<Reference<'d>> {
+    fn references(self) -> Vec<ReflectedReference<'d>> {
         let d = self.declaration();
         d.design()
             .index
             .references(d.id())
             .iter()
             .map(|r| match *r {
-                ReferenceId::Path(p) => Reference::Path(d.design().path(p)),
-                ReferenceId::Member(e) => Reference::Member(d.design().expression(e)),
-                ReferenceId::Pattern(p) => Reference::Pattern(d.design().pattern(p)),
+                ReferenceId::Path(p) => ReflectedReference::Path(d.design().path(p)),
+                ReferenceId::Member(e) => ReflectedReference::Member(d.design().expression(e)),
+                ReferenceId::Pattern(p) => ReflectedReference::Pattern(d.design().pattern(p)),
             })
             .collect()
     }

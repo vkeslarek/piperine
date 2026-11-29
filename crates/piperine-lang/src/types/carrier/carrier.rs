@@ -7,7 +7,7 @@
 
 use crate::refusal::forms::DigitalForm;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, NatureFieldNode, PathId, Resolution, TypeId};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, NatureFieldNode, PathId, PomResolution, BodyTypeId};
 
 use super::CarrierTyping;
 use crate::types::generics::generics::GenericSignature;
@@ -40,7 +40,7 @@ impl CarrierTyping<'_, '_> {
             return None;
         }
         let held = match self.state.design.type_resolution(value_type) {
-            Resolution::Declaration(parameter) if parameters.contains(&parameter) => {
+            PomResolution::Declaration(parameter) if parameters.contains(&parameter) => {
                 let position = parameters.iter().position(|p| *p == parameter)?;
                 match arguments.get(position) {
                     Some(GenericArgumentNode::Type(t)) => *t,
@@ -80,10 +80,10 @@ impl CarrierTyping<'_, '_> {
     /// The type a carrier holds, `T` of `Bit<T>`: a type with `Repr` (part I §2), else `E0112`.
     /// An enum that does not derive `Repr` is `E0112` as well; a single-variant enum has a tag of
     /// zero levels and is `P0001`.
-    fn carried_type(&mut self, ty: TypeId) -> Option<CheckedType> {
+    fn carried_type(&mut self, ty: BodyTypeId) -> Option<CheckedType> {
         let node = self.state.design.type_node(ty).clone();
         let file = self.state.design.declaration_data(node.owner).file;
-        if let Resolution::Declaration(d) = self.state.design.type_resolution(ty)
+        if let PomResolution::Declaration(d) = self.state.design.type_resolution(ty)
             && matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Enum(_))
             && self.state.design.language_items().item(d) != Some(crate::pom::LanguageItem::Option)
             && !self.expressions().derives(d, crate::pom::LanguageItem::Repr)
@@ -106,7 +106,7 @@ impl CarrierTyping<'_, '_> {
                 None
             }
             // a type parameter bound by `Repr` is a type with one (`fn f<T: Repr>(a: Bit<T>)`, §3.8.6)
-            v if self.trait_typing().repr_levels(v).is_some() || matches!(v, CheckedType::Param(param) if self.generics().bounds_of(*param).contains(&crate::types::Bound::Repr)) => {
+            v if self.trait_typing().repr_levels(v).is_some() || matches!(v, CheckedType::Param(param) if self.generics().bounds_of(*param).contains(&crate::types::GenericBound::Repr)) => {
                 self.trait_typing().reach_hand_written_repr(v);
                 Some(value)
             }
@@ -125,7 +125,7 @@ impl CarrierTyping<'_, '_> {
 
     /// The type of a port or a signal: a node of a conservative nature, a carrier of `Bit<T>`,
     /// or `P0001` and `None`.
-    pub(in crate::types) fn port_type(&mut self, ty: TypeId) -> Option<CheckedType> {
+    pub(in crate::types) fn port_type(&mut self, ty: BodyTypeId) -> Option<CheckedType> {
         let node = self.state.design.type_node(ty).clone();
         let file = self.state.design.declaration_data(node.owner).file;
         match self.expressions().lower_type(ty)? {
@@ -166,7 +166,7 @@ impl CarrierTyping<'_, '_> {
 
     /// The type a read of a port or a signal declaration has: a node is a node, a carrier gives
     /// the value it holds.
-    pub(in crate::types) fn read_type(&mut self, decl: DeclarationId, ty: TypeId) -> Option<CheckedType> {
+    pub(in crate::types) fn read_type(&mut self, decl: DeclarationId, ty: BodyTypeId) -> Option<CheckedType> {
         match self.port_type(ty)? {
             carrier @ CheckedType::Carrier { .. } => {
                 let held = self.modules().generated_type(decl, carrier.clone());
@@ -194,7 +194,7 @@ impl CarrierTyping<'_, '_> {
                 _ => None,
             },
             BodyExpressionKind::Path(path) => {
-                let Some(Resolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { return None };
+                let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { return None };
                 if self.state.design.is_bundle_owner(decl) || self.state.design.is_bundle_group(decl) {
                     return None;
                 }
@@ -213,7 +213,7 @@ impl CarrierTyping<'_, '_> {
             // bundles the element of the leaf (`rx[k].valid`)
             BodyExpressionKind::Field { .. } if let Some(place) = self.state.design.bundle_place(expr).filter(|place| self.state.design.leaf_owner(place.declaration).is_some()) => self.modules().bundle_field_type(&place),
             // `c.state`: a `pub` port or signal of a placed child (§8.2.8).
-            BodyExpressionKind::Field { resolution: Resolution::Declaration(decl), .. } => {
+            BodyExpressionKind::Field { resolution: PomResolution::Declaration(decl), .. } => {
                 let ty = match &self.state.design.declaration_data(*decl).kind {
                     DeclarationKind::Port(p) => p.value_type,
                     DeclarationKind::Signal(s) => s.value_type,
@@ -232,7 +232,7 @@ impl CarrierTyping<'_, '_> {
         let file = self.file_of_expression(init);
         let what = match &node.kind {
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(Resolution::Declaration(d)) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) => Some("a carrier"),
+                Some(PomResolution::Declaration(d)) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) => Some("a carrier"),
                 _ => None,
             },
             BodyExpressionKind::Call { class: crate::pom::CallClass::Probe, .. } => Some("a probe"),
@@ -252,12 +252,12 @@ impl CarrierTyping<'_, '_> {
     /// The type a path's first segment names when it is the owner of an associated item
     /// (`T::WIDTH`, `T::default()`): a built-in scalar type, a struct or an enum. `None` for any
     /// other segment.
-    pub(in crate::types) fn path_owner_type(&mut self, file: FileId, span: Span, owner: Resolution) -> Option<CheckedType> {
+    pub(in crate::types) fn path_owner_type(&mut self, file: FileId, span: Span, owner: PomResolution) -> Option<CheckedType> {
         match owner {
-            Resolution::Builtin(id) => CheckedType::primitive(id).filter(|ty| *ty != CheckedType::Event),
-            Resolution::Declaration(decl) if self.generics().parameter_owner(owner).is_some() => Some(CheckedType::Param(decl)),
-            Resolution::Declaration(decl) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Enum(_)) => self.expressions().enum_type(decl, file, span),
-            Resolution::Declaration(decl) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Struct(_)) => self.expressions().struct_type(decl, file, span),
+            PomResolution::Builtin(id) => CheckedType::primitive(id).filter(|ty| *ty != CheckedType::Event),
+            PomResolution::Declaration(decl) if self.generics().parameter_owner(owner).is_some() => Some(CheckedType::Param(decl)),
+            PomResolution::Declaration(decl) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Enum(_)) => self.expressions().enum_type(decl, file, span),
+            PomResolution::Declaration(decl) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Struct(_)) => self.expressions().struct_type(decl, file, span),
             _ => None,
         }
     }

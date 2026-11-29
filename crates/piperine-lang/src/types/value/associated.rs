@@ -3,7 +3,7 @@
 //! rule 8), and the arguments of a generic `impl` read from the call (`impl<const N: usize> From<UInt<N>> for
 //! Logic<N>` meeting a `u4` gives `N = 4`), recorded as the instantiation of the `impl` the elaborator runs.
 
-use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, TypeId};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyTypeId};
 
 use super::ExpressionTyping;
 use crate::types::generics::inference::Inference;
@@ -47,7 +47,7 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The type a written type is, without a diagnostic of its own: `None` when it has none.
-    pub(in crate::types) fn lower_type_quietly(&mut self, ty: TypeId) -> Option<CheckedType> {
+    pub(in crate::types) fn lower_type_quietly(&mut self, ty: BodyTypeId) -> Option<CheckedType> {
         self.state.result.written.get(&ty).cloned().or_else(|| self.lower_type(ty))
     }
 

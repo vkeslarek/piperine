@@ -6,7 +6,7 @@ use crate::pom::{BlockNode, DeclarationData, DeclarationId, DeclarationKind, Fil
 
 use super::ExpressionTyping;
 use super::flow::ExitFrame;
-use crate::types::check::Context;
+use crate::types::check::TypeCheckContext;
 use crate::types::{Obligation, CheckedType};
 
 /// The parts of a function signature, each typed on its own.
@@ -22,7 +22,7 @@ impl ExpressionTyping<'_, '_> {
         let DeclarationKind::Const(data) = self.state.design.declaration_data(decl).kind.clone() else { return };
         let Some(ty) = self.lower_type(data.value_type) else { return };
         match data.value {
-            Some(value) => self.within(Context::Const, |this| this.expressions().check(value, &ty)),
+            Some(value) => self.within(TypeCheckContext::Const, |this| this.expressions().check(value, &ty)),
             None => {
                 let d = self.state.design.declaration_data(decl);
                 let (file, span) = (d.file, d.span);
@@ -150,7 +150,7 @@ impl ExpressionTyping<'_, '_> {
                 self.generics().defer(Obligation::Where { item: decl, condition: cond });
             }
             self.state.values.set_fn_where(true);
-            self.within(Context::Const, |this| this.expressions().check(cond, &CheckedType::Bool));
+            self.within(TypeCheckContext::Const, |this| this.expressions().check(cond, &CheckedType::Bool));
             self.state.values.set_fn_where(false);
         }
         for (param, ty) in parts.params {
@@ -185,7 +185,7 @@ impl ExpressionTyping<'_, '_> {
             (None, _) if f.abi.is_some() => {}
             (None, _) => self.refuse(data.file, data.span, ValueForm::FunctionWithoutBody),
         }
-        self.state.values.set_context(Context::Module);
+        self.state.values.set_context(TypeCheckContext::Module);
     }
 
     /// The statements of a body against the declared result. A missing result is reported

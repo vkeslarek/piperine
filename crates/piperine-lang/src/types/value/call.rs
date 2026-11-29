@@ -7,16 +7,16 @@ use std::ops::ControlFlow;
 use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
-use crate::pom::{BodyArgument, BuiltinId, CallClass, DeclarationId, DeclarationKind, DeferReason, BodyExpressionId, BodyExpressionKind, ExpressionNode, FileId, LanguageItem, BodyPatternKind, Resolution};
+use crate::pom::{BodyArgument, BuiltinId, CallClass, DeclarationId, DeclarationKind, DeferReason, BodyExpressionId, BodyExpressionKind, ExpressionNode, FileId, LanguageItem, BodyPatternKind, PomResolution};
 
-use crate::types::check::Context;
+use crate::types::check::TypeCheckContext;
 use super::ExpressionTyping;
 use super::flow::ExitFrame;
 use crate::types::{Builtin, Callee, IntrinsicBinding, CheckedType};
 
 impl ExpressionTyping<'_, '_> {
     /// What a callee path names, if the callee is a plain path.
-    pub(in crate::types) fn callee_resolution(&self, callee: BodyExpressionId) -> Option<Resolution> {
+    pub(in crate::types) fn callee_resolution(&self, callee: BodyExpressionId) -> Option<PomResolution> {
         match &self.state.design.expression_node(callee).kind {
             BodyExpressionKind::Path(path) => self.state.design.path_node(*path).segments.last().map(|s| s.resolution),
             _ => None,
@@ -66,8 +66,8 @@ impl ExpressionTyping<'_, '_> {
             }
         }
         match self.callee_resolution(*callee) {
-            Some(Resolution::Builtin(id)) => self.builtin_call(expr, id),
-            Some(Resolution::Declaration(decl)) => match &self.state.design.declaration_data(decl).kind {
+            Some(PomResolution::Builtin(id)) => self.builtin_call(expr, id),
+            Some(PomResolution::Declaration(decl)) => match &self.state.design.declaration_data(decl).kind {
                 DeclarationKind::Fn(_) => self.function_call(expr, *callee, decl, args),
                 // A local that is no function and hides the function of its name is `E0180` (§3.5.4).
                 DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) if self.hidden_function(decl).is_some() && matches!(self.infer(*callee), Some(ty) if !matches!(ty, CheckedType::Fn(..))) => self.hidden_function_call(expr, *callee, decl, args),
@@ -95,7 +95,7 @@ impl ExpressionTyping<'_, '_> {
     /// `std/core.msl` (§14), whose body the simulator provides, is typed against its ports; any other is `P0001`, the
     /// simulator giving it no body.
     fn intrinsic_placement(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, args: &[BodyArgument]) -> Option<Option<CheckedType>> {
-        let Some(Resolution::Declaration(module)) = self.callee_resolution(callee) else { return None };
+        let Some(PomResolution::Declaration(module)) = self.callee_resolution(callee) else { return None };
         if !matches!(&self.state.design.declaration_data(module).kind, DeclarationKind::Module(data) if data.is_intrinsic()) {
             return None;
         }
@@ -213,7 +213,7 @@ impl ExpressionTyping<'_, '_> {
     pub(in crate::types) fn named_parameters(&self, args: &[BodyArgument]) -> Vec<Option<usize>> {
         args.iter()
             .map(|arg| match (&arg.name, arg.resolution) {
-                (Some(_), Resolution::Declaration(param)) => self.state.design.declaration_data(param).parent.and_then(|owner| {
+                (Some(_), PomResolution::Declaration(param)) => self.state.design.declaration_data(param).parent.and_then(|owner| {
                     self.state.design.declaration_data(owner).children.iter().filter(|c| matches!(self.state.design.declaration_data(**c).kind, DeclarationKind::FnParam(_) | DeclarationKind::Port(_))).position(|c| *c == param)
                 }),
                 _ => None,
@@ -366,7 +366,7 @@ impl ExpressionTyping<'_, '_> {
             return None;
         }
         let carrier_method = match res {
-            Resolution::Builtin(id) => Builtin::of(*id),
+            PomResolution::Builtin(id) => Builtin::of(*id),
             // a receiver whose type the resolver could not give (a param, §5.3.1): the name is still a row of the table
             _ => crate::pom::builtin_method(name).and_then(Builtin::of),
         };
@@ -443,12 +443,12 @@ impl ExpressionTyping<'_, '_> {
         let (recv, name, span) = (*recv, method.text.as_str(), node.span);
         let builtin = match res {
             // a method written in an `impl` or a trait, the project's or `std`'s, is typed from its signature
-            Resolution::Declaration(f) if self.is_project_method(*f) => None,
-            Resolution::Declaration(_) => {
+            PomResolution::Declaration(f) if self.is_project_method(*f) => None,
+            PomResolution::Declaration(_) => {
                 self.refuse_with(file, span, ValueForm::Method, [name.to_string()]);
                 return ControlFlow::Break(None);
             }
-            Resolution::Builtin(id) => match Builtin::of(*id) {
+            PomResolution::Builtin(id) => match Builtin::of(*id) {
                 Some(Builtin::Prev) => Some(Builtin::Prev),
                 Some(Builtin::Changed) => Some(Builtin::Changed),
                 Some(Builtin::Inflow) => return ControlFlow::Break(self.analog().inflow_read(expr, recv, args)),
@@ -458,8 +458,8 @@ impl ExpressionTyping<'_, '_> {
                     return ControlFlow::Break(None);
                 }
             },
-            Resolution::Deferred(DeferReason::ReceiverTypeUnknown) | Resolution::Unresolved => None,
-            Resolution::Deferred(_) => {
+            PomResolution::Deferred(DeferReason::ReceiverTypeUnknown) | PomResolution::Unresolved => None,
+            PomResolution::Deferred(_) => {
                 self.refuse_with(file, span, ValueForm::Method, [name.to_string()]);
                 return ControlFlow::Break(None);
             }
@@ -513,7 +513,7 @@ impl ExpressionTyping<'_, '_> {
         }
         for (param, ty) in params.iter().zip(declared) {
             let pat = self.state.design.pattern_node(param.pattern).clone();
-            let BodyPatternKind::Identifier { sub: None, binding, resolution: Resolution::Unresolved, .. } = &pat.kind else {
+            let BodyPatternKind::Identifier { sub: None, binding, resolution: PomResolution::Unresolved, .. } = &pat.kind else {
                 // §1.6.11: a closure parameter takes an irrefutable pattern
                 self.patterns().irrefutable_pattern(file, param.pattern, ty, "a closure parameter");
                 continue;
@@ -534,7 +534,7 @@ impl ExpressionTyping<'_, '_> {
             let span = self.state.design.type_node(*annotation).span;
             self.mismatch(file, span, result, written);
         }
-        let outer = std::mem::replace(&mut self.state.values.context, Context::Function);
+        let outer = std::mem::replace(&mut self.state.values.context, TypeCheckContext::Function);
         self.state.values.places.enter_closure(node.span);
         let given = result.or(written.as_ref().map(|(_, ty)| ty));
         let enclosing = self.state.values.flow.enter_body(ExitFrame::new(given.cloned(), given.is_none()));

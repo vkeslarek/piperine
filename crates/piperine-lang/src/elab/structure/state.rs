@@ -6,11 +6,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use piperine_ir::BodyId;
 
 use super::body::{ModulePlan, ParamPlan};
-use crate::elab::digital::carriers::Frame;
+use crate::elab::digital::carriers::CarrierFrame;
 use crate::elab::consts::Bindings;
 use super::generation::GeneratedItems;
 use super::hoist::PlacementKey;
-use crate::elab::functions::instances::Instance;
+use crate::elab::functions::instances::FunctionInstance;
 use super::reach::demands::{NestedDemand, NestedDemands};
 use super::structural::{BodyKey, BodyVariants, KeyParams};
 use crate::pom::{DeclarationId, BodyExpressionId};
@@ -26,7 +26,7 @@ pub(in crate::elab) struct StructureTables {
     /// The params of each reached module with a body, planned before any body is lowered.
     pub(super) param_plans: BTreeMap<DeclarationId, Vec<ParamPlan>>,
     /// The params of each instance of a generic module requested so far, planned under its arguments (`generic_bodies.rs`).
-    pub(super) instance_param_plans: BTreeMap<Instance, Vec<ParamPlan>>,
+    pub(super) instance_param_plans: BTreeMap<FunctionInstance, Vec<ParamPlan>>,
     /// How deep each body requested so far sits in the chain of module instances that asked for it (`generic_bodies.rs`).
     pub(super) body_depths: BTreeMap<BodyKey, usize>,
     /// The body being lowered.
@@ -36,7 +36,7 @@ pub(in crate::elab) struct StructureTables {
     /// The variants of keyed bodies requested so far.
     pub(in crate::elab) body_variants: BodyVariants,
     /// The frames of the body being lowered: frame 0 is its own module.
-    pub(in crate::elab) frames: Vec<Frame>,
+    pub(in crate::elab) frames: Vec<CarrierFrame>,
     /// The index each placement of the body being lowered takes among its children (`reach/fields.rs`).
     pub(super) child_indices: BTreeMap<BodyExpressionId, u32>,
     /// The items of the body being lowered that are written inside generation, and how each unrolls (`generation.rs`).

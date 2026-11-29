@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use piperine_lang::pom::{BUILTINS, BuiltinKind, Design, BodyExpressionKind, Reference, Reflect, Resolution};
+use piperine_lang::pom::{BUILTINS, BuiltinKind, Design, BodyExpressionKind, ReflectedReference, Reflect, PomResolution};
 use piperine_lang_fixtures::elaboration::SourceElaboration;
 use piperine_lang_fixtures::spec_tables::SpecTables;
 
@@ -85,7 +85,7 @@ impl StdDeclarations {
             .find(|e| e.text() == text && matches!(e.kind(), BodyExpressionKind::MethodCall { .. }))
             .unwrap_or_else(|| panic!("the model calls `{text}`"));
         match call.resolution() {
-            Resolution::Declaration(id) => design.declaration(id),
+            PomResolution::Declaration(id) => design.declaration(id),
             other => panic!("`{text}` resolves to {other:?}, not to a declaration"),
         }
     }
@@ -99,7 +99,7 @@ impl StdDeclarations {
     }
 
     /// The modules of `std::analog` whose name starts with `prefix`, with their names.
-    fn analog_modules<'d>(design: &'d Design, prefix: &str) -> Vec<(String, piperine_lang::pom::Module<'d>)> {
+    fn analog_modules<'d>(design: &'d Design, prefix: &str) -> Vec<(String, piperine_lang::pom::ReflectedModule<'d>)> {
         design
             .std_crate()
             .modules()
@@ -115,7 +115,7 @@ impl StdDeclarations {
     fn resolved_declaration<'d>(design: &'d Design, text: &str) -> Option<piperine_lang::pom::Declaration<'d>> {
         let expr = design.root_crate().declarations().into_iter().flat_map(|d| d.expressions()).find(|e| e.text() == text)?;
         match expr.resolution() {
-            Resolution::Declaration(id) => Some(design.declaration(id)),
+            PomResolution::Declaration(id) => Some(design.declaration(id)),
             _ => None,
         }
     }
@@ -229,7 +229,7 @@ fn a_std_item_resolves_by_its_single_name() {
         assert!(item.crate_name().is_std());
         let single = path.rsplit("::").next().unwrap();
         let uses = item.references();
-        assert!(uses.iter().any(|r| matches!(r, Reference::Path(p) if p.text() == single)), "`{path}` is referenced by its single name `{single}`: {} uses", uses.len());
+        assert!(uses.iter().any(|r| matches!(r, ReflectedReference::Path(p) if p.text() == single)), "`{path}` is referenced by its single name `{single}`: {} uses", uses.len());
     }
 }
 
@@ -279,7 +279,7 @@ fn std_has_no_unresolved_member() {
     let mut unresolved = Vec::new();
     for decl in design.std_crate().declarations() {
         for expr in decl.expressions() {
-            if matches!(expr.kind(), BodyExpressionKind::Field { .. } | BodyExpressionKind::MethodCall { .. }) && expr.resolution() == Resolution::Unresolved {
+            if matches!(expr.kind(), BodyExpressionKind::Field { .. } | BodyExpressionKind::MethodCall { .. }) && expr.resolution() == PomResolution::Unresolved {
                 unresolved.push(format!("{}: `{}`", decl.qualified_name(), expr.text()));
             }
         }
@@ -344,14 +344,14 @@ fn noise_table_is_noise_of_table_model() {
     assert_eq!(noise.len(), 1, "one placement of noise");
     assert_eq!(module.result(), Some(noise[0]), "the result is the noise call");
     let BodyExpressionKind::Call { callee, .. } = noise[0].kind() else { unreachable!() };
-    let Resolution::Declaration(placed) = design.expression(*callee).resolution() else { panic!("noise resolves to its declaration") };
+    let PomResolution::Declaration(placed) = design.expression(*callee).resolution() else { panic!("noise resolves to its declaration") };
     assert!(design.declaration(placed).as_module().is_some_and(|m| m.is_intrinsic()));
     assert_eq!(design.language_items().item(placed), Some(piperine_lang::pom::LanguageItem::Noise));
     // Its first argument calls `table_model`, the intrinsic function of std.
     let model = StdDeclarations::calls_named(&design, table, "table_model");
     assert_eq!(model.len(), 1, "one call of table_model");
     let BodyExpressionKind::Call { callee, .. } = model[0].kind() else { unreachable!() };
-    let Resolution::Declaration(id) = design.expression(*callee).resolution() else { panic!("table_model resolves to a declaration") };
+    let PomResolution::Declaration(id) = design.expression(*callee).resolution() else { panic!("table_model resolves to a declaration") };
     assert!(design.declaration(id).as_function().is_some_and(|f| f.is_intrinsic()));
 }
 
@@ -363,7 +363,7 @@ fn pure_bodies_name_no_primitive() {
         let item = design.std_crate().find(name).unwrap_or_else(|| panic!("std declares {name}"));
         assert!(item.as_function().is_some_and(|f| f.body().is_some()), "{name} has a body");
         for expr in item.expressions() {
-            if let Resolution::Builtin(id) = expr.resolution() {
+            if let PomResolution::Builtin(id) = expr.resolution() {
                 let info = id.info();
                 let primitive = matches!(info.kind, BuiltinKind::Method | BuiltinKind::Node);
                 if primitive && info.name != "level" {
@@ -397,7 +397,7 @@ fn root_forms_place_their_coefficient_form() {
             let calls = StdDeclarations::calls_named(&design, module.declaration(), placed);
             assert_eq!(calls.len(), 1, "{form} places exactly one {placed}");
             let BodyExpressionKind::Call { callee, .. } = calls[0].kind() else { unreachable!() };
-            let Resolution::Declaration(id) = design.expression(*callee).resolution() else { panic!("{placed} resolves in {form}") };
+            let PomResolution::Declaration(id) = design.expression(*callee).resolution() else { panic!("{placed} resolves in {form}") };
             assert_eq!(design.declaration(id).name(), Some(placed));
             assert!(design.declaration(id).crate_name().is_std());
         }
@@ -469,7 +469,7 @@ mod f64_eval {
             }
         }
 
-        pub fn block(b: &Block, env: &mut BTreeMap<String, StandardValue>) -> StandardValue {
+        pub fn block(b: &SyntaxBlock, env: &mut BTreeMap<String, StandardValue>) -> StandardValue {
             let mut last = StandardValue::Float(f64::NAN);
             for stmt in &b.statements {
                 match &stmt.kind {
@@ -585,7 +585,7 @@ fn tgate_places_two_tran() {
     assert_eq!(calls.len(), 2, "Tgate places two Tran");
     for call in calls {
         let BodyExpressionKind::Call { callee, .. } = call.kind() else { unreachable!() };
-        let Resolution::Declaration(id) = design.expression(*callee).resolution() else { panic!("Tran resolves to a declaration") };
+        let PomResolution::Declaration(id) = design.expression(*callee).resolution() else { panic!("Tran resolves to a declaration") };
         assert_eq!(design.declaration(id).qualified_name(), tran.qualified_name());
     }
 }
@@ -595,7 +595,7 @@ fn a_std_path_names_the_same_declaration() {
     let design = Design::builder().source("top.msl", "fn f(a: std::nets::Strength, b: Strength) { }\n").build();
     assert_eq!(StdDesign::codes(&design), Vec::<String>::new(), "{:?}", design.diagnostics());
     let wire = design.std_crate().find("nets::Strength").expect("std declares Strength in nets");
-    let uses: Vec<String> = wire.references().iter().filter_map(|r| if let Reference::Path(p) = r { Some(p.text().to_string()) } else { None }).collect();
+    let uses: Vec<String> = wire.references().iter().filter_map(|r| if let ReflectedReference::Path(p) = r { Some(p.text().to_string()) } else { None }).collect();
     assert!(uses.iter().any(|t| t == "std::nets::Strength"), "the long path resolves to Strength: {uses:?}");
     assert!(uses.iter().any(|t| t == "Strength"), "the single name resolves to Strength: {uses:?}");
 }
@@ -610,7 +610,7 @@ fn transient_is_the_kind_and_tran_the_module() {
     assert!(tran.as_module().is_some() && tran.crate_name().is_std());
     assert_eq!(tran.file().name(), "nets.msl");
     let kind = design.root_crate().declarations().into_iter().flat_map(|d| d.expressions()).find(|e| e.text() == "Analysis::Transient").expect("the model writes Analysis::Transient");
-    assert!(matches!(kind.resolution(), Resolution::Declaration(_)), "{:?}", kind.resolution());
+    assert!(matches!(kind.resolution(), PomResolution::Declaration(_)), "{:?}", kind.resolution());
 }
 
 #[test]
@@ -1020,9 +1020,9 @@ struct GroupItems;
 impl GroupItems {
     /// The declaration the callee `name` (with or without a turbofish) of the root crate resolves to.
     fn resolved<'d>(design: &'d Design, name: &str) -> Option<piperine_lang::pom::Declaration<'d>> {
-        let expr = design.root_crate().declarations().into_iter().flat_map(|d| d.expressions()).find(|e| e.text().split("::<").next() == Some(name) && matches!(e.resolution(), Resolution::Declaration(_)))?;
+        let expr = design.root_crate().declarations().into_iter().flat_map(|d| d.expressions()).find(|e| e.text().split("::<").next() == Some(name) && matches!(e.resolution(), PomResolution::Declaration(_)))?;
         match expr.resolution() {
-            Resolution::Declaration(id) => Some(design.declaration(id)),
+            PomResolution::Declaration(id) => Some(design.declaration(id)),
             _ => None,
         }
     }

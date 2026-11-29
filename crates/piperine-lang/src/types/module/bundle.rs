@@ -9,7 +9,7 @@ use crate::types::analog::nature_rules::NatureRules;
 use crate::types::CheckedType;
 use crate::msl::ast::Direction;
 use crate::msl::Span;
-use crate::pom::{BundleLeaf, BundleView, BundlePlace, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, Resolution, StructClass};
+use crate::pom::{BundleLeaf, BundleView, BundlePlace, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, PomResolution, StructClass};
 
 impl ModuleTyping<'_, '_> {
     /// The argument `arg` of a placement at the bundle port `port`: a bundle carrier of the port's `struct`, or a literal.
@@ -253,7 +253,7 @@ impl ModuleTyping<'_, '_> {
             _ => return None,
         };
         match self.state.design.type_resolution(ty) {
-            Resolution::Declaration(decl) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Struct(_)) => Some(decl),
+            PomResolution::Declaration(decl) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Struct(_)) => Some(decl),
             _ => None,
         }
     }
@@ -269,7 +269,7 @@ impl ModuleTyping<'_, '_> {
     /// The `struct` a literal's path names.
     fn literal_names(&self, path: crate::pom::PathId) -> Option<DeclarationId> {
         match self.state.design.path_node(path).segments.last().map(|s| s.resolution) {
-            Some(Resolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Struct(_)) => Some(decl),
+            Some(PomResolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Struct(_)) => Some(decl),
             _ => None,
         }
     }

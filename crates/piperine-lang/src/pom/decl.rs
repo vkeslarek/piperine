@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 
 use super::body::{BlockNode, BehaviorKind, BodyFieldInitializer, Literal, QuantityRole};
 use super::resolution::{NatureKind, PortKind};
-use super::meta::Meta;
-use super::ids::{DeclarationId, BodyExpressionId, FileId, PatternId, PathId, BodyStatementId, TypeId};
+use super::meta::PomMeta;
+use super::ids::{DeclarationId, BodyExpressionId, FileId, PatternId, PathId, BodyStatementId, BodyTypeId};
 use crate::msl::Span;
 pub use crate::msl::ast::Direction;
 
@@ -35,7 +35,7 @@ pub struct DeclarationData {
     /// empty one); its parameters are `GenericParam` children.
     pub generics_span: Option<Span>,
     pub public: bool,
-    pub meta: Meta,
+    pub meta: PomMeta,
 }
 
 /// What a declaration is, with its payload.
@@ -49,11 +49,11 @@ pub enum DeclarationKind {
     Struct(StructData),
     Field(FieldData),
     Enum(EnumData),
-    Variant(VariantData),
+    Variant(DeclaredVariantData),
     Trait(TraitData),
     Impl(ImplData),
     GenericParam(GenericParamData),
-    Nature(NatureData),
+    Nature(DeclaredNatureData),
     Quantity(QuantityData),
     Module(ModuleData),
     Port(PortData),
@@ -75,7 +75,7 @@ impl DeclarationKind {
         match self {
             DeclarationKind::Fn(_) | DeclarationKind::Const(_) | DeclarationKind::Variant(_) => (false, true),
             DeclarationKind::Module(_) => (true, true),
-            DeclarationKind::Struct(s) => (true, s.form == FieldsForm::Unit),
+            DeclarationKind::Struct(s) => (true, s.form == DeclaredFieldsForm::Unit),
             _ => (true, false),
         }
     }
@@ -165,7 +165,7 @@ pub struct Import {
 /// `const NAME: ty = value;`; the value is absent in a trait.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConstData {
-    pub value_type: TypeId,
+    pub value_type: BodyTypeId,
     pub value: Option<BodyExpressionId>,
 }
 
@@ -175,7 +175,7 @@ pub struct FnData {
     pub is_const: bool,
     /// `extern "C" fn`: the ABI string.
     pub abi: Option<Literal>,
-    pub return_type: Option<TypeId>,
+    pub return_type: Option<BodyTypeId>,
     pub where_: Option<BodyExpressionId>,
     /// None for a declaration ending in `;`.
     pub body: Option<BlockNode>,
@@ -193,16 +193,16 @@ impl FnData {
 pub enum FnParamData {
     /// `self`
     SelfValue,
-    Named { value_type: TypeId },
+    Named { value_type: BodyTypeId },
     /// `..name: F`: the named variadic (§3.2.11).
-    Variadic { value_type: TypeId },
+    Variadic { value_type: BodyTypeId },
     /// A malformed parameter already reported by a diagnostic.
     Error,
 }
 
 /// How a struct or a variant lists its fields.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum FieldsForm {
+pub enum DeclaredFieldsForm {
     /// `{ a: T }`
     Named,
     /// `(T, U)`
@@ -214,7 +214,7 @@ pub enum FieldsForm {
 /// `struct S<..> { fields }`; the fields are children after the generics.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StructData {
-    pub form: FieldsForm,
+    pub form: DeclaredFieldsForm,
     /// `extern "intrinsic" struct`: the ABI string (§3 rule 10).
     pub abi: Option<Literal>,
     /// Classification slot: none until the classification pass sets it.
@@ -233,7 +233,7 @@ impl StructData {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FieldData {
     pub directory: Option<Direction>,
-    pub value_type: TypeId,
+    pub value_type: BodyTypeId,
     /// `= value` of an `in` or `out` field of a bundle: the initial value of the carrier the field becomes on the side that drives it.
     pub initial_value: Option<BodyExpressionId>,
 }
@@ -245,8 +245,8 @@ pub struct EnumData {}
 /// `Name`, `Name(T)`, `Name { f: T }`, with an optional `= discriminant`;
 /// the fields are children.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct VariantData {
-    pub form: FieldsForm,
+pub struct DeclaredVariantData {
+    pub form: DeclaredFieldsForm,
     pub discriminant: Option<BodyExpressionId>,
 }
 
@@ -260,20 +260,20 @@ pub struct TraitData {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ImplData {
     pub trait_: Option<PathId>,
-    pub self_value_type: TypeId,
+    pub self_value_type: BodyTypeId,
 }
 
 /// `<T: Bound = Default>` or `<const N: u32 = 4>`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum GenericParamData {
-    Type { bounds: Vec<PathId>, default: Option<TypeId> },
-    Const { value_type: TypeId, default: Option<BodyExpressionId> },
+    Type { bounds: Vec<PathId>, default: Option<BodyTypeId> },
+    Const { value_type: BodyTypeId, default: Option<BodyExpressionId> },
 }
 
 /// `nature Name<..> { potential: Voltage { .. }, flow: Current { .. }, value: T }`;
 /// generics and quantities are children.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct NatureData {
+pub struct DeclaredNatureData {
     /// The fields in source order, repeated and mixed ones included.
     pub fields: Vec<NatureFieldNode>,
     /// Computed from the declared fields.
@@ -286,7 +286,7 @@ pub enum NatureFieldNode {
     /// `potential: Voltage { .. }` or `flow: ..`: the `Quantity` declaration.
     Quantity(DeclarationId),
     /// `value: T`; `span` covers the whole field.
-    Value { meta: Meta, value_type: TypeId, span: Span },
+    Value { meta: PomMeta, value_type: BodyTypeId, span: Span },
 }
 
 /// `potential: Voltage { access: v, units: "V" }`: the attribute list as
@@ -302,7 +302,7 @@ pub struct QuantityData {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ModuleData {
     pub abi: Option<Literal>,
-    pub return_type: Option<TypeId>,
+    pub return_type: Option<BodyTypeId>,
     pub where_: Option<BodyExpressionId>,
     /// The trailing expression: the module's result.
     pub result: Option<BodyExpressionId>,
@@ -326,7 +326,7 @@ impl ModuleData {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PortData {
     pub directory: Option<Direction>,
-    pub value_type: TypeId,
+    pub value_type: BodyTypeId,
     pub default: Option<BodyExpressionId>,
     /// Classification slot: unknown until the classification pass sets it.
     pub kind: PortKind,
@@ -335,7 +335,7 @@ pub struct PortData {
 /// `name: ty = default where cond;`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ParamData {
-    pub value_type: TypeId,
+    pub value_type: BodyTypeId,
     pub default: Option<BodyExpressionId>,
     pub where_: Option<BodyExpressionId>,
 }
@@ -343,7 +343,7 @@ pub struct ParamData {
 /// `signal name: ty = init;`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SignalData {
-    pub value_type: TypeId,
+    pub value_type: BodyTypeId,
     pub initial_value: Option<BodyExpressionId>,
 }
 

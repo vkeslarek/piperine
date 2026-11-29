@@ -1,5 +1,4 @@
 crates/piperine-digital-solver/src/advance.rs::Advance	1
-crates/piperine-digital-solver/src/dag.rs::Step	1
 crates/piperine-digital-solver/src/engine.rs::Checkpoint	1
 crates/piperine-digital-solver/src/engine.rs::Digital	1
 crates/piperine-digital-solver/src/engine.rs::Horizon	1
@@ -12,10 +11,7 @@ crates/piperine-digital-solver/src/observe.rs::Observation	1
 crates/piperine-digital-solver/src/plan.rs::Analysis	1
 crates/piperine-digital-solver/src/plan.rs::Binding	1
 crates/piperine-digital-solver/src/plan.rs::InstancePlan	1
-crates/piperine-digital-solver/src/queue.rs::Writer	1
 crates/piperine-digital-solver/src/run.rs::Ambient	1
-crates/piperine-digital-solver/src/run.rs::ElementPart	1
 crates/piperine-digital-solver/src/run.rs::Stop	1
 crates/piperine-digital-solver/src/settle.rs::Held	1
-crates/piperine-digital-solver/src/tick.rs::Resolution	1
 crates/piperine-digital-solver/src/tick.rs::Tick	1

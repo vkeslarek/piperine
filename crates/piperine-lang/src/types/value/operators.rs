@@ -5,7 +5,7 @@
 //! built-in operand types keep the §1.5 rules and never reach this module.
 
 use crate::msl::Span;
-use crate::pom::{BodyArgument, BinOp, DeclarationId, DeclarationKind, BodyExpressionId, FileId, LanguageItem, Resolution};
+use crate::pom::{BodyArgument, BinOp, DeclarationId, DeclarationKind, BodyExpressionId, FileId, LanguageItem, PomResolution};
 
 use super::ExpressionTyping;
 use crate::types::generics::inference::Inference;
@@ -122,7 +122,7 @@ impl ExpressionTyping<'_, '_> {
             self.operator_refused(file, span, operator, lhs_ty, rhs, candidates.is_empty());
             return None;
         };
-        let args: Vec<BodyArgument> = rhs.map(|value| BodyArgument { name: None, forward: false, value, resolution: Resolution::Unresolved, span: self.state.design.expression_node(value).span }).into_iter().collect();
+        let args: Vec<BodyArgument> = rhs.map(|value| BodyArgument { name: None, forward: false, value, resolution: PomResolution::Unresolved, span: self.state.design.expression_node(value).span }).into_iter().collect();
         self.method_call_of(whole, lhs, lhs_ty, function, &args)
     }
 

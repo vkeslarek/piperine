@@ -6,7 +6,7 @@
 //! commits of another (`E0221` only when they share an element).
 
 use crate::refusal::forms::ValueForm;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, Resolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
 
 use super::CarrierTyping;
 use crate::types::ty::Length;
@@ -122,7 +122,7 @@ impl CarrierTyping<'_, '_> {
             levels.push(length.clone());
             at = element;
         }
-        if steps.len() < levels.len() || steps[..levels.len()].iter().any(|step| !matches!(step, Step::Index(_))) {
+        if steps.len() < levels.len() || steps[..levels.len()].iter().any(|step| !matches!(step, ElementTargetStep::Index(_))) {
             self.refuse_with(file, span, ValueForm::OfWholeArrayOfCarriersOrOf, [what.to_string()]);
             self.state.carriers.book.refused.insert(decl);
             self.expressions().infer(place);
@@ -134,24 +134,24 @@ impl CarrierTyping<'_, '_> {
     }
 
     /// The steps from the root of `place` to it, outermost last, and the root expression.
-    fn place_steps(&self, place: BodyExpressionId) -> (BodyExpressionId, Vec<Step>) {
+    fn place_steps(&self, place: BodyExpressionId) -> (BodyExpressionId, Vec<ElementTargetStep>) {
         let mut steps = Vec::new();
         let mut at = place;
         loop {
             match &self.state.design.expression_node(at).kind {
                 BodyExpressionKind::Parenthesized(inner) => at = *inner,
                 BodyExpressionKind::Index { expression: expr, index } => {
-                    steps.push(Step::Index(*index));
+                    steps.push(ElementTargetStep::Index(*index));
                     at = *expr;
                 }
                 // a field of a bundle port or signal is the carrier its leaf stands for: the root of the place (`pom/bundles.rs`),
                 // and the element of an array of bundles it is in names the first levels of that leaf (`rx[k].valid`)
                 BodyExpressionKind::Field { .. } if let Some(place) = self.state.design.bundle_place(at).filter(|place| self.state.design.leaf_owner(place.declaration).is_some()) => {
-                    steps.extend(place.elements.iter().rev().map(|index| Step::Index(*index)));
+                    steps.extend(place.elements.iter().rev().map(|index| ElementTargetStep::Index(*index)));
                     break;
                 }
                 BodyExpressionKind::Field { expression: expr, .. } => {
-                    steps.push(Step::Field);
+                    steps.push(ElementTargetStep::Field);
                     at = *expr;
                 }
                 _ => break,
@@ -168,7 +168,7 @@ impl CarrierTyping<'_, '_> {
         }
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(root).kind else { return None };
         match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-            Some(Resolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) => Some(decl),
+            Some(PomResolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) => Some(decl),
             _ => None,
         }
     }
@@ -199,13 +199,13 @@ impl CarrierTyping<'_, '_> {
             _ => return Element::Whole,
         };
         let Some(declared) = self.port_type(port_ty) else { return Element::Whole };
-        let steps: Vec<Step> = indexes.iter().map(|index| Step::Index(*index)).collect();
+        let steps: Vec<ElementTargetStep> = indexes.iter().map(|index| ElementTargetStep::Index(*index)).collect();
         self.element_reached(declared, &steps)
     }
 
     /// The elements the index `steps` reach of a carrier declared `declared`: a constant element, a run for a sub-array, any
     /// element for an index that does not fold, else the whole carrier.
-    fn element_reached(&mut self, declared: CheckedType, steps: &[Step]) -> Element {
+    fn element_reached(&mut self, declared: CheckedType, steps: &[ElementTargetStep]) -> Element {
         let mut at = declared;
         let mut levels = Vec::new();
         while let CheckedType::Array(element, length) = at {
@@ -237,10 +237,10 @@ impl CarrierTyping<'_, '_> {
     }
 
     /// The element the first `indexes` name in an array of `levels`: a constant when every index folds, else any.
-    fn element_of(&mut self, indexes: &[Step], levels: &[Length]) -> Element {
+    fn element_of(&mut self, indexes: &[ElementTargetStep], levels: &[Length]) -> Element {
         let mut flat = 0u64;
         for (level, (step, length)) in indexes.iter().zip(levels).enumerate() {
-            let Step::Index(index) = step else { return Element::Any };
+            let ElementTargetStep::Index(index) = step else { return Element::Any };
             // the length of the outermost level scales nothing, so a generic one still names the element by its index
             let count = match length {
                 Length::Fixed(count) => Some(*count),
@@ -258,7 +258,7 @@ impl CarrierTyping<'_, '_> {
 
 /// One step of a place from its root.
 #[derive(Clone, Copy, Debug)]
-enum Step {
+enum ElementTargetStep {
     /// `[index]`.
     Index(BodyExpressionId),
     /// `.name` or `.0`.

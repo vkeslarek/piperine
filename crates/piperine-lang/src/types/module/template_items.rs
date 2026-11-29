@@ -6,7 +6,7 @@
 //! does not. A read nothing gives a type is `E0181`.
 
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclarationId, BodyExpressionId, BodyExpressionKind, FileId, Resolution};
+use crate::pom::{DeclarationId, BodyExpressionId, BodyExpressionKind, FileId, PomResolution};
 
 use super::ModuleTyping;
 use crate::types::CheckedType;
@@ -19,10 +19,10 @@ impl ModuleTyping<'_, '_> {
         match self.state.design.expression_node(expr).kind.clone() {
             BodyExpressionKind::Parenthesized(inner) => self.template_read_of(inner),
             BodyExpressionKind::Path(path) => match self.state.design.path_node(path).segments.last().map(|s| s.resolution) {
-                Some(Resolution::Declaration(local)) => self.state.modules.template_locals.get(&local).copied(),
+                Some(PomResolution::Declaration(local)) => self.state.modules.template_locals.get(&local).copied(),
                 _ => None,
             },
-            BodyExpressionKind::Field { expression: receiver, resolution: res, .. } if !matches!(res, Resolution::Declaration(_)) => {
+            BodyExpressionKind::Field { expression: receiver, resolution: res, .. } if !matches!(res, PomResolution::Declaration(_)) => {
                 let read = self.state.modules.template_reads.contains(&expr) || self.placed_through_callable(receiver);
                 read.then_some(expr)
             }
@@ -59,7 +59,7 @@ impl ModuleTyping<'_, '_> {
         match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Parenthesized(inner) => self.template_local_of(*inner),
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(Resolution::Declaration(local)) if self.state.modules.template_locals.contains_key(&local) => Some(local),
+                Some(PomResolution::Declaration(local)) if self.state.modules.template_locals.contains_key(&local) => Some(local),
                 _ => None,
             },
             _ => None,
@@ -80,7 +80,7 @@ impl ModuleTyping<'_, '_> {
         let named: std::collections::BTreeSet<DeclarationId> = (0..self.state.design.expression_count())
             .filter_map(|index| match &self.state.design.expression_node(BodyExpressionId(index as u32)).kind {
                 BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                    Some(Resolution::Declaration(decl)) if self.state.modules.template_locals.contains_key(&decl) => Some(decl),
+                    Some(PomResolution::Declaration(decl)) if self.state.modules.template_locals.contains_key(&decl) => Some(decl),
                     _ => None,
                 },
                 _ => None,

@@ -11,13 +11,13 @@ use super::AnalogLowering;
 use piperine_ir::{ValueEnvironment, Expression, ExpressionId as LoweredExpr, LevelPart, IrOrigin, SessionParameter, ValueType};
 
 use crate::elab::value::compound::Pair;
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::refusal::forms::ValueForm;
 use crate::pom::BodyExpressionId;
 
 impl AnalogLowering<'_, '_, '_> {
     /// A `simparam` call read as a value: the packed `Option<f64>` read; `None` after a diagnostic.
-    pub(super) fn lower_simparam(&mut self, scope: &mut Scope, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_simparam(&mut self, scope: &mut ElaboratorScope, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
         let [name] = args else { return None };
         let span = self.state.design.expression_node(*name).span;
         let Some(text) = self.digital().text_of(scope, *name) else {
@@ -35,7 +35,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The pair an `Option` operation reads of a `simparam` call: each half unpacked from the read.
-    pub(in crate::elab) fn lower_session_pair(&mut self, scope: &mut Scope, call: BodyExpressionId, origin: IrOrigin) -> Option<Pair> {
+    pub(in crate::elab) fn lower_session_pair(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, origin: IrOrigin) -> Option<Pair> {
         let crate::pom::BodyExpressionKind::Call { arguments: args, .. } = self.state.design.expression_node(call).kind.clone() else { return None };
         let args: Vec<BodyExpressionId> = args.iter().map(|a| a.value).collect();
         let packed = self.lower_simparam(scope, &args, origin.clone())?;

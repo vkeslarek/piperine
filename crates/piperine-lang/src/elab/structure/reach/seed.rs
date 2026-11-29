@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::elab::consts::Bindings;
 use super::demands::NestedDemand;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, Resolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
 
 /// How many `let`s a chain is followed through: a chain longer than any design writes stops there.
 const CLOSURE_DEPTH: usize = 16;
@@ -87,7 +87,7 @@ impl StructureLowering<'_, '_, '_> {
         for index in 0..self.state.design.expression_count() {
             let node = self.state.design.expression_node(BodyExpressionId(index as u32));
             let BodyExpressionKind::Path(path) = &node.kind else { continue };
-            if let Some(Resolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
+            if let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
                 reads.entry(node.owner).or_default().insert(decl);
             }
         }
@@ -110,7 +110,7 @@ impl StructureLowering<'_, '_, '_> {
         let mut at = expr;
         while let BodyExpressionKind::Field { expression: receiver, name, resolution: res } = &self.state.design.expression_node(at).kind {
             let placement = match res {
-                Resolution::Declaration(binding) if self.is_placement_binding(*binding) => Some(*binding),
+                PomResolution::Declaration(binding) if self.is_placement_binding(*binding) => Some(*binding),
                 _ => None,
             };
             names.push(ReadName { placement, text: name.text.clone() });
@@ -118,7 +118,7 @@ impl StructureLowering<'_, '_, '_> {
         }
         names.reverse();
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(at).kind else { return None };
-        let Some(Resolution::Declaration(root)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) else { return None };
+        let Some(PomResolution::Declaration(root)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) else { return None };
         if names.is_empty() || !self.is_placement_binding(root) {
             return None;
         }

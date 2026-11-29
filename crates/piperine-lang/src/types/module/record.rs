@@ -10,10 +10,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use piperine_ir::ReservedStream;
 
 use crate::msl::Span;
-use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, LiteralKind, Resolution};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, LiteralKind, PomResolution};
 use crate::types::RecordArgument;
 
-use crate::types::check::Context;
+use crate::types::check::TypeCheckContext;
 use super::ModuleTyping;
 use crate::types::CheckedType;
 
@@ -36,7 +36,7 @@ impl WrittenStream {
 
 /// One site of the reachable set whose stream is a literal: where it is written, its stream and its typed fields.
 #[derive(Debug)]
-struct Site {
+struct TypedRecordSite {
     owner: DeclarationId,
     stream: String,
     fields: Vec<(String, CheckedType, Span, FileId)>,
@@ -45,7 +45,7 @@ struct Site {
 /// What the checker knows of `emit`.
 #[derive(Debug, Default)]
 pub(super) struct Records {
-    sites: Vec<Site>,
+    sites: Vec<TypedRecordSite>,
     /// The emitting functions each module or function calls, in call order.
     calls: BTreeMap<DeclarationId, Vec<DeclarationId>>,
     /// The streams each function writes, directly or through the functions it calls.
@@ -90,8 +90,8 @@ impl ModuleTyping<'_, '_> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         match self.state.values.context() {
-            Context::Reaction | Context::Analog | Context::Function => {}
-            Context::Module | Context::Const => {
+            TypeCheckContext::Reaction | TypeCheckContext::Analog | TypeCheckContext::Function => {}
+            TypeCheckContext::Module | TypeCheckContext::Const => {
                 let message = "`emit` is written in a reaction, in `analog` or in a `fn` only (§19 rule 10)".to_string();
                 self.coded(file, "E0601", span, message, "`emit` out of place");
             }
@@ -103,7 +103,7 @@ impl ModuleTyping<'_, '_> {
         }
         let typed = fields.into_iter().map(|(field_name, found, field_span)| (field_name, found, field_span, file)).collect();
         if let Some(owner) = self.state.values.owner() {
-            self.state.modules.records.sites.push(Site { owner, stream: name, fields: typed });
+            self.state.modules.records.sites.push(TypedRecordSite { owner, stream: name, fields: typed });
         }
     }
 
@@ -131,7 +131,7 @@ impl ModuleTyping<'_, '_> {
         }
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
-        if self.state.values.context() == Context::Analog
+        if self.state.values.context() == TypeCheckContext::Analog
             && let Some(WrittenStream::Named(stream)) = streams.iter().find(|stream| stream.is_reserved())
         {
             self.analog_writes_reserved(file, span, &stream.clone());
@@ -161,7 +161,7 @@ impl ModuleTyping<'_, '_> {
         for e in all {
             match &self.state.design.expression_node(e).kind {
                 BodyExpressionKind::Call { callee, arguments: args, .. } => {
-                    let Some(Resolution::Declaration(g)) = self.expressions().callee_resolution(*callee) else { continue };
+                    let Some(PomResolution::Declaration(g)) = self.expressions().callee_resolution(*callee) else { continue };
                     if self.state.design.language_items().item(g) == Some(LanguageItem::Emit) {
                         found.insert(self.stream_literal(args).map_or(WrittenStream::Given, WrittenStream::Named));
                     } else if matches!(self.state.design.declaration_data(g).kind, DeclarationKind::Fn(_)) {

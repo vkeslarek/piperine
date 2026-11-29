@@ -3,7 +3,7 @@
 //! the reverse queries.
 
 
-use piperine_lang::pom::{Declaration, Design, BodyExpressionId, PatternId, Reference, Reflect, BodyStatementId, TypeId, Writer};
+use piperine_lang::pom::{Declaration, Design, BodyExpressionId, PatternId, ReflectedReference, Reflect, BodyStatementId, BodyTypeId, ReflectedWriter};
 use serde::{Serialize, de::DeserializeOwned};
 use piperine_lang_fixtures::spec_corpus::{BlockClass, SpecCorpus};
 
@@ -48,7 +48,7 @@ impl DesignShape {
         let exprs = (0..design.expression_count()).filter(|i| in_file(design.expression_node(BodyExpressionId(*i as u32)).owner)).count();
         let stmts = (0..design.statement_count()).filter(|i| in_file(design.statement_node(BodyStatementId(*i as u32)).owner)).count();
         let pats = (0..design.pattern_count()).filter(|i| in_file(design.pattern_node(PatternId(*i as u32)).owner)).count();
-        let types = (0..design.type_count()).filter(|i| in_file(design.type_node(TypeId(*i as u32)).owner)).count();
+        let types = (0..design.type_count()).filter(|i| in_file(design.type_node(BodyTypeId(*i as u32)).owner)).count();
         let decls = design.declarations().into_iter().filter(|d| in_file(d.id())).map(|d| d.kind().label()).collect();
         (exprs, stmts, pats, types, decls)
     }
@@ -313,9 +313,9 @@ fn references_in_source_order() {
     let texts: Vec<_> = refs
         .iter()
         .map(|r| match r {
-            Reference::Path(p) => (p.text().to_string(), p.span().start),
-            Reference::Member(e) => (e.text().to_string(), e.span().start),
-            Reference::Pattern(p) => (p.text().to_string(), p.span().start),
+            ReflectedReference::Path(p) => (p.text().to_string(), p.span().start),
+            ReflectedReference::Member(e) => (e.text().to_string(), e.span().start),
+            ReflectedReference::Pattern(p) => (p.text().to_string(), p.span().start),
         })
         .collect();
     // `s = a;`, `Cell(s)` twice, `b & s`, `s <- true`, `(s) <- false`.
@@ -344,7 +344,7 @@ module Top() {
     let q = design.module("Cell").unwrap().signal("q").unwrap();
     let refs = q.references();
     assert_eq!(refs.len(), 1);
-    assert!(matches!(refs[0], Reference::Member(e) if e.text() == "c.q"));
+    assert!(matches!(refs[0], ReflectedReference::Member(e) if e.text() == "c.q"));
 }
 
 #[test]
@@ -355,14 +355,14 @@ fn writers_are_definitions_and_commits() {
     let t = top.signal("t").unwrap();
     let writers = s.writers();
     assert_eq!(writers.len(), 3, "{writers:?}");
-    assert!(matches!(writers[0], Writer::Definition(d) if d.place().text() == "s"));
-    assert!(matches!(writers[1], Writer::Commit(c) if c.place().text() == "s"));
-    assert!(matches!(writers[2], Writer::Commit(c) if c.place().text() == "(s)"), "Paren is stripped");
+    assert!(matches!(writers[0], ReflectedWriter::Definition(d) if d.place().text() == "s"));
+    assert!(matches!(writers[1], ReflectedWriter::Commit(c) if c.place().text() == "s"));
+    assert!(matches!(writers[2], ReflectedWriter::Commit(c) if c.place().text() == "(s)"), "Paren is stripped");
     // `t = ..` is a definition; `t[0] <- ..` has `t` as the root of an index place.
     let tw = t.writers();
     assert_eq!(tw.len(), 2, "{tw:?}");
-    assert!(matches!(tw[0], Writer::Definition(_)));
-    assert!(matches!(tw[1], Writer::Commit(c) if c.place().text() == "t[0]"));
+    assert!(matches!(tw[0], ReflectedWriter::Definition(_)));
+    assert!(matches!(tw[1], ReflectedWriter::Commit(c) if c.place().text() == "t[0]"));
     // Reads are not writes: `a` and `b` are only read.
     assert!(top.port("a").unwrap().writers().is_empty());
 }
@@ -399,8 +399,8 @@ digital for P {
     let child = design.module("C").unwrap();
     let writers = child.signal("w").unwrap().writers();
     assert_eq!(writers.len(), 2, "{writers:?}");
-    assert!(matches!(writers[0], Writer::Definition(d) if d.place().text() == "c.w"));
-    assert!(matches!(writers[1], Writer::Commit(c) if c.place().text() == "c.w"));
+    assert!(matches!(writers[0], ReflectedWriter::Definition(d) if d.place().text() == "c.w"));
+    assert!(matches!(writers[1], ReflectedWriter::Commit(c) if c.place().text() == "c.w"));
     // The other signals of the child are not touched.
     assert!(child.port("a").unwrap().writers().is_empty());
 }
@@ -498,15 +498,15 @@ fn design_and_storage_types_implement_serde() {
     StorageBound::serde::<DesignDiagnostic>();
     StorageBound::serde::<SourceFileData>();
     StorageBound::serde::<SourceFileRepr>();
-    StorageBound::serde::<(DeclarationId, BodyExpressionId, BodyStatementId, PatternId, TypeId, PathId, FileId)>();
+    StorageBound::serde::<(DeclarationId, BodyExpressionId, BodyStatementId, PatternId, BodyTypeId, PathId, FileId)>();
     StorageBound::serde::<(DeclarationData, DeclarationKind, NamespaceData, NamespaceOrigin, UseData, UseTreeNode, UseTreeKind, ConstData, FnData, FnParamData)>();
-    StorageBound::serde::<(StructData, FieldData, EnumData, VariantData, TraitData, ImplData, GenericParamData, FieldsForm)>();
-    StorageBound::serde::<(NatureData, QuantityData, NatureFieldNode, ModuleData, PortData, ParamData, SignalData, LetData)>();
+    StorageBound::serde::<(StructData, FieldData, EnumData, DeclaredVariantData, TraitData, ImplData, GenericParamData, DeclaredFieldsForm)>();
+    StorageBound::serde::<(DeclaredNatureData, QuantityData, NatureFieldNode, ModuleData, PortData, ParamData, SignalData, LetData)>();
     StorageBound::serde::<(BindingData, BindingOrigin, DefinitionData, GenerationData, GenerationElseNode, BehaviorData, ReactionData)>();
-    StorageBound::serde::<(ExpressionNode, BodyExpressionKind, StatementNode, BodyStatementKind, PatternNode, BodyPatternKind, TypeNode, TypeKind, PathNode, PathSegment)>();
-    StorageBound::serde::<(BodyArgument, Arm, BlockNode, ClosureParam, BodyFieldInitializer, FieldPatternNode, GenericArgumentNode, GenericArgumentsNode, Literal, LiteralKind)>();
-    StorageBound::serde::<(Resolution, DeferReason, CallClass, StructClass, PortKind, NatureKind, BuiltinId)>();
-    StorageBound::serde::<(Meta, Doc, AttributeNode, AttributeInputNode, AttributeArgumentNode, Import, Index, ReferenceId, WriterId)>();
+    StorageBound::serde::<(ExpressionNode, BodyExpressionKind, StatementNode, BodyStatementKind, PatternNode, BodyPatternKind, TypeNode, BodyTypeKind, PathNode, PathSegment)>();
+    StorageBound::serde::<(BodyArgument, BodyArm, BlockNode, BodyClosureParam, BodyFieldInitializer, FieldPatternNode, GenericArgumentNode, GenericArgumentsNode, Literal, LiteralKind)>();
+    StorageBound::serde::<(PomResolution, DeferReason, CallClass, StructClass, PortKind, NatureKind, BuiltinId)>();
+    StorageBound::serde::<(PomMeta, MetaDoc, AttributeNode, AttributeInputNode, AttributeArgumentNode, Import, PomIndex, ReferenceId, WriterId)>();
 }
 
 #[test]
@@ -553,7 +553,7 @@ fn json_is_deterministic() {
 /// (path, expression, member, struct literal) and from the id, a handle.
 #[test]
 fn references_navigate_to_declarations() {
-    use piperine_lang::pom::{BodyExpressionKind, Resolution};
+    use piperine_lang::pom::{BodyExpressionKind, PomResolution};
     let src = "\
 struct Stream { out valid: Bit }
 fn pick(h: Stream) -> Bit { h.valid }
@@ -575,17 +575,17 @@ digital for M { on a { q <- s; } }
     let read = commit.value();
     let path = read.as_path().expect("`s` is a path expression");
     assert_eq!(path.target(), Some(s.declaration()));
-    assert_eq!(read.resolution(), Resolution::Declaration(s.declaration().id()));
+    assert_eq!(read.resolution(), PomResolution::Declaration(s.declaration().id()));
     assert_eq!(read.target().and_then(|d| d.as_signal()).and_then(|x| x.declared_in()), Some(m.declaration()));
     // The place `q` of the commit reaches the port.
     assert_eq!(commit.place().target(), Some(m.port("q").unwrap().declaration()));
 
     // A type path reaches its declaration.
-    let piperine_lang::pom::TypeKind::Path(p) = m.port("a").unwrap().value_type().kind() else { panic!("`Bit` is a path type") };
+    let piperine_lang::pom::BodyTypeKind::Path(p) = m.port("a").unwrap().value_type().kind() else { panic!("`Bit` is a path type") };
     let type_path = design.path(*p);
     let bit = design.nature("Bit").unwrap().declaration();
     assert_eq!(type_path.target(), Some(bit));
-    assert_eq!(type_path.resolution(), Resolution::Declaration(bit.id()));
+    assert_eq!(type_path.resolution(), PomResolution::Declaration(bit.id()));
 
     // A member access reaches the field.
     let field = design.find("Stream").and_then(|d| d.as_struct()).unwrap().fields()[0].declaration();
@@ -599,7 +599,7 @@ digital for M { on a { q <- s; } }
     // An expression that names nothing has no target.
     let literals: Vec<_> = (0..design.expression_count()).map(|i| design.expression(BodyExpressionId(i as u32))).filter(|e| matches!(e.kind(), BodyExpressionKind::Literal(_))).collect();
     assert!(!literals.is_empty());
-    assert!(literals.iter().all(|e| e.target().is_none() && e.resolution() == Resolution::Unresolved));
+    assert!(literals.iter().all(|e| e.target().is_none() && e.resolution() == PomResolution::Unresolved));
 }
 
 /// A qualified name tells apart items that share a short name, and `find`

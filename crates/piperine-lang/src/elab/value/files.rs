@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use crate::pom::{ConstData, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, Resolution};
+use crate::pom::{ConstData, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
 
 /// Why a file has no text: `E0612` or `E0613` at elaboration (§20).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -131,7 +131,7 @@ impl ValueLowering<'_, '_, '_> {
     pub(in crate::elab) fn names_unreadable_file(&mut self, expr: BodyExpressionId) -> bool {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expr).kind else { return false };
         match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
-            Some(Resolution::Declaration(decl)) if self.is_text_const(decl) => self.state.constants.text(decl).is_err(),
+            Some(PomResolution::Declaration(decl)) if self.is_text_const(decl) => self.state.constants.text(decl).is_err(),
             _ => false,
         }
     }

@@ -105,7 +105,7 @@ impl<'a, I> In<'a> for I where I: ValueInput<'a, Token = Token, Span = Span> {}
 /// The mutually recursive parsers, declared up front and defined once.
 #[derive(Clone)]
 pub(crate) struct Handles<'a, I: In<'a>> {
-    pub value_type: Rec<'a, I, Type>,
+    pub value_type: Rec<'a, I, SyntaxType>,
     /// A pattern, alternatives (`a | b`) included.
     pub pattern: Rec<'a, I, SyntaxPattern>,
     /// A pattern with no top-level alternative: `let`, parameters, `for`.
@@ -113,7 +113,7 @@ pub(crate) struct Handles<'a, I: In<'a>> {
     pub expression: Rec<'a, I, SyntaxExpression>,
     /// An expression that refuses a struct literal at the top level.
     pub expression_namespace: Rec<'a, I, SyntaxExpression>,
-    pub block: Rec<'a, I, Block>,
+    pub block: Rec<'a, I, SyntaxBlock>,
     pub item: Rec<'a, I, Item>,
 }
 

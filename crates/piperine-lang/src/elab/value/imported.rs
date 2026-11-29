@@ -9,7 +9,7 @@ use piperine_ir::{AggregateData, TypeConstant, Expression, ExpressionId as Lower
 
 use super::ValueLowering;
 use crate::elab::consts::{Bindings, CompositeKind, ConstFault, ConstTree};
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::refusal::forms::{ConstantForm, StructureForm};
 use crate::pom::BodyExpressionId;
 
@@ -27,7 +27,7 @@ impl ValueLowering<'_, '_, '_> {
     /// A read of the composite `const` `decl` in value code: its tree written out as the expression
     /// that builds the value (a tuple, an array, a struct or a variant of constants). `None` after
     /// a diagnostic.
-    pub(in crate::elab) fn lower_composite_constant(&mut self, scope: &Scope, decl: crate::pom::DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn lower_composite_constant(&mut self, scope: &ElaboratorScope, decl: crate::pom::DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let tree = match self.state.constants.constant_tree(decl) {
             Ok(tree) => tree,
             Err(fault) => {

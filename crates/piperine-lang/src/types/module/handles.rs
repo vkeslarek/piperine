@@ -7,10 +7,10 @@
 //! discrete one. [`Types::handle`](crate::types::Types::handle) says which parameters are handles.
 
 use crate::msl::Span;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, Resolution, BodyStatementKind};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution, BodyStatementKind};
 
 use super::ModuleTyping;
-use crate::types::Bound;
+use crate::types::GenericBound;
 use crate::types::CheckedType;
 
 impl ModuleTyping<'_, '_> {
@@ -29,7 +29,7 @@ impl ModuleTyping<'_, '_> {
 
     /// Whether `ty` is a type parameter bound by `Nature`: what a function generic over a nature takes (`fn f<N: Nature>(a: N)`).
     pub(in crate::types) fn is_nature_parameter(&mut self, ty: &CheckedType) -> bool {
-        matches!(ty, CheckedType::Param(param) if self.generics().bounds_of(*param).contains(&Bound::Nature))
+        matches!(ty, CheckedType::Param(param) if self.generics().bounds_of(*param).contains(&GenericBound::Nature))
     }
 
     /// Records the parameter `param` of type `ty` as a handle when `ty` is one: a node or a carrier of a nature, or a
@@ -58,7 +58,7 @@ impl ModuleTyping<'_, '_> {
         match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Parenthesized(inner) => self.handle_named(*inner),
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
-                Some(Resolution::Declaration(decl)) if self.state.result.handles.contains(&decl) => Some(decl),
+                Some(PomResolution::Declaration(decl)) if self.state.result.handles.contains(&decl) => Some(decl),
                 _ => None,
             },
             _ => None,
@@ -244,7 +244,7 @@ impl ModuleTyping<'_, '_> {
         match &node.kind {
             BodyExpressionKind::Call { callee, .. } if let Some(primitive) = self.run_primitive(*callee) => Some(format!("`{primitive}()`")),
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(Resolution::Declaration(decl)) => self.run_variable(decl, followed).map(|read| {
+                Some(PomResolution::Declaration(decl)) => self.run_variable(decl, followed).map(|read| {
                     format!("the variable `{}`, whose value depends on the run: it reads {read}", self.state.design.declaration_data(decl).name.as_ref().map_or("", |n| n.text.as_str()))
                 }),
                 _ => None,
@@ -257,7 +257,7 @@ impl ModuleTyping<'_, '_> {
     fn run_primitive(&self, callee: BodyExpressionId) -> Option<String> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return None };
         match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-            Some(Resolution::Declaration(function)) if self.state.design.core_function_class(function).is_some() => self.state.design.declaration_data(function).name.as_ref().map(|name| name.text.clone()),
+            Some(PomResolution::Declaration(function)) if self.state.design.core_function_class(function).is_some() => self.state.design.declaration_data(function).name.as_ref().map(|name| name.text.clone()),
             _ => None,
         }
     }

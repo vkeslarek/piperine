@@ -8,7 +8,7 @@
 use std::collections::BTreeSet;
 
 use crate::refusal::forms::ValueForm;
-use crate::pom::{BodyArgument, CoreFunctionClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, Resolution};
+use crate::pom::{BodyArgument, CoreFunctionClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution};
 
 use super::ExpressionTyping;
 use super::class::FunctionClass;
@@ -106,7 +106,7 @@ impl ExpressionTyping<'_, '_> {
         let mut captures = BTreeSet::new();
         for e in &inside {
             let BodyExpressionKind::Path(path) = &self.state.design.expression_node(*e).kind else { continue };
-            let Some(Resolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { continue };
+            let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { continue };
             let data = self.state.design.declaration_data(decl);
             let local = matches!(data.kind, DeclarationKind::Binding(_) | DeclarationKind::FnParam(_) | DeclarationKind::Param(_) | DeclarationKind::Port(_) | DeclarationKind::Signal(_));
             let declared_inside = data.span.start >= node.span.start && data.span.end <= node.span.end;
@@ -131,12 +131,12 @@ impl ExpressionTyping<'_, '_> {
                 BodyExpressionKind::Call { callee, .. } => match self.callee_resolution(*callee) {
                     // a core function reads the solve when `std::core::solve` declares it (§3 table, §14.4); `analysis` and
                     // `temperature()` are constant during an analysis, so a function that reads only them is pure
-                    Some(Resolution::Declaration(decl)) if let Some(core) = self.state.design.core_function_class(decl) => {
+                    Some(PomResolution::Declaration(decl)) if let Some(core) = self.state.design.core_function_class(decl) => {
                         class.solve_reading |= core == CoreFunctionClass::Solve;
                     }
                     // a call of `emit`, `finish` or `check` writes a record (§19 rule 10)
-                    Some(Resolution::Declaration(decl)) if self.state.design.language_items().item(decl).is_some_and(LanguageItem::writes_record) => class.emitting = true,
-                    Some(Resolution::Declaration(decl)) => match self.state.design.declaration_data(decl).kind {
+                    Some(PomResolution::Declaration(decl)) if self.state.design.language_items().item(decl).is_some_and(LanguageItem::writes_record) => class.emitting = true,
+                    Some(PomResolution::Declaration(decl)) => match self.state.design.declaration_data(decl).kind {
                         DeclarationKind::Fn(_) => class = class.union(self.function_class(decl, visited)),
                         DeclarationKind::Binding(_) | DeclarationKind::FnParam(_) => {
                             if let Some(info) = self.state.values.closure_locals.get(&decl).and_then(|c| self.state.values.closures.get(c)) {
@@ -249,7 +249,7 @@ impl ExpressionTyping<'_, '_> {
         match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Parenthesized(inner) => self.is_function_value(*inner),
             BodyExpressionKind::Path(_) => match self.callee_resolution(expr) {
-                Some(Resolution::Declaration(decl)) => matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Fn(_)) || self.state.values.closure_locals.contains_key(&decl),
+                Some(PomResolution::Declaration(decl)) => matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Fn(_)) || self.state.values.closure_locals.contains_key(&decl),
                 _ => false,
             },
             _ => false,
@@ -260,7 +260,7 @@ impl ExpressionTyping<'_, '_> {
     pub(super) fn is_capturing_closure(&self, expr: BodyExpressionId) -> bool {
         let closure = match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Path(_) => match self.callee_resolution(expr) {
-                Some(Resolution::Declaration(decl)) => self.state.values.closure_locals.get(&decl).copied(),
+                Some(PomResolution::Declaration(decl)) => self.state.values.closure_locals.get(&decl).copied(),
                 _ => None,
             },
             _ => self.closure_expression(expr),

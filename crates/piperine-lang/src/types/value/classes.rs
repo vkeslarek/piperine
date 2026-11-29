@@ -6,7 +6,7 @@
 
 use crate::pom::{DeclarationId, BodyExpressionId};
 
-use crate::types::check::Context;
+use crate::types::check::TypeCheckContext;
 use super::ExpressionTyping;
 
 impl ExpressionTyping<'_, '_> {
@@ -14,7 +14,7 @@ impl ExpressionTyping<'_, '_> {
     /// context, naming the function and the position.
     pub(super) fn check_call_class(&mut self, expr: BodyExpressionId, function: DeclarationId) {
         // a definition that reads the solve is `E0336` (§8.2.5), the rule that names it: it is not asked twice
-        if self.state.values.context != Context::Const || self.state.carriers.inside_definition() {
+        if self.state.values.context != TypeCheckContext::Const || self.state.carriers.inside_definition() {
             return;
         }
         let position = "a const context";

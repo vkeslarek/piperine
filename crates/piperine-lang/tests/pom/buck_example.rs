@@ -8,7 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
-use piperine_lang::pom::{CrateGraph, Design, BodyExpressionKind, Reference, Reflect, Resolution};
+use piperine_lang::pom::{CrateGraph, Design, BodyExpressionKind, ReflectedReference, Reflect, PomResolution};
 
 /// The buck example package on disk: its directory, name, files and design.
 struct BuckPackage;
@@ -87,7 +87,7 @@ fn no_member_stays_unresolved() {
     let mut unresolved = Vec::new();
     for decl in design.root_crate().declarations() {
         for expr in decl.expressions() {
-            if matches!(expr.kind(), BodyExpressionKind::Field { .. } | BodyExpressionKind::MethodCall { .. }) && expr.resolution() == Resolution::Unresolved {
+            if matches!(expr.kind(), BodyExpressionKind::Field { .. } | BodyExpressionKind::MethodCall { .. }) && expr.resolution() == PomResolution::Unresolved {
                 unresolved.push(expr.text().to_string());
             }
         }
@@ -142,9 +142,9 @@ fn the_package_uses_the_std_items_it_showcases() {
     for name in ["carriers::Electrical", "carriers::Bit", "convert::A2D", "monitor::Never", "analog::transition", "io::log", "values::impl Bit.rise"] {
         let referenced = design.std_crate().find(name).is_some_and(|item| {
             item.references().iter().any(|r| match r {
-                Reference::Path(p) => p.enclosing().crate_name().is_root(),
-                Reference::Member(e) => e.enclosing().crate_name().is_root(),
-                Reference::Pattern(p) => p.enclosing().crate_name().is_root(),
+                ReflectedReference::Path(p) => p.enclosing().crate_name().is_root(),
+                ReflectedReference::Member(e) => e.enclosing().crate_name().is_root(),
+                ReflectedReference::Pattern(p) => p.enclosing().crate_name().is_root(),
             })
         });
         if !referenced {

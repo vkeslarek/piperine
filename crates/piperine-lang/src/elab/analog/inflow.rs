@@ -13,17 +13,17 @@ use super::AnalogLowering;
 use piperine_ir::{Addend, Branch, BranchKind, BodyNode, TypeConstant, Expression, ExpressionId as LoweredExpr, Inflow, Operator, IrOrigin, QuantityRole, IrReal, Statement, StatementId as LoweredStmt, Terminal, ValueType};
 
 use crate::elab::structure::body::NodePlan;
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use super::selectors::ContributionRecord;
 use crate::refusal::forms::ValueForm;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionKind, Resolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionKind, PomResolution};
 use crate::types::Builtin;
 
 impl AnalogLowering<'_, '_, '_> {
     /// The ammeter of each port of `module` whose `inflow()` the module reads: its inside node and
     /// its zero-potential branch, added to the body, and the statements that drive the branches.
     /// Run right after the nodes are lowered, before any name is read.
-    pub(in crate::elab) fn lower_ammeters(&mut self, scope: &mut Scope, module: DeclarationId) -> Vec<LoweredStmt> {
+    pub(in crate::elab) fn lower_ammeters(&mut self, scope: &mut ElaboratorScope, module: DeclarationId) -> Vec<LoweredStmt> {
         self.state.analog.ammeters.clear();
         let mut stmts = Vec::new();
         for port in self.ports_read_by_inflow(module) {
@@ -52,11 +52,11 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// `p.inflow()` as a value: the flow of the ammeter branch of `p`.
-    pub(in crate::elab) fn lower_inflow(&mut self, scope: &Scope, receiver: crate::pom::BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn lower_inflow(&mut self, scope: &ElaboratorScope, receiver: crate::pom::BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(receiver).span;
         let branch = match &self.state.design.expression_node(self.peel_parentheses(receiver)).kind {
             BodyExpressionKind::Path(path) if scope.values.frame == 0 => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(Resolution::Declaration(port)) => self.state.analog.ammeters.get(&port).copied(),
+                Some(PomResolution::Declaration(port)) => self.state.analog.ammeters.get(&port).copied(),
                 _ => None,
             },
             _ => None,
@@ -77,7 +77,7 @@ impl AnalogLowering<'_, '_, '_> {
                 continue;
             }
             let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.peel_parentheses(*recv)).kind else { continue };
-            if let Some(Resolution::Declaration(port)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution)
+            if let Some(PomResolution::Declaration(port)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution)
                 && matches!(self.state.design.declaration_data(port).kind, DeclarationKind::Port(_))
                 && !ports.contains(&port)
             {

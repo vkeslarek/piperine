@@ -6,7 +6,7 @@
 
 
 use piperine_lang::pom::{DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, Reflect};
-use piperine_lang::types::{Builtin, Method, CheckedType, Types};
+use piperine_lang::types::{Builtin, CalleeMethod, CheckedType, Types};
 use piperine_lang_fixtures::buck::BuckSource;
 use piperine_lang_fixtures::checked::CheckedSource;
 
@@ -179,7 +179,7 @@ fn a_catalogue_method_on_a_carrier_is_typed_on_its_value() {
     let types = CheckedSource::checked(&design, src);
     assert_eq!(types.local(CarrierLookup::declaration(&design, "direct", "binding")), Some(&CheckedType::UnsignedInteger(8)));
     let mins = CarrierLookup::method_calls(&design, &types, "min");
-    assert_eq!(mins.iter().map(|e| types.method(*e)).collect::<Vec<_>>(), [Some(Method::Min)]);
+    assert_eq!(mins.iter().map(|e| types.method(*e)).collect::<Vec<_>>(), [Some(CalleeMethod::Min)]);
     // DIG-02 AC 2: a method with no row names the method and the value type (`E0161`, Appendix H
     // rule 1, now that the integer catalogue is complete).
     let src = "module Top(in oc_count: Bit<u4>) { let n = oc_count.leading_zeros(); }";
@@ -265,14 +265,14 @@ fn a_continuous_definition_is_e0336() {
     let src = "module Top(out f: Bit<f64>, in x: Bit<f64>) { f = temperature().unwrap_or(1.0) + x; }";
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
-    assert!(CheckedSource::expressions_reading(&design, &types, src, "temperature().unwrap_or(1.0) + x").iter().all(|e| types.continuity(*e) == Some(piperine_lang::types::Continuity::Discrete)));
+    assert!(CheckedSource::expressions_reading(&design, &types, src, "temperature().unwrap_or(1.0) + x").iter().all(|e| types.continuity(*e) == Some(piperine_lang::types::ResultTableContinuity::Discrete)));
     // `continuity` says which: the probe and what reads it are continuous, a literal is not.
     let src = "module Top(p: Electrical) { let k = v(p) * 2.0; let n = 3.0; }";
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
     let cont = |text: &str| CheckedSource::expressions_reading(&design, &types, src, text).iter().map(|e| types.continuity(*e)).collect::<Vec<_>>();
-    assert_eq!(cont("v(p) * 2.0"), [Some(piperine_lang::types::Continuity::Continuous)]);
-    assert_eq!(cont("3.0"), [Some(piperine_lang::types::Continuity::Discrete)]);
+    assert_eq!(cont("v(p) * 2.0"), [Some(piperine_lang::types::ResultTableContinuity::Continuous)]);
+    assert_eq!(cont("3.0"), [Some(piperine_lang::types::ResultTableContinuity::Discrete)]);
 }
 
 #[test]

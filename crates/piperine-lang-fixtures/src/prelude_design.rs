@@ -1,6 +1,6 @@
 //! A design over the embedded standard library and the reads of its diagnostics and member expressions the `pom` targets share.
 
-use piperine_lang::pom::{Design, DesignDiagnostic, BodyExpressionId, BodyExpressionKind, Reflect, Resolution};
+use piperine_lang::pom::{Design, DesignDiagnostic, BodyExpressionId, BodyExpressionKind, Reflect, PomResolution};
 
 /// A design of one source over the embedded standard library, and what the pom tests read back from it.
 pub struct PreludeDesign;
@@ -23,7 +23,7 @@ impl PreludeDesign {
     }
 
     /// What the member expression with this text resolves to (a field access or a method call).
-    pub fn member_resolution(design: &Design, text: &str) -> Resolution {
+    pub fn member_resolution(design: &Design, text: &str) -> PomResolution {
         let e = (0..design.expression_count())
             .map(|i| design.expression(BodyExpressionId(i as u32)))
             .find(|e| e.text() == text && !e.enclosing().file().crate_name().is_std() && matches!(e.kind(), BodyExpressionKind::Field { .. } | BodyExpressionKind::MethodCall { .. }))

@@ -53,8 +53,8 @@ The entry point. Lookups, whole-design listings, files, diagnostics and the raw 
 | `expression(&self, id: BodyExpressionId)` | `ReflectedExpression<'_>` | A handle on the expression with this id. |
 | `statement(&self, id: BodyStatementId)` | `ReflectedStatement<'_>` | A handle on the statement with this id. |
 | `pattern(&self, id: PatternId)` | `ReflectedPattern<'_>` | A handle on the pattern with this id. |
-| `value_type(&self, id: TypeId)` | `Type<'_>` | A handle on the type with this id. |
-| `path(&self, id: PathId)` | `Path<'_>` | A handle on the path with this id. |
+| `value_type(&self, id: TypeId)` | `ReflectedType<'_>` | A handle on the type with this id. |
+| `path(&self, id: PathId)` | `ReflectedPath<'_>` | A handle on the path with this id. |
 | `root(&self)` | `Declaration<'_>` | The root file's namespace. |
 | `declaration(&self, id: DeclarationId)` | `Declaration<'_>` | The declaration with this id, as a handle: the way from a `Resolution::Declaration(id)` to the declaration. Ids come from this design. |
 | `declarations(&self)` | `Vec<Declaration<'_>>` | Every declaration of the design in arena (source) order, the project's files first. |
@@ -62,19 +62,19 @@ The entry point. Lookups, whole-design listings, files, diagnostics and the raw 
 | `crate_name(&self, name: &str)` | `Option<Crate<'_>>` | The first crate of this name, in crate order; a dependency name is not a crate name. |
 | `root_crate(&self)` | `Crate<'_>` | The crate the design was built from. |
 | `std_crate(&self)` | `Crate<'_>` | The standard library. |
-| `modules(&self)` | `Vec<Module<'_>>` | Every module of the root crate, in source order. |
-| `module(&self, name: &str)` | `Option<Module<'_>>` | The module named `name`: the root crate's, else the first match in crate order. |
-| `functions(&self)` | `Vec<Function<'_>>` | Every free function (a `fn` directly in a namespace) of the root crate, in source order. |
-| `function(&self, name: &str)` | `Option<Function<'_>>` | The free function named `name`, project files first. |
+| `modules(&self)` | `Vec<ReflectedModule<'_>>` | Every module of the root crate, in source order. |
+| `module(&self, name: &str)` | `Option<ReflectedModule<'_>>` | The module named `name`: the root crate's, else the first match in crate order. |
+| `functions(&self)` | `Vec<ReflectedFunction<'_>>` | Every free function (a `fn` directly in a namespace) of the root crate, in source order. |
+| `function(&self, name: &str)` | `Option<ReflectedFunction<'_>>` | The free function named `name`, project files first. |
 | `structs(&self)` | `Vec<Struct<'_>>` | Every struct of the root crate, in source order. |
 | `struct_named(&self, name: &str)` | `Option<Struct<'_>>` | The struct named `name`, project files first. |
 | `enums(&self)` | `Vec<Enum<'_>>` | Every enum of the root crate, in source order. |
-| `traits(&self)` | `Vec<Trait<'_>>` | Every trait of the root crate, in source order. |
+| `traits(&self)` | `Vec<ReflectedTrait<'_>>` | Every trait of the root crate, in source order. |
 | `constants(&self)` | `Vec<Const<'_>>` | Every `const` item of the root crate, in source order. |
 | `impls(&self)` | `Vec<Impl<'_>>` | Every `impl` block of the root crate, in source order. |
 | `namespaces(&self)` | `Vec<Namespace<'_>>` | Every named namespace (`mod a { .. }` or `mod a;`) of the root crate; a file's unnamed root is not listed. |
-| `natures(&self)` | `Vec<Nature<'_>>` | Every nature of the root crate, in source order. |
-| `nature(&self, name: &str)` | `Option<Nature<'_>>` | The nature named `name`, project files first. |
+| `natures(&self)` | `Vec<ReflectedNature<'_>>` | Every nature of the root crate, in source order. |
+| `nature(&self, name: &str)` | `Option<ReflectedNature<'_>>` | The nature named `name`, project files first. |
 | `find(&self, path: &str)` | `Option<Declaration<'_>>` | The declaration at a `::` path from the root, each segment a child name: `a::M` is `M` inside namespace `a`; or a name `qualified_name` printed (`a::E.A`, `impl S.X`), the first declaration with exactly it, project files first. |
 
 ```rust
@@ -219,7 +219,7 @@ A crate of the design: the root crate, a dependency, or `std`. A design always h
 | `dependencies(self)` | `Vec<(&'d str, Crate<'d>)>` | The declared dependencies in declaration order, each as the name this crate gives it and the crate it names; `std` is implicit and not listed. |
 | `dependency(self, name: &str)` | `Option<Crate<'d>>` | The crate this one reaches under that dependency name. |
 | `declarations(self)` | `Vec<Declaration<'d>>` | Every declaration of this crate, in source order. |
-| `modules(self)` | `Vec<Module<'d>>` | Every module of this crate, in source order. |
+| `modules(self)` | `Vec<ReflectedModule<'d>>` | Every module of this crate, in source order. |
 | `find(self, path: &str)` | `Option<Declaration<'d>>` | The declaration at a `::` path from this crate's root, at the text `qualified_name()` prints for a declaration of this crate, or a method of an inherent `impl` at `namespace::Type::method` (`numbers::Float::sqrt`, the `sqrt` of `impl<const N: usize> Float<N>`). |
 | `is_root(self)` | `bool` | Whether this is the crate the design was built from. |
 | `is_std(self)` | `bool` | Whether this is the standard library. |
@@ -249,10 +249,10 @@ The trait every declaration handle implements. Only `declaration()` is required;
 | `attributes(self)` | `Vec<ReflectedAttribute<'d>>` | The attributes in order. |
 | `attribute(self, name: &str)` | `Option<ReflectedAttribute<'d>>` | The first attribute whose path is written `name`. |
 | `is_pub(self)` | `bool` | Whether the item is written `pub`. |
-| `module(self)` | `Option<Module<'d>>` | The module this declaration belongs to: itself for a module, else the nearest enclosing module (through generation). None outside any module, and for a `signal` written outside a module body (the parser reported it). |
+| `module(self)` | `Option<ReflectedModule<'d>>` | The module this declaration belongs to: itself for a module, else the nearest enclosing module (through generation). None outside any module, and for a `signal` written outside a module body (the parser reported it). |
 | `declared_in(self)` | `Option<Declaration<'d>>` | The declaration that lexically contains this one; none for a file's root namespace. |
 | `expressions(self)` | `Vec<ReflectedExpression<'d>>` | Every expression of the declaration's own body in pre-order source order, each followed by its descendants; none that belongs to a nested item. A function lists its body, a module its lets, signal initializers, definitions, generation conditions and result, a behavior block its statements, a reaction its event and body; a `const`, `signal`, `let` or definition its value; every other kind nothing. |
-| `references(self)` | `Vec<Reference<'d>>` | Every path with a segment, every member expression and every identifier pattern that resolved to this declaration, in source order. |
+| `references(self)` | `Vec<ReflectedReference<'d>>` | Every path with a segment, every member expression and every identifier pattern that resolved to this declaration, in source order. |
 | `qualified_name(self)` | `String` | The namespace path joined by `::`, then the member chain joined by `.`: signal `w` of module `M` in `mod a` is `a::M.w`. An `impl` adds its header (`impl S`, `impl Tr for S`) and a behavior block its own (`analog for M`), so their items do not share a name with another impl's or the module's: `impl Tr for S.X`, `analog for M.z`. A generation, a `use` and a file's root namespace add no segment. |
 
 Every declaration handle (`Module`, `Port`, `Signal`, ..., and the generic `Declaration`) implements
@@ -294,27 +294,27 @@ The generic declaration handle, over any kind. The `as_*` casts return the typed
 
 | Method | Returns | Meaning |
 | --- | --- | --- |
-| `as_nature(self)` | `Option<Nature<'d>>` | The declaration as a `Nature` handle when its kind matches; none otherwise. |
-| `as_quantity(self)` | `Option<Quantity<'d>>` | The declaration as a `Quantity` handle when its kind matches; none otherwise. |
-| `as_module(self)` | `Option<Module<'d>>` | The declaration as a `Module` handle when its kind matches; none otherwise. |
-| `as_port(self)` | `Option<Port<'d>>` | The declaration as a `Port` handle when its kind matches; none otherwise. |
-| `as_param(self)` | `Option<Param<'d>>` | The declaration as a `Param` handle when its kind matches; none otherwise. |
+| `as_nature(self)` | `Option<ReflectedNature<'d>>` | The declaration as a `Nature` handle when its kind matches; none otherwise. |
+| `as_quantity(self)` | `Option<ReflectedQuantity<'d>>` | The declaration as a `Quantity` handle when its kind matches; none otherwise. |
+| `as_module(self)` | `Option<ReflectedModule<'d>>` | The declaration as a `Module` handle when its kind matches; none otherwise. |
+| `as_port(self)` | `Option<ReflectedPort<'d>>` | The declaration as a `Port` handle when its kind matches; none otherwise. |
+| `as_param(self)` | `Option<ReflectedParam<'d>>` | The declaration as a `Param` handle when its kind matches; none otherwise. |
 | `as_signal(self)` | `Option<Signal<'d>>` | The declaration as a `Signal` handle when its kind matches; none otherwise. |
 | `as_let(self)` | `Option<Let<'d>>` | The declaration as a `Let` handle when its kind matches; none otherwise. |
-| `as_binding(self)` | `Option<Binding<'d>>` | The declaration as a `Binding` handle when its kind matches; none otherwise. |
+| `as_binding(self)` | `Option<ReflectedBinding<'d>>` | The declaration as a `Binding` handle when its kind matches; none otherwise. |
 | `as_definition(self)` | `Option<Definition<'d>>` | The declaration as a `Definition` handle when its kind matches; none otherwise. |
 | `as_generation(self)` | `Option<Generation<'d>>` | The declaration as a `Generation` handle when its kind matches; none otherwise. |
 | `as_behavior(self)` | `Option<Behavior<'d>>` | The declaration as a `Behavior` handle when its kind matches; none otherwise. |
-| `as_reaction(self)` | `Option<Reaction<'d>>` | The declaration as a `Reaction` handle when its kind matches; none otherwise. |
+| `as_reaction(self)` | `Option<ReflectedReaction<'d>>` | The declaration as a `Reaction` handle when its kind matches; none otherwise. |
 | `as_const(self)` | `Option<Const<'d>>` | The declaration as a `Const` handle when its kind matches; none otherwise. |
-| `as_function(self)` | `Option<Function<'d>>` | The declaration as a `Function` handle when its kind matches; none otherwise. |
-| `as_fn_param(self)` | `Option<FnParam<'d>>` | The declaration as a `FnParam` handle when its kind matches; none otherwise. |
-| `as_generic_param(self)` | `Option<GenericParam<'d>>` | The declaration as a `GenericParam` handle when its kind matches; none otherwise. |
+| `as_function(self)` | `Option<ReflectedFunction<'d>>` | The declaration as a `Function` handle when its kind matches; none otherwise. |
+| `as_fn_param(self)` | `Option<ReflectedFnParam<'d>>` | The declaration as a `FnParam` handle when its kind matches; none otherwise. |
+| `as_generic_param(self)` | `Option<ReflectedGenericParam<'d>>` | The declaration as a `GenericParam` handle when its kind matches; none otherwise. |
 | `as_struct(self)` | `Option<Struct<'d>>` | The declaration as a `Struct` handle when its kind matches; none otherwise. |
-| `as_field(self)` | `Option<Field<'d>>` | The declaration as a `Field` handle when its kind matches; none otherwise. |
+| `as_field(self)` | `Option<ReflectedField<'d>>` | The declaration as a `Field` handle when its kind matches; none otherwise. |
 | `as_enum(self)` | `Option<Enum<'d>>` | The declaration as a `Enum` handle when its kind matches; none otherwise. |
-| `as_variant(self)` | `Option<Variant<'d>>` | The declaration as a `Variant` handle when its kind matches; none otherwise. |
-| `as_trait(self)` | `Option<Trait<'d>>` | The declaration as a `Trait` handle when its kind matches; none otherwise. |
+| `as_variant(self)` | `Option<ReflectedVariant<'d>>` | The declaration as a `Variant` handle when its kind matches; none otherwise. |
+| `as_trait(self)` | `Option<ReflectedTrait<'d>>` | The declaration as a `Trait` handle when its kind matches; none otherwise. |
 | `as_impl(self)` | `Option<Impl<'d>>` | The declaration as a `Impl` handle when its kind matches; none otherwise. |
 | `as_use(self)` | `Option<Use<'d>>` | The declaration as a `Use` handle when its kind matches; none otherwise. |
 | `as_namespace(self)` | `Option<Namespace<'d>>` | The declaration as a `Namespace` handle when its kind matches; none otherwise. |
@@ -352,13 +352,13 @@ One attribute: `#[path]`, `#[path(args)]` or `#[path = expr]`.
 | --- | --- | --- |
 | `node(self)` | `&'d AttributeNode` | The raw attribute node. |
 | `name(self)` | `String` | The path as written, segments joined by `::`. |
-| `path(self)` | `Path<'d>` | The attribute's path node; its resolution stays `Unresolved`. |
+| `path(self)` | `ReflectedPath<'d>` | The attribute's path node; its resolution stays `Unresolved`. |
 | `span(self)` | `Span` | The byte range of the attribute. |
 | `text(self)` | `&'d str` | The authored text, `#[...]` included. |
 | `input(self)` | `&'d AttributeInputNode` | The raw arguments of the attribute. |
 | `value(self)` | `Option<ReflectedExpression<'d>>` | The `= expr` value of `#[path = expr]`. |
 | `positional(self)` | `Vec<&'d Literal>` | The literal arguments written without a name, in order. |
-| `paths(self)` | `Vec<Path<'d>>` | The path arguments, as in `#[derive(Repr, Clone)]`, in order. |
+| `paths(self)` | `Vec<ReflectedPath<'d>>` | The path arguments, as in `#[derive(Repr, Clone)]`, in order. |
 | `named(self, name: &str)` | `Option<&'d Literal>` | The value of the argument `name = lit`. |
 
 ```rust
@@ -446,10 +446,10 @@ assert!(!imports[0].glob);
 
 | Method | Returns | Meaning |
 | --- | --- | --- |
-| `value_type(self)` | `Type<'d>` | The declared type. |
+| `value_type(self)` | `ReflectedType<'d>` | The declared type. |
 | `value(self)` | `Option<ReflectedExpression<'d>>` | The value expression; none for a trait's constant declaration. |
 
-### `Function`
+### `ReflectedFunction`
 
 `fn name<..>(params) -> ret where cond { body }`
 
@@ -458,11 +458,11 @@ assert!(!imports[0].glob);
 | `is_const(self)` | `bool` | Whether the function is `const`. |
 | `abi(self)` | `Option<&'d str>` | The ABI string of `extern "C" fn`, without quotes. |
 | `is_intrinsic(self)` | `bool` | Whether the ABI is `"intrinsic"`: an `extern "intrinsic" fn` the engine implements, declared only in the crate `std`. |
-| `generics(self)` | `Vec<GenericParam<'d>>` | The generic parameters of the function. |
-| `params(self)` | `Vec<FnParam<'d>>` | The parameters in source order; a method's `self` comes first. |
-| `return_type(self)` | `Option<Type<'d>>` | The `-> ty` return type. |
+| `generics(self)` | `Vec<ReflectedGenericParam<'d>>` | The generic parameters of the function. |
+| `params(self)` | `Vec<ReflectedFnParam<'d>>` | The parameters in source order; a method's `self` comes first. |
+| `return_type(self)` | `Option<ReflectedType<'d>>` | The `-> ty` return type. |
 | `where_clause(self)` | `Option<ReflectedExpression<'d>>` | The `where` condition. |
-| `body(self)` | `Option<Block<'d>>` | The body block; none for a declaration ending in `;`. The raw block is `Block::node()`. |
+| `body(self)` | `Option<ReflectedBlock<'d>>` | The body block; none for a declaration ending in `;`. The raw block is `Block::node()`. |
 
 ```rust
 use piperine_lang::pom::{Design, Reflect};
@@ -487,24 +487,24 @@ assert!(g.body().is_none());
 assert!(g.params()[0].is_self());
 ```
 
-### `FnParam`
+### `ReflectedFnParam`
 
 One parameter of a function.
 
 | Method | Returns | Meaning |
 | --- | --- | --- |
 | `is_self(self)` | `bool` | Whether the parameter is `self`. |
-| `value_type(self)` | `Option<Type<'d>>` | The declared type; none for `self` and for a malformed parameter. |
+| `value_type(self)` | `Option<ReflectedType<'d>>` | The declared type; none for `self` and for a malformed parameter. |
 
-### `GenericParam`
+### `ReflectedGenericParam`
 
 `<T: Bound = Default>` or `<const N: u32 = 4>`.
 
 | Method | Returns | Meaning |
 | --- | --- | --- |
 | `is_const(self)` | `bool` | Whether it is `const`. |
-| `bounds(self)` | `Vec<Path<'d>>` | The bounds of a type parameter, in source order. |
-| `const_type(self)` | `Option<Type<'d>>` | The type of a const parameter. |
+| `bounds(self)` | `Vec<ReflectedPath<'d>>` | The bounds of a type parameter, in source order. |
+| `const_type(self)` | `Option<ReflectedType<'d>>` | The type of a const parameter. |
 | `default_value(self)` | `Option<ReflectedExpression<'d>>` | The default of a const parameter. |
 
 ### `Struct`
@@ -517,16 +517,16 @@ One parameter of a function.
 | `is_intrinsic(self)` | `bool` | Whether the struct is `extern "intrinsic"`: a type of `std` whose layout the core provides (`Range`, `Iterator`). |
 | `bundle(self)` | `Option<bool>` | Whether the struct is a bundle; none until classification. |
 | `is_bundle(self)` | `bool` | Whether a field is a carrier, an array of carriers or a bundle. |
-| `generics(self)` | `Vec<GenericParam<'d>>` | The generic parameters of the struct. |
-| `fields(self)` | `Vec<Field<'d>>` | The fields in source order. |
+| `generics(self)` | `Vec<ReflectedGenericParam<'d>>` | The generic parameters of the struct. |
+| `fields(self)` | `Vec<ReflectedField<'d>>` | The fields in source order. |
 | `impls(self)` | `Vec<Impl<'d>>` | The `impl` blocks written for this struct, inherent and trait impls, in source order. |
-| `method(self, name: &str)` | `Option<Function<'d>>` | The function called `name` in one of `impls()`. |
+| `method(self, name: &str)` | `Option<ReflectedFunction<'d>>` | The function called `name` in one of `impls()`. |
 
 A struct whose field is a carrier (a nature, an array of one, or another bundle) is a *bundle*;
 the classification is written into `bundle()` after name resolution.
 
 ```rust
-use piperine_lang::pom::{Design, FieldsForm, Reflect};
+use piperine_lang::pom::{Design, DeclaredFieldsForm, Reflect};
 
 let src = r#"
 nature Bit { value: bool }
@@ -537,22 +537,22 @@ struct Pair(f64, f64);
 let design = Design::builder().source("top.msl", src).build();
 let structs = design.structs();
 let (point, bus, pair) = (structs[0], structs[1], structs[2]);
-assert_eq!(point.form(), FieldsForm::Named);
-assert_eq!(pair.form(), FieldsForm::Tuple);
+assert_eq!(point.form(), DeclaredFieldsForm::Named);
+assert_eq!(pair.form(), DeclaredFieldsForm::Tuple);
 assert_eq!(point.fields().len(), 2);
 assert_eq!(point.bundle(), Some(false));
 assert!(bus.is_bundle());
 assert_eq!(bus.fields()[1].value_type().text(), "[Bit; 4]");
 ```
 
-### `Field`
+### `ReflectedField`
 
 A field of a struct or of a variant.
 
 | Method | Returns | Meaning |
 | --- | --- | --- |
 | `directory(self)` | `Option<Direction>` | The direction word written before the name. |
-| `value_type(self)` | `Type<'d>` | The declared type. |
+| `value_type(self)` | `ReflectedType<'d>` | The declared type. |
 | `initial_value(self)` | `Option<ReflectedExpression<'d>>` | The initial value written after the type, `= value`. |
 
 ### `Enum`
@@ -561,13 +561,13 @@ A field of a struct or of a variant.
 
 | Method | Returns | Meaning |
 | --- | --- | --- |
-| `generics(self)` | `Vec<GenericParam<'d>>` | The generic parameters of the enum. |
-| `variants(self)` | `Vec<Variant<'d>>` | The variants in source order. |
+| `generics(self)` | `Vec<ReflectedGenericParam<'d>>` | The generic parameters of the enum. |
+| `variants(self)` | `Vec<ReflectedVariant<'d>>` | The variants in source order. |
 | `impls(self)` | `Vec<Impl<'d>>` | The `impl` blocks written for this enum, inherent and trait impls, in source order. |
-| `method(self, name: &str)` | `Option<Function<'d>>` | The function called `name` in one of `impls()`. |
+| `method(self, name: &str)` | `Option<ReflectedFunction<'d>>` | The function called `name` in one of `impls()`. |
 
 ```rust
-use piperine_lang::pom::{Design, FieldsForm, Reflect};
+use piperine_lang::pom::{Design, DeclaredFieldsForm, Reflect};
 
 let src = "enum Logic { L = 0, H = 1, Pair(f64, f64), Named { a: f64 } }";
 let design = Design::builder().source("top.msl", src).build();
@@ -575,29 +575,29 @@ let e = design.root().children()[0].as_enum().unwrap();
 let variants = e.variants();
 assert_eq!(variants.len(), 4);
 assert_eq!(variants[0].discriminant().unwrap().text(), "0");
-assert_eq!(variants[2].form(), FieldsForm::Tuple);
+assert_eq!(variants[2].form(), DeclaredFieldsForm::Tuple);
 assert_eq!(variants[3].fields()[0].name(), Some("a"));
 ```
 
-### `Variant`
+### `ReflectedVariant`
 
 A variant of an enum.
 
 | Method | Returns | Meaning |
 | --- | --- | --- |
 | `form(self)` | `FieldsForm` | How the variant lists its fields. |
-| `fields(self)` | `Vec<Field<'d>>` | The fields of the variant, in source order. |
+| `fields(self)` | `Vec<ReflectedField<'d>>` | The fields of the variant, in source order. |
 | `discriminant(self)` | `Option<ReflectedExpression<'d>>` | The `= value` after the variant. |
 
-### `Trait`
+### `ReflectedTrait`
 
 `trait Name<..>: Super { items }`
 
 | Method | Returns | Meaning |
 | --- | --- | --- |
-| `generics(self)` | `Vec<GenericParam<'d>>` | The generic parameters of the trait. |
+| `generics(self)` | `Vec<ReflectedGenericParam<'d>>` | The generic parameters of the trait. |
 | `impls(self)` | `Vec<Impl<'d>>` | The `impl Trait for Type` blocks of this trait (its implementors), in source order. |
-| `supertraits(self)` | `Vec<Path<'d>>` | The `: Super` bounds, as paths. |
+| `supertraits(self)` | `Vec<ReflectedPath<'d>>` | The `: Super` bounds, as paths. |
 | `items(self)` | `Vec<Declaration<'d>>` | The functions and constants, in source order. |
 
 ```rust
@@ -626,24 +626,24 @@ assert!(kids[2].as_trait().is_none());
 
 | Method | Returns | Meaning |
 | --- | --- | --- |
-| `generics(self)` | `Vec<GenericParam<'d>>` | The generic parameters of the impl. |
-| `trait_path(self)` | `Option<Path<'d>>` | The trait of `impl Trait for Type`; none for an inherent impl. |
-| `self_value_type(self)` | `Type<'d>` | The type the impl is for. |
+| `generics(self)` | `Vec<ReflectedGenericParam<'d>>` | The generic parameters of the impl. |
+| `trait_path(self)` | `Option<ReflectedPath<'d>>` | The trait of `impl Trait for Type`; none for an inherent impl. |
+| `self_value_type(self)` | `ReflectedType<'d>` | The type the impl is for. |
 | `items(self)` | `Vec<Declaration<'d>>` | The functions and constants, in source order. |
 
-### `Nature`
+### `ReflectedNature`
 
 `nature Name { potential: .., flow: .., value: .. }`
 
 | Method | Returns | Meaning |
 | --- | --- | --- |
 | `kind(self)` | `NatureKind` | `Conservative`, `SignalFlow`, `Discrete` or `Invalid`, by the fields declared. A discrete nature is resolved when an `impl Resolve<X, V>` is written for it (`impls`). |
-| `generics(self)` | `Vec<GenericParam<'d>>` | The generic parameters of the nature. |
-| `quantities(self)` | `Vec<Quantity<'d>>` | The quantities in source order, repeated ones included. |
-| `potential(self)` | `Option<Quantity<'d>>` | The first `potential` quantity. |
-| `flow(self)` | `Option<Quantity<'d>>` | The first `flow` quantity. |
+| `generics(self)` | `Vec<ReflectedGenericParam<'d>>` | The generic parameters of the nature. |
+| `quantities(self)` | `Vec<ReflectedQuantity<'d>>` | The quantities in source order, repeated ones included. |
+| `potential(self)` | `Option<ReflectedQuantity<'d>>` | The first `potential` quantity. |
+| `flow(self)` | `Option<ReflectedQuantity<'d>>` | The first `flow` quantity. |
 | `impls(self)` | `Vec<Impl<'d>>` | The `impl` blocks written for this nature, in source order. |
-| `value_type(self)` | `Option<Type<'d>>` | The type of the first `value: T` field. |
+| `value_type(self)` | `Option<ReflectedType<'d>>` | The type of the first `value: T` field. |
 
 ```rust
 use piperine_lang::pom::{Design, NatureKind, QuantityRole, Reflect};
@@ -676,7 +676,7 @@ assert_eq!(design.nature("Wire").unwrap().impls().len(), 1);
 assert_eq!(design.nature("Sig").unwrap().kind(), NatureKind::SignalFlow);
 ```
 
-### `Quantity`
+### `ReflectedQuantity`
 
 `potential: Voltage { access: v, units: "V", abstol: 1u }`
 
@@ -687,37 +687,37 @@ assert_eq!(design.nature("Sig").unwrap().kind(), NatureKind::SignalFlow);
 | `units(self)` | `Option<ReflectedExpression<'d>>` | The `units:` attribute. |
 | `abstol(self)` | `Option<ReflectedExpression<'d>>` | The `abstol:` attribute. |
 
-### `Module`
+### `ReflectedModule`
 
 `[extern "abi"] module Name<..>(ports) -> ret where cond { body }`
 
 | Method | Returns | Meaning |
 | --- | --- | --- |
-| `generics(self)` | `Vec<GenericParam<'d>>` | The generic parameters of the head. |
+| `generics(self)` | `Vec<ReflectedGenericParam<'d>>` | The generic parameters of the head. |
 | `behaviors(self)` | `Vec<Behavior<'d>>` | The behavior blocks of this module (in its file), in source order. |
-| `instances(self)` | `Vec<Instance<'d>>` | Every instance placed by this module's body and blocks, in source order: named ones written as `let name = Callee(..)` and anonymous ones (a built-in or declared module called in a block). Generation is not unrolled: an instance in a loop body is listed once. |
-| `instance(self, name: &str)` | `Option<Instance<'d>>` | The instance named `name` by its `let`. |
+| `instances(self)` | `Vec<ReflectedInstance<'d>>` | Every instance placed by this module's body and blocks, in source order: named ones written as `let name = Callee(..)` and anonymous ones (a built-in or declared module called in a block). Generation is not unrolled: an instance in a loop body is listed once. |
+| `instance(self, name: &str)` | `Option<ReflectedInstance<'d>>` | The instance named `name` by its `let`. |
 | `analog_blocks(self)` | `Vec<Behavior<'d>>` | The `analog` blocks of this module, in source order. |
 | `digital_blocks(self)` | `Vec<Behavior<'d>>` | The `digital` blocks of this module, in source order. |
-| `ports(self)` | `Vec<Port<'d>>` | The ports in source order. |
-| `port(self, name: &str)` | `Option<Port<'d>>` | The port named `name`. |
+| `ports(self)` | `Vec<ReflectedPort<'d>>` | The ports in source order. |
+| `port(self, name: &str)` | `Option<ReflectedPort<'d>>` | The port named `name`. |
 | `items(self)` | `Vec<Declaration<'d>>` | The body's items in source order, generation held as one item. |
-| `params(self)` | `Vec<Param<'d>>` | The params in source order. |
-| `param(self, name: &str)` | `Option<Param<'d>>` | The param named `name`. |
+| `params(self)` | `Vec<ReflectedParam<'d>>` | The params in source order. |
+| `param(self, name: &str)` | `Option<ReflectedParam<'d>>` | The param named `name`. |
 | `signals(self)` | `Vec<Signal<'d>>` | The signals in source order, including those written inside generation. |
 | `signal(self, name: &str)` | `Option<Signal<'d>>` | The signal named `name`. |
 | `lets(self)` | `Vec<Let<'d>>` | The `let` items in source order, including those inside generation. |
-| `named(self, name: &str)` | `Option<Binding<'d>>` | The named expression `name` introduced by a body `let`. |
+| `named(self, name: &str)` | `Option<ReflectedBinding<'d>>` | The named expression `name` introduced by a body `let`. |
 | `definitions(self)` | `Vec<Definition<'d>>` | The definitions in source order, including those inside generation. |
 | `generations(self)` | `Vec<Generation<'d>>` | The generation items written directly in the body. |
 | `member(self, name: &str)` | `Option<Declaration<'d>>` | What the name `name` denotes in the module: a port, param, signal or `let`-named expression, as a declaration. |
 | `result(self)` | `Option<ReflectedExpression<'d>>` | The trailing expression: the module's result. |
-| `result_type(self)` | `Option<Type<'d>>` | The `-> T` type. |
+| `result_type(self)` | `Option<ReflectedType<'d>>` | The `-> T` type. |
 | `where_clause(self)` | `Option<ReflectedExpression<'d>>` | The `where` condition of the head. |
 | `is_extern(self)` | `bool` | Whether the module is written `extern "abi"`. |
 | `abi(self)` | `Option<&'d str>` | The ABI string of `extern "abi" module`, without quotes. |
 | `is_intrinsic(self)` | `bool` | Whether the module is `extern "intrinsic"`: a core module of `std` whose body the simulator provides (`ddt`, `cross`). |
-| `instantiated_by(self)` | `Vec<Instance<'d>>` | Every instance, in the whole design, whose `module()` is this module, in source order. |
+| `instantiated_by(self)` | `Vec<ReflectedInstance<'d>>` | Every instance, in the whole design, whose `module()` is this module, in source order. |
 
 ```rust
 use piperine_lang::pom::{Design, Reflect};
@@ -769,7 +769,7 @@ assert_eq!(top.instances().len(), 1);
 assert_eq!(top.instance("u").unwrap().callee().text(), "Cell");
 ```
 
-### `Port`
+### `ReflectedPort`
 
 One port of a module.
 
@@ -777,12 +777,12 @@ One port of a module.
 | --- | --- | --- |
 | `index(self)` | `usize` | The 0-based position among the module's ports. |
 | `direction(self)` | `Option<Direction>` | `In`, `Out` or none when no word is written. |
-| `value_type(self)` | `Type<'d>` | The declared type, as written. |
+| `value_type(self)` | `ReflectedType<'d>` | The declared type, as written. |
 | `default(self)` | `Option<ReflectedExpression<'d>>` | The `= expr` default of the port (a driven carrier or value input). |
 | `kind(self)` | `PortKind` | The classification of the port (`Unknown` until classified). |
-| `nature(self)` | `Option<Nature<'d>>` | The nature of the port's type, through arrays and `flip`. |
+| `nature(self)` | `Option<ReflectedNature<'d>>` | The nature of the port's type, through arrays and `flip`. |
 | `bundle_view(self)` | `Option<BundleView>` | The view of a bundle port (`Producer`, `Consumer` for `flip`, `Observer` for `in`); none for any other port. A bundle port stays one port with its bundle type: the fields it stands for are no ports of the module. |
-| `writers(self)` | `Vec<Writer<'d>>` | Every definition and commit whose place is rooted at this port, or ends in this port as a member of an instance (`c.p`), in source order. |
+| `writers(self)` | `Vec<ReflectedWriter<'d>>` | Every definition and commit whose place is rooted at this port, or ends in this port as a member of an instance (`c.p`), in source order. |
 
 ```rust
 use piperine_lang::pom::{Design, Direction, PortKind, Reflect};
@@ -805,13 +805,13 @@ assert_eq!(m.port("k").unwrap().kind(), PortKind::ValueInput);
 assert_eq!(m.port("k").unwrap().nature(), None);
 ```
 
-### `Param`
+### `ReflectedParam`
 
 `name: ty = default where cond;` in a module body.
 
 | Method | Returns | Meaning |
 | --- | --- | --- |
-| `value_type(self)` | `Type<'d>` | The declared type. |
+| `value_type(self)` | `ReflectedType<'d>` | The declared type. |
 | `default(self)` | `Option<ReflectedExpression<'d>>` | The default; none makes the param required (unless the type is an `Option`). |
 | `where_clause(self)` | `Option<ReflectedExpression<'d>>` | The `where` condition. |
 | `is_required(self)` | `bool` | Syntactic: no default, and a type that is not a path ending in `Option`. |
@@ -834,11 +834,11 @@ assert_eq!(m.param("r").unwrap().value_type().text(), "f64");
 
 | Method | Returns | Meaning |
 | --- | --- | --- |
-| `value_type(self)` | `Type<'d>` | The declared type. |
+| `value_type(self)` | `ReflectedType<'d>` | The declared type. |
 | `initial_value(self)` | `Option<ReflectedExpression<'d>>` | The `= init` value. |
-| `nature(self)` | `Option<Nature<'d>>` | The nature of the signal's type, through arrays and `flip`. |
+| `nature(self)` | `Option<ReflectedNature<'d>>` | The nature of the signal's type, through arrays and `flip`. |
 | `generation(self)` | `Option<Generation<'d>>` | The generation the signal is written in, if its parent is one. |
-| `writers(self)` | `Vec<Writer<'d>>` | Every definition and commit whose place is rooted at this signal (`s`, `s[i]`, `s.f`), or ends in it as a member of an instance (`c.w`, `c.w[i]`), in source order. |
+| `writers(self)` | `Vec<ReflectedWriter<'d>>` | Every definition and commit whose place is rooted at this signal (`s`, `s[i]`, `s.f`), or ends in it as a member of an instance (`c.w`, `c.w[i]`), in source order. |
 
 ```rust
 use piperine_lang::pom::{Design, Reflect};
@@ -873,7 +873,7 @@ assert_eq!(m.signals().len(), 3);
 | --- | --- | --- |
 | `pattern(self)` | `ReflectedPattern<'d>` | The pattern of the `let`. |
 | `value(self)` | `ReflectedExpression<'d>` | The whole value expression. |
-| `bindings(self)` | `Vec<Binding<'d>>` | The names the pattern introduces, in source order. |
+| `bindings(self)` | `Vec<ReflectedBinding<'d>>` | The names the pattern introduces, in source order. |
 
 ```rust
 use piperine_lang::pom::{Design, BindingOrigin, Reflect};
@@ -892,7 +892,7 @@ assert_eq!(c.value().unwrap().text(), "1.0");
 assert_eq!(c.let_item(), Some(lets[1]));
 ```
 
-### `Binding`
+### `ReflectedBinding`
 
 One identifier a pattern introduces.
 
@@ -902,7 +902,7 @@ One identifier a pattern introduces.
 | `is_binding(self)` | `bool` | Does the name bind a value? `false` when the pattern is a plain identifier that names a constant, a unit variant or a unit struct: it is a path then (§1), and this declaration stays for navigation. |
 | `pattern(self)` | `ReflectedPattern<'d>` | The pattern that introduces the name. |
 | `let_item(self)` | `Option<Let<'d>>` | The `let` item the name comes from, for a body `let`. |
-| `instance(self)` | `Option<Instance<'d>>` | The instance this name names: the `let` value is a call classified as an instance and the pattern is this one identifier. |
+| `instance(self)` | `Option<ReflectedInstance<'d>>` | The instance this name names: the `let` value is a call classified as an instance and the pattern is this one identifier. |
 | `value(self)` | `Option<ReflectedExpression<'d>>` | The value of the `let` the name comes from: the whole expression, the pattern is not matched against it. |
 
 ### `Definition`
@@ -990,11 +990,11 @@ One arm of a generation `if` chain.
 | --- | --- | --- |
 | `kind(self)` | `BehaviorKind` | `Analog` or `Digital`. |
 | `names(self)` | `Vec<&'d str>` | The generic names of `analog<N, M>`, in order. |
-| `module(self)` | `Option<Module<'d>>` | The module this block belongs to: the one its target names, when that module is declared in the same file and is not `extern`. |
-| `target(self)` | `Path<'d>` | The target path as written, generic arguments included. |
+| `module(self)` | `Option<ReflectedModule<'d>>` | The module this block belongs to: the one its target names, when that module is declared in the same file and is not `extern`. |
+| `target(self)` | `ReflectedPath<'d>` | The target path as written, generic arguments included. |
 | `statements(self)` | `Vec<ReflectedStatement<'d>>` | The statements of an `analog` block; none for `digital`. |
-| `contributions(self)` | `Vec<Contribution<'d>>` | Every contribution of an `analog` block at any depth, in source order. |
-| `reactions(self)` | `Vec<Reaction<'d>>` | The reactions of a `digital` block in source order, including those inside generation. |
+| `contributions(self)` | `Vec<ReflectedContribution<'d>>` | Every contribution of an `analog` block at any depth, in source order. |
+| `reactions(self)` | `Vec<ReflectedReaction<'d>>` | The reactions of a `digital` block in source order, including those inside generation. |
 | `generations(self)` | `Vec<Generation<'d>>` | The generation items written directly in a `digital` block. |
 
 ```rust
@@ -1035,17 +1035,17 @@ assert!(missing.module().is_none());
 assert!(design.diagnostics().iter().any(|d| d.diagnostic.code == "E0401"));
 ```
 
-### `Reaction`
+### `ReflectedReaction`
 
 `on event { .. }`
 
 | Method | Returns | Meaning |
 | --- | --- | --- |
 | `event(self)` | `ReflectedExpression<'d>` | The event expression after `on`. |
-| `body(self)` | `Block<'d>` | The block of statements and commits. The raw block is `Block::node()`. |
-| `commits(self)` | `Vec<Commit<'d>>` | Every commit of the body at any depth, in source order. |
+| `body(self)` | `ReflectedBlock<'d>` | The block of statements and commits. The raw block is `Block::node()`. |
+| `commits(self)` | `Vec<ReflectedCommit<'d>>` | Every commit of the body at any depth, in source order. |
 
-### `Contribution`
+### `ReflectedContribution`
 
 `lhs +> rhs;`
 
@@ -1055,7 +1055,7 @@ assert!(design.diagnostics().iter().any(|d| d.diagnostic.code == "E0401"));
 | `left(self)` | `ReflectedExpression<'d>` | The left side: the probe (`i(p, n)`). |
 | `right(self)` | `ReflectedExpression<'d>` | The contributed expression. |
 
-### `Commit`
+### `ReflectedCommit`
 
 `place <- value [after delay];`
 
@@ -1066,7 +1066,7 @@ assert!(design.diagnostics().iter().any(|d| d.diagnostic.code == "E0401"));
 | `value(self)` | `ReflectedExpression<'d>` | The committed value. |
 | `after(self)` | `Option<ReflectedExpression<'d>>` | The `after` delay. |
 
-### `Instance`
+### `ReflectedInstance`
 
 A placement: a view over a call expression classified as an instance. It is not a declaration and not a node of its own.
 
@@ -1075,15 +1075,15 @@ A placement: a view over a call expression classified as an instance. It is not 
 | `expression(self)` | `ReflectedExpression<'d>` | The call expression. |
 | `name(self)` | `Option<&'d str>` | The name of the `let` whose whole value is this call, when its pattern is one identifier; none for an anonymous instance. |
 | `is_anonymous(self)` | `bool` | Whether the instance has no name (no `let name =` around the call). |
-| `module(self)` | `Option<Module<'d>>` | The module placed, when a declaration names it. |
+| `module(self)` | `Option<ReflectedModule<'d>>` | The module placed, when a declaration names it. |
 | `via(self)` | `Option<Declaration<'d>>` | The template (param, value input, constant, binding or function) the call was written through. |
 | `via_template(self)` | `bool` | Whether the call was written through a template. |
 | `callee(self)` | `ReflectedExpression<'d>` | The called expression. |
 | `declared_in(self)` | `Declaration<'d>` | The declaration the placement is written in: the module body or generation for a `let`, the block or reaction otherwise. |
 | `connections(self)` | `Vec<ReflectedExpression<'d>>` | The connection arguments, in order. |
-| `connection(self, port: Port<'d>)` | `Option<ReflectedExpression<'d>>` | The argument written for `port`: the connection named after it, else the unnamed one at its position. None when the instance's module is unknown, is not the port's module, or no argument is written there. |
+| `connection(self, port: ReflectedPort<'d>)` | `Option<ReflectedExpression<'d>>` | The argument written for `port`: the connection named after it, else the unnamed one at its position. None when the instance's module is unknown, is not the port's module, or no argument is written there. |
 | `param_bindings(self)` | `Vec<FieldBinding<'d>>` | The `{ name: value }` param bindings as written, as handles (the same as `expression().fields()`). |
-| `core_module(self)` | `Option<Module<'d>>` | The core module this call places (`cross(x)`, `ddt(x)`): the `extern "intrinsic"` module of `std` its callee names. None for a module of the design and for a call the classifier could not place. |
+| `core_module(self)` | `Option<ReflectedModule<'d>>` | The core module this call places (`cross(x)`, `ddt(x)`): the `extern "intrinsic"` module of `std` its callee names. None for a module of the design and for a call the classifier could not place. |
 
 An instance is a view over a call classified as a module instantiation. It is never a node of its
 own: `Instance::expression()` is the call expression, and its name is the `let` around it.
@@ -1141,13 +1141,13 @@ An expression node.
 | `span(self)` | `Span` | The byte range in the file text. |
 | `enclosing(self)` | `Declaration<'d>` | The nearest declaration that contains this expression. |
 | `text(self)` | `&'d str` | The authored text of the expression. |
-| `as_instance(self)` | `Option<Instance<'d>>` | The instance this call is, when it is classified as one. |
-| `as_path(self)` | `Option<Path<'d>>` | The path this expression is, when it is a path expression (`s`, `a::X`). |
+| `as_instance(self)` | `Option<ReflectedInstance<'d>>` | The instance this call is, when it is classified as one. |
+| `as_path(self)` | `Option<ReflectedPath<'d>>` | The path this expression is, when it is a path expression (`s`, `a::X`). |
 | `resolution(self)` | `Resolution` | What this expression names: a path's last segment, a struct literal's path, a field access or method call's member, a call's callee. Every other expression names nothing and answers `Unresolved`. |
 | `target(self)` | `Option<Declaration<'d>>` | The declaration `resolution()` names, as a handle; none for an unresolved name, a built-in or a deferred one. |
 | `children(self)` | `Vec<ReflectedExpression<'d>>` | The direct sub-expressions in source order (a call: callee, argument values, param-block values; an `if`: the condition, the expressions of the `then` statements, the `else`). A form holding a block lists the expressions of the block's statements. Types, patterns and generic arguments are not expressions and are not entered. |
 | `statement(self)` | `Option<ReflectedStatement<'d>>` | The nearest statement that holds this expression or an expression above it: its own statement when a statement lists it among its `children()`, else the one of its nearest ancestor that has one. |
-| `arguments(self)` | `Vec<Argument<'d>>` | The call arguments of a call or a method call, in source order; empty for every other expression. |
+| `arguments(self)` | `Vec<ReflectedArgument<'d>>` | The call arguments of a call or a method call, in source order; empty for every other expression. |
 | `fields(self)` | `Vec<FieldBinding<'d>>` | The `name: value` initializers of a struct expression and of a call's param block, in source order; empty for every other expression. |
 | `parent(self)` | `Option<ReflectedExpression<'d>>` | The expression that lists this one among its `children()`; none when no expression contains it (a statement's own expression, a declaration's value). A side table filled after lowering and verified against `children()` by `Design::check`. |
 
@@ -1198,7 +1198,7 @@ assert_eq!(first.enclosing(), reaction.declaration());
 assert!(matches!(statements[1].kind(), BodyStatementKind::Let { .. }));
 ```
 
-### `Block`
+### `ReflectedBlock`
 
 A block of statements: the body of a function or a reaction. Its storage type is `BlockNode` (see [Model](model.md)).
 
@@ -1220,7 +1220,7 @@ assert_eq!(body.value().unwrap().statement(), body.statements().last().copied())
 assert_eq!(body.node().statements.len(), 2);
 ```
 
-### `Argument`
+### `ReflectedArgument`
 
 A call argument, positional or `name: value`. Reached from `ReflectedExpression::args`.
 
@@ -1293,7 +1293,7 @@ assert!(matches!(pattern.kind(), BodyPatternKind::Tuple(items) if items.len() ==
 assert_eq!(pattern.text(), "(a, b)");
 ```
 
-### `Type`
+### `ReflectedType`
 
 A type node.
 
@@ -1307,16 +1307,16 @@ A type node.
 | `text(self)` | `&'d str` | The authored text. |
 
 ```rust
-use piperine_lang::pom::{Design, Reflect, TypeKind};
+use piperine_lang::pom::{Design, Reflect, BodyTypeKind};
 
 let src = "nature Bit { value: bool }\nmodule M(a: [flip Bit; 4]) {}";
 let design = Design::builder().source("top.msl", src).build();
 let value_type = design.module("M").unwrap().port("a").unwrap().value_type();
 assert_eq!(value_type.text(), "[flip Bit; 4]");
-assert!(matches!(value_type.kind(), TypeKind::Array { .. }));
+assert!(matches!(value_type.kind(), BodyTypeKind::Array { .. }));
 ```
 
-### `Path`
+### `ReflectedPath`
 
 A path node.
 
@@ -1335,7 +1335,7 @@ A path stores one resolution per segment (`segments()[i].res`); the path's own r
 of its last segment. `target()` turns it into the declaration handle.
 
 ```rust
-use piperine_lang::pom::{Design, Reflect, Resolution};
+use piperine_lang::pom::{Design, Reflect, PomResolution};
 
 let src = "mod a { pub const X: f64 = 1.0; }\nconst Y: f64 = a::X;\n";
 let design = Design::builder().source("top.msl", src).build();
@@ -1349,29 +1349,29 @@ let path = match kinds.kind() {
 };
 assert_eq!(path.text(), "a::X");
 assert_eq!(path.segments().len(), 2);
-assert_eq!(path.segments()[1].resolution, Resolution::Declaration(a_x.id()));
+assert_eq!(path.segments()[1].resolution, PomResolution::Declaration(a_x.id()));
 assert_eq!(path.enclosing(), y.declaration());
 ```
 
-### `Reference`
+### `ReflectedReference`
 
 A node that names a declaration: see `Reflect::references`.
 
 | Variant | Payload | Meaning |
 | --- | --- | --- |
-| `Path` | `(Path<'d>)` | A path (a segment of it resolved to the declaration). |
+| `Path` | `(ReflectedPath<'d>)` | A path (a segment of it resolved to the declaration). |
 | `Member` | `(ReflectedExpression<'d>)` | A `.name` or `.method()` expression. |
 | `Pattern` | `(ReflectedPattern<'d>)` | An identifier pattern that names the declaration (a constant, a unit variant, a unit struct). |
 
 ```rust
-use piperine_lang::pom::{Design, Reference, Reflect};
+use piperine_lang::pom::{Design, ReflectedReference, Reflect};
 
 let src = "nature Bit { value: bool }\nmodule M(a: Bit) { signal s: Bit; s = a; let u = a; }";
 let design = Design::builder().source("top.msl", src).build();
 let a = design.module("M").unwrap().port("a").unwrap();
 let refs = a.references();
 assert_eq!(refs.len(), 2);                              // `s = a;` and `let u = a;`
-assert!(refs.iter().all(|r| matches!(r, Reference::Path(p) if p.text() == "a")));
+assert!(refs.iter().all(|r| matches!(r, ReflectedReference::Path(p) if p.text() == "a")));
 // The nature `Bit` is referenced by the type of `a` and of `s`.
 assert_eq!(design.nature("Bit").unwrap().references().len(), 2);
 ```
@@ -1380,7 +1380,7 @@ Navigating from a use to its definition: a signal read in a reaction, the path i
 declaration it names, and the module that declares it.
 
 ```rust
-use piperine_lang::pom::{Design, Reflect, Resolution};
+use piperine_lang::pom::{Design, Reflect, PomResolution};
 
 let src = "nature Bit { value: bool }\nmodule M(a: Bit, out q: Bit) { signal s: Bit; s = a; }\ndigital for M { on a { q <- s; } }";
 let design = Design::builder().source("top.msl", src).build();
@@ -1391,13 +1391,13 @@ let signal = read.target().unwrap().as_signal().unwrap();
 assert_eq!(signal, m.signal("s").unwrap());
 assert_eq!(signal.declared_in(), Some(m.declaration()));
 // The same through the id a resolution holds.
-let Resolution::Declaration(id) = read.resolution() else { panic!("resolved") };
+let PomResolution::Declaration(id) = read.resolution() else { panic!("resolved") };
 assert_eq!(design.declaration(id), signal.declaration());
 // From the declaration back to its uses: the read is among them.
-assert!(signal.references().iter().any(|r| matches!(r, piperine_lang::pom::Reference::Path(p) if p.target() == Some(signal.declaration()))));
+assert!(signal.references().iter().any(|r| matches!(r, piperine_lang::pom::ReflectedReference::Path(p) if p.target() == Some(signal.declaration()))));
 ```
 
-### `Writer`
+### `ReflectedWriter`
 
 Something that writes a place: see `Signal::writers`.
 
@@ -1406,10 +1406,10 @@ Something that writes a place: see `Signal::writers`.
 | Variant | Payload | Meaning |
 | --- | --- | --- |
 | `Definition` | `(Definition<'d>)` | `place = value;` in a module body. |
-| `Commit` | `(Commit<'d>)` | `place <- value;` in a reaction. |
+| `Commit` | `(ReflectedCommit<'d>)` | `place <- value;` in a reaction. |
 
 ```rust
-use piperine_lang::pom::{Design, Reflect, Writer};
+use piperine_lang::pom::{Design, Reflect, ReflectedWriter};
 
 let src = r#"
 nature Bit { value: bool }
@@ -1420,8 +1420,8 @@ let design = Design::builder().source("top.msl", src).build();
 let m = design.module("M").unwrap();
 let s = m.signal("s").unwrap().writers();
 assert_eq!(s.len(), 2);
-assert!(matches!(s[0], Writer::Definition(d) if d.place().text() == "s"));
-assert!(matches!(s[1], Writer::Commit(c) if c.place().text() == "s[0]"));   // rooted at `s`
+assert!(matches!(s[0], ReflectedWriter::Definition(d) if d.place().text() == "s"));
+assert!(matches!(s[1], ReflectedWriter::Commit(c) if c.place().text() == "s[0]"));   // rooted at `s`
 assert_eq!(m.port("q").unwrap().writers().len(), 1);
 assert!(m.port("a").unwrap().writers().is_empty());                         // reads are not writes
 ```

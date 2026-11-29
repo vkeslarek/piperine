@@ -9,7 +9,7 @@
 use crate::refusal::RefusedForm;
 use crate::refusal::forms::ValueForm;
 use crate::msl::Span;
-use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, Name, Resolution, TypeId};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, Name, PomResolution, BodyTypeId};
 
 use super::ExpressionTyping;
 use crate::types::{ConstTerm, Length, Nominal, CheckedType};
@@ -120,7 +120,7 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// `(A, B)` and `(A,)` (§1.2.4).
-    pub(in crate::types) fn tuple_type(&mut self, items: &[TypeId]) -> Option<CheckedType> {
+    pub(in crate::types) fn tuple_type(&mut self, items: &[BodyTypeId]) -> Option<CheckedType> {
         let types: Option<Vec<CheckedType>> = items.iter().map(|t| self.lower_type(*t)).collect();
         let types = types?;
         for (ty, node) in types.iter().zip(items) {
@@ -135,7 +135,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// `[T; N]` (§1.2.5): `N` is a const expression the checker folds, else `E0188`; one that reads a module
     /// param stays an expression the elaborator folds per body variant (§8.1.2, QC2).
-    pub(in crate::types) fn array_type(&mut self, file: FileId, span: Span, elem: TypeId, len: BodyExpressionId) -> Option<CheckedType> {
+    pub(in crate::types) fn array_type(&mut self, file: FileId, span: Span, elem: BodyTypeId, len: BodyExpressionId) -> Option<CheckedType> {
         let element = self.lower_type(elem);
         let length = self.array_length(file, span, len)?;
         let element = element?;
@@ -187,7 +187,7 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The file and span of a type node.
-    fn type_place(&self, ty: TypeId) -> (FileId, Span) {
+    fn type_place(&self, ty: BodyTypeId) -> (FileId, Span) {
         let node = self.state.design.type_node(ty);
         (self.state.design.declaration_data(node.owner).file, node.span)
     }
@@ -200,7 +200,7 @@ impl ExpressionTyping<'_, '_> {
     pub(super) fn struct_expression(&mut self, expr: BodyExpressionId, path: crate::pom::PathId, fields: &[BodyFieldInitializer]) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expression(expr);
-        let Some(Resolution::Declaration(target)) = self.state.design.path_node(path).segments.last().map(|s| s.resolution) else {
+        let Some(PomResolution::Declaration(target)) = self.state.design.path_node(path).segments.last().map(|s| s.resolution) else {
             self.refuse(file, node.span, ValueForm::StructExpressionOfNameThatIsNo);
             return None;
         };

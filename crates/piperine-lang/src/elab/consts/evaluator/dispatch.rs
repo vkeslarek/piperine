@@ -3,7 +3,7 @@
 
 use super::ConstEval;
 use crate::pom::{DeclarationId, BodyExpressionId};
-use crate::types::{Bound, ImplTable, CheckedType};
+use crate::types::{GenericBound, ImplTable, CheckedType};
 
 impl ConstEval<'_, '_> {
     /// The item that runs for the call `expr` of the trait function `item` through a bound, on a receiver of type `receiver`:
@@ -15,7 +15,7 @@ impl ConstEval<'_, '_> {
         let trait_decl = self.design.declaration_data(item).parent?;
         let name = self.design.declaration_data(item).name.as_ref()?.text.clone();
         let table = &self.impls;
-        let entries: Vec<(DeclarationId, Vec<crate::pom::TypeId>)> = table.implementing(receiver, trait_decl, &mut |ty, bound| Self::bound_holds(table, ty, bound)).into_iter().map(|entry| (entry.declaration, entry.trait_arguments.clone())).collect();
+        let entries: Vec<(DeclarationId, Vec<crate::pom::BodyTypeId>)> = table.implementing(receiver, trait_decl, &mut |ty, bound| Self::bound_holds(table, ty, bound)).into_iter().map(|entry| (entry.declaration, entry.trait_arguments.clone())).collect();
         let chosen = entries.into_iter().find(|(_, arguments)| {
             wanted.is_empty() || {
                 let given: Option<Vec<CheckedType>> = arguments.iter().map(|argument| self.typed_written(*argument)).collect();
@@ -31,9 +31,9 @@ impl ConstEval<'_, '_> {
 
     /// Whether `ty` satisfies `bound` for choosing among the `impl`s of the design: a trait bound is met by an `impl`
     /// (blanket ones included); the checker has judged every other bound before the instance exists.
-    fn bound_holds(table: &ImplTable<'_>, ty: &CheckedType, bound: &Bound) -> bool {
+    fn bound_holds(table: &ImplTable<'_>, ty: &CheckedType, bound: &GenericBound) -> bool {
         match bound {
-            Bound::Trait { declaration: decl, .. } => table.implements(ty, *decl, &mut |candidate, inner| Self::bound_holds(table, candidate, inner)),
+            GenericBound::Trait { declaration: decl, .. } => table.implements(ty, *decl, &mut |candidate, inner| Self::bound_holds(table, candidate, inner)),
             _ => true,
         }
     }

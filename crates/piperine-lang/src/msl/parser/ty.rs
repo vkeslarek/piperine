@@ -20,7 +20,7 @@ impl GenericsGrammar {
         let type_param = TokenInput::identifier()
             .then(TokenInput::punctuation(Punctuation::Colon).ignore_then(bounds).or_not())
             .then(TokenInput::punctuation(Punctuation::Eq).ignore_then(h.value_type.clone()).or_not())
-            .map_with(|((name, bounds), default), e| GenericParam {
+            .map_with(|((name, bounds), default), e| SyntaxGenericParam {
                 name,
                 kind: GenericParamKind::Type { bounds: bounds.unwrap_or_default(), default },
                 span: Location(e.span()),
@@ -29,10 +29,10 @@ impl GenericsGrammar {
             .ignore_then(TokenInput::identifier())
             .then_ignore(TokenInput::punctuation(Punctuation::Colon))
             .then(h.value_type.clone())
-            .then(TokenInput::punctuation(Punctuation::Eq).ignore_then(TokenInput::literal_expression().or(h.block.clone().map_with(|b: Block, e| {
+            .then(TokenInput::punctuation(Punctuation::Eq).ignore_then(TokenInput::literal_expression().or(h.block.clone().map_with(|b: SyntaxBlock, e| {
                 SyntaxExpression { span: Location(e.span()), kind: SyntaxExpressionKind::Block(b) }
             }))).or_not())
-            .map_with(|((name, ty), default), e| GenericParam {
+            .map_with(|((name, ty), default), e| SyntaxGenericParam {
                 name,
                 kind: GenericParamKind::Const { value_type: ty, default },
                 span: Location(e.span()),
@@ -53,7 +53,7 @@ pub struct TypeGrammar;
 
 impl TypeGrammar {
     /// Parse `src` as one type. Lexical diagnostics come first-class in the result.
-    pub fn parse(src: &str) -> Parsed<Type> {
+    pub fn parse(src: &str) -> Parsed<SyntaxType> {
         let (tokens, diags) = SourceParser::tokenize_limited(src);
         let input = TokenInput::over(&tokens, src.len());
         let h = Handles::declare();
@@ -63,17 +63,17 @@ impl TypeGrammar {
     /// `Segment (:: Segment)*`. A segment's generic arguments need a turbofish
     /// (`idt::<Heat>`) in an expression path and take `::` optionally in a type
     /// path (`Bit<u8>`); `Fn(A) -> R` is the bound sugar.
-    pub(crate) fn path<'a, I: In<'a>>(h: &Handles<'a, I>, in_expr: bool) -> P<'a, I, Path> {
+    pub(crate) fn path<'a, I: In<'a>>(h: &Handles<'a, I>, in_expr: bool) -> P<'a, I, SyntaxPath> {
         TypeGrammar::path_with_sugar(h, in_expr, false)
     }
 
     /// A bound path: `Repr`, `Fn(Cell) -> R`.
-    fn bound<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, Path> {
+    fn bound<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, SyntaxPath> {
         TypeGrammar::path_with_sugar(h, false, true)
     }
 
     /// A path; `in_expr` asks for the turbofish before generic arguments and `sugar` admits `Fn(A) -> R`.
-    fn path_with_sugar<'a, I: In<'a>>(h: &Handles<'a, I>, in_expr: bool, sugar: bool) -> P<'a, I, Path> {
+    fn path_with_sugar<'a, I: In<'a>>(h: &Handles<'a, I>, in_expr: bool, sugar: bool) -> P<'a, I, SyntaxPath> {
         let args = if sugar {
             TypeGrammar::generic_arguments(h, in_expr).or(TypeGrammar::fn_sugar(h)).or_not().boxed()
         } else {
@@ -88,7 +88,7 @@ impl TypeGrammar {
                 if let Some(at) = leading {
                     emitter.emit(ParseDiagnostics::removed("a leading `::`", at));
                 }
-                Path { segments, span: Location(e.span()) }
+                SyntaxPath { segments, span: Location(e.span()) }
             })
             .labelled("path")
             .boxed()
@@ -100,7 +100,7 @@ impl TypeGrammar {
         in_expr: bool,
     ) -> P<'a, I, GenericArguments> {
         let arg = choice((
-            h.block.clone().map_with(|b: Block, e| {
+            h.block.clone().map_with(|b: SyntaxBlock, e| {
                 GenericArgument::Const(SyntaxExpression { span: Location(e.span()), kind: SyntaxExpressionKind::Block(b) })
             }),
             TokenInput::literal_expression().map(GenericArgument::Const),
@@ -163,10 +163,10 @@ impl TypeGrammar {
     }
 
     /// Whether `t` is a carrier type: a path, or `flip` or an array of one.
-    fn is_carrier(t: &Type) -> bool {
+    fn is_carrier(t: &SyntaxType) -> bool {
         match &t.kind {
-            TypeKind::Path(_) => true,
-            TypeKind::Flip(inner) | TypeKind::Array { element: inner, .. } => TypeGrammar::is_carrier(inner),
+            SyntaxTypeKind::Path(_) => true,
+            SyntaxTypeKind::Flip(inner) | SyntaxTypeKind::Array { element: inner, .. } => TypeGrammar::is_carrier(inner),
             _ => false,
         }
     }
@@ -174,7 +174,7 @@ impl TypeGrammar {
     /// A `sigtype` (B.3.3): `flip`, a path and an array of them. Only a `signal`
     /// declaration takes one; a tuple, a reference or a function pointer there is
     /// reported (`E0900`) and the declaration is kept.
-    pub(crate) fn signal_type<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, Type> {
+    pub(crate) fn signal_type<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, SyntaxType> {
         h.value_type
             .clone()
             .validate(|t, _, emitter| {
@@ -194,13 +194,13 @@ impl TypeGrammar {
     }
 
     /// The type parser (also `sigtype` of B.3: `flip` and arrays are types).
-    pub(crate) fn definition<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, Type> {
+    pub(crate) fn definition<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, SyntaxType> {
         let ty = h.value_type.clone();
-        let mk = |kind: TypeKind, span: Span| Type { kind, span: Location(span) };
+        let mk = |kind: SyntaxTypeKind, span: Span| SyntaxType { kind, span: Location(span) };
 
         let flip = TokenInput::keyword(Keyword::Flip)
             .ignore_then(ty.clone())
-            .map_with(move |t, e| mk(TypeKind::Flip(Box::new(t)), e.span()));
+            .map_with(move |t, e| mk(SyntaxTypeKind::Flip(Box::new(t)), e.span()));
 
         // `&T`, `&&T`, `&mut T`: removed (B.3.6); reported at the head, read as the type it borrows.
         let reference = TokenInput::reference_head().then(ty.clone()).validate(|(head, inner), _, emitter| {
@@ -215,7 +215,7 @@ impl TypeGrammar {
             .then(TokenInput::punctuation(Punctuation::Semi).ignore_then(h.expression.clone()).or_not())
             .delimited_by(TokenInput::punctuation(Punctuation::LeftBracket), TokenInput::punctuation(Punctuation::RightBracket))
             .validate(move |(elem, len), e, emitter| match len {
-                Some(len) => mk(TypeKind::Array { element: Box::new(elem), len: Box::new(len) }, e.span()),
+                Some(len) => mk(SyntaxTypeKind::Array { element: Box::new(elem), len: Box::new(len) }, e.span()),
                 None => {
                     emitter.emit(Rich::custom(
                         e.span(),
@@ -225,7 +225,7 @@ impl TypeGrammar {
                             help: Some("write an array type with its length, `[T; N]`: a function takes a table as `[T; N]` under `const N: usize`".into()),
                         },
                     ));
-                    mk(TypeKind::Infer, e.span())
+                    mk(SyntaxTypeKind::Infer, e.span())
                 }
             });
 
@@ -248,7 +248,7 @@ impl TypeGrammar {
                     .delimited_by(TokenInput::punctuation(Punctuation::LeftParenthesis), TokenInput::punctuation(Punctuation::RightParenthesis)),
             )
             .then(TokenInput::punctuation(Punctuation::Arrow).ignore_then(ty.clone()).or_not())
-            .map_with(move |(params, ret), e| mk(TypeKind::FnPointer { params, return_type: ret.map(Box::new) }, e.span()));
+            .map_with(move |(params, ret), e| mk(SyntaxTypeKind::FnPointer { params, return_type: ret.map(Box::new) }, e.span()));
 
         // `(T)` is T; `(T,)`, `(A, B)` and `()` are tuples.
         let tuple_or_paren = ty
@@ -261,35 +261,35 @@ impl TypeGrammar {
                 if items.len() == 1 && trailing.is_none() {
                     items.remove(0)
                 } else {
-                    mk(TypeKind::Tuple(items), e.span())
+                    mk(SyntaxTypeKind::Tuple(items), e.span())
                 }
             });
 
-        let infer = TokenInput::punctuation(Punctuation::Underscore).map_with(move |_, e| mk(TypeKind::Infer, e.span()));
+        let infer = TokenInput::punctuation(Punctuation::Underscore).map_with(move |_, e| mk(SyntaxTypeKind::Infer, e.span()));
 
         // Removed forms (B.3.6): each is reported once and stands as an inferred type.
         let impl_trait = TokenInput::keyword(Keyword::Impl)
             .ignore_then(TypeGrammar::bound(h).separated_by(TokenInput::punctuation(Punctuation::Plus)).at_least(1).collect::<Vec<_>>())
             .validate(move |_, e, emitter| {
                 emitter.emit(ParseDiagnostics::removed("`impl Trait` types", e.span()));
-                mk(TypeKind::Infer, e.span())
+                mk(SyntaxTypeKind::Infer, e.span())
             });
         let never = TokenInput::punctuation(Punctuation::Not).validate(move |_, e, emitter| {
             emitter.emit(ParseDiagnostics::removed("the never type", e.span()));
-            mk(TypeKind::Infer, e.span())
+            mk(SyntaxTypeKind::Infer, e.span())
         });
         let raw_pointer = TokenInput::punctuation(Punctuation::Star)
             .ignore_then(TokenInput::keyword(Keyword::Const).or(TokenInput::keyword(Keyword::Mut)))
             .ignore_then(ty.clone())
             .validate(move |_, e, emitter| {
                 emitter.emit(ParseDiagnostics::removed("raw-pointer types", e.span()));
-                mk(TypeKind::Infer, e.span())
+                mk(SyntaxTypeKind::Infer, e.span())
             });
         let qualified = TypeGrammar::qualified_path(h).validate(move |_, e, emitter| {
             emitter.emit(ParseDiagnostics::removed("qualified paths", e.span()));
-            mk(TypeKind::Infer, e.span())
+            mk(SyntaxTypeKind::Infer, e.span())
         });
-        let path_ty = TypeGrammar::path(h, false).map_with(move |p, e| mk(TypeKind::Path(p), e.span()));
+        let path_ty = TypeGrammar::path(h, false).map_with(move |p, e| mk(SyntaxTypeKind::Path(p), e.span()));
 
         TokenInput::first_of(vec![
             flip.boxed(),

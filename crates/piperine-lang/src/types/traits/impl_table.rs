@@ -6,13 +6,13 @@
 //! implements a trait. A blanket `impl` applies to the types its bounds admit, which the table
 //! cannot decide alone, so each question that reaches one takes the check of a bound.
 
-use crate::pom::{BuiltinRole, DeclarationId, DeclarationKind, Design, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, NumberFamily, Resolution, TypeId, TypeKind};
+use crate::pom::{BuiltinRole, DeclarationId, DeclarationKind, Design, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, NumberFamily, PomResolution, BodyTypeId, BodyTypeKind};
 
-use crate::types::generics::generics::{Bound, GenericSignature};
+use crate::types::generics::generics::{GenericBound, GenericSignature};
 use crate::types::CheckedType;
 
 /// Whether a type satisfies a bound: what a blanket `impl` asks of the type it may apply to.
-pub type BoundOracle<'a> = &'a mut dyn FnMut(&CheckedType, &Bound) -> bool;
+pub type BoundOracle<'a> = &'a mut dyn FnMut(&CheckedType, &GenericBound) -> bool;
 
 /// What an `impl` is written for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,7 +28,7 @@ pub enum ImplTarget {
     /// An array of any element type and length: `impl<T, const N: usize> [T; N]`.
     Array,
     /// Every type that satisfies these bounds (`impl<T: Repr> Known for T`).
-    Blanket(Vec<Bound>),
+    Blanket(Vec<GenericBound>),
     /// A type the table does not index (a tuple, an array, an unresolved name).
     Other,
 }
@@ -41,7 +41,7 @@ pub struct ImplEntry {
     /// The trait it implements, `None` for an inherent `impl`.
     pub trait_declaration: Option<DeclarationId>,
     /// The arguments the trait is written with, as written (`impl Resolve<Driven> for Wire`).
-    pub trait_arguments: Vec<TypeId>,
+    pub trait_arguments: Vec<BodyTypeId>,
     /// The library trait of `std` it implements (`Repr`, `PartialEq`, an operator trait), whose meaning the core gives:
     /// the language item of `trait_decl`. `None` for an inherent `impl` and a model's own trait.
     pub language_trait: Option<LanguageItem>,
@@ -94,9 +94,9 @@ impl<'d> ImplTable<'d> {
     /// type itself (or left out) and its `Out` is `bool` (or left out). The derived `==` of a struct holding `ty`
     /// is defined only then.
     pub fn has_plain_partial_eq(&self, ty: &CheckedType) -> bool {
-        let is_bool = |argument: &TypeId| matches!(self.design.type_resolution(*argument), Resolution::Builtin(id) if id.role() == BuiltinRole::Bool);
-        let is_self = |entry: &ImplEntry, argument: &TypeId| match (&entry.target, self.design.type_resolution(*argument)) {
-            (ImplTarget::Declared(own), Resolution::Declaration(named)) => *own == named,
+        let is_bool = |argument: &BodyTypeId| matches!(self.design.type_resolution(*argument), PomResolution::Builtin(id) if id.role() == BuiltinRole::Bool);
+        let is_self = |entry: &ImplEntry, argument: &BodyTypeId| match (&entry.target, self.design.type_resolution(*argument)) {
+            (ImplTarget::Declared(own), PomResolution::Declaration(named)) => *own == named,
             _ => false,
         };
         self.impls.iter().filter(|entry| entry.language_trait == Some(LanguageItem::PartialEq) && self.targets(entry, ty)).any(|entry| {
@@ -202,7 +202,7 @@ impl<'d> ImplTable<'d> {
         data.supertraits
             .iter()
             .filter_map(|path| match self.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
-                Some(Resolution::Declaration(decl)) if matches!(self.design.declaration_data(decl).kind, DeclarationKind::Trait(_)) => Some(decl),
+                Some(PomResolution::Declaration(decl)) if matches!(self.design.declaration_data(decl).kind, DeclarationKind::Trait(_)) => Some(decl),
                 _ => None,
             })
             .collect()
@@ -289,7 +289,7 @@ impl<'d> ImplTable<'d> {
                     _ => Vec::new(),
                 };
                 match segment.resolution {
-                    Resolution::Declaration(trait_decl) if matches!(design.declaration_data(trait_decl).kind, DeclarationKind::Trait(_)) => (Some(trait_decl), arguments),
+                    PomResolution::Declaration(trait_decl) if matches!(design.declaration_data(trait_decl).kind, DeclarationKind::Trait(_)) => (Some(trait_decl), arguments),
                     _ => return None,
                 }
             }
@@ -302,10 +302,10 @@ impl<'d> ImplTable<'d> {
     /// The value type of the carriers an `impl` for the nature `self_ty` names is written for: the first type
     /// argument when it is a primitive, `bool` when the nature takes one and none is written (§3.1.8). `None` for
     /// a type that is not a nature that takes one.
-    fn carried(design: &Design, self_ty: TypeId) -> Option<CheckedType> {
-        let TypeKind::Path(path) = &design.type_node(self_ty).kind else { return None };
+    fn carried(design: &Design, self_ty: BodyTypeId) -> Option<CheckedType> {
+        let BodyTypeKind::Path(path) = &design.type_node(self_ty).kind else { return None };
         let segment = design.path_node(*path).segments.last()?;
-        let Resolution::Declaration(nature) = segment.resolution else { return None };
+        let PomResolution::Declaration(nature) = segment.resolution else { return None };
         if !matches!(design.declaration_data(nature).kind, DeclarationKind::Nature(_)) || design.declaration_data(nature).generics_span.is_none() {
             return None;
         }
@@ -323,24 +323,24 @@ impl<'d> ImplTable<'d> {
     }
 
     /// What the self type of the `impl` `decl` names.
-    fn target(design: &Design, decl: DeclarationId, self_ty: TypeId) -> ImplTarget {
+    fn target(design: &Design, decl: DeclarationId, self_ty: BodyTypeId) -> ImplTarget {
         let path = match &design.type_node(self_ty).kind {
-            TypeKind::Path(path) => path,
-            TypeKind::Array { .. } => return ImplTarget::Array,
+            BodyTypeKind::Path(path) => path,
+            BodyTypeKind::Array { .. } => return ImplTarget::Array,
             _ => return ImplTarget::Other,
         };
         match design.path_node(*path).segments.last().map(|segment| segment.resolution) {
-            Some(Resolution::Declaration(target)) => match &design.declaration_data(target).kind {
+            Some(PomResolution::Declaration(target)) => match &design.declaration_data(target).kind {
                 DeclarationKind::GenericParam(GenericParamData::Type { bounds, .. }) if design.declaration_data(target).parent == Some(decl) => ImplTarget::Blanket(bounds.iter().filter_map(|bound| GenericSignature::bound(design, *bound)).collect()),
                 DeclarationKind::Struct(_) | DeclarationKind::Enum(_) | DeclarationKind::Nature(_) | DeclarationKind::Module(_) => ImplTarget::Declared(target),
                 _ => ImplTarget::Other,
             },
-            Some(Resolution::Builtin(id)) if let Some(family) = id.number_family() => match family {
+            Some(PomResolution::Builtin(id)) if let Some(family) = id.number_family() => match family {
                 NumberFamily::Unsigned => ImplTarget::Integer { signed: false },
                 NumberFamily::Signed => ImplTarget::Integer { signed: true },
                 NumberFamily::Float => ImplTarget::Float,
             },
-            Some(Resolution::Builtin(id)) => CheckedType::primitive(id).filter(|ty| *ty != CheckedType::Event).map_or(ImplTarget::Other, ImplTarget::Primitive),
+            Some(PomResolution::Builtin(id)) => CheckedType::primitive(id).filter(|ty| *ty != CheckedType::Event).map_or(ImplTarget::Other, ImplTarget::Primitive),
             _ => ImplTarget::Other,
         }
     }

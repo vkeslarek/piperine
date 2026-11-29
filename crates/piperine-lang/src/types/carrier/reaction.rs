@@ -6,7 +6,7 @@
 use crate::refusal::forms::AnalogForm;
 use crate::pom::{BodyExpressionId, FileId, ReactionData};
 
-use crate::types::check::Context;
+use crate::types::check::TypeCheckContext;
 use super::CarrierTyping;
 use super::element_target::{DriveKind, DriveTarget, Element};
 use crate::types::CheckedType;
@@ -22,14 +22,14 @@ impl CarrierTyping<'_, '_> {
                 self.coded(file, "E0430", span, message, "not an `Event`");
             }
         }
-        let outer = self.state.values.replace_context(Context::Reaction);
+        let outer = self.state.values.replace_context(TypeCheckContext::Reaction);
         self.expressions().statements(&reaction.body.statements, Some(&CheckedType::Unit));
         self.state.values.set_context(outer);
     }
 
     /// `place <- value [after delay];`
     pub(in crate::types) fn commit(&mut self, file: FileId, span: crate::msl::Span, place: BodyExpressionId, value: BodyExpressionId, after: Option<BodyExpressionId>) {
-        if self.state.values.context() != Context::Reaction {
+        if self.state.values.context() != TypeCheckContext::Reaction {
             self.refuse(file, span, AnalogForm::CommitOutsideReactionBody);
             return;
         }

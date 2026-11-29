@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use piperine_ir::{AggregateData, TypeConstant, Derives, TypeFieldsForm, TypeData, IrTypeId, ModelTypeKind, ValueType, TypeVariantData};
 
-use crate::pom::{DeclarationId, DeclarationKind, FieldsForm as SourceForm, LanguageItem, Reflect};
+use crate::pom::{DeclarationId, DeclarationKind, DeclaredFieldsForm as SourceForm, LanguageItem, Reflect};
 use crate::types::{FieldType, Length, Nominal, CheckedType};
 
 /// The entry of the IR's type arena each reached struct and enum declaration has.

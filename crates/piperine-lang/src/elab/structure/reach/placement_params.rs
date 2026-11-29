@@ -14,9 +14,9 @@ use std::collections::BTreeMap;
 use piperine_ir::{TypeConstant, ExpressionId as LoweredExpr};
 
 use crate::elab::consts::{Bindings, ConstFault};
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyFieldInitializer, FileId, Resolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyFieldInitializer, FileId, PomResolution};
 use crate::types::Substitution;
 
 /// A param of a placed module whose value does not fold to a constant: the expression it is read as.
@@ -80,7 +80,7 @@ impl StructureLowering<'_, '_, '_> {
             let data = self.state.design.declaration_data(*param).clone();
             let DeclarationKind::Param(declared) = &data.kind else { continue };
             let fixed = template_values.iter().find(|(bound, _, _)| bound == param).map(|(_, value, _)| *value);
-            let given = site.fields.iter().find(|field| field.resolution == Resolution::Declaration(*param)).map(|field| field.value).filter(|_| site.template.is_none());
+            let given = site.fields.iter().find(|field| field.resolution == PomResolution::Declaration(*param)).map(|field| field.value).filter(|_| site.template.is_none());
             let name = data.name.as_ref().map_or("", |n| n.text.as_str()).to_string();
             let value = match given.or(declared.default) {
                 // a template folded the value already
@@ -135,7 +135,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The param `decl` of the frame `scope.frame` that its placement left to be read in place (`DeferredParam`): the given value
     /// lowered in the caller's frame, the default in the frame itself. `None` for a param the frame does not defer.
-    pub(in crate::elab) fn lower_deferred_param(&mut self, scope: &mut Scope, decl: DeclarationId) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn lower_deferred_param(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId) -> Option<LoweredExpr> {
         match self.state.structure.frames.get(scope.values.frame)?.deferred_params.get(&decl).copied()? {
             DeferredParam::Given(expr) => self.in_caller(scope, |this, scope| this.values().lower_expression(scope, expr)),
             DeferredParam::Default(expr) => self.values().lower_expression(scope, expr),

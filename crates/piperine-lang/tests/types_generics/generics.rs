@@ -4,8 +4,8 @@
 
 
 
-use piperine_lang::pom::{DeclarationId, DeclarationKind, Design, LanguageItem, TypeId};
-use piperine_lang::types::{Bound, ConstTerm, ConstType, GenericSignature, GenericValue, Length, Instantiation, Nominal, Obligation, ParameterDefault, ParameterKind, Substitution, CheckedType, Types};
+use piperine_lang::pom::{DeclarationId, DeclarationKind, Design, LanguageItem, BodyTypeId};
+use piperine_lang::types::{GenericBound, ConstTerm, ConstType, GenericSignature, GenericValue, Length, Instantiation, Nominal, Obligation, ParameterDefault, ParameterKind, Substitution, CheckedType, Types};
 use piperine_lang_fixtures::generic_sources::GenericSources;
 use piperine_lang_fixtures::pom::PomSource;
 use piperine_lang_fixtures::checked::CheckedSource;
@@ -90,10 +90,10 @@ fn generic_parameter_lists_are_read_with_their_bounds_and_defaults() {
         ]
     );
     let parameters = signature.parameters();
-    assert_eq!(parameters[0].bounds, [Bound::Library(LanguageItem::PartialEq), Bound::Repr]);
-    assert!(matches!(parameters[1].bounds.as_slice(), [Bound::Trait { .. }]), "{:?}", parameters[1].bounds);
-    assert!(matches!(parameters[2].bounds.as_slice(), [Bound::Callable { inputs, output: Some(_) }] if inputs.len() == 2), "{:?}", parameters[2].bounds);
-    assert_eq!(parameters[3].bounds, [Bound::Nature]);
+    assert_eq!(parameters[0].bounds, [GenericBound::Library(LanguageItem::PartialEq), GenericBound::Repr]);
+    assert!(matches!(parameters[1].bounds.as_slice(), [GenericBound::Trait { .. }]), "{:?}", parameters[1].bounds);
+    assert!(matches!(parameters[2].bounds.as_slice(), [GenericBound::Callable { inputs, output: Some(_) }] if inputs.len() == 2), "{:?}", parameters[2].bounds);
+    assert_eq!(parameters[3].bounds, [GenericBound::Nature]);
     assert!(matches!(parameters[5].default, Some(ParameterDefault::Type(_))) && matches!(parameters[6].default, Some(ParameterDefault::Const(_))));
     assert_eq!(signature.required(), 5, "the parameters before the first default");
 }
@@ -185,7 +185,7 @@ fn a_written_use_is_recorded_as_an_instantiation() {
     let ty = types.local(declared[0]).expect("p has a type");
     assert_eq!(*ty, CheckedType::Struct(Nominal { declaration: pair, arguments: vec![GenericValue::Type(CheckedType::UnsignedInteger(8)), GenericValue::Type(CheckedType::UnsignedInteger(8))] }));
     assert_eq!(types.local(declared[1]), Some(&CheckedType::F64));
-    let uses: Vec<Instantiation> = (0..design.type_count()).filter_map(|i| types.written_instantiation(TypeId(i as u32))).collect();
+    let uses: Vec<Instantiation> = (0..design.type_count()).filter_map(|i| types.written_instantiation(BodyTypeId(i as u32))).collect();
     assert_eq!(uses, [Instantiation { item: pair, arguments: vec![GenericValue::Type(CheckedType::UnsignedInteger(8)), GenericValue::Type(CheckedType::UnsignedInteger(8))] }], "the one use of a generic type, defaults filled");
 }
 

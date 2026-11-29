@@ -114,7 +114,7 @@ impl StructureLowering<'_, '_, '_> {
             .children
             .iter()
             .filter_map(|child| match &self.state.design.declaration_data(*child).kind {
-                DeclarationKind::Variant(variant) => Some((self.state.design.declaration_data(*child).name.as_ref().map_or_else(String::new, |name| name.text.clone()), variant.form == crate::pom::FieldsForm::Unit)),
+                DeclarationKind::Variant(variant) => Some((self.state.design.declaration_data(*child).name.as_ref().map_or_else(String::new, |name| name.text.clone()), variant.form == crate::pom::DeclaredFieldsForm::Unit)),
                 _ => None,
             })
             .collect();

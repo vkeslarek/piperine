@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::super::decl::{DeclarationKind, FieldsForm};
+use super::super::decl::{DeclarationKind, DeclaredFieldsForm};
 use super::super::design::Design;
 use super::super::ids::{DeclarationId, FileId};
 use crate::msl::Diagnostic;
@@ -192,7 +192,7 @@ impl<'design> ScopeCollector<'design> {
             let entry = (name.text.clone(), *child);
             match &data.kind {
                 // A unit struct is a value too, as a module is (§3.4.7).
-                DeclarationKind::Struct(s) if s.form == FieldsForm::Unit => {
+                DeclarationKind::Struct(s) if s.form == DeclaredFieldsForm::Unit => {
                     table.types.push(entry.clone());
                     table.values.push(entry);
                 }

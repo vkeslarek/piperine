@@ -18,7 +18,7 @@
 
 use piperine_ir::{AggregateId, TypeConstant};
 
-use super::control::{Argument};
+use super::control::{ControlArgument};
 use super::{Bindings, ConstEval, ConstFault};
 use crate::refusal::forms::{ConstantForm};
 use crate::pom::{DeclarationId, BodyExpressionId};
@@ -101,7 +101,7 @@ impl ConstEval<'_, '_> {
 
     /// The levels word the function `encode` gives for `value`, `at` the expression a fault names.
     pub(super) fn levels_word(&mut self, init: BodyExpressionId, encode: DeclarationId, value: TypeConstant) -> Result<TypeConstant, ConstFault> {
-        let levels = self.apply_function(init, encode, vec![Argument { value: Some(value), function: None }])?;
+        let levels = self.apply_function(init, encode, vec![ControlArgument { value: Some(value), function: None }])?;
         let (_, parts) = self.parts_of(init, levels, "the levels of an `encode`")?;
         let mut word: i128 = 0;
         for (level, part) in parts.iter().enumerate() {

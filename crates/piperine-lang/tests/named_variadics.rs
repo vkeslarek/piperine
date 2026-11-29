@@ -3,9 +3,9 @@
 //! object model, through the printer (T115), typed by the checker for every function (Part I §3.2.11 to §3.2.15, T116),
 //! and elaborated, each call inlined for its record type (§3.2.14, T117).
 
-use piperine_lang::msl::ast::{SyntaxExpressionKind, FnParam, File, ItemKind, SyntaxStatementKind};
+use piperine_lang::msl::ast::{SyntaxExpressionKind, SyntaxFnParam, File, ItemKind, SyntaxStatementKind};
 use piperine_lang::msl::parser::SourceParser;
-use piperine_lang::msl::Printer;
+use piperine_lang::msl::SyntaxPrinter;
 use piperine_lang::pom::{DeclarationKind, Design, FnParamData};
 use piperine_lang::types::{GenericValue, RecordField, RecordType, CheckedType, Types};
 use piperine_lang_fixtures::checked::CheckedSource;
@@ -29,17 +29,17 @@ impl ParsedFile {
 fn a_named_variadic_parameter_and_its_arguments_parse_and_print() {
     let file = ParsedFile::of(SOURCE);
     let ItemKind::Fn(wrap) = &file.items[2].kind else { panic!("the second item is a function") };
-    assert!(matches!(&wrap.params[..], [FnParam::Named { .. }, FnParam::Variadic { name, .. }] if name.name == "fields"));
+    assert!(matches!(&wrap.params[..], [SyntaxFnParam::Named { .. }, SyntaxFnParam::Variadic { name, .. }] if name.name == "fields"));
     let SyntaxStatementKind::Expression { expression: call, .. } = &wrap.body.as_ref().expect("a body").statements[0].kind else { panic!("a call statement") };
     let SyntaxExpressionKind::Call { arguments: args, .. } = &call.kind else { panic!("a call") };
     assert_eq!(args.iter().map(|arg| (arg.name.as_ref().map(|name| name.name.as_str()), arg.forward)).collect::<Vec<_>>(), [(None, false), (Some("level"), false), (None, true)]);
 
-    let printed = Printer::print(&file);
+    let printed = SyntaxPrinter::print(&file);
     assert!(printed.contains("..fields: F"), "{printed}");
     assert!(printed.contains("emit(stream, level: 1, ..fields)"), "{printed}");
     let again = ParsedFile::of(&printed);
     assert!(file == again, "the printed text parses to another tree:\n{printed}");
-    assert_eq!(printed, Printer::print(&again), "the printer is not idempotent");
+    assert_eq!(printed, SyntaxPrinter::print(&again), "the printer is not idempotent");
 }
 
 #[test]

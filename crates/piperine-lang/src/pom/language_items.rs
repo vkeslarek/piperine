@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use super::decl::DeclarationKind;
 use super::design::Design;
 use super::ids::DeclarationId;
-use super::resolution::Resolution;
+use super::resolution::PomResolution;
 use super::QuantityRole;
 
 /// A `std` item the compiler gives meaning to.
@@ -711,30 +711,30 @@ impl LanguageItems {
     }
 
     /// The language item a name resolved to, `None` when it names no declaration or one that is no item.
-    pub fn resolved(&self, resolution: Resolution) -> Option<LanguageItem> {
+    pub fn resolved(&self, resolution: PomResolution) -> Option<LanguageItem> {
         match resolution {
-            Resolution::Declaration(declaration) => self.item(declaration),
+            PomResolution::Declaration(declaration) => self.item(declaration),
             _ => None,
         }
     }
 
     /// The core function a name resolved to (§14), `None` when it names anything else.
-    pub fn core_function(&self, resolution: Resolution) -> Option<LanguageItem> {
+    pub fn core_function(&self, resolution: PomResolution) -> Option<LanguageItem> {
         self.resolved(resolution).filter(|item| item.is_core_function())
     }
 
     /// The core module a name resolved to (§14), `None` when it names anything else.
-    pub fn core_module(&self, resolution: Resolution) -> Option<LanguageItem> {
+    pub fn core_module(&self, resolution: PomResolution) -> Option<LanguageItem> {
         self.resolved(resolution).filter(|item| item.is_core_module())
     }
 
     /// Whether a name resolved to `potential` or `flow` (§14.1).
-    pub fn names_probe_function(&self, resolution: Resolution) -> bool {
+    pub fn names_probe_function(&self, resolution: PomResolution) -> bool {
         self.resolved(resolution).is_some_and(LanguageItem::is_probe_function)
     }
 
     /// The quantity a call of `potential` or `flow` reads (§14.1), `None` when the name resolved to anything else.
-    pub fn probe_role(&self, resolution: Resolution) -> Option<QuantityRole> {
+    pub fn probe_role(&self, resolution: PomResolution) -> Option<QuantityRole> {
         match self.resolved(resolution) {
             Some(LanguageItem::Potential) => Some(QuantityRole::Potential),
             Some(LanguageItem::Flow) => Some(QuantityRole::Flow),
@@ -743,7 +743,7 @@ impl LanguageItems {
     }
 
     /// Whether a name resolved to the declaration of `item`.
-    pub fn names(&self, resolution: Resolution, item: LanguageItem) -> bool {
+    pub fn names(&self, resolution: PomResolution, item: LanguageItem) -> bool {
         self.resolved(resolution) == Some(item)
     }
 }

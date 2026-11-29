@@ -4,7 +4,7 @@
 
 
 use piperine_lang::pom::{DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, Reflect};
-use piperine_lang::types::{Method, CheckedType};
+use piperine_lang::types::{CalleeMethod, CheckedType};
 use piperine_lang_fixtures::checked::CheckedSource;
 use piperine_lang_fixtures::buck::BuckSource;
 
@@ -298,20 +298,20 @@ fn every_option_and_bool_row_types_with_a_closure_or_value() {
     // CAT-03 (Appendix H.3 and H.4): the rows, each with its signature. A closure takes the
     // payload as its parameter and its body's type is the result's.
     let opt = |t: CheckedType| CheckedType::Option(Box::new(t));
-    let rows: [(&str, Method, CheckedType); 12] = [
-        ("o.unwrap()", Method::Unwrap, CheckedType::UnsignedInteger(8)),
-        ("o.expect(\"it is there\")", Method::Expect, CheckedType::UnsignedInteger(8)),
-        ("o.unwrap_or(4)", Method::UnwrapOr, CheckedType::UnsignedInteger(8)),
-        ("o.unwrap_or_else(|| 4)", Method::UnwrapOrElse, CheckedType::UnsignedInteger(8)),
-        ("o.map(|x| x + 1)", Method::Map, opt(CheckedType::UnsignedInteger(8))),
-        ("o.map(|x| 2.5)", Method::Map, opt(CheckedType::F64)),
-        ("o.and_then(|x| if x > 1 { Some(2.5) } else { None })", Method::AndThen, opt(CheckedType::F64)),
-        ("o.or(p)", Method::Or, opt(CheckedType::UnsignedInteger(8))),
-        ("o.is_some()", Method::IsSome, CheckedType::Bool),
-        ("o.is_none()", Method::IsNone, CheckedType::Bool),
-        ("c.then(|| 2.5)", Method::Then, opt(CheckedType::F64)),
+    let rows: [(&str, CalleeMethod, CheckedType); 12] = [
+        ("o.unwrap()", CalleeMethod::Unwrap, CheckedType::UnsignedInteger(8)),
+        ("o.expect(\"it is there\")", CalleeMethod::Expect, CheckedType::UnsignedInteger(8)),
+        ("o.unwrap_or(4)", CalleeMethod::UnwrapOr, CheckedType::UnsignedInteger(8)),
+        ("o.unwrap_or_else(|| 4)", CalleeMethod::UnwrapOrElse, CheckedType::UnsignedInteger(8)),
+        ("o.map(|x| x + 1)", CalleeMethod::Map, opt(CheckedType::UnsignedInteger(8))),
+        ("o.map(|x| 2.5)", CalleeMethod::Map, opt(CheckedType::F64)),
+        ("o.and_then(|x| if x > 1 { Some(2.5) } else { None })", CalleeMethod::AndThen, opt(CheckedType::F64)),
+        ("o.or(p)", CalleeMethod::Or, opt(CheckedType::UnsignedInteger(8))),
+        ("o.is_some()", CalleeMethod::IsSome, CheckedType::Bool),
+        ("o.is_none()", CalleeMethod::IsNone, CheckedType::Bool),
+        ("c.then(|| 2.5)", CalleeMethod::Then, opt(CheckedType::F64)),
         // An unsuffixed integer literal with no position to take a type from is an `i32`.
-        ("c.then_some(7)", Method::ThenSome, opt(CheckedType::Integer(32))),
+        ("c.then_some(7)", CalleeMethod::ThenSome, opt(CheckedType::Integer(32))),
     ];
     let lets: String = rows.iter().enumerate().map(|(i, (call, ..))| format!("let r{i} = {call}; ")).collect();
     let src = CheckedSource::source("", &format!("let o: Option<u8> = Some(3); let p: Option<u8> = None; let c = 2.0 > 1.0; {lets}"));

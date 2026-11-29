@@ -8,7 +8,7 @@ use super::super::body::PathSegment;
 use super::super::decl::DeclarationKind;
 use super::super::design::Design;
 use super::super::ids::{DeclarationId, PathId};
-use super::super::resolution::Resolution;
+use super::super::resolution::PomResolution;
 use crate::msl::Diagnostic;
 
 /// One leaf of a `use` tree, as the namespace that holds it sees it.
@@ -102,7 +102,7 @@ pub(super) enum WalkError {
 /// failure stay unresolved) and the first problem found.
 #[derive(Debug)]
 pub(super) struct Walked {
-    pub resolution: Vec<Resolution>,
+    pub resolution: Vec<PomResolution>,
     pub error: Option<WalkError>,
 }
 

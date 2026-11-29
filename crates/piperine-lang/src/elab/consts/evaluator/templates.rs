@@ -7,7 +7,7 @@ use super::{Bindings, CompositeKind, ConstEval, ConstFault, ConstTree};
 use crate::refusal::forms::ConstantForm;
 use crate::elab::functions::instances::ConcreteValue;
 use crate::elab::structure::templates::{TemplateValue, Templates};
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyFieldInitializer, Resolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyFieldInitializer, PomResolution};
 use crate::types::{ConstTerm, GenericValue};
 
 impl ConstEval<'_, '_> {
@@ -27,7 +27,7 @@ impl ConstEval<'_, '_> {
     pub(in crate::elab) fn template_literal(&mut self, expr: BodyExpressionId, module: DeclarationId, fields: &[BodyFieldInitializer], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let mut folded = Vec::new();
         for field in fields {
-            let Resolution::Declaration(param) = field.resolution else { continue };
+            let PomResolution::Declaration(param) = field.resolution else { continue };
             let value = self.fold(field.value, bindings)?;
             let mut tree = self.export(value);
             // a bare `T` bound to an `Option<T>` param is `Some` of it (§3.2.3), as `Elaboration::fold_param_value` holds it

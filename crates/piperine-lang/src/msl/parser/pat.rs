@@ -61,7 +61,7 @@ impl PatternGrammar {
             },
             None => l,
         });
-        let path_bound = TypeGrammar::path(h, true).map_with(|p: Path, e| SyntaxExpression {
+        let path_bound = TypeGrammar::path(h, true).map_with(|p: SyntaxPath, e| SyntaxExpression {
             span: Location(e.span()),
             kind: SyntaxExpressionKind::Path(p),
         });

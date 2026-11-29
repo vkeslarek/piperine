@@ -4,10 +4,10 @@
 
 use std::collections::BTreeMap;
 
-use super::super::body::{GenericArgumentNode, GenericArgumentsNode, TypeKind};
+use super::super::body::{GenericArgumentNode, GenericArgumentsNode, BodyTypeKind};
 use super::super::decl::{BehaviorData, DeclarationKind};
 use super::super::ids::DeclarationId;
-use super::super::resolution::Resolution;
+use super::super::resolution::PomResolution;
 use super::imports::{Prefer, WalkError};
 use super::{ResolveContext, Output};
 use crate::msl::{Diagnostic, Span};
@@ -41,7 +41,7 @@ impl<'context, 'design> BehaviorBinding<'context, 'design> {
             let mut report = |diagnostic: Diagnostic| out.diagnostics.push((data.file, diagnostic));
             let target = match (walked.error, walked.resolution.last()) {
                 (Some(WalkError::Missing { .. }), _) => None,
-                (error, Some(Resolution::Declaration(d))) => {
+                (error, Some(PomResolution::Declaration(d))) => {
                     if let Some(private @ WalkError::Private { .. }) = error {
                         report(private.diagnostic(self.context.design, &node.segments, node.span));
                     }
@@ -97,7 +97,7 @@ impl<'context, 'design> BehaviorBinding<'context, 'design> {
                 .iter()
                 .map(|a| match a {
                     GenericArgumentNode::Type(t) => match &design.type_node(*t).kind {
-                        TypeKind::Path(p) => match design.path_node(*p).segments.as_slice() {
+                        BodyTypeKind::Path(p) => match design.path_node(*p).segments.as_slice() {
                             [one] if one.arguments.is_none() => Some(one.name.text.as_str()),
                             _ => None,
                         },

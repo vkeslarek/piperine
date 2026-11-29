@@ -13,7 +13,7 @@ use super::AnalogLowering;
 use piperine_ir::{Addend, BinaryOp, Branch, BranchKind, Expression, ExpressionId as LoweredExpr, Operator, QuantityRole, Statement, StatementId as LoweredStmt, Terminal, ValueType};
 
 use super::derivatives::LeafRules;
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use super::selectors::ContributionRecord;
 use crate::refusal::forms::AnalogForm;
 use crate::msl::{Diagnostic, Span};
@@ -30,7 +30,7 @@ struct Leaf {
 
 impl AnalogLowering<'_, '_, '_> {
     /// A contribution statement `lhs +> rhs`, appended to `out`; `false` after a diagnostic.
-    pub(in crate::elab) fn lower_contribution(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, lhs: BodyExpressionId, rhs: BodyExpressionId, span: Span) -> bool {
+    pub(in crate::elab) fn lower_contribution(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, lhs: BodyExpressionId, rhs: BodyExpressionId, span: Span) -> bool {
         let Some((role, plus, minus)) = self.contribution_target(scope, lhs) else { return false };
         if plus == minus {
             let at = self.state.design.expression_node(lhs).span;
@@ -67,7 +67,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The quantity and the terminals the left side names: `i(a, b)`, `v(a)`, `flow(a, b)`.
-    fn contribution_target(&mut self, scope: &Scope, lhs: BodyExpressionId) -> Option<(QuantityRole, Terminal, Terminal)> {
+    fn contribution_target(&mut self, scope: &ElaboratorScope, lhs: BodyExpressionId) -> Option<(QuantityRole, Terminal, Terminal)> {
         let node = self.state.design.expression_node(lhs).clone();
         let BodyExpressionKind::Call { callee, arguments: args, .. } = &node.kind else {
             self.refuse(scope.values.file, node.span, AnalogForm::ContributionTargetThatIsNotProbe);
@@ -142,7 +142,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The addends of `leaves`: one per `ddt` leaf, one per maximal run of the others. Every
     /// addend is negated once more when the contribution names its branch reversed.
-    fn addends(&mut self, scope: &mut Scope, leaves: &[Leaf], reversed: bool) -> Option<Vec<Addend>> {
+    fn addends(&mut self, scope: &mut ElaboratorScope, leaves: &[Leaf], reversed: bool) -> Option<Vec<Addend>> {
         let mut addends = Vec::new();
         let mut ok = true;
         let mut start = 0;
@@ -167,7 +167,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The argument of a whole-addend `ddt` leaf: a call with one argument (`whole_addend`).
-    fn ddt_value(&mut self, scope: &mut Scope, ddt: BodyExpressionId) -> Option<LoweredExpr> {
+    fn ddt_value(&mut self, scope: &mut ElaboratorScope, ddt: BodyExpressionId) -> Option<LoweredExpr> {
         let node = self.state.design.expression_node(ddt).clone();
         let BodyExpressionKind::Call { arguments: args, .. } = &node.kind else { return None };
         let [x] = &args[..] else { return None };
@@ -177,7 +177,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// One run of non-`ddt` leaves re-joined in order, signed relative to its first leaf: the
     /// addend carries the first leaf's sign, a leaf of the same sign is added, of the other
     /// subtracted.
-    fn direct_run(&mut self, scope: &mut Scope, run: &[Leaf]) -> Option<LoweredExpr> {
+    fn direct_run(&mut self, scope: &mut ElaboratorScope, run: &[Leaf]) -> Option<LoweredExpr> {
         let first = run[0];
         let origin = self.expression_origin(first.expression);
         let mut value = self.values().lower_expression(scope, first.expression);

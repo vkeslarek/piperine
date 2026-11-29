@@ -80,7 +80,7 @@ pub(in crate::elab) struct Structure {
 /// The module whose names an expression of the body reads, and what those names are in the body.
 /// Frame 0 is the body's own module; every other is a placement of a module with a result,
 /// hoisted into the body (`hoist.rs`).
-pub(in crate::elab) struct Frame {
+pub(in crate::elab) struct CarrierFrame {
     pub(in crate::elab) module: DeclarationId,
     /// The frame of the placement's caller; `None` for the body's own module.
     pub(in crate::elab) parent: Option<usize>,
@@ -139,7 +139,7 @@ pub(in crate::elab) struct Frame {
     pub(in crate::elab) substitution: crate::types::Substitution,
 }
 
-impl Frame {
+impl CarrierFrame {
     /// Whether the frame names a placed child (`reach/fields.rs`) rather than the body's own module or a hoisted placement: a child of the
     /// body, or a child of such a child.
     pub(in crate::elab) fn is_reached(&self) -> bool {
@@ -147,8 +147,8 @@ impl Frame {
     }
 
     /// The frame of the body's own module.
-    pub(in crate::elab) fn root(module: DeclarationId) -> Frame {
-        Frame { module, parent: None, call: None, prefix: String::new(), carriers: BTreeMap::new(), nodes: BTreeMap::new(), node_shapes: BTreeMap::new(), empty_arrays: BTreeSet::new(), params: BTreeMap::new(), deferred_params: BTreeMap::new(), inputs: BTreeMap::new(), placements: BTreeMap::new(), failed: BTreeSet::new(), derivatives: BTreeMap::new(), delays: BTreeMap::new(), noise_sources: BTreeMap::new(), child: None, placement: None, unrolled: Bindings::new(), generated: crate::elab::structure::generation::GeneratedItems::default(), ordinals: Vec::new(), substitution: crate::types::Substitution::new() }
+    pub(in crate::elab) fn root(module: DeclarationId) -> CarrierFrame {
+        CarrierFrame { module, parent: None, call: None, prefix: String::new(), carriers: BTreeMap::new(), nodes: BTreeMap::new(), node_shapes: BTreeMap::new(), empty_arrays: BTreeSet::new(), params: BTreeMap::new(), deferred_params: BTreeMap::new(), inputs: BTreeMap::new(), placements: BTreeMap::new(), failed: BTreeSet::new(), derivatives: BTreeMap::new(), delays: BTreeMap::new(), noise_sources: BTreeMap::new(), child: None, placement: None, unrolled: Bindings::new(), generated: crate::elab::structure::generation::GeneratedItems::default(), ordinals: Vec::new(), substitution: crate::types::Substitution::new() }
     }
 }
 

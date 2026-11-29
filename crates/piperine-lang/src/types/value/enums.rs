@@ -7,7 +7,7 @@
 
 use crate::refusal::forms::GenericsForm;
 use crate::msl::Span;
-use crate::pom::{AttributeArgumentNode, AttributeInputNode, DeclarationId, DeclarationKind, FieldsForm, FileId};
+use crate::pom::{AttributeArgumentNode, AttributeInputNode, DeclarationId, DeclarationKind, DeclaredFieldsForm, FileId};
 
 use super::aggregate::FieldType;
 use super::ExpressionTyping;
@@ -57,7 +57,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// Whether some variant of the enum `decl` has fields: a payload enum.
     pub(super) fn has_payload(&self, decl: DeclarationId) -> bool {
-        self.variants_of(decl).into_iter().any(|v| matches!(&self.state.design.declaration_data(v).kind, DeclarationKind::Variant(vd) if vd.form != FieldsForm::Unit))
+        self.variants_of(decl).into_iter().any(|v| matches!(&self.state.design.declaration_data(v).kind, DeclarationKind::Variant(vd) if vd.form != DeclaredFieldsForm::Unit))
     }
 
     /// Types every variant, then judges the tag: duplicate names (§1.3.2), the discriminants and

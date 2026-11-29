@@ -11,9 +11,9 @@
 use super::DigitalLowering;
 use piperine_ir::{Event, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
-use super::elements::Lookup;
+use super::elements::ElementLookup;
 use super::events::Disjunct;
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::pom::{BodyExpressionId, BodyExpressionKind};
 use crate::types::Builtin;
 
@@ -21,11 +21,11 @@ impl DigitalLowering<'_, '_, '_> {
     /// `expr`, an `Event` that the checker typed as a `bool` read (§13 rules 2 and 9): the
     /// disjunction, over the disjuncts of its event form, of `fired(k) && c` for each disjunct's
     /// event `k` and the continuous conjuncts `c` of its guard. `None` after a diagnostic.
-    pub(in crate::elab) fn lower_event_read(&mut self, scope: &mut Scope, expr: BodyExpressionId) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn lower_event_read(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<LoweredExpr> {
         // `x[i].changed()` at an index only run time knows is not an event: it reads the element's change (CV-24)
         if let BodyExpressionKind::MethodCall { receiver: recv, .. } = &self.state.design.expression_node(self.peel_parentheses(expr)).kind.clone()
             && self.state.types.builtin(self.peel_parentheses(expr)) == Some(Builtin::Changed)
-            && let Lookup::Found(element) = self.element_lookup(scope, *recv)
+            && let ElementLookup::Found(element) = self.element_lookup(scope, *recv)
             && element.constant.is_none()
         {
             let origin = self.expression_origin(expr);

@@ -6,12 +6,12 @@
 use super::StructureLowering;
 use piperine_ir::TypeConstant;
 
-use crate::elab::functions::instances::Instance;
-use crate::elab::elaborator::Scope;
+use crate::elab::functions::instances::FunctionInstance;
+use crate::elab::elaborator::ElaboratorScope;
 use super::structural::BodyKey;
 use crate::refusal::forms::GenericsForm;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, TypeId};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, BodyTypeId};
 use crate::types::CheckedType;
 
 /// How many instances of generic modules may place one another before the chain is cut (D7, as for functions).
@@ -26,7 +26,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The nature the node type `ty` is: the one it names, or the one the nature parameter it names takes in the
     /// instance being lowered.
-    pub(super) fn nature_declaration_of(&self, ty: TypeId) -> Option<DeclarationId> {
+    pub(super) fn nature_declaration_of(&self, ty: BodyTypeId) -> Option<DeclarationId> {
         self.state.design.nature_of(ty).or_else(|| match self.typed_written(ty)? {
             CheckedType::Node(nature) => Some(nature),
             _ => None,
@@ -35,7 +35,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The instance the placement `call` of the generic module `module` makes, folded under the substitution of the body
     /// being lowered, its `where` and length obligations discharged and its params planned. `None` after a diagnostic.
-    pub(super) fn module_instance(&mut self, call: BodyExpressionId, module: DeclarationId) -> Option<Instance> {
+    pub(super) fn module_instance(&mut self, call: BodyExpressionId, module: DeclarationId) -> Option<FunctionInstance> {
         let (file, span) = (self.state.design.declaration_data(self.state.design.expression_node(call).owner).file, self.state.design.expression_node(call).span);
         if self.state.types.instantiation(call).is_none() {
             // never a silent loss: a placement whose instance nothing recorded is refused where it stands
@@ -48,26 +48,26 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The instance the placement `call` of the generic module `module` makes: the arguments of the template it goes through
     /// (`cell(c)`, `T(c)`, §8.4.3), else the ones recorded for the placement itself (`module_instance`). `None` after a diagnostic.
-    pub(super) fn placement_instance(&mut self, scope: &Scope, call: BodyExpressionId, module: DeclarationId) -> Option<Instance> {
+    pub(super) fn placement_instance(&mut self, scope: &ElaboratorScope, call: BodyExpressionId, module: DeclarationId) -> Option<FunctionInstance> {
         let BodyExpressionKind::Call { class, .. } = self.state.design.expression_node(call).kind.clone() else { return None };
         let Ok(through) = self.template_through(scope, call, &class) else { return None };
         let Some(template) = through else { return self.module_instance(call, module) };
         let (file, span) = (self.state.design.declaration_data(self.state.design.expression_node(call).owner).file, self.state.design.expression_node(call).span);
-        let instance = Instance { item: module, arguments: template.arguments };
+        let instance = FunctionInstance { item: module, arguments: template.arguments };
         let bindings = self.functions().instance_bindings(&instance);
         self.functions().discharge(&instance, &bindings)?;
         self.admit_module_instance(module, instance, file, span)
     }
 
     /// `instance` of `module` with its `where` discharged and its params planned.
-    fn admit_module_instance(&mut self, module: DeclarationId, instance: Instance, file: FileId, span: Span) -> Option<Instance> {
+    fn admit_module_instance(&mut self, module: DeclarationId, instance: FunctionInstance, file: FileId, span: Span) -> Option<FunctionInstance> {
         self.discharge_module_where(module, &instance, file, span)?;
         self.plan_instance_params(module, &instance);
         Some(instance)
     }
 
     /// The `where` of `module` evaluated for `instance`: false is `E0304` naming the instance.
-    fn discharge_module_where(&mut self, module: DeclarationId, instance: &Instance, file: FileId, span: Span) -> Option<()> {
+    fn discharge_module_where(&mut self, module: DeclarationId, instance: &FunctionInstance, file: FileId, span: Span) -> Option<()> {
         let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return Some(()) };
         let Some(condition) = data.where_ else { return Some(()) };
         let bindings = self.functions().instance_bindings(instance);
@@ -89,7 +89,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// Plans the params of `module` for `instance` once, their defaults folded under its arguments.
-    pub(super) fn plan_instance_params(&mut self, module: DeclarationId, instance: &Instance) {
+    pub(super) fn plan_instance_params(&mut self, module: DeclarationId, instance: &FunctionInstance) {
         if self.state.structure.instance_param_plans.contains_key(instance) {
             return;
         }

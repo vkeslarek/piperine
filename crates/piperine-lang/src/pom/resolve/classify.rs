@@ -8,12 +8,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::super::builtin::BuiltinRole;
-use super::super::body::{BodyArgument, BodyExpressionKind, BodyFieldInitializer, BodyPatternKind, QuantityRole, BodyStatementKind, TypeKind};
+use super::super::body::{BodyArgument, BodyExpressionKind, BodyFieldInitializer, BodyPatternKind, QuantityRole, BodyStatementKind, BodyTypeKind};
 use super::super::decl::{DeclarationKind, FnParamData, GenericParamData, Name};
 use super::super::design::Design;
-use super::super::ids::{DeclarationId, BodyExpressionId, FileId, PatternId, PathId, TypeId};
+use super::super::ids::{DeclarationId, BodyExpressionId, FileId, PatternId, PathId, BodyTypeId};
 use super::super::language_items::LanguageItem;
-use super::super::resolution::{CallClass, PortKind, Resolution, StructClass};
+use super::super::resolution::{CallClass, PortKind, PomResolution, StructClass};
 use crate::msl::Diagnostic;
 
 /// One call, classified: the class, and what its named arguments and param
@@ -21,15 +21,15 @@ use crate::msl::Diagnostic;
 pub(super) struct CallFacts {
     pub expression: BodyExpressionId,
     pub class: CallClass,
-    pub arguments: Vec<(usize, Resolution)>,
-    pub params: Vec<(usize, Resolution)>,
+    pub arguments: Vec<(usize, PomResolution)>,
+    pub params: Vec<(usize, PomResolution)>,
 }
 
 /// One `Name { .. }` expression, classified.
 pub(super) struct StructFacts {
     pub expression: BodyExpressionId,
     pub class: StructClass,
-    pub fields: Vec<(usize, Resolution)>,
+    pub fields: Vec<(usize, PomResolution)>,
 }
 
 /// What classification computed, not yet written into the design.
@@ -40,18 +40,18 @@ pub(super) struct Classified {
     pub calls: Vec<CallFacts>,
     pub structs: Vec<StructFacts>,
     /// `(pattern, field index, the field it names)` for each field of a struct pattern.
-    pub pattern_fields: Vec<(PatternId, usize, Resolution)>,
+    pub pattern_fields: Vec<(PatternId, usize, PomResolution)>,
     /// `(module, call)` for every instance, in source order.
     pub instances: Vec<(DeclarationId, BodyExpressionId)>,
     pub diagnostics: Vec<(FileId, Diagnostic)>,
     /// `(path, segment, what it names)`: the callee of an access call.
-    pub segments: Vec<(PathId, usize, Resolution)>,
+    pub segments: Vec<(PathId, usize, PomResolution)>,
 }
 
 impl Design {
     /// The declared type of a port, param, signal, field, constant or
     /// function parameter; none for any other declaration.
-    pub(crate) fn declared_type(&self, id: DeclarationId) -> Option<TypeId> {
+    pub(crate) fn declared_type(&self, id: DeclarationId) -> Option<BodyTypeId> {
         match &self.declaration_data(id).kind {
             DeclarationKind::Port(p) => Some(p.value_type),
             DeclarationKind::Param(p) => Some(p.value_type),
@@ -73,54 +73,54 @@ impl Design {
     }
 
     /// The type under arrays and `flip`: the element a carrier type is made of.
-    pub(crate) fn peel_type(&self, mut ty: TypeId) -> TypeId {
+    pub(crate) fn peel_type(&self, mut ty: BodyTypeId) -> BodyTypeId {
         loop {
             match &self.type_node(ty).kind {
-                TypeKind::Array { element: elem, .. } | TypeKind::Flip(elem) => ty = *elem,
+                BodyTypeKind::Array { element: elem, .. } | BodyTypeKind::Flip(elem) => ty = *elem,
                 _ => return ty,
             }
         }
     }
 
     /// What the path of a type names, under arrays and `flip`.
-    pub(crate) fn type_resolution(&self, ty: TypeId) -> Resolution {
+    pub(crate) fn type_resolution(&self, ty: BodyTypeId) -> PomResolution {
         match &self.type_node(self.peel_type(ty)).kind {
-            TypeKind::Path(p) => self.path_node(*p).segments.last().map_or(Resolution::Unresolved, |s| s.resolution),
-            _ => Resolution::Unresolved,
+            BodyTypeKind::Path(p) => self.path_node(*p).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution),
+            _ => PomResolution::Unresolved,
         }
     }
 
     /// The nature a type is made of, through arrays and `flip`.
-    pub(crate) fn nature_of(&self, ty: TypeId) -> Option<DeclarationId> {
+    pub(crate) fn nature_of(&self, ty: BodyTypeId) -> Option<DeclarationId> {
         match self.type_resolution(ty) {
-            Resolution::Declaration(d) if matches!(self.declaration_data(d).kind, DeclarationKind::Nature(_)) => Some(d),
+            PomResolution::Declaration(d) if matches!(self.declaration_data(d).kind, DeclarationKind::Nature(_)) => Some(d),
             _ => None,
         }
     }
 
     /// The resolution of the last segment of a bound path.
-    fn bound_resolution(&self, bound: PathId) -> Resolution {
-        self.path_node(bound).segments.last().map_or(Resolution::Unresolved, |s| s.resolution)
+    fn bound_resolution(&self, bound: PathId) -> PomResolution {
+        self.path_node(bound).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution)
     }
 
     /// Is `decl` a generic parameter bounded by the core `Nature` (§3.4.2)? The
     /// bound counts by what it resolved to, not by how it is spelled.
     pub(crate) fn is_nature_generic(&self, decl: DeclarationId) -> bool {
         let DeclarationKind::GenericParam(GenericParamData::Type { bounds, .. }) = &self.declaration_data(decl).kind else { return false };
-        bounds.iter().any(|b| matches!(self.bound_resolution(*b), Resolution::Builtin(t) if t.role() == BuiltinRole::NatureBound))
+        bounds.iter().any(|b| matches!(self.bound_resolution(*b), PomResolution::Builtin(t) if t.role() == BuiltinRole::NatureBound))
     }
 
     /// Is `decl` a generic parameter with a bound that resolved to nothing?
     /// What it carries is not known then.
     pub(super) fn has_unresolved_bound(&self, decl: DeclarationId) -> bool {
         let DeclarationKind::GenericParam(GenericParamData::Type { bounds, .. }) = &self.declaration_data(decl).kind else { return false };
-        bounds.iter().any(|b| self.bound_resolution(*b) == Resolution::Unresolved)
+        bounds.iter().any(|b| self.bound_resolution(*b) == PomResolution::Unresolved)
     }
 
     /// Is a type a carrier: a nature or a `Nature`-bounded generic, under arrays and `flip`?
-    pub(super) fn is_carrier_type(&self, ty: TypeId) -> bool {
+    pub(super) fn is_carrier_type(&self, ty: BodyTypeId) -> bool {
         match self.type_resolution(ty) {
-            Resolution::Declaration(d) => matches!(self.declaration_data(d).kind, DeclarationKind::Nature(_)) || self.is_nature_generic(d),
+            PomResolution::Declaration(d) => matches!(self.declaration_data(d).kind, DeclarationKind::Nature(_)) || self.is_nature_generic(d),
             _ => false,
         }
     }
@@ -135,7 +135,7 @@ impl Design {
         (0..self.declaration_count())
             .map(|i| DeclarationId(i as u32))
             .filter(|id| match &self.declaration_data(*id).kind {
-                DeclarationKind::Impl(i) => self.type_resolution(i.self_value_type) == Resolution::Declaration(target),
+                DeclarationKind::Impl(i) => self.type_resolution(i.self_value_type) == PomResolution::Declaration(target),
                 _ => false,
             })
             .collect()
@@ -155,7 +155,7 @@ impl Design {
 /// What an access call's callee decided.
 enum Probed {
     /// A probe: the callee names this.
-    Probe(PathId, Resolution),
+    Probe(PathId, PomResolution),
     /// The first argument's declared nature declares no such access: the
     /// callee stays unresolved and the call is no probe (`E0206`).
     WrongNature(PathId),
@@ -219,7 +219,7 @@ impl<'design> Classifier<'design> {
                     continue;
                 }
                 let has_carrier = self.design.declaration_data(*s).children.iter().filter_map(|c| self.design.declared_type(*c)).any(|ty| {
-                    self.design.is_carrier_type(ty) || matches!(self.design.type_resolution(ty), Resolution::Declaration(d) if bundles.contains(&d))
+                    self.design.is_carrier_type(ty) || matches!(self.design.type_resolution(ty), PomResolution::Declaration(d) if bundles.contains(&d))
                 });
                 if has_carrier {
                     bundles.insert(*s);
@@ -239,12 +239,12 @@ impl<'design> Classifier<'design> {
             return PortKind::Carrier;
         }
         match self.design.type_resolution(ty) {
-            Resolution::Declaration(d) if bundles.contains(&d) => PortKind::Bundle,
-            Resolution::Declaration(d) if self.design.has_unresolved_bound(d) => PortKind::Unknown,
-            Resolution::Declaration(_) | Resolution::Builtin(_) => PortKind::ValueInput,
-            Resolution::Unresolved | Resolution::Deferred(_) => match &self.design.type_node(self.design.peel_type(ty)).kind {
+            PomResolution::Declaration(d) if bundles.contains(&d) => PortKind::Bundle,
+            PomResolution::Declaration(d) if self.design.has_unresolved_bound(d) => PortKind::Unknown,
+            PomResolution::Declaration(_) | PomResolution::Builtin(_) => PortKind::ValueInput,
+            PomResolution::Unresolved | PomResolution::Deferred(_) => match &self.design.type_node(self.design.peel_type(ty)).kind {
                 // Tuples of values are values; `_` and a missing name tell nothing.
-                TypeKind::Tuple(_) => PortKind::ValueInput,
+                BodyTypeKind::Tuple(_) => PortKind::ValueInput,
                 _ => PortKind::Unknown,
             },
         }
@@ -254,11 +254,11 @@ impl<'design> Classifier<'design> {
     // ---- `Name { .. }` expressions ----------------------------------------------------------------
 
     /// What the path of an expression names, last segment.
-    fn path_resolution(&self, expr: BodyExpressionId) -> Resolution {
+    fn path_resolution(&self, expr: BodyExpressionId) -> PomResolution {
         match &self.design.expression_node(expr).kind {
-            BodyExpressionKind::Path(p) => self.design.path_node(*p).segments.last().map_or(Resolution::Unresolved, |s| s.resolution),
+            BodyExpressionKind::Path(p) => self.design.path_node(*p).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution),
             BodyExpressionKind::Parenthesized(inner) => self.path_resolution(*inner),
-            _ => Resolution::Unresolved,
+            _ => PomResolution::Unresolved,
         }
     }
 
@@ -301,7 +301,7 @@ impl<'design> Classifier<'design> {
     fn is_written_option(&self, decl: DeclarationId) -> bool {
         let Some(ty) = self.design.declared_type(decl) else { return false };
         match &self.design.type_node(ty).kind {
-            TypeKind::Path(p) => self.design.path_node(*p).segments.last().is_some_and(|s| self.design.language_items().names(s.resolution, LanguageItem::Option)),
+            BodyTypeKind::Path(p) => self.design.path_node(*p).segments.last().is_some_and(|s| self.design.language_items().names(s.resolution, LanguageItem::Option)),
             _ => false,
         }
     }
@@ -345,8 +345,8 @@ impl<'design> Classifier<'design> {
         for i in 0..self.design.expression_count() {
             let expr = BodyExpressionId(i as u32);
             let BodyExpressionKind::Struct { path, fields, .. } = &self.design.expression_node(expr).kind else { continue };
-            let res = self.design.path_node(*path).segments.last().map_or(Resolution::Unresolved, |s| s.resolution);
-            let Resolution::Declaration(target) = res else {
+            let res = self.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution);
+            let PomResolution::Declaration(target) = res else {
                 out.structs.push(StructFacts { expression: expr, class: StructClass::Unclassified, fields: Vec::new() });
                 continue;
             };
@@ -357,7 +357,7 @@ impl<'design> Classifier<'design> {
                 _ => (StructClass::Unclassified, Self::is_field),
             };
             let from = self.design.expression_node(expr).owner;
-            let mut named: Vec<(usize, Resolution)> = Vec::new();
+            let mut named: Vec<(usize, PomResolution)> = Vec::new();
             let mut seen: Vec<&str> = Vec::new();
             for (k, f) in fields.iter().enumerate() {
                 let found = self.child_named(target, &f.name.text, want);
@@ -366,7 +366,7 @@ impl<'design> Classifier<'design> {
                 match (found, class) {
                     (Some(_), StructClass::Template(_)) if repeated => out.diagnostics.push(self.repeated_binding("E0320", "param", &f.name, from)),
                     (Some(_), StructClass::BundleLiteral) if repeated => out.diagnostics.push(self.repeated_binding("E0263", "field", &f.name, from)),
-                    (Some(d), _) => named.push((k, Resolution::Declaration(d))),
+                    (Some(d), _) => named.push((k, PomResolution::Declaration(d))),
                     (None, StructClass::Template(_)) => out.diagnostics.push(self.missing_binding("E0320", target, "param", &f.name, from)),
                     (None, StructClass::BundleLiteral) => out.diagnostics.push(self.missing_binding("E0263", target, "field", &f.name, from)),
                     (None, StructClass::Unclassified) => {}
@@ -388,13 +388,13 @@ impl<'design> Classifier<'design> {
             let id = PatternId(i as u32);
             let node = self.design.pattern_node(id);
             let BodyPatternKind::Struct { path, fields, .. } = &node.kind else { continue };
-            let Resolution::Declaration(target) = self.design.path_node(*path).segments.last().map_or(Resolution::Unresolved, |s| s.resolution) else { continue };
+            let PomResolution::Declaration(target) = self.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution) else { continue };
             if !matches!(self.design.declaration_data(target).kind, DeclarationKind::Struct(_) | DeclarationKind::Variant(_)) {
                 continue;
             }
             for (k, f) in fields.iter().enumerate() {
                 match self.child_named(target, &f.name.text, Self::is_field) {
-                    Some(d) => out.pattern_fields.push((id, k, Resolution::Declaration(d))),
+                    Some(d) => out.pattern_fields.push((id, k, PomResolution::Declaration(d))),
                     None => out.diagnostics.push(self.missing_binding("E0186", target, "field", &f.name, node.owner)),
                 }
             }
@@ -421,7 +421,7 @@ impl<'design> Classifier<'design> {
     /// Is `generic` a generic parameter with an `Fn(..)` bound?
     fn is_fn_bounded(&self, generic: DeclarationId) -> bool {
         let DeclarationKind::GenericParam(GenericParamData::Type { bounds, .. }) = &self.design.declaration_data(generic).kind else { return false };
-        bounds.iter().any(|b| matches!(self.design.bound_resolution(*b), Resolution::Builtin(t) if t.role() == BuiltinRole::FnBound))
+        bounds.iter().any(|b| matches!(self.design.bound_resolution(*b), PomResolution::Builtin(t) if t.role() == BuiltinRole::FnBound))
     }
 
 
@@ -438,9 +438,9 @@ impl<'design> Classifier<'design> {
         }
         let Some(ty) = self.design.declared_type(value) else { return CallClass::Function };
         match self.design.type_node(ty).kind {
-            TypeKind::Path(p) => match self.design.path_node(p).segments.last().map(|s| s.resolution) {
-                Some(Resolution::Declaration(t)) if matches!(self.design.declaration_data(t).kind, DeclarationKind::Module(_)) => CallClass::Instance { module: Some(t), via: Some(value) },
-                Some(Resolution::Declaration(t)) if self.is_fn_bounded(t) => CallClass::Instance { module: None, via: Some(value) },
+            BodyTypeKind::Path(p) => match self.design.path_node(p).segments.last().map(|s| s.resolution) {
+                Some(PomResolution::Declaration(t)) if matches!(self.design.declaration_data(t).kind, DeclarationKind::Module(_)) => CallClass::Instance { module: Some(t), via: Some(value) },
+                Some(PomResolution::Declaration(t)) if self.is_fn_bounded(t) => CallClass::Instance { module: None, via: Some(value) },
                 _ => CallClass::Function,
             },
             _ => CallClass::Function,
@@ -471,11 +471,11 @@ impl<'design> Classifier<'design> {
                 _ => None,
             },
             BodyExpressionKind::Path(_) => match self.path_resolution(expr) {
-                Resolution::Declaration(d) => match &self.design.declaration_data(d).kind {
+                PomResolution::Declaration(d) => match &self.design.declaration_data(d).kind {
                     DeclarationKind::Module(_) => Some(d),
                     DeclarationKind::Binding(_) => self.let_template(d, templates, depth),
                     DeclarationKind::Param(_) | DeclarationKind::Port(_) | DeclarationKind::Const(_) => match self.design.type_resolution(self.design.declared_type(d)?) {
-                        Resolution::Declaration(m) if matches!(self.design.declaration_data(m).kind, DeclarationKind::Module(_)) => Some(m),
+                        PomResolution::Declaration(m) if matches!(self.design.declaration_data(m).kind, DeclarationKind::Module(_)) => Some(m),
                         _ => None,
                     },
                     _ => None,
@@ -483,9 +483,9 @@ impl<'design> Classifier<'design> {
                 _ => None,
             },
             BodyExpressionKind::Call { callee, .. } => match self.path_resolution(*callee) {
-                Resolution::Declaration(f) => match &self.design.declaration_data(f).kind {
+                PomResolution::Declaration(f) => match &self.design.declaration_data(f).kind {
                     DeclarationKind::Fn(data) => match self.design.type_resolution(data.return_type?) {
-                        Resolution::Declaration(m) if matches!(self.design.declaration_data(m).kind, DeclarationKind::Module(_)) => Some(m),
+                        PomResolution::Declaration(m) if matches!(self.design.declaration_data(m).kind, DeclarationKind::Module(_)) => Some(m),
                         _ => None,
                     },
                     _ => None,
@@ -517,9 +517,9 @@ impl<'design> Classifier<'design> {
         if depth > 64 {
             return None;
         }
-        let element_type = |ty: TypeId| match self.design.type_node(ty).kind {
-            TypeKind::Array { element: elem, .. } => match self.design.type_resolution(elem) {
-                Resolution::Declaration(m) if matches!(self.design.declaration_data(m).kind, DeclarationKind::Module(_)) => Some(m),
+        let element_type = |ty: BodyTypeId| match self.design.type_node(ty).kind {
+            BodyTypeKind::Array { element: elem, .. } => match self.design.type_resolution(elem) {
+                PomResolution::Declaration(m) if matches!(self.design.declaration_data(m).kind, DeclarationKind::Module(_)) => Some(m),
                 _ => None,
             },
             _ => None,
@@ -533,7 +533,7 @@ impl<'design> Classifier<'design> {
             }
             BodyExpressionKind::ArrayRepeat { element: elem, .. } => self.template_module(*elem, templates, depth + 1),
             BodyExpressionKind::Path(_) => match self.path_resolution(expr) {
-                Resolution::Declaration(d) => match &self.design.declaration_data(d).kind {
+                PomResolution::Declaration(d) => match &self.design.declaration_data(d).kind {
                     DeclarationKind::Binding(_) => {
                         let parent = self.design.declaration_data(d).parent?;
                         let DeclarationKind::Let(data) = &self.design.declaration_data(parent).kind else { return None };
@@ -565,7 +565,7 @@ impl<'design> Classifier<'design> {
         match &self.design.expression_node(callee).kind {
             BodyExpressionKind::Parenthesized(inner) => self.callee_class(*inner, templates),
             BodyExpressionKind::Path(_) => match self.path_resolution(callee) {
-                Resolution::Declaration(d) => match &self.design.declaration_data(d).kind {
+                PomResolution::Declaration(d) => match &self.design.declaration_data(d).kind {
                     // an `extern "intrinsic"` module (`ddt`, `cross`): the simulator provides its body, so the placement
                     // places no module of the design; its ports name the arguments
                     DeclarationKind::Module(m) if m.is_intrinsic() => (CallClass::Instance { module: None, via: None }, Some(d)),
@@ -590,10 +590,10 @@ impl<'design> Classifier<'design> {
             },
             // `pick(..)(connections)`: a function that returns a module type.
             BodyExpressionKind::Call { callee: inner, .. } => match self.path_resolution(*inner) {
-                Resolution::Declaration(f) => match &self.design.declaration_data(f).kind {
+                PomResolution::Declaration(f) => match &self.design.declaration_data(f).kind {
                     DeclarationKind::Fn(data) => {
                         let module = data.return_type.and_then(|r| match self.design.type_resolution(r) {
-                            Resolution::Declaration(m) if matches!(self.design.declaration_data(m).kind, DeclarationKind::Module(_)) => Some(m),
+                            PomResolution::Declaration(m) if matches!(self.design.declaration_data(m).kind, DeclarationKind::Module(_)) => Some(m),
                             _ => None,
                         });
                         match module {
@@ -623,7 +623,7 @@ impl<'design> Classifier<'design> {
             match &self.design.expression_node(expr).kind {
                 BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Index { expression: inner, .. } => expr = *inner,
                 BodyExpressionKind::Path(_) => {
-                    let Resolution::Declaration(d) = self.path_resolution(expr) else { return None };
+                    let PomResolution::Declaration(d) = self.path_resolution(expr) else { return None };
                     return self.design.nature_of(self.design.declared_type(d)?);
                 }
                 _ => return None,
@@ -642,15 +642,15 @@ impl<'design> Classifier<'design> {
         let [segment] = node.segments.as_slice() else { return None };
         match segment.resolution {
             resolution if self.design.language_items().names_probe_function(resolution) => Some(Probed::Probe(*path, segment.resolution)),
-            Resolution::Unresolved if segment.arguments.is_none() => {
+            PomResolution::Unresolved if segment.arguments.is_none() => {
                 let candidates = access.get(&segment.name.text)?;
                 let nature = first.and_then(|e| self.nature_of_expression(e));
                 let by_nature = nature.and_then(|n| candidates.iter().copied().find(|q| self.design.declaration_data(*q).parent == Some(n)));
                 let res = match (by_nature, nature, candidates.as_slice()) {
-                    (Some(q), _, _) => Resolution::Declaration(q),
+                    (Some(q), _, _) => PomResolution::Declaration(q),
                     (None, Some(_), _) => return Some(Probed::WrongNature(*path)),
-                    (None, None, &[q]) => Resolution::Declaration(q),
-                    _ => Resolution::Deferred(super::super::resolution::DeferReason::AmbiguousAccess),
+                    (None, None, &[q]) => PomResolution::Declaration(q),
+                    _ => PomResolution::Deferred(super::super::resolution::DeferReason::AmbiguousAccess),
                 };
                 Some(Probed::Probe(*path, res))
             }
@@ -662,7 +662,7 @@ impl<'design> Classifier<'design> {
     /// What the named arguments of a call name: an optional parameter (a port or a
     /// function parameter written `Option<..>`) that no earlier argument bound.
     /// Any other name is `E0140` and its slot stays unresolved (§3.2.9).
-    fn named_arguments(&self, owner: DeclarationId, args: &[BodyArgument], from: DeclarationId, out: &mut Classified) -> Vec<(usize, Resolution)> {
+    fn named_arguments(&self, owner: DeclarationId, args: &[BodyArgument], from: DeclarationId, out: &mut Classified) -> Vec<(usize, PomResolution)> {
         let is_module = matches!(self.design.declaration_data(owner).kind, DeclarationKind::Module(_));
         let (what, want): (&str, fn(&DeclarationKind) -> bool) = if is_module { ("port", Self::is_port) } else { ("parameter", Self::is_fn_param) };
         let positional = args.iter().filter(|a| a.name.is_none()).count();
@@ -674,7 +674,7 @@ impl<'design> Classifier<'design> {
             match self.child_named(owner, &name.text, want).filter(|d| self.is_written_option(*d)) {
                 Some(d) if !bound.contains(&d) => {
                     bound.push(d);
-                    links.push((k, Resolution::Declaration(d)));
+                    links.push((k, PomResolution::Declaration(d)));
                 }
                 Some(_) => {
                     let message = format!("the {what} `{}` of `{owner_name}` is already bound", name.text);
@@ -693,12 +693,12 @@ impl<'design> Classifier<'design> {
 
 
     /// What the param block of an instance names: params of the module, each once.
-    fn param_block(&self, module: DeclarationId, params: &[BodyFieldInitializer], from: DeclarationId, out: &mut Classified) -> Vec<(usize, Resolution)> {
+    fn param_block(&self, module: DeclarationId, params: &[BodyFieldInitializer], from: DeclarationId, out: &mut Classified) -> Vec<(usize, PomResolution)> {
         let mut links = Vec::new();
         for (k, f) in params.iter().enumerate() {
             match self.child_named(module, &f.name.text, Self::is_param) {
                 Some(_) if params[..k].iter().any(|e| e.name.text == f.name.text) => out.diagnostics.push(self.repeated_binding("E0320", "param", &f.name, from)),
-                Some(d) => links.push((k, Resolution::Declaration(d))),
+                Some(d) => links.push((k, PomResolution::Declaration(d))),
                 None => out.diagnostics.push(self.missing_binding("E0320", module, "param", &f.name, from)),
             }
         }

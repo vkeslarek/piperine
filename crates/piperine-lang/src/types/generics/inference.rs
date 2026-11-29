@@ -5,10 +5,10 @@
 //! naming it. The call is then typed by the signature with the arguments substituted.
 
 use crate::msl::Span;
-use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, Resolution, TypeKind};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, PomResolution, BodyTypeKind};
 
 use super::GenericsSolver;
-use super::generics::{Bound, GenericParameter, GenericSignature, ParameterKind};
+use super::generics::{GenericBound, GenericParameter, GenericSignature, ParameterKind};
 use crate::types::{ConstTerm, GenericValue, Instantiation, Length, Substitution, CheckedType};
 
 /// What a call of a generic function has learnt about its parameters so far.
@@ -202,13 +202,13 @@ impl GenericsSolver<'_, '_> {
     /// The argument the instantiation records for `parameter`: the closure or the function a call
     /// passes for a parameter bound by `Fn(A) -> R` (D9, §3.8.6), else what the substitution gives.
     fn recorded_argument(&mut self, parameter: &GenericParameter, declared: &[CheckedType], args: &[BodyArgument], substitution: &Substitution) -> Option<GenericValue> {
-        let callable = parameter.bounds.iter().any(|bound| matches!(bound, Bound::Callable { .. }));
+        let callable = parameter.bounds.iter().any(|bound| matches!(bound, GenericBound::Callable { .. }));
         let passed = declared.iter().position(|ty| *ty == CheckedType::Param(parameter.declaration)).and_then(|index| args.get(index));
         if let (true, Some(arg)) = (callable, passed) {
             if let Some(closure) = self.expressions().closure_expression(arg.value) {
                 return Some(GenericValue::Closure(closure));
             }
-            if let Some(Resolution::Declaration(decl)) = self.expressions().callee_resolution(arg.value) {
+            if let Some(PomResolution::Declaration(decl)) = self.expressions().callee_resolution(arg.value) {
                 if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Fn(_)) {
                     return Some(GenericValue::Function(decl));
                 }
@@ -237,7 +237,7 @@ impl GenericsSolver<'_, '_> {
         }
         for (index, node) in nodes.iter().enumerate() {
             // `_` is as if left out (§1.2.12): the connections give the argument, else its default
-            if matches!(node, GenericArgumentNode::Type(ty) if matches!(self.state.design.type_node(*ty).kind, TypeKind::Infer)) {
+            if matches!(node, GenericArgumentNode::Type(ty) if matches!(self.state.design.type_node(*ty).kind, BodyTypeKind::Infer)) {
                 continue;
             }
             let value = self.generic_argument(&signature.parameters()[index], node, file)?;
@@ -390,7 +390,7 @@ impl GenericsSolver<'_, '_> {
         }
         let function_name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let DeclarationKind::Impl(data) = &self.state.design.declaration_data(item).kind else { return (function_name.clone(), format!("{function_name}::<..>")) };
-        let Resolution::Declaration(owner) = self.state.design.type_resolution(data.self_value_type) else { return (function_name.clone(), format!("{function_name}::<..>")) };
+        let PomResolution::Declaration(owner) = self.state.design.type_resolution(data.self_value_type) else { return (function_name.clone(), format!("{function_name}::<..>")) };
         let type_name = self.state.design.declaration_data(owner).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         (format!("{type_name}::{function_name}"), format!("{type_name}::<..>::{function_name}"))
     }

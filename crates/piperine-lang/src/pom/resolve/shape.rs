@@ -4,11 +4,11 @@
 //! rules of a bundle (`E0260`, `E0261`, `E0262`, `E0264`, §7). Runs after classification: a value input is
 //! a port the classifier made one.
 
-use super::super::body::{GenericArgumentNode, GenericArgumentsNode, TypeKind};
-use super::super::decl::{DeclarationKind, Direction, FieldData, FieldsForm};
+use super::super::body::{GenericArgumentNode, GenericArgumentsNode, BodyTypeKind};
+use super::super::decl::{DeclarationKind, Direction, FieldData, DeclaredFieldsForm};
 use super::super::design::Design;
-use super::super::ids::{DeclarationId, FileId, TypeId};
-use super::super::resolution::{NatureKind, PortKind, Resolution};
+use super::super::ids::{DeclarationId, FileId, BodyTypeId};
+use super::super::resolution::{NatureKind, PortKind, PomResolution};
 use crate::msl::{Diagnostic, Span};
 
 /// The structural checks over declarations alone, for one design.
@@ -112,7 +112,7 @@ impl<'design> DeclarationShapeCheck<'design> {
         }
         let message = if !s.is_intrinsic() {
             "a struct accepts the ABI string `\"intrinsic\"` alone"
-        } else if s.form != FieldsForm::Unit {
+        } else if s.form != DeclaredFieldsForm::Unit {
             "an `extern \"intrinsic\"` struct has no fields: the core provides its layout"
         } else {
             return;
@@ -195,16 +195,16 @@ impl<'design> BundleShape<'design> {
     }
 
     /// What `ty` is made of.
-    fn shape_of(&self, ty: TypeId) -> TypeShape {
+    fn shape_of(&self, ty: BodyTypeId) -> TypeShape {
         if self.design.is_carrier_type(ty) {
             return TypeShape::Carrier;
         }
         match self.design.type_resolution(ty) {
-            Resolution::Declaration(d) if matches!(&self.design.declaration_data(d).kind, DeclarationKind::Struct(s) if s.bundle == Some(true)) => TypeShape::Bundle,
-            Resolution::Declaration(d) if self.design.has_unresolved_bound(d) => TypeShape::Unknown,
-            Resolution::Declaration(_) | Resolution::Builtin(_) => TypeShape::Value,
-            Resolution::Unresolved | Resolution::Deferred(_) => match &self.design.type_node(self.design.peel_type(ty)).kind {
-                TypeKind::Tuple(_) => TypeShape::Value,
+            PomResolution::Declaration(d) if matches!(&self.design.declaration_data(d).kind, DeclarationKind::Struct(s) if s.bundle == Some(true)) => TypeShape::Bundle,
+            PomResolution::Declaration(d) if self.design.has_unresolved_bound(d) => TypeShape::Unknown,
+            PomResolution::Declaration(_) | PomResolution::Builtin(_) => TypeShape::Value,
+            PomResolution::Unresolved | PomResolution::Deferred(_) => match &self.design.type_node(self.design.peel_type(ty)).kind {
+                BodyTypeKind::Tuple(_) => TypeShape::Value,
                 _ => TypeShape::Unknown,
             },
         }
@@ -314,11 +314,11 @@ impl<'design> BundleShape<'design> {
 
     /// §7 rule 6: `flip` applies to a bundle type only. A type under arrays that is flipped and is
     /// neither a bundle nor unknown is `E0262` at the `flip` type.
-    fn check_flip(&self, file: FileId, mut ty: TypeId, out: &mut Vec<(FileId, Diagnostic)>) {
-        while let TypeKind::Array { element: elem, .. } = &self.design.type_node(ty).kind {
+    fn check_flip(&self, file: FileId, mut ty: BodyTypeId, out: &mut Vec<(FileId, Diagnostic)>) {
+        while let BodyTypeKind::Array { element: elem, .. } = &self.design.type_node(ty).kind {
             ty = *elem;
         }
-        let TypeKind::Flip(inner) = &self.design.type_node(ty).kind else { return };
+        let BodyTypeKind::Flip(inner) = &self.design.type_node(ty).kind else { return };
         if matches!(self.shape_of(*inner), TypeShape::Bundle | TypeShape::Unknown) {
             return;
         }
@@ -354,15 +354,15 @@ impl<'design> BundleShape<'design> {
 
     /// §7 rule 9: a bundle is no type argument of a nature (`Bit<Stream>`), at any depth of the
     /// declared type.
-    fn check_nature_argument(&self, file: FileId, ty: TypeId, out: &mut Vec<(FileId, Diagnostic)>) {
+    fn check_nature_argument(&self, file: FileId, ty: BodyTypeId, out: &mut Vec<(FileId, Diagnostic)>) {
         let node = self.design.type_node(ty);
         match &node.kind {
-            TypeKind::Array { element: elem, .. } | TypeKind::Flip(elem) => self.check_nature_argument(file, *elem, out),
-            TypeKind::Tuple(items) => items.iter().for_each(|item| self.check_nature_argument(file, *item, out)),
-            TypeKind::Path(path) => {
+            BodyTypeKind::Array { element: elem, .. } | BodyTypeKind::Flip(elem) => self.check_nature_argument(file, *elem, out),
+            BodyTypeKind::Tuple(items) => items.iter().for_each(|item| self.check_nature_argument(file, *item, out)),
+            BodyTypeKind::Path(path) => {
                 let Some(last) = self.design.path_node(*path).segments.last() else { return };
                 let Some(GenericArgumentsNode::Angle { arguments: args, .. }) = &last.arguments else { return };
-                let of_nature = matches!(last.resolution, Resolution::Declaration(d) if matches!(self.design.declaration_data(d).kind, DeclarationKind::Nature(_)));
+                let of_nature = matches!(last.resolution, PomResolution::Declaration(d) if matches!(self.design.declaration_data(d).kind, DeclarationKind::Nature(_)));
                 for arg in args {
                     let GenericArgumentNode::Type(arg) = arg else { continue };
                     if of_nature && self.shape_of(*arg) == TypeShape::Bundle {
@@ -372,7 +372,7 @@ impl<'design> BundleShape<'design> {
                     self.check_nature_argument(file, *arg, out);
                 }
             }
-            TypeKind::FnPointer { .. } | TypeKind::Infer => {}
+            BodyTypeKind::FnPointer { .. } | BodyTypeKind::Infer => {}
         }
     }
 }

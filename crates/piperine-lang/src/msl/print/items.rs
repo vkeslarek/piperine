@@ -1,9 +1,9 @@
 //! The printer of items: types, generics, functions, structs, enums, `use` trees and natures.
 
-use super::{SyntaxChild, Printer, Shape};
+use super::{SyntaxChild, SyntaxPrinter, SyntaxShape};
 use crate::msl::ast::*;
 
-impl Printer<'_> {
+impl SyntaxPrinter<'_> {
     pub(super) fn generic_arguments(&self, g: &GenericArguments) -> String {
         match g {
             GenericArguments::Angle { arguments: args, after_double_colon: turbofish, .. } => {
@@ -54,20 +54,20 @@ impl Printer<'_> {
         format!("<{}>", items.join(", "))
     }
 
-    pub(super) fn value_type(&self, t: &Type) -> String {
+    pub(super) fn value_type(&self, t: &SyntaxType) -> String {
         match &t.kind {
-            TypeKind::Path(p) => self.path(p),
-            TypeKind::Array { element: elem, len } => format!("[{}; {}]", self.value_type(elem), self.expression(len)),
-            TypeKind::Tuple(items) => match items.as_slice() {
+            SyntaxTypeKind::Path(p) => self.path(p),
+            SyntaxTypeKind::Array { element: elem, len } => format!("[{}; {}]", self.value_type(elem), self.expression(len)),
+            SyntaxTypeKind::Tuple(items) => match items.as_slice() {
                 [one] => format!("({},)", self.value_type(one)),
                 _ => format!("({})", items.iter().map(|t| self.value_type(t)).collect::<Vec<_>>().join(", ")),
             },
-            TypeKind::Flip(inner) => format!("flip {}", self.value_type(inner)),
-            TypeKind::FnPointer { params, return_type: ret } => {
+            SyntaxTypeKind::Flip(inner) => format!("flip {}", self.value_type(inner)),
+            SyntaxTypeKind::FnPointer { params, return_type: ret } => {
                 let ret = ret.as_ref().map_or(String::new(), |r| format!(" -> {}", self.value_type(r)));
                 format!("fn({}){ret}", params.iter().map(|t| self.value_type(t)).collect::<Vec<_>>().join(", "))
             }
-            TypeKind::Infer => "_".to_string(),
+            SyntaxTypeKind::Infer => "_".to_string(),
         }
     }
 
@@ -116,10 +116,10 @@ impl Printer<'_> {
                 None => format!("mod {};", m.name.spelled()),
                 Some(items) => {
                     let kids = items.iter().map(|i| SyntaxChild::new(Self::extent(&i.meta, i.span), move || self.item(i))).collect();
-                    let (out, spans) = self.children(kids, "", Shape::Items);
+                    let (out, spans) = self.children(kids, "", SyntaxShape::Items);
                     let blocks: Vec<String> = out.into_iter().map(|(_, t)| t).collect();
                     let mut body = blocks.join("\n\n");
-                    for line in self.hooks.inside(Self::close(brace, &spans), &spans, Shape::Items) {
+                    for line in self.hooks.inside(Self::close(brace, &spans), &spans, SyntaxShape::Items) {
                         body.push_str(&format!("\n{line}"));
                     }
                     if body.is_empty() {
@@ -149,14 +149,14 @@ impl Printer<'_> {
             .params
             .iter()
             .filter_map(|p| match p {
-                FnParam::SelfValue(at) => Some(SyntaxChild::new(at.0, || "self".to_string())),
-                FnParam::Named { name, value_type: t, span } => {
+                SyntaxFnParam::SelfValue(at) => Some(SyntaxChild::new(at.0, || "self".to_string())),
+                SyntaxFnParam::Named { name, value_type: t, span } => {
                     Some(SyntaxChild::new(span.0, move || format!("{}: {}", name.spelled(), self.value_type(t))))
                 }
-                FnParam::Variadic { name, value_type: t, span } => {
+                SyntaxFnParam::Variadic { name, value_type: t, span } => {
                     Some(SyntaxChild::new(span.0, move || format!("..{}: {}", name.spelled(), self.value_type(t))))
                 }
-                FnParam::Error(_) => None,
+                SyntaxFnParam::Error(_) => None,
             })
             .collect();
         s.push_str(&self.list("(", params, ")"));
@@ -194,7 +194,7 @@ impl Printer<'_> {
         self.lines(kids, "", brace)
     }
 
-    pub(super) fn field(&self, f: &Field) -> String {
+    pub(super) fn field(&self, f: &SyntaxField) -> String {
         let init = f.initial_value.as_ref().map_or(String::new(), |init| format!(" = {}", self.expression(init)));
         let body = match &f.name {
             Some(n) => format!("{}: {}{init}", n.spelled(), self.value_type(&f.value_type)),
@@ -220,7 +220,7 @@ impl Printer<'_> {
     }
 
     /// An enum variant, without the `,` the enum adds.
-    pub(super) fn variant(&self, v: &Variant) -> String {
+    pub(super) fn variant(&self, v: &SyntaxVariant) -> String {
         let disc = v.discriminant.as_ref().map_or(String::new(), |d| format!(" = {}", self.expression(d)));
         format!("{}{}{}{disc}", self.meta(&v.meta), v.name.spelled(), self.fields(&v.fields, false, None))
     }
@@ -256,8 +256,8 @@ impl Printer<'_> {
         match k {
             NatureFieldKind::Quantity { which, name, attributes: attrs } => {
                 let w = match which {
-                    Quantity::Potential => "potential",
-                    Quantity::Flow => "flow",
+                    SyntaxQuantity::Potential => "potential",
+                    SyntaxQuantity::Flow => "flow",
                 };
                 let block = if attrs.is_empty() { String::new() } else { format!(" {}", self.field_initializers(attrs)) };
                 format!("{w}: {}{block}", name.spelled())

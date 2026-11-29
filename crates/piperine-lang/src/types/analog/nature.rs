@@ -4,7 +4,7 @@
 //! `E0181`, §5.2.15).
 
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, FileId, GenericParamData, LanguageItem, NatureFieldNode, NatureKind, Resolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, FileId, GenericParamData, LanguageItem, NatureFieldNode, NatureKind, PomResolution};
 
 use crate::types::check::Checker;
 use super::AnalogTyping;
@@ -135,7 +135,7 @@ impl<'checker, 'design> ResolveImpls<'checker, 'design> {
         let DeclarationKind::Impl(data) = &design.declaration_data(decl).kind else { return };
         let (file, span) = (design.declaration_data(decl).file, design.declaration_data(decl).span);
         let Some(nature) = (match design.type_resolution(data.self_value_type) {
-            Resolution::Declaration(target) if matches!(&design.declaration_data(target).kind, DeclarationKind::Nature(nature) if nature.kind == NatureKind::Discrete) => Some(target),
+            PomResolution::Declaration(target) if matches!(&design.declaration_data(target).kind, DeclarationKind::Nature(nature) if nature.kind == NatureKind::Discrete) => Some(target),
             _ => None,
         }) else {
             self.refuse(file, span, "`impl Resolve` is written for a discrete nature (§4 rule 8)");
@@ -168,7 +168,7 @@ impl<'checker, 'design> ResolveImpls<'checker, 'design> {
             NatureFieldNode::Value { value_type: ty, .. } => Some(*ty),
             _ => None,
         })?;
-        if matches!(design.type_resolution(value), Resolution::Declaration(parameter) if matches!(design.declaration_data(parameter).kind, DeclarationKind::GenericParam(_))) {
+        if matches!(design.type_resolution(value), PomResolution::Declaration(parameter) if matches!(design.declaration_data(parameter).kind, DeclarationKind::GenericParam(_))) {
             return None;
         }
         self.checker.expressions().lower_type(value)
@@ -254,7 +254,7 @@ impl AnalogTyping<'_, '_> {
     /// The initial value `init` of the resolved carrier `carrier` is the module's first drive of it, at `(0, 0)`: it
     /// picks the `impl Resolve` its type names like any drive (§5.2.3, §5.2.15).
     pub(in crate::types) fn resolved_initial(&mut self, carrier: DeclarationId, nature: DeclarationId, init: BodyExpressionId) {
-        self.within(crate::types::check::Context::Const, |this| {
+        self.within(crate::types::check::TypeCheckContext::Const, |this| {
             if let Some(picked) = ResolveImpls::new(this).pick(nature, init) {
                 this.state.result.carrier_drive_impls.entry(carrier).or_default().push(picked.implementation);
             }

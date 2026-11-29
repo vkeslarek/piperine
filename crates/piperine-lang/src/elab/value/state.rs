@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use piperine_ir::{ExpressionId as LoweredExpr, Local, IrOrigin, StatementId as LoweredStmt, ValueType};
 
 use crate::elab::consts::Bindings;
-use super::control::LoopFrame;
+use super::control::ValueLoopFrame;
 use super::exits::Divergences;
 use super::returns::{FunctionResult, InlineExit};
 use super::types::TypeArena;
@@ -59,7 +59,7 @@ pub(in crate::elab) struct ValueScope {
     /// what it holds (`selectors.rs`).
     pub(in crate::elab) local_initializers: BTreeMap<u32, LoweredExpr>,
     /// The loops the code being lowered sits in, innermost last (`control.rs`).
-    pub(in crate::elab) loops: Vec<LoopFrame>,
+    pub(in crate::elab) loops: Vec<ValueLoopFrame>,
     /// What a `return` of the function being lowered gives (`returns.rs`); `None` outside a function
     /// whose body returns early.
     pub(in crate::elab) result: Option<FunctionResult>,

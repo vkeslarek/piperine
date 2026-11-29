@@ -1,7 +1,7 @@
 //! Read-only questions of the design the lowerings of every concern ask: the expressions of a body, the lets a condition reads, what a frame binds and what a generation made.
 
 use crate::elab::consts::{Bindings};
-use crate::pom::{self, BlockNode, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, GenerationData, BodyPatternKind, Resolution, BodyStatementKind};
+use crate::pom::{self, BlockNode, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, GenerationData, BodyPatternKind, PomResolution, BodyStatementKind};
 use crate::types::{Callee};
 use super::Elaboration;
 
@@ -57,7 +57,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         let node = self.state.design.expression_node(expr);
         match &node.kind {
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(Resolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, crate::pom::DeclarationKind::Binding(_)) => vec![decl],
+                Some(PomResolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, crate::pom::DeclarationKind::Binding(_)) => vec![decl],
                 _ => Vec::new(),
             },
             kind => crate::pom::BodyWalk::new(self.state.design).expression_children(kind).into_iter().flat_map(|child| self.read_bindings(child)).collect(),
@@ -79,13 +79,13 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// or `std`'s `flow` and `potential`; `None` for anything else.
     pub(in crate::elab) fn quantity_role(&self, callee: BodyExpressionId) -> Option<pom::QuantityRole> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return None };
-        match self.state.design.path_node(*path).segments.last().map_or(Resolution::Unresolved, |s| s.resolution) {
-            Resolution::Declaration(q) => match &self.state.design.declaration_data(q).kind {
+        match self.state.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution) {
+            PomResolution::Declaration(q) => match &self.state.design.declaration_data(q).kind {
                 DeclarationKind::Quantity(data) => Some(data.role),
-                _ => self.state.design.language_items().probe_role(Resolution::Declaration(q)),
+                _ => self.state.design.language_items().probe_role(PomResolution::Declaration(q)),
             },
             // an access the resolver left ambiguous takes the role the checker read from the node (`v(y)`, `let y = x;`)
-            Resolution::Deferred(_) => self.state.types.access_role(callee),
+            PomResolution::Deferred(_) => self.state.types.access_role(callee),
             _ => None,
         }
     }
@@ -237,12 +237,12 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// Whether `param` is declared with a module type, or with a type parameter bounded by `Fn(..)`: its value is a template.
     pub(in crate::elab) fn is_module_param(&self, param: DeclarationId) -> bool {
         self.template_array_length(param).is_none()
-            && matches!(&self.state.design.declaration_data(param).kind, DeclarationKind::Param(p) if matches!(self.state.design.type_resolution(p.value_type), Resolution::Declaration(m) if matches!(self.state.design.declaration_data(m).kind, DeclarationKind::Module(_)) || crate::types::GenericSignature::is_callable(self.state.design, m)))
+            && matches!(&self.state.design.declaration_data(param).kind, DeclarationKind::Param(p) if matches!(self.state.design.type_resolution(p.value_type), PomResolution::Declaration(m) if matches!(self.state.design.declaration_data(m).kind, DeclarationKind::Module(_)) || crate::types::GenericSignature::is_callable(self.state.design, m)))
     }
 
     /// Whether `decl` is a port of a value type: a value input.
     pub(in crate::elab) fn is_value_input(&self, decl: DeclarationId) -> bool {
-        crate::elab::structure::structural::ParamReads::new(self.state.design, self.state.types).is_value_input(decl)
+        crate::elab::structure::structural::StructuralParamReads::new(self.state.design, self.state.types).is_value_input(decl)
     }
 
     /// The length of the array of templates `param` is declared as, `None` for a param of any other type.

@@ -35,14 +35,14 @@ pub(in crate::elab) enum ConcreteValue {
 /// A generic function and the concrete argument of each of its parameters: what one IR function is
 /// made for (§3.8.10).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub(in crate::elab) struct Instance {
+pub(in crate::elab) struct FunctionInstance {
     /// The generic function.
     pub(in crate::elab) item: DeclarationId,
     /// The arguments, in the order of its parameters.
     pub(in crate::elab) arguments: Vec<ConcreteValue>,
 }
 
-impl Instance {
+impl FunctionInstance {
     /// The name of the instance in the turbofish spelling, `clamp::<u8>` (D8).
     pub(in crate::elab) fn name(&self, elaboration: &Elaboration<'_, '_>) -> String {
         let item = elaboration.impl_qualified_name(self.item);
@@ -73,14 +73,14 @@ impl Instance {
 impl FunctionLowering<'_, '_, '_> {
     /// The instance the call `call` makes, from the instantiation the checker recorded folded under the
     /// substitution of the instance being lowered, with its obligations discharged. `None` after a diagnostic.
-    pub(in crate::elab) fn concrete_instance(&mut self, call: BodyExpressionId) -> Option<Instance> {
+    pub(in crate::elab) fn concrete_instance(&mut self, call: BodyExpressionId) -> Option<FunctionInstance> {
         let recorded = self.state.types.instantiation(call)?.clone();
         let (file, span) = (self.state.design.declaration_data(self.state.design.expression_node(call).owner).file, self.state.design.expression_node(call).span);
         let mut arguments = Vec::new();
         for value in &recorded.arguments {
             arguments.push(self.fold_argument(value, file, span)?);
         }
-        let instance = Instance { item: recorded.item, arguments };
+        let instance = FunctionInstance { item: recorded.item, arguments };
         let bindings = self.instance_bindings(&instance);
         self.discharge(&instance, &bindings)?;
         Some(instance)
@@ -164,7 +164,7 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// The integer const arguments of `instance` by parameter, and the level count of each type argument: what an array
     /// length folds over.
-    fn instance_values(&self, instance: &Instance) -> BTreeMap<DeclarationId, u128> {
+    fn instance_values(&self, instance: &FunctionInstance) -> BTreeMap<DeclarationId, u128> {
         let signature = GenericSignature::of(self.state.design, instance.item);
         signature
             .parameters()
@@ -180,7 +180,7 @@ impl FunctionLowering<'_, '_, '_> {
     }
 
     /// The const parameters of `instance`'s function bound to its const arguments.
-    pub(in crate::elab) fn instance_bindings(&self, instance: &Instance) -> Bindings {
+    pub(in crate::elab) fn instance_bindings(&self, instance: &FunctionInstance) -> Bindings {
         let mut bindings = Bindings::new();
         let signature = GenericSignature::of(self.state.design, instance.item);
         for (parameter, argument) in signature.parameters().iter().zip(&instance.arguments) {
@@ -198,7 +198,7 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// Discharges what the definition of `instance`'s function deferred (Q1 (c)): the `where`, the pairs of
     /// array lengths and the const expressions, for these arguments. `None` after a diagnostic.
-    pub(in crate::elab) fn discharge(&mut self, instance: &Instance, bindings: &Bindings) -> Option<()> {
+    pub(in crate::elab) fn discharge(&mut self, instance: &FunctionInstance, bindings: &Bindings) -> Option<()> {
         // the `where` reads the instance's own type arguments (`A::WIDTH == B::WIDTH`)
         let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(instance.item, &instance.arguments));
         let discharged = self.discharge_under_substitution(instance, bindings);
@@ -207,7 +207,7 @@ impl FunctionLowering<'_, '_, '_> {
     }
 
     /// [`Elaboration::discharge`] with the substitution of `instance` set.
-    fn discharge_under_substitution(&mut self, instance: &Instance, bindings: &Bindings) -> Option<()> {
+    fn discharge_under_substitution(&mut self, instance: &FunctionInstance, bindings: &Bindings) -> Option<()> {
         let name = instance.name(self);
         let values = self.instance_values(instance);
         let mut holds = true;
@@ -248,7 +248,7 @@ impl FunctionLowering<'_, '_, '_> {
     }
 
     /// The number of elements `length` stands for when the const parameters have `values`, `None` when it does not fold.
-    fn fold_length(&mut self, instance: &Instance, length: &Length, values: &BTreeMap<DeclarationId, u128>) -> Option<i128> {
+    fn fold_length(&mut self, instance: &FunctionInstance, length: &Length, values: &BTreeMap<DeclarationId, u128>) -> Option<i128> {
         match length {
             Length::Fixed(count) => Some(i128::from(*count)),
             Length::Generic(ConstTerm::Value(count)) => Some(*count),

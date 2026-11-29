@@ -4,7 +4,7 @@ use piperine_ir::{TypeConstant};
 use crate::elab::value::compound::EnumLayout;
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
 use crate::refusal::forms::{ConstantForm};
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, LanguageItem, PatternId, BodyPatternKind, Resolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, LanguageItem, PatternId, BodyPatternKind, PomResolution};
 
 impl ConstEval<'_, '_> {
     /// Whether `value` matches the pattern `pat` of a composite form (a tuple, a tuple struct, a
@@ -27,7 +27,7 @@ impl ConstEval<'_, '_> {
                 let fields = fields.clone();
                 Some(self.matches_owner(owner, value, at, bindings, |this, parts| {
                     for field in &fields {
-                        let Resolution::Declaration(decl) = field.resolution else { return Err(ConstFault::refused(at, ConstantForm::FieldPatternThatNamesNoField)) };
+                        let PomResolution::Declaration(decl) = field.resolution else { return Err(ConstFault::refused(at, ConstantForm::FieldPatternThatNamesNoField)) };
                         let layout = this.pattern_layout(owner);
                         let Some(position) = layout.iter().position(|f| *f == decl) else { return Err(ConstFault::refused(at, ConstantForm::FieldStructDoesNotHave)) };
                         let part = parts[position];
@@ -56,8 +56,8 @@ impl ConstEval<'_, '_> {
                 }
                 None
             }
-            BodyPatternKind::Identifier { resolution: Resolution::Declaration(decl), .. } if matches!(self.design.declaration_data(*decl).kind, DeclarationKind::Variant(_)) && self.enum_has_fields(*decl) => Some(self.matches_owner(Some(*decl), value, at, bindings, |_, _| Ok(true))),
-            BodyPatternKind::Identifier { resolution: Resolution::Declaration(decl), .. } if matches!(self.design.declaration_data(*decl).kind, DeclarationKind::Struct(_)) => Some(self.matches_owner(Some(*decl), value, at, bindings, |_, _| Ok(true))),
+            BodyPatternKind::Identifier { resolution: PomResolution::Declaration(decl), .. } if matches!(self.design.declaration_data(*decl).kind, DeclarationKind::Variant(_)) && self.enum_has_fields(*decl) => Some(self.matches_owner(Some(*decl), value, at, bindings, |_, _| Ok(true))),
+            BodyPatternKind::Identifier { resolution: PomResolution::Declaration(decl), .. } if matches!(self.design.declaration_data(*decl).kind, DeclarationKind::Struct(_)) => Some(self.matches_owner(Some(*decl), value, at, bindings, |_, _| Ok(true))),
             _ => None,
         }
     }
@@ -65,7 +65,7 @@ impl ConstEval<'_, '_> {
     /// The struct or variant a pattern path names.
     pub(super) fn pattern_owner(&self, path: crate::pom::PathId) -> Option<DeclarationId> {
         match self.design.path_node(path).segments.last().map(|s| s.resolution) {
-            Some(Resolution::Declaration(d)) if matches!(self.design.declaration_data(d).kind, DeclarationKind::Struct(_) | DeclarationKind::Variant(_)) => Some(d),
+            Some(PomResolution::Declaration(d)) if matches!(self.design.declaration_data(d).kind, DeclarationKind::Struct(_) | DeclarationKind::Variant(_)) => Some(d),
             _ => None,
         }
     }

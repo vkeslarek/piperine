@@ -4,16 +4,16 @@
 use super::AnalogLowering;
 use piperine_ir::{ValueAnalysisKind, Branch, BranchKind, ValueEnvironment, Expression, ExpressionId as LoweredExpr, IrOrigin, AnalogSite, StatementId as LoweredStmt, Terminal, ValueType};
 
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::refusal::forms::AnalogForm;
 use crate::types::Callee;
-use crate::pom::{BehaviorKind, BuiltinKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, Resolution, BodyStatementKind};
+use crate::pom::{BehaviorKind, BuiltinKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementKind};
 
 impl AnalogLowering<'_, '_, '_> {
     /// The statements of the `analog` block bound to `module`, in source order; `None` when it
     /// has none. Every `analog` block of the module is lowered in source order into the one body
     /// (§10 rule 7); each binding is its own local, so two blocks keep their names apart.
-    pub(in crate::elab) fn lower_analog(&mut self, scope: &mut Scope, module: DeclarationId) -> Option<Vec<LoweredStmt>> {
+    pub(in crate::elab) fn lower_analog(&mut self, scope: &mut ElaboratorScope, module: DeclarationId) -> Option<Vec<LoweredStmt>> {
         let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return None };
         let blocks = data.behaviors.clone();
         let mut stmts = None;
@@ -46,15 +46,15 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// A potential probe `v(a)` or `v(a, b)`: a `Probe` over the terminals of its nodes (one
     /// node is a probe against ground).
-    pub(in crate::elab) fn lower_probe(&mut self, scope: &mut Scope, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn lower_probe(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let node = self.state.design.expression_node(expr).clone();
         let BodyExpressionKind::Call { callee, arguments: args, .. } = &node.kind else { return None };
         // The type checker lets a module read the flow of a branch it drives with a potential.
         let flow = match &self.state.design.expression_node(*callee).kind {
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(Resolution::Declaration(q)) => match &self.state.design.declaration_data(q).kind {
+                Some(PomResolution::Declaration(q)) => match &self.state.design.declaration_data(q).kind {
                     DeclarationKind::Quantity(data) => data.role == crate::pom::QuantityRole::Flow,
-                    _ => self.state.design.language_items().probe_role(Resolution::Declaration(q)) == Some(crate::pom::QuantityRole::Flow),
+                    _ => self.state.design.language_items().probe_role(PomResolution::Declaration(q)) == Some(crate::pom::QuantityRole::Flow),
                 },
                 _ => false,
             },
@@ -82,7 +82,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// contribution (amendment A5), negated when the read names the branch the other way round.
     /// A branch with no potential contribution is `P0001` (a flow branch has no flow read yet), except in
     /// a value that is differentiated, where it is a leaf (`flow_leaf_branch`).
-    fn lower_flow_read(&mut self, scope: &mut Scope, expr: BodyExpressionId, plus: Terminal, minus: Terminal, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_flow_read(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, plus: Terminal, minus: Terminal, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         let (branch, reversed) = match self.potential_branch(scope, plus, minus) {
             Some(found) => found,
@@ -103,7 +103,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// leaf of its derivative though the module gives the branch no potential contribution: the branch a flow
     /// contribution made, or a flow branch the read makes. The derivative of the leaf against itself is 1 (§14.2.3),
     /// and the leaf is recorded in `flow_leaves`, since the value of such a flow is not read anywhere yet.
-    pub(super) fn flow_leaf_branch(&mut self, scope: &mut Scope, plus: Terminal, minus: Terminal) -> (u32, bool) {
+    pub(super) fn flow_leaf_branch(&mut self, scope: &mut ElaboratorScope, plus: Terminal, minus: Terminal) -> (u32, bool) {
         let existing = scope.analog.branches.iter().position(|b| (b.plus, b.minus) == (plus, minus) || (b.plus, b.minus) == (minus, plus));
         let (branch, reversed) = match existing {
             Some(at) => (at as u32, scope.analog.branches[at].plus != plus),
@@ -120,7 +120,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// round. A branch is numbered at its first contribution; a flow read written before that
     /// contribution numbers it from the potential contribution the module's `analog` block
     /// writes, wherever it sits in it (under an `if`, in a nested block).
-    pub(super) fn potential_branch(&mut self, scope: &mut Scope, plus: Terminal, minus: Terminal) -> Option<(u32, bool)> {
+    pub(super) fn potential_branch(&mut self, scope: &mut ElaboratorScope, plus: Terminal, minus: Terminal) -> Option<(u32, bool)> {
         let same = |b: &Branch| (b.plus, b.minus) == (plus, minus) || (b.plus, b.minus) == (minus, plus);
         let existing = scope.analog.branches.iter().position(same);
         if let Some(at) = existing
@@ -140,7 +140,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The ends, as the module's `analog` block writes them, of a potential contribution to the
     /// branch between `plus` and `minus`; `None` when the block has none.
-    fn written_potential(&mut self, scope: &Scope, plus: Terminal, minus: Terminal) -> Option<(Terminal, Terminal)> {
+    fn written_potential(&mut self, scope: &ElaboratorScope, plus: Terminal, minus: Terminal) -> Option<(Terminal, Terminal)> {
         let module = self.state.structure.frames.get(scope.values.frame)?.module;
         let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return None };
         for block in data.behaviors.clone() {
@@ -172,7 +172,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// A placement of a core module of `std::core::structure` read as a value: a `limit`, a `ddt`, a `delay` or a `noise`
     /// site. Its arguments are read in the order of its ports, as the checker bound them (§3.2). A site is numbered when it
     /// is met, so numbering follows the source.
-    pub(in crate::elab) fn lower_core_module(&mut self, scope: &mut Scope, expr: BodyExpressionId, item: LanguageItem, written: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn lower_core_module(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, item: LanguageItem, written: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         let args: Vec<BodyExpressionId> = match self.state.types.binding(expr) {
             Some(slots) => slots.iter().map_while(|slot| *slot).collect(),
@@ -198,7 +198,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// A call of a core function of `std/core.msl` (§14): an environment read, an `ac_stim` site, a `ddx` or a
     /// `simparam`.
-    pub(in crate::elab) fn lower_core_function(&mut self, scope: &mut Scope, expr: BodyExpressionId, item: LanguageItem, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn lower_core_function(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, item: LanguageItem, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         match item {
             LanguageItem::Temperature => Some(self.lower_temperature(origin)),
@@ -247,7 +247,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// and its `x` and `seed` are lowered standalone too (§14.7.4, §14 rule 9): the solver's `limit`
     /// function evaluates them whatever control flow surrounds the call. In a closure it is `E0350`
     /// from the type checker (§8.3.4); in any other nested form (an `Option` method) it is `P0001`.
-    fn lower_limit(&mut self, scope: &mut Scope, expr: BodyExpressionId, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_limit(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         if !self.core_site_allowed(scope, span, "limit") {
             return None;
@@ -298,7 +298,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// An `ac_stim` read as a value. Under a condition its magnitude and phase are lowered
     /// standalone; it needs no enable, since a term in an arm not taken does not read the stimulus
     /// (AS-06 AC 4).
-    fn lower_stimulus(&mut self, scope: &mut Scope, expr: BodyExpressionId, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_stimulus(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         if !self.core_site_allowed(scope, span, "ac_stim") {
             return None;
@@ -334,7 +334,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// Whether a `limit` or `ac_stim` may stand where `scope` is: not inside an `Option` method
     /// (`P0001`; a closure is `E0350` from the type checker before this runs).
-    fn core_site_allowed(&mut self, scope: &Scope, span: crate::msl::Span, name: &str) -> bool {
+    fn core_site_allowed(&mut self, scope: &ElaboratorScope, span: crate::msl::Span, name: &str) -> bool {
         if scope.analog.nesting > 0 {
             self.refuse_with(scope.values.file, span, AnalogForm::InsideOptionMethod, [name.to_string()]);
             return false;
@@ -345,7 +345,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// When `expr`, a statement of a block, is `bound_step(dt)` (§14.10): a `BoundStep` appended
     /// to `out`, and `Some(false)` after a diagnostic (a `bound_step` under an `if`, a `match` or
     /// in a nested block is not lowered). `None` for any other expression.
-    pub(in crate::elab) fn lower_bound_step(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, expr: BodyExpressionId) -> Option<bool> {
+    pub(in crate::elab) fn lower_bound_step(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, expr: BodyExpressionId) -> Option<bool> {
         let expr = self.peel_parentheses(expr);
         let node = self.state.design.expression_node(expr).clone();
         let BodyExpressionKind::Call { arguments: args, .. } = &node.kind else { return None };
@@ -381,7 +381,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// A node argument: a port or signal of the body, or ground; parentheses around it name the same node (`v((x))`).
-    pub(in crate::elab) fn lower_terminal(&mut self, scope: &Scope, arg: BodyExpressionId) -> Option<Terminal> {
+    pub(in crate::elab) fn lower_terminal(&mut self, scope: &ElaboratorScope, arg: BodyExpressionId) -> Option<Terminal> {
         let arg = self.peel_parentheses(arg);
         // `if k > 0.5 { x } else { p }`: the node the choice folds to at elaboration (`node_choice.rs`)
         if let Some(chosen) = self.chosen_node(scope, arg) {
@@ -410,11 +410,11 @@ impl AnalogLowering<'_, '_, '_> {
             self.refuse(file, node.span, AnalogForm::NodeArgumentThatIsNotName);
             return None;
         };
-        match self.state.design.path_node(*path).segments.last().map_or(Resolution::Unresolved, |s| s.resolution) {
+        match self.state.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution) {
             // a handle is the node the caller passed (`handles.rs`)
-            Resolution::Declaration(decl) if let Some(bound) = scope.digital.handles.get(&decl).copied() => self.lower_terminal(scope, bound),
+            PomResolution::Declaration(decl) if let Some(bound) = scope.digital.handles.get(&decl).copied() => self.lower_terminal(scope, bound),
             // a node declared in generation: the iteration's element, or the arm was not elaborated (`generation.rs`)
-            Resolution::Declaration(decl) if self.state.structure.generated.of(decl).is_some_and(|iterations| iterations.is_empty() || self.state.types.node_array(decl).is_some()) && matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Signal(_)) => {
+            PomResolution::Declaration(decl) if self.state.structure.generated.of(decl).is_some_and(|iterations| iterations.is_empty() || self.state.types.node_array(decl).is_some()) && matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Signal(_)) => {
                 if self.state.structure.generated.of(decl).is_some_and(Vec::is_empty) {
                     self.structure().refer_outside_generation(file, node.span, decl, None);
                     return None;
@@ -424,14 +424,14 @@ impl AnalogLowering<'_, '_, '_> {
                     None
                 })
             }
-            Resolution::Declaration(decl) => match self.structure().frame_node(scope.values.frame, decl) {
+            PomResolution::Declaration(decl) => match self.structure().frame_node(scope.values.frame, decl) {
                 Some(terminal) => Some(terminal),
                 None => {
                     self.refuse(file, node.span, AnalogForm::NameThatIsNotNodeOfThis);
                     None
                 }
             },
-            Resolution::Builtin(builtin) if builtin.info().kind == BuiltinKind::Node => Some(Terminal::Ground),
+            PomResolution::Builtin(builtin) if builtin.info().kind == BuiltinKind::Node => Some(Terminal::Ground),
             _ => {
                 self.refuse(file, node.span, AnalogForm::NodeArgumentThatIsNotNode);
                 None

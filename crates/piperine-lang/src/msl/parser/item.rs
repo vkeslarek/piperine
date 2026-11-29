@@ -8,17 +8,17 @@ pub(crate) struct ItemGrammar;
 
 impl ItemGrammar {
     /// Doc comments and attributes in front of a declaration.
-    pub(crate) fn meta<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, Meta> {
+    pub(crate) fn meta<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, SyntaxMeta> {
         /// One entry in front of a declaration.
         #[derive(Clone)]
         enum One {
-            Doc(Doc),
+            Doc(SyntaxDoc),
             Attribute(SyntaxAttribute),
             /// An inner attribute `#![..]`: removed, reported, dropped.
             Inner,
         }
         let doc = select! { Token::DocOuter(text) => (text, false), Token::DocOuterBlock(text) => (text, true) }
-            .map_with(|(text, block), e| One::Doc(Doc { text, block, span: Location(e.span()) }));
+            .map_with(|(text, block), e| One::Doc(SyntaxDoc { text, block, span: Location(e.span()) }));
 
         let arg = choice((
             TokenInput::literal().map(AttributeArgument::Literal),
@@ -53,7 +53,7 @@ impl ItemGrammar {
             .repeated()
             .collect::<Vec<_>>()
             .map(|all| {
-                let mut m = Meta::default();
+                let mut m = SyntaxMeta::default();
                 for one in all {
                     match one {
                         One::Doc(d) => m.docs.push(d),
@@ -121,7 +121,7 @@ impl ItemGrammar {
                     help: Some("write `self`: a method takes `self` and returns what it changed".into()),
                 },
             ));
-            FnParam::SelfValue(Location(e.span()))
+            SyntaxFnParam::SelfValue(Location(e.span()))
         });
         // `mut x: T`: the marker is a reserved word (`E0903`), the parameter is read as a plain one.
         let marked_param = choice((TokenInput::keyword(Keyword::Mut).to(Keyword::Mut), TokenInput::keyword(Keyword::Ref).to(Keyword::Ref)))
@@ -131,7 +131,7 @@ impl ItemGrammar {
             .then(h.value_type.clone())
             .validate(|(((word, at), name), ty), e, emitter| {
                 emitter.emit(ReservedMarker::report(word, at));
-                FnParam::Named { name, value_type: ty, span: Location(e.span()) }
+                SyntaxFnParam::Named { name, value_type: ty, span: Location(e.span()) }
             });
         // `(a, b): T`: a parameter is a plain name.
         let pattern_param = any()
@@ -144,10 +144,10 @@ impl ItemGrammar {
             .then_ignore(h.value_type.clone())
             .validate(|_, e, emitter| {
                 emitter.emit(ParseDiagnostics::removed("pattern parameters", e.span()));
-                FnParam::Error(Location(e.span()))
+                SyntaxFnParam::Error(Location(e.span()))
             });
         let param = ItemGrammar::rejected_meta(h).ignore_then(TokenInput::first_of(vec![
-            TokenInput::keyword(Keyword::SelfLower).map_with(|_, e| FnParam::SelfValue(Location(e.span()))).boxed(),
+            TokenInput::keyword(Keyword::SelfLower).map_with(|_, e| SyntaxFnParam::SelfValue(Location(e.span()))).boxed(),
             ref_receiver.boxed(),
             TokenInput::identifier()
                 .then_ignore(TokenInput::punctuation(Punctuation::Colon))
@@ -157,7 +157,7 @@ impl ItemGrammar {
                     if let Some(span) = default {
                         emitter.emit(signature_error(span, "a default value"));
                     }
-                    FnParam::Named { name, value_type: ty, span: Location(e.span()) }
+                    SyntaxFnParam::Named { name, value_type: ty, span: Location(e.span()) }
                 })
                 .boxed(),
             marked_param.boxed(),
@@ -165,12 +165,12 @@ impl ItemGrammar {
                 .ignore_then(TokenInput::identifier())
                 .then_ignore(TokenInput::punctuation(Punctuation::Colon))
                 .then(h.value_type.clone())
-                .map_with(|(name, ty), e| FnParam::Variadic { name, value_type: ty, span: Location(e.span()) })
+                .map_with(|(name, ty), e| SyntaxFnParam::Variadic { name, value_type: ty, span: Location(e.span()) })
                 .boxed(),
             TokenInput::punctuation(Punctuation::DotDotDot)
                 .validate(move |_, e, emitter| {
                     emitter.emit(signature_error(e.span(), "a variadic parameter"));
-                    FnParam::Error(Location(e.span()))
+                    SyntaxFnParam::Error(Location(e.span()))
                 })
                 .boxed(),
             pattern_param.boxed(),
@@ -288,7 +288,7 @@ impl ItemGrammar {
             .then_ignore(TokenInput::punctuation(Punctuation::Colon))
             .then(h.value_type.clone())
             .then(TokenInput::punctuation(Punctuation::Eq).ignore_then(h.expression.clone()).or_not())
-            .map_with(|(((((meta, public), dir), name), ty), init), e| Field {
+            .map_with(|(((((meta, public), dir), name), ty), init), e| SyntaxField {
                 meta,
                 public: public.is_some(),
                 directory: dir,
@@ -306,7 +306,7 @@ impl ItemGrammar {
         let tuple_field = ItemGrammar::meta(h)
             .then(TokenInput::visibility().or_not())
             .then(h.value_type.clone())
-            .map_with(|((meta, public), ty), e| Field {
+            .map_with(|((meta, public), ty), e| SyntaxField {
                 meta,
                 public: public.is_some(),
                 directory: None,
@@ -375,7 +375,7 @@ impl ItemGrammar {
             .then(TokenInput::identifier())
             .then(ItemGrammar::fields(h, false))
             .then(TokenInput::punctuation(Punctuation::Eq).ignore_then(h.expression.clone()).or_not())
-            .map_with(|(((meta, name), fields), discriminant), e| Variant {
+            .map_with(|(((meta, name), fields), discriminant), e| SyntaxVariant {
                 meta,
                 name,
                 fields,
@@ -404,7 +404,7 @@ impl ItemGrammar {
             .try_map(|(((generics, first), second), items), span| match second {
                 None => Ok(ItemKind::Impl(ImplBlock { generics, trait_: None, self_value_type: first, items })),
                 Some(self_ty) => match first.kind {
-                    TypeKind::Path(trait_) => {
+                    SyntaxTypeKind::Path(trait_) => {
                         Ok(ItemKind::Impl(ImplBlock { generics, trait_: Some(trait_), self_value_type: self_ty, items }))
                     }
                     _ => Err(Rich::custom(
@@ -545,6 +545,6 @@ impl ItemGrammar {
             })
             .labelled("item")
             .boxed();
-        Recovery::recover(item, true, |span| Item { meta: Meta::default(), public: false, kind: ItemKind::Error, span: Location(span) })
+        Recovery::recover(item, true, |span| Item { meta: SyntaxMeta::default(), public: false, kind: ItemKind::Error, span: Location(span) })
     }
 }

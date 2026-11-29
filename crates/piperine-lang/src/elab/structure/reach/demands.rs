@@ -22,7 +22,7 @@ use piperine_ir::TypeConstant;
 use crate::refusal::forms::ValueForm;
 use crate::elab::consts::Bindings;
 use crate::elab::structure::generation::Iteration;
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind};
 
 /// One hop of a read through children of children: the body of `module` reaches the item at the end of `path` below its child
@@ -135,7 +135,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The item `item` of `concrete` as a parent may read it: `E0343` after the diagnostic of an item that is missing or not `pub`.
-    pub(in crate::elab) fn visible_item_of(&mut self, scope: &Scope, concrete: DeclarationId, item: &str, span: crate::msl::Span) -> Option<DeclarationId> {
+    pub(in crate::elab) fn visible_item_of(&mut self, scope: &ElaboratorScope, concrete: DeclarationId, item: &str, span: crate::msl::Span) -> Option<DeclarationId> {
         let module_name = self.state.design.declaration_data(concrete).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let Some(decl) = self.item_named(concrete, item) else {
             self.report(scope.values.file, crate::msl::Diagnostic::new("E0343", format!("no item `{item}` in module `{module_name}`"), span, "no such item"));
@@ -218,7 +218,7 @@ impl StructureLowering<'_, '_, '_> {
     pub(in crate::elab) fn frame_of_iteration(&mut self, parent: usize, binding: DeclarationId, iteration: Option<&Iteration>, span: crate::msl::Span) -> Option<usize> {
         let call = self.peel_parentheses(self.body_let_value(binding)?);
         let file = self.state.design.declaration_data(self.state.design.expression_node(call).owner).file;
-        let mut within = Scope::new(file);
+        let mut within = ElaboratorScope::new(file);
         within.values.frame = parent;
         within.values.keys = self.frame_bindings(parent);
         if let Some(iteration) = iteration {
@@ -232,7 +232,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// Gives the body of `module`, being lowered, the reached node of every demand its variant meets, right after its own nodes.
-    pub(in crate::elab) fn lower_nested_demands(&mut self, scope: &Scope, module: DeclarationId) {
+    pub(in crate::elab) fn lower_nested_demands(&mut self, scope: &ElaboratorScope, module: DeclarationId) {
         for entry in self.demand_entries(0, module).into_iter().filter(|entry| entry.kind == ReachedKind::Node) {
             let slot = self.state.digital.structure.nodes.len() as u32;
             let made = self.frame_node(entry.frame, entry.item);
@@ -244,7 +244,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// Gives the body of `module`, being lowered, the reached carrier of every demand its variant meets, right after its own carriers.
-    pub(in crate::elab) fn lower_nested_carrier_demands(&mut self, scope: &Scope, module: DeclarationId) {
+    pub(in crate::elab) fn lower_nested_carrier_demands(&mut self, scope: &ElaboratorScope, module: DeclarationId) {
         for entry in self.demand_entries(0, module).into_iter().filter(|entry| entry.kind == ReachedKind::Carrier) {
             let slot = self.state.digital.structure.carriers.len() as u32;
             let made = self.frame_carrier(entry.frame, entry.item);
@@ -304,7 +304,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The ordinals the index expressions `indexes` fold to in the scope: `None` after a diagnostic.
-    pub(in crate::elab) fn fold_ordinals(&mut self, scope: &Scope, indexes: &[BodyExpressionId]) -> Option<Vec<u64>> {
+    pub(in crate::elab) fn fold_ordinals(&mut self, scope: &ElaboratorScope, indexes: &[BodyExpressionId]) -> Option<Vec<u64>> {
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         let mut ordinals = Vec::new();
         for index in indexes {

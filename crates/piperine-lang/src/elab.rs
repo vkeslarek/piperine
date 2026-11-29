@@ -27,8 +27,8 @@ mod elaborator;
 
 
 
-pub use consts::{Bindings, CompositeKind, ConstEval, ConstFault, ConstTree, Exit};
+pub use consts::{Bindings, CompositeKind, ConstEval, ConstFault, ConstTree, FaultExit};
 pub use {value::files::{FileFault, IncludedFiles}, value::tables::{HexText, TableFault, TableText}};
 pub use elaborator::{Elaborator, RunStatistics};
 pub use analog::host_sources::HostSourceParam;
-pub use {structure::override_text::LiteralText, structure::structural::Overrides};
+pub use {structure::override_text::LiteralText, structure::structural::StructuralOverrides};

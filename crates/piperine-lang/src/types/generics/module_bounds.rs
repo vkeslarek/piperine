@@ -3,7 +3,7 @@
 //! that does not is `E0360` naming the first port that differs.
 
 use crate::msl::Span;
-use crate::pom::{BundleView, DeclarationId, DeclarationKind, FileId, TypeId};
+use crate::pom::{BundleView, DeclarationId, DeclarationKind, FileId, BodyTypeId};
 
 use super::GenericsSolver;
 use crate::types::{Nominal, Substitution, CheckedType};
@@ -18,7 +18,7 @@ impl GenericsSolver<'_, '_> {
     /// The first port of `module` that differs from the inputs `inputs` of an `Fn(P)` bound (§8.4.5): a port of another type,
     /// a bound input with no port, or a port the bound has no input for. `None` when the module fits. The ports of a generic
     /// module are read under the arguments its template names (`S<Electrical>`, §8.4.3).
-    pub(super) fn first_differing_port(&mut self, template: &Nominal, inputs: &[TypeId]) -> Option<PortDifference> {
+    pub(super) fn first_differing_port(&mut self, template: &Nominal, inputs: &[BodyTypeId]) -> Option<PortDifference> {
         let module = template.declaration;
         let wanted: Vec<Option<CheckedType>> = inputs.iter().map(|input| self.bound_input_type(*input)).collect();
         let mut arguments = Substitution::new();
@@ -52,7 +52,7 @@ impl GenericsSolver<'_, '_> {
     /// The difference between the view the bundle port `port` of a module takes its bundle in and the view the bound input `input`
     /// writes (`Fn(Pipe)` a producer, `Fn(flip Pipe)` a consumer): placing the module through the bound would otherwise drive an input
     /// or leave an output with no driver. `None` for a port that is no bundle, or that has the bound's view.
-    fn view_difference(&self, port: DeclarationId, name: &str, input: TypeId) -> Option<PortDifference> {
+    fn view_difference(&self, port: DeclarationId, name: &str, input: BodyTypeId) -> Option<PortDifference> {
         if !self.state.design.is_bundle_owner(port) {
             return None;
         }
@@ -62,7 +62,7 @@ impl GenericsSolver<'_, '_> {
     }
 
     /// `E0360` for the template's module against the bound `Fn(inputs)` of `parameter`, `false` after it. A module that fits is `true`.
-    pub(super) fn module_fits_callable(&mut self, template: &Nominal, parameter: &str, inputs: &[TypeId], file: FileId, span: Span) -> bool {
+    pub(super) fn module_fits_callable(&mut self, template: &Nominal, parameter: &str, inputs: &[BodyTypeId], file: FileId, span: Span) -> bool {
         let Some(difference) = self.first_differing_port(template, inputs) else { return true };
         let name = self.state.design.declaration_data(template.declaration).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         let message = format!("module `{name}` does not satisfy the bound `Fn` of `{parameter}`: {} (§8.4.5)", difference.what);

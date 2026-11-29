@@ -3,7 +3,7 @@
 # of `allowances/<crate>/owners.tsv` until its task lands.
 piperine-lang	Lexer	T41
 piperine-lang	NumberLiteral	T41
-piperine-lang	Printer	T42
+piperine-lang	SyntaxPrinter	T42
 piperine-lang	TokenInput	T43
 piperine-lang	Recovery	T43
 piperine-lang	ParseDiagnostics	T43
