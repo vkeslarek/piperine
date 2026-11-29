@@ -8,7 +8,7 @@
 
 use crate::refusal::forms::GenericsForm;
 use crate::msl::Span;
-use crate::pom::{AttrArgNode, AttrInputNode, DeclId, DeclKind, Design, ExprId, ExprKind, FileId, LanguageItem, Resolution};
+use crate::pom::{AttributeArgumentNode, AttributeInputNode, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, Resolution};
 
 use crate::types::value::aggregate::FieldType;
 use super::TraitTyping;
@@ -70,10 +70,10 @@ impl DerivedTrait {
 
     /// Whether `decl` carries `#[derive(.., Tr, ..)]` where `Tr` resolves to the library trait `item` (`Repr`
     /// included): a model's own trait of the same name is another trait.
-    pub(in crate::types) fn is_listed(design: &Design, decl: DeclId, item: LanguageItem) -> bool {
-        design.decl_data(decl).meta.attrs.iter().any(|attr| {
+    pub(in crate::types) fn is_listed(design: &Design, decl: DeclarationId, item: LanguageItem) -> bool {
+        design.declaration_data(decl).meta.attributes.iter().any(|attr| {
             let is_derive = matches!(design.path_node(attr.path).segments.as_slice(), [only] if only.name.text == "derive");
-            is_derive && matches!(&attr.input, AttrInputNode::List(args) if args.iter().any(|arg| matches!(arg, AttrArgNode::Path(p) if design.path_node(*p).segments.last().is_some_and(|s| design.language_items().names(s.res, item)))))
+            is_derive && matches!(&attr.input, AttributeInputNode::List(args) if args.iter().any(|arg| matches!(arg, AttributeArgumentNode::Path(p) if design.path_node(*p).segments.last().is_some_and(|s| design.language_items().names(s.resolution, item)))))
         })
     }
 
@@ -151,8 +151,8 @@ impl TraitTyping<'_, '_> {
     /// 6): a required trait left out, a field without the trait and `Default` on an enum are
     /// `E0180` naming the trait, and a field without `Default` is `E0187` naming the field and its
     /// type. `false` when one is refused.
-    pub(in crate::types) fn judge_derives(&mut self, decl: DeclId, file: FileId, span: Span, fields: &[FieldType]) -> bool {
-        let is_enum = matches!(self.state.design.decl_data(decl).kind, DeclKind::Enum(_));
+    pub(in crate::types) fn judge_derives(&mut self, decl: DeclarationId, file: FileId, span: Span, fields: &[FieldType]) -> bool {
+        let is_enum = matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Enum(_));
         let name = if is_enum { Ty::enumeration(decl) } else { Ty::structure(decl) }.name(self.state.design);
         let mut clean = true;
         let derived: Vec<DerivedTrait> = DerivedTrait::ALL.into_iter().filter(|t| self.expressions().derives(decl, t.item())).collect();
@@ -209,16 +209,16 @@ impl TraitTyping<'_, '_> {
 
     /// `T::default()` (H.8 rule 4): the call has no argument and `T` must implement `Default`; the
     /// call's type is `T`, recorded for the elaborator. `None` when `callee` is not such a path.
-    pub(in crate::types) fn default_call(&mut self, expr: ExprId, callee: ExprId, argument_count: usize) -> Option<Option<Ty>> {
-        let ExprKind::Path(path) = &self.state.design.expr_node(callee).kind else { return None };
+    pub(in crate::types) fn default_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, argument_count: usize) -> Option<Option<Ty>> {
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return None };
         let segments = self.state.design.path_node(*path).segments.clone();
         let [owner, member] = segments.as_slice() else { return None };
-        if !self.state.design.is_library_name(&member.name.text, crate::pom::LanguageItem::DefaultFunction) || !matches!(member.res, Resolution::Deferred(_) | Resolution::Builtin(_)) {
+        if !self.state.design.is_library_name(&member.name.text, crate::pom::LanguageItem::DefaultFunction) || !matches!(member.resolution, Resolution::Deferred(_) | Resolution::Builtin(_)) {
             return None;
         }
-        let span = self.state.design.expr_node(expr).span;
+        let span = self.state.design.expression_node(expr).span;
         let file = self.file_of_expr(expr);
-        let owner_type = if self.state.design.language_items().names(owner.res, LanguageItem::Option) { self.option_owner_type(file, span, owner.args.as_ref()) } else { self.carriers().path_owner_type(file, span, owner.res) };
+        let owner_type = if self.state.design.language_items().names(owner.resolution, LanguageItem::Option) { self.option_owner_type(file, span, owner.arguments.as_ref()) } else { self.carriers().path_owner_type(file, span, owner.resolution) };
         let Some(ty) = owner_type else { return Some(None) };
         if argument_count != 0 {
             self.report(file, crate::msl::Diagnostic::new("E0141", format!("`default` takes no argument, found {argument_count}"), span, "no argument expected"));
@@ -233,9 +233,9 @@ impl TraitTyping<'_, '_> {
 impl TraitTyping<'_, '_> {
     /// The type `Option::<T>` of the owner of `Option::<T>::default()` (H.8 rule 7): `Option` of the
     /// one type argument the turbofish gives. `None` after a diagnostic when it gives none.
-    fn option_owner_type(&mut self, file: FileId, span: Span, args: Option<&crate::pom::GenericArgsNode>) -> Option<Ty> {
+    fn option_owner_type(&mut self, file: FileId, span: Span, args: Option<&crate::pom::GenericArgumentsNode>) -> Option<Ty> {
         match args {
-            Some(crate::pom::GenericArgsNode::Angle { args, .. }) if let [crate::pom::GenericArgNode::Type(payload)] = args.as_slice() => Some(Ty::Option(Box::new(self.expressions().lower_type(*payload)?))),
+            Some(crate::pom::GenericArgumentsNode::Angle { arguments: args, .. }) if let [crate::pom::GenericArgumentNode::Type(payload)] = args.as_slice() => Some(Ty::Option(Box::new(self.expressions().lower_type(*payload)?))),
             _ => {
                 self.refuse(file, span, GenericsForm::OptionDefaultWithoutPayloadTypeWrittenAs);
                 None
@@ -293,7 +293,7 @@ impl TraitTyping<'_, '_> {
 
     /// `#[derive(Repr)]` on `decl` whose fields are `fields` requires every field to have a `Repr`
     /// (§2 rule 3): a field without one is `E0110` naming it. `false` when one is refused.
-    pub(in crate::types) fn judge_repr(&mut self, decl: DeclId, file: FileId, fields: &[FieldType]) -> bool {
+    pub(in crate::types) fn judge_repr(&mut self, decl: DeclarationId, file: FileId, fields: &[FieldType]) -> bool {
         if !self.expressions().derives(decl, LanguageItem::Repr) {
             return true;
         }
@@ -303,7 +303,7 @@ impl TraitTyping<'_, '_> {
             if field.ty.has_param() || self.repr_levels(&field.ty).is_some() {
                 continue;
             }
-            let span = self.state.design.decl_data(field.decl).span;
+            let span = self.state.design.declaration_data(field.decl).span;
             let name = field.name.clone().unwrap_or_else(|| position.to_string());
             let ty = field.ty.name(self.state.design);
             self.coded(file, "E0110", span, format!("the field `{name}` has type `{ty}`, which has no `Repr`: `#[derive(Repr)]` needs a field that does (§2 rule 3)"), "a field without `Repr`");

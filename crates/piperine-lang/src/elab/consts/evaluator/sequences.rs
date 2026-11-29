@@ -4,13 +4,13 @@ use piperine_ir::{TypeConstant, IrReal};
 use super::control::{Argument, FnValue};
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
 use crate::refusal::forms::{ConstantForm, StructureForm, ValueForm};
-use crate::pom::{BinOp, ExprId};
+use crate::pom::{BinOp, BodyExpressionId};
 use crate::types::{Method, Ty};
 
 impl ConstEval<'_, '_> {
     /// The elements of the iterator, array or range `value` is, in order. A range without both
     /// bounds, or over floats, is not an iterator (H.6 rule 3).
-    pub(super) fn elements_of(&self, expr: ExprId, value: TypeConstant) -> Result<Vec<TypeConstant>, ConstFault> {
+    pub(super) fn elements_of(&self, expr: BodyExpressionId, value: TypeConstant) -> Result<Vec<TypeConstant>, ConstFault> {
         let (kind, parts) = self.parts_of(expr, value, "an iteration over a value")?;
         match kind {
             CompositeKind::Array => Ok(parts),
@@ -30,7 +30,7 @@ impl ConstEval<'_, '_> {
 
     /// A row of Appendix H.5 to H.7 over an array, a range or an iterator: `Some` result, `None`
     /// when `method` is not one of those rows.
-    pub(super) fn sequence_row(&mut self, expr: ExprId, method: Method, recv: ExprId, args: &[ExprId], bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
+    pub(super) fn sequence_row(&mut self, expr: BodyExpressionId, method: Method, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
         let is_row = matches!(
             method,
             Method::ArrayLen | Method::ArrayIsEmpty | Method::ArrayIter | Method::ArrayContains | Method::ArrayFirst | Method::ArrayLast | Method::ArrayGet | Method::RangeContains | Method::RangeIsEmpty | Method::IteratorMap | Method::IteratorFilter | Method::IteratorFold | Method::IteratorSum | Method::IteratorCount | Method::IteratorZip | Method::IteratorEnumerate | Method::IteratorRev | Method::IteratorAny | Method::IteratorAll
@@ -39,18 +39,18 @@ impl ConstEval<'_, '_> {
     }
 
     /// The closure or function an argument of a row is.
-    pub(super) fn closure_argument(&mut self, expr: ExprId, arg: ExprId) -> Result<FnValue, ConstFault> {
+    pub(super) fn closure_argument(&mut self, expr: BodyExpressionId, arg: BodyExpressionId) -> Result<FnValue, ConstFault> {
         self.fn_value_of(arg).ok_or(ConstFault::refused(expr, ConstantForm::ArgumentThatIsNotClosureOrFunction))
     }
 
     /// `function` called on `values`.
-    pub(super) fn call_with(&mut self, expr: ExprId, function: &FnValue, values: Vec<TypeConstant>, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+    pub(super) fn call_with(&mut self, expr: BodyExpressionId, function: &FnValue, values: Vec<TypeConstant>, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let arguments = values.into_iter().map(|value| Argument { value: Some(value), function: None }).collect();
         self.apply_value(expr, function.clone(), arguments, bindings)
     }
 
     /// `function` called on `values`, its result a `bool`.
-    pub(super) fn test_with(&mut self, expr: ExprId, function: &FnValue, values: Vec<TypeConstant>, bindings: &Bindings) -> Result<bool, ConstFault> {
+    pub(super) fn test_with(&mut self, expr: BodyExpressionId, function: &FnValue, values: Vec<TypeConstant>, bindings: &Bindings) -> Result<bool, ConstFault> {
         match self.call_with(expr, function, values, bindings)? {
             TypeConstant::Bool(holds) => Ok(holds),
             _ => Err(ConstFault::refused(expr, ConstantForm::ClosureThatDoesNotGiveBool)),
@@ -63,7 +63,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// One row, its receiver and arguments evaluated here.
-    pub(super) fn run_row(&mut self, expr: ExprId, method: Method, recv: ExprId, args: &[ExprId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+    pub(super) fn run_row(&mut self, expr: BodyExpressionId, method: Method, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let receiver = self.fold(recv, bindings)?;
         let known = |value: bool| Ok(TypeConstant::Bool(value));
         let count = |value: usize| Ok(TypeConstant::Integer(value as i128));
@@ -146,7 +146,7 @@ impl ConstEval<'_, '_> {
 
     /// `map`, `filter`, `any` and `all`: the closure runs once per element in order; `any` and `all`
     /// stop at the element that decides (H.7 rule 10).
-    pub(super) fn adapt(&mut self, expr: ExprId, method: Method, function: &FnValue, elements: Vec<TypeConstant>, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+    pub(super) fn adapt(&mut self, expr: BodyExpressionId, method: Method, function: &FnValue, elements: Vec<TypeConstant>, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         match method {
             Method::IteratorMap => {
                 let mut mapped = Vec::with_capacity(elements.len());
@@ -184,7 +184,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// `sum()`: the elements added with `+` from the first, starting from zero (H.7 rule 9).
-    pub(super) fn sum(&mut self, expr: ExprId, receiver: TypeConstant) -> Result<TypeConstant, ConstFault> {
+    pub(super) fn sum(&mut self, expr: BodyExpressionId, receiver: TypeConstant) -> Result<TypeConstant, ConstFault> {
         let elements = self.elements_of(expr, receiver)?;
         let zero = match self.typed(expr) {
             Some(Ty::F64) => TypeConstant::Real(IrReal::new(0.0)),
@@ -199,7 +199,7 @@ impl ConstEval<'_, '_> {
 
     /// `r.contains(x)` (H.6 rule 1): each bound the range has is tested; no float is in a range
     /// with a NaN bound.
-    pub(super) fn range_contains(&mut self, expr: ExprId, range: TypeConstant, sought: ExprId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+    pub(super) fn range_contains(&mut self, expr: BodyExpressionId, range: TypeConstant, sought: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let value = self.fold(sought, bindings)?;
         let (kind, parts) = self.parts_of(expr, range, "`contains` of a value")?;
         let CompositeKind::Range { low, high, inclusive } = kind else {

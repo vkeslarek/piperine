@@ -154,8 +154,8 @@ struct Declarations;
 impl Declarations {
     /// The `generics_span.is_some()` of each declaration of `design` called `name`, in declaration order.
     fn written_generic(design: &piperine_lang::pom::Design, name: &str) -> Vec<bool> {
-        (0..design.decl_count())
-            .map(|index| design.decl_data(piperine_lang::pom::DeclId(index as u32)))
+        (0..design.declaration_count())
+            .map(|index| design.declaration_data(piperine_lang::pom::DeclarationId(index as u32)))
             .filter(|data| data.name.as_ref().is_some_and(|written| written.text == name))
             .map(|data| data.generics_span.is_some())
             .collect()

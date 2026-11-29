@@ -6,7 +6,7 @@
 use piperine_lang::msl::ast::{SyntaxExpressionKind, FnParam, File, ItemKind, SyntaxStatementKind};
 use piperine_lang::msl::parser::SourceParser;
 use piperine_lang::msl::Printer;
-use piperine_lang::pom::{DeclKind, Design, FnParamData};
+use piperine_lang::pom::{DeclarationKind, Design, FnParamData};
 use piperine_lang::types::{GenericValue, RecordField, RecordType, Ty, Types};
 use piperine_lang_fixtures::checked::CheckedSource;
 use piperine_lang_fixtures::elaboration::SourceElaboration;
@@ -45,7 +45,7 @@ fn a_named_variadic_parameter_and_its_arguments_parse_and_print() {
 #[test]
 fn the_object_model_keeps_the_variadic_parameters() {
     let design = CheckedSource::design_of(SOURCE);
-    let variadics = design.decls().into_iter().filter(|decl| matches!(decl.kind(), DeclKind::FnParam(FnParamData::Variadic { .. }))).count();
+    let variadics = design.declarations().into_iter().filter(|decl| matches!(decl.kind(), DeclarationKind::FnParam(FnParamData::Variadic { .. }))).count();
     assert_eq!(variadics, 2);
 }
 

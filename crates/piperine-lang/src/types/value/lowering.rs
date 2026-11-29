@@ -4,7 +4,7 @@ use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::lexer::Keyword;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BuiltinId, DeclId, DeclKind, FileId, GenericArgNode, GenericArgsNode, LanguageItem, NumberFamily, PathId, Resolution, TypeId, TypeKind};
+use crate::pom::{BuiltinId, DeclarationId, DeclarationKind, FileId, GenericArgumentNode, GenericArgumentsNode, LanguageItem, NumberFamily, PathId, Resolution, TypeId, TypeKind};
 
 use super::ExpressionTyping;
 use crate::types::analog::nature_rules::NatureRules;
@@ -23,12 +23,12 @@ impl ExpressionTyping<'_, '_> {
     /// Whether the path of a struct or enum type writes no generic argument where the declaration `decl`
     /// has no generic parameter: `Pair<4>` over a plain `struct Pair` is `P0001` (it would be read as `Pair`,
     /// silently ignoring `4`). A generic declaration is read by `generic_nominal`.
-    fn writes_no_arguments_to_a_plain_type(&mut self, path: PathId, decl: DeclId, file: FileId, span: Span) -> bool {
-        let written = self.state.design.path_node(path).segments.last().is_some_and(|segment| segment.args.is_some());
-        if !written || self.state.design.decl_data(decl).generics_span.is_some() {
+    fn writes_no_arguments_to_a_plain_type(&mut self, path: PathId, decl: DeclarationId, file: FileId, span: Span) -> bool {
+        let written = self.state.design.path_node(path).segments.last().is_some_and(|segment| segment.arguments.is_some());
+        if !written || self.state.design.declaration_data(decl).generics_span.is_some() {
             return true;
         }
-        let name = self.state.design.decl_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        let name = self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         self.refuse_with(file, span, ValueForm::GenericArgumentsOnWhichHasNoGeneric, [name.to_string()]);
         false
     }
@@ -53,13 +53,13 @@ impl ExpressionTyping<'_, '_> {
         let node = design.type_node(ty);
         let TypeKind::Path(path) = &node.kind else { return None };
         let segments = &design.path_node(*path).segments;
-        if segments.len() != 1 || segments[0].name.text != Keyword::SelfUpper.as_str() || segments[0].args.is_some() {
+        if segments.len() != 1 || segments[0].name.text != Keyword::SelfUpper.as_str() || segments[0].arguments.is_some() {
             return None;
         }
-        let nearest = std::iter::successors(Some(node.owner), |at| design.decl_data(*at).parent)
-            .find_map(|at| matches!(design.decl_data(at).kind, DeclKind::Impl(_) | DeclKind::Trait(_)).then_some(at))?;
-        match &design.decl_data(nearest).kind {
-            DeclKind::Impl(data) => Some(data.self_ty),
+        let nearest = std::iter::successors(Some(node.owner), |at| design.declaration_data(*at).parent)
+            .find_map(|at| matches!(design.declaration_data(at).kind, DeclarationKind::Impl(_) | DeclarationKind::Trait(_)).then_some(at))?;
+        match &design.declaration_data(nearest).kind {
+            DeclarationKind::Impl(data) => Some(data.self_value_type),
             _ => None,
         }
     }
@@ -68,7 +68,7 @@ impl ExpressionTyping<'_, '_> {
     /// module; or by its shape, a tuple, an array or a function pointer.
     fn lower_type_node(&mut self, ty: TypeId) -> Option<Ty> {
         let node = self.state.design.type_node(ty).clone();
-        let file = self.state.design.decl_data(node.owner).file;
+        let file = self.state.design.declaration_data(node.owner).file;
         if let Some(self_type) = self.type_the_impl_gives_self(ty) {
             return self.lower_type(self_type);
         }
@@ -76,27 +76,27 @@ impl ExpressionTyping<'_, '_> {
             TypeKind::Path(path) => match self.state.design.type_resolution(ty) {
                 Resolution::Builtin(id) => self.lower_builtin_type(id, *path, file, node.span),
                 // §3.3: `Option<T>`, the enum of `std/option.msl`, is the checker's option type
-                Resolution::Decl(d) if self.state.design.language_items().item(d) == Some(LanguageItem::Option) => self.option_type(file, node.span, *path),
+                Resolution::Declaration(d) if self.state.design.language_items().item(d) == Some(LanguageItem::Option) => self.option_type(file, node.span, *path),
                 // H.9: `Range<T>` and `Iterator<T>`, the two types of `std/sequences.msl`
-                Resolution::Decl(d) if let Some(item) = self.state.design.language_items().item(d).filter(|item| item.is_sequence_type()) => self.sequence_type(item, *path, node.owner, file, node.span),
-                Resolution::Decl(d) if matches!(self.state.design.decl_data(d).kind, DeclKind::Nature(_)) && NatureRules::of(self.state.design, d).carries_values => self.carriers().discrete_carrier_type(d, file, node.span, *path),
-                Resolution::Decl(d) if matches!(self.state.design.decl_data(d).kind, DeclKind::Nature(_)) => Some(Ty::Node(d)),
+                Resolution::Declaration(d) if let Some(item) = self.state.design.language_items().item(d).filter(|item| item.is_sequence_type()) => self.sequence_type(item, *path, node.owner, file, node.span),
+                Resolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Nature(_)) && NatureRules::of(self.state.design, d).carries_values => self.carriers().discrete_carrier_type(d, file, node.span, *path),
+                Resolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Nature(_)) => Some(Ty::Node(d)),
                 // §3.8.5: a generic struct or enum is written with its arguments; its fields are typed where it is used
-                Resolution::Decl(d) if matches!(self.state.design.decl_data(d).kind, DeclKind::Enum(_) | DeclKind::Struct(_)) && self.state.design.decl_data(d).generics_span.is_some() => self.generics().generic_nominal(*path, d, file, node.span),
-                Resolution::Decl(d) if matches!(self.state.design.decl_data(d).kind, DeclKind::Enum(_) | DeclKind::Struct(_)) && !self.writes_no_arguments_to_a_plain_type(*path, d, file, node.span) => None,
+                Resolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Enum(_) | DeclarationKind::Struct(_)) && self.state.design.declaration_data(d).generics_span.is_some() => self.generics().generic_nominal(*path, d, file, node.span),
+                Resolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Enum(_) | DeclarationKind::Struct(_)) && !self.writes_no_arguments_to_a_plain_type(*path, d, file, node.span) => None,
                 // §3.8.2: a type or nature parameter is a type of the generic body, opaque
-                Resolution::Decl(d) if matches!(self.state.design.decl_data(d).kind, DeclKind::GenericParam(crate::pom::GenericParamData::Type { .. })) => Some(Ty::Param(d)),
-                Resolution::Decl(d) if matches!(self.state.design.decl_data(d).kind, DeclKind::Enum(_)) => self.enum_type(d, file, node.span),
-                Resolution::Decl(d) if matches!(self.state.design.decl_data(d).kind, DeclKind::Struct(_)) => self.struct_type(d, file, node.span),
+                Resolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::GenericParam(crate::pom::GenericParamData::Type { .. })) => Some(Ty::Param(d)),
+                Resolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Enum(_)) => self.enum_type(d, file, node.span),
+                Resolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Struct(_)) => self.struct_type(d, file, node.span),
                 // A module named as a type is the type of a param (§8.1.1, PI-04): a template of it; a generic one's names its
                 // arguments, `G<2>` (§8.4.3)
-                Resolution::Decl(d) if matches!(self.state.design.decl_data(d).kind, DeclKind::Module(_)) && self.state.design.decl_data(d).generics_span.is_some() => self.generics().generic_module_type(*path, d, file, node.span),
-                Resolution::Decl(d) if matches!(self.state.design.decl_data(d).kind, DeclKind::Module(_)) => self.writes_no_arguments_to_a_plain_type(*path, d, file, node.span).then(|| Ty::module(d)),
+                Resolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Module(_)) && self.state.design.declaration_data(d).generics_span.is_some() => self.generics().generic_module_type(*path, d, file, node.span),
+                Resolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Module(_)) => self.writes_no_arguments_to_a_plain_type(*path, d, file, node.span).then(|| Ty::module(d)),
                 // §3.7.1: inside a trait, `Self` is the type the trait is implemented for, a parameter of its items and of
                 // its generic defaults (`trait BitAnd<Rhs = Self>`); an `impl` substitutes it
-                Resolution::Decl(d) if matches!(self.state.design.decl_data(d).kind, DeclKind::Trait(_)) && self.state.design.is_declared_within(node.owner, d) => Some(Ty::Param(d)),
-                Resolution::Decl(d) => {
-                    let what = RefusedForm::declaration_name(&self.state.design.decl_data(d).kind);
+                Resolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Trait(_)) && self.state.design.is_declared_within(node.owner, d) => Some(Ty::Param(d)),
+                Resolution::Declaration(d) => {
+                    let what = RefusedForm::declaration_name(&self.state.design.declaration_data(d).kind);
                     self.refuse_with(file, node.span, ValueForm::UsedAsType, [what.to_string()]);
                     None
                 }
@@ -107,12 +107,12 @@ impl ExpressionTyping<'_, '_> {
             },
             TypeKind::Tuple(items) if items.is_empty() => Some(Ty::Unit),
             TypeKind::Tuple(items) => self.tuple_type(items),
-            TypeKind::Array { elem, len } => self.array_type(file, node.span, *elem, *len),
+            TypeKind::Array { element: elem, len } => self.array_type(file, node.span, *elem, *len),
             TypeKind::Flip(_) | TypeKind::Infer => {
                 self.refuse(file, node.span, RefusedForm::type_form(&node.kind));
                 None
             }
-            TypeKind::FnPtr { params, ret } => {
+            TypeKind::FnPointer { params, return_type: ret } => {
                 let params: Option<Vec<Ty>> = params.iter().map(|p| self.lower_type(*p)).collect();
                 let ret = match ret {
                     Some(r) => self.lower_type(*r),
@@ -126,12 +126,12 @@ impl ExpressionTyping<'_, '_> {
     /// `UInt<N>`, `Int<N>` or `Float<N>` written with its width argument. The width is an integer
     /// literal; a width computed from a const expression is outside the subset (`P0001`).
     fn sized_type(&mut self, file: FileId, span: Span, path: PathId, family: NumberFamily) -> Option<Ty> {
-        let args = self.state.design.path_node(path).segments.last().and_then(|s| s.args.clone());
+        let args = self.state.design.path_node(path).segments.last().and_then(|s| s.arguments.clone());
         // a width that names const parameters is an integer of the instantiation's width (`UInt<N>`, `Int<{ N + 1 }>`)
         let term = match &args {
-            Some(GenericArgsNode::Angle { args, .. }) if args.len() == 1 => match &args[0] {
-                GenericArgNode::Const(expr) => self.generics().const_term(*expr, file),
-                GenericArgNode::Type(ty) => self.generics().const_parameter_named_by(*ty).map(ConstTerm::Param),
+            Some(GenericArgumentsNode::Angle { arguments: args, .. }) if args.len() == 1 => match &args[0] {
+                GenericArgumentNode::Const(expr) => self.generics().const_term(*expr, file),
+                GenericArgumentNode::Type(ty) => self.generics().const_parameter_named_by(*ty).map(ConstTerm::Param),
             },
             _ => None,
         };

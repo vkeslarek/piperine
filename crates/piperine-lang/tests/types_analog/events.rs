@@ -4,7 +4,7 @@
 //! the embedded standard library.
 
 
-use piperine_lang::pom::{Design, ExprId, ExprKind};
+use piperine_lang::pom::{Design, BodyExpressionId, BodyExpressionKind};
 use piperine_lang::types::{Builtin, Ty, Types, WrittenStream};
 use piperine_lang_fixtures::buck::BuckSource;
 use piperine_lang_fixtures::checked::CheckedSource;
@@ -58,7 +58,7 @@ fn event_expressions_are_typed() {
     for name in ["a", "b", "c", "d", "e", "f", "g", "h"] {
         assert_eq!(types.local(CheckedSource::binding(&design, name)), Some(&Ty::Event), "{name}");
     }
-    let builtins_of = |name: &str| -> Vec<Option<Builtin>> { (0..design.expr_count()).map(|i| ExprId(i as u32)).filter(|e| types.ty(*e).is_some() && matches!(&design.expr_node(*e).kind, ExprKind::MethodCall { method, .. } if method.text == name)).map(|e| types.builtin(e)).collect() };
+    let builtins_of = |name: &str| -> Vec<Option<Builtin>> { (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| types.ty(*e).is_some() && matches!(&design.expression_node(*e).kind, BodyExpressionKind::MethodCall { method, .. } if method.text == name)).map(|e| types.builtin(e)).collect() };
     // the two written here and the one in each of the bodies of `rise` and `fall`
     assert_eq!(builtins_of("changed").iter().filter(|b| **b == Some(Builtin::Changed)).count(), 4);
     // `rise` and `fall` are `std` methods, compiled from their bodies: no built-in stands for them (S14).
@@ -507,9 +507,9 @@ fn cross_takes_ttol_and_etol_by_position_and_by_name() {
         let src = ReactionSource::with_heads(&[head]);
         let design = CheckedSource::standard_design_of(&src);
         let types = CheckedSource::checked(&design, &src);
-        let call = (0..design.expr_count()).map(|i| ExprId(i as u32)).find(|e| &src[design.expr_node(*e).span.range()] == head).unwrap_or_else(|| panic!("no `{head}`"));
+        let call = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).find(|e| &src[design.expression_node(*e).span.range()] == head).unwrap_or_else(|| panic!("no `{head}`"));
         assert_eq!(types.ty(call), Some(&Ty::Event), "{head}");
-        let bound: Vec<Option<&str>> = types.binding(call).unwrap_or_else(|| panic!("no binding for `{head}`")).iter().map(|s| s.map(|e| &src[design.expr_node(e).span.range()])).collect();
+        let bound: Vec<Option<&str>> = types.binding(call).unwrap_or_else(|| panic!("no binding for `{head}`")).iter().map(|s| s.map(|e| &src[design.expression_node(e).span.range()])).collect();
         assert_eq!(bound, wanted, "{head}");
     }
     // A name that is no parameter, one bound twice, `e` by name, and a count the declaration cannot take (the plain
@@ -542,7 +542,7 @@ fn an_event_reads_as_a_bool_in_a_reaction_body() {
         let src = ReactionSource::with_body("clk.changed()", body);
         let design = CheckedSource::standard_design_of(&src);
         let types = CheckedSource::checked(&design, &src);
-        let reads: Vec<ExprId> = (0..design.expr_count()).map(|i| ExprId(i as u32)).filter(|e| CheckedSource::in_top(&design, *e) && types.event_read(*e)).collect();
+        let reads: Vec<BodyExpressionId> = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| CheckedSource::in_top(&design, *e) && types.event_read(*e)).collect();
         assert!(!reads.is_empty(), "{body}: an event read is recorded");
         assert!(reads.iter().all(|e| types.ty(*e) == Some(&Ty::Bool)), "{body}: a read is typed bool: {reads:?}");
     }
@@ -560,7 +560,7 @@ fn an_event_committed_onto_a_bool_carrier_reads_as_a_bool() {
     let src = "module Top(in clk: Bit, in en: Bit, out q: Bit = false) { let up = clk.rise(); let dn = clk.fall(); }\ndigital for Top { on up || dn { q <- up; } }";
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
-    let committed: Vec<ExprId> = CheckedSource::expressions_reading(&design, &types, src, "up").into_iter().filter(|e| types.event_read(*e)).collect();
+    let committed: Vec<BodyExpressionId> = CheckedSource::expressions_reading(&design, &types, src, "up").into_iter().filter(|e| types.event_read(*e)).collect();
     assert_eq!(committed.len(), 1, "the commit's value is the one event read");
     assert_eq!(types.ty(committed[0]), Some(&Ty::Bool));
 }

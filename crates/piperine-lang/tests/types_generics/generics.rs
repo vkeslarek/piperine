@@ -4,7 +4,7 @@
 
 
 
-use piperine_lang::pom::{DeclId, DeclKind, Design, LanguageItem, TypeId};
+use piperine_lang::pom::{DeclarationId, DeclarationKind, Design, LanguageItem, TypeId};
 use piperine_lang::types::{Bound, ConstTerm, ConstType, GenericSignature, GenericValue, Length, Instantiation, Nominal, Obligation, ParameterDefault, ParameterKind, Substitution, Ty, Types};
 use piperine_lang_fixtures::generic_sources::GenericSources;
 use piperine_lang_fixtures::pom::PomSource;
@@ -20,20 +20,20 @@ struct Declarations<'d> {
 
 impl<'d> Declarations<'d> {
     /// The generic parameter named `name` of the design.
-    fn parameter(&self, name: &str) -> DeclId {
-        (0..self.design.decl_count())
-            .map(|i| DeclId(i as u32))
-            .find(|decl| matches!(self.design.decl_data(*decl).kind, DeclKind::GenericParam(_)) && self.design.decl_data(*decl).name.as_ref().is_some_and(|n| n.text == name))
+    fn parameter(&self, name: &str) -> DeclarationId {
+        (0..self.design.declaration_count())
+            .map(|i| DeclarationId(i as u32))
+            .find(|decl| matches!(self.design.declaration_data(*decl).kind, DeclarationKind::GenericParam(_)) && self.design.declaration_data(*decl).name.as_ref().is_some_and(|n| n.text == name))
             .unwrap_or_else(|| panic!("no generic parameter `{name}`"))
     }
 }
 
 impl Declarations<'_> {
     /// The item (a function, a struct or an enum) named `name`.
-    fn item(&self, name: &str) -> DeclId {
-        (0..self.design.decl_count())
-            .map(|i| DeclId(i as u32))
-            .find(|decl| matches!(self.design.decl_data(*decl).kind, DeclKind::Fn(_) | DeclKind::Struct(_) | DeclKind::Enum(_)) && self.design.decl_data(*decl).name.as_ref().is_some_and(|n| n.text == name))
+    fn item(&self, name: &str) -> DeclarationId {
+        (0..self.design.declaration_count())
+            .map(|i| DeclarationId(i as u32))
+            .find(|decl| matches!(self.design.declaration_data(*decl).kind, DeclarationKind::Fn(_) | DeclarationKind::Struct(_) | DeclarationKind::Enum(_)) && self.design.declaration_data(*decl).name.as_ref().is_some_and(|n| n.text == name))
             .unwrap_or_else(|| panic!("no item `{name}`"))
     }
 }
@@ -179,9 +179,9 @@ fn a_written_use_is_recorded_as_an_instantiation() {
     let src = "struct Pair<T, U = T> { a: T, b: U }\nmodule Top() { }\nanalog for Top { let p: Pair<u8>; let q: f64; }";
     let design = PomSource::with_traits(src);
     let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{:?}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>()));
-    let declared: Vec<_> = (0..design.decl_count()).map(|i| DeclId(i as u32)).filter(|d| matches!(design.decl_data(*d).kind, DeclKind::Binding(_))).collect();
+    let declared: Vec<_> = (0..design.declaration_count()).map(|i| DeclarationId(i as u32)).filter(|d| matches!(design.declaration_data(*d).kind, DeclarationKind::Binding(_))).collect();
     assert_eq!(declared.len(), 2, "two bindings");
-    let pair = (0..design.decl_count()).map(|i| DeclId(i as u32)).find(|d| matches!(design.decl_data(*d).kind, DeclKind::Struct(_))).expect("Pair");
+    let pair = (0..design.declaration_count()).map(|i| DeclarationId(i as u32)).find(|d| matches!(design.declaration_data(*d).kind, DeclarationKind::Struct(_))).expect("Pair");
     let ty = types.local(declared[0]).expect("p has a type");
     assert_eq!(*ty, Ty::Struct(Nominal { decl: pair, arguments: vec![GenericValue::Type(Ty::UInt(8)), GenericValue::Type(Ty::UInt(8))] }));
     assert_eq!(types.local(declared[1]), Some(&Ty::F64));
@@ -326,7 +326,7 @@ fn each_generic_call_records_its_instantiation() {
     let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{:?}", found.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>()));
     let declarations = Declarations { design: &design };
     let pick = declarations.item("pick");
-    let calls: Vec<_> = (0..design.expr_count()).map(|i| piperine_lang::pom::ExprId(i as u32)).filter_map(|e| types.instantiation(e).map(|i| (e, i.clone()))).collect();
+    let calls: Vec<_> = (0..design.expression_count()).map(|i| piperine_lang::pom::BodyExpressionId(i as u32)).filter_map(|e| types.instantiation(e).map(|i| (e, i.clone()))).collect();
     assert_eq!(calls.len(), 2, "two calls of the generic function, none of the plain one: {calls:?}");
     assert_eq!(calls[0].1.item, pick);
     assert_eq!(calls[0].1.arguments, [GenericValue::Type(Ty::F64), GenericValue::Type(Ty::UInt(8))]);
@@ -347,7 +347,7 @@ fn fn_bounds_take_closures_and_function_names() {
     let declarations = Declarations { design: &design };
     assert_eq!(types.local(GenericSources::binding(&design, "a")), Some(&Ty::F64));
     assert_eq!(types.local(GenericSources::binding(&design, "d")), Some(&Ty::Bool), "U is found from the closure's result");
-    let calls: Vec<_> = (0..design.expr_count()).filter_map(|i| types.instantiation(piperine_lang::pom::ExprId(i as u32)).cloned()).collect();
+    let calls: Vec<_> = (0..design.expression_count()).filter_map(|i| types.instantiation(piperine_lang::pom::BodyExpressionId(i as u32)).cloned()).collect();
     assert_eq!(calls.len(), 4, "{calls:?}");
     assert!(matches!(calls[0].arguments[0], GenericValue::Closure(_)), "a plain closure: {:?}", calls[0].arguments);
     assert!(matches!(calls[1].arguments[0], GenericValue::Closure(_)), "a capturing closure: {:?}", calls[1].arguments);
@@ -504,9 +504,9 @@ impl StdCalls {
         let design = Design::builder().source("top.msl", src).build();
         assert!(design.diagnostics().is_empty(), "{:?}", PomSource::codes(&design));
         let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{:?}", found.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>()));
-        (0..design.expr_count())
-            .filter_map(|index| match types.callee(piperine_lang::pom::ExprId(index as u32)) {
-                Some(piperine_lang::types::Callee::Function(function)) => design.decl_data(function).name.as_ref().map(|name| name.text.clone()),
+        (0..design.expression_count())
+            .filter_map(|index| match types.callee(piperine_lang::pom::BodyExpressionId(index as u32)) {
+                Some(piperine_lang::types::Callee::Function(function)) => design.declaration_data(function).name.as_ref().map(|name| name.text.clone()),
                 _ => None,
             })
             .collect()

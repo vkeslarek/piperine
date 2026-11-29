@@ -58,7 +58,7 @@ impl Table {
     /// What `const R{i}` folds to: `Ok` a known value, `Err` the fault.
     fn fold(&self, types: &Types<'_>, i: usize) -> Result<TypeConstant, ConstFault> {
         let name = format!("R{i}");
-        let decl = self.design.decls().into_iter().find(|d| d.name() == Some(name.as_str())).expect("a const of that name");
+        let decl = self.design.declarations().into_iter().find(|d| d.name() == Some(name.as_str())).expect("a const of that name");
         ConstEval::new(&self.design, types).constant(decl.id())
     }
 

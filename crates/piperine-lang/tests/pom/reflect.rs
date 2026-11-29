@@ -3,7 +3,7 @@
 //! the reverse queries.
 
 
-use piperine_lang::pom::{Decl, Design, ExprId, PatId, Reference, Reflect, StmtId, TypeId, Writer};
+use piperine_lang::pom::{Declaration, Design, BodyExpressionId, PatternId, Reference, Reflect, BodyStatementId, TypeId, Writer};
 use serde::{Serialize, de::DeserializeOwned};
 use piperine_lang_fixtures::spec_corpus::{BlockClass, SpecCorpus};
 
@@ -44,26 +44,26 @@ impl DesignShape {
     /// What a file of a design holds: the number of each node kind owned by its declarations,
     /// and the kinds of its declarations, in arena order.
     fn shape(design: &Design, file: &str) -> (usize, usize, usize, usize, Vec<&'static str>) {
-        let in_file = |owner: piperine_lang::pom::DeclId| design.decl_data(owner).file == design.files().iter().find(|f| f.name() == file).unwrap().id();
-        let exprs = (0..design.expr_count()).filter(|i| in_file(design.expr_node(ExprId(*i as u32)).owner)).count();
-        let stmts = (0..design.stmt_count()).filter(|i| in_file(design.stmt_node(StmtId(*i as u32)).owner)).count();
-        let pats = (0..design.pat_count()).filter(|i| in_file(design.pat_node(PatId(*i as u32)).owner)).count();
+        let in_file = |owner: piperine_lang::pom::DeclarationId| design.declaration_data(owner).file == design.files().iter().find(|f| f.name() == file).unwrap().id();
+        let exprs = (0..design.expression_count()).filter(|i| in_file(design.expression_node(BodyExpressionId(*i as u32)).owner)).count();
+        let stmts = (0..design.statement_count()).filter(|i| in_file(design.statement_node(BodyStatementId(*i as u32)).owner)).count();
+        let pats = (0..design.pattern_count()).filter(|i| in_file(design.pattern_node(PatternId(*i as u32)).owner)).count();
         let types = (0..design.type_count()).filter(|i| in_file(design.type_node(TypeId(*i as u32)).owner)).count();
-        let decls = design.decls().into_iter().filter(|d| in_file(d.id())).map(|d| d.kind().label()).collect();
+        let decls = design.declarations().into_iter().filter(|d| in_file(d.id())).map(|d| d.kind().label()).collect();
         (exprs, stmts, pats, types, decls)
     }
 
     /// Every read a host makes over a design that `from_json` returned.
     fn exercise(d: &Design) {
-        use piperine_lang::pom::{DeclId, ExprId};
+        use piperine_lang::pom::{DeclarationId, BodyExpressionId};
         let _ = d.dump();
-        for i in 0..d.decl_count() {
-            let decl = d.decl(DeclId(i as u32));
-            let _ = (decl.children(), decl.qualified_name(), decl.text(), decl.references(), decl.exprs());
+        for i in 0..d.declaration_count() {
+            let decl = d.declaration(DeclarationId(i as u32));
+            let _ = (decl.children(), decl.qualified_name(), decl.text(), decl.references(), decl.expressions());
         }
-        for i in 0..d.expr_count() {
-            let e = d.expr(ExprId(i as u32));
-            let _ = (e.children(), e.parent(), e.stmt(), e.text());
+        for i in 0..d.expression_count() {
+            let e = d.expression(BodyExpressionId(i as u32));
+            let _ = (e.children(), e.parent(), e.statement(), e.text());
         }
         for m in d.modules() {
             let _ = m.instances();
@@ -163,7 +163,7 @@ fn lookups_by_name_and_path() {
     assert!(design.find("a::nope").is_none());
     assert!(design.find("nope").is_none());
     let names = |v: Vec<Option<&str>>| v.into_iter().flatten().map(str::to_string).collect::<Vec<_>>();
-    assert_eq!(names(design.modules().iter().filter(|m| !m.file().krate().is_std()).map(|m| m.name()).collect()), ["M", "Top"]);
+    assert_eq!(names(design.modules().iter().filter(|m| !m.file().crate_name().is_std()).map(|m| m.name()).collect()), ["M", "Top"]);
     let functions: Vec<_> = design.functions().iter().filter_map(|f| f.name()).collect();
     assert_eq!(functions, ["helper", "deep", "top_level"], "non-prelude free functions in source order");
     let structs: Vec<_> = design.structs().iter().filter_map(|s| s.name()).collect();
@@ -177,26 +177,26 @@ fn lookups_by_name_and_path() {
 fn module_lookup_prefers_authored_files() {
     // The prelude declares `idt`; a design module of that name wins, else the prelude's is found.
     let design = ReflectionDesigns::with_prelude("module idt() {}\n");
-    assert!(!design.module("idt").unwrap().file().krate().is_std());
+    assert!(!design.module("idt").unwrap().file().crate_name().is_std());
     let design = ReflectionDesigns::with_prelude("module Top() {}\n");
-    assert!(design.module("idt").unwrap().file().krate().is_std());
+    assert!(design.module("idt").unwrap().file().crate_name().is_std());
 }
 
 #[test]
 fn qualified_names() {
     let design = ReflectionDesigns::with_prelude(NAMES);
-    let q = |d: Decl<'_>| d.qualified_name();
-    assert_eq!(q(design.module("M").unwrap().decl()), "a::M");
-    assert_eq!(q(design.module("M").unwrap().signal("w").unwrap().decl()), "a::M.w");
-    assert_eq!(q(design.module("M").unwrap().port("y").unwrap().decl()), "a::M.y");
-    assert_eq!(q(design.module("Top").unwrap().decl()), "Top");
+    let q = |d: Declaration<'_>| d.qualified_name();
+    assert_eq!(q(design.module("M").unwrap().declaration()), "a::M");
+    assert_eq!(q(design.module("M").unwrap().signal("w").unwrap().declaration()), "a::M.w");
+    assert_eq!(q(design.module("M").unwrap().port("y").unwrap().declaration()), "a::M.y");
+    assert_eq!(q(design.module("Top").unwrap().declaration()), "Top");
     assert_eq!(q(design.find("a::b::deep").unwrap()), "a::b::deep");
     assert_eq!(q(design.find("a::b").unwrap()), "a::b");
     assert_eq!(q(design.root()), "");
     // A generation adds no segment.
     let g = design.module("M").unwrap().member("g");
     let g = g.or_else(|| design.module("M").unwrap().items().into_iter().find(|d| d.name() == Some("g")));
-    let g = g.or_else(|| design.module("M").unwrap().signals().into_iter().find(|s| s.name() == Some("g")).map(|s| s.decl())).expect("signal g");
+    let g = g.or_else(|| design.module("M").unwrap().signals().into_iter().find(|s| s.name() == Some("g")).map(|s| s.declaration())).expect("signal g");
     assert_eq!(q(g), "a::M.g");
     assert_eq!(design.module("M").unwrap().qualified_name(), "a::M");
 }
@@ -204,7 +204,7 @@ fn qualified_names() {
 #[test]
 fn casts_match_kind_only() {
     let design = ReflectionDesigns::with_prelude(NAMES);
-    let count = |d: Decl<'_>| {
+    let count = |d: Declaration<'_>| {
         [
             d.as_namespace().is_some(),
             d.as_use().is_some(),
@@ -236,14 +236,14 @@ fn casts_match_kind_only() {
         .count()
     };
     let mut seen = 0;
-    for d in design.decls() {
+    for d in design.declarations() {
         assert_eq!(count(d), 1, "{d:?} answers exactly one cast");
         seen += 1;
     }
     assert!(seen > 20);
     assert!(design.find("a::M").unwrap().as_signal().is_none());
     assert!(design.find("a::M").unwrap().as_module().is_some());
-    assert!(design.module("M").unwrap().signal("w").unwrap().decl().as_module().is_none());
+    assert!(design.module("M").unwrap().signal("w").unwrap().declaration().as_module().is_none());
 }
 
 #[test]
@@ -283,8 +283,8 @@ fn handle_equality() {
     let b = ReflectionDesigns::with_prelude(NAMES);
     assert_eq!(a.module("M").unwrap(), a.module("M").unwrap());
     assert_ne!(a.module("M").unwrap(), b.module("M").unwrap(), "same node of another design");
-    assert_ne!(a.module("M").unwrap().decl(), a.module("Top").unwrap().decl());
-    assert_eq!(a.module("M").unwrap().decl(), a.find("a::M").unwrap());
+    assert_ne!(a.module("M").unwrap().declaration(), a.module("Top").unwrap().declaration());
+    assert_eq!(a.module("M").unwrap().declaration(), a.find("a::M").unwrap());
     assert_eq!(a.module("M").unwrap().signal("w").unwrap(), a.module("M").unwrap().signal("w").unwrap());
 }
 
@@ -322,7 +322,7 @@ fn references_in_source_order() {
     assert_eq!(texts.iter().map(|t| t.0.as_str()).collect::<Vec<_>>(), ["s", "s", "s", "s", "s", "s"]);
     assert!(texts.windows(2).all(|w| w[0].1 < w[1].1), "source order: {texts:?}");
     // A reference through `decl()` handle is the same list.
-    assert_eq!(s.decl().references(), refs);
+    assert_eq!(s.declaration().references(), refs);
     // A declaration nothing names has none.
     assert!(design.module("Cell").unwrap().port("p").unwrap().references().is_empty());
     // A module is referenced by the callee of each placement.
@@ -441,12 +441,12 @@ fn gallery_signals_are_declared_in_their_module() {
     let mut signals = 0;
     for (at, text) in ReflectionDesigns::gallery() {
         let design = ReflectionDesigns::with_prelude(&text);
-        for m in design.modules().into_iter().filter(|m| !m.file().krate().is_std()) {
+        for m in design.modules().into_iter().filter(|m| !m.file().crate_name().is_std()) {
             for s in m.signals() {
                 signals += 1;
                 assert_eq!(s.module(), Some(m), "{at}: signal {:?} is declared in {:?}", s.name(), m.name());
                 assert!(
-                    s.declared_in().is_some_and(|d| d == m.decl() || d.as_generation().is_some()),
+                    s.declared_in().is_some_and(|d| d == m.declaration() || d.as_generation().is_some()),
                     "{at}: the parent of {:?} is its module or a generation of it",
                     s.name()
                 );
@@ -454,7 +454,7 @@ fn gallery_signals_are_declared_in_their_module() {
             }
         }
         // Every signal declaration of the design is listed by exactly one module.
-        for d in design.decls().into_iter().filter(|d| !d.file().krate().is_std()) {
+        for d in design.declarations().into_iter().filter(|d| !d.file().crate_name().is_std()) {
             if let Some(s) = d.as_signal() {
                 let owner = s.module().unwrap_or_else(|| panic!("{at}: signal {:?} is in no module", s.name()));
                 assert_eq!(owner.signals().iter().filter(|x| **x == s).count(), 1, "{at}: {:?}", s.name());
@@ -498,21 +498,21 @@ fn design_and_storage_types_implement_serde() {
     StorageBound::serde::<DesignDiagnostic>();
     StorageBound::serde::<SourceFileData>();
     StorageBound::serde::<SourceFileRepr>();
-    StorageBound::serde::<(DeclId, ExprId, StmtId, PatId, TypeId, PathId, FileId)>();
-    StorageBound::serde::<(DeclData, DeclKind, NamespaceData, NamespaceOrigin, UseData, UseTreeNode, UseTreeKind, ConstData, FnData, FnParamData)>();
+    StorageBound::serde::<(DeclarationId, BodyExpressionId, BodyStatementId, PatternId, TypeId, PathId, FileId)>();
+    StorageBound::serde::<(DeclarationData, DeclarationKind, NamespaceData, NamespaceOrigin, UseData, UseTreeNode, UseTreeKind, ConstData, FnData, FnParamData)>();
     StorageBound::serde::<(StructData, FieldData, EnumData, VariantData, TraitData, ImplData, GenericParamData, FieldsForm)>();
     StorageBound::serde::<(NatureData, QuantityData, NatureFieldNode, ModuleData, PortData, ParamData, SignalData, LetData)>();
-    StorageBound::serde::<(BindingData, BindingOrigin, DefinitionData, GenerationData, GenElseNode, BehaviorData, ReactionData)>();
-    StorageBound::serde::<(ExprNode, ExprKind, StmtNode, StmtKind, PatNode, PatKind, TypeNode, TypeKind, PathNode, PathSegment)>();
-    StorageBound::serde::<(Arg, Arm, BlockNode, ClosureParam, FieldInit, FieldPatNode, GenericArgNode, GenericArgsNode, Literal, LiteralKind)>();
+    StorageBound::serde::<(BindingData, BindingOrigin, DefinitionData, GenerationData, GenerationElseNode, BehaviorData, ReactionData)>();
+    StorageBound::serde::<(ExpressionNode, BodyExpressionKind, StatementNode, BodyStatementKind, PatternNode, BodyPatternKind, TypeNode, TypeKind, PathNode, PathSegment)>();
+    StorageBound::serde::<(BodyArgument, Arm, BlockNode, ClosureParam, BodyFieldInitializer, FieldPatternNode, GenericArgumentNode, GenericArgumentsNode, Literal, LiteralKind)>();
     StorageBound::serde::<(Resolution, DeferReason, CallClass, StructClass, PortKind, NatureKind, BuiltinId)>();
-    StorageBound::serde::<(Meta, Doc, AttrNode, AttrInputNode, AttrArgNode, Import, Index, ReferenceId, WriterId)>();
+    StorageBound::serde::<(Meta, Doc, AttributeNode, AttributeInputNode, AttributeArgumentNode, Import, Index, ReferenceId, WriterId)>();
 }
 
 #[test]
 fn gallery_design_round_trips_through_json() {
     let design = ReflectionDesigns::sar_adc();
-    assert!(!design.diagnostics().is_empty() || design.decl_count() > 50);
+    assert!(!design.diagnostics().is_empty() || design.declaration_count() > 50);
     let json = serde_json::to_string(&design).unwrap();
     let back: Design = serde_json::from_str(&json).unwrap();
     assert!(back == design, "the deserialized design is equal to the original");
@@ -553,7 +553,7 @@ fn json_is_deterministic() {
 /// (path, expression, member, struct literal) and from the id, a handle.
 #[test]
 fn references_navigate_to_declarations() {
-    use piperine_lang::pom::{ExprKind, Resolution};
+    use piperine_lang::pom::{BodyExpressionKind, Resolution};
     let src = "\
 struct Stream { out valid: Bit }
 fn pick(h: Stream) -> Bit { h.valid }
@@ -567,37 +567,37 @@ digital for M { on a { q <- s; } }
 
     // Design::decl turns any id into a handle that answers every question.
     let root_id = design.root().id();
-    assert_eq!(design.decl(root_id), design.root());
-    assert_eq!(design.decl(s.decl().id()).as_signal(), Some(s));
+    assert_eq!(design.declaration(root_id), design.root());
+    assert_eq!(design.declaration(s.declaration().id()).as_signal(), Some(s));
 
     // A signal read in a reaction: expr -> path -> the declaration -> its module.
     let commit = m.digital_blocks()[0].reactions()[0].commits()[0];
     let read = commit.value();
     let path = read.as_path().expect("`s` is a path expression");
-    assert_eq!(path.target(), Some(s.decl()));
-    assert_eq!(read.resolution(), Resolution::Decl(s.decl().id()));
-    assert_eq!(read.target().and_then(|d| d.as_signal()).and_then(|x| x.declared_in()), Some(m.decl()));
+    assert_eq!(path.target(), Some(s.declaration()));
+    assert_eq!(read.resolution(), Resolution::Declaration(s.declaration().id()));
+    assert_eq!(read.target().and_then(|d| d.as_signal()).and_then(|x| x.declared_in()), Some(m.declaration()));
     // The place `q` of the commit reaches the port.
-    assert_eq!(commit.place().target(), Some(m.port("q").unwrap().decl()));
+    assert_eq!(commit.place().target(), Some(m.port("q").unwrap().declaration()));
 
     // A type path reaches its declaration.
-    let piperine_lang::pom::TypeKind::Path(p) = m.port("a").unwrap().ty().kind() else { panic!("`Bit` is a path type") };
+    let piperine_lang::pom::TypeKind::Path(p) = m.port("a").unwrap().value_type().kind() else { panic!("`Bit` is a path type") };
     let type_path = design.path(*p);
-    let bit = design.nature("Bit").unwrap().decl();
+    let bit = design.nature("Bit").unwrap().declaration();
     assert_eq!(type_path.target(), Some(bit));
-    assert_eq!(type_path.resolution(), Resolution::Decl(bit.id()));
+    assert_eq!(type_path.resolution(), Resolution::Declaration(bit.id()));
 
     // A member access reaches the field.
-    let field = design.find("Stream").and_then(|d| d.as_struct()).unwrap().fields()[0].decl();
-    let accesses: Vec<_> = (0..design.expr_count())
-        .map(|i| design.expr(ExprId(i as u32)))
-        .filter(|e| matches!(e.kind(), ExprKind::Field { .. }) && e.enclosing().krate().is_root())
+    let field = design.find("Stream").and_then(|d| d.as_struct()).unwrap().fields()[0].declaration();
+    let accesses: Vec<_> = (0..design.expression_count())
+        .map(|i| design.expression(BodyExpressionId(i as u32)))
+        .filter(|e| matches!(e.kind(), BodyExpressionKind::Field { .. }) && e.enclosing().crate_name().is_root())
         .collect();
     assert_eq!(accesses.len(), 2, "the two accesses of the root file; the library has its own");
     assert!(accesses.iter().all(|e| e.target() == Some(field) && e.as_path().is_none()));
 
     // An expression that names nothing has no target.
-    let literals: Vec<_> = (0..design.expr_count()).map(|i| design.expr(ExprId(i as u32))).filter(|e| matches!(e.kind(), ExprKind::Lit(_))).collect();
+    let literals: Vec<_> = (0..design.expression_count()).map(|i| design.expression(BodyExpressionId(i as u32))).filter(|e| matches!(e.kind(), BodyExpressionKind::Literal(_))).collect();
     assert!(!literals.is_empty());
     assert!(literals.iter().all(|e| e.target().is_none() && e.resolution() == Resolution::Unresolved));
 }
@@ -617,15 +617,15 @@ module Z(p: Electrical) { signal q: Electrical; }
 analog for Z { signal z: Electrical; }
 ";
     let design = ReflectionDesigns::with_prelude(src);
-    let names: Vec<String> = design.decls().into_iter().filter(|d| !d.file().krate().is_std()).map(|d| d.qualified_name()).collect();
+    let names: Vec<String> = design.declarations().into_iter().filter(|d| !d.file().crate_name().is_std()).map(|d| d.qualified_name()).collect();
     for expected in ["impl S.X", "impl Tr for S.X", "impl Tr for S.run", "a::E.A", "Z.q", "analog for Z.z"] {
         assert!(names.iter().any(|n| n == expected), "`{expected}` in {names:?}");
     }
     // Two items named `X` do not share a qualified name.
-    let xs: Vec<_> = design.decls().into_iter().filter(|d| d.name() == Some("X") && !d.file().krate().is_std()).map(|d| d.qualified_name()).collect();
+    let xs: Vec<_> = design.declarations().into_iter().filter(|d| d.name() == Some("X") && !d.file().crate_name().is_std()).map(|d| d.qualified_name()).collect();
     assert_eq!(xs, ["impl S.X", "impl Tr for S.X"]);
     // Every name printed finds the declaration that printed it (the first one, for equal names).
-    for d in design.decls().into_iter().filter(|d| !d.file().krate().is_std() && d.name().is_some() && !matches!(d.kind(), piperine_lang::pom::DeclKind::Binding(_))) {
+    for d in design.declarations().into_iter().filter(|d| !d.file().crate_name().is_std() && d.name().is_some() && !matches!(d.kind(), piperine_lang::pom::DeclarationKind::Binding(_))) {
         let q = d.qualified_name();
         let found = design.find(&q).unwrap_or_else(|| panic!("`{q}` finds nothing"));
         assert_eq!(found.qualified_name(), q);
@@ -659,42 +659,42 @@ impl S { fn m(self) -> f64 { 1.0 } }
 #[test]
 fn by_name_lookups_prefer_project_files() {
     let design = ReflectionDesigns::shadowed();
-    let project = |d: Decl<'_>| !d.file().krate().is_std();
-    assert!(project(design.nature("Bit").unwrap().decl()));
-    assert!(project(design.module("Buf").unwrap().decl()));
-    assert!(project(design.struct_named("S").unwrap().decl()));
-    assert!(project(design.function("f").unwrap().decl()));
+    let project = |d: Declaration<'_>| !d.file().crate_name().is_std();
+    assert!(project(design.nature("Bit").unwrap().declaration()));
+    assert!(project(design.module("Buf").unwrap().declaration()));
+    assert!(project(design.struct_named("S").unwrap().declaration()));
+    assert!(project(design.function("f").unwrap().declaration()));
     assert!(project(design.find("Bit").unwrap()));
     assert!(project(design.find("S").unwrap()));
     assert!(project(design.find("f").unwrap()));
     // A name only the prelude declares is still found.
     let only = Design::builder().std_source("lib.msl", format!("pub mod prelude {{\n{SHADOW_PRELUDE}\n}}\n")).source("top.msl", "module Top() {}\n").build();
-    assert!(only.nature("Bit").unwrap().file().krate().is_std());
-    assert!(only.struct_named("S").unwrap().file().krate().is_std());
-    assert!(only.function("f").unwrap().file().krate().is_std());
+    assert!(only.nature("Bit").unwrap().file().crate_name().is_std());
+    assert!(only.struct_named("S").unwrap().file().crate_name().is_std());
+    assert!(only.function("f").unwrap().file().crate_name().is_std());
 }
 
 #[test]
 fn collections_list_project_files_only() {
     let design = ReflectionDesigns::shadowed();
-    let all_project = |v: Vec<Decl<'_>>| v.iter().all(|d| !d.file().krate().is_std());
-    assert!(all_project(design.modules().iter().map(|x| x.decl()).collect()));
-    assert!(all_project(design.natures().iter().map(|x| x.decl()).collect()));
-    assert!(all_project(design.structs().iter().map(|x| x.decl()).collect()));
-    assert!(all_project(design.enums().iter().map(|x| x.decl()).collect()));
-    assert!(all_project(design.traits().iter().map(|x| x.decl()).collect()));
-    assert!(all_project(design.consts().iter().map(|x| x.decl()).collect()));
-    assert!(all_project(design.impls().iter().map(|x| x.decl()).collect()));
-    assert!(all_project(design.functions().iter().map(|x| x.decl()).collect()));
+    let all_project = |v: Vec<Declaration<'_>>| v.iter().all(|d| !d.file().crate_name().is_std());
+    assert!(all_project(design.modules().iter().map(|x| x.declaration()).collect()));
+    assert!(all_project(design.natures().iter().map(|x| x.declaration()).collect()));
+    assert!(all_project(design.structs().iter().map(|x| x.declaration()).collect()));
+    assert!(all_project(design.enums().iter().map(|x| x.declaration()).collect()));
+    assert!(all_project(design.traits().iter().map(|x| x.declaration()).collect()));
+    assert!(all_project(design.constants().iter().map(|x| x.declaration()).collect()));
+    assert!(all_project(design.impls().iter().map(|x| x.declaration()).collect()));
+    assert!(all_project(design.functions().iter().map(|x| x.declaration()).collect()));
     assert_eq!(design.natures().len(), 1);
     assert_eq!(design.modules().len(), 1);
     let prelude = design.std_crate().files();
     assert_eq!(prelude.len(), 1);
-    assert!(prelude[0].krate().is_std());
+    assert!(prelude[0].crate_name().is_std());
     assert_eq!(prelude[0].name(), "lib.msl");
     // `decls()` and `files()` still list everything.
     assert_eq!(design.files().len(), 2);
-    assert!(design.decls().iter().any(|d| d.file().krate().is_std()));
+    assert!(design.declarations().iter().any(|d| d.file().crate_name().is_std()));
 }
 
 #[test]
@@ -702,7 +702,7 @@ fn design_has_a_collection_and_lookup_per_item_kind() {
     let design = ReflectionDesigns::shadowed();
     assert_eq!(design.enums().iter().map(|e| e.name()).collect::<Vec<_>>(), [Some("E")]);
     assert_eq!(design.traits().iter().map(|e| e.name()).collect::<Vec<_>>(), [Some("Tr")]);
-    assert_eq!(design.consts().iter().map(|e| e.name()).collect::<Vec<_>>(), [Some("K")]);
+    assert_eq!(design.constants().iter().map(|e| e.name()).collect::<Vec<_>>(), [Some("K")]);
     assert_eq!(design.impls().len(), 1);
     assert_eq!(design.struct_named("S").unwrap().fields()[0].name(), Some("q"));
     assert_eq!(design.function("f").unwrap().name(), Some("f"));
@@ -736,7 +736,7 @@ struct Lone { z: f64 }
     assert_eq!(e.method("three").unwrap().name(), Some("three"));
     assert!(e.method("one").is_none());
     let tr = design.traits()[0];
-    let implementors: Vec<_> = tr.impls().iter().map(|i| i.self_ty().text()).collect();
+    let implementors: Vec<_> = tr.impls().iter().map(|i| i.self_value_type().text()).collect();
     assert_eq!(implementors, ["S", "E"], "implementors in source order");
     assert!(design.struct_named("Lone").unwrap().impls().is_empty());
     assert!(design.struct_named("Lone").unwrap().method("go").is_none());
@@ -756,7 +756,7 @@ fn float_literals_round_trip_through_json() {
     assert_eq!(serde_json::to_string(&back).unwrap(), json);
     // The values are those of the text.
     let value = |d: &Design, name: &str| match d.find(name).and_then(|c| c.as_const()).and_then(|c| c.value()).map(|e| e.kind().clone()) {
-        Some(piperine_lang::pom::ExprKind::Lit(l)) => match l.kind {
+        Some(piperine_lang::pom::BodyExpressionKind::Literal(l)) => match l.kind {
             piperine_lang::pom::LiteralKind::Float { value, .. } => value,
             other => panic!("not a float: {other:?}"),
         },
@@ -810,10 +810,10 @@ fn from_json_rejects_a_corrupted_design() {
     let big = serde_json::json!(99_999);
     // An id out of range, in each arena.
     let cases = [
-        edit(&|v| v["exprs"][0]["owner"] = big.clone()),
-        edit(&|v| v["decls"][0]["children"].as_array_mut().unwrap().push(big.clone())),
+        edit(&|v| v["expressions"][0]["owner"] = big.clone()),
+        edit(&|v| v["declarations"][0]["children"].as_array_mut().unwrap().push(big.clone())),
         edit(&|v| v["files"][0]["root"] = big.clone()),
-        edit(&|v| v["stmts"][0]["owner"] = big.clone()),
+        edit(&|v| v["statements"][0]["owner"] = big.clone()),
     ];
     for (i, case) in cases.iter().enumerate() {
         let problems = case.as_ref().err().unwrap_or_else(|| panic!("case {i}: a corrupted design was accepted"));
@@ -821,7 +821,7 @@ fn from_json_rejects_a_corrupted_design() {
     }
     // A link `check()` rejects: the parent table disagrees with the nodes.
     let broken = edit(&|v| {
-        let table = v["expr_parent"].as_array_mut().unwrap();
+        let table = v["expression_parent"].as_array_mut().unwrap();
         let at = table.iter().position(|p| !p.is_null()).unwrap();
         table[at] = serde_json::Value::Null;
     });
@@ -931,8 +931,8 @@ fn a_bundle_port_reflects_its_type_and_view() {
     let views: Vec<Option<piperine_lang::pom::BundleView>> = ports.iter().map(|p| p.bundle_view()).collect();
     use piperine_lang::pom::BundleView::{Consumer, Observer, Producer};
     assert_eq!(views, [Some(Producer), Some(Consumer), Some(Observer), None]);
-    assert_eq!(ports[1].ty().text(), "flip Stream", "the type as written");
+    assert_eq!(ports[1].value_type().text(), "flip Stream", "the type as written");
     assert_eq!(ports[0].kind(), piperine_lang::pom::PortKind::Bundle);
     assert_eq!(module.signals().len(), 1, "the signal is one signal");
-    assert!(design.decls().iter().all(|d| !d.name().is_some_and(|n| n.contains('.'))), "no field declaration shows in the design's declarations");
+    assert!(design.declarations().iter().all(|d| !d.name().is_some_and(|n| n.contains('.'))), "no field declaration shows in the design's declarations");
 }

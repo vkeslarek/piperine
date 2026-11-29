@@ -8,15 +8,15 @@ use crate::elab::elaborator::Scope;
 use super::instances::{ConcreteValue, Instance};
 use super::variants::{Half, Variants};
 use crate::refusal::forms::ValueForm;
-use crate::pom::{DeclId, DeclKind, FileId, TypeId};
+use crate::pom::{DeclarationId, DeclarationKind, FileId, TypeId};
 use crate::types::Ty;
 
 impl FunctionLowering<'_, '_, '_> {
     /// The variant of `function` for `half`: the result is the type of the body. `None` after a
     /// diagnostic.
-    pub(super) fn lower_function(&mut self, function: DeclId, arguments: &[ConcreteValue], half: Half) -> Option<BuildFunctionSpec> {
-        let data = self.state.design.decl_data(function).clone();
-        let DeclKind::Fn(f) = &data.kind else { return None };
+    pub(super) fn lower_function(&mut self, function: DeclarationId, arguments: &[ConcreteValue], half: Half) -> Option<BuildFunctionSpec> {
+        let data = self.state.design.declaration_data(function).clone();
+        let DeclarationKind::Fn(f) = &data.kind else { return None };
         let written = self.impl_qualified_name(function);
         // an instance of a generic function is named from the function and its arguments (D8)
         let name = if arguments.is_empty() { written } else { Instance { item: function, arguments: arguments.to_vec() }.name(self) };
@@ -27,17 +27,17 @@ impl FunctionLowering<'_, '_, '_> {
         let mut params = Vec::new();
         let mut ok = true;
         let design = self.state.design;
-        let declared = data.children.iter().copied().filter(|c| matches!(design.decl_data(*c).kind, DeclKind::FnParam(_)));
+        let declared = data.children.iter().copied().filter(|c| matches!(design.declaration_data(*c).kind, DeclarationKind::FnParam(_)));
         for param in declared {
             // An `Option<T>` parameter is two: `name.is` and `name.val` (§3.2), read as the pair
             // of an `Option` local.
             if let Some(Ty::Option(payload)) = self.typed_local(param) {
                 let Some(payload) = self.value_type(&payload) else {
-                    self.elaboration.refuse(data.file, self.state.design.decl_data(param).span, ValueForm::OptionParameterWhosePayloadHasNoValue);
+                    self.elaboration.refuse(data.file, self.state.design.declaration_data(param).span, ValueForm::OptionParameterWhosePayloadHasNoValue);
                     ok = false;
                     continue;
                 };
-                let name = self.state.design.decl_data(param).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+                let name = self.state.design.declaration_data(param).name.as_ref().map_or_else(String::new, |n| n.text.clone());
                 let is = scope.values.locals.len() as u32;
                 for (suffix, ty) in [("is", ValueType::Bool), ("val", payload)] {
                     let local = Local { name: format!("{name}.{suffix}"), value_type: ty, mutable: false };
@@ -55,7 +55,7 @@ impl FunctionLowering<'_, '_, '_> {
             }
         }
         // The declared result is checked for a type the IR has; the variant's result is its body's.
-        let declared_ret = match f.ret {
+        let declared_ret = match f.return_type {
             // an `Option` result is two IR functions (`returns.rs`), each with the type of its half
             Some(ty) if matches!(self.typed_written(ty), Some(Ty::Option(_))) => true,
             Some(ty) => self.lower_type(data.file, ty).is_some(),
@@ -83,11 +83,11 @@ impl FunctionLowering<'_, '_, '_> {
     /// The arena entry of every instance of a generic type the body and the signature of `function` hold, under the
     /// substitution of the instance being lowered (the types of a body that is not generic were registered with the
     /// arena; a generic body names its instances only here, T38).
-    fn register_function_types(&mut self, function: DeclId) {
-        let mut types: Vec<Ty> = (0..self.state.design.expr_count() as u32).map(crate::pom::ExprId).filter(|expr| self.state.design.expr_node(*expr).owner == function).filter_map(|expr| self.typed(expr)).collect();
-        types.extend(self.state.design.decl_data(function).children.iter().filter_map(|child| self.typed_local(*child)));
-        if let DeclKind::Fn(signature) = &self.state.design.decl_data(function).kind {
-            types.extend(signature.ret.and_then(|ret| self.typed_written(ret)));
+    fn register_function_types(&mut self, function: DeclarationId) {
+        let mut types: Vec<Ty> = (0..self.state.design.expression_count() as u32).map(crate::pom::BodyExpressionId).filter(|expr| self.state.design.expression_node(*expr).owner == function).filter_map(|expr| self.typed(expr)).collect();
+        types.extend(self.state.design.declaration_data(function).children.iter().filter_map(|child| self.typed_local(*child)));
+        if let DeclarationKind::Fn(signature) = &self.state.design.declaration_data(function).kind {
+            types.extend(signature.return_type.and_then(|ret| self.typed_written(ret)));
         }
         types.iter().for_each(|ty| self.values().register_instances(ty));
     }

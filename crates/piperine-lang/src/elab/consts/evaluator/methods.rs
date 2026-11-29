@@ -3,7 +3,7 @@
 use super::{Bindings, ConstEval, ConstFault};
 use piperine_ir::{TypeConstant, IrReal};
 use crate::refusal::forms::{ConstantForm, ValueForm};
-use crate::pom::{ExprId, ExprKind};
+use crate::pom::{BodyExpressionId, BodyExpressionKind};
 use crate::types::{Callee, Method, Ty};
 use super::control::{Argument, FnValue};
 use super::CompositeKind;
@@ -11,7 +11,7 @@ use super::CompositeKind;
 impl ConstEval<'_, '_> {
     /// A method call: a row of the Appendix H catalogue applied to
     /// its receiver and arguments.
-    pub(super) fn method(&mut self, expr: ExprId, recv: ExprId, args: &[ExprId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+    pub(super) fn method(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         // a method of the project, or the `impl` a bound picks for the concrete receiver: the function's body over the receiver,
         // then the arguments (generics T35, `dispatch.rs`)
         let called = match self.types.callee(expr) {
@@ -58,8 +58,8 @@ impl ConstEval<'_, '_> {
 
     /// `x.encode()` of a `T: Repr` parameter at `bool`, an integer or `f64` (§2 rules 2 and 3): the levels of the receiver,
     /// least significant first, as an array of `bool`. `None` when the call is no such `encode`.
-    pub(super) fn encoded_levels(&mut self, expr: ExprId, recv: ExprId, args: &[ExprId], bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
-        let ExprKind::MethodCall { method, .. } = &self.design.expr_node(expr).kind else { return None };
+    pub(super) fn encoded_levels(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
+        let BodyExpressionKind::MethodCall { method, .. } = &self.design.expression_node(expr).kind else { return None };
         if !self.design.is_library_name(&method.text, crate::pom::LanguageItem::ReprEncode) || !args.is_empty() || self.types.method(expr).is_some() || self.types.builtin(expr).is_some() {
             return None;
         }
@@ -81,7 +81,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// A catalogue row applied to constants.
-    pub(super) fn known_method(&mut self, expr: ExprId, recv: ExprId, args: &[ExprId], method: Method, receiver: TypeConstant, values: Vec<TypeConstant>) -> Result<TypeConstant, ConstFault> {
+    pub(super) fn known_method(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyExpressionId], method: Method, receiver: TypeConstant, values: Vec<TypeConstant>) -> Result<TypeConstant, ConstFault> {
         if let Some(number) = self.number_method(expr, recv, args, method, receiver, &values) {
             return number;
         }

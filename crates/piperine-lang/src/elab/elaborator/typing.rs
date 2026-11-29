@@ -4,19 +4,19 @@ use std::collections::BTreeMap;
 use piperine_ir::{ValueType};
 use crate::elab::functions::instances::ConcreteValue;
 use crate::elab::value::expressions::ValueTypes;
-use crate::pom::{DeclId, DeclKind, ExprId};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId};
 use crate::types::{ConstTerm, GenericSignature, GenericValue, Length, Substitution, Ty};
 use super::Elaboration;
 
 impl<'d, 't> Elaboration<'d, 't> {
     /// The type the checker gave `expr`, with the generic parameters of the instance being lowered
     /// replaced by their arguments: the one read of the type table of an expression (`ConstEval::typed`).
-    pub(in crate::elab) fn typed(&self, expr: ExprId) -> Option<Ty> {
+    pub(in crate::elab) fn typed(&self, expr: BodyExpressionId) -> Option<Ty> {
         self.state.consts.typed(expr).map(|ty| self.with_hand_written_widths(&ty))
     }
 
     /// The type of the binding `binding` under the substitution.
-    pub(in crate::elab) fn typed_local(&self, binding: DeclId) -> Option<Ty> {
+    pub(in crate::elab) fn typed_local(&self, binding: DeclarationId) -> Option<Ty> {
         self.state.consts.typed_local(binding).map(|ty| self.with_hand_written_widths(&ty))
     }
 
@@ -62,7 +62,7 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// The arguments the `impl Repr` `owner` takes for the type `ty` it is written for: what its parameters stand for
     /// (`impl<T: Repr> Repr for Pair<T>` meeting `Pair<u8>` gives `u8`), in the order of its parameters; empty for an
     /// `impl` with none. `None` when a parameter stays open.
-    pub(in crate::elab) fn hand_written_arguments(&self, owner: DeclId, ty: &Ty) -> Option<Vec<ConcreteValue>> {
+    pub(in crate::elab) fn hand_written_arguments(&self, owner: DeclarationId, ty: &Ty) -> Option<Vec<ConcreteValue>> {
         let encode = self.state.impls.library_item(owner, crate::pom::LanguageItem::ReprEncode)?;
         if !self.is_generic_impl_item(encode) {
             return Some(Vec::new());
@@ -80,11 +80,11 @@ impl<'d, 't> Elaboration<'d, 't> {
 
     /// The folded `WIDTH` of the `impl Repr` `owner` for `arguments`: the level count of each type argument and the value
     /// of each const argument stand where the `impl`'s parameters are named (`2 * T::WIDTH`).
-    pub(in crate::elab) fn hand_written_width(&self, owner: DeclId, arguments: &[ConcreteValue]) -> Option<u32> {
+    pub(in crate::elab) fn hand_written_width(&self, owner: DeclarationId, arguments: &[ConcreteValue]) -> Option<u32> {
         let width = self.state.impls.library_item(owner, crate::pom::LanguageItem::ReprWidth)?;
-        let DeclKind::Const(data) = &self.state.design.decl_data(width).kind else { return None };
+        let DeclarationKind::Const(data) = &self.state.design.declaration_data(width).kind else { return None };
         let signature = GenericSignature::of(self.state.design, owner);
-        let values: BTreeMap<DeclId, u128> = signature
+        let values: BTreeMap<DeclarationId, u128> = signature
             .parameters()
             .iter()
             .zip(arguments)
@@ -104,10 +104,10 @@ impl<'d, 't> Elaboration<'d, 't> {
         match value {
             ConcreteValue::Closure(closure) => self.typed(*closure),
             ConcreteValue::Function(function) => {
-                let data = self.state.design.decl_data(*function);
-                let DeclKind::Fn(signature) = &data.kind else { return None };
-                let inputs: Option<Vec<Ty>> = data.children.iter().copied().filter(|child| matches!(self.state.design.decl_data(*child).kind, DeclKind::FnParam(_))).map(|param| self.typed_local(param)).collect();
-                let output = signature.ret.and_then(|ret| self.typed_written(ret)).unwrap_or(Ty::Unit);
+                let data = self.state.design.declaration_data(*function);
+                let DeclarationKind::Fn(signature) = &data.kind else { return None };
+                let inputs: Option<Vec<Ty>> = data.children.iter().copied().filter(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_))).map(|param| self.typed_local(param)).collect();
+                let output = signature.return_type.and_then(|ret| self.typed_written(ret)).unwrap_or(Ty::Unit);
                 Some(Ty::Fn(inputs?, Box::new(output)))
             }
             _ => None,
@@ -116,15 +116,15 @@ impl<'d, 't> Elaboration<'d, 't> {
 
     /// What the generic parameters of `function` are replaced by in the body of the instance with `arguments`: a
     /// type for a type parameter and a value for a const one; a closure or a function has no type to give yet (T37).
-    pub(in crate::elab) fn instance_substitution(&self, function: DeclId, arguments: &[ConcreteValue]) -> Substitution {
+    pub(in crate::elab) fn instance_substitution(&self, function: DeclarationId, arguments: &[ConcreteValue]) -> Substitution {
         let mut substitution = Substitution::new();
         // a method of a generic `impl` takes the parameters of the `impl`, then its own (§3.8.5)
-        let generic_impl = self.state.design.decl_data(function).parent.filter(|owner| matches!(self.state.design.decl_data(*owner).kind, DeclKind::Impl(_)) && self.state.design.decl_data(*owner).generics_span.is_some());
+        let generic_impl = self.state.design.declaration_data(function).parent.filter(|owner| matches!(self.state.design.declaration_data(*owner).kind, DeclarationKind::Impl(_)) && self.state.design.declaration_data(*owner).generics_span.is_some());
         let mut parameters = generic_impl.map(|owner| GenericSignature::of(self.state.design, owner).parameters().to_vec()).unwrap_or_default();
         parameters.extend(GenericSignature::of(self.state.design, function).parameters().iter().cloned());
         // a function a trait declares runs for one type, which is `Self`: its one argument
         if let (true, Some(ConcreteValue::Type(ty))) = (self.is_trait_function(function), arguments.first())
-            && let Some(owner) = self.state.design.decl_data(function).parent
+            && let Some(owner) = self.state.design.declaration_data(function).parent
         {
             substitution.bind(owner, GenericValue::Type(ty.clone()));
         }

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use piperine_ir::{TypeConstant, IrReal};
 use piperine_lang::elab::{CompositeKind, ConstEval, ConstFault, ConstTree, Elaborator, FileFault};
-use piperine_lang::pom::{DeclId, DeclKind, Design, Reflect};
+use piperine_lang::pom::{DeclarationId, DeclarationKind, Design, Reflect};
 use piperine_lang::types::Types;
 use piperine_lang_fixtures::elaboration::SourceElaboration;
 
@@ -30,8 +30,8 @@ impl FilePackage {
     }
 
     /// The `const` item named `name`.
-    fn constant(design: &Design, name: &str) -> DeclId {
-        design.decls().into_iter().find(|decl| decl.name() == Some(name) && matches!(decl.kind(), DeclKind::Const(_))).unwrap_or_else(|| panic!("no const `{name}`")).id()
+    fn constant(design: &Design, name: &str) -> DeclarationId {
+        design.declarations().into_iter().find(|decl| decl.name() == Some(name) && matches!(decl.kind(), DeclarationKind::Const(_))).unwrap_or_else(|| panic!("no const `{name}`")).id()
     }
 }
 

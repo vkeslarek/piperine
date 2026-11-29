@@ -87,7 +87,7 @@ fn load_project_builds_the_design_of_a_package_graph() {
     assert_eq!(names, ["app", "util", "std"]);
     assert_eq!(design.root_crate().name(), "app");
     let cell = design.module("Top").unwrap().instance("c").unwrap().module().unwrap();
-    assert_eq!(cell.krate().name(), "util");
+    assert_eq!(cell.crate_name().name(), "util");
     let codes: Vec<&str> = design.diagnostics().iter().map(|d| d.diagnostic.code.as_ref()).collect();
     assert!(codes.is_empty(), "{codes:?}");
 }

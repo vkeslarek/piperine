@@ -3,15 +3,15 @@
 use piperine_ir::{TypeConstant};
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
 use crate::refusal::forms::{ConstantForm};
-use crate::pom::{ExprId, ExprKind, LanguageItem};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, LanguageItem};
 use crate::types::{Method, Ty};
 
 impl ConstEval<'_, '_> {
     /// `Some(x)` or `None` named as a value; `None` for any other call or name.
-    pub(super) fn option_value(&mut self, expr: ExprId, bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
-        match &self.design.expr_node(expr).kind.clone() {
-            ExprKind::Path(path) if self.names_item(*path, LanguageItem::OptionNone) => Some(Ok(self.make(CompositeKind::Option, Vec::new()))),
-            ExprKind::Call { callee, args, .. } if self.callee_names_item(*callee, LanguageItem::OptionSome) && args.len() == 1 => {
+    pub(super) fn option_value(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
+        match &self.design.expression_node(expr).kind.clone() {
+            BodyExpressionKind::Path(path) if self.names_item(*path, LanguageItem::OptionNone) => Some(Ok(self.make(CompositeKind::Option, Vec::new()))),
+            BodyExpressionKind::Call { callee, arguments: args, .. } if self.callee_names_item(*callee, LanguageItem::OptionSome) && args.len() == 1 => {
                 let inner = self.fold(args[0].value, bindings);
                 Some(inner.map(|inner| self.make(CompositeKind::Option, vec![inner])))
             }
@@ -22,7 +22,7 @@ impl ConstEval<'_, '_> {
     /// A method of `Option` that is not one of the sequence rows: `is_some`, `is_none`, `unwrap`,
     /// `expect`, `unwrap_or`, `unwrap_or_else`, `map`, `and_then` and `or` over a composite
     /// `Option`; `None` for any other method.
-    pub(super) fn option_row(&mut self, expr: ExprId, method: Method, recv: ExprId, args: &[ExprId], bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
+    pub(super) fn option_row(&mut self, expr: BodyExpressionId, method: Method, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
         if !matches!(method, Method::IsSome | Method::IsNone | Method::Unwrap | Method::Expect | Method::UnwrapOr | Method::UnwrapOrElse | Method::Map | Method::AndThen | Method::Or) || !matches!(self.typed(recv), Some(Ty::Option(_))) {
             return None;
         }
@@ -30,7 +30,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// One row of `Option`.
-    pub(super) fn run_option_row(&mut self, expr: ExprId, method: Method, recv: ExprId, args: &[ExprId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+    pub(super) fn run_option_row(&mut self, expr: BodyExpressionId, method: Method, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let receiver = self.fold(recv, bindings)?;
         let (_, parts) = self.parts_of(expr, receiver, "an `Option` row over a value")?;
         let held = parts.first().copied();

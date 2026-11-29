@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::elab::consts::Bindings;
 use super::demands::NestedDemand;
-use crate::pom::{DeclId, DeclKind, ExprId, ExprKind, Resolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, Resolution};
 
 /// How many `let`s a chain is followed through: a chain longer than any design writes stops there.
 const CLOSURE_DEPTH: usize = 16;
@@ -26,7 +26,7 @@ const CLOSURE_DEPTH: usize = 16;
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct ReadName {
     /// The placement `let` the name is, when the checker resolved it to one.
-    placement: Option<DeclId>,
+    placement: Option<DeclarationId>,
     /// The name as written.
     text: String,
 }
@@ -35,18 +35,18 @@ struct ReadName {
 #[derive(Debug, Default)]
 struct DesignReads<'c> {
     /// The field chains rooted at a placement.
-    chains: BTreeMap<DeclId, Vec<&'c ReadChain>>,
+    chains: BTreeMap<DeclarationId, Vec<&'c ReadChain>>,
     /// The declarations a plain name resolves to.
-    names: BTreeMap<DeclId, BTreeSet<DeclId>>,
+    names: BTreeMap<DeclarationId, BTreeSet<DeclarationId>>,
 }
 
 /// A read of the design: a field chain rooted at a name bound to a placement.
 #[derive(Debug, Clone)]
 struct ReadChain {
     /// The declaration that owns the expression (the `let` whose value holds it).
-    owner: DeclId,
+    owner: DeclarationId,
     /// The `let` of the placement the chain starts at.
-    root: DeclId,
+    root: DeclarationId,
     /// The names below the root, the item last.
     names: Vec<ReadName>,
 }
@@ -71,23 +71,23 @@ impl StructureLowering<'_, '_, '_> {
 
     /// Every typed read of the design that is not the receiver of another.
     fn outermost_chains(&self) -> Vec<ReadChain> {
-        let count = self.state.design.expr_count();
+        let count = self.state.design.expression_count();
         let mut receivers = BTreeSet::new();
         for index in 0..count {
-            if let ExprKind::Field { expr, .. } = &self.state.design.expr_node(ExprId(index as u32)).kind {
+            if let BodyExpressionKind::Field { expression: expr, .. } = &self.state.design.expression_node(BodyExpressionId(index as u32)).kind {
                 receivers.insert(self.peel_receiver(*expr));
             }
         }
-        (0..count).map(|index| ExprId(index as u32)).filter(|expr| !receivers.contains(expr) && self.typed(*expr).is_some()).filter_map(|expr| self.chain_of(expr)).collect()
+        (0..count).map(|index| BodyExpressionId(index as u32)).filter(|expr| !receivers.contains(expr) && self.typed(*expr).is_some()).filter_map(|expr| self.chain_of(expr)).collect()
     }
 
     /// The declaration each plain name of the design resolves to, by the declaration that owns the name's expression.
-    fn plain_reads(&self) -> BTreeMap<DeclId, BTreeSet<DeclId>> {
-        let mut reads: BTreeMap<DeclId, BTreeSet<DeclId>> = BTreeMap::new();
-        for index in 0..self.state.design.expr_count() {
-            let node = self.state.design.expr_node(ExprId(index as u32));
-            let ExprKind::Path(path) = &node.kind else { continue };
-            if let Some(Resolution::Decl(decl)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.res) {
+    fn plain_reads(&self) -> BTreeMap<DeclarationId, BTreeSet<DeclarationId>> {
+        let mut reads: BTreeMap<DeclarationId, BTreeSet<DeclarationId>> = BTreeMap::new();
+        for index in 0..self.state.design.expression_count() {
+            let node = self.state.design.expression_node(BodyExpressionId(index as u32));
+            let BodyExpressionKind::Path(path) = &node.kind else { continue };
+            if let Some(Resolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
                 reads.entry(node.owner).or_default().insert(decl);
             }
         }
@@ -95,45 +95,45 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// `expr` through parentheses and indexes.
-    fn peel_receiver(&self, mut expr: ExprId) -> ExprId {
+    fn peel_receiver(&self, mut expr: BodyExpressionId) -> BodyExpressionId {
         loop {
-            match &self.state.design.expr_node(expr).kind {
-                ExprKind::Paren(inner) | ExprKind::Index { expr: inner, .. } => expr = *inner,
+            match &self.state.design.expression_node(expr).kind {
+                BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Index { expression: inner, .. } => expr = *inner,
                 _ => return expr,
             }
         }
     }
 
     /// The read `expr` is, when it is a field chain rooted at a name bound to a placement.
-    fn chain_of(&self, expr: ExprId) -> Option<ReadChain> {
+    fn chain_of(&self, expr: BodyExpressionId) -> Option<ReadChain> {
         let mut names = Vec::new();
         let mut at = expr;
-        while let ExprKind::Field { expr: receiver, name, res } = &self.state.design.expr_node(at).kind {
+        while let BodyExpressionKind::Field { expression: receiver, name, resolution: res } = &self.state.design.expression_node(at).kind {
             let placement = match res {
-                Resolution::Decl(binding) if self.is_placement_binding(*binding) => Some(*binding),
+                Resolution::Declaration(binding) if self.is_placement_binding(*binding) => Some(*binding),
                 _ => None,
             };
             names.push(ReadName { placement, text: name.text.clone() });
             at = self.peel_receiver(*receiver);
         }
         names.reverse();
-        let ExprKind::Path(path) = &self.state.design.expr_node(at).kind else { return None };
-        let Some(Resolution::Decl(root)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.res) else { return None };
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(at).kind else { return None };
+        let Some(Resolution::Declaration(root)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) else { return None };
         if names.is_empty() || !self.is_placement_binding(root) {
             return None;
         }
-        Some(ReadChain { owner: self.state.design.expr_node(expr).owner, root, names })
+        Some(ReadChain { owner: self.state.design.expression_node(expr).owner, root, names })
     }
 
     /// The module the placement `binding` places, when the text names it.
-    fn placed_by_root(&self, binding: DeclId) -> Option<DeclId> {
+    fn placed_by_root(&self, binding: DeclarationId) -> Option<DeclarationId> {
         let call = self.peel_parens(self.body_let_value(binding)?);
         self.placed_module(call, &Bindings::new())
     }
 
     /// The demands of the read of `names` below a placement of `base`, and of the reads the `let` it ends on makes, below the same
     /// hops: through its own children, and of the items of its own module it names.
-    fn add_chain(&self, base: DeclId, names: Vec<ReadName>, reads: &DesignReads, demands: &mut Vec<NestedDemand>, seen: &mut BTreeSet<Vec<ReadName>>, depth: usize) {
+    fn add_chain(&self, base: DeclarationId, names: Vec<ReadName>, reads: &DesignReads, demands: &mut Vec<NestedDemand>, seen: &mut BTreeSet<Vec<ReadName>>, depth: usize) {
         if depth > CLOSURE_DEPTH || !seen.insert(names.clone()) {
             return;
         }
@@ -147,7 +147,7 @@ impl StructureLowering<'_, '_, '_> {
         }
         let Some(holder) = self.holder_of_last(base, &names) else { return };
         let Some(item) = self.item_named(holder, &names[names.len() - 1].text) else { return };
-        let data = self.state.design.decl_data(item);
+        let data = self.state.design.declaration_data(item);
         if self.is_placement_binding(item) || self.body_let_value(item).is_none() {
             return;
         }
@@ -164,7 +164,7 @@ impl StructureLowering<'_, '_, '_> {
         for read in reads.names.get(&let_decl).into_iter().flatten() {
             let text = self.decl_name(*read);
             let own = self.item_named(holder, &text) == Some(*read);
-            let item = matches!(self.state.design.decl_data(*read).kind, DeclKind::Port(_) | DeclKind::Signal(_)) || (self.body_let_value(*read).is_some() && !self.is_placement_binding(*read));
+            let item = matches!(self.state.design.declaration_data(*read).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) || (self.body_let_value(*read).is_some() && !self.is_placement_binding(*read));
             if own && item {
                 let mut below: Vec<ReadName> = hops.to_vec();
                 below.push(ReadName { placement: None, text });
@@ -174,12 +174,12 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The name `decl` is declared with.
-    fn decl_name(&self, decl: DeclId) -> String {
-        self.state.design.decl_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone())
+    fn decl_name(&self, decl: DeclarationId) -> String {
+        self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone())
     }
 
     /// The module that holds the item `names` ends on: the one the last hop places, or `base` when the chain has one name.
-    fn holder_of_last(&self, base: DeclId, names: &[ReadName]) -> Option<DeclId> {
+    fn holder_of_last(&self, base: DeclarationId, names: &[ReadName]) -> Option<DeclarationId> {
         let mut holder = base;
         for name in &names[..names.len() - 1] {
             holder = self.placed_by_root(name.placement?)?;
@@ -188,13 +188,13 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The module whose body holds the `let` binding `binding`.
-    fn module_holding(&self, binding: DeclId) -> Option<DeclId> {
-        let mut parent = self.state.design.decl_data(binding).parent;
+    fn module_holding(&self, binding: DeclarationId) -> Option<DeclarationId> {
+        let mut parent = self.state.design.declaration_data(binding).parent;
         while let Some(decl) = parent {
-            if matches!(self.state.design.decl_data(decl).kind, DeclKind::Module(_)) {
+            if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Module(_)) {
                 return Some(decl);
             }
-            parent = self.state.design.decl_data(decl).parent;
+            parent = self.state.design.declaration_data(decl).parent;
         }
         None
     }

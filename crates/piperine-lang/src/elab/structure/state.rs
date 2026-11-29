@@ -13,18 +13,18 @@ use super::hoist::PlacementKey;
 use crate::elab::functions::instances::Instance;
 use super::reach::demands::{NestedDemand, NestedDemands};
 use super::structural::{BodyKey, BodyVariants, KeyParams};
-use crate::pom::{DeclId, ExprId};
+use crate::pom::{DeclarationId, BodyExpressionId};
 
 /// What one run knows of the module bodies and the tree they are placed in: the body each module gets, its plan and
 /// key params, the body being lowered with its frames and generated items, and the reads through children.
 pub(in crate::elab) struct StructureTables {
     /// The body each reached module will get: bodies are built in first-reach order, so a
     /// placement can name its child's body before that body exists.
-    pub(in crate::elab) body_ids: BTreeMap<DeclId, BodyId>,
+    pub(in crate::elab) body_ids: BTreeMap<DeclarationId, BodyId>,
     /// The plan of every body lowered, by module and values of its key params.
     pub(in crate::elab) plans: BTreeMap<BodyKey, ModulePlan>,
     /// The params of each reached module with a body, planned before any body is lowered.
-    pub(super) param_plans: BTreeMap<DeclId, Vec<ParamPlan>>,
+    pub(super) param_plans: BTreeMap<DeclarationId, Vec<ParamPlan>>,
     /// The params of each instance of a generic module requested so far, planned under its arguments (`generic_bodies.rs`).
     pub(super) instance_param_plans: BTreeMap<Instance, Vec<ParamPlan>>,
     /// How deep each body requested so far sits in the chain of module instances that asked for it (`generic_bodies.rs`).
@@ -38,7 +38,7 @@ pub(in crate::elab) struct StructureTables {
     /// The frames of the body being lowered: frame 0 is its own module.
     pub(in crate::elab) frames: Vec<Frame>,
     /// The index each placement of the body being lowered takes among its children (`reach/fields.rs`).
-    pub(super) child_indices: BTreeMap<ExprId, u32>,
+    pub(super) child_indices: BTreeMap<BodyExpressionId, u32>,
     /// The items of the body being lowered that are written inside generation, and how each unrolls (`generation.rs`).
     pub(in crate::elab) generated: GeneratedItems,
     /// The values of the key params of the body being lowered: what its initial values fold over.
@@ -49,10 +49,10 @@ pub(in crate::elab) struct StructureTables {
     pub(in crate::elab) nested_demands: NestedDemands,
     /// The modules refused for a cause of their own that a read through them meets: one that declares a node in generation
     /// (`reach/fields.rs`), a hoisted one that holds a placement (`hoist.rs`). A read through one of them adds no second diagnostic.
-    pub(in crate::elab) refused_modules: BTreeSet<DeclId>,
+    pub(in crate::elab) refused_modules: BTreeSet<DeclarationId>,
     /// How many placements of a module an unrolled loop has hoisted so far, by the frame that
     /// places them (`unroll.rs`).
-    pub(super) unrolled_names: BTreeMap<(usize, DeclId), u32>,
+    pub(super) unrolled_names: BTreeMap<(usize, DeclarationId), u32>,
 }
 
 impl StructureTables {

@@ -2,7 +2,7 @@
 //! `for p in a..b`, `break`, `break value` and `continue`. `break` and `continue` outside a loop,
 //! and `break value` outside a `loop`, are `E0185`.
 
-use crate::pom::{BlockNode, ExprId, ExprKind, PatId};
+use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, PatternId};
 
 use super::ExpressionTyping;
 use super::flow::{Assigned, LoopFrame};
@@ -11,7 +11,7 @@ use crate::types::Ty;
 impl ExpressionTyping<'_, '_> {
     /// `while cond { body }`: the type `()`. The condition is evaluated before every iteration, so
     /// what the body assigns is not assigned after the loop (§1.8.16).
-    pub(super) fn while_loop(&mut self, cond: ExprId, body: &BlockNode) -> Option<Ty> {
+    pub(super) fn while_loop(&mut self, cond: BodyExpressionId, body: &BlockNode) -> Option<Ty> {
         self.condition(cond);
         let after_condition = self.state.values.flow.assigned.clone();
         self.loop_body(LoopFrame::new(false, None), body);
@@ -33,8 +33,8 @@ impl ExpressionTyping<'_, '_> {
     /// `for pat in lo..hi { body }` and `lo..=hi`: the type `()`. The range is over one integer
     /// type, its elements ascend (§1.8.9); an array gives its elements by value, an iterator of H.7
     /// its own.
-    pub(super) fn for_loop(&mut self, iter: ExprId, pat: PatId, body: &BlockNode) -> Option<Ty> {
-        let element = if matches!(self.state.design.expr_node(iter).kind, ExprKind::Range { lo: Some(_), hi: Some(_), .. }) { self.range_element(iter) } else { self.iteration_element(iter) };
+    pub(super) fn for_loop(&mut self, iter: BodyExpressionId, pat: PatternId, body: &BlockNode) -> Option<Ty> {
+        let element = if matches!(self.state.design.expression_node(iter).kind, BodyExpressionKind::Range { low: Some(_), high: Some(_), .. }) { self.range_element(iter) } else { self.iteration_element(iter) };
         if let Some(element) = &element {
             self.for_binding(pat, element);
         }
@@ -48,15 +48,15 @@ impl ExpressionTyping<'_, '_> {
     /// with what the body's `break`s recorded.
     fn loop_body(&mut self, frame: LoopFrame, body: &BlockNode) -> LoopFrame {
         self.state.values.flow.loops.push(frame);
-        self.statements(&body.stmts, Some(&Ty::Unit));
+        self.statements(&body.statements, Some(&Ty::Unit));
         self.state.values.flow.loops.pop().unwrap_or_else(|| LoopFrame::new(false, None))
     }
 
     /// The element type of the range `iter` of a `for`: an integer type both bounds have.
-    pub(in crate::types) fn range_element(&mut self, iter: ExprId) -> Option<Ty> {
-        let node = self.state.design.expr_node(iter).clone();
+    pub(in crate::types) fn range_element(&mut self, iter: BodyExpressionId) -> Option<Ty> {
+        let node = self.state.design.expression_node(iter).clone();
         let file = self.file_of_expr(iter);
-        let ExprKind::Range { lo: Some(lo), hi: Some(hi), .. } = &node.kind else { return None };
+        let BodyExpressionKind::Range { low: Some(lo), high: Some(hi), .. } = &node.kind else { return None };
         let (first, second) = self.literal_last(*lo, *hi);
         match self.infer(first) {
             Some(t) if t.is_integer() => {
@@ -65,7 +65,7 @@ impl ExpressionTyping<'_, '_> {
                 Some(t)
             }
             Some(other) => {
-                let span = self.state.design.expr_node(first).span;
+                let span = self.state.design.expression_node(first).span;
                 self.checker.mismatch_text(file, span, "an integer type", &other.name(self.checker.state.design));
                 self.infer(second);
                 None
@@ -78,16 +78,16 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The pattern of a `for`: irrefutable (§1.6.11), its names typed as the element.
-    fn for_binding(&mut self, pat: PatId, element: &Ty) {
-        let file = self.state.design.decl_data(self.state.design.pat_node(pat).owner).file;
+    fn for_binding(&mut self, pat: PatternId, element: &Ty) {
+        let file = self.state.design.declaration_data(self.state.design.pattern_node(pat).owner).file;
         self.patterns().irrefutable_pattern(file, pat, element, "a `for`");
     }
 
     /// `break` or `break value` (§1.8.10): leaves the innermost loop; the value is allowed in a
     /// `loop` only and has the type of the loop's other `break`s. Its type is `!`.
-    pub(super) fn break_expr(&mut self, expr: ExprId, value: Option<ExprId>) -> Option<Ty> {
+    pub(super) fn break_expr(&mut self, expr: BodyExpressionId, value: Option<BodyExpressionId>) -> Option<Ty> {
         let file = self.file_of_expr(expr);
-        let span = self.state.design.expr_node(expr).span;
+        let span = self.state.design.expression_node(expr).span;
         let Some(frame) = self.state.values.flow.loops.last().cloned() else {
             self.coded(file, "E0185", span, "`break` outside a loop (§1.8.10)".to_string(), "not in a loop");
             if let Some(value) = value {
@@ -128,10 +128,10 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// `continue` (§1.8.10): starts the innermost loop's next iteration. Its type is `!`.
-    pub(super) fn continue_expr(&mut self, expr: ExprId) -> Option<Ty> {
+    pub(super) fn continue_expr(&mut self, expr: BodyExpressionId) -> Option<Ty> {
         if self.state.values.flow.loops.is_empty() {
             let file = self.file_of_expr(expr);
-            let span = self.state.design.expr_node(expr).span;
+            let span = self.state.design.expression_node(expr).span;
             self.coded(file, "E0185", span, "`continue` outside a loop (§1.8.10)".to_string(), "not in a loop");
         }
         self.state.values.flow.assigned.diverge();

@@ -6,7 +6,7 @@
 //! does not. A read nothing gives a type is `E0181`.
 
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclId, ExprId, ExprKind, FileId, Resolution};
+use crate::pom::{DeclarationId, BodyExpressionId, BodyExpressionKind, FileId, Resolution};
 
 use super::ModuleTyping;
 use crate::types::Ty;
@@ -15,14 +15,14 @@ impl ModuleTyping<'_, '_> {
     /// The read through a template `expr` stands for, typed yet or not: the read itself (`c0.cs`, an item the resolver could not
     /// name, of a child placed through a callable param), or the read a `let` with no type was bound to (through parentheses).
     /// `None` for any other expression.
-    pub(in crate::types) fn template_read_of(&mut self, expr: ExprId) -> Option<ExprId> {
-        match self.state.design.expr_node(expr).kind.clone() {
-            ExprKind::Paren(inner) => self.template_read_of(inner),
-            ExprKind::Path(path) => match self.state.design.path_node(path).segments.last().map(|s| s.res) {
-                Some(Resolution::Decl(local)) => self.state.modules.template_locals.get(&local).copied(),
+    pub(in crate::types) fn template_read_of(&mut self, expr: BodyExpressionId) -> Option<BodyExpressionId> {
+        match self.state.design.expression_node(expr).kind.clone() {
+            BodyExpressionKind::Parenthesized(inner) => self.template_read_of(inner),
+            BodyExpressionKind::Path(path) => match self.state.design.path_node(path).segments.last().map(|s| s.resolution) {
+                Some(Resolution::Declaration(local)) => self.state.modules.template_locals.get(&local).copied(),
                 _ => None,
             },
-            ExprKind::Field { expr: receiver, res, .. } if !matches!(res, Resolution::Decl(_)) => {
+            BodyExpressionKind::Field { expression: receiver, resolution: res, .. } if !matches!(res, Resolution::Declaration(_)) => {
                 let read = self.state.modules.template_reads.contains(&expr) || self.placed_through_callable(receiver);
                 read.then_some(expr)
             }
@@ -33,14 +33,14 @@ impl ModuleTyping<'_, '_> {
     /// Gives the read through a template `expr` stands for the type `expected` the context wants of it, when that is a value
     /// type: recorded for the elaborator, and the `let` bound to it takes it too. `false` when `expr` is no such read or the
     /// context wants a node (the read then stays a node).
-    pub(in crate::types) fn fix_template_read(&mut self, expr: ExprId, expected: &Ty) -> bool {
+    pub(in crate::types) fn fix_template_read(&mut self, expr: BodyExpressionId, expected: &Ty) -> bool {
         let Some(read) = self.template_read_of(expr) else { return false };
         if !expected.is_value() {
             return false;
         }
         if let Some(binding) = self.state.modules.open_template_reads.remove(&read) {
-            let name = self.state.design.decl_data(binding).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
-            let (file, span) = (self.file_of_expr(read), self.state.design.expr_node(read).span);
+            let name = self.state.design.declaration_data(binding).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
+            let (file, span) = (self.file_of_expr(read), self.state.design.expression_node(read).span);
             self.coded(file, "E0332", span, format!("the `let` `{name}` reads its own name through a value of its child (§8.2.16)"), "a `let` that reads itself");
             self.state.values.poison(binding);
             return true;
@@ -55,11 +55,11 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// The `let` with no type that `expr` names, bound to a read through a template.
-    fn template_local_of(&self, expr: ExprId) -> Option<DeclId> {
-        match &self.state.design.expr_node(expr).kind {
-            ExprKind::Paren(inner) => self.template_local_of(*inner),
-            ExprKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.res) {
-                Some(Resolution::Decl(local)) if self.state.modules.template_locals.contains_key(&local) => Some(local),
+    fn template_local_of(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Parenthesized(inner) => self.template_local_of(*inner),
+            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
+                Some(Resolution::Declaration(local)) if self.state.modules.template_locals.contains_key(&local) => Some(local),
                 _ => None,
             },
             _ => None,
@@ -68,7 +68,7 @@ impl ModuleTyping<'_, '_> {
 
     /// A `let` with no type bound to `init`: when `init` is a read through a template, the first use that wants a value of it
     /// gives it its type.
-    pub(in crate::types) fn wait_for_template_use(&mut self, binding: DeclId, init: ExprId) {
+    pub(in crate::types) fn wait_for_template_use(&mut self, binding: DeclarationId, init: BodyExpressionId) {
         if let Some(read) = self.template_read_of(init) {
             self.state.modules.template_locals.insert(binding, read);
         }
@@ -77,25 +77,25 @@ impl ModuleTyping<'_, '_> {
     /// `E0181` at the read through a template of every `let` with no type that no expression names, so no use gives it a type
     /// (§8.4.8).
     pub(in crate::types) fn report_unread_template_locals(&mut self) {
-        let named: std::collections::BTreeSet<DeclId> = (0..self.state.design.expr_count())
-            .filter_map(|index| match &self.state.design.expr_node(ExprId(index as u32)).kind {
-                ExprKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.res) {
-                    Some(Resolution::Decl(decl)) if self.state.modules.template_locals.contains_key(&decl) => Some(decl),
+        let named: std::collections::BTreeSet<DeclarationId> = (0..self.state.design.expression_count())
+            .filter_map(|index| match &self.state.design.expression_node(BodyExpressionId(index as u32)).kind {
+                BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
+                    Some(Resolution::Declaration(decl)) if self.state.modules.template_locals.contains_key(&decl) => Some(decl),
                     _ => None,
                 },
                 _ => None,
             })
             .collect();
-        let unread: Vec<ExprId> = self.state.modules.template_locals.iter().filter(|(local, _)| !named.contains(local)).map(|(_, read)| *read).collect();
+        let unread: Vec<BodyExpressionId> = self.state.modules.template_locals.iter().filter(|(local, _)| !named.contains(local)).map(|(_, read)| *read).collect();
         for read in unread {
-            let (file, span) = (self.file_of_expr(read), self.state.design.expr_node(read).span);
+            let (file, span) = (self.file_of_expr(read), self.state.design.expression_node(read).span);
             self.report_untyped_template_read(file, span);
         }
     }
 
     /// Whether the receiver `recv` of a method call is a read through a template, which nothing gives a type: `E0181` at the read,
     /// the arguments typed for their own diagnostics.
-    pub(in crate::types) fn untyped_template_receiver(&mut self, recv: ExprId, args: &[crate::pom::Arg]) -> bool {
+    pub(in crate::types) fn untyped_template_receiver(&mut self, recv: BodyExpressionId, args: &[crate::pom::BodyArgument]) -> bool {
         if !self.untyped_template_operand(recv) {
             return false;
         }
@@ -107,10 +107,10 @@ impl ModuleTyping<'_, '_> {
 
     /// Whether `operand` of a form that gives it no type (a method's receiver, the operand of `as`) is a read through a template:
     /// `E0181` at the read when it is.
-    pub(in crate::types) fn untyped_template_operand(&mut self, operand: ExprId) -> bool {
+    pub(in crate::types) fn untyped_template_operand(&mut self, operand: BodyExpressionId) -> bool {
         let Some(read) = self.template_read_of(operand) else { return false };
         self.expressions().infer(operand);
-        let (file, span) = (self.file_of_expr(read), self.state.design.expr_node(read).span);
+        let (file, span) = (self.file_of_expr(read), self.state.design.expression_node(read).span);
         self.report_untyped_template_read(file, span);
         true
     }
@@ -130,12 +130,12 @@ impl ModuleTyping<'_, '_> {
             return false;
         }
         let Some(read) = self.state.modules.template_reads.iter().copied().find(|read| {
-            let at = self.state.design.expr_node(*read).span;
+            let at = self.state.design.expression_node(*read).span;
             self.file_of_expr(*read) == file && span.start <= at.start && at.end <= span.end
         }) else {
             return false;
         };
-        let at = self.state.design.expr_node(read).span;
+        let at = self.state.design.expression_node(read).span;
         self.report_untyped_template_read(file, at);
         true
     }

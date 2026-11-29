@@ -82,7 +82,7 @@ fn the_buck_type_checks_with_no_diagnostic() {
     assert!(design.diagnostics().is_empty(), "the package must parse and resolve: {:?}", design.diagnostics().iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>());
     match Types::check(&design, "Buck") {
         Ok(types) => {
-            let names: Vec<String> = types.reached().iter().filter_map(|d| design.decl_data(*d).name.as_ref().map(|n| n.text.clone())).collect();
+            let names: Vec<String> = types.reached().iter().filter_map(|d| design.declaration_data(*d).name.as_ref().map(|n| n.text.clone())).collect();
             for module in ["Buck", "Controller", "PowerStage", "Sensing", "Supervisor", "Dpwm", "Pid", "RefRamp", "SetpointReg", "Adc", "PowerSwitch", "GateDriver", "Load", "A2D", "transition", "above", "init", "Never", "log", "require"] {
                 assert!(names.iter().any(|n| n == module), "`{module}` is reached from Buck: {names:?}");
             }

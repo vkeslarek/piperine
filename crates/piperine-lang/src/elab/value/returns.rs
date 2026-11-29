@@ -20,7 +20,7 @@ use crate::elab::functions::variants::Half;
 use crate::elab::functions::instances::ConcreteValue;
 use crate::refusal::forms::{GenericsForm, ValueForm};
 use crate::msl::Span;
-use crate::pom::{BlockNode, DeclId, DeclKind, ExprId, ExprKind, FileId, StmtKind};
+use crate::pom::{BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, BodyStatementKind};
 use crate::types::{Callee, Ty};
 
 /// What a `return` of the function being lowered must give.
@@ -55,9 +55,9 @@ pub(super) struct InlineExit {
 impl ValueLowering<'_, '_, '_> {
     /// The body of `function` as the variant `half` lowers it, at the result type its signature
     /// gives (`FunctionResult`) when the body returns early.
-    pub(in crate::elab) fn lower_function_body(&mut self, scope: &mut Scope, function: DeclId, half: Half, file: FileId, body: &BlockNode) -> Option<LoweredExpr> {
-        let declared = match &self.state.design.decl_data(function).kind {
-            DeclKind::Fn(f) => f.ret.and_then(|t| self.typed_written(t)),
+    pub(in crate::elab) fn lower_function_body(&mut self, scope: &mut Scope, function: DeclarationId, half: Half, file: FileId, body: &BlockNode) -> Option<LoweredExpr> {
+        let declared = match &self.state.design.declaration_data(function).kind {
+            DeclarationKind::Fn(f) => f.return_type.and_then(|t| self.typed_written(t)),
             _ => None,
         };
         let payload = match &declared {
@@ -78,7 +78,7 @@ impl ValueLowering<'_, '_, '_> {
         }
         let lowered = match &payload {
             Some(_) => self.lower_half_block(scope, file, body, half)?,
-            None => self.lower_block(scope, file, &body.stmts, body.span)?,
+            None => self.lower_block(scope, file, &body.statements, body.span)?,
         };
         match scope.values.result.clone() {
             Some(result) => Some(self.fit_to(lowered, &result.ty)),
@@ -92,18 +92,18 @@ impl ValueLowering<'_, '_, '_> {
         for expr in crate::pom::BodyWalk::new(self.state.design).block_expressions(body) {
             crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(expr, &mut inside);
         }
-        inside.iter().any(|e| matches!(self.state.design.expr_node(*e).kind, ExprKind::Return(_) | ExprKind::Try(_)))
+        inside.iter().any(|e| matches!(self.state.design.expression_node(*e).kind, BodyExpressionKind::Return(_) | BodyExpressionKind::Try(_)))
     }
 
     /// The block `body` of a function that returns an `Option`, as the half `half` of its tail's
     /// pair: the statements, then the half.
     fn lower_half_block(&mut self, scope: &mut Scope, file: FileId, body: &BlockNode, half: Half) -> Option<LoweredExpr> {
         let origin = self.state.locator.origin(file, body.span);
-        let tail = match body.stmts.last().map(|s| self.state.design.stmt_node(*s).kind.clone()) {
-            Some(StmtKind::Expr { expr, semi: false }) => Some(expr),
+        let tail = match body.statements.last().map(|s| self.state.design.statement_node(*s).kind.clone()) {
+            Some(BodyStatementKind::Expression { expression: expr, semi: false }) => Some(expr),
             _ => None,
         };
-        let statements = if tail.is_some() { &body.stmts[..body.stmts.len() - 1] } else { &body.stmts[..] };
+        let statements = if tail.is_some() { &body.statements[..body.statements.len() - 1] } else { &body.statements[..] };
         let (mut stmts, last) = self.lower_statements(scope, statements)?;
         // a block-like statement just before the tail (`for k in .. { }`, `if c { .. }`) comes back as the value of the slice: it still runs
         if let Some(last) = last {
@@ -132,7 +132,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `return` or `return value` in a function: leaves it with the value held to the function's
     /// result type.
-    pub(super) fn lower_return(&mut self, scope: &mut Scope, value: Option<ExprId>, span: Span, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_return(&mut self, scope: &mut Scope, value: Option<BodyExpressionId>, span: Span, origin: IrOrigin) -> Option<LoweredExpr> {
         if !scope.values.inline_exits.is_empty() {
             let Some(value) = value else {
                 self.refuse(scope.values.file, span, ValueForm::ReturnWithNoValueInInlinedFunction);
@@ -158,7 +158,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `inner?` (§1.8.14), where `inner` is an `Option`: its payload, or the function returns the
     /// empty `Option`.
-    pub(super) fn lower_try(&mut self, scope: &mut Scope, inner: ExprId, span: Span, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_try(&mut self, scope: &mut Scope, inner: BodyExpressionId, span: Span, origin: IrOrigin) -> Option<LoweredExpr> {
         if !scope.values.inline_exits.is_empty() {
             return self.lower_inlined_try(scope, inner, span, origin);
         }
@@ -188,9 +188,9 @@ impl ValueLowering<'_, '_, '_> {
     ///
     /// A function that reaches `emit` or takes a `str` is inlined where it stands (§19 rule 10), and
     /// its body must run once: see `lower_inlined_option_call`.
-    pub(super) fn lower_option_call(&mut self, scope: &mut Scope, expr: ExprId, function: DeclId) -> Option<Pair> {
+    pub(super) fn lower_option_call(&mut self, scope: &mut Scope, expr: BodyExpressionId, function: DeclarationId) -> Option<Pair> {
         // a generic function runs for the arguments the checker recorded at the call, one instance of each half (§3.8.10)
-        let instance = if self.state.design.decl_data(function).generics_span.is_some() { Some(self.functions().concrete_instance(expr)?) } else { None };
+        let instance = if self.state.design.declaration_data(function).generics_span.is_some() { Some(self.functions().concrete_instance(expr)?) } else { None };
         let arguments = instance.as_ref().map(|instance| instance.arguments.clone()).unwrap_or_default();
         if self.digital().is_inlined(function) {
             let Some(instance) = instance else { return self.lower_inlined_option_call(scope, expr, function) };
@@ -216,18 +216,18 @@ impl ValueLowering<'_, '_, '_> {
     /// sees them bound, so the `emit` of the body runs exactly once per call. A body that leaves early
     /// runs inside a `loop` that ends with a `break`: its `return` and `?` assign the temporaries and
     /// break out (`leave_inlined`). `None` after a diagnostic.
-    fn lower_inlined_option_call(&mut self, scope: &mut Scope, expr: ExprId, function: DeclId) -> Option<Pair> {
+    fn lower_inlined_option_call(&mut self, scope: &mut Scope, expr: BodyExpressionId, function: DeclarationId) -> Option<Pair> {
         let origin = self.expr_origin(expr);
-        let span = self.state.design.expr_node(expr).span;
-        let ExprKind::Call { args, .. } = self.state.design.expr_node(expr).kind.clone() else { return None };
-        let args: Vec<ExprId> = args.iter().map(|a| a.value).collect();
+        let span = self.state.design.expression_node(expr).span;
+        let BodyExpressionKind::Call { arguments: args, .. } = self.state.design.expression_node(expr).kind.clone() else { return None };
+        let args: Vec<BodyExpressionId> = args.iter().map(|a| a.value).collect();
         let (mut stmts, body) = if self.state.types.record_arguments(expr).is_some() {
             self.digital().bind_variadic_arguments(scope, expr, function)?
         } else {
             self.digital().bind_inlined_arguments(scope, function, &args)?
         };
-        let tail = match body.stmts.last().map(|s| self.state.design.stmt_node(*s).kind.clone()) {
-            Some(StmtKind::Expr { expr, semi: false }) => expr,
+        let tail = match body.statements.last().map(|s| self.state.design.statement_node(*s).kind.clone()) {
+            Some(BodyStatementKind::Expression { expression: expr, semi: false }) => expr,
             _ => {
                 self.refuse(scope.values.file, span, ValueForm::FunctionReturningOptionWithNoTailValue);
                 return None;
@@ -239,7 +239,7 @@ impl ValueLowering<'_, '_, '_> {
             scope.values.inline_exits.push(frame.clone());
             scope.values.loops.push(LoopFrame);
         }
-        let lowered = self.lower_statements(scope, &body.stmts[..body.stmts.len() - 1]).and_then(|(mut inner, last)| {
+        let lowered = self.lower_statements(scope, &body.statements[..body.statements.len() - 1]).and_then(|(mut inner, last)| {
             // a block-like statement just before the tail (`if c { .. }`) comes back as the value of the slice
             if let Some(last) = last {
                 inner.push(self.stmt(Statement::Expression(last)));
@@ -287,9 +287,9 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The temporaries of an inlined `Option` function that leaves early: its flag and payload, of the
     /// types its signature gives, and the loop flag.
-    fn declare_exit_slots(&mut self, function: DeclId, scope: &mut Scope, span: Span, origin: &IrOrigin) -> Option<InlineExit> {
-        let declared = match &self.state.design.decl_data(function).kind {
-            DeclKind::Fn(f) => f.ret.and_then(|t| self.typed_written(t)),
+    fn declare_exit_slots(&mut self, function: DeclarationId, scope: &mut Scope, span: Span, origin: &IrOrigin) -> Option<InlineExit> {
+        let declared = match &self.state.design.declaration_data(function).kind {
+            DeclarationKind::Fn(f) => f.return_type.and_then(|t| self.typed_written(t)),
             _ => None,
         };
         let payload = match &declared {
@@ -325,7 +325,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `inner?` inside an inlined `Option` function: its payload, or the function leaves with `None`.
-    fn lower_inlined_try(&mut self, scope: &mut Scope, inner: ExprId, span: Span, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_inlined_try(&mut self, scope: &mut Scope, inner: BodyExpressionId, span: Span, origin: IrOrigin) -> Option<LoweredExpr> {
         let pair = self.lower_option(scope, inner)?;
         let frame = scope.values.inline_exits.last()?.clone();
         let payload = scope.values.locals[frame.val as usize].value_type.clone();
@@ -382,24 +382,24 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The function `expr` calls when its result is an `Option`.
-    pub(in crate::elab) fn calls_option_function(&self, expr: ExprId) -> Option<DeclId> {
+    pub(in crate::elab) fn calls_option_function(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
         let Some(Callee::Function(function)) = self.state.types.callee(expr) else { return None };
-        let DeclKind::Fn(f) = &self.state.design.decl_data(function).kind else { return None };
-        f.ret.and_then(|t| self.typed_written(t)).is_some_and(|t| matches!(t, Ty::Option(_))).then_some(function)
+        let DeclarationKind::Fn(f) = &self.state.design.declaration_data(function).kind else { return None };
+        f.return_type.and_then(|t| self.typed_written(t)).is_some_and(|t| matches!(t, Ty::Option(_))).then_some(function)
     }
 
     /// The method `expr` calls when its result is an `Option`.
-    pub(super) fn calls_option_method(&self, expr: ExprId) -> Option<DeclId> {
+    pub(super) fn calls_option_method(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
         let Some(Callee::Method(function)) = self.state.types.callee(expr) else { return None };
-        let DeclKind::Fn(f) = &self.state.design.decl_data(function).kind else { return None };
-        f.ret.and_then(|t| self.typed_written(t)).is_some_and(|t| matches!(t, Ty::Option(_))).then_some(function)
+        let DeclarationKind::Fn(f) = &self.state.design.declaration_data(function).kind else { return None };
+        f.return_type.and_then(|t| self.typed_written(t)).is_some_and(|t| matches!(t, Ty::Option(_))).then_some(function)
     }
 
     /// A call `receiver.f(arguments)` of a method that returns an `Option`: the pair of its two halves, each a call of
     /// the method's instance for the arguments its `impl` takes from the receiver (`Logic<4>` gives `N = 4`). The
     /// receiver and the arguments are lowered once for each half. `None` after a diagnostic.
-    pub(super) fn lower_option_instance_method(&mut self, scope: &mut Scope, expr: ExprId, function: DeclId, receiver: ExprId, arguments: &[ExprId]) -> Option<Pair> {
-        let span = self.state.design.expr_node(expr).span;
+    pub(super) fn lower_option_instance_method(&mut self, scope: &mut Scope, expr: BodyExpressionId, function: DeclarationId, receiver: BodyExpressionId, arguments: &[BodyExpressionId]) -> Option<Pair> {
+        let span = self.state.design.expression_node(expr).span;
         if self.digital().is_inlined(function) {
             self.refuse(scope.values.file, span, ValueForm::MethodOnNatureThatReturnsOption);
             return None;

@@ -14,7 +14,7 @@ use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, Local, IrOr
 use super::compound::Pair;
 use crate::elab::elaborator::Scope;
 use crate::refusal::forms::GenericsForm;
-use crate::pom::{BinOp, ExprId};
+use crate::pom::{BinOp, BodyExpressionId};
 
 /// Which operand of a comparison a read names.
 #[derive(Clone, Copy)]
@@ -49,9 +49,9 @@ struct OptionOperands {
 
 impl ValueLowering<'_, '_, '_> {
     /// `lhs op rhs` over two `Option`s with a comparison operator. `None` after a diagnostic.
-    pub(super) fn lower_option_comparison(&mut self, scope: &mut Scope, op: BinOp, lhs: ExprId, rhs: ExprId, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_option_comparison(&mut self, scope: &mut Scope, op: BinOp, lhs: BodyExpressionId, rhs: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let (left, right) = (self.lower_option(scope, lhs)?, self.lower_option(scope, rhs)?);
-        let span = self.state.design.expr_node(lhs).span;
+        let span = self.state.design.expression_node(lhs).span;
         let mut stmts = Vec::new();
         let operands = self.hold_operands(scope, &mut stmts, left, right, origin.clone());
         let result = match op {

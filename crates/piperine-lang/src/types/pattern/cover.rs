@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::pom::{DeclId, DeclKind, Design};
+use crate::pom::{DeclarationId, DeclarationKind, Design};
 
 use crate::types::value::aggregate::FieldType;
 use crate::types::{Length, Nominal, Ty};
@@ -20,9 +20,9 @@ pub(in crate::types) enum Covers {
     /// Every value: `_` and a binding.
     All,
     /// One variant of an enum, without fields.
-    Variant(DeclId),
+    Variant(DeclarationId),
     /// One variant with fields, with what each field covers.
-    Constructor(DeclId, Vec<Covers>),
+    Constructor(DeclarationId, Vec<Covers>),
     /// A tuple, a struct or an array, with what each field or element covers.
     Product(Vec<Covers>),
     Bool(bool),
@@ -44,12 +44,12 @@ type Row = Vec<Covers>;
 /// The judgement of coverage over one design.
 pub(in crate::types) struct Coverage<'d> {
     design: &'d Design,
-    layouts: &'d BTreeMap<DeclId, Vec<FieldType>>,
+    layouts: &'d BTreeMap<DeclarationId, Vec<FieldType>>,
 }
 
 impl<'d> Coverage<'d> {
     /// The coverage over `design`, with the typed fields of each struct and variant in `layouts`.
-    pub(in crate::types) fn new(design: &'d Design, layouts: &'d BTreeMap<DeclId, Vec<FieldType>>) -> Self {
+    pub(in crate::types) fn new(design: &'d Design, layouts: &'d BTreeMap<DeclarationId, Vec<FieldType>>) -> Self {
         Coverage { design, layouts }
     }
 
@@ -99,7 +99,7 @@ impl<'d> Coverage<'d> {
             Ty::Struct(Nominal { decl, .. }) => {
                 let fields = self.layouts.get(decl).cloned().unwrap_or_default();
                 let types: Vec<Ty> = fields.iter().map(|f| f.ty.clone()).collect();
-                let name = self.design.decl_data(*decl).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
+                let name = self.design.declaration_data(*decl).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
                 self.missing_product(&types, rest, rows, |parts| Self::spell_fields(&name, &fields, parts))
             }
             Ty::Tuple(items) => self.missing_product(items, rest, rows, |parts| format!("({})", parts.join(", "))),
@@ -168,10 +168,10 @@ impl<'d> Coverage<'d> {
     }
 
     /// An enum: each variant is a constructor opening its fields as columns.
-    fn missing_variant(&self, decl: DeclId, rest: &[Ty], rows: &[Row]) -> Option<Vec<String>> {
-        let data = self.design.decl_data(decl);
+    fn missing_variant(&self, decl: DeclarationId, rest: &[Ty], rows: &[Row]) -> Option<Vec<String>> {
+        let data = self.design.declaration_data(decl);
         let enum_name = data.name.as_ref().map_or("", |n| n.text.as_str());
-        for variant in data.children.iter().copied().filter(|v| matches!(self.design.decl_data(*v).kind, DeclKind::Variant(_))) {
+        for variant in data.children.iter().copied().filter(|v| matches!(self.design.declaration_data(*v).kind, DeclarationKind::Variant(_))) {
             let fields = self.layouts.get(&variant).cloned().unwrap_or_default();
             let arity = fields.len();
             let sub = Self::specialize(rows, |c| match c {
@@ -183,7 +183,7 @@ impl<'d> Coverage<'d> {
             let columns: Vec<Ty> = fields.iter().map(|f| f.ty.clone()).chain(rest.iter().cloned()).collect();
             if let Some(mut found) = self.missing_rows(&columns, &sub) {
                 let tail = found.split_off(arity);
-                let name = self.design.decl_data(variant).name.as_ref().map_or("", |n| n.text.as_str());
+                let name = self.design.declaration_data(variant).name.as_ref().map_or("", |n| n.text.as_str());
                 let spelled = if arity == 0 { format!("{enum_name}::{name}") } else { format!("{enum_name}::{}", Self::spell_fields(name, &fields, &found)) };
                 return Some(Self::prefixed(spelled, tail));
             }

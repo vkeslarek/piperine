@@ -15,7 +15,7 @@ mod meta;
 use std::path::PathBuf;
 
 use super::design::Design;
-use super::ids::{DeclId, FileId};
+use super::ids::{DeclarationId, FileId};
 use super::source::SourceProvider;
 
 /// The state of one lowering walk: the design under construction, the file
@@ -23,7 +23,7 @@ use super::source::SourceProvider;
 pub(crate) struct Lowerer<'a> {
     pub(crate) design: &'a mut Design,
     pub(crate) file: FileId,
-    pub(crate) owner: DeclId,
+    pub(crate) owner: DeclarationId,
     /// Where `mod b;` looks for its file.
     pub(crate) provider: &'a dyn SourceProvider,
     /// The path of the file being lowered, and whether it is a root file.

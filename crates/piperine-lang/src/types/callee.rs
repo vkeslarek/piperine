@@ -1,6 +1,6 @@
 //! What a call or a placement of the reachable set refers to: the row of a method, a built-in, a callee.
 
-use crate::pom::{CarrierMethod, DeclId, LanguageItem};
+use crate::pom::{CarrierMethod, DeclarationId, LanguageItem};
 
 use super::{Intrinsic, Ty};
 
@@ -281,20 +281,20 @@ impl Builtin {
 /// What a call or a placement of the reachable set refers to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Callee {
-    Function(DeclId),
+    Function(DeclarationId),
     /// A core module of `std/core.msl` (§14), by its language item: an `extern "intrinsic"` module whose body the simulator
     /// provides (`ddt`, `cross`).
     CoreModule(LanguageItem),
     /// A core function of `std/core.msl` (§14), by its language item: the simulator gives its value.
     CoreFunction(LanguageItem),
-    Module(DeclId),
+    Module(DeclarationId),
     /// A method of the project called on a value, by the function it resolves to (§3.7.8).
-    Method(DeclId),
+    Method(DeclarationId),
     /// A method a type parameter's bound gives, by the trait's function: the instance a call reaches is
     /// the implementation for the concrete type, found where the function is instantiated.
     Bound {
         /// The trait's function.
-        item: DeclId,
+        item: DeclarationId,
     },
     /// A function of §22.1 typed by its contract at the concrete type (`merge`, `same`, `cast`,
     /// `logic`, `matches_bits`), until `generics` lets it compile from its stdlib source.

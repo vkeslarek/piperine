@@ -9,7 +9,7 @@
 //! generic `impl`, are checked once at their definition (Q1 (c), design D19). A generic module is
 //! checked the same way (GN-13); a generic struct or enum, and what sits inside one, is left out.
 
-use crate::pom::{DeclId, DeclKind, Design, DesignDiagnostic};
+use crate::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic};
 
 use super::check::Checker;
 
@@ -32,31 +32,31 @@ impl<'d> ModelCheck<'d> {
     }
 
     /// The items the check starts from, in declaration order.
-    fn items(&self) -> Vec<DeclId> {
-        (0..self.design.decl_count()).map(|i| DeclId(i as u32)).filter(|decl| self.is_seed(*decl)).collect()
+    fn items(&self) -> Vec<DeclarationId> {
+        (0..self.design.declaration_count()).map(|i| DeclarationId(i as u32)).filter(|decl| self.is_seed(*decl)).collect()
     }
 
     /// Whether `decl` is a module, a function or a `const` of any crate, `std` too, outside a trait
     /// (a trait function has no body to check), outside every generic item other than itself (a
     /// generic function or a method of a generic `impl` is checked once at its definition, Q1 (c); a generic
     /// struct or enum is not).
-    fn is_seed(&self, decl: DeclId) -> bool {
-        let data = self.design.decl_data(decl);
+    fn is_seed(&self, decl: DeclarationId) -> bool {
+        let data = self.design.declaration_data(decl);
         // an `impl` is held to the declaration rules of §3.1 whatever its generics
-        if matches!(data.kind, DeclKind::Impl(_)) {
+        if matches!(data.kind, DeclarationKind::Impl(_)) {
             return true;
         }
-        let is_item = matches!(data.kind, DeclKind::Module(_) | DeclKind::Fn(_) | DeclKind::Const(_));
-        is_item && !self.is_generic_beyond_a_module(decl) && !data.parent.is_some_and(|p| matches!(self.design.decl_data(p).kind, DeclKind::Trait(_)))
+        let is_item = matches!(data.kind, DeclarationKind::Module(_) | DeclarationKind::Fn(_) | DeclarationKind::Const(_));
+        is_item && !self.is_generic_beyond_a_module(decl) && !data.parent.is_some_and(|p| matches!(self.design.declaration_data(p).kind, DeclarationKind::Trait(_)))
     }
 
     /// Whether `decl` is a generic struct or enum, or sits inside one: those wait for their own phase. A generic function,
     /// a generic module and a method of a generic `impl` are checked once at the definition (Q1 (c)).
-    fn is_generic_beyond_a_module(&self, decl: DeclId) -> bool {
+    fn is_generic_beyond_a_module(&self, decl: DeclarationId) -> bool {
         let mut at = Some(decl);
         while let Some(current) = at {
-            let data = self.design.decl_data(current);
-            let waits = matches!(data.kind, DeclKind::Struct(_) | DeclKind::Enum(_));
+            let data = self.design.declaration_data(current);
+            let waits = matches!(data.kind, DeclarationKind::Struct(_) | DeclarationKind::Enum(_));
             if data.generics_span.is_some() && waits {
                 return true;
             }

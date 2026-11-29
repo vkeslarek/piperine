@@ -1,28 +1,28 @@
 //! Read-only questions of the design the lowerings of every concern ask: the expressions of a body, the lets a condition reads, what a frame binds and what a generation made.
 
 use crate::elab::consts::{Bindings};
-use crate::pom::{self, BlockNode, CallClass, DeclId, DeclKind, ExprId, ExprKind, GenerationData, PatKind, Resolution, StmtKind};
+use crate::pom::{self, BlockNode, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, GenerationData, BodyPatternKind, Resolution, BodyStatementKind};
 use crate::types::{Callee};
 use super::Elaboration;
 
 impl<'d, 't> Elaboration<'d, 't> {
     /// `expr` without the parentheses around it.
-    pub(in crate::elab) fn peel_parens(&self, mut expr: ExprId) -> ExprId {
-        while let ExprKind::Paren(inner) = &self.state.design.expr_node(expr).kind {
+    pub(in crate::elab) fn peel_parens(&self, mut expr: BodyExpressionId) -> BodyExpressionId {
+        while let BodyExpressionKind::Parenthesized(inner) = &self.state.design.expression_node(expr).kind {
             expr = *inner;
         }
         expr
     }
 
     /// Whether `function` takes a handle: a parameter the checker found to be one.
-    pub(in crate::elab) fn takes_handle(&self, function: DeclId) -> bool {
-        self.state.design.decl_data(function).children.iter().any(|child| matches!(self.state.design.decl_data(*child).kind, DeclKind::FnParam(_)) && self.state.types.handle(*child))
+    pub(in crate::elab) fn takes_handle(&self, function: DeclarationId) -> bool {
+        self.state.design.declaration_data(function).children.iter().any(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_)) && self.state.types.handle(*child))
     }
 
     /// What the assignments of the `let` `local` read, in the block that declares it: each value assigned and each condition around
     /// an assignment (an `if`, a `match`, a loop's condition or range, and every condition inside a loop around it), whose params
     /// a choice by `local` makes structural as it does those of the initializer (`structural.rs`).
-    pub(in crate::elab) fn assignment_reads(&self, local: DeclId) -> Vec<ExprId> {
+    pub(in crate::elab) fn assignment_reads(&self, local: DeclarationId) -> Vec<BodyExpressionId> {
         let Some((stmts, from)) = self.block_declaring(local) else { return Vec::new() };
         let mut inside = Vec::new();
         for stmt in &stmts[from..] {
@@ -33,17 +33,17 @@ impl<'d, 't> Elaboration<'d, 't> {
         let within = |outer: crate::msl::Span, inner: crate::msl::Span| outer.start <= inner.start && inner.end <= outer.end;
         let mut reads = Vec::new();
         for assignment in inside.iter().copied() {
-            let ExprKind::Assign { lhs, rhs, .. } = &self.state.design.expr_node(assignment).kind else { continue };
+            let BodyExpressionKind::Assign { left: lhs, right: rhs, .. } = &self.state.design.expression_node(assignment).kind else { continue };
             if !self.read_bindings(*lhs).contains(&local) {
                 continue;
             }
             reads.push(*rhs);
-            let at = self.state.design.expr_node(assignment).span;
-            for around in inside.iter().copied().filter(|expr| within(self.state.design.expr_node(*expr).span, at)) {
-                match &self.state.design.expr_node(around).kind {
-                    ExprKind::While { .. } | ExprKind::Loop { .. } | ExprKind::For { .. } => {
-                        let span = self.state.design.expr_node(around).span;
-                        reads.extend(inside.iter().filter(|expr| within(span, self.state.design.expr_node(**expr).span)).flat_map(|expr| Self::conditions_of(&self.state.design.expr_node(*expr).kind)));
+            let at = self.state.design.expression_node(assignment).span;
+            for around in inside.iter().copied().filter(|expr| within(self.state.design.expression_node(*expr).span, at)) {
+                match &self.state.design.expression_node(around).kind {
+                    BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. } | BodyExpressionKind::For { .. } => {
+                        let span = self.state.design.expression_node(around).span;
+                        reads.extend(inside.iter().filter(|expr| within(span, self.state.design.expression_node(**expr).span)).flat_map(|expr| Self::conditions_of(&self.state.design.expression_node(*expr).kind)));
                     }
                     kind => reads.extend(Self::conditions_of(kind)),
                 }
@@ -53,11 +53,11 @@ impl<'d, 't> Elaboration<'d, 't> {
     }
 
     /// The bindings `expr` names, anywhere in it.
-    pub(in crate::elab) fn read_bindings(&self, expr: ExprId) -> Vec<DeclId> {
-        let node = self.state.design.expr_node(expr);
+    pub(in crate::elab) fn read_bindings(&self, expr: BodyExpressionId) -> Vec<DeclarationId> {
+        let node = self.state.design.expression_node(expr);
         match &node.kind {
-            ExprKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.res) {
-                Some(Resolution::Decl(decl)) if matches!(self.state.design.decl_data(decl).kind, crate::pom::DeclKind::Binding(_)) => vec![decl],
+            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
+                Some(Resolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, crate::pom::DeclarationKind::Binding(_)) => vec![decl],
                 _ => Vec::new(),
             },
             kind => crate::pom::BodyWalk::new(self.state.design).expression_children(kind).into_iter().flat_map(|child| self.read_bindings(child)).collect(),
@@ -65,24 +65,24 @@ impl<'d, 't> Elaboration<'d, 't> {
     }
 
     /// The initializer of the `let` that binds `local` with a name, in a statement or a module's body.
-    pub(in crate::elab) fn let_initializer(&self, local: DeclId) -> Option<ExprId> {
+    pub(in crate::elab) fn let_initializer(&self, local: DeclarationId) -> Option<BodyExpressionId> {
         if let Some(value) = self.body_let_value(local) {
             return Some(value);
         }
-        (0..self.state.design.stmt_count()).find_map(|index| match &self.state.design.stmt_node(crate::pom::StmtId(index as u32)).kind {
-            StmtKind::Let { pat, init: Some(init), .. } if matches!(&self.state.design.pat_node(*pat).kind, PatKind::Ident { binding, sub: None, .. } if *binding == local) => Some(*init),
+        (0..self.state.design.statement_count()).find_map(|index| match &self.state.design.statement_node(crate::pom::BodyStatementId(index as u32)).kind {
+            BodyStatementKind::Let { pattern: pat, initial_value: Some(init), .. } if matches!(&self.state.design.pattern_node(*pat).kind, BodyPatternKind::Identifier { binding, sub: None, .. } if *binding == local) => Some(*init),
             _ => None,
         })
     }
 
     /// The quantity the call of `callee` reads or contributes: a nature's access alias (`i`, `v`)
     /// or `std`'s `flow` and `potential`; `None` for anything else.
-    pub(in crate::elab) fn quantity_role(&self, callee: ExprId) -> Option<pom::QuantityRole> {
-        let ExprKind::Path(path) = &self.state.design.expr_node(callee).kind else { return None };
-        match self.state.design.path_node(*path).segments.last().map_or(Resolution::Unresolved, |s| s.res) {
-            Resolution::Decl(q) => match &self.state.design.decl_data(q).kind {
-                DeclKind::Quantity(data) => Some(data.role),
-                _ => self.state.design.language_items().probe_role(Resolution::Decl(q)),
+    pub(in crate::elab) fn quantity_role(&self, callee: BodyExpressionId) -> Option<pom::QuantityRole> {
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return None };
+        match self.state.design.path_node(*path).segments.last().map_or(Resolution::Unresolved, |s| s.resolution) {
+            Resolution::Declaration(q) => match &self.state.design.declaration_data(q).kind {
+                DeclarationKind::Quantity(data) => Some(data.role),
+                _ => self.state.design.language_items().probe_role(Resolution::Declaration(q)),
             },
             // an access the resolver left ambiguous takes the role the checker read from the node (`v(y)`, `let y = x;`)
             Resolution::Deferred(_) => self.state.types.access_role(callee),
@@ -91,23 +91,23 @@ impl<'d, 't> Elaboration<'d, 't> {
     }
 
     /// Every expression owned by `module` or by one of its behaviors.
-    pub(in crate::elab) fn module_exprs(&self, module: DeclId) -> Vec<ExprId> {
-        let DeclKind::Module(data) = &self.state.design.decl_data(module).kind else { return Vec::new() };
+    pub(in crate::elab) fn module_exprs(&self, module: DeclarationId) -> Vec<BodyExpressionId> {
+        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return Vec::new() };
         let behaviors = &data.behaviors;
-        let inside = |mut owner: DeclId| loop {
+        let inside = |mut owner: DeclarationId| loop {
             if owner == module || behaviors.contains(&owner) {
                 return true;
             }
-            match self.state.design.decl_data(owner).parent {
+            match self.state.design.declaration_data(owner).parent {
                 Some(parent) => owner = parent,
                 None => return false,
             }
         };
-        (0..self.state.design.expr_count() as u32).map(ExprId).filter(|e| inside(self.state.design.expr_node(*e).owner)).collect()
+        (0..self.state.design.expression_count() as u32).map(BodyExpressionId).filter(|e| inside(self.state.design.expression_node(*e).owner)).collect()
     }
 
     /// Every expression of `body`, nested ones included.
-    pub(in crate::elab) fn body_exprs(&self, body: &BlockNode) -> Vec<ExprId> {
+    pub(in crate::elab) fn body_exprs(&self, body: &BlockNode) -> Vec<BodyExpressionId> {
         let mut inside = Vec::new();
         for expr in crate::pom::BodyWalk::new(self.state.design).block_expressions(body) {
             crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(expr, &mut inside);
@@ -117,23 +117,23 @@ impl<'d, 't> Elaboration<'d, 't> {
 
     /// The statements of the block that declares the `let` `local` with a name, and the index of its `let` among them: the body
     /// of a function, an `analog` block or a reaction, or a block of an expression of the same owner.
-    pub(in crate::elab) fn block_declaring(&self, local: DeclId) -> Option<(Vec<crate::pom::StmtId>, usize)> {
-        let declares = |stmt: &crate::pom::StmtId| matches!(&self.state.design.stmt_node(*stmt).kind, StmtKind::Let { pat, .. } if matches!(&self.state.design.pat_node(*pat).kind, PatKind::Ident { binding, sub: None, .. } if *binding == local));
-        let statement = (0..self.state.design.stmt_count() as u32).map(crate::pom::StmtId).find(|stmt| declares(stmt))?;
-        let owner = self.state.design.stmt_node(statement).owner;
-        let mut blocks: Vec<Vec<crate::pom::StmtId>> = match &self.state.design.decl_data(owner).kind {
-            crate::pom::DeclKind::Fn(data) => data.body.iter().map(|body| body.stmts.clone()).collect(),
-            crate::pom::DeclKind::Behavior(data) => vec![data.body.clone()],
-            crate::pom::DeclKind::Reaction(data) => vec![data.body.stmts.clone()],
+    pub(in crate::elab) fn block_declaring(&self, local: DeclarationId) -> Option<(Vec<crate::pom::BodyStatementId>, usize)> {
+        let declares = |stmt: &crate::pom::BodyStatementId| matches!(&self.state.design.statement_node(*stmt).kind, BodyStatementKind::Let { pattern: pat, .. } if matches!(&self.state.design.pattern_node(*pat).kind, BodyPatternKind::Identifier { binding, sub: None, .. } if *binding == local));
+        let statement = (0..self.state.design.statement_count() as u32).map(crate::pom::BodyStatementId).find(|stmt| declares(stmt))?;
+        let owner = self.state.design.statement_node(statement).owner;
+        let mut blocks: Vec<Vec<crate::pom::BodyStatementId>> = match &self.state.design.declaration_data(owner).kind {
+            crate::pom::DeclarationKind::Fn(data) => data.body.iter().map(|body| body.statements.clone()).collect(),
+            crate::pom::DeclarationKind::Behavior(data) => vec![data.body.clone()],
+            crate::pom::DeclarationKind::Reaction(data) => vec![data.body.statements.clone()],
             _ => Vec::new(),
         };
-        for index in 0..self.state.design.expr_count() as u32 {
-            let node = self.state.design.expr_node(ExprId(index));
+        for index in 0..self.state.design.expression_count() as u32 {
+            let node = self.state.design.expression_node(BodyExpressionId(index));
             if node.owner != owner {
                 continue;
             }
             match &node.kind {
-                ExprKind::Block(block) | ExprKind::If { then: block, .. } | ExprKind::While { body: block, .. } | ExprKind::Loop { body: block } | ExprKind::For { body: block, .. } => blocks.push(block.stmts.clone()),
+                BodyExpressionKind::Block(block) | BodyExpressionKind::If { then: block, .. } | BodyExpressionKind::While { body: block, .. } | BodyExpressionKind::Loop { body: block } | BodyExpressionKind::For { body: block, .. } => blocks.push(block.statements.clone()),
                 _ => {}
             }
         }
@@ -142,11 +142,11 @@ impl<'d, 't> Elaboration<'d, 't> {
 
     /// The conditions an expression of kind `kind` decides by: an `if`'s, a `match`'s scrutinee and guards, a `while`'s, a `for`'s
     /// range.
-    pub(in crate::elab) fn conditions_of(kind: &ExprKind) -> Vec<ExprId> {
+    pub(in crate::elab) fn conditions_of(kind: &BodyExpressionKind) -> Vec<BodyExpressionId> {
         match kind {
-            ExprKind::If { cond, .. } | ExprKind::While { cond, .. } => vec![*cond],
-            ExprKind::For { iter, .. } => vec![*iter],
-            ExprKind::Match { scrutinee, arms } => std::iter::once(*scrutinee).chain(arms.iter().filter_map(|arm| arm.guard)).collect(),
+            BodyExpressionKind::If { condition: cond, .. } | BodyExpressionKind::While { condition: cond, .. } => vec![*cond],
+            BodyExpressionKind::For { iter, .. } => vec![*iter],
+            BodyExpressionKind::Match { scrutinee, arms } => std::iter::once(*scrutinee).chain(arms.iter().filter_map(|arm| arm.guard)).collect(),
             _ => Vec::new(),
         }
     }
@@ -154,9 +154,9 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// The `impl Resolve` of `nature` the first drive of the resolved carrier `decl` picked. A carrier of a nature parameter
     /// bound by `Resolve<X, V>` picked the bound (the checker saw no concrete nature): the instance's nature answers with its
     /// `impl` whose drive type is `X`. `None` when no drive picked one.
-    pub(in crate::elab) fn concrete_implementation(&self, decl: DeclId, nature: DeclId) -> Option<DeclId> {
+    pub(in crate::elab) fn concrete_implementation(&self, decl: DeclarationId, nature: DeclarationId) -> Option<DeclarationId> {
         let picked = self.state.types.carrier_drive_impls(decl).first().copied()?;
-        if !matches!(self.state.design.decl_data(picked).kind, DeclKind::GenericParam(_)) {
+        if !matches!(self.state.design.declaration_data(picked).kind, DeclarationKind::GenericParam(_)) {
             return Some(picked);
         }
         let driven = &self.state.types.resolve_impls(picked).first()?.driven;
@@ -178,33 +178,33 @@ impl<'d, 't> Elaboration<'d, 't> {
 
     /// The ordinals of the iteration `ordinals` the code being lowered sits in, for the generation `for`s around `decl` it is
     /// inside (a prefix of them, outermost first).
-    pub(in crate::elab) fn implicit_ordinals(&self, decl: DeclId, ordinals: &[(DeclId, u32)]) -> Vec<u64> {
+    pub(in crate::elab) fn implicit_ordinals(&self, decl: DeclarationId, ordinals: &[(DeclarationId, u32)]) -> Vec<u64> {
         self.generation_loops(decl).iter().map_while(|generation| ordinals.iter().find(|(held, _)| held == generation).map(|(_, ordinal)| u64::from(*ordinal))).collect()
     }
 
     /// The module `call` places when that module is hoisted: one with a result or with a value input. A call through a param of
     /// a generic type bounded by `Fn(..)` (`s(5.0)` with `s: C`) places the module of the template the param holds in the frame
     /// being lowered.
-    pub(in crate::elab) fn hoisted_callee(&self, call: ExprId) -> Option<DeclId> {
+    pub(in crate::elab) fn hoisted_callee(&self, call: BodyExpressionId) -> Option<DeclarationId> {
         self.placed_module(call, self.state.consts.frame_params()).filter(|m| self.is_hoisted(*m))
     }
 
     /// The value a module-body `let` binding stands for: the whole value of an identifier
     /// pattern, the matching component of a tuple pattern over a tuple expression.
-    pub(in crate::elab) fn body_let_value(&self, binding: DeclId) -> Option<ExprId> {
+    pub(in crate::elab) fn body_let_value(&self, binding: DeclarationId) -> Option<BodyExpressionId> {
         crate::elab::consts::ConstEval::body_let_value(self.state.design, binding)
     }
 
     /// The generation `for`s around `decl`, outermost first.
-    pub(in crate::elab) fn generation_loops(&self, decl: DeclId) -> Vec<DeclId> {
+    pub(in crate::elab) fn generation_loops(&self, decl: DeclarationId) -> Vec<DeclarationId> {
         let mut loops = Vec::new();
-        let mut at = self.state.design.decl_data(decl).parent;
+        let mut at = self.state.design.declaration_data(decl).parent;
         while let Some(current) = at {
-            let data = self.state.design.decl_data(current);
-            if matches!(data.kind, DeclKind::Generation(GenerationData::For { .. })) {
+            let data = self.state.design.declaration_data(current);
+            if matches!(data.kind, DeclarationKind::Generation(GenerationData::For { .. })) {
                 loops.push(current);
             }
-            if matches!(data.kind, DeclKind::Module(_)) {
+            if matches!(data.kind, DeclarationKind::Module(_)) {
                 break;
             }
             at = data.parent;
@@ -216,11 +216,11 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// The module the placement `call` places: the one the checker names, else (a call of a callable param, `cell(a)` with
     /// `cell: C` and `C: Fn(..)`) the module of the template the param holds in `keys`. `None` for a call that places nothing, or a
     /// param no template is bound to.
-    pub(in crate::elab) fn placed_module(&self, call: ExprId, keys: &Bindings) -> Option<DeclId> {
+    pub(in crate::elab) fn placed_module(&self, call: BodyExpressionId, keys: &Bindings) -> Option<DeclarationId> {
         if let Some(Callee::Module(module)) = self.state.types.callee(call) {
             return Some(module);
         }
-        let ExprKind::Call { class: CallClass::Instance { module: None, via: Some(via) }, .. } = &self.state.design.expr_node(call).kind else { return None };
+        let BodyExpressionKind::Call { class: CallClass::Instance { module: None, via: Some(via) }, .. } = &self.state.design.expression_node(call).kind else { return None };
         if !self.is_module_param(*via) {
             return None;
         }
@@ -229,26 +229,26 @@ impl<'d, 't> Elaboration<'d, 't> {
 
     /// Whether a placement of `module` is hoisted into the body that places it (Appendix C.1.1): it
     /// declares a result or takes a value input. Every other module keeps its own body.
-    pub(in crate::elab) fn is_hoisted(&self, module: DeclId) -> bool {
-        let data = self.state.design.decl_data(module);
-        matches!(&data.kind, DeclKind::Module(m) if m.ret.is_some()) || data.children.iter().any(|c| self.is_value_input(*c))
+    pub(in crate::elab) fn is_hoisted(&self, module: DeclarationId) -> bool {
+        let data = self.state.design.declaration_data(module);
+        matches!(&data.kind, DeclarationKind::Module(m) if m.return_type.is_some()) || data.children.iter().any(|c| self.is_value_input(*c))
     }
 
     /// Whether `param` is declared with a module type, or with a type parameter bounded by `Fn(..)`: its value is a template.
-    pub(in crate::elab) fn is_module_param(&self, param: DeclId) -> bool {
+    pub(in crate::elab) fn is_module_param(&self, param: DeclarationId) -> bool {
         self.template_array_length(param).is_none()
-            && matches!(&self.state.design.decl_data(param).kind, DeclKind::Param(p) if matches!(self.state.design.type_resolution(p.ty), Resolution::Decl(m) if matches!(self.state.design.decl_data(m).kind, DeclKind::Module(_)) || crate::types::GenericSignature::is_callable(self.state.design, m)))
+            && matches!(&self.state.design.declaration_data(param).kind, DeclarationKind::Param(p) if matches!(self.state.design.type_resolution(p.value_type), Resolution::Declaration(m) if matches!(self.state.design.declaration_data(m).kind, DeclarationKind::Module(_)) || crate::types::GenericSignature::is_callable(self.state.design, m)))
     }
 
     /// Whether `decl` is a port of a value type: a value input.
-    pub(in crate::elab) fn is_value_input(&self, decl: DeclId) -> bool {
+    pub(in crate::elab) fn is_value_input(&self, decl: DeclarationId) -> bool {
         crate::elab::structure::structural::ParamReads::new(self.state.design, self.state.types).is_value_input(decl)
     }
 
     /// The length of the array of templates `param` is declared as, `None` for a param of any other type.
-    pub(in crate::elab) fn template_array_length(&self, param: DeclId) -> Option<usize> {
-        let DeclKind::Param(p) = &self.state.design.decl_data(param).kind else { return None };
-        match self.typed_written(p.ty)? {
+    pub(in crate::elab) fn template_array_length(&self, param: DeclarationId) -> Option<usize> {
+        let DeclarationKind::Param(p) = &self.state.design.declaration_data(param).kind else { return None };
+        match self.typed_written(p.value_type)? {
             crate::types::Ty::Array(element, crate::types::Length::Fixed(length)) if matches!(*element, crate::types::Ty::Module(_)) => usize::try_from(length).ok(),
             _ => None,
         }

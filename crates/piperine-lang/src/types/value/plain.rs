@@ -5,7 +5,7 @@
 //! are never plain, so a host can read and write every leaf of a plain value.
 
 use super::ExpressionTyping;
-use crate::pom::DeclId;
+use crate::pom::DeclarationId;
 
 use crate::types::{Bound, Nominal, Ty};
 
@@ -30,7 +30,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// Whether the generic parameter `parameter` stands for a value type: not a nature (a node's) and not a template
     /// (`C: Fn(Cell)`, phase D), so a `param` of it is an ordinary value (§8.1.15).
-    pub(in crate::types) fn is_value_type_parameter(&mut self, parameter: DeclId) -> bool {
+    pub(in crate::types) fn is_value_type_parameter(&mut self, parameter: DeclarationId) -> bool {
         !self.generics().bounds_of(parameter).contains(&Bound::Nature) && self.generics().callable_of(parameter).is_none()
     }
 

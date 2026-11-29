@@ -3,7 +3,7 @@
 //! generation `for` has the array type of its element, one level per `for` around it, indexed by ordinal.
 
 
-use piperine_lang::pom::{DeclKind, Design};
+use piperine_lang::pom::{DeclarationKind, Design};
 use piperine_lang::types::Types;
 use piperine_lang_fixtures::generic_sources::GenericSources;
 
@@ -28,7 +28,7 @@ impl GeneratedTypes {
     fn carrier(src: &str, name: &str) -> String {
         let design = Design::builder().source("top.msl", format!("{}{src}", GenericSources::HEAD)).build();
         let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{:?}", found.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>()));
-        let decl = (0..design.decl_count()).map(|i| piperine_lang::pom::DeclId(i as u32)).find(|d| matches!(design.decl_data(*d).kind, DeclKind::Signal(_)) && design.decl_data(*d).name.as_ref().is_some_and(|n| n.text == name)).expect("a signal of that name");
+        let decl = (0..design.declaration_count()).map(|i| piperine_lang::pom::DeclarationId(i as u32)).find(|d| matches!(design.declaration_data(*d).kind, DeclarationKind::Signal(_)) && design.declaration_data(*d).name.as_ref().is_some_and(|n| n.text == name)).expect("a signal of that name");
         types.carrier(decl).map_or_else(|| "?".to_string(), |ty| ty.name(&design))
     }
 }

@@ -5,7 +5,7 @@
 //! of `docs/spec/part_i_values.md`, cited at each assertion.
 
 
-use piperine_lang::pom::{DeclId, Design, ExprId, ExprKind, LiteralKind, Reflect};
+use piperine_lang::pom::{DeclarationId, Design, BodyExpressionId, BodyExpressionKind, LiteralKind, Reflect};
 use piperine_lang::types::{Ty, Types};
 use piperine_lang_fixtures::buck::BuckSource;
 use piperine_lang_fixtures::checked::CheckedSource;
@@ -15,12 +15,12 @@ struct IntegerLiteral;
 
 impl IntegerLiteral {
     /// The integer literal whose source text is exactly `text` (each test writes it once).
-    fn find(design: &Design, src: &str, text: &str) -> ExprId {
-        (0..design.expr_count())
-            .map(|i| ExprId(i as u32))
+    fn find(design: &Design, src: &str, text: &str) -> BodyExpressionId {
+        (0..design.expression_count())
+            .map(|i| BodyExpressionId(i as u32))
             .find(|e| {
-                let node = design.expr_node(*e);
-                matches!(&node.kind, ExprKind::Lit(l) if matches!(l.kind, LiteralKind::Integer(_))) && &src[node.span.range()] == text
+                let node = design.expression_node(*e);
+                matches!(&node.kind, BodyExpressionKind::Literal(l) if matches!(l.kind, LiteralKind::Integer(_))) && &src[node.span.range()] == text
             })
             .unwrap_or_else(|| panic!("no integer literal `{text}`"))
     }
@@ -34,34 +34,34 @@ impl CalleeLinks {
     /// `analog`/`digital` blocks, a function, a constant) is linked; gives how many were seen and
     /// how many of them are built-ins.
     fn assert_linked(design: &Design, types: &Types<'_>) -> (usize, usize) {
-        let reached: std::collections::BTreeSet<DeclId> = types.reached().iter().copied().collect();
-        let in_reached = |e: ExprId| {
-            let mut decl = Some(design.expr_node(e).owner);
+        let reached: std::collections::BTreeSet<DeclarationId> = types.reached().iter().copied().collect();
+        let in_reached = |e: BodyExpressionId| {
+            let mut decl = Some(design.expression_node(e).owner);
             while let Some(d) = decl {
                 // a function is checked when a call reaches it, whatever else its `impl` holds (`reach` brings the `impl` along)
-                if matches!(design.decl_data(d).kind, piperine_lang::pom::DeclKind::Fn(_)) {
+                if matches!(design.declaration_data(d).kind, piperine_lang::pom::DeclarationKind::Fn(_)) {
                     return reached.contains(&d);
                 }
-                if reached.contains(&d) || design.decl(d).as_behavior().and_then(|b| b.module()).is_some_and(|m| reached.contains(&m.decl().id())) {
+                if reached.contains(&d) || design.declaration(d).as_behavior().and_then(|b| b.module()).is_some_and(|m| reached.contains(&m.declaration().id())) {
                     return true;
                 }
-                decl = design.decl_data(d).parent;
+                decl = design.declaration_data(d).parent;
             }
             false
         };
         let (mut seen, mut builtins) = (0, 0);
-        for e in (0..design.expr_count()).map(|i| ExprId(i as u32)).filter(|e| in_reached(*e)) {
-            let text = design.expr(e).text();
-            match &design.expr_node(e).kind {
-                ExprKind::Call { callee, class: piperine_lang::pom::CallClass::Probe, .. } => {
-                    let ExprKind::Path(path) = &design.expr_node(*callee).kind else { panic!("a probe through a path") };
-                    let res = design.path_node(*path).segments.last().map(|s| s.res);
-                    assert!(matches!(res, Some(piperine_lang::pom::Resolution::Decl(_) | piperine_lang::pom::Resolution::Builtin(_))), "{text}");
+        for e in (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| in_reached(*e)) {
+            let text = design.expression(e).text();
+            match &design.expression_node(e).kind {
+                BodyExpressionKind::Call { callee, class: piperine_lang::pom::CallClass::Probe, .. } => {
+                    let BodyExpressionKind::Path(path) = &design.expression_node(*callee).kind else { panic!("a probe through a path") };
+                    let res = design.path_node(*path).segments.last().map(|s| s.resolution);
+                    assert!(matches!(res, Some(piperine_lang::pom::Resolution::Declaration(_) | piperine_lang::pom::Resolution::Builtin(_))), "{text}");
                 }
                 // `Some(x)` is linked as a probe is, by its own path, to the variant of `std/option.msl`
-                ExprKind::Call { callee, .. } if matches!(&design.expr_node(*callee).kind, ExprKind::Path(path) if design.path_node(*path).segments.last().is_some_and(|s| design.language_items().names(s.res, piperine_lang::pom::LanguageItem::OptionSome))) => {}
-                ExprKind::Call { .. } => assert!(types.callee(e).is_some() || types.builtin(e).is_some(), "no callee for `{text}`"),
-                ExprKind::MethodCall { .. } => assert!(types.method(e).is_some() || types.builtin(e).is_some() || types.callee(e).is_some(), "no row for `{text}`"),
+                BodyExpressionKind::Call { callee, .. } if matches!(&design.expression_node(*callee).kind, BodyExpressionKind::Path(path) if design.path_node(*path).segments.last().is_some_and(|s| design.language_items().names(s.resolution, piperine_lang::pom::LanguageItem::OptionSome))) => {}
+                BodyExpressionKind::Call { .. } => assert!(types.callee(e).is_some() || types.builtin(e).is_some(), "no callee for `{text}`"),
+                BodyExpressionKind::MethodCall { .. } => assert!(types.method(e).is_some() || types.builtin(e).is_some() || types.callee(e).is_some(), "no row for `{text}`"),
                 _ => continue,
             }
             seen += 1;
@@ -279,7 +279,7 @@ fn min_max_clamp_and_floor_are_typed() {
     assert_eq!(got, [Ty::UInt(8), Ty::Int(16), Ty::UInt(12), Ty::F64, Ty::F64, Ty::F64]);
     let at = |text: &str| types.literal(IntegerLiteral::find(&design, &src, text)).cloned();
     assert_eq!([at("168"), at("256"), at("255"), at("31")], [Some(Ty::UInt(8)), Some(Ty::Int(16)), Some(Ty::Int(16)), Some(Ty::UInt(12))]);
-    let calls: Vec<_> = (0..design.expr_count()).map(|i| ExprId(i as u32)).filter(|e| matches!(design.expr_node(*e).kind, ExprKind::MethodCall { .. })).collect();
+    let calls: Vec<_> = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. })).collect();
     let rows: Vec<_> = calls.iter().map(|e| types.method(*e)).collect();
     use piperine_lang::types::Method;
     assert_eq!(rows, [Some(Method::Min), Some(Method::Clamp), Some(Method::Max), Some(Method::Floor), Some(Method::Min), Some(Method::Clamp)]);
@@ -369,7 +369,7 @@ fn every_h1_row_types_with_its_signature() {
         let types = CheckedSource::checked(&design, &src);
         for (i, (call, method, result)) in rows.iter().enumerate() {
             assert_eq!(types.local(CheckedSource::binding(&design, &format!("r{i}"))), Some(&result(ty.clone())), "{decl}.{call}");
-            let at = (0..design.expr_count()).map(|e| ExprId(e as u32)).find(|e| matches!(design.expr_node(*e).kind, ExprKind::MethodCall { .. }) && src[design.expr_node(*e).span.range()] == format!("x.{call}")).unwrap_or_else(|| panic!("{call}"));
+            let at = (0..design.expression_count()).map(|e| BodyExpressionId(e as u32)).find(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. }) && src[design.expression_node(*e).span.range()] == format!("x.{call}")).unwrap_or_else(|| panic!("{call}"));
             assert_eq!(types.method(at), Some(*method), "{decl}.{call}");
         }
     }

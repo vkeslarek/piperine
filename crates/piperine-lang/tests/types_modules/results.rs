@@ -44,7 +44,7 @@ fn a_module_with_a_result_is_typed() {
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
     assert_eq!([types.local(CheckedSource::root_binding(&design, "gate")), types.local(CheckedSource::root_binding(&design, "up")), types.local(CheckedSource::root_binding(&design, "start"))], [Some(&Ty::F64), Some(&Ty::Event), Some(&Ty::Event)]);
-    let transition = design.module("transition").expect("std transition").decl().id();
+    let transition = design.module("transition").expect("std transition").declaration().id();
     assert!(types.reached().contains(&transition));
 }
 
@@ -56,12 +56,12 @@ fn a_placement_has_its_result_type() {
     let design = CheckedSource::standard_design_of(&src);
     let types = CheckedSource::checked(&design, &src);
     assert_eq!([types.local(CheckedSource::root_binding(&design, "a")), types.local(CheckedSource::root_binding(&design, "nested")), types.local(CheckedSource::root_binding(&design, "b"))], [Some(&Ty::F64), Some(&Ty::F64), Some(&Ty::F64)]);
-    let plain = design.module("Plain").expect("Plain").decl().id();
+    let plain = design.module("Plain").expect("Plain").declaration().id();
     assert_eq!(types.local(CheckedSource::root_binding(&design, "inst")), Some(&Ty::module(plain)));
     let head = CheckedSource::expressions_reading(&design, &types, &src, "ev(v(p))");
     assert_eq!(head.iter().map(|e| types.ty(*e)).collect::<Vec<_>>(), [Some(&Ty::Event)]);
     let inner = CheckedSource::expressions_reading(&design, &types, &src, "twice(2.0)");
-    let twice = design.module("twice").expect("twice").decl().id();
+    let twice = design.module("twice").expect("twice").declaration().id();
     assert_eq!((types.ty(inner[0]), types.callee(inner[0])), (Some(&Ty::F64), Some(Callee::Module(twice))));
     // A result placed in an event position outside one is `E0354` (§8.3.10), proved by
     // `an_event_result_outside_an_event_position_is_e0354`; it was `E0441`.

@@ -86,7 +86,7 @@ fn a_loaded_file_rebuilds_to_its_own_tree() {
         .source("b.msl", "//! inner\nfn f() { }\nconst Y: u32 = 2;")
         .build();
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
-    let files: Vec<_> = design.files().into_iter().filter(|f| !f.krate().is_std()).collect();
+    let files: Vec<_> = design.files().into_iter().filter(|f| !f.crate_name().is_std()).collect();
     assert_eq!(files.len(), 2);
     for file in files {
         let parsed = SourceParser::parse(file.text()).file;
@@ -165,38 +165,38 @@ fn every_spec_block_builds_with_consistent_invariants() {
 #[test]
 fn check_reports_every_kind_of_broken_link() {
     // An id past the end of its arena.
-    let p = DesignJson::corrupted(|j| j["exprs"][0]["kind"] = json!({ "Path": 9999 }));
+    let p = DesignJson::corrupted(|j| j["expressions"][0]["kind"] = json!({ "Path": 9999 }));
     assert!(DesignJson::reports(&p, "path 9999"), "{p:?}");
-    let p = DesignJson::corrupted(|j| j["stmts"][0]["kind"] = json!({ "Item": 9999 }));
+    let p = DesignJson::corrupted(|j| j["statements"][0]["kind"] = json!({ "Item": 9999 }));
     assert!(DesignJson::reports(&p, "decl 9999"), "{p:?}");
     // An owner that does not exist.
-    let p = DesignJson::corrupted(|j| j["exprs"][0]["owner"] = json!(9999));
+    let p = DesignJson::corrupted(|j| j["expressions"][0]["owner"] = json!(9999));
     assert!(DesignJson::reports(&p, "owner"), "{p:?}");
     let p = DesignJson::corrupted(|j| j["types"][0]["owner"] = json!(9999));
     assert!(DesignJson::reports(&p, "owner"), "{p:?}");
     // A resolved link that points at no declaration.
-    let p = DesignJson::corrupted(|j| j["paths"][0]["segments"][0]["res"] = json!({ "Decl": 9999 }));
+    let p = DesignJson::corrupted(|j| j["paths"][0]["segments"][0]["resolution"] = json!({ "Declaration": 9999 }));
     assert!(DesignJson::reports(&p, "resolution"), "{p:?}");
     // A declaration listed under two parents, or twice under one.
     let p = DesignJson::corrupted(|j| {
-        let child = j["decls"][0]["children"][0].clone();
-        j["decls"][0]["children"].as_array_mut().unwrap().push(child);
+        let child = j["declarations"][0]["children"][0].clone();
+        j["declarations"][0]["children"].as_array_mut().unwrap().push(child);
     });
     assert!(DesignJson::reports(&p, "twice"), "{p:?}");
     // Parent and child disagree.
-    let p = DesignJson::corrupted(|j| j["decls"][1]["parent"] = json!(2));
+    let p = DesignJson::corrupted(|j| j["declarations"][1]["parent"] = json!(2));
     assert!(!p.is_empty());
     // Two declarations that are each other's parent: no root reaches them.
     let p = DesignJson::corrupted(|j| {
-        j["decls"][0]["children"] = json!([]);
-        j["decls"][1]["parent"] = json!(2);
-        j["decls"][1]["children"] = json!([2]);
-        j["decls"][2]["parent"] = json!(1);
-        j["decls"][2]["children"] = json!([1]);
+        j["declarations"][0]["children"] = json!([]);
+        j["declarations"][1]["parent"] = json!(2);
+        j["declarations"][1]["children"] = json!([2]);
+        j["declarations"][2]["parent"] = json!(1);
+        j["declarations"][2]["children"] = json!([1]);
     });
     assert!(DesignJson::reports(&p, "not reachable from any root"), "{p:?}");
     // A child expression past the end of the arena.
-    let p = DesignJson::corrupted(|j| j["exprs"][0]["kind"] = json!({ "Unary": { "op": "Neg", "expr": 9999 } }));
+    let p = DesignJson::corrupted(|j| j["expressions"][0]["kind"] = json!({ "Unary": { "op": "Neg", "expression": 9999 } }));
     assert!(DesignJson::reports(&p, "expression 9999"), "{p:?}");
 }
 

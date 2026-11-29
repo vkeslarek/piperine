@@ -2,7 +2,7 @@
 //! the `impl` of the concrete type the instance being evaluated names, or the trait's own default body.
 
 use super::ConstEval;
-use crate::pom::{DeclId, ExprId};
+use crate::pom::{DeclarationId, BodyExpressionId};
 use crate::types::{Bound, ImplTable, Ty};
 
 impl ConstEval<'_, '_> {
@@ -10,12 +10,12 @@ impl ConstEval<'_, '_> {
     /// of the `impl`s of the trait that apply to the type, the first written with the arguments the bound names
     /// (`C: Convert<f64>` picks `impl Convert<f64> for Cell`, not `impl Convert<u8> for Cell`); the trait's own body
     /// when that `impl` leaves the function out and the trait gives one.
-    pub(in crate::elab) fn bound_implementation(&mut self, expr: ExprId, item: DeclId, receiver: &Ty) -> Option<DeclId> {
+    pub(in crate::elab) fn bound_implementation(&mut self, expr: BodyExpressionId, item: DeclarationId, receiver: &Ty) -> Option<DeclarationId> {
         let wanted: Vec<Ty> = self.types.bound_arguments(expr).iter().map(|ty| self.substitution().apply(ty)).collect();
-        let trait_decl = self.design.decl_data(item).parent?;
-        let name = self.design.decl_data(item).name.as_ref()?.text.clone();
+        let trait_decl = self.design.declaration_data(item).parent?;
+        let name = self.design.declaration_data(item).name.as_ref()?.text.clone();
         let table = &self.impls;
-        let entries: Vec<(DeclId, Vec<crate::pom::TypeId>)> = table.implementing(receiver, trait_decl, &mut |ty, bound| Self::bound_holds(table, ty, bound)).into_iter().map(|entry| (entry.decl, entry.trait_arguments.clone())).collect();
+        let entries: Vec<(DeclarationId, Vec<crate::pom::TypeId>)> = table.implementing(receiver, trait_decl, &mut |ty, bound| Self::bound_holds(table, ty, bound)).into_iter().map(|entry| (entry.decl, entry.trait_arguments.clone())).collect();
         let chosen = entries.into_iter().find(|(_, arguments)| {
             wanted.is_empty() || {
                 let given: Option<Vec<Ty>> = arguments.iter().map(|argument| self.typed_written(*argument)).collect();

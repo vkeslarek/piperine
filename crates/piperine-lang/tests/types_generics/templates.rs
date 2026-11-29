@@ -4,7 +4,7 @@
 //! through a template or a function result types as its module (`E0361` for a param block), and
 //! `C: Fn(P)` holds for a module whose ports match.
 
-use piperine_lang::pom::{Design, DesignDiagnostic, ExprId};
+use piperine_lang::pom::{Design, DesignDiagnostic, BodyExpressionId};
 use piperine_lang::types::{Callee, ConstTerm, GenericValue, Ty, Types};
 
 /// The natures and the two modules every source of this file shares.
@@ -50,13 +50,13 @@ impl TemplateSource {
     /// What the call whose text is `snippet` refers to.
     fn callee_of(&self, snippet: &str) -> Option<Callee> {
         let types = Types::check(&self.design, "Top").unwrap_or_else(|found| panic!("{:?}\n{}", Self::codes_of(&found), self.text));
-        (0..self.design.expr_count()).map(|index| ExprId(index as u32)).find(|id| &self.text[self.design.expr_node(*id).span.range()] == snippet).and_then(|id| types.callee(id))
+        (0..self.design.expression_count()).map(|index| BodyExpressionId(index as u32)).find(|id| &self.text[self.design.expression_node(*id).span.range()] == snippet).and_then(|id| types.callee(id))
     }
 
     /// The type the checker gives the expression whose text is `snippet`.
     fn type_of(&self, snippet: &str) -> Option<Ty> {
         let types = Types::check(&self.design, "Top").unwrap_or_else(|found| panic!("{:?}\n{}", Self::codes_of(&found), self.text));
-        (0..self.design.expr_count()).map(|index| ExprId(index as u32)).find(|id| &self.text[self.design.expr_node(*id).span.range()] == snippet).and_then(|id| types.ty(id).cloned())
+        (0..self.design.expression_count()).map(|index| BodyExpressionId(index as u32)).find(|id| &self.text[self.design.expression_node(*id).span.range()] == snippet).and_then(|id| types.ty(id).cloned())
     }
 }
 
@@ -227,7 +227,7 @@ fn a_non_node_item_through_a_template_takes_the_type_its_context_wants() {
     };
     let typed = bank("i(p, gnd) +> c0.cs * 2.0;");
     let types = Types::check(&typed.design, "Top").unwrap_or_else(|found| panic!("{:?}", TemplateSource::codes_of(&found)));
-    let read = (0..typed.design.expr_count()).map(|index| ExprId(index as u32)).find(|id| &typed.text[typed.design.expr_node(*id).span.range()] == "c0.cs").expect("the read");
+    let read = (0..typed.design.expression_count()).map(|index| BodyExpressionId(index as u32)).find(|id| &typed.text[typed.design.expression_node(*id).span.range()] == "c0.cs").expect("the read");
     assert_eq!(types.template_item(read), Some(&Ty::F64), "the read takes the `f64` its context wants");
     let untyped = bank("i(p, gnd) +> c0.cs.abs();");
     assert_eq!(untyped.codes(), ["E0181"], "{}", untyped.message());

@@ -9,7 +9,7 @@ use piperine_lang_fixtures::pom::PomSource;
 /// The natures every source places in the open.
 const HEAD: &str = GenericSources::HEAD;
 
-use piperine_lang::pom::{DeclId, DeclKind, Design, Reflect};
+use piperine_lang::pom::{DeclarationId, DeclarationKind, Design, Reflect};
 use piperine_lang::types::{ImplTable, Ty};
 
 /// The declarations of a source, looked up by their owner and name.
@@ -19,30 +19,30 @@ struct Items<'d> {
 
 impl Items<'_> {
     /// The declaration of kind `kind` named `name` whose parent is named `parent` (`None`: any parent).
-    fn find(&self, parent: Option<&str>, name: &str, kind: fn(&DeclKind) -> bool) -> DeclId {
-        (0..self.design.decl_count())
-            .map(|i| DeclId(i as u32))
+    fn find(&self, parent: Option<&str>, name: &str, kind: fn(&DeclarationKind) -> bool) -> DeclarationId {
+        (0..self.design.declaration_count())
+            .map(|i| DeclarationId(i as u32))
             .find(|decl| {
-                let data = self.design.decl_data(*decl);
-                let parent_ok = parent.is_none_or(|wanted| data.parent.is_some_and(|p| self.design.decl_data(p).name.as_ref().is_some_and(|n| n.text == wanted)));
+                let data = self.design.declaration_data(*decl);
+                let parent_ok = parent.is_none_or(|wanted| data.parent.is_some_and(|p| self.design.declaration_data(p).name.as_ref().is_some_and(|n| n.text == wanted)));
                 kind(&data.kind) && parent_ok && data.name.as_ref().is_some_and(|n| n.text == name)
             })
             .unwrap_or_else(|| panic!("no `{name}`"))
     }
 
     /// The trait `name`.
-    fn trait_(&self, name: &str) -> DeclId {
-        self.find(None, name, |k| matches!(k, DeclKind::Trait(_)))
+    fn trait_(&self, name: &str) -> DeclarationId {
+        self.find(None, name, |k| matches!(k, DeclarationKind::Trait(_)))
     }
 
     /// The function `name` declared in the trait `owner`.
-    fn trait_fn(&self, owner: &str, name: &str) -> DeclId {
-        self.find(Some(owner), name, |k| matches!(k, DeclKind::Fn(_)))
+    fn trait_fn(&self, owner: &str, name: &str) -> DeclarationId {
+        self.find(Some(owner), name, |k| matches!(k, DeclarationKind::Fn(_)))
     }
 
     /// The struct `name`, as a type.
     fn structure(&self, name: &str) -> Ty {
-        Ty::structure(self.find(None, name, |k| matches!(k, DeclKind::Struct(_))))
+        Ty::structure(self.find(None, name, |k| matches!(k, DeclarationKind::Struct(_))))
     }
 }
 
@@ -80,7 +80,7 @@ fn the_impl_table_answers_inherent_visible_and_implementation() {
     assert_ne!(own[0], items.trait_fn("Shape", "area"), "the impl's own `area`, not the declaration");
     assert_eq!(table.visible(&sq, "sides", admits), [items.trait_fn("Shape", "sides")], "no override: the trait's default");
     assert_eq!(table.visible(&sq, "known", admits), [items.trait_fn("Known", "known")], "the blanket impl");
-    assert_eq!(table.visible(&sq, "known", refuses), Vec::<DeclId>::new(), "a bound that fails leaves the blanket impl out");
+    assert_eq!(table.visible(&sq, "known", refuses), Vec::<DeclarationId>::new(), "a bound that fails leaves the blanket impl out");
     assert_eq!(table.visible(&Ty::F64, "describe", refuses).len(), 1, "an impl for a scalar needs no bound");
 
     // implementation: the `impl`'s item, else the default; nothing for a type that does not implement the trait
@@ -96,7 +96,7 @@ fn the_impl_table_answers_inherent_visible_and_implementation() {
     assert_eq!(table.supertraits(items.trait_("Solid")), [items.trait_("Shape")]);
     assert!(table.supertraits(items.trait_("Shape")).is_empty());
     // the model's four traits, beside the library traits of `std`
-    assert_eq!(table.traits().iter().filter(|tr| !design.decl(**tr).krate().is_std()).count(), 4);
+    assert_eq!(table.traits().iter().filter(|tr| !design.declaration(**tr).crate_name().is_std()).count(), 4);
     assert!(table.defines_method("area", |_| false) && !table.defines_method("nothing", |_| false));
 }
 
@@ -228,7 +228,7 @@ fn trait_methods_resolve_on_values_through_bounds_and_by_path() {
     let types = piperine_lang::types::Types::check(&design, "Top").expect("the source checks");
     let table = Items { design: &design };
     let (area, doubled) = (table.trait_fn("Shape", "area"), table.trait_fn("Shape", "doubled"));
-    let callees: Vec<_> = (0..design.expr_count()).filter_map(|i| types.callee(piperine_lang::pom::ExprId(i as u32))).collect();
+    let callees: Vec<_> = (0..design.expression_count()).filter_map(|i| types.callee(piperine_lang::pom::BodyExpressionId(i as u32))).collect();
     let bound = callees.iter().filter(|callee| matches!(callee, piperine_lang::types::Callee::Bound { item } if *item == area || *item == doubled)).count();
     assert_eq!(bound, 5, "x.area(), T::area(x), Shape::area(x) and x.doubled() inside `through`, and self.area() in the default: {callees:?}");
     assert!(callees.iter().any(|callee| matches!(callee, piperine_lang::types::Callee::Method(item) if *item == doubled)), "s.doubled() is the trait's default");

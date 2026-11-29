@@ -5,7 +5,7 @@
 
 use piperine_ir::{TypeConstant, Expression, IrReal, ValueType};
 use piperine_lang::elab::{Bindings, ConstEval, ConstFault};
-use piperine_lang::pom::{Design, ExprId, Reflect};
+use piperine_lang::pom::{Design, BodyExpressionId, Reflect};
 use piperine_lang::types::Types;
 use piperine_lang_fixtures::elaboration::SourceElaboration;
 
@@ -37,7 +37,7 @@ impl Case {
     }
 
     /// The default of the param `name` of `Top`.
-    fn default_of(&self, name: &str) -> ExprId {
+    fn default_of(&self, name: &str) -> BodyExpressionId {
         let param = self.design.module("Top").expect("Top").param(name).expect("a param of that name");
         param.default().expect("a default").id()
     }
@@ -94,7 +94,7 @@ fn a_param_read_with_no_binding_is_not_constant() {
     let types = Types::check(&design, "Top").expect("the source is in the subset");
     let mut eval = ConstEval::new(&design, &types);
     let top = design.module("Top").expect("Top");
-    let param = |name: &str| top.param(name).expect("the param").decl().id();
+    let param = |name: &str| top.param(name).expect("the param").declaration().id();
     let default = |name: &str| top.param(name).expect("the param").default().expect("a default").id();
 
     // Nothing bound: the read of `a` is reported to the caller, naming the param.

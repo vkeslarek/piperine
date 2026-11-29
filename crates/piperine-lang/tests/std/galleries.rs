@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use piperine_lang::msl::format::Formatter;
-use piperine_lang::pom::{Design, ExprKind, Reference, Reflect, Resolution};
+use piperine_lang::pom::{Design, BodyExpressionKind, Reference, Reflect, Resolution};
 use piperine_lang_fixtures::spec_corpus::{BlockClass, SpecBlock, SpecCorpus};
 
 /// One gallery section: (section, fixture models appended to its fence, `std` items it must
@@ -189,9 +189,9 @@ impl GalleryDesign {
     /// The `Field` and `MethodCall` slots of the root crate that stayed `Unresolved`, by name.
     fn unresolved_members(design: &Design, g: &Gallery) -> Vec<String> {
         let mut out = Vec::new();
-        for decl in design.root_crate().decls() {
-            for expr in decl.exprs() {
-                if matches!(expr.kind(), ExprKind::Field { .. } | ExprKind::MethodCall { .. }) && expr.resolution() == Resolution::Unresolved {
+        for decl in design.root_crate().declarations() {
+            for expr in decl.expressions() {
+                if matches!(expr.kind(), BodyExpressionKind::Field { .. } | BodyExpressionKind::MethodCall { .. }) && expr.resolution() == Resolution::Unresolved {
                     out.push(format!("{}:{}: unresolved member `{}`", g.block.file, g.block.line, expr.text()));
                 }
             }
@@ -206,11 +206,11 @@ impl GalleryDesign {
             .filter(|name| match design.std_crate().find(name) {
                 Some(item) => {
                     let in_root = item.references().iter().any(|r| match r {
-                        Reference::Path(p) => p.enclosing().krate().is_root(),
-                        Reference::Member(e) => e.enclosing().krate().is_root(),
-                        Reference::Pattern(p) => p.enclosing().krate().is_root(),
+                        Reference::Path(p) => p.enclosing().crate_name().is_root(),
+                        Reference::Member(e) => e.enclosing().crate_name().is_root(),
+                        Reference::Pattern(p) => p.enclosing().crate_name().is_root(),
                     });
-                    !(item.krate().is_std() && in_root)
+                    !(item.crate_name().is_std() && in_root)
                 }
                 None => true,
             })

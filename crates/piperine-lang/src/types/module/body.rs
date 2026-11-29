@@ -1,7 +1,7 @@
 //! The pass over one module: its items in three phases, its behaviors, its placements.
 
 use crate::refusal::forms::ValueForm;
-use crate::pom::{BehaviorKind, DeclId, DeclKind};
+use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind};
 
 use super::ModuleTyping;
 use crate::types::check::Context;
@@ -20,36 +20,36 @@ enum ItemPhase {
 
 impl ModuleTyping<'_, '_> {
     /// Whether `decl`, or a declaration above it, is a generation `for`/`if` (a module body item generated per iteration).
-    pub(in crate::types) fn inside_generation(&self, decl: DeclId) -> bool {
+    pub(in crate::types) fn inside_generation(&self, decl: DeclarationId) -> bool {
         let mut at = Some(decl);
         while let Some(current) = at {
-            if matches!(self.state.design.decl_data(current).kind, DeclKind::Generation(_)) {
+            if matches!(self.state.design.declaration_data(current).kind, DeclarationKind::Generation(_)) {
                 return true;
             }
-            at = self.state.design.decl_data(current).parent;
+            at = self.state.design.declaration_data(current).parent;
         }
         false
     }
 
     /// One item of a module body (or of a generation in it) in `phase`.
-    fn module_item(&mut self, child: DeclId, phase: ItemPhase) {
-        let item = self.state.design.decl_data(child).clone();
+    fn module_item(&mut self, child: DeclarationId, phase: ItemPhase) {
+        let item = self.state.design.declaration_data(child).clone();
         // a bundle is no value, carrier or node: its fields are the items (`pom/bundles.rs`)
         if self.state.design.is_bundle_owner(child) || self.state.design.is_bundle_group(child) {
             return;
         }
         match (&item.kind, phase) {
-            (DeclKind::Port(p), ItemPhase::Declarations) => self.modules().port(child, &p.clone(), item.file),
-            (DeclKind::Param(p), ItemPhase::Declarations) => self.modules().param(child, &p.clone()),
-            (DeclKind::Signal(s), ItemPhase::Declarations) => self.modules().signal(child, &s.clone()),
-            (DeclKind::Let(_), ItemPhase::Lets) => self.modules().type_module_let(child),
-            (DeclKind::Definition(d), ItemPhase::Definitions) => self.carriers().definition(&d.clone()),
-            (DeclKind::Port(_) | DeclKind::Param(_) | DeclKind::Signal(_) | DeclKind::Let(_) | DeclKind::Definition(_), _) => {}
-            (DeclKind::GenericParam(_) | DeclKind::Behavior(_) | DeclKind::Error, _) => {}
+            (DeclarationKind::Port(p), ItemPhase::Declarations) => self.modules().port(child, &p.clone(), item.file),
+            (DeclarationKind::Param(p), ItemPhase::Declarations) => self.modules().param(child, &p.clone()),
+            (DeclarationKind::Signal(s), ItemPhase::Declarations) => self.modules().signal(child, &s.clone()),
+            (DeclarationKind::Let(_), ItemPhase::Lets) => self.modules().type_module_let(child),
+            (DeclarationKind::Definition(d), ItemPhase::Definitions) => self.carriers().definition(&d.clone()),
+            (DeclarationKind::Port(_) | DeclarationKind::Param(_) | DeclarationKind::Signal(_) | DeclarationKind::Let(_) | DeclarationKind::Definition(_), _) => {}
+            (DeclarationKind::GenericParam(_) | DeclarationKind::Behavior(_) | DeclarationKind::Error, _) => {}
             // A closure's parameters (`|new, old| ..` of `limexp`, §22.2.4) are children of the
             // module that holds the closure, typed with it, not module items (design D9).
-            (DeclKind::Binding(_), _) => {}
-            (DeclKind::Generation(_), _) => self.modules().generation(child, phase == ItemPhase::Declarations, |this, inner| this.module_item(inner, phase)),
+            (DeclarationKind::Binding(_), _) => {}
+            (DeclarationKind::Generation(_), _) => self.modules().generation(child, phase == ItemPhase::Declarations, |this, inner| this.module_item(inner, phase)),
             (other, ItemPhase::Declarations) => self.refuse_with(item.file, item.span, ValueForm::InsideModule, [other.label().to_lowercase().to_string()]),
             (_, _) => {}
         }
@@ -57,8 +57,8 @@ impl ModuleTyping<'_, '_> {
 
     /// A module of the reachable set: its params, nodes and placements, then its analog blocks.
     /// The modules it places are reached.
-    pub(in crate::types) fn module(&mut self, decl: DeclId) {
-        let generic_item = self.state.design.decl_data(decl).generics_span.map(|_| decl);
+    pub(in crate::types) fn module(&mut self, decl: DeclarationId) {
+        let generic_item = self.state.design.declaration_data(decl).generics_span.map(|_| decl);
         let outer = self.state.generics.replace_generic_item(generic_item);
         self.module_of(decl);
         self.state.generics.replace_generic_item(outer);
@@ -66,9 +66,9 @@ impl ModuleTyping<'_, '_> {
 
     /// [`ModuleTyping::module`] with the generic item set: a generic module is typed once at its definition, its type and
     /// nature parameters opaque (`Ty::Param`) and its const parameters `ConstTerm::Param` (GN-13, Q1 (c)).
-    fn module_of(&mut self, decl: DeclId) {
-        let data = self.state.design.decl_data(decl).clone();
-        let DeclKind::Module(m) = &data.kind else { return };
+    fn module_of(&mut self, decl: DeclarationId) {
+        let data = self.state.design.declaration_data(decl).clone();
+        let DeclarationKind::Module(m) = &data.kind else { return };
         // a core module (§8.5.17): its body is the simulator's, and its ports are bound at each placement (`core_module_call`)
         if m.is_intrinsic() {
             return;
@@ -97,8 +97,8 @@ impl ModuleTyping<'_, '_> {
         self.carriers().definition_loops();
         self.modules().module_result(decl, m);
         for behavior in m.behaviors.iter().copied() {
-            let b = self.state.design.decl_data(behavior).clone();
-            let DeclKind::Behavior(bd) = &b.kind else { continue };
+            let b = self.state.design.declaration_data(behavior).clone();
+            let DeclarationKind::Behavior(bd) = &b.kind else { continue };
             match bd.kind {
                 BehaviorKind::Analog => {
                     self.state.values.set_context(Context::Analog);
@@ -111,7 +111,7 @@ impl ModuleTyping<'_, '_> {
         // A placement no statement above typed (one written where only the module lists it).
         for instance in m.instances.iter().copied() {
             // a placement inside generation is typed with generation itself (T72); until then its loop variable has no type
-            let in_generation = self.inside_generation(self.state.design.expr_node(instance).owner);
+            let in_generation = self.inside_generation(self.state.design.expression_node(instance).owner);
             if self.state.result.exprs[instance.index()].is_none() && !in_generation {
                 self.expressions().infer(instance);
             }

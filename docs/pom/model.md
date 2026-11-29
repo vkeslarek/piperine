@@ -13,9 +13,9 @@ Use it to understand what the data *is*. To read it, prefer the handles of
 ```text
 Design
  ├─ files:  Vec<SourceFileData>      text, retained syntax tree, root namespace
- ├─ decls:  Vec<DeclData>            every item/port/param/signal/binding; the authored tree
- │            └─ kind: DeclKind      one variant per handle, with its payload (ModuleData, ..)
- ├─ exprs / stmts / pats / types / paths      body nodes, addressed by ExprId, StmtId, ..
+ ├─ declarations:  Vec<DeclarationData>            every item/port/param/signal/binding; the authored tree
+ │            └─ kind: DeclarationKind      one variant per handle, with its payload (ModuleData, ..)
+ ├─ expressions / statements / pats / types / paths      body nodes, addressed by BodyExpressionId, BodyStatementId, ..
  ├─ diagnostics: Vec<DesignDiagnostic>
  └─ index:  Index                    references / writers / instantiated_by
 ```
@@ -25,11 +25,11 @@ Design
   "same design, same id".
 * **Naming.** Storage types end in `Data` (a declaration payload) or `Node` (a body node);
   handles have the plain names (`Module` over `ModuleData`).
-* **The authored tree.** `DeclData::parent` and `children` give the lexical tree exactly as
+* **The authored tree.** `DeclarationData::parent` and `children` give the lexical tree exactly as
   written. Body nodes point to their children by id and to the declaration that owns them by
   `owner`.
-* **Links are ids, never ownership.** `Resolution::Decl`, `BehaviorData::module`,
-  `ModuleData::behaviors` and `CallClass::Instance` refer across the tree by `DeclId`.
+* **Links are ids, never ownership.** `Resolution::Declaration`, `BehaviorData::module`,
+  `ModuleData::behaviors` and `CallClass::Instance` refer across the tree by `DeclarationId`.
 * **Slots.** A resolution slot (`Resolution`, `CallClass`, `StructClass`, `PortKind`,
   `StructData::bundle`, ..) starts in its first state at lowering and is written once by name
   resolution. Nothing else changes after lowering.
@@ -63,7 +63,7 @@ A crate of a design, or of a crate graph.
 | --- | --- | --- |
 | `0` | `u32` | Index into the crate list. |
 
-### `DeclId`
+### `DeclarationId`
 
 *struct* in `src/pom/ids.rs`.
 
@@ -73,7 +73,7 @@ A declaration of any kind.
 | --- | --- | --- |
 | `0` | `u32` | Index into the declaration arena. |
 
-### `ExprId`
+### `BodyExpressionId`
 
 *struct* in `src/pom/ids.rs`.
 
@@ -83,7 +83,7 @@ An expression node.
 | --- | --- | --- |
 | `0` | `u32` | Index into the expression arena. |
 
-### `StmtId`
+### `BodyStatementId`
 
 *struct* in `src/pom/ids.rs`.
 
@@ -93,7 +93,7 @@ A statement node.
 | --- | --- | --- |
 | `0` | `u32` | Index into the statement arena. |
 
-### `PatId`
+### `PatternId`
 
 *struct* in `src/pom/ids.rs`.
 
@@ -139,10 +139,10 @@ Read through the handle `SourceFile` (see [Reflection](reflection.md#sourcefile)
 | --- | --- | --- |
 | `name` | `String` | As registered, or the file name on disk. |
 | `path` | `Option<PathBuf>` | The path it was read from (virtual or on disk). |
-| `krate` | `CrateId` | The crate the file belongs to. |
+| `crate_name` | `CrateId` | The crate the file belongs to. |
 | `text` | `String` | The text, verbatim. |
 | `ast` | `ast::File` | The retained syntax tree; not serialized, rebuilt from `text`. |
-| `root` | `DeclId` | The file's `Namespace` declaration. |
+| `root` | `DeclarationId` | The file's `Namespace` declaration. |
 
 ### `SourceFileRepr`
 
@@ -154,9 +154,9 @@ The serialized shape of a `SourceFileData`: every field but the tree.
 | --- | --- | --- |
 | `name` | `String` | As in `SourceFileData`. |
 | `path` | `Option<PathBuf>` | As in `SourceFileData`. |
-| `krate` | `CrateId` | As in `SourceFileData`. |
+| `crate_name` | `CrateId` | As in `SourceFileData`. |
 | `text` | `String` | As in `SourceFileData`. |
-| `root` | `DeclId` | As in `SourceFileData`. |
+| `root` | `DeclarationId` | As in `SourceFileData`. |
 
 ### `DesignDiagnostic`
 
@@ -180,12 +180,12 @@ The owning, immutable object model of one set of sources. Build it with `Design:
 | `files` | `Vec<SourceFileData>` | Every file: the project's (the root, then files loaded by `mod name;`), then the standard library's. Read with `files()`. |
 | `crates` | `Vec<CrateData>` | The crates in graph order, `std` last. Read with `crates()`, `root_crate()`, `std_crate()` and `Crate`. |
 | `root_crate / std_crate` | `CrateId` | The crate the design was built from, and the standard library. |
-| `decls` | `Vec<DeclData>` | The declaration arena. Read with `decl_data`, `decls`, `Decl`. |
+| `declarations` | `Vec<DeclarationData>` | The declaration arena. Read with `decl_data`, `decls`, `Declaration`. |
 | `exprs / stmts / pats / types / paths` | `Vec<..Node>` | The body arenas. Read with `expr_node`, `stmt_node`, `pat_node`, `type_node`, `path_node` or the handles `expr`, `stmt`, `pat`, `ty`, `path`. |
 | `diagnostics` | `Vec<DesignDiagnostic>` | Parse, loading and resolution diagnostics, in file then source order. Read with `diagnostics()`. |
 | `index` | `Index` | The reverse tables. |
 | `names` | by-name tables | Sorted maps (name to declaration ids in source order; module and name to ports, params and signals) behind `Design::module`, `nature`, `struct_named`, `function` and `Module::port`, `param`, `signal`. Built on first use from the finished arenas, never serialized, never part of equality, so a design read from JSON has them too. |
-| `expr_parent / expr_stmt` | `Vec<Option<ExprId>>`, `Vec<Option<StmtId>>` | Side tables by `ExprId`, filled once after lowering from the one child enumeration: the expression that contains each one, and the statement that holds it directly. Read with `Expr::parent` and `Expr::stmt`; `check()` verifies them against `Expr::children`. |
+| `expr_parent / expr_stmt` | `Vec<Option<BodyExpressionId>>`, `Vec<Option<BodyStatementId>>` | Side tables by `BodyExpressionId`, filled once after lowering from the one child enumeration: the expression that contains each one, and the statement that holds it directly. Read with `ReflectedExpression::parent` and `ReflectedExpression::stmt`; `check()` verifies them against `ReflectedExpression::children`. |
 
 ### `DesignBuilder`
 
@@ -243,7 +243,7 @@ Design
  ├─ crates:      Vec<CrateData>      name, root file, root namespace, declared dependencies
  ├─ root_crate:  CrateId             the crate the design was built from
  ├─ std_crate:   CrateId             the standard library, last in `crates`
- └─ files:       Vec<SourceFileData> each with its `krate`; numbered crate by crate
+ └─ files:       Vec<SourceFileData> each with its `crate_name`; numbered crate by crate
 ```
 
 `Design::check()` verifies the crate table: every link in range, each crate rooted at a file of
@@ -290,7 +290,7 @@ An edge of the graph.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `name` | `String` | The name the depending crate gives it. |
-| `krate` | `CrateId` | The crate it names. |
+| `crate_name` | `CrateId` | The crate it names. |
 
 ### `CrateData`
 
@@ -302,7 +302,7 @@ A crate as the design stores it. Read through the handle `Crate` (see [Reflectio
 | --- | --- | --- |
 | `name` | `String` | The crate's name. |
 | `root_file` | `FileId` | The file the crate is read from. |
-| `root` | `DeclId` | The root `Namespace` declaration: the root file's. |
+| `root` | `DeclarationId` | The root `Namespace` declaration: the root file's. |
 | `dependencies` | `Vec<DependencyData>` | As declared; `std` is implicit and not listed. |
 
 ### `GraphError`
@@ -320,7 +320,7 @@ Why a call on a `CrateGraph` was refused.
 
 ## Declarations
 
-Every item, field, port, parameter, signal and binding is a `DeclData` in the declaration arena; `kind` carries the kind-specific payload. `parent` and `children` form the authored tree, exactly as written.
+Every item, field, port, parameter, signal and binding is a `DeclarationData` in the declaration arena; `kind` carries the kind-specific payload. `parent` and `children` form the authored tree, exactly as written.
 
 ### `Name`
 
@@ -334,27 +334,27 @@ An identifier as written, with its range.
 | `raw` | `bool` | Written `r#text` (one of the seven added keywords); `to_ast` restores the prefix. |
 | `span` | `Span` | Byte range in the file text. |
 
-### `DeclData`
+### `DeclarationData`
 
 *struct* in `src/pom/decl.rs`.
 
 One declaration. `children` is in source order and complete: every declaration lexically inside this one, at the first level.
 
-Read through the handle `Decl` (see [Reflection](reflection.md#decl)).
+Read through the handle `Declaration` (see [Reflection](reflection.md#decl)).
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `kind` | `DeclKind` | The kind and its payload. |
+| `kind` | `DeclarationKind` | The kind and its payload. |
 | `name` | `Option<Name>` | The declared name; none for an `impl`, a `use`, a behavior block, an error item and a file root. |
-| `parent` | `Option<DeclId>` | The declaration that lexically contains this one; none for a file root. |
-| `children` | `Vec<DeclId>` | The declarations lexically inside this one, in source order. |
+| `parent` | `Option<DeclarationId>` | The declaration that lexically contains this one; none for a file root. |
+| `children` | `Vec<DeclarationId>` | The declarations lexically inside this one, in source order. |
 | `file` | `FileId` | The file the declaration is written in. |
 | `span` | `Span` | Byte range of the whole item, attributes and docs included. |
 | `generics_span` | `Option<Span>` | The range of the `<..>` list when the declaration wrote one (even an empty one); its parameters are `GenericParam` children. |
 | `public` | `bool` | Whether the item is written `pub`. |
 | `meta` | `Meta` | Doc comments and attributes. |
 
-### `DeclKind`
+### `DeclarationKind`
 
 *enum* in `src/pom/decl.rs`.
 
@@ -471,8 +471,8 @@ Read through the handle `Const` (see [Reflection](reflection.md#const)).
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `ty` | `TypeId` | The declared type. |
-| `value` | `Option<ExprId>` | The value. |
+| `value_type` | `TypeId` | The declared type. |
+| `value` | `Option<BodyExpressionId>` | The value. |
 
 ### `FnData`
 
@@ -485,9 +485,9 @@ Read through the handle `Function` (see [Reflection](reflection.md#function)).
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `is_const` | `bool` | Whether the function is `const`. |
-| `abi` | `Option<Lit>` | `extern "C" fn`: the ABI string. |
-| `ret` | `Option<TypeId>` | The `-> ty`. |
-| `where_` | `Option<ExprId>` | The `where` condition. |
+| `abi` | `Option<Literal>` | `extern "C" fn`: the ABI string. |
+| `return_type` | `Option<TypeId>` | The `-> ty`. |
+| `where_` | `Option<BodyExpressionId>` | The `where` condition. |
 | `body` | `Option<BlockNode>` | None for a declaration ending in `;`. |
 
 ### `FnParamData`
@@ -501,7 +501,7 @@ Read through the handle `FnParam` (see [Reflection](reflection.md#fnparam)).
 | Variant | Payload | Meaning |
 | --- | --- | --- |
 | `SelfValue` | — | `self` |
-| `Named` | `{ ty: TypeId }` | A parameter `name: ty`. |
+| `Named` | `{ value_type: TypeId }` | A parameter `name: ty`. |
 | `Error` | — | A malformed parameter already reported by a diagnostic. |
 
 ### `FieldsForm`
@@ -527,7 +527,7 @@ Read through the handle `Struct` (see [Reflection](reflection.md#struct)).
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `form` | `FieldsForm` | How the fields are listed. |
-| `abi` | `Option<Lit>` | `extern "intrinsic" struct`: the ABI string of a struct whose layout the core provides (§3 rule 10). |
+| `abi` | `Option<Literal>` | `extern "intrinsic" struct`: the ABI string of a struct whose layout the core provides (§3 rule 10). |
 | `bundle` | `Option<bool>` | Classification slot: none until the classification pass sets it. |
 
 ### `FieldData`
@@ -540,9 +540,9 @@ Read through the handle `Field` (see [Reflection](reflection.md#field)).
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `dir` | `Option<Direction>` | The direction written before the name. |
-| `ty` | `TypeId` | The declared type. |
-| `init` | `Option<ExprId>` | The `= value` after the type of an `in` or `out` field of a bundle: the initial value of the carrier the field becomes on the side that drives it, the producer for `out`, the `flip` consumer for `in` (§7 rule 10). |
+| `directory` | `Option<Direction>` | The direction written before the name. |
+| `value_type` | `TypeId` | The declared type. |
+| `initial_value` | `Option<BodyExpressionId>` | The `= value` after the type of an `in` or `out` field of a bundle: the initial value of the carrier the field becomes on the side that drives it, the producer for `out`, the `flip` consumer for `in` (§7 rule 10). |
 
 ### `EnumData`
 
@@ -563,7 +563,7 @@ Read through the handle `Variant` (see [Reflection](reflection.md#variant)).
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `form` | `FieldsForm` | How the fields are listed. |
-| `discriminant` | `Option<ExprId>` | The `= expr` value. |
+| `discriminant` | `Option<BodyExpressionId>` | The `= expr` value. |
 
 ### `TraitData`
 
@@ -588,7 +588,7 @@ Read through the handle `Impl` (see [Reflection](reflection.md#impl)).
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `trait_` | `Option<PathId>` | The trait of `impl Trait for Type`; none for an inherent impl. |
-| `self_ty` | `TypeId` | The type the impl is for. |
+| `self_value_type` | `TypeId` | The type the impl is for. |
 
 ### `GenericParamData`
 
@@ -601,7 +601,7 @@ Read through the handle `GenericParam` (see [Reflection](reflection.md#genericpa
 | Variant | Payload | Meaning |
 | --- | --- | --- |
 | `Type` | `{ bounds: Vec<PathId>, default: Option<TypeId> }` | `T: Bound = Default`. |
-| `Const` | `{ ty: TypeId, default: Option<ExprId> }` | `const N: ty = default`. |
+| `Const` | `{ value_type: TypeId, default: Option<BodyExpressionId> }` | `const N: ty = default`. |
 
 ### `NatureData`
 
@@ -624,8 +624,8 @@ One field of a nature, as written.
 
 | Variant | Payload | Meaning |
 | --- | --- | --- |
-| `Quantity` | `(DeclId)` | `potential: Voltage { .. }` or `flow: ..`: the `Quantity` declaration. |
-| `Value` | `{ meta: Meta, ty: TypeId, span: Span }` | `value: T`; `span` covers the whole field; `meta` holds its docs and attributes (a quantity keeps them on its declaration). |
+| `Quantity` | `(DeclarationId)` | `potential: Voltage { .. }` or `flow: ..`: the `Quantity` declaration. |
+| `Value` | `{ meta: Meta, value_type: TypeId, span: Span }` | `value: T`; `span` covers the whole field; `meta` holds its docs and attributes (a quantity keeps them on its declaration). |
 
 ### `QuantityData`
 
@@ -638,7 +638,7 @@ Read through the handle `Quantity` (see [Reflection](reflection.md#quantity)).
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `role` | `QuantityRole` | `Potential` or `Flow`. |
-| `attrs` | `Vec<FieldInit>` | The `{ access: v, units: "V", abstol: 1u }` entries as written. |
+| `attributes` | `Vec<BodyFieldInitializer>` | The `{ access: v, units: "V", abstol: 1u }` entries as written. |
 
 ### `ModuleData`
 
@@ -650,12 +650,12 @@ Read through the handle `Module` (see [Reflection](reflection.md#module)).
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `abi` | `Option<Lit>` | The ABI string of `extern "abi" module`. |
-| `ret` | `Option<TypeId>` | The `-> ty` result type. |
-| `where_` | `Option<ExprId>` | The `where` condition. |
-| `result` | `Option<ExprId>` | The trailing expression: the module's result. |
-| `behaviors` | `Vec<DeclId>` | The behavior blocks bound to this module, in source order; filled by name resolution. |
-| `instances` | `Vec<ExprId>` | Every call of this module's body and blocks classified as an instance, in source order; filled by classification. An instance is a view over the call, not a node. |
+| `abi` | `Option<Literal>` | The ABI string of `extern "abi" module`. |
+| `return_type` | `Option<TypeId>` | The `-> ty` result type. |
+| `where_` | `Option<BodyExpressionId>` | The `where` condition. |
+| `result` | `Option<BodyExpressionId>` | The trailing expression: the module's result. |
+| `behaviors` | `Vec<DeclarationId>` | The behavior blocks bound to this module, in source order; filled by name resolution. |
+| `instances` | `Vec<BodyExpressionId>` | Every call of this module's body and blocks classified as an instance, in source order; filled by classification. An instance is a view over the call, not a node. |
 
 ### `PortData`
 
@@ -667,9 +667,9 @@ Read through the handle `Port` (see [Reflection](reflection.md#port)).
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `dir` | `Option<Direction>` | The direction word (`in`, `out`, `inout`) when written. |
-| `ty` | `TypeId` | The declared type. |
-| `default` | `Option<ExprId>` | The default expression. |
+| `directory` | `Option<Direction>` | The direction word (`in`, `out`, `inout`) when written. |
+| `value_type` | `TypeId` | The declared type. |
+| `default` | `Option<BodyExpressionId>` | The default expression. |
 | `kind` | `PortKind` | Classification slot: unknown until the classification pass sets it. |
 
 ### `ParamData`
@@ -682,9 +682,9 @@ Read through the handle `Param` (see [Reflection](reflection.md#param)).
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `ty` | `TypeId` | The declared type. |
-| `default` | `Option<ExprId>` | The default; a param with none is required. |
-| `where_` | `Option<ExprId>` | The `where` condition. |
+| `value_type` | `TypeId` | The declared type. |
+| `default` | `Option<BodyExpressionId>` | The default; a param with none is required. |
+| `where_` | `Option<BodyExpressionId>` | The `where` condition. |
 
 ### `SignalData`
 
@@ -696,8 +696,8 @@ Read through the handle `Signal` (see [Reflection](reflection.md#signal)).
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `ty` | `TypeId` | The declared type. |
-| `init` | `Option<ExprId>` | The initial value. |
+| `value_type` | `TypeId` | The declared type. |
+| `initial_value` | `Option<BodyExpressionId>` | The initial value. |
 
 ### `LetData`
 
@@ -709,8 +709,8 @@ Read through the handle `Let` (see [Reflection](reflection.md#let)).
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `pat` | `PatId` | The pattern. |
-| `value` | `ExprId` | The whole right-hand side. |
+| `pattern` | `PatternId` | The pattern. |
+| `value` | `BodyExpressionId` | The whole right-hand side. |
 
 ### `BindingData`
 
@@ -722,7 +722,7 @@ Read through the handle `Binding` (see [Reflection](reflection.md#binding)).
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `pat` | `PatId` | The pattern that introduces it (the whole struct pattern for the shorthand `S { x }`). |
+| `pattern` | `PatternId` | The pattern that introduces it (the whole struct pattern for the shorthand `S { x }`). |
 | `origin` | `BindingOrigin` | The syntactic place the binding comes from. |
 
 ### `BindingOrigin`
@@ -751,9 +751,9 @@ Read through the handle `Definition` (see [Reflection](reflection.md#definition)
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `place` | `ExprId` | The assigned place. |
-| `value` | `ExprId` | The value. |
-| `after` | `Option<ExprId>` | The `after` delay. |
+| `place` | `BodyExpressionId` | The assigned place. |
+| `value` | `BodyExpressionId` | The value. |
+| `after` | `Option<BodyExpressionId>` | The `after` delay. |
 
 ### `GenerationData`
 
@@ -765,10 +765,10 @@ Read through the handle `Generation` (see [Reflection](reflection.md#generation)
 
 | Variant | Payload | Meaning |
 | --- | --- | --- |
-| `For` | `{ pat: PatId, iter: ExprId, body: Vec<DeclId> }` | The bindings of `pat` are children before the items. |
-| `If` | `{ cond: ExprId, then: Vec<DeclId>, else_: Option<GenElseNode> }` | `if cond { items } else ..`. |
+| `For` | `{ pattern: PatternId, iter: BodyExpressionId, body: Vec<DeclarationId> }` | The bindings of `pat` are children before the items. |
+| `If` | `{ condition: BodyExpressionId, then: Vec<DeclarationId>, else_: Option<GenerationElseNode> }` | `if cond { items } else ..`. |
 
-### `GenElseNode`
+### `GenerationElseNode`
 
 *enum* in `src/pom/decl.rs`.
 
@@ -776,8 +776,8 @@ What follows `else` in a generation `if`.
 
 | Variant | Payload | Meaning |
 | --- | --- | --- |
-| `Block` | `(Vec<DeclId>)` | `else { items }`. |
-| `If` | `(DeclId)` | `else if ..`: the nested `Generation`, a child of this one. |
+| `Block` | `(Vec<DeclarationId>)` | `else { items }`. |
+| `If` | `(DeclarationId)` | `else if ..`: the nested `Generation`, a child of this one. |
 
 ### `BehaviorData`
 
@@ -792,8 +792,8 @@ Read through the handle `Behavior` (see [Reflection](reflection.md#behavior)).
 | `kind` | `BehaviorKind` | `Analog` or `Digital`. |
 | `names` | `Vec<Name>` | The module names written after `for`. |
 | `target` | `PathId` | The path written after `for`. |
-| `body` | `Vec<StmtId>` | The statements of an `analog` block; empty for `digital`. |
-| `module` | `Option<DeclId>` | The module of the same file the target names; filled by name resolution, none when the target names no usable module. |
+| `body` | `Vec<BodyStatementId>` | The statements of an `analog` block; empty for `digital`. |
+| `module` | `Option<DeclarationId>` | The module of the same file the target names; filled by name resolution, none when the target names no usable module. |
 
 ### `ReactionData`
 
@@ -805,12 +805,12 @@ Read through the handle `Reaction` (see [Reflection](reflection.md#reaction)).
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `event` | `ExprId` | The event expression. |
+| `event` | `BodyExpressionId` | The event expression. |
 | `body` | `BlockNode` | The block. |
 
 ## Body nodes
 
-Expressions, statements, patterns, types and paths live in their own arenas. A node names its children by id and its owner by `DeclId`. Nothing is desugared: one node kind per syntax-tree variant.
+Expressions, statements, patterns, types and paths live in their own arenas. A node names its children by id and its owner by `DeclarationId`. Nothing is desugared: one node kind per syntax-tree variant.
 
 ### `PathNode`
 
@@ -822,7 +822,7 @@ Expressions, statements, patterns, types and paths live in their own arenas. A n
 | --- | --- | --- |
 | `segments` | `Vec<PathSegment>` | The segments in order; `self`, `Self`, `super` and `crate` are segments too. |
 | `span` | `Span` | Byte range in the file text. |
-| `owner` | `DeclId` | The nearest enclosing declaration; ties the node to the authored tree. |
+| `owner` | `DeclarationId` | The nearest enclosing declaration; ties the node to the authored tree. |
 
 ### `PathSegment`
 
@@ -833,10 +833,10 @@ One segment; `self`, `Self`, `super` and `crate` are segments too.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `name` | `Name` | The identifier of the segment. |
-| `args` | `Option<GenericArgsNode>` | The `<..>` arguments written on this segment. |
-| `res` | `Resolution` | What the name refers to (`Unresolved` until name resolution). |
+| `arguments` | `Option<GenericArgumentsNode>` | The `<..>` arguments written on this segment. |
+| `resolution` | `Resolution` | What the name refers to (`Unresolved` until name resolution). |
 
-### `GenericArgsNode`
+### `GenericArgumentsNode`
 
 *enum* in `src/pom/body.rs`.
 
@@ -844,10 +844,10 @@ The generic arguments of one path segment.
 
 | Variant | Payload | Meaning |
 | --- | --- | --- |
-| `Angle` | `{ args: Vec<GenericArgNode>, turbofish: bool, span: Span }` | `<A, B>` or the turbofish `::<A, B>`. |
+| `Angle` | `{ arguments: Vec<GenericArgumentNode>, after_double_colon: bool, span: Span }` | `<A, B>` or the turbofish `::<A, B>`. |
 | `Paren` | `{ inputs: Vec<TypeId>, output: Option<TypeId>, span: Span }` | The `Fn(P) -> R` bound sugar. |
 
-### `GenericArgNode`
+### `GenericArgumentNode`
 
 *enum* in `src/pom/body.rs`.
 
@@ -856,7 +856,7 @@ One generic argument.
 | Variant | Payload | Meaning |
 | --- | --- | --- |
 | `Type` | `(TypeId)` | A type argument. |
-| `Const` | `(ExprId)` | A const argument: a literal or a `{ block }`. |
+| `Const` | `(BodyExpressionId)` | A const argument: a literal or a `{ block }`. |
 
 ### `TypeNode`
 
@@ -868,7 +868,7 @@ A type expression node. Types live in their own arena (`TypeId`).
 | --- | --- | --- |
 | `kind` | `TypeKind` | What the type is. |
 | `span` | `Span` | Byte range in the file text. |
-| `owner` | `DeclId` | The nearest enclosing declaration; ties the node to the authored tree. |
+| `owner` | `DeclarationId` | The nearest enclosing declaration; ties the node to the authored tree. |
 
 ### `TypeKind`
 
@@ -879,25 +879,25 @@ The forms of a type expression.
 | Variant | Payload | Meaning |
 | --- | --- | --- |
 | `Path` | `(PathId)` | A named type, `a::T<U>`. |
-| `Array` | `{ elem: TypeId, len: ExprId }` | `[T; N]`: `len` is a const expression. |
+| `Array` | `{ element: TypeId, len: BodyExpressionId }` | `[T; N]`: `len` is a const expression. |
 | `Tuple` | `(Vec<TypeId>)` | `(A, B)`; the empty tuple is `()`. |
 | `Flip` | `(TypeId)` | `flip T` |
-| `FnPtr` | `{ params: Vec<TypeId>, ret: Option<TypeId> }` | `fn(A, B) -> R`; `ret` is `None` for `fn()`. |
+| `FnPtr` | `{ params: Vec<TypeId>, return_type: Option<TypeId> }` | `fn(A, B) -> R`; `ret` is `None` for `fn()`. |
 | `Infer` | — | `_` |
 
-### `PatNode`
+### `PatternNode`
 
 *struct* in `src/pom/body.rs`.
 
-A pattern node. Patterns live in their own arena (`PatId`).
+A pattern node. Patterns live in their own arena (`PatternId`).
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `kind` | `PatKind` | What the pattern is. |
+| `kind` | `BodyPatternKind` | What the pattern is. |
 | `span` | `Span` | Byte range in the file text. |
-| `owner` | `DeclId` | The nearest enclosing declaration; ties the node to the authored tree. |
+| `owner` | `DeclarationId` | The nearest enclosing declaration; ties the node to the authored tree. |
 
-### `PatKind`
+### `BodyPatternKind`
 
 *enum* in `src/pom/body.rs`.
 
@@ -907,17 +907,17 @@ The forms of a pattern.
 | --- | --- | --- |
 | `Wild` | — | `_` |
 | `Rest` | — | `..` |
-| `Ident` | `{ name: Name, sub: Option<PatId>, binding: DeclId, res: Resolution }` | `x`, `x @ p`. `binding` is the `Binding` declaration the identifier introduces (the lowering cannot tell a binder from a constant name; resolution can). `res` is what a plain name resolves to when it names a constant, a unit variant, a unit struct or a built-in variant but `Some`: the pattern is a path then and binds nothing; it stays `Unresolved` for a binder. |
-| `Lit` | `(ExprId)` | A literal, possibly negated. |
+| `Identifier` | `{ name: Name, sub: Option<PatternId>, binding: DeclarationId, res: Resolution }` | `x`, `x @ p`. `binding` is the `Binding` declaration the identifier introduces (the lowering cannot tell a binder from a constant name; resolution can). `res` is what a plain name resolves to when it names a constant, a unit variant, a unit struct or a built-in variant but `Some`: the pattern is a path then and binds nothing; it stays `Unresolved` for a binder. |
+| `Literal` | `(BodyExpressionId)` | A literal, possibly negated. |
 | `Path` | `(PathId)` | A path naming a constant or a unit variant. |
-| `Tuple` | `(Vec<PatId>)` | `(a, b)` |
-| `TupleStruct` | `{ path: PathId, pats: Vec<PatId> }` | `Path(a, b)` |
-| `Struct` | `{ path: PathId, fields: Vec<FieldPatNode>, rest: bool }` | `Path { a, b: p, .. }`; `rest` is the trailing `..`. |
-| `Or` | `(Vec<PatId>)` | `a \| b` |
-| `Range` | `{ lo: Option<ExprId>, hi: Option<ExprId>, inclusive: bool }` | `lo..hi` or `lo..=hi`. |
-| `Array` | `(Vec<PatId>)` | `[a, b]`, `[first, .., last]` |
+| `Tuple` | `(Vec<PatternId>)` | `(a, b)` |
+| `TupleStruct` | `{ path: PathId, patterns: Vec<PatternId> }` | `Path(a, b)` |
+| `Struct` | `{ path: PathId, fields: Vec<FieldPatternNode>, rest: bool }` | `Path { a, b: p, .. }`; `rest` is the trailing `..`. |
+| `Or` | `(Vec<PatternId>)` | `a \| b` |
+| `Range` | `{ low: Option<BodyExpressionId>, high: Option<BodyExpressionId>, inclusive: bool }` | `lo..hi` or `lo..=hi`. |
+| `Array` | `(Vec<PatternId>)` | `[a, b]`, `[first, .., last]` |
 
-### `FieldPatNode`
+### `FieldPatternNode`
 
 *struct* in `src/pom/body.rs`.
 
@@ -926,24 +926,24 @@ The forms of a pattern.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `name` | `Name` | The field name. |
-| `pat` | `Option<PatId>` | The sub-pattern; none in the shorthand. |
-| `binding` | `Option<DeclId>` | The `Binding` the shorthand introduces. |
-| `res` | `Resolution` | The field of the struct or variant the name stands for; `Unresolved` when it has none. |
+| `pattern` | `Option<PatternId>` | The sub-pattern; none in the shorthand. |
+| `binding` | `Option<DeclarationId>` | The `Binding` the shorthand introduces. |
+| `resolution` | `Resolution` | The field of the struct or variant the name stands for; `Unresolved` when it has none. |
 | `span` | `Span` | Byte range in the file text. |
 
-### `ExprNode`
+### `ExpressionNode`
 
 *struct* in `src/pom/body.rs`.
 
-An expression node. Expressions live in their own arena (`ExprId`); children are ids.
+An expression node. Expressions live in their own arena (`BodyExpressionId`); children are ids.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `kind` | `ExprKind` | What the expression is. |
+| `kind` | `BodyExpressionKind` | What the expression is. |
 | `span` | `Span` | Byte range in the file text. |
-| `owner` | `DeclId` | The nearest enclosing declaration; ties the node to the authored tree. |
+| `owner` | `DeclarationId` | The nearest enclosing declaration; ties the node to the authored tree. |
 
-### `Arg`
+### `BodyArgument`
 
 *struct* in `src/pom/body.rs`.
 
@@ -952,11 +952,11 @@ An argument: positional, or `name: value` after the positional ones. The name li
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `name` | `Option<Name>` | The `name:` of a named argument. |
-| `value` | `ExprId` | The argument expression. |
-| `res` | `Resolution` | What the name refers to (`Unresolved` until name resolution). |
+| `value` | `BodyExpressionId` | The argument expression. |
+| `resolution` | `Resolution` | What the name refers to (`Unresolved` until name resolution). |
 | `span` | `Span` | Byte range in the file text. |
 
-### `FieldInit`
+### `BodyFieldInitializer`
 
 *struct* in `src/pom/body.rs`.
 
@@ -965,9 +965,9 @@ An argument: positional, or `name: value` after the positional ones. The name li
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `name` | `Name` | The field, param or port name. |
-| `value` | `ExprId` | The value expression. |
+| `value` | `BodyExpressionId` | The value expression. |
 | `shorthand` | `bool` | Written `{ r }` for `{ r: r }` (`is_shorthand()`); `to_ast` restores the form. |
-| `res` | `Resolution` | What the name refers to (`Unresolved` until name resolution). |
+| `resolution` | `Resolution` | What the name refers to (`Unresolved` until name resolution). |
 | `span` | `Span` | Byte range in the file text. |
 
 ### `Arm`
@@ -979,9 +979,9 @@ One arm of a `match`: `#[attrs] pat if guard => body`.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `meta` | `Meta` | Docs and attributes of the arm. |
-| `pat` | `PatId` | The pattern. |
-| `guard` | `Option<ExprId>` | The `if` guard. |
-| `body` | `ExprId` | The arm expression. |
+| `pattern` | `PatternId` | The pattern. |
+| `guard` | `Option<BodyExpressionId>` | The `if` guard. |
+| `body` | `BodyExpressionId` | The arm expression. |
 | `span` | `Span` | Byte range in the file text. |
 
 ### `ClosureParam`
@@ -992,8 +992,8 @@ One parameter of a closure: `pat: ty`.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `pat` | `PatId` | The parameter pattern. |
-| `ty` | `Option<TypeId>` | The annotated type. |
+| `pattern` | `PatternId` | The parameter pattern. |
+| `value_type` | `Option<TypeId>` | The annotated type. |
 | `span` | `Span` | Byte range in the file text. |
 
 ### `BlockNode`
@@ -1004,61 +1004,61 @@ One parameter of a closure: `pat: ty`.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `stmts` | `Vec<StmtId>` | The statements in order. |
+| `statements` | `Vec<BodyStatementId>` | The statements in order. |
 | `span` | `Span` | Byte range of the braces and everything between them. |
 
-### `ExprKind`
+### `BodyExpressionKind`
 
 *enum* in `src/pom/body.rs`.
 
-One variant per `ast::ExprKind` variant.
+One variant per `ast::BodyExpressionKind` variant.
 
 | Variant | Payload | Meaning |
 | --- | --- | --- |
-| `Lit` | `(Lit)` | A literal. |
+| `Literal` | `(Literal)` | A literal. |
 | `Path` | `(PathId)` | A path used as a value: `x`, `a::b`. |
-| `Unary` | `{ op: UnOp, expr: ExprId }` | `-x`, `!x`, `*x` ... |
-| `Binary` | `{ op: BinOp, lhs: ExprId, rhs: ExprId }` | `a + b` and every other binary operator. |
-| `Assign` | `{ op: Option<BinOp>, lhs: ExprId, rhs: ExprId }` | `lhs = rhs` (`op: None`) or `lhs += rhs`. |
-| `Cast` | `{ expr: ExprId, ty: TypeId }` | `expr as ty`. |
-| `Call` | `{ callee: ExprId, args: Vec<Arg>, params: Option<Vec<FieldInit>>, class: CallClass }` | `params` is the `{ name: value }` block of an instance. |
-| `MethodCall` | `{ recv: ExprId, method: Name, generics: Option<GenericArgsNode>, args: Vec<Arg>, res: Resolution }` | `recv.method::<G>(args)`; `res` is the member the resolver found. |
-| `Field` | `{ expr: ExprId, name: Name, res: Resolution }` | `e.name`; a tuple index `e.0` has the digits as its name. |
-| `Index` | `{ expr: ExprId, index: ExprId }` | `expr[index]`. |
-| `Range` | `{ lo: Option<ExprId>, hi: Option<ExprId>, inclusive: bool }` | `lo..hi`, `lo..=hi`, `..hi`, `lo..`. |
-| `Paren` | `(ExprId)` | `(expr)`; parentheses are kept. |
-| `Tuple` | `(Vec<ExprId>)` | `(a, b)`. |
-| `Array` | `(Vec<ExprId>)` | `[a, b]`. |
-| `ArrayRepeat` | `{ elem: ExprId, len: ExprId }` | `[elem; len]`. |
-| `Struct` | `{ path: PathId, fields: Vec<FieldInit>, class: StructClass }` | `Path { f: v }`: a struct literal, a bundle literal or a template (see `StructClass`). |
+| `Unary` | `{ op: SyntaxUnaryOp, expression: BodyExpressionId }` | `-x`, `!x`, `*x` ... |
+| `Binary` | `{ op: BinOp, left: BodyExpressionId, right: BodyExpressionId }` | `a + b` and every other binary operator. |
+| `Assign` | `{ op: Option<BinOp>, left: BodyExpressionId, right: BodyExpressionId }` | `lhs = rhs` (`op: None`) or `lhs += rhs`. |
+| `Cast` | `{ expression: BodyExpressionId, value_type: TypeId }` | `expr as ty`. |
+| `Call` | `{ callee: BodyExpressionId, arguments: Vec<BodyArgument>, params: Option<Vec<BodyFieldInitializer>>, class: CallClass }` | `params` is the `{ name: value }` block of an instance. |
+| `MethodCall` | `{ receiver: BodyExpressionId, method: Name, generics: Option<GenericArgumentsNode>, arguments: Vec<BodyArgument>, resolution: Resolution }` | `recv.method::<G>(args)`; `res` is the member the resolver found. |
+| `Field` | `{ expression: BodyExpressionId, name: Name, resolution: Resolution }` | `e.name`; a tuple index `e.0` has the digits as its name. |
+| `Index` | `{ expression: BodyExpressionId, index: BodyExpressionId }` | `expr[index]`. |
+| `Range` | `{ low: Option<BodyExpressionId>, high: Option<BodyExpressionId>, inclusive: bool }` | `lo..hi`, `lo..=hi`, `..hi`, `lo..`. |
+| `Paren` | `(BodyExpressionId)` | `(expr)`; parentheses are kept. |
+| `Tuple` | `(Vec<BodyExpressionId>)` | `(a, b)`. |
+| `Array` | `(Vec<BodyExpressionId>)` | `[a, b]`. |
+| `ArrayRepeat` | `{ element: BodyExpressionId, len: BodyExpressionId }` | `[elem; len]`. |
+| `Struct` | `{ path: PathId, fields: Vec<BodyFieldInitializer>, class: StructClass }` | `Path { f: v }`: a struct literal, a bundle literal or a template (see `StructClass`). |
 | `Block` | `(BlockNode)` | `{ stmts }`. |
-| `If` | `{ cond: ExprId, then: BlockNode, else_: Option<ExprId> }` | `if cond { then } else ..`; `else_` is a block expression or a nested `if`. |
-| `Let` | `{ pat: PatId, expr: ExprId }` | `let pat = expr` in a condition. |
-| `Match` | `{ scrutinee: ExprId, arms: Vec<Arm> }` | `match scrutinee { arms }`. |
-| `While` | `{ cond: ExprId, body: BlockNode }` | `while cond { body }`. |
+| `If` | `{ condition: BodyExpressionId, then: BlockNode, else_: Option<BodyExpressionId> }` | `if cond { then } else ..`; `else_` is a block expression or a nested `if`. |
+| `Let` | `{ pattern: PatternId, expression: BodyExpressionId }` | `let pat = expr` in a condition. |
+| `Match` | `{ scrutinee: BodyExpressionId, arms: Vec<Arm> }` | `match scrutinee { arms }`. |
+| `While` | `{ condition: BodyExpressionId, body: BlockNode }` | `while cond { body }`. |
 | `Loop` | `{ body: BlockNode }` | `loop { body }`. |
-| `For` | `{ pat: PatId, iter: ExprId, body: BlockNode }` | `for pat in iter { body }`. |
-| `Break` | `(Option<ExprId>)` | `break value?`. |
+| `For` | `{ pattern: PatternId, iter: BodyExpressionId, body: BlockNode }` | `for pat in iter { body }`. |
+| `Break` | `(Option<BodyExpressionId>)` | `break value?`. |
 | `Continue` | — | `continue`. |
-| `Return` | `(Option<ExprId>)` | `return value?`. |
-| `Closure` | `{ params: Vec<ClosureParam>, ret: Option<TypeId>, body: ExprId }` | `\|p: T\| -> R body`. |
-| `Try` | `(ExprId)` | `e?` |
+| `Return` | `(Option<BodyExpressionId>)` | `return value?`. |
+| `Closure` | `{ params: Vec<ClosureParam>, return_type: Option<TypeId>, body: BodyExpressionId }` | `\|p: T\| -> R body`. |
+| `Try` | `(BodyExpressionId)` | `e?` |
 | `Error` | — | A malformed expression already reported by a diagnostic. |
 
-### `StmtNode`
+### `StatementNode`
 
 *struct* in `src/pom/body.rs`.
 
-A statement node. Statements live in their own arena (`StmtId`).
+A statement node. Statements live in their own arena (`BodyStatementId`).
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `meta` | `Meta` | The outer doc comments and attributes written before the statement, in order (an item statement keeps its own on the item). |
-| `kind` | `StmtKind` | What the statement is. |
+| `kind` | `BodyStatementKind` | What the statement is. |
 | `span` | `Span` | Byte range in the file text. |
-| `owner` | `DeclId` | The nearest enclosing declaration; ties the node to the authored tree. |
+| `owner` | `DeclarationId` | The nearest enclosing declaration; ties the node to the authored tree. |
 
-### `StmtKind`
+### `BodyStatementKind`
 
 *enum* in `src/pom/body.rs`.
 
@@ -1066,14 +1066,14 @@ The forms of a statement.
 
 | Variant | Payload | Meaning |
 | --- | --- | --- |
-| `Let` | `{ pat: PatId, ty: Option<TypeId>, init: Option<ExprId>, else_: Option<BlockNode> }` | `let pat: ty = init else { diverge };` |
-| `Expr` | `{ expr: ExprId, semi: bool }` | `semi: false` on the last statement of a block is the block's value. |
-| `Item` | `(DeclId)` | An item written inside a block; the declaration is a child of the enclosing declaration. |
-| `Contribution` | `{ lhs: ExprId, rhs: ExprId }` | `lhs +> rhs;` |
-| `Commit` | `{ place: ExprId, value: ExprId, after: Option<ExprId> }` | `place <- value [after delay];` |
+| `Let` | `{ pattern: PatternId, value_type: Option<TypeId>, initial_value: Option<BodyExpressionId>, else_: Option<BlockNode> }` | `let pat: ty = init else { diverge };` |
+| `ReflectedExpression` | `{ expr: BodyExpressionId, semi: bool }` | `semi: false` on the last statement of a block is the block's value. |
+| `Item` | `(DeclarationId)` | An item written inside a block; the declaration is a child of the enclosing declaration. |
+| `Contribution` | `{ left: BodyExpressionId, right: BodyExpressionId }` | `lhs +> rhs;` |
+| `Commit` | `{ place: BodyExpressionId, value: BodyExpressionId, after: Option<BodyExpressionId> }` | `place <- value [after delay];` |
 | `Empty` | — | A lone `;`. |
-| `Signal` | `(DeclId)` | `signal name: type = init;`: the `Signal` declaration. |
-| `Reaction` | `(DeclId)` | `on event { ... }`: the `Reaction` declaration. |
+| `Signal` | `(DeclarationId)` | `signal name: type = init;`: the `Signal` declaration. |
+| `Reaction` | `(DeclarationId)` | `on event { ... }`: the `Reaction` declaration. |
 
 ## Resolution slots
 
@@ -1088,7 +1088,7 @@ What a name refers to.
 | Variant | Payload | Meaning |
 | --- | --- | --- |
 | `Unresolved` | — | Not looked at yet, or nothing has that name (then `E0161`). |
-| `Decl` | `(DeclId)` | A declaration of this design. |
+| `Declaration` | `(DeclarationId)` | A declaration of this design. |
 | `Builtin` | `(BuiltinId)` | An entry of the built-in table. |
 | `Deferred` | `(DeferReason)` | Needs type inference; no diagnostic. |
 
@@ -1114,7 +1114,7 @@ What a call expression is.
 | --- | --- | --- |
 | `Unclassified` | — | Not classified (before resolution, or in a place it does not run). |
 | `Function` | — | A call of a function. |
-| `Instance` | `{ module: Option<DeclId>, via: Option<DeclId> }` | A module instantiation; `via` is the template it was written through. |
+| `Instance` | `{ module: Option<DeclarationId>, via: Option<DeclarationId> }` | A module instantiation; `via` is the template it was written through. |
 | `Probe` | — | A call whose callee is a nature quantity (`v(p, n)`) or the built-in `potential` / `flow`. |
 
 ### `StructClass`
@@ -1128,7 +1128,7 @@ What a `Path { ... }` expression is.
 | `Unclassified` | — | Not classified. |
 | `StructLiteral` | — | A literal of a struct whose fields are values. |
 | `BundleLiteral` | — | A literal of a bundle (a struct with carrier fields). |
-| `Template` | `(DeclId)` | A module template; the id is the template declaration. |
+| `Template` | `(DeclarationId)` | A module template; the id is the template declaration. |
 
 ### `PortKind`
 
@@ -1196,9 +1196,9 @@ What precedes an item, field, port, variant or match arm, in order.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `docs` | `Vec<Doc>` | The doc comments in order. |
-| `attrs` | `Vec<AttrNode>` | The attributes in order. |
+| `attributes` | `Vec<AttributeNode>` | The attributes in order. |
 
-### `AttrNode`
+### `AttributeNode`
 
 *struct* in `src/pom/meta.rs`.
 
@@ -1207,10 +1207,10 @@ What precedes an item, field, port, variant or match arm, in order.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `path` | `PathId` | The attribute path as written. |
-| `input` | `AttrInputNode` | Its arguments. |
+| `input` | `AttributeInputNode` | Its arguments. |
 | `span` | `Span` | Byte range in the file text. |
 
-### `AttrInputNode`
+### `AttributeInputNode`
 
 *enum* in `src/pom/meta.rs`.
 
@@ -1219,10 +1219,10 @@ The arguments of an attribute.
 | Variant | Payload | Meaning |
 | --- | --- | --- |
 | `None` | — | `#[path]`. |
-| `Eq` | `(ExprId)` | `#[doc = "text"]` |
-| `List` | `(Vec<AttrArgNode>)` | `#[derive(Repr, PartialEq)]`, `#[link("x.osdi", model = "bsim4")]` |
+| `Eq` | `(BodyExpressionId)` | `#[doc = "text"]` |
+| `List` | `(Vec<AttributeArgumentNode>)` | `#[derive(Repr, PartialEq)]`, `#[link("x.osdi", model = "bsim4")]` |
 
-### `AttrArgNode`
+### `AttributeArgumentNode`
 
 *enum* in `src/pom/meta.rs`.
 
@@ -1231,8 +1231,8 @@ One argument inside an attribute list.
 | Variant | Payload | Meaning |
 | --- | --- | --- |
 | `Path` | `(PathId)` | A path argument. |
-| `Lit` | `(Lit)` | A literal argument. |
-| `NameValue` | `(Name, Lit)` | `name = lit`. |
+| `Literal` | `(Literal)` | A literal argument. |
+| `NameValue` | `(Name, Literal)` | `name = lit`. |
 
 ## Reverse index
 
@@ -1247,8 +1247,8 @@ A node that names a declaration.
 | Variant | Payload | Meaning |
 | --- | --- | --- |
 | `Path` | `(PathId)` | A path with a segment that resolved to the declaration. |
-| `Member` | `(ExprId)` | A `.name` or `.method()` expression that resolved to it. |
-| `Pattern` | `(PatId)` | An identifier pattern that names it (a constant, a unit variant, a unit struct). |
+| `Member` | `(BodyExpressionId)` | A `.name` or `.method()` expression that resolved to it. |
+| `Pattern` | `(PatternId)` | An identifier pattern that names it (a constant, a unit variant, a unit struct). |
 
 ### `WriterId`
 
@@ -1258,20 +1258,20 @@ A statement or item that writes a place.
 
 | Variant | Payload | Meaning |
 | --- | --- | --- |
-| `Definition` | `(DeclId)` | `place = value;` in a module body. |
-| `Commit` | `(StmtId)` | `place <- value;` in a reaction. |
+| `Definition` | `(DeclarationId)` | `place = value;` in a module body. |
+| `Commit` | `(BodyStatementId)` | `place <- value;` in a reaction. |
 
 ### `Index`
 
 *struct* in `src/pom/index.rs`.
 
-The three reverse tables, each indexed by `DeclId`. Read them through `Reflect::references`, `Signal::writers`, `Port::writers` and `Module::instantiated_by`.
+The three reverse tables, each indexed by `DeclarationId`. Read them through `Reflect::references`, `Signal::writers`, `Port::writers` and `Module::instantiated_by`.
 
 | Storage (private) | Type | Meaning |
 | --- | --- | --- |
 | `references` | `Vec<Vec<ReferenceId>>` | Per declaration: the paths and members that name it, in source order. |
 | `writers` | `Vec<Vec<WriterId>>` | Per declaration: the definitions and commits whose place is rooted at it or ends in it as a member of an instance (`c.w`; the instance's own name is then not written), in source order. |
-| `instantiated_by` | `Vec<Vec<ExprId>>` | Per module: the instance calls that place it. |
+| `instantiated_by` | `Vec<Vec<BodyExpressionId>>` | Per module: the instance calls that place it. |
 
 ## Language items
 
@@ -1355,7 +1355,7 @@ The declarations of the language items of one design, found once from `std`'s ow
 
 | Method | Meaning |
 | --- | --- |
-| `declaration(item)` | The `DeclId` of `item`, `None` when `std` does not declare it. |
+| `declaration(item)` | The `DeclarationId` of `item`, `None` when `std` does not declare it. |
 | `item(declaration)` | The language item `declaration` is, `None` for any other declaration. |
 | `resolved(resolution)` | The language item a name resolved to, `None` for any other resolution. |
 | `names(resolution, item)` | Whether a name resolved to the declaration of `item`. |
@@ -1369,7 +1369,7 @@ The declarations of the language items of one design, found once from `std`'s ow
 
 *enum* in `src/pom/language_items.rs`.
 
-The kind of declaration a language item is in `std`, the third column of `LanguageItem::PATHS`: a declaration of another kind at the item's path is not the item. `describes(kind)` says whether a `DeclKind` has the shape.
+The kind of declaration a language item is in `std`, the third column of `LanguageItem::PATHS`: a declaration of another kind at the item's path is not the item. `describes(kind)` says whether a `DeclarationKind` has the shape.
 
 | Variant | Payload | Meaning |
 | --- | --- | --- |
@@ -1505,19 +1505,19 @@ The reflection handles are `Copy` views over a `&Design`: a pair of the design a
 
 Methods: [Reflection](reflection.md#sourcefile).
 
-### `Expr`
+### `ReflectedExpression`
 
 *struct* in `src/pom/reflect/body.rs`. An expression node.
 
 Methods: [Reflection](reflection.md#expr).
 
-### `Stmt`
+### `ReflectedStatement`
 
 *struct* in `src/pom/reflect/body.rs`. A statement node.
 
 Methods: [Reflection](reflection.md#stmt).
 
-### `Pat`
+### `ReflectedPattern`
 
 *struct* in `src/pom/reflect/body.rs`. A pattern node.
 
@@ -1607,7 +1607,7 @@ Methods: [Reflection](reflection.md#definition).
 
 Methods: [Reflection](reflection.md#generation).
 
-### `GenArm`
+### `GenerationArm`
 
 *struct* in `src/pom/reflect/module.rs`. One arm of a generation `if` chain.
 
@@ -1640,7 +1640,7 @@ A node that names a declaration: see `Reflect::references`.
 | Variant | Payload | Meaning |
 | --- | --- | --- |
 | `Path` | `(Path<'d>)` | A path (a segment of it resolved to the declaration). |
-| `Member` | `(Expr<'d>)` | A `.name` or `.method()` expression. |
+| `Member` | `(ReflectedExpression<'d>)` | A `.name` or `.method()` expression. |
 
 ### `Writer`
 
@@ -1731,9 +1731,9 @@ Methods: [Reflection](reflection.md#importref).
 
 Methods: [Reflection](reflection.md#namespace).
 
-### `Decl`
+### `Declaration`
 
-*struct* in `src/pom/reflect.rs`. The generic declaration handle: any kind, read through `Decl::kind`.
+*struct* in `src/pom/reflect.rs`. The generic declaration handle: any kind, read through `Declaration::kind`.
 
 Methods: [Reflection](reflection.md#decl).
 
@@ -1743,7 +1743,7 @@ Methods: [Reflection](reflection.md#decl).
 
 Methods: [Reflection](reflection.md#reflect).
 
-### `Attr`
+### `ReflectedAttribute`
 
 *struct* in `src/pom/reflect.rs`. An attribute: `#[path]`, `#[path(args)]` or `#[path = expr]`.
 
@@ -1753,19 +1753,19 @@ Methods: [Reflection](reflection.md#attr).
 
 These come from the syntax tree and appear in POM payloads unchanged.
 
-### `Lit`
+### `Literal`
 
 *struct*. A literal with its position. Re-exported from the syntax tree (`msl::ast`).
 
-Shape: `pub kind: LitKind`, `pub span: Loc`.
+Shape: `pub kind: LiteralKind`, `pub span: Location`.
 
-### `LitKind`
+### `LiteralKind`
 
 *enum*. The literal forms. `Int` keeps the text with its type suffix; `Float` keeps the SI-scaled value and the raw text (serialized as the raw text only: the value is recomputed from it on read, so `1e999` round-trips through JSON); `Str` keeps escapes unprocessed.
 
 Shape: `Int(String)`, `Float { value: f64, raw: String }`, `Str(String)`, `Bool(bool)`.
 
-### `UnOp`
+### `SyntaxUnaryOp`
 
 *enum*. Unary operators.
 

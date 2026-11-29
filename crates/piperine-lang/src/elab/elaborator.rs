@@ -30,7 +30,7 @@ use super::analog::signal_flow::SignalFlowCheck;
 use super::structure::structural::{BodyKey, BodyVariants, Overrides};
 use crate::refusal::forms::ValueForm;
 use crate::msl::{Diagnostic};
-use crate::pom::{DeclId, DeclKind, Design, DesignDiagnostic};
+use crate::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic};
 use crate::types::{Types};
 
 /// The entry point: `Elaborator::new(&design).run("Top")`.
@@ -141,23 +141,23 @@ impl<'d, 't> Elaboration<'d, 't> {
 
     /// The run, and the demands it found that its tables did not hold (`reach/demands.rs`): when there are any, the
     /// result is not the run's and the caller runs again with them.
-    fn run(mut self, top: DeclId) -> (Result<Ir, Vec<DesignDiagnostic>>, Vec<super::structure::reach::demands::NestedDemand>) {
+    fn run(mut self, top: DeclarationId) -> (Result<Ir, Vec<DesignDiagnostic>>, Vec<super::structure::reach::demands::NestedDemand>) {
         let result = self.elaborate(top);
         (result, self.state.structure.nested_demands.into_wanted())
     }
 
     /// The passes of one run.
-    fn elaborate(&mut self, top: DeclId) -> Result<Ir, Vec<DesignDiagnostic>> {
+    fn elaborate(&mut self, top: DeclarationId) -> Result<Ir, Vec<DesignDiagnostic>> {
         if self.analog().refuse_value_inputs(top) {
             return Err(std::mem::take(&mut self.state.diagnostics));
         }
         // A module with a result or a value input gets no body: it is hoisted into each body that
         // places it. Its natures are still the IR's before any body.
-        let reached: Vec<DeclId> = self.state.types.reached().iter().copied().filter(|d| matches!(&self.state.design.decl_data(*d).kind, DeclKind::Module(_))).collect();
-        let modules: Vec<DeclId> = reached.iter().copied().filter(|d| !self.is_hoisted(*d)).collect();
+        let reached: Vec<DeclarationId> = self.state.types.reached().iter().copied().filter(|d| matches!(&self.state.design.declaration_data(*d).kind, DeclarationKind::Module(_))).collect();
+        let modules: Vec<DeclarationId> = reached.iter().copied().filter(|d| !self.is_hoisted(*d)).collect();
         // a generic module has no body of its own: each instance a placement makes is one (`generic_bodies.rs`)
         let with_generic = modules.clone();
-        let modules: Vec<DeclId> = modules.into_iter().filter(|m| !self.structure().is_generic_module(*m)).collect();
+        let modules: Vec<DeclarationId> = modules.into_iter().filter(|m| !self.structure().is_generic_module(*m)).collect();
         self.values().read_included_files();
         self.values().build_type_arena();
         self.structure().plan_params(&modules);
@@ -166,7 +166,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         self.structure().classify_key_params(&modules);
         // An unkeyed module keeps the id of its place in first-reach order; a keyed module's
         // variants take the ids after them, on request.
-        let unkeyed: Vec<DeclId> = modules.iter().copied().filter(|m| self.state.structure.keys.of(*m).is_empty()).collect();
+        let unkeyed: Vec<DeclarationId> = modules.iter().copied().filter(|m| self.state.structure.keys.of(*m).is_empty()).collect();
         self.state.structure.body_ids = unkeyed.iter().enumerate().map(|(k, m)| (*m, BodyId(k as u32))).collect();
         self.state.structure.body_variants = BodyVariants::starting_at(unkeyed.len() as u32);
         self.analog().lower_natures(&reached);
@@ -186,7 +186,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         self.values().set_hand_written_reprs(reprs);
         // the last net: an elaboration that placed no top and said nothing is refused by name, never an empty `Err`
         if top_instance.is_none() && self.state.diagnostics.is_empty() {
-            let (file, span) = (self.state.design.decl_data(top).file, self.state.design.decl_data(top).span);
+            let (file, span) = (self.state.design.declaration_data(top).file, self.state.design.declaration_data(top).span);
             self.refuse_silent_failure(file, span, ValueForm::TopModuleItsElaborationFailedWithoutDiagnostic);
         }
         match top_instance {
@@ -207,12 +207,12 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// The `Ir` itself when `check()` finds nothing; else one `P0004` internal-error diagnostic
     /// per broken invariant, at the top module, and no `Ir`. Never checked in debug builds only:
     /// a lowering gap must not reach a backend as an `Ok`.
-    pub(super) fn well_formed(design: &Design, top: DeclId, ir: Ir) -> Result<Ir, Vec<DesignDiagnostic>> {
+    pub(super) fn well_formed(design: &Design, top: DeclarationId, ir: Ir) -> Result<Ir, Vec<DesignDiagnostic>> {
         let broken = ir.check();
         if broken.is_empty() {
             return Ok(ir);
         }
-        let data = design.decl_data(top);
+        let data = design.declaration_data(top);
         let span = data.name.as_ref().map_or(data.span, |n| n.span);
         Err(broken
             .iter()
@@ -225,8 +225,8 @@ impl<'d, 't> Elaboration<'d, 't> {
 
     /// `E0242` for each signal-flow node of `ir` that does not have exactly one potential driver
     /// (§6 rule 2), reported at the top module and naming the node and each driver.
-    fn signal_flow_diagnostics(design: &Design, top: DeclId, ir: &Ir) -> Vec<DesignDiagnostic> {
-        let data = design.decl_data(top);
+    fn signal_flow_diagnostics(design: &Design, top: DeclarationId, ir: &Ir) -> Vec<DesignDiagnostic> {
+        let data = design.declaration_data(top);
         let (file, span) = (data.file, data.name.as_ref().map_or(data.span, |n| n.span));
         SignalFlowCheck::run(ir)
             .into_iter()
@@ -240,8 +240,8 @@ impl<'d, 't> Elaboration<'d, 't> {
 
     /// `E0339` for each loop of undelayed drives of `ir` that the placed tree closes through a one-driver net
     /// (§8.2.3), reported at the top module and naming the drives.
-    fn loop_diagnostics(design: &Design, top: DeclId, ir: &Ir) -> Vec<DesignDiagnostic> {
-        let data = design.decl_data(top);
+    fn loop_diagnostics(design: &Design, top: DeclarationId, ir: &Ir) -> Vec<DesignDiagnostic> {
+        let data = design.declaration_data(top);
         let (file, span) = (data.file, data.name.as_ref().map_or(data.span, |n| n.span));
         DriveLoops::run(ir)
             .into_iter()
@@ -287,6 +287,6 @@ mod tests {
         let codes: Vec<&str> = elaboration.state.diagnostics.iter().map(|d| d.diagnostic.code.as_ref()).collect();
         assert_eq!(codes, ["P0004"], "{:?}", elaboration.state.diagnostics);
         let found = &elaboration.state.diagnostics[0];
-        assert!(found.diagnostic.message.starts_with("internal error: the composite constant") && found.file == design.decl_data(top).file, "{found:?}");
+        assert!(found.diagnostic.message.starts_with("internal error: the composite constant") && found.file == design.declaration_data(top).file, "{found:?}");
     }
 }

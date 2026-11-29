@@ -7,10 +7,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::body::{ExprKind, TypeKind};
-use super::decl::{DeclKind, Direction};
+use super::body::{BodyExpressionKind, TypeKind};
+use super::decl::{DeclarationKind, Direction};
 use super::design::Design;
-use super::ids::{DeclId, ExprId, TypeId};
+use super::ids::{DeclarationId, BodyExpressionId, TypeId};
 use super::resolution::Resolution;
 
 /// The way one module sees a bundle (§7, the use table).
@@ -69,7 +69,7 @@ impl BundleView {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct BundleLeaf {
     /// The port or signal declaration standing for the field.
-    pub(crate) decl: DeclId,
+    pub(crate) declaration: DeclarationId,
     /// The field's path under the bundle: `valid`, `inner.x`.
     pub(crate) path: String,
     /// Whether the field is a nested bundle (a group of leaves) and not a carrier or a node itself.
@@ -80,12 +80,12 @@ pub(crate) struct BundleLeaf {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct BundleLeaves {
     /// The leaves each bundle owner has, depth first, a nested bundle before its own fields.
-    pub(super) of_owner: std::collections::BTreeMap<DeclId, Vec<BundleLeaf>>,
+    pub(super) of_owner: std::collections::BTreeMap<DeclarationId, Vec<BundleLeaf>>,
     /// The bundle port or signal each leaf belongs to.
-    pub(super) owner_of: std::collections::BTreeMap<DeclId, DeclId>,
+    pub(super) owner_of: std::collections::BTreeMap<DeclarationId, DeclarationId>,
     /// The number of element levels of each owner: 0 for a bundle, 1 for `[Lane; N]`, 2 for `[[Lane; 2]; 3]`. Each leaf of
     /// such an owner is the array of its field with those levels outermost (struct of arrays).
-    pub(super) element_levels: std::collections::BTreeMap<DeclId, usize>,
+    pub(super) element_levels: std::collections::BTreeMap<DeclarationId, usize>,
 }
 
 /// What a chain of fields and indexes (`tx.valid`, `rx[k].valid`, `lanes[1]`) names of a bundle port or signal: a leaf, a
@@ -94,9 +94,9 @@ pub(crate) struct BundleLeaves {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct BundlePlace {
     /// The leaf, the group or the bundle port or signal itself.
-    pub(crate) decl: DeclId,
+    pub(crate) declaration: DeclarationId,
     /// The element indexes, one per element level the chain names.
-    pub(crate) elements: Vec<ExprId>,
+    pub(crate) elements: Vec<BodyExpressionId>,
 }
 
 /// How a person reads the name of one element of a port or signal: the subscript goes between `before` and `after`. An array
@@ -122,32 +122,32 @@ enum ChainStep {
     /// `.name`.
     Field(String),
     /// `[index]`.
-    Index(ExprId),
+    Index(BodyExpressionId),
 }
 
 impl Design {
     /// Records the leaves of the bundle port or signal `owner`, an array of bundles of `levels` element levels.
-    pub(super) fn add_bundle_leaves(&mut self, owner: DeclId, leaves: Vec<BundleLeaf>, levels: usize) {
+    pub(super) fn add_bundle_leaves(&mut self, owner: DeclarationId, leaves: Vec<BundleLeaf>, levels: usize) {
         for leaf in &leaves {
-            self.bundle_leaves.owner_of.insert(leaf.decl, owner);
+            self.bundle_leaves.owner_of.insert(leaf.declaration, owner);
         }
         self.bundle_leaves.of_owner.insert(owner, leaves);
         self.bundle_leaves.element_levels.insert(owner, levels);
     }
 
     /// The leaves of the bundle port or signal `owner`; empty for any other declaration.
-    pub(crate) fn bundle_leaves(&self, owner: DeclId) -> &[BundleLeaf] {
+    pub(crate) fn bundle_leaves(&self, owner: DeclarationId) -> &[BundleLeaf] {
         self.bundle_leaves.of_owner.get(&owner).map_or(&[], Vec::as_slice)
     }
 
     /// The bundle port or signal `leaf` is a field of, when it is a leaf.
-    pub(crate) fn leaf_owner(&self, leaf: DeclId) -> Option<DeclId> {
+    pub(crate) fn leaf_owner(&self, leaf: DeclarationId) -> Option<DeclarationId> {
         self.bundle_leaves.owner_of.get(&leaf).copied()
     }
 
     /// The number of element levels of the bundle port or signal `decl` is, or is a leaf of: 0 for a single bundle and for any
     /// declaration that is no bundle.
-    pub(crate) fn element_levels(&self, decl: DeclId) -> usize {
+    pub(crate) fn element_levels(&self, decl: DeclarationId) -> usize {
         let owner = self.leaf_owner(decl).unwrap_or(decl);
         self.bundle_leaves.element_levels.get(&owner).copied().unwrap_or(0)
     }
@@ -155,29 +155,29 @@ impl Design {
     /// How the elements of the port or signal `decl` are named: a leaf whose levels are all element levels of its array of
     /// bundles (`lanes.a: [Bit; 3]`) puts the subscript after the owner (`lanes[1].a`); any other declaration after its name
     /// (an array field of an array of bundles keeps its flat subscript: `tx.bits[5]`).
-    pub(crate) fn element_naming(&self, decl: DeclId) -> ElementNaming {
-        let name = self.decl_data(decl).name.as_ref().map_or("", |name| name.text.as_str()).to_string();
+    pub(crate) fn element_naming(&self, decl: DeclarationId) -> ElementNaming {
+        let name = self.declaration_data(decl).name.as_ref().map_or("", |name| name.text.as_str()).to_string();
         let plain = ElementNaming { before: name, after: String::new() };
         let Some(owner) = self.leaf_owner(decl) else { return plain };
         let levels = self.element_levels(owner);
         if levels == 0 || self.array_levels_of(decl) != levels {
             return plain;
         }
-        let owner_name = self.decl_data(owner).name.as_ref().map_or("", |name| name.text.as_str()).to_string();
-        let path = self.bundle_leaves(owner).iter().find(|leaf| leaf.decl == decl).map_or(String::new(), |leaf| leaf.path.clone());
+        let owner_name = self.declaration_data(owner).name.as_ref().map_or("", |name| name.text.as_str()).to_string();
+        let path = self.bundle_leaves(owner).iter().find(|leaf| leaf.declaration == decl).map_or(String::new(), |leaf| leaf.path.clone());
         ElementNaming { before: owner_name, after: format!(".{path}") }
     }
 
     /// The number of array levels the type of the port or signal `decl` is written with.
-    fn array_levels_of(&self, decl: DeclId) -> usize {
-        let ty = match &self.decl_data(decl).kind {
-            DeclKind::Port(port) => port.ty,
-            DeclKind::Signal(signal) => signal.ty,
+    fn array_levels_of(&self, decl: DeclarationId) -> usize {
+        let ty = match &self.declaration_data(decl).kind {
+            DeclarationKind::Port(port) => port.value_type,
+            DeclarationKind::Signal(signal) => signal.value_type,
             _ => return 0,
         };
         let mut levels = 0;
         let mut at = ty;
-        while let TypeKind::Array { elem, .. } = &self.type_node(at).kind {
+        while let TypeKind::Array { element: elem, .. } = &self.type_node(at).kind {
             levels += 1;
             at = *elem;
         }
@@ -185,69 +185,69 @@ impl Design {
     }
 
     /// The leaf of the bundle `owner` at `path` (`valid`, `inner.x`).
-    pub(crate) fn leaf_at(&self, owner: DeclId, path: &str) -> Option<DeclId> {
-        self.bundle_leaves(owner).iter().find(|leaf| leaf.path == path).map(|leaf| leaf.decl)
+    pub(crate) fn leaf_at(&self, owner: DeclarationId, path: &str) -> Option<DeclarationId> {
+        self.bundle_leaves(owner).iter().find(|leaf| leaf.path == path).map(|leaf| leaf.declaration)
     }
 
     /// The leaf at `relative` under `bundle`, a bundle port or signal or a nested group of one (`inner.x` under `tx`, `x` under
     /// the group `tx.inner`).
-    pub(crate) fn leaf_under(&self, bundle: DeclId, relative: &str) -> Option<DeclId> {
+    pub(crate) fn leaf_under(&self, bundle: DeclarationId, relative: &str) -> Option<DeclarationId> {
         if self.is_bundle_owner(bundle) {
             return self.leaf_at(bundle, relative);
         }
         let owner = self.leaf_owner(bundle)?;
-        let group = self.bundle_leaves(owner).iter().find(|leaf| leaf.decl == bundle)?;
+        let group = self.bundle_leaves(owner).iter().find(|leaf| leaf.declaration == bundle)?;
         self.leaf_at(owner, &format!("{}.{relative}", group.path))
     }
 
     /// The ports and signals of `module` the checker and the elaborator type and place: its children, each bundle
     /// port or signal followed by the carriers and nodes it stands for (the groups of nested bundles are no carrier
     /// and no node, so they are left out).
-    pub(crate) fn module_items(&self, items: &[DeclId]) -> Vec<DeclId> {
+    pub(crate) fn module_items(&self, items: &[DeclarationId]) -> Vec<DeclarationId> {
         let mut out = Vec::with_capacity(items.len());
         for item in items {
             out.push(*item);
-            out.extend(self.bundle_leaves(*item).iter().filter(|leaf| !leaf.nested).map(|leaf| leaf.decl));
+            out.extend(self.bundle_leaves(*item).iter().filter(|leaf| !leaf.nested).map(|leaf| leaf.declaration));
         }
         out
     }
 
     /// Whether `decl` is the port or signal of a bundle owner: a bundle port or signal.
-    pub(crate) fn is_bundle_owner(&self, decl: DeclId) -> bool {
+    pub(crate) fn is_bundle_owner(&self, decl: DeclarationId) -> bool {
         self.bundle_leaves.of_owner.contains_key(&decl)
     }
 
     /// Whether `decl` is the group a nested bundle field stands for: no carrier and no node of its own.
-    pub(crate) fn is_bundle_group(&self, decl: DeclId) -> bool {
-        self.leaf_owner(decl).is_some_and(|owner| self.bundle_leaves(owner).iter().any(|leaf| leaf.decl == decl && leaf.nested))
+    pub(crate) fn is_bundle_group(&self, decl: DeclarationId) -> bool {
+        self.leaf_owner(decl).is_some_and(|owner| self.bundle_leaves(owner).iter().any(|leaf| leaf.declaration == decl && leaf.nested))
     }
 
     /// The leaf the field access `expr` stands for (`tx.valid`, `tx.inner.x`, `rx[k].valid`): the declaration of the field of the
     /// bundle port or signal its chain starts at. The expression's own resolution stays the struct's field, as written; `None`
     /// when `expr` is no field of a bundle port or signal (a field of a handle, of a value, of an instance). The element of an
     /// array of bundles the chain names is [`Design::bundle_place`]'s.
-    pub(crate) fn bundle_field(&self, expr: ExprId) -> Option<DeclId> {
-        self.bundle_place(expr).map(|place| place.decl).filter(|decl| self.leaf_owner(*decl).is_some())
+    pub(crate) fn bundle_field(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
+        self.bundle_place(expr).map(|place| place.declaration).filter(|decl| self.leaf_owner(*decl).is_some())
     }
 
     /// What the chain `expr` names of a bundle port or signal of the module: a leaf, a group or the bundle (an element of an
     /// array of bundles, `lanes[1]`), with its element indexes.
-    pub(crate) fn bundle_place(&self, expr: ExprId) -> Option<BundlePlace> {
-        self.bundle_place_through(expr, &|root| Some(BundlePlace { decl: root, elements: Vec::new() }))
+    pub(crate) fn bundle_place(&self, expr: BodyExpressionId) -> Option<BundlePlace> {
+        self.bundle_place_through(expr, &|root| Some(BundlePlace { declaration: root, elements: Vec::new() }))
     }
 
     /// The name a chain of fields and indexes (`rx[k].valid`) starts at, through parentheses: `None` when it starts at
     /// anything else than a name.
-    pub(crate) fn bundle_chain_root(&self, expr: ExprId) -> Option<DeclId> {
+    pub(crate) fn bundle_chain_root(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
         let mut at = expr;
         loop {
-            match &self.expr_node(at).kind {
-                ExprKind::Paren(inner) => at = *inner,
-                ExprKind::Field { expr: receiver, .. } => at = *receiver,
-                ExprKind::Index { expr: base, .. } => at = *base,
-                ExprKind::Path(root) => {
-                    return match self.path_node(*root).segments.last().map(|segment| segment.res) {
-                        Some(Resolution::Decl(named)) => Some(named),
+            match &self.expression_node(at).kind {
+                BodyExpressionKind::Parenthesized(inner) => at = *inner,
+                BodyExpressionKind::Field { expression: receiver, .. } => at = *receiver,
+                BodyExpressionKind::Index { expression: base, .. } => at = *base,
+                BodyExpressionKind::Path(root) => {
+                    return match self.path_node(*root).segments.last().map(|segment| segment.resolution) {
+                        Some(Resolution::Declaration(named)) => Some(named),
                         _ => None,
                     };
                 }
@@ -261,22 +261,22 @@ impl Design {
     /// call named, `elab/bundles.rs`), any other name `None`. Each index of the chain before its first field names an element
     /// of an array of bundles, one per element level; the fields then need every level named (`tx.a` of `tx: [Lane; N]`
     /// names no field), and an index after a field is the field's own, which the caller reads (`None` here).
-    pub(crate) fn bundle_place_through(&self, expr: ExprId, root_bundle: &dyn Fn(DeclId) -> Option<BundlePlace>) -> Option<BundlePlace> {
+    pub(crate) fn bundle_place_through(&self, expr: BodyExpressionId, root_bundle: &dyn Fn(DeclarationId) -> Option<BundlePlace>) -> Option<BundlePlace> {
         let mut steps = Vec::new();
         let mut at = expr;
         loop {
-            match &self.expr_node(at).kind {
-                ExprKind::Paren(inner) if !steps.is_empty() => at = *inner,
-                ExprKind::Field { expr: receiver, name, .. } => {
+            match &self.expression_node(at).kind {
+                BodyExpressionKind::Parenthesized(inner) if !steps.is_empty() => at = *inner,
+                BodyExpressionKind::Field { expression: receiver, name, .. } => {
                     steps.push(ChainStep::Field(name.text.clone()));
                     at = *receiver;
                 }
-                ExprKind::Index { expr: base, index } => {
+                BodyExpressionKind::Index { expression: base, index } => {
                     steps.push(ChainStep::Index(*index));
                     at = *base;
                 }
-                ExprKind::Path(root) if !steps.is_empty() => {
-                    let Some(Resolution::Decl(named)) = self.path_node(*root).segments.last().map(|segment| segment.res) else { return None };
+                BodyExpressionKind::Path(root) if !steps.is_empty() => {
+                    let Some(Resolution::Declaration(named)) = self.path_node(*root).segments.last().map(|segment| segment.resolution) else { return None };
                     steps.reverse();
                     return self.walk_chain(root_bundle(named)?, steps);
                 }
@@ -287,10 +287,10 @@ impl Design {
 
     /// The place the steps of a chain reach from `start`, a bundle port, signal or group (`None` for any other start).
     fn walk_chain(&self, start: BundlePlace, steps: Vec<ChainStep>) -> Option<BundlePlace> {
-        if !self.is_bundle_owner(start.decl) && !self.is_bundle_group(start.decl) {
+        if !self.is_bundle_owner(start.declaration) && !self.is_bundle_group(start.declaration) {
             return None;
         }
-        let levels = self.element_levels(start.decl);
+        let levels = self.element_levels(start.declaration);
         let mut elements = start.elements;
         let mut fields: Vec<String> = Vec::new();
         for step in steps {
@@ -301,42 +301,42 @@ impl Design {
             }
         }
         if fields.is_empty() {
-            return Some(BundlePlace { decl: start.decl, elements });
+            return Some(BundlePlace { declaration: start.declaration, elements });
         }
         if elements.len() != levels {
             return None;
         }
-        let decl = self.leaf_under(start.decl, &fields.join("."))?;
-        Some(BundlePlace { decl, elements })
+        let decl = self.leaf_under(start.declaration, &fields.join("."))?;
+        Some(BundlePlace { declaration: decl, elements })
     }
 
     /// The `struct` a bundle type names, through `flip` (`Stream<u8>`, `flip Stream`): `None` for any other type.
-    pub(crate) fn bundle_struct_of_type(&self, ty: TypeId) -> Option<DeclId> {
+    pub(crate) fn bundle_struct_of_type(&self, ty: TypeId) -> Option<DeclarationId> {
         let mut at = ty;
         while let TypeKind::Flip(inner) = &self.type_node(at).kind {
             at = *inner;
         }
         let TypeKind::Path(path) = &self.type_node(at).kind else { return None };
-        match self.path_node(*path).segments.last().map(|segment| segment.res) {
-            Some(Resolution::Decl(decl)) if matches!(&self.decl_data(decl).kind, DeclKind::Struct(s) if s.bundle == Some(true)) => Some(decl),
+        match self.path_node(*path).segments.last().map(|segment| segment.resolution) {
+            Some(Resolution::Declaration(decl)) if matches!(&self.declaration_data(decl).kind, DeclarationKind::Struct(s) if s.bundle == Some(true)) => Some(decl),
             _ => None,
         }
     }
 
     /// The direction the field at `path` (`valid`, `inner.x`) of the bundle `struct` `bundle` has under `view`, a nested bundle field
     /// written `flip` reversing the view below it (§7 rules 3 to 5); `None` for a field with no direction, or that is not there.
-    pub(crate) fn direction_at(&self, bundle: DeclId, view: BundleView, path: &str) -> Option<Direction> {
+    pub(crate) fn direction_at(&self, bundle: DeclarationId, view: BundleView, path: &str) -> Option<Direction> {
         let (head, rest) = match path.split_once('.') {
             Some((head, rest)) => (head, Some(rest)),
             None => (path, None),
         };
-        let field = self.decl_data(bundle).children.iter().copied().find(|child| self.decl_data(*child).name.as_ref().is_some_and(|name| name.text == head))?;
-        let DeclKind::Field(data) = &self.decl_data(field).kind else { return None };
+        let field = self.declaration_data(bundle).children.iter().copied().find(|child| self.declaration_data(*child).name.as_ref().is_some_and(|name| name.text == head))?;
+        let DeclarationKind::Field(data) = &self.declaration_data(field).kind else { return None };
         match rest {
-            None => view.field_direction(data.dir),
+            None => view.field_direction(data.directory),
             Some(rest) => {
-                let inner = if matches!(self.type_node(data.ty).kind, TypeKind::Flip(_)) { view.flipped() } else { view };
-                self.direction_at(self.bundle_struct_of_type(data.ty)?, inner, rest)
+                let inner = if matches!(self.type_node(data.value_type).kind, TypeKind::Flip(_)) { view.flipped() } else { view };
+                self.direction_at(self.bundle_struct_of_type(data.value_type)?, inner, rest)
             }
         }
     }
@@ -344,15 +344,15 @@ impl Design {
     /// The field the bundle leaf `leaf` stands for, as its `struct` writes it: the field's name and the direction written before it
     /// (`in` for `rx.ready` of a `flip Pipe` whose `struct` writes `in ready`, whatever the view makes it). `None` for a declaration
     /// that is no leaf.
-    pub(crate) fn leaf_field(&self, leaf: DeclId) -> Option<(String, Option<Direction>)> {
+    pub(crate) fn leaf_field(&self, leaf: DeclarationId) -> Option<(String, Option<Direction>)> {
         let owner = self.leaf_owner(leaf)?;
-        let path = self.bundle_leaves(owner).iter().find(|planned| planned.decl == leaf)?.path.clone();
-        let mut ty = match &self.decl_data(owner).kind {
-            DeclKind::Port(port) => port.ty,
-            DeclKind::Signal(signal) => signal.ty,
+        let path = self.bundle_leaves(owner).iter().find(|planned| planned.declaration == leaf)?.path.clone();
+        let mut ty = match &self.declaration_data(owner).kind {
+            DeclarationKind::Port(port) => port.value_type,
+            DeclarationKind::Signal(signal) => signal.value_type,
             _ => return None,
         };
-        while let TypeKind::Array { elem, .. } = &self.type_node(ty).kind {
+        while let TypeKind::Array { element: elem, .. } = &self.type_node(ty).kind {
             ty = *elem;
         }
         let bundle = self.bundle_struct_of_type(ty)?;
@@ -361,30 +361,30 @@ impl Design {
     }
 
     /// Whether `expr` is the receiver of a field access (`d` of `d.p`).
-    pub(crate) fn is_field_base(&self, expr: ExprId) -> bool {
-        let parent = self.expr_parent.get(expr.index()).copied().flatten();
-        parent.is_some_and(|parent| matches!(&self.expr_node(parent).kind, ExprKind::Field { expr: base, .. } if *base == expr))
+    pub(crate) fn is_field_base(&self, expr: BodyExpressionId) -> bool {
+        let parent = self.expression_parent.get(expr.index()).copied().flatten();
+        parent.is_some_and(|parent| matches!(&self.expression_node(parent).kind, BodyExpressionKind::Field { expression: base, .. } if *base == expr))
     }
 
     /// Whether `expr` is the receiver of a method call (`rx` of `rx.beat(clk)`).
-    pub(crate) fn is_method_receiver(&self, expr: ExprId) -> bool {
-        let parent = self.expr_parent.get(expr.index()).copied().flatten();
-        parent.is_some_and(|parent| matches!(&self.expr_node(parent).kind, ExprKind::MethodCall { recv, .. } if *recv == expr))
+    pub(crate) fn is_method_receiver(&self, expr: BodyExpressionId) -> bool {
+        let parent = self.expression_parent.get(expr.index()).copied().flatten();
+        parent.is_some_and(|parent| matches!(&self.expression_node(parent).kind, BodyExpressionKind::MethodCall { receiver: recv, .. } if *recv == expr))
     }
 
     /// The bundle port, signal, nested group or element of an array of bundles `expr` names (`s`, `o.inner`, `lanes[1]`), through
     /// parentheses: what a connection passes.
-    pub(crate) fn bundle_named(&self, expr: ExprId) -> Option<BundlePlace> {
+    pub(crate) fn bundle_named(&self, expr: BodyExpressionId) -> Option<BundlePlace> {
         let mut expr = expr;
-        while let ExprKind::Paren(inner) = &self.expr_node(expr).kind {
+        while let BodyExpressionKind::Parenthesized(inner) = &self.expression_node(expr).kind {
             expr = *inner;
         }
-        match &self.expr_node(expr).kind {
-            ExprKind::Path(path) => match self.path_node(*path).segments.last().map(|s| s.res) {
-                Some(Resolution::Decl(decl)) if self.is_bundle_owner(decl) => Some(BundlePlace { decl, elements: Vec::new() }),
+        match &self.expression_node(expr).kind {
+            BodyExpressionKind::Path(path) => match self.path_node(*path).segments.last().map(|s| s.resolution) {
+                Some(Resolution::Declaration(decl)) if self.is_bundle_owner(decl) => Some(BundlePlace { declaration: decl, elements: Vec::new() }),
                 _ => None,
             },
-            ExprKind::Field { .. } | ExprKind::Index { .. } => self.bundle_place(expr).filter(|place| self.is_bundle_owner(place.decl) || self.is_bundle_group(place.decl)),
+            BodyExpressionKind::Field { .. } | BodyExpressionKind::Index { .. } => self.bundle_place(expr).filter(|place| self.is_bundle_owner(place.declaration) || self.is_bundle_group(place.declaration)),
             _ => None,
         }
     }

@@ -52,9 +52,9 @@ pub use decl::*; pub(crate) use connections::PortArguments; pub(crate) use bundl
 pub use design::{Design, DesignBuilder, DesignDiagnostic, SourceFileData, SourceFileRepr};
 pub use index::{Index, ReferenceId, WriterId}; pub use language_items::{CoreFunctionClass, ItemShape, LanguageItem, LanguageItems}; pub use stdlib::StandardLibrary;
 pub use crates::{CrateData, CrateGraph, CrateNode, DependencyData, GraphError};
-pub use ids::{CrateId, DeclId, ExprId, FileId, PathId, PatId, StmtId, TypeId};
-pub use meta::{AttrArgNode, AttrInputNode, AttrNode, Doc, Meta};
-pub use reflect::{Crate, Argument, Attr, Block, FieldBinding, Behavior, Binding, Commit, Const, Contribution, Definition, GenArm, Generation, Instance, Let, Reference, Writer, Module, Nature, Param, Port, Quantity, Reaction, Signal, Decl, Enum, Expr, Field, FnParam, Function, GenericParam, Impl, ImportRef, Namespace, Path, Pat, Reflect, SourceFile, Stmt, Struct, Trait, Type, Use, Variant};
+pub use ids::{CrateId, DeclarationId, BodyExpressionId, FileId, PathId, PatternId, BodyStatementId, TypeId};
+pub use meta::{AttributeArgumentNode, AttributeInputNode, AttributeNode, Doc, Meta};
+pub use reflect::{Crate, Argument, ReflectedAttribute, Block, FieldBinding, Behavior, Binding, Commit, Const, Contribution, Definition, GenerationArm, Generation, Instance, Let, Reference, Writer, Module, Nature, Param, Port, Quantity, Reaction, Signal, Declaration, Enum, ReflectedExpression, Field, FnParam, Function, GenericParam, Impl, ImportRef, Namespace, Path, ReflectedPattern, Reflect, SourceFile, ReflectedStatement, Struct, Trait, Type, Use, Variant};
 pub(crate) use body_walk::BodyWalk;
 pub use resolution::*;
 pub use source::{DiskSources, MemorySources, SourceProvider};

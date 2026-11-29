@@ -15,7 +15,7 @@ use piperine_ir::{AggregateData, BodyId, BodyNode, Carrier, CarrierRole, ChildVa
 use crate::elab::structure::body::NodePlan;
 use crate::elab::consts::Bindings;
 use crate::refusal::forms::{DigitalForm, ValueForm};
-use crate::pom::{DeclId, DeclKind, Direction, ExprId};
+use crate::pom::{DeclarationId, DeclarationKind, Direction, BodyExpressionId};
 use crate::types::{Length, Nominal, Ty};
 
 /// What a body holds besides its analog block, in the order the IR numbers it.
@@ -37,7 +37,7 @@ pub(in crate::elab) struct Structure {
     /// port binds the parent's net like an `in` or `out` one, a resolved signal makes its own.
     pub(in crate::elab) port_carriers: usize,
     /// The resolved carriers of the body, in carrier order: the index, the declaration and the nature (`resolvers.rs`).
-    pub(in crate::elab) resolved_carriers: Vec<(u32, DeclId, DeclId)>,
+    pub(in crate::elab) resolved_carriers: Vec<(u32, DeclarationId, DeclarationId)>,
     /// The carriers some reaction of the body commits to.
     pub(in crate::elab) committed: BTreeSet<u32>,
     /// The carriers whose `others()` the body reads.
@@ -81,50 +81,50 @@ pub(in crate::elab) struct Structure {
 /// Frame 0 is the body's own module; every other is a placement of a module with a result,
 /// hoisted into the body (`hoist.rs`).
 pub(in crate::elab) struct Frame {
-    pub(in crate::elab) module: DeclId,
+    pub(in crate::elab) module: DeclarationId,
     /// The frame of the placement's caller; `None` for the body's own module.
     pub(in crate::elab) parent: Option<usize>,
     /// The placement (the call) that opened this frame; `None` for the body's own module and for
     /// a reach frame.
-    pub(in crate::elab) call: Option<ExprId>,
+    pub(in crate::elab) call: Option<BodyExpressionId>,
     /// What the frame's carriers are named with in the body: empty for the body's own module,
     /// `gate.` for `let gate = transition(..)`.
     pub(in crate::elab) prefix: String,
     /// The carrier of the body each discrete port or signal declaration of `module` is.
-    pub(in crate::elab) carriers: BTreeMap<DeclId, u32>,
+    pub(in crate::elab) carriers: BTreeMap<DeclarationId, u32>,
     /// The terminal of the body each node port and node `signal` declaration of `module` is: frame
     /// 0's are the body's own nodes; a hoisted frame's node port is the caller's terminal for its
     /// argument, and its node `signal` a node the body gained (`hoist.rs`).
-    pub(in crate::elab) nodes: BTreeMap<DeclId, Terminal>,
+    pub(in crate::elab) nodes: BTreeMap<DeclarationId, Terminal>,
     /// The shape of each array of nodes of `nodes`: its first terminal is element 0 (`carrier_arrays.rs`).
-    pub(in crate::elab) node_shapes: BTreeMap<DeclId, super::carrier_arrays::ArrayShape>,
+    pub(in crate::elab) node_shapes: BTreeMap<DeclarationId, super::carrier_arrays::ArrayShape>,
     /// The arrays of carriers declared with length 0 (§1.2.3): no carrier of the body, since no element exists to hold
     /// (`carrier_arrays.rs`). Every element of one is out of range, and read whole it is the empty array.
-    pub(in crate::elab) empty_arrays: BTreeSet<DeclId>,
+    pub(in crate::elab) empty_arrays: BTreeSet<DeclarationId>,
     /// The params of a hoisted module or of a reach frame's, bound to constants by the placement or their defaults
     /// (`reach/placement_params.rs`).
-    pub(in crate::elab) params: BTreeMap<DeclId, TypeConstant>,
+    pub(in crate::elab) params: BTreeMap<DeclarationId, TypeConstant>,
     /// The params of a reach frame's module whose value does not fold (a value over a param of the reader that is not a key): the
     /// expression each is read as, where a `let` of the child reads it (`reach/placement_params.rs`).
-    pub(in crate::elab) deferred_params: BTreeMap<DeclId, crate::elab::structure::reach::placement_params::DeferredParam>,
+    pub(in crate::elab) deferred_params: BTreeMap<DeclarationId, crate::elab::structure::reach::placement_params::DeferredParam>,
     /// A hoisted module's value inputs: the caller's expression, read in the parent frame, or
     /// `None` for a trailing `Option` input left out.
-    pub(in crate::elab) inputs: BTreeMap<DeclId, Option<ExprId>>,
+    pub(in crate::elab) inputs: BTreeMap<DeclarationId, Option<BodyExpressionId>>,
     /// The frames of the placements of modules with a result that `module` writes, by call and generation iteration.
     pub(in crate::elab) placements: BTreeMap<crate::elab::structure::hoist::PlacementKey, usize>,
     /// The placements whose hoisting failed, already reported.
     pub(in crate::elab) failed: BTreeSet<crate::elab::structure::hoist::PlacementKey>,
     /// The derivative site of each `ddt` call read in the frame (`derivatives.rs`): one call, one site.
-    pub(in crate::elab) derivatives: BTreeMap<ExprId, u32>,
+    pub(in crate::elab) derivatives: BTreeMap<BodyExpressionId, u32>,
     /// The delay site of each `delay` call read in the frame (`delays.rs`): one call, one site.
-    pub(in crate::elab) delays: BTreeMap<ExprId, u32>,
+    pub(in crate::elab) delays: BTreeMap<BodyExpressionId, u32>,
     /// The noise source of each `noise` call read in the frame (`noise.rs`): one call, one source.
-    pub(in crate::elab) noise_sources: BTreeMap<ExprId, u32>,
+    pub(in crate::elab) noise_sources: BTreeMap<BodyExpressionId, u32>,
     /// For a reach frame (`reach/fields.rs`), the index of the child it stands for in the body's children.
     pub(in crate::elab) child: Option<u32>,
     /// For a reach frame below another (`reach/fields.rs`), the placement it stands for in the parent reach frame and the ordinals of its
     /// iteration there: a child of a child, reached through the chain of `parent`s up to the frame of a child of the body.
-    pub(in crate::elab) placement: Option<(DeclId, Vec<u64>)>,
+    pub(in crate::elab) placement: Option<(DeclarationId, Vec<u64>)>,
     /// The loop variables of the unrolled analog loops the placement sat in when it was hoisted,
     /// each a constant: what the caller's expressions of its inputs read (`unroll.rs`).
     pub(in crate::elab) unrolled: Bindings,
@@ -133,7 +133,7 @@ pub(in crate::elab) struct Frame {
     pub(in crate::elab) generated: crate::elab::structure::generation::GeneratedItems,
     /// The iteration of the generation `for`s the placement sat in when it was hoisted: what the caller's expressions of
     /// its inputs read of the carriers and `let`s declared in those loops (§8.2.23).
-    pub(in crate::elab) ordinals: Vec<(DeclId, u32)>,
+    pub(in crate::elab) ordinals: Vec<(DeclarationId, u32)>,
     /// What the generic parameters the frame's code names are replaced by: the arguments of the instance of a generic module
     /// the frame is, else those of the body it sits in (`generic_bodies.rs`).
     pub(in crate::elab) substitution: crate::types::Substitution,
@@ -147,7 +147,7 @@ impl Frame {
     }
 
     /// The frame of the body's own module.
-    pub(in crate::elab) fn root(module: DeclId) -> Frame {
+    pub(in crate::elab) fn root(module: DeclarationId) -> Frame {
         Frame { module, parent: None, call: None, prefix: String::new(), carriers: BTreeMap::new(), nodes: BTreeMap::new(), node_shapes: BTreeMap::new(), empty_arrays: BTreeSet::new(), params: BTreeMap::new(), deferred_params: BTreeMap::new(), inputs: BTreeMap::new(), placements: BTreeMap::new(), failed: BTreeSet::new(), derivatives: BTreeMap::new(), delays: BTreeMap::new(), noise_sources: BTreeMap::new(), child: None, placement: None, unrolled: Bindings::new(), generated: crate::elab::structure::generation::GeneratedItems::default(), ordinals: Vec::new(), substitution: crate::types::Substitution::new() }
     }
 }
@@ -155,15 +155,15 @@ impl Frame {
 impl DigitalLowering<'_, '_, '_> {
     /// The discrete ports, then the discrete signals, of `module`, as carriers of the frame
     /// `frame`: each added to the structure and named in the frame.
-    pub(in crate::elab) fn lower_carriers(&mut self, frame: usize, module: DeclId) {
-        let mut children = self.state.design.decl_data(module).children.clone();
+    pub(in crate::elab) fn lower_carriers(&mut self, frame: usize, module: DeclarationId) {
+        let mut children = self.state.design.declaration_data(module).children.clone();
         // the carriers of the frame's module declared in generation are arrays, one element per iteration (`generation.rs`)
-        children.extend(self.state.structure.generated.elaborated().filter(|item| matches!(self.state.design.decl_data(*item).kind, DeclKind::Signal(_))));
+        children.extend(self.state.structure.generated.elaborated().filter(|item| matches!(self.state.design.declaration_data(*item).kind, DeclarationKind::Signal(_))));
         // a bundle port or signal stands for its fields: each leaf is a carrier or a node, the bundle itself neither (`bundles.rs`)
         let children = self.state.design.module_items(&children);
-        let discrete = |this: &Self, c: &DeclId| this.state.types.carrier(*c).is_some() && this.state.types.node_array(*c).is_none();
-        let ports = children.iter().copied().filter(|c| matches!(self.state.design.decl_data(*c).kind, DeclKind::Port(_)) && discrete(self, c));
-        let signals = children.iter().copied().filter(|c| matches!(self.state.design.decl_data(*c).kind, DeclKind::Signal(_)) && discrete(self, c));
+        let discrete = |this: &Self, c: &DeclarationId| this.state.types.carrier(*c).is_some() && this.state.types.node_array(*c).is_none();
+        let ports = children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Port(_)) && discrete(self, c));
+        let signals = children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Signal(_)) && discrete(self, c));
         for decl in ports.chain(signals).collect::<Vec<_>>() {
             // a carrier the frame already holds is the caller's own, bound at an `out` port of a hoisted module (`hoist.rs`)
             if let Some(held) = self.state.structure.frames[frame].carriers.get(&decl).copied() {
@@ -177,7 +177,7 @@ impl DigitalLowering<'_, '_, '_> {
             } else if let Some(carrier) = self.lower_carrier(frame, decl) {
                 let index = self.add_carrier(carrier);
                 self.state.structure.frames[frame].carriers.insert(decl, index);
-                if frame == 0 && matches!(self.state.design.decl_data(decl).kind, DeclKind::Port(_)) {
+                if frame == 0 && matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Port(_)) {
                     self.state.digital.structure.port_carriers += 1;
                 }
                 let resolved_nature = match self.state.consts.typed_carrier(decl).as_ref() {
@@ -193,7 +193,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The initial value the `out` port `decl` of a hoisted frame gives the caller's carrier `held` it is bound to (§5.2.6: the
     /// `out` port, not the declaring module, gives it). A carrier that already starts somewhere keeps its value.
-    fn give_initial_value(&mut self, frame: usize, decl: DeclId, held: u32) {
+    fn give_initial_value(&mut self, frame: usize, decl: DeclarationId, held: u32) {
         if self.state.digital.structure.carriers[held as usize].initial_value.is_some() {
             return;
         }
@@ -209,8 +209,8 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The carried value type of a carrier declaration; `None` after a diagnostic.
-    pub(in crate::elab) fn carried_type(&mut self, decl: DeclId) -> Option<ValueType> {
-        let data = self.state.design.decl_data(decl);
+    pub(in crate::elab) fn carried_type(&mut self, decl: DeclarationId) -> Option<ValueType> {
+        let data = self.state.design.declaration_data(decl);
         let (file, span) = (data.file, data.span);
         let carried = match self.state.consts.typed_carrier(decl).as_ref() {
             Some(Ty::Carrier { value, .. }) => self.values().stored_type(value),
@@ -227,15 +227,15 @@ impl DigitalLowering<'_, '_, '_> {
         carried
     }
 
-    fn lower_carrier(&mut self, frame: usize, decl: DeclId) -> Option<Carrier> {
-        let data = self.state.design.decl_data(decl).clone();
+    fn lower_carrier(&mut self, frame: usize, decl: DeclarationId) -> Option<Carrier> {
+        let data = self.state.design.declaration_data(decl).clone();
         let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let (role, init) = match &data.kind {
             // A hoisted module's carriers are signals of the enclosing body: its `in` value input
             // is driven by the caller's expression (`hoist.rs`).
-            DeclKind::Port(p) if frame != 0 => (CarrierRole::Signal, if p.dir == Some(Direction::Out) { p.default } else { None }),
-            DeclKind::Port(p) => (if p.dir == Some(Direction::Out) { CarrierRole::Out } else { CarrierRole::In }, p.default),
-            DeclKind::Signal(s) => (CarrierRole::Signal, s.init),
+            DeclarationKind::Port(p) if frame != 0 => (CarrierRole::Signal, if p.directory == Some(Direction::Out) { p.default } else { None }),
+            DeclarationKind::Port(p) => (if p.directory == Some(Direction::Out) { CarrierRole::Out } else { CarrierRole::In }, p.default),
+            DeclarationKind::Signal(s) => (CarrierRole::Signal, s.initial_value),
             _ => return None,
         };
         let resolved = match self.state.consts.typed_carrier(decl).as_ref() {
@@ -277,14 +277,14 @@ impl DigitalLowering<'_, '_, '_> {
             // a type with a hand-written `Repr` and a `Default` starts at the levels `encode` gives for its default (GN-32 AC 2); a
             // type with no `Default` has none to start at: the carrier takes its value from what drives it
             None if let Some((encode, arguments)) = self.values().hand_written_encode(decl)
-                && (frame == 0 || matches!(data.kind, DeclKind::Signal(_))) =>
+                && (frame == 0 || matches!(data.kind, DeclarationKind::Signal(_))) =>
             {
                 match self.default_initial_value(decl, &ty) {
                     Some(default) => Some(self.values().encoded_default(encode, &arguments, default)?),
                     None => None,
                 }
             }
-            None if frame == 0 || matches!(data.kind, DeclKind::Signal(_)) => self.default_initial_value(decl, &ty),
+            None if frame == 0 || matches!(data.kind, DeclarationKind::Signal(_)) => self.default_initial_value(decl, &ty),
             None => None,
         };
         let name = format!("{}{name}", self.state.structure.frames[frame].prefix);
@@ -295,8 +295,8 @@ impl DigitalLowering<'_, '_, '_> {
     /// with the type `X` of the `impl Resolve` its drives picked (§5.2.15). An initial value `= v` is the module's first drive of
     /// it at `(0, 0)`, of type `X` (§5.2.3); a drive with none starts at the `Default` of `X` when it has one (§5.2.12).
     /// A carrier this module does not drive has no initial value. `None` after a diagnostic.
-    fn lower_resolved_carrier(&mut self, frame: usize, decl: DeclId, nature: DeclId, init: Option<ExprId>) -> Option<Carrier> {
-        let data = self.state.design.decl_data(decl).clone();
+    fn lower_resolved_carrier(&mut self, frame: usize, decl: DeclarationId, nature: DeclarationId, init: Option<BodyExpressionId>) -> Option<Carrier> {
+        let data = self.state.design.declaration_data(decl).clone();
         let (chosen, picked) = self.chosen_resolve_impl(decl, nature)?;
         let Some(driven) = self.values().stored_type(&chosen.driven) else {
             self.refuse(data.file, data.span, ValueForm::ResolvedCarrierWhoseDriveTypeHasNo);
@@ -312,12 +312,12 @@ impl DigitalLowering<'_, '_, '_> {
             None => None,
         };
         let name = format!("{}{}", self.state.structure.frames[frame].prefix, data.name.as_ref().map_or_else(String::new, |n| n.text.clone()));
-        Some(Carrier { name, value_type: ty, role: CarrierRole::Resolved { driven, port: matches!(data.kind, DeclKind::Port(_)) }, initial_value: init, origin: self.state.locator.decl(decl), count: None })
+        Some(Carrier { name, value_type: ty, role: CarrierRole::Resolved { driven, port: matches!(data.kind, DeclarationKind::Port(_)) }, initial_value: init, origin: self.state.locator.decl(decl), count: None })
     }
 
     /// The `impl Resolve` the resolved carrier `decl` of `nature` is driven by, and whether a drive picked it: the one the
     /// first drive picked (§5.2.15), else the nature's only one, else the one whose `X` is `V`.
-    pub(in crate::elab) fn chosen_resolve_impl(&self, decl: DeclId, nature: DeclId) -> Option<(crate::types::ResolveImpl, bool)> {
+    pub(in crate::elab) fn chosen_resolve_impl(&self, decl: DeclarationId, nature: DeclarationId) -> Option<(crate::types::ResolveImpl, bool)> {
         let impls = self.state.types.resolve_impls(nature).to_vec();
         let picked = self.concrete_implementation(decl, nature);
         let chosen = match picked {
@@ -332,14 +332,14 @@ impl DigitalLowering<'_, '_, '_> {
     /// The initial value of a carrier, folded: a constant expression over literals, `const`s and the
     /// params of its frame (§5.2.3, §5.1.5): a param it reads is a key param of the body, so each
     /// variant folds its own value (`structural.rs`). `None` is a diagnostic.
-    pub(super) fn carrier_init(&mut self, expr: ExprId, frame: usize) -> Option<TypeConstant> {
+    pub(super) fn carrier_init(&mut self, expr: BodyExpressionId, frame: usize) -> Option<TypeConstant> {
         let bindings = self.frame_bindings(frame);
         self.carrier_init_over(expr, &bindings)
     }
 
     /// The initial value `expr` of a carrier folded over `bindings`: the params of its frame, and the loop variables of the
     /// iteration of a carrier declared in generation. `None` is a diagnostic.
-    pub(super) fn carrier_init_over(&mut self, expr: ExprId, bindings: &Bindings) -> Option<TypeConstant> {
+    pub(super) fn carrier_init_over(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<TypeConstant> {
         let bindings = bindings.clone();
         // a composite folds to a constant of the IR's arena (`consts/imported.rs`)
         let folded = if self.typed(expr).is_some_and(|ty| ty.is_composite()) { self.values().composite_constant(expr, &bindings) } else { self.state.consts.value(expr, &bindings) };
@@ -355,7 +355,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// What carrier `decl` of value type `stored` holds at `(0, 0)` when no initial value is written:
     /// the `Default::default()` of its type (§3.3.4), when it has one. A type without `Default` (a
     /// `bool`, a number, a `str`) has none here: the checker asks for the written value.
-    fn default_initial_value(&mut self, decl: DeclId, stored: &ValueType) -> Option<TypeConstant> {
+    fn default_initial_value(&mut self, decl: DeclarationId, stored: &ValueType) -> Option<TypeConstant> {
         let Some(Ty::Carrier { value, .. }) = self.state.consts.typed_carrier(decl) else { return None };
         self.default_constant(&value, stored)
     }
@@ -387,9 +387,9 @@ impl DigitalLowering<'_, '_, '_> {
     /// folded for the arguments of the `impl` (`N` of a `Logic<N>`). `None` when the body is no tail expression that folds.
     fn written_default(&mut self, ty: &Ty, nominal: &Nominal, stored: &ValueType) -> Option<TypeConstant> {
         let function = *self.state.impls.library_functions(crate::pom::LanguageItem::DefaultFunction, ty).first()?;
-        let DeclKind::Fn(data) = &self.state.design.decl_data(function).kind else { return None };
+        let DeclarationKind::Fn(data) = &self.state.design.declaration_data(function).kind else { return None };
         let body = data.body.clone()?;
-        let Some(crate::pom::StmtKind::Expr { expr, semi: false }) = body.stmts.last().map(|stmt| self.state.design.stmt_node(*stmt).kind.clone()) else { return None };
+        let Some(crate::pom::BodyStatementKind::Expression { expression: expr, semi: false }) = body.statements.last().map(|stmt| self.state.design.statement_node(*stmt).kind.clone()) else { return None };
         let arguments: Vec<crate::elab::functions::instances::ConcreteValue> = nominal
             .arguments
             .iter()

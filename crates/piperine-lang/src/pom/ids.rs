@@ -15,19 +15,19 @@ pub struct CrateId(pub u32);
 
 /// A declaration of any kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub struct DeclId(pub u32);
+pub struct DeclarationId(pub u32);
 
 /// An expression node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub struct ExprId(pub u32);
+pub struct BodyExpressionId(pub u32);
 
 /// A statement node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub struct StmtId(pub u32);
+pub struct BodyStatementId(pub u32);
 
 /// A pattern node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub struct PatId(pub u32);
+pub struct PatternId(pub u32);
 
 /// A type node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -49,25 +49,25 @@ impl CrateId {
     }
 }
 
-impl DeclId {
+impl DeclarationId {
     pub fn index(self) -> usize {
         self.0 as usize
     }
 }
 
-impl ExprId {
+impl BodyExpressionId {
     pub fn index(self) -> usize {
         self.0 as usize
     }
 }
 
-impl StmtId {
+impl BodyStatementId {
     pub fn index(self) -> usize {
         self.0 as usize
     }
 }
 
-impl PatId {
+impl PatternId {
     pub fn index(self) -> usize {
         self.0 as usize
     }

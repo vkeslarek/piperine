@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use crate::pom::{ConstData, DeclId, DeclKind, ExprId, ExprKind, Resolution};
+use crate::pom::{ConstData, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, Resolution};
 
 /// Why a file has no text: `E0612` or `E0613` at elaboration (§20).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -118,7 +118,7 @@ impl ValueLowering<'_, '_, '_> {
     /// text is part of the elaborated design, read now and never again). A file with no text is
     /// `E0612` or `E0613` at the `include_str!` (`const_fault`).
     pub(in crate::elab) fn read_included_files(&mut self) {
-        let consts: Vec<DeclId> = self.state.types.reached().iter().copied().filter(|decl| self.is_text_const(*decl)).collect();
+        let consts: Vec<DeclarationId> = self.state.types.reached().iter().copied().filter(|decl| self.is_text_const(*decl)).collect();
         for decl in consts {
             if let Err(fault) = self.state.consts.text(decl) {
                 self.const_fault(&fault, "an `include_str!`");
@@ -128,18 +128,18 @@ impl ValueLowering<'_, '_, '_> {
 
     /// Whether `expr` reads a `const` whose `include_str!` file has no text: its fault is already
     /// reported (`read_included_files`), so the reader adds none.
-    pub(in crate::elab) fn names_unreadable_file(&mut self, expr: ExprId) -> bool {
-        let ExprKind::Path(path) = &self.state.design.expr_node(expr).kind else { return false };
-        match self.state.design.path_node(*path).segments.last().map(|segment| segment.res) {
-            Some(Resolution::Decl(decl)) if self.is_text_const(decl) => self.state.consts.text(decl).is_err(),
+    pub(in crate::elab) fn names_unreadable_file(&mut self, expr: BodyExpressionId) -> bool {
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expr).kind else { return false };
+        match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
+            Some(Resolution::Declaration(decl)) if self.is_text_const(decl) => self.state.consts.text(decl).is_err(),
             _ => false,
         }
     }
 
     /// Whether `decl` is a `const` item whose initializer is an `include_str!`.
-    fn is_text_const(&self, decl: DeclId) -> bool {
-        match &self.state.design.decl_data(decl).kind {
-            DeclKind::Const(ConstData { value: Some(value), .. }) => self.state.design.included_path(*value).is_some(),
+    fn is_text_const(&self, decl: DeclarationId) -> bool {
+        match &self.state.design.declaration_data(decl).kind {
+            DeclarationKind::Const(ConstData { value: Some(value), .. }) => self.state.design.included_path(*value).is_some(),
             _ => false,
         }
     }

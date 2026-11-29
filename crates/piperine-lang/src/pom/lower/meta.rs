@@ -5,7 +5,7 @@
 use super::Lowerer;
 use crate::msl::ast;
 use crate::pom::ids::FileId;
-use crate::pom::meta::{AttrArgNode, AttrInputNode, AttrNode, Doc, Meta};
+use crate::pom::meta::{AttributeArgumentNode, AttributeInputNode, AttributeNode, Doc, Meta};
 
 impl Lowerer<'_> {
     /// A doc comment, as an inner (`//!`) or outer one of `file`.
@@ -22,21 +22,21 @@ impl Lowerer<'_> {
             .map(|a| {
                 let path = self.path(&a.path);
                 let input = match &a.input {
-                    ast::AttributeInput::None => AttrInputNode::None,
-                    ast::AttributeInput::Eq(e) => AttrInputNode::Eq(self.expr(e)),
-                    ast::AttributeInput::List(args) => AttrInputNode::List(
+                    ast::AttributeInput::None => AttributeInputNode::None,
+                    ast::AttributeInput::Eq(e) => AttributeInputNode::Eq(self.expression(e)),
+                    ast::AttributeInput::List(args) => AttributeInputNode::List(
                         args.iter()
                             .map(|arg| match arg {
-                                ast::AttributeArgument::Path(p) => AttrArgNode::Path(self.path(p)),
-                                ast::AttributeArgument::Literal(l) => AttrArgNode::Lit(l.clone()),
-                                ast::AttributeArgument::NameValue(n, l) => AttrArgNode::NameValue(Self::name(n), l.clone()),
+                                ast::AttributeArgument::Path(p) => AttributeArgumentNode::Path(self.path(p)),
+                                ast::AttributeArgument::Literal(l) => AttributeArgumentNode::Literal(l.clone()),
+                                ast::AttributeArgument::NameValue(n, l) => AttributeArgumentNode::NameValue(Self::name(n), l.clone()),
                             })
                             .collect(),
                     ),
                 };
-                AttrNode { path, input, span: a.span.0 }
+                AttributeNode { path, input, span: a.span.0 }
             })
             .collect();
-        Meta { docs: meta.docs.iter().map(|d| Self::doc(d, false, self.file)).collect(), attrs }
+        Meta { docs: meta.docs.iter().map(|d| Self::doc(d, false, self.file)).collect(), attributes: attrs }
     }
 }

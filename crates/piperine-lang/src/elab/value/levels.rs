@@ -12,24 +12,24 @@ use super::compound::Pair;
 use crate::elab::elaborator::Scope;
 use crate::elab::functions::variants::Half;
 use crate::refusal::forms::AnalogForm;
-use crate::pom::{Arg, DeclId, ExprId, FileId, ExprKind, LanguageItem, Resolution};
+use crate::pom::{BodyArgument, DeclarationId, BodyExpressionId, FileId, BodyExpressionKind, LanguageItem, Resolution};
 use crate::types::{Length, Nominal, Ty};
 
 impl ValueLowering<'_, '_, '_> {
     /// `x.encode()` where the checker typed no method (a `T: Repr` parameter): the levels of the receiver. `None` when
     /// the call is no such encode, with no diagnostic; after a diagnostic when it is one and cannot be lowered.
-    pub(super) fn lower_parameter_encode(&mut self, scope: &mut Scope, expr: ExprId, recv: ExprId, name: &str, origin: IrOrigin) -> Option<Option<LoweredExpr>> {
+    pub(super) fn lower_parameter_encode(&mut self, scope: &mut Scope, expr: BodyExpressionId, recv: BodyExpressionId, name: &str, origin: IrOrigin) -> Option<Option<LoweredExpr>> {
         if !self.state.design.is_library_name(name, LanguageItem::ReprEncode) {
             return None;
         }
-        let span = self.state.design.expr_node(expr).span;
+        let span = self.state.design.expression_node(expr).span;
         let Some(ty) = self.typed(recv) else { return None };
         let result = self.typed(expr);
         Some(self.encode_levels(scope, recv, &ty, result, span, origin))
     }
 
     /// The levels of `recv` (of type `ty`) as the `result` type `[bool; WIDTH]` the checker gave the call.
-    fn encode_levels(&mut self, scope: &mut Scope, recv: ExprId, ty: &Ty, result: Option<Ty>, span: crate::msl::Span, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn encode_levels(&mut self, scope: &mut Scope, recv: BodyExpressionId, ty: &Ty, result: Option<Ty>, span: crate::msl::Span, origin: IrOrigin) -> Option<LoweredExpr> {
         if let Some(owner) = self.state.impls.hand_written_repr(ty).map(|entry| entry.decl) {
             let item = self.state.impls.library_item(owner, LanguageItem::ReprEncode)?;
             let arguments = self.hand_written_arguments(owner, ty)?;
@@ -87,23 +87,23 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `T::decode(levels)` of a type parameter `T` (a path call the checker typed as `Option<T>` with no callee): the
     /// pair of the value the levels give. `None` when `expr` is no such call, with no diagnostic.
-    pub(super) fn lower_parameter_decode(&mut self, scope: &mut Scope, expr: ExprId, callee: ExprId, args: &[Arg], origin: &IrOrigin) -> Option<Option<Pair>> {
-        let ExprKind::Path(path) = &self.state.design.expr_node(callee).kind else { return None };
+    pub(super) fn lower_parameter_decode(&mut self, scope: &mut Scope, expr: BodyExpressionId, callee: BodyExpressionId, args: &[BodyArgument], origin: &IrOrigin) -> Option<Option<Pair>> {
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return None };
         let segments = self.state.design.path_node(*path).segments.clone();
         let [owner, member] = segments.as_slice() else { return None };
-        let Resolution::Decl(parameter) = owner.res else { return None };
-        if !self.state.design.language_items().names(member.res, LanguageItem::ReprDecode) || self.state.consts.substitution().get(parameter).is_none() {
+        let Resolution::Declaration(parameter) = owner.resolution else { return None };
+        if !self.state.design.language_items().names(member.resolution, LanguageItem::ReprDecode) || self.state.consts.substitution().get(parameter).is_none() {
             return None;
         }
         let Some(Ty::Option(target)) = self.typed(expr) else { return None };
-        let span = self.state.design.expr_node(expr).span;
+        let span = self.state.design.expression_node(expr).span;
         let [levels] = args else { return None };
         Some(self.decode_levels(scope, levels.value, &target, span, origin))
     }
 
-    fn decode_levels(&mut self, scope: &mut Scope, levels: ExprId, target: &Ty, span: crate::msl::Span, origin: &IrOrigin) -> Option<Pair> {
+    fn decode_levels(&mut self, scope: &mut Scope, levels: BodyExpressionId, target: &Ty, span: crate::msl::Span, origin: &IrOrigin) -> Option<Pair> {
         if let Some(owner) = self.state.impls.hand_written_repr(target).map(|entry| entry.decl) {
-            let item: DeclId = self.state.impls.library_item(owner, LanguageItem::ReprDecode)?;
+            let item: DeclarationId = self.state.impls.library_item(owner, LanguageItem::ReprDecode)?;
             let arguments = self.hand_written_arguments(owner, target)?;
             let first = self.lower_expr(scope, levels)?;
             let (presence, is_ty) = self.functions().request_instance(item, arguments.clone(), Half::Presence)?;

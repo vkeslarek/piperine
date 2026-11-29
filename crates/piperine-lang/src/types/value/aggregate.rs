@@ -9,7 +9,7 @@
 use crate::refusal::RefusedForm;
 use crate::refusal::forms::ValueForm;
 use crate::msl::Span;
-use crate::pom::{Arg, DeclId, DeclKind, ExprId, ExprKind, FieldInit, FileId, Name, Resolution, TypeId};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, Name, Resolution, TypeId};
 
 use super::ExpressionTyping;
 use crate::types::{ConstTerm, Length, Nominal, Ty};
@@ -20,7 +20,7 @@ pub struct FieldType {
     /// The field's name; `None` for a positional field.
     pub name: Option<String>,
     /// The field's declaration.
-    pub decl: DeclId,
+    pub decl: DeclarationId,
     /// The field's type.
     pub ty: Ty,
 }
@@ -32,7 +32,7 @@ impl ExpressionTyping<'_, '_> {
     /// typed, else a diagnostic and `None` (a bundle is outside the subset, a duplicate field or a
     /// self-containing type is `E0186`). A generic struct is typed over its own parameters; its uses
     /// carry the arguments (`generic_nominal`).
-    pub(in crate::types) fn struct_type(&mut self, decl: DeclId, file: FileId, span: Span) -> Option<Ty> {
+    pub(in crate::types) fn struct_type(&mut self, decl: DeclarationId, file: FileId, span: Span) -> Option<Ty> {
         if self.state.values.broken.contains(&decl) {
             return None;
         }
@@ -54,9 +54,9 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// A type met again while its own fields are being typed: `E0186` (§1.3.8).
-    pub(super) fn cyclic_type(&mut self, decl: DeclId, file: FileId, span: Span) -> Option<Ty> {
-        let kind = &self.state.design.decl_data(decl).kind;
-        let ty = if matches!(kind, DeclKind::Enum(_)) { Ty::enumeration(decl) } else { Ty::structure(decl) };
+    pub(super) fn cyclic_type(&mut self, decl: DeclarationId, file: FileId, span: Span) -> Option<Ty> {
+        let kind = &self.state.design.declaration_data(decl).kind;
+        let ty = if matches!(kind, DeclarationKind::Enum(_)) { Ty::enumeration(decl) } else { Ty::structure(decl) };
         let name = ty.name(self.state.design);
         self.coded(file, "E0186", span, format!("{name} contains itself: a value has a fixed size and there is no indirection (§1.3.8)"), "contains itself");
         None
@@ -64,11 +64,11 @@ impl ExpressionTyping<'_, '_> {
 
     /// Types the fields of the struct `decl`: a struct with a carrier field is a bundle, not a
     /// value type (§1.3), and a duplicate field name is `E0186` (§1.3.2).
-    fn declare_struct(&mut self, decl: DeclId, file: FileId, span: Span) -> bool {
-        let data = self.state.design.decl_data(decl).clone();
+    fn declare_struct(&mut self, decl: DeclarationId, file: FileId, span: Span) -> bool {
+        let data = self.state.design.declaration_data(decl).clone();
         let name = data.name.as_ref().map_or("", |n| n.text.as_str());
-        let carries = data.children.iter().any(|c| matches!(&self.state.design.decl_data(*c).kind, DeclKind::Field(f) if f.dir.is_some()));
-        if matches!(&data.kind, DeclKind::Struct(s) if s.bundle == Some(true)) || carries {
+        let carries = data.children.iter().any(|c| matches!(&self.state.design.declaration_data(*c).kind, DeclarationKind::Field(f) if f.directory.is_some()));
+        if matches!(&data.kind, DeclarationKind::Struct(s) if s.bundle == Some(true)) || carries {
             // the type of a handle: a bundle is named, never held (`bundle_handles.rs`)
             if self.state.modules.naming_bundle() {
                 return true;
@@ -81,15 +81,15 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The typed fields of `owner`, a struct or an enum variant, typed on the first call and kept.
-    pub(in crate::types) fn fields_of(&mut self, owner: DeclId) -> Option<Vec<FieldType>> {
+    pub(in crate::types) fn fields_of(&mut self, owner: DeclarationId) -> Option<Vec<FieldType>> {
         if let Some(found) = self.state.result.layouts.get(&owner) {
             return Some(found.clone());
         }
         let mut fields: Vec<FieldType> = Vec::new();
         let mut ok = true;
-        for child in self.state.design.decl_data(owner).children.clone() {
-            let field = self.state.design.decl_data(child).clone();
-            let DeclKind::Field(data) = &field.kind else { continue };
+        for child in self.state.design.declaration_data(owner).children.clone() {
+            let field = self.state.design.declaration_data(child).clone();
+            let DeclarationKind::Field(data) = &field.kind else { continue };
             let name = field.name.as_ref().map(|n| n.text.clone());
             if let Some(name) = &name
                 && fields.iter().any(|f| f.name.as_deref() == Some(name))
@@ -98,7 +98,7 @@ impl ExpressionTyping<'_, '_> {
                 ok = false;
                 continue;
             }
-            match self.lower_type(data.ty) {
+            match self.lower_type(data.value_type) {
                 Some(ty) if self.is_field_type(&ty) => fields.push(FieldType { name, decl: child, ty }),
                 Some(ty) => {
                     let what = ty.name(self.state.design);
@@ -135,7 +135,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// `[T; N]` (§1.2.5): `N` is a const expression the checker folds, else `E0188`; one that reads a module
     /// param stays an expression the elaborator folds per body variant (§8.1.2, QC2).
-    pub(in crate::types) fn array_type(&mut self, file: FileId, span: Span, elem: TypeId, len: ExprId) -> Option<Ty> {
+    pub(in crate::types) fn array_type(&mut self, file: FileId, span: Span, elem: TypeId, len: BodyExpressionId) -> Option<Ty> {
         let element = self.lower_type(elem);
         let length = self.array_length(file, span, len)?;
         let element = element?;
@@ -152,7 +152,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// The length `len` of an array type: a number the checker folds, a length over const parameters, or one that reads a
     /// module param; else `E0188` naming it (§1.2.5).
-    pub(in crate::types) fn array_length(&mut self, file: FileId, span: Span, len: ExprId) -> Option<Length> {
+    pub(in crate::types) fn array_length(&mut self, file: FileId, span: Span, len: BodyExpressionId) -> Option<Length> {
         let Some(length) = self.fold_length(len).map(Length::Fixed).or_else(|| self.generic_length(len)).or_else(|| self.module_param_length(len)) else {
             let what = self.expression_name(len);
             self.coded(file, "E0188", span, format!("the length of an array type is a constant, and {what} is not one the checker folds (§1.2.5)"), "not a constant");
@@ -163,7 +163,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// The length that reads a module param (`[T; n]`, `[T; n + 1]`), left as the expression: the checker types it so the
     /// elaborator's evaluator reads it, and the elaborator folds it per body variant (§8.1.2, QC2).
-    fn module_param_length(&mut self, len: ExprId) -> Option<Length> {
+    fn module_param_length(&mut self, len: BodyExpressionId) -> Option<Length> {
         if !self.generics().reads_module_param(len) {
             return None;
         }
@@ -173,7 +173,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// The length `[T; N]` or `[T; N + 1]` writes when it names const parameters (§3.8.3, D14): a
     /// generic length, folded when the item is instantiated; `None` for any other expression.
-    fn generic_length(&mut self, len: ExprId) -> Option<Length> {
+    fn generic_length(&mut self, len: BodyExpressionId) -> Option<Length> {
         match self.generics().generic_parameter_of(len) {
             Some(parameter) => Some(Length::Generic(ConstTerm::Param(parameter))),
             // `[bool; T::WIDTH]`: the level count of the type argument, known at the instantiation (§2)
@@ -189,7 +189,7 @@ impl ExpressionTyping<'_, '_> {
     /// The file and span of a type node.
     fn type_place(&self, ty: TypeId) -> (FileId, Span) {
         let node = self.state.design.type_node(ty);
-        (self.state.design.decl_data(node.owner).file, node.span)
+        (self.state.design.declaration_data(node.owner).file, node.span)
     }
 
     // ---- struct expressions ----------------------------------------------------------------
@@ -197,17 +197,17 @@ impl ExpressionTyping<'_, '_> {
     /// `P { x: 1.0, y }`, `Tx::Data { n: 3 }` (§1.3.3): every field named once, in any order, each
     /// checked against the field's type. A field left out, named twice or not in the type is
     /// `E0186` naming it.
-    pub(super) fn struct_expression(&mut self, expr: ExprId, path: crate::pom::PathId, fields: &[FieldInit]) -> Option<Ty> {
-        let node = self.state.design.expr_node(expr).clone();
+    pub(super) fn struct_expression(&mut self, expr: BodyExpressionId, path: crate::pom::PathId, fields: &[BodyFieldInitializer]) -> Option<Ty> {
+        let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expr(expr);
-        let Some(Resolution::Decl(target)) = self.state.design.path_node(path).segments.last().map(|s| s.res) else {
+        let Some(Resolution::Declaration(target)) = self.state.design.path_node(path).segments.last().map(|s| s.resolution) else {
             self.refuse(file, node.span, ValueForm::StructExpressionOfNameThatIsNo);
             return None;
         };
         let (open, owner) = self.constructed_type(target, file, node.span)?;
         let declared = self.fields_of(owner)?;
         let mut seen: Vec<&str> = Vec::new();
-        let mut values: Vec<(usize, ExprId)> = Vec::new();
+        let mut values: Vec<(usize, BodyExpressionId)> = Vec::new();
         for init in fields {
             let name = init.name.text.as_str();
             let Some(position) = declared.iter().position(|f| f.name.as_deref() == Some(name)) else {
@@ -238,16 +238,16 @@ impl ExpressionTyping<'_, '_> {
 
     /// The type a struct, a tuple struct or a variant constructs, with the declaration that owns
     /// its fields.
-    pub(in crate::types) fn constructed_type(&mut self, target: DeclId, file: FileId, span: Span) -> Option<(Ty, DeclId)> {
-        match &self.state.design.decl_data(target).kind {
-            DeclKind::Struct(structure) if structure.is_intrinsic() => {
-                let name = self.state.design.decl_data(target).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+    pub(in crate::types) fn constructed_type(&mut self, target: DeclarationId, file: FileId, span: Span) -> Option<(Ty, DeclarationId)> {
+        match &self.state.design.declaration_data(target).kind {
+            DeclarationKind::Struct(structure) if structure.is_intrinsic() => {
+                let name = self.state.design.declaration_data(target).name.as_ref().map_or_else(String::new, |name| name.text.clone());
                 self.coded(file, "E0186", span, format!("`{name}` is an `extern \"intrinsic\"` struct: the core makes its values and no struct expression does (§3 rule 10)"), "no struct expression");
                 None
             }
-            DeclKind::Struct(_) => self.struct_type(target, file, span).map(|_| (self.generics().open_type(target), target)),
-            DeclKind::Variant(_) => {
-                let parent = self.state.design.decl_data(target).parent?;
+            DeclarationKind::Struct(_) => self.struct_type(target, file, span).map(|_| (self.generics().open_type(target), target)),
+            DeclarationKind::Variant(_) => {
+                let parent = self.state.design.declaration_data(target).parent?;
                 self.enum_type(parent, file, span).map(|_| (self.generics().open_type(parent), target))
             }
             other => {
@@ -259,8 +259,8 @@ impl ExpressionTyping<'_, '_> {
 
     /// `P(1.0, 2.0)`, `Tx::Data(3)` (§1.3.3, §1.3.6): a tuple struct or a variant with positional
     /// fields built by a call; each argument is checked against its field.
-    pub(super) fn constructor_call(&mut self, expr: ExprId, target: DeclId, args: &[Arg]) -> Option<Ty> {
-        let node = self.state.design.expr_node(expr).clone();
+    pub(super) fn constructor_call(&mut self, expr: BodyExpressionId, target: DeclarationId, args: &[BodyArgument]) -> Option<Ty> {
+        let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expr(expr);
         let (open, owner) = self.constructed_type(target, file, node.span)?;
         let declared = self.fields_of(owner)?;
@@ -268,7 +268,7 @@ impl ExpressionTyping<'_, '_> {
             self.refuse(file, node.span, ValueForm::CallOfStructOrVariantWithNamed);
             return None;
         }
-        let positional: Vec<(usize, ExprId)> = args.iter().enumerate().filter(|(_, arg)| arg.name.is_none()).map(|(position, arg)| (position, arg.value)).collect();
+        let positional: Vec<(usize, BodyExpressionId)> = args.iter().enumerate().filter(|(_, arg)| arg.name.is_none()).map(|(position, arg)| (position, arg.value)).collect();
         let (ty, layout) = if declared.len() == args.len() { self.generics().close_constructor(expr, open, declared, &positional, file, node.span)? } else { (open, declared) };
         if layout.len() != args.len() {
             let message = format!("{} takes {} argument{}, found {}", ty.name(self.state.design), layout.len(), if layout.len() == 1 { "" } else { "s" }, args.len());
@@ -290,7 +290,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// A struct or a variant named as a value: a unit one is its value, any other is a
     /// constructor that only a call or a struct expression uses.
-    pub(super) fn constructor_value(&mut self, expr: ExprId, target: DeclId, file: FileId, span: Span) -> Option<Ty> {
+    pub(super) fn constructor_value(&mut self, expr: BodyExpressionId, target: DeclarationId, file: FileId, span: Span) -> Option<Ty> {
         let (open, owner) = self.constructed_type(target, file, span)?;
         let declared = self.fields_of(owner)?;
         let (ty, layout) = self.generics().close_constructor(expr, open, declared, &[], file, span)?;
@@ -306,8 +306,8 @@ impl ExpressionTyping<'_, '_> {
 
     /// `s.x` and `t.0` (§1.3.4): the type of the field, or `E0186`
     /// naming the field a type does not have.
-    pub(in crate::types) fn field_of_value(&mut self, expr: ExprId, receiver: ExprId, name: &Name) -> Option<Ty> {
-        let node = self.state.design.expr_node(expr).clone();
+    pub(in crate::types) fn field_of_value(&mut self, expr: BodyExpressionId, receiver: BodyExpressionId, name: &Name) -> Option<Ty> {
+        let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expr(expr);
         let found = self.infer(receiver)?;
         match &found {
@@ -342,7 +342,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// `(a, b)`, `(a,)` and `()` (§1.2.4): a tuple of the items' types, each item checked against
     /// the matching field of `expected` when the position gives a tuple.
-    pub(super) fn tuple_expression(&mut self, items: &[ExprId], expected: Option<&Ty>) -> Option<Ty> {
+    pub(super) fn tuple_expression(&mut self, items: &[BodyExpressionId], expected: Option<&Ty>) -> Option<Ty> {
         if items.is_empty() {
             return Some(Ty::Unit);
         }
@@ -364,7 +364,7 @@ impl ExpressionTyping<'_, '_> {
                 Some(ty) if ty.is_value() => types.push(ty),
                 Some(ty) => {
                     let file = self.file_of_expr(*item);
-                    let span = self.state.design.expr_node(*item).span;
+                    let span = self.state.design.expression_node(*item).span;
                     self.checker.refuse_with(file, span, ValueForm::InsideTuple, [ty.name(self.checker.state.design).to_string()]);
                     typed = false;
                 }
@@ -378,9 +378,9 @@ impl ExpressionTyping<'_, '_> {
 
     /// `[a, b, c]` (§1.2.5): one element type, taken from `expected` or from the first item that
     /// does not wait for another's type. An empty array has no element type of its own (`E0181`).
-    pub(super) fn array_expression(&mut self, expr: ExprId, items: &[ExprId], expected: Option<&Ty>) -> Option<Ty> {
+    pub(super) fn array_expression(&mut self, expr: BodyExpressionId, items: &[BodyExpressionId], expected: Option<&Ty>) -> Option<Ty> {
         let file = self.file_of_expr(expr);
-        let span = self.state.design.expr_node(expr).span;
+        let span = self.state.design.expression_node(expr).span;
         let element = match expected {
             Some(Ty::Array(element, _)) => Some((**element).clone()),
             _ => None,
@@ -396,7 +396,7 @@ impl ExpressionTyping<'_, '_> {
                 let ty = self.infer(first)?;
                 // an array of templates is a value of the elaboration (§8.4.1, GAPS L88)
                 if !ty.is_value() && !matches!(ty, Ty::Module(_)) {
-                    let span = self.state.design.expr_node(first).span;
+                    let span = self.state.design.expression_node(first).span;
                     self.checker.refuse_with(file, span, ValueForm::InsideArray, [ty.name(self.checker.state.design).to_string()]);
                     return None;
                 }
@@ -414,7 +414,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// `[x; N]` (§1.2.5): `x` is `Copy`; `N` a const expression the checker folds, else `E0180`
     /// naming it (the specification gives no code of its own, D6).
-    pub(super) fn array_repeat(&mut self, expr: ExprId, element: ExprId, len: ExprId, expected: Option<&Ty>) -> Option<Ty> {
+    pub(super) fn array_repeat(&mut self, expr: BodyExpressionId, element: BodyExpressionId, len: BodyExpressionId, expected: Option<&Ty>) -> Option<Ty> {
         let file = self.file_of_expr(expr);
         let ty = match expected {
             Some(Ty::Array(want, _)) => {
@@ -425,7 +425,7 @@ impl ExpressionTyping<'_, '_> {
         };
         // `[x; N + 1]`: a length over const parameters is generic, folded at an instantiation (§3.8.3)
         let Some(length) = self.fold_length(len).map(Length::Fixed).or_else(|| self.generic_length(len)).or_else(|| self.module_param_length(len)) else {
-            let span = self.state.design.expr_node(len).span;
+            let span = self.state.design.expression_node(len).span;
             let what = self.expression_name(len);
             self.mismatch_text(file, span, "a constant array length", &what);
             return None;
@@ -436,8 +436,8 @@ impl ExpressionTyping<'_, '_> {
 
     /// `e[i]` reads an element of an array (§1.5.9); an index is
     /// any integer type.
-    pub(super) fn index_expression(&mut self, expr: ExprId, base: ExprId, index: ExprId) -> Option<Ty> {
-        if matches!(self.state.design.expr_node(index).kind, ExprKind::Range { .. }) {
+    pub(super) fn index_expression(&mut self, expr: BodyExpressionId, base: BodyExpressionId, index: BodyExpressionId) -> Option<Ty> {
+        if matches!(self.state.design.expression_node(index).kind, BodyExpressionKind::Range { .. }) {
             return self.range_index(expr, base, index);
         }
         let file = self.file_of_expr(expr);
@@ -447,7 +447,7 @@ impl ExpressionTyping<'_, '_> {
         let element = match &found {
             Ty::Array(element, _) => (**element).clone(),
             other => {
-                let span = self.state.design.expr_node(base).span;
+                let span = self.state.design.expression_node(base).span;
                 self.checker.mismatch_text(file, span, "an array", &other.name(self.checker.state.design));
                 return None;
             }
@@ -456,12 +456,12 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// An index or a bound of a range: any integer type (§1.5.9).
-    pub(in crate::types) fn integer_index(&mut self, index: ExprId) {
+    pub(in crate::types) fn integer_index(&mut self, index: BodyExpressionId) {
         match self.infer(index) {
             Some(ty) if ty.is_integer() => {}
             Some(other) => {
                 let file = self.file_of_expr(index);
-                let span = self.state.design.expr_node(index).span;
+                let span = self.state.design.expression_node(index).span;
                 self.checker.mismatch_text(file, span, "an integer type", &other.name(self.checker.state.design));
             }
             None => {}
@@ -469,13 +469,13 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The name of a const expression for a message: a path as written, else a plain word.
-    pub(in crate::types) fn expression_name(&self, expr: ExprId) -> String {
-        match &self.state.design.expr_node(expr).kind {
-            ExprKind::Path(path) => {
+    pub(in crate::types) fn expression_name(&self, expr: BodyExpressionId) -> String {
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Path(path) => {
                 let segments: Vec<&str> = self.state.design.path_node(*path).segments.iter().map(|s| s.name.text.as_str()).collect();
                 format!("`{}`", segments.join("::"))
             }
-            ExprKind::Paren(inner) => self.expression_name(*inner),
+            BodyExpressionKind::Parenthesized(inner) => self.expression_name(*inner),
             _ => "this expression".to_string(),
         }
     }

@@ -5,9 +5,9 @@
 use std::collections::BTreeMap;
 
 use super::super::body::PathSegment;
-use super::super::decl::DeclKind;
+use super::super::decl::DeclarationKind;
 use super::super::design::Design;
-use super::super::ids::{DeclId, PathId};
+use super::super::ids::{DeclarationId, PathId};
 use super::super::resolution::Resolution;
 use crate::msl::Diagnostic;
 
@@ -17,38 +17,38 @@ pub(super) struct ImportEntry {
     /// The name it introduces; empty for a glob.
     pub name: String,
     pub path: PathId,
-    pub use_decl: DeclId,
+    pub use_declaration: DeclarationId,
     /// `pub use`: the name is visible outside the namespace.
     pub public: bool,
 }
 
 #[derive(Debug, Default)]
-pub(super) struct NsImports {
+pub(super) struct NamespaceImports {
     pub named: Vec<ImportEntry>,
     pub globs: Vec<ImportEntry>,
 }
 
 #[derive(Debug, Default)]
 pub(super) struct Imports {
-    pub by_namespace: BTreeMap<DeclId, NsImports>,
+    pub by_namespace: BTreeMap<DeclarationId, NamespaceImports>,
 }
 
 impl Imports {
     pub fn build(design: &Design) -> Imports {
         let mut imports = Imports::default();
-        for i in 0..design.decl_count() {
-            let id = DeclId(i as u32);
-            let data = design.decl_data(id);
-            let DeclKind::Use(u) = &data.kind else { continue };
+        for i in 0..design.declaration_count() {
+            let id = DeclarationId(i as u32);
+            let data = design.declaration_data(id);
+            let DeclarationKind::Use(u) = &data.kind else { continue };
             let Some(parent) = data.parent else { continue };
-            if !matches!(design.decl_data(parent).kind, DeclKind::Namespace(_)) {
+            if !matches!(design.declaration_data(parent).kind, DeclarationKind::Namespace(_)) {
                 continue;
             }
             let table = imports.by_namespace.entry(parent).or_default();
             for import in &u.imports {
                 let last = design.path_node(import.path).segments.last().map(|s| s.name.text.clone()).unwrap_or_default();
                 let name = import.alias.as_ref().map_or(last, |a| a.text.clone());
-                let entry = ImportEntry { name, path: import.path, use_decl: id, public: data.public };
+                let entry = ImportEntry { name, path: import.path, use_declaration: id, public: data.public };
                 if import.glob {
                     table.globs.push(ImportEntry { name: String::new(), ..entry });
                 } else {
@@ -79,7 +79,7 @@ impl Prefer {
 /// An import being resolved: the namespace and the entry's place in it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Visit {
-    pub(super) namespace: DeclId,
+    pub(super) namespace: DeclarationId,
     pub(super) glob: bool,
     pub(super) index: usize,
 }
@@ -102,7 +102,7 @@ pub(super) enum WalkError {
 /// failure stay unresolved) and the first problem found.
 #[derive(Debug)]
 pub(super) struct Walked {
-    pub res: Vec<Resolution>,
+    pub resolution: Vec<Resolution>,
     pub error: Option<WalkError>,
 }
 

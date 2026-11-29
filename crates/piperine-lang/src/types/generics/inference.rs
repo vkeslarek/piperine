@@ -5,7 +5,7 @@
 //! naming it. The call is then typed by the signature with the arguments substituted.
 
 use crate::msl::Span;
-use crate::pom::{Arg, DeclId, DeclKind, ExprId, ExprKind, FileId, GenericArgNode, GenericArgsNode, Resolution, TypeKind};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, Resolution, TypeKind};
 
 use super::GenericsSolver;
 use super::generics::{Bound, GenericParameter, GenericSignature, ParameterKind};
@@ -136,7 +136,7 @@ impl<'s> Inference<'s> {
     }
 
     /// Whether `parameter` is one of the function's own parameters.
-    fn owns(&self, parameter: DeclId) -> bool {
+    fn owns(&self, parameter: DeclarationId) -> bool {
         self.signature.parameters().iter().any(|own| own.decl == parameter)
     }
 }
@@ -145,9 +145,9 @@ impl GenericsSolver<'_, '_> {
     /// A call of the generic function `function`: its generic arguments found, its signature
     /// substituted, its arguments bound and checked against the substituted parameters. `None` when
     /// an argument cannot be found (`E0181`) or one is refused.
-    pub(in crate::types) fn generic_call(&mut self, expr: ExprId, callee: ExprId, function: DeclId, args: &[Arg]) -> Option<Ty> {
+    pub(in crate::types) fn generic_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, args: &[BodyArgument]) -> Option<Ty> {
         let file = self.file_of_expr(expr);
-        let span = self.state.design.expr_node(expr).span;
+        let span = self.state.design.expression_node(expr).span;
         let signature = self.generic_signature(function);
         let (mut params, ret) = self.expressions().declared_signature(function)?;
         let mut inference = Inference::new(&signature);
@@ -185,7 +185,7 @@ impl GenericsSolver<'_, '_> {
     /// the call is expected to have, as for a generic function; a closure or a function passed for a parameter bounded by
     /// `Fn(A) -> R` is recorded as itself (D9). Gives the substitution of the parameters and the arguments in their order.
     /// `None` when one cannot be found (`E0181`) or one does not satisfy its bound (`E0187`).
-    pub(in crate::types) fn method_arguments(&mut self, expr: ExprId, function: DeclId, (params, ret): (&[Ty], &Ty), outer: &Substitution, args: &[Arg], (file, span): (FileId, Span)) -> Option<(Substitution, Vec<GenericValue>)> {
+    pub(in crate::types) fn method_arguments(&mut self, expr: BodyExpressionId, function: DeclarationId, (params, ret): (&[Ty], &Ty), outer: &Substitution, args: &[BodyArgument], (file, span): (FileId, Span)) -> Option<(Substitution, Vec<GenericValue>)> {
         let signature = self.generic_signature(function);
         let mut inference = Inference::new(&signature);
         self.argument_types(&mut inference, params, args);
@@ -201,15 +201,15 @@ impl GenericsSolver<'_, '_> {
 
     /// The argument the instantiation records for `parameter`: the closure or the function a call
     /// passes for a parameter bound by `Fn(A) -> R` (D9, §3.8.6), else what the substitution gives.
-    fn recorded_argument(&mut self, parameter: &GenericParameter, declared: &[Ty], args: &[Arg], substitution: &Substitution) -> Option<GenericValue> {
+    fn recorded_argument(&mut self, parameter: &GenericParameter, declared: &[Ty], args: &[BodyArgument], substitution: &Substitution) -> Option<GenericValue> {
         let callable = parameter.bounds.iter().any(|bound| matches!(bound, Bound::Callable { .. }));
         let passed = declared.iter().position(|ty| *ty == Ty::Param(parameter.decl)).and_then(|index| args.get(index));
         if let (true, Some(arg)) = (callable, passed) {
             if let Some(closure) = self.expressions().closure_expr(arg.value) {
                 return Some(GenericValue::Closure(closure));
             }
-            if let Some(Resolution::Decl(decl)) = self.expressions().callee_resolution(arg.value) {
-                if matches!(self.state.design.decl_data(decl).kind, DeclKind::Fn(_)) {
+            if let Some(Resolution::Declaration(decl)) = self.expressions().callee_resolution(arg.value) {
+                if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Fn(_)) {
                     return Some(GenericValue::Function(decl));
                 }
                 if let Some(closure) = self.state.values.closure_of(decl) {
@@ -222,22 +222,22 @@ impl GenericsSolver<'_, '_> {
 
     /// The arguments written with `::<..>` after the function's name, in the order of its
     /// parameters (§3.8.5); more than the list takes is `E0187`. `None` after a refusal.
-    pub(super) fn explicit_arguments(&mut self, inference: &mut Inference<'_>, signature: &GenericSignature, callee: ExprId, function: DeclId, file: FileId, span: Span) -> Option<()> {
+    pub(super) fn explicit_arguments(&mut self, inference: &mut Inference<'_>, signature: &GenericSignature, callee: BodyExpressionId, function: DeclarationId, file: FileId, span: Span) -> Option<()> {
         // a template written in place (`G::<2> { k: 3.0 }(x)`, §8.4.3) names its arguments on the path of its head
-        let (ExprKind::Path(path) | ExprKind::Struct { path, .. }) = &self.state.design.expr_node(callee).kind else { return Some(()) };
-        let nodes = match self.state.design.path_node(*path).segments.last().and_then(|segment| segment.args.clone()) {
-            Some(GenericArgsNode::Angle { args, .. }) => args,
+        let (BodyExpressionKind::Path(path) | BodyExpressionKind::Struct { path, .. }) = &self.state.design.expression_node(callee).kind else { return Some(()) };
+        let nodes = match self.state.design.path_node(*path).segments.last().and_then(|segment| segment.arguments.clone()) {
+            Some(GenericArgumentsNode::Angle { arguments: args, .. }) => args,
             _ => return Some(()),
         };
         if nodes.len() > signature.parameters().len() {
-            let name = self.state.design.decl_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+            let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
             let message = format!("`{name}` takes at most {} generic arguments, found {} (§3.8.7)", signature.parameters().len(), nodes.len());
             self.coded(file, "E0187", span, message, "the wrong number of generic arguments");
             return None;
         }
         for (index, node) in nodes.iter().enumerate() {
             // `_` is as if left out (§1.2.12): the connections give the argument, else its default
-            if matches!(node, GenericArgNode::Type(ty) if matches!(self.state.design.type_node(*ty).kind, TypeKind::Infer)) {
+            if matches!(node, GenericArgumentNode::Type(ty) if matches!(self.state.design.type_node(*ty).kind, TypeKind::Infer)) {
                 continue;
             }
             let value = self.generic_argument(&signature.parameters()[index], node, file)?;
@@ -249,11 +249,11 @@ impl GenericsSolver<'_, '_> {
     /// Learns from the arguments: each argument whose type does not depend on its context first, in
     /// order, then the integer literals with no suffix, which take the type already found (`larger(3u8,
     /// 200)`) or else their default (§1.4.2).
-    pub(in crate::types) fn learn_from_arguments(&mut self, inference: &mut Inference<'_>, params: &[Ty], args: &[Arg]) {
+    pub(in crate::types) fn learn_from_arguments(&mut self, inference: &mut Inference<'_>, params: &[Ty], args: &[BodyArgument]) {
         self.argument_types(inference, params, args);
     }
 
-    pub(super) fn argument_types(&mut self, inference: &mut Inference<'_>, params: &[Ty], args: &[Arg]) {
+    pub(super) fn argument_types(&mut self, inference: &mut Inference<'_>, params: &[Ty], args: &[BodyArgument]) {
         for open_literals in [false, true] {
             for (arg, declared) in args.iter().zip(params) {
                 if self.expressions().integer_literal_text(arg.value).is_some() != open_literals || self.callable_bound_of(declared).is_some() {
@@ -274,7 +274,7 @@ impl GenericsSolver<'_, '_> {
     /// type the bound writes with what is known substituted (§3.8.6), and the parameters of an enclosing item by `outer` (the
     /// `impl` of a generic method): a closure with parameters of no written type takes them from it, a `fn` name or a typed
     /// closure gives its own, and what it gives is learnt in turn (`F: Fn(T) -> U` finds `U` from the closure's result).
-    fn callable_arguments(&mut self, inference: &mut Inference<'_>, params: &[Ty], args: &[Arg], outer: &Substitution) {
+    fn callable_arguments(&mut self, inference: &mut Inference<'_>, params: &[Ty], args: &[BodyArgument], outer: &Substitution) {
         for (arg, declared) in args.iter().zip(params) {
             let Some(wanted) = self.callable_bound_of(declared) else { continue };
             let wanted = outer.apply(&wanted);
@@ -308,12 +308,12 @@ impl GenericsSolver<'_, '_> {
 
     /// A function value (a function's name, a closure variable) whose parameters are not the ones the bound writes, with only
     /// the result of the bound open: `E0180`, as it is where the result is known (§3.8.6).
-    fn function_parameters_fit(&mut self, argument: ExprId, expected: &Ty, given: Option<&Ty>, inference: &mut Inference<'_>) {
+    fn function_parameters_fit(&mut self, argument: BodyExpressionId, expected: &Ty, given: Option<&Ty>, inference: &mut Inference<'_>) {
         let (Ty::Fn(wanted, _), Some(given @ Ty::Fn(found, _))) = (expected, given) else { return };
         if wanted.len() != found.len() || wanted.iter().any(|parameter| self.mentions_open_parameter(parameter, inference)) || wanted.iter().zip(found).all(|(wanted, found)| found.fits(wanted)) {
             return;
         }
-        let (file, span) = (self.file_of_expr(argument), self.state.design.expr_node(argument).span);
+        let (file, span) = (self.file_of_expr(argument), self.state.design.expression_node(argument).span);
         let names: Vec<String> = wanted.iter().map(|parameter| parameter.name(self.state.design)).collect();
         let (wanted_text, given_text) = (format!("a function of ({})", names.join(", ")), given.name(self.state.design));
         self.expressions().mismatch_text(file, span, &wanted_text, &given_text);
@@ -323,12 +323,12 @@ impl GenericsSolver<'_, '_> {
     /// A closure whose body is of another kind of type than the bound's result names (`Option<U>` and a `u8`): `E0180`, as a
     /// closure against a result already known, where the open parameter alone would leave only `E0181`.
     /// Whether it reported one.
-    fn closure_result_mismatch(&mut self, closure: ExprId, expected: &Ty, typed: Option<&Ty>) -> bool {
+    fn closure_result_mismatch(&mut self, closure: BodyExpressionId, expected: &Ty, typed: Option<&Ty>) -> bool {
         let (Ty::Fn(_, wanted), Some(Ty::Fn(_, found))) = (expected, typed) else { return false };
         if matches!(**wanted, Ty::Param(_)) || std::mem::discriminant(&**wanted) == std::mem::discriminant(&**found) {
             return false;
         }
-        let (file, span) = (self.file_of_expr(closure), self.state.design.expr_node(closure).span);
+        let (file, span) = (self.file_of_expr(closure), self.state.design.expression_node(closure).span);
         self.expressions().mismatch(file, span, wanted, found);
         true
     }
@@ -358,7 +358,7 @@ impl GenericsSolver<'_, '_> {
 
     /// The substitution for every parameter: what was found, else the default, else `E0181` naming
     /// the first parameter left open, a template parameter (`Fn` bound) included.
-    pub(in crate::types) fn complete_arguments(&mut self, inference: &mut Inference<'_>, signature: &GenericSignature, item: DeclId, function: DeclId, file: FileId, span: Span) -> Option<Substitution> {
+    pub(in crate::types) fn complete_arguments(&mut self, inference: &mut Inference<'_>, signature: &GenericSignature, item: DeclarationId, function: DeclarationId, file: FileId, span: Span) -> Option<Substitution> {
         let mut substitution = Substitution::new();
         for parameter in signature.parameters() {
             let value = match inference.found().get(parameter.decl) {
@@ -383,15 +383,15 @@ impl GenericsSolver<'_, '_> {
 
     /// What a diagnostic about the arguments of `item` calls the callee and how the turbofish is written: the item's own
     /// name, or for an `impl` (which has none) `Type::function` and `Type::<..>::function`, naming the function called.
-    fn callee_names(&self, item: DeclId, function: DeclId) -> (String, String) {
-        let own = self.state.design.decl_data(item).name.as_ref().map(|n| n.text.clone());
+    fn callee_names(&self, item: DeclarationId, function: DeclarationId) -> (String, String) {
+        let own = self.state.design.declaration_data(item).name.as_ref().map(|n| n.text.clone());
         if let Some(name) = own {
             return (name.clone(), format!("{name}::<..>"));
         }
-        let function_name = self.state.design.decl_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        let DeclKind::Impl(data) = &self.state.design.decl_data(item).kind else { return (function_name.clone(), format!("{function_name}::<..>")) };
-        let Resolution::Decl(owner) = self.state.design.type_resolution(data.self_ty) else { return (function_name.clone(), format!("{function_name}::<..>")) };
-        let type_name = self.state.design.decl_data(owner).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        let function_name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        let DeclarationKind::Impl(data) = &self.state.design.declaration_data(item).kind else { return (function_name.clone(), format!("{function_name}::<..>")) };
+        let Resolution::Declaration(owner) = self.state.design.type_resolution(data.self_value_type) else { return (function_name.clone(), format!("{function_name}::<..>")) };
+        let type_name = self.state.design.declaration_data(owner).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         (format!("{type_name}::{function_name}"), format!("{type_name}::<..>::{function_name}"))
     }
 }

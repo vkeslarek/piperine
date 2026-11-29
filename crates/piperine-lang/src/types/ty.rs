@@ -1,6 +1,6 @@
 //! The types of the supported subset, as data.
 
-use crate::pom::{BuiltinId, BuiltinRole, DeclId, Design, ExprId};
+use crate::pom::{BuiltinId, BuiltinRole, DeclarationId, Design, BodyExpressionId};
 
 /// A type of the subset. There is no inference variable: what is outside the subset is refused by
 /// the checker, never given a `Ty`. The one open type is [`Ty::Param`], a generic parameter of the
@@ -20,7 +20,7 @@ pub enum Ty {
     /// `()`.
     Unit,
     /// A node of the conservative nature declared by this `Nature` declaration.
-    Node(DeclId),
+    Node(DeclarationId),
     /// `gnd`: a node of any nature.
     AnyNode,
     /// `fn(A, B) -> R`.
@@ -48,7 +48,7 @@ pub enum Ty {
     Tuple(Vec<Ty>),
     /// A discrete carrier of the nature `Bit<value>` (a `signal` or a port). Reading one gives
     /// its `value`; the carrier type itself is what a declaration has.
-    Carrier { nature: DeclId, value: Box<Ty> },
+    Carrier { nature: DeclarationId, value: Box<Ty> },
     /// `Event` (part IV §13): something that fires at instants. It has no `Repr`: it is never
     /// carried, committed or stored.
     Event,
@@ -72,7 +72,7 @@ pub enum Ty {
     Iterator { element: Box<Ty>, reversible: bool },
     /// A type or nature parameter of the generic item being checked (`T` of `fn f<T: Repr>`),
     /// by its declaration: opaque, it offers what its bounds give and nothing else.
-    Param(DeclId),
+    Param(DeclarationId),
     /// The anonymous record type the fields of one call form (§3.2.13): what the named variadic's type parameter is at
     /// that call. It cannot be written.
     Record(RecordType),
@@ -86,7 +86,7 @@ pub struct RecordType {
     /// The fields written at the call, each with the type of its value.
     pub fields: Vec<RecordField>,
     /// The type parameter of the named variadic the call forwards, `None` for a call that forwards none.
-    pub forward: Option<DeclId>,
+    pub forward: Option<DeclarationId>,
 }
 
 /// One field of an anonymous record type: its name and the type of its value.
@@ -115,7 +115,7 @@ impl RecordType {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Nominal {
     /// The declaration of the struct or enum.
-    pub decl: DeclId,
+    pub decl: DeclarationId,
     /// The arguments for its generic parameters, in order; one for each parameter once the type
     /// is written out in full.
     pub arguments: Vec<GenericValue>,
@@ -132,7 +132,7 @@ impl Nominal {
     }
 
     /// The type `decl` names with no generic argument.
-    pub fn plain(decl: DeclId) -> Nominal {
+    pub fn plain(decl: DeclarationId) -> Nominal {
         Nominal { decl, arguments: Vec::new() }
     }
 }
@@ -247,17 +247,17 @@ impl Ty {
     }
 
     /// The module `decl` with no generic argument: a module that is not generic, or one whose arguments are not named here.
-    pub fn module(decl: DeclId) -> Ty {
+    pub fn module(decl: DeclarationId) -> Ty {
         Ty::Module(Nominal::plain(decl))
     }
 
     /// The struct `decl`, not generic.
-    pub fn structure(decl: DeclId) -> Ty {
+    pub fn structure(decl: DeclarationId) -> Ty {
         Ty::Struct(Nominal::plain(decl))
     }
 
     /// The enum `decl`, not generic.
-    pub fn enumeration(decl: DeclId) -> Ty {
+    pub fn enumeration(decl: DeclarationId) -> Ty {
         Ty::Enum(Nominal::plain(decl))
     }
 }
@@ -300,9 +300,9 @@ impl Length {
             Length::Fixed(n) => n.to_string(),
             Length::Generic(ConstTerm::Value(n)) => n.to_string(),
             Length::Generic(ConstTerm::Bool(b)) => b.to_string(),
-            Length::Generic(ConstTerm::Param(param)) => design.decl_data(*param).name.as_ref().map_or_else(|| "N".to_string(), |n| n.text.clone()),
+            Length::Generic(ConstTerm::Param(param)) => design.declaration_data(*param).name.as_ref().map_or_else(|| "N".to_string(), |n| n.text.clone()),
             Length::Generic(ConstTerm::Expr(_)) => "{..}".to_string(),
-            Length::Generic(ConstTerm::Width(param)) => format!("{}::WIDTH", design.decl_data(*param).name.as_ref().map_or("T", |n| n.text.as_str())),
+            Length::Generic(ConstTerm::Width(param)) => format!("{}::WIDTH", design.declaration_data(*param).name.as_ref().map_or("T", |n| n.text.as_str())),
         }
     }
 }
@@ -330,9 +330,9 @@ pub enum GenericValue {
     /// A value of a const parameter.
     Const(ConstTerm),
     /// A function named for an `Fn` bound.
-    Function(DeclId),
+    Function(DeclarationId),
     /// A closure written for an `Fn` bound, by its expression; every closure is its own type.
-    Closure(ExprId),
+    Closure(BodyExpressionId),
 }
 
 impl GenericValue {
@@ -341,7 +341,7 @@ impl GenericValue {
         match self {
             GenericValue::Type(ty) => ty.source_name(design),
             GenericValue::Const(term) => Length::Generic(term.clone()).name(design),
-            GenericValue::Function(function) => design.decl_data(*function).name.as_ref().map_or_else(|| "fn".to_string(), |n| n.text.clone()),
+            GenericValue::Function(function) => design.declaration_data(*function).name.as_ref().map_or_else(|| "fn".to_string(), |n| n.text.clone()),
             GenericValue::Closure(_) => "closure".to_string(),
         }
     }
@@ -356,12 +356,12 @@ pub enum ConstTerm {
     /// A `bool` value.
     Bool(bool),
     /// A const parameter of the enclosing generic item, by its declaration.
-    Param(DeclId),
+    Param(DeclarationId),
     /// An expression over const parameters, folded when the item is instantiated.
-    Expr(ExprId),
+    Expr(BodyExpressionId),
     /// `T::WIDTH` of a type parameter bound by `Repr` (§2): the number of levels of whatever `T` is
     /// instantiated with.
-    Width(DeclId),
+    Width(DeclarationId),
 }
 
 impl Ty {
@@ -537,7 +537,7 @@ impl Ty {
             Ty::F128 => Some(128),
             Ty::UInt(n) | Ty::Int(n) => Some(*n),
             Ty::Enum(Nominal { decl, .. }) => {
-                let variants = design.decl_data(*decl).children.iter().filter(|c| matches!(design.decl_data(**c).kind, crate::pom::DeclKind::Variant(_))).count();
+                let variants = design.declaration_data(*decl).children.iter().filter(|c| matches!(design.declaration_data(**c).kind, crate::pom::DeclarationKind::Variant(_))).count();
                 Some(usize::BITS - variants.saturating_sub(1).leading_zeros())
             }
             _ => None,
@@ -548,12 +548,12 @@ impl Ty {
     /// own arguments (`Pair<f64>`); any other type as [`Ty::name`] gives it.
     pub fn source_name(&self, design: &Design) -> String {
         match self {
-            Ty::Struct(nominal) | Ty::Enum(nominal) => match &design.decl_data(nominal.decl).name {
+            Ty::Struct(nominal) | Ty::Enum(nominal) => match &design.declaration_data(nominal.decl).name {
                 Some(n) => format!("{}{}", n.text, nominal.arguments_name(design)),
                 None => self.name(design),
             },
             // a nature argument is spelled as written, `Electrical`
-            Ty::Node(nature) => design.decl_data(*nature).name.as_ref().map_or_else(|| self.name(design), |n| n.text.clone()),
+            Ty::Node(nature) => design.declaration_data(*nature).name.as_ref().map_or_else(|| self.name(design), |n| n.text.clone()),
             other => other.name(design),
         }
     }
@@ -567,7 +567,7 @@ impl Ty {
             Ty::F128 => "f128".to_string(),
             Ty::Bool => "bool".to_string(),
             Ty::Unit => "()".to_string(),
-            Ty::Node(nature) => match &design.decl_data(*nature).name {
+            Ty::Node(nature) => match &design.declaration_data(*nature).name {
                 Some(n) => format!("node of nature {}", n.text),
                 None => "node".to_string(),
             },
@@ -587,7 +587,7 @@ impl Ty {
                 if items.len() == 1 { format!("({},)", names[0]) } else { format!("({})", names.join(", ")) }
             }
             Ty::Carrier { nature, value } => {
-                let data = design.decl_data(*nature);
+                let data = design.declaration_data(*nature);
                 let nature = data.name.as_ref().map_or("Bit", |n| n.text.as_str());
                 // A nature that takes no type argument is written bare, as its author wrote it.
                 match data.generics_span {
@@ -598,18 +598,18 @@ impl Ty {
             Ty::Event => "Event".to_string(),
             Ty::Str => "str".to_string(),
             Ty::Never => "!".to_string(),
-            Ty::Struct(nominal) => match &design.decl_data(nominal.decl).name {
+            Ty::Struct(nominal) => match &design.declaration_data(nominal.decl).name {
                 Some(_) => format!("struct `{}`", self.source_name(design)),
                 None => "struct".to_string(),
             },
             Ty::Array(element, length) => format!("[{}; {}]", element.name(design), length.name(design)),
             Ty::Range { element, .. } => format!("Range<{}>", element.name(design)),
             Ty::Iterator { element, .. } => format!("Iterator<{}>", element.name(design)),
-            Ty::Module(module) => match &design.decl_data(module.decl).name {
+            Ty::Module(module) => match &design.declaration_data(module.decl).name {
                 Some(n) => format!("module `{}{}`", n.text, module.arguments_name(design)),
                 None => "module".to_string(),
             },
-            Ty::Param(param) => match &design.decl_data(*param).name {
+            Ty::Param(param) => match &design.declaration_data(*param).name {
                 Some(n) => n.text.clone(),
                 None => "type parameter".to_string(),
             },

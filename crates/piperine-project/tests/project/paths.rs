@@ -35,7 +35,7 @@ fn the_graph_mirrors_the_manifests() {
         assert_eq!(node.name, name);
         assert_eq!(node.root, base.join(name).join("src/lib.msl"));
     }
-    let edges = |i: usize| crates[i].dependencies.iter().map(|d| (d.name.clone(), d.krate)).collect::<Vec<_>>();
+    let edges = |i: usize| crates[i].dependencies.iter().map(|d| (d.name.clone(), d.crate_name)).collect::<Vec<_>>();
     assert_eq!(edges(0), [("util".to_string(), graph.packages[1].krate)]);
     assert_eq!(edges(1), [("base".to_string(), graph.packages[2].krate)]);
     assert!(edges(2).is_empty());
@@ -56,7 +56,7 @@ fn a_shared_dependency_is_one_crate() {
     let graph = ResolvedGraph::ok(&app);
     let crates = graph.graph.crates();
     assert_eq!(crates.len(), 3);
-    let base_id = |i: usize| crates[i].dependencies.iter().find(|d| d.name == "base").unwrap().krate;
+    let base_id = |i: usize| crates[i].dependencies.iter().find(|d| d.name == "base").unwrap().crate_name;
     assert_eq!(base_id(0), base_id(1));
     assert_eq!(crates[base_id(0).index()].name, "base");
 }
@@ -118,7 +118,7 @@ fn package_key_renames_a_dependency() {
     assert_eq!(crates[1].name, "util");
     let edge = &crates[0].dependencies[0];
     assert_eq!(edge.name, "u2");
-    assert_eq!(edge.krate, graph.packages[1].krate);
+    assert_eq!(edge.crate_name, graph.packages[1].krate);
     // With `package` given, the key is no longer the name asked for.
     let app = PackageDirectory::package(&base.join("app3"), "app3", "1.0.0", &["util = { path = \"../util\", package = \"other\" }"], "");
     let error = ResolvedGraph::only(&app);

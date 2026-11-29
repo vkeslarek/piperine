@@ -6,7 +6,7 @@
 //! nothing (§1 rule 14); one that resolves to nothing binds, at any depth (§1.6.2).
 
 use crate::refusal::forms::ValueForm;
-use crate::pom::{Arm, ExprId, ExprKind, LanguageItem, PatKind};
+use crate::pom::{Arm, BodyExpressionId, BodyExpressionKind, LanguageItem, BodyPatternKind};
 
 use super::ExpressionTyping;
 use crate::types::pattern::cover::Coverage;
@@ -16,15 +16,15 @@ use crate::types::Ty;
 impl ExpressionTyping<'_, '_> {
     /// `match scrutinee { arms }`: its type is that of its arms, checked against `expected`
     /// when the position gives one.
-    pub(super) fn match_expr(&mut self, expr: ExprId, expected: Option<&Ty>) -> Option<Ty> {
-        let node = self.state.design.expr_node(expr).clone();
+    pub(super) fn match_expr(&mut self, expr: BodyExpressionId, expected: Option<&Ty>) -> Option<Ty> {
+        let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expr(expr);
-        let ExprKind::Match { scrutinee, arms } = &node.kind else { return None };
+        let BodyExpressionKind::Match { scrutinee, arms } = &node.kind else { return None };
         let scrut = self.infer(*scrutinee);
         if let Some(t) = &scrut
             && !matches!(t, Ty::Enum(_) | Ty::Bool | Ty::UInt(_) | Ty::Int(_) | Ty::F64 | Ty::F32 | Ty::F16 | Ty::F128 | Ty::Option(_) | Ty::Tuple(_) | Ty::Struct(_) | Ty::Array(..))
         {
-            let span = self.state.design.expr_node(*scrutinee).span;
+            let span = self.state.design.expression_node(*scrutinee).span;
             self.checker.refuse_with(file, span, ValueForm::MatchExpressionOver, [t.name(self.checker.state.design).to_string()]);
         }
         let mut covered = Vec::new();
@@ -32,7 +32,7 @@ impl ExpressionTyping<'_, '_> {
         let mut patterns_typed = true;
         for arm in arms {
             let Some(t) = &scrut else { continue };
-            match self.patterns().pattern(file, arm.pat, t) {
+            match self.patterns().pattern(file, arm.pattern, t) {
                 Some(matched) => {
                     // §1.8.3: the guard sees the pattern's names; a guarded arm covers nothing (§1.8.6).
                     match arm.guard {
@@ -109,18 +109,18 @@ impl ExpressionTyping<'_, '_> {
 
     /// The condition of an `if` or a `while`: a `bool`, or `let pat = e` (§1.8.2) with a pattern of
     /// any form the checker knows, whose names are in scope in the first block.
-    pub(super) fn condition(&mut self, cond: ExprId) {
-        let node = self.state.design.expr_node(cond).clone();
-        let ExprKind::Let { pat, expr } = &node.kind else {
+    pub(super) fn condition(&mut self, cond: BodyExpressionId) {
+        let node = self.state.design.expression_node(cond).clone();
+        let BodyExpressionKind::Let { pattern: pat, expression: expr } = &node.kind else {
             self.check(cond, &Ty::Bool);
             return;
         };
         let file = self.file_of_expr(cond);
         if let Some(found) = self.infer(*expr) {
-            let pat_node = self.state.design.pat_node(*pat).clone();
+            let pat_node = self.state.design.pattern_node(*pat).clone();
             // `Some(p)` over a value that is no `Option` is a mismatch of the value.
             if self.is_some_pattern(&pat_node.kind) && !matches!(found, Ty::Option(_)) {
-                let span = self.state.design.expr_node(*expr).span;
+                let span = self.state.design.expression_node(*expr).span;
                 self.checker.mismatch_text(file, span, "an `Option`", &found.name(self.checker.state.design));
             } else {
                 self.patterns().pattern(file, *pat, &found);
@@ -130,7 +130,7 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// Whether a pattern is `Some(p)`.
-    fn is_some_pattern(&self, kind: &PatKind) -> bool {
-        matches!(kind, PatKind::TupleStruct { path, pats } if pats.len() == 1 && self.state.design.path_node(*path).segments.last().is_some_and(|segment| self.state.design.language_items().names(segment.res, LanguageItem::OptionSome)))
+    fn is_some_pattern(&self, kind: &BodyPatternKind) -> bool {
+        matches!(kind, BodyPatternKind::TupleStruct { path, patterns: pats } if pats.len() == 1 && self.state.design.path_node(*path).segments.last().is_some_and(|segment| self.state.design.language_items().names(segment.resolution, LanguageItem::OptionSome)))
     }
 }

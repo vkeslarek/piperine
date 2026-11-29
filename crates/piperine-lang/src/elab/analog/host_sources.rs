@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use piperine_ir::{Addend, BinaryOp, Branch, BranchKind, BodyId, BodyNode, BodySpec, TypeConstant, ValueEnvironment, Expression, ExpressionId, InstanceId, InstanceSpec, IrBuilder, ValueMethod, NatureId, NodeId, NodeRef, NodeRole, Operator, IrOrigin, BodyParam, QuantityRole, IrReal, AnalogSite, Statement, Terminal, ValueType};
 
 use crate::msl::Diagnostic;
-use crate::pom::{DeclId, DeclKind};
+use crate::pom::{DeclarationId, DeclarationKind};
 
 /// A param of the body `HostSource`, in the order of the body's params.
 ///
@@ -185,12 +185,12 @@ impl AnalogLowering<'_, '_, '_> {
     /// `E0811` for each value input of `top`, and `true` when there is one (§8.1.14, §23.1 rule
     /// 1): the host drives a top's node ports and discrete `in` ports, and a value input has no
     /// source to hold it.
-    pub(in crate::elab) fn refuse_value_inputs(&mut self, top: DeclId) -> bool {
-        let data = self.state.design.decl_data(top);
+    pub(in crate::elab) fn refuse_value_inputs(&mut self, top: DeclarationId) -> bool {
+        let data = self.state.design.declaration_data(top);
         let module = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        let inputs: Vec<DeclId> = data.children.iter().copied().filter(|c| matches!(self.state.design.decl_data(*c).kind, DeclKind::Port(_)) && self.is_value_input(*c)).collect();
+        let inputs: Vec<DeclarationId> = data.children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Port(_)) && self.is_value_input(*c)).collect();
         for input in &inputs {
-            let port = self.state.design.decl_data(*input);
+            let port = self.state.design.declaration_data(*input);
             let name = port.name.as_ref().map_or_else(String::new, |n| n.text.clone());
             let (file, span) = (port.file, port.name.as_ref().map_or(port.span, |n| n.span));
             let message = format!("top module `{module}` has the value input `{name}`, which the host cannot drive");

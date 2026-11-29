@@ -7,7 +7,7 @@ use piperine_numbers::format::{BinaryFormat, FloatClass};
 
 use crate::msl::lexer::NumberLiteral;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{ExprId, ExprKind, FileId, LiteralKind};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, FileId, LiteralKind};
 
 use crate::types::Ty;
 use super::ExpressionTyping;
@@ -53,10 +53,10 @@ impl FloatText {
 impl ExpressionTyping<'_, '_> {
     /// Whether `expr` is a float literal with no type suffix (`1.5`, `1e3`): it takes the float type
     /// its position requires (§1.4.2), `f64` when none.
-    pub(super) fn bare_float_literal(&self, expr: ExprId) -> bool {
-        match &self.state.design.expr_node(expr).kind {
-            ExprKind::Paren(inner) => self.bare_float_literal(*inner),
-            ExprKind::Lit(lit) => matches!(&lit.kind, LiteralKind::Float { raw, .. } if NumberLiteral::new(raw).float_suffix().is_empty()),
+    pub(super) fn bare_float_literal(&self, expr: BodyExpressionId) -> bool {
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Parenthesized(inner) => self.bare_float_literal(*inner),
+            BodyExpressionKind::Literal(lit) => matches!(&lit.kind, LiteralKind::Float { raw, .. } if NumberLiteral::new(raw).float_suffix().is_empty()),
             _ => false,
         }
     }

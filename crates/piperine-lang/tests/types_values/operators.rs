@@ -5,7 +5,7 @@
 //! refusals of control, `analog`, arithmetic and `derive` are asked of `Quad` and of the library's own `Logic<4>`.
 
 
-use piperine_lang::pom::{BUILTINS, DeclKind, Reflect};
+use piperine_lang::pom::{BUILTINS, DeclarationKind, Reflect};
 use piperine_lang::types::{Ty, Types};
 use piperine_lang_fixtures::checked::CheckedSource;
 
@@ -85,7 +85,7 @@ impl Subject {
         let src = CheckedSource::source("", body);
         let design = CheckedSource::standard_design_of(&src);
         let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{:?}\n{src}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>()));
-        let binding = CheckedSource::declaration(&design, name, |kind| matches!(kind, DeclKind::Binding(_)));
+        let binding = CheckedSource::declaration(&design, name, |kind| matches!(kind, DeclarationKind::Binding(_)));
         types.local(binding).unwrap_or_else(|| panic!("`{name}` has no type")).source_name(&design)
     }
 }

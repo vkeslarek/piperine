@@ -13,7 +13,7 @@ use piperine_ir::TypeConstant;
 use crate::elab::consts::Bindings;
 use crate::elab::elaborator::Elaboration;
 use crate::refusal::forms::StructureForm;
-use crate::pom::{DeclId, DeclKind, ExprId, FileId, GenericParamData};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, FileId, GenericParamData};
 use crate::types::{ConstTerm, GenericSignature, GenericValue, Length, Obligation, Ty};
 use crate::msl::{Diagnostic, Span};
 
@@ -27,9 +27,9 @@ pub(in crate::elab) enum ConcreteValue {
     /// A `bool` const argument.
     Bool(bool),
     /// A function named for an `Fn` bound.
-    Function(DeclId),
+    Function(DeclarationId),
     /// A closure written for an `Fn` bound.
-    Closure(ExprId),
+    Closure(BodyExpressionId),
 }
 
 /// A generic function and the concrete argument of each of its parameters: what one IR function is
@@ -37,7 +37,7 @@ pub(in crate::elab) enum ConcreteValue {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(in crate::elab) struct Instance {
     /// The generic function.
-    pub(in crate::elab) item: DeclId,
+    pub(in crate::elab) item: DeclarationId,
     /// The arguments, in the order of its parameters.
     pub(in crate::elab) arguments: Vec<ConcreteValue>,
 }
@@ -63,7 +63,7 @@ impl Instance {
                 ConcreteValue::Type(ty) => ty.source_name(design),
                 ConcreteValue::Const(value) => value.to_string(),
                 ConcreteValue::Bool(value) => value.to_string(),
-                ConcreteValue::Function(function) => design.decl_data(*function).name.as_ref().map_or_else(|| "fn".to_string(), |n| n.text.clone()),
+                ConcreteValue::Function(function) => design.declaration_data(*function).name.as_ref().map_or_else(|| "fn".to_string(), |n| n.text.clone()),
                 ConcreteValue::Closure(closure) => format!("closure${}${}", elaboration.closure_owner_name(*closure), elaboration.closure_ordinal(*closure)),
             })
             .collect()
@@ -73,9 +73,9 @@ impl Instance {
 impl FunctionLowering<'_, '_, '_> {
     /// The instance the call `call` makes, from the instantiation the checker recorded folded under the
     /// substitution of the instance being lowered, with its obligations discharged. `None` after a diagnostic.
-    pub(in crate::elab) fn concrete_instance(&mut self, call: ExprId) -> Option<Instance> {
+    pub(in crate::elab) fn concrete_instance(&mut self, call: BodyExpressionId) -> Option<Instance> {
         let recorded = self.state.types.instantiation(call)?.clone();
-        let (file, span) = (self.state.design.decl_data(self.state.design.expr_node(call).owner).file, self.state.design.expr_node(call).span);
+        let (file, span) = (self.state.design.declaration_data(self.state.design.expression_node(call).owner).file, self.state.design.expression_node(call).span);
         let mut arguments = Vec::new();
         for value in &recorded.arguments {
             arguments.push(self.fold_argument(value, file, span)?);
@@ -139,7 +139,7 @@ impl FunctionLowering<'_, '_, '_> {
     }
 
     /// The integer const arguments of the instance being lowered by parameter: what a syntactic fold of an expression reads.
-    fn enclosing_values(&self) -> BTreeMap<DeclId, u128> {
+    fn enclosing_values(&self) -> BTreeMap<DeclarationId, u128> {
         let generic = self.state.consts.substitution().entries().filter_map(|(parameter, value)| match value {
             GenericValue::Const(ConstTerm::Value(number)) => u128::try_from(*number).ok().map(|number| (parameter, number)),
             _ => None,
@@ -164,7 +164,7 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// The integer const arguments of `instance` by parameter, and the level count of each type argument: what an array
     /// length folds over.
-    fn instance_values(&self, instance: &Instance) -> BTreeMap<DeclId, u128> {
+    fn instance_values(&self, instance: &Instance) -> BTreeMap<DeclarationId, u128> {
         let signature = GenericSignature::of(self.state.design, instance.item);
         signature
             .parameters()
@@ -184,7 +184,7 @@ impl FunctionLowering<'_, '_, '_> {
         let mut bindings = Bindings::new();
         let signature = GenericSignature::of(self.state.design, instance.item);
         for (parameter, argument) in signature.parameters().iter().zip(&instance.arguments) {
-            if !matches!(self.state.design.decl_data(parameter.decl).kind, DeclKind::GenericParam(GenericParamData::Const { .. })) {
+            if !matches!(self.state.design.declaration_data(parameter.decl).kind, DeclarationKind::GenericParam(GenericParamData::Const { .. })) {
                 continue;
             }
             match argument {
@@ -216,8 +216,8 @@ impl FunctionLowering<'_, '_, '_> {
                 Obligation::Where { item, condition } => match self.state.consts.value(condition, bindings) {
                     Ok(TypeConstant::Bool(true)) => {}
                     Ok(TypeConstant::Bool(false)) => {
-                        let data = self.state.design.decl_data(item);
-                        let span = self.state.design.expr_node(condition).span;
+                        let data = self.state.design.declaration_data(item);
+                        let span = self.state.design.expression_node(condition).span;
                         self.report(data.file, Diagnostic::new("E0127", format!("the `where` of `{name}` is false for these arguments (§3 rule 8)"), span, "a `where` that is false"));
                         holds = false;
                     }
@@ -248,7 +248,7 @@ impl FunctionLowering<'_, '_, '_> {
     }
 
     /// The number of elements `length` stands for when the const parameters have `values`, `None` when it does not fold.
-    fn fold_length(&mut self, instance: &Instance, length: &Length, values: &BTreeMap<DeclId, u128>) -> Option<i128> {
+    fn fold_length(&mut self, instance: &Instance, length: &Length, values: &BTreeMap<DeclarationId, u128>) -> Option<i128> {
         match length {
             Length::Fixed(count) => Some(i128::from(*count)),
             Length::Generic(ConstTerm::Value(count)) => Some(*count),

@@ -14,6 +14,6 @@ mod output;
 mod scopes;
 mod shape;
 
-use context::Ctx;
+use context::ResolveContext;
 pub(super) use name_resolution::NameResolution;
 use output::Output;

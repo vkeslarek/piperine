@@ -4,7 +4,7 @@
 //! `Top` whose `analog` block holds the expressions under test.
 
 
-use piperine_lang::pom::{Design, ExprId, ExprKind, Reflect};
+use piperine_lang::pom::{Design, BodyExpressionId, BodyExpressionKind, Reflect};
 use piperine_lang::types::{Callee, Method, Ty, Types};
 use piperine_lang_fixtures::pom::PomSource;
 use piperine_lang_fixtures::checked::CheckedSource;
@@ -20,7 +20,7 @@ impl OptionalCall {
         let design = CheckedSource::design_of(&src);
         let types = Types::check(&design, "Top").unwrap_or_else(|d| panic!("expected a clean check: {:?}\n{src}", CheckedSource::codes(&d)));
         let expr = CheckedSource::expression_of(&design, &src, call);
-        let slots = types.binding(expr).unwrap_or_else(|| panic!("no binding for `{call}`")).iter().map(|s| s.map(|e| src[design.expr_node(e).span.range()].to_string())).collect();
+        let slots = types.binding(expr).unwrap_or_else(|| panic!("no binding for `{call}`")).iter().map(|s| s.map(|e| src[design.expression_node(e).span.range()].to_string())).collect();
         (slots, types.ty(expr).cloned())
     }
 
@@ -136,12 +136,12 @@ fn a_call_takes_its_declared_result() {
     let src = CheckedSource::source(FUNCTIONS, "let a = half(1.0);");
     let design = CheckedSource::design_of(&src);
     let types = Types::check(&design, "Top").expect("clean");
-    let half = design.function("half").expect("half").decl().id();
-    let call = (0..design.expr_count()).map(|i| ExprId(i as u32)).find(|e| matches!(design.expr_node(*e).kind, ExprKind::Call { .. }) && src[design.expr_node(*e).span.range()].starts_with("half(")).expect("a call");
+    let half = design.function("half").expect("half").declaration().id();
+    let call = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).find(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::Call { .. }) && src[design.expression_node(*e).span.range()].starts_with("half(")).expect("a call");
     assert_eq!(types.callee(call), Some(Callee::Function(half)));
     assert!(types.reached().contains(&half));
     // The `apply` body is not reached: nothing calls it.
-    assert!(!types.reached().contains(&design.function("apply").unwrap().decl().id()));
+    assert!(!types.reached().contains(&design.function("apply").unwrap().declaration().id()));
 
     // Each argument is checked against its parameter, and the count is checked.
     let (src, d) = CheckedSource::body_diagnostics(FUNCTIONS, "let a = half(true);");
@@ -183,7 +183,7 @@ fn a_recursive_function_is_typed_from_its_signature() {
     let src = CheckedSource::source(FUNCTIONS, "let r = fact(5.0);");
     let design = CheckedSource::design_of(&src);
     let types = Types::check(&design, "Top").expect("clean");
-    let fact = design.function("fact").unwrap().decl().id();
+    let fact = design.function("fact").unwrap().declaration().id();
     assert_eq!(types.reached().iter().filter(|d| **d == fact).count(), 1);
 }
 
@@ -207,7 +207,7 @@ fn a_deferred_method_is_resolved() {
     let src = CheckedSource::source(items, "let i = shockley(0.5, 0.026);");
     let design = CheckedSource::design_of(&src);
     let types = Types::check(&design, "Top").expect("clean");
-    let call = (0..design.expr_count()).map(|i| ExprId(i as u32)).find(|e| matches!(design.expr_node(*e).kind, ExprKind::MethodCall { .. })).expect("a method call");
+    let call = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).find(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. })).expect("a method call");
     assert_eq!(types.method(call), Some(Method::Exp));
     assert_eq!(types.ty(call), Some(&Ty::F64));
 
@@ -237,7 +237,7 @@ fn the_std_pnjlim_checks_clean() {
     let design = Design::builder().source("top.msl", "use std::analog::pnjlim;\nmodule Top() { }\nanalog for Top { let r = pnjlim(0.7, 0.6, 0.026, 0.6); }").build();
     assert!(design.diagnostics().is_empty(), "{:?}", PomSource::codes(&design));
     let types = Types::check(&design, "Top").unwrap_or_else(|d| panic!("{:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>()));
-    let pnjlim = design.function("pnjlim").expect("std pnjlim").decl().id();
+    let pnjlim = design.function("pnjlim").expect("std pnjlim").declaration().id();
     assert!(types.reached().contains(&pnjlim));
 }
 
@@ -394,7 +394,7 @@ fn every_h2_row_types_with_its_signature() {
     let types = Types::check(&design, "Top").unwrap_or_else(|d| panic!("{:?}\n{src}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>()));
     for (i, (call, method, ty)) in rows.iter().enumerate() {
         assert_eq!(types.local(CheckedSource::binding(&design, &format!("r{i}"))), Some(ty), "{call}");
-        let at = (0..design.expr_count()).map(|e| ExprId(e as u32)).find(|e| matches!(design.expr_node(*e).kind, ExprKind::MethodCall { .. }) && src[design.expr_node(*e).span.range()] == **call).unwrap_or_else(|| panic!("{call}"));
+        let at = (0..design.expression_count()).map(|e| BodyExpressionId(e as u32)).find(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. }) && src[design.expression_node(*e).span.range()] == **call).unwrap_or_else(|| panic!("{call}"));
         assert_eq!(types.method(at), Some(*method), "{call}");
     }
     // `powi` takes an `i32`: an `f64` exponent is a mismatch.

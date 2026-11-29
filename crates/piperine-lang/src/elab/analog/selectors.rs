@@ -27,7 +27,7 @@ use piperine_ir::{BranchKind, Condition, Expression, ExpressionId as LoweredExpr
 use crate::elab::elaborator::Scope;
 use crate::refusal::forms::ValueForm;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclKind, ExprId, FileId, PatId};
+use crate::pom::{DeclarationKind, BodyExpressionId, FileId, PatternId};
 
 /// One contribution as lowered: its branch, its quantity, the conditions of the arms that enclose
 /// it (outermost first, empty when it is unconditional) and where it was written.
@@ -53,10 +53,10 @@ pub(super) struct SelectorReads {
 #[derive(Clone)]
 pub(in crate::elab) enum ArmCondition {
     /// The arm of `if condition` taken when `holds`, or the right operand of `&&` (`holds`) or `||`.
-    If { condition: ExprId, holds: bool },
+    If { condition: BodyExpressionId, holds: bool },
     /// The arm of a `match` on `scrutinee` whose pattern is `pat` (`None`: the last arm), reached
     /// when none of the patterns `earlier` matched.
-    MatchArm { scrutinee: ExprId, earlier: Vec<PatId>, pat: Option<PatId> },
+    MatchArm { scrutinee: BodyExpressionId, earlier: Vec<PatternId>, pat: Option<PatternId> },
     /// An arm of `if let`, whose test is the pair of an `Option` read once.
     IfLet,
     /// An arm of a `match` with a guard: its test reads the names the pattern binds.
@@ -135,8 +135,8 @@ impl AnalogLowering<'_, '_, '_> {
     pub(super) fn terminal_name(&self, terminal: Terminal) -> String {
         let Terminal::Node(index) = terminal else { return "gnd".to_string() };
         let decl = self.state.structure.frames[0].nodes.iter().find(|(_, t)| **t == Terminal::Node(index)).map(|(d, _)| *d);
-        match decl.map(|d| self.state.design.decl_data(d)) {
-            Some(data) if matches!(data.kind, DeclKind::Port(_) | DeclKind::Signal(_)) => data.name.as_ref().map_or_else(|| format!("#{index}"), |n| n.text.clone()),
+        match decl.map(|d| self.state.design.declaration_data(d)) {
+            Some(data) if matches!(data.kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) => data.name.as_ref().map_or_else(|| format!("#{index}"), |n| n.text.clone()),
             _ => format!("#{index}"),
         }
     }

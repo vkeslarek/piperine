@@ -8,14 +8,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::msl::Span;
-use crate::pom::{BinOp, BindingOrigin, DeclId, DeclKind, ExprId, ExprKind, FileId, Resolution};
+use crate::pom::{BinOp, BindingOrigin, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, Resolution};
 
 use super::ExpressionTyping;
 use crate::types::Ty;
 
 /// The local a place is rooted in, and whether the place goes below it (a field or an element).
 struct Root {
-    local: DeclId,
+    local: DeclarationId,
     projected: bool,
 }
 
@@ -25,18 +25,18 @@ pub(super) struct Places {
     /// The spans of the closures whose body is being typed, the innermost last.
     closures: Vec<Span>,
     /// The locals some assignment of the body writes: the elaborator makes exactly these assignable.
-    assigned: BTreeSet<DeclId>,
+    assigned: BTreeSet<DeclarationId>,
     /// Each assignment of each local, in the order they were typed: what decides whether its value depends on the run (§1.4.7).
-    writes: BTreeMap<DeclId, Vec<Write>>,
+    writes: BTreeMap<DeclarationId, Vec<Write>>,
 }
 
 /// One assignment of a local.
 #[derive(Debug, Clone, Copy)]
 pub(in crate::types) struct Write {
     /// The assignment expression, `place = value` or `place op= value`.
-    pub(in crate::types) assignment: ExprId,
+    pub(in crate::types) assignment: BodyExpressionId,
     /// The value it writes.
-    pub(in crate::types) value: ExprId,
+    pub(in crate::types) value: BodyExpressionId,
     /// Whether it is written inside a closure, which may run any number of times.
     pub(in crate::types) in_closure: bool,
 }
@@ -59,19 +59,19 @@ impl Places {
     }
 
     /// Records that a body assigns `local` the value `value` at the assignment `assignment`.
-    fn record(&mut self, local: DeclId, assignment: ExprId, value: ExprId) {
+    fn record(&mut self, local: DeclarationId, assignment: BodyExpressionId, value: BodyExpressionId) {
         self.assigned.insert(local);
         let in_closure = !self.closures.is_empty();
         self.writes.entry(local).or_default().push(Write { assignment, value, in_closure });
     }
 
     /// The assignments of `local`, in the order they were typed.
-    pub(super) fn writes_of(&self, local: DeclId) -> &[Write] {
+    pub(super) fn writes_of(&self, local: DeclarationId) -> &[Write] {
         self.writes.get(&local).map_or(&[], Vec::as_slice)
     }
 
     /// The locals the checked bodies assign.
-    pub(super) fn into_assigned(self) -> BTreeSet<DeclId> {
+    pub(super) fn into_assigned(self) -> BTreeSet<DeclarationId> {
         self.assigned
     }
 }
@@ -79,7 +79,7 @@ impl Places {
 impl ExpressionTyping<'_, '_> {
     /// `place = value` or `place op= value`: the type `()` (§1.5.12). The value is typed before
     /// the place is marked assigned, so `x = x + 1` reads an unassigned `x` as the error it is.
-    pub(super) fn assignment(&mut self, expr: ExprId, op: Option<BinOp>, lhs: ExprId, rhs: ExprId) -> Option<Ty> {
+    pub(super) fn assignment(&mut self, expr: BodyExpressionId, op: Option<BinOp>, lhs: BodyExpressionId, rhs: BodyExpressionId) -> Option<Ty> {
         let file = self.file_of_expr(expr);
         let target = self.assignable(file, lhs);
         let pending = target.as_ref().is_some_and(|root| !root.projected && self.state.values.deferred.contains(&root.local) && !self.state.result.locals.contains_key(&root.local));
@@ -114,7 +114,7 @@ impl ExpressionTyping<'_, '_> {
                 if let Some(found) = found
                     && !self.generics().compatible(expr, &found, &place)
                 {
-                    let span = self.state.design.expr_node(expr).span;
+                    let span = self.state.design.expression_node(expr).span;
                     self.mismatch(file, span, &place, &found);
                 }
             }
@@ -131,7 +131,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// The type of the place `lhs` without reading it: a local's recorded type, or, below a local,
     /// the type of the whole expression.
-    fn place_type(&mut self, lhs: ExprId, target: Option<&Root>) -> Option<Ty> {
+    fn place_type(&mut self, lhs: BodyExpressionId, target: Option<&Root>) -> Option<Ty> {
         match target {
             Some(Root { local, projected: false }) => self.state.result.locals.get(local).cloned(),
             Some(_) => self.infer(lhs),
@@ -141,28 +141,28 @@ impl ExpressionTyping<'_, '_> {
 
     /// The local `lhs` is rooted in, when `lhs` is a place that may be assigned; otherwise
     /// `E0183` naming the target, and `None`.
-    fn assignable(&mut self, file: FileId, lhs: ExprId) -> Option<Root> {
-        let span = self.state.design.expr_node(lhs).span;
+    fn assignable(&mut self, file: FileId, lhs: BodyExpressionId) -> Option<Root> {
+        let span = self.state.design.expression_node(lhs).span;
         let Some((decl, projected)) = self.place_root(lhs) else {
             self.not_a_place(file, span, "the left side of an assignment is not a place".to_string());
             return None;
         };
-        let data = self.state.design.decl_data(decl).clone();
+        let data = self.state.design.declaration_data(decl).clone();
         let name = data.name.as_ref().map_or("", |n| n.text.as_str()).to_string();
         let why = match &data.kind {
-            DeclKind::Binding(binding) => match binding.origin {
+            DeclarationKind::Binding(binding) => match binding.origin {
                 BindingOrigin::Local | BindingOrigin::MatchArm | BindingOrigin::For | BindingOrigin::IfLet if self.state.values.places.is_captured(data.span, span) => "a name a closure captures",
                 BindingOrigin::Local | BindingOrigin::MatchArm | BindingOrigin::For | BindingOrigin::IfLet => return Some(Root { local: decl, projected }),
                 BindingOrigin::ClosureParam => "a closure parameter",
                 BindingOrigin::BodyLet => "a body `let`",
-                BindingOrigin::GenFor => "a generation `for` binding",
+                BindingOrigin::GenerationFor => "a generation `for` binding",
             },
-            DeclKind::FnParam(_) if name == "self" => "`self`, a copy of the receiver",
-            DeclKind::FnParam(_) => "a function parameter",
-            DeclKind::Param(_) => "a param",
-            DeclKind::Port(_) if !self.state.result.carriers.contains_key(&decl) => "a port",
-            DeclKind::Port(_) | DeclKind::Signal(_) => "a carrier",
-            DeclKind::Const(_) => "a `const`",
+            DeclarationKind::FnParam(_) if name == "self" => "`self`, a copy of the receiver",
+            DeclarationKind::FnParam(_) => "a function parameter",
+            DeclarationKind::Param(_) => "a param",
+            DeclarationKind::Port(_) if !self.state.result.carriers.contains_key(&decl) => "a port",
+            DeclarationKind::Port(_) | DeclarationKind::Signal(_) => "a carrier",
+            DeclarationKind::Const(_) => "a `const`",
             _ => "not a place",
         };
         self.not_a_place(file, span, format!("cannot assign to `{name}`: it is {why}, and only a local that a `let` or a pattern binds is a place (§1.5.12)"));
@@ -170,12 +170,12 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The local a place expression is rooted in: through parentheses, fields and indexes to a name.
-    fn place_root(&self, expr: ExprId) -> Option<(DeclId, bool)> {
-        match &self.state.design.expr_node(expr).kind {
-            ExprKind::Paren(inner) => self.place_root(*inner),
-            ExprKind::Field { expr, .. } | ExprKind::Index { expr, .. } => self.place_root(*expr).map(|(local, _)| (local, true)),
-            ExprKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.res) {
-                Some(Resolution::Decl(decl)) => Some((decl, false)),
+    fn place_root(&self, expr: BodyExpressionId) -> Option<(DeclarationId, bool)> {
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Parenthesized(inner) => self.place_root(*inner),
+            BodyExpressionKind::Field { expression: expr, .. } | BodyExpressionKind::Index { expression: expr, .. } => self.place_root(*expr).map(|(local, _)| (local, true)),
+            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
+                Some(Resolution::Declaration(decl)) => Some((decl, false)),
                 _ => None,
             },
             _ => None,
@@ -188,11 +188,11 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// `E0183` for a read of a local declared without a value before it is assigned (§1.7.5).
-    pub(super) fn read_before_assignment(&mut self, file: FileId, span: Span, local: DeclId) -> bool {
+    pub(super) fn read_before_assignment(&mut self, file: FileId, span: Span, local: DeclarationId) -> bool {
         if !self.state.values.deferred.contains(&local) || self.state.values.flow.assigned.definitely(local) {
             return false;
         }
-        let name = self.state.design.decl_data(local).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
+        let name = self.state.design.declaration_data(local).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
         self.coded(file, "E0183", span, format!("`{name}` is read before it is assigned on every path (§1.7.5)"), "read before assignment");
         true
     }

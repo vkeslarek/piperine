@@ -5,7 +5,7 @@
 use super::StructureLowering;
 use piperine_ir::{AggregateData, TypeConstant, IrReal};
 
-use crate::pom::{DeclId, DeclKind};
+use crate::pom::{DeclarationId, DeclarationKind};
 use crate::types::Ty;
 
 /// The integer literals of the language a text may be (Appendix A): the one reading both the elaborator and the host share.
@@ -41,9 +41,9 @@ impl LiteralText {
 
 impl StructureLowering<'_, '_, '_> {
     /// The constant the text `text` is for the param `param`, read by the param's type; the reason it is none otherwise.
-    pub(super) fn constant_of_text(&mut self, param: DeclId, text: &str) -> Result<TypeConstant, String> {
-        let DeclKind::Param(declared) = &self.state.design.decl_data(param).kind else { return Err("it is no param".to_string()) };
-        let ty = self.typed_written(declared.ty).ok_or_else(|| "its type has no text".to_string())?;
+    pub(super) fn constant_of_text(&mut self, param: DeclarationId, text: &str) -> Result<TypeConstant, String> {
+        let DeclarationKind::Param(declared) = &self.state.design.declaration_data(param).kind else { return Err("it is no param".to_string()) };
+        let ty = self.typed_written(declared.value_type).ok_or_else(|| "its type has no text".to_string())?;
         self.constant_as(&ty, text.trim())
     }
 
@@ -107,18 +107,18 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The unit variant of the enum `decl` the text names, bare or as `Enum::Variant`; the variants listed when it names none.
-    fn variant_constant(&mut self, ty: &Ty, decl: DeclId, text: &str) -> Result<TypeConstant, String> {
+    fn variant_constant(&mut self, ty: &Ty, decl: DeclarationId, text: &str) -> Result<TypeConstant, String> {
         let variants: Vec<(String, bool)> = self
             .state.design
-            .decl_data(decl)
+            .declaration_data(decl)
             .children
             .iter()
-            .filter_map(|child| match &self.state.design.decl_data(*child).kind {
-                DeclKind::Variant(variant) => Some((self.state.design.decl_data(*child).name.as_ref().map_or_else(String::new, |name| name.text.clone()), variant.form == crate::pom::FieldsForm::Unit)),
+            .filter_map(|child| match &self.state.design.declaration_data(*child).kind {
+                DeclarationKind::Variant(variant) => Some((self.state.design.declaration_data(*child).name.as_ref().map_or_else(String::new, |name| name.text.clone()), variant.form == crate::pom::FieldsForm::Unit)),
                 _ => None,
             })
             .collect();
-        let enum_name = self.state.design.decl_data(decl).name.as_ref().map_or("", |name| name.text.as_str()).to_string();
+        let enum_name = self.state.design.declaration_data(decl).name.as_ref().map_or("", |name| name.text.as_str()).to_string();
         let wanted = text.strip_prefix(&format!("{enum_name}::")).unwrap_or(text);
         match variants.iter().position(|(name, unit)| name == wanted && *unit) {
             Some(position) => {

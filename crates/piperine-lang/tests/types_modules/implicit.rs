@@ -3,7 +3,7 @@
 //! its module does not declare is `E0320` whatever the name.
 
 
-use piperine_lang::pom::{DeclKind, Design, DesignDiagnostic, Reflect};
+use piperine_lang::pom::{DeclarationKind, Design, DesignDiagnostic, Reflect};
 use piperine_lang::types::{Ty, Types};
 use piperine_lang_fixtures::pom::PomSource;
 
@@ -24,7 +24,7 @@ impl RunSettingSource {
     fn local(items: &str, name: &str) -> Ty {
         let design = Self::design(items);
         let types = Types::check(&design, "Top").unwrap_or_else(|d| panic!("expected a clean check: {:?}\n{items}", Self::messages(&d)));
-        let decl = design.decls().into_iter().find(|d| d.name() == Some(name) && matches!(d.kind(), DeclKind::Binding(_))).unwrap_or_else(|| panic!("no binding `{name}`")).id();
+        let decl = design.declarations().into_iter().find(|d| d.name() == Some(name) && matches!(d.kind(), DeclarationKind::Binding(_))).unwrap_or_else(|| panic!("no binding `{name}`")).id();
         types.local(decl).unwrap_or_else(|| panic!("no type for `{name}`")).clone()
     }
 
@@ -71,7 +71,7 @@ impl StandardRunSettingSource {
         let design = Design::builder().source("top.msl", &format!("{HEAD}{items}")).build();
         assert!(design.diagnostics().is_empty(), "{:?}", PomSource::codes(&design));
         let types = Types::check(&design, "Top").unwrap_or_else(|d| panic!("expected a clean check: {:?}\n{items}", RunSettingSource::messages(&d)));
-        let decl = design.decls().into_iter().find(|d| d.name() == Some(name) && matches!(d.kind(), DeclKind::Binding(_))).unwrap_or_else(|| panic!("no binding `{name}`")).id();
+        let decl = design.declarations().into_iter().find(|d| d.name() == Some(name) && matches!(d.kind(), DeclarationKind::Binding(_))).unwrap_or_else(|| panic!("no binding `{name}`")).id();
         types.local(decl).unwrap_or_else(|| panic!("no type for `{name}`")).clone()
     }
 

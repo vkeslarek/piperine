@@ -8,7 +8,7 @@
 
 use crate::refusal::forms::ValueForm;
 use crate::msl::Span;
-use crate::pom::{Arg, DeclId, ExprId, FileId, GenericArgNode, GenericArgsNode, LanguageItem, PathId};
+use crate::pom::{BodyArgument, DeclarationId, BodyExpressionId, FileId, GenericArgumentNode, GenericArgumentsNode, LanguageItem, PathId};
 
 use super::ExpressionTyping;
 use crate::types::{Method, Ty};
@@ -17,7 +17,7 @@ impl ExpressionTyping<'_, '_> {
     /// The range expression `lo..hi` with some bounds missing: both bounds one integer or float
     /// type (§1.5.11); it is iterable (H.6 rule 3) when both bounds are there and the type is an
     /// integer. `..` has no type to give the elements and is outside the subset.
-    pub(super) fn range_expr(&mut self, file: FileId, span: Span, lo: Option<ExprId>, hi: Option<ExprId>) -> Option<Ty> {
+    pub(super) fn range_expr(&mut self, file: FileId, span: Span, lo: Option<BodyExpressionId>, hi: Option<BodyExpressionId>) -> Option<Ty> {
         let (first, second) = match (lo, hi) {
             (Some(lo), Some(hi)) => self.literal_last(lo, hi),
             (Some(only), None) | (None, Some(only)) => (only, only),
@@ -28,7 +28,7 @@ impl ExpressionTyping<'_, '_> {
         };
         let element = self.infer(first)?;
         if !(element.is_integer() || element == Ty::F64) {
-            let span = self.state.design.expr_node(first).span;
+            let span = self.state.design.expression_node(first).span;
             self.checker.mismatch_text(file, span, "an integer or a float type", &element.name(self.checker.state.design));
             return None;
         }
@@ -43,7 +43,7 @@ impl ExpressionTyping<'_, '_> {
     /// over `T`, a range iterable over an integer and an iterator not known to be reversible; in a model, refused with the form of the
     /// written type: a range or an iterator lives where it is used or bound by a `let`, and naming its type gives it no
     /// other position, so the type is written by `std` alone.
-    pub(in crate::types) fn sequence_type(&mut self, item: LanguageItem, path: PathId, owner: DeclId, file: FileId, span: Span) -> Option<Ty> {
+    pub(in crate::types) fn sequence_type(&mut self, item: LanguageItem, path: PathId, owner: DeclarationId, file: FileId, span: Span) -> Option<Ty> {
         if !self.state.design.is_declared_in_std(owner) {
             let rule = if item == LanguageItem::Range { ValueForm::RangeTypeWrittenInModel } else { ValueForm::IteratorTypeWrittenInModel };
             self.refuse(file, span, rule);
@@ -51,8 +51,8 @@ impl ExpressionTyping<'_, '_> {
         }
         let segment = self.state.design.path_node(path).segments.last().cloned();
         let written = segment.as_ref().map_or_else(String::new, |segment| segment.name.text.clone());
-        let element = match segment.and_then(|segment| segment.args) {
-            Some(GenericArgsNode::Angle { ref args, .. }) if let [GenericArgNode::Type(element)] = args.as_slice() => self.lower_type(*element)?,
+        let element = match segment.and_then(|segment| segment.arguments) {
+            Some(GenericArgumentsNode::Angle { ref arguments, .. }) if let [GenericArgumentNode::Type(element)] = arguments.as_slice() => self.lower_type(*element)?,
             _ => {
                 self.refuse_with(file, span, ValueForm::Type, [written]);
                 return None;
@@ -76,7 +76,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// The element type a `for` binds over `iter`: an array gives its elements by value, a range
     /// and an iterator their elements (§1.8.9). Anything else is `E0180`.
-    pub(in crate::types) fn iteration_element(&mut self, iter: ExprId) -> Option<Ty> {
+    pub(in crate::types) fn iteration_element(&mut self, iter: BodyExpressionId) -> Option<Ty> {
         let found = self.infer(iter)?;
         match &found {
             Ty::Array(element, _) => Some((**element).clone()),
@@ -84,7 +84,7 @@ impl ExpressionTyping<'_, '_> {
                 Some((element, _)) => Some(element.clone()),
                 None => {
                     let file = self.file_of_expr(iter);
-                    let span = self.state.design.expr_node(iter).span;
+                    let span = self.state.design.expression_node(iter).span;
                     self.checker.mismatch_text(file, span, "an array, an integer range or an iterator", &found.name(self.checker.state.design));
                     None
                 }
@@ -96,9 +96,9 @@ impl ExpressionTyping<'_, '_> {
     /// integer or a float; `fold`, whose accumulator is an integer literal's of the element's type; and `zip`, whose argument
     /// is an iterator or an integer range and whose result is reversible when both are. The other rows are typed from their
     /// declarations (`intrinsic_method_call`).
-    pub(super) fn sequence_row(&mut self, expr: ExprId, row: Method, recv: &Ty, args: &[Arg]) -> Option<Ty> {
+    pub(super) fn sequence_row(&mut self, expr: BodyExpressionId, row: Method, recv: &Ty, args: &[BodyArgument]) -> Option<Ty> {
         let file = self.file_of_expr(expr);
-        let span = self.state.design.expr_node(expr).span;
+        let span = self.state.design.expression_node(expr).span;
         let (element, reversible) = Self::sequence_of(recv)?;
         let (element, reversible) = (element.clone(), reversible);
         let result = match row {
@@ -121,9 +121,9 @@ impl ExpressionTyping<'_, '_> {
     /// `it.fold(init, f)` (H.7): `f` takes the accumulator and the element and gives the accumulator, a closure, a function's
     /// name or a closure variable as the `Fn` bound of its declaration admits. An integer literal `init` over an integer element
     /// has the element's type, which the inference of a generic method (`A` from `init`) cannot give: a literal is `i32` there.
-    fn fold(&mut self, expr: ExprId, element: &Ty, args: &[Arg]) -> Option<Ty> {
+    fn fold(&mut self, expr: BodyExpressionId, element: &Ty, args: &[BodyArgument]) -> Option<Ty> {
         let file = self.file_of_expr(expr);
-        let span = self.state.design.expr_node(expr).span;
+        let span = self.state.design.expression_node(expr).span;
         let [init, function] = args else {
             self.arity_mismatch(file, span, 2, args);
             return None;
@@ -139,16 +139,16 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// `it.expressions().zip(other)` (H.7): `other` is an iterator; the pairs end when either does.
-    fn zip(&mut self, expr: ExprId, element: &Ty, reversible: bool, args: &[Arg]) -> Option<Ty> {
+    fn zip(&mut self, expr: BodyExpressionId, element: &Ty, reversible: bool, args: &[BodyArgument]) -> Option<Ty> {
         let file = self.file_of_expr(expr);
-        let span = self.state.design.expr_node(expr).span;
+        let span = self.state.design.expression_node(expr).span;
         let [other] = args else {
             self.arity_mismatch(file, span, 1, args);
             return None;
         };
         let found = self.infer(other.value)?;
         let Some((second, second_reversible)) = Self::sequence_of(&found) else {
-            let span = self.state.design.expr_node(other.value).span;
+            let span = self.state.design.expression_node(other.value).span;
             self.checker.mismatch_text(file, span, "an iterator", &found.name(self.checker.state.design));
             return None;
         };

@@ -5,7 +5,7 @@
 //! standard library, the buck's own enums read as written.
 
 
-use piperine_lang::pom::{DeclId, DeclKind, Design, ExprId, ExprKind, Reflect};
+use piperine_lang::pom::{DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, Reflect};
 use piperine_lang::types::{Builtin, Method, Ty, Types};
 use piperine_lang_fixtures::buck::BuckSource;
 use piperine_lang_fixtures::checked::CheckedSource;
@@ -15,15 +15,15 @@ struct CarrierLookup;
 
 impl CarrierLookup {
     /// The declaration named `name` of one of the `kinds` (`port`, `signal`, `binding`).
-    fn decl(design: &Design, name: &str, kind: &str) -> DeclId {
+    fn decl(design: &Design, name: &str, kind: &str) -> DeclarationId {
         design
-            .decls()
+            .declarations()
             .into_iter()
             .find(|d| {
                 d.name() == Some(name)
                     && match (d.kind(), kind) {
-                        (DeclKind::Port(_), "port") | (DeclKind::Signal(_), "signal") | (DeclKind::Binding(_), "binding") | (DeclKind::Nature(_), "nature") => true,
-                        (DeclKind::Enum(_), "enum") => true,
+                        (DeclarationKind::Port(_), "port") | (DeclarationKind::Signal(_), "signal") | (DeclarationKind::Binding(_), "binding") | (DeclarationKind::Nature(_), "nature") => true,
+                        (DeclarationKind::Enum(_), "enum") => true,
                         _ => false,
                     }
             })
@@ -32,8 +32,8 @@ impl CarrierLookup {
     }
 
     /// Every method call named `name` of the reachable set, in source order.
-    fn method_calls(design: &Design, types: &Types, name: &str) -> Vec<ExprId> {
-        (0..design.expr_count()).map(|i| ExprId(i as u32)).filter(|e| types.ty(*e).is_some() && matches!(&design.expr_node(*e).kind, ExprKind::MethodCall { method, .. } if method.text == name)).collect()
+    fn method_calls(design: &Design, types: &Types, name: &str) -> Vec<BodyExpressionId> {
+        (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| types.ty(*e).is_some() && matches!(&design.expression_node(*e).kind, BodyExpressionKind::MethodCall { method, .. } if method.text == name)).collect()
     }
 }
 
@@ -144,7 +144,7 @@ fn a_carrier_read_has_its_value_type() {
     let got: Vec<Option<&Ty>> = ["next", "via_fn", "flag"].iter().map(|n| types.local(CarrierLookup::decl(&design, n, "binding"))).collect();
     assert_eq!(got, [Some(&Ty::UInt(9)), Some(&Ty::UInt(9)), Some(&Ty::Bool)]);
     // The read of the carrier itself.
-    let counts: Vec<_> = (0..design.expr_count()).map(|i| ExprId(i as u32)).filter(|e| types.ty(*e).is_some() && matches!(&design.expr_node(*e).kind, ExprKind::Path(_)) && src[design.expr_node(*e).span.range()] == *"count").collect();
+    let counts: Vec<_> = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| types.ty(*e).is_some() && matches!(&design.expression_node(*e).kind, BodyExpressionKind::Path(_)) && src[design.expression_node(*e).span.range()] == *"count").collect();
     assert!(counts.len() >= 2 && counts.iter().all(|e| types.ty(*e) == Some(&Ty::UInt(9))), "{counts:?}");
 }
 

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use super::super::ids::{DeclId, FileId, PatId, PathId};
+use super::super::ids::{DeclarationId, FileId, PatternId, PathId};
 use super::super::resolution::Resolution;
 use crate::msl::Diagnostic;
 
@@ -13,7 +13,7 @@ pub(super) struct Output {
     pub segments: Vec<(PathId, usize, Resolution)>,
     pub diagnostics: Vec<(FileId, Diagnostic)>,
     /// `(behavior block, module)`.
-    pub links: BTreeMap<DeclId, DeclId>,
+    pub links: BTreeMap<DeclarationId, DeclarationId>,
     /// Identifier patterns that name a constant, a unit variant or a unit struct.
-    pub pats: Vec<(PatId, Resolution)>,
+    pub patterns: Vec<(PatternId, Resolution)>,
 }

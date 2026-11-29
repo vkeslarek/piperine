@@ -12,7 +12,7 @@ use super::carrier_arrays::ArrayShape;
 use crate::elab::elaborator::Scope;
 use crate::refusal::forms::DigitalForm;
 use crate::msl::Diagnostic;
-use crate::pom::{ExprId, ExprKind, Resolution};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, Resolution};
 
 /// One element of an array carrier a source form names, lowered.
 #[derive(Clone, Copy, Debug)]
@@ -68,11 +68,11 @@ pub(in crate::elab) enum Lookup {
 impl DigitalLowering<'_, '_, '_> {
     /// The element `expr` names when it is `x[i]` (or `g[r][c]`) of an array of carriers of this module, or the handle
     /// bound to one.
-    pub(in crate::elab) fn element_lookup(&mut self, scope: &mut Scope, expr: ExprId) -> Lookup {
+    pub(in crate::elab) fn element_lookup(&mut self, scope: &mut Scope, expr: BodyExpressionId) -> Lookup {
         let mut at = self.peel_parens(expr);
         let mut indexes = Vec::new();
-        while let ExprKind::Index { expr: inner, index } = self.state.design.expr_node(at).kind.clone() {
-            if matches!(self.state.design.expr_node(index).kind, ExprKind::Range { .. }) {
+        while let BodyExpressionKind::Index { expression: inner, index } = self.state.design.expression_node(at).kind.clone() {
+            if matches!(self.state.design.expression_node(index).kind, BodyExpressionKind::Range { .. }) {
                 return Lookup::No;
             }
             indexes.push(index);
@@ -84,9 +84,9 @@ impl DigitalLowering<'_, '_, '_> {
         let bundled = self.structure().bundle_leaf(scope, at);
         // a handle bound to an element is that element
         if indexes.is_empty() && generated.is_empty() && bundled.as_ref().is_none_or(|place| place.elements.is_empty()) {
-            let bound = match &self.state.design.expr_node(at).kind {
-                ExprKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.res) {
-                    Some(Resolution::Decl(decl)) => scope.digital.handles.get(&decl).copied(),
+            let bound = match &self.state.design.expression_node(at).kind {
+                BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
+                    Some(Resolution::Declaration(decl)) => scope.digital.handles.get(&decl).copied(),
                     _ => None,
                 },
                 _ => None,
@@ -100,16 +100,16 @@ impl DigitalLowering<'_, '_, '_> {
         let decl = match bundled {
             Some(place) => {
                 indexes.splice(0..0, place.elements);
-                place.decl
+                place.declaration
             }
             None => {
-                let ExprKind::Path(path) = self.state.design.expr_node(at).kind.clone() else { return Lookup::No };
-                let Some(Resolution::Decl(decl)) = self.state.design.path_node(path).segments.last().map(|s| s.res) else { return Lookup::No };
+                let BodyExpressionKind::Path(path) = self.state.design.expression_node(at).kind.clone() else { return Lookup::No };
+                let Some(Resolution::Declaration(decl)) = self.state.design.path_node(path).segments.last().map(|s| s.resolution) else { return Lookup::No };
                 decl
             }
         };
         let Some(array) = self.state.consts.typed_carrier_array(decl) else { return Lookup::No };
-        let span = self.state.design.expr_node(expr).span;
+        let span = self.state.design.expression_node(expr).span;
         if !indexes.is_empty() && self.state.structure.frames.get(scope.values.frame).is_some_and(|f| f.empty_arrays.contains(&decl)) {
             self.element_of_empty_array(scope.values.file, span);
             return Lookup::Failed;
@@ -132,9 +132,9 @@ impl DigitalLowering<'_, '_, '_> {
     /// The levels of the carrier `root` names that the generation `for`s around the code being lowered fix: the ordinals of
     /// the iterations of the loops that declare it and that `scope` is inside, outermost first (§8.2.23). Empty for a
     /// carrier declared outside generation, or for code outside its loops.
-    pub(in crate::elab) fn generated_carrier_levels(&self, scope: &Scope, root: ExprId) -> Vec<u64> {
-        let ExprKind::Path(path) = &self.state.design.expr_node(root).kind else { return Vec::new() };
-        let Some(Resolution::Decl(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.res) else { return Vec::new() };
+    pub(in crate::elab) fn generated_carrier_levels(&self, scope: &Scope, root: BodyExpressionId) -> Vec<u64> {
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(root).kind else { return Vec::new() };
+        let Some(Resolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { return Vec::new() };
         if self.state.structure.generated.of(decl).is_none() || !self.state.structure.frames[scope.values.frame].carriers.contains_key(&decl) {
             return Vec::new();
         }
@@ -144,7 +144,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// The flat element of the array carrier `carrier` named by `(fixed, indexes)`, one per level: the levels generation
     /// fixes, then the written indexes. The index expression and the element when every index folds. `None` after a
     /// diagnostic (`E0104` for a constant past the end).
-    pub(super) fn flat_element(&mut self, scope: &mut Scope, carrier: u32, shape: &ArrayShape, (fixed, indexes): (&[u64], &[ExprId]), span: crate::msl::Span) -> Option<ElementRef> {
+    pub(super) fn flat_element(&mut self, scope: &mut Scope, carrier: u32, shape: &ArrayShape, (fixed, indexes): (&[u64], &[BodyExpressionId]), span: crate::msl::Span) -> Option<ElementRef> {
         let origin = self.state.locator.origin(scope.values.file, span);
         let mut lowered = Vec::with_capacity(fixed.len() + indexes.len());
         for ordinal in fixed {
@@ -286,10 +286,10 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The element of an event head's receiver, folded: the mismatch of a constant expected naming the index when it
     /// does not fold (QC4, `E0188`, the code of a non-constant where a constant is required).
-    pub(super) fn folded_element(&mut self, scope: &Scope, recv: ExprId, element: ElementRef) -> Option<u64> {
+    pub(super) fn folded_element(&mut self, scope: &Scope, recv: BodyExpressionId, element: ElementRef) -> Option<u64> {
         if element.constant.is_none() {
             let written = self.receiver_as_written(scope, recv);
-            let span = self.state.design.expr_node(written).span;
+            let span = self.state.design.expression_node(written).span;
             self.not_folded(scope, span, "the element of an event head");
         }
         element.constant
@@ -297,10 +297,10 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// `recv`, or the expression the caller wrote for it when it is a handle bound by an inlined call (`self` of a method of
     /// `std`): the one whose source text a diagnostic can quote.
-    fn receiver_as_written(&self, scope: &Scope, recv: ExprId) -> ExprId {
+    fn receiver_as_written(&self, scope: &Scope, recv: BodyExpressionId) -> BodyExpressionId {
         let peeled = self.peel_parens(recv);
-        let ExprKind::Path(path) = &self.state.design.expr_node(peeled).kind else { return recv };
-        let Some(Resolution::Decl(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.res) else { return recv };
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(peeled).kind else { return recv };
+        let Some(Resolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { return recv };
         match scope.digital.handles.get(&decl) {
             Some(bound) if *bound != peeled => self.receiver_as_written(scope, *bound),
             _ => recv,
@@ -322,14 +322,14 @@ impl DigitalLowering<'_, '_, '_> {
     /// The run of flat elements the first `indexes.len()` levels of an array of `shape` name, `(first, length)`: each index
     /// folded over the frame's constants and the loop variables of `scope` (§8.2.23). `None` after a diagnostic: an index
     /// that does not fold is `E0188` naming it (QC4), one past the end `E0104` (§1 rule 11).
-    pub(in crate::elab) fn element_run(&mut self, scope: &Scope, shape: &ArrayShape, indexes: &[ExprId]) -> Option<(u64, u64)> {
+    pub(in crate::elab) fn element_run(&mut self, scope: &Scope, shape: &ArrayShape, indexes: &[BodyExpressionId]) -> Option<(u64, u64)> {
         if indexes.len() > shape.dims.len() {
             return None;
         }
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         let mut flat = 0u64;
         for (index, length) in indexes.iter().zip(&shape.dims) {
-            let span = self.state.design.expr_node(*index).span;
+            let span = self.state.design.expression_node(*index).span;
             let folded = match self.state.consts.value(*index, &bindings) {
                 Ok(piperine_ir::TypeConstant::Integer(at)) => u64::try_from(at).ok(),
                 _ => None,
@@ -353,26 +353,26 @@ impl DigitalLowering<'_, '_, '_> {
     /// array, of a sub-array `g[r]` of a nested one, or of one element (`length` 1, `whole` false). `Some(None)` when `arg`
     /// names no array of nodes; `None` after a diagnostic: an index that does not fold after unrolling (QC4, `E0188`
     /// naming it), or a constant past the end (`E0104`).
-    fn node_run(&mut self, scope: &Scope, arg: ExprId) -> Option<Option<(u32, u64, bool)>> {
+    fn node_run(&mut self, scope: &Scope, arg: BodyExpressionId) -> Option<Option<(u32, u64, bool)>> {
         let mut at = self.peel_parens(arg);
         let mut indexes = Vec::new();
-        while let ExprKind::Index { expr: inner, index } = self.state.design.expr_node(at).kind.clone() {
+        while let BodyExpressionKind::Index { expression: inner, index } = self.state.design.expression_node(at).kind.clone() {
             indexes.push(index);
             at = self.peel_parens(inner);
         }
         indexes.reverse();
         // a name of this module, a field of a bundle of it (at the element of an array of bundles it names, in front of the written
         // indexes: `d[k].p` is the element `k` of the leaf `d.p`), or a `pub` array of nodes of a placed child (`c.tap[k]`)
-        let (frame, decl) = match self.state.design.expr_node(at).kind.clone() {
-            ExprKind::Path(path) => {
-                let Some(Resolution::Decl(decl)) = self.state.design.path_node(path).segments.last().map(|s| s.res) else { return Some(None) };
+        let (frame, decl) = match self.state.design.expression_node(at).kind.clone() {
+            BodyExpressionKind::Path(path) => {
+                let Some(Resolution::Declaration(decl)) = self.state.design.path_node(path).segments.last().map(|s| s.resolution) else { return Some(None) };
                 (scope.values.frame, decl)
             }
-            ExprKind::Field { .. } if let Some(place) = self.structure().bundle_leaf(scope, at) => {
+            BodyExpressionKind::Field { .. } if let Some(place) = self.structure().bundle_leaf(scope, at) => {
                 indexes.splice(0..0, place.elements);
-                (scope.values.frame, place.decl)
+                (scope.values.frame, place.declaration)
             }
-            ExprKind::Field { .. } => {
+            BodyExpressionKind::Field { .. } => {
                 let (frame, item) = self.structure().reached_item(scope, at)?;
                 if !self.structure().reach_node_array(frame, item) {
                     return Some(None);
@@ -384,13 +384,13 @@ impl DigitalLowering<'_, '_, '_> {
         let Some(shape) = self.state.structure.frames.get(frame).and_then(|f| f.node_shapes.get(&decl)).cloned() else {
             // a node of an arm that was not elaborated (§8.2.24)
             if self.state.structure.generated.of(decl).is_some_and(Vec::is_empty) {
-                let span = self.state.design.expr_node(arg).span;
+                let span = self.state.design.expression_node(arg).span;
                 self.elaboration.structure().refer_outside_generation(scope.values.file, span, decl, None);
                 return None;
             }
             return Some(None);
         };
-        let span = self.state.design.expr_node(arg).span;
+        let span = self.state.design.expression_node(arg).span;
         let Some(piperine_ir::Terminal::Node(first)) = self.structure().frame_node(frame, decl) else { return Some(None) };
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         // inside the generation `for`s that declare the array, the name is the iteration's element (§8.2.23)
@@ -411,7 +411,7 @@ impl DigitalLowering<'_, '_, '_> {
                 _ => None,
             };
             let Some(at) = folded else {
-                self.not_folded(scope, self.state.design.expr_node(*index).span, "the index of an array of nodes");
+                self.not_folded(scope, self.state.design.expression_node(*index).span, "the index of an array of nodes");
                 return None;
             };
             if at >= *length {
@@ -432,11 +432,11 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The node `bl[k]` of an array of nodes names (`g[r][c]` of a nested one): its terminal. `Some(None)` when `arg` is no
     /// element of an array of nodes; `None` after a diagnostic (`node_run`).
-    pub(in crate::elab) fn node_element(&mut self, scope: &Scope, arg: ExprId) -> Option<Option<piperine_ir::Terminal>> {
+    pub(in crate::elab) fn node_element(&mut self, scope: &Scope, arg: BodyExpressionId) -> Option<Option<piperine_ir::Terminal>> {
         match self.node_run(scope, arg)? {
             Some((first, _, true)) => Some(Some(piperine_ir::Terminal::Node(first))),
             Some(_) => {
-                self.elaboration.refuse(scope.values.file, self.state.design.expr_node(arg).span, DigitalForm::ArrayOfNodesOrPartOfNested);
+                self.elaboration.refuse(scope.values.file, self.state.design.expression_node(arg).span, DigitalForm::ArrayOfNodesOrPartOfNested);
                 None
             }
             None => Some(None),
@@ -445,11 +445,11 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The terminals an argument at an array port of nodes gives the child: the nodes of the whole array or of a
     /// sub-array, one terminal each. `None` after a diagnostic.
-    pub(in crate::elab) fn node_array_terminals(&mut self, scope: &Scope, arg: ExprId) -> Option<Vec<piperine_ir::Terminal>> {
+    pub(in crate::elab) fn node_array_terminals(&mut self, scope: &Scope, arg: BodyExpressionId) -> Option<Vec<piperine_ir::Terminal>> {
         match self.node_run(scope, arg)? {
             Some((first, length, false)) => Some((0..length as u32).map(|k| piperine_ir::Terminal::Node(first + k)).collect()),
             _ => {
-                self.elaboration.refuse(scope.values.file, self.state.design.expr_node(arg).span, DigitalForm::ArgumentAtArrayPortOfNodesThat);
+                self.elaboration.refuse(scope.values.file, self.state.design.expression_node(arg).span, DigitalForm::ArgumentAtArrayPortOfNodesThat);
                 None
             }
         }
@@ -461,10 +461,10 @@ impl DigitalLowering<'_, '_, '_> {
     /// the child's port is given: one element (`length` `None`) or the run of a sub-array. The outer `None` when `arg`
     /// is no part of an array of carriers; `Some(None)` after a diagnostic (an index that does not fold is `E0188`
     /// naming it, a constant past the end `E0104`).
-    pub(in crate::elab) fn carrier_window(&mut self, scope: &Scope, arg: ExprId) -> Option<Option<(u32, Option<piperine_ir::CarrierWindow>)>> {
+    pub(in crate::elab) fn carrier_window(&mut self, scope: &Scope, arg: BodyExpressionId) -> Option<Option<(u32, Option<piperine_ir::CarrierWindow>)>> {
         let mut at = self.peel_parens(arg);
         let mut indexes = Vec::new();
-        while let ExprKind::Index { expr: inner, index } = self.state.design.expr_node(at).kind.clone() {
+        while let BodyExpressionKind::Index { expression: inner, index } = self.state.design.expression_node(at).kind.clone() {
             indexes.push(index);
             at = self.peel_parens(inner);
         }
@@ -473,16 +473,16 @@ impl DigitalLowering<'_, '_, '_> {
         let decl = match self.structure().bundle_leaf(scope, at) {
             Some(place) => {
                 indexes.splice(0..0, place.elements);
-                place.decl
+                place.declaration
             }
             None => {
-                let ExprKind::Path(path) = self.state.design.expr_node(at).kind.clone() else { return None };
-                let Some(Resolution::Decl(decl)) = self.state.design.path_node(path).segments.last().map(|s| s.res) else { return None };
+                let BodyExpressionKind::Path(path) = self.state.design.expression_node(at).kind.clone() else { return None };
+                let Some(Resolution::Declaration(decl)) = self.state.design.path_node(path).segments.last().map(|s| s.resolution) else { return None };
                 decl
             }
         };
         let array = self.state.consts.typed_carrier_array(decl)?;
-        let span = self.state.design.expr_node(arg).span;
+        let span = self.state.design.expression_node(arg).span;
         if !indexes.is_empty() && self.state.structure.frames.get(scope.values.frame).is_some_and(|f| f.empty_arrays.contains(&decl)) {
             self.element_of_empty_array(scope.values.file, span);
             return Some(None);

@@ -3,7 +3,7 @@
 //! by a callee's definition (AS-08) and `inst.name` (AS-11). Every source is a few lines checked
 //! over the embedded standard library; every expectation is the rule cited at its assertion.
 
-use piperine_lang::pom::{Design, ExprId};
+use piperine_lang::pom::{Design, BodyExpressionId};
 use piperine_lang::types::{Ty, Types};
 use piperine_lang_fixtures::checked::CheckedSource;
 
@@ -22,7 +22,7 @@ fn feedback_through_an_unknown_of_a_module_is_accepted() {
         let src = format!("{TWICE}{INTEG}module Top() {{ {body} }}");
         let design = CheckedSource::standard_design_of(&src);
         let types = Types::check(&design, "Top").unwrap_or_else(|d| panic!("{body}: {:?}", d.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>()));
-        let reads: Vec<ExprId> = (0..design.expr_count()).map(|i| ExprId(i as u32)).filter(|e| types.ty(*e).is_some() && src[design.expr_node(*e).span.range()] == *"y").collect();
+        let reads: Vec<BodyExpressionId> = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| types.ty(*e).is_some() && src[design.expression_node(*e).span.range()] == *"y").collect();
         assert!(!reads.is_empty() && reads.iter().all(|e| types.ty(*e) == Some(&Ty::F64)), "{body}: `y` reads as the declared result type f64");
     }
 }
@@ -94,7 +94,7 @@ fn inst_name_types_as_the_pub_item() {
     let src = format!("{CELL}module Top(a: Electrical) {{\n    let c = Cell(a);\n    let z = c.r;\n    let w = c.e;\n}}\nanalog for Top {{ v(a) +> v(c.mid) + (c.state as f64) + z + w; }}");
     let design = CheckedSource::standard_design_of(&src);
     let types = Types::check(&design, "Top").unwrap_or_else(|d| panic!("{:?}", d.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>()));
-    let typed_as = |text: &str| -> Vec<Option<Ty>> { (0..design.expr_count()).map(|i| ExprId(i as u32)).filter(|e| src.get(design.expr_node(*e).span.range()) == Some(text) && matches!(design.expr_node(*e).kind, piperine_lang::pom::ExprKind::Field { .. })).map(|e| types.ty(e).cloned()).collect() };
+    let typed_as = |text: &str| -> Vec<Option<Ty>> { (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| src.get(design.expression_node(*e).span.range()) == Some(text) && matches!(design.expression_node(*e).kind, piperine_lang::pom::BodyExpressionKind::Field { .. })).map(|e| types.ty(e).cloned()).collect() };
     assert!(!typed_as("c.r").is_empty(), "the read of `c.r` is in the design");
     assert!(typed_as("c.r").iter().all(|t| *t == Some(Ty::F64)), "the param `r` reads as f64");
     assert!(typed_as("c.e").iter().all(|t| *t == Some(Ty::F64)), "the let `e` reads as f64");
@@ -170,7 +170,7 @@ fn changed_and_prev_of_a_param_type_as_an_event_and_the_params_type() {
     let src = "module Top(a: Electrical) { r: f64 = 2.0; }\nanalog for Top { v(a) +> r.prev(); }\ndigital for Top { on r.changed() { emit(\"c\", p: r.prev()); } }";
     let design = CheckedSource::standard_design_of(src);
     let types = Types::check(&design, "Top").unwrap_or_else(|d| panic!("{:?}", d.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>()));
-    let typed_as = |text: &str| -> Vec<Option<Ty>> { (0..design.expr_count()).map(|i| ExprId(i as u32)).filter(|e| src.get(design.expr_node(*e).span.range()) == Some(text) && types.ty(*e).is_some()).map(|e| types.ty(e).cloned()).collect() };
+    let typed_as = |text: &str| -> Vec<Option<Ty>> { (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| src.get(design.expression_node(*e).span.range()) == Some(text) && types.ty(*e).is_some()).map(|e| types.ty(e).cloned()).collect() };
     assert!(typed_as("r.changed()").iter().all(|t| *t == Some(Ty::Event)), "an event");
     assert!(!typed_as("r.prev()").is_empty() && typed_as("r.prev()").iter().all(|t| *t == Some(Ty::F64)), "the param's type");
 }

@@ -4,7 +4,7 @@
 //! one-driver carrier (`E0224`, §5.2.7), and signal-flow nodes (`E0413`, `E0206`). Sources are
 //! written over the embedded standard library; every expected code comes from the rule it cites.
 
-use piperine_lang::pom::{DeclKind, Design, DesignDiagnostic, Reflect};
+use piperine_lang::pom::{DeclarationKind, Design, DesignDiagnostic, Reflect};
 use piperine_lang::types::{Ty, Types};
 
 /// One MSL source under test and the checker's answer for its module `Top`.
@@ -46,7 +46,7 @@ impl Source {
     /// The type of the carrier port or signal named `name`.
     fn carrier(&self, name: &str) -> Ty {
         let types = self.checked();
-        let decl = self.design.decls().into_iter().find(|d| d.name() == Some(name) && matches!(d.kind(), DeclKind::Port(_) | DeclKind::Signal(_))).unwrap_or_else(|| panic!("no port or signal `{name}`"));
+        let decl = self.design.declarations().into_iter().find(|d| d.name() == Some(name) && matches!(d.kind(), DeclarationKind::Port(_) | DeclarationKind::Signal(_))).unwrap_or_else(|| panic!("no port or signal `{name}`"));
         types.carrier(decl.id()).cloned().unwrap_or_else(|| panic!("`{name}` is no carrier"))
     }
 }
@@ -285,7 +285,7 @@ fn a_drive_picks_the_impl_of_its_type() {
     let text = format!("{TWO_IMPLS}module Top(c: Counted = false, in clk: Bit) {{ signal b: bool; }}\ndigital for Top {{ on clk.rise() {{ let flag: bool = true; c <- flag; }} }}");
     let source = Source::new(&text);
     let types = source.checked();
-    let picks = (0..source.design.expr_count()).filter(|index| types.drive_impl(piperine_lang::pom::ExprId(*index as u32)).is_some()).count();
+    let picks = (0..source.design.expression_count()).filter(|index| types.drive_impl(piperine_lang::pom::BodyExpressionId(*index as u32)).is_some()).count();
     assert_eq!(picks, 2, "the initial value and the commit each picked an `impl`");
     let text = format!("{TWO_IMPLS}module Top(c: Counted) {{ c = 7u8; }}");
     Source::new(&text).checked();

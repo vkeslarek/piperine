@@ -6,7 +6,7 @@
 //! `..name`, after its own fields; it is read nowhere else (`E0145`).
 
 use crate::msl::Span;
-use crate::pom::{Arg, DeclId, DeclKind, ExprId, ExprKind, FileId, FnParamData, Resolution};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, FnParamData, Resolution};
 
 use super::ExpressionTyping;
 use crate::types::generics::bounds::BoundCheck;
@@ -26,7 +26,7 @@ enum FieldPosition {
 /// parameters, and the record type its fields form.
 pub(in crate::types) struct RecordCall {
     /// The arguments that bind the parameters before the named variadic, as written.
-    pub(in crate::types) bound: Vec<Arg>,
+    pub(in crate::types) bound: Vec<BodyArgument>,
     /// The anonymous record type of the fields (§3.2.13).
     pub(in crate::types) record: Ty,
 }
@@ -34,9 +34,9 @@ pub(in crate::types) struct RecordCall {
 impl ExpressionTyping<'_, '_> {
     /// The type of the named variadic `param` of `function`, written `written` (§3.2.11): the last parameter, the only
     /// one, and of a type parameter of `function` bounded by `RecordFields`. Anything else is `E0144` and `None`.
-    pub(in crate::types) fn named_variadic_type(&mut self, function: DeclId, param: DeclId, written: Option<Ty>) -> Option<Ty> {
-        let (file, span) = (self.state.design.decl_data(param).file, self.state.design.decl_data(param).span);
-        let params: Vec<DeclId> = self.state.design.decl_data(function).children.iter().copied().filter(|child| matches!(self.state.design.decl_data(*child).kind, DeclKind::FnParam(_))).collect();
+    pub(in crate::types) fn named_variadic_type(&mut self, function: DeclarationId, param: DeclarationId, written: Option<Ty>) -> Option<Ty> {
+        let (file, span) = (self.state.design.declaration_data(param).file, self.state.design.declaration_data(param).span);
+        let params: Vec<DeclarationId> = self.state.design.declaration_data(function).children.iter().copied().filter(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_))).collect();
         if params.last() != Some(&param) {
             self.coded(file, "E0144", span, "a named variadic is the last parameter of its function (§3.2.11)".to_string(), "a parameter follows the named variadic");
             return None;
@@ -54,9 +54,9 @@ impl ExpressionTyping<'_, '_> {
     /// The arguments of the call `expr` of `function`, whose named variadic is `variadic`, taken apart (§3.2.12): the
     /// positional ones up to the count of the other parameters and the named ones that name a parameter bind it; the
     /// others are fields, recorded for the elaborator. `None` after a diagnostic, every argument still typed.
-    pub(in crate::types) fn record_call(&mut self, expr: ExprId, function: DeclId, variadic: DeclId, args: &[Arg]) -> Option<RecordCall> {
+    pub(in crate::types) fn record_call(&mut self, expr: BodyExpressionId, function: DeclarationId, variadic: DeclarationId, args: &[BodyArgument]) -> Option<RecordCall> {
         let file = self.file_of_expr(expr);
-        let others = self.state.design.decl_data(function).children.iter().filter(|child| **child != variadic && matches!(self.state.design.decl_data(**child).kind, DeclKind::FnParam(_))).count();
+        let others = self.state.design.declaration_data(function).children.iter().filter(|child| **child != variadic && matches!(self.state.design.declaration_data(**child).kind, DeclarationKind::FnParam(_))).count();
         let (mut bound, mut fields) = (Vec::new(), Vec::new());
         let mut record = RecordType { fields: Vec::new(), forward: None };
         let mut ok = true;
@@ -97,9 +97,9 @@ impl ExpressionTyping<'_, '_> {
     /// Where the argument `arg`, written neither `..name` nor after one, stands in a call of a function with a named
     /// variadic (§3.2.12): it binds a parameter when it names an optional one or is positional within the count of the
     /// other parameters (`within`); else it is a field, named or a bare identifier, and anything else is `E0145`.
-    fn field_position(&mut self, file: FileId, arg: &Arg, within: bool) -> FieldPosition {
-        match (&arg.name, arg.res) {
-            (Some(_), Resolution::Decl(_)) => FieldPosition::Parameter,
+    fn field_position(&mut self, file: FileId, arg: &BodyArgument, within: bool) -> FieldPosition {
+        match (&arg.name, arg.resolution) {
+            (Some(_), Resolution::Declaration(_)) => FieldPosition::Parameter,
             (Some(written), _) => FieldPosition::Field(written.text.clone()),
             (None, _) if within => FieldPosition::Parameter,
             (None, _) => match self.bare_identifier(arg.value) {
@@ -116,7 +116,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// The field `name` the argument `arg` writes, typed: a name already in `record` is `E0604`, a type that does not
     /// implement `RecordValue` `E0606` (§3.2.12, §3.2.13). `None` after a diagnostic.
-    fn typed_field(&mut self, file: FileId, arg: &Arg, name: String, record: &RecordType) -> Option<RecordField> {
+    fn typed_field(&mut self, file: FileId, arg: &BodyArgument, name: String, record: &RecordType) -> Option<RecordField> {
         let typed = self.infer(arg.value);
         if record.fields.iter().any(|field| field.name == name) {
             let message = format!("the field `{name}` is written twice in one call (§3.2.12)");
@@ -133,23 +133,23 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The name of `value` when it is a bare identifier, a path of one segment and no generic arguments (§3.2.12).
-    fn bare_identifier(&self, value: ExprId) -> Option<String> {
-        let ExprKind::Path(path) = &self.state.design.expr_node(value).kind else { return None };
+    fn bare_identifier(&self, value: BodyExpressionId) -> Option<String> {
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(value).kind else { return None };
         match self.state.design.path_node(*path).segments.as_slice() {
-            [segment] if segment.args.is_none() => Some(segment.name.text.clone()),
+            [segment] if segment.arguments.is_none() => Some(segment.name.text.clone()),
             _ => None,
         }
     }
 
     /// The named variadic `..name` forwards and its type parameter: a named variadic of the function the call stands in
     /// (§3.2.15). Anything else is `E0145`.
-    fn forward_of(&mut self, file: FileId, arg: &Arg) -> Option<(DeclId, DeclId)> {
-        let named = match self.state.design.expr_node(arg.value).kind {
-            ExprKind::Path(path) => self.state.design.path_node(path).segments.last().map(|segment| segment.res),
+    fn forward_of(&mut self, file: FileId, arg: &BodyArgument) -> Option<(DeclarationId, DeclarationId)> {
+        let named = match self.state.design.expression_node(arg.value).kind {
+            BodyExpressionKind::Path(path) => self.state.design.path_node(path).segments.last().map(|segment| segment.resolution),
             _ => None,
         };
         let variadic = match named {
-            Some(Resolution::Decl(decl)) if matches!(self.state.design.decl_data(decl).kind, DeclKind::FnParam(FnParamData::Variadic { .. })) => Some(decl),
+            Some(Resolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::FnParam(FnParamData::Variadic { .. })) => Some(decl),
             _ => None,
         };
         let given = variadic.and_then(|decl| match self.state.result.locals.get(&decl) {
@@ -174,8 +174,8 @@ impl ExpressionTyping<'_, '_> {
 
     /// `E0145` for every argument written `..name` of a call whose callee, named by the expression `callee`, declares no
     /// named variadic (§3.2.15): whether there was one.
-    pub(in crate::types) fn refuse_forward(&mut self, file: FileId, callee: ExprId, args: &[Arg]) -> bool {
-        if matches!(self.callee_resolution(callee), Some(Resolution::Decl(decl)) if self.state.design.named_variadic(decl).is_some()) {
+    pub(in crate::types) fn refuse_forward(&mut self, file: FileId, callee: BodyExpressionId, args: &[BodyArgument]) -> bool {
+        if matches!(self.callee_resolution(callee), Some(Resolution::Declaration(decl)) if self.state.design.named_variadic(decl).is_some()) {
             return false;
         }
         let forwards: Vec<Span> = args.iter().filter(|arg| arg.forward).map(|arg| arg.span).collect();
@@ -187,8 +187,8 @@ impl ExpressionTyping<'_, '_> {
 
     /// `E0145` for a read of the named variadic `param` anywhere but `..name` (§3.2.15): its fields are passed whole, so
     /// the record is no value of the body, and the read has no type.
-    pub(in crate::types) fn variadic_read(&mut self, file: FileId, span: Span, param: DeclId) -> Option<Ty> {
-        let name = self.state.design.decl_data(param).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+    pub(in crate::types) fn variadic_read(&mut self, file: FileId, span: Span, param: DeclarationId) -> Option<Ty> {
+        let name = self.state.design.declaration_data(param).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         let message = format!("the named variadic `{name}` is passed whole to another call, written `..{name}`, and read nowhere else (§3.2.15)");
         self.coded(file, "E0145", span, message, "a named variadic read as a value");
         None

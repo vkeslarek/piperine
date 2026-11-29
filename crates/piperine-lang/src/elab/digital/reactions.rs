@@ -7,15 +7,15 @@ use super::DigitalLowering;
 use piperine_ir::{Statement, StatementId as LoweredStmt};
 
 use crate::elab::elaborator::Scope;
-use crate::pom::ExprId;
+use crate::pom::BodyExpressionId;
 
 impl DigitalLowering<'_, '_, '_> {
     /// `place <- value [after delay];`, appended to `out`; `false` after a diagnostic. The
     /// checker allows a commit in a reaction body only.
-    pub(in crate::elab) fn lower_commit(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, place: ExprId, value: ExprId, after: Option<ExprId>) -> bool {
+    pub(in crate::elab) fn lower_commit(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, place: BodyExpressionId, value: BodyExpressionId, after: Option<BodyExpressionId>) -> bool {
         let target = self.place_target(scope, place);
         if let Some(target) = &target {
-            self.record_drive_site(target, super::drive_overlaps::DriveWay::Commit, scope.values.file, self.state.design.expr_node(place).span);
+            self.record_drive_site(target, super::drive_overlaps::DriveWay::Commit, scope.values.file, self.state.design.expression_node(place).span);
         }
         let wanted = target.as_ref().map(|t| t.ty.clone());
         let value = match &wanted {

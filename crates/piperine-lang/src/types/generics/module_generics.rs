@@ -4,7 +4,7 @@
 //! by the value a `Bit<T>` carrier holds or a value input has, a const parameter by the length of an array connected.
 //! Two natures for one nature parameter are `E0180` naming both (DC4); a parameter nothing gives is `E0181`.
 
-use crate::pom::{Arg, DeclId, DeclKind, ExprId, FieldInit, FileId, Resolution, TypeId};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyFieldInitializer, FileId, Resolution, TypeId};
 
 use super::GenericsSolver;
 use super::inference::Inference;
@@ -14,9 +14,9 @@ use crate::types::{GenericSignature, GenericValue, Instantiation, Nominal, Subst
 impl GenericsSolver<'_, '_> {
     /// The substitution the placement `expr` of the generic module `module` makes, recorded as its instantiation
     /// (`Types::instantiation`); `None` after a diagnostic.
-    pub(in crate::types) fn generic_placement(&mut self, expr: ExprId, callee: ExprId, module: DeclId, args: &[Arg], fields: &[FieldInit]) -> Option<Substitution> {
+    pub(in crate::types) fn generic_placement(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, module: DeclarationId, args: &[BodyArgument], fields: &[BodyFieldInitializer]) -> Option<Substitution> {
         let file = self.file_of_expr(expr);
-        let span = self.state.design.expr_node(expr).span;
+        let span = self.state.design.expression_node(expr).span;
         let signature = self.generic_signature(module);
         let declared = self.module_port_types(module)?;
         let mut inference = Inference::new(&signature);
@@ -29,9 +29,9 @@ impl GenericsSolver<'_, '_> {
     /// The instantiation a template `expr` of the generic module `module` makes (§8.4.3): the arguments written on its head,
     /// `Name::<G> { .. }`, else the ones its param values give, then the defaults; recorded as the template's instantiation. `None`
     /// after a diagnostic, `E0181` for an argument nothing gives.
-    pub(in crate::types) fn template_instantiation(&mut self, expr: ExprId, module: DeclId, fields: &[FieldInit], expected: Option<&Nominal>) -> Option<Substitution> {
+    pub(in crate::types) fn template_instantiation(&mut self, expr: BodyExpressionId, module: DeclarationId, fields: &[BodyFieldInitializer], expected: Option<&Nominal>) -> Option<Substitution> {
         let file = self.file_of_expr(expr);
-        let span = self.state.design.expr_node(expr).span;
+        let span = self.state.design.expression_node(expr).span;
         let signature = self.generic_signature(module);
         let mut inference = Inference::new(&signature);
         self.explicit_arguments(&mut inference, &signature, expr, module, file, span)?;
@@ -51,9 +51,9 @@ impl GenericsSolver<'_, '_> {
 
     /// Completes `inference` into the substitution of the generic module `module`, its bounds checked, and records the arguments as the
     /// instantiation of `expr` (a placement or a template).
-    fn record_module_instantiation(&mut self, expr: ExprId, module: DeclId, signature: &GenericSignature, mut inference: Inference<'_>) -> Option<Substitution> {
+    fn record_module_instantiation(&mut self, expr: BodyExpressionId, module: DeclarationId, signature: &GenericSignature, mut inference: Inference<'_>) -> Option<Substitution> {
         let file = self.file_of_expr(expr);
-        let span = self.state.design.expr_node(expr).span;
+        let span = self.state.design.expression_node(expr).span;
         let substitution = self.complete_arguments(&mut inference, signature, module, module, file, span)?;
         let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| substitution.get(parameter.decl).cloned()).collect();
         self.arguments_satisfy_bounds(signature, &arguments, module, file, span)?;
@@ -63,7 +63,7 @@ impl GenericsSolver<'_, '_> {
 
     /// The arguments of the generic module `module` that the type of the template value `callee` names (`G<2>`, §8.4.3), as the
     /// substitution its ports and result are read under.
-    pub(in crate::types) fn template_substitution(&mut self, callee: ExprId, module: DeclId) -> Substitution {
+    pub(in crate::types) fn template_substitution(&mut self, callee: BodyExpressionId, module: DeclarationId) -> Substitution {
         let mut substitution = Substitution::new();
         let Some(Ty::Module(template)) = self.state.result.exprs[callee.index()].clone() else { return substitution };
         for (parameter, argument) in self.generic_signature(module).parameters().iter().zip(template.arguments) {
@@ -73,9 +73,9 @@ impl GenericsSolver<'_, '_> {
     }
 
     /// The type of each port of `module` as it is declared, its generic parameters opaque; `None` when one is refused.
-    pub(super) fn module_port_types(&mut self, module: DeclId) -> Option<Vec<Ty>> {
-        let ports: Vec<(DeclId, TypeId)> = self.state.design.decl_data(module).children.iter().filter_map(|child| match &self.state.design.decl_data(*child).kind {
-            DeclKind::Port(port) => Some((*child, port.ty)),
+    pub(super) fn module_port_types(&mut self, module: DeclarationId) -> Option<Vec<Ty>> {
+        let ports: Vec<(DeclarationId, TypeId)> = self.state.design.declaration_data(module).children.iter().filter_map(|child| match &self.state.design.declaration_data(*child).kind {
+            DeclarationKind::Port(port) => Some((*child, port.value_type)),
             _ => None,
         }).collect();
         let outer = std::mem::replace(&mut self.state.generics.generic_item, Some(module));
@@ -88,21 +88,21 @@ impl GenericsSolver<'_, '_> {
 
     /// Learns the open parameters from each connection that meets a port: the nodes' and carriers' natures, the values
     /// carriers hold, the lengths of arrays. A nature parameter met by two natures that do not agree is `E0180`.
-    fn learn_from_connections(&mut self, inference: &mut Inference<'_>, declared: &[Ty], args: &[Arg], file: FileId) -> Option<()> {
-        let mut natures: Vec<(DeclId, DeclId)> = Vec::new();
+    fn learn_from_connections(&mut self, inference: &mut Inference<'_>, declared: &[Ty], args: &[BodyArgument], file: FileId) -> Option<()> {
+        let mut natures: Vec<(DeclarationId, DeclarationId)> = Vec::new();
         for (arg, port) in args.iter().zip(declared) {
             let given = self.carriers().declared_port(arg.value).map(|(_, ty)| ty).or_else(|| self.modules().bundle_named_type(arg.value)).or_else(|| self.expressions().infer(arg.value));
             // `gnd` is a node of any nature: it names none, so it teaches nothing
             let Some(given) = given.filter(|ty| *ty != Ty::AnyNode) else { continue };
             let declared_parameter = match port.innermost() {
                 Ty::Param(parameter) => Some(parameter),
-                Ty::Carrier { nature, .. } if matches!(self.state.design.decl_data(*nature).kind, DeclKind::GenericParam(_)) => Some(nature),
+                Ty::Carrier { nature, .. } if matches!(self.state.design.declaration_data(*nature).kind, DeclarationKind::GenericParam(_)) => Some(nature),
                 _ => None,
             };
             if let (Some(parameter), Ty::Node(nature) | Ty::Carrier { nature, .. }) = (declared_parameter, given.innermost()) {
                 match natures.iter().find(|(known, _)| known == parameter) {
                     Some((_, first)) if !NatureRules::compatible(self.state.design, *first, *nature) => {
-                        let span = self.state.design.expr_node(arg.value).span;
+                        let span = self.state.design.expression_node(arg.value).span;
                         self.mismatch(file, span, &Ty::Node(*first), &Ty::Node(*nature));
                         return None;
                     }
@@ -117,12 +117,12 @@ impl GenericsSolver<'_, '_> {
 
     /// Learns a parameter bound by `Fn(P)` from the template a param block binds to a param of its type
     /// (`MemoryBank(wl, bl) { cell: Dram1T1C { cs: 30f } }` gives `C = Dram1T1C`, §8.4.1).
-    fn learn_from_templates(&mut self, inference: &mut Inference<'_>, module: DeclId, fields: &[FieldInit]) -> Option<()> {
+    fn learn_from_templates(&mut self, inference: &mut Inference<'_>, module: DeclarationId, fields: &[BodyFieldInitializer]) -> Option<()> {
         for field in fields {
-            let Resolution::Decl(param) = field.res else { continue };
-            let DeclKind::Param(data) = &self.state.design.decl_data(param).kind else { continue };
+            let Resolution::Declaration(param) = field.resolution else { continue };
+            let DeclarationKind::Param(data) = &self.state.design.declaration_data(param).kind else { continue };
             let outer = std::mem::replace(&mut self.state.generics.generic_item, Some(module));
-            let declared = self.expressions().lower_type(data.ty);
+            let declared = self.expressions().lower_type(data.value_type);
             self.state.generics.generic_item = outer;
             let Some(declared @ Ty::Param(parameter)) = declared else { continue };
             if !self.bounds_of(parameter).iter().any(|bound| matches!(bound, crate::types::Bound::Callable { .. })) {

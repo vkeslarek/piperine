@@ -3,7 +3,7 @@
 //! The positive cases are the buck's own enums and the stdlib's `Severity`, read as written.
 
 
-use piperine_lang::pom::{DeclId, DeclKind, Design, ExprId, ExprKind, Reflect};
+use piperine_lang::pom::{DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, Reflect};
 use piperine_lang::types::{Method, Ty};
 use piperine_lang_fixtures::checked::CheckedSource;
 use piperine_lang_fixtures::buck::BuckSource;
@@ -13,11 +13,11 @@ struct NamedDeclaration;
 
 impl NamedDeclaration {
     /// The enum (`enum_`) or the binding named `name`.
-    fn decl(design: &Design, name: &str, enum_: bool) -> DeclId {
+    fn decl(design: &Design, name: &str, enum_: bool) -> DeclarationId {
         design
-            .decls()
+            .declarations()
             .into_iter()
-            .find(|d| d.name() == Some(name) && (if enum_ { matches!(d.kind(), DeclKind::Enum(_)) } else { matches!(d.kind(), DeclKind::Binding(_)) }))
+            .find(|d| d.name() == Some(name) && (if enum_ { matches!(d.kind(), DeclarationKind::Enum(_)) } else { matches!(d.kind(), DeclarationKind::Binding(_)) }))
             .unwrap_or_else(|| panic!("no `{name}`"))
             .id()
     }
@@ -66,7 +66,7 @@ fn unit_enums_and_their_variants_are_typed() {
     let src = "module Top() { }\nanalog for Top { let s = Severity::Warning; let w = s == Severity::Error; }";
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
-    let severity = design.decls().into_iter().find(|d| d.name() == Some("Severity") && matches!(d.kind(), DeclKind::Enum(_))).expect("std Severity").id();
+    let severity = design.declarations().into_iter().find(|d| d.name() == Some("Severity") && matches!(d.kind(), DeclarationKind::Enum(_))).expect("std Severity").id();
     assert_eq!(types.local(NamedDeclaration::decl(&design, "s", false)), Some(&Ty::enumeration(severity)));
     assert_eq!(types.local(NamedDeclaration::decl(&design, "w", false)), Some(&Ty::Bool));
 
@@ -163,15 +163,15 @@ fn a_value_for_an_option_parameter_is_some_of_it() {
     let src = CheckedSource::source(items, body);
     let design = CheckedSource::design_of(&src);
     let types = CheckedSource::checked(&design, &src);
-    let calls: Vec<_> = (0..design.expr_count())
-        .map(|i| piperine_lang::pom::ExprId(i as u32))
-        .filter(|e| matches!(&design.expr_node(*e).kind, piperine_lang::pom::ExprKind::Call { .. }) && types.callee(*e).is_some())
+    let calls: Vec<_> = (0..design.expression_count())
+        .map(|i| piperine_lang::pom::BodyExpressionId(i as u32))
+        .filter(|e| matches!(&design.expression_node(*e).kind, piperine_lang::pom::BodyExpressionKind::Call { .. }) && types.callee(*e).is_some())
         .collect();
-    let argument = |call: piperine_lang::pom::ExprId| match &design.expr_node(call).kind {
-        piperine_lang::pom::ExprKind::Call { args, .. } => args[0].value,
+    let argument = |call: piperine_lang::pom::BodyExpressionId| match &design.expression_node(call).kind {
+        piperine_lang::pom::BodyExpressionKind::Call { arguments: args, .. } => args[0].value,
         _ => unreachable!("a call"),
     };
-    let read_as_some: Vec<(String, bool)> = calls.iter().map(|c| (src[design.expr_node(argument(*c)).span.range()].to_string(), types.implicit_some(argument(*c)))).collect();
+    let read_as_some: Vec<(String, bool)> = calls.iter().map(|c| (src[design.expression_node(argument(*c)).span.range()].to_string(), types.implicit_some(argument(*c)))).collect();
     let expected: Vec<(String, bool)> = [("x", true), ("o", false), ("None", false), ("Some(1.0)", false), ("5", true)].iter().map(|(t, s)| (t.to_string(), *s)).collect();
     assert_eq!(read_as_some, expected);
     assert_eq!(types.ty(argument(calls[4])), Some(&Ty::UInt(8)), "the literal takes the payload's type");
@@ -203,9 +203,9 @@ fn match_is_typed_over_enums_bools_integers_and_options() {
 
     // DIG-01 AC 2, the `match` arm position: a bare literal arm takes the type of the first arm
     // that is not one (`9` is a `u9`, written before `w`).
-    let lit = (0..design.expr_count())
-        .map(|i| piperine_lang::pom::ExprId(i as u32))
-        .find(|e| matches!(&design.expr_node(*e).kind, piperine_lang::pom::ExprKind::Lit(_)) && &src[design.expr_node(*e).span.range()] == "9")
+    let lit = (0..design.expression_count())
+        .map(|i| piperine_lang::pom::BodyExpressionId(i as u32))
+        .find(|e| matches!(&design.expression_node(*e).kind, piperine_lang::pom::BodyExpressionKind::Literal(_)) && &src[design.expression_node(*e).span.range()] == "9")
         .expect("the literal 9");
     assert_eq!(types.literal(lit), Some(&Ty::UInt(9)));
 
@@ -319,7 +319,7 @@ fn every_option_and_bool_row_types_with_a_closure_or_value() {
     let types = CheckedSource::checked(&design, &src);
     for (i, (call, method, ty)) in rows.iter().enumerate() {
         assert_eq!(types.local(NamedDeclaration::decl(&design, &format!("r{i}"), false)), Some(ty), "{call}");
-        let at = (0..design.expr_count()).map(|e| ExprId(e as u32)).find(|e| matches!(design.expr_node(*e).kind, ExprKind::MethodCall { .. }) && src[design.expr_node(*e).span.range()] == **call).unwrap_or_else(|| panic!("{call}"));
+        let at = (0..design.expression_count()).map(|e| BodyExpressionId(e as u32)).find(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. }) && src[design.expression_node(*e).span.range()] == **call).unwrap_or_else(|| panic!("{call}"));
         assert_eq!(types.method(at), Some(*method), "{call}");
     }
     // The closure of `map` has the payload as its parameter: `x` is a `u8`, so `x + 2.5` is a

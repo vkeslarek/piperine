@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use piperine_ir::ReservedStream;
 
 use crate::msl::Span;
-use crate::pom::{Arg, DeclId, DeclKind, ExprId, ExprKind, FileId, LanguageItem, LiteralKind, Resolution};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, LiteralKind, Resolution};
 use crate::types::RecordArgument;
 
 use crate::types::check::Context;
@@ -37,7 +37,7 @@ impl WrittenStream {
 /// One site of the reachable set whose stream is a literal: where it is written, its stream and its typed fields.
 #[derive(Debug)]
 struct Site {
-    owner: DeclId,
+    owner: DeclarationId,
     stream: String,
     fields: Vec<(String, Ty, Span, FileId)>,
 }
@@ -47,16 +47,16 @@ struct Site {
 pub(super) struct Records {
     sites: Vec<Site>,
     /// The emitting functions each module or function calls, in call order.
-    calls: BTreeMap<DeclId, Vec<DeclId>>,
+    calls: BTreeMap<DeclarationId, Vec<DeclarationId>>,
     /// The streams each function writes, directly or through the functions it calls.
-    streams: BTreeMap<DeclId, BTreeSet<WrittenStream>>,
+    streams: BTreeMap<DeclarationId, BTreeSet<WrittenStream>>,
     /// The functions whose streams are being collected, so a recursion ends.
-    open: Vec<DeclId>,
+    open: Vec<DeclarationId>,
 }
 
 impl Records {
     /// The streams of every function that writes one.
-    pub(super) fn emitting(&self) -> BTreeMap<DeclId, BTreeSet<WrittenStream>> {
+    pub(super) fn emitting(&self) -> BTreeMap<DeclarationId, BTreeSet<WrittenStream>> {
         self.streams.iter().filter(|(_, s)| !s.is_empty()).map(|(f, s)| (*f, s.clone())).collect()
     }
 }
@@ -64,21 +64,21 @@ impl Records {
 impl ModuleTyping<'_, '_> {
     /// A call of the `std` function `emit` (§19), its fields typed by the call (§3.2.12, §3.2.13): held to the rules of a
     /// site. Its stream is the text of the first argument, known here when it is a string literal.
-    pub(in crate::types) fn emit_call(&mut self, expr: ExprId, args: &[Arg]) {
+    pub(in crate::types) fn emit_call(&mut self, expr: BodyExpressionId, args: &[BodyArgument]) {
         let stream = self.stream_literal(args);
-        let written: Vec<(String, ExprId)> = self.state.result.record_arguments.get(&expr).into_iter().flatten().filter_map(|argument| match argument {
+        let written: Vec<(String, BodyExpressionId)> = self.state.result.record_arguments.get(&expr).into_iter().flatten().filter_map(|argument| match argument {
             RecordArgument::Field { name, value } => Some((name.clone(), *value)),
             RecordArgument::Forward { .. } => None,
         }).collect();
-        let typed = written.into_iter().filter_map(|(name, value)| self.state.result.exprs[value.index()].clone().map(|ty| (name, ty, self.state.design.expr_node(value).span))).collect();
+        let typed = written.into_iter().filter_map(|(name, value)| self.state.result.exprs[value.index()].clone().map(|ty| (name, ty, self.state.design.expression_node(value).span))).collect();
         self.record_site(expr, stream, typed);
     }
 
     /// The stream a call of `emit` with `args` names, when its first argument is a string literal.
-    fn stream_literal(&self, args: &[Arg]) -> Option<String> {
+    fn stream_literal(&self, args: &[BodyArgument]) -> Option<String> {
         let first = args.first().filter(|arg| arg.name.is_none() && !arg.forward)?;
-        match &self.state.design.expr_node(first.value).kind {
-            ExprKind::Lit(lit) if matches!(lit.kind, LiteralKind::Str { .. }) => lit.str_value(),
+        match &self.state.design.expression_node(first.value).kind {
+            BodyExpressionKind::Literal(lit) if matches!(lit.kind, LiteralKind::Str { .. }) => lit.str_value(),
             _ => None,
         }
     }
@@ -86,9 +86,9 @@ impl ModuleTyping<'_, '_> {
     /// The rules of the site `expr`, with the literal stream `stream` and the typed `fields`: written
     /// in a reaction, in `analog` or in a `fn` (`E0601`); never on a reserved stream (`E0603`). A site whose stream is a literal is kept for
     /// the conflicts between sites (§19 rule 12).
-    fn record_site(&mut self, expr: ExprId, stream: Option<String>, fields: Vec<(String, Ty, Span)>) {
+    fn record_site(&mut self, expr: BodyExpressionId, stream: Option<String>, fields: Vec<(String, Ty, Span)>) {
         let file = self.file_of_expr(expr);
-        let span = self.state.design.expr_node(expr).span;
+        let span = self.state.design.expression_node(expr).span;
         match self.state.values.context() {
             Context::Reaction | Context::Analog | Context::Function => {}
             Context::Module | Context::Const => {
@@ -121,7 +121,7 @@ impl ModuleTyping<'_, '_> {
     /// A call of `function`, which may reach `emit`: from `analog` it writes neither `sim` nor `checks`
     /// (`E0603`). Where an emitting call may not stand at all, in a definition, a body `let` or a const
     /// context, it is `E0122` (`refuse_outside_class`); `E0601` is `emit` written directly (§19 rule 10).
-    pub(in crate::types) fn emitting_call(&mut self, expr: ExprId, function: DeclId) {
+    pub(in crate::types) fn emitting_call(&mut self, expr: BodyExpressionId, function: DeclarationId) {
         let streams = self.function_streams(function);
         if streams.is_empty() {
             return;
@@ -130,7 +130,7 @@ impl ModuleTyping<'_, '_> {
             self.state.modules.records.calls.entry(owner).or_default().push(function);
         }
         let file = self.file_of_expr(expr);
-        let span = self.state.design.expr_node(expr).span;
+        let span = self.state.design.expression_node(expr).span;
         if self.state.values.context() == Context::Analog
             && let Some(WrittenStream::Named(stream)) = streams.iter().find(|stream| stream.is_reserved())
         {
@@ -140,7 +140,7 @@ impl ModuleTyping<'_, '_> {
 
     /// The streams `function` writes, directly or through the functions it calls: read off the
     /// source, so a function not checked yet answers too.
-    fn function_streams(&mut self, function: DeclId) -> BTreeSet<WrittenStream> {
+    fn function_streams(&mut self, function: DeclarationId) -> BTreeSet<WrittenStream> {
         if let Some(known) = self.state.modules.records.streams.get(&function) {
             return known.clone();
         }
@@ -150,7 +150,7 @@ impl ModuleTyping<'_, '_> {
         if let Some(stream) = self.state.design.language_items().item(function).and_then(LanguageItem::reserved_stream) {
             return BTreeSet::from([WrittenStream::Named(stream.name().to_string())]);
         }
-        let DeclKind::Fn(f) = &self.state.design.decl_data(function).kind else { return BTreeSet::new() };
+        let DeclarationKind::Fn(f) = &self.state.design.declaration_data(function).kind else { return BTreeSet::new() };
         let Some(body) = f.body.clone() else { return BTreeSet::new() };
         self.state.modules.records.open.push(function);
         let mut found = BTreeSet::new();
@@ -159,12 +159,12 @@ impl ModuleTyping<'_, '_> {
             crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(e, &mut all);
         }
         for e in all {
-            match &self.state.design.expr_node(e).kind {
-                ExprKind::Call { callee, args, .. } => {
-                    let Some(Resolution::Decl(g)) = self.expressions().callee_resolution(*callee) else { continue };
+            match &self.state.design.expression_node(e).kind {
+                BodyExpressionKind::Call { callee, arguments: args, .. } => {
+                    let Some(Resolution::Declaration(g)) = self.expressions().callee_resolution(*callee) else { continue };
                     if self.state.design.language_items().item(g) == Some(LanguageItem::Emit) {
                         found.insert(self.stream_literal(args).map_or(WrittenStream::Given, WrittenStream::Named));
-                    } else if matches!(self.state.design.decl_data(g).kind, DeclKind::Fn(_)) {
+                    } else if matches!(self.state.design.declaration_data(g).kind, DeclarationKind::Fn(_)) {
                         found.extend(self.function_streams(g));
                     }
                 }
@@ -180,7 +180,7 @@ impl ModuleTyping<'_, '_> {
     /// included (`E0605`, §19 rule 12): the library's sites are read first, so the one that
     /// disagrees is the module's own.
     pub(in crate::types) fn record_conflicts(&mut self) {
-        let modules: Vec<DeclId> = self.state.result.reached.iter().copied().filter(|d| matches!(self.state.design.decl_data(*d).kind, DeclKind::Module(_))).collect();
+        let modules: Vec<DeclarationId> = self.state.result.reached.iter().copied().filter(|d| matches!(self.state.design.declaration_data(*d).kind, DeclarationKind::Module(_))).collect();
         for module in modules {
             let mut owners = Vec::new();
             self.called_from(module, &mut owners);
@@ -207,7 +207,7 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// The functions `owner` calls that reach `emit`, transitively, the deepest first.
-    fn called_from(&self, owner: DeclId, out: &mut Vec<DeclId>) {
+    fn called_from(&self, owner: DeclarationId, out: &mut Vec<DeclarationId>) {
         for callee in self.state.modules.records.calls.get(&owner).into_iter().flatten() {
             if !out.contains(callee) {
                 self.called_from(*callee, out);

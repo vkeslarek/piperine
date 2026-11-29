@@ -385,8 +385,8 @@ fn every_row_typed_by_its_contract_agrees_with_its_declared_signature() {
         let src = CheckedSource::source("", &format!("let r = {};", sample.call));
         let design = CheckedSource::design_of(&src);
         let declaration = design.language_items().declaration(sample.item).expect("the row is declared in std");
-        let function = design.decls().into_iter().find(|decl| decl.id() == declaration).and_then(|decl| decl.as_function()).expect("a function");
-        let written = function.ret().expect("a declared result").text();
+        let function = design.declarations().into_iter().find(|decl| decl.id() == declaration).and_then(|decl| decl.as_function()).expect("a function");
+        let written = function.return_type().expect("a declared result").text();
         let found = CheckedSource::local_type(&src, "r");
         assert_eq!(found.name(&design), sample.declared_result(written), "{:?}: `{}` declares `{written}`", sample.item, sample.call);
     }

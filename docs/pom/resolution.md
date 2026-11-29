@@ -20,7 +20,7 @@ A name that cannot be resolved is a hole in the navigation, not a failure: the s
 | 4. Behaviors | binds each `analog`/`digital` block to its module | `BehaviorData::module`, `ModuleData::behaviors`, `E0401`, `E0402`, `E0403` |
 | 5. Names | every path with its lexical scope stack | `PathSegment::res`, `E0161` |
 | 6. Classification | calls, struct expressions, ports, bundles, access calls | `CallClass`, `StructClass`, `PortKind`, `StructData::bundle` |
-| 7. Members | `e.name` and `e.m()` through declared types | `ExprKind::Field::res`, `MethodCall::res`, `E0343` |
+| 7. Members | `e.name` and `e.m()` through declared types | `BodyExpressionKind::Field::res`, `MethodCall::res`, `E0343` |
 | 8. Shape | the structural checks that read declarations only: `extern` modules, function bodies, nature fields, bundle fields | `E0370`, `E0125`, `E0201`, `E0260`, `E0261`, `E0262`, `E0264` |
 | 9. Index | `references`, `writers`, `instantiated_by` | the [`Index`](model.md#index) |
 
@@ -65,10 +65,10 @@ its file (`a::M`, `super::a::M`). A `signal` statement inside a block is only ev
 declaration stays in the tree, its name is in no scope, and no module lists it.
 
 **Identifier patterns.** A plain identifier pattern (no `mut`, `ref` or `@`) whose name resolves to a
-const, a unit variant, a unit struct or a built-in variant but `Some` is a path to it: `PatKind::Ident::res`
+const, a unit variant, a unit struct or a built-in variant but `Some` is a path to it: `BodyPatternKind::Identifier::res`
 holds the target, `Binding::is_binding()` is `false`, the name enters no scope, and the pattern is
 listed in the target's `references()`. Every other identifier pattern is a binding. The `Binding`
-declaration and the pattern node stay, and `to_ast` still gives `PatKind::Ident`.
+declaration and the pattern node stay, and `to_ast` still gives `BodyPatternKind::Identifier`.
 
 **Repeated names.** A lookup of a name declared twice returns the first declaration. Both stay
 in the tree; a repeated member name of a module is reported as `E0330`. A namespace has one type
@@ -106,7 +106,7 @@ let top = design.module("Top").unwrap();
 assert_eq!(top.port("a").unwrap().references().len(), 1);
 // The namespace-level `K` is not referenced: the body `let K` shadows it in `Top`.
 let k = design.root().children().into_iter().find_map(|d| d.as_const()).unwrap();
-assert!(k.decl().references().is_empty());
+assert!(k.declaration().references().is_empty());
 ```
 
 ### Crates and the standard library
@@ -132,7 +132,7 @@ assert!(design.diagnostics().is_empty());
 let top = design.module("Top").unwrap();
 let cell = design.module("Cell").unwrap();
 assert_eq!(top.instance("c").unwrap().module(), Some(cell));
-assert_eq!(cell.krate().name(), "util");
+assert_eq!(cell.crate_name().name(), "util");
 assert_eq!(top.port("p").unwrap().nature(), design.nature("Bit"));
 ```
 
@@ -173,8 +173,8 @@ let _ = k;
 let id = design.type_node(piperine_lang::pom::TypeId(0));
 match &id.kind {
     piperine_lang::pom::TypeKind::Path(p) => {
-        let res = design.path_node(*p).segments[0].res;
-        assert!(matches!(res, Resolution::Builtin(b) if b.name() == "u12"));
+        let resolution = design.path_node(*p).segments[0].resolution;
+        assert!(matches!(resolution, Resolution::Builtin(b) if b.name() == "u12"));
     }
     other => panic!("{other:?}"),
 }
@@ -188,10 +188,10 @@ its authored shape.
 
 | Shape | Slot | Value | When |
 | --- | --- | --- | --- |
-| `path(..)` | `ExprKind::Call::class` | `CallClass::Instance { module, via }` | the callee names a module, or a value that names one (`via` is that template, param, binding or function) |
+| `path(..)` | `BodyExpressionKind::Call::class` | `CallClass::Instance { module, via }` | the callee names a module, or a value that names one (`via` is that template, param, binding or function) |
 | | | `CallClass::Probe` | the callee is an access name of a nature (`v`, `i`, ..) or `potential` / `flow` |
 | | | `CallClass::Function` | otherwise |
-| `Path { .. }` | `ExprKind::Struct::class` | `StructClass::Template(decl)` | the path names a module |
+| `Path { .. }` | `BodyExpressionKind::Struct::class` | `StructClass::Template(decl)` | the path names a module |
 | | | `StructClass::BundleLiteral` | the path names a bundle |
 | | | `StructClass::StructLiteral` | otherwise |
 | `name: T` in a port list | `PortData::kind` | `PortKind::Carrier` | `T` resolves to a nature, or to a generic whose bound resolves to the core `Nature` (or an array / `flip` of one) |
@@ -204,10 +204,10 @@ its authored shape.
 
 `StructData::bundle` is `None` only on a design that has not been resolved; after `build()`
 every struct carries `Some(_)`. A named argument of an instance (`n: b`) links to the port it
-names (`Arg::res`), and a name in a param block links to the param (`FieldInit::res`).
+names (`BodyArgument::res`), and a name in a param block links to the param (`BodyFieldInitializer::res`).
 
 ```rust
-use piperine_lang::pom::{CallClass, Design, ExprKind, Reflect};
+use piperine_lang::pom::{CallClass, Design, BodyExpressionKind, Reflect};
 
 let src = r#"
 nature Electrical { potential: V { access: v, units: "V", abstol: 1u }, flow: I { access: i, units: "A", abstol: 1p } }
@@ -222,7 +222,7 @@ module Top(a: Electrical) {
 let design = Design::builder().source("top.msl", src).build();
 let top = design.module("Top").unwrap();
 let class = |name: &str| match top.named(name).unwrap().value().unwrap().kind() {
-    ExprKind::Call { class, .. } => *class,
+    BodyExpressionKind::Call { class, .. } => *class,
     other => panic!("{other:?}"),
 };
 assert!(matches!(class("c"), CallClass::Instance { module: Some(_), .. }));
@@ -263,7 +263,7 @@ slot only.
   with no diagnostic: a type checker fills it later.
 
 ```rust
-use piperine_lang::pom::{DeferReason, Design, ExprKind, Reflect, Resolution};
+use piperine_lang::pom::{DeferReason, Design, BodyExpressionKind, Reflect, Resolution};
 
 let src = r#"
 nature Bit { value: bool }
@@ -282,12 +282,12 @@ module Top(clk: Bit, bus: Bus) {
 let design = Design::builder().source("top.msl", src).build();
 let top = design.module("Top").unwrap();
 let member = |name: &str| match top.named(name).unwrap().value().unwrap().kind() {
-    ExprKind::Field { res, .. } | ExprKind::MethodCall { res, .. } => *res,
+    BodyExpressionKind::Field { resolution, .. } | BodyExpressionKind::MethodCall { resolution, .. } => *resolution,
     other => panic!("{other:?}"),
 };
 let cell = design.module("Cell").unwrap();
-assert_eq!(member("x"), Resolution::Decl(design.nature("Bit").unwrap().impls()[0].items()[0].id()));
-assert_eq!(member("y"), Resolution::Decl(design.structs()[0].fields()[0].decl().id()));
+assert_eq!(member("x"), Resolution::Declaration(design.nature("Bit").unwrap().impls()[0].items()[0].id()));
+assert_eq!(member("y"), Resolution::Declaration(design.structs()[0].fields()[0].declaration().id()));
 assert_eq!(member("z"), Resolution::Deferred(DeferReason::ReceiverTypeUnknown));
 // `c.res` is a reference to the `pub signal res` of `Cell`.
 assert_eq!(cell.signal("res").unwrap().references().len(), 1);

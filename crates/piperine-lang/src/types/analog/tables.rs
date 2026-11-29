@@ -1,6 +1,6 @@
 //! The state of analog behaviour: which expressions are continuous, and how deep in a `ddx` the check is.
 
-use crate::pom::{Design, ExprId};
+use crate::pom::{Design, BodyExpressionId};
 
 use super::continuity::Continuity;
 
@@ -20,7 +20,7 @@ impl AnalogTables {
     }
 
     /// The expressions found continuous.
-    pub(in crate::types) fn continuous_set(&self) -> impl Iterator<Item = ExprId> + '_ {
+    pub(in crate::types) fn continuous_set(&self) -> impl Iterator<Item = BodyExpressionId> + '_ {
         self.continuity.continuous_set()
     }
 }

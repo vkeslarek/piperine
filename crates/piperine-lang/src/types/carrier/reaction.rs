@@ -4,7 +4,7 @@
 //! (`E0433`); a carrier is driven by definitions or by commits of a module, never both (`E0221`).
 
 use crate::refusal::forms::AnalogForm;
-use crate::pom::{ExprId, FileId, ReactionData};
+use crate::pom::{BodyExpressionId, FileId, ReactionData};
 
 use crate::types::check::Context;
 use super::CarrierTyping;
@@ -14,7 +14,7 @@ use crate::types::Ty;
 impl CarrierTyping<'_, '_> {
     /// `on head { body }`.
     pub(super) fn reaction(&mut self, reaction: &ReactionData, file: FileId) {
-        let span = self.state.design.expr_node(reaction.event).span;
+        let span = self.state.design.expression_node(reaction.event).span;
         match self.infer_event_position(reaction.event) {
             Some(Ty::Event) | None => {}
             Some(other) => {
@@ -23,24 +23,24 @@ impl CarrierTyping<'_, '_> {
             }
         }
         let outer = self.state.values.replace_context(Context::Reaction);
-        self.expressions().statements(&reaction.body.stmts, Some(&Ty::Unit));
+        self.expressions().statements(&reaction.body.statements, Some(&Ty::Unit));
         self.state.values.set_context(outer);
     }
 
     /// `place <- value [after delay];`
-    pub(in crate::types) fn commit(&mut self, file: FileId, span: crate::msl::Span, place: ExprId, value: ExprId, after: Option<ExprId>) {
+    pub(in crate::types) fn commit(&mut self, file: FileId, span: crate::msl::Span, place: BodyExpressionId, value: BodyExpressionId, after: Option<BodyExpressionId>) {
         if self.state.values.context() != Context::Reaction {
             self.refuse(file, span, AnalogForm::CommitOutsideReactionBody);
             return;
         }
-        let place_span = self.state.design.expr_node(place).span;
+        let place_span = self.state.design.expression_node(place).span;
         let target = self.drive_target(place, "commit");
         match &target {
             // §1 rule 9: a function value or a closure has no `Repr`, so no carrier holds one
             Some(_) if self.expressions().is_function_value(value) => {
                 let found = self.expressions().infer(value).map_or_else(|| "a function value".to_string(), |t| t.name(self.state.design));
                 let message = format!("`{found}` has no `Repr`: a carrier holds only a type that implements it (part I §2)");
-                self.checker.coded(file, "E0112", self.checker.state.design.expr_node(value).span, message, "no `Repr`");
+                self.checker.coded(file, "E0112", self.checker.state.design.expression_node(value).span, message, "no `Repr`");
             }
             Some(target) => self.analog().check_drive_value(target, value, "E0432"),
             None => {
@@ -57,7 +57,7 @@ impl CarrierTyping<'_, '_> {
         let element_defined = self.state.carriers.book.elements.iter().any(|(c, e, k, _)| *c == carrier && *k == DriveKind::Definition && e.overlaps(element));
         if element != Element::Whole || self.state.carriers.book.elements.iter().any(|(c, _, k, _)| *c == carrier && *k == DriveKind::Definition) {
             if element_defined || (self.state.carriers.book.defined.contains_key(&carrier) && element == Element::Whole) {
-                let name = self.state.design.decl_data(carrier).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
+                let name = self.state.design.declaration_data(carrier).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
                 self.coded(file, "E0221", place_span, format!("`{name}` has a definition and a commit of one element in one module: an element is driven by one or the other (§5.2, §8.2.20)"), "definition and commit");
             }
             if element != Element::Whole {
@@ -66,7 +66,7 @@ impl CarrierTyping<'_, '_> {
             }
         }
         if self.state.carriers.book.defined.contains_key(&carrier) {
-            let name = self.state.design.decl_data(carrier).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
+            let name = self.state.design.declaration_data(carrier).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
             self.coded(file, "E0221", place_span, format!("`{name}` has a definition and a commit in one module: a carrier is driven by one or the other (§5.2, §8.2.20)"), "definition and commit");
         }
         self.state.carriers.book.committed.entry(carrier).or_insert(place_span);

@@ -11,28 +11,28 @@
 
 use std::collections::BTreeMap;
 
-use super::super::body::{ExprKind, ExprNode, GenericArgNode, GenericArgsNode, PathNode, TypeKind, TypeNode};
+use super::super::body::{BodyExpressionKind, ExpressionNode, GenericArgumentNode, GenericArgumentsNode, PathNode, TypeKind, TypeNode};
 use super::super::bundles::{BundleLeaf, BundleView};
-use super::super::decl::{DeclData, DeclKind, Direction, GenericParamData, Name, PortData, SignalData};
+use super::super::decl::{DeclarationData, DeclarationKind, Direction, GenericParamData, Name, PortData, SignalData};
 use super::super::design::Design;
-use super::super::ids::{DeclId, ExprId, TypeId};
+use super::super::ids::{DeclarationId, BodyExpressionId, TypeId};
 use super::super::meta::Meta;
 use super::super::resolution::{PortKind, Resolution};
 
 /// What each generic parameter of a bundle `struct` is given where the bundle is written (`Stream<u8>`: `T` is `u8`).
-type ParameterArguments = BTreeMap<DeclId, GenericArgNode>;
+type ParameterArguments = BTreeMap<DeclarationId, GenericArgumentNode>;
 
 /// A leaf the stage will add: its data and where it sits in its owner's bundle.
 struct PlannedLeaf {
-    data: DeclData,
+    data: DeclarationData,
     path: String,
     nested: bool,
 }
 
 /// The owner whose leaves are being planned, and the lengths of its element levels (none for a single bundle).
 struct LeafSite<'lengths> {
-    owner: DeclId,
-    lengths: &'lengths [ExprId],
+    owner: DeclarationId,
+    lengths: &'lengths [BodyExpressionId],
 }
 
 /// The leaves to add to every bundle port and signal of a design, and the step that adds them.
@@ -52,22 +52,22 @@ impl<'design> LeafResolution<'design> {
         for (owner, planned, levels) in plan {
             let mut leaves = Vec::new();
             for leaf in planned {
-                let decl = self.design.push_decl(leaf.data);
-                leaves.push(BundleLeaf { decl, path: leaf.path, nested: leaf.nested });
+                let decl = self.design.push_declaration(leaf.data);
+                leaves.push(BundleLeaf { declaration: decl, path: leaf.path, nested: leaf.nested });
             }
             self.design.add_bundle_leaves(owner, leaves, levels);
         }
     }
 
     /// The leaves of every owner, in the order of the arena, each with the number of element levels of its owner.
-    fn plan(&mut self) -> Vec<(DeclId, Vec<PlannedLeaf>, usize)> {
+    fn plan(&mut self) -> Vec<(DeclarationId, Vec<PlannedLeaf>, usize)> {
         let mut out = Vec::new();
-        for index in 0..self.design.decl_count() {
-            let owner = DeclId(index as u32);
-            let data = self.design.decl_data(owner);
+        for index in 0..self.design.declaration_count() {
+            let owner = DeclarationId(index as u32);
+            let data = self.design.declaration_data(owner);
             let (ty, view) = match &data.kind {
-                DeclKind::Port(port) => (port.ty, BundleView::of_port(self.design, port.dir, port.ty)),
-                DeclKind::Signal(signal) => (signal.ty, BundleView::Producer),
+                DeclarationKind::Port(port) => (port.value_type, BundleView::of_port(self.design, port.directory, port.value_type)),
+                DeclarationKind::Signal(signal) => (signal.value_type, BundleView::Producer),
                 _ => continue,
             };
             // a bundle, or an array of them (`[flip Stream<u8>; N]`): each field is one leaf, an array of the field's type when the
@@ -75,7 +75,7 @@ impl<'design> LeafResolution<'design> {
             let (element, lengths) = self.element_levels(ty);
             let Some(bundle) = self.bundle_of(element) else { continue };
             // a port of the module, not of a function or a generation arm already unrolled elsewhere
-            if !data.parent.is_some_and(|p| matches!(self.design.decl_data(p).kind, DeclKind::Module(_))) {
+            if !data.parent.is_some_and(|p| matches!(self.design.declaration_data(p).kind, DeclarationKind::Module(_))) {
                 continue;
             }
             let element_view = if matches!(self.design.type_node(element).kind, TypeKind::Flip(_)) && !lengths.is_empty() { view.flipped() } else { view };
@@ -90,10 +90,10 @@ impl<'design> LeafResolution<'design> {
 
     /// The element type of `ty` and the lengths of the arrays around it, outermost first, when `ty` is an array of bundles
     /// (`[Lane; N]`, `[[flip Stream<u8>; 2]; 3]`); `ty` itself and no length for any other type.
-    fn element_levels(&self, ty: TypeId) -> (TypeId, Vec<ExprId>) {
+    fn element_levels(&self, ty: TypeId) -> (TypeId, Vec<BodyExpressionId>) {
         let mut lengths = Vec::new();
         let mut at = ty;
-        while let TypeKind::Array { elem, len } = &self.design.type_node(at).kind {
+        while let TypeKind::Array { element: elem, len } = &self.design.type_node(at).kind {
             lengths.push(*len);
             at = *elem;
         }
@@ -102,12 +102,12 @@ impl<'design> LeafResolution<'design> {
 
     /// The type of a leaf whose field is typed `field` under an owner of `lengths` element levels: the field's type, or the array
     /// of it with those lengths, outermost first (`tx.a: [Bit; N]` of `tx: [Lane; N]`).
-    fn leaf_type(&mut self, field: TypeId, lengths: &[ExprId]) -> TypeId {
+    fn leaf_type(&mut self, field: TypeId, lengths: &[BodyExpressionId]) -> TypeId {
         let mut ty = field;
         for length in lengths.iter().rev() {
             let span = self.design.type_node(field).span;
             let owner = self.design.type_node(field).owner;
-            ty = self.design.push_type(TypeNode { kind: TypeKind::Array { elem: ty, len: *length }, span, owner });
+            ty = self.design.push_type(TypeNode { kind: TypeKind::Array { element: ty, len: *length }, span, owner });
         }
         ty
     }
@@ -118,30 +118,30 @@ impl<'design> LeafResolution<'design> {
     }
 
     /// The bundle struct `ty` names, through `flip` only (an array of bundles is taken apart by `element_levels`).
-    fn bundle_of(&self, ty: TypeId) -> Option<DeclId> {
+    fn bundle_of(&self, ty: TypeId) -> Option<DeclarationId> {
         self.design.bundle_struct_of_type(ty)
     }
 
     /// The arguments the bundle type `ty` of the struct `bundle` is written with, one per generic parameter of the struct: the
     /// ones written, then the defaults of the parameters it leaves out.
-    fn arguments_of(&self, ty: TypeId, bundle: DeclId) -> ParameterArguments {
+    fn arguments_of(&self, ty: TypeId, bundle: DeclarationId) -> ParameterArguments {
         let mut at = ty;
         while let TypeKind::Flip(inner) = &self.design.type_node(at).kind {
             at = *inner;
         }
         let written = match &self.design.type_node(at).kind {
-            TypeKind::Path(path) => match self.design.path_node(*path).segments.last().and_then(|segment| segment.args.clone()) {
-                Some(GenericArgsNode::Angle { args, .. }) => args,
+            TypeKind::Path(path) => match self.design.path_node(*path).segments.last().and_then(|segment| segment.arguments.clone()) {
+                Some(GenericArgumentsNode::Angle { arguments: args, .. }) => args,
                 _ => Vec::new(),
             },
             _ => Vec::new(),
         };
         let mut arguments = ParameterArguments::new();
-        let parameters = self.design.decl_data(bundle).children.iter().copied().filter(|child| matches!(self.design.decl_data(*child).kind, DeclKind::GenericParam(_)));
+        let parameters = self.design.declaration_data(bundle).children.iter().copied().filter(|child| matches!(self.design.declaration_data(*child).kind, DeclarationKind::GenericParam(_)));
         for (index, parameter) in parameters.enumerate() {
-            let given = written.get(index).cloned().or_else(|| match &self.design.decl_data(parameter).kind {
-                DeclKind::GenericParam(GenericParamData::Type { default: Some(default), .. }) => Some(GenericArgNode::Type(*default)),
-                DeclKind::GenericParam(GenericParamData::Const { default: Some(default), .. }) => Some(GenericArgNode::Const(*default)),
+            let given = written.get(index).cloned().or_else(|| match &self.design.declaration_data(parameter).kind {
+                DeclarationKind::GenericParam(GenericParamData::Type { default: Some(default), .. }) => Some(GenericArgumentNode::Type(*default)),
+                DeclarationKind::GenericParam(GenericParamData::Const { default: Some(default), .. }) => Some(GenericArgumentNode::Const(*default)),
                 _ => None,
             });
             if let Some(given) = given {
@@ -154,34 +154,34 @@ impl<'design> LeafResolution<'design> {
     /// Appends the leaves of `bundle` seen with `view` under the prefix `prefix` of the owner's name, its generic parameters given
     /// by `arguments`; a nested bundle is a leaf of its own followed by its fields (a bundle that contains itself stops at a
     /// fixed depth: the checker reports it).
-    fn expand(&mut self, site: &LeafSite, bundle: DeclId, view: BundleView, prefix: &str, arguments: &ParameterArguments, out: &mut Vec<PlannedLeaf>, depth: usize) {
+    fn expand(&mut self, site: &LeafSite, bundle: DeclarationId, view: BundleView, prefix: &str, arguments: &ParameterArguments, out: &mut Vec<PlannedLeaf>, depth: usize) {
         if depth > 8 {
             return;
         }
-        let owner_data = self.design.decl_data(site.owner).clone();
+        let owner_data = self.design.declaration_data(site.owner).clone();
         let owner_name = owner_data.name.as_ref().map_or("", |name| name.text.as_str());
-        for field in self.design.decl_data(bundle).children.clone() {
-            let field_data = self.design.decl_data(field).clone();
-            let DeclKind::Field(written) = &field_data.kind else { continue };
+        for field in self.design.declaration_data(bundle).children.clone() {
+            let field_data = self.design.declaration_data(field).clone();
+            let DeclarationKind::Field(written) = &field_data.kind else { continue };
             let Some(name) = field_data.name.as_ref() else { continue };
             let path = if prefix.is_empty() { name.text.clone() } else { format!("{prefix}.{}", name.text) };
-            let field_ty = TypeSubstitution::new(self.design, arguments).of_type(written.ty);
+            let field_ty = TypeSubstitution::new(self.design, arguments).of_type(written.value_type);
             let nested = self.bundle_of(field_ty);
             let ty = self.leaf_type(field_ty, site.lengths);
-            let direction = if nested.is_some() { None } else { view.field_direction(written.dir) };
+            let direction = if nested.is_some() { None } else { view.field_direction(written.directory) };
             // the field's initial value is the carrier's on the side that drives the field (§7 rule 10): a port leaf the view makes `out`
             // (an `out` field at a producer, an `in` field at a `flip` consumer), and every directed leaf of a signal, which carries the
             // field whichever side drives it
             let drives = match owner_data.kind {
-                DeclKind::Port(_) => direction == Some(Direction::Out),
+                DeclarationKind::Port(_) => direction == Some(Direction::Out),
                 _ => direction.is_some(),
             };
-            let initial = written.init.filter(|_| nested.is_none() && drives);
+            let initial = written.initial_value.filter(|_| nested.is_none() && drives);
             let kind = match (&owner_data.kind, nested) {
-                (DeclKind::Port(_), nested) => DeclKind::Port(PortData { dir: direction, ty, default: initial, kind: if nested.is_some() { PortKind::Bundle } else { PortKind::Carrier } }),
-                _ => DeclKind::Signal(SignalData { ty, init: initial }),
+                (DeclarationKind::Port(_), nested) => DeclarationKind::Port(PortData { directory: direction, value_type: ty, default: initial, kind: if nested.is_some() { PortKind::Bundle } else { PortKind::Carrier } }),
+                _ => DeclarationKind::Signal(SignalData { value_type: ty, initial_value: initial }),
             };
-            let data = DeclData {
+            let data = DeclarationData {
                 kind,
                 name: Some(Name { text: Self::leaf_name(owner_name, &path), raw: false, span: name.span }),
                 parent: owner_data.parent,
@@ -195,7 +195,7 @@ impl<'design> LeafResolution<'design> {
             };
             out.push(PlannedLeaf { data, path: path.clone(), nested: nested.is_some() });
             if let Some(inner) = nested {
-                let inner_view = if matches!(self.design.type_node(written.ty).kind, TypeKind::Flip(_)) { view.flipped() } else { view };
+                let inner_view = if matches!(self.design.type_node(written.value_type).kind, TypeKind::Flip(_)) { view.flipped() } else { view };
                 let inner_arguments = self.arguments_of(field_ty, inner);
                 self.expand(site, inner, inner_view, &path, &inner_arguments, out, depth + 1);
             }
@@ -224,7 +224,7 @@ impl<'design> TypeSubstitution<'design> {
         let node = self.design.type_node(ty).clone();
         let kind = match &node.kind {
             TypeKind::Path(path) => {
-                if let Some(GenericArgNode::Type(given)) = self.parameter_named_by_type(ty) {
+                if let Some(GenericArgumentNode::Type(given)) = self.parameter_named_by_type(ty) {
                     return given;
                 }
                 match self.of_path(*path) {
@@ -232,13 +232,13 @@ impl<'design> TypeSubstitution<'design> {
                     None => return ty,
                 }
             }
-            TypeKind::Array { elem, len } => {
+            TypeKind::Array { element: elem, len } => {
                 let replaced = self.of_type(*elem);
                 let length = self.of_length(*len);
                 if replaced == *elem && length == *len {
                     return ty;
                 }
-                TypeKind::Array { elem: replaced, len: length }
+                TypeKind::Array { element: replaced, len: length }
             }
             TypeKind::Tuple(items) => {
                 let replaced: Vec<TypeId> = items.iter().map(|item| self.of_type(*item)).collect();
@@ -254,7 +254,7 @@ impl<'design> TypeSubstitution<'design> {
                 }
                 TypeKind::Flip(replaced)
             }
-            TypeKind::FnPtr { .. } | TypeKind::Infer => return ty,
+            TypeKind::FnPointer { .. } | TypeKind::Infer => return ty,
         };
         self.design.push_type(TypeNode { kind, span: node.span, owner: node.owner })
     }
@@ -262,52 +262,52 @@ impl<'design> TypeSubstitution<'design> {
     /// The length expression `expr` of an array type written again with the constant parameters replaced: a name of a parameter is
     /// the constant it is given, and the operators over such names (`W + 1`, `(W)`, `-W`) are written again over what they are
     /// given; any other expression is its own.
-    fn of_length(&mut self, expr: ExprId) -> ExprId {
-        let node = self.design.expr_node(expr).clone();
+    fn of_length(&mut self, expr: BodyExpressionId) -> BodyExpressionId {
+        let node = self.design.expression_node(expr).clone();
         let kind = match &node.kind {
-            ExprKind::Path(path) => return self.length_named_by_path(*path, &node).unwrap_or(expr),
-            ExprKind::Paren(inner) => match self.of_length(*inner) {
+            BodyExpressionKind::Path(path) => return self.length_named_by_path(*path, &node).unwrap_or(expr),
+            BodyExpressionKind::Parenthesized(inner) => match self.of_length(*inner) {
                 replaced if replaced == *inner => return expr,
-                replaced => ExprKind::Paren(replaced),
+                replaced => BodyExpressionKind::Parenthesized(replaced),
             },
-            ExprKind::Unary { op, expr: operand } => match self.of_length(*operand) {
+            BodyExpressionKind::Unary { op, expression: operand } => match self.of_length(*operand) {
                 replaced if replaced == *operand => return expr,
-                replaced => ExprKind::Unary { op: *op, expr: replaced },
+                replaced => BodyExpressionKind::Unary { op: *op, expression: replaced },
             },
-            ExprKind::Binary { op, lhs, rhs } => {
+            BodyExpressionKind::Binary { op, left: lhs, right: rhs } => {
                 let (left, right) = (self.of_length(*lhs), self.of_length(*rhs));
                 if (left, right) == (*lhs, *rhs) {
                     return expr;
                 }
-                ExprKind::Binary { op: *op, lhs: left, rhs: right }
+                BodyExpressionKind::Binary { op: *op, left: left, right: right }
             }
             _ => return expr,
         };
-        self.design.push_expr(ExprNode { kind, span: node.span, owner: node.owner })
+        self.design.push_expression(ExpressionNode { kind, span: node.span, owner: node.owner })
     }
 
     /// What the parameter a one-segment path `path` names is given, as an expression: the constant written, or the name written
     /// as a type (`Word<W>` where `W` is a parameter of the module) read as the name of a constant. `None` for any other path.
-    fn length_named_by_path(&mut self, path: crate::pom::PathId, written: &ExprNode) -> Option<ExprId> {
+    fn length_named_by_path(&mut self, path: crate::pom::PathId, written: &ExpressionNode) -> Option<BodyExpressionId> {
         match self.parameter_named_by_path(self.design.path_node(path))? {
-            GenericArgNode::Const(given) => Some(given),
-            GenericArgNode::Type(given) => match self.design.type_node(given).kind.clone() {
-                TypeKind::Path(named) => Some(self.design.push_expr(ExprNode { kind: ExprKind::Path(named), span: written.span, owner: written.owner })),
+            GenericArgumentNode::Const(given) => Some(given),
+            GenericArgumentNode::Type(given) => match self.design.type_node(given).kind.clone() {
+                TypeKind::Path(named) => Some(self.design.push_expression(ExpressionNode { kind: BodyExpressionKind::Path(named), span: written.span, owner: written.owner })),
                 _ => None,
             },
         }
     }
 
     /// The argument of the generic parameter a lone name `ty` is, if it is one.
-    fn parameter_named_by_type(&self, ty: TypeId) -> Option<GenericArgNode> {
+    fn parameter_named_by_type(&self, ty: TypeId) -> Option<GenericArgumentNode> {
         let TypeKind::Path(path) = &self.design.type_node(ty).kind else { return None };
         self.parameter_named_by_path(self.design.path_node(*path))
     }
 
     /// The argument of the generic parameter a one-segment path is the name of, if it is one.
-    fn parameter_named_by_path(&self, path: &PathNode) -> Option<GenericArgNode> {
+    fn parameter_named_by_path(&self, path: &PathNode) -> Option<GenericArgumentNode> {
         let [segment] = path.segments.as_slice() else { return None };
-        let Resolution::Decl(parameter) = segment.res else { return None };
+        let Resolution::Declaration(parameter) = segment.resolution else { return None };
         self.arguments.get(&parameter).cloned()
     }
 
@@ -315,24 +315,24 @@ impl<'design> TypeSubstitution<'design> {
     fn of_path(&mut self, path: crate::pom::PathId) -> Option<crate::pom::PathId> {
         let node = self.design.path_node(path).clone();
         let last = node.segments.last()?;
-        let Some(GenericArgsNode::Angle { args, turbofish, span }) = &last.args else { return None };
-        let replaced: Vec<GenericArgNode> = args.iter().map(|argument| self.of_argument(argument)).collect();
+        let Some(GenericArgumentsNode::Angle { arguments: args, after_double_colon: turbofish, span }) = &last.arguments else { return None };
+        let replaced: Vec<GenericArgumentNode> = args.iter().map(|argument| self.of_argument(argument)).collect();
         if replaced == *args {
             return None;
         }
         let mut segments = node.segments.clone();
         let index = segments.len() - 1;
-        segments[index].args = Some(GenericArgsNode::Angle { args: replaced, turbofish: *turbofish, span: *span });
+        segments[index].arguments = Some(GenericArgumentsNode::Angle { arguments: replaced, after_double_colon: *turbofish, span: *span });
         Some(self.design.push_path(PathNode { segments, span: node.span, owner: node.owner }))
     }
 
     /// One generic argument with the parameters replaced: a name of a parameter (spelled as a type or as a constant) is
     /// what the parameter is given, any other type is replaced inside.
-    fn of_argument(&mut self, argument: &GenericArgNode) -> GenericArgNode {
+    fn of_argument(&mut self, argument: &GenericArgumentNode) -> GenericArgumentNode {
         match argument {
-            GenericArgNode::Type(ty) => self.parameter_named_by_type(*ty).unwrap_or_else(|| GenericArgNode::Type(self.of_type(*ty))),
-            GenericArgNode::Const(expr) => match &self.design.expr_node(*expr).kind {
-                ExprKind::Path(path) => self.parameter_named_by_path(self.design.path_node(*path)).unwrap_or_else(|| argument.clone()),
+            GenericArgumentNode::Type(ty) => self.parameter_named_by_type(*ty).unwrap_or_else(|| GenericArgumentNode::Type(self.of_type(*ty))),
+            GenericArgumentNode::Const(expr) => match &self.design.expression_node(*expr).kind {
+                BodyExpressionKind::Path(path) => self.parameter_named_by_path(self.design.path_node(*path)).unwrap_or_else(|| argument.clone()),
                 _ => argument.clone(),
             },
         }

@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use crate::refusal::RefusedForm;
 use crate::refusal::forms::StructureForm;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{Arg, DeclId, DeclKind, Direction, ExprId, ExprKind, FieldInit, FileId, LetData, ParamData, PatKind, PortData, Resolution, SignalData, StructClass, TypeId};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, LetData, ParamData, BodyPatternKind, PortData, Resolution, SignalData, StructClass, TypeId};
 
 use crate::types::check::Context;
 use super::ModuleTyping;
@@ -19,15 +19,15 @@ impl ModuleTyping<'_, '_> {
     /// `dir name: Nature;` — a node, or a carrier of `Bit<T>` that takes a direction (`E0310`).
     /// A default is the first commit of an `out` carrier (`E0210`); on any other port it is
     /// outside the subset.
-    pub(in crate::types) fn port(&mut self, decl: DeclId, port: &PortData, file: FileId) {
-        let ty = self.carriers().port_type(port.ty);
+    pub(in crate::types) fn port(&mut self, decl: DeclarationId, port: &PortData, file: FileId) {
+        let ty = self.carriers().port_type(port.value_type);
         if let Some(carrier) = ty.as_ref().filter(|t| matches!(t, Ty::Carrier { .. }) || (matches!(t, Ty::Array(..)) && t.is_carrier_element())) {
             self.state.result.carriers.insert(decl, carrier.clone());
         }
-        let span = self.state.design.type_node(port.ty).span;
+        let span = self.state.design.type_node(port.value_type).span;
         // an array of carriers is directed as its element is (CV-23): the direction is the array's
         let kind = ty.as_ref().map(|t| t.innermost().clone());
-        match (&kind, port.dir) {
+        match (&kind, port.directory) {
             (Some(Ty::Carrier { nature, .. }), None) if NatureRules::of(self.state.design, *nature).one_driver => {
                 self.coded(file, "E0310", span, "a port of a discrete nature takes `in` or `out` (§8.1.5)".to_string(), "no direction");
             }
@@ -43,7 +43,7 @@ impl ModuleTyping<'_, '_> {
             _ => {}
         }
         let Some(default) = port.default else { return };
-        match (&ty, port.dir) {
+        match (&ty, port.directory) {
             // an array of carriers takes an array of values: `[x; K]` or `[a, b, c]` (§5.1.8)
             (Some(array @ Ty::Array(..)), Some(crate::msl::ast::Direction::Out | crate::msl::ast::Direction::In)) if array.is_carrier_element() && matches!(array.innermost(), Ty::Carrier { .. }) => {
                 self.carriers().initial_reads(default);
@@ -56,7 +56,7 @@ impl ModuleTyping<'_, '_> {
                 self.analog().resolved_initial(decl, *nature, default);
             }
             (Some(value), _) if !matches!(value, Ty::Node(_) | Ty::Carrier { .. }) => {
-                let span = self.state.design.expr_node(default).span;
+                let span = self.state.design.expression_node(default).span;
                 self.coded(file, "E0311", span, "a value input takes no initial value (§8.1.7)".to_string(), "no initial value here");
                 self.expressions().infer(default);
             }
@@ -66,7 +66,7 @@ impl ModuleTyping<'_, '_> {
                 self.within(Context::Const, |this| this.expressions().check_as(default, value, "E0210"));
             }
             _ => {
-                let span = self.state.design.expr_node(default).span;
+                let span = self.state.design.expression_node(default).span;
                 self.refuse(file, span, StructureForm::PortDefaultValue);
                 self.expressions().infer(default);
             }
@@ -75,8 +75,8 @@ impl ModuleTyping<'_, '_> {
 
     /// `name: T = default where cond;` — `T` is `f64`, `bool`, an integer, a unit enum, an `Option` (PI-01 to PI-03), a module (its value a template
     /// `Name { params }`, PI-04) or a struct, tuple or array of plain data (CV-18); `where` is `bool` (`E0318`).
-    pub(in crate::types) fn param(&mut self, decl: DeclId, param: &ParamData) {
-        let ty = self.expressions().lower_type(param.ty).and_then(|ty| match ty {
+    pub(in crate::types) fn param(&mut self, decl: DeclarationId, param: &ParamData) {
+        let ty = self.expressions().lower_type(param.value_type).and_then(|ty| match ty {
             Ty::F64 | Ty::Bool | Ty::Module(_) => Some(ty),
             // an array of templates (`pair: [Cell; 2]`, §8.4.1): each element a template, the param structural as one template is
             Ty::Array(ref element, _) if matches!(**element, Ty::Module(_)) => Some(ty),
@@ -87,8 +87,8 @@ impl ModuleTyping<'_, '_> {
             // a param of a type parameter bound by `Fn(P)` (`cell: C`, §8.4.1) holds a template of a module that fits `P`
             Ty::Param(parameter) if self.generics().callable_of(parameter).is_some() => Some(Ty::Param(parameter)),
             other => {
-                let node = self.state.design.type_node(param.ty).clone();
-                let file = self.state.design.decl_data(node.owner).file;
+                let node = self.state.design.type_node(param.value_type).clone();
+                let file = self.state.design.declaration_data(node.owner).file;
                 self.checker.refuse_with(file, node.span, StructureForm::ParamOfType, [other.name(self.checker.state.design).to_string()]);
                 None
             }
@@ -104,13 +104,13 @@ impl ModuleTyping<'_, '_> {
 
     /// A `where` may read its own param and earlier ones only: a read of a param of the same
     /// module declared after `decl` is `E0318` naming it (§8.1.1).
-    fn where_reads_later_param(&mut self, decl: DeclId, expr: ExprId) {
-        let node = self.state.design.expr_node(expr).clone();
-        if let ExprKind::Path(path) = &node.kind
-            && let Some(Resolution::Decl(read)) = self.state.design.path_node(*path).segments.last().map(|s| s.res)
+    fn where_reads_later_param(&mut self, decl: DeclarationId, expr: BodyExpressionId) {
+        let node = self.state.design.expression_node(expr).clone();
+        if let BodyExpressionKind::Path(path) = &node.kind
+            && let Some(Resolution::Declaration(read)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution)
         {
-            let (own, other) = (self.state.design.decl_data(decl), self.state.design.decl_data(read));
-            if matches!(other.kind, DeclKind::Param(_)) && other.parent == own.parent && other.span.start > own.span.start {
+            let (own, other) = (self.state.design.declaration_data(decl), self.state.design.declaration_data(read));
+            if matches!(other.kind, DeclarationKind::Param(_)) && other.parent == own.parent && other.span.start > own.span.start {
                 let name = other.name.as_ref().map_or("?", |n| n.text.as_str()).to_string();
                 let file = self.file_of_expr(expr);
                 let message = format!("a `where` reads the param `{name}`, declared after it (§8.1.1)");
@@ -125,8 +125,8 @@ impl ModuleTyping<'_, '_> {
     /// `signal name: Nature = init;` — a node whose initial value is an `f64`, or a carrier of
     /// `Bit<T>` whose initial value is a `T`; either is `E0210` when the type differs or the
     /// value reads a carrier or a probe (§5.1.5).
-    pub(in crate::types) fn signal(&mut self, decl: DeclId, signal: &SignalData) {
-        let ty = self.carriers().port_type(signal.ty);
+    pub(in crate::types) fn signal(&mut self, decl: DeclarationId, signal: &SignalData) {
+        let ty = self.carriers().port_type(signal.value_type);
         if let Some(carrier) = ty.as_ref().filter(|t| matches!(t, Ty::Carrier { .. }) || (matches!(t, Ty::Array(..)) && t.is_carrier_element())) {
             let held = self.generated_type(decl, carrier.clone());
             self.state.result.carriers.insert(decl, held);
@@ -138,7 +138,7 @@ impl ModuleTyping<'_, '_> {
             let held = self.generated_type(decl, node.clone());
             self.state.result.carriers.insert(decl, held);
         }
-        let (Some(ty), Some(init)) = (ty, signal.init) else { return };
+        let (Some(ty), Some(init)) = (ty, signal.initial_value) else { return };
         self.carriers().initial_reads(init);
         if let Ty::Carrier { nature, .. } = &ty
             && NatureRules::of(self.state.design, *nature).resolved
@@ -157,25 +157,25 @@ impl ModuleTyping<'_, '_> {
 
     /// Types the `let` item `decl` of a module body once: in the body's order, or earlier where a read of its name needs its
     /// type (§8.2: the items of a body appear in any order, and every name is visible in the whole body).
-    pub(in crate::types) fn type_module_let(&mut self, decl: DeclId) {
+    pub(in crate::types) fn type_module_let(&mut self, decl: DeclarationId) {
         if !self.state.modules.lets_typed.insert(decl) {
             return;
         }
-        let DeclKind::Let(data) = self.state.design.decl_data(decl).kind.clone() else { return };
+        let DeclarationKind::Let(data) = self.state.design.declaration_data(decl).kind.clone() else { return };
         // typed as the body types it, whatever position reads it first (a param default, a `where`)
         self.within(crate::types::check::Context::Module, |this| this.modules().module_let(decl, &data));
     }
 
     /// The type of the local `binding`, the one entry every read of a local goes through: a module-body `let` read before its
     /// text position is typed here first (§8.2: the items of a body appear in any order), so no site depends on text order.
-    pub(in crate::types) fn binding_type(&mut self, binding: DeclId) -> Option<Ty> {
+    pub(in crate::types) fn binding_type(&mut self, binding: DeclarationId) -> Option<Ty> {
         self.type_module_let_read(binding);
         self.state.result.locals.get(&binding).cloned()
     }
 
     /// Types the module-body `let` that binds `binding` when a read of it comes before it in the body (§8.2: items appear in any
     /// order); nothing for a binding typed already, one being typed (a self read, §8.2.16) or any other name.
-    pub(super) fn type_module_let_read(&mut self, binding: DeclId) {
+    pub(super) fn type_module_let_read(&mut self, binding: DeclarationId) {
         if !self.state.result.locals.contains_key(&binding)
             && !self.state.modules.lets_open.contains_key(&binding)
             && let Some(item) = self.untyped_module_let(binding)
@@ -185,23 +185,23 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// The `let` item of a module body that binds `binding` and is not typed yet, outside generation (generation types its own).
-    pub(super) fn untyped_module_let(&self, binding: DeclId) -> Option<DeclId> {
-        let item = self.state.design.decl_data(binding).parent?;
-        let DeclKind::Let(_) = self.state.design.decl_data(item).kind else { return None };
-        let owner = self.state.design.decl_data(item).parent?;
-        (matches!(self.state.design.decl_data(owner).kind, DeclKind::Module(_)) && !self.state.modules.lets_typed.contains(&item)).then_some(item)
+    pub(super) fn untyped_module_let(&self, binding: DeclarationId) -> Option<DeclarationId> {
+        let item = self.state.design.declaration_data(binding).parent?;
+        let DeclarationKind::Let(_) = self.state.design.declaration_data(item).kind else { return None };
+        let owner = self.state.design.declaration_data(item).parent?;
+        (matches!(self.state.design.declaration_data(owner).kind, DeclarationKind::Module(_)) && !self.state.modules.lets_typed.contains(&item)).then_some(item)
     }
 
     /// `let x = value;` in a module body: the binding takes the type of the value (a placement
     /// gives it the placed module).
-    pub(super) fn module_let(&mut self, decl: DeclId, data: &LetData) {
-        let pat = self.state.design.pat_node(data.pat).clone();
-        let file = self.state.design.decl_data(pat.owner).file;
-        if matches!(pat.kind, PatKind::Tuple(_)) {
-            self.patterns().let_pattern(file, data.pat, None, Some(data.value), None);
+    pub(super) fn module_let(&mut self, decl: DeclarationId, data: &LetData) {
+        let pat = self.state.design.pattern_node(data.pattern).clone();
+        let file = self.state.design.declaration_data(pat.owner).file;
+        if matches!(pat.kind, BodyPatternKind::Tuple(_)) {
+            self.patterns().let_pattern(file, data.pattern, None, Some(data.value), None);
             return;
         }
-        let PatKind::Ident { sub: None, binding, res: Resolution::Unresolved, .. } = &pat.kind else {
+        let BodyPatternKind::Identifier { sub: None, binding, resolution: Resolution::Unresolved, .. } = &pat.kind else {
             self.refuse(file, pat.span, RefusedForm::pattern(&pat.kind));
             self.carriers().infer_event_position(data.value);
             return;
@@ -238,14 +238,14 @@ impl ModuleTyping<'_, '_> {
     /// `Module { param: value }(nodes)` or `Module(nodes) { param: value }`: the module is
     /// reached; each node argument has the nature of its port, their count is the port count
     /// (`E0312`), each param value the type of its param.
-    pub(in crate::types) fn placement(&mut self, expr: ExprId, module: DeclId) -> Option<Ty> {
-        let node = self.state.design.expr_node(expr).clone();
+    pub(in crate::types) fn placement(&mut self, expr: BodyExpressionId, module: DeclarationId) -> Option<Ty> {
+        let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expr(expr);
-        let ExprKind::Call { callee, args, params, .. } = &node.kind else { return None };
+        let BodyExpressionKind::Call { callee, arguments: args, params, .. } = &node.kind else { return None };
         // §8.3.4: a function, a closure and a reaction body place no instance, nor does a const
         // context.
         if matches!(self.state.values.context(), Context::Function | Context::Reaction | Context::Const) {
-            let name = self.state.design.decl_data(module).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
+            let name = self.state.design.declaration_data(module).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
             if self.state.values.context() == Context::Const {
                 self.coded(file, "E0352", node.span, format!("`{name}` is placed in a const context: a result is not fixed during a solve (§8.3.4)"), "placement in a const context");
             } else {
@@ -257,17 +257,17 @@ impl ModuleTyping<'_, '_> {
             }
             return None;
         }
-        let callee_node = self.state.design.expr_node(*callee).clone();
+        let callee_node = self.state.design.expression_node(*callee).clone();
         let mut through_value = false;
-        let fields: Vec<FieldInit> = match &callee_node.kind {
-            ExprKind::Struct { fields, class: StructClass::Template(m), .. } if *m == module && params.is_none() => fields.clone(),
-            ExprKind::Path(_) if matches!(self.state.design.decl_data(module).kind, DeclKind::Module(_)) && self.callee_is(*callee, module) => params.clone().unwrap_or_default(),
+        let fields: Vec<BodyFieldInitializer> = match &callee_node.kind {
+            BodyExpressionKind::Struct { fields, class: StructClass::Template(m), .. } if *m == module && params.is_none() => fields.clone(),
+            BodyExpressionKind::Path(_) if matches!(self.state.design.declaration_data(module).kind, DeclarationKind::Module(_)) && self.callee_is(*callee, module) => params.clone().unwrap_or_default(),
             // `cell(c)`, `C1(c)` or `nch(l, w)(c)`: a call through a template value, a param, a `const` or a function's
             // result of module type (§8.4.4); the module's ports are connected, the param block belongs to the template, so
             // one on the placement is `E0361`
             _ if self.callee_is_template_of(*callee, module) => {
                 if params.is_some() {
-                    let name = self.state.design.decl_data(module).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
+                    let name = self.state.design.declaration_data(module).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
                     self.coded(file, "E0361", node.span, format!("a placement through a template value of module `{name}` takes no param block: the template holds the params (§8.4.4)"), "param block on a placement through a template value");
                 }
                 through_value = true;
@@ -287,7 +287,7 @@ impl ModuleTyping<'_, '_> {
             }
         };
         // the arguments of a generic module placed through a template value are the ones its type names, `G<2>` (§8.4.3)
-        let generic = self.state.design.decl_data(module).generics_span.is_some();
+        let generic = self.state.design.declaration_data(module).generics_span.is_some();
         let through_template = (generic && through_value).then(|| self.generics().template_substitution(*callee, module));
         // pushed before the arguments are typed: a `let` that feeds back through its own placement is judged by §8.3.5
         self.state.modules.placing.push(Some(module));
@@ -319,9 +319,9 @@ impl ModuleTyping<'_, '_> {
     /// The placement of `module` failed its generic arguments and typed no connection: the carriers it was to take at an `out`
     /// port stay handed over, so the failure is reported once, at the placement, and not again as a carrier nothing drives
     /// (§5.2.6; the placement's own diagnostic is the cause).
-    fn keep_handed_after_failure(&mut self, module: DeclId, args: &[Arg]) {
-        let outs: Vec<Option<crate::msl::ast::Direction>> = self.state.design.decl_data(module).children.iter().filter_map(|c| match &self.state.design.decl_data(*c).kind {
-            DeclKind::Port(p) => Some(p.dir),
+    fn keep_handed_after_failure(&mut self, module: DeclarationId, args: &[BodyArgument]) {
+        let outs: Vec<Option<crate::msl::ast::Direction>> = self.state.design.declaration_data(module).children.iter().filter_map(|c| match &self.state.design.declaration_data(*c).kind {
+            DeclarationKind::Port(p) => Some(p.directory),
             _ => None,
         }).collect();
         let bound = crate::pom::PortArguments::bind(self.state.design, module, args);
@@ -331,7 +331,7 @@ impl ModuleTyping<'_, '_> {
                 continue;
             }
             if let Some((decl, Ty::Carrier { .. })) = self.carriers().declared_port(arg.value) {
-                let (file, span) = (self.file_of_expr(arg.value), self.state.design.expr_node(arg.value).span);
+                let (file, span) = (self.file_of_expr(arg.value), self.state.design.expression_node(arg.value).span);
                 // a placement is typed once per path that reaches it: it hands the carrier over once
                 if !self.state.carriers.is_handed_over_at(decl, span) {
                     self.state.carriers.hand_over(decl, crate::types::carrier::element_target::Element::Whole, span, file);
@@ -341,31 +341,31 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// Whether `expr` is a name whose value already raised a diagnostic.
-    pub(super) fn reads_poisoned(&self, expr: ExprId) -> bool {
-        match &self.state.design.expr_node(expr).kind {
-            ExprKind::Path(path) => matches!(self.state.design.path_node(*path).segments.last().map(|s| s.res), Some(Resolution::Decl(d)) if self.state.values.is_poisoned(d)),
+    pub(super) fn reads_poisoned(&self, expr: BodyExpressionId) -> bool {
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Path(path) => matches!(self.state.design.path_node(*path).segments.last().map(|s| s.resolution), Some(Resolution::Declaration(d)) if self.state.values.is_poisoned(d)),
             _ => false,
         }
     }
 
     /// Whether `callee` is a const expression whose value is a template of `module` (§8.4.4, §8.4.6): a param, a `const`, a
     /// function's result, a template written in place. A callee that reads a port, a signal or a probe is `E0362`.
-    fn callee_is_template_of(&mut self, callee: ExprId, module: DeclId) -> bool {
+    fn callee_is_template_of(&mut self, callee: BodyExpressionId, module: DeclarationId) -> bool {
         if !matches!(self.expressions().infer(callee), Some(Ty::Module(found)) if found.decl == module) {
             return false;
         }
         // through the `let`s that hold it (`let t = if sel { .. } else { .. };`): a choice of templates the run makes is no
         // const expression either
         if let Some(read) = self.run_read(callee, &mut Vec::new()) {
-            let (file, span) = (self.file_of_expr(callee), self.state.design.expr_node(callee).span);
+            let (file, span) = (self.file_of_expr(callee), self.state.design.expression_node(callee).span);
             self.coded(file, "E0362", span, format!("a template is a const expression and this placement's head reads {read} (§8.4.6)"), "not a const expression");
         }
         true
     }
 
-    fn callee_is(&self, callee: ExprId, module: DeclId) -> bool {
-        match &self.state.design.expr_node(callee).kind {
-            ExprKind::Path(path) => self.state.design.path_node(*path).segments.last().map(|s| s.res) == Some(Resolution::Decl(module)),
+    fn callee_is(&self, callee: BodyExpressionId, module: DeclarationId) -> bool {
+        match &self.state.design.expression_node(callee).kind {
+            BodyExpressionKind::Path(path) => self.state.design.path_node(*path).segments.last().map(|s| s.resolution) == Some(Resolution::Declaration(module)),
             _ => false,
         }
     }
@@ -375,21 +375,21 @@ impl ModuleTyping<'_, '_> {
     /// an `out` port, an expression of its type for a value input (§3.2). Their count is the port
     /// count (`E0312`), or for a module with value inputs or a result, from the required ones to
     /// all of them, a trailing `Option` input being left out as `None` (`E0141`).
-    fn connections(&mut self, expr: ExprId, module: DeclId, args: &[Arg], file: FileId) {
-        let ports: Vec<(DeclId, TypeId, Option<crate::msl::ast::Direction>)> = self.state.design.decl_data(module).children.iter().filter_map(|c| match &self.state.design.decl_data(*c).kind {
-            DeclKind::Port(p) => Some((*c, p.ty, p.dir)),
+    fn connections(&mut self, expr: BodyExpressionId, module: DeclarationId, args: &[BodyArgument], file: FileId) {
+        let ports: Vec<(DeclarationId, TypeId, Option<crate::msl::ast::Direction>)> = self.state.design.declaration_data(module).children.iter().filter_map(|c| match &self.state.design.declaration_data(*c).kind {
+            DeclarationKind::Port(p) => Some((*c, p.value_type, p.directory)),
             _ => None,
         }).collect();
         // a bundle port has no type of its own: its fields are the leaves it stands for (`bundle.rs`)
         let kinds: Vec<Option<Ty>> = ports.iter().map(|(decl, ty, _)| if self.state.design.is_bundle_owner(*decl) { None } else { self.generics().port_type_under_placement(*ty) }).collect();
-        let call_rule = matches!(&self.state.design.decl_data(module).kind, DeclKind::Module(m) if m.ret.is_some()) || ports.iter().any(|(d, _, _)| self.is_value_input(*d));
+        let call_rule = matches!(&self.state.design.declaration_data(module).kind, DeclarationKind::Module(m) if m.return_type.is_some()) || ports.iter().any(|(d, _, _)| self.is_value_input(*d));
         let optional = if call_rule { kinds.iter().rev().take_while(|k| matches!(k, Some(Ty::Option(_)))).count() } else { 0 };
         let (min, max) = (ports.len() - optional, ports.len());
         // a named connection that is no trailing `Option` input is `E0140` from the POM (`classify.rs`), before this check
         let positional = args.iter().filter(|arg| arg.name.is_none()).count();
         if positional < min || args.len() > max {
-            let span = self.state.design.expr_node(expr).span;
-            let name = self.state.design.decl_data(module).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+            let span = self.state.design.expression_node(expr).span;
+            let name = self.state.design.declaration_data(module).name.as_ref().map_or_else(String::new, |n| n.text.clone());
             if call_rule {
                 let message = if min == max { format!("`{name}` takes {max} argument(s), found {}", args.len()) } else { format!("`{name}` takes {min} to {max} arguments, found {}", args.len()) };
                 self.coded(file, "E0141", span, message, "wrong number of arguments");
@@ -415,14 +415,14 @@ impl ModuleTyping<'_, '_> {
                 Some(array @ Ty::Array(..)) if array.is_carrier_element() => self.connect_array(arg.value, dir, &array),
                 Some(expected @ Ty::Node(_)) => {
                     let Some(found) = self.expressions().infer(arg.value) else { continue };
-                    let name = self.state.design.decl_data(port_decl).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
+                    let name = self.state.design.declaration_data(port_decl).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
                     self.connect(arg.value, &format!("the node port `{name}`"), &expected, &found);
                 }
                 // a nature parameter of the enclosing generic module, passed on to a placement: a node of that nature, or `gnd`
                 Some(expected) if self.is_nature_parameter(&expected) => {
                     let Some(found) = self.expressions().infer(arg.value) else { continue };
                     if found != expected && found != Ty::AnyNode {
-                        let span = self.state.design.expr_node(arg.value).span;
+                        let span = self.state.design.expression_node(arg.value).span;
                         self.mismatch(file, span, &expected, &found);
                     }
                 }
@@ -441,9 +441,9 @@ impl ModuleTyping<'_, '_> {
     /// One node argument to the port `port` that `where_` names ("the node port `p`"): the nature of its port, or `gnd`
     /// (§8.1.10). A value (an expression that is not a node) at a continuous carrier port is `E0315` naming the port: only an
     /// `in` port takes an expression, and a node port is never one (§8.1.11).
-    pub(in crate::types) fn connect(&mut self, arg: ExprId, where_: &str, port: &Ty, found: &Ty) {
+    pub(in crate::types) fn connect(&mut self, arg: BodyExpressionId, where_: &str, port: &Ty, found: &Ty) {
         let file = self.file_of_expr(arg);
-        let span = self.state.design.expr_node(arg).span;
+        let span = self.state.design.expression_node(arg).span;
         // A discrete carrier read as a value is typed by what it holds; the declaration tells.
         if let Some((_, Ty::Carrier { .. })) = self.carriers().declared_port(arg) {
             let message = format!("a discrete carrier is connected to a port of {} (§6.1)", port.name(self.state.design));
@@ -468,9 +468,9 @@ impl ModuleTyping<'_, '_> {
     /// One argument at a carrier port holding `value`. At an `in` port a carrier of the same
     /// type or a discrete expression (an anonymous definition, §8.2.9); at an `out` port a
     /// carrier the parent may hand to one driver, and nothing else (§8.1.11).
-    fn connect_carrier(&mut self, arg: ExprId, dir: Option<crate::msl::ast::Direction>, port: &Ty) {
+    fn connect_carrier(&mut self, arg: BodyExpressionId, dir: Option<crate::msl::ast::Direction>, port: &Ty) {
         let file = self.file_of_expr(arg);
-        let span = self.state.design.expr_node(arg).span;
+        let span = self.state.design.expression_node(arg).span;
         let carrier = self.carriers().declared_port(arg);
         let found = self.expressions().infer(arg);
         match (&carrier, dir) {
@@ -509,8 +509,8 @@ impl ModuleTyping<'_, '_> {
     /// The parent hands the carrier `decl` to an `out` port of an instance: a signal of the
     /// parent or an `out` port of the parent (an `in` port is not the parent's to hand over,
     /// `E0314`). The drive is the instance's from here on.
-    pub(super) fn hand_over(&mut self, decl: DeclId, arg: ExprId, span: Span, file: FileId) {
-        if matches!(&self.state.design.decl_data(decl).kind, DeclKind::Port(p) if p.dir == Some(crate::msl::ast::Direction::In)) {
+    pub(super) fn hand_over(&mut self, decl: DeclarationId, arg: BodyExpressionId, span: Span, file: FileId) {
+        if matches!(&self.state.design.declaration_data(decl).kind, DeclarationKind::Port(p) if p.directory == Some(crate::msl::ast::Direction::In)) {
             let message = "an `in` port of the parent is connected to an `out` port: the parent may not hand over what it does not drive (§8.1.11)".to_string();
             self.coded(file, "E0314", span, message, "an `in` port at an `out` port");
             return;
@@ -524,8 +524,8 @@ impl ModuleTyping<'_, '_> {
     /// (`s.valid`), or of an element of an array of bundles (`lanes[k]` hands the element `k` of the leaf `lanes.a`). `place` is
     /// the expression that names the bundle: one written inside generation reaches the carrier in the iterations elaboration
     /// takes only.
-    pub(super) fn hand_over_element(&mut self, decl: DeclId, element: crate::types::carrier::element_target::Element, place: ExprId, span: Span, file: FileId) {
-        if matches!(&self.state.design.decl_data(decl).kind, DeclKind::Port(p) if p.dir == Some(crate::msl::ast::Direction::In)) {
+    pub(super) fn hand_over_element(&mut self, decl: DeclarationId, element: crate::types::carrier::element_target::Element, place: BodyExpressionId, span: Span, file: FileId) {
+        if matches!(&self.state.design.declaration_data(decl).kind, DeclarationKind::Port(p) if p.directory == Some(crate::msl::ast::Direction::In)) {
             let message = "an `in` port of the parent is connected to an `out` port: the parent may not hand over what it does not drive (§8.1.11)".to_string();
             self.coded(file, "E0314", span, message, "an `in` port at an `out` port");
             return;
@@ -536,9 +536,9 @@ impl ModuleTyping<'_, '_> {
 
     /// One argument at an array port (§8.1.10): an array of carriers (or of nodes) of the port's shape, or a part of
     /// a nested one that has it. Another length or shape is `E0313` naming both; another element type `E0251`.
-    fn connect_array(&mut self, arg: ExprId, dir: Option<crate::msl::ast::Direction>, port: &Ty) {
+    fn connect_array(&mut self, arg: BodyExpressionId, dir: Option<crate::msl::ast::Direction>, port: &Ty) {
         let file = self.file_of_expr(arg);
-        let span = self.state.design.expr_node(arg).span;
+        let span = self.state.design.expression_node(arg).span;
         let carrier = self.carriers().declared_port(arg);
         let found = self.expressions().infer(arg);
         match carrier {
@@ -596,8 +596,8 @@ impl ModuleTyping<'_, '_> {
     /// holds (§5.2.6, §8.2.21), so it is `E0223` only once every element is handed (`handed_initial_values`).
     pub(in crate::types) fn handed_drives(&mut self) {
         let handed = self.state.carriers.take_handed();
-        let mut given: Vec<(DeclId, crate::types::carrier::element_target::Element)> = Vec::new();
-        let mut clean: Vec<(DeclId, crate::types::carrier::element_target::Element, Span, FileId)> = Vec::new();
+        let mut given: Vec<(DeclarationId, crate::types::carrier::element_target::Element)> = Vec::new();
+        let mut clean: Vec<(DeclarationId, crate::types::carrier::element_target::Element, Span, FileId)> = Vec::new();
         for (decl, element, span, file) in handed {
             // the element as the source names it: `mem[2]`, `lanes[1].a` for a field of an array of bundles
             let name = self.state.design.element_naming(decl).name(&element.subscript());
@@ -611,7 +611,7 @@ impl ModuleTyping<'_, '_> {
             let whole_drive = element != crate::types::carrier::element_target::Element::Unfolded && self.state.carriers.drives_whole(decl);
             let driven_here = whole_drive || self.state.carriers.drives_element(decl, element);
             let nature = match self.state.result.carriers.get(&decl).map(Ty::innermost) {
-                Some(Ty::Carrier { nature, .. }) => self.state.design.decl_data(*nature).name.as_ref().map_or_else(String::new, |n| n.text.clone()),
+                Some(Ty::Carrier { nature, .. }) => self.state.design.declaration_data(*nature).name.as_ref().map_or_else(String::new, |n| n.text.clone()),
                 _ => String::new(),
             };
             if twice {
@@ -628,7 +628,7 @@ impl ModuleTyping<'_, '_> {
     /// `E0223` for a carrier with an initial value that `out` ports hold every element of: the initial value would apply
     /// to no element, the instance holds the drive (§5.2.6). With an element no `out` port holds, the initial value is
     /// that element's. A length not known yet leaves the judgement to the elaborator of each instance.
-    fn handed_initial_values(&mut self, handed: &[(DeclId, crate::types::carrier::element_target::Element, Span, FileId)]) {
+    fn handed_initial_values(&mut self, handed: &[(DeclarationId, crate::types::carrier::element_target::Element, Span, FileId)]) {
         let mut judged = BTreeSet::new();
         for (decl, _, span, file) in handed {
             // a leaf of a bundle starts at the default of its field, which the instance that holds the drive repeats: no second initial value
@@ -643,7 +643,7 @@ impl ModuleTyping<'_, '_> {
             if coverage.is_deferred() {
                 self.state.result.deferred_coverage.handed_initial.insert(*decl);
             } else if coverage.is_complete() {
-                let name = self.state.design.decl_data(*decl).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
+                let name = self.state.design.declaration_data(*decl).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
                 self.coded(*file, "E0223", *span, format!("`{name}` has an initial value and every element is handed to an `out` port: the instance holds the drive, so the declaring module may give none (§5.2.6)"), "initial value without the drive");
             }
         }
@@ -655,12 +655,12 @@ impl ModuleTyping<'_, '_> {
     /// instead: an undelayed definition of the carrier, or an `out` port of a child instance it is handed to
     /// (§3.3.4, EU-04 AC 7); a delayed definition does not. An array of carriers is judged per element: the message
     /// names the elements no driver names (`coverage.rs`). An `in` port is driven by its caller.
-    pub(in crate::types) fn missing_initial_values(&mut self, children: &[DeclId]) {
+    pub(in crate::types) fn missing_initial_values(&mut self, children: &[DeclarationId]) {
         for decl in children.iter().copied() {
-            let item = self.state.design.decl_data(decl).clone();
+            let item = self.state.design.declaration_data(decl).clone();
             let is_carrier = match &item.kind {
-                DeclKind::Signal(_) => true,
-                DeclKind::Port(port) => port.dir == Some(crate::msl::ast::Direction::Out),
+                DeclarationKind::Signal(_) => true,
+                DeclarationKind::Port(port) => port.directory == Some(crate::msl::ast::Direction::Out),
                 _ => false,
             };
             let Some(held) = self.state.result.carriers.get(&decl).cloned() else { continue };
@@ -714,12 +714,12 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// `{ name: value }` of a placement: each value against the declared type of its param.
-    pub(super) fn param_block(&mut self, fields: &[FieldInit], substitution: Option<&Substitution>) {
+    pub(super) fn param_block(&mut self, fields: &[BodyFieldInitializer], substitution: Option<&Substitution>) {
         for field in fields {
             self.no_placement_in(field.value);
-            let param = match field.res {
-                Resolution::Decl(d) => match &self.state.design.decl_data(d).kind {
-                    DeclKind::Param(p) => Some(p.ty),
+            let param = match field.resolution {
+                Resolution::Declaration(d) => match &self.state.design.declaration_data(d).kind {
+                    DeclarationKind::Param(p) => Some(p.value_type),
                     _ => None,
                 },
                 _ => None,
@@ -745,12 +745,12 @@ impl ModuleTyping<'_, '_> {
 impl ModuleTyping<'_, '_> {
     /// A bound param value places no instance (§8.3.4, `E0352`): a result is not fixed during a
     /// solve.
-    fn no_placement_in(&mut self, value: ExprId) {
+    fn no_placement_in(&mut self, value: BodyExpressionId) {
         let mut all = Vec::new();
         crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(value, &mut all);
         for expr in all {
-            let node = self.state.design.expr_node(expr).clone();
-            if matches!(node.kind, ExprKind::Call { class: crate::pom::CallClass::Instance { .. }, .. }) {
+            let node = self.state.design.expression_node(expr).clone();
+            if matches!(node.kind, BodyExpressionKind::Call { class: crate::pom::CallClass::Instance { .. }, .. }) {
                 let file = self.file_of_expr(expr);
                 self.coded(file, "E0352", node.span, "a bound param value places no instance: a result is not fixed during a solve (§8.3.4)".to_string(), "placement in a bound param value");
             }

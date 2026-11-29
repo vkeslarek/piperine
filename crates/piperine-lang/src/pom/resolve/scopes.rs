@@ -4,9 +4,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::super::decl::{DeclKind, FieldsForm};
+use super::super::decl::{DeclarationKind, FieldsForm};
 use super::super::design::Design;
-use super::super::ids::{DeclId, FileId};
+use super::super::ids::{DeclarationId, FileId};
 use crate::msl::Diagnostic;
 
 /// Named entries in source order, with a sorted map from each name to its
@@ -14,29 +14,29 @@ use crate::msl::Diagnostic;
 /// lookup without a scan.
 #[derive(Debug, Default)]
 pub(super) struct Named {
-    pub entries: Vec<(String, DeclId)>,
-    first: BTreeMap<String, DeclId>,
+    pub entries: Vec<(String, DeclarationId)>,
+    first: BTreeMap<String, DeclarationId>,
 }
 
 impl Named {
-    pub fn push(&mut self, entry: (String, DeclId)) {
+    pub fn push(&mut self, entry: (String, DeclarationId)) {
         self.first.entry(entry.0.clone()).or_insert(entry.1);
         self.entries.push(entry);
     }
 
     /// The first declaration named `name`.
-    pub fn get(&self, name: &str) -> Option<DeclId> {
+    pub fn get(&self, name: &str) -> Option<DeclarationId> {
         self.first.get(name).copied()
     }
 
-    pub fn iter(&self) -> std::slice::Iter<'_, (String, DeclId)> {
+    pub fn iter(&self) -> std::slice::Iter<'_, (String, DeclarationId)> {
         self.entries.iter()
     }
 }
 
 impl<'a> IntoIterator for &'a Named {
-    type Item = &'a (String, DeclId);
-    type IntoIter = std::slice::Iter<'a, (String, DeclId)>;
+    type Item = &'a (String, DeclarationId);
+    type IntoIter = std::slice::Iter<'a, (String, DeclarationId)>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.entries.iter()
@@ -46,19 +46,19 @@ impl<'a> IntoIterator for &'a Named {
 /// The named items of one namespace, split by what they are used as. A
 /// hardware module is in both (§3.4.5).
 #[derive(Debug, Default)]
-pub(super) struct NsTable {
+pub(super) struct NamespaceTable {
     pub types: Named,
     pub values: Named,
 }
 
 pub(super) struct Scopes {
     /// By namespace declaration.
-    pub namespaces: BTreeMap<DeclId, NsTable>,
+    pub namespaces: BTreeMap<DeclarationId, NamespaceTable>,
     /// Ports, params, signals and body `let` names of each module, in source
     /// order, through generation.
-    pub members: BTreeMap<DeclId, Named>,
+    pub members: BTreeMap<DeclarationId, Named>,
     /// The generic parameters of each declaration that has any, by name.
-    pub generics: BTreeMap<DeclId, Named>,
+    pub generics: BTreeMap<DeclarationId, Named>,
 }
 
 /// The names the language provides with no declaration, which no model redefines (§14 rule 1, `E0457`): the node `gnd`, the
@@ -68,19 +68,19 @@ const CORE_NAMES: [&str; 3] = ["gnd", "Nature", "str"];
 impl Scopes {
     pub fn build(design: &Design) -> Scopes {
         let mut scopes = Scopes { namespaces: BTreeMap::new(), members: BTreeMap::new(), generics: BTreeMap::new() };
-        for i in 0..design.decl_count() {
-            let id = DeclId(i as u32);
-            match &design.decl_data(id).kind {
-                DeclKind::Namespace(_) => {
+        for i in 0..design.declaration_count() {
+            let id = DeclarationId(i as u32);
+            match &design.declaration_data(id).kind {
+                DeclarationKind::Namespace(_) => {
                     scopes.namespaces.insert(id, ScopeCollector::new(design).namespace_table(id));
                 }
-                DeclKind::Module(_) => {
+                DeclarationKind::Module(_) => {
                     let mut entries = Named::default();
                     ScopeCollector::new(design).collect_members(id, &mut entries);
                     scopes.members.insert(id, entries);
                 }
-                DeclKind::GenericParam(_) => {
-                    let data = design.decl_data(id);
+                DeclarationKind::GenericParam(_) => {
+                    let data = design.declaration_data(id);
                     if let (Some(owner), Some(name)) = (data.parent, &data.name) {
                         scopes.generics.entry(owner).or_default().push((name.text.clone(), id));
                     }
@@ -96,13 +96,13 @@ impl Scopes {
     pub fn diagnostics(&self, design: &Design) -> Vec<(FileId, Diagnostic)> {
         let mut out = Vec::new();
         for (ns, table) in &self.namespaces {
-            let mut seen: BTreeSet<DeclId> = BTreeSet::new();
+            let mut seen: BTreeSet<DeclarationId> = BTreeSet::new();
             for (name, decl) in table.types.iter().chain(&table.values) {
                 if CORE_NAMES.contains(&name.as_str()) && seen.insert(*decl) {
-                    let data = design.decl_data(*decl);
+                    let data = design.declaration_data(*decl);
                     let span = data.name.as_ref().map_or(data.span, |n| n.span);
                     let message = format!("`{name}` is a core primitive and cannot be redefined (§14 rule 1)");
-                    out.push((design.decl_data(*ns).file, Diagnostic::new("E0457", message, span, "core name")));
+                    out.push((design.declaration_data(*ns).file, Diagnostic::new("E0457", message, span, "core name")));
                 }
             }
         }
@@ -112,18 +112,18 @@ impl Scopes {
             out.extend(ScopeCollector::new(design).duplicates(*ns, table));
         }
         for (module, entries) in &self.members {
-            let module_name = design.decl_data(*module).name.as_ref().map_or("", |n| n.text.as_str());
-            let mut firsts: BTreeMap<&str, DeclId> = BTreeMap::new();
+            let module_name = design.declaration_data(*module).name.as_ref().map_or("", |n| n.text.as_str());
+            let mut firsts: BTreeMap<&str, DeclarationId> = BTreeMap::new();
             for (name, decl) in entries {
                 let Some(first) = ScopeCollector::first_of(&mut firsts, name, *decl) else { continue };
-                let span_of = |d: DeclId| {
-                    let data = design.decl_data(d);
+                let span_of = |d: DeclarationId| {
+                    let data = design.declaration_data(d);
                     data.name.as_ref().map_or(data.span, |n| n.span)
                 };
                 let message = format!("`{name}` is defined more than once in module `{module_name}`");
                 let diagnostic = Diagnostic::new("E0330", message, span_of(*decl), "defined again here")
                     .with_label(span_of(first), "first defined here");
-                out.push((design.decl_data(*module).file, diagnostic));
+                out.push((design.declaration_data(*module).file, diagnostic));
             }
         }
         out
@@ -142,7 +142,7 @@ impl<'design> ScopeCollector<'design> {
     }
 
     /// The declaration that first took `name`, or none when `decl` is it (and now recorded).
-    fn first_of<'a>(firsts: &mut BTreeMap<&'a str, DeclId>, name: &'a str, decl: DeclId) -> Option<DeclId> {
+    fn first_of<'a>(firsts: &mut BTreeMap<&'a str, DeclarationId>, name: &'a str, decl: DeclarationId) -> Option<DeclarationId> {
         match firsts.get(name) {
             Some(first) => Some(*first),
             None => {
@@ -156,27 +156,27 @@ impl<'design> ScopeCollector<'design> {
     /// `E0162` for each declaration that repeats a name of its table, at its name,
     /// with a label at the first. A declaration in both tables is reported once.
     /// Two functions are an overload: the parser reports them as `E0143`.
-    fn duplicates(&self, ns: DeclId, table: &NsTable) -> Vec<(FileId, Diagnostic)> {
+    fn duplicates(&self, ns: DeclarationId, table: &NamespaceTable) -> Vec<(FileId, Diagnostic)> {
         let mut out = Vec::new();
-        let mut reported: BTreeSet<DeclId> = BTreeSet::new();
+        let mut reported: BTreeSet<DeclarationId> = BTreeSet::new();
         for entries in [&table.types, &table.values] {
-            let mut firsts: BTreeMap<&str, DeclId> = BTreeMap::new();
+            let mut firsts: BTreeMap<&str, DeclarationId> = BTreeMap::new();
             for (name, decl) in entries {
                 let Some(first) = Self::first_of(&mut firsts, name, *decl) else { continue };
                 if first == *decl {
                     continue;
                 }
-                let is_fn = |d: DeclId| matches!(self.design.decl_data(d).kind, DeclKind::Fn(_));
+                let is_fn = |d: DeclarationId| matches!(self.design.declaration_data(d).kind, DeclarationKind::Fn(_));
                 if (is_fn(*decl) && is_fn(first)) || !reported.insert(*decl) {
                     continue;
                 }
-                let span_of = |d: DeclId| {
-                    let data = self.design.decl_data(d);
+                let span_of = |d: DeclarationId| {
+                    let data = self.design.declaration_data(d);
                     data.name.as_ref().map_or(data.span, |n| n.span)
                 };
                 let message = format!("`{name}` is defined more than once in this namespace");
                 let diagnostic = Diagnostic::new("E0162", message, span_of(*decl), "defined again here").with_label(span_of(first), "first defined here");
-                out.push((self.design.decl_data(ns).file, diagnostic));
+                out.push((self.design.declaration_data(ns).file, diagnostic));
             }
         }
         out
@@ -184,23 +184,23 @@ impl<'design> ScopeCollector<'design> {
 
 
     /// The named children of a namespace.
-    fn namespace_table(&self, ns: DeclId) -> NsTable {
-        let mut table = NsTable::default();
-        for child in &self.design.decl_data(ns).children {
-            let data = self.design.decl_data(*child);
+    fn namespace_table(&self, ns: DeclarationId) -> NamespaceTable {
+        let mut table = NamespaceTable::default();
+        for child in &self.design.declaration_data(ns).children {
+            let data = self.design.declaration_data(*child);
             let Some(name) = &data.name else { continue };
             let entry = (name.text.clone(), *child);
             match &data.kind {
                 // A unit struct is a value too, as a module is (§3.4.7).
-                DeclKind::Struct(s) if s.form == FieldsForm::Unit => {
+                DeclarationKind::Struct(s) if s.form == FieldsForm::Unit => {
                     table.types.push(entry.clone());
                     table.values.push(entry);
                 }
-                DeclKind::Nature(_) | DeclKind::Struct(_) | DeclKind::Enum(_) | DeclKind::Trait(_) | DeclKind::Namespace(_) => {
+                DeclarationKind::Nature(_) | DeclarationKind::Struct(_) | DeclarationKind::Enum(_) | DeclarationKind::Trait(_) | DeclarationKind::Namespace(_) => {
                     table.types.push(entry)
                 }
-                DeclKind::Fn(_) | DeclKind::Const(_) => table.values.push(entry),
-                DeclKind::Module(_) => {
+                DeclarationKind::Fn(_) | DeclarationKind::Const(_) => table.values.push(entry),
+                DeclarationKind::Module(_) => {
                     table.types.push(entry.clone());
                     table.values.push(entry);
                 }
@@ -214,22 +214,22 @@ impl<'design> ScopeCollector<'design> {
     /// The ports, params, signals and `let` names under `parent`, entering
     /// generations (their loop bindings are not members). A `let` contributes
     /// the names of its pattern, not those bound inside its value.
-    fn collect_members(&self, parent: DeclId, out: &mut Named) {
-        for child in &self.design.decl_data(parent).children {
-            let data = self.design.decl_data(*child);
+    fn collect_members(&self, parent: DeclarationId, out: &mut Named) {
+        for child in &self.design.declaration_data(parent).children {
+            let data = self.design.declaration_data(*child);
             match &data.kind {
-                DeclKind::Port(_) | DeclKind::Param(_) | DeclKind::Signal(_) => {
+                DeclarationKind::Port(_) | DeclarationKind::Param(_) | DeclarationKind::Signal(_) => {
                     if let Some(name) = &data.name {
                         out.push((name.text.clone(), *child));
                     }
                 }
-                DeclKind::Let(l) => {
+                DeclarationKind::Let(l) => {
                     // Only the names the `let`'s own pattern binds: a `match` arm or an `if let` in
                     // its value binds names of that arm alone, which are no members.
-                    let pat = self.design.pat_node(l.pat).span;
+                    let pat = self.design.pattern_node(l.pattern).span;
                     for binding in &data.children {
-                        let b = self.design.decl_data(*binding);
-                        if let (DeclKind::Binding(_), Some(name)) = (&b.kind, &b.name)
+                        let b = self.design.declaration_data(*binding);
+                        if let (DeclarationKind::Binding(_), Some(name)) = (&b.kind, &b.name)
                             && b.span.start >= pat.start
                             && b.span.end <= pat.end
                         {
@@ -237,7 +237,7 @@ impl<'design> ScopeCollector<'design> {
                         }
                     }
                 }
-                DeclKind::Generation(_) => self.collect_members(*child, out),
+                DeclarationKind::Generation(_) => self.collect_members(*child, out),
                 _ => {}
             }
         }

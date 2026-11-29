@@ -1,7 +1,7 @@
 //! What the run records of each IR node it adds: its type, its continuity and its origin.
 
 use piperine_ir::{ValueEnvironment, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
-use crate::pom::{ExprId};
+use crate::pom::{BodyExpressionId};
 use super::Elaboration;
 
 impl<'d, 't> Elaboration<'d, 't> {
@@ -30,9 +30,9 @@ impl<'d, 't> Elaboration<'d, 't> {
     }
 
     /// The origin of an expression: where its construct starts.
-    pub(in crate::elab) fn expr_origin(&self, expr: ExprId) -> IrOrigin {
-        let node = self.state.design.expr_node(expr);
-        self.state.locator.origin(self.state.design.decl_data(node.owner).file, node.span)
+    pub(in crate::elab) fn expr_origin(&self, expr: BodyExpressionId) -> IrOrigin {
+        let node = self.state.design.expression_node(expr);
+        self.state.locator.origin(self.state.design.declaration_data(node.owner).file, node.span)
     }
 
     /// Whether the lowered expression `expr` is continuous.

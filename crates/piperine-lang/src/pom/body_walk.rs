@@ -1,9 +1,9 @@
 //! The walks over the bodies of a design: the expression tree below a node, and the
 //! statements nested in a block.
 
-use super::body::{BlockNode, ExprKind, StmtKind};
+use super::body::{BlockNode, BodyExpressionKind, BodyStatementKind};
 use super::design::Design;
-use super::ids::{ExprId, StmtId};
+use super::ids::{BodyExpressionId, BodyStatementId};
 
 /// The walks over the expressions and statements of one design.
 pub(crate) struct BodyWalk<'design> {
@@ -17,64 +17,64 @@ impl<'design> BodyWalk<'design> {
     }
 
     /// The direct sub-expressions of an expression, in source order: the one
-    /// enumeration of an `ExprKind`'s children that [`Expr::children`], the
+    /// enumeration of an `BodyExpressionKind`'s children that [`ReflectedExpression::children`], the
     /// parent table and `check()` all read. A form that holds a block lists the
     /// expressions of the block's statements (see [`BodyWalk::statement_children`]) where the
     /// block was written. Types, patterns and generic arguments are not
     /// expressions and are not entered.
-    pub(crate) fn expression_children(&self, kind: &ExprKind) -> Vec<ExprId> {
+    pub(crate) fn expression_children(&self, kind: &BodyExpressionKind) -> Vec<BodyExpressionId> {
         let mut out = Vec::new();
         match kind {
-            ExprKind::Lit(_) | ExprKind::Path(_) | ExprKind::Continue | ExprKind::Error => {}
-            ExprKind::Unary { expr, .. } | ExprKind::Paren(expr) | ExprKind::Try(expr) | ExprKind::Cast { expr, .. } | ExprKind::Field { expr, .. } => out.push(*expr),
-            ExprKind::Binary { lhs, rhs, .. } | ExprKind::Assign { lhs, rhs, .. } => out.extend([*lhs, *rhs]),
-            ExprKind::Call { callee, args, params, .. } => {
+            BodyExpressionKind::Literal(_) | BodyExpressionKind::Path(_) | BodyExpressionKind::Continue | BodyExpressionKind::Error => {}
+            BodyExpressionKind::Unary { expression: expr, .. } | BodyExpressionKind::Parenthesized(expr) | BodyExpressionKind::Try(expr) | BodyExpressionKind::Cast { expression: expr, .. } | BodyExpressionKind::Field { expression: expr, .. } => out.push(*expr),
+            BodyExpressionKind::Binary { left: lhs, right: rhs, .. } | BodyExpressionKind::Assign { left: lhs, right: rhs, .. } => out.extend([*lhs, *rhs]),
+            BodyExpressionKind::Call { callee, arguments: args, params, .. } => {
                 out.push(*callee);
                 out.extend(args.iter().map(|a| a.value));
                 out.extend(params.iter().flatten().map(|f| f.value));
             }
-            ExprKind::MethodCall { recv, args, .. } => {
+            BodyExpressionKind::MethodCall { receiver: recv, arguments: args, .. } => {
                 out.push(*recv);
                 out.extend(args.iter().map(|a| a.value));
             }
-            ExprKind::Index { expr, index } => out.extend([*expr, *index]),
-            ExprKind::Range { lo, hi, .. } => out.extend(lo.iter().chain(hi)),
-            ExprKind::Tuple(items) | ExprKind::Array(items) => out.extend(items),
-            ExprKind::ArrayRepeat { elem, len } => out.extend([*elem, *len]),
-            ExprKind::Struct { fields, .. } => out.extend(fields.iter().map(|f| f.value)),
-            ExprKind::Block(b) | ExprKind::Loop { body: b } => out.extend(self.block_expressions(b)),
-            ExprKind::If { cond, then, else_ } => {
+            BodyExpressionKind::Index { expression: expr, index } => out.extend([*expr, *index]),
+            BodyExpressionKind::Range { low: lo, high: hi, .. } => out.extend(lo.iter().chain(hi)),
+            BodyExpressionKind::Tuple(items) | BodyExpressionKind::Array(items) => out.extend(items),
+            BodyExpressionKind::ArrayRepeat { element: elem, len } => out.extend([*elem, *len]),
+            BodyExpressionKind::Struct { fields, .. } => out.extend(fields.iter().map(|f| f.value)),
+            BodyExpressionKind::Block(b) | BodyExpressionKind::Loop { body: b } => out.extend(self.block_expressions(b)),
+            BodyExpressionKind::If { condition: cond, then, else_ } => {
                 out.push(*cond);
                 out.extend(self.block_expressions(then));
                 out.extend(else_);
             }
-            ExprKind::Let { expr, .. } => out.push(*expr),
-            ExprKind::Match { scrutinee, arms } => {
+            BodyExpressionKind::Let { expression: expr, .. } => out.push(*expr),
+            BodyExpressionKind::Match { scrutinee, arms } => {
                 out.push(*scrutinee);
                 for a in arms {
                     out.extend(a.guard);
                     out.push(a.body);
                 }
             }
-            ExprKind::While { cond, body } => {
+            BodyExpressionKind::While { condition: cond, body } => {
                 out.push(*cond);
                 out.extend(self.block_expressions(body));
             }
-            ExprKind::For { iter, body, .. } => {
+            BodyExpressionKind::For { iter, body, .. } => {
                 out.push(*iter);
                 out.extend(self.block_expressions(body));
             }
-            ExprKind::Break(v) | ExprKind::Return(v) => out.extend(v),
-            ExprKind::Closure { body, .. } => out.push(*body),
+            BodyExpressionKind::Break(v) | BodyExpressionKind::Return(v) => out.extend(v),
+            BodyExpressionKind::Closure { body, .. } => out.push(*body),
         }
         out
     }
 
     /// The expressions a statement holds without any expression above them: its
     /// own, and those of the statements of a `let .. else` block.
-    pub(crate) fn statement_children(&self, id: StmtId) -> Vec<ExprId> {
+    pub(crate) fn statement_children(&self, id: BodyStatementId) -> Vec<BodyExpressionId> {
         let mut out = self.statement_own_expressions(id);
-        if let StmtKind::Let { else_: Some(b), .. } = &self.design.stmt_node(id).kind {
+        if let BodyStatementKind::Let { else_: Some(b), .. } = &self.design.statement_node(id).kind {
             out.extend(self.block_expressions(b));
         }
         out
@@ -82,26 +82,26 @@ impl<'design> BodyWalk<'design> {
 
     /// The expressions a statement itself holds, in source order; the statements
     /// of a `let .. else` block hold their own.
-    pub(crate) fn statement_own_expressions(&self, id: StmtId) -> Vec<ExprId> {
-        match &self.design.stmt_node(id).kind {
-            StmtKind::Let { init, .. } => init.iter().copied().collect(),
-            StmtKind::Expr { expr, .. } => vec![*expr],
-            StmtKind::Contribution { lhs, rhs } => vec![*lhs, *rhs],
-            StmtKind::Commit { place, value, after } => [*place, *value].into_iter().chain(*after).collect(),
-            StmtKind::Item(_) | StmtKind::Empty | StmtKind::Signal(_) | StmtKind::Reaction(_) => Vec::new(),
+    pub(crate) fn statement_own_expressions(&self, id: BodyStatementId) -> Vec<BodyExpressionId> {
+        match &self.design.statement_node(id).kind {
+            BodyStatementKind::Let { initial_value: init, .. } => init.iter().copied().collect(),
+            BodyStatementKind::Expression { expression: expr, .. } => vec![*expr],
+            BodyStatementKind::Contribution { left: lhs, right: rhs } => vec![*lhs, *rhs],
+            BodyStatementKind::Commit { place, value, after } => [*place, *value].into_iter().chain(*after).collect(),
+            BodyStatementKind::Item(_) | BodyStatementKind::Empty | BodyStatementKind::Signal(_) | BodyStatementKind::Reaction(_) => Vec::new(),
         }
     }
 
     /// The children of every statement of a block, in order.
-    pub(crate) fn block_expressions(&self, block: &BlockNode) -> Vec<ExprId> {
-        block.stmts.iter().flat_map(|s| self.statement_children(*s)).collect()
+    pub(crate) fn block_expressions(&self, block: &BlockNode) -> Vec<BodyExpressionId> {
+        block.statements.iter().flat_map(|s| self.statement_children(*s)).collect()
     }
 
     /// `id` and everything below it, pre-order.
-    pub(crate) fn descendants_depth_first(&self, id: ExprId, out: &mut Vec<ExprId>) {
+    pub(crate) fn descendants_depth_first(&self, id: BodyExpressionId, out: &mut Vec<BodyExpressionId>) {
         crate::stack::Stack::deep(|| {
             out.push(id);
-            for c in self.expression_children(&self.design.expr_node(id).kind) {
+            for c in self.expression_children(&self.design.expression_node(id).kind) {
                 self.descendants_depth_first(c, out);
             }
         })
@@ -110,7 +110,7 @@ impl<'design> BodyWalk<'design> {
     /// The statements under `stmts`, each followed by those nested in it
     /// (blocks, `if`, `match`, loops), in source order. Items inside a block are
     /// declarations of their own and are not entered.
-    pub(crate) fn nested_statements(&self, stmts: &[StmtId]) -> Vec<StmtId> {
+    pub(crate) fn nested_statements(&self, stmts: &[BodyStatementId]) -> Vec<BodyStatementId> {
         let mut out = Vec::new();
         for s in stmts {
             self.walk_statement(*s, &mut out);
@@ -119,11 +119,11 @@ impl<'design> BodyWalk<'design> {
     }
 
     /// Push `id` and every statement nested in it.
-    fn walk_statement(&self, id: StmtId, out: &mut Vec<StmtId>) {
+    fn walk_statement(&self, id: BodyStatementId, out: &mut Vec<BodyStatementId>) {
         out.push(id);
-        match &self.design.stmt_node(id).kind {
-            StmtKind::Expr { expr, .. } => self.walk_expression(*expr, out),
-            StmtKind::Let { init, else_, .. } => {
+        match &self.design.statement_node(id).kind {
+            BodyStatementKind::Expression { expression: expr, .. } => self.walk_expression(*expr, out),
+            BodyStatementKind::Let { initial_value: init, else_, .. } => {
                 if let Some(e) = init {
                     self.walk_expression(*e, out);
                 }
@@ -131,45 +131,45 @@ impl<'design> BodyWalk<'design> {
                     self.walk_block(b, out);
                 }
             }
-            StmtKind::Item(_)
-            | StmtKind::Contribution { .. }
-            | StmtKind::Commit { .. }
-            | StmtKind::Empty
-            | StmtKind::Signal(_)
-            | StmtKind::Reaction(_) => {}
+            BodyStatementKind::Item(_)
+            | BodyStatementKind::Contribution { .. }
+            | BodyStatementKind::Commit { .. }
+            | BodyStatementKind::Empty
+            | BodyStatementKind::Signal(_)
+            | BodyStatementKind::Reaction(_) => {}
         }
     }
 
     /// Push every statement of `block`, each followed by those nested in it.
-    fn walk_block(&self, block: &BlockNode, out: &mut Vec<StmtId>) {
-        for s in &block.stmts {
+    fn walk_block(&self, block: &BlockNode, out: &mut Vec<BodyStatementId>) {
+        for s in &block.statements {
             self.walk_statement(*s, out);
         }
     }
 
     /// Push the statements nested in the expression `id`, on a deep stack.
-    fn walk_expression(&self, id: ExprId, out: &mut Vec<StmtId>) {
+    fn walk_expression(&self, id: BodyExpressionId, out: &mut Vec<BodyStatementId>) {
         crate::stack::Stack::deep(|| self.walk_expression_inner(id, out))
     }
 
     /// The statements nested in the expression `id`: those of its blocks, arms and parenthesised body.
-    fn walk_expression_inner(&self, id: ExprId, out: &mut Vec<StmtId>) {
-        match &self.design.expr_node(id).kind {
-            ExprKind::Block(b) | ExprKind::Loop { body: b } | ExprKind::While { body: b, .. } | ExprKind::For { body: b, .. } => {
+    fn walk_expression_inner(&self, id: BodyExpressionId, out: &mut Vec<BodyStatementId>) {
+        match &self.design.expression_node(id).kind {
+            BodyExpressionKind::Block(b) | BodyExpressionKind::Loop { body: b } | BodyExpressionKind::While { body: b, .. } | BodyExpressionKind::For { body: b, .. } => {
                 self.walk_block(b, out)
             }
-            ExprKind::If { then, else_, .. } => {
+            BodyExpressionKind::If { then, else_, .. } => {
                 self.walk_block(then, out);
                 if let Some(e) = else_ {
                     self.walk_expression(*e, out);
                 }
             }
-            ExprKind::Match { arms, .. } => {
+            BodyExpressionKind::Match { arms, .. } => {
                 for a in arms {
                     self.walk_expression(a.body, out);
                 }
             }
-            ExprKind::Paren(inner) => self.walk_expression(*inner, out),
+            BodyExpressionKind::Parenthesized(inner) => self.walk_expression(*inner, out),
             _ => {}
         }
     }

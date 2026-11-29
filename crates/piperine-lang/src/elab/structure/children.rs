@@ -17,14 +17,14 @@ use crate::elab::elaborator::Scope;
 use super::templates::TemplateValue;
 use crate::refusal::forms::StructureForm;
 use crate::msl::Diagnostic;
-use crate::pom::{CallClass, DeclId, DeclKind, ExprId, ExprKind, FieldInit, FileId, Resolution, StructClass};
+use crate::pom::{CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, Resolution, StructClass};
 use crate::types::Ty;
 
 /// A placement, as instance placement needs it.
 #[derive(Clone)]
 pub(in crate::elab) struct ChildPlan {
     pub(in crate::elab) name: String,
-    pub(in crate::elab) module: DeclId,
+    pub(in crate::elab) module: DeclarationId,
     /// The arguments of the instance of a generic module the child places.
     pub(in crate::elab) instance: Option<Instance>,
     /// The body the child places: the variant of the module its key params select.
@@ -35,9 +35,9 @@ pub(in crate::elab) struct ChildPlan {
     pub(in crate::elab) carriers: Vec<Option<u32>>,
     /// The param values written, as (index in the child's params, the value when it folds alone,
     /// the value's expression): one that reads the parent's params is evaluated per instance.
-    pub(in crate::elab) given: Vec<(u32, Option<TypeConstant>, ExprId)>,
+    pub(in crate::elab) given: Vec<(u32, Option<TypeConstant>, BodyExpressionId)>,
     /// The call expression of the placement.
-    pub(in crate::elab) call: ExprId,
+    pub(in crate::elab) call: BodyExpressionId,
     /// The loop variables of the generation the placement is written in, each the iteration's constant: what a value of `given`
     /// that reads the parent's params reads besides them (`k: m + (j as f64)`).
     pub(in crate::elab) unrolled: Bindings,
@@ -75,10 +75,10 @@ impl StructureLowering<'_, '_, '_> {
     /// The placements of `module` in source order, each as the `Child` of its body and the plan
     /// placement reads. A placement of a module the type checker did not reach is skipped: it
     /// was refused already.
-    pub(super) fn lower_children(&mut self, scope: &mut Scope, module: DeclId) -> Vec<(Child, ChildPlan)> {
-        let DeclKind::Module(data) = &self.state.design.decl_data(module).kind else { return Vec::new() };
+    pub(super) fn lower_children(&mut self, scope: &mut Scope, module: DeclarationId) -> Vec<(Child, ChildPlan)> {
+        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return Vec::new() };
         let calls = data.instances.clone();
-        let mut ordinals: Vec<(DeclId, u32)> = Vec::new();
+        let mut ordinals: Vec<(DeclarationId, u32)> = Vec::new();
         let mut out = Vec::new();
         for call in calls {
             let Some(child_module) = self.placed_module(call, &scope.values.keys) else { continue };
@@ -87,7 +87,7 @@ impl StructureLowering<'_, '_, '_> {
                 continue;
             }
             // a placement in generation is one child per iteration, named by its ordinals (`sec[1]`); an arm not elaborated has none
-            let owner = self.state.design.expr_node(call).owner;
+            let owner = self.state.design.expression_node(call).owner;
             let iterations = match self.state.structure.generated.of(owner) {
                 Some(iterations) => iterations.clone(),
                 None => vec![Iteration::default()],
@@ -125,11 +125,11 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The `{ name: value }` fields the placement `call` of `module` writes, in source order: the
     /// fields of the struct template it calls, else the block after the call.
-    pub(super) fn placement_fields(&self, call: ExprId, module: DeclId) -> Vec<FieldInit> {
-        let ExprKind::Call { callee, params, .. } = &self.state.design.expr_node(call).kind else { return Vec::new() };
+    pub(super) fn placement_fields(&self, call: BodyExpressionId, module: DeclarationId) -> Vec<BodyFieldInitializer> {
+        let BodyExpressionKind::Call { callee, params, .. } = &self.state.design.expression_node(call).kind else { return Vec::new() };
         // `(Cell { cs: 2.0 })(x)`: the template written in place, through parentheses
-        match &self.state.design.expr_node(self.peel_parens(*callee)).kind {
-            ExprKind::Struct { fields, class: StructClass::Template(m), .. } if *m == module => fields.clone(),
+        match &self.state.design.expression_node(self.peel_parens(*callee)).kind {
+            BodyExpressionKind::Struct { fields, class: StructClass::Template(m), .. } if *m == module => fields.clone(),
             _ => params.clone().unwrap_or_default(),
         }
     }
@@ -137,10 +137,10 @@ impl StructureLowering<'_, '_, '_> {
     /// The values the key params of `module` take at the placement written with `fields`: the value
     /// written, evaluated over the key params of the placing body (`scope.keys`), else the default.
     /// `None` after a diagnostic (`E0319` for a key param with neither).
-    pub(super) fn child_key_values(&mut self, scope: &Scope, (module, instance): (DeclId, Option<&Instance>), fields: &[FieldInit], file: FileId, span: crate::msl::Span) -> Option<Bindings> {
+    pub(super) fn child_key_values(&mut self, scope: &Scope, (module, instance): (DeclarationId, Option<&Instance>), fields: &[BodyFieldInitializer], file: FileId, span: crate::msl::Span) -> Option<Bindings> {
         let mut values = Bindings::new();
         for key in self.state.structure.keys.of(module).to_vec() {
-            let written = match fields.iter().find(|f| f.res == Resolution::Decl(key)) {
+            let written = match fields.iter().find(|f| f.resolution == Resolution::Declaration(key)) {
                 Some(field) => match self.fold_param_value(field.value, &scope.values.keys.overlaid(&scope.values.unrolled)) {
                     Ok(value) => Some(value),
                     Err(fault) => {
@@ -159,7 +159,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The value key param `key` of `module` takes at a placement: `written`, else the default, folded over the key params
     /// before it (`earlier`) when it reads them (§8.1.16). `None` after `E0319` for a key param with neither, or after the
     /// diagnostic of a default that does not fold.
-    fn key_value(&mut self, (module, instance): (DeclId, Option<&Instance>), key: DeclId, written: Option<TypeConstant>, earlier: &Bindings, (file, span): (FileId, crate::msl::Span)) -> Option<TypeConstant> {
+    fn key_value(&mut self, (module, instance): (DeclarationId, Option<&Instance>), key: DeclarationId, written: Option<TypeConstant>, earlier: &Bindings, (file, span): (FileId, crate::msl::Span)) -> Option<TypeConstant> {
         // an instance of a generic module has the plans of its own arguments (`generic_bodies.rs`)
         if let Some(instance) = instance {
             self.plan_instance_params(module, instance);
@@ -178,7 +178,7 @@ impl StructureLowering<'_, '_, '_> {
         match written.or(default) {
             Some(value) => Some(value),
             None => {
-                let name = self.state.design.decl_data(key).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
+                let name = self.state.design.declaration_data(key).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
                 self.report(file, Diagnostic::new("E0319", format!("the placement leaves the required param `{name}` unbound"), span, "required param not bound"));
                 None
             }
@@ -187,16 +187,16 @@ impl StructureLowering<'_, '_, '_> {
 
     /// Whether the placement `call` is written through an expression that is no name (`(if c { .. } else { .. })(x)`): a choice of
     /// templates, whose head folds at elaboration (§8.4.6).
-    pub(super) fn has_an_expression_head(&self, call: ExprId) -> bool {
-        let ExprKind::Call { callee, class: CallClass::Instance { module: Some(_), via: None }, .. } = &self.state.design.expr_node(call).kind else { return false };
-        matches!(self.state.design.expr_node(self.peel_parens(*callee)).kind, ExprKind::If { .. } | ExprKind::Match { .. } | ExprKind::Block(_) | ExprKind::Index { .. })
+    pub(super) fn has_an_expression_head(&self, call: BodyExpressionId) -> bool {
+        let BodyExpressionKind::Call { callee, class: CallClass::Instance { module: Some(_), via: None }, .. } = &self.state.design.expression_node(call).kind else { return false };
+        matches!(self.state.design.expression_node(self.peel_parens(*callee)).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Index { .. })
     }
 
     /// The template a placement through a template value places (§8.4.4, §8.4.9): the value the param of module type holds in the
     /// body being lowered (`cell(c)`, PI-04: the default or the parent's binding), or the value the head of the placement folds to
     /// over the key params (`C1(c)`, `nch(l, w)(d, g, s, b)`). `Ok(None)` when `class` is a placement of a module by name or of a
     /// template written in place; `Err` after the diagnostic of a head that does not fold.
-    pub(super) fn template_through(&mut self, scope: &Scope, call: ExprId, class: &CallClass) -> Result<Option<TemplateValue>, ()> {
+    pub(super) fn template_through(&mut self, scope: &Scope, call: BodyExpressionId, class: &CallClass) -> Result<Option<TemplateValue>, ()> {
         let CallClass::Instance { module: placed, via } = class else { return Ok(None) };
         // a placement in the body of a hoisted module reads the params its own placement bound, not the keys of the body that holds it
         let keys = if scope.values.frame == 0 { scope.values.keys.clone() } else { self.frame_bindings(scope.values.frame) };
@@ -208,7 +208,7 @@ impl StructureLowering<'_, '_, '_> {
             None if !self.has_an_expression_head(call) => return Ok(None),
             None => {}
         }
-        let ExprKind::Call { callee, .. } = &self.state.design.expr_node(call).kind else { return Ok(None) };
+        let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(call).kind else { return Ok(None) };
         let folded = self.fold_param_value(*callee, &keys.overlaid(&scope.values.unrolled));
         match folded {
             Ok(number) => Ok(self.state.consts.templates().get(number).cloned()),
@@ -221,8 +221,8 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The values the key params of `module` take at the placement `call`: the template's when the placement goes through one,
     /// else the ones its block writes (`child_key_values`). `None` after a diagnostic.
-    pub(super) fn placement_key_values(&mut self, scope: &Scope, call: ExprId, module: DeclId, span: crate::msl::Span) -> Option<Bindings> {
-        let ExprKind::Call { class, .. } = self.state.design.expr_node(call).kind.clone() else { return None };
+    pub(super) fn placement_key_values(&mut self, scope: &Scope, call: BodyExpressionId, module: DeclarationId, span: crate::msl::Span) -> Option<Bindings> {
+        let BodyExpressionKind::Call { class, .. } = self.state.design.expression_node(call).kind.clone() else { return None };
         let instance = if self.is_generic_module(module) { Some(self.placement_instance(scope, call, module)?) } else { None };
         match self.template_through(scope, call, &class) {
             Err(()) => None,
@@ -236,8 +236,8 @@ impl StructureLowering<'_, '_, '_> {
 
     /// What a placement through a template gives its module: the constant of each param the block
     /// binds, as `lower_child` keeps them, and the values of the module's key params.
-    fn template_values(&mut self, template: &TemplateValue, instance: Option<&Instance>, file: FileId, span: crate::msl::Span) -> Option<(Vec<(u32, Option<TypeConstant>, ExprId)>, Bindings)> {
-        let params: Vec<DeclId> = self.state.design.decl_data(template.module).children.iter().copied().filter(|c| matches!(self.state.design.decl_data(*c).kind, DeclKind::Param(_))).collect();
+    fn template_values(&mut self, template: &TemplateValue, instance: Option<&Instance>, file: FileId, span: crate::msl::Span) -> Option<(Vec<(u32, Option<TypeConstant>, BodyExpressionId)>, Bindings)> {
+        let params: Vec<DeclarationId> = self.state.design.declaration_data(template.module).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Param(_))).collect();
         let constants = match self.template_constants(template) {
             Ok(constants) => constants,
             Err(fault) => {
@@ -245,7 +245,7 @@ impl StructureLowering<'_, '_, '_> {
                 return None;
             }
         };
-        let given: Vec<(u32, Option<TypeConstant>, ExprId)> = constants.iter().filter_map(|(param, value, expr)| Some((params.iter().position(|p| p == param)? as u32, Some(*value), *expr))).collect();
+        let given: Vec<(u32, Option<TypeConstant>, BodyExpressionId)> = constants.iter().filter_map(|(param, value, expr)| Some((params.iter().position(|p| p == param)? as u32, Some(*value), *expr))).collect();
         let mut keys = Bindings::new();
         for key in self.state.structure.keys.of(template.module).to_vec() {
             let written = constants.iter().find(|(param, _, _)| *param == key).map(|(_, value, _)| *value);
@@ -255,19 +255,19 @@ impl StructureLowering<'_, '_, '_> {
         Some((given, keys))
     }
 
-    fn lower_child(&mut self, scope: &Scope, call: ExprId, module: DeclId, ordinal: u32, index: u32) -> Option<(Child, ChildPlan)> {
-        let node = self.state.design.expr_node(call).clone();
-        let file = self.state.design.decl_data(node.owner).file;
-        let ExprKind::Call { args, class, .. } = &node.kind else { return None };
+    fn lower_child(&mut self, scope: &Scope, call: BodyExpressionId, module: DeclarationId, ordinal: u32, index: u32) -> Option<(Child, ChildPlan)> {
+        let node = self.state.design.expression_node(call).clone();
+        let file = self.state.design.declaration_data(node.owner).file;
+        let BodyExpressionKind::Call { arguments: args, class, .. } = &node.kind else { return None };
         if !self.is_placement_of(class, module) {
             self.refuse(file, node.span, StructureForm::PlacementThroughTemplateValue);
             return None;
         }
         let Ok(through) = self.template_through(scope, call, class) else { return None };
         let fields = if through.is_some() { Vec::new() } else { self.placement_fields(call, module) };
-        let module_name = self.state.design.decl_data(module).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        let module_name = self.state.design.declaration_data(module).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let name = self.placement_name(call, &module_name, ordinal);
-        let ports: Vec<DeclId> = self.state.design.decl_data(module).children.iter().copied().filter(|c| matches!(self.state.design.decl_data(*c).kind, DeclKind::Port(_))).collect();
+        let ports: Vec<DeclarationId> = self.state.design.declaration_data(module).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Port(_))).collect();
         let (bound, ok) = self.bind_child_ports(scope, &name, &ports, args);
         let PortBindings { terminals, carriers, windows } = bound;
         let instance = if self.is_generic_module(module) { Some(self.placement_instance(scope, call, module)?) } else { None };
@@ -292,7 +292,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// Whether the call class `class` places `module` itself, or a module-valued parameter (a placement through a template value).
-    fn is_placement_of(&self, class: &CallClass, module: DeclId) -> bool {
+    fn is_placement_of(&self, class: &CallClass, module: DeclarationId) -> bool {
         match class {
             CallClass::Instance { module: Some(m), .. } => *m == module,
             CallClass::Instance { module: None, via: Some(via) } => self.is_module_param(*via),
@@ -301,7 +301,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The bindings of the child `name`'s `ports` to the placement's arguments, and whether every port bound (`false` after a diagnostic).
-    fn bind_child_ports(&mut self, scope: &Scope, name: &str, ports: &[DeclId], args: &[crate::pom::Arg]) -> (PortBindings, bool) {
+    fn bind_child_ports(&mut self, scope: &Scope, name: &str, ports: &[DeclarationId], args: &[crate::pom::BodyArgument]) -> (PortBindings, bool) {
         let mut ok = true;
         let mut bound = PortBindings { terminals: Vec::new(), carriers: Vec::new(), windows: Vec::new() };
         for (port, arg) in ports.iter().zip(args) {
@@ -325,9 +325,9 @@ impl StructureLowering<'_, '_, '_> {
             if self.state.types.carrier(*port).is_some() {
                 match self.lower_carrier_argument(scope, name, *port, arg.value) {
                     Some((carrier, window)) => {
-                        if matches!(&self.state.design.decl_data(*port).kind, DeclKind::Port(data) if data.dir == Some(crate::pom::Direction::Out)) {
+                        if matches!(&self.state.design.declaration_data(*port).kind, DeclarationKind::Port(data) if data.directory == Some(crate::pom::Direction::Out)) {
                             self.state.digital.structure.handed.push((carrier, window));
-                            let span = self.state.design.expr_node(arg.value).span;
+                            let span = self.state.design.expression_node(arg.value).span;
                             let reach = crate::elab::digital::drive_overlaps::ElementReach::of_window(window);
                             self.state.digital.structure.drive_sites.push(crate::elab::digital::drive_overlaps::DriveSite { carrier, reach, fields: Vec::new(), way: crate::elab::digital::drive_overlaps::DriveWay::Handed, file: scope.values.file, span });
                         }
@@ -350,7 +350,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The given parameters and the key values of the child at `index`: from its template value when it is placed through one, from
     /// its fields otherwise. `ports_bound` is the verdict of the port bindings, checked once the given parameters are lowered.
     /// `None` after a diagnostic.
-    fn child_given_and_keys(&mut self, scope: &Scope, (module, instance): (DeclId, Option<&Instance>), (through, fields, ports_bound): (Option<TemplateValue>, &[FieldInit], bool), index: u32, (file, span): (FileId, crate::msl::Span)) -> Option<(Vec<(u32, Option<TypeConstant>, ExprId)>, Bindings)> {
+    fn child_given_and_keys(&mut self, scope: &Scope, (module, instance): (DeclarationId, Option<&Instance>), (through, fields, ports_bound): (Option<TemplateValue>, &[BodyFieldInitializer], bool), index: u32, (file, span): (FileId, crate::msl::Span)) -> Option<(Vec<(u32, Option<TypeConstant>, BodyExpressionId)>, Bindings)> {
         let mut ok = ports_bound;
         let templated = match &through {
             Some(template) => match self.template_values(template, instance, file, span) {
@@ -381,7 +381,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// Whether every array argument of the placement agrees in shape with its port, under the key values.
-    fn port_shapes_agree(&mut self, scope: &Scope, ports: &[DeclId], args: &[crate::pom::Arg], key_values: &Bindings) -> bool {
+    fn port_shapes_agree(&mut self, scope: &Scope, ports: &[DeclarationId], args: &[crate::pom::BodyArgument], key_values: &Bindings) -> bool {
         let mut shapes_agree = true;
         for (port, arg) in ports.iter().zip(args) {
             shapes_agree &= self.digital().check_array_argument(scope, *port, arg.value, key_values);
@@ -392,14 +392,14 @@ impl StructureLowering<'_, '_, '_> {
     /// The carrier of the parent an argument at the carrier port `port` of the placement
     /// `instance` is bound to: the carrier it names, or for an expression at an `in` port the
     /// carrier of its anonymous definition (§8.2.9). `None` after a diagnostic.
-    pub(super) fn lower_carrier_argument(&mut self, scope: &Scope, instance: &str, port: DeclId, arg: ExprId) -> Option<(u32, Option<piperine_ir::CarrierWindow>)> {
-        let node = self.state.design.expr_node(arg).clone();
+    pub(super) fn lower_carrier_argument(&mut self, scope: &Scope, instance: &str, port: DeclarationId, arg: BodyExpressionId) -> Option<(u32, Option<piperine_ir::CarrierWindow>)> {
+        let node = self.state.design.expression_node(arg).clone();
         // a carrier declared inside generation, named inside its loops, is the iteration's element (§8.2.23)
         let generated = !self.digital().generated_carrier_levels(scope, arg).is_empty();
         // a field of a bundle of this module (`column.wl`) is a carrier of its own (`pom/bundles.rs`); a field of an element of an
         // array of bundles (`lanes[k].a`) is the window of that element of its leaf
         if let Some(place) = self.bundle_leaf(scope, arg)
-            && let Some(index) = self.state.structure.frames.get(scope.values.frame).and_then(|f| f.carriers.get(&place.decl)).copied()
+            && let Some(index) = self.state.structure.frames.get(scope.values.frame).and_then(|f| f.carriers.get(&place.declaration)).copied()
         {
             if place.elements.is_empty() {
                 return Some((index, None));
@@ -407,20 +407,20 @@ impl StructureLowering<'_, '_, '_> {
             return self.digital().carrier_window(scope, arg).flatten();
         }
         if !generated
-            && let ExprKind::Path(path) = &node.kind
-            && let Some(Resolution::Decl(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.res)
+            && let BodyExpressionKind::Path(path) = &node.kind
+            && let Some(Resolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution)
             && let Some(index) = self.state.structure.frames.get(scope.values.frame).and_then(|f| f.carriers.get(&decl))
         {
             return Some((*index, None));
         }
         // an element `x[k]` or a sub-array `g[r]` of an array of carriers: the carrier and its window
-        if (generated || matches!(node.kind, ExprKind::Index { .. }))
+        if (generated || matches!(node.kind, BodyExpressionKind::Index { .. }))
             && let Some(found) = self.digital().carrier_window(scope, arg)
         {
             return found;
         }
-        match &self.state.design.decl_data(port).kind {
-            DeclKind::Port(p) if p.dir == Some(crate::pom::Direction::In) => self.digital().anonymous_definition(scope, instance, port, arg).map(|carrier| (carrier, None)),
+        match &self.state.design.declaration_data(port).kind {
+            DeclarationKind::Port(p) if p.directory == Some(crate::pom::Direction::In) => self.digital().anonymous_definition(scope, instance, port, arg).map(|carrier| (carrier, None)),
             // The checker refuses an expression at an `out` port first (`E0314`).
             _ => {
                 self.refuse(scope.values.file, node.span, StructureForm::ExpressionAtOutCarrierPort);
@@ -430,11 +430,11 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The name of the `let` that binds the placement, else `<module>#<k>` (§21 rule 3).
-    fn placement_name(&self, call: ExprId, module: &str, ordinal: u32) -> String {
-        let owner = self.state.design.expr_node(call).owner;
-        if let DeclKind::Let(l) = &self.state.design.decl_data(owner).kind
+    fn placement_name(&self, call: BodyExpressionId, module: &str, ordinal: u32) -> String {
+        let owner = self.state.design.expression_node(call).owner;
+        if let DeclarationKind::Let(l) = &self.state.design.declaration_data(owner).kind
             && l.value == call
-            && let crate::pom::PatKind::Ident { name, sub: None, .. } = &self.state.design.pat_node(l.pat).kind
+            && let crate::pom::BodyPatternKind::Identifier { name, sub: None, .. } = &self.state.design.pattern_node(l.pattern).kind
         {
             return name.text.clone();
         }
@@ -444,14 +444,14 @@ impl StructureLowering<'_, '_, '_> {
     /// The param values the placement `child` writes, each folded when it reads no param of the
     /// parent; one that does is lowered over the parent's params and kept beside the child as a
     /// `ChildValue::Expr`. `None` after a diagnostic.
-    fn lower_given(&mut self, scope: &Scope, file: FileId, module: DeclId, child: u32, fields: &[FieldInit]) -> Option<Vec<(u32, Option<TypeConstant>, ExprId)>> {
-        let params: Vec<DeclId> = self.state.design.decl_data(module).children.iter().copied().filter(|c| matches!(self.state.design.decl_data(*c).kind, DeclKind::Param(_))).collect();
+    fn lower_given(&mut self, scope: &Scope, file: FileId, module: DeclarationId, child: u32, fields: &[BodyFieldInitializer]) -> Option<Vec<(u32, Option<TypeConstant>, BodyExpressionId)>> {
+        let params: Vec<DeclarationId> = self.state.design.declaration_data(module).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Param(_))).collect();
         let mut seen = BTreeSet::new();
         let mut out = Vec::new();
         let mut ok = true;
         for field in fields {
-            let index = match field.res {
-                Resolution::Decl(d) => params.iter().position(|p| *p == d),
+            let index = match field.resolution {
+                Resolution::Declaration(d) => params.iter().position(|p| *p == d),
                 _ => None,
             };
             let Some(index) = index else {
@@ -477,7 +477,7 @@ impl StructureLowering<'_, '_, '_> {
                             out.push((index as u32, None, field.value));
                         }
                         Some(_) => {
-                            self.elaboration.refuse(file, self.state.design.expr_node(field.value).span, StructureForm::LetInParamValue);
+                            self.elaboration.refuse(file, self.state.design.expression_node(field.value).span, StructureForm::LetInParamValue);
                             ok = false;
                         }
                         None => ok = false,
@@ -494,12 +494,12 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The value `expr` gives a param of the child when it reads the parent's params (§3.2.3): the expression itself, and for an
     /// `Option` param a value of `T`, or `Some(value)` written out, as `Some` of it (`OptionPack`). `None` after a diagnostic.
-    fn lower_param_expression(&mut self, scope: &mut Scope, expr: ExprId) -> Option<piperine_ir::ExpressionId> {
+    fn lower_param_expression(&mut self, scope: &mut Scope, expr: BodyExpressionId) -> Option<piperine_ir::ExpressionId> {
         let payload = if self.state.types.implicit_some(expr) {
             Some(expr)
         } else if self.values().is_some_call(expr) {
-            match &self.state.design.expr_node(expr).kind {
-                ExprKind::Call { args, .. } => args.first().map(|arg| arg.value),
+            match &self.state.design.expression_node(expr).kind {
+                BodyExpressionKind::Call { arguments: args, .. } => args.first().map(|arg| arg.value),
                 _ => None,
             }
         } else {

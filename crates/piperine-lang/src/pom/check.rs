@@ -5,80 +5,80 @@
 
 use std::collections::BTreeSet;
 
-use super::body::{Arg, ExprKind, FieldInit, GenericArgNode, GenericArgsNode, PatKind, PathNode, StmtKind, TypeKind};
+use super::body::{BodyArgument, BodyExpressionKind, BodyFieldInitializer, GenericArgumentNode, GenericArgumentsNode, BodyPatternKind, PathNode, BodyStatementKind, TypeKind};
 use super::body::BlockNode;
 use super::decl::{
-    DeclKind, GenElseNode, GenerationData, GenericParamData, NamespaceOrigin, NatureFieldNode,
+    DeclarationKind, GenerationElseNode, GenerationData, GenericParamData, NamespaceOrigin, NatureFieldNode,
 };
 use super::design::Design;
-use super::ids::{CrateId, DeclId, ExprId, PatId, PathId, StmtId, TypeId};
-use super::meta::{AttrArgNode, AttrInputNode, Meta};
+use super::ids::{CrateId, DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, TypeId};
+use super::meta::{AttributeArgumentNode, AttributeInputNode, Meta};
 use super::resolution::{CallClass, Resolution, StructClass};
 
 /// Every arena id and resolved link one node or declaration holds.
 #[derive(Default)]
 struct Refs {
-    exprs: Vec<ExprId>,
-    stmts: Vec<StmtId>,
-    pats: Vec<PatId>,
+    expressions: Vec<BodyExpressionId>,
+    statements: Vec<BodyStatementId>,
+    patterns: Vec<PatternId>,
     types: Vec<TypeId>,
     paths: Vec<PathId>,
-    decls: Vec<DeclId>,
+    declarations: Vec<DeclarationId>,
     /// Declarations that resolved names point at.
-    resolved: Vec<DeclId>,
+    resolved: Vec<DeclarationId>,
 }
 
 impl Refs {
-    fn res(&mut self, r: &Resolution) {
-        if let Resolution::Decl(d) = r {
+    fn resolution(&mut self, r: &Resolution) {
+        if let Resolution::Declaration(d) = r {
             self.resolved.push(*d);
         }
     }
 
     fn block(&mut self, b: &BlockNode) {
-        self.stmts.extend(&b.stmts);
+        self.statements.extend(&b.statements);
     }
 
-    fn generic_args(&mut self, g: &GenericArgsNode) {
+    fn generic_arguments(&mut self, g: &GenericArgumentsNode) {
         match g {
-            GenericArgsNode::Angle { args, .. } => {
+            GenericArgumentsNode::Angle { arguments: args, .. } => {
                 for a in args {
                     match a {
-                        GenericArgNode::Type(t) => self.types.push(*t),
-                        GenericArgNode::Const(e) => self.exprs.push(*e),
+                        GenericArgumentNode::Type(t) => self.types.push(*t),
+                        GenericArgumentNode::Const(e) => self.expressions.push(*e),
                     }
                 }
             }
-            GenericArgsNode::Paren { inputs, output, .. } => {
+            GenericArgumentsNode::Parenthesized { inputs, output, .. } => {
                 self.types.extend(inputs);
                 self.types.extend(output);
             }
         }
     }
 
-    fn args(&mut self, args: &[Arg]) {
+    fn arguments(&mut self, args: &[BodyArgument]) {
         for a in args {
-            self.exprs.push(a.value);
-            self.res(&a.res);
+            self.expressions.push(a.value);
+            self.resolution(&a.resolution);
         }
     }
 
-    fn inits(&mut self, fields: &[FieldInit]) {
+    fn initializers(&mut self, fields: &[BodyFieldInitializer]) {
         for f in fields {
-            self.exprs.push(f.value);
-            self.res(&f.res);
+            self.expressions.push(f.value);
+            self.resolution(&f.resolution);
         }
     }
 
     fn meta(&mut self, meta: &Meta) {
-        for a in &meta.attrs {
+        for a in &meta.attributes {
             self.paths.push(a.path);
             match &a.input {
-                AttrInputNode::None => {}
-                AttrInputNode::Eq(e) => self.exprs.push(*e),
-                AttrInputNode::List(args) => {
+                AttributeInputNode::None => {}
+                AttributeInputNode::Eq(e) => self.expressions.push(*e),
+                AttributeInputNode::List(args) => {
                     for arg in args {
-                        if let AttrArgNode::Path(p) = arg {
+                        if let AttributeArgumentNode::Path(p) = arg {
                             self.paths.push(*p);
                         }
                     }
@@ -89,152 +89,152 @@ impl Refs {
 
     fn path(&mut self, p: &PathNode) {
         for s in &p.segments {
-            if let Some(a) = &s.args {
-                self.generic_args(a);
+            if let Some(a) = &s.arguments {
+                self.generic_arguments(a);
             }
-            self.res(&s.res);
+            self.resolution(&s.resolution);
         }
     }
 
-    fn expr(&mut self, kind: &ExprKind) {
+    fn expression(&mut self, kind: &BodyExpressionKind) {
         match kind {
-            ExprKind::Lit(_) | ExprKind::Continue | ExprKind::Error => {}
-            ExprKind::Path(p) => self.paths.push(*p),
-            ExprKind::Unary { expr, .. } | ExprKind::Paren(expr) | ExprKind::Try(expr) => self.exprs.push(*expr),
-            ExprKind::Binary { lhs, rhs, .. } | ExprKind::Assign { lhs, rhs, .. } => self.exprs.extend([*lhs, *rhs]),
-            ExprKind::Cast { expr, ty } => {
-                self.exprs.push(*expr);
+            BodyExpressionKind::Literal(_) | BodyExpressionKind::Continue | BodyExpressionKind::Error => {}
+            BodyExpressionKind::Path(p) => self.paths.push(*p),
+            BodyExpressionKind::Unary { expression: expr, .. } | BodyExpressionKind::Parenthesized(expr) | BodyExpressionKind::Try(expr) => self.expressions.push(*expr),
+            BodyExpressionKind::Binary { left: lhs, right: rhs, .. } | BodyExpressionKind::Assign { left: lhs, right: rhs, .. } => self.expressions.extend([*lhs, *rhs]),
+            BodyExpressionKind::Cast { expression: expr, value_type: ty } => {
+                self.expressions.push(*expr);
                 self.types.push(*ty);
             }
-            ExprKind::Call { callee, args, params, class } => {
-                self.exprs.push(*callee);
-                self.args(args);
+            BodyExpressionKind::Call { callee, arguments: args, params, class } => {
+                self.expressions.push(*callee);
+                self.arguments(args);
                 if let Some(p) = params {
-                    self.inits(p);
+                    self.initializers(p);
                 }
                 match class {
                     CallClass::Instance { module, via } => self.resolved.extend(module.iter().chain(via)),
                     CallClass::Unclassified | CallClass::Function | CallClass::Probe => {}
                 }
             }
-            ExprKind::MethodCall { recv, generics, args, res, .. } => {
-                self.exprs.push(*recv);
+            BodyExpressionKind::MethodCall { receiver: recv, generics, arguments: args, resolution: res, .. } => {
+                self.expressions.push(*recv);
                 if let Some(g) = generics {
-                    self.generic_args(g);
+                    self.generic_arguments(g);
                 }
-                self.args(args);
-                self.res(res);
+                self.arguments(args);
+                self.resolution(res);
             }
-            ExprKind::Field { expr, res, .. } => {
-                self.exprs.push(*expr);
-                self.res(res);
+            BodyExpressionKind::Field { expression: expr, resolution: res, .. } => {
+                self.expressions.push(*expr);
+                self.resolution(res);
             }
-            ExprKind::Index { expr, index } => self.exprs.extend([*expr, *index]),
-            ExprKind::Range { lo, hi, .. } => self.exprs.extend(lo.iter().chain(hi)),
-            ExprKind::Tuple(items) | ExprKind::Array(items) => self.exprs.extend(items),
-            ExprKind::ArrayRepeat { elem, len } => self.exprs.extend([*elem, *len]),
-            ExprKind::Struct { path, fields, class } => {
+            BodyExpressionKind::Index { expression: expr, index } => self.expressions.extend([*expr, *index]),
+            BodyExpressionKind::Range { low: lo, high: hi, .. } => self.expressions.extend(lo.iter().chain(hi)),
+            BodyExpressionKind::Tuple(items) | BodyExpressionKind::Array(items) => self.expressions.extend(items),
+            BodyExpressionKind::ArrayRepeat { element: elem, len } => self.expressions.extend([*elem, *len]),
+            BodyExpressionKind::Struct { path, fields, class } => {
                 self.paths.push(*path);
-                self.inits(fields);
+                self.initializers(fields);
                 if let StructClass::Template(d) = class {
                     self.resolved.push(*d);
                 }
             }
-            ExprKind::Block(b) | ExprKind::Loop { body: b } => self.block(b),
-            ExprKind::If { cond, then, else_ } => {
-                self.exprs.push(*cond);
+            BodyExpressionKind::Block(b) | BodyExpressionKind::Loop { body: b } => self.block(b),
+            BodyExpressionKind::If { condition: cond, then, else_ } => {
+                self.expressions.push(*cond);
                 self.block(then);
-                self.exprs.extend(else_);
+                self.expressions.extend(else_);
             }
-            ExprKind::Let { pat, expr } => {
-                self.pats.push(*pat);
-                self.exprs.push(*expr);
+            BodyExpressionKind::Let { pattern: pat, expression: expr } => {
+                self.patterns.push(*pat);
+                self.expressions.push(*expr);
             }
-            ExprKind::Match { scrutinee, arms } => {
-                self.exprs.push(*scrutinee);
+            BodyExpressionKind::Match { scrutinee, arms } => {
+                self.expressions.push(*scrutinee);
                 for a in arms {
                     self.meta(&a.meta);
-                    self.pats.push(a.pat);
-                    self.exprs.extend(a.guard.iter().chain([&a.body]));
+                    self.patterns.push(a.pattern);
+                    self.expressions.extend(a.guard.iter().chain([&a.body]));
                 }
             }
-            ExprKind::While { cond, body } => {
-                self.exprs.push(*cond);
+            BodyExpressionKind::While { condition: cond, body } => {
+                self.expressions.push(*cond);
                 self.block(body);
             }
-            ExprKind::For { pat, iter, body } => {
-                self.pats.push(*pat);
-                self.exprs.push(*iter);
+            BodyExpressionKind::For { pattern: pat, iter, body } => {
+                self.patterns.push(*pat);
+                self.expressions.push(*iter);
                 self.block(body);
             }
-            ExprKind::Break(v) | ExprKind::Return(v) => self.exprs.extend(v),
-            ExprKind::Closure { params, ret, body, .. } => {
+            BodyExpressionKind::Break(v) | BodyExpressionKind::Return(v) => self.expressions.extend(v),
+            BodyExpressionKind::Closure { params, return_type: ret, body, .. } => {
                 for p in params {
-                    self.pats.push(p.pat);
-                    self.types.extend(p.ty);
+                    self.patterns.push(p.pattern);
+                    self.types.extend(p.value_type);
                 }
                 self.types.extend(ret);
-                self.exprs.push(*body);
+                self.expressions.push(*body);
             }
         }
     }
 
-    fn stmt(&mut self, kind: &StmtKind) {
+    fn statement(&mut self, kind: &BodyStatementKind) {
         match kind {
-            StmtKind::Let { pat, ty, init, else_ } => {
-                self.pats.push(*pat);
+            BodyStatementKind::Let { pattern: pat, value_type: ty, initial_value: init, else_ } => {
+                self.patterns.push(*pat);
                 self.types.extend(ty);
-                self.exprs.extend(init);
+                self.expressions.extend(init);
                 if let Some(b) = else_ {
                     self.block(b);
                 }
             }
-            StmtKind::Expr { expr, .. } => self.exprs.push(*expr),
-            StmtKind::Item(d) | StmtKind::Signal(d) | StmtKind::Reaction(d) => self.decls.push(*d),
-            StmtKind::Contribution { lhs, rhs } => self.exprs.extend([*lhs, *rhs]),
-            StmtKind::Commit { place, value, after } => {
-                self.exprs.extend([*place, *value]);
-                self.exprs.extend(after);
+            BodyStatementKind::Expression { expression: expr, .. } => self.expressions.push(*expr),
+            BodyStatementKind::Item(d) | BodyStatementKind::Signal(d) | BodyStatementKind::Reaction(d) => self.declarations.push(*d),
+            BodyStatementKind::Contribution { left: lhs, right: rhs } => self.expressions.extend([*lhs, *rhs]),
+            BodyStatementKind::Commit { place, value, after } => {
+                self.expressions.extend([*place, *value]);
+                self.expressions.extend(after);
             }
-            StmtKind::Empty => {}
+            BodyStatementKind::Empty => {}
         }
     }
 
-    fn pat(&mut self, kind: &PatKind) {
+    fn pattern(&mut self, kind: &BodyPatternKind) {
         match kind {
-            PatKind::Wild | PatKind::Rest => {}
-            PatKind::Ident { sub, binding, .. } => {
-                self.pats.extend(sub);
-                self.decls.push(*binding);
+            BodyPatternKind::Wild | BodyPatternKind::Rest => {}
+            BodyPatternKind::Identifier { sub, binding, .. } => {
+                self.patterns.extend(sub);
+                self.declarations.push(*binding);
             }
-            PatKind::Lit(e) => self.exprs.push(*e),
-            PatKind::Path(p) => self.paths.push(*p),
-            PatKind::Tuple(items) | PatKind::Or(items) | PatKind::Array(items) => self.pats.extend(items),
-            PatKind::TupleStruct { path, pats } => {
+            BodyPatternKind::Literal(e) => self.expressions.push(*e),
+            BodyPatternKind::Path(p) => self.paths.push(*p),
+            BodyPatternKind::Tuple(items) | BodyPatternKind::Or(items) | BodyPatternKind::Array(items) => self.patterns.extend(items),
+            BodyPatternKind::TupleStruct { path, patterns: pats } => {
                 self.paths.push(*path);
-                self.pats.extend(pats);
+                self.patterns.extend(pats);
             }
-            PatKind::Struct { path, fields, .. } => {
+            BodyPatternKind::Struct { path, fields, .. } => {
                 self.paths.push(*path);
                 for f in fields {
-                    self.pats.extend(f.pat);
-                    self.decls.extend(f.binding);
+                    self.patterns.extend(f.pattern);
+                    self.declarations.extend(f.binding);
                 }
             }
-            PatKind::Range { lo, hi, .. } => self.exprs.extend(lo.iter().chain(hi)),
+            BodyPatternKind::Range { low: lo, high: hi, .. } => self.expressions.extend(lo.iter().chain(hi)),
         }
     }
 
-    fn ty(&mut self, kind: &TypeKind) {
+    fn value_type(&mut self, kind: &TypeKind) {
         match kind {
             TypeKind::Path(p) => self.paths.push(*p),
-            TypeKind::Array { elem, len } => {
+            TypeKind::Array { element: elem, len } => {
                 self.types.push(*elem);
-                self.exprs.push(*len);
+                self.expressions.push(*len);
             }
             TypeKind::Flip(t) => self.types.push(*t),
             TypeKind::Tuple(items) => self.types.extend(items),
-            TypeKind::FnPtr { params, ret } => {
+            TypeKind::FnPointer { params, return_type: ret } => {
                 self.types.extend(params);
                 self.types.extend(ret);
             }
@@ -242,105 +242,105 @@ impl Refs {
         }
     }
 
-    fn decl(&mut self, kind: &DeclKind) {
+    fn declaration(&mut self, kind: &DeclarationKind) {
         match kind {
-            DeclKind::Namespace(_) | DeclKind::Struct(_) | DeclKind::Enum(_) | DeclKind::Error => {}
-            DeclKind::Use(u) => self.paths.extend(u.imports.iter().map(|i| i.path)),
-            DeclKind::Const(c) => {
-                self.types.push(c.ty);
-                self.exprs.extend(c.value);
+            DeclarationKind::Namespace(_) | DeclarationKind::Struct(_) | DeclarationKind::Enum(_) | DeclarationKind::Error => {}
+            DeclarationKind::Use(u) => self.paths.extend(u.imports.iter().map(|i| i.path)),
+            DeclarationKind::Const(c) => {
+                self.types.push(c.value_type);
+                self.expressions.extend(c.value);
             }
-            DeclKind::Fn(f) => {
-                self.types.extend(f.ret);
-                self.exprs.extend(f.where_);
+            DeclarationKind::Fn(f) => {
+                self.types.extend(f.return_type);
+                self.expressions.extend(f.where_);
                 if let Some(b) = &f.body {
                     self.block(b);
                 }
             }
-            DeclKind::FnParam(p) => {
-                if let super::decl::FnParamData::Named { ty } | super::decl::FnParamData::Variadic { ty } = p {
+            DeclarationKind::FnParam(p) => {
+                if let super::decl::FnParamData::Named { value_type: ty } | super::decl::FnParamData::Variadic { value_type: ty } = p {
                     self.types.push(*ty);
                 }
             }
-            DeclKind::Field(f) => self.types.push(f.ty),
-            DeclKind::Variant(v) => self.exprs.extend(v.discriminant),
-            DeclKind::Trait(t) => self.paths.extend(&t.supertraits),
-            DeclKind::Impl(i) => {
+            DeclarationKind::Field(f) => self.types.push(f.value_type),
+            DeclarationKind::Variant(v) => self.expressions.extend(v.discriminant),
+            DeclarationKind::Trait(t) => self.paths.extend(&t.supertraits),
+            DeclarationKind::Impl(i) => {
                 self.paths.extend(i.trait_);
-                self.types.push(i.self_ty);
+                self.types.push(i.self_value_type);
             }
-            DeclKind::GenericParam(g) => match g {
+            DeclarationKind::GenericParam(g) => match g {
                 GenericParamData::Type { bounds, default } => {
                     self.paths.extend(bounds);
                     self.types.extend(default);
                 }
-                GenericParamData::Const { ty, default } => {
+                GenericParamData::Const { value_type: ty, default } => {
                     self.types.push(*ty);
-                    self.exprs.extend(default);
+                    self.expressions.extend(default);
                 }
             },
-            DeclKind::Nature(n) => {
+            DeclarationKind::Nature(n) => {
                 for f in &n.fields {
                     match f {
-                        NatureFieldNode::Quantity(d) => self.decls.push(*d),
-                        NatureFieldNode::Value { meta, ty, .. } => {
+                        NatureFieldNode::Quantity(d) => self.declarations.push(*d),
+                        NatureFieldNode::Value { meta, value_type: ty, .. } => {
                             self.meta(meta);
                             self.types.push(*ty);
                         }
                     }
                 }
             }
-            DeclKind::Quantity(q) => self.inits(&q.attrs),
-            DeclKind::Module(m) => {
-                self.types.extend(m.ret);
-                self.exprs.extend(m.where_.iter().chain(&m.result));
-                self.exprs.extend(&m.instances);
+            DeclarationKind::Quantity(q) => self.initializers(&q.attributes),
+            DeclarationKind::Module(m) => {
+                self.types.extend(m.return_type);
+                self.expressions.extend(m.where_.iter().chain(&m.result));
+                self.expressions.extend(&m.instances);
                 self.resolved.extend(&m.behaviors);
             }
-            DeclKind::Port(p) => {
-                self.types.push(p.ty);
-                self.exprs.extend(p.default);
+            DeclarationKind::Port(p) => {
+                self.types.push(p.value_type);
+                self.expressions.extend(p.default);
             }
-            DeclKind::Param(p) => {
-                self.types.push(p.ty);
-                self.exprs.extend(p.default.iter().chain(&p.where_));
+            DeclarationKind::Param(p) => {
+                self.types.push(p.value_type);
+                self.expressions.extend(p.default.iter().chain(&p.where_));
             }
-            DeclKind::Signal(s) => {
-                self.types.push(s.ty);
-                self.exprs.extend(s.init);
+            DeclarationKind::Signal(s) => {
+                self.types.push(s.value_type);
+                self.expressions.extend(s.initial_value);
             }
-            DeclKind::Let(l) => {
-                self.pats.push(l.pat);
-                self.exprs.push(l.value);
+            DeclarationKind::Let(l) => {
+                self.patterns.push(l.pattern);
+                self.expressions.push(l.value);
             }
-            DeclKind::Binding(b) => self.pats.push(b.pat),
-            DeclKind::Definition(d) => {
-                self.exprs.extend([d.place, d.value]);
-                self.exprs.extend(d.after);
+            DeclarationKind::Binding(b) => self.patterns.push(b.pattern),
+            DeclarationKind::Definition(d) => {
+                self.expressions.extend([d.place, d.value]);
+                self.expressions.extend(d.after);
             }
-            DeclKind::Generation(g) => match g {
-                GenerationData::For { pat, iter, body } => {
-                    self.pats.push(*pat);
-                    self.exprs.push(*iter);
-                    self.decls.extend(body);
+            DeclarationKind::Generation(g) => match g {
+                GenerationData::For { pattern: pat, iter, body } => {
+                    self.patterns.push(*pat);
+                    self.expressions.push(*iter);
+                    self.declarations.extend(body);
                 }
-                GenerationData::If { cond, then, else_ } => {
-                    self.exprs.push(*cond);
-                    self.decls.extend(then);
+                GenerationData::If { condition: cond, then, else_ } => {
+                    self.expressions.push(*cond);
+                    self.declarations.extend(then);
                     match else_ {
-                        Some(GenElseNode::Block(items)) => self.decls.extend(items),
-                        Some(GenElseNode::If(d)) => self.decls.push(*d),
+                        Some(GenerationElseNode::Block(items)) => self.declarations.extend(items),
+                        Some(GenerationElseNode::If(d)) => self.declarations.push(*d),
                         None => {}
                     }
                 }
             },
-            DeclKind::Behavior(b) => {
+            DeclarationKind::Behavior(b) => {
                 self.paths.push(b.target);
-                self.stmts.extend(&b.body);
+                self.statements.extend(&b.body);
                 self.resolved.extend(b.module);
             }
-            DeclKind::Reaction(r) => {
-                self.exprs.push(r.event);
+            DeclarationKind::Reaction(r) => {
+                self.expressions.push(r.event);
                 self.block(&r.body);
             }
         }
@@ -367,34 +367,34 @@ impl Design {
     /// `parent()` is the inverse of `children()`: the tables have one entry
     /// per node, and an expression's parent lists it among its children.
     fn check_parents(&self, problems: &mut Vec<String>) {
-        if self.expr_parent.len() != self.exprs.len() || self.expr_stmt.len() != self.exprs.len() {
-            problems.push(format!("the parent tables hold {} and {} entries for {} expressions", self.expr_parent.len(), self.expr_stmt.len(), self.exprs.len()));
+        if self.expression_parent.len() != self.expressions.len() || self.expression_statement.len() != self.expressions.len() {
+            problems.push(format!("the parent tables hold {} and {} entries for {} expressions", self.expression_parent.len(), self.expression_statement.len(), self.expressions.len()));
             return;
         }
-        for i in 0..self.exprs.len() {
-            if let Some(p) = self.expr_parent[i].filter(|p| p.index() >= self.exprs.len()) {
+        for i in 0..self.expressions.len() {
+            if let Some(p) = self.expression_parent[i].filter(|p| p.index() >= self.expressions.len()) {
                 problems.push(format!("expression {i} names expression {} as its parent, which does not exist", p.0));
             }
-            if let Some(st) = self.expr_stmt[i].filter(|st| st.index() >= self.stmts.len()) {
+            if let Some(st) = self.expression_statement[i].filter(|st| st.index() >= self.statements.len()) {
                 problems.push(format!("expression {i} names statement {} as its statement, which does not exist", st.0));
             }
         }
         if !problems.is_empty() {
             return;
         }
-        for (i, node) in self.exprs.iter().enumerate() {
-            let id = ExprId(i as u32);
+        for (i, node) in self.expressions.iter().enumerate() {
+            let id = BodyExpressionId(i as u32);
             for c in crate::pom::BodyWalk::new(self).expression_children(&node.kind) {
-                if self.expr_parent[c.index()] != Some(id) {
-                    problems.push(format!("expression {} is a child of expression {i} but names {:?} as its parent", c.0, self.expr_parent[c.index()]));
+                if self.expression_parent[c.index()] != Some(id) {
+                    problems.push(format!("expression {} is a child of expression {i} but names {:?} as its parent", c.0, self.expression_parent[c.index()]));
                 }
             }
-            if let Some(p) = self.expr_parent[i] {
-                if !crate::pom::BodyWalk::new(self).expression_children(&self.exprs[p.index()].kind).contains(&id) {
+            if let Some(p) = self.expression_parent[i] {
+                if !crate::pom::BodyWalk::new(self).expression_children(&self.expressions[p.index()].kind).contains(&id) {
                     problems.push(format!("expression {i} names expression {} as its parent, which does not list it", p.0));
                 }
             }
-            if let Some(s) = self.expr_stmt[i] {
+            if let Some(s) = self.expression_statement[i] {
                 if !crate::pom::BodyWalk::new(self).statement_own_expressions(s).contains(&id) {
                     problems.push(format!("expression {i} names statement {} as its statement, which does not hold it", s.0));
                 }
@@ -423,28 +423,28 @@ impl Design {
             }
         }
         for (i, f) in self.files.iter().enumerate() {
-            if f.krate.index() >= n {
-                problems.push(format!("file {i}: crate {} does not exist ({n} crates)", f.krate.0));
+            if f.crate_name.index() >= n {
+                problems.push(format!("file {i}: crate {} does not exist ({n} crates)", f.crate_name.0));
             }
         }
         for (i, c) in self.crates.iter().enumerate() {
             let me = CrateId(i as u32);
-            if c.root.index() >= self.decls.len() {
+            if c.root.index() >= self.declarations.len() {
                 problems.push(format!("crate {i} ({}): root declaration {} does not exist", c.name, c.root.0));
             }
             if c.root_file.index() >= self.files.len() {
                 problems.push(format!("crate {i} ({}): root file {} does not exist", c.name, c.root_file.0));
             } else {
                 let file = &self.files[c.root_file.index()];
-                if file.krate != me {
-                    problems.push(format!("crate {i} ({}): its root file {} belongs to crate {}", c.name, c.root_file.0, file.krate.0));
+                if file.crate_name != me {
+                    problems.push(format!("crate {i} ({}): its root file {} belongs to crate {}", c.name, c.root_file.0, file.crate_name.0));
                 }
                 if file.root != c.root {
                     problems.push(format!("crate {i} ({}): root declaration {} is not the root namespace {} of its root file", c.name, c.root.0, file.root.0));
                 }
             }
-            if let Some(d) = self.decls.get(c.root.index()) {
-                if !matches!(d.kind, DeclKind::Namespace(_)) {
+            if let Some(d) = self.declarations.get(c.root.index()) {
+                if !matches!(d.kind, DeclarationKind::Namespace(_)) {
                     problems.push(format!("crate {i} ({}): root declaration {} is not a namespace", c.name, c.root.0));
                 }
             }
@@ -452,8 +452,8 @@ impl Design {
                 if !super::crates::CrateGraph::is_crate_name(&dep.name) {
                     problems.push(format!("crate {i} ({}): the dependency name `{}` is no identifier, or a keyword, or `std`", c.name, dep.name));
                 }
-                if dep.krate.index() >= n {
-                    problems.push(format!("crate {i} ({}): dependency `{}` names crate {}, which does not exist ({n} crates)", c.name, dep.name, dep.krate.0));
+                if dep.crate_name.index() >= n {
+                    problems.push(format!("crate {i} ({}): dependency `{}` names crate {}, which does not exist ({n} crates)", c.name, dep.name, dep.crate_name.0));
                 }
             }
         }
@@ -479,7 +479,7 @@ impl Design {
                     continue;
                 };
                 path.last_mut().expect("the path is not empty").1 += 1;
-                let to = dep.krate.index();
+                let to = dep.crate_name.index();
                 if to >= self.crates.len() {
                     continue;
                 }
@@ -502,39 +502,39 @@ impl Design {
 
     /// Parent and child links, spans and files of the declarations.
     fn check_links(&self, problems: &mut Vec<String>) {
-        for (i, d) in self.decls.iter().enumerate() {
-            let id = DeclId(i as u32);
+        for (i, d) in self.declarations.iter().enumerate() {
+            let id = DeclarationId(i as u32);
             if d.file.index() >= self.files.len() {
                 problems.push(format!("{id:?}: file {:?} does not exist", d.file));
             } else if d.span.start > d.span.end || d.span.end > self.files[d.file.index()].text.len() {
                 problems.push(format!("{id:?}: span {}..{} is outside its file", d.span.start, d.span.end));
             }
-            if let DeclKind::Namespace(n) = &d.kind {
+            if let DeclarationKind::Namespace(n) = &d.kind {
                 if let NamespaceOrigin::External { file: Some(f) } = n.origin {
                     if f.index() >= self.files.len() {
                         problems.push(format!("{id:?}: loaded file {} does not exist", f.0));
                     }
                 }
             }
-            if let DeclKind::Nature(n) = &d.kind {
+            if let DeclarationKind::Nature(n) = &d.kind {
                 for f in &n.fields {
                     if let NatureFieldNode::Quantity(q) = f {
-                        if !matches!(self.decls.get(q.index()).map(|c| &c.kind), Some(DeclKind::Quantity(_))) {
+                        if !matches!(self.declarations.get(q.index()).map(|c| &c.kind), Some(DeclarationKind::Quantity(_))) {
                             problems.push(format!("{id:?}: nature field {q:?} is not a quantity"));
                         }
                     }
                 }
             }
             match d.parent {
-                Some(p) if p.index() >= self.decls.len() => problems.push(format!("{id:?}: parent {p:?} does not exist")),
+                Some(p) if p.index() >= self.declarations.len() => problems.push(format!("{id:?}: parent {p:?} does not exist")),
                 // a leaf of a bundle port or signal is no child: it is reached through its owner (`bundles.rs`)
-                Some(p) if !self.decls[p.index()].children.contains(&id) && self.leaf_owner(id).is_none() => {
+                Some(p) if !self.declarations[p.index()].children.contains(&id) && self.leaf_owner(id).is_none() => {
                     problems.push(format!("{id:?}: not listed among the children of its parent {p:?}"))
                 }
                 _ => {}
             }
             for c in &d.children {
-                match self.decls.get(c.index()) {
+                match self.declarations.get(c.index()) {
                     None => problems.push(format!("{id:?}: child {c:?} does not exist")),
                     Some(child) if child.parent != Some(id) => {
                         problems.push(format!("{id:?}: child {c:?} names another parent"))
@@ -544,7 +544,7 @@ impl Design {
             }
         }
         for (i, f) in self.files.iter().enumerate() {
-            if f.root.index() >= self.decls.len() {
+            if f.root.index() >= self.declarations.len() {
                 problems.push(format!("file {i}: root {:?} does not exist", f.root));
             }
         }
@@ -552,9 +552,9 @@ impl Design {
 
     /// Every id and every resolved link of every node and declaration.
     fn check_nodes(&self, problems: &mut Vec<String>) {
-        let mut each = |what: String, owner: Option<DeclId>, refs: Refs| {
+        let mut each = |what: String, owner: Option<DeclarationId>, refs: Refs| {
             if let Some(o) = owner {
-                if o.index() >= self.decls.len() {
+                if o.index() >= self.declarations.len() {
                     problems.push(format!("{what}: owner decl {} does not exist", o.0));
                 }
             }
@@ -563,14 +563,14 @@ impl Design {
                     problems.push(format!("{what}: {kind} {id} is out of range"));
                 }
             };
-            for x in &refs.exprs {
-                bad("expression", x.0, self.exprs.len());
+            for x in &refs.expressions {
+                bad("expression", x.0, self.expressions.len());
             }
-            for x in &refs.stmts {
-                bad("statement", x.0, self.stmts.len());
+            for x in &refs.statements {
+                bad("statement", x.0, self.statements.len());
             }
-            for x in &refs.pats {
-                bad("pattern", x.0, self.pats.len());
+            for x in &refs.patterns {
+                bad("pattern", x.0, self.patterns.len());
             }
             for x in &refs.types {
                 bad("type", x.0, self.types.len());
@@ -578,34 +578,34 @@ impl Design {
             for x in &refs.paths {
                 bad("path", x.0, self.paths.len());
             }
-            for x in &refs.decls {
-                bad("decl", x.0, self.decls.len());
+            for x in &refs.declarations {
+                bad("decl", x.0, self.declarations.len());
             }
             for x in &refs.resolved {
-                if x.index() >= self.decls.len() {
+                if x.index() >= self.declarations.len() {
                     problems.push(format!("{what}: resolution points at decl {}, which does not exist", x.0));
                 }
             }
         };
-        for (i, n) in self.exprs.iter().enumerate() {
+        for (i, n) in self.expressions.iter().enumerate() {
             let mut r = Refs::default();
-            r.expr(&n.kind);
+            r.expression(&n.kind);
             each(format!("expression {i}"), Some(n.owner), r);
         }
-        for (i, n) in self.stmts.iter().enumerate() {
+        for (i, n) in self.statements.iter().enumerate() {
             let mut r = Refs::default();
             r.meta(&n.meta);
-            r.stmt(&n.kind);
+            r.statement(&n.kind);
             each(format!("statement {i}"), Some(n.owner), r);
         }
-        for (i, n) in self.pats.iter().enumerate() {
+        for (i, n) in self.patterns.iter().enumerate() {
             let mut r = Refs::default();
-            r.pat(&n.kind);
+            r.pattern(&n.kind);
             each(format!("pattern {i}"), Some(n.owner), r);
         }
         for (i, n) in self.types.iter().enumerate() {
             let mut r = Refs::default();
-            r.ty(&n.kind);
+            r.value_type(&n.kind);
             each(format!("type {i}"), Some(n.owner), r);
         }
         for (i, n) in self.paths.iter().enumerate() {
@@ -613,9 +613,9 @@ impl Design {
             r.path(n);
             each(format!("path {i}"), Some(n.owner), r);
         }
-        for (i, d) in self.decls.iter().enumerate() {
+        for (i, d) in self.declarations.iter().enumerate() {
             let mut r = Refs::default();
-            r.decl(&d.kind);
+            r.declaration(&d.kind);
             r.meta(&d.meta);
             each(format!("decl {i}"), None, r);
         }
@@ -625,14 +625,14 @@ impl Design {
     /// exactly once.
     fn check_reachability(&self, problems: &mut Vec<String>) {
         let mut seen = BTreeSet::new();
-        let mut stack: Vec<DeclId> =
-            (0..self.decls.len()).filter(|i| self.decls[*i].parent.is_none()).map(|i| DeclId(i as u32)).collect();
+        let mut stack: Vec<DeclarationId> =
+            (0..self.declarations.len()).filter(|i| self.declarations[*i].parent.is_none()).map(|i| DeclarationId(i as u32)).collect();
         for root in &stack {
             seen.insert(*root);
         }
         while let Some(d) = stack.pop() {
-            for c in &self.decls[d.index()].children {
-                if c.index() >= self.decls.len() {
+            for c in &self.declarations[d.index()].children {
+                if c.index() >= self.declarations.len() {
                     continue;
                 }
                 if !seen.insert(*c) {
@@ -642,10 +642,10 @@ impl Design {
                 }
             }
         }
-        for i in 0..self.decls.len() {
+        for i in 0..self.declarations.len() {
             // a leaf of a bundle is reached through its owner's table, and its owner is reachable
-            let reached_through_owner = self.leaf_owner(DeclId(i as u32)).is_some_and(|owner| seen.contains(&owner));
-            if !seen.contains(&DeclId(i as u32)) && !reached_through_owner {
+            let reached_through_owner = self.leaf_owner(DeclarationId(i as u32)).is_some_and(|owner| seen.contains(&owner));
+            if !seen.contains(&DeclarationId(i as u32)) && !reached_through_owner {
                 problems.push(format!("decl {i} is not reachable from any root"));
             }
         }

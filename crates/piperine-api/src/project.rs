@@ -216,13 +216,13 @@ impl Project {
         let id = |c: CrateId| ids[c.index()];
         for (k, krate) in given.iter().enumerate() {
             for d in &krate.dependencies {
-                graph.add_dependency(ids[k], &d.name, id(d.krate)).map_err(refused)?;
+                graph.add_dependency(ids[k], &d.name, id(d.crate_name)).map_err(refused)?;
             }
         }
         let package = &given[0];
         graph.add_dependency(root, &package.name, ids[0]).map_err(refused)?;
         for d in &package.dependencies {
-            graph.add_dependency(root, &d.name, id(d.krate)).map_err(refused)?;
+            graph.add_dependency(root, &d.name, id(d.crate_name)).map_err(refused)?;
         }
         Ok(graph)
     }

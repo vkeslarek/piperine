@@ -7,7 +7,7 @@
 
 use crate::refusal::forms::DigitalForm;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{Arg, DeclId, DeclKind, ExprId, ExprKind, FileId, GenericArgNode, GenericArgsNode, GenericParamData, LanguageItem, NatureFieldNode, PathId, Resolution, TypeId};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, NatureFieldNode, PathId, Resolution, TypeId};
 
 use super::CarrierTyping;
 use crate::types::generics::generics::GenericSignature;
@@ -19,16 +19,16 @@ impl CarrierTyping<'_, '_> {
     /// carrier of `nature` holding the type its `value` field names. A generic nature takes its
     /// type arguments in order and falls back to each parameter's default; a nature whose `value`
     /// is not one of its parameters holds that type for every argument list.
-    pub(in crate::types) fn discrete_carrier_type(&mut self, nature: DeclId, file: FileId, span: crate::msl::Span, path: PathId) -> Option<Ty> {
-        let name = self.state.design.decl_data(nature).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        let DeclKind::Nature(data) = &self.state.design.decl_data(nature).kind else { return None };
+    pub(in crate::types) fn discrete_carrier_type(&mut self, nature: DeclarationId, file: FileId, span: crate::msl::Span, path: PathId) -> Option<Ty> {
+        let name = self.state.design.declaration_data(nature).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        let DeclarationKind::Nature(data) = &self.state.design.declaration_data(nature).kind else { return None };
         let value_type = data.fields.iter().find_map(|f| match f {
-            NatureFieldNode::Value { ty, .. } => Some(*ty),
+            NatureFieldNode::Value { value_type: ty, .. } => Some(*ty),
             _ => None,
         })?;
-        let parameters: Vec<DeclId> = self.state.design.decl_data(nature).children.iter().copied().filter(|c| matches!(self.state.design.decl_data(*c).kind, DeclKind::GenericParam(_))).collect();
-        let arguments = match self.state.design.path_node(path).segments.last().and_then(|s| s.args.clone()) {
-            Some(GenericArgsNode::Angle { args, .. }) => args,
+        let parameters: Vec<DeclarationId> = self.state.design.declaration_data(nature).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::GenericParam(_))).collect();
+        let arguments = match self.state.design.path_node(path).segments.last().and_then(|s| s.arguments.clone()) {
+            Some(GenericArgumentsNode::Angle { arguments: args, .. }) => args,
             None => Vec::new(),
             Some(_) => {
                 self.refuse_with(file, span, DigitalForm::WithTheseGenericArguments, [name.to_string()]);
@@ -40,16 +40,16 @@ impl CarrierTyping<'_, '_> {
             return None;
         }
         let held = match self.state.design.type_resolution(value_type) {
-            Resolution::Decl(parameter) if parameters.contains(&parameter) => {
+            Resolution::Declaration(parameter) if parameters.contains(&parameter) => {
                 let position = parameters.iter().position(|p| *p == parameter)?;
                 match arguments.get(position) {
-                    Some(GenericArgNode::Type(t)) => *t,
-                    Some(GenericArgNode::Const(_)) => {
+                    Some(GenericArgumentNode::Type(t)) => *t,
+                    Some(GenericArgumentNode::Const(_)) => {
                         self.refuse_with(file, span, DigitalForm::OfConstArgument, [name.to_string()]);
                         return None;
                     }
-                    None => match &self.state.design.decl_data(parameter).kind {
-                        DeclKind::GenericParam(GenericParamData::Type { default: Some(default), .. }) => *default,
+                    None => match &self.state.design.declaration_data(parameter).kind {
+                        DeclarationKind::GenericParam(GenericParamData::Type { default: Some(default), .. }) => *default,
                         _ => {
                             self.refuse_with(file, span, DigitalForm::WithoutItsTypeArgument, [name.to_string()]);
                             return None;
@@ -64,8 +64,8 @@ impl CarrierTyping<'_, '_> {
         for implementation in crate::types::analog::nature::ResolveImpls::declarations(&self.state.traits, nature) {
             self.reach(implementation);
             // the body of `resolve` is run by the net's resolver (`elab/resolvers.rs`): it is checked and typed with the model
-            for item in self.state.design.decl_data(implementation).children.clone() {
-                if matches!(self.state.design.decl_data(item).kind, DeclKind::Fn(_)) {
+            for item in self.state.design.declaration_data(implementation).children.clone() {
+                if matches!(self.state.design.declaration_data(item).kind, DeclarationKind::Fn(_)) {
                     self.reach(item);
                 }
             }
@@ -82,14 +82,14 @@ impl CarrierTyping<'_, '_> {
     /// zero levels and is `P0001`.
     fn carried_type(&mut self, ty: TypeId) -> Option<Ty> {
         let node = self.state.design.type_node(ty).clone();
-        let file = self.state.design.decl_data(node.owner).file;
-        if let Resolution::Decl(d) = self.state.design.type_resolution(ty)
-            && matches!(self.state.design.decl_data(d).kind, DeclKind::Enum(_))
+        let file = self.state.design.declaration_data(node.owner).file;
+        if let Resolution::Declaration(d) = self.state.design.type_resolution(ty)
+            && matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Enum(_))
             && self.state.design.language_items().item(d) != Some(crate::pom::LanguageItem::Option)
             && !self.expressions().derives(d, crate::pom::LanguageItem::Repr)
             && self.state.traits.hand_written_repr(&Ty::enumeration(d)).is_none()
         {
-            let name = self.state.design.decl_data(d).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
+            let name = self.state.design.declaration_data(d).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
             self.no_repr(file, node.span, &format!("enum `{name}`"));
             return None;
         }
@@ -100,8 +100,8 @@ impl CarrierTyping<'_, '_> {
                 self.coded(file, "E0441", node.span, message, "an `Event` is not carried");
                 None
             }
-            Ty::Enum(Nominal { decl: e, .. }) if self.state.design.decl_data(*e).children.iter().filter(|c| matches!(self.state.design.decl_data(**c).kind, DeclKind::Variant(_))).count() == 1 => {
-                let name = self.state.design.decl_data(*e).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
+            Ty::Enum(Nominal { decl: e, .. }) if self.state.design.declaration_data(*e).children.iter().filter(|c| matches!(self.state.design.declaration_data(**c).kind, DeclarationKind::Variant(_))).count() == 1 => {
+                let name = self.state.design.declaration_data(*e).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
                 self.refuse_with(file, node.span, DigitalForm::CarrierOfSingleVariantEnumItsTag, [name.to_string()]);
                 None
             }
@@ -127,7 +127,7 @@ impl CarrierTyping<'_, '_> {
     /// or `P0001` and `None`.
     pub(in crate::types) fn port_type(&mut self, ty: TypeId) -> Option<Ty> {
         let node = self.state.design.type_node(ty).clone();
-        let file = self.state.design.decl_data(node.owner).file;
+        let file = self.state.design.declaration_data(node.owner).file;
         match self.expressions().lower_type(ty)? {
             Ty::Node(nature) => {
                 let rules = NatureRules::of(self.state.design, nature);
@@ -157,7 +157,7 @@ impl CarrierTyping<'_, '_> {
     /// The carrier a nature parameter bound by `Resolve<X, V>` stands for in a generic body: a carrier of the parameter that
     /// holds `V` (`X` when the bound is written `Resolve<X>`), resolved like the nature it becomes (§22.3). `None` for a
     /// bound whose types are refused.
-    fn resolved_parameter_carrier(&mut self, param: DeclId) -> Option<Ty> {
+    fn resolved_parameter_carrier(&mut self, param: DeclarationId) -> Option<Ty> {
         let table = crate::types::analog::nature::ResolveImpls::new(self).of(param);
         let entry = table.first()?.clone();
         self.state.result.resolve_tables.entry(param).or_insert(table);
@@ -166,7 +166,7 @@ impl CarrierTyping<'_, '_> {
 
     /// The type a read of a port or a signal declaration has: a node is a node, a carrier gives
     /// the value it holds.
-    pub(in crate::types) fn read_type(&mut self, decl: DeclId, ty: TypeId) -> Option<Ty> {
+    pub(in crate::types) fn read_type(&mut self, decl: DeclarationId, ty: TypeId) -> Option<Ty> {
         match self.port_type(ty)? {
             carrier @ Ty::Carrier { .. } => {
                 let held = self.modules().generated_type(decl, carrier.clone());
@@ -185,38 +185,38 @@ impl CarrierTyping<'_, '_> {
     }
 
     /// The port or signal `expr` reads, through parentheses, with the type of its declaration.
-    pub(in crate::types) fn declared_port(&mut self, expr: ExprId) -> Option<(DeclId, Ty)> {
-        match &self.state.design.expr_node(expr).kind {
-            ExprKind::Paren(inner) => self.declared_port(*inner),
+    pub(in crate::types) fn declared_port(&mut self, expr: BodyExpressionId) -> Option<(DeclarationId, Ty)> {
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Parenthesized(inner) => self.declared_port(*inner),
             // one element of an array of carriers or of nodes (CV-24): the carrier the element is, of the array's declaration
-            ExprKind::Index { expr: base, .. } => match self.declared_port(*base)? {
+            BodyExpressionKind::Index { expression: base, .. } => match self.declared_port(*base)? {
                 (decl, Ty::Array(element, _)) if element.is_carrier_element() => Some((decl, *element)),
                 _ => None,
             },
-            ExprKind::Path(path) => {
-                let Some(Resolution::Decl(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.res) else { return None };
+            BodyExpressionKind::Path(path) => {
+                let Some(Resolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { return None };
                 if self.state.design.is_bundle_owner(decl) || self.state.design.is_bundle_group(decl) {
                     return None;
                 }
-                let ty = match &self.state.design.decl_data(decl).kind {
-                    DeclKind::Port(p) => p.ty,
-                    DeclKind::Signal(s) => s.ty,
+                let ty = match &self.state.design.declaration_data(decl).kind {
+                    DeclarationKind::Port(p) => p.value_type,
+                    DeclarationKind::Signal(s) => s.value_type,
                     // a handle is the carrier the caller passes (§3.1.5)
-                    DeclKind::FnParam(_) => return self.modules().handle_type(decl).filter(|t| !self.modules().is_bundle_type(t)).map(|t| (decl, t)),
+                    DeclarationKind::FnParam(_) => return self.modules().handle_type(decl).filter(|t| !self.modules().is_bundle_type(t)).map(|t| (decl, t)),
                     _ => return None,
                 };
                 self.port_type(ty).map(|t| (decl, t))
             }
             // a field of a bundle handle: the carrier or node the `struct` field declares (`bundle_handles.rs`)
-            ExprKind::Field { .. } if self.modules().bundle_handle_root(expr).is_some() => self.modules().bundle_handle_field(expr).filter(|(_, ty)| !self.modules().is_bundle_type(ty)),
+            BodyExpressionKind::Field { .. } if self.modules().bundle_handle_root(expr).is_some() => self.modules().bundle_handle_field(expr).filter(|(_, ty)| !self.modules().is_bundle_type(ty)),
             // a field of a bundle port or signal: the carrier or node its leaf stands for (§7 rule 12), at an element of an array of
             // bundles the element of the leaf (`rx[k].valid`)
-            ExprKind::Field { .. } if let Some(place) = self.state.design.bundle_place(expr).filter(|place| self.state.design.leaf_owner(place.decl).is_some()) => self.modules().bundle_field_type(&place),
+            BodyExpressionKind::Field { .. } if let Some(place) = self.state.design.bundle_place(expr).filter(|place| self.state.design.leaf_owner(place.declaration).is_some()) => self.modules().bundle_field_type(&place),
             // `c.state`: a `pub` port or signal of a placed child (§8.2.8).
-            ExprKind::Field { res: Resolution::Decl(decl), .. } => {
-                let ty = match &self.state.design.decl_data(*decl).kind {
-                    DeclKind::Port(p) => p.ty,
-                    DeclKind::Signal(s) => s.ty,
+            BodyExpressionKind::Field { resolution: Resolution::Declaration(decl), .. } => {
+                let ty = match &self.state.design.declaration_data(*decl).kind {
+                    DeclarationKind::Port(p) => p.value_type,
+                    DeclarationKind::Signal(s) => s.value_type,
                     _ => return None,
                 };
                 self.port_type(ty).map(|t| (*decl, t))
@@ -227,15 +227,15 @@ impl CarrierTyping<'_, '_> {
 
     /// The initial value of a carrier or a node reads no carrier and no probe (`E0210`, §5.1.5).
     /// The nodes a probe names are part of the probe, not reads of their own.
-    pub(in crate::types) fn initial_reads(&mut self, init: ExprId) {
-        let node = self.state.design.expr_node(init).clone();
+    pub(in crate::types) fn initial_reads(&mut self, init: BodyExpressionId) {
+        let node = self.state.design.expression_node(init).clone();
         let file = self.file_of_expr(init);
         let what = match &node.kind {
-            ExprKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.res) {
-                Some(Resolution::Decl(d)) if matches!(self.state.design.decl_data(d).kind, DeclKind::Port(_) | DeclKind::Signal(_)) => Some("a carrier"),
+            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
+                Some(Resolution::Declaration(d)) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) => Some("a carrier"),
                 _ => None,
             },
-            ExprKind::Call { class: crate::pom::CallClass::Probe, .. } => Some("a probe"),
+            BodyExpressionKind::Call { class: crate::pom::CallClass::Probe, .. } => Some("a probe"),
             _ => None,
         };
         if let Some(what) = what {
@@ -255,9 +255,9 @@ impl CarrierTyping<'_, '_> {
     pub(in crate::types) fn path_owner_type(&mut self, file: FileId, span: Span, owner: Resolution) -> Option<Ty> {
         match owner {
             Resolution::Builtin(id) => Ty::primitive(id).filter(|ty| *ty != Ty::Event),
-            Resolution::Decl(decl) if self.generics().parameter_owner(owner).is_some() => Some(Ty::Param(decl)),
-            Resolution::Decl(decl) if matches!(self.state.design.decl_data(decl).kind, DeclKind::Enum(_)) => self.expressions().enum_type(decl, file, span),
-            Resolution::Decl(decl) if matches!(self.state.design.decl_data(decl).kind, DeclKind::Struct(_)) => self.expressions().struct_type(decl, file, span),
+            Resolution::Declaration(decl) if self.generics().parameter_owner(owner).is_some() => Some(Ty::Param(decl)),
+            Resolution::Declaration(decl) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Enum(_)) => self.expressions().enum_type(decl, file, span),
+            Resolution::Declaration(decl) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Struct(_)) => self.expressions().struct_type(decl, file, span),
             _ => None,
         }
     }
@@ -265,16 +265,16 @@ impl CarrierTyping<'_, '_> {
     /// `T::WIDTH` written with a concrete `Repr` type `T` as its first segment: the level count
     /// of `T`, a const `u32` (§2, US-02 AC 3). `None` when `expr` is not such a path, so the caller
     /// reports it as it reports any other built-in name.
-    pub(in crate::types) fn width_read(&mut self, expr: ExprId) -> Option<Ty> {
-        let node = self.state.design.expr_node(expr).clone();
-        let ExprKind::Path(path) = &node.kind else { return None };
+    pub(in crate::types) fn width_read(&mut self, expr: BodyExpressionId) -> Option<Ty> {
+        let node = self.state.design.expression_node(expr).clone();
+        let BodyExpressionKind::Path(path) = &node.kind else { return None };
         let segments = self.state.design.path_node(*path).segments.clone();
         let [owner, member] = segments.as_slice() else { return None };
         if !self.state.design.is_library_member(member, LanguageItem::ReprWidth) {
             return None;
         }
         let file = self.file_of_expr(expr);
-        let owner_type = self.path_owner_type(file, node.span, owner.res)?;
+        let owner_type = self.path_owner_type(file, node.span, owner.resolution)?;
         if let Ty::Param(param) = owner_type {
             return self.generics().parameter_width(param, file, node.span);
         }
@@ -287,15 +287,15 @@ impl CarrierTyping<'_, '_> {
     /// method reads the drives of a resolved carrier other than the module's own, and a one-driver
     /// carrier has no other (§5.2.7). Returns whether the rule fired, so the caller stops there; a
     /// resolved carrier is not this rule's (until the resolved carriers are typed it stays `P0001`).
-    pub(in crate::types) fn others_on_one_driver(&mut self, expr: ExprId, recv: ExprId, args: &[Arg]) -> bool {
+    pub(in crate::types) fn others_on_one_driver(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyArgument]) -> bool {
         let Some((decl, Ty::Carrier { nature, .. })) = self.declared_port(recv) else { return false };
         if !NatureRules::of(self.state.design, nature).one_driver {
             return false;
         }
         let file = self.file_of_expr(expr);
-        let span = self.state.design.expr_node(expr).span;
-        let name = self.state.design.decl_data(decl).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
-        let nature_name = self.state.design.decl_data(nature).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
+        let span = self.state.design.expression_node(expr).span;
+        let name = self.state.design.declaration_data(decl).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
+        let nature_name = self.state.design.declaration_data(nature).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
         let message = format!("`{name}.others()`: `{name}` is a carrier of `{nature_name}`, which has no `resolve`, so it has one drive and no other to read (§5.2.7)");
         self.coded(file, "E0224", span, message, "`others()` on a one-driver carrier");
         for arg in args {
@@ -306,9 +306,9 @@ impl CarrierTyping<'_, '_> {
 
     /// `c.prev()` on a discrete carrier: the value before its most recent change, of the
     /// carrier's value type (§5.3). On a node it is `E0230`.
-    pub(in crate::types) fn prev_read(&mut self, expr: ExprId, recv: ExprId, args: &[Arg]) -> Option<Ty> {
+    pub(in crate::types) fn prev_read(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyArgument]) -> Option<Ty> {
         let file = self.file_of_expr(expr);
-        let span = self.state.design.expr_node(expr).span;
+        let span = self.state.design.expression_node(expr).span;
         match self.declared_port(recv) {
             Some((_, Ty::Carrier { value, .. })) => {
                 self.expressions().apply(expr, &[], args)?;
@@ -329,9 +329,9 @@ impl CarrierTyping<'_, '_> {
 
     /// `s.others()` on a resolved carrier (§5.2.7): the resolution of every drive but this module's
     /// own, of the nature's `value` type. The one-driver carrier was `E0224` before this is asked.
-    pub(in crate::types) fn others_read(&mut self, expr: ExprId, recv: ExprId, args: &[Arg]) -> Option<Ty> {
+    pub(in crate::types) fn others_read(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyArgument]) -> Option<Ty> {
         let file = self.file_of_expr(expr);
-        let span = self.state.design.expr_node(expr).span;
+        let span = self.state.design.expression_node(expr).span;
         match self.declared_port(recv) {
             Some((_, Ty::Carrier { nature, value })) if NatureRules::of(self.state.design, nature).resolved => {
                 self.expressions().apply(expr, &[], args)?;

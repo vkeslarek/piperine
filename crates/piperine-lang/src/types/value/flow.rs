@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::pom::DeclId;
+use crate::pom::DeclarationId;
 
 use crate::types::Ty;
 
@@ -13,7 +13,7 @@ use crate::types::Ty;
 pub(in crate::types) struct Assigned {
     /// The locals assigned on every path to the point; `None` once no path reaches it (after a
     /// `return`, `break` or `continue`), where every local counts as assigned.
-    definite: Option<BTreeSet<DeclId>>,
+    definite: Option<BTreeSet<DeclarationId>>,
 }
 
 impl Assigned {
@@ -23,12 +23,12 @@ impl Assigned {
     }
 
     /// Whether `local` is assigned on every path to the point.
-    pub(super) fn definitely(&self, local: DeclId) -> bool {
+    pub(super) fn definitely(&self, local: DeclarationId) -> bool {
         self.definite.as_ref().is_none_or(|set| set.contains(&local))
     }
 
     /// Records the assignment of `local` at the point.
-    pub(super) fn assign(&mut self, local: DeclId) {
+    pub(super) fn assign(&mut self, local: DeclarationId) {
         if let Some(set) = &mut self.definite {
             set.insert(local);
         }

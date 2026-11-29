@@ -120,7 +120,7 @@ impl EmbeddedPrelude {
         let mut names: Vec<String> = BUILTINS.iter().filter(|r| kinds.contains(&r.kind)).map(|r| r.name.to_string()).collect();
         let design = Self::embedded();
         let declared = LanguageItem::all().filter(|item| item.is_core_function() || item.is_core_module()).filter_map(|item| design.language_items().declaration(item));
-        names.extend(declared.filter_map(|declaration| design.decl(declaration).name().map(String::from)));
+        names.extend(declared.filter_map(|declaration| design.declaration(declaration).name().map(String::from)));
         names.extend(["Nature", "str"].map(String::from));
         names
     }
@@ -257,12 +257,12 @@ fn the_chapter_explains_the_prelude_and_the_engine_items() {
     let design = EmbeddedPrelude::embedded();
     // the intrinsic functions, modules (the core modules, T107), structs (`Range`, `Iterator`, T110) and the `impl`s whose
     // methods are intrinsic (`impl Float<N>`, T112), an `impl` named once for all its methods
-    let intrinsic = |d: &piperine_lang::pom::Decl<'_>| d.as_function().is_some_and(|f| f.is_intrinsic()) || d.as_module().is_some_and(|m| m.is_intrinsic()) || d.as_struct().is_some_and(|s| s.is_intrinsic());
-    let engine_name = |d: piperine_lang::pom::Decl<'_>| match d.declared_in().and_then(|owner| owner.as_impl()) {
-        Some(implementation) => Some(format!("impl {}", implementation.self_ty().text())),
+    let intrinsic = |d: &piperine_lang::pom::Declaration<'_>| d.as_function().is_some_and(|f| f.is_intrinsic()) || d.as_module().is_some_and(|m| m.is_intrinsic()) || d.as_struct().is_some_and(|s| s.is_intrinsic());
+    let engine_name = |d: piperine_lang::pom::Declaration<'_>| match d.declared_in().and_then(|owner| owner.as_impl()) {
+        Some(implementation) => Some(format!("impl {}", implementation.self_value_type().text())),
         None => d.name().map(String::from),
     };
-    let mut intrinsics: Vec<String> = design.std_crate().decls().into_iter().filter(intrinsic).filter_map(engine_name).collect();
+    let mut intrinsics: Vec<String> = design.std_crate().declarations().into_iter().filter(intrinsic).filter_map(engine_name).collect();
     intrinsics.dedup();
     assert_eq!(intrinsics.len(), 39, "{intrinsics:?}");
     let part = html

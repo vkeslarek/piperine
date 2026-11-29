@@ -18,19 +18,19 @@ use super::compound::Pair;
 use crate::elab::elaborator::Scope;
 use crate::refusal::forms::ValueForm;
 use crate::msl::Span;
-use crate::pom::{BlockNode, ExprId, ExprKind, PatId, PatKind, Resolution};
+use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, PatternId, BodyPatternKind, Resolution};
 use crate::types::{Method, Ty};
 
 /// Where the elements of a sequence come from.
 enum Source {
     /// The elements of the array the expression gives, by value, from index 0.
-    Array(ExprId),
+    Array(BodyExpressionId),
     /// The integers of `lo..hi` (or `lo..=hi`).
     Range {
         /// The first value.
-        lo: ExprId,
+        lo: BodyExpressionId,
         /// The bound.
-        hi: ExprId,
+        hi: BodyExpressionId,
         /// Whether `hi` is included.
         inclusive: bool,
     },
@@ -39,9 +39,9 @@ enum Source {
 /// One adaptor of H.7, in the order the source writes them.
 enum Adaptor {
     /// `map(f)`: the closure literal.
-    Map(ExprId),
+    Map(BodyExpressionId),
     /// `filter(f)`: the closure literal.
-    Filter(ExprId),
+    Filter(BodyExpressionId),
     /// `enumerate()`.
     Enumerate,
     /// `zip(other)`.
@@ -79,9 +79,9 @@ enum Bound {
 /// One adaptor with what it needs from before the loop.
 enum Stage {
     /// `map(f)`.
-    Map(ExprId),
+    Map(BodyExpressionId),
     /// `filter(f)`.
-    Filter(ExprId),
+    Filter(BodyExpressionId),
     /// `enumerate()`: the counter local when a `filter` came before it (the index counts the
     /// elements that pass), else the position itself.
     Enumerate(Option<u32>),
@@ -118,11 +118,11 @@ enum Consumer {
     /// `count()`.
     Count,
     /// `fold(init, f)`: the closure literal.
-    Fold(ExprId),
+    Fold(BodyExpressionId),
     /// `any(f)`: the closure literal.
-    Any(ExprId),
+    Any(BodyExpressionId),
     /// `all(f)`: the closure literal.
-    All(ExprId),
+    All(BodyExpressionId),
     /// `contains(x)` of an array: the value sought, held in this local.
     Contains(u32),
 }
@@ -130,22 +130,22 @@ enum Consumer {
 impl ValueLowering<'_, '_, '_> {
     /// The sequence `expr` is: an array (read by value), a range, or a chain of adaptors over
     /// either, a `let`-bound name standing for what it was bound to. `None` after a diagnostic.
-    pub(in crate::elab) fn sequence(&mut self, scope: &Scope, expr: ExprId) -> Option<Sequence> {
+    pub(in crate::elab) fn sequence(&mut self, scope: &Scope, expr: BodyExpressionId) -> Option<Sequence> {
         let expr = self.peel_parens(expr);
-        let node = self.state.design.expr_node(expr).clone();
+        let node = self.state.design.expression_node(expr).clone();
         if matches!(self.typed(expr), Some(Ty::Array(..))) {
             return Some(Sequence { source: Source::Array(expr), adaptors: Vec::new() });
         }
         match &node.kind {
-            ExprKind::Range { lo: Some(lo), hi: Some(hi), inclusive } => Some(Sequence { source: Source::Range { lo: *lo, hi: *hi, inclusive: *inclusive }, adaptors: Vec::new() }),
-            ExprKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.res) {
-                Some(Resolution::Decl(decl)) if let Some(init) = scope.values.let_sources.get(&decl).copied() => self.sequence(scope, init),
+            BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive } => Some(Sequence { source: Source::Range { lo: *lo, hi: *hi, inclusive: *inclusive }, adaptors: Vec::new() }),
+            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
+                Some(Resolution::Declaration(decl)) if let Some(init) = scope.values.let_sources.get(&decl).copied() => self.sequence(scope, init),
                 _ => {
                     self.refuse(scope.values.file, node.span, ValueForm::IteratorThatIsNotChainWrittenWhere);
                     None
                 }
             },
-            ExprKind::MethodCall { recv, args, .. } => {
+            BodyExpressionKind::MethodCall { receiver: recv, arguments: args, .. } => {
                 let method = self.state.types.method(expr);
                 if method == Some(Method::ArrayIter) {
                     return Some(Sequence { source: Source::Array(*recv), adaptors: Vec::new() });
@@ -173,7 +173,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `let name = <iterator or range>;` binds no value: the name stands for the chain.
-    pub(super) fn is_sequence_binding(&self, binding: crate::pom::DeclId) -> bool {
+    pub(super) fn is_sequence_binding(&self, binding: crate::pom::DeclarationId) -> bool {
         matches!(self.typed_local(binding), Some(Ty::Iterator { .. } | Ty::Range { .. }))
     }
 
@@ -185,7 +185,7 @@ impl ValueLowering<'_, '_, '_> {
             Source::Array(array) => {
                 let value = self.lower_expr(scope, *array)?;
                 let ValueType::Array(element, count) = self.type_of(value) else {
-                    self.elaboration.refuse(scope.values.file, self.state.design.expr_node(*array).span, ValueForm::ArrayThatIsNotArrayValue);
+                    self.elaboration.refuse(scope.values.file, self.state.design.expression_node(*array).span, ValueForm::ArrayThatIsNotArrayValue);
                     return None;
                 };
                 let local = self.hold(scope, prelude, "array", value);
@@ -195,7 +195,7 @@ impl ValueLowering<'_, '_, '_> {
                 let (low, high) = (self.lower_expr(scope, *lo)?, self.lower_expr(scope, *hi)?);
                 let element = self.type_of(low);
                 if !element.is_integer() {
-                    self.elaboration.refuse(scope.values.file, self.state.design.expr_node(*lo).span, ValueForm::RangeOfAnythingButIntegers);
+                    self.elaboration.refuse(scope.values.file, self.state.design.expression_node(*lo).span, ValueForm::RangeOfAnythingButIntegers);
                     return None;
                 }
                 let (low_local, high_local) = (self.hold(scope, prelude, "low", low), self.hold(scope, prelude, "high", high));
@@ -368,9 +368,9 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The closure `closure` called with `values`. A literal is inlined: its parameters bound by statements added to `body`,
     /// then its body lowered; anything else is called as a function value. `None` after a diagnostic.
-    fn apply(&mut self, scope: &mut Scope, closure: ExprId, values: &[LoweredExpr], body: &mut LoopBody) -> Option<LoweredExpr> {
-        let node = self.state.design.expr_node(closure).clone();
-        let ExprKind::Closure { params, body: closure_body, .. } = node.kind else {
+    fn apply(&mut self, scope: &mut Scope, closure: BodyExpressionId, values: &[LoweredExpr], body: &mut LoopBody) -> Option<LoweredExpr> {
+        let node = self.state.design.expression_node(closure).clone();
+        let BodyExpressionKind::Closure { params, body: closure_body, .. } = node.kind else {
             // a function's name or a closure variable, which an `Fn` bound admits as a closure does (§3.8.6)
             let origin = self.expr_origin(closure);
             return self.call_function_value(scope, closure, values, origin);
@@ -380,7 +380,7 @@ impl ValueLowering<'_, '_, '_> {
             return None;
         }
         for (param, value) in params.iter().zip(values) {
-            self.bind_pattern(scope, param.pat, *value, &mut body.stmts)?;
+            self.bind_pattern(scope, param.pattern, *value, &mut body.stmts)?;
         }
         scope.analog.nesting += 1;
         let lowered = self.lower_expr(scope, closure_body);
@@ -390,17 +390,17 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The pattern `pat` bound to `value`: a name, `_` or a tuple of those, the bindings added to
     /// `stmts`. `None` after a diagnostic.
-    fn bind_pattern(&mut self, scope: &mut Scope, pat: PatId, value: LoweredExpr, stmts: &mut Vec<LoweredStmt>) -> Option<()> {
-        let node = self.state.design.pat_node(pat).clone();
+    fn bind_pattern(&mut self, scope: &mut Scope, pat: PatternId, value: LoweredExpr, stmts: &mut Vec<LoweredStmt>) -> Option<()> {
+        let node = self.state.design.pattern_node(pat).clone();
         match node.kind {
             // a name over an `Option` is its flag and payload (`bind_names`)
-            PatKind::Ident { binding, sub: None, .. } => {
+            BodyPatternKind::Identifier { binding, sub: None, .. } => {
                 let names = self.bind_names(scope, &[(binding, value)])?;
                 stmts.extend(self.binding_lets(&names));
                 Some(())
             }
-            PatKind::Wild => Some(()),
-            PatKind::Tuple(pats) => {
+            BodyPatternKind::Wild => Some(()),
+            BodyPatternKind::Tuple(pats) => {
                 let ValueType::Tuple(parts) = self.type_of(value) else {
                     self.refuse(scope.values.file, node.span, ValueForm::TuplePatternOverValueThatIsNot);
                     return None;
@@ -450,10 +450,10 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `for pat in iter { body }` over an array, a range with adaptors or an iterator chain: the
     /// counting loop of the module doc. `None` after a diagnostic.
-    pub(super) fn lower_sequence_for(&mut self, scope: &mut Scope, pat: PatId, iter: ExprId, body: &BlockNode, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_sequence_for(&mut self, scope: &mut Scope, pat: PatternId, iter: BodyExpressionId, body: &BlockNode, origin: IrOrigin) -> Option<LoweredExpr> {
         let sequence = self.sequence(scope, iter)?;
         let mut stmts = Vec::new();
-        let span = self.state.design.expr_node(iter).span;
+        let span = self.state.design.expression_node(iter).span;
         let prepared = self.prepare(scope, &sequence, &mut stmts, &origin, span)?;
         let counter = self.position_local(scope);
         let j = self.read(scope, counter, &origin);
@@ -469,8 +469,8 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A row of H.5 to H.7 read as a value: `len`, `is_empty`, `contains` of an array or a range,
     /// and the consumers `fold`, `sum`, `count`, `any`, `all`. `None` after a diagnostic.
-    pub(super) fn lower_sequence_method(&mut self, scope: &mut Scope, expr: ExprId, method: Method, recv: ExprId, args: &[ExprId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
-        let span = self.state.design.expr_node(expr).span;
+    pub(super) fn lower_sequence_method(&mut self, scope: &mut Scope, expr: BodyExpressionId, method: Method, recv: BodyExpressionId, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        let span = self.state.design.expression_node(expr).span;
         match method {
             Method::ArrayLen => {
                 let array = self.lower_expr(scope, recv)?;
@@ -591,7 +591,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `r.contains(x)` of a range (H.6 rule 1): each bound the range has is tested.
-    fn lower_range_contains(&mut self, scope: &mut Scope, recv: ExprId, sought: ExprId, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_range_contains(&mut self, scope: &mut Scope, recv: BodyExpressionId, sought: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let (lo, hi, inclusive) = self.range_parts(scope, recv)?;
         let mut tests = Vec::new();
         if let Some(lo) = lo {
@@ -614,9 +614,9 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `r.is_empty()` of a range (H.6 rule 2): `!(lo < hi)`, `!(lo <= hi)` for `..=`.
-    fn lower_range_is_empty(&mut self, scope: &mut Scope, recv: ExprId, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_range_is_empty(&mut self, scope: &mut Scope, recv: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let (Some(lo), Some(hi), inclusive) = self.range_parts(scope, recv)? else {
-            self.elaboration.refuse(scope.values.file, self.state.design.expr_node(recv).span, ValueForm::IsEmptyOfRangeWithMissingBound);
+            self.elaboration.refuse(scope.values.file, self.state.design.expression_node(recv).span, ValueForm::IsEmptyOfRangeWithMissingBound);
             return None;
         };
         let (low, high) = (self.lower_expr(scope, lo)?, self.lower_expr(scope, hi)?);
@@ -627,13 +627,13 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The bounds and inclusiveness of the range `expr` stands for: a range expression, or a
     /// name `let`-bound to one.
-    fn range_parts(&mut self, scope: &Scope, expr: ExprId) -> Option<(Option<ExprId>, Option<ExprId>, bool)> {
+    fn range_parts(&mut self, scope: &Scope, expr: BodyExpressionId) -> Option<(Option<BodyExpressionId>, Option<BodyExpressionId>, bool)> {
         let expr = self.peel_parens(expr);
-        let node = self.state.design.expr_node(expr).clone();
+        let node = self.state.design.expression_node(expr).clone();
         match &node.kind {
-            ExprKind::Range { lo, hi, inclusive } => Some((*lo, *hi, *inclusive)),
-            ExprKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.res) {
-                Some(Resolution::Decl(decl)) if let Some(init) = scope.values.let_sources.get(&decl).copied() => self.range_parts(scope, init),
+            BodyExpressionKind::Range { low: lo, high: hi, inclusive } => Some((*lo, *hi, *inclusive)),
+            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
+                Some(Resolution::Declaration(decl)) if let Some(init) = scope.values.let_sources.get(&decl).copied() => self.range_parts(scope, init),
                 _ => {
                     self.refuse(scope.values.file, node.span, ValueForm::RangeThatIsNotWrittenWhereIt);
                     None
@@ -649,11 +649,11 @@ impl ValueLowering<'_, '_, '_> {
     /// `a.first()`, `a.last()`, `a.get(i)` of an array as the pair of an `Option` (H.5 rules 4 and 5):
     /// `None` when the array has no such element, the payload then the zero. `None` after a
     /// diagnostic.
-    pub(super) fn lower_array_option(&mut self, scope: &mut Scope, method: Method, recv: ExprId, args: &[ExprId], payload: ValueType, origin: IrOrigin) -> Option<Pair> {
+    pub(super) fn lower_array_option(&mut self, scope: &mut Scope, method: Method, recv: BodyExpressionId, args: &[BodyExpressionId], payload: ValueType, origin: IrOrigin) -> Option<Pair> {
         let usize_ty = ValueType::UnsignedInteger(64);
         let array = self.lower_expr(scope, recv)?;
         let ValueType::Array(_, count) = self.type_of(array) else {
-            self.elaboration.refuse(scope.values.file, self.state.design.expr_node(recv).span, ValueForm::ValueThatIsNotArray);
+            self.elaboration.refuse(scope.values.file, self.state.design.expression_node(recv).span, ValueForm::ValueThatIsNotArray);
             return None;
         };
         let literal = |this: &mut Self, value: bool| this.emit(Expression::Bool(value), ValueType::Bool, origin.clone());

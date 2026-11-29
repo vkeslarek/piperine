@@ -17,23 +17,23 @@ use crate::elab::elaborator::Scope;
 use super::selectors::ContributionRecord;
 use crate::refusal::forms::AnalogForm;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{self, BinOp, ExprId, ExprKind, LanguageItem, SyntaxUnaryOp};
+use crate::pom::{self, BinOp, BodyExpressionId, BodyExpressionKind, LanguageItem, SyntaxUnaryOp};
 use crate::types::Callee;
 
 /// A signed leaf of the top-level chain of a contribution's right side.
 #[derive(Clone, Copy)]
 struct Leaf {
     negated: bool,
-    expr: ExprId,
+    expr: BodyExpressionId,
     ddt: bool,
 }
 
 impl AnalogLowering<'_, '_, '_> {
     /// A contribution statement `lhs +> rhs`, appended to `out`; `false` after a diagnostic.
-    pub(in crate::elab) fn lower_contribution(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, lhs: ExprId, rhs: ExprId, span: Span) -> bool {
+    pub(in crate::elab) fn lower_contribution(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, lhs: BodyExpressionId, rhs: BodyExpressionId, span: Span) -> bool {
         let Some((role, plus, minus)) = self.contribution_target(scope, lhs) else { return false };
         if plus == minus {
-            let at = self.state.design.expr_node(lhs).span;
+            let at = self.state.design.expression_node(lhs).span;
             self.report(scope.values.file, Diagnostic::new("E0241", "a contribution to a branch from a node to itself", at, "both nodes are the same node"));
             return false;
         }
@@ -67,9 +67,9 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The quantity and the terminals the left side names: `i(a, b)`, `v(a)`, `flow(a, b)`.
-    fn contribution_target(&mut self, scope: &Scope, lhs: ExprId) -> Option<(QuantityRole, Terminal, Terminal)> {
-        let node = self.state.design.expr_node(lhs).clone();
-        let ExprKind::Call { callee, args, .. } = &node.kind else {
+    fn contribution_target(&mut self, scope: &Scope, lhs: BodyExpressionId) -> Option<(QuantityRole, Terminal, Terminal)> {
+        let node = self.state.design.expression_node(lhs).clone();
+        let BodyExpressionKind::Call { callee, arguments: args, .. } = &node.kind else {
             self.refuse(scope.values.file, node.span, AnalogForm::ContributionTargetThatIsNotProbe);
             return None;
         };
@@ -96,7 +96,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The signed leaves of `expr`, negated when `negated`, appended in source order.
-    fn flatten(&self, rules: &LeafRules, expr: ExprId, negated: bool, out: &mut Vec<Leaf>) {
+    fn flatten(&self, rules: &LeafRules, expr: BodyExpressionId, negated: bool, out: &mut Vec<Leaf>) {
         let inner = self.peel_parens(expr);
         if let Some(call) = self.whole_addend(rules, inner) {
             out.push(Leaf { negated, expr: call, ddt: true });
@@ -106,16 +106,16 @@ impl AnalogLowering<'_, '_, '_> {
             out.push(Leaf { negated, expr: inner, ddt: false });
             return;
         }
-        match &self.state.design.expr_node(inner).kind {
-            ExprKind::Binary { op: BinOp::Add, lhs, rhs } => {
+        match &self.state.design.expression_node(inner).kind {
+            BodyExpressionKind::Binary { op: BinOp::Add, left: lhs, right: rhs } => {
                 self.flatten(rules, *lhs, negated, out);
                 self.flatten(rules, *rhs, negated, out);
             }
-            ExprKind::Binary { op: BinOp::Sub, lhs, rhs } => {
+            BodyExpressionKind::Binary { op: BinOp::Sub, left: lhs, right: rhs } => {
                 self.flatten(rules, *lhs, negated, out);
                 self.flatten(rules, *rhs, !negated, out);
             }
-            ExprKind::Unary { op: SyntaxUnaryOp::Neg, expr: operand } => self.flatten(rules, *operand, !negated, out),
+            BodyExpressionKind::Unary { op: SyntaxUnaryOp::Neg, expression: operand } => self.flatten(rules, *operand, !negated, out),
             // `holds_ddt_leaf` is true only through the three forms above.
             _ => out.push(Leaf { negated, expr: inner, ddt: false }),
         }
@@ -123,21 +123,21 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// Whether `expr` has a `ddt` call among the leaves of its top-level chain of `+`, `-` and
     /// unary `-`.
-    fn holds_ddt_leaf(&self, rules: &LeafRules, expr: ExprId) -> bool {
+    fn holds_ddt_leaf(&self, rules: &LeafRules, expr: BodyExpressionId) -> bool {
         let inner = self.peel_parens(expr);
         if self.whole_addend(rules, inner).is_some() {
             return true;
         }
-        match &self.state.design.expr_node(inner).kind {
-            ExprKind::Binary { op: BinOp::Add | BinOp::Sub, lhs, rhs } => self.holds_ddt_leaf(rules, *lhs) || self.holds_ddt_leaf(rules, *rhs),
-            ExprKind::Unary { op: SyntaxUnaryOp::Neg, expr: operand } => self.holds_ddt_leaf(rules, *operand),
+        match &self.state.design.expression_node(inner).kind {
+            BodyExpressionKind::Binary { op: BinOp::Add | BinOp::Sub, left: lhs, right: rhs } => self.holds_ddt_leaf(rules, *lhs) || self.holds_ddt_leaf(rules, *rhs),
+            BodyExpressionKind::Unary { op: SyntaxUnaryOp::Neg, expression: operand } => self.holds_ddt_leaf(rules, *operand),
             _ => false,
         }
     }
 
     /// Whether `expr` is a call of the core module `ddt`.
-    pub(super) fn is_ddt(&self, expr: ExprId) -> bool {
-        matches!(self.state.design.expr_node(expr).kind, ExprKind::Call { .. }) && matches!(self.state.types.callee(expr), Some(Callee::CoreModule(LanguageItem::Ddt)))
+    pub(super) fn is_ddt(&self, expr: BodyExpressionId) -> bool {
+        matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::Call { .. }) && matches!(self.state.types.callee(expr), Some(Callee::CoreModule(LanguageItem::Ddt)))
     }
 
     /// The addends of `leaves`: one per `ddt` leaf, one per maximal run of the others. Every
@@ -167,9 +167,9 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The argument of a whole-addend `ddt` leaf: a call with one argument (`whole_addend`).
-    fn ddt_value(&mut self, scope: &mut Scope, ddt: ExprId) -> Option<LoweredExpr> {
-        let node = self.state.design.expr_node(ddt).clone();
-        let ExprKind::Call { args, .. } = &node.kind else { return None };
+    fn ddt_value(&mut self, scope: &mut Scope, ddt: BodyExpressionId) -> Option<LoweredExpr> {
+        let node = self.state.design.expression_node(ddt).clone();
+        let BodyExpressionKind::Call { arguments: args, .. } = &node.kind else { return None };
         let [x] = &args[..] else { return None };
         self.values().lower_expr(scope, x.value)
     }

@@ -5,14 +5,14 @@ use std::path::PathBuf;
 
 use super::Lowerer;
 use crate::msl::{Diagnostic, Span, parser};
-use crate::pom::decl::{DeclKind, NamespaceData, NamespaceOrigin};
+use crate::pom::decl::{DeclarationKind, NamespaceData, NamespaceOrigin};
 use crate::pom::design::SourceFileData;
-use crate::pom::ids::DeclId;
+use crate::pom::ids::DeclarationId;
 use crate::pom::source::ModLayout;
 
 impl Lowerer<'_> {
     /// Resolve `mod name;` (the namespace `id`, whose item spans `span`).
-    pub(crate) fn load_mod(&mut self, id: DeclId, span: Span, name: &str) {
+    pub(crate) fn load_mod(&mut self, id: DeclarationId, span: Span, name: &str) {
         let candidates = ModLayout::new(&self.path, self.is_root, &self.inline).candidates(name);
         let found: Vec<(PathBuf, Vec<u8>)> =
             candidates.iter().filter_map(|c| self.provider.read(c).map(|bytes| (c.clone(), bytes))).collect();
@@ -35,12 +35,12 @@ impl Lowerer<'_> {
     }
 
     /// Parse `bytes` as the file of namespace `id` and lower its items.
-    fn load_file(&mut self, id: DeclId, path: PathBuf, bytes: &[u8]) {
+    fn load_file(&mut self, id: DeclarationId, path: PathBuf, bytes: &[u8]) {
         let parsed = parser::SourceParser::parse_bytes(bytes);
         let data = SourceFileData {
             name: path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned()),
             path: Some(path.clone()),
-            krate: self.design.file_data(self.file).krate,
+            crate_name: self.design.file_data(self.file).crate_name,
             text: String::from_utf8_lossy(bytes).into_owned(),
             ast: parsed.file.clone(),
             root: id,
@@ -49,8 +49,8 @@ impl Lowerer<'_> {
         for diagnostic in parsed.diagnostics {
             self.design.push_diagnostic(file, diagnostic);
         }
-        let decl = self.design.decl_mut(id);
-        decl.kind = DeclKind::Namespace(NamespaceData { origin: NamespaceOrigin::External { file: Some(file) } });
+        let decl = self.design.declaration_mut(id);
+        decl.kind = DeclarationKind::Namespace(NamespaceData { origin: NamespaceOrigin::External { file: Some(file) } });
         decl.meta.docs.extend(parsed.file.inner_docs.iter().map(|d| Lowerer::doc(d, true, file)));
 
         let canonical = self.provider.canonical(&path);

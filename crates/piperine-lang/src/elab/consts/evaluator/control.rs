@@ -20,7 +20,7 @@ use piperine_ir::TypeConstant;
 
 use super::{Bindings, ConstEval, ConstFault, Exit};
 use crate::refusal::forms::{ConstantForm, ValueForm};
-use crate::pom::{Arm, BlockNode, DeclId, DeclKind, ExprId, ExprKind, PatId, PatKind, Resolution, StmtId, StmtKind};
+use crate::pom::{Arm, BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PatternId, BodyPatternKind, Resolution, BodyStatementId, BodyStatementKind};
 
 /// The most iterations one loop runs in one evaluation (Q5, §1 rule 11).
 const TRIPS: u64 = 1 << 24;
@@ -30,9 +30,9 @@ const TRIPS: u64 = 1 << 24;
 #[derive(Clone)]
 pub(super) enum FnValue {
     /// A `fn` item.
-    Named(DeclId),
+    Named(DeclarationId),
     /// A closure: the patterns of its parameters, its body, and what it captured.
-    Closure { params: Vec<PatId>, body: ExprId, captured: BTreeMap<DeclId, TypeConstant>, functions: BTreeMap<DeclId, FnValue> },
+    Closure { params: Vec<PatternId>, body: BodyExpressionId, captured: BTreeMap<DeclarationId, TypeConstant>, functions: BTreeMap<DeclarationId, FnValue> },
 }
 
 /// One argument of a call: its value, or the function it stands for.
@@ -51,31 +51,31 @@ enum Flow {
 
 impl ConstEval<'_, '_> {
     /// `expr` evaluated as a statement or a value: `Some` value, or `None` for `()`.
-    pub(super) fn exec(&mut self, expr: ExprId, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
-        let kind = self.design.expr_node(expr).kind.clone();
+    pub(super) fn exec(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
+        let kind = self.design.expression_node(expr).kind.clone();
         match &kind {
-            ExprKind::Block(block) => self.exec_block(expr, &block.stmts, bindings),
-            ExprKind::If { cond, then, else_ } => self.exec_if(expr, *cond, then, *else_, bindings),
-            ExprKind::While { cond, body } => self.exec_while(expr, *cond, body, bindings),
-            ExprKind::Loop { body } => self.exec_loop(expr, body, bindings),
-            ExprKind::For { pat, iter, body } => self.exec_for(expr, *pat, *iter, body, bindings),
-            ExprKind::Assign { op, lhs, rhs } => self.exec_assign(expr, *op, *lhs, *rhs, bindings).map(|()| None),
-            ExprKind::Match { scrutinee, arms } => self.exec_match(expr, *scrutinee, arms, bindings),
-            ExprKind::Break(value) => self.exit(expr, Exit::Break, *value, bindings),
-            ExprKind::Continue => self.exit(expr, Exit::Continue, None, bindings),
-            ExprKind::Return(value) => self.exit(expr, Exit::Return, *value, bindings),
+            BodyExpressionKind::Block(block) => self.exec_block(expr, &block.statements, bindings),
+            BodyExpressionKind::If { condition: cond, then, else_ } => self.exec_if(expr, *cond, then, *else_, bindings),
+            BodyExpressionKind::While { condition: cond, body } => self.exec_while(expr, *cond, body, bindings),
+            BodyExpressionKind::Loop { body } => self.exec_loop(expr, body, bindings),
+            BodyExpressionKind::For { pattern: pat, iter, body } => self.exec_for(expr, *pat, *iter, body, bindings),
+            BodyExpressionKind::Assign { op, left: lhs, right: rhs } => self.exec_assign(expr, *op, *lhs, *rhs, bindings).map(|()| None),
+            BodyExpressionKind::Match { scrutinee, arms } => self.exec_match(expr, *scrutinee, arms, bindings),
+            BodyExpressionKind::Break(value) => self.exit(expr, Exit::Break, *value, bindings),
+            BodyExpressionKind::Continue => self.exit(expr, Exit::Continue, None, bindings),
+            BodyExpressionKind::Return(value) => self.exit(expr, Exit::Return, *value, bindings),
             _ => self.fold(expr, bindings).map(Some),
         }
     }
 
     /// `expr` as a value, for the forms of `exec` that may have none.
-    pub(super) fn exec_value(&mut self, expr: ExprId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+    pub(super) fn exec_value(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         self.exec(expr, bindings)?.ok_or(ConstFault::refused(expr, ConstantForm::FormWithNoValueWhereValueIs))
     }
 
     /// `break`, `continue` or `return`, with its value evaluated: the fault the loop or function it
     /// leaves catches.
-    fn exit(&mut self, expr: ExprId, exit: Exit, value: Option<ExprId>, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
+    fn exit(&mut self, expr: BodyExpressionId, exit: Exit, value: Option<BodyExpressionId>, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
         self.leaving = match value {
             Some(value) => Some(self.fold(value, bindings)?),
             None => None,
@@ -85,21 +85,21 @@ impl ConstEval<'_, '_> {
 
     /// The statements of a block: the value of the last one when it is an expression without `;`,
     /// else `None`. A `let` binds into the locals, a function value into the function values.
-    pub(super) fn exec_block(&mut self, expr: ExprId, stmts: &[StmtId], bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
+    pub(super) fn exec_block(&mut self, expr: BodyExpressionId, stmts: &[BodyStatementId], bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
         let mut value = None;
         for stmt in stmts {
             value = None;
-            match self.design.stmt_node(*stmt).kind.clone() {
-                StmtKind::Let { pat, init: Some(init), else_, .. } => self.exec_let(expr, pat, init, else_.as_ref(), bindings)?,
+            match self.design.statement_node(*stmt).kind.clone() {
+                BodyStatementKind::Let { pattern: pat, initial_value: Some(init), else_, .. } => self.exec_let(expr, pat, init, else_.as_ref(), bindings)?,
                 // `let x;` (§1.7.5): the checker proves it is assigned before it is read
-                StmtKind::Let { init: None, .. } => {}
-                StmtKind::Expr { expr: inner, semi } => {
+                BodyStatementKind::Let { initial_value: None, .. } => {}
+                BodyStatementKind::Expression { expression: inner, semi } => {
                     let inner_value = self.exec(inner, bindings)?;
                     if !semi {
                         value = inner_value;
                     }
                 }
-                StmtKind::Empty => {}
+                BodyStatementKind::Empty => {}
                 _ => return Err(ConstFault::refused(expr, ConstantForm::StatementInConstExpression)),
             }
         }
@@ -110,7 +110,7 @@ impl ConstEval<'_, '_> {
     /// assigns, §1.4.7). A statement that does not fold (a contribution, a `let` of a probe) runs no further: its `let` binds
     /// nothing and every local it assigns is forgotten, so a later read of one does not fold either. `None` when `local` has no scalar value
     /// then.
-    pub(in crate::elab) fn local_after(&mut self, at: ExprId, stmts: &[StmtId], local: DeclId, bindings: &Bindings) -> Option<TypeConstant> {
+    pub(in crate::elab) fn local_after(&mut self, at: BodyExpressionId, stmts: &[BodyStatementId], local: DeclarationId, bindings: &Bindings) -> Option<TypeConstant> {
         let outer = std::mem::take(&mut self.locals);
         let outer_functions = self.fn_values.clone();
         for stmt in stmts {
@@ -128,7 +128,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// The value of `expr` over `bindings` with locals of its own: what it assigns (`{ s = !s; s }`) is gone once it is folded.
-    pub(in crate::elab) fn value_in_a_scope_of_its_own(&mut self, expr: ExprId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+    pub(in crate::elab) fn value_in_a_scope_of_its_own(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let outer = std::mem::take(&mut self.locals);
         let value = self.value(expr, bindings);
         self.locals = outer;
@@ -136,26 +136,26 @@ impl ConstEval<'_, '_> {
     }
 
     /// The locals the statement `stmt` assigns, anywhere in it.
-    fn written_by(&self, stmt: StmtId) -> Vec<DeclId> {
+    fn written_by(&self, stmt: BodyStatementId) -> Vec<DeclarationId> {
         let mut exprs = Vec::new();
         for child in crate::pom::BodyWalk::new(self.design).statement_children(stmt) {
             crate::pom::BodyWalk::new(self.design).descendants_depth_first(child, &mut exprs);
         }
         exprs
             .into_iter()
-            .filter_map(|expr| match &self.design.expr_node(expr).kind {
-                ExprKind::Assign { lhs, .. } => self.root_local(*lhs),
+            .filter_map(|expr| match &self.design.expression_node(expr).kind {
+                BodyExpressionKind::Assign { left: lhs, .. } => self.root_local(*lhs),
                 _ => None,
             })
             .collect()
     }
 
     /// The local a place is rooted in: `x` of `x`, `x.f` and `x[i]`.
-    fn root_local(&self, place: ExprId) -> Option<DeclId> {
-        match &self.design.expr_node(self.peel(place)).kind {
-            ExprKind::Field { expr, .. } | ExprKind::Index { expr, .. } => self.root_local(*expr),
-            ExprKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.res) {
-                Some(Resolution::Decl(local)) => Some(local),
+    fn root_local(&self, place: BodyExpressionId) -> Option<DeclarationId> {
+        match &self.design.expression_node(self.peel(place)).kind {
+            BodyExpressionKind::Field { expression: expr, .. } | BodyExpressionKind::Index { expression: expr, .. } => self.root_local(*expr),
+            BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
+                Some(Resolution::Declaration(local)) => Some(local),
                 _ => None,
             },
             _ => None,
@@ -163,9 +163,9 @@ impl ConstEval<'_, '_> {
     }
 
     /// `let pat = init;`, with `else { .. }` when the pattern may not match (§1.7.5, `let .. else`).
-    fn exec_let(&mut self, expr: ExprId, pat: PatId, init: ExprId, otherwise: Option<&BlockNode>, bindings: &Bindings) -> Result<(), ConstFault> {
+    fn exec_let(&mut self, expr: BodyExpressionId, pat: PatternId, init: BodyExpressionId, otherwise: Option<&BlockNode>, bindings: &Bindings) -> Result<(), ConstFault> {
         if let Some(function) = self.fn_value_of(init)
-            && let PatKind::Ident { binding, sub: None, .. } = self.design.pat_node(pat).kind
+            && let BodyPatternKind::Identifier { binding, sub: None, .. } = self.design.pattern_node(pat).kind
         {
             self.fn_values.insert(binding, function);
             return Ok(());
@@ -177,7 +177,7 @@ impl ConstEval<'_, '_> {
         match otherwise {
             Some(block) => {
                 // the `else` diverges: its exit is the fault that leaves the enclosing form
-                self.exec_block(expr, &block.stmts, bindings)?;
+                self.exec_block(expr, &block.statements, bindings)?;
                 Err(ConstFault::refused(expr, ConstantForm::LetElseWhoseElseDoesNotLeave))
             }
             None => Err(ConstFault::refused(expr, ConstantForm::RefutablePatternInLetWithoutElse)),
@@ -187,8 +187,8 @@ impl ConstEval<'_, '_> {
     // ---- decisions ---------------------------------------------------------------------------
 
     /// A condition: a `bool`, or `let pat = e` (which binds when it matches).
-    fn condition(&mut self, cond: ExprId, bindings: &Bindings) -> Result<bool, ConstFault> {
-        if let ExprKind::Let { pat, expr } = self.design.expr_node(cond).kind.clone() {
+    fn condition(&mut self, cond: BodyExpressionId, bindings: &Bindings) -> Result<bool, ConstFault> {
+        if let BodyExpressionKind::Let { pattern: pat, expression: expr } = self.design.expression_node(cond).kind.clone() {
             let value = self.fold(expr, bindings)?;
             return self.matches(pat, value, expr, bindings);
         }
@@ -197,9 +197,9 @@ impl ConstEval<'_, '_> {
     }
 
     /// `if cond { then } else { else_ }`: the arm the condition takes.
-    fn exec_if(&mut self, expr: ExprId, cond: ExprId, then: &BlockNode, else_: Option<ExprId>, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
+    fn exec_if(&mut self, expr: BodyExpressionId, cond: BodyExpressionId, then: &BlockNode, else_: Option<BodyExpressionId>, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
         if self.condition(cond, bindings)? {
-            return self.exec_block(expr, &then.stmts, bindings);
+            return self.exec_block(expr, &then.statements, bindings);
         }
         match else_ {
             Some(otherwise) => self.exec(otherwise, bindings),
@@ -208,10 +208,10 @@ impl ConstEval<'_, '_> {
     }
 
     /// `match scrutinee { arms }`: the first arm whose pattern matches and whose guard holds.
-    fn exec_match(&mut self, expr: ExprId, scrutinee: ExprId, arms: &[Arm], bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
+    fn exec_match(&mut self, expr: BodyExpressionId, scrutinee: BodyExpressionId, arms: &[Arm], bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
         let subject = self.fold(scrutinee, bindings)?;
         for arm in arms {
-            if !self.matches(arm.pat, subject, scrutinee, bindings)? {
+            if !self.matches(arm.pattern, subject, scrutinee, bindings)? {
                 continue;
             }
             if let Some(guard) = arm.guard {
@@ -229,12 +229,12 @@ impl ConstEval<'_, '_> {
 
     /// One run of a loop body: it goes on (also after a `continue`) or it ends with the value of
     /// its `break`.
-    fn iterate(&mut self, expr: ExprId, body: &BlockNode, trips: &mut u64, bindings: &Bindings) -> Result<Flow, ConstFault> {
+    fn iterate(&mut self, expr: BodyExpressionId, body: &BlockNode, trips: &mut u64, bindings: &Bindings) -> Result<Flow, ConstFault> {
         *trips += 1;
         if *trips > TRIPS {
             return Err(ConstFault::Panic { expr, what: "a loop that runs more than 2^24 iterations (§1 rule 11)".to_string() });
         }
-        match self.exec_block(expr, &body.stmts, bindings) {
+        match self.exec_block(expr, &body.statements, bindings) {
             Ok(_) | Err(ConstFault::Leaves { exit: Exit::Continue, .. }) => Ok(Flow::Next),
             Err(ConstFault::Leaves { exit: Exit::Break, .. }) => Ok(Flow::Done(self.leaving.take())),
             Err(fault) => Err(fault),
@@ -242,7 +242,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// `while cond { body }` and `while let pat = e { body }`: of no value.
-    fn exec_while(&mut self, expr: ExprId, cond: ExprId, body: &BlockNode, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
+    fn exec_while(&mut self, expr: BodyExpressionId, cond: BodyExpressionId, body: &BlockNode, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
         let mut trips = 0;
         loop {
             if !self.condition(cond, bindings)? {
@@ -255,7 +255,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// `loop { body }`: its value is what its `break` carries.
-    fn exec_loop(&mut self, expr: ExprId, body: &BlockNode, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
+    fn exec_loop(&mut self, expr: BodyExpressionId, body: &BlockNode, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
         let mut trips = 0;
         loop {
             if let Flow::Done(value) = self.iterate(expr, body, &mut trips, bindings)? {
@@ -266,9 +266,9 @@ impl ConstEval<'_, '_> {
 
     /// `for k in low..high { body }` and `..=`: the variable is the counter of each iteration; of no
     /// value. A `for` over anything but a range of integers is refused by name.
-    fn exec_for(&mut self, expr: ExprId, pat: PatId, iter: ExprId, body: &BlockNode, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
+    fn exec_for(&mut self, expr: BodyExpressionId, pat: PatternId, iter: BodyExpressionId, body: &BlockNode, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
         let iter = self.peel(iter);
-        let ExprKind::Range { lo: Some(lo), hi: Some(hi), inclusive } = self.design.expr_node(iter).kind else {
+        let BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive } = self.design.expression_node(iter).kind else {
             // an array, a named range or an iterator chain: its elements in order (`composite.rs`)
             let sequence = self.fold(iter, bindings)?;
             let elements = self.elements_of(iter, sequence)?;
@@ -297,15 +297,15 @@ impl ConstEval<'_, '_> {
 
     /// `place = value;` and `place op= value;` over a local: the local takes the value (§1.5.12). A
     /// compound operator reads the local and wraps as the type of the local does.
-    fn exec_assign(&mut self, expr: ExprId, op: Option<crate::pom::BinOp>, lhs: ExprId, rhs: ExprId, bindings: &Bindings) -> Result<(), ConstFault> {
+    fn exec_assign(&mut self, expr: BodyExpressionId, op: Option<crate::pom::BinOp>, lhs: BodyExpressionId, rhs: BodyExpressionId, bindings: &Bindings) -> Result<(), ConstFault> {
         let target = self.peel(lhs);
         if let Some(result) = self.assign_into(expr, target, op, rhs, bindings) {
             return result;
         }
-        let ExprKind::Path(path) = &self.design.expr_node(target).kind else {
+        let BodyExpressionKind::Path(path) = &self.design.expression_node(target).kind else {
             return Err(ConstFault::refused(expr, ConstantForm::AssignmentToSomethingThatIsNotLocal));
         };
-        let Some(Resolution::Decl(local)) = self.design.path_node(*path).segments.last().map(|s| s.res) else {
+        let Some(Resolution::Declaration(local)) = self.design.path_node(*path).segments.last().map(|s| s.resolution) else {
             return Err(ConstFault::refused(expr, ValueForm::AssignmentToNameThatIsNotLocal));
         };
         let value = self.fold(rhs, bindings)?;
@@ -324,14 +324,14 @@ impl ConstEval<'_, '_> {
 
     /// Whether `value`, the value of `at`, matches `pat`; a match binds the names of the pattern
     /// into the locals.
-    pub(super) fn matches(&mut self, pat: PatId, value: TypeConstant, at: ExprId, bindings: &Bindings) -> Result<bool, ConstFault> {
+    pub(super) fn matches(&mut self, pat: PatternId, value: TypeConstant, at: BodyExpressionId, bindings: &Bindings) -> Result<bool, ConstFault> {
         if let Some(result) = self.matches_composite(pat, value, at, bindings) {
             return result;
         }
-        let kind = self.design.pat_node(pat).kind.clone();
+        let kind = self.design.pattern_node(pat).kind.clone();
         match &kind {
-            PatKind::Wild => Ok(true),
-            PatKind::Ident { res, sub, binding, .. } => match self.named_constant(*res) {
+            BodyPatternKind::Wild => Ok(true),
+            BodyPatternKind::Identifier { resolution: res, sub, binding, .. } => match self.named_constant(*res) {
                 Some(named) => Ok(self.equals(value, named)),
                 None => {
                     if let Some(sub) = sub
@@ -343,15 +343,15 @@ impl ConstEval<'_, '_> {
                     Ok(true)
                 }
             },
-            PatKind::Lit(lit) => {
+            BodyPatternKind::Literal(lit) => {
                 let named = self.fold(*lit, bindings)?;
                 Ok(self.equals(value, named))
             }
-            PatKind::Path(path) => match self.named_constant(self.design.path_node(*path).segments.last().map_or(Resolution::Unresolved, |s| s.res)) {
+            BodyPatternKind::Path(path) => match self.named_constant(self.design.path_node(*path).segments.last().map_or(Resolution::Unresolved, |s| s.resolution)) {
                 Some(named) => Ok(self.equals(value, named)),
                 None => Err(ConstFault::refused(at, ConstantForm::PathPatternThatIsNotConstantOr)),
             },
-            PatKind::Or(alternatives) => {
+            BodyPatternKind::Or(alternatives) => {
                 for alternative in alternatives {
                     if self.matches(*alternative, value, at, bindings)? {
                         return Ok(true);
@@ -359,7 +359,7 @@ impl ConstEval<'_, '_> {
                 }
                 Ok(false)
             }
-            PatKind::Range { lo, hi, inclusive } => {
+            BodyPatternKind::Range { low: lo, high: hi, inclusive } => {
                 let subject = value;
                 let above = match lo {
                     Some(lo) => Self::order(subject, self.fold(*lo, bindings)?).map(|o| o.is_ge()),
@@ -394,17 +394,17 @@ impl ConstEval<'_, '_> {
 
     /// The value of a `const` or a unit variant (its tag) a name resolves to; `None` for any other.
     fn named_constant(&mut self, res: Resolution) -> Option<TypeConstant> {
-        let Resolution::Decl(decl) = res else { return None };
-        match self.design.decl_data(decl).kind {
-            DeclKind::Const(_) => self.constant(decl).ok(),
-            DeclKind::Variant(_) => super::EnumLayout::variant_tag(self.design, decl).map(TypeConstant::Integer),
+        let Resolution::Declaration(decl) = res else { return None };
+        match self.design.declaration_data(decl).kind {
+            DeclarationKind::Const(_) => self.constant(decl).ok(),
+            DeclarationKind::Variant(_) => super::EnumLayout::variant_tag(self.design, decl).map(TypeConstant::Integer),
             _ => None,
         }
     }
 
     /// `expr` without the parentheses around it.
-    fn peel(&self, mut expr: ExprId) -> ExprId {
-        while let ExprKind::Paren(inner) = &self.design.expr_node(expr).kind {
+    fn peel(&self, mut expr: BodyExpressionId) -> BodyExpressionId {
+        while let BodyExpressionKind::Parenthesized(inner) = &self.design.expression_node(expr).kind {
             expr = *inner;
         }
         expr
@@ -414,14 +414,14 @@ impl ConstEval<'_, '_> {
 
     /// The function `expr` is when it is one: a closure (capturing the locals as they are now), the
     /// name of a `fn`, or a local that holds a function.
-    pub(super) fn fn_value_of(&mut self, expr: ExprId) -> Option<FnValue> {
+    pub(super) fn fn_value_of(&mut self, expr: BodyExpressionId) -> Option<FnValue> {
         let expr = self.peel(expr);
-        match &self.design.expr_node(expr).kind {
-            ExprKind::Closure { params, body, .. } => Some(FnValue::Closure { params: params.iter().map(|p| p.pat).collect(), body: *body, captured: self.locals.clone(), functions: self.fn_values.clone() }),
-            ExprKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.res) {
-                Some(Resolution::Decl(decl)) => match self.design.decl_data(decl).kind {
-                    DeclKind::Fn(_) => Some(FnValue::Named(decl)),
-                    DeclKind::Binding(_) | DeclKind::FnParam(_) => self.fn_values.get(&decl).cloned(),
+        match &self.design.expression_node(expr).kind {
+            BodyExpressionKind::Closure { params, body, .. } => Some(FnValue::Closure { params: params.iter().map(|p| p.pattern).collect(), body: *body, captured: self.locals.clone(), functions: self.fn_values.clone() }),
+            BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
+                Some(Resolution::Declaration(decl)) => match self.design.declaration_data(decl).kind {
+                    DeclarationKind::Fn(_) => Some(FnValue::Named(decl)),
+                    DeclarationKind::Binding(_) | DeclarationKind::FnParam(_) => self.fn_values.get(&decl).cloned(),
                     _ => None,
                 },
                 _ => None,
@@ -431,15 +431,15 @@ impl ConstEval<'_, '_> {
     }
 
     /// The function a call `expr` calls through a local, when its callee is one.
-    pub(super) fn called_function_value(&mut self, expr: ExprId) -> Option<FnValue> {
-        let ExprKind::Call { callee, .. } = &self.design.expr_node(expr).kind else { return None };
+    pub(super) fn called_function_value(&mut self, expr: BodyExpressionId) -> Option<FnValue> {
+        let BodyExpressionKind::Call { callee, .. } = &self.design.expression_node(expr).kind else { return None };
         self.fn_value_of(*callee)
     }
 
     /// A call of the function value `function` with `arguments`: a `fn` as any call of it, a
     /// closure with its captured locals and its parameters bound. `return` in a closure returns from
     /// it.
-    pub(super) fn apply_value(&mut self, expr: ExprId, function: FnValue, arguments: Vec<Argument>, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+    pub(super) fn apply_value(&mut self, expr: BodyExpressionId, function: FnValue, arguments: Vec<Argument>, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         match function {
             FnValue::Named(decl) => self.apply_function(expr, decl, arguments),
             FnValue::Closure { params, body, captured, functions } => {
@@ -460,10 +460,10 @@ impl ConstEval<'_, '_> {
     }
 
     /// The parameters of a closure bound to its arguments, a function argument as a function value.
-    fn bind_parameters(&mut self, expr: ExprId, params: &[PatId], arguments: Vec<Argument>, bindings: &Bindings) -> Result<(), ConstFault> {
+    fn bind_parameters(&mut self, expr: BodyExpressionId, params: &[PatternId], arguments: Vec<Argument>, bindings: &Bindings) -> Result<(), ConstFault> {
         for (pat, argument) in params.iter().zip(arguments) {
-            match (argument.function, self.design.pat_node(*pat).kind.clone()) {
-                (Some(function), PatKind::Ident { binding, sub: None, .. }) => {
+            match (argument.function, self.design.pattern_node(*pat).kind.clone()) {
+                (Some(function), BodyPatternKind::Identifier { binding, sub: None, .. }) => {
                     self.fn_values.insert(binding, function);
                 }
                 (Some(_), _) => return Err(ConstFault::refused(expr, ConstantForm::FunctionBoundByPatternThatIsNot)),
@@ -479,7 +479,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// Opens one more nested call: a panic past 1 024 (§1 rule 11).
-    pub(super) fn enter(&mut self, expr: ExprId) -> Result<(), ConstFault> {
+    pub(super) fn enter(&mut self, expr: BodyExpressionId) -> Result<(), ConstFault> {
         if self.depth >= super::CALL_DEPTH {
             return Err(ConstFault::Panic { expr, what: "a call nested deeper than 1 024 (§1 rule 11)".to_string() });
         }
@@ -489,7 +489,7 @@ impl ConstEval<'_, '_> {
 
     /// The value a function or closure body gave: what it evaluated to, or what its `return`
     /// carried.
-    pub(super) fn returned(&mut self, expr: ExprId, result: Result<Option<TypeConstant>, ConstFault>) -> Result<TypeConstant, ConstFault> {
+    pub(super) fn returned(&mut self, expr: BodyExpressionId, result: Result<Option<TypeConstant>, ConstFault>) -> Result<TypeConstant, ConstFault> {
         let value = match result {
             Ok(value) => value,
             Err(ConstFault::Leaves { exit: Exit::Return, .. }) => self.leaving.take(),
@@ -500,7 +500,7 @@ impl ConstEval<'_, '_> {
 
     /// A call of a function of the reachable set, or of a function a local holds: its body
     /// evaluated over its arguments. Every other callee needs a run.
-    pub(super) fn call(&mut self, expr: ExprId, args: &[ExprId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+    pub(super) fn call(&mut self, expr: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         if let Some(Callee::Intrinsic(parser @ (Intrinsic::ParseTable | Intrinsic::ParseHex))) = self.types.callee(expr) {
             return self.parse_array(expr, parser, args, bindings);
         }
@@ -514,9 +514,9 @@ impl ConstEval<'_, '_> {
             _ => match self.called_function_value(expr) {
                 Some(function) => function,
                 None => {
-                    let what = match &self.design.expr_node(expr).kind {
-                        ExprKind::Call { class: crate::pom::CallClass::Probe, .. } => "a probe",
-                        ExprKind::Call { class: crate::pom::CallClass::Instance { .. }, .. } => "the result of an instance",
+                    let what = match &self.design.expression_node(expr).kind {
+                        BodyExpressionKind::Call { class: crate::pom::CallClass::Probe, .. } => "a probe",
+                        BodyExpressionKind::Call { class: crate::pom::CallClass::Instance { .. }, .. } => "the result of an instance",
                         _ => "a call that is not a function",
                     };
                     return Err(ConstFault::Dynamic { expr, what: what.to_string() });
@@ -549,16 +549,16 @@ impl ConstEval<'_, '_> {
 
     /// The body of the function `function` evaluated for `arguments`; a function reads no param of
     /// the caller.
-    pub(super) fn apply_function(&mut self, expr: ExprId, function: DeclId, arguments: Vec<Argument>) -> Result<TypeConstant, ConstFault> {
-        let data = self.design.decl_data(function);
-        let DeclKind::Fn(f) = &data.kind else {
+    pub(super) fn apply_function(&mut self, expr: BodyExpressionId, function: DeclarationId, arguments: Vec<Argument>) -> Result<TypeConstant, ConstFault> {
+        let data = self.design.declaration_data(function);
+        let DeclarationKind::Fn(f) = &data.kind else {
             return Err(ConstFault::refused(expr, ConstantForm::CallOfNameThatIsNotFunction));
         };
         let Some(body) = &f.body else {
             return Err(ConstFault::refused(expr, ValueForm::LoweredFunctionWithoutBody));
         };
         self.enter(expr)?;
-        let params = data.children.iter().copied().filter(|c| matches!(self.design.decl_data(*c).kind, DeclKind::FnParam(_)));
+        let params = data.children.iter().copied().filter(|c| matches!(self.design.declaration_data(*c).kind, DeclarationKind::FnParam(_)));
         let (mut frame, mut functions) = (BTreeMap::new(), BTreeMap::new());
         for (param, argument) in params.zip(arguments) {
             if let Some(value) = argument.value {
@@ -570,7 +570,7 @@ impl ConstEval<'_, '_> {
         }
         let outer = std::mem::replace(&mut self.locals, frame);
         let outer_functions = std::mem::replace(&mut self.fn_values, functions);
-        let result = crate::stack::Stack::deep(|| self.exec_block(expr, &body.stmts, &Bindings::new()));
+        let result = crate::stack::Stack::deep(|| self.exec_block(expr, &body.statements, &Bindings::new()));
         self.depth -= 1;
         self.locals = outer;
         self.fn_values = outer_functions;

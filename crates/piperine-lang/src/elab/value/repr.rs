@@ -11,7 +11,7 @@ use super::ValueLowering;
 use piperine_ir::{Expression, FunctionId, BuildFunctionSpec, Local, IrTypeId, ValueType};
 
 use crate::elab::functions::variants::Half;
-use crate::pom::{DeclId, DeclKind};
+use crate::pom::{DeclarationId, DeclarationKind};
 use crate::elab::functions::instances::{ConcreteValue, Instance};
 use crate::types::{ImplTarget, Nominal, Ty};
 
@@ -32,7 +32,7 @@ impl ValueLowering<'_, '_, '_> {
     /// lowered; call before the functions are added to the IR. A type that is not reached has no entry and no
     /// layout. After a diagnostic, none.
     pub(in crate::elab) fn lower_hand_written_reprs(&mut self) -> Vec<HandWrittenRepr> {
-        let impls: Vec<(DeclId, DeclId)> = self
+        let impls: Vec<(DeclarationId, DeclarationId)> = self
             .state.impls
             .impls()
             .iter()
@@ -62,9 +62,9 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The layout the `impl Repr` `owner` gives the type `decl`.
-    fn lower_hand_written_repr(&mut self, owner: DeclId, decl: DeclId) -> Option<HandWrittenRepr> {
+    fn lower_hand_written_repr(&mut self, owner: DeclarationId, decl: DeclarationId) -> Option<HandWrittenRepr> {
         let ty = self.state.values.type_arena.id_of(decl)?;
-        let own = self.value_type(&Self::declared_type(self.state.design.decl_data(decl).kind.clone(), decl))?;
+        let own = self.value_type(&Self::declared_type(self.state.design.declaration_data(decl).kind.clone(), decl))?;
         let width = self.hand_written_width(owner, &[])?;
         let encode_item = self.state.impls.library_item(owner, crate::pom::LanguageItem::ReprEncode)?;
         let decode_item = self.state.impls.library_item(owner, crate::pom::LanguageItem::ReprDecode)?;
@@ -77,8 +77,8 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The layout the generic `impl Repr` `owner` gives the instance `nominal` of its type, registered as the arena
     /// entry `ty`: `encode` and `decode` lowered once for the instance's arguments (§3.8.10).
-    fn lower_hand_written_instance(&mut self, owner: DeclId, nominal: &Nominal, ty: IrTypeId) -> Option<HandWrittenRepr> {
-        let instance = Self::declared_type(self.state.design.decl_data(nominal.decl).kind.clone(), nominal.decl);
+    fn lower_hand_written_instance(&mut self, owner: DeclarationId, nominal: &Nominal, ty: IrTypeId) -> Option<HandWrittenRepr> {
+        let instance = Self::declared_type(self.state.design.declaration_data(nominal.decl).kind.clone(), nominal.decl);
         let instance = match instance {
             Ty::Enum(_) => Ty::Enum(nominal.clone()),
             _ => Ty::Struct(nominal.clone()),
@@ -96,16 +96,16 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The checker's type of the struct or enum `decl`, not generic.
-    fn declared_type(kind: DeclKind, decl: DeclId) -> Ty {
+    fn declared_type(kind: DeclarationKind, decl: DeclarationId) -> Ty {
         match kind {
-            DeclKind::Enum(_) => Ty::enumeration(decl),
+            DeclarationKind::Enum(_) => Ty::enumeration(decl),
             _ => Ty::structure(decl),
         }
     }
 
     /// The IR function `Type.decode` that gives the whole `Option` of the author's `decode`: it calls the
     /// two halves with its one argument and packs their results.
-    fn pack_decode(&mut self, item: DeclId, arguments: &[ConcreteValue], own: &ValueType, width: u32, presence: FunctionId, payload: FunctionId) -> FunctionId {
+    fn pack_decode(&mut self, item: DeclarationId, arguments: &[ConcreteValue], own: &ValueType, width: u32, presence: FunctionId, payload: FunctionId) -> FunctionId {
         let origin = self.state.locator.decl(item);
         let levels = ValueType::Array(Box::new(ValueType::Bool), u64::from(width));
         let option = ValueType::Option(Box::new(own.clone()));
@@ -121,7 +121,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The `encode` of the hand-written `Repr` of what the carrier `decl` holds, with the arguments its `impl` takes for
     /// that type; `None` for a derived layout.
-    pub(in crate::elab) fn hand_written_encode(&self, decl: DeclId) -> Option<(DeclId, Vec<ConcreteValue>)> {
+    pub(in crate::elab) fn hand_written_encode(&self, decl: DeclarationId) -> Option<(DeclarationId, Vec<ConcreteValue>)> {
         let Some(Ty::Carrier { value, .. }) = self.state.consts.typed_carrier(decl) else { return None };
         let entry = self.state.impls.hand_written_repr(&value)?;
         let arguments = self.hand_written_arguments(entry.decl, &value)?;
@@ -130,7 +130,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The initial value of a carrier of a hand-written layout: the levels word `encode` gives for the folded
     /// `expr`, run for the arguments of its `impl`. `None` after a diagnostic.
-    pub(in crate::elab) fn encoded_init(&mut self, expr: crate::pom::ExprId, encode: DeclId, arguments: &[ConcreteValue], frame: usize) -> Option<piperine_ir::TypeConstant> {
+    pub(in crate::elab) fn encoded_init(&mut self, expr: crate::pom::BodyExpressionId, encode: DeclarationId, arguments: &[ConcreteValue], frame: usize) -> Option<piperine_ir::TypeConstant> {
         let bindings = self.frame_bindings(frame);
         let outer = self.elaboration.state.consts.set_substitution(self.instance_substitution(encode, arguments));
         let word = self.state.consts.encoded_word(expr, encode, &bindings);
@@ -146,10 +146,10 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The levels word a carrier of a hand-written layout starts at when it writes no initial value: the levels `encode` gives
     /// for the `default` value of its type (GN-32 AC 2, §3.3.4), run for the arguments of its `impl`. `None` after a diagnostic.
-    pub(in crate::elab) fn encoded_default(&mut self, encode: DeclId, arguments: &[ConcreteValue], default: piperine_ir::TypeConstant) -> Option<piperine_ir::TypeConstant> {
-        let DeclKind::Fn(data) = &self.state.design.decl_data(encode).kind else { return None };
+    pub(in crate::elab) fn encoded_default(&mut self, encode: DeclarationId, arguments: &[ConcreteValue], default: piperine_ir::TypeConstant) -> Option<piperine_ir::TypeConstant> {
+        let DeclarationKind::Fn(data) = &self.state.design.declaration_data(encode).kind else { return None };
         let body = data.body.clone()?;
-        let Some(crate::pom::StmtKind::Expr { expr: at, .. }) = body.stmts.last().map(|stmt| self.state.design.stmt_node(*stmt).kind.clone()) else { return None };
+        let Some(crate::pom::BodyStatementKind::Expression { expression: at, .. }) = body.statements.last().map(|stmt| self.state.design.statement_node(*stmt).kind.clone()) else { return None };
         let tree = self.imported_tree(default);
         let outer = self.elaboration.state.consts.set_substitution(self.instance_substitution(encode, arguments));
         let word = self.state.consts.encoded_tree_word(at, encode, &tree);

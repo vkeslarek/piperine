@@ -4,7 +4,7 @@
 //! source declares its own natures: the support design has an empty standard library.
 
 
-use piperine_lang::pom::{DeclId, DesignDiagnostic, Reflect};
+use piperine_lang::pom::{DeclarationId, DesignDiagnostic, Reflect};
 use piperine_lang::types::{Callee, Ty, Types};
 use piperine_lang_fixtures::pom::PomSource;
 use piperine_lang_fixtures::checked::CheckedSource;
@@ -107,7 +107,7 @@ fn a_placement_checks_nodes_count_and_params() {
     let design = CheckedSource::design_of(&src);
     let types = Types::check(&design, "Top").expect("a well-formed placement");
     let placement = CheckedSource::expression_of(&design, &src, "Resistor { r: 1k }(a, b)");
-    let resistor: DeclId = design.module("Resistor").expect("Resistor").decl().id();
+    let resistor: DeclarationId = design.module("Resistor").expect("Resistor").declaration().id();
     assert_eq!(types.callee(placement), Some(Callee::Module(resistor)));
     assert_eq!(types.ty(placement), Some(&Ty::module(resistor)));
     assert!(types.reached().contains(&resistor));

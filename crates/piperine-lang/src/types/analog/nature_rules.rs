@@ -2,7 +2,7 @@
 //! it has, whether an `impl Resolve` combines them, and whether its branches carry a flow.
 
 use crate::types::generics::generics::GenericSignature;
-use crate::pom::{DeclId, DeclKind, Design, NatureKind, QuantityRole};
+use crate::pom::{DeclarationId, DeclarationKind, Design, NatureKind, QuantityRole};
 
 /// What a nature's kind decides for the rules of `types/`: the one owner of "what kind of carrier
 /// or node is this", so no rule matches on [`NatureKind`] itself.
@@ -26,11 +26,11 @@ pub(in crate::types) struct NatureRules {
 impl NatureRules {
     /// The rules of `nature`; a declaration that is no nature (or an invalid one) has none of the
     /// three, so no rule that asks is satisfied by it.
-    pub(in crate::types) fn of(design: &Design, nature: DeclId) -> NatureRules {
-        let kind = match &design.decl_data(nature).kind {
-            DeclKind::Nature(data) => data.kind,
+    pub(in crate::types) fn of(design: &Design, nature: DeclarationId) -> NatureRules {
+        let kind = match &design.declaration_data(nature).kind {
+            DeclarationKind::Nature(data) => data.kind,
             // a nature parameter bound by `Resolve` stands for a resolved discrete nature (§22.3)
-            DeclKind::GenericParam(_) if GenericSignature::resolve_bound(design, nature).is_some() => {
+            DeclarationKind::GenericParam(_) if GenericSignature::resolve_bound(design, nature).is_some() => {
                 return NatureRules { one_driver: false, signal_flow: false, resolved: true, flow: false, carries_values: true };
             }
             _ => NatureKind::Invalid,
@@ -49,13 +49,13 @@ impl NatureRules {
     /// Whether two continuous natures are compatible and so connect (§4 rule 13): the same
     /// nature, or potential quantities of one name and, when both declare `flow`, flow
     /// quantities of one name. A signal-flow `VSignal` meets an `Electrical` port this way.
-    pub(in crate::types) fn compatible(design: &Design, left: DeclId, right: DeclId) -> bool {
+    pub(in crate::types) fn compatible(design: &Design, left: DeclarationId, right: DeclarationId) -> bool {
         if left == right {
             return true;
         }
-        let quantity = |nature: DeclId, role: QuantityRole| {
-            design.decl_data(nature).children.iter().find_map(|c| match &design.decl_data(*c).kind {
-                DeclKind::Quantity(q) if q.role == role => Some(design.decl_data(*c).name.as_ref().map_or_else(String::new, |n| n.text.clone())),
+        let quantity = |nature: DeclarationId, role: QuantityRole| {
+            design.declaration_data(nature).children.iter().find_map(|c| match &design.declaration_data(*c).kind {
+                DeclarationKind::Quantity(q) if q.role == role => Some(design.declaration_data(*c).name.as_ref().map_or_else(String::new, |n| n.text.clone())),
                 _ => None,
             })
         };

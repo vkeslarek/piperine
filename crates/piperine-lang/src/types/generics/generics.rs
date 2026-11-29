@@ -5,7 +5,7 @@
 //! (§3.8.7, `E0187`).
 
 use crate::msl::Span;
-use crate::pom::{BuiltinRole, DeclId, DeclKind, Design, ExprId, FileId, GenericArgNode, GenericArgsNode, GenericParamData, LanguageItem, PathId, Resolution, TypeId};
+use crate::pom::{BuiltinRole, DeclarationId, DeclarationKind, Design, BodyExpressionId, FileId, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, PathId, Resolution, TypeId};
 use crate::types::traits::derives::DerivedTrait;
 
 use super::GenericsSolver;
@@ -36,7 +36,7 @@ pub enum Bound {
     /// A trait of the design, with the arguments it is written with (`Resolve<Driven>`), as written.
     Trait {
         /// The trait.
-        decl: DeclId,
+        decl: DeclarationId,
         /// The generic arguments written after its name.
         arguments: Vec<TypeId>,
     },
@@ -69,14 +69,14 @@ pub enum ParameterDefault {
     /// `T = bool`.
     Type(TypeId),
     /// `const N: u32 = 4`: a literal or a block.
-    Const(ExprId),
+    Const(BodyExpressionId),
 }
 
 /// One parameter of a generic list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GenericParameter {
     /// The declaration of the parameter, which a `Ty::Param` names.
-    pub decl: DeclId,
+    pub decl: DeclarationId,
     /// The name as written.
     pub name: String,
     /// What the parameter stands for.
@@ -96,14 +96,14 @@ pub struct GenericSignature {
 impl GenericSignature {
     /// The list of `item` as written; empty for an item with no `<..>`. Reads the POM only: the
     /// rules of the list are held by [`GenericsSolver::generic_signature`].
-    pub fn of(design: &Design, item: DeclId) -> GenericSignature {
+    pub fn of(design: &Design, item: DeclarationId) -> GenericSignature {
         let parameters = design
-            .decl_data(item)
+            .declaration_data(item)
             .children
             .iter()
             .filter_map(|child| {
-                let data = design.decl_data(*child);
-                let DeclKind::GenericParam(parameter) = &data.kind else { return None };
+                let data = design.declaration_data(*child);
+                let DeclarationKind::GenericParam(parameter) = &data.kind else { return None };
                 let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
                 Some(match parameter {
                     GenericParamData::Type { bounds, default } => {
@@ -111,7 +111,7 @@ impl GenericSignature {
                         let kind = if bounds.contains(&Bound::Nature) { ParameterKind::Nature } else { ParameterKind::Type };
                         GenericParameter { decl: *child, name, kind, bounds, default: default.map(ParameterDefault::Type) }
                     }
-                    GenericParamData::Const { ty, default } => {
+                    GenericParamData::Const { value_type: ty, default } => {
                         let kind = Self::const_type(design, *ty).map_or(ParameterKind::Const(ConstType::Integer(String::new())), ParameterKind::Const);
                         GenericParameter { decl: *child, name, kind, bounds: Vec::new(), default: default.map(ParameterDefault::Const) }
                     }
@@ -123,14 +123,14 @@ impl GenericSignature {
 
     /// Whether `param`, a generic parameter declaration, is bound by `Nature`: a type that names it is a node of the
     /// nature a use gives.
-    pub fn is_nature_parameter(design: &Design, param: DeclId) -> bool {
-        let Some(owner) = design.decl_data(param).parent else { return false };
+    pub fn is_nature_parameter(design: &Design, param: DeclarationId) -> bool {
+        let Some(owner) = design.declaration_data(param).parent else { return false };
         Self::of(design, owner).parameters().iter().any(|parameter| parameter.decl == param && parameter.kind == ParameterKind::Nature)
     }
 
     /// The `Resolve` bound of the nature parameter `param`, when it has one: the arguments it is written with.
-    pub fn resolve_bound(design: &Design, param: DeclId) -> Option<Vec<TypeId>> {
-        let DeclKind::GenericParam(GenericParamData::Type { bounds, .. }) = &design.decl_data(param).kind else { return None };
+    pub fn resolve_bound(design: &Design, param: DeclarationId) -> Option<Vec<TypeId>> {
+        let DeclarationKind::GenericParam(GenericParamData::Type { bounds, .. }) = &design.declaration_data(param).kind else { return None };
         bounds.iter().find_map(|path| match Self::bound(design, *path) {
             Some(Bound::Resolve { arguments }) => Some(arguments),
             _ => None,
@@ -148,8 +148,8 @@ impl GenericSignature {
     }
 
     /// Whether the type parameter `param` carries an `Fn(..)` bound: its values are callable, a module's template (§8.4.5).
-    pub fn is_callable(design: &Design, param: DeclId) -> bool {
-        let DeclKind::GenericParam(GenericParamData::Type { bounds, .. }) = &design.decl_data(param).kind else { return false };
+    pub fn is_callable(design: &Design, param: DeclarationId) -> bool {
+        let DeclarationKind::GenericParam(GenericParamData::Type { bounds, .. }) = &design.declaration_data(param).kind else { return false };
         bounds.iter().any(|path| matches!(Self::bound(design, *path), Some(Bound::Callable { .. })))
     }
 
@@ -158,20 +158,20 @@ impl GenericSignature {
     /// H.8) is the bound of its language item; any other trait, the operator traits among them, is a trait bound.
     pub(in crate::types) fn bound(design: &Design, path: PathId) -> Option<Bound> {
         let segment = design.path_node(path).segments.last()?;
-        let written = || match &segment.args {
-            Some(GenericArgsNode::Angle { args, .. }) => args.iter().filter_map(|arg| if let GenericArgNode::Type(ty) = arg { Some(*ty) } else { None }).collect(),
+        let written = || match &segment.arguments {
+            Some(GenericArgumentsNode::Angle { arguments: args, .. }) => args.iter().filter_map(|arg| if let GenericArgumentNode::Type(ty) = arg { Some(*ty) } else { None }).collect(),
             _ => Vec::new(),
         };
-        match segment.res {
+        match segment.resolution {
             Resolution::Builtin(builtin) => match builtin.role() {
                 BuiltinRole::NatureBound => Some(Bound::Nature),
-                BuiltinRole::FnBound => match &segment.args {
-                    Some(GenericArgsNode::Paren { inputs, output, .. }) => Some(Bound::Callable { inputs: inputs.clone(), output: *output }),
+                BuiltinRole::FnBound => match &segment.arguments {
+                    Some(GenericArgumentsNode::Parenthesized { inputs, output, .. }) => Some(Bound::Callable { inputs: inputs.clone(), output: *output }),
                     _ => Some(Bound::Callable { inputs: Vec::new(), output: None }),
                 },
                 _ => None,
             },
-            Resolution::Decl(decl) if matches!(design.decl_data(decl).kind, DeclKind::Trait(_)) => match design.language_items().item(decl) {
+            Resolution::Declaration(decl) if matches!(design.declaration_data(decl).kind, DeclarationKind::Trait(_)) => match design.language_items().item(decl) {
                 Some(LanguageItem::Repr) => Some(Bound::Repr),
                 Some(LanguageItem::Resolve) => Some(Bound::Resolve { arguments: written() }),
                 Some(item) if DerivedTrait::of_item(item).is_some() => Some(Bound::Library(item)),
@@ -196,11 +196,11 @@ impl GenericsSolver<'_, '_> {
     /// The generic parameter list of `item`, held to the rules of §3.8: a parameter with a default
     /// is never followed by one without (§3.8.4), a const parameter is an integer or a `bool`
     /// (§3.8.3), and a bound names a trait (§3.8.6, `E0161`); a list that breaks one is `E0187`.
-    pub(in crate::types) fn generic_signature(&mut self, item: DeclId) -> GenericSignature {
+    pub(in crate::types) fn generic_signature(&mut self, item: DeclarationId) -> GenericSignature {
         let signature = GenericSignature::of(self.state.design, item);
         let mut defaulted: Option<&GenericParameter> = None;
         for parameter in &signature.parameters {
-            let data = self.state.design.decl_data(parameter.decl);
+            let data = self.state.design.declaration_data(parameter.decl);
             let (file, span) = (data.file, data.span);
             match (&defaulted, &parameter.default) {
                 (Some(earlier), None) => {
@@ -217,9 +217,9 @@ impl GenericsSolver<'_, '_> {
 
     /// The per-parameter rules: a const parameter's type (§3.8.3) and the names of the bounds.
     fn parameter_rules(&mut self, parameter: &GenericParameter, file: FileId) {
-        let DeclKind::GenericParam(written) = &self.state.design.decl_data(parameter.decl).kind else { return };
+        let DeclarationKind::GenericParam(written) = &self.state.design.declaration_data(parameter.decl).kind else { return };
         match written.clone() {
-            GenericParamData::Const { ty, .. } => {
+            GenericParamData::Const { value_type: ty, .. } => {
                 if GenericSignature::const_type(self.state.design, ty).is_none() {
                     let type_span = self.state.design.type_node(ty).span;
                     let message = format!("the const parameter `{}` has a type that is neither an integer nor `bool` (§3.8.3)", parameter.name);
@@ -243,7 +243,7 @@ impl GenericsSolver<'_, '_> {
 
     /// A `Resolve` bound names a nature and takes `<X>` or `<X, V>` (§4 rule 8): anything else is `E0187`.
     fn resolve_bound_rules(&mut self, parameter: &GenericParameter, arguments: &[TypeId], file: FileId) {
-        let (at, nature) = (self.state.design.decl_data(parameter.decl).span, parameter.bounds.contains(&Bound::Nature));
+        let (at, nature) = (self.state.design.declaration_data(parameter.decl).span, parameter.bounds.contains(&Bound::Nature));
         if !nature {
             let message = format!("`{}` has the bound `Resolve` and no `Nature`: only a nature can resolve (§4 rule 8)", parameter.name);
             self.coded(file, "E0187", at, message, "add `Nature`");
@@ -256,13 +256,13 @@ impl GenericsSolver<'_, '_> {
 
     /// Whether a use of `item` writes `written` generic arguments where its list takes
     /// `required..=all` (§3.8.7); a wrong number is `E0187` at `span`, naming the item.
-    pub(in crate::types) fn generic_argument_count(&mut self, item: DeclId, written: usize, file: FileId, span: Span) -> bool {
+    pub(in crate::types) fn generic_argument_count(&mut self, item: DeclarationId, written: usize, file: FileId, span: Span) -> bool {
         let signature = GenericSignature::of(self.state.design, item);
         let (low, high) = (signature.required(), signature.parameters.len());
         if (low..=high).contains(&written) {
             return true;
         }
-        let name = self.state.design.decl_data(item).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        let name = self.state.design.declaration_data(item).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let takes = if low == high { format!("{high}") } else { format!("{low} to {high}") };
         self.coded(file, "E0187", span, format!("`{name}` takes {takes} generic arguments, found {written} (§3.8.7)"), "the wrong number of generic arguments");
         false

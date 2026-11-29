@@ -4,7 +4,7 @@ use std::cmp::Ordering;
 use piperine_ir::{TypeConstant};
 use super::{CompositeKind, ConstEval, ConstFault};
 use crate::refusal::forms::{ConstantForm};
-use crate::pom::{BinOp, ExprId};
+use crate::pom::{BinOp, BodyExpressionId};
 
 impl ConstEval<'_, '_> {
     /// Whether `a` and `b` are equal under the derived `==` (H.8 rule 2): the same variant and equal
@@ -51,7 +51,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// `a op b` over two operands one of which is a composite: `==`, `!=`, `<`, `<=`, `>`, `>=`.
-    pub(super) fn composite_binary(&self, expr: ExprId, op: BinOp, a: TypeConstant, b: TypeConstant) -> Result<TypeConstant, ConstFault> {
+    pub(super) fn composite_binary(&self, expr: BodyExpressionId, op: BinOp, a: TypeConstant, b: TypeConstant) -> Result<TypeConstant, ConstFault> {
         let holds = |value: bool| Ok(TypeConstant::Bool(value));
         match op {
             BinOp::Eq | BinOp::Ne => holds(self.equal(a, b) == (op == BinOp::Eq)),

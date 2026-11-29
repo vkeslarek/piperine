@@ -8,24 +8,24 @@
 
 use crate::refusal::forms::ValueForm;
 use crate::msl::Span;
-use crate::pom::{Arg, DeclId, ExprId, ExprKind, FileId, GenericArgNode, GenericArgsNode, LanguageItem, PathId};
+use crate::pom::{BodyArgument, DeclarationId, BodyExpressionId, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, LanguageItem, PathId};
 
 use super::ExpressionTyping;
 use crate::types::Ty;
 
 impl ExpressionTyping<'_, '_> {
     /// Whether `decl` carries `#[derive(.., Tr, ..)]` where `Tr` is the library trait `item`.
-    pub(in crate::types) fn derives(&self, decl: DeclId, item: LanguageItem) -> bool {
+    pub(in crate::types) fn derives(&self, decl: DeclarationId, item: LanguageItem) -> bool {
         crate::types::traits::derives::DerivedTrait::is_listed(self.state.design, decl, item)
     }
 
     /// `Option<T>` written with its one type argument.
     pub(in crate::types) fn option_type(&mut self, file: FileId, span: Span, path: PathId) -> Option<Ty> {
-        let args = self.state.design.path_node(path).segments.last().and_then(|s| s.args.clone());
+        let args = self.state.design.path_node(path).segments.last().and_then(|s| s.arguments.clone());
         match &args {
-            Some(GenericArgsNode::Angle { args, .. }) if args.len() == 1 => match &args[0] {
-                GenericArgNode::Type(t) => Some(Ty::Option(Box::new(self.lower_type(*t)?))),
-                GenericArgNode::Const(_) => {
+            Some(GenericArgumentsNode::Angle { arguments: args, .. }) if args.len() == 1 => match &args[0] {
+                GenericArgumentNode::Type(t) => Some(Ty::Option(Box::new(self.lower_type(*t)?))),
+                GenericArgumentNode::Const(_) => {
                     self.refuse(file, span, ValueForm::OptionOfConstArgument);
                     None
                 }
@@ -39,10 +39,10 @@ impl ExpressionTyping<'_, '_> {
 
     /// `Some(e)`: `Option` of the type of `e`, or of `inner` when the position expects
     /// `Option<inner>`.
-    pub(super) fn some(&mut self, expr: ExprId, args: &[Arg], inner: Option<&Ty>) -> Option<Ty> {
+    pub(super) fn some(&mut self, expr: BodyExpressionId, args: &[BodyArgument], inner: Option<&Ty>) -> Option<Ty> {
         let file = self.file_of_expr(expr);
         let [arg] = args else {
-            let span = self.state.design.expr_node(expr).span;
+            let span = self.state.design.expression_node(expr).span;
             self.arity_mismatch(file, span, 1, args);
             return None;
         };
@@ -56,26 +56,26 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// Whether `expr` is the built-in `None`, through parens.
-    pub(super) fn is_none_literal(&self, expr: ExprId) -> bool {
-        match &self.state.design.expr_node(expr).kind {
-            ExprKind::Paren(inner) => self.is_none_literal(*inner),
-            ExprKind::Path(path) => self.state.design.path_node(*path).segments.last().is_some_and(|segment| self.state.design.language_items().names(segment.res, LanguageItem::OptionNone)),
+    pub(super) fn is_none_literal(&self, expr: BodyExpressionId) -> bool {
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Parenthesized(inner) => self.is_none_literal(*inner),
+            BodyExpressionKind::Path(path) => self.state.design.path_node(*path).segments.last().is_some_and(|segment| self.state.design.language_items().names(segment.resolution, LanguageItem::OptionNone)),
             _ => false,
         }
     }
 
     /// Whether `expr` is a call of the built-in `Some`, through parens.
-    fn is_some_call(&self, expr: ExprId) -> bool {
-        match &self.state.design.expr_node(expr).kind {
-            ExprKind::Paren(inner) => self.is_some_call(*inner),
-            ExprKind::Call { callee, .. } => self.callee_resolution(*callee).is_some_and(|resolution| self.state.design.language_items().names(resolution, LanguageItem::OptionSome)),
+    fn is_some_call(&self, expr: BodyExpressionId) -> bool {
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Parenthesized(inner) => self.is_some_call(*inner),
+            BodyExpressionKind::Call { callee, .. } => self.callee_resolution(*callee).is_some_and(|resolution| self.state.design.language_items().names(resolution, LanguageItem::OptionSome)),
             _ => false,
         }
     }
 
     /// An argument for a parameter of type `Option<inner>` (§3.2.3): an `Option` as it is, or a
     /// value of type `inner`, read as `Some` of it and recorded so.
-    pub(in crate::types) fn option_argument(&mut self, expr: ExprId, expected: &Ty, inner: &Ty) {
+    pub(in crate::types) fn option_argument(&mut self, expr: BodyExpressionId, expected: &Ty, inner: &Ty) {
         if self.is_none_literal(expr) || self.is_some_call(expr) {
             self.check(expr, expected);
             return;
@@ -94,7 +94,7 @@ impl ExpressionTyping<'_, '_> {
             return;
         }
         let file = self.file_of_expr(expr);
-        let span = self.state.design.expr_node(expr).span;
+        let span = self.state.design.expression_node(expr).span;
         self.mismatch(file, span, expected, &found);
     }
 }

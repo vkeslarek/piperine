@@ -8,18 +8,18 @@ use piperine_ir::{Branch, Condition, ExpressionId as LoweredExpr, NatureId, Anal
 
 use super::selectors::{ArmCondition, ContributionRecord};
 use super::unroll::{CallCycles, Expansion};
-use crate::pom::{DeclId, ExprId};
+use crate::pom::{DeclarationId, BodyExpressionId};
 
 /// What one run keeps of the analog code of every body: the IR natures, the ammeter branches, and what unrolling has
 /// learnt of loops and call cycles.
 #[derive(Default)]
 pub(in crate::elab) struct AnalogSites {
     /// The IR nature of each reached nature declaration (`nature.rs`).
-    pub(in crate::elab) natures: BTreeMap<DeclId, NatureId>,
+    pub(in crate::elab) natures: BTreeMap<DeclarationId, NatureId>,
     /// The ammeter branch of each port whose `inflow()` the body being lowered reads (`inflow.rs`).
-    pub(in crate::elab) ammeters: BTreeMap<DeclId, u32>,
+    pub(in crate::elab) ammeters: BTreeMap<DeclarationId, u32>,
     /// The placements inside a loop, by module (`unroll.rs`).
-    pub(in crate::elab) looped: BTreeMap<DeclId, BTreeSet<ExprId>>,
+    pub(in crate::elab) looped: BTreeMap<DeclarationId, BTreeSet<BodyExpressionId>>,
     /// The functions on a call cycle (`unroll.rs`).
     pub(in crate::elab) cycles: CallCycles,
 }
@@ -48,7 +48,7 @@ pub(in crate::elab) struct AnalogScope {
     /// is not a top-level statement (Part IV §10 rule 8 makes it legal; M1 refuses it).
     pub(in crate::elab) block_depth: u32,
     /// The name the `let` being lowered gives the `limit` call that is its whole initializer.
-    pub(in crate::elab) limit_name: Option<(ExprId, String)>,
+    pub(in crate::elab) limit_name: Option<(BodyExpressionId, String)>,
     /// Code a core primitive evaluates at a converged solution (a `noise` density, a `delay` input): a `limit` there is
     /// its argument, since limiting changes no iterate that has stopped moving (§14.7.4).
     pub(in crate::elab) at_solution: bool,
@@ -64,9 +64,9 @@ pub(in crate::elab) struct AnalogScope {
     pub(in crate::elab) flow_leaves: Vec<u32>,
     /// The parameters and `let`s of the `fn` being expanded in a differentiated value, each the lowered expression it holds
     /// (`expansion.rs`).
-    pub(in crate::elab) values: BTreeMap<DeclId, LoweredExpr>,
+    pub(in crate::elab) values: BTreeMap<DeclarationId, LoweredExpr>,
     /// The `Option` parameters and `let`s of the `fn` being expanded: the flag and the payload each holds.
-    pub(in crate::elab) option_values: BTreeMap<DeclId, (LoweredExpr, LoweredExpr)>,
+    pub(in crate::elab) option_values: BTreeMap<DeclarationId, (LoweredExpr, LoweredExpr)>,
     /// The forks the `fn` being expanded has made so far (`symbolic.rs`).
     pub(in crate::elab) forks: u32,
     /// Whether the code being lowered reads `freq()` from the solve (§14.4.4): the analog block
@@ -79,7 +79,7 @@ pub(in crate::elab) struct AnalogScope {
     /// of a contribution (§11), read off the same structure `Body::contributions` reads.
     pub(in crate::elab) conditions: Vec<Condition>,
     /// The body `let`s that bind a bare `ddt` call and are read only as whole addends.
-    pub(in crate::elab) addend_lets: BTreeSet<DeclId>,
+    pub(in crate::elab) addend_lets: BTreeSet<DeclarationId>,
     /// The branches the body merges (`structural.rs`): contributions to them are not lowered.
     pub(in crate::elab) merged: Vec<(Terminal, Terminal)>,
     /// Every contribution lowered so far, for `selectors.rs` to decide the branch kinds.

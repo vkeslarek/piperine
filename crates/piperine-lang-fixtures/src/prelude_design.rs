@@ -1,6 +1,6 @@
 //! A design over the embedded standard library and the reads of its diagnostics and member expressions the `pom` targets share.
 
-use piperine_lang::pom::{Design, DesignDiagnostic, ExprId, ExprKind, Reflect, Resolution};
+use piperine_lang::pom::{Design, DesignDiagnostic, BodyExpressionId, BodyExpressionKind, Reflect, Resolution};
 
 /// A design of one source over the embedded standard library, and what the pom tests read back from it.
 pub struct PreludeDesign;
@@ -24,12 +24,12 @@ impl PreludeDesign {
 
     /// What the member expression with this text resolves to (a field access or a method call).
     pub fn member_resolution(design: &Design, text: &str) -> Resolution {
-        let e = (0..design.expr_count())
-            .map(|i| design.expr(ExprId(i as u32)))
-            .find(|e| e.text() == text && !e.enclosing().file().krate().is_std() && matches!(e.kind(), ExprKind::Field { .. } | ExprKind::MethodCall { .. }))
+        let e = (0..design.expression_count())
+            .map(|i| design.expression(BodyExpressionId(i as u32)))
+            .find(|e| e.text() == text && !e.enclosing().file().crate_name().is_std() && matches!(e.kind(), BodyExpressionKind::Field { .. } | BodyExpressionKind::MethodCall { .. }))
             .unwrap_or_else(|| panic!("member expression `{text}`"));
         match e.kind() {
-            ExprKind::Field { res, .. } | ExprKind::MethodCall { res, .. } => *res,
+            BodyExpressionKind::Field { resolution: res, .. } | BodyExpressionKind::MethodCall { resolution: res, .. } => *res,
             _ => unreachable!(),
         }
     }

@@ -11,14 +11,14 @@ use std::collections::BTreeMap;
 
 use piperine_ir::{AggregateData, TypeConstant, Derives, TypeFieldsForm, TypeData, IrTypeId, ModelTypeKind, ValueType, TypeVariantData};
 
-use crate::pom::{DeclId, DeclKind, FieldsForm as SourceForm, LanguageItem, Reflect};
+use crate::pom::{DeclarationId, DeclarationKind, FieldsForm as SourceForm, LanguageItem, Reflect};
 use crate::types::{FieldType, Length, Nominal, Ty};
 
 /// The entry of the IR's type arena each reached struct and enum declaration has.
 #[derive(Debug, Default)]
 pub(in crate::elab) struct TypeArena {
     /// The arena index of each declaration.
-    ids: BTreeMap<DeclId, IrTypeId>,
+    ids: BTreeMap<DeclarationId, IrTypeId>,
     /// The arena index of each instance of a generic struct or enum, by its declaration and arguments (`Pair<f64>`).
     instances: BTreeMap<Nominal, IrTypeId>,
     /// The IR types of the fields of each arena entry, by arena index: one list for a struct, one
@@ -28,7 +28,7 @@ pub(in crate::elab) struct TypeArena {
 
 impl TypeArena {
     /// The arena over `decls`, numbered in their order.
-    fn over(decls: &[DeclId]) -> TypeArena {
+    fn over(decls: &[DeclarationId]) -> TypeArena {
         TypeArena { ids: decls.iter().enumerate().map(|(index, decl)| (*decl, IrTypeId(index as u32))).collect(), instances: BTreeMap::new(), shapes: Vec::new() }
     }
 
@@ -60,12 +60,12 @@ impl TypeArena {
     }
 
     /// Every instance of the generic struct or enum `decl` in the arena, with its entry.
-    pub(super) fn instances_of(&self, decl: DeclId) -> Vec<(Nominal, IrTypeId)> {
+    pub(super) fn instances_of(&self, decl: DeclarationId) -> Vec<(Nominal, IrTypeId)> {
         self.instances.iter().filter(|(nominal, _)| nominal.decl == decl).map(|(nominal, id)| (nominal.clone(), *id)).collect()
     }
 
     /// The entry of the struct or enum `decl`, `None` when the check did not reach it.
-    pub(super) fn id_of(&self, decl: DeclId) -> Option<IrTypeId> {
+    pub(super) fn id_of(&self, decl: DeclarationId) -> Option<IrTypeId> {
         self.ids.get(&decl).copied()
     }
 
@@ -99,7 +99,7 @@ impl ValueLowering<'_, '_, '_> {
     /// design (`TypeArena::over`), before any body is lowered.
     pub(in crate::elab) fn build_type_arena(&mut self) {
         // a generic declaration has no entry of its own: its fields mention parameters; each instance has one
-        let decls: Vec<DeclId> = self.state.types.aggregate_types().into_iter().filter(|decl| self.state.design.decl_data(*decl).generics_span.is_none()).collect();
+        let decls: Vec<DeclarationId> = self.state.types.aggregate_types().into_iter().filter(|decl| self.state.design.declaration_data(*decl).generics_span.is_none()).collect();
         self.state.values.type_arena = TypeArena::over(&decls);
         // every instance has its number before any entry is built, so a field of a struct (or of another instance) that
         // holds one, `struct Cell { v: Logic<2> }`, finds the entry of its type
@@ -119,7 +119,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// Every instance of a generic struct or enum the check reached: the ones a type of the check holds, the ones the
     /// fields of `decls` hold, and the ones the fields of an instance hold, each once.
-    fn reached_instances(&self, decls: &[DeclId]) -> Vec<Nominal> {
+    fn reached_instances(&self, decls: &[DeclarationId]) -> Vec<Nominal> {
         let mut found = self.state.types.generic_instances();
         for decl in decls {
             for owner in self.field_owners(*decl) {
@@ -137,10 +137,10 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The declarations whose fields make the type `decl`: the struct itself, or each variant of an enum.
-    fn field_owners(&self, decl: DeclId) -> Vec<DeclId> {
-        match self.state.design.decl_data(decl).kind {
-            DeclKind::Struct(_) => vec![decl],
-            _ => self.state.design.decl_data(decl).children.iter().copied().filter(|child| matches!(self.state.design.decl_data(*child).kind, DeclKind::Variant(_))).collect(),
+    fn field_owners(&self, decl: DeclarationId) -> Vec<DeclarationId> {
+        match self.state.design.declaration_data(decl).kind {
+            DeclarationKind::Struct(_) => vec![decl],
+            _ => self.state.design.declaration_data(decl).children.iter().copied().filter(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::Variant(_))).collect(),
         }
     }
 
@@ -179,29 +179,29 @@ impl ValueLowering<'_, '_, '_> {
     fn instance_data(&self, nominal: &Nominal) -> TypeData {
         let substitution = crate::types::Substitution::of(&crate::types::GenericSignature::of(self.state.design, nominal.decl), &nominal.arguments);
         let mut data = self.type_data(nominal.decl, &substitution);
-        let ty = if matches!(self.state.design.decl_data(nominal.decl).kind, DeclKind::Enum(_)) { Ty::Enum(nominal.clone()) } else { Ty::Struct(nominal.clone()) };
+        let ty = if matches!(self.state.design.declaration_data(nominal.decl).kind, DeclarationKind::Enum(_)) { Ty::Enum(nominal.clone()) } else { Ty::Struct(nominal.clone()) };
         data.name = ty.source_name(self.state.design);
         data.path = format!("{}{}", data.path, nominal.arguments_name(self.state.design));
-        data.instance = Some(piperine_ir::GenericInstance { item: self.state.design.decl_data(nominal.decl).name.as_ref().map_or_else(String::new, |n| n.text.clone()), arguments: nominal.arguments.iter().map(|argument| argument.name(self.state.design)).collect() });
+        data.instance = Some(piperine_ir::GenericInstance { item: self.state.design.declaration_data(nominal.decl).name.as_ref().map_or_else(String::new, |n| n.text.clone()), arguments: nominal.arguments.iter().map(|argument| argument.name(self.state.design)).collect() });
         data
     }
 
     /// The path of the declaration `decl` as the arena names it: its qualified name, prefixed with `std::` when the standard
     /// library declares it, so a project's own `logic::Logic` is not the library's `std::logic::Logic` (a host that
     /// recognises the library's type asks for that path).
-    fn declaration_path(&self, decl: DeclId) -> String {
-        let declaration = self.state.design.decl(decl);
+    fn declaration_path(&self, decl: DeclarationId) -> String {
+        let declaration = self.state.design.declaration(decl);
         let qualified = declaration.qualified_name();
-        if declaration.krate().is_std() { format!("std::{qualified}") } else { qualified }
+        if declaration.crate_name().is_std() { format!("std::{qualified}") } else { qualified }
     }
 
     /// The arena entry of the declaration `decl`: its name, path, origin, fields or variants and the
     /// traits it derives.
-    fn type_data(&self, decl: DeclId, substitution: &crate::types::Substitution) -> TypeData {
-        let data = self.state.design.decl_data(decl);
+    fn type_data(&self, decl: DeclarationId, substitution: &crate::types::Substitution) -> TypeData {
+        let data = self.state.design.declaration_data(decl);
         let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let kind = match &data.kind {
-            DeclKind::Struct(s) => ModelTypeKind::Struct { form: Self::fields_form(s.form), fields: self.field_list(decl, substitution) },
+            DeclarationKind::Struct(s) => ModelTypeKind::Struct { form: Self::fields_form(s.form), fields: self.field_list(decl, substitution) },
             _ => self.enum_kind(decl, substitution),
         };
         TypeData { name, path: self.declaration_path(decl), origin: self.state.locator.decl(decl), kind, derives: self.derives_of(decl), instance: None, repr: Default::default() }
@@ -218,7 +218,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The fields of the struct or variant `owner` with their IR types; a positional field is named by
     /// its index.
-    fn field_list(&self, owner: DeclId, substitution: &crate::types::Substitution) -> Vec<(String, ValueType)> {
+    fn field_list(&self, owner: DeclarationId, substitution: &crate::types::Substitution) -> Vec<(String, ValueType)> {
         let fields: &[FieldType] = self.state.types.fields(owner).unwrap_or(&[]);
         fields.iter().enumerate().map(|(index, field)| (field.name.clone().unwrap_or_else(|| index.to_string()), self.field_type(&substitution.apply(&field.ty)))).collect()
     }
@@ -245,15 +245,15 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The tag and the variants of the enum `decl`.
-    fn enum_kind(&self, decl: DeclId, substitution: &crate::types::Substitution) -> ModelTypeKind {
+    fn enum_kind(&self, decl: DeclarationId, substitution: &crate::types::Substitution) -> ModelTypeKind {
         let tag = self.state.types.enum_tag(decl);
-        let variants = self.state.design.decl_data(decl).children.iter().copied().filter(|c| matches!(self.state.design.decl_data(*c).kind, DeclKind::Variant(_)));
+        let variants = self.state.design.declaration_data(decl).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Variant(_)));
         let variants = variants
             .enumerate()
             .map(|(index, variant)| {
-                let data = self.state.design.decl_data(variant);
+                let data = self.state.design.declaration_data(variant);
                 let form = match &data.kind {
-                    DeclKind::Variant(v) => Self::fields_form(v.form),
+                    DeclarationKind::Variant(v) => Self::fields_form(v.form),
                     _ => TypeFieldsForm::Unit,
                 };
                 let discriminant = tag.and_then(|t| t.discriminants.get(index).copied()).unwrap_or(index as i128);
@@ -266,7 +266,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The traits `decl` derives. Every value of the language is copied where it is used (§1.4.6),
     /// so the generated Rust type always is `Clone` and `Copy`; a carried type needs `PartialEq`
     /// for its encoding, so `Repr` implies it.
-    fn derives_of(&self, decl: DeclId) -> Derives {
+    fn derives_of(&self, decl: DeclarationId) -> Derives {
         let listed = |item: LanguageItem| self.state.types.derives(decl, item);
         let repr = listed(LanguageItem::Repr);
         Derives {

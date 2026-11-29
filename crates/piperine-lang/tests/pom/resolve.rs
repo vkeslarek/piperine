@@ -70,7 +70,7 @@ impl NameResolutions {
         (0..design.path_count())
             .map(|i| design.path(PathId(i as u32)))
             .filter(|p| p.segments().iter().map(|s| s.name.text.as_str()).collect::<Vec<_>>().join("::") == joined)
-            .map(|p| p.segments().iter().map(|s| s.res).collect())
+            .map(|p| p.segments().iter().map(|s| s.resolution).collect())
             .collect()
     }
 
@@ -82,7 +82,7 @@ impl NameResolutions {
     }
 
     fn decl(design: &Design, path: &str) -> Resolution {
-        Resolution::Decl(design.find(path).unwrap_or_else(|| panic!("`{path}` is declared")).id())
+        Resolution::Declaration(design.find(path).unwrap_or_else(|| panic!("`{path}` is declared")).id())
     }
 
     /// The `Binding` or `FnParam` declaration named `name` among the children of `owner`.
@@ -90,29 +90,29 @@ impl NameResolutions {
         let owner = design.find(owner).unwrap_or_else(|| panic!("`{owner}` is declared"));
         let found = owner.children().into_iter().filter(|c| c.name() == Some(name) && matches!(c.kind().label(), "Binding" | "FnParam")).collect::<Vec<_>>();
         assert_eq!(found.len(), 1, "one local `{name}` in `{}`", owner.name().unwrap_or("-"));
-        Resolution::Decl(found[0].id())
+        Resolution::Declaration(found[0].id())
     }
 
     /// Every plain identifier pattern named `name`: its id, resolution and binding declaration.
-    fn ident_patterns(design: &Design, name: &str) -> Vec<(PatId, Resolution, piperine_lang::pom::DeclId)> {
-        (0..design.pat_count())
+    fn ident_patterns(design: &Design, name: &str) -> Vec<(PatternId, Resolution, piperine_lang::pom::DeclarationId)> {
+        (0..design.pattern_count())
             .filter_map(|i| {
-                let id = PatId(i as u32);
-                match design.pat(id).kind() {
-                    PatKind::Ident { name: n, res, binding, .. } if n.text == name => Some((id, *res, *binding)),
+                let id = PatternId(i as u32);
+                match design.pattern(id).kind() {
+                    BodyPatternKind::Identifier { name: n, resolution: res, binding, .. } if n.text == name => Some((id, *res, *binding)),
                     _ => None,
                 }
             })
             .collect()
     }
 
-    fn is_binding(design: &Design, binding: piperine_lang::pom::DeclId) -> bool {
-        design.decl(binding).as_binding().expect("a Binding declaration").is_binding()
+    fn is_binding(design: &Design, binding: piperine_lang::pom::DeclarationId) -> bool {
+        design.declaration(binding).as_binding().expect("a Binding declaration").is_binding()
     }
 
     /// The function named `name`, in any crate of the design.
     fn function<'d>(design: &'d Design, name: &str) -> piperine_lang::pom::Function<'d> {
-        let all = design.crates().into_iter().flat_map(|c| c.decls()).filter_map(|d| d.as_function());
+        let all = design.crates().into_iter().flat_map(|c| c.declarations()).filter_map(|d| d.as_function());
         all.into_iter().find(|f| f.name() == Some(name)).unwrap_or_else(|| panic!("a function `{name}`"))
     }
 }
@@ -175,7 +175,7 @@ fn a_model_item_named_like_a_core_primitive_of_std_shadows_it() {
     let src = "fn ddt(x: f64) -> f64 { x }\nmodule temperature() {}\nmod inner { struct bound_step {} }\nfn idt() {}\nfn f64x() {}\nstruct u8 {}\nfn user() -> f64 { ddt(1.0) }\n";
     let design = PomSource::with_core(src);
     assert!(PreludeDesign::with_code(&design, "E0457").is_empty(), "{:?}", design.diagnostics());
-    let Resolution::Decl(called) = NameResolutions::one(&design, "ddt")[0] else { panic!("`ddt` resolves to a declaration") };
+    let Resolution::Declaration(called) = NameResolutions::one(&design, "ddt")[0] else { panic!("`ddt` resolves to a declaration") };
     assert_eq!(design.language_items().item(called), None, "the model's own `ddt`, not the one of `std::core`");
 }
 
@@ -188,7 +188,7 @@ fn continuation_variables_are_core_functions() {
     let design = PomSource::with_core("fn g() -> f64 { gmin() * source_scale() }");
     assert!(PreludeDesign::with_code(&design, "E0161").is_empty(), "{:?}", design.diagnostics());
     for (name, item) in [("gmin", LanguageItem::Gmin), ("source_scale", LanguageItem::SourceScale)] {
-        let Resolution::Decl(declaration) = NameResolutions::one(&design, name)[0] else { panic!("`{name}` resolves to its declaration") };
+        let Resolution::Declaration(declaration) = NameResolutions::one(&design, name)[0] else { panic!("`{name}` resolves to its declaration") };
         assert_eq!(design.language_items().item(declaration), Some(item), "{name}");
         assert_eq!(design.core_function_class(declaration), Some(CoreFunctionClass::Solve), "{name} reads the solve");
     }
@@ -243,7 +243,7 @@ use a::deep::g;
 ";
     let design = PomSource::build(src);
     assert!(PreludeDesign::with_code(&design, "E0161").is_empty(), "{:?}", design.diagnostics());
-    let root = Resolution::Decl(design.root().id());
+    let root = Resolution::Declaration(design.root().id());
     let ns_a = NameResolutions::decl(&design, "a");
     // Simple, with `super`: every segment resolves to what it names.
     assert_eq!(NameResolutions::one(&design, "super::a::f"), [root, ns_a, NameResolutions::decl(&design, "a::f")]);
@@ -268,20 +268,20 @@ fn prelude_source_items_are_visible_everywhere() {
     let src = "use Mode::A;\nmod m { use Shared; mod deep { fn f(x: Shared) -> u32 { let y: Mode = Mode::B; LIMIT } } }\nuse Hidden;\n";
     let design = StdLibraryBuilder::std_lib(Design::builder(), prelude).source("top.msl", src).build();
     // From the root and from a nested namespace, without any `use` of the prelude.
-    let mode = Resolution::Decl(
-        (0..design.decl_count()).map(|i| piperine_lang::pom::DeclId(i as u32)).find(|d| design.decl_data(*d).name.as_ref().is_some_and(|n| n.text == "Mode")).unwrap(),
+    let mode = Resolution::Declaration(
+        (0..design.declaration_count()).map(|i| piperine_lang::pom::DeclarationId(i as u32)).find(|d| design.declaration_data(*d).name.as_ref().is_some_and(|n| n.text == "Mode")).unwrap(),
     );
     let a = NameResolutions::one(&design, "Mode::A");
     assert_eq!(a[0], mode);
-    assert!(matches!(a[1], Resolution::Decl(_)));
+    assert!(matches!(a[1], Resolution::Declaration(_)));
     // Names read in a signature, a type and a body of a nested namespace, with no `use`.
-    let shared = Resolution::Decl((0..design.decl_count()).map(|i| piperine_lang::pom::DeclId(i as u32)).find(|d| design.decl_data(*d).name.as_ref().is_some_and(|n| n.text == "Shared")).unwrap());
+    let shared = Resolution::Declaration((0..design.declaration_count()).map(|i| piperine_lang::pom::DeclarationId(i as u32)).find(|d| design.declaration_data(*d).name.as_ref().is_some_and(|n| n.text == "Shared")).unwrap());
     assert_eq!(NameResolutions::resolutions(&design, "Shared"), [[shared], [shared]], "the `use` in `m` and the parameter type in `deep`");
     let limit = &NameResolutions::resolutions(&design, "LIMIT")[0];
     assert_eq!(limit.len(), 1);
-    let Resolution::Decl(limit) = limit[0] else { panic!("LIMIT resolves") };
-    assert_eq!(design.decl_data(limit).kind.label(), "Const");
-    assert_eq!(design.decl_data(limit).file, design.files().iter().find(|f| f.name() == "prelude.msl").unwrap().id(), "the prelude's const, not a guess");
+    let Resolution::Declaration(limit) = limit[0] else { panic!("LIMIT resolves") };
+    assert_eq!(design.declaration_data(limit).kind.label(), "Const");
+    assert_eq!(design.declaration_data(limit).file, design.files().iter().find(|f| f.name() == "prelude.msl").unwrap().id(), "the prelude's const, not a guess");
     assert_eq!(NameResolutions::resolutions(&design, "Mode"), [[mode]], "the type annotation");
     assert_eq!(NameResolutions::resolutions(&design, "Mode::B")[0][0], mode);
     // Only the `pub` items are visible: `Hidden` is not found.
@@ -295,11 +295,11 @@ fn prelude_source_items_are_visible_everywhere() {
     let root_file = design.root().file().id();
     assert!(design.diagnostics().iter().all(|d| d.file != root_file), "{:?}", design.diagnostics());
     for r in NameResolutions::resolutions(&design, "Electrical") {
-        let Resolution::Decl(electrical) = r[0] else { panic!("Electrical resolves") };
-        assert!(design.decl_data(electrical).file != design.root().file().id());
+        let Resolution::Declaration(electrical) = r[0] else { panic!("Electrical resolves") };
+        assert!(design.declaration_data(electrical).file != design.root().file().id());
     }
     assert!(design.root().file().id() == piperine_lang::pom::FileId(0));
-    assert!(design.files().last().unwrap().krate().is_std());
+    assert!(design.files().last().unwrap().crate_name().is_std());
 }
 
 #[test]
@@ -343,7 +343,7 @@ mod c { use super::dup as x; use super::only as y; }
     let design = PomSource::build(src);
     assert!(PreludeDesign::with_code(&design, "E0161").is_empty(), "{:?}", design.diagnostics());
     // The local `dup` is found, not the glob's; the glob still supplies what is not local.
-    let root = Resolution::Decl(design.root().id());
+    let root = Resolution::Declaration(design.root().id());
     assert_eq!(NameResolutions::one(&design, "super::dup"), [root, NameResolutions::decl(&design, "dup")]);
     assert_eq!(NameResolutions::one(&design, "super::only"), [root, NameResolutions::decl(&design, "a::only")]);
 }
@@ -375,12 +375,12 @@ struct Holder<U: Tr = Pair> { u: U, e: Mode }
     assert_eq!(NameResolutions::resolutions(&design, "Sub").len(), 2);
     assert!(NameResolutions::resolutions(&design, "Sub").iter().all(|r| r[0] == NameResolutions::decl(&design, "Sub")));
     // A generic parameter resolves to its parameter declaration, not to an item.
-    let n = design.module("M").unwrap().decl().children().into_iter().find(|c| c.name() == Some("N")).unwrap();
-    assert_eq!(NameResolutions::resolutions(&design, "N"), [[Resolution::Decl(n.id())]]);
+    let n = design.module("M").unwrap().declaration().children().into_iter().find(|c| c.name() == Some("N")).unwrap();
+    assert_eq!(NameResolutions::resolutions(&design, "N"), [[Resolution::Declaration(n.id())]]);
     let t = design.find("f").unwrap().children().into_iter().find(|c| c.name() == Some("T")).unwrap();
-    assert_eq!(NameResolutions::resolutions(&design, "T"), [[Resolution::Decl(t.id())]]);
+    assert_eq!(NameResolutions::resolutions(&design, "T"), [[Resolution::Declaration(t.id())]]);
     let u = design.find("Holder").unwrap().children().into_iter().find(|c| c.name() == Some("U")).unwrap();
-    assert_eq!(NameResolutions::resolutions(&design, "U"), [[Resolution::Decl(u.id())]]);
+    assert_eq!(NameResolutions::resolutions(&design, "U"), [[Resolution::Declaration(u.id())]]);
     // Outside the declaration its generics are not names.
     let outside = PomSource::build("fn g<T>(x: T) {}\nfn h(y: T) {}");
     let errors = PreludeDesign::with_code(&outside, "E0161");
@@ -407,10 +407,10 @@ fn builtin_names_resolve_to_table_entries() {
     let exprs = PomSource::with_core("fn g() -> f64 { ddt(temperature()) }");
     assert!(PreludeDesign::with_code(&exprs, "E0161").is_empty(), "{:?}", exprs.diagnostics());
     // a core module is declared in `std::core::structure` (T107): the name resolves to its declaration
-    let Resolution::Decl(ddt) = NameResolutions::one(&exprs, "ddt")[0] else { panic!("`ddt` resolves to its declaration") };
+    let Resolution::Declaration(ddt) = NameResolutions::one(&exprs, "ddt")[0] else { panic!("`ddt` resolves to its declaration") };
     assert_eq!(exprs.language_items().item(ddt), Some(LanguageItem::Ddt));
     // a core function is declared in `std::core`: the name resolves to its declaration through the prelude
-    let Resolution::Decl(temperature) = NameResolutions::one(&exprs, "temperature")[0] else { panic!("`temperature` resolves to its declaration") };
+    let Resolution::Declaration(temperature) = NameResolutions::one(&exprs, "temperature")[0] else { panic!("`temperature` resolves to its declaration") };
     assert_eq!(exprs.language_items().item(temperature), Some(LanguageItem::Temperature));
     let shadow = PomSource::build("struct Option {}\nmod m { pub struct f64 {} }\nuse m::f64;\nfn g(a: Option, b: f64) {}");
     assert!(PreludeDesign::with_code(&shadow, "E0161").is_empty(), "{:?}", shadow.diagnostics());
@@ -450,7 +450,7 @@ fn shadowed_local_resolves_to_previous_binding() {
     let bindings: Vec<_> = design.find("f").unwrap().children().into_iter().filter(|c| c.name() == Some("x")).map(|c| c.id()).collect();
     assert_eq!(bindings.len(), 2);
     // In source order: the right-hand `x` is the first local, the tail `x` the second.
-    assert_eq!(NameResolutions::resolutions(&design, "x"), [[Resolution::Decl(bindings[0])], [Resolution::Decl(bindings[1])]]);
+    assert_eq!(NameResolutions::resolutions(&design, "x"), [[Resolution::Declaration(bindings[0])], [Resolution::Declaration(bindings[1])]]);
 }
 
 #[test]
@@ -479,7 +479,7 @@ fn f(p: u32, opt: Option<u32>) -> u32 {
     assert!(NameResolutions::resolutions(&design, "opt").iter().all(|r| r[0] == NameResolutions::local(&design, "f", "opt")));
     // `Some(a)` names the variant `std/option.msl` declares (T111, S6).
     let some = design.language_items().declaration(LanguageItem::OptionSome).expect("`Some` is declared");
-    assert!(NameResolutions::resolutions(&design, "Some").iter().all(|r| r[0] == Resolution::Decl(some)));
+    assert!(NameResolutions::resolutions(&design, "Some").iter().all(|r| r[0] == Resolution::Declaration(some)));
     // Items of a function body are names of that body; an inner item sees no local of the outer one.
     let nested = PomSource::build("fn outer() { let x = 1; fn inner() -> u32 { x } inner(); helper(); fn helper() {} }");
     let errors = PreludeDesign::with_code(&nested, "E0161");
@@ -542,11 +542,11 @@ analog<G> for M<G> {
     assert!(PreludeDesign::with_code(&design, "E0161").is_empty(), "{:?}", design.diagnostics());
     let m = design.module("M").unwrap();
     let child = |name: &str| {
-        let found = m.decl().children().into_iter().find(|c| c.name() == Some(name)).or_else(|| {
-            let generation = m.decl().children().into_iter().find(|c| c.kind().label() == "Generation")?;
+        let found = m.declaration().children().into_iter().find(|c| c.name() == Some(name)).or_else(|| {
+            let generation = m.declaration().children().into_iter().find(|c| c.kind().label() == "Generation")?;
             generation.children().into_iter().find(|c| c.name() == Some(name))
         });
-        Resolution::Decl(found.unwrap_or_else(|| panic!("member `{name}`")).id())
+        Resolution::Declaration(found.unwrap_or_else(|| panic!("member `{name}`")).id())
     };
     // The block reads a port, a param, a signal, a body `let`, a signal in a generation and a generic.
     for (read, declared) in [("pin", "pin"), ("rp", "rp"), ("sg", "sg"), ("gs", "gs")] {
@@ -555,15 +555,15 @@ analog<G> for M<G> {
     // `G` is written twice: in the target `M<G>` and in the body.
     assert_eq!(NameResolutions::resolutions(&design, "G"), [[child("G")], [child("G")]]);
     assert_eq!(NameResolutions::resolutions(&design, "lt").len(), 1);
-    let Resolution::Decl(lt) = NameResolutions::resolutions(&design, "lt")[0][0] else { panic!("`lt` resolves") };
-    assert_eq!(design.decl_data(lt).kind.label(), "Binding");
+    let Resolution::Declaration(lt) = NameResolutions::resolutions(&design, "lt")[0][0] else { panic!("`lt` resolves") };
+    assert_eq!(design.declaration_data(lt).kind.label(), "Binding");
     // The `G` of `analog<G> for M<G>` is the module's generic by position.
     let g = child("G");
     let target = design.root().children().into_iter().find_map(|c| c.as_behavior()).unwrap().target();
-    let piperine_lang::pom::GenericArgsNode::Angle { args, .. } = target.segments()[0].args.as_ref().unwrap() else { panic!("angle args") };
-    let piperine_lang::pom::GenericArgNode::Type(arg) = &args[0] else { panic!("a type argument") };
-    let piperine_lang::pom::TypeKind::Path(arg_path) = &design.ty(*arg).kind() else { panic!("a path") };
-    assert_eq!(design.path(*arg_path).segments()[0].res, g);
+    let piperine_lang::pom::GenericArgumentsNode::Angle { arguments: args, .. } = target.segments()[0].arguments.as_ref().unwrap() else { panic!("angle args") };
+    let piperine_lang::pom::GenericArgumentNode::Type(arg) = &args[0] else { panic!("a type argument") };
+    let piperine_lang::pom::TypeKind::Path(arg_path) = &design.value_type(*arg).kind() else { panic!("a path") };
+    assert_eq!(design.path(*arg_path).segments()[0].resolution, g);
     // Names of one module are no names of another.
     let other = PomSource::build("module A() { signal a: f64; }\nmodule B() { signal b: f64; }\nanalog for B { a; }");
     let errors = PreludeDesign::with_code(&other, "E0161");
@@ -588,13 +588,13 @@ module M(pin: f64) {
     let design = PomSource::build(src);
     assert!(PreludeDesign::with_code(&design, "E0161").is_empty(), "{:?}", design.diagnostics());
     let m = design.module("M").unwrap();
-    let named = |name: &str| m.decl().children().into_iter().find(|c| c.name() == Some(name)).map(|c| Resolution::Decl(c.id())).unwrap();
+    let named = |name: &str| m.declaration().children().into_iter().find(|c| c.name() == Some(name)).map(|c| Resolution::Declaration(c.id())).unwrap();
     // Read before the declaration: the parameter, the signal and the let binding.
     assert_eq!(NameResolutions::resolutions(&design, "late"), [[named("late")]]);
     assert_eq!(NameResolutions::resolutions(&design, "later_sig"), [[named("later_sig")]]);
     assert_eq!(NameResolutions::resolutions(&design, "tail"), [[named("tail")]]);
-    let let_b = design.decl_data(m.decl().children().into_iter().find(|c| c.kind().label() == "Let" && c.children().iter().any(|x| x.name() == Some("b"))).unwrap().id()).children[0];
-    assert_eq!(NameResolutions::resolutions(&design, "b"), [[Resolution::Decl(let_b)]]);
+    let let_b = design.declaration_data(m.declaration().children().into_iter().find(|c| c.kind().label() == "Let" && c.children().iter().any(|x| x.name() == Some("b"))).unwrap().id()).children[0];
+    assert_eq!(NameResolutions::resolutions(&design, "b"), [[Resolution::Declaration(let_b)]]);
     assert_eq!(NameResolutions::resolutions(&design, "pin"), [[named("pin")]]);
     // A generation's loop variable is a name of the generation only.
     let loopvar = PomSource::build("module L() { for k in 0..2 { signal g: f64 = k; } early: f64 = k; }");
@@ -618,16 +618,16 @@ fn f() -> u32 { Mode::B(1); S::K + S::make() + S::X + Tr::run() }
     assert!(PreludeDesign::with_code(&design, "E0161").is_empty(), "{:?}", design.diagnostics());
     let inner = |outer: &str, name: &str| -> Resolution {
         let owner = design.find(outer).unwrap_or_else(|| panic!("`{outer}`"));
-        let impls: Vec<_> = (0..design.decl_count())
-            .map(|i| piperine_lang::pom::DeclId(i as u32))
-            .filter(|d| design.decl_data(*d).kind.label() == "Impl" || *d == owner.id())
+        let impls: Vec<_> = (0..design.declaration_count())
+            .map(|i| piperine_lang::pom::DeclarationId(i as u32))
+            .filter(|d| design.declaration_data(*d).kind.label() == "Impl" || *d == owner.id())
             .collect();
-        let found = impls.iter().flat_map(|i| design.decl_data(*i).children.clone()).find(|c| design.decl_data(*c).name.as_ref().is_some_and(|n| n.text == name) && !matches!(design.decl_data(*c).kind.label(), "Binding"));
-        Resolution::Decl(found.unwrap_or_else(|| panic!("`{name}` in an impl of `{outer}`")))
+        let found = impls.iter().flat_map(|i| design.declaration_data(*i).children.clone()).find(|c| design.declaration_data(*c).name.as_ref().is_some_and(|n| n.text == name) && !matches!(design.declaration_data(*c).kind.label(), "Binding"));
+        Resolution::Declaration(found.unwrap_or_else(|| panic!("`{name}` in an impl of `{outer}`")))
     };
     // A variant of an enum, with the enum as the first segment.
     let mode = NameResolutions::decl(&design, "Mode");
-    let variant = |n: &str| Resolution::Decl(design.decl_data(design.find("Mode").unwrap().id()).children.iter().copied().find(|c| design.decl_data(*c).name.as_ref().is_some_and(|x| x.text == n)).unwrap());
+    let variant = |n: &str| Resolution::Declaration(design.declaration_data(design.find("Mode").unwrap().id()).children.iter().copied().find(|c| design.declaration_data(*c).name.as_ref().is_some_and(|x| x.text == n)).unwrap());
     assert_eq!(NameResolutions::resolutions(&design, "Mode::A"), [[mode, variant("A")]]);
     assert_eq!(NameResolutions::resolutions(&design, "Mode::B"), [[mode, variant("B")]]);
     // An associated const or fn of an impl of the type, inherent or of a trait.
@@ -642,7 +642,7 @@ fn f() -> u32 { Mode::B(1); S::K + S::make() + S::X + Tr::run() }
     // `Trait::item` names the trait's own item.
     let tr = design.find("Tr").unwrap();
     let trait_run = tr.children().into_iter().find(|c| c.name() == Some("run")).unwrap();
-    assert_eq!(NameResolutions::resolutions(&design, "Tr::run"), [[NameResolutions::decl(&design, "Tr"), Resolution::Decl(trait_run.id())]]);
+    assert_eq!(NameResolutions::resolutions(&design, "Tr::run"), [[NameResolutions::decl(&design, "Tr"), Resolution::Declaration(trait_run.id())]]);
     // An item the type does not have is one error at the whole path.
     let missing = PomSource::build("struct S {}\nenum E { A }\nfn f() { S::nope; E::B; }");
     let errors = PreludeDesign::with_code(&missing, "E0161");
@@ -687,8 +687,8 @@ fn h() { use a::nothing; }
     assert_eq!(NameResolutions::resolutions(&design, "a::x"), [[ns_a, x], [ns_a, x]]);
     assert_eq!(NameResolutions::one(&design, "Kay"), [NameResolutions::decl(&design, "a::K")]);
     assert_eq!(NameResolutions::one(&design, "g"), [NameResolutions::decl(&design, "a::deep::g")]);
-    let e = design.decl_data(design.find("a::E").unwrap().id()).children[0];
-    assert_eq!(NameResolutions::one(&design, "P"), [Resolution::Decl(e)]);
+    let e = design.declaration_data(design.find("a::E").unwrap().id()).children[0];
+    assert_eq!(NameResolutions::one(&design, "P"), [Resolution::Declaration(e)]);
     // The name does not leave the block that imports it.
     assert_eq!(NameResolutions::one(&design, "y"), [Resolution::Unresolved]);
     assert_eq!(NameResolutions::one(&design, "a::nothing"), [ns_a, Resolution::Unresolved]);
@@ -705,10 +705,10 @@ fn access_name_resolves_to_its_quantity() {
     let design = PomSource::build(src);
     assert!(design.diagnostics().iter().all(|d| d.diagnostic.code != "E0161" || PreludeDesign::primary_text(&design, d) != "v"), "{:?}", design.diagnostics());
     let nature = design.nature("Volt").unwrap();
-    let quantity = nature.quantities()[0].decl().id();
+    let quantity = nature.quantities()[0].declaration().id();
     let access: Vec<_> = (0..design.path_count()).map(|i| design.path(PathId(i as u32))).filter(|p| p.text() == "v").collect();
     assert!(!access.is_empty());
-    assert!(access.iter().all(|p| p.resolution() == Resolution::Decl(quantity)), "{access:?}");
+    assert!(access.iter().all(|p| p.resolution() == Resolution::Declaration(quantity)), "{access:?}");
 }
 
 #[test]
@@ -723,7 +723,7 @@ fn raw_identifier_names_drop_the_prefix() {
     let sig = m.signal("out").expect("the signal is named `out`");
     assert_eq!(sig.name(), Some("out"));
     let read = NameResolutions::one(&design, "out");
-    assert!(matches!(read[0], Resolution::Decl(d) if d == sig.decl().id()), "{read:?}");
+    assert!(matches!(read[0], Resolution::Declaration(d) if d == sig.declaration().id()), "{read:?}");
     let parsed = piperine_lang::msl::parser::SourceParser::parse(src).file;
     assert_eq!(design.files()[0].to_ast(), parsed);
     assert_eq!(format!("{:?}", design.files()[0].to_ast()), format!("{parsed:?}"));
@@ -778,7 +778,7 @@ fn m_and_dtemp_are_ordinary_names() {
     // module as anywhere else
     let declared = PomSource::build("module M(m: f64) { let a = m; }\n");
     assert!(declared.diagnostics().is_empty(), "{:?}", declared.diagnostics());
-    assert!(matches!(NameResolutions::one(&declared, "m")[0], Resolution::Decl(_)), "{:?}", NameResolutions::one(&declared, "m"));
+    assert!(matches!(NameResolutions::one(&declared, "m")[0], Resolution::Declaration(_)), "{:?}", NameResolutions::one(&declared, "m"));
     let design = PomSource::build("module N() { let b = dtemp; let c = m; }\n");
     let found = PreludeDesign::with_code(&design, "E0161");
     let at: Vec<&str> = found.iter().map(|d| PreludeDesign::primary_text(&design, d)).collect();
@@ -824,12 +824,12 @@ fn catalogue_traits_and_types_resolve() {
     assert!(derived.diagnostics().is_empty(), "{:?}", derived.diagnostics());
     for (item, want) in [("S", vec!["Default"]), ("U", vec!["PartialOrd", "Debug", "Hash", "PartialEq", "Repr"]), ("V", vec!["Mine"])] {
         let decl = derived.find(item).unwrap();
-        let attr = decl.attr("derive").unwrap();
-        let got: Vec<_> = attr.paths().iter().map(|p| (p.segments()[0].name.text.clone(), p.segments()[0].res)).collect();
+        let attr = decl.attribute("derive").unwrap();
+        let got: Vec<_> = attr.paths().iter().map(|p| (p.segments()[0].name.text.clone(), p.segments()[0].resolution)).collect();
         assert_eq!(got.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), want);
         for (name, res) in got {
             let wanted = if name == "Mine" { derived.find("Mine") } else { derived.std_crate().find(&format!("traits::{name}")) };
-            assert_eq!(res, Resolution::Decl(wanted.unwrap().id()), "{name}");
+            assert_eq!(res, Resolution::Declaration(wanted.unwrap().id()), "{name}");
         }
     }
     // Anything else is E0161 at the name: an unknown word, a type, a value.
@@ -853,11 +853,11 @@ fn catalogue_traits_and_types_resolve() {
     for t in &traits {
         let declared = design.std_crate().find(&format!("traits::{t}")).unwrap_or_else(|| panic!("`{t}` is declared in std"));
         let found = NameResolutions::resolutions(&design, t);
-        assert!(!found.is_empty() && found.iter().all(|segments| segments.as_slice() == [Resolution::Decl(declared.id())]), "trait `{t}`: {found:?}");
+        assert!(!found.is_empty() && found.iter().all(|segments| segments.as_slice() == [Resolution::Declaration(declared.id())]), "trait `{t}`: {found:?}");
     }
     // `Option` is the enum of `std/option.msl` (T111, S6); the other types of H.9 are built-in
     let option = design.std_crate().find("option::Option").expect("`Option` is declared").id();
-    assert!(NameResolutions::resolutions(&design, "Option").iter().all(|segments| segments.as_slice() == [Resolution::Decl(option)]));
+    assert!(NameResolutions::resolutions(&design, "Option").iter().all(|segments| segments.as_slice() == [Resolution::Declaration(option)]));
     for t in types.iter().filter(|t| t.as_str() != "Option") {
         let kinds = BuiltinCatalogue::builtin_kinds(&design, t);
         assert!(!kinds.is_empty() && kinds.iter().all(|k| *k == Some(BuiltinKind::Type)), "type `{t}`: {kinds:?}");
@@ -945,9 +945,9 @@ fn repr_members_resolve_through_a_bound() {
     let design = PomSource::with_traits(src);
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     // each member is the item of `std`'s `Repr`, read through the bound
-    let item = |path: &str| Resolution::Decl(design.std_crate().find(path).unwrap_or_else(|| panic!("`{path}` in std")).id());
+    let item = |path: &str| Resolution::Declaration(design.std_crate().find(path).unwrap_or_else(|| panic!("`{path}` in std")).id());
     let res = NameResolutions::one(&design, "B::decode");
-    assert!(matches!(res[0], Resolution::Decl(_)), "B::decode: {res:?}");
+    assert!(matches!(res[0], Resolution::Declaration(_)), "B::decode: {res:?}");
     assert_eq!(res[1], item("traits::Repr::decode"));
     for width in NameResolutions::resolutions(&design, "A::WIDTH").into_iter().chain(NameResolutions::resolutions(&design, "B::WIDTH")) {
         assert_eq!(width[1], item("traits::Repr::WIDTH"), "{width:?}");
@@ -979,7 +979,7 @@ fn member_through_a_builtin_bound_is_deferred() {
         assert_eq!(res[1], Resolution::Deferred(DeferReason::BuiltinTraitMember));
     }
     // A member `Repr` has still resolves, beside another library bound.
-    assert_eq!(NameResolutions::one(&design, "T::WIDTH")[1], Resolution::Decl(design.std_crate().find("traits::Repr::WIDTH").unwrap().id()));
+    assert_eq!(NameResolutions::one(&design, "T::WIDTH")[1], Resolution::Declaration(design.std_crate().find("traits::Repr::WIDTH").unwrap().id()));
     // A user trait bound resolves to the trait's own item.
     assert_eq!(NameResolutions::one(&design, "T::run")[1], NameResolutions::decl(&design, "Tr::run"));
 }
@@ -1061,7 +1061,7 @@ fn one_name_in_two_tables_is_clean() {
 
 // ---- identifier patterns that name a constant (POL-06) -----------------------------------------
 
-use piperine_lang::pom::{PatId, PatKind, Reference};
+use piperine_lang::pom::{PatternId, BodyPatternKind, Reference};
 
 #[test]
 fn identifier_pattern_naming_none_is_a_path() {
@@ -1072,7 +1072,7 @@ fn identifier_pattern_naming_none_is_a_path() {
     assert_eq!(found.len(), 1);
     let (_, res, binding) = found[0];
     // `None` is the unit variant `std/option.msl` declares (T111, S6)
-    let none = Resolution::Decl(design.language_items().declaration(LanguageItem::OptionNone).expect("`None` is declared"));
+    let none = Resolution::Declaration(design.language_items().declaration(LanguageItem::OptionNone).expect("`None` is declared"));
     assert_eq!(res, none);
     assert!(!NameResolutions::is_binding(&design, binding));
     // The arm's scope holds no name `None`: the body's `None` is the variant too.
@@ -1102,15 +1102,15 @@ fn f(n: u32, e: E, u: U, a: Option<u32>) -> u32 {
         ("ZERO", NameResolutions::decl(&design, "ZERO")),
         ("A", NameResolutions::decl(&design, "E::A")),
         ("U", NameResolutions::decl(&design, "U")),
-        ("None", Resolution::Decl(design.language_items().declaration(LanguageItem::OptionNone).expect("`None` is declared"))),
+        ("None", Resolution::Declaration(design.language_items().declaration(LanguageItem::OptionNone).expect("`None` is declared"))),
     ] {
         let found = NameResolutions::ident_patterns(&design, name);
         assert_eq!(found.len(), 1, "{name}");
         let (id, res, binding) = found[0];
         assert_eq!(res, expected, "{name}");
         assert!(!NameResolutions::is_binding(&design, binding), "{name}");
-        if let Resolution::Decl(d) = res {
-            let referenced = design.decl(d).references().iter().any(|r| matches!(r, Reference::Pattern(p) if p.id() == id));
+        if let Resolution::Declaration(d) = res {
+            let referenced = design.declaration(d).references().iter().any(|r| matches!(r, Reference::Pattern(p) if p.id() == id));
             assert!(referenced, "{name} is listed in references()");
         }
     }
@@ -1142,7 +1142,7 @@ fn f(o: Option<u32>, e: E) -> u32 {
     for name in ["whole", "nothing", "local"] {
         let (_, _, binding) = *NameResolutions::ident_patterns(&design, name).last().unwrap();
         let uses = NameResolutions::resolutions(&design, name);
-        assert_eq!(uses.last().unwrap(), &[Resolution::Decl(binding)], "{name}");
+        assert_eq!(uses.last().unwrap(), &[Resolution::Declaration(binding)], "{name}");
     }
 }
 
@@ -1169,7 +1169,7 @@ fn f() { signal u: f64; let z = u; }
     let signals: Vec<_> = design.module("M").unwrap().signals().iter().map(|s| s.name().unwrap().to_string()).collect();
     assert_eq!(signals, ["ok"]);
     for name in ["s", "t", "u"] {
-        let kept = design.decls().into_iter().filter_map(|d| d.as_signal()).find(|s| s.name() == Some(name)).unwrap_or_else(|| panic!("signal `{name}` stays"));
+        let kept = design.declarations().into_iter().filter_map(|d| d.as_signal()).find(|s| s.name() == Some(name)).unwrap_or_else(|| panic!("signal `{name}` stays"));
         assert!(kept.module().is_none(), "{name}");
     }
 }
@@ -1253,17 +1253,17 @@ fn extern_c_fn_is_not_intrinsic() {
 #[test]
 fn a_call_to_an_intrinsic_resolves() {
     // STD-04 AC 6: the call is `CallClass::Function` and the callee is the std declaration.
-    use piperine_lang::pom::{CallClass, ExprId, ExprKind};
+    use piperine_lang::pom::{CallClass, BodyExpressionId, BodyExpressionKind};
     let design = StdLibraryBuilder::std_lib(Design::builder(), INTRINSIC).source("top.msl", "fn g(a: f64) -> f64 { pnjlim(a, a, a, a) }\n").build();
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
-    let call = (0..design.expr_count())
-        .map(|i| design.expr(ExprId(i as u32)))
-        .find(|e| !e.enclosing().file().krate().is_std() && matches!(e.kind(), ExprKind::Call { .. }))
+    let call = (0..design.expression_count())
+        .map(|i| design.expression(BodyExpressionId(i as u32)))
+        .find(|e| !e.enclosing().file().crate_name().is_std() && matches!(e.kind(), BodyExpressionKind::Call { .. }))
         .expect("the call");
-    let ExprKind::Call { class, callee, .. } = call.kind() else { unreachable!() };
+    let BodyExpressionKind::Call { class, callee, .. } = call.kind() else { unreachable!() };
     assert_eq!(*class, CallClass::Function);
-    let target = NameResolutions::function(&design, "pnjlim").decl().id();
-    assert_eq!(design.expr(*callee).resolution(), Resolution::Decl(target));
+    let target = NameResolutions::function(&design, "pnjlim").declaration().id();
+    assert_eq!(design.expression(*callee).resolution(), Resolution::Declaration(target));
 }
 
 #[test]
@@ -1274,7 +1274,7 @@ fn self_assoc_resolves_through_repr_supertrait() {
     let member = design.std_crate().find("traits::Repr::WIDTH").expect("`Repr::WIDTH` is declared in std").id();
     // the model's own path comes first; `Repr` itself writes `Self::WIDTH` twice in `std/traits.msl`
     let res = NameResolutions::resolutions(&design, "Self::WIDTH").remove(0);
-    assert_eq!(res, [NameResolutions::decl(&design, "Known"), Resolution::Decl(member)]);
+    assert_eq!(res, [NameResolutions::decl(&design, "Known"), Resolution::Declaration(member)]);
 }
 
 #[test]
@@ -1348,7 +1348,7 @@ fn a_local_item_named_like_a_prelude_trait_keeps_its_methods() {
     for item in ["struct Known { x: f64 }", "module Known() {}"] {
         let design = StdLibraryBuilder::std_lib(Design::builder(), std).source("top.msl", &format!("nature Lvl {{ value: f64 }}\n{item}\nmodule M(p: Lvl) {{ let a = p.known(); let b = p.known_or(true); let c = p.is_known(); }}\n")).build();
         for call in ["p.known()", "p.known_or(true)", "p.is_known()"] {
-            let want = Resolution::Decl(design.std_crate().find(&format!("prelude::Known::{}", &call[2..call.find('(').unwrap()])).expect("std declares it").id());
+            let want = Resolution::Declaration(design.std_crate().find(&format!("prelude::Known::{}", &call[2..call.find('(').unwrap()])).expect("std declares it").id());
             assert_eq!(PreludeDesign::member_resolution(&design, call), want, "{item}: {call}");
         }
     }
@@ -1432,10 +1432,10 @@ fn k_b_resolves_to_std_constants() {
     let all = NameResolutions::resolutions(&design, "K_B");
     assert!(!all.is_empty(), "`K_B` is written");
     for r in all {
-        let Resolution::Decl(id) = r[0] else { panic!("K_B resolves to a declaration") };
-        let item = design.decl(id);
+        let Resolution::Declaration(id) = r[0] else { panic!("K_B resolves to a declaration") };
+        let item = design.declaration(id);
         assert_eq!(item.qualified_name(), "constants::K_B");
-        assert!(item.krate().is_std());
+        assert!(item.crate_name().is_std());
     }
 }
 
@@ -1448,7 +1448,7 @@ fn a_model_constant_hides_the_prelude_constant() {
     assert!(PreludeDesign::with_code(&design, "E0457").is_empty(), "{:?}", design.diagnostics());
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     let in_root = |res: Resolution| match res {
-        Resolution::Decl(id) => design.files()[design.decl_data(id).file.index()].text() == src,
+        Resolution::Declaration(id) => design.files()[design.declaration_data(id).file.index()].text() == src,
         _ => false,
     };
     // The std declares its own `Q`/`PI` paths too: the root's use is the one resolving into the root.
@@ -1477,22 +1477,22 @@ fn a_body_let_gives_its_module_only_the_names_of_its_own_pattern() {
     let errors = PreludeDesign::with_code(&design, "E0161");
     let names: Vec<&str> = errors.iter().map(|d| PreludeDesign::primary_text(&design, d)).collect();
     assert_eq!(names, ["v", "w"], "{:?}", design.diagnostics());
-    let module = design.module("M").expect("M").decl();
+    let module = design.module("M").expect("M").declaration();
     let bindings: Vec<&str> = module.children().into_iter().flat_map(|l| l.children()).filter_map(|b| b.name()).collect();
     for name in ["p", "q", "a", "b", "c", "d", "e"] {
         assert!(bindings.contains(&name), "`{name}` is a binding of the body: {bindings:?}");
         // `c` reads `p`, `q`, `a` and `b` as the module's own bindings
         if ["p", "q", "a", "b"].contains(&name) {
             let binding = module.children().into_iter().flat_map(|l| l.children()).find(|b| b.name() == Some(name)).expect(name).id();
-            assert_eq!(NameResolutions::one(&design, name), [Resolution::Decl(binding)], "`{name}` in `c`");
+            assert_eq!(NameResolutions::one(&design, name), [Resolution::Declaration(binding)], "`{name}` in `c`");
         }
     }
     // inside its arm, `v` and `w` resolve to the arm's own binding, not to a member
     for name in ["v", "w"] {
         let all = NameResolutions::resolutions(&design, name);
         assert_eq!(all.len(), 2, "`{name}` is read in its arm and in a later `let`");
-        let Resolution::Decl(binding) = all[0][0] else { panic!("`{name}` in its arm resolves: {:?}", all[0]) };
-        assert_eq!(design.decl(binding).name(), Some(name));
+        let Resolution::Declaration(binding) = all[0][0] else { panic!("`{name}` in its arm resolves: {:?}", all[0]) };
+        assert_eq!(design.declaration(binding).name(), Some(name));
         assert_eq!(all[1], [Resolution::Unresolved], "`{name}` in a later `let` is no member");
     }
 }

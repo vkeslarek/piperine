@@ -16,16 +16,16 @@ use piperine_ir::{TypeConstant, ExpressionId as LoweredExpr};
 use crate::elab::consts::{Bindings, ConstFault};
 use crate::elab::elaborator::Scope;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclId, DeclKind, ExprId, FieldInit, FileId, Resolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyFieldInitializer, FileId, Resolution};
 use crate::types::Substitution;
 
 /// A param of a placed module whose value does not fold to a constant: the expression it is read as.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::elab) enum DeferredParam {
     /// The value the placement gives, written in the caller: lowered in the frame of the caller.
-    Given(ExprId),
+    Given(BodyExpressionId),
     /// The default of the param, over a param before it that did not fold: lowered in the frame of the placed module.
-    Default(ExprId),
+    Default(BodyExpressionId),
 }
 
 /// What is wrong with the params a placement binds, in the order the fold met it.
@@ -43,9 +43,9 @@ pub(in crate::elab) enum ParamFault {
 #[derive(Debug, Clone, Default)]
 pub(in crate::elab) struct PlacementParams {
     /// The params that fold, each to its constant.
-    pub(in crate::elab) values: BTreeMap<DeclId, TypeConstant>,
+    pub(in crate::elab) values: BTreeMap<DeclarationId, TypeConstant>,
     /// The params that do not fold, each to the expression it is read as.
-    pub(in crate::elab) deferred: BTreeMap<DeclId, DeferredParam>,
+    pub(in crate::elab) deferred: BTreeMap<DeclarationId, DeferredParam>,
     /// What is wrong with the placement.
     pub(in crate::elab) faults: Vec<ParamFault>,
 }
@@ -54,7 +54,7 @@ pub(in crate::elab) struct PlacementParams {
 /// the caller its given values fold over.
 pub(in crate::elab) struct PlacementSite<'a> {
     /// The fields of the placement's param block.
-    pub(in crate::elab) fields: &'a [FieldInit],
+    pub(in crate::elab) fields: &'a [BodyFieldInitializer],
     /// The template the placement is written through, which fixes every param.
     pub(in crate::elab) template: Option<&'a crate::elab::structure::templates::TemplateValue>,
     /// The caller's constants: its params that fold, its loop variables.
@@ -65,8 +65,8 @@ pub(in crate::elab) struct PlacementSite<'a> {
 
 impl StructureLowering<'_, '_, '_> {
     /// The params a placement of `module` at `site` binds, reporting nothing (see the module documentation).
-    pub(in crate::elab) fn fold_placement_params(&mut self, module: DeclId, site: &PlacementSite) -> PlacementParams {
-        let params: Vec<DeclId> = self.state.design.decl_data(module).children.iter().copied().filter(|c| matches!(self.state.design.decl_data(*c).kind, DeclKind::Param(_))).collect();
+    pub(in crate::elab) fn fold_placement_params(&mut self, module: DeclarationId, site: &PlacementSite) -> PlacementParams {
+        let params: Vec<DeclarationId> = self.state.design.declaration_data(module).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Param(_))).collect();
         let mut bindings = Bindings::new();
         let mut folded = PlacementParams::default();
         let template_values = match site.template.map(|template| self.template_constants(template)).transpose() {
@@ -77,10 +77,10 @@ impl StructureLowering<'_, '_, '_> {
             }
         };
         for param in &params {
-            let data = self.state.design.decl_data(*param).clone();
-            let DeclKind::Param(declared) = &data.kind else { continue };
+            let data = self.state.design.declaration_data(*param).clone();
+            let DeclarationKind::Param(declared) = &data.kind else { continue };
             let fixed = template_values.iter().find(|(bound, _, _)| bound == param).map(|(_, value, _)| *value);
-            let given = site.fields.iter().find(|field| field.res == Resolution::Decl(*param)).map(|field| field.value).filter(|_| site.template.is_none());
+            let given = site.fields.iter().find(|field| field.resolution == Resolution::Declaration(*param)).map(|field| field.value).filter(|_| site.template.is_none());
             let name = data.name.as_ref().map_or("", |n| n.text.as_str()).to_string();
             let value = match given.or(declared.default) {
                 // a template folded the value already
@@ -109,8 +109,8 @@ impl StructureLowering<'_, '_, '_> {
             folded.values.insert(*param, value);
         }
         for param in &params {
-            let data = self.state.design.decl_data(*param).clone();
-            let DeclKind::Param(declared) = &data.kind else { continue };
+            let data = self.state.design.declaration_data(*param).clone();
+            let DeclarationKind::Param(declared) = &data.kind else { continue };
             let Some(condition) = declared.where_ else { continue };
             if let Ok(TypeConstant::Bool(false)) = self.state.consts.value(condition, &bindings) {
                 folded.faults.push(ParamFault::WhereFalse(data.name.as_ref().map_or("", |n| n.text.as_str()).to_string()));
@@ -121,7 +121,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The params of a placed module that must all fold (a hoisted frame's): each fault reported (`E0319`, `E0317`, the fold's own),
     /// at `span` of `file`. `None` after a diagnostic.
-    pub(in crate::elab) fn placement_params(&mut self, module: DeclId, site: &PlacementSite, file: FileId, span: Span) -> Option<BTreeMap<DeclId, TypeConstant>> {
+    pub(in crate::elab) fn placement_params(&mut self, module: DeclarationId, site: &PlacementSite, file: FileId, span: Span) -> Option<BTreeMap<DeclarationId, TypeConstant>> {
         let folded = self.fold_placement_params(module, site);
         for fault in &folded.faults {
             match fault {
@@ -135,7 +135,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The param `decl` of the frame `scope.frame` that its placement left to be read in place (`DeferredParam`): the given value
     /// lowered in the caller's frame, the default in the frame itself. `None` for a param the frame does not defer.
-    pub(in crate::elab) fn lower_deferred_param(&mut self, scope: &mut Scope, decl: DeclId) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn lower_deferred_param(&mut self, scope: &mut Scope, decl: DeclarationId) -> Option<LoweredExpr> {
         match self.state.structure.frames.get(scope.values.frame)?.deferred_params.get(&decl).copied()? {
             DeferredParam::Given(expr) => self.in_caller(scope, |this, scope| this.values().lower_expr(scope, expr)),
             DeferredParam::Default(expr) => self.values().lower_expr(scope, expr),

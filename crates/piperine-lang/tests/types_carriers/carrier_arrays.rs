@@ -4,7 +4,7 @@
 //! test states the rule it proves; every source is a design of `Top` over the embedded standard library.
 
 
-use piperine_lang::pom::{DeclKind, Reflect};
+use piperine_lang::pom::{DeclarationKind, Reflect};
 use piperine_lang::types::{Length, Ty, Types};
 use piperine_lang_fixtures::checked::CheckedSource;
 
@@ -48,7 +48,7 @@ fn arrays_of_carriers_type_as_signals_and_ports() {
     let src = "module Top(in a: [Bit; 8], out b: [Bit<u8>; 2] = [0; 2]) { signal m: [Bit<u8>; 4] = [0; 4]; signal bl: [Electrical; 4]; signal g: [[Bit; 2]; 3] = [[false; 2]; 3]; }";
     let design = CheckedSource::standard_design_of(src);
     let types = Types::check(&design, "Top").unwrap_or_else(|d| panic!("{:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>()));
-    let signal = |name: &str| design.decls().into_iter().find(|d| d.name() == Some(name) && matches!(d.kind(), DeclKind::Signal(_) | DeclKind::Port(_))).unwrap_or_else(|| panic!("no `{name}`")).id();
+    let signal = |name: &str| design.declarations().into_iter().find(|d| d.name() == Some(name) && matches!(d.kind(), DeclarationKind::Signal(_) | DeclarationKind::Port(_))).unwrap_or_else(|| panic!("no `{name}`")).id();
     let named = |name: &str| types.carrier(signal(name)).map(|t| t.name(&design)).unwrap_or_default();
     assert_eq!(named("m"), "[Bit<u8>; 4]");
     assert_eq!(named("a"), "[Bit<bool>; 8]");
@@ -98,9 +98,9 @@ fn element_reads_history_and_probes_type_per_element() {
     let design = CheckedSource::standard_design_of(src);
     let types = Types::check(&design, "Top").expect("the module checks");
     let bindings: Vec<(String, String)> = design
-        .decls()
+        .declarations()
         .into_iter()
-        .filter(|d| matches!(d.kind(), DeclKind::Binding(_)))
+        .filter(|d| matches!(d.kind(), DeclarationKind::Binding(_)))
         .filter_map(|d| Some((d.name()?.to_string(), types.local(d.id())?.name(&design))))
         .collect();
     for (name, want) in [("a", "u8"), ("b", "u8"), ("w", "[u8; 4]"), ("p", "u8"), ("c", "bool")] {

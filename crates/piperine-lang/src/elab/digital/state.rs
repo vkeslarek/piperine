@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use super::carriers::Structure;
 use super::resolvers::ResolverBodies;
-use crate::pom::{DeclId, ExprId};
+use crate::pom::{DeclarationId, BodyExpressionId};
 
 /// What one run builds of the discrete side: the carriers, drives, events and reactions of the body being lowered, and
 /// the resolved nets of the placed tree.
@@ -42,15 +42,15 @@ pub(in crate::elab) enum BoundValue {
 #[derive(Default)]
 pub(in crate::elab) struct DigitalScope {
     /// The `&str` params of the functions inlined at a call (`records.rs`), bound to their text.
-    pub(in crate::elab) texts: BTreeMap<DeclId, String>,
+    pub(in crate::elab) texts: BTreeMap<DeclarationId, String>,
     /// The handle parameters of the functions inlined at a call (`handles.rs`), each bound to the caller's argument: the
     /// name of a port or a signal of the frame, or `gnd`; and the `let`s bound to a node, each to its initializer.
-    pub(in crate::elab) handles: BTreeMap<DeclId, ExprId>,
+    pub(in crate::elab) handles: BTreeMap<DeclarationId, BodyExpressionId>,
     /// The named variadics of the functions inlined at a call (§3.2.14), each bound to the fields the call gave it, a
     /// forwarded named variadic's included, in the order written.
-    pub(in crate::elab) records: BTreeMap<DeclId, Vec<BoundField>>,
+    pub(in crate::elab) records: BTreeMap<DeclarationId, Vec<BoundField>>,
     /// Code with no local of its own (a drive): a `match` reads its scrutinee again at each test.
     pub(in crate::elab) no_locals: bool,
     /// The generation `for`s the code being lowered sits in and the ordinal of the iteration in each (`generation.rs`).
-    pub(in crate::elab) ordinals: Vec<(DeclId, u32)>,
+    pub(in crate::elab) ordinals: Vec<(DeclarationId, u32)>,
 }

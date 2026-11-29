@@ -4,7 +4,7 @@
 //! derive holds for the arguments that implement it (H.8 rule 6).
 
 use crate::msl::Span;
-use crate::pom::{DeclId, DeclKind, ExprId, FileId};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, FileId};
 
 use crate::types::value::aggregate::FieldType;
 use super::GenericsSolver;
@@ -14,7 +14,7 @@ use crate::types::{GenericSignature, GenericValue, Nominal, Substitution, Ty};
 impl GenericsSolver<'_, '_> {
     /// The type of the generic declaration `decl` written over its own parameters (`Pair<T, U>`), which
     /// the field types of its layout mention; the type itself, plain, for a declaration that is not generic.
-    pub(in crate::types) fn open_type(&mut self, decl: DeclId) -> Ty {
+    pub(in crate::types) fn open_type(&mut self, decl: DeclarationId) -> Ty {
         let signature = GenericSignature::of(self.state.design, decl);
         let arguments = signature
             .parameters()
@@ -25,7 +25,7 @@ impl GenericsSolver<'_, '_> {
             })
             .collect();
         let nominal = Nominal { decl, arguments };
-        if matches!(self.state.design.decl_data(decl).kind, DeclKind::Enum(_)) { Ty::Enum(nominal) } else { Ty::Struct(nominal) }
+        if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Enum(_)) { Ty::Enum(nominal) } else { Ty::Struct(nominal) }
     }
 
     /// What the parameters of the type of `ty` are replaced by: its own arguments.
@@ -35,7 +35,7 @@ impl GenericsSolver<'_, '_> {
 
     /// The fields of `owner` (a struct, or a variant) as the instance `scrutinee` has them: the declared
     /// field types with the arguments of the type substituted.
-    pub(in crate::types) fn instance_layout(&mut self, owner: DeclId, scrutinee: &Ty) -> Option<Vec<FieldType>> {
+    pub(in crate::types) fn instance_layout(&mut self, owner: DeclarationId, scrutinee: &Ty) -> Option<Vec<FieldType>> {
         let layout = self.expressions().fields_of(owner)?;
         let (Ty::Struct(nominal) | Ty::Enum(nominal)) = scrutinee else { return Some(layout) };
         if nominal.arguments.is_empty() {
@@ -50,7 +50,7 @@ impl GenericsSolver<'_, '_> {
     /// `(field position, value)` of `values` gives what its type says about the arguments, the type the
     /// expression is expected to have (`call_expected`) the rest, a default fills a parameter left
     /// open, and a parameter nothing gives is `E0181`; each argument must satisfy its bounds (`E0187`).
-    pub(in crate::types) fn close_constructor(&mut self, expr: ExprId, open: Ty, layout: Vec<FieldType>, values: &[(usize, ExprId)], file: FileId, span: Span) -> Option<(Ty, Vec<FieldType>)> {
+    pub(in crate::types) fn close_constructor(&mut self, expr: BodyExpressionId, open: Ty, layout: Vec<FieldType>, values: &[(usize, BodyExpressionId)], file: FileId, span: Span) -> Option<(Ty, Vec<FieldType>)> {
         let (Ty::Struct(nominal) | Ty::Enum(nominal)) = &open else { return Some((open, layout)) };
         if nominal.arguments.is_empty() {
             return Some((open, layout));
@@ -70,7 +70,7 @@ impl GenericsSolver<'_, '_> {
         let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| substitution.get(parameter.decl).cloned()).collect();
         self.arguments_satisfy_bounds(&signature, &arguments, type_decl, file, span)?;
         let closed = Nominal { decl: type_decl, arguments };
-        let ty = if matches!(self.state.design.decl_data(type_decl).kind, DeclKind::Enum(_)) { Ty::Enum(closed) } else { Ty::Struct(closed) };
+        let ty = if matches!(self.state.design.declaration_data(type_decl).kind, DeclarationKind::Enum(_)) { Ty::Enum(closed) } else { Ty::Struct(closed) };
         let fields = layout.into_iter().map(|field| FieldType { ty: self.substitute(&substitution, &field.ty), ..field }).collect();
         Some((ty, fields))
     }

@@ -7,7 +7,7 @@ use super::{Bindings, CompositeKind, ConstEval, ConstFault, ConstTree};
 use crate::refusal::forms::ConstantForm;
 use crate::elab::functions::instances::ConcreteValue;
 use crate::elab::structure::templates::{TemplateValue, Templates};
-use crate::pom::{DeclId, DeclKind, ExprId, FieldInit, Resolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyFieldInitializer, Resolution};
 use crate::types::{ConstTerm, GenericValue};
 
 impl ConstEval<'_, '_> {
@@ -24,10 +24,10 @@ impl ConstEval<'_, '_> {
     /// A template literal `Name { params }` met in a `const`, a function's result or a param default (§8.4.1): the module
     /// it names and the value of each param its block binds, interned. The literal is a value of the elaboration, so every
     /// param value folds here; a template folded this way and one the placement folds are the same number.
-    pub(in crate::elab) fn template_literal(&mut self, expr: ExprId, module: DeclId, fields: &[FieldInit], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+    pub(in crate::elab) fn template_literal(&mut self, expr: BodyExpressionId, module: DeclarationId, fields: &[BodyFieldInitializer], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let mut folded = Vec::new();
         for field in fields {
-            let Resolution::Decl(param) = field.res else { continue };
+            let Resolution::Declaration(param) = field.resolution else { continue };
             let value = self.fold(field.value, bindings)?;
             let mut tree = self.export(value);
             // a bare `T` bound to an `Option<T>` param is `Some` of it (§3.2.3), as `Elaboration::fold_param_value` holds it
@@ -42,13 +42,13 @@ impl ConstEval<'_, '_> {
 
     /// The generic arguments the template `expr` names (§8.4.3), folded: the ones its head writes or its param values give, empty for
     /// a template of a module that is not generic.
-    pub(in crate::elab) fn template_arguments(&mut self, expr: ExprId, bindings: &Bindings) -> Result<Vec<ConcreteValue>, ConstFault> {
+    pub(in crate::elab) fn template_arguments(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<Vec<ConcreteValue>, ConstFault> {
         let Some(recorded) = self.types.instantiation(expr).cloned() else { return Ok(Vec::new()) };
         recorded.arguments.iter().map(|value| self.concrete_generic_value(expr, value, bindings)).collect()
     }
 
     /// The argument `value` of the template `expr` with the substitution of the instance being lowered applied and every const folded.
-    fn concrete_generic_value(&mut self, expr: ExprId, value: &GenericValue, bindings: &Bindings) -> Result<ConcreteValue, ConstFault> {
+    fn concrete_generic_value(&mut self, expr: BodyExpressionId, value: &GenericValue, bindings: &Bindings) -> Result<ConcreteValue, ConstFault> {
         match value {
             GenericValue::Type(ty) => Ok(ConcreteValue::Type(self.substitution.apply(ty))),
             GenericValue::Function(function) => Ok(ConcreteValue::Function(*function)),
@@ -70,13 +70,13 @@ impl ConstEval<'_, '_> {
 impl ConstEval<'_, '_> {
     /// The value the param `name` takes in the template `number` (§3.1.4, GN-23): what the template's block binds, else the
     /// default of the module's param, folded over the params of the template so far (a default may read an earlier param).
-    pub(in crate::elab) fn template_param(&mut self, expr: ExprId, number: TypeConstant, name: &str) -> Result<TypeConstant, ConstFault> {
+    pub(in crate::elab) fn template_param(&mut self, expr: BodyExpressionId, number: TypeConstant, name: &str) -> Result<TypeConstant, ConstFault> {
         let Some(template) = self.templates.get(number).cloned() else {
             return Err(ConstFault::refused(expr, ConstantForm::FieldReadOfValueThatIsNot));
         };
-        let Some(param) = self.design.decl_data(template.module).children.iter().copied().find(|child| {
-            let data = self.design.decl_data(*child);
-            matches!(data.kind, DeclKind::Param(_)) && data.name.as_ref().is_some_and(|own| own.text == name)
+        let Some(param) = self.design.declaration_data(template.module).children.iter().copied().find(|child| {
+            let data = self.design.declaration_data(*child);
+            matches!(data.kind, DeclarationKind::Param(_)) && data.name.as_ref().is_some_and(|own| own.text == name)
         }) else {
             return Err(ConstFault::refused_with(expr, ConstantForm::ParamTemplateModuleDoesNotHave, [name.to_string()]));
         };
@@ -97,12 +97,12 @@ impl ConstEval<'_, '_> {
                 }
             }
         }
-        let params: Vec<DeclId> = self.design.decl_data(template.module).children.iter().copied().filter(|child| matches!(self.design.decl_data(*child).kind, DeclKind::Param(_))).collect();
+        let params: Vec<DeclarationId> = self.design.declaration_data(template.module).children.iter().copied().filter(|child| matches!(self.design.declaration_data(*child).kind, DeclarationKind::Param(_))).collect();
         for param in params {
             if known.get(param).is_some() {
                 continue;
             }
-            if let DeclKind::Param(declared) = &self.design.decl_data(param).kind
+            if let DeclarationKind::Param(declared) = &self.design.declaration_data(param).kind
                 && let Some(default) = declared.default
             {
                 let value = self.fold(default, &known)?;

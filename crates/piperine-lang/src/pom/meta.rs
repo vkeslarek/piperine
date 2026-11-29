@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::body::Literal;
 use super::decl::Name;
-use super::ids::{ExprId, FileId, PathId};
+use super::ids::{BodyExpressionId, FileId, PathId};
 use crate::msl::Span;
 
 /// A doc comment: the text after the marker, or between the markers of a
@@ -25,30 +25,30 @@ pub struct Doc {
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Meta {
     pub docs: Vec<Doc>,
-    pub attrs: Vec<AttrNode>,
+    pub attributes: Vec<AttributeNode>,
 }
 
 /// `#[path]`, `#[path(args)]` or `#[path = expr]`. The path is stored as
 /// written and is not resolved.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct AttrNode {
+pub struct AttributeNode {
     pub path: PathId,
-    pub input: AttrInputNode,
+    pub input: AttributeInputNode,
     pub span: Span,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum AttrInputNode {
+pub enum AttributeInputNode {
     None,
     /// `#[doc = "text"]`
-    Eq(ExprId),
+    Eq(BodyExpressionId),
     /// `#[derive(Repr, Clone)]`, `#[link("x.osdi", model = "bsim4")]`
-    List(Vec<AttrArgNode>),
+    List(Vec<AttributeArgumentNode>),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum AttrArgNode {
+pub enum AttributeArgumentNode {
     Path(PathId),
-    Lit(Literal),
+    Literal(Literal),
     NameValue(Name, Literal),
 }
