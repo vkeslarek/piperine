@@ -52,12 +52,12 @@ impl ValueLowering<'_, '_, '_> {
         {
             let origin = self.expr_origin(expr);
             let Some(value) = self.lower_method_call(scope, expr, function, lhs, &[rhs], origin) else { return false };
-            out.push(self.stmt(Statement::Assign { place, op: None, value }));
+            out.push(self.stmt(Statement::Assign { place, operator: None, value }));
             return true;
         }
         let Some(value) = self.lower_expr(scope, rhs) else { return false };
         let op = op.map(Self::binary_op);
-        out.push(self.stmt(Statement::Assign { place, op, value }));
+        out.push(self.stmt(Statement::Assign { place, operator: op, value }));
         true
     }
 
@@ -102,7 +102,7 @@ impl ValueLowering<'_, '_, '_> {
         }
         let cond = self.lower_expr(scope, cond)?;
         let body = self.lower_loop_body(scope, body)?;
-        Some(self.emit(Expression::While { cond, body }, ValueType::Unit, origin))
+        Some(self.emit(Expression::While { condition: cond, body }, ValueType::Unit, origin))
     }
 
     /// The statements of a loop body, lowered with the frame of a loop whose value has type

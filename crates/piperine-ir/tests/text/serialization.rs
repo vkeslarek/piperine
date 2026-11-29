@@ -167,7 +167,7 @@ impl Leaves {
     fn collect(ir: &Ir, id: ExpressionId, out: &mut Vec<u64>) {
         match ir.expression(id) {
             Expression::Real(r) => out.push(r.bits()),
-            Expression::Binary { lhs, rhs, .. } => {
+            Expression::Binary { left: lhs, right: rhs, .. } => {
                 Leaves::collect(ir, *lhs, out);
                 Leaves::collect(ir, *rhs, out);
             }

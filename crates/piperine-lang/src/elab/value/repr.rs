@@ -110,9 +110,9 @@ impl ValueLowering<'_, '_, '_> {
         let levels = ValueType::Array(Box::new(ValueType::Bool), u64::from(width));
         let option = ValueType::Option(Box::new(own.clone()));
         let is_args = vec![self.emit(Expression::Local(0), levels.clone(), origin.clone())];
-        let is = self.emit(Expression::Call { function: presence, args: is_args }, ValueType::Bool, origin.clone());
+        let is = self.emit(Expression::Call { function: presence, arguments: is_args }, ValueType::Bool, origin.clone());
         let val_args = vec![self.emit(Expression::Local(0), levels.clone(), origin.clone())];
-        let value = self.emit(Expression::Call { function: payload, args: val_args }, own.clone(), origin.clone());
+        let value = self.emit(Expression::Call { function: payload, arguments: val_args }, own.clone(), origin.clone());
         let body = self.emit(Expression::OptionPack { is, value }, option.clone(), origin.clone());
         let levels_param = Local { name: "levels".into(), value_type: levels, mutable: false };
         let name = if arguments.is_empty() { self.impl_qualified_name(item) } else { Instance { item, arguments: arguments.to_vec() }.name(self) };

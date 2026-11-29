@@ -174,7 +174,7 @@ impl<'a> Netlist<'a> {
     /// is bound to the drive net of this instance's drive, and the others pin, when the body calls `others()`, to the
     /// others net of that drive, or to the value net when the instance holds no drive (§5.2.11). A net that records no
     /// resolution leaves both pins open.
-    fn resolved_ports(ir: &Ir, instance: piperine_ir::HandleInstance<'_>, c: usize) -> Vec<Port> {
+    fn resolved_ports(ir: &Ir, instance: piperine_ir::InstanceHandle<'_>, c: usize) -> Vec<Port> {
         let reads_others = instance.body().reads_others(c as u32);
         let resolution = instance.net(c).and_then(|net| net.resolution().map(|resolution| (net, resolution)));
         let Some((value, resolution)) = resolution else {
@@ -194,7 +194,7 @@ impl<'a> Netlist<'a> {
 
     /// The window of an array of carriers the parent of `instance` gives carrier `c` of it (an `in` or `out` port),
     /// `None` when it is given the whole net, or `c` is no port the parent binds.
-    fn window_of(instance: piperine_ir::HandleInstance<'_>, c: usize) -> Option<piperine_ir::CarrierWindow> {
+    fn window_of(instance: piperine_ir::InstanceHandle<'_>, c: usize) -> Option<piperine_ir::CarrierWindow> {
         let parent = instance.parent()?;
         let child = parent.children().position(|i| i.id() == instance.id())?;
         let body = instance.body();

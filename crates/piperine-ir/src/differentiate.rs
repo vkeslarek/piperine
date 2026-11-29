@@ -100,30 +100,30 @@ impl<'b> Differentiation<'b> {
                 Variable::Flow { branch: wanted } if wanted == branch => self.one(&origin),
                 _ => self.zero(&origin),
             }),
-            Expression::Limit { x, .. } => self.of(x),
+            Expression::Limit { unlimited: x, .. } => self.of(x),
             Expression::Local(local) => self.local(local, &origin),
-            Expression::Unary { op: UnaryOp::Neg, expression } => {
+            Expression::Unary { operator: UnaryOp::Neg, expression } => {
                 let inner = self.of(expression)?;
                 Ok(self.negate(inner, &origin))
             }
-            Expression::Unary { op: UnaryOp::Not, .. } => Ok(self.zero(&origin)),
-            Expression::Binary { op, lhs, rhs } => self.binary(op, lhs, rhs, expression, &origin),
-            Expression::If { cond, then, otherwise } => {
+            Expression::Unary { operator: UnaryOp::Not, .. } => Ok(self.zero(&origin)),
+            Expression::Binary { operator: op, left: lhs, right: rhs } => self.binary(op, lhs, rhs, expression, &origin),
+            Expression::If { condition: cond, then, otherwise } => {
                 let (then, otherwise) = (self.of(then)?, self.of(otherwise)?);
                 if self.is_zero(then) && self.is_zero(otherwise) {
                     return Ok(self.zero(&origin));
                 }
-                Ok(self.add_expression(Expression::If { cond, then, otherwise }, ValueType::F64, &origin))
+                Ok(self.add_expression(Expression::If { condition: cond, then, otherwise }, ValueType::F64, &origin))
             }
-            Expression::Math { f, args } => self.math(f, args[0], expression, &origin),
-            Expression::Method { method, receiver, args } => self.method(method, receiver, &args, expression, &origin),
+            Expression::Math { function: f, arguments: args } => self.math(f, args[0], expression, &origin),
+            Expression::Method { method, receiver, arguments: args } => self.method(method, receiver, &args, expression, &origin),
             Expression::Cast { expression: inner, .. } => {
                 // only a cast of an `f64` reaches here (the result is `f64`): an integer or a
                 // boolean source is a step function of the variable
                 let source = self.builder.expression_data(inner).map(|d| d.value_type.clone());
                 if source == Some(ValueType::F64) { self.of(inner) } else { Ok(self.zero(&origin)) }
             }
-            Expression::Call { function, args } => self.call(function, &args, &origin),
+            Expression::Call { function, arguments: args } => self.call(function, &args, &origin),
             Expression::Block { statements, value } => self.block(&statements, value, &origin),
             // a field of a struct or a tuple written out is the part it names: the derivative of that part
             Expression::Field { expression: base, index } => match self.builder.expression_data(base).map(|d| d.kind.clone()) {
@@ -206,9 +206,9 @@ impl<'b> Differentiation<'b> {
             // |x|' = x' for x >= 0, -x' below
             MathFn::Abs => {
                 let zero = self.zero(origin);
-                let cond = self.add_expression(Expression::Binary { op: BinaryOp::GreaterEqual, lhs: x, rhs: zero }, ValueType::Bool, origin);
+                let cond = self.add_expression(Expression::Binary { operator: BinaryOp::GreaterEqual, left: x, right: zero }, ValueType::Bool, origin);
                 let negative = self.negate(digital_expression_builder, origin);
-                self.add_expression(Expression::If { cond, then: digital_expression_builder, otherwise: negative }, ValueType::F64, origin)
+                self.add_expression(Expression::If { condition: cond, then: digital_expression_builder, otherwise: negative }, ValueType::F64, origin)
             }
         })
     }
@@ -299,15 +299,15 @@ impl<'b> Differentiation<'b> {
             ValueMethod::Powi => self.integer_power(receiver, args[0], digital_expression_builder, origin),
             ValueMethod::Min | ValueMethod::Max => {
                 let op = if method == ValueMethod::Min { BinaryOp::LessEqual } else { BinaryOp::GreaterEqual };
-                let cond = self.add_expression(Expression::Binary { op, lhs: receiver, rhs: args[0] }, ValueType::Bool, origin);
-                self.add_expression(Expression::If { cond, then: derivatives[0], otherwise: derivatives[1] }, ValueType::F64, origin)
+                let cond = self.add_expression(Expression::Binary { operator: op, left: receiver, right: args[0] }, ValueType::Bool, origin);
+                self.add_expression(Expression::If { condition: cond, then: derivatives[0], otherwise: derivatives[1] }, ValueType::F64, origin)
             }
             ValueMethod::Clamp => {
                 // clamp(x, lo, hi)': lo' below lo, hi' above hi, else x'
-                let below = self.add_expression(Expression::Binary { op: BinaryOp::LessThan, lhs: receiver, rhs: args[0] }, ValueType::Bool, origin);
-                let above = self.add_expression(Expression::Binary { op: BinaryOp::GreaterThan, lhs: receiver, rhs: args[1] }, ValueType::Bool, origin);
-                let upper = self.add_expression(Expression::If { cond: above, then: derivatives[2], otherwise: derivatives[0] }, ValueType::F64, origin);
-                self.add_expression(Expression::If { cond: below, then: derivatives[1], otherwise: upper }, ValueType::F64, origin)
+                let below = self.add_expression(Expression::Binary { operator: BinaryOp::LessThan, left: receiver, right: args[0] }, ValueType::Bool, origin);
+                let above = self.add_expression(Expression::Binary { operator: BinaryOp::GreaterThan, left: receiver, right: args[1] }, ValueType::Bool, origin);
+                let upper = self.add_expression(Expression::If { condition: above, then: derivatives[2], otherwise: derivatives[0] }, ValueType::F64, origin);
+                self.add_expression(Expression::If { condition: below, then: derivatives[1], otherwise: upper }, ValueType::F64, origin)
             }
             ValueMethod::RemEuclid => return Err(NotDifferentiable { form: "a euclidean remainder", origin: origin.clone() }),
             // the remaining methods hold integers or answer a `bool`: no `f64` result
@@ -345,7 +345,7 @@ impl<'b> Differentiation<'b> {
         }
         let exponent_type = self.builder.expression_data(exponent).map_or(ValueType::Integer(32), |d| d.value_type.clone());
         let one = self.add_expression(Expression::Integer(1), exponent_type.clone(), origin);
-        let lowered = self.add_expression(Expression::Binary { op: BinaryOp::Sub, lhs: exponent, rhs: one }, exponent_type, origin);
+        let lowered = self.add_expression(Expression::Binary { operator: BinaryOp::Sub, left: exponent, right: one }, exponent_type, origin);
         let reduced = self.method_of(ValueMethod::Powi, base, &[lowered], origin);
         let factor = self.add_expression(Expression::Cast { expression: exponent, to: ValueType::F64 }, ValueType::F64, origin);
         let scaled = self.product(factor, reduced, origin);
@@ -361,7 +361,7 @@ impl<'b> Differentiation<'b> {
                 continue;
             }
             let derived = self.derived_function(function, index as u32, origin)?;
-            let partial = self.add_expression(Expression::Call { function: derived, args: args.to_vec() }, ValueType::F64, origin);
+            let partial = self.add_expression(Expression::Call { function: derived, arguments: args.to_vec() }, ValueType::F64, origin);
             let term = self.product(partial, inner, origin);
             total = self.sum(total, term, origin);
         }
@@ -497,7 +497,7 @@ impl<'b> Differentiation<'b> {
         if self.is_zero(b) {
             return a;
         }
-        self.add_expression(Expression::Binary { op: BinaryOp::Add, lhs: a, rhs: b }, ValueType::F64, origin)
+        self.add_expression(Expression::Binary { operator: BinaryOp::Add, left: a, right: b }, ValueType::F64, origin)
     }
 
     fn difference(&mut self, a: ExpressionId, b: ExpressionId, origin: &IrOrigin) -> ExpressionId {
@@ -507,7 +507,7 @@ impl<'b> Differentiation<'b> {
         if self.is_zero(a) {
             return self.negate(b, origin);
         }
-        self.add_expression(Expression::Binary { op: BinaryOp::Sub, lhs: a, rhs: b }, ValueType::F64, origin)
+        self.add_expression(Expression::Binary { operator: BinaryOp::Sub, left: a, right: b }, ValueType::F64, origin)
     }
 
     fn product(&mut self, a: ExpressionId, b: ExpressionId, origin: &IrOrigin) -> ExpressionId {
@@ -520,14 +520,14 @@ impl<'b> Differentiation<'b> {
         if self.is_one(b) {
             return a;
         }
-        self.add_expression(Expression::Binary { op: BinaryOp::Mul, lhs: a, rhs: b }, ValueType::F64, origin)
+        self.add_expression(Expression::Binary { operator: BinaryOp::Mul, left: a, right: b }, ValueType::F64, origin)
     }
 
     fn quotient(&mut self, numerator: ExpressionId, denominator: ExpressionId, origin: &IrOrigin) -> ExpressionId {
         if self.is_zero(numerator) {
             return numerator;
         }
-        self.add_expression(Expression::Binary { op: BinaryOp::Div, lhs: numerator, rhs: denominator }, ValueType::F64, origin)
+        self.add_expression(Expression::Binary { operator: BinaryOp::Div, left: numerator, right: denominator }, ValueType::F64, origin)
     }
 
     fn negate(&mut self, a: ExpressionId, origin: &IrOrigin) -> ExpressionId {
@@ -538,14 +538,14 @@ impl<'b> Differentiation<'b> {
             let negated = -r.get();
             return self.constant(negated, origin);
         }
-        self.add_expression(Expression::Unary { op: UnaryOp::Neg, expression: a }, ValueType::F64, origin)
+        self.add_expression(Expression::Unary { operator: UnaryOp::Neg, expression: a }, ValueType::F64, origin)
     }
 
     fn math_of(&mut self, f: MathFn, x: ExpressionId, origin: &IrOrigin) -> ExpressionId {
-        self.add_expression(Expression::Math { f, args: vec![x] }, ValueType::F64, origin)
+        self.add_expression(Expression::Math { function: f, arguments: vec![x] }, ValueType::F64, origin)
     }
 
     fn method_of(&mut self, method: ValueMethod, receiver: ExpressionId, args: &[ExpressionId], origin: &IrOrigin) -> ExpressionId {
-        self.add_expression(Expression::Method { method, receiver, args: args.to_vec() }, ValueType::F64, origin)
+        self.add_expression(Expression::Method { method, receiver, arguments: args.to_vec() }, ValueType::F64, origin)
     }
 }

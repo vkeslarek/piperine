@@ -28,11 +28,11 @@ impl<'a> Read<'a> {
             out.push(e);
             match self.ir.expression(e) {
                 Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } => stack.push(*expr),
-                Expression::Binary { lhs, rhs, .. } => stack.extend([*lhs, *rhs]),
+                Expression::Binary { left: lhs, right: rhs, .. } => stack.extend([*lhs, *rhs]),
                 Expression::Unwrap { is, value, .. } => stack.extend([*is, *value]),
-                Expression::If { cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
-                Expression::Method { receiver, args, .. } => stack.extend(std::iter::once(*receiver).chain(args.iter().copied())),
-                Expression::Call { args, .. } | Expression::Math { args, .. } => stack.extend(args.iter().copied()),
+                Expression::If { condition: cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
+                Expression::Method { receiver, arguments: args, .. } => stack.extend(std::iter::once(*receiver).chain(args.iter().copied())),
+                Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => stack.extend(args.iter().copied()),
                 Expression::Block { statements: stmts, value } => {
                     for s in stmts {
                         if let piperine_ir::Statement::Let { initial_value: init, .. } | piperine_ir::Statement::Expression(init) = self.ir.statement(*s) {
@@ -125,8 +125,8 @@ fn integers_lower_to_typed_ir() {
     // Node by node: `UInt`, `Int`, integer literals, the operators, `Cast` and `Method`.
     let rev3 = read.reach(read.body_of("rev3"));
     assert_eq!(*ir.expression_type(rev3[0]), ValueType::UnsignedInteger(3));
-    assert!(matches!(ir.expression(rev3[0]), Expression::Binary { op: BinaryOp::BitOr, .. }));
-    let ops_of = |name: &str| -> Vec<BinaryOp> { read.reach(read.body_of(name)).into_iter().filter_map(|e| if let Expression::Binary { op, .. } = ir.expression(e) { Some(*op) } else { None }).collect() };
+    assert!(matches!(ir.expression(rev3[0]), Expression::Binary { operator: BinaryOp::BitOr, .. }));
+    let ops_of = |name: &str| -> Vec<BinaryOp> { read.reach(read.body_of(name)).into_iter().filter_map(|e| if let Expression::Binary { operator: op, .. } = ir.expression(e) { Some(*op) } else { None }).collect() };
     let rev3_ops = ops_of("rev3");
     for op in [BinaryOp::BitAnd, BinaryOp::BitOr, BinaryOp::Shl, BinaryOp::Shr] {
         assert!(rev3_ops.contains(&op), "{op:?} in rev3");
@@ -450,7 +450,7 @@ fn numeric_rows_lower_to_methods_and_checked_ops_to_pairs() {
     for call in ["x.sin()", "x.atan2(y)", "x.powi(3i32)", "x.rem_euclid(y)", "x.is_nan()"] {
         assert!(real_text.contains(call), "`{call}` in:\n{real_text}");
     }
-    assert!(read.reach(read.body_of("real")).iter().any(|e| matches!(ir.expression(*e), Expression::Math { f: piperine_ir::MathFn::Exp, .. })), "`exp` stays `Math`");
+    assert!(read.reach(read.body_of("real")).iter().any(|e| matches!(ir.expression(*e), Expression::Math { function: piperine_ir::MathFn::Exp, .. })), "`exp` stays `Math`");
 
     let whole: Vec<ValueMethod> = methods("whole").into_iter().map(|(m, _)| m).collect();
     let mut want: Vec<ValueMethod> = vec![IntegerAbs, Signum, Pow, RemEuclid, SaturatingAdd, SaturatingSub, SaturatingMul, Pow, RemEuclid, SaturatingAdd];

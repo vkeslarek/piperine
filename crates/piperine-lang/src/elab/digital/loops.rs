@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{CarrierRole, Holder, HandleInstance, Ir, IrNetId, DependencyTarget};
+use piperine_ir::{CarrierRole, Holder, InstanceHandle, Ir, IrNetId, DependencyTarget};
 
 /// One loop of undelayed drives through a one-driver net: the paths of the instances that hold its drives and the carriers
 /// they write, in net order.
@@ -58,7 +58,7 @@ impl<'ir> DriveLoops<'ir> {
 
     /// The net a drive of `carrier` of `instance` writes: the carrier's net, or for a resolved carrier the drive net of the
     /// instance's holder.
-    fn written_net(&self, instance: HandleInstance<'ir>, carrier: u32) -> Option<IrNetId> {
+    fn written_net(&self, instance: InstanceHandle<'ir>, carrier: u32) -> Option<IrNetId> {
         let net = instance.net(carrier as usize)?;
         if !matches!(instance.body().carriers()[carrier as usize].role, CarrierRole::Resolved { .. }) {
             return Some(net.id());
@@ -69,7 +69,7 @@ impl<'ir> DriveLoops<'ir> {
     }
 
     /// The drive nets of the net of the resolved `carrier` of `instance` but its own.
-    fn other_drives(&self, instance: HandleInstance<'ir>, carrier: u32) -> Vec<IrNetId> {
+    fn other_drives(&self, instance: InstanceHandle<'ir>, carrier: u32) -> Vec<IrNetId> {
         let Some(net) = instance.net(carrier as usize) else { return Vec::new() };
         let Some(resolution) = net.resolution() else { return Vec::new() };
         let own = resolution.holders.iter().position(|holder| *holder == Some(Holder { instance: instance.id(), carrier }));

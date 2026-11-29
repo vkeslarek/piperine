@@ -64,12 +64,12 @@ impl<'a> Walk<'a> {
                 Some(v) => Ok(v.clone()),
                 None => Err(self.fault(id, &format!("param {i} is not bound"))),
             },
-            Expression::Unary { op, expression: expr } => match op {
+            Expression::Unary { operator: op, expression: expr } => match op {
                 UnaryOp::Neg => Ok(self.real_or_unread(*expr)?.map_or(Value::Unread, |x| Value::Real(-x))),
                 UnaryOp::Not => Ok(self.bool_or_unread(*expr)?.map_or(Value::Unread, |b| Value::Bool(!b))),
             },
-            Expression::Binary { op, lhs, rhs } => self.binary(id, *op, *lhs, *rhs),
-            Expression::If { cond, then, otherwise } => match self.bool_or_unread(*cond)? {
+            Expression::Binary { operator: op, left: lhs, right: rhs } => self.binary(id, *op, *lhs, *rhs),
+            Expression::If { condition: cond, then, otherwise } => match self.bool_or_unread(*cond)? {
                 Some(true) => self.eval(*then),
                 Some(false) => self.eval(*otherwise),
                 None => Ok(Value::Unread),
@@ -83,14 +83,14 @@ impl<'a> Walk<'a> {
                     None => Ok(Value::Unit),
                 }
             }
-            Expression::Call { function, args } => {
+            Expression::Call { function, arguments: args } => {
                 let mut values = Vec::with_capacity(args.len());
                 for a in args {
                     values.push(self.eval(*a)?);
                 }
                 self.call(*function, values)
             }
-            Expression::Math { f, args } => {
+            Expression::Math { function: f, arguments: args } => {
                 let Some(first) = args.first() else {
                     return Err(self.fault(id, "a math function with no argument"));
                 };
@@ -103,8 +103,8 @@ impl<'a> Walk<'a> {
                 }))
             }
             Expression::Closure { .. } => Ok(Value::Closure(id)),
-            Expression::Stimulus { site, mag, phase } if self.mode() == Some(Mode::Stim(*site)) => self.stim_site(*mag, *phase),
-            Expression::Limit { site, x, f, seed } if self.mode() == Some(Mode::Limit(*site)) => {
+            Expression::Stimulus { site, magnitude: mag, phase } if self.mode() == Some(Mode::Stim(*site)) => self.stim_site(*mag, *phase),
+            Expression::Limit { site, unlimited: x, limiter: f, seed } if self.mode() == Some(Mode::Limit(*site)) => {
                 self.limit_site(id, *x, *f, *seed)
             }
             other => Err(self.fault(id, &format!("the IR {} is not executed by this walk", Self::form(other)))),

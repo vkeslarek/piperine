@@ -271,6 +271,13 @@ mod tests {
     }
 
     #[test]
+    fn a_variant_with_named_fields_lists_each_field_under_its_variant() {
+        let scan = Scenario::scan("enum Shape {\n    Plain,\n    Call { args: i32, f: i32 },\n    Pair(i32),\n}\n");
+        let fields: Vec<(&str, &str)> = scan.of_kind(ScannedKind::Field).map(|item| (item.name.as_str(), item.scope.as_str())).collect();
+        assert_eq!(fields, vec![("args", "Shape::Call"), ("f", "Shape::Call")]);
+    }
+
+    #[test]
     fn lint_attributes_unwrap_and_expect_are_listed() {
         let scan = Scenario::scan("#![deny(missing_docs)]\n#[allow(dead_code)]\nfn f(o: Option<i32>) -> i32 {\n    o.unwrap() + o.expect(\"x\")\n}\n");
         let inner = Scenario::find(&scan, ScannedKind::LintAttribute, "deny(missing_docs)");

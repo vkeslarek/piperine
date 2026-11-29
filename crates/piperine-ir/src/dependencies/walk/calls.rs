@@ -37,7 +37,7 @@ impl<'a> DependencyWalk<'a> {
         callee.enclosed_from = self.enclosing.len();
         self.calls.push(function);
         self.scopes.push(callee);
-        next.extend([Task::Expression(data.body), Task::Return { at, function, args }]);
+        next.extend([Task::Expression(data.body), Task::Return { at, function, arguments: args }]);
     }
 
     /// A call at `at` returned `callee`: the call reads its arguments and what the callee reads.

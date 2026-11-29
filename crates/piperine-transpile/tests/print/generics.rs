@@ -242,7 +242,7 @@ impl RunTemperature {
         let at = digital::Buck::origin(file, 2, 1);
         let flag = b.expression(Expression::Environment(piperine_ir::ValueEnvironment::TemperatureGiven), ValueType::Bool, at.clone());
         let (one, zero) = (b.expression(Expression::Real(1.0.into()), ValueType::F64, at.clone()), b.expression(Expression::Real(0.0.into()), ValueType::F64, at.clone()));
-        let given = b.expression(Expression::If { cond: flag, then: one, otherwise: zero }, ValueType::F64, at.clone());
+        let given = b.expression(Expression::If { condition: flag, then: one, otherwise: zero }, ValueType::F64, at.clone());
         let kelvin = b.expression(Expression::Environment(piperine_ir::ValueEnvironment::Temperature), ValueType::F64, at.clone());
         for (carrier, value) in [(0, given), (1, kelvin)] {
             b.drive(body, piperine_ir::Drive { carrier, value, after: None, origin: at.clone(), element: None, path: vec![] }).expect("a body this builder handed out");

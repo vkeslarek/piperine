@@ -153,7 +153,7 @@ impl Switching {
     fn branch_on(b: &mut IrBuilder, cond: ExpressionId, then: Vec<StatementId>, otherwise: Vec<StatementId>) -> StatementId {
         let (then, otherwise) = (Self::arm(b, then), Self::arm(b, otherwise));
         let o = IrOrigin { file: Self::FILE.into(), line: 3, column: 5 };
-        let expression = b.expression(Expression::If { cond, then, otherwise }, ValueType::Unit, o);
+        let expression = b.expression(Expression::If { condition: cond, then, otherwise }, ValueType::Unit, o);
         b.statement(Statement::Expression(expression))
     }
 
@@ -449,13 +449,13 @@ impl Switching {
         let x = Self::expression_builder(b).probe(Terminal::Node(0), Terminal::Ground);
         let function = Self::expression_builder(b).real(0.0);
         let closure = b.expression(Expression::Closure { params: vec![], body: function }, ValueType::Fn(vec![], Box::new(ValueType::F64)), Self::at());
-        b.expression(Expression::Limit { site: 0, x, f: closure, seed: None }, ValueType::F64, Self::at())
+        b.expression(Expression::Limit { site: 0, unlimited: x, limiter: closure, seed: None }, ValueType::F64, Self::at())
     }
 
     /// `ac_stim(1.0)` of site 0.
     fn stimulus_read(b: &mut IrBuilder) -> ExpressionId {
         let magnitude = Self::expression_builder(b).real(1.0);
-        b.expression(Expression::Stimulus { site: 0, mag: magnitude, phase: None }, ValueType::F64, Self::at())
+        b.expression(Expression::Stimulus { site: 0, magnitude: magnitude, phase: None }, ValueType::F64, Self::at())
     }
 
 

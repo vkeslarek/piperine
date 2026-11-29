@@ -162,20 +162,20 @@ impl Rewrite {
             let Some((variant, fields)) = expression["kind"].as_object_mut().and_then(|o| o.iter_mut().next()) else { continue };
             match variant.as_str() {
                 "Unary" => Rewrite::id(&mut fields["expression"], expressions),
-                "Binary" => ["lhs", "rhs"].iter().for_each(|k| Rewrite::id(&mut fields[*k], expressions)),
-                "If" => ["cond", "then", "otherwise"].iter().for_each(|k| Rewrite::id(&mut fields[*k], expressions)),
+                "Binary" => ["left", "right"].iter().for_each(|k| Rewrite::id(&mut fields[*k], expressions)),
+                "If" => ["condition", "then", "otherwise"].iter().for_each(|k| Rewrite::id(&mut fields[*k], expressions)),
                 "Block" => {
                     Rewrite::ids(&mut fields["statements"], statements);
                     Rewrite::id(&mut fields["value"], expressions);
                 }
                 "Call" => {
                     Rewrite::id(&mut fields["function"], functions);
-                    Rewrite::ids(&mut fields["args"], expressions);
+                    Rewrite::ids(&mut fields["arguments"], expressions);
                 }
-                "Math" => Rewrite::ids(&mut fields["args"], expressions),
+                "Math" => Rewrite::ids(&mut fields["arguments"], expressions),
                 "Closure" => Rewrite::id(&mut fields["body"], expressions),
-                "Limit" => ["x", "f", "seed"].iter().for_each(|k| Rewrite::id(&mut fields[*k], expressions)),
-                "Stimulus" => ["mag", "phase"].iter().for_each(|k| Rewrite::id(&mut fields[*k], expressions)),
+                "Limit" => ["unlimited", "limiter", "seed"].iter().for_each(|k| Rewrite::id(&mut fields[*k], expressions)),
+                "Stimulus" => ["magnitude", "phase"].iter().for_each(|k| Rewrite::id(&mut fields[*k], expressions)),
                 _ => {}
             }
         }
@@ -344,7 +344,7 @@ fn a_cyclic_deep_or_shared_ir_prints() {
     // A `Binary` whose left operand is itself, deserialized: the printer marks the cycle.
     let ir = Cases::edited(|v| {
         let binary = Cases::first(v, "Binary");
-        v["expressions"][binary]["kind"]["Binary"]["lhs"] = json!(binary);
+        v["expressions"][binary]["kind"]["Binary"]["left"] = json!(binary);
     });
     assert!(!ir.check().is_empty());
     let text = ir.to_string();
@@ -464,7 +464,7 @@ fn structural_text_shows_forms_and_types() {
         }), "(probe(p, n) : bool)"),
         ("an operator", Box::new(|v: &mut Value| {
             let binary = Cases::first(v, "Binary");
-            v["expressions"][binary]["kind"]["Binary"]["op"] = json!("LessThan");
+            v["expressions"][binary]["kind"]["Binary"]["operator"] = json!("LessThan");
         }), "(r < 0.0)"),
         ("a constant", Box::new(|v: &mut Value| {
             let real = Cases::first(v, "Real");

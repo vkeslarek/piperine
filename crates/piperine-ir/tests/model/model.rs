@@ -8,8 +8,8 @@ use piperine_ir_fixtures::devices;
 use devices::Devices;
 use piperine_ir_fixtures::sources::RustSources;
 use piperine_ir::{
-    BinaryOp, Body, BodyId, BodyNode, BodySpec, Branch, BranchKind, NodeRef, AnalogSite, TypeConstant, ValueEnvironment, Expression, ExpressionId, HandleFunction,
-    FunctionId, HandleInstance, InstanceId, InstanceSpec, Ir, IrBuilder, MathFn, HandleNature, NatureId, Node,
+    BinaryOp, Body, BodyId, BodyNode, BodySpec, Branch, BranchKind, NodeRef, AnalogSite, TypeConstant, ValueEnvironment, Expression, ExpressionId, FunctionHandle,
+    FunctionId, InstanceHandle, InstanceId, InstanceSpec, Ir, IrBuilder, MathFn, NatureHandle, NatureId, Node,
     NodeId, NodeRole, NodeSpec, Operator, IrOrigin, IrQuantity, QuantityRole, IrReal, Statement, StatementId,
     Terminal, UnaryOp, ValueType,
 };
@@ -44,21 +44,29 @@ fn ir_is_send_and_sync() {
 #[test]
 fn a_finished_ir_has_no_mutating_operation() {
     // No `&mut self` method on `Ir` or on a handle: the builder (and the printer's own buffer)
-    // are the only types that mutate.
-    let read_only = ["Ir ", "Ir{", "Body<", "Function<", "Instance<", "Node<", "Nature<"];
+    // are the only types that mutate. Every `impl` of the handle module (the file that holds the
+    // `Body` handle) is guarded whatever its type is called, so a rename cannot silence the test;
+    // elsewhere only the impls of `Ir` itself are.
+    let mut handle_impls = 0;
     for (path, text) in RustSources::files(env!("CARGO_MANIFEST_DIR")) {
+        let is_handle_module = text.contains("impl<'a> Body<'a> {") && text.contains("impl Ir {");
         let mut guarded = false;
         for (n, line) in text.lines().enumerate() {
             if line.starts_with("impl") {
                 let target = line.rsplit(" for ").next().unwrap_or(line);
                 let target = target.trim_start_matches("impl").trim_start_matches("<'a>").trim();
-                guarded = read_only.iter().any(|t| target.starts_with(t.trim_end()) && !target.starts_with("IrBuilder") && !target.starts_with("IrPrinter"));
+                let is_ir = target.starts_with("Ir ") || target.starts_with("Ir{");
+                guarded = is_ir || is_handle_module;
+                if is_handle_module {
+                    handle_impls += 1;
+                }
             }
             if line.contains("&mut self") && guarded {
                 panic!("{path}:{}: a mutating method on the IR or a handle: {line}", n + 1);
             }
         }
     }
+    assert!(handle_impls >= 7, "the handle module was not found: {handle_impls} impls");
 }
 
 /// One fixed sequence of builder calls.
@@ -236,23 +244,23 @@ impl Reach {
                 Reach::expression(ir, *is, out);
                 Reach::expression(ir, *value, out);
             }
-            Expression::Same { a, b } => {
+            Expression::Same { first: a, second: b } => {
                 Reach::expression(ir, *a, out);
                 Reach::expression(ir, *b, out);
             }
             Expression::LevelCast { expression, .. } => Reach::expression(ir, *expression, out),
             Expression::Unary { expression, .. } | Expression::Cast { expression, .. } => Reach::expression(ir, *expression, out),
-            Expression::Method { receiver, args, .. } => {
+            Expression::Method { receiver, arguments: args, .. } => {
                 Reach::expression(ir, *receiver, out);
                 for a in args {
                     Reach::expression(ir, *a, out);
                 }
             }
-            Expression::Binary { lhs, rhs, .. } => {
+            Expression::Binary { left: lhs, right: rhs, .. } => {
                 Reach::expression(ir, *lhs, out);
                 Reach::expression(ir, *rhs, out);
             }
-            Expression::If { cond, then, otherwise } => {
+            Expression::If { condition: cond, then, otherwise } => {
                 for e in [cond, then, otherwise] {
                     Reach::expression(ir, *e, out);
                 }
@@ -265,21 +273,21 @@ impl Reach {
                     Reach::expression(ir, *v, out);
                 }
             }
-            Expression::Call { args, .. } | Expression::Math { args, .. } => {
+            Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => {
                 for a in args {
                     Reach::expression(ir, *a, out);
                 }
             }
             Expression::Closure { body, .. } => Reach::expression(ir, *body, out),
-            Expression::Table { x, .. } | Expression::TableSlope { x, .. } => Reach::expression(ir, *x, out),
-            Expression::Limit { x, f, seed, .. } => {
+            Expression::Table { abscissa: x, .. } | Expression::TableSlope { abscissa: x, .. } => Reach::expression(ir, *x, out),
+            Expression::Limit { unlimited: x, limiter: f, seed, .. } => {
                 Reach::expression(ir, *x, out);
                 Reach::expression(ir, *f, out);
                 if let Some(s) = seed {
                     Reach::expression(ir, *s, out);
                 }
             }
-            Expression::Stimulus { mag, phase, .. } => {
+            Expression::Stimulus { magnitude: mag, phase, .. } => {
                 Reach::expression(ir, *mag, out);
                 if let Some(p) = phase {
                     Reach::expression(ir, *p, out);
@@ -310,15 +318,15 @@ fn value_code_of_the_subset_is_representable() {
     assert!(has(|e| matches!(e, Expression::Real(_))));
     assert!(has(|e| matches!(e, Expression::Bool(true))));
     assert!(has(|e| matches!(e, Expression::Local(_))));
-    assert!(has(|e| matches!(e, Expression::Unary { op: UnaryOp::Neg, .. })));
-    assert!(has(|e| matches!(e, Expression::Unary { op: UnaryOp::Not, .. })));
-    assert!(has(|e| matches!(e, Expression::Binary { op: BinaryOp::Or, .. })));
+    assert!(has(|e| matches!(e, Expression::Unary { operator: UnaryOp::Neg, .. })));
+    assert!(has(|e| matches!(e, Expression::Unary { operator: UnaryOp::Not, .. })));
+    assert!(has(|e| matches!(e, Expression::Binary { operator: BinaryOp::Or, .. })));
     assert!(has(|e| matches!(e, Expression::If { .. })));
     assert!(has(|e| matches!(e, Expression::Block { statements, value: Some(_) } if statements.len() == 1)));
-    assert!(has(|e| matches!(e, Expression::Call { args, .. } if args.len() == 1)));
+    assert!(has(|e| matches!(e, Expression::Call { arguments: args, .. } if args.len() == 1)));
     for f in [MathFn::Exp, MathFn::Ln, MathFn::Sqrt, MathFn::Abs] {
         assert!(has(|e| matches!(e, Expression::Math { .. })));
-        assert!(kinds.iter().any(|e| matches!(e, Expression::Math { f: g, .. } if *g == f)), "{f:?}");
+        assert!(kinds.iter().any(|e| matches!(e, Expression::Math { function: g, .. } if *g == f)), "{f:?}");
     }
     assert!(has(|e| matches!(e, Expression::Closure { params, .. } if params == &vec![2])));
     // The devices bring Param, Unit (as a statement) and the rest.
@@ -467,12 +475,12 @@ fn every_expression_records_its_type() {
                 Expression::Environment(ValueEnvironment::TemperatureGiven) => *value_type == ValueType::Bool,
                 Expression::Real(_) | Expression::Probe { .. } | Expression::Environment(_) | Expression::Math { .. } => *value_type == ValueType::F64,
                 Expression::Limit { .. } | Expression::Stimulus { .. } | Expression::Call { .. } => *value_type == ValueType::F64,
-                Expression::Bool(_) | Expression::Unary { op: UnaryOp::Not, .. } => *value_type == ValueType::Bool,
+                Expression::Bool(_) | Expression::Unary { operator: UnaryOp::Not, .. } => *value_type == ValueType::Bool,
                 Expression::Unit => *value_type == ValueType::Unit,
                 Expression::Closure { params, .. } => {
                     *value_type == ValueType::Fn(vec![ValueType::F64; params.len()], Box::new(ValueType::F64))
                 }
-                Expression::Binary { op, .. } => match op {
+                Expression::Binary { operator: op, .. } => match op {
                     BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div => *value_type == ValueType::F64,
                     _ => *value_type == ValueType::Bool,
                 },
@@ -499,10 +507,10 @@ struct CopyBound<T: Copy>(std::marker::PhantomData<T>);
 #[test]
 fn handles_are_copy() {
     let _ = CopyBound::<Body<'static>>(std::marker::PhantomData);
-    let _ = CopyBound::<HandleFunction<'static>>(std::marker::PhantomData);
-    let _ = CopyBound::<HandleInstance<'static>>(std::marker::PhantomData);
+    let _ = CopyBound::<FunctionHandle<'static>>(std::marker::PhantomData);
+    let _ = CopyBound::<InstanceHandle<'static>>(std::marker::PhantomData);
     let _ = CopyBound::<Node<'static>>(std::marker::PhantomData);
-    let _ = CopyBound::<HandleNature<'static>>(std::marker::PhantomData);
+    let _ = CopyBound::<NatureHandle<'static>>(std::marker::PhantomData);
     let ir = Library::ir();
     let top = ir.top();
     let again = top; // used after the copy

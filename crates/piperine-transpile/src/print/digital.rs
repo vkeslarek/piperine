@@ -385,7 +385,7 @@ fn event0(cx_: &mut Eval<'_>) -> Result<(), Fault> {
     cx_.set(0, u8::from(fired_));
     Ok(())
 }";
-        assert_eq!(DiscretePrint::printed(Buck::osc, "event:0"), tick);
+        assert_eq!(DiscretePrint::printed(Buck::oscillator, "event:0"), tick);
 
         // power.msl:76 `hs_gate = (hs_cmd & !ls_cmd) after tpd`: an `after` moves the value to the
         // private pin `drive:hs_gate.now` (RS-12 AC 5), the drive's own function writes it, and the

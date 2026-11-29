@@ -92,7 +92,7 @@ impl<'a> Contributions<'a> {
                         continue;
                     }
                     match &data.kind {
-                        Expression::If { cond, then, otherwise } => {
+                        Expression::If { condition: cond, then, otherwise } => {
                             next.push(ContributionStep::Expression(*cond));
                             for (arm, holds) in [(*then, true), (*otherwise, false)] {
                                 next.extend([ContributionStep::Enter(Condition { expression: *cond, holds }), ContributionStep::Expression(arm), ContributionStep::Leave]);
@@ -125,13 +125,13 @@ impl<'a> Contributions<'a> {
             Expression::Unwrap { is, value, .. } => vec![*is, *value],
             Expression::Unary { expression, .. } | Expression::Cast { expression, .. } => vec![*expression],
             Expression::LevelCast { expression, .. } => vec![*expression],
-            Expression::Binary { lhs, rhs, .. } => vec![*lhs, *rhs],
-            Expression::Same { a, b } => vec![*a, *b],
-            Expression::Call { args, .. } | Expression::Math { args, .. } => args.clone(),
-            Expression::Limit { x, f, seed, .. } => [*x, *f].into_iter().chain(*seed).collect(),
-            Expression::Stimulus { mag, phase, .. } => [*mag].into_iter().chain(*phase).collect(),
+            Expression::Binary { left: lhs, right: rhs, .. } => vec![*lhs, *rhs],
+            Expression::Same { first: a, second: b } => vec![*a, *b],
+            Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => args.clone(),
+            Expression::Limit { unlimited: x, limiter: f, seed, .. } => [*x, *f].into_iter().chain(*seed).collect(),
+            Expression::Stimulus { magnitude: mag, phase, .. } => [*mag].into_iter().chain(*phase).collect(),
             Expression::SessionParameter { .. } => Vec::new(),
-            Expression::Method { receiver, args, .. } => [*receiver].into_iter().chain(args.iter().copied()).collect(),
+            Expression::Method { receiver, arguments: args, .. } => [*receiver].into_iter().chain(args.iter().copied()).collect(),
             Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::FunctionRef(_) | Expression::CallValue { .. } | Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_) | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::ElementChanged { .. } => kind.operands(),
         }
     }

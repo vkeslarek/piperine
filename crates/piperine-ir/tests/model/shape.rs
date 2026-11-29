@@ -42,7 +42,7 @@ impl Shape {
 
     /// `local = value;`, or `local op= value;`.
     pub fn assign(b: &mut IrBuilder, local: u32, op: Option<BinaryOp>, value: ExpressionId) -> StatementId {
-        b.statement(Statement::Assign { place: Place { local, path: vec![] }, op, value })
+        b.statement(Statement::Assign { place: Place { local, path: vec![] }, operator: op, value })
     }
 
     /// An expression of kind `kind` and type `value_type`.

@@ -59,12 +59,12 @@ impl Bodies {
     fn traced_above_half() -> Ir {
         Operators::ir(|b| {
             let (probe, half) = (Operators::expression_builder(b).probe(piperine_ir::Terminal::Node(0), piperine_ir::Terminal::Ground), Operators::expression_builder(b).real(0.5));
-            let cond = b.expression(Expression::Binary { op: BinaryOp::GreaterThan, lhs: probe, rhs: half }, ValueType::Bool, Operators::at());
+            let cond = b.expression(Expression::Binary { operator: BinaryOp::GreaterThan, left: probe, right: half }, ValueType::Bool, Operators::at());
             let trace = Operators::trace_the_probe(b, 0);
             let at = IrOrigin { file: Operators::FILE.into(), line: 3, column: 5 };
             let then = b.expression(Expression::Block { statements: vec![trace], value: None }, ValueType::Unit, at.clone());
             let otherwise = b.expression(Expression::Block { statements: vec![], value: None }, ValueType::Unit, at.clone());
-            let branch = b.expression(Expression::If { cond, then, otherwise }, ValueType::Unit, at);
+            let branch = b.expression(Expression::If { condition: cond, then, otherwise }, ValueType::Unit, at);
             let statement = b.statement(Statement::Expression(branch));
             OperatorWrites { analog: vec![statement], streams: vec![Operators::newton()], traces: vec![Operators::trace_site()], ..OperatorWrites::default() }
         })
@@ -143,7 +143,7 @@ fn a_reaction_reads_noise_as_zero() {
             NoiseSource { name: "hiss".into(), group: None, density, origin: Operators::at() }
         };
         let (read, half) = (b.expression(Expression::Noise(0), ValueType::F64, Operators::at()), Operators::expression_builder(b).real(0.5));
-        let above = b.expression(Expression::Binary { op: BinaryOp::GreaterThan, lhs: read, rhs: half }, ValueType::Bool, Operators::at());
+        let above = b.expression(Expression::Binary { operator: BinaryOp::GreaterThan, left: read, right: half }, ValueType::Bool, Operators::at());
         let commit = b.statement(Statement::Commit { carrier: 1, value: above, after: None, target: None });
         let carrier = |name: &str, role| Carrier { name: name.into(), value_type: ValueType::Bool, role, initial_value: Some(TypeConstant::Bool(false)), origin: Operators::at(), count: None };
         OperatorWrites {

@@ -23,7 +23,7 @@ impl BodyBuilder {
             BodyBuilder { name: "isource", build: Devices::current_source },
             BodyBuilder { name: "diode", build: Devices::diode },
             BodyBuilder { name: "everything", build: Devices::everything },
-            BodyBuilder { name: "osc", build: Buck::osc },
+            BodyBuilder { name: "osc", build: Buck::oscillator },
             BodyBuilder { name: "ref_ramp", build: Buck::ref_ramp },
             BodyBuilder { name: "adc", build: Buck::adc },
             BodyBuilder { name: "comparator", build: Buck::comparator },

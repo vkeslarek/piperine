@@ -32,7 +32,7 @@ use structure::{ParamEvents, Switching, SwitchingWrites};
 fn a_digital_body_is_rejected_by_name() {
     let mut b = IrBuilder::new();
     Devices::resistor(&mut b);
-    Buck::osc(&mut b); // a carrier and a reaction
+    Buck::oscillator(&mut b); // a carrier and a reaction
     Buck::gate_driver(&mut b); // carriers and drives
     Buck::switch(&mut b); // an `analog` block reading a carrier
     let top_body = b.body(BodySpec {
@@ -113,7 +113,7 @@ impl Amended {
         let o = x.origin();
         let now = x.b.expression(Expression::Environment(ValueEnvironment::Time), ValueType::F64, o.clone());
         let mag = x.real(1.0);
-        let stim = x.b.expression(Expression::Stimulus { site: 0, mag, phase: None }, ValueType::F64, o);
+        let stim = x.b.expression(Expression::Stimulus { site: 0, magnitude: mag, phase: None }, ValueType::F64, o);
         let value = x.bin(BinaryOp::Add, now, stim, ValueType::F64);
         let stmt = b.statement(Statement::Contribute { branch: 0, quantity: QuantityRole::Potential, addends: vec![Addend { operator: Operator::Direct, negated: false, value }] });
         let el = Buck::electrical(b);
@@ -367,7 +367,7 @@ impl Added {
         let tol = x.real(1e-9);
         let event = b.event(
             body,
-            Event { source: EventSource::Cross { e: v, ttol: ttol.then_some(tol), etol: etol.then_some(tol) }, guard: None, origin: Amended::at(2) },
+            Event { source: EventSource::Cross { expression: v, ttol: ttol.then_some(tol), etol: etol.then_some(tol) }, guard: None, origin: Amended::at(2) },
         ).expect("a body this builder handed out");
         let mut x = Dx::new(b, Amended::F, 3, 10);
         let yes = x.boolean(true);
@@ -759,7 +759,7 @@ fn each_composite_values_form_is_refused_by_name() {
     let assignment = Composite::refused(|b| {
         let (zero, one) = (Switching::expression_builder(b).real(0.0), Switching::expression_builder(b).real(1.0));
         let declare = b.statement(Statement::Let { local: 0, initial_value: zero });
-        let set = b.statement(Statement::Assign { place: Place { local: 0, path: vec![] }, op: None, value: one });
+        let set = b.statement(Statement::Assign { place: Place { local: 0, path: vec![] }, operator: None, value: one });
         (vec![Local { name: "x".into(), value_type: ValueType::F64, mutable: true }], vec![declare, set])
     });
     assert_eq!(assignment, ["an assignment"]);
@@ -772,7 +772,7 @@ fn each_composite_values_form_is_refused_by_name() {
     assert_eq!(looped, ["a loop", "break"]);
     let whiled = Composite::refused(|b| {
         let (always, skip) = (Switching::expression_builder(b).boolean(true), Composite::run(b, Expression::Continue, ValueType::Unit));
-        (vec![], vec![Composite::run(b, Expression::While { cond: always, body: vec![skip] }, ValueType::Unit)])
+        (vec![], vec![Composite::run(b, Expression::While { condition: always, body: vec![skip] }, ValueType::Unit)])
     });
     assert_eq!(whiled, ["a while loop", "continue"]);
     let ranged = Composite::refused(|b| {
@@ -803,7 +803,7 @@ fn each_composite_values_form_is_refused_by_name() {
         let identity = Composite::function(b, "identity", read);
         let reference = b.expression(Expression::FunctionRef(identity), ValueType::Fn(vec![ValueType::F64], Box::new(ValueType::F64)), Switching::at());
         let argument = Switching::expression_builder(b).real(1.0);
-        let call = b.expression(Expression::CallValue { callee: reference, args: vec![argument] }, ValueType::F64, Switching::at());
+        let call = b.expression(Expression::CallValue { callee: reference, arguments: vec![argument] }, ValueType::F64, Switching::at());
         (vec![], vec![b.statement(Statement::Expression(call))])
     });
     assert_eq!(through_a_value, ["a function value", "a call through a function value"]);
@@ -1060,8 +1060,8 @@ fn a_table_expression_is_refused_by_name() {
         let x = Switching::expression_builder(b).real(0.5);
         let table = vec![(piperine_ir::IrReal::new(0.0), piperine_ir::IrReal::new(0.0)), (piperine_ir::IrReal::new(1.0), piperine_ir::IrReal::new(2.0))];
         let control = piperine_ir::TableControl { degree: piperine_ir::TableDegree::Linear, low: piperine_ir::ValueExtrapolation::Constant, high: piperine_ir::ValueExtrapolation::Constant };
-        let value = Composite::run(b, Expression::Table { x, table: table.clone(), control }, ValueType::F64);
-        let slope = Composite::run(b, Expression::TableSlope { x, table, control }, ValueType::F64);
+        let value = Composite::run(b, Expression::Table { abscissa: x, table: table.clone(), control }, ValueType::F64);
+        let slope = Composite::run(b, Expression::TableSlope { abscissa: x, table, control }, ValueType::F64);
         (vec![], vec![value, slope])
     });
     assert_eq!(named, ["a table model"]);

@@ -18,6 +18,7 @@ crates/piperine-parity/tests/buck_boundary.rs::v	1
 crates/piperine-parity/tests/buck_closed_loop.rs::the_output_settles_within_10_mv_of_0v8	1
 crates/piperine-parity/tests/buck_control.rs::deriv	1
 crates/piperine-parity/tests/buck_control.rs::e_prev	1
+crates/piperine-parity/tests/buck_control.rs::integ	1
 crates/piperine-parity/tests/buck_power.rs::the_power_switch_ramps_its_conductance_in_tsw	1
 crates/piperine-parity/tests/buck_power.rs::x	1
 crates/piperine-parity/tests/buck_supervisor.rs::en	1
@@ -101,8 +102,11 @@ crates/piperine-parity/tests/source_values/aggregates.rs::P	2
 crates/piperine-parity/tests/source_values/aggregates.rs::Rect	1
 crates/piperine-parity/tests/source_values/aggregates.rs::Tx	1
 crates/piperine-parity/tests/source_values/aggregates.rs::_x	1
-crates/piperine-parity/tests/source_values/aggregates.rs::b	2
+crates/piperine-parity/tests/source_values/aggregates.rs::b	3
 crates/piperine-parity/tests/source_values/aggregates.rs::every_row_of_h5_to_h7_gives_rusts_result	1
+crates/piperine-parity/tests/source_values/aggregates.rs::h	1
+crates/piperine-parity/tests/source_values/aggregates.rs::n	1
+crates/piperine-parity/tests/source_values/aggregates.rs::w	1
 crates/piperine-parity/tests/source_values/aggregates.rs::x	2
 crates/piperine-parity/tests/source_values/aggregates.rs::y	3
 crates/piperine-parity/tests/source_values/aggregates.rs::zi_acc	1

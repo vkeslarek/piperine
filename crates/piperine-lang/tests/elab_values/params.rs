@@ -130,7 +130,7 @@ fn a_where_is_recorded_over_the_body_params() {
     // The condition reads the body's own params, not numbers: a host `set` of `r` reaches it.
     let body = ir.bodies().next().expect("one body");
     let check = body.params()[0].check.expect("a recorded condition");
-    assert!(matches!(ir.expression(check), piperine_ir::Expression::Binary { lhs, .. } if matches!(ir.expression(*lhs), piperine_ir::Expression::Param(0))));
+    assert!(matches!(ir.expression(check), piperine_ir::Expression::Binary { left: lhs, .. } if matches!(ir.expression(*lhs), piperine_ir::Expression::Param(0))));
 }
 
 const LEAF: &str = "module Leaf(p: Electrical) { a: f64 = 3.0; b: f64 = 4.0; }\n";
@@ -203,7 +203,7 @@ fn a_param_read_is_never_folded() {
     let body = ir.bodies().next().expect("one body");
     let first = body.analog().expect("an analog block")[0];
     let piperine_ir::Statement::Let { initial_value: init, .. } = ir.statement(first) else { panic!("a `let`") };
-    let piperine_ir::Expression::Binary { lhs, .. } = ir.expression(*init) else { panic!("a product") };
+    let piperine_ir::Expression::Binary { left: lhs, .. } = ir.expression(*init) else { panic!("a product") };
     assert_eq!(ir.expression(*lhs), &piperine_ir::Expression::Param(0));
 }
 

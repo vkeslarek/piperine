@@ -95,7 +95,7 @@ impl HostSourceExpressions<'_> {
 
     /// `lhs op rhs`.
     fn binary(&mut self, op: BinaryOp, lhs: ExpressionId, rhs: ExpressionId) -> ExpressionId {
-        self.emit(Expression::Binary { op, lhs, rhs })
+        self.emit(Expression::Binary { operator: op, left: lhs, right: rhs })
     }
 
     /// A read of the body's param `param`.
@@ -111,7 +111,7 @@ impl HostSourceExpressions<'_> {
         let length = self.binary(BinaryOp::Sub, t1, t0);
         let ratio = self.binary(BinaryOp::Div, elapsed, length);
         let (low, high) = (self.emit(Expression::Real(IrReal::new(0.0))), self.emit(Expression::Real(IrReal::new(1.0))));
-        self.emit(Expression::Method { method: ValueMethod::Clamp, receiver: ratio, args: vec![low, high] })
+        self.emit(Expression::Method { method: ValueMethod::Clamp, receiver: ratio, arguments: vec![low, high] })
     }
 
     /// The potential the source holds: the segment's value plus the AC stimulus (site 0).
@@ -122,7 +122,7 @@ impl HostSourceExpressions<'_> {
         let travelled = self.binary(BinaryOp::Mul, rise, fraction);
         let segment = self.binary(BinaryOp::Add, v0, travelled);
         let (magnitude, phase) = (self.param(HostSourceParam::Magnitude), self.param(HostSourceParam::Phase));
-        let stimulus = self.emit(Expression::Stimulus { site: 0, mag: magnitude, phase: Some(phase) });
+        let stimulus = self.emit(Expression::Stimulus { site: 0, magnitude: magnitude, phase: Some(phase) });
         self.binary(BinaryOp::Add, segment, stimulus)
     }
 }

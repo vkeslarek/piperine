@@ -109,7 +109,7 @@ impl ValueLowering<'_, '_, '_> {
         };
         let ret = (**ret).clone();
         let callee = self.emit(Expression::Local(index), callee_ty, origin.clone());
-        Some(self.emit(Expression::CallValue { callee, args: lowered }, ret, origin))
+        Some(self.emit(Expression::CallValue { callee, arguments: lowered }, ret, origin))
     }
 
     /// Whether the callee `callee` has a function type: typed so, or a name of a local whose type is one (a module-body `let` of a
@@ -142,7 +142,7 @@ impl ValueLowering<'_, '_, '_> {
             return None;
         };
         let ret = (**ret).clone();
-        Some(self.emit(Expression::CallValue { callee: function, args: values.to_vec() }, ret, origin))
+        Some(self.emit(Expression::CallValue { callee: function, arguments: values.to_vec() }, ret, origin))
     }
 
     /// Whether the function `decl` returns an `Option`.

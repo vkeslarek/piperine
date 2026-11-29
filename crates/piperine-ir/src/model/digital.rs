@@ -115,7 +115,7 @@ pub enum EventSource {
     /// `cross(e, ttol, etol)`: the real `e` went from `<= 0` to `> 0`, located by the solver
     /// within the time tolerance `ttol` and the expression tolerance `etol`, each an `f64` that
     /// reads no probe, carrier or clock, or absent.
-    Cross { e: ExpressionId, ttol: Option<ExpressionId>, etol: Option<ExpressionId> },
+    Cross { expression: ExpressionId, ttol: Option<ExpressionId>, etol: Option<ExpressionId> },
     /// `at(t)`: simulation time `t`, an `f64` that reads no probe. The event
     /// fires once, when the clock reaches `t`; a later change of what `t` reads re-arms it.
     At(ExpressionId),

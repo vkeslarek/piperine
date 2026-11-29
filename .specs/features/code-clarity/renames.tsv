@@ -39,29 +39,29 @@ Contribution	IrContribution	type	piperine-ir	crates/piperine-ir/src/contribution
 Step	ContributionStep	type	piperine-ir	crates/piperine-ir/src/contributions.rs		T126
 Expr	Expression	variant	piperine-ir	crates/piperine-ir/src/contributions.rs	Step	T126
 Stmt	Statement	variant	piperine-ir	crates/piperine-ir/src/contributions.rs	Step	T126
-env	environment	field	piperine-ir	crates/piperine-ir/src/deps/dependency_set.rs	Deps	T126
-stims	stimuli	field	piperine-ir	crates/piperine-ir/src/deps/dependency_set.rs	Deps	T126
-Deps	Dependencies	type	piperine-ir	crates/piperine-ir/src/deps/dependency_set.rs		T126
-deps	body_dependencies	method	piperine-ir	crates/piperine-ir/src/deps/queries.rs	Body	T126
-ats	times	field	piperine-ir	crates/piperine-ir/src/deps/results.rs	BodyDeps	T126
-stims	stimuli	field	piperine-ir	crates/piperine-ir/src/deps/results.rs	BodyDeps	T126
-BodyDeps	BodyDependencies	type	piperine-ir	crates/piperine-ir/src/deps/results.rs		T126
-DepsMemo	DependenciesMemo	type	piperine-ir	crates/piperine-ir/src/deps/results.rs		T126
-env	environment	field	piperine-ir	crates/piperine-ir/src/deps/sources.rs	Sources	T126
-stims	stimuli	field	piperine-ir	crates/piperine-ir/src/deps/sources.rs	Sources	T126
-to_deps	to_dependencies	method	piperine-ir	crates/piperine-ir/src/deps/sources.rs	Sources	T126
-Value	SourceValue	type	piperine-ir	crates/piperine-ir/src/deps/sources.rs		T126
-Target	DependencyTarget	type	piperine-ir	crates/piperine-ir/src/deps/target.rs		T126
-Stim	Stimulus	variant	piperine-ir	crates/piperine-ir/src/deps/target.rs	Target	T126
-stims	stimuli	field	piperine-ir	crates/piperine-ir/src/deps/walk.rs	Walk	T126
-pop_n	pop_count	method	piperine-ir	crates/piperine-ir/src/deps/walk.rs	Walk	T126
-Scope	WalkScope	type	piperine-ir	crates/piperine-ir/src/deps/walk.rs		T126
-Walk	DependencyWalk	type	piperine-ir	crates/piperine-ir/src/deps/walk.rs		T126
-Expr	Expression	variant	piperine-ir	crates/piperine-ir/src/deps/walk.rs	Task	T126
-Stmt	Statement	variant	piperine-ir	crates/piperine-ir/src/deps/walk.rs	Task	T126
-LoopFrame	DependencyLoopFrame	type	piperine-ir	crates/piperine-ir/src/deps/walk/control.rs		T126
-expr	expression	method	piperine-ir	crates/piperine-ir/src/deps/walk/expressions.rs	Walk	T126
-stmt	statement	method	piperine-ir	crates/piperine-ir/src/deps/walk/statements.rs	Walk	T126
+env	environment	field	piperine-ir	crates/piperine-ir/src/dependencies/dependency_set.rs	Deps	T126
+stims	stimuli	field	piperine-ir	crates/piperine-ir/src/dependencies/dependency_set.rs	Deps	T126
+Deps	Dependencies	type	piperine-ir	crates/piperine-ir/src/dependencies/dependency_set.rs		T126
+deps	body_dependencies	method	piperine-ir	crates/piperine-ir/src/dependencies/queries.rs	Body	T126
+ats	times	field	piperine-ir	crates/piperine-ir/src/dependencies/results.rs	BodyDeps	T126
+stims	stimuli	field	piperine-ir	crates/piperine-ir/src/dependencies/results.rs	BodyDeps	T126
+BodyDeps	BodyDependencies	type	piperine-ir	crates/piperine-ir/src/dependencies/results.rs		T126
+DepsMemo	DependenciesMemo	type	piperine-ir	crates/piperine-ir/src/dependencies/results.rs		T126
+env	environment	field	piperine-ir	crates/piperine-ir/src/dependencies/sources.rs	Sources	T126
+stims	stimuli	field	piperine-ir	crates/piperine-ir/src/dependencies/sources.rs	Sources	T126
+to_deps	to_dependencies	method	piperine-ir	crates/piperine-ir/src/dependencies/sources.rs	Sources	T126
+Value	SourceValue	type	piperine-ir	crates/piperine-ir/src/dependencies/sources.rs		T126
+Target	DependencyTarget	type	piperine-ir	crates/piperine-ir/src/dependencies/target.rs		T126
+Stim	Stimulus	variant	piperine-ir	crates/piperine-ir/src/dependencies/target.rs	Target	T126
+stims	stimuli	field	piperine-ir	crates/piperine-ir/src/dependencies/walk.rs	Walk	T126
+pop_n	pop_count	method	piperine-ir	crates/piperine-ir/src/dependencies/walk.rs	Walk	T126
+Scope	WalkScope	type	piperine-ir	crates/piperine-ir/src/dependencies/walk.rs		T126
+Walk	DependencyWalk	type	piperine-ir	crates/piperine-ir/src/dependencies/walk.rs		T126
+Expr	Expression	variant	piperine-ir	crates/piperine-ir/src/dependencies/walk.rs	Task	T126
+Stmt	Statement	variant	piperine-ir	crates/piperine-ir/src/dependencies/walk.rs	Task	T126
+LoopFrame	DependencyLoopFrame	type	piperine-ir	crates/piperine-ir/src/dependencies/walk/control.rs		T126
+expr	expression	method	piperine-ir	crates/piperine-ir/src/dependencies/walk/expressions.rs	Walk	T126
+stmt	statement	method	piperine-ir	crates/piperine-ir/src/dependencies/walk/statements.rs	Walk	T126
 add_expr	add_expression	method	piperine-ir	crates/piperine-ir/src/differentiate.rs	Differentiation	T126
 Frame	DifferentiateFrame	type	piperine-ir	crates/piperine-ir/src/differentiate.rs		T126
 stims	stimuli	method	piperine-ir	crates/piperine-ir/src/handle.rs	Body	T126
@@ -73,10 +73,10 @@ stmt	statement	method	piperine-ir	crates/piperine-ir/src/handle.rs	Ir	T126
 init	initial_value	method	piperine-ir	crates/piperine-ir/src/handle.rs	Net	T126
 ty	value_type	method	piperine-ir	crates/piperine-ir/src/handle.rs	Net	T126
 init	initial_value	method	piperine-ir	crates/piperine-ir/src/handle.rs	Node	T126
-Function	HandleFunction	type	piperine-ir	crates/piperine-ir/src/handle.rs		T126
-Instance	HandleInstance	type	piperine-ir	crates/piperine-ir/src/handle.rs		T126
-Nature	HandleNature	type	piperine-ir	crates/piperine-ir/src/handle.rs		T126
-Net	HandleNet	type	piperine-ir	crates/piperine-ir/src/handle.rs		T126
+Function	FunctionHandle	type	piperine-ir	crates/piperine-ir/src/handle.rs		T126
+Instance	InstanceHandle	type	piperine-ir	crates/piperine-ir/src/handle.rs		T126
+Nature	NatureHandle	type	piperine-ir	crates/piperine-ir/src/handle.rs		T126
+Net	NetHandle	type	piperine-ir	crates/piperine-ir/src/handle.rs		T126
 ExprId	ExpressionId	type	piperine-ir	crates/piperine-ir/src/ids.rs		T126
 NetId	IrNetId	type	piperine-ir	crates/piperine-ir/src/ids.rs		T126
 StmtId	StatementId	type	piperine-ir	crates/piperine-ir/src/ids.rs		T126
@@ -530,7 +530,7 @@ res	resolution	field	piperine-lang	crates/piperine-lang/src/pom/resolve/imports.
 NsImports	NamespaceImports	type	piperine-lang	crates/piperine-lang/src/pom/resolve/imports.rs		T128
 res	resolution	field	piperine-lang	crates/piperine-lang/src/pom/resolve/members.rs	Members	T128
 of_decl	of_declaration	method	piperine-lang	crates/piperine-lang/src/pom/resolve/members.rs	MemberResolution	T128
-Recv	Receiver	type	piperine-lang	crates/piperine-lang/src/pom/resolve/members.rs		T128
+Recv	MemberReceiver	type	piperine-lang	crates/piperine-lang/src/pom/resolve/members.rs		T128
 ctx	context	field	piperine-lang	crates/piperine-lang/src/pom/resolve/names.rs	Names	T128
 ns	namespace	field	piperine-lang	crates/piperine-lang/src/pom/resolve/names.rs	Names	T128
 path_pats	path_patterns	field	piperine-lang	crates/piperine-lang/src/pom/resolve/names.rs	Names	T128
@@ -752,7 +752,7 @@ called_decl	called_declaration	method	piperine-lang	crates/piperine-lang/tests/s
 resolved_decl	resolved_declaration	method	piperine-lang	crates/piperine-lang/tests/std/library.rs	StdDeclarations	T130
 std_dir	std_directory	method	piperine-lang	crates/piperine-lang/tests/std/library.rs	StdDesign	T130
 part_vii	part_seven	method	piperine-lang	crates/piperine-lang/tests/std/library.rs	StdSpecIndex	T130
-V	Value	type	piperine-lang	crates/piperine-lang/tests/std/library.rs	f64_eval	T130
+V	StandardValue	type	piperine-lang	crates/piperine-lang/tests/std/library.rs	f64_eval	T130
 B	Boolean	variant	piperine-lang	crates/piperine-lang/tests/std/library.rs	V	T130
 F	Float	variant	piperine-lang	crates/piperine-lang/tests/std/library.rs	V	T130
 freq_analysis_kinds_and_bound_step_type	frequency_analysis_kinds_and_bound_step_type	function	piperine-lang	crates/piperine-lang/tests/types_analog/analog.rs		T130
@@ -947,7 +947,7 @@ Accepted	WatchAccepted	type	piperine-analog-solver	crates/piperine-analog-solver
 Error	AnalogError	type	piperine-analog-solver	crates/piperine-analog-solver/src/error.rs		T133
 Sens	Sensitivity	variant	piperine-analog-solver	crates/piperine-analog-solver/src/error.rs	SolverDomain	T133
 apply_iv	apply_current_voltage	method	piperine-analog-solver	crates/piperine-analog-solver/src/math/circular_array.rs	CircularArrayBuffer2	T133
-b_vec	rhs_vector	field	piperine-analog-solver	crates/piperine-analog-solver/src/math/faer.rs	FaerSparseLinearSystem	T133
+b_vec	right_hand_side_vector	field	piperine-analog-solver	crates/piperine-analog-solver/src/math/faer.rs	FaerSparseLinearSystem	T133
 Idx	FaerIndex	type	piperine-analog-solver	crates/piperine-analog-solver/src/math/faer.rs	tests	T133
 i	current	field	piperine-analog-solver	crates/piperine-analog-solver/src/math/integration.rs	DdtState	T133
 q	charge	field	piperine-analog-solver	crates/piperine-analog-solver/src/math/integration.rs	DdtState	T133
@@ -977,7 +977,7 @@ a_psd_that_reads_freq_is_evaluated_per_frequency	a_psd_that_reads_frequency_is_e
 a_stim_input_is_the_right_side	a_stimulus_input_is_the_right_side	function	piperine-analog-solver	crates/piperine-analog-solver/tests/assembly/assembly_small_signal.rs		T133
 tol_comparator	tolerance_comparator	method	piperine-analog-solver	crates/piperine-analog-solver/tests/assembly/assembly_watch.rs	WatchCircuits	T133
 tol_comparator_shape	tolerance_comparator_shape	method	piperine-analog-solver	crates/piperine-analog-solver/tests/assembly/assembly_watch.rs	WatchCircuits	T133
-TolComparator	ToleranceComparator	type	piperine-analog-solver	crates/piperine-analog-solver/tests/assembly/assembly_watch.rs		T133
+TolComparator	ToleranceWatchComparator	type	piperine-analog-solver	crates/piperine-analog-solver/tests/assembly/assembly_watch.rs		T133
 crate_dir	crate_directory	method	piperine-analog-solver	crates/piperine-analog-solver/tests/boundary/boundary.rs	BoundaryCircuits	T133
 idx	index	method	piperine-analog-solver	crates/piperine-analog-solver/tests/boundary/plan.rs	PlanCircuits	T133
 Advance	DigitalAdvance	type	piperine-digital-solver	crates/piperine-digital-solver/src/advance.rs		T133
@@ -1370,7 +1370,7 @@ Gd	DiscreteConductance	type	piperine-device-fixtures	crates/piperine-device-fixt
 ChargedC	ChargedCapacitor	type	piperine-device-fixtures	crates/piperine-device-fixtures/src/solver_devices/abi_tran.rs		T136
 FlakyC	FlakyCapacitor	type	piperine-device-fixtures	crates/piperine-device-fixtures/src/solver_devices/abi_tran.rs		T136
 tol_shape	tolerance_shape	method	piperine-device-fixtures	crates/piperine-device-fixtures/src/solver_devices/crossing_rules.rs	CrossingRulesShapes	T136
-EnvProbe	EnvironmentProbe	type	piperine-device-fixtures	crates/piperine-device-fixtures/src/solver_devices/environment.rs		T136
+EnvProbe	EnvironmentProbeDevice	type	piperine-device-fixtures	crates/piperine-device-fixtures/src/solver_devices/environment.rs		T136
 CheckedR	CheckedResistor	type	piperine-device-fixtures	crates/piperine-device-fixtures/src/solver_devices/host_set.rs		T136
 ld_shape	limited_diode_shape	method	piperine-device-fixtures	crates/piperine-device-fixtures/src/solver_devices/limiting_report.rs	LimitingReportShapes	T136
 src_shape	source_shape	method	piperine-device-fixtures	crates/piperine-device-fixtures/src/solver_devices/parity_baseline.rs	ParityBaselineShapes	T136
@@ -1400,7 +1400,7 @@ stim_site	stimulus_site	method	piperine-interp	crates/piperine-interp/src/walk/s
 env	environment	method	piperine-interp	crates/piperine-interp/tests/interpreter/frozen.rs	Added	T136
 n	emission_coefficient	field	piperine-interp	crates/piperine-interp/tests/interpreter/limit.rs	Junction	T136
 t	temperature	field	piperine-interp	crates/piperine-interp/tests/interpreter/limit.rs	Junction	T136
-Fns	Functions	type	piperine-interp	crates/piperine-interp/tests/interpreter/limit.rs		T136
+Fns	LimitFunctions	type	piperine-interp	crates/piperine-interp/tests/interpreter/limit.rs		T136
 interp	interpreter	field	piperine-interp	crates/piperine-interp/tests/interpreter/models.rs	Models	T136
 jac	jacobian	field	piperine-interp	crates/piperine-interp/tests/interpreter/models.rs	Out	T136
 every_m1_function_passes_verify_partials	every_core_function_passes_verify_partials	function	piperine-interp	crates/piperine-interp/tests/interpreter/partials.rs		T136
@@ -1535,9 +1535,9 @@ Sq	SquareModel	type	piperine-parity	crates/piperine-parity/tests/source_structur
 B	Second	variant	piperine-parity	crates/piperine-parity/tests/source_structure/generics.rs	Phase	T136
 C	Third	variant	piperine-parity	crates/piperine-parity/tests/source_structure/generics.rs	Phase	T136
 D	Fourth	variant	piperine-parity	crates/piperine-parity/tests/source_structure/generics.rs	Phase	T136
-integ_holds_ic_while_reset_then_integrates	integ_holds_initial_condition_while_reset_then_integrates	function	piperine-parity	crates/piperine-parity/tests/source_structure/modules.rs		T136
-integ_holds_its_result_at_ic_at_the_operating_point	integ_holds_its_result_at_initial_condition_at_the_operating_point	function	piperine-parity	crates/piperine-parity/tests/source_structure/modules.rs		T136
-integ_is_one_over_j_omega_in_ac	integ_is_one_over_imaginary_unit_omega_in_ac	function	piperine-parity	crates/piperine-parity/tests/source_structure/modules.rs		T136
+integ_holds_ic_while_reset_then_integrates	integrator_holds_initial_condition_while_reset_then_integrates	function	piperine-parity	crates/piperine-parity/tests/source_structure/modules.rs		T136
+integ_holds_its_result_at_ic_at_the_operating_point	integrator_holds_its_result_at_initial_condition_at_the_operating_point	function	piperine-parity	crates/piperine-parity/tests/source_structure/modules.rs		T136
+integ_is_one_over_j_omega_in_ac	integrator_is_one_over_imaginary_unit_omega_in_ac	function	piperine-parity	crates/piperine-parity/tests/source_structure/modules.rs		T136
 k	gain	field	piperine-parity	crates/piperine-parity/tests/source_structure/nested_reach.rs	CellOracle	T136
 g	conductance	field	piperine-parity	crates/piperine-parity/tests/source_structure/nested_reach.rs	MixOracle	T136
 k	gain	field	piperine-parity	crates/piperine-parity/tests/source_structure/nested_reach.rs	MixOracle	T136
@@ -1641,10 +1641,10 @@ n_check	emission_coefficient_check	method	piperine-transpile	crates/piperine-tra
 n_check_block	emission_coefficient_check_block	method	piperine-transpile	crates/piperine-transpile/tests/golden/diode.rs	Diode	T136
 vd_limit	diode_voltage_limit	method	piperine-transpile	crates/piperine-transpile/tests/golden/diode.rs	Diode	T136
 vd_limit_block	diode_voltage_limit_block	method	piperine-transpile	crates/piperine-transpile/tests/golden/diode.rs	Diode	T136
-Isource	CurrentSource	type	piperine-transpile	crates/piperine-transpile/tests/golden/isource.rs	isource	T136
+Isource	CurrentSourceDesign	type	piperine-transpile	crates/piperine-transpile/tests/golden/isource.rs	isource	T136
 r_check	resistance_check	method	piperine-transpile	crates/piperine-transpile/tests/golden/resistor.rs	Resistor	T136
 r_check_block	resistance_check_block	method	piperine-transpile	crates/piperine-transpile/tests/golden/resistor.rs	Resistor	T136
-Vsource	VoltageSource	type	piperine-transpile	crates/piperine-transpile/tests/golden/vsource.rs	vsource	T136
+Vsource	VoltageSourceDesign	type	piperine-transpile	crates/piperine-transpile/tests/golden/vsource.rs	vsource	T136
 e	expression	method	piperine-transpile	crates/piperine-transpile/tests/print/aggregates.rs	Library	T136
 mixed	mixed_design	module	piperine	tests/book/main.rs		T137
 config	configuration	module	piperine-analog-solver	crates/piperine-analog-solver/src/lib.rs		T137
@@ -1684,3 +1684,172 @@ rt	runtime	module	piperine-transpile	crates/piperine-transpile/tests/golden/isou
 rt	runtime	module	piperine-transpile	crates/piperine-transpile/tests/golden/resistor.rs		T137
 rt	runtime	module	piperine-transpile	crates/piperine-transpile/tests/golden/vsource.rs		T137
 vsource	voltage_source	module	piperine-transpile	crates/piperine-transpile/tests/golden/vsource.rs		T137
+dt_min	min_time_step	field	piperine	tests/scenarios.rs	Comparison::FlooredTransient	T136
+Pod	PlainOldData	trait	piperine-abi	crates/piperine-abi/src/raw/views.rs		T132
+Rhs	RightHandSide	variant	piperine-analog-solver	crates/piperine-analog-solver/src/math/linear.rs	Stamp	T133
+rhs	right_hand_side	field	piperine-analog-solver	crates/piperine-analog-solver/src/math/newton_raphson.rs	Diagonal	T133
+rhs	right_hand_side	method	piperine-analog-solver	crates/piperine-analog-solver/tests/assembly/assembly_param.rs	ParamCircuits	T133
+ty	value_type	field	piperine-api	crates/piperine-api/src/probe.rs	Column::Net	T136
+ty	value_type	field	piperine-api	crates/piperine-api/src/probe.rs	Column::Param	T136
+ty	value_type	field	piperine-api	crates/piperine-api/src/probe.rs	Probe::Net	T136
+ty	value_type	field	piperine-api	crates/piperine-api/src/probe.rs	Probe::Param	T136
+kmax	step_limit	field	piperine-api	crates/piperine-api/src/recorder.rs	Grid	T136
+wrt	with_respect_to	field	piperine-api	crates/piperine-api/src/request.rs	Analysis::Sens	T136
+fns	functions	field	piperine-digital-solver	crates/piperine-digital-solver/src/dag.rs	Step::Relax	T133
+k	function_index	field	piperine-digital-solver	crates/piperine-digital-solver/src/plan.rs	NetWriter::Function	T133
+Rng	RandomNumberGenerator	type	piperine-interp	crates/piperine-interp/tests/interpreter/terms.rs		T136
+args	arguments	field	piperine-ir	crates/piperine-ir/src/dependencies/walk.rs	Task::Return	T126
+e	expression	field	piperine-ir	crates/piperine-ir/src/model/digital.rs	EventSource::Cross	T126
+args	arguments	field	piperine-ir	crates/piperine-ir/src/model/value.rs	Expression::Call	T126
+args	arguments	field	piperine-ir	crates/piperine-ir/src/model/value.rs	Expression::CallValue	T126
+args	arguments	field	piperine-ir	crates/piperine-ir/src/model/value.rs	Expression::Math	T126
+args	arguments	field	piperine-ir	crates/piperine-ir/src/model/value.rs	Expression::Method	T126
+b	second	field	piperine-ir	crates/piperine-ir/src/model/value.rs	Expression::Same	T126
+cond	condition	field	piperine-ir	crates/piperine-ir/src/model/value.rs	Expression::If	T126
+cond	condition	field	piperine-ir	crates/piperine-ir/src/model/value.rs	Expression::While	T126
+f	limiter	field	piperine-ir	crates/piperine-ir/src/model/value.rs	Expression::Limit	T126
+f	function	field	piperine-ir	crates/piperine-ir/src/model/value.rs	Expression::Math	T126
+lhs	left	field	piperine-ir	crates/piperine-ir/src/model/value.rs	Expression::Binary	T126
+mag	magnitude	field	piperine-ir	crates/piperine-ir/src/model/value.rs	Expression::Stimulus	T126
+rhs	right	field	piperine-ir	crates/piperine-ir/src/model/value.rs	Expression::Binary	T126
+x	unlimited	field	piperine-ir	crates/piperine-ir/src/model/value.rs	Expression::Limit	T126
+x	abscissa	field	piperine-ir	crates/piperine-ir/src/model/value.rs	Expression::Table	T126
+x	abscissa	field	piperine-ir	crates/piperine-ir/src/model/value.rs	Expression::TableSlope	T126
+osc	oscillator	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/digital.rs	Buck	T126
+pat	pattern	field	piperine-lang	crates/piperine-lang/src/elab/analog/selectors.rs	ArmCondition::MatchArm	T130
+expr	expression	field	piperine-lang	crates/piperine-lang/src/elab/analog/symbolic.rs	Step::Expression	T131
+cond	condition	field	piperine-lang	crates/piperine-lang/src/elab/consts/evaluator/generated.rs	GenerationLevel::If	T131
+hi	high	field	piperine-lang	crates/piperine-lang/src/elab/consts/evaluator/generated.rs	GenerationLevel::For	T131
+lo	low	field	piperine-lang	crates/piperine-lang/src/elab/consts/evaluator/generated.rs	GenerationLevel::For	T131
+decl	declaration	field	piperine-lang	crates/piperine-lang/src/elab/consts/faults.rs	ConstFault::NoValue	T130
+expr	expression	field	piperine-lang	crates/piperine-lang/src/elab/consts/faults.rs	ConstFault::Cyclic	T130
+expr	expression	field	piperine-lang	crates/piperine-lang/src/elab/consts/faults.rs	ConstFault::Dynamic	T130
+expr	expression	field	piperine-lang	crates/piperine-lang/src/elab/consts/faults.rs	ConstFault::File	T130
+expr	expression	field	piperine-lang	crates/piperine-lang/src/elab/consts/faults.rs	ConstFault::Leaves	T130
+expr	expression	field	piperine-lang	crates/piperine-lang/src/elab/consts/faults.rs	ConstFault::NotConstant	T130
+expr	expression	field	piperine-lang	crates/piperine-lang/src/elab/consts/faults.rs	ConstFault::Panic	T130
+expr	expression	field	piperine-lang	crates/piperine-lang/src/elab/consts/faults.rs	ConstFault::Refused	T130
+expr	expression	field	piperine-lang	crates/piperine-lang/src/elab/consts/faults.rs	ConstFault::Table	T130
+expr	expression	field	piperine-lang	crates/piperine-lang/src/elab/consts/faults.rs	ConstFault::UnboundParam	T130
+expr	expression	field	piperine-lang	crates/piperine-lang/src/elab/consts/faults.rs	ConstFault::Ungenerated	T130
+rhs	right	field	piperine-lang	crates/piperine-lang/src/elab/structure/structural.rs	WrittenContribution	T131
+cond	condition	field	piperine-lang	crates/piperine-lang/src/elab/value/exits.rs	Divergence::Branch	T130
+stmts	statements	field	piperine-lang	crates/piperine-lang/src/elab/value/exits.rs	Divergence::Block	T130
+hi	high	field	piperine-lang	crates/piperine-lang/src/elab/value/iterators.rs	Source::Range	T131
+lo	low	field	piperine-lang	crates/piperine-lang/src/elab/value/iterators.rs	Source::Range	T131
+val	value	field	piperine-lang	crates/piperine-lang/src/elab/value/patterns.rs	Subject::Pair	T131
+val	value	field	piperine-lang	crates/piperine-lang/src/elab/value/patterns.rs	Subject::Shared	T131
+args	arguments	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ExprKind::Call	T127
+args	arguments	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ExprKind::MethodCall	T127
+args	arguments	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	GenericArgs::Angle	T127
+attrs	attributes	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	NatureFieldKind::Quantity	T127
+cond	condition	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ExprKind::If	T127
+cond	condition	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ExprKind::While	T127
+cond	condition	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	GenKind::If	T127
+elem	element	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ExprKind::ArrayRepeat	T127
+elem	element	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	TypeKind::Array	T127
+expr	expression	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ExprKind::Cast	T127
+expr	expression	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ExprKind::Field	T127
+expr	expression	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ExprKind::Index	T127
+expr	expression	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ExprKind::Let	T127
+expr	expression	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ExprKind::Unary	T127
+expr	expression	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	StmtKind::Expr	T127
+hi	high	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ExprKind::Range	T127
+hi	high	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	PatKind::Range	T127
+init	initial_value	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ModuleItemKind::Signal	T127
+init	initial_value	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	StmtKind::Let	T127
+init	initial_value	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	StmtKind::Signal	T127
+lhs	left	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ExprKind::Assign	T127
+lhs	left	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ExprKind::Binary	T127
+lhs	left	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	StmtKind::Contribution	T127
+lo	low	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ExprKind::Range	T127
+lo	low	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	PatKind::Range	T127
+pat	pattern	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ExprKind::For	T127
+pat	pattern	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ExprKind::Let	T127
+pat	pattern	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	GenKind::For	T127
+pat	pattern	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ModuleItemKind::Let	T127
+pat	pattern	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	StmtKind::Let	T127
+pats	patterns	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	PatKind::TupleStruct	T127
+raw_hashes	raw_hash_count	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	LitKind::Str	T127
+raw_hashes	raw_hash_count	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	LitKindRepr::Str	T127
+recv	receiver	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ExprKind::MethodCall	T127
+ret	return_type	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ExprKind::Closure	T127
+ret	return_type	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	TypeKind::FnPtr	T127
+rhs	right	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ExprKind::Assign	T127
+rhs	right	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ExprKind::Binary	T127
+rhs	right	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	StmtKind::Contribution	T127
+turbofish	after_double_colon	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	GenericArgs::Angle	T127
+ty	value_type	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ExprKind::Cast	T127
+ty	value_type	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	FnParam::Named	T127
+ty	value_type	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	FnParam::Variadic	T127
+ty	value_type	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	GenericParamKind::Const	T127
+ty	value_type	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ModuleItemKind::Param	T127
+ty	value_type	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ModuleItemKind::Signal	T127
+ty	value_type	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	StmtKind::Let	T127
+ty	value_type	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	StmtKind::Signal	T127
+raw_hashes	raw_hash_count	field	piperine-lang	crates/piperine-lang/src/msl/lexer.rs	Token::Str	T127
+args	arguments	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	ExprKind::Call	T128
+args	arguments	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	ExprKind::MethodCall	T128
+args	arguments	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	GenericArgsNode::Angle	T128
+cond	condition	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	ExprKind::If	T128
+cond	condition	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	ExprKind::While	T128
+elem	element	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	ExprKind::ArrayRepeat	T128
+elem	element	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	TypeKind::Array	T128
+expr	expression	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	ExprKind::Cast	T128
+expr	expression	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	ExprKind::Field	T128
+expr	expression	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	ExprKind::Index	T128
+expr	expression	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	ExprKind::Let	T128
+expr	expression	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	ExprKind::Unary	T128
+expr	expression	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	StmtKind::Expr	T128
+hi	high	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	ExprKind::Range	T128
+hi	high	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	PatKind::Range	T128
+init	initial_value	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	StmtKind::Let	T128
+lhs	left	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	ExprKind::Assign	T128
+lhs	left	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	ExprKind::Binary	T128
+lhs	left	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	StmtKind::Contribution	T128
+lo	low	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	ExprKind::Range	T128
+lo	low	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	PatKind::Range	T128
+pat	pattern	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	ExprKind::For	T128
+pat	pattern	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	ExprKind::Let	T128
+pat	pattern	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	StmtKind::Let	T128
+pats	patterns	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	PatKind::TupleStruct	T128
+recv	receiver	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	ExprKind::MethodCall	T128
+res	resolution	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	ExprKind::Field	T128
+res	resolution	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	ExprKind::MethodCall	T128
+res	resolution	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	PatKind::Ident	T128
+ret	return_type	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	ExprKind::Closure	T128
+ret	return_type	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	TypeKind::FnPtr	T128
+rhs	right	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	ExprKind::Assign	T128
+rhs	right	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	ExprKind::Binary	T128
+rhs	right	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	StmtKind::Contribution	T128
+turbofish	after_double_colon	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	GenericArgsNode::Angle	T128
+ty	value_type	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	ExprKind::Cast	T128
+ty	value_type	field	piperine-lang	crates/piperine-lang/src/pom/body.rs	StmtKind::Let	T128
+krate	crate_name	field	piperine-lang	crates/piperine-lang/src/pom/crates.rs	GraphError::DuplicateDependency	T128
+cond	condition	field	piperine-lang	crates/piperine-lang/src/pom/decl.rs	GenerationData::If	T128
+pat	pattern	field	piperine-lang	crates/piperine-lang/src/pom/decl.rs	GenerationData::For	T128
+ty	value_type	field	piperine-lang	crates/piperine-lang/src/pom/decl.rs	FnParamData::Named	T128
+ty	value_type	field	piperine-lang	crates/piperine-lang/src/pom/decl.rs	FnParamData::Variadic	T128
+ty	value_type	field	piperine-lang	crates/piperine-lang/src/pom/decl.rs	GenericParamData::Const	T128
+ty	value_type	field	piperine-lang	crates/piperine-lang/src/pom/decl.rs	NatureFieldNode::Value	T128
+lhs	left	method	piperine-lang	crates/piperine-lang/src/pom/reflect/body.rs	Contribution	T128
+rhs	right	method	piperine-lang	crates/piperine-lang/src/pom/reflect/body.rs	Contribution	T128
+decl	declaration	field	piperine-lang	crates/piperine-lang/src/types/generics/generics.rs	Bound::Trait	T129
+expr	expression	field	piperine-lang	crates/piperine-lang/src/types/generics/obligations.rs	Obligation::Constant	T129
+integ	integrator	field	piperine-parity	crates/piperine-parity/tests/buck_control.rs	State	T136
+b	bit	field	piperine-parity	crates/piperine-parity/tests/source_values/aggregates.rs	Level::High	T136
+h	height	field	piperine-parity	crates/piperine-parity/tests/source_values/aggregates.rs	Shape::Rect	T136
+n	count	field	piperine-parity	crates/piperine-parity/tests/source_values/aggregates.rs	Tx::Data	T136
+w	width	field	piperine-parity	crates/piperine-parity/tests/source_values/aggregates.rs	Shape::Rect	T136
+msg	message	field	piperine-project	crates/piperine-project/src/git.rs	GitError::CheckoutFailed	T135
+msg	message	field	piperine-project	crates/piperine-project/src/git.rs	GitError::CloneFailed	T135
+msg	message	field	piperine-project	crates/piperine-project/src/git.rs	GitError::FetchFailed	T135
+Rhs	RightHandSide	variant	piperine-solver	crates/piperine-solver/src/analyses/sensitivity.rs	StampPosition	T134
+rhs_at	right_hand_side_at	method	piperine-solver	crates/piperine-solver/tests/analyses/sensitivity_fallback.rs	FallbackCircuit	T134
+dir	directory	field	piperine-transpile	crates/piperine-transpile/src/error.rs	Error::Cache	T136
+Rng	RandomNumberGenerator	type	piperine-transpile	crates/piperine-transpile/tests/analog/both.rs		T136
+integ	integrator	field	piperine-transpile	crates/piperine-transpile/tests/digital/pid.rs	State	T136
+op	operator	field	piperine-ir	crates/piperine-ir/src/model/value.rs	Expression::Unary	T126
+op	operator	field	piperine-ir	crates/piperine-ir/src/model/value.rs	Expression::Binary	T126
+op	operator	field	piperine-ir	crates/piperine-ir/src/model/value.rs	Statement::Assign	T126
+op	operator	field	piperine-ir	crates/piperine-ir/src/dependencies/walk.rs	Task::Assign	T126

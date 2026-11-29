@@ -159,7 +159,7 @@ impl<'a> DependencyWalk<'a> {
                 let variable = self.frame(id).variable.clone();
                 self.bind(*local, variable, id);
             }
-            Expression::While { cond, .. } => next.extend([Task::Expression(*cond), Task::LoopCondition(id)]),
+            Expression::While { condition: cond, .. } => next.extend([Task::Expression(*cond), Task::LoopCondition(id)]),
             _ => {}
         }
         next.extend(kind.statements().iter().map(|&statement| Task::Statement(statement)));

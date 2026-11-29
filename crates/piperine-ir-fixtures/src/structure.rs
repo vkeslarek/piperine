@@ -56,7 +56,7 @@ impl Switching {
     pub fn branch_on(b: &mut IrBuilder, cond: ExpressionId, then: Vec<StatementId>, otherwise: Vec<StatementId>) -> StatementId {
         let then = Self::expression_builder(b).block(then, None, ValueType::Unit);
         let otherwise = Self::expression_builder(b).block(otherwise, None, ValueType::Unit);
-        let expr = b.expression(Expression::If { cond, then, otherwise }, ValueType::Unit, Self::at());
+        let expr = b.expression(Expression::If { condition: cond, then, otherwise }, ValueType::Unit, Self::at());
         b.statement(Statement::Expression(expr))
     }
 
@@ -145,7 +145,7 @@ impl Switching {
         let scaled = e.binary(BinaryOp::Mul, step, half);
         let moved = e.binary(BinaryOp::Add, held, scaled);
         let closure = e.closure(vec![0, 1], moved);
-        b.expression(Expression::Limit { site: 0, x, f: closure, seed: None }, ValueType::F64, Self::at())
+        b.expression(Expression::Limit { site: 0, unlimited: x, limiter: closure, seed: None }, ValueType::F64, Self::at())
     }
 
     /// `limit(v(a, gnd), |..| 0.0)` as site 0.
@@ -153,7 +153,7 @@ impl Switching {
         let x = Self::probe(b);
         let function = Self::expression_builder(b).real(0.0);
         let closure = b.expression(Expression::Closure { params: vec![], body: function }, ValueType::Fn(vec![], Box::new(ValueType::F64)), Self::at());
-        b.expression(Expression::Limit { site: 0, x, f: closure, seed: None }, ValueType::F64, Self::at())
+        b.expression(Expression::Limit { site: 0, unlimited: x, limiter: closure, seed: None }, ValueType::F64, Self::at())
     }
 }
 

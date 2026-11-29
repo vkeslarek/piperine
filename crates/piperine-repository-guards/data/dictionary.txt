@@ -1366,6 +1366,7 @@ in
 include
 included
 includes
+inclusive
 incorrectly
 increase
 increasing
@@ -1466,6 +1467,7 @@ is
 it
 item
 items
+iterable
 iterate
 iterates
 iteration
@@ -1640,6 +1642,7 @@ lones
 long
 longer
 longest
+looked
 looking
 lookup
 lookups
@@ -2421,6 +2424,7 @@ returning
 returns
 reverse
 reversed
+reversible
 revoke
 rewind
 rewinds
@@ -2505,6 +2509,7 @@ scopes
 scratch
 script
 scripted
+scrutinee
 seam
 search
 searches

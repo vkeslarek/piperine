@@ -128,7 +128,7 @@ fn time_and_static_are_ambient_reads() {
         let o = x.origin();
         let now = x.b.expression(Expression::Environment(ValueEnvironment::Time), ValueType::F64, o);
         let crossed = x.bin(piperine_ir::BinaryOp::Sub, v, now, ValueType::F64);
-        let cross = b.event(body, Event { source: EventSource::Cross { e: crossed, ttol: None, etol: None }, guard: None, origin: Buck::origin(F, 4, 25) }).expect("a body this builder handed out");
+        let cross = b.event(body, Event { source: EventSource::Cross { expression: crossed, ttol: None, etol: None }, guard: None, origin: Buck::origin(F, 4, 25) }).expect("a body this builder handed out");
         let mut x = Dx::new(b, F, 4, 60);
         let o = x.origin();
         let now = x.b.expression(Expression::Environment(ValueEnvironment::Time), ValueType::F64, o.clone());
@@ -511,7 +511,7 @@ fn bound_step_is_a_cap_watch_and_cross_tolerances_are_pins() {
         let mut x = Dx::new(b, F, 5, 30);
         let v = x.probe(Terminal::Node(0), Terminal::Node(1));
         let (tt, et) = (x.param(0, ValueType::F64), x.param(1, ValueType::F64));
-        let cross = b.event(body, Event { source: EventSource::Cross { e: v, ttol: Some(tt), etol: Some(et) }, guard: None, origin: Buck::origin(F, 5, 25) }).expect("a body this builder handed out");
+        let cross = b.event(body, Event { source: EventSource::Cross { expression: v, ttol: Some(tt), etol: Some(et) }, guard: None, origin: Buck::origin(F, 5, 25) }).expect("a body this builder handed out");
         let mut x = Dx::new(b, F, 5, 60);
         let yes = x.boolean(true);
         let commit = x.commit(0, yes, None);
@@ -559,7 +559,7 @@ fn a_fired_read_names_the_event_pin() {
         b.carrier(body, Buck::carrier("q", ValueType::Bool, CarrierRole::Out, None, F, 1, 45)).expect("a body this builder handed out");
         let mut x = Dx::new(b, F, 3, 30);
         let v = x.probe(Terminal::Node(0), Terminal::Node(1));
-        let cross = b.event(body, Event { source: EventSource::Cross { e: v, ttol: None, etol: None }, guard: None, origin: Buck::origin(F, 3, 25) }).expect("a body this builder handed out");
+        let cross = b.event(body, Event { source: EventSource::Cross { expression: v, ttol: None, etol: None }, guard: None, origin: Buck::origin(F, 3, 25) }).expect("a body this builder handed out");
         let changed = b.event(body, Event { source: EventSource::Changed(0), guard: None, origin: Buck::origin(F, 3, 8) }).expect("a body this builder handed out");
         let mut x = Dx::new(b, F, 3, 60);
         let fired = x.b.expression(Expression::Fired(0), ValueType::Bool, x.origin());

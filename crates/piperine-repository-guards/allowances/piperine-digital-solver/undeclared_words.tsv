@@ -1,9 +1,10 @@
 crates/piperine-digital-solver/src/array.rs::ArrayInit	1
 crates/piperine-digital-solver/src/array.rs::init	1
+crates/piperine-digital-solver/src/dag.rs::fns	1
 crates/piperine-digital-solver/src/engine.rs::obs	1
 crates/piperine-digital-solver/src/net.rs::init	1
 crates/piperine-digital-solver/src/observe.rs::Obs	1
-crates/piperine-digital-solver/src/plan.rs::k	1
+crates/piperine-digital-solver/src/plan.rs::k	2
 crates/piperine-digital-solver/src/store.rs::buf	1
 crates/piperine-digital-solver/tests/boundary/boundary.rs::crate_dir	1
 crates/piperine-digital-solver/tests/engine/checkpoint.rs::run_to_60ns	1

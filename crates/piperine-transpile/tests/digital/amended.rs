@@ -37,7 +37,7 @@ struct TopClock;
 impl TopClock {
     /// The 200 MHz oscillator on the net `Top.clk`: it toggles every 2.5 ns from 2.5 ns.
     fn clock(w: &mut TopDesign) {
-        let osc = Buck::osc(&mut w.b);
+        let osc = Buck::oscillator(&mut w.b);
         w.place("osc", osc, vec![TypeConstant::Real(IrReal::new(200e6))], &[("clk", BIT)]);
     }
 }
@@ -456,7 +456,7 @@ enum Time {
 fn a_past_time_does_not_fire() {
     // a 100 MHz clock: its first rise is at 5 ns, the next at 15 ns, after the run
     let mut w = TopDesign::new();
-    let osc = Buck::osc(&mut w.b);
+    let osc = Buck::oscillator(&mut w.b);
     w.place("osc", osc, vec![TypeConstant::Real(IrReal::new(100e6))], &[("clk", BIT)]);
     for (name, module, time) in [
         ("past", "Past", Time::Fixed(0.0)),

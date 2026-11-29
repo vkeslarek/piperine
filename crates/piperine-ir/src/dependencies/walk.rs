@@ -70,9 +70,9 @@ pub(super) enum Task {
     /// A block or a closure ends: the locals it bound go out of scope.
     Restore(Vec<Option<SourceValue>>),
     /// A callee's body has been walked (its value on the stack): leave its scope.
-    Return { at: ExpressionId, function: FunctionId, args: Vec<SourceValue> },
+    Return { at: ExpressionId, function: FunctionId, arguments: Vec<SourceValue> },
     /// The value of an assignment is on the stack: join it into the local.
-    Assign { local: u32, op: Option<BinaryOp>, at: ExpressionId, indices: usize },
+    Assign { local: u32, operator: Option<BinaryOp>, at: ExpressionId, indices: usize },
     /// The bounds of a `for` range are on the stack: the loop variable and the trip count.
     LoopBounds(ExpressionId),
     /// The condition of a `while` is on the stack: it decides the trip count.
@@ -197,8 +197,8 @@ impl<'a> DependencyWalk<'a> {
                 Task::Cap(site) => self.grow_cap(site),
                 Task::BindParams(id) => self.bind_closure_parameters(id),
                 Task::Restore(outside) => self.restore(outside),
-                Task::Return { at, function, args } => self.leave_call(at, function, args, &mut next),
-                Task::Assign { local, op, at, indices } => self.assign(local, op, at, indices),
+                Task::Return { at, function, arguments: args } => self.leave_call(at, function, args, &mut next),
+                Task::Assign { local, operator: op, at, indices } => self.assign(local, op, at, indices),
                 Task::LoopBounds(id) => self.loop_bounds(id),
                 Task::LoopCondition(id) => self.loop_condition(id),
                 Task::LoopPass { id, before } => self.loop_pass(id, before, &mut next),

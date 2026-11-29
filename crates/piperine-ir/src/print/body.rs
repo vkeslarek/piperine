@@ -250,7 +250,7 @@ impl<'a> IrPrinter<'a> {
                     let name = scope.params.get(*p as usize).map_or(format!("<bad param {p}>"), |param| IrPrinter::name(&param.name));
                     text.push_str(&format!("param_changed {name}"));
                 }
-                EventSource::Cross { e, ttol, etol } => {
+                EventSource::Cross { expression: e, ttol, etol } => {
                     text.push_str("cross ");
                     text.push_str(&self.render(scope, PrintPiece::Expression(*e)));
                     for (name, tol) in [("ttol", ttol), ("etol", etol)] {

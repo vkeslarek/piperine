@@ -436,7 +436,7 @@ fn reactions_and_drives_read_the_environment_as_analog_code_does() {
     }
     let gmin = b.expression(Expression::Environment(ValueEnvironment::Gmin), ValueType::F64, Buck::origin(A, 3, 11));
     let zero = b.expression(Expression::Real(piperine_ir::IrReal::new(0.0)), ValueType::F64, Buck::origin(A, 3, 20));
-    let positive = b.expression(Expression::Binary { op: BinaryOp::GreaterThan, lhs: gmin, rhs: zero }, ValueType::Bool, Buck::origin(A, 3, 11));
+    let positive = b.expression(Expression::Binary { operator: BinaryOp::GreaterThan, left: gmin, right: zero }, ValueType::Bool, Buck::origin(A, 3, 11));
     b.drive(body, Drive { carrier: 4, value: positive, after: None, origin: Buck::origin(A, 3, 5), element: None, path: vec![] }).expect("a body this builder handed out");
     let changed = b.event(body, Event { source: EventSource::Changed(0), guard: None, origin: Buck::origin(A, 4, 8) }).expect("a body this builder handed out");
     let mut commits = Vec::new();

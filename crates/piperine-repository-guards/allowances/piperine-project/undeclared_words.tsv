@@ -1,3 +1,4 @@
+crates/piperine-project/src/git.rs::msg	3
 crates/piperine-project/src/resolver.rs::deps	1
 crates/piperine-project/src/resolver.rs::dir	1
 crates/piperine-project/src/resolver.rs::krate	1

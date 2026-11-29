@@ -333,14 +333,14 @@ impl TypeCheck<'_> {
 
     /// Whether `kind` is an operator with an aggregate operand.
     pub(super) fn operates_on_aggregates(&self, kind: &Expression) -> bool {
-        matches!(kind, Expression::Binary { lhs, rhs, .. } if [lhs, rhs].iter().any(|e| self.reader.type_of(**e).is_some_and(|t| TypeCheck::is_aggregate(t))))
+        matches!(kind, Expression::Binary { left: lhs, right: rhs, .. } if [lhs, rhs].iter().any(|e| self.reader.type_of(**e).is_some_and(|t| TypeCheck::is_aggregate(t))))
     }
 
     /// A comparison of aggregates (§1.3.10): `==` and `!=` need `PartialEq`, `<`, `<=`, `>` and `>=`
     /// need `PartialOrd`, both operands one type; the result is a `bool`. Anything else is refused.
     pub(super) fn aggregate_comparison(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit) {
         let data = &self.reader.ir.expressions[visit.id.index()];
-        let Expression::Binary { op, lhs, rhs } = &data.kind else { return };
+        let Expression::Binary { operator: op, left: lhs, right: rhs } = &data.kind else { return };
         let origin = data.origin.clone();
         if visit.first {
             self.own(walk, &origin, &data.value_type, &ValueType::Bool);

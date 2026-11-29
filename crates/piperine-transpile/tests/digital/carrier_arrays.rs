@@ -77,7 +77,7 @@ impl MemoryBody {
 #[test]
 fn element_reads_and_commits_compile_and_run() {
     let mut w = TopDesign::new();
-    let osc = Buck::osc(&mut w.b);
+    let osc = Buck::oscillator(&mut w.b);
     w.place("osc", osc, vec![TypeConstant::Real(piperine_ir::IrReal::new(200e6))], &[("clk", BIT)]);
     let ram = MemoryBody::ram(&mut w.b);
     w.place("ram", ram, vec![], &[("clk", BIT), ("mem", ValueAliases::u(8)), ("k", ValueAliases::u(8)), ("q", ValueAliases::u(8)), ("hit", BIT)]);

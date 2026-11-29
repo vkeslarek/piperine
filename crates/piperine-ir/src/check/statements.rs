@@ -21,7 +21,7 @@ impl TypeCheck<'_> {
         match statement {
             Statement::Let { local, initial_value } => self.let_statement(walk, &origin, *local, *initial_value, position),
             Statement::Expression(e) => walk.pending.push(WalkStep::Expression(*e, position)),
-            Statement::Assign { place, op, value } => {
+            Statement::Assign { place, operator: op, value } => {
                 self.assignment(walk, &origin, place, *op, *value);
                 walk.pending.push(WalkStep::Expression(*value, position));
                 walk.pending.extend(place.index_operands().map(|index| WalkStep::Expression(index, position)));

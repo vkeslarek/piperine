@@ -180,7 +180,7 @@ impl ValueLowering<'_, '_, '_> {
         let exit = self.emit_exit(Expression::Return(Some(empty)), origin.clone());
         let base = self.type_of(pair.val);
         let exit = self.fit_to(exit, &base);
-        Some(self.emit(Expression::If { cond: pair.is, then: pair.val, otherwise: exit }, base, origin))
+        Some(self.emit(Expression::If { condition: pair.is, then: pair.val, otherwise: exit }, base, origin))
     }
 
     /// The pair `(f.is(args), f.val(args))` of a call of a function that returns an `Option`: the
@@ -204,8 +204,8 @@ impl ValueLowering<'_, '_, '_> {
         let (presence, is_ty) = self.functions().request_instance(function, arguments.clone(), Half::Presence)?;
         let (payload, val_ty) = self.functions().request_instance(function, arguments, Half::Payload)?;
         let second = self.lower_arguments(scope, expr, function)?;
-        let is = self.emit(Expression::Call { function: presence, args: first }, is_ty, origin.clone());
-        let val = self.emit(Expression::Call { function: payload, args: second }, val_ty, origin);
+        let is = self.emit(Expression::Call { function: presence, arguments: first }, is_ty, origin.clone());
+        let val = self.emit(Expression::Call { function: payload, arguments: second }, val_ty, origin);
         Some(Pair { is, val, literal: None })
     }
 
@@ -337,7 +337,7 @@ impl ValueLowering<'_, '_, '_> {
         let exit = self.leave_inlined(scope, none, zero, origin.clone())?;
         let base = self.type_of(pair.val);
         let exit = self.fit_to(exit, &base);
-        Some(self.emit(Expression::If { cond: pair.is, then: pair.val, otherwise: exit }, base, origin))
+        Some(self.emit(Expression::If { condition: pair.is, then: pair.val, otherwise: exit }, base, origin))
     }
 
     /// After a loop of an inlined body in which a `return` ran: `if left { break }`, which leaves the next
@@ -348,7 +348,7 @@ impl ValueLowering<'_, '_, '_> {
         let read = self.emit(Expression::Local(flag), flag_ty.clone(), origin.clone());
         let leave = self.emit_exit(Expression::Break(None), origin.clone());
         let nothing = self.emit(Expression::Unit, ValueType::Unit, origin.clone());
-        let test = self.emit(Expression::If { cond: read, then: leave, otherwise: nothing }, ValueType::Unit, origin);
+        let test = self.emit(Expression::If { condition: read, then: leave, otherwise: nothing }, ValueType::Unit, origin);
         self.stmt(Statement::Expression(test))
     }
 
@@ -360,7 +360,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The statement `local = value;`.
     fn assign_local(&mut self, local: u32, value: LoweredExpr) -> StatementId {
-        self.stmt(Statement::Assign { place: Place { local, path: Vec::new() }, op: None, value })
+        self.stmt(Statement::Assign { place: Place { local, path: Vec::new() }, operator: None, value })
     }
 
     /// A new mutable local `name` of the type of `value`, declared with the zero of it in
@@ -428,8 +428,8 @@ impl ValueLowering<'_, '_, '_> {
         let (presence, is_ty) = self.functions().request_instance(function, instance.clone(), Half::Presence)?;
         let (payload, val_ty) = self.functions().request_instance(function, instance, Half::Payload)?;
         let second = lower_all(self, scope)?;
-        let is = self.emit(Expression::Call { function: presence, args: first }, is_ty, origin.clone());
-        let val = self.emit(Expression::Call { function: payload, args: second }, val_ty, origin);
+        let is = self.emit(Expression::Call { function: presence, arguments: first }, is_ty, origin.clone());
+        let val = self.emit(Expression::Call { function: payload, arguments: second }, val_ty, origin);
         Some(Pair { is, val, literal: None })
     }
 }

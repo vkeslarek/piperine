@@ -42,25 +42,25 @@ impl<'a> TypeCheck<'a> {
             Expression::Unit => self.literal(walk, visit, &ValueType::Unit),
             Expression::Local(i) => self.local_read(walk, visit, *i),
             Expression::Param(i) => self.param_read(walk, visit, *i),
-            Expression::Unary { op, expression } => self.unary(walk, visit, *op, *expression),
+            Expression::Unary { operator: op, expression } => self.unary(walk, visit, *op, *expression),
             Expression::Binary { .. } => self.binary(walk, visit, kind),
-            Expression::If { cond, then, otherwise } => self.if_form(walk, visit, *cond, [*then, *otherwise]),
+            Expression::If { condition: cond, then, otherwise } => self.if_form(walk, visit, *cond, [*then, *otherwise]),
             Expression::Block { statements, value } => self.block(walk, visit, statements, *value),
-            Expression::Call { function, args } => self.call(walk, visit, *function, args),
-            Expression::Math { args, .. } => self.math(walk, visit, args),
-            Expression::Table { x, table, .. } | Expression::TableSlope { x, table, .. } => self.table_model(walk, visit, *x, table),
+            Expression::Call { function, arguments: args } => self.call(walk, visit, *function, args),
+            Expression::Math { arguments: args, .. } => self.math(walk, visit, args),
+            Expression::Table { abscissa: x, table, .. } | Expression::TableSlope { abscissa: x, table, .. } => self.table_model(walk, visit, *x, table),
             Expression::Closure { params, body } => self.closure(walk, visit, params, *body),
             Expression::Probe { plus, minus } => self.probe(walk, visit, [*plus, *minus]),
             Expression::Flow { branch } => self.flow_read(walk, visit, *branch),
             Expression::Environment(environment) => self.environment_read(walk, visit, *environment),
-            Expression::Limit { site, x, f, seed } => self.limit(walk, visit, *site, [*x, *f], *seed),
-            Expression::Stimulus { site, mag, phase } => self.stimulus(walk, visit, *site, *mag, *phase),
+            Expression::Limit { site, unlimited: x, limiter: f, seed } => self.limit(walk, visit, *site, [*x, *f], *seed),
+            Expression::Stimulus { site, magnitude: mag, phase } => self.stimulus(walk, visit, *site, *mag, *phase),
             Expression::FloatBits(bits) => self.float_literal(walk, visit, *bits),
             Expression::Wide(id) => self.wide_literal(walk, visit, *id),
             Expression::Integer(value) => self.integer_literal(walk, visit, *value),
             Expression::Cast { expression, to } => self.cast(walk, visit, *expression, to),
-            Expression::Method { method, receiver, args } => self.method_call(walk, visit, *method, *receiver, args),
-            Expression::Same { a, b } => self.same(walk, visit, *a, *b),
+            Expression::Method { method, receiver, arguments: args } => self.method_call(walk, visit, *method, *receiver, args),
+            Expression::Same { first: a, second: b } => self.same(walk, visit, *a, *b),
             Expression::LevelCast { expression, to, .. } => self.level_cast(walk, visit, *expression, to),
             Expression::ParamPrevious(p) => self.param_previous(walk, visit, *p),
             Expression::Derivative(k) => self.derivative_read(walk, visit, *k),
@@ -79,7 +79,7 @@ impl<'a> TypeCheck<'a> {
             Expression::Continue => self.leave_loop(walk, &visit.origin, visit.position, None, false),
             Expression::Return(value) => self.return_form(walk, visit, *value),
             Expression::FunctionRef(function) => self.function_reference(walk, visit, *function),
-            Expression::CallValue { callee, args } => self.call_value(walk, visit, *callee, args),
+            Expression::CallValue { callee, arguments: args } => self.call_value(walk, visit, *callee, args),
             Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } => self.aggregate_form(walk, visit),
             Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_) => self.aggregate_form(walk, visit),
         }
@@ -149,7 +149,7 @@ impl<'a> TypeCheck<'a> {
             self.aggregate_comparison(walk, visit);
             return;
         }
-        let Expression::Binary { op, lhs, rhs } = *kind else { return };
+        let Expression::Binary { operator: op, left: lhs, right: rhs } = *kind else { return };
         if visit.first {
             if Typing::digital_op(op) || [lhs, rhs].iter().any(|e| self.reader.type_of(*e).is_some_and(Typing::digital)) {
                 let want = match (self.reader.type_of(lhs), self.reader.type_of(rhs)) {
@@ -621,7 +621,7 @@ impl<'a> TypeCheck<'a> {
         let inside = WalkPosition { conditional: true, enclosing_loop: Some(visit.id), ..position };
         let outside = walk.bound.clone();
         match kind {
-            Expression::While { cond, .. } => {
+            Expression::While { condition: cond, .. } => {
                 if visit.first {
                     self.carried(walk, *cond, &ValueType::Bool, "the condition of a `while`");
                     self.own(walk, origin, value_type, &ValueType::Unit);

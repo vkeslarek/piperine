@@ -20,18 +20,18 @@ pub enum Expression {
     Unit,
     Local(u32),
     Param(u32),
-    Unary { op: UnaryOp, expression: ExpressionId },
-    Binary { op: BinaryOp, lhs: ExpressionId, rhs: ExpressionId },
+    Unary { operator: UnaryOp, expression: ExpressionId },
+    Binary { operator: BinaryOp, left: ExpressionId, right: ExpressionId },
     /// `if cond { then } else { otherwise }`: runs the arm `cond` selects.
-    If { cond: ExpressionId, then: ExpressionId, otherwise: ExpressionId },
+    If { condition: ExpressionId, then: ExpressionId, otherwise: ExpressionId },
     Block { statements: Vec<StatementId>, value: Option<ExpressionId> },
-    Call { function: FunctionId, args: Vec<ExpressionId> },
-    Math { f: MathFn, args: Vec<ExpressionId> },
+    Call { function: FunctionId, arguments: Vec<ExpressionId> },
+    Math { function: MathFn, arguments: Vec<ExpressionId> },
     Closure { params: Vec<u32>, body: ExpressionId },
     Probe { plus: Terminal, minus: Terminal },
     Environment(ValueEnvironment),
-    Limit { site: u32, x: ExpressionId, f: ExpressionId, seed: Option<ExpressionId> },
-    Stimulus { site: u32, mag: ExpressionId, phase: Option<ExpressionId> },
+    Limit { site: u32, unlimited: ExpressionId, limiter: ExpressionId, seed: Option<ExpressionId> },
+    Stimulus { site: u32, magnitude: ExpressionId, phase: Option<ExpressionId> },
     /// An integer literal; its `UnsignedInteger<N>` or `Integer<N>` type is the expression's type.
     Integer(i128),
     /// A float literal of a width other than `f64`: its IEEE 754 bit pattern; the expression's type
@@ -42,7 +42,7 @@ pub enum Expression {
     /// `expression as to`: among integer types and `f64`, or from `bool` to an integer type.
     Cast { expression: ExpressionId, to: ValueType },
     /// `receiver.method(args)`: one of the closed set of value methods.
-    Method { method: ValueMethod, receiver: ExpressionId, args: Vec<ExpressionId> },
+    Method { method: ValueMethod, receiver: ExpressionId, arguments: Vec<ExpressionId> },
     /// A read of a carrier of the body, by index; its type is the carrier's.
     Carrier(u32),
     /// `i(a, b)` of a branch the body drives with a potential contribution: the branch's flow,
@@ -77,7 +77,7 @@ pub enum Expression {
     Unwrap { is: ExpressionId, value: ExpressionId, message: Option<String> },
     /// `same(a, b)` (§22.1.4): every level has the same value. `a` and `b` have one type; the
     /// result is a `bool`.
-    Same { a: ExpressionId, b: ExpressionId },
+    Same { first: ExpressionId, second: ExpressionId },
     /// `cast::<A, B>(expression)` (§22.1.3): the levels of `expression` under type `to`, which has the same
     /// number of levels; the result is an `Option<to>`, `None` for a tag that names no variant.
     /// `tags` lists the tags `to` decodes when it is an enum.
@@ -86,7 +86,7 @@ pub enum Expression {
     /// `()` for a `break` with no value.
     Loop { body: Vec<StatementId> },
     /// `while cond { body }`: runs `body` while `cond`, a `bool`, holds. Its type is `()`.
-    While { cond: ExpressionId, body: Vec<StatementId> },
+    While { condition: ExpressionId, body: Vec<StatementId> },
     /// `for local in low..high { body }`, `..=` when `inclusive`, walked from the top down when
     /// `reverse` (`.rev()`): `local` takes each integer of the range, `low` and `high` have one
     /// integer type. Its type is `()`.
@@ -102,7 +102,7 @@ pub enum Expression {
     /// A function used as a value (§1.5.10): the name of a function, of type `Fn`.
     FunctionRef(FunctionId),
     /// `callee(args)` where `callee` is a value of type `Fn`, not a named function.
-    CallValue { callee: ExpressionId, args: Vec<ExpressionId> },
+    CallValue { callee: ExpressionId, arguments: Vec<ExpressionId> },
     /// `(a, b, ..)`: a tuple of the operands, lowest field first. Its type is `Tuple`.
     Tuple(Vec<ExpressionId>),
     /// `[a, b, ..]`: an array of the operands, all of one type. Its type is `Array`.
@@ -133,10 +133,10 @@ pub enum Expression {
     /// `table_model(x, table, control)` (§22.2.15, PI-10): the interpolant of the `table` of `(abscissa,
     /// value)` samples, strictly increasing in the abscissa, read at `x`, an `f64`. The table and the
     /// control are elaboration constants, so the form holds them and the run only evaluates it.
-    Table { x: ExpressionId, table: Vec<(IrReal, IrReal)>, control: TableControl },
+    Table { abscissa: ExpressionId, table: Vec<(IrReal, IrReal)>, control: TableControl },
     /// The derivative of the `Table` with the same `table` and `control` with respect to `x`: the slope of
     /// its interpolant at `x` (§22.2.15 rule 5). An `f64`.
-    TableSlope { x: ExpressionId, table: Vec<(IrReal, IrReal)>, control: TableControl },
+    TableSlope { abscissa: ExpressionId, table: Vec<(IrReal, IrReal)>, control: TableControl },
     /// `x[index]`: the value of one element of the array carrier `carrier`, `index` an integer expression (any
     /// integer; a run-time index past the end is a fault of the run, CV-25 AC 5). Typed as the carrier's `value_type`.
     CarrierElement { carrier: u32, index: ExpressionId },
@@ -216,27 +216,27 @@ impl Expression {
             Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) | Expression::Probe { .. } | Expression::Environment(_) | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) => Vec::new(),
             Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Noise(_) | Expression::Fired(_) | Expression::Continue | Expression::FunctionRef(_) => Vec::new(),
             Expression::Unary { expression, .. } | Expression::Cast { expression, .. } | Expression::LevelCast { expression, .. } => vec![*expression],
-            Expression::Binary { lhs: a, rhs: b, .. } | Expression::Unwrap { is: a, value: b, .. } | Expression::Same { a, b } => vec![*a, *b],
-            Expression::If { cond, then, otherwise } => vec![*cond, *then, *otherwise],
+            Expression::Binary { left: a, right: b, .. } | Expression::Unwrap { is: a, value: b, .. } | Expression::Same { first: a, second: b } => vec![*a, *b],
+            Expression::If { condition: cond, then, otherwise } => vec![*cond, *then, *otherwise],
             Expression::Block { value, .. } => value.iter().copied().collect(),
-            Expression::Call { args, .. } | Expression::Math { args, .. } => args.clone(),
+            Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => args.clone(),
             Expression::Closure { body, .. } => vec![*body],
-            Expression::Method { receiver, args, .. } => [*receiver].into_iter().chain(args.iter().copied()).collect(),
-            Expression::Limit { x, f, seed, .. } => [*x, *f].into_iter().chain(*seed).collect(),
-            Expression::Stimulus { mag, phase, .. } => [*mag].into_iter().chain(*phase).collect(),
+            Expression::Method { receiver, arguments: args, .. } => [*receiver].into_iter().chain(args.iter().copied()).collect(),
+            Expression::Limit { unlimited: x, limiter: f, seed, .. } => [*x, *f].into_iter().chain(*seed).collect(),
+            Expression::Stimulus { magnitude: mag, phase, .. } => [*mag].into_iter().chain(*phase).collect(),
             Expression::SessionParameter { .. } => Vec::new(),
             Expression::Loop { .. } => Vec::new(),
-            Expression::While { cond, .. } => vec![*cond],
+            Expression::While { condition: cond, .. } => vec![*cond],
             Expression::ForRange { low, high, .. } => vec![*low, *high],
             Expression::Break(value) | Expression::Return(value) => value.iter().copied().collect(),
-            Expression::CallValue { callee, args } => [*callee].into_iter().chain(args.iter().copied()).collect(),
+            Expression::CallValue { callee, arguments: args } => [*callee].into_iter().chain(args.iter().copied()).collect(),
             Expression::Tuple(parts) | Expression::Array(parts) | Expression::StructOf { fields: parts, .. } | Expression::VariantOf { fields: parts, .. } => parts.clone(),
             Expression::ArrayRepeat { element, .. } => vec![*element],
             Expression::Field { expression, .. } | Expression::Length(expression) | Expression::IsVariant { expression, .. } | Expression::VariantField { expression, .. } => vec![*expression],
             Expression::OptionPack { is, value } => vec![*is, *value],
             Expression::OptionPart { option, .. } => vec![*option],
             Expression::Default(_) => Vec::new(),
-            Expression::Table { x, .. } | Expression::TableSlope { x, .. } => vec![*x],
+            Expression::Table { abscissa: x, .. } | Expression::TableSlope { abscissa: x, .. } => vec![*x],
             Expression::Index { expression, index } => vec![*expression, *index],
             Expression::CarrierElement { index, .. } | Expression::ElementPrevious { index, .. } | Expression::ElementChanged { index, .. } => vec![*index],
             Expression::Others(_) | Expression::Resolve { .. } => Vec::new(),
@@ -282,7 +282,7 @@ pub enum Statement {
     BoundStep { site: u32, value: ExpressionId, when: Option<ExpressionId> },
     /// `place = value;`, or `place op= value;` when `op` is set (§1.5.12): the target is a place
     /// of a `mutable` local. Not an ABI statement: it writes a local, never the outside.
-    Assign { place: Place, op: Option<BinaryOp>, value: ExpressionId },
+    Assign { place: Place, operator: Option<BinaryOp>, value: ExpressionId },
 }
 
 /// The target of an assignment: a local and the projections that reach inside it (`s.f`).
@@ -387,16 +387,10 @@ pub enum BinaryOp {
 }
 
 impl BinaryOp {
-    /// The operator's name as the checker's diagnostics spell it: the four comparisons keep the short
-    /// names their messages always used (`Lt`, `Le`, `Gt`, `Ge`), the rest are the variant's name.
+    /// The operator's name as the checker's diagnostics spell it: the variant's full name (`LessEqual`),
+    /// the spelling the transpiler prints.
     pub fn diagnostic_name(&self) -> String {
-        match self {
-            BinaryOp::LessThan => "Lt".to_string(),
-            BinaryOp::LessEqual => "Le".to_string(),
-            BinaryOp::GreaterThan => "Gt".to_string(),
-            BinaryOp::GreaterEqual => "Ge".to_string(),
-            other => format!("{other:?}"),
-        }
+        format!("{self:?}")
     }
 }
 

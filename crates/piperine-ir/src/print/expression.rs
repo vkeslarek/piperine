@@ -126,7 +126,7 @@ impl<'a> IrPrinter<'a> {
                 next.push(PrintPiece::Expression(*initial_value));
             }
             Statement::Expression(e) => next.push(PrintPiece::Expression(*e)),
-            Statement::Assign { place, op, value } => {
+            Statement::Assign { place, operator: op, value } => {
                 let op = op.map_or(String::new(), |op| IrPrinter::binary_op(op).to_string());
                 next.extend(IrPrinter::place(scope, place));
                 next.push(PrintPiece::Text(format!(" {op}= ")));
@@ -248,18 +248,18 @@ impl<'a> IrPrinter<'a> {
             Expression::Param(i) => {
                 next.push(text(scope.params.get(*i as usize).map_or(format!("<bad param {i}>"), |p| IrPrinter::name(&p.name))))
             }
-            Expression::Unary { op, expression } => {
+            Expression::Unary { operator: op, expression } => {
                 let sym = if *op == UnaryOp::Neg { "(-" } else { "(!" };
                 next.extend([text(sym.into()), PrintPiece::Expression(*expression), text(")".into())]);
             }
-            Expression::Binary { op, lhs, rhs } => next.extend([
+            Expression::Binary { operator: op, left: lhs, right: rhs } => next.extend([
                 text("(".into()),
                 PrintPiece::Expression(*lhs),
                 text(format!(" {} ", IrPrinter::binary_op(*op))),
                 PrintPiece::Expression(*rhs),
                 text(")".into()),
             ]),
-            Expression::If { cond, then, otherwise } => next.extend([
+            Expression::If { condition: cond, then, otherwise } => next.extend([
                 text("if ".into()),
                 PrintPiece::Expression(*cond),
                 text(" ".into()),
@@ -283,7 +283,7 @@ impl<'a> IrPrinter<'a> {
                 }
                 next.push(text(" }".into()));
             }
-            Expression::Call { function, args } => {
+            Expression::Call { function, arguments: args } => {
                 let name = self.ir.functions.get(function.index()).map_or("<bad function>".to_string(), |f| IrPrinter::name(&f.name));
                 next.push(text(format!("{name}(")));
                 IrPrinter::list(next, args);
@@ -325,11 +325,11 @@ impl<'a> IrPrinter<'a> {
             Expression::OptionPack { is, value } => next.extend([text("option(".into()), PrintPiece::Expression(*is), text(", ".into()), PrintPiece::Expression(*value), text(")".into())]),
             Expression::OptionPart { option, part } => next.extend([PrintPiece::Expression(*option), text(if *part == LevelPart::Is { ".is" } else { ".value" }.into())]),
             Expression::Default(value_type) => next.push(text(format!("{value_type}::default()"))),
-            Expression::Table { x, table, control } | Expression::TableSlope { x, table, control } => {
+            Expression::Table { abscissa: x, table, control } | Expression::TableSlope { abscissa: x, table, control } => {
                 let name = if matches!(data.kind, Expression::Table { .. }) { "table" } else { "table_slope" };
                 next.extend([text(format!("{name}(")), PrintPiece::Expression(*x), text(format!(", \"{}\", {})", control.text(), IrPrinter::samples(table)))]);
             }
-            Expression::Math { f, args } => {
+            Expression::Math { function: f, arguments: args } => {
                 next.push(text(format!("{}(", IrPrinter::math_name(*f))));
                 IrPrinter::list(next, args);
                 next.push(text(")".into()));
@@ -343,14 +343,14 @@ impl<'a> IrPrinter<'a> {
             }
             Expression::Environment(ValueEnvironment::Analysis(kind)) => next.push(text(format!("analysis({kind:?})"))),
             Expression::Environment(environment) => next.push(text(format!("{}()", IrPrinter::environment_name(*environment)))),
-            Expression::Limit { site, x, f, seed } => {
+            Expression::Limit { site, unlimited: x, limiter: f, seed } => {
                 next.extend([text(format!("limit L{site} (")), PrintPiece::Expression(*x), text(", ".into()), PrintPiece::Expression(*f)]);
                 if let Some(s) = seed {
                     next.extend([text(", seed ".into()), PrintPiece::Expression(*s)]);
                 }
                 next.push(text(")".into()));
             }
-            Expression::Stimulus { site, mag, phase } => {
+            Expression::Stimulus { site, magnitude: mag, phase } => {
                 next.extend([text(format!("ac_stim S{site} (")), PrintPiece::Expression(*mag)]);
                 if let Some(p) = phase {
                     next.extend([text(", phase ".into()), PrintPiece::Expression(*p)]);
@@ -365,7 +365,7 @@ impl<'a> IrPrinter<'a> {
             Expression::FloatBits(bits) => next.push(text(IrPrinter::float_bits_text(&data.value_type, *bits))),
             Expression::Wide(id) => next.push(text(self.wide_text(*id))),
             Expression::Cast { expression, to } => next.extend([text("(".into()), PrintPiece::Expression(*expression), text(format!(" as {to})"))]),
-            Expression::Method { method, receiver, args } => {
+            Expression::Method { method, receiver, arguments: args } => {
                 next.extend([PrintPiece::Expression(*receiver), text(format!(".{}(", IrPrinter::method_name(*method)))]);
                 IrPrinter::list(next, args);
                 next.push(text(")".into()));
@@ -398,13 +398,13 @@ impl<'a> IrPrinter<'a> {
             }
             Expression::ParamPrevious(i) => next.push(text(format!("{}.prev()", scope.params.get(*i as usize).map_or(format!("<bad param {i}>"), |p| IrPrinter::name(&p.name))))),
             Expression::Fired(e) => next.push(text(format!("fired(E{e})"))),
-            Expression::Same { a, b } => next.extend([text("same(".into()), PrintPiece::Expression(*a), text(", ".into()), PrintPiece::Expression(*b), text(")".into())]),
+            Expression::Same { first: a, second: b } => next.extend([text("same(".into()), PrintPiece::Expression(*a), text(", ".into()), PrintPiece::Expression(*b), text(")".into())]),
             Expression::LevelCast { expression, to, tags } => {
                 let tags = tags.as_ref().map(|t| format!(" in {t:?}")).unwrap_or_default();
                 next.extend([text(format!("cast::<{to}{tags}>(")), PrintPiece::Expression(*expression), text(")".into())]);
             }
             Expression::Loop { body } => IrPrinter::statements(next, "loop", body),
-            Expression::While { cond, body } => {
+            Expression::While { condition: cond, body } => {
                 next.extend([text("while ".into()), PrintPiece::Expression(*cond), text(" ".into())]);
                 IrPrinter::statements(next, "", body);
             }
@@ -428,7 +428,7 @@ impl<'a> IrPrinter<'a> {
                 }
             }
             Expression::FunctionRef(function) => next.push(text(self.ir.functions.get(function.index()).map_or("<bad function>".to_string(), |f| IrPrinter::name(&f.name)))),
-            Expression::CallValue { callee, args } => {
+            Expression::CallValue { callee, arguments: args } => {
                 next.extend([PrintPiece::Expression(*callee), text("(".into())]);
                 IrPrinter::list(next, args);
                 next.push(text(")".into()));
@@ -476,12 +476,12 @@ impl<'a> IrPrinter<'a> {
             Expression::FloatBits(_) => data.value_type.is_other_float().then(|| data.value_type.clone()),
             Expression::Wide(_) => data.value_type.is_wide_integer().then(|| data.value_type.clone()),
             Expression::Cast { expression, to } => Typing::cast(&value_type(expression)?, to),
-            Expression::Method { method, receiver, args } => {
+            Expression::Method { method, receiver, arguments: args } => {
                 let args: Option<Vec<ValueType>> = args.iter().map(value_type).collect();
                 let args = args?;
                 Typing::method(*method, &value_type(receiver)?, &args.iter().collect::<Vec<_>>())
             }
-            Expression::Same { a, b } => Typing::same(&value_type(a)?, &value_type(b)?),
+            Expression::Same { first: a, second: b } => Typing::same(&value_type(a)?, &value_type(b)?),
             Expression::LevelCast { expression, to, .. } => Typing::level_cast(&value_type(expression)?, to, &ir.types),
             Expression::Carrier(i) | Expression::Previous(i) => scope.carriers.get(*i as usize).map(|c| Typing::read_of_carrier(c)),
             Expression::Others(i) => scope.carriers.get(*i as usize).map(|c| Typing::read_of(&c.value_type)),
@@ -490,8 +490,8 @@ impl<'a> IrPrinter<'a> {
                 scope.carriers.get(*carrier as usize).map(|c| Typing::read_of(&c.value_type))
             }
             Expression::ElementChanged { .. } => Some(ValueType::Bool),
-            Expression::Unary { op, expression } if value_type(expression).is_some_and(|t| Typing::digital(&t)) => Typing::unary(*op, &value_type(expression)?),
-            Expression::Binary { op, lhs, rhs }
+            Expression::Unary { operator: op, expression } if value_type(expression).is_some_and(|t| Typing::digital(&t)) => Typing::unary(*op, &value_type(expression)?),
+            Expression::Binary { operator: op, left: lhs, right: rhs }
                 if Typing::digital_op(*op) || [lhs, rhs].iter().any(|e| value_type(e).is_some_and(|t| Typing::digital(&t))) =>
             {
                 Typing::binary(*op, &value_type(lhs)?, &value_type(rhs)?)
@@ -514,9 +514,9 @@ impl<'a> IrPrinter<'a> {
             Expression::Unit => Some(ValueType::Unit),
             Expression::Local(i) => scope.locals.get(*i as usize).map(|l| l.value_type.clone()),
             Expression::Param(i) | Expression::ParamPrevious(i) => scope.params.get(*i as usize).map(|p| p.value_type.clone()),
-            Expression::Unary { op: UnaryOp::Neg, .. } => Some(ValueType::F64),
-            Expression::Unary { op: UnaryOp::Not, .. } => Some(ValueType::Bool),
-            Expression::Binary { op: BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div, .. } => Some(ValueType::F64),
+            Expression::Unary { operator: UnaryOp::Neg, .. } => Some(ValueType::F64),
+            Expression::Unary { operator: UnaryOp::Not, .. } => Some(ValueType::Bool),
+            Expression::Binary { operator: BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div, .. } => Some(ValueType::F64),
             Expression::Binary { .. } => Some(ValueType::Bool),
             Expression::If { then, .. } => value_type(then),
             Expression::Block { value, .. } => Some(IrPrinter::block_type(ir, value)),

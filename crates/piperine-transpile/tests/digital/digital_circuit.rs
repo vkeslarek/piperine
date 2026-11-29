@@ -44,7 +44,7 @@ impl CircuitDesigns {
     /// is on a net of its own that nothing writes: unknown, so `q` never becomes true.
     fn oscillator_into_flip_flop(d_on_the_clock: bool) -> Ir {
         let mut b = IrBuilder::new();
-        let osc = Buck::osc(&mut b);
+        let osc = Buck::oscillator(&mut b);
         let dff = Buck::dff(&mut b);
         let top_body = b.body(BodySpec {
             name: "Top".into(),
@@ -98,7 +98,7 @@ impl CircuitDesigns {
     fn buck_slice() -> (Ir, Vec<&'static str>) {
         let mut b = IrBuilder::new();
         for make in [
-            Buck::osc as fn(&mut IrBuilder) -> BodyId,
+            Buck::oscillator as fn(&mut IrBuilder) -> BodyId,
             Buck::ref_ramp,
             Buck::adc,
             Buck::comparator,

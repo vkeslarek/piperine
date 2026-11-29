@@ -2,6 +2,7 @@ crates/piperine-abi/src/device.rs::jac	2
 crates/piperine-abi/src/raw/calls.rs::jac	1
 crates/piperine-abi/src/raw/calls.rs::prototype_ptr	1
 crates/piperine-abi/src/raw/shape.rs::init	1
+crates/piperine-abi/src/raw/views.rs::Pod	1
 crates/piperine-abi/src/raw/views.rs::as_ptr	3
 crates/piperine-abi/src/raw/views.rs::ptr	4
 crates/piperine-abi/src/shape.rs::ShapeBuf	1

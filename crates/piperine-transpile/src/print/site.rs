@@ -56,7 +56,7 @@ impl<'a> AnalogPrinter<'a> {
             let mut exprs = self.ir.statement(*id).operands();
             while let Some(e) = exprs.pop() {
                 match self.ir.expression(e) {
-                    Expression::Stimulus { site, mag, phase } if *site == k => return Some((stmt, *mag, *phase)),
+                    Expression::Stimulus { site, magnitude: mag, phase } if *site == k => return Some((stmt, *mag, *phase)),
                     other => ExpressionPrinter::children(self.ir, other, &mut exprs),
                 }
             }

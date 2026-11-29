@@ -216,7 +216,7 @@ impl ValueLowering<'_, '_, '_> {
             UnOp::Not => UnaryOp::Not,
         };
         let operand = self.lower_expr(scope, operand)?;
-        Some(self.emit(Expression::Unary { op, expression: operand }, ty, origin))
+        Some(self.emit(Expression::Unary { operator: op, expression: operand }, ty, origin))
     }
 
     /// A binary operator of two values; the right operand of `&&` and `||` is conditional exactly like an `if` arm.
@@ -236,7 +236,7 @@ impl ValueLowering<'_, '_, '_> {
         }
         let (lhs, rhs) = (lhs?, rhs?);
         let op = Self::binary_op(op);
-        Some(self.emit(Expression::Binary { op, lhs, rhs }, ty, origin))
+        Some(self.emit(Expression::Binary { operator: op, left: lhs, right: rhs }, ty, origin))
     }
 
     /// An `if` whose condition reads only key params and constants: only the arm it selects is lowered (`structural.rs`,
@@ -276,7 +276,7 @@ impl ValueLowering<'_, '_, '_> {
         scope.values.decisions -= 1;
         let (cond, then, otherwise) = (cond?, then?, otherwise?);
         let (then, otherwise) = (self.fit_to(then, &ty), self.fit_to(otherwise, &ty));
-        let whole = self.emit(Expression::If { cond, then, otherwise }, ty, origin);
+        let whole = self.emit(Expression::If { condition: cond, then, otherwise }, ty, origin);
         self.note_branch(whole, cond, then, otherwise);
         Some(whole)
     }
@@ -307,7 +307,7 @@ impl ValueLowering<'_, '_, '_> {
                     lowered.push(self.lower_expr(scope, arg.value));
                 }
                 let (receiver, args) = (receiver?, lowered.into_iter().collect::<Option<Vec<_>>>()?);
-                return Some(self.emit(Expression::Method { method, receiver, args }, ty, origin));
+                return Some(self.emit(Expression::Method { method, receiver, arguments: args }, ty, origin));
             }
             // Lowered as a flag and a payload from msl-digital T27 on.
             Method::IsSome | Method::IsNone | Method::UnwrapOr | Method::Unwrap | Method::Expect | Method::UnwrapOrElse => {
@@ -322,7 +322,7 @@ impl ValueLowering<'_, '_, '_> {
             }
         };
         let recv = self.lower_expr(scope, recv)?;
-        Some(self.emit(Expression::Math { f, args: vec![recv] }, ty, origin))
+        Some(self.emit(Expression::Math { function: f, arguments: vec![recv] }, ty, origin))
     }
 
     /// A field read: of a struct or tuple value, of one element of an array of bundles, or of a node of a bundle.
@@ -514,7 +514,7 @@ impl ValueLowering<'_, '_, '_> {
             }
             let lowered = self.lower_arguments(scope, expr, instance.item)?;
             let (id, ret) = self.functions().request_instance(instance.item, instance.arguments, Half::Whole)?;
-            return Some(self.emit(Expression::Call { function: id, args: lowered }, ret, origin));
+            return Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin));
         }
         // an associated function of a generic `impl` runs for the arguments the checker read from the call (`Logic::from(b)`)
         if let Some(Callee::Function(function)) = self.state.types.callee(expr)
@@ -524,7 +524,7 @@ impl ValueLowering<'_, '_, '_> {
             let values = recorded.arguments.iter().map(|value| self.functions().concrete_argument(value, scope.values.file, span)).collect::<Option<Vec<_>>>()?;
             let lowered = self.lower_arguments(scope, expr, function)?;
             let (id, ret) = self.functions().request_instance(function, values, Half::Whole)?;
-            return Some(self.emit(Expression::Call { function: id, args: lowered }, ret, origin));
+            return Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin));
         }
         match (class, self.state.types.callee(expr)) {
             (CallClass::Probe, _) => self.analog().lower_probe(scope, expr, ty, origin),
@@ -535,7 +535,7 @@ impl ValueLowering<'_, '_, '_> {
             (_, Some(Callee::Function(function))) => {
                 let lowered = self.lower_arguments(scope, expr, function)?;
                 let (id, ret) = self.functions().request(function, Half::Whole)?;
-                Some(self.emit(Expression::Call { function: id, args: lowered }, ret, origin))
+                Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin))
             }
             (_, Some(Callee::CoreModule(item))) => self.analog().lower_core_module(scope, expr, item, args, ty, origin),
             (_, Some(Callee::CoreFunction(item))) => self.analog().lower_core_function(scope, expr, item, args, ty, origin),

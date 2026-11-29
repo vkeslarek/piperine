@@ -97,7 +97,7 @@ impl PidDesign {
 
     fn design() -> BuiltDesign {
         let mut w = TopDesign::new();
-        let osc = Buck::osc(&mut w.b);
+        let osc = Buck::oscillator(&mut w.b);
         let script_body = PidDesign::script_body(&mut w.b);
         let ramp = Buck::ref_ramp(&mut w.b);
         let pid = Buck::pid(&mut w.b);

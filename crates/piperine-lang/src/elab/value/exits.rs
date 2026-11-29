@@ -95,7 +95,7 @@ impl ValueLowering<'_, '_, '_> {
             }
             Divergence::Branch { cond, then, otherwise } => {
                 let (then, otherwise) = (self.fit_to(then, ty), self.fit_to(otherwise, ty));
-                self.emit(Expression::If { cond, then, otherwise }, ty.clone(), origin)
+                self.emit(Expression::If { condition: cond, then, otherwise }, ty.clone(), origin)
             }
         }
     }

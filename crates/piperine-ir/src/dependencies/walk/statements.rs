@@ -11,11 +11,11 @@ impl<'a> DependencyWalk<'a> {
         match &ir.statements[id.index()] {
             Statement::Let { local, initial_value } => next.extend([Task::Expression(*initial_value), Task::Bind(*local, *initial_value)]),
             Statement::Expression(e) => next.extend([Task::Expression(*e), Task::Discard]),
-            Statement::Assign { place, op, value } => {
+            Statement::Assign { place, operator: op, value } => {
                 next.push(Task::Expression(*value));
                 let indices: Vec<ExpressionId> = place.index_operands().collect();
                 next.extend(indices.iter().map(|&index| Task::Expression(index)));
-                next.push(Task::Assign { local: place.local, op: *op, at: *value, indices: indices.len() });
+                next.push(Task::Assign { local: place.local, operator: *op, at: *value, indices: indices.len() });
             }
             Statement::BoundStep { site, value, when } => {
                 next.extend([Task::Expression(*value), Task::Cap(*site)]);

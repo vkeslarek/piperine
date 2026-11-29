@@ -45,8 +45,10 @@ crates/piperine-analog-solver/src/math/integration.rs::trbdf2_bdf2_phase_coeffs_
 crates/piperine-analog-solver/src/math/integration.rs::trbdf2_stage_coeffs_degrade_to_backward_euler_on_restart	1
 crates/piperine-analog-solver/src/math/integration.rs::trbdf2_stage_coeffs_pass_through_with_history	1
 crates/piperine-analog-solver/src/math/integration.rs::trbdf2_trapezoidal_phase_coeffs_match_formula	1
+crates/piperine-analog-solver/src/math/linear.rs::Rhs	1
 crates/piperine-analog-solver/src/math/newton_raphson.rs::assembly_ns	1
 crates/piperine-analog-solver/src/math/newton_raphson.rs::assembly_time_ns	1
+crates/piperine-analog-solver/src/math/newton_raphson.rs::rhs	1
 crates/piperine-analog-solver/src/math/newton_raphson.rs::solve_ns	1
 crates/piperine-analog-solver/src/math/newton_raphson.rs::solve_time_ns	1
 crates/piperine-analog-solver/src/math/singular.rs::Ix	1
@@ -56,6 +58,7 @@ crates/piperine-analog-solver/src/netlist.rs::last_seen_idx	1
 crates/piperine-analog-solver/src/tolerances.rs::min_res	1
 crates/piperine-analog-solver/tests/assembly/assembly_delay.rs::a_delay_term_reads_its_history_at_t_minus_td	1
 crates/piperine-analog-solver/tests/assembly/assembly_noise.rs::a_psd_that_reads_freq_is_evaluated_per_frequency	1
+crates/piperine-analog-solver/tests/assembly/assembly_param.rs::rhs	1
 crates/piperine-analog-solver/tests/assembly/assembly_small_signal.rs::a_stim_input_is_the_right_side	1
 crates/piperine-analog-solver/tests/assembly/assembly_watch.rs::TolComparator	1
 crates/piperine-analog-solver/tests/assembly/assembly_watch.rs::tol_comparator	1

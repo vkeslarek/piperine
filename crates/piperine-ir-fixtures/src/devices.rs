@@ -72,7 +72,7 @@ impl<'b> Ex<'b> {
     pub fn unary(&mut self, op: UnaryOp, expr: ExpressionId) -> ExpressionId {
         let o = self.origin();
         let ty = if op == UnaryOp::Neg { ValueType::F64 } else { ValueType::Bool };
-        self.b.expression(Expression::Unary { op, expression: expr }, ty, o)
+        self.b.expression(Expression::Unary { operator: op, expression: expr }, ty, o)
     }
 
     /// A binary operation, `f64` for arithmetic and `bool` otherwise.
@@ -82,13 +82,13 @@ impl<'b> Ex<'b> {
             BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div => ValueType::F64,
             _ => ValueType::Bool,
         };
-        self.b.expression(Expression::Binary { op, lhs, rhs }, ty, o)
+        self.b.expression(Expression::Binary { operator: op, left: lhs, right: rhs }, ty, o)
     }
 
     /// An `if` of `f64` arms.
     pub fn if_f64(&mut self, cond: ExpressionId, then: ExpressionId, otherwise: ExpressionId) -> ExpressionId {
         let o = self.origin();
-        self.b.expression(Expression::If { cond, then, otherwise }, ValueType::F64, o)
+        self.b.expression(Expression::If { condition: cond, then, otherwise }, ValueType::F64, o)
     }
 
     /// A block of statements with an optional value of type `ty`.
@@ -100,13 +100,13 @@ impl<'b> Ex<'b> {
     /// A call of `function`.
     pub fn call(&mut self, function: FunctionId, args: Vec<ExpressionId>) -> ExpressionId {
         let o = self.origin();
-        self.b.expression(Expression::Call { function, args }, ValueType::F64, o)
+        self.b.expression(Expression::Call { function, arguments: args }, ValueType::F64, o)
     }
 
     /// A math function applied to `arg`.
     pub fn math(&mut self, f: MathFn, arg: ExpressionId) -> ExpressionId {
         let o = self.origin();
-        self.b.expression(Expression::Math { f, args: vec![arg] }, ValueType::F64, o)
+        self.b.expression(Expression::Math { function: f, arguments: vec![arg] }, ValueType::F64, o)
     }
 
     /// A closure over the parameters `params` with body `body`.
@@ -137,13 +137,13 @@ impl<'b> Ex<'b> {
     /// A `$limit` call at `site` of `x` through `f`, with an optional seed.
     pub fn limit(&mut self, site: u32, x: ExpressionId, f: ExpressionId, seed: Option<ExpressionId>) -> ExpressionId {
         let o = self.origin();
-        self.b.expression(Expression::Limit { site, x, f, seed }, ValueType::F64, o)
+        self.b.expression(Expression::Limit { site, unlimited: x, limiter: f, seed }, ValueType::F64, o)
     }
 
     /// An AC stimulus at `site` of magnitude `mag` and optional `phase`.
     pub fn stimulus(&mut self, site: u32, mag: ExpressionId, phase: Option<ExpressionId>) -> ExpressionId {
         let o = self.origin();
-        self.b.expression(Expression::Stimulus { site, mag, phase }, ValueType::F64, o)
+        self.b.expression(Expression::Stimulus { site, magnitude: mag, phase }, ValueType::F64, o)
     }
 }
 

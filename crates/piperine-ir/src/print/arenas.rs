@@ -95,8 +95,8 @@ impl<'a> IrPrinter<'a> {
                     .map(|ev| match &ev.source {
                         EventSource::Changed(c) => format!("(changed c{c} {})", opt(ev.guard)),
                         EventSource::ParamChanged(p) => format!("(param_changed p{p} {})", opt(ev.guard)),
-                        EventSource::Cross { e, ttol: None, etol: None } => format!("(cross e{} {})", e.0, opt(ev.guard)),
-                        EventSource::Cross { e, ttol, etol } => format!("(cross e{} {} ttol {} etol {})", e.0, opt(ev.guard), opt(*ttol), opt(*etol)),
+                        EventSource::Cross { expression: e, ttol: None, etol: None } => format!("(cross e{} {})", e.0, opt(ev.guard)),
+                        EventSource::Cross { expression: e, ttol, etol } => format!("(cross e{} {} ttol {} etol {})", e.0, opt(ev.guard), opt(*ttol), opt(*etol)),
                         EventSource::At(e) => format!("(at e{} {})", e.0, opt(ev.guard)),
                         EventSource::Settle => format!("(settle {})", opt(ev.guard)),
                         EventSource::ElementChanged { carrier, element } => format!("(element_changed c{carrier} {element} {})", opt(ev.guard)),
@@ -202,17 +202,17 @@ impl<'a> IrPrinter<'a> {
             Expression::Unit => "unit".to_string(),
             Expression::Local(i) => format!("local {i}"),
             Expression::Param(i) => format!("param {i}"),
-            Expression::Unary { op, expression } => format!("{} {}", if *op == UnaryOp::Neg { "neg" } else { "not" }, e(expression)),
-            Expression::Binary { op, lhs, rhs } => format!("{} {} {}", IrPrinter::binary_name(*op), e(lhs), e(rhs)),
-            Expression::If { cond, then, otherwise } => format!("if {} {} {}", e(cond), e(then), e(otherwise)),
+            Expression::Unary { operator: op, expression } => format!("{} {}", if *op == UnaryOp::Neg { "neg" } else { "not" }, e(expression)),
+            Expression::Binary { operator: op, left: lhs, right: rhs } => format!("{} {} {}", IrPrinter::binary_name(*op), e(lhs), e(rhs)),
+            Expression::If { condition: cond, then, otherwise } => format!("if {} {} {}", e(cond), e(then), e(otherwise)),
             Expression::Block { statements, value } => {
                 let statements: Vec<String> = statements.iter().map(|s| format!("s{}", s.0)).collect();
                 format!("block ({}) {}", statements.join(", "), opt(value))
             }
-            Expression::Call { function, args } => format!("call fn {} ({})", function.0, ids(args)),
-            Expression::Math { f, args } => format!("{} ({})", IrPrinter::math_name(*f), ids(args)),
-            Expression::Table { x, table, control } => format!("table {} \"{}\" {}", e(x), control.text(), IrPrinter::samples(table)),
-            Expression::TableSlope { x, table, control } => format!("table_slope {} \"{}\" {}", e(x), control.text(), IrPrinter::samples(table)),
+            Expression::Call { function, arguments: args } => format!("call fn {} ({})", function.0, ids(args)),
+            Expression::Math { function: f, arguments: args } => format!("{} ({})", IrPrinter::math_name(*f), ids(args)),
+            Expression::Table { abscissa: x, table, control } => format!("table {} \"{}\" {}", e(x), control.text(), IrPrinter::samples(table)),
+            Expression::TableSlope { abscissa: x, table, control } => format!("table_slope {} \"{}\" {}", e(x), control.text(), IrPrinter::samples(table)),
             Expression::Closure { params, body } => {
                 let params: Vec<String> = params.iter().map(u32::to_string).collect();
                 format!("closure ({}) {}", params.join(", "), e(body))
@@ -220,13 +220,13 @@ impl<'a> IrPrinter<'a> {
             Expression::Probe { plus, minus } => format!("probe {} {}", terminal(plus), terminal(minus)),
             Expression::Environment(ValueEnvironment::Analysis(kind)) => format!("env analysis {kind:?}"),
             Expression::Environment(environment) => format!("env {}", IrPrinter::environment_name(*environment)),
-            Expression::Limit { site, x, f, seed } => format!("limit L{site} {} {} {}", e(x), e(f), opt(seed)),
-            Expression::Stimulus { site, mag, phase } => format!("ac_stim S{site} {} {}", e(mag), opt(phase)),
+            Expression::Limit { site, unlimited: x, limiter: f, seed } => format!("limit L{site} {} {} {}", e(x), e(f), opt(seed)),
+            Expression::Stimulus { site, magnitude: mag, phase } => format!("ac_stim S{site} {} {}", e(mag), opt(phase)),
             Expression::Integer(v) => format!("int {v}"),
             Expression::FloatBits(bits) => format!("bits 0x{bits:x}"),
             Expression::Wide(id) => format!("wide {}", id.0),
             Expression::Cast { expression, to } => format!("cast {} to {to}", e(expression)),
-            Expression::Method { method, receiver, args } => format!("{} {} ({})", IrPrinter::method_name(*method), e(receiver), ids(args)),
+            Expression::Method { method, receiver, arguments: args } => format!("{} {} ({})", IrPrinter::method_name(*method), e(receiver), ids(args)),
             Expression::Carrier(i) => format!("carrier {i}"),
             Expression::Flow { branch } => format!("flow b{branch}"),
             Expression::Previous(i) => format!("previous {i}"),
@@ -244,7 +244,7 @@ impl<'a> IrPrinter<'a> {
             Expression::SessionParameter { parameter } => format!("simparam {parameter}"),
             Expression::ParamPrevious(i) => format!("param_previous {i}"),
             Expression::Fired(i) => format!("fired {i}"),
-            Expression::Same { a, b } => format!("same {} {}", e(a), e(b)),
+            Expression::Same { first: a, second: b } => format!("same {} {}", e(a), e(b)),
             Expression::LevelCast { expression, to, tags } => match tags {
                 Some(tags) => format!("level_cast {} to {to} tags {tags:?}", e(expression)),
                 None => format!("level_cast {} to {to}", e(expression)),
@@ -254,7 +254,7 @@ impl<'a> IrPrinter<'a> {
                 None => format!("unwrap {} {}", e(is), e(value)),
             },
             Expression::Loop { body } => format!("loop ({})", IrPrinter::statement_ids(body)),
-            Expression::While { cond, body } => format!("while {} ({})", e(cond), IrPrinter::statement_ids(body)),
+            Expression::While { condition: cond, body } => format!("while {} ({})", e(cond), IrPrinter::statement_ids(body)),
             Expression::ForRange { local, low, high, inclusive, reverse, body } => {
                 let flags = format!("{}{}", if *inclusive { " inclusive" } else { "" }, if *reverse { " reverse" } else { "" });
                 format!("for local {local} {} {}{flags} ({})", e(low), e(high), IrPrinter::statement_ids(body))
@@ -263,7 +263,7 @@ impl<'a> IrPrinter<'a> {
             Expression::Continue => "continue".to_string(),
             Expression::Return(value) => format!("return {}", opt(value)),
             Expression::FunctionRef(function) => format!("function_ref fn {}", function.0),
-            Expression::CallValue { callee, args } => format!("call_value {} ({})", e(callee), ids(args)),
+            Expression::CallValue { callee, arguments: args } => format!("call_value {} ({})", e(callee), ids(args)),
             Expression::Tuple(parts) => format!("tuple ({})", ids(parts)),
             Expression::Array(parts) => format!("array ({})", ids(parts)),
             Expression::ArrayRepeat { element, count } => format!("array_repeat {} x{count}", e(element)),
@@ -290,7 +290,7 @@ impl<'a> IrPrinter<'a> {
         match statement {
             Statement::Let { local, initial_value } => format!("let {local} e{}", initial_value.0),
             Statement::Expression(e) => format!("expr e{}", e.0),
-            Statement::Assign { place, op, value } => {
+            Statement::Assign { place, operator: op, value } => {
                 let fields: String = place
                     .path
                     .iter()

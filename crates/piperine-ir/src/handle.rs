@@ -129,27 +129,27 @@ impl Ir {
         (0..self.bodies.len() as u32).map(|i| Body { ir: self, id: BodyId(i) })
     }
 
-    pub fn function(&self, id: FunctionId) -> HandleFunction<'_> {
-        HandleFunction { ir: self, id }
+    pub fn function(&self, id: FunctionId) -> FunctionHandle<'_> {
+        FunctionHandle { ir: self, id }
     }
 
     /// Every function, in the order they were added.
-    pub fn functions(&self) -> impl Iterator<Item = HandleFunction<'_>> {
-        (0..self.functions.len() as u32).map(|i| HandleFunction { ir: self, id: FunctionId(i) })
+    pub fn functions(&self) -> impl Iterator<Item = FunctionHandle<'_>> {
+        (0..self.functions.len() as u32).map(|i| FunctionHandle { ir: self, id: FunctionId(i) })
     }
 
     /// The instance the design is rooted at.
-    pub fn top(&self) -> HandleInstance<'_> {
-        HandleInstance { ir: self, id: self.top }
+    pub fn top(&self) -> InstanceHandle<'_> {
+        InstanceHandle { ir: self, id: self.top }
     }
 
-    pub fn instance(&self, id: InstanceId) -> HandleInstance<'_> {
-        HandleInstance { ir: self, id }
+    pub fn instance(&self, id: InstanceId) -> InstanceHandle<'_> {
+        InstanceHandle { ir: self, id }
     }
 
     /// Every instance, in pre-order of the hierarchy.
-    pub fn instances(&self) -> impl Iterator<Item = HandleInstance<'_>> {
-        (0..self.instances.len() as u32).map(|i| HandleInstance { ir: self, id: InstanceId(i) })
+    pub fn instances(&self) -> impl Iterator<Item = InstanceHandle<'_>> {
+        (0..self.instances.len() as u32).map(|i| InstanceHandle { ir: self, id: InstanceId(i) })
     }
 
     pub fn node(&self, id: NodeId) -> Node<'_> {
@@ -162,7 +162,7 @@ impl Ir {
     }
 
     /// The instance with this path, or nothing.
-    pub fn instance_at(&self, path: &str) -> Option<HandleInstance<'_>> {
+    pub fn instance_at(&self, path: &str) -> Option<InstanceHandle<'_>> {
         self.instances().find(|i| i.path() == path)
     }
 
@@ -172,7 +172,7 @@ impl Ir {
     /// that path, the statement is no emit, or the emit writes another stream. The one decoder a
     /// host needs: it reads nothing but the record, so it holds whatever order the records of
     /// one microstep arrive in.
-    pub fn record_at(&self, pin: &str, reaction: u32, statement: u32) -> Option<(HandleInstance<'_>, RecordSite<'_>)> {
+    pub fn record_at(&self, pin: &str, reaction: u32, statement: u32) -> Option<(InstanceHandle<'_>, RecordSite<'_>)> {
         let (path, stream) = pin.rsplit_once('.')?;
         let instance = self.instance_at(path)?;
         let site = instance.body().record_site(reaction, statement)?;
@@ -199,27 +199,27 @@ impl Ir {
         self.aliases.iter().find(|a| a.path == path).map(|a| a.node)
     }
 
-    pub fn net(&self, id: IrNetId) -> HandleNet<'_> {
-        HandleNet { ir: self, id }
+    pub fn net(&self, id: IrNetId) -> NetHandle<'_> {
+        NetHandle { ir: self, id }
     }
 
     /// Every discrete net of the design, in the order they were added.
-    pub fn nets(&self) -> impl Iterator<Item = HandleNet<'_>> {
-        (0..self.nets.len() as u32).map(|i| HandleNet { ir: self, id: IrNetId(i) })
+    pub fn nets(&self) -> impl Iterator<Item = NetHandle<'_>> {
+        (0..self.nets.len() as u32).map(|i| NetHandle { ir: self, id: IrNetId(i) })
     }
 
     /// The net with this path, or nothing.
-    pub fn net_at(&self, path: &str) -> Option<HandleNet<'_>> {
+    pub fn net_at(&self, path: &str) -> Option<NetHandle<'_>> {
         self.nets().find(|n| n.path() == path)
     }
 
-    pub fn nature(&self, id: NatureId) -> HandleNature<'_> {
-        HandleNature { ir: self, id }
+    pub fn nature(&self, id: NatureId) -> NatureHandle<'_> {
+        NatureHandle { ir: self, id }
     }
 
     /// Every nature, in the order they were added.
-    pub fn natures(&self) -> impl Iterator<Item = HandleNature<'_>> {
-        (0..self.natures.len() as u32).map(|i| HandleNature { ir: self, id: NatureId(i) })
+    pub fn natures(&self) -> impl Iterator<Item = NatureHandle<'_>> {
+        (0..self.natures.len() as u32).map(|i| NatureHandle { ir: self, id: NatureId(i) })
     }
 }
 
@@ -477,12 +477,12 @@ pub struct RecordSite<'a> {
 
 /// A nature.
 #[derive(Debug, Clone, Copy)]
-pub struct HandleNature<'a> {
+pub struct NatureHandle<'a> {
     ir: &'a Ir,
     id: NatureId,
 }
 
-impl<'a> HandleNature<'a> {
+impl<'a> NatureHandle<'a> {
     fn data(&self) -> &'a IrNatureData {
         &self.ir.natures[self.id.index()]
     }
@@ -506,12 +506,12 @@ impl<'a> HandleNature<'a> {
 
 /// A function.
 #[derive(Debug, Clone, Copy)]
-pub struct HandleFunction<'a> {
+pub struct FunctionHandle<'a> {
     ir: &'a Ir,
     id: FunctionId,
 }
 
-impl<'a> HandleFunction<'a> {
+impl<'a> FunctionHandle<'a> {
     fn data(&self) -> &'a FunctionData {
         &self.ir.functions[self.id.index()]
     }
@@ -553,12 +553,12 @@ impl<'a> HandleFunction<'a> {
 
 /// A placed instance of the elaborated design.
 #[derive(Debug, Clone, Copy)]
-pub struct HandleInstance<'a> {
+pub struct InstanceHandle<'a> {
     ir: &'a Ir,
     id: InstanceId,
 }
 
-impl<'a> HandleInstance<'a> {
+impl<'a> InstanceHandle<'a> {
     fn data(&self) -> &'a InstanceData {
         &self.ir.instances[self.id.index()]
     }
@@ -583,14 +583,14 @@ impl<'a> HandleInstance<'a> {
         Body { ir: self.ir, id: self.data().body }
     }
 
-    pub fn parent(&self) -> Option<HandleInstance<'a>> {
-        self.data().parent.map(|id| HandleInstance { ir: self.ir, id })
+    pub fn parent(&self) -> Option<InstanceHandle<'a>> {
+        self.data().parent.map(|id| InstanceHandle { ir: self.ir, id })
     }
 
     /// The instances placed inside this one, in declaration order.
-    pub fn children(&self) -> impl Iterator<Item = HandleInstance<'a>> {
+    pub fn children(&self) -> impl Iterator<Item = InstanceHandle<'a>> {
         let ir = self.ir;
-        self.data().children.iter().map(move |&id| HandleInstance { ir, id })
+        self.data().children.iter().map(move |&id| InstanceHandle { ir, id })
     }
 
     /// One binding per node of the body, in the body's order.
@@ -626,8 +626,8 @@ impl<'a> HandleInstance<'a> {
     }
 
     /// The design net bound to carrier `i` of the body; `None` for an index out of range.
-    pub fn net(&self, i: usize) -> Option<HandleNet<'a>> {
-        self.data().nets.get(i).map(|&id| HandleNet { ir: self.ir, id })
+    pub fn net(&self, i: usize) -> Option<NetHandle<'a>> {
+        self.data().nets.get(i).map(|&id| NetHandle { ir: self.ir, id })
     }
 }
 
@@ -651,12 +651,12 @@ impl<'a> Node<'a> {
         &self.data().path
     }
 
-    pub fn nature(&self) -> HandleNature<'a> {
-        HandleNature { ir: self.ir, id: self.data().nature }
+    pub fn nature(&self) -> NatureHandle<'a> {
+        NatureHandle { ir: self.ir, id: self.data().nature }
     }
 
-    pub fn declared_by(&self) -> HandleInstance<'a> {
-        HandleInstance { ir: self.ir, id: self.data().declared_by }
+    pub fn declared_by(&self) -> InstanceHandle<'a> {
+        InstanceHandle { ir: self.ir, id: self.data().declared_by }
     }
 
     pub fn initial_value(&self) -> Option<IrReal> {
@@ -669,7 +669,7 @@ impl<'a> Node<'a> {
 
     /// The instances this node is wired to through a port of their body, in pre-order. The
     /// instance that declares a signal binds it as a signal of its own body and is not listed.
-    pub fn instances(&self) -> Vec<HandleInstance<'a>> {
+    pub fn instances(&self) -> Vec<InstanceHandle<'a>> {
         let ir = self.ir;
         ir.instances()
             .filter(|inst| {
@@ -685,12 +685,12 @@ impl<'a> Node<'a> {
 
 /// A discrete net of the elaborated design.
 #[derive(Debug, Clone, Copy)]
-pub struct HandleNet<'a> {
+pub struct NetHandle<'a> {
     ir: &'a Ir,
     id: IrNetId,
 }
 
-impl<'a> HandleNet<'a> {
+impl<'a> NetHandle<'a> {
     fn data(&self) -> &'a NetData {
         &self.ir.nets[self.id.index()]
     }
@@ -708,8 +708,8 @@ impl<'a> HandleNet<'a> {
         &self.data().value_type
     }
 
-    pub fn declared_by(&self) -> HandleInstance<'a> {
-        HandleInstance { ir: self.ir, id: self.data().declared_by }
+    pub fn declared_by(&self) -> InstanceHandle<'a> {
+        InstanceHandle { ir: self.ir, id: self.data().declared_by }
     }
 
     pub fn initial_value(&self) -> Option<TypeConstant> {
@@ -727,7 +727,7 @@ impl<'a> HandleNet<'a> {
 
     /// The instances this net is wired to through a port carrier of their body, in pre-order. The
     /// instance that declares it binds it as a signal of its own body and is not listed.
-    pub fn instances(&self) -> Vec<HandleInstance<'a>> {
+    pub fn instances(&self) -> Vec<InstanceHandle<'a>> {
         let ir = self.ir;
         ir.instances()
             .filter(|inst| {

@@ -267,7 +267,7 @@ impl FunctionLowering<'_, '_, '_> {
         let mut lowered = self.values().lower_expr(scope, cond)?;
         if negated {
             let origin = self.expr_origin(cond);
-            lowered = self.emit(Expression::Unary { op: piperine_ir::UnaryOp::Not, expression: lowered }, ValueType::Bool, origin);
+            lowered = self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Not, expression: lowered }, ValueType::Bool, origin);
         }
         let span = self.state.design.expr_node(cond).span;
         self.digital().add_conjunct(scope, lowered, locals, span, disjunct)

@@ -269,25 +269,25 @@ impl ValueLowering<'_, '_, '_> {
         let wide = if matches!(element, ValueType::Integer(_)) { ValueType::Integer(64) } else { usize_ty.clone() };
         let (low, high) = (self.read(scope, bounds.0, origin), self.read(scope, bounds.1, origin));
         let test = if inclusive { BinaryOp::GreaterEqual } else { BinaryOp::GreaterThan };
-        let nonempty = self.emit(Expression::Binary { op: test, lhs: high, rhs: low }, ValueType::Bool, origin.clone());
+        let nonempty = self.emit(Expression::Binary { operator: test, left: high, right: low }, ValueType::Bool, origin.clone());
         let (high, low) = (self.read(scope, bounds.1, origin), self.read(scope, bounds.0, origin));
         let (high, low) = (self.emit(Expression::Cast { expression: high, to: wide.clone() }, wide.clone(), origin.clone()), self.emit(Expression::Cast { expression: low, to: wide.clone() }, wide.clone(), origin.clone()));
-        let span = self.emit(Expression::Binary { op: BinaryOp::Sub, lhs: high, rhs: low }, wide.clone(), origin.clone());
+        let span = self.emit(Expression::Binary { operator: BinaryOp::Sub, left: high, right: low }, wide.clone(), origin.clone());
         let mut count = self.emit(Expression::Cast { expression: span, to: usize_ty.clone() }, usize_ty.clone(), origin.clone());
         if inclusive {
             let one = self.emit(Expression::Integer(1), usize_ty.clone(), origin.clone());
-            count = self.emit(Expression::Binary { op: BinaryOp::Add, lhs: count, rhs: one }, usize_ty.clone(), origin.clone());
+            count = self.emit(Expression::Binary { operator: BinaryOp::Add, left: count, right: one }, usize_ty.clone(), origin.clone());
         }
         let zero = self.emit(Expression::Integer(0), usize_ty.clone(), origin.clone());
-        let length = self.emit(Expression::If { cond: nonempty, then: count, otherwise: zero }, usize_ty, origin.clone());
+        let length = self.emit(Expression::If { condition: nonempty, then: count, otherwise: zero }, usize_ty, origin.clone());
         let local = self.hold(scope, prelude, "len", length);
         self.read(scope, local, origin)
     }
 
     /// The smaller of two position counts, held in a local.
     fn shorter(&mut self, scope: &mut Scope, prelude: &mut Vec<LoweredStmt>, a: LoweredExpr, b: LoweredExpr, origin: &IrOrigin) -> LoweredExpr {
-        let cond = self.emit(Expression::Binary { op: BinaryOp::LessThan, lhs: a, rhs: b }, ValueType::Bool, origin.clone());
-        let smaller = self.emit(Expression::If { cond, then: a, otherwise: b }, ValueType::UnsignedInteger(64), origin.clone());
+        let cond = self.emit(Expression::Binary { operator: BinaryOp::LessThan, left: a, right: b }, ValueType::Bool, origin.clone());
+        let smaller = self.emit(Expression::If { condition: cond, then: a, otherwise: b }, ValueType::UnsignedInteger(64), origin.clone());
         let local = self.hold(scope, prelude, "len", smaller);
         self.read(scope, local, origin)
     }
@@ -317,7 +317,7 @@ impl ValueLowering<'_, '_, '_> {
                         let current = self.read(scope, *counter, origin);
                         let taken = self.hold(scope, &mut body.stmts, "index", current);
                         let one = self.emit(Expression::Integer(1), ValueType::UnsignedInteger(64), origin.clone());
-                        body.stmts.push(self.stmt(Statement::Assign { place: Place { local: *counter, path: Vec::new() }, op: Some(BinaryOp::Add), value: one }));
+                        body.stmts.push(self.stmt(Statement::Assign { place: Place { local: *counter, path: Vec::new() }, operator: Some(BinaryOp::Add), value: one }));
                         self.read(scope, taken, origin)
                     }
                     None => j,
@@ -335,8 +335,8 @@ impl ValueLowering<'_, '_, '_> {
             }
             Stage::Rev(length) => {
                 let one = self.emit(Expression::Integer(1), ValueType::UnsignedInteger(64), origin.clone());
-                let last = self.emit(Expression::Binary { op: BinaryOp::Sub, lhs: *length, rhs: one }, ValueType::UnsignedInteger(64), origin.clone());
-                let from_end = self.emit(Expression::Binary { op: BinaryOp::Sub, lhs: last, rhs: j }, ValueType::UnsignedInteger(64), origin.clone());
+                let last = self.emit(Expression::Binary { operator: BinaryOp::Sub, left: *length, right: one }, ValueType::UnsignedInteger(64), origin.clone());
+                let from_end = self.emit(Expression::Binary { operator: BinaryOp::Sub, left: last, right: j }, ValueType::UnsignedInteger(64), origin.clone());
                 self.element(scope, prepared, upto - 1, from_end, body, origin)
             }
         }
@@ -352,7 +352,7 @@ impl ValueLowering<'_, '_, '_> {
             Bound::Range { low, element } => {
                 let low = self.read(scope, *low, origin);
                 let offset = self.emit(Expression::Cast { expression: j, to: element.clone() }, element.clone(), origin.clone());
-                (self.emit(Expression::Binary { op: BinaryOp::Add, lhs: low, rhs: offset }, element.clone(), origin.clone()), element.clone())
+                (self.emit(Expression::Binary { operator: BinaryOp::Add, left: low, right: offset }, element.clone(), origin.clone()), element.clone())
             }
         };
         let local = self.hold(scope, &mut body.stmts, "item", read);
@@ -426,7 +426,7 @@ impl ValueLowering<'_, '_, '_> {
             let inner = stmts.split_off(at);
             let then = self.emit(Expression::Block { statements: inner, value: None }, ValueType::Unit, origin.clone());
             let otherwise = self.emit(Expression::Unit, ValueType::Unit, origin.clone());
-            let whole = self.emit(Expression::If { cond, then, otherwise }, ValueType::Unit, origin.clone());
+            let whole = self.emit(Expression::If { condition: cond, then, otherwise }, ValueType::Unit, origin.clone());
             stmts.push(self.stmt(Statement::Expression(whole)));
         }
         stmts
@@ -480,7 +480,7 @@ impl ValueLowering<'_, '_, '_> {
                 let array = self.lower_expr(scope, recv)?;
                 let length = self.emit(Expression::Length(array), ValueType::UnsignedInteger(64), origin.clone());
                 let zero = self.emit(Expression::Integer(0), ValueType::UnsignedInteger(64), origin.clone());
-                Some(self.emit(Expression::Binary { op: BinaryOp::Eq, lhs: length, rhs: zero }, ValueType::Bool, origin))
+                Some(self.emit(Expression::Binary { operator: BinaryOp::Eq, left: length, right: zero }, ValueType::Bool, origin))
             }
             Method::RangeContains => self.lower_range_contains(scope, recv, args[0], origin),
             Method::RangeIsEmpty => self.lower_range_is_empty(scope, recv, origin),
@@ -545,16 +545,16 @@ impl ValueLowering<'_, '_, '_> {
         let own = Place { local: accumulator, path: Vec::new() };
         match consumer {
             Consumer::Sum => {
-                body.stmts.push(self.stmt(Statement::Assign { place: own, op: Some(BinaryOp::Add), value: element }));
+                body.stmts.push(self.stmt(Statement::Assign { place: own, operator: Some(BinaryOp::Add), value: element }));
             }
             Consumer::Count => {
                 let one = self.emit(Expression::Integer(1), ValueType::UnsignedInteger(64), origin.clone());
-                body.stmts.push(self.stmt(Statement::Assign { place: own, op: Some(BinaryOp::Add), value: one }));
+                body.stmts.push(self.stmt(Statement::Assign { place: own, operator: Some(BinaryOp::Add), value: one }));
             }
             Consumer::Fold(closure) => {
                 let held = self.read(scope, accumulator, &origin);
                 let next = self.apply(scope, closure, &[held, element], &mut body)?;
-                body.stmts.push(self.stmt(Statement::Assign { place: own, op: None, value: next }));
+                body.stmts.push(self.stmt(Statement::Assign { place: own, operator: None, value: next }));
             }
             Consumer::Any(closure) => {
                 let found = self.apply(scope, closure, &[element], &mut body)?;
@@ -562,12 +562,12 @@ impl ValueLowering<'_, '_, '_> {
             }
             Consumer::All(closure) => {
                 let holds = self.apply(scope, closure, &[element], &mut body)?;
-                let fails = self.emit(Expression::Unary { op: UnaryOp::Not, expression: holds }, ValueType::Bool, origin.clone());
+                let fails = self.emit(Expression::Unary { operator: UnaryOp::Not, expression: holds }, ValueType::Bool, origin.clone());
                 self.settle_and_leave(&mut body, fails, accumulator, false, &origin);
             }
             Consumer::Contains(sought) => {
                 let wanted = self.read(scope, sought, &origin);
-                let equal = self.emit(Expression::Binary { op: BinaryOp::Eq, lhs: element, rhs: wanted }, ValueType::Bool, origin.clone());
+                let equal = self.emit(Expression::Binary { operator: BinaryOp::Eq, left: element, right: wanted }, ValueType::Bool, origin.clone());
                 self.settle_and_leave(&mut body, equal, accumulator, true, &origin);
             }
         }
@@ -581,12 +581,12 @@ impl ValueLowering<'_, '_, '_> {
     /// `if decided { acc = value; break }`: the rest of the elements are not visited (H.7 rule 10).
     fn settle_and_leave(&mut self, body: &mut LoopBody, decided: LoweredExpr, accumulator: u32, value: bool, origin: &IrOrigin) {
         let set = self.emit(Expression::Bool(value), ValueType::Bool, origin.clone());
-        let assign = self.stmt(Statement::Assign { place: Place { local: accumulator, path: Vec::new() }, op: None, value: set });
+        let assign = self.stmt(Statement::Assign { place: Place { local: accumulator, path: Vec::new() }, operator: None, value: set });
         let leave = self.emit_exit(Expression::Break(None), origin.clone());
         let leave = self.stmt(Statement::Expression(leave));
         let then = self.emit(Expression::Block { statements: vec![assign, leave], value: None }, ValueType::Unit, origin.clone());
         let otherwise = self.emit(Expression::Unit, ValueType::Unit, origin.clone());
-        let whole = self.emit(Expression::If { cond: decided, then, otherwise }, ValueType::Unit, origin.clone());
+        let whole = self.emit(Expression::If { condition: decided, then, otherwise }, ValueType::Unit, origin.clone());
         body.stmts.push(self.stmt(Statement::Expression(whole)));
     }
 
@@ -596,19 +596,19 @@ impl ValueLowering<'_, '_, '_> {
         let mut tests = Vec::new();
         if let Some(lo) = lo {
             let (low, value) = (self.lower_expr(scope, lo)?, self.lower_expr(scope, sought)?);
-            tests.push(self.emit(Expression::Binary { op: BinaryOp::LessEqual, lhs: low, rhs: value }, ValueType::Bool, origin.clone()));
+            tests.push(self.emit(Expression::Binary { operator: BinaryOp::LessEqual, left: low, right: value }, ValueType::Bool, origin.clone()));
         }
         if let Some(hi) = hi {
             let (value, high) = (self.lower_expr(scope, sought)?, self.lower_expr(scope, hi)?);
             let op = if inclusive { BinaryOp::LessEqual } else { BinaryOp::LessThan };
-            tests.push(self.emit(Expression::Binary { op, lhs: value, rhs: high }, ValueType::Bool, origin.clone()));
+            tests.push(self.emit(Expression::Binary { operator: op, left: value, right: high }, ValueType::Bool, origin.clone()));
         }
         let mut result = match tests.pop() {
             Some(last) => last,
             None => self.emit(Expression::Bool(true), ValueType::Bool, origin.clone()),
         };
         while let Some(earlier) = tests.pop() {
-            result = self.emit(Expression::Binary { op: BinaryOp::And, lhs: earlier, rhs: result }, ValueType::Bool, origin.clone());
+            result = self.emit(Expression::Binary { operator: BinaryOp::And, left: earlier, right: result }, ValueType::Bool, origin.clone());
         }
         Some(result)
     }
@@ -621,8 +621,8 @@ impl ValueLowering<'_, '_, '_> {
         };
         let (low, high) = (self.lower_expr(scope, lo)?, self.lower_expr(scope, hi)?);
         let op = if inclusive { BinaryOp::LessEqual } else { BinaryOp::LessThan };
-        let ordered = self.emit(Expression::Binary { op, lhs: low, rhs: high }, ValueType::Bool, origin.clone());
-        Some(self.emit(Expression::Unary { op: UnaryOp::Not, expression: ordered }, ValueType::Bool, origin))
+        let ordered = self.emit(Expression::Binary { operator: op, left: low, right: high }, ValueType::Bool, origin.clone());
+        Some(self.emit(Expression::Unary { operator: UnaryOp::Not, expression: ordered }, ValueType::Bool, origin))
     }
 
     /// The bounds and inclusiveness of the range `expr` stands for: a range expression, or a
@@ -681,14 +681,14 @@ impl ValueLowering<'_, '_, '_> {
                 let mut bound = |this: &mut Self| {
                     let wanted = this.lower_expr(scope, *index)?;
                     let limit = this.emit(Expression::Integer(i128::from(count)), usize_ty.clone(), origin.clone());
-                    Some((wanted, this.emit(Expression::Binary { op: BinaryOp::LessThan, lhs: wanted, rhs: limit }, ValueType::Bool, origin.clone())))
+                    Some((wanted, this.emit(Expression::Binary { operator: BinaryOp::LessThan, left: wanted, right: limit }, ValueType::Bool, origin.clone())))
                 };
                 let (_, is) = bound(self)?;
                 let (index_read, inside) = bound(self)?;
                 let array = self.lower_expr(scope, recv)?;
                 let element = self.emit(Expression::Index { expression: array, index: index_read }, payload.clone(), origin.clone());
                 let zero = self.zero(&payload, origin.clone())?;
-                let val = self.emit(Expression::If { cond: inside, then: element, otherwise: zero }, payload, origin);
+                let val = self.emit(Expression::If { condition: inside, then: element, otherwise: zero }, payload, origin);
                 Some(Pair { is, val, literal: None })
             }
             _ => None,

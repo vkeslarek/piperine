@@ -109,13 +109,13 @@ impl ParamReads {
         match ir.expression(expr) {
             Expression::Param(index) => out.push(*index),
             Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Probe { .. } | Expression::Environment(_) | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::Fired(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Noise(_) | Expression::ParamPrevious(_) | Expression::Others(_) | Expression::Resolve { .. } => {}
-            Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } | Expression::LevelCast { expression: expr, .. } | Expression::Table { x: expr, .. } | Expression::TableSlope { x: expr, .. } => ParamReads::walk(ir, *expr, out),
+            Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } | Expression::LevelCast { expression: expr, .. } | Expression::Table { abscissa: expr, .. } | Expression::TableSlope { abscissa: expr, .. } => ParamReads::walk(ir, *expr, out),
             Expression::Closure { body, .. } => ParamReads::walk(ir, *body, out),
             Expression::CarrierElement { index, .. } | Expression::ElementPrevious { index, .. } | Expression::ElementChanged { index, .. } => ParamReads::walk(ir, *index, out),
-            Expression::Binary { lhs: first, rhs: second, .. } | Expression::Unwrap { is: first, value: second, .. } | Expression::Same { a: first, b: second } => ParamReads::walk_all(ir, &[*first, *second], out),
-            Expression::If { cond, then, otherwise } => ParamReads::walk_all(ir, &[*cond, *then, *otherwise], out),
-            Expression::Call { args, .. } | Expression::Math { args, .. } => ParamReads::walk_all(ir, args, out),
-            Expression::Method { receiver, args, .. } => {
+            Expression::Binary { left: first, right: second, .. } | Expression::Unwrap { is: first, value: second, .. } | Expression::Same { first, second } => ParamReads::walk_all(ir, &[*first, *second], out),
+            Expression::If { condition: cond, then, otherwise } => ParamReads::walk_all(ir, &[*cond, *then, *otherwise], out),
+            Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => ParamReads::walk_all(ir, args, out),
+            Expression::Method { receiver, arguments: args, .. } => {
                 ParamReads::walk(ir, *receiver, out);
                 ParamReads::walk_all(ir, args, out);
             }
@@ -127,9 +127,9 @@ impl ParamReads {
                     ParamReads::walk(ir, *value, out);
                 }
             }
-            Expression::Limit { x, f, seed, .. } => ParamReads::walk_all(ir, &[*x, *f].into_iter().chain(*seed).collect::<Vec<_>>(), out),
+            Expression::Limit { unlimited: x, limiter: f, seed, .. } => ParamReads::walk_all(ir, &[*x, *f].into_iter().chain(*seed).collect::<Vec<_>>(), out),
             Expression::SessionParameter { .. } => {}
-            Expression::Stimulus { mag, phase, .. } => ParamReads::walk_all(ir, &[*mag].into_iter().chain(*phase).collect::<Vec<_>>(), out),
+            Expression::Stimulus { magnitude: mag, phase, .. } => ParamReads::walk_all(ir, &[*mag].into_iter().chain(*phase).collect::<Vec<_>>(), out),
             control @ (Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::FunctionRef(_) | Expression::CallValue { .. } | Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_)) => {
                 ParamReads::walk_all(ir, &control.operands(), out);
                 for stmt in control.statements() {
@@ -190,11 +190,11 @@ mod tests {
             let top = b.body(DerivedBodies::spec("Top", vec![DerivedBodies::param("t")], vec![DerivedBodies::placed("m", mid)]));
             let two = b.expression(Expression::Real(IrReal::new(2.0)), ValueType::F64, DerivedBodies::origin());
             let rr = b.expression(Expression::Param(0), ValueType::F64, DerivedBodies::origin());
-            let doubled = b.expression(Expression::Binary { op: piperine_ir::BinaryOp::Mul, lhs: rr, rhs: two }, ValueType::F64, DerivedBodies::origin());
+            let doubled = b.expression(Expression::Binary { operator: piperine_ir::BinaryOp::Mul, left: rr, right: two }, ValueType::F64, DerivedBodies::origin());
             b.child_param(mid, 0, 0, ChildValue::Expression(doubled)).expect("a body this builder handed out");
             let three = b.expression(Expression::Real(IrReal::new(3.0)), ValueType::F64, DerivedBodies::origin());
             let t = b.expression(Expression::Param(0), ValueType::F64, DerivedBodies::origin());
-            let tripled = b.expression(Expression::Binary { op: piperine_ir::BinaryOp::Mul, lhs: t, rhs: three }, ValueType::F64, DerivedBodies::origin());
+            let tripled = b.expression(Expression::Binary { operator: piperine_ir::BinaryOp::Mul, left: t, right: three }, ValueType::F64, DerivedBodies::origin());
             b.child_param(top, 0, 0, ChildValue::Expression(tripled)).expect("a body this builder handed out");
             b.child_param(top, 0, 1, ChildValue::Const(TypeConstant::Real(IrReal::new(7.0)))).expect("a body this builder handed out");
             let t_i = b.instance(DerivedBodies::instance("Top", "Top", top, None, vec![DerivedBodies::real(1.0)]));
@@ -252,8 +252,8 @@ mod tests {
     fn every_form_that_holds_an_operand_reports_the_params_it_reads() {
         // F1: the forms the walk once skipped (a method call) and the ones it kept, each over `a`
         let constant = |b: &mut IrBuilder| b.expression(Expression::Real(IrReal::new(0.0)), ValueType::F64, DerivedBodies::origin());
-        assert_eq!(DerivedBodies::read_by(|_, a| Expression::Method { method: piperine_ir::ValueMethod::Max, receiver: a, args: Vec::new() }), [0]);
-        assert_eq!(DerivedBodies::read_by(|b, a| Expression::Method { method: piperine_ir::ValueMethod::Max, receiver: constant(b), args: vec![a] }), [0]);
+        assert_eq!(DerivedBodies::read_by(|_, a| Expression::Method { method: piperine_ir::ValueMethod::Max, receiver: a, arguments: Vec::new() }), [0]);
+        assert_eq!(DerivedBodies::read_by(|b, a| Expression::Method { method: piperine_ir::ValueMethod::Max, receiver: constant(b), arguments: vec![a] }), [0]);
         assert_eq!(DerivedBodies::read_by(|_, a| Expression::Cast { expression: a, to: ValueType::F64 }), [0]);
         assert_eq!(DerivedBodies::read_by(|_, a| Expression::Block { statements: Vec::new(), value: Some(a) }), [0]);
         assert_eq!(DerivedBodies::read_by(|_, _| Expression::Real(IrReal::new(1.0))), Vec::<u32>::new());

@@ -285,21 +285,21 @@ impl<'a> AnalogPrinter<'a> {
                         }
                     }
                 }
-                Expression::Limit { site, x, f, seed } => {
+                Expression::Limit { site, unlimited: x, limiter: f, seed } => {
                     if mode == Mode::Limit(*site) {
                         stack.extend([*x, *f].into_iter().chain(*seed));
                     } else {
                         sources.insert(Source::LimitValue(*site));
                     }
                 }
-                Expression::Stimulus { site, mag, phase } => {
+                Expression::Stimulus { site, magnitude: mag, phase } => {
                     if mode == Mode::Stim(*site) {
                         stack.extend([*mag].into_iter().chain(*phase));
                     } else {
                         sources.insert(Source::StimValue(*site));
                     }
                 }
-                Expression::Call { function, args } => {
+                Expression::Call { function, arguments: args } => {
                     sources.extend(ExpressionPrinter::env_reads(self.ir, *function).into_iter().filter_map(Self::env_source));
                     stack.extend(args);
                 }
@@ -307,20 +307,20 @@ impl<'a> AnalogPrinter<'a> {
                 Expression::FunctionRef(function) => sources.extend(ExpressionPrinter::env_reads(self.ir, *function).into_iter().filter_map(Self::env_source)),
                 Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } => stack.push(*expr),
                 Expression::Unwrap { is, value, .. } => stack.extend([*is, *value]),
-                Expression::Same { a, b } => stack.extend([*a, *b]),
+                Expression::Same { first: a, second: b } => stack.extend([*a, *b]),
                 Expression::LevelCast { expression: expr, .. } => stack.push(*expr),
-                Expression::Method { receiver, args, .. } => stack.extend([*receiver].into_iter().chain(args.iter().copied())),
-                Expression::Binary { lhs, rhs, .. } => stack.extend([*lhs, *rhs]),
+                Expression::Method { receiver, arguments: args, .. } => stack.extend([*receiver].into_iter().chain(args.iter().copied())),
+                Expression::Binary { left: lhs, right: rhs, .. } => stack.extend([*lhs, *rhs]),
                 aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_)) => stack.extend(aggregate.operands()),
-                Expression::If { cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
+                Expression::If { condition: cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
                 Expression::Block { statements: stmts, value } => {
                     for s in stmts {
                         stack.extend(self.ir.statement(*s).operands());
                     }
                     stack.extend(value);
                 }
-                Expression::Math { args, .. } => stack.extend(args),
-                Expression::Table { x, .. } | Expression::TableSlope { x, .. } => stack.push(*x),
+                Expression::Math { arguments: args, .. } => stack.extend(args),
+                Expression::Table { abscissa: x, .. } | Expression::TableSlope { abscissa: x, .. } => stack.push(*x),
                 Expression::Closure { body, .. } => stack.push(*body),
                 control @ (Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::CallValue { .. }) => {
                     stack.extend(control.operands());

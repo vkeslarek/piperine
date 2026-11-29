@@ -107,7 +107,7 @@ impl ValueLowering<'_, '_, '_> {
         }
         let x = self.lower_expr(scope, *x)?;
         let table = samples.iter().map(|(abscissa, value)| (IrReal::new(*abscissa), IrReal::new(*value))).collect();
-        Some(self.emit(Expression::Table { x, table, control }, ValueType::F64, origin))
+        Some(self.emit(Expression::Table { abscissa: x, table, control }, ValueType::F64, origin))
     }
 
     /// The `(abscissa, value)` pairs the constant `table` folds to; `None` after a diagnostic.

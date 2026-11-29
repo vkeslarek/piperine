@@ -96,7 +96,7 @@ impl AnalogLowering<'_, '_, '_> {
         if !reversed {
             return Some(flow);
         }
-        Some(self.emit(Expression::Unary { op: piperine_ir::UnaryOp::Neg, expression: flow }, ValueType::F64, origin))
+        Some(self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Neg, expression: flow }, ValueType::F64, origin))
     }
 
     /// The branch between `plus` and `minus`, whether it is named the other way round, for the flow a `ddx` reads as a
@@ -292,7 +292,7 @@ impl AnalogLowering<'_, '_, '_> {
                 (x?, f?, seed)
             }
         };
-        Some(self.emit(Expression::Limit { site, x, f, seed }, ty, origin))
+        Some(self.emit(Expression::Limit { site, unlimited: x, limiter: f, seed }, ty, origin))
     }
 
     /// An `ac_stim` read as a value. Under a condition its magnitude and phase are lowered
@@ -323,7 +323,7 @@ impl AnalogLowering<'_, '_, '_> {
         }
         let mut lowered = lowered.into_iter();
         let (mag, phase) = (lowered.next()??, lowered.next().flatten());
-        let stimulus = self.emit(Expression::Stimulus { site, mag, phase }, ty, origin);
+        let stimulus = self.emit(Expression::Stimulus { site, magnitude: mag, phase }, ty, origin);
         if scope.analog.value_input {
             // the site function is found in a statement of the block: the value input reads the site, this writes it
             let write = self.stmt(piperine_ir::Statement::Expression(stimulus));

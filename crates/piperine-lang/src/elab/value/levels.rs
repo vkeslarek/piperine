@@ -35,7 +35,7 @@ impl ValueLowering<'_, '_, '_> {
             let arguments = self.hand_written_arguments(owner, ty)?;
             let argument = self.lower_expr(scope, recv)?;
             let (function, ret) = self.functions().request_instance(item, arguments, Half::Whole)?;
-            return Some(self.emit(Expression::Call { function, args: vec![argument] }, ret, origin));
+            return Some(self.emit(Expression::Call { function, arguments: vec![argument] }, ret, origin));
         }
         let value = self.lower_expr(scope, recv)?;
         match ty {
@@ -78,11 +78,11 @@ impl ValueLowering<'_, '_, '_> {
     /// Level `k` of the integer `value`: `((value >> k) & 1) != 0`.
     fn level_of_bit(&mut self, value: LoweredExpr, integer: &ValueType, k: u128, origin: &IrOrigin) -> LoweredExpr {
         let shift = self.emit(Expression::Integer(k as i128), integer.clone(), origin.clone());
-        let shifted = self.emit(Expression::Binary { op: BinaryOp::Shr, lhs: value, rhs: shift }, integer.clone(), origin.clone());
+        let shifted = self.emit(Expression::Binary { operator: BinaryOp::Shr, left: value, right: shift }, integer.clone(), origin.clone());
         let one = self.emit(Expression::Integer(1), integer.clone(), origin.clone());
-        let bit = self.emit(Expression::Binary { op: BinaryOp::BitAnd, lhs: shifted, rhs: one }, integer.clone(), origin.clone());
+        let bit = self.emit(Expression::Binary { operator: BinaryOp::BitAnd, left: shifted, right: one }, integer.clone(), origin.clone());
         let zero = self.emit(Expression::Integer(0), integer.clone(), origin.clone());
-        self.emit(Expression::Binary { op: BinaryOp::Ne, lhs: bit, rhs: zero }, ValueType::Bool, origin.clone())
+        self.emit(Expression::Binary { operator: BinaryOp::Ne, left: bit, right: zero }, ValueType::Bool, origin.clone())
     }
 
     /// `T::decode(levels)` of a type parameter `T` (a path call the checker typed as `Option<T>` with no callee): the
@@ -109,8 +109,8 @@ impl ValueLowering<'_, '_, '_> {
             let (presence, is_ty) = self.functions().request_instance(item, arguments.clone(), Half::Presence)?;
             let (payload, val_ty) = self.functions().request_instance(item, arguments, Half::Payload)?;
             let second = self.lower_expr(scope, levels)?;
-            let is = self.emit(Expression::Call { function: presence, args: vec![first] }, is_ty, origin.clone());
-            let val = self.emit(Expression::Call { function: payload, args: vec![second] }, val_ty, origin.clone());
+            let is = self.emit(Expression::Call { function: presence, arguments: vec![first] }, is_ty, origin.clone());
+            let val = self.emit(Expression::Call { function: payload, arguments: vec![second] }, val_ty, origin.clone());
             return Some(Pair { is, val, literal: None });
         }
         let whole = self.lower_expr(scope, levels)?;
@@ -131,8 +131,8 @@ impl ValueLowering<'_, '_, '_> {
                     let cond = index(self, k);
                     let weight = self.emit(Expression::Integer(1_i128 << k), integer.clone(), origin.clone());
                     let none = self.emit(Expression::Integer(0), integer.clone(), origin.clone());
-                    let term = self.emit(Expression::If { cond, then: weight, otherwise: none }, integer.clone(), origin.clone());
-                    sum = self.emit(Expression::Binary { op: BinaryOp::Add, lhs: sum, rhs: term }, integer.clone(), origin.clone());
+                    let term = self.emit(Expression::If { condition: cond, then: weight, otherwise: none }, integer.clone(), origin.clone());
+                    sum = self.emit(Expression::Binary { operator: BinaryOp::Add, left: sum, right: term }, integer.clone(), origin.clone());
                 }
                 Some(Pair { is: present, val: sum, literal: Some(true) })
             }

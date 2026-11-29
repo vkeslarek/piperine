@@ -158,7 +158,7 @@ impl IdCheck<'_> {
             }
         }
         for event in &body.events {
-            if let crate::model::EventSource::Cross { e, ttol, etol } = event.source {
+            if let crate::model::EventSource::Cross { expression: e, ttol, etol } = event.source {
                 for id in [e].into_iter().chain(ttol).chain(etol) {
                     self.expression_id(item, &event.origin, id);
                 }
@@ -375,27 +375,27 @@ impl IdCheck<'_> {
                 }
             }
             Expression::Unwrap { is, value, .. } => expressions.extend([*is, *value]),
-            Expression::Same { a, b } => expressions.extend([*a, *b]),
+            Expression::Same { first: a, second: b } => expressions.extend([*a, *b]),
             Expression::LevelCast { expression, .. } => expressions.push(*expression),
             Expression::Cast { expression, .. } => expressions.push(*expression),
-            Expression::Method { receiver, args, .. } => {
+            Expression::Method { receiver, arguments: args, .. } => {
                 expressions.push(*receiver);
                 expressions.extend(args);
             }
             Expression::Unary { expression, .. } => expressions.push(*expression),
-            Expression::Binary { lhs, rhs, .. } => expressions.extend([*lhs, *rhs]),
-            Expression::If { cond, then, otherwise } => expressions.extend([*cond, *then, *otherwise]),
+            Expression::Binary { left: lhs, right: rhs, .. } => expressions.extend([*lhs, *rhs]),
+            Expression::If { condition: cond, then, otherwise } => expressions.extend([*cond, *then, *otherwise]),
             Expression::Block { statements, value } => {
                 for &s in statements {
                     self.statement_id(item, origin, s);
                 }
                 expressions.extend(value);
             }
-            Expression::Call { function, args } => {
+            Expression::Call { function, arguments: args } => {
                 self.function_id(item, origin, *function);
                 expressions.extend(args);
             }
-            Expression::Math { args, .. } => expressions.extend(args),
+            Expression::Math { arguments: args, .. } => expressions.extend(args),
             Expression::Closure { body, .. } => expressions.push(*body),
             Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::CallValue { .. } | Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_) | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::ElementChanged { .. } => {
                 for &s in kind.statements() {
@@ -404,11 +404,11 @@ impl IdCheck<'_> {
                 expressions.extend(kind.operands());
             }
             Expression::FunctionRef(function) => self.function_id(item, origin, *function),
-            Expression::Limit { x, f, seed, .. } => {
+            Expression::Limit { unlimited: x, limiter: f, seed, .. } => {
                 expressions.extend([*x, *f]);
                 expressions.extend(seed);
             }
-            Expression::Stimulus { mag, phase, .. } => {
+            Expression::Stimulus { magnitude: mag, phase, .. } => {
                 expressions.push(*mag);
                 expressions.extend(phase);
             }

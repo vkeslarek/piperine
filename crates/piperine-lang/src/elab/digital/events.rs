@@ -127,7 +127,7 @@ impl DigitalLowering<'_, '_, '_> {
         let first = iter.next()?;
         Some(iter.fold(first, |acc, next| {
             let origin = self.ir_origin(next);
-            self.emit(Expression::Binary { op: BinaryOp::And, lhs: acc, rhs: next }, ValueType::Bool, origin)
+            self.emit(Expression::Binary { operator: BinaryOp::And, left: acc, right: next }, ValueType::Bool, origin)
         }))
     }
 
@@ -137,7 +137,7 @@ impl DigitalLowering<'_, '_, '_> {
         let first = iter.next()?;
         Some(iter.fold(first, |acc, next| {
             let origin = self.ir_origin(next);
-            self.emit(Expression::Binary { op: BinaryOp::Or, lhs: acc, rhs: next }, ValueType::Bool, origin)
+            self.emit(Expression::Binary { operator: BinaryOp::Or, left: acc, right: next }, ValueType::Bool, origin)
         }))
     }
 
@@ -163,7 +163,7 @@ impl DigitalLowering<'_, '_, '_> {
         let origin = self.ir_origin(cond);
         let then = self.emit(Expression::Block { statements: lowered, value: None }, ValueType::Unit, origin.clone());
         let otherwise = self.emit(Expression::Unit, ValueType::Unit, origin.clone());
-        let whole = self.emit(Expression::If { cond, then, otherwise }, ValueType::Unit, origin);
+        let whole = self.emit(Expression::If { condition: cond, then, otherwise }, ValueType::Unit, origin);
         Some(vec![self.stmt(Statement::Expression(whole))])
     }
 
@@ -248,7 +248,7 @@ impl DigitalLowering<'_, '_, '_> {
                 let watched = self.event_argument(scope, watched?)?;
                 let ttol = self.tolerance(scope, ttol)?;
                 let etol = self.tolerance(scope, etol)?;
-                Some(vec![Disjunct { source: EventSource::Cross { e: watched, ttol, etol }, discrete: Vec::new(), continuous: Vec::new(), origin }])
+                Some(vec![Disjunct { source: EventSource::Cross { expression: watched, ttol, etol }, discrete: Vec::new(), continuous: Vec::new(), origin }])
             }
             Some(Callee::CoreModule(LanguageItem::At)) => {
                 let time = self.event_argument(scope, args.first()?.value)?;

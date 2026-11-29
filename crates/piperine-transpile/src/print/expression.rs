@@ -508,7 +508,7 @@ impl<'a> ExpressionPrinter<'a> {
                     Expression::Environment(env) => {
                         found.insert(*env);
                     }
-                    Expression::Call { function, args } => {
+                    Expression::Call { function, arguments: args } => {
                         functions.push(*function);
                         exprs.extend(args);
                     }
@@ -555,25 +555,25 @@ impl<'a> ExpressionPrinter<'a> {
     /// The expressions `expr` holds, statements included.
     pub(crate) fn children(ir: &Ir, expr: &Expression, out: &mut Vec<ExpressionId>) {
         match expr {
-            Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } | Expression::Table { x: expr, .. } | Expression::TableSlope { x: expr, .. } => out.push(*expr),
+            Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } | Expression::Table { abscissa: expr, .. } | Expression::TableSlope { abscissa: expr, .. } => out.push(*expr),
             Expression::CarrierElement { index, .. } | Expression::ElementPrevious { index, .. } | Expression::ElementChanged { index, .. } => out.push(*index),
             Expression::Unwrap { is, value, .. } => out.extend([*is, *value]),
-            Expression::Same { a, b } => out.extend([*a, *b]),
+            Expression::Same { first: a, second: b } => out.extend([*a, *b]),
             Expression::LevelCast { expression: expr, .. } => out.push(*expr),
-            Expression::Method { receiver, args, .. } => out.extend([*receiver].into_iter().chain(args.iter().copied())),
-            Expression::Binary { lhs, rhs, .. } => out.extend([*lhs, *rhs]),
+            Expression::Method { receiver, arguments: args, .. } => out.extend([*receiver].into_iter().chain(args.iter().copied())),
+            Expression::Binary { left: lhs, right: rhs, .. } => out.extend([*lhs, *rhs]),
             aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_)) => out.extend(aggregate.operands()),
-            Expression::If { cond, then, otherwise } => out.extend([*cond, *then, *otherwise]),
+            Expression::If { condition: cond, then, otherwise } => out.extend([*cond, *then, *otherwise]),
             Expression::Block { statements: stmts, value } => {
                 for s in stmts {
                     out.extend(ir.statement(*s).operands());
                 }
                 out.extend(value);
             }
-            Expression::Call { args, .. } | Expression::Math { args, .. } => out.extend(args),
+            Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => out.extend(args),
             Expression::Closure { body, .. } => out.push(*body),
-            Expression::Limit { x, f, seed, .. } => out.extend([*x, *f].into_iter().chain(*seed)),
-            Expression::Stimulus { mag, phase, .. } => out.extend([*mag].into_iter().chain(*phase)),
+            Expression::Limit { unlimited: x, limiter: f, seed, .. } => out.extend([*x, *f].into_iter().chain(*seed)),
+            Expression::Stimulus { magnitude: mag, phase, .. } => out.extend([*mag].into_iter().chain(*phase)),
             Expression::Real(_)
             | Expression::Bool(_)
             | Expression::Unit
@@ -730,7 +730,7 @@ impl<'a> ExpressionPrinter<'a> {
             // the event pin's `CHANGED` byte of this microstep, bound as a `bool` (abi.md §4.1)
             Expression::Fired(k) => atom(self.read(&Text::generated(&format!("event{k}_fired")))),
             // the forms of §22.1: the levels of the operands, compared (`same`) or moved to another type (`cast`)
-            Expression::Same { a, b } => Ok(Piece::new(format!("{} == {}", self.levels(*a)?, self.levels(*b)?), Prec::Compare)),
+            Expression::Same { first: a, second: b } => Ok(Piece::new(format!("{} == {}", self.levels(*a)?, self.levels(*b)?), Prec::Compare)),
             Expression::LevelCast { expression: expr, to, .. } => self.level_cast(*expr, to),
             Expression::Unwrap { is, value, message } => {
                 let message = message.as_ref().map_or_else(|| "None".to_string(), |m| format!("Some({m:?})"));
@@ -749,24 +749,24 @@ impl<'a> ExpressionPrinter<'a> {
                 Some(name) => Ok(self.carrier_value(e, self.read(name))),
                 None => Err(self.unsupported(e, "a carrier read")),
             },
-            Expression::Unary { op, expression: expr } => {
+            Expression::Unary { operator: op, expression: expr } => {
                 let operand = self.piece(*expr)?.at(Prec::Atom);
                 let sign = if *op == UnaryOp::Neg { "-" } else { "!" };
                 Ok(Piece::new(format!("{sign}{operand}"), Prec::Unary))
             }
-            Expression::Binary { op, lhs, rhs } if self.is_aggregate_operand(*lhs) => self.aggregate_comparison(e, *op, *lhs, *rhs),
-            Expression::Binary { op, lhs, rhs } => self.binary(e, *op, *lhs, *rhs),
-            Expression::If { cond, then, otherwise } => self.if_else(e, *cond, *then, *otherwise),
+            Expression::Binary { operator: op, left: lhs, right: rhs } if self.is_aggregate_operand(*lhs) => self.aggregate_comparison(e, *op, *lhs, *rhs),
+            Expression::Binary { operator: op, left: lhs, right: rhs } => self.binary(e, *op, *lhs, *rhs),
+            Expression::If { condition: cond, then, otherwise } => self.if_else(e, *cond, *then, *otherwise),
             Expression::Block { statements: stmts, value } => {
                 let lines = self.block_lines(stmts, *value)?;
                 let text = if lines.is_empty() { "{}".to_string() } else { format!("{{\n{}\n}}", Self::indent(&lines)) };
                 Ok(Piece::new(text, Prec::Low))
             }
-            Expression::Call { function, args } => {
+            Expression::Call { function, arguments: args } => {
                 let printed = args.iter().map(|a| self.expr(*a)).collect::<Result<Vec<_>, Error>>()?;
                 Ok(Piece::new(self.call_text(*function, printed), Prec::Atom))
             }
-            Expression::Math { f, args } => {
+            Expression::Math { function: f, arguments: args } => {
                 let [arg] = args.as_slice() else {
                     return Err(self.unsupported(e, "a math function with other than one argument"));
                 };
@@ -778,8 +778,8 @@ impl<'a> ExpressionPrinter<'a> {
                 };
                 atom(format!("{}.{name}()", self.piece(*arg)?.at(Prec::Atom)))
             }
-            Expression::Table { x, table, control } => self.table_piece(*x, table, control, false),
-            Expression::TableSlope { x, table, control } => self.table_piece(*x, table, control, true),
+            Expression::Table { abscissa: x, table, control } => self.table_piece(*x, table, control, false),
+            Expression::TableSlope { abscissa: x, table, control } => self.table_piece(*x, table, control, true),
             // a closure is a function value, the `Rc<dyn Fn>` every function value is
             Expression::Closure { .. } => self.closure_value(e),
             Expression::Probe { plus, minus } => self.probe_piece(*plus, *minus).ok_or_else(|| self.unsupported(e, "probe")),
@@ -828,13 +828,13 @@ impl<'a> ExpressionPrinter<'a> {
                 None => Err(self.unsupported(e, "ac_stim")),
             },
             Expression::Cast { expression: expr, to } => self.cast(e, *expr, to),
-            Expression::Method { method, receiver, args } => self.method(*method, *receiver, args),
+            Expression::Method { method, receiver, arguments: args } => self.method(*method, *receiver, args),
             Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } => self.loop_expr(e),
             Expression::Break(value) => self.leave_loop(e, *value),
             Expression::Continue => self.continue_loop(e),
             Expression::Return(value) => self.return_from_function(e, *value),
             Expression::FunctionRef(function) => self.function_value(*function),
-            Expression::CallValue { callee, args } => self.call_value(e, *callee, args),
+            Expression::CallValue { callee, arguments: args } => self.call_value(e, *callee, args),
             Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_) => self.aggregate(e),
         }
     }
@@ -1034,7 +1034,7 @@ impl<'a> ExpressionPrinter<'a> {
             Expression::Unit if *ty == ValueType::Unit => {}
             // an arm that does nothing (a `match` arm with no contribution) prints no `else`
             Expression::Block { statements: stmts, value: None } if stmts.is_empty() && *ty == ValueType::Unit => {}
-            Expression::If { cond, then, otherwise: next } => {
+            Expression::If { condition: cond, then, otherwise: next } => {
                 text.push_str(" else ");
                 text.push_str(&self.if_else(otherwise, *cond, *then, *next)?.text);
             }
@@ -1206,7 +1206,7 @@ fn pnjlim<R: Real>(new: R, old: R, nvt: R, vcrit: R) -> R {
 
         // `i(p, n) +> v(p, n) / r`: the probe `v(p, n)` (devices.msl:8) has no value lowering
         let (resistor, value) = DeviceLibrary::contributed(&ir, "Resistor");
-        let Expression::Binary { lhs: probe, .. } = ir.expression(value) else { panic!("v(p, n) / r") };
+        let Expression::Binary { left: probe, .. } = ir.expression(value) else { panic!("v(p, n) / r") };
         let err = ExpressionPrinter::of_body(&ir, resistor).expr(value).expect_err("a probe is not a value form");
         assert_eq!(
             err,
@@ -1215,7 +1215,7 @@ fn pnjlim<R: Real>(new: R, old: R, nvt: R, vcrit: R) -> R {
 
         // `v(p, n) +> dc * source_scale() + ac_stim(ac)`: the stimulus (devices.msl:21) neither
         let (vsource, value) = DeviceLibrary::contributed(&ir, "Vsource");
-        let Expression::Binary { rhs: stim, .. } = ir.expression(value) else { panic!("dc * source_scale() + ac_stim(ac)") };
+        let Expression::Binary { right: stim, .. } = ir.expression(value) else { panic!("dc * source_scale() + ac_stim(ac)") };
         let err = ExpressionPrinter::of_body(&ir, vsource).expr(value).expect_err("ac_stim is not a value form");
         assert_eq!(
             err,

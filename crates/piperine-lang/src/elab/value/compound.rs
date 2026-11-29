@@ -78,7 +78,7 @@ impl ValueLowering<'_, '_, '_> {
         for before in earlier {
             if let Some(test) = self.pattern_test(scope, &subject, *before) {
                 let ty = ValueType::Bool;
-                tests.push(self.elaboration.emit(Expression::Unary { op: UnaryOp::Not, expression: test }, ty, self.expr_origin(scrutinee)));
+                tests.push(self.elaboration.emit(Expression::Unary { operator: UnaryOp::Not, expression: test }, ty, self.expr_origin(scrutinee)));
             }
         }
         if let Some(pat) = pat
@@ -215,7 +215,7 @@ impl ValueLowering<'_, '_, '_> {
         while let (Some(body), Some(test)) = (bodies.pop(), tests.pop()) {
             let test = test?;
             let ty = base.clone();
-            value = self.emit(Expression::If { cond: test, then: body, otherwise: value }, ty, origin.clone());
+            value = self.emit(Expression::If { condition: test, then: body, otherwise: value }, ty, origin.clone());
         }
         Some(value)
     }
@@ -497,10 +497,10 @@ impl ValueLowering<'_, '_, '_> {
         };
         let [arg] = args else { return self.refuse_option_form(scope.values.file, self.state.design.expr_node(expr).span) };
         let (a, b) = (self.lower_expr(scope, recv)?, self.lower_expr(scope, arg.value)?);
-        let overflowed = self.emit(Expression::Method { method: overflows, receiver: a, args: vec![b] }, ValueType::Bool, origin.clone());
-        let is = self.emit(Expression::Unary { op: UnaryOp::Not, expression: overflowed }, ValueType::Bool, origin.clone());
+        let overflowed = self.emit(Expression::Method { method: overflows, receiver: a, arguments: vec![b] }, ValueType::Bool, origin.clone());
+        let is = self.emit(Expression::Unary { operator: UnaryOp::Not, expression: overflowed }, ValueType::Bool, origin.clone());
         let (a, b) = (self.lower_expr(scope, recv)?, self.lower_expr(scope, arg.value)?);
-        let val = self.emit(Expression::Binary { op, lhs: a, rhs: b }, payload, origin);
+        let val = self.emit(Expression::Binary { operator: op, left: a, right: b }, payload, origin);
         Some(Pair { is, val, literal: None })
     }
 
@@ -516,8 +516,8 @@ impl ValueLowering<'_, '_, '_> {
         let second = self.lower_expr(scope, cond)?;
         let is_ty = ValueType::Bool;
         let val_ty = payload;
-        let is = self.emit(Expression::If { cond: first, then: then.is, otherwise: otherwise.is }, is_ty, origin.clone());
-        let val = self.emit(Expression::If { cond: second, then: then.val, otherwise: otherwise.val }, val_ty, origin);
+        let is = self.emit(Expression::If { condition: first, then: then.is, otherwise: otherwise.is }, is_ty, origin.clone());
+        let val = self.emit(Expression::If { condition: second, then: then.val, otherwise: otherwise.val }, val_ty, origin);
         Some(Pair { is, val, literal: None })
     }
 
@@ -551,7 +551,7 @@ impl ValueLowering<'_, '_, '_> {
             Method::IsSome => Some(pair.is),
             Method::IsNone => {
                 let ty = ValueType::Bool;
-                Some(self.emit(Expression::Unary { op: UnaryOp::Not, expression: pair.is }, ty, origin))
+                Some(self.emit(Expression::Unary { operator: UnaryOp::Not, expression: pair.is }, ty, origin))
             }
             Method::UnwrapOr => {
                 let [default] = args else { return None };
@@ -565,7 +565,7 @@ impl ValueLowering<'_, '_, '_> {
                         scope.analog.nesting -= 1;
                         let default = default?;
                         let ty = base;
-                        Some(self.emit(Expression::If { cond: pair.is, then: pair.val, otherwise: default }, ty, origin))
+                        Some(self.emit(Expression::If { condition: pair.is, then: pair.val, otherwise: default }, ty, origin))
                     }
                 }
             }
@@ -596,7 +596,7 @@ impl ValueLowering<'_, '_, '_> {
                     _ => {
                         let default = self.lower_row_function_without_parameters(scope, *closure, origin.clone())?;
                         let ty = base;
-                        Some(self.emit(Expression::If { cond: pair.is, then: pair.val, otherwise: default }, ty, origin))
+                        Some(self.emit(Expression::If { condition: pair.is, then: pair.val, otherwise: default }, ty, origin))
                     }
                 }
             }
@@ -677,9 +677,9 @@ impl ValueLowering<'_, '_, '_> {
                 let (a, b) = (self.lower_option(scope, recv)?, self.lower_option(scope, arg)?);
                 let yes = self.emit(Expression::Bool(true), ValueType::Bool, origin.clone());
                 let is_ty = ValueType::Bool;
-                let is = self.emit(Expression::If { cond: a.is, then: yes, otherwise: b.is }, is_ty, origin.clone());
+                let is = self.emit(Expression::If { condition: a.is, then: yes, otherwise: b.is }, is_ty, origin.clone());
                 let val_ty = payload;
-                let val = self.emit(Expression::If { cond: a.is, then: a.val, otherwise: b.val }, val_ty, origin);
+                let val = self.emit(Expression::If { condition: a.is, then: a.val, otherwise: b.val }, val_ty, origin);
                 Some(Pair { is, val, literal: None })
             }
             Method::ThenSome => {
@@ -696,7 +696,7 @@ impl ValueLowering<'_, '_, '_> {
                     return None;
                 };
                 let val_ty = payload;
-                let val = self.emit(Expression::If { cond: is, then: value, otherwise: zero }, val_ty, origin);
+                let val = self.emit(Expression::If { condition: is, then: value, otherwise: zero }, val_ty, origin);
                 Some(Pair { is, val, literal: None })
             }
             _ => {
@@ -715,7 +715,7 @@ impl ValueLowering<'_, '_, '_> {
                                 self.refuse(scope.values.file, span, ValueForm::OptionWhosePayloadHasNoZeroIn);
                                 return None;
                             };
-                            self.emit(Expression::If { cond: pair.is, then: value, otherwise: zero }, payload, origin)
+                            self.emit(Expression::If { condition: pair.is, then: value, otherwise: zero }, payload, origin)
                         }
                     };
                     return Some(Pair { is: pair.is, val: guarded, literal: pair.literal });
@@ -740,7 +740,7 @@ impl ValueLowering<'_, '_, '_> {
                                 return None;
                             };
                             let ty = payload;
-                            self.emit(Expression::If { cond: pair.is, then: value, otherwise: zero }, ty, origin)
+                            self.emit(Expression::If { condition: pair.is, then: value, otherwise: zero }, ty, origin)
                         }
                     };
                     return Some(Pair { is: pair.is, val: guarded, literal: pair.literal });
@@ -754,9 +754,9 @@ impl ValueLowering<'_, '_, '_> {
                     return None;
                 };
                 let is_ty = ValueType::Bool;
-                let is = self.emit(Expression::If { cond: pair.is, then: is_inner, otherwise: no }, is_ty, origin.clone());
+                let is = self.emit(Expression::If { condition: pair.is, then: is_inner, otherwise: no }, is_ty, origin.clone());
                 let val_ty = payload;
-                let val = self.emit(Expression::If { cond: pair.is, then: val_inner, otherwise: zero }, val_ty, origin);
+                let val = self.emit(Expression::If { condition: pair.is, then: val_inner, otherwise: zero }, val_ty, origin);
                 Some(Pair { is, val, literal: None })
             }
         }

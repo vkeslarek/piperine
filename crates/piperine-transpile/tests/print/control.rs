@@ -41,7 +41,7 @@ impl Functions {
 
     /// `local op= value;`
     fn assign(b: &mut IrBuilder, local: u32, op: Option<BinaryOp>, value: ExpressionId) -> StatementId {
-        b.statement(Statement::Assign { place: Place { local, path: vec![] }, op, value })
+        b.statement(Statement::Assign { place: Place { local, path: vec![] }, operator: op, value })
     }
 
     /// A control expression at `line` of type `ty`.
@@ -65,7 +65,7 @@ impl Functions {
         let one = x.integer(1, u16.clone());
         let add = Functions::assign(&mut b, 1, Some(BinaryOp::Add), i_value);
         let step = Functions::assign(&mut b, 2, Some(BinaryOp::Add), one);
-        let looped = Functions::control(&mut b, Expression::While { cond: below, body: vec![add, step] }, ValueType::Unit, 3);
+        let looped = Functions::control(&mut b, Expression::While { condition: below, body: vec![add, step] }, ValueType::Unit, 3);
         let looped = b.statement(Statement::Expression(looped));
         let mut x = Dx::new(&mut b, FILE, 4, 5);
         let result = x.local(1, u16.clone());
@@ -199,8 +199,8 @@ impl Functions {
         let locals = vec![Functions::local("f", function.clone(), false), Functions::local("x", u16.clone(), false)];
         let mut x = Dx::new(&mut b, FILE, 111, 5);
         let (f, f_again, value) = (x.local(0, function.clone()), x.local(0, function.clone()), x.local(1, u16.clone()));
-        let inner = Functions::control(&mut b, Expression::CallValue { callee: f_again, args: vec![value] }, u16.clone(), 111);
-        let body = Functions::control(&mut b, Expression::CallValue { callee: f, args: vec![inner] }, u16.clone(), 111);
+        let inner = Functions::control(&mut b, Expression::CallValue { callee: f_again, arguments: vec![value] }, u16.clone(), 111);
+        let body = Functions::control(&mut b, Expression::CallValue { callee: f, arguments: vec![inner] }, u16.clone(), 111);
         Functions::define(&mut b, "twice", 110, locals, 2, u16.clone(), body);
 
         // control.msl:120  fn demo(x: u16) -> u16 { let add = |y| y + x; twice(add, 1) + twice(fact, 3) }
@@ -260,8 +260,8 @@ impl Functions {
         let locals = vec![Functions::local("f", function.clone(), false), Functions::local("g", function.clone(), false), Functions::local("y", ValueType::F64, false)];
         let mut x = Dx::new(&mut b, FILE, 171, 5);
         let (f, g, y) = (x.local(0, function.clone()), x.local(1, function.clone()), x.local(2, ValueType::F64));
-        let inner = Functions::control(&mut b, Expression::CallValue { callee: g, args: vec![y] }, ValueType::F64, 171);
-        let outer = Functions::control(&mut b, Expression::CallValue { callee: f, args: vec![inner] }, ValueType::F64, 171);
+        let inner = Functions::control(&mut b, Expression::CallValue { callee: g, arguments: vec![y] }, ValueType::F64, 171);
+        let outer = Functions::control(&mut b, Expression::CallValue { callee: f, arguments: vec![inner] }, ValueType::F64, 171);
         let body = Functions::control(&mut b, Expression::Closure { params: vec![2], body: outer }, function.clone(), 171);
         let compose = Functions::define(&mut b, "compose", 170, locals, 2, function.clone(), body);
 
@@ -274,8 +274,8 @@ impl Functions {
         let (s, doubled) = (x.local(1, function.clone()), x.call(doubler, Vec::new(), function.clone()));
         let composed = x.call(compose, vec![s, doubled], function.clone());
         let (input, s_again, input_again) = (x.local(0, ValueType::F64), x.local(1, function.clone()), x.local(0, ValueType::F64));
-        let first = Functions::control(&mut b, Expression::CallValue { callee: composed, args: vec![input] }, ValueType::F64, 182);
-        let second = Functions::control(&mut b, Expression::CallValue { callee: s_again, args: vec![input_again] }, ValueType::F64, 182);
+        let first = Functions::control(&mut b, Expression::CallValue { callee: composed, arguments: vec![input] }, ValueType::F64, 182);
+        let second = Functions::control(&mut b, Expression::CallValue { callee: s_again, arguments: vec![input_again] }, ValueType::F64, 182);
         let mut x = Dx::new(&mut b, FILE, 182, 5);
         let total = x.bin(BinaryOp::Add, first, second, ValueType::F64);
         let body = x.block(vec![let_s], Some(total), ValueType::F64);

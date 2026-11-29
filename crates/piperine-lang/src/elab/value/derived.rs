@@ -106,12 +106,12 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `lhs op rhs` of the known operands, a `bool`.
     fn joined(&mut self, op: BinaryOp, lhs: LoweredExpr, rhs: LoweredExpr, origin: &IrOrigin) -> LoweredExpr {
-        self.emit(Expression::Binary { op, lhs, rhs }, ValueType::Bool, origin.clone())
+        self.emit(Expression::Binary { operator: op, left: lhs, right: rhs }, ValueType::Bool, origin.clone())
     }
 
     /// `!a` of a known `bool`.
     fn negated(&mut self, a: LoweredExpr, origin: &IrOrigin) -> LoweredExpr {
-        self.emit(Expression::Unary { op: UnaryOp::Not, expression: a }, ValueType::Bool, origin.clone())
+        self.emit(Expression::Unary { operator: UnaryOp::Not, expression: a }, ValueType::Bool, origin.clone())
     }
 
     /// `a == b` of two `Option`s: `a.is == b.is && (!a.is || a.value == b.value)` (H.8 rule 2).

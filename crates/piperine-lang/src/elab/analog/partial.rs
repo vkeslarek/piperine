@@ -47,7 +47,7 @@ impl AnalogLowering<'_, '_, '_> {
             self.refuse(scope.values.file, span, AnalogForm::DdxWhoseDerivativeReadsValueOfFlow);
             return None;
         }
-        let derivative = if reversed { self.emit(Expression::Unary { op: piperine_ir::UnaryOp::Neg, expression: derivative }, ValueType::F64, origin.clone()) } else { derivative };
+        let derivative = if reversed { self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Neg, expression: derivative }, ValueType::F64, origin.clone()) } else { derivative };
         let probe_span = self.state.design.expr_node(*probe).span;
         let name = self.state.design.file_data(scope.values.file).text.get(probe_span.range()).unwrap_or("probe").to_string();
         self.state.digital.structure.partial_derivatives.push(PartialDerivative { name, origin });

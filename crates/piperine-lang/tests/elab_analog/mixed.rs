@@ -36,10 +36,10 @@ impl AnalogReading {
             out.push(e);
             match ir.expression(e) {
                 Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } => stack.push(*expr),
-                Expression::Binary { lhs, rhs, .. } => stack.extend([*lhs, *rhs]),
-                Expression::If { cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
-                Expression::Method { receiver, args, .. } => stack.extend(std::iter::once(*receiver).chain(args.iter().copied())),
-                Expression::Call { args, .. } | Expression::Math { args, .. } => stack.extend(args.iter().copied()),
+                Expression::Binary { left: lhs, right: rhs, .. } => stack.extend([*lhs, *rhs]),
+                Expression::If { condition: cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
+                Expression::Method { receiver, arguments: args, .. } => stack.extend(std::iter::once(*receiver).chain(args.iter().copied())),
+                Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => stack.extend(args.iter().copied()),
                 _ => {}
             }
         }

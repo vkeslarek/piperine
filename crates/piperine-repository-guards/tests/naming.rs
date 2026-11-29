@@ -26,6 +26,8 @@ fn the_rename_map_is_complete_and_collision_free() {
     let unwords = map.rows_without_words(&Glossary::read(), &Dictionary::read());
     assert!(unwords.is_empty(), "renames.tsv rows whose new name is not made of words or glossary terms, or is the old name:\n{}", unwords.iter().map(|row| format!("{} -> {}", row.old, row.new)).collect::<Vec<_>>().join("\n"));
     assert!(map.collisions().is_empty(), "renames.tsv gives one new name to one place twice:\n{}", map.collisions().join("\n"));
+    let declared = map.collisions_with_declared(&ItemScan::of(&SourceTree::of_workspace()));
+    assert!(declared.is_empty(), "renames.tsv gives a type or trait the name another file declares today:\n{}", declared.join("\n"));
     let keys = map.allowance_keys();
     let mut unanswered = Vec::new();
     for crate_name in SourceTree::crate_names() {

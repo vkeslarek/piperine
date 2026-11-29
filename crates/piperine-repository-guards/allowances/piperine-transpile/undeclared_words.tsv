@@ -1,5 +1,6 @@
 crates/piperine-transpile/src/cache.rs::dir	2
 crates/piperine-transpile/src/cache.rs::rust_dir	1
+crates/piperine-transpile/src/error.rs::dir	1
 crates/piperine-transpile/src/lib.rs::rt	1
 crates/piperine-transpile/src/print/analog.rs::carrier_ident	1
 crates/piperine-transpile/src/print/analog.rs::env_source	1
@@ -36,6 +37,7 @@ crates/piperine-transpile/src/rt/real.rs::d	1
 crates/piperine-transpile/src/rt/real.rs::v	1
 crates/piperine-transpile/src/rt/table.rs::xs	1
 crates/piperine-transpile/src/rt/table.rs::ys	1
+crates/piperine-transpile/tests/analog/both.rs::Rng	1
 crates/piperine-transpile/tests/analog/both.rs::interp	1
 crates/piperine-transpile/tests/analog/both.rs::interp_module	1
 crates/piperine-transpile/tests/analog/both.rs::jac	1
@@ -52,6 +54,7 @@ crates/piperine-transpile/tests/digital/digital_circuit.rs::a_net_starts_at_its_
 crates/piperine-transpile/tests/digital/digital_circuit.rs::q_after	1
 crates/piperine-transpile/tests/digital/pid.rs::deriv	1
 crates/piperine-transpile/tests/digital/pid.rs::e_prev	1
+crates/piperine-transpile/tests/digital/pid.rs::integ	1
 crates/piperine-transpile/tests/golden.rs::m1	1
 crates/piperine-transpile/tests/golden.rs::the_five_m1_bodies_print_as_the_golden_files	1
 crates/piperine-transpile/tests/golden/capacitor.rs::c_check	1

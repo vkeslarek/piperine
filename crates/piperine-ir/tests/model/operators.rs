@@ -215,9 +215,9 @@ impl<'a> Evaluator<'a> {
             Expression::Flow { .. } => self.point.flow,
             Expression::Probe { plus, minus } => self.potential(*plus) - self.potential(*minus),
             Expression::Local(i) => locals[*i as usize],
-            Expression::Unary { op: UnaryOp::Neg, expression } => -self.eval(*expression, locals),
-            Expression::Unary { op: UnaryOp::Not, expression } => f64::from(self.eval(*expression, locals) == 0.0),
-            Expression::Binary { op, lhs, rhs } => {
+            Expression::Unary { operator: UnaryOp::Neg, expression } => -self.eval(*expression, locals),
+            Expression::Unary { operator: UnaryOp::Not, expression } => f64::from(self.eval(*expression, locals) == 0.0),
+            Expression::Binary { operator: op, left: lhs, right: rhs } => {
                 let (a, b) = (self.eval(*lhs, locals), self.eval(*rhs, locals));
                 match op {
                     Op2::Add => a + b,
@@ -231,14 +231,14 @@ impl<'a> Evaluator<'a> {
                     other => panic!("evaluator has no rule for {other:?}"),
                 }
             }
-            Expression::If { cond, then, otherwise } => {
+            Expression::If { condition: cond, then, otherwise } => {
                 if self.eval(*cond, locals) != 0.0 {
                     self.eval(*then, locals)
                 } else {
                     self.eval(*otherwise, locals)
                 }
             }
-            Expression::Math { f, args } => {
+            Expression::Math { function: f, arguments: args } => {
                 let x = self.eval(args[0], locals);
                 match f {
                     MathFn::Exp => x.exp(),
@@ -247,7 +247,7 @@ impl<'a> Evaluator<'a> {
                     MathFn::Abs => x.abs(),
                 }
             }
-            Expression::Method { method, receiver, args } => {
+            Expression::Method { method, receiver, arguments: args } => {
                 let x = self.eval(*receiver, locals);
                 let rest: Vec<f64> = args.iter().map(|a| self.eval(*a, locals)).collect();
                 match method {
@@ -275,7 +275,7 @@ impl<'a> Evaluator<'a> {
                 }
             }
             Expression::Cast { expression, .. } => self.eval(*expression, locals),
-            Expression::Limit { x, .. } => self.eval(*x, locals),
+            Expression::Limit { unlimited: x, .. } => self.eval(*x, locals),
             Expression::Block { statements, value } => {
                 for statement in statements {
                     if let Statement::Let { local, initial_value } = self.ir.statement(*statement) {
@@ -285,7 +285,7 @@ impl<'a> Evaluator<'a> {
                 }
                 value.map_or(0.0, |v| self.eval(v, locals))
             }
-            Expression::Call { function, args } => {
+            Expression::Call { function, arguments: args } => {
                 let values: Vec<f64> = args.iter().map(|a| self.eval(*a, locals)).collect();
                 let function = self.ir.function(*function);
                 let mut own = vec![0.0; function.locals().len()];
@@ -372,7 +372,7 @@ impl Calculus {
     }
 
     fn method(b: &mut IrBuilder, method: ValueMethod, receiver: ExpressionId, args: Vec<ExpressionId>) -> ExpressionId {
-        b.expression(Expression::Method { method, receiver, args }, ValueType::F64, Operators::at())
+        b.expression(Expression::Method { method, receiver, arguments: args }, ValueType::F64, Operators::at())
     }
 
     /// Whether `actual` equals `expected` to a relative 1e-12.
@@ -394,7 +394,7 @@ fn each_form_differentiates_by_the_rule_of_its_row() {
         ("x / k", 0.7, |b| { let (x, k) = (Calculus::variable(b), Calculus::gain(b)); Calculus::binary(b, Op2::Div, x, k) }, |_, k| 1.0 / k),
         ("k / x", 0.7, |b| { let (k, x) = (Calculus::gain(b), Calculus::variable(b)); Calculus::binary(b, Op2::Div, k, x) }, |x, k| -k / (x * x)),
         ("x / (x + k)", 0.7, |b| { let (x, y, k) = (Calculus::variable(b), Calculus::variable(b), Calculus::gain(b)); let s = Calculus::binary(b, Op2::Add, y, k); Calculus::binary(b, Op2::Div, x, s) }, |x, k| k / ((x + k) * (x + k))),
-        ("-x", 0.7, |b| { let x = Calculus::variable(b); b.expression(Expression::Unary { op: UnaryOp::Neg, expression: x }, ValueType::F64, Operators::at()) }, |_, _| -1.0),
+        ("-x", 0.7, |b| { let x = Calculus::variable(b); b.expression(Expression::Unary { operator: UnaryOp::Neg, expression: x }, ValueType::F64, Operators::at()) }, |_, _| -1.0),
         ("exp(k*x)", 0.7, |b| { let (k, x) = (Calculus::gain(b), Calculus::variable(b)); let p = Calculus::binary(b, Op2::Mul, k, x); Calculus::math(b, MathFn::Exp, p) }, |x, k| k * (k * x).exp()),
         ("ln(x)", 0.7, |b| { let x = Calculus::variable(b); Calculus::math(b, MathFn::Ln, x) }, |x, _| 1.0 / x),
         ("sqrt(x)", 0.7, |b| { let x = Calculus::variable(b); Calculus::math(b, MathFn::Sqrt, x) }, |x, _| 0.5 / x.sqrt()),
@@ -425,8 +425,8 @@ fn each_form_differentiates_by_the_rule_of_its_row() {
         ("clamp(x, -1, 1), above", 2.5, |b| { let (x, lo, hi) = (Calculus::variable(b), Calculus::literal(b, -1.0), Calculus::literal(b, 1.0)); Calculus::method(b, ValueMethod::Clamp, x, vec![lo, hi]) }, |_, _| 0.0),
         ("floor(x)", 0.7, |b| { let x = Calculus::variable(b); Calculus::method(b, ValueMethod::Floor, x, vec![]) }, |_, _| 0.0),
         ("signum(x)", 0.7, |b| { let x = Calculus::variable(b); Calculus::method(b, ValueMethod::Signum, x, vec![]) }, |_, _| 0.0),
-        ("if x > 0 { x*x } else { -x }, then", 0.7, |b| { let (c, p, q) = (Calculus::variable(b), Calculus::variable(b), Calculus::variable(b)); let z = Calculus::literal(b, 0.0); let cond = Calculus::binary(b, Op2::GreaterThan, c, z); let sq = Calculus::binary(b, Op2::Mul, p, q); let r = Calculus::variable(b); let neg = b.expression(Expression::Unary { op: UnaryOp::Neg, expression: r }, ValueType::F64, Operators::at()); Operators::expression_builder(b).if_f64(cond, sq, neg) }, |x, _| 2.0 * x),
-        ("if x > 0 { x*x } else { -x }, else", -0.7, |b| { let (c, p, q) = (Calculus::variable(b), Calculus::variable(b), Calculus::variable(b)); let z = Calculus::literal(b, 0.0); let cond = Calculus::binary(b, Op2::GreaterThan, c, z); let sq = Calculus::binary(b, Op2::Mul, p, q); let r = Calculus::variable(b); let neg = b.expression(Expression::Unary { op: UnaryOp::Neg, expression: r }, ValueType::F64, Operators::at()); Operators::expression_builder(b).if_f64(cond, sq, neg) }, |_, _| -1.0),
+        ("if x > 0 { x*x } else { -x }, then", 0.7, |b| { let (c, p, q) = (Calculus::variable(b), Calculus::variable(b), Calculus::variable(b)); let z = Calculus::literal(b, 0.0); let cond = Calculus::binary(b, Op2::GreaterThan, c, z); let sq = Calculus::binary(b, Op2::Mul, p, q); let r = Calculus::variable(b); let neg = b.expression(Expression::Unary { operator: UnaryOp::Neg, expression: r }, ValueType::F64, Operators::at()); Operators::expression_builder(b).if_f64(cond, sq, neg) }, |x, _| 2.0 * x),
+        ("if x > 0 { x*x } else { -x }, else", -0.7, |b| { let (c, p, q) = (Calculus::variable(b), Calculus::variable(b), Calculus::variable(b)); let z = Calculus::literal(b, 0.0); let cond = Calculus::binary(b, Op2::GreaterThan, c, z); let sq = Calculus::binary(b, Op2::Mul, p, q); let r = Calculus::variable(b); let neg = b.expression(Expression::Unary { operator: UnaryOp::Neg, expression: r }, ValueType::F64, Operators::at()); Operators::expression_builder(b).if_f64(cond, sq, neg) }, |_, _| -1.0),
     ];
     for (row, x, build, closed) in rows {
         Calculus::agree(row, Calculus::derivative_at(Calculus::with_respect_to_a(), Calculus::at(x), build), closed(x, k));
@@ -477,7 +477,7 @@ fn limit_is_transparent_to_ddx() {
     let through = Calculus::derivative_at(Calculus::with_respect_to_a(), Calculus::at(0.7), |b| {
         let (p, q, f) = (Calculus::variable(b), Calculus::variable(b), Calculus::gain(b));
         let square = Calculus::binary(b, Op2::Mul, p, q);
-        b.expression(Expression::Limit { site: 0, x: square, f, seed: None }, ValueType::F64, Operators::at())
+        b.expression(Expression::Limit { site: 0, unlimited: square, limiter: f, seed: None }, ValueType::F64, Operators::at())
     });
     Calculus::agree("limit", through, 1.4);
 }
@@ -553,7 +553,7 @@ fn a_form_with_no_rule_is_not_differentiable_by_name() {
     // a call through a function value
     let through_value = refused(&|b| {
         let callee = b.expression(Expression::FunctionRef(FunctionId(0)), ValueType::Fn(vec![], Box::new(ValueType::F64)), Operators::at());
-        b.expression(Expression::CallValue { callee, args: vec![] }, ValueType::F64, Operators::at())
+        b.expression(Expression::CallValue { callee, arguments: vec![] }, ValueType::F64, Operators::at())
     });
     assert_eq!(through_value.form, "a closure or a call through a function value");
     // a local in the standalone expression of a body
@@ -565,7 +565,7 @@ fn a_form_with_no_rule_is_not_differentiable_by_name() {
         let initial_value = e.real(0.0);
         let bind = b.statement(Statement::Let { local: 1, initial_value });
         let value = Operators::expression_builder(b).real(1.0);
-        let assign = b.statement(Statement::Assign { place: Place { local: 1, path: vec![] }, op: None, value });
+        let assign = b.statement(Statement::Assign { place: Place { local: 1, path: vec![] }, operator: None, value });
         let result = Operators::expression_builder(b).local(1);
         let body = Operators::expression_builder(b).block(vec![bind, assign], Some(result), ValueType::F64);
         let local = |name: &str| Local { name: name.into(), value_type: ValueType::F64, mutable: true };

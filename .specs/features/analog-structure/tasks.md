@@ -1141,7 +1141,7 @@ Proof: run smodules | test a_named_lag_is_one_instance_for_analog_and_its_event 
 Proof: run smodules | test slew_bounds_the_rate_and_tracks_at_the_operating_point ... ok
 
 **C48** - `let y = Integ(-y / 1m, 1.0, None);` gives 1.0 at the operating point and e^(−t/1 ms) after, within `TRAN_VOLTAGE`. (AS-10, AC 1; T27)
-Proof: run smodules | test feedback_through_integ_decays_exponentially ... ok
+Proof: run smodules | test modules::feedback_through_the_integrator_decays_exponentially ... ok
 
 **C49** - A cycle with a direct dependence at every result is `E0353` naming the cycle's names. (AS-10, AC 2; T25)
 Proof: run typestruct | test a_cycle_with_a_direct_dependence_at_every_result_is_e0353 ... ok

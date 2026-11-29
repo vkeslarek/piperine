@@ -92,12 +92,12 @@ impl<'b> Dx<'b> {
 
     /// A binary operation of type `ty`.
     pub fn bin(&mut self, op: BinaryOp, lhs: ExpressionId, rhs: ExpressionId, ty: ValueType) -> ExpressionId {
-        self.emit(Expression::Binary { op, lhs, rhs }, ty)
+        self.emit(Expression::Binary { operator: op, left: lhs, right: rhs }, ty)
     }
 
     /// A unary operation of type `ty`.
     pub fn unary(&mut self, op: UnaryOp, expr: ExpressionId, ty: ValueType) -> ExpressionId {
-        self.emit(Expression::Unary { op, expression: expr }, ty)
+        self.emit(Expression::Unary { operator: op, expression: expr }, ty)
     }
 
     /// A cast of `expr` to `to`, of type `ty`.
@@ -107,17 +107,17 @@ impl<'b> Dx<'b> {
 
     /// A method call on `receiver`, of type `ty`.
     pub fn method(&mut self, method: ValueMethod, receiver: ExpressionId, args: Vec<ExpressionId>, ty: ValueType) -> ExpressionId {
-        self.emit(Expression::Method { method, receiver, args }, ty)
+        self.emit(Expression::Method { method, receiver, arguments: args }, ty)
     }
 
     /// A call of `function`, of type `ty`.
     pub fn call(&mut self, function: FunctionId, args: Vec<ExpressionId>, ty: ValueType) -> ExpressionId {
-        self.emit(Expression::Call { function, args }, ty)
+        self.emit(Expression::Call { function, arguments: args }, ty)
     }
 
     /// A conditional of type `ty`.
     pub fn if_(&mut self, cond: ExpressionId, then: ExpressionId, otherwise: ExpressionId, ty: ValueType) -> ExpressionId {
-        self.emit(Expression::If { cond, then, otherwise }, ty)
+        self.emit(Expression::If { condition: cond, then, otherwise }, ty)
     }
 
     /// A block of statements with an optional value of type `ty`.
@@ -137,7 +137,7 @@ impl<'b> Dx<'b> {
 
     /// `same(a, b)`.
     pub fn same(&mut self, a: ExpressionId, b: ExpressionId) -> ExpressionId {
-        self.emit(Expression::Same { a, b }, ValueType::Bool)
+        self.emit(Expression::Same { first: a, second: b }, ValueType::Bool)
     }
 
     /// `cast::<_, to>(expr)`, with the tags `to` decodes when it is an enum; `ty` is the result, an `Option` of `to`.
@@ -152,7 +152,7 @@ impl<'b> Dx<'b> {
 
     /// A math function of one argument.
     pub fn math(&mut self, f: MathFn, arg: ExpressionId, ty: ValueType) -> ExpressionId {
-        self.emit(Expression::Math { f, args: vec![arg] }, ty)
+        self.emit(Expression::Math { function: f, arguments: vec![arg] }, ty)
     }
 
     /// A read of carrier `i`, which holds `ty`.
@@ -266,7 +266,7 @@ impl Buck {
     /// }
     /// digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
     /// ```
-    pub fn osc(b: &mut IrBuilder) -> BodyId {
+    pub fn oscillator(b: &mut IrBuilder) -> BodyId {
         const F: &str = "dpwm.msl";
         let check = Buck::positive(b, F, 8, 22, 0);
         let body = b.body(BodySpec { params: vec![Buck::param("f", F, 8, Some(200e6), Some(check))], ..Buck::spec("Osc", F, 7) });
@@ -459,8 +459,8 @@ impl Buck {
         x.at(12, 41);
         let off = x.boolean(false);
         let clear = x.commit(0, off, None);
-        let up = b.event(body, Event { source: EventSource::Cross { e: rising, ttol: None, etol: None }, guard: None, origin: Buck::origin(F, 11, 8) }).expect("a body this builder handed out");
-        let down = b.event(body, Event { source: EventSource::Cross { e: falling, ttol: None, etol: None }, guard: None, origin: Buck::origin(F, 12, 8) }).expect("a body this builder handed out");
+        let up = b.event(body, Event { source: EventSource::Cross { expression: rising, ttol: None, etol: None }, guard: None, origin: Buck::origin(F, 11, 8) }).expect("a body this builder handed out");
+        let down = b.event(body, Event { source: EventSource::Cross { expression: falling, ttol: None, etol: None }, guard: None, origin: Buck::origin(F, 12, 8) }).expect("a body this builder handed out");
         Buck::reaction(b, body, vec![up], vec![set], vec![], F, 11);
         Buck::reaction(b, body, vec![down], vec![clear], vec![], F, 12);
         body

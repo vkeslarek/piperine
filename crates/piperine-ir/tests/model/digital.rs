@@ -376,7 +376,7 @@ fn no_value_type_is_flagged() {
     let rev3 = Buck::rev3(&mut b);
     Buck::dithered_width(&mut b, rev3);
     let slice: [fn(&mut IrBuilder) -> BodyId; 10] = [
-        Buck::osc,
+        Buck::oscillator,
         Buck::ref_ramp,
         Buck::adc,
         Buck::setpoint_register,
@@ -618,7 +618,7 @@ impl Slice {
 #[test]
 fn events_and_reactions_print() {
     let mut b = IrBuilder::new();
-    let osc = Buck::osc(&mut b);
+    let osc = Buck::oscillator(&mut b);
     let ramp = Buck::ref_ramp(&mut b);
     let adc = Buck::adc(&mut b);
     let a2d = Buck::comparator(&mut b);
@@ -789,7 +789,7 @@ fn a_defective_digital_body_gives_one_entry_per_defect() {
     b.drive(body, Drive { carrier: 2, value: q, after: None, origin: Design::origin(F, 4, 5), element: None, path: vec![] }).expect("a body this builder handed out");
     let changed = b.event(body, piperine_ir::Event { source: piperine_ir::EventSource::Changed(0), guard: None, origin: Design::origin(F, 5, 8) }).expect("a body this builder handed out");
     let count = Dx::new(&mut b, F, 6, 14).carrier(4, ValueAliases::u(4));
-    b.event(body, piperine_ir::Event { source: piperine_ir::EventSource::Cross { e: count, ttol: None, etol: None }, guard: None, origin: Design::origin(F, 6, 8) }).expect("a body this builder handed out");
+    b.event(body, piperine_ir::Event { source: piperine_ir::EventSource::Cross { expression: count, ttol: None, etol: None }, guard: None, origin: Design::origin(F, 6, 8) }).expect("a body this builder handed out");
     let mut x = Dx::new(&mut b, F, 8, 15);
     let no = x.boolean(false);
     let to_input = x.commit(1, no, None);
@@ -894,7 +894,7 @@ fn the_buck_slice_bodies_pass_check_and_print_as_their_golden_texts() {
     // form, msl-digital's contract) and `tests/golden/buck/full/`. `PIPERINE_UPDATE_GOLDEN=1`
     // rewrites them; the texts are read against the MSL each fixture transcribes.
     let bodies: [(&str, fn(&mut IrBuilder) -> BodyId); 10] = [
-        ("osc", Buck::osc),
+        ("osc", Buck::oscillator),
         ("dpwm", Buck::dpwm),
         ("setpoint_reg", Buck::setpoint_register),
         ("ref_ramp", Buck::ref_ramp),

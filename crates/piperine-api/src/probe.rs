@@ -171,14 +171,14 @@ impl Probe {
 
     /// Whether `net` is the net of a carrier the elaborator made for its own use (`CarrierRole::Internal`): a host never
     /// names it.
-    fn is_internal(net: &piperine_ir::HandleNet<'_>) -> bool {
+    fn is_internal(net: &piperine_ir::NetHandle<'_>) -> bool {
         let declared = net.declared_by();
         declared.body().carriers().iter().enumerate().any(|(c, carrier)| carrier.role == piperine_ir::CarrierRole::Internal && declared.net(c).is_some_and(|n| n.path() == net.path()))
     }
 
     /// The type a net holds as a host reads it: its carrier's type, and for the net of an array of carriers the array of
     /// them, every element in order (composite-values CV-28: `Top.lines` is `[false, true, ..]`, `Top.lines[3]` its leaf).
-    fn net_type(net: &piperine_ir::HandleNet<'_>) -> ValueType {
+    fn net_type(net: &piperine_ir::NetHandle<'_>) -> ValueType {
         let declared = net.declared_by();
         let count = declared.body().carriers().iter().enumerate().find(|(c, _)| declared.net(*c).is_some_and(|n| n.path() == net.path())).and_then(|(_, carrier)| carrier.count);
         match count {
@@ -199,7 +199,7 @@ impl Probe {
 
     /// The net a path names with a leaf after it: `Top.st.n` is the leaf `n` of the net `Top.st`,
     /// `Top.v[2]` the leaf `[2]` of `Top.v`. The longest net path wins.
-    fn leaf_of<'ir>(ir: &'ir Ir, entry: &str) -> Option<(piperine_ir::HandleNet<'ir>, String)> {
+    fn leaf_of<'ir>(ir: &'ir Ir, entry: &str) -> Option<(piperine_ir::NetHandle<'ir>, String)> {
         let (base, tail) = match entry.find('[') {
             Some(at) => entry.split_at(at),
             None => (entry, ""),

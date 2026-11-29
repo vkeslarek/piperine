@@ -31,7 +31,7 @@ impl<'a> DigitalPrinter<'a> {
         let Some(event) = self.body.events().get(e as usize) else {
             return Err(unsupported(format!("event {e}")));
         };
-        let EventSource::Cross { e: crossed, .. } = event.source else {
+        let EventSource::Cross { expression: crossed, .. } = event.source else {
             return Err(unsupported(format!("event {e} as a cross watch")));
         };
         // the expression is code over reals: generic, like an `analog` block

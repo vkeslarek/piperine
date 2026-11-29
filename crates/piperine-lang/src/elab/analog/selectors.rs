@@ -196,11 +196,11 @@ impl AnalogLowering<'_, '_, '_> {
     fn operands_of(kind: &Expression) -> Vec<LoweredExpr> {
         match kind {
             Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } => vec![*expr],
-            Expression::Binary { lhs, rhs, .. } => vec![*lhs, *rhs],
+            Expression::Binary { left: lhs, right: rhs, .. } => vec![*lhs, *rhs],
             Expression::Unwrap { is, value, .. } => vec![*is, *value],
-            Expression::If { cond, then, otherwise } => vec![*cond, *then, *otherwise],
-            Expression::Call { args, .. } | Expression::Math { args, .. } => args.clone(),
-            Expression::Method { receiver, args, .. } => [*receiver].into_iter().chain(args.iter().copied()).collect(),
+            Expression::If { condition: cond, then, otherwise } => vec![*cond, *then, *otherwise],
+            Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => args.clone(),
+            Expression::Method { receiver, arguments: args, .. } => [*receiver].into_iter().chain(args.iter().copied()).collect(),
             _ => Vec::new(),
         }
     }
@@ -221,7 +221,7 @@ impl AnalogLowering<'_, '_, '_> {
                 ArmCondition::If { condition, holds } => {
                     let test = self.values().lower_expr(&mut standalone, *condition)?;
                     let origin = self.expr_origin(*condition);
-                    tests.push(if *holds { test } else { self.emit(Expression::Unary { op: piperine_ir::UnaryOp::Not, expression: test }, piperine_ir::ValueType::Bool, origin) });
+                    tests.push(if *holds { test } else { self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Not, expression: test }, piperine_ir::ValueType::Bool, origin) });
                 }
                 ArmCondition::MatchArm { scrutinee, earlier, pat } => tests.extend(self.values().standalone_arm_tests(&mut standalone, *scrutinee, earlier, *pat)?),
                 ArmCondition::IfLet => {
@@ -241,6 +241,6 @@ impl AnalogLowering<'_, '_, '_> {
         let mut tests = tests.into_iter();
         let Some(first) = tests.next() else { return Some(None) };
         let origin = self.state.values.expr_origins[first.index()].clone();
-        Some(Some(tests.fold(first, |lhs, rhs| self.emit(Expression::Binary { op: piperine_ir::BinaryOp::And, lhs, rhs }, piperine_ir::ValueType::Bool, origin.clone()))))
+        Some(Some(tests.fold(first, |lhs, rhs| self.emit(Expression::Binary { operator: piperine_ir::BinaryOp::And, left: lhs, right: rhs }, piperine_ir::ValueType::Bool, origin.clone()))))
     }
 }

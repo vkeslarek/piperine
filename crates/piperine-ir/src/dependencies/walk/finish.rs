@@ -10,8 +10,8 @@ impl<'a> DependencyWalk<'a> {
     pub(super) fn finish(&mut self, id: ExpressionId, next: &mut Vec<Task>) {
         let ir = self.ir;
         let value = match &ir.expressions[id.index()].kind {
-            Expression::Unary { op, .. } => Self::unary(*op, self.pop()),
-            Expression::Binary { op, .. } => {
+            Expression::Unary { operator: op, .. } => Self::unary(*op, self.pop()),
+            Expression::Binary { operator: op, .. } => {
                 let r = self.pop();
                 let l = self.pop();
                 DependencyWalk::binary(*op, l, r)
@@ -21,16 +21,16 @@ impl<'a> DependencyWalk<'a> {
                 Some(_) => self.pop(),
                 None => SourceValue::constant(),
             },
-            Expression::Call { function, args } => {
+            Expression::Call { function, arguments: args } => {
                 let values = self.pop_count(args.len());
                 self.enter(id, *function, values, next);
                 return;
             }
-            Expression::Math { args, .. } => {
+            Expression::Math { arguments: args, .. } => {
                 let values = self.pop_count(args.len());
                 SourceValue::nonlinear(&values)
             }
-            Expression::CallValue { args, .. } => {
+            Expression::CallValue { arguments: args, .. } => {
                 let values = self.pop_count(1 + args.len());
                 SourceValue::nonlinear(&values)
             }
@@ -42,7 +42,7 @@ impl<'a> DependencyWalk<'a> {
                 let values = self.pop_count(2);
                 SourceValue::nonlinear(&values)
             }
-            Expression::Method { args, .. } => {
+            Expression::Method { arguments: args, .. } => {
                 let values = self.pop_count(1 + args.len());
                 SourceValue::nonlinear(&values)
             }

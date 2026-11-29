@@ -123,7 +123,7 @@ impl<'a> DependencyWalk<'a> {
         let mut events = EventSources { guards: Vec::with_capacity(count), time_tolerances: Vec::with_capacity(count), error_tolerances: Vec::with_capacity(count), crosses: Vec::with_capacity(count), times: Vec::with_capacity(count) };
         for event in &data.events {
             let cross = match event.source {
-                EventSource::Cross { e, .. } => Some(e),
+                EventSource::Cross { expression: e, .. } => Some(e),
                 EventSource::Changed(_) | EventSource::At(_) | EventSource::ParamChanged(_) | EventSource::Settle | EventSource::ElementChanged { .. } => None,
             };
             events.crosses.push(self.root_sources(data, owner, cross));

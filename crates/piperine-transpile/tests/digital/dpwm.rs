@@ -33,7 +33,7 @@ struct DpwmDesign;
 impl DpwmDesign {
     fn oscillator() -> TopDesign {
         let mut w = TopDesign::new();
-        let osc = Buck::osc(&mut w.b);
+        let osc = Buck::oscillator(&mut w.b);
         w.place("osc", osc, vec![TypeConstant::Real(IrReal::new(200e6))], &[("clk", BIT)]);
         w
     }
@@ -42,7 +42,7 @@ impl DpwmDesign {
     /// inputs known false.
     fn dpwm_design() -> BuiltDesign {
         let mut w = TopDesign::new();
-        let osc = Buck::osc(&mut w.b);
+        let osc = Buck::oscillator(&mut w.b);
         let dpwm = Buck::dpwm(&mut w.b);
         let run = w.hold("Run", BIT, TypeConstant::Bool(true));
         let duty = w.hold("Duty", ValueAliases::u(12), TypeConstant::Integer(1325));

@@ -71,7 +71,7 @@ fn an_assignment_is_typed_by_its_target() {
     });
     let broken = ir.check();
     assert_eq!(Entries::with(&broken, "the value of an assignment must be f64, found bool").len(), 1, "{broken:?}");
-    assert_eq!(Entries::with(&broken, "`Le` does not apply").len(), 1, "{broken:?}");
+    assert_eq!(Entries::with(&broken, "`LessEqual` does not apply").len(), 1, "{broken:?}");
 }
 
 #[test]
@@ -106,7 +106,7 @@ fn loops_check_type_and_print() {
         let always = Shape::digital_expression_builder(b, 3).boolean(true);
         let stop = Shape::expression(b, Expression::Break(None), ValueType::Unit, 3);
         let stop = b.statement(Statement::Expression(stop));
-        let whiled = Shape::expression(b, Expression::While { cond: always, body: vec![stop] }, ValueType::Unit, 3);
+        let whiled = Shape::expression(b, Expression::While { condition: always, body: vec![stop] }, ValueType::Unit, 3);
         let whiled = b.statement(Statement::Expression(whiled));
 
         let (low, high) = {
@@ -169,7 +169,7 @@ fn break_outside_a_loop_is_refused() {
         let one = Shape::digital_expression_builder(b, 4).real(1.0);
         let valued = Shape::expression(b, Expression::Break(Some(one)), ValueType::Unit, 4);
         let valued = b.statement(Statement::Expression(valued));
-        let whiled = Shape::expression(b, Expression::While { cond: always, body: vec![valued] }, ValueType::Unit, 4);
+        let whiled = Shape::expression(b, Expression::While { condition: always, body: vec![valued] }, ValueType::Unit, 4);
         let whiled = b.statement(Statement::Expression(whiled));
         let value = Shape::digital_expression_builder(b, 5).real(0.0);
         Written { locals: vec![], statements: vec![stop, skip, whiled], value }
@@ -256,7 +256,7 @@ fn a_loop_trip_count_reaches_what_the_loop_assigns() {
         let cond = Shape::digital_expression_builder(b, 3).bin(BinaryOp::LessThan, probe, one, ValueType::Bool);
         let step = Shape::digital_expression_builder(b, 4).real(1.0);
         let add = Shape::assign(b, 0, Some(BinaryOp::Add), step);
-        let whiled = Shape::expression(b, Expression::While { cond, body: vec![add] }, ValueType::Unit, 3);
+        let whiled = Shape::expression(b, Expression::While { condition: cond, body: vec![add] }, ValueType::Unit, 3);
         let whiled = b.statement(Statement::Expression(whiled));
         let read = Shape::digital_expression_builder(b, 5).local(0, ValueType::F64);
         Written { locals: vec![Shape::mutable("n", ValueType::F64)], statements: vec![declare, whiled], value: read }
@@ -341,7 +341,7 @@ fn a_function_value_is_called_through_its_reference() {
         };
         let reference = Shape::expression(b, Expression::FunctionRef(scale), ValueType::Fn(vec![ValueType::F64], Box::new(ValueType::F64)), 2);
         let probe = Shape::probe(b, 3);
-        let call = Shape::expression(b, Expression::CallValue { callee: reference, args: vec![probe] }, ValueType::F64, 3);
+        let call = Shape::expression(b, Expression::CallValue { callee: reference, arguments: vec![probe] }, ValueType::F64, 3);
         Written { locals: vec![], statements: vec![], value: call }
     });
     assert_eq!(ir.check(), vec![], "a function value is called through its reference");
@@ -355,7 +355,7 @@ fn a_function_value_is_called_through_its_reference() {
             Shape::function(b, "scale", read)
         };
         let reference = Shape::expression(b, Expression::FunctionRef(scale), ValueType::Fn(vec![ValueType::Bool], Box::new(ValueType::F64)), 2);
-        let call = Shape::expression(b, Expression::CallValue { callee: reference, args: vec![] }, ValueType::F64, 3);
+        let call = Shape::expression(b, Expression::CallValue { callee: reference, arguments: vec![] }, ValueType::F64, 3);
         Written { locals: vec![], statements: vec![], value: call }
     });
     let broken = ir.check();

@@ -831,7 +831,7 @@ fn the_earlier_prints_are_unchanged() {
         assert_eq!(ir.to_string(), read("tests/golden/full", name), "{name}: full text");
     }
     let bodies: [(&str, fn(&mut IrBuilder) -> BodyId); 10] = [
-        ("osc", Buck::osc),
+        ("osc", Buck::oscillator),
         ("dpwm", Buck::dpwm),
         ("setpoint_reg", Buck::setpoint_register),
         ("ref_ramp", Buck::ref_ramp),
@@ -1144,7 +1144,7 @@ fn the_environment_bound_step_fired_and_unwrap_forms_print_and_check() {
     let v = x.probe(Terminal::Node(0), Terminal::Node(1));
     let tt = x.param(0, ValueType::F64);
     let et = x.param(1, ValueType::F64);
-    let cross = b.event(body, Event { source: EventSource::Cross { e: v, ttol: Some(tt), etol: Some(et) }, guard: None, origin: Design::origin(F, 5, 8) }).expect("a body this builder handed out");
+    let cross = b.event(body, Event { source: EventSource::Cross { expression: v, ttol: Some(tt), etol: Some(et) }, guard: None, origin: Design::origin(F, 5, 8) }).expect("a body this builder handed out");
     let flag = b.event(body, Event { source: EventSource::Changed(0), guard: None, origin: Design::origin(F, 5, 45) }).expect("a body this builder handed out");
     let mut x = Dx::new(&mut b, F, 6, 17);
     let fired = x.b.expression(Expression::Fired(0), ValueType::Bool, x.origin());
@@ -1219,7 +1219,7 @@ fn the_environment_bound_step_fired_and_unwrap_forms_print_and_check() {
     let v = x.probe(Terminal::Node(0), Terminal::Node(1));
     let flag_tol = x.boolean(true);
     let probe_tol = x.probe(Terminal::Node(0), Terminal::Node(1));
-    let e0 = b.event(body, Event { source: EventSource::Cross { e: v, ttol: Some(flag_tol), etol: Some(probe_tol) }, guard: None, origin: Design::origin(F, 7, 8) }).expect("a body this builder handed out");
+    let e0 = b.event(body, Event { source: EventSource::Cross { expression: v, ttol: Some(flag_tol), etol: Some(probe_tol) }, guard: None, origin: Design::origin(F, 7, 8) }).expect("a body this builder handed out");
     Buck::reaction(&mut b, body, vec![e0], reaction_stmts, vec![], F, 6);
     let mut x = Dx::new(&mut b, F, 8, 5);
     let freq = x.b.expression(Expression::Environment(ValueEnvironment::Frequency), ValueType::F64, x.origin());

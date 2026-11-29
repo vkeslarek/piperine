@@ -34,7 +34,7 @@ impl Widths {
     /// `(lhs + rhs) as f64` over two literals of one type `value_type` built by `literal`.
     fn sum_as_f64(b: &mut IrBuilder, value_type: ValueType, line: u32, literal: impl Fn(&mut IrBuilder, u32) -> ExpressionId) -> ExpressionId {
         let (lhs, rhs) = (literal(b, line), literal(b, line));
-        let sum = Widths::expression(b, Expression::Binary { op: BinaryOp::Add, lhs, rhs }, value_type, line);
+        let sum = Widths::expression(b, Expression::Binary { operator: BinaryOp::Add, left: lhs, right: rhs }, value_type, line);
         Widths::expression(b, Expression::Cast { expression: sum, to: ValueType::F64 }, ValueType::F64, line)
     }
 
@@ -56,16 +56,16 @@ fn number_width_types_and_constants_are_checked_printed_and_serialized() {
         let wide_value = Widths::sum_as_f64(b, ValueAliases::u(200), 6, |b, line| Widths::expression(b, Expression::Wide(wide), ValueAliases::u(200), line));
         // `x.floor()` of an `f32`, `a < b` of two `f16`, `n.min(m)` of two wide integers
         let lit32 = Widths::expression(b, Expression::FloatBits(0x3fc0_0000), ValueType::F32, 7);
-        let floor = Widths::expression(b, Expression::Method { method: ValueMethod::Floor, receiver: lit32, args: vec![] }, ValueType::F32, 7);
+        let floor = Widths::expression(b, Expression::Method { method: ValueMethod::Floor, receiver: lit32, arguments: vec![] }, ValueType::F32, 7);
         let floor_f64 = Widths::expression(b, Expression::Cast { expression: floor, to: ValueType::F64 }, ValueType::F64, 7);
         let (low, high) = (Widths::expression(b, Expression::FloatBits(0x3c00), ValueType::F16, 8), Widths::expression(b, Expression::FloatBits(0x4000), ValueType::F16, 8));
-        let less = Widths::expression(b, Expression::Binary { op: BinaryOp::LessThan, lhs: low, rhs: high }, ValueType::Bool, 8);
+        let less = Widths::expression(b, Expression::Binary { operator: BinaryOp::LessThan, left: low, right: high }, ValueType::Bool, 8);
         let (n, m) = (Widths::expression(b, Expression::Wide(wide), ValueAliases::u(200), 9), Widths::expression(b, Expression::Wide(wide), ValueAliases::u(200), 9));
-        let minimum = Widths::expression(b, Expression::Method { method: ValueMethod::Min, receiver: n, args: vec![m] }, ValueAliases::u(200), 9);
+        let minimum = Widths::expression(b, Expression::Method { method: ValueMethod::Min, receiver: n, arguments: vec![m] }, ValueAliases::u(200), 9);
         let minimum_f64 = Widths::expression(b, Expression::Cast { expression: minimum, to: ValueType::F64 }, ValueType::F64, 9);
         let zero = Shape::digital_expression_builder(b, 10).real(0.0);
-        let picked = Widths::expression(b, Expression::If { cond: less, then: minimum_f64, otherwise: zero }, ValueType::F64, 10);
-        let total = [one_and_a_half, half_float, quad, wide_value, floor_f64, picked].into_iter().reduce(|lhs, rhs| Widths::expression(b, Expression::Binary { op: BinaryOp::Add, lhs, rhs }, ValueType::F64, 11)).expect("six terms");
+        let picked = Widths::expression(b, Expression::If { condition: less, then: minimum_f64, otherwise: zero }, ValueType::F64, 10);
+        let total = [one_and_a_half, half_float, quad, wide_value, floor_f64, picked].into_iter().reduce(|lhs, rhs| Widths::expression(b, Expression::Binary { operator: BinaryOp::Add, left: lhs, right: rhs }, ValueType::F64, 11)).expect("six terms");
         let locals = [ValueType::F32, ValueType::F16, ValueType::F128, ValueAliases::u(200), ValueAliases::i(100), ValueAliases::u(4_294_967_295), ValueAliases::i(65)].into_iter().enumerate().map(|(i, value_type)| Shape::local(&format!("v{i}"), value_type)).collect();
         (locals, total)
     });
@@ -144,7 +144,7 @@ fn a_malformed_number_width_form_is_refused() {
         let too_big = Widths::wide(b, &[0, 1 << 6]);
         let wrong_count = Widths::wide(b, &[0, 0, 0]);
         let (a, c) = (Widths::expression(b, Expression::Wide(too_big), ValueAliases::u(70), 3), Widths::expression(b, Expression::Wide(wrong_count), ValueAliases::u(70), 4));
-        let sum = Widths::expression(b, Expression::Binary { op: BinaryOp::Add, lhs: a, rhs: c }, ValueAliases::u(70), 5);
+        let sum = Widths::expression(b, Expression::Binary { operator: BinaryOp::Add, left: a, right: c }, ValueAliases::u(70), 5);
         let value = Widths::expression(b, Expression::Cast { expression: sum, to: ValueType::F64 }, ValueType::F64, 5);
         (vec![], value)
     });
@@ -165,14 +165,14 @@ fn a_math_function_is_typed_by_its_operand() {
     for value_type in [ValueType::F32, ValueType::F16, ValueType::F128] {
         let typed = Widths::ir(|b| {
             let operand = Widths::expression(b, Expression::FloatBits(0), value_type.clone(), 3);
-            let root = Widths::expression(b, Expression::Math { f: piperine_ir::MathFn::Sqrt, args: vec![operand] }, value_type.clone(), 3);
+            let root = Widths::expression(b, Expression::Math { function: piperine_ir::MathFn::Sqrt, arguments: vec![operand] }, value_type.clone(), 3);
             let value = Widths::expression(b, Expression::Cast { expression: root, to: ValueType::F64 }, ValueType::F64, 3);
             (vec![], value)
         });
         assert_eq!(typed.check(), vec![], "sqrt of a {value_type} is a {value_type}");
         let mismatched = Widths::ir(|b| {
             let operand = Widths::expression(b, Expression::FloatBits(0), value_type.clone(), 3);
-            let value = Widths::expression(b, Expression::Math { f: piperine_ir::MathFn::Sqrt, args: vec![operand] }, ValueType::F64, 3);
+            let value = Widths::expression(b, Expression::Math { function: piperine_ir::MathFn::Sqrt, arguments: vec![operand] }, ValueType::F64, 3);
             (vec![], value)
         });
         assert!(!mismatched.check().is_empty(), "sqrt of a {value_type} is not an f64");

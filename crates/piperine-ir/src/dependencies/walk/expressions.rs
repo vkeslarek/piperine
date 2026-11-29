@@ -33,15 +33,15 @@ impl<'a> DependencyWalk<'a> {
         let ir = self.ir;
         match &ir.expressions[id.index()].kind {
             Expression::Unary { expression, .. } | Expression::Cast { expression, .. } => next.push(Task::Expression(*expression)),
-            Expression::Same { a, b } => next.extend([Task::Expression(*a), Task::Expression(*b)]),
+            Expression::Same { first: a, second: b } => next.extend([Task::Expression(*a), Task::Expression(*b)]),
             Expression::LevelCast { expression, .. } => next.push(Task::Expression(*expression)),
             Expression::Unwrap { is, value, .. } => next.extend([Task::Expression(*is), Task::Expression(*value)]),
-            Expression::Method { receiver, args, .. } => {
+            Expression::Method { receiver, arguments: args, .. } => {
                 next.push(Task::Expression(*receiver));
                 next.extend(args.iter().map(|&a| Task::Expression(a)));
             }
-            Expression::Binary { lhs, rhs, .. } => next.extend([Task::Expression(*lhs), Task::Expression(*rhs)]),
-            Expression::If { cond, then, otherwise } => {
+            Expression::Binary { left: lhs, right: rhs, .. } => next.extend([Task::Expression(*lhs), Task::Expression(*rhs)]),
+            Expression::If { condition: cond, then, otherwise } => {
                 // Each arm is walked inside its condition, which a contribution there reads.
                 next.extend([Task::Expression(*cond), Task::Hold(id)]);
                 for arm in [*then, *otherwise] {
@@ -55,25 +55,25 @@ impl<'a> DependencyWalk<'a> {
                 let outside = self.scope().locals.clone();
                 next.push(Task::Restore(outside));
             }
-            Expression::Call { args, .. } | Expression::Math { args, .. } => next.extend(args.iter().map(|&a| Task::Expression(a))),
+            Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => next.extend(args.iter().map(|&a| Task::Expression(a))),
             // An aggregate is one abstract value: what its parts read (`finish`).
             Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_) | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::ElementChanged { .. } => {
                 next.extend(ir.expressions[id.index()].kind.operands().into_iter().map(Task::Expression));
             }
-            Expression::CallValue { callee, args } => next.extend([Task::Expression(*callee)].into_iter().chain(args.iter().map(|&a| Task::Expression(a)))),
+            Expression::CallValue { callee, arguments: args } => next.extend([Task::Expression(*callee)].into_iter().chain(args.iter().map(|&a| Task::Expression(a)))),
             Expression::Closure { body, .. } => {
                 // The parameters end with the closure.
                 let outside = self.scope().locals.clone();
                 next.extend([Task::BindParams(id), Task::Expression(*body), Task::Restore(outside)]);
             }
-            Expression::Limit { x, f, seed, .. } => {
+            Expression::Limit { unlimited: x, limiter: f, seed, .. } => {
                 if !in_body {
                     self.refuse(id, "limit outside a body");
                 }
                 next.extend([Task::Expression(*x), Task::Expression(*f)]);
                 next.extend(seed.iter().map(|&s| Task::Expression(s)));
             }
-            Expression::Stimulus { mag, phase, .. } => {
+            Expression::Stimulus { magnitude: mag, phase, .. } => {
                 if !in_body {
                     self.refuse(id, "ac_stim outside a body");
                 }

@@ -170,14 +170,11 @@ stderr	standard error
 mkdocs	the documentation site generator
 fnv	the Fowler-Noll-Vo hash
 sha	the secure hash algorithm family
-rng	random number generator
 lcg	linear congruential generator
 ulp	unit in the last place
 ulps	units in the last place
 mib	mebibyte
 cfg	the conditional-compilation attribute
-rhs	right-hand side
-lhs	left-hand side
 io	input and output
 pub	the visibility keyword
 ref	the reference keyword
@@ -195,8 +192,6 @@ vout	output voltage
 bidir	a bidirectional port, the MSL direction
 maxrounds	the cap on the rounds of an operating-point search
 maxmicro	the cap on the micro-steps of a digital instant
-kmax	the cap on a count of iterations
-sim	the simulation stream
 gshunt	shunt conductance
 vcrit	critical junction voltage
 nvt	the emission coefficient times the thermal voltage
@@ -206,8 +201,6 @@ sii	the scattering parameter of a port with itself
 irq	interrupt request
 sda	serial data
 ram	random-access memory
-osc	oscillator
-pod	plain old data
 specs	specifications, the plural of spec
 irs	intermediate representations
 cj	zero-bias junction capacitance, the SPICE parameter cj0
@@ -216,9 +209,8 @@ vsignal	the voltage-signal nature of the test models
 lib	a library crate target
 bin	a binary crate target
 trbdf	the TR-BDF2 integration scheme
-integ	the integrator of the MSL standard library
 reprs	plural of repr
 println	the Rust print macro
-err	the error variant of a result
 api	the host API crate
 rs	the Rust source file suffix (`mod.rs`), and in a SPICE diode name its series resistance	diode_rs,diode_rs_runs_and_prints_the_skip_line_without_ngspice,diode_rs_with_rs_zero_merges_and_matches_rdiode
+sim	the reserved `sim` stream of MSL text

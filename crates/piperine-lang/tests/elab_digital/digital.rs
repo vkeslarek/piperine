@@ -101,9 +101,9 @@ impl GuardEvaluation {
             Expression::Bool(b) => *b,
             Expression::Carrier(k) if *k == c => cur,
             Expression::Previous(k) if *k == c => prev,
-            Expression::Unary { op: UnaryOp::Not, expression: expr } => !value(*expr),
-            Expression::Binary { op: BinaryOp::And, lhs, rhs } => value(*lhs) && value(*rhs),
-            Expression::Binary { op: BinaryOp::Or, lhs, rhs } => value(*lhs) || value(*rhs),
+            Expression::Unary { operator: UnaryOp::Not, expression: expr } => !value(*expr),
+            Expression::Binary { operator: BinaryOp::And, left: lhs, right: rhs } => value(*lhs) && value(*rhs),
+            Expression::Binary { operator: BinaryOp::Or, left: lhs, right: rhs } => value(*lhs) || value(*rhs),
             other => panic!("a form an edge guard does not hold: {other:?}"),
         }
     }
@@ -369,7 +369,7 @@ fn changed_rise_fall_and_cross_lower_to_events() {
         assert_eq!(GuardEvaluation::guard_value(&ir, fall, c, prev, cur), falls, "fall on {prev:?} -> {cur:?}");
     }
     // `cross(e)` watches `e`.
-    let EventSource::Cross { e: watched, .. } = events[3].source else { panic!("a cross: {:?}", events[3].source) };
+    let EventSource::Cross { expression: watched, .. } = events[3].source else { panic!("a cross: {:?}", events[3].source) };
     assert!(matches!(ir.expression(watched), Expression::Binary { .. }) && text.contains("cross (probe(a, gnd) - 0.5)"), "{text}");
     // `c.prev()` in a guard and in a reaction body is the previous-value read.
     assert_eq!(events[4].source, EventSource::Changed(d));
@@ -399,7 +399,7 @@ fn a_guard_splits_into_its_discrete_and_continuous_parts() {
         let reaction = &m.reactions()[r];
         assert_eq!(reaction.statements.len(), 1, "the body is one `if`");
         let Statement::Expression(whole) = ir.statement(reaction.statements[0]) else { panic!("an `if` statement") };
-        let Expression::If { cond, then, .. } = ir.expression(*whole) else { panic!("an `if`") };
+        let Expression::If { condition: cond, then, .. } = ir.expression(*whole) else { panic!("an `if`") };
         let Expression::Block { statements: stmts, .. } = ir.expression(*then) else { panic!("the body as a block") };
         assert!(matches!(ir.statement(stmts[0]), Statement::Commit { .. }), "the body's commit, under the `if`");
         *cond
@@ -501,7 +501,7 @@ fn an_event_read_as_a_bool_in_a_body_lowers_to_fired() {
         .iter()
         .filter_map(|s| match ir.statement(*s) {
             Statement::Expression(e) => match ir.expression(*e) {
-                Expression::If { cond, .. } => match ir.expression(*cond) {
+                Expression::If { condition: cond, .. } => match ir.expression(*cond) {
                     Expression::Fired(k) => Some(*k),
                     _ => None,
                 },
@@ -533,8 +533,8 @@ fn a_reaction_body_lowers_in_source_order() {
             match ir.expression(x) {
                 Expression::Probe { plus, .. } => found |= *plus == piperine_ir::Terminal::Node(0),
                 Expression::Cast { expression: expr, .. } => stack.push(*expr),
-                Expression::Method { receiver, args, .. } => stack.extend(std::iter::once(*receiver).chain(args.iter().copied())),
-                Expression::Binary { lhs, rhs, .. } => stack.extend([*lhs, *rhs]),
+                Expression::Method { receiver, arguments: args, .. } => stack.extend(std::iter::once(*receiver).chain(args.iter().copied())),
+                Expression::Binary { left: lhs, right: rhs, .. } => stack.extend([*lhs, *rhs]),
                 _ => {}
             }
         }

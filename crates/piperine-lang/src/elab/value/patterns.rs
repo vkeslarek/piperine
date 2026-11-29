@@ -108,7 +108,7 @@ impl ValueLowering<'_, '_, '_> {
                     // `true` is the subject itself, `false` its negation.
                     Some(true) => Some(PatternTest::when(read)),
                     Some(false) => {
-                        Some(PatternTest::when(self.emit(Expression::Unary { op: UnaryOp::Not, expression: read }, ValueType::Bool, origin)))
+                        Some(PatternTest::when(self.emit(Expression::Unary { operator: UnaryOp::Not, expression: read }, ValueType::Bool, origin)))
                     }
                     None => {
                         let value = self.lower_expr(scope, *expr)?;
@@ -163,7 +163,7 @@ impl ValueLowering<'_, '_, '_> {
         let first = tests.next()?;
         let test = tests.fold(first, |lhs, rhs| {
             let ty = ValueType::Bool;
-            self.emit(Expression::Binary { op, lhs, rhs }, ty, origin.clone())
+            self.emit(Expression::Binary { operator: op, left: lhs, right: rhs }, ty, origin.clone())
         });
         Some(PatternTest { test: Some(test), bindings })
     }
@@ -189,12 +189,12 @@ impl ValueLowering<'_, '_, '_> {
     /// `lhs op rhs`.
     fn compared(&mut self, op: BinaryOp, lhs: LoweredExpr, rhs: LoweredExpr, origin: IrOrigin) -> LoweredExpr {
         let ty = ValueType::Bool;
-        self.emit(Expression::Binary { op, lhs, rhs }, ty, origin)
+        self.emit(Expression::Binary { operator: op, left: lhs, right: rhs }, ty, origin)
     }
 
     /// `lhs && rhs` of two tests.
     pub(in crate::elab) fn both(&mut self, lhs: LoweredExpr, rhs: LoweredExpr, origin: IrOrigin) -> LoweredExpr {
-        self.emit(Expression::Binary { op: BinaryOp::And, lhs, rhs }, ValueType::Bool, origin)
+        self.emit(Expression::Binary { operator: BinaryOp::And, left: lhs, right: rhs }, ValueType::Bool, origin)
     }
 
     /// A fresh read of the scrutinee.
@@ -237,7 +237,7 @@ impl ValueLowering<'_, '_, '_> {
         };
         if self.state.design.language_items().names(res, LanguageItem::OptionNone) {
             let ty = ValueType::Bool;
-            return Some(PatternTest::when(self.emit(Expression::Unary { op: UnaryOp::Not, expression: present }, ty, origin)));
+            return Some(PatternTest::when(self.emit(Expression::Unary { operator: UnaryOp::Not, expression: present }, ty, origin)));
         }
         match &node.kind {
             // `_` matches every `Option`; a name binds the whole one (`name @ p` when `p` matches).
@@ -512,7 +512,7 @@ impl ValueLowering<'_, '_, '_> {
         let (taken, otherwise) = (taken?, otherwise?);
         let (taken, otherwise) = (self.fit_to(taken, &base), self.fit_to(otherwise, &base));
         let ty = base;
-        let whole = self.emit(Expression::If { cond: test, then: taken, otherwise }, ty.clone(), origin.clone());
+        let whole = self.emit(Expression::If { condition: test, then: taken, otherwise }, ty.clone(), origin.clone());
         if prelude.is_empty() {
             return Some(whole);
         }
@@ -541,7 +541,7 @@ impl ValueLowering<'_, '_, '_> {
         let taken = self.fit_to(taken, &ValueType::Unit);
         let leave = self.emit_exit(Expression::Break(None), origin.clone());
         let ty = ValueType::Unit;
-        let step = self.emit(Expression::If { cond: test, then: taken, otherwise: leave }, ty, origin.clone());
+        let step = self.emit(Expression::If { condition: test, then: taken, otherwise: leave }, ty, origin.clone());
         stmts.push(self.stmt(Statement::Expression(step)));
         Some(stmts)
     }
@@ -555,11 +555,11 @@ impl ValueLowering<'_, '_, '_> {
         out.extend(prelude);
         if let Some(test) = matched.test {
             let origin = self.state.locator.origin(file, otherwise.span);
-            let failed = self.emit(Expression::Unary { op: UnaryOp::Not, expression: test }, ValueType::Bool, origin.clone());
+            let failed = self.emit(Expression::Unary { operator: UnaryOp::Not, expression: test }, ValueType::Bool, origin.clone());
             let Some(leave) = self.lower_block(scope, file, &otherwise.stmts, otherwise.span) else { return false };
             let leave = self.fit_to(leave, &ValueType::Unit);
             let nothing = self.emit(Expression::Unit, ValueType::Unit, origin.clone());
-            let guard = self.emit(Expression::If { cond: failed, then: leave, otherwise: nothing }, ValueType::Unit, origin);
+            let guard = self.emit(Expression::If { condition: failed, then: leave, otherwise: nothing }, ValueType::Unit, origin);
             out.push(self.stmt(Statement::Expression(guard)));
         }
         out.extend(self.binding_lets(&names));

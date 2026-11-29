@@ -63,7 +63,7 @@ impl StatementPrinter {
                     origin: addends.first().map_or_else(|| expressions.origin.clone(), |a| ir.expression_origin(a.value).clone()),
                 }),
             },
-            Statement::Assign { place, op, value } => self.assign(expressions, place, *op, *value),
+            Statement::Assign { place, operator: op, value } => self.assign(expressions, place, *op, *value),
             Statement::BoundStep { value, .. } => Err(expressions.unsupported(*value, "`bound_step` outside the top level of the `analog` block")),
             Statement::Trace { site, fields } => expressions.records().trace(expressions, s, *site, fields),
             Statement::Emit { stream, fields } => expressions.records().emit(expressions, s, *stream, fields),

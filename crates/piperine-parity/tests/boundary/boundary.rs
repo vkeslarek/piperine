@@ -38,7 +38,7 @@ impl BoundaryDesign {
     /// gate: the gate rises at 3 us and falls at 6 us (one period of 1 / f = 6 us, half a period
     /// from the start, from low).
     fn network(w: &mut TopDesign) {
-        let (osc, switch) = (Buck::osc(&mut w.b), Buck::switch(&mut w.b));
+        let (osc, switch) = (Buck::oscillator(&mut w.b), Buck::switch(&mut w.b));
         let (vsource, resistor, capacitor) = (Devices::voltage_source(&mut w.b), Devices::resistor(&mut w.b), Devices::capacitor(&mut w.b));
         w.place("osc", osc, vec![BoundaryDesign::real(1.0 / 6e-6)], &[("gate", BIT)]);
         w.place_analog("v1", vsource, &["vs", "gnd"], &[NETWORK.v, 0.0]);
@@ -79,7 +79,7 @@ fn the_adc_commits_the_rounded_code_after_tconv() {
     assert_eq!(volts.map(expected_code), [0, 1, 512, 1023, 1023]);
 
     let mut w = TopDesign::new();
-    let (osc, adc, vsource) = (Buck::osc(&mut w.b), Buck::adc(&mut w.b), Devices::voltage_source(&mut w.b));
+    let (osc, adc, vsource) = (Buck::oscillator(&mut w.b), Buck::adc(&mut w.b), Devices::voltage_source(&mut w.b));
     // a sample strobe once per 1 us: the oscillator rises at 0.5 us and again at 1.5 us
     w.place("osc", osc, vec![BoundaryDesign::real(1e6)], &[("sample", BIT)]);
     for (i, v) in volts.iter().enumerate() {
@@ -202,7 +202,7 @@ fn a_carrier_change_is_a_time_point_and_starts_the_response() {
     // the oscillator's first rising edge is the instant t0 = 3.0037 us, off the 1 ns grid the step
     // cap gives, so only a time point lands there; a compiled reaction commits
     // the gate high there, and the switch (closed: Ron) connects the source to the RC
-    let (osc, switch, kick) = (Buck::osc(&mut w.b), Buck::switch(&mut w.b), BoundaryDesign::kick(&mut w.b));
+    let (osc, switch, kick) = (Buck::oscillator(&mut w.b), Buck::switch(&mut w.b), BoundaryDesign::kick(&mut w.b));
     let (vsource, resistor, capacitor) = (Devices::voltage_source(&mut w.b), Devices::resistor(&mut w.b), Devices::capacitor(&mut w.b));
     w.place("osc", osc, vec![BoundaryDesign::real(1.0 / 6.0074e-6)], &[("clk", BIT)]);
     w.place("kick", kick, vec![], &[("clk", BIT), ("gate", BIT)]);

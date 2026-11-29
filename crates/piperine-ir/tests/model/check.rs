@@ -34,8 +34,8 @@ impl Shape {
             let x = Shape::expression_builder(b).probe(Terminal::Node(0), Terminal::Node(1));
             let table: Vec<(IrReal, IrReal)> = samples.iter().map(|(a, v)| (IrReal::new(*a), IrReal::new(*v))).collect();
             let control = TableControl { degree: TableDegree::Linear, low: ValueExtrapolation::Constant, high: ValueExtrapolation::Constant };
-            let value = b.expression(Expression::Table { x, table: table.clone(), control }, ValueType::F64, Shape::origin());
-            let slope = b.expression(Expression::TableSlope { x, table, control }, ValueType::F64, Shape::origin());
+            let value = b.expression(Expression::Table { abscissa: x, table: table.clone(), control }, ValueType::F64, Shape::origin());
+            let slope = b.expression(Expression::TableSlope { abscissa: x, table, control }, ValueType::F64, Shape::origin());
             let sum = Shape::expression_builder(b).binary(BinaryOp::Add, value, slope);
             (vec![], sum)
         })
@@ -268,7 +268,7 @@ fn a_misplaced_or_duplicated_site_is_named() {
     // A site used twice: the first real of `Everything` becomes a second `ac_stim` of site 0.
     let mut v = Corpus::value();
     let reals = Json::expressions(&v, "Real");
-    Json::set_kind(&mut v, reals[0], json!({"Stimulus": {"site": 0, "mag": reals[1], "phase": null}}));
+    Json::set_kind(&mut v, reals[0], json!({"Stimulus": {"site": 0, "magnitude": reals[1], "phase": null}}));
     let broken = Json::broken(v);
     let hits = Entries::with(&broken, "ac_stim site 0 is used by 2");
     assert_eq!(hits.len(), 1, "{broken:?}");
@@ -279,7 +279,7 @@ fn a_misplaced_or_duplicated_site_is_named() {
     let reals = Json::expressions(&v, "Real");
     let iff = Json::expressions(&v, "If")[0];
     let then = Json::field(&v, iff, "If", "then");
-    Json::set_kind(&mut v, then, json!({"Stimulus": {"site": 0, "mag": reals[1], "phase": null}}));
+    Json::set_kind(&mut v, then, json!({"Stimulus": {"site": 0, "magnitude": reals[1], "phase": null}}));
     let broken = Json::broken(v);
     // An `ac_stim` under an `if` is placed correctly (analog-structure, AS-06): the entry this test
     // used to read is gone. What remains is the second use of site 0.
@@ -291,7 +291,7 @@ fn a_misplaced_or_duplicated_site_is_named() {
     let reals = Json::expressions(&v, "Real");
     let closure = Json::expressions(&v, "Closure")[0];
     let body = Json::field(&v, closure, "Closure", "body");
-    Json::set_kind(&mut v, body, json!({"Stimulus": {"site": 0, "mag": reals[1], "phase": null}}));
+    Json::set_kind(&mut v, body, json!({"Stimulus": {"site": 0, "magnitude": reals[1], "phase": null}}));
     let broken = Json::broken(v);
     assert_eq!(Entries::with(&broken, "inside a closure").len(), 1, "{broken:?}");
 
@@ -300,7 +300,7 @@ fn a_misplaced_or_duplicated_site_is_named() {
     let reals = Json::expressions(&v, "Real");
     let function = v["functions"].as_array().expect("functions").iter().position(|f| f["name"] == "identity").expect("identity");
     let body = v["functions"][function]["body"].as_u64().expect("body") as usize;
-    Json::set_kind(&mut v, body, json!({"Stimulus": {"site": 0, "mag": reals[1], "phase": null}}));
+    Json::set_kind(&mut v, body, json!({"Stimulus": {"site": 0, "magnitude": reals[1], "phase": null}}));
     let broken = Json::broken(v);
     let hits = Entries::with(&broken, "outside the analog block");
     assert_eq!(hits.len(), 1, "{broken:?}");
@@ -347,7 +347,7 @@ fn a_wrong_type_in_an_analog_position_is_named() {
     // The input of a `limit` that is not `f64`.
     let mut v = Corpus::value();
     let limit = Json::expressions(&v, "Limit").into_iter().find(|&i| v["expressions"][i]["origin"]["file"] == "devices.msl").expect("the diode limit");
-    let x = Json::field(&v, limit, "Limit", "x");
+    let x = Json::field(&v, limit, "Limit", "unlimited");
     Json::value_type(&mut v, x, "Bool");
     let broken = Json::broken(v);
     let hits = Entries::with(&broken, "input of a `limit`");
@@ -407,8 +407,8 @@ fn a_cyclic_expression_is_named_without_hanging() {
     // An operator that reads itself on both sides: 2^256 paths unless the walk stops at the first.
     let mut v = Corpus::value();
     let binary = Json::expressions(&v, "Binary")[0];
-    v["expressions"][binary]["kind"]["Binary"]["lhs"] = json!(binary);
-    v["expressions"][binary]["kind"]["Binary"]["rhs"] = json!(binary);
+    v["expressions"][binary]["kind"]["Binary"]["left"] = json!(binary);
+    v["expressions"][binary]["kind"]["Binary"]["right"] = json!(binary);
     let broken = Json::broken(v);
     let hits = Entries::with(&broken, "a cycle");
     assert_eq!(hits.len(), 1, "{broken:?}");

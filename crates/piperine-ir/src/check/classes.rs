@@ -62,7 +62,7 @@ impl ClassCheck<'_> {
     /// read no input, a `changed` of a param names a param of `body`, an `at` waits for an `f64` time
     /// and reads no probe.
     fn event_source(&mut self, item: &str, body: &BodyData, event: &Event) {
-        if let EventSource::Cross { e, ttol, etol } = event.source {
+        if let EventSource::Cross { expression: e, ttol, etol } = event.source {
             if let Some(value_type) = self.reader.type_of(e).filter(|t| **t != ValueType::F64) {
                 self.findings.report(item.to_string(), event.origin.clone(), format!("a `cross` watches a real, found {value_type}"));
             }
@@ -122,7 +122,7 @@ impl ClassCheck<'_> {
         roots.extend(body.drives.iter().flat_map(|d| [d.value].into_iter().chain(d.after)));
         roots.extend(body.events.iter().flat_map(|e| {
             let cross = match e.source {
-                EventSource::Cross { e: x, ttol, etol } => [Some(x), ttol, etol],
+                EventSource::Cross { expression: x, ttol, etol } => [Some(x), ttol, etol],
                 EventSource::At(x) => [Some(x), None, None],
                 EventSource::Changed(_) | EventSource::ParamChanged(_) | EventSource::Settle | EventSource::ElementChanged { .. } => [None; 3],
             };
@@ -318,23 +318,23 @@ impl ClassCheck<'_> {
                 Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::Fired(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Noise(_) | Expression::ParamPrevious(_) | Expression::Others(_) | Expression::Resolve { .. } => {}
                 Expression::Unwrap { is, value, .. } => stack_e.extend([*is, *value]),
                 Expression::Unary { expression, .. } | Expression::Cast { expression, .. } => stack_e.push(*expression),
-                Expression::Binary { lhs, rhs, .. } => stack_e.extend([*lhs, *rhs]),
-                Expression::Same { a, b } => stack_e.extend([*a, *b]),
+                Expression::Binary { left: lhs, right: rhs, .. } => stack_e.extend([*lhs, *rhs]),
+                Expression::Same { first: a, second: b } => stack_e.extend([*a, *b]),
                 Expression::LevelCast { expression, .. } => stack_e.push(*expression),
-                Expression::If { cond, then, otherwise } => stack_e.extend([*cond, *then, *otherwise]),
+                Expression::If { condition: cond, then, otherwise } => stack_e.extend([*cond, *then, *otherwise]),
                 Expression::Block { statements, value } => {
                     stack_s.extend(statements);
                     stack_e.extend(value);
                 }
-                Expression::Call { args, .. } | Expression::Math { args, .. } => stack_e.extend(args),
-                Expression::Method { receiver, args, .. } => stack_e.extend([*receiver].into_iter().chain(args.iter().copied())),
+                Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => stack_e.extend(args),
+                Expression::Method { receiver, arguments: args, .. } => stack_e.extend([*receiver].into_iter().chain(args.iter().copied())),
                 Expression::Closure { body, .. } => stack_e.push(*body),
                 Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::FunctionRef(_) | Expression::CallValue { .. } | Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_) | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::ElementChanged { .. } => {
                     stack_s.extend(data.kind.statements());
                     stack_e.extend(data.kind.operands());
                 }
-                Expression::Limit { x, f, seed, .. } => stack_e.extend([*x, *f].into_iter().chain(*seed)),
-                Expression::Stimulus { mag, phase, .. } => stack_e.extend([*mag].into_iter().chain(*phase)),
+                Expression::Limit { unlimited: x, limiter: f, seed, .. } => stack_e.extend([*x, *f].into_iter().chain(*seed)),
+                Expression::Stimulus { magnitude: mag, phase, .. } => stack_e.extend([*mag].into_iter().chain(*phase)),
                 Expression::SessionParameter { .. } => {}
             }
         }

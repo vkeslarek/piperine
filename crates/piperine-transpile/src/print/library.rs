@@ -360,7 +360,7 @@ impl LibraryPrinter {
             for e in body.events() {
                 exprs.extend(e.guard);
                 match e.source {
-                    EventSource::Cross { e: x, .. } | EventSource::At(x) => exprs.push(x),
+                    EventSource::Cross { expression: x, .. } | EventSource::At(x) => exprs.push(x),
                     EventSource::Changed(_) | EventSource::ParamChanged(_) | EventSource::Settle | EventSource::ElementChanged { .. } => {}
                 }
             }
@@ -389,7 +389,7 @@ impl LibraryPrinter {
         }
         while let Some(e) = exprs.pop() {
             match ir.expression(e) {
-                Expression::Call { function, args } => {
+                Expression::Call { function, arguments: args } => {
                     if found.insert(function.index()) {
                         exprs.push(ir.function(*function).body());
                     }

@@ -18,7 +18,7 @@ impl<'a> ExpressionPrinter<'a> {
     pub(super) fn loop_expr(&self, e: ExpressionId) -> Result<Piece, Error> {
         match self.ir.expression(e) {
             Expression::Loop { body } => self.counted_loop(e, "loop", body),
-            Expression::While { cond, body } => self.counted_while(e, *cond, body),
+            Expression::While { condition: cond, body } => self.counted_while(e, *cond, body),
             Expression::ForRange { local, low, high, inclusive, reverse, body } => self.counted_for(e, *local, *low, *high, *inclusive, *reverse, body),
             _ => Err(self.unsupported(e, "a form that is not a loop")),
         }

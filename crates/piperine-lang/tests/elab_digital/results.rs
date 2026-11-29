@@ -35,10 +35,10 @@ impl ResultReading {
             out.push(e);
             match ir.expression(e) {
                 Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } => stack.push(*expr),
-                Expression::Binary { lhs, rhs, .. } => stack.extend([*lhs, *rhs]),
-                Expression::If { cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
-                Expression::Method { receiver, args, .. } => stack.extend(std::iter::once(*receiver).chain(args.iter().copied())),
-                Expression::Call { args, .. } | Expression::Math { args, .. } => stack.extend(args.iter().copied()),
+                Expression::Binary { left: lhs, right: rhs, .. } => stack.extend([*lhs, *rhs]),
+                Expression::If { condition: cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
+                Expression::Method { receiver, arguments: args, .. } => stack.extend(std::iter::once(*receiver).chain(args.iter().copied())),
+                Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => stack.extend(args.iter().copied()),
                 Expression::Block { statements: stmts, value } => {
                     for s in stmts {
                         stack.extend(ir.statement(*s).operands());
@@ -206,7 +206,7 @@ fn an_expression_at_a_discrete_input_drives_the_hoisted_carrier() {
     let drives: Vec<_> = ps.drives().iter().filter(|d| d.carrier == x).collect();
     assert_eq!(drives.len(), 1);
     assert_eq!(drives[0].after, None);
-    let Expression::If { cond, then, otherwise } = ir.expression(drives[0].value) else { panic!("the `if`: {:?}", ir.expression(drives[0].value)) };
+    let Expression::If { condition: cond, then, otherwise } = ir.expression(drives[0].value) else { panic!("the `if`: {:?}", ir.expression(drives[0].value)) };
     assert_eq!(ir.expression(*cond), &Expression::Carrier(g), "`g` is read directly");
     assert_eq!((ir.expression(*then), ir.expression(*otherwise)), (&Expression::Real(piperine_ir::IrReal::new(1.0)), &Expression::Real(piperine_ir::IrReal::new(0.0))));
     // `xd = x after td.unwrap_or(0.0)` is the callee's own definition, with `td` the caller's `0.0`.
@@ -248,7 +248,7 @@ fn at_now_and_static_lower_to_their_nodes() {
     let (t0, dt) = (ResultReading::index_of(&ps, "gate.t0"), ResultReading::index_of(&ps, "gate.dt"));
     let at: Vec<_> = ps.events().iter().filter_map(|e| if let EventSource::At(t) = &e.source { Some((*t, e.guard)) } else { None }).collect();
     assert_eq!(at.len(), 1, "one timer");
-    let Expression::Binary { lhs, rhs, .. } = ir.expression(at[0].0) else { panic!("t0 + dt") };
+    let Expression::Binary { left: lhs, right: rhs, .. } = ir.expression(at[0].0) else { panic!("t0 + dt") };
     assert_eq!((ir.expression(*lhs), ir.expression(*rhs)), (&Expression::Carrier(t0), &Expression::Carrier(dt)));
     assert!(at[0].1.is_some(), "`dt > 0.0` guards it");
     // The edge reaction commits `t0 <- now()`; the two others run under `if static()` and

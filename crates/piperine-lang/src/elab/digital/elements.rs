@@ -187,8 +187,8 @@ impl DigitalLowering<'_, '_, '_> {
                 None => level,
                 Some(before) => {
                     let stride = self.emit(Expression::Integer(i128::from(*length)), wide.clone(), origin.clone());
-                    let scaled = self.emit(Expression::Binary { op: BinaryOp::Mul, lhs: before, rhs: stride }, wide.clone(), origin.clone());
-                    self.emit(Expression::Binary { op: BinaryOp::Add, lhs: scaled, rhs: level }, wide.clone(), origin.clone())
+                    let scaled = self.emit(Expression::Binary { operator: BinaryOp::Mul, left: before, right: stride }, wide.clone(), origin.clone());
+                    self.emit(Expression::Binary { operator: BinaryOp::Add, left: scaled, right: level }, wide.clone(), origin.clone())
                 }
             });
         }

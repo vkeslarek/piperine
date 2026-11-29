@@ -93,9 +93,9 @@ impl ValueLowering<'_, '_, '_> {
             let field = self.emit(Expression::Field { expression: subject, index }, plane.clone(), origin.clone());
             let mask = self.emit(Expression::Integer(mask as i128), plane.clone(), origin.clone());
             let wanted = self.emit(Expression::Integer(wanted as i128), plane.clone(), origin.clone());
-            let held = self.emit(Expression::Binary { op: BinaryOp::BitAnd, lhs: field, rhs: mask }, plane.clone(), origin.clone());
-            checks.push(self.emit(Expression::Binary { op: BinaryOp::Eq, lhs: held, rhs: wanted }, ValueType::Bool, origin.clone()));
+            let held = self.emit(Expression::Binary { operator: BinaryOp::BitAnd, left: field, right: mask }, plane.clone(), origin.clone());
+            checks.push(self.emit(Expression::Binary { operator: BinaryOp::Eq, left: held, right: wanted }, ValueType::Bool, origin.clone()));
         }
-        Some(self.emit(Expression::Binary { op: BinaryOp::And, lhs: checks[0], rhs: checks[1] }, ValueType::Bool, origin))
+        Some(self.emit(Expression::Binary { operator: BinaryOp::And, left: checks[0], right: checks[1] }, ValueType::Bool, origin))
     }
 }

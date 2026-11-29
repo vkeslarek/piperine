@@ -110,13 +110,13 @@ fn a_limit_or_stim_function_reading_a_carrier_lowers() {
         let limit = |b: &mut IrBuilder, level| {
             let new = b.expression(Expression::Local(1), ValueType::F64, SampledBody::at(3, 40));
             let f = b.expression(Expression::Closure { params: vec![1, 2], body: new }, ValueType::Fn(vec![ValueType::F64; 2], Box::new(ValueType::F64)), SampledBody::at(3, 30));
-            b.expression(Expression::Limit { site: 0, x: level, f, seed: None }, ValueType::F64, SampledBody::at(3, 13))
+            b.expression(Expression::Limit { site: 0, unlimited: level, limiter: f, seed: None }, ValueType::F64, SampledBody::at(3, 13))
         };
         SampledBody::sampled(b, vec![AnalogSite { name: "lim".into(), origin: SampledBody::at(3, 13), enabled: None }], vec![], limit)
     });
     assert!(limit.contains("lim_limit_block") && limit.contains("en"), "{limit}");
     let stim = source(|b| {
-        let stim = |b: &mut IrBuilder, level| b.expression(Expression::Stimulus { site: 0, mag: level, phase: None }, ValueType::F64, SampledBody::at(3, 13));
+        let stim = |b: &mut IrBuilder, level| b.expression(Expression::Stimulus { site: 0, magnitude: level, phase: None }, ValueType::F64, SampledBody::at(3, 13));
         SampledBody::sampled(b, vec![], vec![AnalogSite { name: "ac".into(), origin: SampledBody::at(3, 13), enabled: None }], stim)
     });
     assert!(stim.contains("ac_stim_block") && stim.contains("en"), "{stim}");

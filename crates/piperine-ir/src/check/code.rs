@@ -119,7 +119,7 @@ impl TypeCheck<'_> {
             guarded.event = Some(k as u32);
             let mut walk = CodeWalk::new(guarded, 0);
             match event.source {
-                EventSource::Cross { e, ttol, etol } => {
+                EventSource::Cross { expression: e, ttol, etol } => {
                     for id in [e].into_iter().chain(ttol).chain(etol) {
                         self.walk_from(&mut walk, WalkStep::Expression(id, WalkPosition::top()));
                     }

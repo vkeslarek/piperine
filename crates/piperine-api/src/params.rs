@@ -611,7 +611,7 @@ mod tests {
         fn scaled(b: &mut IrBuilder, owner: BodyId, scale: f64) {
             let k = b.expression(Expression::Real(IrReal::new(scale)), ValueType::F64, ScaleChain::origin());
             let p = b.expression(Expression::Param(0), ValueType::F64, ScaleChain::origin());
-            let product = b.expression(Expression::Binary { op: BinaryOp::Mul, lhs: p, rhs: k }, ValueType::F64, ScaleChain::origin());
+            let product = b.expression(Expression::Binary { operator: BinaryOp::Mul, left: p, right: k }, ValueType::F64, ScaleChain::origin());
             b.child_param(owner, 0, 0, ChildValue::Expression(product)).expect("a body this builder handed out");
         }
 

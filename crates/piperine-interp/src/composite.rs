@@ -96,7 +96,7 @@ impl<'a> CompositeForms<'a> {
         for event in body.events() {
             exprs.extend(event.guard);
             match event.source {
-                EventSource::Cross { e, ttol, etol } => exprs.extend([e].into_iter().chain(ttol).chain(etol)),
+                EventSource::Cross { expression: e, ttol, etol } => exprs.extend([e].into_iter().chain(ttol).chain(etol)),
                 EventSource::At(e) => exprs.push(e),
                 EventSource::Changed(_) | EventSource::ParamChanged(_) | EventSource::Settle => {}
                 // an element event: `on x[k].changed()`

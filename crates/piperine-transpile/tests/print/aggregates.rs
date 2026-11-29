@@ -146,7 +146,7 @@ impl Library {
 
     /// `place = value;`
     fn store(b: &mut IrBuilder, local: u32, path: Vec<Projection>, value: ExpressionId) -> StatementId {
-        b.statement(Statement::Assign { place: Place { local, path }, op: None, value })
+        b.statement(Statement::Assign { place: Place { local, path }, operator: None, value })
     }
 
     /// The design: types and functions, each function with the MSL it transcribes above it.

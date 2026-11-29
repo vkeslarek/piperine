@@ -257,7 +257,7 @@ impl ShapeBodies {
         let v = x.probe(piperine_ir::Terminal::Node(0), piperine_ir::Terminal::Ground);
         let en = x.carrier(0, ValueType::Bool);
         let guard = en;
-        b.event(body, Event { source: EventSource::Cross { e: v, ttol: None, etol: None }, guard: Some(guard), origin: Buck::origin("gc.msl", 2, 8) }).expect("a body this builder handed out");
+        b.event(body, Event { source: EventSource::Cross { expression: v, ttol: None, etol: None }, guard: Some(guard), origin: Buck::origin("gc.msl", 2, 8) }).expect("a body this builder handed out");
         body
     }
 }
@@ -445,7 +445,7 @@ fn an_event_is_an_event_pin_and_its_function() {
     assert_eq!(plan.functions()[0].mode, Mode::Event(0));
 
     // The oscillator's bare `clk.changed()` (no guard) reads the same two cells of `clk`.
-    let (ir, body) = Alone::design(Buck::osc);
+    let (ir, body) = Alone::design(Buck::oscillator);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
     let shape = plan.shape().shape();
     let clk = ShapeEntry::pin(shape, "clk");
@@ -592,7 +592,7 @@ fn only_a_literal_positive_delay_is_later() {
     let (_, _, statements) = ShapeEntry::reaction(shape, "drive:y");
     assert_eq!(statements, [(ShapeEntry::pin(shape, "y"), 0, 1, later, 3e-9)]);
     // the oscillator's `after 0.5 / f` reads a param: no flag
-    let (ir, body) = Alone::design(Buck::osc);
+    let (ir, body) = Alone::design(Buck::oscillator);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
     let (_, _, statements) = ShapeEntry::reaction(plan.shape().shape(), "reaction:0");
     assert_eq!(statements.iter().map(|st| st.3).collect::<Vec<_>>(), [0]);
@@ -704,7 +704,7 @@ fn every_buck_slice_shape_validates() {
     // RS-12 AC 9: the ten bodies of the buck slice, each planned alone, pass the ABI's
     // shape-local rules.
     let bodies: [(&str, fn(&mut IrBuilder) -> BodyId); 10] = [
-        ("osc", Buck::osc),
+        ("osc", Buck::oscillator),
         ("dpwm", Buck::dpwm),
         ("setpoint_reg", Buck::setpoint_register),
         ("ref_ramp", Buck::ref_ramp),
@@ -910,7 +910,7 @@ fn a_settle_event_reads_the_global_settle_pin() {
 #[test]
 fn a_body_without_settle_has_no_settle_pin() {
     // abi.md §4: a `GLOBAL` pin exists only for a body that asks for it
-    for make in [Buck::dff, Buck::osc] {
+    for make in [Buck::dff, Buck::oscillator] {
         let (ir, body) = Alone::design(make);
         let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
         assert!(!DigitalShapeProbe::has_pin(plan.shape().shape(), "settle"));

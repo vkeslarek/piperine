@@ -185,7 +185,7 @@ impl AnalogLowering<'_, '_, '_> {
             let rhs = self.values().lower_expr(scope, leaf.expr);
             let op = if leaf.negated == first.negated { BinaryOp::Add } else { BinaryOp::Sub };
             value = match (value, rhs) {
-                (Some(lhs), Some(rhs)) => Some(self.emit(Expression::Binary { op, lhs, rhs }, ValueType::F64, origin.clone())),
+                (Some(lhs), Some(rhs)) => Some(self.emit(Expression::Binary { operator: op, left: lhs, right: rhs }, ValueType::F64, origin.clone())),
                 _ => None,
             };
         }

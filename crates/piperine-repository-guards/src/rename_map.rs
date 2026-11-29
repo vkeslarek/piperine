@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::item_scan::{ItemScan, ScannedKind};
 use crate::naming_rules::{Dictionary, Glossary, NamingRules};
 use crate::source_tree::SourceTree;
 
@@ -99,6 +100,23 @@ impl RenameMap {
         }
         seen.into_iter().filter(|(_, count)| *count > 1).map(|((place, new), _)| format!("{place}: {new}")).collect()
     }
+
+    /// The type and trait rows whose new name is a type or trait some other file declares today,
+    /// product and test alike: `old -> new (file), also declared in file`. A rename that takes the
+    /// name its own file already holds (a row executed already) is not a clash.
+    pub fn collisions_with_declared(&self, scan: &ItemScan) -> Vec<String> {
+        let mut declared: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+        for item in scan.items().iter().filter(|item| matches!(item.kind, ScannedKind::Type | ScannedKind::Trait)) {
+            declared.entry(item.name.as_str()).or_default().insert(item.file.display().to_string());
+        }
+        let mut clashes = Vec::new();
+        for row in self.rows.iter().filter(|row| matches!(row.kind.as_str(), "type" | "trait")) {
+            for file in declared.get(row.new.as_str()).into_iter().flatten().filter(|file| **file != row.file) {
+                clashes.push(format!("{} -> {} ({}), also declared in {file}", row.old, row.new, row.file));
+            }
+        }
+        clashes
+    }
 }
 
 #[cfg(test)]
@@ -136,5 +154,16 @@ mod tests {
             "a\tvalue\tfield\tdemo\ta.rs\tNode\tT1\nb\tvalue\tfield\tdemo\ta.rs\tNode\tT1\nc\tvalue\tfield\tdemo\ta.rs\tLeaf\tT1\nStep\tWalkStep\ttype\tone\tone.rs\t\tT1\nSeq\tWalkStep\ttype\ttwo\ttwo.rs\t\tT1\n",
         );
         assert_eq!(map.collisions(), vec!["field a.rs::Node: value".to_string(), "workspace: WalkStep".to_string()]);
+    }
+
+    #[test]
+    fn a_new_type_name_another_file_declares_today_is_a_clash_and_its_own_file_is_not() {
+        let scan = ItemScan::of(&SourceTree::of_sources(&[
+            ("crates/demo/src/lib.rs", "pub mod a;\npub mod b;\n"),
+            ("crates/demo/src/a.rs", "pub struct Recv;\n"),
+            ("crates/demo/src/b.rs", "pub struct Receiver;\n"),
+        ]));
+        let map = RenameMap::parse("map", "Recv\tReceiver\ttype\tdemo\tcrates/demo/src/a.rs\t\tT1\nReceiver\tReceiver\ttype\tdemo\tcrates/demo/src/b.rs\t\tT1\n");
+        assert_eq!(map.collisions_with_declared(&scan), vec!["Recv -> Receiver (crates/demo/src/a.rs), also declared in crates/demo/src/b.rs".to_string()]);
     }
 }

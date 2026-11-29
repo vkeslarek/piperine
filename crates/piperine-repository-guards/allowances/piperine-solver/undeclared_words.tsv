@@ -19,6 +19,7 @@ crates/piperine-solver/src/analyses/sens.rs::SensResult	1
 crates/piperine-solver/src/analyses/sens.rs::SensSolver	1
 crates/piperine-solver/src/analyses/sens.rs::d	1
 crates/piperine-solver/src/analyses/sens.rs::dp_rel	1
+crates/piperine-solver/src/analyses/sensitivity.rs::Rhs	1
 crates/piperine-solver/src/analyses/sp.rs::duplicate_port_num_fails_loud	1
 crates/piperine-solver/src/analyses/sp.rs::non_positive_z0_fails_loud	1
 crates/piperine-solver/src/analyses/sp.rs::num	1
@@ -85,6 +86,7 @@ crates/piperine-solver/tests/analyses/pss.rs::digital_divider_reports_k_times_pe
 crates/piperine-solver/tests/analyses/pz_device_fault.rs::piperine_abi_test_vsrc	1
 crates/piperine-solver/tests/analyses/sensitivity.rs::sens_error_paths_are_loud	1
 crates/piperine-solver/tests/analyses/sensitivity.rs::sens_rebuild_class_param_fails_loud	1
+crates/piperine-solver/tests/analyses/sensitivity_fallback.rs::rhs_at	1
 crates/piperine-solver/tests/analyses/sensitivity_fallback.rs::the_fallback_does_not_re_solve_the_operating_point	1
 crates/piperine-solver/tests/context_init.rs::context_default_does_not_init_globals	1
 crates/piperine-solver/tests/host/host_set.rs::v_mid	1

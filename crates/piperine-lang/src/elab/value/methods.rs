@@ -45,7 +45,7 @@ impl ValueLowering<'_, '_, '_> {
         // a trait's own function runs for the type of its receiver, which is `Self` there
         let instance = if self.is_trait_function(function) { vec![ConcreteValue::Type(self.typed(receiver)?)] } else { impl_arguments };
         let (id, ret) = self.functions().request_instance(function, instance, Half::Whole)?;
-        Some(self.emit(Expression::Call { function: id, args: lowered }, ret, origin))
+        Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin))
     }
 
     /// The arguments the generic `impl` of the method `function` takes from the type of `receiver`, concrete. `None`
