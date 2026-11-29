@@ -1,5 +1,5 @@
 //! The closed table of names the language provides without a declaration:
-//! primitive types, `Some`/`None`, the bounds `Nature` and `Fn`, `gnd` and
+//! primitive types, the bounds `Nature` and `Fn`, `gnd` and
 //! the carrier methods `std` does not declare yet (`rise` and `fall` are `std` methods). The library traits are
 //! declared in `std/traits.msl`, the core functions, modules and `settle` in `std/core.msl`. Plain rows and plain
 //! functions; no macro.
@@ -46,10 +46,7 @@ pub const BUILTINS: &[BuiltinInfo] = &[
     row("UInt", BuiltinKind::Type, "§1"),
     row("Int", BuiltinKind::Type, "§1"),
     row("Float", BuiltinKind::Type, "§1"),
-    row("Option", BuiltinKind::Type, "§1"),
     row("Event", BuiltinKind::Type, "§13"),
-    row("Some", BuiltinKind::Variant, "§1"),
-    row("None", BuiltinKind::Variant, "§1"),
     row("Nature", BuiltinKind::Trait, "§4"),
     row("Fn", BuiltinKind::Trait, "§3"),
     row("str", BuiltinKind::Type, "§1"),

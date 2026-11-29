@@ -494,7 +494,7 @@ fn signal_is_declared_in_its_module_only() {
 
 #[test]
 fn params_type_default_where_required() {
-    let design = PomSource::build("module P() { r: f64 where r > 0.0; tc1: f64 = 0.0; o: Option<f64>; }");
+    let design = PomSource::with_traits("module P() { r: f64 where r > 0.0; tc1: f64 = 0.0; o: Option<f64>; }");
     assert!(LoweringCodes::of(&design).is_empty(), "{:?}", design.diagnostics());
     let m = design.module("P").unwrap();
     let params = m.params();

@@ -7,7 +7,7 @@ use std::ops::ControlFlow;
 use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
-use crate::pom::{Arg, BuiltinId, CallClass, DeclId, DeclKind, DeferReason, ExprId, ExprKind, ExprNode, FileId, LitKind, PatKind, Resolution};
+use crate::pom::{Arg, BuiltinId, CallClass, DeclId, DeclKind, DeferReason, ExprId, ExprKind, ExprNode, FileId, LanguageItem, LitKind, PatKind, Resolution};
 
 use crate::types::catalogue::{Catalogue, Lookup};
 use crate::types::check::Context;
@@ -39,7 +39,7 @@ impl ExpressionTyping<'_, '_> {
             self.refuse(file, node.span, ValueForm::ParamBlockOnCall);
             return None;
         }
-        if matches!(self.callee_resolution(*callee), Some(Resolution::Builtin(id)) if id.info().name == "Some") {
+        if self.callee_resolution(*callee).is_some_and(|resolution| self.state.design.language_items().names(resolution, LanguageItem::OptionSome)) {
             return self.some(expr, args, None);
         }
         if let Some(found) = self.trait_typing().default_call(expr, *callee, args.len()) {

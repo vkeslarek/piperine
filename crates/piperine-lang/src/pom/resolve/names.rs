@@ -478,7 +478,6 @@ impl Names<'_, '_> {
                 DeclKind::Struct(s) => s.form == FieldsForm::Unit,
                 _ => false,
             },
-            Resolution::Builtin(b) => b.info().kind == BuiltinKind::Variant && b.info().name != "Some",
             _ => false,
         };
         names_one.then_some(res)

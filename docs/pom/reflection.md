@@ -1236,7 +1236,7 @@ A call argument, positional or `name: value`. Reached from `Expr::args`.
 use piperine_lang::pom::{Design, Reflect};
 
 let src = "module R(p: Bit, tc: Option<f64>) {}\nmodule T() { signal a: Bit; let x = R(a, tc: 0.5); }";
-let design = Design::builder().std_source("lib.msl", "pub mod prelude { pub nature Bit { value: bool } }").source("top.msl", src).build();
+let design = Design::builder().source("top.msl", src).build();
 let x = design.module("T").unwrap().instance("x").unwrap();
 let args = x.expr().args();
 assert_eq!(args[0].name(), None);

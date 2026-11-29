@@ -3,7 +3,7 @@
 use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BuiltinId, DeclId, DeclKind, FileId, GenericArgNode, GenericArgsNode, PathId, Resolution, TypeId, TypeKind};
+use crate::pom::{BuiltinId, DeclId, DeclKind, FileId, GenericArgNode, GenericArgsNode, LanguageItem, PathId, Resolution, TypeId, TypeKind};
 
 use super::ExpressionTyping;
 use crate::types::analog::nature_rules::NatureRules;
@@ -32,7 +32,7 @@ impl ExpressionTyping<'_, '_> {
         false
     }
 
-    /// The type a built-in name written as a type stands for: a primitive, `Option` or `Event`; any other built-in is
+    /// The type a built-in name written as a type stands for: a primitive or `Event`; any other built-in is
     /// refused.
     fn lower_builtin_type(&mut self, id: BuiltinId, path: PathId, file: FileId, span: Span) -> Option<Ty> {
         match (id.info().name, id.width()) {
@@ -46,7 +46,6 @@ impl ExpressionTyping<'_, '_> {
             ("usize", _) => Some(Ty::UInt(64)),
             ("isize", _) => Some(Ty::Int(64)),
             (family @ ("UInt" | "Int" | "Float"), _) => self.sized_type(file, span, path, family),
-            ("Option", _) => self.option_type(file, span, path),
             ("Event", _) => Some(Ty::Event),
             _ => {
                 self.refuse_with(file, span, ValueForm::Type, [id.name().to_string()]);
@@ -63,6 +62,8 @@ impl ExpressionTyping<'_, '_> {
         match &node.kind {
             TypeKind::Path(path) => match self.state.design.type_resolution(ty) {
                 Resolution::Builtin(id) => self.lower_builtin_type(id, *path, file, node.span),
+                // §3.3: `Option<T>`, the enum of `std/option.msl`, is the checker's option type
+                Resolution::Decl(d) if self.state.design.language_items().item(d) == Some(LanguageItem::Option) => self.option_type(file, node.span, *path),
                 // H.9: `Range<T>` and `Iterator<T>`, the two types of `std/sequences.msl`
                 Resolution::Decl(d) if let Some(item) = self.state.design.language_items().item(d).filter(|item| item.is_sequence_type()) => self.sequence_type(item, *path, node.owner, file, node.span),
                 Resolution::Decl(d) if matches!(self.state.design.decl_data(d).kind, DeclKind::Nature(_)) && NatureRules::of(self.state.design, d).carries_values => self.carriers().discrete_carrier_type(d, file, node.span, *path),

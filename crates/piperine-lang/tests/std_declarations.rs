@@ -74,7 +74,7 @@ fn an_extern_intrinsic_module_places_when_it_is_a_core_module() {
     // T100 found the declaration parsing and placing it refused (`P0001`). T107 declares `ddt`, `delay`, `limit`, `noise`,
     // `cross` and `at` so (§8.5.17): a core module places, its arguments bound to its ports; an intrinsic module the
     // simulator gives no body (`Probe` here, no language item) stays `P0001` "`extern` module".
-    let core = StdCrate::declaring("pub use crate::core::*;\npub use crate::core::structure::*;\n", &format!("{TOP}analog for Top {{ let x = ddt(1.0, abstol: 1u); }}")).with_namespace("core", StandardLibrary::file("std/core.msl").expect("the embedded core"));
+    let core = StdCrate::declaring("pub use crate::core::*;\npub use crate::core::structure::*;\n", &format!("{TOP}analog for Top {{ let x = ddt(1.0, abstol: 1u); }}")).with_namespace("core", StandardLibrary::file("std/core.msl").expect("the embedded core")).with_traits();
     assert_eq!(core.findings(), Vec::<(String, String)>::new());
     let declared = StdCrate::declaring(&format!("{NATURE}pub extern \"intrinsic\" module Probe(p: E) {{}}"), "module Top(a: E) {}");
     assert_eq!(declared.codes(), Vec::<String>::new());
@@ -328,6 +328,20 @@ fn option_range_and_iterator_are_std_declarations() {
     assert_eq!(StdCrate::declaring("", &format!("extern \"intrinsic\" struct Opaque;\n{TOP}")).codes(), ["E0125"]);
     assert_eq!(StdCrate::declaring("pub extern \"intrinsic\" struct Opaque { a: f64 }", TOP).codes(), ["E0125"]);
     assert_eq!(StdCrate::declaring("pub extern \"C\" struct Opaque;", TOP).codes(), ["E0125"]);
+    // T111 (S6): `Option` is the enum of `std/option.msl`, its variants re-exported by the prelude; reflection lists it as
+    // a `std` item, and `Some`, `None`, `?`, a left-out trailing parameter and the implicit `Some` name that declaration
+    let option = design.language_items().declaration(LanguageItem::Option).expect("`std::option::Option` is declared");
+    let found = design.decl(option);
+    assert!(found.krate().is_std() && found.as_enum().is_some(), "`Option` is an enum of std");
+    assert_eq!(design.std_crate().find("option::Option").map(|found| found.id()), Some(option));
+    let variants: Vec<_> = found.as_enum().expect("an enum").variants().into_iter().map(|variant| variant.decl().id()).collect();
+    assert_eq!(variants, [LanguageItem::OptionNone, LanguageItem::OptionSome].map(|item| design.language_items().declaration(item).expect("a variant")));
+    let optional = "fn first(x: Option<f64>, y: Option<f64>) -> Option<f64> { let a = x?; Some(a + y.unwrap_or(0.0)) }";
+    let written = "let a = first(1.0); let b = first(Some(1.0), None); let c = first(Option::Some(1.0), Option::None);";
+    assert_eq!(CheckedSource::standard_findings(&CheckedSource::source(optional, written)), Vec::<(String, String)>::new());
+    // a model's own `Option` is another enum: none of the three forms is its
+    let own = CheckedSource::standard_findings(&CheckedSource::source(&format!("enum Option<T> {{ None, Some(T) }}\n{optional}"), "let a = first(1.0);"));
+    assert!(!own.is_empty() && own.iter().all(|(code, _)| code != "P0004"), "{own:?}");
 }
 
 // What the guards below judge, one type per finding; each takes its input as an argument, so a test can plant a violation.

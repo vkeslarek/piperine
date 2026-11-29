@@ -6652,6 +6652,10 @@ digital for Watchdog {
 
 <p>The two types a range and an iterator have, declared in the file <code>sequences.msl</code>. <code>Range&lt;T&gt;</code> is the type of <code>a..b</code> and of the other range forms, <code>T</code> the type of the bounds. <code>Iterator&lt;T&gt;</code> is the type of <code>iter()</code> on an array, of an integer range read as a sequence, and of every adaptor such as <code>map</code> and <code>filter</code>, <code>T</code> the type of the elements. Both are <code>extern "intrinsic"</code> structs: the engine holds their values, and no struct expression makes one. The names let the library write what its methods take and yield. A range or an iterator still lives where you write it or in the <code>let</code> that binds it, so a function of yours does not take one as a parameter, and your own types do not hold one.</p>
 
+<h3><code>std::option</code>: the optional value</h3>
+
+<p>The file <code>option.msl</code> declares <code>Option&lt;T&gt;</code> as an ordinary enum with two variants, <code>None</code> and <code>Some(T)</code>, and the prelude brings the enum and both variants into every file, which is why you write <code>Some(x)</code> and <code>None</code> bare. The forms that work with an absent value, <code>?</code>, a trailing parameter you leave out and an argument passed where an <code>Option</code> is expected, all mean this enum; an enum of your own called <code>Option</code> is just another enum.</p>
+
 <h3>Implemented by the engine</h3>
 
 <p>Twenty-seven library items have no body to read. Five read the characters of a <code>str</code>, which the language itself cannot do; twenty are the core primitives of <code>std::core</code>, fourteen functions and six modules, whose values and bodies only the simulator has; and the last two are the types of <code>std::sequences</code>, whose values only the engine holds. They are declared <code>extern "intrinsic"</code>: you see the signature and the contract, and the engine supplies the body. Only <code>std</code> may declare one; the same line in your crate is error E0125. Like every other library item they are <code>pub</code> and reach your code through <code>std::prelude</code>, by their single names.</p>
@@ -8884,7 +8888,7 @@ let m1 = nch(0.13u, 2u)(d, g, s, b);</pre></div>
 
 <div class="cheat-card"><h4>Where names come from</h4>
 <p><strong>Core</strong>, no import: <code>gnd</code> <code>Nature</code> <code>str</code>, <code>emit!</code> <code>include_str!</code>; and, declared in <code>std::core</code>, the probes, <code>ddt</code> <code>delay</code> <code>limit</code> <code>noise</code> <code>cross</code> <code>at</code>, <code>settle</code>, <code>bound_step</code>.</p>
-<p><strong>Library</strong>, implied by <code>std::prelude</code>: <code>std::constants</code> <code>std::carriers</code> <code>std::values</code> <code>std::logic</code> <code>std::analog</code> <code>std::nets</code> <code>std::convert</code> <code>std::monitor</code> <code>std::io</code> <code>std::traits</code> <code>std::core</code> <code>std::sequences</code>.</p>
+<p><strong>Library</strong>, implied by <code>std::prelude</code>: <code>std::constants</code> <code>std::carriers</code> <code>std::values</code> <code>std::logic</code> <code>std::analog</code> <code>std::nets</code> <code>std::convert</code> <code>std::monitor</code> <code>std::io</code> <code>std::traits</code> <code>std::core</code> <code>std::sequences</code> <code>std::option</code>.</p>
 <p>Yours hides both, except a core name (E0457). Chapter 13.</p></div>
 
 <div class="cheat-card"><h4>Files and data</h4>

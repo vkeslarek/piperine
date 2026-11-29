@@ -218,7 +218,10 @@ type           ::= path
   and a closure are values in the same way; none of the three has `Repr`
   ([§1](#1-value-types) rules 8 and 9).
 - **§1.2.8** `Option<T>` is the enum with the variants `None` and `Some(T)`
-  ([§1.3](#13-structs-and-enums)). `Option`, `Some` and `None` are prelude names.
+  ([§1.3](#13-structs-and-enums)), declared in the standard library
+  ([§22.10](part_vii_stdlib.md#2210-option)). `Option`, `Some` and `None` are prelude names. `?`
+  ([§1.8](#18-control-flow)), a trailing parameter left out (§3.2.2) and the implicit `Some` of
+  an argument (§3.2.3) name that declaration; a model's own `Option` is another enum.
 - **§1.2.9** `str` is the type of a string: a sequence of Unicode scalar values. It is a
   value type without `Repr`. Every string is the text of a literal
   ([§1](#1-value-types) rule 8), so its length is fixed at elaboration and is not part of the

@@ -108,6 +108,8 @@ This appendix is normative. It is the closed catalogue of the library of the val
 
 ## H.4 `Option`
 
+`Option` is declared in the standard library (§22.10): `pub enum Option<T> { None, Some(T) }`, with `Some` and `None` re-exported by the prelude. `?` (§1.8.14), a left-out trailing parameter (§3.2.2) and the implicit `Some` (§3.2.3) name this declaration.
+
 | Name | Signature | Note |
 | --- | --- | --- |
 | `is_some` | `fn is_some(self) -> bool` |  |
@@ -244,7 +246,7 @@ The types a model may name besides the carriers of Part II and the types it decl
 | `UInt<N>` | unsigned integer of `N` levels; `uN`, `usize` | §1 rule 5 |
 | `Int<N>` | signed integer of `N` levels; `iN`, `isize` | §1 rule 5 |
 | `Float<N>` | IEEE 754 float; `fN` | §1 |
-| `Option<T>` | an optional value | §1, §3.2 |
+| `Option<T>` | an optional value, the enum of §22.10 | §1, §3.2 |
 | `str` | the type of a string | §1.2.9 |
 
 The unit type, tuples, arrays and function pointers are written with the type syntax of §1.2 and have no name. A closure has a type that cannot be written (§1.2.11).

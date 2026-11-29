@@ -349,7 +349,7 @@ impl DigitalLowering<'_, '_, '_> {
         match &node.kind {
             ExprKind::Paren(inner) => return self.optional_constant(scope, Some(*inner), what),
             ExprKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.res) {
-                Some(Resolution::Builtin(id)) if id.info().name == "None" => return Some(None),
+                Some(resolution) if self.state.design.language_items().names(resolution, LanguageItem::OptionNone) => return Some(None),
                 Some(Resolution::Decl(decl)) => match self.structure().input_of(scope, decl) {
                     Some(None) => return Some(None),
                     Some(Some(given)) => return self.structure().in_caller(scope, |this, scope| this.digital().optional_constant(scope, Some(given), what)),

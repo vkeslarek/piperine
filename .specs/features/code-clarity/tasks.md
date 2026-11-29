@@ -2927,9 +2927,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `option_range_and_iterator_are_std_declarations` passes whole; reflection lists `Option` as a `std` item
-- [ ] Transpile goldens and twins byte-identical
-- [ ] Gate check passes: Golden
+- [x] `option_range_and_iterator_are_std_declarations` passes whole; reflection lists `Option` as a `std` item
+- [x] Transpile goldens and twins byte-identical
+- [x] Gate check passes: Golden
 
 **Tests**: integration
 **Gate**: golden

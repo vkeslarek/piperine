@@ -27,12 +27,14 @@ impl StdCrate {
         self
     }
 
-    /// The same crates, the standard library also declaring the library traits of the embedded one (its namespace
-    /// `traits`, re-exported by the prelude), which a bound or a derive names.
+    /// The same crates, the standard library also declaring the library traits of the embedded one and the `Option`
+    /// their signatures name (its namespaces `traits` and `option`, re-exported by the prelude with `Option`'s variants),
+    /// which a bound, a derive or an optional value names.
     pub fn with_traits(mut self) -> Self {
         let traits = StandardLibrary::file("std/traits.msl").expect("the embedded library declares its traits");
-        self.prelude.push_str("\npub use crate::traits::*;\n");
-        self.with_namespace("traits", traits)
+        let option = StandardLibrary::file("std/option.msl").expect("the embedded library declares `Option`");
+        self.prelude.push_str("\npub use crate::traits::*;\npub use crate::option::*;\npub use crate::option::Option::*;\n");
+        self.with_namespace("traits", traits).with_namespace("option", option)
     }
 
     /// The design of the two crates.

@@ -28,6 +28,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | §22.7 | `std::traits` | `traits.msl` |
 | §14, §22.8 | `std::core` | `core.msl` |
 | §22.9 | `std::sequences` | `sequences.msl` |
+| §22.10 | `std::option` | `option.msl` |
 
 **Implemented by the engine.**
 
@@ -130,6 +131,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `ddx`, `ac_stim`, `bound_step` | `fn` | §22.8.3 | §14.2, §14.3, §14.10 |
 | `ddt`, `delay`, `limit`, `noise` | core module, result `f64` | §22.8.4 | §14.5 to §14.8 |
 | `Range`, `Iterator` | intrinsic struct | §22.9 | §1.5.11, H.6, H.7 |
+| `Option` | value type | §22.10 | §1.2.8, §3.3, H.4 |
 
 ### Reading the per-analysis tables
 
@@ -2399,4 +2401,19 @@ pub extern "intrinsic" struct Range<T>;
 /// The type of an iterator over elements of type `T`: `iter()` of an array, an integer range and every adaptor of
 /// H.7 (H.7 rule 1).
 pub extern "intrinsic" struct Iterator<T>;
+```
+
+### 22.10 `Option`
+
+The optional value is an ordinary enum of `std::option`, file `option.msl`; the prelude re-exports it and its two variants, so `Some(x)` and `None` are written bare. `?` (§1.8.14), a trailing parameter left out (§3.2.2) and the implicit `Some` of an argument (§3.2.3) name this declaration, and a model's own `Option` is another enum with none of them. The core gives it its layout (§2) and the methods of H.4.
+
+```rust
+/// A value of type `T` or none (§3.3). `?` (§1.8.14), a trailing parameter left out (§3.2.2) and an argument that is its
+/// implicit `Some` (§3.2.3) are this enum's; the core gives it its layout (§2) and the methods of Appendix H.4.
+pub enum Option<T> {
+    /// No value.
+    None,
+    /// A value of type `T`.
+    Some(T),
+}
 ```

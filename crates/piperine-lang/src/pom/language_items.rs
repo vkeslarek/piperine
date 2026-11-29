@@ -151,13 +151,19 @@ pub enum LanguageItem {
     Noise,
     /// `std::sequences::Range`, the type of a range expression (§1.5.11, H.6).
     Range,
+    /// `std::option::Option`, the optional value (§1, §3.2, H.4).
+    Option,
+    /// `std::option::Option::None`, no value (§3.3).
+    OptionNone,
+    /// `std::option::Option::Some`, a value (§3.3).
+    OptionSome,
     /// `std::sequences::Iterator`, the type of an iterator (H.7).
     Iterator,
 }
 
 impl LanguageItem {
     /// Every language item with the path of its declaration from the root of `std`, one row per item.
-    pub const PATHS: [(LanguageItem, &'static str); 68] = [
+    pub const PATHS: [(LanguageItem, &'static str); 71] = [
         (LanguageItem::ParseTable, "io::parse_table"),
         (LanguageItem::ParseHex, "io::parse_hex"),
         (LanguageItem::TableModel, "analog::table_model"),
@@ -225,6 +231,9 @@ impl LanguageItem {
         (LanguageItem::Limit, "core::structure::limit"),
         (LanguageItem::Noise, "core::structure::noise"),
         (LanguageItem::Range, "sequences::Range"),
+        (LanguageItem::Option, "option::Option"),
+        (LanguageItem::OptionNone, "option::Option::None"),
+        (LanguageItem::OptionSome, "option::Option::Some"),
         (LanguageItem::Iterator, "sequences::Iterator"),
     ];
 
@@ -289,7 +298,7 @@ impl LanguageItem {
     }
 
     /// Whether a declaration of kind `kind` can be this item: a function for each function (of a namespace or of a
-    /// trait), a struct for `Logic`, `Range` and `Iterator`, an enum and its variants for `Analysis`, a namespace for `core::solve` and
+    /// trait), a struct for `Logic`, `Range` and `Iterator`, an enum and its variants for `Analysis` and `Option`, a namespace for `core::solve` and
     /// `core::analog`, a constant for `Repr::WIDTH`, a trait for each trait.
     fn is_declared_by(self, kind: &DeclKind) -> bool {
         match self {
@@ -346,8 +355,8 @@ impl LanguageItem {
             | LanguageItem::TableRow
             | LanguageItem::Integer
             | LanguageItem::Probe => matches!(kind, DeclKind::Trait(_)),
-            LanguageItem::Analysis => matches!(kind, DeclKind::Enum(_)),
-            LanguageItem::AnalysisDc | LanguageItem::AnalysisTransient | LanguageItem::AnalysisAc | LanguageItem::AnalysisNoise => matches!(kind, DeclKind::Variant(_)),
+            LanguageItem::Analysis | LanguageItem::Option => matches!(kind, DeclKind::Enum(_)),
+            LanguageItem::AnalysisDc | LanguageItem::AnalysisTransient | LanguageItem::AnalysisAc | LanguageItem::AnalysisNoise | LanguageItem::OptionNone | LanguageItem::OptionSome => matches!(kind, DeclKind::Variant(_)),
             LanguageItem::CoreSolve | LanguageItem::CoreAnalog | LanguageItem::CoreStructure => matches!(kind, DeclKind::Namespace(_)),
         }
     }

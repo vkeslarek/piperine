@@ -8,7 +8,7 @@
 use crate::refusal::forms::PatternForm;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
-use crate::pom::{BlockNode, DeclKind, ExprId, ExprKind, FileId, LitKind, Name, PatId, PatKind, Resolution, UnOp};
+use crate::pom::{BlockNode, DeclKind, ExprId, ExprKind, FileId, LanguageItem, LitKind, Name, PatId, PatKind, Resolution, UnOp};
 
 use super::PatternTyping;
 use super::cover::{Coverage, Covers};
@@ -69,7 +69,7 @@ impl PatternTyping<'_, '_> {
             }
             PatKind::Lit(expr) => self.literal_pattern(file, node.span, *expr, scrut),
             PatKind::Range { lo, hi, inclusive } => self.range_pattern(file, node.span, *lo, *hi, *inclusive, scrut),
-            PatKind::TupleStruct { path, pats } if matches!(self.state.design.path_node(*path).segments.last().map(|s| s.res), Some(Resolution::Builtin(id)) if id.info().name == "Some") => {
+            PatKind::TupleStruct { path, pats } if self.state.design.path_node(*path).segments.last().is_some_and(|segment| self.state.design.language_items().names(segment.res, LanguageItem::OptionSome)) => {
                 let Ty::Option(inner) = scrut else {
                     self.checker.mismatch_text(file, node.span, &scrut.name(self.checker.state.design), "an `Option`");
                     return None;
@@ -275,7 +275,7 @@ impl PatternTyping<'_, '_> {
     /// A path pattern: a unit variant of the scrutinee's enum, a constant of its type, or `None`.
     fn path_pattern(&mut self, file: FileId, span: Span, res: Resolution, scrut: &Ty) -> Option<Matched> {
         match res {
-            Resolution::Builtin(id) if id.info().name == "None" => match scrut {
+            res if self.state.design.language_items().names(res, LanguageItem::OptionNone) => match scrut {
                 Ty::Option(_) => Some(Matched::covering(Covers::Nothing)),
                 other => {
                     self.checker.mismatch_text(file, span, &other.name(self.checker.state.design), "`None`");

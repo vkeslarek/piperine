@@ -137,6 +137,11 @@ impl EmbeddedPrelude {
         for item in prelude.items() {
             for import in item.as_use().expect("the prelude holds only `use`").imports() {
                 let ns = import.path.text().strip_prefix("crate::").expect("a crate path").to_string();
+                // a glob of an enum (`option::Option`) brings its variants
+                if let Some(enumeration) = design.std_crate().find(&ns).and_then(|found| found.as_enum()) {
+                    names.extend(enumeration.variants().into_iter().filter_map(|variant| variant.name().map(String::from)));
+                    continue;
+                }
                 let namespace = ns.split("::").try_fold(design.std_crate().root(), |at, segment| at.submodules().into_iter().find(|n| n.name() == Some(segment))).expect("a namespace");
                 names.extend(namespace.items().into_iter().filter(|i| i.is_pub() && i.as_namespace().is_none()).filter_map(|i| i.name().map(String::from)));
             }
@@ -221,7 +226,7 @@ fn the_chapter_names_every_core_name() {
 fn the_chapter_has_a_part_per_namespace() {
     let design = EmbeddedPrelude::embedded();
     let namespaces = EmbeddedPrelude::std_namespaces(&design);
-    assert_eq!(namespaces.len(), 13, "{namespaces:?}");
+    assert_eq!(namespaces.len(), 14, "{namespaces:?}");
     let heads = BookHtml::headings(&BookHtml::chapter(&BookHtml::content(), "core-std"));
     let absent: Vec<String> = namespaces.iter().filter(|n| !heads.iter().any(|h| h.contains(&format!("<code>std::{n}</code>")))).cloned().collect();
     assert!(absent.is_empty(), "no heading with `std::<name>` for: {absent:?}; headings: {heads:?}");

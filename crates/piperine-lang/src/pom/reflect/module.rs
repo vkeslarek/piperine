@@ -11,6 +11,7 @@ use crate::pom::design::Design;
 use crate::pom::ids::DeclId;
 use crate::pom::resolution::{PortKind, Resolution};
 use crate::pom::body::LitKind;
+use crate::pom::language_items::LanguageItem;
 
 
 
@@ -268,15 +269,14 @@ impl<'d> Param<'d> {
         self.data().where_.map(|e| self.decl.design().expr(e))
     }
 
-    /// Syntactic: no default, and a type that is not a path ending in
-    /// `Option`.
+    /// No default, and a type that is not the `Option` of `std/option.msl` (§3.2.7).
     pub fn is_required(self) -> bool {
         if self.data().default.is_some() {
             return false;
         }
         let design = self.decl.design();
         match &design.type_node(self.data().ty).kind {
-            TypeKind::Path(p) => design.path_node(*p).segments.last().is_none_or(|s| s.name.text != "Option"),
+            TypeKind::Path(p) => design.path_node(*p).segments.last().is_none_or(|s| !design.language_items().names(s.res, LanguageItem::Option)),
             _ => true,
         }
     }

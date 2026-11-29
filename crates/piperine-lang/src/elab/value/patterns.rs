@@ -20,7 +20,7 @@ use crate::elab::elaborator::Scope;
 use crate::elab::analog::selectors::ArmCondition;
 use crate::refusal::forms::PatternForm;
 use crate::msl::Span;
-use crate::pom::{BlockNode, DeclId, DeclKind, ExprId, ExprKind, FileId, LitKind, PatId, PatKind, Resolution, StmtId, StmtKind};
+use crate::pom::{BlockNode, DeclId, DeclKind, ExprId, ExprKind, FileId, LanguageItem, LitKind, PatId, PatKind, Resolution, StmtId, StmtKind};
 use crate::types::Ty;
 
 /// The scrutinee of a `match`, as each test reads it.
@@ -235,7 +235,7 @@ impl ValueLowering<'_, '_, '_> {
             PatKind::Ident { res, .. } => *res,
             _ => Resolution::Unresolved,
         };
-        if matches!(res, Resolution::Builtin(id) if id.info().name == "None") {
+        if self.state.design.language_items().names(res, LanguageItem::OptionNone) {
             let ty = ValueType::Bool;
             return Some(PatternTest::when(self.emit(Expr::Unary { op: UnaryOp::Not, expr: present }, ty, origin)));
         }

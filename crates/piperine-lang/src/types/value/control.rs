@@ -6,7 +6,7 @@
 //! nothing (§1 rule 14); one that resolves to nothing binds, at any depth (§1.6.2).
 
 use crate::refusal::forms::ValueForm;
-use crate::pom::{Arm, ExprId, ExprKind, PatKind, Resolution};
+use crate::pom::{Arm, ExprId, ExprKind, LanguageItem, PatKind};
 
 use super::ExpressionTyping;
 use crate::types::pattern::cover::Coverage;
@@ -131,6 +131,6 @@ impl ExpressionTyping<'_, '_> {
 
     /// Whether a pattern is `Some(p)`.
     fn is_some_pattern(&self, kind: &PatKind) -> bool {
-        matches!(kind, PatKind::TupleStruct { path, pats } if pats.len() == 1 && matches!(self.state.design.path_node(*path).segments.last().map(|s| s.res), Some(Resolution::Builtin(id)) if id.info().name == "Some"))
+        matches!(kind, PatKind::TupleStruct { path, pats } if pats.len() == 1 && self.state.design.path_node(*path).segments.last().is_some_and(|segment| self.state.design.language_items().names(segment.res, LanguageItem::OptionSome)))
     }
 }

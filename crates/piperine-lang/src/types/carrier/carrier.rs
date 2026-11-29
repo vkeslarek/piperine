@@ -85,6 +85,7 @@ impl CarrierTyping<'_, '_> {
         let file = self.state.design.decl_data(node.owner).file;
         if let Resolution::Decl(d) = self.state.design.type_resolution(ty)
             && matches!(self.state.design.decl_data(d).kind, DeclKind::Enum(_))
+            && self.state.design.language_items().item(d) != Some(crate::pom::LanguageItem::Option)
             && !self.expressions().derives(d, crate::pom::LanguageItem::Repr)
             && self.state.traits.hand_written_repr(&Ty::enumeration(d)).is_none()
         {

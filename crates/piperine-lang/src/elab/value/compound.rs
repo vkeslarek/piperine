@@ -26,7 +26,7 @@ use super::patterns::Subject;
 use crate::elab::analog::selectors::ArmCondition;
 use crate::elab::elaborator::Scope;
 use crate::refusal::forms::{PatternForm, ValueForm};
-use crate::pom::{Arm, DeclId, DeclKind, Design, ExprId, ExprKind, FileId, LitKind, PatId, PatKind, Resolution};
+use crate::pom::{Arm, DeclId, DeclKind, Design, ExprId, ExprKind, FileId, LanguageItem, LitKind, PatId, PatKind, Resolution};
 use crate::types::{Method, Ty};
 
 /// What one `match` arm asks: its test, guard included, and the names it binds.
@@ -433,7 +433,7 @@ impl ValueLowering<'_, '_, '_> {
         let span = self.state.design.expr_node(expr).span;
         let payload = payload.clone();
         match self.state.design.path_node(path).segments.last().map_or(Resolution::Unresolved, |s| s.res) {
-            Resolution::Builtin(id) if id.info().name == "None" => {
+            resolution if self.state.design.language_items().names(resolution, LanguageItem::OptionNone) => {
                 let is = self.emit(Expr::Bool(false), ValueType::Bool, origin.clone());
                 let Some(val) = self.zero(&payload, origin) else { return self.refuse_option_form(scope.values.file, span) };
                 Some(Pair { is, val, literal: Some(false) })
@@ -536,10 +536,10 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
-    /// Whether `expr` is a call of the built-in `Some`.
+    /// Whether `expr` is a call of `Some`, the variant of `std/option.msl`.
     pub(in crate::elab) fn is_some_call(&self, expr: ExprId) -> bool {
         match &self.state.design.expr_node(expr).kind {
-            ExprKind::Call { callee, .. } => matches!(&self.state.design.expr_node(*callee).kind, ExprKind::Path(path) if matches!(self.state.design.path_node(*path).segments.last().map(|s| s.res), Some(Resolution::Builtin(id)) if id.info().name == "Some")),
+            ExprKind::Call { callee, .. } => matches!(&self.state.design.expr_node(*callee).kind, ExprKind::Path(path) if self.state.design.path_node(*path).segments.last().is_some_and(|segment| self.state.design.language_items().names(segment.res, LanguageItem::OptionSome))),
             _ => false,
         }
     }

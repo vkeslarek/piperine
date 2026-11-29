@@ -4,7 +4,7 @@ use piperine_ir::{Constant, Real};
 use crate::elab::value::compound::EnumLayout;
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
 use crate::refusal::forms::{ConstantForm, StructureForm, ValueForm};
-use crate::pom::{DeclId, DeclKind, ExprId, ExprKind, FieldInit, Resolution};
+use crate::pom::{DeclId, DeclKind, ExprId, ExprKind, FieldInit, LanguageItem, Resolution};
 use crate::types::{Length, Nominal, Ty};
 
 impl ConstEval<'_, '_> {
@@ -112,20 +112,17 @@ impl ConstEval<'_, '_> {
         }
     }
 
-    /// The name of the built-in a path resolves to.
-    pub(super) fn builtin_name(&self, path: crate::pom::PathId) -> Option<&'static str> {
-        match self.design.path_node(path).segments.last().map(|s| s.res) {
-            Some(Resolution::Builtin(id)) => Some(id.info().name),
-            _ => None,
-        }
+    /// Whether a path resolves to the declaration of the language item `item`.
+    pub(super) fn names_item(&self, path: crate::pom::PathId, item: LanguageItem) -> bool {
+        self.design.path_node(path).segments.last().is_some_and(|segment| self.design.language_items().names(segment.res, item))
     }
 
-    /// The name of the built-in a callee expression names.
-    pub(super) fn builtin_callee(&self, callee: ExprId) -> Option<&'static str> {
+    /// Whether a callee expression names the language item `item`, through parentheses.
+    pub(super) fn callee_names_item(&self, callee: ExprId, item: LanguageItem) -> bool {
         match &self.design.expr_node(callee).kind {
-            ExprKind::Path(path) => self.builtin_name(*path),
-            ExprKind::Paren(inner) => self.builtin_callee(*inner),
-            _ => None,
+            ExprKind::Path(path) => self.names_item(*path, item),
+            ExprKind::Paren(inner) => self.callee_names_item(*inner, item),
+            _ => false,
         }
     }
 

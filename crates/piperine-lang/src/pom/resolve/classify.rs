@@ -296,11 +296,11 @@ impl<'design> Classifier<'design> {
     }
 
 
-    /// Is a declaration's type written `Option<..>`? Syntactic, as §3.2.7 reads it.
+    /// Is a declaration's type written `Option<..>`, the enum of `std/option.msl` (§3.2.7)?
     fn is_written_option(&self, decl: DeclId) -> bool {
         let Some(ty) = self.design.declared_type(decl) else { return false };
         match &self.design.type_node(ty).kind {
-            TypeKind::Path(p) => self.design.path_node(*p).segments.last().is_some_and(|s| s.name.text == "Option"),
+            TypeKind::Path(p) => self.design.path_node(*p).segments.last().is_some_and(|s| self.design.language_items().names(s.res, LanguageItem::Option)),
             _ => false,
         }
     }
