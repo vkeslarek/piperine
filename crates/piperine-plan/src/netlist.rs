@@ -2,7 +2,7 @@
 //! the module of each body.
 
 use piperine_abi::raw::Module;
-use piperine_ir::{BodyId, CarrierRole, Constant, Holder, Ir, NodeRef};
+use piperine_ir::{BodyId, CarrierRole, TypeConstant, Holder, Ir, NodeRef};
 use piperine_solver::abi::{Error, SolverDomain};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, ParamValue, Port, Result, TimePointRule};
 
@@ -140,14 +140,14 @@ impl<'a> Netlist<'a> {
             let mut values: Vec<(&str, ParamValue)> = Vec::new();
             for (param, given) in body.params().iter().zip(instance.params()).filter(|(param, given)| param.default.as_ref() != Some(*given)) {
                 let value = match given {
-                    Constant::Real(r) => ParamValue::Real(r.get()),
-                    Constant::Bool(b) => ParamValue::Bool(*b),
+                    TypeConstant::Real(r) => ParamValue::Real(r.get()),
+                    TypeConstant::Bool(b) => ParamValue::Bool(*b),
                     // The solver's integer leaf; an `N`-bit value fits its 64 bits.
-                    Constant::Int(v) => ParamValue::Int(*v as i64),
+                    TypeConstant::Integer(v) => ParamValue::Int(*v as i64),
                     // A composite, a float of a width other than `f64` and an integer wider than 64
                     // bits are exactly the pin's bytes (`PinLayout::bytes_in`).
-                    Constant::Aggregate(_) | Constant::FloatBits(_) | Constant::Wide(_) => ParamValue::Bytes(PinLayout::bytes_in(ir, &param.ty, *given).ok_or_else(|| {
-                        Error::simple(SolverDomain::Device, format!("instance `{}`: param `{}` holds a composite constant that is no value of {}", instance.path(), param.name, param.ty))
+                    TypeConstant::Aggregate(_) | TypeConstant::FloatBits(_) | TypeConstant::Wide(_) => ParamValue::Bytes(PinLayout::bytes_in(ir, &param.value_type, *given).ok_or_else(|| {
+                        Error::simple(SolverDomain::Device, format!("instance `{}`: param `{}` holds a composite constant that is no value of {}", instance.path(), param.name, param.value_type))
                     })?),
                 };
                 values.push((param.name.as_str(), value));
@@ -164,7 +164,7 @@ impl<'a> Netlist<'a> {
             for (c, carrier) in instance.body().carriers().iter().enumerate() {
                 let Some(count) = carrier.count else { continue };
                 let Some(net) = instance.net(c).filter(|n| n.declared_by().id() == instance.id()) else { continue };
-                let init = carrier.init.and_then(|value| ArrayPin::init(self.ir, carrier, value)).unwrap_or_default();
+                let init = carrier.initial_value.and_then(|value| ArrayPin::init(self.ir, carrier, value)).unwrap_or_default();
                 builder.array_net(net.path(), count, &init);
             }
         }
@@ -174,7 +174,7 @@ impl<'a> Netlist<'a> {
     /// is bound to the drive net of this instance's drive, and the others pin, when the body calls `others()`, to the
     /// others net of that drive, or to the value net when the instance holds no drive (§5.2.11). A net that records no
     /// resolution leaves both pins open.
-    fn resolved_ports(ir: &Ir, instance: piperine_ir::Instance<'_>, c: usize) -> Vec<Port> {
+    fn resolved_ports(ir: &Ir, instance: piperine_ir::HandleInstance<'_>, c: usize) -> Vec<Port> {
         let reads_others = instance.body().reads_others(c as u32);
         let resolution = instance.net(c).and_then(|net| net.resolution().map(|resolution| (net, resolution)));
         let Some((value, resolution)) = resolution else {
@@ -194,7 +194,7 @@ impl<'a> Netlist<'a> {
 
     /// The window of an array of carriers the parent of `instance` gives carrier `c` of it (an `in` or `out` port),
     /// `None` when it is given the whole net, or `c` is no port the parent binds.
-    fn window_of(instance: piperine_ir::Instance<'_>, c: usize) -> Option<piperine_ir::CarrierWindow> {
+    fn window_of(instance: piperine_ir::HandleInstance<'_>, c: usize) -> Option<piperine_ir::CarrierWindow> {
         let parent = instance.parent()?;
         let child = parent.children().position(|i| i.id() == instance.id())?;
         let body = instance.body();
@@ -205,10 +205,10 @@ impl<'a> Netlist<'a> {
     /// The wiring this netlist cannot give the solver, as an error naming it (see `circuit`).
     fn refuse_unbound_forms(&self) -> Result<()> {
         for net in self.ir.nets() {
-            let Some(init) = net.init() else { continue };
+            let Some(init) = net.initial_value() else { continue };
             let declarer = net.declared_by();
             let carried = declarer.body().carriers().iter().enumerate().any(|(c, carrier)| {
-                carrier.init == Some(init) && declarer.net(c).is_some_and(|n| n.path() == net.path())
+                carrier.initial_value == Some(init) && declarer.net(c).is_some_and(|n| n.path() == net.path())
             });
             if !carried {
                 return Err(Error::simple(
@@ -253,7 +253,7 @@ impl<'a> Netlist<'a> {
 
 #[cfg(test)]
 mod tests {
-    use piperine_ir::{BodySpec, InstanceSpec, IrBuilder, Origin};
+    use piperine_ir::{BodySpec, InstanceSpec, IrBuilder, IrOrigin};
 
     use super::*;
 
@@ -271,7 +271,7 @@ mod tests {
 
     impl EmptyDesign {
         fn empty_design() -> Ir {
-            let origin = || Origin { file: "netlist.rs".into(), line: 1, col: 1 };
+            let origin = || IrOrigin { file: "netlist.rs".into(), line: 1, column: 1 };
             let mut b = IrBuilder::new();
             let body = b.body(BodySpec {
                 name: "Top".into(),
@@ -280,7 +280,7 @@ mod tests {
                 nodes: Vec::new(),
                 branches: Vec::new(),
                 limits: Vec::new(),
-                stims: Vec::new(),
+                stimuli: Vec::new(),
                 locals: Vec::new(),
                 analog: None,
                 children: Vec::new(),

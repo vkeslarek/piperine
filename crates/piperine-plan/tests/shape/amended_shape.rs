@@ -7,8 +7,8 @@
 use super::shape_entry::ShapeEntry;
 use piperine_abi::raw::{Cell, DEFAULT, ambient, watch, cell, global, kind, leaf, part, pin_flag, role, statement_flag};
 use piperine_ir::{
-    Addend, AnalysisKind, BodyId, BodyNode, BodySpec, Branch, BranchKind, CarrierRole, EmitField, Env, Event, EventSource, Expr, InstanceSpec, Ir,
-    IrBuilder, NodeRole, Operator, Origin, QuantityRole, Stmt, Stream, StreamField, Terminal, ValueType,
+    Addend, ValueAnalysisKind, BodyId, BodyNode, BodySpec, Branch, BranchKind, CarrierRole, EmitField, ValueEnvironment, Event, EventSource, Expression, InstanceSpec, Ir,
+    IrBuilder, NodeRole, Operator, IrOrigin, QuantityRole, Statement, Stream, StreamField, Terminal, ValueType,
 };
 use piperine_plan::{BodyPlan, Mode, Source, Target};
 
@@ -26,7 +26,7 @@ impl Alone {
     fn design(make: impl FnOnce(&mut IrBuilder) -> BodyId) -> (Ir, BodyId) {
         let mut b = IrBuilder::new();
         let body = make(&mut b);
-        let at = Origin { file: "top.msl".into(), line: 1, col: 1 };
+        let at = IrOrigin { file: "top.msl".into(), line: 1, column: 1 };
         let top_body = b.body(BodySpec { origin: at.clone(), ..Buck::spec("Top", "top.msl", 1) });
         let top = b.instance(InstanceSpec {
             path: "Top".into(),
@@ -63,7 +63,7 @@ impl AmendedShapeProbe {
         ["p", "n"]
             .iter()
             .zip([10, 18])
-            .map(|(name, col)| BodyNode { name: (*name).into(), nature: el, role: NodeRole::Port, init: None, origin: Buck::origin(F, 1, col) })
+            .map(|(name, col)| BodyNode { name: (*name).into(), nature: el, role: NodeRole::Port, initial_value: None, origin: Buck::origin(F, 1, col) })
             .collect()
     }
 
@@ -74,9 +74,9 @@ impl AmendedShapeProbe {
         let mut x = Dx::new(b, F, 3, 30);
         let k = x.param(0, ValueType::F64);
         let o = x.origin();
-        let flow = x.b.expr(Expr::Flow { branch: 0 }, ValueType::F64, o);
+        let flow = x.b.expression(Expression::Flow { branch: 0 }, ValueType::F64, o);
         let value = x.bin(piperine_ir::BinaryOp::Mul, k, flow, ValueType::F64);
-        let contribution = b.stmt(Stmt::Contribute {
+        let contribution = b.statement(Statement::Contribute {
             branch: 0,
             quantity: QuantityRole::Potential,
             addends: vec![Addend { operator, negated: false, value }],
@@ -104,13 +104,13 @@ fn time_and_static_are_ambient_reads() {
         let mut x = Dx::new(b, F, 2, 20);
         let v = x.probe(Terminal::Node(0), Terminal::Node(1));
         let o = x.origin();
-        let now = x.b.expr(Expr::Env(Env::Time), ValueType::F64, o.clone());
+        let now = x.b.expression(Expression::Environment(ValueEnvironment::Time), ValueType::F64, o.clone());
         let product = x.bin(piperine_ir::BinaryOp::Mul, v, now, ValueType::F64);
-        let stat = x.b.expr(Expr::Env(Env::Static), ValueType::Bool, o);
+        let stat = x.b.expression(Expression::Environment(ValueEnvironment::Static), ValueType::Bool, o);
         let (one, zero) = (x.real(1.0), x.real(0.0));
         let level = x.if_(stat, one, zero, ValueType::F64);
         let sum = x.bin(piperine_ir::BinaryOp::Add, product, level, ValueType::F64);
-        let contribution = b.stmt(Stmt::Contribute {
+        let contribution = b.statement(Statement::Contribute {
             branch: 0,
             quantity: QuantityRole::Flow,
             addends: vec![Addend { operator: Operator::Direct, negated: false, value: sum }],
@@ -126,14 +126,14 @@ fn time_and_static_are_ambient_reads() {
         let mut x = Dx::new(b, F, 4, 30);
         let v = x.probe(Terminal::Node(0), Terminal::Node(1));
         let o = x.origin();
-        let now = x.b.expr(Expr::Env(Env::Time), ValueType::F64, o);
+        let now = x.b.expression(Expression::Environment(ValueEnvironment::Time), ValueType::F64, o);
         let crossed = x.bin(piperine_ir::BinaryOp::Sub, v, now, ValueType::F64);
         let cross = b.event(body, Event { source: EventSource::Cross { e: crossed, ttol: None, etol: None }, guard: None, origin: Buck::origin(F, 4, 25) }).expect("a body this builder handed out");
         let mut x = Dx::new(b, F, 4, 60);
         let o = x.origin();
-        let now = x.b.expr(Expr::Env(Env::Time), ValueType::F64, o.clone());
+        let now = x.b.expression(Expression::Environment(ValueEnvironment::Time), ValueType::F64, o.clone());
         let t = x.commit(0, now, None);
-        let stat = x.b.expr(Expr::Env(Env::Static), ValueType::Bool, o);
+        let stat = x.b.expression(Expression::Environment(ValueEnvironment::Static), ValueType::Bool, o);
         let s = x.commit(1, stat, None);
         Buck::reaction(b, body, vec![cross], vec![t, s], vec![], F, 4);
         body
@@ -182,7 +182,7 @@ fn an_at_event_is_a_pin_an_arming_reaction_and_a_replace_statement() {
     // ```
     let (ir, body) = Alone::design(|b| {
         let body = b.body(Buck::spec("Timer", F, 1));
-        let init = |v: f64| Some(piperine_ir::Constant::Real(piperine_ir::Real::new(v)));
+        let init = |v: f64| Some(piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(v)));
         b.carrier(body, Buck::carrier("t0", ValueType::F64, CarrierRole::Signal, init(10e-9), F, 2, 5)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("dt", ValueType::F64, CarrierRole::Signal, init(5e-9), F, 2, 30)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("fired", ValueType::Bool, CarrierRole::Out, None, F, 1, 14)).expect("a body this builder handed out");
@@ -198,7 +198,7 @@ fn an_at_event_is_a_pin_an_arming_reaction_and_a_replace_statement() {
         let dt = x.carrier(1, ValueType::F64);
         let dt_guard = x.carrier(1, ValueType::F64);
         let zero = x.real(0.0);
-        let positive = x.bin(piperine_ir::BinaryOp::Gt, dt_guard, zero, ValueType::Bool);
+        let positive = x.bin(piperine_ir::BinaryOp::GreaterThan, dt_guard, zero, ValueType::Bool);
         let guarded = b.event(body, Event { source: EventSource::At(dt), guard: Some(positive), origin: Buck::origin(F, 6, 8) }).expect("a body this builder handed out");
         let mut x = Dx::new(b, F, 6, 40);
         let no = x.boolean(false);
@@ -268,15 +268,15 @@ fn a_stream_is_a_record_pin_with_one_field_per_value() {
         b.carrier(body, Buck::carrier("go", ValueType::Bool, CarrierRole::In, None, F, 1, 14)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("x", ValueType::Bool, CarrierRole::Out, None, F, 1, 26)).expect("a body this builder handed out");
         let fields = vec![
-            StreamField { name: "code".into(), ty: ValueType::UInt(8) },
-            StreamField { name: "level".into(), ty: ValueType::F64 },
-            StreamField { name: "ok".into(), ty: ValueType::Bool },
+            StreamField { name: "code".into(), value_type: ValueType::UnsignedInteger(8) },
+            StreamField { name: "level".into(), value_type: ValueType::F64 },
+            StreamField { name: "ok".into(), value_type: ValueType::Bool },
         ];
         let trace = b.stream(body, Stream { name: "trace".into(), fields }).expect("a body this builder handed out");
         let changed = b.event(body, Event { source: EventSource::Changed(0), guard: None, origin: Buck::origin(F, 3, 8) }).expect("a body this builder handed out");
         let mut x = Dx::new(b, F, 4, 9);
-        let (code, level) = (x.int(7, ValueType::UInt(8)), x.real(1.5));
-        let first = x.b.stmt(Stmt::Emit {
+        let (code, level) = (x.integer(7, ValueType::UnsignedInteger(8)), x.real(1.5));
+        let first = x.b.statement(Statement::Emit {
             stream: trace,
             fields: vec![EmitField::Value { field: 0, value: code }, EmitField::Value { field: 1, value: level }],
         });
@@ -285,7 +285,7 @@ fn a_stream_is_a_record_pin_with_one_field_per_value() {
         let commit = x.commit(1, yes, None);
         x.at(6, 9);
         let ok = x.boolean(true);
-        let second = x.b.stmt(Stmt::Emit {
+        let second = x.b.statement(Statement::Emit {
             stream: trace,
             fields: vec![EmitField::Value { field: 2, value: ok }, EmitField::Text { name: "note".into(), text: "hi".into() }],
         });
@@ -381,8 +381,8 @@ fn a_previous_value_is_the_previous_part_of_the_pin() {
         }
         let mut x = Dx::new(b, F, 3, 25);
         let o = x.origin();
-        let prev = x.b.expr(Expr::Previous(0), ValueType::Bool, o);
-        let not_was_high = x.un(piperine_ir::UnaryOp::Not, prev, ValueType::Bool);
+        let prev = x.b.expression(Expression::Previous(0), ValueType::Bool, o);
+        let not_was_high = x.unary(piperine_ir::UnaryOp::Not, prev, ValueType::Bool);
         let clk = x.carrier(0, ValueType::Bool);
         let guard = x.bin(piperine_ir::BinaryOp::And, not_was_high, clk, ValueType::Bool);
         let rise = b.event(body, Event { source: EventSource::Changed(0), guard: Some(guard), origin: Buck::origin(F, 3, 8) }).expect("a body this builder handed out");
@@ -393,7 +393,7 @@ fn a_previous_value_is_the_previous_part_of_the_pin() {
         let changed = b.event(body, Event { source: EventSource::Changed(1), guard: None, origin: Buck::origin(F, 4, 8) }).expect("a body this builder handed out");
         let mut x = Dx::new(b, F, 4, 30);
         let o = x.origin();
-        let prev = x.b.expr(Expr::Previous(1), ValueType::Bool, o);
+        let prev = x.b.expression(Expression::Previous(1), ValueType::Bool, o);
         let commit = x.commit(2, prev, None);
         Buck::reaction(b, body, vec![changed], vec![commit], vec![], F, 4);
         body
@@ -436,14 +436,14 @@ fn freq_reads_the_ambient_and_analysis_reads_its_global_pin() {
         let mut x = Dx::new(b, F, 2, 20);
         let v = x.probe(Terminal::Node(0), Terminal::Node(1));
         let o = x.origin();
-        let dc = x.b.expr(Expr::Env(Env::Analysis(AnalysisKind::Dc)), ValueType::Bool, o.clone());
-        let ac = x.b.expr(Expr::Env(Env::Analysis(AnalysisKind::Ac)), ValueType::Bool, o.clone());
-        let freq = x.b.expr(Expr::Env(Env::Freq), ValueType::F64, o);
+        let dc = x.b.expression(Expression::Environment(ValueEnvironment::Analysis(ValueAnalysisKind::Dc)), ValueType::Bool, o.clone());
+        let ac = x.b.expression(Expression::Environment(ValueEnvironment::Analysis(ValueAnalysisKind::Ac)), ValueType::Bool, o.clone());
+        let freq = x.b.expression(Expression::Environment(ValueEnvironment::Frequency), ValueType::F64, o);
         let (one, zero) = (x.real(1.0), x.real(0.0));
         let inner = x.if_(ac, freq, zero, ValueType::F64);
         let level = x.if_(dc, one, inner, ValueType::F64);
         let value = x.bin(piperine_ir::BinaryOp::Mul, v, level, ValueType::F64);
-        let contribution = b.stmt(Stmt::Contribute {
+        let contribution = b.statement(Statement::Contribute {
             branch: 0,
             quantity: QuantityRole::Flow,
             addends: vec![Addend { operator: Operator::Direct, negated: false, value }],
@@ -479,7 +479,7 @@ fn freq_reads_the_ambient_and_analysis_reads_its_global_pin() {
     let terms = plan.functions().iter().find(|f| f.mode == Mode::Terms).expect("terms");
     assert_eq!(
         terms.reads,
-        [Source::Node(0), Source::Node(1), Source::Freq, Source::Analysis(AnalysisKind::Dc), Source::Analysis(AnalysisKind::Ac)]
+        [Source::Node(0), Source::Node(1), Source::Freq, Source::Analysis(ValueAnalysisKind::Dc), Source::Analysis(ValueAnalysisKind::Ac)]
     );
     assert_eq!(terms.slots, 2, "two tangent slots: p and n");
     assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
@@ -500,7 +500,7 @@ fn bound_step_is_a_cap_watch_and_cross_tolerances_are_pins() {
         let (one, base) = (x.real(1.0), x.real(1e-9));
         let sum = x.bin(piperine_ir::BinaryOp::Add, one, v, ValueType::F64);
         let step = x.bin(piperine_ir::BinaryOp::Mul, base, sum, ValueType::F64);
-        let cap = b.stmt(Stmt::BoundStep { site: 0, value: step, when: None });
+        let cap = b.statement(Statement::BoundStep { site: 0, value: step, when: None });
         let body = b.body(BodySpec {
             nodes,
             params: vec![Buck::param("tt", F, 1, Some(1e-12), None), Buck::param("et", F, 1, Some(1e-6), None)],
@@ -562,7 +562,7 @@ fn a_fired_read_names_the_event_pin() {
         let cross = b.event(body, Event { source: EventSource::Cross { e: v, ttol: None, etol: None }, guard: None, origin: Buck::origin(F, 3, 25) }).expect("a body this builder handed out");
         let changed = b.event(body, Event { source: EventSource::Changed(0), guard: None, origin: Buck::origin(F, 3, 8) }).expect("a body this builder handed out");
         let mut x = Dx::new(b, F, 3, 60);
-        let fired = x.b.expr(Expr::Fired(0), ValueType::Bool, x.origin());
+        let fired = x.b.expression(Expression::Fired(0), ValueType::Bool, x.origin());
         let commit = x.commit(1, fired, None);
         Buck::reaction(b, body, vec![cross, changed], vec![commit], vec![], F, 3);
         body

@@ -4,7 +4,7 @@
 //! `if` exists when its arm is taken: a read of one whose arm is not is `E0342`, and one that only some iterations of a
 //! `for` elaborate would make an array with gaps, refused by name.
 
-use piperine_ir::Constant;
+use piperine_ir::TypeConstant;
 
 use super::composite::CompositeKind;
 use super::{Bindings, ConstEval, ConstFault};
@@ -22,14 +22,14 @@ enum GenerationLevel {
 
 impl ConstEval<'_, '_> {
     /// The value of the module-body `let` `binding` (its value `value`) read at `expr` over `bindings`.
-    pub(super) fn generated_let(&mut self, expr: ExprId, binding: DeclId, value: ExprId, bindings: &Bindings) -> Result<Constant, ConstFault> {
+    pub(super) fn generated_let(&mut self, expr: ExprId, binding: DeclId, value: ExprId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let levels = self.generation_levels(binding);
         self.fold_level(expr, binding, value, &levels, bindings, false)
     }
 
     /// The value of `value` under the generations `levels`, outermost first; `inside_for` when a `for` around them is being
     /// iterated here (an arm it skips is then a gap, not an item that does not exist).
-    fn fold_level(&mut self, expr: ExprId, binding: DeclId, value: ExprId, levels: &[GenerationLevel], bindings: &Bindings, inside_for: bool) -> Result<Constant, ConstFault> {
+    fn fold_level(&mut self, expr: ExprId, binding: DeclId, value: ExprId, levels: &[GenerationLevel], bindings: &Bindings, inside_for: bool) -> Result<TypeConstant, ConstFault> {
         let Some((level, inner)) = levels.split_first() else { return self.fold(value, bindings) };
         match *level {
             // the reader is inside this `for`: its variable is the iteration's constant already
@@ -40,14 +40,14 @@ impl ConstEval<'_, '_> {
                 for at in first..last + i128::from(inclusive) {
                     let mut iteration = bindings.clone();
                     if let Some(variable) = variable {
-                        iteration.bind(variable, Constant::Int(at));
+                        iteration.bind(variable, TypeConstant::Integer(at));
                     }
                     parts.push(self.fold_level(expr, binding, value, inner, &iteration, true)?);
                 }
                 Ok(self.make(CompositeKind::Array, parts))
             }
             GenerationLevel::If { cond, then } => match self.fold(cond, bindings)? {
-                Constant::Bool(taken) if taken == then => self.fold_level(expr, binding, value, inner, bindings, inside_for),
+                TypeConstant::Bool(taken) if taken == then => self.fold_level(expr, binding, value, inner, bindings, inside_for),
                 _ if inside_for => Err(ConstFault::refused(expr, StructureForm::LetDeclaredInGenerationIfThatNot)),
                 _ => {
                     let name = self.design.decl_data(binding).name.as_ref().map_or_else(String::new, |n| n.text.clone());
@@ -60,7 +60,7 @@ impl ConstEval<'_, '_> {
     /// The integer a bound of a generation range folds to.
     fn integer_bound(&mut self, expr: ExprId, bound: ExprId, bindings: &Bindings) -> Result<i128, ConstFault> {
         match self.fold(bound, bindings)? {
-            Constant::Int(value) => Ok(value),
+            TypeConstant::Integer(value) => Ok(value),
             _ => Err(ConstFault::refused(expr, ConstantForm::GenerationRangeWhoseBoundIsNotInteger)),
         }
     }

@@ -15,7 +15,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use piperine_ir::{EmitField, Ir, ReservedField, ReservedStream, Stmt, Stream};
+use piperine_ir::{EmitField, Ir, ReservedField, ReservedStream, Statement, Stream};
 use piperine_plan::RecordLayout;
 use piperine_solver::protocol::{AnalysisKind, Observation, ObservationKind, Sink};
 
@@ -174,9 +174,9 @@ impl Streams {
             let f = stream.fields.get(field as usize).ok_or_else(|| refused(format!("no value field {field}")))?;
             let (offset, carrier) = &layout.fields[field as usize];
             let slice = &record[*offset as usize..(offset + carrier.size()) as usize];
-            let cell = match CellShape::of(&self.ir, &f.ty) {
+            let cell = match CellShape::of(&self.ir, &f.value_type) {
                 Some(shape) if !matches!(shape, CellShape::Scalar(_)) => shape.decode(slice)?,
-                _ => Cell::decode(&self.ir.carried(&f.ty), slice)?,
+                _ => Cell::decode(&self.ir.carried(&f.value_type), slice)?,
             };
             Ok((f.name.clone(), Field::of(cell)?))
         };
@@ -207,9 +207,9 @@ impl Streams {
             let f = stream.fields.get(field as usize).ok_or_else(|| refused(format!("no value field {field}")))?;
             let (offset, carrier) = &layout.fields[field as usize];
             let slice = &bytes[*offset as usize..(offset + carrier.size()) as usize];
-            let cell = match CellShape::of(&self.ir, &f.ty) {
+            let cell = match CellShape::of(&self.ir, &f.value_type) {
                 Some(shape) if !matches!(shape, CellShape::Scalar(_)) => shape.decode(slice)?,
-                _ => Cell::decode(&self.ir.carried(&f.ty), slice)?,
+                _ => Cell::decode(&self.ir.carried(&f.value_type), slice)?,
             };
             Ok((f.name.clone(), Field::of(cell)?))
         };
@@ -219,7 +219,7 @@ impl Streams {
                     refused(format!("statement {statement} of reaction {reaction} is no `emit` of `{}`", stream.name))
                 })?;
                 let id = inst.body().reaction_statements(reaction)[statement as usize];
-                let Stmt::Emit { fields, .. } = self.ir.stmt(id) else { return Err(refused("the site is no `emit`".into())) };
+                let Statement::Emit { fields, .. } = self.ir.statement(id) else { return Err(refused("the site is no `emit`".into())) };
                 fields
                     .iter()
                     .map(|f| match f {

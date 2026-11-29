@@ -10,7 +10,7 @@
 use super::DigitalLowering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{AggregateData, BodyId, BodyNode, Carrier, CarrierRole, ChildValue, Constant, Derivative, Drive, Event, Hoisted, Reach, Reaction, Stream, Terminal, ValueType};
+use piperine_ir::{AggregateData, BodyId, BodyNode, Carrier, CarrierRole, ChildValue, TypeConstant, Derivative, Drive, Event, Hoisted, Reach, DigitalReaction, Stream, Terminal, ValueType};
 
 use crate::elab::structure::body::NodePlan;
 use crate::elab::consts::Bindings;
@@ -47,7 +47,7 @@ pub(in crate::elab) struct Structure {
     /// of each the instance drives (`element_coverage.rs`).
     pub(in crate::elab) handed: Vec<(u32, Option<piperine_ir::CarrierWindow>)>,
     pub(in crate::elab) events: Vec<Event>,
-    pub(in crate::elab) reactions: Vec<Reaction>,
+    pub(in crate::elab) reactions: Vec<DigitalReaction>,
     pub(super) streams: Vec<Stream>,
     /// The derivative sites of the body, in the order their `Expr::Derivative` reads number them.
     pub(in crate::elab) derivatives: Vec<Derivative>,
@@ -103,7 +103,7 @@ pub(in crate::elab) struct Frame {
     pub(in crate::elab) empty_arrays: BTreeSet<DeclId>,
     /// The params of a hoisted module or of a reach frame's, bound to constants by the placement or their defaults
     /// (`reach/placement_params.rs`).
-    pub(in crate::elab) params: BTreeMap<DeclId, Constant>,
+    pub(in crate::elab) params: BTreeMap<DeclId, TypeConstant>,
     /// The params of a reach frame's module whose value does not fold (a value over a param of the reader that is not a key): the
     /// expression each is read as, where a `let` of the child reads it (`reach/placement_params.rs`).
     pub(in crate::elab) deferred_params: BTreeMap<DeclId, crate::elab::structure::reach::placement_params::DeferredParam>,
@@ -194,11 +194,11 @@ impl DigitalLowering<'_, '_, '_> {
     /// The initial value the `out` port `decl` of a hoisted frame gives the caller's carrier `held` it is bound to (§5.2.6: the
     /// `out` port, not the declaring module, gives it). A carrier that already starts somewhere keeps its value.
     fn give_initial_value(&mut self, frame: usize, decl: DeclId, held: u32) {
-        if self.state.digital.structure.carriers[held as usize].init.is_some() {
+        if self.state.digital.structure.carriers[held as usize].initial_value.is_some() {
             return;
         }
         if let Some(carrier) = self.lower_carrier(frame, decl) {
-            self.state.digital.structure.carriers[held as usize].init = carrier.init;
+            self.state.digital.structure.carriers[held as usize].initial_value = carrier.initial_value;
         }
     }
 
@@ -288,7 +288,7 @@ impl DigitalLowering<'_, '_, '_> {
             None => None,
         };
         let name = format!("{}{name}", self.state.structure.frames[frame].prefix);
-        Some(Carrier { name, ty, role, init, origin: self.state.locator.decl(decl), count: array.map(|shape| shape.count()) })
+        Some(Carrier { name, value_type: ty, role, initial_value: init, origin: self.state.locator.decl(decl), count: array.map(|shape| shape.count()) })
     }
 
     /// The carrier of the resolved port or signal `decl` of the nature `nature`: it reads the nature's `value` and is driven
@@ -312,7 +312,7 @@ impl DigitalLowering<'_, '_, '_> {
             None => None,
         };
         let name = format!("{}{}", self.state.structure.frames[frame].prefix, data.name.as_ref().map_or_else(String::new, |n| n.text.clone()));
-        Some(Carrier { name, ty, role: CarrierRole::Resolved { driven, port: matches!(data.kind, DeclKind::Port(_)) }, init, origin: self.state.locator.decl(decl), count: None })
+        Some(Carrier { name, value_type: ty, role: CarrierRole::Resolved { driven, port: matches!(data.kind, DeclKind::Port(_)) }, initial_value: init, origin: self.state.locator.decl(decl), count: None })
     }
 
     /// The `impl Resolve` the resolved carrier `decl` of `nature` is driven by, and whether a drive picked it: the one the
@@ -332,14 +332,14 @@ impl DigitalLowering<'_, '_, '_> {
     /// The initial value of a carrier, folded: a constant expression over literals, `const`s and the
     /// params of its frame (§5.2.3, §5.1.5): a param it reads is a key param of the body, so each
     /// variant folds its own value (`structural.rs`). `None` is a diagnostic.
-    pub(super) fn carrier_init(&mut self, expr: ExprId, frame: usize) -> Option<Constant> {
+    pub(super) fn carrier_init(&mut self, expr: ExprId, frame: usize) -> Option<TypeConstant> {
         let bindings = self.frame_bindings(frame);
         self.carrier_init_over(expr, &bindings)
     }
 
     /// The initial value `expr` of a carrier folded over `bindings`: the params of its frame, and the loop variables of the
     /// iteration of a carrier declared in generation. `None` is a diagnostic.
-    pub(super) fn carrier_init_over(&mut self, expr: ExprId, bindings: &Bindings) -> Option<Constant> {
+    pub(super) fn carrier_init_over(&mut self, expr: ExprId, bindings: &Bindings) -> Option<TypeConstant> {
         let bindings = bindings.clone();
         // a composite folds to a constant of the IR's arena (`consts/imported.rs`)
         let folded = if self.typed(expr).is_some_and(|ty| ty.is_composite()) { self.values().composite_constant(expr, &bindings) } else { self.state.consts.value(expr, &bindings) };
@@ -355,7 +355,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// What carrier `decl` of value type `stored` holds at `(0, 0)` when no initial value is written:
     /// the `Default::default()` of its type (§3.3.4), when it has one. A type without `Default` (a
     /// `bool`, a number, a `str`) has none here: the checker asks for the written value.
-    fn default_initial_value(&mut self, decl: DeclId, stored: &ValueType) -> Option<Constant> {
+    fn default_initial_value(&mut self, decl: DeclId, stored: &ValueType) -> Option<TypeConstant> {
         let Some(Ty::Carrier { value, .. }) = self.state.consts.typed_carrier(decl) else { return None };
         self.default_constant(&value, stored)
     }
@@ -363,7 +363,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// The constant `Default::default()` of the type `ty`, held as `stored`: `None` (the zero bytes)
     /// for an `Option`, the defaults of the parts of a tuple, an array or a struct that derives
     /// `Default` (H.8 rule 4). `None` for a type that has no default.
-    pub(in crate::elab) fn default_constant(&mut self, ty: &Ty, stored: &ValueType) -> Option<Constant> {
+    pub(in crate::elab) fn default_constant(&mut self, ty: &Ty, stored: &ValueType) -> Option<TypeConstant> {
         let (variant, parts) = match (ty, stored) {
             (Ty::Option(_), ValueType::Option(_)) => (None, Vec::new()),
             (Ty::Tuple(items), ValueType::Tuple(held)) => (None, items.iter().zip(held).map(|(item, held)| self.default_constant(item, held)).collect::<Option<Vec<_>>>()?),
@@ -380,12 +380,12 @@ impl DigitalLowering<'_, '_, '_> {
             }
             _ => return None,
         };
-        Some(Constant::Aggregate(self.state.builder.aggregate(AggregateData { ty: stored.clone(), variant, parts })))
+        Some(TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: stored.clone(), variant, parts })))
     }
 
     /// The constant a hand-written `impl Default` gives the struct `nominal`, held as `stored`: the tail of its `default`,
     /// folded for the arguments of the `impl` (`N` of a `Logic<N>`). `None` when the body is no tail expression that folds.
-    fn written_default(&mut self, ty: &Ty, nominal: &Nominal, stored: &ValueType) -> Option<Constant> {
+    fn written_default(&mut self, ty: &Ty, nominal: &Nominal, stored: &ValueType) -> Option<TypeConstant> {
         let function = *self.state.impls.library_functions(crate::pom::LanguageItem::DefaultFunction, ty).first()?;
         let DeclKind::Fn(data) = &self.state.design.decl_data(function).kind else { return None };
         let body = data.body.clone()?;

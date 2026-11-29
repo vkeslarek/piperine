@@ -7,7 +7,7 @@
 use super::StructureLowering;
 use std::collections::BTreeSet;
 
-use piperine_ir::{Child, ChildValue, Constant, NodeRole, Terminal, ValueType};
+use piperine_ir::{Child, ChildValue, TypeConstant, NodeRole, Terminal, ValueType};
 
 use super::bundles::PortBindings;
 use crate::elab::consts::{Bindings, ConstFault};
@@ -35,7 +35,7 @@ pub(in crate::elab) struct ChildPlan {
     pub(in crate::elab) carriers: Vec<Option<u32>>,
     /// The param values written, as (index in the child's params, the value when it folds alone,
     /// the value's expression): one that reads the parent's params is evaluated per instance.
-    pub(in crate::elab) given: Vec<(u32, Option<Constant>, ExprId)>,
+    pub(in crate::elab) given: Vec<(u32, Option<TypeConstant>, ExprId)>,
     /// The call expression of the placement.
     pub(in crate::elab) call: ExprId,
     /// The loop variables of the generation the placement is written in, each the iteration's constant: what a value of `given`
@@ -104,7 +104,7 @@ impl StructureLowering<'_, '_, '_> {
                     }
                 };
                 for (variable, value) in &iteration.values {
-                    scope.values.unrolled.bind(*variable, Constant::Int(*value));
+                    scope.values.unrolled.bind(*variable, TypeConstant::Integer(*value));
                 }
                 scope.digital.ordinals = iteration.ordinals.clone();
                 let lowered = self.lower_child(scope, call, child_module, ordinal, out.len() as u32);
@@ -159,7 +159,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The value key param `key` of `module` takes at a placement: `written`, else the default, folded over the key params
     /// before it (`earlier`) when it reads them (§8.1.16). `None` after `E0319` for a key param with neither, or after the
     /// diagnostic of a default that does not fold.
-    fn key_value(&mut self, (module, instance): (DeclId, Option<&Instance>), key: DeclId, written: Option<Constant>, earlier: &Bindings, (file, span): (FileId, crate::msl::Span)) -> Option<Constant> {
+    fn key_value(&mut self, (module, instance): (DeclId, Option<&Instance>), key: DeclId, written: Option<TypeConstant>, earlier: &Bindings, (file, span): (FileId, crate::msl::Span)) -> Option<TypeConstant> {
         // an instance of a generic module has the plans of its own arguments (`generic_bodies.rs`)
         if let Some(instance) = instance {
             self.plan_instance_params(module, instance);
@@ -236,7 +236,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// What a placement through a template gives its module: the constant of each param the block
     /// binds, as `lower_child` keeps them, and the values of the module's key params.
-    fn template_values(&mut self, template: &TemplateValue, instance: Option<&Instance>, file: FileId, span: crate::msl::Span) -> Option<(Vec<(u32, Option<Constant>, ExprId)>, Bindings)> {
+    fn template_values(&mut self, template: &TemplateValue, instance: Option<&Instance>, file: FileId, span: crate::msl::Span) -> Option<(Vec<(u32, Option<TypeConstant>, ExprId)>, Bindings)> {
         let params: Vec<DeclId> = self.state.design.decl_data(template.module).children.iter().copied().filter(|c| matches!(self.state.design.decl_data(*c).kind, DeclKind::Param(_))).collect();
         let constants = match self.template_constants(template) {
             Ok(constants) => constants,
@@ -245,7 +245,7 @@ impl StructureLowering<'_, '_, '_> {
                 return None;
             }
         };
-        let given: Vec<(u32, Option<Constant>, ExprId)> = constants.iter().filter_map(|(param, value, expr)| Some((params.iter().position(|p| p == param)? as u32, Some(*value), *expr))).collect();
+        let given: Vec<(u32, Option<TypeConstant>, ExprId)> = constants.iter().filter_map(|(param, value, expr)| Some((params.iter().position(|p| p == param)? as u32, Some(*value), *expr))).collect();
         let mut keys = Bindings::new();
         for key in self.state.structure.keys.of(template.module).to_vec() {
             let written = constants.iter().find(|(param, _, _)| *param == key).map(|(_, value, _)| *value);
@@ -350,7 +350,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The given parameters and the key values of the child at `index`: from its template value when it is placed through one, from
     /// its fields otherwise. `ports_bound` is the verdict of the port bindings, checked once the given parameters are lowered.
     /// `None` after a diagnostic.
-    fn child_given_and_keys(&mut self, scope: &Scope, (module, instance): (DeclId, Option<&Instance>), (through, fields, ports_bound): (Option<TemplateValue>, &[FieldInit], bool), index: u32, (file, span): (FileId, crate::msl::Span)) -> Option<(Vec<(u32, Option<Constant>, ExprId)>, Bindings)> {
+    fn child_given_and_keys(&mut self, scope: &Scope, (module, instance): (DeclId, Option<&Instance>), (through, fields, ports_bound): (Option<TemplateValue>, &[FieldInit], bool), index: u32, (file, span): (FileId, crate::msl::Span)) -> Option<(Vec<(u32, Option<TypeConstant>, ExprId)>, Bindings)> {
         let mut ok = ports_bound;
         let templated = match &through {
             Some(template) => match self.template_values(template, instance, file, span) {
@@ -444,7 +444,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The param values the placement `child` writes, each folded when it reads no param of the
     /// parent; one that does is lowered over the parent's params and kept beside the child as a
     /// `ChildValue::Expr`. `None` after a diagnostic.
-    fn lower_given(&mut self, scope: &Scope, file: FileId, module: DeclId, child: u32, fields: &[FieldInit]) -> Option<Vec<(u32, Option<Constant>, ExprId)>> {
+    fn lower_given(&mut self, scope: &Scope, file: FileId, module: DeclId, child: u32, fields: &[FieldInit]) -> Option<Vec<(u32, Option<TypeConstant>, ExprId)>> {
         let params: Vec<DeclId> = self.state.design.decl_data(module).children.iter().copied().filter(|c| matches!(self.state.design.decl_data(*c).kind, DeclKind::Param(_))).collect();
         let mut seen = BTreeSet::new();
         let mut out = Vec::new();
@@ -473,7 +473,7 @@ impl StructureLowering<'_, '_, '_> {
                     let mut sub = Scope::sub_scope(scope);
                     match self.lower_param_expression(&mut sub, field.value) {
                         Some(value) if sub.values.locals.is_empty() => {
-                            self.state.digital.structure.child_params.push((child, index as u32, ChildValue::Expr(value)));
+                            self.state.digital.structure.child_params.push((child, index as u32, ChildValue::Expression(value)));
                             out.push((index as u32, None, field.value));
                         }
                         Some(_) => {
@@ -494,7 +494,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The value `expr` gives a param of the child when it reads the parent's params (§3.2.3): the expression itself, and for an
     /// `Option` param a value of `T`, or `Some(value)` written out, as `Some` of it (`OptionPack`). `None` after a diagnostic.
-    fn lower_param_expression(&mut self, scope: &mut Scope, expr: ExprId) -> Option<piperine_ir::ExprId> {
+    fn lower_param_expression(&mut self, scope: &mut Scope, expr: ExprId) -> Option<piperine_ir::ExpressionId> {
         let payload = if self.state.types.implicit_some(expr) {
             Some(expr)
         } else if self.values().is_some_call(expr) {
@@ -510,13 +510,13 @@ impl StructureLowering<'_, '_, '_> {
             let pair = self.values().lower_option(scope, expr)?;
             let origin = self.expr_origin(expr);
             let held = self.type_of(pair.val);
-            return Some(self.emit(piperine_ir::Expr::OptionPack { is: pair.is, value: pair.val }, ValueType::Option(Box::new(held)), origin));
+            return Some(self.emit(piperine_ir::Expression::OptionPack { is: pair.is, value: pair.val }, ValueType::Option(Box::new(held)), origin));
         }
         let Some(payload) = payload else { return self.values().lower_expr(scope, expr) };
         let value = self.values().lower_expr(scope, payload)?;
         let origin = self.expr_origin(expr);
-        let is = self.emit(piperine_ir::Expr::Bool(true), ValueType::Bool, origin.clone());
+        let is = self.emit(piperine_ir::Expression::Bool(true), ValueType::Bool, origin.clone());
         let held = self.type_of(value);
-        Some(self.emit(piperine_ir::Expr::OptionPack { is, value }, ValueType::Option(Box::new(held)), origin))
+        Some(self.emit(piperine_ir::Expression::OptionPack { is, value }, ValueType::Option(Box::new(held)), origin))
     }
 }

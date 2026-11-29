@@ -4,7 +4,7 @@
 //! projections). The values a statement holds print through the owner's `ExpressionPrinter`; a
 //! trace, an `emit` and a commit through its `RecordPrinter`.
 
-use piperine_ir::{Addend, BinaryOp, Expr, ExprId, Local, Place, Projection, QuantityRole, Stmt, StmtId, TypeKind, ValueType};
+use piperine_ir::{Addend, BinaryOp, Expression, ExpressionId, Local, Place, Projection, QuantityRole, Statement, StatementId, ModelTypeKind, ValueType};
 
 use crate::Error;
 use crate::print::expression::{Piece, Prec};
@@ -31,7 +31,7 @@ impl StatementPrinter {
     /// The printer of the statements of an owner whose locals are `locals`, where a contribution has no lowering.
     pub(crate) fn of_locals(locals: &[Local]) -> StatementPrinter {
         StatementPrinter {
-            local_types: locals.iter().map(|l| l.ty.clone()).collect(),
+            local_types: locals.iter().map(|l| l.value_type.clone()).collect(),
             mutable: locals.iter().map(|l| l.mutable).collect(),
             synthesized: locals.iter().map(Self::is_synthesized).collect(),
             sums: None,
@@ -50,29 +50,29 @@ impl StatementPrinter {
 
     /// Statement `s` of the owner `expressions` prints: `let name = init;`, `expr;`, a
     /// contribution, an assignment, or a record write.
-    pub fn statement(&self, expressions: &ExpressionPrinter<'_>, s: StmtId) -> Result<String, Error> {
+    pub fn statement(&self, expressions: &ExpressionPrinter<'_>, s: StatementId) -> Result<String, Error> {
         let ir = expressions.ir;
-        match ir.stmt(s) {
-            Stmt::Let { local, init } => self.let_statement(expressions, *local, *init),
-            Stmt::Expr(e) => Self::expression_statement(expressions, *e),
-            Stmt::Contribute { branch, quantity, addends } => match &self.sums {
+        match ir.statement(s) {
+            Statement::Let { local, initial_value: init } => self.let_statement(expressions, *local, *init),
+            Statement::Expression(e) => Self::expression_statement(expressions, *e),
+            Statement::Contribute { branch, quantity, addends } => match &self.sums {
                 Some(sums) => Self::contribution(expressions, sums, *branch, *quantity, addends),
                 None => Err(Error::Unsupported {
                     form: "contribution".into(),
                     path: format!("{} s{}", expressions.path, s.index()),
-                    origin: addends.first().map_or_else(|| expressions.origin.clone(), |a| ir.expr_origin(a.value).clone()),
+                    origin: addends.first().map_or_else(|| expressions.origin.clone(), |a| ir.expression_origin(a.value).clone()),
                 }),
             },
-            Stmt::Assign { place, op, value } => self.assign(expressions, place, *op, *value),
-            Stmt::BoundStep { value, .. } => Err(expressions.unsupported(*value, "`bound_step` outside the top level of the `analog` block")),
-            Stmt::Trace { site, fields } => expressions.records().trace(expressions, s, *site, fields),
-            Stmt::Emit { stream, fields } => expressions.records().emit(expressions, s, *stream, fields),
-            Stmt::Commit { carrier, value, after, target } => expressions.records().commit(expressions, s, *carrier, *value, *after, target.as_ref()),
+            Statement::Assign { place, op, value } => self.assign(expressions, place, *op, *value),
+            Statement::BoundStep { value, .. } => Err(expressions.unsupported(*value, "`bound_step` outside the top level of the `analog` block")),
+            Statement::Trace { site, fields } => expressions.records().trace(expressions, s, *site, fields),
+            Statement::Emit { stream, fields } => expressions.records().emit(expressions, s, *stream, fields),
+            Statement::Commit { carrier, value, after, target } => expressions.records().commit(expressions, s, *carrier, *value, *after, target.as_ref()),
         }
     }
 
     /// `let name = init;`: `let mut` for a local declared so, an annotation for a function value.
-    fn let_statement(&self, expressions: &ExpressionPrinter<'_>, local: u32, init: ExprId) -> Result<String, Error> {
+    fn let_statement(&self, expressions: &ExpressionPrinter<'_>, local: u32, init: ExpressionId) -> Result<String, Error> {
         let Some(name) = expressions.local(local) else {
             return Err(expressions.unsupported(init, "a let of a local out of range"));
         };
@@ -95,10 +95,10 @@ impl StatementPrinter {
     }
 
     /// `e` as a statement: an `if` closes with its brace; anything else takes a `;`.
-    fn expression_statement(expressions: &ExpressionPrinter<'_>, e: ExprId) -> Result<String, Error> {
+    fn expression_statement(expressions: &ExpressionPrinter<'_>, e: ExpressionId) -> Result<String, Error> {
         let piece: Piece = expressions.piece(e)?;
         let ir = expressions.ir;
-        let block = matches!(ir.expr(e), Expr::If { .. }) && *ir.expr_type(e) == ValueType::Unit && piece.prec == Prec::Low;
+        let block = matches!(ir.expression(e), Expression::If { .. }) && *ir.expression_type(e) == ValueType::Unit && piece.prec == Prec::Low;
         Ok(if block { piece.text } else { format!("{};", piece.text) })
     }
 
@@ -108,7 +108,7 @@ impl StatementPrinter {
     fn contribution(expressions: &ExpressionPrinter<'_>, sums: &ContributionSums, branch: u32, quantity: QuantityRole, addends: &[Addend]) -> Result<String, Error> {
         let mut lines = Vec::with_capacity(addends.len() + 2);
         if let Some(first) = addends.first() {
-            lines.push(sums.comment(branch, quantity, expressions.ir.expr_origin(first.value)));
+            lines.push(sums.comment(branch, quantity, expressions.ir.expression_origin(first.value)));
         }
         for addend in addends {
             let sum = sums.sum(branch, quantity, addend.operator);
@@ -121,7 +121,7 @@ impl StatementPrinter {
 
     /// `place = value;`, or `place = place op value;` for `place op= value;`: the `rt` integers,
     /// `Real` has the operators but no `op=` forms (§1.5.12).
-    fn assign(&self, expressions: &ExpressionPrinter<'_>, place: &Place, op: Option<BinaryOp>, value: ExprId) -> Result<String, Error> {
+    fn assign(&self, expressions: &ExpressionPrinter<'_>, place: &Place, op: Option<BinaryOp>, value: ExpressionId) -> Result<String, Error> {
         if !place.path.is_empty() {
             return self.assign_through(expressions, place, op, value);
         }
@@ -132,7 +132,7 @@ impl StatementPrinter {
     }
 
     /// `target = value;` or `target = target op value;`, `target` a Rust place of type `ty`.
-    fn assign_to(expressions: &ExpressionPrinter<'_>, name: &str, ty: &ValueType, op: Option<BinaryOp>, value: ExprId) -> Result<String, Error> {
+    fn assign_to(expressions: &ExpressionPrinter<'_>, name: &str, ty: &ValueType, op: Option<BinaryOp>, value: ExpressionId) -> Result<String, Error> {
         let Some(op) = op else {
             // a temporary an inlined `Option` call assigns may never be read (`f().is_some()`): an
             // attribute on an assignment is unstable, on a block statement it is not
@@ -155,7 +155,7 @@ impl StatementPrinter {
 
     /// `place = value;` or `place op= value;` where the place has projections: Rust's place
     /// expression, each index checked.
-    fn assign_through(&self, expressions: &ExpressionPrinter<'_>, place: &Place, op: Option<BinaryOp>, value: ExprId) -> Result<String, Error> {
+    fn assign_through(&self, expressions: &ExpressionPrinter<'_>, place: &Place, op: Option<BinaryOp>, value: ExpressionId) -> Result<String, Error> {
         let (Some(name), Some(local_ty)) = (expressions.local(place.local), self.local_types.get(place.local as usize)) else {
             return Err(expressions.unsupported(value, "an assignment to a local out of range"));
         };
@@ -184,8 +184,8 @@ impl StatementPrinter {
         match ty {
             ValueType::Tuple(parts) => parts.get(index as usize).cloned(),
             ValueType::Struct(id) => match &expressions.ir.type_data(*id).kind {
-                TypeKind::Struct { fields, .. } => fields.get(index as usize).map(|(_, ty)| ty.clone()),
-                TypeKind::Enum { .. } => None,
+                ModelTypeKind::Struct { fields, .. } => fields.get(index as usize).map(|(_, ty)| ty.clone()),
+                ModelTypeKind::Enum { .. } => None,
             },
             _ => None,
         }

@@ -86,7 +86,7 @@ use std::sync::{Arc, OnceLock};
 use piperine_abi::caller::Handle;
 use piperine_abi::device::{Device, Eval, Fault, Flow, React, Values};
 use piperine_abi::layout::{BIT, BYTE};
-use piperine_abi::raw::{Cell, Module, Shape, Statement, WHOLE, cell, part, role};
+use piperine_abi::raw::{Cell, Module, Shape, ShapeStatement, WHOLE, cell, part, role};
 use piperine_abi::shape::{FunctionSpec, PinSpec, ReactionSpec, ShapeBuf, ShapeRef};
 use piperine_abi::thunk::module;
 use piperine_digital_solver::engine::{Digital, Horizon, Mode};
@@ -101,8 +101,8 @@ struct Kit;
 
 impl Kit {
     /// A statement of one byte on pin `pin`.
-    fn statement(pin: u32) -> Statement {
-        Statement { pin, offset: 0, len: 1, flags: 0, min_after: 0.0 }
+    fn statement(pin: u32) -> ShapeStatement {
+        ShapeStatement { pin, offset: 0, len: 1, flags: 0, min_after: 0.0 }
     }
 
     /// An instance of `D` named `path` whose pins are bound as `pins`.

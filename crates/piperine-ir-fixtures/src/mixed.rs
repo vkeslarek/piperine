@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use piperine_ir::{
-    BodyId, BodySpec, Constant, InstanceId, InstanceSpec, Ir, IrBuilder, NetId, NetSpec, NodeRef, NodeSpec, Origin, Real, ValueType,
+    BodyId, BodySpec, TypeConstant, InstanceId, InstanceSpec, Ir, IrBuilder, IrNetId, BuildNetSpec, NodeRef, NodeSpec, IrOrigin, IrReal, ValueType,
 };
 
 /// The top instance and its nets, while bodies are placed under it.
@@ -11,14 +11,14 @@ pub struct TopDesign {
     /// The builder every body and instance of the design is made through.
     pub b: IrBuilder,
     top: InstanceId,
-    nets: BTreeMap<String, NetId>,
+    nets: BTreeMap<String, IrNetId>,
     nodes: BTreeMap<String, NodeRef>,
 }
 
 impl TopDesign {
     /// The origin every placed item carries: line 1 of `top.msl`.
-    fn at() -> Origin {
-        Origin { file: "top.msl".to_string(), line: 1, col: 1 }
+    fn at() -> IrOrigin {
+        IrOrigin { file: "top.msl".to_string(), line: 1, column: 1 }
     }
 
     /// An empty design under its `Top` instance.
@@ -31,7 +31,7 @@ impl TopDesign {
             nodes: vec![],
             branches: vec![],
             limits: vec![],
-            stims: vec![],
+            stimuli: vec![],
             locals: vec![],
             analog: None,
             children: vec![],
@@ -48,10 +48,10 @@ impl TopDesign {
         TopDesign { b, top, nets: BTreeMap::new(), nodes: BTreeMap::new() }
     }
 
-    fn net(&mut self, name: &str, ty: ValueType) -> NetId {
+    fn net(&mut self, name: &str, ty: ValueType) -> IrNetId {
         let (top, b) = (self.top, &mut self.b);
         *self.nets.entry(name.to_string()).or_insert_with(|| {
-            b.net(NetSpec { path: format!("Top.{name}"), ty, declared_by: top, init: None, origin: Self::at() })
+            b.net(BuildNetSpec { path: format!("Top.{name}"), value_type: ty, declared_by: top, initial_value: None, origin: Self::at() })
         })
     }
 
@@ -65,18 +65,18 @@ impl TopDesign {
             .entry(name.to_string())
             .or_insert_with(|| {
                 let nature = crate::digital::Buck::electrical(b);
-                NodeRef::Node(b.node(NodeSpec { path: format!("Top.{name}"), nature, declared_by: top, init: None, origin: Self::at() }))
+                NodeRef::Node(b.node(NodeSpec { path: format!("Top.{name}"), nature, declared_by: top, initial_value: None, origin: Self::at() }))
             })
             .clone()
     }
 
     /// Places an analog body: `nodes` are its ports, in order, `params` its `f64` params.
     pub fn place_analog(&mut self, name: &str, body: BodyId, nodes: &[&str], params: &[f64]) {
-        self.place_with(name, body, nodes, params.iter().map(|v| Constant::Real(Real::new(*v))).collect(), &[]);
+        self.place_with(name, body, nodes, params.iter().map(|v| TypeConstant::Real(IrReal::new(*v))).collect(), &[]);
     }
 
     /// Places `body` as `Top.<name>` on `nodes` and `nets`, as `place` does.
-    pub fn place_with(&mut self, name: &str, body: BodyId, nodes: &[&str], params: Vec<Constant>, nets: &[(&str, ValueType)]) {
+    pub fn place_with(&mut self, name: &str, body: BodyId, nodes: &[&str], params: Vec<TypeConstant>, nets: &[(&str, ValueType)]) {
         let refs: Vec<NodeRef> = nodes.iter().map(|n| self.node(n)).collect();
         let top = self.top;
         let instance = self.b.instance(InstanceSpec {
@@ -88,7 +88,7 @@ impl TopDesign {
             params,
             origin: Self::at(),
         });
-        let ids: Vec<NetId> = nets.iter().map(|(n, ty)| self.net(n, ty.clone())).collect();
+        let ids: Vec<IrNetId> = nets.iter().map(|(n, ty)| self.net(n, ty.clone())).collect();
         if !ids.is_empty() {
             self.b.bind_nets(instance, ids).unwrap();
         }
@@ -96,13 +96,13 @@ impl TopDesign {
 
     /// Places `body` as `Top.<name>`; `nets` is the design net of each carrier, in the body's
     /// order, by name under `Top` and with the carrier's type.
-    pub fn place(&mut self, name: &str, body: BodyId, params: Vec<Constant>, nets: &[(&str, ValueType)]) {
+    pub fn place(&mut self, name: &str, body: BodyId, params: Vec<TypeConstant>, nets: &[(&str, ValueType)]) {
         self.place_with(name, body, &[], params, nets);
     }
 
     /// The `module Hold(out q: <ty> = <init>)` body: a carrier that only holds its initial value, the constant
     /// input of a body under test.
-    pub fn hold(&mut self, name: &str, ty: ValueType, init: Constant) -> BodyId {
+    pub fn hold(&mut self, name: &str, ty: ValueType, init: TypeConstant) -> BodyId {
         let body = self.b.body(crate::digital::Buck::spec(name, "top.msl", 1));
         self.b.carrier(body, crate::digital::Buck::carrier("q", ty, piperine_ir::CarrierRole::Out, Some(init), "top.msl", 1, 20)).expect("a body this builder handed out");
         body

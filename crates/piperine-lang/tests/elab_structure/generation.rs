@@ -191,9 +191,9 @@ fn a_carrier_declared_in_a_generation_for_is_an_array_of_one_element_per_iterati
     let ir = GenerationSources::ir(src);
     let carrier = TopBody::carrier(&ir, "s");
     assert_eq!(carrier.count, Some(3), "one carrier per iteration");
-    let Some(piperine_ir::Constant::Aggregate(init)) = carrier.init else { panic!("an array initial value: {:?}", carrier.init) };
+    let Some(piperine_ir::TypeConstant::Aggregate(init)) = carrier.initial_value else { panic!("an array initial value: {:?}", carrier.initial_value) };
     let parts: Vec<String> = ir.aggregate(init).parts.iter().map(|p| format!("{p:?}")).collect();
-    assert_eq!(parts, ["Int(1)", "Int(2)", "Int(3)"], "element k starts at k + 1");
+    assert_eq!(parts, ["Integer(1)", "Integer(2)", "Integer(3)"], "element k starts at k + 1");
     let defined = "module Top(in clk: Bit) {\n  for i in 0..2 { for j in 0..2 { signal s: Bit; s = clk; } }\n}\n";
     let ir = GenerationSources::ir(defined);
     assert_eq!(TopBody::carrier(&ir, "s").count, Some(4), "nested loops nest the array: 2 x 2 elements");

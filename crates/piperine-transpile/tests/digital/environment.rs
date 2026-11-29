@@ -7,7 +7,7 @@
 //! `gmin` and `SOURCE_SCALE` holds 1.0 at every instant), never read back from the model.
 #![cfg(unix)]
 
-use piperine_ir::{BodyId, CarrierRole, Drive, Env, Event, EventSource, Expr, IrBuilder, ValueType};
+use piperine_ir::{BodyId, CarrierRole, Drive, ValueEnvironment, Event, EventSource, Expression, IrBuilder, ValueType};
 use piperine_solver::prelude::Context;
 
 use crate::pin_bytes::PinBytes;
@@ -41,15 +41,15 @@ impl AmbientBody {
             let (ty, role) = if i == 0 { (ValueType::Bool, CarrierRole::In) } else { (ValueType::F64, CarrierRole::Out) };
             b.carrier(body, Buck::carrier(name, ty, role, None, A, 1, 20 + 10 * i as u32)).expect("a body this builder handed out");
         }
-        for (carrier, env, col) in [(4, Env::Temperature, 5), (5, Env::Gmin, 25), (6, Env::SourceScale, 40)] {
-            let value = b.expr(Expr::Env(env), ValueType::F64, Buck::origin(A, 3, col));
+        for (carrier, env, col) in [(4, ValueEnvironment::Temperature, 5), (5, ValueEnvironment::Gmin, 25), (6, ValueEnvironment::SourceScale, 40)] {
+            let value = b.expression(Expression::Environment(env), ValueType::F64, Buck::origin(A, 3, col));
             b.drive(body, Drive { carrier, value, after: None, origin: Buck::origin(A, 3, col), element: None, path: vec![] }).expect("a body this builder handed out");
         }
         let changed = b.event(body, Event { source: EventSource::Changed(0), guard: None, origin: Buck::origin(A, 4, 8) }).expect("a body this builder handed out");
         let mut commits = Vec::new();
-        for (carrier, env, col) in [(1, Env::Temperature, 29), (2, Env::Gmin, 50), (3, Env::SourceScale, 64)] {
-            let value = b.expr(Expr::Env(env), ValueType::F64, Buck::origin(A, 4, col));
-            commits.push(b.stmt(piperine_ir::Stmt::Commit { carrier, value, after: None, target: None }));
+        for (carrier, env, col) in [(1, ValueEnvironment::Temperature, 29), (2, ValueEnvironment::Gmin, 50), (3, ValueEnvironment::SourceScale, 64)] {
+            let value = b.expression(Expression::Environment(env), ValueType::F64, Buck::origin(A, 4, col));
+            commits.push(b.statement(piperine_ir::Statement::Commit { carrier, value, after: None, target: None }));
         }
         Buck::reaction(b, body, vec![changed], commits, vec![], A, 4);
         body
@@ -60,7 +60,7 @@ impl AmbientBody {
 fn a_compiled_reaction_and_drive_read_the_hosts_temperature_gmin_and_source_scale() {
     let mut w = TopDesign::new();
     let osc = Buck::osc(&mut w.b);
-    w.place("osc", osc, vec![piperine_ir::Constant::Real(piperine_ir::Real::new(200e6))], &[("clk", ValueType::Bool)]);
+    w.place("osc", osc, vec![piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(200e6))], &[("clk", ValueType::Bool)]);
     let body = AmbientBody::ambient(&mut w.b);
     let nets: Vec<(&str, ValueType)> = ["clk", "t", "g", "s", "dt", "dg", "ds"]
         .into_iter()

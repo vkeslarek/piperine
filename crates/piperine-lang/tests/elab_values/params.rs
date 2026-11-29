@@ -3,7 +3,7 @@
 //! the bound values, defaults and `where` conditions of placements join in T3 to T5.
 
 
-use piperine_ir::{Constant, Expr, Real, ValueType};
+use piperine_ir::{TypeConstant, Expression, IrReal, ValueType};
 use piperine_lang::elab::{Bindings, ConstEval, ConstFault};
 use piperine_lang::pom::{Design, ExprId, Reflect};
 use piperine_lang::types::Types;
@@ -47,8 +47,8 @@ impl Case {
 struct ExpectedConstants;
 
 impl ExpectedConstants {
-    fn real(value: f64) -> Constant {
-        Constant::Real(Real::new(value))
+    fn real(value: f64) -> TypeConstant {
+        TypeConstant::Real(IrReal::new(value))
     }
 }
 
@@ -76,7 +76,7 @@ fn functions_methods_and_logic_fold() {
     let types = Types::check(&case.design, "Top").expect("the source is in the subset");
     let mut eval = ConstEval::new(&case.design, &types);
     assert_eq!(eval.value(case.default_of("r"), &Bindings::new()), Ok(ExpectedConstants::real(9.0 + 2.0_f64.sqrt())));
-    assert_eq!(eval.value(case.default_of("s"), &Bindings::new()), Ok(Constant::Bool(true)));
+    assert_eq!(eval.value(case.default_of("s"), &Bindings::new()), Ok(TypeConstant::Bool(true)));
 }
 
 #[test]
@@ -130,7 +130,7 @@ fn a_where_is_recorded_over_the_body_params() {
     // The condition reads the body's own params, not numbers: a host `set` of `r` reaches it.
     let body = ir.bodies().next().expect("one body");
     let check = body.params()[0].check.expect("a recorded condition");
-    assert!(matches!(ir.expr(check), piperine_ir::Expr::Binary { lhs, .. } if matches!(ir.expr(*lhs), piperine_ir::Expr::Param(0))));
+    assert!(matches!(ir.expression(check), piperine_ir::Expression::Binary { lhs, .. } if matches!(ir.expression(*lhs), piperine_ir::Expression::Param(0))));
 }
 
 const LEAF: &str = "module Leaf(p: Electrical) { a: f64 = 3.0; b: f64 = 4.0; }\n";
@@ -202,9 +202,9 @@ fn a_param_read_is_never_folded() {
     assert!(text.contains("let y = (2.0 * 4.0)"), "a const read is its value: {text}");
     let body = ir.bodies().next().expect("one body");
     let first = body.analog().expect("an analog block")[0];
-    let piperine_ir::Stmt::Let { init, .. } = ir.stmt(first) else { panic!("a `let`") };
-    let piperine_ir::Expr::Binary { lhs, .. } = ir.expr(*init) else { panic!("a product") };
-    assert_eq!(ir.expr(*lhs), &piperine_ir::Expr::Param(0));
+    let piperine_ir::Statement::Let { initial_value: init, .. } = ir.statement(first) else { panic!("a `let`") };
+    let piperine_ir::Expression::Binary { lhs, .. } = ir.expression(*init) else { panic!("a product") };
+    assert_eq!(ir.expression(*lhs), &piperine_ir::Expression::Param(0));
 }
 
 /// The designs of the integer, enum and `Option` param tests, and what they place: the owner of the helpers they share.
@@ -222,15 +222,15 @@ impl Placed {
     }
 
     /// The variant and the parts of the aggregate `constant` of `ir`.
-    fn aggregate(ir: &piperine_ir::Ir, constant: &Constant) -> (Option<u32>, Vec<Constant>) {
+    fn aggregate(ir: &piperine_ir::Ir, constant: &TypeConstant) -> (Option<u32>, Vec<TypeConstant>) {
         match constant {
-            Constant::Aggregate(id) => (ir.aggregate(*id).variant, ir.aggregate(*id).parts.clone()),
+            TypeConstant::Aggregate(id) => (ir.aggregate(*id).variant, ir.aggregate(*id).parts.clone()),
             other => panic!("expected an aggregate, found {other:?}"),
         }
     }
 
     /// The IR of `src` and the params of its placed instance `Top.k`.
-    fn params(src: &str) -> (piperine_ir::Ir, Vec<Constant>) {
+    fn params(src: &str) -> (piperine_ir::Ir, Vec<TypeConstant>) {
         let ir = SourceElaboration::ir(src, "Top");
         let params = ir.instance_at("Top.k").expect("the placed instance").params().iter().copied().collect();
         (ir, params)
@@ -242,8 +242,8 @@ fn an_integer_param_is_bound_and_read() {
     // PI-01 AC 1, AC 2: `n: u8 = 4 where n >= 1` is 4 when nothing binds it and 7 when a placement does.
     let params = "n: u8 = 4 where n >= 1;";
     let uses = "i(o) +> 1.0;";
-    assert_eq!(Placed::params(&Placed::child_with(params, uses, "{ }")).1, [Constant::Int(4)]);
-    assert_eq!(Placed::params(&Placed::child_with(params, uses, "{ n: 7 }")).1, [Constant::Int(7)]);
+    assert_eq!(Placed::params(&Placed::child_with(params, uses, "{ }")).1, [TypeConstant::Integer(4)]);
+    assert_eq!(Placed::params(&Placed::child_with(params, uses, "{ n: 7 }")).1, [TypeConstant::Integer(7)]);
     let src = Placed::child_with(params, uses, "{ n: 0 }");
     let err = SourceElaboration::run(&src, "Top").expect_err("0 breaks `n >= 1`");
     assert_eq!(SourceElaboration::codes(&err), ["E0317"], "the `where` holds for an integer");
@@ -253,15 +253,15 @@ fn an_integer_param_is_bound_and_read() {
 fn n_as_f64_reaches_the_contribution() {
     // PI-01 AC 3: `n as f64` in `analog` is a conversion of the param read, in the body of every instance.
     let ir = SourceElaboration::ir(&Placed::child_with("n: u8 = 4;", "i(o) +> n as f64;", "{ n: 7 }"), "Top");
-    assert!(ir.expressions().any(|e| matches!(e, Expr::Cast { to: ValueType::F64, .. })), "the conversion is lowered");
-    assert_eq!(ir.instance_at("Top.k").expect("instance").params().iter().copied().collect::<Vec<_>>(), [Constant::Int(7)]);
+    assert!(ir.expressions().any(|e| matches!(e, Expression::Cast { to: ValueType::F64, .. })), "the conversion is lowered");
+    assert_eq!(ir.instance_at("Top.k").expect("instance").params().iter().copied().collect::<Vec<_>>(), [TypeConstant::Integer(7)]);
 }
 
 #[test]
 fn an_integer_default_converts_with_as() {
     // Part I §1 rule 1: an `as` in a default is the one conversion; `m: u16 = 3.0 as u16` folds to 3.
     let params = "m: u16 = 3.0 as u16; w: i8 = 0 - 2;";
-    assert_eq!(Placed::params(&Placed::child_with(params, "i(o) +> 1.0;", "{ }")).1, [Constant::Int(3), Constant::Int(-2)]);
+    assert_eq!(Placed::params(&Placed::child_with(params, "i(o) +> 1.0;", "{ }")).1, [TypeConstant::Integer(3), TypeConstant::Integer(-2)]);
 }
 
 #[test]
@@ -288,7 +288,7 @@ fn an_unbound_option_param_is_none() {
     // with no values, so its `Option` param is `None` too.
     let src = "module Top() { rs: Option<f64>; k: Option<u8> = None; }";
     let ir = SourceElaboration::ir(src, "Top");
-    let params: Vec<Constant> = ir.instance_at("Top").expect("the top instance").params().iter().copied().collect();
+    let params: Vec<TypeConstant> = ir.instance_at("Top").expect("the top instance").params().iter().copied().collect();
     assert_eq!(params.iter().map(|p| Placed::aggregate(&ir, p)).collect::<Vec<_>>(), [(None, vec![]), (None, vec![])]);
 }
 
@@ -298,7 +298,7 @@ fn an_option_param_bound_to_a_value_is_some() {
     let params = "rs: Option<f64>;";
     for binding in ["{ rs: 10.0 }", "{ rs: Some(10.0) }"] {
         let (ir, some) = Placed::params(&Placed::child_with(params, "i(o) +> 1.0;", binding));
-        assert_eq!(Placed::aggregate(&ir, &some[0]), (None, vec![Constant::Real(Real::new(10.0))]), "{binding}");
+        assert_eq!(Placed::aggregate(&ir, &some[0]), (None, vec![TypeConstant::Real(IrReal::new(10.0))]), "{binding}");
     }
     let (ir, none) = Placed::params(&Placed::child_with(params, "i(o) +> 1.0;", "{ rs: None }"));
     assert_eq!(Placed::aggregate(&ir, &none[0]), (None, vec![]));
@@ -312,9 +312,9 @@ fn option_param_methods_read_the_bound_case() {
     let params = "rs: Option<f64>;";
     let uses = "i(o) +> rs.unwrap_or(1.0) + match rs { Some(x) => x, None => 0.0 } + if rs.is_some() { 1.0 } else { 0.0 };";
     let ir = SourceElaboration::ir(&Placed::child_with(params, uses, "{ rs: Some(2.0) }"), "Top");
-    let halves = ir.expressions().filter(|e| matches!(e, Expr::OptionPart { .. })).count();
+    let halves = ir.expressions().filter(|e| matches!(e, Expression::OptionPart { .. })).count();
     assert!(halves >= 2, "the `Option` param is read as its two halves, the presence and the payload: {halves}");
-    assert!(ir.expressions().any(|e| matches!(e, Expr::Param(0))), "through the param pin");
+    assert!(ir.expressions().any(|e| matches!(e, Expression::Param(0))), "through the param pin");
 }
 
 #[test]
@@ -327,9 +327,9 @@ fn an_option_param_bound_over_the_parents_param_reads_some_of_it() {
              module Mid(p: Electrical) {{ rt: f64 = 3.0; let l = Load(p) {binding}; }}\nmodule Top() {{ signal n: Electrical; let m = Mid(n); }}"
         );
         let ir = SourceElaboration::ir(&src, "Top");
-        let params: Vec<Constant> = ir.instance_at("Top.m.l").expect("the child").params().iter().copied().collect();
+        let params: Vec<TypeConstant> = ir.instance_at("Top.m.l").expect("the child").params().iter().copied().collect();
         let wanted = if binding.contains("2.0") { 6.0 } else { 3.0 };
-        assert_eq!(Placed::aggregate(&ir, &params[0]), (None, vec![Constant::Real(Real::new(wanted))]), "{binding}");
+        assert_eq!(Placed::aggregate(&ir, &params[0]), (None, vec![TypeConstant::Real(IrReal::new(wanted))]), "{binding}");
     }
 }
 
@@ -346,10 +346,10 @@ fn a_default_that_reads_earlier_params_is_folded_per_instance() {
     assert_eq!(values("Top.given"), ["2.0", "3.0"], "a given `g` is the value given");
     let body = ir.instance_at("Top.bound").expect("the instance").body();
     assert!(body.params()[0].structural, "`r` is structural");
-    assert_eq!(body.params()[1].default, Some(Constant::Real(Real::new(1.0 / 4.0))), "the body's default of `g` reads its own `r`");
+    assert_eq!(body.params()[1].default, Some(TypeConstant::Real(IrReal::new(1.0 / 4.0))), "the body's default of `g` reads its own `r`");
     // the top's own params are bound the same way
     let ir = SourceElaboration::ir("module R(a: Electrical) { r: f64 = 2.0; g: f64 = 1.0 / r; }\nanalog for R { i(a, gnd) +> v(a, gnd) * g; }", "R");
-    assert_eq!(ir.instance_at("R").expect("the top").params()[1], Constant::Real(Real::new(1.0 / 2.0)));
+    assert_eq!(ir.instance_at("R").expect("the top").params()[1], TypeConstant::Real(IrReal::new(1.0 / 2.0)));
 }
 
 #[test]

@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
-use piperine_ir::{Body, BodyId, Broken, Expr, Ir, ValueType};
+use piperine_ir::{Body, BodyId, Broken, Expression, Ir, ValueType};
 use piperine_plan::BodyPlan;
 
 use crate::abi_source::AbiSource;
@@ -39,7 +39,7 @@ impl Transpiler {
         }
         let mut plans = Vec::new();
         for body in ir.bodies() {
-            let runs = body.analog().is_some() || body.nodes().iter().any(|n| n.init.is_some()) || Transpiler::has_digital_form(body);
+            let runs = body.analog().is_some() || body.nodes().iter().any(|n| n.initial_value.is_some()) || Transpiler::has_digital_form(body);
             if !runs {
                 plans.push(None);
                 continue;
@@ -82,7 +82,7 @@ impl Transpiler {
     /// `rt::Trips` and `rt::Depth` (`rt/control.rs`): its runtime is the files of `rt` and not
     /// `real.rs` alone.
     pub fn loops(&self) -> bool {
-        self.ir.expressions().any(|e| matches!(e, Expr::Loop { .. } | Expr::While { .. } | Expr::ForRange { .. }))
+        self.ir.expressions().any(|e| matches!(e, Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. }))
             || self.ir.functions().any(|f| print::ExpressionPrinter::is_recursive(&self.ir, f.id()))
     }
 
@@ -90,14 +90,14 @@ impl Transpiler {
     /// integer, an enum or an `Option` (PI-01 to PI-03). Its generated reads spell `rt::UInt` and
     /// `rt::Carried`, so its runtime is the files of `rt` and not `real.rs` alone.
     pub fn carried_params(&self) -> bool {
-        self.ir.bodies().any(|body| body.params().iter().any(|param| !matches!(param.ty, ValueType::F64 | ValueType::Bool)))
+        self.ir.bodies().any(|body| body.params().iter().any(|param| !matches!(param.value_type, ValueType::F64 | ValueType::Bool)))
     }
 
     /// Whether the design holds an integer value: a constant, a cast or an operation of `rt::UInt` or `rt::Int`, which
     /// an analog term spells too (`k as f64` of a loop variable), so its runtime is the files of `rt` and not
     /// `real.rs` alone.
     pub fn integers(&self) -> bool {
-        self.ir.expression_types().any(|ty| matches!(ty, ValueType::Int(_) | ValueType::UInt(_)))
+        self.ir.expression_types().any(|ty| matches!(ty, ValueType::Integer(_) | ValueType::UnsignedInteger(_)))
     }
 
     /// Whether the design reads a session parameter or writes a trace: a trace's record is written by
@@ -121,7 +121,7 @@ impl Transpiler {
 
     /// Whether the design holds a `table_model`, whose generated code builds an `rt::TableModel`.
     pub fn tables(&self) -> bool {
-        self.ir.expressions().any(|e| matches!(e, Expr::Table { .. } | Expr::TableSlope { .. }))
+        self.ir.expressions().any(|e| matches!(e, Expression::Table { .. } | Expression::TableSlope { .. }))
     }
 
     /// The design as one Rust source text (`design.rs`); a form with no lowering is

@@ -11,7 +11,7 @@
 //! two inputs: their powers add.
 
 use super::AnalogLowering;
-use piperine_ir::{Expr, ExprId as LoweredExpr, NoiseSource, Origin, ValueType};
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, NoiseSource, IrOrigin, ValueType};
 
 use crate::elab::elaborator::Scope;
 use crate::refusal::forms::AnalogForm;
@@ -20,9 +20,9 @@ use crate::pom::{ExprId, ExprKind, LanguageItem, Resolution};
 impl AnalogLowering<'_, '_, '_> {
     /// A `noise` call read as a value: `Expr::Noise(k)`. The source is made the first time the call
     /// is read in the frame; `None` after a diagnostic.
-    pub(super) fn lower_noise(&mut self, scope: &mut Scope, call: ExprId, args: &[ExprId], origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn lower_noise(&mut self, scope: &mut Scope, call: ExprId, args: &[ExprId], origin: IrOrigin) -> Option<LoweredExpr> {
         if let Some(source) = self.state.structure.frames[scope.values.frame].noise_sources.get(&call).copied() {
-            return Some(self.emit(Expr::Noise(source), ValueType::F64, origin));
+            return Some(self.emit(Expression::Noise(source), ValueType::F64, origin));
         }
         let span = self.state.design.expr_node(call).span;
         let [density, rest @ ..] = args else { return None };
@@ -39,7 +39,7 @@ impl AnalogLowering<'_, '_, '_> {
         let source = self.state.digital.structure.noise_sources.len() as u32;
         self.state.digital.structure.noise_sources.push(NoiseSource { name: format!("noise{source}"), group, density, origin: origin.clone() });
         self.state.structure.frames[scope.values.frame].noise_sources.insert(call, source);
-        Some(self.emit(Expr::Noise(source), ValueType::F64, origin))
+        Some(self.emit(Expression::Noise(source), ValueType::F64, origin))
     }
 
     /// The group name `arg` of a `noise` call stands for: `Some(None)` for one left out or `None`,

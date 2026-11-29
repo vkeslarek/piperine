@@ -2,7 +2,7 @@
 //! composite's (`CompositeLayout`).
 
 use piperine_abi::raw::{Field, Layout, List};
-use piperine_ir::{Constant, Ir, ValueType};
+use piperine_ir::{TypeConstant, Ir, ValueType};
 
 use crate::composite::CompositeLayout;
 use crate::digital::CarrierLayout;
@@ -26,7 +26,7 @@ impl PinLayout {
     }
 
     /// The canonical bytes of `value` held as `ty` (abi.md P3); `None` when it is no value of `ty`.
-    pub fn bytes_in(ir: &Ir, ty: &ValueType, value: Constant) -> Option<Vec<u8>> {
+    pub fn bytes_in(ir: &Ir, ty: &ValueType, value: TypeConstant) -> Option<Vec<u8>> {
         match CarrierLayout::in_ir(ir, ty) {
             Some(_) => CarrierLayout::bytes_in(ir, ty, value),
             None => CompositeLayout::bytes(ir, ty, value),

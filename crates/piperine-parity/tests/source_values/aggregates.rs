@@ -923,7 +923,7 @@ fn a_record_carries_a_composite_field_and_its_type() {
     assert_eq!(records[0], wanted, "the record of the first edge");
     assert_eq!(f64::from_le_bytes(time.try_into().expect("eight bytes")), 2.5e-9, "t = now() at the first rising edge");
     let body = built.ir.instance_at("Bench.logger").expect("the logger").body();
-    let types: Vec<String> = body.streams()[0].fields.iter().map(|f| built.ir.written(&f.ty)).collect();
+    let types: Vec<String> = body.streams()[0].fields.iter().map(|f| built.ir.written(&f.value_type)).collect();
     assert_eq!(types, ["f64", "Pair", "[u8; 3]", "(u8, bool)", "Tx"], "the types as the source writes them");
 }
 

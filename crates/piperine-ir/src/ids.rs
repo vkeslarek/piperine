@@ -19,11 +19,11 @@ pub struct FunctionId(pub u32);
 
 /// An expression node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub struct ExprId(pub u32);
+pub struct ExpressionId(pub u32);
 
 /// A statement node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub struct StmtId(pub u32);
+pub struct StatementId(pub u32);
 
 /// A placed instance of the elaborated design.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -35,11 +35,11 @@ pub struct NodeId(pub u32);
 
 /// A discrete net of the elaborated design: the twin of a node for carriers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub struct NetId(pub u32);
+pub struct IrNetId(pub u32);
 
 /// A source struct or enum of the design: an entry of the type arena.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub struct TypeId(pub u32);
+pub struct IrTypeId(pub u32);
 
 /// A composite constant of the design: an entry of the arena of aggregate constants.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -73,13 +73,13 @@ impl FunctionId {
     }
 }
 
-impl ExprId {
+impl ExpressionId {
     pub fn index(self) -> usize {
         self.0 as usize
     }
 }
 
-impl StmtId {
+impl StatementId {
     pub fn index(self) -> usize {
         self.0 as usize
     }
@@ -97,13 +97,13 @@ impl NodeId {
     }
 }
 
-impl NetId {
+impl IrNetId {
     pub fn index(self) -> usize {
         self.0 as usize
     }
 }
 
-impl TypeId {
+impl IrTypeId {
     pub fn index(self) -> usize {
         self.0 as usize
     }

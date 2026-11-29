@@ -5,7 +5,7 @@
 use piperine_abi::layout::{BIT, F64};
 use piperine_abi::raw::{DEFAULT, GROUND, global, input, op, pin_flag, role};
 use piperine_abi::shape::{InputSpec, PinSpec, ShapeBuf, TermSpec};
-use piperine_ir::{AnalysisKind, Body, BranchKind, Constant, Target as Query, ValueType};
+use piperine_ir::{ValueAnalysisKind, Body, BranchKind, TypeConstant, DependencyTarget as Query, ValueType};
 
 use super::{BodyPlan, FunctionPlan, Mode, Pins, ReadSet, Received, Source, Target, Term};
 use crate::digital::{CarrierLayout, Digital};
@@ -16,7 +16,7 @@ use crate::pin::PinLayout;
 struct GlobalPins {
     temperature: Option<u32>,
     temperature_given: Option<u32>,
-    analysis: Vec<(AnalysisKind, u32)>,
+    analysis: Vec<(ValueAnalysisKind, u32)>,
 }
 
 /// The plan of one body under construction: the shape being filled, and what each branch receives.
@@ -116,14 +116,14 @@ impl<'a> BodyPlanBuilder<'a> {
             .params()
             .iter()
             .map(|p| match p.default {
-                Some(Constant::Real(r)) => BodyPlan::real_bytes(r.get()),
-                Some(Constant::Bool(b)) => vec![u8::from(b)],
+                Some(TypeConstant::Real(r)) => BodyPlan::real_bytes(r.get()),
+                Some(TypeConstant::Bool(b)) => vec![u8::from(b)],
                 // An integer param has a carrier's layout and bytes (`digital.rs`).
-                Some(c @ (Constant::Int(_) | Constant::FloatBits(_))) => CarrierLayout::bytes(&p.ty, c).unwrap_or_default(),
+                Some(c @ (TypeConstant::Integer(_) | TypeConstant::FloatBits(_))) => CarrierLayout::bytes(&p.value_type, c).unwrap_or_default(),
                 // A constant of an integer wider than 64 bits is a `U64` array, laid out as a composite's single leaf.
-                Some(c @ Constant::Wide(_)) => PinLayout::bytes_in(ir, &p.ty, c).unwrap_or_default(),
+                Some(c @ TypeConstant::Wide(_)) => PinLayout::bytes_in(ir, &p.value_type, c).unwrap_or_default(),
                 // A composite param has the layout and bytes of a composite carrier (`composite.rs`).
-                Some(c @ Constant::Aggregate(_)) => PinLayout::bytes_in(ir, &p.ty, c).unwrap_or_default(),
+                Some(c @ TypeConstant::Aggregate(_)) => PinLayout::bytes_in(ir, &p.value_type, c).unwrap_or_default(),
                 None => Vec::new(),
             })
             .collect()
@@ -147,13 +147,13 @@ impl<'a> BodyPlanBuilder<'a> {
         let mut next_check = pin_count as u32;
         let mut check_pins = Vec::with_capacity(body.params().len());
         for (p, init) in body.params().iter().zip(&defaults) {
-            let composite = match PinLayout::in_ir(ir, &p.ty) {
+            let composite = match PinLayout::in_ir(ir, &p.value_type) {
                 Some(layout @ PinLayout::Composite(_)) => Some(layout),
                 _ => None,
             };
             let composite_fields = composite.as_ref().map(PinLayout::fields).unwrap_or_default();
             let composite_layout = composite.as_ref().map(|c| c.layout(&composite_fields));
-            let scalar = match &p.ty {
+            let scalar = match &p.value_type {
                 ValueType::Bool => &BIT,
                 ty if ty.is_integer() || ty.is_other_float() => CarrierLayout::of(ty).unwrap_or(&F64),
                 // a unit enum is its tag (PI-02)
@@ -181,7 +181,7 @@ impl<'a> BodyPlanBuilder<'a> {
     fn node_pins(&mut self) {
         let body = self.body;
         let ir = body.ir();
-        let inits: Vec<Vec<u8>> = body.nodes().iter().map(|n| n.init.map_or_else(Vec::new, |r| BodyPlan::real_bytes(r.get()))).collect();
+        let inits: Vec<Vec<u8>> = body.nodes().iter().map(|n| n.initial_value.map_or_else(Vec::new, |r| BodyPlan::real_bytes(r.get()))).collect();
         for (n, init) in body.nodes().iter().zip(&inits) {
             let nature = ir.nature(n.nature);
             let abstol = [nature.potential().abstol.get(), nature.flow().map_or(0.0, |q| q.abstol.get())];
@@ -236,7 +236,7 @@ impl<'a> BodyPlanBuilder<'a> {
         let temperature_given = BodyPlan::reads_temperature_given(body).then(|| {
             shape.pin(PinSpec { origin: &at, global: global::TEMPERATURE_GIVEN, ..PinSpec::discrete("temperature_given", role::GLOBAL, &BIT) })
         });
-        let analysis: Vec<(AnalysisKind, u32)> = BodyPlan::reads_analysis(body)
+        let analysis: Vec<(ValueAnalysisKind, u32)> = BodyPlan::reads_analysis(body)
             .into_iter()
             .map(|kind| {
                 let (global, name) = BodyPlan::analysis_pin(kind);
@@ -329,7 +329,7 @@ impl<'a> BodyPlanBuilder<'a> {
             let at = BodyPlan::origin_text(&site.origin);
             self.shape.input(InputSpec { name: &site.name, origin: &at, kind: input::LIMIT });
         }
-        for site in body.stims() {
+        for site in body.stimuli() {
             let at = BodyPlan::origin_text(&site.origin);
             self.shape.input(InputSpec { name: &site.name, origin: &at, kind: input::STIM });
         }
@@ -376,9 +376,9 @@ impl<'a> BodyPlanBuilder<'a> {
     /// `stim:<k>` per `ac_stim` site.
     fn stimulus_functions(&mut self, pins: &Pins, terms: &[Term], functions: &mut Vec<FunctionPlan>) {
         let body = self.body;
-        for (k, site) in body.stims().iter().enumerate() {
+        for (k, site) in body.stimuli().iter().enumerate() {
             let k = k as u32;
-            let set = ReadSet::target(body, Query::Stim(k));
+            let set = ReadSet::target(body, Query::Stimulus(k));
             let plan = BodyPlan::function(Mode::Stim(k), &set, vec![(Target::StimRe(k), None), (Target::StimIm(k), None)]);
             BodyPlan::declare(&mut self.shape, pins, terms, body, &format!("stim:{k}"), &BodyPlan::origin_text(&site.origin), &plan);
             functions.push(plan);

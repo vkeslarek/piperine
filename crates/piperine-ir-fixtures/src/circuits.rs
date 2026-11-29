@@ -3,8 +3,8 @@
 //! at 0. Each is a top body with signal nodes and child placements, as the `.msl` twins read.
 
 use piperine_ir::{
-    BodyId, BodyNode, BodySpec, Branch, Child, Constant, InstanceSpec, Ir, IrBuilder, NodeRef,
-    NodeRole, NodeSpec, Origin, Real, Terminal,
+    BodyId, BodyNode, BodySpec, Branch, Child, TypeConstant, InstanceSpec, Ir, IrBuilder, NodeRef,
+    NodeRole, NodeSpec, IrOrigin, IrReal, Terminal,
 };
 
 use crate::devices::Devices;
@@ -25,8 +25,8 @@ pub struct ChildPlacement {
 pub struct HandCircuits;
 
 impl HandCircuits {
-    fn at(line: u32) -> Origin {
-        Origin { file: "circuits.msl".into(), line, col: 1 }
+    fn at(line: u32) -> IrOrigin {
+        IrOrigin { file: "circuits.msl".into(), line, column: 1 }
     }
 
     /// A top `name` with `signals` (name, initial potential) and the placements, as an `Ir`.
@@ -44,13 +44,13 @@ impl HandCircuits {
                     name: n.to_string(),
                     nature: el,
                     role: NodeRole::Signal,
-                    init: init.map(Real::new),
+                    initial_value: init.map(IrReal::new),
                     origin: Self::at(2 + i as u32),
                 })
                 .collect(),
             branches: Vec::<Branch>::new(),
             limits: vec![],
-            stims: vec![],
+            stimuli: vec![],
             locals: vec![],
             analog: None,
             children: places
@@ -60,7 +60,7 @@ impl HandCircuits {
                     name: p.name.to_string(),
                     body: p.body,
                     nodes: p.nodes.iter().map(terminal).collect(),
-                    params: p.params.iter().enumerate().map(|(k, v)| (k as u32, Constant::Real(Real::new(*v)))).collect(),
+                    params: p.params.iter().enumerate().map(|(k, v)| (k as u32, TypeConstant::Real(IrReal::new(*v)))).collect(),
                     origin: Self::at(10 + i as u32),
                 })
                 .collect(),
@@ -74,7 +74,7 @@ impl HandCircuits {
                     path: format!("{name}.{n}"),
                     nature: el,
                     declared_by: top,
-                    init: init.map(Real::new),
+                    initial_value: init.map(IrReal::new),
                     origin: Self::at(2 + i as u32),
                 })
             })
@@ -95,7 +95,7 @@ impl HandCircuits {
                 body: p.body,
                 parent: Some(top),
                 nodes: p.nodes.iter().map(|n| n.map_or(NodeRef::Ground, |k| NodeRef::Node(ids[k]))).collect(),
-                params: p.params.iter().map(|v| Constant::Real(Real::new(*v))).collect(),
+                params: p.params.iter().map(|v| TypeConstant::Real(IrReal::new(*v))).collect(),
                 origin: Self::at(10 + i as u32),
             });
         }
@@ -115,7 +115,7 @@ impl HandCircuits {
     /// `DiodeCircuit`: a 0.8 V source, 1 ohm, a default diode to ground.
     pub fn diode() -> Ir {
         let mut b = IrBuilder::new();
-        let (v, r, d) = (Devices::vsource(&mut b), Devices::resistor(&mut b), Devices::diode(&mut b));
+        let (v, r, d) = (Devices::voltage_source(&mut b), Devices::resistor(&mut b), Devices::diode(&mut b));
         let places = vec![
             ChildPlacement { name: "v1", body: v, nodes: vec![Some(0), None], params: vec![0.8, 0.0] },
             ChildPlacement { name: "r1", body: r, nodes: vec![Some(0), Some(1)], params: vec![1.0] },
@@ -136,7 +136,7 @@ impl HandCircuits {
 
     fn rc(name: &str, out_init: Option<f64>, source: Vec<f64>) -> Ir {
         let mut b = IrBuilder::new();
-        let (v, r, c) = (Devices::vsource(&mut b), Devices::resistor(&mut b), Devices::capacitor(&mut b));
+        let (v, r, c) = (Devices::voltage_source(&mut b), Devices::resistor(&mut b), Devices::capacitor(&mut b));
         let places = vec![
             ChildPlacement { name: "v1", body: v, nodes: vec![Some(0), None], params: source },
             ChildPlacement { name: "r1", body: r, nodes: vec![Some(0), Some(1)], params: vec![1000.0] },

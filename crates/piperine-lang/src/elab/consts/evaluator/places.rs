@@ -1,6 +1,6 @@
 //! Assignment into a composite constant: a field, an element or a tuple item written in a const function (§1.5.12).
 
-use piperine_ir::{Constant};
+use piperine_ir::{TypeConstant};
 use super::{Bindings, ConstEval, ConstFault};
 use crate::refusal::forms::{ConstantForm};
 use crate::pom::{BinOp, DeclId, ExprId, ExprKind, Resolution};
@@ -68,7 +68,7 @@ impl ConstEval<'_, '_> {
             positions.push(match step {
                 Step::Field(at) => *at,
                 Step::Element(index) => match self.fold(*index, bindings)? {
-                    Constant::Int(at) if at >= 0 => at as usize,
+                    TypeConstant::Integer(at) if at >= 0 => at as usize,
                     _ => return Err(ConstFault::refused(*index, ConstantForm::ElementIndexThatIsNotNonNegative)),
                 },
             });
@@ -79,7 +79,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// `whole` with the part at `positions` replaced by `value`.
-    pub(super) fn replaced(&mut self, expr: ExprId, whole: Constant, positions: &[usize], value: Constant) -> Result<Constant, ConstFault> {
+    pub(super) fn replaced(&mut self, expr: ExprId, whole: TypeConstant, positions: &[usize], value: TypeConstant) -> Result<TypeConstant, ConstFault> {
         let Some((&first, rest)) = positions.split_first() else { return Ok(value) };
         let (kind, mut parts) = self.parts_of(expr, whole, "an assignment into a value")?;
         let Some(part) = parts.get(first).copied() else {

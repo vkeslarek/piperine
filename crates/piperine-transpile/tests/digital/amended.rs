@@ -8,8 +8,8 @@
 
 use piperine_abi::layout::{HIGH, LOW};
 use piperine_ir::{
-    Addend, BodyId, BodyNode, BodySpec, Branch, BranchKind, CarrierRole, Constant, Drive, EmitField, Env, Event, EventSource, Expr,
-    ExprId, IrBuilder, Local, NodeRole, Operator, QuantityRole, Real, Stmt, Stream, StreamField, Terminal, ValueType,
+    Addend, BodyId, BodyNode, BodySpec, Branch, BranchKind, CarrierRole, TypeConstant, Drive, EmitField, ValueEnvironment, Event, EventSource, Expression,
+    ExpressionId, IrBuilder, Local, NodeRole, Operator, QuantityRole, IrReal, Statement, Stream, StreamField, Terminal, ValueType,
 };
 use piperine_solver::prelude::NodeIdentifier;
 use piperine_solver::protocol::{AnalysisKind, ObservationKind};
@@ -38,7 +38,7 @@ impl TopClock {
     /// The 200 MHz oscillator on the net `Top.clk`: it toggles every 2.5 ns from 2.5 ns.
     fn clock(w: &mut TopDesign) {
         let osc = Buck::osc(&mut w.b);
-        w.place("osc", osc, vec![Constant::Real(Real::new(200e6))], &[("clk", BIT)]);
+        w.place("osc", osc, vec![TypeConstant::Real(IrReal::new(200e6))], &[("clk", BIT)]);
     }
 }
 
@@ -58,25 +58,25 @@ struct AmendedBodies;
 
 impl AmendedBodies {
     /// An environment read at the origin of `x`.
-    fn env(x: &mut Dx<'_>, env: Env) -> ExprId {
+    fn env(x: &mut Dx<'_>, env: ValueEnvironment) -> ExpressionId {
         let o = x.origin();
-        let ty = if env == Env::Static { BIT } else { REAL };
-        x.b.expr(Expr::Env(env), ty, o)
+        let ty = if env == ValueEnvironment::Static { BIT } else { REAL };
+        x.b.expression(Expression::Environment(env), ty, o)
     }
 
     /// `module <name>(p) { analog { v(p) +> <value>; } }`: a potential source to ground whose value
     /// `value` builds.
-    fn source(b: &mut IrBuilder, name: &str, value: impl FnOnce(&mut Dx<'_>) -> ExprId) -> BodyId {
+    fn source(b: &mut IrBuilder, name: &str, value: impl FnOnce(&mut Dx<'_>) -> ExpressionId) -> BodyId {
         let el = Buck::electrical(b);
         let mut x = Dx::new(b, F, 2, 20);
         let v = value(&mut x);
-        let contribution = b.stmt(Stmt::Contribute {
+        let contribution = b.statement(Statement::Contribute {
             branch: 0,
             quantity: QuantityRole::Potential,
             addends: vec![Addend { operator: Operator::Direct, negated: false, value: v }],
         });
         b.body(BodySpec {
-            nodes: vec![BodyNode { name: "p".into(), nature: el, role: NodeRole::Port, init: None, origin: Buck::origin(F, 1, 10) }],
+            nodes: vec![BodyNode { name: "p".into(), nature: el, role: NodeRole::Port, initial_value: None, origin: Buck::origin(F, 1, 10) }],
             branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Ground, kind: BranchKind::Potential }],
             analog: Some(vec![contribution]),
             ..Buck::spec(name, F, 1)
@@ -84,7 +84,7 @@ impl AmendedBodies {
     }
 
     /// `module <name>(in clk: Bit, out <out>: <ty>)` with `on clk.changed() { <out> <- <value>; }`.
-    fn on_clock(b: &mut IrBuilder, name: &str, out: &str, ty: ValueType, value: impl FnOnce(&mut Dx<'_>) -> ExprId) -> BodyId {
+    fn on_clock(b: &mut IrBuilder, name: &str, out: &str, ty: ValueType, value: impl FnOnce(&mut Dx<'_>) -> ExpressionId) -> BodyId {
         let body = b.body(Buck::spec(name, F, 1));
         b.carrier(body, Buck::carrier("clk", BIT, CarrierRole::In, None, F, 1, 20)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier(out, ty, CarrierRole::Out, None, F, 1, 35)).expect("a body this builder handed out");
@@ -128,7 +128,7 @@ impl AmendedBodies {
         let bind = x.let_(0, level);
         let local = x.local(0, BIT);
         let commit = x.commit(3, local, None);
-        let locals = vec![Local { name: "match$0".into(), ty: BIT, mutable: false }];
+        let locals = vec![Local { name: "match$0".into(), value_type: BIT, mutable: false }];
         Buck::reaction(b, body, vec![up], vec![bind, commit], locals, F, 7);
         body
     }
@@ -142,18 +142,18 @@ impl AmendedBodies {
     /// on at(12n) { dt <- 20n; }                 // `rearm` only
     /// ```
     fn timer(b: &mut IrBuilder, rearm: bool) -> BodyId {
-        let u8 = ValueType::UInt(8);
+        let u8 = ValueType::UnsignedInteger(8);
         let body = b.body(Buck::spec("Timer", F, 1));
-        b.carrier(body, Buck::carrier("t0", REAL, CarrierRole::Signal, Some(Constant::Real(Real::new(10e-9))), F, 2, 5)).expect("a body this builder handed out");
-        b.carrier(body, Buck::carrier("dt", REAL, CarrierRole::Signal, Some(Constant::Real(Real::new(5e-9))), F, 2, 30)).expect("a body this builder handed out");
-        b.carrier(body, Buck::carrier("count", u8.clone(), CarrierRole::Out, Some(Constant::Int(0)), F, 1, 14)).expect("a body this builder handed out");
+        b.carrier(body, Buck::carrier("t0", REAL, CarrierRole::Signal, Some(TypeConstant::Real(IrReal::new(10e-9))), F, 2, 5)).expect("a body this builder handed out");
+        b.carrier(body, Buck::carrier("dt", REAL, CarrierRole::Signal, Some(TypeConstant::Real(IrReal::new(5e-9))), F, 2, 30)).expect("a body this builder handed out");
+        b.carrier(body, Buck::carrier("count", u8.clone(), CarrierRole::Out, Some(TypeConstant::Integer(0)), F, 1, 14)).expect("a body this builder handed out");
         let mut x = Dx::new(b, F, 3, 11);
         let (t0, dt) = (x.carrier(0, REAL), x.carrier(1, REAL));
         let at = x.bin(piperine_ir::BinaryOp::Add, t0, dt, REAL);
         let at = b.event(body, Event { source: EventSource::At(at), guard: None, origin: Buck::origin(F, 3, 8) }).expect("a body this builder handed out");
         let mut x = Dx::new(b, F, 3, 30);
         let count = x.carrier(2, u8.clone());
-        let one = x.int(1, u8.clone());
+        let one = x.integer(1, u8.clone());
         let next = x.bin(piperine_ir::BinaryOp::Add, count, one, u8);
         let commit = x.commit(2, next, None);
         Buck::reaction(b, body, vec![at], vec![commit], vec![], F, 3);
@@ -178,11 +178,11 @@ impl AmendedBodies {
     fn late(b: &mut IrBuilder, name: &str, time: Time) -> BodyId {
         let body = b.body(Buck::spec(name, F, 1));
         b.carrier(body, Buck::carrier("clk", BIT, CarrierRole::In, None, F, 1, 20)).expect("a body this builder handed out");
-        b.carrier(body, Buck::carrier("t", REAL, CarrierRole::Signal, Some(Constant::Real(Real::new(-1.0))), F, 2, 5)).expect("a body this builder handed out");
+        b.carrier(body, Buck::carrier("t", REAL, CarrierRole::Signal, Some(TypeConstant::Real(IrReal::new(-1.0))), F, 2, 5)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("hit", BIT, CarrierRole::Out, None, F, 1, 35)).expect("a body this builder handed out");
         let value = match time {
             Time::Fixed(v) => Dx::new(b, F, 3, 25).real(v),
-            Time::Now => AmendedBodies::env(&mut Dx::new(b, F, 3, 25), Env::Time),
+            Time::Now => AmendedBodies::env(&mut Dx::new(b, F, 3, 25), ValueEnvironment::Time),
         };
         let rise = Buck::rise(b, body, 0, F, 3, 8);
         let commit = Dx::new(b, F, 3, 20).commit(1, value, None);
@@ -203,23 +203,23 @@ impl AmendedBodies {
     /// on clk.rise() { n <- n + 1; emit("trace", code: 7u8, note: "edge"); }    // the emit when `emits`
     /// ```
     fn probe(b: &mut IrBuilder, emits: bool) -> BodyId {
-        let u8 = ValueType::UInt(8);
+        let u8 = ValueType::UnsignedInteger(8);
         let body = b.body(Buck::spec("Probe", F, 1));
         b.carrier(body, Buck::carrier("clk", BIT, CarrierRole::In, None, F, 1, 14)).expect("a body this builder handed out");
-        b.carrier(body, Buck::carrier("n", u8.clone(), CarrierRole::Out, Some(Constant::Int(0)), F, 1, 26)).expect("a body this builder handed out");
+        b.carrier(body, Buck::carrier("n", u8.clone(), CarrierRole::Out, Some(TypeConstant::Integer(0)), F, 1, 26)).expect("a body this builder handed out");
         let rise = Buck::rise(b, body, 0, F, 2, 8);
         let mut x = Dx::new(b, F, 2, 22);
         let n = x.carrier(1, u8.clone());
-        let one = x.int(1, u8.clone());
+        let one = x.integer(1, u8.clone());
         let next = x.bin(piperine_ir::BinaryOp::Add, n, one, u8.clone());
         let mut stmts = vec![x.commit(1, next, None)];
         if emits {
-            let fields = vec![StreamField { name: "code".into(), ty: u8.clone() }, StreamField { name: "level".into(), ty: REAL }];
+            let fields = vec![StreamField { name: "code".into(), value_type: u8.clone() }, StreamField { name: "level".into(), value_type: REAL }];
             let trace = b.stream(body, Stream { name: "trace".into(), fields }).expect("a body this builder handed out");
             let mut x = Dx::new(b, F, 2, 40);
-            let code = x.int(7, u8);
+            let code = x.integer(7, u8);
             let note = EmitField::Text { name: "note".into(), text: "edge".into() };
-            stmts.push(x.b.stmt(Stmt::Emit { stream: trace, fields: vec![EmitField::Value { field: 0, value: code }, note] }));
+            stmts.push(x.b.statement(Statement::Emit { stream: trace, fields: vec![EmitField::Value { field: 0, value: code }, note] }));
         }
         Buck::reaction(b, body, vec![rise], stmts, vec![], F, 2);
         body
@@ -227,15 +227,15 @@ impl AmendedBodies {
 
     /// `module <name>(p, n) { <param>: f64 = <default>; analog { v(p, n) +> <value>; } }`, the value
     /// built over the param, the probe `v(p, n)` and the flow `i(p, n)` by `value`.
-    fn potential(b: &mut IrBuilder, name: &str, param: &str, default: f64, value: impl FnOnce(&mut Dx<'_>, ExprId, ExprId) -> Addend) -> BodyId {
+    fn potential(b: &mut IrBuilder, name: &str, param: &str, default: f64, value: impl FnOnce(&mut Dx<'_>, ExpressionId, ExpressionId) -> Addend) -> BodyId {
         let el = Buck::electrical(b);
         let mut x = Dx::new(b, F, 3, 20);
         let k = x.param(0, REAL);
         let o = x.origin();
-        let flow = x.b.expr(Expr::Flow { branch: 0 }, REAL, o);
+        let flow = x.b.expression(Expression::Flow { branch: 0 }, REAL, o);
         let addend = value(&mut x, k, flow);
-        let contribution = b.stmt(Stmt::Contribute { branch: 0, quantity: QuantityRole::Potential, addends: vec![addend] });
-        let port = |n: &str, col| BodyNode { name: n.into(), nature: el, role: NodeRole::Port, init: None, origin: Buck::origin(F, 1, col) };
+        let contribution = b.statement(Statement::Contribute { branch: 0, quantity: QuantityRole::Potential, addends: vec![addend] });
+        let port = |n: &str, col| BodyNode { name: n.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: Buck::origin(F, 1, col) };
         b.body(BodySpec {
             params: vec![Buck::param(param, F, 2, Some(default), None)],
             nodes: vec![port("p", 10), port("n", 18)],
@@ -254,23 +254,23 @@ impl AmendedBodies {
     /// on x.changed() if x.prev() > 2 { g <- true; }
     /// ```
     fn sequence(b: &mut IrBuilder) -> BodyId {
-        let u8 = ValueType::UInt(8);
+        let u8 = ValueType::UnsignedInteger(8);
         let body = b.body(Buck::spec("Seq", F, 1));
         b.carrier(body, Buck::carrier("x", u8.clone(), CarrierRole::Out, None, F, 1, 12)).expect("a body this builder handed out");
-        b.carrier(body, Buck::carrier("p", u8.clone(), CarrierRole::Out, Some(Constant::Int(9)), F, 1, 28)).expect("a body this builder handed out");
-        b.carrier(body, Buck::carrier("g", BIT, CarrierRole::Out, Some(Constant::Bool(false)), F, 1, 48)).expect("a body this builder handed out");
+        b.carrier(body, Buck::carrier("p", u8.clone(), CarrierRole::Out, Some(TypeConstant::Integer(9)), F, 1, 28)).expect("a body this builder handed out");
+        b.carrier(body, Buck::carrier("g", BIT, CarrierRole::Out, Some(TypeConstant::Bool(false)), F, 1, 48)).expect("a body this builder handed out");
         for (line, at, value) in [(2, 1e-9, 3), (3, 2e-9, 5)] {
             let time = Dx::new(b, F, line, 11).real(at);
             let event = b.event(body, Event { source: EventSource::At(time), guard: None, origin: Buck::origin(F, line, 8) }).expect("a body this builder handed out");
             let mut x = Dx::new(b, F, line, 20);
-            let v = x.int(value, u8.clone());
+            let v = x.integer(value, u8.clone());
             let commit = x.commit(0, v, None);
             Buck::reaction(b, body, vec![event], vec![commit], vec![], F, line);
         }
         let previous = |b: &mut IrBuilder, line, col| {
             let x = Dx::new(b, F, line, col);
             let o = x.origin();
-            x.b.expr(Expr::Previous(0), u8.clone(), o)
+            x.b.expression(Expression::Previous(0), u8.clone(), o)
         };
         let changed = b.event(body, Event { source: EventSource::Changed(0), guard: None, origin: Buck::origin(F, 4, 8) }).expect("a body this builder handed out");
         let prev = previous(b, 4, 30);
@@ -278,8 +278,8 @@ impl AmendedBodies {
         Buck::reaction(b, body, vec![changed], vec![commit], vec![], F, 4);
         let prev = previous(b, 5, 26);
         let mut x = Dx::new(b, F, 5, 26);
-        let two = x.int(2, u8.clone());
-        let above = x.bin(piperine_ir::BinaryOp::Gt, prev, two, ValueType::Bool);
+        let two = x.integer(2, u8.clone());
+        let above = x.bin(piperine_ir::BinaryOp::GreaterThan, prev, two, ValueType::Bool);
         let guarded = b.event(body, Event { source: EventSource::Changed(0), guard: Some(above), origin: Buck::origin(F, 5, 8) }).expect("a body this builder handed out");
         let mut x = Dx::new(b, F, 5, 50);
         let yes = x.boolean(true);
@@ -297,7 +297,7 @@ impl ClockedRuns {
     fn counted(rearm: bool) -> Vec<(i64, Vec<u8>)> {
         let mut w = TopDesign::new();
         let body = AmendedBodies::timer(&mut w.b, rearm);
-        w.place("timer", body, vec![], &[("timer.t0", REAL), ("timer.dt", REAL), ("count", ValueType::UInt(8))]);
+        w.place("timer", body, vec![], &[("timer.t0", REAL), ("timer.dt", REAL), ("count", ValueType::UnsignedInteger(8))]);
         BuiltDesign::new(w.finish()).run(40e-9, 1e-9).transient("count")
     }
 
@@ -306,7 +306,7 @@ impl ClockedRuns {
         let mut w = TopDesign::new();
         TopClock::clock(&mut w);
         let body = AmendedBodies::probe(&mut w.b, emits);
-        w.place("probe", body, vec![], &[("clk", BIT), ("n", ValueType::UInt(8))]);
+        w.place("probe", body, vec![], &[("clk", BIT), ("n", ValueType::UnsignedInteger(8))]);
         BuiltDesign::new(w.finish())
     }
 
@@ -331,9 +331,9 @@ impl ClockedRuns {
 fn now_is_the_time_of_the_instant_and_of_the_solve() {
     let mut w = TopDesign::new();
     TopClock::clock(&mut w);
-    let stamp = AmendedBodies::on_clock(&mut w.b, "Stamp", "t", REAL, |x| AmendedBodies::env(x, Env::Time));
+    let stamp = AmendedBodies::on_clock(&mut w.b, "Stamp", "t", REAL, |x| AmendedBodies::env(x, ValueEnvironment::Time));
     w.place("stamp", stamp, vec![], &[("clk", BIT), ("t", REAL)]);
-    let ramp = AmendedBodies::source(&mut w.b, "Ramp", |x| AmendedBodies::env(x, Env::Time));
+    let ramp = AmendedBodies::source(&mut w.b, "Ramp", |x| AmendedBodies::env(x, ValueEnvironment::Time));
     w.place_analog("ramp", ramp, &["x"], &[]);
     let built = BuiltDesign::new(w.finish());
     let (seen, result) = built.run_with(20e-9, 1e-9);
@@ -360,10 +360,10 @@ fn now_is_the_time_of_the_instant_and_of_the_solve() {
 fn static_is_true_only_in_the_equilibrium() {
     let mut w = TopDesign::new();
     TopClock::clock(&mut w);
-    let mode = AmendedBodies::on_clock(&mut w.b, "Mode", "s", BIT, |x| AmendedBodies::env(x, Env::Static));
+    let mode = AmendedBodies::on_clock(&mut w.b, "Mode", "s", BIT, |x| AmendedBodies::env(x, ValueEnvironment::Static));
     w.place("mode", mode, vec![], &[("clk", BIT), ("s", BIT)]);
     let level = AmendedBodies::source(&mut w.b, "Level", |x| {
-        let stat = AmendedBodies::env(x, Env::Static);
+        let stat = AmendedBodies::env(x, ValueEnvironment::Static);
         let (one, zero) = (x.real(1.0), x.real(0.0));
         x.if_(stat, one, zero, REAL)
     });
@@ -457,7 +457,7 @@ fn a_past_time_does_not_fire() {
     // a 100 MHz clock: its first rise is at 5 ns, the next at 15 ns, after the run
     let mut w = TopDesign::new();
     let osc = Buck::osc(&mut w.b);
-    w.place("osc", osc, vec![Constant::Real(Real::new(100e6))], &[("clk", BIT)]);
+    w.place("osc", osc, vec![TypeConstant::Real(IrReal::new(100e6))], &[("clk", BIT)]);
     for (name, module, time) in [
         ("past", "Past", Time::Fixed(0.0)),
         ("now", "Now", Time::Now),
@@ -578,7 +578,7 @@ fn the_inductor_functions_pass_verify_partials() {
 fn a_previous_value_is_read_in_a_guard_and_in_a_reaction() {
     let mut w = TopDesign::new();
     let body = AmendedBodies::sequence(&mut w.b);
-    let u8 = ValueType::UInt(8);
+    let u8 = ValueType::UnsignedInteger(8);
     w.place("seq", body, vec![], &[("x", u8.clone()), ("p", u8), ("g", BIT)]);
     let seen = BuiltDesign::new(w.finish()).run(4e-9, 1e-9);
     // x takes 3 at 1 ns and 5 at 2 ns

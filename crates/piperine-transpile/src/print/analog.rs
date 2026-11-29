@@ -20,7 +20,7 @@
 
 use std::collections::BTreeSet;
 
-use piperine_ir::{Body, BranchKind, Env, Expr, ExprId, Ir, Operator, QuantityRole, Stmt, StmtId, Terminal, ValueType};
+use piperine_ir::{Body, BranchKind, ValueEnvironment, Expression, ExpressionId, Ir, Operator, QuantityRole, Statement, StatementId, Terminal, ValueType};
 use piperine_plan::{BodyPlan, FunctionPlan, Mode, Source, Target, Term};
 
 use crate::Error;
@@ -46,7 +46,7 @@ pub struct AnalogPrinter<'a> {
 /// reads its expressions use.
 #[derive(Debug, Default)]
 pub struct Slice {
-    pub stmts: Vec<StmtId>,
+    pub stmts: Vec<StatementId>,
     pub sources: BTreeSet<Source>,
 }
 
@@ -55,7 +55,7 @@ impl<'a> AnalogPrinter<'a> {
         let reads = Reads {
             nodes: body.nodes().iter().map(|n| Text::ident(&n.name)).collect(),
             limits: body.limits().iter().map(|s| Text::generated(&format!("{}_limit", s.name))).collect(),
-            stims: body.stims().iter().map(|s| Text::generated(&format!("{}_stim", s.name))).collect(),
+            stims: body.stimuli().iter().map(|s| Text::generated(&format!("{}_stim", s.name))).collect(),
             carriers: body.carriers().iter().map(|c| Text::ident(&c.name)).collect(),
             flows: (0..body.branches().len() as u32).map(|b| Self::flow_name(b)).collect(),
             derivatives: (0..body.derivatives().len() as u32).map(Self::derivative_pin).collect(),
@@ -85,7 +85,7 @@ impl<'a> AnalogPrinter<'a> {
     /// (`Text::ident`); for every other read a generated name, the site's MSL name first
     /// (`vd_limit_`, `vd_last_`, `vd_age_`, `ac_stim_`, `b0_flow_`, `is_static_`).
     pub fn read_name(&self, s: Source) -> String {
-        let site = |list: &[piperine_ir::Site], k: u32, role: &str| {
+        let site = |list: &[piperine_ir::AnalogSite], k: u32, role: &str| {
             let name = list.get(k as usize).map_or_else(|| format!("site{k}"), |x| x.name.clone());
             Text::generated(&format!("{name}_{role}"))
         };
@@ -97,7 +97,7 @@ impl<'a> AnalogPrinter<'a> {
             Source::Derivative(k) => Self::derivative_pin(k),
             Source::Delay(k) => Text::generated(&format!("delay{k}_value")),
             Source::LimitValue(k) => site(self.body.limits(), k, "limit"),
-            Source::StimValue(k) => site(self.body.stims(), k, "stim"),
+            Source::StimValue(k) => site(self.body.stimuli(), k, "stim"),
             Source::NoiseValue(k) => Text::generated(&format!("noise{k}_input")),
             Source::SessionParameter(k) => Text::generated(&format!("simparam{k}")),
             Source::Param(p) => {
@@ -119,18 +119,18 @@ impl<'a> AnalogPrinter<'a> {
             }
             Source::Crossed(k) => Text::generated(&format!("cross{k}_changed")),
             Source::Timer(k) => Text::generated(&format!("at{k}_changed")),
-            Source::Temperature => ExpressionPrinter::env_name(Env::Temperature).to_string(),
-            Source::TemperatureGiven => ExpressionPrinter::env_name(Env::TemperatureGiven).to_string(),
-            Source::Gmin => ExpressionPrinter::env_name(Env::Gmin).to_string(),
-            Source::SourceScale => ExpressionPrinter::env_name(Env::SourceScale).to_string(),
+            Source::Temperature => ExpressionPrinter::env_name(ValueEnvironment::Temperature).to_string(),
+            Source::TemperatureGiven => ExpressionPrinter::env_name(ValueEnvironment::TemperatureGiven).to_string(),
+            Source::Gmin => ExpressionPrinter::env_name(ValueEnvironment::Gmin).to_string(),
+            Source::SourceScale => ExpressionPrinter::env_name(ValueEnvironment::SourceScale).to_string(),
             Source::LimitLast(k) => site(self.body.limits(), k, "last"),
             Source::LimitAge(k) => site(self.body.limits(), k, "age"),
             Source::Static => Text::generated("is_static"),
             Source::Time => Text::generated("time"),
             Source::Fired(k) => Text::generated(&format!("event{k}_fired")),
             Source::Settle => Text::generated("settle_changed"),
-            Source::Freq => ExpressionPrinter::env_name(Env::Freq).to_string(),
-            Source::Analysis(kind) => ExpressionPrinter::env_name(Env::Analysis(kind)).to_string(),
+            Source::Freq => ExpressionPrinter::env_name(ValueEnvironment::Frequency).to_string(),
+            Source::Analysis(kind) => ExpressionPrinter::env_name(ValueEnvironment::Analysis(kind)).to_string(),
             Source::Whole(c) => ElementNames::whole(&self.carrier_ident(c)),
             Source::Element(c, element, part) => ElementNames::element(&self.carrier_ident(c), element, part),
         }
@@ -183,13 +183,13 @@ impl<'a> AnalogPrinter<'a> {
 
     /// The name of a write of a function, as the shape names its cell.
     pub fn write_name(&self, t: Target) -> String {
-        let site = |list: &[piperine_ir::Site], k: u32| list.get(k as usize).map_or_else(|| k.to_string(), |x| x.name.clone());
+        let site = |list: &[piperine_ir::AnalogSite], k: u32| list.get(k as usize).map_or_else(|| k.to_string(), |x| x.name.clone());
         match t {
             Target::Term(term) => Self::term_name(term),
             Target::Proposed(k) => format!("{}.PROPOSED", site(self.body.limits(), k)),
             Target::Limited(k) => format!("{}.LIMITED", site(self.body.limits(), k)),
-            Target::StimRe(k) => format!("{}.RE", site(self.body.stims(), k)),
-            Target::StimIm(k) => format!("{}.IM", site(self.body.stims(), k)),
+            Target::StimRe(k) => format!("{}.RE", site(self.body.stimuli(), k)),
+            Target::StimIm(k) => format!("{}.IM", site(self.body.stimuli(), k)),
             Target::Check(p) => {
                 format!("check:{}", self.body.params().get(p as usize).map_or_else(|| p.to_string(), |x| x.name.clone()))
             }
@@ -224,18 +224,18 @@ impl<'a> AnalogPrinter<'a> {
     /// those statements and every top-level `let` they reach, in source order. In `mode`, the
     /// arguments of the mode's own site are evaluated (`Limit(k)`, `Stim(k)`); every other site
     /// reads its held value and evaluates nothing.
-    pub fn slice(&self, mode: Mode, roots: impl Fn(StmtId) -> bool) -> Slice {
+    pub fn slice(&self, mode: Mode, roots: impl Fn(StatementId) -> bool) -> Slice {
         let block = self.body.analog().unwrap_or(&[]);
         self.slice_before(mode, &[], block.len(), roots)
     }
 
     /// The top-level `let`s before statement `before` of the block that `exprs` reach, in
     /// source order, and the reads they and `exprs` use: the slice of a site's own arguments.
-    pub fn slice_of(&self, mode: Mode, exprs: &[ExprId], before: usize) -> Slice {
+    pub fn slice_of(&self, mode: Mode, exprs: &[ExpressionId], before: usize) -> Slice {
         self.slice_before(mode, exprs, before, |_| false)
     }
 
-    fn slice_before(&self, mode: Mode, exprs: &[ExprId], before: usize, roots: impl Fn(StmtId) -> bool) -> Slice {
+    fn slice_before(&self, mode: Mode, exprs: &[ExpressionId], before: usize, roots: impl Fn(StatementId) -> bool) -> Slice {
         let block = self.body.analog().unwrap_or(&[]);
         let mut needed = BTreeSet::new();
         let mut kept = Vec::new();
@@ -244,14 +244,14 @@ impl<'a> AnalogPrinter<'a> {
             self.reads(*e, mode, &mut needed, &mut sources);
         }
         for id in block[..before.min(block.len())].iter().rev() {
-            let stmt = self.ir.stmt(*id);
+            let stmt = self.ir.statement(*id);
             let keep = match stmt {
-                Stmt::Let { local, .. } => needed.contains(local),
+                Statement::Let { local, .. } => needed.contains(local),
                 // an assignment is kept for the later reads of the local it writes (§1.5.12); its
                 // operands, and for a compound one the local itself, feed the earlier statements
-                Stmt::Assign { place, .. } => needed.contains(&place.local) || roots(*id),
+                Statement::Assign { place, .. } => needed.contains(&place.local) || roots(*id),
                 // a loop, an `if` or a block that assigns a local kept later is kept as one
-                Stmt::Expr(written) => self.ir.written_locals(*written).iter().any(|local| needed.contains(local)) || roots(*id),
+                Statement::Expression(written) => self.ir.written_locals(*written).iter().any(|local| needed.contains(local)) || roots(*id),
                 _ => roots(*id),
             };
             if !keep {
@@ -267,103 +267,103 @@ impl<'a> AnalogPrinter<'a> {
     }
 
     /// The locals and the reads `e` uses in `mode`.
-    pub(crate) fn reads(&self, e: ExprId, mode: Mode, locals: &mut BTreeSet<u32>, sources: &mut BTreeSet<Source>) {
+    pub(crate) fn reads(&self, e: ExpressionId, mode: Mode, locals: &mut BTreeSet<u32>, sources: &mut BTreeSet<Source>) {
         let mut stack = vec![e];
         while let Some(e) = stack.pop() {
-            match self.ir.expr(e) {
-                Expr::Local(i) => {
+            match self.ir.expression(e) {
+                Expression::Local(i) => {
                     locals.insert(*i);
                 }
-                Expr::Param(p) => {
+                Expression::Param(p) => {
                     sources.insert(Source::Param(*p));
                 }
-                Expr::Env(env) => sources.extend(Self::env_source(*env)),
-                Expr::Probe { plus, minus } => {
+                Expression::Environment(env) => sources.extend(Self::env_source(*env)),
+                Expression::Probe { plus, minus } => {
                     for t in [plus, minus] {
                         if let Terminal::Node(i) = t {
                             sources.insert(Source::Node(*i));
                         }
                     }
                 }
-                Expr::Limit { site, x, f, seed } => {
+                Expression::Limit { site, x, f, seed } => {
                     if mode == Mode::Limit(*site) {
                         stack.extend([*x, *f].into_iter().chain(*seed));
                     } else {
                         sources.insert(Source::LimitValue(*site));
                     }
                 }
-                Expr::Stim { site, mag, phase } => {
+                Expression::Stimulus { site, mag, phase } => {
                     if mode == Mode::Stim(*site) {
                         stack.extend([*mag].into_iter().chain(*phase));
                     } else {
                         sources.insert(Source::StimValue(*site));
                     }
                 }
-                Expr::Call { function, args } => {
+                Expression::Call { function, args } => {
                     sources.extend(ExpressionPrinter::env_reads(self.ir, *function).into_iter().filter_map(Self::env_source));
                     stack.extend(args);
                 }
                 // a function used as a value reads the environment its closure passes on
-                Expr::FunctionRef(function) => sources.extend(ExpressionPrinter::env_reads(self.ir, *function).into_iter().filter_map(Self::env_source)),
-                Expr::Unary { expr, .. } | Expr::Cast { expr, .. } => stack.push(*expr),
-                Expr::Unwrap { is, value, .. } => stack.extend([*is, *value]),
-                Expr::Same { a, b } => stack.extend([*a, *b]),
-                Expr::LevelCast { expr, .. } => stack.push(*expr),
-                Expr::Method { receiver, args, .. } => stack.extend([*receiver].into_iter().chain(args.iter().copied())),
-                Expr::Binary { lhs, rhs, .. } => stack.extend([*lhs, *rhs]),
-                aggregate @ (Expr::Tuple(_) | Expr::Array(_) | Expr::ArrayRepeat { .. } | Expr::StructOf { .. } | Expr::VariantOf { .. } | Expr::Field { .. } | Expr::Index { .. } | Expr::Length(_) | Expr::IsVariant { .. } | Expr::VariantField { .. } | Expr::OptionPack { .. } | Expr::OptionPart { .. } | Expr::Default(_)) => stack.extend(aggregate.operands()),
-                Expr::If { cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
-                Expr::Block { stmts, value } => {
+                Expression::FunctionRef(function) => sources.extend(ExpressionPrinter::env_reads(self.ir, *function).into_iter().filter_map(Self::env_source)),
+                Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } => stack.push(*expr),
+                Expression::Unwrap { is, value, .. } => stack.extend([*is, *value]),
+                Expression::Same { a, b } => stack.extend([*a, *b]),
+                Expression::LevelCast { expression: expr, .. } => stack.push(*expr),
+                Expression::Method { receiver, args, .. } => stack.extend([*receiver].into_iter().chain(args.iter().copied())),
+                Expression::Binary { lhs, rhs, .. } => stack.extend([*lhs, *rhs]),
+                aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_)) => stack.extend(aggregate.operands()),
+                Expression::If { cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
+                Expression::Block { statements: stmts, value } => {
                     for s in stmts {
-                        stack.extend(self.ir.stmt(*s).operands());
+                        stack.extend(self.ir.statement(*s).operands());
                     }
                     stack.extend(value);
                 }
-                Expr::Math { args, .. } => stack.extend(args),
-                Expr::Table { x, .. } | Expr::TableSlope { x, .. } => stack.push(*x),
-                Expr::Closure { body, .. } => stack.push(*body),
-                control @ (Expr::Loop { .. } | Expr::While { .. } | Expr::ForRange { .. } | Expr::Break(_) | Expr::Continue | Expr::Return(_) | Expr::CallValue { .. }) => {
+                Expression::Math { args, .. } => stack.extend(args),
+                Expression::Table { x, .. } | Expression::TableSlope { x, .. } => stack.push(*x),
+                Expression::Closure { body, .. } => stack.push(*body),
+                control @ (Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::CallValue { .. }) => {
                     stack.extend(control.operands());
                     for s in control.statements() {
-                        stack.extend(self.ir.stmt(*s).operands());
+                        stack.extend(self.ir.statement(*s).operands());
                     }
                 }
-                Expr::Carrier(c) => {
+                Expression::Carrier(c) => {
                     sources.insert(Source::Carrier(*c));
                 }
                 // what the other drives of a resolved net hold is its own pin, not the net's value
-                Expr::Others(c) => {
+                Expression::Others(c) => {
                     sources.insert(Source::Others(*c));
                 }
-                Expr::Resolve { drives, .. } => sources.extend(drives.iter().map(|c| Source::Carrier(*c))),
-                Expr::SessionParameter { parameter } => {
+                Expression::Resolve { drives, .. } => sources.extend(drives.iter().map(|c| Source::Carrier(*c))),
+                Expression::SessionParameter { parameter } => {
                     sources.insert(Source::SessionParameter(*parameter));
                 }
-                Expr::Delay(k) => {
+                Expression::Delay(k) => {
                     sources.insert(Source::Delay(*k));
                 }
-                Expr::Noise(k) => {
+                Expression::Noise(k) => {
                     sources.insert(Source::NoiseValue(*k));
                 }
-                Expr::CarrierElement { carrier, index } | Expr::ElementChanged { carrier, index } => {
+                Expression::CarrierElement { carrier, index } | Expression::ElementChanged { carrier, index } => {
                     sources.insert(Source::Carrier(*carrier));
                     stack.push(*index);
                 }
-                Expr::ElementPrevious { carrier, index } => {
+                Expression::ElementPrevious { carrier, index } => {
                     sources.insert(Source::CarrierPrevious(*carrier));
                     stack.push(*index);
                 }
-                Expr::Real(_) | Expr::Bool(_) | Expr::Unit | Expr::Int(_) | Expr::FloatBits(_) | Expr::Wide(_) | Expr::Fired(_) => {}
-                Expr::Derivative(k) => {
+                Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Fired(_) => {}
+                Expression::Derivative(k) => {
                     sources.insert(Source::Derivative(*k));
                 }
-                Expr::ParamPrevious(p) => {
+                Expression::ParamPrevious(p) => {
                     sources.insert(Source::ParamPrevious(*p));
                 }
-                Expr::Flow { branch } => {
+                Expression::Flow { branch } => {
                     sources.insert(Source::BranchFlow(*branch));
                 }
-                Expr::Previous(c) => {
+                Expression::Previous(c) => {
                     sources.insert(Source::CarrierPrevious(*c));
                 }
             }
@@ -371,16 +371,16 @@ impl<'a> AnalogPrinter<'a> {
     }
 
     /// The plan read of an environment read.
-    fn env_source(env: Env) -> Option<Source> {
+    fn env_source(env: ValueEnvironment) -> Option<Source> {
         Some(match env {
-            Env::Temperature => Source::Temperature,
-            Env::TemperatureGiven => Source::TemperatureGiven,
-            Env::Gmin => Source::Gmin,
-            Env::SourceScale => Source::SourceScale,
-            Env::Time => Source::Time,
-            Env::Static => Source::Static,
-            Env::Freq => Source::Freq,
-            Env::Analysis(kind) => Source::Analysis(kind),
+            ValueEnvironment::Temperature => Source::Temperature,
+            ValueEnvironment::TemperatureGiven => Source::TemperatureGiven,
+            ValueEnvironment::Gmin => Source::Gmin,
+            ValueEnvironment::SourceScale => Source::SourceScale,
+            ValueEnvironment::Time => Source::Time,
+            ValueEnvironment::Static => Source::Static,
+            ValueEnvironment::Frequency => Source::Freq,
+            ValueEnvironment::Analysis(kind) => Source::Analysis(kind),
         })
     }
 
@@ -388,7 +388,7 @@ impl<'a> AnalogPrinter<'a> {
     /// a real: it decodes at `f64` and the block takes it at its own real (`lift.rs`).
     fn lifted(&self, s: Source, name: &str, slots: usize) -> Option<String> {
         let (Source::Param(p) | Source::ParamPrevious(p)) = s else { return None };
-        let ty = &self.body.params().get(p as usize)?.ty;
+        let ty = &self.body.params().get(p as usize)?.value_type;
         let items = TypeItems::new(self.body.ir());
         (self.body.ir().is_composite_value(ty) && items.holds_real(ty)).then(|| RealLift::new(self.body.ir(), &items).expr(ty, name, &format!("Dual<{slots}>"), 0))
     }
@@ -397,7 +397,7 @@ impl<'a> AnalogPrinter<'a> {
     /// `Dual`): a bool or integer param, a carrier, `is_static()`.
     pub(crate) fn is_plain(&self, s: Source) -> bool {
         match s {
-            Source::Param(p) | Source::ParamPrevious(p) => self.body.params().get(p as usize).is_some_and(|x| x.ty != ValueType::F64),
+            Source::Param(p) | Source::ParamPrevious(p) => self.body.params().get(p as usize).is_some_and(|x| x.value_type != ValueType::F64),
             Source::Carrier(_) | Source::Others(_) | Source::CarrierPrevious(_) | Source::Static | Source::Analysis(_) | Source::TemperatureGiven | Source::SessionParameter(_) => true,
             _ => false,
         }
@@ -407,12 +407,12 @@ impl<'a> AnalogPrinter<'a> {
     /// an integer, or for a carrier the `T` its pin decodes to.
     pub(crate) fn block_type(&self, s: Source) -> Result<String, Error> {
         match s {
-            Source::Param(p) | Source::ParamPrevious(p) => match self.body.params().get(p as usize).map(|x| &x.ty) {
+            Source::Param(p) | Source::ParamPrevious(p) => match self.body.params().get(p as usize).map(|x| &x.value_type) {
                 Some(ty) if *ty != ValueType::F64 => self.values.type_of(ty),
                 _ => Ok("R".to_string()),
             },
             Source::Carrier(c) | Source::Others(c) | Source::CarrierPrevious(c) => match self.body.carriers().get(c as usize) {
-                Some(carrier) => self.values.pin_type(&carrier.ty),
+                Some(carrier) => self.values.pin_type(&carrier.value_type),
                 None => Err(self.unsupported(&format!("a read of carrier {c}"))),
             },
             Source::Static | Source::Analysis(_) | Source::TemperatureGiven => Ok("bool".to_string()),
@@ -427,9 +427,9 @@ impl<'a> AnalogPrinter<'a> {
     pub(crate) fn decode(&self, cx: &str, i: usize, s: Source) -> Result<String, Error> {
         let name = self.read_name(s);
         Ok(match s {
-            Source::Param(p) | Source::ParamPrevious(p) => match self.body.params().get(p as usize).map(|x| &x.ty) {
+            Source::Param(p) | Source::ParamPrevious(p) => match self.body.params().get(p as usize).map(|x| &x.value_type) {
                 Some(ValueType::Bool) => format!("let {name} = {cx}.bool({i});"),
-                Some(ty @ (ValueType::UInt(_) | ValueType::Int(_))) => {
+                Some(ty @ (ValueType::UnsignedInteger(_) | ValueType::Integer(_))) => {
                     format!("let {name} = {};", ExpressionPrinter::pin_value(&self.values.pin_type(ty)?, &format!("{cx}.bytes({i})")))
                 }
                 // an `f32`, `f16`, `f128` or an integer wider than 64 bits is its own bytes
@@ -442,7 +442,7 @@ impl<'a> AnalogPrinter<'a> {
                 _ => format!("let {name} = {cx}.f64({i});"),
             },
             Source::Carrier(c) | Source::Others(c) | Source::CarrierPrevious(c) => match self.body.carriers().get(c as usize) {
-                Some(carrier) => format!("let {name} = {};", ExpressionPrinter::pin_value(&self.values.pin_type(&carrier.ty)?, &format!("{cx}.bytes({i})"))),
+                Some(carrier) => format!("let {name} = {};", ExpressionPrinter::pin_value(&self.values.pin_type(&carrier.value_type)?, &format!("{cx}.bytes({i})"))),
                 None => return Err(self.unsupported(&format!("a read of carrier {c}"))),
             },
             // abi.md §4.2: `STATIC` is one `BOOL` byte, `TIME` an `F64`
@@ -574,16 +574,16 @@ impl<'a> AnalogPrinter<'a> {
         let mut lines = Vec::new();
         let mut defined: BTreeSet<String> = BTreeSet::new();
         for id in &slice.stmts {
-            match self.ir.stmt(*id) {
-                Stmt::Contribute { branch, quantity, addends } => {
+            match self.ir.statement(*id) {
+                Statement::Contribute { branch, quantity, addends } => {
                     if let Some(first) = addends.first() {
-                        let at = self.ir.expr_origin(first.value);
+                        let at = self.ir.expression_origin(first.value);
                         lines.push(format!(
                             "// contribution to {}, branch b{branch} @ {}:{}:{}",
                             ContributionSums::branch_text(self.body, *branch, *quantity),
                             at.file,
                             at.line,
-                            at.col
+                            at.column
                         ));
                     }
                     for a in addends {
@@ -804,8 +804,8 @@ mod tests {
             let mut b = IrBuilder::new();
             let r = Devices::resistor(&mut b);
             let c = Devices::capacitor(&mut b);
-            let v = Devices::vsource(&mut b);
-            let i = Devices::isource(&mut b);
+            let v = Devices::voltage_source(&mut b);
+            let i = Devices::current_source(&mut b);
             let d = Devices::diode(&mut b);
             let top = Devices::alone(&mut b, r, "R", 1, vec![1000.0]);
             (b.finish(top), [r, c, v, i, d])

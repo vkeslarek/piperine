@@ -8,7 +8,7 @@ use crate::device::BodyFactory;
 use crate::rejected::Rejected;
 use std::collections::HashSet;
 
-use piperine_ir::{AnalysisKind, Body, BodyId, BranchKind, Broken, Env, EventSource, Ir, Stmt, StmtId, Target};
+use piperine_ir::{ValueAnalysisKind, Body, BodyId, BranchKind, Broken, ValueEnvironment, EventSource, Ir, Statement, StatementId, DependencyTarget};
 use crate::composite::CompositeForms;
 use crate::generics::GenericForms;
 use crate::operators::OperatorForms;
@@ -68,7 +68,7 @@ impl Interpreter {
         }
         let mut modules = Vec::new();
         for body in ir.bodies() {
-            let runs = body.analog().is_some() || body.nodes().iter().any(|n| n.init.is_some());
+            let runs = body.analog().is_some() || body.nodes().iter().any(|n| n.initial_value.is_some());
             if !runs {
                 modules.push(None);
                 continue;
@@ -87,27 +87,27 @@ impl Interpreter {
 
     /// Every dependency query of `body`: each branch's two parts, each site, each param, and each
     /// drive, event, reaction, `bound_step` site and `cross` tolerance.
-    fn targets(body: Body<'_>) -> Vec<Target> {
-        let mut targets: Vec<Target> = Vec::new();
+    fn targets(body: Body<'_>) -> Vec<DependencyTarget> {
+        let mut targets: Vec<DependencyTarget> = Vec::new();
         for i in 0..body.branches().len() as u32 {
-            targets.extend([Target::Flow(i), Target::Charge(i)]);
+            targets.extend([DependencyTarget::Flow(i), DependencyTarget::Charge(i)]);
         }
-        targets.extend((0..body.limits().len() as u32).map(Target::Limit));
-        targets.extend((0..body.stims().len() as u32).map(Target::Stim));
-        targets.extend((0..body.params().len() as u32).map(Target::Check));
+        targets.extend((0..body.limits().len() as u32).map(DependencyTarget::Limit));
+        targets.extend((0..body.stimuli().len() as u32).map(DependencyTarget::Stimulus));
+        targets.extend((0..body.params().len() as u32).map(DependencyTarget::Check));
         for i in 0..body.drives().len() as u32 {
-            targets.extend([Target::Drive(i), Target::DriveAfter(i)]);
+            targets.extend([DependencyTarget::Drive(i), DependencyTarget::DriveAfter(i)]);
         }
         for i in 0..body.events().len() as u32 {
-            targets.extend([Target::Guard(i), Target::Cross(i), Target::At(i)]);
+            targets.extend([DependencyTarget::Guard(i), DependencyTarget::Cross(i), DependencyTarget::At(i)]);
         }
-        targets.extend((0..body.reactions().len() as u32).map(Target::Reaction));
-        let bound_steps = body.analog().unwrap_or(&[]).iter().filter_map(|s| match body.ir().stmt(*s) {
-            Stmt::BoundStep { site, .. } => Some(*site),
+        targets.extend((0..body.reactions().len() as u32).map(DependencyTarget::Reaction));
+        let bound_steps = body.analog().unwrap_or(&[]).iter().filter_map(|s| match body.ir().statement(*s) {
+            Statement::BoundStep { site, .. } => Some(*site),
             _ => None,
         });
-        targets.extend(bound_steps.map(Target::BoundStep));
-        targets.extend((0..body.events().len() as u32).flat_map(|k| [Target::Ttol(k), Target::Etol(k)]));
+        targets.extend(bound_steps.map(DependencyTarget::BoundStep));
+        targets.extend((0..body.events().len() as u32).flat_map(|k| [DependencyTarget::Ttol(k), DependencyTarget::Etol(k)]));
         targets
     }
 
@@ -121,22 +121,22 @@ impl Interpreter {
         let mut analysis = [false; 4];
         for t in targets {
             let deps = body.dependencies(t);
-            time |= deps.env.contains(&Env::Time);
-            stat |= deps.env.contains(&Env::Static);
-            freq |= deps.env.contains(&Env::Freq);
-            for (held, kind) in analysis.iter_mut().zip([AnalysisKind::Dc, AnalysisKind::Transient, AnalysisKind::Ac, AnalysisKind::Noise]) {
-                *held |= deps.env.contains(&Env::Analysis(kind));
+            time |= deps.environment.contains(&ValueEnvironment::Time);
+            stat |= deps.environment.contains(&ValueEnvironment::Static);
+            freq |= deps.environment.contains(&ValueEnvironment::Frequency);
+            for (held, kind) in analysis.iter_mut().zip([ValueAnalysisKind::Dc, ValueAnalysisKind::Transient, ValueAnalysisKind::Ac, ValueAnalysisKind::Noise]) {
+                *held |= deps.environment.contains(&ValueEnvironment::Analysis(kind));
             }
             flow |= !body.flow_reads(t).is_empty();
             previous |= !body.previous_reads(t).is_empty();
             fired |= !body.fired_reads(t).is_empty();
         }
-        let bound_step = body.analog().unwrap_or(&[]).iter().any(|s| matches!(body.ir().stmt(*s), Stmt::BoundStep { .. }));
+        let bound_step = body.analog().unwrap_or(&[]).iter().any(|s| matches!(body.ir().statement(*s), Statement::BoundStep { .. }));
         let ttol = body.events().iter().any(|e| matches!(e.source, EventSource::Cross { ttol: Some(_), .. }));
         let etol = body.events().iter().any(|e| matches!(e.source, EventSource::Cross { etol: Some(_), .. }));
         let at = body.events().iter().any(|e| matches!(e.source, EventSource::At(_)));
         let settle = body.events().iter().any(|e| matches!(e.source, EventSource::Settle));
-        let emit = (0..body.reactions().len() as u32).any(|k| body.reaction_statements(k).iter().any(|s| matches!(body.ir().stmt(*s), Stmt::Emit { .. })));
+        let emit = (0..body.reactions().len() as u32).any(|k| body.reaction_statements(k).iter().any(|s| matches!(body.ir().statement(*s), Statement::Emit { .. })));
         [
             (time, "now()"),
             (stat, "analysis(Static)"),
@@ -167,13 +167,13 @@ impl Interpreter {
     /// site, a node or carrier reached in a child, an `inflow()` ammeter, `changed()` or `prev()`
     /// of a param, a `limit` read under a condition and a `bound_step` with a `when` (R1, AS-17).
     fn structure_forms(body: Body<'_>) -> Vec<&'static str> {
-        let top: HashSet<StmtId> = body.analog().unwrap_or(&[]).iter().copied().collect();
-        let selector = body.contributions().iter().any(|c| !top.contains(&c.stmt));
+        let top: HashSet<StatementId> = body.analog().unwrap_or(&[]).iter().copied().collect();
+        let selector = body.contributions().iter().any(|c| !top.contains(&c.statement));
         let switch = body.branches().iter().any(|b| b.kind == BranchKind::Switch);
         let param_event = body.events().iter().any(|e| matches!(e.source, EventSource::ParamChanged(_)));
         let param_previous = Self::targets(body).into_iter().any(|t| !body.param_previous_reads(t).is_empty());
         let guarded_limit = body.limits().iter().any(|site| site.enabled.is_some());
-        let guarded_step = body.analog().unwrap_or(&[]).iter().any(|s| matches!(body.ir().stmt(*s), Stmt::BoundStep { when: Some(_), .. }));
+        let guarded_step = body.analog().unwrap_or(&[]).iter().any(|s| matches!(body.ir().statement(*s), Statement::BoundStep { when: Some(_), .. }));
         [
             (selector, "a contribution under a selector"),
             (switch, "a switch branch"),

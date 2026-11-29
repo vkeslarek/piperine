@@ -16,7 +16,7 @@
 //! does not run: `PROPOSED = LIMITED = LAST` and every partial is 0, so the solver's veto sees no
 //! gap and the held value stays (abi.md A3, a `limit` not evaluated).
 
-use piperine_ir::{Expr, ExprId};
+use piperine_ir::{Expression, ExpressionId};
 use piperine_plan::{Mode, Source, Target};
 
 use crate::Error;
@@ -26,9 +26,9 @@ use crate::print::{AnalogPrinter, Text, ExpressionPrinter};
 /// Where a `limit` site sits: its top-level statement and its three arguments.
 struct Site {
     stmt: usize,
-    x: ExprId,
-    f: ExprId,
-    seed: Option<ExprId>,
+    x: ExpressionId,
+    f: ExpressionId,
+    seed: Option<ExpressionId>,
 }
 
 impl<'a> AnalogPrinter<'a> {
@@ -54,10 +54,10 @@ impl<'a> AnalogPrinter<'a> {
     fn limit_site(&self, k: u32) -> Option<Site> {
         let block = self.body.analog().unwrap_or(&[]);
         for (stmt, id) in block.iter().enumerate() {
-            let mut exprs = self.ir.stmt(*id).operands();
+            let mut exprs = self.ir.statement(*id).operands();
             while let Some(e) = exprs.pop() {
-                match self.ir.expr(e) {
-                    Expr::Limit { site, x, f, seed } if *site == k => return Some(Site { stmt, x: *x, f: *f, seed: *seed }),
+                match self.ir.expression(e) {
+                    Expression::Limit { site, x, f, seed } if *site == k => return Some(Site { stmt, x: *x, f: *f, seed: *seed }),
                     other => ExpressionPrinter::children(self.ir, other, &mut exprs),
                 }
             }
@@ -77,16 +77,16 @@ impl<'a> AnalogPrinter<'a> {
         let Some(site) = self.limit_site(site_index) else {
             return Err(self.unsupported(&format!("limit site {site_index}, found in no statement")));
         };
-        if !matches!(self.ir.expr(site.f), Expr::Closure { .. }) {
+        if !matches!(self.ir.expression(site.f), Expression::Closure { .. }) {
             return Err(Error::Unsupported {
                 form: "a `limit` function that is not a closure".into(),
                 path: format!("body {} e{}", self.body.name(), site.f.index()),
-                origin: self.ir.expr_origin(site.f).clone(),
+                origin: self.ir.expression_origin(site.f).clone(),
             });
         }
         let name = self.body.limits().get(site_index as usize).map_or_else(|| format!("site{site_index}"), |s| s.name.clone());
         let mode = Mode::Limit(site_index);
-        let args: Vec<ExprId> = [site.x, site.f].into_iter().chain(site.seed).collect();
+        let args: Vec<ExpressionId> = [site.x, site.f].into_iter().chain(site.seed).collect();
         let slice = self.slice_of(mode, &args, site.stmt);
         // The block's reads, in the plan's order: its dependency set without LAST, AGE, STATIC.
         let reads: Vec<(usize, Source)> =
@@ -224,8 +224,8 @@ impl<'a> AnalogPrinter<'a> {
 #[cfg(test)]
 mod tests {
     use piperine_ir::{
-        Addend, BodyId, BodyNode, BodySpec, Branch, BranchKind, Ir, IrBuilder, Local, NodeRole, Operator, Origin,
-        QuantityRole, Site, Stmt, Terminal, ValueType,
+        Addend, BodyId, BodyNode, BodySpec, Branch, BranchKind, Ir, IrBuilder, Local, NodeRole, Operator, IrOrigin,
+        QuantityRole, AnalogSite, Statement, Terminal, ValueType,
     };
     use piperine_plan::{BodyPlan, Mode};
 
@@ -262,22 +262,22 @@ mod tests {
             let old = e.local(1);
             let f = e.closure(vec![0, 1], old);
             let limited = e.limit(0, x, f, None);
-            let contribute = b.stmt(Stmt::Contribute {
+            let contribute = b.statement(Statement::Contribute {
                 branch: 0,
                 quantity: QuantityRole::Flow,
                 addends: vec![Addend { operator: Operator::Direct, negated: false, value: limited }],
             });
-            let at = |line: u32| Origin { file: "hold.msl".into(), line, col: 1 };
-            let port = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, init: None, origin: at(1) };
-            let local = |name: &str| Local { name: name.into(), ty: ValueType::F64, mutable: false };
+            let at = |line: u32| IrOrigin { file: "hold.msl".into(), line, column: 1 };
+            let port = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: at(1) };
+            let local = |name: &str| Local { name: name.into(), value_type: ValueType::F64, mutable: false };
             let body = b.body(BodySpec {
                 name: "Hold".into(),
                 origin: at(1),
                 params: vec![],
                 nodes: vec![port("p"), port("n")],
                 branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Node(1), kind: BranchKind::Flow }],
-                limits: vec![Site { name: "y".into(), origin: at(3), enabled: None }],
-                stims: vec![],
+                limits: vec![AnalogSite { name: "y".into(), origin: at(3), enabled: None }],
+                stimuli: vec![],
                 locals: vec![local("new"), local("old")],
                 analog: Some(vec![contribute]),
                 children: vec![],

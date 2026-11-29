@@ -46,8 +46,8 @@ impl Both {
         let mut b = IrBuilder::new();
         let r = Devices::resistor(&mut b);
         Devices::capacitor(&mut b);
-        Devices::vsource(&mut b);
-        Devices::isource(&mut b);
+        Devices::voltage_source(&mut b);
+        Devices::current_source(&mut b);
         Devices::diode(&mut b);
         let top = Devices::alone(&mut b, r, "R", 1, vec![1000.0]);
         Both::of(b.finish(top))

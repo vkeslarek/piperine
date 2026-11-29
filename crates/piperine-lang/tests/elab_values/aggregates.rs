@@ -4,7 +4,7 @@
 //! Run-time values are proven from source in `piperine-parity`'s `source_values`.
 
 
-use piperine_ir::{Expr, TypeKind, ValueType};
+use piperine_ir::{Expression, ModelTypeKind, ValueType};
 use piperine_lang_fixtures::elaboration::SourceElaboration;
 use piperine_lang_fixtures::elaboration_forms::{ElaborationForms, IrReading};
 
@@ -28,26 +28,26 @@ fn every_reached_struct_and_enum_is_one_arena_type() {
     assert_eq!(names.iter().filter(|n| **n == "Mode").count(), 1, "one entry per declaration: {names:?}");
 
     let (mode, data) = IrReading::arena_entry(&ir, "Mode");
-    let TypeKind::Enum { tag_levels, variants } = &data.kind else { panic!("Mode is an enum") };
+    let ModelTypeKind::Enum { tag_levels, variants } = &data.kind else { panic!("Mode is an enum") };
     assert_eq!(*tag_levels, 2, "four variants: ceil(log2 4) levels (§2 rule 5)");
     assert_eq!(variants.iter().map(|v| (v.name.as_str(), v.discriminant)).collect::<Vec<_>>(), [("Off", 0), ("SoftStart", 1), ("Regulate", 2), ("Hiccup", 3)]);
     assert!(data.derives.repr && data.derives.partial_eq && data.derives.clone && data.derives.copy, "{:?}", data.derives);
 
     let (_, pair) = IrReading::arena_entry(&ir, "Pair");
-    let TypeKind::Struct { fields, .. } = &pair.kind else { panic!("Pair is a struct") };
-    assert_eq!(fields.clone(), [("x".to_string(), ValueType::F64), ("n".to_string(), ValueType::UInt(8))]);
+    let ModelTypeKind::Struct { fields, .. } = &pair.kind else { panic!("Pair is a struct") };
+    assert_eq!(fields.clone(), [("x".to_string(), ValueType::F64), ("n".to_string(), ValueType::UnsignedInteger(8))]);
     assert!(pair.derives.partial_eq && pair.derives.partial_ord && !pair.derives.repr, "{:?}", pair.derives);
 
     // a value of the enum is the variant of its entry (`Mode::Regulate` is variant 2), and the
     // function's result and parameter have the enum type
     let active = ir.functions().find(|f| f.name() == "active").expect("active");
-    assert_eq!(*active.ret(), ValueType::Enum(piperine_ir::TypeId(mode as u32)));
-    assert!(ir.expressions().any(|e| matches!(e, Expr::VariantOf { variant: 2, fields, .. } if fields.is_empty())), "Mode::Regulate is VariantOf");
+    assert_eq!(*active.return_type(), ValueType::Enum(piperine_ir::IrTypeId(mode as u32)));
+    assert!(ir.expressions().any(|e| matches!(e, Expression::VariantOf { variant: 2, fields, .. } if fields.is_empty())), "Mode::Regulate is VariantOf");
     // a `match` arm over a known enum tests its variant
-    assert!(ir.expressions().any(|e| matches!(e, Expr::IsVariant { variant: 3, .. })), "`Mode::Hiccup =>` is IsVariant of variant 3");
+    assert!(ir.expressions().any(|e| matches!(e, Expression::IsVariant { variant: 3, .. })), "`Mode::Hiccup =>` is IsVariant of variant 3");
     // no unit enum is lowered as its integer tag
     let is_hiccup = ir.functions().find(|f| f.name() == "is_hiccup").expect("is_hiccup");
-    assert_eq!(is_hiccup.params()[0].ty, ValueType::Enum(piperine_ir::TypeId(mode as u32)));
+    assert_eq!(is_hiccup.params()[0].value_type, ValueType::Enum(piperine_ir::IrTypeId(mode as u32)));
 }
 
 #[test]
@@ -192,22 +192,22 @@ fn the_stdlib_polynomial_helpers_fold() {
 fn a_folded_composite_becomes_an_aggregate_constant() {
     // CV-36 (§1.5.25): a composite that is a param's default is a `Constant::Aggregate` of the IR's arena: its
     // type, and one `Constant` per part, nested through further aggregates.
-    use piperine_ir::{Constant, Real};
+    use piperine_ir::{TypeConstant, IrReal};
     let items = "struct Pair { a: f64, n: u8 }\nconst A: [f64; 3] = [1.0, 2.0, 3.0];\nconst P: Pair = Pair { a: 0.5, n: 4 };\n\
                  const fn doubled(xs: [f64; 3]) -> [f64; 3] { let r = xs; for k in 0..3 { r[k] = xs[k] * 2.0; } r }";
     let ir = SourceElaboration::ir(&ElaborationForms::with_params(items, "table: [f64; 3] = doubled(A); p: Pair = P; t: (f64, bool) = (1.5, true); n: ((f64, f64), [bool; 2]) = ((0.5, 1.5), [true, false]);"), "Top");
-    let params: Vec<Constant> = ir.instance_at("Top").expect("the top instance").params().iter().copied().collect();
-    let parts = |value: &Constant| match value {
-        Constant::Aggregate(id) => ir.aggregate(*id).parts.clone(),
+    let params: Vec<TypeConstant> = ir.instance_at("Top").expect("the top instance").params().iter().copied().collect();
+    let parts = |value: &TypeConstant| match value {
+        TypeConstant::Aggregate(id) => ir.aggregate(*id).parts.clone(),
         other => panic!("a composite default is an aggregate, found {other:?}"),
     };
-    let real = |v: f64| Constant::Real(Real::new(v));
+    let real = |v: f64| TypeConstant::Real(IrReal::new(v));
     assert_eq!(parts(&params[0]), [real(2.0), real(4.0), real(6.0)]);
-    assert_eq!(parts(&params[1]), [real(0.5), Constant::Int(4)]);
-    assert_eq!(parts(&params[2]), [real(1.5), Constant::Bool(true)]);
+    assert_eq!(parts(&params[1]), [real(0.5), TypeConstant::Integer(4)]);
+    assert_eq!(parts(&params[2]), [real(1.5), TypeConstant::Bool(true)]);
     let nested = parts(&params[3]);
     assert_eq!(parts(&nested[0]), [real(0.5), real(1.5)]);
-    assert_eq!(parts(&nested[1]), [Constant::Bool(true), Constant::Bool(false)]);
+    assert_eq!(parts(&nested[1]), [TypeConstant::Bool(true), TypeConstant::Bool(false)]);
 }
 
 #[test]
@@ -216,8 +216,8 @@ fn a_composite_const_read_in_value_code_is_written_out() {
     // builds its value, so `A[2]` indexes an array of the constants and `P.a` reads a field of a struct of them.
     let items = "struct Pair { a: f64, n: u8 }\nconst A: [f64; 3] = [1.0, 2.0, 3.0];\nconst P: Pair = Pair { a: 0.5, n: 4 };\nfn pick(i: usize) -> f64 { A[i] + P.a }";
     let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["pick(1)", "A[2]"]), "Top");
-    assert!(ir.expressions().any(|e| matches!(e, Expr::Array(parts) if parts.len() == 3)), "the array constant is written out");
-    assert!(ir.expressions().any(|e| matches!(e, Expr::StructOf { fields, .. } if fields.len() == 2)), "the struct constant is written out");
+    assert!(ir.expressions().any(|e| matches!(e, Expression::Array(parts) if parts.len() == 3)), "the array constant is written out");
+    assert!(ir.expressions().any(|e| matches!(e, Expression::StructOf { fields, .. } if fields.len() == 2)), "the struct constant is written out");
 }
 
 #[test]
@@ -226,6 +226,6 @@ fn a_function_over_an_array_of_options_reads_each_element_as_a_pair() {
     // array of packed options, and `d[k]` is the pair of its two halves, each unpacked from the element read
     let items = "fn first_or(d: [Option<u8>; 3], k: usize) -> u8 { match d[k] { Some(b) => b, None => 0 } }";
     let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["{ let f = first_or; 0.0 }"]), "Top");
-    assert!(ir.expressions().any(|e| matches!(e, Expr::OptionPart { .. })), "the element is unpacked into its halves");
-    assert!(ir.expressions().any(|e| matches!(e, Expr::Index { .. })), "the element is read from the array");
+    assert!(ir.expressions().any(|e| matches!(e, Expression::OptionPart { .. })), "the element is unpacked into its halves");
+    assert!(ir.expressions().any(|e| matches!(e, Expression::Index { .. })), "the element is read from the array");
 }

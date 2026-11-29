@@ -12,21 +12,21 @@ use digital::{Buck, Dx, ValueAliases};
 use devices::Devices;
 use super::printed::Printed;
 use piperine_ir::{
-    Addend, BinaryOp, BodyId, BodySpec, Branch, BranchKind, CarrierRole, Child, Constant, Deps, Drive, FunctionId, FunctionSpec, InstanceId,
-    InstanceSpec, Ir, IrBuilder, Local, Method, NetId, NetSpec, NodeRef, NodeSpec, Operator, Origin, QuantityRole, Real,
-    Stmt, Target, Terminal, UnaryOp, ValueType,
+    Addend, BinaryOp, BodyId, BodySpec, Branch, BranchKind, CarrierRole, Child, TypeConstant, Dependencies, Drive, FunctionId, BuildFunctionSpec, InstanceId,
+    InstanceSpec, Ir, IrBuilder, Local, ValueMethod, IrNetId, BuildNetSpec, NodeRef, NodeSpec, Operator, IrOrigin, QuantityRole, IrReal,
+    Statement, DependencyTarget, Terminal, UnaryOp, ValueType,
 };
 
 /// Designs for the tests: a set of functions or bodies under an empty top body.
 struct Design;
 
 impl Design {
-    fn origin(file: &str, line: u32, col: u32) -> Origin {
-        Origin { file: file.to_string(), line, col }
+    fn origin(file: &str, line: u32, column: u32) -> IrOrigin {
+        IrOrigin { file: file.to_string(), line, column }
     }
 
-    fn local(name: &str, ty: ValueType) -> Local {
-        Local { name: name.to_string(), ty, mutable: false }
+    fn local(name: &str, value_type: ValueType) -> Local {
+        Local { name: name.to_string(), value_type, mutable: false }
     }
 
     /// An empty body `Top`, placed as the design.
@@ -38,7 +38,7 @@ impl Design {
             nodes: vec![],
             branches: vec![],
             limits: vec![],
-            stims: vec![],
+            stimuli: vec![],
             locals: vec![],
             analog: None,
             children: vec![],
@@ -63,17 +63,17 @@ impl Design {
     /// `REF_BASE` folded to its value 128 (`spec.msl:20`).
     fn target_codes(b: &mut IrBuilder) -> FunctionId {
         let mut x = Dx::new(b, "control.msl", 17, 44);
-        let base = x.int(128, ValueAliases::u(10));
+        let base = x.integer(128, ValueAliases::u(10));
         let setpoint = x.local(0, ValueAliases::u(8));
         let wide = x.cast(setpoint, ValueAliases::u(10), ValueAliases::u(10));
-        let two = x.int(2, ValueAliases::i(32));
+        let two = x.integer(2, ValueAliases::i(32));
         let shifted = x.bin(BinaryOp::Shl, wide, two, ValueAliases::u(10));
         let body = x.bin(BinaryOp::Add, base, shifted, ValueAliases::u(10));
-        b.function(FunctionSpec {
+        b.function(BuildFunctionSpec {
             name: "target_codes".into(),
             origin: Design::origin("control.msl", 17, 1),
             params: vec![Design::local("setpoint", ValueAliases::u(8))],
-            ret: ValueAliases::u(10),
+            return_type: ValueAliases::u(10),
             locals: vec![Design::local("setpoint", ValueAliases::u(8))],
             body,
         })
@@ -95,16 +95,16 @@ impl Design {
     fn pid_duty(b: &mut IrBuilder) -> FunctionId {
         let i32_ = ValueAliases::i(32);
         let mut x = Dx::new(b, "control.msl", 62, 21);
-        let kp = x.int(64, i32_.clone());
+        let kp = x.integer(64, i32_.clone());
         let e = x.local(0, ValueAliases::i(16));
         let e = x.cast(e, i32_.clone(), i32_.clone());
         let p = x.bin(BinaryOp::Mul, kp, e, i32_.clone());
         let let_p = x.let_(4, p);
         x.at(63, 21);
         let deriv = x.local(3, i32_.clone());
-        let pole = x.int(2, i32_.clone());
+        let pole = x.integer(2, i32_.clone());
         let filtered = x.bin(BinaryOp::Shr, deriv, pole, i32_.clone());
-        let kd = x.int(1024, i32_.clone());
+        let kd = x.integer(1024, i32_.clone());
         let e = x.local(0, ValueAliases::i(16));
         let e_prev = x.local(1, ValueAliases::i(16));
         let de = x.bin(BinaryOp::Sub, e, e_prev, ValueAliases::i(16));
@@ -118,21 +118,21 @@ impl Design {
         let sum = x.bin(BinaryOp::Add, p, integ, i32_.clone());
         let d = x.local(5, i32_.clone());
         let sum = x.bin(BinaryOp::Add, sum, d, i32_.clone());
-        let q = x.int(4, i32_.clone());
+        let q = x.integer(4, i32_.clone());
         let u = x.bin(BinaryOp::Shr, sum, q, i32_.clone());
         let let_u = x.let_(6, u);
         x.at(65, 25);
-        let duty_max = x.int(2880, ValueAliases::u(12));
+        let duty_max = x.integer(2880, ValueAliases::u(12));
         let u_max = x.cast(duty_max, i32_.clone(), i32_.clone());
         let let_u_max = x.let_(7, u_max);
         x.at(72, 21);
         let u = x.local(6, i32_.clone());
-        let zero = x.int(0, i32_.clone());
+        let zero = x.integer(0, i32_.clone());
         let u_max = x.local(7, i32_.clone());
-        let clamped = x.method(Method::Clamp, u, vec![zero, u_max], i32_.clone());
+        let clamped = x.method(ValueMethod::Clamp, u, vec![zero, u_max], i32_.clone());
         let duty = x.cast(clamped, ValueAliases::u(12), ValueAliases::u(12));
         let body = x.block(vec![let_p, let_d, let_u, let_u_max], Some(duty), ValueAliases::u(12));
-        b.function(FunctionSpec {
+        b.function(BuildFunctionSpec {
             name: "pid_duty".into(),
             origin: Design::origin("control.msl", 62, 13),
             params: vec![
@@ -141,7 +141,7 @@ impl Design {
                 Design::local("integ", i32_.clone()),
                 Design::local("deriv", i32_.clone()),
             ],
-            ret: ValueAliases::u(12),
+            return_type: ValueAliases::u(12),
             locals: vec![
                 Design::local("e", ValueAliases::i(16)),
                 Design::local("e_prev", ValueAliases::i(16)),
@@ -167,16 +167,16 @@ impl Design {
         let scaled = x.bin(BinaryOp::Mul, ratio, full, ValueType::F64);
         let half = x.real(0.5);
         let rounded = x.bin(BinaryOp::Add, scaled, half, ValueType::F64);
-        let floor = x.method(Method::Floor, rounded, vec![], ValueType::F64);
+        let floor = x.method(ValueMethod::Floor, rounded, vec![], ValueType::F64);
         let lo = x.real(0.0);
         let hi = x.real(1023.0);
-        let clamped = x.method(Method::Clamp, floor, vec![lo, hi], ValueType::F64);
+        let clamped = x.method(ValueMethod::Clamp, floor, vec![lo, hi], ValueType::F64);
         let body = x.cast(clamped, ValueAliases::u(10), ValueAliases::u(10));
-        b.function(FunctionSpec {
+        b.function(BuildFunctionSpec {
             name: "adc_code".into(),
             origin: Design::origin("sense.msl", 29, 9),
             params: vec![Design::local("v", ValueType::F64), Design::local("vref", ValueType::F64)],
-            ret: ValueAliases::u(10),
+            return_type: ValueAliases::u(10),
             locals: vec![Design::local("v", ValueType::F64), Design::local("vref", ValueType::F64)],
             body,
         })
@@ -188,28 +188,28 @@ impl Design {
         let i64_ = ValueAliases::i(64);
         let mut x = Dx::new(b, "mix.msl", 1, 40);
         let a = x.local(0, i64_.clone());
-        let seven = x.int(7, i64_.clone());
+        let seven = x.integer(7, i64_.clone());
         let rem = x.bin(BinaryOp::Rem, a, seven, i64_.clone());
-        let neg = x.un(UnaryOp::Neg, rem, i64_.clone());
+        let neg = x.unary(UnaryOp::Neg, rem, i64_.clone());
         let a = x.local(0, i64_.clone());
-        let not = x.un(UnaryOp::Not, a, i64_.clone());
+        let not = x.unary(UnaryOp::Not, a, i64_.clone());
         let xor = x.bin(BinaryOp::BitXor, neg, not, i64_.clone());
         let a = x.local(0, i64_.clone());
-        let three = x.int(3, i64_.clone());
+        let three = x.integer(3, i64_.clone());
         let third = x.bin(BinaryOp::Div, a, three, i64_.clone());
-        let max = x.method(Method::Max, xor, vec![third], i64_.clone());
+        let max = x.method(ValueMethod::Max, xor, vec![third], i64_.clone());
         let bv = x.local(1, ValueAliases::u(64));
         let bv = x.cast(bv, i64_.clone(), i64_.clone());
         let c = x.local(2, ValueAliases::u(1));
         let c = x.cast(c, i64_.clone(), i64_.clone());
         let diff = x.bin(BinaryOp::Sub, bv, c, i64_.clone());
-        let body = x.method(Method::Min, max, vec![diff], i64_.clone());
+        let body = x.method(ValueMethod::Min, max, vec![diff], i64_.clone());
         let params = vec![Design::local("a", i64_.clone()), Design::local("b", ValueAliases::u(64)), Design::local("c", ValueAliases::u(1))];
-        b.function(FunctionSpec {
+        b.function(BuildFunctionSpec {
             name: "mix".into(),
             origin: Design::origin("mix.msl", 1, 1),
             params: params.clone(),
-            ret: i64_,
+            return_type: i64_,
             locals: params,
             body,
         })
@@ -272,18 +272,18 @@ fn integers_and_their_operators_print() {
     // integer types, and a node typed other than its form gives are each one entry.
     let mut b = IrBuilder::new();
     let mut x = Dx::new(&mut b, "bad.msl", 1, 1);
-    let eight = x.int(8, ValueAliases::u(3));
-    let three = x.int(3, ValueAliases::u(9));
+    let eight = x.integer(8, ValueAliases::u(3));
+    let three = x.integer(3, ValueAliases::u(9));
     x.at(2, 1);
     let mixed = x.bin(BinaryOp::Add, eight, three, ValueAliases::u(3));
     x.at(3, 1);
-    let one = x.int(1, ValueAliases::u(3));
+    let one = x.integer(1, ValueAliases::u(3));
     let wrong = x.bin(BinaryOp::BitAnd, mixed, one, ValueAliases::u(9));
-    let f = b.function(FunctionSpec {
+    let f = b.function(BuildFunctionSpec {
         name: "bad".into(),
         origin: Design::origin("bad.msl", 1, 1),
         params: vec![Design::local("w", ValueAliases::u(0))],
-        ret: ValueAliases::u(9),
+        return_type: ValueAliases::u(9),
         locals: vec![Design::local("w", ValueAliases::u(0))],
         body: wrong,
     });
@@ -304,10 +304,10 @@ fn integers_and_their_operators_print() {
 struct Functions;
 
 impl Functions {
-    fn function(b: &mut IrBuilder, name: &str, file: &str, line: u32, params: Vec<Local>, ret: ValueType, extra: Vec<Local>, body: piperine_ir::ExprId) -> FunctionId {
+    fn function(b: &mut IrBuilder, name: &str, file: &str, line: u32, params: Vec<Local>, return_type: ValueType, extra: Vec<Local>, body: piperine_ir::ExpressionId) -> FunctionId {
         let mut locals = params.clone();
         locals.extend(extra);
-        b.function(FunctionSpec { name: name.into(), origin: Design::origin(file, line, 1), params, ret, locals, body })
+        b.function(BuildFunctionSpec { name: name.into(), origin: Design::origin(file, line, 1), params, return_type, locals, body })
     }
 
     /// `power.msl:65`, the gate level of `PowerSwitch`: `fn gate_level(g: Bit) -> f64 { if g { 1.0 } else { 0.0 } }`.
@@ -327,7 +327,7 @@ impl Functions {
         let mut x = Dx::new(b, "power.msl", 76, 15);
         let hs = x.local(0, level.clone());
         let ls = x.local(1, level.clone());
-        let not_ls = x.un(UnaryOp::Not, ls, level.clone());
+        let not_ls = x.unary(UnaryOp::Not, ls, level.clone());
         let body = x.bin(BinaryOp::BitAnd, hs, not_ls, level.clone());
         let params = vec![Design::local("hs_cmd", level.clone()), Design::local("ls_cmd", level.clone())];
         Functions::function(b, "interlock", "power.msl", 76, params, level, vec![], body)
@@ -379,7 +379,7 @@ fn no_value_type_is_flagged() {
         Buck::osc,
         Buck::ref_ramp,
         Buck::adc,
-        Buck::setpoint_reg,
+        Buck::setpoint_register,
         Buck::dpwm,
         Buck::pid,
         Buck::gate_driver,
@@ -414,9 +414,9 @@ struct Stage;
 impl Stage {
     const F: &'static str = "stage.msl";
 
-    fn instance(b: &mut IrBuilder, path: &str, body: BodyId, parent: Option<InstanceId>, nodes: Vec<NodeRef>, params: Vec<f64>, nets: Vec<NetId>, line: u32) -> InstanceId {
+    fn instance(b: &mut IrBuilder, path: &str, body: BodyId, parent: Option<InstanceId>, nodes: Vec<NodeRef>, params: Vec<f64>, nets: Vec<IrNetId>, line: u32) -> InstanceId {
         let name = path.rsplit('.').next().unwrap_or(path).to_string();
-        let params = params.into_iter().map(|v| Constant::Real(Real::new(v))).collect();
+        let params = params.into_iter().map(|v| TypeConstant::Real(IrReal::new(v))).collect();
         let id = b.instance(InstanceSpec { path: path.into(), name, body, parent, nodes, params, origin: Design::origin(Stage::F, line, 5) });
         b.bind_nets(id, nets).unwrap();
         id
@@ -431,10 +431,10 @@ impl Stage {
             name: name.into(),
             body,
             nodes,
-            params: params.into_iter().map(|(i, v)| (i, Constant::Real(Real::new(v)))).collect(),
+            params: params.into_iter().map(|(i, v)| (i, TypeConstant::Real(IrReal::new(v)))).collect(),
             origin: Design::origin(Stage::F, line, 5),
         };
-        let signal = |name: &str, line: u32| piperine_ir::BodyNode { name: name.into(), nature: el, role: piperine_ir::NodeRole::Signal, init: None, origin: Design::origin(Stage::F, line, 5) };
+        let signal = |name: &str, line: u32| piperine_ir::BodyNode { name: name.into(), nature: el, role: piperine_ir::NodeRole::Signal, initial_value: None, origin: Design::origin(Stage::F, line, 5) };
         let stage = b.body(BodySpec {
             nodes: vec![signal("vin", 2), signal("sw", 2)],
             children: vec![
@@ -444,15 +444,15 @@ impl Stage {
             ],
             ..Buck::spec("Stage", Stage::F, 1)
         });
-        for (name, role, line, col) in [("hs_cmd", CarrierRole::In, 1, 17), ("ls_cmd", CarrierRole::In, 1, 33), ("hs_gate", CarrierRole::Signal, 3, 12), ("ls_gate", CarrierRole::Signal, 3, 33)] {
-            b.carrier(stage, Buck::carrier(name, ValueType::Bool, role, None, Stage::F, line, col)).expect("a body this builder handed out");
+        for (name, role, line, column) in [("hs_cmd", CarrierRole::In, 1, 17), ("ls_cmd", CarrierRole::In, 1, 33), ("hs_gate", CarrierRole::Signal, 3, 12), ("ls_gate", CarrierRole::Signal, 3, 33)] {
+            b.carrier(stage, Buck::carrier(name, ValueType::Bool, role, None, Stage::F, line, column)).expect("a body this builder handed out");
         }
         let top = b.next_instance_id();
-        let vin = b.node(NodeSpec { path: "Stage.vin".into(), nature: el, declared_by: top, init: None, origin: Design::origin(Stage::F, 2, 12) });
-        let sw = b.node(NodeSpec { path: "Stage.sw".into(), nature: el, declared_by: top, init: None, origin: Design::origin(Stage::F, 2, 33) });
-        let nets: Vec<NetId> = ["hs_cmd", "ls_cmd", "hs_gate", "ls_gate"]
+        let vin = b.node(NodeSpec { path: "Stage.vin".into(), nature: el, declared_by: top, initial_value: None, origin: Design::origin(Stage::F, 2, 12) });
+        let sw = b.node(NodeSpec { path: "Stage.sw".into(), nature: el, declared_by: top, initial_value: None, origin: Design::origin(Stage::F, 2, 33) });
+        let nets: Vec<IrNetId> = ["hs_cmd", "ls_cmd", "hs_gate", "ls_gate"]
             .into_iter()
-            .map(|n| b.net(NetSpec { path: format!("Stage.{n}"), ty: ValueType::Bool, declared_by: top, init: None, origin: Design::origin(Stage::F, 3, 5) }))
+            .map(|n| b.net(BuildNetSpec { path: format!("Stage.{n}"), value_type: ValueType::Bool, declared_by: top, initial_value: None, origin: Design::origin(Stage::F, 3, 5) }))
             .collect();
         let (vin, sw) = (NodeRef::Node(vin), NodeRef::Node(sw));
         let top = Stage::instance(&mut b, "Stage", stage, None, vec![vin, sw], vec![], nets.clone(), 1);
@@ -525,16 +525,16 @@ fn carriers_and_drives_print() {
 
     // What a drive reads: both commands for the value, the param for the delay.
     let driver = ir.instance_at("Stage.drv").expect("the driver").body();
-    assert_eq!(driver.carrier_reads(Target::Drive(0)), vec![0, 1]);
-    assert_eq!(driver.carrier_reads(Target::Drive(1)), vec![0, 1]);
-    assert_eq!(driver.dependencies(Target::Drive(0)), Deps::default());
-    assert_eq!(driver.dependencies(Target::DriveAfter(1)), Deps { params: vec![0], ..Deps::default() });
-    assert_eq!(driver.carrier_reads(Target::DriveAfter(1)), Vec::<u32>::new());
+    assert_eq!(driver.carrier_reads(DependencyTarget::Drive(0)), vec![0, 1]);
+    assert_eq!(driver.carrier_reads(DependencyTarget::Drive(1)), vec![0, 1]);
+    assert_eq!(driver.dependencies(DependencyTarget::Drive(0)), Dependencies::default());
+    assert_eq!(driver.dependencies(DependencyTarget::DriveAfter(1)), Dependencies { params: vec![0], ..Dependencies::default() });
+    assert_eq!(driver.carrier_reads(DependencyTarget::DriveAfter(1)), Vec::<u32>::new());
     // What the analog block reads: the probe, both params and the gate; the gate holds between
     // events, so the term stays affine in the potentials.
     let switch = ir.instance_at("Stage.hs").expect("a switch").body();
-    assert_eq!(switch.carrier_reads(Target::Flow(0)), vec![0]);
-    assert_eq!(switch.dependencies(Target::Flow(0)), Deps { nodes: vec![0, 1], params: vec![0, 1], ..Deps::default() });
+    assert_eq!(switch.carrier_reads(DependencyTarget::Flow(0)), vec![0]);
+    assert_eq!(switch.dependencies(DependencyTarget::Flow(0)), Dependencies { nodes: vec![0, 1], params: vec![0, 1], ..Dependencies::default() });
     assert!(switch.is_affine(0));
     // A net lists the instances whose ports it reaches; the stage's own gates are its signals.
     let wired = |path: &str| -> Vec<String> { ir.net_at(path).expect("a net").instances().iter().map(|i| i.path().to_string()).collect() };
@@ -548,10 +548,10 @@ fn carriers_and_drives_print() {
     let body = b.body(Buck::spec("Bad", "bad.msl", 1));
     b.carrier(body, Buck::carrier("q", ValueType::Bool, CarrierRole::Out, None, "bad.msl", 1, 20)).expect("a body this builder handed out");
     b.carrier(body, Buck::carrier("w", ValueAliases::u(4), CarrierRole::Out, None, "bad.msl", 1, 30)).expect("a body this builder handed out");
-    let value = Dx::new(&mut b, "bad.msl", 2, 9).int(3, ValueAliases::u(8));
+    let value = Dx::new(&mut b, "bad.msl", 2, 9).integer(3, ValueAliases::u(8));
     b.drive(body, Drive { carrier: 0, value, after: None, origin: Design::origin("bad.msl", 2, 5), element: None, path: vec![] }).expect("a body this builder handed out");
     let top = b.next_instance_id();
-    let net = b.net(NetSpec { path: "Bad.q".into(), ty: ValueAliases::u(8), declared_by: top, init: None, origin: Design::origin("bad.msl", 1, 20) });
+    let net = b.net(BuildNetSpec { path: "Bad.q".into(), value_type: ValueAliases::u(8), declared_by: top, initial_value: None, origin: Design::origin("bad.msl", 1, 20) });
     let top = Stage::instance(&mut b, "Bad", body, None, vec![], vec![], vec![net], 1);
     let ir = b.finish(top);
     let broken = ir.check();
@@ -600,14 +600,14 @@ impl Slice {
             let path = format!("Slice.{name}");
             let at = b.next_instance_id();
             let nodes = (0..*nodes)
-                .map(|n| NodeRef::Node(b.node(NodeSpec { path: format!("{path}.n{n}"), nature: el, declared_by: at, init: None, origin: Design::origin("slice.msl", line, 5) })))
+                .map(|n| NodeRef::Node(b.node(NodeSpec { path: format!("{path}.n{n}"), nature: el, declared_by: at, initial_value: None, origin: Design::origin("slice.msl", line, 5) })))
                 .collect();
             let nets = carriers
                 .iter()
                 .enumerate()
-                .map(|(c, ty)| b.net(NetSpec { path: format!("{path}.c{c}"), ty: ty.clone(), declared_by: at, init: None, origin: Design::origin("slice.msl", line, 5) }))
+                .map(|(c, value_type)| b.net(BuildNetSpec { path: format!("{path}.c{c}"), value_type: value_type.clone(), declared_by: at, initial_value: None, origin: Design::origin("slice.msl", line, 5) }))
                 .collect();
-            let params = params.iter().map(|v| Constant::Real(Real::new(*v))).collect();
+            let params = params.iter().map(|v| TypeConstant::Real(IrReal::new(*v))).collect();
             let id = b.instance(InstanceSpec { path, name: name.to_string(), body: *body, parent: Some(top), nodes, params, origin: Design::origin("slice.msl", line, 5) });
             b.bind_nets(id, nets).unwrap();
         }
@@ -703,29 +703,29 @@ fn events_and_reactions_print() {
     // What each reads (design: the dependency set of a reaction is the carriers, params and
     // nodes its body reads).
     let body = |path: &str| ir.instance_at(path).expect("placed").body();
-    assert_eq!(body("Slice.osc").carrier_reads(Target::Reaction(0)), vec![0]);
-    assert_eq!(body("Slice.osc").dependencies(Target::Reaction(0)), Deps { params: vec![0], ..Deps::default() });
-    assert_eq!(body("Slice.ramp").carrier_reads(Target::Reaction(0)), vec![1, 2, 3]);
-    assert_eq!(body("Slice.ramp").carrier_reads(Target::Guard(0)), vec![0]);
-    assert_eq!(body("Slice.adc").dependencies(Target::Reaction(0)), Deps { nodes: vec![0], params: vec![0, 1, 2], ..Deps::default() });
-    assert_eq!(body("Slice.adc").carrier_reads(Target::Reaction(0)), Vec::<u32>::new());
-    assert_eq!(body("Slice.a2d").dependencies(Target::Cross(1)), Deps { nodes: vec![0], params: vec![0, 1], ..Deps::default() });
-    assert_eq!(body("Slice.a2d").dependencies(Target::Guard(1)), Deps::default());
-    assert_eq!(body("Slice.a2d").dependencies(Target::Reaction(1)), Deps::default());
+    assert_eq!(body("Slice.osc").carrier_reads(DependencyTarget::Reaction(0)), vec![0]);
+    assert_eq!(body("Slice.osc").dependencies(DependencyTarget::Reaction(0)), Dependencies { params: vec![0], ..Dependencies::default() });
+    assert_eq!(body("Slice.ramp").carrier_reads(DependencyTarget::Reaction(0)), vec![1, 2, 3]);
+    assert_eq!(body("Slice.ramp").carrier_reads(DependencyTarget::Guard(0)), vec![0]);
+    assert_eq!(body("Slice.adc").dependencies(DependencyTarget::Reaction(0)), Dependencies { nodes: vec![0], params: vec![0, 1, 2], ..Dependencies::default() });
+    assert_eq!(body("Slice.adc").carrier_reads(DependencyTarget::Reaction(0)), Vec::<u32>::new());
+    assert_eq!(body("Slice.a2d").dependencies(DependencyTarget::Cross(1)), Dependencies { nodes: vec![0], params: vec![0, 1], ..Dependencies::default() });
+    assert_eq!(body("Slice.a2d").dependencies(DependencyTarget::Guard(1)), Dependencies::default());
+    assert_eq!(body("Slice.a2d").dependencies(DependencyTarget::Reaction(1)), Dependencies::default());
 
     // A commit of the wrong type and a guard that is no `bool` are typed like a drive.
     let mut b = IrBuilder::new();
     let body = b.body(Buck::spec("Bad", "bad.msl", 1));
     b.carrier(body, Buck::carrier("q", ValueType::Bool, CarrierRole::Out, None, "bad.msl", 1, 20)).expect("a body this builder handed out");
     let mut x = Dx::new(&mut b, "bad.msl", 2, 9);
-    let guard = x.int(1, ValueAliases::u(8));
+    let guard = x.integer(1, ValueAliases::u(8));
     x.at(3, 9);
-    let value = x.int(3, ValueAliases::u(8));
+    let value = x.integer(3, ValueAliases::u(8));
     let commit = x.commit(0, value, None);
     let event = b.event(body, piperine_ir::Event { source: piperine_ir::EventSource::Changed(0), guard: Some(guard), origin: Design::origin("bad.msl", 2, 5) }).expect("a body this builder handed out");
     Buck::reaction(&mut b, body, vec![event], vec![commit], vec![], "bad.msl", 3);
     let top = b.next_instance_id();
-    let net = b.net(NetSpec { path: "Bad.q".into(), ty: ValueType::Bool, declared_by: top, init: None, origin: Design::origin("bad.msl", 1, 20) });
+    let net = b.net(BuildNetSpec { path: "Bad.q".into(), value_type: ValueType::Bool, declared_by: top, initial_value: None, origin: Design::origin("bad.msl", 1, 20) });
     let top = Stage::instance(&mut b, "Bad", body, None, vec![], vec![], vec![net], 1);
     let broken = b.finish(top).check();
     let at = |line: u32, what: &str| broken.iter().filter(|e| e.origin.line == line && e.what.contains(what)).count();
@@ -753,7 +753,7 @@ fn a_defective_digital_body_gives_one_entry_per_defect() {
     const F: &str = "bad.msl";
     let mut b = IrBuilder::new();
     let el = Buck::electrical(&mut b);
-    let port = |name: &str, col: u32| piperine_ir::BodyNode { name: name.into(), nature: el, role: piperine_ir::NodeRole::Port, init: None, origin: Design::origin(F, 1, col) };
+    let port = |name: &str, column: u32| piperine_ir::BodyNode { name: name.into(), nature: el, role: piperine_ir::NodeRole::Port, initial_value: None, origin: Design::origin(F, 1, column) };
     let mut x = Dx::new(&mut b, F, 10, 14);
     let yes = x.boolean(true);
     let stray = x.commit(3, yes, None);
@@ -766,21 +766,21 @@ fn a_defective_digital_body_gives_one_entry_per_defect() {
     let zero = x.real(0.0);
     let factor = x.if_(level, one, zero, ValueType::F64);
     let value = x.bin(BinaryOp::Mul, v, factor, ValueType::F64);
-    let contribution = b.stmt(Stmt::Contribute { branch: 0, quantity: QuantityRole::Flow, addends: vec![Addend { operator: Operator::Direct, negated: false, value }] });
+    let contribution = b.statement(Statement::Contribute { branch: 0, quantity: QuantityRole::Flow, addends: vec![Addend { operator: Operator::Direct, negated: false, value }] });
     let body = b.body(BodySpec {
         nodes: vec![port("p", 12), port("n", 27)],
         branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Node(1), kind: BranchKind::Flow }],
         analog: Some(vec![stray, contribution]),
         ..Buck::spec("Bad", F, 1)
     });
-    for (name, ty, role, init, line, col) in [
+    for (name, value_type, role, initial_value, line, column) in [
         ("en", ValueType::Bool, CarrierRole::In, None, 1, 42),
         ("stop", ValueType::Bool, CarrierRole::In, None, 1, 82),
         ("q", ValueType::Bool, CarrierRole::Out, None, 1, 57),
         ("aux", ValueType::Bool, CarrierRole::Out, None, 1, 69),
-        ("count", ValueAliases::u(4), CarrierRole::Signal, Some(Constant::Int(0)), 2, 12),
+        ("count", ValueAliases::u(4), CarrierRole::Signal, Some(TypeConstant::Integer(0)), 2, 12),
     ] {
-        b.carrier(body, Buck::carrier(name, ty, role, init, F, line, col)).expect("a body this builder handed out");
+        b.carrier(body, Buck::carrier(name, value_type, role, initial_value, F, line, column)).expect("a body this builder handed out");
     }
     let yes = Dx::new(&mut b, F, 3, 10).boolean(true);
     b.drive(body, Drive { carrier: 0, value: yes, after: None, origin: Design::origin(F, 3, 5), element: None, path: vec![] }).expect("a body this builder handed out");
@@ -798,11 +798,11 @@ fn a_defective_digital_body_gives_one_entry_per_defect() {
     let to_driven = x.commit(2, yes, None);
     Buck::reaction(&mut b, body, vec![changed, 7], vec![to_input, to_driven], vec![], F, 7);
     let top = b.next_instance_id();
-    let nets: Vec<NetId> = [("en", ValueType::Bool), ("stop", ValueType::Bool), ("q", ValueType::Bool), ("aux", ValueType::Bool), ("count", ValueAliases::u(4))]
+    let nets: Vec<IrNetId> = [("en", ValueType::Bool), ("stop", ValueType::Bool), ("q", ValueType::Bool), ("aux", ValueType::Bool), ("count", ValueAliases::u(4))]
         .into_iter()
-        .map(|(n, ty)| b.net(NetSpec { path: format!("Bad.{n}"), ty, declared_by: top, init: None, origin: Design::origin(F, 1, 1) }))
+        .map(|(n, value_type)| b.net(BuildNetSpec { path: format!("Bad.{n}"), value_type, declared_by: top, initial_value: None, origin: Design::origin(F, 1, 1) }))
         .collect();
-    let p = b.node(NodeSpec { path: "Bad.p".into(), nature: el, declared_by: top, init: None, origin: Design::origin(F, 1, 12) });
+    let p = b.node(NodeSpec { path: "Bad.p".into(), nature: el, declared_by: top, initial_value: None, origin: Design::origin(F, 1, 12) });
     let top = Stage::instance(&mut b, "Bad", body, None, vec![NodeRef::Node(p), NodeRef::Ground], vec![], nets, 1);
     let broken = b.finish(top).check();
 
@@ -822,8 +822,8 @@ fn a_defective_digital_body_gives_one_entry_per_defect() {
 
 #[test]
 fn a_carrier_initial_value_outside_its_type_is_an_entry() {
-    // part II §5: a carrier's `= init` is a value of its carried type, and §1 rule 6 gives
-    // `UInt<4>` the values 0..=15 and `Int<4>` -8..=7. Each wrong initial value is one entry naming
+    // part II §5: a carrier's `= initial_value` is a value of its carried type, and §1 rule 6 gives
+    // `UnsignedInteger<4>` the values 0..=15 and `Integer<4>` -8..=7. Each wrong initial value is one entry naming
     // the carrier, its origin and the value, never a panic later (verification F-B5):
     //
     //   module Inits(out a: Bit = 1, out b: Bit<u4> = 16, out c: Bit<i4> = -9, out d: Bit<f64> = true,
@@ -831,22 +831,22 @@ fn a_carrier_initial_value_outside_its_type_is_an_entry() {
     const F: &str = "inits.msl";
     let mut b = IrBuilder::new();
     let body = b.body(Buck::spec("Inits", F, 1));
-    for (name, ty, init, col) in [
-        ("a", ValueType::Bool, Constant::Int(1), 18),
-        ("b", ValueAliases::u(4), Constant::Int(16), 32),
-        ("c", ValueAliases::i(4), Constant::Int(-9), 51),
-        ("d", ValueType::F64, Constant::Bool(true), 70),
-        ("e", ValueAliases::u(4), Constant::Int(15), 92),
-        ("f", ValueAliases::i(4), Constant::Int(-8), 111),
-        ("g", ValueAliases::u(4), Constant::Int(-1), 130),
+    for (name, value_type, initial_value, column) in [
+        ("a", ValueType::Bool, TypeConstant::Integer(1), 18),
+        ("b", ValueAliases::u(4), TypeConstant::Integer(16), 32),
+        ("c", ValueAliases::i(4), TypeConstant::Integer(-9), 51),
+        ("d", ValueType::F64, TypeConstant::Bool(true), 70),
+        ("e", ValueAliases::u(4), TypeConstant::Integer(15), 92),
+        ("f", ValueAliases::i(4), TypeConstant::Integer(-8), 111),
+        ("g", ValueAliases::u(4), TypeConstant::Integer(-1), 130),
     ] {
-        b.carrier(body, Buck::carrier(name, ty, CarrierRole::Out, Some(init), F, 1, col)).expect("a body this builder handed out");
+        b.carrier(body, Buck::carrier(name, value_type, CarrierRole::Out, Some(initial_value), F, 1, column)).expect("a body this builder handed out");
     }
     let broken = Design::finish(b).check();
-    let one = |carrier: &str, col: u32, what: &str| {
+    let one = |carrier: &str, column: u32, what: &str| {
         let hits: Vec<_> = broken.iter().filter(|e| e.item == format!("body Inits carrier {carrier}")).collect();
         assert_eq!(hits.len(), 1, "{carrier}: {broken:#?}");
-        assert_eq!((hits[0].origin.file.as_str(), hits[0].origin.line, hits[0].origin.col), (F, 1, col), "{carrier}");
+        assert_eq!((hits[0].origin.file.as_str(), hits[0].origin.line, hits[0].origin.column), (F, 1, column), "{carrier}");
         assert!(hits[0].what.contains(what), "{carrier}: {}", hits[0].what);
     };
     one("a", 18, "the initial value 1 of carrier a is not a value of its type bool");
@@ -859,7 +859,7 @@ fn a_carrier_initial_value_outside_its_type_is_an_entry() {
 }
 
 #[test]
-fn the_m1_prints_are_unchanged() {
+fn the_core_prints_are_unchanged() {
     // RS-09 AC 5: every M1 fixture prints, in both forms, the bytes of its golden text.
     let device = |make: fn(&mut IrBuilder) -> BodyId, name: &str, line: u32, params: Vec<f64>| {
         let mut b = IrBuilder::new();
@@ -872,8 +872,8 @@ fn the_m1_prints_are_unchanged() {
     let cases = [
         ("resistor", device(Devices::resistor, "resistor", 5, vec![1000.0])),
         ("capacitor", device(Devices::capacitor, "capacitor", 11, vec![1e-12])),
-        ("vsource", device(Devices::vsource, "vsource", 17, vec![10.0, 0.0])),
-        ("isource", device(Devices::isource, "isource", 24, vec![1e-3, 0.0])),
+        ("vsource", device(Devices::voltage_source, "vsource", 17, vec![10.0, 0.0])),
+        ("isource", device(Devices::current_source, "isource", 24, vec![1e-3, 0.0])),
         ("diode", device(Devices::diode, "diode", 31, vec![1e-14, 1.0, 0.0])),
         ("divider", b.finish(top)),
     ];
@@ -896,7 +896,7 @@ fn the_buck_slice_bodies_pass_check_and_print_as_their_golden_texts() {
     let bodies: [(&str, fn(&mut IrBuilder) -> BodyId); 10] = [
         ("osc", Buck::osc),
         ("dpwm", Buck::dpwm),
-        ("setpoint_reg", Buck::setpoint_reg),
+        ("setpoint_reg", Buck::setpoint_register),
         ("ref_ramp", Buck::ref_ramp),
         ("pid", Buck::pid),
         ("gate_driver", Buck::gate_driver),
@@ -914,9 +914,9 @@ fn the_buck_slice_bodies_pass_check_and_print_as_their_golden_texts() {
         // `rise()` is `changed` guarded by a read of the same carrier; `above(e)` is `cross(e)`
         // with no guard.
         for event in body.events() {
-            match (&event.source, event.guard.map(|g| ir.expr(g))) {
+            match (&event.source, event.guard.map(|g| ir.expression(g))) {
                 (piperine_ir::EventSource::Changed(c), Some(read)) => {
-                    assert_eq!(read, &piperine_ir::Expr::Carrier(*c), "{name}: a rise reads its own carrier");
+                    assert_eq!(read, &piperine_ir::Expression::Carrier(*c), "{name}: a rise reads its own carrier");
                 }
                 (piperine_ir::EventSource::Changed(_), None) => assert_eq!(name, "osc", "only the oscillator waits on a bare change"),
                 (piperine_ir::EventSource::Cross { .. }, None) => assert_eq!(name, "comparator", "only the comparator crosses"),

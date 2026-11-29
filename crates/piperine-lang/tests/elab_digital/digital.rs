@@ -6,7 +6,7 @@
 
 
 
-use piperine_ir::{Body, CarrierRole, Constant, Ir, ValueType};
+use piperine_ir::{Body, CarrierRole, TypeConstant, Ir, ValueType};
 use piperine_lang_fixtures::buck::BuckSource;
 use piperine_lang_fixtures::elaboration::SourceElaboration;
 
@@ -22,8 +22,8 @@ impl<'a> Read<'a> {
     }
 
     /// The name, role, type and initial value of each carrier of `body`, in order.
-    fn carriers(&self, body: &str) -> Vec<(String, CarrierRole, ValueType, Option<Constant>)> {
-        self.body(body).carriers().iter().map(|c| (c.name.clone(), c.role.clone(), c.ty.clone(), c.init)).collect()
+    fn carriers(&self, body: &str) -> Vec<(String, CarrierRole, ValueType, Option<TypeConstant>)> {
+        self.body(body).carriers().iter().map(|c| (c.name.clone(), c.role.clone(), c.value_type.clone(), c.initial_value)).collect()
     }
 
     /// The paths of the nets an instance binds, in its body's carrier order.
@@ -94,16 +94,16 @@ impl GuardEvaluation {
     /// A known or unknown `bool`: `None` is unknown (§3.3).
     /// The value of a lowered event guard over the previous and the present value of the carrier
     /// `c` it reads. Any other form is a failure of the test, never a guess.
-    fn guard_value(ir: &Ir, e: piperine_ir::ExprId, c: u32, prev: bool, cur: bool) -> bool {
-        use piperine_ir::{BinaryOp, Expr, UnaryOp};
+    fn guard_value(ir: &Ir, e: piperine_ir::ExpressionId, c: u32, prev: bool, cur: bool) -> bool {
+        use piperine_ir::{BinaryOp, Expression, UnaryOp};
         let value = |e| GuardEvaluation::guard_value(ir, e, c, prev, cur);
-        match ir.expr(e) {
-            Expr::Bool(b) => *b,
-            Expr::Carrier(k) if *k == c => cur,
-            Expr::Previous(k) if *k == c => prev,
-            Expr::Unary { op: UnaryOp::Not, expr } => !value(*expr),
-            Expr::Binary { op: BinaryOp::And, lhs, rhs } => value(*lhs) && value(*rhs),
-            Expr::Binary { op: BinaryOp::Or, lhs, rhs } => value(*lhs) || value(*rhs),
+        match ir.expression(e) {
+            Expression::Bool(b) => *b,
+            Expression::Carrier(k) if *k == c => cur,
+            Expression::Previous(k) if *k == c => prev,
+            Expression::Unary { op: UnaryOp::Not, expression: expr } => !value(*expr),
+            Expression::Binary { op: BinaryOp::And, lhs, rhs } => value(*lhs) && value(*rhs),
+            Expression::Binary { op: BinaryOp::Or, lhs, rhs } => value(*lhs) || value(*rhs),
             other => panic!("a form an edge guard does not hold: {other:?}"),
         }
     }
@@ -145,8 +145,8 @@ fn carriers_follow_ports_then_signals() {
         vec![
             ("tick".to_string(), In, ValueType::Bool, None),
             ("run".to_string(), In, ValueType::Bool, None),
-            ("target".to_string(), In, ValueType::UInt(10), None),
-            ("reference".to_string(), Out, ValueType::UInt(10), Some(Constant::Int(0))),
+            ("target".to_string(), In, ValueType::UnsignedInteger(10), None),
+            ("reference".to_string(), Out, ValueType::UnsignedInteger(10), Some(TypeConstant::Integer(0))),
             ("at_target".to_string(), Out, ValueType::Bool, None),
         ]
     );
@@ -159,12 +159,12 @@ fn carriers_follow_ports_then_signals() {
         vec![
             ("tick".to_string(), In, ValueType::Bool, None),
             ("run".to_string(), In, ValueType::Bool, None),
-            ("reference".to_string(), In, ValueType::UInt(10), None),
-            ("meas".to_string(), In, ValueType::UInt(10), None),
-            ("duty".to_string(), Out, ValueType::UInt(12), Some(Constant::Int(0))),
-            ("integ".to_string(), Signal, ValueType::Int(32), Some(Constant::Int(0))),
-            ("deriv".to_string(), Signal, ValueType::Int(32), Some(Constant::Int(0))),
-            ("e_prev".to_string(), Signal, ValueType::Int(16), Some(Constant::Int(0))),
+            ("reference".to_string(), In, ValueType::UnsignedInteger(10), None),
+            ("meas".to_string(), In, ValueType::UnsignedInteger(10), None),
+            ("duty".to_string(), Out, ValueType::UnsignedInteger(12), Some(TypeConstant::Integer(0))),
+            ("integ".to_string(), Signal, ValueType::Integer(32), Some(TypeConstant::Integer(0))),
+            ("deriv".to_string(), Signal, ValueType::Integer(32), Some(TypeConstant::Integer(0))),
+            ("e_prev".to_string(), Signal, ValueType::Integer(16), Some(TypeConstant::Integer(0))),
         ]
     );
     // A node port among carrier ports stays a node: `Adc(ain: Electrical, in sample: Bit, ..)`
@@ -175,23 +175,23 @@ fn carriers_follow_ports_then_signals() {
     let adc = read.body("Adc");
     assert_eq!(adc.nodes().iter().map(|n| n.name.as_str()).collect::<Vec<_>>(), ["ain"]);
     assert_eq!(adc.carriers().iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["sample", "code", "done"]);
-    assert_eq!(read.carriers("Adc")[1].3, Some(Constant::Int(0)), "`out code: Bit<u10> = 0`");
-    assert_eq!(read.carriers("Adc")[2].3, Some(Constant::Bool(false)), "`out done: Bit = false`");
+    assert_eq!(read.carriers("Adc")[1].3, Some(TypeConstant::Integer(0)), "`out code: Bit<u10> = 0`");
+    assert_eq!(read.carriers("Adc")[2].3, Some(TypeConstant::Bool(false)), "`out done: Bit = false`");
     // An initial value is folded (§5.2.3): over `const`s and operators, an enum variant as a composite
     // constant of the variant (the enum is an IR enum since composite-values T48, `Mode::Hold` is variant 2).
     let src = "const K: u8 = 2 + 3;\n#[derive(Repr, PartialEq)]\nenum Mode { Off, On, Hold }\nmodule Top() { signal k: Bit<u8> = K * 2; signal m: Bit<Mode> = Mode::Hold; signal x: Bit<f64> = 0.5 * 3.0; }";
     let ir = SourceElaboration::ir(src, "Top");
     let read = Read { ir: &ir };
     let carriers = read.carriers("Top");
-    assert_eq!(carriers.iter().map(|c| c.2.clone()).collect::<Vec<_>>(), [ValueType::UInt(8), ValueType::Enum(piperine_ir::TypeId(0)), ValueType::F64]);
-    assert_eq!(carriers[0].3, Some(Constant::Int(10)));
-    assert!(matches!(carriers[1].3, Some(Constant::Aggregate(id)) if ir.aggregate(id).variant == Some(2)), "`Mode::Hold` is the variant 2: {:?}", carriers[1].3);
-    assert_eq!(carriers[2].3, Some(Constant::Real(piperine_ir::Real::new(1.5))));
+    assert_eq!(carriers.iter().map(|c| c.2.clone()).collect::<Vec<_>>(), [ValueType::UnsignedInteger(8), ValueType::Enum(piperine_ir::IrTypeId(0)), ValueType::F64]);
+    assert_eq!(carriers[0].3, Some(TypeConstant::Integer(10)));
+    assert!(matches!(carriers[1].3, Some(TypeConstant::Aggregate(id)) if ir.aggregate(id).variant == Some(2)), "`Mode::Hold` is the variant 2: {:?}", carriers[1].3);
+    assert_eq!(carriers[2].3, Some(TypeConstant::Real(piperine_ir::IrReal::new(1.5))));
     // One that reads a param is folded per body variant (AS-15 AC 1; it was `P0001` before `analog-structure`
     // T34): the param is structural and the variant `Top~r=1.0` holds the value of `r`.
     let ir = SourceElaboration::ir("module Top() { r: f64 = 1.0; signal x: Bit<f64> = r; }", "Top");
     let read = Read { ir: &ir };
-    assert_eq!(read.carriers("Top~r=1.0").iter().map(|c| c.3).collect::<Vec<_>>(), [Some(Constant::Real(piperine_ir::Real::new(1.0)))], "x starts at the value of r");
+    assert_eq!(read.carriers("Top~r=1.0").iter().map(|c| c.3).collect::<Vec<_>>(), [Some(TypeConstant::Real(piperine_ir::IrReal::new(1.0)))], "x starts at the value of r");
 }
 
 #[test]
@@ -242,10 +242,10 @@ fn a_carrier_with_no_value_and_no_drive_is_kept() {
     // analysis (§5.2.8): one carrier and one net, both with that value.
     let ir = SourceElaboration::ir("module Top() { signal en: Bit = false; }", "Top");
     let read = Read { ir: &ir };
-    assert_eq!(read.carriers("Top"), vec![("en".to_string(), CarrierRole::Signal, ValueType::Bool, Some(Constant::Bool(false)))]);
+    assert_eq!(read.carriers("Top"), vec![("en".to_string(), CarrierRole::Signal, ValueType::Bool, Some(TypeConstant::Bool(false)))]);
     assert!(read.body("Top").drives().is_empty());
     let net = ir.net_at("Top.en").expect("the net of `en`");
-    assert_eq!(net.init(), Some(Constant::Bool(false)));
+    assert_eq!(net.initial_value(), Some(TypeConstant::Bool(false)));
 }
 
 #[test]
@@ -272,13 +272,13 @@ fn a_net_takes_the_init_of_its_declaring_carrier() {
     let src = "module Leaf(out o: Bit = true) { }\n\
                module Top(out q: Bit<u4> = 3) { signal x: Bit = false; signal y: Bit<u8> = 0; signal s: Bit; let l = Leaf(s); }";
     let ir = SourceElaboration::ir(src, "Top");
-    let init = |path: &str| ir.net_at(path).unwrap_or_else(|| panic!("no net `{path}`")).init();
-    assert_eq!(init("Top.q"), Some(Constant::Int(3)));
-    assert_eq!(init("Top.x"), Some(Constant::Bool(false)));
-    assert_eq!(init("Top.y"), Some(Constant::Int(0)));
+    let init = |path: &str| ir.net_at(path).unwrap_or_else(|| panic!("no net `{path}`")).initial_value();
+    assert_eq!(init("Top.q"), Some(TypeConstant::Integer(3)));
+    assert_eq!(init("Top.x"), Some(TypeConstant::Bool(false)));
+    assert_eq!(init("Top.y"), Some(TypeConstant::Integer(0)));
     assert_eq!(init("Top.s"), None);
     let read = Read { ir: &ir };
-    assert_eq!(read.carriers("Leaf")[0].3, Some(Constant::Bool(true)), "the driver's carrier keeps its own initial value");
+    assert_eq!(read.carriers("Leaf")[0].3, Some(TypeConstant::Bool(true)), "the driver's carrier keeps its own initial value");
 }
 
 #[test]
@@ -294,7 +294,7 @@ fn a_definition_is_a_drive() {
     assert_eq!(Some(body.drives()[1].carrier), carrier("ls_gate"));
     for drive in body.drives() {
         let after = drive.after.expect("each definition has its `after`");
-        assert_eq!(ir.expr(after), &piperine_ir::Expr::Param(0), "`after tpd` reads the param `tpd`");
+        assert_eq!(ir.expression(after), &piperine_ir::Expression::Param(0), "`after tpd` reads the param `tpd`");
     }
     let text = ReactionPrint::body_text(&ir, "GateDriver");
     assert!(text.contains("  drive hs_gate = (hs_cmd & (!ls_cmd)) after tpd\n  drive ls_gate = (ls_cmd & (!hs_cmd)) after tpd\n"), "{text}");
@@ -305,7 +305,7 @@ fn a_definition_is_a_drive() {
     let body = read.body("RefRamp");
     assert_eq!(body.drives().len(), 1);
     assert_eq!(body.drives()[0].after, None);
-    assert_eq!(ir.expr_type(body.drives()[0].value), &ValueType::Bool);
+    assert_eq!(ir.expression_type(body.drives()[0].value), &ValueType::Bool);
     assert!(ReactionPrint::body_text(&ir, "RefRamp").contains("  drive at_target = (reference == target)\n"));
 }
 
@@ -319,7 +319,7 @@ fn an_expression_at_an_in_port_is_a_carrier_and_a_drive() {
     let body = read.body("Controller");
     let at = body.carriers().iter().position(|c| c.name == "ramp.target").expect("the carrier `ramp.target`");
     let carrier = &body.carriers()[at];
-    assert_eq!((carrier.role.clone(), &carrier.ty, carrier.init), (CarrierRole::Signal, &ValueType::UInt(10), None), "a signal of `target`'s type, its value is the drive's");
+    assert_eq!((carrier.role.clone(), &carrier.value_type, carrier.initial_value), (CarrierRole::Signal, &ValueType::UnsignedInteger(10), None), "a signal of `target`'s type, its value is the drive's");
     let drives: Vec<_> = body.drives().iter().filter(|d| d.carrier == at as u32).collect();
     assert_eq!(drives.len(), 1, "one drive of `ramp.target`");
     assert_eq!(drives[0].after, None);
@@ -348,7 +348,7 @@ fn changed_rise_fall_and_cross_lower_to_events() {
     let m = read.body("M");
     let c = m.carriers().iter().position(|k| k.name == "c").expect("c") as u32;
     let d = m.carriers().iter().position(|k| k.name == "d").expect("d") as u32;
-    use piperine_ir::{EventSource, Expr};
+    use piperine_ir::{EventSource, Expression};
     let events = m.events();
     assert_eq!(events.len(), 5);
     assert_eq!((&events[0].source, events[0].guard), (&EventSource::Changed(c), None), "`changed` is the change, unguarded");
@@ -357,8 +357,8 @@ fn changed_rise_fall_and_cross_lower_to_events() {
     // Term by term, the two conditions of each edge (design "From a source form to IR nodes").
     let rise = events[1].guard.expect("a rise has a guard");
     let fall = events[2].guard.expect("a fall has a guard");
-    assert_eq!(ir.expr_type(rise), &ValueType::Bool, "the guard is never unknown");
-    assert_eq!(ir.expr_type(fall), &ValueType::Bool);
+    assert_eq!(ir.expression_type(rise), &ValueType::Bool, "the guard is never unknown");
+    assert_eq!(ir.expression_type(fall), &ValueType::Bool);
     let text = ir.print_structural();
     assert!(text.contains("guard ((!c.prev()) && c)"), "{text}");
     assert!(text.contains("guard (c.prev() && (!c))"), "{text}");
@@ -370,7 +370,7 @@ fn changed_rise_fall_and_cross_lower_to_events() {
     }
     // `cross(e)` watches `e`.
     let EventSource::Cross { e: watched, .. } = events[3].source else { panic!("a cross: {:?}", events[3].source) };
-    assert!(matches!(ir.expr(watched), Expr::Binary { .. }) && text.contains("cross (probe(a, gnd) - 0.5)"), "{text}");
+    assert!(matches!(ir.expression(watched), Expression::Binary { .. }) && text.contains("cross (probe(a, gnd) - 0.5)"), "{text}");
     // `c.prev()` in a guard and in a reaction body is the previous-value read.
     assert_eq!(events[4].source, EventSource::Changed(d));
     assert!(text.contains("guard (d.prev() == 3u8)"), "{text}");
@@ -392,29 +392,29 @@ fn a_guard_splits_into_its_discrete_and_continuous_parts() {
     let read = Read { ir: &ir };
     let m = read.body("M");
     let en = m.carriers().iter().position(|k| k.name == "en").expect("en") as u32;
-    use piperine_ir::{Env, Expr, Stmt};
+    use piperine_ir::{ValueEnvironment, Expression, Statement};
     let guard = m.events()[0].guard.expect("the discrete part stays on the event");
-    assert_eq!(ir.expr(guard), &Expr::Carrier(en), "`en` alone");
+    assert_eq!(ir.expression(guard), &Expression::Carrier(en), "`en` alone");
     let wrapped = |r: usize| {
         let reaction = &m.reactions()[r];
-        assert_eq!(reaction.stmts.len(), 1, "the body is one `if`");
-        let Stmt::Expr(whole) = ir.stmt(reaction.stmts[0]) else { panic!("an `if` statement") };
-        let Expr::If { cond, then, .. } = ir.expr(*whole) else { panic!("an `if`") };
-        let Expr::Block { stmts, .. } = ir.expr(*then) else { panic!("the body as a block") };
-        assert!(matches!(ir.stmt(stmts[0]), Stmt::Commit { .. }), "the body's commit, under the `if`");
+        assert_eq!(reaction.statements.len(), 1, "the body is one `if`");
+        let Statement::Expression(whole) = ir.statement(reaction.statements[0]) else { panic!("an `if` statement") };
+        let Expression::If { cond, then, .. } = ir.expression(*whole) else { panic!("an `if`") };
+        let Expression::Block { statements: stmts, .. } = ir.expression(*then) else { panic!("the body as a block") };
+        assert!(matches!(ir.statement(stmts[0]), Statement::Commit { .. }), "the body's commit, under the `if`");
         *cond
     };
-    assert_eq!(ir.expr(wrapped(0)), &Expr::Env(Env::Static), "`is_static()` is the `if`");
+    assert_eq!(ir.expression(wrapped(0)), &Expression::Environment(ValueEnvironment::Static), "`is_static()` is the `if`");
     // A probe is continuous wherever it stands among the conjuncts; the discrete ones stay on the
     // event in their order.
     let probe = wrapped(1);
-    assert!(matches!(ir.expr(probe), Expr::Binary { .. }) && ir.print_structural().contains("if (probe(a, gnd) > 0.5) {"));
-    assert_eq!(ir.expr(m.events()[1].guard.expect("en")), &Expr::Carrier(en), "`en` on the event");
+    assert!(matches!(ir.expression(probe), Expression::Binary { .. }) && ir.print_structural().contains("if (probe(a, gnd) > 0.5) {"));
+    assert_eq!(ir.expression(m.events()[1].guard.expect("en")), &Expression::Carrier(en), "`en` on the event");
     // A guard that is a carrier is kept as written (ir-rust RS-11 AC 5).
     let carrier_guard = m.events()[2].guard.expect("a guard");
-    assert_eq!(ir.expr(carrier_guard), &Expr::Carrier(en));
-    assert_eq!(ir.expr_type(carrier_guard), &ValueType::Bool);
-    assert!(!matches!(ir.stmt(m.reactions()[2].stmts[0]), Stmt::Expr(_)), "no `if` without a continuous conjunct");
+    assert_eq!(ir.expression(carrier_guard), &Expression::Carrier(en));
+    assert_eq!(ir.expression_type(carrier_guard), &ValueType::Bool);
+    assert!(!matches!(ir.statement(m.reactions()[2].statements[0]), Statement::Expression(_)), "no `if` without a continuous conjunct");
 }
 
 #[test]
@@ -430,7 +430,7 @@ fn an_or_head_is_one_reaction_or_one_per_disjunct() {
     let read = Read { ir: &ir };
     let m = read.body("M");
     let (x, y) = (m.carriers().iter().position(|k| k.name == "x").expect("x") as u32, m.carriers().iter().position(|k| k.name == "y").expect("y") as u32);
-    use piperine_ir::{EventSource, Stmt};
+    use piperine_ir::{EventSource, Statement};
     // Discrete disjuncts: one reaction listing each event.
     assert_eq!(m.reactions()[0].on, [0, 1]);
     assert_eq!((&m.events()[0].source, &m.events()[1].source), (&EventSource::Changed(x), &EventSource::Changed(y)));
@@ -440,7 +440,7 @@ fn an_or_head_is_one_reaction_or_one_per_disjunct() {
     assert_eq!(m.reactions()[1].on, [2, 3]);
     assert!(matches!(m.events()[2].source, EventSource::Cross { .. }));
     assert_eq!(m.events()[3].source, EventSource::Changed(x));
-    assert!(matches!(ir.stmt(m.reactions()[1].stmts[0]), Stmt::Expr(_)), "the body runs under the `fired` guard");
+    assert!(matches!(ir.statement(m.reactions()[1].statements[0]), Statement::Expression(_)), "the body runs under the `fired` guard");
     let text = ir.print_structural();
     assert!(text.contains("fired(E2)") && text.contains("fired(E3)"), "{text}");
 }
@@ -486,7 +486,7 @@ fn an_event_read_as_a_bool_in_a_body_lowers_to_fired() {
     // `fired(k)`. `x.changed()` is the head's own event 0, reused; `x.rise()` is a new event 1
     // appended to the body's events and to no reaction's `on`. It replaces
     // `a_head_the_ir_cannot_hold_is_p0001`, which pinned the `P0001` this read used to meet.
-    use piperine_ir::{EventSource, Expr, Stmt};
+    use piperine_ir::{EventSource, Expression, Statement};
     let src = "module M(in x: Bit, out q: Bit = false) { }\ndigital for M { on x.changed() { if x.rise() { q <- true; } if x.changed() { q <- false; } } }";
     let ir = SourceElaboration::ir(src, "M");
     let read = Read { ir: &ir };
@@ -497,12 +497,12 @@ fn an_event_read_as_a_bool_in_a_body_lowers_to_fired() {
     assert!(matches!(events[1].source, EventSource::Changed(_)) && events[1].guard.is_some(), "`rise` is `changed` with its edge guard");
     assert_eq!(m.reactions()[0].on, [0], "the appended event is in no head");
     let fired: Vec<u32> = m.reactions()[0]
-        .stmts
+        .statements
         .iter()
-        .filter_map(|s| match ir.stmt(*s) {
-            Stmt::Expr(e) => match ir.expr(*e) {
-                Expr::If { cond, .. } => match ir.expr(*cond) {
-                    Expr::Fired(k) => Some(*k),
+        .filter_map(|s| match ir.statement(*s) {
+            Statement::Expression(e) => match ir.expression(*e) {
+                Expression::If { cond, .. } => match ir.expression(*cond) {
+                    Expression::Fired(k) => Some(*k),
                     _ => None,
                 },
                 _ => None,
@@ -521,20 +521,20 @@ fn a_reaction_body_lowers_in_source_order() {
     let ir = SourceElaboration::ir(&src, "Top");
     let read = Read { ir: &ir };
     let adc = read.body("Adc");
-    use piperine_ir::{Expr, Stmt};
+    use piperine_ir::{Expression, Statement};
     let reaction = &adc.reactions()[0];
     let carrier = |name: &str| adc.carriers().iter().position(|c| c.name == name).expect(name) as u32;
-    let kinds: Vec<_> = reaction.stmts.iter().map(|s| ir.stmt(*s).clone()).collect();
-    let Stmt::Let { init, .. } = &kinds[0] else { panic!("first the `let q`: {kinds:?}") };
-    let probes = |e: piperine_ir::ExprId| {
+    let kinds: Vec<_> = reaction.statements.iter().map(|s| ir.statement(*s).clone()).collect();
+    let Statement::Let { initial_value: init, .. } = &kinds[0] else { panic!("first the `let q`: {kinds:?}") };
+    let probes = |e: piperine_ir::ExpressionId| {
         let mut stack = vec![e];
         let mut found = false;
         while let Some(x) = stack.pop() {
-            match ir.expr(x) {
-                Expr::Probe { plus, .. } => found |= *plus == piperine_ir::Terminal::Node(0),
-                Expr::Cast { expr, .. } => stack.push(*expr),
-                Expr::Method { receiver, args, .. } => stack.extend(std::iter::once(*receiver).chain(args.iter().copied())),
-                Expr::Binary { lhs, rhs, .. } => stack.extend([*lhs, *rhs]),
+            match ir.expression(x) {
+                Expression::Probe { plus, .. } => found |= *plus == piperine_ir::Terminal::Node(0),
+                Expression::Cast { expression: expr, .. } => stack.push(*expr),
+                Expression::Method { receiver, args, .. } => stack.extend(std::iter::once(*receiver).chain(args.iter().copied())),
+                Expression::Binary { lhs, rhs, .. } => stack.extend([*lhs, *rhs]),
                 _ => {}
             }
         }
@@ -542,7 +542,7 @@ fn a_reaction_body_lowers_in_source_order() {
     };
     assert!(probes(*init), "the `let` probes `ain`");
     let commits: Vec<(u32, bool)> = kinds[1..].iter().map(|s| match s {
-        Stmt::Commit { carrier, after, .. } => (*carrier, after.is_some()),
+        Statement::Commit { carrier, after, .. } => (*carrier, after.is_some()),
         other => panic!("a commit: {other:?}"),
     }).collect();
     assert_eq!(commits, [(carrier("code"), true), (carrier("done"), true), (carrier("done"), true)], "code, then done twice, each `after`");
@@ -605,17 +605,17 @@ fn a_child_param_reads_the_parents_value() {
     );
     let ir = SourceElaboration::ir(&src, "Top");
     let r = |path: &str| ir.instance_at(path).unwrap_or_else(|| panic!("no `{path}`")).param(0).copied();
-    use piperine_ir::{ChildValue, Expr, Real};
-    assert_eq!(r("Top.d1.upper"), Some(Constant::Real(Real::new(30e3))));
-    assert_eq!(r("Top.d1.lower"), Some(Constant::Real(Real::new(10e3))));
-    assert_eq!(r("Top.d2.upper"), Some(Constant::Real(Real::new(90e3))));
-    assert_eq!(r("Top.d2.lower"), Some(Constant::Real(Real::new(20e3))));
+    use piperine_ir::{ChildValue, Expression, IrReal};
+    assert_eq!(r("Top.d1.upper"), Some(TypeConstant::Real(IrReal::new(30e3))));
+    assert_eq!(r("Top.d1.lower"), Some(TypeConstant::Real(IrReal::new(10e3))));
+    assert_eq!(r("Top.d2.upper"), Some(TypeConstant::Real(IrReal::new(90e3))));
+    assert_eq!(r("Top.d2.lower"), Some(TypeConstant::Real(IrReal::new(20e3))));
     // The authored child shows the expression (the IR half is C86): one body for `Divider`,
     // whatever values its instances take.
     let read = Read { ir: &ir };
     let divider = read.body("Divider");
-    let [(param, ChildValue::Expr(value))] = divider.child_params(0) else { panic!("`r: r_top` as an expression: {:?}", divider.child_params(0)) };
-    assert_eq!((*param, ir.expr(*value)), (0, &Expr::Param(0)), "`r` reads `r_top`, the first param of `Divider`");
+    let [(param, ChildValue::Expression(value))] = divider.child_params(0) else { panic!("`r: r_top` as an expression: {:?}", divider.child_params(0)) };
+    assert_eq!((*param, ir.expression(*value)), (0, &Expression::Param(0)), "`r` reads `r_top`, the first param of `Divider`");
     assert!(divider.children()[0].params.is_empty(), "no constant for a value that reads the parent");
     // A false `where` of the child is `E0317` at the placement in the parent, naming the instance.
     let src = format!(
@@ -632,14 +632,14 @@ fn a_child_param_reads_the_parents_value() {
                module Top() { l: f64 = 4.7u; dcr: f64 = 15m; signal a: Electrical; let ind = Ind(a, gnd) { l, dcr }; }";
     let ir = SourceElaboration::ir(src, "Top");
     let ind = ir.instance_at("Top.ind").expect("Top.ind");
-    assert_eq!(ind.params(), [Constant::Real(Real::new(4.7e-6)), Constant::Real(Real::new(15e-3))]);
+    assert_eq!(ind.params(), [TypeConstant::Real(IrReal::new(4.7e-6)), TypeConstant::Real(IrReal::new(15e-3))]);
     let read = Read { ir: &ir };
     let top = read.body("Top");
-    let given: Vec<(u32, &Expr)> = top.child_params(0).iter().map(|(p, v)| match v {
-        ChildValue::Expr(e) => (*p, ir.expr(*e)),
+    let given: Vec<(u32, &Expression)> = top.child_params(0).iter().map(|(p, v)| match v {
+        ChildValue::Expression(e) => (*p, ir.expression(*e)),
         ChildValue::Const(c) => panic!("a constant {c}"),
     }).collect();
-    assert_eq!(given, [(0, &Expr::Param(0)), (1, &Expr::Param(1))]);
+    assert_eq!(given, [(0, &Expression::Param(0)), (1, &Expression::Param(1))]);
 }
 
 /// The modules of `examples/buck/src` that may be a top (their ports are discrete), each one top
@@ -727,21 +727,21 @@ fn cross_tolerances_lower_to_the_event() {
                module Top() { signal n: Electrical; signal q: Bit; let m = M(n, q); }";
     let ir = SourceElaboration::ir(src, "Top");
     let m = Read { ir: &ir }.body("M");
-    use piperine_ir::{EventSource, Expr, Real};
-    let tolerances: Vec<(Option<&Expr>, Option<&Expr>)> = m
+    use piperine_ir::{EventSource, Expression, IrReal};
+    let tolerances: Vec<(Option<&Expression>, Option<&Expression>)> = m
         .events()
         .iter()
         .map(|e| match e.source {
-            EventSource::Cross { ttol, etol, .. } => (ttol.map(|t| ir.expr(t)), etol.map(|t| ir.expr(t))),
+            EventSource::Cross { ttol, etol, .. } => (ttol.map(|t| ir.expression(t)), etol.map(|t| ir.expression(t))),
             ref other => panic!("a cross: {other:?}"),
         })
         .collect();
-    let (p, u) = (Expr::Real(Real::new(1e-12)), Expr::Real(Real::new(1e-6)));
+    let (p, u) = (Expression::Real(IrReal::new(1e-12)), Expression::Real(IrReal::new(1e-6)));
     assert_eq!(tolerances[0], (None, None), "left out: no tolerance");
     assert_eq!(tolerances[1], (Some(&p), None), "positional ttol");
     assert_eq!(tolerances[2], (None, Some(&u)), "named etol");
     assert_eq!(tolerances[3], (Some(&p), Some(&u)), "both");
-    assert!(matches!(tolerances[4], (Some(Expr::Param(_)), None)), "a param, with None: {:?}", tolerances[4]);
+    assert!(matches!(tolerances[4], (Some(Expression::Param(_)), None)), "a param, with None: {:?}", tolerances[4]);
 }
 
 #[test]

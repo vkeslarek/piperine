@@ -2,7 +2,7 @@
 //! then every `let` and closure parameter of its body in declaration order.
 
 use super::FunctionLowering;
-use piperine_ir::{FunctionSpec, Local, ValueType};
+use piperine_ir::{BuildFunctionSpec, Local, ValueType};
 
 use crate::elab::elaborator::Scope;
 use super::instances::{ConcreteValue, Instance};
@@ -14,7 +14,7 @@ use crate::types::Ty;
 impl FunctionLowering<'_, '_, '_> {
     /// The variant of `function` for `half`: the result is the type of the body. `None` after a
     /// diagnostic.
-    pub(super) fn lower_function(&mut self, function: DeclId, arguments: &[ConcreteValue], half: Half) -> Option<FunctionSpec> {
+    pub(super) fn lower_function(&mut self, function: DeclId, arguments: &[ConcreteValue], half: Half) -> Option<BuildFunctionSpec> {
         let data = self.state.design.decl_data(function).clone();
         let DeclKind::Fn(f) = &data.kind else { return None };
         let written = self.impl_qualified_name(function);
@@ -40,7 +40,7 @@ impl FunctionLowering<'_, '_, '_> {
                 let name = self.state.design.decl_data(param).name.as_ref().map_or_else(String::new, |n| n.text.clone());
                 let is = scope.values.locals.len() as u32;
                 for (suffix, ty) in [("is", ValueType::Bool), ("val", payload)] {
-                    let local = Local { name: format!("{name}.{suffix}"), ty, mutable: false };
+                    let local = Local { name: format!("{name}.{suffix}"), value_type: ty, mutable: false };
                     scope.values.locals.push(local.clone());
                     params.push(local);
                 }
@@ -77,7 +77,7 @@ impl FunctionLowering<'_, '_, '_> {
                 local.name = format!("_{}", local.name);
             }
         }
-        Some(FunctionSpec { name: Variants::name(&name, half), origin: self.state.locator.decl(function), params, ret, locals: scope.values.locals, body: lowered })
+        Some(BuildFunctionSpec { name: Variants::name(&name, half), origin: self.state.locator.decl(function), params, return_type: ret, locals: scope.values.locals, body: lowered })
     }
 
     /// The arena entry of every instance of a generic type the body and the signature of `function` hold, under the

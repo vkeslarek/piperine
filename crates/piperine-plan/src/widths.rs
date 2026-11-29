@@ -39,7 +39,7 @@ impl NumberLayout {
             ValueType::F32 => Some((leaf::F32, 1, 4)),
             ValueType::F16 => Some((leaf::U16, 1, 2)),
             ValueType::F128 => Some((leaf::U64, 2, 16)),
-            ValueType::UInt(width) | ValueType::Int(width) if *width > 64 => {
+            ValueType::UnsignedInteger(width) | ValueType::Integer(width) if *width > 64 => {
                 let count = width.div_ceil(64);
                 Some((leaf::U64, count, count * 8))
             }

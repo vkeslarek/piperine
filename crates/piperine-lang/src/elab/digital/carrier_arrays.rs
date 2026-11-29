@@ -7,7 +7,7 @@
 //! under one name by a `NodeArray` (the host reads `Top.bl[2]` and `Top.bl`).
 
 use super::DigitalLowering;
-use piperine_ir::{AggregateData, Constant, NodeArray, ValueType};
+use piperine_ir::{AggregateData, TypeConstant, NodeArray, ValueType};
 
 use crate::elab::consts::Bindings;
 use crate::elab::elaborator::Scope;
@@ -111,7 +111,7 @@ impl DigitalLowering<'_, '_, '_> {
                 // the length of an array a generation `for` makes: the trips of its range (§8.2.23)
                 Length::Generic(crate::types::ConstTerm::Expr(expr)) if let ExprKind::Range { lo: Some(lo), hi: Some(hi), inclusive } = self.state.design.expr_node(*expr).kind => {
                     let bound = |this: &mut Self, bound| match this.state.consts.value(bound, bindings) {
-                        Ok(piperine_ir::Constant::Int(value)) => Ok(value),
+                        Ok(piperine_ir::TypeConstant::Integer(value)) => Ok(value),
                         _ => Err(LengthFault::NotConstant),
                     };
                     let (first, last) = (bound(self, lo)?, bound(self, hi)?);
@@ -119,7 +119,7 @@ impl DigitalLowering<'_, '_, '_> {
                     u64::try_from(count.max(0)).map_err(|_| LengthFault::Negative(count))?
                 }
                 Length::Generic(crate::types::ConstTerm::Expr(expr)) => match self.state.consts.value(*expr, bindings) {
-                    Ok(piperine_ir::Constant::Int(count)) => u64::try_from(count).map_err(|_| LengthFault::Negative(count))?,
+                    Ok(piperine_ir::TypeConstant::Integer(count)) => u64::try_from(count).map_err(|_| LengthFault::Negative(count))?,
                     _ => return Err(LengthFault::NotConstant),
                 },
                 Length::Generic(_) => return Err(LengthFault::NotConstant),
@@ -166,7 +166,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The initial value of the array carrier `decl` (`init` written), folded: `[x; K]` is one element's value, every
     /// element starting at `x`; `[a, b, c]` an array constant of every element's. `None` after a diagnostic.
-    pub(super) fn array_init(&mut self, decl: DeclId, init: ExprId, shape: &ArrayShape, element: &ValueType, frame: usize) -> Option<Constant> {
+    pub(super) fn array_init(&mut self, decl: DeclId, init: ExprId, shape: &ArrayShape, element: &ValueType, frame: usize) -> Option<TypeConstant> {
         let file = self.state.design.decl_data(decl).file;
         let node = self.state.design.expr_node(init).clone();
         // `[x; K]` of the innermost level: every element starts at `x`
@@ -184,8 +184,8 @@ impl DigitalLowering<'_, '_, '_> {
         }
         let value = self.carrier_init(init, frame)?;
         Some(match value {
-            Constant::Aggregate(id) => Constant::Aggregate(id),
-            other => Constant::Aggregate(self.state.builder.aggregate(AggregateData { ty: ValueType::Array(Box::new(element.clone()), shape.count()), variant: None, parts: vec![other; shape.count() as usize] })),
+            TypeConstant::Aggregate(id) => TypeConstant::Aggregate(id),
+            other => TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: ValueType::Array(Box::new(element.clone()), shape.count()), variant: None, parts: vec![other; shape.count() as usize] })),
         })
     }
 
@@ -193,7 +193,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// value written is one generated element's, folded for each iteration with its loop variables bound, so every element
     /// starts at its own (§8.2.23). An element that is itself an array takes `[x; K]` or `[a, b, c]` as an array declared
     /// outside generation does. `None` after a diagnostic.
-    pub(super) fn generated_array_init(&mut self, decl: DeclId, init: ExprId, shape: &ArrayShape, element: &ValueType) -> Option<Constant> {
+    pub(super) fn generated_array_init(&mut self, decl: DeclId, init: ExprId, shape: &ArrayShape, element: &ValueType) -> Option<TypeConstant> {
         let iterations = self.state.structure.generated.of(decl)?.clone();
         let loops = self.generation_loops(decl).len();
         let inner = ArrayShape { dims: shape.dims[loops.min(shape.dims.len())..].to_vec() };
@@ -202,12 +202,12 @@ impl DigitalLowering<'_, '_, '_> {
             let bindings = self.structure().iteration_bindings(Some(iteration));
             parts.extend(self.element_init_parts(decl, init, &inner, element, &bindings)?);
         }
-        Some(Constant::Aggregate(self.state.builder.aggregate(AggregateData { ty: ValueType::Array(Box::new(element.clone()), parts.len() as u64), variant: None, parts })))
+        Some(TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: ValueType::Array(Box::new(element.clone()), parts.len() as u64), variant: None, parts })))
     }
 
     /// The initial values of the `inner.count()` carriers one generated element of `decl` holds, `init` folded over
     /// `bindings`: one value, or each element of an array element's own. `None` after a diagnostic.
-    fn element_init_parts(&mut self, decl: DeclId, init: ExprId, inner: &ArrayShape, element: &ValueType, bindings: &Bindings) -> Option<Vec<Constant>> {
+    fn element_init_parts(&mut self, decl: DeclId, init: ExprId, inner: &ArrayShape, element: &ValueType, bindings: &Bindings) -> Option<Vec<TypeConstant>> {
         let count = inner.count() as usize;
         let mut repeated = init;
         while let ExprKind::ArrayRepeat { elem, .. } = self.state.design.expr_node(repeated).kind.clone() {
@@ -223,7 +223,7 @@ impl DigitalLowering<'_, '_, '_> {
             return None;
         }
         match self.carrier_init_over(init, bindings)? {
-            Constant::Aggregate(id) => Some(self.state.builder.aggregate_at(id).parts.clone()),
+            TypeConstant::Aggregate(id) => Some(self.state.builder.aggregate_at(id).parts.clone()),
             other => Some(vec![self.values().ir_constant(other, element); count]),
         }
     }
@@ -245,7 +245,7 @@ impl DigitalLowering<'_, '_, '_> {
         for flat in 0..shape.count() {
             let element = format!("{name}{}", shape.subscripts(flat));
             let (mut spec, mut plan) = self.structure().lower_node_named(decl, role, &element, frame)?;
-            spec.init = inits[flat as usize];
+            spec.initial_value = inits[flat as usize];
             plan.init = inits[flat as usize];
             self.state.digital.structure.nodes.push((spec, plan));
         }
@@ -260,13 +260,13 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The initial potential of each node of the array `decl`: `[x; K]` gives every node `x`, `[a, b, c]` each its own,
     /// no initial value none. `None` after a diagnostic.
-    fn node_array_init(&mut self, decl: DeclId, init: Option<ExprId>, shape: &ArrayShape, frame: usize) -> Option<Vec<Option<piperine_ir::Real>>> {
+    fn node_array_init(&mut self, decl: DeclId, init: Option<ExprId>, shape: &ArrayShape, frame: usize) -> Option<Vec<Option<piperine_ir::IrReal>>> {
         let count = shape.count() as usize;
         let Some(init) = init else { return Some(vec![None; count]) };
         let file = self.state.design.decl_data(decl).file;
         let bindings = self.frame_bindings(frame);
         let real = |this: &mut Self, expr: ExprId| match this.state.consts.value(expr, &bindings) {
-            Ok(Constant::Real(value)) => Some(value),
+            Ok(TypeConstant::Real(value)) => Some(value),
             Ok(_) => {
                 this.elaboration.refuse(file, this.state.design.expr_node(expr).span, DigitalForm::InitialValueOfArrayOfNodesThat);
                 None

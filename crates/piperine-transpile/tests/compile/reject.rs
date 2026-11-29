@@ -7,8 +7,8 @@
 use std::sync::Arc;
 
 use piperine_ir::{
-    Addend, BodyId, BodySpec, Branch, BranchKind, CarrierRole, Expr, IrBuilder, Local,
-    NodeRole, Operator, Origin, QuantityRole, Site, Stmt, Terminal, ValueType,
+    Addend, BodyId, BodySpec, Branch, BranchKind, CarrierRole, Expression, IrBuilder, Local,
+    NodeRole, Operator, IrOrigin, QuantityRole, AnalogSite, Statement, Terminal, ValueType,
 };
 use piperine_transpile::{Error, Transpiler};
 
@@ -46,7 +46,7 @@ const F: &str = "sampled.msl";
 struct SampledBody;
 
 impl SampledBody {
-    fn at(line: u32, col: u32) -> Origin {
+    fn at(line: u32, col: u32) -> IrOrigin {
         Buck::origin(F, line, col)
     }
 
@@ -62,7 +62,7 @@ impl SampledBody {
     ///
     /// `site` builds the `limit` or `ac_stim` expression from `en` read as a real (the
     /// analog read of a carrier §3.3.5 allows), with `limits`/`stims` naming its site.
-    fn sampled(b: &mut IrBuilder, limits: Vec<Site>, stims: Vec<Site>, site: fn(&mut IrBuilder, piperine_ir::ExprId) -> piperine_ir::ExprId) -> BodyId {
+    fn sampled(b: &mut IrBuilder, limits: Vec<AnalogSite>, stims: Vec<AnalogSite>, site: fn(&mut IrBuilder, piperine_ir::ExpressionId) -> piperine_ir::ExpressionId) -> BodyId {
         let el = Buck::electrical(b);
         let mut x = Dx::new(b, F, 3, 20);
         let en = x.carrier(0, ValueType::Bool);
@@ -70,22 +70,22 @@ impl SampledBody {
         let zero = x.real(0.0);
         let level = x.if_(en, one, zero, ValueType::F64);
         let init = site(b, level);
-        let let_x = b.stmt(Stmt::Let { local: 0, init });
-        let value = b.expr(Expr::Local(0), ValueType::F64, SampledBody::at(4, 13));
-        let contribute = b.stmt(Stmt::Contribute {
+        let let_x = b.statement(Statement::Let { local: 0, initial_value: init });
+        let value = b.expression(Expression::Local(0), ValueType::F64, SampledBody::at(4, 13));
+        let contribute = b.statement(Statement::Contribute {
             branch: 0,
             quantity: QuantityRole::Flow,
             addends: vec![Addend { operator: Operator::Direct, negated: false, value }],
         });
         let body = b.body(BodySpec {
-            nodes: vec![piperine_ir::BodyNode { name: "a".into(), nature: el, role: NodeRole::Port, init: None, origin: SampledBody::at(1, 16) }],
+            nodes: vec![piperine_ir::BodyNode { name: "a".into(), nature: el, role: NodeRole::Port, initial_value: None, origin: SampledBody::at(1, 16) }],
             branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Ground, kind: BranchKind::Flow }],
             limits,
-            stims,
+            stimuli: stims,
             locals: vec![
-                Local { name: "x".into(), ty: ValueType::F64, mutable: false },
-                Local { name: "new".into(), ty: ValueType::F64, mutable: false },
-                Local { name: "old".into(), ty: ValueType::F64, mutable: false },
+                Local { name: "x".into(), value_type: ValueType::F64, mutable: false },
+                Local { name: "new".into(), value_type: ValueType::F64, mutable: false },
+                Local { name: "old".into(), value_type: ValueType::F64, mutable: false },
             ],
             analog: Some(vec![let_x, contribute]),
             ..Buck::spec("Sampled", F, 1)
@@ -108,16 +108,16 @@ fn a_limit_or_stim_function_reading_a_carrier_lowers() {
     };
     let limit = source(|b| {
         let limit = |b: &mut IrBuilder, level| {
-            let new = b.expr(Expr::Local(1), ValueType::F64, SampledBody::at(3, 40));
-            let f = b.expr(Expr::Closure { params: vec![1, 2], body: new }, ValueType::Fn(vec![ValueType::F64; 2], Box::new(ValueType::F64)), SampledBody::at(3, 30));
-            b.expr(Expr::Limit { site: 0, x: level, f, seed: None }, ValueType::F64, SampledBody::at(3, 13))
+            let new = b.expression(Expression::Local(1), ValueType::F64, SampledBody::at(3, 40));
+            let f = b.expression(Expression::Closure { params: vec![1, 2], body: new }, ValueType::Fn(vec![ValueType::F64; 2], Box::new(ValueType::F64)), SampledBody::at(3, 30));
+            b.expression(Expression::Limit { site: 0, x: level, f, seed: None }, ValueType::F64, SampledBody::at(3, 13))
         };
-        SampledBody::sampled(b, vec![Site { name: "lim".into(), origin: SampledBody::at(3, 13), enabled: None }], vec![], limit)
+        SampledBody::sampled(b, vec![AnalogSite { name: "lim".into(), origin: SampledBody::at(3, 13), enabled: None }], vec![], limit)
     });
     assert!(limit.contains("lim_limit_block") && limit.contains("en"), "{limit}");
     let stim = source(|b| {
-        let stim = |b: &mut IrBuilder, level| b.expr(Expr::Stim { site: 0, mag: level, phase: None }, ValueType::F64, SampledBody::at(3, 13));
-        SampledBody::sampled(b, vec![], vec![Site { name: "ac".into(), origin: SampledBody::at(3, 13), enabled: None }], stim)
+        let stim = |b: &mut IrBuilder, level| b.expression(Expression::Stimulus { site: 0, mag: level, phase: None }, ValueType::F64, SampledBody::at(3, 13));
+        SampledBody::sampled(b, vec![], vec![AnalogSite { name: "ac".into(), origin: SampledBody::at(3, 13), enabled: None }], stim)
     });
     assert!(stim.contains("ac_stim_block") && stim.contains("en"), "{stim}");
 }

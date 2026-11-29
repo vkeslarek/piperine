@@ -53,7 +53,7 @@ impl Interpreted {
             nodes: vec![None; body.nodes().len()],
             flows: vec![None; body.branches().len()],
             limits: vec![None; body.limits().len()],
-            stims: vec![None; body.stims().len()],
+            stims: vec![None; body.stimuli().len()],
             ..Frame::default()
         };
         let mut params: Vec<Value> = body
@@ -79,7 +79,7 @@ impl Interpreted {
                 Source::SourceScale => Some(&mut frame.source_scale),
                 Source::Param(p) => {
                     if let Some(slot) = params.get_mut(p as usize) {
-                        let bool_param = body.params().get(p as usize).is_some_and(|x| x.ty == ValueType::Bool);
+                        let bool_param = body.params().get(p as usize).is_some_and(|x| x.value_type == ValueType::Bool);
                         *slot = if bool_param { Value::Bool(cx.bool(i)) } else { Value::Real(read()) };
                     }
                     None

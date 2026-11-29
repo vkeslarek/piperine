@@ -8,7 +8,7 @@
 use super::shape_entry::ShapeEntry;
 use piperine_abi::raw::{Cell, DEFAULT, GROUND, Shape, cell, kind, op, part, role};
 use piperine_ir::{
-    BodySpec, BranchKind, Carrier, CarrierRole, Child, Expr, InstanceSpec, Ir, IrBuilder, NetSpec, Operator, Origin, QuantityRole, Reach, ReachedItem, Site, Stmt,
+    BodySpec, BranchKind, Carrier, CarrierRole, Child, Expression, InstanceSpec, Ir, IrBuilder, BuildNetSpec, Operator, IrOrigin, QuantityRole, Reach, ReachedItem, AnalogSite, Statement,
     ValueType,
 };
 use piperine_plan::{BodyPlan, Mode, Source, Target, Term};
@@ -70,7 +70,7 @@ fn a_conditional_flow_contribution_reads_its_condition() {
     // carrier the condition reads (`terms` reads the sources of every enclosing condition).
     let ir = Switching::ir(BranchKind::Flow, |b| {
         let (cond, probe) = (Switching::carrier_high(b), Switching::probe(b));
-        let taken = Switching::contribute_expr(b, QuantityRole::Flow, Operator::Direct, probe);
+        let taken = Switching::contribute_expression(b, QuantityRole::Flow, Operator::Direct, probe);
         SwitchingWrites { analog: vec![Switching::branch_on(b, cond, vec![taken], vec![])], ..SwitchingWrites::default() }
     });
     let plan = Find::plan(&ir);
@@ -99,7 +99,7 @@ fn a_body_without_new_forms_keeps_its_shape() {
     // the order they had before this feature (`b0.flow`, `b0.eq`, `b0.charge`).
     let ir = Switching::ir(BranchKind::Potential, |b| {
         let (potential, charge) = (Switching::contribute(b, QuantityRole::Potential, 1.0), Switching::probe(b));
-        let charge = Switching::contribute_expr(b, QuantityRole::Potential, Operator::Ddt, charge);
+        let charge = Switching::contribute_expression(b, QuantityRole::Potential, Operator::Ddt, charge);
         SwitchingWrites { analog: vec![potential, charge], ..SwitchingWrites::default() }
     });
     let plan = Find::plan(&ir);
@@ -150,7 +150,7 @@ fn a_derivative_abstol_names_its_pin() {
     // `ddt(v(a, gnd), tol)`: a private discrete `F64` pin `d0.abstol` after the event pins, written
     // by the function `d0.abstol` from the param cone, and named by the `d0.state` term.
     let ir = Switching::ir(BranchKind::Flow, |b| {
-        let tolerance = b.expr(Expr::Param(0), ValueType::F64, Switching::at());
+        let tolerance = b.expression(Expression::Param(0), ValueType::F64, Switching::at());
         let site = Switching::site(b, Some(tolerance));
         SwitchingWrites { analog: vec![Switching::contribute_twice_the_rate(b, QuantityRole::Flow, 0)], derivatives: vec![site], ..SwitchingWrites::default() }
     });
@@ -202,8 +202,8 @@ fn a_guarded_limit_reads_its_enabled_sources() {
     // itself and before its own `LAST`, `AGE` and the ambient `STATIC`.
     let ir = Switching::ir(BranchKind::Flow, |b| {
         let (read, cond, enabled) = (Switching::limit_read(b), Switching::carrier_high(b), Switching::carrier_high(b));
-        let taken = Switching::contribute_expr(b, QuantityRole::Flow, Operator::Direct, read);
-        let site = Site { name: "lim".into(), origin: Switching::at(), enabled: Some(enabled) };
+        let taken = Switching::contribute_expression(b, QuantityRole::Flow, Operator::Direct, read);
+        let site = AnalogSite { name: "lim".into(), origin: Switching::at(), enabled: Some(enabled) };
         SwitchingWrites { analog: vec![Switching::branch_on(b, cond, vec![taken], vec![])], limits: vec![site], ..SwitchingWrites::default() }
     });
     let plan = Find::plan(&ir);
@@ -219,8 +219,8 @@ fn a_guarded_limit_reads_its_enabled_sources() {
 fn a_guarded_cap_reads_its_when_sources() {
     // `bound_step(1n) when en.high();`: the `CAP` watch's function `cap:0` reads the carrier.
     let ir = Switching::ir(BranchKind::Flow, |b| {
-        let (step, when) = (Switching::ex(b).real(1e-9), Switching::carrier_high(b));
-        let cap = b.stmt(Stmt::BoundStep { site: 0, value: step, when: Some(when) });
+        let (step, when) = (Switching::expression_builder(b).real(1e-9), Switching::carrier_high(b));
+        let cap = b.statement(Statement::BoundStep { site: 0, value: step, when: Some(when) });
         SwitchingWrites { analog: vec![cap, Switching::contribute(b, QuantityRole::Flow, 1.0)], ..SwitchingWrites::default() }
     });
     let plan = Find::plan(&ir);
@@ -236,7 +236,7 @@ fn a_guarded_cap_reads_its_when_sources() {
 fn a_param_changed_event_reads_the_params_changed_byte() {
     // `on tol.changed() { seen <- fired(E0); }`: the event function `event:0` reads the param's
     // value and its `CHANGED` byte (abi.md §4.1) and writes the event pin's `CHANGED`.
-    let ir = ParamEvents::ir(ValueType::Bool, |b| b.expr(Expr::Fired(0), ValueType::Bool, ParamEvents::at()));
+    let ir = ParamEvents::ir(ValueType::Bool, |b| b.expression(Expression::Fired(0), ValueType::Bool, ParamEvents::at()));
     let plan = Find::plan(&ir);
     let shape = plan.shape().shape();
     let function = plan.functions().iter().find(|f| f.mode == Mode::Event(0)).expect("the event function");
@@ -251,7 +251,7 @@ fn a_param_changed_event_reads_the_params_changed_byte() {
 #[test]
 fn a_param_previous_reads_its_previous_part() {
     // `on tol.changed() { seen <- tol.prev(); }`: the reaction reads the `PREVIOUS` of the pin.
-    let ir = ParamEvents::ir(ValueType::F64, |b| b.expr(Expr::ParamPrevious(0), ValueType::F64, ParamEvents::at()));
+    let ir = ParamEvents::ir(ValueType::F64, |b| b.expression(Expression::ParamPrevious(0), ValueType::F64, ParamEvents::at()));
     let plan = Find::plan(&ir);
     let shape = plan.shape().shape();
     assert_eq!(plan.reactions()[0].reads, [Source::ParamPrevious(0)]);
@@ -265,20 +265,20 @@ fn a_param_previous_reads_its_previous_part() {
 fn a_reached_carrier_is_a_port_pin() {
     // `Top` reads the `signal q` of its child `leaf` as `seen` (a reached carrier, read only like
     // an `in` port): a `PORT` discrete pin the netlist binds to the child's net.
-    let at = |line| Origin { file: "reach.msl".into(), line, col: 1 };
+    let at = |line| IrOrigin { file: "reach.msl".into(), line, column: 1 };
     let mut b = IrBuilder::new();
-    let spec = |name: &str, children| BodySpec { name: name.into(), origin: at(1), params: vec![], nodes: vec![], branches: vec![], limits: vec![], stims: vec![], locals: vec![], analog: None, children };
+    let spec = |name: &str, children| BodySpec { name: name.into(), origin: at(1), params: vec![], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children };
     let leaf = b.body(spec("Leaf", vec![]));
-    let leaf_q = b.carrier(leaf, Carrier { name: "q".into(), ty: ValueType::Bool, role: CarrierRole::Signal, init: None, origin: at(2), count: None }).expect("a body this builder handed out");
+    let leaf_q = b.carrier(leaf, Carrier { name: "q".into(), value_type: ValueType::Bool, role: CarrierRole::Signal, initial_value: None, origin: at(2), count: None }).expect("a body this builder handed out");
     let top_body = b.body(spec("Top", vec![Child { name: "leaf".into(), body: leaf, nodes: vec![], params: vec![], origin: at(5) }]));
-    let seen = b.carrier(top_body, Carrier { name: "seen".into(), ty: ValueType::Bool, role: CarrierRole::Reached, init: None, origin: at(4), count: None }).expect("a body this builder handed out");
+    let seen = b.carrier(top_body, Carrier { name: "seen".into(), value_type: ValueType::Bool, role: CarrierRole::Reached, initial_value: None, origin: at(4), count: None }).expect("a body this builder handed out");
     b.reach(top_body, Reach { child: 0, item: ReachedItem::Carrier { carrier: seen, child_carrier: leaf_q } }).expect("a body this builder handed out");
     let top = b.next_instance_id();
-    let top_net = b.net(NetSpec { path: "Top.seen".into(), ty: ValueType::Bool, declared_by: top, init: None, origin: at(4) });
+    let top_net = b.net(BuildNetSpec { path: "Top.seen".into(), value_type: ValueType::Bool, declared_by: top, initial_value: None, origin: at(4) });
     let top = b.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body: top_body, parent: None, nodes: vec![], params: vec![], origin: at(4) });
     b.bind_nets(top, vec![top_net]).unwrap();
     let leaf_id = b.next_instance_id();
-    let q = b.net(NetSpec { path: "Top.leaf.q".into(), ty: ValueType::Bool, declared_by: leaf_id, init: None, origin: at(2) });
+    let q = b.net(BuildNetSpec { path: "Top.leaf.q".into(), value_type: ValueType::Bool, declared_by: leaf_id, initial_value: None, origin: at(2) });
     let leaf_instance = b.instance(InstanceSpec { path: "Top.leaf".into(), name: "leaf".into(), body: leaf, parent: Some(top), nodes: vec![], params: vec![], origin: at(5) });
     b.bind_nets(leaf_instance, vec![q]).unwrap();
     b.bind_reached_net(top, seen, q).unwrap();
@@ -295,7 +295,7 @@ fn a_reached_carrier_is_a_port_pin() {
 
 /// A body that `Ir::check` refuses, planned without being checked: the plan's error names the body, where the plan used to panic.
 mod unchecked_body {
-    use piperine_ir::{BodySpec, Branch, BranchKind, Constant, InstanceSpec, Ir, IrBuilder, Origin, Terminal};
+    use piperine_ir::{BodySpec, Branch, BranchKind, TypeConstant, InstanceSpec, Ir, IrBuilder, IrOrigin, Terminal};
     use piperine_plan::BodyPlan;
 
     /// A body whose one branch ends on an own terminal, which belongs in a child's node slot only.
@@ -304,7 +304,7 @@ mod unchecked_body {
     impl OwnTerminalBody {
         /// The IR of `Top`, which `check()` refuses.
         fn ir() -> Ir {
-            let origin = Origin { file: "unchecked.msl".into(), line: 1, col: 1 };
+            let origin = IrOrigin { file: "unchecked.msl".into(), line: 1, column: 1 };
             let mut builder = IrBuilder::new();
             let body = builder.body(BodySpec {
                 name: "Top".into(),
@@ -313,12 +313,12 @@ mod unchecked_body {
                 nodes: vec![],
                 branches: vec![Branch { plus: Terminal::Own(0), minus: Terminal::Ground, kind: BranchKind::Flow }],
                 limits: vec![],
-                stims: vec![],
+                stimuli: vec![],
                 locals: vec![],
                 analog: None,
                 children: vec![],
             });
-            let top = builder.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body, parent: None, nodes: vec![], params: Vec::<Constant>::new(), origin });
+            let top = builder.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body, parent: None, nodes: vec![], params: Vec::<TypeConstant>::new(), origin });
             builder.finish(top)
         }
     }

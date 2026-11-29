@@ -2,22 +2,22 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::deps::DepsMemo;
-use crate::ids::{BodyId, ExprId, NatureId, StmtId};
-use crate::real::Real;
-use crate::model::{Carrier, CarrierWindow, Constant, DelaySite, Derivative, Drive, EmptyArray, Event, GenericInstance, Hoisted, NodeArray, NoiseSource, Origin, PartialDerivative, Reaction, SessionParameter, Site, Stream, TraceSite, ValueType};
+use crate::dependencies::DependenciesMemo;
+use crate::ids::{BodyId, ExpressionId, NatureId, StatementId};
+use crate::real::IrReal;
+use crate::model::{Carrier, CarrierWindow, TypeConstant, DelaySite, Derivative, Drive, EmptyArray, Event, GenericInstance, Hoisted, NodeArray, NoiseSource, IrOrigin, PartialDerivative, DigitalReaction, SessionParameter, AnalogSite, Stream, TraceSite, ValueType};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BodyData {
     pub(crate) name: String,
-    pub(crate) origin: Origin,
-    pub(crate) params: Vec<Param>,
+    pub(crate) origin: IrOrigin,
+    pub(crate) params: Vec<BodyParam>,
     pub(crate) nodes: Vec<BodyNode>,
     pub(crate) branches: Vec<Branch>,
-    pub(crate) limits: Vec<Site>,
-    pub(crate) stims: Vec<Site>,
+    pub(crate) limits: Vec<AnalogSite>,
+    pub(crate) stimuli: Vec<AnalogSite>,
     pub(crate) locals: Vec<Local>,
-    pub(crate) analog: Option<Vec<StmtId>>,
+    pub(crate) analog: Option<Vec<StatementId>>,
     pub(crate) children: Vec<Child>,
     /// The instance of a generic module this body lowers (GN-15); `None` for a module as written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -43,26 +43,26 @@ pub struct BodyData {
     pub(crate) events: Vec<Event>,
     /// The `on` blocks of the body's `digital` blocks, in source order.
     #[serde(default)]
-    pub(crate) reactions: Vec<Reaction>,
+    pub(crate) reactions: Vec<DigitalReaction>,
     /// The record streams the body's `emit` sites write, by index.
     #[serde(default)]
     pub(crate) streams: Vec<Stream>,
     /// The derivative sites: each `ddt` that is not a whole addend of an unconditional
-    /// contribution, by index (`Expr::Derivative`).
+    /// contribution, by index (`Expression::Derivative`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) derivatives: Vec<Derivative>,
-    /// The delay sites: each `delay(x, td, max)` (§14.6), by index (`Expr::Delay`).
+    /// The delay sites: each `delay(x, td, max)` (§14.6), by index (`Expression::Delay`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) delays: Vec<DelaySite>,
-    /// The noise sources: each `noise(psd, name)` (§14.8), by index (`Expr::Noise`).
+    /// The noise sources: each `noise(psd, name)` (§14.8), by index (`Expression::Noise`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) noise_sources: Vec<NoiseSource>,
     /// The session parameters the body reads (`simparam`, §14.4), one per name, by index
-    /// (`Expr::SessionParameter`).
+    /// (`Expression::SessionParameter`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) session_parameters: Vec<SessionParameter>,
     /// The trace sites: each `emit` in the `analog` block (§19 rule 4), by index
-    /// (`Stmt::Trace`).
+    /// (`Statement::Trace`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) traces: Vec<TraceSite>,
     /// The `ddx` calls the elaborator differentiated (§14.2), by index, kept so a reader and the
@@ -93,18 +93,18 @@ pub struct BodyData {
     pub(crate) child_carriers: Vec<Vec<Option<u32>>>,
     /// The memo of `Body::dependencies`: derived, so outside equality and serialization.
     #[serde(skip)]
-    pub(crate) deps: DepsMemo,
+    pub(crate) dependencies: DependenciesMemo,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Param {
+pub struct BodyParam {
     pub name: String,
-    pub ty: ValueType,
-    pub default: Option<Constant>,
-    /// The `where` expression; it reads the param itself as `Expr::Param`.
-    pub check: Option<ExprId>,
+    pub value_type: ValueType,
+    pub default: Option<TypeConstant>,
+    /// The `where` expression; it reads the param itself as `Expression::BodyParam`.
+    pub check: Option<ExpressionId>,
     pub structural: bool,
-    pub origin: Origin,
+    pub origin: IrOrigin,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -112,8 +112,8 @@ pub struct BodyNode {
     pub name: String,
     pub nature: NatureId,
     pub role: NodeRole,
-    pub init: Option<Real>,
-    pub origin: Origin,
+    pub initial_value: Option<IrReal>,
+    pub origin: IrOrigin,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -193,9 +193,9 @@ pub struct Inflow {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Local {
     pub name: String,
-    pub ty: ValueType,
+    pub value_type: ValueType,
     /// Whether the body assigns the local (§1.5.12), whatever its `let` wrote: only an assignable
-    /// local is the target of a `Stmt::Assign`. A function parameter and a loop variable are never
+    /// local is the target of a `Statement::Assign`. A function parameter and a loop variable are never
     /// assignable, and a generated `let` keeps `mut` exactly for a local that is.
     #[serde(default)]
     pub mutable: bool,
@@ -207,8 +207,8 @@ pub struct Child {
     pub name: String,
     pub body: BodyId,
     pub nodes: Vec<Terminal>,
-    pub params: Vec<(u32, Constant)>,
-    pub origin: Origin,
+    pub params: Vec<(u32, TypeConstant)>,
+    pub origin: IrOrigin,
 }
 
 /// The value a placement gives one param of its child, as the authored tree shows it
@@ -217,8 +217,8 @@ pub struct Child {
 /// table holds the constant it elaborates to.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum ChildValue {
-    Const(Constant),
+    Const(TypeConstant),
     /// An expression over the parent body's params: literals, params, operators, casts, math
     /// functions and calls. It reads no node, carrier, local or environment.
-    Expr(ExprId),
+    Expression(ExpressionId),
 }

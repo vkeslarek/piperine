@@ -6,10 +6,10 @@ use piperine_ir_fixtures::devices;
 
 use devices::{Devices, Ex};
 use piperine_ir::{
-    Addend, BinaryOp, BodyData, BodyId, BodyNode, Branch, BranchKind, QuantityRole, Child, Constant, Env, Expr, ExprData,
-    ExprId, FunctionData, FunctionId, InstanceData, InstanceId, Ir, IrBuilder, Local, MathFn,
-    NatureData, NatureId, NodeData, NodeId, NodeRef, NodeRole, Operator, Origin, Param, Quantity,
-    Real, Site, Stmt, StmtId, Terminal, UnaryOp, ValueType,
+    Addend, BinaryOp, BodyData, BodyId, BodyNode, Branch, BranchKind, QuantityRole, Child, TypeConstant, ValueEnvironment, Expression, ExpressionData,
+    ExpressionId, FunctionData, FunctionId, InstanceData, InstanceId, Ir, IrBuilder, Local, MathFn,
+    IrNatureData, NatureId, NodeData, NodeId, NodeRef, NodeRole, Operator, IrOrigin, BodyParam, IrQuantity,
+    IrReal, AnalogSite, Statement, StatementId, Terminal, UnaryOp, ValueType,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -24,43 +24,43 @@ impl Bounds {
     fn hold() {
         let _ = (
             SerdeBound::<Ir>(std::marker::PhantomData),
-            SerdeBound::<NatureData>(std::marker::PhantomData),
-            SerdeBound::<Quantity>(std::marker::PhantomData),
+            SerdeBound::<IrNatureData>(std::marker::PhantomData),
+            SerdeBound::<IrQuantity>(std::marker::PhantomData),
             SerdeBound::<BodyData>(std::marker::PhantomData),
-            SerdeBound::<Param>(std::marker::PhantomData),
+            SerdeBound::<BodyParam>(std::marker::PhantomData),
             SerdeBound::<BodyNode>(std::marker::PhantomData),
             SerdeBound::<NodeRole>(std::marker::PhantomData),
             SerdeBound::<Terminal>(std::marker::PhantomData),
             SerdeBound::<Branch>(std::marker::PhantomData),
             SerdeBound::<BranchKind>(std::marker::PhantomData),
             SerdeBound::<QuantityRole>(std::marker::PhantomData),
-            SerdeBound::<Site>(std::marker::PhantomData),
+            SerdeBound::<AnalogSite>(std::marker::PhantomData),
             SerdeBound::<Local>(std::marker::PhantomData),
             SerdeBound::<Child>(std::marker::PhantomData),
             SerdeBound::<FunctionData>(std::marker::PhantomData),
-            SerdeBound::<ExprData>(std::marker::PhantomData),
-            SerdeBound::<Expr>(std::marker::PhantomData),
-            SerdeBound::<Stmt>(std::marker::PhantomData),
+            SerdeBound::<ExpressionData>(std::marker::PhantomData),
+            SerdeBound::<Expression>(std::marker::PhantomData),
+            SerdeBound::<Statement>(std::marker::PhantomData),
             SerdeBound::<Addend>(std::marker::PhantomData),
             SerdeBound::<Operator>(std::marker::PhantomData),
             SerdeBound::<UnaryOp>(std::marker::PhantomData),
             SerdeBound::<BinaryOp>(std::marker::PhantomData),
             SerdeBound::<MathFn>(std::marker::PhantomData),
-            SerdeBound::<Env>(std::marker::PhantomData),
+            SerdeBound::<ValueEnvironment>(std::marker::PhantomData),
             SerdeBound::<ValueType>(std::marker::PhantomData),
-            SerdeBound::<Constant>(std::marker::PhantomData),
+            SerdeBound::<TypeConstant>(std::marker::PhantomData),
             SerdeBound::<InstanceData>(std::marker::PhantomData),
             SerdeBound::<NodeRef>(std::marker::PhantomData),
             SerdeBound::<NodeData>(std::marker::PhantomData),
-            SerdeBound::<Origin>(std::marker::PhantomData),
-            SerdeBound::<Real>(std::marker::PhantomData),
+            SerdeBound::<IrOrigin>(std::marker::PhantomData),
+            SerdeBound::<IrReal>(std::marker::PhantomData),
         );
         let _ = (
             SerdeBound::<NatureId>(std::marker::PhantomData),
             SerdeBound::<BodyId>(std::marker::PhantomData),
             SerdeBound::<FunctionId>(std::marker::PhantomData),
-            SerdeBound::<ExprId>(std::marker::PhantomData),
-            SerdeBound::<StmtId>(std::marker::PhantomData),
+            SerdeBound::<ExpressionId>(std::marker::PhantomData),
+            SerdeBound::<StatementId>(std::marker::PhantomData),
             SerdeBound::<InstanceId>(std::marker::PhantomData),
             SerdeBound::<NodeId>(std::marker::PhantomData),
         );
@@ -80,13 +80,13 @@ impl Corpus {
         let mut b = IrBuilder::new();
         let el = Devices::electrical(&mut b);
         Devices::diode(&mut b);
-        Devices::isource(&mut b);
-        let origin = Origin { file: "reals.msl".into(), line: 1, col: 1 };
+        Devices::current_source(&mut b);
+        let origin = IrOrigin { file: "reals.msl".into(), line: 1, column: 1 };
         let mut e = Ex::new(&mut b, "reals.msl", 1, 1);
         let reals = [f64::INFINITY, f64::NEG_INFINITY, -0.0, 0.0, 1e-14, f64::NAN, f64::MIN_POSITIVE];
-        let ids: Vec<ExprId> = reals.iter().map(|&v| e.real(v)).collect();
+        let ids: Vec<ExpressionId> = reals.iter().map(|&v| e.real(v)).collect();
         let sum = ids.iter().copied().reduce(|a, c| e.binary(BinaryOp::Add, a, c)).expect("reals");
-        let stmt = b.stmt(Stmt::Contribute {
+        let statement = b.statement(Statement::Contribute {
             branch: 0,
             quantity: QuantityRole::Flow,
             addends: vec![Addend { operator: Operator::Direct, negated: false, value: sum }],
@@ -94,10 +94,10 @@ impl Corpus {
         b.body(piperine_ir::BodySpec {
             name: "Reals".into(),
             origin: origin.clone(),
-            params: vec![Param {
+            params: vec![BodyParam {
                 name: "x".into(),
-                ty: ValueType::F64,
-                default: Some(Constant::Real(Real::new(f64::NEG_INFINITY))),
+                value_type: ValueType::F64,
+                default: Some(TypeConstant::Real(IrReal::new(f64::NEG_INFINITY))),
                 check: None,
                 structural: false,
                 origin: origin.clone(),
@@ -106,14 +106,14 @@ impl Corpus {
                 name: "a".into(),
                 nature: el,
                 role: NodeRole::Signal,
-                init: Some(Real::new(-0.0)),
+                initial_value: Some(IrReal::new(-0.0)),
                 origin: origin.clone(),
             }],
             branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Ground, kind: BranchKind::Flow }],
             limits: vec![],
-            stims: vec![],
+            stimuli: vec![],
             locals: vec![],
-            analog: Some(vec![stmt]),
+            analog: Some(vec![statement]),
             children: vec![],
         });
         let top = Devices::divider(&mut b);
@@ -137,8 +137,8 @@ fn reals_survive_bit_for_bit() {
     let text = serde_json::to_string(&ir).expect("serialize");
     let back: Ir = serde_json::from_str(&text).expect("deserialize");
     let reals = back.bodies().find(|b| b.name() == "Reals").expect("Reals");
-    let stmt = reals.analog().expect("analog")[0];
-    let Stmt::Contribute { addends, .. } = back.stmt(stmt) else { panic!("a contribution") };
+    let statement = reals.analog().expect("analog")[0];
+    let Statement::Contribute { addends, .. } = back.statement(statement) else { panic!("a contribution") };
     let mut seen = Vec::new();
     Leaves::collect(&back, addends[0].value, &mut seen);
     let want: Vec<u64> = [f64::INFINITY, f64::NEG_INFINITY, -0.0, 0.0, 1e-14, f64::NAN, f64::MIN_POSITIVE]
@@ -146,9 +146,9 @@ fn reals_survive_bit_for_bit() {
         .map(|v| v.to_bits())
         .collect();
     assert_eq!(seen, want);
-    assert_eq!(reals.nodes()[0].init.map(Real::bits), Some((-0.0f64).to_bits()));
-    assert_ne!(Real::new(-0.0), Real::new(0.0), "equality is by bit pattern");
-    assert_eq!(Real::new(f64::NAN), Real::new(f64::NAN), "NaN equals itself bitwise");
+    assert_eq!(reals.nodes()[0].initial_value.map(IrReal::bits), Some((-0.0f64).to_bits()));
+    assert_ne!(IrReal::new(-0.0), IrReal::new(0.0), "equality is by bit pattern");
+    assert_eq!(IrReal::new(f64::NAN), IrReal::new(f64::NAN), "NaN equals itself bitwise");
 }
 
 #[test]
@@ -164,10 +164,10 @@ fn text_that_is_no_ir_fails_to_deserialize() {
 struct Leaves;
 
 impl Leaves {
-    fn collect(ir: &Ir, id: ExprId, out: &mut Vec<u64>) {
-        match ir.expr(id) {
-            Expr::Real(r) => out.push(r.bits()),
-            Expr::Binary { lhs, rhs, .. } => {
+    fn collect(ir: &Ir, id: ExpressionId, out: &mut Vec<u64>) {
+        match ir.expression(id) {
+            Expression::Real(r) => out.push(r.bits()),
+            Expression::Binary { lhs, rhs, .. } => {
                 Leaves::collect(ir, *lhs, out);
                 Leaves::collect(ir, *rhs, out);
             }

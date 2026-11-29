@@ -5,7 +5,7 @@
 
 use std::collections::BTreeSet;
 
-use piperine_ir::{Body, Ir, TypeKind, ValueType};
+use piperine_ir::{Body, Ir, ModelTypeKind, ValueType};
 
 use crate::composite::CompositeForms;
 
@@ -19,12 +19,12 @@ impl NumberWidths {
     pub(crate) fn refused(body: Body<'_>) -> Vec<String> {
         let ir = body.ir();
         let mut types: Vec<&ValueType> = Vec::new();
-        types.extend(body.params().iter().map(|param| &param.ty));
-        types.extend(body.locals().iter().map(|local| &local.ty));
-        types.extend(body.carriers().iter().map(|carrier| &carrier.ty));
-        types.extend(body.streams().iter().flat_map(|stream| stream.fields.iter().map(|field| &field.ty)));
-        types.extend(body.reactions().iter().flat_map(|reaction| reaction.locals.iter().map(|local| &local.ty)));
-        types.extend(CompositeForms::reached_expressions(body).into_iter().map(|id| ir.expr_type(id)));
+        types.extend(body.params().iter().map(|param| &param.value_type));
+        types.extend(body.locals().iter().map(|local| &local.value_type));
+        types.extend(body.carriers().iter().map(|carrier| &carrier.value_type));
+        types.extend(body.streams().iter().flat_map(|stream| stream.fields.iter().map(|field| &field.value_type)));
+        types.extend(body.reactions().iter().flat_map(|reaction| reaction.locals.iter().map(|local| &local.value_type)));
+        types.extend(CompositeForms::reached_expressions(body).into_iter().map(|id| ir.expression_type(id)));
         let mut named: BTreeSet<String> = BTreeSet::new();
         let mut seen: BTreeSet<usize> = BTreeSet::new();
         for ty in types {
@@ -41,7 +41,7 @@ impl NumberWidths {
             ValueType::F32 | ValueType::F16 | ValueType::F128 => {
                 named.insert(ty.to_string());
             }
-            ValueType::UInt(_) | ValueType::Int(_) if ty.is_wide_integer() => {
+            ValueType::UnsignedInteger(_) | ValueType::Integer(_) if ty.is_wide_integer() => {
                 named.insert(ty.to_string());
             }
             ValueType::Tuple(parts) => parts.iter().for_each(|part| Self::collect(part, ir, named, seen)),
@@ -52,8 +52,8 @@ impl NumberWidths {
             }
             ValueType::Struct(id) | ValueType::Enum(id) if seen.insert(id.index()) => {
                 let fields: Vec<&ValueType> = match &ir.type_data(*id).kind {
-                    TypeKind::Struct { fields, .. } => fields.iter().map(|(_, field)| field).collect(),
-                    TypeKind::Enum { variants, .. } => variants.iter().flat_map(|variant| variant.fields.iter().map(|(_, field)| field)).collect(),
+                    ModelTypeKind::Struct { fields, .. } => fields.iter().map(|(_, field)| field).collect(),
+                    ModelTypeKind::Enum { variants, .. } => variants.iter().flat_map(|variant| variant.fields.iter().map(|(_, field)| field)).collect(),
                 };
                 fields.into_iter().for_each(|field| Self::collect(field, ir, named, seen));
             }

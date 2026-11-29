@@ -6,7 +6,7 @@
 
 use piperine_abi::layout::{BIT, BYTE, F64, LOW};
 use piperine_abi::raw::{
-    Shape, Cell, DEFAULT, Partial, Statement, ambient, cell, fn_flag, global, input, kind, op, part, pin_flag, role, watch,
+    Shape, Cell, DEFAULT, Partial, ShapeStatement, ambient, cell, fn_flag, global, input, kind, op, part, pin_flag, role, watch,
 };
 use piperine_abi::shape::{FunctionSpec, InputSpec, PinSpec, ReactionSpec, ShapeBuf, ShapeRef, TermSpec, WatchSpec};
 use piperine_abi::validate::{Rule, Validator};
@@ -184,7 +184,7 @@ fn a_zeroed_shape_entry_is_an_unknown_constant() {
     assert_eq!((err.rule, err.entry.as_str()), (Rule::UnknownConstant, "function i"));
 
     let mut specs = CheckedShapes::flip_flop();
-    specs.reactions[0].writes[0] = Statement { pin: 2, offset: 0, len: 1, flags: 0x80, min_after: 0.0 };
+    specs.reactions[0].writes[0] = ShapeStatement { pin: 2, offset: 0, len: 1, flags: 0x80, min_after: 0.0 };
     let err = Validator::validate(specs.build().shape()).expect_err("an unknown statement flag");
     assert_eq!((err.rule, err.entry.as_str()), (Rule::UnknownConstant, "reaction sample"));
 }
@@ -365,7 +365,7 @@ impl CheckedShapes {
                 origin: "dff.msl:3:5",
                 on: vec![3],
                 reads: vec![CheckedShapes::pin_cell(1, part::VALUE)],
-                writes: vec![Statement { pin: 2, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
+                writes: vec![ShapeStatement { pin: 2, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
                 ..ReactionSpec::default()
             }],
             ..Specs::default()

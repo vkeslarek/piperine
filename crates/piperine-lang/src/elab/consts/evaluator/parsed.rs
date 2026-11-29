@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use piperine_ir::{Constant, Real};
+use piperine_ir::{TypeConstant, IrReal};
 
 use super::composite::CompositeKind;
 use super::{Bindings, ConstEval, ConstFault, Width};
@@ -16,7 +16,7 @@ use crate::types::{Intrinsic, Length, Ty};
 impl ConstEval<'_, '_> {
     /// `parse_table(text)` or `parse_hex(text)` at `expr`, the array its type says: `E0614` when the text does not
     /// fit that type, `E0706` when it is not in the format (`ConstFault::Table`).
-    pub(super) fn parse_array(&mut self, expr: ExprId, intrinsic: Intrinsic, args: &[ExprId], bindings: &Bindings) -> Result<Constant, ConstFault> {
+    pub(super) fn parse_array(&mut self, expr: ExprId, intrinsic: Intrinsic, args: &[ExprId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let [text_expr] = args else {
             return Err(ConstFault::refused(expr, ConstantForm::ParserCalledWithOtherThanOneText));
         };
@@ -29,17 +29,17 @@ impl ConstEval<'_, '_> {
             Length::Generic(_) => return Err(ConstFault::refused(expr, ConstantForm::ParsedArrayWhoseLengthIsGenericArgument)),
         };
         let table = |fault: TableFault| ConstFault::Table { expr, code: fault.code, message: fault.message };
-        let elements: Vec<Constant> = match (intrinsic, &*element) {
-            (Intrinsic::ParseTable, Ty::F64) => TableText::new(&source, &text).rows(1, count).map_err(table)?.into_iter().map(|row| Constant::Real(Real::new(row[0]))).collect(),
+        let elements: Vec<TypeConstant> = match (intrinsic, &*element) {
+            (Intrinsic::ParseTable, Ty::F64) => TableText::new(&source, &text).rows(1, count).map_err(table)?.into_iter().map(|row| TypeConstant::Real(IrReal::new(row[0]))).collect(),
             (Intrinsic::ParseTable, Ty::Tuple(parts)) => {
                 let rows = TableText::new(&source, &text).rows(parts.len(), count).map_err(table)?;
-                rows.into_iter().map(|row| self.make(CompositeKind::Tuple, row.into_iter().map(|value| Constant::Real(Real::new(value))).collect())).collect()
+                rows.into_iter().map(|row| self.make(CompositeKind::Tuple, row.into_iter().map(|value| TypeConstant::Real(IrReal::new(value))).collect())).collect()
             }
             (Intrinsic::ParseHex, ty) => {
                 let Some(width) = Width::of(ty) else {
                     return Err(ConstFault::refused(expr, ConstantForm::HexImageOfOtherThanIntegers));
                 };
-                HexText::new(&source, &text).words(count, width.bits, width.signed).map_err(table)?.into_iter().map(Constant::Int).collect()
+                HexText::new(&source, &text).words(count, width.bits, width.signed).map_err(table)?.into_iter().map(TypeConstant::Integer).collect()
             }
             _ => return Err(ConstFault::refused(expr, ConstantForm::ParserOverThisElementType)),
         };

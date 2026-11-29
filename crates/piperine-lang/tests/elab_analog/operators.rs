@@ -97,7 +97,7 @@ fn an_ac_stim_read_by_a_noise_density_a_delay_input_or_a_ddx_value_is_a_site_of_
     for form in forms {
         let ir = SourceElaboration::ir(&Sources::design(form), "Top");
         let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
-        assert_eq!(body.stims().len(), 1, "{form}");
+        assert_eq!(body.stimuli().len(), 1, "{form}");
     }
 }
 

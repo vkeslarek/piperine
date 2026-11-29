@@ -4,7 +4,7 @@ use std::cell::Cell as StdCell;
 use std::sync::{Arc, OnceLock};
 use piperine_abi::device::{Device, Eval, Fault, Flow, React, Values};
 use piperine_abi::layout::{BIT, HIGH, LOW};
-use piperine_abi::raw::{Cell, Module, Shape, Statement, cell, part, pin_flag, role};
+use piperine_abi::raw::{Cell, Module, Shape, ShapeStatement, cell, part, pin_flag, role};
 use piperine_abi::shape::{FunctionSpec, PinSpec, ReactionSpec, ShapeBuf, ShapeRef};
 use piperine_abi::thunk::module;
 
@@ -84,7 +84,7 @@ impl SettledValueShapes {
         let mut s = ShapeBuf::new();
         let x = s.pin(PinSpec { flags: pin_flag::HAS_INIT, init: &LOW, ..PinSpec::discrete("x", role::PORT, &BIT) });
         let go = s.pin(PinSpec::event("go", role::PORT));
-        let st = Statement { pin: x, offset: 0, len: 1, flags: 0, min_after: 0.0 };
+        let st = ShapeStatement { pin: x, offset: 0, len: 1, flags: 0, min_after: 0.0 };
         s.reaction(ReactionSpec { name: "two", origin: ORIGIN, on: vec![go], writes: vec![st, st], ..ReactionSpec::default() });
         s.freeze()
     }

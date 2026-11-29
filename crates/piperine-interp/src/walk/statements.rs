@@ -1,7 +1,7 @@
 //! Statements and calls: executing a statement, calling a function or a closure.
 
 use piperine_abi::device::Fault;
-use piperine_ir::{Expr, ExprId, FunctionId, Operator, Stmt, StmtId};
+use piperine_ir::{Expression, ExpressionId, FunctionId, Operator, Statement, StatementId};
 
 use super::{Sums, Value, Walk};
 use crate::dual::Dual;
@@ -11,16 +11,16 @@ impl<'a> Walk<'a> {
     /// Runs one statement: `let`, expression statements, and in a `Terms` walk a contribution,
     /// each addend added with its sign to its branch's direct or `ddt` sum. Elsewhere a
     /// contribution faults.
-    pub fn exec(&mut self, id: StmtId) -> Result<(), Fault> {
+    pub fn exec(&mut self, id: StatementId) -> Result<(), Fault> {
         let ir = self.ir;
-        match ir.stmt(id) {
-            Stmt::Let { local, init } => {
+        match ir.statement(id) {
+            Statement::Let { local, initial_value: init } => {
                 let v = self.eval(*init)?;
                 self.locals()[*local as usize] = v;
                 Ok(())
             }
-            Stmt::Expr(e) => self.eval(*e).map(|_| ()),
-            Stmt::Contribute { branch, addends, .. } if self.mode() == Some(Mode::Terms) => {
+            Statement::Expression(e) => self.eval(*e).map(|_| ()),
+            Statement::Contribute { branch, addends, .. } if self.mode() == Some(Mode::Terms) => {
                 for a in addends {
                     let v = self.eval_real(a.value)?;
                     let v = if a.negated { -v } else { v };
@@ -35,28 +35,28 @@ impl<'a> Walk<'a> {
             }
             // A site walk evaluates the addends only to reach a site inside them; what they read
             // past the site's own dependencies is `Unread` and decides nothing.
-            Stmt::Contribute { addends, .. } if self.analog.is_some() => {
+            Statement::Contribute { addends, .. } if self.analog.is_some() => {
                 for a in addends {
                     self.real_or_unread(a.value)?;
                 }
                 Ok(())
             }
-            Stmt::Contribute { addends, .. } => {
-                let at = addends.first().map_or_else(|| "<unknown>".to_string(), |a| Self::origin(ir.expr_origin(a.value)));
+            Statement::Contribute { addends, .. } => {
+                let at = addends.first().map_or_else(|| "<unknown>".to_string(), |a| Self::origin(ir.expression_origin(a.value)));
                 Err(Fault::new(Self::UNEXECUTED, format!("the IR form `Contribute` is not executed by the value walk (at {at})")))
             }
-            Stmt::Commit { value, .. } => {
-                let at = Self::origin(ir.expr_origin(*value));
+            Statement::Commit { value, .. } => {
+                let at = Self::origin(ir.expression_origin(*value));
                 Err(Fault::new(Self::UNEXECUTED, format!("the IR form `Commit` is not executed by this walk (at {at})")))
             }
-            Stmt::Emit { .. } => Err(Fault::new(Self::UNEXECUTED, "the IR form `Emit` is not executed by this walk")),
-            Stmt::Trace { .. } => Err(Fault::new(Self::UNEXECUTED, "the IR form `Trace` is not executed by this walk")),
-            Stmt::Assign { value, .. } => {
-                let at = Self::origin(ir.expr_origin(*value));
+            Statement::Emit { .. } => Err(Fault::new(Self::UNEXECUTED, "the IR form `Emit` is not executed by this walk")),
+            Statement::Trace { .. } => Err(Fault::new(Self::UNEXECUTED, "the IR form `Trace` is not executed by this walk")),
+            Statement::Assign { value, .. } => {
+                let at = Self::origin(ir.expression_origin(*value));
                 Err(Fault::new(Self::UNEXECUTED, format!("the IR form `Assign` is not executed by this walk (at {at})")))
             }
-            Stmt::BoundStep { value, .. } => {
-                let at = Self::origin(ir.expr_origin(*value));
+            Statement::BoundStep { value, .. } => {
+                let at = Self::origin(ir.expression_origin(*value));
                 Err(Fault::new(Self::UNEXECUTED, format!("the IR form `bound_step` is not executed by this walk (at {at})")))
             }
         }
@@ -77,9 +77,9 @@ impl<'a> Walk<'a> {
 
     /// Calls the closure expression `id` with plain reals, in the current frame: the closure sees
     /// the locals of the block that wrote it.
-    pub fn call_closure(&mut self, id: ExprId, args: &[f64]) -> Result<f64, Fault> {
+    pub fn call_closure(&mut self, id: ExpressionId, args: &[f64]) -> Result<f64, Fault> {
         let ir = self.ir;
-        let Expr::Closure { params, body } = ir.expr(id) else {
+        let Expression::Closure { params, body } = ir.expression(id) else {
             return Err(self.fault(id, "not a closure"));
         };
         if params.len() != args.len() {

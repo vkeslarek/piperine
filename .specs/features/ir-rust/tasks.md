@@ -1430,7 +1430,7 @@ Proof: run irdigital | test events_and_reactions_print ... ok
 Proof: run irdigital | test a_defective_digital_body_gives_one_entry_per_defect ... ok
 
 **C60** - The printed IR of every M1 fixture is byte-identical to its golden text. (RS-09, AC 5; T28)
-Proof: run irdigital | test the_m1_prints_are_unchanged ... ok
+Proof: run irdigital | test digital::the_core_prints_are_unchanged ... ok
 
 **C61** - The ten buck-slice bodies pass `check()` and print as their golden texts. (RS-09, AC 3; T29)
 Proof: run irdigital | test the_buck_slice_bodies_pass_check_and_print_as_their_golden_texts ... ok

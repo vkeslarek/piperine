@@ -5,32 +5,32 @@
 //! (the IEEE 754 bit pattern; two's complement) written out by hand in each expectation.
 
 use piperine_abi::raw::{Layout, Pin, Shape, kind, leaf};
-use piperine_ir::{AggregateData, BodyId, BodySpec, Carrier, CarrierRole, Constant, Derives, FieldsForm, InstanceSpec, Ir, IrBuilder, NetId, NetSpec, Origin, TypeData, TypeKind, ValueType, WideData};
+use piperine_ir::{AggregateData, BodyId, BodySpec, Carrier, CarrierRole, TypeConstant, Derives, TypeFieldsForm, InstanceSpec, Ir, IrBuilder, IrNetId, BuildNetSpec, IrOrigin, TypeData, ModelTypeKind, ValueType, WideData};
 use piperine_plan::{BodyPlan, CarrierLayout, CompositeLayout, NumberLayout, PinLayout};
 
 /// The designs of the number-width tests: a body `Num` with carriers, placed once, and the `Pair` struct it may hold.
 struct NumberDesign;
 
 impl NumberDesign {
-    fn origin(line: u32) -> Origin {
-        Origin { file: "numbers.msl".into(), line, col: 5 }
+    fn origin(line: u32) -> IrOrigin {
+        IrOrigin { file: "numbers.msl".into(), line, column: 5 }
     }
 
     /// The body `Num` with no carrier yet.
     fn spec() -> BodySpec {
-        BodySpec { name: "Num".into(), origin: NumberDesign::origin(1), params: vec![], nodes: vec![], branches: vec![], limits: vec![], stims: vec![], locals: vec![], analog: None, children: vec![] }
+        BodySpec { name: "Num".into(), origin: NumberDesign::origin(1), params: vec![], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] }
     }
 
-    fn carrier(name: &str, ty: ValueType, init: Option<Constant>, count: Option<u64>, line: u32) -> Carrier {
-        Carrier { name: name.into(), ty, role: CarrierRole::Signal, init, origin: NumberDesign::origin(line), count }
+    fn carrier(name: &str, ty: ValueType, init: Option<TypeConstant>, count: Option<u64>, line: u32) -> Carrier {
+        Carrier { name: name.into(), value_type: ty, role: CarrierRole::Signal, initial_value: init, origin: NumberDesign::origin(line), count }
     }
 
     /// The checked design placing `body` once, a net per carrier.
     fn design(mut b: IrBuilder, body: BodyId, carriers: &[(&str, ValueType)]) -> Ir {
         let top = b.next_instance_id();
-        let nets: Vec<NetId> = carriers
+        let nets: Vec<IrNetId> = carriers
             .iter()
-            .map(|(name, ty)| b.net(NetSpec { path: format!("Num.{name}"), ty: ty.clone(), declared_by: top, init: None, origin: NumberDesign::origin(2) }))
+            .map(|(name, ty)| b.net(BuildNetSpec { path: format!("Num.{name}"), value_type: ty.clone(), declared_by: top, initial_value: None, origin: NumberDesign::origin(2) }))
             .collect();
         let id = b.instance(InstanceSpec { path: "Num".into(), name: "Num".into(), body, parent: None, nodes: vec![], params: vec![], origin: NumberDesign::origin(1) });
         b.bind_nets(id, nets).unwrap();
@@ -52,7 +52,7 @@ impl NumberDesign {
             name: "Pair".into(),
             path: "m::Pair".into(),
             origin: NumberDesign::origin(3),
-            kind: TypeKind::Struct { form: FieldsForm::Named, fields: vec![("x".into(), ValueType::F128), ("n".into(), ValueType::UInt(100))] },
+            kind: ModelTypeKind::Struct { form: TypeFieldsForm::Named, fields: vec![("x".into(), ValueType::F128), ("n".into(), ValueType::UnsignedInteger(100))] },
             derives: Derives::default(),
             instance: None,
             repr: Default::default(),
@@ -85,31 +85,31 @@ fn each_new_scalar_has_its_leaf_count_and_bytes() {
     assert_eq!((f16_layout.size, f16_layout.align, PinReading::fields(f16_layout)), (2, 2, vec![(leaf::U16, 0, 1)]));
     let f128_layout = CarrierLayout::of(&ValueType::F128).expect("an f128 pin");
     assert_eq!((f128_layout.size, f128_layout.align, PinReading::fields(f128_layout)), (16, 8, vec![(leaf::U64, 0, 2)]));
-    assert_eq!(CarrierLayout::of(&ValueType::UInt(200)).map(|l| l.size), None, "a wide integer's layout depends on its width: it is a composite leaf");
+    assert_eq!(CarrierLayout::of(&ValueType::UnsignedInteger(200)).map(|l| l.size), None, "a wide integer's layout depends on its width: it is a composite leaf");
 
     // the bit patterns of 1.5 in each format, little-endian
-    assert_eq!(CarrierLayout::bytes(&ValueType::F32, Constant::FloatBits(0x3fc0_0000)), Some(vec![0x00, 0x00, 0xc0, 0x3f]));
-    assert_eq!(CarrierLayout::bytes(&ValueType::F16, Constant::FloatBits(0x3e00)), Some(vec![0x00, 0x3e]));
-    assert_eq!(CarrierLayout::bytes(&ValueType::F128, Constant::FloatBits(0x3fff_8000_0000_0000_0000_0000_0000_0000)), Some({
+    assert_eq!(CarrierLayout::bytes(&ValueType::F32, TypeConstant::FloatBits(0x3fc0_0000)), Some(vec![0x00, 0x00, 0xc0, 0x3f]));
+    assert_eq!(CarrierLayout::bytes(&ValueType::F16, TypeConstant::FloatBits(0x3e00)), Some(vec![0x00, 0x3e]));
+    assert_eq!(CarrierLayout::bytes(&ValueType::F128, TypeConstant::FloatBits(0x3fff_8000_0000_0000_0000_0000_0000_0000)), Some({
         let mut bytes = vec![0u8; 16];
         bytes[14] = 0xff;
         bytes[15] = 0x3f;
         bytes[13] = 0x80;
         bytes
     }));
-    assert_eq!(CarrierLayout::bytes(&ValueType::F16, Constant::FloatBits(0x1_0000)), None, "a bit past the width is no f16");
-    assert_eq!(CarrierLayout::bytes(&ValueType::F32, Constant::Real(1.5f64.into())), None, "an f64 constant is no f32");
+    assert_eq!(CarrierLayout::bytes(&ValueType::F16, TypeConstant::FloatBits(0x1_0000)), None, "a bit past the width is no f16");
+    assert_eq!(CarrierLayout::bytes(&ValueType::F32, TypeConstant::Real(1.5f64.into())), None, "an f64 constant is no f32");
 
     // a wide integer: one U64 field of ceil(N/64) elements, low limb first
     let ir = NumberDesign::empty();
     for (width, count) in [(65u32, 2u32), (128, 2), (129, 3), (200, 4), (4096, 64)] {
-        let layout = CompositeLayout::of(&ir, &ValueType::UInt(width)).expect("a wide integer");
+        let layout = CompositeLayout::of(&ir, &ValueType::UnsignedInteger(width)).expect("a wide integer");
         assert_eq!((layout.width(), layout.leaves().len()), (count * 8, 1), "u{width}");
         let fields = layout.abi_fields();
         assert_eq!((fields[0].leaf, fields[0].offset, fields[0].count), (leaf::U64, 0, count), "u{width}");
-        assert_eq!(NumberLayout::field_of(&ValueType::Int(width)), Some((leaf::U64, count, count * 8)));
+        assert_eq!(NumberLayout::field_of(&ValueType::Integer(width)), Some((leaf::U64, count, count * 8)));
     }
-    assert_eq!(NumberLayout::field_of(&ValueType::UInt(64)), None, "64 bits and below keep today's layouts");
+    assert_eq!(NumberLayout::field_of(&ValueType::UnsignedInteger(64)), None, "64 bits and below keep today's layouts");
 }
 
 #[test]
@@ -119,25 +119,25 @@ fn a_new_scalar_inside_a_composite_is_one_leaf_with_its_count() {
     let body = b.body(NumberDesign::spec());
     // `signal wide: u200 = 0x1_0000_0000_0000_0003;` (limbs 3, 1, 0, 0)
     let wide_value = b.wide(WideData { limbs: vec![3, 1, 0, 0] });
-    b.carrier(body, NumberDesign::carrier("wide", ValueType::UInt(200), Some(Constant::Wide(wide_value)), None, 2)).expect("a body this builder handed out");
+    b.carrier(body, NumberDesign::carrier("wide", ValueType::UnsignedInteger(200), Some(TypeConstant::Wide(wide_value)), None, 2)).expect("a body this builder handed out");
     // `signal minus: i70 = -1;` (two limbs of ones)
     let minus_one = b.wide(WideData { limbs: vec![u64::MAX, u64::MAX] });
-    b.carrier(body, NumberDesign::carrier("minus", ValueType::Int(70), Some(Constant::Wide(minus_one)), None, 3)).expect("a body this builder handed out");
-    b.carrier(body, NumberDesign::carrier("single", ValueType::F32, Some(Constant::FloatBits(0x3f80_0000)), None, 4)).expect("a body this builder handed out");
+    b.carrier(body, NumberDesign::carrier("minus", ValueType::Integer(70), Some(TypeConstant::Wide(minus_one)), None, 3)).expect("a body this builder handed out");
+    b.carrier(body, NumberDesign::carrier("single", ValueType::F32, Some(TypeConstant::FloatBits(0x3f80_0000)), None, 4)).expect("a body this builder handed out");
     b.carrier(body, NumberDesign::carrier("half", ValueType::F16, None, None, 5)).expect("a body this builder handed out");
-    b.carrier(body, NumberDesign::carrier("quad", ValueType::F128, Some(Constant::FloatBits(1)), None, 6)).expect("a body this builder handed out");
+    b.carrier(body, NumberDesign::carrier("quad", ValueType::F128, Some(TypeConstant::FloatBits(1)), None, 6)).expect("a body this builder handed out");
     let pair_value = {
         let wide = b.wide(WideData { limbs: vec![9, 0] });
-        b.aggregate(AggregateData { ty: pair.clone(), variant: None, parts: vec![Constant::FloatBits(0x3fff_0000_0000_0000_0000_0000_0000_0000), Constant::Wide(wide)] })
+        b.aggregate(AggregateData { value_type: pair.clone(), variant: None, parts: vec![TypeConstant::FloatBits(0x3fff_0000_0000_0000_0000_0000_0000_0000), TypeConstant::Wide(wide)] })
     };
-    b.carrier(body, NumberDesign::carrier("pair", pair.clone(), Some(Constant::Aggregate(pair_value)), None, 7)).expect("a body this builder handed out");
+    b.carrier(body, NumberDesign::carrier("pair", pair.clone(), Some(TypeConstant::Aggregate(pair_value)), None, 7)).expect("a body this builder handed out");
     b.carrier(body, NumberDesign::carrier("row", ValueType::F128, None, Some(3), 8)).expect("a body this builder handed out");
     let triple = ValueType::Array(Box::new(ValueType::F16), 3);
     b.carrier(body, NumberDesign::carrier("halves", triple.clone(), None, None, 9)).expect("a body this builder handed out");
     let ir = NumberDesign::design(
         b,
         body,
-        &[("wide", ValueType::UInt(200)), ("minus", ValueType::Int(70)), ("single", ValueType::F32), ("half", ValueType::F16), ("quad", ValueType::F128), ("pair", pair.clone()), ("row", ValueType::F128), ("halves", triple)],
+        &[("wide", ValueType::UnsignedInteger(200)), ("minus", ValueType::Integer(70)), ("single", ValueType::F32), ("half", ValueType::F16), ("quad", ValueType::F128), ("pair", pair.clone()), ("row", ValueType::F128), ("halves", triple)],
     );
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
     let shape = plan.shape().shape();
@@ -175,7 +175,7 @@ fn a_new_scalar_inside_a_composite_is_one_leaf_with_its_count() {
     assert_eq!(PinReading::fields(&halves.layout), vec![(leaf::U16, 0, 1), (leaf::U16, 2, 1), (leaf::U16, 4, 1)]);
 
     // P4: the layout is a function of the IR type alone, so two pins of one type are equal
-    let (first, second) = (PinLayout::in_ir(&ir, &ValueType::UInt(200)).expect("u200"), PinLayout::in_ir(&ir, &ValueType::UInt(200)).expect("u200"));
+    let (first, second) = (PinLayout::in_ir(&ir, &ValueType::UnsignedInteger(200)).expect("u200"), PinLayout::in_ir(&ir, &ValueType::UnsignedInteger(200)).expect("u200"));
     assert_eq!(first.size(), 32);
     assert!(piperine_abi::raw::Layout::equals(&first.layout(&first.fields()), &second.layout(&second.fields())));
 }
@@ -188,9 +188,9 @@ fn a_record_field_of_a_new_scalar_is_laid_out_after_its_alignment() {
     let stream = Stream {
         name: "samples".into(),
         fields: vec![
-            StreamField { name: "valid".into(), ty: ValueType::Bool },
-            StreamField { name: "value".into(), ty: ValueType::F128 },
-            StreamField { name: "tag".into(), ty: ValueType::F16 },
+            StreamField { name: "valid".into(), value_type: ValueType::Bool },
+            StreamField { name: "value".into(), value_type: ValueType::F128 },
+            StreamField { name: "tag".into(), value_type: ValueType::F16 },
         ],
     };
     let layout = piperine_plan::RecordLayout::of(&stream).expect("a record of numbers");

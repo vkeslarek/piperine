@@ -7,7 +7,7 @@
 
 use piperine_abi::caller::{Commit, ElementSource, ViewHandle};
 use piperine_abi::device::{Access, Flow};
-use piperine_abi::raw::{ArrayView, Cell, List, Shape, Statement, WHOLE, cell, part, reaction_flag, statement_flag, status};
+use piperine_abi::raw::{ArrayView, Cell, List, Shape, ShapeStatement, WHOLE, cell, part, reaction_flag, statement_flag, status};
 
 use crate::dag::Step;
 use crate::net::{NetId, NetKind, NetSpec};
@@ -659,7 +659,7 @@ struct CommitCheck<'c> {
     /// The bindings of the instance's pins.
     pins: &'c [Binding],
     /// The statements the reaction declares.
-    statements: Vec<Statement>,
+    statements: Vec<ShapeStatement>,
     /// The names of the instance's pins, in pin order.
     pin_names: Vec<String>,
     /// Every net's spec.
@@ -721,7 +721,7 @@ impl CommitCheck<'_> {
     }
 
     /// The statement `c` commits through, which must exist, hold the committed bytes, and keep a `LATER` bound.
-    fn statement(&self, c: &Commit<'_>) -> Result<&Statement, DigitalError> {
+    fn statement(&self, c: &Commit<'_>) -> Result<&ShapeStatement, DigitalError> {
         let reaction = self.job.reaction;
         let Some(s) = self.statements.get(c.statement as usize) else {
             return Err(self.reject(format!("reaction {reaction} committed through statement {}, which it does not have", c.statement)));
@@ -758,7 +758,7 @@ impl CommitCheck<'_> {
 
     /// The net and element `c` lands on through statement `s`'s pin (none for a sample or an absent pin): an
     /// element the pin has, and not one a function writes.
-    fn target(&self, c: &Commit<'_>, s: &Statement) -> Result<(Option<NetId>, Option<u64>), DigitalError> {
+    fn target(&self, c: &Commit<'_>, s: &ShapeStatement) -> Result<(Option<NetId>, Option<u64>), DigitalError> {
         let nets = self.nets;
         let (net, element) = match (self.pins[s.pin as usize], c.element) {
             (Binding::Net(n), None) if nets[n.0 as usize].count == 0 => (Some(n), None),
@@ -901,7 +901,7 @@ impl ReactionRun<'_> {
             let lens = shape.cell_lens_of(&reaction.reads, &reaction.elements, Access::ReactionRead).expect("bind validated the shape");
             let reader = CellReader { pins: &pins, store, ambient: &ambient, samples: self.samples };
             (
-                reaction.writes.iter().copied().collect::<Vec<Statement>>(),
+                reaction.writes.iter().copied().collect::<Vec<ShapeStatement>>(),
                 shape.pins.iter().map(|p| p.name.as_str().to_string()).collect::<Vec<String>>(),
                 reader.inputs(&reaction.reads, &reaction.elements, &lens, &handles),
             )

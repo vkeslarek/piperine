@@ -2,17 +2,17 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ids::ExprId;
-use crate::model::{Local, Origin, ValueType};
+use crate::ids::ExpressionId;
+use crate::model::{Local, IrOrigin, ValueType};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FunctionData {
     pub(crate) name: String,
-    pub(crate) origin: Origin,
+    pub(crate) origin: IrOrigin,
     pub(crate) params: Vec<Local>,
-    pub(crate) ret: ValueType,
+    pub(crate) return_type: ValueType,
     pub(crate) locals: Vec<Local>,
-    pub(crate) body: ExprId,
+    pub(crate) body: ExpressionId,
     /// The generic item this function is one instantiation of; `None` for a function as written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) instance: Option<GenericInstance>,

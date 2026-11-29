@@ -7,7 +7,7 @@
 //! time tolerance is written anywhere.
 #![cfg(unix)]
 
-use piperine_ir::{BodyId, CarrierRole, Constant, IrBuilder, Real, ValueType};
+use piperine_ir::{BodyId, CarrierRole, TypeConstant, IrBuilder, IrReal, ValueType};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 
 use piperine_ir_fixtures::digital;
@@ -30,8 +30,8 @@ const NS: i64 = 1_000_000;
 struct BoundaryDesign;
 
 impl BoundaryDesign {
-    fn real(v: f64) -> Constant {
-        Constant::Real(Real::new(v))
+    fn real(v: f64) -> TypeConstant {
+        TypeConstant::Real(IrReal::new(v))
     }
 
     /// Places the source, the switch, the load, the capacitor and the oscillator that drives the
@@ -39,7 +39,7 @@ impl BoundaryDesign {
     /// from the start, from low).
     fn network(w: &mut TopDesign) {
         let (osc, switch) = (Buck::osc(&mut w.b), Buck::switch(&mut w.b));
-        let (vsource, resistor, capacitor) = (Devices::vsource(&mut w.b), Devices::resistor(&mut w.b), Devices::capacitor(&mut w.b));
+        let (vsource, resistor, capacitor) = (Devices::voltage_source(&mut w.b), Devices::resistor(&mut w.b), Devices::capacitor(&mut w.b));
         w.place("osc", osc, vec![BoundaryDesign::real(1.0 / 6e-6)], &[("gate", BIT)]);
         w.place_analog("v1", vsource, &["vs", "gnd"], &[NETWORK.v, 0.0]);
         w.place_with("sw", switch, &["vs", "x"], vec![BoundaryDesign::real(NETWORK.ron), BoundaryDesign::real(NETWORK.roff)], &[("gate", BIT)]);
@@ -56,7 +56,7 @@ impl BoundaryDesign {
         const F: &str = "kick.msl";
         let body = b.body(Buck::spec("Kick", F, 1));
         b.carrier(body, Buck::carrier("clk", BIT, CarrierRole::In, None, F, 1, 20)).expect("a body this builder handed out");
-        b.carrier(body, Buck::carrier("g", BIT, CarrierRole::Out, Some(Constant::Bool(false)), F, 1, 30)).expect("a body this builder handed out");
+        b.carrier(body, Buck::carrier("g", BIT, CarrierRole::Out, Some(TypeConstant::Bool(false)), F, 1, 30)).expect("a body this builder handed out");
         let rise = Buck::rise(b, body, 0, F, 2, 8);
         let mut x = Dx::new(b, F, 2, 22);
         let yes = x.boolean(true);
@@ -79,7 +79,7 @@ fn the_adc_commits_the_rounded_code_after_tconv() {
     assert_eq!(volts.map(expected_code), [0, 1, 512, 1023, 1023]);
 
     let mut w = TopDesign::new();
-    let (osc, adc, vsource) = (Buck::osc(&mut w.b), Buck::adc(&mut w.b), Devices::vsource(&mut w.b));
+    let (osc, adc, vsource) = (Buck::osc(&mut w.b), Buck::adc(&mut w.b), Devices::voltage_source(&mut w.b));
     // a sample strobe once per 1 us: the oscillator rises at 0.5 us and again at 1.5 us
     w.place("osc", osc, vec![BoundaryDesign::real(1e6)], &[("sample", BIT)]);
     for (i, v) in volts.iter().enumerate() {
@@ -203,7 +203,7 @@ fn a_carrier_change_is_a_time_point_and_starts_the_response() {
     // cap gives, so only a time point lands there; a compiled reaction commits
     // the gate high there, and the switch (closed: Ron) connects the source to the RC
     let (osc, switch, kick) = (Buck::osc(&mut w.b), Buck::switch(&mut w.b), BoundaryDesign::kick(&mut w.b));
-    let (vsource, resistor, capacitor) = (Devices::vsource(&mut w.b), Devices::resistor(&mut w.b), Devices::capacitor(&mut w.b));
+    let (vsource, resistor, capacitor) = (Devices::voltage_source(&mut w.b), Devices::resistor(&mut w.b), Devices::capacitor(&mut w.b));
     w.place("osc", osc, vec![BoundaryDesign::real(1.0 / 6.0074e-6)], &[("clk", BIT)]);
     w.place("kick", kick, vec![], &[("clk", BIT), ("gate", BIT)]);
     w.place_analog("v1", vsource, &["vs", "gnd"], &[NETWORK.v, 0.0]);

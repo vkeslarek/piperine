@@ -6,7 +6,7 @@
 //! (`piperine_plan::CompositeLayout`); `CellShape` is the type read once from the arena, so a
 //! decoder needs no `Ir`.
 
-use piperine_ir::{FieldsForm, Ir, TypeKind, ValueType};
+use piperine_ir::{TypeFieldsForm, Ir, ModelTypeKind, ValueType};
 
 use crate::failure::Failure;
 use crate::number_cell::{FloatFormat, NumberCell, WideCell};
@@ -24,7 +24,7 @@ pub enum CellShape {
         /// The path of the declaration (`std::logic::Logic`): what tells the library's type from a project's own alike.
         declaration: String,
         /// How the fields are written.
-        form: FieldsForm,
+        form: TypeFieldsForm,
         /// The fields, in order.
         fields: Vec<(String, CellShape)>,
     },
@@ -53,7 +53,7 @@ pub struct VariantShape {
     /// The tag value that names it.
     pub discriminant: i128,
     /// How its fields are written.
-    pub form: FieldsForm,
+    pub form: TypeFieldsForm,
     /// Its fields, in order.
     pub fields: Vec<(String, CellShape)>,
 }
@@ -62,18 +62,18 @@ impl CellShape {
     /// The shape of a pin holding `ty` in `ir`; `None` for a type no pin holds.
     pub fn of(ir: &Ir, ty: &ValueType) -> Option<CellShape> {
         match ty {
-            ValueType::Bool | ValueType::F64 | ValueType::UInt(_) | ValueType::Int(_) => Some(CellShape::Scalar(ty.clone())),
+            ValueType::Bool | ValueType::F64 | ValueType::UnsignedInteger(_) | ValueType::Integer(_) => Some(CellShape::Scalar(ty.clone())),
             ValueType::Tuple(parts) => parts.iter().map(|part| CellShape::of(ir, part)).collect::<Option<Vec<_>>>().map(CellShape::Tuple),
             ValueType::Array(element, length) => Some(CellShape::Array(Box::new(CellShape::of(ir, element)?), usize::try_from(*length).ok()?)),
             ValueType::Option(inner) => Some(CellShape::Option(Box::new(CellShape::of(ir, inner)?))),
             ValueType::Struct(id) => {
                 let data = ir.type_data(*id);
-                let TypeKind::Struct { form, fields } = &data.kind else { return None };
+                let ModelTypeKind::Struct { form, fields } = &data.kind else { return None };
                 Some(CellShape::Struct { name: data.name.clone(), declaration: data.path.clone(), form: *form, fields: CellShape::fields(ir, fields)? })
             }
             ValueType::Enum(id) => {
                 let data = ir.type_data(*id);
-                let TypeKind::Enum { tag_levels, variants } = &data.kind else { return None };
+                let ModelTypeKind::Enum { tag_levels, variants } = &data.kind else { return None };
                 let variants = variants
                     .iter()
                     .map(|v| Some(VariantShape { name: v.name.clone(), discriminant: v.discriminant, form: v.form, fields: CellShape::fields(ir, &v.fields)? }))
@@ -117,7 +117,7 @@ impl CellShape {
     /// The levels of an integer plane type.
     fn plane_levels(ty: &ValueType) -> u32 {
         match ty {
-            ValueType::UInt(n) | ValueType::Int(n) => *n,
+            ValueType::UnsignedInteger(n) | ValueType::Integer(n) => *n,
             _ => 1,
         }
     }
@@ -171,7 +171,7 @@ impl CellShape {
         match self {
             CellShape::Scalar(ValueType::Bool) => 1,
             CellShape::Scalar(ValueType::F64) => 8,
-            CellShape::Scalar(ValueType::UInt(n) | ValueType::Int(n)) => Tag::width(*n),
+            CellShape::Scalar(ValueType::UnsignedInteger(n) | ValueType::Integer(n)) => Tag::width(*n),
             CellShape::Scalar(_) => 0,
             CellShape::Struct { fields, .. } => fields.iter().map(|(_, shape)| shape.width()).sum(),
             CellShape::Tuple(parts) => parts.iter().map(CellShape::width).sum(),
@@ -247,7 +247,7 @@ impl CellShape {
     /// The scalar of type `ty` at `*at`, moving `*at` past it.
     fn scalar(ty: &ValueType, bytes: &[u8], at: &mut usize) -> Cell {
         if crate::number_cell::NumberCell::is_number_width(ty) {
-            let width = crate::number_cell::FloatFormat::of(ty).map_or_else(|| 8 * crate::number_cell::WideCell::limb_count(match ty { ValueType::UInt(n) | ValueType::Int(n) => *n, _ => 1 }), crate::number_cell::FloatFormat::bytes);
+            let width = crate::number_cell::FloatFormat::of(ty).map_or_else(|| 8 * crate::number_cell::WideCell::limb_count(match ty { ValueType::UnsignedInteger(n) | ValueType::Integer(n) => *n, _ => 1 }), crate::number_cell::FloatFormat::bytes);
             let cell = crate::number_cell::NumberCell::decode(ty, &bytes[*at..*at + width]);
             *at += width;
             return cell.unwrap_or(Cell::Absent);
@@ -255,7 +255,7 @@ impl CellShape {
         let width = match ty {
             ValueType::Bool => 1,
             ValueType::F64 => 8,
-            ValueType::UInt(n) | ValueType::Int(n) => Tag::width(*n),
+            ValueType::UnsignedInteger(n) | ValueType::Integer(n) => Tag::width(*n),
             _ => 0,
         };
         let mut word = [0u8; 8];
@@ -265,7 +265,7 @@ impl CellShape {
         match ty {
             ValueType::Bool => Cell::Bool(raw != 0),
             ValueType::F64 => Cell::Real(f64::from_bits(raw)),
-            ValueType::Int(_) => {
+            ValueType::Integer(_) => {
                 let shift = 64 - 8 * width as u32;
                 Cell::Int(i128::from(((raw << shift) as i64) >> shift))
             }
@@ -350,7 +350,7 @@ pub enum CompositeCell {
         /// The source name.
         name: String,
         /// How the fields are written.
-        form: FieldsForm,
+        form: TypeFieldsForm,
         /// The fields, in order.
         fields: Vec<(String, CompositeCell)>,
     },
@@ -365,7 +365,7 @@ pub enum CompositeCell {
         /// The variant's name.
         variant: String,
         /// How the fields are written.
-        form: FieldsForm,
+        form: TypeFieldsForm,
         /// The fields, in order.
         fields: Vec<(String, CompositeCell)>,
     },
@@ -392,11 +392,11 @@ impl CompositeCell {
     }
 
     /// The fields of a struct or variant as the literal writes them after its name.
-    fn literal_fields(form: FieldsForm, fields: &[(String, CompositeCell)], scalar: &dyn Fn(&Cell) -> String) -> String {
+    fn literal_fields(form: TypeFieldsForm, fields: &[(String, CompositeCell)], scalar: &dyn Fn(&Cell) -> String) -> String {
         match form {
-            FieldsForm::Unit => String::new(),
-            FieldsForm::Tuple => format!("({})", fields.iter().map(|(_, part)| part.literal(scalar)).collect::<Vec<_>>().join(", ")),
-            FieldsForm::Named => format!(" {{ {} }}", fields.iter().map(|(name, part)| format!("{name}: {}", part.literal(scalar))).collect::<Vec<_>>().join(", ")),
+            TypeFieldsForm::Unit => String::new(),
+            TypeFieldsForm::Tuple => format!("({})", fields.iter().map(|(_, part)| part.literal(scalar)).collect::<Vec<_>>().join(", ")),
+            TypeFieldsForm::Named => format!(" {{ {} }}", fields.iter().map(|(name, part)| format!("{name}: {}", part.literal(scalar))).collect::<Vec<_>>().join(", ")),
         }
     }
 
@@ -408,7 +408,7 @@ impl CompositeCell {
             CompositeCell::Scalar(cell) => scalar(cell),
             CompositeCell::Struct { form, fields, .. } => Self::json_fields(*form, fields, scalar, string),
             CompositeCell::Tuple(parts) | CompositeCell::Array(parts) => format!("[{}]", parts.iter().map(|part| part.json(scalar, string)).collect::<Vec<_>>().join(",")),
-            CompositeCell::Variant { variant, form: FieldsForm::Unit, .. } => string(variant),
+            CompositeCell::Variant { variant, form: TypeFieldsForm::Unit, .. } => string(variant),
             CompositeCell::Variant { variant, form, fields, .. } => format!("{{{}:{}}}", string(variant), Self::json_fields(*form, fields, scalar, string)),
             CompositeCell::Option(Some(inner)) => inner.json(scalar, string),
             CompositeCell::Option(None) => "null".to_string(),
@@ -416,11 +416,11 @@ impl CompositeCell {
     }
 
     /// The fields of a struct or variant as an object (named) or an array (positional).
-    fn json_fields(form: FieldsForm, fields: &[(String, CompositeCell)], scalar: &dyn Fn(&Cell) -> String, string: &dyn Fn(&str) -> String) -> String {
+    fn json_fields(form: TypeFieldsForm, fields: &[(String, CompositeCell)], scalar: &dyn Fn(&Cell) -> String, string: &dyn Fn(&str) -> String) -> String {
         match form {
-            FieldsForm::Unit => "{}".to_string(),
-            FieldsForm::Tuple => format!("[{}]", fields.iter().map(|(_, part)| part.json(scalar, string)).collect::<Vec<_>>().join(",")),
-            FieldsForm::Named => format!("{{{}}}", fields.iter().map(|(name, part)| format!("{}:{}", string(name), part.json(scalar, string))).collect::<Vec<_>>().join(",")),
+            TypeFieldsForm::Unit => "{}".to_string(),
+            TypeFieldsForm::Tuple => format!("[{}]", fields.iter().map(|(_, part)| part.json(scalar, string)).collect::<Vec<_>>().join(",")),
+            TypeFieldsForm::Named => format!("{{{}}}", fields.iter().map(|(name, part)| format!("{}:{}", string(name), part.json(scalar, string))).collect::<Vec<_>>().join(",")),
         }
     }
 
@@ -472,8 +472,8 @@ mod tests {
             CellShape::Struct {
                 name: "Pair".into(),
                 declaration: "Pair".into(),
-                form: FieldsForm::Named,
-                fields: vec![("a".into(), CellShape::Scalar(ValueType::UInt(8))), ("b".into(), CellShape::Scalar(ValueType::Bool))],
+                form: TypeFieldsForm::Named,
+                fields: vec![("a".into(), CellShape::Scalar(ValueType::UnsignedInteger(8))), ("b".into(), CellShape::Scalar(ValueType::Bool))],
             }
         }
 
@@ -482,8 +482,8 @@ mod tests {
                 name: "Tx".into(),
                 tag_width: 1,
                 variants: vec![
-                    VariantShape { name: "Idle".into(), discriminant: 0, form: FieldsForm::Unit, fields: vec![] },
-                    VariantShape { name: "Data".into(), discriminant: 1, form: FieldsForm::Named, fields: vec![("n".into(), CellShape::Scalar(ValueType::UInt(3)))] },
+                    VariantShape { name: "Idle".into(), discriminant: 0, form: TypeFieldsForm::Unit, fields: vec![] },
+                    VariantShape { name: "Data".into(), discriminant: 1, form: TypeFieldsForm::Named, fields: vec![("n".into(), CellShape::Scalar(ValueType::UnsignedInteger(3)))] },
                 ],
             }
         }
@@ -523,7 +523,7 @@ mod tests {
         let units = CellShape::Enum {
             name: "Mode".into(),
             tag_width: 1,
-            variants: vec![VariantShape { name: "Off".into(), discriminant: 0, form: FieldsForm::Unit, fields: vec![] }, VariantShape { name: "Run".into(), discriminant: 2, form: FieldsForm::Unit, fields: vec![] }],
+            variants: vec![VariantShape { name: "Off".into(), discriminant: 0, form: TypeFieldsForm::Unit, fields: vec![] }, VariantShape { name: "Run".into(), discriminant: 2, form: TypeFieldsForm::Unit, fields: vec![] }],
         };
         assert_eq!(units.decode(&[2]).expect("decodes"), Cell::Text("Run".into()), "an enum with no payload reads as its variant's name");
     }

@@ -1,7 +1,7 @@
 //! Method calls of a const expression: a row of Appendix H applied to the constants of its receiver and arguments (§3.7).
 
 use super::{Bindings, ConstEval, ConstFault};
-use piperine_ir::{Constant, Real};
+use piperine_ir::{TypeConstant, IrReal};
 use crate::refusal::forms::{ConstantForm, ValueForm};
 use crate::pom::{ExprId, ExprKind};
 use crate::types::{Callee, Method, Ty};
@@ -11,7 +11,7 @@ use super::CompositeKind;
 impl ConstEval<'_, '_> {
     /// A method call: a row of the Appendix H catalogue applied to
     /// its receiver and arguments.
-    pub(super) fn method(&mut self, expr: ExprId, recv: ExprId, args: &[ExprId], bindings: &Bindings) -> Result<Constant, ConstFault> {
+    pub(super) fn method(&mut self, expr: ExprId, recv: ExprId, args: &[ExprId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         // a method of the project, or the `impl` a bound picks for the concrete receiver: the function's body over the receiver,
         // then the arguments (generics T35, `dispatch.rs`)
         let called = match self.types.callee(expr) {
@@ -58,7 +58,7 @@ impl ConstEval<'_, '_> {
 
     /// `x.encode()` of a `T: Repr` parameter at `bool`, an integer or `f64` (§2 rules 2 and 3): the levels of the receiver,
     /// least significant first, as an array of `bool`. `None` when the call is no such `encode`.
-    pub(super) fn encoded_levels(&mut self, expr: ExprId, recv: ExprId, args: &[ExprId], bindings: &Bindings) -> Option<Result<Constant, ConstFault>> {
+    pub(super) fn encoded_levels(&mut self, expr: ExprId, recv: ExprId, args: &[ExprId], bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
         let ExprKind::MethodCall { method, .. } = &self.design.expr_node(expr).kind else { return None };
         if !self.design.is_library_name(&method.text, crate::pom::LanguageItem::ReprEncode) || !args.is_empty() || self.types.method(expr).is_some() || self.types.builtin(expr).is_some() {
             return None;
@@ -70,37 +70,37 @@ impl ConstEval<'_, '_> {
             _ => return None,
         };
         let word = match self.fold(recv, bindings) {
-            Ok(Constant::Bool(high)) => i128::from(high),
-            Ok(Constant::Int(value)) => value,
-            Ok(Constant::Real(real)) => i128::from(real.get().to_bits()),
+            Ok(TypeConstant::Bool(high)) => i128::from(high),
+            Ok(TypeConstant::Integer(value)) => value,
+            Ok(TypeConstant::Real(real)) => i128::from(real.get().to_bits()),
             Ok(_) => return Some(Err(ConstFault::refused(expr, ConstantForm::EncodeOfValueThatIsNoScalar))),
             Err(fault) => return Some(Err(fault)),
         };
-        let levels = (0..width).map(|level| Constant::Bool((word >> level) & 1 == 1)).collect();
+        let levels = (0..width).map(|level| TypeConstant::Bool((word >> level) & 1 == 1)).collect();
         Some(Ok(self.make(CompositeKind::Array, levels)))
     }
 
     /// A catalogue row applied to constants.
-    pub(super) fn known_method(&mut self, expr: ExprId, recv: ExprId, args: &[ExprId], method: Method, receiver: Constant, values: Vec<Constant>) -> Result<Constant, ConstFault> {
+    pub(super) fn known_method(&mut self, expr: ExprId, recv: ExprId, args: &[ExprId], method: Method, receiver: TypeConstant, values: Vec<TypeConstant>) -> Result<TypeConstant, ConstFault> {
         if let Some(number) = self.number_method(expr, recv, args, method, receiver, &values) {
             return number;
         }
         let crossed = || Err(ConstFault::Panic { expr, what: "a `clamp` whose lower bound is above its upper bound".to_string() });
-        if let Constant::Int(x) = receiver {
-            let ints: Vec<i128> = values.iter().filter_map(|v| if let Constant::Int(i) = v { Some(*i) } else { None }).collect();
+        if let TypeConstant::Integer(x) = receiver {
+            let ints: Vec<i128> = values.iter().filter_map(|v| if let TypeConstant::Integer(i) = v { Some(*i) } else { None }).collect();
             return match (method, ints.as_slice()) {
-                (Method::Min, [y]) => Ok(Constant::Int(x.min(*y))),
-                (Method::Max, [y]) => Ok(Constant::Int(x.max(*y))),
+                (Method::Min, [y]) => Ok(TypeConstant::Integer(x.min(*y))),
+                (Method::Max, [y]) => Ok(TypeConstant::Integer(x.max(*y))),
                 (Method::Clamp, [lo, hi]) if lo > hi => crossed(),
-                (Method::Clamp, [lo, hi]) => Ok(Constant::Int(x.max(*lo).min(*hi))),
+                (Method::Clamp, [lo, hi]) => Ok(TypeConstant::Integer(x.max(*lo).min(*hi))),
                 (Method::RemEuclid, [0]) => Err(ConstFault::Panic { expr, what: "a `rem_euclid` by zero".to_string() }),
-                (Method::RemEuclid, [d]) => Ok(Constant::Int(x.rem_euclid(*d))),
-                (Method::IntAbs | Method::Signum | Method::Pow | Method::SaturatingAdd | Method::SaturatingSub | Method::SaturatingMul, _) => {
+                (Method::RemEuclid, [d]) => Ok(TypeConstant::Integer(x.rem_euclid(*d))),
+                (Method::IntegerAbs | Method::Signum | Method::Pow | Method::SaturatingAdd | Method::SaturatingSub | Method::SaturatingMul, _) => {
                     let Some(width) = self.width(expr) else { return Err(ConstFault::refused(expr, ConstantForm::MethodOfInteger)) };
                     match (method, ints.as_slice()) {
                         // Arithmetic wraps (§1): `(-128i8).abs()` is `-128`, `2u8.pow(9)` is 0.
-                        (Method::IntAbs, []) => Ok(width.wrap(x.abs())),
-                        (Method::Signum, []) => Ok(Constant::Int(x.signum())),
+                        (Method::IntegerAbs, []) => Ok(width.wrap(x.abs())),
+                        (Method::Signum, []) => Ok(TypeConstant::Integer(x.signum())),
                         (Method::Pow, [e]) => {
                             let (mut base, mut acc, mut e) = (x, 1i128, *e);
                             while e > 0 {
@@ -112,9 +112,9 @@ impl ConstEval<'_, '_> {
                             }
                             Ok(width.wrap(acc))
                         }
-                        (Method::SaturatingAdd, [y]) => Ok(Constant::Int(width.clamp(x + *y))),
-                        (Method::SaturatingSub, [y]) => Ok(Constant::Int(width.clamp(x - *y))),
-                        (Method::SaturatingMul, [y]) => Ok(Constant::Int(width.clamp(x.saturating_mul(*y)))),
+                        (Method::SaturatingAdd, [y]) => Ok(TypeConstant::Integer(width.clamp(x + *y))),
+                        (Method::SaturatingSub, [y]) => Ok(TypeConstant::Integer(width.clamp(x - *y))),
+                        (Method::SaturatingMul, [y]) => Ok(TypeConstant::Integer(width.clamp(x.saturating_mul(*y)))),
                         _ => Err(ConstFault::refused(expr, ConstantForm::MethodOfInteger)),
                     }
                 }
@@ -140,6 +140,6 @@ impl ConstEval<'_, '_> {
             // Constant from msl-digital T27 on, with the `Option` pair.
             _ => return Err(ConstFault::refused(expr, ConstantForm::MethodInConstExpression)),
         };
-        Ok(Constant::Real(Real::new(result)))
+        Ok(TypeConstant::Real(IrReal::new(result)))
     }
 }

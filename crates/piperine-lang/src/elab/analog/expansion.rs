@@ -14,7 +14,7 @@
 use super::AnalogLowering;
 use std::collections::BTreeMap;
 
-use piperine_ir::{Constant, ExprId as LoweredExpr};
+use piperine_ir::{TypeConstant, ExpressionId as LoweredExpr};
 
 use crate::elab::consts::Bindings;
 use crate::elab::elaborator::Scope;
@@ -59,7 +59,7 @@ impl Environment {
 /// One parameter of an expanded `fn`, evaluated where the call stands, before any parameter is rebound.
 pub(in crate::elab) enum Argument {
     /// A value, and the constant it folds to when it does.
-    Value { param: DeclId, value: LoweredExpr, folded: Option<Constant> },
+    Value { param: DeclId, value: LoweredExpr, folded: Option<TypeConstant> },
     /// An `Option`: its flag and its payload.
     Option { param: DeclId, flag: LoweredExpr, payload: LoweredExpr },
     /// A `str`: its text.
@@ -216,10 +216,10 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The constant `expr` folds to over the frame's params and the names an expansion has bound; `None` when it is no
     /// scalar constant here.
-    pub(super) fn fold_scalar(&mut self, scope: &Scope, expr: ExprId) -> Option<Constant> {
+    pub(super) fn fold_scalar(&mut self, scope: &Scope, expr: ExprId) -> Option<TypeConstant> {
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         match self.state.consts.value(expr, &bindings) {
-            Ok(constant @ (Constant::Int(_) | Constant::Bool(_) | Constant::Real(_))) => Some(constant),
+            Ok(constant @ (TypeConstant::Integer(_) | TypeConstant::Bool(_) | TypeConstant::Real(_))) => Some(constant),
             _ => None,
         }
     }

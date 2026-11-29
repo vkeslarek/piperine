@@ -8,7 +8,7 @@
 //! top (DIG-09 AC 4 and 5).
 
 use super::StructureLowering;
-use piperine_ir::{CarrierRole, Constant, InstanceId, ReachedItem, InstanceSpec, NetId, NetSpec, NodeRef, NodeSpec, Origin, Terminal};
+use piperine_ir::{CarrierRole, TypeConstant, InstanceId, ReachedItem, InstanceSpec, IrNetId, BuildNetSpec, NodeRef, NodeSpec, IrOrigin, Terminal};
 
 use super::body::{ModulePlan, ParamPlan};
 use crate::elab::consts::Bindings;
@@ -33,20 +33,20 @@ struct Placing {
     /// What each port of the module is bound to, in port order.
     ports: Vec<NodeRef>,
     /// The net each carrier port of the module is bound to, in port order; empty for the top.
-    carrier_ports: Vec<Option<NetId>>,
+    carrier_ports: Vec<Option<IrNetId>>,
     /// The values the placement writes: (index in the module's params, value, the expression).
-    given: Vec<(u32, Constant, ExprId)>,
+    given: Vec<(u32, TypeConstant, ExprId)>,
     /// Where diagnostics of the placement sit.
     file: FileId,
     span: Span,
-    origin: Origin,
+    origin: IrOrigin,
 }
 
 /// An instance placed: its own nodes and nets, which a parent that reaches into it binds to.
 struct Placed {
     instance: InstanceId,
     nodes: Vec<NodeRef>,
-    nets: Vec<NetId>,
+    nets: Vec<IrNetId>,
     /// The node the top's placement made for each of its node ports (§8.1.14); empty below the top.
     host_ports: Vec<HostPort>,
 }
@@ -56,7 +56,7 @@ struct Parent<'a> {
     instance: InstanceId,
     path: &'a str,
     nodes: &'a [NodeRef],
-    nets: &'a [NetId],
+    nets: &'a [IrNetId],
     /// The values of its params, which its children's param values may read.
     bindings: &'a Bindings,
 }
@@ -105,20 +105,20 @@ impl StructureLowering<'_, '_, '_> {
                 NodeRole::Port => match ports.next() {
                     Some(bound) => nodes.push(bound),
                     None if placing.parent.is_none() => {
-                        let id = self.state.builder.node(NodeSpec { path: format!("{}.{}", placing.path, node.name), nature: node.nature, declared_by, init: node.init, origin: node.origin.clone() });
+                        let id = self.state.builder.node(NodeSpec { path: format!("{}.{}", placing.path, node.name), nature: node.nature, declared_by, initial_value: node.init, origin: node.origin.clone() });
                         host_ports.push(HostPort { name: node.name.clone(), node: id, nature: node.nature, origin: node.origin.clone() });
                         nodes.push(NodeRef::Node(id));
                     }
                     None => nodes.push(NodeRef::Ground),
                 },
                 NodeRole::Signal => {
-                    let id = self.state.builder.node(NodeSpec { path: format!("{}.{}", placing.path, node.name), nature: node.nature, declared_by, init: node.init, origin: node.origin.clone() });
+                    let id = self.state.builder.node(NodeSpec { path: format!("{}.{}", placing.path, node.name), nature: node.nature, declared_by, initial_value: node.init, origin: node.origin.clone() });
                     nodes.push(NodeRef::Node(id));
                 }
                 // The child's node as this body names it (`p.sn`): made before any child is placed, so a placement connects to
                 // it whatever the order of the two (§8.2), and made one node with the child's own once the child is placed.
                 NodeRole::Reached => {
-                    let id = self.state.builder.node(NodeSpec { path: format!("{}.{}", placing.path, node.name), nature: node.nature, declared_by, init: node.init, origin: node.origin.clone() });
+                    let id = self.state.builder.node(NodeSpec { path: format!("{}.{}", placing.path, node.name), nature: node.nature, declared_by, initial_value: node.init, origin: node.origin.clone() });
                     nodes.push(NodeRef::Node(id));
                 }
             }
@@ -139,7 +139,7 @@ impl StructureLowering<'_, '_, '_> {
                 continue;
             }
             let host_port = placing.parent.is_none() && (resolved.carrier as usize) < plan.port_carriers;
-            self.state.digital.resolvers.record(ResolvedUse { instance, path: placing.path.clone(), net: nets[resolved.carrier as usize], plan: resolved.clone(), value: carrier.ty.clone(), driven: driven.clone(), host_port });
+            self.state.digital.resolvers.record(ResolvedUse { instance, path: placing.path.clone(), net: nets[resolved.carrier as usize], plan: resolved.clone(), value: carrier.value_type.clone(), driven: driven.clone(), host_port });
         }
         stack.push(key);
         let reached = self.place_children(&plan, instance, &placing.path, &bindings, (&nodes, &nets), stack);
@@ -156,7 +156,7 @@ impl StructureLowering<'_, '_, '_> {
     /// every node this body reaches into a child (`Th(c0.sn)`, `bank.c0.sn`) is a node already, made with the body's own, so a
     /// child connects to it whether the child that owns it is placed before or after, or is the child itself (§8.3.5: a cycle of
     /// node connections holds an unknown, the node).
-    fn place_children(&mut self, plan: &ModulePlan, instance: InstanceId, path: &str, bindings: &Bindings, (nodes, nets): (&[NodeRef], &[NetId]), stack: &mut Vec<BodyKey>) -> Vec<(u32, NetId)> {
+    fn place_children(&mut self, plan: &ModulePlan, instance: InstanceId, path: &str, bindings: &Bindings, (nodes, nets): (&[NodeRef], &[IrNetId]), stack: &mut Vec<BodyKey>) -> Vec<(u32, IrNetId)> {
         let mut reached = Vec::new();
         for (index, child) in plan.children.iter().enumerate() {
             let parent = Parent { instance, path, nodes, nets, bindings };
@@ -172,7 +172,7 @@ impl StructureLowering<'_, '_, '_> {
     /// becomes one node with the child's (`IrBuilder::merge_nodes`), so a sibling placed before is connected to it too. A
     /// reached carrier the body drives is a holder of the child's net: it is recorded with the net it is bound to. The reached
     /// carriers bound are returned with their nets.
-    fn bind_reaches(&mut self, plan: &ModulePlan, path: &str, child: u32, instance: InstanceId, placed: &Placed, nodes: &[NodeRef]) -> Vec<(u32, NetId)> {
+    fn bind_reaches(&mut self, plan: &ModulePlan, path: &str, child: u32, instance: InstanceId, placed: &Placed, nodes: &[NodeRef]) -> Vec<(u32, IrNetId)> {
         let mut reached = Vec::new();
         for reach in plan.reaches.iter().filter(|r| r.child == child) {
             match reach.item {
@@ -201,11 +201,11 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// Remembers the reached carrier `carrier` of `instance` when the body drives it: it is a resolved carrier bound to `net`.
-    fn record_reached_drive(&mut self, plan: &ModulePlan, path: &str, instance: InstanceId, carrier: u32, net: NetId) {
+    fn record_reached_drive(&mut self, plan: &ModulePlan, path: &str, instance: InstanceId, carrier: u32, net: IrNetId) {
         let Some(resolved) = plan.resolved.iter().find(|resolved| resolved.carrier == carrier) else { return };
         let carried = &plan.carriers[carrier as usize];
         let CarrierRole::Resolved { driven, .. } = &carried.role else { return };
-        self.state.digital.resolvers.record(ResolvedUse { instance, path: path.to_string(), net, plan: resolved.clone(), value: carried.ty.clone(), driven: driven.clone(), host_port: false });
+        self.state.digital.resolvers.record(ResolvedUse { instance, path: path.to_string(), net, plan: resolved.clone(), value: carried.value_type.clone(), driven: driven.clone(), host_port: false });
     }
 
     /// Makes the two ends of each branch the body merges one node in the instance whose nodes are
@@ -228,7 +228,7 @@ impl StructureLowering<'_, '_, '_> {
     /// port the parent binds takes the parent's net; any other carrier (a signal, a port of the
     /// top) declares its own, named by its path, with the carrier's initial value as the net's
     /// (§5.2.3: the declaring module gives it).
-    fn nets(&mut self, placing: &Placing, plan: &ModulePlan, declared_by: InstanceId) -> Vec<NetId> {
+    fn nets(&mut self, placing: &Placing, plan: &ModulePlan, declared_by: InstanceId) -> Vec<IrNetId> {
         let (carriers, port_carriers) = (&plan.carriers, plan.port_carriers);
         let mut bound = placing.carrier_ports.iter().copied();
         let mut nets = Vec::new();
@@ -247,7 +247,7 @@ impl StructureLowering<'_, '_, '_> {
             let net = match given {
                 Some(net) => net,
                 None => {
-                    let made = self.state.builder.net(NetSpec { path: at.clone(), ty: carrier.ty.clone(), declared_by, init: carrier.init, origin: carrier.origin.clone() });
+                    let made = self.state.builder.net(BuildNetSpec { path: at.clone(), value_type: carrier.value_type.clone(), declared_by, initial_value: carrier.initial_value, origin: carrier.origin.clone() });
                     if matches!(carrier.role, CarrierRole::Resolved { .. }) && !reached {
                         self.state.digital.resolvers.declare(made, DeclaredNet { declared_by, path: at, origin: carrier.origin.clone() });
                     }
@@ -309,7 +309,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The value of each param of the instance, the one the host bound before the run to a key param, else the one given, else
     /// the default (one that reads earlier params folded over their values here, §8.1.16), and the bindings its children's param
     /// values read. A required param left out is `E0319`; a false `where` is `E0317`, naming the param's path.
-    fn bind_params(&mut self, placing: &Placing, plans: &[ParamPlan]) -> Option<(Vec<Constant>, Bindings)> {
+    fn bind_params(&mut self, placing: &Placing, plans: &[ParamPlan]) -> Option<(Vec<TypeConstant>, Bindings)> {
         let mut values = Vec::new();
         let mut bindings = Bindings::new();
         let mut ok = true;
@@ -344,13 +344,13 @@ impl StructureLowering<'_, '_, '_> {
             let Some(cond) = param.where_ else { continue };
             let at = placing.given.iter().find(|(i, _, _)| *i as usize == index).map(|(_, _, expr)| self.state.design.expr_node(*expr).span).unwrap_or(placing.span);
             match self.state.consts.value(cond, &bindings) {
-                Ok(Constant::Bool(true)) => {}
-                Ok(Constant::Bool(false)) => {
+                Ok(TypeConstant::Bool(true)) => {}
+                Ok(TypeConstant::Bool(false)) => {
                     let message = format!("the `where` of the param `{}.{}` is false for the value {}", placing.path, param.name, values[index]);
                     self.report(placing.file, Diagnostic::new("E0317", message, at, "`where` is false"));
                     ok = false;
                 }
-                Ok(Constant::Real(_) | Constant::Int(_) | Constant::Aggregate(_) | Constant::FloatBits(_) | Constant::Wide(_)) => {
+                Ok(TypeConstant::Real(_) | TypeConstant::Integer(_) | TypeConstant::Aggregate(_) | TypeConstant::FloatBits(_) | TypeConstant::Wide(_)) => {
                     self.refuse(placing.file, at, ValueForm::WhereThatIsNotBool);
                     ok = false;
                 }
@@ -366,7 +366,7 @@ impl StructureLowering<'_, '_, '_> {
             && let Some(cond) = m.where_
         {
             match self.state.consts.value(cond, &bindings) {
-                Ok(Constant::Bool(false)) => {
+                Ok(TypeConstant::Bool(false)) => {
                     let message = format!("the `where` of module `{}` is false for the instance `{}`", self.state.design.decl_data(placing.module).name.as_ref().map_or("", |n| n.text.as_str()), placing.path);
                     self.report(placing.file, Diagnostic::new("E0317", message, placing.span, "`where` is false"));
                     ok = false;
@@ -383,7 +383,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The default of `param` at `placing`, folded over the values its earlier params take there (`bound`) under the arguments of
     /// the instance of a generic module it places. `Err` after the diagnostic of a default that does not fold.
-    fn default_of_instance(&mut self, placing: &Placing, param: &ParamPlan, bound: &Bindings) -> Result<Option<Constant>, ()> {
+    fn default_of_instance(&mut self, placing: &Placing, param: &ParamPlan, bound: &Bindings) -> Result<Option<TypeConstant>, ()> {
         let outer = placing.instance.as_ref().map(|instance| self.elaboration.state.consts.set_substitution(self.instance_substitution(instance.item, &instance.arguments)));
         let folded = self.default_at(param, bound);
         if let Some(outer) = outer {

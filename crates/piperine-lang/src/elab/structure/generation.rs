@@ -12,7 +12,7 @@
 use super::StructureLowering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{Constant, Expr, ExprId as LoweredExpr, Origin, ValueType};
+use piperine_ir::{TypeConstant, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
 use crate::elab::consts::Bindings;
 use crate::elab::elaborator::Scope;
@@ -120,7 +120,7 @@ struct GeneratedLet<'a> {
     /// The generation `for`s around the `let`, outermost first.
     loops: &'a [DeclId],
     /// Where the read is written.
-    origin: &'a Origin,
+    origin: &'a IrOrigin,
 }
 
 impl StructureLowering<'_, '_, '_> {
@@ -183,11 +183,11 @@ impl StructureLowering<'_, '_, '_> {
                 self.expand_range(&GenerationRange { generation, body, start: lo, end: hi, includes_end: inclusive, variable: Some(binding) }, now, &scope_values);
             }
             GenerationData::If { cond, then, else_ } => match self.fold_generation(*cond, &scope_values, "a generation condition") {
-                Some(Constant::Bool(true)) => {
+                Some(TypeConstant::Bool(true)) => {
                     self.expand_items(then, Some(&inherited));
                     self.mark_untaken_else(else_);
                 }
-                Some(Constant::Bool(false)) => {
+                Some(TypeConstant::Bool(false)) => {
                     self.mark_untaken(then);
                     match else_ {
                         Some(GenElseNode::Block(items)) => self.expand_items(items, Some(&inherited)),
@@ -211,7 +211,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The iterations of the `for` `generation` over `lo..hi`, each elaborating `body`.
     fn expand_range(&mut self, range: &GenerationRange<'_>, now: Option<&Iteration>, values: &Bindings) {
         let GenerationRange { generation, body, start: lo, end: hi, includes_end: inclusive, variable } = *range;
-        let (Some(Constant::Int(first)), Some(Constant::Int(last))) = (self.fold_generation(lo, values, "a generation range"), self.fold_generation(hi, values, "a generation range")) else {
+        let (Some(TypeConstant::Integer(first)), Some(TypeConstant::Integer(last))) = (self.fold_generation(lo, values, "a generation range"), self.fold_generation(hi, values, "a generation range")) else {
             self.mark_untaken(body);
             return;
         };
@@ -238,7 +238,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The constant of `expr` over `values`, or `None` after a diagnostic.
-    fn fold_generation(&mut self, expr: crate::pom::ExprId, values: &Bindings, what: &str) -> Option<Constant> {
+    fn fold_generation(&mut self, expr: crate::pom::ExprId, values: &Bindings, what: &str) -> Option<TypeConstant> {
         match self.state.consts.value(expr, values) {
             Ok(value) => Some(value),
             Err(fault) => {
@@ -252,7 +252,7 @@ impl StructureLowering<'_, '_, '_> {
     pub(in crate::elab) fn iteration_bindings(&self, now: Option<&Iteration>) -> Bindings {
         let mut bindings = self.state.structure.body_keys.clone();
         for (variable, value) in now.map(|n| n.values.as_slice()).unwrap_or(&[]) {
-            bindings.bind(*variable, Constant::Int(*value));
+            bindings.bind(*variable, TypeConstant::Integer(*value));
         }
         bindings
     }
@@ -307,7 +307,7 @@ impl StructureLowering<'_, '_, '_> {
     /// the iteration being lowered; outside some of them, the array of the values of their iterations, nested once for each,
     /// of the type `ty` the read has (§8.2.23). `E0342` for a `let` of an arm that was not elaborated. `None` after a
     /// diagnostic.
-    pub(in crate::elab) fn lower_generated_let(&mut self, scope: &mut Scope, expr: ExprId, binding: DeclId, ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn lower_generated_let(&mut self, scope: &mut Scope, expr: ExprId, binding: DeclId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let item = self.state.design.decl_data(binding).parent?;
         let value = self.body_let_value(binding)?;
         let iterations = self.state.structure.generated.of(item)?.clone();
@@ -329,7 +329,7 @@ impl StructureLowering<'_, '_, '_> {
             let iteration = reached.first()?;
             let outer = (scope.values.unrolled.clone(), std::mem::replace(&mut scope.digital.ordinals, iteration.ordinals.clone()));
             for (variable, constant) in &iteration.values {
-                scope.values.unrolled.bind(*variable, Constant::Int(*constant));
+                scope.values.unrolled.bind(*variable, TypeConstant::Integer(*constant));
             }
             let lowered = self.lower_body_let(scope, value);
             (scope.values.unrolled, scope.digital.ordinals) = outer;
@@ -350,7 +350,7 @@ impl StructureLowering<'_, '_, '_> {
             let below: Vec<Iteration> = reached.iter().filter(|iteration| GeneratedLevels::new(loops, iteration).at(level) == Some(ordinal)).cloned().collect();
             parts.push(self.generated_let_level(scope, site, level + 1, &below, (**element).clone())?);
         }
-        Some(self.emit(Expr::Array(parts), ty, origin.clone()))
+        Some(self.emit(Expression::Array(parts), ty, origin.clone()))
     }
 
     /// The position, among the iterations that elaborate the item `item`, of the one whose ordinals in the generation `for`s

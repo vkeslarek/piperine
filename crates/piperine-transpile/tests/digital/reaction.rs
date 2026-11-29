@@ -11,9 +11,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use piperine_abi::caller::{CallError, Commit, Handle};
 use piperine_abi::device::Access;
-use piperine_abi::raw::{Cell, List, Module, Statement, cell, status, statement_flag};
+use piperine_abi::raw::{Cell, List, Module, ShapeStatement, cell, status, statement_flag};
 use piperine_abi::raw::{ambient, part};
-use piperine_ir::{BinaryOp, BodyId, CarrierRole, Drive, Env, Event, EventSource, Expr, Ir, IrBuilder, MathFn, Origin, ValueType};
+use piperine_ir::{BinaryOp, BodyId, CarrierRole, Drive, ValueEnvironment, Event, EventSource, Expression, Ir, IrBuilder, MathFn, IrOrigin, ValueType};
 use piperine_plan::{Mode, Modules, Source};
 use piperine_transpile::{Compiled, Settings, Transpiler};
 
@@ -57,17 +57,17 @@ impl ReactionBodies {
         }
         let rise = Buck::rise(b, body, 0, F, 3, 8);
         let mut x = Dx::new(b, F, 4, 9);
-        let one = x.int(1, ValueAliases::u(8));
+        let one = x.integer(1, ValueAliases::u(8));
         let first = x.commit(1, one, None);
         x.at(5, 9);
         let clk = x.carrier(0, ValueType::Bool);
-        let two = x.int(2, ValueAliases::u(8));
+        let two = x.integer(2, ValueAliases::u(8));
         let then = x.commit(2, two, None);
-        let three = x.int(3, ValueAliases::u(8));
+        let three = x.integer(3, ValueAliases::u(8));
         let otherwise = x.commit(2, three, None);
         let otherwise = x.block(vec![otherwise], None, ValueType::Unit);
         let branch = x.when(clk, vec![then], Some(otherwise));
-        let branch = x.stmt(branch);
+        let branch = x.statement(branch);
         x.at(6, 9);
         let yes = x.boolean(true);
         let delay = x.real(1e-9);
@@ -132,7 +132,7 @@ impl ReactionBodies {
         }
         let rise = Buck::rise(b, body, 0, F, 11, 8);
         let mut x = Dx::new(b, F, 11, 20);
-        let nine = x.int(9, ValueAliases::u(8));
+        let nine = x.integer(9, ValueAliases::u(8));
         let first = x.commit(3, nine, None);
         x.at(12, 9);
         let d = x.carrier(1, ValueType::Bool);
@@ -142,7 +142,7 @@ impl ReactionBodies {
         let otherwise = x.commit(2, no, None);
         let otherwise = x.block(vec![otherwise], None, ValueType::Unit);
         let branch = x.when(d, vec![then], Some(otherwise));
-        let branch = x.stmt(branch);
+        let branch = x.statement(branch);
         Buck::reaction(b, body, vec![rise], vec![first, branch], vec![], F, 11);
         body
     }
@@ -187,7 +187,7 @@ impl ReactionBodies {
         let mut x = Dx::new(b, F, 41, 9);
         let (a, c) = (x.carrier(0, ValueAliases::u(8)), x.carrier(1, ValueAliases::u(8)));
         let quotient = x.bin(BinaryOp::Div, a, c, ValueAliases::u(8));
-        let origin = Origin { file: F.to_string(), line: 41, col: 5 };
+        let origin = IrOrigin { file: F.to_string(), line: 41, column: 5 };
         b.drive(body, Drive { carrier: 2, value: quotient, after: None, origin, element: None, path: vec![] }).expect("a body this builder handed out");
         body
     }
@@ -314,7 +314,7 @@ fn a_reaction_commits_in_source_order() {
     let mut h = ReactionRun::instance("Order");
     let shape = h.shape();
     let reaction = ReactionRun::items(&shape.reactions)[0];
-    let statements: Vec<Statement> = ReactionRun::items(&reaction.writes);
+    let statements: Vec<ShapeStatement> = ReactionRun::items(&reaction.writes);
     let pins: Vec<String> = statements.iter().map(|s| ReactionRun::items(&shape.pins)[s.pin as usize].name.as_str().to_string()).collect();
     assert_eq!(pins, ["a", "b", "b", "c"], "one statement per commit, in source order");
     let later: Vec<(bool, f64)> = statements.iter().map(|s| (s.flags & statement_flag::LATER != 0, s.min_after)).collect();
@@ -434,15 +434,15 @@ fn reactions_and_drives_read_the_environment_as_analog_code_does() {
     ] {
         b.carrier(body, Buck::carrier(name, ty, role, None, A, 1, col)).expect("a body this builder handed out");
     }
-    let gmin = b.expr(Expr::Env(Env::Gmin), ValueType::F64, Buck::origin(A, 3, 11));
-    let zero = b.expr(Expr::Real(piperine_ir::Real::new(0.0)), ValueType::F64, Buck::origin(A, 3, 20));
-    let positive = b.expr(Expr::Binary { op: BinaryOp::Gt, lhs: gmin, rhs: zero }, ValueType::Bool, Buck::origin(A, 3, 11));
+    let gmin = b.expression(Expression::Environment(ValueEnvironment::Gmin), ValueType::F64, Buck::origin(A, 3, 11));
+    let zero = b.expression(Expression::Real(piperine_ir::IrReal::new(0.0)), ValueType::F64, Buck::origin(A, 3, 20));
+    let positive = b.expression(Expression::Binary { op: BinaryOp::GreaterThan, lhs: gmin, rhs: zero }, ValueType::Bool, Buck::origin(A, 3, 11));
     b.drive(body, Drive { carrier: 4, value: positive, after: None, origin: Buck::origin(A, 3, 5), element: None, path: vec![] }).expect("a body this builder handed out");
     let changed = b.event(body, Event { source: EventSource::Changed(0), guard: None, origin: Buck::origin(A, 4, 8) }).expect("a body this builder handed out");
     let mut commits = Vec::new();
-    for (carrier, env, col) in [(1, Env::Temperature, 29), (2, Env::Gmin, 50), (3, Env::SourceScale, 64)] {
-        let value = b.expr(Expr::Env(env), ValueType::F64, Buck::origin(A, 4, col));
-        commits.push(b.stmt(piperine_ir::Stmt::Commit { carrier, value, after: None, target: None }));
+    for (carrier, env, col) in [(1, ValueEnvironment::Temperature, 29), (2, ValueEnvironment::Gmin, 50), (3, ValueEnvironment::SourceScale, 64)] {
+        let value = b.expression(Expression::Environment(env), ValueType::F64, Buck::origin(A, 4, col));
+        commits.push(b.statement(piperine_ir::Statement::Commit { carrier, value, after: None, target: None }));
     }
     Buck::reaction(&mut b, body, vec![changed], commits, vec![], A, 4);
     let ir = Arc::new(Alone::finish(b));

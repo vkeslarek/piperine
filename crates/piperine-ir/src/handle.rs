@@ -1,18 +1,18 @@
 //! Reading: `Copy` handles that pair a borrow of the [`Ir`] with an id.
 
-use crate::real::Real;
-use crate::ids::{BodyId, ExprId, FunctionId, InstanceId, NatureId, NetId, NodeId, StmtId, TypeId, AggregateId, WideId};
+use crate::real::IrReal;
+use crate::ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
 use crate::model::{
     CarrierWindow, EmptyArray, NodeArray,
-    BodyData, BodyNode, Branch, Carrier, CarrierRole, Child, ChildValue, Constant, DelaySite, Derivative, Drive, NoiseSource, SessionParameter, TraceSite, PartialDerivative, EmitField, Event, Expr, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Local, Merge, Reach, ReachedItem,
-    NatureData, NetData, NodeData, NodeRef, NodeRole, Origin, Param, Quantity, Reaction, Resolution, Site, Stmt, Stream, ReprForm, TypeData, TypeKind, ValueType, AggregateData, WideData,
+    BodyData, BodyNode, Branch, Carrier, CarrierRole, Child, ChildValue, TypeConstant, DelaySite, Derivative, Drive, NoiseSource, SessionParameter, TraceSite, PartialDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Local, Merge, Reach, ReachedItem,
+    IrNatureData, NetData, NodeData, NodeRef, NodeRole, IrOrigin, BodyParam, IrQuantity, DigitalReaction, IrResolution, AnalogSite, Statement, Stream, ReprForm, TypeData, ModelTypeKind, ValueType, AggregateData, WideData,
 };
-use crate::contributions::{Contribution, Contributions};
+use crate::contributions::{IrContribution, Contributions};
 use crate::statements::Statements;
 
 impl Ir {
     /// A source struct or enum of the type arena.
-    pub fn type_data(&self, id: TypeId) -> &TypeData {
+    pub fn type_data(&self, id: IrTypeId) -> &TypeData {
         &self.types[id.index()]
     }
 
@@ -36,27 +36,27 @@ impl Ir {
         &self.aggregates
     }
 
-    /// The scalar a pin holds for a value of `ty`: an enum whose variants have no fields is its tag
-    /// (§2 rule 5), `UInt<tag_levels>`, so carried bytes are the tag's; any other type is itself.
-    pub fn carried(&self, ty: &ValueType) -> ValueType {
-        match ty {
+    /// The scalar a pin holds for a value of `value_type`: an enum whose variants have no fields is its tag
+    /// (§2 rule 5), `UnsignedInteger<tag_levels>`, so carried bytes are the tag's; any other type is itself.
+    pub fn carried(&self, value_type: &ValueType) -> ValueType {
+        match value_type {
             // an enum whose `Repr` the author wrote is its levels word (GN-05)
             ValueType::Enum(id) if matches!(self.types[id.index()].repr, ReprForm::HandWritten { width, .. } if width <= 64) => match self.types[id.index()].repr {
-                ReprForm::HandWritten { width, .. } => ValueType::UInt(width),
-                ReprForm::Derived => ty.clone(),
+                ReprForm::HandWritten { width, .. } => ValueType::UnsignedInteger(width),
+                ReprForm::Derived => value_type.clone(),
             },
             ValueType::Enum(id) => match &self.types[id.index()].kind {
-                TypeKind::Enum { tag_levels, variants } if *tag_levels > 0 && variants.iter().all(|v| v.fields.is_empty()) => ValueType::UInt(*tag_levels),
-                _ => ty.clone(),
+                ModelTypeKind::Enum { tag_levels, variants } if *tag_levels > 0 && variants.iter().all(|v| v.fields.is_empty()) => ValueType::UnsignedInteger(*tag_levels),
+                _ => value_type.clone(),
             },
             other => other.clone(),
         }
     }
 
-    /// `ty` as the source writes it: `f64`, `u8`, `Gains` for a struct (its bare name), `[f64; 3]`,
+    /// `value_type` as the source writes it: `f64`, `u8`, `Gains` for a struct (its bare name), `[f64; 3]`,
     /// `(u8, bool)`, `Option<u8>`. A type the source cannot write is spelt as `Display` spells it.
-    pub fn written(&self, ty: &ValueType) -> String {
-        match ty {
+    pub fn written(&self, value_type: &ValueType) -> String {
+        match value_type {
             ValueType::Tuple(parts) => {
                 let parts: Vec<String> = parts.iter().map(|part| self.written(part)).collect();
                 if parts.len() == 1 { format!("({},)", parts[0]) } else { format!("({})", parts.join(", ")) }
@@ -68,22 +68,22 @@ impl Ir {
         }
     }
 
-    /// Whether a value of `ty` is a whole of parts a param or a pin holds as bytes: a tuple, an array, a struct, an `Option`
+    /// Whether a value of `value_type` is a whole of parts a param or a pin holds as bytes: a tuple, an array, a struct, an `Option`
     /// or an enum some variant of which has fields. A unit enum is its tag and is not one (PI-02).
-    pub fn is_composite_value(&self, ty: &ValueType) -> bool {
-        match ty {
-            ValueType::Enum(id) => matches!(&self.types[id.index()].kind, TypeKind::Enum { variants, .. } if variants.iter().any(|variant| !variant.fields.is_empty())),
+    pub fn is_composite_value(&self, value_type: &ValueType) -> bool {
+        match value_type {
+            ValueType::Enum(id) => matches!(&self.types[id.index()].kind, ModelTypeKind::Enum { variants, .. } if variants.iter().any(|variant| !variant.fields.is_empty())),
             other => other.is_composite(),
         }
     }
 
-    /// The discriminant a constant of the enum type `ty` holds: the tag a pin carries for it.
-    pub fn discriminant(&self, ty: &ValueType, value: Constant) -> Option<i128> {
-        let (ValueType::Enum(id), Constant::Aggregate(aggregate)) = (ty, value) else { return None };
+    /// The discriminant a constant of the enum type `value_type` holds: the tag a pin carries for it.
+    pub fn discriminant(&self, value_type: &ValueType, value: TypeConstant) -> Option<i128> {
+        let (ValueType::Enum(id), TypeConstant::Aggregate(aggregate)) = (value_type, value) else { return None };
         let variant = self.aggregates.get(aggregate.index())?.variant?;
         match &self.types.get(id.index())?.kind {
-            TypeKind::Enum { variants, .. } => variants.get(variant as usize).map(|v| v.discriminant),
-            TypeKind::Struct { .. } => None,
+            ModelTypeKind::Enum { variants, .. } => variants.get(variant as usize).map(|v| v.discriminant),
+            ModelTypeKind::Struct { .. } => None,
         }
     }
 
@@ -94,30 +94,30 @@ impl Ir {
 
     /// The kind of an expression. An id out of range panics; `Ir::check` is the gate that makes
     /// that unreachable.
-    pub fn expr(&self, id: ExprId) -> &Expr {
-        &self.exprs[id.index()].kind
+    pub fn expression(&self, id: ExpressionId) -> &Expression {
+        &self.expressions[id.index()].kind
     }
 
-    pub fn expr_type(&self, id: ExprId) -> &ValueType {
-        &self.exprs[id.index()].ty
+    pub fn expression_type(&self, id: ExpressionId) -> &ValueType {
+        &self.expressions[id.index()].value_type
     }
 
-    pub fn expr_origin(&self, id: ExprId) -> &Origin {
-        &self.exprs[id.index()].origin
+    pub fn expression_origin(&self, id: ExpressionId) -> &IrOrigin {
+        &self.expressions[id.index()].origin
     }
 
     /// Every expression of the design, in the order they were added.
-    pub fn expressions(&self) -> impl Iterator<Item = &Expr> {
-        self.exprs.iter().map(|data| &data.kind)
+    pub fn expressions(&self) -> impl Iterator<Item = &Expression> {
+        self.expressions.iter().map(|data| &data.kind)
     }
 
     /// The type of every expression, in id order.
     pub fn expression_types(&self) -> impl Iterator<Item = &ValueType> {
-        self.exprs.iter().map(|data| &data.ty)
+        self.expressions.iter().map(|data| &data.value_type)
     }
 
-    pub fn stmt(&self, id: StmtId) -> &Stmt {
-        &self.stmts[id.index()]
+    pub fn statement(&self, id: StatementId) -> &Statement {
+        &self.statements[id.index()]
     }
 
     pub fn body(&self, id: BodyId) -> Body<'_> {
@@ -129,27 +129,27 @@ impl Ir {
         (0..self.bodies.len() as u32).map(|i| Body { ir: self, id: BodyId(i) })
     }
 
-    pub fn function(&self, id: FunctionId) -> Function<'_> {
-        Function { ir: self, id }
+    pub fn function(&self, id: FunctionId) -> HandleFunction<'_> {
+        HandleFunction { ir: self, id }
     }
 
     /// Every function, in the order they were added.
-    pub fn functions(&self) -> impl Iterator<Item = Function<'_>> {
-        (0..self.functions.len() as u32).map(|i| Function { ir: self, id: FunctionId(i) })
+    pub fn functions(&self) -> impl Iterator<Item = HandleFunction<'_>> {
+        (0..self.functions.len() as u32).map(|i| HandleFunction { ir: self, id: FunctionId(i) })
     }
 
     /// The instance the design is rooted at.
-    pub fn top(&self) -> Instance<'_> {
-        Instance { ir: self, id: self.top }
+    pub fn top(&self) -> HandleInstance<'_> {
+        HandleInstance { ir: self, id: self.top }
     }
 
-    pub fn instance(&self, id: InstanceId) -> Instance<'_> {
-        Instance { ir: self, id }
+    pub fn instance(&self, id: InstanceId) -> HandleInstance<'_> {
+        HandleInstance { ir: self, id }
     }
 
     /// Every instance, in pre-order of the hierarchy.
-    pub fn instances(&self) -> impl Iterator<Item = Instance<'_>> {
-        (0..self.instances.len() as u32).map(|i| Instance { ir: self, id: InstanceId(i) })
+    pub fn instances(&self) -> impl Iterator<Item = HandleInstance<'_>> {
+        (0..self.instances.len() as u32).map(|i| HandleInstance { ir: self, id: InstanceId(i) })
     }
 
     pub fn node(&self, id: NodeId) -> Node<'_> {
@@ -162,7 +162,7 @@ impl Ir {
     }
 
     /// The instance with this path, or nothing.
-    pub fn instance_at(&self, path: &str) -> Option<Instance<'_>> {
+    pub fn instance_at(&self, path: &str) -> Option<HandleInstance<'_>> {
         self.instances().find(|i| i.path() == path)
     }
 
@@ -172,7 +172,7 @@ impl Ir {
     /// that path, the statement is no emit, or the emit writes another stream. The one decoder a
     /// host needs: it reads nothing but the record, so it holds whatever order the records of
     /// one microstep arrive in.
-    pub fn record_at(&self, pin: &str, reaction: u32, statement: u32) -> Option<(Instance<'_>, RecordSite<'_>)> {
+    pub fn record_at(&self, pin: &str, reaction: u32, statement: u32) -> Option<(HandleInstance<'_>, RecordSite<'_>)> {
         let (path, stream) = pin.rsplit_once('.')?;
         let instance = self.instance_at(path)?;
         let site = instance.body().record_site(reaction, statement)?;
@@ -199,27 +199,27 @@ impl Ir {
         self.aliases.iter().find(|a| a.path == path).map(|a| a.node)
     }
 
-    pub fn net(&self, id: NetId) -> Net<'_> {
-        Net { ir: self, id }
+    pub fn net(&self, id: IrNetId) -> HandleNet<'_> {
+        HandleNet { ir: self, id }
     }
 
     /// Every discrete net of the design, in the order they were added.
-    pub fn nets(&self) -> impl Iterator<Item = Net<'_>> {
-        (0..self.nets.len() as u32).map(|i| Net { ir: self, id: NetId(i) })
+    pub fn nets(&self) -> impl Iterator<Item = HandleNet<'_>> {
+        (0..self.nets.len() as u32).map(|i| HandleNet { ir: self, id: IrNetId(i) })
     }
 
     /// The net with this path, or nothing.
-    pub fn net_at(&self, path: &str) -> Option<Net<'_>> {
+    pub fn net_at(&self, path: &str) -> Option<HandleNet<'_>> {
         self.nets().find(|n| n.path() == path)
     }
 
-    pub fn nature(&self, id: NatureId) -> Nature<'_> {
-        Nature { ir: self, id }
+    pub fn nature(&self, id: NatureId) -> HandleNature<'_> {
+        HandleNature { ir: self, id }
     }
 
     /// Every nature, in the order they were added.
-    pub fn natures(&self) -> impl Iterator<Item = Nature<'_>> {
-        (0..self.natures.len() as u32).map(|i| Nature { ir: self, id: NatureId(i) })
+    pub fn natures(&self) -> impl Iterator<Item = HandleNature<'_>> {
+        (0..self.natures.len() as u32).map(|i| HandleNature { ir: self, id: NatureId(i) })
     }
 }
 
@@ -247,7 +247,7 @@ impl<'a> Body<'a> {
         &self.data().name
     }
 
-    pub fn origin(&self) -> &'a Origin {
+    pub fn origin(&self) -> &'a IrOrigin {
         &self.data().origin
     }
 
@@ -256,7 +256,7 @@ impl<'a> Body<'a> {
         self.data().instance.as_ref()
     }
 
-    pub fn params(&self) -> &'a [Param] {
+    pub fn params(&self) -> &'a [BodyParam] {
         &self.data().params
     }
 
@@ -275,12 +275,12 @@ impl<'a> Body<'a> {
         &self.data().branches
     }
 
-    pub fn limits(&self) -> &'a [Site] {
+    pub fn limits(&self) -> &'a [AnalogSite] {
         &self.data().limits
     }
 
-    pub fn stims(&self) -> &'a [Site] {
-        &self.data().stims
+    pub fn stimuli(&self) -> &'a [AnalogSite] {
+        &self.data().stimuli
     }
 
     pub fn locals(&self) -> &'a [Local] {
@@ -288,13 +288,13 @@ impl<'a> Body<'a> {
     }
 
     /// The statements of the `analog` block; `None` when the body has none.
-    pub fn analog(&self) -> Option<&'a [StmtId]> {
+    pub fn analog(&self) -> Option<&'a [StatementId]> {
         self.data().analog.as_deref()
     }
 
     /// Every contribution of the `analog` block, nested ones included, each with the conditions
     /// that enclose it, in source order. Empty for a body with no `analog` block.
-    pub fn contributions(&self) -> Vec<Contribution<'a>> {
+    pub fn contributions(&self) -> Vec<IrContribution<'a>> {
         Contributions::new(self.ir).of(self.analog().unwrap_or_default())
     }
 
@@ -318,22 +318,22 @@ impl<'a> Body<'a> {
         &self.data().inflows
     }
 
-    /// The derivative sites, by index (`Expr::Derivative`).
+    /// The derivative sites, by index (`Expression::Derivative`).
     pub fn derivatives(&self) -> &'a [Derivative] {
         &self.data().derivatives
     }
 
-    /// The delay sites, by index (`Expr::Delay`).
+    /// The delay sites, by index (`Expression::Delay`).
     pub fn delays(&self) -> &'a [DelaySite] {
         &self.data().delays
     }
 
-    /// The noise sources, by index (`Expr::Noise`).
+    /// The noise sources, by index (`Expression::Noise`).
     pub fn noise_sources(&self) -> &'a [NoiseSource] {
         &self.data().noise_sources
     }
 
-    /// The session parameters the body reads, by index (`Expr::SessionParameter`).
+    /// The session parameters the body reads, by index (`Expression::SessionParameter`).
     pub fn session_parameters(&self) -> &'a [SessionParameter] {
         &self.data().session_parameters
     }
@@ -350,8 +350,8 @@ impl<'a> Body<'a> {
         let analog = self.data().analog.as_deref().unwrap_or(&[]);
         Statements::of(ir, analog)
             .into_iter()
-            .find_map(|id| match ir.stmt(id) {
-                Stmt::Trace { site: s, fields } if *s == site => Some(
+            .find_map(|id| match ir.statement(id) {
+                Statement::Trace { site: s, fields } if *s == site => Some(
                     fields
                         .iter()
                         .filter_map(|f| match f {
@@ -365,7 +365,7 @@ impl<'a> Body<'a> {
             .unwrap_or_default()
     }
 
-    /// The trace sites, by index (`Stmt::Trace`).
+    /// The trace sites, by index (`Statement::Trace`).
     pub fn traces(&self) -> &'a [TraceSite] {
         &self.data().traces
     }
@@ -429,7 +429,7 @@ impl<'a> Body<'a> {
     }
 
     /// The reactions of the body's `digital` blocks, in source order.
-    pub fn reactions(&self) -> &'a [Reaction] {
+    pub fn reactions(&self) -> &'a [DigitalReaction] {
         &self.data().reactions
     }
 
@@ -441,9 +441,9 @@ impl<'a> Body<'a> {
     /// The commits and emits of reaction `reaction`, in source order, nested ones included: the
     /// ABI's statement numbering counts them together, so statement `i` of the reaction is
     /// entry `i` of this list. A reaction out of range has none.
-    pub fn reaction_statements(&self, reaction: u32) -> Vec<StmtId> {
+    pub fn reaction_statements(&self, reaction: u32) -> Vec<StatementId> {
         match self.data().reactions.get(reaction as usize) {
-            Some(r) => Statements::of(self.ir, &r.stmts),
+            Some(r) => Statements::of(self.ir, &r.statements),
             None => Vec::new(),
         }
     }
@@ -454,7 +454,7 @@ impl<'a> Body<'a> {
     /// statement the solver's sink gives it).
     pub fn record_site(&self, reaction: u32, statement: u32) -> Option<RecordSite<'a>> {
         let id = *self.reaction_statements(reaction).get(statement as usize)?;
-        let Stmt::Emit { stream, fields } = self.ir.stmt(id) else { return None };
+        let Statement::Emit { stream, fields } = self.ir.statement(id) else { return None };
         let texts = fields
             .iter()
             .filter_map(|f| match f {
@@ -477,13 +477,13 @@ pub struct RecordSite<'a> {
 
 /// A nature.
 #[derive(Debug, Clone, Copy)]
-pub struct Nature<'a> {
+pub struct HandleNature<'a> {
     ir: &'a Ir,
     id: NatureId,
 }
 
-impl<'a> Nature<'a> {
-    fn data(&self) -> &'a NatureData {
+impl<'a> HandleNature<'a> {
+    fn data(&self) -> &'a IrNatureData {
         &self.ir.natures[self.id.index()]
     }
 
@@ -495,23 +495,23 @@ impl<'a> Nature<'a> {
         &self.data().name
     }
 
-    pub fn potential(&self) -> &'a Quantity {
+    pub fn potential(&self) -> &'a IrQuantity {
         &self.data().potential
     }
 
-    pub fn flow(&self) -> Option<&'a Quantity> {
+    pub fn flow(&self) -> Option<&'a IrQuantity> {
         self.data().flow.as_ref()
     }
 }
 
 /// A function.
 #[derive(Debug, Clone, Copy)]
-pub struct Function<'a> {
+pub struct HandleFunction<'a> {
     ir: &'a Ir,
     id: FunctionId,
 }
 
-impl<'a> Function<'a> {
+impl<'a> HandleFunction<'a> {
     fn data(&self) -> &'a FunctionData {
         &self.ir.functions[self.id.index()]
     }
@@ -524,7 +524,7 @@ impl<'a> Function<'a> {
         &self.data().name
     }
 
-    pub fn origin(&self) -> &'a Origin {
+    pub fn origin(&self) -> &'a IrOrigin {
         &self.data().origin
     }
 
@@ -532,8 +532,8 @@ impl<'a> Function<'a> {
         &self.data().params
     }
 
-    pub fn ret(&self) -> &'a ValueType {
-        &self.data().ret
+    pub fn return_type(&self) -> &'a ValueType {
+        &self.data().return_type
     }
 
     /// The locals, parameters first.
@@ -541,7 +541,7 @@ impl<'a> Function<'a> {
         &self.data().locals
     }
 
-    pub fn body(&self) -> ExprId {
+    pub fn body(&self) -> ExpressionId {
         self.data().body
     }
 
@@ -553,12 +553,12 @@ impl<'a> Function<'a> {
 
 /// A placed instance of the elaborated design.
 #[derive(Debug, Clone, Copy)]
-pub struct Instance<'a> {
+pub struct HandleInstance<'a> {
     ir: &'a Ir,
     id: InstanceId,
 }
 
-impl<'a> Instance<'a> {
+impl<'a> HandleInstance<'a> {
     fn data(&self) -> &'a InstanceData {
         &self.ir.instances[self.id.index()]
     }
@@ -575,7 +575,7 @@ impl<'a> Instance<'a> {
         &self.data().name
     }
 
-    pub fn origin(&self) -> &'a Origin {
+    pub fn origin(&self) -> &'a IrOrigin {
         &self.data().origin
     }
 
@@ -583,14 +583,14 @@ impl<'a> Instance<'a> {
         Body { ir: self.ir, id: self.data().body }
     }
 
-    pub fn parent(&self) -> Option<Instance<'a>> {
-        self.data().parent.map(|id| Instance { ir: self.ir, id })
+    pub fn parent(&self) -> Option<HandleInstance<'a>> {
+        self.data().parent.map(|id| HandleInstance { ir: self.ir, id })
     }
 
     /// The instances placed inside this one, in declaration order.
-    pub fn children(&self) -> impl Iterator<Item = Instance<'a>> {
+    pub fn children(&self) -> impl Iterator<Item = HandleInstance<'a>> {
         let ir = self.ir;
-        self.data().children.iter().map(move |&id| Instance { ir, id })
+        self.data().children.iter().map(move |&id| HandleInstance { ir, id })
     }
 
     /// One binding per node of the body, in the body's order.
@@ -612,22 +612,22 @@ impl<'a> Instance<'a> {
     }
 
     /// One bound value per param of the body, defaults applied.
-    pub fn params(&self) -> &'a [Constant] {
+    pub fn params(&self) -> &'a [TypeConstant] {
         &self.data().params
     }
 
-    pub fn param(&self, i: usize) -> Option<&'a Constant> {
+    pub fn param(&self, i: usize) -> Option<&'a TypeConstant> {
         self.data().params.get(i)
     }
 
     /// One net per carrier of the body, in the body's order.
-    pub fn nets(&self) -> &'a [NetId] {
+    pub fn nets(&self) -> &'a [IrNetId] {
         &self.data().nets
     }
 
     /// The design net bound to carrier `i` of the body; `None` for an index out of range.
-    pub fn net(&self, i: usize) -> Option<Net<'a>> {
-        self.data().nets.get(i).map(|&id| Net { ir: self.ir, id })
+    pub fn net(&self, i: usize) -> Option<HandleNet<'a>> {
+        self.data().nets.get(i).map(|&id| HandleNet { ir: self.ir, id })
     }
 }
 
@@ -651,25 +651,25 @@ impl<'a> Node<'a> {
         &self.data().path
     }
 
-    pub fn nature(&self) -> Nature<'a> {
-        Nature { ir: self.ir, id: self.data().nature }
+    pub fn nature(&self) -> HandleNature<'a> {
+        HandleNature { ir: self.ir, id: self.data().nature }
     }
 
-    pub fn declared_by(&self) -> Instance<'a> {
-        Instance { ir: self.ir, id: self.data().declared_by }
+    pub fn declared_by(&self) -> HandleInstance<'a> {
+        HandleInstance { ir: self.ir, id: self.data().declared_by }
     }
 
-    pub fn init(&self) -> Option<Real> {
-        self.data().init
+    pub fn initial_value(&self) -> Option<IrReal> {
+        self.data().initial_value
     }
 
-    pub fn origin(&self) -> &'a Origin {
+    pub fn origin(&self) -> &'a IrOrigin {
         &self.data().origin
     }
 
     /// The instances this node is wired to through a port of their body, in pre-order. The
     /// instance that declares a signal binds it as a signal of its own body and is not listed.
-    pub fn instances(&self) -> Vec<Instance<'a>> {
+    pub fn instances(&self) -> Vec<HandleInstance<'a>> {
         let ir = self.ir;
         ir.instances()
             .filter(|inst| {
@@ -685,17 +685,17 @@ impl<'a> Node<'a> {
 
 /// A discrete net of the elaborated design.
 #[derive(Debug, Clone, Copy)]
-pub struct Net<'a> {
+pub struct HandleNet<'a> {
     ir: &'a Ir,
-    id: NetId,
+    id: IrNetId,
 }
 
-impl<'a> Net<'a> {
+impl<'a> HandleNet<'a> {
     fn data(&self) -> &'a NetData {
         &self.ir.nets[self.id.index()]
     }
 
-    pub fn id(&self) -> NetId {
+    pub fn id(&self) -> IrNetId {
         self.id
     }
 
@@ -704,30 +704,30 @@ impl<'a> Net<'a> {
     }
 
     /// The value type every carrier bound to it holds.
-    pub fn ty(&self) -> &'a ValueType {
-        &self.data().ty
+    pub fn value_type(&self) -> &'a ValueType {
+        &self.data().value_type
     }
 
-    pub fn declared_by(&self) -> Instance<'a> {
-        Instance { ir: self.ir, id: self.data().declared_by }
+    pub fn declared_by(&self) -> HandleInstance<'a> {
+        HandleInstance { ir: self.ir, id: self.data().declared_by }
     }
 
-    pub fn init(&self) -> Option<Constant> {
-        self.data().init
+    pub fn initial_value(&self) -> Option<TypeConstant> {
+        self.data().initial_value
     }
 
-    pub fn origin(&self) -> &'a Origin {
+    pub fn origin(&self) -> &'a IrOrigin {
         &self.data().origin
     }
 
     /// What the net is made of when it is a resolved net: its drives and its resolver (RN-03).
-    pub fn resolution(&self) -> Option<&'a Resolution> {
+    pub fn resolution(&self) -> Option<&'a IrResolution> {
         self.data().resolution.as_ref()
     }
 
     /// The instances this net is wired to through a port carrier of their body, in pre-order. The
     /// instance that declares it binds it as a signal of its own body and is not listed.
-    pub fn instances(&self) -> Vec<Instance<'a>> {
+    pub fn instances(&self) -> Vec<HandleInstance<'a>> {
         let ir = self.ir;
         ir.instances()
             .filter(|inst| {

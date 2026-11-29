@@ -8,7 +8,7 @@
 use super::FunctionLowering;
 use std::collections::BTreeMap;
 
-use piperine_ir::Constant;
+use piperine_ir::TypeConstant;
 
 use crate::elab::consts::Bindings;
 use crate::elab::elaborator::Elaboration;
@@ -119,8 +119,8 @@ impl FunctionLowering<'_, '_, '_> {
             ConstTerm::Expr(expr) => {
                 let bindings = self.enclosing_bindings();
                 match self.state.consts.value(expr, &bindings) {
-                    Ok(Constant::Int(value)) => Some(ConcreteValue::Const(value)),
-                    Ok(Constant::Bool(value)) => Some(ConcreteValue::Bool(value)),
+                    Ok(TypeConstant::Integer(value)) => Some(ConcreteValue::Const(value)),
+                    Ok(TypeConstant::Bool(value)) => Some(ConcreteValue::Bool(value)),
                     Ok(_) => {
                         self.refuse(file, span, StructureForm::ConstArgumentThatIsNotIntegerOr);
                         None
@@ -154,8 +154,8 @@ impl FunctionLowering<'_, '_, '_> {
         let mut bindings = Bindings::new();
         for (parameter, value) in self.state.consts.substitution().entries() {
             match value {
-                GenericValue::Const(ConstTerm::Value(number)) => bindings.bind(parameter, Constant::Int(*number)),
-                GenericValue::Const(ConstTerm::Bool(flag)) => bindings.bind(parameter, Constant::Bool(*flag)),
+                GenericValue::Const(ConstTerm::Value(number)) => bindings.bind(parameter, TypeConstant::Integer(*number)),
+                GenericValue::Const(ConstTerm::Bool(flag)) => bindings.bind(parameter, TypeConstant::Bool(*flag)),
                 _ => {}
             }
         }
@@ -188,8 +188,8 @@ impl FunctionLowering<'_, '_, '_> {
                 continue;
             }
             match argument {
-                ConcreteValue::Const(value) => bindings.bind(parameter.decl, Constant::Int(*value)),
-                ConcreteValue::Bool(flag) => bindings.bind(parameter.decl, Constant::Bool(*flag)),
+                ConcreteValue::Const(value) => bindings.bind(parameter.decl, TypeConstant::Integer(*value)),
+                ConcreteValue::Bool(flag) => bindings.bind(parameter.decl, TypeConstant::Bool(*flag)),
                 _ => {}
             }
         }
@@ -214,8 +214,8 @@ impl FunctionLowering<'_, '_, '_> {
         for obligation in self.state.types.obligations(instance.item).to_vec() {
             match obligation {
                 Obligation::Where { item, condition } => match self.state.consts.value(condition, bindings) {
-                    Ok(Constant::Bool(true)) => {}
-                    Ok(Constant::Bool(false)) => {
+                    Ok(TypeConstant::Bool(true)) => {}
+                    Ok(TypeConstant::Bool(false)) => {
                         let data = self.state.design.decl_data(item);
                         let span = self.state.design.expr_node(condition).span;
                         self.report(data.file, Diagnostic::new("E0127", format!("the `where` of `{name}` is false for these arguments (§3 rule 8)"), span, "a `where` that is false"));

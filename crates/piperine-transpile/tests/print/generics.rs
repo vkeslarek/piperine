@@ -12,10 +12,10 @@ use piperine_parity::mixed;
 use alone::Alone;
 use devices::{Devices, Ex};
 use digital::{Dx, ValueAliases};
-use piperine_ir::{Addend, Branch, BranchKind, BodyId, BodyNode, BodySpec, InstanceSpec, NodeRef, NodeRole, Operator, QuantityRole, Stmt, Terminal};
+use piperine_ir::{Addend, Branch, BranchKind, BodyId, BodyNode, BodySpec, InstanceSpec, NodeRef, NodeRole, Operator, QuantityRole, Statement, Terminal};
 use piperine_transpile::{Settings, Transpiler};
 use std::sync::Arc;
-use piperine_ir::{Derives, Expr, FieldsForm, FunctionSpec, GenericInstance, Ir, IrBuilder, Local, Origin, ReprForm, TypeData, TypeId, TypeKind, ValueType, VariantData};
+use piperine_ir::{Derives, Expression, TypeFieldsForm, BuildFunctionSpec, GenericInstance, Ir, IrBuilder, Local, IrOrigin, ReprForm, TypeData, IrTypeId, ModelTypeKind, ValueType, TypeVariantData};
 use piperine_transpile::print::{TypeItems, ExpressionPrinter};
 use probe::Probe;
 
@@ -25,24 +25,24 @@ const FILE: &str = "generics.msl";
 struct Instances;
 
 impl Instances {
-    fn origin(line: u32) -> Origin {
-        Origin { file: FILE.into(), line, col: 1 }
+    fn origin(line: u32) -> IrOrigin {
+        IrOrigin { file: FILE.into(), line, column: 1 }
     }
 
     /// `struct <name> { <fields> }`, the instance `item<arguments>` of a generic struct.
-    fn pair(b: &mut IrBuilder, item: &str, arguments: &[&str], fields: Vec<(String, ValueType)>) -> TypeId {
+    fn pair(b: &mut IrBuilder, item: &str, arguments: &[&str], fields: Vec<(String, ValueType)>) -> IrTypeId {
         let instance = GenericInstance { item: item.into(), arguments: arguments.iter().map(|a| a.to_string()).collect() };
         let derives = Derives { clone: true, copy: true, partial_eq: true, ..Derives::default() };
-        let kind = TypeKind::Struct { form: FieldsForm::Tuple, fields };
+        let kind = ModelTypeKind::Struct { form: TypeFieldsForm::Tuple, fields };
         b.type_data(TypeData { name: instance.type_name(), path: format!("m::{}", instance.type_name()), origin: Self::origin(1), kind, derives, instance: Some(instance), repr: Default::default() })
     }
 
     /// `fn <name>(x: <ty>) -> <ty> { x }`, the instance `swap::<argument>`.
     fn identity(b: &mut IrBuilder, argument: &str, ty: ValueType, line: u32) {
         let instance = GenericInstance { item: "swap".into(), arguments: vec![argument.into()] };
-        let param = Local { name: "x".into(), ty: ty.clone(), mutable: false };
+        let param = Local { name: "x".into(), value_type: ty.clone(), mutable: false };
         let body = Dx::new(b, FILE, line, 5).local(0, ty.clone());
-        let function = b.function(FunctionSpec { name: instance.name(), origin: Self::origin(line), params: vec![param.clone()], ret: ty, locals: vec![param], body });
+        let function = b.function(BuildFunctionSpec { name: instance.name(), origin: Self::origin(line), params: vec![param.clone()], return_type: ty, locals: vec![param], body });
         b.mark_instance(function, instance);
     }
 
@@ -98,13 +98,13 @@ impl OneHot {
     /// ```
     fn design() -> Ir {
         let mut b = IrBuilder::new();
-        let variants = (0..4).map(|n| VariantData { name: format!("S{n}"), discriminant: n, form: FieldsForm::Unit, fields: vec![] }).collect();
+        let variants = (0..4).map(|n| TypeVariantData { name: format!("S{n}"), discriminant: n, form: TypeFieldsForm::Unit, fields: vec![] }).collect();
         let derives = Derives { clone: true, copy: true, partial_eq: true, ..Derives::default() };
         let one_hot = b.type_data(TypeData {
             name: "OneHot".into(),
             path: "m::OneHot".into(),
             origin: Instances::origin(1),
-            kind: TypeKind::Enum { tag_levels: 2, variants },
+            kind: ModelTypeKind::Enum { tag_levels: 2, variants },
             derives,
             instance: None,
             repr: ReprForm::Derived,
@@ -114,27 +114,27 @@ impl OneHot {
         let tests: Vec<_> = (0..4)
             .map(|k| {
                 let x = Dx::new(&mut b, FILE, 3, 5).local(0, value.clone());
-                b.expr(Expr::IsVariant { expr: x, variant: k }, ValueType::Bool, Instances::origin(3))
+                b.expression(Expression::IsVariant { expression: x, variant: k }, ValueType::Bool, Instances::origin(3))
             })
             .collect();
-        let written = b.expr(Expr::Array(tests), levels.clone(), Instances::origin(3));
-        let x = Local { name: "x".into(), ty: value.clone(), mutable: false };
-        let encode = b.function(FunctionSpec { name: "onehot_encode".into(), origin: Instances::origin(3), params: vec![x.clone()], ret: levels.clone(), locals: vec![x], body: written });
+        let written = b.expression(Expression::Array(tests), levels.clone(), Instances::origin(3));
+        let x = Local { name: "x".into(), value_type: value.clone(), mutable: false };
+        let encode = b.function(BuildFunctionSpec { name: "onehot_encode".into(), origin: Instances::origin(3), params: vec![x.clone()], return_type: levels.clone(), locals: vec![x], body: written });
         let none = {
-            let (no, payload) = (Dx::new(&mut b, FILE, 7, 40).boolean(false), b.expr(Expr::VariantOf { ty: one_hot, variant: 0, fields: vec![] }, value.clone(), Instances::origin(7)));
-            b.expr(Expr::OptionPack { is: no, value: payload }, option.clone(), Instances::origin(7))
+            let (no, payload) = (Dx::new(&mut b, FILE, 7, 40).boolean(false), b.expression(Expression::VariantOf { value_type: one_hot, variant: 0, fields: vec![] }, value.clone(), Instances::origin(7)));
+            b.expression(Expression::OptionPack { is: no, value: payload }, option.clone(), Instances::origin(7))
         };
         let mut chain = none;
         for k in (0..4).rev() {
             let l = Dx::new(&mut b, FILE, 6, 5).local(0, levels.clone());
-            let index = Dx::new(&mut b, FILE, 6, 8).int(i128::from(k), ValueAliases::u(8));
-            let level = b.expr(Expr::Index { expr: l, index }, ValueType::Bool, Instances::origin(6));
-            let (yes, payload) = (Dx::new(&mut b, FILE, 6, 12).boolean(true), b.expr(Expr::VariantOf { ty: one_hot, variant: k, fields: vec![] }, value.clone(), Instances::origin(6)));
-            let some = b.expr(Expr::OptionPack { is: yes, value: payload }, option.clone(), Instances::origin(6));
+            let index = Dx::new(&mut b, FILE, 6, 8).integer(i128::from(k), ValueAliases::u(8));
+            let level = b.expression(Expression::Index { expression: l, index }, ValueType::Bool, Instances::origin(6));
+            let (yes, payload) = (Dx::new(&mut b, FILE, 6, 12).boolean(true), b.expression(Expression::VariantOf { value_type: one_hot, variant: k, fields: vec![] }, value.clone(), Instances::origin(6)));
+            let some = b.expression(Expression::OptionPack { is: yes, value: payload }, option.clone(), Instances::origin(6));
             chain = Dx::new(&mut b, FILE, 6, 20).if_(level, some, chain, option.clone());
         }
-        let l = Local { name: "l".into(), ty: levels.clone(), mutable: false };
-        let decode = b.function(FunctionSpec { name: "onehot_decode".into(), origin: Instances::origin(6), params: vec![l.clone()], ret: option, locals: vec![l], body: chain });
+        let l = Local { name: "l".into(), value_type: levels.clone(), mutable: false };
+        let decode = b.function(BuildFunctionSpec { name: "onehot_decode".into(), origin: Instances::origin(6), params: vec![l.clone()], return_type: option, locals: vec![l], body: chain });
         b.set_repr(one_hot, ReprForm::HandWritten { width: 4, encode, decode });
         Alone::finish(b)
     }
@@ -183,15 +183,15 @@ impl ModuleInstances {
     fn body(b: &mut IrBuilder, name: &str, item: &str, arguments: &[&str]) -> BodyId {
         let nature = Devices::electrical(b);
         let value = Ex::new(b, FILE, 2, 5).probe(Terminal::Node(0), Terminal::Ground);
-        let stmt = b.stmt(Stmt::Contribute { branch: 0, quantity: QuantityRole::Flow, addends: vec![Addend { operator: Operator::Direct, negated: false, value }] });
+        let stmt = b.statement(Statement::Contribute { branch: 0, quantity: QuantityRole::Flow, addends: vec![Addend { operator: Operator::Direct, negated: false, value }] });
         let body = b.body(BodySpec {
             name: name.into(),
             origin: Instances::origin(1),
             params: vec![],
-            nodes: vec![BodyNode { name: "p".into(), nature, role: NodeRole::Port, init: None, origin: Instances::origin(1) }],
+            nodes: vec![BodyNode { name: "p".into(), nature, role: NodeRole::Port, initial_value: None, origin: Instances::origin(1) }],
             branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Ground, kind: BranchKind::Flow }],
             limits: vec![],
-            stims: vec![],
+            stimuli: vec![],
             locals: vec![],
             analog: Some(vec![stmt]),
             children: vec![],
@@ -240,10 +240,10 @@ impl RunTemperature {
             b.carrier(body, digital::Buck::carrier(name, ValueType::F64, piperine_ir::CarrierRole::Out, None, file, 1, 20 + 10 * i as u32)).expect("a body this builder handed out");
         }
         let at = digital::Buck::origin(file, 2, 1);
-        let flag = b.expr(Expr::Env(piperine_ir::Env::TemperatureGiven), ValueType::Bool, at.clone());
-        let (one, zero) = (b.expr(Expr::Real(1.0.into()), ValueType::F64, at.clone()), b.expr(Expr::Real(0.0.into()), ValueType::F64, at.clone()));
-        let given = b.expr(Expr::If { cond: flag, then: one, otherwise: zero }, ValueType::F64, at.clone());
-        let kelvin = b.expr(Expr::Env(piperine_ir::Env::Temperature), ValueType::F64, at.clone());
+        let flag = b.expression(Expression::Environment(piperine_ir::ValueEnvironment::TemperatureGiven), ValueType::Bool, at.clone());
+        let (one, zero) = (b.expression(Expression::Real(1.0.into()), ValueType::F64, at.clone()), b.expression(Expression::Real(0.0.into()), ValueType::F64, at.clone()));
+        let given = b.expression(Expression::If { cond: flag, then: one, otherwise: zero }, ValueType::F64, at.clone());
+        let kelvin = b.expression(Expression::Environment(piperine_ir::ValueEnvironment::Temperature), ValueType::F64, at.clone());
         for (carrier, value) in [(0, given), (1, kelvin)] {
             b.drive(body, piperine_ir::Drive { carrier, value, after: None, origin: at.clone(), element: None, path: vec![] }).expect("a body this builder handed out");
         }

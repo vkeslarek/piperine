@@ -12,7 +12,7 @@
 use piperine_abi::caller::Handle;
 use piperine_abi::raw::{Cell, List, cell};
 use piperine_ir::{
-    Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Carrier, CarrierRole, Constant, IrBuilder, NodeRole, Operator, QuantityRole, Stmt, Terminal,
+    Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Carrier, CarrierRole, TypeConstant, IrBuilder, NodeRole, Operator, QuantityRole, Statement, Terminal,
     ValueType,
 };
 use piperine_plan::Modules;
@@ -33,14 +33,14 @@ impl GateBody {
     /// The `Gate` body above.
     fn gate(b: &mut IrBuilder) -> BodyId {
         let el = Buck::electrical(b);
-        let node = |name: &str, col: u32| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, init: None, origin: Buck::origin(F, 1, col) };
+        let node = |name: &str, col: u32| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: Buck::origin(F, 1, col) };
         let mut x = Dx::new(b, F, 2, 30);
         let volts = x.probe(Terminal::Node(0), Terminal::Node(1));
         let en = x.carrier(0, ValueType::Bool);
         let (a, other) = (x.param(0, ValueType::F64), x.param(1, ValueType::F64));
         let conductance = x.if_(en, a, other, ValueType::F64);
         let value = x.bin(BinaryOp::Mul, volts, conductance, ValueType::F64);
-        let stmt = b.stmt(Stmt::Contribute { branch: 0, quantity: QuantityRole::Flow, addends: vec![Addend { operator: Operator::Direct, negated: false, value }] });
+        let stmt = b.statement(Statement::Contribute { branch: 0, quantity: QuantityRole::Flow, addends: vec![Addend { operator: Operator::Direct, negated: false, value }] });
         let body = b.body(BodySpec {
             params: vec![Buck::param("a", F, 1, None, None), Buck::param("b", F, 1, None, None)],
             nodes: vec![node("p", 20), node("n", 34)],
@@ -48,7 +48,7 @@ impl GateBody {
             analog: Some(vec![stmt]),
             ..Buck::spec("Gate", F, 1)
         });
-        b.carrier(body, Carrier { name: "en".into(), ty: ValueType::Bool, role: CarrierRole::Signal, init: Some(Constant::Bool(false)), origin: Buck::origin(F, 1, 50), count: None }).expect("a body this builder handed out");
+        b.carrier(body, Carrier { name: "en".into(), value_type: ValueType::Bool, role: CarrierRole::Signal, initial_value: Some(TypeConstant::Bool(false)), origin: Buck::origin(F, 1, 50), count: None }).expect("a body this builder handed out");
         body
     }
 

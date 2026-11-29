@@ -39,7 +39,7 @@ impl Held {
         let value = self.value_at(time);
         match &self.ty {
             ValueType::Bool => Cell::Bool(value != 0.0),
-            ValueType::UInt(_) | ValueType::Int(_) => Cell::Int(value as i128),
+            ValueType::UnsignedInteger(_) | ValueType::Integer(_) => Cell::Int(value as i128),
             _ => Cell::Real(value),
         }
     }
@@ -50,7 +50,7 @@ impl Held {
         let value = self.value_at(time);
         match &self.ty {
             ValueType::Bool => vec![u8::from(value != 0.0)],
-            ValueType::UInt(n) | ValueType::Int(n) => {
+            ValueType::UnsignedInteger(n) | ValueType::Integer(n) => {
                 let width = (*n as usize).div_ceil(8).next_power_of_two();
                 (value as i64).to_le_bytes()[..width].to_vec()
             }
@@ -74,7 +74,7 @@ mod tests {
     #[test]
     fn the_bytes_read_back_as_the_cell_of_the_type() {
         // the op and dc tables read a param by the bytes of its net: the encoding is decode_param's inverse
-        for (ty, value, cell) in [(ValueType::F64, 2.5, Cell::Real(2.5)), (ValueType::Bool, 1.0, Cell::Bool(true)), (ValueType::UInt(8), 7.0, Cell::Int(7))] {
+        for (ty, value, cell) in [(ValueType::F64, 2.5, Cell::Real(2.5)), (ValueType::Bool, 1.0, Cell::Bool(true)), (ValueType::UnsignedInteger(8), 7.0, Cell::Int(7))] {
             let held = Held::new("Top.p".into(), ty.clone(), value, Vec::new());
             assert_eq!(Cell::decode_param(&ty, &held.bytes_at(0.0)).expect("decodes"), cell);
         }

@@ -121,6 +121,7 @@ ExprData	ExpressionData	type	piperine-ir	crates/piperine-ir/src/model/value.rs		
 Extrapolation	ValueExtrapolation	type	piperine-ir	crates/piperine-ir/src/model/value.rs		T126
 Method	ValueMethod	type	piperine-ir	crates/piperine-ir/src/model/value.rs		T126
 Stmt	Statement	type	piperine-ir	crates/piperine-ir/src/model/value.rs		T126
+Statement	ShapeStatement	type	piperine-abi	crates/piperine-abi/src/raw/shape.rs		T126
 Ge	GreaterEqual	variant	piperine-ir	crates/piperine-ir/src/model/value.rs	BinaryOp	T126
 Gt	GreaterThan	variant	piperine-ir	crates/piperine-ir/src/model/value.rs	BinaryOp	T126
 Le	LessEqual	variant	piperine-ir	crates/piperine-ir/src/model/value.rs	BinaryOp	T126
@@ -1411,27 +1412,27 @@ Lab	Laboratory	type	piperine-interp	crates/piperine-interp/tests/interpreter/sti
 the_terms_function_reads_the_stim_value	the_terms_function_reads_the_stimulus_value	function	piperine-interp	crates/piperine-interp/tests/interpreter/terms.rs		T136
 Lab	Laboratory	type	piperine-interp	crates/piperine-interp/tests/interpreter/terms.rs		T136
 b	builder	field	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/devices.rs	Ex	T136
-col	column	field	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/devices.rs	Ex	T136
-isource	current_source	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/devices.rs	Devices	T136
-vsource	voltage_source	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/devices.rs	Devices	T136
-env	environment	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/devices.rs	Ex	T136
-env_flag	environment_flag	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/devices.rs	Ex	T136
-stim	stimulus	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/devices.rs	Ex	T136
+col	column	field	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/devices.rs	Ex	T126
+isource	current_source	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/devices.rs	Devices	T126
+vsource	voltage_source	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/devices.rs	Devices	T126
+env	environment	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/devices.rs	Ex	T126
+env_flag	environment_flag	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/devices.rs	Ex	T126
+stim	stimulus	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/devices.rs	Ex	T126
 Ex	ExpressionBuilder	type	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/devices.rs		T136
 b	builder	field	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/digital.rs	Dx	T136
-col	column	field	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/digital.rs	Dx	T136
-setpoint_reg	setpoint_register	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/digital.rs	Buck	T136
-int	integer	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/digital.rs	Dx	T136
-stmt	statement	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/digital.rs	Dx	T136
-un	unary	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/digital.rs	Dx	T136
+col	column	field	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/digital.rs	Dx	T126
+setpoint_reg	setpoint_register	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/digital.rs	Buck	T126
+int	integer	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/digital.rs	Dx	T126
+stmt	statement	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/digital.rs	Dx	T126
+un	unary	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/digital.rs	Dx	T126
 i	signed	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/digital.rs	ValueAliases	T136
 u	unsigned	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/digital.rs	ValueAliases	T136
 Dx	DigitalExpressionBuilder	type	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/digital.rs		T136
 b	builder	field	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/mixed.rs	TopDesign	T136
-ex	expression_builder	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/operators.rs	Operators	T136
-stims	stimuli	field	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/structure.rs	SwitchingWrites	T136
-contribute_expr	contribute_expression	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/structure.rs	Switching	T136
-ex	expression_builder	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/structure.rs	Switching	T136
+ex	expression_builder	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/operators.rs	Operators	T126
+stims	stimuli	field	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/structure.rs	SwitchingWrites	T126
+contribute_expr	contribute_expression	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/structure.rs	Switching	T126
+ex	expression_builder	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/structure.rs	Switching	T126
 im	imaginary	field	piperine-parity	crates/piperine-parity/src/golden.rs	Complex	T136
 re	real	field	piperine-parity	crates/piperine-parity/src/golden.rs	Complex	T136
 a_missing_binary_fails_naming_the_opt_out	a_missing_binary_fails_naming_the_exclusion	function	piperine-parity	crates/piperine-parity/src/ngspice.rs	tests	T136
@@ -1650,7 +1651,7 @@ config	configuration	module	piperine-analog-solver	crates/piperine-analog-solver
 iv	initial_value	module	piperine-analog-solver	crates/piperine-analog-solver/src/math.rs		T137
 num	number	module	piperine-analog-solver	crates/piperine-analog-solver/src/math.rs		T137
 mixed	mixed_design	module	piperine-device-fixtures	crates/piperine-device-fixtures/src/lib.rs		T137
-deps	dependencies	module	piperine-ir	crates/piperine-ir/src/lib.rs		T137
+deps	dependencies	module	piperine-ir	crates/piperine-ir/src/lib.rs		T126
 handle	reading	module	piperine-ir	crates/piperine-ir/src/lib.rs		T137
 written	written_locals	module	piperine-ir	crates/piperine-ir/src/lib.rs		T137
 alone	single_body	module	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/lib.rs		T137

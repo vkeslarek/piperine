@@ -7,23 +7,23 @@
 
 use std::sync::Arc;
 
-use piperine_ir::{BinaryOp, BodyId, BodySpec, Child, ChildValue, Constant, Expr, InstanceSpec, Ir, IrBuilder, Origin, Param, Real, ValueType};
+use piperine_ir::{BinaryOp, BodyId, BodySpec, Child, ChildValue, TypeConstant, Expression, InstanceSpec, Ir, IrBuilder, IrOrigin, BodyParam, IrReal, ValueType};
 use piperine_transpile::{Settings, Transpiler};
 
 /// The chain of instances whose placements derive their params.
 pub struct ChainDesign;
 
 impl ChainDesign {
-    fn origin() -> Origin {
-        Origin { file: "derive.msl".into(), line: 1, col: 1 }
+    fn origin() -> IrOrigin {
+        IrOrigin { file: "derive.msl".into(), line: 1, column: 1 }
     }
 
-    fn param(name: &str) -> Param {
-        Param { name: name.into(), ty: ValueType::F64, default: Some(Constant::Real(Real::new(1.0))), check: None, structural: false, origin: ChainDesign::origin() }
+    fn param(name: &str) -> BodyParam {
+        BodyParam { name: name.into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1.0))), check: None, structural: false, origin: ChainDesign::origin() }
     }
 
-    fn body(b: &mut IrBuilder, name: &str, params: Vec<Param>, children: Vec<Child>) -> BodyId {
-        b.body(BodySpec { name: name.into(), origin: ChainDesign::origin(), params, nodes: vec![], branches: vec![], limits: vec![], stims: vec![], locals: vec![], analog: None, children })
+    fn body(b: &mut IrBuilder, name: &str, params: Vec<BodyParam>, children: Vec<Child>) -> BodyId {
+        b.body(BodySpec { name: name.into(), origin: ChainDesign::origin(), params, nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children })
     }
 
     fn placed(name: &str, body: BodyId) -> Child {
@@ -31,16 +31,16 @@ impl ChainDesign {
     }
 
     fn instance(b: &mut IrBuilder, path: &str, name: &str, body: BodyId, parent: Option<piperine_ir::InstanceId>, params: Vec<f64>) -> piperine_ir::InstanceId {
-        let params = params.into_iter().map(|v| Constant::Real(Real::new(v))).collect();
+        let params = params.into_iter().map(|v| TypeConstant::Real(IrReal::new(v))).collect();
         b.instance(InstanceSpec { path: path.into(), name: name.into(), body, parent, nodes: vec![], params, origin: ChainDesign::origin() })
     }
 
     /// `scale * param(0)` as a child value of `owner`'s placement `child`, for its param `index`.
     fn scaled(b: &mut IrBuilder, owner: BodyId, child: u32, index: u32, scale: f64) {
-        let k = b.expr(Expr::Real(Real::new(scale)), ValueType::F64, ChainDesign::origin());
-        let p = b.expr(Expr::Param(0), ValueType::F64, ChainDesign::origin());
-        let product = b.expr(Expr::Binary { op: BinaryOp::Mul, lhs: p, rhs: k }, ValueType::F64, ChainDesign::origin());
-        b.child_param(owner, child, index, ChildValue::Expr(product)).expect("a body this builder handed out");
+        let k = b.expression(Expression::Real(IrReal::new(scale)), ValueType::F64, ChainDesign::origin());
+        let p = b.expression(Expression::Param(0), ValueType::F64, ChainDesign::origin());
+        let product = b.expression(Expression::Binary { op: BinaryOp::Mul, lhs: p, rhs: k }, ValueType::F64, ChainDesign::origin());
+        b.child_param(owner, child, index, ChildValue::Expression(product)).expect("a body this builder handed out");
     }
 
     /// The chain design, or the same bodies with no derived placement.

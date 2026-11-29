@@ -7,7 +7,7 @@
 //! iterations is a panic, not a hang (Q5 (b), §1 rule 11). The methods are
 //! `ExpressionPrinter`'s: `print/expression.rs` only dispatches to them.
 
-use piperine_ir::{Expr, ExprId, FunctionId, StmtId, ValueType};
+use piperine_ir::{Expression, ExpressionId, FunctionId, StatementId, ValueType};
 
 use crate::Error;
 use crate::print::expression::{ExpressionPrinter, Piece, Prec};
@@ -15,23 +15,23 @@ use crate::print::Text;
 
 impl<'a> ExpressionPrinter<'a> {
     /// A loop, `loop`, `while` or `for`: plain Rust counted by an `rt::Trips`.
-    pub(super) fn loop_expr(&self, e: ExprId) -> Result<Piece, Error> {
-        match self.ir.expr(e) {
-            Expr::Loop { body } => self.counted_loop(e, "loop", body),
-            Expr::While { cond, body } => self.counted_while(e, *cond, body),
-            Expr::ForRange { local, low, high, inclusive, reverse, body } => self.counted_for(e, *local, *low, *high, *inclusive, *reverse, body),
+    pub(super) fn loop_expr(&self, e: ExpressionId) -> Result<Piece, Error> {
+        match self.ir.expression(e) {
+            Expression::Loop { body } => self.counted_loop(e, "loop", body),
+            Expression::While { cond, body } => self.counted_while(e, *cond, body),
+            Expression::ForRange { local, low, high, inclusive, reverse, body } => self.counted_for(e, *local, *low, *high, *inclusive, *reverse, body),
             _ => Err(self.unsupported(e, "a form that is not a loop")),
         }
     }
 
     /// `loop { .. }` counted by an `rt::Trips`.
-    fn counted_loop(&self, e: ExprId, word: &str, body: &[StmtId]) -> Result<Piece, Error> {
+    fn counted_loop(&self, e: ExpressionId, word: &str, body: &[StatementId]) -> Result<Piece, Error> {
         let lines = self.loop_body(body)?;
         Ok(self.counted(e, word, &format!("loop {}", Self::braced(&format!("trips_.tick();{}", Self::after(&lines))))))
     }
 
     /// `while cond { .. }` counted by an `rt::Trips`.
-    fn counted_while(&self, e: ExprId, cond: ExprId, body: &[StmtId]) -> Result<Piece, Error> {
+    fn counted_while(&self, e: ExpressionId, cond: ExpressionId, body: &[StatementId]) -> Result<Piece, Error> {
         let lines = self.loop_body(body)?;
         let condition = self.piece(cond)?.at(Prec::Or);
         Ok(self.counted(e, "while", &format!("while {condition} {}", Self::braced(&format!("trips_.tick();{}", Self::after(&lines))))))
@@ -40,13 +40,13 @@ impl<'a> ExpressionPrinter<'a> {
     /// `for local in low..high { .. }` counted by an `rt::Trips`. A range over the `rt` integers
     /// is not iterable, so Rust counts the raw values and the body binds the loop's local from
     /// each (`.rev()` walks the range from the top down).
-    fn counted_for(&self, e: ExprId, local: u32, low: ExprId, high: ExprId, inclusive: bool, reverse: bool, body: &[StmtId]) -> Result<Piece, Error> {
-        let (low_ty, high_ty) = (self.ir.expr_type(low), self.ir.expr_type(high));
+    fn counted_for(&self, e: ExpressionId, local: u32, low: ExpressionId, high: ExpressionId, inclusive: bool, reverse: bool, body: &[StatementId]) -> Result<Piece, Error> {
+        let (low_ty, high_ty) = (self.ir.expression_type(low), self.ir.expression_type(high));
         let Some(name) = self.local(local) else {
             return Err(self.unsupported(e, "a loop variable out of range"));
         };
         let path = match (low_ty, high_ty) {
-            (ValueType::UInt(_) | ValueType::Int(_), _) if low_ty == high_ty => self.integer_path(low_ty, e)?,
+            (ValueType::UnsignedInteger(_) | ValueType::Integer(_), _) if low_ty == high_ty => self.integer_path(low_ty, e)?,
             _ => return Err(self.unsupported(e, "a `for` range whose bounds are not one known integer type")),
         };
         let raw = crate::print::Text::generated("index");
@@ -61,15 +61,15 @@ impl<'a> ExpressionPrinter<'a> {
 
     /// `text`, a loop, as a block that makes its `rt::Trips` first: `form` and the loop's origin
     /// name the loop when it runs past the bound.
-    fn counted(&self, e: ExprId, form: &str, text: &str) -> Piece {
-        let origin = self.ir.expr_origin(e);
-        let named = format!("{form} @ {}:{}:{}", origin.file, origin.line, origin.col);
+    fn counted(&self, e: ExpressionId, form: &str, text: &str) -> Piece {
+        let origin = self.ir.expression_origin(e);
+        let named = format!("{form} @ {}:{}:{}", origin.file, origin.line, origin.column);
         let inside = format!("let mut trips_ = rt::Trips::new({named:?});\n{text}");
         Piece::new(Self::braced(&inside), Prec::Low)
     }
 
     /// The lines of `body`, counted as inside a loop while they print.
-    fn loop_body(&self, body: &[StmtId]) -> Result<String, Error> {
+    fn loop_body(&self, body: &[StatementId]) -> Result<String, Error> {
         self.loops.set(self.loops.get() + 1);
         let lines = self.block_lines(body, None);
         self.loops.set(self.loops.get() - 1);
@@ -82,7 +82,7 @@ impl<'a> ExpressionPrinter<'a> {
     }
 
     /// `break` or `break value` out of the innermost loop.
-    pub(super) fn leave_loop(&self, e: ExprId, value: Option<ExprId>) -> Result<Piece, Error> {
+    pub(super) fn leave_loop(&self, e: ExpressionId, value: Option<ExpressionId>) -> Result<Piece, Error> {
         if self.loops.get() == 0 {
             return Err(self.unsupported(e, "`break` outside a loop"));
         }
@@ -94,7 +94,7 @@ impl<'a> ExpressionPrinter<'a> {
     }
 
     /// `continue` in the innermost loop.
-    pub(super) fn continue_loop(&self, e: ExprId) -> Result<Piece, Error> {
+    pub(super) fn continue_loop(&self, e: ExpressionId) -> Result<Piece, Error> {
         if self.loops.get() == 0 {
             return Err(self.unsupported(e, "`continue` outside a loop"));
         }
@@ -102,7 +102,7 @@ impl<'a> ExpressionPrinter<'a> {
     }
 
     /// `return` or `return value` from the function.
-    pub(super) fn return_from_function(&self, e: ExprId, value: Option<ExprId>) -> Result<Piece, Error> {
+    pub(super) fn return_from_function(&self, e: ExpressionId, value: Option<ExpressionId>) -> Result<Piece, Error> {
         if self.returns.is_none() {
             return Err(self.unsupported(e, "`return` outside a function"));
         }
@@ -136,7 +136,7 @@ impl<'a> ExpressionPrinter<'a> {
     /// The closure `e` as a function value: `std::rc::Rc::new(move |..| ..)`. A `move` closure
     /// takes each local it reads, so each function value it captures from outside is cloned
     /// first (`{ let f = f.clone(); std::rc::Rc::new(move |..| f(..)) }`) and stays usable after.
-    pub(super) fn closure_value(&self, e: ExprId) -> Result<Piece, Error> {
+    pub(super) fn closure_value(&self, e: ExpressionId) -> Result<Piece, Error> {
         let value = format!("std::rc::Rc::new({})", self.closure(e)?);
         let mut lines = Vec::new();
         for local in self.captured_function_values(e) {
@@ -155,24 +155,24 @@ impl<'a> ExpressionPrinter<'a> {
     /// The function-valued locals closure `e` reads that are bound outside it, in index order:
     /// every `Local` read in its body but its own params, the params of the closures inside it
     /// and the `let` and `for` locals of the blocks and loops inside it.
-    fn captured_function_values(&self, e: ExprId) -> Vec<u32> {
+    fn captured_function_values(&self, e: ExpressionId) -> Vec<u32> {
         let mut bound = std::collections::BTreeSet::new();
         let mut read = std::collections::BTreeSet::new();
         let mut exprs = vec![e];
         while let Some(id) = exprs.pop() {
-            let kind = self.ir.expr(id);
+            let kind = self.ir.expression(id);
             match kind {
-                Expr::Closure { params, .. } => bound.extend(params.iter().copied()),
-                Expr::ForRange { local, .. } => {
+                Expression::Closure { params, .. } => bound.extend(params.iter().copied()),
+                Expression::ForRange { local, .. } => {
                     bound.insert(*local);
                 }
-                Expr::Local(i) if matches!(self.ir.expr_type(id), ValueType::Fn(..)) => {
+                Expression::Local(i) if matches!(self.ir.expression_type(id), ValueType::Fn(..)) => {
                     read.insert(*i);
                 }
                 _ => {}
             }
             for s in kind.statements() {
-                if let piperine_ir::Stmt::Let { local, .. } = self.ir.stmt(*s) {
+                if let piperine_ir::Statement::Let { local, .. } = self.ir.statement(*s) {
                     bound.insert(*local);
                 }
             }
@@ -193,8 +193,8 @@ impl<'a> ExpressionPrinter<'a> {
         while let Some(f) = pending.pop() {
             let mut exprs = vec![ir.function(f).body()];
             while let Some(e) = exprs.pop() {
-                let target = match ir.expr(e) {
-                    Expr::Call { function, .. } | Expr::FunctionRef(function) => Some(*function),
+                let target = match ir.expression(e) {
+                    Expression::Call { function, .. } | Expression::FunctionRef(function) => Some(*function),
                     _ => None,
                 };
                 if let Some(g) = target {
@@ -205,7 +205,7 @@ impl<'a> ExpressionPrinter<'a> {
                         pending.push(g);
                     }
                 }
-                Self::children(ir, ir.expr(e), &mut exprs);
+                Self::children(ir, ir.expression(e), &mut exprs);
             }
         }
         false
@@ -242,13 +242,13 @@ impl<'a> ExpressionPrinter<'a> {
 
     /// `callee(args)` where `callee` is a value of function type: a local is called by its name,
     /// through the `Rc` it holds, not cloned.
-    pub(super) fn call_value(&self, e: ExprId, callee: ExprId, args: &[ExprId]) -> Result<Piece, Error> {
-        if !matches!(self.ir.expr_type(callee), ValueType::Fn(..)) {
+    pub(super) fn call_value(&self, e: ExpressionId, callee: ExpressionId, args: &[ExpressionId]) -> Result<Piece, Error> {
+        if !matches!(self.ir.expression_type(callee), ValueType::Fn(..)) {
             return Err(self.unsupported(e, "a call through a value that is not a function"));
         }
         let printed = args.iter().map(|a| self.expr(*a)).collect::<Result<Vec<_>, Error>>()?;
-        let called = match self.ir.expr(callee) {
-            Expr::Local(i) => match self.local(*i) {
+        let called = match self.ir.expression(callee) {
+            Expression::Local(i) => match self.local(*i) {
                 Some(name) => name.to_string(),
                 None => return Err(self.unsupported(callee, "a local out of range")),
             },

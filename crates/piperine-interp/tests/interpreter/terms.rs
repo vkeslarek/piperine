@@ -12,8 +12,8 @@
 //! `bool` or comparing an unread real runs no arm and the declared writes are exact (C45).
 
 use piperine_ir::{
-    Addend, BinaryOp, BodyNode, BodySpec, Branch, BranchKind, Constant, Expr, InstanceSpec, IrBuilder, Local, NodeRef, NodeRole,
-    Operator, Origin, Param, QuantityRole, Real, Stmt, Terminal, ValueType,
+    Addend, BinaryOp, BodyNode, BodySpec, Branch, BranchKind, TypeConstant, Expression, InstanceSpec, IrBuilder, Local, NodeRef, NodeRole,
+    Operator, IrOrigin, BodyParam, QuantityRole, IrReal, Statement, Terminal, ValueType,
 };
 
 use piperine_ir_fixtures::devices;
@@ -54,7 +54,7 @@ impl Lab {
         let v2 = e.probe(Terminal::Node(0), Terminal::Node(1));
         let five = e.real(5.0);
         let charge = e.binary(BinaryOp::Mul, five, v2);
-        let first = b.stmt(Stmt::Contribute {
+        let first = b.statement(Statement::Contribute {
             branch: 0,
             quantity: QuantityRole::Flow,
             addends: vec![
@@ -62,13 +62,13 @@ impl Lab {
                 Addend { operator: Operator::Direct, negated: true, value: one },
             ],
         });
-        let second = b.stmt(Stmt::Contribute {
+        let second = b.statement(Statement::Contribute {
             branch: 0,
             quantity: QuantityRole::Flow,
             addends: vec![Addend { operator: Operator::Ddt, negated: true, value: charge }],
         });
-        let at = |line: u32| Origin { file: "signs.msl".into(), line, col: 1 };
-        let port = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, init: None, origin: at(1) };
+        let at = |line: u32| IrOrigin { file: "signs.msl".into(), line, column: 1 };
+        let port = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: at(1) };
         let body = b.body(BodySpec {
             name: "Signs".into(),
             origin: at(1),
@@ -76,7 +76,7 @@ impl Lab {
             nodes: vec![port("p"), port("n")],
             branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Node(1), kind: BranchKind::Flow }],
             limits: vec![],
-            stims: vec![],
+            stimuli: vec![],
             locals: vec![],
             analog: Some(vec![first, second]),
             children: vec![],
@@ -99,10 +99,10 @@ impl Lab {
         let vp = e.probe(Terminal::Node(0), Terminal::Ground);
         let curved = e.math(piperine_ir::MathFn::Exp, vp);
         let direct = |value| Addend { operator: Operator::Direct, negated: false, value };
-        let first = b.stmt(Stmt::Contribute { branch: 0, quantity: QuantityRole::Flow, addends: vec![direct(linear)] });
-        let second = b.stmt(Stmt::Contribute { branch: 1, quantity: QuantityRole::Flow, addends: vec![direct(curved)] });
-        let at = Origin { file: "mixed.msl".into(), line: 1, col: 1 };
-        let port = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, init: None, origin: at.clone() };
+        let first = b.statement(Statement::Contribute { branch: 0, quantity: QuantityRole::Flow, addends: vec![direct(linear)] });
+        let second = b.statement(Statement::Contribute { branch: 1, quantity: QuantityRole::Flow, addends: vec![direct(curved)] });
+        let at = IrOrigin { file: "mixed.msl".into(), line: 1, column: 1 };
+        let port = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: at.clone() };
         let flow = |plus, minus| Branch { plus, minus, kind: BranchKind::Flow };
         let body = b.body(BodySpec {
             name: "Mixed".into(),
@@ -111,7 +111,7 @@ impl Lab {
             nodes: vec![port("p"), port("n")],
             branches: vec![flow(Terminal::Node(0), Terminal::Node(1)), flow(Terminal::Node(0), Terminal::Ground)],
             limits: vec![],
-            stims: vec![],
+            stimuli: vec![],
             locals: vec![],
             analog: Some(vec![first, second]),
             children: vec![],
@@ -126,32 +126,32 @@ impl Lab {
     fn flag() -> Models {
         let mut b = IrBuilder::new();
         let el = Devices::electrical(&mut b);
-        let flag = b.expr(Expr::Param(0), ValueType::Bool, Origin { file: "flag.msl".into(), line: 2, col: 13 });
+        let flag = b.expression(Expression::Param(0), ValueType::Bool, IrOrigin { file: "flag.msl".into(), line: 2, column: 13 });
         let mut e = Ex::new(&mut b, "flag.msl", 2, 5);
         let (one, two) = (e.real(1.0), e.real(2.0));
         let pick = e.if_f64(flag, one, two);
         let k = e.param(1);
         let threshold = e.real(1.0);
-        let above = e.binary(BinaryOp::Gt, k, threshold);
+        let above = e.binary(BinaryOp::GreaterThan, k, threshold);
         let (one, two) = (e.real(1.0), e.real(2.0));
         let pick_k = e.if_f64(above, one, two);
         let v = e.probe(Terminal::Node(0), Terminal::Node(1));
-        let let_g = b.stmt(Stmt::Let { local: 0, init: pick });
-        let let_h = b.stmt(Stmt::Let { local: 1, init: pick_k });
+        let let_g = b.statement(Statement::Let { local: 0, initial_value: pick });
+        let let_h = b.statement(Statement::Let { local: 1, initial_value: pick_k });
         let direct = Addend { operator: Operator::Direct, negated: false, value: v };
-        let contribute = b.stmt(Stmt::Contribute { branch: 0, quantity: QuantityRole::Flow, addends: vec![direct] });
-        let at = Origin { file: "flag.msl".into(), line: 1, col: 1 };
-        let port = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, init: None, origin: at.clone() };
-        let param = |name: &str, ty, default| Param { name: name.into(), ty, default: Some(default), check: None, structural: false, origin: at.clone() };
-        let local = |name: &str| Local { name: name.into(), ty: ValueType::F64, mutable: false };
+        let contribute = b.statement(Statement::Contribute { branch: 0, quantity: QuantityRole::Flow, addends: vec![direct] });
+        let at = IrOrigin { file: "flag.msl".into(), line: 1, column: 1 };
+        let port = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: at.clone() };
+        let param = |name: &str, ty, default| BodyParam { name: name.into(), value_type: ty, default: Some(default), check: None, structural: false, origin: at.clone() };
+        let local = |name: &str| Local { name: name.into(), value_type: ValueType::F64, mutable: false };
         let body = b.body(BodySpec {
             name: "Flag".into(),
             origin: at.clone(),
-            params: vec![param("flag", ValueType::Bool, Constant::Bool(true)), param("k", ValueType::F64, Constant::Real(Real::new(2.0)))],
+            params: vec![param("flag", ValueType::Bool, TypeConstant::Bool(true)), param("k", ValueType::F64, TypeConstant::Real(IrReal::new(2.0)))],
             nodes: vec![port("p"), port("n")],
             branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Node(1), kind: BranchKind::Flow }],
             limits: vec![],
-            stims: vec![],
+            stimuli: vec![],
             locals: vec![local("g"), local("h")],
             analog: Some(vec![let_g, let_h, contribute]),
             children: vec![],
@@ -162,7 +162,7 @@ impl Lab {
             body,
             parent: None,
             nodes: vec![NodeRef::Ground, NodeRef::Ground],
-            params: vec![Constant::Bool(true), Constant::Real(Real::new(2.0))],
+            params: vec![TypeConstant::Bool(true), TypeConstant::Real(IrReal::new(2.0))],
             origin: at,
         });
         let ir = b.finish(top);

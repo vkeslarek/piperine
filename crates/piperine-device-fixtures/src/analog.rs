@@ -8,7 +8,7 @@ use piperine_abi::device::{Device, Eval, Fault, Flow, React, Values};
 use piperine_abi::layout::{F64};
 use piperine_abi::raw::{
     Cell, Created, DEFAULT, Eval as RawEval, GROUND, Instance, List, Module, Note, Partial, React as RawReact, Shape,
-    Field, Layout, Statement, Str, Value, ambient, cell, fn_flag, global, input, op, part, role, status, watch,
+    Field, Layout, ShapeStatement, Str, Value, ambient, cell, fn_flag, global, input, op, part, role, status, watch,
 };
 use piperine_abi::shape::{FunctionSpec, InputSpec, PinSpec, ReactionSpec, ShapeBuf, ShapeRef, TermSpec, WatchSpec};
 
@@ -1168,7 +1168,7 @@ impl SampleHold {
             name: "sample",
             on: vec![clk],
             reads: vec![ShapeParts::pin(inp_)],
-            writes: vec![Statement { pin: out, offset: 0, len: 8, flags: 0, min_after: 0.0 }],
+            writes: vec![ShapeStatement { pin: out, offset: 0, len: 8, flags: 0, min_after: 0.0 }],
             ..ReactionSpec::default()
         });
         s.freeze()

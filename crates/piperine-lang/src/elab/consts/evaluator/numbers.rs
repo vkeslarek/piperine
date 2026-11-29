@@ -14,7 +14,7 @@ use super::{Bindings, CompositeKind, Width};
 use crate::types::Nominal;
 use std::cmp::Ordering;
 
-use piperine_ir::{Constant, Real, WideData, WideId};
+use piperine_ir::{TypeConstant, IrReal, WideData, WideId};
 use piperine_numbers::convert::NumberConversion;
 use piperine_numbers::decimal::DecimalText;
 use piperine_numbers::format::BinaryFormat;
@@ -39,7 +39,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// The wide constant of the value `value`: a handle into the arena (a repeated value reuses its handle).
-    pub(in crate::elab) fn wide_constant(&mut self, value: &DynamicInteger) -> Constant {
+    pub(in crate::elab) fn wide_constant(&mut self, value: &DynamicInteger) -> TypeConstant {
         let data = WideData { limbs: value.canonical_limbs() };
         let at = match self.wides.iter().position(|held| *held == data) {
             Some(at) => at,
@@ -48,41 +48,41 @@ impl ConstEval<'_, '_> {
                 self.wides.len() - 1
             }
         };
-        Constant::Wide(WideId(at as u32))
+        TypeConstant::Wide(WideId(at as u32))
     }
 
     /// The integer `constant` is, read at the type `ty`.
-    fn integer_of(&self, ty: &Ty, constant: Constant) -> Option<DynamicInteger> {
+    fn integer_of(&self, ty: &Ty, constant: TypeConstant) -> Option<DynamicInteger> {
         let (width, signed) = ty.integer_shape()?;
         match constant {
-            Constant::Int(value) => Some(DynamicInteger::from_i128(width, signed, value)),
-            Constant::Wide(id) => self.wides.get(id.index()).map(|data| DynamicInteger::from_pattern(width, signed, &data.limbs)),
+            TypeConstant::Integer(value) => Some(DynamicInteger::from_i128(width, signed, value)),
+            TypeConstant::Wide(id) => self.wides.get(id.index()).map(|data| DynamicInteger::from_pattern(width, signed, &data.limbs)),
             _ => None,
         }
     }
 
     /// The constant of an integer of type `ty`: a handle when wider than 64 bits.
-    fn integer_constant(&mut self, value: &DynamicInteger) -> Constant {
+    fn integer_constant(&mut self, value: &DynamicInteger) -> TypeConstant {
         match value.to_i128() {
-            Some(small) if value.width() <= 64 => Constant::Int(small),
+            Some(small) if value.width() <= 64 => TypeConstant::Integer(small),
             _ => self.wide_constant(value),
         }
     }
 
     /// The bit pattern of the float `constant` of format `ty`.
-    fn float_pattern(constant: Constant) -> Option<u128> {
+    fn float_pattern(constant: TypeConstant) -> Option<u128> {
         match constant {
-            Constant::FloatBits(bits) => Some(bits),
-            Constant::Real(real) => Some(u128::from(real.get().to_bits())),
+            TypeConstant::FloatBits(bits) => Some(bits),
+            TypeConstant::Real(real) => Some(u128::from(real.get().to_bits())),
             _ => None,
         }
     }
 
     /// The constant of the float of `ty` with bit pattern `pattern`.
-    fn float_constant(ty: &Ty, pattern: u128) -> Constant {
+    fn float_constant(ty: &Ty, pattern: u128) -> TypeConstant {
         match ty {
-            Ty::F64 => Constant::Real(Real::new(f64::from_bits(pattern as u64))),
-            _ => Constant::FloatBits(pattern),
+            Ty::F64 => TypeConstant::Real(IrReal::new(f64::from_bits(pattern as u64))),
+            _ => TypeConstant::FloatBits(pattern),
         }
     }
 
@@ -92,7 +92,7 @@ impl ConstEval<'_, '_> {
 
     /// A literal of a number width: a float read in its own format from its text (A.8 rule 8,
     /// never through `f64`), an integer wider than 64 bits.
-    pub(super) fn number_literal(&mut self, expr: ExprId, kind: &LitKind) -> Option<Result<Constant, ConstFault>> {
+    pub(super) fn number_literal(&mut self, expr: ExprId, kind: &LitKind) -> Option<Result<TypeConstant, ConstFault>> {
         let ty = self.typed(expr)?;
         if let Some(format) = FloatText::format(&ty).filter(|_| ty.is_other_float()) {
             return Some(self.float_literal(expr, kind, format));
@@ -106,7 +106,7 @@ impl ConstEval<'_, '_> {
 
     /// The float literal `kind` of `format`: from its decimal text, or, with an SI suffix, from the
     /// `f64` the suffix scaled.
-    fn float_literal(&self, expr: ExprId, kind: &LitKind, format: BinaryFormat) -> Result<Constant, ConstFault> {
+    fn float_literal(&self, expr: ExprId, kind: &LitKind, format: BinaryFormat) -> Result<TypeConstant, ConstFault> {
         let nearest = match kind {
             LitKind::Float { value, raw } if !NumberLiteral::new(raw).float_suffix().is_empty() && NumberLiteral::new(raw).float_suffix() != "f32" => {
                 Some(NumberConversion::float_to_float(BinaryFormat::DOUBLE, u128::from(value.to_bits()), format))
@@ -115,7 +115,7 @@ impl ConstEval<'_, '_> {
             LitKind::Int(text) => DecimalText::nearest(&Self::digits(text), format),
             _ => None,
         };
-        nearest.map(Constant::FloatBits).ok_or_else(|| ConstFault::refused(expr, ConstantForm::FloatLiteral))
+        nearest.map(TypeConstant::FloatBits).ok_or_else(|| ConstFault::refused(expr, ConstantForm::FloatLiteral))
     }
 
     /// The text of a number literal without its underscores and its `f32`/`f64` suffix.
@@ -124,14 +124,14 @@ impl ConstEval<'_, '_> {
     }
 
     /// A unary operator over a number width.
-    pub(super) fn number_unary(&mut self, expr: ExprId, op: UnOp, operand: ExprId, value: Constant) -> Option<Result<Constant, ConstFault>> {
+    pub(super) fn number_unary(&mut self, expr: ExprId, op: UnOp, operand: ExprId, value: TypeConstant) -> Option<Result<TypeConstant, ConstFault>> {
         let ty = self.typed(operand)?;
         if !ty.is_number_width() {
             return None;
         }
         if ty.is_other_float() {
             return Some(match (op, Self::float_pattern(value)) {
-                (UnOp::Neg, Some(pattern)) => Ok(Constant::FloatBits(Self::negated(&ty, pattern))),
+                (UnOp::Neg, Some(pattern)) => Ok(TypeConstant::FloatBits(Self::negated(&ty, pattern))),
                 _ => Err(ConstFault::refused(expr, ConstantForm::OperatorOnFloat)),
             });
         }
@@ -150,7 +150,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// A binary operator when either operand is a number width.
-    pub(super) fn number_binary(&mut self, expr: ExprId, op: BinOp, (lhs, left): (ExprId, Constant), (rhs, right): (ExprId, Constant)) -> Option<Result<Constant, ConstFault>> {
+    pub(super) fn number_binary(&mut self, expr: ExprId, op: BinOp, (lhs, left): (ExprId, TypeConstant), (rhs, right): (ExprId, TypeConstant)) -> Option<Result<TypeConstant, ConstFault>> {
         let ty = self.typed(lhs)?;
         if ty.is_other_float() {
             return Some(self.float_binary(expr, op, &ty, left, right));
@@ -163,7 +163,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// An operator over two floats of one of the three formats.
-    fn float_binary(&self, expr: ExprId, op: BinOp, ty: &Ty, left: Constant, right: Constant) -> Result<Constant, ConstFault> {
+    fn float_binary(&self, expr: ExprId, op: BinOp, ty: &Ty, left: TypeConstant, right: TypeConstant) -> Result<TypeConstant, ConstFault> {
         let (Some(a), Some(b)) = (Self::float_pattern(left), Self::float_pattern(right)) else {
             return Err(ConstFault::refused(expr, ConstantForm::OperatorOverFloatAndAnotherType));
         };
@@ -175,26 +175,26 @@ impl ConstEval<'_, '_> {
     }
 
     /// `a op b` over the patterns of two values of the float type `T`, with IEEE 754 comparisons.
-    fn float_operation<T: Ieee754>(expr: ExprId, op: BinOp, a: u128, b: u128) -> Result<Constant, ConstFault> {
+    fn float_operation<T: Ieee754>(expr: ExprId, op: BinOp, a: u128, b: u128) -> Result<TypeConstant, ConstFault> {
         let (x, y) = (T::from_pattern(a), T::from_pattern(b));
-        let arithmetic = |value: T| Ok(Constant::FloatBits(value.pattern()));
+        let arithmetic = |value: T| Ok(TypeConstant::FloatBits(value.pattern()));
         match op {
             BinOp::Add => arithmetic(x + y),
             BinOp::Sub => arithmetic(x - y),
             BinOp::Mul => arithmetic(x * y),
             BinOp::Div => arithmetic(x / y),
-            BinOp::Lt => Ok(Constant::Bool(x < y)),
-            BinOp::Le => Ok(Constant::Bool(x <= y)),
-            BinOp::Gt => Ok(Constant::Bool(x > y)),
-            BinOp::Ge => Ok(Constant::Bool(x >= y)),
-            BinOp::Eq => Ok(Constant::Bool(x == y)),
-            BinOp::Ne => Ok(Constant::Bool(x != y)),
+            BinOp::Lt => Ok(TypeConstant::Bool(x < y)),
+            BinOp::Le => Ok(TypeConstant::Bool(x <= y)),
+            BinOp::Gt => Ok(TypeConstant::Bool(x > y)),
+            BinOp::Ge => Ok(TypeConstant::Bool(x >= y)),
+            BinOp::Eq => Ok(TypeConstant::Bool(x == y)),
+            BinOp::Ne => Ok(TypeConstant::Bool(x != y)),
             _ => Err(ConstFault::refused(expr, ConstantForm::OperatorOnFloat)),
         }
     }
 
     /// An operator over two integers wider than 64 bits (the shift amount of any integer type).
-    fn integer_binary_wide(&mut self, expr: ExprId, op: BinOp, ty: &Ty, left: Constant, (amount_ty, right): (&Ty, Constant)) -> Result<Constant, ConstFault> {
+    fn integer_binary_wide(&mut self, expr: ExprId, op: BinOp, ty: &Ty, left: TypeConstant, (amount_ty, right): (&Ty, TypeConstant)) -> Result<TypeConstant, ConstFault> {
         let Some(a) = self.integer_of(ty, left) else { return Err(ConstFault::refused(expr, ConstantForm::IntegerOperatorOverNonInteger)) };
         if matches!(op, BinOp::Shl | BinOp::Shr) {
             let Some(amount) = self.integer_of(amount_ty, right) else { return Err(ConstFault::refused(expr, ConstantForm::ShiftByNonInteger)) };
@@ -205,12 +205,12 @@ impl ConstEval<'_, '_> {
         let Some(b) = self.integer_of(ty, right) else { return Err(ConstFault::refused(expr, ConstantForm::IntegerOperatorOverNonInteger)) };
         let ordering = a.compare(&b);
         let result = match op {
-            BinOp::Lt => return Ok(Constant::Bool(ordering == Ordering::Less)),
-            BinOp::Le => return Ok(Constant::Bool(ordering != Ordering::Greater)),
-            BinOp::Gt => return Ok(Constant::Bool(ordering == Ordering::Greater)),
-            BinOp::Ge => return Ok(Constant::Bool(ordering != Ordering::Less)),
-            BinOp::Eq => return Ok(Constant::Bool(ordering == Ordering::Equal)),
-            BinOp::Ne => return Ok(Constant::Bool(ordering != Ordering::Equal)),
+            BinOp::Lt => return Ok(TypeConstant::Bool(ordering == Ordering::Less)),
+            BinOp::Le => return Ok(TypeConstant::Bool(ordering != Ordering::Greater)),
+            BinOp::Gt => return Ok(TypeConstant::Bool(ordering == Ordering::Greater)),
+            BinOp::Ge => return Ok(TypeConstant::Bool(ordering != Ordering::Less)),
+            BinOp::Eq => return Ok(TypeConstant::Bool(ordering == Ordering::Equal)),
+            BinOp::Ne => return Ok(TypeConstant::Bool(ordering != Ordering::Equal)),
             BinOp::Add => a.wrapping_add(&b),
             BinOp::Sub => a.wrapping_sub(&b),
             BinOp::Mul => a.wrapping_mul(&b),
@@ -225,7 +225,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// A catalogue row applied to a receiver that is a number width.
-    pub(super) fn number_method(&mut self, expr: ExprId, recv: ExprId, args: &[ExprId], method: Method, receiver: Constant, values: &[Constant]) -> Option<Result<Constant, ConstFault>> {
+    pub(super) fn number_method(&mut self, expr: ExprId, recv: ExprId, args: &[ExprId], method: Method, receiver: TypeConstant, values: &[TypeConstant]) -> Option<Result<TypeConstant, ConstFault>> {
         let ty = self.typed(recv)?;
         if ty.is_other_float() {
             return Some(self.float_method(expr, &ty, method, receiver, values));
@@ -238,11 +238,11 @@ impl ConstEval<'_, '_> {
     }
 
     /// An H.2 row over a float of one of the three formats.
-    fn float_method(&self, expr: ExprId, ty: &Ty, method: Method, receiver: Constant, values: &[Constant]) -> Result<Constant, ConstFault> {
+    fn float_method(&self, expr: ExprId, ty: &Ty, method: Method, receiver: TypeConstant, values: &[TypeConstant]) -> Result<TypeConstant, ConstFault> {
         let Some(pattern) = Self::float_pattern(receiver) else { return Err(ConstFault::refused(expr, ConstantForm::MethodOfFloatOverNonFloat)) };
         let arguments: Vec<u128> = values.iter().filter_map(|value| Self::float_pattern(*value)).collect();
         let powi = || match values {
-            [Constant::Int(exponent)] => i32::try_from(*exponent).ok(),
+            [TypeConstant::Integer(exponent)] => i32::try_from(*exponent).ok(),
             _ => None,
         };
         match ty {
@@ -253,13 +253,13 @@ impl ConstEval<'_, '_> {
     }
 
     /// The H.2 row `method` of the float type `T` over its receiver and arguments.
-    fn float_row<T: Ieee754>(expr: ExprId, method: Method, pattern: u128, arguments: &[u128], exponent: Option<i32>) -> Result<Constant, ConstFault> {
+    fn float_row<T: Ieee754>(expr: ExprId, method: Method, pattern: u128, arguments: &[u128], exponent: Option<i32>) -> Result<TypeConstant, ConstFault> {
         let x = T::from_pattern(pattern);
-        let float = |value: T| Ok(Constant::FloatBits(value.pattern()));
+        let float = |value: T| Ok(TypeConstant::FloatBits(value.pattern()));
         match (method, arguments) {
-            (Method::IsNan, []) => Ok(Constant::Bool(x.is_nan())),
-            (Method::IsFinite, []) => Ok(Constant::Bool(x.is_finite())),
-            (Method::IsInfinite, []) => Ok(Constant::Bool(x.is_infinite())),
+            (Method::IsNan, []) => Ok(TypeConstant::Bool(x.is_nan())),
+            (Method::IsFinite, []) => Ok(TypeConstant::Bool(x.is_finite())),
+            (Method::IsInfinite, []) => Ok(TypeConstant::Bool(x.is_infinite())),
             (Method::Powi, []) => exponent.map_or_else(|| Err(ConstFault::refused(expr, ConstantForm::PowiByNonConstantExponent)), |e| float(x.power_integer(e))),
             (Method::Clamp, [low, high]) => x.clamp(T::from_pattern(*low), T::from_pattern(*high)).map_or_else(|| Err(Self::panic(expr, "a `clamp` whose bounds are crossed or NaN")), float),
             (_, []) => x.unary(method).map_or_else(|| Err(ConstFault::refused(expr, ConstantForm::MethodOfFloat)), float),
@@ -269,7 +269,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// An H.1 row over an integer wider than 64 bits.
-    fn integer_method(&mut self, expr: ExprId, ty: &Ty, method: Method, receiver: Constant, values: &[Constant], arg_types: &[Ty]) -> Result<Constant, ConstFault> {
+    fn integer_method(&mut self, expr: ExprId, ty: &Ty, method: Method, receiver: TypeConstant, values: &[TypeConstant], arg_types: &[Ty]) -> Result<TypeConstant, ConstFault> {
         let Some(x) = self.integer_of(ty, receiver) else { return Err(ConstFault::refused(expr, ConstantForm::MethodOfIntegerOverNonInteger)) };
         let same: Vec<DynamicInteger> = values.iter().filter_map(|value| self.integer_of(ty, *value)).collect();
         let result = match (method, same.as_slice()) {
@@ -281,7 +281,7 @@ impl ConstEval<'_, '_> {
             (Method::Max, [y]) => x.maximum(y),
             (Method::Clamp, [low, high]) => x.clamp(low, high).ok_or_else(|| Self::panic(expr, "a `clamp` whose lower bound is above its upper bound"))?,
             (Method::RemEuclid, [d]) => x.remainder_euclid(d).ok_or_else(|| Self::panic(expr, "a `rem_euclid` by zero"))?,
-            (Method::IntAbs, []) => x.absolute(),
+            (Method::IntegerAbs, []) => x.absolute(),
             (Method::Signum, []) => x.signum(),
             (Method::SaturatingAdd, [y]) => x.saturating_add(y),
             (Method::SaturatingSub, [y]) => x.saturating_sub(y),
@@ -293,7 +293,7 @@ impl ConstEval<'_, '_> {
 
     /// `operand as target` when either type is a number width: every pair rounded, wrapped or
     /// clamped once from the source (§1.4.5), never through an intermediate format.
-    pub(super) fn number_cast(&mut self, expr: ExprId, source: &Ty, value: Constant) -> Option<Result<Constant, ConstFault>> {
+    pub(super) fn number_cast(&mut self, expr: ExprId, source: &Ty, value: TypeConstant) -> Option<Result<TypeConstant, ConstFault>> {
         let target = self.typed(expr)?;
         if !source.is_number_width() && !target.is_number_width() {
             return None;
@@ -302,7 +302,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// The conversion of `value` of type `source` to `target`.
-    fn cast_number(&mut self, expr: ExprId, source: &Ty, target: &Ty, value: Constant) -> Result<Constant, ConstFault> {
+    fn cast_number(&mut self, expr: ExprId, source: &Ty, target: &Ty, value: TypeConstant) -> Result<TypeConstant, ConstFault> {
         let refused = || ConstFault::refused(expr, ConstantForm::Cast);
         if let Some(from) = FloatText::format(source) {
             let pattern = Self::float_pattern(value).ok_or_else(refused)?;
@@ -314,12 +314,12 @@ impl ConstEval<'_, '_> {
             return Ok(self.integer_constant(&integer));
         }
         let integer = match (source, value) {
-            (Ty::Bool, Constant::Bool(flag)) => {
+            (Ty::Bool, TypeConstant::Bool(flag)) => {
                 let (width, signed) = target.integer_shape().unwrap_or((1, false));
                 DynamicInteger::from_i128(width, signed, i128::from(flag))
             }
             // an enum without fields converts to its discriminant
-            (_, Constant::Int(discriminant)) if source.integer_shape().is_none() => DynamicInteger::from_i128(128, true, discriminant),
+            (_, TypeConstant::Integer(discriminant)) if source.integer_shape().is_none() => DynamicInteger::from_i128(128, true, discriminant),
             (_, constant) => self.integer_of(source, constant).ok_or_else(refused)?,
         };
         if let Some(to) = FloatText::format(target) {
@@ -331,18 +331,18 @@ impl ConstEval<'_, '_> {
     }
 
     /// A literal as the constant it is: a number of its type's width, a bool, a real.
-    pub(super) fn literal(&mut self, expr: ExprId, kind: &LitKind) -> Result<Constant, ConstFault> {
-        let known = |value: Constant| Ok(value);
+    pub(super) fn literal(&mut self, expr: ExprId, kind: &LitKind) -> Result<TypeConstant, ConstFault> {
+        let known = |value: TypeConstant| Ok(value);
         if let Some(number) = self.number_literal(expr, kind) {
             return number;
         }
         match kind {
-            LitKind::Float { value, .. } => known(Constant::Real(Real::new(*value))),
-            LitKind::Bool(b) => known(Constant::Bool(*b)),
+            LitKind::Float { value, .. } => known(TypeConstant::Real(IrReal::new(*value))),
+            LitKind::Bool(b) => known(TypeConstant::Bool(*b)),
             LitKind::Int(text) if text.ends_with("f64") => {
                 let digits: String = text.trim_end_matches("f64").chars().filter(|c| *c != '_').collect();
                 match digits.parse::<f64>() {
-                    Ok(value) => known(Constant::Real(Real::new(value))),
+                    Ok(value) => known(TypeConstant::Real(IrReal::new(value))),
                     Err(_) => Err(ConstFault::refused(expr, ConstantForm::IntegerLiteral)),
                 }
             }
@@ -357,51 +357,51 @@ impl ConstEval<'_, '_> {
     }
 
     /// The `f64` of a value, or the fault of an ill-typed read (the type checker rules it out).
-    pub(super) fn real(expr: ExprId, value: Constant) -> Result<f64, ConstFault> {
+    pub(super) fn real(expr: ExprId, value: TypeConstant) -> Result<f64, ConstFault> {
         match value {
-            Constant::Real(r) => Ok(r.get()),
-            Constant::Bool(_) => Err(ConstFault::refused(expr, ConstantForm::BoolWhereFloatIsRequired)),
-            Constant::Int(_) => Err(ConstFault::refused(expr, ConstantForm::IntegerWhereFloatIsRequired)),
-            Constant::Aggregate(_) => Err(ConstFault::refused(expr, ConstantForm::CompositeValueWhereFloatIsRequired)),
-            Constant::FloatBits(_) | Constant::Wide(_) => Err(ConstFault::refused(expr, ConstantForm::NumberWidthValueWhereFloatIsRequired)),
+            TypeConstant::Real(r) => Ok(r.get()),
+            TypeConstant::Bool(_) => Err(ConstFault::refused(expr, ConstantForm::BoolWhereFloatIsRequired)),
+            TypeConstant::Integer(_) => Err(ConstFault::refused(expr, ConstantForm::IntegerWhereFloatIsRequired)),
+            TypeConstant::Aggregate(_) => Err(ConstFault::refused(expr, ConstantForm::CompositeValueWhereFloatIsRequired)),
+            TypeConstant::FloatBits(_) | TypeConstant::Wide(_) => Err(ConstFault::refused(expr, ConstantForm::NumberWidthValueWhereFloatIsRequired)),
         }
     }
 
-    pub(super) fn boolean(expr: ExprId, value: Constant) -> Result<bool, ConstFault> {
+    pub(super) fn boolean(expr: ExprId, value: TypeConstant) -> Result<bool, ConstFault> {
         match value {
-            Constant::Bool(b) => Ok(b),
-            Constant::Real(_) => Err(ConstFault::refused(expr, ConstantForm::FloatWhereBoolIsRequired)),
-            Constant::Int(_) => Err(ConstFault::refused(expr, ConstantForm::IntegerWhereBoolIsRequired)),
-            Constant::Aggregate(_) => Err(ConstFault::refused(expr, ConstantForm::CompositeValueWhereBoolIsRequired)),
-            Constant::FloatBits(_) | Constant::Wide(_) => Err(ConstFault::refused(expr, ConstantForm::NumberWidthValueWhereBoolIsRequired)),
+            TypeConstant::Bool(b) => Ok(b),
+            TypeConstant::Real(_) => Err(ConstFault::refused(expr, ConstantForm::FloatWhereBoolIsRequired)),
+            TypeConstant::Integer(_) => Err(ConstFault::refused(expr, ConstantForm::IntegerWhereBoolIsRequired)),
+            TypeConstant::Aggregate(_) => Err(ConstFault::refused(expr, ConstantForm::CompositeValueWhereBoolIsRequired)),
+            TypeConstant::FloatBits(_) | TypeConstant::Wide(_) => Err(ConstFault::refused(expr, ConstantForm::NumberWidthValueWhereBoolIsRequired)),
         }
     }
 
     /// A unary operator over `operand`, wrapped to the width of an integer result.
-    pub(super) fn unary(&mut self, expr: ExprId, op: UnOp, operand: ExprId, bindings: &Bindings) -> Result<Constant, ConstFault> {
+    pub(super) fn unary(&mut self, expr: ExprId, op: UnOp, operand: ExprId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let value = self.fold(operand, bindings)?;
         if let Some(number) = self.number_unary(expr, op, operand, value) {
             return number;
         }
-        if let (Constant::Int(v), Some(width)) = (value, self.width(expr)) {
+        if let (TypeConstant::Integer(v), Some(width)) = (value, self.width(expr)) {
             return match op {
                 UnOp::Neg => Ok(width.wrap(v.wrapping_neg())),
                 UnOp::Not => Ok(width.wrap(!v)),
             };
         }
         match op {
-            UnOp::Neg => Ok(Constant::Real(Real::new(-Self::real(operand, value)?))),
-            UnOp::Not => Ok(Constant::Bool(!Self::boolean(operand, value)?)),
+            UnOp::Neg => Ok(TypeConstant::Real(IrReal::new(-Self::real(operand, value)?))),
+            UnOp::Not => Ok(TypeConstant::Bool(!Self::boolean(operand, value)?)),
         }
     }
 
     /// A binary operator over `lhs` and `rhs`: `&&` and `||` stop at a left operand that decides.
-    pub(super) fn binary(&mut self, expr: ExprId, op: BinOp, lhs: ExprId, rhs: ExprId, bindings: &Bindings) -> Result<Constant, ConstFault> {
+    pub(super) fn binary(&mut self, expr: ExprId, op: BinOp, lhs: ExprId, rhs: ExprId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let left = self.fold(lhs, bindings)?;
         // `&&` and `||` short-circuit on the left operand, as in the source: the right side is not read.
         match op {
-            BinOp::And if !Self::boolean(lhs, left)? => return Ok(Constant::Bool(false)),
-            BinOp::Or if Self::boolean(lhs, left)? => return Ok(Constant::Bool(true)),
+            BinOp::And if !Self::boolean(lhs, left)? => return Ok(TypeConstant::Bool(false)),
+            BinOp::Or if Self::boolean(lhs, left)? => return Ok(TypeConstant::Bool(true)),
             _ => {}
         }
         let right = self.fold(rhs, bindings)?;
@@ -412,19 +412,19 @@ impl ConstEval<'_, '_> {
     }
 
     /// An operator over two operands, `(expression, value)` each.
-    pub(super) fn known_binary(&mut self, expr: ExprId, op: BinOp, (lhs, left): (ExprId, Constant), (rhs, right): (ExprId, Constant)) -> Result<Constant, ConstFault> {
+    pub(super) fn known_binary(&mut self, expr: ExprId, op: BinOp, (lhs, left): (ExprId, TypeConstant), (rhs, right): (ExprId, TypeConstant)) -> Result<TypeConstant, ConstFault> {
         if let Some(number) = self.number_binary(expr, op, (lhs, left), (rhs, right)) {
             return number;
         }
-        if let (Constant::Int(a), Constant::Int(b)) = (left, right) {
+        if let (TypeConstant::Integer(a), TypeConstant::Integer(b)) = (left, right) {
             return self.integer_binary(expr, op, a, b);
         }
-        let real = |value: f64| Ok(Constant::Real(Real::new(value)));
+        let real = |value: f64| Ok(TypeConstant::Real(IrReal::new(value)));
         match op {
-            BinOp::And | BinOp::Or => Ok(Constant::Bool(Self::boolean(rhs, right)?)),
+            BinOp::And | BinOp::Or => Ok(TypeConstant::Bool(Self::boolean(rhs, right)?)),
             BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor => {
                 let (a, b) = (Self::boolean(lhs, left)?, Self::boolean(rhs, right)?);
-                Ok(Constant::Bool(match op {
+                Ok(TypeConstant::Bool(match op {
                     BinOp::BitAnd => a & b,
                     BinOp::BitOr => a | b,
                     _ => a ^ b,
@@ -432,11 +432,11 @@ impl ConstEval<'_, '_> {
             }
             BinOp::Eq | BinOp::Ne => {
                 let equal = match (left, right) {
-                    (Constant::Real(a), Constant::Real(b)) => a.get() == b.get(),
-                    (Constant::Bool(a), Constant::Bool(b)) => a == b,
+                    (TypeConstant::Real(a), TypeConstant::Real(b)) => a.get() == b.get(),
+                    (TypeConstant::Bool(a), TypeConstant::Bool(b)) => a == b,
                     _ => return Err(ConstFault::refused(expr, ConstantForm::ComparisonOfFloatAndBool)),
                 };
-                Ok(Constant::Bool(equal == (op == BinOp::Eq)))
+                Ok(TypeConstant::Bool(equal == (op == BinOp::Eq)))
             }
             _ => {
                 let (a, b) = (Self::real(lhs, left)?, Self::real(rhs, right)?);
@@ -445,10 +445,10 @@ impl ConstEval<'_, '_> {
                     BinOp::Sub => real(a - b),
                     BinOp::Mul => real(a * b),
                     BinOp::Div => real(a / b),
-                    BinOp::Lt => Ok(Constant::Bool(a < b)),
-                    BinOp::Le => Ok(Constant::Bool(a <= b)),
-                    BinOp::Gt => Ok(Constant::Bool(a > b)),
-                    BinOp::Ge => Ok(Constant::Bool(a >= b)),
+                    BinOp::Lt => Ok(TypeConstant::Bool(a < b)),
+                    BinOp::Le => Ok(TypeConstant::Bool(a <= b)),
+                    BinOp::Gt => Ok(TypeConstant::Bool(a > b)),
+                    BinOp::Ge => Ok(TypeConstant::Bool(a >= b)),
                     _ => Err(ConstFault::refused(expr, ConstantForm::Operator)),
                 }
             }
@@ -457,8 +457,8 @@ impl ConstEval<'_, '_> {
 
     /// An operator over two integers. The operands have the result's type, a shift amount any
     /// integer type; the result wraps to the type the checker gave `expr`.
-    pub(super) fn integer_binary(&self, expr: ExprId, op: BinOp, a: i128, b: i128) -> Result<Constant, ConstFault> {
-        let compare = |holds: bool| Ok(Constant::Bool(holds));
+    pub(super) fn integer_binary(&self, expr: ExprId, op: BinOp, a: i128, b: i128) -> Result<TypeConstant, ConstFault> {
+        let compare = |holds: bool| Ok(TypeConstant::Bool(holds));
         match op {
             BinOp::Lt => return compare(a < b),
             BinOp::Le => return compare(a <= b),
@@ -505,19 +505,19 @@ impl ConstEval<'_, '_> {
     /// `operand as T`: among the integer types by truncation and sign extension (§1 rule 1),
     /// from `f64` saturating with NaN as 0 (G4), from `bool` as 0 or 1; to `f64` exactly as the
     /// compiled code converts.
-    pub(super) fn cast(&mut self, expr: ExprId, operand: ExprId, bindings: &Bindings) -> Result<Constant, ConstFault> {
+    pub(super) fn cast(&mut self, expr: ExprId, operand: ExprId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let value = self.fold(operand, bindings)?;
         // An enum value is folded to its variant's position (held with its parts when a variant has fields); `as` reads its discriminant (§1.3.7).
         let value = match value {
-            Constant::Aggregate(_) => match self.composite_of(value).map(|c| c.kind) {
-                Some(CompositeKind::Variant(position)) => Constant::Int(i128::from(position)),
+            TypeConstant::Aggregate(_) => match self.composite_of(value).map(|c| c.kind) {
+                Some(CompositeKind::Variant(position)) => TypeConstant::Integer(i128::from(position)),
                 _ => return Err(ConstFault::refused(expr, ConstantForm::CastOfCompositeValue)),
             },
             other => other,
         };
         let value = match (self.typed(operand), value) {
-            (Some(Ty::Enum(Nominal { decl, .. })), Constant::Int(position)) => match self.types.enum_tag(decl).and_then(|t| t.discriminants.get(position as usize)) {
-                Some(discriminant) => Constant::Int(*discriminant),
+            (Some(Ty::Enum(Nominal { decl, .. })), TypeConstant::Integer(position)) => match self.types.enum_tag(decl).and_then(|t| t.discriminants.get(position as usize)) {
+                Some(discriminant) => TypeConstant::Integer(*discriminant),
                 None => return Err(ConstFault::refused(expr, ConstantForm::CastOfVariantOutsideItsEnum)),
             },
             (_, value) => value,
@@ -528,13 +528,13 @@ impl ConstEval<'_, '_> {
             return number;
         }
         let converted = match (self.typed(expr), value) {
-            (Some(Ty::F64), Constant::Int(v)) => Constant::Real(Real::new(v as f64)),
-            (Some(Ty::F64), Constant::Real(r)) => Constant::Real(r),
+            (Some(Ty::F64), TypeConstant::Integer(v)) => TypeConstant::Real(IrReal::new(v as f64)),
+            (Some(Ty::F64), TypeConstant::Real(r)) => TypeConstant::Real(r),
             (Some(to), value) => match (Width::of(&to), value) {
-                (Some(width), Constant::Int(v)) => width.wrap(v),
-                (Some(width), Constant::Real(r)) => width.saturate(r.get()),
-                (Some(width), Constant::Bool(b)) => width.wrap(i128::from(b)),
-                (None, _) | (Some(_), Constant::Aggregate(_) | Constant::FloatBits(_) | Constant::Wide(_)) => return Err(ConstFault::refused(expr, ConstantForm::Cast)),
+                (Some(width), TypeConstant::Integer(v)) => width.wrap(v),
+                (Some(width), TypeConstant::Real(r)) => width.saturate(r.get()),
+                (Some(width), TypeConstant::Bool(b)) => width.wrap(i128::from(b)),
+                (None, _) | (Some(_), TypeConstant::Aggregate(_) | TypeConstant::FloatBits(_) | TypeConstant::Wide(_)) => return Err(ConstFault::refused(expr, ConstantForm::Cast)),
             },
             (None, _) => return Err(ConstFault::refused(expr, ConstantForm::Cast)),
         };

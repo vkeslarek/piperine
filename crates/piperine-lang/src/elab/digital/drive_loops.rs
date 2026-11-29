@@ -8,7 +8,7 @@
 use super::DigitalLowering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{Expr, ExprId as LoweredExpr};
+use piperine_ir::{Expression, ExpressionId as LoweredExpr};
 
 use super::drive_overlaps::ElementReach;
 use crate::msl::Diagnostic;
@@ -98,14 +98,14 @@ impl DigitalLowering<'_, '_, '_> {
         let mut parts = BTreeSet::new();
         let mut stack = vec![value];
         while let Some(at) = stack.pop() {
-            let Some(kind) = self.state.builder.expr_kind(at) else { continue };
+            let Some(kind) = self.state.builder.expression_kind(at) else { continue };
             match kind {
-                Expr::Carrier(carrier) | Expr::Previous(carrier) => {
+                Expression::Carrier(carrier) | Expression::Previous(carrier) => {
                     parts.insert(CarrierPart { carrier: *carrier, element: None });
                 }
-                Expr::CarrierElement { carrier, index } | Expr::ElementPrevious { carrier, index } | Expr::ElementChanged { carrier, index } => {
-                    let element = match self.state.builder.expr_kind(*index) {
-                        Some(Expr::Int(at)) => u64::try_from(*at).ok(),
+                Expression::CarrierElement { carrier, index } | Expression::ElementPrevious { carrier, index } | Expression::ElementChanged { carrier, index } => {
+                    let element = match self.state.builder.expression_kind(*index) {
+                        Some(Expression::Integer(at)) => u64::try_from(*at).ok(),
                         _ => None,
                     };
                     parts.insert(CarrierPart { carrier: *carrier, element });
@@ -114,7 +114,7 @@ impl DigitalLowering<'_, '_, '_> {
             }
             stack.extend(kind.operands());
             for stmt in kind.statements() {
-                if let Some(stmt) = self.state.builder.stmt_kind(*stmt) {
+                if let Some(stmt) = self.state.builder.statement_kind(*stmt) {
                     stack.extend(stmt.operands());
                 }
             }

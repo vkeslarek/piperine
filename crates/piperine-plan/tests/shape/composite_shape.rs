@@ -7,21 +7,21 @@
 use piperine_abi::raw::Layout;
 use piperine_abi::raw::leaf;
 use piperine_ir::{
-    AggregateData, BodySpec, Constant, Derives, Expr, FieldsForm, FunctionSpec, InstanceSpec, Ir, IrBuilder, Local, Origin, Real, ReprForm, TypeData, TypeId, TypeKind, ValueType, VariantData,
+    AggregateData, BodySpec, TypeConstant, Derives, Expression, TypeFieldsForm, BuildFunctionSpec, InstanceSpec, Ir, IrBuilder, Local, IrOrigin, IrReal, ReprForm, TypeData, IrTypeId, ModelTypeKind, ValueType, TypeVariantData,
 };
 use piperine_plan::{CompositeLayout, PinLayout};
 
 /// The types of the fixture's arena.
 struct Types {
-    pair: TypeId,
-    tx: TypeId,
-    marker: TypeId,
-    single: TypeId,
+    pair: IrTypeId,
+    tx: IrTypeId,
+    marker: IrTypeId,
+    single: IrTypeId,
 }
 
 impl Types {
-    fn origin() -> Origin {
-        Origin { file: "composite.msl".into(), line: 1, col: 1 }
+    fn origin() -> IrOrigin {
+        IrOrigin { file: "composite.msl".into(), line: 1, column: 1 }
     }
 
     fn derives() -> Derives {
@@ -35,34 +35,34 @@ impl Types {
             name: "Pair".into(),
             path: "m::Pair".into(),
             origin: Types::origin(),
-            kind: TypeKind::Struct { form: FieldsForm::Named, fields: vec![("a".into(), ValueType::F64), ("b".into(), ValueType::Bool)] },
+            kind: ModelTypeKind::Struct { form: TypeFieldsForm::Named, fields: vec![("a".into(), ValueType::F64), ("b".into(), ValueType::Bool)] },
             derives: Types::derives(),
             instance: None,
             repr: Default::default(),
         });
-        let variant = |name: &str, discriminant, form, fields: Vec<(String, ValueType)>| VariantData { name: name.into(), discriminant, form, fields };
+        let variant = |name: &str, discriminant, form, fields: Vec<(String, ValueType)>| TypeVariantData { name: name.into(), discriminant, form, fields };
         let tx = b.type_data(TypeData {
             name: "Tx".into(),
             path: "m::Tx".into(),
             origin: Types::origin(),
-            kind: TypeKind::Enum {
+            kind: ModelTypeKind::Enum {
                 tag_levels: 2,
                 variants: vec![
-                    variant("Idle", 0, FieldsForm::Unit, vec![]),
-                    variant("Data", 1, FieldsForm::Named, vec![("n".into(), ValueType::UInt(3))]),
-                    variant("Stop", 2, FieldsForm::Unit, vec![]),
+                    variant("Idle", 0, TypeFieldsForm::Unit, vec![]),
+                    variant("Data", 1, TypeFieldsForm::Named, vec![("n".into(), ValueType::UnsignedInteger(3))]),
+                    variant("Stop", 2, TypeFieldsForm::Unit, vec![]),
                 ],
             },
             derives: Types::derives(),
             instance: None,
             repr: Default::default(),
         });
-        let marker = b.type_data(TypeData { name: "Marker".into(), path: "m::Marker".into(), origin: Types::origin(), kind: TypeKind::Struct { form: FieldsForm::Unit, fields: vec![] }, derives: Types::derives(), instance: None, repr: Default::default() });
+        let marker = b.type_data(TypeData { name: "Marker".into(), path: "m::Marker".into(), origin: Types::origin(), kind: ModelTypeKind::Struct { form: TypeFieldsForm::Unit, fields: vec![] }, derives: Types::derives(), instance: None, repr: Default::default() });
         let single = b.type_data(TypeData {
             name: "Only".into(),
             path: "m::Only".into(),
             origin: Types::origin(),
-            kind: TypeKind::Enum { tag_levels: 0, variants: vec![variant("One", 0, FieldsForm::Named, vec![("n".into(), ValueType::UInt(8))])] },
+            kind: ModelTypeKind::Enum { tag_levels: 0, variants: vec![variant("One", 0, TypeFieldsForm::Named, vec![("n".into(), ValueType::UnsignedInteger(8))])] },
             derives: Types::derives(),
             instance: None,
             repr: Default::default(),
@@ -87,7 +87,7 @@ impl Design {
             nodes: vec![],
             branches: vec![],
             limits: vec![],
-            stims: vec![],
+            stimuli: vec![],
             locals: vec![],
             analog: None,
             children: vec![],
@@ -119,13 +119,13 @@ fn composite_layouts_list_their_leaves() {
     let (ir, t) = Design::of(|_, _| {});
     let pair = ValueType::Struct(t.pair);
     assert_eq!(Leaves::of(&ir, &pair), (Leaves::named(&[("a", leaf::F64, 0), ("b", leaf::BOOL, 8)]), 9), "struct Pair: a at 0, b at 8, nine bytes");
-    let nested = ValueType::Tuple(vec![ValueType::UInt(12), pair.clone()]);
+    let nested = ValueType::Tuple(vec![ValueType::UnsignedInteger(12), pair.clone()]);
     assert_eq!(
         Leaves::of(&ir, &nested),
         (Leaves::named(&[("0", leaf::U16, 0), ("1.a", leaf::F64, 2), ("1.b", leaf::BOOL, 10)]), 11),
         "a tuple's item 1 is the nested struct"
     );
-    let array = ValueType::Array(Box::new(ValueType::Int(16)), 3);
+    let array = ValueType::Array(Box::new(ValueType::Integer(16)), 3);
     assert_eq!(Leaves::of(&ir, &array), (Leaves::named(&[("[0]", leaf::I16, 0), ("[1]", leaf::I16, 2), ("[2]", leaf::I16, 4)]), 6), "an array has one field per element");
     let option = ValueType::Option(Box::new(ValueType::F64));
     assert_eq!(Leaves::of(&ir, &option), (Leaves::named(&[("some", leaf::BOOL, 0), ("value", leaf::F64, 1)]), 9), "an option is its presence byte then its payload");
@@ -178,12 +178,12 @@ fn a_constant_is_the_bytes_the_layout_names() {
     let (ir, t, pair_value, data_value) = {
         let mut ids = None;
         let (ir, t) = Design::of(|b, t| {
-            let pair = b.aggregate(AggregateData { ty: ValueType::Struct(t.pair), variant: None, parts: vec![Constant::Real(Real::new(1.5)), Constant::Bool(true)] });
-            let data = b.aggregate(AggregateData { ty: ValueType::Enum(t.tx), variant: Some(1), parts: vec![Constant::Int(5)] });
+            let pair = b.aggregate(AggregateData { value_type: ValueType::Struct(t.pair), variant: None, parts: vec![TypeConstant::Real(IrReal::new(1.5)), TypeConstant::Bool(true)] });
+            let data = b.aggregate(AggregateData { value_type: ValueType::Enum(t.tx), variant: Some(1), parts: vec![TypeConstant::Integer(5)] });
             ids = Some((pair, data));
         });
         let (pair, data) = ids.expect("ids");
-        (ir, t, Constant::Aggregate(pair), Constant::Aggregate(data))
+        (ir, t, TypeConstant::Aggregate(pair), TypeConstant::Aggregate(data))
     };
     let mut expected = 1.5f64.to_le_bytes().to_vec();
     expected.push(1);
@@ -198,27 +198,27 @@ struct Written;
 impl Written {
     /// `enum OneHot` of four unit variants with `impl Repr` of `width` levels, and
     /// `struct Cell { h: OneHot, n: bool }`; the ids of the two.
-    fn design(width: u32) -> (Ir, TypeId, TypeId) {
-        let ids = std::cell::Cell::new((TypeId(0), TypeId(0)));
+    fn design(width: u32) -> (Ir, IrTypeId, IrTypeId) {
+        let ids = std::cell::Cell::new((IrTypeId(0), IrTypeId(0)));
         let (ir, _) = Design::of(|b, _| {
-            let variants = (0..4).map(|n| VariantData { name: format!("S{n}"), discriminant: n, form: FieldsForm::Unit, fields: vec![] }).collect();
+            let variants = (0..4).map(|n| TypeVariantData { name: format!("S{n}"), discriminant: n, form: TypeFieldsForm::Unit, fields: vec![] }).collect();
             let one_hot = b.type_data(TypeData {
                 name: "OneHot".into(),
                 path: "OneHot".into(),
                 origin: Types::origin(),
-                kind: TypeKind::Enum { tag_levels: 2, variants },
+                kind: ModelTypeKind::Enum { tag_levels: 2, variants },
                 derives: Types::derives(),
                 instance: None,
                 repr: ReprForm::Derived,
             });
             let levels = ValueType::Array(Box::new(ValueType::Bool), u64::from(width));
-            let body = b.expr(Expr::Bool(false), ValueType::Bool, Types::origin());
-            let (x, l) = (Local { name: "x".into(), ty: ValueType::Enum(one_hot), mutable: false }, Local { name: "l".into(), ty: levels.clone(), mutable: false });
-            let encode = b.function(FunctionSpec { name: "OneHot::encode".into(), origin: Types::origin(), params: vec![x.clone()], ret: levels.clone(), locals: vec![x], body });
-            let decode = b.function(FunctionSpec { name: "OneHot::decode".into(), origin: Types::origin(), params: vec![l.clone()], ret: ValueType::Option(Box::new(ValueType::Enum(one_hot))), locals: vec![l], body });
+            let body = b.expression(Expression::Bool(false), ValueType::Bool, Types::origin());
+            let (x, l) = (Local { name: "x".into(), value_type: ValueType::Enum(one_hot), mutable: false }, Local { name: "l".into(), value_type: levels.clone(), mutable: false });
+            let encode = b.function(BuildFunctionSpec { name: "OneHot::encode".into(), origin: Types::origin(), params: vec![x.clone()], return_type: levels.clone(), locals: vec![x], body });
+            let decode = b.function(BuildFunctionSpec { name: "OneHot::decode".into(), origin: Types::origin(), params: vec![l.clone()], return_type: ValueType::Option(Box::new(ValueType::Enum(one_hot))), locals: vec![l], body });
             b.set_repr(one_hot, ReprForm::HandWritten { width, encode, decode });
             let fields = vec![("h".to_string(), ValueType::Enum(one_hot)), ("n".to_string(), ValueType::Bool)];
-            let cell = b.type_data(TypeData { name: "Cell".into(), path: "Cell".into(), origin: Types::origin(), kind: TypeKind::Struct { form: FieldsForm::Named, fields }, derives: Types::derives(), instance: None, repr: ReprForm::Derived });
+            let cell = b.type_data(TypeData { name: "Cell".into(), path: "Cell".into(), origin: Types::origin(), kind: ModelTypeKind::Struct { form: TypeFieldsForm::Named, fields }, derives: Types::derives(), instance: None, repr: ReprForm::Derived });
             ids.set((one_hot, cell));
         });
         let (one_hot, cell) = ids.get();
@@ -239,8 +239,8 @@ fn a_hand_written_repr_is_one_leaf_of_its_width() {
     let (huge, huge_type, _) = Written::design(65);
     assert!(CompositeLayout::of(&huge, &ValueType::Enum(huge_type)).is_none(), "the ABI's leaves end at 64 bits");
     // a constant of such a type is its levels word (the elaborator ran `encode`): bit `k` is level `k`
-    assert_eq!(CompositeLayout::bytes(&ir, &ValueType::Enum(one_hot), Constant::Int(0b0100)), Some(vec![4]), "the levels word is the value");
-    assert_eq!(CompositeLayout::bytes(&ir, &ValueType::Enum(one_hot), Constant::Int(16)), None, "a word over the 4 levels is no value");
+    assert_eq!(CompositeLayout::bytes(&ir, &ValueType::Enum(one_hot), TypeConstant::Integer(0b0100)), Some(vec![4]), "the levels word is the value");
+    assert_eq!(CompositeLayout::bytes(&ir, &ValueType::Enum(one_hot), TypeConstant::Integer(16)), None, "a word over the 4 levels is no value");
     let ty = ValueType::Enum(one_hot);
     let (a, b) = (PinLayout::in_ir(&ir, &ty).expect("a layout"), PinLayout::in_ir(&ir, &ty).expect("a layout"));
     let (fa, fb) = (a.fields(), b.fields());

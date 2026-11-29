@@ -3,9 +3,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::{Class, Sources, Value};
-use crate::ids::{ExprId, FunctionId, StmtId};
-use crate::model::{BinaryOp, Expr, Ir, Operator};
+use super::{Class, Sources, SourceValue};
+use crate::ids::{ExpressionId, FunctionId, StatementId};
+use crate::model::{BinaryOp, Expression, Ir, Operator};
 
 mod calls;
 mod control;
@@ -14,7 +14,7 @@ mod finish;
 mod roots;
 mod statements;
 
-use control::LoopFrame;
+use control::DependencyLoopFrame;
 
 /// The locals of one owner (a body's `analog` block or a function), bound as the walk passes
 /// their `let`s, and the values of the expressions already walked in it.
@@ -23,88 +23,88 @@ use control::LoopFrame;
 /// locals keep their values: a rebinding to a different value clears it. Every side effect of a
 /// walk (a site's or a branch's sources joined, a local bound) is idempotent, so skipping the
 /// repeat walk of a memoized expression loses none.
-pub(super) struct Scope {
+pub(super) struct WalkScope {
     owner: String,
     in_body: bool,
-    locals: Vec<Option<Value>>,
-    memo: HashMap<ExprId, Value>,
+    locals: Vec<Option<SourceValue>>,
+    memo: HashMap<ExpressionId, SourceValue>,
     /// The join of what the `return`s of this function carry; `None` for a body.
-    returned: Option<Value>,
-    /// How many conditions of `Walk::enclosing` held when this owner's walk began: a `return`
+    returned: Option<SourceValue>,
+    /// How many conditions of `DependencyWalk::enclosing` held when this owner's walk began: a `return`
     /// or an assignment reads only the conditions inside the owner.
     enclosed_from: usize,
 }
 
-impl Scope {
+impl WalkScope {
     /// A scope of `owner`, with `locals` unbound locals; `in_body` when the owner is a body.
     fn new(owner: String, in_body: bool, locals: usize) -> Self {
-        Scope { owner, in_body, locals: vec![None; locals], memo: HashMap::new(), returned: None, enclosed_from: 0 }
+        WalkScope { owner, in_body, locals: vec![None; locals], memo: HashMap::new(), returned: None, enclosed_from: 0 }
     }
 }
 
 /// One step of the iterative walk. Expressions leave their value on the value stack.
 pub(super) enum Task {
     /// Evaluate an expression: its value is pushed.
-    Expr(ExprId),
+    Expression(ExpressionId),
     /// The operands of an expression are on the value stack: combine them.
-    Finish(ExprId),
-    Stmt(StmtId),
+    Finish(ExpressionId),
+    Statement(StatementId),
     /// A `let` has evaluated its init (on the stack): bind the local.
-    Bind(u32, ExprId),
+    Bind(u32, ExpressionId),
     /// An expression statement's value is not used.
     Discard,
     /// An addend's value (on the stack) is contributed to a branch.
-    Addend { branch: u32, operator: Operator, at: ExprId },
+    Addend { branch: u32, operator: Operator, at: ExpressionId },
     /// The step of a `bound_step` site (its value on the stack).
     Cap(u32),
     /// A field of a trace site (its value on the stack).
     Trace(u32),
     /// The condition of the `if` `0` is on the value stack: keep it for its arms.
-    Hold(ExprId),
+    Hold(ExpressionId),
     /// The walk enters an arm of the `if` `0`: its condition encloses what the arm contributes.
-    Enter(ExprId),
+    Enter(ExpressionId),
     /// The walk leaves the arm it entered last.
     Leave,
     /// A closure's parameters are bound before its body is walked.
-    BindParams(ExprId),
+    BindParams(ExpressionId),
     /// A block or a closure ends: the locals it bound go out of scope.
-    Restore(Vec<Option<Value>>),
+    Restore(Vec<Option<SourceValue>>),
     /// A callee's body has been walked (its value on the stack): leave its scope.
-    Return { at: ExprId, function: FunctionId, args: Vec<Value> },
+    Return { at: ExpressionId, function: FunctionId, args: Vec<SourceValue> },
     /// The value of an assignment is on the stack: join it into the local.
-    Assign { local: u32, op: Option<BinaryOp>, at: ExprId, indices: usize },
+    Assign { local: u32, op: Option<BinaryOp>, at: ExpressionId, indices: usize },
     /// The bounds of a `for` range are on the stack: the loop variable and the trip count.
-    LoopBounds(ExprId),
+    LoopBounds(ExpressionId),
     /// The condition of a `while` is on the stack: it decides the trip count.
-    LoopCondition(ExprId),
+    LoopCondition(ExpressionId),
     /// A pass over the body of loop `0` ended (`before` holds the locals it began with), or the
     /// loop has just begun (`before` is `None`): walk again while a local changed, else finish.
-    LoopPass { id: ExprId, before: Option<Vec<Option<Value>>> },
+    LoopPass { id: ExpressionId, before: Option<Vec<Option<SourceValue>>> },
     /// A `break` or `continue` (its value on the stack when `valued`) leaves the innermost loop.
-    Escape { at: ExprId, valued: bool },
+    Escape { at: ExpressionId, valued: bool },
     /// A `return` (its value on the stack when `valued`) joins the function's result.
-    Yield { at: ExprId, valued: bool },
+    Yield { at: ExpressionId, valued: bool },
 }
 
 /// One abstract walk of a body, and of the functions it calls. The walk is iterative (an
 /// explicit task stack and value stack), so nesting depth costs no native stack.
-pub(super) struct Walk<'a> {
+pub(super) struct DependencyWalk<'a> {
     ir: &'a Ir,
     /// The functions being walked, innermost last: a call of one of them is a recursion.
     calls: Vec<FunctionId>,
     /// The owners being walked, innermost (the current one) last.
-    scopes: Vec<Scope>,
+    scopes: Vec<WalkScope>,
     /// The value of each callee body already walked, by function and argument values. A
     /// function reads only its arguments and what it reads itself, and its walk has no side
     /// effect on a checked IR (sites and contributions live in bodies), so equal arguments give
     /// an equal value: a call chain costs one walk per distinct signature, not one per path.
-    returns: HashMap<(FunctionId, Vec<Value>), Value>,
-    values: Vec<Value>,
+    returns: HashMap<(FunctionId, Vec<SourceValue>), SourceValue>,
+    values: Vec<SourceValue>,
     flow: Vec<Sources>,
     charge: Vec<Sources>,
     affine: Vec<bool>,
     limits: Vec<Sources>,
-    stims: Vec<Sources>,
+    stimuli: Vec<Sources>,
     /// While a reaction is walked: the sources of every expression it evaluates.
     reads: Option<Sources>,
     /// The step of each `bound_step` site, grown as sites are met.
@@ -112,22 +112,22 @@ pub(super) struct Walk<'a> {
     /// What each trace site writes, by site.
     traces: Vec<Sources>,
     /// The condition of each `if` whose arms are being walked, by the `if`'s expression id.
-    held: HashMap<ExprId, Value>,
+    held: HashMap<ExpressionId, SourceValue>,
     /// The conditions of the arms enclosing the statement being walked, outermost first: what a
     /// nested contribution reads beyond its own addends (analog-structure, mechanism 1).
-    enclosing: Vec<Value>,
+    enclosing: Vec<SourceValue>,
     /// The loops being walked, innermost last.
-    frames: Vec<LoopFrame>,
+    frames: Vec<DependencyLoopFrame>,
     /// The functions a recursive call met while their own body was being walked: each is walked
     /// again until its result holds still.
     recursing: HashSet<FunctionId>,
     /// The result of each function in `recursing` so far (absent until the first walk ends).
-    approximate: HashMap<FunctionId, Value>,
+    approximate: HashMap<FunctionId, SourceValue>,
 }
 
-impl<'a> Walk<'a> {
+impl<'a> DependencyWalk<'a> {
     /// The current owner's scope.
-    fn scope(&mut self) -> &mut Scope {
+    fn scope(&mut self) -> &mut WalkScope {
         match self.scopes.last_mut() {
             Some(scope) => scope,
             None => panic!("the dependency walk has no scope"),
@@ -135,7 +135,7 @@ impl<'a> Walk<'a> {
     }
 
     /// The value on top of the value stack.
-    fn pop(&mut self) -> Value {
+    fn pop(&mut self) -> SourceValue {
         match self.values.pop() {
             Some(value) => value,
             None => panic!("the dependency walk lost a value"),
@@ -143,16 +143,16 @@ impl<'a> Walk<'a> {
     }
 
     /// The last `n` values, in evaluation order.
-    fn pop_n(&mut self, n: usize) -> Vec<Value> {
+    fn pop_count(&mut self, n: usize) -> Vec<SourceValue> {
         let at = self.values.len().saturating_sub(n);
         self.values.split_off(at)
     }
 
     /// Panics naming the owner and the origin of `id`: a form the walk cannot give a meaning to.
-    fn refuse(&self, id: ExprId, what: &str) -> ! {
-        let o = &self.ir.exprs[id.index()].origin;
+    fn refuse(&self, id: ExpressionId, what: &str) -> ! {
+        let o = &self.ir.expressions[id.index()].origin;
         let owner = self.scopes.last().map_or("<no owner>", |s| s.owner.as_str());
-        panic!("{owner}: {what} at {}:{}:{} (run Ir::check first)", o.file, o.line, o.col)
+        panic!("{owner}: {what} at {}:{}:{} (run Ir::check first)", o.file, o.line, o.column)
     }
 
     /// Runs the walk from `root` to its end.
@@ -161,9 +161,9 @@ impl<'a> Walk<'a> {
         let mut next = Vec::new();
         while let Some(task) = stack.pop() {
             match task {
-                Task::Expr(id) => self.expr(id, &mut next),
+                Task::Expression(id) => self.expression(id, &mut next),
                 Task::Finish(id) => self.finish(id, &mut next),
-                Task::Stmt(id) => self.stmt(id, &mut next),
+                Task::Statement(id) => self.statement(id, &mut next),
                 Task::Bind(local, at) => {
                     let value = self.pop();
                     self.bind(local, value, at);
@@ -211,7 +211,7 @@ impl<'a> Walk<'a> {
     }
 
     /// Binds `local` to `value` in the current scope; a rebinding to a different value clears the memo.
-    fn bind(&mut self, local: u32, value: Value, at: ExprId) {
+    fn bind(&mut self, local: u32, value: SourceValue, at: ExpressionId) {
         let scope = self.scope();
         match scope.locals.get_mut(local as usize) {
             Some(slot) => {
@@ -226,12 +226,12 @@ impl<'a> Walk<'a> {
 
     /// `value` is the value of `id`: memoized in the current scope and pushed; while a reaction is
     /// walked, its sources are among the reaction's reads.
-    fn done(&mut self, id: ExprId, value: Value) {
+    fn done(&mut self, id: ExpressionId, value: SourceValue) {
         if let Some(reads) = &mut self.reads {
             reads.join(&value.sources);
         }
         // A form that assigns is walked on every visit: a memoized value would hide its effect.
-        if !Walk::assigns(&self.ir.exprs[id.index()].kind) {
+        if !DependencyWalk::assigns(&self.ir.expressions[id.index()].kind) {
             self.scope().memo.insert(id, value.clone());
         }
         self.values.push(value);
@@ -240,7 +240,7 @@ impl<'a> Walk<'a> {
     /// An addend's value (on the stack) is contributed to `branch`: under a condition it also reads
     /// what the condition reads, and a condition that is not `Constant` in the potentials makes the
     /// sum piecewise, so no longer affine (a switch branch).
-    fn contribute(&mut self, branch: u32, operator: Operator, at: ExprId) {
+    fn contribute(&mut self, branch: u32, operator: Operator, at: ExpressionId) {
         let mut value = self.pop();
         let b = branch as usize;
         if b >= self.flow.len() {
@@ -274,10 +274,10 @@ impl<'a> Walk<'a> {
 
     /// A closure's parameters are supplied at run time (the limiter's `new` and `old`): they carry
     /// no static source and are an iterate of a potential.
-    fn bind_closure_parameters(&mut self, id: ExprId) {
-        if let Expr::Closure { params, .. } = &self.ir.exprs[id.index()].kind {
+    fn bind_closure_parameters(&mut self, id: ExpressionId) {
+        if let Expression::Closure { params, .. } = &self.ir.expressions[id.index()].kind {
             for &p in params {
-                self.bind(p, Value::of(Sources::default(), Class::Affine), id);
+                self.bind(p, SourceValue::of(Sources::default(), Class::Affine), id);
             }
         }
     }

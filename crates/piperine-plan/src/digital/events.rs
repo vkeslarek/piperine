@@ -3,7 +3,7 @@
 use piperine_abi::layout::F64;
 use piperine_abi::raw::{DEFAULT, global, role, watch};
 use piperine_abi::shape::{PinSpec, ShapeBuf, WatchSpec};
-use piperine_ir::{Body, CarrierRole, EventSource, ExprId, Target as Query};
+use piperine_ir::{Body, CarrierRole, EventSource, ExpressionId, DependencyTarget as Query};
 
 use crate::pin::PinLayout;
 use crate::digital::Digital;
@@ -70,7 +70,7 @@ impl Digital {
             .enumerate()
             .map(|(k, e)| {
                 let EventSource::Cross { ttol, etol, .. } = e.source else { return (None, None) };
-                let mut pin = |given: Option<ExprId>, name: &str| {
+                let mut pin = |given: Option<ExpressionId>, name: &str| {
                     given.map(|_| s.pin(PinSpec { origin: &Self::at(&e.origin), ..PinSpec::discrete(&format!("{name}:{k}"), role::PRIVATE, &F64) }))
                 };
                 (pin(ttol, "ttol"), pin(etol, "etol"))
@@ -138,7 +138,7 @@ impl Digital {
                         s.pin(PinSpec { origin: &at, ..PinSpec::discrete(&format!("drive:{name}.now"), role::PRIVATE, &abi) })
                     }
                     _ => {
-                        let layout = PinLayout::in_ir(body.ir(), &carrier.ty)?;
+                        let layout = PinLayout::in_ir(body.ir(), &carrier.value_type)?;
                         let fields = layout.fields();
                         let abi = layout.layout(&fields);
                         s.pin(PinSpec { origin: &at, ..PinSpec::discrete(&format!("drive:{name}.now"), role::PRIVATE, &abi) })

@@ -13,7 +13,7 @@ use std::sync::{Arc, OnceLock, Weak};
 use piperine_abi::device::{Device, Eval, Fault, Flow, React, Values};
 use piperine_abi::layout::{BIT, F64, HIGH, LOW};
 use piperine_abi::raw::{
-    self, Bytes, Cell, Created, DEFAULT, GROUND, Host, List, MINOR, Module, NOTE_TEXT, Note, Partial, Shape, Statement,
+    self, Bytes, Cell, Created, DEFAULT, GROUND, Host, List, MINOR, Module, NOTE_TEXT, Note, Partial, Shape, ShapeStatement,
     Value, cell, op, part, pin_flag, role, status,
 };
 use piperine_abi::shape::{FunctionSpec, PinSpec, ReactionSpec, ShapeBuf, ShapeRef, TermSpec};
@@ -362,14 +362,14 @@ impl ProbeCalls {
             origin: "probe:7:1",
             on: vec![e],
             reads: vec![pin(x, part::VALUE)],
-            writes: vec![Statement { pin: q, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
+            writes: vec![ShapeStatement { pin: q, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
             ..ReactionSpec::default()
         });
         s.reaction(ReactionSpec {
             name: "tick",
             origin: "probe:8:1",
             on: vec![e],
-            writes: vec![Statement { pin: e, offset: 0, len: 0, flags: 0, min_after: 0.0 }],
+            writes: vec![ShapeStatement { pin: e, offset: 0, len: 0, flags: 0, min_after: 0.0 }],
             ..ReactionSpec::default()
         });
         s.reaction(ReactionSpec { name: "stop", origin: "probe:9:1", on: vec![e], ..ReactionSpec::default() });

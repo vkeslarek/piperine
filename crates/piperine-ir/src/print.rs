@@ -30,13 +30,13 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Display};
 
-use crate::ids::{AggregateId, WideId, ExprId, FunctionId, StmtId, TypeId};
-use crate::model::{BodyData, BodyNode, Carrier, Constant, FieldsForm, Ir, Local, Origin, Param, Quantity, Stream, ReprForm, TypeData, TypeKind, SessionParameter, ValueType};
-use crate::real::Real;
+use crate::ids::{AggregateId, WideId, ExpressionId, FunctionId, StatementId, IrTypeId};
+use crate::model::{BodyData, BodyNode, Carrier, TypeConstant, TypeFieldsForm, Ir, Local, IrOrigin, BodyParam, IrQuantity, Stream, ReprForm, TypeData, ModelTypeKind, SessionParameter, ValueType};
+use crate::real::IrReal;
 
 impl Display for Ir {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&Printer::new(self, false).text())
+        f.write_str(&IrPrinter::new(self, false).text())
     }
 }
 
@@ -46,7 +46,7 @@ impl Ir {
     /// that differ only in origins or in the order of their arenas print it byte-identically.
     /// Kept for a host that prints the structure of an `Ir` without its expressions (`tests/structure.rs`).
     pub fn print_structural(&self) -> String {
-        Printer::new(self, true).text()
+        IrPrinter::new(self, true).text()
     }
 }
 
@@ -55,14 +55,14 @@ impl Ir {
     /// word `where`; `None` for a param with no check or an index out of range.
     pub(crate) fn param_check_text(&self, body: &BodyData, param: usize) -> Option<String> {
         let check = body.params.get(param)?.check?;
-        let scope = Scope { locals: &body.locals, params: &body.params, nodes: &body.nodes, carriers: &body.carriers, streams: &body.streams, session_parameters: &body.session_parameters };
-        Some(Printer::new(self, false).render(scope, Piece::Expr(check)))
+        let scope = PrintScope { locals: &body.locals, params: &body.params, nodes: &body.nodes, carriers: &body.carriers, streams: &body.streams, session_parameters: &body.session_parameters };
+        Some(IrPrinter::new(self, false).render(scope, PrintPiece::Expression(check)))
     }
 }
 
-impl Display for Origin {
+impl Display for IrOrigin {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}:{}:{}", Printer::name(&self.file), self.line, self.col)
+        write!(f, "{}:{}:{}", IrPrinter::name(&self.file), self.line, self.column)
     }
 }
 
@@ -75,12 +75,12 @@ impl Display for ValueType {
             ValueType::F128 => f.write_str("f128"),
             ValueType::Bool => f.write_str("bool"),
             ValueType::Unit => f.write_str("()"),
-            ValueType::Fn(params, ret) => {
+            ValueType::Fn(params, return_type) => {
                 let params: Vec<String> = params.iter().map(ToString::to_string).collect();
-                write!(f, "fn({}) -> {ret}", params.join(", "))
+                write!(f, "fn({}) -> {return_type}", params.join(", "))
             }
-            ValueType::UInt(n) => write!(f, "u{n}"),
-            ValueType::Int(n) => write!(f, "i{n}"),
+            ValueType::UnsignedInteger(n) => write!(f, "u{n}"),
+            ValueType::Integer(n) => write!(f, "i{n}"),
             ValueType::Tuple(parts) if parts.len() == 1 => write!(f, "({},)", parts[0]),
             ValueType::Tuple(parts) => {
                 let parts: Vec<String> = parts.iter().map(ToString::to_string).collect();
@@ -93,24 +93,24 @@ impl Display for ValueType {
     }
 }
 
-impl Display for Constant {
+impl Display for TypeConstant {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Constant::Real(r) => f.write_str(&Printer::real(*r)),
-            Constant::Bool(b) => write!(f, "{b}"),
-            Constant::Int(v) => write!(f, "{v}"),
-            Constant::Aggregate(id) => write!(f, "agg{}", id.0),
-            Constant::FloatBits(bits) => write!(f, "bits(0x{bits:x})"),
-            Constant::Wide(id) => write!(f, "wide{}", id.0),
+            TypeConstant::Real(r) => f.write_str(&IrPrinter::real(*r)),
+            TypeConstant::Bool(b) => write!(f, "{b}"),
+            TypeConstant::Integer(v) => write!(f, "{v}"),
+            TypeConstant::Aggregate(id) => write!(f, "agg{}", id.0),
+            TypeConstant::FloatBits(bits) => write!(f, "bits(0x{bits:x})"),
+            TypeConstant::Wide(id) => write!(f, "wide{}", id.0),
         }
     }
 }
 
 /// What names the locals, params and terminals of the code being printed.
 #[derive(Clone, Copy)]
-struct Scope<'a> {
+struct PrintScope<'a> {
     locals: &'a [Local],
-    params: &'a [Param],
+    params: &'a [BodyParam],
     nodes: &'a [BodyNode],
     carriers: &'a [Carrier],
     streams: &'a [Stream],
@@ -118,35 +118,35 @@ struct Scope<'a> {
 }
 
 /// One step of the iterative tree walk.
-enum Piece {
+enum PrintPiece {
     Text(String),
-    Expr(ExprId),
+    Expression(ExpressionId),
     /// An arm of an `if`: a block carries its own braces, any other expression gets them.
-    Arm(ExprId),
-    Stmt(StmtId),
+    Arm(ExpressionId),
+    Statement(StatementId),
     /// The expression's operands are printed: it leaves the stack.
-    Exit(ExprId),
+    Exit(ExpressionId),
 }
 
 /// The state of one print: the IR, the text so far, and what the walk has already written.
-struct Printer<'a> {
+struct IrPrinter<'a> {
     ir: &'a Ir,
     out: String,
     /// The structural form (IR-11) rather than the full text (IR-04).
     structural: bool,
     /// Expressions already written out in the tree; a later use prints `eN` (in the structural
     /// form: `^k`, within one statement).
-    printed: HashSet<ExprId>,
+    printed: HashSet<ExpressionId>,
     /// Expressions being written out; meeting one again is a cycle.
-    on_stack: HashSet<ExprId>,
+    on_stack: HashSet<ExpressionId>,
     /// The structural form's numbering: the `k`-th expression written out in this statement.
-    numbers: HashMap<ExprId, usize>,
+    numbers: HashMap<ExpressionId, usize>,
 }
 
-impl<'a> Printer<'a> {
+impl<'a> IrPrinter<'a> {
     /// A printer of `ir`, in the structural form or the full text.
     fn new(ir: &'a Ir, structural: bool) -> Self {
-        Printer { ir, out: String::new(), structural, printed: HashSet::new(), on_stack: HashSet::new(), numbers: HashMap::new() }
+        IrPrinter { ir, out: String::new(), structural, printed: HashSet::new(), on_stack: HashSet::new(), numbers: HashMap::new() }
     }
 
     /// The printed text of the whole IR.
@@ -156,16 +156,16 @@ impl<'a> Printer<'a> {
     }
 
     /// `  @origin` after an item in the full text; nothing in the structural form.
-    fn at(&self, origin: &Origin) -> String {
+    fn at(&self, origin: &IrOrigin) -> String {
         if self.structural { String::new() } else { format!("  @{origin}") }
     }
 
     /// `  resolved by <resolver> of <driven> drives (<net>, ..) held by (<instance>#<carrier>, ..) others (<k>: <net>, ..)` after a
     /// resolved net: the paths of what the net is made of (RN-03).
-    fn resolution(&self, resolution: &crate::model::Resolution) -> String {
+    fn resolution(&self, resolution: &crate::model::IrResolution) -> String {
         let ir = self.ir;
-        let net = |id: &crate::ids::NetId| ir.nets.get(id.index()).map_or("<bad net>".to_string(), |n| Printer::name(&n.path));
-        let instance = |id: &crate::ids::InstanceId| ir.instances.get(id.index()).map_or("<bad instance>".to_string(), |i| Printer::name(&i.path));
+        let net = |id: &crate::ids::IrNetId| ir.nets.get(id.index()).map_or("<bad net>".to_string(), |n| IrPrinter::name(&n.path));
+        let instance = |id: &crate::ids::InstanceId| ir.instances.get(id.index()).map_or("<bad instance>".to_string(), |i| IrPrinter::name(&i.path));
         let resolver = instance(&resolution.resolver);
         let drives: Vec<String> = resolution.drives.iter().map(net).collect();
         let holders: Vec<String> = resolution.holders.iter().map(|holder| holder.as_ref().map_or("host".to_string(), |held| format!("{}#{}", instance(&held.instance), held.carrier))).collect();
@@ -190,7 +190,7 @@ impl<'a> Printer<'a> {
         }
     }
     /// A real as its shortest round-trip form; a NaN, whose payload that form drops, by its bits.
-    fn real(r: Real) -> String {
+    fn real(r: IrReal) -> String {
         let v = r.get();
         if v.is_nan() { format!("NaN(0x{:016x})", r.bits()) } else { format!("{v:?}") }
     }
@@ -218,10 +218,10 @@ impl<'a> Printer<'a> {
             .iter()
             .map(|nature| {
                 self.chunk(|p| {
-                    p.line(0, &format!("nature {}", Printer::name(&nature.name)));
-                    p.line(1, &format!("potential {}", Printer::quantity(&nature.potential)));
+                    p.line(0, &format!("nature {}", IrPrinter::name(&nature.name)));
+                    p.line(1, &format!("potential {}", IrPrinter::quantity(&nature.potential)));
                     if let Some(flow) = &nature.flow {
-                        p.line(1, &format!("flow {}", Printer::quantity(flow)));
+                        p.line(1, &format!("flow {}", IrPrinter::quantity(flow)));
                     }
                 })
             })
@@ -229,7 +229,7 @@ impl<'a> Printer<'a> {
         self.items(natures);
         let types = ir.types.iter().enumerate().map(|(i, data)| self.chunk(|p| p.type_item(i, data))).collect();
         self.items(types);
-        let aggregates = ir.aggregates.iter().enumerate().map(|(i, data)| self.chunk(|p| p.line(0, &format!("aggregate agg{i}: {} = {}", data.ty, p.constant(&Constant::Aggregate(AggregateId(i as u32)), 0))))).collect();
+        let aggregates = ir.aggregates.iter().enumerate().map(|(i, data)| self.chunk(|p| p.line(0, &format!("aggregate agg{i}: {} = {}", data.value_type, p.constant(&TypeConstant::Aggregate(AggregateId(i as u32)), 0))))).collect();
         self.items(aggregates);
         let bodies = ir.bodies.iter().map(|body| self.chunk(|p| p.body(body))).collect();
         self.items(bodies);
@@ -243,10 +243,10 @@ impl<'a> Printer<'a> {
             .iter()
             .map(|node| {
                 let nature = self.nature_name(node.nature.index());
-                let declarer = ir.instances.get(node.declared_by.index()).map_or("<bad instance>".to_string(), |i| Printer::name(&i.path));
-                let init = node.init.map_or(String::new(), |r| format!("  init {}", Printer::real(r)));
+                let declarer = ir.instances.get(node.declared_by.index()).map_or("<bad instance>".to_string(), |i| IrPrinter::name(&i.path));
+                let initial_value = node.initial_value.map_or(String::new(), |r| format!("  init {}", IrPrinter::real(r)));
                 let at = self.at(&node.origin);
-                self.chunk(|p| p.line(0, &format!("node {}: {nature}  declared by {declarer}{init}{at}", Printer::name(&node.path))))
+                self.chunk(|p| p.line(0, &format!("node {}: {nature}  declared by {declarer}{initial_value}{at}", IrPrinter::name(&node.path))))
             })
             .collect();
         self.items(nodes);
@@ -254,11 +254,11 @@ impl<'a> Printer<'a> {
             .nets
             .iter()
             .map(|net| {
-                let declarer = ir.instances.get(net.declared_by.index()).map_or("<bad instance>".to_string(), |i| Printer::name(&i.path));
-                let init = net.init.map_or(String::new(), |c| format!("  init {c}"));
+                let declarer = ir.instances.get(net.declared_by.index()).map_or("<bad instance>".to_string(), |i| IrPrinter::name(&i.path));
+                let initial_value = net.initial_value.map_or(String::new(), |c| format!("  init {c}"));
                 let at = self.at(&net.origin);
                 let resolution = net.resolution.as_ref().map_or(String::new(), |r| self.resolution(r));
-                self.chunk(|p| p.line(0, &format!("net {}: {}  declared by {declarer}{init}{resolution}{at}", Printer::name(&net.path), net.ty)))
+                self.chunk(|p| p.line(0, &format!("net {}: {}  declared by {declarer}{initial_value}{resolution}{at}", IrPrinter::name(&net.path), net.value_type)))
             })
             .collect();
         self.items(nets);
@@ -268,21 +268,21 @@ impl<'a> Printer<'a> {
     }
 
     /// The fields of a struct or a variant: `{ x: f64 }`, `(f64, bool)`, or nothing.
-    fn fields_text(form: FieldsForm, fields: &[(String, ValueType)]) -> String {
+    fn fields_text(form: TypeFieldsForm, fields: &[(String, ValueType)]) -> String {
         match form {
-            FieldsForm::Unit => String::new(),
-            FieldsForm::Tuple => format!("({})", fields.iter().map(|(_, ty)| ty.to_string()).collect::<Vec<_>>().join(", ")),
-            FieldsForm::Named => format!(" {{ {} }}", fields.iter().map(|(name, ty)| format!("{}: {ty}", Printer::name(name))).collect::<Vec<_>>().join(", ")),
+            TypeFieldsForm::Unit => String::new(),
+            TypeFieldsForm::Tuple => format!("({})", fields.iter().map(|(_, value_type)| value_type.to_string()).collect::<Vec<_>>().join(", ")),
+            TypeFieldsForm::Named => format!(" {{ {} }}", fields.iter().map(|(name, value_type)| format!("{}: {value_type}", IrPrinter::name(name))).collect::<Vec<_>>().join(", ")),
         }
     }
 
     /// One entry of the type arena: `type t0 = struct P { x: f64 }  path m::P  derive Clone, Copy`.
     fn type_item(&mut self, index: usize, data: &TypeData) {
         let shape = match &data.kind {
-            TypeKind::Struct { form, fields } => format!("struct {}{}", Printer::name(&data.name), Printer::fields_text(*form, fields)),
-            TypeKind::Enum { tag_levels, variants } => {
-                let variants: Vec<String> = variants.iter().map(|v| format!("{}{} = {}", Printer::name(&v.name), Printer::fields_text(v.form, &v.fields), v.discriminant)).collect();
-                format!("enum {} [tag {tag_levels}] {{ {} }}", Printer::name(&data.name), variants.join(", "))
+            ModelTypeKind::Struct { form, fields } => format!("struct {}{}", IrPrinter::name(&data.name), IrPrinter::fields_text(*form, fields)),
+            ModelTypeKind::Enum { tag_levels, variants } => {
+                let variants: Vec<String> = variants.iter().map(|v| format!("{}{} = {}", IrPrinter::name(&v.name), IrPrinter::fields_text(v.form, &v.fields), v.discriminant)).collect();
+                format!("enum {} [tag {tag_levels}] {{ {} }}", IrPrinter::name(&data.name), variants.join(", "))
             }
         };
         let d = data.derives;
@@ -294,46 +294,46 @@ impl<'a> Printer<'a> {
         let repr = match data.repr {
             ReprForm::Derived => String::new(),
             ReprForm::HandWritten { width, encode, decode } => {
-                let name = |id: FunctionId| self.ir.functions.get(id.index()).map_or_else(|| format!("<bad function {}>", id.0), |f| Printer::name(&f.name));
+                let name = |id: FunctionId| self.ir.functions.get(id.index()).map_or_else(|| format!("<bad function {}>", id.0), |f| IrPrinter::name(&f.name));
                 format!("  repr hand-written {width} levels, encode {}, decode {}", name(encode), name(decode))
             }
         };
-        self.line(0, &format!("type t{index} = {shape}  path {}{derive}{instance}{repr}{at}", Printer::name(&data.path)));
+        self.line(0, &format!("type t{index} = {shape}  path {}{derive}{instance}{repr}{at}", IrPrinter::name(&data.path)));
     }
 
     /// A constant as source: a scalar as `Display` writes it, a composite value spelled out through
     /// its type (`Pair(1.0, true)`, `Tx::Data(3)`, `[1, 2]`, `Some(1.0)`); `depth` ends a cycle.
-    fn constant(&self, value: &Constant, depth: usize) -> String {
-        if let Constant::Wide(id) = value {
+    fn constant(&self, value: &TypeConstant, depth: usize) -> String {
+        if let TypeConstant::Wide(id) = value {
             return self.wide_text(*id);
         }
-        let Constant::Aggregate(id) = value else { return Printer::scalar(value) };
+        let TypeConstant::Aggregate(id) = value else { return IrPrinter::scalar(value) };
         let Some(data) = self.ir.aggregates.get(id.index()) else { return format!("<bad aggregate {}>", id.0) };
         if depth > 32 {
             return "..".to_string();
         }
         let parts: Vec<String> = data.parts.iter().map(|part| self.constant(part, depth + 1)).collect();
         let list = parts.join(", ");
-        match &data.ty {
+        match &data.value_type {
             ValueType::Tuple(_) if parts.len() == 1 => format!("({list},)"),
             ValueType::Tuple(_) => format!("({list})"),
             ValueType::Array(..) => format!("[{list}]"),
-            ValueType::Struct(ty) => format!("{}({list})", self.type_name(*ty)),
-            ValueType::Enum(ty) => format!("{}({list})", self.variant_name(*ty, data.variant.unwrap_or(u32::MAX))),
+            ValueType::Struct(value_type) => format!("{}({list})", self.type_name(*value_type)),
+            ValueType::Enum(value_type) => format!("{}({list})", self.variant_name(*value_type, data.variant.unwrap_or(u32::MAX))),
             ValueType::Option(_) if parts.is_empty() => "None".to_string(),
             _ => format!("Some({list})"),
         }
     }
 
     /// A scalar constant as source.
-    fn scalar(value: &Constant) -> String {
+    fn scalar(value: &TypeConstant) -> String {
         match value {
-            Constant::Real(r) => Printer::real(*r),
-            Constant::Bool(b) => b.to_string(),
-            Constant::Int(v) => v.to_string(),
-            Constant::Aggregate(id) => format!("agg{}", id.0),
-            Constant::FloatBits(bits) => format!("bits(0x{bits:x})"),
-            Constant::Wide(id) => format!("wide{}", id.0),
+            TypeConstant::Real(r) => IrPrinter::real(*r),
+            TypeConstant::Bool(b) => b.to_string(),
+            TypeConstant::Integer(v) => v.to_string(),
+            TypeConstant::Aggregate(id) => format!("agg{}", id.0),
+            TypeConstant::FloatBits(bits) => format!("bits(0x{bits:x})"),
+            TypeConstant::Wide(id) => format!("wide{}", id.0),
         }
     }
 
@@ -347,8 +347,8 @@ impl<'a> Printer<'a> {
 
     /// A float literal of a width other than `f64`: a finite `f32` as `1.5f32`, every other value
     /// of `f32`, `f16` and `f128` as its IEEE 754 bits, `f16(0x3c00)`.
-    fn float_bits_text(ty: &ValueType, bits: u128) -> String {
-        match ty {
+    fn float_bits_text(value_type: &ValueType, bits: u128) -> String {
+        match value_type {
             ValueType::F32 => {
                 let value = f32::from_bits(bits as u32);
                 if value.is_finite() { format!("{value:?}f32") } else { format!("f32(0x{bits:x})") }
@@ -358,33 +358,33 @@ impl<'a> Printer<'a> {
     }
 
     /// The name of a type of the arena, `<bad type>` for an id outside it.
-    fn type_name(&self, ty: TypeId) -> String {
-        self.ir.types.get(ty.index()).map_or("<bad type>".to_string(), |data| Printer::name(&data.name))
+    fn type_name(&self, value_type: IrTypeId) -> String {
+        self.ir.types.get(value_type.index()).map_or("<bad type>".to_string(), |data| IrPrinter::name(&data.name))
     }
 
     /// `Enum::Variant`, `<bad variant>` for one outside the enum.
-    fn variant_name(&self, ty: TypeId, variant: u32) -> String {
-        let name = match self.ir.types.get(ty.index()).map(|data| &data.kind) {
-            Some(TypeKind::Enum { variants, .. }) => variants.get(variant as usize).map(|v| Printer::name(&v.name)),
+    fn variant_name(&self, value_type: IrTypeId, variant: u32) -> String {
+        let name = match self.ir.types.get(value_type.index()).map(|data| &data.kind) {
+            Some(ModelTypeKind::Enum { variants, .. }) => variants.get(variant as usize).map(|v| IrPrinter::name(&v.name)),
             _ => None,
         };
-        format!("{}::{}", self.type_name(ty), name.unwrap_or_else(|| "<bad variant>".to_string()))
+        format!("{}::{}", self.type_name(value_type), name.unwrap_or_else(|| "<bad variant>".to_string()))
     }
 
     /// The locals table of an owner: index order in the full text, sorted in the structural form.
     fn locals(&mut self, indent: usize, locals: &[Local]) {
-        let lines = locals.iter().map(|l| self.chunk(|p| p.line(indent, &format!("local {}{}: {}", if l.mutable { "mut " } else { "" }, Printer::name(&l.name), l.ty)))).collect();
+        let lines = locals.iter().map(|l| self.chunk(|p| p.line(indent, &format!("local {}{}: {}", if l.mutable { "mut " } else { "" }, IrPrinter::name(&l.name), l.value_type)))).collect();
         self.items(lines);
     }
 
     /// The name of nature `i`, or `<bad nature>`.
     fn nature_name(&self, i: usize) -> String {
-        self.ir.natures.get(i).map_or("<bad nature>".to_string(), |n| Printer::name(&n.name))
+        self.ir.natures.get(i).map_or("<bad nature>".to_string(), |n| IrPrinter::name(&n.name))
     }
 
     /// A nature's potential or flow quantity: name, access, units and absolute tolerance.
-    fn quantity(q: &Quantity) -> String {
-        format!("{} {} {:?} abstol {}", Printer::name(&q.name), Printer::name(&q.access), q.units, Printer::real(q.abstol))
+    fn quantity(q: &IrQuantity) -> String {
+        format!("{} {} {:?} abstol {}", IrPrinter::name(&q.name), IrPrinter::name(&q.access), q.units, IrPrinter::real(q.abstol))
     }
 }
 

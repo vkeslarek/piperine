@@ -48,7 +48,7 @@ impl RecordLayout {
         let mut fields = Vec::with_capacity(stream.fields.len());
         let mut leaves = Vec::new();
         for f in &stream.fields {
-            let layout = pin(&f.ty)?;
+            let layout = pin(&f.value_type)?;
             let offset = end.next_multiple_of(layout.align());
             leaves.extend(Self::leaves_of(&f.name, offset, &layout)?);
             end = offset + layout.size();

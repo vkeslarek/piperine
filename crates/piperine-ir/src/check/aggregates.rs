@@ -4,11 +4,11 @@
 
 use std::collections::BTreeSet;
 
-use super::traits::Trait;
+use super::traits::CheckTrait;
 use super::walk::{CodeWalk, ExpressionVisit, WalkStep};
 use super::{IrReader, TypeCheck};
-use crate::ids::ExprId;
-use crate::model::{AggregateData, BinaryOp, Constant, Derives, Expr, FieldsForm, LevelPart, Origin, Place, Projection, TypeData, TypeKind, ValueType};
+use crate::ids::ExpressionId;
+use crate::model::{AggregateData, BinaryOp, TypeConstant, Derives, Expression, TypeFieldsForm, LevelPart, IrOrigin, Place, Projection, TypeData, ModelTypeKind, ValueType};
 
 impl TypeCheck<'_> {
     /// Checks each entry of the type arena, then the arena's containment as a whole.
@@ -22,8 +22,8 @@ impl TypeCheck<'_> {
             }
             self.derive_rules(&item, data);
             match &data.kind {
-                TypeKind::Struct { form, fields } => self.fields(&item, data, *form, fields),
-                TypeKind::Enum { tag_levels, variants } => {
+                ModelTypeKind::Struct { form, fields } => self.fields(&item, data, *form, fields),
+                ModelTypeKind::Enum { tag_levels, variants } => {
                     self.tag_holds_discriminants(&item, data, *tag_levels, variants.len(), variants.iter().map(|v| (v.name.as_str(), v.discriminant)));
                     for variant in variants {
                         self.fields(&format!("{item} variant {}", variant.name), data, variant.form, &variant.fields);
@@ -40,20 +40,20 @@ impl TypeCheck<'_> {
     }
 
     /// The field types are well formed and the form agrees with the field list.
-    fn fields(&mut self, item: &str, data: &TypeData, form: FieldsForm, fields: &[(String, ValueType)]) {
+    fn fields(&mut self, item: &str, data: &TypeData, form: TypeFieldsForm, fields: &[(String, ValueType)]) {
         match form {
-            FieldsForm::Unit if !fields.is_empty() => self.findings.report(item.to_string(), data.origin.clone(), "a unit form has no fields".to_string()),
-            FieldsForm::Tuple if fields.iter().enumerate().any(|(i, (name, _))| *name != i.to_string()) => {
+            TypeFieldsForm::Unit if !fields.is_empty() => self.findings.report(item.to_string(), data.origin.clone(), "a unit form has no fields".to_string()),
+            TypeFieldsForm::Tuple if fields.iter().enumerate().any(|(i, (name, _))| *name != i.to_string()) => {
                 self.findings.report(item.to_string(), data.origin.clone(), "the fields of a tuple form are named 0, 1, ... in order".to_string());
             }
-            FieldsForm::Named | FieldsForm::Tuple | FieldsForm::Unit => {}
+            TypeFieldsForm::Named | TypeFieldsForm::Tuple | TypeFieldsForm::Unit => {}
         }
         let mut names: BTreeSet<&str> = BTreeSet::new();
-        for (name, ty) in fields {
+        for (name, value_type) in fields {
             if !names.insert(name.as_str()) {
                 self.findings.report(item.to_string(), data.origin.clone(), format!("two fields are named {name}"));
             }
-            if let Some(what) = self.malformed(ty) {
+            if let Some(what) = self.malformed(value_type) {
                 self.findings.report(item.to_string(), data.origin.clone(), format!("field {name}: {what}"));
             }
         }
@@ -86,23 +86,23 @@ impl TypeCheck<'_> {
                 self.findings.report(item.to_string(), data.origin.clone(), format!("derive {derived} requires {required} (H.8)"));
             }
         }
-        for which in Trait::ALL {
+        for which in CheckTrait::ALL {
             if which.derived(&data.derives) && !self.fields_implement(data, which) {
                 self.findings.report(item.to_string(), data.origin.clone(), format!("derive {} requires every field to implement it (H.8 rule 6)", which.name()));
             }
         }
-        if default && matches!(data.kind, TypeKind::Enum { .. }) {
+        if default && matches!(data.kind, ModelTypeKind::Enum { .. }) {
             self.findings.report(item.to_string(), data.origin.clone(), "an enum does not derive Default (H.8 rule 4)".to_string());
         }
     }
 
     /// Whether every field of `data` implements `which` on its own (H.8 rule 6); `Repr` is checked by the elaborator.
-    fn fields_implement(&self, data: &TypeData, which: Trait) -> bool {
+    fn fields_implement(&self, data: &TypeData, which: CheckTrait) -> bool {
         let fields: Vec<&ValueType> = match &data.kind {
-            TypeKind::Struct { fields, .. } => fields.iter().map(|(_, ty)| ty).collect(),
-            TypeKind::Enum { variants, .. } => variants.iter().flat_map(|v| v.fields.iter().map(|(_, ty)| ty)).collect(),
+            ModelTypeKind::Struct { fields, .. } => fields.iter().map(|(_, value_type)| value_type).collect(),
+            ModelTypeKind::Enum { variants, .. } => variants.iter().flat_map(|v| v.fields.iter().map(|(_, value_type)| value_type)).collect(),
         };
-        fields.into_iter().all(|ty| self.implements(ty, which))
+        fields.into_iter().all(|value_type| self.implements(value_type, which))
     }
 
     /// Whether the type `start` reaches itself through the fields of structs, variants, tuples,
@@ -110,8 +110,8 @@ impl TypeCheck<'_> {
     fn contains_itself(&self, start: usize) -> bool {
         let mut visited: BTreeSet<usize> = BTreeSet::new();
         let mut stack = self.parts_of_type(start);
-        while let Some(ty) = stack.pop() {
-            match ty {
+        while let Some(value_type) = stack.pop() {
+            match value_type {
                 ValueType::Struct(id) | ValueType::Enum(id) => {
                     let index = id.index();
                     if index == start {
@@ -123,7 +123,7 @@ impl TypeCheck<'_> {
                 }
                 ValueType::Tuple(parts) => stack.extend(parts.clone()),
                 ValueType::Array(element, _) | ValueType::Option(element) => stack.push(*element.clone()),
-                ValueType::F64 | ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::Bool | ValueType::Unit | ValueType::Fn(..) | ValueType::UInt(_) | ValueType::Int(_) => {}
+                ValueType::F64 | ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::Bool | ValueType::Unit | ValueType::Fn(..) | ValueType::UnsignedInteger(_) | ValueType::Integer(_) => {}
             }
         }
         false
@@ -132,44 +132,44 @@ impl TypeCheck<'_> {
     /// The field types of the type at `index`, all variants included.
     fn parts_of_type(&self, index: usize) -> Vec<ValueType> {
         match &self.reader.ir.types[index].kind {
-            TypeKind::Struct { fields, .. } => fields.iter().map(|(_, ty)| ty.clone()).collect(),
-            TypeKind::Enum { variants, .. } => variants.iter().flat_map(|v| v.fields.iter().map(|(_, ty)| ty.clone())).collect(),
+            ModelTypeKind::Struct { fields, .. } => fields.iter().map(|(_, value_type)| value_type.clone()).collect(),
+            ModelTypeKind::Enum { variants, .. } => variants.iter().flat_map(|v| v.fields.iter().map(|(_, value_type)| value_type.clone())).collect(),
         }
     }
 }
 
 impl TypeCheck<'_> {
-    /// The field types and the tag-independent shape of struct `ty`, `None` when it is not a struct.
-    fn struct_fields(&self, ty: crate::ids::TypeId) -> Option<Vec<ValueType>> {
-        match &self.reader.ir.types.get(ty.index())?.kind {
-            TypeKind::Struct { fields, .. } => Some(fields.iter().map(|(_, ty)| ty.clone()).collect()),
-            TypeKind::Enum { .. } => None,
+    /// The field types and the tag-independent shape of struct `value_type`, `None` when it is not a struct.
+    fn struct_fields(&self, value_type: crate::ids::IrTypeId) -> Option<Vec<ValueType>> {
+        match &self.reader.ir.types.get(value_type.index())?.kind {
+            ModelTypeKind::Struct { fields, .. } => Some(fields.iter().map(|(_, value_type)| value_type.clone()).collect()),
+            ModelTypeKind::Enum { .. } => None,
         }
     }
 
     /// Each of `parts` is a `want`-typed value (a field, an element); names `what` otherwise.
-    fn parts_have_types(&mut self, walk: &CodeWalk, parts: &[ExprId], want: &[ValueType], what: &str) {
+    fn parts_have_types(&mut self, walk: &CodeWalk, parts: &[ExpressionId], want: &[ValueType], what: &str) {
         if parts.len() != want.len() {
             let origin = parts.first().map_or_else(IrReader::unknown_origin, |p| self.reader.expression_origin(*p));
             self.wrong(walk, origin, format!("{what} takes {} parts, found {}", want.len(), parts.len()));
             return;
         }
-        for (part, ty) in parts.iter().zip(want) {
-            self.want(walk, *part, ty, what);
+        for (part, value_type) in parts.iter().zip(want) {
+            self.want(walk, *part, value_type, what);
         }
     }
 
     /// The checks of one aggregate expression (on its first visit), then the walk of its operands.
     pub(super) fn aggregate_form(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit) {
-        let kind = &self.reader.ir.exprs[visit.id.index()].kind;
-        let (ty, origin) = (visit.recorded_type, &visit.origin);
+        let kind = &self.reader.ir.expressions[visit.id.index()].kind;
+        let (value_type, origin) = (visit.recorded_type, &visit.origin);
         if visit.first {
             match kind {
-                Expr::Tuple(_) | Expr::Array(_) | Expr::ArrayRepeat { .. } | Expr::StructOf { .. } | Expr::VariantOf { .. } => self.construction_form(walk, kind, ty, origin),
-                Expr::Field { .. } | Expr::Index { .. } | Expr::Length(_) => self.access_form(walk, kind, ty, origin),
-                Expr::IsVariant { .. } | Expr::VariantField { .. } => self.variant_form(walk, kind, ty, origin),
-                Expr::OptionPack { .. } | Expr::OptionPart { .. } => self.option_form(walk, kind, ty, origin),
-                Expr::Default(wanted) => self.default_form(walk, wanted, ty, origin),
+                Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } => self.construction_form(walk, kind, value_type, origin),
+                Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) => self.access_form(walk, kind, value_type, origin),
+                Expression::IsVariant { .. } | Expression::VariantField { .. } => self.variant_form(walk, kind, value_type, origin),
+                Expression::OptionPack { .. } | Expression::OptionPart { .. } => self.option_form(walk, kind, value_type, origin),
+                Expression::Default(wanted) => self.default_form(walk, wanted, value_type, origin),
                 _ => {}
             }
         }
@@ -178,35 +178,35 @@ impl TypeCheck<'_> {
 
     /// A tuple, an array, a repeated array, a struct expression or a variant expression: the type it
     /// is, and each part the type its place wants.
-    fn construction_form(&mut self, walk: &CodeWalk, kind: &Expr, ty: &ValueType, origin: &Origin) {
+    fn construction_form(&mut self, walk: &CodeWalk, kind: &Expression, value_type: &ValueType, origin: &IrOrigin) {
         match kind {
-            Expr::Tuple(parts) => {
+            Expression::Tuple(parts) => {
                 let types: Option<Vec<ValueType>> = parts.iter().map(|p| self.reader.type_of(*p).cloned()).collect();
                 if let Some(types) = types {
-                    self.own(walk, origin, ty, &ValueType::Tuple(types));
+                    self.own(walk, origin, value_type, &ValueType::Tuple(types));
                 }
             }
-            Expr::Array(parts) => self.array_literal_form(walk, parts, ty, origin),
-            Expr::ArrayRepeat { element, count } => {
+            Expression::Array(parts) => self.array_literal_form(walk, parts, value_type, origin),
+            Expression::ArrayRepeat { element, count } => {
                 if let Some(element_ty) = self.reader.type_of(*element) {
-                    self.own(walk, origin, ty, &ValueType::Array(Box::new(element_ty.clone()), *count));
+                    self.own(walk, origin, value_type, &ValueType::Array(Box::new(element_ty.clone()), *count));
                 }
             }
-            Expr::StructOf { ty: id, fields } => match self.struct_fields(*id) {
+            Expression::StructOf { value_type: id, fields } => match self.struct_fields(*id) {
                 Some(wanted) => {
-                    self.own(walk, origin, ty, &ValueType::Struct(*id));
+                    self.own(walk, origin, value_type, &ValueType::Struct(*id));
                     self.parts_have_types(walk, fields, &wanted, "a field of a struct expression");
                 }
                 None => self.wrong(walk, origin.clone(), format!("struct expression names type t{}, which is not a struct of the arena", id.0)),
             },
-            Expr::VariantOf { ty: id, variant, fields } => self.variant_expression_form(walk, *id, *variant, fields, ty, origin),
+            Expression::VariantOf { value_type: id, variant, fields } => self.variant_expression_form(walk, *id, *variant, fields, value_type, origin),
             _ => {}
         }
     }
 
     /// `[a, b, c]`: typed as an array of as many elements, each of the element type.
-    fn array_literal_form(&mut self, walk: &CodeWalk, parts: &[ExprId], ty: &ValueType, origin: &Origin) {
-        match ty {
+    fn array_literal_form(&mut self, walk: &CodeWalk, parts: &[ExpressionId], value_type: &ValueType, origin: &IrOrigin) {
+        match value_type {
             ValueType::Array(element, length) => {
                 if *length != parts.len() as u64 {
                     self.wrong(walk, origin.clone(), format!("an array of {length} elements is written with {}", parts.len()));
@@ -219,12 +219,12 @@ impl TypeCheck<'_> {
     }
 
     /// `Enum::Variant(..)` of the enum `id`: variant `variant` exists and each field has its type.
-    fn variant_expression_form(&mut self, walk: &CodeWalk, id: crate::ids::TypeId, variant: u32, fields: &[ExprId], ty: &ValueType, origin: &Origin) {
+    fn variant_expression_form(&mut self, walk: &CodeWalk, id: crate::ids::IrTypeId, variant: u32, fields: &[ExpressionId], value_type: &ValueType, origin: &IrOrigin) {
         match self.reader.ir.types.get(id.index()).map(|t| &t.kind) {
-            Some(TypeKind::Enum { variants, .. }) => match variants.get(variant as usize) {
+            Some(ModelTypeKind::Enum { variants, .. }) => match variants.get(variant as usize) {
                 Some(v) => {
-                    let wanted: Vec<ValueType> = v.fields.iter().map(|(_, ty)| ty.clone()).collect();
-                    self.own(walk, origin, ty, &ValueType::Enum(id));
+                    let wanted: Vec<ValueType> = v.fields.iter().map(|(_, value_type)| value_type.clone()).collect();
+                    self.own(walk, origin, value_type, &ValueType::Enum(id));
                     self.parts_have_types(walk, fields, &wanted, "a field of a variant");
                 }
                 None => self.wrong(walk, origin.clone(), format!("variant {variant} out of range of enum t{}", id.0)),
@@ -234,48 +234,48 @@ impl TypeCheck<'_> {
     }
 
     /// A field read, an element read or `len`: the type of the part read.
-    fn access_form(&mut self, walk: &CodeWalk, kind: &Expr, ty: &ValueType, origin: &Origin) {
+    fn access_form(&mut self, walk: &CodeWalk, kind: &Expression, value_type: &ValueType, origin: &IrOrigin) {
         match kind {
-            Expr::Field { expr, index } => {
-                if let Some(base) = self.reader.type_of(*expr) {
+            Expression::Field { expression, index } => {
+                if let Some(base) = self.reader.type_of(*expression) {
                     match self.field_type(base, *index) {
-                        Some(field) => self.own(walk, origin, ty, &field),
+                        Some(field) => self.own(walk, origin, value_type, &field),
                         None => self.wrong(walk, origin.clone(), format!("field {index} of a value of type {base}, which has no such field")),
                     }
                 }
             }
-            Expr::Index { expr, index } => {
+            Expression::Index { expression, index } => {
                 self.integer_index(walk, *index, "an index");
-                if let Some(base) = self.reader.type_of(*expr) {
+                if let Some(base) = self.reader.type_of(*expression) {
                     match TypeCheck::element_type(base) {
-                        Some(element) => self.own(walk, origin, ty, element),
+                        Some(element) => self.own(walk, origin, value_type, element),
                         None => self.wrong(walk, origin.clone(), format!("an index applied to a value of type {base}, which is not an array")),
                     }
                 }
             }
-            Expr::Length(expr) => {
-                if let Some(base) = self.reader.type_of(*expr) {
+            Expression::Length(expression) => {
+                if let Some(base) = self.reader.type_of(*expression) {
                     if TypeCheck::element_type(base).is_none() {
                         self.wrong(walk, origin.clone(), format!("`len` of a value of type {base}, which is not an array"));
                     }
                 }
-                self.own(walk, origin, ty, &ValueType::UInt(64));
+                self.own(walk, origin, value_type, &ValueType::UnsignedInteger(64));
             }
             _ => {}
         }
     }
 
     /// A variant test or a variant field read.
-    fn variant_form(&mut self, walk: &CodeWalk, kind: &Expr, ty: &ValueType, origin: &Origin) {
+    fn variant_form(&mut self, walk: &CodeWalk, kind: &Expression, value_type: &ValueType, origin: &IrOrigin) {
         match kind {
-            Expr::IsVariant { expr, variant } => {
-                self.own(walk, origin, ty, &ValueType::Bool);
-                self.variant_of(walk, origin, *expr, *variant);
+            Expression::IsVariant { expression, variant } => {
+                self.own(walk, origin, value_type, &ValueType::Bool);
+                self.variant_of(walk, origin, *expression, *variant);
             }
-            Expr::VariantField { expr, variant, field } => {
-                if let Some(fields) = self.variant_of(walk, origin, *expr, *variant) {
+            Expression::VariantField { expression, variant, field } => {
+                if let Some(fields) = self.variant_of(walk, origin, *expression, *variant) {
                     match fields.get(*field as usize) {
-                        Some(field_ty) => self.own(walk, origin, ty, field_ty),
+                        Some(field_ty) => self.own(walk, origin, value_type, field_ty),
                         None => self.wrong(walk, origin.clone(), format!("field {field} of variant {variant}, which has {} fields", fields.len())),
                     }
                 }
@@ -285,16 +285,16 @@ impl TypeCheck<'_> {
     }
 
     /// An `Option` packed from its two halves or one half read out.
-    fn option_form(&mut self, walk: &CodeWalk, kind: &Expr, ty: &ValueType, origin: &Origin) {
+    fn option_form(&mut self, walk: &CodeWalk, kind: &Expression, value_type: &ValueType, origin: &IrOrigin) {
         match kind {
-            Expr::OptionPack { is, value } => {
+            Expression::OptionPack { is, value } => {
                 self.want(walk, *is, &ValueType::Bool, "the `is` half of an option");
                 if let Some(inner) = self.reader.type_of(*value) {
-                    self.own(walk, origin, ty, &ValueType::Option(Box::new(inner.clone())));
+                    self.own(walk, origin, value_type, &ValueType::Option(Box::new(inner.clone())));
                 }
             }
-            Expr::OptionPart { option, part } => match self.reader.type_of(*option) {
-                Some(ValueType::Option(inner)) => self.own(walk, origin, ty, if *part == LevelPart::Is { &ValueType::Bool } else { inner }),
+            Expression::OptionPart { option, part } => match self.reader.type_of(*option) {
+                Some(ValueType::Option(inner)) => self.own(walk, origin, value_type, if *part == LevelPart::Is { &ValueType::Bool } else { inner }),
                 Some(other) => self.wrong(walk, origin.clone(), format!("an option part of a value of type {other}, which is not an Option")),
                 None => {}
             },
@@ -303,22 +303,22 @@ impl TypeCheck<'_> {
     }
 
     /// `default` of type `wanted`: the type it is, and that it implements `Default`.
-    fn default_form(&mut self, walk: &CodeWalk, wanted: &ValueType, ty: &ValueType, origin: &Origin) {
-        self.own(walk, origin, ty, wanted);
-        if !self.implements(wanted, Trait::Default) {
+    fn default_form(&mut self, walk: &CodeWalk, wanted: &ValueType, value_type: &ValueType, origin: &IrOrigin) {
+        self.own(walk, origin, value_type, wanted);
+        if !self.implements(wanted, CheckTrait::Default) {
             self.wrong(walk, origin.clone(), format!("`default` of type {wanted}, which does not implement Default (H.8 rule 4)"));
         }
     }
 
-    /// The field types of variant `variant` of the enum value `expr`; names the mistake otherwise.
-    fn variant_of(&mut self, walk: &CodeWalk, origin: &crate::model::Origin, expr: ExprId, variant: u32) -> Option<Vec<ValueType>> {
-        let ValueType::Enum(id) = self.reader.type_of(expr)? else {
-            self.wrong(walk, origin.clone(), format!("a variant of a value of type {}, which is not an enum", self.reader.type_of(expr)?));
+    /// The field types of variant `variant` of the enum value `expression`; names the mistake otherwise.
+    fn variant_of(&mut self, walk: &CodeWalk, origin: &crate::model::IrOrigin, expression: ExpressionId, variant: u32) -> Option<Vec<ValueType>> {
+        let ValueType::Enum(id) = self.reader.type_of(expression)? else {
+            self.wrong(walk, origin.clone(), format!("a variant of a value of type {}, which is not an enum", self.reader.type_of(expression)?));
             return None;
         };
-        let Some(TypeKind::Enum { variants, .. }) = self.reader.ir.types.get(id.index()).map(|t| &t.kind) else { return None };
+        let Some(ModelTypeKind::Enum { variants, .. }) = self.reader.ir.types.get(id.index()).map(|t| &t.kind) else { return None };
         match variants.get(variant as usize) {
-            Some(v) => Some(v.fields.iter().map(|(_, ty)| ty.clone()).collect()),
+            Some(v) => Some(v.fields.iter().map(|(_, value_type)| value_type.clone()).collect()),
             None => {
                 self.wrong(walk, origin.clone(), format!("variant {variant} out of range of enum t{}", id.0));
                 None
@@ -326,34 +326,34 @@ impl TypeCheck<'_> {
         }
     }
 
-    /// Whether `ty` is an aggregate: a tuple, an array, a struct, an enum or an `Option`.
-    pub(super) fn is_aggregate(ty: &ValueType) -> bool {
-        matches!(ty, ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_) | ValueType::Enum(_) | ValueType::Option(_))
+    /// Whether `value_type` is an aggregate: a tuple, an array, a struct, an enum or an `Option`.
+    pub(super) fn is_aggregate(value_type: &ValueType) -> bool {
+        matches!(value_type, ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_) | ValueType::Enum(_) | ValueType::Option(_))
     }
 
     /// Whether `kind` is an operator with an aggregate operand.
-    pub(super) fn operates_on_aggregates(&self, kind: &Expr) -> bool {
-        matches!(kind, Expr::Binary { lhs, rhs, .. } if [lhs, rhs].iter().any(|e| self.reader.type_of(**e).is_some_and(|t| TypeCheck::is_aggregate(t))))
+    pub(super) fn operates_on_aggregates(&self, kind: &Expression) -> bool {
+        matches!(kind, Expression::Binary { lhs, rhs, .. } if [lhs, rhs].iter().any(|e| self.reader.type_of(**e).is_some_and(|t| TypeCheck::is_aggregate(t))))
     }
 
     /// A comparison of aggregates (§1.3.10): `==` and `!=` need `PartialEq`, `<`, `<=`, `>` and `>=`
     /// need `PartialOrd`, both operands one type; the result is a `bool`. Anything else is refused.
     pub(super) fn aggregate_comparison(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit) {
-        let data = &self.reader.ir.exprs[visit.id.index()];
-        let Expr::Binary { op, lhs, rhs } = &data.kind else { return };
+        let data = &self.reader.ir.expressions[visit.id.index()];
+        let Expression::Binary { op, lhs, rhs } = &data.kind else { return };
         let origin = data.origin.clone();
         if visit.first {
-            self.own(walk, &origin, &data.ty, &ValueType::Bool);
+            self.own(walk, &origin, &data.value_type, &ValueType::Bool);
             if let (Some(l), Some(r)) = (self.reader.type_of(*lhs), self.reader.type_of(*rhs)) {
                 let needed = match op {
-                    BinaryOp::Eq | BinaryOp::Ne => Some(Trait::PartialEq),
-                    BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge => Some(Trait::PartialOrd),
+                    BinaryOp::Eq | BinaryOp::Ne => Some(CheckTrait::PartialEq),
+                    BinaryOp::LessThan | BinaryOp::LessEqual | BinaryOp::GreaterThan | BinaryOp::GreaterEqual => Some(CheckTrait::PartialOrd),
                     _ => None,
                 };
                 match needed {
-                    None => self.wrong(walk, origin.clone(), format!("`{op:?}` does not apply to aggregates")),
+                    None => self.wrong(walk, origin.clone(), format!("`{}` does not apply to aggregates", op.diagnostic_name())),
                     Some(_) if l != r => self.wrong(walk, origin.clone(), format!("compares {l} with {r}")),
-                    Some(needed) if !self.implements(l, needed) => self.wrong(walk, origin.clone(), format!("`{op:?}` on {l}, which does not implement {} (§1.3.10)", needed.name())),
+                    Some(needed) if !self.implements(l, needed) => self.wrong(walk, origin.clone(), format!("`{}` on {l}, which does not implement {} (§1.3.10)", op.diagnostic_name(), needed.name())),
                     Some(_) => {}
                 }
             }
@@ -363,19 +363,19 @@ impl TypeCheck<'_> {
     }
 
     /// The element type of an array.
-    fn element_type(ty: &ValueType) -> Option<&ValueType> {
-        match ty {
+    fn element_type(value_type: &ValueType) -> Option<&ValueType> {
+        match value_type {
             ValueType::Array(element, _) => Some(element),
             _ => None,
         }
     }
 
     /// An index has an integer type.
-    fn integer_index(&mut self, walk: &CodeWalk, index: ExprId, what: &str) {
-        if let Some(ty) = self.reader.type_of(index) {
-            if !ty.is_integer() {
+    fn integer_index(&mut self, walk: &CodeWalk, index: ExpressionId, what: &str) {
+        if let Some(value_type) = self.reader.type_of(index) {
+            if !value_type.is_integer() {
                 let origin = self.reader.expression_origin(index);
-                self.wrong(walk, origin, format!("{what} must have an integer type, found {ty}"));
+                self.wrong(walk, origin, format!("{what} must have an integer type, found {value_type}"));
             }
         }
     }
@@ -391,7 +391,7 @@ impl TypeCheck<'_> {
 
     /// The type `place` reaches inside a local of type `target`: a field of a struct or a tuple, an
     /// element of an array (an index of an integer type). A step that does not fit is named.
-    pub(super) fn place_type(&mut self, walk: &CodeWalk, origin: &crate::model::Origin, place: &Place, target: ValueType) -> Option<ValueType> {
+    pub(super) fn place_type(&mut self, walk: &CodeWalk, origin: &crate::model::IrOrigin, place: &Place, target: ValueType) -> Option<ValueType> {
         let mut current = target;
         for step in &place.path {
             let reached = match step {
@@ -425,7 +425,7 @@ impl TypeCheck<'_> {
         for (index, data) in ir.aggregates.iter().enumerate() {
             let item = format!("aggregate agg{index}");
             let origin = IrReader::unknown_origin();
-            if let Some(what) = self.malformed(&data.ty) {
+            if let Some(what) = self.malformed(&data.value_type) {
                 self.findings.report(item.clone(), origin.clone(), what);
                 continue;
             }
@@ -440,15 +440,15 @@ impl TypeCheck<'_> {
 
     /// What is wrong with the parts of `data` against its type, `None` when they fit.
     fn aggregate_mismatch(&self, data: &AggregateData) -> Option<String> {
-        let (wanted, variant): (Vec<ValueType>, Option<u32>) = match &data.ty {
+        let (wanted, variant): (Vec<ValueType>, Option<u32>) = match &data.value_type {
             ValueType::Tuple(parts) => (parts.clone(), None),
             ValueType::Array(element, length) => (vec![(**element).clone(); *length as usize], None),
             ValueType::Struct(id) => (self.struct_fields(*id)?, None),
             ValueType::Enum(id) => {
-                let Some(TypeKind::Enum { variants, .. }) = self.reader.ir.types.get(id.index()).map(|t| &t.kind) else { return Some("an enum constant of a non-enum type".to_string()) };
+                let Some(ModelTypeKind::Enum { variants, .. }) = self.reader.ir.types.get(id.index()).map(|t| &t.kind) else { return Some("an enum constant of a non-enum type".to_string()) };
                 let chosen = data.variant?;
                 match variants.get(chosen as usize) {
-                    Some(v) => (v.fields.iter().map(|(_, ty)| ty.clone()).collect(), Some(chosen)),
+                    Some(v) => (v.fields.iter().map(|(_, value_type)| value_type.clone()).collect(), Some(chosen)),
                     None => return Some(format!("variant {chosen} out of range of enum t{}", id.0)),
                 }
             }
@@ -456,16 +456,16 @@ impl TypeCheck<'_> {
             ValueType::Option(_) => return Some("an Option constant holds at most one part".to_string()),
             other => return Some(format!("a composite constant of type {other}, which is not an aggregate type")),
         };
-        if matches!(data.ty, ValueType::Enum(_)) && variant.is_none() {
+        if matches!(data.value_type, ValueType::Enum(_)) && variant.is_none() {
             return Some("an enum constant names its variant".to_string());
         }
-        if !matches!(data.ty, ValueType::Enum(_)) && data.variant.is_some() {
+        if !matches!(data.value_type, ValueType::Enum(_)) && data.variant.is_some() {
             return Some("only an enum constant names a variant".to_string());
         }
         if wanted.len() != data.parts.len() {
-            return Some(format!("the constant of type {} has {} parts, found {}", data.ty, wanted.len(), data.parts.len()));
+            return Some(format!("the constant of type {} has {} parts, found {}", data.value_type, wanted.len(), data.parts.len()));
         }
-        wanted.iter().zip(&data.parts).enumerate().find(|(_, (ty, part))| !self.reader.holds(ty, **part)).map(|(i, (ty, part))| format!("part {i} of a composite constant is {part}, not a value of {ty}"))
+        wanted.iter().zip(&data.parts).enumerate().find(|(_, (value_type, part))| !self.reader.holds(value_type, **part)).map(|(i, (value_type, part))| format!("part {i} of a composite constant is {part}, not a value of {value_type}"))
     }
 
     /// Whether the constant at `start` reaches itself through its parts.
@@ -474,7 +474,7 @@ impl TypeCheck<'_> {
         let mut stack: Vec<usize> = vec![start];
         while let Some(index) = stack.pop() {
             for part in &self.reader.ir.aggregates[index].parts {
-                if let Constant::Aggregate(id) = part {
+                if let TypeConstant::Aggregate(id) = part {
                     if id.index() == start {
                         return true;
                     }
@@ -493,13 +493,13 @@ impl TypeCheck<'_> {
     /// value of the param's type (scalar params keep the checks they always had).
     pub(super) fn composite_params(&mut self) {
         let ir = self.reader.ir;
-        let composite = |ty: &ValueType, value: &Constant| TypeCheck::is_aggregate(ty) || matches!(value, Constant::Aggregate(_));
+        let composite = |value_type: &ValueType, value: &TypeConstant| TypeCheck::is_aggregate(value_type) || matches!(value, TypeConstant::Aggregate(_));
         for body in &ir.bodies {
             let item = format!("body {}", body.name);
             for param in &body.params {
                 if let Some(default) = &param.default {
-                    if composite(&param.ty, default) && !self.reader.holds(&param.ty, *default) {
-                        self.findings.report(item.clone(), param.origin.clone(), format!("the default of param {} is {default}, not a value of {}", param.name, param.ty));
+                    if composite(&param.value_type, default) && !self.reader.holds(&param.value_type, *default) {
+                        self.findings.report(item.clone(), param.origin.clone(), format!("the default of param {} is {default}, not a value of {}", param.name, param.value_type));
                     }
                 }
             }
@@ -507,8 +507,8 @@ impl TypeCheck<'_> {
         for instance in &ir.instances {
             let Some(body) = ir.bodies.get(instance.body.index()) else { continue };
             for (param, value) in body.params.iter().zip(&instance.params) {
-                if composite(&param.ty, value) && !self.reader.holds(&param.ty, *value) {
-                    self.findings.report(format!("instance {}", instance.path), instance.origin.clone(), format!("param {} is bound to {value}, not a value of {}", param.name, param.ty));
+                if composite(&param.value_type, value) && !self.reader.holds(&param.value_type, *value) {
+                    self.findings.report(format!("instance {}", instance.path), instance.origin.clone(), format!("param {} is bound to {value}, not a value of {}", param.name, param.value_type));
                 }
             }
         }

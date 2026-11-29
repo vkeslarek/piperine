@@ -7,32 +7,32 @@ use piperine_ir_fixtures::digital;
 use crate::shape;
 
 use digital::ValueAliases;
-use piperine_ir::{AggregateData, AggregateId, BinaryOp, Constant, Derives, Expr, ExprId, FieldsForm, FunctionId, FunctionSpec, Ir, IrBuilder, LevelPart, Local, Origin, Param, Place, Projection, Real, Stmt, StmtId, TypeData, TypeId, TypeKind, ValueType, VariantData};
+use piperine_ir::{AggregateData, AggregateId, BinaryOp, TypeConstant, Derives, Expression, ExpressionId, TypeFieldsForm, FunctionId, BuildFunctionSpec, Ir, IrBuilder, LevelPart, Local, IrOrigin, BodyParam, Place, Projection, IrReal, Statement, StatementId, TypeData, IrTypeId, ModelTypeKind, ValueType, TypeVariantData};
 use shape::{Entries, FILE, Shape, Written};
 
 /// The builders of the type arena's entries.
 struct Types;
 
 impl Types {
-    fn origin(line: u32) -> Origin {
-        Origin { file: FILE.into(), line, col: 1 }
+    fn origin(line: u32) -> IrOrigin {
+        IrOrigin { file: FILE.into(), line, column: 1 }
     }
 
     /// `struct <name> { <fields> }` at line `line`, deriving `derives`.
-    fn named(b: &mut IrBuilder, name: &str, line: u32, fields: &[(&str, ValueType)], derives: Derives) -> TypeId {
-        let fields = fields.iter().map(|(n, ty)| (n.to_string(), ty.clone())).collect();
-        b.type_data(TypeData { name: name.into(), path: format!("m::{name}"), origin: Types::origin(line), kind: TypeKind::Struct { form: FieldsForm::Named, fields }, derives, instance: None, repr: Default::default() })
+    fn named(b: &mut IrBuilder, name: &str, line: u32, fields: &[(&str, ValueType)], derives: Derives) -> IrTypeId {
+        let fields = fields.iter().map(|(n, value_type)| (n.to_string(), value_type.clone())).collect();
+        b.type_data(TypeData { name: name.into(), path: format!("m::{name}"), origin: Types::origin(line), kind: ModelTypeKind::Struct { form: TypeFieldsForm::Named, fields }, derives, instance: None, repr: Default::default() })
     }
 
     /// `enum <name> { Idle = 0, Data { n: u3 } = 1, Stop = 2 }` with a `tag_levels`-level tag.
-    fn tx(b: &mut IrBuilder, tag_levels: u32, discriminants: [i128; 3]) -> TypeId {
-        let variant = |name: &str, discriminant, form, fields: Vec<(String, ValueType)>| VariantData { name: name.into(), discriminant, form, fields };
+    fn tagged_type(b: &mut IrBuilder, tag_levels: u32, discriminants: [i128; 3]) -> IrTypeId {
+        let variant = |name: &str, discriminant, form, fields: Vec<(String, ValueType)>| TypeVariantData { name: name.into(), discriminant, form, fields };
         let variants = vec![
-            variant("Idle", discriminants[0], FieldsForm::Unit, vec![]),
-            variant("Data", discriminants[1], FieldsForm::Named, vec![("n".into(), ValueType::UInt(3))]),
-            variant("Stop", discriminants[2], FieldsForm::Unit, vec![]),
+            variant("Idle", discriminants[0], TypeFieldsForm::Unit, vec![]),
+            variant("Data", discriminants[1], TypeFieldsForm::Named, vec![("n".into(), ValueType::UnsignedInteger(3))]),
+            variant("Stop", discriminants[2], TypeFieldsForm::Unit, vec![]),
         ];
-        b.type_data(TypeData { name: "Tx".into(), path: "m::Tx".into(), origin: Types::origin(20), kind: TypeKind::Enum { tag_levels, variants }, derives: Derives { clone: true, copy: true, repr: true, ..Derives::default() }, instance: None, repr: Default::default() })
+        b.type_data(TypeData { name: "Tx".into(), path: "m::Tx".into(), origin: Types::origin(20), kind: ModelTypeKind::Enum { tag_levels, variants }, derives: Derives { clone: true, copy: true, repr: true, ..Derives::default() }, instance: None, repr: Default::default() })
     }
 
     fn copyable() -> Derives {
@@ -43,9 +43,9 @@ impl Types {
     fn ir(write: impl FnOnce(&mut IrBuilder) -> Vec<ValueType>) -> Ir {
         Shape::ir(|b| {
             let types = write(b);
-            let locals: Vec<Local> = types.into_iter().enumerate().map(|(i, ty)| Shape::local(&format!("v{i}"), ty)).collect();
-            let value = Shape::dx(b, 30).real(0.0);
-            Written { locals, stmts: vec![], value }
+            let locals: Vec<Local> = types.into_iter().enumerate().map(|(i, value_type)| Shape::local(&format!("v{i}"), value_type)).collect();
+            let value = Shape::digital_expression_builder(b, 30).real(0.0);
+            Written { locals, statements: vec![], value }
         })
     }
 }
@@ -60,27 +60,27 @@ fn the_type_arena_builds_checks_and_prints() {
             name: "Wrap".into(),
             path: "m::Wrap".into(),
             origin: Types::origin(5),
-            kind: TypeKind::Struct { form: FieldsForm::Tuple, fields: vec![("0".into(), ValueType::UInt(8)), ("1".into(), ValueType::Struct(pair))] },
+            kind: ModelTypeKind::Struct { form: TypeFieldsForm::Tuple, fields: vec![("0".into(), ValueType::UnsignedInteger(8)), ("1".into(), ValueType::Struct(pair))] },
             derives: Derives::default(),
             instance: None,
             repr: Default::default(),
         });
-        let unit = b.type_data(TypeData { name: "Marker".into(), path: "m::Marker".into(), origin: Types::origin(7), kind: TypeKind::Struct { form: FieldsForm::Unit, fields: vec![] }, derives: Derives::default(), instance: None, repr: Default::default() });
-        let tx = Types::tx(b, 2, [0, 1, 2]);
+        let unit = b.type_data(TypeData { name: "Marker".into(), path: "m::Marker".into(), origin: Types::origin(7), kind: ModelTypeKind::Struct { form: TypeFieldsForm::Unit, fields: vec![] }, derives: Derives::default(), instance: None, repr: Default::default() });
+        let tagged_type = Types::tagged_type(b, 2, [0, 1, 2]);
         vec![
             ValueType::Struct(pair),
             ValueType::Struct(tuple_struct),
             ValueType::Struct(unit),
-            ValueType::Enum(tx),
-            ValueType::Tuple(vec![ValueType::UInt(8), ValueType::Bool]),
+            ValueType::Enum(tagged_type),
+            ValueType::Tuple(vec![ValueType::UnsignedInteger(8), ValueType::Bool]),
             ValueType::Array(Box::new(ValueType::F64), 3),
             ValueType::Option(Box::new(ValueType::Struct(pair))),
-            ValueType::Array(Box::new(ValueType::Tuple(vec![ValueType::Enum(tx), ValueType::Option(Box::new(ValueType::F64))])), 4),
+            ValueType::Array(Box::new(ValueType::Tuple(vec![ValueType::Enum(tagged_type), ValueType::Option(Box::new(ValueType::F64))])), 4),
         ]
     });
     assert_eq!(ir.check(), vec![], "a well-formed arena checks");
     assert_eq!(ir.types().len(), 4);
-    assert_eq!(ir.type_data(TypeId(0)).name, "Pair");
+    assert_eq!(ir.type_data(IrTypeId(0)).name, "Pair");
     let text = ir.to_string();
     for shape in [
         "type t0 = struct Pair { a: f64, b: bool }",
@@ -101,14 +101,14 @@ fn the_type_arena_builds_checks_and_prints() {
 fn a_type_that_contains_itself_is_refused() {
     // §1.3.8: directly, through an array, through an `Option`, and through another struct.
     let direct = Types::ir(|b| {
-        let node = b.type_data(TypeData { name: "Node".into(), path: "m::Node".into(), origin: Types::origin(3), kind: TypeKind::Struct { form: FieldsForm::Named, fields: vec![("next".into(), ValueType::Struct(TypeId(0)))] }, derives: Derives::default(), instance: None, repr: Default::default() });
+        let node = b.type_data(TypeData { name: "Node".into(), path: "m::Node".into(), origin: Types::origin(3), kind: ModelTypeKind::Struct { form: TypeFieldsForm::Named, fields: vec![("next".into(), ValueType::Struct(IrTypeId(0)))] }, derives: Derives::default(), instance: None, repr: Default::default() });
         vec![ValueType::Struct(node)]
     });
     let broken = direct.check();
     assert_eq!(Entries::with(&broken, "contains itself").len(), 1, "{broken:?}");
     let around = Types::ir(|b| {
-        let first = b.type_data(TypeData { name: "A".into(), path: "m::A".into(), origin: Types::origin(3), kind: TypeKind::Struct { form: FieldsForm::Named, fields: vec![("b".into(), ValueType::Array(Box::new(ValueType::Option(Box::new(ValueType::Struct(TypeId(1))))), 2))] }, derives: Derives::default(), instance: None, repr: Default::default() });
-        Types::named(b, "B", 4, &[("a", ValueType::Tuple(vec![ValueType::Bool, ValueType::Struct(TypeId(0))]))], Derives::default());
+        let first = b.type_data(TypeData { name: "A".into(), path: "m::A".into(), origin: Types::origin(3), kind: ModelTypeKind::Struct { form: TypeFieldsForm::Named, fields: vec![("b".into(), ValueType::Array(Box::new(ValueType::Option(Box::new(ValueType::Struct(IrTypeId(1))))), 2))] }, derives: Derives::default(), instance: None, repr: Default::default() });
+        Types::named(b, "B", 4, &[("a", ValueType::Tuple(vec![ValueType::Bool, ValueType::Struct(IrTypeId(0))]))], Derives::default());
         vec![ValueType::Struct(first)]
     });
     let broken = around.check();
@@ -118,13 +118,13 @@ fn a_type_that_contains_itself_is_refused() {
 #[test]
 fn an_enum_tag_holds_its_discriminants() {
     // §1.3.7 and §2 rule 5: a discriminant outside the tag, a repeated one, and a tag of no levels.
-    let too_wide = Types::ir(|b| vec![ValueType::Enum(Types::tx(b, 2, [0, 1, 4]))]);
+    let too_wide = Types::ir(|b| vec![ValueType::Enum(Types::tagged_type(b, 2, [0, 1, 4]))]);
     assert_eq!(Entries::with(&too_wide.check(), "does not fit a 2-level tag").len(), 1);
-    let repeated = Types::ir(|b| vec![ValueType::Enum(Types::tx(b, 2, [0, 1, 1]))]);
+    let repeated = Types::ir(|b| vec![ValueType::Enum(Types::tagged_type(b, 2, [0, 1, 1]))]);
     assert_eq!(Entries::with(&repeated.check(), "two variants have the discriminant 1").len(), 1);
-    let negative = Types::ir(|b| vec![ValueType::Enum(Types::tx(b, 2, [-1, 1, 2]))]);
+    let negative = Types::ir(|b| vec![ValueType::Enum(Types::tagged_type(b, 2, [-1, 1, 2]))]);
     assert_eq!(Entries::with(&negative.check(), "does not fit a 2-level tag").len(), 1);
-    let empty_tag = Types::ir(|b| vec![ValueType::Enum(Types::tx(b, 0, [0, 1, 2]))]);
+    let empty_tag = Types::ir(|b| vec![ValueType::Enum(Types::tagged_type(b, 0, [0, 1, 2]))]);
     assert_eq!(Entries::with(&empty_tag.check(), "outside 1..=64").len(), 1);
     // §2 rule 5: an enum of one variant has a tag of zero levels
     let one_variant = Types::ir(|b| {
@@ -132,7 +132,7 @@ fn an_enum_tag_holds_its_discriminants() {
             name: "One".into(),
             path: "m::One".into(),
             origin: Types::origin(3),
-            kind: TypeKind::Enum { tag_levels: 0, variants: vec![VariantData { name: "Only".into(), discriminant: 0, form: FieldsForm::Unit, fields: vec![] }] },
+            kind: ModelTypeKind::Enum { tag_levels: 0, variants: vec![TypeVariantData { name: "Only".into(), discriminant: 0, form: TypeFieldsForm::Unit, fields: vec![] }] },
             derives: Derives::default(),
             instance: None,
             repr: Default::default(),
@@ -143,7 +143,7 @@ fn an_enum_tag_holds_its_discriminants() {
 }
 
 #[test]
-fn derives_imply_what_h8_says() {
+fn derives_imply_what_derivable_says() {
     // H.8 rules 1 to 4: `Copy` needs `Clone`, `Ord` needs `Eq` and `PartialOrd`, an enum has no `Default`.
     let ir = Types::ir(|b| {
         let copy_only = Types::named(b, "C", 3, &[("a", ValueType::Bool)], Derives { copy: true, ..Derives::default() });
@@ -155,16 +155,16 @@ fn derives_imply_what_h8_says() {
     assert_eq!(Entries::with(&broken, "derive Ord requires Eq").len(), 1, "{broken:?}");
     assert_eq!(Entries::with(&broken, "derive Ord requires PartialOrd").len(), 1, "{broken:?}");
     let default_enum = Types::ir(|b| {
-        let tx = b.type_data(TypeData {
+        let tagged_type = b.type_data(TypeData {
             name: "E".into(),
             path: "m::E".into(),
             origin: Types::origin(3),
-            kind: TypeKind::Enum { tag_levels: 1, variants: vec![VariantData { name: "A".into(), discriminant: 0, form: FieldsForm::Unit, fields: vec![] }] },
+            kind: ModelTypeKind::Enum { tag_levels: 1, variants: vec![TypeVariantData { name: "A".into(), discriminant: 0, form: TypeFieldsForm::Unit, fields: vec![] }] },
             derives: Derives { default: true, ..Derives::default() },
             instance: None,
             repr: Default::default(),
         });
-        vec![ValueType::Enum(tx)]
+        vec![ValueType::Enum(tagged_type)]
     });
     assert_eq!(Entries::with(&default_enum.check(), "an enum does not derive Default").len(), 1);
 }
@@ -173,12 +173,12 @@ fn derives_imply_what_h8_says() {
 fn a_malformed_aggregate_type_is_refused() {
     // A struct id outside the arena, a struct id that names an enum,
     // a field list that disagrees with its form, and two fields of one name.
-    let outside = Types::ir(|_| vec![ValueType::Struct(TypeId(9))]);
+    let outside = Types::ir(|_| vec![ValueType::Struct(IrTypeId(9))]);
     assert_eq!(Entries::with(&outside.check(), "outside the arena").len(), 1);
-    let confused = Types::ir(|b| vec![ValueType::Struct(Types::tx(b, 2, [0, 1, 2]))]);
+    let confused = Types::ir(|b| vec![ValueType::Struct(Types::tagged_type(b, 2, [0, 1, 2]))]);
     assert_eq!(Entries::with(&confused.check(), "names an enum as a struct").len(), 1);
     let unit_with_fields = Types::ir(|b| {
-        let id = b.type_data(TypeData { name: "U".into(), path: "m::U".into(), origin: Types::origin(3), kind: TypeKind::Struct { form: FieldsForm::Unit, fields: vec![("x".into(), ValueType::Bool)] }, derives: Derives::default(), instance: None, repr: Default::default() });
+        let id = b.type_data(TypeData { name: "U".into(), path: "m::U".into(), origin: Types::origin(3), kind: ModelTypeKind::Struct { form: TypeFieldsForm::Unit, fields: vec![("x".into(), ValueType::Bool)] }, derives: Derives::default(), instance: None, repr: Default::default() });
         vec![ValueType::Struct(id)]
     });
     assert_eq!(Entries::with(&unit_with_fields.check(), "a unit form has no fields").len(), 1);
@@ -192,20 +192,20 @@ fn a_malformed_aggregate_type_is_refused() {
 struct Forms;
 
 impl Forms {
-    fn e(b: &mut IrBuilder, kind: Expr, ty: ValueType, line: u32) -> ExprId {
-        Shape::expr(b, kind, ty, line)
+    fn expression(b: &mut IrBuilder, kind: Expression, value_type: ValueType, line: u32) -> ExpressionId {
+        Shape::expression(b, kind, value_type, line)
     }
 
-    fn pair(b: &mut IrBuilder) -> TypeId {
+    fn pair(b: &mut IrBuilder) -> IrTypeId {
         Types::named(b, "Pair", 3, &[("a", ValueType::F64), ("b", ValueType::Bool)], Types::copyable())
     }
 
-    /// A design whose body evaluates `stmts` and holds `locals`.
-    fn design(locals: Vec<Local>, write: impl FnOnce(&mut IrBuilder) -> Vec<StmtId>) -> Ir {
+    /// A design whose body evaluates `statements` and holds `locals`.
+    fn design(locals: Vec<Local>, write: impl FnOnce(&mut IrBuilder) -> Vec<StatementId>) -> Ir {
         Shape::ir(|b| {
-            let stmts = write(b);
-            let value = Shape::dx(b, 40).real(0.0);
-            Written { locals, stmts, value }
+            let statements = write(b);
+            let value = Shape::digital_expression_builder(b, 40).real(0.0);
+            Written { locals, statements, value }
         })
     }
 
@@ -213,9 +213,9 @@ impl Forms {
     fn total(b: &mut IrBuilder) -> FunctionId {
         let array = ValueType::Array(Box::new(ValueType::F64), 3);
         let xs = Shape::local("xs", array.clone());
-        let read = Forms::e(b, Expr::Local(0), array, 9);
-        let body = Forms::e(b, Expr::Length(read), ValueType::UInt(64), 9);
-        b.function(FunctionSpec { name: "total".into(), origin: Types::origin(9), params: vec![xs.clone()], ret: ValueType::UInt(64), locals: vec![xs], body })
+        let read = Forms::expression(b, Expression::Local(0), array, 9);
+        let body = Forms::expression(b, Expression::Length(read), ValueType::UnsignedInteger(64), 9);
+        b.function(BuildFunctionSpec { name: "total".into(), origin: Types::origin(9), params: vec![xs.clone()], return_type: ValueType::UnsignedInteger(64), locals: vec![xs], body })
     }
 }
 
@@ -227,12 +227,12 @@ fn a_local_is_assignable_exactly_when_its_body_assigns_it() {
     let array_type = ValueType::Array(Box::new(ValueType::F64), 3);
     let design = |assigned: Local| {
         Forms::design(vec![assigned, Shape::local("b", ValueType::F64)], |b| {
-            let one = Shape::dx(b, 2).real(1.0);
-            let array = Forms::e(b, Expr::ArrayRepeat { element: one, count: 3 }, array_type.clone(), 3);
-            let declare = Shape::dx(b, 3).let_(0, array);
-            let index = Shape::dx(b, 4).int(1, ValueAliases::u(8));
-            let set = b.stmt(Stmt::Assign { place: Place { local: 0, path: vec![Projection::Index(index)] }, op: None, value: one });
-            let other = Shape::dx(b, 5).let_(1, one);
+            let one = Shape::digital_expression_builder(b, 2).real(1.0);
+            let array = Forms::expression(b, Expression::ArrayRepeat { element: one, count: 3 }, array_type.clone(), 3);
+            let declare = Shape::digital_expression_builder(b, 3).let_(0, array);
+            let index = Shape::digital_expression_builder(b, 4).integer(1, ValueAliases::u(8));
+            let set = b.statement(Statement::Assign { place: Place { local: 0, path: vec![Projection::Index(index)] }, op: None, value: one });
+            let other = Shape::digital_expression_builder(b, 5).let_(1, one);
             vec![declare, set, other]
         })
     };
@@ -251,27 +251,27 @@ fn ir_check_types_every_aggregate_expression() {
     let array_type = ValueType::Array(Box::new(ValueType::F64), 3);
     let ir = Forms::design(vec![Shape::mutable("a", array_type.clone())], |b| {
         let pair = Forms::pair(b);
-        let tx = Types::tx(b, 2, [0, 1, 2]);
-        let (one, yes) = (Shape::dx(b, 2).real(1.0), Shape::dx(b, 2).boolean(true));
-        let tuple = Forms::e(b, Expr::Tuple(vec![one, yes]), ValueType::Tuple(vec![ValueType::F64, ValueType::Bool]), 3);
-        let first = Forms::e(b, Expr::Field { expr: tuple, index: 0 }, ValueType::F64, 3);
-        let array = Forms::e(b, Expr::Array(vec![one, first, one]), array_type.clone(), 4);
-        let declare = Shape::dx(b, 4).let_(0, array);
-        let repeated = Forms::e(b, Expr::ArrayRepeat { element: one, count: 3 }, array_type.clone(), 5);
-        let index = Shape::dx(b, 5).int(1, ValueAliases::u(8));
-        let element = Forms::e(b, Expr::Index { expr: repeated, index }, ValueType::F64, 5);
-        let read = Forms::e(b, Expr::Local(0), array_type.clone(), 6);
+        let tagged_type = Types::tagged_type(b, 2, [0, 1, 2]);
+        let (one, yes) = (Shape::digital_expression_builder(b, 2).real(1.0), Shape::digital_expression_builder(b, 2).boolean(true));
+        let tuple = Forms::expression(b, Expression::Tuple(vec![one, yes]), ValueType::Tuple(vec![ValueType::F64, ValueType::Bool]), 3);
+        let first = Forms::expression(b, Expression::Field { expression: tuple, index: 0 }, ValueType::F64, 3);
+        let array = Forms::expression(b, Expression::Array(vec![one, first, one]), array_type.clone(), 4);
+        let declare = Shape::digital_expression_builder(b, 4).let_(0, array);
+        let repeated = Forms::expression(b, Expression::ArrayRepeat { element: one, count: 3 }, array_type.clone(), 5);
+        let index = Shape::digital_expression_builder(b, 5).integer(1, ValueAliases::u(8));
+        let element = Forms::expression(b, Expression::Index { expression: repeated, index }, ValueType::F64, 5);
+        let read = Forms::expression(b, Expression::Local(0), array_type.clone(), 6);
         let total = Forms::total(b);
-        let call = Forms::e(b, Expr::Call { function: total, args: vec![read] }, ValueType::UInt(64), 6);
-        let built = Forms::e(b, Expr::StructOf { ty: pair, fields: vec![element, yes] }, ValueType::Struct(pair), 7);
-        let flag = Forms::e(b, Expr::Field { expr: built, index: 1 }, ValueType::Bool, 7);
-        let three = Shape::dx(b, 8).int(3, ValueAliases::u(3));
-        let variant = Forms::e(b, Expr::VariantOf { ty: tx, variant: 1, fields: vec![three] }, ValueType::Enum(tx), 8);
-        let set = b.stmt(Stmt::Assign { place: Place { local: 0, path: vec![Projection::Index(index)] }, op: None, value: one });
-        let add = b.stmt(Stmt::Assign { place: Place { local: 0, path: vec![Projection::Index(index)] }, op: Some(BinaryOp::Add), value: one });
-        let mut stmts = vec![declare, set, add];
-        stmts.extend([call, flag, variant].map(|e| b.stmt(Stmt::Expr(e))));
-        stmts
+        let call = Forms::expression(b, Expression::Call { function: total, args: vec![read] }, ValueType::UnsignedInteger(64), 6);
+        let built = Forms::expression(b, Expression::StructOf { value_type: pair, fields: vec![element, yes] }, ValueType::Struct(pair), 7);
+        let flag = Forms::expression(b, Expression::Field { expression: built, index: 1 }, ValueType::Bool, 7);
+        let three = Shape::digital_expression_builder(b, 8).integer(3, ValueAliases::u(3));
+        let variant = Forms::expression(b, Expression::VariantOf { value_type: tagged_type, variant: 1, fields: vec![three] }, ValueType::Enum(tagged_type), 8);
+        let set = b.statement(Statement::Assign { place: Place { local: 0, path: vec![Projection::Index(index)] }, op: None, value: one });
+        let add = b.statement(Statement::Assign { place: Place { local: 0, path: vec![Projection::Index(index)] }, op: Some(BinaryOp::Add), value: one });
+        let mut statements = vec![declare, set, add];
+        statements.extend([call, flag, variant].map(|e| b.statement(Statement::Expression(e))));
+        statements
     });
     assert_eq!(ir.check(), vec![], "well-typed aggregate expressions check");
     let text = ir.to_string();
@@ -290,25 +290,25 @@ fn ill_typed_aggregate_expressions_are_refused() {
     let array_type = ValueType::Array(Box::new(ValueType::F64), 2);
     let ir = Forms::design(vec![Shape::mutable("a", array_type.clone())], |b| {
         let pair = Forms::pair(b);
-        let tx = Types::tx(b, 2, [0, 1, 2]);
-        let (one, yes) = (Shape::dx(b, 2).real(1.0), Shape::dx(b, 2).boolean(true));
-        let wrong_tuple = Forms::e(b, Expr::Tuple(vec![one, yes]), ValueType::Tuple(vec![ValueType::F64, ValueType::F64]), 3);
-        let short_array = Forms::e(b, Expr::Array(vec![one]), array_type.clone(), 4);
-        let mixed_array = Forms::e(b, Expr::Array(vec![one, yes]), array_type.clone(), 5);
-        let swapped = Forms::e(b, Expr::StructOf { ty: pair, fields: vec![yes, one] }, ValueType::Struct(pair), 6);
-        let missing = Forms::e(b, Expr::StructOf { ty: pair, fields: vec![one] }, ValueType::Struct(pair), 7);
-        let nowhere = Forms::e(b, Expr::VariantOf { ty: tx, variant: 7, fields: vec![] }, ValueType::Enum(tx), 8);
-        let tuple = Forms::e(b, Expr::Tuple(vec![one, yes]), ValueType::Tuple(vec![ValueType::F64, ValueType::Bool]), 9);
-        let beyond = Forms::e(b, Expr::Field { expr: tuple, index: 5 }, ValueType::F64, 9);
-        let read = Forms::e(b, Expr::Local(0), array_type.clone(), 10);
-        let real_index = Forms::e(b, Expr::Index { expr: read, index: one }, ValueType::F64, 10);
-        let length_of_scalar = Forms::e(b, Expr::Length(one), ValueType::UInt(64), 11);
-        let index = Shape::dx(b, 13).int(0, ValueAliases::u(8));
-        let through_field = b.stmt(Stmt::Assign { place: Place { local: 0, path: vec![Projection::Field(0)] }, op: None, value: one });
-        let wrong_value = b.stmt(Stmt::Assign { place: Place { local: 0, path: vec![Projection::Index(index)] }, op: None, value: yes });
-        let mut stmts = vec![through_field, wrong_value];
-        stmts.extend([wrong_tuple, short_array, mixed_array, swapped, missing, nowhere, beyond, real_index, length_of_scalar].map(|e| b.stmt(Stmt::Expr(e))));
-        stmts
+        let tagged_type = Types::tagged_type(b, 2, [0, 1, 2]);
+        let (one, yes) = (Shape::digital_expression_builder(b, 2).real(1.0), Shape::digital_expression_builder(b, 2).boolean(true));
+        let wrong_tuple = Forms::expression(b, Expression::Tuple(vec![one, yes]), ValueType::Tuple(vec![ValueType::F64, ValueType::F64]), 3);
+        let short_array = Forms::expression(b, Expression::Array(vec![one]), array_type.clone(), 4);
+        let mixed_array = Forms::expression(b, Expression::Array(vec![one, yes]), array_type.clone(), 5);
+        let swapped = Forms::expression(b, Expression::StructOf { value_type: pair, fields: vec![yes, one] }, ValueType::Struct(pair), 6);
+        let missing = Forms::expression(b, Expression::StructOf { value_type: pair, fields: vec![one] }, ValueType::Struct(pair), 7);
+        let nowhere = Forms::expression(b, Expression::VariantOf { value_type: tagged_type, variant: 7, fields: vec![] }, ValueType::Enum(tagged_type), 8);
+        let tuple = Forms::expression(b, Expression::Tuple(vec![one, yes]), ValueType::Tuple(vec![ValueType::F64, ValueType::Bool]), 9);
+        let beyond = Forms::expression(b, Expression::Field { expression: tuple, index: 5 }, ValueType::F64, 9);
+        let read = Forms::expression(b, Expression::Local(0), array_type.clone(), 10);
+        let real_index = Forms::expression(b, Expression::Index { expression: read, index: one }, ValueType::F64, 10);
+        let length_of_scalar = Forms::expression(b, Expression::Length(one), ValueType::UnsignedInteger(64), 11);
+        let index = Shape::digital_expression_builder(b, 13).integer(0, ValueAliases::u(8));
+        let through_field = b.statement(Statement::Assign { place: Place { local: 0, path: vec![Projection::Field(0)] }, op: None, value: one });
+        let wrong_value = b.statement(Statement::Assign { place: Place { local: 0, path: vec![Projection::Index(index)] }, op: None, value: yes });
+        let mut statements = vec![through_field, wrong_value];
+        statements.extend([wrong_tuple, short_array, mixed_array, swapped, missing, nowhere, beyond, real_index, length_of_scalar].map(|e| b.statement(Statement::Expression(e))));
+        statements
     });
     let broken = ir.check();
     for (phrase, count) in [
@@ -336,23 +336,23 @@ fn variant_tests_option_packs_and_comparisons_check() {
     // pair and read back, `default`, and `==` and `<` on aggregates the derives allow.
     let ir = Forms::design(vec![], |b| {
         let pair = Forms::pair(b);
-        let tx = Types::tx(b, 2, [0, 1, 2]);
-        let (one, yes) = (Shape::dx(b, 2).real(1.0), Shape::dx(b, 2).boolean(true));
-        let three = Shape::dx(b, 3).int(3, ValueAliases::u(3));
-        let data = Forms::e(b, Expr::VariantOf { ty: tx, variant: 1, fields: vec![three] }, ValueType::Enum(tx), 3);
-        let is_data = Forms::e(b, Expr::IsVariant { expr: data, variant: 1 }, ValueType::Bool, 4);
-        let payload = Forms::e(b, Expr::VariantField { expr: data, variant: 1, field: 0 }, ValueType::UInt(3), 4);
-        let packed = Forms::e(b, Expr::OptionPack { is: yes, value: one }, ValueType::Option(Box::new(ValueType::F64)), 5);
-        let is = Forms::e(b, Expr::OptionPart { option: packed, part: LevelPart::Is }, ValueType::Bool, 5);
-        let value = Forms::e(b, Expr::OptionPart { option: packed, part: LevelPart::Value }, ValueType::F64, 5);
-        let fresh = Forms::e(b, Expr::Default(ValueType::Struct(pair)), ValueType::Struct(pair), 6);
-        let built = Forms::e(b, Expr::StructOf { ty: pair, fields: vec![one, yes] }, ValueType::Struct(pair), 6);
-        let equal = Forms::e(b, Expr::Binary { op: BinaryOp::Eq, lhs: fresh, rhs: built }, ValueType::Bool, 7);
-        let ordered = Forms::e(b, Expr::Binary { op: BinaryOp::Lt, lhs: fresh, rhs: built }, ValueType::Bool, 7);
-        let tuple = Forms::e(b, Expr::Tuple(vec![one, yes]), ValueType::Tuple(vec![ValueType::F64, ValueType::Bool]), 8);
-        let same_tuple = Forms::e(b, Expr::Binary { op: BinaryOp::Ne, lhs: tuple, rhs: tuple }, ValueType::Bool, 8);
-        let same_option = Forms::e(b, Expr::Binary { op: BinaryOp::Eq, lhs: packed, rhs: packed }, ValueType::Bool, 8);
-        [is_data, payload, is, value, equal, ordered, same_tuple, same_option].map(|e| b.stmt(Stmt::Expr(e))).to_vec()
+        let tagged_type = Types::tagged_type(b, 2, [0, 1, 2]);
+        let (one, yes) = (Shape::digital_expression_builder(b, 2).real(1.0), Shape::digital_expression_builder(b, 2).boolean(true));
+        let three = Shape::digital_expression_builder(b, 3).integer(3, ValueAliases::u(3));
+        let data = Forms::expression(b, Expression::VariantOf { value_type: tagged_type, variant: 1, fields: vec![three] }, ValueType::Enum(tagged_type), 3);
+        let is_data = Forms::expression(b, Expression::IsVariant { expression: data, variant: 1 }, ValueType::Bool, 4);
+        let payload = Forms::expression(b, Expression::VariantField { expression: data, variant: 1, field: 0 }, ValueType::UnsignedInteger(3), 4);
+        let packed = Forms::expression(b, Expression::OptionPack { is: yes, value: one }, ValueType::Option(Box::new(ValueType::F64)), 5);
+        let is = Forms::expression(b, Expression::OptionPart { option: packed, part: LevelPart::Is }, ValueType::Bool, 5);
+        let value = Forms::expression(b, Expression::OptionPart { option: packed, part: LevelPart::Value }, ValueType::F64, 5);
+        let fresh = Forms::expression(b, Expression::Default(ValueType::Struct(pair)), ValueType::Struct(pair), 6);
+        let built = Forms::expression(b, Expression::StructOf { value_type: pair, fields: vec![one, yes] }, ValueType::Struct(pair), 6);
+        let equal = Forms::expression(b, Expression::Binary { op: BinaryOp::Eq, lhs: fresh, rhs: built }, ValueType::Bool, 7);
+        let ordered = Forms::expression(b, Expression::Binary { op: BinaryOp::LessThan, lhs: fresh, rhs: built }, ValueType::Bool, 7);
+        let tuple = Forms::expression(b, Expression::Tuple(vec![one, yes]), ValueType::Tuple(vec![ValueType::F64, ValueType::Bool]), 8);
+        let same_tuple = Forms::expression(b, Expression::Binary { op: BinaryOp::Ne, lhs: tuple, rhs: tuple }, ValueType::Bool, 8);
+        let same_option = Forms::expression(b, Expression::Binary { op: BinaryOp::Eq, lhs: packed, rhs: packed }, ValueType::Bool, 8);
+        [is_data, payload, is, value, equal, ordered, same_tuple, same_option].map(|e| b.statement(Statement::Expression(e))).to_vec()
     });
     assert_eq!(ir.check(), vec![], "well-typed variant, option and comparison forms check");
     let text = ir.to_string();
@@ -369,22 +369,22 @@ fn aggregate_forms_the_derives_do_not_allow_are_refused() {
     // a variant test of a non-enum, and a derive whose fields lack the trait (rule 6).
     let ir = Forms::design(vec![], |b| {
         let pair = Forms::pair(b);
-        let tx = Types::tx(b, 2, [0, 1, 2]);
+        let tagged_type = Types::tagged_type(b, 2, [0, 1, 2]);
         let bare = Types::named(b, "Bare", 5, &[("a", ValueType::Bool)], Derives::default());
-        Types::named(b, "Holder", 6, &[("t", ValueType::Enum(tx))], Derives { partial_eq: true, ..Derives::default() });
-        let (one, yes) = (Shape::dx(b, 2).real(1.0), Shape::dx(b, 2).boolean(true));
-        let tuple = Forms::e(b, Expr::Tuple(vec![one, yes]), ValueType::Tuple(vec![ValueType::F64, ValueType::Bool]), 8);
-        let made = Forms::e(b, Expr::StructOf { ty: bare, fields: vec![yes] }, ValueType::Struct(bare), 9);
-        let no_eq = Forms::e(b, Expr::Binary { op: BinaryOp::Eq, lhs: made, rhs: made }, ValueType::Bool, 9);
-        let no_ord = Forms::e(b, Expr::Binary { op: BinaryOp::Lt, lhs: made, rhs: made }, ValueType::Bool, 10);
-        let built = Forms::e(b, Expr::StructOf { ty: pair, fields: vec![one, yes] }, ValueType::Struct(pair), 11);
-        let mixed = Forms::e(b, Expr::Binary { op: BinaryOp::Eq, lhs: built, rhs: tuple }, ValueType::Bool, 11);
-        let sum = Forms::e(b, Expr::Binary { op: BinaryOp::Add, lhs: built, rhs: built }, ValueType::Struct(pair), 12);
-        let enum_default = Forms::e(b, Expr::Default(ValueType::Enum(tx)), ValueType::Enum(tx), 13);
-        let bare_default = Forms::e(b, Expr::Default(ValueType::Struct(bare)), ValueType::Struct(bare), 14);
-        let scalar_variant = Forms::e(b, Expr::IsVariant { expr: one, variant: 0 }, ValueType::Bool, 15);
-        let missing = Forms::e(b, Expr::OptionPart { option: one, part: LevelPart::Is }, ValueType::Bool, 16);
-        [no_eq, no_ord, mixed, sum, enum_default, bare_default, scalar_variant, missing].map(|e| b.stmt(Stmt::Expr(e))).to_vec()
+        Types::named(b, "Holder", 6, &[("t", ValueType::Enum(tagged_type))], Derives { partial_eq: true, ..Derives::default() });
+        let (one, yes) = (Shape::digital_expression_builder(b, 2).real(1.0), Shape::digital_expression_builder(b, 2).boolean(true));
+        let tuple = Forms::expression(b, Expression::Tuple(vec![one, yes]), ValueType::Tuple(vec![ValueType::F64, ValueType::Bool]), 8);
+        let made = Forms::expression(b, Expression::StructOf { value_type: bare, fields: vec![yes] }, ValueType::Struct(bare), 9);
+        let no_eq = Forms::expression(b, Expression::Binary { op: BinaryOp::Eq, lhs: made, rhs: made }, ValueType::Bool, 9);
+        let no_ord = Forms::expression(b, Expression::Binary { op: BinaryOp::LessThan, lhs: made, rhs: made }, ValueType::Bool, 10);
+        let built = Forms::expression(b, Expression::StructOf { value_type: pair, fields: vec![one, yes] }, ValueType::Struct(pair), 11);
+        let mixed = Forms::expression(b, Expression::Binary { op: BinaryOp::Eq, lhs: built, rhs: tuple }, ValueType::Bool, 11);
+        let sum = Forms::expression(b, Expression::Binary { op: BinaryOp::Add, lhs: built, rhs: built }, ValueType::Struct(pair), 12);
+        let enum_default = Forms::expression(b, Expression::Default(ValueType::Enum(tagged_type)), ValueType::Enum(tagged_type), 13);
+        let bare_default = Forms::expression(b, Expression::Default(ValueType::Struct(bare)), ValueType::Struct(bare), 14);
+        let scalar_variant = Forms::expression(b, Expression::IsVariant { expression: one, variant: 0 }, ValueType::Bool, 15);
+        let missing = Forms::expression(b, Expression::OptionPart { option: one, part: LevelPart::Is }, ValueType::Bool, 16);
+        [no_eq, no_ord, mixed, sum, enum_default, bare_default, scalar_variant, missing].map(|e| b.statement(Statement::Expression(e))).to_vec()
     });
     let broken = ir.check();
     for (phrase, count) in [
@@ -413,16 +413,16 @@ impl Constants {
     fn ir(mutate: impl FnOnce(&mut AggregateData)) -> Ir {
         Shape::ir_with_params(|b| {
             let pair = Forms::pair(b);
-            let taps = ValueType::Array(Box::new(ValueType::UInt(8)), 3);
+            let taps = ValueType::Array(Box::new(ValueType::UnsignedInteger(8)), 3);
             let line = Types::named(b, "Line", 4, &[("pair", ValueType::Struct(pair)), ("taps", taps.clone())], Derives::default());
-            let made_pair = b.aggregate(AggregateData { ty: ValueType::Struct(pair), variant: None, parts: vec![Constant::Real(Real::new(1.5)), Constant::Bool(true)] });
-            let made_taps = b.aggregate(AggregateData { ty: taps, variant: None, parts: vec![Constant::Int(1), Constant::Int(2), Constant::Int(3)] });
-            let mut data = AggregateData { ty: ValueType::Struct(line), variant: None, parts: vec![Constant::Aggregate(made_pair), Constant::Aggregate(made_taps)] };
+            let made_pair = b.aggregate(AggregateData { value_type: ValueType::Struct(pair), variant: None, parts: vec![TypeConstant::Real(IrReal::new(1.5)), TypeConstant::Bool(true)] });
+            let made_taps = b.aggregate(AggregateData { value_type: taps, variant: None, parts: vec![TypeConstant::Integer(1), TypeConstant::Integer(2), TypeConstant::Integer(3)] });
+            let mut data = AggregateData { value_type: ValueType::Struct(line), variant: None, parts: vec![TypeConstant::Aggregate(made_pair), TypeConstant::Aggregate(made_taps)] };
             mutate(&mut data);
             let made_line = b.aggregate(data);
-            let param = Param { name: "line".into(), ty: ValueType::Struct(line), default: Some(Constant::Aggregate(made_line)), check: None, structural: false, origin: Types::origin(6) };
-            let value = Shape::dx(b, 40).real(0.0);
-            (Written { locals: vec![], stmts: vec![], value }, vec![param])
+            let param = BodyParam { name: "line".into(), value_type: ValueType::Struct(line), default: Some(TypeConstant::Aggregate(made_line)), check: None, structural: false, origin: Types::origin(6) };
+            let value = Shape::digital_expression_builder(b, 40).real(0.0);
+            (Written { locals: vec![], statements: vec![], value }, vec![param])
         })
     }
 }
@@ -445,10 +445,10 @@ fn composite_constants_check_print_and_round_trip() {
 
     let cases: Vec<(Ir, &str)> = vec![
         (Constants::ir(|data| data.parts.truncate(1)), "the constant of type t1 has 2 parts, found 1"),
-        (Constants::ir(|data| data.parts[1] = Constant::Bool(true)), "part 1 of a composite constant is true, not a value of [u8; 3]"),
+        (Constants::ir(|data| data.parts[1] = TypeConstant::Bool(true)), "part 1 of a composite constant is true, not a value of [u8; 3]"),
         (Constants::ir(|data| data.variant = Some(0)), "only an enum constant names a variant"),
-        (Constants::ir(|data| data.parts[0] = Constant::Aggregate(AggregateId(2))), "a composite constant contains itself"),
-        (Constants::ir(|data| data.ty = ValueType::Struct(TypeId(0))), "the default of param line"),
+        (Constants::ir(|data| data.parts[0] = TypeConstant::Aggregate(AggregateId(2))), "a composite constant contains itself"),
+        (Constants::ir(|data| data.value_type = ValueType::Struct(IrTypeId(0))), "the default of param line"),
     ];
     for (broken, phrase) in cases {
         let found = broken.check();
@@ -461,7 +461,7 @@ fn the_ir_holds_no_slice() {
     // VS-12 AC 1 (§1.2, G.71): no value type and no expression of the IR is a slice, so none can be
     // built, printed or checked. The definition names none, and the printer of an array type writes none.
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    for file in ["model.rs", "print.rs", "check/aggregates.rs", "build.rs", "deps.rs"] {
+    for file in ["model.rs", "print.rs", "check/aggregates.rs", "build.rs", "dependencies.rs"] {
         let text = std::fs::read_to_string(root.join(file)).expect("the source file is UTF-8");
         for removed in ["SliceOf", "ValueType::Slice", "slice_of", "Slice(Box"] {
             assert!(!text.contains(removed), "{file} still names `{removed}`");

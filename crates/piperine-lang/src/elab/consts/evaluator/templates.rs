@@ -1,7 +1,7 @@
 //! Template literals folded by the constant evaluator (§8.4.1, GN-21): `Name { params }` met in a `const`, in the result of
 //! a function or in a param default is a value of the elaboration, interned as a number (`elab/templates.rs`).
 
-use piperine_ir::Constant;
+use piperine_ir::TypeConstant;
 
 use super::{Bindings, CompositeKind, ConstEval, ConstFault, ConstTree};
 use crate::refusal::forms::ConstantForm;
@@ -17,14 +17,14 @@ impl ConstEval<'_, '_> {
     }
 
     /// The number of `value`, interned in this evaluation.
-    pub(in crate::elab) fn intern_template(&mut self, value: TemplateValue) -> Constant {
+    pub(in crate::elab) fn intern_template(&mut self, value: TemplateValue) -> TypeConstant {
         self.templates.intern(value)
     }
 
     /// A template literal `Name { params }` met in a `const`, a function's result or a param default (§8.4.1): the module
     /// it names and the value of each param its block binds, interned. The literal is a value of the elaboration, so every
     /// param value folds here; a template folded this way and one the placement folds are the same number.
-    pub(in crate::elab) fn template_literal(&mut self, expr: ExprId, module: DeclId, fields: &[FieldInit], bindings: &Bindings) -> Result<Constant, ConstFault> {
+    pub(in crate::elab) fn template_literal(&mut self, expr: ExprId, module: DeclId, fields: &[FieldInit], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let mut folded = Vec::new();
         for field in fields {
             let Resolution::Decl(param) = field.res else { continue };
@@ -57,8 +57,8 @@ impl ConstEval<'_, '_> {
                 ConstTerm::Value(number) => Ok(ConcreteValue::Const(number)),
                 ConstTerm::Bool(flag) => Ok(ConcreteValue::Bool(flag)),
                 ConstTerm::Expr(folded) => match self.value(folded, bindings)? {
-                    Constant::Int(number) => Ok(ConcreteValue::Const(number)),
-                    Constant::Bool(flag) => Ok(ConcreteValue::Bool(flag)),
+                    TypeConstant::Integer(number) => Ok(ConcreteValue::Const(number)),
+                    TypeConstant::Bool(flag) => Ok(ConcreteValue::Bool(flag)),
                     _ => Err(ConstFault::refused(expr, ConstantForm::ConstArgumentOfTemplateThatIsNot)),
                 },
                 ConstTerm::Param(_) | ConstTerm::Width(_) => Err(ConstFault::refused(expr, ConstantForm::GenericArgumentOfTemplateThatIsStill)),
@@ -70,7 +70,7 @@ impl ConstEval<'_, '_> {
 impl ConstEval<'_, '_> {
     /// The value the param `name` takes in the template `number` (§3.1.4, GN-23): what the template's block binds, else the
     /// default of the module's param, folded over the params of the template so far (a default may read an earlier param).
-    pub(in crate::elab) fn template_param(&mut self, expr: ExprId, number: Constant, name: &str) -> Result<Constant, ConstFault> {
+    pub(in crate::elab) fn template_param(&mut self, expr: ExprId, number: TypeConstant, name: &str) -> Result<TypeConstant, ConstFault> {
         let Some(template) = self.templates.get(number).cloned() else {
             return Err(ConstFault::refused(expr, ConstantForm::FieldReadOfValueThatIsNot));
         };

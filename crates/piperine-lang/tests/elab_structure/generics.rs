@@ -326,7 +326,7 @@ fn a_const_fn_and_a_generic_repeat_fold_in_a_const_context() {
         }\n";
     let ir = SourceElaboration::ir(src, "Top");
     let real = |name: &str| match IrReading::default_of(&ir, name) {
-        piperine_ir::Constant::Real(value) => value.get(),
+        piperine_ir::TypeConstant::Real(value) => value.get(),
         other => panic!("{name} is {other:?}"),
     };
     assert_eq!(real("q"), 1.0 + 4.0 + 9.0, "a `const fn` over an array and a loop");

@@ -4,7 +4,7 @@
 //! and a binning function places the module and params its arguments choose.
 
 
-use piperine_ir::{Constant, Ir, Real};
+use piperine_ir::{TypeConstant, Ir, IrReal};
 use piperine_lang_fixtures::elaboration::SourceElaboration;
 
 /// One module with a single param `cs`, its behavior reading it.
@@ -15,14 +15,14 @@ struct Placed;
 
 impl Placed {
     /// The value of the first param of the instance at `path`.
-    fn first_param(ir: &Ir, path: &str) -> Constant {
+    fn first_param(ir: &Ir, path: &str) -> TypeConstant {
         *ir.instance_at(path).unwrap_or_else(|| panic!("no instance {path}")).param(0).expect("the instance has a param")
     }
 
     /// The first param of the instance at `path` as a real.
-    fn real(ir: &Ir, path: &str) -> Constant {
-        Constant::Real(Real::new(match Self::first_param(ir, path) {
-            Constant::Real(value) => value.get(),
+    fn real(ir: &Ir, path: &str) -> TypeConstant {
+        TypeConstant::Real(IrReal::new(match Self::first_param(ir, path) {
+            TypeConstant::Real(value) => value.get(),
             other => panic!("not a real: {other:?}"),
         }))
     }
@@ -33,14 +33,14 @@ fn templates_fold_from_consts_functions_and_two_levels_of_params() {
     // §8.4.1 (GN-21 AC 1) and §8.4.6 (GN-22 AC 3): a template from a `const`, from a function's result, and through two
     // template-typed params, places what the innermost binding names
     let from_const = format!("{CELL}const C1: Cell = Cell {{ cs: 30.0 }};\nmodule Top() {{ cell: Cell = C1; signal x: Electrical; let c1 = cell(x); }}");
-    assert_eq!(Placed::first_param(&SourceElaboration::ir(&from_const, "Top"), "Top.c1"), Constant::Real(Real::new(30.0)));
+    assert_eq!(Placed::first_param(&SourceElaboration::ir(&from_const, "Top"), "Top.c1"), TypeConstant::Real(IrReal::new(30.0)));
     let from_function = format!("{CELL}fn pick(big: bool) -> Cell {{ if big {{ Cell {{ cs: 2.0 }} }} else {{ Cell {{ cs: 1.0 }} }} }}\nmodule Top() {{ cell: Cell = pick(true); signal x: Electrical; let c1 = cell(x); }}");
-    assert_eq!(Placed::first_param(&SourceElaboration::ir(&from_function, "Top"), "Top.c1"), Constant::Real(Real::new(2.0)));
+    assert_eq!(Placed::first_param(&SourceElaboration::ir(&from_function, "Top"), "Top.c1"), TypeConstant::Real(IrReal::new(2.0)));
     let two_levels = format!(
         "{CELL}const C1: Cell = Cell {{ cs: 30.0 }};\nmodule Inner() {{ cell: Cell; signal x: Electrical; let c1 = cell(x); }}\nmodule Mid() {{ cell: Cell; let i = Inner {{ cell: cell }}(); }}\nmodule Top() {{ let m = Mid {{ cell: C1 }}(); }}"
     );
     let ir = SourceElaboration::ir(&two_levels, "Top");
-    assert_eq!(Placed::first_param(&ir, "Top.m.i.c1"), Constant::Real(Real::new(30.0)));
+    assert_eq!(Placed::first_param(&ir, "Top.m.i.c1"), TypeConstant::Real(IrReal::new(30.0)));
     // two equal templates are one value: one body variant of `Inner` for both bindings
     let equal = format!("{CELL}const C1: Cell = Cell {{ cs: 30.0 }};\nmodule Inner() {{ cell: Cell; signal x: Electrical; let c1 = cell(x); }}\nmodule Top() {{ let a = Inner {{ cell: C1 }}(); let b = Inner {{ cell: Cell {{ cs: 30.0 }} }}(); }}");
     let ir = SourceElaboration::ir(&equal, "Top");
@@ -80,8 +80,8 @@ fn a_binning_function_places_the_module_it_chooses() {
          module Parent() {{ let short = Top(); let long = Top {{ len: 2.0 }}(); }}"
     );
     let ir = SourceElaboration::ir(&source, "Parent");
-    assert_eq!(Placed::first_param(&ir, "Parent.short.c1"), Constant::Real(Real::new(0.3)));
-    assert_eq!(Placed::first_param(&ir, "Parent.long.c1"), Constant::Real(Real::new(0.6)));
+    assert_eq!(Placed::first_param(&ir, "Parent.short.c1"), TypeConstant::Real(IrReal::new(0.3)));
+    assert_eq!(Placed::first_param(&ir, "Parent.long.c1"), TypeConstant::Real(IrReal::new(0.6)));
 }
 
 /// A trait over module types, one module implementing it, and a probe that reads `vth()` of a template into a param default.
@@ -96,14 +96,14 @@ fn a_module_impl_function_runs_on_a_template_at_elaboration() {
     // its params readable; a method that returns another template places that one (binning)
     let probe = "module Probe() { vt: f64 = N1.vth(); signal p: Electrical; }\nanalog for Probe { v(p, gnd) +> vt; }\n";
     let source = format!("{MOSFET}const N1: Bsim4 = Bsim4 {{ vth0: 0.3 }};\n{probe}module Top() {{ let a = Probe(); }}");
-    assert_eq!(Placed::first_param(&SourceElaboration::ir(&source, "Top"), "Top.a"), Constant::Real(Real::new(0.3 + 0.1)));
+    assert_eq!(Placed::first_param(&SourceElaboration::ir(&source, "Top"), "Top.a"), TypeConstant::Real(IrReal::new(0.3 + 0.1)));
     let shifted = format!("{MOSFET}const N1: Bsim4 = Bsim4 {{ vth0: 0.3 }};\nconst N2: Bsim4 = N1.shifted(0.2);\nmodule Probe() {{ vt: f64 = N2.vth(); signal p: Electrical; }}\nanalog for Probe {{ v(p, gnd) +> vt; }}\nmodule Top() {{ let a = Probe(); }}");
     let ir = SourceElaboration::ir(&shifted, "Top");
     let param = |name: &str| ir.instance_at("Top.a").and_then(|i| i.body().params().iter().position(|p| p.name == name).and_then(|at| i.param(at).copied())).expect(name);
-    assert_eq!(param("vt"), Constant::Real(Real::new(0.3 + 0.2 + 0.1)));
+    assert_eq!(param("vt"), TypeConstant::Real(IrReal::new(0.3 + 0.2 + 0.1)));
     // static dispatch through the bound: `N: Mosfet` picks the impl of the module the template names
     let bound = format!("{MOSFET}fn threshold<N: Mosfet>(n: N) -> f64 {{ n.vth() }}\nconst N1: Bsim4 = Bsim4 {{ vth0: 0.7 }};\nmodule Probe() {{ vt: f64 = threshold(N1); signal p: Electrical; }}\nanalog for Probe {{ v(p, gnd) +> vt; }}\nmodule Top() {{ let a = Probe(); }}");
-    assert_eq!(Placed::first_param(&SourceElaboration::ir(&bound, "Top"), "Top.a"), Constant::Real(Real::new(0.7 + 0.1)));
+    assert_eq!(Placed::first_param(&SourceElaboration::ir(&bound, "Top"), "Top.a"), TypeConstant::Real(IrReal::new(0.7 + 0.1)));
 }
 
 /// A cell with a `pub` storage node `sn` held at `cs`, a bank that places it through the callable param `cell`, and the
@@ -122,7 +122,7 @@ fn inst_name_through_a_template_param_reads_the_concrete_module() {
     );
     let ir = SourceElaboration::ir(&source, "Top");
     assert!(ir.instance_at("Top.bank.c0").is_some(), "the cell the template names is placed");
-    assert_eq!(Placed::first_param(&ir, "Top.bank.c0"), Constant::Real(Real::new(2.0)));
+    assert_eq!(Placed::first_param(&ir, "Top.bank.c0"), TypeConstant::Real(IrReal::new(2.0)));
     // the probe reads the storage node of the cell the template places: the reached node of `Top` is that node
     let top = ir.instance_at("Top").expect("the top");
     let reached = top.body().nodes().iter().position(|node| node.name == "bank.c0.sn").expect("`Top` reaches `bank.c0.sn`");
@@ -352,8 +352,8 @@ fn a_param_default_dispatches_the_trait_of_a_template_param() {
     // names, folded per placement: 3.0 * 2.0 for `Square`, 3.0 * 0.5 for `Linear`
     let ir = SourceElaboration::ir(&TemplateSources::mosfet_pair("level: f64 = fet.gain();", "potential(s) +> level;"), "Top");
     let level = |path: &str| ir.instance_at(path).unwrap_or_else(|| panic!("no instance {path}")).param(1).copied();
-    assert_eq!(level("Top.a"), Some(Constant::Real(Real::new(3.0 * 2.0))));
-    assert_eq!(level("Top.b"), Some(Constant::Real(Real::new(3.0 * 0.5))));
+    assert_eq!(level("Top.a"), Some(TypeConstant::Real(IrReal::new(3.0 * 2.0))));
+    assert_eq!(level("Top.b"), Some(TypeConstant::Real(IrReal::new(3.0 * 0.5))));
 }
 
 #[test]
@@ -430,7 +430,7 @@ fn a_template_param_value_over_the_placing_modules_params_folds_per_instance() {
         "{CELL}module Plain(a: Electrical) {{ cell: Cell; let c0 = cell(a); }}\nfn sized(l: f64) -> Cell {{ Cell {{ cs: l }} }}\n\
          fn pick(big: bool) -> Cell {{ if big {{ Cell {{ cs: 30.0 }} }} else {{ Cell {{ cs: 1.0 }} }} }}\n"
     );
-    let cs = |value: f64| Constant::Real(Real::new(value));
+    let cs = |value: f64| TypeConstant::Real(IrReal::new(value));
     for (form, wanted) in [
         ("Plain(x) { cell: Cell { cs: l } }", 2.0),
         ("Plain(x) { cell: sized(l * 2.0) }", 4.0),
@@ -507,7 +507,7 @@ fn an_array_of_templates_places_the_element_at_an_index() {
     let generated = format!("{CELL}module Top() {{ signal x: Electrical; let fs = [Cell {{ }}, Cell {{ cs: 2.0 }}, Cell {{ cs: 3.0 }}]; for k in 0..3 {{ let c = fs[k](x); }} }}");
     let ir = SourceElaboration::ir(&generated, "Top");
     for (k, cs) in [1.0, 2.0, 3.0].into_iter().enumerate() {
-        assert_eq!(Placed::real(&ir, &format!("Top.c[{k}]")), Constant::Real(Real::new(cs)), "element {k} of the generated placements");
+        assert_eq!(Placed::real(&ir, &format!("Top.c[{k}]")), TypeConstant::Real(IrReal::new(cs)), "element {k} of the generated placements");
     }
 }
 
@@ -567,7 +567,7 @@ const PAIR_TOP: &str = "module Top() { pair: [Cell; 2] = [Cell { }, Cell { cs: 2
 fn a_param_declared_as_an_array_of_templates_runs_by_default_and_by_override() {
     // §8.1, §8.4.4 (GAPS L89): the default array places `pair[1](x)` and every `pair[k](x)` of a generation `for`; an override by a
     // literal, a `const` and a choice over a param places the elements the override names
-    let cs = |value: f64| Constant::Real(Real::new(value));
+    let cs = |value: f64| TypeConstant::Real(IrReal::new(value));
     let ir = SourceElaboration::ir(&format!("{CELL}{PAIR_TOP}"), "Top");
     assert_eq!(Placed::real(&ir, "Top.c1"), cs(2.0));
     assert_eq!(
@@ -636,11 +636,11 @@ fn the_params_an_array_of_templates_reads_become_structural() {
     );
     assert_eq!(
         Placed::real(&ir, "Top.a.c1"),
-        Constant::Real(Real::new(6.0))
+        TypeConstant::Real(IrReal::new(6.0))
     );
     assert_eq!(
         Placed::real(&ir, "Top.b.c1"),
-        Constant::Real(Real::new(1.0))
+        TypeConstant::Real(IrReal::new(1.0))
     );
     let bodies = |path: &str| ir.instance_at(path).map(|i| i.body().name().to_string());
     assert_ne!(
@@ -666,7 +666,7 @@ fn a_template_carrying_composite_params_places_with_and_without_a_result() {
     let cell = "module Cell(a: Electrical) { cs: [f64; 2] = [1.0, 2.0]; }\nanalog for Cell { i(a, gnd) +> v(a, gnd) * cs[1]; }\n";
     let by_let = format!("{cell}module Top() {{ signal x: Electrical; let t = Cell {{ cs: [3.0, 4.0] }}; let c = t(x); }}");
     let ir = SourceElaboration::ir(&by_let, "Top");
-    assert!(matches!(ir.instance_at("Top.c").and_then(|i| i.param(0).copied()), Some(Constant::Aggregate(_))), "the instance holds the array");
+    assert!(matches!(ir.instance_at("Top.c").and_then(|i| i.param(0).copied()), Some(TypeConstant::Aggregate(_))), "the instance holds the array");
     let option = "module Inner(x: f64) -> f64 { c: Option<f64> = Some(2.0); x * c.unwrap_or(5.0) }\nmodule Top() { signal y: Bit<f64>; let t = Inner { c: Some(4.0) }; let b = t(1.0); y = b; }";
     assert!(SourceElaboration::ir(option, "Top").print_structural().contains("option(true, 4.0)"), "a template gives the param its own `Option`");
     let tuple = "module Cell(a: Electrical) { p: (f64, f64) = (1.0, 2.0); }\nanalog for Cell { i(a, gnd) +> v(a, gnd) * p.1; }\nmodule Top() { signal x: Electrical; let t = Cell { p: (5.0, 6.0) }; let c = t(x); }";
@@ -704,8 +704,8 @@ fn equal_arrays_of_templates_share_one_body_keyed_by_value() {
     for path in ["Top.a", "Top.b", "Top.c"] {
         assert!(!bodies(path).unwrap_or_default().contains("agg"), "{path}: the body name shows the value, not an arena id");
     }
-    assert_eq!(Placed::real(&ir, "Top.a.c1"), Constant::Real(Real::new(6.0)));
-    assert_eq!(Placed::real(&ir, "Top.c.c1"), Constant::Real(Real::new(7.0)));
+    assert_eq!(Placed::real(&ir, "Top.a.c1"), TypeConstant::Real(IrReal::new(6.0)));
+    assert_eq!(Placed::real(&ir, "Top.c.c1"), TypeConstant::Real(IrReal::new(7.0)));
 }
 
 #[test]

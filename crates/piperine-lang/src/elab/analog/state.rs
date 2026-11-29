@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{Branch, Condition, ExprId as LoweredExpr, NatureId, Site, StmtId as LoweredStmt, Terminal};
+use piperine_ir::{Branch, Condition, ExpressionId as LoweredExpr, NatureId, AnalogSite, StatementId as LoweredStmt, Terminal};
 
 use super::selectors::{ArmCondition, ContributionRecord};
 use super::unroll::{CallCycles, Expansion};
@@ -29,9 +29,9 @@ pub(in crate::elab) struct AnalogSites {
 #[derive(Default)]
 pub(in crate::elab) struct AnalogScope {
     /// The `limit` sites met so far.
-    pub(in crate::elab) limits: Vec<Site>,
+    pub(in crate::elab) limits: Vec<AnalogSite>,
     /// The `ac_stim` sites met so far.
-    pub(in crate::elab) stims: Vec<Site>,
+    pub(in crate::elab) stims: Vec<AnalogSite>,
     /// The branches the contributions name, in order of first contribution.
     pub(in crate::elab) branches: Vec<Branch>,
     /// How many closure bodies and `Option` method bodies the code being lowered sits in: a

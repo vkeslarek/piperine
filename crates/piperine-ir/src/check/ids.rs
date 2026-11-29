@@ -5,8 +5,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{IdCheck, IrReader};
-use crate::ids::{ExprId, StmtId};
-use crate::model::{BodyData, BranchKind, CarrierRole, Child, ChildValue, EmitField, Expr, NodeRef, NodeRole, Origin, ReachedItem, Stmt, Terminal};
+use crate::ids::{ExpressionId, StatementId};
+use crate::model::{BodyData, BranchKind, CarrierRole, Child, ChildValue, EmitField, Expression, NodeRef, NodeRole, IrOrigin, ReachedItem, Statement, Terminal};
 
 impl IdCheck<'_> {
     /// Runs the reference passes in their order.
@@ -19,23 +19,23 @@ impl IdCheck<'_> {
     }
 
     /// Reports `id` when the expression arena does not hold it.
-    fn expression_id(&mut self, item: &str, origin: &Origin, id: ExprId) {
-        let count = self.reader.ir.exprs.len();
+    fn expression_id(&mut self, item: &str, origin: &IrOrigin, id: ExpressionId) {
+        let count = self.reader.ir.expressions.len();
         if id.index() >= count {
             self.findings.report(item.to_string(), origin.clone(), format!("expr id {} out of range ({count} exprs)", id.0));
         }
     }
 
     /// Reports `id` when the statement arena does not hold it.
-    fn statement_id(&mut self, item: &str, origin: &Origin, id: StmtId) {
-        let count = self.reader.ir.stmts.len();
+    fn statement_id(&mut self, item: &str, origin: &IrOrigin, id: StatementId) {
+        let count = self.reader.ir.statements.len();
         if id.index() >= count {
             self.findings.report(item.to_string(), origin.clone(), format!("stmt id {} out of range ({count} stmts)", id.0));
         }
     }
 
     /// Reports `function` when the function arena does not hold it.
-    fn function_id(&mut self, item: &str, origin: &Origin, function: crate::ids::FunctionId) {
+    fn function_id(&mut self, item: &str, origin: &IrOrigin, function: crate::ids::FunctionId) {
         let count = self.reader.ir.functions.len();
         if function.index() >= count {
             self.findings.report(item.to_string(), origin.clone(), format!("function id {} out of range ({count} functions)", function.0));
@@ -71,13 +71,13 @@ impl IdCheck<'_> {
                 self.findings.report(item, function.origin.clone(), format!("a generic instance of `{}` is named `{}`, not `{}`", instance.item, instance.name(), function.name));
             }
         }
-        for (i, data) in ir.exprs.iter().enumerate() {
+        for (i, data) in ir.expressions.iter().enumerate() {
             let item = format!("expr {i}");
             let origin = data.origin.clone();
             self.expression_children(&item, &origin, &data.kind);
         }
-        for (i, stmt) in ir.stmts.iter().enumerate() {
-            self.statement_operands(&format!("stmt {i}"), stmt);
+        for (i, statement) in ir.statements.iter().enumerate() {
+            self.statement_operands(&format!("stmt {i}"), statement);
         }
         self.design_references();
     }
@@ -108,15 +108,15 @@ impl IdCheck<'_> {
                 }
             }
         }
-        for &stmt in body.analog.iter().flatten() {
-            self.statement_id(&item, &origin, stmt);
+        for &statement in body.analog.iter().flatten() {
+            self.statement_id(&item, &origin, statement);
         }
         self.site_references(&item, body);
         self.carrier_arrays(&item, body);
         self.drive_and_event_references(&item, body);
         for reaction in &body.reactions {
-            for &stmt in &reaction.stmts {
-                self.statement_id(&item, &reaction.origin, stmt);
+            for &statement in &reaction.statements {
+                self.statement_id(&item, &reaction.origin, statement);
             }
         }
         for child in &body.children {
@@ -201,23 +201,23 @@ impl IdCheck<'_> {
     }
 
     /// The expressions a statement of the arena names.
-    fn statement_operands(&mut self, item: &str, stmt: &Stmt) {
-        let origin = self.reader.statement_origin(stmt);
-        match stmt {
-            Stmt::Let { init, .. } => self.expression_id(item, &origin, *init),
-            Stmt::Expr(e) => self.expression_id(item, &origin, *e),
-            Stmt::Assign { value, .. } => self.expression_id(item, &origin, *value),
-            Stmt::BoundStep { value, when, .. } => {
+    fn statement_operands(&mut self, item: &str, statement: &Statement) {
+        let origin = self.reader.statement_origin(statement);
+        match statement {
+            Statement::Let { initial_value, .. } => self.expression_id(item, &origin, *initial_value),
+            Statement::Expression(e) => self.expression_id(item, &origin, *e),
+            Statement::Assign { value, .. } => self.expression_id(item, &origin, *value),
+            Statement::BoundStep { value, when, .. } => {
                 for id in [*value].into_iter().chain(*when) {
                     self.expression_id(item, &origin, id);
                 }
             }
-            Stmt::Contribute { addends, .. } => {
+            Statement::Contribute { addends, .. } => {
                 for a in addends {
                     self.expression_id(item, &origin, a.value);
                 }
             }
-            Stmt::Commit { value, after, target, .. } => {
+            Statement::Commit { value, after, target, .. } => {
                 self.expression_id(item, &origin, *value);
                 if let Some(after) = after {
                     self.expression_id(item, &origin, *after);
@@ -226,7 +226,7 @@ impl IdCheck<'_> {
                     self.expression_id(item, &origin, index);
                 }
             }
-            Stmt::Emit { fields, .. } | Stmt::Trace { fields, .. } => {
+            Statement::Emit { fields, .. } | Statement::Trace { fields, .. } => {
                 for f in fields {
                     if let EmitField::Value { value, .. } = f {
                         self.expression_id(item, &origin, *value);
@@ -318,11 +318,11 @@ impl IdCheck<'_> {
                     self.findings.report(item.clone(), child.origin.clone(), format!("child {}: param {} is set twice", child.name, param.name));
                 }
                 match value {
-                    ChildValue::Const(c) if !self.reader.holds(&param.ty, *c) => {
-                        self.findings.report(item.clone(), child.origin.clone(), format!("child {}: the value {c} of param {} is not a value of its type {}", child.name, param.name, param.ty));
+                    ChildValue::Const(c) if !self.reader.holds(&param.value_type, *c) => {
+                        self.findings.report(item.clone(), child.origin.clone(), format!("child {}: the value {c} of param {} is not a value of its type {}", child.name, param.name, param.value_type));
                     }
                     ChildValue::Const(_) => {}
-                    ChildValue::Expr(e) => self.expression_id(&item, &child.origin, *e),
+                    ChildValue::Expression(e) => self.expression_id(&item, &child.origin, *e),
                 }
             }
         }
@@ -351,10 +351,10 @@ impl IdCheck<'_> {
                 let Some(c) = binding else { continue };
                 match body.carriers.get(*c as usize) {
                     None => self.findings.report(item.clone(), child.origin.clone(), format!("child {}: carrier {c} out of range ({} carriers)", child.name, body.carriers.len())),
-                    Some(parent) if parent.ty != port.ty => self.findings.report(
+                    Some(parent) if parent.value_type != port.value_type => self.findings.report(
                         item.clone(),
                         child.origin.clone(),
-                        format!("child {} binds carrier {}: {} to the port {}: {}", child.name, parent.name, parent.ty, port.name, port.ty),
+                        format!("child {} binds carrier {}: {} to the port {}: {}", child.name, parent.name, parent.value_type, port.name, port.value_type),
                     ),
                     Some(_) => {}
                 }
@@ -364,57 +364,57 @@ impl IdCheck<'_> {
 
     /// The ids an expression of the arena names: its operands, the statements of its blocks, and
     /// the functions it calls or names.
-    fn expression_children(&mut self, item: &str, origin: &Origin, kind: &Expr) {
-        let mut exprs: Vec<ExprId> = Vec::new();
+    fn expression_children(&mut self, item: &str, origin: &IrOrigin, kind: &Expression) {
+        let mut expressions: Vec<ExpressionId> = Vec::new();
         match kind {
-            Expr::Real(_) | Expr::Bool(_) | Expr::Unit | Expr::Local(_) | Expr::Param(_) => {}
-            Expr::Probe { .. } | Expr::Env(_) | Expr::Int(_) | Expr::FloatBits(_) | Expr::Wide(_) | Expr::Carrier(_) | Expr::Flow { .. } | Expr::Previous(_) | Expr::Fired(_) | Expr::Derivative(_) | Expr::Delay(_) | Expr::Noise(_) | Expr::ParamPrevious(_) | Expr::Others(_) => {}
-            Expr::Resolve { by_count, .. } => {
+            Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) => {}
+            Expression::Probe { .. } | Expression::Environment(_) | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::Fired(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Noise(_) | Expression::ParamPrevious(_) | Expression::Others(_) => {}
+            Expression::Resolve { by_count, .. } => {
                 for function in by_count {
                     self.function_id(item, origin, *function);
                 }
             }
-            Expr::Unwrap { is, value, .. } => exprs.extend([*is, *value]),
-            Expr::Same { a, b } => exprs.extend([*a, *b]),
-            Expr::LevelCast { expr, .. } => exprs.push(*expr),
-            Expr::Cast { expr, .. } => exprs.push(*expr),
-            Expr::Method { receiver, args, .. } => {
-                exprs.push(*receiver);
-                exprs.extend(args);
+            Expression::Unwrap { is, value, .. } => expressions.extend([*is, *value]),
+            Expression::Same { a, b } => expressions.extend([*a, *b]),
+            Expression::LevelCast { expression, .. } => expressions.push(*expression),
+            Expression::Cast { expression, .. } => expressions.push(*expression),
+            Expression::Method { receiver, args, .. } => {
+                expressions.push(*receiver);
+                expressions.extend(args);
             }
-            Expr::Unary { expr, .. } => exprs.push(*expr),
-            Expr::Binary { lhs, rhs, .. } => exprs.extend([*lhs, *rhs]),
-            Expr::If { cond, then, otherwise } => exprs.extend([*cond, *then, *otherwise]),
-            Expr::Block { stmts, value } => {
-                for &s in stmts {
+            Expression::Unary { expression, .. } => expressions.push(*expression),
+            Expression::Binary { lhs, rhs, .. } => expressions.extend([*lhs, *rhs]),
+            Expression::If { cond, then, otherwise } => expressions.extend([*cond, *then, *otherwise]),
+            Expression::Block { statements, value } => {
+                for &s in statements {
                     self.statement_id(item, origin, s);
                 }
-                exprs.extend(value);
+                expressions.extend(value);
             }
-            Expr::Call { function, args } => {
+            Expression::Call { function, args } => {
                 self.function_id(item, origin, *function);
-                exprs.extend(args);
+                expressions.extend(args);
             }
-            Expr::Math { args, .. } => exprs.extend(args),
-            Expr::Closure { body, .. } => exprs.push(*body),
-            Expr::Loop { .. } | Expr::While { .. } | Expr::ForRange { .. } | Expr::Break(_) | Expr::Continue | Expr::Return(_) | Expr::CallValue { .. } | Expr::Tuple(_) | Expr::Array(_) | Expr::ArrayRepeat { .. } | Expr::StructOf { .. } | Expr::VariantOf { .. } | Expr::Field { .. } | Expr::Index { .. } | Expr::Length(_) | Expr::IsVariant { .. } | Expr::VariantField { .. } | Expr::OptionPack { .. } | Expr::OptionPart { .. } | Expr::Default(_) | Expr::Table { .. } | Expr::TableSlope { .. } | Expr::CarrierElement { .. } | Expr::ElementPrevious { .. } | Expr::ElementChanged { .. } => {
+            Expression::Math { args, .. } => expressions.extend(args),
+            Expression::Closure { body, .. } => expressions.push(*body),
+            Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::CallValue { .. } | Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_) | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::ElementChanged { .. } => {
                 for &s in kind.statements() {
                     self.statement_id(item, origin, s);
                 }
-                exprs.extend(kind.operands());
+                expressions.extend(kind.operands());
             }
-            Expr::FunctionRef(function) => self.function_id(item, origin, *function),
-            Expr::Limit { x, f, seed, .. } => {
-                exprs.extend([*x, *f]);
-                exprs.extend(seed);
+            Expression::FunctionRef(function) => self.function_id(item, origin, *function),
+            Expression::Limit { x, f, seed, .. } => {
+                expressions.extend([*x, *f]);
+                expressions.extend(seed);
             }
-            Expr::Stim { mag, phase, .. } => {
-                exprs.push(*mag);
-                exprs.extend(phase);
+            Expression::Stimulus { mag, phase, .. } => {
+                expressions.push(*mag);
+                expressions.extend(phase);
             }
-            Expr::SessionParameter { .. } => {}
+            Expression::SessionParameter { .. } => {}
         }
-        for e in exprs {
+        for e in expressions {
             self.expression_id(item, origin, e);
         }
     }
@@ -439,8 +439,8 @@ impl IdCheck<'_> {
             }
             for (carrier, net) in body.carriers.iter().zip(&instance.nets) {
                 if let Some(net) = ir.nets.get(net.index()) {
-                    if net.ty != carrier.ty {
-                        self.findings.report(item.clone(), instance.origin.clone(), format!("binds carrier {}: {} to net {}: {}", carrier.name, carrier.ty, net.path, net.ty));
+                    if net.value_type != carrier.value_type {
+                        self.findings.report(item.clone(), instance.origin.clone(), format!("binds carrier {}: {} to net {}: {}", carrier.name, carrier.value_type, net.path, net.value_type));
                     }
                 }
             }
@@ -603,15 +603,15 @@ impl IdCheck<'_> {
     /// No two instances, nodes or nets share a path.
     fn paths(&mut self) {
         let ir = self.reader.ir;
-        let mut instances: BTreeMap<&str, (u32, &Origin)> = BTreeMap::new();
+        let mut instances: BTreeMap<&str, (u32, &IrOrigin)> = BTreeMap::new();
         for i in &ir.instances {
             instances.entry(i.path.as_str()).or_insert((0, &i.origin)).0 += 1;
         }
-        let mut nodes: BTreeMap<&str, (u32, &Origin)> = BTreeMap::new();
+        let mut nodes: BTreeMap<&str, (u32, &IrOrigin)> = BTreeMap::new();
         for n in &ir.nodes {
             nodes.entry(n.path.as_str()).or_insert((0, &n.origin)).0 += 1;
         }
-        let mut nets: BTreeMap<&str, (u32, &Origin)> = BTreeMap::new();
+        let mut nets: BTreeMap<&str, (u32, &IrOrigin)> = BTreeMap::new();
         for n in &ir.nets {
             nets.entry(n.path.as_str()).or_insert((0, &n.origin)).0 += 1;
         }

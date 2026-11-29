@@ -112,8 +112,8 @@ fn the_m1_design_compiles_with_no_error_and_no_warning() {
     let bodies = [
         ("Resistor", DeviceDesigns::resistor()),
         ("Capacitor", DeviceDesigns::capacitor()),
-        ("Vsource", DeviceDesigns::design(Devices::vsource, "V", vec![0.0, 0.0])),
-        ("Isource", DeviceDesigns::design(Devices::isource, "I", vec![0.0, 0.0])),
+        ("Vsource", DeviceDesigns::design(Devices::voltage_source, "V", vec![0.0, 0.0])),
+        ("Isource", DeviceDesigns::design(Devices::current_source, "I", vec![0.0, 0.0])),
         ("Diode", DeviceDesigns::design(Devices::diode, "D", vec![1e-14, 1.0, 0.0])),
     ];
     for (name, ir) in bodies {

@@ -6,7 +6,7 @@
 
 use std::cell::{Cell, RefCell};
 
-use piperine_ir::{Body, CommitTarget, EmitField, ExprId, ReservedField, ReservedStream, StmtId, Stream, ValueType};
+use piperine_ir::{Body, CommitTarget, EmitField, ExpressionId, ReservedField, ReservedStream, StatementId, Stream, ValueType};
 use piperine_plan::{RecordLayout, StatementPlan, Target};
 
 use crate::Error;
@@ -45,7 +45,7 @@ impl RecordPrinter {
     /// The printer of the record writes of the code of `body`: its streams, trace sites and carriers, no commit.
     pub(crate) fn of_body(body: Body<'_>) -> RecordPrinter {
         RecordPrinter {
-            carriers: body.carriers().iter().map(|c| c.ty.clone()).collect(),
+            carriers: body.carriers().iter().map(|c| c.value_type.clone()).collect(),
             streams: body.streams().to_vec(),
             traces: body.traces().iter().map(|t| t.stream).collect(),
             commits: false,
@@ -71,12 +71,12 @@ impl RecordPrinter {
 
     /// The commit of statement `s` of a reaction: `value` (from `after`, `0.0` when none) to `carrier` through
     /// `target`, numbered as the next statement of the shape.
-    pub(crate) fn commit(&self, expressions: &ExpressionPrinter<'_>, s: StmtId, carrier: u32, value: ExprId, after: Option<ExprId>, target: Option<&CommitTarget>) -> Result<String, Error> {
+    pub(crate) fn commit(&self, expressions: &ExpressionPrinter<'_>, s: StatementId, carrier: u32, value: ExpressionId, after: Option<ExpressionId>, target: Option<&CommitTarget>) -> Result<String, Error> {
         if !self.commits {
             return Err(Error::Unsupported {
                 form: "commit".into(),
                 path: format!("{} s{}", expressions.path, s.index()),
-                origin: expressions.ir.expr_origin(value).clone(),
+                origin: expressions.ir.expression_origin(value).clone(),
             });
         }
         if self.carriers.get(carrier as usize).is_none() {
@@ -106,7 +106,7 @@ impl RecordPrinter {
 
     /// The statement a commit of `carrier` through `target` goes through: the whole pin, one element, or the range of
     /// a field (what `piperine-plan` declares for the same commit).
-    fn commit_statement(expressions: &ExpressionPrinter<'_>, e: ExprId, carrier: u32, after: Option<ExprId>, target: Option<&CommitTarget>) -> Result<StatementPlan, Error> {
+    fn commit_statement(expressions: &ExpressionPrinter<'_>, e: ExpressionId, carrier: u32, after: Option<ExpressionId>, target: Option<&CommitTarget>) -> Result<StatementPlan, Error> {
         let Some(held) = expressions.facts.get(carrier as usize) else {
             return Err(expressions.unsupported(e, "a commit to a carrier out of range"));
         };
@@ -135,11 +135,11 @@ impl RecordPrinter {
     /// the site; `terms` copies the buffer to the site's `TRACE` watch. A statement that does not
     /// execute leaves the buffer empty, which is the empty record (abi.md A5). The text fields stay
     /// in the IR.
-    pub(crate) fn trace(&self, expressions: &ExpressionPrinter<'_>, s: StmtId, site: u32, fields: &[EmitField]) -> Result<String, Error> {
+    pub(crate) fn trace(&self, expressions: &ExpressionPrinter<'_>, s: StatementId, site: u32, fields: &[EmitField]) -> Result<String, Error> {
         let origin = fields
             .iter()
             .find_map(|f| match f {
-                EmitField::Value { value, .. } => Some(expressions.ir.expr_origin(*value).clone()),
+                EmitField::Value { value, .. } => Some(expressions.ir.expression_origin(*value).clone()),
                 EmitField::Text { .. } => None,
             })
             .unwrap_or_else(|| expressions.origin.clone());
@@ -161,7 +161,7 @@ impl RecordPrinter {
                     };
                     let mut text = expressions.expr(*value)?;
                     // a real is an `R` in a generic block: its value is what the record holds
-                    if field_type.ty == ValueType::F64 && !expressions.plain {
+                    if field_type.value_type == ValueType::F64 && !expressions.plain {
                         text = format!("({text}).value()");
                     }
                     writes.push(format!("rt::Carried::write_pin({text}, &mut record_[{}..]); // {}", start + offset, field_type.name));
@@ -170,7 +170,7 @@ impl RecordPrinter {
             }
         }
         let note = if texts.is_empty() { String::new() } else { format!("; its text {} stays in the IR", texts.join(", ")) };
-        let mut lines = vec![format!("// trace to stream `{}` @ {}:{}:{}{note}", declared.name, origin.file, origin.line, origin.col)];
+        let mut lines = vec![format!("// trace to stream `{}` @ {}:{}:{}{note}", declared.name, origin.file, origin.line, origin.column)];
         lines.push(format!("let mut record_ = [0u8; {}];", layout.trace_size()));
         lines.push("record_[0] = 1;".to_string());
         lines.extend(writes);
@@ -182,11 +182,11 @@ impl RecordPrinter {
     /// all zero first so a field the site leaves out has its zero (abi.md C5), each value
     /// field written where the layout puts it, and the record committed through the site's
     /// statement. The text fields stay in the IR (`Body::record_site`): a comment names them.
-    pub(crate) fn emit(&self, expressions: &ExpressionPrinter<'_>, s: StmtId, stream: u32, fields: &[EmitField]) -> Result<String, Error> {
+    pub(crate) fn emit(&self, expressions: &ExpressionPrinter<'_>, s: StatementId, stream: u32, fields: &[EmitField]) -> Result<String, Error> {
         let origin = fields
             .iter()
             .find_map(|f| match f {
-                EmitField::Value { value, .. } => Some(expressions.ir.expr_origin(*value).clone()),
+                EmitField::Value { value, .. } => Some(expressions.ir.expression_origin(*value).clone()),
                 EmitField::Text { .. } => None,
             })
             .unwrap_or_else(|| expressions.origin.clone());
@@ -233,7 +233,7 @@ impl RecordPrinter {
             done.len() - 1
         };
         let text = if texts.is_empty() { String::new() } else { format!("; its text {} stays in the IR", texts.join(", ")) };
-        let mut lines = vec![format!("// emit to stream `{}` @ {}:{}:{}{text}", declared.name, origin.file, origin.line, origin.col)];
+        let mut lines = vec![format!("// emit to stream `{}` @ {}:{}:{}{text}", declared.name, origin.file, origin.line, origin.column)];
         lines.extend(evaluated);
         // a stream with no value field writes nothing into its zero bytes
         let binding = if writes.is_empty() { "let" } else { "let mut" };

@@ -26,7 +26,7 @@ use crate::digital::{Digital, ReactionPlan};
 use crate::error::PlanError;
 use piperine_abi::raw::{Cell, DEFAULT, Field, GROUND, Layout, List, Partial, Str, WHOLE, ambient, cell, global, input, leaf, op, part, pin_flag, role};
 use piperine_abi::shape::{FunctionSpec, InputSpec, PinSpec, ShapeBuf, ShapeRef, TermSpec};
-use piperine_ir::{AnalysisKind, Body, Branch, BranchKind, Deps, Env, Operator, Origin, Stmt, Target as Query, Terminal};
+use piperine_ir::{ValueAnalysisKind, Body, Branch, BranchKind, Dependencies, ValueEnvironment, Operator, IrOrigin, Statement, DependencyTarget as Query, Terminal};
 
 mod builder;
 
@@ -164,7 +164,7 @@ pub enum Source {
     /// The ambient `FREQ`: the analysis frequency, 0 outside an AC analysis (abi.md §4.2).
     Freq,
     /// The `GLOBAL` pin of an analysis kind: whether the running analysis is of this kind.
-    Analysis(AnalysisKind),
+    Analysis(ValueAnalysisKind),
     /// The `CHANGED` byte of the event pin of event `k`: whether the event fired in this
     /// microstep (`Expr::Fired`, abi.md §4.1).
     Fired(u32),
@@ -276,28 +276,28 @@ pub struct FunctionPlan {
 pub(crate) struct ReadSet(pub(crate) BTreeSet<Source>);
 
 impl ReadSet {
-    pub(crate) fn of(deps: &Deps) -> ReadSet {
+    pub(crate) fn of(deps: &Dependencies) -> ReadSet {
         let mut set = ReadSet::default();
         set.add(deps);
         set
     }
 
-    fn add(&mut self, deps: &Deps) {
+    fn add(&mut self, deps: &Dependencies) {
         self.0.extend(deps.nodes.iter().map(|i| Source::Node(*i)));
         self.0.extend(deps.limits.iter().map(|i| Source::LimitValue(*i)));
-        self.0.extend(deps.stims.iter().map(|i| Source::StimValue(*i)));
+        self.0.extend(deps.stimuli.iter().map(|i| Source::StimValue(*i)));
         self.0.extend(deps.params.iter().map(|i| Source::Param(*i)));
-        self.0.extend(deps.env.iter().filter_map(|e| match e {
-            Env::Temperature => Some(Source::Temperature),
-            Env::TemperatureGiven => Some(Source::TemperatureGiven),
-            Env::Gmin => Some(Source::Gmin),
-            Env::SourceScale => Some(Source::SourceScale),
+        self.0.extend(deps.environment.iter().filter_map(|e| match e {
+            ValueEnvironment::Temperature => Some(Source::Temperature),
+            ValueEnvironment::TemperatureGiven => Some(Source::TemperatureGiven),
+            ValueEnvironment::Gmin => Some(Source::Gmin),
+            ValueEnvironment::SourceScale => Some(Source::SourceScale),
             // ambient reads (abi.md §4.2): `check()` lets only `terms`, `cross:*` and reactions
             // hold them, the readers abi.md gives `TIME` and `STATIC`
-            Env::Time => Some(Source::Time),
-            Env::Static => Some(Source::Static),
-            Env::Freq => Some(Source::Freq),
-            Env::Analysis(kind) => Some(Source::Analysis(*kind)),
+            ValueEnvironment::Time => Some(Source::Time),
+            ValueEnvironment::Static => Some(Source::Static),
+            ValueEnvironment::Frequency => Some(Source::Freq),
+            ValueEnvironment::Analysis(kind) => Some(Source::Analysis(*kind)),
         }));
     }
 
@@ -327,7 +327,7 @@ impl ReadSet {
         set.0.extend(body.delay_reads(target).into_iter().map(Source::Delay));
         // A noise source's input is read by the analog evaluation alone (abi.md §4.2): a check, an
         // event, a drive or a reaction reads 0 there, which is the value at every accepted solution.
-        if matches!(target, Query::Flow(_) | Query::Charge(_) | Query::Limit(_) | Query::Stim(_) | Query::Derivative(_) | Query::DelayInput(_) | Query::DelayTime(_) | Query::DelayMaximum(_) | Query::NoiseDensity(_) | Query::Trace(_)) {
+        if matches!(target, Query::Flow(_) | Query::Charge(_) | Query::Limit(_) | Query::Stimulus(_) | Query::Derivative(_) | Query::DelayInput(_) | Query::DelayTime(_) | Query::DelayMaximum(_) | Query::NoiseDensity(_) | Query::Trace(_)) {
             set.0.extend(body.noise_reads(target).into_iter().map(Source::NoiseValue));
         }
         set.0.extend(body.session_parameter_reads(target).into_iter().map(Source::SessionParameter));
@@ -341,7 +341,7 @@ impl ReadSet {
 struct Received {
     direct: bool,
     ddt: bool,
-    origin: Option<Origin>,
+    origin: Option<IrOrigin>,
 }
 
 /// The pin indices of a body's shape.
@@ -360,7 +360,7 @@ pub struct Pins {
     pub temperature_given: Option<u32>,
     /// The `GLOBAL` pin of each analysis kind the body reads, in `AnalysisKind` order, after the
     /// temperature pin.
-    pub analysis: Vec<(AnalysisKind, u32)>,
+    pub analysis: Vec<(ValueAnalysisKind, u32)>,
     /// The private check pin of each param with a `where`, after every other M1 pin.
     pub checks: Vec<Option<u32>>,
     /// The pin of carrier 0; carrier `i` is pin `carriers + i`, after every M1 pin.
@@ -557,8 +557,8 @@ impl BodyPlan {
     }
 
     /// The `file:line:col` text of `origin`, as a shape names where a pin, term or function comes from.
-    fn origin_text(origin: &Origin) -> String {
-        format!("{}:{}:{}", origin.file, origin.line, origin.col)
+    fn origin_text(origin: &IrOrigin) -> String {
+        format!("{}:{}:{}", origin.file, origin.line, origin.column)
     }
 
     /// One private output pin per delay site, after the rate pins (abi.md A1).
@@ -680,7 +680,7 @@ impl BodyPlan {
         body.session_parameters()
             .iter()
             .map(|parameter| {
-                let at = format!("{}:{}:{}", parameter.origin.file, parameter.origin.line, parameter.origin.col);
+                let at = format!("{}:{}:{}", parameter.origin.file, parameter.origin.line, parameter.origin.column);
                 let flags = pin_flag::OPTIONAL;
                 let spec = PinSpec::discrete(&parameter.name, role::GLOBAL, &SESSION_PARAMETER);
                 s.pin(PinSpec { origin: &at, global: global::NAMED, flags, ..spec })
@@ -736,7 +736,7 @@ impl BodyPlan {
     /// Adds `plan` to the shape as function `name`.
     pub(crate) fn declare(s: &mut ShapeBuf, pins: &Pins, terms: &[Term], body: Body<'_>, name: &str, origin: &str, plan: &FunctionPlan) {
         let limits = body.limits().len() as u32;
-        let stims = body.stims().len() as u32;
+        let stims = body.stimuli().len() as u32;
         let at = |kind: u32, index: u32, part: u32| Cell { kind, index, part };
         let value = |kind: u32, index: u32| at(kind, index, part::VALUE);
         let reads = plan.reads.iter().map(|r| Self::read(pins, limits, stims, *r)).collect();
@@ -840,7 +840,7 @@ impl BodyPlan {
                     Operator::Ddt => r.ddt |= !switch || contribution.conditions.is_empty(),
                 }
                 if r.origin.is_none() {
-                    r.origin = Some(ir.expr_origin(a.value).clone());
+                    r.origin = Some(ir.expression_origin(a.value).clone());
                 }
             }
         }
@@ -853,8 +853,8 @@ impl BodyPlan {
         body.analog()
             .unwrap_or(&[])
             .iter()
-            .filter_map(|id| match ir.stmt(*id) {
-                Stmt::BoundStep { site, .. } => Some(*site),
+            .filter_map(|id| match ir.statement(*id) {
+                Statement::BoundStep { site, .. } => Some(*site),
                 _ => None,
             })
             .collect()
@@ -882,21 +882,21 @@ impl BodyPlan {
 
     /// Whether any target of the body reads `temperature()`.
     fn reads_temperature(body: Body<'_>) -> bool {
-        Self::queries(body).iter().any(|q| body.dependencies(*q).env.contains(&Env::Temperature))
+        Self::queries(body).iter().any(|q| body.dependencies(*q).environment.contains(&ValueEnvironment::Temperature))
     }
 
     /// Whether any target of the body reads whether the run set its temperature.
     fn reads_temperature_given(body: Body<'_>) -> bool {
-        Self::queries(body).iter().any(|q| body.dependencies(*q).env.contains(&Env::TemperatureGiven))
+        Self::queries(body).iter().any(|q| body.dependencies(*q).environment.contains(&ValueEnvironment::TemperatureGiven))
     }
 
     /// The analysis kinds some target of the body reads, in `AnalysisKind` order.
-    fn reads_analysis(body: Body<'_>) -> Vec<AnalysisKind> {
-        let kinds: BTreeSet<AnalysisKind> = Self::queries(body)
+    fn reads_analysis(body: Body<'_>) -> Vec<ValueAnalysisKind> {
+        let kinds: BTreeSet<ValueAnalysisKind> = Self::queries(body)
             .iter()
-            .flat_map(|q| body.dependencies(*q).env)
+            .flat_map(|q| body.dependencies(*q).environment)
             .filter_map(|e| match e {
-                Env::Analysis(kind) => Some(kind),
+                ValueEnvironment::Analysis(kind) => Some(kind),
                 _ => None,
             })
             .collect();
@@ -904,12 +904,12 @@ impl BodyPlan {
     }
 
     /// The `GLOBAL` and the name of the pin of analysis kind `kind`.
-    fn analysis_pin(kind: AnalysisKind) -> (u32, &'static str) {
+    fn analysis_pin(kind: ValueAnalysisKind) -> (u32, &'static str) {
         match kind {
-            AnalysisKind::Dc => (global::DC, "analysis:dc"),
-            AnalysisKind::Transient => (global::TRAN, "analysis:tran"),
-            AnalysisKind::Ac => (global::AC, "analysis:ac"),
-            AnalysisKind::Noise => (global::NOISE, "analysis:noise"),
+            ValueAnalysisKind::Dc => (global::DC, "analysis:dc"),
+            ValueAnalysisKind::Transient => (global::TRAN, "analysis:tran"),
+            ValueAnalysisKind::Ac => (global::AC, "analysis:ac"),
+            ValueAnalysisKind::Noise => (global::NOISE, "analysis:noise"),
         }
     }
 
@@ -920,7 +920,7 @@ impl BodyPlan {
         n(body.branches().len())
             .flat_map(|b| [Query::Flow(b), Query::Charge(b)])
             .chain(n(body.limits().len()).map(Query::Limit))
-            .chain(n(body.stims().len()).map(Query::Stim))
+            .chain(n(body.stimuli().len()).map(Query::Stimulus))
             .chain(n(body.params().len()).map(Query::Check))
             .chain(n(body.drives().len()).flat_map(|k| [Query::Drive(k), Query::DriveAfter(k)]))
             .chain(n(body.events().len()).flat_map(|k| [Query::Guard(k), Query::Cross(k), Query::Ttol(k), Query::Etol(k)]))

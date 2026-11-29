@@ -9,7 +9,7 @@
 use std::sync::{Mutex, OnceLock};
 
 use piperine_abi::layout::{HIGH, LOW};
-use piperine_ir::{Constant, Real, ValueType};
+use piperine_ir::{TypeConstant, IrReal, ValueType};
 
 use piperine_ir_fixtures::digital;
 use piperine_parity::mixed;
@@ -34,7 +34,7 @@ impl DpwmDesign {
     fn oscillator() -> TopDesign {
         let mut w = TopDesign::new();
         let osc = Buck::osc(&mut w.b);
-        w.place("osc", osc, vec![Constant::Real(Real::new(200e6))], &[("clk", BIT)]);
+        w.place("osc", osc, vec![TypeConstant::Real(IrReal::new(200e6))], &[("clk", BIT)]);
         w
     }
 
@@ -44,10 +44,10 @@ impl DpwmDesign {
         let mut w = TopDesign::new();
         let osc = Buck::osc(&mut w.b);
         let dpwm = Buck::dpwm(&mut w.b);
-        let run = w.hold("Run", BIT, Constant::Bool(true));
-        let duty = w.hold("Duty", ValueAliases::u(12), Constant::Int(1325));
-        let off = w.hold("Off", BIT, Constant::Bool(false));
-        w.place("osc", osc, vec![Constant::Real(Real::new(200e6))], &[("clk", BIT)]);
+        let run = w.hold("Run", BIT, TypeConstant::Bool(true));
+        let duty = w.hold("Duty", ValueAliases::u(12), TypeConstant::Integer(1325));
+        let off = w.hold("Off", BIT, TypeConstant::Bool(false));
+        w.place("osc", osc, vec![TypeConstant::Real(IrReal::new(200e6))], &[("clk", BIT)]);
         w.place("run", run, vec![], &[("run", BIT)]);
         w.place("duty", duty, vec![], &[("duty", ValueAliases::u(12))]);
         w.place("oc_off", off, vec![], &[("oc", BIT)]);

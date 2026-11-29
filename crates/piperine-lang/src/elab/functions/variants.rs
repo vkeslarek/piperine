@@ -13,7 +13,7 @@
 use super::FunctionLowering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{FunctionId, FunctionSpec, GenericInstance, ValueType};
+use piperine_ir::{FunctionId, BuildFunctionSpec, GenericInstance, ValueType};
 
 use super::instances::{ConcreteValue, Instance};
 use crate::msl::Diagnostic;
@@ -57,7 +57,7 @@ pub(in crate::elab) struct Variants {
     /// lowered (a call met then is a recursion) or after it failed.
     results: Vec<Option<ValueType>>,
     /// By id: the lowered function, added to the IR at the end.
-    specs: Vec<Option<FunctionSpec>>,
+    specs: Vec<Option<BuildFunctionSpec>>,
     /// By id: whether the variant's body reads a continuous value.
     continuous: Vec<bool>,
     /// The variants whose bodies are being lowered.
@@ -82,18 +82,18 @@ impl Variants {
 
     /// Adds `spec`, a function no source `fn` stands for (the packing of a decode's two halves, GN-05), after the
     /// variants requested so far; it takes the next id.
-    pub(in crate::elab) fn add_synthetic(&mut self, spec: FunctionSpec) -> FunctionId {
+    pub(in crate::elab) fn add_synthetic(&mut self, spec: BuildFunctionSpec) -> FunctionId {
         let id = FunctionId(self.results.len() as u32);
         self.generic.push(None);
-        self.results.push(Some(spec.ret.clone()));
-        self.assumed.push(spec.ret.clone());
+        self.results.push(Some(spec.return_type.clone()));
+        self.assumed.push(spec.return_type.clone());
         self.continuous.push(false);
         self.specs.push(Some(spec));
         id
     }
 
     /// The lowered functions in id order; `None` for one that failed (its diagnostics are out).
-    pub(in crate::elab) fn take(&mut self) -> Vec<Option<FunctionSpec>> {
+    pub(in crate::elab) fn take(&mut self) -> Vec<Option<BuildFunctionSpec>> {
         std::mem::take(&mut self.specs)
     }
 }
@@ -144,7 +144,7 @@ impl FunctionLowering<'_, '_, '_> {
         let spec = crate::stack::Stack::wide(|| self.lower_variant(id, function, &arguments, half));
         self.state.functions.variants.open.remove(&id);
         let spec = spec?;
-        let ret = spec.ret.clone();
+        let ret = spec.return_type.clone();
         self.state.functions.variants.continuous[id.index()] = self.continuous(spec.body);
         self.state.functions.variants.results[id.index()] = Some(ret.clone());
         self.state.functions.variants.specs[id.index()] = Some(spec);
@@ -169,15 +169,15 @@ impl FunctionLowering<'_, '_, '_> {
     /// The body of the variant `id`, lowered again with the result it came out with while a
     /// recursive call took another: the fixed point of the body.
     /// Each lowering leaves the expressions of the one before unused.
-    fn lower_variant(&mut self, id: FunctionId, function: DeclId, arguments: &[ConcreteValue], half: Half) -> Option<FunctionSpec> {
+    fn lower_variant(&mut self, id: FunctionId, function: DeclId, arguments: &[ConcreteValue], half: Half) -> Option<BuildFunctionSpec> {
         // the body of an instance reads the type table through its own arguments; the caller's come back after
         let outer = self.elaboration.state.consts.set_substitution(self.instance_substitution(function, arguments));
         let lowered = loop {
             let Some(spec) = self.lower_function(function, arguments, half) else { break None };
-            if !self.state.functions.variants.recursive.contains(&id) || spec.ret == self.state.functions.variants.assumed[id.index()] {
+            if !self.state.functions.variants.recursive.contains(&id) || spec.return_type == self.state.functions.variants.assumed[id.index()] {
                 break Some(spec);
             }
-            self.state.functions.variants.assumed[id.index()] = spec.ret.clone();
+            self.state.functions.variants.assumed[id.index()] = spec.return_type.clone();
         };
         self.state.consts.set_substitution(outer);
         lowered

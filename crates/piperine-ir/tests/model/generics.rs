@@ -1,27 +1,27 @@
 //! Scope: the IR forms of `generics` (GN-02, GN-05, GN-06), built by hand through `IrBuilder`,
 //! checked (valid and refused) and printed: a function that is the instance of a generic item.
 
-use piperine_ir::{BodySpec, Derives, Env, Expr, FieldsForm, FunctionId, FunctionSpec, GenericInstance, InstanceSpec, Ir, IrBuilder, Local, Origin, ReprForm, TypeData, TypeKind, ValueType, VariantData};
+use piperine_ir::{BodySpec, Derives, ValueEnvironment, Expression, TypeFieldsForm, FunctionId, BuildFunctionSpec, GenericInstance, InstanceSpec, Ir, IrBuilder, Local, IrOrigin, ReprForm, TypeData, ModelTypeKind, ValueType, TypeVariantData};
 
 /// The small designs every test of this target builds.
 struct Designs;
 
 impl Designs {
     /// A position in the file the designs are written in.
-    fn origin() -> Origin {
-        Origin { file: "generics.msl".into(), line: 1, col: 1 }
+    fn origin() -> IrOrigin {
+        IrOrigin { file: "generics.msl".into(), line: 1, column: 1 }
     }
 
     /// `fn <name>(x: f64) -> f64 { x }` in a design of one empty module, marked as `instance` when given.
     fn with_function(name: &str, instance: Option<GenericInstance>) -> Ir {
         let mut b = IrBuilder::new();
-        let x = Local { name: "x".into(), ty: ValueType::F64, mutable: false };
-        let body = b.expr(Expr::Local(0), ValueType::F64, Self::origin());
-        let function: FunctionId = b.function(FunctionSpec { name: name.into(), origin: Self::origin(), params: vec![x.clone()], ret: ValueType::F64, locals: vec![x], body });
+        let x = Local { name: "x".into(), value_type: ValueType::F64, mutable: false };
+        let body = b.expression(Expression::Local(0), ValueType::F64, Self::origin());
+        let function: FunctionId = b.function(BuildFunctionSpec { name: name.into(), origin: Self::origin(), params: vec![x.clone()], return_type: ValueType::F64, locals: vec![x], body });
         if let Some(instance) = instance {
             b.mark_instance(function, instance);
         }
-        let module = b.body(BodySpec { name: "Top".into(), origin: Self::origin(), params: vec![], nodes: vec![], branches: vec![], limits: vec![], stims: vec![], locals: vec![], analog: None, children: vec![] });
+        let module = b.body(BodySpec { name: "Top".into(), origin: Self::origin(), params: vec![], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
         let top = b.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body: module, parent: None, nodes: vec![], params: vec![], origin: Self::origin() });
         b.finish(top)
     }
@@ -65,7 +65,7 @@ impl Designs {
     /// A design of one empty module named `name`, marked as `instance` when given.
     fn with_body(name: &str, instance: Option<GenericInstance>) -> Ir {
         let mut b = IrBuilder::new();
-        let module = b.body(BodySpec { name: name.into(), origin: Self::origin(), params: vec![], nodes: vec![], branches: vec![], limits: vec![], stims: vec![], locals: vec![], analog: None, children: vec![] });
+        let module = b.body(BodySpec { name: name.into(), origin: Self::origin(), params: vec![], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
         if let Some(instance) = instance {
             b.mark_body_instance(module, instance).expect("a body this builder handed out");
         }
@@ -114,29 +114,29 @@ impl OneHot {
     /// returning an `Option` of the enum; `width` is the width the type declares.
     fn ir(name: &str, instance: Option<GenericInstance>, width: u32, encoded: u64, decoded: u64) -> Ir {
         let mut b = IrBuilder::new();
-        let variants = (0..4).map(|n| VariantData { name: format!("S{n}"), discriminant: n, form: FieldsForm::Unit, fields: vec![] }).collect();
+        let variants = (0..4).map(|n| TypeVariantData { name: format!("S{n}"), discriminant: n, form: TypeFieldsForm::Unit, fields: vec![] }).collect();
         let one_hot = b.type_data(TypeData {
             name: name.into(),
             path: "OneHot".into(),
             origin: Designs::origin(),
-            kind: TypeKind::Enum { tag_levels: 2, variants },
+            kind: ModelTypeKind::Enum { tag_levels: 2, variants },
             derives: Derives { repr: true, ..Derives::default() },
             instance,
             repr: ReprForm::Derived,
         });
         let enum_type = ValueType::Enum(one_hot);
         let array = |n: u64| ValueType::Array(Box::new(ValueType::Bool), n);
-        let (x, l) = (Local { name: "x".into(), ty: enum_type.clone(), mutable: false }, Local { name: "l".into(), ty: array(decoded), mutable: false });
-        let falses: Vec<_> = (0..encoded).map(|_| b.expr(Expr::Bool(false), ValueType::Bool, Designs::origin())).collect();
-        let written = b.expr(Expr::Array(falses), array(encoded), Designs::origin());
-        let variant = b.expr(Expr::VariantOf { ty: one_hot, variant: 0, fields: vec![] }, enum_type.clone(), Designs::origin());
-        let present = b.expr(Expr::Bool(true), ValueType::Bool, Designs::origin());
+        let (x, l) = (Local { name: "x".into(), value_type: enum_type.clone(), mutable: false }, Local { name: "l".into(), value_type: array(decoded), mutable: false });
+        let falses: Vec<_> = (0..encoded).map(|_| b.expression(Expression::Bool(false), ValueType::Bool, Designs::origin())).collect();
+        let written = b.expression(Expression::Array(falses), array(encoded), Designs::origin());
+        let variant = b.expression(Expression::VariantOf { value_type: one_hot, variant: 0, fields: vec![] }, enum_type.clone(), Designs::origin());
+        let present = b.expression(Expression::Bool(true), ValueType::Bool, Designs::origin());
         let option = ValueType::Option(Box::new(enum_type));
-        let read = b.expr(Expr::OptionPack { is: present, value: variant }, option.clone(), Designs::origin());
-        let encode = b.function(FunctionSpec { name: "OneHot::encode".into(), origin: Designs::origin(), params: vec![x.clone()], ret: array(encoded), locals: vec![x], body: written });
-        let decode = b.function(FunctionSpec { name: "OneHot::decode".into(), origin: Designs::origin(), params: vec![l.clone()], ret: option, locals: vec![l], body: read });
+        let read = b.expression(Expression::OptionPack { is: present, value: variant }, option.clone(), Designs::origin());
+        let encode = b.function(BuildFunctionSpec { name: "OneHot::encode".into(), origin: Designs::origin(), params: vec![x.clone()], return_type: array(encoded), locals: vec![x], body: written });
+        let decode = b.function(BuildFunctionSpec { name: "OneHot::decode".into(), origin: Designs::origin(), params: vec![l.clone()], return_type: option, locals: vec![l], body: read });
         b.set_repr(one_hot, ReprForm::HandWritten { width, encode, decode });
-        let module = b.body(BodySpec { name: "Top".into(), origin: Designs::origin(), params: vec![], nodes: vec![], branches: vec![], limits: vec![], stims: vec![], locals: vec![], analog: None, children: vec![] });
+        let module = b.body(BodySpec { name: "Top".into(), origin: Designs::origin(), params: vec![], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
         let top = b.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body: module, parent: None, nodes: vec![], params: vec![], origin: Designs::origin() });
         b.finish(top)
     }
@@ -181,12 +181,12 @@ impl RunSettings {
     /// `Option` pair of `temperature()`, the given flag typed as `given`.
     fn with_read(given: ValueType) -> Ir {
         let mut b = IrBuilder::new();
-        let x = Local { name: "x".into(), ty: ValueType::F64, mutable: false };
-        let flag = b.expr(Expr::Env(Env::TemperatureGiven), given, Designs::origin());
-        let value = b.expr(Expr::Env(Env::Temperature), ValueType::F64, Designs::origin());
-        let pair = b.expr(Expr::OptionPack { is: flag, value }, ValueType::Option(Box::new(ValueType::F64)), Designs::origin());
-        b.function(FunctionSpec { name: "read".into(), origin: Designs::origin(), params: vec![x.clone()], ret: ValueType::Option(Box::new(ValueType::F64)), locals: vec![x], body: pair });
-        let module = b.body(BodySpec { name: "Top".into(), origin: Designs::origin(), params: vec![], nodes: vec![], branches: vec![], limits: vec![], stims: vec![], locals: vec![], analog: None, children: vec![] });
+        let x = Local { name: "x".into(), value_type: ValueType::F64, mutable: false };
+        let flag = b.expression(Expression::Environment(ValueEnvironment::TemperatureGiven), given, Designs::origin());
+        let value = b.expression(Expression::Environment(ValueEnvironment::Temperature), ValueType::F64, Designs::origin());
+        let pair = b.expression(Expression::OptionPack { is: flag, value }, ValueType::Option(Box::new(ValueType::F64)), Designs::origin());
+        b.function(BuildFunctionSpec { name: "read".into(), origin: Designs::origin(), params: vec![x.clone()], return_type: ValueType::Option(Box::new(ValueType::F64)), locals: vec![x], body: pair });
+        let module = b.body(BodySpec { name: "Top".into(), origin: Designs::origin(), params: vec![], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
         let top = b.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body: module, parent: None, nodes: vec![], params: vec![], origin: Designs::origin() });
         b.finish(top)
     }

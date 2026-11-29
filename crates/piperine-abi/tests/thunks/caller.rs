@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 use piperine_abi::caller::{Commit, Handle};
 use piperine_abi::device::{Device, Eval, Fault, Flow, React, Values};
 use piperine_abi::layout::{BIT, F64, HIGH};
-use piperine_abi::raw::{Cell, DEFAULT, GROUND, Module, Partial, Shape, Statement, cell, op, part, role, status};
+use piperine_abi::raw::{Cell, DEFAULT, GROUND, Module, Partial, Shape, ShapeStatement, cell, op, part, role, status};
 use piperine_abi::shape::{FunctionSpec, PinSpec, ReactionSpec, ShapeBuf, ShapeRef, TermSpec};
 use piperine_abi::thunk::module;
 
@@ -208,7 +208,7 @@ impl AmplifierDevice {
             name: "drive",
             on: vec![e],
             reads: vec![pin(x)],
-            writes: vec![Statement { pin: q, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
+            writes: vec![ShapeStatement { pin: q, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
             ..ReactionSpec::default()
         });
         s.reaction(ReactionSpec { name: "stop", on: vec![e], ..ReactionSpec::default() });

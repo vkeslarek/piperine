@@ -1,7 +1,7 @@
 //! The sites of an analog walk: the `limit` and `ac_stim` calls, the phasor and the held limiter state.
 
 use piperine_abi::device::Fault;
-use piperine_ir::ExprId;
+use piperine_ir::ExpressionId;
 
 use super::{Held, Limited, Value, Walk};
 
@@ -24,7 +24,7 @@ impl<'a> Walk<'a> {
 
     /// The site of a `Stim(k)` walk: `mag` and `phase` over plain reals; `RE = mag·cos(phase)`,
     /// `IM = mag·sin(phase)`, and exactly `RE = mag`, `IM = 0` with no phase. Ends the walk.
-    pub(super) fn stim_site(&mut self, mag: ExprId, phase: Option<ExprId>) -> Result<Value, Fault> {
+    pub(super) fn stim_site(&mut self, mag: ExpressionId, phase: Option<ExpressionId>) -> Result<Value, Fault> {
         let mag = self.eval_real(mag)?.v;
         let phasor = match phase {
             Some(p) => {
@@ -48,7 +48,7 @@ impl<'a> Walk<'a> {
     /// seed (or `x` with no seed) when `AGE` is 0 or `STATIC` and `AGE` is 1, else `LAST`;
     /// `LIMITED = f(x, old)` over plain reals, raised to the seed when it starts from the seed
     /// and falls below it. Ends the walk.
-    pub(super) fn limit_site(&mut self, id: ExprId, x: ExprId, f: ExprId, seed: Option<ExprId>) -> Result<Value, Fault> {
+    pub(super) fn limit_site(&mut self, id: ExpressionId, x: ExpressionId, f: ExpressionId, seed: Option<ExpressionId>) -> Result<Value, Fault> {
         let held = match self.analog.as_ref().and_then(|a| a.held) {
             Some(h) => h,
             None => return Err(self.fault(id, "a `limit` walk without its LAST, AGE and STATIC")),

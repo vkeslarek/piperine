@@ -4,7 +4,7 @@
 //! element and field commits and drives, and connections by window. Each test states the rule it proves.
 
 
-use piperine_ir::{Constant, Ir, ValueType};
+use piperine_ir::{TypeConstant, Ir, ValueType};
 use piperine_lang::pom::{DeclKind, Reflect};
 use piperine_lang_fixtures::elaboration::SourceElaboration;
 use piperine_lang_fixtures::refusals::ElaborationRefusals;
@@ -21,9 +21,9 @@ impl Read<'_> {
     }
 
     /// The `(name, count, element type, initial value)` of each carrier of body `name`.
-    fn carriers(&self, name: &str) -> Vec<(String, Option<u64>, ValueType, Option<Constant>)> {
+    fn carriers(&self, name: &str) -> Vec<(String, Option<u64>, ValueType, Option<TypeConstant>)> {
         let body = self.ir.bodies().find(|b| b.name() == name).unwrap_or_else(|| panic!("no body `{name}`:\n{}", self.ir.print_structural()));
-        body.carriers().iter().map(|c| (c.name.clone(), c.count, c.ty.clone(), c.init)).collect()
+        body.carriers().iter().map(|c| (c.name.clone(), c.count, c.value_type.clone(), c.initial_value)).collect()
     }
 
     /// The names of the nodes of body `name`, and its arrays of nodes as `(name, first, count)`.
@@ -49,11 +49,11 @@ fn arrays_of_carriers_and_nodes_declare_one_carrier_and_k_nodes() {
     let carriers = read.carriers("Top");
     let by = |name: &str| carriers.iter().find(|c| c.0 == name).unwrap_or_else(|| panic!("no carrier `{name}`: {carriers:?}")).clone();
     // a million elements are one carrier whose initial value is one element's value (§5.1.8: nothing proportional to K)
-    assert_eq!((by("mem").1, by("mem").2, by("mem").3), (Some(1 << 20), ValueType::UInt(8), Some(Constant::Int(7))));
+    assert_eq!((by("mem").1, by("mem").2, by("mem").3), (Some(1 << 20), ValueType::UnsignedInteger(8), Some(TypeConstant::Integer(7))));
     assert_eq!(by("flags").1, Some(4), "`[Bit; 4]` is one carrier of four elements");
-    assert_eq!((by("grid").1, by("grid").3), (Some(6), Some(Constant::Bool(true))), "a nested array is one carrier of the product, row-major");
+    assert_eq!((by("grid").1, by("grid").3), (Some(6), Some(TypeConstant::Bool(true))), "a nested array is one carrier of the product, row-major");
     // `[a, b, c]` is an array constant of every element's value
-    assert!(matches!(by("row").3, Some(Constant::Aggregate(_))) && by("row").1 == Some(3), "{:?}", by("row"));
+    assert!(matches!(by("row").3, Some(TypeConstant::Aggregate(_))) && by("row").1 == Some(3), "{:?}", by("row"));
     assert_eq!(carriers.len(), 4, "no carrier per element: {carriers:?}");
     let (nodes, arrays) = read.nodes("Top");
     assert_eq!(nodes, ["bl[0]", "bl[1]", "bl[2]", "bl[3]"], "K nodes, named by element");
@@ -115,14 +115,14 @@ fn a_logic_literal_is_a_carriers_initial_value() {
     let ir = SourceElaboration::ir("module Top() { signal bus: Bit<Logic<4>> = logic(\"10xx\"); signal each: [Bit<Logic<2>>; 3] = [logic(\"1z\"); 3]; }", "Top");
     let carriers = Read { ir: &ir }.carriers("Top");
     let planes = |name: &str| match carriers.iter().find(|c| c.0 == name).and_then(|c| c.3) {
-        Some(Constant::Aggregate(id)) => ir.aggregate(id).parts.clone(),
+        Some(TypeConstant::Aggregate(id)) => ir.aggregate(id).parts.clone(),
         other => panic!("`{name}` starts at an aggregate: {other:?}"),
     };
     // §22.1.1: a level is `(binary, value)`: `0` is `(1, 0)`, `1` is `(1, 1)`, X is `(0, 0)`, Z is `(0, 1)`; the pattern lists the
     // highest level first, so `10xx` has binary `0b1100` and value `0b1000`
-    assert_eq!(planes("bus"), [Constant::Int(0b1100), Constant::Int(0b1000)]);
+    assert_eq!(planes("bus"), [TypeConstant::Integer(0b1100), TypeConstant::Integer(0b1000)]);
     assert_eq!(carriers.iter().find(|c| c.0 == "each").map(|c| c.1), Some(Some(3)));
-    assert!(matches!(carriers.iter().find(|c| c.0 == "each").and_then(|c| c.3), Some(Constant::Aggregate(_))));
+    assert!(matches!(carriers.iter().find(|c| c.0 == "each").and_then(|c| c.3), Some(TypeConstant::Aggregate(_))));
 }
 
 #[test]
@@ -282,7 +282,7 @@ impl Writes {
         let mut commits = Vec::new();
         for index in 0..body.reactions().len() as u32 {
             for statement in body.reaction_statements(index) {
-                if let piperine_ir::Stmt::Commit { carrier, target, .. } = ir.stmt(statement) {
+                if let piperine_ir::Statement::Commit { carrier, target, .. } = ir.statement(statement) {
                     commits.push((*carrier, target.as_ref().is_some_and(|t| t.element.is_some()), target.as_ref().map_or_else(Vec::new, |t| t.path.clone())));
                 }
             }

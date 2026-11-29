@@ -25,7 +25,7 @@
 //!   a condition that is not `Constant` makes its branch non-affine (a switch).
 //!
 //! - a carrier read is `Constant` in the node potentials and reads the carrier: a discrete value
-//!   holds between events (`Body::carrier_reads` lists them; `Deps` keeps its M1 fields).
+//!   holds between events (`Body::carrier_reads` lists them; `Dependencies` keeps its M1 fields).
 //!
 //! A reaction reads every source of every expression its statements evaluate, conditions and
 //! the values and delays of its commits included.
@@ -49,7 +49,7 @@ mod sources;
 mod target;
 mod walk;
 
-pub(crate) use results::{BodyDeps, DepsMemo};
-pub use dependency_set::Deps;
-use sources::{Class, Sources, Value};
-pub use target::{BranchIndex, ParamIndex, SiteIndex, Target};
+pub(crate) use results::{BodyDependencies, DependenciesMemo};
+pub use dependency_set::Dependencies;
+use sources::{Class, Sources, SourceValue};
+pub use target::{BranchIndex, ParamIndex, SiteIndex, DependencyTarget};

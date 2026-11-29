@@ -186,7 +186,7 @@ pub struct Reaction<'a> {
     /// Event pins.
     pub on: List<'a, u32>,
     pub reads: List<'a, Cell>,
-    pub writes: List<'a, Statement>,
+    pub writes: List<'a, ShapeStatement>,
     /// Empty, or one entry per `reads` entry: the element of an array pin that read names, or [`WHOLE`]
     /// (abi.md §3, arrays of carriers). A read of a non-array pin carries 0.
     pub elements: List<'a, u64>,
@@ -195,7 +195,7 @@ pub struct Reaction<'a> {
 /// One declared write of a reaction.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
-pub struct Statement {
+pub struct ShapeStatement {
     pub pin: u32,
     pub offset: u32,
     pub len: u32,

@@ -12,7 +12,7 @@
 //! stands for the chain written there, whose closures capture by value (§1.4.6).
 
 use super::ValueLowering;
-use piperine_ir::{BinaryOp, Expr, ExprId as LoweredExpr, Local, Origin, Place, Stmt, StmtId as LoweredStmt, UnaryOp, ValueType};
+use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Place, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
 use super::compound::Pair;
 use crate::elab::elaborator::Scope;
@@ -179,8 +179,8 @@ impl ValueLowering<'_, '_, '_> {
 
     /// Evaluates the source of `sequence` and its adaptors' state into `prelude`: the array and the
     /// range bounds once, the counters, the number of positions. `None` after a diagnostic.
-    pub(super) fn prepare(&mut self, scope: &mut Scope, sequence: &Sequence, prelude: &mut Vec<LoweredStmt>, origin: &Origin, at: Span) -> Option<Prepared> {
-        let usize_ty = ValueType::UInt(64);
+    pub(super) fn prepare(&mut self, scope: &mut Scope, sequence: &Sequence, prelude: &mut Vec<LoweredStmt>, origin: &IrOrigin, at: Span) -> Option<Prepared> {
+        let usize_ty = ValueType::UnsignedInteger(64);
         let (bound, mut length) = match &sequence.source {
             Source::Array(array) => {
                 let value = self.lower_expr(scope, *array)?;
@@ -189,7 +189,7 @@ impl ValueLowering<'_, '_, '_> {
                     return None;
                 };
                 let local = self.hold(scope, prelude, "array", value);
-                (Bound::Array { local, element: *element }, self.emit(Expr::Int(i128::from(count)), usize_ty.clone(), origin.clone()))
+                (Bound::Array { local, element: *element }, self.emit(Expression::Integer(i128::from(count)), usize_ty.clone(), origin.clone()))
             }
             Source::Range { lo, hi, inclusive } => {
                 let (low, high) = (self.lower_expr(scope, *lo)?, self.lower_expr(scope, *hi)?);
@@ -214,7 +214,7 @@ impl ValueLowering<'_, '_, '_> {
                 }
                 Adaptor::Enumerate => {
                     let counter = if filtered {
-                        let zero = self.emit(Expr::Int(0), usize_ty.clone(), origin.clone());
+                        let zero = self.emit(Expression::Integer(0), usize_ty.clone(), origin.clone());
                         Some(self.hold_mutable(scope, prelude, "count", zero))
                     } else {
                         None
@@ -245,8 +245,8 @@ impl ValueLowering<'_, '_, '_> {
     /// `value` bound to a fresh immutable local named after `what`, added to `stmts`.
     fn hold(&mut self, scope: &mut Scope, stmts: &mut Vec<LoweredStmt>, what: &str, value: LoweredExpr) -> u32 {
         let local = scope.values.locals.len() as u32;
-        scope.values.locals.push(Local { name: format!("_it${what}{local}"), ty: self.type_of(value), mutable: false });
-        stmts.push(self.stmt(Stmt::Let { local, init: value }));
+        scope.values.locals.push(Local { name: format!("_it${what}{local}"), value_type: self.type_of(value), mutable: false });
+        stmts.push(self.stmt(Statement::Let { local, initial_value: value }));
         local
     }
 
@@ -258,43 +258,43 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// A read of local `local` of `scope`.
-    fn read(&mut self, scope: &Scope, local: u32, origin: &Origin) -> LoweredExpr {
-        self.emit(Expr::Local(local), scope.values.locals[local as usize].ty.clone(), origin.clone())
+    fn read(&mut self, scope: &Scope, local: u32, origin: &IrOrigin) -> LoweredExpr {
+        self.emit(Expression::Local(local), scope.values.locals[local as usize].value_type.clone(), origin.clone())
     }
 
     /// The number of integers of the range of `element` whose bounds are held in `bounds`, a
     /// `usize` held in a local (H.6 rule 3): nothing when the bound is not above the first value.
-    fn range_length(&mut self, scope: &mut Scope, prelude: &mut Vec<LoweredStmt>, bounds: (u32, u32), element: &ValueType, inclusive: bool, origin: &Origin) -> LoweredExpr {
-        let usize_ty = ValueType::UInt(64);
-        let wide = if matches!(element, ValueType::Int(_)) { ValueType::Int(64) } else { usize_ty.clone() };
+    fn range_length(&mut self, scope: &mut Scope, prelude: &mut Vec<LoweredStmt>, bounds: (u32, u32), element: &ValueType, inclusive: bool, origin: &IrOrigin) -> LoweredExpr {
+        let usize_ty = ValueType::UnsignedInteger(64);
+        let wide = if matches!(element, ValueType::Integer(_)) { ValueType::Integer(64) } else { usize_ty.clone() };
         let (low, high) = (self.read(scope, bounds.0, origin), self.read(scope, bounds.1, origin));
-        let test = if inclusive { BinaryOp::Ge } else { BinaryOp::Gt };
-        let nonempty = self.emit(Expr::Binary { op: test, lhs: high, rhs: low }, ValueType::Bool, origin.clone());
+        let test = if inclusive { BinaryOp::GreaterEqual } else { BinaryOp::GreaterThan };
+        let nonempty = self.emit(Expression::Binary { op: test, lhs: high, rhs: low }, ValueType::Bool, origin.clone());
         let (high, low) = (self.read(scope, bounds.1, origin), self.read(scope, bounds.0, origin));
-        let (high, low) = (self.emit(Expr::Cast { expr: high, to: wide.clone() }, wide.clone(), origin.clone()), self.emit(Expr::Cast { expr: low, to: wide.clone() }, wide.clone(), origin.clone()));
-        let span = self.emit(Expr::Binary { op: BinaryOp::Sub, lhs: high, rhs: low }, wide.clone(), origin.clone());
-        let mut count = self.emit(Expr::Cast { expr: span, to: usize_ty.clone() }, usize_ty.clone(), origin.clone());
+        let (high, low) = (self.emit(Expression::Cast { expression: high, to: wide.clone() }, wide.clone(), origin.clone()), self.emit(Expression::Cast { expression: low, to: wide.clone() }, wide.clone(), origin.clone()));
+        let span = self.emit(Expression::Binary { op: BinaryOp::Sub, lhs: high, rhs: low }, wide.clone(), origin.clone());
+        let mut count = self.emit(Expression::Cast { expression: span, to: usize_ty.clone() }, usize_ty.clone(), origin.clone());
         if inclusive {
-            let one = self.emit(Expr::Int(1), usize_ty.clone(), origin.clone());
-            count = self.emit(Expr::Binary { op: BinaryOp::Add, lhs: count, rhs: one }, usize_ty.clone(), origin.clone());
+            let one = self.emit(Expression::Integer(1), usize_ty.clone(), origin.clone());
+            count = self.emit(Expression::Binary { op: BinaryOp::Add, lhs: count, rhs: one }, usize_ty.clone(), origin.clone());
         }
-        let zero = self.emit(Expr::Int(0), usize_ty.clone(), origin.clone());
-        let length = self.emit(Expr::If { cond: nonempty, then: count, otherwise: zero }, usize_ty, origin.clone());
+        let zero = self.emit(Expression::Integer(0), usize_ty.clone(), origin.clone());
+        let length = self.emit(Expression::If { cond: nonempty, then: count, otherwise: zero }, usize_ty, origin.clone());
         let local = self.hold(scope, prelude, "len", length);
         self.read(scope, local, origin)
     }
 
     /// The smaller of two position counts, held in a local.
-    fn shorter(&mut self, scope: &mut Scope, prelude: &mut Vec<LoweredStmt>, a: LoweredExpr, b: LoweredExpr, origin: &Origin) -> LoweredExpr {
-        let cond = self.emit(Expr::Binary { op: BinaryOp::Lt, lhs: a, rhs: b }, ValueType::Bool, origin.clone());
-        let smaller = self.emit(Expr::If { cond, then: a, otherwise: b }, ValueType::UInt(64), origin.clone());
+    fn shorter(&mut self, scope: &mut Scope, prelude: &mut Vec<LoweredStmt>, a: LoweredExpr, b: LoweredExpr, origin: &IrOrigin) -> LoweredExpr {
+        let cond = self.emit(Expression::Binary { op: BinaryOp::LessThan, lhs: a, rhs: b }, ValueType::Bool, origin.clone());
+        let smaller = self.emit(Expression::If { cond, then: a, otherwise: b }, ValueType::UnsignedInteger(64), origin.clone());
         let local = self.hold(scope, prelude, "len", smaller);
         self.read(scope, local, origin)
     }
 
     /// The element of `prepared` after its first `upto` stages at position `j`, its statements added
     /// to `body`. The result is a read of a local, so it can be used more than once.
-    fn element(&mut self, scope: &mut Scope, prepared: &Prepared, upto: usize, j: LoweredExpr, body: &mut LoopBody, origin: &Origin) -> Option<LoweredExpr> {
+    fn element(&mut self, scope: &mut Scope, prepared: &Prepared, upto: usize, j: LoweredExpr, body: &mut LoopBody, origin: &IrOrigin) -> Option<LoweredExpr> {
         let Some(stage) = upto.checked_sub(1).map(|k| &prepared.stages[k]) else {
             return Some(self.source_element(scope, prepared, j, body, origin));
         };
@@ -316,52 +316,52 @@ impl ValueLowering<'_, '_, '_> {
                     Some(counter) => {
                         let current = self.read(scope, *counter, origin);
                         let taken = self.hold(scope, &mut body.stmts, "index", current);
-                        let one = self.emit(Expr::Int(1), ValueType::UInt(64), origin.clone());
-                        body.stmts.push(self.stmt(Stmt::Assign { place: Place { local: *counter, path: Vec::new() }, op: Some(BinaryOp::Add), value: one }));
+                        let one = self.emit(Expression::Integer(1), ValueType::UnsignedInteger(64), origin.clone());
+                        body.stmts.push(self.stmt(Statement::Assign { place: Place { local: *counter, path: Vec::new() }, op: Some(BinaryOp::Add), value: one }));
                         self.read(scope, taken, origin)
                     }
                     None => j,
                 };
-                let pair_ty = ValueType::Tuple(vec![ValueType::UInt(64), self.type_of(inner)]);
-                let pair = self.emit(Expr::Tuple(vec![index, inner]), pair_ty, origin.clone());
+                let pair_ty = ValueType::Tuple(vec![ValueType::UnsignedInteger(64), self.type_of(inner)]);
+                let pair = self.emit(Expression::Tuple(vec![index, inner]), pair_ty, origin.clone());
                 self.bind_element(scope, body, "pair", pair, origin)
             }
             Stage::Zip(other) => {
                 let first = self.element(scope, prepared, upto - 1, j, body, origin)?;
                 let second = self.element(scope, other, other.stages.len(), j, body, origin)?;
                 let pair_ty = ValueType::Tuple(vec![self.type_of(first), self.type_of(second)]);
-                let pair = self.emit(Expr::Tuple(vec![first, second]), pair_ty, origin.clone());
+                let pair = self.emit(Expression::Tuple(vec![first, second]), pair_ty, origin.clone());
                 self.bind_element(scope, body, "pair", pair, origin)
             }
             Stage::Rev(length) => {
-                let one = self.emit(Expr::Int(1), ValueType::UInt(64), origin.clone());
-                let last = self.emit(Expr::Binary { op: BinaryOp::Sub, lhs: *length, rhs: one }, ValueType::UInt(64), origin.clone());
-                let from_end = self.emit(Expr::Binary { op: BinaryOp::Sub, lhs: last, rhs: j }, ValueType::UInt(64), origin.clone());
+                let one = self.emit(Expression::Integer(1), ValueType::UnsignedInteger(64), origin.clone());
+                let last = self.emit(Expression::Binary { op: BinaryOp::Sub, lhs: *length, rhs: one }, ValueType::UnsignedInteger(64), origin.clone());
+                let from_end = self.emit(Expression::Binary { op: BinaryOp::Sub, lhs: last, rhs: j }, ValueType::UnsignedInteger(64), origin.clone());
                 self.element(scope, prepared, upto - 1, from_end, body, origin)
             }
         }
     }
 
     /// The element of the source of `prepared` at position `j`: `a[j]`, or `low + j`.
-    fn source_element(&mut self, scope: &mut Scope, prepared: &Prepared, j: LoweredExpr, body: &mut LoopBody, origin: &Origin) -> LoweredExpr {
+    fn source_element(&mut self, scope: &mut Scope, prepared: &Prepared, j: LoweredExpr, body: &mut LoopBody, origin: &IrOrigin) -> LoweredExpr {
         let (read, ty) = match &prepared.bound {
             Bound::Array { local, element } => {
                 let array = self.read(scope, *local, origin);
-                (self.emit(Expr::Index { expr: array, index: j }, element.clone(), origin.clone()), element.clone())
+                (self.emit(Expression::Index { expression: array, index: j }, element.clone(), origin.clone()), element.clone())
             }
             Bound::Range { low, element } => {
                 let low = self.read(scope, *low, origin);
-                let offset = self.emit(Expr::Cast { expr: j, to: element.clone() }, element.clone(), origin.clone());
-                (self.emit(Expr::Binary { op: BinaryOp::Add, lhs: low, rhs: offset }, element.clone(), origin.clone()), element.clone())
+                let offset = self.emit(Expression::Cast { expression: j, to: element.clone() }, element.clone(), origin.clone());
+                (self.emit(Expression::Binary { op: BinaryOp::Add, lhs: low, rhs: offset }, element.clone(), origin.clone()), element.clone())
             }
         };
         let local = self.hold(scope, &mut body.stmts, "item", read);
-        scope.values.locals[local as usize].ty = ty;
+        scope.values.locals[local as usize].value_type = ty;
         self.read(scope, local, origin)
     }
 
     /// `value` held in a local of the loop body.
-    fn bind_element(&mut self, scope: &mut Scope, body: &mut LoopBody, what: &str, value: LoweredExpr, origin: &Origin) -> Option<LoweredExpr> {
+    fn bind_element(&mut self, scope: &mut Scope, body: &mut LoopBody, what: &str, value: LoweredExpr, origin: &IrOrigin) -> Option<LoweredExpr> {
         let local = self.hold(scope, &mut body.stmts, what, value);
         Some(self.read(scope, local, origin))
     }
@@ -407,7 +407,7 @@ impl ValueLowering<'_, '_, '_> {
                 };
                 let origin = self.state.values.expr_origins[value.index()].clone();
                 for (k, (sub, part)) in pats.iter().zip(parts).enumerate() {
-                    let field = self.emit(Expr::Field { expr: value, index: k as u32 }, part, origin.clone());
+                    let field = self.emit(Expression::Field { expression: value, index: k as u32 }, part, origin.clone());
                     self.bind_pattern(scope, *sub, field, stmts)?;
                 }
                 Some(())
@@ -420,37 +420,37 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The statements of `body` with each guard wrapping what follows it in an `if` of `()`.
-    fn guarded(&mut self, body: LoopBody, origin: &Origin) -> Vec<LoweredStmt> {
+    fn guarded(&mut self, body: LoopBody, origin: &IrOrigin) -> Vec<LoweredStmt> {
         let mut stmts = body.stmts;
         for (at, cond) in body.guards.into_iter().rev() {
             let inner = stmts.split_off(at);
-            let then = self.emit(Expr::Block { stmts: inner, value: None }, ValueType::Unit, origin.clone());
-            let otherwise = self.emit(Expr::Unit, ValueType::Unit, origin.clone());
-            let whole = self.emit(Expr::If { cond, then, otherwise }, ValueType::Unit, origin.clone());
-            stmts.push(self.stmt(Stmt::Expr(whole)));
+            let then = self.emit(Expression::Block { statements: inner, value: None }, ValueType::Unit, origin.clone());
+            let otherwise = self.emit(Expression::Unit, ValueType::Unit, origin.clone());
+            let whole = self.emit(Expression::If { cond, then, otherwise }, ValueType::Unit, origin.clone());
+            stmts.push(self.stmt(Statement::Expression(whole)));
         }
         stmts
     }
 
     /// The counting loop over the positions of `prepared` with `body` (already guarded), as one
     /// statement.
-    fn position_loop(&mut self, scope: &mut Scope, prepared: &Prepared, counter: u32, body: Vec<LoweredStmt>, origin: &Origin) -> LoweredStmt {
-        let low = self.emit(Expr::Int(0), ValueType::UInt(64), origin.clone());
+    fn position_loop(&mut self, scope: &mut Scope, prepared: &Prepared, counter: u32, body: Vec<LoweredStmt>, origin: &IrOrigin) -> LoweredStmt {
+        let low = self.emit(Expression::Integer(0), ValueType::UnsignedInteger(64), origin.clone());
         let _ = scope;
-        let looped = self.emit(Expr::ForRange { local: counter, low, high: prepared.length, inclusive: false, reverse: false, body }, ValueType::Unit, origin.clone());
-        self.stmt(Stmt::Expr(looped))
+        let looped = self.emit(Expression::ForRange { local: counter, low, high: prepared.length, inclusive: false, reverse: false, body }, ValueType::Unit, origin.clone());
+        self.stmt(Statement::Expression(looped))
     }
 
     /// A fresh loop counter local.
     fn position_local(&mut self, scope: &mut Scope) -> u32 {
         let local = scope.values.locals.len() as u32;
-        scope.values.locals.push(Local { name: format!("_it$position{local}"), ty: ValueType::UInt(64), mutable: false });
+        scope.values.locals.push(Local { name: format!("_it$position{local}"), value_type: ValueType::UnsignedInteger(64), mutable: false });
         local
     }
 
     /// `for pat in iter { body }` over an array, a range with adaptors or an iterator chain: the
     /// counting loop of the module doc. `None` after a diagnostic.
-    pub(super) fn lower_sequence_for(&mut self, scope: &mut Scope, pat: PatId, iter: ExprId, body: &BlockNode, origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn lower_sequence_for(&mut self, scope: &mut Scope, pat: PatId, iter: ExprId, body: &BlockNode, origin: IrOrigin) -> Option<LoweredExpr> {
         let sequence = self.sequence(scope, iter)?;
         let mut stmts = Vec::new();
         let span = self.state.design.expr_node(iter).span;
@@ -464,23 +464,23 @@ impl ValueLowering<'_, '_, '_> {
         loop_body.stmts.extend(user);
         let guarded = self.guarded(loop_body, &origin);
         stmts.push(self.position_loop(scope, &prepared, counter, guarded, &origin));
-        Some(self.emit(Expr::Block { stmts, value: None }, ValueType::Unit, origin))
+        Some(self.emit(Expression::Block { statements: stmts, value: None }, ValueType::Unit, origin))
     }
 
     /// A row of H.5 to H.7 read as a value: `len`, `is_empty`, `contains` of an array or a range,
     /// and the consumers `fold`, `sum`, `count`, `any`, `all`. `None` after a diagnostic.
-    pub(super) fn lower_sequence_method(&mut self, scope: &mut Scope, expr: ExprId, method: Method, recv: ExprId, args: &[ExprId], ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn lower_sequence_method(&mut self, scope: &mut Scope, expr: ExprId, method: Method, recv: ExprId, args: &[ExprId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expr_node(expr).span;
         match method {
             Method::ArrayLen => {
                 let array = self.lower_expr(scope, recv)?;
-                Some(self.emit(Expr::Length(array), ValueType::UInt(64), origin))
+                Some(self.emit(Expression::Length(array), ValueType::UnsignedInteger(64), origin))
             }
             Method::ArrayIsEmpty => {
                 let array = self.lower_expr(scope, recv)?;
-                let length = self.emit(Expr::Length(array), ValueType::UInt(64), origin.clone());
-                let zero = self.emit(Expr::Int(0), ValueType::UInt(64), origin.clone());
-                Some(self.emit(Expr::Binary { op: BinaryOp::Eq, lhs: length, rhs: zero }, ValueType::Bool, origin))
+                let length = self.emit(Expression::Length(array), ValueType::UnsignedInteger(64), origin.clone());
+                let zero = self.emit(Expression::Integer(0), ValueType::UnsignedInteger(64), origin.clone());
+                Some(self.emit(Expression::Binary { op: BinaryOp::Eq, lhs: length, rhs: zero }, ValueType::Bool, origin))
             }
             Method::RangeContains => self.lower_range_contains(scope, recv, args[0], origin),
             Method::RangeIsEmpty => self.lower_range_is_empty(scope, recv, origin),
@@ -519,20 +519,20 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// A consumer with no accumulator of its own to start from.
-    fn lower_consumer(&mut self, scope: &mut Scope, prelude: Vec<LoweredStmt>, sequence: Sequence, consumer: Consumer, ty: ValueType, origin: Origin, span: Span) -> Option<LoweredExpr> {
+    fn lower_consumer(&mut self, scope: &mut Scope, prelude: Vec<LoweredStmt>, sequence: Sequence, consumer: Consumer, ty: ValueType, origin: IrOrigin, span: Span) -> Option<LoweredExpr> {
         self.lower_consumer_with(scope, prelude, sequence, consumer, None, ty, origin, span)
     }
 
     /// The loop of a consumer: the accumulator (`started` when the row gave its first value) is the
     /// block's value. `prelude` holds what was evaluated before the sequence.
-    fn lower_consumer_with(&mut self, scope: &mut Scope, mut stmts: Vec<LoweredStmt>, sequence: Sequence, consumer: Consumer, started: Option<u32>, ty: ValueType, origin: Origin, span: Span) -> Option<LoweredExpr> {
+    fn lower_consumer_with(&mut self, scope: &mut Scope, mut stmts: Vec<LoweredStmt>, sequence: Sequence, consumer: Consumer, started: Option<u32>, ty: ValueType, origin: IrOrigin, span: Span) -> Option<LoweredExpr> {
         let prepared = self.prepare(scope, &sequence, &mut stmts, &origin, span)?;
         let accumulator = match started {
             Some(local) => local,
             None => {
                 let first = match (&consumer, &ty) {
-                    (Consumer::Any(_) | Consumer::Contains(_), _) => self.emit(Expr::Bool(false), ValueType::Bool, origin.clone()),
-                    (Consumer::All(_), _) => self.emit(Expr::Bool(true), ValueType::Bool, origin.clone()),
+                    (Consumer::Any(_) | Consumer::Contains(_), _) => self.emit(Expression::Bool(false), ValueType::Bool, origin.clone()),
+                    (Consumer::All(_), _) => self.emit(Expression::Bool(true), ValueType::Bool, origin.clone()),
                     (_, ty) => self.zero(ty, origin.clone())?,
                 };
                 self.hold_mutable(scope, &mut stmts, "acc", first)
@@ -545,16 +545,16 @@ impl ValueLowering<'_, '_, '_> {
         let own = Place { local: accumulator, path: Vec::new() };
         match consumer {
             Consumer::Sum => {
-                body.stmts.push(self.stmt(Stmt::Assign { place: own, op: Some(BinaryOp::Add), value: element }));
+                body.stmts.push(self.stmt(Statement::Assign { place: own, op: Some(BinaryOp::Add), value: element }));
             }
             Consumer::Count => {
-                let one = self.emit(Expr::Int(1), ValueType::UInt(64), origin.clone());
-                body.stmts.push(self.stmt(Stmt::Assign { place: own, op: Some(BinaryOp::Add), value: one }));
+                let one = self.emit(Expression::Integer(1), ValueType::UnsignedInteger(64), origin.clone());
+                body.stmts.push(self.stmt(Statement::Assign { place: own, op: Some(BinaryOp::Add), value: one }));
             }
             Consumer::Fold(closure) => {
                 let held = self.read(scope, accumulator, &origin);
                 let next = self.apply(scope, closure, &[held, element], &mut body)?;
-                body.stmts.push(self.stmt(Stmt::Assign { place: own, op: None, value: next }));
+                body.stmts.push(self.stmt(Statement::Assign { place: own, op: None, value: next }));
             }
             Consumer::Any(closure) => {
                 let found = self.apply(scope, closure, &[element], &mut body)?;
@@ -562,12 +562,12 @@ impl ValueLowering<'_, '_, '_> {
             }
             Consumer::All(closure) => {
                 let holds = self.apply(scope, closure, &[element], &mut body)?;
-                let fails = self.emit(Expr::Unary { op: UnaryOp::Not, expr: holds }, ValueType::Bool, origin.clone());
+                let fails = self.emit(Expression::Unary { op: UnaryOp::Not, expression: holds }, ValueType::Bool, origin.clone());
                 self.settle_and_leave(&mut body, fails, accumulator, false, &origin);
             }
             Consumer::Contains(sought) => {
                 let wanted = self.read(scope, sought, &origin);
-                let equal = self.emit(Expr::Binary { op: BinaryOp::Eq, lhs: element, rhs: wanted }, ValueType::Bool, origin.clone());
+                let equal = self.emit(Expression::Binary { op: BinaryOp::Eq, lhs: element, rhs: wanted }, ValueType::Bool, origin.clone());
                 self.settle_and_leave(&mut body, equal, accumulator, true, &origin);
             }
         }
@@ -575,54 +575,54 @@ impl ValueLowering<'_, '_, '_> {
         stmts.push(self.position_loop(scope, &prepared, counter, guarded, &origin));
         let result = self.read(scope, accumulator, &origin);
         let result_ty = self.type_of(result);
-        Some(self.emit(Expr::Block { stmts, value: Some(result) }, result_ty, origin))
+        Some(self.emit(Expression::Block { statements: stmts, value: Some(result) }, result_ty, origin))
     }
 
     /// `if decided { acc = value; break }`: the rest of the elements are not visited (H.7 rule 10).
-    fn settle_and_leave(&mut self, body: &mut LoopBody, decided: LoweredExpr, accumulator: u32, value: bool, origin: &Origin) {
-        let set = self.emit(Expr::Bool(value), ValueType::Bool, origin.clone());
-        let assign = self.stmt(Stmt::Assign { place: Place { local: accumulator, path: Vec::new() }, op: None, value: set });
-        let leave = self.emit_exit(Expr::Break(None), origin.clone());
-        let leave = self.stmt(Stmt::Expr(leave));
-        let then = self.emit(Expr::Block { stmts: vec![assign, leave], value: None }, ValueType::Unit, origin.clone());
-        let otherwise = self.emit(Expr::Unit, ValueType::Unit, origin.clone());
-        let whole = self.emit(Expr::If { cond: decided, then, otherwise }, ValueType::Unit, origin.clone());
-        body.stmts.push(self.stmt(Stmt::Expr(whole)));
+    fn settle_and_leave(&mut self, body: &mut LoopBody, decided: LoweredExpr, accumulator: u32, value: bool, origin: &IrOrigin) {
+        let set = self.emit(Expression::Bool(value), ValueType::Bool, origin.clone());
+        let assign = self.stmt(Statement::Assign { place: Place { local: accumulator, path: Vec::new() }, op: None, value: set });
+        let leave = self.emit_exit(Expression::Break(None), origin.clone());
+        let leave = self.stmt(Statement::Expression(leave));
+        let then = self.emit(Expression::Block { statements: vec![assign, leave], value: None }, ValueType::Unit, origin.clone());
+        let otherwise = self.emit(Expression::Unit, ValueType::Unit, origin.clone());
+        let whole = self.emit(Expression::If { cond: decided, then, otherwise }, ValueType::Unit, origin.clone());
+        body.stmts.push(self.stmt(Statement::Expression(whole)));
     }
 
     /// `r.contains(x)` of a range (H.6 rule 1): each bound the range has is tested.
-    fn lower_range_contains(&mut self, scope: &mut Scope, recv: ExprId, sought: ExprId, origin: Origin) -> Option<LoweredExpr> {
+    fn lower_range_contains(&mut self, scope: &mut Scope, recv: ExprId, sought: ExprId, origin: IrOrigin) -> Option<LoweredExpr> {
         let (lo, hi, inclusive) = self.range_parts(scope, recv)?;
         let mut tests = Vec::new();
         if let Some(lo) = lo {
             let (low, value) = (self.lower_expr(scope, lo)?, self.lower_expr(scope, sought)?);
-            tests.push(self.emit(Expr::Binary { op: BinaryOp::Le, lhs: low, rhs: value }, ValueType::Bool, origin.clone()));
+            tests.push(self.emit(Expression::Binary { op: BinaryOp::LessEqual, lhs: low, rhs: value }, ValueType::Bool, origin.clone()));
         }
         if let Some(hi) = hi {
             let (value, high) = (self.lower_expr(scope, sought)?, self.lower_expr(scope, hi)?);
-            let op = if inclusive { BinaryOp::Le } else { BinaryOp::Lt };
-            tests.push(self.emit(Expr::Binary { op, lhs: value, rhs: high }, ValueType::Bool, origin.clone()));
+            let op = if inclusive { BinaryOp::LessEqual } else { BinaryOp::LessThan };
+            tests.push(self.emit(Expression::Binary { op, lhs: value, rhs: high }, ValueType::Bool, origin.clone()));
         }
         let mut result = match tests.pop() {
             Some(last) => last,
-            None => self.emit(Expr::Bool(true), ValueType::Bool, origin.clone()),
+            None => self.emit(Expression::Bool(true), ValueType::Bool, origin.clone()),
         };
         while let Some(earlier) = tests.pop() {
-            result = self.emit(Expr::Binary { op: BinaryOp::And, lhs: earlier, rhs: result }, ValueType::Bool, origin.clone());
+            result = self.emit(Expression::Binary { op: BinaryOp::And, lhs: earlier, rhs: result }, ValueType::Bool, origin.clone());
         }
         Some(result)
     }
 
     /// `r.is_empty()` of a range (H.6 rule 2): `!(lo < hi)`, `!(lo <= hi)` for `..=`.
-    fn lower_range_is_empty(&mut self, scope: &mut Scope, recv: ExprId, origin: Origin) -> Option<LoweredExpr> {
+    fn lower_range_is_empty(&mut self, scope: &mut Scope, recv: ExprId, origin: IrOrigin) -> Option<LoweredExpr> {
         let (Some(lo), Some(hi), inclusive) = self.range_parts(scope, recv)? else {
             self.elaboration.refuse(scope.values.file, self.state.design.expr_node(recv).span, ValueForm::IsEmptyOfRangeWithMissingBound);
             return None;
         };
         let (low, high) = (self.lower_expr(scope, lo)?, self.lower_expr(scope, hi)?);
-        let op = if inclusive { BinaryOp::Le } else { BinaryOp::Lt };
-        let ordered = self.emit(Expr::Binary { op, lhs: low, rhs: high }, ValueType::Bool, origin.clone());
-        Some(self.emit(Expr::Unary { op: UnaryOp::Not, expr: ordered }, ValueType::Bool, origin))
+        let op = if inclusive { BinaryOp::LessEqual } else { BinaryOp::LessThan };
+        let ordered = self.emit(Expression::Binary { op, lhs: low, rhs: high }, ValueType::Bool, origin.clone());
+        Some(self.emit(Expression::Unary { op: UnaryOp::Not, expression: ordered }, ValueType::Bool, origin))
     }
 
     /// The bounds and inclusiveness of the range `expr` stands for: a range expression, or a
@@ -649,18 +649,18 @@ impl ValueLowering<'_, '_, '_> {
     /// `a.first()`, `a.last()`, `a.get(i)` of an array as the pair of an `Option` (H.5 rules 4 and 5):
     /// `None` when the array has no such element, the payload then the zero. `None` after a
     /// diagnostic.
-    pub(super) fn lower_array_option(&mut self, scope: &mut Scope, method: Method, recv: ExprId, args: &[ExprId], payload: ValueType, origin: Origin) -> Option<Pair> {
-        let usize_ty = ValueType::UInt(64);
+    pub(super) fn lower_array_option(&mut self, scope: &mut Scope, method: Method, recv: ExprId, args: &[ExprId], payload: ValueType, origin: IrOrigin) -> Option<Pair> {
+        let usize_ty = ValueType::UnsignedInteger(64);
         let array = self.lower_expr(scope, recv)?;
         let ValueType::Array(_, count) = self.type_of(array) else {
             self.elaboration.refuse(scope.values.file, self.state.design.expr_node(recv).span, ValueForm::ValueThatIsNotArray);
             return None;
         };
-        let literal = |this: &mut Self, value: bool| this.emit(Expr::Bool(value), ValueType::Bool, origin.clone());
+        let literal = |this: &mut Self, value: bool| this.emit(Expression::Bool(value), ValueType::Bool, origin.clone());
         let mut at = |this: &mut Self, index: u64| {
             let array = this.lower_expr(scope, recv)?;
-            let index = this.emit(Expr::Int(i128::from(index)), usize_ty.clone(), origin.clone());
-            Some(this.emit(Expr::Index { expr: array, index }, payload.clone(), origin.clone()))
+            let index = this.emit(Expression::Integer(i128::from(index)), usize_ty.clone(), origin.clone());
+            Some(this.emit(Expression::Index { expression: array, index }, payload.clone(), origin.clone()))
         };
         match (method, count) {
             (Method::ArrayFirst | Method::ArrayLast, 0) => {
@@ -680,15 +680,15 @@ impl ValueLowering<'_, '_, '_> {
                 let [index] = args else { return None };
                 let mut bound = |this: &mut Self| {
                     let wanted = this.lower_expr(scope, *index)?;
-                    let limit = this.emit(Expr::Int(i128::from(count)), usize_ty.clone(), origin.clone());
-                    Some((wanted, this.emit(Expr::Binary { op: BinaryOp::Lt, lhs: wanted, rhs: limit }, ValueType::Bool, origin.clone())))
+                    let limit = this.emit(Expression::Integer(i128::from(count)), usize_ty.clone(), origin.clone());
+                    Some((wanted, this.emit(Expression::Binary { op: BinaryOp::LessThan, lhs: wanted, rhs: limit }, ValueType::Bool, origin.clone())))
                 };
                 let (_, is) = bound(self)?;
                 let (index_read, inside) = bound(self)?;
                 let array = self.lower_expr(scope, recv)?;
-                let element = self.emit(Expr::Index { expr: array, index: index_read }, payload.clone(), origin.clone());
+                let element = self.emit(Expression::Index { expression: array, index: index_read }, payload.clone(), origin.clone());
                 let zero = self.zero(&payload, origin.clone())?;
-                let val = self.emit(Expr::If { cond: inside, then: element, otherwise: zero }, payload, origin);
+                let val = self.emit(Expression::If { cond: inside, then: element, otherwise: zero }, payload, origin);
                 Some(Pair { is, val, literal: None })
             }
             _ => None,

@@ -1,14 +1,14 @@
 //! One body, or the whole buck slice, placed in a design as the IR's own tests place them: under an empty
 //! `Top` body, so `check()` has a top instance to hold.
 
-use piperine_ir::{BodyId, BodySpec, InstanceSpec, Ir, IrBuilder, Origin};
+use piperine_ir::{BodyId, BodySpec, InstanceSpec, Ir, IrBuilder, IrOrigin};
 
 /// Designs of hand-built bodies.
 pub struct Alone;
 
 impl Alone {
-    fn origin() -> Origin {
-        Origin { file: "top.msl".to_string(), line: 1, col: 1 }
+    fn origin() -> IrOrigin {
+        IrOrigin { file: "top.msl".to_string(), line: 1, column: 1 }
     }
 
     /// The design holding the body `make` builds, which must pass `check()`.
@@ -35,7 +35,7 @@ impl Alone {
             nodes: vec![],
             branches: vec![],
             limits: vec![],
-            stims: vec![],
+            stimuli: vec![],
             locals: vec![],
             analog: None,
             children: vec![],

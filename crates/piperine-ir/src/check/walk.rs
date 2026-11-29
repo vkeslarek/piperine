@@ -4,13 +4,13 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::contributions::Contributions;
-use crate::ids::{ExprId, FunctionId, StmtId};
-use crate::model::{BodyData, BranchKind, CarrierRole, FunctionData, Ir, Origin, QuantityRole, ValueType};
+use crate::ids::{ExpressionId, FunctionId, StatementId};
+use crate::model::{BodyData, BranchKind, CarrierRole, FunctionData, Ir, IrOrigin, QuantityRole, ValueType};
 
 /// What names and bounds the code being walked.
 pub(super) struct Owner {
     pub(super) item: String,
-    pub(super) origin: Origin,
+    pub(super) origin: IrOrigin,
     pub(super) locals: Vec<ValueType>,
     /// Which locals the source declared `let mut`, parallel to `locals`: only these are assigned.
     pub(super) mutable: Vec<bool>,
@@ -68,23 +68,23 @@ impl Owner {
         Owner {
             item,
             origin: body.origin.clone(),
-            locals: body.locals.iter().map(|l| l.ty.clone()).collect(),
+            locals: body.locals.iter().map(|l| l.value_type.clone()).collect(),
             mutable: body.locals.iter().map(|l| l.mutable).collect(),
             result: ValueType::Unit,
-            params: body.params.iter().map(|p| p.ty.clone()).collect(),
+            params: body.params.iter().map(|p| p.value_type.clone()).collect(),
             nodes: body.nodes.len(),
             branches: body.branches.iter().map(|b| b.kind).collect(),
             driven: Owner::potentials(ir, body),
             limits: body.limits.len(),
             limit_guards: body.limits.iter().map(|s| s.enabled.is_some()).collect(),
-            stimulus_sites: body.stims.len(),
-            carriers: body.carriers.iter().map(|c| c.ty.clone()).collect(),
+            stimulus_sites: body.stimuli.len(),
+            carriers: body.carriers.iter().map(|c| c.value_type.clone()).collect(),
             counts: body.carriers.iter().map(|c| c.count).collect(),
             drive_types: body.carriers.iter().map(|c| match &c.role {
                 CarrierRole::Resolved { driven, .. } => Some(driven.clone()),
                 _ => None,
             }).collect(),
-            streams: body.streams.iter().map(|s| s.fields.iter().map(|f| f.ty.clone()).collect()).collect(),
+            streams: body.streams.iter().map(|s| s.fields.iter().map(|f| f.value_type.clone()).collect()).collect(),
             events: body.events.len(),
             derivatives: body.derivatives.len(),
             delays: body.delays.len(),
@@ -104,9 +104,9 @@ impl Owner {
         Owner {
             item: format!("function {}", function.name),
             origin: function.origin.clone(),
-            locals: function.locals.iter().map(|l| l.ty.clone()).collect(),
+            locals: function.locals.iter().map(|l| l.value_type.clone()).collect(),
             mutable: function.locals.iter().map(|l| l.mutable).collect(),
-            result: function.ret.clone(),
+            result: function.return_type.clone(),
             params: Vec::new(),
             nodes: 0,
             branches: Vec::new(),
@@ -146,8 +146,8 @@ impl Owner {
 pub(super) struct CodeWalk {
     pub(super) owner: Owner,
     /// The distinct expressions that use each `limit` / `ac_stim` site.
-    pub(super) limit_users: Vec<BTreeSet<ExprId>>,
-    pub(super) stimulus_users: Vec<BTreeSet<ExprId>>,
+    pub(super) limit_users: Vec<BTreeSet<ExpressionId>>,
+    pub(super) stimulus_users: Vec<BTreeSet<ExpressionId>>,
     /// Locals bound in the scope being walked (a `let` after its init until its block ends,
     /// closure parameters in the closure's body, function parameters throughout).
     pub(super) bound: Vec<bool>,
@@ -155,14 +155,14 @@ pub(super) struct CodeWalk {
     pub(super) scope: u32,
     scopes: HashMap<Vec<bool>, u32>,
     /// Local reads already reported as unbound.
-    pub(super) unbound: HashSet<ExprId>,
+    pub(super) unbound: HashSet<ExpressionId>,
     /// Expressions whose own checks ran.
-    pub(super) seen: HashSet<ExprId>,
+    pub(super) seen: HashSet<ExpressionId>,
     /// Expression and statement visits already made, per placement and scope.
-    pub(super) done: HashSet<(ExprId, WalkPosition, u32)>,
-    pub(super) statements_done: HashSet<(StmtId, WalkPosition, bool, u32)>,
+    pub(super) done: HashSet<(ExpressionId, WalkPosition, u32)>,
+    pub(super) statements_done: HashSet<(StatementId, WalkPosition, bool, u32)>,
     /// Expressions being walked: meeting one again is a cycle.
-    pub(super) on_stack: HashSet<ExprId>,
+    pub(super) on_stack: HashSet<ExpressionId>,
     /// The functions this owner's code calls.
     pub(super) calls: BTreeSet<FunctionId>,
     /// The follow-up steps of the step being taken, in evaluation order.
@@ -209,7 +209,7 @@ pub(super) struct WalkPosition {
     pub(super) closure: bool,
     /// The innermost loop expression the code sits in, `None` outside every loop and inside a
     /// closure (`break` and `continue` do not cross a closure).
-    pub(super) enclosing_loop: Option<ExprId>,
+    pub(super) enclosing_loop: Option<ExpressionId>,
 }
 
 impl WalkPosition {
@@ -221,11 +221,11 @@ impl WalkPosition {
 
 /// One step of the iterative walk.
 pub(super) enum WalkStep {
-    Expression(ExprId, WalkPosition),
+    Expression(ExpressionId, WalkPosition),
     /// The walk of an expression's operands is over: it leaves the stack.
-    Exit(ExprId),
+    Exit(ExpressionId),
     /// A statement, and whether it sits at the top of an `analog` block.
-    Statement(StmtId, WalkPosition, bool),
+    Statement(StatementId, WalkPosition, bool),
     /// A `let` has evaluated its init: its local is bound.
     Bind(u32),
     /// A block or a closure ends: the locals it bound go out of scope.
@@ -235,8 +235,8 @@ pub(super) enum WalkStep {
 /// One visit of an expression by the walk: which it is, where it was written, the type it records,
 /// where it sits, and whether its own checks run (they run on its first visit only).
 pub(super) struct ExpressionVisit<'a> {
-    pub(super) id: ExprId,
-    pub(super) origin: Origin,
+    pub(super) id: ExpressionId,
+    pub(super) origin: IrOrigin,
     pub(super) recorded_type: &'a ValueType,
     pub(super) position: WalkPosition,
     pub(super) first: bool,

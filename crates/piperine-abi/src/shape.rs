@@ -9,7 +9,7 @@ use std::marker::PhantomData;
 use std::sync::Arc;
 
 use crate::raw::{
-    Bytes, Cell, Field, Function, Input, Layout, List, Partial, Pin, Reaction, Shape, Statement, Str, Term, Watch,
+    Bytes, Cell, Field, Function, Input, Layout, List, Partial, Pin, Reaction, Shape, ShapeStatement, Str, Term, Watch,
     kind,
 };
 
@@ -121,7 +121,7 @@ pub struct ReactionSpec<'a> {
     pub flags: u32,
     pub on: Vec<u32>,
     pub reads: Vec<Cell>,
-    pub writes: Vec<Statement>,
+    pub writes: Vec<ShapeStatement>,
     /// Empty, or one element per read (`Reaction.elements`).
     pub elements: Vec<u64>,
 }
@@ -143,7 +143,7 @@ pub struct ShapeBuf {
     fields: Vec<Box<[Field<'static>]>>,
     cells: Vec<Box<[Cell]>>,
     partials: Vec<Box<[Partial]>>,
-    statements: Vec<Box<[Statement]>>,
+    statements: Vec<Box<[ShapeStatement]>>,
     events: Vec<Box<[u32]>>,
     elements: Vec<Box<[u64]>>,
 }

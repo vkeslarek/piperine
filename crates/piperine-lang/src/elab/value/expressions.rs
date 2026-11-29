@@ -8,7 +8,7 @@
 
 use crate::elab::analog::AnalogLowering;
 use super::ValueLowering;
-use piperine_ir::{BinaryOp, Constant, Expr, ExprId as LoweredExpr, Local, MathFn, Method as IrMethod, Origin, Stmt, StmtId as LoweredStmt, UnaryOp, ValueType};
+use piperine_ir::{BinaryOp, TypeConstant, Expression, ExpressionId as LoweredExpr, Local, MathFn, ValueMethod as IrMethod, IrOrigin, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
 use crate::elab::digital::elements::ElementPart;
 use super::compound::EnumLayout;
@@ -47,8 +47,8 @@ impl ValueTypes<'_> {
             Ty::F128 => Some(ValueType::F128),
             Ty::Bool => Some(ValueType::Bool),
             Ty::Unit => Some(ValueType::Unit),
-            Ty::UInt(n) => Some(ValueType::UInt(*n)),
-            Ty::Int(n) => Some(ValueType::Int(*n)),
+            Ty::UInt(n) => Some(ValueType::UnsignedInteger(*n)),
+            Ty::Int(n) => Some(ValueType::Integer(*n)),
             Ty::Fn(params, ret) => {
                 let params: Option<Vec<ValueType>> = params.iter().map(|p| self.of(p)).collect();
                 Some(ValueType::Fn(params?, Box::new(self.of(ret)?)))
@@ -98,7 +98,7 @@ impl ValueLowering<'_, '_, '_> {
             Method::IsNan => IrMethod::IsNan,
             Method::IsFinite => IrMethod::IsFinite,
             Method::IsInfinite => IrMethod::IsInfinite,
-            Method::IntAbs => IrMethod::IntAbs,
+            Method::IntegerAbs => IrMethod::IntegerAbs,
             Method::Pow => IrMethod::Pow,
             Method::SaturatingAdd => IrMethod::SaturatingAdd,
             Method::SaturatingSub => IrMethod::SaturatingSub,
@@ -185,7 +185,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A constant integer expression, or a method of a module type run on the template its param holds (§3.1.4, §8.4.5),
     /// folded at elaboration: the fold's result (`None` after a diagnostic), or `None` when `expr` is neither.
-    fn lower_folded_expression(&mut self, scope: &mut Scope, expr: ExprId, ty: &ValueType, origin: &Origin) -> Option<Option<LoweredExpr>> {
+    fn lower_folded_expression(&mut self, scope: &mut Scope, expr: ExprId, ty: &ValueType, origin: &IrOrigin) -> Option<Option<LoweredExpr>> {
         if ty.is_integer() && self.constant_form(expr) {
             return Some(match self.state.consts.value(expr, &Bindings::new()) {
                 Ok(value) => Some(self.constant_expr(value, ty.clone(), origin.clone())),
@@ -210,17 +210,17 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// A unary `-` or `!`.
-    fn lower_unary(&mut self, scope: &mut Scope, op: UnOp, operand: ExprId, ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    fn lower_unary(&mut self, scope: &mut Scope, op: UnOp, operand: ExprId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let op = match op {
             UnOp::Neg => UnaryOp::Neg,
             UnOp::Not => UnaryOp::Not,
         };
         let operand = self.lower_expr(scope, operand)?;
-        Some(self.emit(Expr::Unary { op, expr: operand }, ty, origin))
+        Some(self.emit(Expression::Unary { op, expression: operand }, ty, origin))
     }
 
     /// A binary operator of two values; the right operand of `&&` and `||` is conditional exactly like an `if` arm.
-    fn lower_binary(&mut self, scope: &mut Scope, op: BinOp, lhs: ExprId, rhs: ExprId, ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    fn lower_binary(&mut self, scope: &mut Scope, op: BinOp, lhs: ExprId, rhs: ExprId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         // The right operand of `&&`/`||` runs only when the left does not decide: it is
         // conditional exactly like an `if` arm.
         let short_circuit = matches!(op, BinOp::And | BinOp::Or);
@@ -236,12 +236,12 @@ impl ValueLowering<'_, '_, '_> {
         }
         let (lhs, rhs) = (lhs?, rhs?);
         let op = Self::binary_op(op);
-        Some(self.emit(Expr::Binary { op, lhs, rhs }, ty, origin))
+        Some(self.emit(Expression::Binary { op, lhs, rhs }, ty, origin))
     }
 
     /// An `if` whose condition reads only key params and constants: only the arm it selects is lowered (`structural.rs`,
     /// §11 rule 3).
-    fn lower_folded_if(&mut self, scope: &mut Scope, expr: ExprId, holds: bool, then: &[StmtId], else_: Option<ExprId>, origin: Origin) -> Option<LoweredExpr> {
+    fn lower_folded_if(&mut self, scope: &mut Scope, expr: ExprId, holds: bool, then: &[StmtId], else_: Option<ExprId>, origin: IrOrigin) -> Option<LoweredExpr> {
         let node = self.state.design.expr_node(expr);
         let (file, span) = (self.state.design.decl_data(node.owner).file, node.span);
         if holds {
@@ -249,12 +249,12 @@ impl ValueLowering<'_, '_, '_> {
         }
         match else_ {
             Some(else_) => self.lower_expr(scope, else_),
-            None => Some(self.emit(Expr::Unit, ValueType::Unit, origin)),
+            None => Some(self.emit(Expression::Unit, ValueType::Unit, origin)),
         }
     }
 
     /// An `if` with both arms lowered, each under its own condition.
-    fn lower_if(&mut self, scope: &mut Scope, expr: ExprId, cond: ExprId, then: &[StmtId], else_: Option<ExprId>, ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    fn lower_if(&mut self, scope: &mut Scope, expr: ExprId, cond: ExprId, then: &[StmtId], else_: Option<ExprId>, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let node = self.state.design.expr_node(expr);
         let (file, span) = (self.state.design.decl_data(node.owner).file, node.span);
         let source = cond;
@@ -269,21 +269,21 @@ impl ValueLowering<'_, '_, '_> {
         scope.analog.guards.push(ArmCondition::If { condition: source, holds: false });
         let otherwise = match else_ {
             Some(else_) => self.lower_expr(scope, else_),
-            None => Some(self.emit(Expr::Unit, ValueType::Unit, origin.clone())),
+            None => Some(self.emit(Expression::Unit, ValueType::Unit, origin.clone())),
         };
         scope.analog.guards.pop();
         AnalogLowering::leave_arm(scope, arm);
         scope.values.decisions -= 1;
         let (cond, then, otherwise) = (cond?, then?, otherwise?);
         let (then, otherwise) = (self.fit_to(then, &ty), self.fit_to(otherwise, &ty));
-        let whole = self.emit(Expr::If { cond, then, otherwise }, ty, origin);
+        let whole = self.emit(Expression::If { cond, then, otherwise }, ty, origin);
         self.note_branch(whole, cond, then, otherwise);
         Some(whole)
     }
 
     /// A method call the checker typed by a row of Appendix H that lowers to a math function or an IR method; the rows that
     /// are `Option`s lower on their pair.
-    fn lower_numeric_method(&mut self, scope: &mut Scope, expr: ExprId, recv: ExprId, args: &[crate::pom::Arg], name: &str, ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    fn lower_numeric_method(&mut self, scope: &mut Scope, expr: ExprId, recv: ExprId, args: &[crate::pom::Arg], name: &str, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let node = self.state.design.expr_node(expr);
         let (file, span) = (self.state.design.decl_data(node.owner).file, node.span);
         let Some(method) = self.state.types.method(expr) else {
@@ -307,7 +307,7 @@ impl ValueLowering<'_, '_, '_> {
                     lowered.push(self.lower_expr(scope, arg.value));
                 }
                 let (receiver, args) = (receiver?, lowered.into_iter().collect::<Option<Vec<_>>>()?);
-                return Some(self.emit(Expr::Method { method, receiver, args }, ty, origin));
+                return Some(self.emit(Expression::Method { method, receiver, args }, ty, origin));
             }
             // Lowered as a flag and a payload from msl-digital T27 on.
             Method::IsSome | Method::IsNone | Method::UnwrapOr | Method::Unwrap | Method::Expect | Method::UnwrapOrElse => {
@@ -322,11 +322,11 @@ impl ValueLowering<'_, '_, '_> {
             }
         };
         let recv = self.lower_expr(scope, recv)?;
-        Some(self.emit(Expr::Math { f, args: vec![recv] }, ty, origin))
+        Some(self.emit(Expression::Math { f, args: vec![recv] }, ty, origin))
     }
 
     /// A field read: of a struct or tuple value, of one element of an array of bundles, or of a node of a bundle.
-    fn lower_field_expression(&mut self, scope: &mut Scope, expr: ExprId, recv: ExprId, name: &str, ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    fn lower_field_expression(&mut self, scope: &mut Scope, expr: ExprId, recv: ExprId, name: &str, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         if matches!(self.typed(recv), Some(Ty::Struct(_) | Ty::Tuple(_))) && self.structure().bundle_leaf(scope, expr).is_none() {
             return self.lower_field_value(scope, recv, name, ty, origin);
         }
@@ -339,7 +339,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A method call, by what the checker resolved it to: a method of the project, a method through a bound, a row of the
     /// sequence methods, a read of a built-in, or a row of Appendix H.
-    fn lower_method_expression(&mut self, scope: &mut Scope, expr: ExprId, recv: ExprId, args: &[crate::pom::Arg], name: &str, ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    fn lower_method_expression(&mut self, scope: &mut Scope, expr: ExprId, recv: ExprId, args: &[crate::pom::Arg], name: &str, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         if let Some(Callee::Method(function)) = self.state.types.callee(expr) {
             let arguments: Vec<ExprId> = args.iter().map(|a| a.value).collect();
             return self.lower_method_call(scope, expr, function, recv, &arguments, origin);
@@ -361,7 +361,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// A literal, folded to its constant.
-    fn lower_literal(&mut self, expr: ExprId, ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    fn lower_literal(&mut self, expr: ExprId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         match self.state.consts.value(expr, &Bindings::new()) {
             Ok(value) => Some(self.constant_expr(value, ty, origin)),
             Err(fault) => {
@@ -380,13 +380,13 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// An `as` cast of `operand` to the type of the expression.
-    fn lower_cast(&mut self, scope: &mut Scope, operand: ExprId, ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    fn lower_cast(&mut self, scope: &mut Scope, operand: ExprId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let operand = self.lower_expr(scope, operand)?;
-        Some(self.emit(Expr::Cast { expr: operand, to: ty.clone() }, ty, origin))
+        Some(self.emit(Expression::Cast { expression: operand, to: ty.clone() }, ty, origin))
     }
 
     /// A `match` that is a decision of the code it sits in.
-    fn lower_decided_match(&mut self, scope: &mut Scope, scrutinee: ExprId, arms: &[crate::pom::Arm], ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    fn lower_decided_match(&mut self, scope: &mut Scope, scrutinee: ExprId, arms: &[crate::pom::Arm], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         scope.values.decisions += 1;
         let lowered = self.lower_match(scope, scrutinee, arms, ty, None, origin);
         scope.values.decisions -= 1;
@@ -395,10 +395,10 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A read of a param of the module: its index in the body, the constant its placement bound, or the value it was given
     /// read in place.
-    fn lower_param_path(&mut self, scope: &mut Scope, decl: DeclId, expr: ExprId, ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    fn lower_param_path(&mut self, scope: &mut Scope, decl: DeclId, expr: ExprId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expr_node(expr).span;
         match (scope.values.params.get(&decl), self.state.structure.frames.get(scope.values.frame).and_then(|f| f.params.get(&decl)).copied()) {
-            (Some(index), _) if scope.values.frame == 0 => Some(self.emit(Expr::Param(*index), ty, origin)),
+            (Some(index), _) if scope.values.frame == 0 => Some(self.emit(Expression::Param(*index), ty, origin)),
             // A param of a hoisted module is the constant its placement bound (`hoist.rs`).
             (_, Some(value)) => Some(self.constant_expr(value, ty, origin)),
             // a param of a reach frame whose given value does not fold is read in place (`reach/placement_params.rs`)
@@ -412,7 +412,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A read of a port or a signal: an element of the carrier a generation made, the carrier itself, the expression a
     /// hoisted module's caller gave it, or the empty array.
-    fn lower_carrier_path(&mut self, scope: &mut Scope, decl: DeclId, expr: ExprId, ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    fn lower_carrier_path(&mut self, scope: &mut Scope, decl: DeclId, expr: ExprId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expr_node(expr).span;
         // a carrier declared inside generation, read inside its loops, is the iteration's element (§8.2.23)
         if matches!(self.state.design.decl_data(decl).kind, DeclKind::Signal(_)) && !self.digital().generated_carrier_levels(scope, expr).is_empty() {
@@ -431,7 +431,7 @@ impl ValueLowering<'_, '_, '_> {
                 None
             }
             // an array of carriers of length 0 read whole is the empty array (§1.2.3)
-            (None, None) if self.state.structure.frames.get(scope.values.frame).is_some_and(|f| f.empty_arrays.contains(&decl)) => Some(self.emit(Expr::Array(Vec::new()), ty, origin)),
+            (None, None) if self.state.structure.frames.get(scope.values.frame).is_some_and(|f| f.empty_arrays.contains(&decl)) => Some(self.emit(Expression::Array(Vec::new()), ty, origin)),
             (None, None) => {
                 self.refuse(scope.values.file, span, ValueForm::NodeOrPortReadAsValue);
                 None
@@ -441,7 +441,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A read of a function parameter or a binding: the constant of the unrolled iteration or call, the carrier a handle was
     /// bound to, a local, a `let` of the body written in generation or not, or a block-local `let` read as its source.
-    fn lower_binding_path(&mut self, scope: &mut Scope, decl: DeclId, expr: ExprId, ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    fn lower_binding_path(&mut self, scope: &mut Scope, decl: DeclId, expr: ExprId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expr_node(expr).span;
         // The loop variable of an unrolled analog loop and the parameter of an expanded recursion
         // are the constant of this iteration or call (`unroll.rs`).
@@ -457,8 +457,8 @@ impl ValueLowering<'_, '_, '_> {
         }
         match scope.values.local_index.get(&decl) {
             Some(index) => {
-                let ty = scope.values.locals[*index as usize].ty.clone();
-                Some(self.emit(Expr::Local(*index), ty, origin))
+                let ty = scope.values.locals[*index as usize].value_type.clone();
+                Some(self.emit(Expression::Local(*index), ty, origin))
             }
             // a `let` written in generation: the iteration's value inside its loops, the array of them outside (§8.2.23)
             None if self.body_let_value(decl).is_some() && self.state.structure.generated.of(self.state.design.decl_data(decl).parent?).is_some() => self.structure().lower_generated_let(scope, expr, decl, ty, origin),
@@ -481,7 +481,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A call: of a function of the reachable set (one `Call` node, the function lowered once
     /// however many bodies call it), or of a core primitive or a probe (see `analog.rs`).
-    fn lower_call(&mut self, scope: &mut Scope, expr: ExprId, args: &[ExprId], class: CallClass, ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    fn lower_call(&mut self, scope: &mut Scope, expr: ExprId, args: &[ExprId], class: CallClass, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expr_node(expr).span;
         // a `fn` called in a value that is differentiated is expanded where it stands (`expansion.rs`)
         if scope.analog.differentiated && class != CallClass::Probe && let Some(expanded) = self.analog().expand_function_call(scope, expr) {
@@ -514,7 +514,7 @@ impl ValueLowering<'_, '_, '_> {
             }
             let lowered = self.lower_arguments(scope, expr, instance.item)?;
             let (id, ret) = self.functions().request_instance(instance.item, instance.arguments, Half::Whole)?;
-            return Some(self.emit(Expr::Call { function: id, args: lowered }, ret, origin));
+            return Some(self.emit(Expression::Call { function: id, args: lowered }, ret, origin));
         }
         // an associated function of a generic `impl` runs for the arguments the checker read from the call (`Logic::from(b)`)
         if let Some(Callee::Function(function)) = self.state.types.callee(expr)
@@ -524,7 +524,7 @@ impl ValueLowering<'_, '_, '_> {
             let values = recorded.arguments.iter().map(|value| self.functions().concrete_argument(value, scope.values.file, span)).collect::<Option<Vec<_>>>()?;
             let lowered = self.lower_arguments(scope, expr, function)?;
             let (id, ret) = self.functions().request_instance(function, values, Half::Whole)?;
-            return Some(self.emit(Expr::Call { function: id, args: lowered }, ret, origin));
+            return Some(self.emit(Expression::Call { function: id, args: lowered }, ret, origin));
         }
         match (class, self.state.types.callee(expr)) {
             (CallClass::Probe, _) => self.analog().lower_probe(scope, expr, ty, origin),
@@ -535,7 +535,7 @@ impl ValueLowering<'_, '_, '_> {
             (_, Some(Callee::Function(function))) => {
                 let lowered = self.lower_arguments(scope, expr, function)?;
                 let (id, ret) = self.functions().request(function, Half::Whole)?;
-                Some(self.emit(Expr::Call { function: id, args: lowered }, ret, origin))
+                Some(self.emit(Expression::Call { function: id, args: lowered }, ret, origin))
             }
             (_, Some(Callee::CoreModule(item))) => self.analog().lower_core_module(scope, expr, item, args, ty, origin),
             (_, Some(Callee::CoreFunction(item))) => self.analog().lower_core_function(scope, expr, item, args, ty, origin),
@@ -555,7 +555,7 @@ impl ValueLowering<'_, '_, '_> {
             }
             // Typed by `types::intrinsic`, lowered by its §22.1 contract (`intrinsics.rs`).
             (_, Some(Callee::Intrinsic(intrinsic))) => self.lower_intrinsic(scope, expr, intrinsic, args, origin),
-            (_, None) if self.state.types.default_of(expr).is_some() => Some(self.emit(Expr::Default(ty.clone()), ty, origin)),
+            (_, None) if self.state.types.default_of(expr).is_some() => Some(self.emit(Expression::Default(ty.clone()), ty, origin)),
             (_, None) if let ExprKind::Call { callee, .. } = &self.state.design.expr_node(expr).kind && let Some(owner) = self.constructed_decl(*callee) => self.lower_constructor_call(scope, args, owner, ty, origin),
             (_, None) if let Some(decl) = self.called_local(scope, expr) => self.lower_value_call(scope, expr, decl, args, origin),
             // a callee that is an expression whose value is a function (`(|y: f64| y * 2.0)(x)`, `doubler()(x)`, `(twice)(x)`)
@@ -615,7 +615,7 @@ impl ValueLowering<'_, '_, '_> {
             return None;
         };
         let index = scope.values.locals.len() as u32;
-        scope.values.locals.push(Local { name, ty, mutable: assignable });
+        scope.values.locals.push(Local { name, value_type: ty, mutable: assignable });
         scope.values.local_index.insert(binding, index);
         Some(index)
     }
@@ -629,7 +629,7 @@ impl ValueLowering<'_, '_, '_> {
             (true, Some(value)) => Some(value),
             (_, value) => {
                 let ty = value.map_or(ValueType::Unit, |v| self.type_of(v));
-                let block = self.emit(Expr::Block { stmts: stmts.clone(), value }, ty, origin);
+                let block = self.emit(Expression::Block { statements: stmts.clone(), value }, ty, origin);
                 self.note_block(block, &stmts, value);
                 Some(block)
             }
@@ -663,7 +663,7 @@ impl ValueLowering<'_, '_, '_> {
                 StmtKind::Expr { expr, .. } if let Some(lowered) = self.analog().lower_bound_step(scope, &mut out, *expr) => ok &= lowered,
                 StmtKind::Expr { expr, semi } => match self.lower_expr(scope, *expr) {
                     Some(lowered) if i + 1 == stmts.len() && !semi => value = Some(lowered),
-                    Some(lowered) => out.push(self.stmt(Stmt::Expr(lowered))),
+                    Some(lowered) => out.push(self.stmt(Statement::Expression(lowered))),
                     None => ok = false,
                 },
                 StmtKind::Empty => {}
@@ -719,11 +719,11 @@ impl ValueLowering<'_, '_, '_> {
                         // A local is what its initializer is.
                         let mutable = scope.values.locals[local as usize].mutable;
                         let ty = self.type_of(init);
-                        scope.values.locals[local as usize].ty = ty;
+                        scope.values.locals[local as usize].value_type = ty;
                         if !mutable {
                             scope.values.local_inits.insert(local, init);
                         }
-                        out.push(self.stmt(Stmt::Let { local, init }));
+                        out.push(self.stmt(Statement::Let { local, initial_value: init }));
                         true
                     }
                     _ => false,
@@ -746,10 +746,10 @@ impl ValueLowering<'_, '_, '_> {
             BinOp::Sub => BinaryOp::Sub,
             BinOp::Mul => BinaryOp::Mul,
             BinOp::Div => BinaryOp::Div,
-            BinOp::Lt => BinaryOp::Lt,
-            BinOp::Le => BinaryOp::Le,
-            BinOp::Gt => BinaryOp::Gt,
-            BinOp::Ge => BinaryOp::Ge,
+            BinOp::Lt => BinaryOp::LessThan,
+            BinOp::Le => BinaryOp::LessEqual,
+            BinOp::Gt => BinaryOp::GreaterThan,
+            BinOp::Ge => BinaryOp::GreaterEqual,
             BinOp::Eq => BinaryOp::Eq,
             BinOp::Ne => BinaryOp::Ne,
             BinOp::And => BinaryOp::And,
@@ -786,18 +786,18 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A folded value as the IR expression of its type; an integer takes `ty`, its expression's
     /// value type.
-    pub(in crate::elab) fn constant_expr(&mut self, value: Constant, ty: ValueType, origin: Origin) -> LoweredExpr {
+    pub(in crate::elab) fn constant_expr(&mut self, value: TypeConstant, ty: ValueType, origin: IrOrigin) -> LoweredExpr {
         match value {
-            Constant::Real(r) => self.emit(Expr::Real(r), ValueType::F64, origin),
-            Constant::Bool(b) => self.emit(Expr::Bool(b), ValueType::Bool, origin),
+            TypeConstant::Real(r) => self.emit(Expression::Real(r), ValueType::F64, origin),
+            TypeConstant::Bool(b) => self.emit(Expression::Bool(b), ValueType::Bool, origin),
             // A unit variant is folded to its position among the enum's variants.
-            Constant::Int(v) if let ValueType::Enum(id) = ty => self.emit(Expr::VariantOf { ty: id, variant: v as u32, fields: Vec::new() }, ty, origin),
-            Constant::Int(v) => self.emit(Expr::Int(v), ty, origin),
-            Constant::FloatBits(bits) => self.emit(Expr::FloatBits(bits), ty, origin),
-            Constant::Wide(id) => self.emit(Expr::Wide(id), ty, origin),
+            TypeConstant::Integer(v) if let ValueType::Enum(id) = ty => self.emit(Expression::VariantOf { value_type: id, variant: v as u32, fields: Vec::new() }, ty, origin),
+            TypeConstant::Integer(v) => self.emit(Expression::Integer(v), ty, origin),
+            TypeConstant::FloatBits(bits) => self.emit(Expression::FloatBits(bits), ty, origin),
+            TypeConstant::Wide(id) => self.emit(Expression::Wide(id), ty, origin),
             // A composite constant of the IR's arena (a param of a hoisted placement) is written out as the expression that builds it
             // (`consts/imported.rs`), an `Option` as its packed pair.
-            Constant::Aggregate(id) => {
+            TypeConstant::Aggregate(id) => {
                 let tree = self.imported_tree(value);
                 match self.tree_expr(&tree, &ty, &origin) {
                     Some(built) => built,
@@ -805,7 +805,7 @@ impl ValueLowering<'_, '_, '_> {
                     // as one, and the run gives no `Ir` (the stand-in below never reaches a backend)
                     None => {
                         self.internal_error(&format!("the composite constant agg{} has no constant form at its type {ty:?}", id.0));
-                        self.emit(Expr::Int(0), ty, origin)
+                        self.emit(Expression::Integer(0), ty, origin)
                     }
                 }
             }
@@ -813,12 +813,12 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// A name: a `const` (folded), a param of the body (a read), a local.
-    fn lower_path(&mut self, scope: &mut Scope, expr: ExprId, ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    fn lower_path(&mut self, scope: &mut Scope, expr: ExprId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let node = self.state.design.expr_node(expr).clone();
         let ExprKind::Path(path) = &node.kind else { return None };
         let res = self.state.design.path_node(*path).segments.last().map_or(Resolution::Unresolved, |s| s.res);
         if let Some(levels) = self.state.consts.parameter_levels(expr) {
-            return Some(self.constant_expr(Constant::Int(i128::from(levels)), ty, origin));
+            return Some(self.constant_expr(TypeConstant::Integer(i128::from(levels)), ty, origin));
         }
         let Resolution::Decl(decl) = res else {
             self.refuse(scope.values.file, node.span, ValueForm::BuiltInNameUsedAsValue);
@@ -836,7 +836,7 @@ impl ValueLowering<'_, '_, '_> {
             },
             // A unit variant is a value of its enum (§1.3.5).
             DeclKind::Variant(_) => match (EnumLayout::variant_tag(self.state.design, decl), &ty) {
-                (Some(position), ValueType::Enum(id)) => Some(self.emit(Expr::VariantOf { ty: *id, variant: position as u32, fields: Vec::new() }, ty, origin)),
+                (Some(position), ValueType::Enum(id)) => Some(self.emit(Expression::VariantOf { value_type: *id, variant: position as u32, fields: Vec::new() }, ty, origin)),
                 _ => {
                     self.refuse(scope.values.file, node.span, ValueForm::VariantOutsideItsEnum);
                     None
@@ -847,8 +847,8 @@ impl ValueLowering<'_, '_, '_> {
             DeclKind::FnParam(_) | DeclKind::Binding(_) => self.lower_binding_path(scope, decl, expr, ty, origin),
             // a const parameter read in the body of an instance is the constant of its argument (T33, GN-02)
             DeclKind::GenericParam(_) => match self.state.consts.substitution().get(decl) {
-                Some(crate::types::GenericValue::Const(crate::types::ConstTerm::Value(value))) => Some(self.constant_expr(piperine_ir::Constant::Int(*value), ty, origin)),
-                Some(crate::types::GenericValue::Const(crate::types::ConstTerm::Bool(flag))) => Some(self.constant_expr(piperine_ir::Constant::Bool(*flag), ty, origin)),
+                Some(crate::types::GenericValue::Const(crate::types::ConstTerm::Value(value))) => Some(self.constant_expr(piperine_ir::TypeConstant::Integer(*value), ty, origin)),
+                Some(crate::types::GenericValue::Const(crate::types::ConstTerm::Bool(flag))) => Some(self.constant_expr(piperine_ir::TypeConstant::Bool(*flag), ty, origin)),
                 _ => {
                     self.refuse(scope.values.file, node.span, ValueForm::GenericParameterReadAsValue);
                     None

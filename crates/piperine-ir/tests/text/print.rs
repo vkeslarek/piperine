@@ -10,8 +10,8 @@ use piperine_ir_fixtures::devices;
 use devices::{Devices, Ex};
 use piperine_ir_fixtures::sources::RustSources;
 use piperine_ir::{
-    Addend, BinaryOp, BodyId, BodySpec, Branch, BranchKind, ExprId, InstanceId, Ir, IrBuilder,
-    NodeRole, Operator, Origin, QuantityRole, Stmt, Terminal,
+    Addend, BinaryOp, BodyId, BodySpec, Branch, BranchKind, ExpressionId, InstanceId, Ir, IrBuilder,
+    NodeRole, Operator, IrOrigin, QuantityRole, Statement, Terminal,
 };
 use serde_json::{Value, json};
 
@@ -43,8 +43,8 @@ impl Cases {
         vec![
             Cases::device("resistor", Devices::resistor, 5, vec![1000.0]),
             Cases::device("capacitor", Devices::capacitor, 11, vec![1e-12]),
-            Cases::device("vsource", Devices::vsource, 17, vec![10.0, 0.0]),
-            Cases::device("isource", Devices::isource, 24, vec![1e-3, 0.0]),
+            Cases::device("vsource", Devices::voltage_source, 17, vec![10.0, 0.0]),
+            Cases::device("isource", Devices::current_source, 24, vec![1e-3, 0.0]),
             Cases::device("diode", Devices::diode, 31, vec![1e-14, 1.0, 0.0]),
             Case { name: "divider", ir: b.finish(top) },
         ]
@@ -66,9 +66,9 @@ impl Cases {
 
     /// The first expression of `variant` in the serialized arena.
     fn first(v: &Value, variant: &str) -> usize {
-        v["exprs"]
+        v["expressions"]
             .as_array()
-            .expect("exprs")
+            .expect("expressions")
             .iter()
             .position(|e| e["kind"].as_object().is_some_and(|o| o.contains_key(variant)))
             .expect("an expression of the variant")
@@ -103,7 +103,7 @@ impl Rewrite {
             Value::Object(map) => {
                 for (key, field) in map.iter_mut() {
                     if key == "origin" {
-                        *field = json!({"file": "elsewhere.msl", "line": 77, "col": 3});
+                        *field = json!({"file": "elsewhere.msl", "line": 77, "column": 3});
                     } else {
                         Rewrite::origins(field);
                     }
@@ -140,53 +140,53 @@ impl Rewrite {
         let natures = Rewrite::reverse(v, "natures");
         let bodies = Rewrite::reverse(v, "bodies");
         let functions = Rewrite::reverse(v, "functions");
-        let exprs = Rewrite::reverse(v, "exprs");
-        let stmts = Rewrite::reverse(v, "stmts");
+        let expressions = Rewrite::reverse(v, "expressions");
+        let statements = Rewrite::reverse(v, "statements");
         let nodes = Rewrite::reverse(v, "nodes");
         for body in v["bodies"].as_array_mut().expect("bodies") {
             for param in body["params"].as_array_mut().expect("params") {
-                Rewrite::id(&mut param["check"], exprs);
+                Rewrite::id(&mut param["check"], expressions);
             }
             for node in body["nodes"].as_array_mut().expect("nodes") {
                 Rewrite::id(&mut node["nature"], natures);
             }
-            Rewrite::ids(&mut body["analog"], stmts);
+            Rewrite::ids(&mut body["analog"], statements);
             for child in body["children"].as_array_mut().expect("children") {
                 Rewrite::id(&mut child["body"], bodies);
             }
         }
         for function in v["functions"].as_array_mut().expect("functions") {
-            Rewrite::id(&mut function["body"], exprs);
+            Rewrite::id(&mut function["body"], expressions);
         }
-        for expr in v["exprs"].as_array_mut().expect("exprs") {
-            let Some((variant, fields)) = expr["kind"].as_object_mut().and_then(|o| o.iter_mut().next()) else { continue };
+        for expression in v["expressions"].as_array_mut().expect("expressions") {
+            let Some((variant, fields)) = expression["kind"].as_object_mut().and_then(|o| o.iter_mut().next()) else { continue };
             match variant.as_str() {
-                "Unary" => Rewrite::id(&mut fields["expr"], exprs),
-                "Binary" => ["lhs", "rhs"].iter().for_each(|k| Rewrite::id(&mut fields[*k], exprs)),
-                "If" => ["cond", "then", "otherwise"].iter().for_each(|k| Rewrite::id(&mut fields[*k], exprs)),
+                "Unary" => Rewrite::id(&mut fields["expression"], expressions),
+                "Binary" => ["lhs", "rhs"].iter().for_each(|k| Rewrite::id(&mut fields[*k], expressions)),
+                "If" => ["cond", "then", "otherwise"].iter().for_each(|k| Rewrite::id(&mut fields[*k], expressions)),
                 "Block" => {
-                    Rewrite::ids(&mut fields["stmts"], stmts);
-                    Rewrite::id(&mut fields["value"], exprs);
+                    Rewrite::ids(&mut fields["statements"], statements);
+                    Rewrite::id(&mut fields["value"], expressions);
                 }
                 "Call" => {
                     Rewrite::id(&mut fields["function"], functions);
-                    Rewrite::ids(&mut fields["args"], exprs);
+                    Rewrite::ids(&mut fields["args"], expressions);
                 }
-                "Math" => Rewrite::ids(&mut fields["args"], exprs),
-                "Closure" => Rewrite::id(&mut fields["body"], exprs),
-                "Limit" => ["x", "f", "seed"].iter().for_each(|k| Rewrite::id(&mut fields[*k], exprs)),
-                "Stim" => ["mag", "phase"].iter().for_each(|k| Rewrite::id(&mut fields[*k], exprs)),
+                "Math" => Rewrite::ids(&mut fields["args"], expressions),
+                "Closure" => Rewrite::id(&mut fields["body"], expressions),
+                "Limit" => ["x", "f", "seed"].iter().for_each(|k| Rewrite::id(&mut fields[*k], expressions)),
+                "Stimulus" => ["mag", "phase"].iter().for_each(|k| Rewrite::id(&mut fields[*k], expressions)),
                 _ => {}
             }
         }
-        for stmt in v["stmts"].as_array_mut().expect("stmts") {
-            let Some((variant, fields)) = stmt.as_object_mut().and_then(|o| o.iter_mut().next()) else { continue };
+        for statement in v["statements"].as_array_mut().expect("statements") {
+            let Some((variant, fields)) = statement.as_object_mut().and_then(|o| o.iter_mut().next()) else { continue };
             match variant.as_str() {
-                "Let" => Rewrite::id(&mut fields["init"], exprs),
-                "Expr" => Rewrite::id(fields, exprs),
+                "Let" => Rewrite::id(&mut fields["initial_value"], expressions),
+                "Expression" => Rewrite::id(fields, expressions),
                 _ => {
                     for addend in fields["addends"].as_array_mut().expect("addends") {
-                        Rewrite::id(&mut addend["value"], exprs);
+                        Rewrite::id(&mut addend["value"], expressions);
                     }
                 }
             }
@@ -270,18 +270,18 @@ fn unequal_irs_print_different_texts() {
     // Unequal in one field the tree does not show: each edit gives an unequal IR and a new text.
     let base = Cases::resistor();
     let edits: Vec<(&str, Box<dyn Fn(&mut Value)>)> = vec![
-        ("an expression origin", Box::new(|v: &mut Value| v["exprs"][0]["origin"]["line"] = json!(999))),
-        ("an expression origin file", Box::new(|v: &mut Value| v["exprs"][0]["origin"]["file"] = json!("other.msl"))),
+        ("an expression origin", Box::new(|v: &mut Value| v["expressions"][0]["origin"]["line"] = json!(999))),
+        ("an expression origin file", Box::new(|v: &mut Value| v["expressions"][0]["origin"]["file"] = json!("other.msl"))),
         ("an expression type", Box::new(|v: &mut Value| {
             let probe = Cases::first(v, "Probe");
-            v["exprs"][probe]["ty"] = json!("Bool");
+            v["expressions"][probe]["value_type"] = json!("Bool");
         })),
         ("a NaN payload", Box::new(|v: &mut Value| v["instances"][0]["params"][0] = json!({"Real": 0x7ff8_0000_0000_0001_u64}))),
         ("an instance name", Box::new(|v: &mut Value| v["instances"][0]["name"] = json!("other"))),
         ("the top id", Box::new(|v: &mut Value| v["top"] = json!(7))),
         ("an unreachable expression", Box::new(|v: &mut Value| {
-            let unit = json!({"kind": "Unit", "ty": "Unit", "origin": {"file": "devices.msl", "line": 1, "col": 1}});
-            v["exprs"].as_array_mut().expect("exprs").push(unit);
+            let unit = json!({"kind": "Unit", "value_type": "Unit", "origin": {"file": "devices.msl", "line": 1, "column": 1}});
+            v["expressions"].as_array_mut().expect("expressions").push(unit);
         })),
         ("a name holding a line break", Box::new(|v: &mut Value| v["bodies"][0]["nodes"][0]["name"] = json!("p\n  node n"))),
     ];
@@ -311,17 +311,17 @@ fn unequal_irs_print_different_texts() {
 struct Shapes;
 
 impl Shapes {
-    fn ir(value: impl FnOnce(&mut Ex<'_>) -> ExprId) -> Ir {
+    fn ir(value: impl FnOnce(&mut Ex<'_>) -> ExpressionId) -> Ir {
         let mut b = IrBuilder::new();
         let el = Devices::electrical(&mut b);
         let value = value(&mut Ex::new(&mut b, "shape.msl", 2, 3));
-        let stmt = b.stmt(Stmt::Contribute {
+        let statement = b.statement(Statement::Contribute {
             branch: 0,
             quantity: QuantityRole::Flow,
             addends: vec![Addend { operator: Operator::Direct, negated: false, value }],
         });
-        let origin = Origin { file: "shape.msl".into(), line: 1, col: 1 };
-        let port = |name: &str| piperine_ir::BodyNode { name: name.into(), nature: el, role: NodeRole::Port, init: None, origin: origin.clone() };
+        let origin = IrOrigin { file: "shape.msl".into(), line: 1, column: 1 };
+        let port = |name: &str| piperine_ir::BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: origin.clone() };
         let body = b.body(BodySpec {
             name: "Shape".into(),
             origin: origin.clone(),
@@ -329,9 +329,9 @@ impl Shapes {
             nodes: vec![port("p"), port("n")],
             branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Node(1), kind: BranchKind::Flow }],
             limits: vec![],
-            stims: vec![],
+            stimuli: vec![],
             locals: vec![],
-            analog: Some(vec![stmt]),
+            analog: Some(vec![statement]),
             children: vec![],
         });
         let top = Devices::alone(&mut b, body, "Shape", 1, vec![]);
@@ -344,11 +344,11 @@ fn a_cyclic_deep_or_shared_ir_prints() {
     // A `Binary` whose left operand is itself, deserialized: the printer marks the cycle.
     let ir = Cases::edited(|v| {
         let binary = Cases::first(v, "Binary");
-        v["exprs"][binary]["kind"]["Binary"]["lhs"] = json!(binary);
+        v["expressions"][binary]["kind"]["Binary"]["lhs"] = json!(binary);
     });
     assert!(!ir.check().is_empty());
     let text = ir.to_string();
-    let binary = (0..).find(|&i| matches!(ir.expr(ExprId(i)), piperine_ir::Expr::Binary { .. })).expect("binary");
+    let binary = (0..).find(|&i| matches!(ir.expression(ExpressionId(i)), piperine_ir::Expression::Binary { .. })).expect("binary");
     assert!(text.contains(&format!("<cycle e{binary}>")), "{text}");
 
     // A sum 10 000 terms deep prints whole.
@@ -460,23 +460,23 @@ fn structural_text_shows_forms_and_types() {
     let edits: Vec<(&str, Box<dyn Fn(&mut Value)>, &str)> = vec![
         ("an expression type", Box::new(|v: &mut Value| {
             let probe = Cases::first(v, "Probe");
-            v["exprs"][probe]["ty"] = json!("Bool");
+            v["expressions"][probe]["value_type"] = json!("Bool");
         }), "(probe(p, n) : bool)"),
         ("an operator", Box::new(|v: &mut Value| {
             let binary = Cases::first(v, "Binary");
-            v["exprs"][binary]["kind"]["Binary"]["op"] = json!("Lt");
+            v["expressions"][binary]["kind"]["Binary"]["op"] = json!("LessThan");
         }), "(r < 0.0)"),
         ("a constant", Box::new(|v: &mut Value| {
             let real = Cases::first(v, "Real");
-            v["exprs"][real]["kind"]["Real"] = json!(1.5_f64.to_bits());
+            v["expressions"][real]["kind"]["Real"] = json!(1.5_f64.to_bits());
         }), "(r > 1.5)"),
         ("a terminal", Box::new(|v: &mut Value| {
             let probe = Cases::first(v, "Probe");
-            v["exprs"][probe]["kind"]["Probe"]["minus"] = json!("Ground");
+            v["expressions"][probe]["kind"]["Probe"]["minus"] = json!("Ground");
         }), "probe(p, gnd)"),
         ("a bound value", Box::new(|v: &mut Value| v["instances"][0]["params"][0] = json!({"Real": 2000.0_f64.to_bits()})), "(r = 2000.0)"),
         ("a local's type", Box::new(|v: &mut Value| {
-            v["bodies"][0]["locals"] = json!([{"name": "x", "ty": "Bool"}]);
+            v["bodies"][0]["locals"] = json!([{"name": "x", "value_type": "Bool"}]);
         }), "local x: bool"),
     ];
     let mut texts = vec![text];

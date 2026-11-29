@@ -6,7 +6,7 @@
 //! function type is `Expr::CallValue`. The IR types a call through a value by its function type.
 
 use super::ValueLowering;
-use piperine_ir::{Expr, ExprId as LoweredExpr, Local, Origin, Stmt, StmtId as LoweredStmt, ValueType};
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
 
 use crate::elab::elaborator::Scope;
 use crate::elab::functions::variants::Half;
@@ -16,7 +16,7 @@ use crate::pom::{ClosureParam, DeclId, DeclKind, ExprId, ExprKind, PatKind, Reso
 
 impl ValueLowering<'_, '_, '_> {
     /// `|params| body`, its captured mutable locals copied first.
-    pub(super) fn lower_closure(&mut self, scope: &mut Scope, closure: ExprId, params: &[ClosureParam], body: ExprId, origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn lower_closure(&mut self, scope: &mut Scope, closure: ExprId, params: &[ClosureParam], body: ExprId, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expr_node(closure).span;
         let (copies, lets) = self.copy_captured(scope, body);
         let mut locals = Vec::new();
@@ -36,13 +36,13 @@ impl ValueLowering<'_, '_, '_> {
             scope.values.local_index.insert(decl, original);
         }
         let lowered = lowered?;
-        let parameters: Vec<ValueType> = locals.iter().map(|l| scope.values.locals[*l as usize].ty.clone()).collect();
+        let parameters: Vec<ValueType> = locals.iter().map(|l| scope.values.locals[*l as usize].value_type.clone()).collect();
         let ty = ValueType::Fn(parameters, Box::new(self.type_of(lowered)));
-        let made = self.emit(Expr::Closure { params: locals, body: lowered }, ty.clone(), origin.clone());
+        let made = self.emit(Expression::Closure { params: locals, body: lowered }, ty.clone(), origin.clone());
         if lets.is_empty() {
             return Some(made);
         }
-        Some(self.emit(Expr::Block { stmts: lets, value: Some(made) }, ty, origin))
+        Some(self.emit(Expression::Block { statements: lets, value: Some(made) }, ty, origin))
     }
 
     /// The mutable locals `body` reads that were declared outside it: each gets a copy, the name
@@ -61,10 +61,10 @@ impl ValueLowering<'_, '_, '_> {
             }
             let held = scope.values.locals[original as usize].clone();
             let copy = scope.values.locals.len() as u32;
-            scope.values.locals.push(Local { name: format!("{}$copy{copy}", held.name), ty: held.ty.clone(), mutable: false });
+            scope.values.locals.push(Local { name: format!("{}$copy{copy}", held.name), value_type: held.value_type.clone(), mutable: false });
             let origin = self.expr_origin(expr);
-            let read = self.emit(Expr::Local(original), held.ty, origin);
-            lets.push(self.stmt(Stmt::Let { local: copy, init: read }));
+            let read = self.emit(Expression::Local(original), held.value_type, origin);
+            lets.push(self.stmt(Statement::Let { local: copy, initial_value: read }));
             scope.values.local_index.insert(decl, copy);
             copies.push((decl, original));
         }
@@ -72,7 +72,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// A function's name used as a value: `Expr::FunctionRef` of its function.
-    pub(super) fn lower_function_value(&mut self, scope: &mut Scope, function: DeclId, ty: ValueType, span: Span, origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn lower_function_value(&mut self, scope: &mut Scope, function: DeclId, ty: ValueType, span: Span, origin: IrOrigin) -> Option<LoweredExpr> {
         let parameters = self.state.design.decl_data(function).children.iter().filter(|c| matches!(self.state.design.decl_data(**c).kind, DeclKind::FnParam(_))).count();
         let ValueType::Fn(types, _) = &ty else { return None };
         if types.len() != parameters || self.calls_option_function_decl(function) {
@@ -81,7 +81,7 @@ impl ValueLowering<'_, '_, '_> {
         }
         let (id, ret) = self.functions().request(function, Half::Whole)?;
         let ValueType::Fn(types, _) = ty else { return None };
-        Some(self.emit(Expr::FunctionRef(id), ValueType::Fn(types, Box::new(ret)), origin))
+        Some(self.emit(Expression::FunctionRef(id), ValueType::Fn(types, Box::new(ret)), origin))
     }
 
     /// The local a call `callee(args)` names when it is a local of function type.
@@ -95,21 +95,21 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `f(args)` where the local `decl` holds a function value.
-    pub(super) fn lower_value_call(&mut self, scope: &mut Scope, expr: ExprId, decl: DeclId, args: &[ExprId], origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn lower_value_call(&mut self, scope: &mut Scope, expr: ExprId, decl: DeclId, args: &[ExprId], origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expr_node(expr).span;
         let mut lowered = Vec::new();
         for arg in args {
             lowered.push(self.lower_expr(scope, *arg)?);
         }
         let index = scope.values.local_index[&decl];
-        let callee_ty = scope.values.locals[index as usize].ty.clone();
+        let callee_ty = scope.values.locals[index as usize].value_type.clone();
         let ValueType::Fn(_, ret) = &callee_ty else {
             self.refuse(scope.values.file, span, ValueForm::CallOfValueThatIsNotFunction);
             return None;
         };
         let ret = (**ret).clone();
-        let callee = self.emit(Expr::Local(index), callee_ty, origin.clone());
-        Some(self.emit(Expr::CallValue { callee, args: lowered }, ret, origin))
+        let callee = self.emit(Expression::Local(index), callee_ty, origin.clone());
+        Some(self.emit(Expression::CallValue { callee, args: lowered }, ret, origin))
     }
 
     /// Whether the callee `callee` has a function type: typed so, or a name of a local whose type is one (a module-body `let` of a
@@ -123,7 +123,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `(callee)(args)` where `callee` is an expression whose value is a function: the value lowered, then called.
-    pub(super) fn lower_expression_call(&mut self, scope: &mut Scope, callee: ExprId, args: &[ExprId], origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn lower_expression_call(&mut self, scope: &mut Scope, callee: ExprId, args: &[ExprId], origin: IrOrigin) -> Option<LoweredExpr> {
         let mut lowered = Vec::new();
         for arg in args {
             lowered.push(self.lower_expr(scope, *arg)?);
@@ -133,7 +133,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The function value `callee` (a closure variable, a function's name, any expression of function type) called with the
     /// lowered `values`: how a row of Appendix H that takes an `Fn` runs an argument that is not a closure literal.
-    pub(in crate::elab) fn call_function_value(&mut self, scope: &mut Scope, callee: ExprId, values: &[LoweredExpr], origin: Origin) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn call_function_value(&mut self, scope: &mut Scope, callee: ExprId, values: &[LoweredExpr], origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expr_node(callee).span;
         let function = self.lower_expr(scope, callee)?;
         let callee_ty = self.state.values.expr_types[function.index()].clone();
@@ -142,7 +142,7 @@ impl ValueLowering<'_, '_, '_> {
             return None;
         };
         let ret = (**ret).clone();
-        Some(self.emit(Expr::CallValue { callee: function, args: values.to_vec() }, ret, origin))
+        Some(self.emit(Expression::CallValue { callee: function, args: values.to_vec() }, ret, origin))
     }
 
     /// Whether the function `decl` returns an `Option`.

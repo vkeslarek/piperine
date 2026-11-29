@@ -7,7 +7,7 @@
 #![cfg(unix)]
 
 
-use piperine_ir::{BinaryOp, BranchKind, Ir, IrBuilder, Operator, QuantityRole, Site, Stmt, ValueType};
+use piperine_ir::{BinaryOp, BranchKind, Ir, IrBuilder, Operator, QuantityRole, AnalogSite, Statement, ValueType};
 use piperine_parity::compiled::CompiledDevice;
 
 use piperine_ir_fixtures::structure;
@@ -93,8 +93,8 @@ fn both_kinds_enabled_return_e0418_naming_the_branch() {
     // flow is enabled, and the solve must give `f - 2.0 = -1.75` and no fault.
     let at_zero = Switching::ir(BranchKind::Switch, |b| {
         let below = |b: &mut IrBuilder, limit: f64| {
-            let (probe, edge) = (Switching::probe(b), Switching::ex(b).real(limit));
-            Switching::ex(b).binary(BinaryOp::Lt, probe, edge)
+            let (probe, edge) = (Switching::probe(b), Switching::expression_builder(b).real(limit));
+            Switching::expression_builder(b).binary(BinaryOp::LessThan, probe, edge)
         };
         let (c1, potential) = (below(b, 0.5), Switching::contribute(b, QuantityRole::Potential, 1.0));
         let first = Switching::branch_on(b, c1, vec![potential], vec![]);
@@ -115,8 +115,8 @@ impl RateBody {
     fn rate_in_a_flow(under_a_condition: bool, abstol: bool) -> Ir {
         Switching::ir(BranchKind::Flow, |b| {
             let tolerance = abstol.then(|| {
-                let (tol, two) = (Switching::ex(b).param(0), Switching::ex(b).real(2.0));
-                Switching::ex(b).binary(BinaryOp::Mul, tol, two)
+                let (tol, two) = (Switching::expression_builder(b).param(0), Switching::expression_builder(b).real(2.0));
+                Switching::expression_builder(b).binary(BinaryOp::Mul, tol, two)
             });
             let site = Switching::site(b, tolerance);
             let contribution = Switching::contribute_twice_the_rate(b, QuantityRole::Flow, 0);
@@ -175,9 +175,9 @@ fn a_disabled_limit_writes_its_last_value() {
     //   partial is 0 (the held value stays, abi.md A3).
     let ir = Switching::ir(BranchKind::Flow, |b| {
         let read = Switching::halving_limit(b);
-        let (cond, enabled) = (Switching::compare(b, BinaryOp::Gt, 0.5), Switching::compare(b, BinaryOp::Gt, 0.5));
-        let taken = Switching::contribute_expr(b, QuantityRole::Flow, Operator::Direct, read);
-        let site = Site { name: "lim".into(), origin: Switching::at(), enabled: Some(enabled) };
+        let (cond, enabled) = (Switching::compare(b, BinaryOp::GreaterThan, 0.5), Switching::compare(b, BinaryOp::GreaterThan, 0.5));
+        let taken = Switching::contribute_expression(b, QuantityRole::Flow, Operator::Direct, read);
+        let site = AnalogSite { name: "lim".into(), origin: Switching::at(), enabled: Some(enabled) };
         SwitchingWrites { analog: vec![Switching::branch_on(b, cond, vec![taken], vec![])], limits: vec![site], locals: Switching::limit_locals(), ..SwitchingWrites::default() }
     });
     let device = CompiledDevice::of_body(ir, "Sw");
@@ -194,8 +194,8 @@ fn a_disabled_cap_writes_infinity() {
     // step is asked for and the watch is 0.5; with `a = 0.25` the call is not executed at this
     // solution, so it caps nothing: `+∞` (abi.md, the `CAP` watch).
     let ir = Switching::ir(BranchKind::Flow, |b| {
-        let (step, when) = (Switching::ex(b).real(0.5), Switching::compare(b, BinaryOp::Gt, 0.5));
-        let cap = b.stmt(Stmt::BoundStep { site: 0, value: step, when: Some(when) });
+        let (step, when) = (Switching::expression_builder(b).real(0.5), Switching::compare(b, BinaryOp::GreaterThan, 0.5));
+        let cap = b.statement(Statement::BoundStep { site: 0, value: step, when: Some(when) });
         SwitchingWrites { analog: vec![cap, Switching::contribute(b, QuantityRole::Flow, 1.0)], ..SwitchingWrites::default() }
     });
     let device = CompiledDevice::of_body(ir, "Sw");
@@ -211,8 +211,8 @@ fn an_executed_cap_that_is_not_finite_and_positive_is_e0509() {
     // it is not executed, caps nothing (`+∞`) and does not fault, whatever its value.
     for bad in [0.0, -1.0e-9, f64::INFINITY] {
         let ir = Switching::ir(BranchKind::Flow, |b| {
-            let (step, when) = (Switching::ex(b).real(bad), Switching::compare(b, BinaryOp::Gt, 0.5));
-            let cap = b.stmt(Stmt::BoundStep { site: 0, value: step, when: Some(when) });
+            let (step, when) = (Switching::expression_builder(b).real(bad), Switching::compare(b, BinaryOp::GreaterThan, 0.5));
+            let cap = b.statement(Statement::BoundStep { site: 0, value: step, when: Some(when) });
             SwitchingWrites { analog: vec![cap, Switching::contribute(b, QuantityRole::Flow, 1.0)], ..SwitchingWrites::default() }
         });
         let device = CompiledDevice::of_body(ir, "Sw");
@@ -222,8 +222,8 @@ fn an_executed_cap_that_is_not_finite_and_positive_is_e0509() {
         assert_eq!(device.run("cap:0", &[&Bytes::real(0.25)]).expect("not executed"), [f64::INFINITY], "step {bad}");
     }
     let unguarded = Switching::ir(BranchKind::Flow, |b| {
-        let step = Switching::ex(b).real(f64::INFINITY);
-        let cap = b.stmt(Stmt::BoundStep { site: 0, value: step, when: None });
+        let step = Switching::expression_builder(b).real(f64::INFINITY);
+        let cap = b.statement(Statement::BoundStep { site: 0, value: step, when: None });
         SwitchingWrites { analog: vec![cap, Switching::contribute(b, QuantityRole::Flow, 1.0)], ..SwitchingWrites::default() }
     });
     let fault = CompiledDevice::of_body(unguarded, "Sw").run("cap:0", &[]).expect_err("an unguarded bound_step(inf) is executed");
@@ -235,7 +235,7 @@ fn a_param_change_fires_its_event() {
     // `on tol.changed() { .. }`: the event function `event:0` reads the param `tol` and its
     // `CHANGED` byte and writes the event pin's `CHANGED` byte: nonzero exactly when the param's
     // pin changed (abi.md §4.1, §5.3.1).
-    let ir = ParamEvents::ir(ValueType::Bool, |b| b.expr(piperine_ir::Expr::Fired(0), ValueType::Bool, ParamEvents::at()));
+    let ir = ParamEvents::ir(ValueType::Bool, |b| b.expression(piperine_ir::Expression::Fired(0), ValueType::Bool, ParamEvents::at()));
     let device = CompiledDevice::of_body(ir, "Lag");
     let tol = Bytes::real(1e-9);
     assert_eq!(device.run_cells("event:0", &[&tol, &[1u8]]).expect("event").0, [vec![1u8]]);

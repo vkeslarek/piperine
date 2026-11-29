@@ -16,7 +16,7 @@
 
 use std::collections::BTreeSet;
 
-use piperine_ir::{EventSource, Expr, ExprId, FunctionId, Ir, StmtId};
+use piperine_ir::{EventSource, Expression, ExpressionId, FunctionId, Ir, StatementId};
 use piperine_plan::{BodyPlan, DerivePlan, Mode};
 
 use crate::Error;
@@ -161,7 +161,7 @@ impl LibraryPrinter {
             let (text, call) = match f.mode {
                 Mode::Terms => (analog.terms(k)?, "terms".to_string()),
                 Mode::Limit(s) => (analog.limit(k)?, format!("{}_limit", Self::site(body.limits(), s))),
-                Mode::Stim(s) => (analog.stim(k)?, format!("{}_stim", Self::site(body.stims(), s))),
+                Mode::Stim(s) => (analog.stim(k)?, format!("{}_stim", Self::site(body.stimuli(), s))),
                 Mode::Check(p) => {
                     uses.insert("piperine_abi::layout::HIGH");
                     uses.insert("piperine_abi::layout::LOW");
@@ -342,15 +342,15 @@ impl LibraryPrinter {
         Ok(())
     }
 
-    fn site(sites: &[piperine_ir::Site], k: u32) -> String {
+    fn site(sites: &[piperine_ir::AnalogSite], k: u32) -> String {
         sites.get(k as usize).map_or_else(|| format!("site{k}"), |s| s.name.clone())
     }
 
     /// The expressions the running bodies evaluate themselves: their `analog` block, `where`
     /// checks, drives, event guards and crossings, and reactions; the functions they call are
     /// reached from these.
-    pub(crate) fn roots<'a>(ir: &Ir, bodies: impl IntoIterator<Item = piperine_ir::Body<'a>>) -> Vec<ExprId> {
-        let mut exprs: Vec<ExprId> = Vec::new();
+    pub(crate) fn roots<'a>(ir: &Ir, bodies: impl IntoIterator<Item = piperine_ir::Body<'a>>) -> Vec<ExpressionId> {
+        let mut exprs: Vec<ExpressionId> = Vec::new();
         for body in bodies {
             exprs.extend(Self::statement_exprs(ir, body.analog().unwrap_or(&[])));
             exprs.extend(body.params().iter().filter_map(|p| p.check));
@@ -365,7 +365,7 @@ impl LibraryPrinter {
                 }
             }
             for r in body.reactions() {
-                exprs.extend(Self::statement_exprs(ir, &r.stmts));
+                exprs.extend(Self::statement_exprs(ir, &r.statements));
             }
         }
         exprs
@@ -388,20 +388,20 @@ impl LibraryPrinter {
             }
         }
         while let Some(e) = exprs.pop() {
-            match ir.expr(e) {
-                Expr::Call { function, args } => {
+            match ir.expression(e) {
+                Expression::Call { function, args } => {
                     if found.insert(function.index()) {
                         exprs.push(ir.function(*function).body());
                     }
                     exprs.extend(args);
                 }
-                Expr::FunctionRef(function) => {
+                Expression::FunctionRef(function) => {
                     if found.insert(function.index()) {
                         exprs.push(ir.function(*function).body());
                     }
                 }
                 // the instances of a nature's `resolve` a resolver calls, one per count of present drives
-                Expr::Resolve { by_count, .. } => {
+                Expression::Resolve { by_count, .. } => {
                     for function in by_count {
                         if found.insert(function.index()) {
                             exprs.push(ir.function(*function).body());
@@ -415,8 +415,8 @@ impl LibraryPrinter {
     }
 
     /// The expressions the statements `stmts` hold directly.
-    fn statement_exprs(ir: &Ir, stmts: &[StmtId]) -> Vec<ExprId> {
-        stmts.iter().flat_map(|s| ir.stmt(*s).operands()).collect()
+    fn statement_exprs(ir: &Ir, stmts: &[StatementId]) -> Vec<ExpressionId> {
+        stmts.iter().flat_map(|s| ir.statement(*s).operands()).collect()
     }
 
     /// The `use` lines of `uses`, one per module path, names sorted.

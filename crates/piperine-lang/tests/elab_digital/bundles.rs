@@ -299,12 +299,12 @@ fn a_field_default_is_the_initial_value_of_the_leaf_a_view_makes_out() {
     // §7 rule 10: `out q: Bit<u8> = 9` is the initial value of `q` of the port at a producer and of a signal, not of `q` at a consumer
     // (`flip` makes it an input, which the parent drives); a field with none starts at its `Default`
     let pipe = "struct Pipe { out q: Bit<u8> = 9, in d: Bit<Logic>, out r: Bit<Logic> }\nmodule Snk(p: flip Pipe) { }\n";
-    let init = |ir: &Ir, body: &str, name: &str| ir.bodies().find(|b| b.name() == body).expect("a body").carriers().iter().find(|c| c.name == name).unwrap_or_else(|| panic!("no carrier `{name}`")).init;
+    let init = |ir: &Ir, body: &str, name: &str| ir.bodies().find(|b| b.name() == body).expect("a body").carriers().iter().find(|c| c.name == name).unwrap_or_else(|| panic!("no carrier `{name}`")).initial_value;
     let ir = SourceElaboration::ir(&format!("{pipe}module Top(tx: Pipe) {{ }}"), "Top");
-    assert_eq!(init(&ir, "Top", "tx.q"), Some(piperine_ir::Constant::Int(9)), "the producer's port leaf starts at the field's value");
-    assert_eq!(init(&ir, "Top", "tx.r").map(|c| c != piperine_ir::Constant::Int(9)), Some(true), "no default: the `Default` of the type");
+    assert_eq!(init(&ir, "Top", "tx.q"), Some(piperine_ir::TypeConstant::Integer(9)), "the producer's port leaf starts at the field's value");
+    assert_eq!(init(&ir, "Top", "tx.r").map(|c| c != piperine_ir::TypeConstant::Integer(9)), Some(true), "no default: the `Default` of the type");
     let ir = SourceElaboration::ir(&format!("{pipe}module Top() {{ signal s: Pipe; signal t: Bit<Logic>; let k = Snk(s); }}"), "Top");
-    assert_eq!(init(&ir, "Top", "s.q"), Some(piperine_ir::Constant::Int(9)), "a signal of the bundle starts there too");
+    assert_eq!(init(&ir, "Top", "s.q"), Some(piperine_ir::TypeConstant::Integer(9)), "a signal of the bundle starts there too");
     assert_eq!(init(&ir, "Snk", "p.q"), None, "an input leaf takes no initial value: its parent gives it");
 }
 
@@ -313,11 +313,11 @@ fn an_in_field_default_is_the_initial_value_of_the_consumers_leaf() {
     // §7 rule 10: `in d: Bit<u8> = 4` starts the carrier on the side that drives `d`: the `flip` consumer's port leaf, and a signal
     // of the bundle; a producer's `d` is an input its parent drives, so it takes none
     let pipe = "struct Pipe { out q: Bit<u8> = 9, in d: Bit<u8> = 4 }\nmodule Snk(p: flip Pipe) { }\n";
-    let init = |ir: &Ir, body: &str, name: &str| ir.bodies().find(|b| b.name() == body).expect("a body").carriers().iter().find(|c| c.name == name).unwrap_or_else(|| panic!("no carrier `{name}`")).init;
+    let init = |ir: &Ir, body: &str, name: &str| ir.bodies().find(|b| b.name() == body).expect("a body").carriers().iter().find(|c| c.name == name).unwrap_or_else(|| panic!("no carrier `{name}`")).initial_value;
     let ir = SourceElaboration::ir(&format!("{pipe}module Top() {{ signal s: Pipe; let k = Snk(s); }}"), "Top");
-    assert_eq!(init(&ir, "Snk", "p.d"), Some(piperine_ir::Constant::Int(4)), "the consumer's leaf starts at the `in` field's value");
+    assert_eq!(init(&ir, "Snk", "p.d"), Some(piperine_ir::TypeConstant::Integer(4)), "the consumer's leaf starts at the `in` field's value");
     assert_eq!(init(&ir, "Snk", "p.q"), None, "the consumer's `q` is an input");
-    assert_eq!(init(&ir, "Top", "s.d"), Some(piperine_ir::Constant::Int(4)), "a signal of the bundle starts there too");
+    assert_eq!(init(&ir, "Top", "s.d"), Some(piperine_ir::TypeConstant::Integer(4)), "a signal of the bundle starts there too");
     let ir = SourceElaboration::ir(&format!("{pipe}module Top(tx: Pipe) {{ }}"), "Top");
     assert_eq!(init(&ir, "Top", "tx.d"), None, "the producer's `d` is an input");
 }

@@ -31,8 +31,8 @@
 
 use std::collections::BTreeSet;
 
-use crate::ids::ExprId;
-use crate::model::{Constant, EmitField, Ir, Origin, ReprForm, Stmt, ValueType};
+use crate::ids::ExpressionId;
+use crate::model::{TypeConstant, EmitField, Ir, IrOrigin, ReprForm, Statement, ValueType};
 
 mod aggregates;
 mod carrier_array;
@@ -51,7 +51,7 @@ mod widths;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Broken {
     pub item: String,
-    pub origin: Origin,
+    pub origin: IrOrigin,
     pub what: String,
 }
 
@@ -74,7 +74,7 @@ struct BrokenInvariants {
 
 impl BrokenInvariants {
     /// Adds one broken invariant.
-    fn report(&mut self, item: String, origin: Origin, what: String) {
+    fn report(&mut self, item: String, origin: IrOrigin, what: String) {
         self.list.push(Broken { item, origin, what });
     }
 }
@@ -88,23 +88,23 @@ struct IrReader<'a> {
 
 impl<'a> IrReader<'a> {
     /// The origin of an item the IR records no place for.
-    fn unknown_origin() -> Origin {
-        Origin { file: "<ir>".to_string(), line: 0, col: 0 }
+    fn unknown_origin() -> IrOrigin {
+        IrOrigin { file: "<ir>".to_string(), line: 0, column: 0 }
     }
 
     /// Where expression `id` was written; the unknown origin when `id` is out of range.
-    fn expression_origin(&self, id: ExprId) -> Origin {
-        self.ir.exprs.get(id.index()).map_or_else(IrReader::unknown_origin, |e| e.origin.clone())
+    fn expression_origin(&self, id: ExpressionId) -> IrOrigin {
+        self.ir.expressions.get(id.index()).map_or_else(IrReader::unknown_origin, |e| e.origin.clone())
     }
 
     /// Where a statement was written: the origin of its first expression.
-    fn statement_origin(&self, stmt: &Stmt) -> Origin {
-        let first = match stmt {
-            Stmt::Let { init, .. } => Some(*init),
-            Stmt::Expr(e) => Some(*e),
-            Stmt::Contribute { addends, .. } => addends.first().map(|a| a.value),
-            Stmt::Commit { value, .. } | Stmt::BoundStep { value, .. } | Stmt::Assign { value, .. } => Some(*value),
-            Stmt::Emit { fields, .. } | Stmt::Trace { fields, .. } => fields.iter().find_map(|f| match f {
+    fn statement_origin(&self, statement: &Statement) -> IrOrigin {
+        let first = match statement {
+            Statement::Let { initial_value, .. } => Some(*initial_value),
+            Statement::Expression(e) => Some(*e),
+            Statement::Contribute { addends, .. } => addends.first().map(|a| a.value),
+            Statement::Commit { value, .. } | Statement::BoundStep { value, .. } | Statement::Assign { value, .. } => Some(*value),
+            Statement::Emit { fields, .. } | Statement::Trace { fields, .. } => fields.iter().find_map(|f| match f {
                 EmitField::Value { value, .. } => Some(*value),
                 EmitField::Text { .. } => None,
             }),
@@ -113,26 +113,26 @@ impl<'a> IrReader<'a> {
     }
 
     /// The recorded type of `id`, when it exists.
-    fn type_of(&self, id: ExprId) -> Option<&'a ValueType> {
-        self.ir.exprs.get(id.index()).map(|e| &e.ty)
+    fn type_of(&self, id: ExpressionId) -> Option<&'a ValueType> {
+        self.ir.expressions.get(id.index()).map(|e| &e.value_type)
     }
 
-    /// Whether `value` is a value of the scalar type `ty`: a `bool` for `bool`, a real for `f64`,
-    /// an integer within the `N`-bit range for `UInt<N>`/`Int<N>`.
-    fn holds(&self, ty: &ValueType, value: Constant) -> bool {
-        match (ty, value) {
-            (_, Constant::Aggregate(id)) => self.ir.aggregates.get(id.index()).is_some_and(|data| data.ty == *ty),
-            (ValueType::Bool, Constant::Bool(_)) | (ValueType::F64, Constant::Real(_)) => true,
+    /// Whether `value` is a value of the scalar type `value_type`: a `bool` for `bool`, a real for `f64`,
+    /// an integer within the `N`-bit range for `UnsignedInteger<N>`/`Integer<N>`.
+    fn holds(&self, value_type: &ValueType, value: TypeConstant) -> bool {
+        match (value_type, value) {
+            (_, TypeConstant::Aggregate(id)) => self.ir.aggregates.get(id.index()).is_some_and(|data| data.value_type == *value_type),
+            (ValueType::Bool, TypeConstant::Bool(_)) | (ValueType::F64, TypeConstant::Real(_)) => true,
             // a type with a hand-written `Repr` is initialized by its levels, the word `encode` gives (GN-05)
-            (ValueType::Struct(id) | ValueType::Enum(id), Constant::Int(levels)) => match self.ir.types.get(id.index()).map(|data| data.repr) {
+            (ValueType::Struct(id) | ValueType::Enum(id), TypeConstant::Integer(levels)) => match self.ir.types.get(id.index()).map(|data| data.repr) {
                 Some(ReprForm::HandWritten { width, .. }) => width < 128 && (0..1i128 << width).contains(&levels),
                 _ => false,
             },
-            (ValueType::UInt(_) | ValueType::Int(_), Constant::Int(v)) => {
-                ty.integer_range().is_some_and(|(lo, hi)| (lo..=hi).contains(&v))
+            (ValueType::UnsignedInteger(_) | ValueType::Integer(_), TypeConstant::Integer(v)) => {
+                value_type.integer_range().is_some_and(|(lo, hi)| (lo..=hi).contains(&v))
             }
-            (ValueType::F32 | ValueType::F16 | ValueType::F128, Constant::FloatBits(bits)) => self.float_bits_fit(ty, bits),
-            (ValueType::UInt(_) | ValueType::Int(_), Constant::Wide(id)) => self.wide_fits(ty, id),
+            (ValueType::F32 | ValueType::F16 | ValueType::F128, TypeConstant::FloatBits(bits)) => self.float_bits_fit(value_type, bits),
+            (ValueType::UnsignedInteger(_) | ValueType::Integer(_), TypeConstant::Wide(id)) => self.wide_fits(value_type, id),
             _ => false,
         }
     }
@@ -155,7 +155,7 @@ struct TypeCheck<'a> {
     reader: IrReader<'a>,
     findings: &'a mut BrokenInvariants,
     /// Expressions already reported as reaching themselves.
-    cycles: BTreeSet<ExprId>,
+    cycles: BTreeSet<ExpressionId>,
 }
 
 /// The class check (`classes.rs`): what each class of position may read and write. A body writes

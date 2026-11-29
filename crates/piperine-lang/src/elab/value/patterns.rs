@@ -13,7 +13,7 @@
 
 use crate::elab::analog::AnalogLowering;
 use super::ValueLowering;
-use piperine_ir::{BinaryOp, Expr, ExprId as LoweredExpr, LevelPart, Local, Origin, Stmt, StmtId as LoweredStmt, UnaryOp, ValueType};
+use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, LevelPart, Local, IrOrigin, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
 use super::compound::EnumLayout;
 use crate::elab::elaborator::Scope;
@@ -108,7 +108,7 @@ impl ValueLowering<'_, '_, '_> {
                     // `true` is the subject itself, `false` its negation.
                     Some(true) => Some(PatternTest::when(read)),
                     Some(false) => {
-                        Some(PatternTest::when(self.emit(Expr::Unary { op: UnaryOp::Not, expr: read }, ValueType::Bool, origin)))
+                        Some(PatternTest::when(self.emit(Expression::Unary { op: UnaryOp::Not, expression: read }, ValueType::Bool, origin)))
                     }
                     None => {
                         let value = self.lower_expr(scope, *expr)?;
@@ -129,14 +129,14 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `subject == the value the path names`: a unit variant or a `const`.
-    fn test_named_value(&mut self, scope: &mut Scope, subject: &Subject, res: Resolution, origin: Origin) -> Option<PatternTest> {
+    fn test_named_value(&mut self, scope: &mut Scope, subject: &Subject, res: Resolution, origin: IrOrigin) -> Option<PatternTest> {
         let read = self.read_subject(scope, subject, origin.clone())?;
         let base = self.type_of(read);
         // An enum value is tested for its variant.
         if let (Resolution::Decl(variant), ValueType::Enum(_)) = (res, &base) {
             if matches!(self.state.design.decl_data(variant).kind, DeclKind::Variant(_)) {
                 let position = EnumLayout::variant_tag(self.state.design, variant)? as u32;
-                return Some(PatternTest::when(self.emit(Expr::IsVariant { expr: read, variant: position }, ValueType::Bool, origin)));
+                return Some(PatternTest::when(self.emit(Expression::IsVariant { expression: read, variant: position }, ValueType::Bool, origin)));
             }
         }
         let value = self.path_value(res, &base, origin.clone())?;
@@ -145,7 +145,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `p | q`: matches when an alternative does and binds the names of each. An alternative that
     /// matches everything makes the whole one.
-    fn test_alternatives(&mut self, scope: &mut Scope, subject: &Subject, alternatives: &[PatId], origin: Origin) -> Option<PatternTest> {
+    fn test_alternatives(&mut self, scope: &mut Scope, subject: &Subject, alternatives: &[PatId], origin: IrOrigin) -> Option<PatternTest> {
         let (mut tests, mut bindings, mut everything) = (Vec::new(), Vec::new(), false);
         for alternative in alternatives {
             let found = self.test_pattern(scope, subject, *alternative)?;
@@ -163,22 +163,22 @@ impl ValueLowering<'_, '_, '_> {
         let first = tests.next()?;
         let test = tests.fold(first, |lhs, rhs| {
             let ty = ValueType::Bool;
-            self.emit(Expr::Binary { op, lhs, rhs }, ty, origin.clone())
+            self.emit(Expression::Binary { op, lhs, rhs }, ty, origin.clone())
         });
         Some(PatternTest { test: Some(test), bindings })
     }
 
     /// `lo..=hi`, `lo..hi`, `lo..` and `..hi` over a scalar subject: the subject read again for
     /// each bound.
-    fn test_range(&mut self, scope: &mut Scope, subject: &Subject, lo: Option<ExprId>, hi: Option<ExprId>, inclusive: bool, origin: Origin) -> Option<PatternTest> {
+    fn test_range(&mut self, scope: &mut Scope, subject: &Subject, lo: Option<ExprId>, hi: Option<ExprId>, inclusive: bool, origin: IrOrigin) -> Option<PatternTest> {
         let mut tests = Vec::new();
         if let Some(lo) = lo {
             let (read, bound) = (self.read_subject(scope, subject, origin.clone())?, self.lower_expr(scope, lo)?);
-            tests.push(self.compared(BinaryOp::Ge, read, bound, origin.clone()));
+            tests.push(self.compared(BinaryOp::GreaterEqual, read, bound, origin.clone()));
         }
         if let Some(hi) = hi {
             let (read, bound) = (self.read_subject(scope, subject, origin.clone())?, self.lower_expr(scope, hi)?);
-            tests.push(self.compared(if inclusive { BinaryOp::Le } else { BinaryOp::Lt }, read, bound, origin.clone()));
+            tests.push(self.compared(if inclusive { BinaryOp::LessEqual } else { BinaryOp::LessThan }, read, bound, origin.clone()));
         }
         let mut tests = tests.into_iter();
         let Some(first) = tests.next() else { return Some(PatternTest::everything()) };
@@ -187,21 +187,21 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `lhs op rhs`.
-    fn compared(&mut self, op: BinaryOp, lhs: LoweredExpr, rhs: LoweredExpr, origin: Origin) -> LoweredExpr {
+    fn compared(&mut self, op: BinaryOp, lhs: LoweredExpr, rhs: LoweredExpr, origin: IrOrigin) -> LoweredExpr {
         let ty = ValueType::Bool;
-        self.emit(Expr::Binary { op, lhs, rhs }, ty, origin)
+        self.emit(Expression::Binary { op, lhs, rhs }, ty, origin)
     }
 
     /// `lhs && rhs` of two tests.
-    pub(in crate::elab) fn both(&mut self, lhs: LoweredExpr, rhs: LoweredExpr, origin: Origin) -> LoweredExpr {
-        self.emit(Expr::Binary { op: BinaryOp::And, lhs, rhs }, ValueType::Bool, origin)
+    pub(in crate::elab) fn both(&mut self, lhs: LoweredExpr, rhs: LoweredExpr, origin: IrOrigin) -> LoweredExpr {
+        self.emit(Expression::Binary { op: BinaryOp::And, lhs, rhs }, ValueType::Bool, origin)
     }
 
     /// A fresh read of the scrutinee.
-    pub(super) fn read_subject(&mut self, scope: &mut Scope, subject: &Subject, origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn read_subject(&mut self, scope: &mut Scope, subject: &Subject, origin: IrOrigin) -> Option<LoweredExpr> {
         match subject {
             Subject::Reread(expr) => self.lower_expr(scope, *expr),
-            Subject::Local(index, ty) => Some(self.emit(Expr::Local(*index), ty.clone(), origin)),
+            Subject::Local(index, ty) => Some(self.emit(Expression::Local(*index), ty.clone(), origin)),
             Subject::Value(expr) => Some(*expr),
             // An `Option` is read through its patterns (`option_test`), never as one value.
             Subject::Pair { .. } | Subject::RereadPair(_) | Subject::Shared { .. } => None,
@@ -209,11 +209,11 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// A fresh read of the flag (`payload` false) or of the payload of an `Option` subject.
-    pub(super) fn read_pair(&mut self, scope: &mut Scope, subject: &Subject, payload: bool, origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn read_pair(&mut self, scope: &mut Scope, subject: &Subject, payload: bool, origin: IrOrigin) -> Option<LoweredExpr> {
         match subject {
             Subject::Pair { is, val } => {
                 let (index, ty) = if payload { val } else { is };
-                Some(self.emit(Expr::Local(*index), ty.clone(), origin))
+                Some(self.emit(Expression::Local(*index), ty.clone(), origin))
             }
             Subject::RereadPair(expr) => {
                 let pair = self.lower_option(scope, *expr)?;
@@ -237,7 +237,7 @@ impl ValueLowering<'_, '_, '_> {
         };
         if self.state.design.language_items().names(res, LanguageItem::OptionNone) {
             let ty = ValueType::Bool;
-            return Some(PatternTest::when(self.emit(Expr::Unary { op: UnaryOp::Not, expr: present }, ty, origin)));
+            return Some(PatternTest::when(self.emit(Expression::Unary { op: UnaryOp::Not, expression: present }, ty, origin)));
         }
         match &node.kind {
             // `_` matches every `Option`; a name binds the whole one (`name @ p` when `p` matches).
@@ -265,14 +265,14 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A name over an `Option` subject: it takes the whole `Option`, packed from its flag and its
     /// payload (D8), when `sub`, the pattern after `@`, matches.
-    fn option_binding(&mut self, scope: &mut Scope, subject: &Subject, binding: DeclId, sub: Option<PatId>, present: LoweredExpr, origin: Origin) -> Option<PatternTest> {
+    fn option_binding(&mut self, scope: &mut Scope, subject: &Subject, binding: DeclId, sub: Option<PatId>, present: LoweredExpr, origin: IrOrigin) -> Option<PatternTest> {
         let mut found = match sub {
             Some(inner) => self.test_pattern(scope, subject, inner)?,
             None => PatternTest::everything(),
         };
         let payload = self.read_pair(scope, subject, true, origin.clone())?;
         let option = ValueType::Option(Box::new(self.type_of(payload)));
-        let value = self.emit(Expr::OptionPack { is: present, value: payload }, option, origin);
+        let value = self.emit(Expression::OptionPack { is: present, value: payload }, option, origin);
         found.bindings.push((binding, value));
         Some(found)
     }
@@ -311,12 +311,12 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The value a path pattern names: a unit variant or a constant, of the subject's type.
-    fn path_value(&mut self, res: Resolution, base: &ValueType, origin: Origin) -> Option<LoweredExpr> {
+    fn path_value(&mut self, res: Resolution, base: &ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         match res {
             Resolution::Decl(d) if matches!(self.state.design.decl_data(d).kind, DeclKind::Variant(_)) => {
                 let ValueType::Enum(id) = base else { return None };
                 let position = EnumLayout::variant_tag(self.state.design, d)? as u32;
-                Some(self.emit(Expr::VariantOf { ty: *id, variant: position, fields: Vec::new() }, base.clone(), origin))
+                Some(self.emit(Expression::VariantOf { value_type: *id, variant: position, fields: Vec::new() }, base.clone(), origin))
             }
             Resolution::Decl(d) if matches!(self.state.design.decl_data(d).kind, DeclKind::Const(_)) => match self.state.consts.constant(d) {
                 Ok(value) => Some(self.constant_expr(value, base.clone(), origin)),
@@ -354,11 +354,11 @@ impl ValueLowering<'_, '_, '_> {
         let binding = binding.filter(|binding| self.state.types.is_assigned(*binding))?;
         let held = scope.values.locals[variable as usize].clone();
         let copy = scope.values.locals.len() as u32;
-        scope.values.locals.push(Local { name: held.name, ty: held.ty.clone(), mutable: true });
+        scope.values.locals.push(Local { name: held.name, value_type: held.value_type.clone(), mutable: true });
         scope.values.local_index.insert(binding, copy);
         let origin = self.state.locator.origin(scope.values.file, self.state.design.decl_data(binding).span);
-        let init = self.emit(Expr::Local(variable), held.ty, origin);
-        Some(self.stmt(Stmt::Let { local: copy, init }))
+        let init = self.emit(Expression::Local(variable), held.value_type, origin);
+        Some(self.stmt(Statement::Let { local: copy, initial_value: init }))
     }
 
     /// A local for each name of `bindings`, holding the type of its value: the pairs of (local,
@@ -376,7 +376,7 @@ impl ValueLowering<'_, '_, '_> {
                 continue;
             }
             let local = self.bind_local(scope, *decl)?;
-            scope.values.locals[local as usize].ty = self.type_of(*value);
+            scope.values.locals[local as usize].value_type = self.type_of(*value);
             names.push((local, *value));
         }
         Some(names)
@@ -393,11 +393,11 @@ impl ValueLowering<'_, '_, '_> {
         }
         let ValueType::Option(payload) = self.type_of(packed) else { return None };
         let origin = self.state.locator.origin(scope.values.file, span);
-        let is = self.emit(Expr::OptionPart { option: packed, part: LevelPart::Is }, ValueType::Bool, origin.clone());
-        let val = self.emit(Expr::OptionPart { option: packed, part: LevelPart::Value }, *payload, origin);
+        let is = self.emit(Expression::OptionPart { option: packed, part: LevelPart::Is }, ValueType::Bool, origin.clone());
+        let val = self.emit(Expression::OptionPart { option: packed, part: LevelPart::Value }, *payload, origin);
         let first = scope.values.locals.len() as u32;
-        scope.values.locals.push(Local { name: format!("{name}.is"), ty: ValueType::Bool, mutable: false });
-        scope.values.locals.push(Local { name: format!("{name}.val"), ty: self.type_of(val), mutable: false });
+        scope.values.locals.push(Local { name: format!("{name}.is"), value_type: ValueType::Bool, mutable: false });
+        scope.values.locals.push(Local { name: format!("{name}.val"), value_type: self.type_of(val), mutable: false });
         scope.values.options.insert(decl, (first, first + 1));
         Some(vec![(first, is), (first + 1, val)])
     }
@@ -405,7 +405,7 @@ impl ValueLowering<'_, '_, '_> {
     /// `let name = value;` for each name: a fresh statement each time, so a guard and an arm's
     /// body (two blocks) both bind them.
     pub(super) fn binding_lets(&mut self, names: &[(u32, LoweredExpr)]) -> Vec<LoweredStmt> {
-        names.iter().map(|(local, init)| self.stmt(Stmt::Let { local: *local, init: *init })).collect()
+        names.iter().map(|(local, init)| self.stmt(Statement::Let { local: *local, initial_value: *init })).collect()
     }
 
     // ---- refutable patterns in conditions ---------------------------------------------------
@@ -428,10 +428,10 @@ impl ValueLowering<'_, '_, '_> {
             let k = scope.values.locals.iter().filter(|l| l.name.starts_with("match$") && !l.name.ends_with(".val")).count();
             let (is_ty, val_ty) = (self.type_of(pair.is), self.type_of(pair.val));
             let is = scope.values.locals.len() as u32;
-            scope.values.locals.push(Local { name: format!("match${k}.is"), ty: is_ty.clone(), mutable: false });
-            scope.values.locals.push(Local { name: format!("match${k}.val"), ty: val_ty.clone(), mutable: false });
-            let first = self.stmt(Stmt::Let { local: is, init: pair.is });
-            let second = self.stmt(Stmt::Let { local: is + 1, init: pair.val });
+            scope.values.locals.push(Local { name: format!("match${k}.is"), value_type: is_ty.clone(), mutable: false });
+            scope.values.locals.push(Local { name: format!("match${k}.val"), value_type: val_ty.clone(), mutable: false });
+            let first = self.stmt(Statement::Let { local: is, initial_value: pair.is });
+            let second = self.stmt(Statement::Let { local: is + 1, initial_value: pair.val });
             return Some((Subject::Pair { is: (is, is_ty), val: (is + 1, val_ty) }, vec![first, second]));
         }
         if scope.digital.no_locals || self.simple_read(scrutinee) {
@@ -441,8 +441,8 @@ impl ValueLowering<'_, '_, '_> {
         let ty = self.type_of(lowered);
         let index = scope.values.locals.len() as u32;
         let name = format!("match${}", scope.values.locals.iter().filter(|l| l.name.starts_with("match$")).count());
-        scope.values.locals.push(Local { name, ty: ty.clone(), mutable: false });
-        Some((Subject::Local(index, ty), vec![self.stmt(Stmt::Let { local: index, init: lowered })]))
+        scope.values.locals.push(Local { name, value_type: ty.clone(), mutable: false });
+        Some((Subject::Local(index, ty), vec![self.stmt(Statement::Let { local: index, initial_value: lowered })]))
     }
 
     /// The block `stmts` under the `lets` that bind the names of its pattern, as one expression.
@@ -452,7 +452,7 @@ impl ValueLowering<'_, '_, '_> {
         let mut lowered = lets;
         lowered.extend(rest);
         let ty = result.map_or(ValueType::Unit, |v| self.type_of(v));
-        let block = self.emit(Expr::Block { stmts: lowered.clone(), value: result }, ty, origin);
+        let block = self.emit(Expression::Block { statements: lowered.clone(), value: result }, ty, origin);
         self.note_block(block, &lowered, result);
         Some(block)
     }
@@ -472,21 +472,21 @@ impl ValueLowering<'_, '_, '_> {
         let origin = self.state.locator.origin(scope.values.file, span);
         let value = self.lower_arm_value(scope, expr, Some(half))?;
         let ty = self.type_of(value);
-        let block = self.emit(Expr::Block { stmts: lets.clone(), value: Some(value) }, ty, origin);
+        let block = self.emit(Expression::Block { statements: lets.clone(), value: Some(value) }, ty, origin);
         self.note_block(block, &lets, Some(value));
         Some(block)
     }
 
     /// The test of `matched` as a condition: `true` when it matches everything.
-    fn condition_of(&mut self, matched: &PatternTest, origin: &Origin) -> LoweredExpr {
+    fn condition_of(&mut self, matched: &PatternTest, origin: &IrOrigin) -> LoweredExpr {
         match matched.test {
             Some(test) => test,
-            None => self.emit(Expr::Bool(true), ValueType::Bool, origin.clone()),
+            None => self.emit(Expression::Bool(true), ValueType::Bool, origin.clone()),
         }
     }
 
     /// `if let p = e { A } else { B }`: `{ let s = e; if test(s, p) { let names; A } else { B } }`.
-    pub(super) fn lower_if_let(&mut self, scope: &mut Scope, cond: ExprId, then: &BlockNode, else_: Option<ExprId>, base: ValueType, half: Option<LevelPart>, origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn lower_if_let(&mut self, scope: &mut Scope, cond: ExprId, then: &BlockNode, else_: Option<ExprId>, base: ValueType, half: Option<LevelPart>, origin: IrOrigin) -> Option<LoweredExpr> {
         let ExprKind::Let { pat, expr } = self.state.design.expr_node(cond).kind.clone() else { return None };
         let (subject, prelude) = self.subject_of(scope, expr, true)?;
         let matched = self.test_pattern(scope, &subject, pat)?;
@@ -505,33 +505,33 @@ impl ValueLowering<'_, '_, '_> {
         scope.analog.guards.push(ArmCondition::IfLet);
         let otherwise = match else_ {
             Some(else_) => self.lower_arm_value(scope, else_, half),
-            None => Some(self.emit(Expr::Unit, ValueType::Unit, origin.clone())),
+            None => Some(self.emit(Expression::Unit, ValueType::Unit, origin.clone())),
         };
         scope.analog.guards.pop();
         AnalogLowering::leave_arm(scope, arm);
         let (taken, otherwise) = (taken?, otherwise?);
         let (taken, otherwise) = (self.fit_to(taken, &base), self.fit_to(otherwise, &base));
         let ty = base;
-        let whole = self.emit(Expr::If { cond: test, then: taken, otherwise }, ty.clone(), origin.clone());
+        let whole = self.emit(Expression::If { cond: test, then: taken, otherwise }, ty.clone(), origin.clone());
         if prelude.is_empty() {
             return Some(whole);
         }
-        Some(self.emit(Expr::Block { stmts: prelude, value: Some(whole) }, ty, origin))
+        Some(self.emit(Expression::Block { statements: prelude, value: Some(whole) }, ty, origin))
     }
 
     /// `while let p = e { body }` as `loop { let s = e; if test(s, p) { let names; body } else { break } }`,
     /// `e` read again at each iteration.
-    pub(super) fn lower_while_let(&mut self, scope: &mut Scope, pat: PatId, scrutinee: ExprId, body: &BlockNode, origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn lower_while_let(&mut self, scope: &mut Scope, pat: PatId, scrutinee: ExprId, body: &BlockNode, origin: IrOrigin) -> Option<LoweredExpr> {
         scope.values.loops.push(super::control::LoopFrame);
         let looped = self.lower_while_let_body(scope, pat, scrutinee, body, &origin);
         scope.values.loops.pop();
         let body = looped?;
-        Some(self.emit(Expr::Loop { body }, ValueType::Unit, origin))
+        Some(self.emit(Expression::Loop { body }, ValueType::Unit, origin))
     }
 
     /// The statements of the loop of a `while let`: the subject, then the `if` that runs the body
     /// or leaves.
-    fn lower_while_let_body(&mut self, scope: &mut Scope, pat: PatId, scrutinee: ExprId, body: &BlockNode, origin: &Origin) -> Option<Vec<LoweredStmt>> {
+    fn lower_while_let_body(&mut self, scope: &mut Scope, pat: PatId, scrutinee: ExprId, body: &BlockNode, origin: &IrOrigin) -> Option<Vec<LoweredStmt>> {
         let (subject, mut stmts) = self.subject_of(scope, scrutinee, true)?;
         let matched = self.test_pattern(scope, &subject, pat)?;
         let names = self.bind_names(scope, &matched.bindings)?;
@@ -539,10 +539,10 @@ impl ValueLowering<'_, '_, '_> {
         let lets = self.binding_lets(&names);
         let taken = self.bound_block(scope, lets, &body.stmts, body.span)?;
         let taken = self.fit_to(taken, &ValueType::Unit);
-        let leave = self.emit_exit(Expr::Break(None), origin.clone());
+        let leave = self.emit_exit(Expression::Break(None), origin.clone());
         let ty = ValueType::Unit;
-        let step = self.emit(Expr::If { cond: test, then: taken, otherwise: leave }, ty, origin.clone());
-        stmts.push(self.stmt(Stmt::Expr(step)));
+        let step = self.emit(Expression::If { cond: test, then: taken, otherwise: leave }, ty, origin.clone());
+        stmts.push(self.stmt(Statement::Expression(step)));
         Some(stmts)
     }
 
@@ -555,12 +555,12 @@ impl ValueLowering<'_, '_, '_> {
         out.extend(prelude);
         if let Some(test) = matched.test {
             let origin = self.state.locator.origin(file, otherwise.span);
-            let failed = self.emit(Expr::Unary { op: UnaryOp::Not, expr: test }, ValueType::Bool, origin.clone());
+            let failed = self.emit(Expression::Unary { op: UnaryOp::Not, expression: test }, ValueType::Bool, origin.clone());
             let Some(leave) = self.lower_block(scope, file, &otherwise.stmts, otherwise.span) else { return false };
             let leave = self.fit_to(leave, &ValueType::Unit);
-            let nothing = self.emit(Expr::Unit, ValueType::Unit, origin.clone());
-            let guard = self.emit(Expr::If { cond: failed, then: leave, otherwise: nothing }, ValueType::Unit, origin);
-            out.push(self.stmt(Stmt::Expr(guard)));
+            let nothing = self.emit(Expression::Unit, ValueType::Unit, origin.clone());
+            let guard = self.emit(Expression::If { cond: failed, then: leave, otherwise: nothing }, ValueType::Unit, origin);
+            out.push(self.stmt(Statement::Expression(guard)));
         }
         out.extend(self.binding_lets(&names));
         true

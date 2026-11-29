@@ -5,13 +5,13 @@
 
 use super::walk::CodeWalk;
 use super::{IdCheck, TypeCheck};
-use crate::ids::ExprId;
-use crate::model::{BodyData, CommitTarget, Expr, Origin, Projection, TypeKind, ValueType};
+use crate::ids::ExpressionId;
+use crate::model::{BodyData, CommitTarget, Expression, IrOrigin, Projection, ModelTypeKind, ValueType};
 
 impl TypeCheck<'_> {
-    /// An element read of carrier `carrier` at `index`: `form` names the read in the message, `ty` is the type the
+    /// An element read of carrier `carrier` at `index`: `form` names the read in the message, `value_type` is the type the
     /// expression records and `want_bool` says it is `x[k].changed()` (a `bool`) rather than a value of the element.
-    pub(super) fn element_read(&mut self, walk: &CodeWalk, origin: &Origin, form: &str, carrier: u32, index: ExprId, ty: &ValueType, want_bool: bool) {
+    pub(super) fn element_read(&mut self, walk: &CodeWalk, origin: &IrOrigin, form: &str, carrier: u32, index: ExpressionId, value_type: &ValueType, want_bool: bool) {
         if !walk.owner.in_body {
             self.wrong(walk, origin.clone(), format!("{form} outside a body"));
             return;
@@ -25,19 +25,19 @@ impl TypeCheck<'_> {
             return;
         };
         let want = if want_bool { ValueType::Bool } else { element.clone() };
-        self.own(walk, origin, ty, &want);
+        self.own(walk, origin, value_type, &want);
         self.index_in_range(walk, origin, form, index, count);
     }
 
     /// `index` is an integer expression, and when it is a constant it is below `count` (CV-25 AC 5 owns the run-time
     /// case).
-    pub(super) fn index_in_range(&mut self, walk: &CodeWalk, origin: &Origin, form: &str, index: ExprId, count: u64) {
+    pub(super) fn index_in_range(&mut self, walk: &CodeWalk, origin: &IrOrigin, form: &str, index: ExpressionId, count: u64) {
         if let Some(got) = self.reader.type_of(index) {
             if !got.is_integer() {
                 self.wrong(walk, origin.clone(), format!("the index of {form} must be an integer, found {got}"));
             }
         }
-        if let Some(Expr::Int(n)) = self.reader.ir.exprs.get(index.index()).map(|d| &d.kind) {
+        if let Some(Expression::Integer(n)) = self.reader.ir.expressions.get(index.index()).map(|d| &d.kind) {
             if *n < 0 || *n as u128 >= count as u128 {
                 self.wrong(walk, origin.clone(), format!("the constant index {n} of {form} is out of range for an array of {count}"));
             }
@@ -45,7 +45,7 @@ impl TypeCheck<'_> {
     }
 
     /// The element `element` of an element event names an array carrier of the body, below its count.
-    pub(super) fn element_event(&mut self, item: &str, origin: &Origin, body: &BodyData, carrier: u32, element: u64) {
+    pub(super) fn element_event(&mut self, item: &str, origin: &IrOrigin, body: &BodyData, carrier: u32, element: u64) {
         match body.carriers.get(carrier as usize) {
             None => self.findings.report(item.to_string(), origin.clone(), format!("element event of carrier {carrier}, out of range ({} carriers)", body.carriers.len())),
             Some(c) => match c.count {
@@ -58,18 +58,18 @@ impl TypeCheck<'_> {
         }
     }
 
-    /// The type of the levels `path` names inside a value of type `ty`: a field of a struct or a tuple, an element of
+    /// The type of the levels `path` names inside a value of type `value_type`: a field of a struct or a tuple, an element of
     /// a value array (an integer index, a constant one below the length). `Err` names the first step that fails.
-    pub(super) fn projected(&self, ty: &ValueType, path: &[Projection]) -> Result<ValueType, String> {
-        let mut at = ty.clone();
+    pub(super) fn projected(&self, value_type: &ValueType, path: &[Projection]) -> Result<ValueType, String> {
+        let mut at = value_type.clone();
         for step in path {
             at = match (step, &at) {
                 (Projection::Field(k), ValueType::Tuple(parts)) => {
                     parts.get(*k as usize).cloned().ok_or_else(|| format!("field {k} of a tuple of {}", parts.len()))?
                 }
                 (Projection::Field(k), ValueType::Struct(id)) => match self.reader.ir.types.get(id.index()).map(|t| &t.kind) {
-                    Some(TypeKind::Struct { fields, .. }) => {
-                        fields.get(*k as usize).map(|(_, ty)| ty.clone()).ok_or_else(|| format!("field {k} of a struct of {}", fields.len()))?
+                    Some(ModelTypeKind::Struct { fields, .. }) => {
+                        fields.get(*k as usize).map(|(_, value_type)| value_type.clone()).ok_or_else(|| format!("field {k} of a struct of {}", fields.len()))?
                     }
                     _ => return Err(format!("field {k} of a type that is no struct")),
                 },
@@ -77,28 +77,28 @@ impl TypeCheck<'_> {
                     if self.reader.type_of(*index).is_some_and(|t| !t.is_integer()) {
                         return Err("an index that is no integer".to_string());
                     }
-                    if let Some(Expr::Int(n)) = self.reader.ir.exprs.get(index.index()).map(|d| &d.kind) {
+                    if let Some(Expression::Integer(n)) = self.reader.ir.expressions.get(index.index()).map(|d| &d.kind) {
                         if *n < 0 || *n as u128 >= *length as u128 {
                             return Err(format!("the constant index {n} of an array of {length}"));
                         }
                     }
                     (**element).clone()
                 }
-                (step, ty) => return Err(format!("{step:?} into a value of type {ty}")),
+                (step, value_type) => return Err(format!("{step:?} into a value of type {value_type}")),
             };
         }
         Ok(at)
     }
 
-    /// The type a commit or a definition of carrier `carrier` (holding `ty`) writes through `element` and `path`: the
+    /// The type a commit or a definition of carrier `carrier` (holding `value_type`) writes through `element` and `path`: the
     /// carrier's whole value, an element of an array carrier, or the levels the projections name inside either. `None`
     /// after reporting a target that does not fit the carrier.
     pub(super) fn written_type(
         &mut self,
         walk: &CodeWalk,
-        origin: &Origin,
+        origin: &IrOrigin,
         carrier: u32,
-        ty: &ValueType,
+        value_type: &ValueType,
         element: Option<&dyn ElementOf>,
         path: &[Projection],
     ) -> Option<ValueType> {
@@ -106,7 +106,7 @@ impl TypeCheck<'_> {
         let base = match (count, element) {
             (Some(count), Some(element)) => {
                 element.check(self, walk, origin, count);
-                ty.clone()
+                value_type.clone()
             }
             (Some(_), None) => {
                 // the ABI commits through an element (abi.md §3): a statement's range is inside one element
@@ -117,10 +117,10 @@ impl TypeCheck<'_> {
                 self.wrong(walk, origin.clone(), format!("an element of carrier {carrier}, which is no array of carriers"));
                 return None;
             }
-            (None, None) => ty.clone(),
+            (None, None) => value_type.clone(),
         };
         if let Some(Projection::Index(index)) =
-            path.iter().find(|step| matches!(step, Projection::Index(i) if !matches!(self.reader.ir.exprs.get(i.index()).map(|d| &d.kind), Some(Expr::Int(_)))))
+            path.iter().find(|step| matches!(step, Projection::Index(i) if !matches!(self.reader.ir.expressions.get(i.index()).map(|d| &d.kind), Some(Expression::Integer(_)))))
         {
             self.wrong(walk, origin.clone(), format!("a run-time index {index:?} into the value of carrier {carrier}: a commit's byte range is fixed in the shape"));
             return None;
@@ -135,20 +135,20 @@ impl TypeCheck<'_> {
     }
 
     /// The target of a commit: its element (an expression) and its steps.
-    pub(super) fn commit_type(&mut self, walk: &CodeWalk, origin: &Origin, carrier: u32, ty: &ValueType, target: Option<&CommitTarget>) -> Option<ValueType> {
+    pub(super) fn commit_type(&mut self, walk: &CodeWalk, origin: &IrOrigin, carrier: u32, value_type: &ValueType, target: Option<&CommitTarget>) -> Option<ValueType> {
         match target {
-            None => self.written_type(walk, origin, carrier, ty, None, &[]),
+            None => self.written_type(walk, origin, carrier, value_type, None, &[]),
             Some(target) => {
                 let element = target.element.map(ExpressionElement);
-                self.written_type(walk, origin, carrier, ty, element.as_ref().map(|e| e as &dyn ElementOf), &target.path)
+                self.written_type(walk, origin, carrier, value_type, element.as_ref().map(|e| e as &dyn ElementOf), &target.path)
             }
         }
     }
 
     /// The type a definition of carrier `carrier` writes through `element` and `path`.
-    pub(super) fn drive_type(&mut self, walk: &CodeWalk, origin: &Origin, carrier: u32, ty: &ValueType, element: Option<u64>, path: &[Projection]) -> Option<ValueType> {
+    pub(super) fn drive_type(&mut self, walk: &CodeWalk, origin: &IrOrigin, carrier: u32, value_type: &ValueType, element: Option<u64>, path: &[Projection]) -> Option<ValueType> {
         let element = element.map(ConstantElement);
-        self.written_type(walk, origin, carrier, ty, element.as_ref().map(|e| e as &dyn ElementOf), path)
+        self.written_type(walk, origin, carrier, value_type, element.as_ref().map(|e| e as &dyn ElementOf), path)
     }
 }
 
@@ -217,14 +217,14 @@ impl IdCheck<'_> {
 /// An element of an array carrier a commit or a definition names, checked against the array's count.
 pub(super) trait ElementOf {
     /// Reports an element that does not fit an array of `count`.
-    fn check(&self, checker: &mut TypeCheck<'_>, walk: &CodeWalk, origin: &Origin, count: u64);
+    fn check(&self, checker: &mut TypeCheck<'_>, walk: &CodeWalk, origin: &IrOrigin, count: u64);
 }
 
 /// A commit's element: an integer expression, constant or not.
-pub(super) struct ExpressionElement(ExprId);
+pub(super) struct ExpressionElement(ExpressionId);
 
 impl ElementOf for ExpressionElement {
-    fn check(&self, checker: &mut TypeCheck<'_>, walk: &CodeWalk, origin: &Origin, count: u64) {
+    fn check(&self, checker: &mut TypeCheck<'_>, walk: &CodeWalk, origin: &IrOrigin, count: u64) {
         checker.index_in_range(walk, origin, "a commit's element", self.0, count);
     }
 }
@@ -233,7 +233,7 @@ impl ElementOf for ExpressionElement {
 pub(super) struct ConstantElement(u64);
 
 impl ElementOf for ConstantElement {
-    fn check(&self, checker: &mut TypeCheck<'_>, walk: &CodeWalk, origin: &Origin, count: u64) {
+    fn check(&self, checker: &mut TypeCheck<'_>, walk: &CodeWalk, origin: &IrOrigin, count: u64) {
         if self.0 >= count {
             checker.wrong(walk, origin.clone(), format!("the element {} of a definition is out of range for an array of {count}", self.0));
         }

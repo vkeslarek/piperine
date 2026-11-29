@@ -5,7 +5,7 @@
 //! cited at its assertion.
 #![cfg(unix)]
 
-use piperine_ir::{BinaryOp, BodyId, CarrierRole, Drive, Expr, FunctionSpec, IrBuilder, Local, ValueType};
+use piperine_ir::{BinaryOp, BodyId, CarrierRole, Drive, Expression, BuildFunctionSpec, IrBuilder, Local, ValueType};
 
 use piperine_ir_fixtures::digital;
 use piperine_ir_fixtures::alone;
@@ -28,18 +28,18 @@ impl ResolveBodies {
                 let mut total = x.real(1000.0 * count as f64);
                 for at in 0..count {
                     let drives = x.local(0, ValueType::Array(Box::new(ValueAliases::u(8)), count));
-                    let index = x.int(at as i128, ValueAliases::u(64));
-                    let element = x.b.expr(Expr::Index { expr: drives, index }, ValueAliases::u(8), x.origin());
+                    let index = x.integer(at as i128, ValueAliases::u(64));
+                    let element = x.b.expression(Expression::Index { expression: drives, index }, ValueAliases::u(8), x.origin());
                     let widened = x.cast(element, ValueType::F64, ValueType::F64);
                     total = x.bin(BinaryOp::Add, total, widened, ValueType::F64);
                 }
-                b.function(FunctionSpec {
+                b.function(BuildFunctionSpec {
                     name: format!("resolve~{count}"),
                     origin: Buck::origin(F, 3, 5),
-                    params: vec![Local { name: "drives".into(), ty: ValueType::Array(Box::new(ValueAliases::u(8)), count), mutable: false }],
-                    ret: ValueType::F64,
+                    params: vec![Local { name: "drives".into(), value_type: ValueType::Array(Box::new(ValueAliases::u(8)), count), mutable: false }],
+                    return_type: ValueType::F64,
                     // the locals of a function begin with its parameters
-                    locals: vec![Local { name: "drives".into(), ty: ValueType::Array(Box::new(ValueAliases::u(8)), count), mutable: false }],
+                    locals: vec![Local { name: "drives".into(), value_type: ValueType::Array(Box::new(ValueAliases::u(8)), count), mutable: false }],
                     body: total,
                 })
             })
@@ -54,7 +54,7 @@ impl ResolveBodies {
             b.carrier(body, Buck::carrier(name, ValueAliases::u(8), CarrierRole::In, None, F, 4, 5)).expect("a body this builder handed out");
         }
         b.carrier(body, Buck::carrier("v", ValueType::F64, CarrierRole::Out, None, F, 4, 5)).expect("a body this builder handed out");
-        let resolve = b.expr(Expr::Resolve { by_count, drives: vec![0, 1], except: None }, ValueType::F64, Buck::origin(F, 4, 9));
+        let resolve = b.expression(Expression::Resolve { by_count, drives: vec![0, 1], except: None }, ValueType::F64, Buck::origin(F, 4, 9));
         b.drive(body, Drive { carrier: 2, value: resolve, after: None, origin: Buck::origin(F, 4, 9), element: None, path: vec![] }).expect("a body this builder handed out");
         body
     }
@@ -65,9 +65,9 @@ impl ResolveBodies {
         b.carrier(body, Buck::carrier("w", ValueType::F64, CarrierRole::Resolved { driven: ValueAliases::u(8), port: true }, None, F, 7, 5)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("seen", ValueType::F64, CarrierRole::Signal, None, F, 8, 5)).expect("a body this builder handed out");
         let mut x = Dx::new(b, F, 7, 9);
-        let five = x.int(5, ValueAliases::u(8));
+        let five = x.integer(5, ValueAliases::u(8));
         b.drive(body, Drive { carrier: 0, value: five, after: None, origin: Buck::origin(F, 7, 9), element: None, path: vec![] }).expect("a body this builder handed out");
-        let others = b.expr(Expr::Others(0), ValueType::F64, Buck::origin(F, 8, 9));
+        let others = b.expression(Expression::Others(0), ValueType::F64, Buck::origin(F, 8, 9));
         b.drive(body, Drive { carrier: 1, value: others, after: None, origin: Buck::origin(F, 8, 9), element: None, path: vec![] }).expect("a body this builder handed out");
         body
     }

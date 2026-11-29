@@ -40,7 +40,7 @@ fn a_checked_ir_is_accepted() {
 fn the_held_circuit_holds_out_at_zero() {
     let ir = HandCircuits::rc_held();
     let out = ir.node_at("RcHeld.out").expect("node out");
-    assert_eq!(out.init().map(|r| r.get()), Some(0.0));
+    assert_eq!(out.initial_value().map(|r| r.get()), Some(0.0));
     let r1 = ir.instance_at("RcHeld.r1").expect("r1");
     assert_eq!(r1.binding(1), Some(NodeRef::Node(out.id())));
 }

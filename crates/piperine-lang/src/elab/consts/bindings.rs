@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use piperine_ir::Constant;
+use piperine_ir::TypeConstant;
 
 use super::ConstTree;
 use crate::pom::DeclId;
@@ -10,7 +10,7 @@ use crate::pom::DeclId;
 /// The bound value of each param declaration an evaluation may read.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Bindings {
-    pub(super) values: BTreeMap<DeclId, Constant>,
+    pub(super) values: BTreeMap<DeclId, TypeConstant>,
     /// The value of each composite param, taken apart: a `Constant::Aggregate` is an entry of the
     /// IR's arena, which this evaluator cannot read, so it reads the tree.
     pub(super) trees: BTreeMap<DeclId, ConstTree>,
@@ -22,13 +22,13 @@ impl Bindings {
         Bindings::default()
     }
 
-    pub fn bind(&mut self, param: DeclId, value: Constant) {
+    pub fn bind(&mut self, param: DeclId, value: TypeConstant) {
         self.values.insert(param, value);
     }
 
     /// Binds a composite param to its constant of the IR's arena and to `tree`, the same value
     /// taken apart for the evaluator.
-    pub fn bind_composite(&mut self, param: DeclId, value: Constant, tree: ConstTree) {
+    pub fn bind_composite(&mut self, param: DeclId, value: TypeConstant, tree: ConstTree) {
         self.values.insert(param, value);
         self.trees.insert(param, tree);
     }
@@ -36,7 +36,7 @@ impl Bindings {
     /// The integer value of each param bound to one, by param.
     pub fn integers(&self) -> Vec<(DeclId, i128)> {
         self.values.iter().filter_map(|(param, value)| match value {
-            Constant::Int(number) => Some((*param, *number)),
+            TypeConstant::Integer(number) => Some((*param, *number)),
             _ => None,
         }).collect()
     }
@@ -51,14 +51,14 @@ impl Bindings {
         self.values.is_empty()
     }
 
-    pub fn get(&self, param: DeclId) -> Option<Constant> {
+    pub fn get(&self, param: DeclId) -> Option<TypeConstant> {
         self.values.get(&param).copied()
     }
 
     /// The params bound to a non-negative integer, as the integer folder reads them.
     pub(in crate::elab) fn counts(&self) -> BTreeMap<DeclId, u128> {
         self.values.iter().filter_map(|(decl, value)| match value {
-            Constant::Int(count) => u128::try_from(*count).ok().map(|count| (*decl, count)),
+            TypeConstant::Integer(count) => u128::try_from(*count).ok().map(|count| (*decl, count)),
             _ => None,
         }).collect()
     }
@@ -72,7 +72,7 @@ impl Bindings {
     }
 
     /// Forgets the value of `decl`; the value it had, if any.
-    pub(in crate::elab) fn unbind(&mut self, decl: DeclId) -> Option<Constant> {
+    pub(in crate::elab) fn unbind(&mut self, decl: DeclId) -> Option<TypeConstant> {
         self.trees.remove(&decl);
         self.values.remove(&decl)
     }

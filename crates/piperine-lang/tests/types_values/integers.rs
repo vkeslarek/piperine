@@ -344,7 +344,7 @@ fn every_h1_row_types_with_its_signature() {
     let same: fn(Ty) -> Ty = |t| t;
     let option: fn(Ty) -> Ty = |t| Ty::Option(Box::new(t));
     let rows: [Row; 13] = [
-        ("abs()", IntAbs, same),
+        ("abs()", IntegerAbs, same),
         ("min(y)", Min, same),
         ("max(y)", Max, same),
         ("clamp(y, y)", Clamp, same),

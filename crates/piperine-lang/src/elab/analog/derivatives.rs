@@ -17,7 +17,7 @@
 use super::AnalogLowering;
 use std::collections::BTreeSet;
 
-use piperine_ir::{Derivative, Expr, ExprId as LoweredExpr, Origin, ValueType};
+use piperine_ir::{Derivative, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
 use crate::elab::elaborator::Scope;
 use crate::refusal::forms::AnalogForm;
@@ -101,9 +101,9 @@ impl AnalogLowering<'_, '_, '_> {
     /// A `ddt` call that is no whole addend, as the site it is: `Expr::Derivative(k)`. The site is
     /// made the first time the call is read in the frame and its state and `abstol` are lowered
     /// standalone; `None` after a diagnostic.
-    pub(super) fn lower_derivative(&mut self, scope: &mut Scope, call: ExprId, args: &[ExprId], origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn lower_derivative(&mut self, scope: &mut Scope, call: ExprId, args: &[ExprId], origin: IrOrigin) -> Option<LoweredExpr> {
         if let Some(site) = self.state.structure.frames[scope.values.frame].derivatives.get(&call).copied() {
-            return Some(self.emit(Expr::Derivative(site), ValueType::F64, origin));
+            return Some(self.emit(Expression::Derivative(site), ValueType::F64, origin));
         }
         let span = self.state.design.expr_node(call).span;
         let [state, rest @ ..] = args else { return None };
@@ -122,7 +122,7 @@ impl AnalogLowering<'_, '_, '_> {
         let site = self.state.digital.structure.derivatives.len() as u32;
         self.state.digital.structure.derivatives.push(Derivative { name: format!("d{site}"), state, abstol, origin: origin.clone() });
         self.state.structure.frames[scope.values.frame].derivatives.insert(call, site);
-        Some(self.emit(Expr::Derivative(site), ValueType::F64, origin))
+        Some(self.emit(Expression::Derivative(site), ValueType::F64, origin))
     }
 
     /// A scope that reads what `scope` names but holds no local (§14 rule 9): a block-local `let`

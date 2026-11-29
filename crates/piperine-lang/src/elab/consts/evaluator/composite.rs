@@ -16,7 +16,7 @@
 //! any variant stays its tag (§2 rule 5), as everywhere else in this evaluator.
 
 
-use piperine_ir::{AggregateId, Constant};
+use piperine_ir::{AggregateId, TypeConstant};
 
 use super::control::{Argument};
 use super::{Bindings, ConstEval, ConstFault};
@@ -53,14 +53,14 @@ pub(super) struct Composite {
     /// What it is made of.
     pub(super) kind: CompositeKind,
     /// Its parts.
-    pub(super) parts: Vec<Constant>,
+    pub(super) parts: Vec<TypeConstant>,
 }
 
 /// A folded value with its composites taken apart, for the elaborator to turn into IR constants.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ConstTree {
     /// A scalar.
-    Scalar(Constant),
+    Scalar(TypeConstant),
     /// A composite and its parts.
     Composite {
         /// What it is made of.
@@ -72,47 +72,47 @@ pub enum ConstTree {
 
 impl ConstEval<'_, '_> {
     /// Adds the composite of `kind` and `parts`; the `Constant` that names it.
-    pub(super) fn make(&mut self, kind: CompositeKind, parts: Vec<Constant>) -> Constant {
+    pub(super) fn make(&mut self, kind: CompositeKind, parts: Vec<TypeConstant>) -> TypeConstant {
         self.composites.push(Composite { kind, parts });
-        Constant::Aggregate(AggregateId((self.composites.len() - 1) as u32))
+        TypeConstant::Aggregate(AggregateId((self.composites.len() - 1) as u32))
     }
 
     /// The composite `value` names, when it names one.
-    pub(super) fn composite_of(&self, value: Constant) -> Option<&Composite> {
+    pub(super) fn composite_of(&self, value: TypeConstant) -> Option<&Composite> {
         match value {
-            Constant::Aggregate(id) => self.composites.get(id.index()),
+            TypeConstant::Aggregate(id) => self.composites.get(id.index()),
             _ => None,
         }
     }
 
     /// The levels word the function `encode` of a hand-written `Repr` gives for the value `init` folds to: level `k`
     /// is bit `k` (GN-05). The word is what a carrier of such a type is initialized with.
-    pub(in crate::elab) fn encoded_word(&mut self, init: ExprId, encode: DeclId, bindings: &Bindings) -> Result<Constant, ConstFault> {
+    pub(in crate::elab) fn encoded_word(&mut self, init: ExprId, encode: DeclId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let value = self.fold(init, bindings)?;
         self.levels_word(init, encode, value)
     }
 
     /// [`ConstEval::encoded_word`] for a value given as a `tree` (the `Default` of a type, which no expression writes);
     /// `at` is the expression a fault is reported at.
-    pub(in crate::elab) fn encoded_tree_word(&mut self, at: ExprId, encode: DeclId, tree: &ConstTree) -> Result<Constant, ConstFault> {
+    pub(in crate::elab) fn encoded_tree_word(&mut self, at: ExprId, encode: DeclId, tree: &ConstTree) -> Result<TypeConstant, ConstFault> {
         let value = self.adopt(tree);
         self.levels_word(at, encode, value)
     }
 
     /// The levels word the function `encode` gives for `value`, `at` the expression a fault names.
-    pub(super) fn levels_word(&mut self, init: ExprId, encode: DeclId, value: Constant) -> Result<Constant, ConstFault> {
+    pub(super) fn levels_word(&mut self, init: ExprId, encode: DeclId, value: TypeConstant) -> Result<TypeConstant, ConstFault> {
         let levels = self.apply_function(init, encode, vec![Argument { value: Some(value), function: None }])?;
         let (_, parts) = self.parts_of(init, levels, "the levels of an `encode`")?;
         let mut word: i128 = 0;
         for (level, part) in parts.iter().enumerate() {
-            let Constant::Bool(high) = part else { return Err(ConstFault::refused(init, ConstantForm::EncodeThatGivesLevelThatIsNot)) };
+            let TypeConstant::Bool(high) = part else { return Err(ConstFault::refused(init, ConstantForm::EncodeThatGivesLevelThatIsNot)) };
             word |= i128::from(*high) << level;
         }
-        Ok(Constant::Int(word))
+        Ok(TypeConstant::Integer(word))
     }
 
     /// The composite `value` names and its parts copied out, or a fault naming `expr`.
-    pub(super) fn parts_of(&self, expr: ExprId, value: Constant, what: &str) -> Result<(CompositeKind, Vec<Constant>), ConstFault> {
+    pub(super) fn parts_of(&self, expr: ExprId, value: TypeConstant, what: &str) -> Result<(CompositeKind, Vec<TypeConstant>), ConstFault> {
         match self.composite_of(value) {
             Some(composite) => Ok((composite.kind, composite.parts.clone())),
             None => Err(ConstFault::refused_with(expr, ConstantForm::ThatIsNotCompositeValue, [what.to_string()])),
@@ -120,7 +120,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// The value `tree` describes, its composites added to this evaluator's own.
-    pub(super) fn adopt(&mut self, tree: &ConstTree) -> Constant {
+    pub(super) fn adopt(&mut self, tree: &ConstTree) -> TypeConstant {
         match tree {
             ConstTree::Scalar(value) => *value,
             ConstTree::Composite { kind, parts } => {
@@ -131,7 +131,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// `value` as a tree: its composites taken apart down to the scalars.
-    pub(super) fn export(&self, value: Constant) -> ConstTree {
+    pub(super) fn export(&self, value: TypeConstant) -> ConstTree {
         match self.composite_of(value) {
             Some(composite) => ConstTree::Composite { kind: composite.kind, parts: composite.parts.iter().map(|part| self.export(*part)).collect() },
             None => ConstTree::Scalar(value),

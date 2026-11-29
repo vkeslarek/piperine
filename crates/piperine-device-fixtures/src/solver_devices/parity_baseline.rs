@@ -4,7 +4,7 @@ use std::sync::{Arc, OnceLock};
 use piperine_abi::device::{Device, Eval, Fault, Flow, React, Values};
 use piperine_abi::layout::{BIT, F64, HIGH, LOW};
 use piperine_abi::raw::{
-    Cell, DEFAULT, GROUND, Module, Partial, Shape, Statement, ambient, cell, global, op, part, pin_flag, role, watch,
+    Cell, DEFAULT, GROUND, Module, Partial, Shape, ShapeStatement, ambient, cell, global, op, part, pin_flag, role, watch,
 };
 use piperine_abi::shape::{FunctionSpec, PinSpec, ReactionSpec, ShapeBuf, ShapeRef, TermSpec, WatchSpec};
 use piperine_abi::thunk::module;
@@ -273,7 +273,7 @@ impl ParityBaselineShapes {
             origin: ORIGIN,
             on: vec![start, up, down],
             reads: vec![ParityBaselineShapes::pin(sense), ParityBaselineShapes::pin(th)],
-            writes: vec![Statement { pin: out, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
+            writes: vec![ShapeStatement { pin: out, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
             ..ReactionSpec::default()
         });
         s.freeze()

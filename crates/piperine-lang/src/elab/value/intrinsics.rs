@@ -5,7 +5,7 @@
 //! - `matches_bits(s, p)` compares the planes of `s` against the masks of the pattern; `x` constrains no level.
 
 use super::ValueLowering;
-use piperine_ir::{Expr, ExprId as LoweredExpr, Origin, ValueType};
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
 use crate::elab::elaborator::Scope;
 use crate::refusal::forms::AnalogForm;
@@ -15,7 +15,7 @@ use piperine_ir::BinaryOp;
 
 impl ValueLowering<'_, '_, '_> {
     /// A call of an intrinsic whose call expression is `expr` and its arguments `args`.
-    pub(super) fn lower_intrinsic(&mut self, scope: &mut Scope, expr: ExprId, intrinsic: Intrinsic, args: &[ExprId], origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn lower_intrinsic(&mut self, scope: &mut Scope, expr: ExprId, intrinsic: Intrinsic, args: &[ExprId], origin: IrOrigin) -> Option<LoweredExpr> {
         match (intrinsic, args) {
             (Intrinsic::Logic, [pattern]) => self.lower_logic_pattern(scope, expr, *pattern, origin),
             (Intrinsic::MatchesBits, [subject, pattern]) => self.lower_matches_bits(scope, expr, *subject, *pattern, origin),
@@ -65,7 +65,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `logic(p)`: the struct of the two planes the pattern names.
-    fn lower_logic_pattern(&mut self, scope: &mut Scope, expr: ExprId, pattern: ExprId, origin: Origin) -> Option<LoweredExpr> {
+    fn lower_logic_pattern(&mut self, scope: &mut Scope, expr: ExprId, pattern: ExprId, origin: IrOrigin) -> Option<LoweredExpr> {
         let ty = self.typed(expr)?;
         let (Some(levels), Some(stored)) = (self.logic_levels(&ty), self.value_type(&ty)) else {
             self.elaboration.refuse(scope.values.file, self.state.design.expr_node(expr).span, AnalogForm::LogicCallWhoseTypeIsNotLogic);
@@ -73,13 +73,13 @@ impl ValueLowering<'_, '_, '_> {
         };
         let (binary, value) = self.call_pattern(scope, pattern, levels)?.planes();
         let ValueType::Struct(id) = stored else { return None };
-        let plane = ValueType::UInt(levels);
-        let fields = vec![self.emit(Expr::Int(binary as i128), plane.clone(), origin.clone()), self.emit(Expr::Int(value as i128), plane, origin.clone())];
-        Some(self.emit(Expr::StructOf { ty: id, fields }, stored, origin))
+        let plane = ValueType::UnsignedInteger(levels);
+        let fields = vec![self.emit(Expression::Integer(binary as i128), plane.clone(), origin.clone()), self.emit(Expression::Integer(value as i128), plane, origin.clone())];
+        Some(self.emit(Expression::StructOf { value_type: id, fields }, stored, origin))
     }
 
     /// `matches_bits(s, p)`: both planes of `s` under the masks of the pattern equal what the pattern wants.
-    fn lower_matches_bits(&mut self, scope: &mut Scope, expr: ExprId, subject: ExprId, pattern: ExprId, origin: Origin) -> Option<LoweredExpr> {
+    fn lower_matches_bits(&mut self, scope: &mut Scope, expr: ExprId, subject: ExprId, pattern: ExprId, origin: IrOrigin) -> Option<LoweredExpr> {
         let subject_type = self.typed(subject)?;
         let Some(levels) = self.logic_levels(&subject_type) else {
             self.elaboration.refuse(scope.values.file, self.state.design.expr_node(expr).span, AnalogForm::MatchesBitsSubjectThatIsNotLogic);
@@ -87,15 +87,15 @@ impl ValueLowering<'_, '_, '_> {
         };
         let masks = self.call_pattern(scope, pattern, levels)?.masks();
         let subject = self.lower_expr(scope, subject)?;
-        let plane = ValueType::UInt(levels);
+        let plane = ValueType::UnsignedInteger(levels);
         let mut checks = Vec::new();
         for (index, mask, wanted) in [(0u32, masks.binary_mask, masks.binary_wanted), (1, masks.value_mask, masks.value_wanted)] {
-            let field = self.emit(Expr::Field { expr: subject, index }, plane.clone(), origin.clone());
-            let mask = self.emit(Expr::Int(mask as i128), plane.clone(), origin.clone());
-            let wanted = self.emit(Expr::Int(wanted as i128), plane.clone(), origin.clone());
-            let held = self.emit(Expr::Binary { op: BinaryOp::BitAnd, lhs: field, rhs: mask }, plane.clone(), origin.clone());
-            checks.push(self.emit(Expr::Binary { op: BinaryOp::Eq, lhs: held, rhs: wanted }, ValueType::Bool, origin.clone()));
+            let field = self.emit(Expression::Field { expression: subject, index }, plane.clone(), origin.clone());
+            let mask = self.emit(Expression::Integer(mask as i128), plane.clone(), origin.clone());
+            let wanted = self.emit(Expression::Integer(wanted as i128), plane.clone(), origin.clone());
+            let held = self.emit(Expression::Binary { op: BinaryOp::BitAnd, lhs: field, rhs: mask }, plane.clone(), origin.clone());
+            checks.push(self.emit(Expression::Binary { op: BinaryOp::Eq, lhs: held, rhs: wanted }, ValueType::Bool, origin.clone()));
         }
-        Some(self.emit(Expr::Binary { op: BinaryOp::And, lhs: checks[0], rhs: checks[1] }, ValueType::Bool, origin))
+        Some(self.emit(Expression::Binary { op: BinaryOp::And, lhs: checks[0], rhs: checks[1] }, ValueType::Bool, origin))
     }
 }

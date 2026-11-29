@@ -1,14 +1,14 @@
 //! The `arenas` section: one line per expression and statement, and the id-level references.
 
-use crate::ids::{ExprId, StmtId};
+use crate::ids::{ExpressionId, StatementId};
 use crate::model::{
-    BinaryOp, BodyData, ChildValue, EmitField, Env, EventSource, Expr, LevelPart, MathFn, Method, NodeRef, Operator, Projection, QuantityRole, Stmt, Terminal, UnaryOp,
+    BinaryOp, BodyData, ChildValue, EmitField, ValueEnvironment, EventSource, Expression, LevelPart, MathFn, ValueMethod, NodeRef, Operator, Projection, QuantityRole, Statement, Terminal, UnaryOp,
 };
-use crate::real::Real;
+use crate::real::IrReal;
 
-use super::Printer;
+use super::IrPrinter;
 
-impl<'a> Printer<'a> {
+impl<'a> IrPrinter<'a> {
     /// The id-level part of the text: what the tree shows by name or not at all.
     pub(super) fn arenas(&mut self) {
         self.line(0, "arenas");
@@ -54,7 +54,7 @@ impl<'a> Printer<'a> {
                         .iter()
                         .map(|(p, v)| match v {
                             ChildValue::Const(k) => format!("p{p}={k}"),
-                            ChildValue::Expr(e) => format!("p{p}=e{}", e.0),
+                            ChildValue::Expression(e) => format!("p{p}=e{}", e.0),
                         })
                         .collect();
                     let values = if values.is_empty() { String::new() } else { format!(" values ({})", values.join(", ")) };
@@ -68,8 +68,8 @@ impl<'a> Printer<'a> {
                     format!("(body {} nodes ({}) params ({}){values}{carriers})", c.body.0, nodes.join(", "), params.join(", "))
                 })
                 .collect();
-            let analog = body.analog.as_ref().map_or("-".to_string(), |stmts| {
-                let ids: Vec<String> = stmts.iter().map(|s| format!("s{}", s.0)).collect();
+            let analog = body.analog.as_ref().map_or("-".to_string(), |statements| {
+                let ids: Vec<String> = statements.iter().map(|s| format!("s{}", s.0)).collect();
                 format!("({})", ids.join(", "))
             });
             self.line(
@@ -87,8 +87,8 @@ impl<'a> Printer<'a> {
     /// The `discrete` line of a body: its drives, events and reactions by id; none for a body with none.
     fn discrete_arena_line(&mut self, i: usize, body: &BodyData) {
             if !(body.drives.is_empty() && body.events.is_empty() && body.reactions.is_empty()) {
-                let opt = |e: Option<ExprId>| e.map_or("-".to_string(), |a| format!("e{}", a.0));
-                let drives: Vec<String> = body.drives.iter().map(|d| format!("(c{} e{} {}{})", d.carrier, d.value.0, opt(d.after), Printer::drive_target_key(d))).collect();
+                let opt = |e: Option<ExpressionId>| e.map_or("-".to_string(), |a| format!("e{}", a.0));
+                let drives: Vec<String> = body.drives.iter().map(|d| format!("(c{} e{} {}{})", d.carrier, d.value.0, opt(d.after), IrPrinter::drive_target_key(d))).collect();
                 let events: Vec<String> = body
                     .events
                     .iter()
@@ -107,8 +107,8 @@ impl<'a> Printer<'a> {
                     .iter()
                     .map(|r| {
                         let on: Vec<String> = r.on.iter().map(u32::to_string).collect();
-                        let stmts: Vec<String> = r.stmts.iter().map(|s| format!("s{}", s.0)).collect();
-                        format!("(on ({}) ({}))", on.join(", "), stmts.join(", "))
+                        let statements: Vec<String> = r.statements.iter().map(|s| format!("s{}", s.0)).collect();
+                        format!("(on ({}) ({}))", on.join(", "), statements.join(", "))
                     })
                     .collect();
                 self.line(
@@ -150,7 +150,7 @@ impl<'a> Printer<'a> {
                 1,
                 &format!(
                     "instance {i}: name {}  body {}  parent {parent}  children ({})  nodes ({}){nets}",
-                    Printer::name(&instance.name),
+                    IrPrinter::name(&instance.name),
                     instance.body.0,
                     children.join(", "),
                     nodes.join(", ")
@@ -173,124 +173,124 @@ impl<'a> Printer<'a> {
     /// One `e` line per expression: its type, form by ids and origin.
     fn expressions_arena(&mut self) {
         let ir = self.ir;
-        for (i, data) in ir.exprs.iter().enumerate() {
-            self.line(1, &format!("e{i}: {} = {}  @{}", data.ty, Printer::form(&data.kind), data.origin));
+        for (i, data) in ir.expressions.iter().enumerate() {
+            self.line(1, &format!("e{i}: {} = {}  @{}", data.value_type, IrPrinter::form(&data.kind), data.origin));
         }
     }
 
     /// One `s` line per statement.
     fn statements_arena(&mut self) {
         let ir = self.ir;
-        for (i, stmt) in ir.stmts.iter().enumerate() {
-            self.line(1, &format!("s{i}: {}", Printer::stmt_form(stmt)));
+        for (i, statement) in ir.statements.iter().enumerate() {
+            self.line(1, &format!("s{i}: {}", IrPrinter::statement_form(statement)));
         }
     }
 
     /// An expression's form with its operands as ids.
-    pub(super) fn form(kind: &Expr) -> String {
-        let e = |id: &ExprId| format!("e{}", id.0);
-        let opt = |id: &Option<ExprId>| id.as_ref().map_or("-".to_string(), e);
-        let ids = |list: &[ExprId]| list.iter().map(e).collect::<Vec<_>>().join(", ");
+    pub(super) fn form(kind: &Expression) -> String {
+        let e = |id: &ExpressionId| format!("e{}", id.0);
+        let opt = |id: &Option<ExpressionId>| id.as_ref().map_or("-".to_string(), e);
+        let ids = |list: &[ExpressionId]| list.iter().map(e).collect::<Vec<_>>().join(", ");
         let terminal = |t: &Terminal| match t {
             Terminal::Node(i) => format!("n{i}"),
             Terminal::Ground => "gnd".to_string(),
             Terminal::Own(k) => format!("own{k}"),
         };
         match kind {
-            Expr::Real(r) => format!("real {}", Printer::real(*r)),
-            Expr::Bool(b) => format!("bool {b}"),
-            Expr::Unit => "unit".to_string(),
-            Expr::Local(i) => format!("local {i}"),
-            Expr::Param(i) => format!("param {i}"),
-            Expr::Unary { op, expr } => format!("{} {}", if *op == UnaryOp::Neg { "neg" } else { "not" }, e(expr)),
-            Expr::Binary { op, lhs, rhs } => format!("{} {} {}", Printer::binary_name(*op), e(lhs), e(rhs)),
-            Expr::If { cond, then, otherwise } => format!("if {} {} {}", e(cond), e(then), e(otherwise)),
-            Expr::Block { stmts, value } => {
-                let stmts: Vec<String> = stmts.iter().map(|s| format!("s{}", s.0)).collect();
-                format!("block ({}) {}", stmts.join(", "), opt(value))
+            Expression::Real(r) => format!("real {}", IrPrinter::real(*r)),
+            Expression::Bool(b) => format!("bool {b}"),
+            Expression::Unit => "unit".to_string(),
+            Expression::Local(i) => format!("local {i}"),
+            Expression::Param(i) => format!("param {i}"),
+            Expression::Unary { op, expression } => format!("{} {}", if *op == UnaryOp::Neg { "neg" } else { "not" }, e(expression)),
+            Expression::Binary { op, lhs, rhs } => format!("{} {} {}", IrPrinter::binary_name(*op), e(lhs), e(rhs)),
+            Expression::If { cond, then, otherwise } => format!("if {} {} {}", e(cond), e(then), e(otherwise)),
+            Expression::Block { statements, value } => {
+                let statements: Vec<String> = statements.iter().map(|s| format!("s{}", s.0)).collect();
+                format!("block ({}) {}", statements.join(", "), opt(value))
             }
-            Expr::Call { function, args } => format!("call fn {} ({})", function.0, ids(args)),
-            Expr::Math { f, args } => format!("{} ({})", Printer::math_name(*f), ids(args)),
-            Expr::Table { x, table, control } => format!("table {} \"{}\" {}", e(x), control.text(), Printer::samples(table)),
-            Expr::TableSlope { x, table, control } => format!("table_slope {} \"{}\" {}", e(x), control.text(), Printer::samples(table)),
-            Expr::Closure { params, body } => {
+            Expression::Call { function, args } => format!("call fn {} ({})", function.0, ids(args)),
+            Expression::Math { f, args } => format!("{} ({})", IrPrinter::math_name(*f), ids(args)),
+            Expression::Table { x, table, control } => format!("table {} \"{}\" {}", e(x), control.text(), IrPrinter::samples(table)),
+            Expression::TableSlope { x, table, control } => format!("table_slope {} \"{}\" {}", e(x), control.text(), IrPrinter::samples(table)),
+            Expression::Closure { params, body } => {
                 let params: Vec<String> = params.iter().map(u32::to_string).collect();
                 format!("closure ({}) {}", params.join(", "), e(body))
             }
-            Expr::Probe { plus, minus } => format!("probe {} {}", terminal(plus), terminal(minus)),
-            Expr::Env(Env::Analysis(kind)) => format!("env analysis {kind:?}"),
-            Expr::Env(env) => format!("env {}", Printer::env_name(*env)),
-            Expr::Limit { site, x, f, seed } => format!("limit L{site} {} {} {}", e(x), e(f), opt(seed)),
-            Expr::Stim { site, mag, phase } => format!("ac_stim S{site} {} {}", e(mag), opt(phase)),
-            Expr::Int(v) => format!("int {v}"),
-            Expr::FloatBits(bits) => format!("bits 0x{bits:x}"),
-            Expr::Wide(id) => format!("wide {}", id.0),
-            Expr::Cast { expr, to } => format!("cast {} to {to}", e(expr)),
-            Expr::Method { method, receiver, args } => format!("{} {} ({})", Printer::method_name(*method), e(receiver), ids(args)),
-            Expr::Carrier(i) => format!("carrier {i}"),
-            Expr::Flow { branch } => format!("flow b{branch}"),
-            Expr::Previous(i) => format!("previous {i}"),
-            Expr::Others(i) => format!("others {i}"),
-            Expr::Resolve { by_count, drives, except } => {
+            Expression::Probe { plus, minus } => format!("probe {} {}", terminal(plus), terminal(minus)),
+            Expression::Environment(ValueEnvironment::Analysis(kind)) => format!("env analysis {kind:?}"),
+            Expression::Environment(environment) => format!("env {}", IrPrinter::environment_name(*environment)),
+            Expression::Limit { site, x, f, seed } => format!("limit L{site} {} {} {}", e(x), e(f), opt(seed)),
+            Expression::Stimulus { site, mag, phase } => format!("ac_stim S{site} {} {}", e(mag), opt(phase)),
+            Expression::Integer(v) => format!("int {v}"),
+            Expression::FloatBits(bits) => format!("bits 0x{bits:x}"),
+            Expression::Wide(id) => format!("wide {}", id.0),
+            Expression::Cast { expression, to } => format!("cast {} to {to}", e(expression)),
+            Expression::Method { method, receiver, args } => format!("{} {} ({})", IrPrinter::method_name(*method), e(receiver), ids(args)),
+            Expression::Carrier(i) => format!("carrier {i}"),
+            Expression::Flow { branch } => format!("flow b{branch}"),
+            Expression::Previous(i) => format!("previous {i}"),
+            Expression::Others(i) => format!("others {i}"),
+            Expression::Resolve { by_count, drives, except } => {
                 let functions: Vec<String> = by_count.iter().map(|f| f.0.to_string()).collect();
                 format!("resolve fns [{}] drives {drives:?} except {except:?}", functions.join(" "))
             }
-            Expr::CarrierElement { carrier, index } => format!("carrier_element {carrier} {}", e(index)),
-            Expr::ElementPrevious { carrier, index } => format!("element_previous {carrier} {}", e(index)),
-            Expr::ElementChanged { carrier, index } => format!("element_changed {carrier} {}", e(index)),
-            Expr::Derivative(k) => format!("derivative D{k}"),
-            Expr::Delay(k) => format!("delay {k}"),
-            Expr::Noise(k) => format!("noise {k}"),
-            Expr::SessionParameter { parameter } => format!("simparam {parameter}"),
-            Expr::ParamPrevious(i) => format!("param_previous {i}"),
-            Expr::Fired(i) => format!("fired {i}"),
-            Expr::Same { a, b } => format!("same {} {}", e(a), e(b)),
-            Expr::LevelCast { expr, to, tags } => match tags {
-                Some(tags) => format!("level_cast {} to {to} tags {tags:?}", e(expr)),
-                None => format!("level_cast {} to {to}", e(expr)),
+            Expression::CarrierElement { carrier, index } => format!("carrier_element {carrier} {}", e(index)),
+            Expression::ElementPrevious { carrier, index } => format!("element_previous {carrier} {}", e(index)),
+            Expression::ElementChanged { carrier, index } => format!("element_changed {carrier} {}", e(index)),
+            Expression::Derivative(k) => format!("derivative D{k}"),
+            Expression::Delay(k) => format!("delay {k}"),
+            Expression::Noise(k) => format!("noise {k}"),
+            Expression::SessionParameter { parameter } => format!("simparam {parameter}"),
+            Expression::ParamPrevious(i) => format!("param_previous {i}"),
+            Expression::Fired(i) => format!("fired {i}"),
+            Expression::Same { a, b } => format!("same {} {}", e(a), e(b)),
+            Expression::LevelCast { expression, to, tags } => match tags {
+                Some(tags) => format!("level_cast {} to {to} tags {tags:?}", e(expression)),
+                None => format!("level_cast {} to {to}", e(expression)),
             },
-            Expr::Unwrap { is, value, message } => match message {
+            Expression::Unwrap { is, value, message } => match message {
                 Some(message) => format!("expect {} {} {message:?}", e(is), e(value)),
                 None => format!("unwrap {} {}", e(is), e(value)),
             },
-            Expr::Loop { body } => format!("loop ({})", Printer::stmt_ids(body)),
-            Expr::While { cond, body } => format!("while {} ({})", e(cond), Printer::stmt_ids(body)),
-            Expr::ForRange { local, low, high, inclusive, reverse, body } => {
+            Expression::Loop { body } => format!("loop ({})", IrPrinter::statement_ids(body)),
+            Expression::While { cond, body } => format!("while {} ({})", e(cond), IrPrinter::statement_ids(body)),
+            Expression::ForRange { local, low, high, inclusive, reverse, body } => {
                 let flags = format!("{}{}", if *inclusive { " inclusive" } else { "" }, if *reverse { " reverse" } else { "" });
-                format!("for local {local} {} {}{flags} ({})", e(low), e(high), Printer::stmt_ids(body))
+                format!("for local {local} {} {}{flags} ({})", e(low), e(high), IrPrinter::statement_ids(body))
             }
-            Expr::Break(value) => format!("break {}", opt(value)),
-            Expr::Continue => "continue".to_string(),
-            Expr::Return(value) => format!("return {}", opt(value)),
-            Expr::FunctionRef(function) => format!("function_ref fn {}", function.0),
-            Expr::CallValue { callee, args } => format!("call_value {} ({})", e(callee), ids(args)),
-            Expr::Tuple(parts) => format!("tuple ({})", ids(parts)),
-            Expr::Array(parts) => format!("array ({})", ids(parts)),
-            Expr::ArrayRepeat { element, count } => format!("array_repeat {} x{count}", e(element)),
-            Expr::StructOf { ty, fields } => format!("struct_of t{} ({})", ty.0, ids(fields)),
-            Expr::VariantOf { ty, variant, fields } => format!("variant_of t{} v{variant} ({})", ty.0, ids(fields)),
-            Expr::Field { expr, index } => format!("field {} .{index}", e(expr)),
-            Expr::Index { expr, index } => format!("index {} {}", e(expr), e(index)),
-            Expr::Length(expr) => format!("length {}", e(expr)),
-            Expr::IsVariant { expr, variant } => format!("is_variant {} v{variant}", e(expr)),
-            Expr::VariantField { expr, variant, field } => format!("variant_field {} v{variant} .{field}", e(expr)),
-            Expr::OptionPack { is, value } => format!("option_pack {} {}", e(is), e(value)),
-            Expr::OptionPart { option, part } => format!("option_part {} {}", e(option), if *part == LevelPart::Is { "is" } else { "value" }),
-            Expr::Default(ty) => format!("default {ty}"),
+            Expression::Break(value) => format!("break {}", opt(value)),
+            Expression::Continue => "continue".to_string(),
+            Expression::Return(value) => format!("return {}", opt(value)),
+            Expression::FunctionRef(function) => format!("function_ref fn {}", function.0),
+            Expression::CallValue { callee, args } => format!("call_value {} ({})", e(callee), ids(args)),
+            Expression::Tuple(parts) => format!("tuple ({})", ids(parts)),
+            Expression::Array(parts) => format!("array ({})", ids(parts)),
+            Expression::ArrayRepeat { element, count } => format!("array_repeat {} x{count}", e(element)),
+            Expression::StructOf { value_type, fields } => format!("struct_of t{} ({})", value_type.0, ids(fields)),
+            Expression::VariantOf { value_type, variant, fields } => format!("variant_of t{} v{variant} ({})", value_type.0, ids(fields)),
+            Expression::Field { expression, index } => format!("field {} .{index}", e(expression)),
+            Expression::Index { expression, index } => format!("index {} {}", e(expression), e(index)),
+            Expression::Length(expression) => format!("length {}", e(expression)),
+            Expression::IsVariant { expression, variant } => format!("is_variant {} v{variant}", e(expression)),
+            Expression::VariantField { expression, variant, field } => format!("variant_field {} v{variant} .{field}", e(expression)),
+            Expression::OptionPack { is, value } => format!("option_pack {} {}", e(is), e(value)),
+            Expression::OptionPart { option, part } => format!("option_part {} {}", e(option), if *part == LevelPart::Is { "is" } else { "value" }),
+            Expression::Default(value_type) => format!("default {value_type}"),
         }
     }
 
     /// Statement ids as `s0, s1`.
-    pub(super) fn stmt_ids(stmts: &[StmtId]) -> String {
-        stmts.iter().map(|s| format!("s{}", s.0)).collect::<Vec<_>>().join(", ")
+    pub(super) fn statement_ids(statements: &[StatementId]) -> String {
+        statements.iter().map(|s| format!("s{}", s.0)).collect::<Vec<_>>().join(", ")
     }
 
     /// A statement's form with its operands as ids.
-    pub(super) fn stmt_form(stmt: &Stmt) -> String {
-        match stmt {
-            Stmt::Let { local, init } => format!("let {local} e{}", init.0),
-            Stmt::Expr(e) => format!("expr e{}", e.0),
-            Stmt::Assign { place, op, value } => {
+    pub(super) fn statement_form(statement: &Statement) -> String {
+        match statement {
+            Statement::Let { local, initial_value } => format!("let {local} e{}", initial_value.0),
+            Statement::Expression(e) => format!("expr e{}", e.0),
+            Statement::Assign { place, op, value } => {
                 let fields: String = place
                     .path
                     .iter()
@@ -299,14 +299,14 @@ impl<'a> Printer<'a> {
                         Projection::Index(index) => format!("[e{}]", index.0),
                     })
                     .collect();
-                let op = op.map_or("-".to_string(), |op| Printer::binary_name(op).to_string());
+                let op = op.map_or("-".to_string(), |op| IrPrinter::binary_name(op).to_string());
                 format!("assign {}{fields} {op} e{}", place.local, value.0)
             }
-            Stmt::BoundStep { site, value, when } => match when {
+            Statement::BoundStep { site, value, when } => match when {
                 Some(when) => format!("bound_step B{site} e{} when e{}", value.0, when.0),
                 None => format!("bound_step B{site} e{}", value.0),
             },
-            Stmt::Contribute { branch, quantity, addends } => {
+            Statement::Contribute { branch, quantity, addends } => {
                 let q = if *quantity == QuantityRole::Flow { "flow" } else { "potential" };
                 let parts: Vec<String> = addends
                     .iter()
@@ -318,26 +318,26 @@ impl<'a> Printer<'a> {
                     .collect();
                 format!("contribute b{branch} {q} ({})", parts.join(", "))
             }
-            Stmt::Commit { carrier, value, after, target } => {
-                let target = target.as_ref().map_or(String::new(), |t| format!(" {}", Printer::target_key(t)));
+            Statement::Commit { carrier, value, after, target } => {
+                let target = target.as_ref().map_or(String::new(), |t| format!(" {}", IrPrinter::target_key(t)));
                 format!("commit c{carrier} e{} {}{target}", value.0, after.map_or("-".to_string(), |a| format!("e{}", a.0)))
             }
-            Stmt::Trace { site, fields } => {
+            Statement::Trace { site, fields } => {
                 let parts: Vec<String> = fields
                     .iter()
                     .map(|f| match f {
                         EmitField::Value { field, value } => format!("f{field} e{}", value.0),
-                        EmitField::Text { name, text } => format!("{} {text:?}", Printer::name(name)),
+                        EmitField::Text { name, text } => format!("{} {text:?}", IrPrinter::name(name)),
                     })
                     .collect();
                 format!("trace t{site} ({})", parts.join(", "))
             }
-            Stmt::Emit { stream, fields } => {
+            Statement::Emit { stream, fields } => {
                 let parts: Vec<String> = fields
                     .iter()
                     .map(|f| match f {
                         EmitField::Value { field, value } => format!("f{field} e{}", value.0),
-                        EmitField::Text { name, text } => format!("{} {text:?}", Printer::name(name)),
+                        EmitField::Text { name, text } => format!("{} {text:?}", IrPrinter::name(name)),
                     })
                     .collect();
                 format!("emit s{stream} ({})", parts.join(", "))
@@ -352,10 +352,10 @@ impl<'a> Printer<'a> {
             BinaryOp::Sub => "-",
             BinaryOp::Mul => "*",
             BinaryOp::Div => "/",
-            BinaryOp::Lt => "<",
-            BinaryOp::Le => "<=",
-            BinaryOp::Gt => ">",
-            BinaryOp::Ge => ">=",
+            BinaryOp::LessThan => "<",
+            BinaryOp::LessEqual => "<=",
+            BinaryOp::GreaterThan => ">",
+            BinaryOp::GreaterEqual => ">=",
             BinaryOp::Eq => "==",
             BinaryOp::Ne => "!=",
             BinaryOp::And => "&&",
@@ -376,10 +376,10 @@ impl<'a> Printer<'a> {
             BinaryOp::Sub => "sub",
             BinaryOp::Mul => "mul",
             BinaryOp::Div => "div",
-            BinaryOp::Lt => "lt",
-            BinaryOp::Le => "le",
-            BinaryOp::Gt => "gt",
-            BinaryOp::Ge => "ge",
+            BinaryOp::LessThan => "lt",
+            BinaryOp::LessEqual => "le",
+            BinaryOp::GreaterThan => "gt",
+            BinaryOp::GreaterEqual => "ge",
             BinaryOp::Eq => "eq",
             BinaryOp::Ne => "ne",
             BinaryOp::And => "and",
@@ -394,13 +394,13 @@ impl<'a> Printer<'a> {
     }
 
     /// The name of a method in the arena form.
-    pub(super) fn method_name(method: Method) -> &'static str {
+    pub(super) fn method_name(method: ValueMethod) -> &'static str {
         method.name()
     }
 
     /// The samples of a table model as `[(a, v), ..]`, each number as `real` writes it.
-    pub(super) fn samples(table: &[(Real, Real)]) -> String {
-        let pairs: Vec<String> = table.iter().map(|(abscissa, value)| format!("({}, {})", Printer::real(*abscissa), Printer::real(*value))).collect();
+    pub(super) fn samples(table: &[(IrReal, IrReal)]) -> String {
+        let pairs: Vec<String> = table.iter().map(|(abscissa, value)| format!("({}, {})", IrPrinter::real(*abscissa), IrPrinter::real(*value))).collect();
         format!("[{}]", pairs.join(", "))
     }
 
@@ -415,16 +415,16 @@ impl<'a> Printer<'a> {
     }
 
     /// The name of an environment query.
-    pub(super) fn env_name(env: Env) -> &'static str {
-        match env {
-            Env::Temperature => "temperature",
-            Env::Gmin => "gmin",
-            Env::SourceScale => "source_scale",
-            Env::Time => "time",
-            Env::Static => "static",
-            Env::Freq => "freq",
-            Env::Analysis(_) => "analysis",
-            Env::TemperatureGiven => "temperature_given",
+    pub(super) fn environment_name(environment: ValueEnvironment) -> &'static str {
+        match environment {
+            ValueEnvironment::Temperature => "temperature",
+            ValueEnvironment::Gmin => "gmin",
+            ValueEnvironment::SourceScale => "source_scale",
+            ValueEnvironment::Time => "time",
+            ValueEnvironment::Static => "static",
+            ValueEnvironment::Frequency => "freq",
+            ValueEnvironment::Analysis(_) => "analysis",
+            ValueEnvironment::TemperatureGiven => "temperature_given",
         }
     }
 }

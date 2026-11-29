@@ -5,7 +5,7 @@
 
 use piperine_abi::layout::{BIT, F64};
 use piperine_abi::raw::{
-    Cell, Statement, cell, global, part, pin_flag, role, statement_flag,
+    Cell, ShapeStatement, cell, global, part, pin_flag, role, statement_flag,
 };
 use piperine_abi::shape::{FunctionSpec, PinSpec, ReactionSpec, ShapeBuf, ShapeRef};
 use piperine_digital_solver::net::{NetId, NetSpec};
@@ -43,7 +43,7 @@ fn one_instance_writing_a_net_twice_is_one_writer() {
     for _ in 0..2 {
         s.reaction(ReactionSpec {
             on: vec![t],
-            writes: vec![Statement { pin: q, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
+            writes: vec![ShapeStatement { pin: q, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
             ..ReactionSpec::default()
         });
     }
@@ -187,7 +187,7 @@ impl BindDesigns {
             name: "set",
             on: vec![trig],
             reads: vec![BindDesigns::pin(d, part::VALUE)],
-            writes: vec![Statement { pin: q, offset: 0, len: 1, flags, min_after }],
+            writes: vec![ShapeStatement { pin: q, offset: 0, len: 1, flags, min_after }],
             ..ReactionSpec::default()
         });
         s.freeze()

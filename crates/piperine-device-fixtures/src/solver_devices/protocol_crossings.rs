@@ -3,7 +3,7 @@
 use std::sync::{Arc, OnceLock};
 use piperine_abi::device::{Device, Eval, Fault, Flow, React, Values};
 use piperine_abi::layout::{BIT, F64, HIGH, LOW};
-use piperine_abi::raw::{Cell, Module, Partial, Shape, Statement, cell, part, pin_flag, role, watch};
+use piperine_abi::raw::{Cell, Module, Partial, Shape, ShapeStatement, cell, part, pin_flag, role, watch};
 use piperine_abi::shape::{FunctionSpec, PinSpec, ReactionSpec, ShapeBuf, ShapeRef, WatchSpec};
 use piperine_abi::thunk::module;
 
@@ -98,7 +98,7 @@ impl ProtocolCrossingsShapes {
             partials: vec![Partial { write: 0, to: 0, read: 0, at: 0 }, Partial { write: 0, to: 0, read: 1, at: 0 }],
             ..FunctionSpec::default()
         });
-        let st = Statement { pin: out, offset: 0, len: 1, flags: 0, min_after: 0.0 };
+        let st = ShapeStatement { pin: out, offset: 0, len: 1, flags: 0, min_after: 0.0 };
         s.reaction(ReactionSpec { name: "up", origin: ORIGIN, on: vec![up], writes: vec![st], ..ReactionSpec::default() });
         s.freeze()
     }

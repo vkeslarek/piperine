@@ -14,7 +14,7 @@ use piperine_abi::raw::{Cell, Partial, Shape, ambient, cell, global, input, kind
 use piperine_abi::validate::Validator;
 use piperine_interp::Interpreter;
 use piperine_ir::{
-    BodyNode, BodySpec, InstanceSpec, IrBuilder, NodeRef, NodeRole, NodeSpec, Origin, Real, Stmt,
+    BodyNode, BodySpec, InstanceSpec, IrBuilder, NodeRef, NodeRole, NodeSpec, IrOrigin, IrReal, Statement,
 };
 
 use piperine_ir_fixtures::devices;
@@ -30,8 +30,8 @@ use piperine_device_fixtures::shapes::View;
 struct Odd;
 
 impl Odd {
-    fn at(line: u32) -> Origin {
-        Origin { file: "odd.msl".into(), line, col: 3 }
+    fn at(line: u32) -> IrOrigin {
+        IrOrigin { file: "odd.msl".into(), line, column: 3 }
     }
 
     /// A top body `Quiet` with one held signal `s = 0.25` and an `analog` block holding one `let`
@@ -41,21 +41,21 @@ impl Odd {
         let el = Devices::electrical(&mut b);
         let mut e = Ex::new(&mut b, "odd.msl", 4, 9);
         let one = e.real(1.0);
-        let let_x = b.stmt(Stmt::Let { local: 0, init: one });
+        let let_x = b.statement(Statement::Let { local: 0, initial_value: one });
         let body = b.body(BodySpec {
             name: "Quiet".into(),
             origin: Self::at(1),
             params: vec![],
-            nodes: vec![BodyNode { name: "s".into(), nature: el, role: NodeRole::Signal, init: Some(Real::new(0.25)), origin: Self::at(2) }],
+            nodes: vec![BodyNode { name: "s".into(), nature: el, role: NodeRole::Signal, initial_value: Some(IrReal::new(0.25)), origin: Self::at(2) }],
             branches: vec![],
             limits: vec![],
-            stims: vec![],
-            locals: vec![piperine_ir::Local { name: "x".into(), ty: piperine_ir::ValueType::F64, mutable: false }],
+            stimuli: vec![],
+            locals: vec![piperine_ir::Local { name: "x".into(), value_type: piperine_ir::ValueType::F64, mutable: false }],
             analog: Some(vec![let_x]),
             children: vec![],
         });
         let top = b.next_instance_id();
-        let s = b.node(NodeSpec { path: "Quiet.s".into(), nature: el, declared_by: top, init: Some(Real::new(0.25)), origin: Self::at(2) });
+        let s = b.node(NodeSpec { path: "Quiet.s".into(), nature: el, declared_by: top, initial_value: Some(IrReal::new(0.25)), origin: Self::at(2) });
         let top = b.instance(InstanceSpec {
             path: "Quiet".into(),
             name: "Quiet".into(),

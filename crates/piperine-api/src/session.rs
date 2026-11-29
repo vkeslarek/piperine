@@ -170,7 +170,7 @@ impl ParamPath {
         let mut derived = Vec::new();
         for (at, child) in body.children().iter().enumerate() {
             for (param, value) in body.child_params(at) {
-                let ChildValue::Expr(expr) = value else { continue };
+                let ChildValue::Expression(expr) = value else { continue };
                 if ParamReads::reads(ir, *expr, index as u32) {
                     let name = ir.body(child.body).params().get(*param as usize).map_or("?", |p| p.name.as_str()).to_string();
                     derived.push(format!("{}.{name}", child.name));
@@ -198,7 +198,7 @@ impl ParamTarget {
     pub fn resolve(ir: &Ir, top: &str, entry: &str) -> Result<ParamTarget, Failure> {
         match ParamPath::resolve(ir, top, entry) {
             Ok(param) => {
-                let composite = ir.instance_at(&param.instance).and_then(|i| i.body().params().iter().find(|p| p.name == param.param).map(|p| ir.is_composite_value(&p.ty)));
+                let composite = ir.instance_at(&param.instance).and_then(|i| i.body().params().iter().find(|p| p.name == param.param).map(|p| ir.is_composite_value(&p.value_type)));
                 if composite == Some(true) {
                     return Err(Failure::Host { code: "E0802", message: format!("`{entry}` is a composite param: name one of its leaves, `{entry}.<leaf>`") });
                 }
@@ -228,7 +228,7 @@ impl ParamTarget {
             let (name, leaf) = rest.split_at(name_end);
             let leaf = leaf.strip_prefix('.').unwrap_or(leaf);
             let Some(instance) = [path.clone(), format!("{top}.{path}")].into_iter().find_map(|p| ir.instance_at(&p)) else { continue };
-            if leaf.is_empty() || !instance.body().params().iter().any(|p| p.name == name && ir.is_composite_value(&p.ty)) {
+            if leaf.is_empty() || !instance.body().params().iter().any(|p| p.name == name && ir.is_composite_value(&p.value_type)) {
                 continue;
             }
             return Some(ParamTarget { param: ParamPath { instance: instance.path().to_string(), param: name.to_string() }, leaf: Some(leaf.to_string()) });
@@ -729,7 +729,7 @@ impl Session {
     /// the run (`drive` at 0). Nothing writes such a port, so it has no value to start from.
     fn require_inputs(&self, circuit: &CircuitInstance) -> Result<(), Failure> {
         let top = self.ir.top();
-        let silent = top.body().carriers().iter().find(|c| c.role == CarrierRole::In && c.init.is_none() && !circuit.net_written(&format!("{}.{}", top.path(), c.name)));
+        let silent = top.body().carriers().iter().find(|c| c.role == CarrierRole::In && c.initial_value.is_none() && !circuit.net_written(&format!("{}.{}", top.path(), c.name)));
         match silent {
             Some(port) => Err(Failure::Host {
                 code: "E0187",

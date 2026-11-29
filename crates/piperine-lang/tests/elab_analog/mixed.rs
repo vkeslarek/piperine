@@ -7,7 +7,7 @@
 
 
 
-use piperine_ir::{Addend, Body, Env, Expr, ExprId, Ir, Operator, QuantityRole, Stmt};
+use piperine_ir::{Addend, Body, ValueEnvironment, Expression, ExpressionId, Ir, Operator, QuantityRole, Statement};
 use piperine_lang_fixtures::buck::BuckSource;
 use piperine_lang_fixtures::elaboration::SourceElaboration;
 
@@ -29,17 +29,17 @@ impl AnalogReading {
     }
 
     /// Every expression reachable from `root`.
-    fn reach(ir: &Ir, root: ExprId) -> Vec<ExprId> {
+    fn reach(ir: &Ir, root: ExpressionId) -> Vec<ExpressionId> {
         let mut out = Vec::new();
         let mut stack = vec![root];
         while let Some(e) = stack.pop() {
             out.push(e);
-            match ir.expr(e) {
-                Expr::Unary { expr, .. } | Expr::Cast { expr, .. } => stack.push(*expr),
-                Expr::Binary { lhs, rhs, .. } => stack.extend([*lhs, *rhs]),
-                Expr::If { cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
-                Expr::Method { receiver, args, .. } => stack.extend(std::iter::once(*receiver).chain(args.iter().copied())),
-                Expr::Call { args, .. } | Expr::Math { args, .. } => stack.extend(args.iter().copied()),
+            match ir.expression(e) {
+                Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } => stack.push(*expr),
+                Expression::Binary { lhs, rhs, .. } => stack.extend([*lhs, *rhs]),
+                Expression::If { cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
+                Expression::Method { receiver, args, .. } => stack.extend(std::iter::once(*receiver).chain(args.iter().copied())),
+                Expression::Call { args, .. } | Expression::Math { args, .. } => stack.extend(args.iter().copied()),
                 _ => {}
             }
         }
@@ -65,9 +65,9 @@ fn a_flow_probe_of_a_potential_branch_lowers() {
     let ir = SourceElaboration::ir(&PowerStageSource::power(&["Inductor"], "module Top() { signal a: Electrical; signal b: Electrical; let l = Inductor(a, b) { l: 1u }; }"), "Top");
     let inductor = AnalogReading::body(&ir, "Inductor");
     assert_eq!(AnalogReading::analog_lines(&ir, "Inductor"), ["b0.potential +> ddt (l * flow(b0)), direct (dcr * flow(b0))"]);
-    let flows: Vec<ExprId> = inductor.analog().unwrap_or_default().iter().flat_map(|s| ir.stmt(*s).operands()).flat_map(|e| AnalogReading::reach(&ir, e)).filter(|e| matches!(ir.expr(*e), Expr::Flow { .. })).collect();
+    let flows: Vec<ExpressionId> = inductor.analog().unwrap_or_default().iter().flat_map(|s| ir.statement(*s).operands()).flat_map(|e| AnalogReading::reach(&ir, e)).filter(|e| matches!(ir.expression(*e), Expression::Flow { .. })).collect();
     assert_eq!(flows.len(), 2);
-    assert!(flows.iter().all(|e| ir.expr(*e) == &Expr::Flow { branch: 0 } && ir.expr_type(*e) == &piperine_ir::ValueType::F64));
+    assert!(flows.iter().all(|e| ir.expression(*e) == &Expression::Flow { branch: 0 } && ir.expression_type(*e) == &piperine_ir::ValueType::F64));
     // A flow read written before the contribution to its branch reads the same branch.
     let src = "module L(p: Electrical, n: Electrical) { }\nanalog for L { let x = 2.0 * i(p, n); v(p, n) +> x; }\nmodule Top() { signal a: Electrical; let l = L(a, gnd); }";
     let ir = SourceElaboration::ir(src, "Top");
@@ -83,7 +83,7 @@ fn a_potential_contribution_keeps_its_ddt() {
     let ir = SourceElaboration::ir(&PowerStageSource::power(&["Inductor"], "module Top() { signal a: Electrical; let l = Inductor(a, gnd) { l: 1u, dcr: 2m }; }"), "Top");
     let inductor = AnalogReading::body(&ir, "Inductor");
     let stmts = inductor.analog().expect("an analog block");
-    let Stmt::Contribute { branch, quantity, addends } = ir.stmt(stmts[0]) else { panic!("a contribution") };
+    let Statement::Contribute { branch, quantity, addends } = ir.statement(stmts[0]) else { panic!("a contribution") };
     assert_eq!((*branch, *quantity), (0, QuantityRole::Potential));
     let ops: Vec<(Operator, bool)> = addends.iter().map(|Addend { operator, negated, .. }| (*operator, *negated)).collect();
     assert_eq!(ops, [(Operator::Ddt, false), (Operator::Direct, false)]);
@@ -119,10 +119,10 @@ fn analog_reads_a_hoisted_result() {
     assert_eq!(lines.len(), 2);
     assert!(lines[0].starts_with("let gch = ((if static() { gate.x } else {"), "{}", lines[0]);
     assert_eq!(lines[1], "b0.flow +> direct ((gch * probe(d, s)) - body_diode(probe(s, d), vf, rd)), ddt (coss * probe(d, s))");
-    let reads: Vec<Expr> = ps.analog().unwrap_or_default().iter().flat_map(|s| ir.stmt(*s).operands()).flat_map(|e| AnalogReading::reach(&ir, e)).map(|e| ir.expr(e).clone()).collect();
-    assert!(reads.contains(&Expr::Env(Env::Time)) && reads.contains(&Expr::Env(Env::Static)));
+    let reads: Vec<Expression> = ps.analog().unwrap_or_default().iter().flat_map(|s| ir.statement(*s).operands()).flat_map(|e| AnalogReading::reach(&ir, e)).map(|e| ir.expression(e).clone()).collect();
+    assert!(reads.contains(&Expression::Environment(ValueEnvironment::Time)) && reads.contains(&Expression::Environment(ValueEnvironment::Static)));
     // A carrier is read in `analog` like any value (§3.3.6): the reads of the block are plain `Carrier` reads.
-    let carriers = reads.iter().filter(|e| matches!(e, Expr::Carrier(_))).count();
+    let carriers = reads.iter().filter(|e| matches!(e, Expression::Carrier(_))).count();
     assert!(carriers > 0, "{carriers} carrier reads");
     // `Load` reads two hoisted results in one contribution.
     let ir = SourceElaboration::ir(&PowerStageSource::power(&["Load"], "module Top() { signal p: Electrical; signal a: Bit = false; signal b: Bit = false; let l = Load(p, a, b); }"), "Top");

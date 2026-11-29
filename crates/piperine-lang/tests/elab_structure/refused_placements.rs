@@ -43,7 +43,7 @@ fn a_site_or_contribution_under_if_is_p0001() {
         let ir = SourceElaboration::ir(&src, "Top");
         let m = ir.bodies().find(|b| b.name() == "M").expect("the body M");
         assert_eq!(m.limits().iter().all(|site| site.enabled.is_some()) && !m.limits().is_empty(), enabled, "{form}");
-        assert_eq!(m.limits().len() + m.stims().len(), 1, "{form}: one site");
+        assert_eq!(m.limits().len() + m.stimuli().len(), 1, "{form}: one site");
     }
 }
 

@@ -5,7 +5,7 @@ use std::result::Result;
 use std::sync::{Arc, OnceLock};
 use piperine_abi::device::{Device, Eval, Fault, Flow, React, Values};
 use piperine_abi::layout::{BIT, HIGH, LOW};
-use piperine_abi::raw::{Cell, Module, Shape, Statement, ambient, cell, global, part, pin_flag, role};
+use piperine_abi::raw::{Cell, Module, Shape, ShapeStatement, ambient, cell, global, part, pin_flag, role};
 use piperine_abi::shape::{FunctionSpec, PinSpec, ReactionSpec, ShapeBuf, ShapeRef};
 use piperine_abi::thunk::module;
 
@@ -127,7 +127,7 @@ impl DigitalSettleSubscriberShapes {
             name: "flip",
             origin: "digital_settle_subscriber.rs",
             on: vec![go],
-            writes: vec![Statement { pin: a, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
+            writes: vec![ShapeStatement { pin: a, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
             ..ReactionSpec::default()
         });
         s.freeze()
@@ -151,7 +151,7 @@ impl DigitalSettleSubscriberShapes {
             origin: "digital_settle_subscriber.rs",
             on: vec![flip],
             reads: vec![DigitalSettleSubscriberShapes::pin(a)],
-            writes: vec![Statement { pin: y, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
+            writes: vec![ShapeStatement { pin: y, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
             ..ReactionSpec::default()
         });
         s.freeze()

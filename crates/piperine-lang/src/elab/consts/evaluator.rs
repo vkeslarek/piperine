@@ -21,7 +21,7 @@ mod templates;
 pub use composite::{CompositeKind, ConstTree};
 
 use std::collections::BTreeMap;
-use piperine_ir::Constant;
+use piperine_ir::TypeConstant;
 use crate::elab::value::compound::EnumLayout;
 use crate::elab::value::files::IncludedFiles;
 use crate::pom::{DeclId, Design};
@@ -34,16 +34,16 @@ use super::{Bindings, ConstFault, Exit};
 pub struct ConstEval<'d, 't> {
     design: &'d Design,
     types: &'t Types<'d>,
-    consts: BTreeMap<DeclId, Constant>,
+    consts: BTreeMap<DeclId, TypeConstant>,
     evaluations: usize,
-    locals: BTreeMap<DeclId, Constant>,
+    locals: BTreeMap<DeclId, TypeConstant>,
     depth: usize,
     /// The module-body `let`s being evaluated, innermost last: a read of one of them is a cycle.
     open_lets: Vec<DeclId>,
     /// The function each local that holds one stands for (`control.rs`).
     fn_values: BTreeMap<DeclId, FnValue>,
     /// The value a `break` or `return` on its way to its target carries; `None` for none.
-    leaving: Option<Constant>,
+    leaving: Option<TypeConstant>,
     /// The `const` items being folded, innermost last: a read of one of them is a cycle (§3.9.2).
     open_constants: Vec<DeclId>,
     /// The files `include_str` has read, each once (§20 rule 3).
@@ -218,7 +218,7 @@ impl<'d, 't> ConstEval<'d, 't> {
     }
 
     /// The value of a `const` item, folded the first time it is asked for.
-    pub fn constant(&mut self, decl: DeclId) -> Result<Constant, ConstFault> {
+    pub fn constant(&mut self, decl: DeclId) -> Result<TypeConstant, ConstFault> {
         let value = self.fold_constant(decl)?;
         if self.composite_of(value).is_some() {
             return Err(match &self.design.decl_data(decl).kind {
@@ -230,7 +230,7 @@ impl<'d, 't> ConstEval<'d, 't> {
     }
 
     /// What a `const` item folds to, a composite included, folded the first time it is asked for.
-    pub(super) fn fold_constant(&mut self, decl: DeclId) -> Result<Constant, ConstFault> {
+    pub(super) fn fold_constant(&mut self, decl: DeclId) -> Result<TypeConstant, ConstFault> {
         if let Some(value) = self.consts.get(&decl) {
             return Ok(*value);
         }
@@ -256,7 +256,7 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// `value` as a scalar: a composite is refused, because its handle names an entry of this
     /// evaluator and means nothing outside it (`tree` gives a composite out).
-    pub(super) fn scalar(&self, expr: ExprId, value: Constant) -> Result<Constant, ConstFault> {
+    pub(super) fn scalar(&self, expr: ExprId, value: TypeConstant) -> Result<TypeConstant, ConstFault> {
         match self.composite_of(value) {
             Some(_) => Err(ConstFault::refused(expr, ConstantForm::CompositeValueWhereScalarIsRequired)),
             None => Ok(value),
@@ -264,13 +264,13 @@ impl<'d, 't> ConstEval<'d, 't> {
     }
 
     /// The value of `expr` with the params of `bindings` bound.
-    pub fn value(&mut self, expr: ExprId, bindings: &Bindings) -> Result<Constant, ConstFault> {
+    pub fn value(&mut self, expr: ExprId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let value = self.fold(expr, bindings)?;
         self.scalar(expr, value)
     }
 
     /// What `expr` folds to, a composite included: the evaluator's own recursion.
-    pub(super) fn fold(&mut self, expr: ExprId, bindings: &Bindings) -> Result<Constant, ConstFault> {
+    pub(super) fn fold(&mut self, expr: ExprId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let kind = self.design.expr_node(expr).kind.clone();
         match &kind {
             ExprKind::Lit(lit) => self.literal(expr, &lit.kind),
@@ -348,16 +348,16 @@ impl Width {
 
     /// `v` modulo `2^bits` (§1 rule 6), held as the compiled code holds it: below `2^bits`
     /// unsigned, sign-extended signed.
-    pub(super) fn wrap(self, v: i128) -> Constant {
+    pub(super) fn wrap(self, v: i128) -> TypeConstant {
         let modulus = 1i128 << self.bits;
         let low = v.rem_euclid(modulus);
-        Constant::Int(if self.signed && low >= modulus / 2 { low - modulus } else { low })
+        TypeConstant::Integer(if self.signed && low >= modulus / 2 { low - modulus } else { low })
     }
 
     /// The value of `v` modulo `2^bits` as an `i128`, for a running product.
     pub(super) fn wrapped(self, v: i128) -> i128 {
         match self.wrap(v) {
-            Constant::Int(w) => w,
+            TypeConstant::Integer(w) => w,
             _ => v,
         }
     }
@@ -369,12 +369,12 @@ impl Width {
     }
 
     /// `x as` this type (G4): truncated toward zero, saturated to the type's range, NaN as 0.
-    pub(super) fn saturate(self, x: f64) -> Constant {
+    pub(super) fn saturate(self, x: f64) -> TypeConstant {
         if x.is_nan() {
-            return Constant::Int(0);
+            return TypeConstant::Integer(0);
         }
         let (min, max) = if self.signed { (-(1i128 << (self.bits - 1)), (1i128 << (self.bits - 1)) - 1) } else { (0, (1i128 << self.bits) - 1) };
         // `as i128` truncates toward zero and saturates; the range of 64 bits fits in it.
-        Constant::Int((x as i128).clamp(min, max))
+        TypeConstant::Integer((x as i128).clamp(min, max))
     }
 }

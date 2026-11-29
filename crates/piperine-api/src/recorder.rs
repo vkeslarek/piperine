@@ -604,7 +604,7 @@ mod tests {
         // LR-06 AC 3: when a net changes only at accepted steps, the held column is the column
         // `on_grid` makes of the table of every step, for a bool and an integer
         let steps = RecorderBuild::irregular();
-        for ty in [ValueType::Bool, ValueType::Int(32)] {
+        for ty in [ValueType::Bool, ValueType::Integer(32)] {
             let cell = |n: usize| if ty == ValueType::Bool { Cell::Bool(n / 7 % 2 == 1) } else { Cell::Int((n / 7) as i128) };
             let all = Table {
                 columns: vec!["time".into(), "v".into(), "T.q".into()],

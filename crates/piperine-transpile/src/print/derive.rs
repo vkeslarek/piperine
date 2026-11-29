@@ -83,10 +83,10 @@ impl DerivePrinter {
         let mut lets = Vec::new();
         let mut offset = 0usize;
         for p in parent.params() {
-            let size = PinLayout::in_ir(ir, &p.ty).map(|layout| layout.size() as usize).ok_or_else(|| unsupported(format!("a derived param that reads the param `{}` of type {}", p.name, ir.written(&p.ty))))?;
+            let size = PinLayout::in_ir(ir, &p.value_type).map(|layout| layout.size() as usize).ok_or_else(|| unsupported(format!("a derived param that reads the param `{}` of type {}", p.name, ir.written(&p.value_type))))?;
             let name = Text::ident(&p.name);
             if printer.uses(&name) {
-                let rust = printer.pin_type(&p.ty)?;
+                let rust = printer.pin_type(&p.value_type)?;
                 lets.push(format!("let {name} = {};", ExpressionPrinter::pin_value(&rust, &format!("&{params}[{offset}..{}]", offset + size))));
             }
             offset += size;

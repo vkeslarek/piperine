@@ -5,7 +5,7 @@
 //! child's own body.
 
 use super::StructureLowering;
-use piperine_ir::{CarrierWindow, ExprId as LoweredExpr, Origin, Terminal};
+use piperine_ir::{CarrierWindow, ExpressionId as LoweredExpr, IrOrigin, Terminal};
 
 use crate::elab::digital::drive_overlaps::{DriveSite, DriveWay, ElementReach};
 use crate::elab::digital::elements::Lookup;
@@ -52,7 +52,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The read of a field of an element of an array of bundles (`ps[k].b`): the element `k` of the leaf `ps.b`. `None` after a
     /// diagnostic.
-    pub(in crate::elab) fn lower_bundle_element(&mut self, scope: &mut Scope, expr: ExprId, origin: Origin) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn lower_bundle_element(&mut self, scope: &mut Scope, expr: ExprId, origin: IrOrigin) -> Option<LoweredExpr> {
         match self.digital().element_lookup(scope, expr) {
             Lookup::Found(element) => Some(self.digital().carrier_element_read(scope, element, origin)),
             Lookup::Failed => None,

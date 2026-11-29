@@ -9,7 +9,7 @@
 //! reaction holding the arguments. A `str` that is no text after inlining is `P0001`.
 
 use super::DigitalLowering;
-use piperine_ir::{ReservedField, ReservedStream, EmitField, Expr, ExprId as LoweredExpr, Origin, Stmt, Stream, StreamField, StmtId as LoweredStmt, TraceSite, ValueType};
+use piperine_ir::{ReservedField, ReservedStream, EmitField, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, Stream, StreamField, StatementId as LoweredStmt, TraceSite, ValueType};
 
 use crate::elab::elaborator::Scope;
 use crate::refusal::forms::ValueForm;
@@ -216,9 +216,9 @@ impl DigitalLowering<'_, '_, '_> {
             // written where the statement executes (`traces.rs`)
             let site = self.state.digital.structure.traces.len() as u32;
             self.elaboration.state.digital.structure.traces.push(TraceSite { stream: index as u32, origin: self.expr_origin(expr) });
-            out.push(self.stmt(Stmt::Trace { site, fields: lowered }));
+            out.push(self.stmt(Statement::Trace { site, fields: lowered }));
         } else if ok {
-            out.push(self.stmt(Stmt::Emit { stream: index as u32, fields: lowered }));
+            out.push(self.stmt(Statement::Emit { stream: index as u32, fields: lowered }));
         }
         ok
     }
@@ -230,14 +230,14 @@ impl DigitalLowering<'_, '_, '_> {
             SiteField::Written { name, value } => (name, value),
             SiteField::Raised(name) => {
                 let origin = self.expr_origin(expr);
-                let raised = self.emit(Expr::Bool(true), ValueType::Bool, origin);
+                let raised = self.emit(Expression::Bool(true), ValueType::Bool, origin);
                 return Some(self.value_field(index, name, raised));
             }
             SiteField::Bound(BoundField { name, value: BoundValue::Text(text) }) => return Some(EmitField::Text { name, text }),
             SiteField::Bound(BoundField { name, value: BoundValue::Local(local) }) => {
-                let ty = scope.values.locals[local as usize].ty.clone();
+                let ty = scope.values.locals[local as usize].value_type.clone();
                 let origin = self.expr_origin(expr);
-                let read = self.emit(Expr::Local(local), ty, origin);
+                let read = self.emit(Expression::Local(local), ty, origin);
                 return Some(self.value_field(index, name, read));
             }
         };
@@ -266,7 +266,7 @@ impl DigitalLowering<'_, '_, '_> {
         let at = match fields_of.iter().position(|field| field.name == name) {
             Some(at) => at,
             None => {
-                fields_of.push(StreamField { name, ty });
+                fields_of.push(StreamField { name, value_type: ty });
                 fields_of.len() - 1
             }
         };
@@ -313,13 +313,13 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// `a == b` and `a != b` of two `str`: known at elaboration, the `bool` of whether the texts
     /// are the same. `None` after a diagnostic.
-    pub(in crate::elab) fn lower_text_comparison(&mut self, scope: &Scope, op: BinOp, lhs: ExprId, rhs: ExprId, origin: Origin) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn lower_text_comparison(&mut self, scope: &Scope, op: BinOp, lhs: ExprId, rhs: ExprId, origin: IrOrigin) -> Option<LoweredExpr> {
         let (Some(left), Some(right)) = (self.text_of(scope, lhs), self.text_of(scope, rhs)) else {
             let span = self.state.design.expr_node(lhs).span;
             self.refuse(scope.values.file, span, ValueForm::StrThatIsNotTextAfterInlining);
             return None;
         };
-        Some(self.emit(Expr::Bool((left == right) == (op == BinOp::Eq)), ValueType::Bool, origin))
+        Some(self.emit(Expression::Bool((left == right) == (op == BinOp::Eq)), ValueType::Bool, origin))
     }
 
     /// A call of `function`, which reaches `emit`, inlined where it stands as statements of
@@ -329,7 +329,7 @@ impl DigitalLowering<'_, '_, '_> {
         let Some((stmts, value)) = self.inline_emitting_parts(scope, function, args) else { return false };
         out.extend(stmts);
         if let Some(value) = value {
-            out.push(self.stmt(Stmt::Expr(value)));
+            out.push(self.stmt(Statement::Expression(value)));
         }
         true
     }
@@ -338,7 +338,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// `u && noisy()`): inlined as a block whose statements are the call's, so the `emit` runs
     /// in the reaction where the call stands (§19 rule 10), and whose value is the function's.
     /// `None` after a diagnostic.
-    pub(in crate::elab) fn inline_emitting_value(&mut self, scope: &mut Scope, function: DeclId, args: &[ExprId], origin: Origin) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn inline_emitting_value(&mut self, scope: &mut Scope, function: DeclId, args: &[ExprId], origin: IrOrigin) -> Option<LoweredExpr> {
         if self.takes_handle(function) && self.analog().reaches_recursion(function) {
             let span = self.state.design.decl_data(function).span;
             self.analog().unfoldable_recursion(scope, function, span, "a recursion through a function that takes a handle is not inlined");
@@ -346,7 +346,7 @@ impl DigitalLowering<'_, '_, '_> {
         }
         let (stmts, value) = self.inline_emitting_parts(scope, function, args)?;
         let ty = value.map_or(ValueType::Unit, |v| self.type_of(v));
-        Some(self.emit(Expr::Block { stmts, value }, ty, origin))
+        Some(self.emit(Expression::Block { statements: stmts, value }, ty, origin))
     }
 
     /// The statements and the value of the body of `function` inlined for a call with `args`:
@@ -416,8 +416,8 @@ impl DigitalLowering<'_, '_, '_> {
     fn store_local(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, name: String, value: LoweredExpr) -> u32 {
         let local = scope.values.locals.len() as u32;
         let ty = self.type_of(value);
-        scope.values.locals.push(piperine_ir::Local { name, ty, mutable: false });
-        out.push(self.stmt(Stmt::Let { local, init: value }));
+        scope.values.locals.push(piperine_ir::Local { name, value_type: ty, mutable: false });
+        out.push(self.stmt(Statement::Let { local, initial_value: value }));
         local
     }
 
@@ -427,17 +427,17 @@ impl DigitalLowering<'_, '_, '_> {
         let Some((stmts, value)) = self.inline_variadic_parts(scope, call) else { return false };
         out.extend(stmts);
         if let Some(value) = value {
-            out.push(self.stmt(Stmt::Expr(value)));
+            out.push(self.stmt(Statement::Expression(value)));
         }
         true
     }
 
     /// The call `call` of a function that declares a named variadic, in a value position: the block of its inlined
     /// statements, whose value is the function's (§3.2.14). `None` after a diagnostic.
-    pub(in crate::elab) fn inline_variadic_value(&mut self, scope: &mut Scope, call: ExprId, origin: Origin) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn inline_variadic_value(&mut self, scope: &mut Scope, call: ExprId, origin: IrOrigin) -> Option<LoweredExpr> {
         let (stmts, value) = self.inline_variadic_parts(scope, call)?;
         let ty = value.map_or(ValueType::Unit, |v| self.type_of(v));
-        Some(self.emit(Expr::Block { stmts, value }, ty, origin))
+        Some(self.emit(Expression::Block { statements: stmts, value }, ty, origin))
     }
 
     /// The statements and the value of the call `call` of a function that declares a named variadic (§3.2.14): the

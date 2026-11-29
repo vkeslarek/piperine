@@ -11,7 +11,7 @@
 use crate::elab::structure::StructureLowering;
 use std::collections::BTreeMap;
 
-use piperine_ir::{Constant, ExprId as LoweredExpr};
+use piperine_ir::{TypeConstant, ExpressionId as LoweredExpr};
 
 use crate::elab::consts::{Bindings, ConstFault};
 use crate::elab::elaborator::Scope;
@@ -43,7 +43,7 @@ pub(in crate::elab) enum ParamFault {
 #[derive(Debug, Clone, Default)]
 pub(in crate::elab) struct PlacementParams {
     /// The params that fold, each to its constant.
-    pub(in crate::elab) values: BTreeMap<DeclId, Constant>,
+    pub(in crate::elab) values: BTreeMap<DeclId, TypeConstant>,
     /// The params that do not fold, each to the expression it is read as.
     pub(in crate::elab) deferred: BTreeMap<DeclId, DeferredParam>,
     /// What is wrong with the placement.
@@ -112,7 +112,7 @@ impl StructureLowering<'_, '_, '_> {
             let data = self.state.design.decl_data(*param).clone();
             let DeclKind::Param(declared) = &data.kind else { continue };
             let Some(condition) = declared.where_ else { continue };
-            if let Ok(Constant::Bool(false)) = self.state.consts.value(condition, &bindings) {
+            if let Ok(TypeConstant::Bool(false)) = self.state.consts.value(condition, &bindings) {
                 folded.faults.push(ParamFault::WhereFalse(data.name.as_ref().map_or("", |n| n.text.as_str()).to_string()));
             }
         }
@@ -121,7 +121,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The params of a placed module that must all fold (a hoisted frame's): each fault reported (`E0319`, `E0317`, the fold's own),
     /// at `span` of `file`. `None` after a diagnostic.
-    pub(in crate::elab) fn placement_params(&mut self, module: DeclId, site: &PlacementSite, file: FileId, span: Span) -> Option<BTreeMap<DeclId, Constant>> {
+    pub(in crate::elab) fn placement_params(&mut self, module: DeclId, site: &PlacementSite, file: FileId, span: Span) -> Option<BTreeMap<DeclId, TypeConstant>> {
         let folded = self.fold_placement_params(module, site);
         for fault in &folded.faults {
             match fault {

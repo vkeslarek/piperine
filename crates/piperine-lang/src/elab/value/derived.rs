@@ -9,7 +9,7 @@
 //! `None`.
 
 use super::ValueLowering;
-use piperine_ir::{BinaryOp, Expr, ExprId as LoweredExpr, Local, Origin, Stmt, StmtId as LoweredStmt, UnaryOp, ValueType};
+use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
 use super::compound::Pair;
 use crate::elab::elaborator::Scope;
@@ -44,12 +44,12 @@ struct OptionOperands {
     /// The type of both payloads.
     payload: ValueType,
     /// Where the comparison is written.
-    origin: Origin,
+    origin: IrOrigin,
 }
 
 impl ValueLowering<'_, '_, '_> {
     /// `lhs op rhs` over two `Option`s with a comparison operator. `None` after a diagnostic.
-    pub(super) fn lower_option_comparison(&mut self, scope: &mut Scope, op: BinOp, lhs: ExprId, rhs: ExprId, origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn lower_option_comparison(&mut self, scope: &mut Scope, op: BinOp, lhs: ExprId, rhs: ExprId, origin: IrOrigin) -> Option<LoweredExpr> {
         let (left, right) = (self.lower_option(scope, lhs)?, self.lower_option(scope, rhs)?);
         let span = self.state.design.expr_node(lhs).span;
         let mut stmts = Vec::new();
@@ -69,16 +69,16 @@ impl ValueLowering<'_, '_, '_> {
                 return None;
             }
         };
-        Some(self.emit(Expr::Block { stmts, value: Some(result) }, ValueType::Bool, origin))
+        Some(self.emit(Expression::Block { statements: stmts, value: Some(result) }, ValueType::Bool, origin))
     }
 
     /// Binds the halves of both operands to locals, the binding statements added to `stmts`.
-    fn hold_operands(&mut self, scope: &mut Scope, stmts: &mut Vec<LoweredStmt>, left: Pair, right: Pair, origin: Origin) -> OptionOperands {
+    fn hold_operands(&mut self, scope: &mut Scope, stmts: &mut Vec<LoweredStmt>, left: Pair, right: Pair, origin: IrOrigin) -> OptionOperands {
         let payload = self.type_of(left.val);
         let mut hold = |this: &mut Self, value: LoweredExpr| {
             let local = scope.values.locals.len() as u32;
-            scope.values.locals.push(Local { name: format!("option$cmp{local}"), ty: this.type_of(value), mutable: false });
-            stmts.push(this.stmt(Stmt::Let { local, init: value }));
+            scope.values.locals.push(Local { name: format!("option$cmp{local}"), value_type: this.type_of(value), mutable: false });
+            stmts.push(this.stmt(Statement::Let { local, initial_value: value }));
             local
         };
         let left = (hold(self, left.is), hold(self, left.val));
@@ -92,7 +92,7 @@ impl ValueLowering<'_, '_, '_> {
             Side::Left => operands.left.0,
             Side::Right => operands.right.0,
         };
-        self.emit(Expr::Local(local), ValueType::Bool, operands.origin.clone())
+        self.emit(Expression::Local(local), ValueType::Bool, operands.origin.clone())
     }
 
     /// A fresh read of the payload of the operand on `side`.
@@ -101,17 +101,17 @@ impl ValueLowering<'_, '_, '_> {
             Side::Left => operands.left.1,
             Side::Right => operands.right.1,
         };
-        self.emit(Expr::Local(local), operands.payload.clone(), operands.origin.clone())
+        self.emit(Expression::Local(local), operands.payload.clone(), operands.origin.clone())
     }
 
     /// `lhs op rhs` of the known operands, a `bool`.
-    fn joined(&mut self, op: BinaryOp, lhs: LoweredExpr, rhs: LoweredExpr, origin: &Origin) -> LoweredExpr {
-        self.emit(Expr::Binary { op, lhs, rhs }, ValueType::Bool, origin.clone())
+    fn joined(&mut self, op: BinaryOp, lhs: LoweredExpr, rhs: LoweredExpr, origin: &IrOrigin) -> LoweredExpr {
+        self.emit(Expression::Binary { op, lhs, rhs }, ValueType::Bool, origin.clone())
     }
 
     /// `!a` of a known `bool`.
-    fn negated(&mut self, a: LoweredExpr, origin: &Origin) -> LoweredExpr {
-        self.emit(Expr::Unary { op: UnaryOp::Not, expr: a }, ValueType::Bool, origin.clone())
+    fn negated(&mut self, a: LoweredExpr, origin: &IrOrigin) -> LoweredExpr {
+        self.emit(Expression::Unary { op: UnaryOp::Not, expression: a }, ValueType::Bool, origin.clone())
     }
 
     /// `a == b` of two `Option`s: `a.is == b.is && (!a.is || a.value == b.value)` (H.8 rule 2).
@@ -139,7 +139,7 @@ impl ValueLowering<'_, '_, '_> {
         let (low_present, high_present) = (self.flag_of(operands, low), self.flag_of(operands, high));
         let both_present = self.joined(BinaryOp::And, low_present, high_present, origin);
         let (low_value, high_value) = (self.payload_of(operands, low), self.payload_of(operands, high));
-        let ordered = self.joined(BinaryOp::Lt, low_value, high_value, origin);
+        let ordered = self.joined(BinaryOp::LessThan, low_value, high_value, origin);
         let by_payload = self.joined(BinaryOp::And, both_present, ordered, origin);
         self.joined(BinaryOp::Or, none_below_some, by_payload, origin)
     }

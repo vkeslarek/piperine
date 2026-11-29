@@ -8,8 +8,8 @@ use piperine_abi::caller::{CallError, Handle};
 use piperine_abi::raw::Module;
 use piperine_interp::Interpreter;
 use piperine_ir::{
-    Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Ir, IrBuilder, Local, NodeRole, Operator, Origin,
-    QuantityRole, Site, Stmt, Terminal, ValueType,
+    Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Ir, IrBuilder, Local, NodeRole, Operator, IrOrigin,
+    QuantityRole, AnalogSite, Statement, Terminal, ValueType,
 };
 
 use piperine_ir_fixtures::devices::{Devices, Ex};
@@ -64,22 +64,22 @@ impl Models {
         let f = e.closure(vec![0, 1], old);
         let seed = seed.map(|s| e.real(s));
         let limited = e.limit(0, x, f, seed);
-        let contribute = b.stmt(Stmt::Contribute {
+        let contribute = b.statement(Statement::Contribute {
             branch: 0,
             quantity: QuantityRole::Flow,
             addends: vec![Addend { operator: Operator::Direct, negated: false, value: limited }],
         });
-        let at = |line: u32| Origin { file: "hold.msl".into(), line, col: 1 };
-        let port = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, init: None, origin: at(1) };
-        let local = |name: &str| Local { name: name.into(), ty: ValueType::F64, mutable: false };
+        let at = |line: u32| IrOrigin { file: "hold.msl".into(), line, column: 1 };
+        let port = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: at(1) };
+        let local = |name: &str| Local { name: name.into(), value_type: ValueType::F64, mutable: false };
         let body = b.body(BodySpec {
             name: "Hold".into(),
             origin: at(1),
             params: vec![],
             nodes: vec![port("p"), port("n")],
             branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Node(1), kind: BranchKind::Flow }],
-            limits: vec![Site { name: "y".into(), origin: at(3), enabled: None }],
-            stims: vec![],
+            limits: vec![AnalogSite { name: "y".into(), origin: at(3), enabled: None }],
+            stimuli: vec![],
             locals: vec![local("new"), local("old")],
             analog: Some(vec![contribute]),
             children: vec![],

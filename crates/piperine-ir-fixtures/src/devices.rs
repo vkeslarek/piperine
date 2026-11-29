@@ -3,10 +3,10 @@
 //! order.
 
 use piperine_ir::{
-    Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Child, Constant, Env, Expr,
-    ExprId, FunctionId, FunctionSpec, InstanceId, InstanceSpec, Ir, IrBuilder, Local, MathFn,
-    NatureId, NodeRef, NodeRole, NodeSpec, Operator, Origin, Param, Quantity, QuantityRole, Real,
-    Site, Stmt, Terminal, UnaryOp, ValueType,
+    Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Child, TypeConstant, ValueEnvironment, Expression,
+    ExpressionId, FunctionId, BuildFunctionSpec, InstanceId, InstanceSpec, Ir, IrBuilder, Local, MathFn,
+    NatureId, NodeRef, NodeRole, NodeSpec, Operator, IrOrigin, BodyParam, IrQuantity, QuantityRole, IrReal,
+    AnalogSite, Statement, Terminal, UnaryOp, ValueType,
 };
 
 /// Expression construction at one source position; types follow the operator.
@@ -18,132 +18,132 @@ pub struct Ex<'b> {
     /// The source line the next node is attributed to.
     pub line: u32,
     /// The source column the next node is attributed to.
-    pub col: u32,
+    pub column: u32,
 }
 
 impl<'b> Ex<'b> {
-    /// A builder positioned at `file:line:col`.
-    pub fn new(b: &'b mut IrBuilder, file: &'static str, line: u32, col: u32) -> Self {
-        Ex { b, file, line, col }
+    /// A builder positioned at `file:line:column`.
+    pub fn new(b: &'b mut IrBuilder, file: &'static str, line: u32, column: u32) -> Self {
+        Ex { b, file, line, column }
     }
 
-    fn origin(&self) -> Origin {
-        Origin { file: self.file.to_string(), line: self.line, col: self.col }
+    fn origin(&self) -> IrOrigin {
+        IrOrigin { file: self.file.to_string(), line: self.line, column: self.column }
     }
 
     /// Moves the position the next nodes are attributed to.
-    pub fn at(&mut self, line: u32, col: u32) -> &mut Self {
+    pub fn at(&mut self, line: u32, column: u32) -> &mut Self {
         self.line = line;
-        self.col = col;
+        self.column = column;
         self
     }
 
     /// A real literal.
-    pub fn real(&mut self, v: f64) -> ExprId {
+    pub fn real(&mut self, v: f64) -> ExpressionId {
         let o = self.origin();
-        self.b.expr(Expr::Real(Real::new(v)), ValueType::F64, o)
+        self.b.expression(Expression::Real(IrReal::new(v)), ValueType::F64, o)
     }
 
     /// A boolean literal.
-    pub fn boolean(&mut self, v: bool) -> ExprId {
+    pub fn boolean(&mut self, v: bool) -> ExpressionId {
         let o = self.origin();
-        self.b.expr(Expr::Bool(v), ValueType::Bool, o)
+        self.b.expression(Expression::Bool(v), ValueType::Bool, o)
     }
 
     /// The unit value.
-    pub fn unit(&mut self) -> ExprId {
+    pub fn unit(&mut self) -> ExpressionId {
         let o = self.origin();
-        self.b.expr(Expr::Unit, ValueType::Unit, o)
+        self.b.expression(Expression::Unit, ValueType::Unit, o)
     }
 
     /// The read of local `i`.
-    pub fn local(&mut self, i: u32) -> ExprId {
+    pub fn local(&mut self, i: u32) -> ExpressionId {
         let o = self.origin();
-        self.b.expr(Expr::Local(i), ValueType::F64, o)
+        self.b.expression(Expression::Local(i), ValueType::F64, o)
     }
 
     /// The read of parameter `i`.
-    pub fn param(&mut self, i: u32) -> ExprId {
+    pub fn param(&mut self, i: u32) -> ExpressionId {
         let o = self.origin();
-        self.b.expr(Expr::Param(i), ValueType::F64, o)
+        self.b.expression(Expression::Param(i), ValueType::F64, o)
     }
 
     /// A unary operation, `f64` for negation and `bool` otherwise.
-    pub fn unary(&mut self, op: UnaryOp, expr: ExprId) -> ExprId {
+    pub fn unary(&mut self, op: UnaryOp, expr: ExpressionId) -> ExpressionId {
         let o = self.origin();
         let ty = if op == UnaryOp::Neg { ValueType::F64 } else { ValueType::Bool };
-        self.b.expr(Expr::Unary { op, expr }, ty, o)
+        self.b.expression(Expression::Unary { op, expression: expr }, ty, o)
     }
 
     /// A binary operation, `f64` for arithmetic and `bool` otherwise.
-    pub fn binary(&mut self, op: BinaryOp, lhs: ExprId, rhs: ExprId) -> ExprId {
+    pub fn binary(&mut self, op: BinaryOp, lhs: ExpressionId, rhs: ExpressionId) -> ExpressionId {
         let o = self.origin();
         let ty = match op {
             BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div => ValueType::F64,
             _ => ValueType::Bool,
         };
-        self.b.expr(Expr::Binary { op, lhs, rhs }, ty, o)
+        self.b.expression(Expression::Binary { op, lhs, rhs }, ty, o)
     }
 
     /// An `if` of `f64` arms.
-    pub fn if_f64(&mut self, cond: ExprId, then: ExprId, otherwise: ExprId) -> ExprId {
+    pub fn if_f64(&mut self, cond: ExpressionId, then: ExpressionId, otherwise: ExpressionId) -> ExpressionId {
         let o = self.origin();
-        self.b.expr(Expr::If { cond, then, otherwise }, ValueType::F64, o)
+        self.b.expression(Expression::If { cond, then, otherwise }, ValueType::F64, o)
     }
 
     /// A block of statements with an optional value of type `ty`.
-    pub fn block(&mut self, stmts: Vec<piperine_ir::StmtId>, value: Option<ExprId>, ty: ValueType) -> ExprId {
+    pub fn block(&mut self, stmts: Vec<piperine_ir::StatementId>, value: Option<ExpressionId>, ty: ValueType) -> ExpressionId {
         let o = self.origin();
-        self.b.expr(Expr::Block { stmts, value }, ty, o)
+        self.b.expression(Expression::Block { statements: stmts, value }, ty, o)
     }
 
     /// A call of `function`.
-    pub fn call(&mut self, function: FunctionId, args: Vec<ExprId>) -> ExprId {
+    pub fn call(&mut self, function: FunctionId, args: Vec<ExpressionId>) -> ExpressionId {
         let o = self.origin();
-        self.b.expr(Expr::Call { function, args }, ValueType::F64, o)
+        self.b.expression(Expression::Call { function, args }, ValueType::F64, o)
     }
 
     /// A math function applied to `arg`.
-    pub fn math(&mut self, f: MathFn, arg: ExprId) -> ExprId {
+    pub fn math(&mut self, f: MathFn, arg: ExpressionId) -> ExpressionId {
         let o = self.origin();
-        self.b.expr(Expr::Math { f, args: vec![arg] }, ValueType::F64, o)
+        self.b.expression(Expression::Math { f, args: vec![arg] }, ValueType::F64, o)
     }
 
     /// A closure over the parameters `params` with body `body`.
-    pub fn closure(&mut self, params: Vec<u32>, body: ExprId) -> ExprId {
+    pub fn closure(&mut self, params: Vec<u32>, body: ExpressionId) -> ExpressionId {
         let o = self.origin();
         let ty = ValueType::Fn(vec![ValueType::F64; params.len()], Box::new(ValueType::F64));
-        self.b.expr(Expr::Closure { params, body }, ty, o)
+        self.b.expression(Expression::Closure { params, body }, ty, o)
     }
 
     /// The probe of the branch from `plus` to `minus`.
-    pub fn probe(&mut self, plus: Terminal, minus: Terminal) -> ExprId {
+    pub fn probe(&mut self, plus: Terminal, minus: Terminal) -> ExpressionId {
         let o = self.origin();
-        self.b.expr(Expr::Probe { plus, minus }, ValueType::F64, o)
+        self.b.expression(Expression::Probe { plus, minus }, ValueType::F64, o)
     }
 
     /// The read of an environment value.
-    pub fn env(&mut self, env: Env) -> ExprId {
+    pub fn environment(&mut self, environment: ValueEnvironment) -> ExpressionId {
         let o = self.origin();
-        self.b.expr(Expr::Env(env), ValueType::F64, o)
+        self.b.expression(Expression::Environment(environment), ValueType::F64, o)
     }
 
     /// A boolean environment read (`temperature_given`).
-    pub fn env_flag(&mut self, env: Env) -> ExprId {
+    pub fn environment_flag(&mut self, environment: ValueEnvironment) -> ExpressionId {
         let o = self.origin();
-        self.b.expr(Expr::Env(env), ValueType::Bool, o)
+        self.b.expression(Expression::Environment(environment), ValueType::Bool, o)
     }
 
     /// A `$limit` call at `site` of `x` through `f`, with an optional seed.
-    pub fn limit(&mut self, site: u32, x: ExprId, f: ExprId, seed: Option<ExprId>) -> ExprId {
+    pub fn limit(&mut self, site: u32, x: ExpressionId, f: ExpressionId, seed: Option<ExpressionId>) -> ExpressionId {
         let o = self.origin();
-        self.b.expr(Expr::Limit { site, x, f, seed }, ValueType::F64, o)
+        self.b.expression(Expression::Limit { site, x, f, seed }, ValueType::F64, o)
     }
 
     /// An AC stimulus at `site` of magnitude `mag` and optional `phase`.
-    pub fn stim(&mut self, site: u32, mag: ExprId, phase: Option<ExprId>) -> ExprId {
+    pub fn stimulus(&mut self, site: u32, mag: ExpressionId, phase: Option<ExpressionId>) -> ExpressionId {
         let o = self.origin();
-        self.b.expr(Expr::Stim { site, mag, phase }, ValueType::F64, o)
+        self.b.expression(Expression::Stimulus { site, mag, phase }, ValueType::F64, o)
     }
 }
 
@@ -153,28 +153,28 @@ pub struct Devices;
 impl Devices {
     const FILE: &'static str = "devices.msl";
 
-    fn origin(line: u32, col: u32) -> Origin {
-        Origin { file: Self::FILE.to_string(), line, col }
+    fn origin(line: u32, column: u32) -> IrOrigin {
+        IrOrigin { file: Self::FILE.to_string(), line, column }
     }
 
-    fn param(name: &str, default: Option<f64>, check: Option<ExprId>, line: u32) -> Param {
-        Param {
+    fn param(name: &str, default: Option<f64>, check: Option<ExpressionId>, line: u32) -> BodyParam {
+        BodyParam {
             name: name.to_string(),
-            ty: ValueType::F64,
-            default: default.map(|v| Constant::Real(Real::new(v))),
+            value_type: ValueType::F64,
+            default: default.map(|v| TypeConstant::Real(IrReal::new(v))),
             check,
             structural: false,
             origin: Self::origin(line, 5),
         }
     }
 
-    fn port(name: &str, nature: NatureId, line: u32, col: u32) -> BodyNode {
-        BodyNode { name: name.to_string(), nature, role: NodeRole::Port, init: None, origin: Self::origin(line, col) }
+    fn port(name: &str, nature: NatureId, line: u32, column: u32) -> BodyNode {
+        BodyNode { name: name.to_string(), nature, role: NodeRole::Port, initial_value: None, origin: Self::origin(line, column) }
     }
 
     /// `where <param> <op> 0.0` over param `index`.
-    fn positive(b: &mut IrBuilder, op: BinaryOp, index: u32, line: u32, col: u32) -> ExprId {
-        let mut e = Ex::new(b, Self::FILE, line, col);
+    fn positive(b: &mut IrBuilder, op: BinaryOp, index: u32, line: u32, column: u32) -> ExpressionId {
+        let mut e = Ex::new(b, Self::FILE, line, column);
         let p = e.param(index);
         let zero = e.real(0.0);
         e.binary(op, p, zero)
@@ -185,8 +185,8 @@ impl Devices {
         if let Some(id) = b.find_nature("Electrical") {
             return id;
         }
-        let voltage = Quantity { name: "Voltage".into(), access: "v".into(), units: "V".into(), abstol: Real::new(1e-6) };
-        let current = Quantity { name: "Current".into(), access: "i".into(), units: "A".into(), abstol: Real::new(1e-12) };
+        let voltage = IrQuantity { name: "Voltage".into(), access: "v".into(), units: "V".into(), abstol: IrReal::new(1e-6) };
+        let current = IrQuantity { name: "Current".into(), access: "i".into(), units: "A".into(), abstol: IrReal::new(1e-12) };
         b.nature("Electrical", voltage, Some(current))
     }
 
@@ -201,12 +201,12 @@ impl Devices {
         let num = e.binary(BinaryOp::Mul, kb, t);
         let q = e.real(1.602176634e-19);
         let body = e.binary(BinaryOp::Div, num, q);
-        b.function(FunctionSpec {
+        b.function(BuildFunctionSpec {
             name: "vt".into(),
-            origin: Origin { file: "analog.msl".into(), line: 10, col: 1 },
-            params: vec![Local { name: "t".into(), ty: ValueType::F64, mutable: false }],
-            ret: ValueType::F64,
-            locals: vec![Local { name: "t".into(), ty: ValueType::F64, mutable: false }],
+            origin: IrOrigin { file: "analog.msl".into(), line: 10, column: 1 },
+            params: vec![Local { name: "t".into(), value_type: ValueType::F64, mutable: false }],
+            return_type: ValueType::F64,
+            locals: vec![Local { name: "t".into(), value_type: ValueType::F64, mutable: false }],
             body,
         })
     }
@@ -222,7 +222,7 @@ impl Devices {
         // new > vcrit && (new - old).abs() > 2.0 * nvt
         let n = e.local(new);
         let vc = e.local(vcrit);
-        let c1 = e.binary(BinaryOp::Gt, n, vc);
+        let c1 = e.binary(BinaryOp::GreaterThan, n, vc);
         let n = e.local(new);
         let o = e.local(old);
         let diff = e.binary(BinaryOp::Sub, n, o);
@@ -230,14 +230,14 @@ impl Devices {
         let two = e.real(2.0);
         let nv = e.local(nvt);
         let lim = e.binary(BinaryOp::Mul, two, nv);
-        let c2 = e.binary(BinaryOp::Gt, abs, lim);
+        let c2 = e.binary(BinaryOp::GreaterThan, abs, lim);
         let cond = e.binary(BinaryOp::And, c1, c2);
 
         // old > 0.0
         e.at(23, 12);
         let o = e.local(old);
         let z = e.real(0.0);
-        let old_pos = e.binary(BinaryOp::Gt, o, z);
+        let old_pos = e.binary(BinaryOp::GreaterThan, o, z);
         // let arg = (new - old) / nvt;
         e.at(24, 17);
         let n = e.local(new);
@@ -245,12 +245,12 @@ impl Devices {
         let d = e.binary(BinaryOp::Sub, n, o);
         let nv = e.local(nvt);
         let arg_init = e.binary(BinaryOp::Div, d, nv);
-        let let_arg = e.b.stmt(Stmt::Let { local: 4, init: arg_init });
+        let let_arg = e.b.statement(Statement::Let { local: 4, initial_value: arg_init });
         let mut e = Ex::new(e.b, "analog.msl", 25, 17);
         // if arg > 0.0 { old + nvt * (2.0 + (arg - 2.0).ln()) } else { old - nvt * (2.0 + (2.0 - arg).ln()) }
         let a = e.local(4);
         let z = e.real(0.0);
-        let arg_pos = e.binary(BinaryOp::Gt, a, z);
+        let arg_pos = e.binary(BinaryOp::GreaterThan, a, z);
         let o = e.local(old);
         let nv = e.local(nvt);
         let two = e.real(2.0);
@@ -286,11 +286,11 @@ impl Devices {
         e.at(27, 15);
         let n = e.local(new);
         let z = e.real(0.0);
-        let new_neg = e.binary(BinaryOp::Lt, n, z);
+        let new_neg = e.binary(BinaryOp::LessThan, n, z);
         e.at(28, 19);
         let o = e.local(old);
         let z = e.real(0.0);
-        let old_pos = e.binary(BinaryOp::Gt, o, z);
+        let old_pos = e.binary(BinaryOp::GreaterThan, o, z);
         let o = e.local(old);
         let neg = e.unary(UnaryOp::Neg, o);
         let one = e.real(1.0);
@@ -301,11 +301,11 @@ impl Devices {
         let one = e.real(1.0);
         let rhs = e.binary(BinaryOp::Sub, twice, one);
         let arg_init = e.if_f64(old_pos, lhs, rhs);
-        let let_arg = e.b.stmt(Stmt::Let { local: 5, init: arg_init });
+        let let_arg = e.b.statement(Statement::Let { local: 5, initial_value: arg_init });
         let mut e = Ex::new(e.b, "analog.msl", 29, 12);
         let n = e.local(new);
         let a = e.local(5);
-        let below = e.binary(BinaryOp::Lt, n, a);
+        let below = e.binary(BinaryOp::LessThan, n, a);
         let a = e.local(5);
         let n = e.local(new);
         let clamp = e.if_f64(below, a, n);
@@ -313,12 +313,12 @@ impl Devices {
         let n = e.local(new);
         let tail = e.if_f64(new_neg, negative_branch, n);
         let body = e.if_f64(cond, junction, tail);
-        let local = |name: &str| Local { name: name.to_string(), ty: ValueType::F64, mutable: false };
-        b.function(FunctionSpec {
+        let local = |name: &str| Local { name: name.to_string(), value_type: ValueType::F64, mutable: false };
+        b.function(BuildFunctionSpec {
             name: "pnjlim".into(),
-            origin: Origin { file: "analog.msl".into(), line: 21, col: 1 },
+            origin: IrOrigin { file: "analog.msl".into(), line: 21, column: 1 },
             params: vec![local("new"), local("old"), local("nvt"), local("vcrit")],
-            ret: ValueType::F64,
+            return_type: ValueType::F64,
             locals: vec![local("new"), local("old"), local("nvt"), local("vcrit"), local("arg"), local("arg")],
             body,
         })
@@ -327,12 +327,12 @@ impl Devices {
     /// `pub module Resistor(p, n) { r: f64 where r > 0.0 }` and `i(p, n) +> v(p, n) / r`.
     pub fn resistor(b: &mut IrBuilder) -> BodyId {
         let el = Self::electrical(b);
-        let check = Self::positive(b, BinaryOp::Gt, 0, 6, 17);
+        let check = Self::positive(b, BinaryOp::GreaterThan, 0, 6, 17);
         let mut e = Ex::new(b, Self::FILE, 8, 32);
         let v = e.probe(Terminal::Node(0), Terminal::Node(1));
         let r = e.param(0);
         let value = e.binary(BinaryOp::Div, v, r);
-        let stmt = b.stmt(Stmt::Contribute {
+        let statement = b.statement(Statement::Contribute {
             branch: 0,
             quantity: QuantityRole::Flow,
             addends: vec![Addend { operator: Operator::Direct, negated: false, value }],
@@ -344,9 +344,9 @@ impl Devices {
             nodes: vec![Self::port("p", el, 5, 21), Self::port("n", el, 5, 36)],
             branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Node(1), kind: BranchKind::Flow }],
             limits: vec![],
-            stims: vec![],
+            stimuli: vec![],
             locals: vec![],
-            analog: Some(vec![stmt]),
+            analog: Some(vec![statement]),
             children: vec![],
         })
     }
@@ -354,12 +354,12 @@ impl Devices {
     /// `i(p, n) +> ddt(c * v(p, n))`.
     pub fn capacitor(b: &mut IrBuilder) -> BodyId {
         let el = Self::electrical(b);
-        let check = Self::positive(b, BinaryOp::Ge, 0, 12, 17);
+        let check = Self::positive(b, BinaryOp::GreaterEqual, 0, 12, 17);
         let mut e = Ex::new(b, Self::FILE, 14, 40);
         let c = e.param(0);
         let v = e.probe(Terminal::Node(0), Terminal::Node(1));
         let value = e.binary(BinaryOp::Mul, c, v);
-        let stmt = b.stmt(Stmt::Contribute {
+        let statement = b.statement(Statement::Contribute {
             branch: 0,
             quantity: QuantityRole::Flow,
             addends: vec![Addend { operator: Operator::Ddt, negated: false, value }],
@@ -371,9 +371,9 @@ impl Devices {
             nodes: vec![Self::port("p", el, 11, 22), Self::port("n", el, 11, 37)],
             branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Node(1), kind: BranchKind::Flow }],
             limits: vec![],
-            stims: vec![],
+            stimuli: vec![],
             locals: vec![],
-            analog: Some(vec![stmt]),
+            analog: Some(vec![statement]),
             children: vec![],
         })
     }
@@ -381,16 +381,16 @@ impl Devices {
     /// A source: `<q>(p, n) +> dc * source_scale() + ac_stim(ac)`.
     fn source(b: &mut IrBuilder, name: &str, line: u32, kind: BranchKind) -> BodyId {
         let el = Self::electrical(b);
-        let col = 20;
+        let column = 20;
         let mut e = Ex::new(b, Self::FILE, line + 4, 30);
         let dc = e.param(0);
-        let scale = e.env(Env::SourceScale);
+        let scale = e.environment(ValueEnvironment::SourceScale);
         let scaled = e.binary(BinaryOp::Mul, dc, scale);
         let ac = e.param(1);
-        let stim = e.stim(0, ac, None);
-        let value = e.binary(BinaryOp::Add, scaled, stim);
+        let stimulus = e.stimulus(0, ac, None);
+        let value = e.binary(BinaryOp::Add, scaled, stimulus);
         let quantity = if kind == BranchKind::Flow { QuantityRole::Flow } else { QuantityRole::Potential };
-        let stmt = b.stmt(Stmt::Contribute {
+        let statement = b.statement(Statement::Contribute {
             branch: 0,
             quantity,
             addends: vec![Addend { operator: Operator::Direct, negated: false, value }],
@@ -402,23 +402,23 @@ impl Devices {
                 Self::param("dc", Some(0.0), None, line + 1),
                 Self::param("ac", Some(0.0), None, line + 2),
             ],
-            nodes: vec![Self::port("p", el, line, col), Self::port("n", el, line, col + 15)],
+            nodes: vec![Self::port("p", el, line, column), Self::port("n", el, line, column + 15)],
             branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Node(1), kind }],
             limits: vec![],
-            stims: vec![Site { name: "ac".into(), origin: Self::origin(line + 4, 62), enabled: None }],
+            stimuli: vec![AnalogSite { name: "ac".into(), origin: Self::origin(line + 4, 62), enabled: None }],
             locals: vec![],
-            analog: Some(vec![stmt]),
+            analog: Some(vec![statement]),
             children: vec![],
         })
     }
 
     /// `v(p, n) +> dc * source_scale() + ac_stim(ac)`.
-    pub fn vsource(b: &mut IrBuilder) -> BodyId {
+    pub fn voltage_source(b: &mut IrBuilder) -> BodyId {
         Self::source(b, "Vsource", 17, BranchKind::Potential)
     }
 
     /// `i(p, n) +> dc * source_scale() + ac_stim(ac)`.
-    pub fn isource(b: &mut IrBuilder) -> BodyId {
+    pub fn current_source(b: &mut IrBuilder) -> BodyId {
         Self::source(b, "Isource", 24, BranchKind::Flow)
     }
 
@@ -431,20 +431,20 @@ impl Devices {
         let (is, n, cj0) = (0u32, 1u32, 2u32);
         let (nvt, vcrit, vd, id) = (0u32, 1u32, 2u32, 3u32);
         let checks = [
-            Self::positive(b, BinaryOp::Gt, is, 32, 17),
-            Self::positive(b, BinaryOp::Gt, n, 33, 17),
-            Self::positive(b, BinaryOp::Ge, cj0, 34, 18),
+            Self::positive(b, BinaryOp::GreaterThan, is, 32, 17),
+            Self::positive(b, BinaryOp::GreaterThan, n, 33, 17),
+            Self::positive(b, BinaryOp::GreaterEqual, cj0, 34, 18),
         ];
         // let nvt = n * vt(temperature().unwrap_or(AMBIENT_TEMPERATURE));
         let mut e = Ex::new(b, Self::FILE, 37, 17);
         let p = e.param(n);
-        let given = e.env_flag(Env::TemperatureGiven);
-        let temperature = e.env(Env::Temperature);
+        let given = e.environment_flag(ValueEnvironment::TemperatureGiven);
+        let temperature = e.environment(ValueEnvironment::Temperature);
         let ambient = e.real(300.15);
         let kelvin = e.if_f64(given, temperature, ambient);
         let call = e.call(vt, vec![kelvin]);
         let init = e.binary(BinaryOp::Mul, p, call);
-        let let_nvt = b.stmt(Stmt::Let { local: nvt, init });
+        let let_nvt = b.statement(Statement::Let { local: nvt, initial_value: init });
         // let vcrit = nvt * (nvt / (2.0_f64.sqrt() * is)).ln();
         let mut e = Ex::new(b, Self::FILE, 38, 17);
         let l = e.local(nvt);
@@ -456,7 +456,7 @@ impl Devices {
         let ratio = e.binary(BinaryOp::Div, l2, denom);
         let ln = e.math(MathFn::Ln, ratio);
         let init = e.binary(BinaryOp::Mul, l, ln);
-        let let_vcrit = b.stmt(Stmt::Let { local: vcrit, init });
+        let let_vcrit = b.statement(Statement::Let { local: vcrit, initial_value: init });
         // let vd = limit(v(a, k), |new, old| pnjlim(new, old, nvt, vcrit), vcrit);
         let mut e = Ex::new(b, Self::FILE, 39, 28);
         let x = e.probe(Terminal::Node(0), Terminal::Node(1));
@@ -465,29 +465,29 @@ impl Devices {
         let f = e.closure(vec![4, 5], call);
         let seed = e.local(vcrit);
         let init = e.limit(0, x, f, Some(seed));
-        let let_vd = b.stmt(Stmt::Let { local: vd, init });
+        let let_vd = b.statement(Statement::Let { local: vd, initial_value: init });
         // let id = is * ((vd / nvt).exp() - 1.0);
         let mut e = Ex::new(b, Self::FILE, 40, 17);
         let p = e.param(is);
         let v = e.local(vd);
         let nv = e.local(nvt);
         let ratio = e.binary(BinaryOp::Div, v, nv);
-        let ex = e.math(MathFn::Exp, ratio);
+        let expression_builder = e.math(MathFn::Exp, ratio);
         let one = e.real(1.0);
-        let minus = e.binary(BinaryOp::Sub, ex, one);
+        let minus = e.binary(BinaryOp::Sub, expression_builder, one);
         let init = e.binary(BinaryOp::Mul, p, minus);
-        let let_id = b.stmt(Stmt::Let { local: id, init });
+        let let_id = b.statement(Statement::Let { local: id, initial_value: init });
         // i(a, k) +> id + gmin() * vd + ddt(cj0 * vd);
         let mut e = Ex::new(b, Self::FILE, 41, 17);
         let i = e.local(id);
-        let g = e.env(Env::Gmin);
+        let g = e.environment(ValueEnvironment::Gmin);
         let v = e.local(vd);
         let shunt = e.binary(BinaryOp::Mul, g, v);
         let direct = e.binary(BinaryOp::Add, i, shunt);
         let c = e.param(cj0);
         let v = e.local(vd);
         let charge = e.binary(BinaryOp::Mul, c, v);
-        let contribute = b.stmt(Stmt::Contribute {
+        let contribute = b.statement(Statement::Contribute {
             branch: 0,
             quantity: QuantityRole::Flow,
             addends: vec![
@@ -495,7 +495,7 @@ impl Devices {
                 Addend { operator: Operator::Ddt, negated: false, value: charge },
             ],
         });
-        let local = |name: &str| Local { name: name.to_string(), ty: ValueType::F64, mutable: false };
+        let local = |name: &str| Local { name: name.to_string(), value_type: ValueType::F64, mutable: false };
         b.body(BodySpec {
             name: "Diode".into(),
             origin: Self::origin(31, 1),
@@ -506,8 +506,8 @@ impl Devices {
             ],
             nodes: vec![Self::port("a", el, 31, 18), Self::port("k", el, 31, 33)],
             branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Node(1), kind: BranchKind::Flow }],
-            limits: vec![Site { name: "vd".into(), origin: Self::origin(39, 17), enabled: None }],
-            stims: vec![],
+            limits: vec![AnalogSite { name: "vd".into(), origin: Self::origin(39, 17), enabled: None }],
+            stimuli: vec![],
             locals: vec![local("nvt"), local("vcrit"), local("vd"), local("id"), local("new"), local("old")],
             analog: Some(vec![let_nvt, let_vcrit, let_vd, let_id, contribute]),
             children: vec![],
@@ -520,8 +520,8 @@ impl Devices {
         let mut b = IrBuilder::new();
         let resistor = Devices::resistor(&mut b);
         Devices::capacitor(&mut b);
-        Devices::vsource(&mut b);
-        Devices::isource(&mut b);
+        Devices::voltage_source(&mut b);
+        Devices::current_source(&mut b);
         Devices::diode(&mut b);
         let top = Devices::alone(&mut b, resistor, "R", 1, vec![1000.0]);
         b.finish(top)
@@ -536,28 +536,28 @@ impl Devices {
             body,
             parent: None,
             nodes: vec![NodeRef::Ground, NodeRef::Ground],
-            params: params.into_iter().map(|v| Constant::Real(Real::new(v))).collect(),
+            params: params.into_iter().map(|v| TypeConstant::Real(IrReal::new(v))).collect(),
             origin: Self::origin(line, 1),
         })
     }
 
-    fn everything_origin() -> Origin {
-        Origin { file: "all.msl".into(), line: 1, col: 1 }
+    fn everything_origin() -> IrOrigin {
+        IrOrigin { file: "all.msl".into(), line: 1, column: 1 }
     }
 
     /// A body that constructs every `Expr`, `Stmt`, `Addend`, `Terminal` and `Site` variant the
     /// five devices leave out.
     pub fn everything(b: &mut IrBuilder) -> BodyId {
         let el = Self::electrical(b);
-        let f64_local = |name: &str| Local { name: name.to_string(), ty: ValueType::F64, mutable: false };
+        let f64_local = |name: &str| Local { name: name.to_string(), value_type: ValueType::F64, mutable: false };
         // fn id(x: f64) -> f64 { x }
         let mut e = Ex::new(b, "all.msl", 2, 1);
         let x = e.local(0);
-        let function = b.function(FunctionSpec {
+        let function = b.function(BuildFunctionSpec {
             name: "identity".into(),
             origin: Self::everything_origin(),
             params: vec![f64_local("x")],
-            ret: ValueType::F64,
+            return_type: ValueType::F64,
             locals: vec![f64_local("x")],
             body: x,
         });
@@ -565,21 +565,21 @@ impl Devices {
         let one = e.real(1.0);
         let two = e.real(2.0);
         let sum = e.binary(BinaryOp::Add, one, two);
-        let let_x = b.stmt(Stmt::Let { local: 0, init: sum });
+        let let_x = b.statement(Statement::Let { local: 0, initial_value: sum });
         let mut e = Ex::new(b, "all.msl", 4, 1);
         // a block with a let and a value, inside a statement
         let t = e.boolean(true);
         let not = e.unary(UnaryOp::Not, t);
         let unit = e.unit();
         let inner_let = e.local(0);
-        let blk_let = e.b.stmt(Stmt::Let { local: 1, init: inner_let });
+        let blk_let = e.b.statement(Statement::Let { local: 1, initial_value: inner_let });
         let mut e = Ex::new(b, "all.msl", 5, 1);
         let y = e.local(1);
         let neg = e.unary(UnaryOp::Neg, y);
         let abs = e.math(MathFn::Abs, neg);
         let block = e.block(vec![blk_let], Some(abs), ValueType::F64);
-        let block_stmt = b.stmt(Stmt::Expr(block));
-        let unit_stmt = b.stmt(Stmt::Expr(unit));
+        let block_stmt = b.statement(Statement::Expression(block));
+        let unit_stmt = b.statement(Statement::Expression(unit));
         let mut e = Ex::new(b, "all.msl", 6, 1);
         let tt = e.boolean(true);
         let cond = e.binary(BinaryOp::Or, not, tt);
@@ -587,11 +587,11 @@ impl Devices {
         let a2 = e.real(2.0);
         let pick = e.if_f64(cond, a1, a2);
         let ln = e.math(MathFn::Ln, pick);
-        let ex = e.math(MathFn::Exp, ln);
-        let sq = e.math(MathFn::Sqrt, ex);
+        let expression_builder = e.math(MathFn::Exp, ln);
+        let sq = e.math(MathFn::Sqrt, expression_builder);
         let call_arg = e.local(0);
         let called = e.call(function, vec![call_arg]);
-        let temp = e.env(Env::Temperature);
+        let temp = e.environment(ValueEnvironment::Temperature);
         let probe = e.probe(Terminal::Node(0), Terminal::Ground);
         let seed = e.real(0.0);
         let body_local = e.local(2);
@@ -599,12 +599,12 @@ impl Devices {
         let limited = e.limit(0, probe, closure, Some(seed));
         let mag = e.real(1.0);
         let phase = e.real(90.0);
-        let stim = e.stim(0, mag, Some(phase));
+        let stimulus = e.stimulus(0, mag, Some(phase));
         let s1 = e.binary(BinaryOp::Add, sq, called);
         let s2 = e.binary(BinaryOp::Add, s1, temp);
         let s3 = e.binary(BinaryOp::Add, s2, limited);
-        let total = e.binary(BinaryOp::Add, s3, stim);
-        let contribute = b.stmt(Stmt::Contribute {
+        let total = e.binary(BinaryOp::Add, s3, stimulus);
+        let contribute = b.statement(Statement::Contribute {
             branch: 0,
             quantity: QuantityRole::Potential,
             addends: vec![Addend { operator: Operator::Ddt, negated: true, value: total }],
@@ -613,22 +613,22 @@ impl Devices {
             name: "Everything".into(),
             origin: Self::everything_origin(),
             params: vec![
-                Param {
+                BodyParam {
                     name: "flag".into(),
-                    ty: ValueType::Bool,
-                    default: Some(Constant::Bool(true)),
+                    value_type: ValueType::Bool,
+                    default: Some(TypeConstant::Bool(true)),
                     check: None,
                     structural: true,
                     origin: Self::everything_origin(),
                 },
             ],
             nodes: vec![
-                BodyNode { name: "a".into(), nature: el, role: NodeRole::Port, init: None, origin: Self::everything_origin() },
-                BodyNode { name: "s".into(), nature: el, role: NodeRole::Signal, init: Some(Real::new(0.5)), origin: Self::everything_origin() },
+                BodyNode { name: "a".into(), nature: el, role: NodeRole::Port, initial_value: None, origin: Self::everything_origin() },
+                BodyNode { name: "s".into(), nature: el, role: NodeRole::Signal, initial_value: Some(IrReal::new(0.5)), origin: Self::everything_origin() },
             ],
             branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Ground, kind: BranchKind::Potential }],
-            limits: vec![Site { name: "lim".into(), origin: Self::everything_origin(), enabled: None }],
-            stims: vec![Site { name: "stim".into(), origin: Self::everything_origin(), enabled: None }],
+            limits: vec![AnalogSite { name: "lim".into(), origin: Self::everything_origin(), enabled: None }],
+            stimuli: vec![AnalogSite { name: "stim".into(), origin: Self::everything_origin(), enabled: None }],
             locals: vec![f64_local("x"), f64_local("y"), f64_local("t")],
             analog: Some(vec![let_x, block_stmt, unit_stmt, contribute]),
             children: vec![],
@@ -640,8 +640,8 @@ impl Devices {
             name: name.to_string(),
             body,
             nodes,
-            params: params.into_iter().map(|(i, v)| (i, Constant::Real(Real::new(v)))).collect(),
-            origin: Origin { file: "divider.msl".into(), line, col: 5 },
+            params: params.into_iter().map(|(i, v)| (i, TypeConstant::Real(IrReal::new(v)))).collect(),
+            origin: IrOrigin { file: "divider.msl".into(), line, column: 5 },
         }
     }
 
@@ -650,14 +650,14 @@ impl Devices {
     /// `Divider.mid`.
     pub fn divider(b: &mut IrBuilder) -> InstanceId {
         let el = Self::electrical(b);
-        let vsource = Self::vsource(b);
+        let voltage_source = Self::voltage_source(b);
         let resistor = Self::resistor(b);
-        let at = |line: u32, col: u32| Origin { file: "divider.msl".into(), line, col };
+        let at = |line: u32, column: u32| IrOrigin { file: "divider.msl".into(), line, column };
         let signal = |name: &str, line: u32| BodyNode {
             name: name.to_string(),
             nature: el,
             role: NodeRole::Signal,
-            init: None,
+            initial_value: None,
             origin: at(line, 5),
         };
         let (vin, mid, gnd) = (Terminal::Node(0), Terminal::Node(1), Terminal::Ground);
@@ -668,11 +668,11 @@ impl Devices {
             nodes: vec![signal("vin", 6), signal("mid", 7)],
             branches: vec![],
             limits: vec![],
-            stims: vec![],
+            stimuli: vec![],
             locals: vec![],
             analog: None,
             children: vec![
-                Self::child("v1", vsource, vec![vin, gnd], vec![(0, 10.0)], 8),
+                Self::child("v1", voltage_source, vec![vin, gnd], vec![(0, 10.0)], 8),
                 Self::child("r1", resistor, vec![vin, mid], vec![(0, 1000.0)], 9),
                 Self::child("r2", resistor, vec![mid, gnd], vec![(0, 3000.0)], 10),
             ],
@@ -684,7 +684,7 @@ impl Devices {
             path: path.to_string(),
             nature: el,
             declared_by: top,
-            init: None,
+            initial_value: None,
             origin: at(line, 5),
         };
         let n_vin = b.node(node("Divider.vin", 6));
@@ -698,9 +698,9 @@ impl Devices {
             params: vec![],
             origin: at(5, 1),
         });
-        let real = |v: f64| Constant::Real(Real::new(v));
+        let real = |v: f64| TypeConstant::Real(IrReal::new(v));
         let placements = [
-            ("v1", vsource, [NodeRef::Node(n_vin), NodeRef::Ground], vec![real(10.0), real(0.0)], 8),
+            ("v1", voltage_source, [NodeRef::Node(n_vin), NodeRef::Ground], vec![real(10.0), real(0.0)], 8),
             ("r1", resistor, [NodeRef::Node(n_vin), NodeRef::Node(n_mid)], vec![real(1000.0)], 9),
             ("r2", resistor, [NodeRef::Node(n_mid), NodeRef::Ground], vec![real(3000.0)], 10),
         ];
