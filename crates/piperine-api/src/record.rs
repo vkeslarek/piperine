@@ -28,9 +28,13 @@ use crate::table::TableCell;
 /// order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Record {
+    /// Simulation time of the observation.
     pub time: f64,
+    /// Path of the emitting instance.
     pub instance: String,
+    /// Name of the emitted stream.
     pub stream: String,
+    /// Named fields in source order.
     pub fields: Vec<(String, ApiRecordField)>,
     /// The Newton iteration that wrote the record: `Some` for a trace (`emit` in `analog`, §19 rule
     /// 3), `None` for the record of a reaction.
@@ -50,8 +54,11 @@ impl Record {
 /// The value of one field of a record.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ApiRecordField {
+    /// A real-valued field.
     Real(f64),
+    /// A boolean field.
     Bool(bool),
+    /// An integer field.
     Integer(i128),
     /// An `f16`, `f32` or `f128`, exact.
     Float(crate::number_cell::FloatCell),
@@ -67,6 +74,7 @@ pub enum ApiRecordField {
 
 /// Where a session hands the records of a run, as the solver delivers them.
 pub trait RecordSink {
+    /// Receives one decoded record as the solver delivers it.
     fn record(&mut self, record: &Record);
 }
 
@@ -161,6 +169,7 @@ impl Streams {
         Some(self.trace_record(o, iteration, instance, *site, &stream_pin, bytes))
     }
 
+    /// Validates and decodes a trace watch into a record for its stream and site.
     fn trace_record(&self, o: &SideObservation, iteration: u32, instance: &str, site: u32, stream_pin: &str, bytes: &[u8]) -> Result<Record, Failure> {
         let refused = |why: String| Failure::Backend(format!("a trace on `{}` at {}: {why}", o.path, o.time));
         let (_, stream, layout) = self.pins.get(stream_pin).ok_or_else(|| refused("no stream of the design has that path".into()))?;
@@ -197,6 +206,7 @@ impl Streams {
         record.holds(ReservedField::Finish.name()).then_some(record.time)
     }
 
+    /// Validates and decodes record bytes, including the site's literal fields when available.
     fn record(&self, o: &SideObservation, site: Option<(u32, u32)>, bytes: &[u8]) -> Result<Record, Failure> {
         let refused = |why: String| Failure::Backend(format!("a record on `{}` at {}: {why}", o.path, o.time));
         let (instance, stream, layout) = self.pins.get(&o.path).ok_or_else(|| refused("no stream of the design has that path".into()))?;
@@ -243,6 +253,7 @@ impl Record {
 }
 
 impl ApiRecordField {
+    /// Converts a decoded table cell to a record field, rejecting absent cells.
     fn of(cell: TableCell) -> Result<ApiRecordField, Failure> {
         Ok(match cell {
             TableCell::Real(v) => ApiRecordField::Real(v),

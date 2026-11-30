@@ -26,23 +26,81 @@ pub enum RequestAnalysis {
     /// The operating point.
     Op,
     /// A DC sweep: the param `sweep` at `from + k*step` while not past `to`.
-    Dc { sweep: String, from: f64, to: f64, step: f64 },
+    Dc {
+        /// Parameter path to sweep.
+        sweep: String,
+        /// Initial parameter value.
+        from: f64,
+        /// Sweep limit.
+        to: f64,
+        /// Increment between parameter values.
+        step: f64,
+    },
     /// A small-signal sweep from `from` to `to` hertz.
-    Ac { from: f64, to: f64, grid: RequestGrid },
+    Ac {
+        /// Starting frequency in hertz.
+        from: f64,
+        /// Final frequency in hertz.
+        to: f64,
+        /// Spacing of frequencies in the sweep.
+        grid: RequestGrid,
+    },
     /// A transient to `stop`; `from` is the first time the result keeps (ngspice's `tstart`).
-    Transient { stop: f64, max_step: Option<f64>, print_step: Option<f64>, from: Option<f64> },
+    Transient {
+        /// End time in seconds.
+        stop: f64,
+        /// Maximum solver step in seconds, if specified.
+        max_step: Option<f64>,
+        /// Output sampling interval in seconds, if specified.
+        print_step: Option<f64>,
+        /// Earliest time retained in the result, if specified.
+        from: Option<f64>,
+    },
     /// The DC transfer function (ngspice `.tf`) from the voltage source `input` to the node `output`.
-    Tf { input: String, output: String },
+    Tf {
+        /// Path of the input voltage source.
+        input: String,
+        /// Path of the output node.
+        output: String,
+    },
     /// The poles and zeros (ngspice `.pz`) of the transfer from the voltage source `input` to the node `output`.
-    Pz { input: String, output: String },
+    Pz {
+        /// Path of the input voltage source.
+        input: String,
+        /// Path of the output node.
+        output: String,
+    },
     /// The DC sensitivity (ngspice `.sens`) of the printed signals with respect to each param of `wrt`.
-    Sensitivity { with_respect_to: Vec<String> },
+    Sensitivity {
+        /// Parameter paths to differentiate against.
+        with_respect_to: Vec<String>,
+    },
     /// The noise analysis: the density of `output` from `from` to `to` hertz; with `input`, also
     /// referred to that source instance (AO-05).
-    Noise { output: String, input: Option<String>, from: f64, to: f64, grid: RequestGrid },
+    Noise {
+        /// Output whose noise density is measured.
+        output: String,
+        /// Input source for input-referred noise, if requested.
+        input: Option<String>,
+        /// Starting frequency in hertz.
+        from: f64,
+        /// Final frequency in hertz.
+        to: f64,
+        /// Spacing of frequencies in the sweep.
+        grid: RequestGrid,
+    },
     /// The periodic steady state of a circuit driven with period `period`; the orbit starts at
     /// `tstab` (a transient of that length comes first). `max_step` bounds the steps of a shot.
-    Pss { period: f64, tstab: f64, max_step: Option<f64>, print_step: Option<f64> },
+    Pss {
+        /// Period of the circuit's drive in seconds.
+        period: f64,
+        /// Initial transient duration in seconds before shooting.
+        tstab: f64,
+        /// Maximum step of a shot in seconds, if specified.
+        max_step: Option<f64>,
+        /// Output sampling interval in seconds, if specified.
+        print_step: Option<f64>,
+    },
 }
 
 impl RequestAnalysis {
@@ -73,18 +131,29 @@ impl RequestAnalysis {
 /// One run request, validated.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RunSpec {
+    /// Name of the run.
     pub name: String,
+    /// Bench source path, when specified.
     pub bench: Option<PathBuf>,
+    /// Top design name, when specified.
     pub top: Option<String>,
+    /// Analysis and its validated arguments.
     pub analysis: RequestAnalysis,
+    /// Signal entries to include in the result table.
     pub print: Vec<String>,
+    /// Record streams to deliver to the host.
     pub streams: Vec<String>,
+    /// Numeric parameter assignments, applied in order.
     pub params: Vec<(String, f64)>,
     /// The params given as text, read by their type when the session opens (`RequestOverrides::param_texts`).
     pub param_texts: Vec<(String, String)>,
+    /// Requested backend, if specified.
     pub backend: Option<String>,
+    /// Destination for the result table as CSV, if requested.
     pub csv: Option<PathBuf>,
+    /// Destination for emitted records, if requested.
     pub records: Option<PathBuf>,
+    /// Destination for the plot, if requested.
     pub plot: Option<PathBuf>,
     /// Whether the terminal shows the passing `checks` records too (CLI-06 AC 7).
     pub all_checks: bool,

@@ -15,45 +15,114 @@ use crate::held::ApiHeld;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Probe {
     /// The potential of the node at `path`.
-    Node { path: String, id: NodeIdentifier },
+    Node {
+        /// Full node path.
+        path: String,
+        /// Node identifier used by the solver.
+        id: NodeIdentifier,
+    },
     /// The value of the discrete net at `path`, of type `ty`.
-    Net { path: String, value_type: ValueType },
+    Net {
+        /// Full net path.
+        path: String,
+        /// Type used to decode the net's value.
+        value_type: ValueType,
+    },
     /// The value of the discrete net at `path` when it holds an enum, a tuple, an array, a struct or an
     /// `Option`, read by `shape`; with `leaf`, the one leaf of it the entry named (`Top.st.n`,
     /// `Top.v[2]`), which a column shows alone; with `written`, the name the entry wrote for that leaf when it is not the
     /// net's path and leaf (`Top.lanes[1].a`, a field of an element of an array of bundles, is the leaf `[1]` of the net
     /// `Top.lanes.a`), which the column is named by.
-    Shaped { path: String, shape: CellShape, leaf: Option<String>, written: Option<String> },
+    Shaped {
+        /// Full path of the net holding the value.
+        path: String,
+        /// Shape used to decode the value.
+        shape: CellShape,
+        /// Selected leaf, or none for the whole value.
+        leaf: Option<String>,
+        /// Original leaf name when it differs from the net path and leaf.
+        written: Option<String>,
+    },
     /// The flow of the instance at `instance`: its first potential branch's.
-    Flow { instance: String, branch: BranchIdentifier },
+    Flow {
+        /// Full path of the instance.
+        instance: String,
+        /// Its first potential branch, as identified by the solver.
+        branch: BranchIdentifier,
+    },
     /// The value of the param `path` (`<instance>.<param>`), of type `ty`, as the run uses it:
     /// the elaborated value, or the one a `set` gave. Every row shows the same value.
-    Param { path: String, value_type: ValueType },
+    Param {
+        /// Full parameter path.
+        path: String,
+        /// Type used to decode the parameter.
+        value_type: ValueType,
+    },
     /// The one flow contribution `term` of the instance `instance`, which has no potential
     /// branch: its value at each solution.
-    Term { instance: String, term: String },
+    Term {
+        /// Full path of the instance.
+        instance: String,
+        /// Name of its flow contribution.
+        term: String,
+    },
     /// An array declared with no element (`signal none: [Bit<u8>; 0]`): no net holds it, and it reads `[]` at every
     /// row (composite-values CV-28).
-    Empty { path: String },
+    Empty {
+        /// Full path of the empty array.
+        path: String,
+    },
 }
 
 /// Where a probe's value sits in a run, found before the run starts.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Column {
     /// The index of a node or a flow in the analog solution.
-    Unknown { index: usize },
+    Unknown {
+        /// Index in the analog solution.
+        index: usize,
+    },
     /// A discrete net, by its id in the digital plan, with its type.
-    Net { id: u32, value_type: ValueType },
+    Net {
+        /// Net identifier in the digital plan.
+        id: u32,
+        /// Type used to decode the value.
+        value_type: ValueType,
+    },
     /// A discrete net holding a composite or an enum, by its id in the digital plan and its path (the
     /// net's own, whatever leaf the column shows), and how to read it.
-    Shaped { id: u32, path: String, shape: CellShape, leaf: Option<String> },
+    Shaped {
+        /// Net identifier in the digital plan.
+        id: u32,
+        /// Full path of the net holding the value.
+        path: String,
+        /// Shape used to decode the value.
+        shape: CellShape,
+        /// Selected leaf, or none for the whole value.
+        leaf: Option<String>,
+    },
     /// A net of an array of carriers, by its id in the digital plan: read at every step as the bytes of its elements one after
     /// another, since a change of one element names no element to a recorder (composite-values CV-28).
-    Array { id: u32, shape: CellShape, leaf: Option<String> },
+    Array {
+        /// Net identifier in the digital plan.
+        id: u32,
+        /// Shape used to decode the array.
+        shape: CellShape,
+        /// Selected leaf, or none for the whole array.
+        leaf: Option<String>,
+    },
     /// A param, by the id of its net in the digital plan, with its type: the value only.
-    Param { id: u32, value_type: ValueType },
+    Param {
+        /// Parameter net identifier in the digital plan.
+        id: u32,
+        /// Type used to decode the value.
+        value_type: ValueType,
+    },
     /// A param no net holds, read from the host's table over the run.
-    Held { held: ApiHeld },
+    Held {
+        /// Value held in the host's table over the run.
+        held: ApiHeld,
+    },
     /// The array of no element: the same empty array at every step.
     Empty,
 }
@@ -304,10 +373,12 @@ impl Probe {
         }
     }
 
+    /// Resolves an analog variable to its circuit unknown column, if present.
     fn unknown(circuit: &CircuitInstance, variable: AnalogVariable) -> Option<Column> {
         circuit.netlist().reference_for(&variable)?.index().map(|index| Column::Unknown { index })
     }
 
+    /// Reports why a requested probe cannot be resolved.
     fn nothing(entry: &str, why: &str) -> Failure {
         Failure::Host { code: "E0801", message: format!("`{entry}` names nothing in the design: {why}") }
     }

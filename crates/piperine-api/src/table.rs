@@ -18,8 +18,11 @@ use crate::session::ParamPath;
 /// One value of a table.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TableCell {
+    /// A real value.
     Real(f64),
+    /// A boolean value.
     Bool(bool),
+    /// An integer value.
     Integer(i128),
     /// An `f16`, `f32` or `f128`, exact (`FloatCell`).
     Float(FloatCell),
@@ -40,7 +43,9 @@ pub enum TableCell {
 /// Columns and rows; every row has one cell per column.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Table {
+    /// Column names in row order.
     pub columns: Vec<String>,
+    /// Rows of cells in column order.
     pub rows: Vec<Vec<TableCell>>,
 }
 

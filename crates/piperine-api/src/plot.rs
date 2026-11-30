@@ -29,59 +29,83 @@ const MIN_AREA: f64 = 100.0;
 /// A rectangle in drawing coordinates, `y` growing downward.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Rectangle {
+    /// Left edge in drawing coordinates.
     pub left: f64,
+    /// Top edge in drawing coordinates.
     pub top: f64,
+    /// Width in drawing coordinates.
     pub width: f64,
+    /// Height in drawing coordinates.
     pub height: f64,
 }
 
 /// A tick mark: the value it stands for and its label.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlotTick {
+    /// Value at the tick.
     pub value: f64,
+    /// Text displayed at the tick.
     pub label: String,
 }
 
 /// An axis: its title, its range, whether it is logarithmic, and its ticks.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Axis {
+    /// Axis title.
     pub title: String,
+    /// Lower bound of the axis.
     pub min: f64,
+    /// Upper bound of the axis.
     pub max: f64,
+    /// Whether values are placed on a logarithmic scale.
     pub log: bool,
+    /// Tick marks and their labels.
     pub ticks: Vec<PlotTick>,
 }
 
 /// A real signal: one run of points per stretch between values that are no finite real, in drawing coordinates.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Series {
+    /// Signal label.
     pub label: String,
+    /// Contiguous runs of points in drawing coordinates.
     pub runs: Vec<Vec<(f64, f64)>>,
 }
 
 /// A discrete signal: its value at each abscissa of the table, in the lane under the plot.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Lane {
+    /// Signal label.
     pub label: String,
+    /// Lane bounds in drawing coordinates.
     pub area: Rectangle,
+    /// Abscissae and corresponding discrete values.
     pub steps: Vec<(f64, TableCell)>,
 }
 
 /// One plot area with its axes and its series.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Panel {
+    /// Plot area in drawing coordinates.
     pub area: Rectangle,
+    /// Horizontal axis.
     pub horizontal_axis: Axis,
+    /// Vertical axis.
     pub vertical_axis: Axis,
+    /// Real-valued signals drawn in this panel.
     pub series: Vec<Series>,
 }
 
 /// A whole plot.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Plot {
+    /// Drawing width.
     pub width: f64,
+    /// Drawing height.
     pub height: f64,
+    /// Real-valued plot panels.
     pub panels: Vec<Panel>,
+    /// Discrete signal lanes.
     pub lanes: Vec<Lane>,
 }
 
@@ -130,6 +154,7 @@ impl Axis {
         (first..=last).map(|k| PlotTick { value: Axis::power(k * mantissa, exponent), label: Axis::label(k * mantissa, exponent) }).collect()
     }
 
+    /// Counts step multiples inside the axis range.
     fn count(min: f64, max: f64, mantissa: i64, exponent: i32) -> i64 {
         let (first, last) = Axis::range(min, max, mantissa, exponent);
         last - first + 1
@@ -204,6 +229,7 @@ impl Plot {
         }
     }
 
+    /// Classifies a column as discrete if any of its cells is boolean or integer.
     fn kind(table: &Table, column: usize) -> Kind {
         let discrete = table.rows.iter().any(|r| matches!(r[column], TableCell::Bool(_) | TableCell::Integer(_)));
         if discrete { Kind::Discrete } else { Kind::Real }
@@ -221,6 +247,7 @@ impl Plot {
             .collect()
     }
 
+    /// Finds the minimum and maximum, or returns none for an empty iterator.
     fn range(values: impl Iterator<Item = f64>) -> Option<(f64, f64)> {
         values.fold(None, |range, v| match range {
             None => Some((v, v)),
@@ -228,6 +255,7 @@ impl Plot {
         })
     }
 
+    /// Plots real series and discrete lanes against the first column.
     fn against_first_column(table: &Table) -> Result<Plot, Failure> {
         let xs = Plot::abscissae(table)?;
         let reals: Vec<usize> = (1..table.columns.len()).filter(|c| matches!(Plot::kind(table, *c), Kind::Real)).collect();

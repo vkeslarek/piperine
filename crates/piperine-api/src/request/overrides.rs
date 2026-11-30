@@ -8,38 +8,66 @@ use super::{RequestGiven, Keys};
 /// the table's value. `params` are added after the table's, in order.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct RequestOverrides {
+    /// Bench source path overriding the run table.
     pub bench: Option<PathBuf>,
+    /// Top design name overriding the run table.
     pub top: Option<String>,
+    /// Analysis name overriding the run table.
     pub analysis: Option<String>,
+    /// Transient stop time in seconds.
     pub stop: Option<f64>,
+    /// Maximum transient or periodic shot step in seconds.
     pub max_step: Option<f64>,
+    /// Output sampling interval in seconds.
     pub print_step: Option<f64>,
+    /// Parameter path for a DC sweep.
     pub sweep: Option<String>,
+    /// Sweep start, or earliest retained transient time.
     pub from: Option<f64>,
+    /// Sweep limit or final frequency in hertz.
     pub to: Option<f64>,
+    /// DC sweep increment.
     pub step: Option<f64>,
+    /// Frequency points per decade for a logarithmic grid.
     pub per_decade: Option<u32>,
+    /// Number of points in a linear frequency grid.
     pub points: Option<u32>,
+    /// Signal entries replacing the run table's print list.
     pub print: Vec<String>,
+    /// Record streams replacing the run table's stream list.
     pub streams: Vec<String>,
+    /// Numeric parameter assignments appended to the run table's assignments.
     pub params: Vec<(String, f64)>,
     /// `--param` values given as text, read by the param's type (PI-01 to PI-03, D24): an integer
     /// literal in a radix, a variant name, `None`. Applied after `params`.
     pub param_texts: Vec<(String, String)>,
+    /// Backend overriding the run table's choice.
     pub backend: Option<String>,
+    /// Destination for the result table as CSV.
     pub csv: Option<PathBuf>,
+    /// Destination for emitted records.
     pub records: Option<PathBuf>,
+    /// Destination for the plot.
     pub plot: Option<PathBuf>,
     /// `--all-checks`: print the passing `checks` records too.
     pub all_checks: Option<bool>,
+    /// Relative tolerance of a Newton iterate and a step's error.
     pub reltol: Option<f64>,
+    /// Absolute flow tolerance in amperes.
     pub abstol: Option<f64>,
+    /// Absolute potential tolerance in volts.
     pub vntol: Option<f64>,
+    /// Factor on the local truncation error accepted by a transient.
     pub trtol: Option<f64>,
+    /// Run temperature in degrees Celsius.
     pub temp: Option<f64>,
+    /// Session tick length in seconds.
     pub resolution: Option<f64>,
+    /// Bound on operating-point rounds.
     pub maxrounds: Option<u32>,
+    /// Bound on microsteps of an instant.
     pub maxmicro: Option<u32>,
+    /// Budget of transient step attempts.
     pub max_steps: Option<u32>,
     /// `--input`: the voltage source a `tf` or `pz` run excites.
     pub input: Option<String>,

@@ -117,10 +117,15 @@ impl PinBytes {
 /// One param a `set` changes.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Changed {
+    /// Path of the instance owning the parameter.
     pub instance: String,
+    /// Parameter name within the instance.
     pub param: String,
+    /// Declared parameter type.
     pub value_type: ValueType,
+    /// Previous numeric value.
     pub old: f64,
+    /// New numeric value.
     pub value: f64,
     /// Whether the param was recomputed from another (not the one the host set).
     pub derived: bool,
@@ -173,6 +178,7 @@ impl Changed {
         }
     }
 
+    /// Encodes a numeric value for the circuit using the parameter type and origin.
     fn encoded(&self, v: f64) -> ParamValue {
         match (&self.value_type, self.derived) {
             (ValueType::Bool, true) => ParamValue::Bool(v != 0.0),
@@ -199,6 +205,7 @@ pub struct Params {
     exact: std::collections::BTreeMap<(String, String), i128>,
 }
 
+/// Parameter values and pin layouts belonging to one instance.
 #[derive(Debug, Clone)]
 struct Slot {
     /// The instance's path.
@@ -577,6 +584,7 @@ impl Params {
         self.exact.get(&(instance.to_string(), param.to_string())).copied()
     }
 
+    /// Finds the parameter slot for an instance path.
     fn slot(&self, instance: &str) -> Option<&Slot> {
         self.instances.iter().find(|s| s.path == instance)
     }

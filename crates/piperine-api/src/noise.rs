@@ -12,7 +12,12 @@ use crate::probe::Probe;
 #[derive(Debug, Clone, PartialEq)]
 pub enum NoiseOutput {
     /// The potential `plus` against `minus`: a node alone is measured against ground.
-    Potential { plus: NodeIdentifier, minus: NodeIdentifier },
+    Potential {
+        /// Node at the positive side of the measurement.
+        plus: NodeIdentifier,
+        /// Reference node at the negative side of the measurement.
+        minus: NodeIdentifier,
+    },
     /// A flow: the current of an instance's branch, or of its one flow term.
     Flow(FlowOutput),
 }

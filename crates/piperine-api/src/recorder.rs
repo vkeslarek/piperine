@@ -218,6 +218,7 @@ impl Recorder {
         }
     }
 
+    /// Prepends the observation time to the recorded cells.
     fn row(time: f64, cells: Vec<TableCell>) -> Vec<TableCell> {
         let mut row = vec![TableCell::Real(time)];
         row.extend(cells);
