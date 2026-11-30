@@ -46,11 +46,14 @@ pub struct AnalogPrinter<'a> {
 /// reads its expressions use.
 #[derive(Debug, Default)]
 pub struct Slice {
+    /// The retained top-level statements, in source order.
     pub statements: Vec<StatementId>,
+    /// The plan reads used by the slice.
     pub sources: BTreeSet<PlanSource>,
 }
 
 impl<'a> AnalogPrinter<'a> {
+    /// A printer for the body's plan, with analog reads and contribution sums prepared.
     pub fn new(body: Body<'a>, plan: &'a BodyPlan) -> AnalogPrinter<'a> {
         let reads = ExpressionReads {
             nodes: body.nodes().iter().map(|n| Text::identifier(&n.name)).collect(),
@@ -235,6 +238,7 @@ impl<'a> AnalogPrinter<'a> {
         self.slice_before(mode, exprs, before, |_| false)
     }
 
+    /// The backward slice of the selected roots and expressions before the given statement.
     fn slice_before(&self, mode: PlanMode, exprs: &[ExpressionId], before: usize, roots: impl Fn(StatementId) -> bool) -> Slice {
         let block = self.body.analog().unwrap_or(&[]);
         let mut needed = BTreeSet::new();
@@ -525,6 +529,7 @@ impl<'a> AnalogPrinter<'a> {
         self.sums.as_ref().is_some_and(ContributionSums::faults)
     }
 
+    /// Writes the generic terms block, including state, delay and contribution calculations.
     fn terms_block(&self, t: &mut Text, f: &FunctionPlan, slice: &Slice, states: &States, delays: &DelayStates, reads: &[(usize, PlanSource)]) -> Result<(), TranspileError> {
         let mut params: Vec<String> = Vec::with_capacity(reads.len());
         for (_, s) in reads {
@@ -674,6 +679,7 @@ impl<'a> AnalogPrinter<'a> {
         Ok(outputs)
     }
 
+    /// Writes the ABI terms function, evaluating the block and its required partials.
     fn terms_function(&self, t: &mut Text, k: usize, f: &FunctionPlan, reads: &[(usize, PlanSource)]) -> Result<(), TranspileError> {
         let pin = |slot: usize| f.reads.get(slot).is_some_and(|r| r.is_pin());
         let affine = |w: usize| f.affine.get(w).copied().unwrap_or(false);
@@ -782,6 +788,7 @@ impl<'a> AnalogPrinter<'a> {
         Ok(())
     }
 
+    /// Names an unsupported form with the current body's path and origin.
     pub(crate) fn unsupported(&self, form: &str) -> TranspileError {
         TranspileError::Unsupported { form: form.to_string(), path: format!("body {}", self.body.name()), origin: self.body.origin().clone() }
     }

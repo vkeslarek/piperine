@@ -202,6 +202,7 @@ impl Transpiler {
         (Key::of(&parts), Key::of(&abi_parts))
     }
 
+    /// Builds the ABI and design through the cache, opens the library, and records build and load costs.
     fn build_and_open(
         &self,
         cache: &Cache,
@@ -241,6 +242,7 @@ impl Transpiler {
         Ok((entry, loaded))
     }
 
+    /// Writes generated source to the cache, naming its directory on failure.
     fn write(path: &Path, text: &str) -> Result<(), TranspileError> {
         std::fs::write(path, text)
             .map_err(|e| TranspileError::Cache { directory: path.parent().unwrap_or(path).to_path_buf(), cause: e.to_string() })

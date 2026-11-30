@@ -59,6 +59,7 @@ pub struct Text {
 }
 
 impl Text {
+    /// An empty source writer at the outermost indentation level.
     pub fn new() -> Text {
         Text::default()
     }

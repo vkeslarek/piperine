@@ -92,6 +92,7 @@ pub struct ShapePrinter {
 }
 
 impl ShapePrinter {
+    /// A shape printer with no recorded imports.
     pub fn new() -> ShapePrinter {
         ShapePrinter::default()
     }
@@ -279,6 +280,7 @@ impl ShapePrinter {
         format!("&ShapeLayout {{ size: {}, align: {}, fields: List::from_slice(&[{}]) }}", l.size, l.align, fields.join(", "))
     }
 
+    /// A layout field as a Rust literal, recording the leaf constant it names.
     fn field(&mut self, f: &ShapeField<'_>) -> String {
         format!(
             "ShapeField {{ name: Str::from_static({:?}), leaf: {}, offset: {}, count: {} }}",
@@ -342,6 +344,7 @@ impl ShapePrinter {
         parts.join(" | ")
     }
 
+    /// The ABI module path imported for a printed constant group.
     fn module(group: &'static str) -> &'static str {
         match group {
             "kind" => "piperine_abi::raw::kind",
@@ -361,6 +364,7 @@ impl ShapePrinter {
         }
     }
 
+    /// The pin's name for a printed comment, or its index if it is absent.
     fn pin_name(shape: &RawShape<'_>, i: u32) -> String {
         shape.pins.get(i as usize).map_or_else(|| format!("pin {i}"), |p| p.name.as_str().to_string())
     }

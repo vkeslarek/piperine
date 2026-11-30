@@ -6,30 +6,106 @@ use std::path::PathBuf;
 
 use piperine_ir::{Broken, IrOrigin};
 
+/// A failure to print, compile, cache, load, or configure a transpiled design.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TranspileError {
     /// The `Ir` fails `check()`: its entries, each naming an item and its origin.
     Rejected(Vec<Broken>),
     /// A form with no Rust lowering, found while printing.
-    Unsupported { form: String, path: String, origin: IrOrigin },
+    Unsupported {
+        /// The form that cannot be lowered.
+        form: String,
+        /// The IR item containing the form.
+        path: String,
+        /// The source location of the item.
+        origin: IrOrigin,
+    },
     /// No compiler where `PIPERINE_RUSTC` or `PATH` says, and none can be provisioned.
-    NoCompiler { looked_for: String },
-    CompilerTooOld { found: String, required: &'static str },
+    NoCompiler {
+        /// The compiler search or invocation that failed.
+        looked_for: String,
+    },
+    /// The located compiler is older than the minimum supported release.
+    CompilerTooOld {
+        /// The compiler release found.
+        found: String,
+        /// The minimum supported release.
+        required: &'static str,
+    },
     /// The system linker `rustc` drives is missing; `hint` installs it.
-    NoLinker { looked_for: String, hint: &'static str },
+    NoLinker {
+        /// The linker search that failed.
+        looked_for: String,
+        /// A command suggesting how to install the linker.
+        hint: &'static str,
+    },
     /// The pinned toolchain could not be placed in `directory`.
-    Toolchain { directory: PathBuf, cause: String },
-    Download { url: String, cause: String },
+    Toolchain {
+        /// The directory where provisioning failed.
+        directory: PathBuf,
+        /// The underlying provisioning failure.
+        cause: String,
+    },
+    /// A toolchain archive could not be downloaded.
+    Download {
+        /// The archive URL.
+        url: String,
+        /// The underlying download failure.
+        cause: String,
+    },
     /// A downloaded archive is not the one pinned: it is removed, never unpacked.
-    HashMismatch { file: PathBuf, expected: String, found: String },
-    Unpack { file: PathBuf, cause: String },
+    HashMismatch {
+        /// The downloaded archive.
+        file: PathBuf,
+        /// The pinned SHA-256.
+        expected: String,
+        /// The SHA-256 of the downloaded bytes.
+        found: String,
+    },
+    /// A toolchain archive could not be unpacked.
+    Unpack {
+        /// The archive being unpacked.
+        file: PathBuf,
+        /// The underlying unpacking failure.
+        cause: String,
+    },
     /// The compiler refused generated source: a transpiler defect, the source kept on disk.
-    CompileFailed { stderr: String, source: PathBuf },
-    Cache { directory: PathBuf, cause: String },
-    Load { file: PathBuf, cause: String },
+    CompileFailed {
+        /// The compiler's standard error.
+        stderr: String,
+        /// The retained generated source.
+        source: PathBuf,
+    },
+    /// A cache directory or its contents could not be used.
+    Cache {
+        /// The affected cache directory.
+        directory: PathBuf,
+        /// The underlying cache failure.
+        cause: String,
+    },
+    /// A compiled library could not be loaded.
+    Load {
+        /// The library being loaded.
+        file: PathBuf,
+        /// The underlying load failure.
+        cause: String,
+    },
     /// A loaded module's shape differs from the plan's: a transpiler defect.
-    ShapeMismatch { body: String, entry: String },
-    Setting { name: &'static str, value: String, valid: &'static str },
+    ShapeMismatch {
+        /// The body whose compiled shape differs.
+        body: String,
+        /// The first differing entry and its values.
+        entry: String,
+    },
+    /// A backend setting is missing or invalid.
+    Setting {
+        /// The setting's name.
+        name: &'static str,
+        /// The value supplied, or an empty string when absent.
+        value: String,
+        /// The accepted value or how to provide a default.
+        valid: &'static str,
+    },
 }
 
 impl fmt::Display for TranspileError {

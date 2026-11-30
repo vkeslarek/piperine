@@ -14,8 +14,11 @@ use crate::toolchain::Toolchain;
 /// the pinned `toolchain` (none on an unsupported host) fetched from `mirror`.
 #[derive(Clone, Debug)]
 pub struct CompilerSearch {
+    /// The compiler program to probe on the path.
     pub on_path: PathBuf,
+    /// The pinned toolchain to provision if the path compiler is unusable.
     pub toolchain: Option<Toolchain>,
+    /// The source of the pinned toolchain archives.
     pub mirror: Mirror,
 }
 
@@ -130,6 +133,7 @@ impl Rustc {
         self.builds.load(Ordering::SeqCst)
     }
 
+    /// Runs the compiler for the requested library kind and returns its standard error on success.
     fn build(&self, src: &Path, out: &Path, kind: &[&str], extern_abi: Option<&Path>) -> Result<String, TranspileError> {
         self.builds.fetch_add(1, Ordering::SeqCst);
         let mut command = Command::new(&self.program);
