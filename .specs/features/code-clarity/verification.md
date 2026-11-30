@@ -4092,3 +4092,56 @@ The design's `ty`→`checked_type` was applied to both `ty` modules. `types/chec
 - **Comment sweep (95 names, 19 intra-doc links)**: accepted, apart from P21-5's one dropped owner.
 - **17 one-line `///` forced by `deny(missing_docs)`**: accepted as minimal compliance on new code.
 - **`no_renamed_name_survives_in_a_comment`**: catches comments. It does not catch literals, and stale literals shield comments (P21-1).
+
+## Phase 21 — re-verification (fix round 1, 51fd7e79e)
+
+**Verdict**: FAIL (two Medium, one Low). P21-2 to P21-5 are closed, and P21-1's guard now does what it claims. Every gate is green, including the crate tests the executor did not re-run after reverting the Book `diag` tag. But the ~130-mention sweep that P21-1 triggered renamed several mentions that do not refer to the Rust item: ngspice cards, an MSL module, a golden export key and a different fixture type. Those comments are now false. Separately, one `compile_fail` doctest has proved nothing since T132.
+**Head**: 51fd7e79e. Gates rerun as before (target-a, guard sources touched first, one cargo command at a time).
+
+| Gate | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` + the four `--no-run` lines | 0 warnings, 0 errors |
+| `cargo test -p piperine-repository-guards` | 139 passed |
+| `-p piperine-language -p piperine-language-fixtures` (doctests included) | 1 491 passed |
+| `-p piperine-transpile -p piperine-solver -p piperine-abi` | 564 passed |
+| `-p piperine-analog-solver -p piperine-digital-solver -p piperine-device-fixtures` (also touched) | 276 passed |
+| `-p piperine-api -p piperine-plan -p piperine-interpreter -p piperine-cli -p piperine-project` | 647 passed |
+| `-p piperine-parity` | 658 passed |
+| `-p piperine --test book --test integrated` | 400 passed |
+
+| Item | Re-check | Closed |
+| --- | --- | --- |
+| P21-1 guard | Plants in `piperine-plan/src/plan.rs`, each reverted: (A) a comment with \`NetSpec\` fails the test; (B) a plain literal `"the \`NetSpec\` of a net"` fails it; (D) a bare literal `"NetSpec: …"` beside the comment no longer shields the comment, which fails. (C) A bare `"NetSpec: a net"` literal alone passes: only backticked spans are judged, as the departure now says. The new unit test pins the literal case. `KEPT_NAMES` is narrow: five MSL grammar productions that `msl/ast.rs:14-23` and `type_syntax.rs` cite as productions, plus the Book block tag `diag`, each with a reason | yes, but see R1/R2 for the sweep |
+| No user-facing text changed | Every changed line with a `"` in 51fd7e79e: only `CircuitNet::node(…, "v(n2)")`-style type renames, the guard's own assert texts and the guard's unit test. No diagnostic, error or panic text changed (see R2) | yes |
+| P21-2 | `msl/parser/type_syntax.rs` holds `GenericsGrammar`/`TypeGrammar`. The map rows (`ty`, `generic_args`, `sigtype`) point at it. No `checked_type` is left under `msl/` | yes |
+| P21-3 | `Findings::assert_none` is used by both naming tests, so no allowance file is read. `allowance_key(s)` are deleted, and the unit test asserts the row's `file` instead | yes |
+| P21-4 | `CircuitNet`/`CircuitNetKind` (map rows, prelude, `CLAUDE.md`). `circuit/instance.rs`. The `circuit.rs` `//!` lists the real children. `undocumented_items.tsv` is re-keyed net-zero (9/9) | yes |
+| P21-5 | The `int` row reads `src/runtime.rs`. `DigitalNetSpec::analog_windows`. The T140 Commit line names the three commits | yes |
+
+### P21-R1 (Medium): the sweep renamed mentions that are not the Rust item
+
+The guard no longer counts plain (non-raw) literals as live, so names spelled only in plain-string MSL, ngspice text or golden keys became "retired". The sweep then renamed their comment mentions to a map row's new name:
+
+- `crates/piperine-parity/tests/source_host/host.rs:47,78,105,155`: "the ngspice source `Potential1 vin 0 DC 0 AC 1`" and three more. The cards are `V1 …` (`tests/e2e/twins/tran_square_rc.cir:9`). `V1`→`Potential1` is a variant of `HostSourceParam`, unrelated. Restore `V1`.
+- `crates/piperine-solver/src/analyses/tf.rs:49`: "`BranchIdentifier::from_component("Potential1")` for voltage source V1". The component name is `"V1"`. Restore it.
+- `crates/piperine-language/tests/types_carriers/bundles.rs:304`: `ObservationBuffer` refers to the MSL module `Obs` of the test source (`:281`, `:306`). Restore `Obs`.
+- `crates/piperine-device-fixtures/src/mixed_design.rs:451,457`: `FlakyConductance::arm`/`has_faulted` now say "`ProtocolFlakyConductance`s". That is a different type in `solver_devices/protocol_real.rs`. Here the type is `FlakyConductance` (module `"FlakyG"`, `:481`). Write `FlakyConductance`.
+- `crates/piperine-parity/tests/parity/ac.rs:96`: "the export `delay_transmission_line_ac`". The export key is `"delay_tline_ac"` (`:105-106`); only the test function was renamed. Restore `delay_tline_ac`.
+
+**Fix**: restore these mentions. Then re-read the rest of the sweep's pairs, and give the guard a way to keep a name that plain-string MSL or ngspice text spells. For example, treat literals that hold MSL/netlist text as live, as raw strings already are, or add such names to `KEPT_NAMES` with a reason. Otherwise the next sweep will repeat this.
+
+### P21-R2 (Medium): the `ShapeBuffer` `compile_fail` doctest proves nothing
+
+`crates/piperine-abi/src/shape.rs:352-358` still writes `use piperine_abi::shape::ShapeBuf;` and `ShapeBuf::new()`. Since T132 (b04c51913) that type does not exist, so the doctest fails to compile on the unresolved import, not on the borrow it claims to show. It passes vacuously. The fix round edited the prose two lines above the fence and left the fence as it was.
+
+**Fix**: spell `ShapeBuffer` in the fence, and confirm the failure is the borrow (E0597), for example with a `compile_fail,E0597` fence.
+
+### P21-R3 (Low): the departure claims texts changed that did not
+
+T140's fix-round note says "`ShapeBuf` in an assert message … `propose_dt` … the two panic texts name Rust identifiers and changed with them". Neither changed:
+- `abi/src/shape.rs:213` still reads `"ShapeBuf: a layout whose field list is unreadable …"`.
+- `solver/tests/transient/step_fold.rs:102` still reads `"propose_dt must route through plan.stepper_mut()"`; `:118` still reads `"default reject_dt shrinks dt"`.
+
+They are bare (not backticked), so the guard does not see them, which is the stated limit (plant C).
+
+**Fix**: rename the three texts. They are developer-facing assert messages that spell Rust identifiers, not user diagnostics. Or correct the note.
