@@ -190,3 +190,11 @@ def test_records_remain_after_close(records_run: tuple[piperine.Session, piperin
     assert [record.stream for record in session.records] == ["first", "second"]
     session.close()
     assert session.closed
+
+
+def test_a_session_is_a_context_manager(repository: Path) -> None:
+    with piperine.Project.open(repository / "examples" / "rc").session("step") as session:
+        assert not session.closed
+        table = session.run()
+    assert session.closed
+    assert len(table) > 0

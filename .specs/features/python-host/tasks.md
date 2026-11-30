@@ -817,11 +817,11 @@ presentation path.
 - Skill: NONE
 
 **Done when**:
-- [ ] Every bound operation has a row and each row names a real pytest test
-- [ ] Removing a test row, removing a test, or adding a bound operation with no test fails
-- [ ] Tests run from the installed package and cover backend selection and the seven-twin value comparison
-- [ ] Python gate passes
-- [ ] Test count: the new matrix tests pass; no existing test removed
+- [x] Every bound operation has a row and each row names a real pytest test
+- [x] Removing a test row, removing a test, or adding a bound operation with no test fails
+- [x] Tests run from the installed package and cover backend selection and the seven-twin value comparison
+- [x] Python gate passes
+- [x] Test count: the new matrix tests pass; no existing test removed
 
 **Tests**: e2e
 **Gate**: quick (Python)

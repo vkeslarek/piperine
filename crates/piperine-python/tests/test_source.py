@@ -68,7 +68,9 @@ def waveform_at(corners: list[tuple[float, float]], time: float) -> float:
 def test_a_dc_source_sets_the_operating_point(tmp_path: Path) -> None:
     package = write_project(tmp_path, "dc_source", OP_RUN, {"src/lib.msl": SOURCE})
     session = piperine.Project.open(package).session("main")
-    session.source("a", piperine.NodeSource(1.5))
+    source = piperine.NodeSource(1.5)
+    assert (source.dc, source.ac, source.corners) == (1.5, None, ())
+    session.source("a", source)
     assert signal_value(session.run(), "Top.a") == pytest.approx(1.5, abs=1e-9)
 
     session = piperine.Project.open(package).session("main")
@@ -80,7 +82,9 @@ def test_a_dc_source_sets_the_operating_point(tmp_path: Path) -> None:
 def test_an_ac_source_sets_the_stimulus(tmp_path: Path) -> None:
     package = write_project(tmp_path, "ac_source", AC_RUN, {"src/lib.msl": SOURCE})
     session = piperine.Project.open(package).session("main")
-    session.source("a", piperine.NodeSource(0.0).with_ac(1.0, 0.0))
+    source = piperine.NodeSource(0.0).with_ac(1.0, 0.0)
+    assert source.ac == (1.0, 0.0)
+    session.source("a", source)
     table = session.run()
     assert table.columns == ("freq", "mag(Top.a)", "phase(Top.a)")
     assert table["freq"].tolist() == [1e3, 1e5]
@@ -92,7 +96,9 @@ def test_a_pwl_source_lands_on_every_corner(tmp_path: Path) -> None:
     corners = [(0.0, 0.0), (2e-6, 1.0), (5e-6, 1.0), (6e-6, 0.25)]
     package = write_project(tmp_path, "pwl_source", TRANSIENT_RUN, {"src/lib.msl": SOURCE})
     session = piperine.Project.open(package).session("main")
-    session.source("a", piperine.NodeSource(0.0).with_corners(corners))
+    source = piperine.NodeSource(0.0).with_corners(corners)
+    assert source.corners == tuple(corners)
+    session.source("a", source)
     table = session.run()
     assert table.columns == ("time", "Top.a")
     assert len(table) >= 9
