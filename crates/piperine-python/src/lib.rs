@@ -43,6 +43,10 @@ mod metadata;
 #[cfg(feature = "python")]
 mod source;
 
+/// The native backend names.
+#[cfg(feature = "python")]
+mod backend;
+
 /// The analysis results beyond the table.
 #[cfg(feature = "python")]
 mod analyses;
@@ -78,6 +82,7 @@ mod binding {
         crate::metadata::NativePortInfo::register(module)?;
         crate::metadata::NativeStreamInfo::register(module)?;
         crate::source::NativeNodeSource::register(module)?;
+        crate::backend::NativeBackend::register(module)?;
         crate::analyses::NativeNoiseReport::register(module)?;
         crate::table::NativeTable::register(module)?;
         crate::verdict::NativeVerdict::register(module)?;

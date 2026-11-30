@@ -757,11 +757,11 @@ its supported subset.
 - Skill: NONE
 
 **Done when**:
-- [ ] `backend="rust"`/`"interp"` and environment precedence match Rust
-- [ ] A deliberately invalid compiler path raises `BackendError` naming the cause
-- [ ] No fallback backend is attempted; explicit `interp` runs its supported model
-- [ ] Python gate passes
-- [ ] Test count: the new tests pass; no existing test removed
+- [x] `backend="rust"`/`"interp"` and environment precedence match Rust
+- [x] A deliberately invalid compiler path raises `BackendError` naming the cause
+- [x] No fallback backend is attempted; explicit `interp` runs its supported model
+- [x] Python gate passes
+- [x] Test count: the new tests pass; no existing test removed
 
 **Tests**: e2e
 **Gate**: quick (Python)

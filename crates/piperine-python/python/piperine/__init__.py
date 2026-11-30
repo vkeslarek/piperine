@@ -4,6 +4,7 @@ The native extension is :mod:`piperine._piperine`; this package is the typed fac
 """
 
 from . import _piperine
+from .backend import Backend, Built
 from .errors import (
     BackendError,
     Diagnostic,
@@ -27,7 +28,9 @@ from .verdict import Verdict
 
 __all__ = [
     "ABSENT",
+    "Backend",
     "BackendError",
+    "Built",
     "Checked",
     "Diagnostic",
     "DiagnosticsError",

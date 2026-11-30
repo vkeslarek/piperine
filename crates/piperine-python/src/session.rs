@@ -10,6 +10,7 @@
 //! before it returns: cancellation remains with `host-iii`.
 
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -18,7 +19,7 @@ use std::thread::{self, JoinHandle};
 use piperine_api::noise::NoiseReport;
 use piperine_api::{
     ApiProject, ApiVerdict, Metadata, NodeSource, ParamValue, Record, RunSpec, RuntimeSelection, SelectionError, Session,
-    Settings, Table,
+    SessionBuilt, Settings, Table,
 };
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
@@ -109,10 +110,22 @@ enum Command {
     Close,
 }
 
+/// What a successful open gives the Python side.
+struct OpenedSession {
+    /// The top module's name.
+    top: String,
+    /// The selected backend's name.
+    backend: String,
+    /// `compiled`, `cached` or `interpreted`.
+    built_kind: String,
+    /// The generated Rust source, when the design was compiled or found in the cache.
+    built_source: Option<PathBuf>,
+}
+
 /// One owned answer from the session worker.
 enum Reply {
-    /// The open result: the top name and the backend name.
-    Opened(Result<(String, String), MappedFailure>),
+    /// The open result.
+    Opened(Result<OpenedSession, MappedFailure>),
     /// The run result and the records delivered, in order.
     Run {
         /// The table, or why the run failed.
@@ -193,12 +206,17 @@ impl SessionWorker {
         }
     }
 
-    /// Opens the session on the worker and keeps the top and backend names.
-    fn open(&mut self, project: &ApiProject, spec: &RunSpec, settings: &Settings) -> Result<(String, String), MappedFailure> {
+    /// Opens the session on the worker and keeps its names and build provenance.
+    fn open(&mut self, project: &ApiProject, spec: &RunSpec, settings: &Settings) -> Result<OpenedSession, MappedFailure> {
         let session = Session::open(project, spec, settings).map_err(|failure| MappedFailure::of(&failure))?;
-        let names = (session.top().to_string(), session.backend().name().to_string());
+        let (built_kind, built_source) = match session.built() {
+            SessionBuilt::Compiled { source } => ("compiled".to_string(), Some(source)),
+            SessionBuilt::Cached { source } => ("cached".to_string(), Some(source)),
+            SessionBuilt::Interpreted => ("interpreted".to_string(), None),
+        };
+        let opened = OpenedSession { top: session.top().to_string(), backend: session.backend().name().to_string(), built_kind, built_source };
         self.session = Some(session);
-        Ok(names)
+        Ok(opened)
     }
 
     /// Runs the analysis once, with an owned collector for the delivered records.
@@ -254,6 +272,10 @@ pub(crate) struct NativeSession {
     top: String,
     /// The selected backend's name, kept after `close`.
     backend: String,
+    /// How the design was built; kept after `close`.
+    built_kind: String,
+    /// The generated Rust source, when there is one; kept after `close`.
+    built_source: Option<PathBuf>,
 }
 
 impl NativeSession {
@@ -276,10 +298,12 @@ impl NativeSession {
         let join = SessionWorker::spawn(receiver).map_err(|error| FailureMap::state(py, &format!("could not start the session worker: {error}")))?;
         let reply = NativeSession::wait(py, commands.clone(), Command::Open { project, spec, settings: selection.settings })?;
         match reply {
-            Reply::Opened(Ok((top, backend))) => Ok(NativeSession {
+            Reply::Opened(Ok(opened)) => Ok(NativeSession {
                 state: Mutex::new(SessionState { commands: Some(commands), join: Some(join), records: Vec::new(), verdict: None }),
-                top,
-                backend,
+                top: opened.top,
+                backend: opened.backend,
+                built_kind: opened.built_kind,
+                built_source: opened.built_source,
             }),
             Reply::Opened(Err(mapped)) => {
                 drop(commands);
@@ -361,6 +385,12 @@ impl NativeSession {
     #[getter]
     fn backend(&self) -> &str {
         &self.backend
+    }
+
+    /// How the design was built and the generated source, when it was compiled or cached.
+    #[getter]
+    fn built(&self) -> (String, Option<PathBuf>) {
+        (self.built_kind.clone(), self.built_source.clone())
     }
 
     /// Whether `close` has released the Rust session.

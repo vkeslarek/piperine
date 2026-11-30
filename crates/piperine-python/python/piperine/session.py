@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from os import PathLike
 
 from . import _piperine
+from .backend import Backend, Built
 from .metadata import Metadata
 from .record import Record
 from .source import NodeSource
@@ -68,9 +69,14 @@ class Session:
         return self._native.top
 
     @property
-    def backend(self) -> str:
+    def backend(self) -> Backend:
         """The backend the design runs on."""
-        return self._native.backend
+        return Backend(self._native.backend)
+
+    @property
+    def built(self) -> Built:
+        """How the design was built and the generated source, when there is one."""
+        return Built._from_native(self._native.built)
 
     @property
     def closed(self) -> bool:
