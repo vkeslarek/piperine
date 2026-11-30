@@ -519,11 +519,11 @@ objects; refuse losslessly impossible containers with `ValueError`; missing depe
 - Skill: NONE
 
 **Done when**:
-- [ ] pandas and Polars conversions pass when installed and fail with the named `ImportError` when not
-- [ ] Object columns keep exact types; duplicate-name refusal is tested
-- [ ] Neither conversion mutates the table
-- [ ] Python gate passes
-- [ ] Test count: the new tests pass; no existing test removed
+- [x] pandas and Polars conversions pass when installed and fail with the named `ImportError` when not
+- [x] Object columns keep exact types; duplicate-name refusal is tested
+- [x] Neither conversion mutates the table
+- [x] Python gate passes
+- [x] Test count: the new tests pass; no existing test removed
 
 **Tests**: e2e
 **Gate**: quick (Python)

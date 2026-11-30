@@ -118,6 +118,40 @@ class Table:
         except OSError as error:
             raise IoError.for_path(target, error) from error
 
+    def to_pandas(self):
+        """The table as a pandas ``DataFrame``, preserving columns, order and exact objects."""
+        try:
+            import pandas
+        except ImportError as error:
+            raise ImportError("to_pandas() needs the `pandas` package: install pandas") from error
+        names = list(self.columns)
+        if not names:
+            return pandas.DataFrame()
+        series = []
+        for index, name in enumerate(names):
+            array = self.column(index)
+            series.append(pandas.Series(array, name=name, dtype=object) if array.dtype == object else pandas.Series(array, name=name))
+        return pandas.concat(series, axis=1)
+
+    def to_polars(self):
+        """The table as a Polars ``DataFrame``; duplicate names are refused, never renamed or lost."""
+        try:
+            import polars
+        except ImportError as error:
+            raise ImportError("to_polars() needs the `polars` package: install polars") from error
+        names = list(self.columns)
+        duplicated = sorted({name for name in names if names.count(name) > 1})
+        if duplicated:
+            raise ValueError(f"to_polars() cannot represent duplicate column names {duplicated!r} losslessly")
+        series = []
+        for index, name in enumerate(names):
+            array = self.column(index)
+            if array.dtype == object:
+                series.append(polars.Series(name, array.tolist(), dtype=polars.Object))
+            else:
+                series.append(polars.Series(name, array))
+        return polars.DataFrame(series)
+
     def __repr__(self) -> str:
         return f"Table(columns={list(self.columns)!r}, rows={len(self)})"
 
