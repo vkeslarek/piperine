@@ -6,7 +6,26 @@ use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use crate::error::TranspileError;
-use crate::settings::Settings;
+use crate::linker::Linker;
+use crate::settings::{Mirror, Settings};
+use crate::toolchain::Toolchain;
+
+/// Where [`Rustc::locate_with`] looks when `PIPERINE_RUSTC` is unset: the `PATH` program, then
+/// the pinned `toolchain` (none on an unsupported host) fetched from `mirror`.
+#[derive(Clone, Debug)]
+pub struct CompilerSearch {
+    pub on_path: PathBuf,
+    pub toolchain: Option<Toolchain>,
+    pub mirror: Mirror,
+}
+
+impl CompilerSearch {
+    /// The search this process uses: `rustc` on `PATH`, the toolchain pinned for this host and the
+    /// mirror `PIPERINE_TOOLCHAIN_MIRROR` names.
+    pub fn from_environment() -> CompilerSearch {
+        CompilerSearch { on_path: PathBuf::from("rustc"), toolchain: Toolchain::host(), mirror: Mirror::from_environment() }
+    }
+}
 
 /// A located compiler of an accepted version.
 #[derive(Debug)]
@@ -26,15 +45,38 @@ impl Rustc {
     pub const FLAGS: &'static [&'static str] =
         &["--edition", "2024", "-C", "opt-level=2", "-C", "debuginfo=1", "--cap-lints", "warn"];
 
-    /// The compiler `settings` names (`PIPERINE_RUSTC`), else `rustc` on `PATH`, asked for
-    /// `-vV`. A compiler that cannot be run is `Error::NoCompiler`; one below [`Rustc::MINIMUM`]
-    /// is `Error::CompilerTooOld`.
+    /// The compiler to build with, first found of: the one `settings` names (`PIPERINE_RUSTC`),
+    /// `rustc` on `PATH`, the pinned toolchain downloaded on first use into the cache's
+    /// `toolchain/` (see [`CompilerSearch`]). A named compiler is used or refused, never passed
+    /// over: one that cannot be run is `TranspileError::NoCompiler`, one below [`Rustc::MINIMUM`]
+    /// `TranspileError::CompilerTooOld`. A `PATH` compiler that is missing or too old falls through to the
+    /// pinned toolchain; on a host none is pinned for, its error stands. The system linker is
+    /// checked first (`TranspileError::NoLinker`), so nothing is downloaded that could not link.
     pub fn locate(settings: &Settings) -> Result<Rustc, TranspileError> {
-        let (program, looked_for) = match &settings.rustc {
-            Some(path) => (path.clone(), format!("PIPERINE_RUSTC={}", path.display())),
-            None => (PathBuf::from("rustc"), "`rustc` on PATH".to_string()),
-        };
-        let output = Command::new(&program)
+        Rustc::locate_with(settings, &CompilerSearch::from_environment())
+    }
+
+    /// [`Rustc::locate`] with the `PATH` program, the pinned toolchain and its mirror given.
+    pub fn locate_with(settings: &Settings, search: &CompilerSearch) -> Result<Rustc, TranspileError> {
+        Linker::require()?;
+        if let Some(path) = &settings.rustc {
+            return Rustc::probe(path, &format!("PIPERINE_RUSTC={}", path.display()));
+        }
+        let on_path = Rustc::probe(&search.on_path, &format!("`{}` on PATH", search.on_path.display()));
+        match (on_path, &search.toolchain) {
+            (Ok(rustc), _) => Ok(rustc),
+            (Err(error), None) => Err(error),
+            (Err(_), Some(toolchain)) => {
+                let root = settings.cache.join("toolchain");
+                let program = toolchain.provision(&root, &search.mirror)?;
+                Rustc::probe(&program, &format!("the provisioned Rust {} at {}", toolchain.release(), program.display()))
+            }
+        }
+    }
+
+    /// `program -vV`, accepted when it runs and is at least [`Rustc::MINIMUM`].
+    fn probe(program: &Path, looked_for: &str) -> Result<Rustc, TranspileError> {
+        let output = Command::new(program)
             .arg("-vV")
             .output()
             .map_err(|e| TranspileError::NoCompiler { looked_for: format!("{looked_for}: {e}") })?;
@@ -51,7 +93,12 @@ impl Rustc {
         if !Rustc::accepts(&release) {
             return Err(TranspileError::CompilerTooOld { found: release, required: Rustc::MINIMUM });
         }
-        Ok(Rustc { program, version_text, builds: AtomicU32::new(0) })
+        Ok(Rustc { program: program.to_path_buf(), version_text, builds: AtomicU32::new(0) })
+    }
+
+    /// The compiler this runs.
+    pub fn program(&self) -> &Path {
+        &self.program
     }
 
     /// Whether `release` (`1.98.0`, `1.86.0-nightly`) is at least [`Rustc::MINIMUM`].

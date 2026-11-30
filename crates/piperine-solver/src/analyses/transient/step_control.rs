@@ -337,9 +337,9 @@ impl TransientSolver<'_> {
     /// `≤ 0` at the last accepted solution to `> 0` here is within its tolerance when its value
     /// is under its `etol` or `t1` exceeds its estimated crossing by at most its `ttol` (a
     /// watch's own pins, else the session's `ttol` and potential `abstol`). When one is not, the
-    /// step is retaken at the earliest estimate rounded up to a tick (§15 T4): `Some(landing)`.
-    /// `None` accepts the attempt: every crossing is within tolerance, or the earliest estimate
-    /// rounds to the attempt's own tick.
+    /// step is retaken at the earliest landing (`landing_tick`): `Some(landing)`. `None` accepts
+    /// the attempt: every crossing is within tolerance, or the earliest landing is the attempt's
+    /// own tick; an attempt at a landing whose watches did not rise is a missed landing.
     pub(super) fn device_locate(&mut self, run: &mut DeviceRun, t1: f64) -> crate::circuit::result::Result<Option<f64>> {
         let t0 = run.time_loop.current_time;
         if run.located.as_ref().is_some_and(|l| l.from != t0) {
@@ -349,26 +349,29 @@ impl TransientSolver<'_> {
         let amb = AssemblyAmbient { time: run.time_loop.origin + t1, ..self.system.ambient() };
         let (ttol, etol) = (self.options.ttol, self.system.context.tolerances.vntol);
         let rising = self.device_bound().analog.rising(&x, amb)?;
+        let (from, attempt) = ((t0 / run.sample_point).round(), (t1 / run.sample_point).round());
+        if let Some(missed) = run.located.as_ref().and_then(|located| located.missed_at(from, attempt, &rising, run.missed.as_ref())) {
+            run.missed = Some(missed);
+        }
         let mut earliest = f64::INFINITY;
         for r in &rising {
-            let prev = run.located.as_ref().and_then(|l| {
-                l.past.iter().find(|(k, _)| *k == (r.instance, r.watch)).map(|(_, p)| *p)
-            });
+            let key = (r.instance, r.watch);
+            let prev = run.located.as_ref().and_then(|l| l.past.iter().find(|(k, _)| *k == key).map(|(_, p)| *p));
             let estimate = Self::crossing_estimate(t0, r.before, t1, r.now, prev);
-            let within = r.now < r.etol.unwrap_or(etol) || t1 - estimate <= r.ttol.unwrap_or(ttol);
+            let watch_ttol = r.ttol.unwrap_or(ttol);
+            let within = r.now < r.etol.unwrap_or(etol) || t1 - estimate <= watch_ttol;
             if !within {
-                earliest = earliest.min(estimate);
+                let after_miss = run.missed.as_ref().is_some_and(|missed| missed.repeated_for(from, key));
+                earliest = earliest.min(run.landing_tick(estimate, watch_ttol, after_miss));
             }
         }
-        // The landing tick: the estimate rounded up, after the accepted time's tick.
-        let first = (t0 / run.sample_point).round() + 1.0;
-        let landing = (earliest / run.sample_point).ceil().max(first);
-        if !landing.is_finite() || landing >= (t1 / run.sample_point).round() {
+        if !earliest.is_finite() || earliest >= attempt {
             run.located = None;
             return Ok(None);
         }
         run.retaken.get_or_insert(run.time_loop.time_step);
-        let located = run.located.get_or_insert_with(|| Located { from: t0, past: Vec::new() });
+        let located = run.located.get_or_insert_with(|| Located { from: t0, past: Vec::new(), landing: earliest });
+        located.landing = earliest;
         for r in &rising {
             let key = (r.instance, r.watch);
             match located.past.iter_mut().find(|(k, _)| *k == key) {
@@ -376,7 +379,7 @@ impl TransientSolver<'_> {
                 None => located.past.push((key, (t1, r.now, 1))),
             }
         }
-        Ok(Some(landing * run.sample_point))
+        Ok(Some(earliest * run.sample_point))
     }
 
     /// The `REJECT` trace record of a step that failed the truncation test.
