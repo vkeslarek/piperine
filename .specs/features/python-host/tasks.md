@@ -330,11 +330,11 @@ stay as they are.
 - Skill: NONE
 
 **Done when**:
-- [ ] One API helper resolves the selected backend and settings with the current precedence
-- [ ] The CLI calls the helper; its existing tests and output are unchanged
-- [ ] New tests cover flag/variable/key/default and a named-compiler failure
-- [ ] `cargo test -p piperine-api` and `cargo test -p piperine-cli` pass
-- [ ] Test count: the new tests pass; no existing test removed
+- [x] One API helper resolves the selected backend and settings with the current precedence
+- [x] The CLI calls the helper; its existing tests and output are unchanged
+- [x] New tests cover flag/variable/key/default and a named-compiler failure
+- [x] `cargo test -p piperine-api` and `cargo test -p piperine-cli` pass
+- [x] Test count: the new tests pass; no existing test removed
 
 **Tests**: unit + integration + e2e
 **Gate**: quick (API + CLI)

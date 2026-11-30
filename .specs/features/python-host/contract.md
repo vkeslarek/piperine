@@ -319,3 +319,4 @@ The Rust gates are the existing ones. The Python gates are established by T3, no
 | T2 scaffold | 310 | 144 | 143/144 | none yet |
 | T3 import | 310 | 144 | 143/144 | 2 (feature venv and installed-package venv) |
 | T4 report | 314 | 145 | 143/144 (not run; docs-only baseline unchanged) | 2 |
+| T5 settings | 319 | 146 | 143/144 (not run; docs-only baseline unchanged) | 2 |
