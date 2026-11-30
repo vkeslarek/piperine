@@ -212,10 +212,10 @@ counts. A citation that no longer holds is reported before T2.
 - Skill: NONE (Execute uses `tlc-spec-driven`)
 
 **Done when**:
-- [ ] `contract.md` lists every current public host type, method, field and enum the Python binding must cover, with its file and signature
-- [ ] The seven historical twin commands and fixture paths are recorded
-- [ ] Baseline counts for `cargo test -p piperine-api`, `cargo test -p piperine-cli` and the repository guards are recorded
-- [ ] No source file is changed
+- [x] `contract.md` lists every current public host type, method, field and enum the Python binding must cover, with its file and signature
+- [x] The seven historical twin commands and fixture paths are recorded
+- [x] Baseline counts for `cargo test -p piperine-api`, `cargo test -p piperine-cli` and the repository guards are recorded
+- [x] No source file is changed
 
 **Tests**: none
 **Gate**: build
