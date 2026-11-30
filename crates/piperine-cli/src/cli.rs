@@ -34,6 +34,7 @@ struct ArgumentRow {
     help: &'static str,
 }
 
+/// How a command-line argument accepts and parses its values.
 enum ArgumentKind {
     /// A positional argument; `many` takes any number of values.
     Positional { required: bool, many: bool },
@@ -210,15 +211,68 @@ const PROJECT: &str = "project";
 /// given with `--project`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Invocation {
-    Check { project: Option<PathBuf>, target: Option<PathBuf> },
-    Build { project: Option<PathBuf>, runs: Vec<String>, verbose: bool },
+    /// Check a project or a single source file.
+    Check {
+        /// Package directory, or discover one upward from the current directory.
+        project: Option<PathBuf>,
+        /// A single source file to check instead of the package.
+        target: Option<PathBuf>,
+    },
+    /// Build the selected project runs.
+    Build {
+        /// Package directory, or discover one upward from the current directory.
+        project: Option<PathBuf>,
+        /// Run names; an empty list selects all runs.
+        runs: Vec<String>,
+        /// Include generated source paths in the output.
+        verbose: bool,
+    },
     /// `refused` is the `P0010` of a flag value that is no number, raised when the command runs.
-    Run { project: Option<PathBuf>, target: Option<String>, overrides: RequestOverrides, refused: Option<String> },
-    Test { project: Option<PathBuf>, runs: Vec<String> },
-    New { name: String },
-    Clean { project: Option<PathBuf>, cache: bool },
-    Fmt { project: Option<PathBuf>, files: Vec<PathBuf>, check: bool },
-    Info { project: Option<PathBuf>, target: Option<String> },
+    Run {
+        /// Package directory, or discover one upward from the current directory.
+        project: Option<PathBuf>,
+        /// Run name or source file, when supplied.
+        target: Option<String>,
+        /// Settings supplied by command-line flags.
+        overrides: RequestOverrides,
+        /// Invalid numeric flag value to report before the run.
+        refused: Option<String>,
+    },
+    /// Run and judge the selected project runs.
+    Test {
+        /// Package directory, or discover one upward from the current directory.
+        project: Option<PathBuf>,
+        /// Run names; an empty list selects all runs.
+        runs: Vec<String>,
+    },
+    /// Create a project from the embedded template.
+    New {
+        /// Package name and directory to create.
+        name: String,
+    },
+    /// Remove project build output and optionally the compiled design cache.
+    Clean {
+        /// Package directory, or discover one upward from the current directory.
+        project: Option<PathBuf>,
+        /// Also remove owned compiled design cache entries.
+        cache: bool,
+    },
+    /// Format source files or check whether they need formatting.
+    Fmt {
+        /// Package directory, or discover one upward from the current directory.
+        project: Option<PathBuf>,
+        /// Files to format; an empty list selects the project sources.
+        files: Vec<PathBuf>,
+        /// Report changes without writing files.
+        check: bool,
+    },
+    /// Describe a run or single source file without simulation.
+    Info {
+        /// Package directory, or discover one upward from the current directory.
+        project: Option<PathBuf>,
+        /// Run name or source file, when supplied.
+        target: Option<String>,
+    },
 }
 
 impl Invocation {
@@ -262,6 +316,7 @@ impl Cli {
         root
     }
 
+    /// Builds the clap argument and value parser described by a command row.
     fn argument(row: &ArgumentRow) -> Arg {
         let arg = Arg::new(row.id).help(row.help);
         match row.kind {

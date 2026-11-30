@@ -19,8 +19,11 @@ const SOURCES: [&str; 2] = ["src", "benches"];
 
 /// `piperine fmt`: the project, the files named, and whether only to check.
 pub struct FmtCommand {
+    /// Package directory, or discover one upward from the current directory.
     pub project: Option<PathBuf>,
+    /// Files to format; an empty list selects the project sources.
     pub files: Vec<PathBuf>,
+    /// Report changes without writing files.
     pub check: bool,
 }
 
@@ -160,6 +163,7 @@ impl FmtCommand {
         written
     }
 
+    /// Reports a formatting failure and returns the failed outcome.
     fn fail(err: &mut dyn Write, message: &str) -> FmtOutcome {
         // a closed standard error leaves nothing to tell; the file fails either way
         let _ = writeln!(err, "error: {message}");

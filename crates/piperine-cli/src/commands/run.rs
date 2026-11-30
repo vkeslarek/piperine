@@ -26,8 +26,11 @@ const BACKEND_VARIABLE: &str = "PIPERINE_BACKEND";
 
 /// `piperine run`: the project, the run asked for, and the settings the flags gave.
 pub struct RunCommand {
+    /// Package directory, or discover one upward from the current directory.
     pub project: Option<PathBuf>,
+    /// Run name or source file, when supplied.
     pub target: Option<String>,
+    /// Settings supplied by command-line flags.
     pub overrides: RequestOverrides,
     /// A flag value that is no number: the run fails with it (`P0010`) before it starts.
     pub refused: Option<String>,
@@ -52,6 +55,7 @@ impl From<Failure> for CommandRunStop {
 }
 
 impl From<io::Error> for CommandRunStop {
+    /// Classifies an output write failure as a closed output stream.
     fn from(error: io::Error) -> CommandRunStop {
         CommandRunStop::Closed(error)
     }
@@ -75,6 +79,7 @@ struct LiveRecords {
 }
 
 impl RecordSink for LiveRecords {
+    /// Writes a record to its destination and retains the first fatal record or write error.
     fn record(&mut self, record: &Record) {
         if self.fatal.is_none() && ApiVerdict::is_fatal(record) {
             self.fatal = Some(record.clone());
@@ -154,6 +159,7 @@ impl RunCommand {
         }
     }
 
+    /// Runs the selected analysis and writes its output, returning any fatal record or failure.
     fn attempt(&self, out: &Out, err: &mut dyn Write) -> Result<Option<Record>, CommandRunStop> {
         if let Some(message) = &self.refused {
             return Err(CommandRunStop::Failed(Failure::Host { code: "P0010", message: message.clone() }));

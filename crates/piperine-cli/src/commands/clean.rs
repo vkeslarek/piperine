@@ -18,7 +18,9 @@ const TARGET: &str = "target";
 
 /// `piperine clean`: the project, and whether the shared cache goes too.
 pub struct CleanCommand {
+    /// Package directory, or discover one upward from the current directory.
     pub project: Option<PathBuf>,
+    /// Also remove owned compiled design cache entries.
     pub cache: bool,
 }
 
@@ -43,6 +45,7 @@ impl CleanCommand {
         }
     }
 
+    /// Removes the target and requested cache entries, reporting what was removed or an error.
     fn attempt(&self, dir: &Path, out: &Out, err: &mut dyn Write) -> Result<(), String> {
         // the cache is judged before anything is removed: a refusal removes nothing
         let cache = if self.cache { Self::owned_cache(dir)? } else { None };

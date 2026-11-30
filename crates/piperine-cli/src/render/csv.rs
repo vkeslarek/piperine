@@ -27,6 +27,7 @@ impl CsvTable {
         Ok(())
     }
 
+    /// Quotes and escapes a cell when its contents require CSV quoting.
     fn cell(text: &str) -> String {
         if text.contains([',', '"', '\n', '\r']) { format!("\"{}\"", text.replace('"', "\"\"")) } else { text.to_string() }
     }

@@ -23,6 +23,7 @@ const TEMPLATE: [(&str, &str); 4] = [
 
 /// `piperine new`: the package name, which is also the directory created.
 pub struct NewCommand {
+    /// Package name and directory to create.
     pub name: String,
 }
 
@@ -49,6 +50,7 @@ impl NewCommand {
         }
     }
 
+    /// Validates the package name and writes the embedded project template, or returns an error.
     fn create(&self) -> Result<(), String> {
         if !CrateGraph::is_crate_name(&self.name) {
             let message = format!("`{}` is not a package name: a package name is one identifier (letters, digits and `_`, not starting with a digit), not a keyword and not `std`", self.name);

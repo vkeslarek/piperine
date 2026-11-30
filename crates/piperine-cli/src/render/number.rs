@@ -1,4 +1,4 @@
-//! `Number`: the one place a value of a table or a record becomes text (CLI-05 AC 10).
+//! `RenderNumber`: the one place a value of a table or a record becomes text (CLI-05 AC 10).
 
 use piperine_api::TableCell;
 

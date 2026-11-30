@@ -17,7 +17,9 @@ use crate::render::table::TextTable;
 
 /// `piperine info`: the project and the run to describe (or a lone `.msl` file).
 pub struct InfoCommand {
+    /// Package directory, or discover one upward from the current directory.
     pub project: Option<PathBuf>,
+    /// Run name or source file, when supplied.
     pub target: Option<String>,
 }
 
@@ -42,6 +44,7 @@ impl InfoCommand {
         }
     }
 
+    /// Describes the selected design and writes its metadata tables or returns the failure.
     fn attempt(&self, out: &Out) -> Result<(), CommandRunStop> {
         let lone = self.target.as_deref().map(Path::new).filter(|p| p.extension().is_some_and(|e| e == "msl"));
         let project = match lone {
@@ -67,10 +70,12 @@ impl InfoCommand {
         Ok(())
     }
 
+    /// Makes a text cell, using a dash for an empty value.
     fn text(value: &str) -> TableCell {
         TableCell::Text(if value.is_empty() { "-".to_string() } else { value.to_string() })
     }
 
+    /// Builds the parameter table, including values, constraints and structural status.
     fn params(metadata: &Metadata) -> Table {
         let columns = ["path", "type", "value", "where", "structural"].map(String::from).to_vec();
         let rows = metadata
@@ -81,12 +86,14 @@ impl InfoCommand {
         Table { columns, rows }
     }
 
+    /// Builds the table of port names, directions and types.
     fn ports(metadata: &Metadata) -> Table {
         let columns = ["name", "direction", "type"].map(String::from).to_vec();
         let rows = metadata.ports.iter().map(|p| vec![TableCell::Text(p.name.clone()), TableCell::Text(p.direction.into()), TableCell::Text(p.value_type.clone())]).collect();
         Table { columns, rows }
     }
 
+    /// Builds the table of record stream paths and their fields.
     fn streams(metadata: &Metadata) -> Table {
         let columns = ["stream", "fields"].map(String::from).to_vec();
         let rows = metadata

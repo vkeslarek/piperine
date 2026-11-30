@@ -56,6 +56,7 @@ impl JsonRecord {
         JsonRecord::real(nearest)
     }
 
+    /// Encodes a real as a JSON number, or a string for a non-finite value.
     fn real(value: f64) -> String {
         if value.is_nan() {
             "\"NaN\"".into()
