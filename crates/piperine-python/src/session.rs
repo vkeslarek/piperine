@@ -14,6 +14,7 @@ use crate::failure::FailureMap;
 use crate::metadata::NativeMetadata;
 use crate::record::{NativeRecord, NativeRecords, RecordCollector};
 use crate::request::KeywordOverrides;
+use crate::source::NativeNodeSource;
 use crate::table::NativeTable;
 use crate::verdict::NativeVerdict;
 
@@ -110,6 +111,21 @@ impl NativeSession {
     fn metadata(&self, py: Python<'_>) -> PyResult<NativeMetadata> {
         let session = self.session.as_ref().ok_or_else(|| FailureMap::state(py, "this session is closed: open another"))?;
         Ok(NativeMetadata { metadata: session.metadata() })
+    }
+
+    /// Gives the node port `port` of the top the source `source` before the run: its DC value,
+    /// AC stimulus and piecewise-linear corners. A later call replaces the earlier one; a
+    /// refusal leaves the session as it was.
+    fn source(&mut self, py: Python<'_>, port: &str, source: &NativeNodeSource) -> PyResult<()> {
+        let session = self.session.as_mut().ok_or_else(|| FailureMap::state(py, "this session is closed: open another"))?;
+        session.source(port, source.source.clone()).map_err(|failure| FailureMap::raised(py, &failure))
+    }
+
+    /// Changes the node port `port` to `value` at time `at`, the source's jump. The port must
+    /// already have a source; a refusal leaves the session as it was.
+    fn source_at(&mut self, py: Python<'_>, port: &str, value: f64, at: f64) -> PyResult<()> {
+        let session = self.session.as_mut().ok_or_else(|| FailureMap::state(py, "this session is closed: open another"))?;
+        session.source_at(port, value, at).map_err(|failure| FailureMap::raised(py, &failure))
     }
 
     /// The verdict of the completed run; before one, or after a failed one, a `HostError`.

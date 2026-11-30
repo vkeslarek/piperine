@@ -20,6 +20,7 @@ from .metadata import Metadata, ParamInfo, PortInfo, StreamInfo
 from .project import Checked, Project
 from .record import Record
 from .session import Session
+from .source import NodeSource
 from .table import Table
 from .values import ABSENT, ExactFloat, Some
 from .verdict import Verdict
@@ -36,6 +37,7 @@ __all__ = [
     "IoError",
     "Metadata",
     "NoRunError",
+    "NodeSource",
     "PackageError",
     "ParamInfo",
     "PortInfo",

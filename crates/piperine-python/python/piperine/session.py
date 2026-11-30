@@ -13,6 +13,7 @@ from os import PathLike
 from . import _piperine
 from .metadata import Metadata
 from .record import Record
+from .source import NodeSource
 from .table import Table
 from .verdict import Verdict
 
@@ -53,6 +54,16 @@ class Session:
     def metadata(self) -> Metadata:
         """What the design declares: params, the top's ports and every record stream."""
         return Metadata._from_native(self._native.metadata())
+
+    def source(self, port: str, source: NodeSource) -> None:
+        """Give the node port ``port`` the ``source`` before the run; a later call replaces it."""
+        if not isinstance(source, NodeSource):
+            raise TypeError("source() needs a piperine.NodeSource")
+        self._native.source(port, source._to_native())
+
+    def source_at(self, port: str, value: float, at: float) -> None:
+        """Change the node port ``port`` to ``value`` at time ``at``; the port must have a source."""
+        self._native.source_at(port, value, at)
 
     def run(self) -> Table:
         """Run the selected analysis once and return its typed table."""

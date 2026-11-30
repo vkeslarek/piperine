@@ -39,6 +39,10 @@ mod record;
 #[cfg(feature = "python")]
 mod metadata;
 
+/// The native node source.
+#[cfg(feature = "python")]
+mod source;
+
 /// The native result table.
 #[cfg(feature = "python")]
 mod table;
@@ -69,6 +73,7 @@ mod binding {
         crate::metadata::NativeParamInfo::register(module)?;
         crate::metadata::NativePortInfo::register(module)?;
         crate::metadata::NativeStreamInfo::register(module)?;
+        crate::source::NativeNodeSource::register(module)?;
         crate::table::NativeTable::register(module)?;
         crate::verdict::NativeVerdict::register(module)?;
         Ok(())

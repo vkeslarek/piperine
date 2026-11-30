@@ -637,11 +637,11 @@ source actions. Preserve the missing-source refusal; there is no implicit voltag
 - Skill: NONE
 
 **Done when**:
-- [ ] DC, AC and PWL sources produce the Rust request and result
-- [ ] A missing source for a node port raises the Rust refusal
-- [ ] No implicit voltage source exists
-- [ ] Python gate passes
-- [ ] Test count: the new tests pass; no existing test removed
+- [x] DC, AC and PWL sources produce the Rust request and result
+- [x] A missing source for a node port raises the Rust refusal
+- [x] No implicit voltage source exists
+- [x] Python gate passes
+- [x] Test count: the new tests pass; no existing test removed
 
 **Tests**: e2e
 **Gate**: quick (Python)
