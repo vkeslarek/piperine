@@ -51,9 +51,15 @@ pub enum EngineShadow {
     /// Commit it (also the answer for a net outside the parameter cone).
     Accept,
     /// A `check` pin of the written param came out false: its path.
-    Refused { check: String },
+    Refused {
+        /// The path of the check pin that returned false.
+        check: String,
+    },
     /// A function of the cone returned `RESHAPE`: the instance's path.
-    Reshape { instance: String },
+    Reshape {
+        /// The path of the instance that returned `RESHAPE`.
+        instance: String,
+    },
 }
 
 /// What running an instant did.

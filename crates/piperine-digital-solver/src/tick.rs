@@ -10,6 +10,7 @@ pub struct DigitalTick(pub i64);
 /// The session's tick length.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TickResolution {
+    /// The duration of one tick in seconds.
     pub seconds_per_tick: f64,
 }
 

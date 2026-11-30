@@ -17,9 +17,15 @@ pub enum DagStep {
     Run(usize),
     /// A cycle through `RELAX` nets: its functions in (instance, function)
     /// order and the `RELAX` nets its edges pass through.
-    Relax { functions: Vec<usize>, nets: Vec<DigitalNetId> },
+    Relax {
+        /// Function indices in instance and function order.
+        functions: Vec<usize>,
+        /// Relaxation nets through which the cycle passes.
+        nets: Vec<DigitalNetId>,
+    },
 }
 
+/// The discrete functions and their levelized evaluation order.
 #[derive(Clone, Debug)]
 pub struct Dag {
     functions: Vec<FnNode>,
@@ -155,6 +161,7 @@ impl Dag {
         self.functions.len()
     }
 
+    /// Whether there are no discrete functions to evaluate.
     pub fn is_empty(&self) -> bool {
         self.functions.is_empty()
     }

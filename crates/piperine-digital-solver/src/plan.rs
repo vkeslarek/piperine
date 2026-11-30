@@ -20,9 +20,21 @@ pub enum DigitalBinding {
     /// A discrete or event pin on this net; an array pin bound to a whole array net of equal `count` (P4).
     Net(DigitalNetId),
     /// A scalar discrete pin on one element of an array net (a window of one element, CV-23).
-    ArrayElement { net: DigitalNetId, element: u64 },
+    ArrayElement {
+        /// The array net containing the element.
+        net: DigitalNetId,
+        /// The element index within the net.
+        element: u64,
+    },
     /// An array pin on `length` consecutive elements of an array net from `first` (a sub-array window, CV-23).
-    ArrayWindow { net: DigitalNetId, first: u64, length: u64 },
+    ArrayWindow {
+        /// The array net containing the window.
+        net: DigitalNetId,
+        /// The index of the first element in the window.
+        first: u64,
+        /// The number of elements in the window.
+        length: u64,
+    },
     /// A continuous pin a reaction reads: an index into the owner's sample vector.
     Sample(u32),
     /// An unbound `OPTIONAL` pin: it reads as zero bytes.
@@ -52,8 +64,11 @@ impl DigitalBinding {
 /// An instance as the rules see it: its path, its shape, its pin bindings.
 #[derive(Clone, Copy, Debug)]
 pub struct ShapeInput<'a> {
+    /// The instance path used to identify pins in diagnostics.
     pub path: &'a str,
+    /// The device shape whose pins and functions are analyzed.
     pub shape: &'a RawShape<'a>,
+    /// The binding of each pin in shape order.
     pub pins: &'a [DigitalBinding],
 }
 
@@ -84,9 +99,17 @@ pub enum NetWriter {
     /// Nobody in the design: the host (also `START` and `SETTLE`, written by the owner).
     Host,
     /// The function whose `writes` names the net.
-    Function { instance: u32, function_index: u32 },
+    Function {
+        /// The instance index in the plan.
+        instance: u32,
+        /// The function index in the instance's shape.
+        function_index: u32,
+    },
     /// The instance whose reaction statements name the net.
-    Statements { instance: u32 },
+    Statements {
+        /// The index of the instance whose statements write the net.
+        instance: u32,
+    },
 }
 
 impl FnNode {
@@ -102,6 +125,7 @@ impl FnNode {
 /// The part of a net a function reads or writes: the whole net, or a run of elements of an array net.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NetPart {
+    /// The net containing the part.
     pub net: DigitalNetId,
     /// `(first, length)` of the elements of an array net; `None` is the whole net.
     pub elements: Option<(u64, u64)>,
@@ -150,9 +174,13 @@ impl NetPart {
 pub struct FnNode {
     /// `<instance path>.<function name>`, for the errors that name it.
     pub name: String,
+    /// The instance index in the plan.
     pub instance: u32,
+    /// The function index in the instance's shape.
     pub function_index: u32,
+    /// The nets read by the function.
     pub reads: Vec<DigitalNetId>,
+    /// The nets written by the function.
     pub writes: Vec<DigitalNetId>,
     /// The part of each net in `reads` it reads, for the order (abi.md §9 D1): a function after the writers of the
     /// elements it reads, so definitions of different elements of one array net chain without a cycle.
@@ -384,16 +412,22 @@ impl WriterEntry {
 /// One instance of the plan: a live device and where its pins are.
 #[derive(Debug)]
 pub struct DigitalInstancePlan {
+    /// The instance path used in observations and diagnostics.
     pub path: String,
+    /// The live device instance.
     pub handle: Handle,
+    /// The binding of each pin in shape order.
     pub pins: Vec<DigitalBinding>,
 }
 
 /// A bound design: nets, instances and everything bind derived.
 #[derive(Debug)]
 pub struct DigitalPlan {
+    /// The nets of the bound design, in identifier order.
     pub nets: Vec<DigitalNetSpec>,
+    /// The bound device instances.
     pub instances: Vec<DigitalInstancePlan>,
+    /// The duration of a digital tick.
     pub resolution: TickResolution,
     pub(crate) analysis: PlanAnalysis,
     pub(crate) dag: Dag,

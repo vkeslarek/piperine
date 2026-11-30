@@ -8,17 +8,22 @@ pub struct DigitalNetId(pub u32);
 /// A discrete net holds bytes; an event net holds nothing and fires.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DigitalNetKind {
+    /// A net that holds a discrete value.
     Discrete,
+    /// A net that signals firings without holding a value.
     Event,
 }
 
 /// One net, as the owner hands it to bind.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DigitalNetSpec {
+    /// The net name used in observations and diagnostics.
     pub name: String,
     /// Bytes held; 0 for an event net.
     pub size: u32,
+    /// The alignment required by the net's value layout, in bytes.
     pub align: u32,
+    /// Whether the net holds a value or signals events.
     pub kind: DigitalNetKind,
     /// P7: no `PREVIOUS`, no `CHANGED`, never keeps a microstep alive.
     pub quiet: bool,

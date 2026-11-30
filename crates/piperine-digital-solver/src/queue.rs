@@ -13,28 +13,42 @@ pub type Instant = (DigitalTick, u32);
 /// Who made a commit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum QueueWriter {
+    /// A commit supplied by the host.
     Host,
-    Reaction { instance: u32, reaction: u32 },
+    /// A commit made by a reaction of an instance.
+    Reaction {
+        /// The instance index in the plan.
+        instance: u32,
+        /// The reaction index in the instance's shape.
+        reaction: u32,
+    },
 }
 
 /// One commit waiting for its instant.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pending {
+    /// The destination net.
     pub net: DigitalNetId,
     /// The element of an array net the commit is to; `None` for a net of one carrier.
     pub element: Option<u64>,
+    /// The byte offset within the destination net or element.
     pub offset: u32,
+    /// The bytes to write at the destination.
     pub bytes: Vec<u8>,
+    /// The host or reaction that made the commit.
     pub writer: QueueWriter,
     /// The statement's index in the calling reaction's `writes`.
     pub statement: u32,
+    /// The instant at which the commit was made.
     pub made: Instant,
     /// The order of the call within the microstep that made it.
     pub call: u32,
+    /// The instant at which the commit is applied.
     pub due: Instant,
 }
 
 impl Pending {
+    /// Whether both commits come from the same writer and statement for the same net element.
     fn same_statement(&self, other: &Pending) -> bool {
         self.writer == other.writer && self.statement == other.statement && self.net == other.net && self.element == other.element
     }
@@ -81,6 +95,7 @@ pub struct Queue {
 }
 
 impl Queue {
+    /// An empty queue with no open marks.
     pub fn new() -> Queue {
         Queue::default()
     }
@@ -202,6 +217,7 @@ impl Queue {
         self.by_due.values().map(Vec::len).sum()
     }
 
+    /// Whether there are no pending commits.
     pub fn is_empty(&self) -> bool {
         self.by_due.is_empty()
     }

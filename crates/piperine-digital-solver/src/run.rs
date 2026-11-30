@@ -23,15 +23,19 @@ use crate::error::DigitalError;
 /// continuation values `GMIN` and `SOURCE_SCALE` (abi.md §4.2).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RunAmbient {
+    /// The current evaluation tick.
     pub tick: DigitalTick,
     /// Seconds: the tick times the resolution.
     pub time: f64,
+    /// Whether the evaluation is static.
     pub is_static: bool,
+    /// The horizon passed to ordinary reactions.
     pub horizon: DigitalTick,
     /// The `HORIZON` of a reaction a `CROSS` watch can reach.
     pub crossing_horizon: DigitalTick,
     /// `GMIN` and `SOURCE_SCALE`: the values the owner set (`Digital::set_continuation`).
     pub gmin: f64,
+    /// The source scaling continuation value set by the owner.
     pub source_scale: f64,
 }
 
@@ -530,7 +534,9 @@ pub enum Phase {
 /// A reaction that runs in the current microstep.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Firing {
+    /// The instance index in the plan.
     pub instance: usize,
+    /// The reaction index in the instance's shape.
     pub reaction: usize,
     /// It runs in the settle phase: §13 rule 14 says the phase decides, whatever event its head
     /// names, so its commits with no advancing delay are settle commits (§15 S1).
