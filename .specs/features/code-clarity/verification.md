@@ -4145,3 +4145,43 @@ T140's fix-round note says "`ShapeBuf` in an assert message … `propose_dt` …
 They are bare (not backticked), so the guard does not see them, which is the stated limit (plant C).
 
 **Fix**: rename the three texts. They are developer-facing assert messages that spell Rust identifiers, not user diagnostics. Or correct the note.
+
+## Phase 21 — re-verification 2 (fix round 2, 81d4a66a5)
+
+**Verdict**: FAIL (one Medium, one Low). P21-R1's nine named mentions, P21-R2 and P21-R3 are closed, and every gate is green. But fix round 2 says every other pair of the sweep was re-read and names the renamed Rust item. That is not so: a sample of the groups the executor did not list finds SAFETY comments that now name the wrong type, a Book tag renamed into one that does not exist, and half-renamed lines.
+**Head**: 81d4a66a5. Gates rerun as before (target-a, guard sources touched first, one cargo command at a time).
+
+| Gate | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` + the four `--no-run` lines | 0 warnings, 0 errors |
+| `cargo test -p piperine-repository-guards` | 140 passed |
+| `-p piperine-language -p piperine-language-fixtures` (doctests included) | 1 491 passed |
+| `-p piperine-abi` (doctests included) | 59 passed |
+| `-p piperine-transpile -p piperine-solver -p piperine-analog-solver -p piperine-digital-solver -p piperine-device-fixtures` | 781 passed |
+| `-p piperine-api -p piperine-plan -p piperine-interpreter -p piperine-cli -p piperine-project` | 647 passed |
+| `-p piperine-parity` | 658 passed |
+| `-p piperine --test book --test integrated` | 400 passed |
+
+| Item | Re-check | Closed |
+| --- | --- | --- |
+| P21-R1, the nine named mentions | `V1` (host.rs ×4, tf.rs:49), `Obs` (bundles.rs:304), `FlakyConductance` (mixed_design.rs:451,457), `delay_tline_ac` (ac.rs:96), `v_mid` (adjoint_dc.rs, adjoint_against_sensitivity.rs, sensitivity.rs) are restored | yes |
+| Device-fixture shape docs (`ChargedCapacitor`, `Thermal`, `DiscreteConductance`, …) | Each new name is the Rust type the doc's file declares, the type `module::<T>("Name")` registers under the old MSL-visible name. "The shape of `T`" is about the Rust type. Accepted | yes |
+| Guard's test-code rule | Plants, each reverted. (A) A product plain literal `"the \`NetSpec\` of a net"` in `piperine-plan/src/plan.rs` fails the test. (B) A product comment fails it. (C) A comment in a test file (`plan/tests/circuit/shared.rs`) fails it. (D) A plain literal `"NetSpec"` in that test file shields a product comment that spells `NetSpec`, and the test passes. That follows from the rule as written: test literals are sources, and their names are live. Noted, not blocking | yes |
+| P21-R2 doctest | Run as a plain block, the snippet fails with exactly `error[E0597]: \`frozen\` does not live long enough`, so the doctest now fails for the borrow. Stable rustdoc does not check the code in `compile_fail,E0597`: a planted `E0425` also passed. So the pin is documentation; the real proof is that the snippet compiles but for E0597 | yes |
+| P21-R3 | `"ShapeBuffer: …"` (shape.rs:213), `"propose_time_step must …"` and `"default reject_time_step shrinks dt"` (step_fold.rs:102,118) | yes |
+
+### P21-R2-1 (Medium): sweep pairs that still name the wrong thing
+
+From the groups fix round 2 did not list:
+
+- `crates/piperine-abi/src/thunk.rs:314,320` and the two `react` twins below them: "SAFETY: … `frame` is one `DeviceEval`" / "`DeviceReact`". `frame` is `*const raw::CallEval` / `raw::CallReact` (the parameter at `:311`, and the doc three lines above says `raw::CallEval`). `DeviceEval`/`DeviceReact` are the safe lenses built from it (`:341`). A SAFETY argument about the wrong type. Use `CallEval` and `CallReact`.
+- `tests/book/support/inventory.rs:97`: "a `diagnostic` block". The Book's block tag is `diag` (`content.html` `data-lang="diag"`, `inventory.rs:106` `block.language() == "diag"`, and `KEPT_NAMES`' own reason). Restore `diag`.
+- `crates/piperine-transpile/src/runtime/real.rs:1-2`: the sweep turned `Dual<N>` into `RealDual<N>` on two lines that still say `Real` and "`f64` is a `Real`". The trait is `RuntimeReal` (`:10`, `:73`; T137's own row). Use `RuntimeReal`.
+- `crates/piperine-solver/src/analyses/solver.rs` and `tests/context_init.rs:1,3,14`: `Context::init_global` became `Context::initialize_global`, but the type is `AnalysisContext` (`context.rs:85`; the test calls `AnalysisContext::initialize_global()` at `:29`). The same is true of `Context::default()` in the same comments.
+- `crates/piperine-abi/src/device.rs:3`: `Shape::cell_lens`, where the item is `RawShape::cell_lens` (`:115` spells it so).
+
+**Fix**: correct these. The guard cannot see them, because `Real`, `Context` and `Shape` are live as other items, and `DeviceEval` is a current name in the wrong place. So re-read the sweep's pairs for every old name with two or more new names (`Eval`, `React`, `Netlist`, `Env`, `Site`, `Entry`, …). Then correct fix round 2's sentence "every other pair names the renamed Rust item".
+
+### P21-R2-2 (Low): one stale literal in a test file shields comments everywhere
+
+Plant (D) above. A test file's plain literal makes a retired name live for the whole tree, so the leftovers of a test `assert!` message keep product comments unchecked. This is exactly how `propose_dt` stayed hidden until P21-R3. Either count test literals as live only for the test files themselves, or write this limit into the T140 departure.
