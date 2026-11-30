@@ -1,0 +1,56 @@
+"""Sessions: selecting a run and opening it over the Rust host's backend and settings.
+
+``Session(path, ...)`` is the documented shorthand for ``Project.open(path).session(...)``. Every
+keyword is a request override validated by the Rust host; ``time_resolution`` is the convenience
+alias of ``resolution`` and passing both is refused. A session is one-shot: ``run`` arrives with
+the typed results, and ``close`` releases the Rust session once.
+"""
+
+from __future__ import annotations
+
+from os import PathLike
+
+from . import _piperine
+
+
+class Session:
+    """An open Rust session, selected from a project or a lone file."""
+
+    def __init__(self, path: str | PathLike[str], run: str | None = None, **overrides: object) -> None:
+        self._native = _piperine._Project.open(path).session(run, overrides)
+
+    @classmethod
+    def _from_native(cls, native: _piperine._Session) -> Session:
+        """Wrap the session a project already opened."""
+        session = cls.__new__(cls)
+        session._native = native
+        return session
+
+    @property
+    def top(self) -> str:
+        """The top module's name."""
+        return self._native.top
+
+    @property
+    def backend(self) -> str:
+        """The backend the design runs on."""
+        return self._native.backend
+
+    @property
+    def closed(self) -> bool:
+        """Whether ``close`` has released the Rust session."""
+        return self._native.closed
+
+    def close(self) -> None:
+        """Release the Rust session once; a second close is a no-op."""
+        self._native.close()
+
+    def __enter__(self) -> Session:
+        return self
+
+    def __exit__(self, exc_type: object, exc: object, traceback: object) -> bool:
+        self.close()
+        return False
+
+    def __repr__(self) -> str:
+        return f"Session(top={self.top!r}, backend={self.backend!r}, closed={self.closed})"

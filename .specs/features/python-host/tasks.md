@@ -420,11 +420,11 @@ lone-file analysis rule.
 - Skill: NONE
 
 **Done when**:
-- [ ] Named/sole/zero/multiple runs select exactly as Rust
-- [ ] Unknown keys and bad values raise `RequestError(P0010)` before a run
-- [ ] `Session(path, ...)` is the documented facade alias and both aliases are tested
-- [ ] Python gate passes
-- [ ] Test count: the new tests pass; no existing test removed
+- [x] Named/sole/zero/multiple runs select exactly as Rust
+- [x] Unknown keys and bad values raise `RequestError(P0010)` before a run
+- [x] `Session(path, ...)` is the documented facade alias and both aliases are tested
+- [x] Python gate passes
+- [x] Test count: the new tests pass; no existing test removed
 
 **Tests**: e2e
 **Gate**: quick (Python)

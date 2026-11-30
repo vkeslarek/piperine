@@ -55,5 +55,11 @@ class Project:
         checked = self._native.check()
         return Checked(checked.package, checked.crates, checked.runs, checked.typed)
 
+    def session(self, run: str | None = None, **overrides: object):
+        """Select ``run`` (or the sole package run) and open it with the keyword overrides."""
+        from .session import Session
+
+        return Session._from_native(self._native.session(run, overrides))
+
     def __repr__(self) -> str:
         return f"Project(name={self.name!r}, runs={self.runs!r})"

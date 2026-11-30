@@ -124,7 +124,19 @@ impl MappedFailure {
             Failure::Io { .. } => ("IoError", failure.to_string(), None, Vec::new()),
         };
         MappedFailure { class_name: exception.to_string(), stage, message, code, diagnostics, report }
-    }}
+    }
+
+    /// A request the Python host refused for a keyword: the same Rust stage, message, codes and
+    /// report, raised as the facade's `RequestError` (PYH-03.2, PYH-06.1). A run that a package
+    /// could not choose stays `NoRunError`.
+    pub(crate) fn of_keyword(failure: &Failure) -> MappedFailure {
+        let mut mapped = MappedFailure::of(failure);
+        if matches!(failure, Failure::Host { .. } | Failure::Request { .. }) {
+            mapped.class_name = "RequestError".to_string();
+        }
+        mapped
+    }
+}
 
 /// The internal Python factory for mapped failures: the binding's operations raise through it,
 /// and the failure tests construct each class through it until those operations land.
@@ -258,7 +270,16 @@ FailureMap::create(py, &FailureMap::mapped(parts)?)
                 Ok(exception) => PyErr::from_value(exception.into_bound(py)),
                 Err(error) => error,
             }
-        }    }
+        }
+
+        /// The Python `RequestError` for a keyword the Python host refused.
+        pub(crate) fn keyword(py: Python<'_>, failure: &Failure) -> PyErr {
+            match FailureMap::create(py, &MappedFailure::of_keyword(failure)) {
+                Ok(exception) => PyErr::from_value(exception.into_bound(py)),
+                Err(error) => error,
+            }
+        }
+    }
 }
 
 #[cfg(feature = "python")]

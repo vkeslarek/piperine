@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use piperine_api::{ApiProject, Checked};
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
-use pyo3::types::PyTuple;
+use pyo3::types::{PyDict, PyTuple};
 
 use crate::failure::{FailureMap, MappedFailure};
 
@@ -79,6 +79,15 @@ impl NativeProject {
     #[getter]
     fn runs(&self) -> Vec<String> {
         self.project.runs().iter().map(|run| run.name.clone()).collect()
+    }
+
+    /// The run `run` (the named or sole package run, or a lone file's request) opened as a
+    /// session; `keywords` are the request overrides.
+    #[pyo3(signature = (run=None, keywords=None))]
+    fn session(&self, py: Python<'_>, run: Option<String>, keywords: Option<&Bound<'_, PyDict>>) -> PyResult<crate::session::NativeSession> {
+        let empty = PyDict::new(py);
+        let keywords = keywords.unwrap_or(&empty);
+        crate::session::NativeSession::open(py, &self.project, run, keywords)
     }
 
     /// Every stage before a backend; a single failure is raised as its mapped exception, several

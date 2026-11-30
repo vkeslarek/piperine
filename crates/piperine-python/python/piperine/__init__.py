@@ -17,6 +17,7 @@ from .errors import (
     SolverError,
 )
 from .project import Checked, Project
+from .session import Session
 
 __all__ = [
     "BackendError",
@@ -30,6 +31,7 @@ __all__ = [
     "PackageError",
     "Project",
     "RequestError",
+    "Session",
     "SolverError",
     "__version__",
 ]
