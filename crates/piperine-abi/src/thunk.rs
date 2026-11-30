@@ -311,13 +311,13 @@ impl<T> Thunk<T> {
         frame: *const raw::CallEval,
         run: impl FnOnce(&T, u32, &mut DeviceEval<'_>) -> Result<(), Fault>,
     ) -> u32 {
-        // SAFETY: abi.md §3 "Every pointer is non-null": `frame` is one `DeviceEval`.
+        // SAFETY: abi.md §3 "Every pointer is non-null": `frame` is one `raw::CallEval`.
         let note = unsafe { (*frame).note };
         Self::guarded(note, || {
             // SAFETY: abi.md §12 "No two calls on one instance overlap": `instance`
             // is a live `ThunkInstance<T>` from `create_from`, shared for this call only.
             let inst = unsafe { &*instance.cast::<ThunkInstance<T>>() };
-            // SAFETY: as above, `frame` is one valid `DeviceEval`.
+            // SAFETY: as above, `frame` is one valid `raw::CallEval`.
             let frame = unsafe { &*frame };
             let shape = inst.shape.shape();
             let Some(f) = shape.functions.get(k as usize) else {
@@ -357,12 +357,12 @@ impl<T> Thunk<T> {
         frame: *const raw::CallReact,
         run: impl FnOnce(&T, u32, &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault>,
     ) -> u32 {
-        // SAFETY: abi.md §3 "Every pointer is non-null": `frame` is one `DeviceReact`.
+        // SAFETY: abi.md §3 "Every pointer is non-null": `frame` is one `raw::CallReact`.
         let note = unsafe { (*frame).note };
         Self::guarded(note, || {
             // SAFETY: as in `eval_on`.
             let inst = unsafe { &*instance.cast::<ThunkInstance<T>>() };
-            // SAFETY: `frame` is one valid `DeviceReact`.
+            // SAFETY: `frame` is one valid `raw::CallReact`.
             let frame = unsafe { &*frame };
             let shape = inst.shape.shape();
             let Some(r) = shape.reactions.get(k as usize) else {

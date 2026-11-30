@@ -1,6 +1,6 @@
 //! The Rust side of abi.md §7: the `Device` trait and the borrow-checked
 //! lenses `DeviceEval` and `DeviceReact` over a call's frame. The lenses hold slices the
-//! thunk has already cut to each cell's length (`Shape::cell_lens`, computed from the
+//! thunk has already cut to each cell's length (`RawShape::cell_lens`, computed from the
 //! shape entry), so nothing here is `unsafe`.
 
 use std::fmt;

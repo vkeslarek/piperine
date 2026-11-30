@@ -70,7 +70,7 @@ impl Solver {
         self
     }
 
-    /// Initializes process globals (tracing, faer) via `Context::initialize_global`
+    /// Initializes process globals (tracing, faer) via `AnalysisContext::initialize_global`
     /// — guarded by `Once`, so repeated builds are free. Returns self (moves on).
     pub fn build(self) -> Self {
         AnalysisContext::initialize_global();

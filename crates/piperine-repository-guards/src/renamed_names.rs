@@ -213,6 +213,7 @@ impl SegmentLexer<'_> {
 /// The retired names of the map and where text still spells them.
 pub struct RenamedNames {
     retired: BTreeMap<String, BTreeSet<String>>,
+    spelled_by_test_literals: BTreeSet<String>,
 }
 
 impl RenamedNames {
@@ -228,14 +229,20 @@ impl RenamedNames {
 
     /// The old names of `map` that no code, literal or `.msl` text of `tree` and `msl_texts` spells any more, with their new names.
     /// A name some twin or a language item still uses is not retired: `diode_rev` is a test name the frozen twins keep.
-    /// The literals of test code (MSL sources, ngspice cards, export keys) and the raw strings of any file hold the sources
-    /// of other languages, so a name they spell is that language's; a plain literal of product code is a message and is judged.
+    /// The raw strings of any file hold the sources of other languages, so a name they spell is that language's. The plain
+    /// literals of test code (ngspice cards, export keys) keep a name live for the comments of test files only: product
+    /// comments and messages stay judged, so a stale test message cannot shield them.
     pub fn of(map: &RenameMap, tree: &SourceTree, msl_texts: &[String]) -> RenamedNames {
         let mut live: BTreeSet<String> = BTreeSet::new();
+        let mut spelled_by_test_literals: BTreeSet<String> = BTreeSet::new();
         for file in tree.files() {
-            let holds_sources = |segment: &&SourceSegment| segment.kind == SegmentKind::Code || (segment.kind == SegmentKind::Literal && (file.is_test() || Self::is_raw_string(&segment.text)));
-            for segment in SourceSegments::of(file.text()).segments().iter().filter(holds_sources) {
-                live.extend(Self::identifiers(&segment.text));
+            for segment in SourceSegments::of(file.text()).segments() {
+                match segment.kind {
+                    SegmentKind::Code => live.extend(Self::identifiers(&segment.text)),
+                    SegmentKind::Literal if Self::is_raw_string(&segment.text) => live.extend(Self::identifiers(&segment.text)),
+                    SegmentKind::Literal if file.is_test() => spelled_by_test_literals.extend(Self::identifiers(&segment.text)),
+                    _ => {}
+                }
             }
         }
         for text in msl_texts {
@@ -245,25 +252,25 @@ impl RenamedNames {
         for row in map.rows().iter().filter(|row| !live.contains(&row.old) && !Self::KEPT_NAMES.iter().any(|(kept, _)| *kept == row.old)) {
             retired.entry(row.old.clone()).or_default().insert(row.new.clone());
         }
-        RenamedNames { retired }
+        RenamedNames { retired, spelled_by_test_literals }
     }
 
     /// One finding per backticked or bracketed name of a comment or literal that is retired: `file:line: `old` is now `new``.
     pub fn mentions(&self, tree: &SourceTree) -> Vec<String> {
         let mut found = Vec::new();
         for file in tree.files() {
-            found.extend(self.mentions_in(file.path(), file.text()));
+            found.extend(self.mentions_in(file.path(), file.text(), file.is_test()));
         }
         found
     }
 
     /// The findings of one file.
-    fn mentions_in(&self, path: &Path, text: &str) -> Vec<String> {
+    fn mentions_in(&self, path: &Path, text: &str, is_test: bool) -> Vec<String> {
         let mut found = Vec::new();
         for segment in SourceSegments::of(text).segments().iter().filter(|segment| segment.kind != SegmentKind::Code) {
             for (offset, line) in segment.text.split('\n').enumerate() {
                 for span in Self::spans(line) {
-                    for name in Self::identifiers(&span).into_iter().filter(|name| self.retired.contains_key(name)) {
+                    for name in Self::identifiers(&span).into_iter().filter(|name| self.retired.contains_key(name) && !(is_test && self.spelled_by_test_literals.contains(name))) {
                         let news: Vec<&str> = self.retired[&name].iter().map(String::as_str).collect();
                         found.push(format!("{}:{}: `{name}` is now {}", path.display(), segment.line + offset, news.join(" or ")));
                     }
@@ -333,12 +340,12 @@ mod tests {
     }
 
     #[test]
-    fn a_name_a_test_literal_spells_is_the_sources_own_and_a_product_message_is_judged() {
-        let map = RenameMap::parse("map", "V1\tPotential1\tvariant\tdemo\ta.rs\t\tT1\n");
-        let product = SourceTree::of_sources(&[("crates/demo/src/a.rs", "fn f() { panic!(\"the `V1` card\"); }\n"), ("crates/demo/src/b.rs", "// the card `V1`\n")]);
+    fn a_name_a_test_literal_spells_is_live_for_test_files_only_and_a_product_comment_is_judged() {
+        let map = RenameMap::parse("map", "Legacy\tModern\tvariant\tdemo\ta.rs\t\tT1\n");
+        let product = SourceTree::of_sources(&[("crates/demo/src/a.rs", "fn f() { panic!(\"the `Legacy` card\"); }\n"), ("crates/demo/src/b.rs", "// the card `Legacy`\n")]);
         assert_eq!(RenamedNames::of(&map, &product, &[]).mentions(&product).len(), 2);
-        let tested = SourceTree::of_sources(&[("crates/demo/tests/a.rs", "const CARD: &str = \"V1 vin 0 DC 0\";\n"), ("crates/demo/src/b.rs", "// the card `V1`\n")]);
-        assert!(RenamedNames::of(&map, &tested, &[]).mentions(&tested).is_empty());
+        let tested = SourceTree::of_sources(&[("crates/demo/tests/a.rs", "const CARD: &str = \"Legacy vin 0 DC 0\";\n// the card `Legacy`\n"), ("crates/demo/src/b.rs", "// the card `Legacy`\n")]);
+        assert_eq!(RenamedNames::of(&map, &tested, &[]).mentions(&tested), vec!["crates/demo/src/b.rs:1: `Legacy` is now Modern".to_string()]);
     }
 
     #[test]
