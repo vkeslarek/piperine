@@ -2,20 +2,27 @@
 //! `python/piperine/`; this crate owns the PyO3 boundary only, and the `python` feature enables
 //! it. A build with the feature off leaves the ordinary Rust workspace free of Python.
 //!
-//! The extension exposes the import surface only; T6 adds the typed failures, and the later
-//! tasks the project, session and result bindings.
+//! - `binding`: the `#[pymodule]` registration, with the `python` feature.
+//! - `failure`: the typed failure mapping and the Python exception factory.
+//!
+//! The binding exposes the import surface and the failure mapping; the later tasks add the
+//! project, session and result operations.
 
 #![deny(missing_docs)]
 
-/// The extension module `piperine._piperine`, built only with the `python` feature.
+#[cfg(any(feature = "python", test))]
+mod failure;
+
+/// The binding module `piperine._piperine`, built only with the `python` feature.
 #[cfg(feature = "python")]
-mod extension {
+mod binding {
     use pyo3::prelude::*;
 
     /// The module the facade imports; its version is the workspace package version.
     #[pymodule]
     fn _piperine(module: &Bound<'_, PyModule>) -> PyResult<()> {
         module.add("__version__", env!("CARGO_PKG_VERSION"))?;
+        crate::failure::FailureMap::register(module)?;
         Ok(())
     }
 }

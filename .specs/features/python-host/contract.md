@@ -250,13 +250,13 @@ Counted with `CARGO_TARGET_DIR=/var/tmp/piperine-python-host-target`, `CARGO_INC
 | `piperine-repository-guards` `worklists` | 4 of 5 | |
 | **`cargo test -p piperine-repository-guards` total** | **143 passed, 1 failed** | known-red baseline below |
 
-The guards baseline is **red before this feature**:
-`every_unnamed_test_has_exactly_one_verdict` fails at
+The guards baseline was **red before this feature**:
+`every_unnamed_test_has_exactly_one_verdict` failed at
 `crates/piperine-repository-guards/tests/worklists.rs:64` because
-`.specs/features/code-clarity/uncited_tests.tsv` keeps a row for
-`piperine\ttests/book\te0180_is_an_emit_without_a_string_stream`, which no longer exists. This is
-the documented known-red baseline (T27 reports it; the feature neither hides nor fixes it, and no
-task in this feature edits that worklist).
+`.specs/features/code-clarity/uncited_tests.tsv` kept a row for
+`piperine\ttests/book\te0180_is_an_emit_without_a_string_stream`, which no longer exists. T6
+deleted that stale row and added the verdict rows for the tests this feature added, so the guards
+pass at T6 (144 of 144; the last row is not part of the counts above, it is the before-state).
 
 `cargo build --workspace --all-targets` passes with zero warnings at the baseline (56 s in the
 shared target directory). `buck`, `book_buck` and the root `buck_scenarios`/`book_buck`/`buck`
@@ -311,6 +311,15 @@ The Rust gates are the existing ones. The Python gates are established by T3, no
   cargo in a subprocess. The environment's own `CARGO_TARGET_DIR` points at a stale file, so an
   invocation without the override fails in the wheel build, not in the package.
 
+## T6 guard reconciliation
+
+T6 also reconciled the repository guards with the approved binding: `#[pymodule]` is now a
+permitted ABI export (`FreeFunctionPermit::PythonModule`), `piperine-python` is in the dependency
+arrow table, the `_piperine` initializer has its test-only-item verdict, and the new Rust tests
+have their `uncited_tests.tsv` rows. These are test infrastructure; no product behavior outside
+`piperine-python` and the T4/T5 host helpers changed. The one stale row the T1 baseline
+recorded was deleted, so the guards are green rather than known-red.
+
 ## Test count ledger
 
 | After | `piperine-api` | `piperine-cli` | `piperine-repository-guards` | Python pytest |
@@ -320,3 +329,4 @@ The Rust gates are the existing ones. The Python gates are established by T3, no
 | T3 import | 310 | 144 | 143/144 | 2 (feature venv and installed-package venv) |
 | T4 report | 314 | 145 | 143/144 (not run; docs-only baseline unchanged) | 2 |
 | T5 settings | 319 | 146 | 143/144 (not run; docs-only baseline unchanged) | 2 |
+| T6 failures | 319 | 146 | 144/144 (stale worklist row deleted; new-item verdicts added) | 15 |

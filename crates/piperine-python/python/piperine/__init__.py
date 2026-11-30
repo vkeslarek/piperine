@@ -4,7 +4,31 @@ The native extension is :mod:`piperine._piperine`; this package is the typed fac
 """
 
 from . import _piperine
+from .errors import (
+    BackendError,
+    Diagnostic,
+    DiagnosticsError,
+    Failure,
+    HostError,
+    IoError,
+    NoRunError,
+    PackageError,
+    RequestError,
+    SolverError,
+)
 
-__all__ = ["__version__"]
+__all__ = [
+    "BackendError",
+    "Diagnostic",
+    "DiagnosticsError",
+    "Failure",
+    "HostError",
+    "IoError",
+    "NoRunError",
+    "PackageError",
+    "RequestError",
+    "SolverError",
+    "__version__",
+]
 
 __version__ = _piperine.__version__

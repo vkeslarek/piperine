@@ -361,11 +361,11 @@ behavior arrive in T7.
 - Skill: NONE
 
 **Done when**:
-- [ ] Every current `Failure` variant has a Python exception class and a test
-- [ ] Codes, stages and diagnostic order survive; a failure list keeps its individual codes
-- [ ] `str(error)` equals the `piperine check` report for the same single failure
-- [ ] Python gate passes
-- [ ] Test count: the new tests pass; no existing test removed
+- [x] Every current `Failure` variant has a Python exception class and a test
+- [x] Codes, stages and diagnostic order survive; a failure list keeps its individual codes
+- [x] `str(error)` equals the `piperine check` report for the same single failure
+- [x] Python gate passes
+- [x] Test count: the new tests pass; no existing test removed
 
 **Tests**: e2e
 **Gate**: quick (Python)

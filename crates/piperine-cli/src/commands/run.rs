@@ -7,7 +7,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use piperine_api::{Backend, TableCell, Failure, ApiRecordField, RequestOverrides, ApiProject, Record, RecordSink, RunSpec, RuntimeSelection, SelectionError, Session, Table, ApiVerdict};
+use piperine_api::{Backend, TableCell, Failure, ApiRecordField, RequestOverrides, ApiProject, Record, RecordSink, RunSpec, RuntimeSelection, SelectionError, Session, Settings, Table, ApiVerdict};
 
 use crate::cli::Out;
 use crate::commands::Locate;
@@ -168,13 +168,7 @@ impl RunCommand {
         }
         let project = self.discover()?;
         let name = if self.lone().is_some() { None } else { self.target.as_deref() };
-        let mut spec = project.request(name, &RequestOverrides { backend: None, ..self.overrides.clone() })?;
-        let selection = RuntimeSelection::from_environment(self.overrides.backend.as_deref(), spec.backend.as_deref()).map_err(|error| match error {
-            SelectionError::Flag(failure) => CommandRunStop::Usage(failure),
-            SelectionError::Other(failure) => CommandRunStop::Failed(failure),
-        })?;
-        spec.backend = Some(selection.backend.name().into());
-        let settings = selection.settings;
+        let (spec, settings) = self.selected(&project, name)?;
         // CLI-07 AC 8: said before `rustc` runs, while the user waits for it
         let mut session = Session::open_announced(&project, &spec, &settings, &mut |top| Self::announce(err, &spec.name, top))?;
         let base = self.base(&project)?;
@@ -219,6 +213,18 @@ impl RunCommand {
         }
         out.flush()?;
         Ok(fatal)
+    }
+
+    /// The run's request and the selected settings: the flag, then `PIPERINE_BACKEND`, then the
+    /// run's `backend` key, then `rust`; the API selects both (T5).
+    fn selected(&self, project: &ApiProject, name: Option<&str>) -> Result<(RunSpec, Settings), CommandRunStop> {
+        let mut spec = project.request(name, &RequestOverrides { backend: None, ..self.overrides.clone() })?;
+        let selection = RuntimeSelection::from_environment(self.overrides.backend.as_deref(), spec.backend.as_deref()).map_err(|error| match error {
+            SelectionError::Flag(failure) => CommandRunStop::Usage(failure),
+            SelectionError::Other(failure) => CommandRunStop::Failed(failure),
+        })?;
+        spec.backend = Some(selection.backend.name().into());
+        Ok((spec, selection.settings))
     }
 
     /// CLI-04 AC 7 and 8 for a command that already holds its settings: the flag, then

@@ -15,3 +15,8 @@ pyo3 = { version = "0.23.5", features = ["extension-module", "abi3-py311"], opti
 [features]
 default = []
 python = ["dep:pyo3"]
+
+[dev-dependencies]
+piperine-solver = { path = "../piperine-solver" }
+piperine-analog-solver = { path = "../piperine-analog-solver" }
+tempfile.workspace = true

@@ -20,15 +20,6 @@ pub enum SelectionError {
     Other(Failure),
 }
 
-impl SelectionError {
-    /// The failure, whichever place selected it.
-    pub fn into_failure(self) -> Failure {
-        match self {
-            SelectionError::Flag(failure) | SelectionError::Other(failure) => failure,
-        }
-    }
-}
-
 /// The backend and settings of one run.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RuntimeSelection {
@@ -95,7 +86,7 @@ mod tests {
     const HOME: (&str, &str) = ("HOME", "/home/u");
 
     #[test]
-    fn the_flag_then_the_variable_then_the_key_then_rust() {
+    fn the_selected_backend_is_the_flag_then_the_variable_then_the_key_then_rust() {
         // CLI-04 AC 7 over every presence pattern: each place names a backend no earlier place
         // names, so the winner shows which place was read.
         let cases: [(Option<&str>, Option<&str>, Option<&str>, Backend); 8] = [
@@ -113,7 +104,7 @@ mod tests {
             if let Some(variable) = variable {
                 table.push((BACKEND_VARIABLE, variable));
             }
-            let selected = SelectionTable::resolve(&table, flag, key).unwrap_or_else(|error| panic!("{flag:?} {variable:?} {key:?}: {}", error.into_failure()));
+            let selected = SelectionTable::resolve(&table, flag, key).unwrap_or_else(|error| panic!("{flag:?} {variable:?} {key:?}: {error:?}"));
             assert_eq!(selected.backend, want, "flag {flag:?}, variable {variable:?}, key {key:?}");
             assert_eq!(selected.settings.cache, PathBuf::from("/home/u/.cache/piperine"), "the settings follow the same lookup");
         }
@@ -126,15 +117,15 @@ mod tests {
         let table = [(BACKEND_VARIABLE, "interp")];
         let map: HashMap<String, String> = table.iter().map(|(name, value)| (name.to_string(), value.to_string())).collect();
         let resolve = |flag: Option<&str>, key: Option<&str>| RuntimeSelection::backend_resolve(flag, key, &|name| map.get(name).cloned());
-        assert_eq!(resolve(Some("rust"), Some("interp")).unwrap_or_else(|error| panic!("{}", error.into_failure())), Backend::Rust);
-        assert_eq!(resolve(None, Some("rust")).unwrap_or_else(|error| panic!("{}", error.into_failure())), Backend::Interpreter);
+        assert_eq!(resolve(Some("rust"), Some("interp")).unwrap_or_else(|error| panic!("{error:?}")), Backend::Rust);
+        assert_eq!(resolve(None, Some("rust")).unwrap_or_else(|error| panic!("{error:?}")), Backend::Interpreter);
         let none: HashMap<String, String> = HashMap::new();
         assert_eq!(
-            RuntimeSelection::backend_resolve(None, Some("rust"), &|name| none.get(name).cloned()).unwrap_or_else(|error| panic!("{}", error.into_failure())),
+            RuntimeSelection::backend_resolve(None, Some("rust"), &|name| none.get(name).cloned()).unwrap_or_else(|error| panic!("{error:?}")),
             Backend::Rust
         );
         assert_eq!(
-            RuntimeSelection::backend_resolve(None, None, &|name| none.get(name).cloned()).unwrap_or_else(|error| panic!("{}", error.into_failure())),
+            RuntimeSelection::backend_resolve(None, None, &|name| none.get(name).cloned()).unwrap_or_else(|error| panic!("{error:?}")),
             Backend::Rust
         );
     }
@@ -161,12 +152,12 @@ mod tests {
     #[test]
     fn a_named_compiler_and_the_cache_are_kept_in_the_settings() {
         let table = [HOME, ("PIPERINE_RUSTC", "/opt/rustc"), ("PIPERINE_CACHE_DIR", "/cache")];
-        let selected = SelectionTable::resolve(&table, None, None).unwrap_or_else(|error| panic!("{}", error.into_failure()));
+        let selected = SelectionTable::resolve(&table, None, None).unwrap_or_else(|error| panic!("{error:?}"));
         assert_eq!(selected.backend, Backend::Rust);
         assert_eq!(selected.settings.rustc, Some(PathBuf::from("/opt/rustc")));
         assert_eq!(selected.settings.cache, PathBuf::from("/cache"));
         // an empty name is unset, exactly as `Settings::resolve` reads it
-        let selected = SelectionTable::resolve(&[HOME, ("PIPERINE_RUSTC", "")], None, None).unwrap_or_else(|error| panic!("{}", error.into_failure()));
+        let selected = SelectionTable::resolve(&[HOME, ("PIPERINE_RUSTC", "")], None, None).unwrap_or_else(|error| panic!("{error:?}"));
         assert_eq!(selected.settings.rustc, None);
     }
 
