@@ -7,9 +7,11 @@
 //! - `project`: opening a package or a lone file and checking it.
 //! - `request`: the Python keyword overrides to the Rust request.
 //! - `session`: opening a selected run over the host's backend and settings selection.
+//! - `record`: the collector and the Python mirror of one delivered record.
+//! - `table`: the typed result table as columns of cells.
+//! - `value`: one typed cell or record field as its Python value.
 //!
-//! The binding exposes the import surface and the failure mapping; the later tasks add the
-//! result operations.
+//! The binding exposes the import surface, the failure mapping and the result path.
 
 #![deny(missing_docs)]
 
@@ -28,6 +30,18 @@ mod request;
 #[cfg(feature = "python")]
 mod session;
 
+/// The record collector and the native record mirror.
+#[cfg(feature = "python")]
+mod record;
+
+/// The native result table.
+#[cfg(feature = "python")]
+mod table;
+
+/// The typed value conversion.
+#[cfg(feature = "python")]
+mod value;
+
 /// The binding module `piperine._piperine`, built only with the `python` feature.
 #[cfg(feature = "python")]
 mod binding {
@@ -41,6 +55,8 @@ mod binding {
         crate::project::NativeProject::register(module)?;
         crate::project::NativeChecked::register(module)?;
         crate::session::NativeSession::register(module)?;
+        crate::record::NativeRecord::register(module)?;
+        crate::table::NativeTable::register(module)?;
         Ok(())
     }
 }

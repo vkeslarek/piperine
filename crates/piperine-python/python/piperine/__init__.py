@@ -17,22 +17,30 @@ from .errors import (
     SolverError,
 )
 from .project import Checked, Project
+from .record import Record
 from .session import Session
+from .table import Table
+from .values import ABSENT, ExactFloat, Some
 
 __all__ = [
+    "ABSENT",
     "BackendError",
     "Checked",
     "Diagnostic",
     "DiagnosticsError",
+    "ExactFloat",
     "Failure",
     "HostError",
     "IoError",
     "NoRunError",
     "PackageError",
     "Project",
+    "Record",
     "RequestError",
     "Session",
+    "Some",
     "SolverError",
+    "Table",
     "__version__",
 ]
 

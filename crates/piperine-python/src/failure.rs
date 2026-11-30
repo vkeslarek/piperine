@@ -126,9 +126,24 @@ impl MappedFailure {
         MappedFailure { class_name: exception.to_string(), stage, message, code, diagnostics, report }
     }
 
+    /// A host state refusal, such as a closed session or a verdict before a completed run: the
+    /// facade's `HostError` with no code, as the design's error table specifies.
+    #[cfg(feature = "python")]
+    pub(crate) fn state(message: &str) -> MappedFailure {
+        MappedFailure {
+            class_name: "HostError".to_string(),
+            stage: "host".to_string(),
+            message: message.to_string(),
+            code: None,
+            diagnostics: Vec::new(),
+            report: format!("error: {message}\n"),
+        }
+    }
+
     /// A request the Python host refused for a keyword: the same Rust stage, message, codes and
     /// report, raised as the facade's `RequestError` (PYH-03.2, PYH-06.1). A run that a package
     /// could not choose stays `NoRunError`.
+    #[cfg(feature = "python")]
     pub(crate) fn of_keyword(failure: &Failure) -> MappedFailure {
         let mut mapped = MappedFailure::of(failure);
         if matches!(failure, Failure::Host { .. } | Failure::Request { .. }) {
@@ -275,6 +290,14 @@ FailureMap::create(py, &FailureMap::mapped(parts)?)
         /// The Python `RequestError` for a keyword the Python host refused.
         pub(crate) fn keyword(py: Python<'_>, failure: &Failure) -> PyErr {
             match FailureMap::create(py, &MappedFailure::of_keyword(failure)) {
+                Ok(exception) => PyErr::from_value(exception.into_bound(py)),
+                Err(error) => error,
+            }
+        }
+
+        /// The `HostError` of a host state refusal, with no invented code.
+        pub(crate) fn state(py: Python<'_>, message: &str) -> PyErr {
+            match FailureMap::create(py, &MappedFailure::state(message)) {
                 Ok(exception) => PyErr::from_value(exception.into_bound(py)),
                 Err(error) => error,
             }

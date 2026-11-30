@@ -455,16 +455,16 @@ refusal; do not write CLI output files.
 - Skill: NONE
 
 **Done when**:
-- [ ] A successful run returns the same typed table the Rust host returns
-- [ ] A second `run()` raises the Rust refusal; no implicit rebuild or replay
-- [ ] Records remain in delivery order; a failed run keeps the prefix and returns no table
-- [ ] `csv`/`records`/`plot` manifest destinations create no files from Python
-- [ ] The typed fixture asserts every value contract row and its dtype
-- [ ] A value past `2**53`, a wide signed integer and exact binary128 bits survive
-- [ ] `None`, `Some(None)`, `ABSENT` and NaN stay distinct
-- [ ] Empty, missing and ambiguous columns behave as specified; arrays outlive `close()`
-- [ ] Python gate passes
-- [ ] Test count: the new tests pass; no existing test removed
+- [x] A successful run returns the same typed table the Rust host returns
+- [x] A second `run()` raises the Rust refusal; no implicit rebuild or replay
+- [x] Records remain in delivery order; a failed run keeps the prefix and returns no table
+- [x] `csv`/`records`/`plot` manifest destinations create no files from Python
+- [x] The typed fixture asserts every value contract row and its dtype
+- [x] A value past `2**53`, a wide signed integer and exact binary128 bits survive
+- [x] `None`, `Some(None)`, `ABSENT` and NaN stay distinct
+- [x] Empty, missing and ambiguous columns behave as specified; arrays outlive `close()`
+- [x] Python gate passes
+- [x] Test count: the new tests pass; no existing test removed
 
 **Tests**: e2e
 **Gate**: quick (Python)

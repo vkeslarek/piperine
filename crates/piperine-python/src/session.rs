@@ -3,12 +3,17 @@
 //! read in that order through the host's own selection (T5), and the selected backend is written
 //! back into the request before the session opens, exactly as the command line does.
 
-use piperine_api::{ApiProject, RuntimeSelection, SelectionError, Session};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use piperine_api::{ApiProject, Record, RuntimeSelection, SelectionError, Session};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
 use crate::failure::FailureMap;
+use crate::record::{NativeRecord, NativeRecords, RecordCollector};
 use crate::request::KeywordOverrides;
+use crate::table::NativeTable;
 
 /// The native session, opened once and used by the facade.
 #[pyclass(module = "piperine._piperine", name = "_Session", unsendable)]
@@ -19,6 +24,8 @@ pub(crate) struct NativeSession {
     top: String,
     /// The selected backend's name, kept after `close`.
     backend: String,
+    /// The records the run delivered, in order; kept after `close`.
+    records: Vec<Record>,
 }
 
 impl NativeSession {
@@ -40,7 +47,7 @@ impl NativeSession {
         let session = Session::open(project, &spec, &selection.settings).map_err(|failure| FailureMap::exception(py, &failure))?;
         let top = session.top().to_string();
         let backend = session.backend().name().to_string();
-        Ok(NativeSession { session: Some(session), top, backend })
+        Ok(NativeSession { session: Some(session), top, backend, records: Vec::new() })
     }
 }
 
@@ -67,6 +74,25 @@ impl NativeSession {
     /// Releases the Rust session once; a second close is a no-op.
     fn close(&mut self) {
         self.session = None;
+    }
+
+    /// The records the run delivered, in delivery order; a snapshot never consumes them.
+    #[getter]
+    fn records(&self, py: Python<'_>) -> PyResult<Vec<Py<NativeRecord>>> {
+        NativeRecords::of(py, &self.records)
+    }
+
+    /// Runs the selected analysis once and returns its typed table. The records delivered so far
+    /// stay available whether the run succeeds or fails; a second run is the Rust refusal.
+    fn run(&mut self, py: Python<'_>) -> PyResult<NativeTable> {
+        let session = self.session.as_mut().ok_or_else(|| FailureMap::state(py, "this session is closed: open another"))?;
+        let collector = Rc::new(RefCell::new(RecordCollector::new()));
+        let outcome = session.run(collector.clone());
+        let delivered = collector.borrow().records().to_vec();
+        if !delivered.is_empty() {
+            self.records = delivered;
+        }
+        outcome.map(|table| NativeTable { table }).map_err(|failure| FailureMap::exception(py, &failure))
     }
 
     /// A readable summary of the open session.

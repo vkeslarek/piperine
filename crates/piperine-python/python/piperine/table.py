@@ -1,0 +1,89 @@
+"""Typed result tables: named columns, read-only NumPy snapshots and typed Python values.
+
+A homogeneous numeric column is one contiguous NumPy array of the matching dtype, its bits
+preserved; every other column is an object array of typed values. The table owns its snapshot,
+so it and its arrays stay valid after the session closes.
+"""
+
+from __future__ import annotations
+
+from os import PathLike
+
+import numpy as np
+
+from . import _piperine
+
+_DTYPES = {
+    "f64": np.dtype("<f8"),
+    "f32": np.dtype("<f4"),
+    "f16": np.dtype("<f2"),
+    "bool": np.dtype("?"),
+    "i64": np.dtype("<i8"),
+    "u64": np.dtype("<u8"),
+}
+
+
+class Table:
+    """The result of one analysis: columns in order and typed cells in row order."""
+
+    def __init__(self, native: _piperine._Table) -> None:
+        self._native = native
+
+    @classmethod
+    def _snapshot(cls, kind: str, payload: object) -> np.ndarray:
+        """The read-only NumPy snapshot of one column of ``kind``."""
+        dtype = _DTYPES.get(kind)
+        if dtype is not None:
+            array = np.frombuffer(payload, dtype=dtype).copy()
+        else:
+            values = payload
+            array = np.empty(len(values), dtype=object)
+            for index, value in enumerate(values):
+                array[index] = value
+        array.setflags(write=False)
+        return array
+
+    @property
+    def columns(self) -> tuple[str, ...]:
+        """The column names, in order."""
+        return tuple(self._native.columns)
+
+    @property
+    def row_count(self) -> int:
+        """The number of rows."""
+        return self._native.row_count
+
+    def __len__(self) -> int:
+        return self._native.row_count
+
+    def __getitem__(self, name: str) -> np.ndarray:
+        """The one column named ``name``; a missing or ambiguous name is a ``KeyError``."""
+        columns = self.columns
+        matches = [index for index, column in enumerate(columns) if column == name]
+        if len(matches) != 1:
+            reason = "missing" if not matches else "ambiguous"
+            raise KeyError(f"{reason} column {name!r}: the columns are {list(columns)!r}")
+        return self.column(matches[0])
+
+    def column(self, index: int) -> np.ndarray:
+        """The column at ``index``, addressed by position."""
+        kind, payload = self._native.column(index)
+        return Table._snapshot(kind, payload)
+
+    def _cell(self, row: int, column: int) -> object:
+        """The typed cell at ``row``, ``column``."""
+        return self._native.cell(row, column)
+
+    def _kind(self, index: int) -> str:
+        """The native column kind at ``index``."""
+        return self._native.kind(index)
+
+    def _expanded(self) -> Table:
+        """The table with each composite column replaced by one column per leaf."""
+        return Table(self._native.expanded(True))
+
+    def __repr__(self) -> str:
+        return f"Table(columns={list(self.columns)!r}, rows={len(self)})"
+
+
+__all__ = ["Table"]

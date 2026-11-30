@@ -11,6 +11,8 @@ from __future__ import annotations
 from os import PathLike
 
 from . import _piperine
+from .record import Record
+from .table import Table
 
 
 class Session:
@@ -40,6 +42,15 @@ class Session:
     def closed(self) -> bool:
         """Whether ``close`` has released the Rust session."""
         return self._native.closed
+
+    @property
+    def records(self) -> list[Record]:
+        """The records the run delivered, in delivery order; a snapshot never consumes them."""
+        return [Record._from_native(record) for record in self._native.records]
+
+    def run(self) -> Table:
+        """Run the selected analysis once and return its typed table."""
+        return Table(self._native.run())
 
     def close(self) -> None:
         """Release the Rust session once; a second close is a no-op."""
