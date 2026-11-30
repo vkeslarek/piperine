@@ -75,8 +75,13 @@ jobs:
         with:
           key: release-${{ matrix.target }}
 
+      # The workspace's release profile keeps debug info for profiling; a published binary
+      # does not (unstripped, the Linux `piperine` is 300 MB).
       - name: Build
         shell: bash
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG: 'false'
+          CARGO_PROFILE_RELEASE_STRIP: 'true'
         run: cargo build --release --locked -p piperine-cli --target ${{ matrix.target }}
 
       - name: Smoke test with no Rust on PATH
