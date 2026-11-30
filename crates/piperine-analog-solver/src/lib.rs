@@ -4,6 +4,8 @@
 //! crossing location (`crossing`). It names no digital concept
 //! and depends on no crate of the workspace but `piperine-abi`.
 
+#![deny(missing_docs)]
+
 pub mod configuration;
 pub mod convergence;
 pub mod crossing;

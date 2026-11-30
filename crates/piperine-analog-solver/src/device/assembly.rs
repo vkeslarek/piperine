@@ -34,6 +34,7 @@ pub struct AssemblyAmbient {
     /// The continuation variables; at rest (the session `gmin`, 1.0) in the
     /// last solve of a sequence.
     pub gmin: f64,
+    /// Forced-source scale, equal to one at full strength.
     pub source_scale: f64,
 }
 
@@ -176,14 +177,17 @@ impl InstanceState {
 /// not yet accepted (`Assembly::rising`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rising {
-    /// The instance, in bind order, and the watch, in its shape's order.
+    /// The instance index in bind order.
     pub instance: usize,
+    /// The watch index in its instance's shape order.
     pub watch: usize,
-    /// Its value at the last accepted solution, and at the solution.
+    /// Watch value at the last accepted solution.
     pub before: f64,
+    /// Watch value at the current, not yet accepted solution.
     pub now: f64,
-    /// Its `ttol` and `etol` pins' values; `None`: `DEFAULT`.
+    /// Time tolerance from the `ttol` pin, or `None` for the default.
     pub ttol: Option<f64>,
+    /// Expression tolerance from the `etol` pin, or `None` for the default.
     pub etol: Option<f64>,
 }
 

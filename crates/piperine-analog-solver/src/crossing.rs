@@ -6,8 +6,11 @@
 /// Which sign changes a crossing detector fires on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CrossDirection {
+    /// A change from nonpositive to positive.
     Rising,
+    /// A change from nonnegative to negative.
     Falling,
+    /// Either rising or falling sign change.
     Either,
 }
 
