@@ -6,11 +6,16 @@ use crate::ids::{AggregateId, WideId, FunctionId, IrTypeId};
 use crate::real::IrReal;
 use crate::model::{GenericInstance, IrOrigin};
 
+/// The type of an IR value, including references to source-defined types.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ValueType {
+    /// An IEEE 754 binary64 value.
     F64,
+    /// A Boolean value.
     Bool,
+    /// The unit value.
     Unit,
+    /// A function value with parameter types and a result type.
     Fn(Vec<ValueType>, Box<ValueType>),
     /// `UnsignedInteger<N>` (`uN`): `N` bits, arithmetic modulo `2^N`.
     UnsignedInteger(u32),
@@ -48,14 +53,23 @@ pub enum TypeFieldsForm {
 /// The traits of Appendix H.8 a source type derives, one flag each.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Derives {
+    /// Whether the type derives `Clone`.
     pub clone: bool,
+    /// Whether the type derives `Copy`.
     pub copy: bool,
+    /// Whether the type derives `PartialEq`.
     pub partial_eq: bool,
+    /// Whether the type derives `Eq`.
     pub eq: bool,
+    /// Whether the type derives `PartialOrd`.
     pub partial_ord: bool,
+    /// Whether the type derives `Ord`.
     pub ord: bool,
+    /// Whether the type derives `Default`.
     pub default: bool,
+    /// Whether the type derives `Debug`.
     pub debug: bool,
+    /// Whether the type derives `Hash`.
     pub hash: bool,
     /// `Repr` (§2): the type crosses the device ABI.
     pub repr: bool,
@@ -68,8 +82,11 @@ pub struct TypeData {
     pub name: String,
     /// The path of the declaration in the source, `bus::Pair`; `std::logic::Logic` for one the standard library declares.
     pub path: String,
+    /// The source position of the declaration.
     pub origin: IrOrigin,
+    /// The struct or enum shape of the type.
     pub kind: ModelTypeKind,
+    /// The traits the type derives.
     pub derives: Derives,
     /// The generic item this type is one instantiation of (`Pair<f64>`); `None` for a type as
     /// written.
@@ -88,7 +105,14 @@ pub enum ReprForm {
     Derived,
     /// `impl Repr for T`: `width` levels, written to levels by the function `encode` (the type to
     /// `[bool; width]`) and read back by `decode` (`[bool; width]` to `Option` of the type).
-    HandWritten { width: u32, encode: FunctionId, decode: FunctionId },
+    HandWritten {
+        /// The number of Boolean levels in the representation.
+        width: u32,
+        /// The function converting the type to its levels.
+        encode: FunctionId,
+        /// The function decoding levels into an optional value of the type.
+        decode: FunctionId,
+    },
 }
 
 impl ReprForm {
@@ -102,18 +126,31 @@ impl ReprForm {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum ModelTypeKind {
     /// A struct and its fields, named or numbered (the names of a tuple struct are `0`, `1`, ..).
-    Struct { form: TypeFieldsForm, fields: Vec<(String, ValueType)> },
+    Struct {
+        /// How the struct's fields are written.
+        form: TypeFieldsForm,
+        /// Field names and types in declaration order; tuple field names are indices.
+        fields: Vec<(String, ValueType)>,
+    },
     /// An enum: the width of its tag in levels (§2 rule 5) and its variants.
-    Enum { tag_levels: u32, variants: Vec<TypeVariantData> },
+    Enum {
+        /// The width of the variant tag in Boolean levels.
+        tag_levels: u32,
+        /// The variants in declaration order.
+        variants: Vec<TypeVariantData>,
+    },
 }
 
 /// One variant of an enum.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TypeVariantData {
+    /// The variant's declared name.
     pub name: String,
     /// The tag value of the variant (§1.3.7).
     pub discriminant: i128,
+    /// How the variant's fields are written.
     pub form: TypeFieldsForm,
+    /// Field names and types in declaration order; tuple field names are indices.
     pub fields: Vec<(String, ValueType)>,
 }
 
@@ -156,7 +193,7 @@ impl ValueType {
         matches!(self, ValueType::UnsignedInteger(n) | ValueType::Integer(n) if *n > 64)
     }
 
-    /// The range of an integer type, `None` for any other type.
+    /// The range of an integer type of width 1 through 64; `None` for other types or widths.
     pub fn integer_range(&self) -> Option<(i128, i128)> {
         match *self {
             ValueType::UnsignedInteger(n) if (1..=64).contains(&n) => Some((0, (1i128 << n) - 1)),
@@ -166,9 +203,12 @@ impl ValueType {
     }
 }
 
+/// A constant used to initialize a parameter or carrier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TypeConstant {
+    /// A binary64 real constant.
     Real(IrReal),
+    /// A Boolean constant.
     Bool(bool),
     /// An integer; its width and sign are the type of the param or carrier it initializes. For a type with a
     /// hand-written `Repr` it is the levels word: level `k` is bit `k`.

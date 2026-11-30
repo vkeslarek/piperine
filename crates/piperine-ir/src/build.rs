@@ -18,44 +18,72 @@ use crate::model::{AggregateData, WideData, CarrierWindow, EmptyArray, NodeAlias
 /// The parts of a body, in the order a handle lists them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BodySpec {
+    /// The body's IR name.
     pub name: String,
+    /// The source location of the body.
     pub origin: IrOrigin,
+    /// The body's parameters, in order.
     pub params: Vec<BodyParam>,
+    /// The body's node slots.
     pub nodes: Vec<BodyNode>,
+    /// The body's analog branches.
     pub branches: Vec<Branch>,
+    /// The body's analog limit sites.
     pub limits: Vec<AnalogSite>,
+    /// The body's analog stimulus sites.
     pub stimuli: Vec<AnalogSite>,
+    /// The locals available to the body's statements.
     pub locals: Vec<Local>,
+    /// The analog statements, if the body has an analog block.
     pub analog: Option<Vec<StatementId>>,
+    /// The child placements in the body.
     pub children: Vec<Child>,
 }
 
+/// The parts used to add a function to the IR.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BuildFunctionSpec {
+    /// The function's IR name.
     pub name: String,
+    /// The source location of the function.
     pub origin: IrOrigin,
+    /// The function parameters, in argument order.
     pub params: Vec<Local>,
+    /// The type returned by the function body.
     pub return_type: ValueType,
+    /// The function's local slots, including its parameters.
     pub locals: Vec<Local>,
+    /// The expression evaluated as the function body.
     pub body: ExpressionId,
 }
 
+/// The parts used to add an analog node to the design.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NodeSpec {
+    /// The node's hierarchical path.
     pub path: String,
+    /// The nature governing the node's quantities.
     pub nature: NatureId,
+    /// The instance that declares the node.
     pub declared_by: InstanceId,
+    /// The optional initial potential of the node.
     pub initial_value: Option<IrReal>,
+    /// The source location of the node.
     pub origin: IrOrigin,
 }
 
 /// A discrete net of the design, the twin of `NodeSpec`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BuildNetSpec {
+    /// The net's hierarchical path.
     pub path: String,
+    /// The type of the value held by the net.
     pub value_type: ValueType,
+    /// The instance that declares the net.
     pub declared_by: InstanceId,
+    /// The optional initial value of the net.
     pub initial_value: Option<TypeConstant>,
+    /// The source location of the net.
     pub origin: IrOrigin,
 }
 
@@ -63,12 +91,19 @@ pub struct BuildNetSpec {
 /// children.
 #[derive(Debug, Clone, PartialEq)]
 pub struct InstanceSpec {
+    /// The instance's hierarchical path.
     pub path: String,
+    /// The instance's name within its parent.
     pub name: String,
+    /// The body instantiated at this placement.
     pub body: BodyId,
+    /// The enclosing instance, or none for the top instance.
     pub parent: Option<InstanceId>,
+    /// The design node bound to each body node slot.
     pub nodes: Vec<NodeRef>,
+    /// The parameter values in body order.
     pub params: Vec<TypeConstant>,
+    /// The source location of the placement.
     pub origin: IrOrigin,
 }
 
@@ -114,6 +149,7 @@ impl NodeUnion {
     }
 }
 
+/// Accumulates IR arenas and bindings before producing a finished design.
 #[derive(Debug, Default)]
 pub struct IrBuilder {
     natures: Vec<IrNatureData>,
@@ -140,6 +176,7 @@ pub struct IrBuilder {
 }
 
 impl IrBuilder {
+    /// Returns an empty builder with no IR items or bindings.
     pub fn new() -> Self {
         IrBuilder::default()
     }
@@ -167,6 +204,7 @@ impl IrBuilder {
         WideId((self.wides.len() - 1) as u32)
     }
 
+    /// Adds a nature with its potential and optional flow quantity and returns its id.
     pub fn nature(&mut self, name: &str, potential: IrQuantity, flow: Option<IrQuantity>) -> NatureId {
         self.natures.push(IrNatureData { name: name.to_string(), potential, flow });
         NatureId(self.natures.len() as u32 - 1)
@@ -179,6 +217,7 @@ impl IrBuilder {
         Some(NatureId(at as u32))
     }
 
+    /// Adds a body from its initial parts and returns its id.
     pub fn body(&mut self, spec: BodySpec) -> BodyId {
         self.bodies.push(BodyData {
             name: spec.name,
@@ -238,7 +277,7 @@ impl IrBuilder {
         Ok(drives.len() as u32 - 1)
     }
 
-    /// Adds an event to `body`: returns its index, the identity `Reaction::on` names it by.
+    /// Adds an event to `body` and returns its index for reactions to reference.
     pub fn event(&mut self, body: BodyId, event: Event) -> Result<u32, BuildError> {
         let events = &mut self.body_data(body)?.events;
         events.push(event);
@@ -304,7 +343,7 @@ impl IrBuilder {
 
     /// Replaces the node slots of child number `child` of `body`: the terminals it connects, then one
     /// slot per node of the child's own that is no port. A child's own nodes are known once its body
-    /// is built, which is after its parent's.
+    /// is built, which is after its parent's. An absent child index leaves the body unchanged.
     pub fn set_child_nodes(&mut self, body: BodyId, child: u32, nodes: Vec<Terminal>) -> Result<(), BuildError> {
         if let Some(slot) = self.body_data(body)?.children.get_mut(child as usize) {
             slot.nodes = nodes;
@@ -394,6 +433,7 @@ impl IrBuilder {
         Ok(streams.len() as u32 - 1)
     }
 
+    /// Adds a function from its initial parts and returns its id.
     pub fn function(&mut self, spec: BuildFunctionSpec) -> FunctionId {
         self.functions.push(FunctionData {
             name: spec.name,
@@ -435,6 +475,7 @@ impl IrBuilder {
         Some(FunctionId(at as u32))
     }
 
+    /// Adds a typed expression with its source location and returns its id.
     pub fn expression(&mut self, kind: Expression, value_type: ValueType, origin: IrOrigin) -> ExpressionId {
         self.expressions.push(ExpressionData { kind, value_type, origin });
         ExpressionId(self.expressions.len() as u32 - 1)
@@ -490,8 +531,8 @@ impl IrBuilder {
         self.derived.get(&(function, argument)).copied().flatten()
     }
 
-    /// Marks the derived function of `(function, argument)` as being built: `false` when it
-    /// already is, which means the function reaches itself.
+    /// Marks the derived function of `(function, argument)` as being built, replacing any entry.
+    /// Returns `false` if an entry was already present.
     pub(crate) fn begin_derived(&mut self, function: FunctionId, argument: u32) -> bool {
         self.derived.insert((function, argument), None).is_none()
     }
@@ -506,11 +547,13 @@ impl IrBuilder {
         self.derived.remove(&(function, argument));
     }
 
+    /// Adds a statement to the IR and returns its id.
     pub fn statement(&mut self, statement: Statement) -> StatementId {
         self.statements.push(statement);
         StatementId(self.statements.len() as u32 - 1)
     }
 
+    /// Adds a design node from its specification and returns its id.
     pub fn node(&mut self, spec: NodeSpec) -> NodeId {
         self.nodes.push(NodeData {
             path: spec.path,
@@ -528,6 +571,7 @@ impl IrBuilder {
         InstanceId(self.instances.len() as u32)
     }
 
+    /// Adds an instance and returns its id, linking it to its parent when the parent exists.
     pub fn instance(&mut self, spec: InstanceSpec) -> InstanceId {
         let id = InstanceId(self.instances.len() as u32);
         if let Some(parent) = spec.parent {
@@ -549,6 +593,7 @@ impl IrBuilder {
         id
     }
 
+    /// Adds a discrete net from its specification and returns its id.
     pub fn net(&mut self, spec: BuildNetSpec) -> IrNetId {
         self.nets.push(NetData { path: spec.path, value_type: spec.value_type, declared_by: spec.declared_by, initial_value: spec.initial_value, origin: spec.origin, resolution: None });
         IrNetId(self.nets.len() as u32 - 1)

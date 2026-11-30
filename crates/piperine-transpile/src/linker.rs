@@ -8,6 +8,7 @@ use std::process::{Command, Stdio};
 
 use crate::error::TranspileError;
 
+/// Checks whether the host has the system tools needed to link a device library.
 pub struct Linker;
 
 impl Linker {
@@ -26,6 +27,7 @@ impl Linker {
         }
     }
 
+    /// Runs a quiet availability check and accepts only a successful exit.
     fn succeeds(program: &str, arguments: &[&str]) -> bool {
         Command::new(program)
             .args(arguments)

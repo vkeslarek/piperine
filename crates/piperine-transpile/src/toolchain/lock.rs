@@ -6,6 +6,7 @@ use std::path::Path;
 
 use crate::error::TranspileError;
 
+/// Holds an exclusive provisioning lock until dropped.
 pub struct ProvisionLock {
     file: File,
 }

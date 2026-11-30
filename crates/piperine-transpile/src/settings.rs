@@ -58,14 +58,17 @@ pub struct Mirror {
 impl Mirror {
     pub const DEFAULT: &'static str = "https://static.rust-lang.org/dist";
 
+    /// Uses `base` as the distribution URL, removing trailing slashes.
     pub fn new(base: &str) -> Mirror {
         Mirror { base: base.trim_end_matches('/').to_string() }
     }
 
+    /// Resolves the mirror from the process environment.
     pub fn from_environment() -> Mirror {
         Mirror::resolve(&|name| std::env::var(name).ok())
     }
 
+    /// Uses `PIPERINE_TOOLCHAIN_MIRROR` from `lookup`, or the default if unset or empty.
     pub fn resolve(lookup: &dyn Fn(&str) -> Option<String>) -> Mirror {
         Mirror::new(&lookup("PIPERINE_TOOLCHAIN_MIRROR").filter(|v| !v.is_empty()).unwrap_or_else(|| Mirror::DEFAULT.to_string()))
     }

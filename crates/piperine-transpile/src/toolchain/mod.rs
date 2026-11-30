@@ -51,6 +51,7 @@ impl Toolchain {
         ("x86_64-pc-windows-gnu", "rust-mingw", "14fc86abb02d7d0575eb38a738161dcd87aa4032e091cce3424e78321b145e5e"),
     ];
 
+    /// Describes a release and target using the supplied component archives and hashes.
     pub fn new(release: &str, target: &str, components: Vec<Component>) -> Toolchain {
         Toolchain { release: release.to_string(), target: target.to_string(), components }
     }
@@ -74,6 +75,7 @@ impl Toolchain {
         (!components.is_empty()).then(|| Toolchain::new(Toolchain::RELEASE, target, components))
     }
 
+    /// Maps the running host's OS and architecture to a supported Rust target, if any.
     fn host_target() -> Option<&'static str> {
         match (std::env::consts::OS, std::env::consts::ARCH) {
             ("linux", "x86_64") => Some("x86_64-unknown-linux-gnu"),
@@ -85,14 +87,17 @@ impl Toolchain {
         }
     }
 
+    /// The Rust release represented by this toolchain.
     pub fn release(&self) -> &str {
         &self.release
     }
 
+    /// The Rust target triple represented by this toolchain.
     pub fn target(&self) -> &str {
         &self.target
     }
 
+    /// The archives and hashes used to assemble this toolchain.
     pub fn components(&self) -> &[Component] {
         &self.components
     }
@@ -138,6 +143,7 @@ impl Toolchain {
         }
     }
 
+    /// Recreates the staging directories, then fetches, verifies and unpacks each component.
     fn assemble(&self, staging: &Path, downloads: &Path, mirror: &Mirror) -> Result<(), TranspileError> {
         for leftover in [staging, downloads] {
             if leftover.exists() {

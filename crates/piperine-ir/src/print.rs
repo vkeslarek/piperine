@@ -119,10 +119,13 @@ struct PrintScope<'a> {
 
 /// One step of the iterative tree walk.
 enum PrintPiece {
+    /// Append literal text to the output.
     Text(String),
+    /// Print an expression from the arena.
     Expression(ExpressionId),
     /// An arm of an `if`: a block carries its own braces, any other expression gets them.
     Arm(ExpressionId),
+    /// Print a statement from the arena.
     Statement(StatementId),
     /// The expression's operands are printed: it leaves the stack.
     Exit(ExpressionId),

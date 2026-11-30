@@ -13,15 +13,18 @@ use tar::EntryType;
 
 use crate::error::TranspileError;
 
+/// Unpacks one Rust distribution archive without running its installer.
 pub struct Unpacker<'a> {
     archive: &'a Path,
 }
 
 impl<'a> Unpacker<'a> {
+    /// Selects the archive to unpack.
     pub fn new(archive: &'a Path) -> Unpacker<'a> {
         Unpacker { archive }
     }
 
+    /// Merges component files into `directory`, rejecting unsafe paths and unsupported entries.
     pub fn unpack_into(&self, directory: &Path) -> Result<(), TranspileError> {
         let failure = |cause: String| TranspileError::Unpack { file: self.archive.to_path_buf(), cause };
         let file = File::open(self.archive).map_err(|e| failure(e.to_string()))?;

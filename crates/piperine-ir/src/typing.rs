@@ -9,6 +9,7 @@
 
 use crate::model::{BinaryOp, Carrier, ValueMethod, TypeData, ModelTypeKind, UnaryOp, ValueType};
 
+/// Checks value-form operand types and derives their result types.
 pub(crate) struct Typing;
 
 impl Typing {
@@ -22,14 +23,13 @@ impl Typing {
         t.is_float() || t.is_integer()
     }
 
-    /// A type a carrier can hold: `bool`, `f64`, an integer type or an enum (its tag is its `Repr`
+    /// A type a carrier can hold: `bool`, a float, an integer type or an enum (its tag is its `Repr`
     /// layout, §2).
     pub(crate) fn scalar(t: &ValueType) -> bool {
         matches!(t, ValueType::Bool | ValueType::Enum(_)) || t.is_float() || t.is_integer()
     }
 
-    /// A scalar, or a tuple, an array, a struct or an `Option`: a value with a `Repr` layout (§2),
-    /// which `cast` takes.
+    /// A scalar, tuple, array, struct or `Option` accepted as a laid-out value (§2).
     pub(crate) fn laid_out(t: &ValueType) -> bool {
         Typing::scalar(t) || matches!(t, ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_) | ValueType::Option(_))
     }
@@ -53,6 +53,7 @@ impl Typing {
         matches!(op, BinaryOp::Rem | BinaryOp::BitAnd | BinaryOp::BitOr | BinaryOp::BitXor | BinaryOp::Shl | BinaryOp::Shr)
     }
 
+    /// The binary operator's result type, or `None` if its operand types do not fit.
     pub(crate) fn binary(op: BinaryOp, l: &ValueType, r: &ValueType) -> Option<ValueType> {
         let (lb, rb) = (l, r);
         let same = lb == rb;
@@ -81,6 +82,7 @@ impl Typing {
         if has_compound_form { Typing::binary(op, target, value) } else { None }
     }
 
+    /// The unary operator's result type, or `None` if its operand type does not fit.
     pub(crate) fn unary(op: UnaryOp, t: &ValueType) -> Option<ValueType> {
         let base = t;
         let fits = match op {
@@ -90,7 +92,7 @@ impl Typing {
         fits.then(|| base.clone())
     }
 
-    /// `t as to`: among integer types and `f64`, or from `bool` or an enum to an integer type (an
+    /// `t as to`: among integer and float types, or from `bool` or an enum to an integer type (an
     /// enum without fields gives its discriminant, §1.3.7).
     pub(crate) fn cast(t: &ValueType, to: &ValueType) -> Option<ValueType> {
         let from = t;
@@ -98,8 +100,8 @@ impl Typing {
         fits.then(|| to.clone())
     }
 
-    /// How many levels a value of this type has (§2): 1 for `bool`, `N` for `uN` and `iN`, 64
-    /// for `f64`; `None` for a type with no levels.
+    /// How many levels a scalar value has (§2): 1 for `bool` and the width for integers and floats;
+    /// `None` for other types.
     pub(crate) fn levels(t: &ValueType) -> Option<u32> {
         match t {
             ValueType::Bool => Some(1),
@@ -114,7 +116,7 @@ impl Typing {
 
     /// How many levels a value of this type has in the type arena `types` (§2 table): the scalars as
     /// `levels`, a tuple, an array, an `Option` and a struct from their parts, an enum its tag then
-    /// its widest payload. `None` for a type with no `Repr`.
+    /// its widest payload. `None` for an unsupported layout, invalid type reference or overflow.
     pub(crate) fn levels_in(t: &ValueType, types: &[TypeData]) -> Option<u32> {
         let sum = |parts: &[ValueType]| parts.iter().try_fold(0u32, |total, part| total.checked_add(Typing::levels_in(part, types)?));
         match t {
@@ -150,6 +152,7 @@ impl Typing {
         fits.then(|| ValueType::Option(Box::new(to.clone())))
     }
 
+    /// The value method's result type, or `None` if the receiver or argument types do not fit.
     pub(crate) fn method(method: ValueMethod, receiver: &ValueType, args: &[&ValueType]) -> Option<ValueType> {
         let base = receiver;
         let signed = matches!(base, ValueType::Integer(_));

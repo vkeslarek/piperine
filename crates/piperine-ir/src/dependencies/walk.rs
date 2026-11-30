@@ -48,6 +48,7 @@ pub(super) enum Task {
     Expression(ExpressionId),
     /// The operands of an expression are on the value stack: combine them.
     Finish(ExpressionId),
+    /// Walk a statement and its operands.
     Statement(StatementId),
     /// A `let` has evaluated its init (on the stack): bind the local.
     Bind(u32, ExpressionId),

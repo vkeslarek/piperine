@@ -12,8 +12,11 @@ pub struct Dependencies {
     pub nodes: Vec<u32>,
     /// Params read, by index (`Body::params`).
     pub params: Vec<u32>,
+    /// Environment values read by the target.
     pub environment: Vec<ValueEnvironment>,
+    /// Limit sites whose outputs the target reads, by body index.
     pub limits: Vec<SiteIndex>,
+    /// Stimulus sites the target reads, by body index.
     pub stimuli: Vec<SiteIndex>,
     /// Delay sites whose output (`Expression::Delay`) is read, by index (`Body::delays`).
     pub delays: Vec<u32>,

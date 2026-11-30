@@ -1,7 +1,6 @@
-//! The statements of a reaction that write the outside, in the order the ABI numbers them: a
-//! depth-first walk in source order, each expression's operands in order, a block's statements
-//! before its value, `then` before `else`, and a commit or an emit after the operands it
-//! evaluates. A commit and an emit count together (abi.md: one statement per write).
+//! The commits, emits and traces found by a depth-first walk of statements and selected operands.
+//! A block's statements precede its value and `then` precedes `else`. Assignment-place indices
+//! and the condition of a bound step are not traversed. Commits, emits and traces share the count.
 //!
 //! The walk is iterative, so nesting depth costs no native stack, and skips an id out of range:
 //! `Ir::check` names it.
@@ -11,16 +10,19 @@ use crate::model::{CommitTarget, EmitField, Expression, Ir, Statement};
 
 /// One step of the walk.
 enum StatementStep {
+    /// Visit a statement and its operands.
     Statement(StatementId),
+    /// Visit an expression and its contents.
     Expression(ExpressionId),
-    /// A commit or an emit whose operands are walked: it counts now.
+    /// Count a commit, emit or trace after its operands have been walked.
     Count(StatementId),
 }
 
+/// Collects write and trace sites in traversal order.
 pub(crate) struct Statements;
 
 impl Statements {
-    /// The commits and emits among `statements`, and among what they hold, in ABI order.
+    /// The commits, emits and traces found by walking `statements` and selected operands, in order.
     pub(crate) fn of(ir: &Ir, statements: &[StatementId]) -> Vec<StatementId> {
         let mut out = Vec::new();
         let mut stack: Vec<StatementStep> = statements.iter().rev().map(|s| StatementStep::Statement(*s)).collect();
