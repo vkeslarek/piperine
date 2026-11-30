@@ -9,6 +9,8 @@ use piperine_language::pom::{Design, DesignDiagnostic};
 use piperine_language::types::PatternFault;
 use piperine_project::PackageError;
 
+mod report;
+
 /// Why a request failed.
 #[derive(Debug)]
 pub enum Failure {

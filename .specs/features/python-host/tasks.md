@@ -300,11 +300,11 @@ numerical change.
 - Skill: NONE
 
 **Done when**:
-- [ ] `Failure` exposes one host-level report/render entry point for Python and the CLI
-- [ ] `piperine check` output is byte-identical on the existing one-error fixture
-- [ ] The new unit/integration tests cover a language diagnostic, a package error and a request error
-- [ ] `cargo test -p piperine-api` and `cargo test -p piperine-cli` pass
-- [ ] Test count: the new tests pass; no existing test removed
+- [x] `Failure` exposes one host-level report/render entry point for Python and the CLI
+- [x] `piperine check` output is byte-identical on the existing one-error fixture
+- [x] The new unit/integration tests cover a language diagnostic, a package error and a request error
+- [x] `cargo test -p piperine-api` and `cargo test -p piperine-cli` pass
+- [x] Test count: the new tests pass; no existing test removed
 
 **Tests**: unit + integration + e2e
 **Gate**: quick (API + CLI)
