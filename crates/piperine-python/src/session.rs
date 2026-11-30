@@ -10,6 +10,7 @@ use piperine_api::{ApiProject, ApiVerdict, Record, RuntimeSelection, SelectionEr
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
+use crate::analyses::NativeNoiseReport;
 use crate::failure::FailureMap;
 use crate::metadata::NativeMetadata;
 use crate::record::{NativeRecord, NativeRecords, RecordCollector};
@@ -111,6 +112,14 @@ impl NativeSession {
     fn metadata(&self, py: Python<'_>) -> PyResult<NativeMetadata> {
         let session = self.session.as_ref().ok_or_else(|| FailureMap::state(py, "this session is closed: open another"))?;
         Ok(NativeMetadata { metadata: session.metadata() })
+    }
+
+    /// The report of the noise run this session took: its rows, totals and groups; `None` before
+    /// the run and for any other analysis.
+    #[getter]
+    fn noise_report(&self, py: Python<'_>) -> PyResult<Option<NativeNoiseReport>> {
+        let session = self.session.as_ref().ok_or_else(|| FailureMap::state(py, "this session is closed: open another"))?;
+        Ok(session.noise_report().map(|report| NativeNoiseReport { report: report.clone() }))
     }
 
     /// Gives the node port `port` of the top the source `source` before the run: its DC value,

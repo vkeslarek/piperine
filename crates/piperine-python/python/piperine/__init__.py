@@ -19,7 +19,7 @@ from .errors import (
 from .metadata import Metadata, ParamInfo, PortInfo, StreamInfo
 from .project import Checked, Project
 from .record import Record
-from .session import Session
+from .session import NoiseReport, Session
 from .source import NodeSource
 from .table import Table
 from .values import ABSENT, ExactFloat, Some
@@ -38,6 +38,7 @@ __all__ = [
     "Metadata",
     "NoRunError",
     "NodeSource",
+    "NoiseReport",
     "PackageError",
     "ParamInfo",
     "PortInfo",

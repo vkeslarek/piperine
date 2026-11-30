@@ -8,6 +8,7 @@ the typed results, and ``close`` releases the Rust session once.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from os import PathLike
 
 from . import _piperine
@@ -16,6 +17,32 @@ from .record import Record
 from .source import NodeSource
 from .table import Table
 from .verdict import Verdict
+
+
+@dataclass(frozen=True)
+class NoiseReport:
+    """The report of a noise run: densities, band totals, groups and unit, beside its table."""
+
+    frequencies: tuple[float, ...]
+    output: tuple[float, ...]
+    input: tuple[float, ...] | None
+    output_total: float
+    input_total: float | None
+    groups: tuple[tuple[str, tuple[float, ...]], ...]
+    unit: str
+
+    @classmethod
+    def _from_native(cls, native: _piperine._NoiseReport) -> NoiseReport:
+        """Wrap the native mirror of one noise report."""
+        return cls(
+            tuple(native.frequencies),
+            tuple(native.output),
+            tuple(native.input) if native.input is not None else None,
+            native.output_total,
+            native.input_total,
+            tuple((name, tuple(values)) for name, values in native.groups),
+            native.unit,
+        )
 
 
 class Session:
@@ -50,6 +77,12 @@ class Session:
     def records(self) -> list[Record]:
         """The records the run delivered, in delivery order; a snapshot never consumes them."""
         return [Record._from_native(record) for record in self._native.records]
+
+    @property
+    def noise_report(self) -> NoiseReport | None:
+        """The report of the noise run this session took; ``None`` before it or for another analysis."""
+        report = self._native.noise_report
+        return NoiseReport._from_native(report) if report is not None else None
 
     def metadata(self) -> Metadata:
         """What the design declares: params, the top's ports and every record stream."""

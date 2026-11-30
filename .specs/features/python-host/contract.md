@@ -341,3 +341,4 @@ recorded was deleted, so the guards are green rather than known-red.
 | Guard reconciliation | 319 | 146 | 144/144 (guards run after the rename and worklist refresh) | 63 |
 | T15 metadata and params | 319 | 146 | 144/144 (not run; no Rust change) | 69 |
 | T16 node sources | 319 | 146 | 144/144 (not run; no Rust change) | 75 |
+| T17 every analysis | 319 | 146 | 144/144 (not run; no Rust change) | 84 |

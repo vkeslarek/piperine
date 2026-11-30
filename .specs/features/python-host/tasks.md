@@ -667,11 +667,11 @@ noise report.
 - Skill: NONE
 
 **Done when**:
-- [ ] Each current analysis has at least one positive test and its own table/report assertion
-- [ ] The DC sweep axis is first; noise exposes the report, not only the table
-- [ ] `sens_divider` and the sweep axis match the Rust host
-- [ ] Python gate passes
-- [ ] Test count: the new tests pass; no existing test removed
+- [x] Each current analysis has at least one positive test and its own table/report assertion
+- [x] The DC sweep axis is first; noise exposes the report, not only the table
+- [x] `sens_divider` and the sweep axis match the Rust host
+- [x] Python gate passes
+- [x] Test count: the new tests pass; no existing test removed
 
 **Tests**: e2e
 **Gate**: quick (Python)
