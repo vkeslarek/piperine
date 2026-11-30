@@ -93,7 +93,7 @@ fn ac_rc_with_a_scaled_derivative() {
 struct LineSweep;
 
 impl LineSweep {
-    /// The 41 points of the export `delay_transmission_line_ac`.
+    /// The 41 points of the export `delay_tline_ac`.
     const ROWS: usize = 41;
 
     /// The sweep of the twin on `backend` against the reference run already made.

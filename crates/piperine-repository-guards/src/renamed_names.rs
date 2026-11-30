@@ -228,10 +228,13 @@ impl RenamedNames {
 
     /// The old names of `map` that no code, literal or `.msl` text of `tree` and `msl_texts` spells any more, with their new names.
     /// A name some twin or a language item still uses is not retired: `diode_rev` is a test name the frozen twins keep.
+    /// The literals of test code (MSL sources, ngspice cards, export keys) and the raw strings of any file hold the sources
+    /// of other languages, so a name they spell is that language's; a plain literal of product code is a message and is judged.
     pub fn of(map: &RenameMap, tree: &SourceTree, msl_texts: &[String]) -> RenamedNames {
         let mut live: BTreeSet<String> = BTreeSet::new();
         for file in tree.files() {
-            for segment in SourceSegments::of(file.text()).segments().iter().filter(|segment| segment.kind == SegmentKind::Code || (segment.kind == SegmentKind::Literal && Self::is_raw_string(&segment.text))) {
+            let holds_sources = |segment: &&SourceSegment| segment.kind == SegmentKind::Code || (segment.kind == SegmentKind::Literal && (file.is_test() || Self::is_raw_string(&segment.text)));
+            for segment in SourceSegments::of(file.text()).segments().iter().filter(holds_sources) {
                 live.extend(Self::identifiers(&segment.text));
             }
         }
@@ -327,6 +330,15 @@ mod tests {
         assert_eq!(RenamedNames::of(&map, &plain, &[]).mentions(&plain), vec!["crates/demo/src/a.rs:1: `Old` is now New".to_string()]);
         let raw = SourceTree::of_sources(&[("crates/demo/src/a.rs", "const SOURCE: &str = r#\"struct Old;\"#;\n// `Old`\n")]);
         assert!(RenamedNames::of(&map, &raw, &[]).mentions(&raw).is_empty());
+    }
+
+    #[test]
+    fn a_name_a_test_literal_spells_is_the_sources_own_and_a_product_message_is_judged() {
+        let map = RenameMap::parse("map", "V1\tPotential1\tvariant\tdemo\ta.rs\t\tT1\n");
+        let product = SourceTree::of_sources(&[("crates/demo/src/a.rs", "fn f() { panic!(\"the `V1` card\"); }\n"), ("crates/demo/src/b.rs", "// the card `V1`\n")]);
+        assert_eq!(RenamedNames::of(&map, &product, &[]).mentions(&product).len(), 2);
+        let tested = SourceTree::of_sources(&[("crates/demo/tests/a.rs", "const CARD: &str = \"V1 vin 0 DC 0\";\n"), ("crates/demo/src/b.rs", "// the card `V1`\n")]);
+        assert!(RenamedNames::of(&map, &tested, &[]).mentions(&tested).is_empty());
     }
 
     #[test]

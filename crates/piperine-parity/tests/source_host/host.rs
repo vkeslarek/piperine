@@ -44,7 +44,7 @@ impl HostDrivenRc {
 
 #[test]
 fn a_host_driven_rc_matches_ac_rc_in_ac() {
-    // the ngspice source `Potential1 vin 0 DC 0 AC 1`: dc 0, magnitude 1, phase 0
+    // the ngspice source `V1 vin 0 DC 0 AC 1`: dc 0, magnitude 1, phase 0
     let reference = Ngspice::from_environment().run("ac_rc");
     let rows = match &reference {
         NgspiceReference::Golden(golden) => {
@@ -75,7 +75,7 @@ fn a_host_driven_rc_matches_ac_rc_in_ac() {
 
 #[test]
 fn a_host_driven_rc_step_matches_tran_rc() {
-    // the ngspice source `Potential1 vin 0 DC 1` with the capacitor discharged (`uic`): dc 1 from t = 0
+    // the ngspice source `V1 vin 0 DC 1` with the capacitor discharged (`uic`): dc 1 from t = 0
     let reference = Ngspice::from_environment().run("tran_rc");
     let rows = match &reference {
         NgspiceReference::Golden(golden) => {
@@ -102,7 +102,7 @@ fn a_host_driven_rc_step_matches_tran_rc() {
 
 #[test]
 fn a_host_pwl_into_the_rc_matches_tran_pwl_rc() {
-    // the ngspice source `Potential1 vin 0 PWL(0 0 2u 1 5u 1 6u 0.25)`: the same corners as the host's,
+    // the ngspice source `V1 vin 0 PWL(0 0 2u 1 5u 1 6u 0.25)`: the same corners as the host's,
     // held at 0.25 V after the last
     let reference = Ngspice::from_environment().run("tran_pwl_rc");
     let rows = match &reference {
@@ -152,7 +152,7 @@ impl SquareCorners {
 
 #[test]
 fn a_host_square_into_the_rc_matches_tran_square_rc() {
-    // the ngspice source `Potential1 vin 0 PWL(...)` of `tran_square_rc.cir`: the same corners as the host's, a
+    // the ngspice source `V1 vin 0 PWL(...)` of `tran_square_rc.cir`: the same corners as the host's, a
     // square of four periods; both sides cap their step at 10 ns (`tran 0.1u 42u 0 10n uic`, `max_step 1e-8`)
     let reference = Ngspice::from_environment().run("tran_square_rc");
     let rows = match &reference {

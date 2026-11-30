@@ -448,13 +448,13 @@ static FLAKY_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 static FLAKY: OnceLock<CallModule> = OnceLock::new();
 
 impl FlakyConductance {
-    /// Arms this thread's `ProtocolFlakyConductance`s: the first evaluation with a time inside `window` faults.
+    /// Arms this thread's `FlakyConductance`s: the first evaluation with a time inside `window` faults.
     pub fn arm(window: (f64, f64)) {
         FAULT_WINDOW.with(|w| w.set(Some(window)));
         FAULTED.with(|f| f.set(false));
     }
 
-    /// Whether an armed `ProtocolFlakyConductance` has faulted on this thread.
+    /// Whether an armed `FlakyConductance` has faulted on this thread.
     pub fn has_faulted() -> bool {
         FAULTED.with(|f| f.get())
     }

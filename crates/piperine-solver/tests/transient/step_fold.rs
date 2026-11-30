@@ -99,7 +99,7 @@ fn custom_stepper_receives_propose_calls_through_plan() {
     // the count is fixed by the stop/dt ratio. Rejects (if any) prove the
     // reject path is wired identically — both go through the plan.
     let n_propose = proposes.load(Ordering::SeqCst);
-    assert!(n_propose > 0, "propose_dt must route through plan.stepper_mut()");
+    assert!(n_propose > 0, "propose_time_step must route through plan.stepper_mut()");
     let _ = rejects.load(Ordering::SeqCst);
 }
 
@@ -115,7 +115,7 @@ fn default_plan_stepper_is_routed_through_accessor() {
 
     let dt_after_reject = plan.stepper_mut().reject_time_step(1e-5, &opts.step_limits());
     assert!(dt_after_reject > 0.0 && dt_after_reject < 1e-5,
-        "default reject_dt shrinks dt: {dt_after_reject}");
+        "default reject_time_step shrinks dt: {dt_after_reject}");
 }
 
 /// The RC circuit the stepper folds.

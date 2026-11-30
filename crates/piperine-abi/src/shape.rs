@@ -210,7 +210,7 @@ impl ShapeBuffer {
     }
 
     fn layout(&mut self, l: &ShapeLayout<'_>) -> ShapeLayout<'static> {
-        assert!(l.fields.is_readable(), "ShapeBuf: a layout whose field list is unreadable (stride {})", l.fields.stride());
+        assert!(l.fields.is_readable(), "ShapeBuffer: a layout whose field list is unreadable (stride {})", l.fields.stride());
         let fields: Vec<ShapeField<'static>> = l
             .fields
             .iter()
@@ -349,10 +349,10 @@ impl ShapeBuffer {
     ///
     /// A copy of it cannot outlive this `ShapeBuffer` (or the last `ShapeRef`):
     ///
-    /// ```compile_fail
-    /// use piperine_abi::shape::ShapeBuf;
+    /// ```compile_fail,E0597
+    /// use piperine_abi::shape::ShapeBuffer;
     /// let shape = {
-    ///     let frozen = ShapeBuf::new().freeze();
+    ///     let frozen = ShapeBuffer::new().freeze();
     ///     *frozen.shape() // `frozen` does not live long enough
     /// };
     /// let _ = shape.pins.len();

@@ -46,7 +46,7 @@ pub struct TransferFunctionAnalysisOptions {
     ///
     /// Identifies the voltage or current source to use as input.
     /// Examples:
-    /// - `BranchIdentifier::from_component("Potential1")` for voltage source V1
+    /// - `BranchIdentifier::from_component("V1")` for voltage source V1
     /// - `BranchIdentifier::from_component("I1")` for current source I1
     pub input_source: BranchIdentifier,
 }
