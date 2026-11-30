@@ -330,3 +330,4 @@ recorded was deleted, so the guards are green rather than known-red.
 | T4 report | 314 | 145 | 143/144 (not run; docs-only baseline unchanged) | 2 |
 | T5 settings | 319 | 146 | 143/144 (not run; docs-only baseline unchanged) | 2 |
 | T6 failures | 319 | 146 | 144/144 (stale worklist row deleted; new-item verdicts added) | 15 |
+| T7 project | 319 | 146 | 144/144 (not run; no Rust change) | 22 |

@@ -16,9 +16,11 @@ from .errors import (
     RequestError,
     SolverError,
 )
+from .project import Checked, Project
 
 __all__ = [
     "BackendError",
+    "Checked",
     "Diagnostic",
     "DiagnosticsError",
     "Failure",
@@ -26,6 +28,7 @@ __all__ = [
     "IoError",
     "NoRunError",
     "PackageError",
+    "Project",
     "RequestError",
     "SolverError",
     "__version__",

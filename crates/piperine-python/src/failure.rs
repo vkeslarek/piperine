@@ -124,8 +124,7 @@ impl MappedFailure {
             Failure::Io { .. } => ("IoError", failure.to_string(), None, Vec::new()),
         };
         MappedFailure { class_name: exception.to_string(), stage, message, code, diagnostics, report }
-    }
-}
+    }}
 
 /// The internal Python factory for mapped failures: the binding's operations raise through it,
 /// and the failure tests construct each class through it until those operations land.
@@ -203,7 +202,7 @@ mod binding {
 
         /// The Python exception of a mapped failure, constructed from the facade's classes so
         /// `str`, `stage`, `code` and `diagnostics` are the facade's own.
-        fn create(py: Python<'_>, mapped: &MappedFailure) -> PyResult<Py<PyAny>> {
+        pub(crate) fn create(py: Python<'_>, mapped: &MappedFailure) -> PyResult<Py<PyAny>> {
             let errors = py.import("piperine.errors")?;
             let class = errors.getattr(mapped.class_name.as_str())?;
             let diagnostics = PyList::empty(py);
@@ -251,6 +250,15 @@ FailureMap::create(py, &FailureMap::mapped(parts)?)
             FailureMap::create(py, &MappedFailure::of(&Failure::Backend(message.to_string())))
         }
     }
+
+    impl FailureMap {
+        /// The Python exception for `failure`, or the error constructing it.
+        pub(crate) fn exception(py: Python<'_>, failure: &Failure) -> PyErr {
+            match FailureMap::create(py, &MappedFailure::of(failure)) {
+                Ok(exception) => PyErr::from_value(exception.into_bound(py)),
+                Err(error) => error,
+            }
+        }    }
 }
 
 #[cfg(feature = "python")]

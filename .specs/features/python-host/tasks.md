@@ -390,11 +390,11 @@ behavior arrive in T7.
 - Skill: NONE
 
 **Done when**:
-- [ ] A package directory and a lone `.msl` file open by Rust's rules
-- [ ] `project.runs` follows manifest order and is empty for a lone file
-- [ ] A failing `check` raises the mapped exception; multiple failures use `ExceptionGroup`
-- [ ] Python gate passes
-- [ ] Test count: the new tests pass; no existing test removed
+- [x] A package directory and a lone `.msl` file open by Rust's rules
+- [x] `project.runs` follows manifest order and is empty for a lone file
+- [x] A failing `check` raises the mapped exception; multiple failures use `ExceptionGroup`
+- [x] Python gate passes
+- [x] Test count: the new tests pass; no existing test removed
 
 **Tests**: e2e
 **Gate**: quick (Python)

@@ -4,14 +4,19 @@
 //!
 //! - `binding`: the `#[pymodule]` registration, with the `python` feature.
 //! - `failure`: the typed failure mapping and the Python exception factory.
+//! - `project`: opening a package or a lone file and checking it.
 //!
 //! The binding exposes the import surface and the failure mapping; the later tasks add the
-//! project, session and result operations.
+//! session and result operations.
 
 #![deny(missing_docs)]
 
 #[cfg(any(feature = "python", test))]
 mod failure;
+
+/// The native project mirror.
+#[cfg(feature = "python")]
+mod project;
 
 /// The binding module `piperine._piperine`, built only with the `python` feature.
 #[cfg(feature = "python")]
@@ -23,6 +28,8 @@ mod binding {
     fn _piperine(module: &Bound<'_, PyModule>) -> PyResult<()> {
         module.add("__version__", env!("CARGO_PKG_VERSION"))?;
         crate::failure::FailureMap::register(module)?;
+        crate::project::NativeProject::register(module)?;
+        crate::project::NativeChecked::register(module)?;
         Ok(())
     }
 }
