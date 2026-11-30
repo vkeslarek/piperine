@@ -548,11 +548,11 @@ labels and values; missing `piperine[plot]` gives `ImportError`; an unplottable 
 - Skill: NONE
 
 **Done when**:
-- [ ] The RC transient plot has the expected labels and series values
-- [ ] Missing Matplotlib and an unplottable table fail distinctly
-- [ ] The test states explicitly that CLI SVG byte parity is not claimed
-- [ ] Python gate passes
-- [ ] Test count: the new tests pass; no existing test removed
+- [x] The RC transient plot has the expected labels and series values
+- [x] Missing Matplotlib and an unplottable table fail distinctly
+- [x] The test states explicitly that CLI SVG byte parity is not claimed
+- [x] Python gate passes
+- [x] Test count: the new tests pass; no existing test removed
 
 **Tests**: e2e
 **Gate**: quick (Python)

@@ -152,6 +152,24 @@ class Table:
                 series.append(polars.Series(name, array))
         return polars.DataFrame(series)
 
+    def plot(self):
+        """Plot the numeric columns with Matplotlib: the first is x, the rest are labelled series."""
+        try:
+            import matplotlib.pyplot as pyplot
+        except ImportError as error:
+            raise ImportError("table.plot() needs the `piperine[plot]` extra: install matplotlib") from error
+        numeric = [index for index in range(len(self.columns)) if self._kind(index) in ("f64", "f32", "f16", "i64", "u64")]
+        if len(numeric) < 2:
+            raise ValueError(f"table.plot() needs two numeric columns, found {len(numeric)} in {list(self.columns)!r}")
+        names = self.columns
+        x_values = np.asarray(self.column(numeric[0]), dtype=np.float64)
+        _, axes = pyplot.subplots()
+        for index in numeric[1:]:
+            axes.plot(x_values, np.asarray(self.column(index), dtype=np.float64), label=names[index])
+        axes.set_xlabel(names[numeric[0]])
+        axes.legend()
+        return axes
+
     def __repr__(self) -> str:
         return f"Table(columns={list(self.columns)!r}, rows={len(self)})"
 
