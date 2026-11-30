@@ -88,9 +88,31 @@ top = "Top"
 print = ["a", "a"]
 """
 
+REMAINING_SOURCE = r"""
+#[derive(Repr, PartialEq)]
+enum Tx { Idle, Data { n: u3 } }
+module Top() {
+    flag: bool = true;
+    maxu: u64 = 0xFFFFFFFFFFFFFFFF;
+    signal tup: Bit<(u8, bool)> = (9, true);
+    signal arr: Bit<[u8; 3]> = [1, 2, 3];
+    signal tx: Bit<Tx> = Tx::Data { n: 5 };
+}
+"""
+
+REMAINING_RUN = """
+[run.main]
+analysis = "transient"
+stop = 1e-6
+max_step = 1e-7
+print_step = 1e-6
+print = ["Top.flag", "Top.maxu", "tup", "arr", "tx"]
+"""
+
 F128_ZERO_POINT_ONE = 0x3FFB999999999999999999999999999A
 WIDE_NEGATIVE = -123456789012345678901234567
 PAST_TWO_POW_53 = 9007199254740993
+MAX_U64 = 18446744073709551615
 
 
 @pytest.fixture(scope="module")
@@ -110,6 +132,13 @@ def empty_table(tmp_path_factory: pytest.TempPathFactory) -> piperine.Table:
     package = write_project(tmp_path_factory.mktemp("empty"), "empty", EMPTY_RUN, {"src/lib.msl": EMPTY_SOURCE})
     session = piperine.Project.open(package).session("main")
     return session.run()
+
+
+@pytest.fixture(scope="module")
+def remaining_table(tmp_path_factory: pytest.TempPathFactory) -> piperine.Table:
+    """The value-contract rows the typed fixture does not hold: bool, uint64, tuple, array, payload."""
+    package = write_project(tmp_path_factory.mktemp("remaining"), "remaining", REMAINING_RUN, {"src/lib.msl": REMAINING_SOURCE})
+    return piperine.Project.open(package).session("main").run()
 
 
 def test_columns_preserve_names_and_order(typed_table: tuple[piperine.Session, piperine.Table]) -> None:
@@ -202,6 +231,31 @@ def test_each_value_contract_row_has_its_exact_value_and_dtype(typed_table: tupl
     text = table["Top.text"]
     assert text.dtype == np.dtype("object")
     assert text.tolist() == ["1010", "1010"]
+
+
+def test_the_remaining_value_contract_rows_have_their_exact_dtype(remaining_table: piperine.Table) -> None:
+    flag = remaining_table["Top.flag"]
+    assert flag.dtype == np.dtype("bool")
+    assert flag.tolist() == [True, True]
+
+    maximum = remaining_table["Top.maxu"]
+    assert maximum.dtype == np.dtype("uint64")
+    assert maximum.tolist() == [MAX_U64, MAX_U64]
+    assert maximum[0] > 2**63
+
+    tup = remaining_table["Top.tup"]
+    assert tup.dtype == np.dtype("object")
+    assert tup.tolist() == [(9, True), (9, True)]
+    assert all(type(value) is tuple for value in tup)
+
+    arr = remaining_table["Top.arr"]
+    assert arr.dtype == np.dtype("object")
+    assert arr.tolist() == [(1, 2, 3), (1, 2, 3)]
+    assert all(type(value) is tuple for value in arr)
+
+    payload = remaining_table["Top.tx"]
+    assert payload.dtype == np.dtype("object")
+    assert payload.tolist() == [{"Data": {"n": 5}}, {"Data": {"n": 5}}]
 
 
 def test_arrays_are_read_only_snapshots(typed_table: tuple[piperine.Session, piperine.Table]) -> None:

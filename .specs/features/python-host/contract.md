@@ -337,3 +337,4 @@ recorded was deleted, so the guards are green rather than known-red.
 | T12 DataFrames | 319 | 146 | 144/144 (not run; no Rust change) | 52 |
 | T13 plot | 319 | 146 | 144/144 (not run; no Rust change) | 55 |
 | T14 verdict | 319 | 146 | 144/144 (not run; no Rust change) | 62 |
+| T9 typed fixture completion | 319 | 146 | 144/144 (not run; no Rust change) | 63 |
