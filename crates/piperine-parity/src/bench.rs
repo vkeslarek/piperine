@@ -122,15 +122,18 @@ impl Bench {
         self.compiled.as_ref()
     }
 
+    /// Panics with the fixture, failed stage and rendered design diagnostics.
     fn fail(fixture: &str, stage: &str, found: &[DesignDiagnostic]) -> ! {
         let rendered: Vec<String> = found.iter().map(|d| format!("{} (file {:?}): {} at {:?}", d.diagnostic.code, d.file, d.diagnostic.message, d.diagnostic.primary.0)).collect();
         panic!("{fixture}: stage `{stage}` failed with {} diagnostic(s):\n{}", found.len(), rendered.join("\n"))
     }
 
+    /// The fixture name used to identify this bench in failures.
     pub fn fixture(&self) -> &str {
         &self.fixture
     }
 
+    /// The bound circuit, available for solver analyses and parameter changes.
     pub fn circuit(&mut self) -> &mut CircuitInstance {
         &mut self.circuit
     }

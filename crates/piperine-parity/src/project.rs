@@ -29,8 +29,11 @@ pub struct ParityProject {
 /// `compile`, `bind`) and what it said.
 #[derive(Debug, Clone)]
 pub struct ProjectRejection {
+    /// The stage that refused the project.
     pub stage: &'static str,
+    /// Design diagnostics produced by the stage, if any.
     pub diagnostics: Vec<DesignDiagnostic>,
+    /// A summary of the rejection.
     pub message: String,
 }
 
@@ -47,7 +50,9 @@ impl std::fmt::Display for ProjectRejection {
 /// A compiled design bound to the solver. The fields drop in order: the circuit, which holds the
 /// loaded library's modules, before the library.
 pub struct Running {
+    /// The compiled design bound as a solver circuit.
     pub circuit: CircuitInstance,
+    /// The elaborated design used to compile the circuit.
     pub ir: Arc<Ir>,
     compiled: Compiled,
 }
@@ -125,6 +130,7 @@ impl ParityProject {
         .map_err(|e| e.to_string())
     }
 
+    /// Packages a stage's design diagnostics as a project rejection.
     fn diagnosed(stage: &'static str, diagnostics: Vec<DesignDiagnostic>) -> ProjectRejection {
         let message = format!("{} diagnostic(s)", diagnostics.len());
         ProjectRejection { stage, diagnostics, message }

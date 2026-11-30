@@ -15,14 +15,18 @@ const VARIABLE: &str = "PIPERINE_NGSPICE";
 /// What the lookup decided.
 #[derive(Clone, Debug, PartialEq)]
 pub enum NgspiceLookup {
+    /// A binary selected for reference runs.
     Binary(PathBuf),
+    /// Reference comparisons are disabled.
     Skip,
 }
 
 /// What a run gave: ngspice's output, or nothing because the comparison is disabled.
 #[derive(Debug)]
 pub enum NgspiceReference {
+    /// The captured result of a reference run.
     Golden(Golden),
+    /// No reference run was made because comparisons are disabled.
     Skipped,
 }
 
@@ -30,7 +34,9 @@ pub enum NgspiceReference {
 /// 4.000000e+03`) or a complex number, `re,im` (`pole(1) = -1.33333e+03,0.000000e+00`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Printed {
+    /// A real-valued result.
     Real(f64),
+    /// A complex-valued result.
     Complex(Complex),
 }
 
@@ -41,6 +47,7 @@ pub struct Ngspice {
 }
 
 impl Ngspice {
+    /// Uses a previously resolved binary or skip decision for reference runs.
     pub fn new(lookup: NgspiceLookup) -> Self {
         Ngspice { lookup }
     }
@@ -135,6 +142,7 @@ impl Ngspice {
         NgspiceReference::Golden(Golden::new(fixture, stdout, stderr, Self::version(binary), scratch))
     }
 
+    /// Reads the ngspice version line, or a placeholder when none is printed.
     fn version(binary: &Path) -> String {
         let output = Command::new(binary)
             .arg("--version")

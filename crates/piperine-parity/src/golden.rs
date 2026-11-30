@@ -8,11 +8,14 @@ use crate::scratch::ScratchDirectory;
 /// A complex `wrdata` value: real and imaginary part.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Complex {
+    /// The real component of the exported value.
     pub real: f64,
+    /// The imaginary component of the exported value.
     pub imaginary: f64,
 }
 
 impl Complex {
+    /// The magnitude of the exported complex value.
     pub fn magnitude(&self) -> f64 {
         self.real.hypot(self.imaginary)
     }
@@ -35,14 +38,17 @@ pub struct Golden {
 }
 
 impl Golden {
+    /// Collects the captured streams and exports of one reference run.
     pub(crate) fn new(fixture: &str, stdout: String, stderr: String, version: String, scratch: ScratchDirectory) -> Self {
         Golden { fixture: fixture.to_string(), stdout, stderr, version, scratch }
     }
 
+    /// The fixture name used to identify this reference run.
     pub fn fixture(&self) -> &str {
         &self.fixture
     }
 
+    /// The standard output captured from ngspice.
     pub fn stdout(&self) -> &str {
         &self.stdout
     }
@@ -52,6 +58,7 @@ impl Golden {
         &self.version
     }
 
+    /// The directory containing the reference run's exports.
     pub fn scratch_path(&self) -> &Path {
         self.scratch.path()
     }
@@ -142,6 +149,7 @@ impl Golden {
         text.lines().filter_map(|line| line.split_whitespace().next()).map(str::to_string).collect()
     }
 
+    /// Parses numeric export rows, rejecting malformed rows or a wrong column count.
     fn rows(&self, export: &str, columns: usize) -> Vec<Vec<f64>> {
         let path = self.export_file(export);
         let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: cannot read {}: {error}", self.fixture, path.display()));
@@ -166,6 +174,7 @@ impl Golden {
         self.stdout.contains(text) || self.stderr.contains(text)
     }
 
+    /// Both captured streams, labelled for inclusion in a failure message.
     pub fn captured(&self) -> String {
         format!("--- ngspice stdout ---\n{}\n--- ngspice stderr ---\n{}", self.stdout, self.stderr)
     }
@@ -175,7 +184,9 @@ impl Golden {
 /// digit, the resolution the print leaves.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PrintedNumber {
+    /// The parsed decimal value.
     pub value: f64,
+    /// Half a unit in the last printed decimal digit.
     pub half_unit: f64,
 }
 
