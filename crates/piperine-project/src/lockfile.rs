@@ -16,7 +16,9 @@ pub const LOCKFILE: &str = "Piperine.lock";
 /// One `[[package]]` entry.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct LockedPackage {
+    /// The resolved package name.
     pub name: String,
+    /// The resolved package version.
     pub version: Version,
     /// `git+<url>`, then `?branch=<b>`, `?tag=<t>` or `?rev=<r>` when one was given.
     pub source: String,
@@ -27,6 +29,7 @@ pub struct LockedPackage {
 /// A lockfile as read, or as the resolver will write it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Lockfile {
+    /// The pinned git packages.
     pub packages: Vec<LockedPackage>,
 }
 
@@ -48,6 +51,7 @@ impl Lockfile {
         Lockfile::parse_at(Path::new(LOCKFILE), text)
     }
 
+    /// Parses and validates lockfile text, naming `file` in any diagnostic.
     fn parse_at(file: &Path, text: &str) -> Result<Lockfile, PackageError> {
         let fail = |span: Range<usize>, message: String, label: &str| Lockfile::error(file, text.to_string(), Lockfile::widen(text, span), message, label);
         let table = DeTable::parse(text).map_err(|e| fail(e.span().unwrap_or(0..0), format!("the lockfile is not valid TOML: {}", e.message()), "not valid TOML"))?;

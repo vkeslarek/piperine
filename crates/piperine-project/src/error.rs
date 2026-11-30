@@ -8,8 +8,11 @@ use piperine_language::msl::Diagnostic;
 /// (empty when the file could not be read) and the diagnostic itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PackageError {
+    /// The file to which the diagnostic refers.
     pub file: PathBuf,
+    /// The file text indexed by the diagnostic span, or empty if unreadable.
     pub text: String,
+    /// The coded diagnostic and its location in the text.
     pub diagnostic: Diagnostic,
 }
 

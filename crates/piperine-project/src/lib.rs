@@ -1,5 +1,7 @@
 //! Packages: the manifest, the dependencies it names and the lockfile that pins them.
 
+#![deny(missing_docs)]
+
 use std::path::{Path, PathBuf};
 
 use piperine_language::pom::Design;

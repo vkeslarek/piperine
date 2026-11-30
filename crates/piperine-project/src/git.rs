@@ -8,9 +8,29 @@ use crate::manifest::GitRef;
 /// Why a repository could not be fetched or checked out; each carries git's own message.
 #[derive(Debug)]
 pub enum GitError {
-    CloneFailed { url: String, message: String },
-    FetchFailed { path: PathBuf, message: String },
-    CheckoutFailed { path: PathBuf, target: String, message: String },
+    /// A repository could not be cloned.
+    CloneFailed {
+        /// The requested repository URL.
+        url: String,
+        /// Git's error message.
+        message: String,
+    },
+    /// An existing repository could not be opened or fetched.
+    FetchFailed {
+        /// The local repository path.
+        path: PathBuf,
+        /// Git's error message.
+        message: String,
+    },
+    /// A reference could not be checked out.
+    CheckoutFailed {
+        /// The local checkout path.
+        path: PathBuf,
+        /// The requested reference or commit.
+        target: String,
+        /// The underlying error message.
+        message: String,
+    },
 }
 
 impl fmt::Display for GitError {
