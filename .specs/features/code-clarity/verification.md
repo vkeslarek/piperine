@@ -4231,3 +4231,39 @@ The fields are on `ValueScope` (`value/state.rs:35`: `pending`, `let_sources`, `
 - Give the 14 rows of the TSV a true verdict.
 - Mark in the TSV which rows were read and which were checked by crate only, rather than one "ok" template for both.
 - Add the mechanical `Type::member` existence check used here to the script that produced the TSV.
+
+## Phase 21 — re-verification 4 (fix round 4, 508825c41 + 8c60bdeba)
+
+**Verdict**: PASS. P21-R3-1 is closed. The new guard catches stale member paths in comments and doc links, through derives and aliases. The 85 corrections name the true owner. `sweep_pairs.tsv` now says how each row was checked. Two Low notes, not blocking.
+**Head**: 8c60bdeba. Gates rerun as before (target-a, guard sources touched first, one cargo command at a time).
+
+| Gate | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` + the four `--no-run` lines | 0 warnings, 0 errors |
+| `cargo test -p piperine-repository-guards` | 144 passed |
+| `-p piperine-language -p piperine-language-fixtures` (doctests included) | 1 491 passed |
+| `-p piperine-abi` (doctests included) | 59 passed |
+| `-p piperine-ir -p piperine-interpreter -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-transpile -p piperine-device-fixtures` | 1 016 passed |
+| `-p piperine-api -p piperine-plan -p piperine-cli -p piperine-project` | 575 passed |
+| `-p piperine-parity` | 658 passed |
+| `-p piperine --test book --test integrated --test scenarios` | 426 passed |
+
+| Check | Evidence | Holds |
+| --- | --- | --- |
+| Only comments changed outside the guards crate | `-U0` diff of 508825c41 and 8c60bdeba without `crates/piperine-repository-guards` and `.specs`: no changed line that is not a comment. The guard crate already depended on `syn` (its `Cargo.toml` did not change) | yes |
+| Planted stale member paths (each in `piperine-plan/src/plan.rs`, reverted) | `// \`ValueScope::nonexistent\`` (line comment) fails. `//! [\`CircuitNet::bogus\`]` (doc link) fails. Derive: `Schedules::default()` (`#[derive(Default)]`) passes, `Schedules::defaults()` fails. Alias: `ShapeRef::bogus` (`type ShapeRef = Arc<ShapeBuffer>`) fails | yes |
+| `EXTERNAL_NAMES` | One entry, `Option`, needed because a workspace impl on `Option` makes it a judged name. Narrow | yes |
+| `MSL_EXAMPLE_PATHS` | Five exact `(type, member)` pairs, each with a reason, not whole types. `Phase`, `Owner`, `Pair` and `Point` are also Rust types, but only the listed member is exempt. Narrow | yes |
+| Stated limits | Same-named types judged by the union of their members, a correct member in the wrong prose, members from macros/blanket impls/other derives, lowercase `module::item` paths and `{a, b}` groups. Written in the T140 "Fix round 4" departure | yes |
+| The 85 corrections name the true owner (sampled) | `ValueScope`/`AnalogScope`/`DigitalScope` members exist where named (`value/state.rs:35`, `analog/state.rs:30,67`, `digital/state.rs:43`). `AnalogScope::values` in `symbolic.rs:5` is the expansion environment the line means (`analog/state.rs:67`, `BTreeMap<DeclarationId, LoweredExpr>`). `ConstEval::value` (`evaluator.rs:267`). `Expression::Param` (`ir/model/value.rs:22`). `Expression::OptionPart` with `LevelPart` (`:130`). `GminStepping::converge` (`analog-solver/src/convergence.rs:499`). `SideOutcome::passing` (`protocol/sides.rs:82`). `NanSource::eval` (`device-fixtures/src/solver_devices/failure_rules.rs`). `PlanMode::*`, `PlanSource::*`, `PlanPins::*`, `Text::identifier`, `TableCell::*`, `StructureLowering::*` all resolve under the guard | yes |
+| `sweep_pairs.tsv` (134 rows, 7 columns, `line` + `checked`) | 95 `read`, 39 `mechanical`, none crate-only. The 14 `Scope` rows carry true verdicts: 11 "wrong in the sweep … round 4 names the owner", `symbolic.rs` explained, 2 `ok` for `ElaboratorScope` itself. A sample of 12 `read` rows matches the lines (`msl/ast.rs:25` `SyntaxReaction`, `pom.rs:13` `ReflectedInstance`, `introspect.rs:41` `IntrospectValue`, `control.rs:6` `ControlDepth`, `plan.rs:361` `ValueAnalysisKind`, …) | yes |
+
+### Notes (Low, not blocking)
+
+1. **The guard is over-strict on some items it does not know.** Plants that it reports, although the member exists:
+   - `Schedules::fmt`, from `#[derive(Debug)]`;
+   - `NetName::len` (`type NetName = String`);
+   - `Result::map_err` (`analog-solver`'s `type Result<T> = std::result::Result<..>`).
+
+   The first falls under "a derive other than the three". Aliases to external types are not in the written limits. None appears today, and a false finding fails loudly, so nothing stale gets through. If it bites later, treat an alias whose target the workspace does not declare as not judged, and add `Debug`→`fmt` (and `Hash`, `PartialOrd`/`Ord`) to `DERIVED_MEMBERS`.
+2. `EXTERNAL_NAMES`'s doc says "type names the workspace declares". `Option` becomes judged only through an `impl` on it, so the sentence could say so.
