@@ -22,6 +22,7 @@ impl Bindings {
         Bindings::default()
     }
 
+    /// Binds a param to a constant for subsequent evaluation, replacing its previous value.
     pub fn bind(&mut self, param: DeclarationId, value: TypeConstant) {
         self.values.insert(param, value);
     }
@@ -51,6 +52,7 @@ impl Bindings {
         self.values.is_empty()
     }
 
+    /// The constant bound to a param, or `None` when it is unbound.
     pub fn get(&self, param: DeclarationId) -> Option<TypeConstant> {
         self.values.get(&param).copied()
     }

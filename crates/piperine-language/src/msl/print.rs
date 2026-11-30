@@ -94,6 +94,7 @@ struct SyntaxChild<'k> {
 }
 
 impl<'k> SyntaxChild<'k> {
+    /// Associates a child's source range with its deferred layout.
     fn new(extent: Span, lay: impl Fn() -> String + 'k) -> SyntaxChild<'k> {
         SyntaxChild { extent, lay: Box::new(lay) }
     }
@@ -105,6 +106,7 @@ pub struct SyntaxPrinter<'h> {
 }
 
 impl<'h> SyntaxPrinter<'h> {
+    /// Creates a printer using the supplied hooks for child layout.
     pub(crate) fn new(hooks: &'h dyn Hooks) -> SyntaxPrinter<'h> {
         SyntaxPrinter { hooks }
     }
@@ -313,10 +315,12 @@ impl<'h> SyntaxPrinter<'h> {
         (lines, added)
     }
 
+    /// Returns the identifier's authored spelling, including a raw prefix.
     fn identifier(&self, i: &Identifier) -> String {
         i.spelled()
     }
 
+    /// Returns documentation comments and attributes on separate lines.
     fn meta(&self, m: &SyntaxMetadata) -> String {
         let mut out = String::new();
         for d in &m.docs {
@@ -328,6 +332,7 @@ impl<'h> SyntaxPrinter<'h> {
         out
     }
 
+    /// Returns an attribute with its path and authored input form.
     fn attribute(&self, a: &SyntaxAttribute) -> String {
         let input = match &a.input {
             AttributeInput::None => String::new(),
@@ -349,6 +354,7 @@ impl<'h> SyntaxPrinter<'h> {
 
     // ---- paths, generics, types ---------------------------------------------------------------
 
+    /// Returns a path with its segments and generic arguments joined by `::`.
     fn path(&self, p: &SyntaxPath) -> String {
         p.segments
             .iter()

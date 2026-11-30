@@ -37,6 +37,7 @@ pub struct AttributeNode {
     pub span: Span,
 }
 
+/// An attribute's authored input, with expression and path references into the design.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum AttributeInputNode {
     None,
@@ -46,6 +47,7 @@ pub enum AttributeInputNode {
     List(Vec<AttributeArgumentNode>),
 }
 
+/// A path, literal or named literal in an attribute argument list.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum AttributeArgumentNode {
     Path(PathId),

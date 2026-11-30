@@ -78,14 +78,17 @@ impl PomIndex {
         }
     }
 
+    /// Returns the indexed references to a declaration, or an empty slice if none are indexed.
     pub fn references(&self, decl: DeclarationId) -> &[ReferenceId] {
         self.references.get(decl.index()).map_or(&[], Vec::as_slice)
     }
 
+    /// Returns the indexed definitions and commits writing a declaration.
     pub fn writers(&self, decl: DeclarationId) -> &[WriterId] {
         self.writers.get(decl.index()).map_or(&[], Vec::as_slice)
     }
 
+    /// Returns the indexed instance expressions targeting a module declaration.
     pub fn instantiated_by(&self, decl: DeclarationId) -> &[BodyExpressionId] {
         self.instantiated_by.get(decl.index()).map_or(&[], Vec::as_slice)
     }

@@ -12,6 +12,7 @@ pub(in crate::elaboration) struct Locator<'d> {
 }
 
 impl<'d> Locator<'d> {
+    /// A locator that resolves spans against the source files of `design`.
     pub(in crate::elaboration) fn new(design: &'d Design) -> Self {
         Locator { design }
     }

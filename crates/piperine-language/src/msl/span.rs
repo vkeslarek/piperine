@@ -12,6 +12,7 @@ pub struct Span {
 }
 
 impl Span {
+    /// Creates a half-open source byte range from its endpoints.
     pub fn new(start: usize, end: usize) -> Self {
         Span { start, end }
     }
@@ -21,14 +22,17 @@ impl Span {
         Span { start: self.start.min(other.start), end: self.end.max(other.end) }
     }
 
+    /// Returns the length of the source range in bytes.
     pub fn len(&self) -> usize {
         self.end - self.start
     }
 
+    /// Reports whether the source range contains no bytes.
     pub fn is_empty(&self) -> bool {
         self.start == self.end
     }
 
+    /// Returns the half-open byte range for indexing source text.
     pub fn range(&self) -> Range<usize> {
         self.start..self.end
     }

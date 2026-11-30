@@ -255,6 +255,8 @@ impl StructureLowering<'_, '_, '_> {
         Some((given, keys))
     }
 
+    /// Lowers a module placement to a child and its plan, recording carrier bindings and windows.
+    /// Returns `None` when the placement or its bindings cannot be lowered.
     fn lower_child(&mut self, scope: &ElaboratorScope, call: BodyExpressionId, module: DeclarationId, ordinal: u32, index: u32) -> Option<(Child, ChildPlan)> {
         let node = self.state.design.expression_node(call).clone();
         let file = self.state.design.declaration_data(node.owner).file;

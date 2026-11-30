@@ -56,6 +56,7 @@ pub struct CrateGraph {
 }
 
 impl CrateGraph {
+    /// Creates an empty graph before the root crate is added.
     pub fn new() -> CrateGraph {
         CrateGraph::default()
     }
@@ -87,6 +88,7 @@ impl CrateGraph {
         Ok(())
     }
 
+    /// Returns the graph's crates in insertion order, starting with the root.
     pub fn crates(&self) -> &[CrateNode] {
         &self.crates
     }

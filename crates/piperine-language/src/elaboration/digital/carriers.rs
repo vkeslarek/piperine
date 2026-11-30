@@ -227,6 +227,8 @@ impl DigitalLowering<'_, '_, '_> {
         carried
     }
 
+    /// Lowers a port or signal in its frame to a carrier, including its initial value and shape.
+    /// Returns `None` when the declaration cannot be lowered.
     fn lower_carrier(&mut self, frame: usize, decl: DeclarationId) -> Option<Carrier> {
         let data = self.state.design.declaration_data(decl).clone();
         let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());

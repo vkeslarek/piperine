@@ -32,6 +32,7 @@ pub struct PathSegment {
     pub resolution: PomResolution,
 }
 
+/// Authored generic arguments with references to the design's type and expression arenas.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum GenericArgumentsNode {
     /// `<A, B>` or the turbofish `::<A, B>`.
@@ -40,6 +41,7 @@ pub enum GenericArgumentsNode {
     Parenthesized { inputs: Vec<BodyTypeId>, output: Option<BodyTypeId>, span: Span },
 }
 
+/// A type or constant expression supplied as a generic argument.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum GenericArgumentNode {
     Type(BodyTypeId),
@@ -49,6 +51,7 @@ pub enum GenericArgumentNode {
 
 // ---- types ---------------------------------------------------------------------------------
 
+/// An authored type in the design arena, with its source range and owner.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TypeNode {
     pub kind: BodyTypeKind,
@@ -56,6 +59,7 @@ pub struct TypeNode {
     pub owner: DeclarationId,
 }
 
+/// Authored type forms whose children refer to design arenas.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum BodyTypeKind {
     Path(PathId),
@@ -73,6 +77,7 @@ pub enum BodyTypeKind {
 
 // ---- patterns ------------------------------------------------------------------------------
 
+/// An authored pattern in the design arena, with its source range and owner.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PatternNode {
     pub kind: BodyPatternKind,
@@ -80,6 +85,7 @@ pub struct PatternNode {
     pub owner: DeclarationId,
 }
 
+/// Authored pattern forms and their binding or name-resolution links.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum BodyPatternKind {
     /// `_`
@@ -120,6 +126,7 @@ pub struct FieldPatternNode {
 
 // ---- expressions ---------------------------------------------------------------------------
 
+/// An authored expression in the design arena, with its source range and owner.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ExpressionNode {
     pub kind: BodyExpressionKind,
@@ -159,6 +166,7 @@ impl BodyFieldInitializer {
     }
 }
 
+/// A match arm with its metadata, pattern, optional guard and body.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BodyArm {
     pub meta: PomMetadata,
@@ -168,6 +176,7 @@ pub struct BodyArm {
     pub span: Span,
 }
 
+/// A closure parameter's pattern and optional authored type.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BodyClosureParam {
     pub pattern: PatternId,
@@ -182,7 +191,7 @@ pub struct BlockNode {
     pub span: Span,
 }
 
-/// One variant per `ast::BodyExpressionKind` variant.
+/// One variant per authored expression form, with children stored in design arenas.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum BodyExpressionKind {
     Literal(Literal),
@@ -224,6 +233,7 @@ pub enum BodyExpressionKind {
 
 // ---- statements ----------------------------------------------------------------------------
 
+/// An authored statement in the design arena, with its metadata and owner.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StatementNode {
     /// Outer doc comments and attributes before the statement.
@@ -233,6 +243,7 @@ pub struct StatementNode {
     pub owner: DeclarationId,
 }
 
+/// Authored statement forms with references to their children and declarations.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum BodyStatementKind {
     /// `let pat: ty = init else { diverge };`

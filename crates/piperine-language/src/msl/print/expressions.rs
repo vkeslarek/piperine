@@ -13,6 +13,7 @@ impl SyntaxPrinter<'_> {
         }
     }
 
+    /// Returns a pattern in source form, preserving shorthand fields.
     pub(super) fn pattern(&self, p: &SyntaxPattern) -> String {
         match &p.kind {
             SyntaxPatternKind::Wild => "_".to_string(),
@@ -70,6 +71,7 @@ impl SyntaxPrinter<'_> {
 
     // ---- expressions --------------------------------------------------------------------------
 
+    /// Returns the source spelling of a literal, including raw string delimiters.
     pub(super) fn literal(&self, l: &Literal) -> String {
         match &l.kind {
             LiteralKind::Integer(s) => s.clone(),
@@ -84,6 +86,7 @@ impl SyntaxPrinter<'_> {
         }
     }
 
+    /// Wraps call arguments as layout children with their source ranges.
     pub(super) fn arguments<'a>(&'a self, a: &'a [SyntaxArgument]) -> Vec<SyntaxChild<'a>> {
         a.iter()
             .map(|a| {
@@ -96,10 +99,12 @@ impl SyntaxPrinter<'_> {
             .collect()
     }
 
+    /// Wraps expressions as layout children with their source ranges.
     pub(super) fn expressions<'a>(&'a self, items: &'a [SyntaxExpression]) -> Vec<SyntaxChild<'a>> {
         items.iter().map(|e| SyntaxChild::new(e.span.0, move || self.expression(e))).collect()
     }
 
+    /// Returns a braced field initializer list, wrapping it when layout requires.
     pub(super) fn field_initializers(&self, f: &[SyntaxFieldInitializer]) -> String {
         if f.is_empty() {
             return "{}".to_string();
@@ -121,10 +126,12 @@ impl SyntaxPrinter<'_> {
         }
     }
 
+    /// Returns an expression's source form using a stack suitable for deep chains.
     pub(super) fn expression(&self, e: &SyntaxExpression) -> String {
         crate::stack::Stack::deep(|| self.expression_inner(e))
     }
 
+    /// Returns the layout for an expression and recursively prints its children.
     pub(super) fn expression_inner(&self, e: &SyntaxExpression) -> String {
         match &e.kind {
             SyntaxExpressionKind::Literal(l) => self.literal(l),
@@ -237,18 +244,22 @@ impl SyntaxPrinter<'_> {
 
     // ---- blocks and statements ----------------------------------------------------------------
 
+    /// Returns a braced statement block with hook additions at its closing delimiter.
     pub(super) fn block(&self, b: &SyntaxBlock) -> String {
         Self::braces(&self.lines(self.statements(&b.statements), "", Self::last_brace(b.span)))
     }
 
+    /// Wraps statements and their metadata as layout children.
     pub(super) fn statements<'a>(&'a self, stmts: &'a [SyntaxStatement]) -> Vec<SyntaxChild<'a>> {
         stmts.iter().map(|s| SyntaxChild::new(Self::extent(&s.meta, s.span), move || self.statement(s))).collect()
     }
 
+    /// Returns a statement with its metadata.
     pub(super) fn statement(&self, s: &SyntaxStatement) -> String {
         format!("{}{}", self.meta(&s.meta), self.statement_kind(&s.kind))
     }
 
+    /// Returns the source form and terminator of a statement kind.
     pub(super) fn statement_kind(&self, k: &SyntaxStatementKind) -> String {
         match k {
             SyntaxStatementKind::Let { pattern: p, value_type: t, initial_value: init, else_ } => {

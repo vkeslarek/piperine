@@ -40,6 +40,7 @@ pub struct Elaborator<'d> {
 }
 
 impl<'d> Elaborator<'d> {
+    /// An elaborator that reads `design` without changing its authored structure.
     pub fn new(design: &'d Design) -> Self {
         Elaborator { design }
     }

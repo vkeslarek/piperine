@@ -26,6 +26,7 @@ pub(crate) enum ParseCheckContext {
 }
 
 impl ParseCheckContext {
+    /// Returns the block description used in a misplaced-statement diagnostic.
     fn name(self) -> &'static str {
         match self {
             ParseCheckContext::Module => "a module body",
@@ -82,6 +83,7 @@ impl ParseCheck {
         out
     }
 
+    /// Checks items in one scope and appends diagnostics for overloaded functions.
     fn items(list: &[Item], out: &mut Vec<Diagnostic>) {
         let mut seen = std::collections::HashSet::new();
         for item in list {
@@ -128,6 +130,7 @@ impl ParseCheck {
         }
     }
 
+    /// Checks the nested bodies and expressions of an item, appending diagnostics.
     fn item_kind(kind: &ItemKind, out: &mut Vec<Diagnostic>) {
         match kind {
             ItemKind::Fn(f) => ParseCheck::fn_declaration(f, out),
@@ -148,6 +151,7 @@ impl ParseCheck {
         }
     }
 
+    /// Checks a module's constraints, defaults, result and body for misplaced forms.
     fn module(m: &SyntaxModuleDeclaration, out: &mut Vec<Diagnostic>) {
         let mut e = |x: &SyntaxExpression| ParseCheck::expression(x, ParseCheckContext::Other, out);
         m.where_.iter().for_each(&mut e);
@@ -156,6 +160,7 @@ impl ParseCheck {
         ParseCheck::module_items(&m.body, out);
     }
 
+    /// Checks module item expressions and recursively checks generated items.
     fn module_items(list: &[ModuleItem], out: &mut Vec<Diagnostic>) {
         for item in list {
             let mut e = |x: &SyntaxExpression| ParseCheck::expression(x, ParseCheckContext::Other, out);
@@ -207,6 +212,7 @@ impl ParseCheck {
         (exprs, lists)
     }
 
+    /// Checks reactions and generated items in a digital behavior block.
     fn digital(list: &[DigitalItem], out: &mut Vec<Diagnostic>) {
         for item in list {
             match &item.kind {
@@ -224,6 +230,7 @@ impl ParseCheck {
         }
     }
 
+    /// Checks function bodies and duplicate function names in an implementation or trait.
     fn impl_items(list: &[ImplItem], out: &mut Vec<Diagnostic>) {
         let mut seen = std::collections::HashSet::new();
         for item in list {
@@ -234,6 +241,7 @@ impl ParseCheck {
         }
     }
 
+    /// Checks an authored function body in function context, if one exists.
     fn fn_declaration(f: &FnDeclaration, out: &mut Vec<Diagnostic>) {
         if let Some(body) = &f.body {
             ParseCheck::block(body, ParseCheckContext::Fn, out);
@@ -257,12 +265,14 @@ impl ParseCheck {
         }
     }
 
+    /// Checks each statement in a block against its enclosing context.
     fn block(b: &SyntaxBlock, ctx: ParseCheckContext, out: &mut Vec<Diagnostic>) {
         for s in &b.statements {
             ParseCheck::statement(s, ctx, out);
         }
     }
 
+    /// Appends diagnostics for misplaced statement forms and checks their children.
     fn statement(s: &SyntaxStatement, ctx: ParseCheckContext, out: &mut Vec<Diagnostic>) {
         let span = s.span.0;
         match &s.kind {
@@ -349,6 +359,7 @@ impl ParseCheck {
         crate::stack::Stack::deep(|| ParseCheck::expression_inner(e, ctx, out))
     }
 
+    /// Walks an expression's children, checking argument order and nested contexts.
     fn expression_inner(e: &SyntaxExpression, ctx: ParseCheckContext, out: &mut Vec<Diagnostic>) {
         let mut sub = |x: &SyntaxExpression| ParseCheck::expression(x, ctx, out);
         match &e.kind {

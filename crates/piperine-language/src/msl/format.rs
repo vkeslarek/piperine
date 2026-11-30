@@ -80,6 +80,7 @@ impl Formatter {
         Ok(formatted)
     }
 
+    /// Reports a formatter invariant failure without blaming the source.
     fn internal(at: Span, what: &str) -> Diagnostic {
         Diagnostic::new("P0004", format!("internal error: {what}"), at, "this is a bug in the formatter, not in the source")
             .with_help("the file is left as it is; report the source that gives this error")
@@ -103,6 +104,7 @@ struct Placement<'a> {
 }
 
 impl<'a> Placement<'a> {
+    /// Builds comment-anchor lookup tables and records source ranges that layout must preserve.
     fn new(src: &'a str, comments: &'a [Comment], attached: &'a Attached) -> Placement<'a> {
         let mut mask = src.as_bytes().to_vec();
         for c in comments {

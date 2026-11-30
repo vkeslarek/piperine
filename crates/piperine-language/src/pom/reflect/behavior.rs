@@ -17,6 +17,7 @@ pub struct Behavior<'d> {
 
 
 impl<'d> Behavior<'d> {
+    /// Returns the behavior data underlying this handle.
     fn data(self) -> &'d BehaviorData {
         match self.declaration.kind() {
             DeclarationKind::Behavior(b) => b,
@@ -24,6 +25,7 @@ impl<'d> Behavior<'d> {
         }
     }
 
+    /// Returns whether this is an analog or digital behavior block.
     pub fn kind(self) -> BehaviorKind {
         self.data().kind
     }
@@ -82,6 +84,7 @@ pub struct ReflectedReaction<'d> {
 
 
 impl<'d> ReflectedReaction<'d> {
+    /// Returns the reaction data underlying this handle.
     fn data(self) -> &'d ReactionData {
         match self.declaration.kind() {
             DeclarationKind::Reaction(r) => r,
@@ -89,6 +92,7 @@ impl<'d> ReflectedReaction<'d> {
         }
     }
 
+    /// Returns the authored event expression that triggers the reaction.
     pub fn event(self) -> ReflectedExpression<'d> {
         self.declaration.design().expression(self.data().event)
     }
@@ -152,10 +156,12 @@ impl std::fmt::Debug for ReflectedReaction<'_> {
 }
 
 impl<'d> Declaration<'d> {
+    /// Returns a behavior handle if this declaration is a behavior block.
     pub fn as_behavior(self) -> Option<Behavior<'d>> {
         matches!(self.kind(), DeclarationKind::Behavior(_)).then_some(Behavior { declaration: self })
     }
 
+    /// Returns a reaction handle if this declaration is a reaction.
     pub fn as_reaction(self) -> Option<ReflectedReaction<'d>> {
         matches!(self.kind(), DeclarationKind::Reaction(_)).then_some(ReflectedReaction { declaration: self })
     }

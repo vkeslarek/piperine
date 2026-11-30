@@ -103,6 +103,7 @@ pub struct SyntaxAttribute {
     pub span: Location,
 }
 
+/// The input written after an attribute's path, if any.
 #[derive(Debug, Clone, PartialEq)]
 pub enum AttributeInput {
     None,
@@ -112,6 +113,7 @@ pub enum AttributeInput {
     List(Vec<AttributeArgument>),
 }
 
+/// A path, literal or named literal in an attribute argument list.
 #[derive(Debug, Clone, PartialEq)]
 pub enum AttributeArgument {
     Path(SyntaxPath),
@@ -121,6 +123,7 @@ pub enum AttributeArgument {
 
 // ---- paths, generics, types -------------------------------------------------------------------
 
+/// An authored sequence of path segments and its source range.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SyntaxPath {
     pub segments: Vec<SyntaxPathSegment>,
@@ -135,6 +138,7 @@ pub struct SyntaxPathSegment {
     pub arguments: Option<GenericArguments>,
 }
 
+/// Generic arguments written in angle brackets or function-bound syntax.
 #[derive(Debug, Clone, PartialEq)]
 pub enum GenericArguments {
     Angle { arguments: Vec<GenericArgument>, after_double_colon: bool, span: Location },
@@ -142,6 +146,7 @@ pub enum GenericArguments {
     Parenthesized { inputs: Vec<SyntaxType>, output: Option<Box<SyntaxType>>, span: Location },
 }
 
+/// A type or constant expression supplied as a generic argument.
 #[derive(Debug, Clone, PartialEq)]
 pub enum GenericArgument {
     Type(SyntaxType),
@@ -156,6 +161,7 @@ pub struct Generics {
     pub span: Location,
 }
 
+/// An authored generic parameter with its name and source range.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SyntaxGenericParam {
     pub name: Identifier,
@@ -163,6 +169,7 @@ pub struct SyntaxGenericParam {
     pub span: Location,
 }
 
+/// The bounds and default of a type parameter, or the type and default of a constant parameter.
 #[derive(Debug, Clone, PartialEq)]
 pub enum GenericParamKind {
     /// A type or nature parameter: bounds and default.
@@ -171,12 +178,14 @@ pub enum GenericParamKind {
     Const { value_type: SyntaxType, default: Option<SyntaxExpression> },
 }
 
+/// An authored type and its source range.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SyntaxType {
     pub kind: SyntaxTypeKind,
     pub span: Location,
 }
 
+/// The supported forms of an authored type.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SyntaxTypeKind {
     Path(SyntaxPath),
@@ -194,12 +203,14 @@ pub enum SyntaxTypeKind {
 
 // ---- patterns ---------------------------------------------------------------------------------
 
+/// An authored pattern and its source range.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SyntaxPattern {
     pub kind: SyntaxPatternKind,
     pub span: Location,
 }
 
+/// The forms used to match or bind values in source.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SyntaxPatternKind {
     /// `_`
@@ -225,6 +236,7 @@ pub enum SyntaxPatternKind {
     Array(Vec<SyntaxPattern>),
 }
 
+/// A named field and optional explicit pattern in a struct pattern.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FieldPattern {
     pub name: Identifier,
@@ -235,6 +247,7 @@ pub struct FieldPattern {
 
 // ---- expressions ------------------------------------------------------------------------------
 
+/// An authored expression and its source range.
 #[derive(Debug, PartialEq)]
 pub struct SyntaxExpression {
     pub kind: SyntaxExpressionKind,
@@ -250,6 +263,7 @@ impl Clone for SyntaxExpression {
     }
 }
 
+/// A literal value as written in source, with its range.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Literal {
     pub kind: LiteralKind,
@@ -295,6 +309,7 @@ impl Literal {
     }
 }
 
+/// The value and authored text retained for each kind of literal.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(from = "LiteralKindRepr", into = "LiteralKindRepr")]
 pub enum LiteralKind {
@@ -341,12 +356,14 @@ impl From<LiteralKind> for LiteralKindRepr {
     }
 }
 
+/// A prefix arithmetic or logical operator.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SyntaxUnaryOperator {
     Neg,
     Not,
 }
 
+/// An arithmetic, bitwise, logical or comparison operator between expressions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BinaryOperator {
     Add, Sub, Mul, Div, Rem, BitXor, BitAnd, BitOr, Shl, Shr,
@@ -374,6 +391,7 @@ pub struct SyntaxFieldInitializer {
     pub span: Location,
 }
 
+/// One match arm, including its pattern, optional guard and body.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SyntaxArm {
     pub meta: SyntaxMetadata,
@@ -383,6 +401,7 @@ pub struct SyntaxArm {
     pub span: Location,
 }
 
+/// A closure parameter's pattern and optional type annotation.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SyntaxClosureParam {
     pub pattern: SyntaxPattern,
@@ -390,6 +409,7 @@ pub struct SyntaxClosureParam {
     pub span: Location,
 }
 
+/// The authored forms of expressions, including control flow and calls.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SyntaxExpressionKind {
     Literal(Literal),
@@ -435,12 +455,14 @@ pub enum SyntaxExpressionKind {
 
 // ---- statements -------------------------------------------------------------------------------
 
+/// An authored block of statements and its source range.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SyntaxBlock {
     pub statements: Vec<SyntaxStatement>,
     pub span: Location,
 }
 
+/// A statement with its metadata and source range.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SyntaxStatement {
     /// Outer doc comments and attributes before the statement (an item
@@ -450,6 +472,7 @@ pub struct SyntaxStatement {
     pub span: Location,
 }
 
+/// The statement forms accepted by the parser before context checks.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SyntaxStatementKind {
     /// `let pat: ty = init else { diverge };` (`else_` only with an `init`).
@@ -474,6 +497,7 @@ pub enum SyntaxStatementKind {
 
 // ---- items ------------------------------------------------------------------------------------
 
+/// An authored item with its metadata, visibility and source range.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Item {
     pub meta: SyntaxMetadata,
@@ -482,6 +506,7 @@ pub struct Item {
     pub span: Location,
 }
 
+/// The declarations and behavior blocks accepted as source items.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ItemKind {
     Fn(FnDeclaration),
@@ -499,6 +524,7 @@ pub enum ItemKind {
     Error,
 }
 
+/// A function signature and its optional authored body.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FnDeclaration {
     pub is_const: bool,
@@ -514,6 +540,7 @@ pub struct FnDeclaration {
     pub body: Option<SyntaxBlock>,
 }
 
+/// The authored forms of a function parameter.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SyntaxFnParam {
     /// `self`
@@ -525,6 +552,7 @@ pub enum SyntaxFnParam {
     Error(Location),
 }
 
+/// The direction written on a port or bundle field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Direction {
     In,
@@ -553,6 +581,7 @@ pub struct SyntaxField {
     pub span: Location,
 }
 
+/// An authored struct declaration, including its field form.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StructDeclaration {
     /// `extern "intrinsic" struct`: the ABI string of a struct whose layout the core provides (§3 rule 10).
@@ -562,6 +591,7 @@ pub struct StructDeclaration {
     pub fields: Fields,
 }
 
+/// An authored enumeration and its variants.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EnumDeclaration {
     pub name: Identifier,
@@ -569,6 +599,7 @@ pub struct EnumDeclaration {
     pub variants: Vec<SyntaxVariant>,
 }
 
+/// An enumeration variant with its fields and optional discriminant.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SyntaxVariant {
     pub meta: SyntaxMetadata,
@@ -578,6 +609,7 @@ pub struct SyntaxVariant {
     pub span: Location,
 }
 
+/// An inherent or trait implementation and its authored items.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ImplBlock {
     pub generics: Option<Generics>,
@@ -587,6 +619,7 @@ pub struct ImplBlock {
     pub items: Vec<ImplItem>,
 }
 
+/// An implementation or trait item with its metadata and source range.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ImplItem {
     pub meta: SyntaxMetadata,
@@ -595,12 +628,14 @@ pub struct ImplItem {
     pub span: Location,
 }
 
+/// A function or constant declared inside an implementation or trait.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ImplItemKind {
     Fn(FnDeclaration),
     Const(ConstItem),
 }
 
+/// An authored trait, its supertraits and its items.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TraitDeclaration {
     pub name: Identifier,
@@ -617,6 +652,7 @@ pub struct ConstItem {
     pub value: Option<SyntaxExpression>,
 }
 
+/// An import path and its authored continuation.
 #[derive(Debug, Clone, PartialEq)]
 pub struct UseTree {
     pub path: Vec<Identifier>,
@@ -624,6 +660,7 @@ pub struct UseTree {
     pub span: Location,
 }
 
+/// A simple, glob or grouped continuation of an import path.
 #[derive(Debug, Clone, PartialEq)]
 pub enum UseKind {
     Simple { alias: Option<Identifier> },
@@ -631,6 +668,7 @@ pub enum UseKind {
     Group(Vec<UseTree>),
 }
 
+/// An inline or externally sourced namespace declaration.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModItem {
     pub name: Identifier,
@@ -640,6 +678,7 @@ pub struct ModItem {
 
 // ---- natures, modules, behavior ---------------------------------------------------------------
 
+/// An authored nature declaration and its fields.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NatureDeclaration {
     pub name: Identifier,
@@ -647,6 +686,7 @@ pub struct NatureDeclaration {
     pub fields: Vec<NatureField>,
 }
 
+/// A nature field with its metadata and source range.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NatureField {
     pub meta: SyntaxMetadata,
@@ -654,12 +694,14 @@ pub struct NatureField {
     pub span: Location,
 }
 
+/// The potential or flow role of a nature quantity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SyntaxQuantity {
     Potential,
     Flow,
 }
 
+/// A quantity declaration or value type within a nature.
 #[derive(Debug, Clone, PartialEq)]
 pub enum NatureFieldKind {
     /// `potential: Voltage { access: v, units: "V" }`
@@ -668,6 +710,7 @@ pub enum NatureFieldKind {
     Value(SyntaxType),
 }
 
+/// An authored hardware module signature, body and optional result.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SyntaxModuleDeclaration {
     /// `extern "osdi" module`: the ABI string.
@@ -683,6 +726,7 @@ pub struct SyntaxModuleDeclaration {
     pub result: Option<SyntaxExpression>,
 }
 
+/// A module port with its type, optional direction and default.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SyntaxPort {
     pub meta: SyntaxMetadata,
@@ -693,6 +737,7 @@ pub struct SyntaxPort {
     pub span: Location,
 }
 
+/// A module body item with its metadata, visibility and source range.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModuleItem {
     pub meta: SyntaxMetadata,
@@ -701,6 +746,7 @@ pub struct ModuleItem {
     pub span: Location,
 }
 
+/// The declarations, definitions and generation forms in a module body.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ModuleItemKind {
     /// `name: ty = default where cond;`
@@ -722,24 +768,28 @@ pub struct SyntaxGeneration<X> {
     pub span: Location,
 }
 
+/// An authored conditional or iterative generation over items of type `X`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum GenerationKind<X> {
     For { pattern: SyntaxPattern, iter: SyntaxExpression, body: Vec<X> },
     If { condition: SyntaxExpression, then: Vec<X>, else_: Option<Box<GenerationElse<X>>> },
 }
 
+/// The block or nested conditional following a generation's `else`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum GenerationElse<X> {
     Block(Vec<X>),
     If(SyntaxGeneration<X>),
 }
 
+/// The analog or digital domain of a behavior block.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BehaviorKind {
     Analog,
     Digital,
 }
 
+/// An authored behavior block and the module it targets.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BehaviorBlock {
     pub kind: BehaviorKind,
@@ -750,12 +800,14 @@ pub struct BehaviorBlock {
     pub body: BehaviorBody,
 }
 
+/// The statements of an analog block or items of a digital block.
 #[derive(Debug, Clone, PartialEq)]
 pub enum BehaviorBody {
     Analog(Vec<SyntaxStatement>),
     Digital(Vec<DigitalItem>),
 }
 
+/// A digital behavior item with its metadata and source range.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DigitalItem {
     pub meta: SyntaxMetadata,
@@ -763,6 +815,7 @@ pub struct DigitalItem {
     pub span: Location,
 }
 
+/// A reaction or generation in a digital behavior block.
 #[derive(Debug, Clone, PartialEq)]
 pub enum DigitalItemKind {
     Reaction(SyntaxReaction),

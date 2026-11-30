@@ -236,6 +236,7 @@ impl Design {
         })
     }
 
+    /// Starts a builder for the source files and crates of a design.
     pub fn builder() -> DesignBuilder {
         DesignBuilder::default()
     }
@@ -269,6 +270,7 @@ impl Design {
         &self.diagnostics
     }
 
+    /// Returns the stored source file for an id belonging to this design.
     pub(crate) fn file_data(&self, id: FileId) -> &SourceFileData {
         &self.files[id.index()]
     }
@@ -278,41 +280,49 @@ impl Design {
         self.files[id.0 as usize].root
     }
 
+    /// Adds a source file to the arena and returns its id.
     pub(crate) fn push_file(&mut self, data: SourceFileData) -> FileId {
         self.files.push(data);
         FileId(self.files.len() as u32 - 1)
     }
 
+    /// Records a diagnostic together with the file containing its spans.
     pub(crate) fn push_diagnostic(&mut self, file: FileId, diagnostic: Diagnostic) {
         self.diagnostics.push(DesignDiagnostic { file, diagnostic });
     }
 
+    /// Adds a declaration to the arena and returns its id.
     pub(crate) fn push_declaration(&mut self, data: DeclarationData) -> DeclarationId {
         let id = DeclarationId(self.declarations.len() as u32);
         self.declarations.push(data);
         id
     }
 
+    /// Adds an expression to the arena and returns its id.
     pub(crate) fn push_expression(&mut self, node: ExpressionNode) -> BodyExpressionId {
         self.expressions.push(node);
         BodyExpressionId(self.expressions.len() as u32 - 1)
     }
 
+    /// Adds a statement to the arena and returns its id.
     pub(crate) fn push_statement(&mut self, node: StatementNode) -> BodyStatementId {
         self.statements.push(node);
         BodyStatementId(self.statements.len() as u32 - 1)
     }
 
+    /// Adds a pattern to the arena and returns its id.
     pub(crate) fn push_pattern(&mut self, node: PatternNode) -> PatternId {
         self.patterns.push(node);
         PatternId(self.patterns.len() as u32 - 1)
     }
 
+    /// Adds a type to the arena and returns its id.
     pub(crate) fn push_type(&mut self, node: TypeNode) -> BodyTypeId {
         self.types.push(node);
         BodyTypeId(self.types.len() as u32 - 1)
     }
 
+    /// Adds a path to the arena and returns its id.
     pub(crate) fn push_path(&mut self, node: PathNode) -> PathId {
         self.paths.push(node);
         PathId(self.paths.len() as u32 - 1)
@@ -323,38 +333,47 @@ impl Design {
         &self.expressions[id.index()]
     }
 
+    /// Returns the statement with an id from this design.
     pub fn statement_node(&self, id: BodyStatementId) -> &StatementNode {
         &self.statements[id.index()]
     }
 
+    /// Returns the pattern with an id from this design.
     pub fn pattern_node(&self, id: PatternId) -> &PatternNode {
         &self.patterns[id.index()]
     }
 
+    /// Returns the type with an id from this design.
     pub fn type_node(&self, id: BodyTypeId) -> &TypeNode {
         &self.types[id.index()]
     }
 
+    /// Returns the path with an id from this design.
     pub fn path_node(&self, id: PathId) -> &PathNode {
         &self.paths[id.index()]
     }
 
+    /// Returns the number of expressions in the design arena.
     pub fn expression_count(&self) -> usize {
         self.expressions.len()
     }
 
+    /// Returns the number of statements in the design arena.
     pub fn statement_count(&self) -> usize {
         self.statements.len()
     }
 
+    /// Returns the number of patterns in the design arena.
     pub fn pattern_count(&self) -> usize {
         self.patterns.len()
     }
 
+    /// Returns the number of types in the design arena.
     pub fn type_count(&self) -> usize {
         self.types.len()
     }
 
+    /// Returns the number of paths in the design arena.
     pub fn path_count(&self) -> usize {
         self.paths.len()
     }
@@ -462,7 +481,6 @@ impl Design {
         }
     }
 
-    /// Store what an identifier pattern names (it is a path, not a binder).
     /// Store the field a struct pattern's `index`th field names.
     pub(super) fn set_pattern_field(&mut self, pat: PatternId, index: usize, res_: super::resolution::PomResolution) {
         if let super::body::BodyPatternKind::Struct { fields, .. } = &mut self.patterns[pat.index()].kind {
@@ -472,12 +490,14 @@ impl Design {
         }
     }
 
+    /// Stores what an identifier pattern names when it is a path rather than a binder.
     pub(super) fn set_pattern_resolution(&mut self, pat: PatternId, res: super::resolution::PomResolution) {
         if let super::body::BodyPatternKind::Identifier { resolution: slot, .. } = &mut self.patterns[pat.index()].kind {
             *slot = res;
         }
     }
 
+    /// Returns a mutable declaration from this design during construction.
     pub(crate) fn declaration_mut(&mut self, id: DeclarationId) -> &mut DeclarationData {
         &mut self.declarations[id.index()]
     }
@@ -492,6 +512,7 @@ impl Design {
         self.declaration_data(function).children.iter().copied().find(|child| matches!(self.declaration_data(*child).kind, DeclarationKind::FnParam(FnParamData::Variadic { .. })))
     }
 
+    /// Returns the number of declarations in the design arena.
     pub fn declaration_count(&self) -> usize {
         self.declarations.len()
     }
@@ -501,6 +522,7 @@ impl Design {
         self.crates[self.root_crate.index()].root
     }
 
+    /// Returns the stored crate for an id belonging to this design.
     pub(crate) fn crate_data(&self, id: CrateId) -> &CrateData {
         &self.crates[id.index()]
     }
@@ -517,6 +539,7 @@ impl Design {
         out
     }
 
+    /// Appends a declaration and its children to the indented design dump.
     fn dump_declaration(&self, id: DeclarationId, depth: usize, out: &mut String) {
         let d = self.declaration_data(id);
         let name = d.name.as_ref().map_or("-", |n| n.text.as_str());
@@ -533,6 +556,7 @@ impl Design {
         }
     }
 
+    /// Returns the number of source files stored in the design.
     pub(crate) fn file_count(&self) -> usize {
         self.files.len()
     }
@@ -677,6 +701,7 @@ impl Design {
         id
     }
 
+    /// Parses and lowers a source file, records diagnostics and returns its id.
     fn add_file(&mut self, name: &str, path: PathBuf, bytes: &[u8], crate_id: CrateId, provider: &dyn SourceProvider) -> FileId {
         let id = FileId(self.files.len() as u32);
         let parsed = msl::parser::SourceParser::parse_bytes(bytes);

@@ -38,48 +38,56 @@ pub struct BodyTypeId(pub u32);
 pub struct PathId(pub u32);
 
 impl FileId {
+    /// Returns the source file's arena index.
     pub fn index(self) -> usize {
         self.0 as usize
     }
 }
 
 impl CrateId {
+    /// Returns the crate's index in its graph or design.
     pub fn index(self) -> usize {
         self.0 as usize
     }
 }
 
 impl DeclarationId {
+    /// Returns the declaration's arena index.
     pub fn index(self) -> usize {
         self.0 as usize
     }
 }
 
 impl BodyExpressionId {
+    /// Returns the expression's arena index.
     pub fn index(self) -> usize {
         self.0 as usize
     }
 }
 
 impl BodyStatementId {
+    /// Returns the statement's arena index.
     pub fn index(self) -> usize {
         self.0 as usize
     }
 }
 
 impl PatternId {
+    /// Returns the pattern's arena index.
     pub fn index(self) -> usize {
         self.0 as usize
     }
 }
 
 impl BodyTypeId {
+    /// Returns the type's arena index.
     pub fn index(self) -> usize {
         self.0 as usize
     }
 }
 
 impl PathId {
+    /// Returns the path's arena index.
     pub fn index(self) -> usize {
         self.0 as usize
     }

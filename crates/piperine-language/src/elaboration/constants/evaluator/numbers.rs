@@ -86,6 +86,7 @@ impl ConstEval<'_, '_> {
         }
     }
 
+    /// A constant-evaluation panic attributed to the expression that caused it.
     fn panic(expr: BodyExpressionId, what: &str) -> ConstFault {
         ConstFault::Panic { expression: expr, what: what.to_string() }
     }
@@ -367,6 +368,7 @@ impl ConstEval<'_, '_> {
         }
     }
 
+    /// Extracts a boolean constant, refusing other constant kinds at `expr`.
     pub(super) fn boolean(expr: BodyExpressionId, value: TypeConstant) -> Result<bool, ConstFault> {
         match value {
             TypeConstant::Bool(b) => Ok(b),

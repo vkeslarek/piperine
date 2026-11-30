@@ -5,17 +5,20 @@ use crate::msl::ast::*;
 use crate::msl::span::Span;
 
 impl SyntaxPrinter<'_> {
+    /// Returns a signal declaration with its optional initial value.
     pub(super) fn signal(&self, name: &Identifier, t: &SyntaxType, init: &Option<SyntaxExpression>) -> String {
         let init = init.as_ref().map_or(String::new(), |e| format!(" = {}", self.expression(e)));
         format!("signal {}: {}{init};", name.spelled(), self.value_type(t))
     }
 
+    /// Returns a reaction's event and body in source form.
     pub(super) fn reaction(&self, r: &SyntaxReaction) -> String {
         format!("on {} {}", self.expression(&r.event), self.block(&r.body))
     }
 
     // ---- items --------------------------------------------------------------------------------
 
+    /// Returns a module declaration, laying out its ports and body with hooks.
     pub(super) fn module(&self, m: &SyntaxModuleDeclaration, brace: Option<usize>) -> String {
         let mut s = String::new();
         if let Some(abi) = &m.abi {
@@ -48,6 +51,7 @@ impl SyntaxPrinter<'_> {
         s
     }
 
+    /// Returns a module body item with its metadata and visibility.
     pub(super) fn module_item(&self, i: &ModuleItem) -> String {
         let body = match &i.kind {
             ModuleItemKind::Param { name, value_type: t, default, where_ } => {
@@ -98,6 +102,7 @@ impl SyntaxPrinter<'_> {
         }
     }
 
+    /// Returns an analog or digital behavior block and its target.
     pub(super) fn behavior(&self, b: &BehaviorBlock, brace: Option<usize>) -> String {
         let (word, kids) = match &b.body {
             BehaviorBody::Analog(stmts) => ("analog", self.statements(stmts)),
@@ -115,6 +120,7 @@ impl SyntaxPrinter<'_> {
         format!("{word}{names} for {} {}", self.path(&b.target), Self::braces(&lines))
     }
 
+    /// Returns a digital reaction or generation with its metadata.
     pub(super) fn digital_item(&self, i: &DigitalItem) -> String {
         let body = match &i.kind {
             DigitalItemKind::Reaction(r) => self.reaction(r),

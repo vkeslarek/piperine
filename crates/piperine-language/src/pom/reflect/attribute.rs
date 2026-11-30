@@ -18,6 +18,7 @@ impl<'d> ReflectedAttribute<'d> {
         ReflectedAttribute { owner, node }
     }
 
+    /// Returns the stored attribute node behind this handle.
     pub fn node(self) -> &'d AttributeNode {
         self.node
     }
@@ -33,6 +34,7 @@ impl<'d> ReflectedAttribute<'d> {
         self.owner.design().path(self.node.path)
     }
 
+    /// Returns the attribute's byte range in its owner's file.
     pub fn span(self) -> Span {
         self.node.span
     }
@@ -42,6 +44,7 @@ impl<'d> ReflectedAttribute<'d> {
         self.owner.file().text().get(self.node.span.range()).unwrap_or("")
     }
 
+    /// Returns the authored input following the attribute path.
     pub fn input(self) -> &'d AttributeInputNode {
         &self.node.input
     }
