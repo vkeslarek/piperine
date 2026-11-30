@@ -161,7 +161,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// `call`'s result of `Option` type as the pair of its two halves, lowered where it is read: the callee's result expression in its
-    /// frame (the `Option` form of [`Elaboration::lower_result`]).
+    /// frame (the `Option` form of [`StructureLowering::lower_result`]).
     pub(in crate::elaboration) fn lower_result_pair(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId) -> Option<crate::elaboration::value::compound::Pair> {
         let frame = self.frame_of(scope, call)?;
         let module = self.state.structure.frames[frame].module;

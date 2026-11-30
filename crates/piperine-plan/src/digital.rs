@@ -55,7 +55,7 @@
 //!
 //! `settle` (unknown-semantics-events, §13 rule 17): a body with a `settle` event has one
 //! `GLOBAL` `SETTLE` pin (`settle`, after every other pin), and the event function `event:<k>` of
-//! each `settle` event reads its `CHANGED` byte (`Source::Settle`) and the guard's pins, as a
+//! each `settle` event reads its `CHANGED` byte (`PlanSource::Settle`) and the guard's pins, as a
 //! `changed` event reads its carrier's.
 //!
 //! Records (msl-digital A4; abi.md P7, C5): each stream of a body is one `PRIVATE` `DISCRETE`

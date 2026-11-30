@@ -1,6 +1,6 @@
 //! `DerivePlan`: the param values a design derives from other params (feature `host-ii`, X9).
 //! A placement `Child(..) { r: r_top }` gives its child a param that is an expression over the
-//! parent's params (`ChildValue::Expr`, kept beside the child by the IR); the instance table holds
+//! parent's params (`ChildValue::Expression`, kept beside the child by the IR); the instance table holds
 //! only the constant that expression folds to. A host `set` of a parent's param must recompute
 //! what derives from it, so the plan lists every such binding, a parent before its children (a
 //! chain derives top-down), with the parent's params each one reads.
@@ -35,7 +35,7 @@ pub struct DerivePlan {
 }
 
 impl DerivePlan {
-    /// The derived bindings of `ir`: one per `ChildValue::Expr` of each instance's placement, the
+    /// The derived bindings of `ir`: one per `ChildValue::Expression` of each instance's placement, the
     /// instances in the IR's order (a parent before its children), a placement's params in the
     /// order they were set.
     pub fn of(ir: &Ir) -> DerivePlan {

@@ -252,7 +252,7 @@ impl Expression {
     }
 }
 
-/// Which half of the `Option<bool>` of `x.level(k)` an `Expression::Level` reads.
+/// Which half of the `Option<bool>` of `x.level(k)` an `Expression::OptionPart` reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LevelPart {
     /// Whether the level is known: `true` for `Some`, `false` for `None`.

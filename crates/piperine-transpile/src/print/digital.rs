@@ -187,7 +187,7 @@ impl<'a> DigitalPrinter<'a> {
         TranspileError::Unsupported { form: form.to_string(), path: format!("body {}", self.body.name()), origin: self.body.origin().clone() }
     }
 
-    /// The function `k` of the plan, which runs `Mode::Drive`: the drive's value to the pin of
+    /// The function `k` of the plan, which runs `PlanMode::Drive`: the drive's value to the pin of
     /// its carrier (or, with an `after`, to the pin holding the undelayed value).
     pub fn drive(&self, k: usize) -> Result<String, TranspileError> {
         let Some(f) = self.plan.functions().get(k) else {
@@ -228,7 +228,7 @@ impl<'a> DigitalPrinter<'a> {
         Ok(text)
     }
 
-    /// The function `k` of the plan, which runs `Mode::Event` or `Mode::DelayedEvent`: the
+    /// The function `k` of the plan, which runs `PlanMode::Event` or `PlanMode::DelayedEvent`: the
     /// event pin's `CHANGED` byte, nonzero when the event's source fired and its guard holds.
     pub fn event(&self, k: usize) -> Result<String, TranspileError> {
         let Some(f) = self.plan.functions().get(k) else {

@@ -15,7 +15,7 @@ use crate::TranspileError;
 use crate::print::{DigitalPrinter, Text, ExpressionPrinter};
 
 impl<'a> DigitalPrinter<'a> {
-    /// Function `k` of the plan, which runs `Mode::Cross`: the watch's value and its partials.
+    /// Function `k` of the plan, which runs `PlanMode::Cross`: the watch's value and its partials.
     pub fn cross(&self, k: usize) -> Result<String, TranspileError> {
         let unsupported = |form: String| TranspileError::Unsupported {
             form,

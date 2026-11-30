@@ -59,7 +59,7 @@ impl<'p, 'a> DerivativePrinter<'p, 'a> {
     }
 
     /// `derivative<k>_abstol_block` and `derivative<k>_abstol`, for function `k` of the plan, which
-    /// runs `Mode::DerivativeAbstol`: the site's `abstol`, a block generic over `RuntimeReal` run over
+    /// runs `PlanMode::DerivativeAbstol`: the site's `abstol`, a block generic over `RuntimeReal` run over
     /// `f64`, written to the site's `abstol` pin.
     pub fn abstol(&self, k: usize) -> Result<String, TranspileError> {
         let printer = self.printer;

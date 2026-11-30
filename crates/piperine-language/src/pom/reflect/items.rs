@@ -109,7 +109,7 @@ impl<'d> ReflectedFunction<'d> {
     }
 
     /// The body block; none for a declaration ending in `;`. The raw block is
-    /// [`Block::node`].
+    /// [`ReflectedBlock::node`].
     pub fn body(self) -> Option<ReflectedBlock<'d>> {
         self.data().body.as_ref().map(|b| ReflectedBlock::new(self.declaration.design(), b))
     }

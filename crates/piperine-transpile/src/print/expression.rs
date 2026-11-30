@@ -7,7 +7,7 @@
 //! compares their values (`a.value() > b.value()`, a literal operand plain), as the
 //! interpreter's walk compares the values of its duals; `exp`, `ln`, `sqrt` and `abs` are
 //! `RuntimeReal`'s methods. An `if` and a block print over several lines, one statement each. A local
-//! prints under its MSL name (`Text::ident`), as the generated `<name>_<index>_` when another
+//! prints under its MSL name (`Text::identifier`), as the generated `<name>_<index>_` when another
 //! local of its owner shares that name; a parameter the code never reads prints as `_`. An
 //! environment read (`temperature()`, `gmin()`, `source_scale()`) is a generated variable of
 //! that name (`temperature_`): a function that reads one, itself or through a call, takes it as
@@ -224,7 +224,7 @@ impl<'a> ExpressionPrinter<'a> {
         ExpressionPrinter { plain: true, ..Self::of_body(ir, body) }
     }
 
-    /// The printer of an expression a placement gives a child's param (`ChildValue::Expr`): over
+    /// The printer of an expression a placement gives a child's param (`ChildValue::Expression`): over
     /// the params of `body`, plain reals.
     pub fn of_placement(ir: &'a Ir, body: Body<'a>) -> ExpressionPrinter<'a> {
         Self::of_digital(ir, body)
@@ -605,7 +605,7 @@ impl<'a> ExpressionPrinter<'a> {
         }
     }
 
-    /// Each local's MSL name as `Text::ident` prints it; the generated `<name>_<index>_` when
+    /// Each local's MSL name as `Text::identifier` prints it; the generated `<name>_<index>_` when
     /// another local of the same owner, or a name in `reserved` (a param, node or carrier the
     /// code reads), prints the same.
     fn names(locals: &[Local], reserved: &[String]) -> Vec<String> {

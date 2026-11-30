@@ -44,7 +44,7 @@ impl ApiHeld {
         }
     }
 
-    /// The bytes of the value at `time` as a param's net holds them (what `Cell::decode_param`
+    /// The bytes of the value at `time` as a param's net holds them (what `TableCell::decode_param`
     /// reads back): the value itself in the type's width, little endian.
     pub fn bytes_at(&self, time: f64) -> Vec<u8> {
         let value = self.value_at(time);

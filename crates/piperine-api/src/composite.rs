@@ -182,7 +182,7 @@ impl CellShape {
     }
 
     /// The value of a pin's `bytes`: the variant's bare name for an enum with no payload, a
-    /// `Cell::Composite` for any other (an `Option` is `None` or `Some` of its payload). A length
+    /// `TableCell::Composite` for any other (an `Option` is `None` or `Some` of its payload). A length
     /// shorter than the value, or a tag that names no variant, is a `Failure`, never a guess.
     pub fn decode(&self, bytes: &[u8]) -> Result<TableCell, Failure> {
         let width = self.width();
@@ -343,7 +343,7 @@ impl CompositeTag {
 /// its types and of an enum's variant.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CompositeCell {
-    /// A scalar part: `Cell::Real`, `Cell::Bool` or `Cell::Int`.
+    /// A scalar part: `TableCell::Real`, `TableCell::Bool` or `TableCell::Integer`.
     Scalar(TableCell),
     /// A struct and its fields.
     Struct {

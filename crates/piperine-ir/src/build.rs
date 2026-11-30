@@ -238,7 +238,7 @@ impl IrBuilder {
         Ok(drives.len() as u32 - 1)
     }
 
-    /// Adds an event to `body`: returns its index, the identity `Reaction::on` names it by.
+    /// Adds an event to `body`: returns its index, the identity `DigitalReaction::on` names it by.
     pub fn event(&mut self, body: BodyId, event: Event) -> Result<u32, BuildError> {
         let events = &mut self.body_data(body)?.events;
         events.push(event);

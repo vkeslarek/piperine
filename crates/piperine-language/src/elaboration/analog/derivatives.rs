@@ -11,7 +11,7 @@
 //! `analog` and in a reaction is one instance (§8.3.3). The state (and the `abstol`) of a site is
 //! lowered *standalone*, because a core module's inputs are evaluated at every accepted solution
 //! whatever control flow surrounds its placement (§14 rule 9): in a scope with no locals, a
-//! block-local `let` it reads inlined from its source expression (`ElaboratorScope::let_sources`), a `match`
+//! block-local `let` it reads inlined from its source expression (`ValueScope::let_sources`), a `match`
 //! scrutinee read again at each test.
 
 use super::AnalogLowering;

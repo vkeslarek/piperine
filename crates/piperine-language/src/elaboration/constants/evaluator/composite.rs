@@ -4,7 +4,7 @@
 //!
 //! A composite is held by the evaluator as an entry of its own arena, named inside a [`Constant`] by
 //! a `Constant::Aggregate` handle that means nothing outside the evaluator: the public entry points
-//! never give one out (`ConstEval::folded` and its kin refuse it), and [`ConstEval::tree`] gives the
+//! never give one out (`ConstEval::value` and its kin refuse it), and [`ConstEval::tree`] gives the
 //! value as an owned [`ConstTree`] for the elaborator to turn into an IR constant. Every part is a
 //! `Constant`; a value is copied where it is used (§1.4.6), so an
 //! entry is never changed: an assignment builds the composite again with the one part replaced.

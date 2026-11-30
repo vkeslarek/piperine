@@ -346,7 +346,7 @@ pub trait AnalogSide {
     }
     /// Moves the trace records of the attempts since the last drain into `out`.
     fn drain_traces(&mut self, out: &mut Vec<SideObservation>);
-    /// The solution as it stands, indexed as `AnalogReference::idx` (empty: the side does not
+    /// The solution as it stands, indexed as `AnalogReference::index` (empty: the side does not
     /// expose it). The host's step observer reads unknowns through it.
     fn solution(&self) -> &[f64] {
         &[]

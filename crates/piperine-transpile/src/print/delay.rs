@@ -88,7 +88,7 @@ impl<'p, 'a> DelayPrinter<'p, 'a> {
     }
 
     /// `delay<k>_maximum_block` and `delay<k>_maximum`, for function `k` of the plan, which runs
-    /// `Mode::DelayMaximum`: the site's bound, a block over the params run over `f64`, written to
+    /// `PlanMode::DelayMaximum`: the site's bound, a block over the params run over `f64`, written to
     /// the bound pin, with the fault 453 for a bound that is not positive.
     pub fn maximum(&self, k: usize) -> Result<String, TranspileError> {
         let printer = self.printer;

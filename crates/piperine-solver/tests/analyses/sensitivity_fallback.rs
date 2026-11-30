@@ -123,7 +123,7 @@ impl FallbackCircuit {
         op
     }
 
-    /// Sum the `Stamp::Rhs` values whose reference matches `node` (the ∂F_node/∂g).
+    /// Sum the `Stamp::RightHandSide` values whose reference matches `node` (the ∂F_node/∂g).
     fn right_hand_side_at(stamps: &[Stamp<AnalogReference, f64>], node: &AnalogReference) -> f64 {
         stamps
             .iter()

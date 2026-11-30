@@ -255,7 +255,7 @@ impl Design {
     /// Read a design back from its JSON and validate it. The derived
     /// `Deserialize` accepts any well-formed JSON of the right shape and
     /// checks nothing; this is the entry point for text that did not come
-    /// from [`Design::build`] in this process. `Err` lists the problems:
+    /// from [`DesignBuilder::build`] in this process. `Err` lists the problems:
     /// the text is not a design, or [`Design::check`] rejects what it holds.
     /// It never panics.
     pub fn from_json(text: &str) -> Result<Design, Vec<String>> {

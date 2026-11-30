@@ -388,7 +388,7 @@ fn a_module_body_is_typed_in_any_order() {
 #[test]
 fn every_site_reads_a_body_let_written_later_as_one_written_before() {
     // §8.2 (finding 33, the class "a body `let` read before its text position"): every site where a name resolves to a module-body
-    // `let` goes through one on-demand typing (`Checker::binding_type`), so the body written in either order gives the same
+    // `let` goes through one on-demand typing (`ModuleTyping::binding_type`), so the body written in either order gives the same
     // diagnostics. Each row: the site that reads `q`, the `let` of `q`, the codes both orders give.
     let modules = "module R(a: Electrical) { r: f64 = 1.0; }\nanalog for R { i(a, gnd) +> v(a, gnd) / r; }\n\
                    module Dram(a: Electrical) { pub signal sn: Electrical; pub k: f64 = 1.0; }\nanalog for Dram { i(a, gnd) +> v(a, gnd); }\n\

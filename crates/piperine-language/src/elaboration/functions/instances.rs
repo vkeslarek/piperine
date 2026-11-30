@@ -206,7 +206,7 @@ impl FunctionLowering<'_, '_, '_> {
         discharged
     }
 
-    /// [`Elaboration::discharge`] with the substitution of `instance` set.
+    /// [`FunctionLowering::discharge`] with the substitution of `instance` set.
     fn discharge_under_substitution(&mut self, instance: &FunctionInstance, bindings: &Bindings) -> Option<()> {
         let name = instance.name(self);
         let values = self.instance_values(instance);

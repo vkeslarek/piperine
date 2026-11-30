@@ -1,6 +1,6 @@
 //! The walk: evaluation of IR code over [`InterpreterDual`] numbers. Constants, locals, params, operators
 //! (`&&`/`||` short-circuit), `if`, blocks, `let`, calls, `Math`, and closures called with plain
-//! reals. An analog walk (`Walk::analog`) runs a body's `analog` block over a [`WalkFrame`] of the
+//! reals. An analog walk (`InterpreterWalk::analog`) runs a body's `analog` block over a [`WalkFrame`] of the
 //! values its function reads, and adds probes, environment reads, the sites and the
 //! contributions; a value walk (`Walk::new`) faults on those, naming the form and its origin.
 //!

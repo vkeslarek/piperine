@@ -45,7 +45,7 @@ impl Interpreted {
 
     /// The frame and params of function `f` from the call's reads: each differentiable read
     /// seeded in its slot, every other read a plain value; a cell `f` does not read is `None`
-    /// and a param it does not read `Value::Unread` (see `walk`). With `pins_at_zero`, every continuous pin reads 0 (its
+    /// and a param it does not read `WalkValue::Unread` (see `walk`). With `pins_at_zero`, every continuous pin reads 0 (its
     /// tangent kept): the walk of the affine rule.
     fn inputs(&self, f: &FunctionPlan, cx: &DeviceEval<'_>, pins_at_zero: bool) -> (WalkFrame, Vec<WalkValue>) {
         let body = self.body();

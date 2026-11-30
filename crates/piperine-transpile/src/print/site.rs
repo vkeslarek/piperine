@@ -83,7 +83,7 @@ impl<'a> AnalogPrinter<'a> {
     }
 
     /// `<site>_stim_block` and `<site>_stim`, for function `k` of the plan, which runs
-    /// `Mode::Stimulus`.
+    /// `PlanMode::Stimulus`.
     pub fn stimulus(&self, k: usize) -> Result<String, TranspileError> {
         let Some((f, site_index)) = self.plan.functions().get(k).and_then(|f| match f.mode {
             PlanMode::Stimulus(s) => Some((f, s)),
@@ -162,7 +162,7 @@ impl<'a> AnalogPrinter<'a> {
     }
 
     /// `ttol<e>_block` and `ttol<e>` (or `etol`), for function `k` of the plan, which runs
-    /// `Mode::Ttol` or `Mode::Etol`: the tolerance of `cross` event `e`, a block generic over
+    /// `PlanMode::Ttol` or `PlanMode::Etol`: the tolerance of `cross` event `e`, a block generic over
     /// `RuntimeReal` run over `f64`, written to the tolerance pin.
     pub fn tolerance(&self, k: usize) -> Result<String, TranspileError> {
         let Some((f, name, e)) = self.plan.functions().get(k).and_then(|f| match f.mode {
@@ -226,7 +226,7 @@ impl<'a> AnalogPrinter<'a> {
         })
     }
 
-    /// `cap<k>_block` and `cap<k>`, for function `k` of the plan, which runs `Mode::Cap`: the
+    /// `cap<k>_block` and `cap<k>`, for function `k` of the plan, which runs `PlanMode::Cap`: the
     /// step `bound_step` site `s` asks for, the slice its value reaches as a block generic over
     /// `RuntimeReal` run over `f64`, written to the `CAP` watch.
     pub fn cap(&self, k: usize) -> Result<String, TranspileError> {
@@ -324,7 +324,7 @@ impl<'a> AnalogPrinter<'a> {
     }
 
     /// `<param>_check_block` and `<param>_check`, for function `k` of the plan, which runs
-    /// `Mode::Check`.
+    /// `PlanMode::Check`.
     pub fn check(&self, k: usize) -> Result<String, TranspileError> {
         let Some((f, p)) = self.plan.functions().get(k).and_then(|f| match f.mode {
             PlanMode::Check(p) => Some((f, p)),

@@ -271,7 +271,7 @@ impl Handle {
     /// Runs function `k`. `input` holds the bytes of each read cell, `output`
     /// a buffer per written cell pre-filled with its current bytes, `seed` and
     /// `jac` one entry per declared partial (`jac` pre-zeroed). Each buffer is
-    /// at least its cell's length (`Shape::cell_lens`).
+    /// at least its cell's length (`RawShape::cell_lens`).
     pub fn eval(
         &self,
         k: u32,

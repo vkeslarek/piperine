@@ -14,7 +14,7 @@
 //!   (`NestedDemands::require`) and the run is made again with it (`Elaborator::run_with`). A read of `a.b.c.x` asks `a`'s module
 //!   for `b.c.x`; that demand, met, asks `b`'s module for `c.x`.
 //! * The reader makes a reach frame for each hop (`reach/fields.rs`), and the slot of a node or carrier of the last is the entry of the
-//!   first hop's module that names it (`Elaboration::nested_slot`).
+//!   first hop's module that names it (`StructureLowering::nested_slot`).
 
 use crate::elaboration::structure::StructureLowering;
 use piperine_ir::TypeConstant;

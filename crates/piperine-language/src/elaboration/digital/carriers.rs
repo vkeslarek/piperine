@@ -129,7 +129,7 @@ pub(in crate::elaboration) struct CarrierFrame {
     /// each a constant: what the caller's expressions of its inputs read (`unroll.rs`).
     pub(in crate::elaboration) unrolled: Bindings,
     /// What the generation of the frame's module unrolls into while the frame is not the one being lowered (parked by `enter_frame`;
-    /// `Elaboration::generated` holds the active frame's, `hoist.rs`).
+    /// `StructureTables::generated` holds the active frame's, `hoist.rs`).
     pub(in crate::elaboration) generated: crate::elaboration::structure::generation::GeneratedItems,
     /// The iteration of the generation `for`s the placement sat in when it was hoisted: what the caller's expressions of
     /// its inputs read of the carriers and `let`s declared in those loops (§8.2.23).

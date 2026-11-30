@@ -513,7 +513,7 @@ mod tests {
 
     #[test]
     fn a_leaf_a_row_does_not_hold_is_the_absent_cell_and_a_missing_cell_is_a_failure() {
-        // part VIII, the absent cell: the `value` leaf of a `None` is `Cell::Absent`, never an empty text, and the
+        // part VIII, the absent cell: the `value` leaf of a `None` is `TableCell::Absent`, never an empty text, and the
         // leaves are those of every row; a row with no cell for a column, or a plain cell in a composite column, is
         // a `Failure` the host does not fill in
         let table = Table { columns: vec!["time".into(), "o".into()], rows: vec![vec![TableCell::Real(0.0), SampleTable::option(None)], vec![TableCell::Real(1.0), SampleTable::option(Some(7))]] };

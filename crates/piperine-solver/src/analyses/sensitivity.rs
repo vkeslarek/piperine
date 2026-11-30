@@ -47,7 +47,7 @@ pub enum SensitivityEngine {
 }
 
 /// The collected `∂F/∂param` for one request: residual-shaped stamps plus the
-/// engine that produced them. `Stamp::Rhs(ref, ∂F_ref/∂param)` per MNA row.
+/// engine that produced them. `Stamp::RightHandSide(ref, ∂F_ref/∂param)` per MNA row.
 #[derive(Debug, Clone)]
 pub struct ParamDerivative {
     pub label: String,
@@ -91,7 +91,7 @@ impl<'a> ParamStampCollector<'a> {
     }
 
     /// Build `node index → AnalogReference` from the netlist's references, so the
-    /// fallback can emit `Stamp::Rhs` for a computed row index.
+    /// fallback can emit `Stamp::RightHandSide` for a computed row index.
     fn index_refs(refs: Vec<&AnalogReference>) -> HashMap<usize, AnalogReference> {
         let mut map = HashMap::new();
         for r in refs {
@@ -103,7 +103,7 @@ impl<'a> ParamStampCollector<'a> {
     }
 
     /// `∂F/∂param = ((A_pert − A_nom)·V_op − (b_pert − b_nom)) / dp` per MNA row,
-    /// as `Stamp::Rhs` entries. The residual is `A·V − b`; differencing the two
+    /// as `Stamp::RightHandSide` entries. The residual is `A·V − b`; differencing the two
     /// stamp sets at the fixed operating point isolates the parameter's effect
     /// without touching the solution.
     fn diff_residual(

@@ -175,7 +175,7 @@ impl StructureLowering<'_, '_, '_> {
         }
     }
 
-    /// [`Elaboration::lower_body`] with the substitution of the body's instance set.
+    /// [`StructureLowering::lower_body`] with the substitution of the body's instance set.
     fn lower_body_under_substitution(&mut self, module: DeclarationId, keys: &Bindings, key: BodyKey, expected: BodyId) {
         let data = self.state.design.declaration_data(module).clone();
         let name = self.body_name(&key);
@@ -292,7 +292,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// What the generation of the frame `from` unrolled into is parked in it, and that of the frame `to` becomes the active one
-    /// (`Elaboration::generated`): each hoisted frame unrolls the generation of its own module (`hoist.rs`).
+    /// (`StructureTables::generated`): each hoisted frame unrolls the generation of its own module (`hoist.rs`).
     pub(super) fn switch_generation(&mut self, from: usize, to: usize) {
         if from == to {
             return;
@@ -403,7 +403,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 }
 
-/// The frame a lowering left when it entered another (`Elaboration::enter_frame`).
+/// The frame a lowering left when it entered another (`StructureLowering::enter_frame`).
 pub(in crate::elaboration) struct FrameEntry {
     /// The frame `scope` read before.
     outer: usize,

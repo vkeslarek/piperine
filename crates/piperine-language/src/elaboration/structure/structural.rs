@@ -13,7 +13,7 @@
 //!   unkeyed modules in first-reach order, as before this feature: no existing body moves.
 //! * A keyed module's variants take their ids on request after every unkeyed body
 //!   (`BodyVariants`), are named `Name~p=v` (the `~` of function variants, `variants.rs`) and are
-//!   lowered in id order with their key params bound to constants (`ElaboratorScope::keys`): a condition
+//!   lowered in id order with their key params bound to constants (`ValueScope::keys`): a condition
 //!   that reads only key params and constants folds (`lower.rs`).
 
 use super::StructureLowering;

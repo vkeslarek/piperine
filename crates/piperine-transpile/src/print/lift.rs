@@ -98,7 +98,7 @@ impl<'r, 'ir> RealLift<'r, 'ir> {
         Ok(lines.join("\n"))
     }
 
-    /// A field label as it prints: a number as it is, a name through `Text::ident`.
+    /// A field label as it prints: a number as it is, a name through `Text::identifier`.
     fn label(name: &str) -> String {
         if name.chars().all(|c| c.is_ascii_digit()) { name.to_string() } else { crate::print::Text::identifier(name) }
     }

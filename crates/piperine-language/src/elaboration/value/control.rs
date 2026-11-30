@@ -12,7 +12,7 @@ use crate::refusal::forms::ValueForm;
 use crate::pom::{BlockNode, DeclarationId, BodyExpressionId, BodyExpressionKind, FileId, PatternId, BodyPatternKind, PomResolution};
 use crate::types::Callee;
 
-/// One loop the code being lowered sits in; `ElaboratorScope::loops` counts them, innermost last.
+/// One loop the code being lowered sits in; `ValueScope::loops` counts them, innermost last.
 pub(in crate::elaboration) struct ValueLoopFrame;
 
 impl ValueLowering<'_, '_, '_> {

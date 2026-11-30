@@ -4,7 +4,7 @@
 //! * A loop in an `analog` block that holds a contribution or a placement is its unrolling: the
 //!   trip count is folded by `ConstEval` over the params and constants of the frame (and the loop
 //!   variables of the loops around it), and each iteration is the body lowered again with the loop
-//!   variable bound to its constant (`ElaboratorScope::unrolled`). A placement in iteration `k` is a distinct
+//!   variable bound to its constant (`ValueScope::unrolled`). A placement in iteration `k` is a distinct
 //!   instance, hoisted by the existing rule and numbered in unrolled order (D16). A trip count that
 //!   does not fold is `E0416` for a contribution and `E0351` for a placement. A loop that holds
 //!   neither stays a loop in the IR.
@@ -69,7 +69,7 @@ impl UnrollHeld {
 pub(in crate::elaboration) struct Expansion {
     /// The function whose body is being lowered in place.
     function: DeclarationId,
-    /// `ElaboratorScope::decisions` at the call.
+    /// `ValueScope::decisions` at the call.
     decisions: u32,
 }
 

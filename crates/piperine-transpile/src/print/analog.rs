@@ -82,7 +82,7 @@ impl<'a> AnalogPrinter<'a> {
     }
 
     /// The variable a read of a function is bound to: a node's or a param's MSL name
-    /// (`Text::ident`); for every other read a generated name, the site's MSL name first
+    /// (`Text::identifier`); for every other read a generated name, the site's MSL name first
     /// (`vd_limit_`, `vd_last_`, `vd_age_`, `ac_stim_`, `b0_flow_`, `is_static_`).
     pub fn read_name(&self, s: PlanSource) -> String {
         let site = |list: &[piperine_ir::AnalogSite], k: u32, role: &str| {
@@ -467,7 +467,7 @@ impl<'a> AnalogPrinter<'a> {
         Text::generated(&format!("b{branch}_charge"))
     }
 
-    /// `terms_block` and `terms`, for function `k` of the plan, which runs `Mode::Terms`.
+    /// `terms_block` and `terms`, for function `k` of the plan, which runs `PlanMode::Terms`.
     pub fn terms(&self, k: usize) -> Result<String, TranspileError> {
         let Some(f) = self.plan.functions().get(k).filter(|f| f.mode == PlanMode::Terms) else {
             return Err(self.unsupported(&format!("function {k} as the terms function")));

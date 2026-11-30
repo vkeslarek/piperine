@@ -213,7 +213,7 @@ impl DigitalSide {
         Ok(boundary)
     }
 
-    /// The values an instant passed through (`Outcome::passing`) as the slots they are. The copy
+    /// The values an instant passed through (`EngineOutcome::passing`) as the slots they are. The copy
     /// does not take them: they reach the analog side for the zero-width solve only.
     /// An array net gives one per window an analog function reads.
     fn passing_slots(&self, nets: Vec<(DigitalNetId, Vec<u8>)>) -> Result<Vec<SideBoundary>> {

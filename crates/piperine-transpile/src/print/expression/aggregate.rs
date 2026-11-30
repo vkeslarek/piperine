@@ -92,7 +92,7 @@ impl ExpressionPrinter<'_> {
         }
     }
 
-    /// A field name as it prints: a number as it is, a name as `Text::ident`.
+    /// A field name as it prints: a number as it is, a name as `Text::identifier`.
     fn label(name: &str) -> String {
         if name.chars().all(|c| c.is_ascii_digit()) { name.to_string() } else { Text::identifier(name) }
     }

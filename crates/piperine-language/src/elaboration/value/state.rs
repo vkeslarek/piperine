@@ -44,7 +44,7 @@ pub(in crate::elaboration) struct ValueScope {
     /// The `Option` locals: a `let` binding of type `Option<T>` to its flag local and its
     /// payload local.
     pub(in crate::elaboration) options: BTreeMap<DeclarationId, (u32, u32)>,
-    /// The frame whose names the code reads (`Elaboration::frames`): 0, the body's own module.
+    /// The frame whose names the code reads (`StructureTables::frames`): 0, the body's own module.
     pub(in crate::elaboration) frame: usize,
     /// The values of the key params of the body being lowered (`structural.rs`): a condition that
     /// reads only these and constants is folded.

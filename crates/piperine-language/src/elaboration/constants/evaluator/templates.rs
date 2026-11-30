@@ -30,7 +30,7 @@ impl ConstEval<'_, '_> {
             let PomResolution::Declaration(param) = field.resolution else { continue };
             let value = self.fold(field.value, bindings)?;
             let mut tree = self.export(value);
-            // a bare `T` bound to an `Option<T>` param is `Some` of it (§3.2.3), as `Elaboration::fold_param_value` holds it
+            // a bare `T` bound to an `Option<T>` param is `Some` of it (§3.2.3), as `StructureLowering::fold_param_value` holds it
             if self.types.implicit_some(field.value) {
                 tree = ConstTree::Composite { kind: CompositeKind::Option, parts: vec![tree] };
             }

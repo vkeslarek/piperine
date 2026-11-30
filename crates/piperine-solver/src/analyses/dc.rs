@@ -27,12 +27,12 @@ pub struct DcSystem<'a> {
     pub circuit: &'a mut CircuitInstance,
     pub context: AnalysisContext,
     /// Extra node-to-ground conductance for **gmin stepping** (SPICE homotopy):
-    /// 0 in normal operation, ramped large → 0 by [`DcSolver::solve_gmin_stepping`]
+    /// 0 in normal operation, ramped large → 0 by `GminStepping::converge`
     /// so each intermediate problem is diagonally dominant. Owned here, not in
     /// the shared immutable `Context`.
     pub gmin_extra: f64,
     /// Forced-source scale for **source stepping** (SPICE homotopy): 1.0 in
-    /// normal operation, ramped 0 → 1 by [`DcSolver::solve_source_stepping`].
+    /// normal operation, ramped 0 → 1 by `SourceStepping::converge`.
     /// Read by the devices as the `SOURCE_SCALE` ambient input.
     pub source_scale: f64,
     /// UIC hold clamps (ngspice `CKTsetIC`): stamped only by the transient

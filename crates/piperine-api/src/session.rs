@@ -162,7 +162,7 @@ impl ParamPath {
     }
 
     /// The params of the children of this param's instance whose placement derives them from it
-    /// (`ChildValue::Expr` reading this param), each as `<child>.<param>`; empty when none does.
+    /// (`ChildValue::Expression` reading this param), each as `<child>.<param>`; empty when none does.
     pub fn derived(&self, ir: &Ir) -> Vec<String> {
         let Some(instance) = ir.instance_at(&self.instance) else { return Vec::new() };
         let body = instance.body();

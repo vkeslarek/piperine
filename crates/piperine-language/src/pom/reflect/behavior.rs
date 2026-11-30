@@ -93,7 +93,7 @@ impl<'d> ReflectedReaction<'d> {
         self.declaration.design().expression(self.data().event)
     }
 
-    /// The body block; the raw block is [`Block::node`].
+    /// The body block; the raw block is [`ReflectedBlock::node`].
     pub fn body(self) -> ReflectedBlock<'d> {
         ReflectedBlock::new(self.declaration.design(), &self.data().body)
     }

@@ -4,7 +4,7 @@
 //!
 //! Two name spaces never meet. A name the printer makes (`cx_`, `at_iterate_`, `vd_limit_`,
 //! `b0_flow_`, `arg_4_`, `temperature_`) ends in exactly one `_` after a character that is not
-//! `_`: [`Text::generated`]. An MSL name prints as written ([`Text::ident`]) unless it ends in
+//! `_`: [`Text::generated`]. An MSL name prints as written ([`Text::identifier`]) unless it ends in
 //! `_` or is a name the generated code itself refers to (an import, `Ok`, `f64`, the four
 //! keywords Rust refuses raw); then it prints with one more `_`. That map is one to one (an
 //! escaped name ends in `_` again, so it is escaped again), and no MSL name prints as a

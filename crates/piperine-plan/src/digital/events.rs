@@ -174,7 +174,7 @@ impl PlanDigital {
 
     /// Adds the `GLOBAL` `SETTLE` pin when `body` has a `settle` event (§13 rule 17): the pin the
     /// engine fires in the settle phase (§15 step 4), read by the event function of each
-    /// `settle` event (`Source::Settle`).
+    /// `settle` event (`PlanSource::Settle`).
     pub(crate) fn settle_pin(s: &mut ShapeBuffer, body: Body<'_>) -> Option<u32> {
         body.events().iter().any(|e| matches!(e.source, EventSource::Settle)).then(|| {
             s.pin(PinSpec { origin: &Self::at(body.origin()), global: global::SETTLE, ..PinSpec::event("settle", role::GLOBAL) })

@@ -1,4 +1,4 @@
-//! `Panic`, `Trips`, `ControlDepth` and `Index`: how a value-level panic is raised and the bounds of a
+//! `Panic`, `Trips`, `ControlDepth` and `ControlIndex`: how a value-level panic is raised and the bounds of a
 //! model's own values (MSL §1 rule 11).
 //!
 //! A panic is a run fault: the thunk's `catch_unwind` turns it into a fault naming the message.

@@ -225,7 +225,7 @@ pub enum PlanTarget {
     EventPin(u32),
     /// Drive `k`'s undelayed pin.
     Delayed(u32),
-    /// The pin drive `k` of one element of an array carrier writes (`Pins::element_drives`).
+    /// The pin drive `k` of one element of an array carrier writes (`PlanPins::element_drives`).
     ElementDrive(u32),
     /// The event pin of the `changed` event of drive `k`'s undelayed pin.
     DelayedEventPin(u32),
@@ -414,7 +414,7 @@ pub struct PlanPins {
     pub session_parameters: Vec<u32>,
 }
 
-/// The pins a carrier of a resolved nature has besides its value pin (`Pins::carrier`).
+/// The pins a carrier of a resolved nature has besides its value pin (`PlanPins::carrier`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ResolvedPins {
     /// `<carrier>.drive`: the body's own drive, in the drive layout of the driven type (`RELAX`).

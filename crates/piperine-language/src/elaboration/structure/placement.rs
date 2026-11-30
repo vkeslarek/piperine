@@ -80,7 +80,7 @@ impl StructureLowering<'_, '_, '_> {
         crate::stack::Stack::wide(|| self.place_instance(placing, stack))
     }
 
-    /// [`Elaboration::place`] on the stack it runs on.
+    /// [`StructureLowering::place`] on the stack it runs on.
     fn place_instance(&mut self, placing: Placing, stack: &mut Vec<BodyKey>) -> Option<Placed> {
         let param_plans = self.plans_of(placing.module, placing.instance.as_ref())?.clone();
         let (params, bindings) = self.bind_params(&placing, &param_plans)?;

@@ -123,7 +123,7 @@ impl<'a> PlanNetlist<'a> {
                     (None, _) => BindPort::Open,
                 });
             }
-            // a drive of one element writes a scalar pin bound to that element of the array net (`Pins::element_drives`)
+            // a drive of one element writes a scalar pin bound to that element of the array net (`PlanPins::element_drives`)
             for drive in body.drives().iter().filter(|d| d.element.is_some() && d.after.is_none()) {
                 let window = match (instance.net(drive.carrier as usize), drive.element) {
                     (Some(net), Some(first)) => BindPort::Window { net: net.path().to_string(), first, length: 1 },
@@ -170,7 +170,7 @@ impl<'a> PlanNetlist<'a> {
         }
     }
 
-    /// The ports of the pins of resolved carrier `c` of `instance` besides its value pin (`Pins::resolved`): the drive pin
+    /// The ports of the pins of resolved carrier `c` of `instance` besides its value pin (`PlanPins::resolved`): the drive pin
     /// is bound to the drive net of this instance's drive, and the others pin, when the body calls `others()`, to the
     /// others net of that drive, or to the value net when the instance holds no drive (§5.2.11). A net that records no
     /// resolution leaves both pins open.

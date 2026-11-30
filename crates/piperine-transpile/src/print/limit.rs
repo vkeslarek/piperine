@@ -66,7 +66,7 @@ impl<'a> AnalogPrinter<'a> {
     }
 
     /// `<site>_limit_block` and `<site>_limit`, for function `k` of the plan, which runs
-    /// `Mode::Limit`.
+    /// `PlanMode::Limit`.
     pub fn limit(&self, k: usize) -> Result<String, TranspileError> {
         let Some((f, site_index)) = self.plan.functions().get(k).and_then(|f| match f.mode {
             PlanMode::Limit(s) => Some((f, s)),

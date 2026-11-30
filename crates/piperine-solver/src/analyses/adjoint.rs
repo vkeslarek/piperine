@@ -230,7 +230,7 @@ impl<'a> AdjointSolver<'a> {
         drop(dc);
         let newton_iterations = dc_result.stats.newton_iterations;
 
-        // 2. Build the op vector indexed by `AnalogReference::idx`, the shape
+        // 2. Build the op vector indexed by `AnalogReference::index`, the shape
         //    `load_dc` and `param_stamps` read. Ground rows stay 0.
         let op = Self::op_vector(self.circuit, &dc_result);
         let size = self.circuit.netlist().max_index().map(|i| i + 1).unwrap_or(0);

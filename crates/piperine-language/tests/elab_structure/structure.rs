@@ -496,7 +496,7 @@ fn the_water_model_places_idt_and_waits_for_the_flow_probe() {
 #[test]
 fn a_param_value_let_may_read_another_let() {
     // AS-12 AC 2 (§8.1.19): `b` reads `a`, which reads the param `r`: the placement's param value is the
-    // chain over `r`, an expression the host's derive plan recomputes (`ChildValue::Expr`), and the
+    // chain over `r`, an expression the host's derive plan recomputes (`ChildValue::Expression`), and the
     // instance holds its value for r = 2.0: b = (2.0 * 3.0) + 1.0 = 7.0.
     let src = "module Leaf() { c: f64 = 1.0; }\nmodule Top() { r: f64 = 2.0; let a = r * 3.0; let b = a + 1.0; let leaf = Leaf { c: b }(); }";
     let ir = SourceElaboration::ir(src, "Top");

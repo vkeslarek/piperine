@@ -451,7 +451,7 @@ impl Scenario {
     }
 
     /// [`hold`](Self::hold) against an ngspice run already made. With the comparison disabled
-    /// (`Reference::Skipped`) the run is still made and nothing is compared.
+    /// (`NgspiceReference::Skipped`) the run is still made and nothing is compared.
     fn hold_against(&self, comparison: &Comparison, reference: &NgspiceReference) {
         for backend in self.backends() {
             let check = Check::new(self.name(), reference, backend);

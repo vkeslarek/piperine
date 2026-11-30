@@ -106,7 +106,7 @@ impl FunctionLowering<'_, '_, '_> {
         self.request_instance(function, Vec::new(), half)
     }
 
-    /// [`Elaboration::request`] for the instance of a generic function with `arguments`: one IR function
+    /// [`FunctionLowering::request`] for the instance of a generic function with `arguments`: one IR function
     /// for each distinct list (§3.8.10), named from the function and its arguments, with the substitution
     /// of the arguments set while its body is lowered. A chain of instantiations deeper than 1 024 is
     /// `E0341` (D7).

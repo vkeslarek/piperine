@@ -101,7 +101,7 @@ pub struct BodyParam {
     pub name: String,
     pub value_type: ValueType,
     pub default: Option<TypeConstant>,
-    /// The `where` expression; it reads the param itself as `Expression::BodyParam`.
+    /// The `where` expression; it reads the param itself as `Expression::Param`.
     pub check: Option<ExpressionId>,
     pub structural: bool,
     pub origin: IrOrigin,

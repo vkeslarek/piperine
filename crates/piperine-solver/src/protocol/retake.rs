@@ -75,7 +75,7 @@ enum RetakeReading {
 struct Round {
     /// The changes of what `analog` reads, not read yet.
     boundary: Vec<SideBoundary>,
-    /// The values passed through (`Outcome::passing`).
+    /// The values passed through (`SideOutcome::passing`).
     passing: Vec<SideBoundary>,
     /// The crossings the solve before the round made.
     made: Vec<u32>,

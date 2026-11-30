@@ -212,7 +212,7 @@ impl ValueLowering<'_, '_, '_> {
     /// A call of an inlined function that returns an `Option` (§19 rule 10): the body runs once. Its
     /// statements, then the tail's pair, assign two temporaries; `is` is the block that runs them and
     /// reads the flag, `val` reads the payload, which every reader of the pair does after `is`. The
-    /// temporaries are declared before the statement being lowered (`ElaboratorScope::pending`), where every read
+    /// temporaries are declared before the statement being lowered (`ValueScope::pending`), where every read
     /// sees them bound, so the `emit` of the body runs exactly once per call. A body that leaves early
     /// runs inside a `loop` that ends with a `break`: its `return` and `?` assign the temporaries and
     /// break out (`leave_inlined`). `None` after a diagnostic.
@@ -364,13 +364,13 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// A new mutable local `name` of the type of `value`, declared with the zero of it in
-    /// `ElaboratorScope::pending`. `None` after a diagnostic.
+    /// `ValueScope::pending`. `None` after a diagnostic.
     fn declare_temporary(&mut self, scope: &mut ElaboratorScope, name: &str, value: LoweredExpr, origin: &IrOrigin) -> Option<u32> {
         let ty = self.type_of(value);
         self.declare_typed(scope, name, ty, origin)
     }
 
-    /// A new mutable local `name` of type `ty`, declared with the zero of it in `ElaboratorScope::pending`.
+    /// A new mutable local `name` of type `ty`, declared with the zero of it in `ValueScope::pending`.
     /// `None` after a diagnostic.
     fn declare_typed(&mut self, scope: &mut ElaboratorScope, name: &str, ty: ValueType, origin: &IrOrigin) -> Option<u32> {
         let init = self.zero(&ty, origin.clone())?;

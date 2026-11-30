@@ -976,7 +976,7 @@ impl Levelized {
 #[test]
 fn an_event_function_reading_another_event_runs_after_it() {
     // §13 rule 9, design D8: the guarded event is declared first (`event:0`) and reads the
-    // `CHANGED` byte of the event its guard names, declared after it (`Source::Fired(1)`, `event:1`),
+    // `CHANGED` byte of the event its guard names, declared after it (`PlanSource::Fired(1)`, `event:1`),
     // so the order of the shape's functions is the wrong one; the dependency of abi.md D1, from
     // what each function reads and writes, runs `event:1` first; the shape validates (no cycle)
     let (ir, body) = Alone::design(Guarding::body);

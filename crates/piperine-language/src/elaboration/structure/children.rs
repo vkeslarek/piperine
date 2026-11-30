@@ -1,7 +1,7 @@
 //! The placements a module writes: each one a `Child` of its body, the tree the device author
 //! wrote. A child names its module's body, the terminals and carriers of the parent it connects,
 //! and the param values the placement gives: a constant where the value folds alone, else the
-//! expression over the parent's params (`ChildValue::Expr`, beside the child, contract D4), which
+//! expression over the parent's params (`ChildValue::Expression`, beside the child, contract D4), which
 //! placement evaluates per instance into the flat table (DIG-09 AC 11).
 
 use super::StructureLowering;
@@ -443,7 +443,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The param values the placement `child` writes, each folded when it reads no param of the
     /// parent; one that does is lowered over the parent's params and kept beside the child as a
-    /// `ChildValue::Expr`. `None` after a diagnostic.
+    /// `ChildValue::Expression`. `None` after a diagnostic.
     fn lower_given(&mut self, scope: &ElaboratorScope, file: FileId, module: DeclarationId, child: u32, fields: &[BodyFieldInitializer]) -> Option<Vec<(u32, Option<TypeConstant>, BodyExpressionId)>> {
         let params: Vec<DeclarationId> = self.state.design.declaration_data(module).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Param(_))).collect();
         let mut seen = BTreeSet::new();

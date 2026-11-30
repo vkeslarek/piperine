@@ -66,7 +66,7 @@ impl<'a> StepView<'a> {
         self.time
     }
 
-    /// The solution at an unknown's index (`AnalogReference::idx`), `None` past the vector.
+    /// The solution at an unknown's index (`AnalogReference::index`), `None` past the vector.
     pub fn unknown(&self, index: usize) -> Option<f64> {
         self.solution.get(index).copied()
     }

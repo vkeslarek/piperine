@@ -218,7 +218,7 @@ impl DigitalLowering<'_, '_, '_> {
         self.element_part(scope, element, DigitalElementPart::Changed, origin)
     }
 
-    /// `part` of one element. In the `analog` block (`ElaboratorScope::in_analog_block`), an element decided at run time is that
+    /// `part` of one element. In the `analog` block (`AnalogScope::in_analog_block`), an element decided at run time is that
     /// index into the array of every element's `part`: the analog side reads constant elements only. Digital code (a
     /// definition, a guard, a reaction) reads one at a run time element through the array's view (abi.md §3, `WHOLE`).
     fn element_part(&mut self, scope: &ElaboratorScope, element: ElementRef, part: DigitalElementPart, origin: IrOrigin) -> LoweredExpr {
