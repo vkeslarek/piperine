@@ -1,0 +1,1115 @@
+# Python Host Tasks
+
+## Execution Protocol (MANDATORY — do not skip)
+
+Implement these tasks with the `tlc-spec-driven` skill: **activate it by name and follow its
+Execute flow and Critical Rules.** Do not search for skill files by filesystem path. The skill is
+the source of truth for the full flow (per-task cycle, sub-agent delegation, adequacy review,
+Verifier, discrimination sensor).
+
+**If the skill cannot be activated, STOP and tell the user — do not proceed without it.**
+
+---
+
+**Design**: `.specs/features/python-host/design.md`
+**Spec**: `.specs/features/python-host/spec.md`
+**Status**: Draft — pending user approval. Do not execute before approval.
+
+### Rules every task follows
+
+- **Branch ownership (MD-86).** Work only on `feature/python-host` and its worktree. Never check
+  out, commit to, push to or merge into `main`; only the repository owner merges.
+- **Current host only.** This feature binds `piperine-api` as it exists. It does not modify the
+  solver, device ABI, analyses, numerical behavior, run control or transpiler. T4 and T5 are the
+  only host-layer Rust helpers; no solver change.
+- **No host-iii.** `force`, `release`, waits, `run_until`, continued transients, reads/probes at an
+  instant and cancellation are not implemented, stubbed or faked. They stay with `host-iii`.
+- **Values are canonical; presentation is Python.** CSV, DataFrames and plots use Python libraries.
+  They do not need to match CLI CSV/SVG bytes; typed tables and records are the parity oracle
+  (MD-89).
+- **Tests are in the task.** Every task that creates or changes a tested layer writes its tests in
+  the same task. No test is deferred, removed, weakened or skipped. The API test matrix names a
+  real pytest test for every bound operation.
+- **Fail loud.** No silent fallback, no guessed value, no swallowed error. PyO3/ABI exports and
+  `#[test]` functions are the only free-function exceptions allowed by the project rules.
+- **Zero warnings, documented items, no lint escapes.** No file-scope `#![allow]`; no
+  `unwrap`/`expect` on a user-input path.
+- **Build hygiene.** Use the worktree's `CARGO_TARGET_DIR` under `/var/tmp`; never share a target
+  directory with another worktree; do not run `cargo clean`.
+- **One atomic commit per task.** Commit locally with the message given. Do not push or merge unless
+  the user explicitly asks. Record the test count before and after in `contract.md`; a decrease is
+  a failure.
+- **Python installed-package gate.** Python tests run from the installed package, not only from the
+  checkout. A test-only code path is not acceptable.
+
+---
+
+## Test Coverage Matrix
+
+> Generated from the repository guidelines and the feature spec — confirm before Execute.
+> Guidelines found: `CLAUDE.md` (zero warnings, no free functions, doc comments, MD-28, MD-38),
+> `AGENTS.md` (same), `crates/piperine-language/tests/suite_hygiene.rs` (test target hygiene),
+> and the existing tests of record of `piperine-api`, `piperine-cli`, `piperine-parity`.
+> The Python host has no baseline crate; this feature creates its test suite.
+
+| Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
+| ---------- | ------------------ | -------------------- | ---------------- | ----------- |
+| Contract and design records | none | Build gate only | `.specs/features/python-host/` | Build gate |
+| Package manifests / workspace config | none | Build gate only | `crates/piperine-python/{Cargo.toml,pyproject.toml}`, root `Cargo.toml` | Build gate |
+| Rust host helpers (`piperine-api`) | unit + integration | Every branch; positive and refusal paths; existing CLI output byte-identical for diagnostics | inline `#[cfg(test)]` and `crates/piperine-api/tests/*.rs` | `cargo test -p piperine-api` |
+| CLI existing commands (diagnostics, backend/settings) | e2e | Existing output and precedence unchanged; the new host helper is exercised | `crates/piperine-cli/tests/commands/*.rs` | `cargo test -p piperine-cli` |
+| Installed native extension and Python facade | e2e | Every bound operation; every current analysis; refusal/edge cases; installed package | `crates/piperine-python/tests/*.py` | Python gate |
+| Python presentation (CSV, DataFrames, plot) | e2e | Columns, typed values, absence, labels; optional dependencies present/absent; no CLI byte claim | `crates/piperine-python/tests/*.py` | Python gate |
+| CLI `piperine py init` | e2e | Happy path, idempotency, `--force`, missing source/interpreter, failed install, no test run | `crates/piperine-cli/tests/commands/py.rs` | `cargo test -p piperine-cli` |
+| Parity and API test matrix | integration / e2e | Every bound operation has a test row; missing/stale row fails; installed package | `crates/piperine-python/tests/` | Python gate |
+| Book and README Python examples | e2e | Every current-host example runs; deferred sketches are marked | `crates/piperine-python/tests/` | Python gate |
+| Feature records and docs | none | Build gate and repository guards | `.specs/`, `GAPS.md`, `ROADMAP.md`, `CLAUDE.md`, `AGENTS.md` | Build gate |
+
+## Gate Check Commands
+
+> Generated from the repository — confirm before Execute. The Python gate is established by T3.
+
+| Gate Level | When to Use | Command |
+| ---------- | ----------- | ------- |
+| Quick — API | After T4 or T5 | `cargo test -p piperine-api` |
+| Quick — CLI | After T4, T5, T23 or T24 | `cargo test -p piperine-cli` |
+| Quick — Python | After every Python binding, facade or matrix task | Python gate below |
+| Build | After T1-T3, T26 and any config/docs-only task | `cargo build --workspace --all-targets` (zero warnings), then `cargo test -p piperine-repository-guards` |
+| Full | T27 and the final feature gate | Build gate, `cargo test -p piperine-api`, `cargo test -p piperine-cli`, installed-package Python gate, then `cargo test --workspace` |
+
+**Python gate** (the venv is created once, by T3, under `/var/tmp`; adapt the path to the worktree):
+
+```sh
+python3 -m venv /var/tmp/piperine-python-venv
+/var/tmp/piperine-python-venv/bin/pip install maturin pytest
+CARGO_TARGET_DIR=/var/tmp/piperine-python-target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+  /var/tmp/piperine-python-venv/bin/maturin develop --manifest-path crates/piperine-python/Cargo.toml --features python
+/var/tmp/piperine-python-venv/bin/pytest crates/piperine-python/tests
+```
+
+**Installed-package gate** (fresh venv, import from outside the checkout):
+
+```sh
+python3 -m venv /var/tmp/piperine-python-install-venv
+/var/tmp/piperine-python-install-venv/bin/pip install ./crates/piperine-python pytest
+cd /var/tmp
+/var/tmp/piperine-python-install-venv/bin/pytest /home/keslarek/Git/piperine-python-host/crates/piperine-python/tests
+```
+
+The paths above are the planned worktree; adjust them to the actual worktree at Execute. The
+Python gate must use the installed wheel/extension, not an import from the source directory.
+
+---
+
+## Execution Plan
+
+Phases are ordered and run sequentially — each phase completes before the next begins, and tasks
+within a phase execute in order.
+
+**Batches** (~7 tasks, whole phases; sub-agent offer happens at Execute):
+B1 = Phases 1-2 (T1-T6, 6 tasks), B2 = Phases 3-4 (T7-T14, 7 tasks; T10 merged into T9),
+B3 = Phases 5-6 (T15-T22, 8 tasks), B4 = Phases 7-8 (T23-T27, 5 tasks).
+
+### Phase 1: Contract and package foundation
+
+Create the evidence base, the package layout and the importable extension.
+
+```
+T1 → T2 → T3
+```
+
+### Phase 2: Host helpers and typed failures
+
+The two host-layer Rust helpers, then the Python exception surface that uses them.
+
+```
+T1 → T4 → T5
+T3 → T6
+T4 → T6
+```
+
+### Phase 3: Project and session
+
+Open a project, select a run, open a session and return typed results once.
+
+```
+T5 → T7
+T6 → T7
+T7 → T8 → T9
+```
+
+### Phase 4: Presentation and verdicts
+
+Python CSV/DataFrames/plots and verdicts over the typed result.
+
+```
+T9 → T11
+T9 → T12
+T9 → T13
+T9 → T14
+```
+
+### Phase 5: Metadata, analyses and host actions
+
+Metadata and params, node sources, every current analysis and the host actions Rust already has.
+
+```
+T9 → T15 → T16
+T9 → T17
+T9 → T18
+T16 → T18
+```
+
+### Phase 6: Runtime boundaries and gates
+
+GIL/responsiveness, backend errors, the parity mapping and the API test matrix.
+
+```
+T9 → T19
+T18 → T19
+T5 → T20
+T9 → T20
+T19 → T21
+T20 → T21
+T21 → T22
+```
+
+### Phase 7: CLI Python setup
+
+The `py` submenu and the scaffold command.
+
+```
+T3 → T23 → T24
+T3 → T24
+```
+
+### Phase 8: Documents and closure
+
+The Book, the scope documents and the full feature gate.
+
+```
+T22 → T25 → T26 → T27
+```
+
+---
+
+## Task Breakdown
+
+### T1: Contract: the tree against the design
+
+**What**: Read every location `design.md` cites at `HEAD` and write `contract.md`: the exact
+public `piperine-api` host items and signatures, the CLI commands and settings selection, the
+existing Rust test targets, the seven-twin commands and fixture paths, and the baseline test
+counts. A citation that no longer holds is reported before T2.
+
+**Where**: `.specs/features/python-host/contract.md`
+**Depends on**: None
+**Reuses**: `.specs/features/host-ii/contract.md` (the form)
+**Requirement**: PYH-16, PYH-18
+
+**Tools**:
+- MCP: NONE
+- Skill: NONE (Execute uses `tlc-spec-driven`)
+
+**Done when**:
+- [ ] `contract.md` lists every current public host type, method, field and enum the Python binding must cover, with its file and signature
+- [ ] The seven historical twin commands and fixture paths are recorded
+- [ ] Baseline counts for `cargo test -p piperine-api`, `cargo test -p piperine-cli` and the repository guards are recorded
+- [ ] No source file is changed
+
+**Tests**: none
+**Gate**: build
+
+**Commit**: `docs(specs): python-host - contract of the tree against the design`
+
+---
+
+### T2: Package scaffold
+
+**What**: Create `crates/piperine-python` with the maturin mixed layout, an optional `python`
+feature, `abi3-py311`, a `cdylib`, `pyproject.toml`, `python/piperine/__init__.py`,
+`python/piperine/py.typed` and a first `.pyi`. Add it as a workspace member but not a default
+member. The ordinary Rust build must not require Python.
+
+**Where**: `crates/piperine-python/{Cargo.toml,pyproject.toml,python/piperine/}`, root `Cargo.toml`
+**Depends on**: T1
+**Reuses**: The workspace layout and `piperine-api` dependency rules
+**Requirement**: PYH-01
+
+**Tools**:
+- MCP: NONE
+- Skill: NONE
+
+**Done when**:
+- [ ] `crates/piperine-python` is a workspace member outside `default-members`
+- [ ] The `python` feature enables PyO3; the default build does not
+- [ ] `pyproject.toml` names `piperine._piperine`, the Python source directory and the feature
+- [ ] `cargo build --workspace --all-targets` passes with no Python toolchain
+- [ ] The package does not yet expose host behavior
+
+**Tests**: none
+**Gate**: build
+
+**Commit**: `feat(python): package scaffold for the Python host`
+
+---
+
+### T3: Importable extension and Python gate
+
+**What**: Add the minimal `#[pymodule] _piperine` and the public `piperine` facade import; build,
+install into the feature venv and import from outside the checkout. Establish the Python and
+installed-package gates and record their commands in `contract.md`.
+
+**Where**: `crates/piperine-python/src/lib.rs`, `crates/piperine-python/python/piperine/__init__.py`,
+`crates/piperine-python/tests/test_import.py`
+**Depends on**: T2
+**Reuses**: `piperine-api` package metadata
+**Requirement**: PYH-01, PYH-07
+
+**Tools**:
+- MCP: NONE
+- Skill: NONE
+
+**Done when**:
+- [ ] `import piperine` succeeds from a directory outside the checkout
+- [ ] `piperine.__version__` and `piperine._piperine` exist and are tested
+- [ ] `pytest` collects and passes the import test in the installed-package lane
+- [ ] The Python gate and installed-package gate commands are recorded in `contract.md`
+- [ ] Test count: the new import tests pass; no existing test removed
+
+**Tests**: e2e
+**Gate**: quick (Python)
+
+**Commit**: `feat(python): importable piperine extension`
+
+---
+
+### T4: Failure report in the host layer
+
+**What**: Move the uncoloured diagnostic report out of the CLI-only renderer and expose it from
+`piperine-api`; the CLI calls it. The bytes of `piperine check` stay identical. No solver or
+numerical change.
+
+**Where**: `crates/piperine-api/src/failure.rs` (or a new `failure/report.rs`), `crates/piperine-cli/src/render/diagnostic.rs`, tests
+**Depends on**: T1
+**Reuses**: `Diagnostic::render` and `PackageError::render`; existing CLI report tests
+**Requirement**: PYH-06
+
+**Tools**:
+- MCP: NONE
+- Skill: NONE
+
+**Done when**:
+- [ ] `Failure` exposes one host-level report/render entry point for Python and the CLI
+- [ ] `piperine check` output is byte-identical on the existing one-error fixture
+- [ ] The new unit/integration tests cover a language diagnostic, a package error and a request error
+- [ ] `cargo test -p piperine-api` and `cargo test -p piperine-cli` pass
+- [ ] Test count: the new tests pass; no existing test removed
+
+**Tests**: unit + integration + e2e
+**Gate**: quick (API + CLI)
+
+**Commit**: `feat(api): render a failure report for every host`
+
+---
+
+### T5: Runtime settings selection in the host layer
+
+**What**: Move only the reusable environment/backend/settings selection out of the CLI command
+into `piperine-api`; the CLI and the Python binding use it. The CLI flags, messages and precedence
+stay as they are.
+
+**Where**: `crates/piperine-api/src/{backend,session,settings}.rs`, `crates/piperine-cli/src/commands/run.rs`, tests
+**Depends on**: T1
+**Reuses**: `Backend::choose`, `Settings::from_environment`, `Session::open`;
+`compile_commands/run.rs` precedence
+**Requirement**: PYH-03, PYH-14
+
+**Tools**:
+- MCP: NONE
+- Skill: NONE
+
+**Done when**:
+- [ ] One API helper resolves the selected backend and settings with the current precedence
+- [ ] The CLI calls the helper; its existing tests and output are unchanged
+- [ ] New tests cover flag/variable/key/default and a named-compiler failure
+- [ ] `cargo test -p piperine-api` and `cargo test -p piperine-cli` pass
+- [ ] Test count: the new tests pass; no existing test removed
+
+**Tests**: unit + integration + e2e
+**Gate**: quick (API + CLI)
+
+**Commit**: `feat(api): one runtime settings selection for every host`
+
+---
+
+### T6: Typed failures and diagnostics in Python
+
+**What**: Map every `Failure` variant to a Python exception subclass with stage, message, supplied
+code and structured diagnostics; a failure list keeps its order and individual codes; `str(error)`
+uses T4's report. The library prints nothing. The `Project.check` binding and its `ExceptionGroup`
+behavior arrive in T7.
+
+**Where**: `crates/piperine-python/src/failure.rs`, `crates/piperine-python/python/piperine/errors.py`,
+`crates/piperine-python/tests/test_errors.py`
+**Depends on**: T3, T4
+**Reuses**: T4 report; `piperine_api::Failure`
+**Requirement**: PYH-06
+
+**Tools**:
+- MCP: NONE
+- Skill: NONE
+
+**Done when**:
+- [ ] Every current `Failure` variant has a Python exception class and a test
+- [ ] Codes, stages and diagnostic order survive; a failure list keeps its individual codes
+- [ ] `str(error)` equals the `piperine check` report for the same single failure
+- [ ] Python gate passes
+- [ ] Test count: the new tests pass; no existing test removed
+
+**Tests**: e2e
+**Gate**: quick (Python)
+
+**Commit**: `feat(python): typed failures and diagnostics`
+
+---
+
+### T7: Open and inspect a project
+
+**What**: Bind `ApiProject::at`, `file`, `runs` and `check` to `piperine.Project.open`,
+`.runs` and `.check()`. Preserve package/lone-file rules and run order.
+
+**Where**: `crates/piperine-python/src/project.rs`, `crates/piperine-python/python/piperine/project.py`,
+`crates/piperine-python/tests/test_project.py`
+**Depends on**: T5, T6
+**Reuses**: `ApiProject`, `Checked`, `Failure`
+**Requirement**: PYH-02, PYH-03
+
+**Tools**:
+- MCP: NONE
+- Skill: NONE
+
+**Done when**:
+- [ ] A package directory and a lone `.msl` file open by Rust's rules
+- [ ] `project.runs` follows manifest order and is empty for a lone file
+- [ ] A failing `check` raises the mapped exception; multiple failures use `ExceptionGroup`
+- [ ] Python gate passes
+- [ ] Test count: the new tests pass; no existing test removed
+
+**Tests**: e2e
+**Gate**: quick (Python)
+
+**Commit**: `feat(python): open and inspect a project`
+
+---
+
+### T8: Select a run and open a session
+
+**What**: Bind `Project.session`, `Session(path, ...)`, keyword overrides and the `time_resolution`
+alias. Preserve Rust selection, `NoRunError`, `P0010` validation, backend precedence and the
+lone-file analysis rule.
+
+**Where**: `crates/piperine-python/src/request.rs`, `crates/piperine-python/src/session.rs`,
+`crates/piperine-python/python/piperine/session.py`, `crates/piperine-python/tests/test_session.py`
+**Depends on**: T7
+**Reuses**: `ApiProject::request`, `RequestOverrides`, `RunSpec`, T5 settings helper
+**Requirement**: PYH-03, PYH-08
+
+**Tools**:
+- MCP: NONE
+- Skill: NONE
+
+**Done when**:
+- [ ] Named/sole/zero/multiple runs select exactly as Rust
+- [ ] Unknown keys and bad values raise `RequestError(P0010)` before a run
+- [ ] `Session(path, ...)` is the documented facade alias and both aliases are tested
+- [ ] Python gate passes
+- [ ] Test count: the new tests pass; no existing test removed
+
+**Tests**: e2e
+**Gate**: quick (Python)
+
+**Commit**: `feat(python): select a run and open a session`
+
+---
+
+### T9: Run once and return typed results
+
+**What**: Bind `Session.run` with an owned Rust record collector and the `Table`/`TableCell`
+conversion: columns, NumPy snapshots, exact `f16`/`f32`/`f128`, wide integers, text, composites,
+`Option`, `ABSENT`, NaN, empty/missing/ambiguous columns, and lifetime after `session.close()`.
+Expose `session.records` in delivery order; preserve partial records on failure and the one-shot
+refusal; do not write CLI output files.
+
+**Where**: `crates/piperine-python/src/session.rs`, `crates/piperine-python/src/record.rs`,
+`crates/piperine-python/src/table.rs`, `crates/piperine-python/src/value.rs`,
+`crates/piperine-python/python/piperine/session.py`, `crates/piperine-python/python/piperine/table.py`,
+`crates/piperine-python/tests/test_run.py`, `crates/piperine-python/tests/test_table.py`
+**Depends on**: T8
+**Reuses**: `Session::run`, `RecordSink`, `Record`, `Table`, `TableCell`, `CompositeCell`,
+`FloatCell`, `WideCell`, `ABSENT`
+**Requirement**: PYH-03, PYH-04, PYH-05
+
+**Tools**:
+- MCP: NONE
+- Skill: NONE
+
+**Done when**:
+- [ ] A successful run returns the same typed table the Rust host returns
+- [ ] A second `run()` raises the Rust refusal; no implicit rebuild or replay
+- [ ] Records remain in delivery order; a failed run keeps the prefix and returns no table
+- [ ] `csv`/`records`/`plot` manifest destinations create no files from Python
+- [ ] The typed fixture asserts every value contract row and its dtype
+- [ ] A value past `2**53`, a wide signed integer and exact binary128 bits survive
+- [ ] `None`, `Some(None)`, `ABSENT` and NaN stay distinct
+- [ ] Empty, missing and ambiguous columns behave as specified; arrays outlive `close()`
+- [ ] Python gate passes
+- [ ] Test count: the new tests pass; no existing test removed
+
+**Tests**: e2e
+**Gate**: quick (Python)
+
+**Commit**: `feat(python): run a session and return typed results`
+
+---
+
+### T11: CSV export with Python libraries
+
+**What**: Implement `table.to_csv(path)` with Python's `csv` support over the typed table. Preserve
+columns, values, composite expansion and absence; no analysis rerun; `IoError` on write failure.
+Do not claim CLI byte parity.
+
+**Where**: `crates/piperine-python/python/piperine/table.py`, `crates/piperine-python/tests/test_csv.py`
+**Depends on**: T9
+**Reuses**: The typed table and its composite leaves
+**Requirement**: PYH-04.2
+
+**Tools**:
+- MCP: NONE
+- Skill: NONE
+
+**Done when**:
+- [ ] A round-trip parse of the CSV gives the same typed cells
+- [ ] Composite and absent values are written as specified; no analysis reruns
+- [ ] A write failure raises `IoError` naming the path
+- [ ] The test states explicitly that CLI CSV byte parity is not claimed
+- [ ] Python gate passes
+- [ ] Test count: the new tests pass; no existing test removed
+
+**Tests**: e2e
+**Gate**: quick (Python)
+
+**Commit**: `feat(python): CSV export with Python libraries`
+
+---
+
+### T12: DataFrame conversions
+
+**What**: Implement `to_pandas()` and `to_polars()` when installed; preserve column order and typed
+objects; refuse losslessly impossible containers with `ValueError`; missing dependency raises
+`ImportError`.
+
+**Where**: `crates/piperine-python/python/piperine/table.py`, `crates/piperine-python/tests/test_dataframes.py`
+**Depends on**: T9
+**Reuses**: The typed table
+**Requirement**: PYH-04.3
+
+**Tools**:
+- MCP: NONE
+- Skill: NONE
+
+**Done when**:
+- [ ] pandas and Polars conversions pass when installed and fail with the named `ImportError` when not
+- [ ] Object columns keep exact types; duplicate-name refusal is tested
+- [ ] Neither conversion mutates the table
+- [ ] Python gate passes
+- [ ] Test count: the new tests pass; no existing test removed
+
+**Tests**: e2e
+**Gate**: quick (Python)
+
+**Commit**: `feat(python): DataFrame conversions`
+
+---
+
+### T13: Plot with Matplotlib
+
+**What**: Implement `table.plot()` using Matplotlib over the table's numeric columns. Preserve
+labels and values; missing `piperine[plot]` gives `ImportError`; an unplottable table gives
+`ValueError`. No CLI SVG byte claim.
+
+**Where**: `crates/piperine-python/python/piperine/table.py`, `crates/piperine-python/tests/test_plot.py`
+**Depends on**: T9
+**Reuses**: The typed table
+**Requirement**: PYH-12
+
+**Tools**:
+- MCP: NONE
+- Skill: NONE
+
+**Done when**:
+- [ ] The RC transient plot has the expected labels and series values
+- [ ] Missing Matplotlib and an unplottable table fail distinctly
+- [ ] The test states explicitly that CLI SVG byte parity is not claimed
+- [ ] Python gate passes
+- [ ] Test count: the new tests pass; no existing test removed
+
+**Tests**: e2e
+**Gate**: quick (Python)
+
+**Commit**: `feat(python): plot a table with Matplotlib`
+
+---
+
+### T14: Verdicts from the Rust host
+
+**What**: Bind `ApiVerdict`/`session.verdict()`: pass/fail, check count, failed checks, fatal record
+and target margins. Before a completed run it refuses; a negative target does not fail a passing
+`require`; a model `fatal` is a verdict, not an exception.
+
+**Where**: `crates/piperine-python/src/verdict.rs`, `crates/piperine-python/python/piperine/verdict.py`,
+`crates/piperine-python/tests/test_verdict.py`
+**Depends on**: T9
+**Reuses**: `ApiVerdict::judge`, `Record`
+**Requirement**: PYH-05.2
+
+**Tools**:
+- MCP: NONE
+- Skill: NONE
+
+**Done when**:
+- [ ] Passing, failing, fatal and target-margin cases match Rust
+- [ ] `session.verdict()` before a completed run refuses
+- [ ] A negative target remains a pass when every `require` passes
+- [ ] Python gate passes
+- [ ] Test count: the new tests pass; no existing test removed
+
+**Tests**: e2e
+**Gate**: quick (Python)
+
+**Commit**: `feat(python): verdicts from the Rust host`
+
+---
+
+### T15: Metadata and parameters
+
+**What**: Bind `Session::metadata` and pre-elaboration `params`/`param_texts`; expose the `where`
+clause text, structural flags, port and stream information. Exact integers and textual values do
+not go through `f64`.
+
+**Where**: `crates/piperine-python/src/metadata.rs`, `crates/piperine-python/python/piperine/metadata.py`,
+`crates/piperine-python/tests/test_metadata.py`
+**Depends on**: T9
+**Reuses**: `Metadata`, `ParamInfo`, `PortInfo`, `StreamInfo`, `RequestOverrides`
+**Requirement**: PYH-08
+
+**Tools**:
+- MCP: NONE
+- Skill: NONE
+
+**Done when**:
+- [ ] A structural bind before elaboration changes the selected shape
+- [ ] An exact wide input and its out-of-range rejection match Rust
+- [ ] Metadata keeps parameter order, `where` text and structural flags
+- [ ] Python gate passes
+- [ ] Test count: the new tests pass; no existing test removed
+
+**Tests**: e2e
+**Gate**: quick (Python)
+
+**Commit**: `feat(python): metadata and parameters`
+
+---
+
+### T16: Node sources
+
+**What**: Bind `NodeSource` (DC, optional AC magnitude/phase, piecewise-linear corners) and the
+source actions. Preserve the missing-source refusal; there is no implicit voltage source.
+
+**Where**: `crates/piperine-python/src/source.rs`, `crates/piperine-python/python/piperine/source.py`,
+`crates/piperine-python/tests/test_source.py`
+**Depends on**: T15
+**Reuses**: `NodeSource`, `Session::source`, `Session::source_at`
+**Requirement**: PYH-08.2, PYH-10.1
+
+**Tools**:
+- MCP: NONE
+- Skill: NONE
+
+**Done when**:
+- [ ] DC, AC and PWL sources produce the Rust request and result
+- [ ] A missing source for a node port raises the Rust refusal
+- [ ] No implicit voltage source exists
+- [ ] Python gate passes
+- [ ] Test count: the new tests pass; no existing test removed
+
+**Tests**: e2e
+**Gate**: quick (Python)
+
+**Commit**: `feat(python): node sources`
+
+---
+
+### T17: Every current analysis
+
+**What**: Bind `op`, `dc`, `ac`, `transient`, `noise`, `tf`, `pz`, `sens` and `pss` through the
+current session. Return Rust's table/report in the same order and units; keep the sweep axis and
+noise report.
+
+**Where**: `crates/piperine-python/src/analyses.rs`, `crates/piperine-python/python/piperine/session.py`,
+`crates/piperine-python/tests/test_analyses.py`
+**Depends on**: T9
+**Reuses**: `Session::run`, `Table`, `NoiseReport`, `RequestAnalysis`
+**Requirement**: PYH-09.1
+
+**Tools**:
+- MCP: NONE
+- Skill: NONE
+
+**Done when**:
+- [ ] Each current analysis has at least one positive test and its own table/report assertion
+- [ ] The DC sweep axis is first; noise exposes the report, not only the table
+- [ ] `sens_divider` and the sweep axis match the Rust host
+- [ ] Python gate passes
+- [ ] Test count: the new tests pass; no existing test removed
+
+**Tests**: e2e
+**Gate**: quick (Python)
+
+**Commit**: `feat(python): every current analysis`
+
+---
+
+### T18: Host actions Rust already has
+
+**What**: Bind `drive`, `drive_pattern`, `set_at`, `set_text`, `source`, `source_at` and `subscribe`.
+Preserve Rust validation, ordering and refusals. Do not expose `force`, `release`, waits,
+`read`/`probe` at an instant or `run_until`.
+
+**Where**: `crates/piperine-python/src/host.rs`, `crates/piperine-python/python/piperine/session.py`,
+`crates/piperine-python/tests/test_host_actions.py`
+**Depends on**: T9, T16
+**Reuses**: `Session::drive`, `drive_pattern`, `set_at`, `set_text`, `subscribe`, `source`, `source_at`
+**Requirement**: PYH-10.1
+
+**Tools**:
+- MCP: NONE
+- Skill: NONE
+
+**Done when**:
+- [ ] A driven/`set_at` mixed run matches the Rust request and result
+- [ ] Every current action's refusal path is tested; a refused action changes nothing
+- [ ] `force`, `release`, waits, read-at-instant and `run_until` are absent from the installed module
+- [ ] Python gate passes
+- [ ] Test count: the new tests pass; no existing test removed
+
+**Tests**: e2e
+**Gate**: quick (Python)
+
+**Commit**: `feat(python): the host actions Rust already has`
+
+---
+
+### T19: Responsive native calls
+
+**What**: Release the GIL while a native build or run works, and keep one in-flight operation per
+session. Other Python threads execute; no user callback enters a solver iteration. No cancellation
+promise is added.
+
+**Where**: `crates/piperine-python/src/session.rs`, `crates/piperine-python/tests/test_runtime.py`
+**Depends on**: T9, T18
+**Reuses**: PyO3 detach; the session worker boundary
+**Requirement**: PYH-13.1
+
+**Tools**:
+- MCP: NONE
+- Skill: NONE
+
+**Done when**:
+- [ ] A second Python thread executes while a native run is in progress
+- [ ] A second in-flight operation on one session is refused; a closed session is refused
+- [ ] No user Python callback is invoked from the solver
+- [ ] The documentation states that cancellation remains with `host-iii`
+- [ ] Python gate passes
+- [ ] Test count: the new tests pass; no existing test removed
+
+**Tests**: e2e
+**Gate**: quick (Python)
+
+**Commit**: `feat(python): responsive native calls`
+
+---
+
+### T20: Backend errors keep their cause
+
+**What**: Expose explicit backend selection and map missing compiler, linker, cache or provisioner
+failures to `BackendError` with the Rust cause. No automatic fallback; explicit `interp` works for
+its supported subset.
+
+**Where**: `crates/piperine-python/src/backend.rs`, `crates/piperine-python/python/piperine/backend.py`,
+`crates/piperine-python/tests/test_backend.py`
+**Depends on**: T5, T9
+**Reuses**: T5 helper, `Backend`, `Failure::Backend`
+**Requirement**: PYH-14
+
+**Tools**:
+- MCP: NONE
+- Skill: NONE
+
+**Done when**:
+- [ ] `backend="rust"`/`"interp"` and environment precedence match Rust
+- [ ] A deliberately invalid compiler path raises `BackendError` naming the cause
+- [ ] No fallback backend is attempted; explicit `interp` runs its supported model
+- [ ] Python gate passes
+- [ ] Test count: the new tests pass; no existing test removed
+
+**Tests**: e2e
+**Gate**: quick (Python)
+
+**Commit**: `feat(python): backend errors keep their cause`
+
+---
+
+### T21: Host surface parity gate
+
+**What**: Add the checked-in Rust→Python mapping table and the installed-module inventory gate.
+Every current public host item is mapped or has an exact reviewed exception; missing, changed or
+stale rows fail. The host pairing rules of MD-88/PYH-16 are enforced.
+
+**Where**: `crates/piperine-python/tests/host_surface.tsv`, `crates/piperine-python/tests/test_host_surface.py`
+**Depends on**: T19, T20
+**Reuses**: `contract.md`, all binding tasks T3-T9 and T11-T20
+**Requirement**: PYH-07, PYH-16
+
+**Tools**:
+- MCP: NONE
+- Skill: NONE
+
+**Done when**:
+- [ ] The mapping table covers every current public host operation the Python binding exposes
+- [ ] Every Pythonic adaptation and exception names its Rust item and reason; no wildcard
+- [ ] Removing one native binding and adding one unbound Rust host member each fail the gate
+- [ ] The gate inspects the installed module, not only the `.pyi`
+- [ ] Python gate passes
+- [ ] Test count: the new gate tests pass; no existing test removed
+
+**Tests**: e2e
+**Gate**: quick (Python)
+
+**Commit**: `test(python): host surface parity gate`
+
+---
+
+### T22: API test matrix gate
+
+**What**: Add the Python API test matrix keyed to the same Rust items as T21. Every bound operation
+has at least one pytest test; every row names an existing test; missing, removed or stale rows
+fail. The matrix covers every current analysis, host action, typed result, metadata and
+presentation path.
+
+**Where**: `crates/piperine-python/tests/api_cases.tsv`, `crates/piperine-python/tests/test_api_matrix.py`
+**Depends on**: T21
+**Reuses**: T21 keys; all Python tests from T3-T9 and T11-T20
+**Requirement**: PYH-18
+
+**Tools**:
+- MCP: NONE
+- Skill: NONE
+
+**Done when**:
+- [ ] Every bound operation has a row and each row names a real pytest test
+- [ ] Removing a test row, removing a test, or adding a bound operation with no test fails
+- [ ] Tests run from the installed package and cover backend selection and the seven-twin value comparison
+- [ ] Python gate passes
+- [ ] Test count: the new matrix tests pass; no existing test removed
+
+**Tests**: e2e
+**Gate**: quick (Python)
+
+**Commit**: `test(python): every bound host feature has a Python test`
+
+---
+
+### T23: CLI `py` submenu
+
+**What**: Add the `py` submenu to the command tree with `init` and its flags (`--source`,
+`--python`, `--venv`, `--run`, `--force`). `piperine py` with no subcommand prints help. No
+Python test runner or discovery is added.
+
+**Where**: `crates/piperine-cli/src/cli.rs`, `crates/piperine-cli/src/commands/py.rs`,
+`crates/piperine-cli/tests/commands/py.rs`, `crates/piperine-cli/tests/commands/main.rs`
+**Depends on**: T3
+**Reuses**: The clap builder command tree; `piperine-project`; Q7's pytest runner
+**Requirement**: PYH-17
+
+**Tools**:
+- MCP: NONE
+- Skill: NONE
+
+**Done when**:
+- [ ] `piperine py --help` lists `init`; `piperine py` alone prints help
+- [ ] The flags parse and invalid values fail with a usage error
+- [ ] `piperine py test` is not a command
+- [ ] The command module is registered in the `commands` target with its `//!` scope header
+- [ ] `cargo test -p piperine-cli` passes
+- [ ] Test count: the new CLI tests pass; no existing test removed
+
+**Tests**: e2e
+**Gate**: quick (CLI)
+
+**Commit**: `feat(cli): py submenu for Python setup`
+
+---
+
+### T24: `piperine py init`
+
+**What**: Implement the scaffold: resolve source/interpreter, create/reuse `.venv`, install the
+local package and pytest, write `tests/test_piperine.py`, support `--run` and `--force`, and keep
+`Piperine.toml` untouched. Fail loud on a missing project/source/interpreter or failed install;
+never run pytest or discover tests.
+
+**Where**: `crates/piperine-cli/src/commands/py.rs`, `crates/piperine-cli/tests/commands/py.rs`,
+`crates/piperine-python/tests/test_setup.py`
+**Depends on**: T23, T3
+**Reuses**: T23 command tree; local `piperine-python`; standard-library `venv`; pytest
+**Requirement**: PYH-17
+
+**Tools**:
+- MCP: NONE
+- Skill: NONE
+
+**Done when**:
+- [ ] A temp project gets `.venv` and `tests/test_piperine.py`; `Piperine.toml` is unchanged
+- [ ] A second run reuses the venv and leaves the test; `--force` replaces it
+- [ ] Missing `Piperine.toml`, source, interpreter or failed install fails naming the step
+- [ ] The generated test opens the project and, with `--run`, runs that run; no test is run by the CLI
+- [ ] `cargo test -p piperine-cli` and the Python installed-package lane pass
+- [ ] Test count: the new CLI/Python tests pass; no existing test removed
+
+**Tests**: e2e
+**Gate**: full
+
+**Commit**: `feat(cli): py init creates the Python host environment`
+
+---
+
+### T25: The Book's Python chapter
+
+**What**: Add the Book chapter for the current Python host: setup, open/run, typed table, records,
+verdict, metadata, analyses, host actions, CSV/DataFrames/plot and errors. Every current-host
+example runs as a pytest test; sketches needing `host-iii` carry a deferred marker.
+
+**Where**: `docs/book/` (the Python chapter), `crates/piperine-python/tests/test_book.py`
+**Depends on**: T22
+**Reuses**: The installed package; the current host examples
+**Requirement**: PYH-15
+
+**Tools**:
+- MCP: NONE
+- Skill: NONE
+
+**Done when**:
+- [ ] The Book chapter uses only the delivered current host
+- [ ] Every current-host example passes as a pytest test from the installed package
+- [ ] `force`, waits and continuation sketches are marked deferred to `host-iii`
+- [ ] Python gate passes
+- [ ] Test count: the new Book-example tests pass; no existing test removed
+
+**Tests**: e2e
+**Gate**: quick (Python)
+
+**Commit**: `docs(book): the Python host of the current API`
+
+---
+
+### T26: Scope documents and B4
+
+**What**: Update `GAPS.md`, `ROADMAP.md`, `CLAUDE.md`, `AGENTS.md` and the spec traceability to say
+what is delivered and what remains with `host-iii`: no Python test discovery, no solver change, no
+byte-identical CSV/SVG claim. Close only the current-host part of B4.
+
+**Where**: `GAPS.md`, `ROADMAP.md`, `CLAUDE.md`, `AGENTS.md`, `.specs/features/python-host/spec.md`
+**Depends on**: T25
+**Reuses**: T25 examples and the existing repository records
+**Requirement**: PYH-15
+
+**Tools**:
+- MCP: NONE
+- Skill: NONE
+
+**Done when**:
+- [ ] B4 is closed only for the current host; `host-iii` capabilities remain named
+- [ ] No document claims force/release/waits, async sequencing, solver changes or CSV/SVG byte parity
+- [ ] `cargo build --workspace --all-targets` and `cargo test -p piperine-repository-guards` pass
+- [ ] Existing repository records are updated, not deleted
+
+**Tests**: none
+**Gate**: build
+
+**Commit**: `docs: python host scope and deferred host-iii`
+
+---
+
+### T27: Full feature gate and handoff
+
+**What**: Run the full feature gate, record the final test counts and traceability, and hand off
+the branch. Do not merge, do not mark the feature verified before the independent Verifier.
+
+**Where**: `.specs/features/python-host/contract.md`, `.specs/features/python-host/tasks.md`
+**Depends on**: T26
+**Reuses**: Every task above
+**Requirement**: PYH-15
+
+**Tools**:
+- MCP: NONE
+- Skill: NONE
+
+**Done when**:
+- [ ] Build gate passes with zero warnings
+- [ ] `cargo test -p piperine-repository-guards` passes
+- [ ] `cargo test -p piperine-api` and `cargo test -p piperine-cli` pass
+- [ ] Installed-package Python gate and the API test matrix pass
+- [ ] `cargo test --workspace` passes once for the feature (or the documented known-red baseline is reported, not hidden)
+- [ ] Final test counts and the branch handoff are recorded; no merge into `main`
+
+**Tests**: none
+**Gate**: full
+
+**Commit**: `test: python-host full feature gate`
+
+---
+
+## Phase Execution Map
+
+Visual representation of task ordering. Phases run in sequence, and tasks within a phase run in
+order.
+
+```
+Phase 1 → Phase 2 → Phase 3 → Phase 4 → Phase 5 → Phase 6 → Phase 7 → Phase 8
+
+Phase 1:  T1 ──→ T2 ──→ T3
+Phase 2:  T1 ──→ T4 ──→ T5
+          T3 ──→ T6
+          T4 ──→ T6
+Phase 3:  T5 ──→ T7
+          T6 ──→ T7 ──→ T8 ──→ T9
+Phase 4:  T9 ──→ T11 ──→ T12 ──→ T13
+          T9 ──→ T14
+Phase 5:  T9 ──→ T15 ──→ T16
+          T9 ──→ T17
+          T9 ──→ T18
+          T16 ──→ T18
+Phase 6:  T9 ──→ T19
+          T18 ──→ T19
+          T5 ──→ T20
+          T9 ──→ T20
+          T19 ──→ T21
+          T20 ──→ T21 ──→ T22
+Phase 7:  T3 ──→ T23 ──→ T24
+          T3 ──→ T24
+Phase 8:  T22 ──→ T25 ──→ T26 ──→ T27
+```
+
+Execution is strictly sequential — there is no intra-phase parallelism. A phase is never split
+across batches; batches run one after another.
+
+---
+
+## Task Granularity Check
+
+| Task | Scope | Status |
+| --- | --- | --- |
+| T1: Contract | One record | ✅ Granular |
+| T2: Package scaffold | One package configuration | ✅ Granular |
+| T3: Importable extension | One module/import path | ✅ Granular |
+| T4: Failure report | One host helper | ✅ Granular |
+| T5: Settings helper | One host helper | ✅ Granular |
+| T6: Typed failures | One exception surface | ✅ Granular |
+| T7: Project | One facade component | ✅ Granular |
+| T8: Session construction | One facade component | ✅ Granular |
+| T9: Run and typed results | One result path | ✅ Granular |
+| T11: CSV | One presentation function | ✅ Granular |
+| T12: DataFrames | One presentation function pair | ✅ Granular |
+| T13: Plot | One presentation function | ✅ Granular |
+| T14: Verdict | One result component | ✅ Granular |
+| T15: Metadata and params | One metadata component | ✅ Granular |
+| T16: Node sources | One source component | ✅ Granular |
+| T17: Analyses | One analysis binding family | ✅ Granular |
+| T18: Host actions | One existing-action family | ✅ Granular |
+| T19: Responsive calls | One runtime boundary | ✅ Granular |
+| T20: Backend errors | One error path | ✅ Granular |
+| T21: Parity gate | One gate | ✅ Granular |
+| T22: API test matrix | One gate | ✅ Granular |
+| T23: CLI submenu | One command tree change | ✅ Granular |
+| T24: `py init` | One CLI command | ✅ Granular |
+| T25: Book chapter | One document | ✅ Granular |
+| T26: Scope docs | One documentation update | ✅ Granular |
+| T27: Final gate | One closure gate | ✅ Granular |
+
+## Diagram-Definition Cross-Check
+
+| Task | Depends On (task body) | Diagram Shows | Status |
+| --- | --- | --- | --- |
+| T1 | None | No arrow | ✅ Match |
+| T2 | T1 | T1 → T2 | ✅ Match |
+| T3 | T2 | T2 → T3 | ✅ Match |
+| T4 | T1 | T1 → T4 | ✅ Match |
+| T5 | T1 | T1 → T5 | ✅ Match |
+| T6 | T3, T4 | T3 → T6, T4 → T6 | ✅ Match |
+| T7 | T5, T6 | T5 → T7, T6 → T7 | ✅ Match |
+| T8 | T7 | T7 → T8 | ✅ Match |
+| T9 | T8 | T8 → T9 | ✅ Match |
+| T11 | T9 | T9 → T11 | ✅ Match |
+| T12 | T9 | T9 → T12 | ✅ Match |
+| T13 | T9 | T9 → T13 | ✅ Match |
+| T14 | T9 | T9 → T14 | ✅ Match |
+| T15 | T9 | T9 → T15 | ✅ Match |
+| T16 | T15 | T15 → T16 | ✅ Match |
+| T17 | T9 | T9 → T17 | ✅ Match |
+| T18 | T9, T16 | T9 → T18, T16 → T18 | ✅ Match |
+| T19 | T9, T18 | T9 → T19, T18 → T19 | ✅ Match |
+| T20 | T5, T9 | T5 → T20, T9 → T20 | ✅ Match |
+| T21 | T19, T20 | T19 → T21, T20 → T21 | ✅ Match |
+| T22 | T21 | T21 → T22 | ✅ Match |
+| T23 | T3 | T3 → T23 | ✅ Match |
+| T24 | T23, T3 | T23 → T24, T3 → T24 | ✅ Match |
+| T25 | T22 | T22 → T25 | ✅ Match |
+| T26 | T25 | T25 → T26 | ✅ Match |
+| T27 | T26 | T26 → T27 | ✅ Match |
+
+T21 requires every binding task T3-T9 and T11-T20 to be complete; the phase order and its
+`T19, T20` dependencies enforce that no binding is skipped.
+
+## Test Co-location Validation
+
+| Task | Code Layer Created/Modified | Matrix Requires | Task Says | Status |
+| --- | --- | --- | --- | --- |
+| T1 | Contract/design record | none | none | ✅ OK |
+| T2 | Package manifests/config | none | none | ✅ OK |
+| T3 | Installed extension/facade | e2e | e2e | ✅ OK |
+| T4 | Rust host helper + CLI diagnostic | unit + integration + e2e | unit + integration + e2e | ✅ OK |
+| T5 | Rust host helper + CLI settings | unit + integration + e2e | unit + integration + e2e | ✅ OK |
+| T6 | Python binding/facade | e2e | e2e | ✅ OK |
+| T7 | Python binding/facade | e2e | e2e | ✅ OK |
+| T8 | Python binding/facade | e2e | e2e | ✅ OK |
+| T9 | Python binding/facade + typed results | e2e | e2e | ✅ OK |
+| T11 | Python presentation | e2e | e2e | ✅ OK |
+| T12 | Python presentation | e2e | e2e | ✅ OK |
+| T13 | Python presentation | e2e | e2e | ✅ OK |
+| T14 | Python binding/facade | e2e | e2e | ✅ OK |
+| T15 | Python binding/facade | e2e | e2e | ✅ OK |
+| T16 | Python binding/facade | e2e | e2e | ✅ OK |
+| T17 | Python binding/facade | e2e | e2e | ✅ OK |
+| T18 | Python binding/facade | e2e | e2e | ✅ OK |
+| T19 | Python binding/facade | e2e | e2e | ✅ OK |
+| T20 | Python binding/facade | e2e | e2e | ✅ OK |
+| T21 | Parity gate | integration/e2e | e2e | ✅ OK |
+| T22 | API test matrix | integration/e2e | e2e | ✅ OK |
+| T23 | CLI submenu | e2e | e2e | ✅ OK |
+| T24 | CLI `py init` + Python | e2e | e2e | ✅ OK |
+| T25 | Book examples | e2e | e2e | ✅ OK |
+| T26 | Docs/feature records | none | none | ✅ OK |
+| T27 | Feature closure | none | none | ✅ OK |
+
+**Approval:** Pending user approval. No task has been executed, no code was changed, and no test
+was run for this plan.
