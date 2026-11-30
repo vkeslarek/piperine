@@ -9,6 +9,7 @@ use crate::pom::{BuiltinId, BuiltinRole, DeclarationId, Design, BodyExpressionId
 /// is ordered so that an instantiation, a list of types and values, can key a map.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum CheckedType {
+    /// `f64` (`Float<64>`): IEEE 754 binary64.
     F64,
     /// `f32` (`Float<32>`): IEEE 754 binary32.
     F32,
@@ -16,6 +17,7 @@ pub enum CheckedType {
     F16,
     /// `f128` (`Float<128>`): IEEE 754 binary128.
     F128,
+    /// `bool`.
     Bool,
     /// `()`.
     Unit,
@@ -35,11 +37,19 @@ pub enum CheckedType {
     /// `UInt<N>` or `Int<N>` whose width names const parameters of the generic item being checked (`UInt<N>` in
     /// `impl<const N: usize> Logic<N>`): an integer of a width the instantiation gives. Substitution turns it into
     /// `UInt(n)` or `Int(n)` once the width is a number.
-    GenericInteger { signed: bool, width: ConstTerm },
+    GenericInteger {
+        /// Whether the integer is signed.
+        signed: bool,
+        /// The width supplied by the instantiation.
+        width: ConstTerm,
+    },
     /// `Float<N>` whose width names a const parameter of the generic item being checked (`Float<N>` in
     /// `impl<const N: usize> Float<N>`): a float of the width the instantiation gives, one of 16, 32, 64 and 128.
     /// Substitution turns it into `F16`, `F32`, `F64` or `F128` once the width is one of those numbers.
-    GenericFloat { width: ConstTerm },
+    GenericFloat {
+        /// The width supplied by the instantiation.
+        width: ConstTerm,
+    },
     /// An enum of unit variants deriving `Repr`, by its declaration.
     Enum(Nominal),
     /// `Option<T>`.
@@ -48,7 +58,12 @@ pub enum CheckedType {
     Tuple(Vec<CheckedType>),
     /// A discrete carrier of the nature `Bit<value>` (a `signal` or a port). Reading one gives
     /// its `value`; the carrier type itself is what a declaration has.
-    Carrier { nature: DeclarationId, value: Box<CheckedType> },
+    Carrier {
+        /// The carrier's nature declaration.
+        nature: DeclarationId,
+        /// The type obtained by reading the carrier.
+        value: Box<CheckedType>,
+    },
     /// `Event` (part IV §13): something that fires at instants. It has no `Repr`: it is never
     /// carried, committed or stored.
     Event,
@@ -65,11 +80,21 @@ pub enum CheckedType {
     /// The value of `a..b`, `a..=b`, `a..`, `..b` or `..=b` over one integer or float type (§1.5.11,
     /// H.6). It cannot be written. `iterable` is true for an integer range with both bounds: only
     /// that range is an iterator (H.6 rule 3).
-    Range { element: Box<CheckedType>, iterable: bool },
+    Range {
+        /// The type of the range's bounds and elements.
+        element: Box<CheckedType>,
+        /// Whether the range is an iterator.
+        iterable: bool,
+    },
     /// The iterator of `iter()`, a range or an adaptor (H.7). It cannot be written. `reversible`
     /// is true when `rev` applies (H.7 rule 3): `iter()` of an array, an integer range, and the
     /// `map`, `enumerate`, `zip` and `rev` of those.
-    Iterator { element: Box<CheckedType>, reversible: bool },
+    Iterator {
+        /// The type of the iterator's elements.
+        element: Box<CheckedType>,
+        /// Whether the iterator can run backwards.
+        reversible: bool,
+    },
     /// A type or nature parameter of the generic item being checked (`T` of `fn f<T: Repr>`),
     /// by its declaration: opaque, it offers what its bounds give and nothing else.
     Param(DeclarationId),

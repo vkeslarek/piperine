@@ -7,7 +7,9 @@ use serde::{Deserialize, Serialize};
 /// A half-open byte range `start..end` into the source text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub struct Span {
+    /// Inclusive starting byte offset.
     pub start: usize,
+    /// Exclusive ending byte offset.
     pub end: usize,
 }
 

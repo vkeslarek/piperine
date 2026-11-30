@@ -136,7 +136,9 @@ impl EntryDepth {
 /// diagnostic, in source order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParseResult {
+    /// Parsed file, possibly partial on error.
     pub file: File,
+    /// Diagnostics in source order.
     pub diagnostics: Vec<Diagnostic>,
 }
 

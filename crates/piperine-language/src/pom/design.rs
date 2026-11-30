@@ -30,7 +30,9 @@ pub struct SourceFileData {
     pub path: Option<PathBuf>,
     /// The crate the file belongs to.
     pub crate_id: CrateId,
+    /// Source text as loaded.
     pub text: String,
+    /// Parsed syntax tree retained for this file.
     pub ast: ast::File,
     /// The file's `Namespace` declaration.
     pub root: DeclarationId,
@@ -39,10 +41,15 @@ pub struct SourceFileData {
 /// The serialized shape of a [`SourceFileData`]: every field but the tree.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SourceFileRepr {
+    /// Registered name or file name on disk.
     pub name: String,
+    /// Virtual or disk path, if present.
     pub path: Option<PathBuf>,
+    /// Crate containing the file.
     pub crate_id: CrateId,
+    /// Source text used to rebuild the syntax tree.
     pub text: String,
+    /// The file's namespace declaration.
     pub root: DeclarationId,
 }
 
@@ -62,7 +69,9 @@ impl From<SourceFileData> for SourceFileRepr {
 /// A diagnostic and the file it was found in.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DesignDiagnostic {
+    /// File containing the diagnostic's spans.
     pub file: FileId,
+    /// The diagnostic reported for the file.
     pub diagnostic: Diagnostic,
 }
 

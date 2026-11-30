@@ -649,8 +649,11 @@ pub struct Use<'d> {
 /// One flattened leaf of a `use` tree.
 #[derive(Clone, Copy, Debug)]
 pub struct ImportRef<'d> {
+    /// The imported path.
     pub path: ReflectedPath<'d>,
+    /// The authored alias, if any.
     pub alias: Option<&'d str>,
+    /// Whether the leaf imports all names with `*`.
     pub glob: bool,
 }
 

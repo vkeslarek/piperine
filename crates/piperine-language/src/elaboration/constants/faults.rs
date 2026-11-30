@@ -9,32 +9,89 @@ use crate::pom::{DeclarationId, BodyExpressionId};
 pub enum ConstFault {
     /// A read of a param with no binding: the caller says whether it is a param of the parent
     /// (`P0001`) or a param no value was given to (`E0321`).
-    UnboundParam { expression: BodyExpressionId, param: DeclarationId },
+    UnboundParam {
+        /// The parameter read.
+        expression: BodyExpressionId,
+        /// The unbound parameter declaration.
+        param: DeclarationId,
+    },
     /// Something only a run can give: a probe, an environment function, a node, a module.
-    Dynamic { expression: BodyExpressionId, what: String },
+    Dynamic {
+        /// The expression requiring a run-time value.
+        expression: BodyExpressionId,
+        /// A description of the run-time value.
+        what: String,
+    },
     /// A form of the subset the evaluator does not fold: `P0001` naming `refusal`.
-    Refused { expression: BodyExpressionId, refusal: Box<Refusal> },
+    Refused {
+        /// The expression the evaluator cannot fold.
+        expression: BodyExpressionId,
+        /// The refused form and its details.
+        refusal: Box<Refusal>,
+    },
     /// A `const` item with no value (a declaration in a trait): nothing to fold.
-    NoValue { declaration: DeclarationId },
+    NoValue {
+        /// The constant declaration without an initializer.
+        declaration: DeclarationId,
+    },
     /// A panic of the evaluation (§1 rule 11): an integer division or remainder by zero, a shift
     /// by a negative amount, a `clamp` whose bounds are crossed. `E0104` at elaboration.
-    Panic { expression: BodyExpressionId, what: String },
+    Panic {
+        /// The expression whose evaluation panicked.
+        expression: BodyExpressionId,
+        /// A description of the panic.
+        what: String,
+    },
     /// The initializer of the `const` item `constant` reads, at `expr`, something only a run gives
     /// (`what`): the `const` is not a const expression (§3.9.2, `E0188`).
-    NotConstant { expression: BodyExpressionId, constant: DeclarationId, what: String },
+    NotConstant {
+        /// The expression requiring a run-time value.
+        expression: BodyExpressionId,
+        /// The constant whose initializer is being folded.
+        constant: DeclarationId,
+        /// A description of the run-time value.
+        what: String,
+    },
     /// A `const` read, at `expr`, while its own initializer is being folded: it depends on itself
     /// (§3.9.2, `E0188`).
-    Cyclic { expression: BodyExpressionId, constant: DeclarationId },
+    Cyclic {
+        /// The cyclic constant read.
+        expression: BodyExpressionId,
+        /// The constant already being folded.
+        constant: DeclarationId,
+    },
     /// The file an `include_str!` at `expr` names has no text (§20 errors: `E0612`, `E0613`).
-    File { expression: BodyExpressionId, fault: FileFault },
+    File {
+        /// The `include_str!` expression.
+        expression: BodyExpressionId,
+        /// The file access fault.
+        fault: FileFault,
+    },
     /// The text `parse_table` or `parse_hex` reads does not fit the `const`'s type (`E0614`) or is not in the
     /// format (`E0706`, §22.6.4): `message` names the source and the row.
-    Table { expression: BodyExpressionId, code: &'static str, message: String },
+    Table {
+        /// The table parsing expression.
+        expression: BodyExpressionId,
+        /// The diagnostic code.
+        code: &'static str,
+        /// The diagnostic message naming the source and row.
+        message: String,
+    },
     /// A read of a `let` written in a generation arm the evaluation does not take (§8.2.24, `E0342`): `message` names it.
-    Ungenerated { expression: BodyExpressionId, message: String },
+    Ungenerated {
+        /// The read of the ungenerated binding.
+        expression: BodyExpressionId,
+        /// The diagnostic message naming the binding.
+        message: String,
+    },
     /// A `break`, `continue` or `return` on its way to the loop or function it leaves; the value it
     /// carries waits in the evaluator. Never reaches a caller of [`ConstEval::value`].
-    Leaves { expression: BodyExpressionId, exit: FaultExit },
+    Leaves {
+        /// The expression that leaves the loop or function.
+        expression: BodyExpressionId,
+        /// The kind of exit.
+        exit: FaultExit,
+    },
 }
 
 /// Which exit a [`ConstFault::Leaves`] is.

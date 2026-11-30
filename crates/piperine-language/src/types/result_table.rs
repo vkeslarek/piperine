@@ -41,7 +41,9 @@ pub enum RecordArgument {
 /// `is_static()`, directly or through a `let`, a function argument or a result (part III §8.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ResultTableContinuity {
+    /// The expression does not read any of the listed continuous sources.
     Discrete,
+    /// The expression reads at least one of the listed continuous sources.
     Continuous,
 }
 

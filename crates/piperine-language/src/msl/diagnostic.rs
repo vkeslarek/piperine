@@ -63,11 +63,15 @@ impl RemovedNames {
 /// optional help line naming the correct form.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Diagnostic {
+    /// Specification error code.
     pub code: Cow<'static, str>,
+    /// One-line error message.
     pub message: String,
     /// The offending span and the text of its label.
     pub primary: (Span, String),
+    /// Additional source spans and their labels.
     pub secondary: Vec<(Span, String)>,
+    /// Optional guidance on the correct form.
     pub help: Option<String>,
 }
 

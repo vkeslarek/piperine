@@ -10,8 +10,11 @@ use serde::{Deserialize, Serialize};
 /// What a built-in is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BuiltinKind {
+    /// A primitive type or type family.
     Type,
+    /// A built-in trait bound.
     Trait,
+    /// A built-in carrier method.
     Method,
     /// A reference node of the language: `gnd`.
     Node,
@@ -58,6 +61,7 @@ pub enum BuiltinRole {
 pub struct BuiltinInfo {
     /// The spelling; `uN`, `iN` and `fN` stand for every width of the family.
     pub name: &'static str,
+    /// The category of built-in name.
     pub kind: BuiltinKind,
     /// What the row is, which the readers of the table match instead of the spelling.
     pub role: BuiltinRole,
@@ -118,6 +122,7 @@ impl BuiltinRole {
     }
 }
 
+/// Builtin names, roles and specification references used during resolution.
 pub const BUILTINS: &[BuiltinInfo] = &[
     row("uN", BuiltinKind::Type, BuiltinRole::SizedUnsigned, "§1"),
     row("iN", BuiltinKind::Type, BuiltinRole::SizedSigned, "§1"),

@@ -18,15 +18,126 @@ use super::span::Span;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Keyword {
     // Rust 2024 strict keywords.
-    As, Break, Const, Continue, Crate, Else, Enum, Extern, False, Fn, For, If, Impl,
-    In, Let, Loop, Match, Mod, Move, Mut, Pub, Ref, Return, SelfLower, SelfUpper,
-    Static, Struct, Super, Trait, True, Type, Unsafe, Use, Where, While, Async, Await,
+    /// `as`.
+    As,
+    /// `break`.
+    Break,
+    /// `const`.
+    Const,
+    /// `continue`.
+    Continue,
+    /// `crate`.
+    Crate,
+    /// `else`.
+    Else,
+    /// `enum`.
+    Enum,
+    /// `extern`.
+    Extern,
+    /// `false`.
+    False,
+    /// `fn`.
+    Fn,
+    /// `for`.
+    For,
+    /// `if`.
+    If,
+    /// `impl`.
+    Impl,
+    /// `in`.
+    In,
+    /// `let`.
+    Let,
+    /// `loop`.
+    Loop,
+    /// `match`.
+    Match,
+    /// `mod`.
+    Mod,
+    /// `move`.
+    Move,
+    /// `mut`.
+    Mut,
+    /// `pub`.
+    Pub,
+    /// `ref`.
+    Ref,
+    /// `return`.
+    Return,
+    /// `self`.
+    SelfLower,
+    /// `Self`.
+    SelfUpper,
+    /// `static`.
+    Static,
+    /// `struct`.
+    Struct,
+    /// `super`.
+    Super,
+    /// `trait`.
+    Trait,
+    /// `true`.
+    True,
+    /// `type`.
+    Type,
+    /// `unsafe`.
+    Unsafe,
+    /// `use`.
+    Use,
+    /// `where`.
+    Where,
+    /// `while`.
+    While,
+    /// `async`.
+    Async,
+    /// `await`.
+    Await,
+    /// `dyn`.
     Dyn,
     // Rust 2024 reserved for future use.
-    Abstract, Become, Box, Do, Final, Macro, Override, Private, TypeOf, Unsized, Virtual,
-    Yield, Try, Generation,
+    /// `abstract`.
+    Abstract,
+    /// `become`.
+    Become,
+    /// `box`.
+    Box,
+    /// `do`.
+    Do,
+    /// `final`.
+    Final,
+    /// `macro`.
+    Macro,
+    /// `override`.
+    Override,
+    /// `priv`.
+    Private,
+    /// `typeof`.
+    TypeOf,
+    /// `unsized`.
+    Unsized,
+    /// `virtual`.
+    Virtual,
+    /// `yield`.
+    Yield,
+    /// `try`.
+    Try,
+    /// `gen`.
+    Generation,
     // Added by MSL (Appendix A.1).
-    Module, Nature, Signal, On, Out, Flip, After,
+    /// `module`.
+    Module,
+    /// `nature`.
+    Nature,
+    /// `signal`.
+    Signal,
+    /// `on`.
+    On,
+    /// `out`.
+    Out,
+    /// `flip`.
+    Flip,
+    /// `after`.
+    After,
 }
 
 /// Every reserved word and its spelling: the one place the two meet.
@@ -65,12 +176,108 @@ impl Keyword {
 /// ([`Punctuation::LessThanMinus`]) are Appendix A.5's two operators.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Punctuation {
-    Plus, Minus, Star, Slash, Percent, Caret, Not, And, Or, AndAnd, OrOr, Shl,
-    PlusEq, MinusEq, StarEq, SlashEq, PercentEq, CaretEq, AndEq, OrEq, ShlEq,
-    Eq, EqEq, Ne, GreaterThan, LessThan, LessEqual, At, Underscore, Dot, DotDot, DotDotDot, DotDotEq,
-    Comma, Semi, Colon, ColonColon, Arrow, FatArrow, Pound, Dollar, Question, Tilde,
-    LeftParenthesis, RightParenthesis, LeftBracket, RightBracket, LeftBrace, RightBrace,
-    PlusGreaterThan, LessThanMinus,
+    /// `+`.
+    Plus,
+    /// `-`.
+    Minus,
+    /// `*`.
+    Star,
+    /// `/`.
+    Slash,
+    /// `%`.
+    Percent,
+    /// `^`.
+    Caret,
+    /// `!`.
+    Not,
+    /// `&`.
+    And,
+    /// `|`.
+    Or,
+    /// `&&`.
+    AndAnd,
+    /// `||`.
+    OrOr,
+    /// `<<`.
+    Shl,
+    /// `+=`.
+    PlusEq,
+    /// `-=`.
+    MinusEq,
+    /// `*=`.
+    StarEq,
+    /// `/=`.
+    SlashEq,
+    /// `%=`.
+    PercentEq,
+    /// `^=`.
+    CaretEq,
+    /// `&=`.
+    AndEq,
+    /// `|=`.
+    OrEq,
+    /// `<<=`.
+    ShlEq,
+    /// `=`.
+    Eq,
+    /// `==`.
+    EqEq,
+    /// `!=`.
+    Ne,
+    /// `>`.
+    GreaterThan,
+    /// `<`.
+    LessThan,
+    /// `<=`.
+    LessEqual,
+    /// `@`.
+    At,
+    /// `_`.
+    Underscore,
+    /// `.`.
+    Dot,
+    /// `..`.
+    DotDot,
+    /// `...`.
+    DotDotDot,
+    /// `..=`.
+    DotDotEq,
+    /// `,`.
+    Comma,
+    /// `;`.
+    Semi,
+    /// `:`.
+    Colon,
+    /// `::`.
+    ColonColon,
+    /// `->`.
+    Arrow,
+    /// `=>`.
+    FatArrow,
+    /// `#`.
+    Pound,
+    /// `$`.
+    Dollar,
+    /// `?`.
+    Question,
+    /// `~`.
+    Tilde,
+    /// `(`.
+    LeftParenthesis,
+    /// `)`.
+    RightParenthesis,
+    /// `[`.
+    LeftBracket,
+    /// `]`.
+    RightBracket,
+    /// `{`.
+    LeftBrace,
+    /// `}`.
+    RightBrace,
+    /// `+>`.
+    PlusGreaterThan,
+    /// `<-`.
+    LessThanMinus,
 }
 
 impl Punctuation {
@@ -99,15 +306,26 @@ pub enum Token {
     Identifier(String),
     /// `r#word` for one of the seven added keywords: the word, no prefix.
     RawIdentifier(String),
+    /// A reserved keyword.
     Keyword(Keyword),
     /// An integer literal; the text, type suffix included, is kept.
     Integer(String),
     /// A float literal: the value (SI suffix applied) and the original text.
-    Float { value: f64, raw: String },
+    Float {
+        /// The parsed value with any SI suffix applied.
+        value: f64,
+        /// The original literal text, including its suffix.
+        raw: String,
+    },
     /// A string literal: the text between the quotes, escapes unprocessed. A
     /// raw string (`r#"..."#`) holds its body with backslash and quote escaped,
     /// so the text reads back as the same value, and the number of its `#`.
-    Str { text: String, raw_hash_count: Option<u8> },
+    Str {
+        /// The string body, with raw string backslashes and quotes escaped.
+        text: String,
+        /// The number of raw-string hashes, capped at `u8::MAX`; `None` for a regular string.
+        raw_hash_count: Option<u8>,
+    },
     /// `///` doc comment: the text after the marker, verbatim.
     DocOuter(String),
     /// `//!` doc comment: the text after the marker, verbatim.
@@ -116,6 +334,7 @@ pub enum Token {
     DocOuterBlock(String),
     /// `/*! .. */` doc comment: the text between the markers, verbatim.
     DocInnerBlock(String),
+    /// A punctuation or operator token.
     Punctuation(Punctuation),
     /// Stands for a malformed token already reported by a diagnostic.
     Error,

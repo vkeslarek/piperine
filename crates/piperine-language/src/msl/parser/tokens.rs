@@ -15,8 +15,11 @@ use super::{ExpressionGrammar, ItemGrammar, PatternGrammar, TypeGrammar};
 /// A custom parse error: a spec code, a message, an optional help line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Custom {
+    /// The diagnostic code.
     pub code: &'static str,
+    /// The diagnostic message.
     pub message: String,
+    /// Optional guidance for correcting the error.
     pub help: Option<String>,
 }
 
