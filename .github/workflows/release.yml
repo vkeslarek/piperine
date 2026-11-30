@@ -60,6 +60,10 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
+      # The archives ship README.md and LICENSE byte-identical on every target: no CRLF on Windows.
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
+
       - uses: actions/checkout@v5
 
       - name: Install Rust
