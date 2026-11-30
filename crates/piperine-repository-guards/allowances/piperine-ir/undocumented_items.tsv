@@ -1,8 +1,0 @@
-crates/piperine-ir/src/model/value.rs::::Addend	1
-crates/piperine-ir/src/model/value.rs::::Expression	1
-crates/piperine-ir/src/model/value.rs::::ExpressionData	1
-crates/piperine-ir/src/model/value.rs::::MathFn	1
-crates/piperine-ir/src/model/value.rs::::Operator	1
-crates/piperine-ir/src/model/value.rs::::QuantityRole	1
-crates/piperine-ir/src/model/value.rs::::Statement	1
-crates/piperine-ir/src/model/value.rs::::UnaryOp	1
