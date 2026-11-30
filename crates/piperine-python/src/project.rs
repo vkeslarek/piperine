@@ -27,7 +27,7 @@ impl NativeProject {
     /// Opens `path` by Rust's rule: a directory is the package at it, anything else a lone file.
     fn opened(py: Python<'_>, path: PathBuf) -> PyResult<NativeProject> {
         let opened = if path.is_dir() { ApiProject::at(&path) } else { ApiProject::file(&path) };
-        opened.map(|project| NativeProject { project }).map_err(|failure| FailureMap::exception(py, &failure))
+        opened.map(|project| NativeProject { project }).map_err(|failure| FailureMap::raised(py, &failure))
     }
 
     /// One failure raised as its mapped exception; several as `ExceptionGroup`.

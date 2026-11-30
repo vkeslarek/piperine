@@ -338,3 +338,4 @@ recorded was deleted, so the guards are green rather than known-red.
 | T13 plot | 319 | 146 | 144/144 (not run; no Rust change) | 55 |
 | T14 verdict | 319 | 146 | 144/144 (not run; no Rust change) | 62 |
 | T9 typed fixture completion | 319 | 146 | 144/144 (not run; no Rust change) | 63 |
+| Guard reconciliation | 319 | 146 | 144/144 (guards run after the rename and worklist refresh) | 63 |

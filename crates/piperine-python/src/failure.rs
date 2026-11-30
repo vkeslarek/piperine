@@ -280,7 +280,7 @@ FailureMap::create(py, &FailureMap::mapped(parts)?)
 
     impl FailureMap {
         /// The Python exception for `failure`, or the error constructing it.
-        pub(crate) fn exception(py: Python<'_>, failure: &Failure) -> PyErr {
+        pub(crate) fn raised(py: Python<'_>, failure: &Failure) -> PyErr {
             match FailureMap::create(py, &MappedFailure::of(failure)) {
                 Ok(exception) => PyErr::from_value(exception.into_bound(py)),
                 Err(error) => error,

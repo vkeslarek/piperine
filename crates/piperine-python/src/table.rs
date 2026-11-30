@@ -41,7 +41,7 @@ impl NativeTable {
         let mut cells = Vec::with_capacity(table.rows.len());
         for (row, values) in table.rows.iter().enumerate() {
             let cell = values.get(column).ok_or_else(|| {
-                FailureMap::exception(py, &Failure::Backend(format!("row {row} has no cell for column `{}`", table.columns[column])))
+                FailureMap::raised(py, &Failure::Backend(format!("row {row} has no cell for column `{}`", table.columns[column])))
             })?;
             cells.push(cell);
         }
@@ -53,7 +53,7 @@ impl NativeTable {
         let mut bytes = Vec::with_capacity(table.rows.len() * kind.width());
         for (row, values) in table.rows.iter().enumerate() {
             let cell = values.get(column).ok_or_else(|| {
-                FailureMap::exception(py, &Failure::Backend(format!("row {row} has no cell for column `{}`", table.columns[column])))
+                FailureMap::raised(py, &Failure::Backend(format!("row {row} has no cell for column `{}`", table.columns[column])))
             })?;
             match (cell, kind) {
                 (TableCell::Real(value), ColumnKind::F64) => bytes.extend_from_slice(&value.to_le_bytes()),
@@ -75,7 +75,7 @@ impl NativeTable {
 
     /// The backend failure of a cell that is not the kind its column was classified as.
     fn mismatch(py: Python<'_>, table: &Table, column: usize, kind: ColumnKind) -> PyErr {
-        FailureMap::exception(py, &Failure::Backend(format!("column `{}` is no `{}` column", table.columns[column], kind.name())))
+        FailureMap::raised(py, &Failure::Backend(format!("column `{}` is no `{}` column", table.columns[column], kind.name())))
     }
 }
 
@@ -114,7 +114,7 @@ impl NativeTable {
         let mut values = Vec::with_capacity(self.table.rows.len());
         for row in &self.table.rows {
             let cell = row.get(index).ok_or_else(|| {
-                FailureMap::exception(py, &Failure::Backend(format!("a row has no cell for column `{}`", self.table.columns[index])))
+                FailureMap::raised(py, &Failure::Backend(format!("a row has no cell for column `{}`", self.table.columns[index])))
             })?;
             values.push(PythonValue::of_cell(py, cell)?);
         }
@@ -130,7 +130,7 @@ impl NativeTable {
 
     /// The table with each composite column replaced by one column per leaf.
     fn expanded(&self, py: Python<'_>, with_text: bool) -> PyResult<NativeTable> {
-        self.table.expanded(with_text).map(|table| NativeTable { table }).map_err(|failure| FailureMap::exception(py, &failure))
+        self.table.expanded(with_text).map(|table| NativeTable { table }).map_err(|failure| FailureMap::raised(py, &failure))
     }
 }
 

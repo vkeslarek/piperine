@@ -43,11 +43,11 @@ impl NativeSession {
         let spec = project.request(run.as_deref(), &keyword.overrides).map_err(|failure| FailureMap::keyword(py, &failure))?;
         let selection = RuntimeSelection::from_environment(keyword.backend.as_deref(), spec.backend.as_deref()).map_err(|error| match error {
             SelectionError::Flag(failure) => FailureMap::keyword(py, &failure),
-            SelectionError::Other(failure) => FailureMap::exception(py, &failure),
+            SelectionError::Other(failure) => FailureMap::raised(py, &failure),
         })?;
         let mut spec = spec;
         spec.backend = Some(selection.backend.name().to_string());
-        let session = Session::open(project, &spec, &selection.settings).map_err(|failure| FailureMap::exception(py, &failure))?;
+        let session = Session::open(project, &spec, &selection.settings).map_err(|failure| FailureMap::raised(py, &failure))?;
         let top = session.top().to_string();
         let backend = session.backend().name().to_string();
         Ok(NativeSession { session: Some(session), top, backend, records: Vec::new(), verdict: None })
@@ -100,7 +100,7 @@ impl NativeSession {
                 self.verdict = Some(ApiVerdict::judge(&self.records));
                 Ok(NativeTable { table })
             }
-            Err(failure) => Err(FailureMap::exception(py, &failure)),
+            Err(failure) => Err(FailureMap::raised(py, &failure)),
         }
     }
 

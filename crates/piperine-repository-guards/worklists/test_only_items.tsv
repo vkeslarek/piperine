@@ -99,4 +99,3 @@ crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::sampling_shar
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::zero_width_for	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::zero_width_solves	kept: the Rust host of `piperine-api`
 crates/piperine-transpile/src/runtime/commits.rs::Commits::commit_range	kept: the generated runtime
-crates/piperine-python/src/lib.rs::binding::_piperine	kept: the `#[pymodule]` initializer of `piperine._piperine`, the Python ABI entry point (MD-87); Python imports it, no Rust code does
