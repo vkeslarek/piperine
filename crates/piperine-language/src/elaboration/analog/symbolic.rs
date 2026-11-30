@@ -2,7 +2,7 @@
 //!
 //! The call is expanded where it stands (`expansion.rs`) into one expression, so the derivative is built over it as
 //! over any other. The body is a list of steps, run in order over an environment that maps each parameter and each
-//! `let` to the expression it holds (`Scope::values`):
+//! `let` to the expression it holds (`ElaboratorScope::values`):
 //!
 //! * a `let` and an assignment (`=` and `+=`) set a name to the expression of their right side;
 //! * an `if` whose condition folds takes its branch; one that does not forks the run: each branch runs on to the end

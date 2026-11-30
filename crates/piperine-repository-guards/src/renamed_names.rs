@@ -216,12 +216,22 @@ pub struct RenamedNames {
 }
 
 impl RenamedNames {
+    /// Old names a text may still spell, each with the reason: they are the grammar's own, not the Rust item that took a new name.
+    const KEPT_NAMES: [(&'static str, &'static str); 6] = [
+        ("diag", "the language tag of a Book block (`<pre data-lang=\"diag\">`), not a Rust module"),
+        ("sigtype", "a production of the MSL grammar (Appendix B), spelled as the grammar spells it"),
+        ("signal_decl", "a production of the MSL grammar (Appendix B)"),
+        ("nature_decl", "a production of the MSL grammar (Appendix B)"),
+        ("module_decl", "a production of the MSL grammar (Appendix B)"),
+        ("fn_decl", "a production of the MSL grammar (Appendix B)"),
+    ];
+
     /// The old names of `map` that no code, literal or `.msl` text of `tree` and `msl_texts` spells any more, with their new names.
     /// A name some twin or a language item still uses is not retired: `diode_rev` is a test name the frozen twins keep.
     pub fn of(map: &RenameMap, tree: &SourceTree, msl_texts: &[String]) -> RenamedNames {
         let mut live: BTreeSet<String> = BTreeSet::new();
         for file in tree.files() {
-            for segment in SourceSegments::of(file.text()).segments().iter().filter(|segment| segment.kind != SegmentKind::Comment) {
+            for segment in SourceSegments::of(file.text()).segments().iter().filter(|segment| segment.kind == SegmentKind::Code || (segment.kind == SegmentKind::Literal && Self::is_raw_string(&segment.text))) {
                 live.extend(Self::identifiers(&segment.text));
             }
         }
@@ -229,7 +239,7 @@ impl RenamedNames {
             live.extend(Self::identifiers(text));
         }
         let mut retired: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-        for row in map.rows().iter().filter(|row| !live.contains(&row.old)) {
+        for row in map.rows().iter().filter(|row| !live.contains(&row.old) && !Self::KEPT_NAMES.iter().any(|(kept, _)| *kept == row.old)) {
             retired.entry(row.old.clone()).or_default().insert(row.new.clone());
         }
         RenamedNames { retired }
@@ -260,19 +270,14 @@ impl RenamedNames {
         found
     }
 
-    /// The backticked and bracketed spans of one line.
+    /// The backticked spans of one line; a link is written with backticks, and a bare bracket is prose, such as a list of printed cells.
     fn spans(line: &str) -> Vec<String> {
-        let mut spans: Vec<String> = line.split('`').skip(1).step_by(2).map(str::to_string).collect();
-        let mut rest = line;
-        while let Some(open) = rest.find('[') {
-            let Some(close) = rest[open..].find(']') else { break };
-            let inner = &rest[open + 1..open + close];
-            if !inner.is_empty() && inner.chars().all(|character| character.is_alphanumeric() || character == '_' || character == ':') {
-                spans.push(inner.to_string());
-            }
-            rest = &rest[open + close + 1..];
-        }
-        spans
+        line.split('`').skip(1).step_by(2).map(str::to_string).collect()
+    }
+
+    /// Whether a literal is a raw string, the form the fixtures write their MSL sources in.
+    fn is_raw_string(literal: &str) -> bool {
+        literal.starts_with("r\"") || literal.starts_with("r#") || literal.starts_with("br\"") || literal.starts_with("br#")
     }
 
     /// The identifiers of `text`, in order; a word that starts with a digit is no identifier.
@@ -313,6 +318,15 @@ mod tests {
         let tree = SourceTree::of_sources(&[("crates/demo/src/a.rs", "struct Kept;\n/// Uses `Old` and [`Kept`], not Old in prose.\nfn f() {}\n")]);
         let names = RenamedNames::of(&map, &tree, &[]);
         assert_eq!(names.mentions(&tree), vec!["crates/demo/src/a.rs:2: `Old` is now New".to_string()]);
+    }
+
+    #[test]
+    fn a_retired_name_in_a_plain_literal_is_found_and_one_in_a_raw_msl_literal_keeps_it_live() {
+        let map = RenameMap::parse("map", "Old\tNew\ttype\tdemo\ta.rs\t\tT1\n");
+        let plain = SourceTree::of_sources(&[("crates/demo/src/a.rs", "fn f() { panic!(\"the `Old` of a net\"); }\n")]);
+        assert_eq!(RenamedNames::of(&map, &plain, &[]).mentions(&plain), vec!["crates/demo/src/a.rs:1: `Old` is now New".to_string()]);
+        let raw = SourceTree::of_sources(&[("crates/demo/src/a.rs", "const SOURCE: &str = r#\"struct Old;\"#;\n// `Old`\n")]);
+        assert!(RenamedNames::of(&map, &raw, &[]).mentions(&raw).is_empty());
     }
 
     #[test]

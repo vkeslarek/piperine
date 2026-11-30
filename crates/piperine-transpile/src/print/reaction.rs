@@ -1,4 +1,4 @@
-//! `DigitalPrinter::reaction`: a reaction of a body's shape as one Rust `fn` over `React`
+//! `DigitalPrinter::reaction`: a reaction of a body's shape as one Rust `fn` over `DeviceReact`
 //! (design "Phase B: generated digital code"; spec RS-11, RS-12 AC 4, 5; abi.md §5, §6).
 //!
 //! The function binds the reads its statements use (a carrier's pin decoded into its `T`, a
@@ -54,7 +54,7 @@ impl<'a> DigitalPrinter<'a> {
         }
     }
 
-    /// Reaction `k` of the plan as one Rust `fn` over `React`.
+    /// Reaction `k` of the plan as one Rust `fn` over `DeviceReact`.
     pub fn reaction(&self, k: usize) -> Result<String, TranspileError> {
         let Some(plan) = self.plan.reactions().get(k) else {
             return Err(self.reaction_unsupported(&format!("reaction {k}")));

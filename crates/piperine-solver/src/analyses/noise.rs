@@ -13,7 +13,7 @@ use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIde
 use crate::analyses::AnalysisContext;
 use crate::analyses::ac::AcSweepAnalysisOptions;
 use crate::analyses::dc::DcSolver;
-use crate::circuit::circuit::CircuitInstance;
+use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::math::faer::{FaerSparseLinearSystem, FaerSymbolicMatrix};
 use piperine_analog_solver::math::linear::Stamp;
 use crate::prelude::DcAnalysisResult;

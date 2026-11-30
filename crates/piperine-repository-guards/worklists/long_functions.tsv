@@ -34,7 +34,7 @@ crates/piperine-language/src/msl/parser/item.rs::ItemGrammar::fn_declaration	kep
 crates/piperine-language/src/msl/parser/msl.rs::ModuleGrammar::module_declaration	kept: one combinator chain for the module production of B.3; each stage is a line of the grammar
 crates/piperine-language/src/msl/parser/msl.rs::ModuleGrammar::recover_item	kept: one list of recovery alternatives for a module item, one `let` per form joined by one `first_of`
 crates/piperine-language/src/msl/parser/pattern.rs::PatternGrammar::definition	kept: a flat list of one `let` per pattern form joined by one `first_of`; no branching
-crates/piperine-language/src/msl/parser/checked_type.rs::TypeGrammar::definition	kept: a flat list of one `let` per type form joined by one `first_of`; no branching
+crates/piperine-language/src/msl/parser/type_syntax.rs::TypeGrammar::definition	kept: a flat list of one `let` per type form joined by one `first_of`; no branching
 crates/piperine-language/src/msl/print/expressions.rs::SyntaxPrinter::expression_inner	kept: an exhaustive match over the expression kinds, one short arm per kind
 crates/piperine-language/src/pom/check.rs::Design::check_nodes	-
 crates/piperine-language/src/pom/check.rs::Refs::declaration	-

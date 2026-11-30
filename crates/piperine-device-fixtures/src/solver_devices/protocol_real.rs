@@ -13,7 +13,7 @@ use piperine_abi::thunk::module;
 // ---------------------------------------------------------------------------
 
 thread_local! {
-    /// Whether `FlakyG` has already faulted in this thread.
+    /// Whether `ProtocolFlakyConductance` has already faulted in this thread.
     pub static FAULTED: StdCell<bool> = const { StdCell::new(false) };
 }
 const FAULT_WINDOW: (f64, f64) = (3.0e-4, 4.0e-4);
@@ -52,7 +52,7 @@ impl ProtocolFlakyConductance {
 pub struct ProtocolRealShapes;
 
 impl ProtocolRealShapes {
-    /// The shape of `FlakyG`, built once and shared by every instance.
+    /// The shape of `ProtocolFlakyConductance`, built once and shared by every instance.
     pub fn flaky_shape() -> ShapeRef {
         let mut s = ShapeBuffer::new();
         let p = s.pin(PinSpec::continuous("p", role::PORT));

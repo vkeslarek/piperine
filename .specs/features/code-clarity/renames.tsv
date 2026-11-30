@@ -286,8 +286,8 @@ gen_of	generation_of	method	piperine-language	crates/piperine-language/src/msl/p
 module_decl	module_declaration	method	piperine-language	crates/piperine-language/src/msl/parser/msl.rs	ModuleGrammar	T127
 nature_decl	nature_declaration	method	piperine-language	crates/piperine-language/src/msl/parser/msl.rs	ModuleGrammar	T127
 signal_decl	signal_declaration	method	piperine-language	crates/piperine-language/src/msl/parser/msl.rs	ModuleGrammar	T127
-generic_args	generic_arguments	method	piperine-language	crates/piperine-language/src/msl/parser/checked_type.rs	TypeGrammar	T127
-sigtype	signal_type	method	piperine-language	crates/piperine-language/src/msl/parser/checked_type.rs	TypeGrammar	T127
+generic_args	generic_arguments	method	piperine-language	crates/piperine-language/src/msl/parser/type_syntax.rs	TypeGrammar	T127
+sigtype	signal_type	method	piperine-language	crates/piperine-language/src/msl/parser/type_syntax.rs	TypeGrammar	T127
 attr	attribute	method	piperine-language	crates/piperine-language/src/msl/print.rs	Printer	T127
 ident	identifier	method	piperine-language	crates/piperine-language/src/msl/print.rs	Printer	T127
 Kid	SyntaxChild	type	piperine-language	crates/piperine-language/src/msl/print.rs		T127
@@ -1091,10 +1091,10 @@ Nets	BindNets	type	piperine-solver	crates/piperine-solver/src/circuit/bind.rs		T
 Port	BindPort	type	piperine-solver	crates/piperine-solver/src/circuit/bind.rs		T134
 Site	BindSite	type	piperine-solver	crates/piperine-solver/src/circuit/bind.rs		T134
 Int	Integer	variant	piperine-solver	crates/piperine-solver/src/circuit/bind.rs	ParamValue	T134
-sens	sensitivity	method	piperine-solver	crates/piperine-solver/src/circuit/circuit.rs	CircuitInstance	T134
+sens	sensitivity	method	piperine-solver	crates/piperine-solver/src/circuit/instance.rs	CircuitInstance	T134
 Value	IntrospectValue	type	piperine-solver	crates/piperine-solver/src/circuit/introspect.rs		T134
-Net	CoreNet	type	piperine-solver	crates/piperine-solver/src/circuit/net.rs		T134
-NetKind	CoreNetKind	type	piperine-solver	crates/piperine-solver/src/circuit/net.rs		T134
+Net	CircuitNet	type	piperine-solver	crates/piperine-solver/src/circuit/net.rs		T134
+NetKind	CircuitNetKind	type	piperine-solver	crates/piperine-solver/src/circuit/net.rs		T134
 dt	time_step	field	piperine-solver	crates/piperine-solver/src/circuit/result.rs	AnalogResume	T134
 last_dt	last_time_step	field	piperine-solver	crates/piperine-solver/src/circuit/result.rs	AnalogResume	T134
 prev_h	prev_time_step	field	piperine-solver	crates/piperine-solver/src/circuit/result.rs	AnalogResume	T134
@@ -1635,7 +1635,7 @@ base	tokens	module	piperine-language	crates/piperine-language/src/msl/parser.rs	
 entry	parse	module	piperine-language	crates/piperine-language/src/msl/parser.rs		T137
 expr	expression	module	piperine-language	crates/piperine-language/src/msl/parser.rs		T137
 pat	pattern	module	piperine-language	crates/piperine-language/src/msl/parser.rs		T137
-ty	checked_type	module	piperine-language	crates/piperine-language/src/msl/parser.rs		T137
+ty	type_syntax	module	piperine-language	crates/piperine-language/src/msl/parser.rs		T137
 decl	declaration	module	piperine-language	crates/piperine-language/src/pom.rs		T137
 stdlib	standard_library	module	piperine-language	crates/piperine-language/src/pom.rs		T137
 ty	checked_type	module	piperine-language	crates/piperine-language/src/types.rs		T137
@@ -1647,7 +1647,7 @@ mixed	mixed_design	module	piperine-parity	crates/piperine-parity/src/lib.rs		T13
 sens	finite_difference_sensitivity	module	piperine-solver	crates/piperine-solver/src/analyses.rs		T137
 core	circuit	module	piperine-solver	crates/piperine-solver/src/lib.rs		T137
 rt	runtime	module	piperine-transpile	crates/piperine-transpile/src/lib.rs		T137
-int	integer	module	piperine-transpile	crates/piperine-transpile/src/rt.rs		T137
+int	integer	module	piperine-transpile	crates/piperine-transpile/src/runtime.rs		T137
 both	backend_pair	module	piperine-transpile	crates/piperine-transpile/tests/analog/main.rs		T137
 dt_min	min_time_step	field	piperine	tests/scenarios.rs	Comparison::FlooredTransient	T136
 Pod	PlainOldData	trait	piperine-abi	crates/piperine-abi/src/raw/views.rs		T132

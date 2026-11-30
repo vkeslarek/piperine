@@ -1,6 +1,6 @@
 //! Value code: POM expressions lowered to the IR node of the same form.
 //!
-//! One `Scope` per owner (a module body, later a function) names the params, nodes and locals
+//! One `ElaboratorScope` per owner (a module body, later a function) names the params, nodes and locals
 //! an expression may read. A `const` read becomes its folded value; a param read stays a
 //! `Param` read, never a number (a host `set` must reach the solver without re-elaboration).
 //! An integer expression that reads only literals and constants is folded to one literal, by

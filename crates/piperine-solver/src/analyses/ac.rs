@@ -9,7 +9,7 @@ use piperine_analog_solver::device::AssemblyAmbient;
 use piperine_analog_solver::netlist::AnalogReference;
 use crate::analyses::AnalysisContext;
 use crate::analyses::dc::DcSolver;
-use crate::circuit::circuit::CircuitInstance;
+use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::linear::Stamp;
 use piperine_analog_solver::math::newton_raphson::{NewtonRaphsonSolver, NonLinearSystem};

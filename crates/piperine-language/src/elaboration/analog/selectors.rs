@@ -3,7 +3,7 @@
 //!
 //! A contribution stays where it was written: inside the arms of an `if` (a `match` lowers to a
 //! chain of them) and in nested blocks. Its *selector* is the conjunction of the conditions of
-//! the arms that enclose it. `Scope::conditions` is the stack of those conditions while the
+//! the arms that enclose it. `ElaboratorScope::conditions` is the stack of those conditions while the
 //! `analog` block is lowered and every `lower_contribution` records its stack in a
 //! `ContributionRecord`; once the whole block is lowered `decide_branch_kinds` reads the records
 //! and fixes each branch's kind:

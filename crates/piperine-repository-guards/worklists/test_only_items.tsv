@@ -87,7 +87,7 @@ crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptio
 crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_record_from	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_reentry	kept: a host re-entering a transient
 crates/piperine-solver/src/circuit/builder.rs::CircuitBuilder::param_net	kept: a host naming param nets
-crates/piperine-solver/src/circuit/circuit.rs::CircuitInstance::bound_mut	kept: a host mutating the bound devices
+crates/piperine-solver/src/circuit/instance.rs::CircuitInstance::bound_mut	kept: a host mutating the bound devices
 crates/piperine-solver/src/circuit/introspect.rs::IntrospectValue::as_real	kept: the parity host
 crates/piperine-solver/src/circuit/result.rs::TransientStep::device_state_keys	kept: a host reading device state
 crates/piperine-solver/src/circuit/result.rs::TransientStep::digital_net	kept: a host reading discrete nets

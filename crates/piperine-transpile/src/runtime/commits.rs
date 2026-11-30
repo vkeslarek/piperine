@@ -1,6 +1,6 @@
 //! `Commits`: the commits and records of one reaction (MSL §13, §19).
 //!
-//! A reaction collects its commits and hands them to `React` in the order they were made, after
+//! A reaction collects its commits and hands them to `DeviceReact` in the order they were made, after
 //! the body ran, so a fault makes none (design "Phase B: generated digital code"). Every
 //! decision of the code is known, so the reaction has one path: the commits are those of the
 //! statements it ran.
@@ -166,7 +166,7 @@ pub(crate) mod tests {
 
     #[test]
     fn every_commit_reaches_the_host_in_the_order_made() {
-        // nothing reaches `React` before `flush`; a record goes through its own statement as made
+        // nothing reaches `DeviceReact` before `flush`; a record goes through its own statement as made
         let made = RecordedReaction::react_with(|cx| {
             let mut commits = Commits::new();
             commits.commit(2, UnsignedInteger::<9>::new(300), 5e-9);

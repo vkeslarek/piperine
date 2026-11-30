@@ -222,7 +222,7 @@ impl<'a> AnalogPrinter<'a> {
 
     /// The backward slice of the `analog` block from the top-level statements `roots` keeps:
     /// those statements and every top-level `let` they reach, in source order. In `mode`, the
-    /// arguments of the mode's own site are evaluated (`Limit(k)`, `Stim(k)`); every other site
+    /// arguments of the mode's own site are evaluated (`Limit(k)`, `Stimulus(k)`); every other site
     /// reads its held value and evaluates nothing.
     pub fn slice(&self, mode: PlanMode, roots: impl Fn(StatementId) -> bool) -> Slice {
         let block = self.body.analog().unwrap_or(&[]);

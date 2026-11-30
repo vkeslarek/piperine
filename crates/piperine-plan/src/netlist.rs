@@ -1,4 +1,4 @@
-//! `Netlist::circuit`: the IR's instance table as `CircuitBuilder` calls, over whatever supplies
+//! `PlanNetlist::circuit`: the IR's instance table as `CircuitBuilder` calls, over whatever supplies
 //! the module of each body.
 
 use piperine_abi::raw::CallModule;

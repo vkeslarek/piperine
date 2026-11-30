@@ -1,6 +1,6 @@
 //! What the two backends share (feature `ir-rust`, RS-05 AC 2, check C28): `BodyPlan` is one
 //! type, the interpreter's re-export of this crate's, and the shape a plan gives a body is the
-//! shape the interpreter's module serves, entry by entry; `Netlist::circuit` binds each instance
+//! shape the interpreter's module serves, entry by entry; `PlanNetlist::circuit` binds each instance
 //! to the module of its body as whatever implements `Modules` supplies it, and nothing else.
 
 use std::any::TypeId;

@@ -12,7 +12,7 @@ use piperine_device_fixtures::mixed_design;
 use piperine_solver::abi::{ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, AnalysisContext, PssAnalysisOptions};
 
-/// Converged orbit: `|x(T)−x(0)| < shoot_tol` (residual reported in stats)
+/// Converged orbit: `|x(T)−x(0)| < shoot_tolerance` (residual reported in stats)
 /// and the recorded period's output amplitude matches the analytic phasor
 /// within 1 %.
 #[test]

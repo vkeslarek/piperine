@@ -12,8 +12,8 @@
 
 use std::collections::HashMap;
 
-use crate::circuit::circuit::CircuitInstance;
-use crate::circuit::net::CoreNet;
+use crate::circuit::instance::CircuitInstance;
+use crate::circuit::net::CircuitNet;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use crate::analyses::dc::DcSolver;
 use piperine_analog_solver::tolerances::Policy;
@@ -24,10 +24,10 @@ use crate::AnalysisContext;
 /// What to differentiate and with respect to what. `outputs` are solved
 /// analog nets (node voltages / branch currents); `params` are
 /// `(instance path, parameter name)` pairs addressed exactly like
-/// [`CircuitInstance::set`](crate::circuit::circuit::CircuitInstance::set).
+/// [`CircuitInstance::set`](crate::circuit::instance::CircuitInstance::set).
 #[derive(Debug, Clone)]
 pub struct SensitivityAnalysisOptions {
-    pub outputs: Vec<CoreNet>,
+    pub outputs: Vec<CircuitNet>,
     pub params: Vec<(String, String)>,
     /// Relative finite-difference step (absolute fallback when the
     /// parameter value is 0). Default `1e-6`.
@@ -35,7 +35,7 @@ pub struct SensitivityAnalysisOptions {
 }
 
 impl SensitivityAnalysisOptions {
-    pub fn new(outputs: Vec<CoreNet>, params: Vec<(String, String)>) -> Self {
+    pub fn new(outputs: Vec<CircuitNet>, params: Vec<(String, String)>) -> Self {
         Self { outputs, params, parameter_step_relative: 1e-6 }
     }
 }

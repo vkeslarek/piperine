@@ -119,7 +119,7 @@ struct Analog<'a> {
     sums: Sums,
     held: Option<WalkHeld>,
     limited: Option<Limited>,
-    /// The `(RE, IM)` a `Stim` walk wrote at its site.
+    /// The `(RE, IM)` a `Stimulus` walk wrote at its site.
     phasor: Option<(f64, f64)>,
 }
 

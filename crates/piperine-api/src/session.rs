@@ -18,7 +18,7 @@ use piperine_language::types::Types;
 use piperine_plan::{PlanNetlist, DeriveParamReads};
 use piperine_solver::abi::InitialValue;
 use piperine_solver::prelude::{
-    AnalogVariable, BranchIdentifier, CircuitInstance, AnalysisContext, Keep, CoreNet, NodeIdentifier, ParamValue,
+    AnalogVariable, BranchIdentifier, CircuitInstance, AnalysisContext, Keep, CircuitNet, NodeIdentifier, ParamValue,
     TransientAnalysisOptions,
 };
 use piperine_transpile::{Compiled, Settings, Transpiler};
@@ -791,7 +791,7 @@ impl Session {
     }
 
     /// The solved net of `probe` among `nets`, the one a result is keyed by.
-    fn net_of(nets: &[CoreNet], probe: &Probe) -> Result<CoreNet, Failure> {
+    fn net_of(nets: &[CircuitNet], probe: &Probe) -> Result<CircuitNet, Failure> {
         let variable = match probe {
             Probe::Node { id, .. } => AnalogVariable::Node(id.clone()),
             Probe::Flow { branch, .. } => AnalogVariable::Branch(branch.clone()),

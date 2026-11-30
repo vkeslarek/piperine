@@ -4,10 +4,10 @@
 
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::circuits::NodeMap;
-use piperine_solver::prelude::{CircuitInstance, AnalysisContext, CoreNet, SensitivityAnalysisOptions};
+use piperine_solver::prelude::{CircuitInstance, AnalysisContext, CircuitNet, SensitivityAnalysisOptions};
 
-/// Divider analytics: `v_mid = V·r2/(r1+r2)` →
-/// `∂v_mid/∂r2 = V·r1/(r1+r2)² = 2.5e-3 V/Ω` and `∂v_mid/∂v1.dc = 0.5`.
+/// Divider analytics: `middle_voltage = V·r2/(r1+r2)` →
+/// `∂middle_voltage/∂r2 = V·r1/(r1+r2)² = 2.5e-3 V/Ω` and `∂middle_voltage/∂v1.dc = 0.5`.
 #[test]
 fn divider_sensitivities_match_analytic_values() {
     let (mut circuit, info) = SensitivityCircuit::build("Top");
@@ -78,7 +78,7 @@ fn sensitivity_error_paths_are_loud() {
     assert!(err.to_string().contains("bogus"), "names the param: {err}");
 
     // Non-addressable output: a digital net is not a solved analog net — loud.
-    let digital = CoreNet::digital(0, "d0");
+    let digital = CircuitNet::digital(0, "d0");
     let err = circuit
         .sensitivity(
             SensitivityAnalysisOptions::new(vec![digital], vec![("r2".into(), "r".into())]),

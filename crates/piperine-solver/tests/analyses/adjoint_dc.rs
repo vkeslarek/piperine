@@ -47,8 +47,8 @@ fn one_transpose_solve_serves_every_requested_parameter() {
 
 // ── DVG-08: ∂f/∂x is built for a scalar output from the converged DC ───────
 //
-// On the linear divider, `v_mid = V·r2/(r1+r2)`. The analytic gradients
-// are `∂v_mid/∂r2 = V·r1/(r1+r2)² = 2.5e-3 V/Ω` and `∂v_mid/∂v1.dc = 0.5`.
+// On the linear divider, `middle_voltage = V·r2/(r1+r2)`. The analytic gradients
+// are `∂middle_voltage/∂r2 = V·r1/(r1+r2)² = 2.5e-3 V/Ω` and `∂middle_voltage/∂v1.dc = 0.5`.
 // Verifying these asserts the adjoint assembled ∂f/∂x correctly and the
 // transpose solve produced a meaningful λ — a wrong indexing or sign on
 // either half surfaces as a wrong value here.

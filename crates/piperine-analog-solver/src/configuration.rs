@@ -105,7 +105,7 @@ pub struct Schedules {
 }
 
 /// PI timestep-controller gains (transient). The defaults are the literals
-/// that used to live inline in `PiController::{propose_dt, reject_dt}` and its
+/// that used to live inline in `PiController::{propose_time_step, reject_time_step}` and its
 /// `Default` impl.
 #[derive(Debug, Clone, Copy)]
 pub struct StepperGains {

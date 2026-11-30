@@ -1,11 +1,11 @@
-//! Safe circuit assembly: [`CircuitBuilder`] wraps the manual `Netlist` API
+//! Safe circuit assembly: [`CircuitBuilder`] wraps the manual `AnalogNetlist` API
 //! and binds the device instances (abi.md §9) into a [`CircuitInstance`].
 
 use std::collections::HashMap;
 
 use piperine_analog_solver::netlist::{AnalogReference, AnalogNetlist, NodeIdentifier};
 use crate::circuit::bind::{ArrayDeclaration, Bind, BindInput, DeviceSpec, ParamValue, BindPort};
-use crate::circuit::circuit::CircuitInstance;
+use crate::circuit::instance::CircuitInstance;
 use crate::circuit::ground::GroundName;
 use crate::circuit::result::Result;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
@@ -13,8 +13,8 @@ use piperine_digital_solver::landing::TimePointRule;
 
 // ── CircuitBuilder ────────────────────────────────────────────────────────────
 
-/// Safe, discoverable circuit assembly. Wraps the manual `Netlist` API so
-/// hosts never call `Netlist::connect_node` directly.
+/// Safe, discoverable circuit assembly. Wraps the manual `AnalogNetlist` API so
+/// hosts never call `AnalogNetlist::connect_node` directly.
 ///
 /// Construction boundary (design §6b): this builder is the one construction
 /// path — [`build`](Self::build) is the sole intended caller of

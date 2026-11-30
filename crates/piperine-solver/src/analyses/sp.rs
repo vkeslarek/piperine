@@ -30,7 +30,7 @@ use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, NodeIdent
 use crate::analyses::AnalysisContext;
 use crate::analyses::ac::AcSweepAnalysisOptions;
 use crate::analyses::dc::DcSolver;
-use crate::circuit::circuit::CircuitInstance;
+use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::linear::Stamp;

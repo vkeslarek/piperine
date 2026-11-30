@@ -69,8 +69,8 @@ impl SensitivityFallbackShapes {
     }
 
     /// A parametric conductor `I = g·V(p, n)` that shows the `g` it reads as a
-    /// `VAR` watch. `Gan` declares the partial against its `g` param (the declared
-    /// route); `Gfb` declares only the partials against its ports, so its `∂F/∂g`
+    /// `VAR` watch. `AnalyticConductance` declares the partial against its `g` param (the declared
+    /// route); `FallbackConductance` declares only the partials against its ports, so its `∂F/∂g`
     /// takes the stamp-perturbation fallback.
     ///
     /// pins: g=0 (PARAM F64, 1e-3); p=1, n=2 (PORT)

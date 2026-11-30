@@ -35,7 +35,7 @@ impl Divergences {
         self.expressions.contains_key(&expr.index())
     }
 
-    /// Remembers that statement `stmt` is `Stmt::Expr(expr)` of a diverging expression.
+    /// Remembers that statement `stmt` is `Statement::Expr(expr)` of a diverging expression.
     pub(in crate::elaboration) fn note_statement(&mut self, stmt: LoweredStmt, statement: &Statement) {
         if let Statement::Expression(expr) = statement
             && self.diverges(*expr)

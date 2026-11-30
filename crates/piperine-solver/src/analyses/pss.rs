@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::analyses::transient::{TransientAnalysisOptions, TransientSolver};
-use crate::circuit::circuit::CircuitInstance;
+use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use crate::circuit::result::TransientAnalysisResult;
 use crate::circuit::result::TransientStep;

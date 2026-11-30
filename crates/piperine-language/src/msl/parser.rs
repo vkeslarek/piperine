@@ -20,7 +20,7 @@ pub mod expression;
 pub mod item;
 pub mod msl;
 pub mod pattern;
-pub mod checked_type;
+pub mod type_syntax;
 mod input;
 mod recovery;
 
@@ -34,5 +34,5 @@ pub use msl::ModuleGrammar;
 pub(crate) use check::ParseCheck;
 pub(crate) use item::ItemGrammar;
 pub use pattern::PatternGrammar;
-pub use checked_type::{GenericsGrammar, TypeGrammar};
+pub use type_syntax::{GenericsGrammar, TypeGrammar};
 pub use parse::{MAX_CHAIN, MAX_DEPTH, ParseResult, SourceParser};

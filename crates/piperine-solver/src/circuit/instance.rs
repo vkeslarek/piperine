@@ -76,8 +76,8 @@ impl CircuitInstance {
     /// currents — as one unified `Net` list. A node given a name to
     /// `CircuitBuilder::node` is labelled `v(<name>)`. A design's discrete nets
     /// are the bound plan's (`bound().names.nets`).
-    pub fn nets(&self) -> Vec<crate::circuit::net::CoreNet> {
-        let mut nets = crate::circuit::net::CoreNet::analog_nets(&self.netlist);
+    pub fn nets(&self) -> Vec<crate::circuit::net::CircuitNet> {
+        let mut nets = crate::circuit::net::CircuitNet::analog_nets(&self.netlist);
         for net in &mut nets {
             let named = self.node_names.iter().find(|(_, r)| net.analog_variable() == Some(r.variable()));
             if let Some((name, _)) = named {

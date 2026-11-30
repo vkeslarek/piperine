@@ -83,7 +83,7 @@ impl<'a> AnalogPrinter<'a> {
     }
 
     /// `<site>_stim_block` and `<site>_stim`, for function `k` of the plan, which runs
-    /// `Mode::Stim`.
+    /// `Mode::Stimulus`.
     pub fn stimulus(&self, k: usize) -> Result<String, TranspileError> {
         let Some((f, site_index)) = self.plan.functions().get(k).and_then(|f| match f.mode {
             PlanMode::Stimulus(s) => Some((f, s)),

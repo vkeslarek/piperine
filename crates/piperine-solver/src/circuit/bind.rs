@@ -234,7 +234,7 @@ impl NameMap {
 
     /// The windows of the array net `net` of `count` elements that the analog copy holds, as `(slot, first, length)` in the order of the
     /// slots: a slot that holds the whole net holds all its elements. The engine hands the analog side these windows' bytes one after
-    /// the other (`analog_windows`), so a slot's bytes are a range of them.
+    /// the other (`DigitalNetSpec::analog_windows`), so a slot's bytes are a range of them.
     pub fn array_slots(&self, net: DigitalNetId, count: u64) -> Vec<(u32, u64, u64)> {
         self.slot_nets
             .iter()

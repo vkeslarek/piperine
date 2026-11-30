@@ -60,7 +60,7 @@ impl AbiNoiseShapes {
         Partial { write: 0, to: 0, read, at: 0 }
     }
 
-    /// The shape of `NoisyR`, built once and shared by every instance.
+    /// The shape of `AbiNoisyResistor`, built once and shared by every instance.
     pub fn noisy_shape() -> ShapeRef {
         let mut s = ShapeBuffer::new();
         s.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &1.0e3_f64.to_le_bytes(), ..PinSpec::discrete("r", role::PARAM, &F64) });

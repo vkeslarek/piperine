@@ -41,7 +41,7 @@ impl Thermal {
 pub struct TemperatureShapes;
 
 impl TemperatureShapes {
-    /// The shape of `Thermo`, built once and shared by every instance.
+    /// The shape of `Thermal`, built once and shared by every instance.
     pub fn thermal_shape() -> ShapeRef {
         let mut s = ShapeBuffer::new();
         s.pin(PinSpec { global: global::TEMPERATURE, ..PinSpec::discrete("t", role::GLOBAL, &F64) });

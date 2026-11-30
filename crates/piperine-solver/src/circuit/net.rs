@@ -4,7 +4,7 @@
 //! ways inside the solver ([`AnalogReference`] over an [`AnalogVariable`], and
 //! the digital engine's net ids). Those stay as the fast-path types the hot
 //! loops use. `Net` is the one *public* identity over all of them: a
-//! dense index for the fast path paired with a [`CoreNetKind`] and a stable label,
+//! dense index for the fast path paired with a [`CircuitNetKind`] and a stable label,
 //! so diagnostics, queries, and result mapping treat `v(out)`, `i(vsrc)`, a
 //! digital net, and `gnd` symmetrically.
 
@@ -15,9 +15,9 @@ use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, AnalogNet
 
 use crate::circuit::ground::GroundName;
 
-/// What kind of solved signal a [`CoreNet`] names.
+/// What kind of solved signal a [`CircuitNet`] names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum CoreNetKind {
+pub enum CircuitNetKind {
     /// An analog node voltage.
     Node,
     /// An analog branch current.
@@ -29,15 +29,15 @@ pub enum CoreNetKind {
 }
 
 /// The unified identity of a solved signal. Pairs the fast dense index with a
-/// [`CoreNetKind`] and a stable label. For analog nets, also retains the
+/// [`CircuitNetKind`] and a stable label. For analog nets, also retains the
 /// originating [`AnalogVariable`] so result types can look up the solved
 /// value by `Net` without an extra map. `dense == usize::MAX` means the signal
 /// has no solved unknown (a pseudo net such as ground, or an as-yet-unmapped
 /// variable).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct CoreNet {
+pub struct CircuitNet {
     dense: usize,
-    kind: CoreNetKind,
+    kind: CircuitNetKind,
     label: String,
     /// Set when the net originated from an [`AnalogVariable`] (the typical
     /// case for solver results); `None` for digital and pseudo nets where the
@@ -45,8 +45,8 @@ pub struct CoreNet {
     analog: Option<Arc<AnalogVariable>>,
 }
 
-impl CoreNet {
-    /// The `v(node)` / `i(branch)` label an analog variable carries as a [`CoreNet`].
+impl CircuitNet {
+    /// The `v(node)` / `i(branch)` label an analog variable carries as a [`CircuitNet`].
     fn analog_label(variable: &AnalogVariable) -> String {
         match variable {
             AnalogVariable::Node(node) => format!("v({node})"),
@@ -66,7 +66,7 @@ impl CoreNet {
     pub fn node(dense: usize, label: impl Into<String>) -> Self {
         Self {
             dense,
-            kind: CoreNetKind::Node,
+            kind: CircuitNetKind::Node,
             label: label.into(),
             analog: None,
         }
@@ -76,7 +76,7 @@ impl CoreNet {
     pub fn branch(dense: usize, label: impl Into<String>) -> Self {
         Self {
             dense,
-            kind: CoreNetKind::Branch,
+            kind: CircuitNetKind::Branch,
             label: label.into(),
             analog: None,
         }
@@ -86,7 +86,7 @@ impl CoreNet {
     pub fn digital(dense: usize, label: impl Into<String>) -> Self {
         Self {
             dense,
-            kind: CoreNetKind::Digital,
+            kind: CircuitNetKind::Digital,
             label: label.into(),
             analog: None,
         }
@@ -96,7 +96,7 @@ impl CoreNet {
     pub fn ground() -> Self {
         Self {
             dense: Self::NONE,
-            kind: CoreNetKind::Pseudo,
+            kind: CircuitNetKind::Pseudo,
             label: GroundName::TEXT.into(),
             analog: None,
         }
@@ -107,7 +107,7 @@ impl CoreNet {
         (self.dense != Self::NONE).then_some(self.dense)
     }
 
-    pub fn kind(&self) -> CoreNetKind {
+    pub fn kind(&self) -> CircuitNetKind {
         self.kind
     }
 
@@ -122,7 +122,7 @@ impl CoreNet {
     }
 
     pub fn is_ground(&self) -> bool {
-        self.kind == CoreNetKind::Pseudo && self.dense == Self::NONE
+        self.kind == CircuitNetKind::Pseudo && self.dense == Self::NONE
     }
 
     /// The originating [`AnalogVariable`] if this is an analog net. `None` for
@@ -132,24 +132,24 @@ impl CoreNet {
     }
 }
 
-impl fmt::Display for CoreNet {
+impl fmt::Display for CircuitNet {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.label)
     }
 }
 
 
-impl From<&AnalogReference> for CoreNet {
+impl From<&AnalogReference> for CircuitNet {
     fn from(reference: &AnalogReference) -> Self {
-        let label = CoreNet::analog_label(reference.variable());
-        let dense = reference.index().unwrap_or(CoreNet::NONE);
+        let label = CircuitNet::analog_label(reference.variable());
+        let dense = reference.index().unwrap_or(CircuitNet::NONE);
         let variable: Arc<AnalogVariable> = reference.variable().clone();
         let kind = match reference.variable().as_ref() {
-            AnalogVariable::Node(node) if node.is_ground() => return CoreNet::ground(),
-            AnalogVariable::Branch(_) => CoreNetKind::Branch,
-            _ => CoreNetKind::Node,
+            AnalogVariable::Node(node) if node.is_ground() => return CircuitNet::ground(),
+            AnalogVariable::Branch(_) => CircuitNetKind::Branch,
+            _ => CircuitNetKind::Node,
         };
-        CoreNet {
+        CircuitNet {
             dense,
             kind,
             label,
@@ -158,11 +158,11 @@ impl From<&AnalogReference> for CoreNet {
     }
 }
 
-impl CoreNet {
-    /// Every analog variable of a netlist as a unified [`CoreNet`] — the public naming
+impl CircuitNet {
+    /// Every analog variable of a netlist as a unified [`CircuitNet`] — the public naming
     /// layer for result mapping, queries, and diagnostics. A digital net is named
-    /// with [`CoreNet::digital`].
-    pub fn analog_nets(netlist: &AnalogNetlist) -> Vec<CoreNet> {
+    /// with [`CircuitNet::digital`].
+    pub fn analog_nets(netlist: &AnalogNetlist) -> Vec<CircuitNet> {
         netlist.all_references().into_iter().map(Into::into).collect()
     }
 }
@@ -179,8 +179,8 @@ mod tests {
             Arc::new(AnalogVariable::Node(NodeIdentifier::Anonymous(12))),
             3,
         );
-        let net: CoreNet = (&node).into();
-        assert_eq!(net.kind(), CoreNetKind::Node);
+        let net: CircuitNet = (&node).into();
+        assert_eq!(net.kind(), CircuitNetKind::Node);
         assert_eq!(net.dense(), Some(3));
         assert_eq!(net.label(), "v(n12)");
         assert!(!net.is_ground());
@@ -189,16 +189,16 @@ mod tests {
             Arc::new(AnalogVariable::Branch(BranchIdentifier::from_component("vsrc"))),
             5,
         );
-        let net: CoreNet = (&branch).into();
-        assert_eq!(net.kind(), CoreNetKind::Branch);
+        let net: CircuitNet = (&branch).into();
+        assert_eq!(net.kind(), CircuitNetKind::Branch);
         assert_eq!(net.dense(), Some(5));
         assert_eq!(net.label(), "i(vsrc)");
     }
 
     #[test]
     fn ground_is_a_pseudo_net_with_no_index() {
-        let net: CoreNet = (&AnalogReference::ground()).into();
-        assert_eq!(net.kind(), CoreNetKind::Pseudo);
+        let net: CircuitNet = (&AnalogReference::ground()).into();
+        assert_eq!(net.kind(), CircuitNetKind::Pseudo);
         assert_eq!(net.dense(), None);
         assert!(net.is_ground());
         assert_eq!(net.label(), "gnd");
@@ -206,8 +206,8 @@ mod tests {
 
     #[test]
     fn digital_net_maps_symmetrically() {
-        let net = CoreNet::digital(7, "d7");
-        assert_eq!(net.kind(), CoreNetKind::Digital);
+        let net = CircuitNet::digital(7, "d7");
+        assert_eq!(net.kind(), CircuitNetKind::Digital);
         assert_eq!(net.dense(), Some(7));
         assert_eq!(net.label(), "d7");
     }
@@ -218,17 +218,17 @@ mod tests {
             Arc::new(AnalogVariable::Node(NodeIdentifier::Anonymous(0))),
             0,
         );
-        let net: CoreNet = (&node).into();
+        let net: CircuitNet = (&node).into();
         let var = net.analog_variable().expect("analog net must carry its variable");
         assert_eq!(var.as_ref(), &AnalogVariable::Node(NodeIdentifier::Anonymous(0)));
     }
 
     #[test]
     fn digital_and_pseudo_nets_have_no_analog_variable() {
-        let digital = CoreNet::digital(3, "d3");
+        let digital = CircuitNet::digital(3, "d3");
         assert!(digital.analog_variable().is_none());
 
-        let ground = CoreNet::ground();
+        let ground = CircuitNet::ground();
         assert!(ground.analog_variable().is_none());
     }
 }

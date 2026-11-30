@@ -17,12 +17,12 @@ impl<'a> InterpreterWalk<'a> {
     /// success and it never leaves the walk.
     pub(super) const DONE: u32 = u32::MAX;
 
-    /// What a `Stim` walk wrote at its site: `(RE, IM)`.
+    /// What a `Stimulus` walk wrote at its site: `(RE, IM)`.
     pub(crate) fn phasor(&self) -> Option<(f64, f64)> {
         self.analog.as_ref().and_then(|a| a.phasor)
     }
 
-    /// The site of a `Stim(k)` walk: `mag` and `phase` over plain reals; `RE = mag·cos(phase)`,
+    /// The site of a `Stimulus(k)` walk: `mag` and `phase` over plain reals; `RE = mag·cos(phase)`,
     /// `IM = mag·sin(phase)`, and exactly `RE = mag`, `IM = 0` with no phase. Ends the walk.
     pub(super) fn stimulus_site(&mut self, mag: ExpressionId, phase: Option<ExpressionId>) -> Result<WalkValue, Fault> {
         let mag = self.eval_real(mag)?.value;

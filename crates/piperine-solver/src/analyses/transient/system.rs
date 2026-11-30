@@ -10,7 +10,7 @@ use piperine_analog_solver::device::JumpPosition;
 use piperine_analog_solver::netlist::AnalogReference;
 
 use crate::analyses::AnalysisContext;
-use crate::circuit::circuit::CircuitInstance;
+use crate::circuit::instance::CircuitInstance;
 
 // UIC hold clamps (ngspice `CKTsetIC` analog): an `@initial` branch seed
 // is enforced during the t=0 solve and held through the first accepted

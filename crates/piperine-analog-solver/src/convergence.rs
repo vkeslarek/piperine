@@ -364,7 +364,7 @@ pub trait HomotopyStrategy: Send + Sync {
 ///
 /// Completes the strategy composition triad (MD-28): the plan owns the
 /// [`NewtonStrategy`], the [`HomotopyStrategy`] escalation, and the
-/// [`StepperStrategy`] the transient driver delegates `propose_dt`/`reject_dt`
+/// [`StepperStrategy`] the transient driver delegates `propose_time_step`/`reject_time_step`
 /// to. Every analysis gets a uniform strategy surface — no inline rejection
 /// logic in the driver.
 pub struct ConvergencePlan {
@@ -415,7 +415,7 @@ impl ConvergencePlan {
     }
 
     /// Override the transient timestep strategy (ABI-42). The transient driver
-    /// delegates `propose_dt`/`reject_dt` to this strategy through the plan,
+    /// delegates `propose_time_step`/`reject_time_step` to this strategy through the plan,
     /// instead of owning one inline.
     /// Kept for a host that swaps the transient stepper of a plan.
     pub fn with_stepper(mut self, stepper: Box<dyn StepperStrategy>) -> Self {
@@ -429,7 +429,7 @@ impl ConvergencePlan {
     }
 
     /// The transient timestep strategy (ABI-42). Transient drivers delegate
-    /// `propose_dt`/`reject_dt` here; the plan is the single owner.
+    /// `propose_time_step`/`reject_time_step` here; the plan is the single owner.
     pub fn stepper(&self) -> &dyn StepperStrategy {
         self.stepper.as_ref()
     }

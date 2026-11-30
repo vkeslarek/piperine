@@ -197,7 +197,7 @@ fn a_circuit_binds_instances_nodes_and_params() {
     for node in ir.nodes() {
         let named = circuit.node(node.path()).unwrap_or_else(|| panic!("no solver node {}", node.path()));
         // the reference the path names is node `i` of the IR, `Anonymous(i)`
-        let identity = piperine_solver::prelude::CoreNet::from(named).label().to_string();
+        let identity = piperine_solver::prelude::CircuitNet::from(named).label().to_string();
         assert_eq!(identity, format!("v({})", bound::CircuitProbe::node(&ir, node.path())), "{}", node.path());
     }
     // the params hold their bound values: r2 = 3 k, so mid = 7.5 V; and `set` addresses them by path

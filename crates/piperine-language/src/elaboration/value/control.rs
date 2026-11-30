@@ -2,7 +2,7 @@
 //! `let x;`, loops and the exits that leave them.
 //!
 //! A local the body assigns is a `mutable` IR local, whatever the source wrote on its `let`
-//! (every local is a place, §1.5.12), and an assignment is `Stmt::Assign`.
+//! (every local is a place, §1.5.12), and an assignment is `Statement::Assign`.
 
 use super::ValueLowering;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
@@ -12,7 +12,7 @@ use crate::refusal::forms::ValueForm;
 use crate::pom::{BlockNode, DeclarationId, BodyExpressionId, BodyExpressionKind, FileId, PatternId, BodyPatternKind, PomResolution};
 use crate::types::Callee;
 
-/// One loop the code being lowered sits in; `Scope::loops` counts them, innermost last.
+/// One loop the code being lowered sits in; `ElaboratorScope::loops` counts them, innermost last.
 pub(in crate::elaboration) struct ValueLoopFrame;
 
 impl ValueLowering<'_, '_, '_> {

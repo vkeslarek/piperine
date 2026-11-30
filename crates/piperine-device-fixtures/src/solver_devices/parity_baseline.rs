@@ -228,7 +228,7 @@ impl ParityBaselineShapes {
         s.freeze()
     }
 
-    /// The shape of `SineVsrc`, built once and shared by every instance.
+    /// The shape of `SineVoltageSource`, built once and shared by every instance.
     pub fn sine_shape() -> ShapeRef {
         let mut s = ShapeBuffer::new();
         let p = s.pin(PinSpec::continuous("p", role::PORT));
@@ -279,7 +279,7 @@ impl ParityBaselineShapes {
         s.freeze()
     }
 
-    /// The shape of `GatedISink`, built once and shared by every instance.
+    /// The shape of `GatedCurrentSink`, built once and shared by every instance.
     pub fn sink_shape() -> ShapeRef {
         let mut s = ShapeBuffer::new();
         let g = s.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &ONE_MS, ..PinSpec::discrete("g", role::PARAM, &F64) });

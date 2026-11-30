@@ -3,7 +3,7 @@
 //! the analog solver or the owner and hold no `unsafe`, and the facade offers
 //! every operation of the owner's discrete side with the argument and result
 //! shapes that side uses after the obvious conversions (`Tick` and `i64`,
-//! `NetId` and `u32`).
+//! `DigitalNetId` and `u32`).
 
 use std::fs;
 use std::path::{Path, PathBuf};

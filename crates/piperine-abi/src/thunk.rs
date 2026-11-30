@@ -303,7 +303,7 @@ impl<T> Thunk<T> {
     ///
     /// # Safety
     ///
-    /// `frame` is one valid `raw::Eval` (abi.md §3) and `instance` a live
+    /// `frame` is one valid `raw::CallEval` (abi.md §3) and `instance` a live
     /// `ThunkInstance<T>` from `create_from`, with no other call on it in flight (§12).
     unsafe fn eval_on(
         instance: *mut CallInstance,
@@ -311,13 +311,13 @@ impl<T> Thunk<T> {
         frame: *const raw::CallEval,
         run: impl FnOnce(&T, u32, &mut DeviceEval<'_>) -> Result<(), Fault>,
     ) -> u32 {
-        // SAFETY: abi.md §3 "Every pointer is non-null": `frame` is one `Eval`.
+        // SAFETY: abi.md §3 "Every pointer is non-null": `frame` is one `DeviceEval`.
         let note = unsafe { (*frame).note };
         Self::guarded(note, || {
             // SAFETY: abi.md §12 "No two calls on one instance overlap": `instance`
             // is a live `ThunkInstance<T>` from `create_from`, shared for this call only.
             let inst = unsafe { &*instance.cast::<ThunkInstance<T>>() };
-            // SAFETY: as above, `frame` is one valid `Eval`.
+            // SAFETY: as above, `frame` is one valid `DeviceEval`.
             let frame = unsafe { &*frame };
             let shape = inst.shape.shape();
             let Some(f) = shape.functions.get(k as usize) else {
@@ -349,7 +349,7 @@ impl<T> Thunk<T> {
     ///
     /// # Safety
     ///
-    /// `frame` is one valid `raw::React` (abi.md §3) and `instance` a live
+    /// `frame` is one valid `raw::CallReact` (abi.md §3) and `instance` a live
     /// `ThunkInstance<T>` from `create_from`, with no other call on it in flight (§12).
     unsafe fn react_on(
         instance: *mut CallInstance,
@@ -357,12 +357,12 @@ impl<T> Thunk<T> {
         frame: *const raw::CallReact,
         run: impl FnOnce(&T, u32, &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault>,
     ) -> u32 {
-        // SAFETY: abi.md §3 "Every pointer is non-null": `frame` is one `React`.
+        // SAFETY: abi.md §3 "Every pointer is non-null": `frame` is one `DeviceReact`.
         let note = unsafe { (*frame).note };
         Self::guarded(note, || {
             // SAFETY: as in `eval_on`.
             let inst = unsafe { &*instance.cast::<ThunkInstance<T>>() };
-            // SAFETY: `frame` is one valid `React`.
+            // SAFETY: `frame` is one valid `DeviceReact`.
             let frame = unsafe { &*frame };
             let shape = inst.shape.shape();
             let Some(r) = shape.reactions.get(k as usize) else {

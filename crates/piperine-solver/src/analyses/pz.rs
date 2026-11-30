@@ -33,7 +33,7 @@
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, NodeIdentifier};
 use crate::analyses::AnalysisContext;
 use crate::analyses::dc::DcSolver;
-use crate::circuit::circuit::CircuitInstance;
+use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::math::linear::Stamp;
 use crate::prelude::DcAnalysisResult;
@@ -380,7 +380,7 @@ mod tests {
     use piperine_analog_solver::netlist::NodeIdentifier;
     use crate::analyses::test_devices::AnalysisDevices;
     use crate::circuit::builder::CircuitBuilder;
-    use crate::circuit::circuit::CircuitInstance;
+    use crate::circuit::instance::CircuitInstance;
 
     
 

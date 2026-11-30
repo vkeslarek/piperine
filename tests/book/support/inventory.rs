@@ -94,7 +94,7 @@ impl Verdict {
     }
 
     /// Whether a block row may carry this verdict: `msl` blocks run, are refused or are a
-    /// fragment; a listing (`data-cli-output`) is held; a `diag` block holds, diverges, is
+    /// fragment; a listing (`data-cli-output`) is held; a `diagnostic` block holds, diverges, is
     /// unraised or disputed; `sh`, `toml`, other `text` and `rust` blocks are shown; any block may
     /// be pending.
     pub fn fits(&self, block: &Block) -> bool {

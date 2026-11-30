@@ -301,7 +301,7 @@ fn a_template_of_the_bounds_own_view_is_accepted_through_the_bound() {
 
 #[test]
 fn a_template_of_another_view_than_the_bound_is_e0360_naming_the_port() {
-    // §7 rules 3 to 5: through `Fn(Pipe)` the bank drives `q` and reads `d`; `Snk` drives `d`, which is the bank's `in d`, and `Obs`
+    // §7 rules 3 to 5: through `Fn(Pipe)` the bank drives `q` and reads `d`; `Snk` drives `d`, which is the bank's `in d`, and `ObservationBuffer`
     // drives nothing, which leaves `s` with no driver. Placed directly both are refused (E0314, E0187), so the bound refuses them too.
     for (module, view) in [("Snk", "a consumer"), ("Obs", "an observer")] {
         let found = Templates::placing(Templates::BANK, &format!("let a = Bank {{ cell: {module} {{}} }}(d);"));

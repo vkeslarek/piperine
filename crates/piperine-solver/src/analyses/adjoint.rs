@@ -24,8 +24,8 @@ use crate::analyses::dc::DcSolver;
 use crate::analyses::sensitivity::{ParamRequest, ParamStampCollector};
 use piperine_analog_solver::tolerances::Policy;
 use piperine_analog_solver::netlist::AnalogReference;
-use crate::circuit::circuit::CircuitInstance;
-use crate::circuit::net::CoreNet;
+use crate::circuit::instance::CircuitInstance;
+use crate::circuit::net::CircuitNet;
 use crate::circuit::result::Result;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::math::faer::{FaerSparseLinearSystem, FaerSymbolicMatrix};
@@ -42,12 +42,12 @@ use ndarray::Array1;
 /// the request.
 #[derive(Debug, Clone)]
 pub struct AdjointOptions {
-    pub output: CoreNet,
+    pub output: CircuitNet,
     /// Optional reference for a differential read `output − output_ref`
     /// (ground-referenced when `None`). The transpose solve places `+1`
     /// at `output`'s row and `−1` at `output_ref`'s row in `∂f/∂x` —
     /// still one solve, regardless.
-    pub output_ref: Option<CoreNet>,
+    pub output_ref: Option<CircuitNet>,
     pub params: Vec<(String, String)>,
     /// For a circuit of devices: difference `∂F/∂p` by re-evaluation instead of
     /// the declared partials (the oracle of the declared route).
@@ -55,7 +55,7 @@ pub struct AdjointOptions {
 }
 
 impl AdjointOptions {
-    pub fn new(output: CoreNet, params: Vec<(String, String)>) -> Self {
+    pub fn new(output: CircuitNet, params: Vec<(String, String)>) -> Self {
         Self { output, output_ref: None, params, finite_difference_only: false }
     }
 }
@@ -144,7 +144,7 @@ impl<'a> AdjointSolver<'a> {
     /// analog unknown at this size.
     fn output_index(
         circuit: &CircuitInstance,
-        output: &CoreNet,
+        output: &CircuitNet,
         dc: &DcAnalysisResult,
         op: &[f64],
         size: usize,

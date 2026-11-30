@@ -1,12 +1,11 @@
-//! The solver's contracts: the device ABI (`bind.rs`) every simulated participant
-//! implements (`element.rs`), the instantiated circuit that owns them
-//! (`circuit.rs`), the unified `Net` naming layer (`net.rs`), OSDI-style
-//! introspection metadata (`introspect.rs`), and the analysis result
-//! containers handed back to hosts (`result.rs`).
+//! The circuit a host simulates: how a design binds to devices (`bind.rs`), the builder that assembles
+//! it (`builder.rs`), the instantiated circuit that owns the bound devices (`instance.rs`), the ground
+//! net (`ground.rs`), OSDI-style introspection metadata (`introspect.rs`), the unified `CircuitNet`
+//! naming layer (`net.rs`), and the analysis result containers handed back to hosts (`result.rs`).
 
 pub mod bind;
 pub mod builder;
-pub mod circuit;
+pub mod instance;
 pub mod ground;
 pub mod introspect;
 pub mod net;

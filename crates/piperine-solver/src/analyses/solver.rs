@@ -11,7 +11,7 @@ use crate::analyses::{ac, dc, noise, tf, transient};
 /// The host entry point: owns the circuit + run configuration, initializes
 /// the process globals once (MD-06), and hands out the five analyses.
 pub struct Solver {
-    circuit: crate::circuit::circuit::CircuitInstance,
+    circuit: crate::circuit::instance::CircuitInstance,
     context: AnalysisContext,
     policy: Policy,
     tran_opts: transient::TransientAnalysisOptions,
@@ -19,7 +19,7 @@ pub struct Solver {
 }
 
 impl Solver {
-    pub fn new(circuit: crate::circuit::circuit::CircuitInstance) -> Self {
+    pub fn new(circuit: crate::circuit::instance::CircuitInstance) -> Self {
         Self {
             circuit,
             context: AnalysisContext::default(),
@@ -70,7 +70,7 @@ impl Solver {
         self
     }
 
-    /// Initializes process globals (tracing, faer) via `Context::init_global`
+    /// Initializes process globals (tracing, faer) via `Context::initialize_global`
     /// — guarded by `Once`, so repeated builds are free. Returns self (moves on).
     pub fn build(self) -> Self {
         AnalysisContext::initialize_global();
@@ -105,7 +105,7 @@ impl Solver {
         self.circuit.transfer_function(opts, self.context.clone())
     }
 
-    pub fn circuit(&self) -> &crate::circuit::circuit::CircuitInstance {
+    pub fn circuit(&self) -> &crate::circuit::instance::CircuitInstance {
         &self.circuit
     }
 

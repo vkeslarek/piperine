@@ -1,5 +1,5 @@
 //! An owned shape (abi.md §3, design `shape`): Rust code builds a shape from
-//! plain specs, and the `ShapeBuf` keeps every string and list the raw
+//! plain specs, and the `ShapeBuffer` keeps every string and list the raw
 //! `Shape` points to. Each string and nested list lives in its own heap box,
 //! and each top-level list's pointer is refreshed after every add, so the raw
 //! view is valid at every moment; once frozen into a `ShapeRef` nothing is
@@ -339,7 +339,7 @@ impl ShapeBuffer {
         Arc::new(self)
     }
 
-    /// The raw shape. Valid while this `ShapeBuf` neither moves nor changes;
+    /// The raw shape. Valid while this `ShapeBuffer` neither moves nor changes;
     /// behind a `ShapeRef`, until its last clone is dropped.
     pub fn as_raw(&self) -> *const RawShape<'static> {
         &self.shape
@@ -347,7 +347,7 @@ impl ShapeBuffer {
 
     /// The raw shape, borrowed.
     ///
-    /// A copy of it cannot outlive this `ShapeBuf` (or the last `ShapeRef`):
+    /// A copy of it cannot outlive this `ShapeBuffer` (or the last `ShapeRef`):
     ///
     /// ```compile_fail
     /// use piperine_abi::shape::ShapeBuf;

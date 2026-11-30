@@ -50,7 +50,7 @@ in the IR or in a separate side table, never in the authored module/instance tre
 | `piperine-interpreter` | Reference interpreter over the same plan; a differential oracle for the transpiler. |
 | `piperine-abi` | Device ABI: raw layout, shapes, `Device` trait, thunks, `caller::Handle`, partials verification. `unsafe` only in `raw.rs`, `thunk.rs`, `caller.rs`. |
 | `piperine-numbers` | Integers of any width, exact `f16`, correctly rounded `f128`; also embedded as runtime source. |
-| `piperine-solver` | Owner: analyses (op/dc/ac/tran/noise/…), owner protocol, device binding, `CoreNet` naming. |
+| `piperine-solver` | Owner: analyses (op/dc/ac/tran/noise/…), owner protocol, device binding, `CircuitNet` naming. |
 | `piperine-analog-solver` | MNA + linear algebra, `ConvergencePlan` (gmin/source stepping, Newton), `TrBdf2` + LTE, device assembly. |
 | `piperine-digital-solver` | Byte-net event engine: commit queue, levelized order, instants, time advance. |
 | `piperine-api` | The host library: `ApiProject`, `Session`, `Params`, `Probe`, `Record`, `ApiVerdict`, `Failure`. Every rule of what a run prints or judges lives here. Root package `piperine` re-exports it. |

@@ -70,7 +70,7 @@ struct TemperatureCircuit;
 
 impl TemperatureCircuit {
 
-    /// 1 kΩ from `out` to ground, a `Thermo` pulling `T` µA out of `out`:
+    /// 1 kΩ from `out` to ground, a `Thermal` pulling `T` µA out of `out`:
     /// `v(out) = T` millivolts. Also a source and a resistor the device does not touch.
     fn circuit() -> (CircuitInstance, AnalogReference) {
         let mut b = CircuitBuilder::new("temp");

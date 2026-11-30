@@ -291,7 +291,7 @@ impl<'source> Lexer<'source> {
     }
 
     /// [`Lexer::tokenize`], plus the span of every plain comment (a `//` or `/* */` that is
-    /// no doc comment), in source order: the tokens and diagnostics are `lex`'s.
+    /// no doc comment), in source order: the tokens and diagnostics are `tokenize`'s.
     pub(crate) fn tokenize_with_comments(source: &str) -> (Vec<(Token, Span)>, Vec<Diagnostic>, Vec<Span>) {
         let mut lexer = Lexer { source, tokens: Vec::new(), diagnostics: Vec::new(), comments: Vec::new() };
         lexer.run();

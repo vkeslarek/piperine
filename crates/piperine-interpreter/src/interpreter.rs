@@ -202,7 +202,7 @@ impl Interpreter {
     }
 
     /// The design as a solver circuit, each instance bound to its body's module
-    /// (`Netlist::circuit`).
+    /// (`PlanNetlist::circuit`).
     pub fn circuit(&self) -> piperine_solver::prelude::Result<CircuitInstance> {
         PlanNetlist::new(&self.ir).circuit(self)
     }

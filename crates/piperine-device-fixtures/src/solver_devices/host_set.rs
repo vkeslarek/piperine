@@ -133,7 +133,7 @@ impl HostSetShapes {
         TermSpec { name, origin: ORIGIN, op: op::FLOW, plus, minus, abstol: DEFAULT, max: DEFAULT }
     }
 
-    /// The shape of `CheckedR`, built once and shared by every instance.
+    /// The shape of `CheckedResistor`, built once and shared by every instance.
     pub fn checked_shape() -> ShapeRef {
         let mut s = ShapeBuffer::new();
         s.pin(PinSpec {

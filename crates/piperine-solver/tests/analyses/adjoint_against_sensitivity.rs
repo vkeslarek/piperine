@@ -8,8 +8,8 @@
 //!
 //! Fixtures cover three regimes:
 //!
-//! - **Linear divider** — a fully analytic reference (`∂v_mid/∂r2`,
-//!   `∂v_mid/∂v1.dc`).
+//! - **Linear divider** — a fully analytic reference (`∂middle_voltage/∂r2`,
+//!   `∂middle_voltage/∂v1.dc`).
 //! - **Nonlinear diode** — the regime where a wrong Jacobian or wrong
 //!   ∂F/∂p produces a confidently wrong number; both engines must agree
 //!   within the FD's step-error.

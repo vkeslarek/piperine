@@ -493,7 +493,7 @@ impl<'a> ExpressionPrinter<'a> {
     }
 
     /// The environment reads of `function`, its own and those of every function it calls, in
-    /// `Env` order.
+    /// `ValueEnvironment` order.
     pub fn environment_reads(ir: &Ir, function: FunctionId) -> Vec<ValueEnvironment> {
         let mut found = BTreeSet::new();
         let mut seen = BTreeSet::new();

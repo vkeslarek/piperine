@@ -24,7 +24,7 @@ use crate::circuit::bind::{BindBound, BindSite};
 
 use crate::analyses::context::AnalysisContext;
 use piperine_analog_solver::netlist::AnalogReference;
-use crate::circuit::circuit::CircuitInstance;
+use crate::circuit::instance::CircuitInstance;
 use crate::circuit::result::Result;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::math::linear::Stamp;

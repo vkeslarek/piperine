@@ -27,7 +27,7 @@ pub use system::{TransientSystem, UicClamp};
 use piperine_analog_solver::device::JumpPosition;
 use piperine_analog_solver::netlist::AnalogReference;
 use crate::analyses::AnalysisContext;
-use crate::circuit::circuit::CircuitInstance;
+use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::math::integration::TrBdf2Phase;
 use piperine_analog_solver::math::initial_value::InitialValue;
 use piperine_analog_solver::math::linear::AsIndex;
@@ -48,7 +48,7 @@ use step_control::TimeLoop;
 #[cfg(test)]
 mod step_tests {
     use super::*;
-    use crate::circuit::net::CoreNet;
+    use crate::circuit::net::CircuitNet;
     use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, NodeIdentifier};
     use std::sync::Arc;
 
@@ -61,12 +61,12 @@ mod step_tests {
         let digital = crate::circuit::result::DigitalNets::new(names, vec![vec![1, 1], vec![0, 1]]);
         let step = TransientStep::new(0.0, values).with_digital(digital);
 
-        let analog_net: CoreNet = (&AnalogReference::new(var.clone(), 0)).into();
+        let analog_net: CircuitNet = (&AnalogReference::new(var.clone(), 0)).into();
         assert_eq!(step.get_net(&analog_net), Some(1.25));
 
-        let digital_net = CoreNet::digital(1, "top.clk");
+        let digital_net = CircuitNet::digital(1, "top.clk");
         assert_eq!(step.digital_net(&digital_net), Some(&[0u8, 1][..]));
-        assert_eq!(step.digital_net(&CoreNet::digital(0, "d0")), Some(&[1u8, 1][..]));
+        assert_eq!(step.digital_net(&CircuitNet::digital(0, "d0")), Some(&[1u8, 1][..]));
         assert_eq!(step.digital_named("top.clk"), Some(&[0u8, 1][..]));
         // A digital net carries no analog value.
         assert_eq!(step.get_net(&digital_net), None);
@@ -75,7 +75,7 @@ mod step_tests {
         assert_eq!(step.digital_net(&analog_net), None);
 
         // Digital net past the recorded snapshot returns None.
-        assert_eq!(step.digital_net(&CoreNet::digital(99, "x")), None);
+        assert_eq!(step.digital_net(&CircuitNet::digital(99, "x")), None);
         assert_eq!(step.digital_named("x"), None);
     }
 }
@@ -92,7 +92,7 @@ pub struct TransientSolver<'a> {
     /// first step may show a transient); full enforced-hold is deferred.
     initial_conditions: Vec<InitialValue<AnalogReference, f64>>,
     /// Convergence plan owning the timestep strategy (ABI-42). The transient
-    /// driver delegates `propose_dt`/`reject_dt` to `plan.stepper()` — the
+    /// driver delegates `propose_time_step`/`reject_time_step` to `plan.stepper()` — the
     /// plan is the single strategy owner across analyses (Newton +
     /// Homotopy + Stepper).
     plan: piperine_analog_solver::convergence::ConvergencePlan,
@@ -123,7 +123,7 @@ impl<'a> TransientSolver<'a> {
 
     /// Build a transient solver with an explicit convergence plan (ABI-42):
     /// the plan's stepper owns the timestep strategy; the driver delegates
-    /// `propose_dt`/`reject_dt` to it.
+    /// `propose_time_step`/`reject_time_step` to it.
     pub fn with_plan(
         circuit: &'a mut CircuitInstance,
         options: TransientAnalysisOptions,

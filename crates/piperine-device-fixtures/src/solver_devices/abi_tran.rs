@@ -41,7 +41,7 @@ impl Device for ChargedCapacitor {
 // FlakyC: the same capacitor, whose function faults late in time
 // ---------------------------------------------------------------------------
 
-/// `ChargedC` plus a read of `TIME`: the function returns a `FAULT` once the
+/// `ChargedCapacitor` plus a read of `TIME`: the function returns a `FAULT` once the
 /// time passes `FLAKY_AFTER`, so a step's second stage fails after its first
 /// converged and pushed a row of every history.
 /// fn 0: reads [p, n, c, TIME] writes [T0]
@@ -99,7 +99,7 @@ impl AbiTranShapes {
         TermSpec { name, origin: "abi_tran.rs", op: operator, plus, minus, abstol: DEFAULT, max: DEFAULT }
     }
 
-    /// The shape of `ChargedC`, built once and shared by every instance.
+    /// The shape of `ChargedCapacitor`, built once and shared by every instance.
     pub fn charged_shape() -> ShapeRef {
         let mut s = ShapeBuffer::new();
         s.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &C_DEFAULT, ..PinSpec::discrete("c", role::PARAM, &F64) });
@@ -120,7 +120,7 @@ impl AbiTranShapes {
         s.freeze()
     }
 
-    /// The shape of `FlakyC`, built once and shared by every instance.
+    /// The shape of `FlakyCapacitor`, built once and shared by every instance.
     pub fn flaky_shape() -> ShapeRef {
         let mut s = ShapeBuffer::new();
         s.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &C_DEFAULT, ..PinSpec::discrete("c", role::PARAM, &F64) });
