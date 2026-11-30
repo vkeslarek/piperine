@@ -11,6 +11,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
 use crate::failure::FailureMap;
+use crate::metadata::NativeMetadata;
 use crate::record::{NativeRecord, NativeRecords, RecordCollector};
 use crate::request::KeywordOverrides;
 use crate::table::NativeTable;
@@ -102,6 +103,13 @@ impl NativeSession {
             }
             Err(failure) => Err(FailureMap::raised(py, &failure)),
         }
+    }
+
+    /// What the design declares: every param with its exact value, `where` text and structural
+    /// flag, the top's ports, and every record stream. No analysis runs.
+    fn metadata(&self, py: Python<'_>) -> PyResult<NativeMetadata> {
+        let session = self.session.as_ref().ok_or_else(|| FailureMap::state(py, "this session is closed: open another"))?;
+        Ok(NativeMetadata { metadata: session.metadata() })
     }
 
     /// The verdict of the completed run; before one, or after a failed one, a `HostError`.

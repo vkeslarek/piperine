@@ -11,6 +11,7 @@ from __future__ import annotations
 from os import PathLike
 
 from . import _piperine
+from .metadata import Metadata
 from .record import Record
 from .table import Table
 from .verdict import Verdict
@@ -48,6 +49,10 @@ class Session:
     def records(self) -> list[Record]:
         """The records the run delivered, in delivery order; a snapshot never consumes them."""
         return [Record._from_native(record) for record in self._native.records]
+
+    def metadata(self) -> Metadata:
+        """What the design declares: params, the top's ports and every record stream."""
+        return Metadata._from_native(self._native.metadata())
 
     def run(self) -> Table:
         """Run the selected analysis once and return its typed table."""

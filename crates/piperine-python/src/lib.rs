@@ -35,6 +35,10 @@ mod session;
 #[cfg(feature = "python")]
 mod record;
 
+/// The native metadata of a session.
+#[cfg(feature = "python")]
+mod metadata;
+
 /// The native result table.
 #[cfg(feature = "python")]
 mod table;
@@ -61,6 +65,10 @@ mod binding {
         crate::project::NativeChecked::register(module)?;
         crate::session::NativeSession::register(module)?;
         crate::record::NativeRecord::register(module)?;
+        crate::metadata::NativeMetadata::register(module)?;
+        crate::metadata::NativeParamInfo::register(module)?;
+        crate::metadata::NativePortInfo::register(module)?;
+        crate::metadata::NativeStreamInfo::register(module)?;
         crate::table::NativeTable::register(module)?;
         crate::verdict::NativeVerdict::register(module)?;
         Ok(())

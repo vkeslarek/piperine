@@ -608,11 +608,11 @@ not go through `f64`.
 - Skill: NONE
 
 **Done when**:
-- [ ] A structural bind before elaboration changes the selected shape
-- [ ] An exact wide input and its out-of-range rejection match Rust
-- [ ] Metadata keeps parameter order, `where` text and structural flags
-- [ ] Python gate passes
-- [ ] Test count: the new tests pass; no existing test removed
+- [x] A structural bind before elaboration changes the selected shape
+- [x] An exact wide input and its out-of-range rejection match Rust
+- [x] Metadata keeps parameter order, `where` text and structural flags
+- [x] Python gate passes
+- [x] Test count: the new tests pass; no existing test removed
 
 **Tests**: e2e
 **Gate**: quick (Python)

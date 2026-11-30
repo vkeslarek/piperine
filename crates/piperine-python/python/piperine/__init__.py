@@ -16,6 +16,7 @@ from .errors import (
     RequestError,
     SolverError,
 )
+from .metadata import Metadata, ParamInfo, PortInfo, StreamInfo
 from .project import Checked, Project
 from .record import Record
 from .session import Session
@@ -33,14 +34,18 @@ __all__ = [
     "Failure",
     "HostError",
     "IoError",
+    "Metadata",
     "NoRunError",
     "PackageError",
+    "ParamInfo",
+    "PortInfo",
     "Project",
     "Record",
     "RequestError",
     "Session",
     "Some",
     "SolverError",
+    "StreamInfo",
     "Table",
     "Verdict",
     "__version__",
