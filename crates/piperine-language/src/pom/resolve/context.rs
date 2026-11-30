@@ -179,6 +179,7 @@ impl ResolveContext<'_> {
         false
     }
 
+    /// Find a declaration by name in one namespace table.
     fn find_entry(table: &super::scopes::Named, name: &str) -> Option<DeclarationId> {
         table.get(name)
     }

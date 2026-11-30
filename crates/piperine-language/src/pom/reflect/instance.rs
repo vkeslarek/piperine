@@ -19,6 +19,7 @@ pub struct ReflectedInstance<'d> {
 
 
 impl<'d> ReflectedInstance<'d> {
+    /// Creates a placement view over a classified call in the design.
     pub(crate) fn new(design: &'d Design, expr: BodyExpressionId) -> Self {
         ReflectedInstance { design, expression: expr }
     }
@@ -50,6 +51,7 @@ impl<'d> ReflectedInstance<'d> {
         }
     }
 
+    /// Whether the placement has no name from a single-identifier `let` binding.
     pub fn is_anonymous(self) -> bool {
         self.name().is_none()
     }
@@ -71,6 +73,7 @@ impl<'d> ReflectedInstance<'d> {
         }
     }
 
+    /// Whether the call was written through a template declaration.
     pub fn via_template(self) -> bool {
         self.via().is_some()
     }

@@ -9,14 +9,17 @@ use crate::pom::index::{ReferenceId, WriterId};
 use crate::pom::meta::PomDoc;
 
 impl<'d> Declaration<'d> {
+    /// Creates a declaration handle tied to its containing design.
     pub(crate) fn new(design: &'d Design, id: DeclarationId) -> Self {
         Declaration { design, id }
     }
 
+    /// The declaration's identifier within its design.
     pub fn id(self) -> DeclarationId {
         self.id
     }
 
+    /// The design that owns the declaration.
     pub fn design(self) -> &'d Design {
         self.design
     }
@@ -26,6 +29,7 @@ impl<'d> Declaration<'d> {
         self.design.declaration_data(self.id)
     }
 
+    /// The declaration's kind and its stored payload.
     pub fn kind(self) -> &'d DeclarationKind {
         &self.data().kind
     }
@@ -165,6 +169,7 @@ impl<'d> Reflect<'d> for Declaration<'d> {
 /// What every declaration handle answers. Implementors give [`Reflect::declaration`];
 /// the rest are plain provided methods.
 pub trait Reflect<'d>: Copy {
+    /// The generic declaration handle underlying this typed view.
     fn declaration(self) -> Declaration<'d>;
 
     /// The declared name; none for an `impl`, a `use`, a behavior block, an
@@ -179,6 +184,7 @@ pub trait Reflect<'d>: Copy {
         self.declaration().data().span
     }
 
+    /// The source file containing this declaration.
     fn file(self) -> SourceFile<'d> {
         let d = self.declaration();
         SourceFile::new(d.design, d.data().file)
@@ -211,6 +217,7 @@ pub trait Reflect<'d>: Copy {
         self.attributes().into_iter().find(|a| a.name() == name)
     }
 
+    /// Whether the declaration is written with public visibility.
     fn is_pub(self) -> bool {
         self.declaration().data().public
     }

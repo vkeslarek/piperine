@@ -19,14 +19,17 @@ pub struct SourceFile<'d> {
 }
 
 impl<'d> SourceFile<'d> {
+    /// Wrap a file id in its owning design.
     pub(crate) fn new(design: &'d Design, id: FileId) -> Self {
         SourceFile { design, id }
     }
 
+    /// The file's id in the design.
     pub fn id(self) -> FileId {
         self.id
     }
 
+    /// The design that owns this file.
     pub(crate) fn design(self) -> &'d Design {
         self.design
     }
@@ -41,6 +44,7 @@ impl<'d> SourceFile<'d> {
         self.design.file_data(self.id).path.as_deref()
     }
 
+    /// The source text retained for this file.
     pub fn text(self) -> &'d str {
         &self.design.file_data(self.id).text
     }
@@ -83,22 +87,27 @@ pub struct ReflectedExpression<'d> {
 }
 
 impl<'d> ReflectedExpression<'d> {
+    /// Wrap an expression id in its owning design.
     pub(crate) fn new(design: &'d Design, id: BodyExpressionId) -> Self {
         ReflectedExpression { design, id }
     }
 
+    /// The expression's id in the design.
     pub fn id(self) -> BodyExpressionId {
         self.id
     }
 
+    /// The raw expression node in the design arena.
     pub fn node(self) -> &'d ExpressionNode {
         self.design.expression_node(self.id)
     }
 
+    /// The authored expression form.
     pub fn kind(self) -> &'d BodyExpressionKind {
         &self.node().kind
     }
 
+    /// The expression's source range.
     pub fn span(self) -> Span {
         self.node().span
     }
@@ -217,6 +226,7 @@ impl<'d> ReflectedArgument<'d> {
         self.node.name.as_ref().map(|n| n.text.as_str())
     }
 
+    /// The expression supplied as the argument's value.
     pub fn value(self) -> ReflectedExpression<'d> {
         self.design.expression(self.node.value)
     }
@@ -230,6 +240,7 @@ impl<'d> ReflectedArgument<'d> {
         }
     }
 
+    /// The source range of the argument.
     pub fn span(self) -> Span {
         self.node.span
     }
@@ -249,10 +260,12 @@ impl<'d> FieldBinding<'d> {
         self.node
     }
 
+    /// The written field name.
     pub fn name(self) -> &'d str {
         self.node.name.text.as_str()
     }
 
+    /// The expression supplied as the field's value.
     pub fn value(self) -> ReflectedExpression<'d> {
         self.design.expression(self.node.value)
     }
@@ -271,6 +284,7 @@ impl<'d> FieldBinding<'d> {
         self.node.shorthand
     }
 
+    /// The source range of the field initializer.
     pub fn span(self) -> Span {
         self.node.span
     }
@@ -308,30 +322,37 @@ pub struct ReflectedStatement<'d> {
 }
 
 impl<'d> ReflectedStatement<'d> {
+    /// Wrap a statement id in its owning design.
     pub(crate) fn new(design: &'d Design, id: BodyStatementId) -> Self {
         ReflectedStatement { design, id }
     }
 
+    /// The statement's id in the design.
     pub fn id(self) -> BodyStatementId {
         self.id
     }
 
+    /// The raw statement node in the design arena.
     pub fn node(self) -> &'d StatementNode {
         self.design.statement_node(self.id)
     }
 
+    /// The authored statement form.
     pub fn kind(self) -> &'d BodyStatementKind {
         &self.node().kind
     }
 
+    /// The statement's source range.
     pub fn span(self) -> Span {
         self.node().span
     }
 
+    /// The nearest declaration that contains this statement.
     pub fn enclosing(self) -> Declaration<'d> {
         Declaration::new(self.design, self.node().owner)
     }
 
+    /// The authored text of the statement.
     pub fn text(self) -> &'d str {
         self.enclosing().text_of(self.span())
     }
@@ -360,6 +381,7 @@ pub struct ReflectedBlock<'d> {
 }
 
 impl<'d> ReflectedBlock<'d> {
+    /// Wrap a block node with its owning design.
     pub(crate) fn new(design: &'d Design, node: &'d crate::pom::body::BlockNode) -> Self {
         ReflectedBlock { design, node }
     }
@@ -409,30 +431,37 @@ pub struct ReflectedPattern<'d> {
 }
 
 impl<'d> ReflectedPattern<'d> {
+    /// Wrap a pattern id in its owning design.
     pub(crate) fn new(design: &'d Design, id: PatternId) -> Self {
         ReflectedPattern { design, id }
     }
 
+    /// The pattern's id in the design.
     pub fn id(self) -> PatternId {
         self.id
     }
 
+    /// The raw pattern node in the design arena.
     pub fn node(self) -> &'d PatternNode {
         self.design.pattern_node(self.id)
     }
 
+    /// The authored pattern form.
     pub fn kind(self) -> &'d BodyPatternKind {
         &self.node().kind
     }
 
+    /// The pattern's source range.
     pub fn span(self) -> Span {
         self.node().span
     }
 
+    /// The nearest declaration that contains this pattern.
     pub fn enclosing(self) -> Declaration<'d> {
         Declaration::new(self.design, self.node().owner)
     }
 
+    /// The authored text of the pattern.
     pub fn text(self) -> &'d str {
         self.enclosing().text_of(self.span())
     }
@@ -446,30 +475,37 @@ pub struct ReflectedType<'d> {
 }
 
 impl<'d> ReflectedType<'d> {
+    /// Wrap a type id in its owning design.
     pub(crate) fn new(design: &'d Design, id: BodyTypeId) -> Self {
         ReflectedType { design, id }
     }
 
+    /// The type's id in the design.
     pub fn id(self) -> BodyTypeId {
         self.id
     }
 
+    /// The raw type node in the design arena.
     pub fn node(self) -> &'d TypeNode {
         self.design.type_node(self.id)
     }
 
+    /// The authored type form.
     pub fn kind(self) -> &'d BodyTypeKind {
         &self.node().kind
     }
 
+    /// The type's source range.
     pub fn span(self) -> Span {
         self.node().span
     }
 
+    /// The nearest declaration that contains this type.
     pub fn enclosing(self) -> Declaration<'d> {
         Declaration::new(self.design, self.node().owner)
     }
 
+    /// The authored text of the type.
     pub fn text(self) -> &'d str {
         self.enclosing().text_of(self.span())
     }
@@ -483,30 +519,37 @@ pub struct ReflectedPath<'d> {
 }
 
 impl<'d> ReflectedPath<'d> {
+    /// Wrap a path id in its owning design.
     pub(crate) fn new(design: &'d Design, id: PathId) -> Self {
         ReflectedPath { design, id }
     }
 
+    /// The path's id in the design.
     pub fn id(self) -> PathId {
         self.id
     }
 
+    /// The raw path node in the design arena.
     pub fn node(self) -> &'d PathNode {
         self.design.path_node(self.id)
     }
 
+    /// The path's segments in source order, including their resolution links.
     pub fn segments(self) -> &'d [PathSegment] {
         &self.node().segments
     }
 
+    /// The path's source range.
     pub fn span(self) -> Span {
         self.node().span
     }
 
+    /// The nearest declaration that contains this path.
     pub fn enclosing(self) -> Declaration<'d> {
         Declaration::new(self.design, self.node().owner)
     }
 
+    /// The authored text of the path.
     pub fn text(self) -> &'d str {
         self.enclosing().text_of(self.span())
     }
@@ -593,18 +636,22 @@ impl Design {
         ReflectedExpression::new(self, id)
     }
 
+    /// A handle on the statement with this id.
     pub fn statement(&self, id: BodyStatementId) -> ReflectedStatement<'_> {
         ReflectedStatement::new(self, id)
     }
 
+    /// A handle on the pattern with this id.
     pub fn pattern(&self, id: PatternId) -> ReflectedPattern<'_> {
         ReflectedPattern::new(self, id)
     }
 
+    /// A handle on the authored type with this id.
     pub fn value_type(&self, id: BodyTypeId) -> ReflectedType<'_> {
         ReflectedType::new(self, id)
     }
 
+    /// A handle on the path with this id.
     pub fn path(&self, id: PathId) -> ReflectedPath<'_> {
         ReflectedPath::new(self, id)
     }
@@ -617,14 +664,17 @@ pub struct ReflectedContribution<'d> {
 }
 
 impl<'d> ReflectedContribution<'d> {
+    /// Wrap a contribution statement id in its owning design.
     pub(crate) fn new(design: &'d Design, id: BodyStatementId) -> Self {
         ReflectedContribution { statement: ReflectedStatement::new(design, id) }
     }
 
+    /// The underlying contribution statement.
     pub fn statement(self) -> ReflectedStatement<'d> {
         self.statement
     }
 
+    /// The expression on the left of `+>`.
     pub fn left(self) -> ReflectedExpression<'d> {
         match self.statement.kind() {
             BodyStatementKind::Contribution { left: lhs, .. } => self.statement.design.expression(*lhs),
@@ -632,6 +682,7 @@ impl<'d> ReflectedContribution<'d> {
         }
     }
 
+    /// The expression on the right of `+>`.
     pub fn right(self) -> ReflectedExpression<'d> {
         match self.statement.kind() {
             BodyStatementKind::Contribution { right: rhs, .. } => self.statement.design.expression(*rhs),
@@ -647,14 +698,17 @@ pub struct ReflectedCommit<'d> {
 }
 
 impl<'d> ReflectedCommit<'d> {
+    /// Wrap a commit statement id in its owning design.
     pub(crate) fn new(design: &'d Design, id: BodyStatementId) -> Self {
         ReflectedCommit { statement: ReflectedStatement::new(design, id) }
     }
 
+    /// The underlying commit statement.
     pub fn statement(self) -> ReflectedStatement<'d> {
         self.statement
     }
 
+    /// The destination expression on the left of `<-`.
     pub fn place(self) -> ReflectedExpression<'d> {
         match self.statement.kind() {
             BodyStatementKind::Commit { place, .. } => self.statement.design.expression(*place),
@@ -662,6 +716,7 @@ impl<'d> ReflectedCommit<'d> {
         }
     }
 
+    /// The value expression on the right of `<-`.
     pub fn value(self) -> ReflectedExpression<'d> {
         match self.statement.kind() {
             BodyStatementKind::Commit { value, .. } => self.statement.design.expression(*value),
@@ -669,6 +724,7 @@ impl<'d> ReflectedCommit<'d> {
         }
     }
 
+    /// The delay expression after `after`, if one was written.
     pub fn after(self) -> Option<ReflectedExpression<'d>> {
         match self.statement.kind() {
             BodyStatementKind::Commit { after, .. } => after.map(|e| self.statement.design.expression(e)),

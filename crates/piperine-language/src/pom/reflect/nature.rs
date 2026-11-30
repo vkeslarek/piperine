@@ -17,6 +17,7 @@ pub struct ReflectedNature<'d> {
 
 
 impl<'d> ReflectedNature<'d> {
+    /// The stored payload of this nature declaration.
     fn data(self) -> &'d DeclaredNatureData {
         match self.declaration.kind() {
             DeclarationKind::Nature(n) => n,
@@ -30,6 +31,7 @@ impl<'d> ReflectedNature<'d> {
         self.data().kind
     }
 
+    /// The nature's generic parameters in declaration order.
     pub fn generics(self) -> Vec<super::ReflectedGenericParam<'d>> {
         self.declaration.children().into_iter().filter_map(|c| c.as_generic_param()).collect()
     }
@@ -73,6 +75,7 @@ pub struct ReflectedQuantity<'d> {
 
 
 impl<'d> ReflectedQuantity<'d> {
+    /// The stored payload of this quantity declaration.
     fn data(self) -> &'d QuantityData {
         match self.declaration.kind() {
             DeclarationKind::Quantity(q) => q,
@@ -80,6 +83,7 @@ impl<'d> ReflectedQuantity<'d> {
         }
     }
 
+    /// Whether this quantity is the potential or flow field.
     pub fn role(self) -> QuantityRole {
         self.data().role
     }
@@ -95,10 +99,12 @@ impl<'d> ReflectedQuantity<'d> {
         self.attribute_value("access")
     }
 
+    /// The first `units` attribute's expression, if written.
     pub fn units(self) -> Option<ReflectedExpression<'d>> {
         self.attribute_value("units")
     }
 
+    /// The first `abstol` attribute's expression, if written.
     pub fn abstol(self) -> Option<ReflectedExpression<'d>> {
         self.attribute_value("abstol")
     }
@@ -147,10 +153,12 @@ impl std::fmt::Debug for ReflectedQuantity<'_> {
 }
 
 impl<'d> Declaration<'d> {
+    /// View this declaration as a nature, or return `None` for another kind.
     pub fn as_nature(self) -> Option<ReflectedNature<'d>> {
         matches!(self.kind(), DeclarationKind::Nature(_)).then_some(ReflectedNature { declaration: self })
     }
 
+    /// View this declaration as a quantity, or return `None` for another kind.
     pub fn as_quantity(self) -> Option<ReflectedQuantity<'d>> {
         matches!(self.kind(), DeclarationKind::Quantity(_)).then_some(ReflectedQuantity { declaration: self })
     }

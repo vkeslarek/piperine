@@ -21,6 +21,7 @@ pub enum PomResolution {
     Deferred(DeferReason),
 }
 
+/// Why resolving a name must wait for type inference or classification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DeferReason {
     ReceiverTypeUnknown,

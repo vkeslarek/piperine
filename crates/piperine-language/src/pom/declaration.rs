@@ -123,6 +123,7 @@ pub enum NamespaceOrigin {
     External { file: Option<FileId> },
 }
 
+/// The source of a namespace declaration.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NamespaceData {
     pub origin: NamespaceOrigin,
@@ -144,6 +145,7 @@ pub struct UseTreeNode {
     pub span: Span,
 }
 
+/// The form following the path at one level of a `use` tree.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum UseTreeKind {
     Simple { alias: Option<Name> },

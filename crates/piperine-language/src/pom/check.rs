@@ -29,16 +29,19 @@ struct Refs {
 }
 
 impl Refs {
+    /// Records a resolved declaration link for range checking.
     fn resolution(&mut self, r: &PomResolution) {
         if let PomResolution::Declaration(d) = r {
             self.resolved.push(*d);
         }
     }
 
+    /// Records the statements held by a block.
     fn block(&mut self, b: &BlockNode) {
         self.statements.extend(&b.statements);
     }
 
+    /// Records the type and expression references in generic arguments.
     fn generic_arguments(&mut self, g: &GenericArgumentsNode) {
         match g {
             GenericArgumentsNode::Angle { arguments: args, .. } => {
@@ -56,6 +59,7 @@ impl Refs {
         }
     }
 
+    /// Records call argument values and their resolved declarations.
     fn arguments(&mut self, args: &[BodyArgument]) {
         for a in args {
             self.expressions.push(a.value);
@@ -63,6 +67,7 @@ impl Refs {
         }
     }
 
+    /// Records initializer values and their resolved declarations.
     fn initializers(&mut self, fields: &[BodyFieldInitializer]) {
         for f in fields {
             self.expressions.push(f.value);
@@ -70,6 +75,7 @@ impl Refs {
         }
     }
 
+    /// Records paths and expressions referenced by attributes.
     fn meta(&mut self, meta: &PomMetadata) {
         for a in &meta.attributes {
             self.paths.push(a.path);
@@ -87,6 +93,7 @@ impl Refs {
         }
     }
 
+    /// Records generic arguments and resolved declarations from path segments.
     fn path(&mut self, p: &PathNode) {
         for s in &p.segments {
             if let Some(a) = &s.arguments {
@@ -96,6 +103,7 @@ impl Refs {
         }
     }
 
+    /// Records the arena references and resolved links held by an expression.
     fn expression(&mut self, kind: &BodyExpressionKind) {
         match kind {
             BodyExpressionKind::Literal(_) | BodyExpressionKind::Continue | BodyExpressionKind::Error => {}
@@ -179,6 +187,7 @@ impl Refs {
         }
     }
 
+    /// Records the arena references held by a statement.
     fn statement(&mut self, kind: &BodyStatementKind) {
         match kind {
             BodyStatementKind::Let { pattern: pat, value_type: ty, initial_value: init, else_ } => {
@@ -200,6 +209,7 @@ impl Refs {
         }
     }
 
+    /// Records the arena references held by a pattern, including its bindings.
     fn pattern(&mut self, kind: &BodyPatternKind) {
         match kind {
             BodyPatternKind::Wild | BodyPatternKind::Rest => {}
@@ -225,6 +235,7 @@ impl Refs {
         }
     }
 
+    /// Records the arena references held by a written value type.
     fn value_type(&mut self, kind: &BodyTypeKind) {
         match kind {
             BodyTypeKind::Path(p) => self.paths.push(*p),
@@ -242,6 +253,7 @@ impl Refs {
         }
     }
 
+    /// Records the arena references and resolved links held by a declaration payload.
     fn declaration(&mut self, kind: &DeclarationKind) {
         match kind {
             DeclarationKind::Namespace(_) | DeclarationKind::Struct(_) | DeclarationKind::Enum(_) | DeclarationKind::Error => {}

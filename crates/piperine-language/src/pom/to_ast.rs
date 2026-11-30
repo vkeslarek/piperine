@@ -37,6 +37,7 @@ struct Rebuild<'d> {
 }
 
 impl<'d> Rebuild<'d> {
+    /// Index declarations owned by block statements so they are not rebuilt twice.
     fn new(design: &'d Design) -> Self {
         let embedded = (0..design.statement_count())
             .filter_map(|i| match design.statement_node(BodyStatementId(i as u32)).kind {
@@ -47,12 +48,14 @@ impl<'d> Rebuild<'d> {
         Rebuild { design, embedded }
     }
 
+    /// Look up a declaration in the design being rebuilt.
     fn data(&self, id: DeclarationId) -> &DeclarationData {
         self.design.declaration_data(id)
     }
 
     // ---- file -----------------------------------------------------------------------------
 
+    /// Rebuild a file from its root declaration, including its own inner docs.
     fn file(&self, file: SourceFile<'_>) -> ast::File {
         let root = self.data(self.design.file_root(file.id()));
         // A loaded file's namespace is its `mod b;` item, whose span is not
@@ -71,10 +74,12 @@ impl<'d> Rebuild<'d> {
         ast::File { inner_docs, items, span: Self::location(span) }
     }
 
+    /// Rebuild a syntax doc comment with its text, style and span.
     fn doc(&self, d: &super::meta::PomDoc) -> ast::SyntaxDoc {
         ast::SyntaxDoc { text: d.text.clone(), block: d.block, span: Self::location(d.span) }
     }
 
+    /// Rebuild doc comments and attributes, including their syntax inputs.
     fn meta(&self, meta: &PomMetadata) -> ast::SyntaxMetadata {
         ast::SyntaxMetadata {
             docs: meta.docs.iter().map(|d| self.doc(d)).collect(),
@@ -104,6 +109,7 @@ impl<'d> Rebuild<'d> {
 
     // ---- paths, generic arguments, types --------------------------------------------------
 
+    /// Rebuild a path and its segment arguments without resolution links.
     fn path(&self, id: PathId) -> ast::SyntaxPath {
         let PathNode { segments, span, .. } = self.design.path_node(id);
         ast::SyntaxPath {
@@ -115,6 +121,7 @@ impl<'d> Rebuild<'d> {
         }
     }
 
+    /// Rebuild angle or parenthesized generic arguments in their written form.
     fn generic_arguments(&self, g: &GenericArgumentsNode) -> ast::GenericArguments {
         match g {
             GenericArgumentsNode::Angle { arguments: args, after_double_colon: turbofish, span } => ast::GenericArguments::Angle {
@@ -136,6 +143,7 @@ impl<'d> Rebuild<'d> {
         }
     }
 
+    /// Rebuild a type and its nested types and expressions.
     fn value_type(&self, id: BodyTypeId) -> ast::SyntaxType {
         let node = self.design.type_node(id);
         let kind = match &node.kind {
@@ -156,6 +164,7 @@ impl<'d> Rebuild<'d> {
 
     // ---- patterns -------------------------------------------------------------------------
 
+    /// Rebuild a pattern, omitting its resolved bindings.
     fn pattern(&self, id: PatternId) -> ast::SyntaxPattern {
         let node = self.design.pattern_node(id);
         let pats = |items: &[PatternId]| items.iter().map(|p| self.pattern(*p)).collect::<Vec<_>>();
@@ -185,32 +194,39 @@ impl<'d> Rebuild<'d> {
         ast::SyntaxPattern { kind, span: Self::location(node.span) }
     }
 
+    /// Rebuild a struct field pattern, preserving shorthand when no pattern is given.
     fn field_pattern(&self, f: &FieldPatternNode) -> ast::FieldPattern {
         ast::FieldPattern { name: Self::identifier(&f.name), pattern: f.pattern.map(|p| self.pattern(p)), span: Self::location(f.span) }
     }
 
     // ---- expressions ----------------------------------------------------------------------
 
+    /// Rebuild a call argument, including its name and forwarding marker.
     fn argument(&self, a: &BodyArgument) -> ast::SyntaxArgument {
         ast::SyntaxArgument { name: a.name.as_ref().map(Self::identifier), forward: a.forward, value: self.expression(a.value), span: Self::location(a.span) }
     }
 
+    /// Rebuild a field initializer, preserving its shorthand marker.
     fn field_initializer(&self, f: &BodyFieldInitializer) -> ast::SyntaxFieldInitializer {
         ast::SyntaxFieldInitializer { name: Self::identifier(&f.name), value: self.expression(f.value), shorthand: f.shorthand, span: Self::location(f.span) }
     }
 
+    /// Rebuild an expression into the box required by recursive syntax nodes.
     fn boxed(&self, id: BodyExpressionId) -> Box<ast::SyntaxExpression> {
         Box::new(self.expression(id))
     }
 
+    /// Rebuild an optional expression into a box when present.
     fn optional_boxed(&self, id: Option<BodyExpressionId>) -> Option<Box<ast::SyntaxExpression>> {
         id.map(|e| self.boxed(e))
     }
 
+    /// Rebuild an expression with stack growth for deeply nested syntax.
     fn expression(&self, id: BodyExpressionId) -> ast::SyntaxExpression {
         crate::stack::Stack::deep(|| self.expression_inner(id))
     }
 
+    /// Rebuild an expression node and recursively reconstruct its syntax children.
     fn expression_inner(&self, id: BodyExpressionId) -> ast::SyntaxExpression {
         let node = self.design.expression_node(id);
         let exprs = |items: &[BodyExpressionId]| items.iter().map(|e| self.expression(*e)).collect::<Vec<_>>();
@@ -283,6 +299,7 @@ impl<'d> Rebuild<'d> {
         ast::SyntaxExpression { kind, span: Self::location(node.span) }
     }
 
+    /// Rebuild a match arm, including metadata and its optional guard.
     fn arm(&self, a: &BodyArm) -> ast::SyntaxArm {
         ast::SyntaxArm {
             meta: self.meta(&a.meta),
@@ -293,16 +310,19 @@ impl<'d> Rebuild<'d> {
         }
     }
 
+    /// Rebuild a closure parameter and its optional type annotation.
     fn closure_param(&self, p: &BodyClosureParam) -> ast::SyntaxClosureParam {
         ast::SyntaxClosureParam { pattern: self.pattern(p.pattern), value_type: p.value_type.map(|t| self.value_type(t)), span: Self::location(p.span) }
     }
 
     // ---- statements -----------------------------------------------------------------------
 
+    /// Rebuild a block's statements in order and preserve its span.
     fn block(&self, b: &BlockNode) -> ast::SyntaxBlock {
         ast::SyntaxBlock { statements: b.statements.iter().map(|s| self.statement(*s)).collect(), span: Self::location(b.span) }
     }
 
+    /// Rebuild a statement, following embedded declarations for items and hardware.
     fn statement(&self, id: BodyStatementId) -> ast::SyntaxStatement {
         let node = self.design.statement_node(id);
         let kind = match &node.kind {
@@ -332,6 +352,7 @@ impl<'d> Rebuild<'d> {
         ast::SyntaxStatement { meta: self.meta(&node.meta), kind, span: Self::location(node.span) }
     }
 
+    /// Rebuild the event and body of a reaction declaration.
     fn reaction(&self, d: DeclarationId) -> ast::SyntaxReaction {
         let DeclarationKind::Reaction(r) = &self.data(d).kind else { unreachable!("a Reaction statement holds a Reaction") };
         ast::SyntaxReaction { event: self.expression(r.event), body: self.block(&r.body) }
@@ -349,6 +370,7 @@ impl<'d> Rebuild<'d> {
         self.data(d).children.iter().filter(|c| !self.embedded.contains(c)).filter_map(|c| pick(*c, self.data(*c))).collect()
     }
 
+    /// Rebuild the written generic parameter list, if the declaration has one.
     fn generics(&self, d: DeclarationId) -> Option<ast::Generics> {
         let span = self.data(d).generics_span?;
         let params = self.children_of(d, |c, data| match &data.kind {
@@ -370,11 +392,13 @@ impl<'d> Rebuild<'d> {
         Some(ast::Generics { params, span: Self::location(span) })
     }
 
+    /// Rebuild a constant's name, type and optional value.
     fn const_item(&self, d: DeclarationId) -> ast::ConstItem {
         let DeclarationKind::Const(c) = &self.data(d).kind else { unreachable!("caller matched Const") };
         ast::ConstItem { name: Self::identifier(self.name(d)), value_type: self.value_type(c.value_type), value: c.value.map(|e| self.expression(e)) }
     }
 
+    /// Rebuild a function signature and its optional body from its declaration.
     fn fn_declaration(&self, d: DeclarationId) -> ast::FnDeclaration {
         let DeclarationKind::Fn(f) = &self.data(d).kind else { unreachable!("caller matched Fn") };
         let params = self.children_of(d, |c, data| match &data.kind {
@@ -503,6 +527,7 @@ impl<'d> Rebuild<'d> {
         })
     }
 
+    /// Rebuild a nature's quantity or value field and its metadata.
     fn nature_field(&self, f: &NatureFieldNode) -> ast::NatureField {
         match f {
             NatureFieldNode::Quantity(q) => {
@@ -528,6 +553,7 @@ impl<'d> Rebuild<'d> {
 
     // ---- modules and behavior -------------------------------------------------------------
 
+    /// Rebuild a module signature, its ordered body items and optional result.
     fn module_declaration(&self, d: DeclarationId, m: &super::declaration::ModuleData) -> ast::SyntaxModuleDeclaration {
         let ports = self.children_of(d, |c, p| match &p.kind {
             DeclarationKind::Port(pd) => Some(ast::SyntaxPort {
@@ -580,6 +606,7 @@ impl<'d> Rebuild<'d> {
         Some(ast::ModuleItem { meta: self.meta(&data.meta), public: data.public, kind, span: Self::location(data.span) })
     }
 
+    /// Rebuild a generation child known to be a module item.
     fn module_item_of(&self, c: DeclarationId) -> ast::ModuleItem {
         self.module_item(c, self.data(c)).expect("a generation holds module items")
     }
@@ -607,6 +634,7 @@ impl<'d> Rebuild<'d> {
         ast::SyntaxGeneration { kind, span: Self::location(data.span) }
     }
 
+    /// Rebuild an analog statement body or digital item body for a behavior.
     fn behavior(&self, d: DeclarationId, b: &super::declaration::BehaviorData) -> ast::BehaviorBlock {
         let body = match b.kind {
             super::body::BehaviorKind::Analog => ast::BehaviorBody::Analog(b.body.iter().map(|s| self.statement(*s)).collect()),
@@ -622,6 +650,7 @@ impl<'d> Rebuild<'d> {
         }
     }
 
+    /// Rebuild a digital behavior item, skipping children of other kinds.
     fn digital_item(&self, c: DeclarationId, data: &DeclarationData) -> Option<ast::DigitalItem> {
         let kind = match &data.kind {
             DeclarationKind::Reaction(_) => ast::DigitalItemKind::Reaction(self.reaction(c)),
@@ -632,6 +661,7 @@ impl<'d> Rebuild<'d> {
         Some(ast::DigitalItem { meta: self.meta(&data.meta), kind, span: Self::location(data.span) })
     }
 
+    /// Rebuild a generation child known to be a digital item.
     fn digital_item_of(&self, c: DeclarationId) -> ast::DigitalItem {
         self.digital_item(c, self.data(c)).expect("a generation holds digital items")
     }

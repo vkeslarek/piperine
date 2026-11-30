@@ -65,6 +65,7 @@ pub struct BuiltinInfo {
     pub section: &'static str,
 }
 
+/// Builds a table entry linking a builtin spelling and role to its specification section.
 const fn row(name: &'static str, kind: BuiltinKind, role: BuiltinRole, section: &'static str) -> BuiltinInfo {
     BuiltinInfo { name, kind, role, section }
 }
@@ -150,6 +151,7 @@ pub const BUILTINS: &[BuiltinInfo] = &[
 pub struct BuiltinId(pub u16);
 
 impl BuiltinId {
+    /// Packs a table row and optional sized-type width into an identifier.
     fn new(row: usize, width: u8) -> BuiltinId {
         BuiltinId(row as u16 | (u16::from(width) << 8))
     }
@@ -214,7 +216,7 @@ pub fn builtin(name: &str) -> Option<BuiltinId> {
     Some(BuiltinId::new(row, 0))
 }
 
-/// The method row named `name` (`prev`, `others`, `level`, `inflow`, `changed`).
+/// The method row named `name` (`prev`, `others`, `inflow`, `changed`).
 pub fn builtin_method(name: &str) -> Option<BuiltinId> {
     let row = BUILTINS.iter().position(|b| b.name == name && b.kind == BuiltinKind::Method)?;
     Some(BuiltinId::new(row, 0))
