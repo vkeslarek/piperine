@@ -82,9 +82,16 @@ jobs:
           SMOKE="$RUNNER_TEMP/smoke"
           mkdir -p "$SMOKE/bin"
           cp "target/${{ matrix.target }}/release/piperine$EXE" "$SMOKE/bin/"
-          # No Rust (rustup's ~/.cargo/bin) and, on Windows, no MinGW gcc: the downloaded
-          # toolchain must bring its own linker there.
-          export PATH="$SMOKE/bin:$(echo "$PATH" | tr ':' '\n' | grep -v -i -e '\.cargo' -e 'mingw' -e 'strawberry' -e 'msys64' -e 'rtools' | paste -s -d ':' -)"
+          # No Rust (any PATH directory holding a rustc: rustup's ~/.cargo/bin, Homebrew's
+          # rustup) and, on Windows, no MinGW gcc: the downloaded toolchain must bring its own
+          # linker there.
+          KEPT=""
+          IFS=':'; for DIR in $PATH; do
+            if [ -e "$DIR/rustc" ] || [ -e "$DIR/rustc.exe" ]; then continue; fi
+            case "$(echo "$DIR" | tr 'A-Z' 'a-z')" in *mingw*|*strawberry*|*msys64*|*rtools*) continue;; esac
+            KEPT="$KEPT:$DIR"
+          done; unset IFS
+          export PATH="$SMOKE/bin$KEPT"
           if command -v rustc; then echo "::error::rustc is still on PATH"; exit 1; fi
           export PIPERINE_CACHE_DIR="$RUNNER_TEMP/piperine-cache"
           piperine --version
@@ -119,7 +126,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: Publish v${{ needs.version.outputs.version }}
+    name: Publish
     needs: [version, build]
     runs-on: ubuntu-latest
     env:
