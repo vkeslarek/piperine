@@ -12,9 +12,17 @@ pub enum Error {
     Rejected(Vec<Broken>),
     /// A form with no Rust lowering, found while printing.
     Unsupported { form: String, path: String, origin: Origin },
-    /// No compiler where `PIPERINE_RUSTC` or `PATH` says.
+    /// No compiler where `PIPERINE_RUSTC` or `PATH` says, and none can be provisioned.
     NoCompiler { looked_for: String },
     CompilerTooOld { found: String, required: &'static str },
+    /// The system linker `rustc` drives is missing; `hint` installs it.
+    NoLinker { looked_for: String, hint: &'static str },
+    /// The pinned toolchain could not be placed in `dir`.
+    Toolchain { dir: PathBuf, cause: String },
+    Download { url: String, cause: String },
+    /// A downloaded archive is not the one pinned: it is removed, never unpacked.
+    HashMismatch { file: PathBuf, expected: String, found: String },
+    Unpack { file: PathBuf, cause: String },
     /// The compiler refused generated source: a transpiler defect, the source kept on disk.
     CompileFailed { stderr: String, source: PathBuf },
     Cache { dir: PathBuf, cause: String },
@@ -46,6 +54,25 @@ impl fmt::Display for Error {
             Error::CompilerTooOld { found, required } => {
                 write!(f, "`rustc` {found} is too old: the compiled backend needs {required} or newer")
             }
+            Error::NoLinker { looked_for, hint } => write!(
+                f,
+                "the compiled backend needs the system linker and none was found (looked for {looked_for}); install it \
+                 with `{hint}`; the interpreter backend needs no linker"
+            ),
+            Error::Toolchain { dir, cause } => {
+                write!(f, "the Rust toolchain cannot be provisioned in {}: {cause}", dir.display())
+            }
+            Error::Download { url, cause } => write!(
+                f,
+                "cannot download {url}: {cause}; set PIPERINE_TOOLCHAIN_MIRROR to a reachable mirror, or install a Rust \
+                 toolchain or set PIPERINE_RUSTC"
+            ),
+            Error::HashMismatch { file, expected, found } => write!(
+                f,
+                "the downloaded {} has SHA-256 {found}, not the pinned {expected}; it was removed and nothing was unpacked",
+                file.display()
+            ),
+            Error::Unpack { file, cause } => write!(f, "cannot unpack {}: {cause}", file.display()),
             Error::CompileFailed { stderr, source } => {
                 write!(f, "rustc refused the generated source {} (a transpiler defect):\n{stderr}", source.display())
             }

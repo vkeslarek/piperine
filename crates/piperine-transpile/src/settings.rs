@@ -1,6 +1,7 @@
 //! Every value the compiled backend reads from the environment, in one place (design
 //! "Settings"). [`Settings::resolve`] is pure over a lookup, so tests pass a table and never
-//! mutate the process environment; [`Settings::from_environment`] is the one reader.
+//! mutate the process environment; [`Settings::from_environment`] is the one reader, and
+//! [`Mirror::from_environment`] the one of the server the pinned toolchain comes from.
 
 use std::path::PathBuf;
 
@@ -47,12 +48,40 @@ impl Settings {
     }
 }
 
+/// Where the pinned toolchain's archives are fetched from: `PIPERINE_TOOLCHAIN_MIRROR`
+/// (`https://…`, `http://…` or `file://…`), else the Rust distribution server.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mirror {
+    base: String,
+}
+
+impl Mirror {
+    pub const DEFAULT: &'static str = "https://static.rust-lang.org/dist";
+
+    pub fn new(base: &str) -> Mirror {
+        Mirror { base: base.trim_end_matches('/').to_string() }
+    }
+
+    pub fn from_environment() -> Mirror {
+        Mirror::resolve(&|name| std::env::var(name).ok())
+    }
+
+    pub fn resolve(lookup: &dyn Fn(&str) -> Option<String>) -> Mirror {
+        Mirror::new(&lookup("PIPERINE_TOOLCHAIN_MIRROR").filter(|v| !v.is_empty()).unwrap_or_else(|| Mirror::DEFAULT.to_string()))
+    }
+
+    /// The URL of the archive `file`.
+    pub fn url_of(&self, file: &str) -> String {
+        format!("{}/{file}", self.base)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
     use std::path::PathBuf;
 
-    use super::Settings;
+    use super::{Mirror, Settings};
     use crate::error::Error;
 
     fn resolve(table: &[(&str, &str)]) -> Result<Settings, Error> {
@@ -90,5 +119,13 @@ mod tests {
         assert_eq!(resolve(&[("PIPERINE_RUSTC", "/opt/rustc"), home]).unwrap().rustc, Some(PathBuf::from("/opt/rustc")));
         assert_eq!(resolve(&[home]).unwrap().rustc, None);
         assert_eq!(resolve(&[("PIPERINE_RUSTC", ""), home]).unwrap().rustc, None);
+    }
+
+    #[test]
+    fn the_mirror_is_the_variable_then_the_rust_distribution_server() {
+        let mirror = |value: Option<&str>| Mirror::resolve(&|_| value.map(str::to_string));
+        assert_eq!(mirror(None).url_of("a.tar.gz"), "https://static.rust-lang.org/dist/a.tar.gz");
+        assert_eq!(mirror(Some("")).url_of("a.tar.gz"), "https://static.rust-lang.org/dist/a.tar.gz");
+        assert_eq!(mirror(Some("file:///srv/dist/")).url_of("a.tar.gz"), "file:///srv/dist/a.tar.gz");
     }
 }
