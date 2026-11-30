@@ -4185,3 +4185,49 @@ From the groups fix round 2 did not list:
 ### P21-R2-2 (Low): one stale literal in a test file shields comments everywhere
 
 Plant (D) above. A test file's plain literal makes a retired name live for the whole tree, so the leftovers of a test `assert!` message keep product comments unchecked. This is exactly how `propose_dt` stayed hidden until P21-R3. Either count test literals as live only for the test files themselves, or write this limit into the T140 departure.
+
+## Phase 21 — re-verification 3 (fix round 3, dc222a165)
+
+**Verdict**: FAIL (one Medium). Every gate is green. P21-R2-2 is closed, and so are the named pairs of P21-R2-1. But `sweep_pairs.tsv` marks as "ok" fourteen `Scope`→`ElaboratorScope` rows whose comments name members `ElaboratorScope` does not have. These are among the rows checked by crate row only, so the record certifies what was not read.
+**Head**: dc222a165. Gates rerun as before (target-a, guard sources touched first, one cargo command at a time).
+
+| Gate | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` + the four `--no-run` lines | 0 warnings, 0 errors |
+| `cargo test -p piperine-repository-guards` | 140 passed |
+| `-p piperine-language -p piperine-language-fixtures` (doctests included) | 1 491 passed |
+| `-p piperine-abi` (doctests included) | 59 passed |
+| `-p piperine-transpile -p piperine-solver -p piperine-analog-solver -p piperine-digital-solver -p piperine-device-fixtures` | 781 passed |
+| `-p piperine-api -p piperine-plan -p piperine-interpreter -p piperine-cli -p piperine-project` | 647 passed |
+| `-p piperine-parity` | 658 passed |
+| `-p piperine --test book --test integrated` | 400 passed |
+
+| Item | Re-check | Closed |
+| --- | --- | --- |
+| P21-R2-1, named pairs | `thunk.rs` SAFETY now says `raw::CallEval`/`raw::CallReact` (the parameter type). `inventory.rs:97` says `diag`. `runtime/real.rs` says `RuntimeReal`. `solver.rs` and `context_init.rs` say `AnalysisContext` (an assert text in the test file follows, developer-facing). `device.rs:3` says `RawShape::cell_lens` (impl at `device.rs:107`). `exits.rs` says `Statement::Expression`. `tf.rs:49-50` now writes `from_component(name)` with `(V1)`/`(I1)` outside backticks. The meaning is unchanged, and it avoids a product-comment finding for `V1`. Accepted | yes |
+| P21-R2-2 | Plants, each reverted. (D) A plain literal `"NetSpec"` in `plan/tests/circuit/shared.rs` with a product comment spelling \`NetSpec\` in `plan/src/plan.rs`: fails, the product comment is reported. (E) The same literal with a comment in the same test file: passes, the stated rule. (A) A product plain literal: fails. The unit test uses a fictitious map (`Legacy`→`Modern`) and pins both sides | yes |
+| `sweep_pairs.tsv` honesty | 134 rows. I checked mechanically every `New::member` that the sweep commits (5d315b2bf, 51fd7e79e, 81d4a66a5, dc222a165) added to a comment for a new name of the file: does the member exist on that type (fn, field or variant, anywhere in the tree for split impls)? Two that first looked missing resolve: `InterpreterWalk::call_closure` (`walk/statements.rs:80`) and `RawShape::cell_lens` (`abi/src/device.rs:111`). Eleven `ElaboratorScope::…` references do not. I also sampled the dependency rows by hand: `Stmt`→`Statement` (IR `Statement::{Commit,Emit,Trace,Assign}` exist), `Eval`/`React`→`DeviceEval`/`DeviceReact` in `print/` (the goldens spell them), `EngineDigital`, `ValueEnvironment`, `AnalogSite`, `PlanNetlist::circuit`. All right | no, see P21-R3-1 |
+
+### P21-R3-1 (Medium): fourteen "ok" rows of `sweep_pairs.tsv` name members `ElaboratorScope` does not have
+
+`ElaboratorScope` (`crates/piperine-language/src/elaboration/elaborator/scope.rs:10-17`) holds three parts: `values: ValueScope`, `analog: AnalogScope` and `digital: DigitalScope`. The sweep turned `Scope::x` into `ElaboratorScope::x` on eleven lines, and `sweep_pairs.tsv` calls each "ok: the comment names ElaboratorScope, the item the line talks about". None of the members is on `ElaboratorScope`:
+
+- `ElaboratorScope::let_sources`: `analog/derivatives.rs:14`
+- `ElaboratorScope::conditions`: `analog/selectors.rs:6`
+- `ElaboratorScope::unrolled`: `analog/unroll.rs:7`
+- `ElaboratorScope::decisions`: `analog/unroll.rs:72`
+- `ElaboratorScope::in_analog_block`: `digital/elements.rs:221`
+- `ElaboratorScope::handles`: `functions/handles.rs:4`
+- `ElaboratorScope::keys`: `structure/structural.rs:16`
+- `ElaboratorScope::loops`: `value/control.rs:15`
+- `ElaboratorScope::pending`: `value/returns.rs:215,367,373`
+
+The fields are on `ValueScope` (`value/state.rs:35`: `pending`, `let_sources`, `decisions`, `loops`, `unrolled`, `keys`), `AnalogScope` (`analog/state.rs:30`: `conditions`, `in_analog_block`) and `DigitalScope` (`digital/state.rs:43`: `handles`).
+
+`Scope::x` was already stale at the base: the struct had the same three parts. But the sweep re-spelled these lines and the record certifies them. Every row of the TSV carries the same template sentence, and 83 of 134 rows were, by the executor's own account, checked only by crate.
+
+**Fix**:
+- Point each reference at its owning part: `ValueScope::pending`, `AnalogScope::conditions`, `DigitalScope::handles`, and so on. The prose can also say "the scope's `values.pending`".
+- Give the 14 rows of the TSV a true verdict.
+- Mark in the TSV which rows were read and which were checked by crate only, rather than one "ok" template for both.
+- Add the mechanical `Type::member` existence check used here to the script that produced the TSV.
