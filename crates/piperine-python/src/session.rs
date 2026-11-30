@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{ApiProject, Record, RuntimeSelection, SelectionError, Session};
+use piperine_api::{ApiProject, ApiVerdict, Record, RuntimeSelection, SelectionError, Session};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
@@ -14,6 +14,7 @@ use crate::failure::FailureMap;
 use crate::record::{NativeRecord, NativeRecords, RecordCollector};
 use crate::request::KeywordOverrides;
 use crate::table::NativeTable;
+use crate::verdict::NativeVerdict;
 
 /// The native session, opened once and used by the facade.
 #[pyclass(module = "piperine._piperine", name = "_Session", unsendable)]
@@ -26,6 +27,8 @@ pub(crate) struct NativeSession {
     backend: String,
     /// The records the run delivered, in order; kept after `close`.
     records: Vec<Record>,
+    /// The verdict of the completed run; `None` before one and after a failed one.
+    verdict: Option<ApiVerdict>,
 }
 
 impl NativeSession {
@@ -47,7 +50,7 @@ impl NativeSession {
         let session = Session::open(project, &spec, &selection.settings).map_err(|failure| FailureMap::exception(py, &failure))?;
         let top = session.top().to_string();
         let backend = session.backend().name().to_string();
-        Ok(NativeSession { session: Some(session), top, backend, records: Vec::new() })
+        Ok(NativeSession { session: Some(session), top, backend, records: Vec::new(), verdict: None })
     }
 }
 
@@ -92,7 +95,21 @@ impl NativeSession {
         if !delivered.is_empty() {
             self.records = delivered;
         }
-        outcome.map(|table| NativeTable { table }).map_err(|failure| FailureMap::exception(py, &failure))
+        match outcome {
+            Ok(table) => {
+                self.verdict = Some(ApiVerdict::judge(&self.records));
+                Ok(NativeTable { table })
+            }
+            Err(failure) => Err(FailureMap::exception(py, &failure)),
+        }
+    }
+
+    /// The verdict of the completed run; before one, or after a failed one, a `HostError`.
+    fn verdict(&self, py: Python<'_>) -> PyResult<NativeVerdict> {
+        self.verdict
+            .as_ref()
+            .map(|verdict| NativeVerdict { verdict: verdict.clone() })
+            .ok_or_else(|| FailureMap::state(py, "no verdict: the session has not completed a run"))
     }
 
     /// A readable summary of the open session.

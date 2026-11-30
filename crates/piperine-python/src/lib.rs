@@ -10,6 +10,7 @@
 //! - `record`: the collector and the Python mirror of one delivered record.
 //! - `table`: the typed result table as columns of cells.
 //! - `value`: one typed cell or record field as its Python value.
+//! - `verdict`: the Rust verdict of a completed run.
 //!
 //! The binding exposes the import surface, the failure mapping and the result path.
 
@@ -42,6 +43,10 @@ mod table;
 #[cfg(feature = "python")]
 mod value;
 
+/// The verdict of a completed run.
+#[cfg(feature = "python")]
+mod verdict;
+
 /// The binding module `piperine._piperine`, built only with the `python` feature.
 #[cfg(feature = "python")]
 mod binding {
@@ -57,6 +62,7 @@ mod binding {
         crate::session::NativeSession::register(module)?;
         crate::record::NativeRecord::register(module)?;
         crate::table::NativeTable::register(module)?;
+        crate::verdict::NativeVerdict::register(module)?;
         Ok(())
     }
 }

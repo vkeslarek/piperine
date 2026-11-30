@@ -13,6 +13,7 @@ from os import PathLike
 from . import _piperine
 from .record import Record
 from .table import Table
+from .verdict import Verdict
 
 
 class Session:
@@ -51,6 +52,10 @@ class Session:
     def run(self) -> Table:
         """Run the selected analysis once and return its typed table."""
         return Table(self._native.run())
+
+    def verdict(self) -> Verdict:
+        """The verdict of the completed run; before one, a ``HostError``."""
+        return Verdict._from_native(self._native.verdict())
 
     def close(self) -> None:
         """Release the Rust session once; a second close is a no-op."""

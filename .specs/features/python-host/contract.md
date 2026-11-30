@@ -336,3 +336,4 @@ recorded was deleted, so the guards are green rather than known-red.
 | T11 CSV export | 319 | 146 | 144/144 (not run; no Rust change) | 47 |
 | T12 DataFrames | 319 | 146 | 144/144 (not run; no Rust change) | 52 |
 | T13 plot | 319 | 146 | 144/144 (not run; no Rust change) | 55 |
+| T14 verdict | 319 | 146 | 144/144 (not run; no Rust change) | 62 |

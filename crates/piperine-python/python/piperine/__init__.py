@@ -21,6 +21,7 @@ from .record import Record
 from .session import Session
 from .table import Table
 from .values import ABSENT, ExactFloat, Some
+from .verdict import Verdict
 
 __all__ = [
     "ABSENT",
@@ -41,6 +42,7 @@ __all__ = [
     "Some",
     "SolverError",
     "Table",
+    "Verdict",
     "__version__",
 ]
 

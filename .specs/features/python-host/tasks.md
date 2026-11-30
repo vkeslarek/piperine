@@ -578,11 +578,11 @@ and target margins. Before a completed run it refuses; a negative target does no
 - Skill: NONE
 
 **Done when**:
-- [ ] Passing, failing, fatal and target-margin cases match Rust
-- [ ] `session.verdict()` before a completed run refuses
-- [ ] A negative target remains a pass when every `require` passes
-- [ ] Python gate passes
-- [ ] Test count: the new tests pass; no existing test removed
+- [x] Passing, failing, fatal and target-margin cases match Rust
+- [x] `session.verdict()` before a completed run refuses
+- [x] A negative target remains a pass when every `require` passes
+- [x] Python gate passes
+- [x] Test count: the new tests pass; no existing test removed
 
 **Tests**: e2e
 **Gate**: quick (Python)

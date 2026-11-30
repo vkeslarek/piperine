@@ -1,0 +1,34 @@
+"""Verdicts: the Rust `ApiVerdict` of a completed run, with its checks, failures, fatal and targets."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from . import _piperine
+from .record import Record
+
+
+@dataclass(frozen=True)
+class Verdict:
+    """The outcome of a completed run; a target's margin informs and never fails a check."""
+
+    passed: bool
+    checks: int
+    failed: tuple[Record, ...]
+    fatal: Record | None
+    targets: tuple[tuple[str, float], ...]
+
+    @classmethod
+    def _from_native(cls, native: _piperine._Verdict) -> Verdict:
+        """Wrap the native mirror of one completed run's verdict."""
+        fatal = native.fatal
+        return cls(
+            native.passed,
+            native.checks,
+            tuple(Record._from_native(record) for record in native.failed),
+            Record._from_native(fatal) if fatal is not None else None,
+            tuple(native.targets),
+        )
+
+
+__all__ = ["Verdict"]
