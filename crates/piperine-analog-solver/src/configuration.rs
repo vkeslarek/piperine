@@ -100,7 +100,9 @@ impl Default for SourceSchedule {
 /// [`HomotopyStrategy`]: crate::convergence::HomotopyStrategy
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Schedules {
+    /// Schedule for the extra conductance in gmin stepping.
     pub gmin: GminSchedule,
+    /// Schedule for the source-scale ramp and its conditioning conductance.
     pub source: SourceSchedule,
 }
 

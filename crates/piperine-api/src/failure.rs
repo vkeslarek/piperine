@@ -17,20 +17,54 @@ pub enum Failure {
     Package(Vec<PackageError>),
     /// A stage of the language (`parse`, `resolve`, `typeck`, `elaborate`) reported diagnostics;
     /// `design` owns the sources they point into.
-    Diagnostics { stage: &'static str, design: Box<Design>, found: Vec<DesignDiagnostic> },
+    Diagnostics {
+        /// Language stage that reported the diagnostics.
+        stage: &'static str,
+        /// Design owning the sources referenced by the diagnostics.
+        design: Box<Design>,
+        /// Diagnostics reported by the stage.
+        found: Vec<DesignDiagnostic>,
+    },
     /// A run request that is malformed (`P0010`), at a span of `text`, the content of `file`.
-    Request { diagnostic: Diagnostic, file: PathBuf, text: String },
+    Request {
+        /// Fault and span within the request text.
+        diagnostic: Diagnostic,
+        /// Manifest containing the request.
+        file: PathBuf,
+        /// Manifest text referenced by the diagnostic.
+        text: String,
+    },
     /// `run` named no run of the project (`asked`), or named none while the project has no run
     /// or several: a usage error, with the project's run names.
-    NoRun { asked: Option<String>, runs: Vec<String> },
+    NoRun {
+        /// Run name requested, if one was given.
+        asked: Option<String>,
+        /// Available run names.
+        runs: Vec<String>,
+    },
     /// A host error with a code and no span: `P0010` without a span, `P0011`, `E0801`, `E0802`.
-    Host { code: &'static str, message: String },
+    Host {
+        /// Diagnostic code.
+        code: &'static str,
+        /// Explanation for the host to report.
+        message: String,
+    },
     /// The backend refused or could not build the design; the message is the backend's.
     Backend(String),
     /// The solver failed an analysis.
-    Solver { analysis: &'static str, error: piperine_solver::prelude::AnalogError },
+    Solver {
+        /// Analysis that failed.
+        analysis: &'static str,
+        /// Failure reported by the solver.
+        error: piperine_solver::prelude::AnalogError,
+    },
     /// A file could not be read or written.
-    Io { path: PathBuf, error: std::io::Error },
+    Io {
+        /// File that could not be accessed.
+        path: PathBuf,
+        /// Underlying input or output error.
+        error: std::io::Error,
+    },
 }
 
 impl Failure {

@@ -10,11 +10,15 @@ use crate::model::{TypeConstant, Local, IrOrigin, Projection, ValueType};
 /// `value_type`: a carrier holds a value from `(0, 0)` on (§3.3.4).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Carrier {
+    /// The carrier's name in the body.
     pub name: String,
-    /// The carried value type: `bool`, `f64` or an integer type.
+    /// The type of the value read from the carrier.
     pub value_type: ValueType,
+    /// The carrier's role and binding behavior.
     pub role: CarrierRole,
+    /// The declared initial value, if any.
     pub initial_value: Option<TypeConstant>,
+    /// The carrier's source origin.
     pub origin: IrOrigin,
     /// `Some(k)`: an array of `k` carriers of type `value_type`, one array net stored sparsely (CV-23, §5.1.8); `None`: one
     /// carrier. An element form (`Expression::CarrierElement` and the rest) names an array carrier.
@@ -26,10 +30,13 @@ pub struct Carrier {
 /// `bl[1]`, ..., kept as one name for the host and the printer (CV-23, CV-26).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NodeArray {
+    /// The array's name.
     pub name: String,
     /// The body index of element 0.
     pub first: u32,
+    /// The number of consecutive node slots.
     pub count: u32,
+    /// The array's source origin.
     pub origin: IrOrigin,
 }
 
@@ -48,7 +55,9 @@ pub struct EmptyArray {
 /// element as a scalar when `length` is `None`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CarrierWindow {
+    /// The first element of the parent carrier array.
     pub first: u64,
+    /// The number of elements, or `None` for a scalar element.
     pub length: Option<u64>,
 }
 
@@ -62,10 +71,14 @@ pub struct CommitTarget {
     pub path: Vec<Projection>,
 }
 
+/// The role of a carrier in a body and its bindings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CarrierRole {
+    /// An input port carrier.
     In,
+    /// An output port carrier.
     Out,
+    /// A carrier declared within the body.
     Signal,
     /// A carrier of a child the body reads (`inst.name`): read only, like an `in` port, bound to
     /// the child instance's net (`IrBuilder::bind_reached_net`).
@@ -75,7 +88,12 @@ pub enum CarrierRole {
     /// (the `X` of the net's `impl Resolve<X, V>`). `Expression::Others` reads what the other drives resolve to. A `Reach` of the
     /// body may name it: the body then holds a drive of a child's `pub` resolved signal, bound to the child's net. `port` says
     /// the carrier is a port of the module, which a parent binds to its own net (`false` for a signal and for a reached carrier).
-    Resolved { driven: ValueType, port: bool },
+    Resolved {
+        /// The type of this body's drive into the resolved net.
+        driven: ValueType,
+        /// Whether this carrier is a port bound by the parent.
+        port: bool,
+    },
     /// A signal the elaborator makes for its own use, which the source never names (the mirror of an element of an
     /// array of carriers the `analog` block reads): a signal to the solver, never listed to the user (no default probe,
     /// no metadata, no host write).
@@ -85,9 +103,13 @@ pub enum CarrierRole {
 /// A definition of a carrier: `sample = count == 0;` or, delayed, `g = x after tpd;`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Drive {
+    /// The index of the target carrier in the body.
     pub carrier: u32,
+    /// The expression defining the driven value.
     pub value: ExpressionId,
+    /// The delay expression, if the definition is delayed.
     pub after: Option<ExpressionId>,
+    /// The definition's source origin.
     pub origin: IrOrigin,
     /// The element of an array carrier the definition names (`bits[0] = a;`, CV-25); `None` for the whole carrier.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -103,11 +125,15 @@ pub struct Drive {
 /// `Cross(e)`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Event {
+    /// The condition that can trigger the event.
     pub source: EventSource,
+    /// The optional boolean condition that must hold when triggered.
     pub guard: Option<ExpressionId>,
+    /// The event's source origin.
     pub origin: IrOrigin,
 }
 
+/// The condition that can trigger a body's event.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum EventSource {
     /// `c.changed()`: carrier `c` of the body took a new value.
@@ -115,7 +141,14 @@ pub enum EventSource {
     /// `cross(e, ttol, etol)`: the real `e` went from `<= 0` to `> 0`, located by the solver
     /// within the time tolerance `ttol` and the expression tolerance `etol`, each an `f64` that
     /// reads no probe, carrier or clock, or absent.
-    Cross { expression: ExpressionId, ttol: Option<ExpressionId>, etol: Option<ExpressionId> },
+    Cross {
+        /// The real expression watched for a positive crossing.
+        expression: ExpressionId,
+        /// The optional time tolerance expression.
+        ttol: Option<ExpressionId>,
+        /// The optional expression-value tolerance.
+        etol: Option<ExpressionId>,
+    },
     /// `at(t)`: simulation time `t`, an `f64` that reads no probe. The event
     /// fires once, when the clock reaches `t`; a later change of what `t` reads re-arms it.
     At(ExpressionId),
@@ -127,7 +160,12 @@ pub enum EventSource {
     Settle,
     /// `x[k].changed()`, `.rise()`, `.fall()` of element `element` of the array carrier `carrier` (CV-24): the
     /// element took a new value; a constant element, so the plan gives it its own private event pin.
-    ElementChanged { carrier: u32, element: u64 },
+    ElementChanged {
+        /// The index of the array carrier in the body.
+        carrier: u32,
+        /// The constant index of the watched element.
+        element: u64,
+    },
 }
 
 /// `on <events> { … }`: statements run when any of the events fires. Its `let`s bind `locals`,
@@ -136,8 +174,11 @@ pub enum EventSource {
 pub struct DigitalReaction {
     /// Indices into the body's events.
     pub on: Vec<u32>,
+    /// The statements executed when an event fires.
     pub statements: Vec<StatementId>,
+    /// The local slots bound by the reaction.
     pub locals: Vec<Local>,
+    /// The reaction's source origin.
     pub origin: IrOrigin,
 }
 
@@ -145,7 +186,9 @@ pub struct DigitalReaction {
 /// A site that leaves a field out carries the field's `Default` (§19 rule 11).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Stream {
+    /// The stream's name.
     pub name: String,
+    /// The stream's value fields in first-written order.
     pub fields: Vec<StreamField>,
 }
 
@@ -153,6 +196,7 @@ pub struct Stream {
 /// is not a field: it stays on its site (`EmitField::Text`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StreamField {
+    /// The field's name.
     pub name: String,
     /// `bool`, `f64` or an integer type.
     pub value_type: ValueType,
@@ -162,9 +206,19 @@ pub struct StreamField {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum EmitField {
     /// A value, written to field `field` of the stream (its index in `Stream::fields`).
-    Value { field: u32, value: ExpressionId },
+    Value {
+        /// The index of the field in the stream.
+        field: u32,
+        /// The expression producing the field value.
+        value: ExpressionId,
+    },
     /// A string literal: kept on the site, never sent.
-    Text { name: String, text: String },
+    Text {
+        /// The name assigned to the text at the site.
+        name: String,
+        /// The string literal retained at the site.
+        text: String,
+    },
 }
 
 impl CommitTarget {

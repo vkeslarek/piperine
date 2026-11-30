@@ -21,11 +21,16 @@ use std::collections::HashMap;
 
 // ── request/state ────────────────────────────────────────────────────────
 
+/// Frequency range and spacing for an AC sweep.
 #[derive(Clone, Debug)]
 pub struct AcSweepAnalysisOptions {
+    /// First frequency in hertz.
     pub start_frequency: f64,
+    /// Last frequency in hertz when the sweep has more than one point.
     pub stop_frequency: f64,
+    /// Number of requested frequency points.
     pub steps: usize,
+    /// Whether points use logarithmic rather than linear spacing.
     pub logarithmic: bool,
 }
 

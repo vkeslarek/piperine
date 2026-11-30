@@ -19,6 +19,7 @@ pub(super) struct Named {
 }
 
 impl Named {
+    /// Appends a declaration while preserving the first declaration for name lookup.
     pub fn push(&mut self, entry: (String, DeclarationId)) {
         self.first.entry(entry.0.clone()).or_insert(entry.1);
         self.entries.push(entry);
@@ -29,6 +30,7 @@ impl Named {
         self.first.get(name).copied()
     }
 
+    /// Iterates over all named declarations in source order, including duplicates.
     pub fn iter(&self) -> std::slice::Iter<'_, (String, DeclarationId)> {
         self.entries.iter()
     }
@@ -51,6 +53,7 @@ pub(super) struct NamespaceTable {
     pub values: Named,
 }
 
+/// Name tables used to resolve declarations within namespaces and modules.
 pub(super) struct Scopes {
     /// By namespace declaration.
     pub namespaces: BTreeMap<DeclarationId, NamespaceTable>,
@@ -66,6 +69,7 @@ pub(super) struct Scopes {
 const CORE_NAMES: [&str; 3] = ["gnd", "Nature", "str"];
 
 impl Scopes {
+    /// Collects namespace, module member and generic parameter names from the design.
     pub fn build(design: &Design) -> Scopes {
         let mut scopes = Scopes { namespaces: BTreeMap::new(), members: BTreeMap::new(), generics: BTreeMap::new() };
         for i in 0..design.declaration_count() {

@@ -9,15 +9,44 @@ use crate::ids::{BodyId, InstanceId, IrNetId};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BuildError {
     /// A body id past the end of the body arena.
-    BodyOutOfRange { body: BodyId, count: usize },
+    BodyOutOfRange {
+        /// The requested body id.
+        body: BodyId,
+        /// The number of bodies in the arena.
+        count: usize,
+    },
     /// A net id past the end of the net arena.
-    NetOutOfRange { net: IrNetId, count: usize },
+    NetOutOfRange {
+        /// The requested net id.
+        net: IrNetId,
+        /// The number of nets in the arena.
+        count: usize,
+    },
     /// An instance id past the end of the instance arena.
-    InstanceOutOfRange { instance: InstanceId, count: usize },
+    InstanceOutOfRange {
+        /// The requested instance id.
+        instance: InstanceId,
+        /// The number of instances in the arena.
+        count: usize,
+    },
     /// A node slot past the nodes of the instance at `instance` (its path).
-    NodeSlotOutOfRange { instance: String, slot: u32, count: usize },
+    NodeSlotOutOfRange {
+        /// The path of the instance whose node binding was requested.
+        instance: String,
+        /// The requested node slot in the instance.
+        slot: u32,
+        /// The number of node slots in the instance.
+        count: usize,
+    },
     /// A carrier slot past the nets bound to the instance at `instance` (its path).
-    CarrierSlotOutOfRange { instance: String, carrier: u32, count: usize },
+    CarrierSlotOutOfRange {
+        /// The path of the instance whose carrier binding was requested.
+        instance: String,
+        /// The requested carrier slot in the instance.
+        carrier: u32,
+        /// The number of net bindings in the instance.
+        count: usize,
+    },
 }
 
 impl fmt::Display for BuildError {

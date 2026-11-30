@@ -15,7 +15,12 @@ pub enum DigitalAdvance {
     Reached,
     /// The instant at `tick` is a landing and is untouched; `cause` says why (a time point of R4,
     /// an `IRREVERSIBLE` reaction of R6 or a host waiter of R7).
-    Landing { tick: DigitalTick, cause: DigitalLandingCause },
+    Landing {
+        /// The tick of the untouched landing instant.
+        tick: DigitalTick,
+        /// The reason the instant requires a landing.
+        cause: DigitalLandingCause,
+    },
     /// A reaction at the instant returned `FINISH`: the instant is untouched, and the step must land there.
     Final(DigitalTick),
 }

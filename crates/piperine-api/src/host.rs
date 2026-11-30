@@ -199,6 +199,7 @@ impl Session {
         self.streams.keep(&entries)
     }
 
+    /// Reports that the session has already run and another must be opened.
     fn ran() -> Failure {
         Failure::Backend("this session has already run: open another".into())
     }

@@ -20,7 +20,9 @@ use unpack::Unpacker;
 /// One archive of a toolchain: its file name on the distribution server and its SHA-256.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Component {
+    /// The archive file name on the distribution server.
     pub file: String,
+    /// The pinned SHA-256 of the archive.
     pub sha256: String,
 }
 
@@ -33,6 +35,7 @@ pub struct Toolchain {
 }
 
 impl Toolchain {
+    /// The Rust release provisioned for supported hosts.
     pub const RELEASE: &'static str = "1.98.0";
 
     /// The SHA-256 of every archive of [`Toolchain::RELEASE`], from the release's channel
@@ -97,7 +100,7 @@ impl Toolchain {
         &self.target
     }
 
-    /// The archives that make up the toolchain.
+    /// The archives and hashes that make up the toolchain.
     pub fn components(&self) -> &[Component] {
         &self.components
     }

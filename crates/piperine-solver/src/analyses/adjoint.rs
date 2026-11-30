@@ -42,12 +42,14 @@ use ndarray::Array1;
 /// the request.
 #[derive(Debug, Clone)]
 pub struct AdjointOptions {
+    /// Solved analog output to differentiate.
     pub output: CircuitNet,
     /// Optional reference for a differential read `output − output_ref`
     /// (ground-referenced when `None`). The transpose solve places `+1`
     /// at `output`'s row and `−1` at `output_ref`'s row in `∂f/∂x` —
     /// still one solve, regardless.
     pub output_ref: Option<CircuitNet>,
+    /// Instance paths and parameter names to differentiate against.
     pub params: Vec<(String, String)>,
     /// For a circuit of devices: difference `∂F/∂p` by re-evaluation instead of
     /// the declared partials (the oracle of the declared route).
@@ -55,6 +57,7 @@ pub struct AdjointOptions {
 }
 
 impl AdjointOptions {
+    /// Selects a ground-referenced output and parameters using declared partials.
     pub fn new(output: CircuitNet, params: Vec<(String, String)>) -> Self {
         Self { output, output_ref: None, params, finite_difference_only: false }
     }
@@ -197,6 +200,7 @@ impl<'a> AdjointSolver<'a> {
         ))
     }
 
+    /// Prepares adjoint sensitivity analysis with the default convergence policy.
     pub fn new(
         circuit: &'a mut CircuitInstance,
         options: AdjointOptions,
@@ -321,6 +325,5 @@ impl<'a> AdjointSolver<'a> {
 
     }
 }
-
 
 

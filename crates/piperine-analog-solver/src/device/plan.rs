@@ -33,8 +33,11 @@ pub enum AnalogBinding {
 /// One instance handed to bind: its path, its handle and one binding per pin.
 #[derive(Debug)]
 pub struct AnalogInstance {
+    /// Instance path used to identify the device and report errors.
     pub path: String,
+    /// Device handle supplying the shape and analog functions.
     pub handle: Handle,
+    /// Pin bindings in the device shape's pin order.
     pub pins: Vec<AnalogBinding>,
 }
 

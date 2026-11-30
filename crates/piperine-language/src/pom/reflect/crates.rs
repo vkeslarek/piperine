@@ -12,10 +12,12 @@ pub struct Crate<'d> {
 }
 
 impl<'d> Crate<'d> {
+    /// Creates a crate handle tied to its containing design.
     pub(crate) fn new(design: &'d Design, id: CrateId) -> Self {
         Crate { design, id }
     }
 
+    /// The crate's identifier within its design.
     pub fn id(self) -> CrateId {
         self.id
     }

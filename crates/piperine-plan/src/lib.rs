@@ -4,6 +4,8 @@
 //! transpiler (`piperine-transpile`) read one plan, so pins, read order, partial order and affine
 //! flags cannot drift between them. `error` holds the error of planning a body `Ir::check` refuses.
 
+#![deny(missing_docs)]
+
 mod array;
 mod composite;
 mod derive;

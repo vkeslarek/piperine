@@ -97,6 +97,7 @@ impl Rule {
         Rule::ElementOutOfRange,
     ];
 
+    /// Returns the diagnostic description of a broken rule.
     fn sentence(self) -> &'static str {
         match self {
             Rule::UnknownConstant => "an unknown constant, or a part its cell does not have",
@@ -138,8 +139,11 @@ impl fmt::Display for Rule {
 /// the entry's source position.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShapeError {
+    /// Shape-local rule that was broken.
     pub rule: Rule,
+    /// Kind and name of the offending entry.
     pub entry: String,
+    /// Source position of the offending entry.
     pub origin: String,
     /// What exactly is wrong, for the reader.
     pub detail: String,
@@ -180,8 +184,11 @@ impl CellBytes<'_> {
 /// How a cell is used.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Access {
+    /// A function reads the cell.
     FunctionRead,
+    /// A function writes the cell.
     FunctionWrite,
+    /// A reaction reads the cell.
     ReactionRead,
 }
 
@@ -193,6 +200,7 @@ struct ValidateEntry<'s> {
 }
 
 impl ValidateEntry<'_> {
+    /// Builds a shape error identifying this entry and the broken rule.
     fn fail(&self, rule: Rule, detail: String) -> ShapeError {
         ShapeError {
             rule,

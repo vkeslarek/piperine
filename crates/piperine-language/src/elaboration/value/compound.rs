@@ -49,6 +49,7 @@ pub(in crate::elaboration) struct EnumLayout {
 }
 
 impl EnumLayout {
+    /// Collects the enum's variants in declaration order for assigning their IR tags.
     pub(in crate::elaboration) fn of(design: &Design, decl: DeclarationId) -> EnumLayout {
         let variants = design.declaration_data(decl).children.iter().copied().filter(|v| matches!(design.declaration_data(*v).kind, DeclarationKind::Variant(_))).collect();
         EnumLayout { variants }

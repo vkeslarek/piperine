@@ -16,8 +16,11 @@ pub trait RuntimeReal:
     fn value(self) -> f64;
     /// `f(self)` for a function the caller evaluated: the value `value` and the tangent `slope · d(self)`.
     fn compose(self, value: f64, slope: f64) -> Self;
+    /// The exponential, with its tangent.
     fn exp(self) -> Self;
+    /// The natural logarithm, with its tangent.
     fn ln(self) -> Self;
+    /// The square root, with its tangent.
     fn sqrt(self) -> Self;
     /// The derivative is `sign(v)`; at exactly zero it is zero.
     fn abs(self) -> Self;
@@ -31,23 +34,34 @@ pub trait RuntimeReal:
     fn clamp(self, lo: Self, hi: Self) -> Self;
     /// The largest integer not above the value; its tangent is zero.
     fn floor(self) -> Self;
+    /// The sine of the angle in radians, with its tangent.
     fn sin(self) -> Self;
+    /// The cosine of the angle in radians, with its tangent.
     fn cos(self) -> Self;
+    /// The tangent of the angle in radians, with its derivative.
     fn tan(self) -> Self;
+    /// The inverse sine in radians, with its tangent.
     fn asin(self) -> Self;
+    /// The inverse cosine in radians, with its tangent.
     fn acos(self) -> Self;
+    /// The inverse tangent in radians, with its derivative.
     fn atan(self) -> Self;
     /// `atan2(self, x)`: the angle of the point `(x, self)`; the tangent is `(x·dy − y·dx) / (x² + y²)`.
     fn atan2(self, x: Self) -> Self;
+    /// The hyperbolic sine, with its tangent.
     fn sinh(self) -> Self;
+    /// The hyperbolic cosine, with its tangent.
     fn cosh(self) -> Self;
+    /// The hyperbolic tangent, with its derivative.
     fn tanh(self) -> Self;
     /// `self` to the power `e`; the tangent is `e·x^(e−1)·dx + x^e·ln(x)·de`, a part whose
     /// tangent is zero contributing nothing (a constant exponent never meets `ln` of a negative).
     fn powf(self, e: Self) -> Self;
     /// `self` to the integer power `n`; the tangent is `n·x^(n−1)·dx`, zero for `n = 0`.
     fn powi(self, n: i32) -> Self;
+    /// The base-10 logarithm, with its tangent.
     fn log10(self) -> Self;
+    /// The base-2 logarithm, with its tangent.
     fn log2(self) -> Self;
     /// The smallest integer not below the value; its tangent is zero.
     fn ceil(self) -> Self;
@@ -65,8 +79,11 @@ pub trait RuntimeReal:
     fn rem_euclid(self, d: Self) -> Self;
     /// `sqrt(self² + o²)`; the tangent is `(x·dx + y·dy) / h`.
     fn hypot(self, o: Self) -> Self;
+    /// Whether the value is NaN, irrespective of its tangent.
     fn is_nan(self) -> bool;
+    /// Whether the value is finite, irrespective of its tangent.
     fn is_finite(self) -> bool;
+    /// Whether the value is infinite, irrespective of its tangent.
     fn is_infinite(self) -> bool;
 }
 
@@ -220,7 +237,9 @@ impl RuntimeReal for f64 {
 /// compare by value alone, as a real does (§1.5.23): the tangent is not part of the number.
 #[derive(Clone, Copy, Debug)]
 pub struct RealDual<const N: usize> {
+    /// The computed real value.
     pub value: f64,
+    /// Its derivatives against the function's differentiable reads, in slot order.
     pub derivatives: [f64; N],
 }
 

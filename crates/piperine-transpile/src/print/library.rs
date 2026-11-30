@@ -342,6 +342,7 @@ impl LibraryPrinter {
         Ok(())
     }
 
+    /// The site's name for a generated function, or an indexed name if it is absent.
     fn site(sites: &[piperine_ir::AnalogSite], k: u32) -> String {
         sites.get(k as usize).map_or_else(|| format!("site{k}"), |s| s.name.clone())
     }

@@ -4,6 +4,8 @@
 //! compiled and run on the solver) and `sinks` (the record sinks) and `compiled` (one body compiled and called through the ABI) serve the targets of the host and transpiler
 //! crates too.
 
+#![deny(missing_docs)]
+
 pub mod backend;
 pub mod bench;
 pub mod buck_fixture;

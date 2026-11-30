@@ -118,6 +118,7 @@ impl ValueLowering<'_, '_, '_> {
         lowered
     }
 
+    /// Lowers an expression to IR, returning `None` on failure without the caller's fallback diagnostic.
     fn lower_expression_unchecked(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<LoweredExpr> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.state.design.declaration_data(node.owner).file;
@@ -740,6 +741,7 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
+    /// The IR operator corresponding to a source binary operator.
     pub(in crate::elaboration) fn binary_op(op: BinaryOperator) -> BinaryOp {
         match op {
             BinaryOperator::Add => BinaryOp::Add,

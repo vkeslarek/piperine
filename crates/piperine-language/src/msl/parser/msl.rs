@@ -90,6 +90,7 @@ impl ModuleGrammar {
     /// A `place`: a path followed by `[expr]` and `.name` steps. It names a
     /// carrier, an element of one or a field of one.
     fn place<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, SyntaxExpression> {
+        /// An index or field selection appended to a place during parsing.
         #[derive(Clone)]
         enum SyntaxPlaceStep {
             Index(SyntaxExpression),
@@ -224,6 +225,7 @@ impl ModuleGrammar {
         ModuleGrammar::recover_item(h, None)
     }
 
+    /// Returns a module-item parser that recovers from errors unless the supplied parser matches.
     fn recover_item<'a, I: In<'a>>(h: &Handles<'a, I>, unless: Option<P<'a, I, ()>>) -> P<'a, I, ModuleItem> {
         // `name: type = default where cond;`
         let param = TokenInput::identifier()

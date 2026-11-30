@@ -17,8 +17,11 @@ pub const MANIFEST: &str = "Piperine.toml";
 /// `MAJOR.MINOR.PATCH`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Version {
+    /// The major version component.
     pub major: u64,
+    /// The minor version component.
     pub minor: u64,
+    /// The patch version component.
     pub patch: u64,
 }
 
@@ -33,7 +36,9 @@ impl std::fmt::Display for Version {
 pub struct Package {
     /// The crate's name.
     pub name: String,
+    /// The package's declared version.
     pub version: Version,
+    /// The declared authors, empty when omitted.
     pub authors: Vec<String>,
     /// Empty when the manifest gives none.
     pub description: String,
@@ -42,8 +47,11 @@ pub struct Package {
 /// A version requirement: `M`, `M.m` or `M.m.p`, Cargo's caret rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Requirement {
+    /// The required major component.
     pub major: u64,
+    /// The minor component, if specified.
     pub minor: Option<u64>,
+    /// The patch component, if specified.
     pub patch: Option<u64>,
 }
 
@@ -85,9 +93,13 @@ impl std::fmt::Display for Requirement {
 /// The git reference a dependency asks for; none means the repository's default branch.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GitRef {
+    /// The repository's default branch.
     DefaultBranch,
+    /// A named branch.
     Branch(String),
+    /// A named tag.
     Tag(String),
+    /// A full or abbreviated commit ID.
     Rev(String),
 }
 
@@ -96,7 +108,13 @@ pub enum GitRef {
 pub enum ManifestSource {
     /// As written: relative to the directory of the manifest that names it, or absolute.
     Path(String),
-    Git { url: String, reference: GitRef },
+    /// A repository and the reference to resolve within it.
+    Git {
+        /// The repository URL or path.
+        url: String,
+        /// The branch, tag, revision, or default branch to resolve.
+        reference: GitRef,
+    },
 }
 
 /// An entry of `[dependencies]`.
@@ -106,7 +124,9 @@ pub struct Dependency {
     pub name: String,
     /// The span of the key in the manifest text.
     pub name_span: Span,
+    /// The path or git source of the dependency.
     pub source: ManifestSource,
+    /// The version constraint, if specified.
     pub requirement: Option<Requirement>,
     /// The located package's own name, when it differs from the key.
     pub package: Option<String>,
@@ -115,6 +135,7 @@ pub struct Dependency {
 /// A manifest as read and validated.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectManifest {
+    /// The package declared by the manifest.
     pub package: Package,
     /// In source order.
     pub dependencies: Vec<Dependency>,
@@ -150,6 +171,7 @@ impl ProjectManifest {
         ProjectManifest::parse_at(Path::new(MANIFEST), text)
     }
 
+    /// Parses and validates manifest text, naming `file` in any diagnostics.
     fn parse_at(file: &Path, text: &str) -> Result<ProjectManifest, Vec<PackageError>> {
         let table = match DeTable::parse(text) {
             Ok(table) => table,
@@ -170,7 +192,9 @@ impl ProjectManifest {
     }
 }
 
+/// A TOML key with its location in the manifest.
 type Key<'i> = Spanned<DeString<'i>>;
+/// A TOML value with its location in the manifest.
 type Value<'i> = Spanned<DeValue<'i>>;
 
 const MANIFEST_KEYS: &[&str] = &["package", "dependencies", "run"];
@@ -184,12 +208,14 @@ struct ManifestWalk<'t> {
 }
 
 impl ManifestWalk<'_> {
+    /// Records a manifest diagnostic at the given text span.
     fn fault(&mut self, span: Range<usize>, message: String, label: &str, help: Option<String>) {
         let mut d = Diagnostic::new("E0171", message, ProjectManifest::widen(self.text, span), label);
         d.help = help;
         self.faults.push(d);
     }
 
+    /// Reports an unknown key and the keys allowed in its table.
     fn unknown(&mut self, key: &Key<'_>, table: Option<&str>, allowed: &[&str]) {
         let name = key.get_ref();
         let (message, label) = match table {
@@ -200,11 +226,13 @@ impl ManifestWalk<'_> {
         self.fault(key.span(), message, &label, Some(help));
     }
 
+    /// Reports a manifest value whose TOML type is not the expected type.
     fn mistyped(&mut self, key: &str, value: &Value<'_>, wants: &str) {
         let message = format!("`{key}` must be {wants}, found {}", value.get_ref().type_str());
         self.fault(value.span(), message, &format!("expected {wants}"), None);
     }
 
+    /// Walks the top-level table, collecting faults and returning its package, dependencies, and run span.
     fn manifest(&mut self, table: &DeTable<'_>) -> (Option<Package>, Vec<Dependency>, Option<Span>) {
         let mut package = None;
         let mut dependencies = Vec::new();
@@ -237,6 +265,7 @@ impl ManifestWalk<'_> {
         (package, dependencies, run)
     }
 
+    /// Appends valid dependency entries in source order and records faults for invalid entries.
     fn dependencies(&mut self, table: &DeTable<'_>, out: &mut Vec<Dependency>) {
         for (key, value) in ProjectManifest::entries(table) {
             let name = key.get_ref().to_string();

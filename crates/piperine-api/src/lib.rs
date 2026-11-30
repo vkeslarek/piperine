@@ -16,6 +16,8 @@
 //! - [`verdict`]: pass or fail of a run, from its `checks` records.
 //! - [`request`]: a run request, read from a run table or from flags, validated.
 
+#![deny(missing_docs)]
+
 pub mod backend;
 pub mod composite;
 pub mod failure;

@@ -103,7 +103,12 @@ pub enum PlanMode {
     DelayedEvent(u32),
     /// The `changed` event of `carrier`, which the time of `at` event `event` reads: it fires
     /// that timer's arming reaction (abi.md R1).
-    Rearm { event: u32, carrier: u32 },
+    Rearm {
+        /// The `at` event to re-arm.
+        event: u32,
+        /// The carrier whose change triggers re-arming.
+        carrier: u32,
+    },
 }
 
 /// Where a read of a function comes from.
@@ -126,6 +131,7 @@ pub enum PlanSource {
     /// A noise source's input `VALUE`: 0 in every solve, the source's input in a noise sweep
     /// (abi.md A2).
     NoiseValue(u32),
+    /// The value of a parameter's pin.
     Param(u32),
     /// The `PREVIOUS` of a param's pin: its bytes before the host's most recent `set` of it
     /// (`p.prev()`, §5.3.1). Between `Param` and `ParamChanged`, as a carrier's three reads are.
@@ -150,12 +156,17 @@ pub enum PlanSource {
     Crossed(u32),
     /// The `CHANGED` byte of the pin the timer of guarded `at` event `k` fires.
     Timer(u32),
+    /// The value of the global temperature pin.
     Temperature,
     /// Whether the run set its temperature: a `bool`, the `GLOBAL` pin the body reads beside `Temperature`.
     TemperatureGiven,
+    /// The ambient minimum conductance.
     Gmin,
+    /// The ambient source scale.
     SourceScale,
+    /// The `LAST` input of a `limit` site.
     LimitLast(u32),
+    /// The `AGE` input of a `limit` site.
     LimitAge(u32),
     /// The ambient `STATIC`: an equilibrium solve, or an instant of one (abi.md §4.2).
     Static,
@@ -210,10 +221,15 @@ impl PlanSource {
 /// What a write of a function is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlanTarget {
+    /// A term of the body's shape.
     Term(PlanTerm),
+    /// The `PROPOSED` input of a `limit` site.
     Proposed(u32),
+    /// The `LIMITED` input of a `limit` site.
     Limited(u32),
+    /// The real input of an `ac_stim` site.
     StimulusReal(u32),
+    /// The imaginary input of an `ac_stim` site.
     StimulusImaginary(u32),
     /// The check pin of param `p`.
     Check(u32),
@@ -234,7 +250,12 @@ pub enum PlanTarget {
     /// The pin the timer of guarded `at` event `k` fires (a statement of its arming reaction).
     Timer(u32),
     /// The event pin of the `changed` event of `carrier` that re-arms `at` event `event`.
-    Rearm { event: u32, carrier: u32 },
+    Rearm {
+        /// The `at` event to re-arm.
+        event: u32,
+        /// The carrier whose change triggers re-arming.
+        carrier: u32,
+    },
     /// The `CAP` watch of `bound_step` site `k`.
     Cap(u32),
     /// The `ttol` pin of `cross` event `k`.
@@ -258,6 +279,7 @@ pub enum PlanTarget {
 /// What one function of the shape computes, entry by entry parallel to the shape.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FunctionPlan {
+    /// What the function computes.
     pub mode: PlanMode,
     /// Parallel to the function's reads.
     pub reads: Vec<PlanSource>,
@@ -276,12 +298,14 @@ pub struct FunctionPlan {
 pub(crate) struct ReadSet(pub(crate) BTreeSet<PlanSource>);
 
 impl ReadSet {
+    /// Builds an ordered read set from the dependencies of a target.
     pub(crate) fn of(deps: &Dependencies) -> ReadSet {
         let mut set = ReadSet::default();
         set.add(deps);
         set
     }
 
+    /// Adds the sources named by the dependencies to this read set.
     fn add(&mut self, deps: &Dependencies) {
         self.0.extend(deps.nodes.iter().map(|i| PlanSource::Node(*i)));
         self.0.extend(deps.limits.iter().map(|i| PlanSource::LimitValue(*i)));
@@ -355,6 +379,7 @@ pub struct PlanPins {
     pub derivatives: Vec<u32>,
     /// The output pin `delay<k>.value` of each delay site, after the derivative rate pins.
     pub delays: Vec<u32>,
+    /// The global temperature pin, when the body reads it.
     pub temperature: Option<u32>,
     /// The `GLOBAL` `BIT` pin saying whether the run set its temperature, after the temperature pin.
     pub temperature_given: Option<u32>,

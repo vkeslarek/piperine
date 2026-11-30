@@ -7,6 +7,7 @@ use std::rc::Rc;
 use piperine_cli::cli::Out;
 use piperine_cli::Cli;
 
+/// Runs the requested command and exits with its status or the argument parser's status.
 fn main() {
     let code = match Cli::parse(std::env::args_os()) {
         Ok(invocation) => {

@@ -19,6 +19,7 @@ impl Lowerer<'_> {
 
     // ---- paths, generic arguments, types --------------------------------------------------
 
+    /// Stores a path under the current owner, leaving each segment unresolved.
     pub(crate) fn path(&mut self, p: &ast::SyntaxPath) -> PathId {
         let segments = p
             .segments
@@ -32,6 +33,7 @@ impl Lowerer<'_> {
         self.design.push_path(PathNode { segments, span: p.span.0, owner: self.owner })
     }
 
+    /// Lowers angle or parenthesized arguments, preserving their written form and span.
     pub(crate) fn generic_arguments(&mut self, g: &ast::GenericArguments) -> GenericArgumentsNode {
         match g {
             ast::GenericArguments::Angle { arguments: args, after_double_colon: turbofish, span } => GenericArgumentsNode::Angle {
@@ -53,6 +55,7 @@ impl Lowerer<'_> {
         }
     }
 
+    /// Stores a type and its recursively lowered components under the current owner.
     pub(crate) fn value_type(&mut self, t: &ast::SyntaxType) -> BodyTypeId {
         let kind = match &t.kind {
             ast::SyntaxTypeKind::Path(p) => BodyTypeKind::Path(self.path(p)),
@@ -77,12 +80,15 @@ impl Lowerer<'_> {
         self.new_declaration(DeclarationKind::Binding(data), Some(ident), span, false)
     }
 
+    /// Connects a newly created binding to its containing pattern once that node exists.
     fn set_binding_pattern(&mut self, binding: DeclarationId, pat: PatternId) {
         if let DeclarationKind::Binding(b) = &mut self.design.declaration_mut(binding).kind {
             b.pattern = pat;
         }
     }
 
+    /// Stores a pattern, creating declarations for its bindings with the supplied origin.
+    /// Each binding points back to the pattern node that directly introduced it.
     pub(crate) fn pattern(&mut self, p: &ast::SyntaxPattern, origin: BindingOrigin) -> PatternId {
         let mut introduced: Vec<DeclarationId> = Vec::new();
         let kind = match &p.kind {
@@ -143,22 +149,28 @@ impl Lowerer<'_> {
 
     // ---- expressions ----------------------------------------------------------------------
 
+    /// Lowers a call argument, retaining its name and forwarding flag for resolution.
     fn argument(&mut self, a: &ast::SyntaxArgument) -> BodyArgument {
         BodyArgument { name: a.name.as_ref().map(Self::name), forward: a.forward, value: self.expression(&a.value), resolution: PomResolution::Unresolved, span: a.span.0 }
     }
 
+    /// Lowers a field initializer, preserving shorthand and leaving its field unresolved.
     pub(crate) fn field_initializer(&mut self, f: &ast::SyntaxFieldInitializer) -> BodyFieldInitializer {
         BodyFieldInitializer { name: Self::name(&f.name), value: self.expression(&f.value), shorthand: f.shorthand, resolution: PomResolution::Unresolved, span: f.span.0 }
     }
 
+    /// Lowers an optional expression without inventing a node when it is absent.
     fn optional_expression(&mut self, e: &Option<Box<ast::SyntaxExpression>>) -> Option<BodyExpressionId> {
         e.as_ref().map(|e| self.expression(e))
     }
 
+    /// Lowers an expression on a growable stack for deeply nested syntax.
     pub(crate) fn expression(&mut self, e: &ast::SyntaxExpression) -> BodyExpressionId {
         crate::stack::Stack::deep(|| self.expression_inner(e))
     }
 
+    /// Stores the expression and its children under the current owner, without resolving names
+    /// or classifying calls and struct expressions.
     fn expression_inner(&mut self, e: &ast::SyntaxExpression) -> BodyExpressionId {
         let kind = match &e.kind {
             ast::SyntaxExpressionKind::Literal(l) => BodyExpressionKind::Literal(l.clone()),
@@ -252,6 +264,7 @@ impl Lowerer<'_> {
 
     // ---- statements -----------------------------------------------------------------------
 
+    /// Lowers a block's statements in source order and preserves its span.
     pub(crate) fn block(&mut self, b: &ast::SyntaxBlock) -> BlockNode {
         BlockNode { statements: b.statements.iter().map(|s| self.statement(s)).collect(), span: b.span.0 }
     }
@@ -264,6 +277,8 @@ impl Lowerer<'_> {
         id
     }
 
+    /// Stores a statement and its metadata under the current owner; nested items, signals,
+    /// reactions and pattern bindings also introduce declarations.
     pub(crate) fn statement(&mut self, s: &ast::SyntaxStatement) -> BodyStatementId {
         let meta = self.meta(&s.meta);
         let kind = match &s.kind {

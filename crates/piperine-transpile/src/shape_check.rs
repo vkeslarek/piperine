@@ -100,6 +100,7 @@ impl ShapeCheck {
         ]
     }
 
+    /// Renders a layout's size, alignment and fields for comparison.
     fn layout(layout: &ShapeLayout<'_>) -> String {
         let fields: Vec<String> = (0..layout.fields.len())
             .map(|i| match layout.fields.get(i) {
@@ -113,10 +114,12 @@ impl ShapeCheck {
         format!("{}/{} {fields:?}", layout.size, layout.align)
     }
 
+    /// Copies ABI bytes into an owned value for comparison.
     fn bytes(bytes: &Bytes<'_>) -> Vec<u8> {
         bytes.as_slice().to_vec()
     }
 
+    /// Renders each ABI list entry, marking unreadable entries.
     fn list<T: std::fmt::Debug>(list: &List<'_, T>) -> Vec<String> {
         (0..list.len()).map(|i| list.get(i).map_or_else(|| "<unreadable>".to_string(), |x| format!("{x:?}"))).collect()
     }

@@ -118,6 +118,7 @@ impl CarrierTyping<'_, '_> {
         }
     }
 
+    /// Reports `E0112` for a type that cannot be held by a carrier because it lacks `Repr`.
     fn no_repr(&mut self, file: FileId, span: crate::msl::Span, what: &str) {
         let message = format!("`{what}` has no `Repr`: a carrier holds only a type that implements it (part I §2)");
         self.coded(file, "E0112", span, message, "no `Repr`");

@@ -7,6 +7,8 @@
 //! finite-difference verifier of declared partials (`verify`). The
 //! crate depends on no other crate; `unsafe` lives only in `raw`, `thunk` and `caller`.
 
+#![deny(missing_docs)]
+
 pub mod caller;
 pub mod device;
 pub mod layout;

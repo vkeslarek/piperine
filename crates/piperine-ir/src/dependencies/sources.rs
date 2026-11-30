@@ -8,11 +8,17 @@ use crate::model::ValueEnvironment;
 /// What a value reads: the node potentials, params, environment, sites and carriers it depends on.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub(super) struct Sources {
+    /// Body node indices whose potentials are read.
     pub(super) nodes: BTreeSet<u32>,
+    /// Body parameter indices whose values are read.
     pub(super) params: BTreeSet<u32>,
+    /// Environment values read by the expression.
     pub(super) environment: BTreeSet<ValueEnvironment>,
+    /// Limit site indices whose outputs are read.
     pub(super) limits: BTreeSet<u32>,
+    /// Stimulus site indices whose outputs are read.
     pub(super) stimuli: BTreeSet<u32>,
+    /// Carrier indices whose current values are read.
     pub(super) carriers: BTreeSet<u32>,
     /// The branches whose flow is read (`Expression::Flow`).
     pub(super) flows: BTreeSet<u32>,
@@ -87,8 +93,11 @@ impl Sources {
 /// How a value depends on the node potentials.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(super) enum Class {
+    /// Independent of node potentials.
     Constant,
+    /// Affine in node potentials.
     Affine,
+    /// Not known to be affine in node potentials.
     Nonlinear,
 }
 

@@ -101,6 +101,8 @@ impl ValueLowering<'_, '_, '_> {
         Some(self.decode_levels(scope, levels.value, &target, span, origin))
     }
 
+    /// Emits the presence and payload of decoded levels, using a hand-written representation when present.
+    /// Returns `None` when decoding cannot be lowered.
     fn decode_levels(&mut self, scope: &mut ElaboratorScope, levels: BodyExpressionId, target: &CheckedType, span: crate::msl::Span, origin: &IrOrigin) -> Option<Pair> {
         if let Some(owner) = self.state.impls.hand_written_repr(target).map(|entry| entry.declaration) {
             let item: DeclarationId = self.state.impls.library_item(owner, LanguageItem::ReprDecode)?;

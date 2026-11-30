@@ -32,9 +32,11 @@ pub struct PackageGraph {
 /// A package the walk located.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedPackage {
+    /// The package's crate in the resolved graph.
     pub crate_id: CrateId,
     /// The package directory, canonical.
     pub directory: PathBuf,
+    /// The package's validated manifest.
     pub manifest: ProjectManifest,
     /// The commit of a package fetched by git.
     pub commit: Option<String>,
@@ -48,12 +50,14 @@ enum Identity {
     Git(String, String),
 }
 
+/// Diagnostics that prevent package resolution.
 type Errors = Vec<PackageError>;
 
 
 
 
 
+/// State of a depth-first package walk and the lockfile entries it collects.
 struct ResolverWalk {
     /// The commit the lockfile records for each git source.
     lock: HashMap<String, String>,

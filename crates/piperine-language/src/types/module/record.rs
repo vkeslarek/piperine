@@ -113,6 +113,7 @@ impl ModuleTyping<'_, '_> {
         self.coded(file, "E0603", span, message, "a reserved stream written by `emit`");
     }
 
+    /// Reports `E0603` when a site reached from `analog` writes a reserved stream.
     fn analog_writes_reserved(&mut self, file: FileId, span: Span, stream: &str) {
         let message = format!("a site reached from `analog` writes the stream `{stream}`: only a reaction decides what the host reads there (§19 rules 4 and 14)");
         self.coded(file, "E0603", span, message, "`analog` writes a reserved stream");

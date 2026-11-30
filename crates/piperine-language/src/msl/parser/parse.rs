@@ -47,6 +47,7 @@ struct EntryDepth {
 }
 
 impl EntryDepth {
+    /// Starts depth accounting with no open delimiters or chain links.
     fn new() -> EntryDepth {
         EntryDepth { current: Level::default(), outer: Vec::new(), nest: 0, link: 0 }
     }
@@ -81,6 +82,7 @@ impl EntryDepth {
         self.nest -= angles;
     }
 
+    /// Enters a delimiter level and accounts for any link to its operand.
     fn open(&mut self, link: usize) {
         self.top().link += link;
         self.link += link;
@@ -88,6 +90,7 @@ impl EntryDepth {
         self.outer.push(std::mem::take(&mut self.current));
     }
 
+    /// Leaves the current delimiter level and removes its counts, if a parent exists.
     fn close(&mut self) {
         if let Some(parent) = self.outer.pop() {
             let level = std::mem::replace(&mut self.current, parent);
@@ -96,6 +99,7 @@ impl EntryDepth {
         }
     }
 
+    /// Adds a classified token to the current level and the path totals.
     fn add(&mut self, count: Count) {
         let top = self.top();
         match count {
@@ -109,11 +113,13 @@ impl EntryDepth {
         }
     }
 
+    /// Counts a tentative generic argument list as a nesting level.
     fn angle(&mut self) {
         self.top().angles += 1;
         self.add(Count::Nest);
     }
 
+    /// Closes a tentative generic argument list, returning whether one was open.
     fn close_angle(&mut self) -> bool {
         if self.top().angles == 0 {
             return false;
@@ -130,7 +136,9 @@ impl EntryDepth {
 /// diagnostic, in source order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParseResult {
+    /// Parsed file, possibly partial on error.
     pub file: File,
+    /// Diagnostics in source order.
     pub diagnostics: Vec<Diagnostic>,
 }
 

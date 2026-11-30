@@ -36,8 +36,9 @@ impl Ir {
         &self.aggregates
     }
 
-    /// The scalar a pin holds for a value of `value_type`: an enum whose variants have no fields is its tag
-    /// (§2 rule 5), `UnsignedInteger<tag_levels>`, so carried bytes are the tag's; any other type is itself.
+    /// The value type a pin carries: an enum with a handwritten representation of at most 64 bits
+    /// uses that width; otherwise a fieldless enum with a positive tag width uses its tag.
+    /// All remaining types remain unchanged.
     pub fn carried(&self, value_type: &ValueType) -> ValueType {
         match value_type {
             // an enum whose `Repr` the author wrote is its levels word (GN-05)
@@ -98,10 +99,12 @@ impl Ir {
         &self.expressions[id.index()].kind
     }
 
+    /// The value type assigned to an expression.
     pub fn expression_type(&self, id: ExpressionId) -> &ValueType {
         &self.expressions[id.index()].value_type
     }
 
+    /// The source origin associated with an expression.
     pub fn expression_origin(&self, id: ExpressionId) -> &IrOrigin {
         &self.expressions[id.index()].origin
     }
@@ -116,10 +119,12 @@ impl Ir {
         self.expressions.iter().map(|data| &data.value_type)
     }
 
+    /// The statement stored at this id.
     pub fn statement(&self, id: StatementId) -> &Statement {
         &self.statements[id.index()]
     }
 
+    /// A handle to the body identified in this design.
     pub fn body(&self, id: BodyId) -> Body<'_> {
         Body { ir: self, id }
     }
@@ -129,6 +134,7 @@ impl Ir {
         (0..self.bodies.len() as u32).map(|i| Body { ir: self, id: BodyId(i) })
     }
 
+    /// A handle to the function identified in this design.
     pub fn function(&self, id: FunctionId) -> FunctionHandle<'_> {
         FunctionHandle { ir: self, id }
     }
@@ -143,6 +149,7 @@ impl Ir {
         InstanceHandle { ir: self, id: self.top }
     }
 
+    /// A handle to the placed instance identified in this design.
     pub fn instance(&self, id: InstanceId) -> InstanceHandle<'_> {
         InstanceHandle { ir: self, id }
     }
@@ -152,6 +159,7 @@ impl Ir {
         (0..self.instances.len() as u32).map(|i| InstanceHandle { ir: self, id: InstanceId(i) })
     }
 
+    /// A handle to the design node identified by this id.
     pub fn node(&self, id: NodeId) -> Node<'_> {
         Node { ir: self, id }
     }
@@ -199,6 +207,7 @@ impl Ir {
         self.aliases.iter().find(|a| a.path == path).map(|a| a.node)
     }
 
+    /// A handle to the discrete net identified in this design.
     pub fn net(&self, id: IrNetId) -> NetHandle<'_> {
         NetHandle { ir: self, id }
     }
@@ -213,6 +222,7 @@ impl Ir {
         self.nets().find(|n| n.path() == path)
     }
 
+    /// A handle to the nature identified in this design.
     pub fn nature(&self, id: NatureId) -> NatureHandle<'_> {
         NatureHandle { ir: self, id }
     }
@@ -226,27 +236,34 @@ impl Ir {
 /// One module variant.
 #[derive(Debug, Clone, Copy)]
 pub struct Body<'a> {
+    /// The design that owns the body.
     ir: &'a Ir,
+    /// The body's index in the design.
     id: BodyId,
 }
 
 impl<'a> Body<'a> {
+    /// The body data held in the design arena.
     fn data(&self) -> &'a BodyData {
         &self.ir.bodies[self.id.index()]
     }
 
+    /// The body's identifier in the design.
     pub fn id(&self) -> BodyId {
         self.id
     }
 
+    /// The design that owns this body.
     pub fn ir(&self) -> &'a Ir {
         self.ir
     }
 
+    /// The name of this module variant.
     pub fn name(&self) -> &'a str {
         &self.data().name
     }
 
+    /// The source origin of this module variant.
     pub fn origin(&self) -> &'a IrOrigin {
         &self.data().origin
     }
@@ -256,6 +273,7 @@ impl<'a> Body<'a> {
         self.data().instance.as_ref()
     }
 
+    /// The parameters declared by this body.
     pub fn params(&self) -> &'a [BodyParam] {
         &self.data().params
     }
@@ -271,18 +289,22 @@ impl<'a> Body<'a> {
         &self.data().nodes
     }
 
+    /// The branches declared by this body.
     pub fn branches(&self) -> &'a [Branch] {
         &self.data().branches
     }
 
+    /// The body's analog limit sites, in index order.
     pub fn limits(&self) -> &'a [AnalogSite] {
         &self.data().limits
     }
 
+    /// The body's analog stimulus sites, in index order.
     pub fn stimuli(&self) -> &'a [AnalogSite] {
         &self.data().stimuli
     }
 
+    /// The local values declared by this body.
     pub fn locals(&self) -> &'a [Local] {
         &self.data().locals
     }
@@ -438,9 +460,8 @@ impl<'a> Body<'a> {
         &self.data().streams
     }
 
-    /// The commits and emits of reaction `reaction`, in source order, nested ones included: the
-    /// ABI's statement numbering counts them together, so statement `i` of the reaction is
-    /// entry `i` of this list. A reaction out of range has none.
+    /// The commits, emits and traces reachable from reaction `reaction`, in traversal order,
+    /// nested ones included. A reaction out of range has none.
     pub fn reaction_statements(&self, reaction: u32) -> Vec<StatementId> {
         match self.data().reactions.get(reaction as usize) {
             Some(r) => Statements::of(self.ir, &r.statements),
@@ -450,7 +471,7 @@ impl<'a> Body<'a> {
 
     /// Where a record delivered by the solver came from: the stream and the text fields of the
     /// emit that is statement `statement` of reaction `reaction`. `None` when that statement is a
-    /// commit, or there is none (a host decodes a record from the instance, the reaction and the
+    /// non-emit, or there is none (a host decodes a record from the instance, the reaction and the
     /// statement the solver's sink gives it).
     pub fn record_site(&self, reaction: u32, statement: u32) -> Option<RecordSite<'a>> {
         let id = *self.reaction_statements(reaction).get(statement as usize)?;
@@ -470,6 +491,7 @@ impl<'a> Body<'a> {
 /// never cross the ABI.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecordSite<'a> {
+    /// The name of the stream written by the emit site.
     pub stream: &'a str,
     /// `(field, text)` in source order.
     pub texts: Vec<(&'a str, &'a str)>,
@@ -478,27 +500,34 @@ pub struct RecordSite<'a> {
 /// A nature.
 #[derive(Debug, Clone, Copy)]
 pub struct NatureHandle<'a> {
+    /// The design that owns the nature.
     ir: &'a Ir,
+    /// The nature's index in the design.
     id: NatureId,
 }
 
 impl<'a> NatureHandle<'a> {
+    /// The nature data held in the design arena.
     fn data(&self) -> &'a IrNatureData {
         &self.ir.natures[self.id.index()]
     }
 
+    /// The nature's identifier in the design.
     pub fn id(&self) -> NatureId {
         self.id
     }
 
+    /// The name of the nature.
     pub fn name(&self) -> &'a str {
         &self.data().name
     }
 
+    /// The potential quantity of this nature.
     pub fn potential(&self) -> &'a IrQuantity {
         &self.data().potential
     }
 
+    /// The flow quantity of this nature, if it has one.
     pub fn flow(&self) -> Option<&'a IrQuantity> {
         self.data().flow.as_ref()
     }
@@ -507,31 +536,39 @@ impl<'a> NatureHandle<'a> {
 /// A function.
 #[derive(Debug, Clone, Copy)]
 pub struct FunctionHandle<'a> {
+    /// The design that owns the function.
     ir: &'a Ir,
+    /// The function's index in the design.
     id: FunctionId,
 }
 
 impl<'a> FunctionHandle<'a> {
+    /// The function data held in the design arena.
     fn data(&self) -> &'a FunctionData {
         &self.ir.functions[self.id.index()]
     }
 
+    /// The function's identifier in the design.
     pub fn id(&self) -> FunctionId {
         self.id
     }
 
+    /// The name of the function.
     pub fn name(&self) -> &'a str {
         &self.data().name
     }
 
+    /// The source origin of the function.
     pub fn origin(&self) -> &'a IrOrigin {
         &self.data().origin
     }
 
+    /// The function's parameters in declaration order.
     pub fn params(&self) -> &'a [Local] {
         &self.data().params
     }
 
+    /// The value type returned by the function.
     pub fn return_type(&self) -> &'a ValueType {
         &self.data().return_type
     }
@@ -541,6 +578,7 @@ impl<'a> FunctionHandle<'a> {
         &self.data().locals
     }
 
+    /// The expression that forms the function body.
     pub fn body(&self) -> ExpressionId {
         self.data().body
     }
@@ -554,35 +592,44 @@ impl<'a> FunctionHandle<'a> {
 /// A placed instance of the elaborated design.
 #[derive(Debug, Clone, Copy)]
 pub struct InstanceHandle<'a> {
+    /// The design that owns the instance.
     ir: &'a Ir,
+    /// The instance's index in the design.
     id: InstanceId,
 }
 
 impl<'a> InstanceHandle<'a> {
+    /// The instance data held in the design arena.
     fn data(&self) -> &'a InstanceData {
         &self.ir.instances[self.id.index()]
     }
 
+    /// The instance's identifier in the design.
     pub fn id(&self) -> InstanceId {
         self.id
     }
 
+    /// The hierarchical path of this instance.
     pub fn path(&self) -> &'a str {
         &self.data().path
     }
 
+    /// The instance's local name within its parent.
     pub fn name(&self) -> &'a str {
         &self.data().name
     }
 
+    /// The source origin of the instance.
     pub fn origin(&self) -> &'a IrOrigin {
         &self.data().origin
     }
 
+    /// The module variant placed by this instance.
     pub fn body(&self) -> Body<'a> {
         Body { ir: self.ir, id: self.data().body }
     }
 
+    /// The enclosing instance, or `None` at the design root.
     pub fn parent(&self) -> Option<InstanceHandle<'a>> {
         self.data().parent.map(|id| InstanceHandle { ir: self.ir, id })
     }
@@ -616,6 +663,7 @@ impl<'a> InstanceHandle<'a> {
         &self.data().params
     }
 
+    /// The bound parameter at body index `i`, or `None` if out of range.
     pub fn param(&self, i: usize) -> Option<&'a TypeConstant> {
         self.data().params.get(i)
     }
@@ -634,35 +682,44 @@ impl<'a> InstanceHandle<'a> {
 /// A node of the elaborated design.
 #[derive(Debug, Clone, Copy)]
 pub struct Node<'a> {
+    /// The design that owns the node.
     ir: &'a Ir,
+    /// The node's index in the design.
     id: NodeId,
 }
 
 impl<'a> Node<'a> {
+    /// The node data held in the design arena.
     fn data(&self) -> &'a NodeData {
         &self.ir.nodes[self.id.index()]
     }
 
+    /// The node's identifier in the design.
     pub fn id(&self) -> NodeId {
         self.id
     }
 
+    /// The hierarchical path of this node.
     pub fn path(&self) -> &'a str {
         &self.data().path
     }
 
+    /// The nature of this node's potential and flow.
     pub fn nature(&self) -> NatureHandle<'a> {
         NatureHandle { ir: self.ir, id: self.data().nature }
     }
 
+    /// The instance that declares this node.
     pub fn declared_by(&self) -> InstanceHandle<'a> {
         InstanceHandle { ir: self.ir, id: self.data().declared_by }
     }
 
+    /// The node's initial potential, if one was specified.
     pub fn initial_value(&self) -> Option<IrReal> {
         self.data().initial_value
     }
 
+    /// The source origin of the node.
     pub fn origin(&self) -> &'a IrOrigin {
         &self.data().origin
     }
@@ -686,19 +743,24 @@ impl<'a> Node<'a> {
 /// A discrete net of the elaborated design.
 #[derive(Debug, Clone, Copy)]
 pub struct NetHandle<'a> {
+    /// The design that owns the net.
     ir: &'a Ir,
+    /// The net's index in the design.
     id: IrNetId,
 }
 
 impl<'a> NetHandle<'a> {
+    /// The net data held in the design arena.
     fn data(&self) -> &'a NetData {
         &self.ir.nets[self.id.index()]
     }
 
+    /// The net's identifier in the design.
     pub fn id(&self) -> IrNetId {
         self.id
     }
 
+    /// The hierarchical path of this net.
     pub fn path(&self) -> &'a str {
         &self.data().path
     }
@@ -708,14 +770,17 @@ impl<'a> NetHandle<'a> {
         &self.data().value_type
     }
 
+    /// The instance that declares this net.
     pub fn declared_by(&self) -> InstanceHandle<'a> {
         InstanceHandle { ir: self.ir, id: self.data().declared_by }
     }
 
+    /// The net's initial value, if one was specified.
     pub fn initial_value(&self) -> Option<TypeConstant> {
         self.data().initial_value
     }
 
+    /// The source origin of the net.
     pub fn origin(&self) -> &'a IrOrigin {
         &self.data().origin
     }

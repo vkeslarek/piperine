@@ -90,7 +90,7 @@ impl ByteInteger {
     }
 }
 
-/// A true and a false `Bit`: `{ v @0 }` (abi.md §3.1).
+/// A true `Bit` in its one-byte representation.
 pub const HIGH: [u8; 1] = [1];
+/// A false `Bit` in its one-byte representation.
 pub const LOW: [u8; 1] = [0];
-

@@ -7,15 +7,20 @@
 /// Where in a quantity's domain a compared pair was taken.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Coordinate {
+    /// A value at the operating point.
     OperatingPoint,
+    /// A value at a given sweep parameter.
     Sweep(f64),
+    /// A value at a frequency in hertz.
     Frequency(f64),
+    /// A value at a time in seconds.
     Time(f64),
     /// A band total: the lower and the upper frequency it integrates over.
     Band(f64, f64),
 }
 
 impl Coordinate {
+    /// Formats the comparison location for a parity failure.
     fn describe(&self) -> String {
         match self {
             Coordinate::OperatingPoint => "operating point".to_string(),
@@ -31,14 +36,20 @@ impl Coordinate {
 /// `ngspice --version` once the reference run is known and the backend that produced the value.
 #[derive(Clone, Copy, Debug)]
 pub struct Point<'a> {
+    /// The fixture whose values are compared.
     pub fixture: &'a str,
+    /// The quantity being compared.
     pub quantity: &'a str,
+    /// The location in the quantity's domain.
     pub at: Coordinate,
+    /// The reference version line, when recorded.
     pub ngspice: Option<&'a str>,
+    /// The backend producing the actual value, when recorded.
     pub backend: Option<&'a str>,
 }
 
 impl<'a> Point<'a> {
+    /// Identifies a comparison before its reference version and backend are recorded.
     pub fn new(fixture: &'a str, quantity: &'a str, at: Coordinate) -> Self {
         Point { fixture, quantity, at, ngspice: None, backend: None }
     }
@@ -64,12 +75,14 @@ pub struct ToleranceContract {
 }
 
 impl ToleranceContract {
+    /// Agreement bound for operating-point and sweep voltages.
     pub const DC_VOLTAGE: Self = Self {
         reltol: 1e-3,
         abstol: 1e-6,
         rationale: "both solvers stop Newton at reltol 1e-3 and 1 uV",
     };
 
+    /// Agreement bound for direct-current flows.
     pub const DC_CURRENT: Self = Self {
         reltol: 1e-3,
         abstol: 1e-12,
@@ -77,18 +90,21 @@ impl ToleranceContract {
                     junction is not compared relatively against about zero",
     };
 
+    /// Agreement bound for alternating-current magnitudes.
     pub const AC_MAGNITUDE: Self = Self {
         reltol: 1e-3,
         abstol: 1e-12,
         rationale: "a linear solve at a frozen operating point; the floor governs the deep stopband",
     };
 
+    /// Absolute agreement bound for alternating-current phase in radians.
     pub const AC_PHASE: Self = Self {
         reltol: 0.0,
         abstol: 1e-4,
         rationale: "radians, absolute; compared only where the magnitude clears its floor, never widened",
     };
 
+    /// Agreement bound for transient voltages.
     pub const TRAN_VOLTAGE: Self = Self {
         reltol: 1e-3,
         abstol: 1e-6,
@@ -96,6 +112,7 @@ impl ToleranceContract {
                     a decade below by the harness's step cap",
     };
 
+    /// Agreement bound for transfer-function results.
     pub const TF_RATIO: Self = Self {
         reltol: 1e-6,
         abstol: 1e-12,
@@ -104,6 +121,7 @@ impl ToleranceContract {
                     of the value; the floor is far under every gain and resistance of a twin",
     };
 
+    /// Agreement bound for poles and zeros.
     pub const PZ_ROOT: Self = Self {
         reltol: 1e-9,
         abstol: 1e-8,
@@ -115,6 +133,7 @@ impl ToleranceContract {
                     about 1e-10 for roots near 1e4 rad/s",
     };
 
+    /// Agreement bound for operating-point sensitivities.
     pub const SENSITIVITY: Self = Self {
         reltol: 1e-5,
         abstol: 1e-12,
@@ -123,6 +142,7 @@ impl ToleranceContract {
                     error of that order; the bound is a decade above it, never tuned to a result",
     };
 
+    /// Agreement bound for noise comparisons.
     pub const NOISE: Self = Self {
         reltol: 1e-3,
         abstol: 1e-20,
@@ -130,14 +150,17 @@ impl ToleranceContract {
                     own power-law rule; the floor (V or A per root hertz) is far under every density a twin prints",
     };
 
+    /// The relative factor applied to the larger compared magnitude.
     pub fn reltol(&self) -> f64 {
         self.reltol
     }
 
+    /// The absolute contribution to the agreement bound.
     pub fn abstol(&self) -> f64 {
         self.abstol
     }
 
+    /// The reason the comparison uses these bounds.
     pub fn rationale(&self) -> &'static str {
         self.rationale
     }
@@ -153,6 +176,7 @@ impl ToleranceContract {
         magnitude > Self::AC_MAGNITUDE.floor()
     }
 
+    /// Whether the reference and actual values meet this agreement bound.
     pub fn holds(&self, golden: f64, actual: f64) -> bool {
         (golden - actual).abs() <= self.abstol + self.reltol * golden.abs().max(actual.abs())
     }

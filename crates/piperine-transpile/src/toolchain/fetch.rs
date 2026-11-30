@@ -48,7 +48,7 @@ impl Fetcher {
         PathBuf::from(if drive { &path[1..] } else { path })
     }
 
-    /// Copies `reader` into a new `file` and returns the SHA-256 of what was copied, in hex.
+    /// Copies `reader` into a new `file` and returns the SHA-256 of what was copied, in lowercase hex.
     fn copy_hashing(reader: &mut dyn Read, file: &Path) -> std::io::Result<String> {
         let mut writer = BufWriter::new(File::create(file)?);
         let mut hasher = Sha256::new();

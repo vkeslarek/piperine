@@ -4,6 +4,7 @@ use super::{SyntaxChild, SyntaxPrinter, SyntaxShape};
 use crate::msl::ast::*;
 
 impl SyntaxPrinter<'_> {
+    /// Returns generic arguments in their authored angle or function-bound form.
     pub(super) fn generic_arguments(&self, g: &GenericArguments) -> String {
         match g {
             GenericArguments::Angle { arguments: args, after_double_colon: turbofish, .. } => {
@@ -26,6 +27,7 @@ impl SyntaxPrinter<'_> {
         }
     }
 
+    /// Returns a declaration's generic parameter list, or an empty string when absent.
     pub(super) fn generics(&self, g: &Option<Generics>) -> String {
         let Some(g) = g else { return String::new() };
         let items: Vec<String> = g
@@ -54,6 +56,7 @@ impl SyntaxPrinter<'_> {
         format!("<{}>", items.join(", "))
     }
 
+    /// Returns the source form of an authored type.
     pub(super) fn value_type(&self, t: &SyntaxType) -> String {
         match &t.kind {
             SyntaxTypeKind::Path(p) => self.path(p),
@@ -73,6 +76,7 @@ impl SyntaxPrinter<'_> {
 
     // ---- patterns -----------------------------------------------------------------------------
 
+    /// Returns an item with its metadata and visibility.
     pub(super) fn item(&self, i: &Item) -> String {
         format!("{}{}{}", self.meta(&i.meta), Self::visibility(i.public), self.item_kind(&i.kind, Self::last_brace(i.span)))
     }
@@ -136,6 +140,7 @@ impl SyntaxPrinter<'_> {
         }
     }
 
+    /// Returns a function signature and its body or terminating semicolon.
     pub(super) fn fn_declaration(&self, f: &FnDeclaration) -> String {
         let mut s = String::new();
         if f.is_const {
@@ -173,11 +178,13 @@ impl SyntaxPrinter<'_> {
         s
     }
 
+    /// Returns a constant declaration with its optional value.
     pub(super) fn const_item(&self, c: &ConstItem) -> String {
         let value = c.value.as_ref().map_or(String::new(), |v| format!(" = {}", self.expression(v)));
         format!("const {}: {}{value};", c.name.spelled(), self.value_type(&c.value_type))
     }
 
+    /// Returns laid-out implementation or trait items, including hook additions.
     pub(super) fn impl_items(&self, items: &[ImplItem], brace: Option<usize>) -> Vec<String> {
         let kids = items
             .iter()
@@ -194,6 +201,7 @@ impl SyntaxPrinter<'_> {
         self.lines(kids, "", brace)
     }
 
+    /// Returns a field with its metadata, direction, type and optional initial value.
     pub(super) fn field(&self, f: &SyntaxField) -> String {
         let init = f.initial_value.as_ref().map_or(String::new(), |init| format!(" = {}", self.expression(init)));
         let body = match &f.name {
@@ -225,6 +233,7 @@ impl SyntaxPrinter<'_> {
         format!("{}{}{}{disc}", self.meta(&v.meta), v.name.spelled(), self.fields(&v.fields, false, None))
     }
 
+    /// Returns an import tree without the enclosing `use` and semicolon.
     pub(super) fn use_tree(&self, u: &UseTree) -> String {
         let prefix: Vec<String> = u.path.iter().map(|i| i.spelled()).collect();
         let joined = prefix.join("::");
@@ -241,6 +250,7 @@ impl SyntaxPrinter<'_> {
         }
     }
 
+    /// Returns a nature declaration with its fields laid out by the hooks.
     pub(super) fn nature(&self, n: &NatureDeclaration, brace: Option<usize>) -> String {
         let kids = n
             .fields

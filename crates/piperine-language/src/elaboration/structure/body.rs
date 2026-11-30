@@ -352,6 +352,7 @@ impl StructureLowering<'_, '_, '_> {
         Some(Terminal::Node(self.state.digital.structure.nodes.len() as u32 - 1))
     }
 
+    /// Builds the body node and its plan with the frame's prefix, or returns `None` if lowering fails.
     fn lower_node(&mut self, decl: DeclarationId, role: NodeRole, prefix: &str, frame: usize) -> Option<(BodyNode, NodePlan)> {
         let data = self.state.design.declaration_data(decl).clone();
         let name = format!("{prefix}{}", data.name.as_ref().map_or("", |n| n.text.as_str()));

@@ -363,6 +363,7 @@ impl ModuleTyping<'_, '_> {
         true
     }
 
+    /// Whether the placement head is a path resolving directly to the module declaration.
     fn callee_is(&self, callee: BodyExpressionId, module: DeclarationId) -> bool {
         match &self.state.design.expression_node(callee).kind {
             BodyExpressionKind::Path(path) => self.state.design.path_node(*path).segments.last().map(|s| s.resolution) == Some(PomResolution::Declaration(module)),

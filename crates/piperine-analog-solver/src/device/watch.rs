@@ -28,12 +28,15 @@ pub struct WatchAccepted {
 /// One `TRACE` record.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TraceRecord {
+    /// Path of the instance whose function wrote the record.
     pub instance: String,
+    /// Name of the trace watch within the instance.
     pub watch: String,
     /// The Newton iteration of the evaluation that wrote it: the number of
     /// `end_iteration` calls since the last converged solve was recorded
     /// (`accept` or `push_stage`).
     pub iteration: u64,
+    /// Bytes written to the trace watch.
     pub bytes: Vec<u8>,
 }
 

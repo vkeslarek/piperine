@@ -18,11 +18,13 @@ pub trait StepObserver {
 /// A reader of discrete nets by id, over a `DiscreteSide`. Kept: it erases the side's type behind `StepView`,
 /// which a host names without parameters; `DiscreteSide` has an associated `Mark` and is not object safe.
 pub(super) trait NetRead {
+    /// The current bytes of a discrete net, if the side knows its identifier.
     fn net(&self, id: u32) -> Option<&[u8]>;
     /// The net's bytes as printed (`DiscreteSide::net_bytes`).
     fn net_bytes(&self, id: u32) -> Option<std::borrow::Cow<'_, [u8]>>;
 }
 
+/// Adapts a discrete side to the type-erased step net reader.
 pub(super) struct StepNets<'a, D: DiscreteSide>(pub(super) &'a D);
 
 impl<D: DiscreteSide> NetRead for StepNets<'_, D> {
@@ -56,6 +58,7 @@ impl<'a> StepView<'a> {
         }
     }
 
+    /// Borrows the analog solution and discrete nets at an accepted time.
     pub(super) fn new(time: f64, solution: &'a [f64], nets: &'a dyn NetRead) -> StepView<'a> {
         StepView { time, solution, nets }
     }
@@ -82,4 +85,3 @@ impl<'a> StepView<'a> {
         self.nets.net_bytes(id)
     }
 }
-

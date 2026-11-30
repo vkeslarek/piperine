@@ -24,8 +24,8 @@ impl<'a> Unpacker<'a> {
         Unpacker { archive }
     }
 
-    /// Unpacks the archive's component files into `directory`, refusing an entry that would land
-    /// outside it.
+    /// Unpacks the archive's component files into `directory`, refusing unsupported entries and
+    /// entries that would land outside it.
     pub fn unpack_into(&self, directory: &Path) -> Result<(), TranspileError> {
         let failure = |cause: String| TranspileError::Unpack { file: self.archive.to_path_buf(), cause };
         let file = File::open(self.archive).map_err(|e| failure(e.to_string()))?;

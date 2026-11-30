@@ -27,6 +27,7 @@ pub struct PlanNetlist<'a> {
 }
 
 impl<'a> PlanNetlist<'a> {
+    /// A netlist over the design, with solver defaults and no session parameters.
     pub fn new(ir: &'a Ir) -> PlanNetlist<'a> {
         PlanNetlist { ir, resolution: None, microsteps: None, time_point_rule: None, session_parameters: Vec::new() }
     }

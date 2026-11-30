@@ -8,9 +8,13 @@ use super::{Intrinsic, CheckedType};
 /// catalogue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CalleeMethod {
+    /// `x.exp()` on a float.
     Exp,
+    /// `x.ln()` on a float.
     Ln,
+    /// `x.sqrt()` on a float.
     Sqrt,
+    /// `x.abs()` on a float.
     Abs,
     /// `a.min(b)` on an integer or `f64`.
     Min,
@@ -20,43 +24,69 @@ pub enum CalleeMethod {
     Clamp,
     /// `x.floor()` on `f64`.
     Floor,
+    /// `x.sin()` on a float.
     Sin,
+    /// `x.cos()` on a float.
     Cos,
+    /// `x.tan()` on a float.
     Tan,
+    /// `x.asin()` on a float.
     Asin,
+    /// `x.acos()` on a float.
     Acos,
+    /// `x.atan()` on a float.
     Atan,
+    /// `y.atan2(x)` on floats.
     Atan2,
+    /// `x.sinh()` on a float.
     Sinh,
+    /// `x.cosh()` on a float.
     Cosh,
+    /// `x.tanh()` on a float.
     Tanh,
+    /// `x.powf(e)` on floats.
     Powf,
     /// `x.powi(e: i32)` on `f64`.
     Powi,
+    /// `x.log10()` on a float.
     Log10,
+    /// `x.log2()` on a float.
     Log2,
+    /// `x.ceil()` on a float.
     Ceil,
+    /// `x.round()` on a float.
     Round,
+    /// `x.trunc()` on a float.
     Trunc,
+    /// `x.fract()` on a float.
     Fract,
     /// `x.signum()` on `f64` or a signed integer.
     Signum,
     /// `x.rem_euclid(d)` on `f64` or an integer.
     RemEuclid,
+    /// `x.hypot(y)` on floats.
     Hypot,
+    /// `x.is_nan()` on a float.
     IsNan,
+    /// `x.is_finite()` on a float.
     IsFinite,
+    /// `x.is_infinite()` on a float.
     IsInfinite,
     /// `x.abs()` on a signed integer.
     IntegerAbs,
     /// `x.pow(e: u32)` on an integer.
     Pow,
+    /// `a.saturating_add(b)` on integers.
     SaturatingAdd,
+    /// `a.saturating_sub(b)` on integers.
     SaturatingSub,
+    /// `a.saturating_mul(b)` on integers.
     SaturatingMul,
     /// `a.checked_add(b)`: an `Option` of the wrapping sum.
     CheckedAdd,
+    /// `a.checked_sub(b)` on integers.
     CheckedSub,
+    /// `a.checked_mul(b)` on integers.
     CheckedMul,
     /// `o.is_some()` on an `Option`.
     IsSome,
@@ -281,12 +311,14 @@ impl Builtin {
 /// What a call or a placement of the reachable set refers to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Callee {
+    /// A function by its declaration.
     Function(DeclarationId),
     /// A core module of `std/core.msl` (§14), by its language item: an `extern "intrinsic"` module whose body the simulator
     /// provides (`ddt`, `cross`).
     CoreModule(LanguageItem),
     /// A core function of `std/core.msl` (§14), by its language item: the simulator gives its value.
     CoreFunction(LanguageItem),
+    /// A module by its declaration.
     Module(DeclarationId),
     /// A method of the project called on a value, by the function it resolves to (§3.7.8).
     Method(DeclarationId),

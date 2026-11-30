@@ -11,14 +11,18 @@ use crate::ngspice::{Ngspice, NgspiceReference};
 
 /// One operating-point comparison: the fixture and the nodes ngspice prints.
 pub struct OperatingPoint {
+    /// The twin fixture to solve.
     pub fixture: &'static str,
+    /// The node names whose voltages are read and compared.
     pub nodes: &'static [&'static str],
 }
 
 /// What a comparison did: the nodes read from the MSL solve and the nodes compared with ngspice.
 #[derive(Debug, PartialEq, Eq)]
 pub struct OperatingPointOutcome {
+    /// The number of node voltages read from the solve.
     pub solved: usize,
+    /// The number of node voltages compared with ngspice.
     pub compared: usize,
 }
 

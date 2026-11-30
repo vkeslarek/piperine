@@ -7,7 +7,9 @@ use std::ops::{Add, Div, Mul, Neg, Sub};
 /// A value and its tangent, one entry per differentiable read of the running function.
 #[derive(Debug, Clone, PartialEq)]
 pub struct InterpreterDual {
+    /// The primal value.
     pub value: f64,
+    /// Derivatives with respect to the function's differentiable reads.
     pub derivatives: Vec<f64>,
 }
 
@@ -43,15 +45,18 @@ impl InterpreterDual {
         (0..n).map(|i| a * self.tangent(i) + b * other.tangent(i)).collect()
     }
 
+    /// The exponential and its derivative, `exp(value)`.
     pub fn exp(&self) -> InterpreterDual {
         let e = self.value.exp();
         self.chain(e, e)
     }
 
+    /// The natural logarithm and its derivative, `1 / value`.
     pub fn ln(&self) -> InterpreterDual {
         self.chain(self.value.ln(), 1.0 / self.value)
     }
 
+    /// The square root and its derivative, `0.5 / sqrt(value)`.
     pub fn sqrt(&self) -> InterpreterDual {
         let s = self.value.sqrt();
         self.chain(s, 0.5 / s)

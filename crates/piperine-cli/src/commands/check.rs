@@ -13,7 +13,9 @@ use crate::render::diagnostic::DiagnosticReport;
 
 /// `piperine check`: the project, or a lone file.
 pub struct CheckCommand {
+    /// Package directory, or discover one upward from the current directory.
     pub project: Option<PathBuf>,
+    /// Single source file to check instead of the package.
     pub target: Option<PathBuf>,
 }
 

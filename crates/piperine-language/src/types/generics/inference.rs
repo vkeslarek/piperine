@@ -253,6 +253,8 @@ impl GenericsSolver<'_, '_> {
         self.argument_types(inference, params, args);
     }
 
+    /// Updates generic inference from argument types, leaving callable arguments to their own pass.
+    /// Integer literals are considered after arguments whose types do not depend on context.
     pub(super) fn argument_types(&mut self, inference: &mut Inference<'_>, params: &[CheckedType], args: &[BodyArgument]) {
         for open_literals in [false, true] {
             for (arg, declared) in args.iter().zip(params) {

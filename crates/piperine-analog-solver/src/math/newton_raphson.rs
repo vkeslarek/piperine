@@ -14,7 +14,9 @@ use crate::tolerances::{Policy, Tolerances};
 use ndarray::{Array1, ArrayView1};
 use tracing::debug;
 
+/// Supplies stamps, convergence checks and iteration hooks to the Newton solver.
 pub trait NonLinearSystem<A: AsIndex, E: NumberScalar> {
+    /// Returns linearized stamps for the given solution history.
     fn assemble(
         &mut self,
         state: &CircularArrayBuffer2<E>,
@@ -38,6 +40,7 @@ pub trait NonLinearSystem<A: AsIndex, E: NumberScalar> {
     /// each iteration without aliasing the `&mut system` borrow.
     fn netlist(&self) -> &crate::netlist::AnalogNetlist;
 
+    /// Returns whether the proposed iterate satisfies the system's convergence test.
     fn converged(&self, _state: &CircularArrayBuffer2<E>, _delta: &ArrayView1<E>) -> bool {
         true
     }
@@ -58,10 +61,13 @@ pub trait NonLinearSystem<A: AsIndex, E: NumberScalar> {
         true
     }
 
+    /// Updates sources and solution history before Newton iterations begin.
     fn update_sources(&mut self, _state: &mut CircularArrayBuffer2<E>) {}
+    /// Notifies the system before an iteration is assembled.
     fn before_iter_callback(&mut self, _state: &CircularArrayBuffer2<E>, _iteration_number: usize) {
     }
 
+    /// Notifies the system when iteration fails or produces a non-finite guess.
     fn convergence_failed_callback(
         &mut self,
         _state: &CircularArrayBuffer2<E>,
@@ -70,6 +76,7 @@ pub trait NonLinearSystem<A: AsIndex, E: NumberScalar> {
     ) {
     }
 
+    /// Notifies the system after a converged guess is committed.
     fn convergence_success_callback(
         &mut self,
         _state: &CircularArrayBuffer2<E>,
@@ -150,6 +157,7 @@ impl SolveTimer {
     }
 }
 
+/// Newton iteration state, sparse linear system and solution history.
 pub struct NewtonRaphsonSolver<A, E>
 where
     A: AsIndex,
@@ -184,6 +192,7 @@ where
     A: AsIndex,
     E: NumberScalar,
 {
+    /// Builds a solver and its symbolic matrix pattern from an initial assembly.
     pub fn new(
         system: &mut dyn NonLinearSystem<A, E>,
         size: usize,
@@ -306,10 +315,12 @@ where
         }
     }
 
+    /// Pushes a history row with the supplied initial values overlaid.
     pub fn push_initial_conditions(&mut self, ivs: Vec<InitialValue<A, E>>) {
         self.state.apply_current_voltage(ivs);
     }
 
+    /// Iterates the system until convergence and returns the solution, or a solver error.
     pub fn solve(
         &mut self,
         system: &mut dyn NonLinearSystem<A, E>,
@@ -395,10 +406,12 @@ where
         Self::exhausted(max_iter, failing, &system.limiting_report())
     }
 
+    /// Returns the latest iterate, if the history contains one.
     pub fn current_guess(&self) -> Option<ArrayView1<'_, E>> {
         self.state.latest()
     }
 
+    /// Returns the solver's solution history.
     pub fn state(&self) -> &CircularArrayBuffer2<E> {
         &self.state
     }

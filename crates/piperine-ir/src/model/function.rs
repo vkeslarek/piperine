@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::ids::ExpressionId;
 use crate::model::{Local, IrOrigin, ValueType};
 
+/// A function's signature, local slots, body and source origin in the IR arena.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FunctionData {
     pub(crate) name: String,

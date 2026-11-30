@@ -13,6 +13,7 @@ pub struct Const<'d> {
 }
 
 impl<'d> Const<'d> {
+    /// Returns the constant data guaranteed by this handle's declaration kind.
     fn data(self) -> &'d ConstData {
         match self.declaration.kind() {
             DeclarationKind::Const(c) => c,
@@ -21,6 +22,7 @@ impl<'d> Const<'d> {
         }
     }
 
+    /// The constant's declared type.
     pub fn value_type(self) -> ReflectedType<'d> {
         self.declaration.design().value_type(self.data().value_type)
     }
@@ -50,6 +52,7 @@ impl std::fmt::Debug for Const<'_> {
 }
 
 impl<'d> Declaration<'d> {
+    /// Returns a constant handle if this declaration is a constant.
     pub fn as_const(self) -> Option<Const<'d>> {
         matches!(self.kind(), DeclarationKind::Const(_)).then_some(Const { declaration: self })
     }
@@ -62,6 +65,7 @@ pub struct ReflectedFunction<'d> {
 }
 
 impl<'d> ReflectedFunction<'d> {
+    /// Returns the function data guaranteed by this handle's declaration kind.
     fn data(self) -> &'d FnData {
         match self.declaration.kind() {
             DeclarationKind::Fn(f) => f,
@@ -70,6 +74,7 @@ impl<'d> ReflectedFunction<'d> {
         }
     }
 
+    /// Whether the function was declared `const`.
     pub fn is_const(self) -> bool {
         self.data().is_const
     }
@@ -90,6 +95,7 @@ impl<'d> ReflectedFunction<'d> {
         self.data().abi.as_ref().is_some_and(Literal::is_intrinsic_abi)
     }
 
+    /// The function's generic parameters in source order.
     pub fn generics(self) -> Vec<ReflectedGenericParam<'d>> {
         self.declaration.children().into_iter().filter_map(|c| c.as_generic_param()).collect()
     }
@@ -99,6 +105,7 @@ impl<'d> ReflectedFunction<'d> {
         self.declaration.children().into_iter().filter_map(|c| c.as_fn_param()).collect()
     }
 
+    /// The explicitly declared return type, if present.
     pub fn return_type(self) -> Option<ReflectedType<'d>> {
         self.data().return_type.map(|t| self.declaration.design().value_type(t))
     }
@@ -122,6 +129,7 @@ pub struct ReflectedFnParam<'d> {
 }
 
 impl<'d> ReflectedFnParam<'d> {
+    /// Returns the parameter data guaranteed by this handle's declaration kind.
     fn data(self) -> &'d FnParamData {
         match self.declaration.kind() {
             DeclarationKind::FnParam(p) => p,
@@ -129,6 +137,7 @@ impl<'d> ReflectedFnParam<'d> {
         }
     }
 
+    /// Whether this parameter is the `self` receiver.
     pub fn is_self(self) -> bool {
         matches!(self.data(), FnParamData::SelfValue)
     }
@@ -149,6 +158,7 @@ pub struct ReflectedGenericParam<'d> {
 }
 
 impl<'d> ReflectedGenericParam<'d> {
+    /// Returns the generic parameter data guaranteed by this handle's declaration kind.
     fn data(self) -> &'d GenericParamData {
         match self.declaration.kind() {
             DeclarationKind::GenericParam(g) => g,
@@ -156,6 +166,7 @@ impl<'d> ReflectedGenericParam<'d> {
         }
     }
 
+    /// Whether this is a const parameter rather than a type parameter.
     pub fn is_const(self) -> bool {
         matches!(self.data(), GenericParamData::Const { .. })
     }
@@ -240,14 +251,17 @@ impl std::fmt::Debug for ReflectedGenericParam<'_> {
 }
 
 impl<'d> Declaration<'d> {
+    /// Returns a function handle if this declaration is a function.
     pub fn as_function(self) -> Option<ReflectedFunction<'d>> {
         matches!(self.kind(), DeclarationKind::Fn(_)).then_some(ReflectedFunction { declaration: self })
     }
 
+    /// Returns a function parameter handle if this declaration is a function parameter.
     pub fn as_fn_param(self) -> Option<ReflectedFnParam<'d>> {
         matches!(self.kind(), DeclarationKind::FnParam(_)).then_some(ReflectedFnParam { declaration: self })
     }
 
+    /// Returns a generic parameter handle if this declaration is a generic parameter.
     pub fn as_generic_param(self) -> Option<ReflectedGenericParam<'d>> {
         matches!(self.kind(), DeclarationKind::GenericParam(_)).then_some(ReflectedGenericParam { declaration: self })
     }
@@ -260,6 +274,7 @@ pub struct Struct<'d> {
 }
 
 impl<'d> Struct<'d> {
+    /// Returns the struct data guaranteed by this handle's declaration kind.
     fn data(self) -> &'d StructData {
         match self.declaration.kind() {
             DeclarationKind::Struct(s) => s,
@@ -287,10 +302,12 @@ impl<'d> Struct<'d> {
         self.data().bundle == Some(true)
     }
 
+    /// The struct's generic parameters in source order.
     pub fn generics(self) -> Vec<ReflectedGenericParam<'d>> {
         self.declaration.children().into_iter().filter_map(|c| c.as_generic_param()).collect()
     }
 
+    /// The struct's fields in source order.
     pub fn fields(self) -> Vec<ReflectedField<'d>> {
         self.declaration.children().into_iter().filter_map(|c| c.as_field()).collect()
     }
@@ -314,6 +331,7 @@ pub struct ReflectedField<'d> {
 }
 
 impl<'d> ReflectedField<'d> {
+    /// Returns the field data guaranteed by this handle's declaration kind.
     fn data(self) -> &'d FieldData {
         match self.declaration.kind() {
             DeclarationKind::Field(f) => f,
@@ -321,10 +339,12 @@ impl<'d> ReflectedField<'d> {
         }
     }
 
+    /// The field's declared direction, if present.
     pub fn direction(self) -> Option<Direction> {
         self.data().direction
     }
 
+    /// The field's declared type.
     pub fn value_type(self) -> ReflectedType<'d> {
         self.declaration.design().value_type(self.data().value_type)
     }
@@ -353,10 +373,12 @@ impl<'d> Enum<'d> {
         Impl::method_named(self.impls(), name)
     }
 
+    /// The enum's generic parameters in source order.
     pub fn generics(self) -> Vec<ReflectedGenericParam<'d>> {
         self.declaration.children().into_iter().filter_map(|c| c.as_generic_param()).collect()
     }
 
+    /// The enum's variants in source order.
     pub fn variants(self) -> Vec<ReflectedVariant<'d>> {
         self.declaration.children().into_iter().filter_map(|c| c.as_variant()).collect()
     }
@@ -369,6 +391,7 @@ pub struct ReflectedVariant<'d> {
 }
 
 impl<'d> ReflectedVariant<'d> {
+    /// Returns the variant data guaranteed by this handle's declaration kind.
     fn data(self) -> &'d DeclaredVariantData {
         match self.declaration.kind() {
             DeclarationKind::Variant(v) => v,
@@ -376,10 +399,12 @@ impl<'d> ReflectedVariant<'d> {
         }
     }
 
+    /// The variant's named, tuple or unit form, as written.
     pub fn form(self) -> DeclaredFieldsForm {
         self.data().form
     }
 
+    /// The variant's fields in source order.
     pub fn fields(self) -> Vec<ReflectedField<'d>> {
         self.declaration.children().into_iter().filter_map(|c| c.as_field()).collect()
     }
@@ -463,18 +488,22 @@ impl std::fmt::Debug for ReflectedVariant<'_> {
 }
 
 impl<'d> Declaration<'d> {
+    /// Returns a struct handle if this declaration is a struct.
     pub fn as_struct(self) -> Option<Struct<'d>> {
         matches!(self.kind(), DeclarationKind::Struct(_)).then_some(Struct { declaration: self })
     }
 
+    /// Returns a field handle if this declaration is a field.
     pub fn as_field(self) -> Option<ReflectedField<'d>> {
         matches!(self.kind(), DeclarationKind::Field(_)).then_some(ReflectedField { declaration: self })
     }
 
+    /// Returns an enum handle if this declaration is an enum.
     pub fn as_enum(self) -> Option<Enum<'d>> {
         matches!(self.kind(), DeclarationKind::Enum(_)).then_some(Enum { declaration: self })
     }
 
+    /// Returns a variant handle if this declaration is an enum variant.
     pub fn as_variant(self) -> Option<ReflectedVariant<'d>> {
         matches!(self.kind(), DeclarationKind::Variant(_)).then_some(ReflectedVariant { declaration: self })
     }
@@ -498,6 +527,7 @@ impl<'d> ReflectedTrait<'d> {
             .collect()
     }
 
+    /// Returns the trait data guaranteed by this handle's declaration kind.
     fn data(self) -> &'d TraitData {
         match self.declaration.kind() {
             DeclarationKind::Trait(t) => t,
@@ -505,10 +535,12 @@ impl<'d> ReflectedTrait<'d> {
         }
     }
 
+    /// The trait's generic parameters in source order.
     pub fn generics(self) -> Vec<ReflectedGenericParam<'d>> {
         self.declaration.children().into_iter().filter_map(|c| c.as_generic_param()).collect()
     }
 
+    /// The declared supertrait paths in source order.
     pub fn supertraits(self) -> Vec<ReflectedPath<'d>> {
         self.data().supertraits.iter().map(|p| self.declaration.design().path(*p)).collect()
     }
@@ -531,6 +563,7 @@ impl<'d> Impl<'d> {
         impls.into_iter().flat_map(|i| i.items()).filter_map(Declaration::as_function).find(|f| f.name() == Some(name))
     }
 
+    /// Returns the impl data guaranteed by this handle's declaration kind.
     fn data(self) -> &'d ImplData {
         match self.declaration.kind() {
             DeclarationKind::Impl(i) => i,
@@ -538,6 +571,7 @@ impl<'d> Impl<'d> {
         }
     }
 
+    /// The impl's generic parameters in source order.
     pub fn generics(self) -> Vec<ReflectedGenericParam<'d>> {
         self.declaration.children().into_iter().filter_map(|c| c.as_generic_param()).collect()
     }
@@ -547,6 +581,7 @@ impl<'d> Impl<'d> {
         self.data().trait_.map(|p| self.declaration.design().path(p))
     }
 
+    /// The type for which this impl is written.
     pub fn self_value_type(self) -> ReflectedType<'d> {
         self.declaration.design().value_type(self.data().self_value_type)
     }
@@ -594,10 +629,12 @@ impl std::fmt::Debug for Impl<'_> {
 }
 
 impl<'d> Declaration<'d> {
+    /// Returns a trait handle if this declaration is a trait.
     pub fn as_trait(self) -> Option<ReflectedTrait<'d>> {
         matches!(self.kind(), DeclarationKind::Trait(_)).then_some(ReflectedTrait { declaration: self })
     }
 
+    /// Returns an impl handle if this declaration is an impl block.
     pub fn as_impl(self) -> Option<Impl<'d>> {
         matches!(self.kind(), DeclarationKind::Impl(_)).then_some(Impl { declaration: self })
     }
@@ -612,12 +649,16 @@ pub struct Use<'d> {
 /// One flattened leaf of a `use` tree.
 #[derive(Clone, Copy, Debug)]
 pub struct ImportRef<'d> {
+    /// The imported path.
     pub path: ReflectedPath<'d>,
+    /// The authored alias, if any.
     pub alias: Option<&'d str>,
+    /// Whether the leaf imports all names with `*`.
     pub glob: bool,
 }
 
 impl<'d> Use<'d> {
+    /// Returns the use data guaranteed by this handle's declaration kind.
     fn data(self) -> &'d UseData {
         match self.declaration.kind() {
             DeclarationKind::Use(u) => u,
@@ -663,6 +704,7 @@ impl std::fmt::Debug for Use<'_> {
 }
 
 impl<'d> Declaration<'d> {
+    /// Returns a use handle if this declaration is a use item.
     pub fn as_use(self) -> Option<Use<'d>> {
         matches!(self.kind(), DeclarationKind::Use(_)).then_some(Use { declaration: self })
     }
@@ -675,6 +717,7 @@ pub struct Namespace<'d> {
 }
 
 impl<'d> Namespace<'d> {
+    /// Returns the namespace data guaranteed by this handle's declaration kind.
     fn data(self) -> &'d NamespaceData {
         match self.declaration.kind() {
             DeclarationKind::Namespace(n) => n,
@@ -682,6 +725,7 @@ impl<'d> Namespace<'d> {
         }
     }
 
+    /// How this namespace was declared or loaded.
     pub fn origin(self) -> &'d NamespaceOrigin {
         &self.data().origin
     }
@@ -727,6 +771,7 @@ impl std::fmt::Debug for Namespace<'_> {
 }
 
 impl<'d> Declaration<'d> {
+    /// Returns a namespace handle if this declaration is a namespace.
     pub fn as_namespace(self) -> Option<Namespace<'d>> {
         matches!(self.kind(), DeclarationKind::Namespace(_)).then_some(Namespace { declaration: self })
     }

@@ -36,11 +36,13 @@ impl fmt::Display for CallError {
 impl std::error::Error for CallError {}
 
 impl CallError {
+    /// Converts a device status and note into a caller error, truncating text to the note's capacity.
     fn from_note(s: u32, note: &Note) -> CallError {
         let len = (note.len as usize).min(NOTE_TEXT);
         CallError { status: s, code: note.code, message: String::from_utf8_lossy(&note.text[..len]).into_owned() }
     }
 
+    /// Reports an invalid call frame as a fault with the given message.
     fn frame(message: String) -> CallError {
         CallError { status: status::FAULT, code: 0, message }
     }
@@ -49,11 +51,15 @@ impl CallError {
 /// One commit a reaction made, as the solver receives it (abi.md §6).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CallerCommit<'a> {
+    /// Index of the reaction's declared statement.
     pub statement: u32,
     /// The element of an array pin the commit names (`Host.commit_element`); `None` for one carrier.
     pub element: Option<u64>,
+    /// Byte offset within the statement's declared range.
     pub offset: u32,
+    /// Bytes committed to the target.
     pub bytes: &'a [u8],
+    /// Delay in seconds before the commit is due.
     pub after: f64,
 }
 

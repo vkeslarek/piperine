@@ -63,15 +63,20 @@ impl RemovedNames {
 /// optional help line naming the correct form.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Diagnostic {
+    /// Specification error code.
     pub code: Cow<'static, str>,
+    /// One-line error message.
     pub message: String,
     /// The offending span and the text of its label.
     pub primary: (Span, String),
+    /// Additional source spans and their labels.
     pub secondary: Vec<(Span, String)>,
+    /// Optional guidance on the correct form.
     pub help: Option<String>,
 }
 
 impl Diagnostic {
+    /// Creates an error with a primary source label and no secondary labels or help.
     pub fn new(code: &'static str, message: impl Into<String>, span: Span, label: impl Into<String>) -> Self {
         Diagnostic {
             code: Cow::Borrowed(code),
@@ -82,16 +87,19 @@ impl Diagnostic {
         }
     }
 
+    /// Replaces the help text and returns the diagnostic.
     pub fn with_help(mut self, help: impl Into<String>) -> Self {
         self.help = Some(help.into());
         self
     }
 
+    /// Adds a secondary source label and returns the diagnostic.
     pub fn with_label(mut self, span: Span, label: impl Into<String>) -> Self {
         self.secondary.push((span, label.into()));
         self
     }
 
+    /// Returns the source range of the primary label.
     pub fn span(&self) -> Span {
         self.primary.0
     }

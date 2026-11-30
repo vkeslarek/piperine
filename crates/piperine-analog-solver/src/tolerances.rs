@@ -25,15 +25,21 @@ use ndarray::ArrayView1;
 /// map copy.
 #[derive(Debug, Clone)]
 pub struct Tolerances {
+    /// Minimum conductance supplied to devices and used as a homotopy floor.
     pub gmin: f64,
+    /// Relative tolerance for convergence updates and residuals.
     pub reltol: f64,
+    /// Default absolute tolerance for node potential convergence.
     pub vntol: f64,
+    /// Default absolute tolerance for branch flow convergence.
     pub abstol: f64,
+    /// Stored minimum-resistance setting; currently not read by the solver.
     pub min_resistance: f64,
     /// Truncation error tolerance for adaptive timestep (default: 7.0)
     pub trtol: f64,
     /// Charge tolerance in Coulombs for truncation error (default: 1e-14)
     pub chgtol: f64,
+    /// Run temperature in kelvin, meaningful as an override when explicitly given.
     pub temperature: f64,
     /// Whether the run set its temperature (`temp`): `temperature()` is `Some(temperature)` when it did, `None` otherwise.
     pub temperature_given: bool,
@@ -215,7 +221,9 @@ impl Tolerances {
 /// immutable `Context` (MD-04). Hosts configure it per analysis.
 #[derive(Debug, Clone)]
 pub struct Policy {
+    /// Maximum Newton iterations per solve.
     pub max_iter: usize,
+    /// Stored direct-current damping tolerance; currently not read by the solver.
     pub dc_damp_tolerance: f64,
     /// Diagnostic trace toggles (SS-08). `Default` seeds them from the
     /// `PIPERINE_TRACE_{GMIN,SRC,TRAN}` env vars — the single env read left;
@@ -232,4 +240,3 @@ impl Default for Policy {
         }
     }
 }
-

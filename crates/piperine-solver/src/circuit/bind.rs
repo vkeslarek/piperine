@@ -40,7 +40,14 @@ pub enum BindPort {
     Open,
     /// A discrete pin on `length` consecutive elements of the array net `net` from `first`: a scalar pin takes one
     /// element (`length` 1), an array pin of `length` elements takes that run (composite-values CV-23).
-    Window { net: NetName, first: u64, length: u64 },
+    Window {
+        /// Name of the design-wide array net.
+        net: NetName,
+        /// Index of the first selected element.
+        first: u64,
+        /// Number of consecutive elements selected.
+        length: u64,
+    },
 }
 
 /// An array net the builder declared: `count` elements, each starting at `init` (one element's bytes, every
@@ -144,9 +151,21 @@ pub enum BindSite {
     /// A discrete or event pin on this net.
     Net(DigitalNetId),
     /// A scalar discrete pin on one element of an array net.
-    ArrayElement { net: DigitalNetId, element: u64 },
+    ArrayElement {
+        /// Identifier of the array net.
+        net: DigitalNetId,
+        /// Index of the bound element.
+        element: u64,
+    },
     /// An array pin on a run of elements of an array net.
-    ArrayWindow { net: DigitalNetId, first: u64, length: u64 },
+    ArrayWindow {
+        /// Identifier of the array net.
+        net: DigitalNetId,
+        /// Index of the first bound element.
+        first: u64,
+        /// Number of consecutive bound elements.
+        length: u64,
+    },
     /// Nothing (an unbound `OPTIONAL` pin).
     Absent,
 }
@@ -287,15 +306,20 @@ impl NameMap {
 /// operating point.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hold {
+    /// Analog unknown whose initial value is held.
     pub reference: AnalogReference,
+    /// Initial value supplied for the pin.
     pub value: f64,
 }
 
 /// A circuit bound from device instances.
 #[derive(Debug)]
 pub struct BindBound {
+    /// Analog device assembly for the bound circuit.
     pub analog: Assembly,
+    /// Digital event engine for the bound circuit.
     pub digital: EngineDigital,
+    /// Mapping from circuit names and pins to their bound locations.
     pub names: NameMap,
     /// The continuous pins with `init`.
     pub holds: Vec<Hold>,

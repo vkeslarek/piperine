@@ -30,6 +30,8 @@
 //! assert_eq!(top.signal("s").unwrap().writers().len(), 1);
 //! ```
 
+#![deny(missing_docs)]
+
 pub mod elaboration;
 pub mod msl;
 pub mod pom;

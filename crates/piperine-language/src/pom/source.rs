@@ -21,6 +21,7 @@ pub struct MemorySources {
 }
 
 impl MemorySources {
+    /// Create an empty in-memory source provider.
     pub fn new() -> Self {
         MemorySources::default()
     }

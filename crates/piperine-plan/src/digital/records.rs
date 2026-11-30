@@ -13,7 +13,9 @@ use crate::digital::{CarrierLayout, PlanDigital};
 /// next offset its alignment allows; the size rounded up to the largest alignment.
 #[derive(Clone, Debug)]
 pub struct RecordLayout {
+    /// Size of the record in bytes, including trailing alignment padding.
     pub size: u32,
+    /// Required alignment of the record in bytes.
     pub align: u32,
     /// Per value field of the stream: its offset and the layout it is laid out as.
     pub fields: Vec<(u32, PinLayout)>,

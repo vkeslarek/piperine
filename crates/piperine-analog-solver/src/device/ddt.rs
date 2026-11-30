@@ -31,6 +31,7 @@ pub enum JumpPosition {
 /// One TR-BDF2 stage.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DdtStage {
+    /// The integration phase within the TR-BDF2 step.
     pub phase: TrBdf2Phase,
     /// The full step `h` of the TR-BDF2 step this stage belongs to.
     pub time_step: f64,

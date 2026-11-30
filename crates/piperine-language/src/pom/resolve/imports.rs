@@ -22,18 +22,21 @@ pub(super) struct ImportEntry {
     pub public: bool,
 }
 
+/// Named and glob imports belonging to one namespace.
 #[derive(Debug, Default)]
 pub(super) struct NamespaceImports {
     pub named: Vec<ImportEntry>,
     pub globs: Vec<ImportEntry>,
 }
 
+/// Namespace-level imports indexed by their enclosing declaration.
 #[derive(Debug, Default)]
 pub(super) struct Imports {
     pub by_namespace: BTreeMap<DeclarationId, NamespaceImports>,
 }
 
 impl Imports {
+    /// Collect namespace-level use leaves, preserving their written order within each category.
     pub fn build(design: &Design) -> Imports {
         let mut imports = Imports::default();
         for i in 0..design.declaration_count() {

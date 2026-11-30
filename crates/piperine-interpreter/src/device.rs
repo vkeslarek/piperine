@@ -39,6 +39,7 @@ impl Interpreted {
         &self.plan
     }
 
+    /// The IR body interpreted by this instance.
     fn body(&self) -> Body<'_> {
         self.ir.body(self.body)
     }

@@ -251,6 +251,7 @@ impl ItemGrammar {
             .boxed()
     }
 
+    /// Returns a parser for the functions and constants in an implementation or trait body, reporting and dropping associated types.
     fn impl_items<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, Vec<ImplItem>> {
         let item = ItemGrammar::meta(h)
             .then(TokenInput::visibility().or_not())

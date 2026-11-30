@@ -66,6 +66,7 @@ impl Design {
         self.authored().filter(Design::is_free).filter_map(Declaration::as_function).collect()
     }
 
+    /// Whether the declaration is directly contained in a namespace.
     fn is_free(d: &Declaration<'_>) -> bool {
         d.declared_in().is_some_and(|p| p.as_namespace().is_some())
     }

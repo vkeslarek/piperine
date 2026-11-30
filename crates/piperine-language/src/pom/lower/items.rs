@@ -42,6 +42,7 @@ impl Lowerer<'_> {
         DeclarationKind::Fn(FnData { is_const: f.is_const, abi: f.abi.clone(), return_type: ret, where_, body })
     }
 
+    /// Adds a function parameter declaration under the current owner.
     fn fn_param(&mut self, p: &ast::SyntaxFnParam) {
         match p {
             ast::SyntaxFnParam::SelfValue(loc) => {

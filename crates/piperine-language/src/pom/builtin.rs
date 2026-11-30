@@ -10,8 +10,11 @@ use serde::{Deserialize, Serialize};
 /// What a built-in is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BuiltinKind {
+    /// A primitive type or type family.
     Type,
+    /// A built-in trait bound.
     Trait,
+    /// A built-in carrier method.
     Method,
     /// A reference node of the language: `gnd`.
     Node,
@@ -58,6 +61,7 @@ pub enum BuiltinRole {
 pub struct BuiltinInfo {
     /// The spelling; `uN`, `iN` and `fN` stand for every width of the family.
     pub name: &'static str,
+    /// The category of built-in name.
     pub kind: BuiltinKind,
     /// What the row is, which the readers of the table match instead of the spelling.
     pub role: BuiltinRole,
@@ -65,6 +69,7 @@ pub struct BuiltinInfo {
     pub section: &'static str,
 }
 
+/// Builds a table entry linking a builtin spelling and role to its specification section.
 const fn row(name: &'static str, kind: BuiltinKind, role: BuiltinRole, section: &'static str) -> BuiltinInfo {
     BuiltinInfo { name, kind, role, section }
 }
@@ -117,6 +122,7 @@ impl BuiltinRole {
     }
 }
 
+/// Builtin names, roles and specification references used during resolution.
 pub const BUILTINS: &[BuiltinInfo] = &[
     row("uN", BuiltinKind::Type, BuiltinRole::SizedUnsigned, "§1"),
     row("iN", BuiltinKind::Type, BuiltinRole::SizedSigned, "§1"),
@@ -150,6 +156,7 @@ pub const BUILTINS: &[BuiltinInfo] = &[
 pub struct BuiltinId(pub u16);
 
 impl BuiltinId {
+    /// Packs a table row and optional sized-type width into an identifier.
     fn new(row: usize, width: u8) -> BuiltinId {
         BuiltinId(row as u16 | (u16::from(width) << 8))
     }
@@ -214,7 +221,7 @@ pub fn builtin(name: &str) -> Option<BuiltinId> {
     Some(BuiltinId::new(row, 0))
 }
 
-/// The method row named `name` (`prev`, `others`, `level`, `inflow`, `changed`).
+/// The method row named `name` (`prev`, `others`, `inflow`, `changed`).
 pub fn builtin_method(name: &str) -> Option<BuiltinId> {
     let row = BUILTINS.iter().position(|b| b.name == name && b.kind == BuiltinKind::Method)?;
     Some(BuiltinId::new(row, 0))

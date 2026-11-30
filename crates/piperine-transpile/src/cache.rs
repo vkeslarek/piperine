@@ -35,6 +35,7 @@ impl Key {
         Key(digest[..16].iter().map(|b| format!("{b:02x}")).collect())
     }
 
+    /// The hexadecimal cache key.
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -58,10 +59,12 @@ impl CacheManifest {
         Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
     }
 
+    /// Serializes the manifest in the cache's line-oriented format.
     fn render(&self) -> String {
         format!("library-sha256: {}\nflags: {}\nrustc:\n{}", self.library_sha256, self.flags, self.rustc)
     }
 
+    /// Parses a manifest, returning `None` if its required headers are missing.
     fn parse(text: &str) -> Option<CacheManifest> {
         let mut lines = text.splitn(4, '\n');
         let library_sha256 = lines.next()?.strip_prefix("library-sha256: ")?.to_string();
@@ -86,6 +89,7 @@ impl CacheEntry {
         CacheEntry { directory: dir.to_path_buf() }
     }
 
+    /// The directory containing this entry's files.
     pub fn directory(&self) -> &Path {
         &self.directory
     }
@@ -105,6 +109,7 @@ impl CacheEntry {
         self.directory.join(format!("{}design{}", std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX))
     }
 
+    /// The path of the entry's manifest.
     pub fn manifest_path(&self) -> PathBuf {
         self.directory.join("manifest")
     }
@@ -147,6 +152,7 @@ impl Cache {
         Ok(Cache { rust })
     }
 
+    /// Creates the directory and its parents, private to the user on Unix.
     fn create_private(dir: &Path) -> std::io::Result<()> {
         let mut builder = std::fs::DirBuilder::new();
         builder.recursive(true);
@@ -234,6 +240,7 @@ impl Cache {
         Cache::create_private(&self.rust).map_err(fail)
     }
 
+    /// Chooses a staging path unique to this process and build.
     fn stage(&self, name: &str) -> PathBuf {
         let n = STAGING.fetch_add(1, Ordering::SeqCst);
         self.rust.join(format!(".staging-{name}-{}-{n}", std::process::id()))

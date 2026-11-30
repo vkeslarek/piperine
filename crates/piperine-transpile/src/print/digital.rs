@@ -27,6 +27,7 @@ pub struct DigitalPrinter<'a> {
 }
 
 impl<'a> DigitalPrinter<'a> {
+    /// A printer for the discrete functions of the body and its plan.
     pub fn new(body: Body<'a>, plan: &'a BodyPlan) -> DigitalPrinter<'a> {
         DigitalPrinter { ir: body.ir(), body, plan, names: AnalogPrinter::new(body, plan) }
     }
@@ -183,6 +184,7 @@ impl<'a> DigitalPrinter<'a> {
         self.body.carriers().get(c as usize).map_or_else(|| format!("carrier{c}"), |x| x.name.clone())
     }
 
+    /// Names an unsupported form with the current body's path and origin.
     fn unsupported(&self, form: &str) -> TranspileError {
         TranspileError::Unsupported { form: form.to_string(), path: format!("body {}", self.body.name()), origin: self.body.origin().clone() }
     }

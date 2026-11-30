@@ -22,7 +22,10 @@ pub enum ImplTarget {
     /// A built-in scalar or `str` (`impl Describe for f64`).
     Primitive(CheckedType),
     /// `UInt<N>` (`signed` false) or `Int<N>` (`signed` true) of any width: `impl<const N: usize> BitAnd<Logic<N>, Logic<N>> for UInt<N>`.
-    Integer { signed: bool },
+    Integer {
+        /// Whether the targeted integer family is signed.
+        signed: bool,
+    },
     /// `Float<N>` of any of the four widths: `impl<const N: usize> Float<N>`.
     Float,
     /// An array of any element type and length: `impl<T, const N: usize> [T; N]`.

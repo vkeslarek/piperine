@@ -11,15 +11,18 @@ use crate::msl::lexer::{Lexer, Token};
 /// One crate of a graph: its name, its root file and its named dependencies.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CrateNode {
+    /// The crate's name.
     pub name: String,
     /// The crate root file.
     pub root: PathBuf,
+    /// Named dependencies of this crate.
     pub dependencies: Vec<DependencyData>,
 }
 
 /// A crate as the design stores it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CrateData {
+    /// The crate's name.
     pub name: String,
     /// The file the crate is read from.
     pub root_file: FileId,
@@ -32,7 +35,9 @@ pub struct CrateData {
 /// An edge of the graph: the name a crate gives a dependency, and the crate it names.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DependencyData {
+    /// The name used by the depending crate.
     pub name: String,
+    /// The referenced crate.
     pub crate_id: CrateId,
 }
 
@@ -40,13 +45,27 @@ pub struct DependencyData {
 #[derive(Debug, Clone, PartialEq)]
 pub enum GraphError {
     /// Not an identifier, a keyword, or `std`.
-    InvalidName { name: String },
+    InvalidName {
+        /// The rejected name.
+        name: String,
+    },
     /// The crate already has a dependency of this name.
-    DuplicateDependency { crate_name: String, name: String },
+    DuplicateDependency {
+        /// The crate declaring the dependency.
+        crate_name: String,
+        /// The duplicated dependency name.
+        name: String,
+    },
     /// The id does not belong to the graph.
-    UnknownCrate { id: CrateId },
+    UnknownCrate {
+        /// The unknown crate identifier.
+        id: CrateId,
+    },
     /// The edge would close a cycle; `names` is the cycle, first crate repeated last.
-    Cycle { names: Vec<String> },
+    Cycle {
+        /// Crate names along the cycle, with the first repeated at the end.
+        names: Vec<String>,
+    },
 }
 
 /// The crates of a build, in insertion order; the first is the root crate.
@@ -56,6 +75,7 @@ pub struct CrateGraph {
 }
 
 impl CrateGraph {
+    /// Creates an empty graph before the root crate is added.
     pub fn new() -> CrateGraph {
         CrateGraph::default()
     }
@@ -87,6 +107,7 @@ impl CrateGraph {
         Ok(())
     }
 
+    /// Returns the graph's crates in insertion order, starting with the root.
     pub fn crates(&self) -> &[CrateNode] {
         &self.crates
     }

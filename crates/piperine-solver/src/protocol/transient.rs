@@ -144,6 +144,7 @@ struct TransientCheckpoint<D, A> {
 }
 
 impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
+    /// Starts a protocol at time zero with the given sides and resolution.
     pub fn new(discrete: D, analog: A, options: ProtocolOptions) -> Protocol<D, A> {
         Protocol {
             discrete,
@@ -183,14 +184,17 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
         self
     }
 
+    /// The discrete side at its current instant.
     pub fn discrete(&self) -> &D {
         &self.discrete
     }
 
+    /// The analog side at its current state.
     pub fn analog(&self) -> &A {
         &self.analog
     }
 
+    /// Mutable access to the analog side at its current state.
     pub fn analog_mut(&mut self) -> &mut A {
         &mut self.analog
     }
@@ -215,6 +219,7 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
         self.delivery.buffered()
     }
 
+    /// Rounds a time in seconds to the nearest protocol tick.
     pub(super) fn tick(&self, t: f64) -> Tick {
         (t / self.options.seconds_per_tick).round() as Tick
     }
@@ -229,6 +234,7 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
         (ticks + (1e-9 + ticks.abs() * 1e-13).min(0.5)).floor() as Tick
     }
 
+    /// Converts a protocol tick to seconds from the start of the run.
     pub(super) fn time(&self, tick: Tick) -> f64 {
         tick as f64 * self.options.seconds_per_tick
     }
@@ -284,10 +290,12 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
         if time > self.now { time } else { self.now.next_up() }
     }
 
+    /// Captures both sides and the buffered observations for a possible retake.
     fn checkpoint(&mut self) -> TransientCheckpoint<D::Mark, A::Mark> {
         TransientCheckpoint { discrete: self.discrete.mark(), analog: self.analog.mark(), sink: self.delivery.mark() }
     }
 
+    /// Restores both sides and buffered observations to a checkpoint.
     fn restore(&mut self, c: &TransientCheckpoint<D::Mark, A::Mark>) {
         self.discrete.restore(&c.discrete);
         self.analog.restore(&c.analog);
@@ -351,6 +359,7 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
         ended
     }
 
+    /// Advances accepted steps until the stop or a finishing instant.
     fn transient_loop(&mut self, stop: f64) -> Result<Ended> {
         let stop_tick = self.stop_tick(stop)?;
         let mut forced: Option<Tick> = None;

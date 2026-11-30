@@ -32,11 +32,21 @@ use crate::real::IrReal;
 pub enum Variable {
     /// The potential probe `v(plus, minus)`: the probe of the same ends is 1, the reversed
     /// probe is −1, any other probe 0.
-    Potential { plus: Terminal, minus: Terminal },
+    /// `plus` and `minus` are the positive and negative terminals, respectively.
+    Potential {
+        /// Positive terminal of the probe.
+        plus: Terminal,
+        /// Negative terminal of the probe.
+        minus: Terminal,
+    },
     /// The flow of branch `branch` of the body (`i(..)`); the flow of another branch is 0.
-    Flow { branch: u32 },
+    /// `branch` is the branch's index in the body.
+    Flow {
+        /// Index of the branch in the body.
+        branch: u32,
+    },
     /// The function argument held in local `argument` (the first locals of a function are its
-    /// arguments).
+    /// arguments); the value is the argument's local index.
     Argument(u32),
 }
 
@@ -50,6 +60,7 @@ pub struct NotDifferentiable {
 }
 
 impl fmt::Display for NotDifferentiable {
+    /// Writes the unsupported form and its source location.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{} cannot be differentiated (at {}:{}:{})", self.form, self.origin.file, self.origin.line, self.origin.column)
     }
@@ -75,10 +86,8 @@ pub struct Differentiation<'b> {
 }
 
 impl<'b> Differentiation<'b> {
-    /// A differentiation of the expressions of `body` against `variable`. The body names the
-    /// scope the expressions were lowered in: its probes and flows are the only ones the
-    /// derivative reads; its locals are not readable (a derivative of a body is lowered
-    /// standalone, §14 rule 9).
+    /// A differentiation against `variable` using the supplied builder. The body id is currently
+    /// unused; body locals are not readable in a standalone derivative (§14 rule 9).
     pub fn new(builder: &'b mut IrBuilder, _body: BodyId, variable: Variable) -> Self {
         Differentiation { builder, variable, frame: None }
     }
@@ -144,7 +153,7 @@ impl<'b> Differentiation<'b> {
     }
 
     /// The derivative of a read of local `local`: 1 for the argument, the derivative local of a
-    /// `let`, else 0. A body has no readable locals.
+    /// `let`, else 0 inside a function. A local outside a function produces an error.
     fn local(&mut self, local: u32, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
         let Some(frame) = &self.frame else {
             return Err(NotDifferentiable { form: "a local outside a function", origin: origin.clone() });
@@ -158,6 +167,7 @@ impl<'b> Differentiation<'b> {
         }
     }
 
+    /// Builds the derivative of a binary expression, or reports an unsupported remainder.
     fn binary(&mut self, op: BinaryOp, lhs: ExpressionId, rhs: ExpressionId, whole: ExpressionId, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
         match op {
             BinaryOp::Add | BinaryOp::Sub => {
@@ -187,6 +197,7 @@ impl<'b> Differentiation<'b> {
         }
     }
 
+    /// Applies the chain rule to a math function, returning its derivative expression.
     fn math(&mut self, f: MathFn, x: ExpressionId, whole: ExpressionId, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
         let digital_expression_builder = self.of(x)?;
         if self.is_zero(digital_expression_builder) {
@@ -213,6 +224,7 @@ impl<'b> Differentiation<'b> {
         })
     }
 
+    /// Builds a value method's derivative from its receiver and arguments, or reports an unsupported form.
     fn method(&mut self, method: ValueMethod, receiver: ExpressionId, args: &[ExpressionId], whole: ExpressionId, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
         let derivatives: Vec<ExpressionId> = std::iter::once(receiver).chain(args.iter().copied()).map(|e| self.of(e)).collect::<Result<_, _>>()?;
         if derivatives.iter().all(|d| self.is_zero(*d)) && !matches!(method, ValueMethod::Powf | ValueMethod::Powi) {
@@ -464,18 +476,22 @@ impl<'b> Differentiation<'b> {
 
     // ---- building, with zero folded ----------------------------------------------------
 
+    /// Adds an expression to the shared builder and returns its id.
     fn add_expression(&mut self, kind: Expression, value_type: ValueType, origin: &IrOrigin) -> ExpressionId {
         self.builder.expression(kind, value_type, origin.clone())
     }
 
+    /// Adds a real literal for a derivative and returns its id.
     fn constant(&mut self, value: f64, origin: &IrOrigin) -> ExpressionId {
         self.add_expression(Expression::Real(IrReal::new(value)), ValueType::F64, origin)
     }
 
+    /// Adds a real zero derivative and returns its id.
     fn zero(&mut self, origin: &IrOrigin) -> ExpressionId {
         self.constant(0.0, origin)
     }
 
+    /// Adds a real unit derivative and returns its id.
     fn one(&mut self, origin: &IrOrigin) -> ExpressionId {
         self.constant(1.0, origin)
     }
@@ -490,6 +506,7 @@ impl<'b> Differentiation<'b> {
         matches!(self.builder.expression_kind(id), Some(Expression::Real(r)) if r.get() == 1.0)
     }
 
+    /// Returns a sum expression, omitting literal zero operands.
     fn sum(&mut self, a: ExpressionId, b: ExpressionId, origin: &IrOrigin) -> ExpressionId {
         if self.is_zero(a) {
             return b;
@@ -500,6 +517,7 @@ impl<'b> Differentiation<'b> {
         self.add_expression(Expression::Binary { operator: BinaryOp::Add, left: a, right: b }, ValueType::F64, origin)
     }
 
+    /// Returns a difference expression, simplifying literal zero operands.
     fn difference(&mut self, a: ExpressionId, b: ExpressionId, origin: &IrOrigin) -> ExpressionId {
         if self.is_zero(b) {
             return a;
@@ -510,6 +528,7 @@ impl<'b> Differentiation<'b> {
         self.add_expression(Expression::Binary { operator: BinaryOp::Sub, left: a, right: b }, ValueType::F64, origin)
     }
 
+    /// Returns a product expression, folding literal zero and unit operands.
     fn product(&mut self, a: ExpressionId, b: ExpressionId, origin: &IrOrigin) -> ExpressionId {
         if self.is_zero(a) || self.is_zero(b) {
             return self.zero(origin);
@@ -523,6 +542,7 @@ impl<'b> Differentiation<'b> {
         self.add_expression(Expression::Binary { operator: BinaryOp::Mul, left: a, right: b }, ValueType::F64, origin)
     }
 
+    /// Returns a quotient expression, folding a literal zero numerator.
     fn quotient(&mut self, numerator: ExpressionId, denominator: ExpressionId, origin: &IrOrigin) -> ExpressionId {
         if self.is_zero(numerator) {
             return numerator;
@@ -530,6 +550,7 @@ impl<'b> Differentiation<'b> {
         self.add_expression(Expression::Binary { operator: BinaryOp::Div, left: numerator, right: denominator }, ValueType::F64, origin)
     }
 
+    /// Returns a negated expression, folding real literals.
     fn negate(&mut self, a: ExpressionId, origin: &IrOrigin) -> ExpressionId {
         if self.is_zero(a) {
             return a;
@@ -541,10 +562,12 @@ impl<'b> Differentiation<'b> {
         self.add_expression(Expression::Unary { operator: UnaryOp::Neg, expression: a }, ValueType::F64, origin)
     }
 
+    /// Adds a one-argument math expression for a derivative and returns its id.
     fn math_of(&mut self, f: MathFn, x: ExpressionId, origin: &IrOrigin) -> ExpressionId {
         self.add_expression(Expression::Math { function: f, arguments: vec![x] }, ValueType::F64, origin)
     }
 
+    /// Adds a value method expression for a derivative and returns its id.
     fn method_of(&mut self, method: ValueMethod, receiver: ExpressionId, args: &[ExpressionId], origin: &IrOrigin) -> ExpressionId {
         self.add_expression(Expression::Method { method, receiver, arguments: args.to_vec() }, ValueType::F64, origin)
     }

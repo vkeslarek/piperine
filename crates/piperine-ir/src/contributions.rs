@@ -19,7 +19,9 @@ use crate::model::{Addend, Expression, Ir, QuantityRole, Statement};
 /// contribution sits in the arm taken when it holds (`then`) or when it does not (`else`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Condition {
+    /// The enclosing `if` condition.
     pub expression: ExpressionId,
+    /// Whether the contribution is in the arm taken when the condition holds.
     pub holds: bool,
 }
 
@@ -27,16 +29,23 @@ pub struct Condition {
 /// first. An empty list is an unconditional contribution.
 #[derive(Debug, Clone, PartialEq)]
 pub struct IrContribution<'a> {
+    /// The contribution statement in the IR arena.
     pub statement: StatementId,
+    /// The index of the contributed branch in the body.
     pub branch: u32,
+    /// The branch quantity receiving the addends.
     pub quantity: QuantityRole,
+    /// The values contributed to the branch quantity.
     pub addends: &'a [Addend],
+    /// The enclosing arm conditions, outermost first.
     pub conditions: Vec<Condition>,
 }
 
 /// One step of the walk.
 enum ContributionStep {
+    /// Walk a statement and its operands.
     Statement(StatementId),
+    /// Walk an expression and its contents.
     Expression(ExpressionId),
     /// A contribution whose operands are walked: it is listed now.
     List(StatementId),

@@ -50,6 +50,7 @@ impl<T> Journal<T> {
         self.depth > 0
     }
 
+    /// Records an undo entry while a mark is open.
     pub(crate) fn push(&mut self, entry: T) {
         if self.depth > 0 {
             self.entries.push(entry);
@@ -61,6 +62,7 @@ impl<T> Journal<T> {
         if self.entries.len() > len { self.entries.pop() } else { None }
     }
 
+    /// The number of recorded undo entries.
     pub(crate) fn len(&self) -> usize {
         self.entries.len()
     }

@@ -9,6 +9,7 @@ use faer::sparse::linalg::solvers::SymbolicLu;
 use faer::Col;
 use ndarray::Array1;
 
+/// Reusable symbolic sparse LU analysis of a matrix pattern.
 #[derive(Clone)]
 pub struct FaerSymbolicMatrix {
     size: usize,
@@ -55,9 +56,13 @@ impl FaerSymbolicMatrix {
     }
 }
 
+/// Stamped sparse matrix and right-hand side for a numeric LU solve.
 pub struct FaerSparseLinearSystem<E: NumberScalar> {
+    /// Matrix contributions, including entries at repeated coordinates.
     pub triplets: Vec<Triplet<usize, usize, E>>,
+    /// Accumulated right-hand-side contributions by row.
     pub right_hand_side_vector: Vec<E>,
+    /// Number of unknowns and equations.
     pub size: usize,
 }
 

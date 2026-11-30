@@ -6,24 +6,40 @@ use thiserror::Error;
 /// by domain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SolverDomain {
+    /// Direct-current analysis.
     Dc,
+    /// Alternating-current analysis.
     Ac,
+    /// Transient analysis.
     Transient,
+    /// Noise analysis.
     Noise,
+    /// Transfer-function analysis.
     Tf,
+    /// Digital event processing.
     Digital,
+    /// Analog and digital bridge processing.
     Bridge,
+    /// Newton iteration.
     Newton,
+    /// Linear-system operations.
     Linear,
+    /// Sparse matrix operations.
     SpaceMatrix,
+    /// Device evaluation and assembly.
     Device,
+    /// Sensitivity analysis.
     Sensitivity,
+    /// Periodic steady-state analysis.
     Pss,
+    /// Pole-zero analysis.
     Pz,
+    /// Scattering-parameter analysis.
     Sp,
 }
 
 impl SolverDomain {
+    /// Returns the domain label used in diagnostics.
     pub const fn as_str(self) -> &'static str {
         match self {
             SolverDomain::Dc => "DC",
@@ -67,6 +83,7 @@ pub enum RunCode {
 }
 
 impl RunCode {
+    /// Returns the specification code used in diagnostics.
     pub const fn as_str(self) -> &'static str {
         match self {
             RunCode::E0503 => "E0503",
@@ -89,11 +106,17 @@ impl std::fmt::Display for RunCode {
 /// (`names`, filled by the owner that knows the pins and branches).
 #[derive(Debug, Clone, PartialEq)]
 pub struct RunError {
+    /// Specification code identifying the failure.
     pub code: RunCode,
+    /// Solver domain reporting the failure.
     pub domain: SolverDomain,
+    /// Description of the failure.
     pub detail: String,
+    /// Simulation time of the failure, when known.
     pub time: Option<f64>,
+    /// Matrix indices of the affected unknowns.
     pub unknowns: Vec<usize>,
+    /// Host-supplied names of the affected unknowns.
     pub names: Vec<String>,
 }
 
@@ -114,14 +137,19 @@ impl std::fmt::Display for RunError {
     }
 }
 
+/// A solver failure, optionally carrying a run code or an underlying cause.
 #[derive(Debug, Error)]
 pub enum AnalogError {
+    /// A failure carrying a specification run code.
     #[error("{0}")]
     Run(RunError),
 
+    /// A domain failure without an underlying cause.
     #[error("{domain}: {detail}")]
     Simple {
+        /// Domain reporting the failure.
         domain: SolverDomain,
+        /// Description of the failure.
         detail: String,
     },
 
@@ -137,16 +165,21 @@ pub enum AnalogError {
         drives: Vec<String>,
     },
 
+    /// A domain failure retaining an underlying error.
     #[error("{domain}: {detail}\nCaused by: {cause}")]
     WithCause {
+        /// Domain reporting the failure.
         domain: SolverDomain,
+        /// Description of the failure.
         detail: String,
+        /// Underlying error that caused the failure.
         #[source]
         cause: Box<dyn std::error::Error + Send + Sync>,
     },
 }
 
 impl AnalogError {
+    /// Adds a domain and detail around another solver error.
     pub fn wrap(domain: SolverDomain, detail: impl Into<String>, cause: AnalogError) -> AnalogError {
         AnalogError::WithCause {
             domain,
@@ -219,6 +252,7 @@ impl AnalogError {
         self
     }
 
+    /// Returns a domain error with a description and no underlying cause.
     pub fn simple(domain: SolverDomain, description: impl Into<String>) -> AnalogError {
         AnalogError::Simple {
             domain,
@@ -236,6 +270,7 @@ impl AnalogError {
         AnalogError::device(format!("instance `{path}`: {what} `{name}` ({origin}): {detail}"))
     }
 
+    /// Returns a domain error retaining the underlying error as its cause.
     pub fn cause(
         domain: SolverDomain,
         description: impl Into<String>,
@@ -249,6 +284,7 @@ impl AnalogError {
     }
 }
 
+/// A solver operation's value or analog error.
 pub type Result<T> = std::result::Result<T, AnalogError>;
 
 #[cfg(test)]

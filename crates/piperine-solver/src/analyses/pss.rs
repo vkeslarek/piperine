@@ -50,10 +50,12 @@ pub struct PssAnalysisOptions {
 }
 
 impl PssAnalysisOptions {
+    /// Configures a drive period with default shooting and transient limits.
     pub fn new(period: f64) -> Self {
         Self { period, tstab: 0.0, max_shoot_iter: 40, shoot_tolerance: 1.0e-6, time_step: None, max_time_step: None, max_steps: None }
     }
 
+    /// Sets the pre-roll duration before shooting begins.
     pub fn with_tstab(mut self, tstab: f64) -> Self {
         self.tstab = tstab;
         self
@@ -77,7 +79,9 @@ impl PssAnalysisOptions {
 /// natural settling time.
 #[derive(Debug, Clone, Copy)]
 pub struct PssStats {
+    /// Zero-based index of the converged shooting iteration.
     pub shoot_iterations: usize,
+    /// Final maximum absolute periodicity residual.
     pub residual: f64,
     /// How long a plain transient would need for its free response to decay
     /// below `reltol` — `T·ln(reltol)/ln(ρ)` where `ρ` is the dominant
@@ -90,7 +94,9 @@ pub struct PssStats {
 /// A converged periodic orbit (Debug elided: the trace is bulky): one period of transient samples
 /// (`t ∈ [t0, t0+T]`) plus the shooting diagnostics.
 pub struct PssResult {
+    /// Transient samples over one period of the converged orbit.
     pub trace: TransientAnalysisResult,
+    /// Shooting diagnostics for the orbit.
     pub stats: PssStats,
 }
 
@@ -102,6 +108,7 @@ impl std::fmt::Debug for PssResult {
 
 // ── driver ───────────────────────────────────────────────────────────────
 
+/// Finds a periodic steady state by shooting transient trajectories.
 pub struct PssSolver<'a> {
     circuit: &'a mut CircuitInstance,
     options: PssAnalysisOptions,
@@ -180,6 +187,7 @@ impl<'a> PssSolver<'a> {
         Some(x)
     }
 
+    /// Prepares shooting after validating the period and pre-roll duration.
     pub fn new(
         circuit: &'a mut CircuitInstance,
         options: PssAnalysisOptions,
@@ -216,10 +224,12 @@ impl<'a> PssSolver<'a> {
         vars
     }
 
+    /// Extracts continuous unknowns in the supplied order, using zero for absent values.
     fn step_to_vector(step: &TransientStep, vars: &[(usize, Arc<AnalogVariable>)]) -> Vec<f64> {
         vars.iter().map(|(_, v)| step.get(v.clone()).unwrap_or(0.0)).collect()
     }
 
+    /// Builds a transient step from continuous unknowns and the supplied digital state.
     fn vector_to_step(
         x: &[f64],
         vars: &[(usize, Arc<AnalogVariable>)],
@@ -252,6 +262,7 @@ impl<'a> PssSolver<'a> {
         solver.solve()
     }
 
+    /// Finds a periodic orbit and returns its one-period trace and shooting diagnostics.
     pub fn solve(mut self) -> crate::circuit::result::Result<PssResult> {
         let period = self.options.period;
         let t0 = self.options.tstab;

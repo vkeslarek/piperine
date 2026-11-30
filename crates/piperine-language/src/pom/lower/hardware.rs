@@ -94,6 +94,7 @@ impl Lowerer<'_> {
         id
     }
 
+    /// Lowers a module-body item into its declaration payload and owned nodes.
     fn module_item_kind(&mut self, kind: &ast::ModuleItemKind) -> DeclarationKind {
         match kind {
             ast::ModuleItemKind::Param { value_type: ty, default, where_, .. } => DeclarationKind::Param(ParamData {
@@ -165,6 +166,7 @@ impl Lowerer<'_> {
         DeclarationKind::Behavior(BehaviorData { kind: b.kind, names, target, body, module: None })
     }
 
+    /// Adds a digital reaction, generation or error as a child and returns its identifier.
     fn digital_item(&mut self, item: &ast::DigitalItem) -> DeclarationId {
         let id = match &item.kind {
             ast::DigitalItemKind::Reaction(r) => self.reaction(r, item.span.0),

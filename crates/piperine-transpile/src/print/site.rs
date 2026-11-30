@@ -78,6 +78,7 @@ impl<'a> AnalogPrinter<'a> {
         Ok(params?.join(", "))
     }
 
+    /// The comma-separated read names passed to a generated site block.
     pub(crate) fn block_arguments(&self, reads: &[(usize, PlanSource)]) -> String {
         reads.iter().map(|(_, s)| self.read_name(*s)).collect::<Vec<_>>().join(", ")
     }

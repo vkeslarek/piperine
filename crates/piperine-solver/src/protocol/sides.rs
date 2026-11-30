@@ -14,7 +14,9 @@ pub type Tick = i64;
 /// "its own copy, updated only by boundary events").
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SideBoundary {
+    /// Index of the discrete value in the analog side's copy.
     pub slot: u32,
+    /// Updated value in the discrete pin's layout.
     pub bytes: Vec<u8>,
 }
 
@@ -50,7 +52,12 @@ pub enum SideAdvance {
     /// The first instant at `tick` must be a landing, for `cause`: R4 makes it a time point, or
     /// it fires an `IRREVERSIBLE` reaction, a host waiter included. That instant is untouched (the
     /// side restored its sub-checkpoint `c_s`); every instant before it ran.
-    Landing { tick: Tick, cause: SideLandingCause },
+    Landing {
+        /// Tick of the untouched landing instant.
+        tick: Tick,
+        /// Why that instant requires a landing.
+        cause: SideLandingCause,
+    },
     /// A reaction at `tick` returned `FINISH`: the step lands there and the
     /// analysis ends after that instant, which is a time point. As for
     /// `Landing`, the instant itself is untouched.
@@ -123,14 +130,21 @@ pub enum SideShadow {
     /// Commit it (also the answer for a net outside the parameter cone).
     Accept,
     /// A `check` pin of the written param came out false.
-    Refused { check: String },
+    Refused {
+        /// Name of the check that failed.
+        check: String,
+    },
     /// A function of the cone returned `RESHAPE` for `instance`.
-    Reshape { instance: String },
+    Reshape {
+        /// Instance whose shape must change.
+        instance: String,
+    },
 }
 
 /// The result of one analog attempt (abi.md §5 step 3).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Attempt {
+    /// The analog attempt converged and can be accepted.
     Converged,
     /// The step failed (Newton or truncation): propose again from the last acceptance.
     Rejected,
@@ -186,8 +200,10 @@ pub struct SideOrigin {
 /// The analysis an observation belongs to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SideAnalysisKind {
+    /// An operating point or its equilibrium rounds.
     #[default]
     OperatingPoint,
+    /// A transient run.
     Transient,
 }
 
@@ -195,9 +211,13 @@ pub enum SideAnalysisKind {
 /// `path`, `time` and `kind`; the protocol stamps `analysis`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SideObservation {
+    /// Path identifying the observed circuit item.
     pub path: String,
+    /// Analysis during which the observation occurred.
     pub analysis: SideAnalysisKind,
+    /// Observation time in seconds.
     pub time: f64,
+    /// Observed event and its associated data.
     pub kind: ObservationKind,
 }
 
@@ -205,18 +225,42 @@ pub struct SideObservation {
 #[derive(Clone, Debug, PartialEq)]
 pub enum ObservationKind {
     /// A net changed to these bytes.
-    Change { bytes: Vec<u8> },
+    Change {
+        /// The net's new value in its layout.
+        bytes: Vec<u8>,
+    },
     /// A commit, with the reaction and the statement that made it (abi.md C5) and the instants
     /// it was made and is due.
-    Commit { reaction: u32, statement: u32, made: Tick, due: Tick, bytes: Vec<u8> },
+    Commit {
+        /// Identifier of the reaction that made the commit.
+        reaction: u32,
+        /// Identifier of the statement within the reaction.
+        statement: u32,
+        /// Tick at which the commit was made.
+        made: Tick,
+        /// Tick at which the commit is due.
+        due: Tick,
+        /// Value committed in the destination's layout.
+        bytes: Vec<u8>,
+    },
     /// A `CROSS` watch fired.
     Crossing,
     /// A commit to a `RECORD` pin. `site` is the reaction and the statement that made it
     /// (abi.md C5), so a record is decoded on its own, never by pairing it with a `Commit`;
     /// `None` for a record no statement made.
-    Record { site: Option<(u32, u32)>, bytes: Vec<u8> },
+    Record {
+        /// Reaction and statement identifiers, if a statement made the record.
+        site: Option<(u32, u32)>,
+        /// Recorded value in the pin's layout.
+        bytes: Vec<u8>,
+    },
     /// A `TRACE` watch written in Newton iteration `iteration`.
-    Trace { iteration: u32, bytes: Vec<u8> },
+    Trace {
+        /// Newton iteration in which the trace was written.
+        iteration: u32,
+        /// Traced value in the watch's layout.
+        bytes: Vec<u8>,
+    },
 }
 
 /// The discrete sub-solver as the owner drives it.
@@ -329,7 +373,9 @@ pub trait AnalogSide {
     fn accept(&mut self) -> Result<SideAccepted>;
     /// Solves the equilibrium (`STATIC = 1`) and evaluates watches there.
     fn equilibrium(&mut self) -> Result<SideAccepted>;
+    /// Captures analog state for a possible rejected step or retake.
     fn mark(&self) -> Self::Mark;
+    /// Restores analog state to a previously captured mark.
     fn restore(&mut self, mark: &Self::Mark);
     /// Solves once more at the time of the last accepted solution, on the discrete values delivered
     /// since (docs/spec §15.2 rule 4): a backward-Euler step of width ε = 1e-6 tick from that

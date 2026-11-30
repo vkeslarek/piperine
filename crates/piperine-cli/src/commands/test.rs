@@ -22,7 +22,9 @@ use crate::render::record::RecordLine;
 
 /// `piperine test`: the project and the runs named (all when none).
 pub struct TestCommand {
+    /// Package directory, or discover one upward from the current directory.
     pub project: Option<PathBuf>,
+    /// Run names; an empty list selects all runs.
     pub runs: Vec<String>,
 }
 
@@ -87,6 +89,7 @@ impl TestCommand {
         if failed == 0 { CliExit::Done } else { CliExit::Failed }
     }
 
+    /// Writes and flushes a verdict or summary, returning any output error.
     fn print(out: &Out, text: &[u8]) -> std::io::Result<()> {
         let mut out = out.borrow_mut();
         out.write_all(text)?;

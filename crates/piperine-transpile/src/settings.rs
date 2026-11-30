@@ -56,6 +56,7 @@ pub struct Mirror {
 }
 
 impl Mirror {
+    /// The Rust distribution server used when no mirror is configured.
     pub const DEFAULT: &'static str = "https://static.rust-lang.org/dist";
 
     /// A mirror at `base`, a trailing `/` dropped.

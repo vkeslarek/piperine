@@ -15,8 +15,11 @@ use crate::render::diagnostic::DiagnosticReport;
 
 /// `piperine build`: the project, the runs named (all when none) and `--verbose`.
 pub struct BuildCommand {
+    /// Package directory, or discover one upward from the current directory.
     pub project: Option<PathBuf>,
+    /// Run names; an empty list selects all runs.
     pub runs: Vec<String>,
+    /// Include generated source paths in the output.
     pub verbose: bool,
 }
 
@@ -80,6 +83,7 @@ impl BuildCommand {
         })
     }
 
+    /// Formats a run's build status and, when requested, its generated source path.
     fn listed(&self, spec: &RunSpec, what: &str, source: Option<PathBuf>) -> String {
         let mut text = format!("built {}: {what}\n", spec.name);
         if let (true, Some(source)) = (self.verbose, source) {

@@ -21,9 +21,12 @@ pub enum PomResolution {
     Deferred(DeferReason),
 }
 
+/// Why resolving a name must wait for type inference or classification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DeferReason {
+    /// Member lookup needs the receiver's inferred type.
     ReceiverTypeUnknown,
+    /// Classification must distinguish the kind of access.
     AmbiguousAccess,
     /// An associated name written through a generic bounded by a catalogue trait.
     BuiltinTraitMember,
@@ -32,12 +35,19 @@ pub enum DeferReason {
 /// What a call expression is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum CallClass {
+    /// The call has not been classified.
     #[default]
     Unclassified,
+    /// A function call.
     Function,
     /// A module instantiation; `via` is the template it was written through. `module` is `None` when the placement names no
     /// module of the design: a core module (`extern "intrinsic"`, whose body the simulator provides) or a template value.
-    Instance { module: Option<DeclarationId>, via: Option<DeclarationId> },
+    Instance {
+        /// The instantiated module, if it is a module of the design.
+        module: Option<DeclarationId>,
+        /// The template through which the instance was written, if any.
+        via: Option<DeclarationId>,
+    },
     /// A call whose callee is a nature quantity (`v(p, n)`) or the built-in
     /// `potential` / `flow`.
     Probe,
@@ -46,28 +56,40 @@ pub enum CallClass {
 /// What a `Path { ... }` expression is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum StructClass {
+    /// The expression has not been classified.
     #[default]
     Unclassified,
+    /// A struct or variant literal.
     StructLiteral,
+    /// A bundle literal.
     BundleLiteral,
+    /// A module template with parameter bindings.
     Template(DeclarationId),
 }
 
 /// The kind of a module port, from its declared type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum PortKind {
+    /// The port type has not been classified.
     #[default]
     Unknown,
+    /// A carrier port.
     Carrier,
+    /// A bundle port.
     Bundle,
+    /// A value input port.
     ValueInput,
 }
 
 /// The kind of a nature, from the fields it declares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NatureKind {
+    /// A discrete nature with a value field.
     Discrete,
+    /// A nature with potential and flow fields.
     Conservative,
+    /// A nature with a potential field and no flow field.
     SignalFlow,
+    /// The declared fields do not form a valid nature kind.
     Invalid,
 }

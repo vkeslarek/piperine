@@ -14,6 +14,7 @@ use crate::table::TableCell;
 pub struct ParamInfo {
     /// The instance's full path and the param's name: `Top.r1.r`.
     pub path: String,
+    /// Parameter name within the instance.
     pub name: String,
     /// The type as the language writes it: `f64`, `bool`, `u8`.
     pub value_type: String,
@@ -29,6 +30,7 @@ pub struct ParamInfo {
 /// A port of the top: a discrete `in` or `out` of a type, or an analog port of a nature.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PortInfo {
+    /// Port name on the top instance.
     pub name: String,
     /// `in` or `out` for a discrete port, `inout` for an analog one.
     pub direction: &'static str,
@@ -39,15 +41,20 @@ pub struct PortInfo {
 /// A record stream of an instance: its pin path and its value fields with their types.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StreamInfo {
+    /// Full pin path of the stream.
     pub path: String,
+    /// Value field names and their types.
     pub fields: Vec<(String, String)>,
 }
 
 /// What a session's design declares.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Metadata {
+    /// Parameters of all instances.
     pub params: Vec<ParamInfo>,
+    /// Ports of the top instance.
     pub ports: Vec<PortInfo>,
+    /// Record streams of all instances.
     pub streams: Vec<StreamInfo>,
 }
 

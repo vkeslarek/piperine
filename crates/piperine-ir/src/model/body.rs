@@ -7,6 +7,7 @@ use crate::ids::{BodyId, ExpressionId, NatureId, StatementId};
 use crate::real::IrReal;
 use crate::model::{Carrier, CarrierWindow, TypeConstant, DelaySite, Derivative, Drive, EmptyArray, Event, GenericInstance, Hoisted, NodeArray, NoiseSource, IrOrigin, PartialDerivative, DigitalReaction, SessionParameter, AnalogSite, Stream, TraceSite, ValueType};
 
+/// A module body and the analog, digital and structural records it owns.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BodyData {
     pub(crate) name: String,
@@ -96,29 +97,44 @@ pub struct BodyData {
     pub(crate) dependencies: DependenciesMemo,
 }
 
+/// A body parameter, its type, default and constraints.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BodyParam {
+    /// The parameter's declared name.
     pub name: String,
+    /// The parameter's value type.
     pub value_type: ValueType,
+    /// The default value, if one was declared.
     pub default: Option<TypeConstant>,
     /// The `where` expression; it reads the param itself as `Expression::Param`.
     pub check: Option<ExpressionId>,
+    /// Whether the parameter affects the body's elaborated structure.
     pub structural: bool,
+    /// The parameter's source origin.
     pub origin: IrOrigin,
 }
 
+/// A node slot declared by a body, before instance bindings are applied.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BodyNode {
+    /// The node's name in the body.
     pub name: String,
+    /// The node's analog nature.
     pub nature: NatureId,
+    /// The node's role in the body.
     pub role: NodeRole,
+    /// The declared initial potential, if any.
     pub initial_value: Option<IrReal>,
+    /// The node's source origin.
     pub origin: IrOrigin,
 }
 
+/// The role of a node slot in a body.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NodeRole {
+    /// A node exposed as a port.
     Port,
+    /// A node declared within the body.
     Signal,
     /// A node of a child the body reaches into (`inst.name`, §8.2.8): the placement binds it to
     /// the child instance's node once the child is placed (`IrBuilder::bind_reached_node`), and
@@ -129,7 +145,9 @@ pub enum NodeRole {
 /// An end of a probe or a branch: a node of the body (by index) or ground.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Terminal {
+    /// A node slot of the body, by index.
     Node(u32),
+    /// The reference node at zero potential.
     Ground,
     /// The child's own node `k` (a `signal` of the child's body): valid only in a slot of
     /// `Child::nodes`, where it keeps the authored placement a full view of the source
@@ -137,13 +155,18 @@ pub enum Terminal {
     Own(u32),
 }
 
+/// An oriented branch between two terminals of a body.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Branch {
+    /// The positive terminal of the branch.
     pub plus: Terminal,
+    /// The negative terminal of the branch.
     pub minus: Terminal,
+    /// The branch's contribution and unknown kind.
     pub kind: BranchKind,
 }
 
+/// The contributions and unknown associated with a branch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BranchKind {
     /// Only flow contributions: the sum is the branch's current.
@@ -161,7 +184,9 @@ pub enum BranchKind {
 /// one node in every instance. The ends are terminals of the body.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Merge {
+    /// The positive terminal of the dropped branch.
     pub plus: Terminal,
+    /// The negative terminal of the dropped branch.
     pub minus: Terminal,
 }
 
@@ -169,7 +194,9 @@ pub struct Merge {
 /// body reads as `inst.name` (§8.2.8).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Reach {
+    /// The index of the child placement in the body.
     pub child: u32,
+    /// The local slot and child item it represents.
     pub item: ReachedItem,
 }
 
@@ -177,8 +204,20 @@ pub struct Reach {
 /// and the child's node or carrier it stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ReachedItem {
-    Node { node: u32, child_node: u32 },
-    Carrier { carrier: u32, child_carrier: u32 },
+    /// A reached analog node.
+    Node {
+        /// The index of the reached node in this body.
+        node: u32,
+        /// The index of the node in the child's body.
+        child_node: u32,
+    },
+    /// A reached discrete carrier.
+    Carrier {
+        /// The index of the reached carrier in this body.
+        carrier: u32,
+        /// The index of the carrier in the child's body.
+        child_carrier: u32,
+    },
 }
 
 /// `p.inflow()` (§6 rule 5): the flow entering the module at port `port` (a node index) is
@@ -186,13 +225,18 @@ pub enum ReachedItem {
 /// inside node and the port.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Inflow {
+    /// The index of the port node in the body.
     pub port: u32,
+    /// The index of the measuring branch in the body.
     pub branch: u32,
 }
 
+/// A named local slot and its value type.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Local {
+    /// The local's name.
     pub name: String,
+    /// The local's value type.
     pub value_type: ValueType,
     /// Whether the body assigns the local (§1.5.12), whatever its `let` wrote: only an assignable
     /// local is the target of a `Statement::Assign`. A function parameter and a loop variable are never
@@ -204,10 +248,15 @@ pub struct Local {
 /// An authored placement inside a body (the tree the device author wrote).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Child {
+    /// The placement's name in its parent body.
     pub name: String,
+    /// The body instantiated by the placement.
     pub body: BodyId,
+    /// Bindings for the child body's node slots, in their order.
     pub nodes: Vec<Terminal>,
+    /// Constant parameter assignments, keyed by child parameter index.
     pub params: Vec<(u32, TypeConstant)>,
+    /// The placement's source origin.
     pub origin: IrOrigin,
 }
 
@@ -217,6 +266,7 @@ pub struct Child {
 /// table holds the constant it elaborates to.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum ChildValue {
+    /// A constant assigned to the child's parameter.
     Const(TypeConstant),
     /// An expression over the parent body's params: literals, params, operators, casts, math
     /// functions and calls. It reads no node, carrier, local or environment.

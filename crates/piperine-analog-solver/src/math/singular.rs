@@ -23,6 +23,7 @@ pub struct SingularityReport {
 }
 
 impl SingularityReport {
+    /// Diagnoses the stamped matrix's smallest singular vector, subject to the dense size limit.
     pub fn of<A: AsIndex, E: NumberScalar>(size: usize, stamps: &[Stamp<A, E>]) -> Self {
         if size > MAX_DENSE {
             return Self { unknowns: Vec::new(), skipped: Some(size) };

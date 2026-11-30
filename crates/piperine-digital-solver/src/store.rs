@@ -23,16 +23,19 @@ pub(crate) struct Aligned {
 }
 
 impl Aligned {
+    /// Allocates zeroed net bytes on a 16-byte boundary.
     pub(crate) fn zeroed(len: usize) -> Aligned {
         let buffer = vec![0u8; len + ALIGN];
         let start = buffer.as_ptr().align_offset(ALIGN);
         Aligned { buffer, start, len }
     }
 
+    /// The aligned bytes available to a device's typed lens.
     pub(crate) fn bytes(&self) -> &[u8] {
         &self.buffer[self.start..self.start + self.len]
     }
 
+    /// The aligned bytes available for updating the net value.
     pub(crate) fn bytes_mut(&mut self) -> &mut [u8] {
         &mut self.buffer[self.start..self.start + self.len]
     }
@@ -53,6 +56,7 @@ impl PartialEq for Aligned {
     }
 }
 
+/// A net's value, previous value, and microstep stamps.
 #[derive(Clone, Debug, PartialEq)]
 struct NetBytes {
     kind: DigitalNetKind,
@@ -218,6 +222,7 @@ impl Store {
         }
     }
 
+    /// The stored state for the given net identifier.
     fn net(&self, net: DigitalNetId) -> &NetBytes {
         &self.nets[net.0 as usize]
     }

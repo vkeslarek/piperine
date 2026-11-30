@@ -68,6 +68,7 @@ impl Names<'_, '_> {
         }
     }
 
+    /// Resolve a declaration's paths and children with its lexical frames in scope.
     fn declaration(&mut self, id: DeclarationId) {
         let design = self.context.design;
         let data = design.declaration_data(id);
@@ -263,12 +264,14 @@ impl Names<'_, '_> {
         }
     }
 
+    /// Resolve each child declaration in the current scope.
     fn children(&mut self, id: DeclarationId) {
         for child in &self.context.design.declaration_data(id).children {
             self.declaration(*child);
         }
     }
 
+    /// Resolve paths and expressions nested in a written type.
     fn value_type(&mut self, id: BodyTypeId) {
         match &self.context.design.type_node(id).kind {
             BodyTypeKind::Path(p) => {
@@ -293,6 +296,7 @@ impl Names<'_, '_> {
         }
     }
 
+    /// Resolve type and constant arguments in a generic argument list.
     fn generic_arguments(&mut self, args: &GenericArgumentsNode) {
         match args {
             GenericArgumentsNode::Angle { arguments: args, .. } => {
@@ -682,16 +686,19 @@ impl Names<'_, '_> {
         }
     }
 
+    /// Resolve an expression when one was written.
     fn optional_expression(&mut self, e: Option<BodyExpressionId>) {
         if let Some(e) = e {
             self.expression(e);
         }
     }
 
+    /// Resolve an expression using the deep-stack guard for recursive walks.
     fn expression(&mut self, id: BodyExpressionId) {
         crate::stack::Stack::deep(|| self.expression_inner(id))
     }
 
+    /// Walk an expression's paths and children, introducing lexical scopes where needed.
     fn expression_inner(&mut self, id: BodyExpressionId) {
         let design = self.context.design;
         match &design.expression_node(id).kind {

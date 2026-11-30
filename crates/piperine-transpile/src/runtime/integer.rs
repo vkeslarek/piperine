@@ -42,10 +42,12 @@ impl<const N: u32> UnsignedInteger<N> {
         self.0
     }
 
+    /// The smaller unsigned value.
     pub fn min(self, other: UnsignedInteger<N>) -> UnsignedInteger<N> {
         if other.0 < self.0 { other } else { self }
     }
 
+    /// The larger unsigned value.
     pub fn max(self, other: UnsignedInteger<N>) -> UnsignedInteger<N> {
         if other.0 > self.0 { other } else { self }
     }
@@ -166,10 +168,12 @@ impl<const N: u32> Integer<N> {
         self.0
     }
 
+    /// The smaller signed value.
     pub fn min(self, other: Integer<N>) -> Integer<N> {
         if other.0 < self.0 { other } else { self }
     }
 
+    /// The larger signed value.
     pub fn max(self, other: Integer<N>) -> Integer<N> {
         if other.0 > self.0 { other } else { self }
     }

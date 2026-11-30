@@ -6,6 +6,8 @@
 //! (`error`). It names no analog concept and depends on no crate of the
 //! workspace but `piperine-abi`.
 
+#![deny(missing_docs)]
+
 pub mod advance;
 pub mod array;
 pub mod dag;

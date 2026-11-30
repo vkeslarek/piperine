@@ -8,12 +8,19 @@ use super::{Bytes, List, Str, leaf};
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct RawShape<'a> {
+    /// Size of this descriptor in bytes.
     pub size: u32,
+    /// Nets visible to the instance.
     pub pins: List<'a, Pin<'a>>,
+    /// Analog contributions to rows.
     pub terms: List<'a, ShapeTerm<'a>>,
+    /// Held inputs to analog evaluation.
     pub inputs: List<'a, Input<'a>>,
+    /// Analog outputs that enter no row.
     pub watches: List<'a, Watch<'a>>,
+    /// Pure functions evaluated by the solver.
     pub functions: List<'a, ShapeFunction<'a>>,
+    /// Reactions triggered by events.
     pub reactions: List<'a, ShapeReaction<'a>>,
 }
 
@@ -21,6 +28,7 @@ pub struct RawShape<'a> {
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct Pin<'a> {
+    /// Name of the net as seen by the instance.
     pub name: Str<'a>,
     /// `"file:line:col"` of the source item.
     pub origin: Str<'a>,
@@ -34,6 +42,7 @@ pub struct Pin<'a> {
     pub flags: u32,
     /// `CONTINUOUS`: one `F64`. `EVENT`: empty.
     pub layout: ShapeLayout<'a>,
+    /// Unit of the pin's value.
     pub unit: Str<'a>,
     /// `HAS_INIT`: the first commit at (0,0), a `PARAM`'s default, or Newton's start.
     pub initial_value: Bytes<'a>,
@@ -50,8 +59,11 @@ pub struct Pin<'a> {
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct ShapeLayout<'a> {
+    /// Size of the value in bytes.
     pub size: u32,
+    /// Required alignment in bytes.
     pub align: u32,
+    /// Scalar leaves and arrays within the value.
     pub fields: List<'a, ShapeField<'a>>,
 }
 
@@ -59,9 +71,11 @@ pub struct ShapeLayout<'a> {
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct ShapeField<'a> {
+    /// Name of the leaf or array.
     pub name: Str<'a>,
     /// A `leaf::*` constant, little-endian.
     pub leaf: u32,
+    /// Byte offset from the start of the value.
     pub offset: u32,
     /// Array length.
     pub count: u32,
@@ -97,12 +111,15 @@ impl ShapeField<'_> {
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct ShapeTerm<'a> {
+    /// Name of the contribution.
     pub name: Str<'a>,
+    /// `"file:line:col"` of the source item.
     pub origin: Str<'a>,
     /// `op::FLOW | DDT | DELAY`.
     pub op: u32,
     /// A continuous pin, or `GROUND`.
     pub plus: u32,
+    /// A continuous pin, or `GROUND`, on the negative side of the contribution.
     pub minus: u32,
     /// `DDT` state tolerance: a discrete `F64` pin of this instance, or `DEFAULT`.
     pub abstol: u32,
@@ -114,7 +131,9 @@ pub struct ShapeTerm<'a> {
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct Input<'a> {
+    /// Name of the held input.
     pub name: Str<'a>,
+    /// `"file:line:col"` of the source item.
     pub origin: Str<'a>,
     /// `input::LIMIT | NOISE | STIM`.
     pub kind: u32,
@@ -124,7 +143,9 @@ pub struct Input<'a> {
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct Watch<'a> {
+    /// Name of the output.
     pub name: Str<'a>,
+    /// `"file:line:col"` of the source item.
     pub origin: Str<'a>,
     /// `watch::VAR | CROSS | CAP | TRACE`.
     pub kind: u32,
@@ -134,6 +155,7 @@ pub struct Watch<'a> {
     pub event: u32,
     /// Tolerance pins, or `DEFAULT`.
     pub ttol: u32,
+    /// Expression tolerance pin, or `DEFAULT`.
     pub etol: u32,
 }
 
@@ -153,9 +175,13 @@ pub struct ShapeCell {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Partial {
+    /// Index into the function's writes.
     pub write: u32,
+    /// Byte offset of the output `F64` within that write.
     pub to: u32,
+    /// Index into the function's reads.
     pub read: u32,
+    /// Byte offset of the input `F64` within that read.
     pub at: u32,
 }
 
@@ -163,12 +189,17 @@ pub struct Partial {
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct ShapeFunction<'a> {
+    /// Name of the function.
     pub name: Str<'a>,
+    /// `"file:line:col"` of the source item.
     pub origin: Str<'a>,
     /// `fn_flag::*` bits.
     pub flags: u32,
+    /// Cells read by the function, in frame input order.
     pub reads: List<'a, ShapeCell>,
+    /// Cells written by the function, in frame output order.
     pub writes: List<'a, ShapeCell>,
+    /// Declared derivatives, in Jacobian order.
     pub partials: List<'a, Partial>,
     /// Empty, or one entry per `reads` entry: the element of an array pin that read names, or [`WHOLE`]
     /// (abi.md §3, arrays of carriers). A read of a non-array pin carries 0.
@@ -179,13 +210,17 @@ pub struct ShapeFunction<'a> {
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct ShapeReaction<'a> {
+    /// Name of the reaction.
     pub name: Str<'a>,
+    /// `"file:line:col"` of the source item.
     pub origin: Str<'a>,
     /// `reaction_flag::*` bits.
     pub flags: u32,
     /// Event pins.
     pub on: List<'a, u32>,
+    /// Cells read by the reaction, in frame input order.
     pub reads: List<'a, ShapeCell>,
+    /// Declared writes available to the reaction's commits.
     pub writes: List<'a, ShapeStatement>,
     /// Empty, or one entry per `reads` entry: the element of an array pin that read names, or [`WHOLE`]
     /// (abi.md §3, arrays of carriers). A read of a non-array pin carries 0.
@@ -196,12 +231,14 @@ pub struct ShapeReaction<'a> {
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct ShapeStatement {
+    /// Index of the pin written by the statement.
     pub pin: u32,
+    /// Byte offset of the declared write within the pin's value.
     pub offset: u32,
+    /// Length of the declared write in bytes.
     pub len: u32,
     /// `statement_flag::*` bits.
     pub flags: u32,
     /// `LATER`: every delay is at least this, in seconds.
     pub min_after: f64,
 }
-

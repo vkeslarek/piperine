@@ -1,4 +1,4 @@
-//! `Exit`: how a command ends (spec "Exit codes": Cargo's and clap's convention).
+//! `CliExit`: how a command ends (spec "Exit codes": Cargo's and clap's convention).
 
 /// The outcome of a command, as the process reports it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,4 +21,3 @@ impl CliExit {
         }
     }
 }
-

@@ -4,6 +4,8 @@
 //! is imported. The M1 node set covers the analog subset of `tests/e2e/twins/*.msl`. The two record streams a host
 //! reads by meaning are named once, by `reserved`'s [`ReservedStream`].
 
+#![deny(missing_docs)]
+
 mod build;
 mod check;
 mod contributions;

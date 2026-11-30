@@ -64,9 +64,15 @@ use crate::statistics::TransientStatistics;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionBuilt {
     /// `rustc` built it now; `source` is the generated Rust.
-    Compiled { source: PathBuf },
+    Compiled {
+        /// Path to the generated Rust source.
+        source: PathBuf,
+    },
     /// The cache held it; `source` is the generated Rust.
-    Cached { source: PathBuf },
+    Cached {
+        /// Path to the generated Rust source.
+        source: PathBuf,
+    },
     /// The interpreter runs it; nothing was compiled.
     Interpreted,
 }
@@ -122,7 +128,9 @@ struct Transfer {
 /// A param of an instance of the design, by the instance's full path.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParamPath {
+    /// Full path of the instance owning the parameter.
     pub instance: String,
+    /// Parameter name within the instance.
     pub param: String,
 }
 
@@ -913,6 +921,7 @@ impl Session {
         spec.print.iter().map(|entry| Probe::resolve_all(ir, top, entry)).collect::<Result<Vec<_>, Failure>>().map(|all| all.into_iter().flatten().collect())
     }
 
+    /// Packages stage diagnostics with the design that owns their sources.
     fn diagnosed(stage: &'static str, design: Design, found: Vec<DesignDiagnostic>) -> Failure {
         Failure::Diagnostics { stage, design: Box::new(design), found }
     }

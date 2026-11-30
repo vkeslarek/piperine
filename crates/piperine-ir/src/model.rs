@@ -1,5 +1,5 @@
 //! The storage types of the IR: the arenas of [`Ir`], the data they hold, and the
-//! value/statement node set of the M1 analog subset.
+//! analog and digital value and statement node set.
 //!
 //! The aggregates (`Ir` and the `*Data` structs) keep their fields crate-private and are read
 //! through handles. The small leaf structs a builder caller assembles (`Param`, `BodyNode`,
@@ -27,8 +27,11 @@ pub use value::{Addend, ValueAnalysisKind, BinaryOp, ValueEnvironment, Expressio
 /// A source position, printed `file:line:column`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IrOrigin {
+    /// The source file containing the item.
     pub file: String,
+    /// The line within the source file.
     pub line: u32,
+    /// The column within the source line.
     pub column: u32,
 }
 
@@ -53,10 +56,10 @@ pub struct Ir {
     /// `ValueType::Enum` name an entry.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) types: Vec<TypeData>,
-    /// The composite constants: `Constant::Aggregate` names an entry.
+    /// The composite constants: `TypeConstant::Aggregate` names an entry.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) aggregates: Vec<AggregateData>,
-    /// The constants of integer types wider than 64 bits: `Constant::Wide` and `Expression::Wide` name an entry.
+    /// The constants of integer types wider than 64 bits, named by constant and expression handles.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) wides: Vec<WideData>,
 }
@@ -70,6 +73,7 @@ pub struct NodeAlias {
     pub(crate) node: NodeRef,
 }
 
+/// A nature and the quantities associated with its nodes.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct IrNatureData {
     pub(crate) name: String,
@@ -80,12 +84,17 @@ pub struct IrNatureData {
 /// The potential or the flow quantity of a nature.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct IrQuantity {
+    /// The quantity's declared name.
     pub name: String,
+    /// The access function for this quantity.
     pub access: String,
+    /// The quantity's declared units.
     pub units: String,
+    /// The absolute tolerance associated with the quantity.
     pub abstol: IrReal,
 }
 
+/// A placed body and its bindings in the elaborated instance tree.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InstanceData {
     pub(crate) path: String,
@@ -105,10 +114,13 @@ pub struct InstanceData {
 /// What an instance binds to one node of its body.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NodeRef {
+    /// A node in the design's node arena.
     Node(NodeId),
+    /// The reference node at zero potential.
     Ground,
 }
 
+/// An analog node declared by an instance of the design.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NodeData {
     pub(crate) path: String,

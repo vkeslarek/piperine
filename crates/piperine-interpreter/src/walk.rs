@@ -25,8 +25,11 @@ use piperine_plan::PlanMode;
 /// What an expression evaluates to.
 #[derive(Debug, Clone, PartialEq)]
 pub enum WalkValue {
+    /// A real value and its derivatives.
     Real(InterpreterDual),
+    /// A Boolean value.
     Bool(bool),
+    /// The unit value.
     Unit,
     /// A cell the running function does not declare as a read, or a value computed from one.
     Unread,

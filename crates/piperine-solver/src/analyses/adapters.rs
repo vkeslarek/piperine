@@ -237,6 +237,7 @@ impl DigitalSide {
         }
     }
 
+    /// Converts a digital tick to seconds at the plan's resolution.
     fn time(&self, tick: DigitalTick) -> f64 {
         tick.0 as f64 * self.digital.plan().resolution.seconds_per_tick
     }
@@ -406,6 +407,7 @@ pub(crate) struct EquilibriumSide<'s, 'c> {
 }
 
 impl EquilibriumSide<'_, '_> {
+    /// The bound device assembly used by the equilibrium driver.
     fn bound(&mut self) -> &mut BindBound {
         &mut self.dc.system.circuit.abi
     }

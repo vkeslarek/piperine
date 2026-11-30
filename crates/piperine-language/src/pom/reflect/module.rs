@@ -23,6 +23,7 @@ pub struct ReflectedModule<'d> {
 
 
 impl<'d> ReflectedModule<'d> {
+    /// The module data behind this typed declaration handle.
     fn data(self) -> &'d ModuleData {
         match self.declaration.kind() {
             DeclarationKind::Module(m) => m,
@@ -30,6 +31,7 @@ impl<'d> ReflectedModule<'d> {
         }
     }
 
+    /// The module's generic parameters in declaration order.
     pub fn generics(self) -> Vec<super::ReflectedGenericParam<'d>> {
         self.declaration.children().into_iter().filter_map(|c| c.as_generic_param()).collect()
     }
@@ -77,6 +79,7 @@ impl<'d> ReflectedModule<'d> {
         self.declaration.children().into_iter().filter_map(|c| c.as_port()).collect()
     }
 
+    /// The first port named `name` in the member table, if present.
     pub fn port(self, name: &str) -> Option<ReflectedPort<'d>> {
         self.first_declared(name, Declaration::as_port)
     }
@@ -92,6 +95,7 @@ impl<'d> ReflectedModule<'d> {
         self.declaration.children().into_iter().filter(|c| is_body(c.kind())).collect()
     }
 
+    /// Child declarations with generation nodes replaced recursively by their items.
     fn deep(self) -> Vec<Declaration<'d>> {
         let mut out = Vec::new();
         self.declaration.deep_items(&mut out);
@@ -103,6 +107,7 @@ impl<'d> ReflectedModule<'d> {
         self.deep().into_iter().filter_map(|c| c.as_param()).collect()
     }
 
+    /// The first param named `name` in the member table, including generation.
     pub fn param(self, name: &str) -> Option<ReflectedParam<'d>> {
         self.first_declared(name, Declaration::as_param)
     }
@@ -113,6 +118,7 @@ impl<'d> ReflectedModule<'d> {
         self.deep().into_iter().filter_map(|c| c.as_signal()).collect()
     }
 
+    /// The first signal named `name` in the member table, including generation.
     pub fn signal(self, name: &str) -> Option<Signal<'d>> {
         self.first_declared(name, Declaration::as_signal)
     }
@@ -160,10 +166,12 @@ impl<'d> ReflectedModule<'d> {
         self.data().return_type.map(|t| self.declaration.design().value_type(t))
     }
 
+    /// The module's authored `where` condition, if present.
     pub fn where_clause(self) -> Option<ReflectedExpression<'d>> {
         self.data().where_.map(|e| self.declaration.design().expression(e))
     }
 
+    /// Whether the module has an extern ABI annotation.
     pub fn is_extern(self) -> bool {
         self.data().abi.is_some()
     }
@@ -195,6 +203,7 @@ pub struct ReflectedPort<'d> {
 
 
 impl<'d> ReflectedPort<'d> {
+    /// The port data behind this typed declaration handle.
     fn data(self) -> &'d PortData {
         match self.declaration.kind() {
             DeclarationKind::Port(p) => p,
@@ -210,14 +219,17 @@ impl<'d> ReflectedPort<'d> {
         }
     }
 
+    /// The authored direction, or none when omitted.
     pub fn direction(self) -> Option<Direction> {
         self.data().direction
     }
 
+    /// The port's declared type.
     pub fn value_type(self) -> ReflectedType<'d> {
         self.declaration.design().value_type(self.data().value_type)
     }
 
+    /// The port's default expression, if written.
     pub fn default(self) -> Option<ReflectedExpression<'d>> {
         self.data().default.map(|e| self.declaration.design().expression(e))
     }
@@ -250,6 +262,7 @@ pub struct ReflectedParam<'d> {
 
 
 impl<'d> ReflectedParam<'d> {
+    /// The param data behind this typed declaration handle.
     fn data(self) -> &'d ParamData {
         match self.declaration.kind() {
             DeclarationKind::Param(p) => p,
@@ -257,14 +270,17 @@ impl<'d> ReflectedParam<'d> {
         }
     }
 
+    /// The param's declared type.
     pub fn value_type(self) -> ReflectedType<'d> {
         self.declaration.design().value_type(self.data().value_type)
     }
 
+    /// The param's default expression, if written.
     pub fn default(self) -> Option<ReflectedExpression<'d>> {
         self.data().default.map(|e| self.declaration.design().expression(e))
     }
 
+    /// The param's authored `where` condition, if present.
     pub fn where_clause(self) -> Option<ReflectedExpression<'d>> {
         self.data().where_.map(|e| self.declaration.design().expression(e))
     }
@@ -291,6 +307,7 @@ pub struct Signal<'d> {
 
 
 impl<'d> Signal<'d> {
+    /// The signal data behind this typed declaration handle.
     fn data(self) -> &'d SignalData {
         match self.declaration.kind() {
             DeclarationKind::Signal(s) => s,
@@ -298,10 +315,12 @@ impl<'d> Signal<'d> {
         }
     }
 
+    /// The signal's declared type.
     pub fn value_type(self) -> ReflectedType<'d> {
         self.declaration.design().value_type(self.data().value_type)
     }
 
+    /// The signal's initial-value expression, if written.
     pub fn initial_value(self) -> Option<ReflectedExpression<'d>> {
         self.data().initial_value.map(|e| self.declaration.design().expression(e))
     }
@@ -327,6 +346,7 @@ pub struct Let<'d> {
 
 
 impl<'d> Let<'d> {
+    /// The let data behind this typed declaration handle.
     fn data(self) -> &'d LetData {
         match self.declaration.kind() {
             DeclarationKind::Let(l) => l,
@@ -334,6 +354,7 @@ impl<'d> Let<'d> {
         }
     }
 
+    /// The pattern on the left side of the `let`.
     pub fn pattern(self) -> ReflectedPattern<'d> {
         self.declaration.design().pattern(self.data().pattern)
     }
@@ -358,6 +379,7 @@ pub struct ReflectedBinding<'d> {
 
 
 impl<'d> ReflectedBinding<'d> {
+    /// The binding data behind this typed declaration handle.
     fn data(self) -> &'d BindingData {
         match self.declaration.kind() {
             DeclarationKind::Binding(b) => b,
@@ -365,6 +387,7 @@ impl<'d> ReflectedBinding<'d> {
         }
     }
 
+    /// The kind of construct whose pattern introduced this name.
     pub fn origin(self) -> BindingOrigin {
         self.data().origin
     }
@@ -410,6 +433,7 @@ pub struct Definition<'d> {
 
 
 impl<'d> Definition<'d> {
+    /// The definition data behind this typed declaration handle.
     fn data(self) -> &'d DefinitionData {
         match self.declaration.kind() {
             DeclarationKind::Definition(d) => d,
@@ -417,14 +441,17 @@ impl<'d> Definition<'d> {
         }
     }
 
+    /// The expression naming the place being defined.
     pub fn place(self) -> ReflectedExpression<'d> {
         self.declaration.design().expression(self.data().place)
     }
 
+    /// The expression assigned to the place.
     pub fn value(self) -> ReflectedExpression<'d> {
         self.declaration.design().expression(self.data().value)
     }
 
+    /// The expression after `after`, if a delay was written.
     pub fn after(self) -> Option<ReflectedExpression<'d>> {
         self.data().after.map(|e| self.declaration.design().expression(e))
     }
@@ -439,6 +466,7 @@ pub struct Generation<'d> {
 
 
 impl<'d> Generation<'d> {
+    /// The generation data behind this typed declaration handle.
     fn data(self) -> &'d GenerationData {
         match self.declaration.kind() {
             DeclarationKind::Generation(g) => g,
@@ -446,6 +474,7 @@ impl<'d> Generation<'d> {
         }
     }
 
+    /// Whether this is a `for` generation rather than an `if` generation.
     pub fn is_for(self) -> bool {
         matches!(self.data(), GenerationData::For { .. })
     }
@@ -518,6 +547,7 @@ impl<'d> GenerationArm<'d> {
         self.condition.map(|e| self.design.expression(e))
     }
 
+    /// The declarations written directly in this arm, in source order.
     pub fn items(self) -> Vec<Declaration<'d>> {
         self.items.iter().map(|d| Declaration::new(self.design, *d)).collect()
     }
@@ -692,34 +722,42 @@ impl std::fmt::Debug for Generation<'_> {
 }
 
 impl<'d> Declaration<'d> {
+    /// Cast this declaration to a module, or return none for another kind.
     pub fn as_module(self) -> Option<ReflectedModule<'d>> {
         matches!(self.kind(), DeclarationKind::Module(_)).then_some(ReflectedModule { declaration: self })
     }
 
+    /// Cast this declaration to a port, or return none for another kind.
     pub fn as_port(self) -> Option<ReflectedPort<'d>> {
         matches!(self.kind(), DeclarationKind::Port(_)).then_some(ReflectedPort { declaration: self })
     }
 
+    /// Cast this declaration to a param, or return none for another kind.
     pub fn as_param(self) -> Option<ReflectedParam<'d>> {
         matches!(self.kind(), DeclarationKind::Param(_)).then_some(ReflectedParam { declaration: self })
     }
 
+    /// Cast this declaration to a signal, or return none for another kind.
     pub fn as_signal(self) -> Option<Signal<'d>> {
         matches!(self.kind(), DeclarationKind::Signal(_)).then_some(Signal { declaration: self })
     }
 
+    /// Cast this declaration to a let item, or return none for another kind.
     pub fn as_let(self) -> Option<Let<'d>> {
         matches!(self.kind(), DeclarationKind::Let(_)).then_some(Let { declaration: self })
     }
 
+    /// Cast this declaration to a pattern binding, or return none for another kind.
     pub fn as_binding(self) -> Option<ReflectedBinding<'d>> {
         matches!(self.kind(), DeclarationKind::Binding(_)).then_some(ReflectedBinding { declaration: self })
     }
 
+    /// Cast this declaration to a definition, or return none for another kind.
     pub fn as_definition(self) -> Option<Definition<'d>> {
         matches!(self.kind(), DeclarationKind::Definition(_)).then_some(Definition { declaration: self })
     }
 
+    /// Cast this declaration to a generation, or return none for another kind.
     pub fn as_generation(self) -> Option<Generation<'d>> {
         matches!(self.kind(), DeclarationKind::Generation(_)).then_some(Generation { declaration: self })
     }

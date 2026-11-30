@@ -46,6 +46,7 @@ pub trait Factory: Sized + Send + Sync + 'static {
 /// What a reaction asks of the analysis.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DeviceFlow {
+    /// Continue the analysis after this reaction.
     Continue,
     /// End the analysis after this instant (status `FINISH`).
     Finish,
@@ -55,8 +56,11 @@ pub enum DeviceFlow {
 /// `RESHAPE` when these param values need another shape (abi.md §9).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Fault {
+    /// Device-chosen fault code.
     pub code: u32,
+    /// Diagnostic text for the caller.
     pub message: String,
+    /// Whether the parameter values require another shape.
     pub reshape: bool,
 }
 
@@ -88,6 +92,7 @@ pub struct DeviceValues<'a> {
 }
 
 impl<'a> DeviceValues<'a> {
+    /// Collects prototype parameter pin indices and their initial bytes for device creation.
     pub fn new(entries: Vec<(u32, &'a [u8])>) -> DeviceValues<'a> {
         DeviceValues { entries }
     }
@@ -137,6 +142,7 @@ pub struct DeviceReads<'a> {
 }
 
 impl<'a> DeviceReads<'a> {
+    /// Returns the bytes of read cell `i`, panicking if it does not exist.
     fn cell(&self, i: usize) -> &'a [u8] {
         match self.input.get(i) {
             Some(b) => b,
@@ -144,6 +150,7 @@ impl<'a> DeviceReads<'a> {
         }
     }
 
+    /// Copies the first `N` bytes of read `i`, panicking if they are unavailable.
     fn fixed<const N: usize>(&self, i: usize, what: &str) -> [u8; N] {
         let b = self.cell(i);
         match b.get(..N) {
@@ -214,6 +221,7 @@ impl<'a> DeviceEval<'a> {
         DeviceEval { reads: DeviceReads { input }, output, seed, jacobian }
     }
 
+    /// Returns the writable bytes of cell `j`, panicking if it does not exist.
     fn out_cell(&mut self, j: usize) -> &mut [u8] {
         let n = self.output.len();
         match self.output.get_mut(j) {

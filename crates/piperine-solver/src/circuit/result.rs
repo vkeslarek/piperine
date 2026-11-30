@@ -18,9 +18,12 @@ pub use piperine_analog_solver::error::Result;
 #[derive(Debug, Clone, Default)]
 pub struct SolverStats {
     // Newton (DC + each transient step's inner loop)
+    /// Newton iterations accumulated over the analysis.
     pub newton_iterations: usize,
+    /// Whether the analysis converged.
     pub converged: bool,
     // Transient step loop
+    /// Number of accepted transient steps.
     pub steps_accepted: usize,
     /// Attempts rejected: `rejected_truncation + rejected_newton`.
     pub steps_rejected: usize,
@@ -39,23 +42,32 @@ pub struct SolverStats {
     /// Steps accepted at `dt_min` although they fail the truncation test (nothing smaller is
     /// allowed, and ngspice does not fail those either).
     pub floor_accepts: usize,
+    /// Smallest transient step observed, in seconds.
     pub min_time_step: f64,
+    /// Largest transient step observed, in seconds.
     pub max_time_step: f64,
     // Homotopy / convergence strategy
+    /// Name of the homotopy strategy that converged, if one was used.
     pub homotopy_strategy: Option<String>,
+    /// Number of homotopy levels attempted after the initial Newton solve.
     pub homotopy_levels: usize,
     // Timing (nanoseconds)
+    /// Time spent assembling systems, in nanoseconds.
     pub assembly_time_nanoseconds: u64,
+    /// Time spent solving systems, in nanoseconds.
     pub solve_time_nanoseconds: u64,
 }
 
+/// Solved analog variables and convergence statistics at an operating point.
 #[derive(Debug)]
 pub struct DcAnalysisResult {
     values: HashMap<Arc<AnalogVariable>, f64>,
+    /// Convergence and performance diagnostics for the operating point.
     pub stats: SolverStats,
 }
 
 impl DcAnalysisResult {
+    /// Holds the solved analog values with initially empty statistics.
     pub fn new(
         values: HashMap<Arc<AnalogVariable>, f64>,
     ) -> Self {
@@ -69,18 +81,22 @@ impl DcAnalysisResult {
     pub fn set_stats(&mut self, stats: SolverStats) {
         self.stats = stats;
     }
+    /// The solved value of an analog variable, if present.
     pub fn get(&self, variable: impl Into<Arc<AnalogVariable>>) -> Option<f64> {
         self.values.get(&variable.into()).cloned()
     }
 
+    /// The solved voltage of a node, if present.
     pub fn get_node(&self, node_identifier: &NodeIdentifier) -> Option<f64> {
         self.get(AnalogVariable::Node(node_identifier.clone()))
     }
 
+    /// The solved current of a branch, if present.
     pub fn get_branch(&self, branch_identifier: impl Into<BranchIdentifier>) -> Option<f64> {
         self.get(AnalogVariable::Branch(branch_identifier.into()))
     }
 
+    /// All solved analog values indexed by variable.
     pub fn values(&self) -> &HashMap<Arc<AnalogVariable>, f64> {
         &self.values
     }
@@ -95,14 +111,17 @@ impl DcAnalysisResult {
     }
 }
 
+/// Recorded transient steps and the run's solver and protocol statistics.
 #[derive(Debug, Clone)]
 pub struct TransientAnalysisResult {
     values: Vec<TransientStep>,
+    /// Convergence and performance diagnostics for the run.
     pub stats: SolverStats,
     statistics: StepStatistics,
 }
 
 impl TransientAnalysisResult {
+    /// Holds the supplied steps with initially empty statistics.
     pub fn new(values: Vec<TransientStep>) -> Self {
         Self {
             values,
@@ -127,24 +146,29 @@ impl TransientAnalysisResult {
         self.statistics = statistics;
     }
 
+    /// Appends a recorded step to the waveform.
     pub fn push(&mut self, step: TransientStep) {
         self.values.push(step)
     }
 
+    /// The number of recorded steps.
     pub fn len(&self) -> usize {
         self.values.len()
     }
 
+    /// Whether the waveform contains no recorded steps.
     pub fn is_empty(&self) -> bool {
         self.values.is_empty()
     }
 
+    /// The step at `index`; panics if the index is outside the waveform.
     pub fn get(&self, index: usize) -> Option<&TransientStep> {
         assert!(index < self.values.len());
 
         self.values.get(index)
     }
 
+    /// The last recorded step, or `None` for an empty waveform.
     pub fn last(&self) -> Option<&TransientStep> {
         self.values.last()
     }
@@ -160,11 +184,13 @@ impl TransientAnalysisResult {
         })
     }
 
+    /// Visits the recorded steps in their stored order.
     pub fn iter(&self) -> Iter<'_, TransientStep> {
         self.values.iter()
     }
 }
 
+/// Analog values and optional digital and device state at a transient time.
 #[derive(Debug, Clone)]
 pub struct TransientStep {
     time: f64,
@@ -201,10 +227,12 @@ impl DigitalNets {
         Self { names, bytes }
     }
 
+    /// The number of digital nets in the snapshot.
     pub fn len(&self) -> usize {
         self.bytes.len()
     }
 
+    /// Whether the snapshot contains no digital nets.
     pub fn is_empty(&self) -> bool {
         self.bytes.is_empty()
     }
@@ -229,6 +257,7 @@ impl DigitalNets {
         self.names.iter().map(String::as_str).zip(self.bytes.iter().map(Vec::as_slice))
     }
 
+    /// All digital net values in net identifier order.
     pub(crate) fn bytes(&self) -> &[Vec<u8>] {
         &self.bytes
     }
@@ -267,6 +296,7 @@ pub(crate) struct AnalogResume {
 }
 
 impl AnalogResume {
+    /// Captures the analog time loop's history and controller state for re-entry.
     pub(crate) fn new(
         newton: piperine_analog_solver::math::circular_array::CircularArrayBuffer2<f64>,
         time_step: f64,
@@ -280,26 +310,32 @@ impl AnalogResume {
         Self { newton, time_step, prev_time_step, last_time_step, last_step_accepted, restart_pending, last_read_jump, stepper }
     }
 
+    /// The Newton solution history used by the predictor.
     pub(crate) fn newton(&self) -> &piperine_analog_solver::math::circular_array::CircularArrayBuffer2<f64> {
         &self.newton
     }
 
+    /// The step size proposed by the controller.
     pub(crate) fn time_step(&self) -> f64 {
         self.time_step
     }
 
+    /// The previous accepted step size carried by the time loop.
     pub(crate) fn prev_time_step(&self) -> f64 {
         self.prev_time_step
     }
 
+    /// The size of the last accepted step.
     pub(crate) fn last_time_step(&self) -> f64 {
         self.last_time_step
     }
 
+    /// Whether the last attempted step was accepted.
     pub(crate) fn last_step_accepted(&self) -> bool {
         self.last_step_accepted
     }
 
+    /// Whether the next step must restart after a discontinuity.
     pub(crate) fn restart_pending(&self) -> bool {
         self.restart_pending
     }
@@ -309,12 +345,14 @@ impl AnalogResume {
         self.last_read_jump
     }
 
+    /// The step controller's saved memory.
     pub(crate) fn stepper(&self) -> &piperine_analog_solver::convergence::StepperMemory {
         &self.stepper
     }
 }
 
 impl TransientStep {
+    /// Records analog values at a time without digital or device state.
     pub fn new(time: f64, values: HashMap<Arc<AnalogVariable>, f64>) -> Self {
         Self {
             time,
@@ -392,14 +430,17 @@ impl TransientStep {
         self.device_state.keys().map(String::as_str)
     }
 
+    /// The recorded value of an analog variable, if present.
     pub fn get(&self, variable: impl Into<Arc<AnalogVariable>>) -> Option<f64> {
         self.values.get(&variable.into()).cloned()
     }
 
+    /// The recorded voltage of a node, if present.
     pub fn get_node(&self, node_identifier: &NodeIdentifier) -> Option<f64> {
         self.get(AnalogVariable::Node(node_identifier.clone()))
     }
 
+    /// The recorded current of a branch, if present.
     pub fn get_branch(&self, branch_identifier: impl Into<BranchIdentifier>) -> Option<f64> {
         self.get(AnalogVariable::Branch(branch_identifier.into()))
     }
@@ -411,15 +452,18 @@ impl TransientStep {
         self.values.get(var).copied()
     }
 
+    /// All recorded analog values indexed by variable.
     pub fn values(&self) -> &HashMap<Arc<AnalogVariable>, f64> {
         &self.values
     }
 
+    /// The time of this step in seconds.
     pub fn time(&self) -> f64 {
         self.time
     }
 }
 
+/// Frequency-domain steps and their analysis statistics.
 pub struct AcAnalysisResult {
     values: Vec<AcAnalysisStep>,
     /// Per-analysis statistics.
@@ -427,6 +471,7 @@ pub struct AcAnalysisResult {
 }
 
 impl AcAnalysisResult {
+    /// Holds the supplied frequency steps with initially empty statistics.
     pub fn new(values: Vec<AcAnalysisStep>) -> Self {
         Self {
             values,
@@ -434,39 +479,48 @@ impl AcAnalysisResult {
         }
     }
 
+    /// The number of recorded frequency steps.
     pub fn len(&self) -> usize {
         self.values.len()
     }
 
+    /// Whether the sweep contains no recorded steps.
     pub fn is_empty(&self) -> bool {
         self.values.is_empty()
     }
 
+    /// The step at `index`; panics if the index is outside the sweep.
     pub fn get(&self, index: usize) -> Option<&AcAnalysisStep> {
         assert!(index < self.values.len());
 
         self.values.get(index)
     }
 
+    /// Visits the frequency steps in their stored order.
     pub fn iter(&self) -> Iter<'_, AcAnalysisStep> {
         self.values.iter()
     }
 }
 
+/// Complex small-signal values at one frequency.
 pub struct AcAnalysisStep {
+    /// Frequency of this small-signal solution in hertz.
     pub frequency: f64,
     values: HashMap<Arc<AnalogVariable>, Complex<f64>>,
 }
 
 impl AcAnalysisStep {
+    /// Records complex analog values at the given frequency.
     pub fn new(frequency: f64, values: HashMap<Arc<AnalogVariable>, Complex<f64>>) -> Self {
         Self { frequency, values }
     }
 
+    /// The small-signal value of an analog variable, if present.
     pub fn get(&self, circuit_var: &AnalogVariable) -> Option<&Complex<f64>> {
         self.values.get(circuit_var)
     }
 
+    /// The small-signal current of a branch, if present.
     pub fn get_branch(
         &self,
         branch_identifier: impl Into<BranchIdentifier>,
@@ -474,6 +528,7 @@ impl AcAnalysisStep {
         self.get(&AnalogVariable::Branch(branch_identifier.into()))
     }
 
+    /// The small-signal voltage of a node, if present.
     pub fn get_node(&self, node_identifier: &NodeIdentifier) -> Option<&Complex<f64>> {
         self.get(&AnalogVariable::Node(node_identifier.clone()))
     }
@@ -486,18 +541,28 @@ impl AcAnalysisStep {
     }
 }
 
+/// One noise source's output contribution over the frequency sweep.
 #[derive(Debug, Clone)]
 pub struct NoiseContribution {
+    /// Path of the device instance producing the source.
     pub element: String,
+    /// Name of the noise source within the device.
     pub source: String,
+    /// Classification of the noise source.
     pub kind: NoiseKind,
+    /// Integrated squared output contribution over the sweep band.
     pub integrated_squared: f64,
+    /// Output power spectral density at each swept frequency.
     pub psd: Vec<f64>,
 }
 
+/// Output and optional input-referred noise over a frequency sweep.
 pub struct NoiseAnalysisResult {
+    /// Sweep frequencies in hertz.
     pub frequencies: Vec<f64>,
+    /// Output noise power spectral density at each swept frequency.
     pub out_noise_squared: Vec<f64>,
+    /// Integrated output noise calculated from the summed density.
     pub integrated_noise: f64,
     /// The band total of the output noise, V or A RMS, as ngspice's `onoise_total`: the root of
     /// the sum, over the sources, of each source's power-law integral
@@ -511,10 +576,12 @@ pub struct NoiseAnalysisResult {
     /// With an input instance: the band total of the input-referred noise, `inoise_total`, by the
     /// same per-source power-law rule as [`output_total`](Self::output_total).
     pub input_total: Option<f64>,
+    /// Per-source output noise contributions.
     pub contributions: Vec<NoiseContribution>,
 }
 
 impl NoiseAnalysisResult {
+    /// The individual noise source contributions to the output.
     pub fn contributions(&self) -> &[NoiseContribution] {
         &self.contributions
     }
@@ -573,7 +640,9 @@ pub enum TransferType {
 /// [`PoleZeroSolver`](crate::analyses::pz::PoleZeroSolver).
 #[derive(Debug, Clone, Default)]
 pub struct PoleZeroResult {
+    /// Finite transfer-function poles in radians per second.
     pub poles: Vec<Complex<f64>>,
+    /// Finite transfer-function zeros in radians per second.
     pub zeros: Vec<Complex<f64>>,
 }
 
@@ -582,6 +651,7 @@ pub struct PoleZeroResult {
 /// [`SpSolver`](crate::analyses::sp::SpSolver).
 #[derive(Debug, Clone, Default)]
 pub struct SpResult {
+    /// Sweep frequencies in hertz, in scattering matrix order.
     pub frequencies: Vec<f64>,
     /// `s[k]` is the `n_ports × n_ports` matrix at `frequencies[k]`,
     /// `s[k][[i, j]] = S_ij` (port `i` response / port `j` excitation).
@@ -589,6 +659,7 @@ pub struct SpResult {
     /// Reference impedance of each port, indexed by port position (not
     /// necessarily the declared `num`).
     pub reference_impedance: Vec<f64>,
+    /// Number of ports in each scattering matrix.
     pub port_count: usize,
 }
 

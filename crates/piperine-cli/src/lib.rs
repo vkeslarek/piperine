@@ -9,6 +9,8 @@
 //! - [`exit`]: the three exit codes.
 //! - [`render`]: the text a user reads: tables, numbers, record lines and failures.
 
+#![deny(missing_docs)]
+
 pub mod cli;
 pub mod commands;
 pub mod exit;

@@ -42,7 +42,9 @@ impl Default for PlanLimits {
 /// analysis options.
 #[derive(Debug, Clone, Copy)]
 pub struct StepLimits {
+    /// Lower bound on the proposed transient timestep.
     pub min_time_step: f64,
+    /// Upper bound on the proposed transient timestep.
     pub max_time_step: f64,
 }
 
@@ -172,6 +174,7 @@ impl NewtonStrategy for NodeDamping {
 /// with nothing to carry.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct StepperMemory {
+    /// Strategy-defined numerical state for a later resume.
     pub values: Vec<f64>,
 }
 
@@ -221,6 +224,7 @@ pub trait StepperStrategy: Send + Sync {
 /// retry is not biased (TRB-09). All gains live in [`StepperGains`].
 #[derive(Default)]
 pub struct PiController {
+    /// Gains and per-step factors used to choose the next timestep.
     pub gains: StepperGains,
     prev_error: Option<f64>,
 }
@@ -487,6 +491,7 @@ impl ConvergencePlan {
 /// What the plan converged and how — the DC driver copies the strategy name
 /// into the owner's `SolverStats`.
 pub struct PlanOutcome {
+    /// Converged values of the analog unknowns.
     pub solution: Array1<f64>,
     /// The homotopy that converged; `None` when plain Newton sufficed.
     pub strategy: Option<&'static str>,

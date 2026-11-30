@@ -12,6 +12,7 @@ pub struct ScratchDirectory {
 }
 
 impl ScratchDirectory {
+    /// Creates an isolated directory for a fixture, panicking if creation fails.
     pub fn create(fixture: &str) -> Self {
         let directory = tempfile::Builder::new()
             .prefix(&format!("piperine-parity-{fixture}-"))
@@ -20,6 +21,7 @@ impl ScratchDirectory {
         ScratchDirectory { directory }
     }
 
+    /// The directory in which the reference run writes exports.
     pub fn path(&self) -> &Path {
         self.directory.path()
     }

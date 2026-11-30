@@ -50,8 +50,11 @@ mod widths;
 /// One broken invariant: the item, where it was written, and what is wrong.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Broken {
+    /// The item whose invariant failed.
     pub item: String,
+    /// The recorded source location of the item.
     pub origin: IrOrigin,
+    /// A description of the broken invariant.
     pub what: String,
 }
 

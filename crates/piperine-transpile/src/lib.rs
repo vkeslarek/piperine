@@ -5,6 +5,8 @@
 //! [`Transpiler`]: planning, printing and compiling a design. Module `linker` checks that the host
 //! can link a `cdylib`, and module `toolchain` downloads the pinned Rust compiler on first use.
 
+#![deny(missing_docs)]
+
 mod abi_source;
 mod cache;
 mod compiled;

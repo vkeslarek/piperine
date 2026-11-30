@@ -25,6 +25,7 @@ pub(super) struct AnalogContinuity {
 }
 
 impl AnalogContinuity {
+    /// Builds the binding initializer map used to follow value reads during continuity analysis.
     pub(in crate::types) fn new(design: &Design) -> Self {
         let mut inits = BTreeMap::new();
         for i in 0..design.declaration_count() {
@@ -93,6 +94,7 @@ impl AnalogTyping<'_, '_> {
         result
     }
 
+    /// Determines continuity from the expression's reads, calls and children, without caching it.
     fn continuous_now(&mut self, expr: BodyExpressionId) -> bool {
         let node = self.state.design.expression_node(expr).clone();
         match &node.kind {
