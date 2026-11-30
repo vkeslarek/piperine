@@ -1,6 +1,6 @@
 //! The analog side of a transient of devices, as the owner protocol calls it: the operating point, re-entry, each attempt, its acceptance and the delivery of the discrete side's boundary.
 
-use piperine_analog_solver::device::{AssemblyAmbient, AssemblySnapshot, JumpPosition};
+use piperine_analog_solver::device::{AssemblyAmbient, AssemblySnapshot, JumpPosition, Rising};
 use piperine_analog_solver::netlist::AnalogReference;
 use crate::analyses::dc::DcSolver;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
@@ -48,6 +48,9 @@ pub(crate) struct DeviceRun {
     pub(super) locates: bool,
     /// The attempts of the current step that went past a crossing.
     pub(super) located: Option<Located>,
+    /// The last landing whose solution did not cross: the step from it, once it missed again,
+    /// lands its watches late.
+    pub(super) missed: Option<MissedLanding>,
     /// The controller's step when the current step was first retaken toward a crossing: the
     /// step after the landing starts from it, not from the landing's short step.
     pub(super) retaken: Option<f64>,
@@ -79,6 +82,7 @@ impl DeviceRun {
             net_names,
             locates,
             located: None,
+            missed: None,
             retaken: None,
             undo: None,
             retaking: false,
@@ -108,6 +112,48 @@ pub(super) struct AcceptUndo {
 pub(super) struct Located {
     pub(super) from: f64,
     pub(super) past: Vec<((usize, usize), (f64, f64, u32))>,
+    /// The tick the step was last retaken to, counted as `from` is.
+    pub(super) landing: f64,
+}
+
+impl Located {
+    /// The landing this record asked for, when the attempt at `tick` is that landing and none of
+    /// the watches it located rose there (`rising`): the solution at the landing does not cross,
+    /// so the attempt is accepted as an ordinary step and the landing is missed. `from` is the
+    /// tick of the step's start and `earlier` the last missed landing, which this one repeats
+    /// when the step started there.
+    pub(super) fn missed_at(&self, from: f64, tick: f64, rising: &[Rising], earlier: Option<&MissedLanding>) -> Option<MissedLanding> {
+        let watches: Vec<(usize, usize)> = self.past.iter().map(|(key, _)| *key).collect();
+        let rose = rising.iter().any(|watch| watches.contains(&(watch.instance, watch.watch)));
+        let repeated = earlier.is_some_and(|missed| missed.tick == from);
+        (self.landing == tick && !rose).then_some(MissedLanding { tick, watches, repeated })
+    }
+}
+
+/// A landing the locator retook a step to whose solution did not cross (§17.3 rule 3): the step
+/// is accepted there as an ordinary one, and the watches it was meant for are located again from
+/// it, at the next tick when the crossing is estimated there. A step of a few ticks can move no
+/// state by as much as one unit in the last place (at the default 1 fs tick, 25 µA into 1 mF
+/// moves a node 2.5e-17 V a tick, under half an ulp of 0.9 V), so that landing can miss again
+/// with the same solution, and so on step after step. From a landing that missed again
+/// (`repeated`), a watch it was meant for whose crossing is estimated within its `ttol` of the
+/// landing is landed at the latest tick within that `ttol` of the estimate instead, which
+/// §17.3's guarantee allows (the landing exceeds the crossing by at most `ttol` plus one tick).
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct MissedLanding {
+    /// The tick of the missed landing, counted as `Located::from` is.
+    pub(super) tick: f64,
+    /// The `(instance, watch)` of each watch the landing was meant for.
+    pub(super) watches: Vec<(usize, usize)>,
+    /// The step that missed this landing started at an earlier missed landing.
+    pub(super) repeated: bool,
+}
+
+impl MissedLanding {
+    /// Whether a step from `tick` locates `watch` from this landing, missed again.
+    pub(super) fn repeated_for(&self, tick: f64, watch: (usize, usize)) -> bool {
+        self.repeated && self.tick == tick && self.watches.contains(&watch)
+    }
 }
 
 
@@ -668,6 +714,21 @@ impl DeviceRun {
         self.time_loop.origin + self.time_loop.current_time
     }
 
+    /// The tick a crossing estimated at `estimate` is landed on (§17.3 rule 3, §15 T4): the
+    /// estimate rounded up to a tick, and after the accepted time's tick. From a landing of its
+    /// watch that missed again (`after_miss`, `MissedLanding`) with the estimate within `ttol` of
+    /// it, the latest tick within `ttol` of the estimate, so that the step is long enough to move
+    /// the solution across.
+    pub(super) fn landing_tick(&self, estimate: f64, ttol: f64, after_miss: bool) -> f64 {
+        let start = self.time_loop.current_time;
+        let landing = (estimate / self.sample_point).ceil().max((start / self.sample_point).round() + 1.0);
+        if after_miss && estimate - start < ttol {
+            landing.max(((estimate + ttol) / self.sample_point).floor())
+        } else {
+            landing
+        }
+    }
+
     /// Moves the origin of this run's clock forward (`AnalogSide::rebase`): every time the run
     /// holds becomes seconds since the new origin, and what reads absolute time adds `origin.time`
     /// back. A step's history of times (`Located`) moves with them.
@@ -678,8 +739,13 @@ impl DeviceRun {
         self.time_loop.stop = origin.stop;
         self.proposed -= moved;
         self.attempted -= moved;
+        let moved_ticks = (moved / self.sample_point).round();
+        if let Some(missed) = &mut self.missed {
+            missed.tick -= moved_ticks;
+        }
         if let Some(located) = &mut self.located {
             located.from -= moved;
+            located.landing -= moved_ticks;
             for (_, (time, _, _)) in &mut located.past {
                 *time -= moved;
             }
