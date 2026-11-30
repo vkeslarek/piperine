@@ -195,6 +195,13 @@ impl SourceTree {
 }
 
 impl SourceTree {
+    /// The text of every `.msl` file under the workspace's `crates/` and `examples/`.
+    pub fn msl_texts_of_workspace() -> Vec<String> {
+        let root = Self::workspace_root();
+        let paths = ["crates", "examples"].iter().flat_map(|directory| Self::files_under(&root.join(directory)));
+        paths.filter(|path| path.extension().is_some_and(|extension| extension == "msl")).filter_map(|path| std::fs::read_to_string(path).ok()).collect()
+    }
+
     /// Every file under `directory`, recursively, in path order. A directory that cannot be read
     /// is a panic naming it: a guard over a tree that moved must fail, not pass over nothing.
     pub fn files_under(directory: &Path) -> Vec<PathBuf> {
