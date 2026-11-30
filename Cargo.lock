@@ -1384,7 +1384,7 @@ checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
 
 [[package]]
 name = "piperine"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "num-complex",
  "piperine-abi",
@@ -1401,11 +1401,11 @@ dependencies = [
 
 [[package]]
 name = "piperine-abi"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "piperine-analog-solver"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bimap",
  "faer",
@@ -1419,7 +1419,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-api"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "ndarray",
  "num-complex",
@@ -1441,7 +1441,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-cli"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "clap",
  "piperine-api",
@@ -1453,14 +1453,14 @@ dependencies = [
 
 [[package]]
 name = "piperine-digital-solver"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "piperine-abi",
 ]
 
 [[package]]
 name = "piperine-interp"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "piperine-abi",
  "piperine-ir",
@@ -1470,7 +1470,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-ir"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1478,7 +1478,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-lang"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "chumsky",
  "logos",
@@ -1494,7 +1494,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-lang-server"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "crossbeam-channel",
  "lsp-server",
@@ -1509,14 +1509,14 @@ dependencies = [
 
 [[package]]
 name = "piperine-numbers"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "num-bigint",
 ]
 
 [[package]]
 name = "piperine-parity"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "num-bigint",
  "piperine-abi",
@@ -1533,7 +1533,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-plan"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "piperine-abi",
  "piperine-digital-solver",
@@ -1544,7 +1544,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-project"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "git2",
  "piperine-lang",
@@ -1554,7 +1554,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-solver"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bimap",
  "bitflags 2.10.0",
@@ -1574,7 +1574,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-transpile"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "flate2",
  "libloading",
