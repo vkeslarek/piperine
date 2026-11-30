@@ -50,6 +50,7 @@ impl<'a> PinSpec<'a> {
         Self::with(name, kind::EVENT, role, &crate::layout::NONE)
     }
 
+    /// Builds a pin specification with the given identity and layout and empty optional metadata.
     fn with(name: &'a str, kind: u32, role: u32, layout: &'a ShapeLayout) -> Self {
         PinSpec {
             name,
@@ -189,6 +190,7 @@ impl ShapeBuffer {
         }
     }
 
+    /// Stores a copy of text and returns a raw view backed by this buffer.
     fn str(&mut self, s: &str) -> Str<'static> {
         if s.is_empty() {
             return Str::EMPTY;
@@ -199,6 +201,7 @@ impl ShapeBuffer {
         raw
     }
 
+    /// Stores a copy of bytes and returns a raw view backed by this buffer.
     fn bytes(&mut self, b: &[u8]) -> Bytes<'static> {
         if b.is_empty() {
             return Bytes::EMPTY;
@@ -209,6 +212,7 @@ impl ShapeBuffer {
         raw
     }
 
+    /// Copies a layout and its field names into this buffer and returns its raw view.
     fn layout(&mut self, l: &ShapeLayout<'_>) -> ShapeLayout<'static> {
         assert!(l.fields.is_readable(), "ShapeBuffer: a layout whose field list is unreadable (stride {})", l.fields.stride());
         let fields: Vec<ShapeField<'static>> = l
@@ -227,6 +231,7 @@ impl ShapeBuffer {
         ShapeLayout { size: l.size, align: l.align, fields: list }
     }
 
+    /// Copies items into owned storage and returns a raw list backed by that storage.
     fn list<T: Copy>(store: &mut Vec<Box<[T]>>, items: &[T]) -> List<'static, T> {
         let owned: Box<[T]> = items.into();
         let list = List::detached(&owned);

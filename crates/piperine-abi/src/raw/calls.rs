@@ -11,10 +11,15 @@ use core::mem::size_of;
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct Library {
+    /// Size of this library descriptor in bytes.
     pub size: u32,
+    /// ABI minor version implemented by the library.
     pub minor: u32,
+    /// Library name.
     pub name: Str<'static>,
+    /// Library build identifier.
     pub build: Str<'static>,
+    /// Named modules exported by the library.
     pub modules: List<'static, CallModule>,
 }
 
@@ -138,7 +143,9 @@ unsafe impl Sync for CallModule {}
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct CallValue<'a> {
+    /// Index of the prototype parameter pin.
     pub pin: u32,
+    /// Initial value in the pin's layout.
     pub bytes: Bytes<'a>,
 }
 
@@ -146,8 +153,11 @@ pub struct CallValue<'a> {
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct Created {
+    /// Status returned by instance creation.
     pub status: u32,
+    /// Created instance, or a null pointer on failure.
     pub instance: *mut CallInstance,
+    /// Shape of the created instance, or a null pointer on failure.
     pub shape: *const RawShape<'static>,
 }
 
@@ -161,8 +171,11 @@ pub struct CallInstance {
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct Note {
+    /// Device-chosen diagnostic code.
     pub code: u32,
+    /// Number of bytes used in the text buffer.
     pub len: u32,
+    /// Diagnostic text bytes.
     pub text: [u8; NOTE_TEXT],
 }
 
@@ -180,6 +193,7 @@ impl Note {
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct CallEval {
+    /// Size of this frame in bytes.
     pub size: u32,
     /// `[reads.len]` the bytes of each read cell.
     pub input: *const *const u8,
@@ -189,6 +203,7 @@ pub struct CallEval {
     pub seed: *const u8,
     /// `[partials.len]` pre-zeroed.
     pub jacobian: *mut f64,
+    /// Diagnostic note written on failure.
     pub note: *mut Note,
 }
 
@@ -196,11 +211,15 @@ pub struct CallEval {
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct CallReact {
+    /// Size of this frame in bytes.
     pub size: u32,
     /// `[reads.len]`.
     pub input: *const *const u8,
+    /// Host callbacks available to the reaction.
     pub host: *const Host,
+    /// Host context passed to commit callbacks.
     pub host_data: *mut c_void,
+    /// Diagnostic note written on failure.
     pub note: *mut Note,
 }
 
@@ -211,6 +230,7 @@ pub struct Host {
     /// A later minor may append fields: a host whose `size` does not reach a field does not have
     /// it.
     pub size: u32,
+    /// Callback for a commit to a scalar carrier.
     pub commit: CommitFn,
     /// Appended by arrays of carriers; a host whose `size` does not reach it refuses element commits.
     pub commit_element: CommitElementFn,
