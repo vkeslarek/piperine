@@ -1343,7 +1343,7 @@ checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
 
 [[package]]
 name = "piperine"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "num-complex",
  "piperine-abi",
@@ -1360,14 +1360,14 @@ dependencies = [
 
 [[package]]
 name = "piperine-abi"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "piperine-device-fixtures",
 ]
 
 [[package]]
 name = "piperine-analog-solver"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "bimap",
  "faer",
@@ -1382,7 +1382,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-api"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "ndarray",
  "num-complex",
@@ -1405,7 +1405,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-cli"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "clap",
  "piperine-api",
@@ -1417,7 +1417,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-device-fixtures"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "ndarray",
  "num-complex",
@@ -1429,7 +1429,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-digital-solver"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "piperine-abi",
  "piperine-device-fixtures",
@@ -1437,11 +1437,11 @@ dependencies = [
 
 [[package]]
 name = "piperine-heap-fixtures"
-version = "0.3.0"
+version = "0.4.0"
 
 [[package]]
 name = "piperine-interp"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "piperine-abi",
  "piperine-device-fixtures",
@@ -1453,7 +1453,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-ir"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "piperine-ir-fixtures",
  "serde",
@@ -1462,14 +1462,14 @@ dependencies = [
 
 [[package]]
 name = "piperine-ir-fixtures"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "piperine-ir",
 ]
 
 [[package]]
 name = "piperine-lang"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "chumsky",
  "logos",
@@ -1489,7 +1489,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-lang-fixtures"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "piperine-ir",
  "piperine-lang",
@@ -1497,7 +1497,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-numbers"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "num-bigint",
  "piperine-numbers-fixtures",
@@ -1505,7 +1505,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-numbers-fixtures"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "num-bigint",
  "piperine-numbers",
@@ -1513,7 +1513,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-parity"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "num-bigint",
  "piperine-abi",
@@ -1532,7 +1532,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-plan"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "piperine-abi",
  "piperine-device-fixtures",
@@ -1545,7 +1545,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-project"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "git2",
  "piperine-lang",
@@ -1555,7 +1555,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-repository-guards"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "proc-macro2",
  "syn 2.0.118",
@@ -1564,7 +1564,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-solver"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "bimap",
  "bitflags",
@@ -1585,7 +1585,7 @@ dependencies = [
 
 [[package]]
 name = "piperine-transpile"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "flate2",
  "libloading",
