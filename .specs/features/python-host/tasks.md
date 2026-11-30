@@ -241,11 +241,11 @@ member. The ordinary Rust build must not require Python.
 - Skill: NONE
 
 **Done when**:
-- [ ] `crates/piperine-python` is a workspace member outside `default-members`
-- [ ] The `python` feature enables PyO3; the default build does not
-- [ ] `pyproject.toml` names `piperine._piperine`, the Python source directory and the feature
-- [ ] `cargo build --workspace --all-targets` passes with no Python toolchain
-- [ ] The package does not yet expose host behavior
+- [x] `crates/piperine-python` is a workspace member outside `default-members`
+- [x] The `python` feature enables PyO3; the default build does not
+- [x] `pyproject.toml` names `piperine._piperine`, the Python source directory and the feature
+- [x] `cargo build --workspace --all-targets` passes with no Python toolchain
+- [x] The package does not yet expose host behavior
 
 **Tests**: none
 **Gate**: build
