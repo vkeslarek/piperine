@@ -7,15 +7,28 @@
 //! compared with, not a second implementation to keep fast. A form the analog core does not yet give
 //! a meaning to is refused by name, with its origin, when the walk reaches it (`walk`), and a refusal
 //! has no test of its own: the form's first implementation is what tests it.
+//!
+//! Module `composite` finds unsupported composite forms; `generics` finds generic instantiations;
+//! `operators` finds unsupported analog operators; `param_types` and `widths` check parameter
+//! types and number widths the interpreter cannot run. Module `device` provides the factory and
+//! interpreted instances, and `dual` provides the forward-mode numbers used by `walk`.
 
+#![deny(missing_docs)]
+
+/// Detection of unsupported composite forms.
 mod composite;
+/// Device factories and interpreted instances.
 mod device;
 mod dual;
+/// Detection of unsupported generic instantiations.
 mod generics;
 mod interpreter;
+/// Detection of unsupported analog operators.
 mod operators;
+/// Detection of unsupported parameter types.
 mod param_types;
 mod rejected;
+/// Detection of unsupported number widths.
 mod widths;
 mod walk;
 
