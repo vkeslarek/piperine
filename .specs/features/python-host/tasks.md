@@ -697,11 +697,11 @@ Preserve Rust validation, ordering and refusals. Do not expose `force`, `release
 - Skill: NONE
 
 **Done when**:
-- [ ] A driven/`set_at` mixed run matches the Rust request and result
-- [ ] Every current action's refusal path is tested; a refused action changes nothing
-- [ ] `force`, `release`, waits, read-at-instant and `run_until` are absent from the installed module
-- [ ] Python gate passes
-- [ ] Test count: the new tests pass; no existing test removed
+- [x] A driven/`set_at` mixed run matches the Rust request and result
+- [x] Every current action's refusal path is tested; a refused action changes nothing
+- [x] `force`, `release`, waits, read-at-instant and `run_until` are absent from the installed module
+- [x] Python gate passes
+- [x] Test count: the new tests pass; no existing test removed
 
 **Tests**: e2e
 **Gate**: quick (Python)

@@ -6,9 +6,10 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{ApiProject, ApiVerdict, Record, RuntimeSelection, SelectionError, Session};
+use piperine_api::{ApiProject, ApiVerdict, ParamValue, Record, RuntimeSelection, SelectionError, Session};
+use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
-use pyo3::types::PyDict;
+use pyo3::types::{PyBool, PyDict, PyFloat, PyInt};
 
 use crate::analyses::NativeNoiseReport;
 use crate::failure::FailureMap;
@@ -54,6 +55,21 @@ impl NativeSession {
         let top = session.top().to_string();
         let backend = session.backend().name().to_string();
         Ok(NativeSession { session: Some(session), top, backend, records: Vec::new(), verdict: None })
+    }
+
+    /// The `ParamValue` a Python drive value spells: a bool, an integer or a real.
+    fn drive_value(value: &Bound<'_, PyAny>) -> PyResult<ParamValue> {
+        if value.is_instance_of::<PyBool>() {
+            return value.extract::<bool>().map(ParamValue::Bool);
+        }
+        if value.is_instance_of::<PyInt>() {
+            let integer: i64 = value.extract().map_err(|_| PyTypeError::new_err("drive() takes an integer of at most 64 bits"))?;
+            return Ok(ParamValue::Integer(integer));
+        }
+        if value.is_instance_of::<PyFloat>() {
+            return value.extract::<f64>().map(ParamValue::Real);
+        }
+        Err(PyTypeError::new_err("drive() takes a bool, an integer or a real"))
     }
 }
 
@@ -135,6 +151,40 @@ impl NativeSession {
     fn source_at(&mut self, py: Python<'_>, port: &str, value: f64, at: f64) -> PyResult<()> {
         let session = self.session.as_mut().ok_or_else(|| FailureMap::state(py, "this session is closed: open another"))?;
         session.source_at(port, value, at).map_err(|failure| FailureMap::raised(py, &failure))
+    }
+
+    /// Drives the discrete `in` port `port` of the top with `value` at `at`: before the run for
+    /// `at = 0`, else a commit at that transient time. The value must be a bool, an integer or a
+    /// real, each as `drive` reads it.
+    fn drive(&mut self, py: Python<'_>, port: &str, value: &Bound<'_, PyAny>, at: f64) -> PyResult<()> {
+        let chosen = NativeSession::drive_value(value)?;
+        let session = self.session.as_mut().ok_or_else(|| FailureMap::state(py, "this session is closed: open another"))?;
+        session.drive(port, chosen, at).map_err(|failure| FailureMap::raised(py, &failure))
+    }
+
+    /// Drives the `Logic<N>` input `port` of the top with the four-state `pattern` at `at`.
+    fn drive_pattern(&mut self, py: Python<'_>, port: &str, pattern: &str, at: f64) -> PyResult<()> {
+        let session = self.session.as_mut().ok_or_else(|| FailureMap::state(py, "this session is closed: open another"))?;
+        session.drive_pattern(port, pattern, at).map_err(|failure| FailureMap::raised(py, &failure))
+    }
+
+    /// Sets the param `path` to `value` at time `at`.
+    fn set_at(&mut self, py: Python<'_>, path: &str, value: f64, at: f64) -> PyResult<()> {
+        let session = self.session.as_mut().ok_or_else(|| FailureMap::state(py, "this session is closed: open another"))?;
+        session.set_at(path, value, at).map_err(|failure| FailureMap::raised(py, &failure))
+    }
+
+    /// Sets the param `path` to `text`, read as its type reads it, before the run.
+    fn set_text(&mut self, py: Python<'_>, path: &str, text: &str) -> PyResult<()> {
+        let session = self.session.as_mut().ok_or_else(|| FailureMap::state(py, "this session is closed: open another"))?;
+        session.set_text(path, text).map_err(|failure| FailureMap::raised(py, &failure))
+    }
+
+    /// Narrows the session's record streams to `streams` before the run.
+    fn subscribe(&mut self, py: Python<'_>, streams: Vec<String>) -> PyResult<()> {
+        let session = self.session.as_mut().ok_or_else(|| FailureMap::state(py, "this session is closed: open another"))?;
+        let names: Vec<&str> = streams.iter().map(String::as_str).collect();
+        session.subscribe(&names).map_err(|failure| FailureMap::raised(py, &failure))
     }
 
     /// The verdict of the completed run; before one, or after a failed one, a `HostError`.

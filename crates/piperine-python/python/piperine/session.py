@@ -98,6 +98,26 @@ class Session:
         """Change the node port ``port`` to ``value`` at time ``at``; the port must have a source."""
         self._native.source_at(port, value, at)
 
+    def drive(self, port: str, value: object, at: float) -> None:
+        """Drive the discrete ``in`` port ``port`` with ``value`` at time ``at``."""
+        self._native.drive(port, value, at)
+
+    def drive_pattern(self, port: str, pattern: str, at: float) -> None:
+        """Drive the ``Logic<N>`` input ``port`` with the four-state ``pattern`` at time ``at``."""
+        self._native.drive_pattern(port, pattern, at)
+
+    def set_at(self, path: str, value: float, at: float) -> None:
+        """Set the param ``path`` to ``value`` at time ``at``."""
+        self._native.set_at(path, value, at)
+
+    def set_text(self, path: str, text: str) -> None:
+        """Set the param ``path`` to ``text``, read as its type reads it, before the run."""
+        self._native.set_text(path, text)
+
+    def subscribe(self, streams: object) -> None:
+        """Narrow the session's record streams to ``streams`` before the run."""
+        self._native.subscribe(list(streams))
+
     def run(self) -> Table:
         """Run the selected analysis once and return its typed table."""
         return Table(self._native.run())
