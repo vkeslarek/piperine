@@ -11,8 +11,11 @@ use std::sync::{Mutex, MutexGuard};
 
 /// `System` that counts the bytes live and the most that were live since `begin`.
 pub struct HeapCounter {
+    /// Bytes currently allocated through this counter.
     live: AtomicUsize,
+    /// Highest observed live byte count since the measurement began.
     peak: AtomicUsize,
+    /// Serializes measurements because allocations are counted process-wide.
     turn: Mutex<()>,
 }
 
@@ -49,6 +52,7 @@ impl HeapCounter {
 
 // SAFETY: every call forwards to `System`; the counters only observe the sizes.
 unsafe impl GlobalAlloc for HeapCounter {
+    /// Allocates through the system allocator and counts successful allocations.
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         let ptr = unsafe { System.alloc(layout) };
         if !ptr.is_null() {
@@ -57,6 +61,7 @@ unsafe impl GlobalAlloc for HeapCounter {
         ptr
     }
 
+    /// Allocates zeroed memory through the system allocator and counts successes.
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
         let ptr = unsafe { System.alloc_zeroed(layout) };
         if !ptr.is_null() {
@@ -65,11 +70,13 @@ unsafe impl GlobalAlloc for HeapCounter {
         ptr
     }
 
+    /// Releases memory through the system allocator and subtracts its size from the live count.
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
         unsafe { System.dealloc(ptr, layout) };
         self.live.fetch_sub(layout.size(), Ordering::SeqCst);
     }
 
+    /// Resizes a system allocation and updates the live and peak counts on success.
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         let new = unsafe { System.realloc(ptr, layout, new_size) };
         if !new.is_null() {
