@@ -69,7 +69,7 @@ have a home for contracts.
    THEN it SHALL compile and run analyses exactly as the root crate did
    (op/tran/ac/noise, staging, hooks).
 3. WHEN `cargo tree -p piperine-api` runs THEN its dependencies SHALL be
-   exactly {piperine-lang, piperine-codegen, piperine-solver} (+ external
+   exactly {piperine-language, piperine-codegen, piperine-solver} (+ external
    crates) — no python, no cli, no project.
 
 **Independent Test**: a root test importing through `piperine_api::` runs an

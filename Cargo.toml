@@ -6,12 +6,12 @@ members = [
     "crates/piperine-cli",
     "crates/piperine-device-fixtures",
     "crates/piperine-digital-solver",
-    "crates/piperine-interp",
+    "crates/piperine-interpreter",
     "crates/piperine-ir",
     "crates/piperine-heap-fixtures",
     "crates/piperine-ir-fixtures",
-    "crates/piperine-lang-fixtures",
-    "crates/piperine-lang",
+    "crates/piperine-language-fixtures",
+    "crates/piperine-language",
     "crates/piperine-project",
     "crates/piperine-repository-guards",
     "crates/piperine-numbers",
@@ -22,7 +22,7 @@ members = [
     "crates/piperine-transpile",
 ]
 
-default-members = [".", "crates/piperine-abi", "crates/piperine-analog-solver", "crates/piperine-api", "crates/piperine-cli", "crates/piperine-device-fixtures", "crates/piperine-digital-solver", "crates/piperine-heap-fixtures", "crates/piperine-interp", "crates/piperine-ir", "crates/piperine-ir-fixtures", "crates/piperine-lang", "crates/piperine-lang-fixtures", "crates/piperine-numbers", "crates/piperine-numbers-fixtures", "crates/piperine-parity", "crates/piperine-plan", "crates/piperine-project", "crates/piperine-repository-guards", "crates/piperine-solver", "crates/piperine-transpile"]
+default-members = [".", "crates/piperine-abi", "crates/piperine-analog-solver", "crates/piperine-api", "crates/piperine-cli", "crates/piperine-device-fixtures", "crates/piperine-digital-solver", "crates/piperine-heap-fixtures", "crates/piperine-interpreter", "crates/piperine-ir", "crates/piperine-ir-fixtures", "crates/piperine-language", "crates/piperine-language-fixtures", "crates/piperine-numbers", "crates/piperine-numbers-fixtures", "crates/piperine-parity", "crates/piperine-plan", "crates/piperine-project", "crates/piperine-repository-guards", "crates/piperine-solver", "crates/piperine-transpile"]
 
 [workspace.package]
 version = "0.4.0"
@@ -40,7 +40,7 @@ piperine-api = { path = "crates/piperine-api" }
 # the proof the shell re-exports the full host surface.
 [dev-dependencies]
 # The suites also reach lang directly (SourceMap setup) — dev-only edges, not part of the shell's public story.
-piperine-lang = { path = "crates/piperine-lang" }
+piperine-language = { path = "crates/piperine-language" }
 piperine-solver = { path = "crates/piperine-solver" }
 piperine-transpile = { path = "crates/piperine-transpile" }
 # The scenarios (`tests/scenarios.rs`) read each twin's command with the binary's own parser and the

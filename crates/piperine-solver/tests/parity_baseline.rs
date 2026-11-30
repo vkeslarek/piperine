@@ -80,7 +80,7 @@ fn parity_rc_transient() {
     let v_last = last.get_node(&CircuitBuilding::node_id(&mid)).unwrap();
 
     assert!((t_last - 1e-3).abs() < 1e-12, "t_last = {t_last}");
-    // Re-pinned when `PiController::propose_dt` was made monotone in the error
+    // Re-pinned when `PiController::propose_time_step` was made monotone in the error
     // (bounded `de`, `p >= 0` — see `analyses/convergence.rs`). That fix changes
     // the adaptive grid, so this captured value moved by 4.8e-7.
     //

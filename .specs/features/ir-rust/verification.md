@@ -26,7 +26,7 @@
 | parity (op 3, dc 2, ac 1, tran 2) | 8 passed |
 | backends | 1 passed |
 | contract | 15 passed |
-| gate extras: `parity_corpus`, `suite_hygiene`, `workspace_shape` + `crate_boundaries`, `piperine-interp`, `piperine-plan` | all passed |
+| gate extras: `parity_corpus`, `suite_hygiene`, `workspace_shape` + `crate_boundaries`, `piperine-interpreter`, `piperine-plan` | all passed |
 
 ## Mutation runs (each reverted; tree clean afterwards)
 
@@ -50,7 +50,7 @@ The unset variable really runs both backends, and the seven twins really run gen
 
 ## Independent read of the five goldens (T10)
 
-Each golden followed from `tests/ngspice/devices.msl` and `crates/piperine-lang/std/analog.msl` to the Rust line by line: `vt` is `K_B * T / Q` with the exact CODATA values, left to right; `pnjlim` is the std text branch by branch (`-old - 1.0`, `2.0 * old - 1.0`, both `ln` arms, comparisons on `.value()`); the diode's `nvt`, `vcrit` (`2.0_f64.sqrt()` as `R::constant(2.0).sqrt()`), `vd = limit(...)`, `id` and the split of `id + gmin() * vd + ddt(cj0 * vd)` into a flow and a charge term are faithful; the three limit rules are those of `Walk::limit_site` (seed start on `AGE 0` or `STATIC && AGE 1`, `old` the seed there else `LAST`, `LIMITED` raised to the seed only when starting from it); Resistor, Capacitor (`c * (p - n)` as a charge), Isource and Vsource (`p - n - (dc * source_scale + stim_ac)` as `eq`) follow their contributions; the affine terms are `c + (0.0 + g0*x0 + g1*x1)` from the evaluation at 0, pin partials from it and the stimulus partial from the iterate; precedence is the value printer's (`a - (b + c)`, `a / (b * c)`, `-x.exp()` vs `(-x).exp()` all parenthesized where Rust needs it). No SI literal occurs in the M1 bodies; the reals print shortest. No line is unexplained.
+Each golden followed from `tests/ngspice/devices.msl` and `crates/piperine-language/std/analog.msl` to the Rust line by line: `vt` is `K_B * T / Q` with the exact CODATA values, left to right; `pnjlim` is the std text branch by branch (`-old - 1.0`, `2.0 * old - 1.0`, both `ln` arms, comparisons on `.value()`); the diode's `nvt`, `vcrit` (`2.0_f64.sqrt()` as `R::constant(2.0).sqrt()`), `vd = limit(...)`, `id` and the split of `id + gmin() * vd + ddt(cj0 * vd)` into a flow and a charge term are faithful; the three limit rules are those of `Walk::limit_site` (seed start on `AGE 0` or `STATIC && AGE 1`, `old` the seed there else `LAST`, `LIMITED` raised to the seed only when starting from it); Resistor, Capacitor (`c * (p - n)` as a charge), Isource and Vsource (`p - n - (dc * source_scale + stim_ac)` as `eq`) follow their contributions; the affine terms are `c + (0.0 + g0*x0 + g1*x1)` from the evaluation at 0, pin partials from it and the stimulus partial from the iterate; precedence is the value printer's (`a - (b + c)`, `a / (b * c)`, `-x.exp()` vs `(-x).exp()` all parenthesized where Rust needs it). No SI literal occurs in the M1 bodies; the reals print shortest. No line is unexplained.
 
 ## Checks
 
@@ -200,7 +200,7 @@ Each finding closed by its own commit (F2 and F3 together), named in `Closed`. T
 | parity (op 3, dc 2, ac 1, tran 2) | 8 passed |
 | backends | 1 passed |
 | contract | 15 passed |
-| gate extras: `parity_corpus` 4, `suite_hygiene` 12, `workspace_shape` 8 + `crate_boundaries` 12, `piperine-interp` (all targets), `piperine-plan` (all targets) | all passed |
+| gate extras: `parity_corpus` 4, `suite_hygiene` 12, `workspace_shape` 8 + `crate_boundaries` 12, `piperine-interpreter` (all targets), `piperine-plan` (all targets) | all passed |
 
 Mutations re-run against the fixed tests (each reverted): the affine value printed `c + 0.0 + g0*x0 + g1*x1` turns C33 red (F4); the compiled `exp` value times 1.01 turns C39 red (F9); the environment variable printed `temperature` again turns C104 red (F3). The old unconditional `remove` stayed green under C19's `Transpiler::compile` race in three runs: the window is the microseconds between the lookup and the remove, so F5 is closed by construction and the race pins RS-04 AC 4 on the real path.
 

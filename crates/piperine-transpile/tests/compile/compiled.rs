@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 
 use piperine_abi::caller::Handle;
 use piperine_abi::raw::{ShapeCell, List, CallModule, RawShape, status};
-use piperine_interp::Interpreter;
+use piperine_interpreter::Interpreter;
 use piperine_ir::{Ir, IrBuilder, NodeRef};
 use piperine_plan::{BodyPlan, Modules};
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};

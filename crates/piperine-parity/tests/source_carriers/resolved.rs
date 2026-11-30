@@ -13,9 +13,9 @@ use piperine_api::{TableCell, Failure, ApiRecordField, RequestOverrides, ApiProj
 use piperine_transpile::Settings;
 use piperine_parity::project::ParityProject;
 
-use piperine_parity::mixed;
+use piperine_parity::mixed_design;
 
-use mixed::{BuiltDesign, Seen};
+use mixed_design::{BuiltDesign, Seen};
 
 /// A sink that keeps nothing: a run is judged by what it returns.
 struct Ignore;

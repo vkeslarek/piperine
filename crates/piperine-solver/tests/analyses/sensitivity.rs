@@ -4,7 +4,7 @@
 
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::circuits::NodeMap;
-use piperine_solver::prelude::{CircuitInstance, AnalysisContext, CoreNet, SensitivityAnalysisOptions};
+use piperine_solver::prelude::{CircuitInstance, AnalysisContext, CircuitNet, SensitivityAnalysisOptions};
 
 /// Divider analytics: `v_mid = V·r2/(r1+r2)` →
 /// `∂v_mid/∂r2 = V·r1/(r1+r2)² = 2.5e-3 V/Ω` and `∂v_mid/∂v1.dc = 0.5`.
@@ -30,7 +30,7 @@ fn divider_sensitivities_match_analytic_values() {
 }
 
 /// Nonlinear (diode) circuit: the sensitivity is step-size independent —
-/// `dp_rel = 1e-6` and `dp_rel = 1e-4` agree within 1e-3 relative — and
+/// `parameter_step_relative = 1e-6` and `parameter_step_relative = 1e-4` agree within 1e-3 relative — and
 /// has the physical sign (raising `r1` drops the diode voltage).
 #[test]
 fn diode_sensitivity_is_step_independent_and_signed() {
@@ -78,7 +78,7 @@ fn sensitivity_error_paths_are_loud() {
     assert!(err.to_string().contains("bogus"), "names the param: {err}");
 
     // Non-addressable output: a digital net is not a solved analog net — loud.
-    let digital = CoreNet::digital(0, "d0");
+    let digital = CircuitNet::digital(0, "d0");
     let err = circuit
         .sensitivity(
             SensitivityAnalysisOptions::new(vec![digital], vec![("r2".into(), "r".into())]),

@@ -62,7 +62,7 @@ impl AbiSensitivityShapes {
         AbiSensitivityShapes::cell_of(cell::PIN, index)
     }
 
-    /// The shape of `Gd`, built once and shared by every instance.
+    /// The shape of `DiscreteConductance`, built once and shared by every instance.
     pub fn discrete_conductance_shape() -> ShapeRef {
         let mut s = ShapeBuffer::new();
         s.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &R_DEFAULT, ..PinSpec::discrete("r", role::PARAM, &F64) });

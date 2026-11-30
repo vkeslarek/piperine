@@ -14,7 +14,7 @@ planned here.
 
 | Area | Today | Where |
 | ---- | ----- | ----- |
-| Value types of the checker | `Ty::{F64, Bool, Unit, UInt, Int, Enum(unit variants only), Option, Tuple (only as a tuple-`let` initializer), Fn, Carrier, Event, Str, Node, Module}`. `has_repr` is `bool`, integers, `f64`, unit enums | `crates/piperine-lang/src/types/ty.rs` |
+| Value types of the checker | `Ty::{F64, Bool, Unit, UInt, Int, Enum(unit variants only), Option, Tuple (only as a tuple-`let` initializer), Fn, Carrier, Event, Str, Node, Module}`. `has_repr` is `bool`, integers, `f64`, unit enums | `crates/piperine-language/src/types/ty.rs` |
 | Refusals | every form outside the subset is one `P0001` named by `Unsupported` (exhaustive, no wildcard): `assignment`, `while`/`loop`/`for`, `break`, `return`, `?`, `field access`, `index expression`, `struct expression`, `array expression`, `` `let mut` binding ``, `range pattern`, a guard, a binding in an or-pattern, `if let` other than `Some(p)`, a closure outside a `Fn`-typed argument, "a function that calls itself" | `types/unsupported.rs`, `types/control.rs`, `types/compound.rs`, `types/expr.rs:211`, `types/call.rs:333` |
 | `match` | an `if` chain over the scrutinee (`elab/compound.rs` `arms_chain`); exhaustiveness counts integer literals only up to 16 bits; a non-exhaustive `match` is `P0002` | `types/control.rs` (`exhaustive`) |
 | Enums | an enum of `V` unit variants is its tag `UInt<ceil(log2 V)>` in the IR (`EnumLayout`); no IR type names it; a host reads the tag (`GAPS.md` §4.7) | `elab/compound.rs` |
@@ -28,7 +28,7 @@ planned here.
 | Generated values | `rt::Carried` (bytes and levels; `to_levels -> u64`, so at most 64 levels), `rt::Flagged<T>` (one flag per value), `rt::Merge` | `crates/piperine-transpile/src/rt/flag.rs` |
 | Carrier layouts | static layouts per scalar (`CarrierLayout::of`); records laid out field after field (`RecordLayout`) | `crates/piperine-plan/src/digital.rs` |
 | Host | reads the IR for metadata (`Metadata::of(ir, ..)`); `Cell` is a scalar; `--param` takes a param path and a scalar | `crates/piperine-api/src/metadata.rs`, `table.rs`, `host.rs` |
-| Interpreter | frozen at the M1 analog subset (R1); `walk.rs` names a refused form (`form`, `form_name`) | `crates/piperine-interp/src/walk.rs` |
+| Interpreter | frozen at the M1 analog subset (R1); `walk.rs` names a refused form (`form`, `form_name`) | `crates/piperine-interpreter/src/walk.rs` |
 
 ---
 
@@ -44,7 +44,7 @@ flowchart LR
     ir --> plan["piperine-plan: composite layouts<br/>(dotted fields, arrays as count)"]
     plan --> print["piperine-transpile print/: Rust items for the arena,<br/>plain control under known decisions,<br/>rt::Unrolled + written-local tuples under unknown ones"]
     print --> rt["rt: Trips (2^24), Depth (1024),<br/>Unrolled (64, exit by exit),<br/>Merge for tuples, Carried for composites"]
-    ir --> interp["piperine-interp: refuses each new form by name (R1)"]
+    ir --> interp["piperine-interpreter: refuses each new form by name (R1)"]
     rt --> api["piperine-api: composite Cell, enum names from the IR arena"]
     api --> cli["piperine-cli: literal syntax in text and JSON Lines,<br/>dotted leaves in CSV and plot"]
 ```
@@ -135,23 +135,23 @@ without a contribution or placement stays a loop in the IR.
 
 | Component | Location | How to Use |
 | --------- | -------- | ---------- |
-| `Unsupported` (named refusals) | `crates/piperine-lang/src/types/unsupported.rs` | each form this feature lifts leaves its `P0001` path; forms still refused (phase C, D, generics) keep their names |
-| `Checker::pattern`, `Covers`, `exhaustive` | `crates/piperine-lang/src/types/control.rs` | extended to guards, ranges (intervals), `@`, or-bindings, tuple/struct/variant/slice patterns; exhaustiveness by interval cover |
-| `tuple_let`, `enum_type`, `derives` | `crates/piperine-lang/src/types/compound.rs` | generalized: tuple types anywhere; payload enums; derive lookup for H.8 |
-| `Checker::closure`, `closure_typed` | `crates/piperine-lang/src/types/call.rs` | closures outside a `Fn`-typed argument; first-call typing of a let-bound closure |
-| `arms_chain`, `pattern_test`, `option_test` | `crates/piperine-lang/src/elab/compound.rs` | `match` stays an `if` chain; arm tests gain guards, ranges, variant tests, bindings |
-| `Known`, `Flag` | `crates/piperine-lang/src/elab/known.rs` | a mutable local's flag is the join of its initializer and every assignment (a loop to its fixed point) |
-| `Variants` (one IR function per flag pattern) | `crates/piperine-lang/src/elab/variants.rs` | recursion: a variant is registered before its body is lowered, so a recursive call finds it |
-| `ConstEval`, `Folded`, `ConstFault` | `crates/piperine-lang/src/elab/consts.rs` | gains an environment of mutable locals, loops, exits and composite values (`ConstValue`) |
-| Hoisting `Frame` (`hoist.rs`, and `structural.rs` from `analog-structure`) | `crates/piperine-lang/src/elab/` | a placement inside an unrolled analog loop is a frame per iteration |
-| `records.rs` inlining of an emitting `fn` | `crates/piperine-lang/src/elab/records.rs` | the model for inlining a recursive call reached from `analog` |
+| `Unsupported` (named refusals) | `crates/piperine-language/src/types/unsupported.rs` | each form this feature lifts leaves its `P0001` path; forms still refused (phase C, D, generics) keep their names |
+| `Checker::pattern`, `Covers`, `exhaustive` | `crates/piperine-language/src/types/control.rs` | extended to guards, ranges (intervals), `@`, or-bindings, tuple/struct/variant/slice patterns; exhaustiveness by interval cover |
+| `tuple_let`, `enum_type`, `derives` | `crates/piperine-language/src/types/compound.rs` | generalized: tuple types anywhere; payload enums; derive lookup for H.8 |
+| `Checker::closure`, `closure_typed` | `crates/piperine-language/src/types/call.rs` | closures outside a `Fn`-typed argument; first-call typing of a let-bound closure |
+| `arms_chain`, `pattern_test`, `option_test` | `crates/piperine-language/src/elab/compound.rs` | `match` stays an `if` chain; arm tests gain guards, ranges, variant tests, bindings |
+| `Known`, `Flag` | `crates/piperine-language/src/elab/known.rs` | a mutable local's flag is the join of its initializer and every assignment (a loop to its fixed point) |
+| `Variants` (one IR function per flag pattern) | `crates/piperine-language/src/elab/variants.rs` | recursion: a variant is registered before its body is lowered, so a recursive call finds it |
+| `ConstEval`, `Folded`, `ConstFault` | `crates/piperine-language/src/elab/consts.rs` | gains an environment of mutable locals, loops, exits and composite values (`ConstValue`) |
+| Hoisting `Frame` (`hoist.rs`, and `structural.rs` from `analog-structure`) | `crates/piperine-language/src/elab/` | a placement inside an unrolled analog loop is a frame per iteration |
+| `records.rs` inlining of an emitting `fn` | `crates/piperine-language/src/elab/records.rs` | the model for inlining a recursive call reached from `analog` |
 | `Statements::of` (ABI statement numbering) | `crates/piperine-ir/src/statements.rs` | a commit inside a loop is one statement (§12.1.14): the walk visits a loop body once |
 | `rt::Merge`, `Flagged::choose`, `Commits::branch`/`run`, `rt::Attempt`, `rt::Panic` | `crates/piperine-transpile/src/rt/{flag,control,commits}.rs` | the merge of written-local tuples, `Unrolled`, loop and depth panics |
 | `ValuePrinter::merged`, `holds_effect`, `block_lines` | `crates/piperine-transpile/src/print/value.rs` | the arms of a merged `if` return their written locals; new forms print in sibling files |
 | `RecordLayout`, `CarrierLayout` | `crates/piperine-plan/src/digital.rs` | composite layouts built field by field, packed (alignment 1), one known byte per composite |
 | `ShapeBuf` (owned layouts) | `crates/piperine-abi/src/shape.rs` | owned composite layouts; no ABI change |
 | `Metadata::of(ir, ..)`, `Cell`, `Streams` | `crates/piperine-api/src/{metadata,table,record}.rs` | composite cells decoded with the IR arena |
-| Interpreter refusal by name | `crates/piperine-interp/src/walk.rs` (`form`, `form_name`) | one arm per new form; `tests/frozen.rs` pins each |
+| Interpreter refusal by name | `crates/piperine-interpreter/src/walk.rs` (`form`, `form_name`) | one arm per new form; `tests/frozen.rs` pins each |
 
 ### Integration Points
 
@@ -210,7 +210,7 @@ Each new file has one purpose and an owner type; methods of an existing owner (`
   length, variant tests and fields, `Option` pack and parts, default values.
 - **`print/types.rs`** (`TypeItems`): the Rust items of the IR arena and their `Carried` impls.
 
-### Checker (`crates/piperine-lang/src/types`)
+### Checker (`crates/piperine-language/src/types`)
 
 - **`assign.rs`** (`impl Checker`): places, `let mut`, compound assignment, deferred
   initialization (§1.7.5), moves of non-`Copy` values (§1.4.7): `E0183`.
@@ -228,7 +228,7 @@ Each new file has one purpose and an owner type; methods of an existing owner (`
   the traits of built-in types (H.8 rule 7), `Repr` (`E0110`).
 - **`catalogue.rs`** (existing): the H.5, H.6 and H.7 rows.
 
-### Elaborator (`crates/piperine-lang/src/elab`)
+### Elaborator (`crates/piperine-language/src/elab`)
 
 - **`control.rs`** (`impl Elaboration`): `let mut`, assignments, loops, exits, closures, function
   values, recursion registration.
@@ -284,7 +284,7 @@ pub enum Expr { /* …, appended: */
     OptionPack { is: ExprId, value: ExprId }, OptionPart { option: ExprId, part: LevelPart }, Default(ValueType),
 }
 
-// piperine-lang types/ty.rs
+// piperine-language types/ty.rs
 pub enum Ty { /* …, */ Struct(DeclId), Array(Box<Ty>, u64), Slice(Box<Ty>), Ref(Box<Ty>),
               Range(Box<Ty>), Iterator(Box<Ty>), Closure(ClosureId) }   // Tuple and Enum widen
 
@@ -326,11 +326,11 @@ pub enum Cell { /* …, */ Composite(Box<CompositeCell>) }
 
 | What | Why | Task |
 | ---- | --- | ---- |
-| `crates/piperine-lang/tests/types_compound.rs` / `types_subset.rs` assertions of `P0001` for a form this feature lifts (`assignment`, `for loop`, `while loop`, `struct expression`, `a match arm guard`, `range pattern in a match arm`, `a binding in an or-pattern`, `` `if let` with a pattern other than `Some(p)` ``, "closure outside an argument…", "a function that calls itself", `tuple expression`, `array type`, `field access`, `index expression`, "enum … with a variant with a payload", "… with a `#[repr]` attribute") | each becomes the acceptance test of the criterion that lifts it; the commit names both | the task that lifts the form |
+| `crates/piperine-language/tests/types_compound.rs` / `types_subset.rs` assertions of `P0001` for a form this feature lifts (`assignment`, `for loop`, `while loop`, `struct expression`, `a match arm guard`, `range pattern in a match arm`, `a binding in an or-pattern`, `` `if let` with a pattern other than `Some(p)` ``, "closure outside an argument…", "a function that calls itself", `tuple expression`, `array type`, `field access`, `index expression`, "enum … with a variant with a payload", "… with a `#[repr]` attribute") | each becomes the acceptance test of the criterion that lifts it; the commit names both | the task that lifts the form |
 | A test asserting `P0002` for a non-exhaustive `match` | becomes `E0184` (§1.6, docs/spec) | T15 |
 | `crates/piperine-ir/tests/check.rs` "function calls itself" | recursion is allowed outside `analog` (§3 rule 12) | T5 |
 | Generated text of designs with a unit enum (the buck's modes) | the enum prints as a Rust enum instead of `rt::UInt<k>` (CV-20 AC 4) | T48 |
-| `crates/piperine-lang/tests/fixtures/elab/*.txt` printouts with an enum tag | the IR prints `enum Mode` instead of `u2` | T48 |
+| `crates/piperine-language/tests/fixtures/elab/*.txt` printouts with an enum tag | the IR prints `enum Mode` instead of `u2` | T48 |
 
 Never moving: the 7 ngspice twin goldens, `crates/piperine-parity/src/contract.rs`, the transpile
 goldens of `crates/piperine-transpile/tests/golden/`, every parity target, every buck target's
@@ -342,11 +342,11 @@ assertions, the ABI's `MINOR`.
 
 | File | Lane | What this feature does there |
 | ---- | ---- | ---------------------------- |
-| `crates/piperine-lang/src/elab/{analog.rs,contribute.rs,structural.rs,hoist.rs,lower.rs,known.rs}` | `analog-structure` (ROADMAP item 7, closing on `feature/analog-structure`, not on `main` at `04053a51`) | T1 rebases onto `main` after it merges and re-reads these; the analog unrolling phase (T25, T26) is the only one that enters `structural.rs`/`hoist.rs`, and it reads `Frame` as the unit of a placement per iteration |
-| `crates/piperine-lang/src/types/{check.rs,expr.rs,call.rs}`, `elab/variants.rs` | `generics` (item 9, after this feature's phase B) | this feature adds no type parameter; `Ty::Array` holds a concrete `u64`; a generic `struct`/`enum` stays `P0001` (`GN-06` lifts it); a capturing closure passed to a user `fn` stays refused (`GN-01`). `generics` starts from this feature's merged tree |
+| `crates/piperine-language/src/elab/{analog.rs,contribute.rs,structural.rs,hoist.rs,lower.rs,known.rs}` | `analog-structure` (ROADMAP item 7, closing on `feature/analog-structure`, not on `main` at `04053a51`) | T1 rebases onto `main` after it merges and re-reads these; the analog unrolling phase (T25, T26) is the only one that enters `structural.rs`/`hoist.rs`, and it reads `Frame` as the unit of a placement per iteration |
+| `crates/piperine-language/src/types/{check.rs,expr.rs,call.rs}`, `elab/variants.rs` | `generics` (item 9, after this feature's phase B) | this feature adds no type parameter; `Ty::Array` holds a concrete `u64`; a generic `struct`/`enum` stays `P0001` (`GN-06` lifts it); a capturing closure passed to a user `fn` stays refused (`GN-01`). `generics` starts from this feature's merged tree |
 | `crates/piperine-transpile/src/rt/{flag,control,commits}.rs` | `unknown-semantics-per-level` (item 11) | `Merge` for tuples and composites goes through `Merge::merge` of each field, so per-level changes `Flagged` bodies only |
 | `crates/piperine-api/src/host.rs`, `metadata.rs` | `params-and-io` (item 10) | composite params by leaf path; `params-and-io` later adds integer, enum and `Option` params on the same path |
-| `GAPS.md`, `crates/piperine-lang/tests/spec_text.rs`, `crates/piperine-cli/tests/docs.rs` | shared | rows removed in the closing commits; appended assertions only |
+| `GAPS.md`, `crates/piperine-language/tests/spec_text.rs`, `crates/piperine-cli/tests/docs.rs` | shared | rows removed in the closing commits; appended assertions only |
 
 ---
 
@@ -363,7 +363,7 @@ assertions, the ABI's `MINOR`.
 | A capture by value (§3 rule 3) vs Rust's default capture by reference | printer | a later `let mut` assignment would be seen by the closure | closures print `move \|..\|` (§1.5.14: `move` changes nothing in MSL, so it is always written) |
 | Typing a let-bound closure without annotations | `types/call.rs:328` ("no type variable") | §1.4.4 lets uses fix the parameter types | the first call in the same body fixes them (decision D17); a closure never called with unannotated parameters is `E0181` |
 | `analog-structure` not yet merged | `feature/analog-structure` (`33910195`) | textual conflicts in `elab/` and `print/` | T1 rebases first; analog-only tasks in their own phase |
-| `zi_nd` itself needs generics and arrays of carriers | `crates/piperine-lang/std/analog.msl:152` | the spec's Independent Test cannot run the module | its reaction body's value computation runs as a free function over `[f64; N]` parameters (T53); the module waits for `generics` and phase C |
+| `zi_nd` itself needs generics and arrays of carriers | `crates/piperine-language/std/analog.msl:152` | the spec's Independent Test cannot run the module | its reaction body's value computation runs as a free function over `[f64; N]` parameters (T53); the module waits for `generics` and phase C |
 | Test coverage gap: no source-level target exercises a reaction loop that commits | `crates/piperine-parity/tests/` | §12.1.14 untested | `source_control.rs` covers it (T20) |
 
 ---

@@ -545,7 +545,7 @@ impl Devices {
         IrOrigin { file: "all.msl".into(), line: 1, column: 1 }
     }
 
-    /// A body that constructs every `Expr`, `Stmt`, `Addend`, `Terminal` and `Site` variant the
+    /// A body that constructs every `Expression`, `Statement`, `Addend`, `Terminal` and `AnalogSite` variant the
     /// five devices leave out.
     pub fn everything(b: &mut IrBuilder) -> BodyId {
         let el = Self::electrical(b);

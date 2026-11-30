@@ -6,7 +6,7 @@ use std::path::Path;
 
 use crate::error::TranspileError;
 
-/// Holds an exclusive provisioning lock until dropped.
+/// The exclusive lock on a toolchain's lock file, held until this value is dropped.
 pub struct ProvisionLock {
     file: File,
 }
@@ -14,7 +14,7 @@ pub struct ProvisionLock {
 impl ProvisionLock {
     /// Waits for the exclusive lock on `path`, creating the file when absent.
     pub fn acquire(path: &Path) -> Result<ProvisionLock, TranspileError> {
-        let failure = |cause: String| TranspileError::Toolchain { dir: path.to_path_buf(), cause };
+        let failure = |cause: String| TranspileError::Toolchain { directory: path.to_path_buf(), cause };
         let file = OpenOptions::new()
             .create(true)
             .truncate(false)

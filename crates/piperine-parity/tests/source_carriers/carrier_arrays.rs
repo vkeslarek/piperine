@@ -9,7 +9,7 @@ use piperine_parity::source::run;
 use piperine_api::{ApiRecordField, Record};
 use run::SourceRun;
 use piperine_parity::buck_fixture::NetChanges;
-use piperine_parity::mixed::BuiltDesign;
+use piperine_parity::mixed_design::BuiltDesign;
 
 /// The model files of `tests/carrier_arrays/`.
 const RUN: SourceRun = SourceRun::in_directory("tests/carrier_arrays");

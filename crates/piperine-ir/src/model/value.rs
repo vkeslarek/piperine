@@ -35,7 +35,7 @@ pub enum Expression {
         /// The operation to apply.
         operator: UnaryOp,
         /// The operand.
-        expression: ExpressionId,
+        expression: ExpressionId
     },
     /// A binary operation on two expressions.
     Binary {
@@ -44,7 +44,7 @@ pub enum Expression {
         /// The left operand.
         left: ExpressionId,
         /// The right operand.
-        right: ExpressionId,
+        right: ExpressionId
     },
     /// `if cond { then } else { otherwise }`: runs the arm `cond` selects.
     If {
@@ -53,42 +53,42 @@ pub enum Expression {
         /// The expression evaluated when the condition holds.
         then: ExpressionId,
         /// The expression evaluated otherwise.
-        otherwise: ExpressionId,
+        otherwise: ExpressionId
     },
     /// A sequence of statements followed by an optional result expression.
     Block {
         /// Statements executed in order.
         statements: Vec<StatementId>,
         /// The result, or unit when absent.
-        value: Option<ExpressionId>,
+        value: Option<ExpressionId>
     },
     /// A call to a named IR function.
     Call {
         /// The function to call.
         function: FunctionId,
         /// Arguments in parameter order.
-        arguments: Vec<ExpressionId>,
+        arguments: Vec<ExpressionId>
     },
     /// A call to a built-in mathematical function.
     Math {
         /// The mathematical function.
         function: MathFn,
         /// Arguments in parameter order.
-        arguments: Vec<ExpressionId>,
+        arguments: Vec<ExpressionId>
     },
     /// A closure represented by local parameter slots and a body expression.
     Closure {
         /// Local indices receiving the arguments.
         params: Vec<u32>,
         /// The expression evaluated on invocation.
-        body: ExpressionId,
+        body: ExpressionId
     },
     /// The potential difference between two terminals.
     Probe {
         /// The positive terminal.
         plus: Terminal,
         /// The negative terminal.
-        minus: Terminal,
+        minus: Terminal
     },
     /// A value supplied by the simulation environment.
     Environment(ValueEnvironment),
@@ -101,7 +101,7 @@ pub enum Expression {
         /// The limiter function value.
         limiter: ExpressionId,
         /// The optional initial value.
-        seed: Option<ExpressionId>,
+        seed: Option<ExpressionId>
     },
     /// An AC stimulus site and its magnitude and optional phase.
     Stimulus {
@@ -110,7 +110,7 @@ pub enum Expression {
         /// The stimulus magnitude.
         magnitude: ExpressionId,
         /// The optional stimulus phase.
-        phase: Option<ExpressionId>,
+        phase: Option<ExpressionId>
     },
     /// An integer literal; its `UnsignedInteger<N>` or `Integer<N>` type is the expression's type.
     Integer(i128),
@@ -124,7 +124,7 @@ pub enum Expression {
         /// The value to cast.
         expression: ExpressionId,
         /// The destination type.
-        to: ValueType,
+        to: ValueType
     },
     /// `receiver.method(args)`: one of the closed set of value methods.
     Method {
@@ -133,7 +133,7 @@ pub enum Expression {
         /// The receiver value.
         receiver: ExpressionId,
         /// Arguments after the receiver, in order.
-        arguments: Vec<ExpressionId>,
+        arguments: Vec<ExpressionId>
     },
     /// A read of a carrier of the body, by index; its type is the carrier's.
     Carrier(u32),
@@ -141,7 +141,7 @@ pub enum Expression {
     /// an `f64`, by branch index. The branch carries a potential contribution in the body.
     Flow {
         /// The body branch index.
-        branch: u32,
+        branch: u32
     },
     /// `c.prev()`: carrier `c`'s value before its most recent change (§3.3), of the carrier's type;
     /// before the first change it is the initial value.
@@ -164,7 +164,7 @@ pub enum Expression {
     /// Constant during an analysis; its parts are read through `OptionPart` like any packed option.
     SessionParameter {
         /// The index into the body's session parameters.
-        parameter: u32,
+        parameter: u32
     },
     /// `fired(e)` in a reaction: whether the body's event `e` fired in this microstep (the
     /// `CHANGED` byte of its pin), a known `bool`.
@@ -178,7 +178,7 @@ pub enum Expression {
         /// The option's contained value.
         value: ExpressionId,
         /// The fault message, or the default unwrap message.
-        message: Option<String>,
+        message: Option<String>
     },
     /// `same(a, b)` (§22.1.4): every level has the same value. `a` and `b` have one type; the
     /// result is a `bool`.
@@ -186,7 +186,7 @@ pub enum Expression {
         /// The first value.
         first: ExpressionId,
         /// The second value.
-        second: ExpressionId,
+        second: ExpressionId
     },
     /// `cast::<A, B>(expression)` (§22.1.3): the levels of `expression` under type `to`, which has the same
     /// number of levels; the result is an `Option<to>`, `None` for a tag that names no variant.
@@ -197,20 +197,20 @@ pub enum Expression {
         /// The destination value type inside the option.
         to: ValueType,
         /// Valid destination enum tags, when the destination is an enum.
-        tags: Option<Vec<i128>>,
+        tags: Option<Vec<i128>>
     },
     /// `loop { body }` (§1.8): runs `body` until a `Break`. Its type is its breaks' value type,
     /// `()` for a `break` with no value.
     Loop {
         /// Statements executed on each iteration.
-        body: Vec<StatementId>,
+        body: Vec<StatementId>
     },
     /// `while cond { body }`: runs `body` while `cond`, a `bool`, holds. Its type is `()`.
     While {
         /// The condition tested before each iteration.
         condition: ExpressionId,
         /// Statements executed on each iteration.
-        body: Vec<StatementId>,
+        body: Vec<StatementId>
     },
     /// `for local in low..high { body }`, `..=` when `inclusive`, walked from the top down when
     /// `reverse` (`.rev()`): `local` takes each integer of the range, `low` and `high` have one
@@ -227,7 +227,7 @@ pub enum Expression {
         /// Whether to traverse the range in reverse.
         reverse: bool,
         /// Statements executed on each iteration.
-        body: Vec<StatementId>,
+        body: Vec<StatementId>
     },
     /// `break` or `break value`: leaves the innermost loop; a value only out of a `Loop`. It
     /// fits any expected type, as it never produces one.
@@ -244,7 +244,7 @@ pub enum Expression {
         /// The function value to call.
         callee: ExpressionId,
         /// Arguments in parameter order.
-        arguments: Vec<ExpressionId>,
+        arguments: Vec<ExpressionId>
     },
     /// `(a, b, ..)`: a tuple of the operands, lowest field first. Its type is `Tuple`.
     Tuple(Vec<ExpressionId>),
@@ -255,14 +255,14 @@ pub enum Expression {
         /// The value to repeat.
         element: ExpressionId,
         /// The number of elements.
-        count: u64,
+        count: u64
     },
     /// `S { x: a, y: b }` or `S(a, b)`: a struct of the arena, its fields in declaration order.
     StructOf {
         /// The struct's arena type.
         value_type: IrTypeId,
         /// Field values in declaration order.
-        fields: Vec<ExpressionId>,
+        fields: Vec<ExpressionId>
     },
     /// A variant of an enum of the arena with its fields in declaration order.
     VariantOf {
@@ -271,21 +271,21 @@ pub enum Expression {
         /// The variant's index in the enum.
         variant: u32,
         /// Field values in declaration order.
-        fields: Vec<ExpressionId>,
+        fields: Vec<ExpressionId>
     },
     /// `expression.field`, `expression.0`: field `index` of a struct or a tuple.
     Field {
         /// The struct or tuple value.
         expression: ExpressionId,
         /// The field index.
-        index: u32,
+        index: u32
     },
     /// `expression[index]`: an element of an array; `index` has an integer type.
     Index {
         /// The array value.
         expression: ExpressionId,
         /// The element index expression.
-        index: ExpressionId,
+        index: ExpressionId
     },
     /// `expression.len()`: the length of an array, a `UnsignedInteger<64>`.
     Length(ExpressionId),
@@ -294,7 +294,7 @@ pub enum Expression {
         /// The enum value to inspect.
         expression: ExpressionId,
         /// The variant index to test.
-        variant: u32,
+        variant: u32
     },
     /// Field `field` of variant `variant` of an enum value: defined where `IsVariant` holds.
     VariantField {
@@ -303,7 +303,7 @@ pub enum Expression {
         /// The variant index.
         variant: u32,
         /// The field index within the variant.
-        field: u32,
+        field: u32
     },
     /// The `Option<T>` made from the pair `(is, value)` that value code keeps (MD-67): `is` a
     /// `bool`, `value` a `T`.
@@ -311,14 +311,14 @@ pub enum Expression {
         /// The presence flag.
         is: ExpressionId,
         /// The contained value.
-        value: ExpressionId,
+        value: ExpressionId
     },
     /// One half of an `Option<T>` as the pair: `Is` gives a `bool`, `Value` the `T`.
     OptionPart {
         /// The option to inspect.
         option: ExpressionId,
         /// The part to extract.
-        part: LevelPart,
+        part: LevelPart
     },
     /// `T::default()` (H.8 rule 4): the type is the one written.
     Default(ValueType),
@@ -331,7 +331,7 @@ pub enum Expression {
         /// The ordered sample pairs.
         table: Vec<(IrReal, IrReal)>,
         /// Interpolation and extrapolation rules.
-        control: TableControl,
+        control: TableControl
     },
     /// The derivative of the `Table` with the same `table` and `control` with respect to `x`: the slope of
     /// its interpolant at `x` (§22.2.15 rule 5). An `f64`.
@@ -341,7 +341,7 @@ pub enum Expression {
         /// The ordered sample pairs.
         table: Vec<(IrReal, IrReal)>,
         /// Interpolation and extrapolation rules.
-        control: TableControl,
+        control: TableControl
     },
     /// `x[index]`: the value of one element of the array carrier `carrier`, `index` an integer expression (any
     /// integer; a run-time index past the end is a fault of the run, CV-25 AC 5). Typed as the carrier's `value_type`.
@@ -349,21 +349,21 @@ pub enum Expression {
         /// The array carrier's index in the body.
         carrier: u32,
         /// The element index expression.
-        index: ExpressionId,
+        index: ExpressionId
     },
     /// `x[index].prev()`: the value an element had before its last change; typed as the carrier's `value_type`.
     ElementPrevious {
         /// The array carrier's index in the body.
         carrier: u32,
         /// The element index expression.
-        index: ExpressionId,
+        index: ExpressionId
     },
     /// `x[index].changed()` read as a value in a reaction (§13 rule 9): a `bool`.
     ElementChanged {
         /// The array carrier's index in the body.
         carrier: u32,
         /// The element index expression.
-        index: ExpressionId,
+        index: ExpressionId
     },
     /// `s.others()` (§5.2.11): what the drives of the net but this body's own resolve to, of the type `V` of the
     /// `Resolved` carrier `carrier`.
@@ -377,7 +377,7 @@ pub enum Expression {
         /// Indices of the drive carriers to consider.
         drives: Vec<u32>,
         /// The drive carrier index to exclude, if any.
-        except: Option<u32>,
+        except: Option<u32>
     },
 }
 
@@ -497,7 +497,7 @@ pub enum Statement {
         /// Index of the local being bound.
         local: u32,
         /// Expression evaluated to initialize the local.
-        initial_value: ExpressionId,
+        initial_value: ExpressionId
     },
     /// Evaluate an expression as a statement.
     Expression(ExpressionId),
@@ -508,7 +508,7 @@ pub enum Statement {
         /// Whether the contribution drives flow or potential.
         quantity: QuantityRole,
         /// The signed terms of the contribution.
-        addends: Vec<Addend>,
+        addends: Vec<Addend>
     },
     /// `carrier <- value;` or `carrier <- value after delay;`, in a reaction.
     Commit {
@@ -520,7 +520,7 @@ pub enum Statement {
         after: Option<ExpressionId>,
         /// Optional projection into the carrier; absent for a whole-carrier commit.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        target: Option<CommitTarget>,
+        target: Option<CommitTarget>
     },
     /// `emit("stream", f: value, …)`, in a reaction: one record of stream `stream` (its index
     /// in the body's streams). Counted with the commits in the reaction's statement numbering.
@@ -528,7 +528,7 @@ pub enum Statement {
         /// Index of the body's stream.
         stream: u32,
         /// Fields of the emitted record.
-        fields: Vec<EmitField>,
+        fields: Vec<EmitField>
     },
     /// `emit("stream", f: value, …)` in the `analog` block: one record of the stream of trace
     /// site `site` (`Body::traces`), written when the statement executes.
@@ -536,7 +536,7 @@ pub enum Statement {
         /// Index of the body's trace site.
         site: u32,
         /// Fields of the emitted record.
-        fields: Vec<EmitField>,
+        fields: Vec<EmitField>
     },
     /// `bound_step(value);` at the top level of the `analog` block: the solver's next step is no
     /// longer than `value`, an `f64`. `site` numbers the statements of the body. `when` is the
@@ -549,7 +549,7 @@ pub enum Statement {
         /// Maximum next step.
         value: ExpressionId,
         /// Optional condition under which the bound applies.
-        when: Option<ExpressionId>,
+        when: Option<ExpressionId>
     },
     /// `place = value;`, or `place op= value;` when `op` is set (§1.5.12): the target is a place
     /// of a `mutable` local. Not an ABI statement: it writes a local, never the outside.
@@ -559,7 +559,7 @@ pub enum Statement {
         /// Compound-assignment operation, or `None` for a plain assignment.
         operator: Option<BinaryOp>,
         /// Right-hand side of the assignment.
-        value: ExpressionId,
+        value: ExpressionId
     },
 }
 

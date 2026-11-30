@@ -5,7 +5,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use piperine_lang::pom::CrateGraph;
+use piperine_language::pom::CrateGraph;
 
 use crate::cli::Out;
 use crate::exit::CliExit;

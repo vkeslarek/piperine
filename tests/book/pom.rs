@@ -2,12 +2,12 @@
 //! comparator the chapter walks through, run through `piperine::`, and the statements the chapter makes
 //! about what building a design gives (it always builds, a syntax error goes to `diagnostics()`, a
 //! generation `for` stays one `for`, a later stage raises the type errors), asserted on the object
-//! model of `piperine_lang::pom`. Each test opens with the inventory ids it holds, from
+//! model of `piperine_language::pom`. Each test opens with the inventory ids it holds, from
 //! `tests/book/inventory.tsv`.
 
 use crate::support;
 
-use piperine_lang::pom::Design;
+use piperine_language::pom::Design;
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 

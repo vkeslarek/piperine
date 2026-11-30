@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::handle::Body;
+use crate::reading::Body;
 use crate::model::EventSource;
 
 use super::walk::DependencyWalk;

@@ -13,7 +13,7 @@
 //! variants; `on_digital_settled` has one call site) were about the removed
 //! per-hook contract and its event queue; they are listed in `removed.txt`.
 
-use piperine_device_fixtures::mixed;
+use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::solver_devices::digital_settle_subscriber::{InitialLowSetter, LagInverter, SETTLED, Subscriber};
 use piperine_device_fixtures::digital;
 use std::cell::RefCell;
@@ -88,7 +88,7 @@ impl SettleSubscriber {
 
     /// The start helper `start`.
     fn start(b: &mut CircuitBuilder) {
-        b.device(mixed::Delay::module(), "kick", &[("at", ParamValue::Real(FLIP_AT))], &[SettleSubscriber::net("go")]);
+        b.device(mixed_design::Delay::module(), "kick", &[("at", ParamValue::Real(FLIP_AT))], &[SettleSubscriber::net("go")]);
         b.device(InitialLowSetter::module(), "driver", &[], &[SettleSubscriber::net("a"), SettleSubscriber::net("go")]);
     }
 

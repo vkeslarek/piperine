@@ -8,7 +8,7 @@ You are a BATCH WORKER for feature `msl-packages` in the worktree /home/keslarek
 2. Read: `.specs/features/msl-packages/{spec.md,design.md,tasks.md}` (your tasks, the Test Coverage
    Matrix, Gate Check Commands, `## Checks` — test functions MUST use exactly the names the checks
    cite so `test <name> ... ok` matches), the skill's `references/coding-principles.md`, the code
-   already in `crates/piperine-lang/src/{msl,pom}/`, `crates/piperine-project/src/`, `context.md` (user decisions U1–U6, binding), and the docs/spec sections your tasks cite.
+   already in `crates/piperine-language/src/{msl,pom}/`, `crates/piperine-project/src/`, `context.md` (user decisions U1–U6, binding), and the docs/spec sections your tasks cite.
 3. Per task: assumptions/files/success → tests from the spec ACs (never from the implementation) →
    implement → task gate → mark complete in tasks.md → `python3
    /home/keslarek/.claude/skills/tlc-spec-driven/scripts/check_commit.py --message "<msg>"` → one
@@ -17,8 +17,8 @@ You are a BATCH WORKER for feature `msl-packages` in the worktree /home/keslarek
 
 Rules:
 - Cargo: never set CARGO_TARGET_DIR (the environment provides a shared one); never `cargo clean`,
-  never `--workspace`. Only `-p piperine-lang` / `-p piperine-project`.
-- `piperine-lang` builds with zero warnings at every commit (`**Build**` line); from T15 on, `piperine-project` too. Other workspace
+  never `--workspace`. Only `-p piperine-language` / `-p piperine-project`.
+- `piperine-language` builds with zero warnings at every commit (`**Build**` line); from T15 on, `piperine-project` too. Other workspace
   crates are already broken — ignore them.
 - No macros of your own (`macro_rules!`/proc-macros); derives are fine. Plain data + helpers.
 - Tests: every new target opens with a `//!` scope header; no `#[ignore]`; no file-scope `#![allow]`.

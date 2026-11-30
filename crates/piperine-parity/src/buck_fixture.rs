@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use crate::project::ParityProject;
 use piperine_solver::protocol::{SideAnalysisKind, ObservationKind};
 
-use crate::mixed::Seen;
+use crate::mixed_design::Seen;
 
 /// Where the buck tests keep their model files: `tests/buck/`, and the buck package of `examples/buck`.
 pub struct BuckProject;

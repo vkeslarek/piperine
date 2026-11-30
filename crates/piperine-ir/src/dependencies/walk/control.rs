@@ -1,5 +1,5 @@
 //! The dependency walk over mutation, loops, exits and recursion (composite-values CV-01 to
-//! CV-03, CV-07): the methods of [`Walk`] that give an assignment, a loop, a `break`, a `return`
+//! CV-03, CV-07): the methods of [`DependencyWalk`] that give an assignment, a loop, a `break`, a `return`
 //! and a recursive call their abstract value.
 //!
 //! The lattice stays finite, so every fixed point here ends:

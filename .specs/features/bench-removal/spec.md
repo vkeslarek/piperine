@@ -52,7 +52,7 @@ single Rust library face — host plumbing hides inside `piperine-bench`.
 | Test relocation | `piperine-bench/tests/{ngspice_validation, ngspice/, spice_smoke, spice/, compile_once_sweep, run_examples}` move to root-crate `tests/`; `bench.rs` (PHDL-bench e2e) deleted | Tests of the host API belong to the host crate | n (agent) |
 | run_examples contract | Every `.phdl` elaborates + every `.py` runs green | Keeps both artifact kinds guarded | n (agent) |
 | Python doc home | Docstrings on every public class/method + `docs/spec/` host-API part (or appendix) + README section; examples referenced | "documentá-la" | n (agent) |
-| eval/ interpreter | `eval/` bench interpreter + `tasks.rs` allowlist removed from piperine-lang; **const/param-fold evaluation kept** (elaboration needs it) — split verified during design | Elaboration still folds constants | n (agent) |
+| eval/ interpreter | `eval/` bench interpreter + `tasks.rs` allowlist removed from piperine-language; **const/param-fold evaluation kept** (elaboration needs it) — split verified during design | Elaboration still folds constants | n (agent) |
 
 **Open questions:** none — all resolved or logged above.
 
@@ -66,7 +66,7 @@ single Rust library face — host plumbing hides inside `piperine-bench`.
    syntax error (keyword no longer exists).
 2. WHEN the workspace builds THEN no bench AST node, interpreter path, task
    allowlist, or `Design::benches()` surface SHALL remain (grep-clean:
-   `bench` absent from piperine-lang public API).
+   `bench` absent from piperine-language public API).
 3. WHEN elaboration folds parameters/constants THEN behavior SHALL be
    unchanged (const-eval split from bench-eval; existing elab tests green).
 

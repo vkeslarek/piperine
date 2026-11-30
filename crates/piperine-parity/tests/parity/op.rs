@@ -2,7 +2,7 @@
 //! of a `Dc` solve of each twin, on each selected backend, agree with the values ngspice prints for
 //! its `.cir`, under `DC_VOLTAGE`. One test per fixture, named after it; ngspice runs once per twin.
 
-use piperine_lang::elab::StructuralOverrides;
+use piperine_language::elaboration::StructuralOverrides;
 use piperine_parity::backend::BackendSelection;
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};

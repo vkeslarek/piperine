@@ -119,8 +119,8 @@ impl StatementPrinter {
         Ok(lines.join("\n"))
     }
 
-    /// `place = value;`, or `place = place op value;` for `place op= value;`: the `rt` integers,
-    /// `Real` has the operators but no `op=` forms (§1.5.12).
+    /// `place = value;`, or `place = place op value;` for `place op= value;`: the `runtime` integers,
+    /// `RuntimeReal` has the operators but no `op=` forms (§1.5.12).
     fn assign(&self, expressions: &ExpressionPrinter<'_>, place: &Place, op: Option<BinaryOp>, value: ExpressionId) -> Result<String, TranspileError> {
         if !place.path.is_empty() {
             return self.assign_through(expressions, place, op, value);
@@ -171,7 +171,7 @@ impl StatementPrinter {
                 Projection::Index(index) => {
                     let ValueType::Array(element, _) = &ty else { return Err(expressions.unsupported(value, "an assignment to an element of a value that is not an array")) };
                     let site = expressions.site(value);
-                    target = format!("{target}[rt::Index::of({}, {target}.len(), {site:?})]", expressions.index_value(*index)?);
+                    target = format!("{target}[runtime::ControlIndex::of({}, {target}.len(), {site:?})]", expressions.index_value(*index)?);
                     ty = (**element).clone();
                 }
             }

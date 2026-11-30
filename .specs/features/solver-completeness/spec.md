@@ -22,7 +22,7 @@ The user's vision (2026-11-14): the solver is the owner of events and dispatches
 
 | Feature | Reason |
 | ------- | ------ |
-| The elaborator, codegen and the connection of the solver to `piperine-lang` | planned separately, after a discussion about codegen (user, round 2) |
+| The elaborator, codegen and the connection of the solver to `piperine-language` | planned separately, after a discussion about codegen (user, round 2) |
 | Integration tests and ngspice parity runs | user: "por enquanto vamos ter que nos contentar com unitários pois integrado só vai existir depois que conectarmos o solver ao lang" |
 | Rebuilding `piperine-api` as a solver-backed surface (`Session` over Rust-built circuits, results, waveform, units) | accepted by the user as the target; its own feature after `solver-restructure` |
 | `piperine-cli`, `piperine-lang-server` | stay in the tree; user: "ambos vão ter sua própria feature" |
@@ -51,7 +51,7 @@ The user's vision (2026-11-14): the solver is the owner of events and dispatches
 | Which digital events cut an analog step (Q8) | only an event that crosses the boundary, that is, changes something analog reads. Purely digital activity never forces an analog solve. Where analog code exists it is solved at every analog time step | user: "o solver analógico roda em todo timestep... se existir qualquer código analog, tem que rodar ele"; round 2: "Q8. Ok" | y |
 | The residual test's tolerances (Q9) | the present mapping stays (ngspice parity); §17.1.2 is amended to match | user: "a paridade com ngspice é um strenght bem alto e um ponto positivissimo"; round 2: "mantém Q7 e Q9" | y |
 | Crates removed (Q10) | `piperine-ir`, `piperine-codegen`, `piperine-python`, `piperine-plugin`, `piperine-plugin-macros`; the root package's VAMS end-to-end tests; `examples/*.vams` | user: "Vamos remover o IR, cranelift e Python por agora. Vamos deixar apenas a API testável em RUST, solver, linguagem, apenas o core"; round 2: "plugin pro enquanto vai embora" | y |
-| Crates kept | `piperine-lang`, `piperine-project`, the solver crates, `piperine-api` (to be reduced), `piperine-cli`, `piperine-lang-server` | user: "lang-server é bom ficar... cli também... api aceito" | y |
+| Crates kept | `piperine-language`, `piperine-project`, the solver crates, `piperine-api` (to be reduced), `piperine-cli`, `piperine-lang-server` | user: "lang-server é bom ficar... cli também... api aceito" | y |
 | The `Element` ABI | may change freely in this refactor | user: "fica a vontade para mudar o ABI também ok?" | y |
 | Feature split and who builds what | (A) `solver-restructure`, structure only, done. (B) replaced on 2026-11-15 by `spec-abi-amendments`, then `solver-abi-core`, then `solver-abi-digital` and `solver-abi-analog` in parallel worktrees, then `solver-abi-integration`. Sonnet implements and Opus verifies by default; a feature that is delicate and not large is implemented by Opus and verified by a different Opus, as the orchestrator decides (user, 2026-11-15, superseding the round-2 roles). Then `solver-time-point`, `solver-crossings`, `solver-host-seam`, `solver-numerics`, each reduced as listed in "After the device ABI" | user: "Core cleanup + solver-split poderia ser uma feature só pois é refactor de estrtura. Digital dag + analog split uma feature separada pois quero que mexer no core core (mudança de logica) seja implementada por opus e verificada com fable" | y |
 | Proof vehicle | unit tests on hand-written Rust `Element`s, per crate | user: unit tests only for now | y |

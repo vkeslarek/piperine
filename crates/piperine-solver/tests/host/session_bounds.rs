@@ -4,7 +4,7 @@
 //! reached, and its default by the value the failure names.
 
 use piperine_device_fixtures::circuits::CircuitBuilding;
-use piperine_device_fixtures::mixed;
+use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::digital;
 use piperine_solver::abi::{AnalogReference, ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, AnalysisContext};
@@ -77,11 +77,11 @@ impl BoundedLoops {
         let a = b.node("a");
         let r = b.node("r");
         CircuitBuilding::add_voltage_source(&mut b, "vr", 0.5, &r, &gnd);
-        b.device(mixed::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[BoundedLoops::net("code"), BindPort::Node(a.clone())]);
-        b.device(mixed::Comparator::module(), "cmp", &[], &[BindPort::Node(a.clone()), BindPort::Node(r), BoundedLoops::net("cmp")]);
+        b.device(mixed_design::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[BoundedLoops::net("code"), BindPort::Node(a.clone())]);
+        b.device(mixed_design::Comparator::module(), "cmp", &[], &[BindPort::Node(a.clone()), BindPort::Node(r), BoundedLoops::net("cmp")]);
         b.device(digital::DataFlipFlop::module(), "ff", &[], &[BoundedLoops::net("cmp"), BoundedLoops::net("code"), BoundedLoops::net("q")]);
         b.device(digital::Inverter::module(), "inv", &[], &[BoundedLoops::net(code_from), BoundedLoops::net("code")]);
-        b.device(mixed::SettleCount::module(), "settle", &[], &[]);
+        b.device(mixed_design::SettleCount::module(), "settle", &[], &[]);
         (b, a)
     }
 

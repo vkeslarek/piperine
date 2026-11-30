@@ -25,6 +25,7 @@ accounts
 accumulator
 accuracy
 acknowledge
+acquire
 acronyms
 across
 act
@@ -62,6 +63,7 @@ again
 against
 age
 aged
+agent
 aggregate
 aggregates
 agree
@@ -138,6 +140,7 @@ apply
 approximate
 arc
 architecture
+archive
 are
 area
 arena
@@ -439,6 +442,7 @@ clause
 clean
 clear
 clears
+climbs
 clip
 clipper
 clips
@@ -829,6 +833,7 @@ display
 displays
 disputed
 distinct
+distribution
 dithered
 dithers
 diverge
@@ -860,6 +865,8 @@ double
 doubled
 doubling
 down
+download
+downloaded
 drain
 drained
 draws
@@ -1073,6 +1080,7 @@ femtoseconds
 fence
 fences
 fetch
+fetcher
 few
 fewer
 fibonacci
@@ -1268,6 +1276,7 @@ hardware
 harness
 has
 hash
+hashing
 have
 head
 header
@@ -1295,6 +1304,7 @@ hierarchy
 high
 higher
 highest
+hint
 hiss
 historical
 histories
@@ -1409,6 +1419,8 @@ insert
 inserted
 inside
 install
+installed
+installer
 instance
 instances
 instant
@@ -1605,6 +1617,7 @@ linearly
 lines
 link
 linked
+linker
 links
 lint
 list
@@ -1761,6 +1774,7 @@ misfit
 mismatch
 mismatched
 misplaced
+missed
 misses
 missing
 mistake
@@ -2165,6 +2179,8 @@ protocols
 prototype
 proves
 provider
+provision
+provisioned
 pseudo
 public
 published
@@ -2552,6 +2568,7 @@ serialize
 serialized
 serializes
 series
+server
 serves
 session
 sessions
@@ -2803,6 +2820,7 @@ supplier
 supplies
 supply
 support
+supported
 suppression
 surface
 surroundings
@@ -2929,6 +2947,7 @@ tolerance
 tolerances
 tone
 too
+toolchain
 top
 tops
 total
@@ -3057,6 +3076,8 @@ unmatched
 unnamed
 unobserved
 unordered
+unpack
+unpacker
 unpaired
 unparenthesized
 unparsable

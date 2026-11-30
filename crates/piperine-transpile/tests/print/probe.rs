@@ -6,23 +6,23 @@ use std::path::Path;
 use std::process::Command;
 
 use piperine_transpile::Rustc;
-use piperine_transpile::rt::{CONTROL, INT, PIN, REAL};
+use piperine_transpile::runtime::{CONTROL, INT, PIN, REAL};
 
-/// The `rt.rs` of a probe: the runtime without `commits.rs`, which needs the ABI crate.
+/// The `runtime.rs` of a probe: the runtime without `commits.rs`, which needs the ABI crate.
 const ROOT: &str = "\
 pub mod control;
-pub mod int;
+pub mod integer;
 pub mod pin;
 pub mod real;
 
 #[allow(unused_imports)]
-pub use control::{Depth, Index, Panic, Trips};
+pub use control::{ControlDepth, ControlIndex, Panic, Trips};
 #[allow(unused_imports)]
 pub use pin::{Carried, LevelWords};
 #[allow(unused_imports)]
-pub use int::{Int, UInt, Unwrap};
+pub use integer::{Integer, UnsignedInteger, Unwrap};
 #[allow(unused_imports)]
-pub use real::{Dual, Real};
+pub use real::{RealDual, RuntimeReal};
 ";
 
 /// One program to build and run.
@@ -35,11 +35,11 @@ impl Probe {
     pub fn run(functions: &[String], main: &str) -> String {
         let dir = tempfile::tempdir().expect("a temp dir");
         let root = dir.path();
-        std::fs::create_dir_all(root.join("rt")).expect("rt dir");
-        for (path, text) in [("rt.rs", ROOT), ("rt/real.rs", REAL), ("rt/int.rs", INT), ("rt/pin.rs", PIN), ("rt/control.rs", CONTROL)] {
+        std::fs::create_dir_all(root.join("runtime")).expect("runtime dir");
+        for (path, text) in [("runtime.rs", ROOT), ("runtime/real.rs", REAL), ("runtime/integer.rs", INT), ("runtime/pin.rs", PIN), ("runtime/control.rs", CONTROL)] {
             std::fs::write(root.join(path), text).expect("a runtime file");
         }
-        let program = format!("mod rt;\n#[allow(unused_imports)]\nuse rt::Real;\n\n{}\n\n{main}\n", functions.join("\n\n"));
+        let program = format!("mod runtime;\n#[allow(unused_imports)]\nuse runtime::RuntimeReal;\n\n{}\n\n{main}\n", functions.join("\n\n"));
         std::fs::write(root.join("main.rs"), program).expect("main.rs");
         let compiler = std::env::var_os("PIPERINE_RUSTC").unwrap_or_else(|| "rustc".into());
         let built = Command::new(compiler)

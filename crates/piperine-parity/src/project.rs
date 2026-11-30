@@ -1,4 +1,4 @@
-//! `Project`: a crate graph read from disk (a root crate and the dependency crates it names),
+//! `ParityProject`: a crate graph read from disk (a root crate and the dependency crates it names),
 //! taken through type check and elaboration to an `Ir`, and through the transpiler to a circuit
 //! on the solver. It is how the tests of `msl-digital` run MSL that places items of another
 //! package (the buck) without a host API. A stage that refuses the design is returned with its
@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use piperine_ir::Ir;
-use piperine_lang::elab::Elaborator;
-use piperine_lang::pom::{CrateGraph, Design, DesignDiagnostic};
-use piperine_lang::types::Types;
+use piperine_language::elaboration::Elaborator;
+use piperine_language::pom::{CrateGraph, Design, DesignDiagnostic};
+use piperine_language::types::Types;
 use piperine_solver::prelude::CircuitInstance;
 use piperine_transpile::{Compiled, Settings, Transpiler};
 

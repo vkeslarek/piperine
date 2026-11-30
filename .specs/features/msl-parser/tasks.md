@@ -11,12 +11,12 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/msl-parser/design.md`
 **Status**: Done
 **Approved**: 2026-11-13 - user: "Faz uma limpeza antes de iniciar para limpar lixinhos. Aprovo e pode iniciar"
-**Build**: `cargo build -p piperine-lang --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^warning'); cargo test -p piperine --test suite_hygiene`
-**Run lexer**: `cargo test -p piperine-lang --test msl lexer::`
-**Run parser**: `cargo test -p piperine-lang --test msl parser::`
-**Run errors**: `cargo test -p piperine-lang --test msl errors::`
-**Run corpus**: `cargo test -p piperine-lang --test msl corpus::`
-**Run print**: `cargo test -p piperine-lang --test msl print::`
+**Build**: `cargo build -p piperine-language --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^warning'); cargo test -p piperine --test suite_hygiene`
+**Run lexer**: `cargo test -p piperine-language --test msl lexer::`
+**Run parser**: `cargo test -p piperine-language --test msl parser::`
+**Run errors**: `cargo test -p piperine-language --test msl errors::`
+**Run corpus**: `cargo test -p piperine-language --test msl corpus::`
+**Run print**: `cargo test -p piperine-language --test msl print::`
 
 Executors: Sonnet sub-agents. Verifier: Opus. Cargo uses the environment's shared `CARGO_TARGET_DIR` (`/var/tmp/piperine-target`); the earlier per-command override split the cache in two and the build ran out of disk. Work in `/home/keslarek/Git/piperine-msl-spec`, branch `feature/msl-parser`.
 
@@ -28,11 +28,11 @@ Executors: Sonnet sub-agents. Verifier: Opus. Cargo uses the environment's share
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
-| Lexer (`msl/lexer.rs`) | integration (crate `tests/`) | 1:1 to spec MSLP-01 ACs; every Appendix A token class and every lexical error code | `crates/piperine-lang/tests/msl_lexer.rs` | run lexer |
-| Parser (`msl/parser/*`) | integration | every B.3 production and every inherited form class has a fixture; MSLP-02 ACs 1:1 | `crates/piperine-lang/tests/msl_parser.rs` | run parser |
-| Diagnostics / recovery | integration | every parse-phase error row (17) has a fixture asserting code + span; MSLP-04 ACs 1:1 | `crates/piperine-lang/tests/msl_errors.rs` | run errors |
-| Spec corpus | integration | every ` ```rust* ` fence in `docs/spec/*.md` | `crates/piperine-lang/tests/msl_corpus.rs` | run corpus |
-| Printer (`msl/print.rs`) | integration | round-trip + idempotence over the whole corpus; docs/attrs fixture | `crates/piperine-lang/tests/msl_print.rs` | run print |
+| Lexer (`msl/lexer.rs`) | integration (crate `tests/`) | 1:1 to spec MSLP-01 ACs; every Appendix A token class and every lexical error code | `crates/piperine-language/tests/msl_lexer.rs` | run lexer |
+| Parser (`msl/parser/*`) | integration | every B.3 production and every inherited form class has a fixture; MSLP-02 ACs 1:1 | `crates/piperine-language/tests/msl_parser.rs` | run parser |
+| Diagnostics / recovery | integration | every parse-phase error row (17) has a fixture asserting code + span; MSLP-04 ACs 1:1 | `crates/piperine-language/tests/msl_errors.rs` | run errors |
+| Spec corpus | integration | every ` ```rust* ` fence in `docs/spec/*.md` | `crates/piperine-language/tests/msl_corpus.rs` | run corpus |
+| Printer (`msl/print.rs`) | integration | round-trip + idempotence over the whole corpus; docs/attrs fixture | `crates/piperine-language/tests/msl_print.rs` | run print |
 | AST types, span, module wiring | none | build gate only | - | build |
 
 ## Gate Check Commands
@@ -42,7 +42,7 @@ Executors: Sonnet sub-agents. Verifier: Opus. Cargo uses the environment's share
 | Gate Level | When to Use | Command |
 | ---------- | ----------- | ------- |
 | Quick | after a task that adds/changes tests in one target | the task's own `Run <target>` line |
-| Full | after a parser task (parser + errors + corpus may move together) | `cargo test -p piperine-lang --test msl_lexer --test msl_parser --test msl_errors` (+ `--test msl_corpus`/`--test msl_print` once they exist) |
+| Full | after a parser task (parser + errors + corpus may move together) | `cargo test -p piperine-language --test msl_lexer --test msl_parser --test msl_errors` (+ `--test msl_corpus`/`--test msl_print` once they exist) |
 | Build | every task before commit | `**Build**` line above |
 
 ---
@@ -79,14 +79,14 @@ T11 → T12 → T13 → T14 → T15
 
 ### T1: Module skeleton, dependencies, spans and diagnostics
 
-**What**: Add `logos` and `chumsky` (latest stable 0.x, exact version pinned and recorded in the commit body) to `piperine-lang`; create `src/msl/mod.rs` with `span.rs` + `diag.rs` (`Span`, `Diagnostic` implementing `miette::Diagnostic`, `render()`), export `pub mod msl` from `lib.rs`.
-**Where**: `crates/piperine-lang/src/msl/diag.rs` (+ `mod.rs`, `span.rs`, `Cargo.toml`, one line in `lib.rs`)
+**What**: Add `logos` and `chumsky` (latest stable 0.x, exact version pinned and recorded in the commit body) to `piperine-language`; create `src/msl/mod.rs` with `span.rs` + `diag.rs` (`Span`, `Diagnostic` implementing `miette::Diagnostic`, `render()`), export `pub mod msl` from `lib.rs`.
+**Where**: `crates/piperine-language/src/msl/diag.rs` (+ `mod.rs`, `span.rs`, `Cargo.toml`, one line in `lib.rs`)
 **Depends on**: None
 **Reuses**: `miette` already in `Cargo.toml`
 **Requirement**: MSLP-04
 
 **Done when**:
-- [x] `cargo build -p piperine-lang --all-targets` has zero warnings
+- [x] `cargo build -p piperine-language --all-targets` has zero warnings
 - [x] `Diagnostic` carries code, message, primary label span, optional help
 - [x] Build gate passes
 
@@ -99,7 +99,7 @@ T11 → T12 → T13 → T14 → T15
 ### T2: Token set and keyword classification
 
 **What**: `Token` enum via logos: identifiers, reserved keywords (Rust 2024 strict + MSL `module nature signal on out flip after`), `Unknown`, punctuation incl. `+>` and `<-`, line/block comments skipped, `///`/`//!` doc-comment tokens; contextual keywords stay `Ident`. `lex()` returns tokens with spans.
-**Where**: `crates/piperine-lang/src/msl/lexer.rs`
+**Where**: `crates/piperine-language/src/msl/lexer.rs`
 **Depends on**: T1
 **Reuses**: Appendix A token tables
 **Requirement**: MSLP-01
@@ -117,7 +117,7 @@ T11 → T12 → T13 → T14 → T15
 ### T3: Literals and lexical errors
 
 **What**: integer/float/string literals; SI-suffixed literals (value scaled, raw text kept); `E0902` malformed SI, `E0905` dropped token classes, unterminated block comment/string (one diagnostic, continue), non-UTF-8 entry `lex_bytes`.
-**Where**: `crates/piperine-lang/src/msl/lexer.rs` (modify)
+**Where**: `crates/piperine-language/src/msl/lexer.rs` (modify)
 **Depends on**: T2
 **Reuses**: Appendix A §A.2 SI table
 **Requirement**: MSLP-01, MSLP-06
@@ -135,7 +135,7 @@ T11 → T12 → T13 → T14 → T15
 ### T4: AST node types
 
 **What**: all AST types (items, Rust value forms, MSL additions per B.3) with `span` on every node, and a `strip_spans()` (or span-insensitive equality) used by round-trip tests.
-**Where**: `crates/piperine-lang/src/msl/ast.rs`
+**Where**: `crates/piperine-language/src/msl/ast.rs`
 **Depends on**: T3
 **Reuses**: B.3 production list; design §Components
 **Requirement**: MSLP-02
@@ -153,7 +153,7 @@ T11 → T12 → T13 → T14 → T15
 ### T5: Types, paths, generics, patterns
 
 **What**: chumsky parsers for types (incl. `UInt<{N+1}>`, arrays, tuples, `&'static str`, `flip T`, `Option<sigtype>`), paths with generic args/turbofish, generics + `where`, patterns.
-**Where**: `crates/piperine-lang/src/msl/parser/ty.rs` (+ `pat.rs`, `mod.rs` entry `parse_type`/`parse_pat`)
+**Where**: `crates/piperine-language/src/msl/parser/ty.rs` (+ `pat.rs`, `mod.rs` entry `parse_type`/`parse_pat`)
 **Depends on**: T4
 **Reuses**: lexer tokens
 **Requirement**: MSLP-02
@@ -171,7 +171,7 @@ T11 → T12 → T13 → T14 → T15
 ### T6: Expressions and statements
 
 **What**: Pratt expressions (Rust precedence), literals incl. `Unknown`, calls with named args, method calls, closures, blocks, `if`/`match`/`for`/`while`/`loop`, `let`; statements `contribution` (`expr +> expr;`) and `commit` (`place <- expr [after expr];`) at any depth; `E0907` for `+>`/`<-` inside an expression; nesting depth limit (diagnostic, no overflow).
-**Where**: `crates/piperine-lang/src/msl/parser/expr.rs`
+**Where**: `crates/piperine-language/src/msl/parser/expr.rs`
 **Depends on**: T5
 **Reuses**: T5 type/pattern parsers
 **Requirement**: MSLP-02, MSLP-04
@@ -189,7 +189,7 @@ T11 → T12 → T13 → T14 → T15
 ### T7: Rust items, attributes, doc comments
 
 **What**: `fn` (incl. `extern "C" fn`, `where`, optional trailing params), `struct` (incl. carrier fields with `in`/`out`, making bundles), `enum`, `impl` (fns + associated consts), `const`, `use`, `mod`, attributes, doc comments attached to the next item/field/port; `E0121` (forbidden forms in fn body), `E0901` (macro other than `emit!`/`include_str!`), `E0903` (keyword as identifier), `E0908` (`Unknown` as name).
-**Where**: `crates/piperine-lang/src/msl/parser/item.rs`
+**Where**: `crates/piperine-language/src/msl/parser/item.rs`
 **Depends on**: T6
 **Reuses**: T5/T6 parsers
 **Requirement**: MSLP-02, MSLP-04
@@ -207,7 +207,7 @@ T11 → T12 → T13 → T14 → T15
 ### T16: Bounded stack usage
 
 **What**: reduce per-nesting-level stack use so 256 levels parse in a debug build on an 8 MiB caller stack; remove the 512 MiB parser thread (parse runs on the caller's thread). Typical levers: box/erase recursive chumsky parsers (`.boxed()`, `Recursive` declared once per grammar area), fewer combinator layers per precedence level, `#[inline(never)]` on hot recursion points; measure before/after.
-**Where**: `crates/piperine-lang/src/msl/parser/expr.rs` (+ the thread spawn site in `parser/mod.rs`)
+**Where**: `crates/piperine-language/src/msl/parser/expr.rs` (+ the thread spawn site in `parser/mod.rs`)
 **Depends on**: T7
 **Reuses**: existing parser
 **Requirement**: MSLP-04
@@ -226,7 +226,7 @@ T11 → T12 → T13 → T14 → T15
 ### T8: Natures and signals
 
 **What**: `nature_decl` (discrete `value`/`resolve`, continuous `potential`/`flow` with attribute blocks, generics), `signal_decl`, carrier-typed struct fields (bundles), `flip` sigtypes.
-**Where**: `crates/piperine-lang/src/msl/parser/msl.rs`
+**Where**: `crates/piperine-language/src/msl/parser/msl.rs`
 **Depends on**: T16
 **Reuses**: B.3 `nature_decl`, `signal_decl`, `sigtype`
 **Requirement**: MSLP-02
@@ -244,7 +244,7 @@ T11 → T12 → T13 → T14 → T15
 ### T9: Modules, ports, params, instances, templates, generation
 
 **What**: `module_decl` (incl. `extern "abi"`, `-> T` result, `where`), ports with directions/defaults, params, `let`, definitions `place = expr [after expr];`, `gen<X>` (`for`/`if` over params), `instance` (positional + named args + param block), `template`.
-**Where**: `crates/piperine-lang/src/msl/parser/msl.rs` (modify)
+**Where**: `crates/piperine-language/src/msl/parser/msl.rs` (modify)
 **Depends on**: T8
 **Reuses**: B.3 `module_decl`, `port`, `module_item`, `instance`, `template`, `gen<X>`
 **Requirement**: MSLP-02
@@ -262,7 +262,7 @@ T11 → T12 → T13 → T14 → T15
 ### T10: Behavior blocks
 
 **What**: `analog [<names>] for Path { … }`, `digital [<names>] for Path { … }` with `reaction` (`on expr { … }`) and `gen<digital_item>`; `emit!`/`include_str!` invocation forms; contextual `analog`/`digital` only before `for` or `<`.
-**Where**: `crates/piperine-lang/src/msl/parser/msl.rs` (modify)
+**Where**: `crates/piperine-language/src/msl/parser/msl.rs` (modify)
 **Depends on**: T9
 **Reuses**: B.3 `behavior_block`, `reaction`, `digital_item`
 **Requirement**: MSLP-02, MSLP-06
@@ -280,7 +280,7 @@ T11 → T12 → T13 → T14 → T15
 ### T11: Recovery and professional messages
 
 **What**: recovery at `;`/`}`/item starts so every error in a file is reported in source order with a partial AST; generic syntax errors as `E0900` naming found vs expected; depth limit code `E0910`; `parse()`/`parse_bytes()` public entry; empty source → empty file; add `E0900`/`E0910` rows to `docs/spec/appendix_a_lexical.md`'s error table.
-**Where**: `crates/piperine-lang/src/msl/parser/mod.rs` (+ the Appendix A table row)
+**Where**: `crates/piperine-language/src/msl/parser/mod.rs` (+ the Appendix A table row)
 **Depends on**: T10
 **Reuses**: chumsky `Rich` errors, `msl::diag`
 **Requirement**: MSLP-04, MSLP-06
@@ -298,7 +298,7 @@ T11 → T12 → T13 → T14 → T15
 ### T12: Spec corpus test
 
 **What**: test that extracts every ` ```rust* ` fence from `docs/spec/*.md`; ` ```rust ` must parse with zero diagnostics, ` ```rust,compile_fail ` must report ≥1, ` ```rust,fragment ` is parsed with the item/statement entry. Re-fence the spec's error-illustrating and fragment blocks (fence info string only, no wording change). Fix parser gaps the corpus exposes (each fix stays in this task's commit; if a gap needs > ~150 lines, stop and report).
-**Where**: `crates/piperine-lang/tests/msl_corpus.rs` (+ fence-only edits in `docs/spec/*.md`, parser fixes)
+**Where**: `crates/piperine-language/tests/msl_corpus.rs` (+ fence-only edits in `docs/spec/*.md`, parser fixes)
 **Depends on**: T11
 **Reuses**: T11 `parse()`
 **Requirement**: MSLP-03
@@ -316,7 +316,7 @@ T11 → T12 → T13 → T14 → T15
 ### T13: One fixture per parse-phase error row
 
 **What**: a table-driven test: for each `docs/spec` error row of phase `parse` (17 + `E0900`/`E0910`), a minimal source asserting that code at the expected span; a guard that fails when the spec gains a parse-phase row with no fixture.
-**Where**: `crates/piperine-lang/tests/msl_errors.rs` (modify)
+**Where**: `crates/piperine-language/tests/msl_errors.rs` (modify)
 **Depends on**: T12
 **Reuses**: spec error tables (read at test time)
 **Requirement**: MSLP-04
@@ -334,7 +334,7 @@ T11 → T12 → T13 → T14 → T15
 ### T14: Canonical printer
 
 **What**: `print(&File) -> String`, canonical layout (design §print), doc comments and attributes preserved; round-trip and idempotence tests over the corpus.
-**Where**: `crates/piperine-lang/src/msl/print.rs` (+ `tests/msl_print.rs`)
+**Where**: `crates/piperine-language/src/msl/print.rs` (+ `tests/msl_print.rs`)
 **Depends on**: T13
 **Reuses**: T12 corpus extraction (shared helper in `tests/support/` if needed)
 **Requirement**: MSLP-05
@@ -352,7 +352,7 @@ T11 → T12 → T13 → T14 → T15
 ### T15: Rendered diagnostics
 
 **What**: test that renders 3 representative diagnostics (`E0907`, `E0900`, `E0902`) with `msl::render` (miette graphical, no color) and asserts the output contains the code, the source line, the underline at the span and the help line.
-**Where**: `crates/piperine-lang/tests/msl_errors.rs` (modify)
+**Where**: `crates/piperine-language/tests/msl_errors.rs` (modify)
 **Depends on**: T14
 **Reuses**: `msl::diag::render`
 **Requirement**: MSLP-04

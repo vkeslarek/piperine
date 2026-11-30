@@ -42,7 +42,7 @@ Rows marked `y` are settled by a recorded decision, by `docs/spec/` or by code. 
 | The subset is what the M1 models need | the constructs listed in TYP-02 to TYP-05 | derived by writing the models first: `tests/ngspice/*.msl` build on today's POM with zero diagnostics | y |
 | Checking is demand-driven from one top module | the modules it places, the functions they call, the constants they read, transitively | `std/analog.msl` alone holds generics, traits and arrays; an eager pass would refuse the library | y |
 | Types live in a side table keyed by POM ids | `Types`, borrowed with the `Design` | `pom/mod.rs` "The one rule"; C3 | y |
-| Crate | `piperine_lang::types`, beside `pom` | it reads only the POM; §0.3 places type checking in elaboration, which is this crate's (ELAB-Q7) | y |
+| Crate | `piperine_language::types`, beside `pom` | it reads only the POM; §0.3 places type checking in elaboration, which is this crate's (ELAB-Q7) | y |
 | Method catalogue | the rows of Appendix H.2 the models call: `exp`, `ln`, `sqrt`, `abs` on `f64` | Appendix H rule 1: the catalogue is closed; a table of rows, one line each to extend | y |
 | Code of a construct outside the subset (Q5) | `P0001`, a compiler-owned code outside the `Eppnn` space | the specification has no code for "not supported yet", and its numbers are never reused | y - Q4 to Q8, user 2026-11-15: "Accept all (Recommended)" |
 | Code of a plain type mismatch (Q5) | `P0002` until Part I owns one | no error table of `docs/spec/` has a row for a mismatched type; §0.4 leaves it to Rust | y - Q4 to Q8, user 2026-11-15: "Accept all (Recommended)" |
@@ -227,7 +227,7 @@ Rows marked `y` are settled by a recorded decision, by `docs/spec/` or by code. 
 - `.specs/features/codegen/context.md` S1, S5 - the slice and this feature's existence.
 - `tests/ngspice/*.msl` - the models that fix the subset.
 - `docs/spec/` §0.3, §1, §3.2, §4, §6, §8.1, §11, §14, Appendix A.2, Appendix H.2 - the rules checked.
-- `crates/piperine-lang/src/pom/` (`body.rs`, `resolution.rs`, `builtin.rs`) - what the input holds.
+- `crates/piperine-language/src/pom/` (`body.rs`, `resolution.rs`, `builtin.rs`) - what the input holds.
 
 ---
 

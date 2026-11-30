@@ -64,7 +64,7 @@ fn two_racing_builds_leave_one_entry_and_no_staging() {
 
     assert_eq!(CacheStaging::names(cache.rust_directory()), vec![key.as_str().to_string()], "one entry, no staging directory");
     let entry = cache.entry(&key).expect("the entry is complete");
-    assert_eq!(CacheStaging::names(entry.directory()).len(), 4, "design.rs, rt.rs, library, manifest");
+    assert_eq!(CacheStaging::names(entry.directory()).len(), 4, "design.rs, runtime.rs, library, manifest");
     // the manifest belongs to the library that stayed (RS-04 AC 5)
     let library = std::fs::read(entry.library()).unwrap();
     let manifest = entry.manifest().unwrap();
@@ -170,7 +170,7 @@ fn an_entry_of_the_earlier_contract_is_rebuilt() {
     assert!(!compiled.report().cache_hit, "the first compile builds");
 
     let source = transpiler.source().expect("the design prints");
-    let runtime = piperine_transpile::rt::Runtime::files(transpiler.digital() || transpiler.loops());
+    let runtime = piperine_transpile::runtime::Runtime::files(transpiler.digital() || transpiler.loops());
     let version = piperine_transpile::Rustc::locate(&settings).expect("rustc").version_text().to_string();
     let current: Vec<(&str, &str)> = AbiSource::FILES.to_vec();
     let earlier: Vec<(String, String)> = current

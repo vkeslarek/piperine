@@ -40,7 +40,7 @@ Every continuous signal of every instance becomes one row of the node table, nam
 
 | Component | Location | How to Use |
 | --------- | -------- | ---------- |
-| `Types` | `crates/piperine-lang/src/types/` (feature `msl-typeck`) | the reachable set, every expression's type, resolved methods and callees |
+| `Types` | `crates/piperine-language/src/types/` (feature `msl-typeck`) | the reachable set, every expression's type, resolved methods and callees |
 | POM handles | `pom/reflect/` (`Module`, `Param`, `Signal`, `Instance`, `Behavior`, `Contribution`, `Function`, `Const`) | every declaration is read through a handle |
 | Spans to `file:line:col` | `msl/span.rs`, `pom/source.rs` | `Origin` of every IR item |
 | Diagnostics | `msl/diag.rs`, `pom/design.rs` | the one diagnostic type |
@@ -51,8 +51,8 @@ Every continuous signal of every instance becomes one row of the node table, nam
 
 | System | Integration Method |
 | ------ | ------------------ |
-| `piperine-ir` | new dependency of `piperine-lang` (path) |
-| `piperine-interp`, `piperine-parity` | call `Elaborator::new(&design).run("Top")` |
+| `piperine-ir` | new dependency of `piperine-language` (path) |
+| `piperine-interpreter`, `piperine-parity` | call `Elaborator::new(&design).run("Top")` |
 | `tests/suite_hygiene.rs` | the new targets open with a `//!` scope header |
 
 ---
@@ -62,34 +62,34 @@ Every continuous signal of every instance becomes one row of the node table, nam
 ### `Elaborator`
 
 - **Purpose**: the entry point and the pass order.
-- **Location**: `crates/piperine-lang/src/elab/mod.rs`
+- **Location**: `crates/piperine-language/src/elab/mod.rs`
 - **Interfaces**: `Elaborator::new(design: &Design) -> Elaborator<'_>`; `run(self, top: &str) -> Result<piperine_ir::Ir, Vec<DesignDiagnostic>>`.
 - **Dependencies**: `Types`, the four passes.
 
 ### `ConstEval`
 
 - **Purpose**: evaluate a const expression of the subset to a `Constant`.
-- **Location**: `crates/piperine-lang/src/elab/consts.rs`
+- **Location**: `crates/piperine-language/src/elab/consts.rs`
 - **Interfaces**: `ConstEval::value(ExprId, env: &Bindings) -> Result<Constant, Diagnostic>`, where `Bindings` maps a param declaration to its bound value (empty for a `const` item). Arithmetic and comparisons on `f64` and `bool`, `if`, blocks, calls of reached functions, the four catalogue methods. IEEE 754 throughout: `1.0 / 0.0` is `inf` (the prelude's `inf` is written that way), never an error. With `f64` and `bool` only, no const expression of the subset can panic, so `E0104` has no trigger in M1.
-- **Reuses**: `Types` for callees and methods. It is a second small evaluator beside the interpreter's, on purpose: this one reads POM expressions at elaboration, has no duals and no solver; sharing would make `piperine-lang` depend on the interpreter.
+- **Reuses**: `Types` for callees and methods. It is a second small evaluator beside the interpreter's, on purpose: this one reads POM expressions at elaboration, has no duals and no solver; sharing would make `piperine-language` depend on the interpreter.
 
 ### `FunctionLowering` and `BodyLowering`
 
 - **Purpose**: POM expressions and statements to IR nodes.
-- **Location**: `crates/piperine-lang/src/elab/lower.rs` (value code), `elab/analog.rs` (probes, sites, contributions, branches)
+- **Location**: `crates/piperine-language/src/elab/lower.rs` (value code), `elab/analog.rs` (probes, sites, contributions, branches)
 - **Interfaces** (crate-private): `function(DeclId) -> FunctionId` (memoized), `body(DeclId) -> BodyId` (memoized), `expr(ExprId) -> ir::ExprId`, `contribution(StmtId)`.
 - **Details**: locals are numbered in declaration order per owner. A `const` read becomes `Real`/`Bool`. A param read becomes `Param(index)`. Branches are keyed by the unordered terminal pair; the first contribution fixes the orientation `(plus, minus)`.
 
 ### `Placement`
 
 - **Purpose**: the instance tree, the node table, bound params.
-- **Location**: `crates/piperine-lang/src/elab/place.rs`
+- **Location**: `crates/piperine-language/src/elab/place.rs`
 - **Interfaces** (crate-private): `top(DeclId) -> InstanceId`; recursion carries the parent's node bindings and the path; a stack of module declarations detects `E0341`.
 
 ### `Unlowered`
 
 - **Purpose**: the forms the type checker accepts and M1 elaboration refuses (ELAB-06), in one table.
-- **Location**: `crates/piperine-lang/src/elab/unlowered.rs`
+- **Location**: `crates/piperine-language/src/elab/unlowered.rs`
 - **Interfaces**: `Unlowered::in_analog(..) -> Option<&'static str>`: site or contribution under `if`, `ddt` off the top of a flow contribution, `m`/`dtemp` given, `digital` block, `extern` module.
 
 ---
@@ -127,8 +127,8 @@ struct Elaboration<'d> {
 
 | Concern | Location (file:line) | Impact | Mitigation |
 | ------- | -------------------- | ------ | ---------- |
-| `piperine-lang` gains its first in-tree dependency | `crates/piperine-lang/Cargo.toml` | a guard may assume the crate is a leaf | no guard does today (`crate_boundaries.rs` constrains the solver crates and `piperine-abi` only); the task runs the whole suite |
-| `CLAUDE.md` and `AGENTS.md` describe `piperine-lang` as having "no type checking, no elaboration" | `CLAUDE.md` crate table | stale instructions | the last task of this feature updates both files and the pipeline diagram |
+| `piperine-language` gains its first in-tree dependency | `crates/piperine-language/Cargo.toml` | a guard may assume the crate is a leaf | no guard does today (`crate_boundaries.rs` constrains the solver crates and `piperine-abi` only); the task runs the whole suite |
+| `CLAUDE.md` and `AGENTS.md` describe `piperine-language` as having "no type checking, no elaboration" | `CLAUDE.md` crate table | stale instructions | the last task of this feature updates both files and the pipeline diagram |
 | Appendix C.1.1 says "every function is inlined", S7 keeps functions | `docs/spec/appendix_c_implementation.md:12` | the informative appendix contradicts the implementation | Q8 asks when to amend it; nothing normative is broken |
 | Two evaluators of value code exist (`ConstEval` here, the interpreter's) | this design | they could disagree on a corner of `f64` | both use Rust's `f64` operators and the same four `std` calls; a shared test table of expressions with expected bits is run by both features |
 | The split treats parentheses as transparent at the top level | ELAB-04 AC 4 | `a - (b + ddt(x))` must negate the `ddt` | the flattening carries the sign through unary minus and through `-` on a parenthesized chain; a test pins exactly this form |
@@ -139,7 +139,7 @@ struct Elaboration<'d> {
 
 | Decision | Choice | Rationale |
 | -------- | ------ | --------- |
-| Crate | a module of `piperine-lang` | ELAB-Q7, closed in the spec |
+| Crate | a module of `piperine-language` | ELAB-Q7, closed in the spec |
 | Bodies before placement | yes | one variant per module in M1; placement is pure binding |
 | Constants | folded; params never folded | §8 rule 8 for constants; ELAB-02 AC 6 keeps a host `set` free of re-elaboration (MD-18, C7) |
 | Node ownership | one design node per authored continuous signal | names by path, and the solver binds by node |

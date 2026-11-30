@@ -7,13 +7,13 @@
 
 ## Architecture Overview
 
-Three layers run a project, each a crate with one job. One more piece stands beside them: a formatter inside `piperine-lang`.
+Three layers run a project, each a crate with one job. One more piece stands beside them: a formatter inside `piperine-language`.
 
 - **`piperine-project`** finds and reads packages. It already resolves `Piperine.toml`, path and git dependencies and the lockfile into a `PackageGraph`. It gains one thing: it accepts a `[run]` table and reports where it is, without reading it (MD-58 keeps the host's meaning out of this crate).
 - **`piperine-api`** is the host library (MD-20), rewritten from nothing on the device ABI. It turns a project and a run request into a result: `Project` (discovery, the crate graph of a run), `RunSpec` (the request, from the manifest and from flags), `Session` (source to a bound circuit on a backend, then analyses), `Table` (the result), `Record` (a decoded `emit!` record). It prints nothing and never exits.
 - **`piperine-cli`** is a shell: it parses the command line with `clap`'s builder interface, calls `piperine-api`, renders tables, records and diagnostics, and turns the outcome into an exit code. Every rule that decides what a user sees (which signals, which rows, which records, pass or fail) lives in `piperine-api`, where a Rust test reaches it; the CLI owns only the text layout, which its own unit tests pin.
 
-- **`piperine-lang`** gains `msl::format`: the formatter. The lexer hands plain comments over as a list beside the tokens; the tree, the parser, the POM and `msl::print` do not change.
+- **`piperine-language`** gains `msl::format`: the formatter. The lexer hands plain comments over as a list beside the tokens; the tree, the parser, the POM and `msl::print` do not change.
 
 The root package `piperine` stays what MD-20 says: `pub use piperine_api::*`.
 
@@ -24,10 +24,10 @@ flowchart TD
     PJ --> PP["piperine-project: resolve -> PackageGraph, run span"]
     PJ --> RS["RunSpec::read (table) + Overrides (flags)"]
     RS --> G["Project::graph(run): bench crate -> package -> deps"]
-    G --> D["piperine-lang: Design::load_crates"]
+    G --> D["piperine-language: Design::load_crates"]
     D --> S["Session::open: Types::check, Elaborator::run -> Ir"]
     S --> B{"Backend"}
-    B -->|interp| I["piperine-interp: Interpreter::circuit"]
+    B -->|interp| I["piperine-interpreter: Interpreter::circuit"]
     B -->|rust| T["piperine-transpile: Transpiler::compile -> Compiled::circuit"]
     I --> SV["piperine-solver: Solver (dc, ac, tran) + Sink"]
     T --> SV
@@ -44,7 +44,7 @@ A run, in order:
 sequenceDiagram
     participant C as piperine-cli
     participant A as piperine-api
-    participant L as piperine-lang
+    participant L as piperine-language
     participant K as backend
     participant V as piperine-solver
     C->>A: Project::discover(cwd or --project)
@@ -73,21 +73,21 @@ sequenceDiagram
 | Component | Location | How to Use |
 | --------- | -------- | ---------- |
 | Manifest, resolver, lockfile, `find_project_root`, `PackageError` | `crates/piperine-project/src/` | kept as they are; `Manifest` gains `run: Option<Span>` and the parser accepts the `run` table |
-| `Design::load_crates`, `CrateGraph::{add_crate, add_dependency}` | `crates/piperine-lang/src/pom/{design,crates}.rs` | the bench crate is added to the resolved graph as its root |
-| `Types::check`, `Elaborator::run` | `crates/piperine-lang/src/{types,elab}/` | called by `Session::open`, in the order `Bench::load_file_on` uses |
-| `Diagnostic`, the `miette` impl and the graphical renderer | `crates/piperine-lang/src/msl/diag.rs` | the CLI renders every `DesignDiagnostic` and `PackageError` through it |
-| `Interpreter::new`, `Interpreter::circuit` | `crates/piperine-interp/src/lib.rs` | the `interp` backend |
+| `Design::load_crates`, `CrateGraph::{add_crate, add_dependency}` | `crates/piperine-language/src/pom/{design,crates}.rs` | the bench crate is added to the resolved graph as its root |
+| `Types::check`, `Elaborator::run` | `crates/piperine-language/src/{types,elab}/` | called by `Session::open`, in the order `Bench::load_file_on` uses |
+| `Diagnostic`, the `miette` impl and the graphical renderer | `crates/piperine-language/src/msl/diag.rs` | the CLI renders every `DesignDiagnostic` and `PackageError` through it |
+| `Interpreter::new`, `Interpreter::circuit` | `crates/piperine-interpreter/src/lib.rs` | the `interp` backend |
 | `Transpiler::{new, compile}`, `Compiled::{circuit, report, source_path}`, `Settings` | `crates/piperine-transpile/src/` | the `rust` backend; `Report::cache_hit` gives `compiled` or `cached` (contract D5); `Settings::from_environment` gives the cache directory `clean --cache` removes |
 | `Solver::{with_sink, with_tran_opts, dc, ac, tran}`, `CircuitInstance::set`, the result types | `crates/piperine-solver/src/{analyses/solver.rs,core/}` via `prelude` | every analysis; the DC sweep is the `set` and solve loop of `parity_dc` |
 | `protocol::Sink`, `Observation`, `ObservationKind::Record` | `crates/piperine-solver/src/protocol/` | the record path |
 | `Ir::{node_at, instance_at}`, the body's streams and record sites | `crates/piperine-ir/` (the stream accessors arrive with `msl-digital`) | probe resolution and record decoding |
 | `Bench::{node, source}` | `crates/piperine-parity/src/bench.rs` | the pattern for a node id and for a source's flow branch (`b<k>.flow` of the first potential branch) |
 | `Project` of the parity harness | `crates/piperine-parity/src/project.rs` (arrives with `msl-digital`) | the pattern for a bench crate over a dependency; not called, not moved |
-| The book tests | `crates/piperine-lang/tests/book.rs` | the chapter list and numbering tests are extended; block extraction is repeated in the CLI's book target with the same string functions |
-| The lexer's `LineComment` and `BlockComment` raw tokens | `crates/piperine-lang/src/msl/lexer.rs` | today they are recognised and dropped; they are collected with their spans instead |
-| The canonical printer's layout functions | `crates/piperine-lang/src/msl/print.rs` | the formatter prints each node through them, so the two layouts cannot differ; `print(&File)` keeps its signature and its output |
-| The round-trip corpus | `crates/piperine-lang/tests/msl_print.rs` (`sources()`), `tests/fixtures/gallery/`, `std/*.msl` | the formatter's corpus test walks the same sources, plus the examples, the twins and the Book's blocks |
-| The workspace guards | `crates/piperine-solver/tests/workspace_shape.rs`, `crates/piperine-lang/tests/suite_hygiene.rs` | `DEFAULT_MEMBERS` gains the four host crates; the crate table of `CLAUDE.md` is checked by the first |
+| The book tests | `crates/piperine-language/tests/book.rs` | the chapter list and numbering tests are extended; block extraction is repeated in the CLI's book target with the same string functions |
+| The lexer's `LineComment` and `BlockComment` raw tokens | `crates/piperine-language/src/msl/lexer.rs` | today they are recognised and dropped; they are collected with their spans instead |
+| The canonical printer's layout functions | `crates/piperine-language/src/msl/print.rs` | the formatter prints each node through them, so the two layouts cannot differ; `print(&File)` keeps its signature and its output |
+| The round-trip corpus | `crates/piperine-language/tests/msl_print.rs` (`sources()`), `tests/fixtures/gallery/`, `std/*.msl` | the formatter's corpus test walks the same sources, plus the examples, the twins and the Book's blocks |
+| The workspace guards | `crates/piperine-solver/tests/workspace_shape.rs`, `crates/piperine-language/tests/suite_hygiene.rs` | `DEFAULT_MEMBERS` gains the four host crates; the crate table of `CLAUDE.md` is checked by the first |
 
 ### Integration Points
 
@@ -125,7 +125,7 @@ sequenceDiagram
   - `Project::request(&self, name: Option<&str>, overrides: &Overrides) -> Result<RunSpec, Failure>` - the named run (or the only one) with flags applied, validated.
   - `Project::design(&self, spec: &RunSpec) -> Result<Design, Failure>` - the graph with the bench crate as root when the run has one.
   - `Project::check(&self) -> Result<Checked, Vec<Failure>>` - every stage of `check` for every run, no backend.
-- **Dependencies**: `piperine-project`, `piperine-lang`, `toml`.
+- **Dependencies**: `piperine-project`, `piperine-language`, `toml`.
 - **Reuses**: `resolve`, `find_project_root`, `CrateGraph`.
 
 ### `RunSpec`, `Analysis`, `Overrides`
@@ -159,7 +159,7 @@ sequenceDiagram
   - `Session::top(&self) -> &str`, `Session::backend(&self) -> Backend`, `Session::ir(&self) -> &Ir`.
   - `Session::built(&self) -> Built` - `Compiled`, `Cached` or `Interpreted`, and the generated source path when there is one.
   - `Session::run(&mut self, sink: &mut dyn RecordSink) -> Result<Table, Failure>` - the analysis of the request; records reach `sink` as the solver accepts them.
-- **Dependencies**: `piperine-lang`, `piperine-ir`, `piperine-interp`, `piperine-transpile`, `piperine-solver`.
+- **Dependencies**: `piperine-language`, `piperine-ir`, `piperine-interpreter`, `piperine-transpile`, `piperine-solver`.
 - **Reuses**: the stage order of `Bench::load_file_on`; `Solver`.
 - **Field order**: the circuit drops before the compiled library, as in `Bench`.
 
@@ -212,10 +212,10 @@ sequenceDiagram
 - **Reuses**: `Table` at full resolution: `Session::run` keeps the table of accepted steps for the plot when the request has `plot`, whatever `print_step` is.
 - **Fixed numbers**: 800 by 480 for one panel, 800 by 640 for the two of `ac`; a lane is 28 high; the axis range is the data's range widened to the enclosing ticks. Magnitude in dB is `20 log10`, a zero magnitude breaks the path.
 
-### `Formatter` and `Comments` (in `piperine-lang`)
+### `Formatter` and `Comments` (in `piperine-language`)
 
 - **Purpose**: format a source text without losing a comment.
-- **Location**: `crates/piperine-lang/src/msl/format.rs` (the formatter), `crates/piperine-lang/src/msl/comments.rs` (the list and its anchors)
+- **Location**: `crates/piperine-language/src/msl/format.rs` (the formatter), `crates/piperine-language/src/msl/comments.rs` (the list and its anchors)
 - **Interfaces**:
   - `Comments::of(src: &str) -> Comments` - every plain comment (`//` that is no doc comment, `/* */` that is no doc comment) with its span, its text and whether it starts its line; doc comments stay tokens, as today.
   - `Comments::attach(&self, file: &ast::File, src: &str) -> Attached` - each comment anchored `Before(node)`, `After(node)` or `Inside(block)`, a node being an item, a member of a module, struct, enum, impl or trait, a statement, a match arm, or an element of a list printed one per line; a comment no anchor reaches marks its enclosing statement or member `Verbatim`.
@@ -240,7 +240,7 @@ sequenceDiagram
 - **Purpose**: every way a command fails, typed, with what the CLI needs to render it.
 - **Location**: `crates/piperine-api/src/failure.rs`
 - **Interfaces**: `Failure::{Package(Vec<PackageError>), Diagnostics { stage, design, found }, Request(Diagnostic, file, text), Host { code, message }, Backend(String), Solver { analysis, error }, Io { path, error }}`; `Failure::stage(&self) -> &'static str`.
-- **Dependencies**: `piperine-project`, `piperine-lang`, `piperine-solver`.
+- **Dependencies**: `piperine-project`, `piperine-language`, `piperine-solver`.
 - **Reuses**: `PackageError`, `DesignDiagnostic`, `piperine_solver::prelude::Error`.
 
 ### `Cli`
@@ -274,7 +274,7 @@ sequenceDiagram
   - `Report::write(failure: &Failure, err)` - `miette`'s graphical handler, no color when standard error is not a terminal.
   - `Number::text(cell) -> String` - the one place a number becomes text.
 - **Dependencies**: `miette`.
-- **Reuses**: `piperine_lang::msl::diag`'s renderer.
+- **Reuses**: `piperine_language::msl::diag`'s renderer.
 
 ### `Exit`
 
@@ -398,15 +398,15 @@ No `unwrap()` and no `expect()` on a path a user's input reaches (AGENTS.md).
 
 | Concern | Location (file:line) | Impact | Mitigation |
 | ------- | -------------------- | ------ | ---------- |
-| The record path does not exist on this branch yet: `emit!` is `P0001` here and the stream accessors of the IR arrive with `msl-digital` | `crates/piperine-lang/src/types/unsupported.rs:42` | names in this design come from that feature's design text | T1 reads the merged code and writes `contract.md` before any other task; a structural difference stops and reports, as `msl-digital` T1 did for `ir-rust` |
+| The record path does not exist on this branch yet: `emit!` is `P0001` here and the stream accessors of the IR arrive with `msl-digital` | `crates/piperine-language/src/types/unsupported.rs:42` | names in this design come from that feature's design text | T1 reads the merged code and writes `contract.md` before any other task; a structural difference stops and reports, as `msl-digital` T1 did for `ir-rust` |
 | `ObservationKind::Record` carries bytes and a path, no reaction or statement index | `crates/piperine-solver/src/protocol/sides.rs:153` | a text field lives in the IR site; if a record cannot name its site, its texts cannot be shown | T1 states how the merged code identifies the site. If it cannot, the task stops and reports: the solver crates are not edited here |
 | The buck's closed loop (DIG-16) is P2 in `msl-digital` and rests on solver paths no MSL design used before | `.specs/features/msl-digital/spec.md` | CLI-08 AC 2, 3 and 5 have nothing to run | T1 reports whether DIG-16 merged; if not, `idle` carries CLI-08 and the three criteria wait, by the orchestrator's ruling |
 | The closed-loop run is long in a dev build (600 µs at a 200 MHz clock) | `examples/buck` | a slow e2e test, and one Book block that takes minutes to refresh | one e2e test runs `startup`, once; its measured time is written in the task's commit; the Book guard reuses that one run's output through a shared fixture, not a second run |
 | `piperine-project` pulls `git2`, which builds `libgit2` | `crates/piperine-project/Cargo.toml:7` | the default build gets slower | accepted: the crate already builds in this workspace; no new dependency |
 | 19 000 lines and 36 test targets of `piperine-api` are deleted | `crates/piperine-api/` | features with no MSL counterpart leave the tree | approved (Q6: "Agora, pequeno"); the history keeps them; `GAPS.md` lists what left |
-| The printer has no place for a comment inside an expression | `crates/piperine-lang/src/msl/print.rs:1` | a formatter built on it could drop one | the `Verbatim` rule (the statement is written as the source has it) and the formatter's own guard, which refuses to return a text whose comments differ |
-| The formatter needs the printer's layout per node, with hooks between nodes | `crates/piperine-lang/src/msl/print.rs` | a refactor of the printer could change `print`'s output | CLI-23 AC 11: the existing targets `msl_print` and `msl_corpus` are not edited and stay green; the refactor is a task of its own, before any comment logic |
-| Blank lines are kept (at most one), which the canonical printer never did | `crates/piperine-lang/src/msl/format.rs` | `format` and `print` differ on a source with blank lines | intended: `print` is the canonical text of a tree, `format` is what a person's file becomes. The Book block test and the POM use `print`, unchanged |
+| The printer has no place for a comment inside an expression | `crates/piperine-language/src/msl/print.rs:1` | a formatter built on it could drop one | the `Verbatim` rule (the statement is written as the source has it) and the formatter's own guard, which refuses to return a text whose comments differ |
+| The formatter needs the printer's layout per node, with hooks between nodes | `crates/piperine-language/src/msl/print.rs` | a refactor of the printer could change `print`'s output | CLI-23 AC 11: the existing targets `msl_print` and `msl_corpus` are not edited and stay green; the refactor is a task of its own, before any comment logic |
+| Blank lines are kept (at most one), which the canonical printer never did | `crates/piperine-language/src/msl/format.rs` | `format` and `print` differ on a source with blank lines | intended: `print` is the canonical text of a tree, `format` is what a person's file becomes. The Book block test and the POM use `print`, unchanged |
 | The SVG is compared structurally, never as pixels | `crates/piperine-cli/src/render/svg.rs` | a plot can be well-formed and ugly | the geometry is tested as numbers in `piperine-api`; the Book embeds the real file, so a person sees it at every Book review |
 | The old CLI and API tests are deleted, which the test-integrity rule forbids for tests of living code | `crates/piperine-cli/tests/`, `crates/piperine-api/tests/` | none of them compiles today | they are removed in the same commit as the code they test, and the commit body lists every target; no surviving assertion is edited |
 | `AGENTS.md` rule 5 forbids macros; `clap` is usually used through its derive | `crates/piperine-cli/Cargo.toml:12` | a derive would be the first proc-macro of the rewritten host | the builder interface, the commands and flags as a data table |

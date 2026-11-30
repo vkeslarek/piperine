@@ -1,13 +1,13 @@
 //! Strategy fold tests (ABI-44, ABI-45): the stepper lives on
-//! [`ConvergencePlan`], and the transient driver delegates `propose_dt`/
-//! `reject_dt` to it through the plan — not by owning one inline.
+//! [`ConvergencePlan`], and the transient driver delegates `propose_time_step`/
+//! `reject_time_step` to it through the plan — not by owning one inline.
 //!
 //! - ABI-44: parity baselines stay bit-identical through the fold. The
 //!   default `ConvergencePlan::default()` ships a `PiController::default()`,
 //!   so existing circuits integrate exactly as before — the fold only
 //!   changes WHO owns the stepper, not WHAT it does.
 //! - ABI-45: a custom `StepperStrategy` plugged into the plan routes
-//!   through `propose_dt`/`reject_dt` and produces a deterministic step
+//!   through `propose_time_step`/`reject_time_step` and produces a deterministic step
 //!   sequence (here: hold dt on accept, halve dt on reject).
 
 use piperine_device_fixtures::circuits::CircuitBuilding;
@@ -74,7 +74,7 @@ impl StepperStrategy for HalvingStepper {
 }
 
 /// A custom `StepperStrategy` installed through `ConvergencePlan::with_stepper`
-/// receives every `propose_dt`/`reject_dt` call from the transient driver —
+/// receives every `propose_time_step`/`reject_time_step` call from the transient driver —
 /// the plan is the single routing point (ABI-43/45). The counters prove the
 /// driver reaches the stepper through the plan, not via some inline copy.
 #[test]
@@ -99,12 +99,12 @@ fn custom_stepper_receives_propose_calls_through_plan() {
     // the count is fixed by the stop/dt ratio. Rejects (if any) prove the
     // reject path is wired identically — both go through the plan.
     let n_propose = proposes.load(Ordering::SeqCst);
-    assert!(n_propose > 0, "propose_dt must route through plan.stepper_mut()");
+    assert!(n_propose > 0, "propose_time_step must route through plan.stepper_mut()");
     let _ = rejects.load(Ordering::SeqCst);
 }
 
 /// ABI-42: the default plan exposes a `stepper()` accessor. The driver calls
-/// `plan.stepper_mut().propose_dt(...)` — this test exercises the exact
+/// `plan.stepper_mut().propose_time_step(...)` — this test exercises the exact
 /// routing the transient driver uses on every accepted step.
 #[test]
 fn default_plan_stepper_is_routed_through_accessor() {
@@ -115,7 +115,7 @@ fn default_plan_stepper_is_routed_through_accessor() {
 
     let dt_after_reject = plan.stepper_mut().reject_time_step(1e-5, &opts.step_limits());
     assert!(dt_after_reject > 0.0 && dt_after_reject < 1e-5,
-        "default reject_dt shrinks dt: {dt_after_reject}");
+        "default reject_time_step shrinks dt: {dt_after_reject}");
 }
 
 /// The RC circuit the stepper folds.

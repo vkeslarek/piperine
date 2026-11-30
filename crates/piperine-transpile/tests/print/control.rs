@@ -1,16 +1,16 @@
 //! Scope: the printer's control flow (composite-values CV-01 to CV-08): functions of hand-built IR
 //! with mutable locals, assignment, loops and exits, printed, compiled by `rustc` with the runtime
 //! and run, each compared with the same Rust written in the test. Under known control the text is
-//! plain Rust and every loop is counted by an `rt::Trips` (Q5 (b)).
+//! plain Rust and every loop is counted by an `runtime::Trips` (Q5 (b)).
 #![cfg(unix)]
 
 use piperine_ir_fixtures::digital;
-use piperine_ir_fixtures::alone;
+use piperine_ir_fixtures::single_body;
 use crate::probe;
 
 use std::sync::{Mutex, OnceLock};
 
-use alone::Alone;
+use single_body::Alone;
 use digital::{Buck, DigitalExpressionBuilder, ValueAliases};
 use piperine_abi::caller::{CallerCommit, Handle};
 use piperine_abi::raw::{CallModule, cell, status};
@@ -293,7 +293,7 @@ impl Functions {
 struct RustReference;
 
 impl RustReference {
-    /// `sum_to` as Rust writes it, on `u16` (the `rt` integers wrap at their width).
+    /// `sum_to` as Rust writes it, on `u16` (the `runtime` integers wrap at their width).
     fn sum_to(n: u16) -> u16 {
         let (mut s, mut i) = (0u16, 0u16);
         while i < n {
@@ -356,19 +356,19 @@ fn known_control_prints_plain_rust_and_runs() {
     let text = functions.join("\n");
 
     // the text is plain Rust, its path and origin in the comment above each function, and each
-    // loop counted by its own `rt::Trips` naming where the loop was written (Q5 (b))
+    // loop counted by its own `runtime::Trips` naming where the loop was written (Q5 (b))
     assert!(text.contains("// fn sum_to @ control.msl:1:1"), "{text}");
-    assert!(text.contains("let mut s = rt::UInt::<16>::new(0);"), "{text}");
+    assert!(text.contains("let mut s = runtime::UnsignedInteger::<16>::new(0);"), "{text}");
     assert!(text.contains("while i < n {"), "{text}");
     assert!(text.contains("s = s + i;"), "{text}");
-    assert!(text.contains("let mut trips_ = rt::Trips::new(\"while @ control.msl:3:1\");"), "{text}");
-    assert!(text.contains("for index_ in (rt::UInt::<16>::new(0).get()..=n.get()).rev() {"), "{text}");
+    assert!(text.contains("let mut trips_ = runtime::Trips::new(\"while @ control.msl:3:1\");"), "{text}");
+    assert!(text.contains("for index_ in (runtime::UnsignedInteger::<16>::new(0).get()..=n.get()).rev() {"), "{text}");
     assert!(text.contains("continue"), "{text}");
     assert!(text.contains("break i"), "{text}");
     assert!(text.contains("return k"), "{text}");
     assert!(text.contains("y = y * R::constant(2.0);"), "{text}");
 
-    let u = |v: u16| format!("rt::UInt::<16>::new({v})");
+    let u = |v: u16| format!("runtime::UnsignedInteger::<16>::new({v})");
     let (inputs, mut main, mut expected) = ([0u16, 1, 2, 3, 4, 10, 50, 300], String::from("fn main() {\n"), Vec::new());
     for n in inputs {
         main += &format!("    println!(\"sum_to {n} {{}}\", sum_to({}).get());\n", u(n));
@@ -380,7 +380,7 @@ fn known_control_prints_plain_rust_and_runs() {
         main += &format!("    println!(\"find_root {n} {{}}\", find_root({}).get());\n", u(n));
         expected.push(format!("find_root {n} {}", RustReference::find_root(n)));
     }
-    main += "    println!(\"doubled {}\", doubled::<f64>(1.5, rt::UInt::<8>::new(5)));\n}\n";
+    main += "    println!(\"doubled {}\", doubled::<f64>(1.5, runtime::UnsignedInteger::<8>::new(5)));\n}\n";
     expected.push(format!("doubled {}", 1.5f64 * 32.0));
     let out = Probe::run(&functions, &main);
     assert_eq!(out.lines().collect::<Vec<_>>(), expected.iter().map(String::as_str).collect::<Vec<_>>());
@@ -537,19 +537,19 @@ fn function_values_and_recursion_compile_and_run() {
     let ir = Functions::function_library();
     let functions = Functions::printed(&ir);
     let text = functions.join("\n");
-    assert!(text.contains("fn fact(n: rt::UInt<16>, depth_: rt::Depth) -> rt::UInt<16> {"), "{text}");
-    assert!(text.contains("fact(n - rt::UInt::<16>::new(1), depth_.deeper(\"fact\"))"), "{text}");
-    assert!(text.contains("fn twice(f: std::rc::Rc<dyn Fn(rt::UInt<16>) -> rt::UInt<16>>, x: rt::UInt<16>) -> rt::UInt<16> {"), "{text}");
-    assert!(text.contains("let add: std::rc::Rc<dyn Fn(rt::UInt<16>) -> rt::UInt<16>> = std::rc::Rc::new(move |y| y + x);"), "{text}");
-    assert!(text.contains("twice(add.clone(), rt::UInt::<16>::new(1))"), "{text}");
-    assert!(text.contains("std::rc::Rc::new(move |arg0_| fact(arg0_, rt::Depth::root()))"), "{text}");
+    assert!(text.contains("fn fact(n: runtime::UnsignedInteger<16>, depth_: runtime::ControlDepth) -> runtime::UnsignedInteger<16> {"), "{text}");
+    assert!(text.contains("fact(n - runtime::UnsignedInteger::<16>::new(1), depth_.deeper(\"fact\"))"), "{text}");
+    assert!(text.contains("fn twice(f: std::rc::Rc<dyn Fn(runtime::UnsignedInteger<16>) -> runtime::UnsignedInteger<16>>, x: runtime::UnsignedInteger<16>) -> runtime::UnsignedInteger<16> {"), "{text}");
+    assert!(text.contains("let add: std::rc::Rc<dyn Fn(runtime::UnsignedInteger<16>) -> runtime::UnsignedInteger<16>> = std::rc::Rc::new(move |y| y + x);"), "{text}");
+    assert!(text.contains("twice(add.clone(), runtime::UnsignedInteger::<16>::new(1))"), "{text}");
+    assert!(text.contains("std::rc::Rc::new(move |arg0_| fact(arg0_, runtime::ControlDepth::root()))"), "{text}");
 
     let mut main = String::from("fn main() {\n");
     let mut expected = Vec::new();
     for n in [0u16, 1, 5, 8] {
-        main += &format!("    println!(\"fact {n} {{}}\", fact(rt::UInt::<16>::new({n}), rt::Depth::root()).get());\n");
+        main += &format!("    println!(\"fact {n} {{}}\", fact(runtime::UnsignedInteger::<16>::new({n}), runtime::ControlDepth::root()).get());\n");
         expected.push(format!("fact {n} {}", RustReference::fact(n)));
-        main += &format!("    println!(\"demo {n} {{}}\", demo(rt::UInt::<16>::new({n})).get());\n");
+        main += &format!("    println!(\"demo {n} {{}}\", demo(runtime::UnsignedInteger::<16>::new({n})).get());\n");
         // twice(add, 1) is 1 + x + x; twice(fact, 3) is fact(fact(3))
         expected.push(format!("demo {n} {}", (1 + 2 * n).wrapping_add(RustReference::fact(RustReference::fact(3)))));
     }
@@ -567,8 +567,8 @@ fn a_function_value_returned_by_a_function_compiles_and_runs() {
     let ir = Functions::returned_function_library();
     let functions = Functions::printed(&ir);
     let text = functions.join("\n");
-    assert!(text.contains("fn doubler<R: Real>() -> std::rc::Rc<dyn Fn(R) -> R> {\n    std::rc::Rc::new(twice::<R>)\n}"), "{text}");
-    assert!(text.contains("fn scaler<R: Real>(k: R) -> std::rc::Rc<dyn Fn(R) -> R> {\n    std::rc::Rc::new(move |y| y * k)\n}"), "{text}");
+    assert!(text.contains("fn doubler<R: RuntimeReal>() -> std::rc::Rc<dyn Fn(R) -> R> {\n    std::rc::Rc::new(twice::<R>)\n}"), "{text}");
+    assert!(text.contains("fn scaler<R: RuntimeReal>(k: R) -> std::rc::Rc<dyn Fn(R) -> R> {\n    std::rc::Rc::new(move |y| y * k)\n}"), "{text}");
     assert!(text.contains("let f = f.clone();\n        let g = g.clone();\n        std::rc::Rc::new(move |y| f(g(y)))"), "{text}");
     assert!(text.contains("compose(s.clone(), doubler::<R>())(x) + s(x)"), "{text}");
 
@@ -591,7 +591,7 @@ fn a_function_value_returned_by_a_function_compiles_and_runs() {
 fn a_recursion_past_the_depth_bound_faults_by_name() {
     // Q5 (b): a recursion that never ends is a panic naming the function, not a stack overflow
     let ir = Functions::function_library();
-    let main = "fn main() {\n    let caught = std::panic::catch_unwind(|| forever(rt::UInt::<16>::new(0), rt::Depth::root()));\n    let payload = caught.err().expect(\"the recursion panics\");\n    println!(\"{}\", payload.downcast_ref::<String>().expect(\"text\"));\n}\n";
+    let main = "fn main() {\n    let caught = std::panic::catch_unwind(|| forever(runtime::UnsignedInteger::<16>::new(0), runtime::ControlDepth::root()));\n    let payload = caught.err().expect(\"the recursion panics\");\n    println!(\"{}\", payload.downcast_ref::<String>().expect(\"text\"));\n}\n";
     let out = Probe::run(&Functions::printed(&ir), main);
     assert!(out.contains("forever") && out.contains("1024"), "{out}");
 }

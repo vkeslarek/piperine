@@ -82,7 +82,7 @@ pub struct TransientAnalysisOptions {
     /// `O(requested)` memory, not `O(devices × steps)`. Validation
     /// (`list_observables` membership for every request) runs once at
     /// solver setup (ABI-35).
-    pub probe_selection: crate::core::introspect::ProbeSelection,
+    pub probe_selection: crate::circuit::introspect::ProbeSelection,
 
     /// The default `ttol` of a crossing (docs/spec §17.3 rule 2, Appendix C.2.1): a `CROSS`
     /// watch with no `ttol` pin is located until the landing exceeds the estimated crossing by
@@ -117,7 +117,7 @@ impl TransientAnalysisOptions {
             record_from: 0.0,
             start_time: 0.0,
             record_device_state: false,
-            probe_selection: crate::core::introspect::ProbeSelection::new(),
+            probe_selection: crate::circuit::introspect::ProbeSelection::new(),
             ttol: 1e-12,
             keep: Keep::Every,
             reentry: Reentry::EveryStep,
@@ -183,7 +183,7 @@ impl TransientAnalysisOptions {
     /// Kept for a host that selects the probes a transient records (`tests/probe_selection.rs`).
     pub fn with_probe_selection(
         mut self,
-        selection: crate::core::introspect::ProbeSelection,
+        selection: crate::circuit::introspect::ProbeSelection,
     ) -> Self {
         self.probe_selection = selection;
         self

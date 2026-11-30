@@ -20,15 +20,15 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 |---|---|---|---|---|
-| Lexer / preprocessor / grammar (`piperine-lang/src/{lexer,preprocessor,grammar}`) | integration | Every AC + every LRM worked example for the clause; illegal-form rejection asserts the typed error kind, not just "is_err" | `crates/piperine-lang/tests/*.rs` | `cargo test -p piperine-lang` |
-| Elaborator / POM (`piperine-lang/src/{elab,pom,eval}`) | integration | 1:1 to spec ACs; every listed edge case; POM-navigability assertion where structure is touched (MD-25) | `crates/piperine-lang/tests/*.rs` | `cargo test -p piperine-lang` |
+| Lexer / preprocessor / grammar (`piperine-language/src/{lexer,preprocessor,grammar}`) | integration | Every AC + every LRM worked example for the clause; illegal-form rejection asserts the typed error kind, not just "is_err" | `crates/piperine-language/tests/*.rs` | `cargo test -p piperine-language` |
+| Elaborator / POM (`piperine-language/src/{elab,pom,eval}`) | integration | 1:1 to spec ACs; every listed edge case; POM-navigability assertion where structure is touched (MD-25) | `crates/piperine-language/tests/*.rs` | `cargo test -p piperine-language` |
 | Pure semantics helpers (`piperine-signal`, `eval/tasks.rs` functions, `value/logic.rs`) | unit (inline `#[cfg(test)]`) | All branches; LRM-published reference values where the LRM prints them | inline in the source file | `cargo test -p <crate>` |
 | Codegen (`piperine-codegen/src/{resolve,flatten,emit,kernel,device}`) | integration | Every AC that reaches executable code; JIT ABI changes carry an offset assertion | `crates/piperine-codegen/tests/*.rs` | `cargo test -p piperine-codegen` |
 | Solver (`piperine-solver/src/{digital,core,analyses}`) | integration | Ordering/numerical behavior asserted against the LRM's own worked example where one exists | `crates/piperine-solver/tests/*.rs` | `cargo test -p piperine-solver` |
 | Host API (`piperine-api`, root `piperine`) | integration | Host-visible behavior end-to-end (output capture, session wiring) | `tests/*.rs` (root) | `cargo test --workspace` |
 | Plugin (`piperine-plugin`) | integration | Every VPI category row the task flips to `Native` | `crates/piperine-plugin/tests/*.rs` | `cargo test -p piperine-plugin` |
 | Guards / policy invariants (MD-31) | integration | Registry + exhaustiveness; guard must be proven able to fail (inject, watch, revert) | `tests/*.rs` (root) | `cargo test --workspace` |
-| Headers (`crates/piperine-lang/headers/*.vams`) | integration | Content match against the LRM's own listing | `crates/piperine-lang/tests/*.rs` | `cargo test -p piperine-lang` |
+| Headers (`crates/piperine-language/headers/*.vams`) | integration | Content match against the LRM's own listing | `crates/piperine-language/tests/*.rs` | `cargo test -p piperine-language` |
 
 **Fixture rule (spec Edge Cases):** every regression test derives from the LRM's own worked example for the clause where the LRM provides one — not from a synthetic minimal repro.
 
@@ -126,7 +126,7 @@ T65 → T66 → T67
 ### T2: `LogicVec` four-state value type
 
 **What**: The width-carrying four-state bit-vector value and its algebra.
-**Where**: `crates/piperine-lang/src/value/logic.rs` (new), `value.rs` (`Value::Logic`), `pom/net_type.rs` (`ValueType::Logic(u32)`)
+**Where**: `crates/piperine-language/src/value/logic.rs` (new), `value.rs` (`Value::Logic`), `pom/net_type.rs` (`ValueType::Logic(u32)`)
 **Depends on**: T1
 **Reuses**: `piperine_solver::abi::LogicValue` (`digital/events.rs:11`) as the 1-bit projection; existing `Value` serde contract
 **Requirement**: LRMC-C1-02
@@ -137,7 +137,7 @@ T65 → T66 → T67
 - [ ] `LogicVec { width, val, unk }` with `from_based_literal`, `bit(i) -> LogicValue`, `has_unknown`, `to_i64_exact`, `case_eq`
 - [ ] `Value::Logic` + `ValueType::Logic(w)` added; serde round-trip test passes
 - [ ] Unit tests cover every bit-state combination + width edge (1, 63, 64, 65 bits)
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: unit · **Gate**: quick
 **Commit**: `feat(lang): four-state LogicVec value type (LRMC-C1-02)`
@@ -147,7 +147,7 @@ T65 → T66 → T67
 ### T3: Four-state literals through const-eval
 
 **What**: A based literal with `x`/`z`/`?` digits evaluates to `Value::Logic`, never a silent `0`; four-state in a two-state-only context fails loud citing the clause.
-**Where**: `crates/piperine-lang/src/elab/const_eval.rs:301-315`
+**Where**: `crates/piperine-language/src/elab/const_eval.rs:301-315`
 **Depends on**: T2
 **Reuses**: `LogicVec::from_based_literal`
 **Requirement**: LRMC-C1-02, spec Edge Case 2
@@ -158,7 +158,7 @@ T65 → T66 → T67
 - [ ] LRM §2.6.1 Example 2/4 literals (`16'hx`, `12'hz`, `3'b01x`) evaluate to the right `LogicVec`
 - [ ] `unwrap_or(0)` coercion is gone (grep-asserted in the test)
 - [ ] Four-state at an array bound / bit width fails with a typed error naming the LRM clause
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `fix(lang): four-state literals no longer coerce to 0 (LRMC-C1-02)`
@@ -212,7 +212,7 @@ T65 → T66 → T67
 ### T6: `DirectiveState` + `` `default_discipline ``/`` `default_transition `` parse
 
 **What**: Preprocessor state struct carried on the parsed source, plus the two Verilog-AMS-specific directives that write it.
-**Where**: `crates/piperine-lang/src/directives.rs` (new), `preprocessor.rs:191-271`, `ast::SourceFile`
+**Where**: `crates/piperine-language/src/directives.rs` (new), `preprocessor.rs:191-271`, `ast::SourceFile`
 **Depends on**: T1
 **Reuses**: existing `handle_directive_or_macro` dispatch shape
 **Requirement**: LRMC-C10-01, LRMC-C10-02 (parse half)
@@ -223,7 +223,7 @@ T65 → T66 → T67
 - [ ] `` `default_discipline ``/`` `default_transition `` parse instead of raising `UndefinedMacro`
 - [ ] `DirectiveState` reachable from `parse_and_elaborate`'s result
 - [ ] Scope/clearing semantics per §10.2/§10.3 tested (set, override, clear)
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): DirectiveState and the default_discipline/transition directives (LRMC-C10-01/02)`
@@ -233,7 +233,7 @@ T65 → T66 → T67
 ### T7: Discipline domains — continuous wins, `` `default_discipline `` fallback
 
 **What**: `ResolveDisciplines` learns domain (continuous/discrete) and Annex F §7.4.4.1's headline rule + step 4.b.
-**Where**: `crates/piperine-lang/src/elab/lower/disciplines.rs:99-150`, `pom/nature.rs`
+**Where**: `crates/piperine-language/src/elab/lower/disciplines.rs:99-150`, `pom/nature.rs`
 **Depends on**: T6
 **Reuses**: Annex D.1 disciplines already declare `domain`; existing `E4003` for the genuine-incompatibility path
 **Requirement**: LRMC-C10-18, LRMC-C10-19
@@ -245,7 +245,7 @@ T65 → T66 → T67
 - [ ] Unresolved net consults `DirectiveState.default_discipline` before failing
 - [ ] Two same-domain incompatible disciplines still fail `E4003` (spec Edge Case 3) — asserted
 - [ ] `disciplines.rs`'s doc comment updated to describe what it now does
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `fix(lang): Annex F continuous-over-discrete resolution and default_discipline fallback (LRMC-C10-18/19)`
@@ -255,7 +255,7 @@ T65 → T66 → T67
 ### T8: Shared connect-rule eligibility check
 
 **What**: Extract `connect.rs`'s rule matching into a function both `ResolveDisciplines` and `InsertConnectModules` call, so a bridgeable mismatch is no longer vetoed before insertion.
-**Where**: `crates/piperine-lang/src/elab/lower/connect.rs`, `disciplines.rs`
+**Where**: `crates/piperine-language/src/elab/lower/connect.rs`, `disciplines.rs`
 **Depends on**: T7
 **Reuses**: `InsertConnectModules`'s existing selection algorithm and its bypass tests (`connect.rs:319-368`)
 **Requirement**: LRMC-C7-01 (enabler)
@@ -266,7 +266,7 @@ T65 → T66 → T67
 - [ ] `eligible_bridge(&Elaborator, a, b) -> Option<RuleId>` shared by both passes
 - [ ] `PASSES` order unchanged (`passes.rs:55-64`) — asserted by test
 - [ ] The two hand-built bypass tests now run without bypassing `ResolveDisciplines`
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `refactor(lang): share connect-rule eligibility between discipline passes`
@@ -298,7 +298,7 @@ T65 → T66 → T67
 ### T10: Per-base digit validation
 
 **What**: Reject digits illegal for the declared base.
-**Where**: `crates/piperine-lang/src/lexer.rs:437-443,575-577`
+**Where**: `crates/piperine-language/src/lexer.rs:437-443,575-577`
 **Depends on**: T3
 **Reuses**: existing `lex_based_digits` structure
 **Requirement**: LRMC-C1-01
@@ -308,7 +308,7 @@ T65 → T66 → T67
 **Done when**:
 - [ ] `is_based_digit(base, ch)`; `'d1F`, `'o89`, `'b29a` rejected with `IllegalBasedDigit { base, digit }`
 - [ ] Legal four-state digits (`x`/`z`/`?`) still accepted for every base per §2.6.1
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `fix(lang): per-base digit validation in based literals (LRMC-C1-01)`
@@ -318,7 +318,7 @@ T65 → T66 → T67
 ### T11: Whitespace between base letter and digits
 
 **What**: Accept `` 'D 3 `` (LRM §2.6.1 Example 2).
-**Where**: `crates/piperine-lang/src/lexer.rs:435-436`
+**Where**: `crates/piperine-language/src/lexer.rs:435-436`
 **Depends on**: T10
 **Reuses**: the existing-but-uncalled `skip_inline_whitespace` (`lexer.rs:171-179`)
 **Requirement**: LRMC-C1-03
@@ -328,7 +328,7 @@ T65 → T66 → T67
 **Done when**:
 - [ ] Every based-literal form in the LRM's Example 2 lexes
 - [ ] A newline between base and digits still errors (whitespace ≠ line break per the production)
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `fix(lang): allow whitespace after a literal's base letter (LRMC-C1-03)`
@@ -338,7 +338,7 @@ T65 → T66 → T67
 ### T12: Underscore placement rules
 
 **What**: Reject the two illegal underscore positions instead of silently stripping them.
-**Where**: `crates/piperine-lang/src/lexer.rs:437-443,461,478-486`
+**Where**: `crates/piperine-language/src/lexer.rs:437-443,461,478-486`
 **Depends on**: T11
 **Reuses**: `consume_decimal_digits`
 **Requirement**: LRMC-C1-04
@@ -348,7 +348,7 @@ T65 → T66 → T67
 **Done when**:
 - [ ] `1._5` and `` 'h_FF `` rejected with a typed error
 - [ ] Legal separators (`1_000`, `` 'h FF_FF ``) still accepted
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `fix(lang): underscore placement rules in number literals (LRMC-C1-04)`
@@ -358,7 +358,7 @@ T65 → T66 → T67
 ### T13: Assignment pattern `'{...}` — lex, AST, parse
 
 **What**: Lex `` '{ `` and parse the assignment-pattern production into a new AST node.
-**Where**: `crates/piperine-lang/src/lexer.rs:399-455`, `ast/expr.rs`, `grammar/expr.rs`
+**Where**: `crates/piperine-language/src/lexer.rs:399-455`, `ast/expr.rs`, `grammar/expr.rs`
 **Depends on**: T12
 **Reuses**: existing `'` dispatch structure
 **Requirement**: LRMC-C1-06 (FORM half)
@@ -368,7 +368,7 @@ T65 → T66 → T67
 **Done when**:
 - [ ] `Expr::AssignmentPattern` parses for §3.4.4/§3.4.6/§3.4.8's own examples
 - [ ] `annex_a_grammar.rs`'s A.8.x entry updated from `OutOfScope` to `Implemented` if it names this production
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): assignment-pattern syntax '{...} (LRMC-C1-06)`
@@ -378,7 +378,7 @@ T65 → T66 → T67
 ### T14: Assignment pattern — elaboration
 
 **What**: Evaluate assignment patterns for parameter arrays, string valid-value lists, and multidimensional initializers.
-**Where**: `crates/piperine-lang/src/elab/const_eval.rs`, `elab/lower/vams.rs`
+**Where**: `crates/piperine-language/src/elab/const_eval.rs`, `elab/lower/vams.rs`
 **Depends on**: T13
 **Reuses**: existing `ValueType::Array` and parameter `from`/`exclude` range machinery
 **Requirement**: LRMC-C1-06 (FUNCTIONALITY half)
@@ -390,7 +390,7 @@ T65 → T66 → T67
 - [ ] §3.4.6's `from '{ "NPN", "PNP" }` constrains a string parameter (illegal value rejected)
 - [ ] §3.4.8's multidimensional example elaborates
 - [ ] Arity/shape mismatch fails loud
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): elaborate assignment patterns for arrays and valid-value lists (LRMC-C1-06)`
@@ -400,7 +400,7 @@ T65 → T66 → T67
 ### T15: Expression-level attribute instances
 
 **What**: Accept `(* ... *)` at the expression sites Syntax 2-5..2-10 permits.
-**Where**: `crates/piperine-lang/src/grammar/expr.rs` (`parse_unary`/`parse_expr_bp`/`parse_primary`)
+**Where**: `crates/piperine-language/src/grammar/expr.rs` (`parse_unary`/`parse_expr_bp`/`parse_primary`)
 **Depends on**: T14
 **Reuses**: `cursor.rs:109-123`'s `parse_attr_instances`
 **Requirement**: LRMC-C1-05
@@ -410,7 +410,7 @@ T65 → T66 → T67
 **Done when**:
 - [ ] §2.9's Examples 6-8 parse (`b + (* mode="cla" *) c`, `add (* mode="cla" *) (b,c)`, `b ? (* no_glitch *) c : d`)
 - [ ] Attributes attach to the expression node and are otherwise inert (no semantic change asserted)
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): expression-level attribute instances (LRMC-C1-05)`
@@ -420,7 +420,7 @@ T65 → T66 → T67
 ### T16: Access-function grammar generalization
 
 **What**: Stop hardcoding `V`/`I` — any call-shaped name becomes a candidate access function for the elaborator to promote.
-**Where**: `crates/piperine-lang/src/grammar/expr.rs:192-195,221-232`
+**Where**: `crates/piperine-language/src/grammar/expr.rs:192-195,221-232`
 **Depends on**: T15
 **Reuses**: existing `parse_access_function`
 **Requirement**: LRMC-C1-08
@@ -430,7 +430,7 @@ T65 → T66 → T67
 **Done when**:
 - [ ] `potential(b1)`/`flow(n1)` and a custom-`access`-named call parse into the shape the elaborator can promote
 - [ ] `V`/`I` behavior byte-identical to today for existing fixtures
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `refactor(lang): generalize access-function parsing beyond V/I (LRMC-C1-08)`
@@ -440,7 +440,7 @@ T65 → T66 → T67
 ### T17: Custom access-name resolution in the elaborator
 
 **What**: Resolve a call to the discipline's own `access` name (and the generic `potential`/`flow`) to the correct branch and contribution kind.
-**Where**: `crates/piperine-lang/src/elab/lower/vams.rs:761-764`
+**Where**: `crates/piperine-language/src/elab/lower/vams.rs:761-764`
 **Depends on**: T16
 **Reuses**: `Design::disciplines`' recorded `access` attribute (§3.6.1.2), existing branch-conflict checks
 **Requirement**: LRMC-C1-09
@@ -451,7 +451,7 @@ T65 → T66 → T67
 - [ ] A thermal (or other non-electrical) discipline's accessor resolves potential/flow correctly
 - [ ] `BranchKindConflict` (§5.4.2) now fires for non-electrical disciplines too
 - [ ] The stale doc comment at `vams.rs:761-764` is replaced by what the code now does
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): resolve custom discipline access names (LRMC-C1-09)`
@@ -461,7 +461,7 @@ T65 → T66 → T67
 ### T18: Port access operator `I(<port>)`
 
 **What**: Parse and elaborate the `<...>` port-access form.
-**Where**: `crates/piperine-lang/src/grammar/expr.rs`, `ast/expr.rs`, `elab/lower/vams.rs`
+**Where**: `crates/piperine-language/src/grammar/expr.rs`, `ast/expr.rs`, `elab/lower/vams.rs`
 **Depends on**: T17
 **Reuses**: the access-function path from T16/T17
 **Requirement**: LRMC-C1-10
@@ -481,7 +481,7 @@ T65 → T66 → T67
 ### T19: Real→integer implicit rounding
 
 **What**: Round per §4.2.1.1 (ties away from zero) instead of erroring on a fractional value.
-**Where**: `crates/piperine-lang/src/elab/const_eval.rs:242,252`
+**Where**: `crates/piperine-language/src/elab/const_eval.rs:242,252`
 **Depends on**: T18
 **Reuses**: existing `eval_nat`/`eval_int`
 **Requirement**: LRMC-C1-11
@@ -491,7 +491,7 @@ T65 → T66 → T67
 **Done when**:
 - [ ] 35.7→36, −1.5→−2, 2.5→3 asserted
 - [ ] Negative value where a `Natural` is required still fails loud
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `fix(lang): round real to integer per §4.2.1.1 (LRMC-C1-11)`
@@ -501,7 +501,7 @@ T65 → T66 → T67
 ### T20: `aliasparam` type from the aliased parameter
 
 **What**: Type an alias from its target instead of hardcoding `Real`.
-**Where**: `crates/piperine-lang/src/elab/lower/vams.rs:95-104`
+**Where**: `crates/piperine-language/src/elab/lower/vams.rs:95-104`
 **Depends on**: T19
 **Reuses**: existing `bundle_origin` value mirroring
 **Requirement**: LRMC-C1-07
@@ -510,7 +510,7 @@ T65 → T66 → T67
 
 **Done when**:
 - [ ] `aliasparam` over `integer` and `string` parameters carries the right `ValueType`
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `fix(lang): aliasparam inherits the aliased parameter's type (LRMC-C1-07)`
@@ -602,7 +602,7 @@ T65 → T66 → T67
 ### T25: Named events — grammar and POM
 
 **What**: Parse `-> event;` and lower `event` declarations into the POM instead of dropping them.
-**Where**: `crates/piperine-lang/src/grammar/stmt.rs`, `elab/lower/vams.rs:142`, `pom/module.rs`
+**Where**: `crates/piperine-language/src/grammar/stmt.rs`, `elab/lower/vams.rs:142`, `pom/module.rs`
 **Depends on**: T24
 **Reuses**: the already-lexed `->` token (`lexer.rs:88`)
 **Requirement**: LRMC-C5-04 (FORM half)
@@ -613,7 +613,7 @@ T65 → T66 → T67
 - [ ] `event e;` reaches `Module` as an authored declaration (MD-25: navigable as written)
 - [ ] `-> e;` parses in both analog and digital statement positions
 - [ ] Trigger of an undeclared event fails loud
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): named event declarations and the -> trigger (LRMC-C5-04)`
@@ -643,7 +643,7 @@ T65 → T66 → T67
 ### T27: Annex C narrowing for §5.10.5
 
 **What**: Permit digital edge/state-change/named-event sensitivity inside `analog`, keep the rest of Annex C restricted.
-**Where**: `crates/piperine-lang/src/elab/typecheck.rs:67-68`, `crates/piperine-codegen/src/flatten/analog.rs:56-60`
+**Where**: `crates/piperine-language/src/elab/typecheck.rs:67-68`, `crates/piperine-codegen/src/flatten/analog.rs:56-60`
 **Depends on**: T26
 **Reuses**: existing Annex C enforcement structure
 **Requirement**: LRMC-C5-05
@@ -664,7 +664,7 @@ T65 → T66 → T67
 ### T28: `defparam` application pass
 
 **What**: A pass that applies hierarchical parameter overrides instead of discarding them.
-**Where**: `crates/piperine-lang/src/elab/lower/defparam.rs` (new), `passes.rs`
+**Where**: `crates/piperine-language/src/elab/lower/defparam.rs` (new), `passes.rs`
 **Depends on**: T27
 **Reuses**: existing instance-override application in `vams.rs`
 **Requirement**: LRMC-C5-06
@@ -675,7 +675,7 @@ T65 → T66 → T67
 - [ ] §6.3.1's example changes the named parameter's effective value
 - [ ] A `defparam` naming a non-existent path fails loud
 - [ ] POM navigability assertion: `Design::modules` structure unchanged, only param values (MD-25)
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): apply defparam overrides (LRMC-C5-06)`
@@ -685,7 +685,7 @@ T65 → T66 → T67
 ### T29: `paramset` instantiation
 
 **What**: An instance naming a paramset resolves to its module with the bound parameters applied.
-**Where**: `crates/piperine-lang/src/elab/lower/{register.rs:40,vams.rs}`
+**Where**: `crates/piperine-language/src/elab/lower/{register.rs:40,vams.rs}`
 **Depends on**: T28
 **Reuses**: `Design::paramsets` storage (already populated, `pom/design.rs:152`); the `urc__5` monomorphization naming precedent
 **Requirement**: LRMC-C5-07
@@ -696,7 +696,7 @@ T65 → T66 → T67
 - [ ] §6.4's example instantiates with the paramset's bound values
 - [ ] Paramset `.model`-style filtering/type-check against the target module fails loud on mismatch
 - [ ] POM navigability assertion: instance → submodule → sub-instances still walkable (MD-25)
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): consume paramsets at instantiation (LRMC-C5-07)`
@@ -706,7 +706,7 @@ T65 → T66 → T67
 ### T30: Array of instances
 
 **What**: Parse `name [msb:lsb] (ports)` and expand it with per-element port slicing.
-**Where**: `crates/piperine-lang/src/grammar/item.rs:842-855`, `ast/item.rs`, `elab/lower/`
+**Where**: `crates/piperine-language/src/grammar/item.rs:842-855`, `ast/item.rs`, `elab/lower/`
 **Depends on**: T29
 **Reuses**: `UnrollGenerate`'s expansion machinery and `flat_modules` derived form
 **Requirement**: LRMC-C5-08
@@ -727,7 +727,7 @@ T65 → T66 → T67
 ### T31: `connectrules` body syntax (§7.7.1)
 
 **What**: Parse the auto-insertion statement forms beyond the bare `connect <disc>, <disc>` rule.
-**Where**: `crates/piperine-lang/src/grammar/item.rs:1086-1121`
+**Where**: `crates/piperine-language/src/grammar/item.rs:1086-1121`
 **Depends on**: T30
 **Reuses**: existing `connectrules` production
 **Requirement**: LRMC-C7-02
@@ -737,7 +737,7 @@ T65 → T66 → T67
 **Done when**:
 - [ ] Syntax 7-6's forms parse into the AST
 - [ ] `annex_a_grammar.rs`'s A.7.x entry updated if it names this production
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): connectrules auto-insertion statement syntax (LRMC-C7-02)`
@@ -747,7 +747,7 @@ T65 → T66 → T67
 ### T32: `connect_mode` and the parameter-passing attribute
 
 **What**: `merged`/`split` semantics and §7.7.3's parameter passing applied at insertion.
-**Where**: `crates/piperine-lang/src/grammar/item.rs`, `elab/lower/connect.rs`
+**Where**: `crates/piperine-language/src/grammar/item.rs`, `elab/lower/connect.rs`
 **Depends on**: T31
 **Reuses**: T8's shared eligibility check; existing keywords (`merged`/`split` already lexed)
 **Requirement**: LRMC-C7-03
@@ -758,7 +758,7 @@ T65 → T66 → T67
 - [ ] `merged` inserts one connect module per net; `split` segments per §7.8.2/§7.8.3 — asserted on the LRM's own example
 - [ ] Parameters pass through to the inserted module
 - [ ] Ambiguous competing rules still fail loud (the message at `pom/error.rs:299` now names a real mechanism)
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): connect_mode and connect-module parameter passing (LRMC-C7-03)`
@@ -768,7 +768,7 @@ T65 → T66 → T67
 ### T33: `connect ... resolveto`
 
 **What**: Parse and apply the forced-resolution statement.
-**Where**: `crates/piperine-lang/src/grammar/item.rs`, `elab/lower/disciplines.rs:19`
+**Where**: `crates/piperine-language/src/grammar/item.rs`, `elab/lower/disciplines.rs:19`
 **Depends on**: T32
 **Reuses**: T7's resolution rules
 **Requirement**: LRMC-C7-04, LRMC-C10-20
@@ -778,7 +778,7 @@ T65 → T66 → T67
 **Done when**:
 - [ ] §7.4.4.3's form parses and forces the named discipline
 - [ ] `disciplines.rs`'s "future work" doc comment removed
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): connect ... resolveto (LRMC-C7-04/C10-20)`
@@ -808,7 +808,7 @@ T65 → T66 → T67
 ### T35: Driver-access system functions
 
 **What**: `$driver_count`/`$driver_state`/`$driver_strength`/`$driver_delay`/`$driver_next_state`/`$driver_next_strength`/`$driver_type` and the `driver_update` task, wired to `DriverTable`.
-**Where**: `crates/piperine-lang/src/eval/tasks.rs`, `crates/piperine-codegen/src/emit/runtime_io.rs`, `kernel/digital/`
+**Where**: `crates/piperine-language/src/eval/tasks.rs`, `crates/piperine-codegen/src/emit/runtime_io.rs`, `kernel/digital/`
 **Depends on**: T34
 **Reuses**: T5's trampoline mechanism; `SystemTasks::TABLE`
 **Requirement**: LRMC-C7-05 (surface half)
@@ -828,7 +828,7 @@ T65 → T66 → T67
 ### T36: §7.3.6 cross-domain concurrency rules
 
 **What**: Make each of the five named rules an explicit, LRM-cited check with its own fixture.
-**Where**: `crates/piperine-lang/src/elab/typecheck.rs`
+**Where**: `crates/piperine-language/src/elab/typecheck.rs`
 **Depends on**: T35
 **Reuses**: Annex C enforcement structure (T27)
 **Requirement**: LRMC-C7-06
@@ -838,7 +838,7 @@ T65 → T66 → T67
 **Done when**:
 - [ ] One fixture per rule asserting the LRM-specified legality/semantics
 - [ ] Each check's error names the §7.3.6 sub-clause
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): enforce §7.3.6 cross-domain concurrency rules (LRMC-C7-06)`
@@ -891,7 +891,7 @@ T65 → T66 → T67
 ### T39: Gate primitives and UDPs into the POM
 
 **What**: Lower `GateInstantiation` and `PrimitiveDecl` from the AST into the POM.
-**Where**: `crates/piperine-lang/src/elab/lower/vams.rs`, `pom/module.rs`
+**Where**: `crates/piperine-language/src/elab/lower/vams.rs`, `pom/module.rs`
 **Depends on**: T38
 **Reuses**: existing instance lowering; the AST nodes already parsed at T11-era work
 **Requirement**: LRMC-C7-13 (lowering half)
@@ -901,7 +901,7 @@ T65 → T66 → T67
 **Done when**:
 - [ ] A module instantiating `and`/`nand`/`buf` and a user `primitive` reaches the POM with its ports and table intact
 - [ ] Unsupported switch-level primitives (`nmos`/`tran`/...) fail loud naming the gap
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): lower gate primitives and UDPs into the POM (LRMC-C7-13)`
@@ -993,7 +993,7 @@ T65 → T66 → T67
 ### T44: Format specifiers and escape sequences
 
 **What**: Complete Table 9-1 specifier coverage plus §9.4.2 escapes and §9.4.4 `%m`, now that a consumer exists.
-**Where**: `crates/piperine-lang/src/eval/tasks.rs:181-247`
+**Where**: `crates/piperine-language/src/eval/tasks.rs:181-247`
 **Depends on**: T43
 **Reuses**: the existing specifier implementation; `LogicVec` for `%b`/`%h`/`%v` four-state rendering
 **Requirement**: LRMC-C7-08
@@ -1004,7 +1004,7 @@ T65 → T66 → T67
 - [ ] `\n`, `\t`, `\\`, `\%`, octal `\ddd` handled
 - [ ] `%b`/`%h` render `x`/`z` bits correctly (not as 0)
 - [ ] `%m` prints the hierarchical scope name
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): complete format specifiers and escape sequences (LRMC-C7-08)`
@@ -1014,7 +1014,7 @@ T65 → T66 → T67
 ### T45: Rewrite the system-task coverage test in VAMS
 
 **What**: Replace the dead PHDL-syntax fixture with real `.vams` sources exercised through `parse_and_elaborate`.
-**Where**: `crates/piperine-lang/tests/system_task_migration_completeness.rs`
+**Where**: `crates/piperine-language/tests/system_task_migration_completeness.rs`
 **Depends on**: T44
 **Reuses**: the target's existing intent; `tests/fixtures*` conventions
 **Requirement**: LRMC-C7-10
@@ -1024,7 +1024,7 @@ T65 → T66 → T67
 **Done when**:
 - [ ] All 12 tests pass (baseline was 12/12 failing — T1's record is the before)
 - [ ] Each asserts the task's *effect*, not merely that the name resolves
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `test(lang): rewrite system-task coverage against real VAMS sources (LRMC-C7-10)`
@@ -1034,7 +1034,7 @@ T65 → T66 → T67
 ### T46: §9.5 file I/O tasks
 
 **What**: `$fopen`/`$fclose`/`$fdisplay`/`$fwrite`/`$fstrobe`/`$fmonitor`/`$fscanf`/`$sscanf`/`$rewind`/`$fseek`/`$ftell`/`$ferror`/`$feof`/`$fflush`/`$fgetc`.
-**Where**: `crates/piperine-lang/src/eval/tasks.rs`, `crates/piperine-solver/src/core/output.rs` (`FileTable`), trampolines
+**Where**: `crates/piperine-language/src/eval/tasks.rs`, `crates/piperine-solver/src/core/output.rs` (`FileTable`), trampolines
 **Depends on**: T45
 **Reuses**: T4's `FileTable`; T44's format machinery
 **Requirement**: LRMC-C7-09 (§9.5)
@@ -1054,7 +1054,7 @@ T65 → T66 → T67
 ### T47: §9.9/§9.13 stochastic tasks
 
 **What**: `$random`/`$arandom` and the `$dist_*` family, matching the LRM's own published algorithm.
-**Where**: `crates/piperine-lang/src/eval/tasks.rs` (+ a `rng` helper module)
+**Where**: `crates/piperine-language/src/eval/tasks.rs` (+ a `rng` helper module)
 **Depends on**: T46
 **Reuses**: the LRM's printed reference implementation as the oracle
 **Requirement**: LRMC-C7-09 (§9.9/§9.13)
@@ -1064,7 +1064,7 @@ T65 → T66 → T67
 **Done when**:
 - [ ] Seeded sequences match the LRM's published values exactly
 - [ ] Every `$dist_*` variant covered; seed in/out semantics correct
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: unit · **Gate**: quick
 **Commit**: `feat(lang): §9.9/§9.13 stochastic system functions (LRMC-C7-09)`
@@ -1074,7 +1074,7 @@ T65 → T66 → T67
 ### T48: §9.10 time functions and §9.12 command-line input
 
 **What**: `$time`/`$realtime`/`$stime`, `$timeformat`, `$test$plusargs`/`$value$plusargs`.
-**Where**: `crates/piperine-lang/src/eval/tasks.rs`, `SimCtx`/`Session` (host argv)
+**Where**: `crates/piperine-language/src/eval/tasks.rs`, `SimCtx`/`Session` (host argv)
 **Depends on**: T47
 **Reuses**: existing `$abstime`; `SimCtx.abstime`
 **Requirement**: LRMC-C7-09 (§9.6/§9.10/§9.12)
@@ -1095,7 +1095,7 @@ T65 → T66 → T67
 ### T49: §9.16 `$simprobe` and §9.18 hierarchical parameter functions
 
 **What**: The dynamic simulation probe and `$mfactor`/hierarchical system parameters.
-**Where**: `crates/piperine-lang/src/eval/tasks.rs`, `crates/piperine-codegen/src/emit/analog_expr.rs` (read-only additions), `piperine-solver` introspection
+**Where**: `crates/piperine-language/src/eval/tasks.rs`, `crates/piperine-codegen/src/emit/analog_expr.rs` (read-only additions), `piperine-solver` introspection
 **Depends on**: T48
 **Reuses**: `SimCtx.mfactor`; `core/introspect.rs`; `Net` naming layer
 **Requirement**: LRMC-C7-09 (§9.16/§9.18)
@@ -1115,7 +1115,7 @@ T65 → T66 → T67
 ### T50: §9.19 `$port_connected` and §9.20 node-alias functions
 
 **What**: Explicit binding detection plus `$analog_node_alias`/`$analog_port_alias`.
-**Where**: `crates/piperine-lang/src/eval/tasks.rs`, `elab/lower/vams.rs`
+**Where**: `crates/piperine-language/src/eval/tasks.rs`, `elab/lower/vams.rs`
 **Depends on**: T49
 **Reuses**: POM instance/port connection data
 **Requirement**: LRMC-C7-09 (§9.19/§9.20)
@@ -1125,7 +1125,7 @@ T65 → T66 → T67
 **Done when**:
 - [ ] `$port_connected` distinguishes connected/unconnected/implicitly-connected per §9.19
 - [ ] Alias functions produce the LRM-specified aliasing behavior
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): §9.19 $port_connected and §9.20 node aliases (LRMC-C7-09)`
@@ -1135,7 +1135,7 @@ T65 → T66 → T67
 ### T51: §9.21 `$table_model`
 
 **What**: The table-interpolation system function (distinct from the `table()` operator).
-**Where**: `crates/piperine-lang/src/eval/tasks.rs`, `crates/piperine-signal/src/behavior/table.rs` (reuse), codegen wiring
+**Where**: `crates/piperine-language/src/eval/tasks.rs`, `crates/piperine-signal/src/behavior/table.rs` (reuse), codegen wiring
 **Depends on**: T50
 **Reuses**: `piperine-signal`'s existing `table` interpolation
 **Requirement**: LRMC-C7-09 (§9.21)
@@ -1155,7 +1155,7 @@ T65 → T66 → T67
 ### T52: 1364-inherited directives
 
 **What**: `` `celldefine ``/`` `endcelldefine ``, `` `line ``, `` `pragma ``, `` `default_nettype ``, `` `nounconnected_drive ``/`` `unconnected_drive ``.
-**Where**: `crates/piperine-lang/src/preprocessor.rs:191-271`, `directives.rs`
+**Where**: `crates/piperine-language/src/preprocessor.rs:191-271`, `directives.rs`
 **Depends on**: T51
 **Reuses**: T6's `DirectiveState`
 **Requirement**: LRMC-C10-05, C10-06, C10-07, C10-08, C10-09
@@ -1166,7 +1166,7 @@ T65 → T66 → T67
 - [ ] Each directive parses and records its state; none raise `UndefinedMacro`
 - [ ] `` `line `` remaps reported spans (error message asserts the remapped line)
 - [ ] `` `default_nettype none `` makes an undeclared net an error
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): 1364-inherited compiler directives (LRMC-C10-05..09)`
@@ -1176,7 +1176,7 @@ T65 → T66 → T67
 ### T53: `` `timescale ``/`` `resetall `` real behavior
 
 **What**: Make the pass-through claim true — recorded state, no orphan `Tok::Directive`, and the false doc comment corrected.
-**Where**: `crates/piperine-lang/src/preprocessor.rs:11-14,258-266`, `lexer.rs:67,162`
+**Where**: `crates/piperine-language/src/preprocessor.rs:11-14,258-266`, `lexer.rs:67,162`
 **Depends on**: T52
 **Reuses**: T6's `DirectiveState`
 **Requirement**: LRMC-C10-10
@@ -1187,7 +1187,7 @@ T65 → T66 → T67
 - [ ] A file containing `` `timescale 1ns/1ps `` parses (today: unexpected-token error)
 - [ ] Timescale feeds `$timeformat`/`%t` rendering (T48)
 - [ ] `Tok::Directive` either consumed or removed — no token nothing consumes
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `fix(lang): make timescale/resetall handling real (LRMC-C10-10)`
@@ -1197,7 +1197,7 @@ T65 → T66 → T67
 ### T54: §10.5 predefined macros
 
 **What**: Pre-register `__VAMS_ENABLE__` and `__VAMS_COMPACT_MODELING__`.
-**Where**: `crates/piperine-lang/src/preprocessor.rs:76-78`
+**Where**: `crates/piperine-language/src/preprocessor.rs:76-78`
 **Depends on**: T53
 **Reuses**: existing macro table
 **Requirement**: LRMC-C10-03
@@ -1207,7 +1207,7 @@ T65 → T66 → T67
 **Done when**:
 - [ ] The LRM's §10.5 portability idiom takes the `ifdef` branch, not the `else`
 - [ ] `` `undef ``-ing them behaves per the LRM
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `fix(lang): predefine the §10.5 VAMS macros (LRMC-C10-03)`
@@ -1217,7 +1217,7 @@ T65 → T66 → T67
 ### T55: `` `begin_keywords ``/`` `end_keywords ``
 
 **What**: A scoped keyword set so a non-VAMS scope frees identifiers like `sin`.
-**Where**: `crates/piperine-lang/src/{preprocessor.rs,keywords.rs,lexer.rs}`
+**Where**: `crates/piperine-language/src/{preprocessor.rs,keywords.rs,lexer.rs}`
 **Depends on**: T54
 **Reuses**: `keywords.rs`'s existing reserved set + `annex_b_keywords.rs` gate
 **Requirement**: LRMC-C10-04
@@ -1228,7 +1228,7 @@ T65 → T66 → T67
 - [ ] §10.6's own example (`sin` as a port name under a narrower scope) parses
 - [ ] Unbalanced `` `begin_keywords `` fails loud
 - [ ] `annex_b_keywords.rs` stays green
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): begin_keywords/end_keywords scoping (LRMC-C10-04)`
@@ -1258,7 +1258,7 @@ T65 → T66 → T67
 ### T57: Port Annex D.3 `driver_access.vams`
 
 **What**: The standard driver-access constants header, seeded like D.1/D.2.
-**Where**: `crates/piperine-lang/headers/driver_access.vams` (new), builtin `SourceMap` seeding
+**Where**: `crates/piperine-language/headers/driver_access.vams` (new), builtin `SourceMap` seeding
 **Depends on**: T56
 **Reuses**: `headers/{disciplines,constants}.vams` porting pattern; T35's consumers
 **Requirement**: LRMC-C10-16
@@ -1269,7 +1269,7 @@ T65 → T66 → T67
 - [ ] Content matches `VAMS-LRM-2-4.md` Annex D.3 (test compares against the LRM text)
 - [ ] `` `include "driver_access.vams" `` resolves in a project with no dependency
 - [ ] Constants usable with T35's `$driver_*` return values
-- [ ] Gate check passes: `cargo test -p piperine-lang`
+- [ ] Gate check passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): port Annex D.3 driver_access.vams (LRMC-C10-16)`
@@ -1279,7 +1279,7 @@ T65 → T66 → T67
 ### T58: Annex E degraded rows
 
 **What**: Close the in-scope Annex E gaps (`vdslim`↔`limvds` naming, `ipwl`/`vpwl` PWL sources, `mesfet`), leaving only the netlist-reader-dependent E.2.1/E.3.2 out of scope.
-**Where**: `crates/piperine-lang/src/annex_e.rs`, `crates/piperine-lang/headers/spice/`, `emit/analog_expr.rs` (naming only)
+**Where**: `crates/piperine-language/src/annex_e.rs`, `crates/piperine-language/headers/spice/`, `emit/analog_expr.rs` (naming only)
 **Depends on**: T57
 **Reuses**: `annex_e.rs`'s typed table as the gate; `tests/ngspice_*.rs` oracles
 **Requirement**: spec P5 AC5

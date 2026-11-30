@@ -49,7 +49,7 @@ impl HostCircuit {
     }
 
     /// The net of helper `net_of`.
-    fn net_of(reference: &AnalogReference) -> CoreNet {
+    fn net_of(reference: &AnalogReference) -> CircuitNet {
         reference.into()
     }
 }

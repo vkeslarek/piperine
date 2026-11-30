@@ -314,12 +314,11 @@ cargo build --release -p piperine-cli   # the `piperine` command
 cargo test --workspace                  # the test suite
 ```
 
-The workspace: `piperine-lang` (front end), `piperine-ir` and `piperine-plan` (the elaborated
-design), `piperine-transpile` and `piperine-interp` (the two backends), `piperine-abi`,
+The workspace: `piperine-language` (front end), `piperine-ir` and `piperine-plan` (the elaborated
+design), `piperine-transpile` and `piperine-interpreter` (the two backends), `piperine-abi`,
 `piperine-numbers`, `piperine-analog-solver`, `piperine-digital-solver` and `piperine-solver`
 (the engines and analyses), `piperine-api` and `piperine-cli` (the host), `piperine-project`
-(packages), `piperine-parity` (the ngspice harness), `piperine-lang-server` (the editor
-support).
+(packages), `piperine-parity` (the ngspice harness).
 
 ## License
 

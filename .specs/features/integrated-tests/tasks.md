@@ -11,7 +11,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/integrated-tests/design.md`
 **Status**: Approved
 **Approved**: 2026-11-21 - user (standing AFK authorization, relayed by the orchestrator): "lança um agent para compor um conjunto de testes integrados. Deixa o buck só como example, para nós mesmos."
-**Build**: `cargo build -p piperine -p piperine-parity -p piperine-api -p piperine-cli -p piperine-lang -p piperine-solver --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test --no-run -p piperine --test buck_scenarios 2>&1 | (! grep -qE '^(warning|error)')`; `cargo test --no-run -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_boundary --test buck_power --test buck_supervisor --test buck_closed_loop 2>&1 | (! grep -qE '^(warning|error)')`; `cargo test --no-run -p piperine-api --test buck_long 2>&1 | (! grep -qE '^(warning|error)')`; `cargo test --no-run -p piperine-cli --test buck 2>&1 | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`; `cargo test -p piperine-repository-guards --test boundaries workspace_shape::`
+**Build**: `cargo build -p piperine -p piperine-parity -p piperine-api -p piperine-cli -p piperine-language -p piperine-solver --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test --no-run -p piperine --test buck_scenarios 2>&1 | (! grep -qE '^(warning|error)')`; `cargo test --no-run -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_boundary --test buck_power --test buck_supervisor --test buck_closed_loop 2>&1 | (! grep -qE '^(warning|error)')`; `cargo test --no-run -p piperine-api --test buck_long 2>&1 | (! grep -qE '^(warning|error)')`; `cargo test --no-run -p piperine-cli --test buck 2>&1 | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`; `cargo test -p piperine-repository-guards --test boundaries workspace_shape::`
 **Run hygiene**: `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 **Run shape**: `cargo test -p piperine-repository-guards --test boundaries workspace_shape::`
 **Run whole**: `cargo test -p piperine-parity --test buck_whole`
@@ -48,11 +48,11 @@ in the foreground; stop when `df /` passes 90 %. Never `git stash`. Never pass `
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md`, `crates/piperine-lang/tests/suite_hygiene.rs`, `crates/piperine-solver/tests/workspace_shape.rs`, `.specs/STATE.md` MD-28, MD-33, MD-38, MD-72, MD-73.
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md`, `crates/piperine-language/tests/suite_hygiene.rs`, `crates/piperine-solver/tests/workspace_shape.rs`, `.specs/STATE.md` MD-28, MD-33, MD-38, MD-72, MD-73.
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
-| Repository guards (`suite_hygiene.rs`, `workspace_shape.rs`) | integration | every rule on the tree and its detector on planted input (MD-33) | `crates/piperine-lang/tests/suite_hygiene.rs`, `crates/piperine-solver/tests/workspace_shape.rs` | `Run hygiene`, `Run shape` |
+| Repository guards (`suite_hygiene.rs`, `workspace_shape.rs`) | integration | every rule on the tree and its detector on planted input (MD-33) | `crates/piperine-language/tests/suite_hygiene.rs`, `crates/piperine-solver/tests/workspace_shape.rs` | `Run hygiene`, `Run shape` |
 | Manifests (`test = false`, `[[test]]` tables) | integration | the default executable list and the by-name run | root and crate `Cargo.toml` | the lone proofs of C2, `Run whole` |
 | Harness library (`piperine-parity/src/scenario/run.rs`) | unit | the new field 1:1 to IT-03 AC 7 on a planted package | inline `#[cfg(test)] mod tests` | `Run harness` |
 | Scenario package and root target (`tests/e2e/integrated/`, `tests/integrated/`) | integration | one test per criterion of IT-03 to IT-08, each printing what it measured | `tests/integrated/*.rs` | `Run integrated` |
@@ -130,7 +130,7 @@ T20 → T21
 ### T1: The on-demand registry guard
 
 **What**: In `suite_hygiene.rs`: `OnDemandManifest` (reads a manifest's `[[test]]` tables and returns the names with `test = false`), `const ON_DEMAND_TARGETS: [(&str, &str, &str); N]` (crate directory, target, why; empty here), and the tests `the_on_demand_reader_finds_test_false` (planted manifests: two `[[test]]` tables, one flagged; a `test = false` under `[lib]` is not a target), `on_demand_targets_are_registered` (every flagged target of every manifest is registered), `the_on_demand_registry_names_only_on_demand_targets` (every entry's target exists and is flagged) and `the_buck_readme_names_every_on_demand_target` (each entry's `--test <name>` appears in `examples/buck/README.md`'s "On demand" block, which this task creates with its heading only). Each rule's offence names crate and target, in the shape of `ROOT_TARGET_EXEMPTIONS`.
-**Where**: `crates/piperine-lang/tests/suite_hygiene.rs`
+**Where**: `crates/piperine-language/tests/suite_hygiene.rs`
 **Depends on**: None
 **Reuses**: `RootManifest::test_paths`, `ROOT_TARGET_EXEMPTIONS`
 **Requirement**: IT-02

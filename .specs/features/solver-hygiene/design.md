@@ -345,13 +345,13 @@ place `Diode` must stay byte-identical, which the CLI twins test checks.
 | File | Lane | What this feature does there |
 | ---- | ---- | ---------------------------- |
 | `docs/spec/part_v_execution.md`, `appendix_c_implementation.md` | shared (spec) | Sentences of §15.2 rule 6, §16.4, §17.2 Resolution, the `E0508` row; C.2 rows (convergence, truncation error, step control, restart), C.2.1, C.2.2 item 4. Only those sentences |
-| `crates/piperine-lang/tests/spec_text.rs` | A (`msl-fixes`) | Appends test functions, one per decided fact (MD-57); edits no existing one |
+| `crates/piperine-language/tests/spec_text.rs` | A (`msl-fixes`) | Appends test functions, one per decided fact (MD-57); edits no existing one |
 | `crates/piperine-cli/tests/goldens/*.txt` | B (`host-ii`) | Re-captured only as the table above allows |
 | `tests/ngspice/devices.msl`, new `tests/ngspice/tran_dq.{cir,msl}` | parity (C) | `tt` on `Diode`; the new twin |
 | `GAPS.md`, `ROADMAP.md`, `.specs/STATE.md` | shared | Removes V1 to V11, V14, V15 and the §4.8 first bullet; the ROADMAP lines for N1 to N3 and the non-zero start; `MD-67` |
 | `crates/piperine-api` | B | Not edited. `Session` builds `TransientAnalysisOptions` with the default `Reentry` and `Keep::Last`, so it sees no change |
 
-If the root cause of HYG-05 lies in `piperine-plan`, `piperine-interp` or `piperine-transpile`
+If the root cause of HYG-05 lies in `piperine-plan`, `piperine-interpreter` or `piperine-transpile`
 (lane A), the task stops and hands lane A the failing twin.
 
 ---
@@ -409,7 +409,7 @@ If the root cause of HYG-05 lies in `piperine-plan`, `piperine-interp` or `piper
 | Changing `AnalogSide::propose` touches every implementer | `protocol/sides.rs:212`, `analyses/adapters.rs`, `tests/support/stub_sides.rs` | compile breaks in one commit | one task, one commit (lesson L-016) |
 | Journal correctness under nested marks | `engine.rs:252`, `advance.rs` | a wrong rewind corrupts digital state silently | tested against `checkpoint()` equality after random sequences, nested marks included |
 | Dense diagnosis cost | `math/singular.rs` | slow failure on a large circuit | only on failure; capped at 2 000 unknowns |
-| `spec_text.rs` is lane A's file | `crates/piperine-lang/tests/spec_text.rs` | merge conflicts | append-only, new test functions at the end |
+| `spec_text.rs` is lane A's file | `crates/piperine-language/tests/spec_text.rs` | merge conflicts | append-only, new test functions at the end |
 | `GAPS.md` section numbers are read by a test | `crates/piperine-cli/tests/docs.rs` | removing rows could break it | keep the section headings and numbering; run that target |
 
 ---

@@ -13,7 +13,7 @@ use piperine_parity::project::ParityProject;
 use piperine_solver::protocol::ObservationKind;
 
 use piperine_parity::buck_fixture::NetChanges;
-use piperine_parity::mixed::BuiltDesign;
+use piperine_parity::mixed_design::BuiltDesign;
 
 /// The model file `tests/structure/modules.msl`, loaded as a project.
 struct ModulesModels;

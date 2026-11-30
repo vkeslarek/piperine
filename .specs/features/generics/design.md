@@ -23,18 +23,18 @@ moved is mapped there and on the Handoff before any later task uses it.
 
 | Area | Today | Where |
 | ---- | ----- | ----- |
-| Reach | `Types::check(design, top)` walks a worklist from the top: placements, calls and const reads; an unreached item is never typed (S3). `Project::check` on a package with no run parses only and prints `type checking needs a run` | `crates/piperine-lang/src/types/check.rs` (`Checker::run`, `reach`), `crates/piperine-api/src/project.rs:135`, `crates/piperine-cli/tests/commands.rs:146` |
+| Reach | `Types::check(design, top)` walks a worklist from the top: placements, calls and const reads; an unreached item is never typed (S3). `Project::check` on a package with no run parses only and prints `type checking needs a run` | `crates/piperine-language/src/types/check.rs` (`Checker::run`, `reach`), `crates/piperine-api/src/project.rs:135`, `crates/piperine-cli/tests/commands.rs:146` |
 | Generic functions | `signature_parts` refuses a generic function (`P0001` "generic function") and a `self` parameter; a call is typed from the declared signature | `types/check.rs` (`signature_parts`) |
 | Generic modules | refused (`P0001` "generic module") | `types/check.rs` (`module`) |
 | Types | `Ty` has no type variable ("There is no type variable"); a struct used as a type is `P0001` | `types/ty.rs`, `types/check.rs` (`lower_type_node`) |
 | Methods | a method call resolves to an Appendix H row, a stdlib flag read (`Builtin`) or `P0001` "method `x` defined by the project"; the checker lists the project's method names to avoid a wrong `E0161` | `types/call.rs` (`method_call`), `types/check.rs` (`project_methods`) |
-| `impl` and traits in the POM | `ImplData { trait_, self_ty }`, `TraitData { supertraits }`, `GenericParamData::{Type { bounds, default }, Const { ty, default }}`, `GenericArgsNode::{Angle, Paren}` (the `Fn(A) -> R` sugar). The member resolver already looks a method up in §3.1.7 order (carrier built-ins, the nature's `impl`s, the value's `impl`s, then a blanket `impl<T: Repr>`); it solves no other bound. `E0130` (an `impl` on a module) is raised by the classifier | `crates/piperine-lang/src/pom/decl.rs:224`, `pom/body.rs:40`, `pom/resolve/members.rs:117`, `pom/resolve/classify.rs:140,165` |
+| `impl` and traits in the POM | `ImplData { trait_, self_ty }`, `TraitData { supertraits }`, `GenericParamData::{Type { bounds, default }, Const { ty, default }}`, `GenericArgsNode::{Angle, Paren}` (the `Fn(A) -> R` sugar). The member resolver already looks a method up in §3.1.7 order (carrier built-ins, the nature's `impl`s, the value's `impl`s, then a blanket `impl<T: Repr>`); it solves no other bound. `E0130` (an `impl` on a module) is raised by the classifier | `crates/piperine-language/src/pom/decl.rs:224`, `pom/body.rs:40`, `pom/resolve/members.rs:117`, `pom/resolve/classify.rs:140,165` |
 | Stdlib generics | `merge`, `same`, `cast`, `logic`, `matches_bits` are `Callee::Intrinsic`, typed by contract "until `generics` lets it compile from its stdlib source"; `known`, `known_or`, `is_known`, `level`, `rise`, `fall`, `high`, `changed`, `prev` are `Builtin`s standing for the stdlib's own items | `types/table.rs` (`Callee`, `Builtin`), `std/values.msl` |
 | Functions in the IR | one IR function per `fn` and flag pattern (`Variants`, `name~01`), lowered at first reach; IR functions are pure values (no probe, no carrier) and a function that reaches `emit!` is inlined at its call instead (`records.rs`, `Scope::texts`) | `elab/variants.rs`, `elab/functions.rs`, `elab/records.rs` |
 | Probes in functions | `E0450` "a probe is allowed in an `analog` block and a module body only" in a `fn` or a const context | `types/analog.rs:56` |
 | Function classes | not inferred; `E0122` is raised nowhere (composite-values T16 adds it for closures) | — |
 | Rust names | `Text::spelled` maps the front end's marks `~`, `.`, `$` to `_v`, `_d`, `_s`; two names of one owner spelling alike are refused where printed | `crates/piperine-transpile/src/print/text.rs:142` |
-| Interpreter | frozen at the M1 analog subset (R1); refuses a form by name | `crates/piperine-interp/src/walk.rs` |
+| Interpreter | frozen at the M1 analog subset (R1); refuses a form by name | `crates/piperine-interpreter/src/walk.rs` |
 
 ---
 
@@ -57,7 +57,7 @@ flowchart LR
     elab --> ir["piperine-ir: FunctionData::instance,<br/>TypeData::instance, TypeData::repr"]
     ir --> plan["piperine-plan: hand-written Repr layout"]
     ir --> print["piperine-transpile: instance names,<br/>Carried via encode/decode"]
-    ir --> interp["piperine-interp: refuses an instance by name (R1)"]
+    ir --> interp["piperine-interpreter: refuses an instance by name (R1)"]
     model --> api["piperine-api: Project::check, Session::elaborate"]
     api --> cli["piperine-cli: check, build, run"]
 ```
@@ -147,19 +147,19 @@ that inference rather than adding a second.
 
 | Component | Location | How to Use |
 | --------- | -------- | ---------- |
-| `Checker` worklist, `reach`, `report`, `unsupported` | `crates/piperine-lang/src/types/check.rs` | `ModelCheck` seeds the same worklist; every new checker concern is an `impl Checker` block in its own file |
-| `Unsupported` | `crates/piperine-lang/src/types/unsupported.rs` | the refusals this feature lifts leave their `P0001` path (`generic function`, `` `self` parameter ``, `generic parameter`, `trait item`, `impl item`, method "defined by the project"); phase C and D forms keep theirs (GN-29 AC 2) |
-| `bind_arguments`, `apply`, `closure_typed` | `crates/piperine-lang/src/types/call.rs` | a generic call binds its arguments after `Inference` has substituted the signature |
-| The member resolver's §3.1.7 order and `impls_of` | `crates/piperine-lang/src/pom/resolve/members.rs`, `classify.rs` | the checker follows the POM's resolution where it resolved, and `ImplTable` answers where the POM deferred (`ReceiverTypeUnknown`, a `Ty::Param` receiver) |
+| `Checker` worklist, `reach`, `report`, `unsupported` | `crates/piperine-language/src/types/check.rs` | `ModelCheck` seeds the same worklist; every new checker concern is an `impl Checker` block in its own file |
+| `Unsupported` | `crates/piperine-language/src/types/unsupported.rs` | the refusals this feature lifts leave their `P0001` path (`generic function`, `` `self` parameter ``, `generic parameter`, `trait item`, `impl item`, method "defined by the project"); phase C and D forms keep theirs (GN-29 AC 2) |
+| `bind_arguments`, `apply`, `closure_typed` | `crates/piperine-language/src/types/call.rs` | a generic call binds its arguments after `Inference` has substituted the signature |
+| The member resolver's §3.1.7 order and `impls_of` | `crates/piperine-language/src/pom/resolve/members.rs`, `classify.rs` | the checker follows the POM's resolution where it resolved, and `ImplTable` answers where the POM deferred (`ReceiverTypeUnknown`, a `Ty::Param` receiver) |
 | `Derives` (H.8 table, traits of built-in types) | composite-values `types/derives.rs` | `BoundCheck` asks it whether a type implements an H.8 trait; H.8 rule 6 for a generic type's arguments |
 | `Ty::Closure`, the function class of a closure, `E0122` | composite-values T16 (`types/call.rs`) | `Fn` bounds accept a closure by its signature; `FunctionClasses` extends the class inference |
-| `Variants` (recursion registered first) | `crates/piperine-lang/src/elab/variants.rs` | the key gains the `Instance`; `Variants::name` takes the instance's name |
-| `records.rs` inlining (`inline_emitting`, `Scope::texts`) | `crates/piperine-lang/src/elab/records.rs` | the model for inlining a handle function, `Scope::handles` beside `Scope::texts` |
+| `Variants` (recursion registered first) | `crates/piperine-language/src/elab/variants.rs` | the key gains the `Instance`; `Variants::name` takes the instance's name |
+| `records.rs` inlining (`inline_emitting`, `Scope::texts`) | `crates/piperine-language/src/elab/records.rs` | the model for inlining a handle function, `Scope::handles` beside `Scope::texts` |
 | `ConstEval` with its environment of locals | composite-values `elab/consts.rs` | folds const generic arguments, `where` and array lengths with the const parameters bound |
 | `TypeArena`, `TypeData`, `CompositeLayout`, `TypeItems` | composite-values `elab/types.rs`, `piperine-ir`, `piperine-plan/src/composite.rs`, `piperine-transpile/src/print/types.rs` | one arena entry per generic type instance; a hand-written `Repr` adds a layout form and a `Carried` impl |
 | `Unrolling` | composite-values `elab/unroll.rs` | a recursion through a handle function reached from `analog` |
 | `Text::spelled` and its collision refusal | `crates/piperine-transpile/src/print/text.rs` | instance spellings |
-| Interpreter refusal by name | `crates/piperine-interp/src/walk.rs`, `tests/frozen.rs` | one arm per new IR marker |
+| Interpreter refusal by name | `crates/piperine-interpreter/src/walk.rs`, `tests/frozen.rs` | one arm per new IR marker |
 
 ### Integration Points
 
@@ -179,7 +179,7 @@ Each new file has one purpose and an owner type; methods of an existing owner (`
 `Elaboration`, `ValuePrinter`) that belong to a new concern live in a sibling file under an
 `impl` block of that owner.
 
-### Checker (`crates/piperine-lang/src/types`)
+### Checker (`crates/piperine-language/src/types`)
 
 - **`model.rs`** (`ModelCheck`): the whole-model check. `ModelCheck::run(design) -> Result<(), Vec<DesignDiagnostic>>`; `Types::check_model(design)` is its public face. Items of `std` are left to the stdlib's own check (D2).
 - **`ty.rs`** (existing): `Ty::Param(DeclId)` (a type or nature parameter of the item being checked, opaque); `GenericValue::{Type(Ty), Const(ConstTerm), Function(DeclId), Closure(ExprId)}`; `ConstTerm::{Value(i128), Bool(bool), Param(DeclId), Expr(ExprId)}`; `Nominal { decl: DeclId, arguments: Vec<GenericValue> }` carried by composite-values' `Ty::Struct` and `Ty::Enum`; `Length::{Fixed(u64), Generic(ConstTerm)}` carried by `Ty::Array`.
@@ -196,7 +196,7 @@ Each new file has one purpose and an owner type; methods of an existing owner (`
 - **`classes.rs`** (`FunctionClasses`): the solve-reading class and `E0122`.
 - **`table.rs`** (existing): `Types::check_model`, `Types::instantiation(expr)`, `Types::written_instantiation(ty)`, `Types::obligations(item)`, `Types::impls()`, `Types::handle(param)`; `Callee::Method(DeclId)`, `Callee::Bound { item: DeclId }`.
 
-### Elaborator (`crates/piperine-lang/src/elab`)
+### Elaborator (`crates/piperine-language/src/elab`)
 
 - **`lower.rs`** (existing): `Scope::substitution`, `Scope::handles`; `Elaboration::typed(scope, expr)` is the one read of the type table.
 - **`instances.rs`** (`Instantiations`, `Instance`): fold, check (`E0127`, lengths, `E0104`) and name an instantiation; the depth bound of D7.
@@ -212,7 +212,7 @@ Each new file has one purpose and an owner type; methods of an existing owner (`
 - **`piperine-plan/src/composite.rs`** (composite-values `CompositeLayout`): a hand-written `Repr` type is one leaf of `width` levels.
 - **`piperine-transpile/src/print/text.rs`**: the instance spellings of `Text::spelled`.
 - **`piperine-transpile/src/print/types.rs`** (composite-values `TypeItems`): the `Carried` impl of a hand-written `Repr` type calls its `encode` and `decode`; a `None` reads as unknown (§2 rule 9).
-- **`piperine-interp/src/walk.rs`**: refuses a function with an `instance` and a type with a hand-written `repr`, by name.
+- **`piperine-interpreter/src/walk.rs`**: refuses a function with an `instance` and a type with a hand-written `repr`, by name.
 
 ### Hosts
 
@@ -225,23 +225,23 @@ Each new file has one purpose and an owner type; methods of an existing owner (`
 ## Data Models
 
 ```rust
-// piperine-lang types/ty.rs
+// piperine-language types/ty.rs
 pub enum Ty { /* …, */ Param(DeclId) }
 pub enum GenericValue { Type(Ty), Const(ConstTerm), Function(DeclId), Closure(ExprId) }
 pub enum ConstTerm { Value(i128), Bool(bool), Param(DeclId), Expr(ExprId) }
 pub struct Nominal { pub decl: DeclId, pub arguments: Vec<GenericValue> }   // Ty::Struct(Nominal), Ty::Enum(Nominal)
 pub enum Length { Fixed(u64), Generic(ConstTerm) }                       // Ty::Array(Box<Ty>, Length)
 
-// piperine-lang types/table.rs
+// piperine-language types/table.rs
 pub struct Instantiation { pub item: DeclId, pub arguments: Vec<GenericValue> }
 pub enum Callee { /* …, */ Method(DeclId), Bound { item: DeclId } }
 pub enum Obligation { Where { item: DeclId, condition: ExprId }, SameLength { at: ExprId, expected: Length, found: Length }, Constant { at: ExprId } }
 
-// piperine-lang elab/instances.rs
+// piperine-language elab/instances.rs
 pub(super) struct Instance { pub item: DeclId, pub arguments: Vec<ConcreteValue> }  // Ord: the Variants key
 pub(super) enum ConcreteValue { Type(Ty), Const(i128), Bool(bool), Function(DeclId), Closure(ExprId) }
 
-// piperine-lang elab/handles.rs
+// piperine-language elab/handles.rs
 pub(super) enum HandleBinding { Node(Terminal), Carrier(u32) }
 
 // piperine-ir model.rs
@@ -283,7 +283,7 @@ pub enum ReprForm { #[default] Derived, HandWritten { width: u32, encode: Functi
 | What | Why | Task |
 | ---- | --- | ---- |
 | `crates/piperine-cli/tests/commands.rs` `ok: no_run (2 crates, 0 runs; type checking needs a run)` | a library package is now type-checked (GN-08 AC 2) | T5 |
-| `crates/piperine-lang/tests/types_subset.rs` rows `generic function`, `trait`, `struct with an impl (its methods are never reached)` | each becomes the acceptance test of the criterion that lifts it; the commit names both | T18, T25, T28 |
+| `crates/piperine-language/tests/types_subset.rs` rows `generic function`, `trait`, `struct with an impl (its methods are never reached)` | each becomes the acceptance test of the criterion that lifts it; the commit names both | T18, T25, T28 |
 | Book and gallery expectations of a green `check` over a package holding an unreached refused item | that is S3; each becomes the item's diagnostic, and `GAPS.md` names the item | T5, T41 |
 | A composite-values source fixture with an unreached refused item, met by the parity runner's model check | the same rule; found at T4/T7 and listed on the Handoff | T4, T7 |
 
@@ -311,10 +311,10 @@ is "with L8").
 
 | Concern | Location (file:line) | Impact | Mitigation |
 | ------- | -------------------- | ------ | ---------- |
-| Elaboration reads the type table at ~38 sites directly (`self.types.ty(..)`) | `crates/piperine-lang/src/elab/{lower,compound,consts,known,..}.rs` | a site that skips the substitution lowers `Ty::Param` and fails or, worse, lowers the wrong width | T32 routes every read through `Elaboration::typed`; a `suite_hygiene`-style grep test pins that no `self.types.ty(` remains outside `typed` |
+| Elaboration reads the type table at ~38 sites directly (`self.types.ty(..)`) | `crates/piperine-language/src/elab/{lower,compound,consts,known,..}.rs` | a site that skips the substitution lowers `Ty::Param` and fails or, worse, lowers the wrong width | T32 routes every read through `Elaboration::typed`; a `suite_hygiene`-style grep test pins that no `self.types.ty(` remains outside `typed` |
 | `Ty::Struct(DeclId)`/`Ty::Enum(DeclId)`/`Ty::Array(_, u64)` change shape | composite-values `types/ty.rs` | wide mechanical ripple | T14 and T15 are refactors alone, with no behaviour change, gated by composite-values' own targets |
 | The whole-model check may surface refused items in fixtures that relied on S3 | `crates/piperine-*/tests/**`, `examples/`, `docs/book` | red tests unrelated to the task | design "Goldens, pins and tests that may move"; each moved expectation names S3 in its commit body and the item lands in `GAPS.md` |
-| Stdlib items are checked only when reached until phase E | `crates/piperine-lang/std/*.msl` | a generic stdlib body with an error passes until phase E | D2; GN-27 AC 3 is phase E's |
+| Stdlib items are checked only when reached until phase E | `crates/piperine-language/std/*.msl` | a generic stdlib body with an error passes until phase E | D2; GN-27 AC 3 is phase E's |
 | Monomorphization can blow up (one IR function per instance and flag pattern) | `elab/variants.rs` | generated Rust grows | deterministic names, one instance per equal arguments; the depth bound of D7 |
 | Closures as generic arguments carry captures | `elab/callable.rs` | a capture read after a later assignment would differ | captures are copied at the closure's definition (§3 rule 3), as composite-values T23 does |
 | `print/value.rs` is already 1 600 lines | `crates/piperine-transpile/src/print/value.rs` | a god file | this feature adds no printing to it: names go to `text.rs`, `Carried` to `types.rs` |

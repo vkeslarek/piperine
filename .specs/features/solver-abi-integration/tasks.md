@@ -59,7 +59,7 @@ Rules every task follows:
 | ---------- | ----------- | ------- |
 | Quick | never alone | `cargo test -p piperine-solver --test <the task's target>` |
 | Full | every task | `cargo test -p piperine-solver`; `cargo test -p piperine-analog-solver`; `cargo test -p piperine-digital-solver` |
-| Build | last task of each phase | Full, plus `cargo test -p piperine-abi`, plus the four `**Build**` commands (zero warnings), plus `cargo test -p piperine-lang --test suite_hygiene` |
+| Build | last task of each phase | Full, plus `cargo test -p piperine-abi`, plus the four `**Build**` commands (zero warnings), plus `cargo test -p piperine-language --test suite_hygiene` |
 
 ---
 
@@ -681,7 +681,7 @@ T22 → T23 → T24 → T25
 - [x] `.specs/STATE.md` carries MD-62 (the device ABI is the only device contract; the solver owns companion, limit iterate, histories, checkpoints; `Element` is gone; boundary delivery: solve at the instant on the left value, run the instant, then deliver with restart) and a handoff snapshot
 - [x] `CLAUDE.md` and `AGENTS.md` describe the four crates and name no removed item; the instruction-file guard of `workspace_shape.rs` passes with `MD-62` added to what it asserts
 - [x] The umbrella's traceability marks the requirements this feature met as `Verified` only after the Verifier's report; until then `Implementing`
-- [x] `cargo test -p piperine-lang --test suite_hygiene` passes
+- [x] `cargo test -p piperine-language --test suite_hygiene` passes
 - [x] Gate: build
 
 **Tests**: unit

@@ -17,7 +17,7 @@ crates/piperine-analog-solver/src/math/circular_array.rs::CircularArrayBuffer2::
 crates/piperine-analog-solver/src/math/circular_array.rs::CircularArrayBuffer2::view_mut	1
 crates/piperine-analog-solver/src/math/faer.rs::::FaerSparseLinearSystem	1
 crates/piperine-analog-solver/src/math/faer.rs::::FaerSymbolicMatrix	1
-crates/piperine-analog-solver/src/math/iv.rs::::InitialValue	1
+crates/piperine-analog-solver/src/math/initial_value.rs::::InitialValue	1
 crates/piperine-analog-solver/src/math/linear.rs::::AsIndex	1
 crates/piperine-analog-solver/src/math/linear.rs::::Stamp	1
 crates/piperine-analog-solver/src/math/linear.rs::AsIndex::as_index	1
@@ -34,9 +34,9 @@ crates/piperine-analog-solver/src/math/newton_raphson.rs::NonLinearSystem::conve
 crates/piperine-analog-solver/src/math/newton_raphson.rs::NonLinearSystem::convergence_failed_callback	1
 crates/piperine-analog-solver/src/math/newton_raphson.rs::NonLinearSystem::convergence_success_callback	1
 crates/piperine-analog-solver/src/math/newton_raphson.rs::NonLinearSystem::update_sources	1
-crates/piperine-analog-solver/src/math/num.rs::::NumberScalar	1
-crates/piperine-analog-solver/src/math/num.rs::NumberScalar::abs	1
-crates/piperine-analog-solver/src/math/num.rs::NumberScalar::is_finite	1
+crates/piperine-analog-solver/src/math/number.rs::::NumberScalar	1
+crates/piperine-analog-solver/src/math/number.rs::NumberScalar::abs	1
+crates/piperine-analog-solver/src/math/number.rs::NumberScalar::is_finite	1
 crates/piperine-analog-solver/src/math/singular.rs::SingularityReport::of	1
 crates/piperine-analog-solver/src/netlist.rs::::AnalogNetlist	1
 crates/piperine-analog-solver/src/netlist.rs::::AnalogReference	1

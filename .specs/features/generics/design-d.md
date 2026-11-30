@@ -15,7 +15,7 @@ to T101 wait on `analog-operators`' session-parameter task (`simparam(name) -> O
 
 | Area | Today | Where |
 | ---- | ----- | ----- |
-| Template as a param value | a param of module type holds a folded `TemplateValue` (the module and its param constants, interned); `cell(c)` through it places the module with the template's values; a param block on it is `E0361` | `crates/piperine-lang/src/elab/templates.rs`, `elab/children.rs`, `types/module.rs:178` |
+| Template as a param value | a param of module type holds a folded `TemplateValue` (the module and its param constants, interned); `cell(c)` through it places the module with the template's values; a param block on it is `E0361` | `crates/piperine-language/src/elab/templates.rs`, `elab/children.rs`, `types/module.rs:178` |
 | Template anywhere else | `P0001` "module template `Name { .. }` outside a placement" (a `const`, a function result, a `let`); a call through a function's result, `nch(l, w)(d, g, s, b)`, is `P0001` "placement through a template value or a function" | `types/expr.rs:247`, `types/call.rs:55`, `types/module.rs:191`, `elab/children.rs:173` |
 | `Fn(P)` on a module parameter | the bound is read (`Bound::Callable`), a value of such a type parameter is called as a function (§3.8.6); no check that a module's ports match `P` | `types/generics.rs`, `types/call.rs` |
 | `impl` on a module | `E0130` (POM classifier) | `pom/resolve/classify.rs`, `types_traits.rs::an_impl_on_a_module_is_e0130` |
@@ -41,7 +41,7 @@ flowchart LR
     chk --> elab["elab/: templates.rs (fold consts, results, methods),<br/>children.rs (placement through any template),<br/>analog.rs (lowered to the run reads)"]
     elab --> ir["piperine-ir: Env::TemperatureGiven"]
     ir --> api["piperine-api: the run's temp (given or not)"]
-    ir --> interp["piperine-interp: refuses Env::TemperatureGiven"]
+    ir --> interp["piperine-interpreter: refuses Env::TemperatureGiven"]
 ```
 
 ### Templates (GN-21, GN-22)
@@ -184,9 +184,9 @@ pub const DEFAULT_MULTIPLICITY: f64 = 1.0;
 /// The run's multiplicity: the session parameter `multiplicity`, `None` when the run sets none.
 pub fn multiplicity() -> Option<f64> { simparam("multiplicity") }
 
-// piperine-lang types/ty.rs: a template is Ty::Module(DeclId) or Ty::ModuleInstance(Nominal) for a generic module
+// piperine-language types/ty.rs: a template is Ty::Module(DeclId) or Ty::ModuleInstance(Nominal) for a generic module
 
-// piperine-lang elab/templates.rs (existing TemplateValue gains the instance)
+// piperine-language elab/templates.rs (existing TemplateValue gains the instance)
 pub(super) struct TemplateValue { pub module: DeclId, pub instance: Option<Instance>, pub fields: Vec<(DeclId, Constant, ExprId)> }
 ```
 

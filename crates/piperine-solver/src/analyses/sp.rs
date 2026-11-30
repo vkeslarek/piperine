@@ -30,13 +30,13 @@ use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, NodeIdent
 use crate::analyses::AnalysisContext;
 use crate::analyses::ac::AcSweepAnalysisOptions;
 use crate::analyses::dc::DcSolver;
-use crate::core::circuit::CircuitInstance;
+use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::linear::Stamp;
 use piperine_analog_solver::math::newton_raphson::{NewtonRaphsonSolver, NonLinearSystem};
 use crate::prelude::DcAnalysisResult;
-use crate::core::result::SpResult;
+use crate::circuit::result::SpResult;
 
 use ndarray::Array2;
 use num_complex::Complex;
@@ -87,7 +87,7 @@ impl<'a> NonLinearSystem<AnalogReference, Complex<f64>> for SpSystem<'a> {
     fn assemble(
         &mut self,
         _state: &CircularArrayBuffer2<Complex<f64>>,
-    ) -> crate::core::result::Result<Vec<Stamp<AnalogReference, Complex<f64>>>> {
+    ) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, Complex<f64>>>> {
         let mut stamps = Vec::new();
         let op = crate::analyses::ac::AcSystem::operating_vector(self.circuit, &self.dc_point);
         let amb = piperine_analog_solver::device::AssemblyAmbient {
@@ -136,7 +136,7 @@ impl<'a> SpSolver<'a> {
         circuit: &'a mut CircuitInstance,
         options: SpOptions,
         context: AnalysisContext,
-    ) -> crate::core::result::Result<Self> {
+    ) -> crate::circuit::result::Result<Self> {
         AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;
 
@@ -166,7 +166,7 @@ impl<'a> SpSolver<'a> {
     }
 
     /// Validates the port list (SP-05): every `z0 > 0`, no port on ground, no duplicate `num`, no two ports on one node.
-    fn validate_ports(ports: &[SpPort]) -> crate::core::result::Result<()> {
+    fn validate_ports(ports: &[SpPort]) -> crate::circuit::result::Result<()> {
         let mut seen_nums = std::collections::HashSet::new();
         let mut seen_nodes = std::collections::HashSet::new();
         for port in ports {
@@ -196,7 +196,7 @@ impl<'a> SpSolver<'a> {
     }
 
     /// Each port with the netlist reference of its node, which must exist.
-    fn resolve_ports(circuit: &CircuitInstance, ports: &[SpPort]) -> crate::core::result::Result<Vec<ResolvedPort>> {
+    fn resolve_ports(circuit: &CircuitInstance, ports: &[SpPort]) -> crate::circuit::result::Result<Vec<ResolvedPort>> {
         let mut resolved = Vec::with_capacity(ports.len());
         for spec in ports {
             let reference = circuit
@@ -213,7 +213,7 @@ impl<'a> SpSolver<'a> {
 
     /// Sweeps every frequency, driving one port at a time, filling the `S`
     /// matrix column by column (SP-02).
-    pub fn solve_sweep(&mut self) -> crate::core::result::Result<SpResult> {
+    pub fn solve_sweep(&mut self) -> crate::circuit::result::Result<SpResult> {
         let n_ports = self.ports.len();
         let frequencies = self.sweep.generate_frequencies();
         let max_iter = self.policy.max_iter;
@@ -256,7 +256,7 @@ mod tests {
     use super::*;
     use piperine_analog_solver::netlist::NodeIdentifier;
     use crate::analyses::test_devices::AnalysisDevices;
-    use crate::core::builder::CircuitBuilder;
+    use crate::circuit::builder::CircuitBuilder;
     use num_complex::Complex64;
 
     
@@ -411,7 +411,7 @@ mod tests {
 
     #[test]
     fn zero_ports_fails_loud() {
-        let mut circuit = crate::core::builder::CircuitBuilder::new("empty").build().expect("an empty circuit builds");
+        let mut circuit = crate::circuit::builder::CircuitBuilder::new("empty").build().expect("an empty circuit builds");
         let options = SpOptions {
             ports: vec![],
             sweep: AcSweepAnalysisOptions { start_frequency: 1e6, stop_frequency: 1e6, steps: 1, logarithmic: false },

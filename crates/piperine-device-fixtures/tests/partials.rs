@@ -15,7 +15,7 @@ use piperine_device_fixtures::analyses;
 use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::digital;
 use piperine_device_fixtures::examples;
-use piperine_device_fixtures::mixed;
+use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::partials::{Fixture, PartialsCheck};
 use piperine_device_fixtures::solver_devices;
 
@@ -188,18 +188,18 @@ impl EveryDevice {
     /// The devices of `mixed`.
     fn mixed() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<mixed::BitDigitalToAnalog>(mixed::BitDigitalToAnalog::module(), Check::Generic),
-            ListedDevice::of::<mixed::Capped>(mixed::Capped::module(), Check::Generic),
-            ListedDevice::of::<mixed::ClockSource>(mixed::ClockSource::module(), Check::Generic),
-            ListedDevice::of::<mixed::Comparator>(mixed::Comparator::module(), Check::Generic),
-            ListedDevice::of::<mixed::ConductanceTracer>(mixed::ConductanceTracer::module(), Check::Generic),
-            ListedDevice::of::<mixed::Delay>(mixed::Delay::module(), Check::Generic),
-            ListedDevice::of::<mixed::Finisher>(mixed::Finisher::module(), Check::Generic),
-            ListedDevice::of::<mixed::FlakyConductance>(mixed::FlakyConductance::module(), Check::Generic),
-            ListedDevice::of::<mixed::Globals>(mixed::Globals::module(), Check::Generic),
-            ListedDevice::of::<mixed::SettleCount>(mixed::SettleCount::module(), Check::Generic),
-            ListedDevice::of::<mixed::SettleTime>(mixed::SettleTime::module(), Check::Generic),
-            ListedDevice::of::<mixed::ToggleFlipFlop>(mixed::ToggleFlipFlop::module(), Check::Generic),
+            ListedDevice::of::<mixed_design::BitDigitalToAnalog>(mixed_design::BitDigitalToAnalog::module(), Check::Generic),
+            ListedDevice::of::<mixed_design::Capped>(mixed_design::Capped::module(), Check::Generic),
+            ListedDevice::of::<mixed_design::ClockSource>(mixed_design::ClockSource::module(), Check::Generic),
+            ListedDevice::of::<mixed_design::Comparator>(mixed_design::Comparator::module(), Check::Generic),
+            ListedDevice::of::<mixed_design::ConductanceTracer>(mixed_design::ConductanceTracer::module(), Check::Generic),
+            ListedDevice::of::<mixed_design::Delay>(mixed_design::Delay::module(), Check::Generic),
+            ListedDevice::of::<mixed_design::Finisher>(mixed_design::Finisher::module(), Check::Generic),
+            ListedDevice::of::<mixed_design::FlakyConductance>(mixed_design::FlakyConductance::module(), Check::Generic),
+            ListedDevice::of::<mixed_design::Globals>(mixed_design::Globals::module(), Check::Generic),
+            ListedDevice::of::<mixed_design::SettleCount>(mixed_design::SettleCount::module(), Check::Generic),
+            ListedDevice::of::<mixed_design::SettleTime>(mixed_design::SettleTime::module(), Check::Generic),
+            ListedDevice::of::<mixed_design::ToggleFlipFlop>(mixed_design::ToggleFlipFlop::module(), Check::Generic),
         ]
     }
 

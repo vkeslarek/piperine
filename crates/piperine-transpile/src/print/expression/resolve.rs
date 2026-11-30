@@ -37,7 +37,7 @@ impl ExpressionPrinter<'_> {
         };
         let driven = self.type_of(driven)?;
         if gathered.is_empty() {
-            // no drive to gather: the instance of no drive, its empty array typed so that the call fixes its `Real`
+            // no drive to gather: the instance of no drive, its empty array typed so that the call fixes its `RuntimeReal`
             return Ok(ExpressionPiece::new(self.call_text(*first, vec![format!("[<{driven}>::default(); 0]")]), Precedence::Atom));
         }
         let mut text = format!("{{ let mut present_ = [<{driven}>::default(); {}]; let mut count_ = 0usize; ", gathered.len());

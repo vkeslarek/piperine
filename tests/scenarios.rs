@@ -1,6 +1,6 @@
 //! Scope: the ngspice twins through the user's entry point (feature `root-e2e`, RE-05). Each twin of
 //! `tests/e2e/twins/` runs the command its `<name>.command` holds, parsed with the binary's own
-//! parser, through `piperine::` (`Project`, `Session`) on every backend that runs it, and the table
+//! parser, through `piperine::` (`ApiProject`, `Session`) on every backend that runs it, and the table
 //! it gives is held to what ngspice computes for the twin's `.cir` under the `ToleranceContract`.
 //! `piperine-parity` stays the harness (corpus, ngspice, contract); the `parity_*` targets there keep
 //! their own comparisons. One test per twin, named after it; ngspice runs once per twin.
@@ -451,7 +451,7 @@ impl Scenario {
     }
 
     /// [`hold`](Self::hold) against an ngspice run already made. With the comparison disabled
-    /// (`Reference::Skipped`) the run is still made and nothing is compared.
+    /// (`NgspiceReference::Skipped`) the run is still made and nothing is compared.
     fn hold_against(&self, comparison: &Comparison, reference: &NgspiceReference) {
         for backend in self.backends() {
             let check = Check::new(self.name(), reference, backend);

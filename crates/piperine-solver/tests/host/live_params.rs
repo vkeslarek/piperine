@@ -191,7 +191,7 @@ impl LiveDivider {
         (b.build().expect("build"), mid)
     }
 
-    /// The v mid helper `v_mid`.
+    /// The v mid helper `middle_voltage`.
     fn middle_voltage(result: &DcAnalysisResult, mid: &AnalogReference) -> f64 {
         result.get_node(&CircuitBuilding::node_id(mid)).expect("v(mid)")
     }

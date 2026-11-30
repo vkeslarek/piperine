@@ -47,7 +47,7 @@ are recorded because they change the scope, not as trivia.
    are emitted as branchless Cranelift IR** (`emit/analog_expr.rs:332-465`,
    ~135 lines). `ideal.md` §1's table calls this move "already pure" — it is
    the one family whose delegation needs a JIT→Rust call. That call path
-   **already exists**: `piperine-lang/src/math.rs::MATH_FNS` + the import loop
+   **already exists**: `piperine-language/src/math.rs::MATH_FNS` + the import loop
    at `kernel/analog/compile.rs:148-164`.
 
 ---
@@ -100,9 +100,9 @@ and a drift turns "delete a copy" into "reconcile two behaviors".
 | Limiter delegation shape | **Full** — codegen's emitted IR is replaced by a JIT call to `signal::limit::{pnjlim,fetlim,limvds}` | Removes the duplication completely rather than guarding it | **y** (user) |
 | Acceptance bar | Zero numeric change **+** a delegation-witness test per family | Guards against a copy reappearing later | **y** (user) |
 | Line targets | Stated, on the files that actually change | See §0 item 2 — the god-file target is unreachable in this scope | **y** (user, retargeted after measurement) |
-| Where the limiter symbols are registered | A **codegen-owned** `LIMIT_FNS` table (mirroring `MATH_FNS`'s shape), registered alongside `MATH_FNS` in `kernel/analog/compile.rs` | Putting them in `piperine-lang::math` would make the *frontend* depend on `piperine-signal`, which it has no reason to. Codegen is the only consumer | n — agent's call |
+| Where the limiter symbols are registered | A **codegen-owned** `LIMIT_FNS` table (mirroring `MATH_FNS`'s shape), registered alongside `MATH_FNS` in `kernel/analog/compile.rs` | Putting them in `piperine-language::math` would make the *frontend* depend on `piperine-signal`, which it has no reason to. Codegen is the only consumer | n — agent's call |
 | Digital JIT registration | Analog JIT only | `$limit` is an analog-only construct; `kernel/digital/compile.rs` registers `MATH_FNS` for expression math, and adding unused imports there is noise | n — agent's call |
-| `piperine-lang` header changes | None | `$limit` is already a declared `extern task`; `pnjlim`/`fetlim` are *kind string arguments*, not referenceable names, so MD-24 is unaffected | n — agent's call |
+| `piperine-language` header changes | None | `$limit` is already a declared `extern task`; `pnjlim`/`fetlim` are *kind string arguments*, not referenceable names, so MD-24 is unaffected | n — agent's call |
 | Dev-dependency cycle | `piperine-codegen` → `piperine-signal` (normal dep) while `piperine-signal` → `piperine-codegen` (dev-dep) | Cargo permits cycles through dev-dependencies. **Must be proven building before any other task** (T1) — if it does not, the cross-check fixtures move out of `piperine-signal/tests/` rather than the delegation being abandoned | n — agent's call, verified in T1 |
 | Which edge semantics wins | Codegen's (IEEE 1364: `X→1`/`Z→1` are rising edges) | It is the standard, and it is the one the compiled devices already obey — changing it would change every PHDL simulation; changing the host changes only a V1 host feature that is currently wrong | **y** (user, 2026-08-03) |
 | The host's `baseline: None` arming rule | Stays in `piperine-api`, not in the shared detector | It is sequencing (when a wait was armed), not edge semantics. Pushing it down would give the shared detector a seeding rule codegen does not want — the same asymmetry trap `above`-vs-`cross` already documents | n — agent's call |

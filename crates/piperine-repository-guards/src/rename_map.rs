@@ -28,11 +28,6 @@ pub struct RenameRow {
 }
 
 impl RenameRow {
-    /// The allowance key the row answers for: `file::old`.
-    pub fn allowance_key(&self) -> String {
-        format!("{}::{}", self.file, self.old)
-    }
-
     /// Whether the declaration is in a test target or an inline `tests` module, where a type name may repeat across files.
     fn is_test_code(&self) -> bool {
         self.file.contains("/tests/") || self.file.starts_with("tests/") || self.scope == "tests"
@@ -83,11 +78,6 @@ impl RenameMap {
         &self.rows
     }
 
-    /// The `file::old` keys of every row.
-    pub fn allowance_keys(&self) -> BTreeSet<String> {
-        self.rows.iter().map(RenameRow::allowance_key).collect()
-    }
-
     /// The rows whose new name is not made of dictionary words and glossary terms, or is the old name.
     pub fn rows_without_words(&self, glossary: &Glossary, dictionary: &Dictionary) -> Vec<&RenameRow> {
         self.rows.iter().filter(|row| row.new == row.old || !NamingRules::is_made_of_words(&row.new, glossary, dictionary)).collect()
@@ -127,10 +117,10 @@ mod tests {
     const TWO_ROWS: &str = "# map\nexpr\texpression\tfield\tdemo\tcrates/demo/src/a.rs\tNode\tT126\nExpr\tExpression\ttype\tdemo\tcrates/demo/src/a.rs\t\tT126\n";
 
     #[test]
-    fn a_row_has_seven_cells_and_answers_for_its_allowance_key() {
+    fn a_row_has_seven_cells() {
         let map = RenameMap::parse("map", TWO_ROWS);
         assert_eq!(map.rows().len(), 2);
-        assert_eq!(map.rows()[1].allowance_key(), "crates/demo/src/a.rs::Expr");
+        assert_eq!(map.rows()[1].file, "crates/demo/src/a.rs");
     }
 
     #[test]

@@ -170,7 +170,7 @@ impl<'b> DigitalExpressionBuilder<'b> {
         self.builder.statement(Statement::Commit { carrier, value, after, target: None })
     }
 
-    /// `if cond { stmts }` with no `else`: the `else` is `()`, as `piperine-lang` lowers it.
+    /// `if cond { stmts }` with no `else`: the `else` is `()`, as `piperine-language` lowers it.
     pub fn when(&mut self, cond: ExpressionId, stmts: Vec<StatementId>, otherwise: Option<ExpressionId>) -> ExpressionId {
         let then = self.block(stmts, None, ValueType::Unit);
         let otherwise = match otherwise {

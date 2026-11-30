@@ -4,12 +4,12 @@
 //! There is no per-analysis `AcContext`: MD-03 is superseded (p6-cleanup-
 //! architecture D2). The sweep tunables travel as
 //! [`AcSweepAnalysisOptions`] arguments, and the shared
-//! [`Context`](crate::analyses::Context) carries what every analysis shares.
+//! [`AnalysisContext`](crate::analyses::AnalysisContext) carries what every analysis shares.
 use piperine_analog_solver::device::AssemblyAmbient;
 use piperine_analog_solver::netlist::AnalogReference;
 use crate::analyses::AnalysisContext;
 use crate::analyses::dc::DcSolver;
-use crate::core::circuit::CircuitInstance;
+use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::linear::Stamp;
 use piperine_analog_solver::math::newton_raphson::{NewtonRaphsonSolver, NonLinearSystem};
@@ -91,7 +91,7 @@ impl<'a> NonLinearSystem<AnalogReference, Complex<f64>> for AcSystem<'a> {
     fn assemble(
         &mut self,
         _state: &CircularArrayBuffer2<Complex<f64>>,
-    ) -> crate::core::result::Result<Vec<Stamp<AnalogReference, Complex<f64>>>> {
+    ) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, Complex<f64>>>> {
         self.assemble_device()
     }
 
@@ -117,7 +117,7 @@ impl AcSystem<'_> {
     /// The small-signal system of a circuit of devices at the operating point
     /// (abi.md §10 "Ac"): the matrix and the stimulus right side of the
     /// assembly. No reaction runs and no pin changes during a sweep.
-    fn assemble_device(&mut self) -> crate::core::result::Result<Vec<Stamp<AnalogReference, Complex<f64>>>> {
+    fn assemble_device(&mut self) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, Complex<f64>>>> {
         let op = Self::operating_vector(self.circuit, &self.dc_point);
         let amb = AssemblyAmbient {
             time: 0.0,
@@ -161,7 +161,7 @@ impl<'a> AcSolver<'a> {
     ///
     /// # Returns
     /// Initialized AC solver ready for frequency sweep
-    pub fn new(circuit: &'a mut CircuitInstance, context: AnalysisContext) -> crate::core::result::Result<Self> {
+    pub fn new(circuit: &'a mut CircuitInstance, context: AnalysisContext) -> crate::circuit::result::Result<Self> {
         Self::observed_by(circuit, context, Default::default())
     }
 
@@ -172,7 +172,7 @@ impl<'a> AcSolver<'a> {
         circuit: &'a mut CircuitInstance,
         context: AnalysisContext,
         host: crate::analyses::adapters::HostHooks,
-    ) -> crate::core::result::Result<Self> {
+    ) -> crate::circuit::result::Result<Self> {
         AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;
 
@@ -219,7 +219,7 @@ impl<'a> AcSolver<'a> {
     pub fn solve_sweep(
         &mut self,
         options: AcSweepAnalysisOptions,
-    ) -> crate::core::result::Result<AcAnalysisResult> {
+    ) -> crate::circuit::result::Result<AcAnalysisResult> {
         let frequencies = options.generate_frequencies();
 
         let mut data = Vec::new();

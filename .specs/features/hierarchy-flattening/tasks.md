@@ -27,8 +27,8 @@ CLAUDE.md "UNBREAKABLE RULE"). Every task that touches the pass carries a
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
-| Elaboration pass (`FlattenHierarchy`, driver, `inline`, remap) | unit | Every AC + every fail-loud edge (cycle, dangling net, array-net); **non-destructive assertion** (`modules` deep-equal before/after) | `crates/piperine-lang/src/elab/lower/` `#[cfg(test)]` + `crates/piperine-lang/tests/*.rs` | `cargo test -p piperine-lang` |
-| `Design` model (`flat_modules`, `flat_module`, serde skip) | unit | Accessor fallback; serde round-trips authored hierarchy only | `crates/piperine-lang/src/pom/design.rs` inline + `tests/pom_serde.rs` | `cargo test -p piperine-lang pom_serde` |
+| Elaboration pass (`FlattenHierarchy`, driver, `inline`, remap) | unit | Every AC + every fail-loud edge (cycle, dangling net, array-net); **non-destructive assertion** (`modules` deep-equal before/after) | `crates/piperine-language/src/elab/lower/` `#[cfg(test)]` + `crates/piperine-language/tests/*.rs` | `cargo test -p piperine-language` |
+| `Design` model (`flat_modules`, `flat_module`, serde skip) | unit | Accessor fallback; serde round-trips authored hierarchy only | `crates/piperine-language/src/pom/design.rs` inline + `tests/pom_serde.rs` | `cargo test -p piperine-language pom_serde` |
 | Codegen root indirection | unit | A mid-level module builds; `circuit.rs:389` unreachable for valid input | `crates/piperine-codegen/tests/*.rs` | `cargo test -p piperine-codegen` |
 | Host override retarget | integration | 2-level designs unchanged; flat-label override works | root `tests/compile_once_sweep.rs`, `tests/session.rs` | `cargo test -p piperine` |
 | ngspice cross-check (`urc`) | integration | `urc` matches ngspice at ≥3 `lump` values | root `tests/ngspice_validation.rs` (+`tests/ngspice/`) | `cargo test -p piperine ngspice` |
@@ -62,7 +62,7 @@ Phases ordered, run sequentially; tasks within a phase run in order.
 
 **What**: Add the `flat_modules: HashMap<String, Module>` field, the
 `flat_module(name)` accessor (fallback to `modules`), and `#[serde(skip)]`.
-**Where**: `crates/piperine-lang/src/pom/design.rs`
+**Where**: `crates/piperine-language/src/pom/design.rs`
 **Depends on**: None
 **Reuses**: existing `modules` map shape; `behaviors` `#[serde(skip)]` precedent
 **Requirement**: FLAT-01 (infra)
@@ -79,7 +79,7 @@ Phases ordered, run sequentially; tasks within a phase run in order.
 **What**: The memoized bottom-up driver: `is_leaf`, per-module clone-and-splice,
 `in_progress` cycle guard; writes **only** `flat_modules`. Inlining body stubbed
 to T3 (a non-leaf child with no ports/wires is enough to exercise the driver).
-**Where**: `crates/piperine-lang/src/elab/lower/` (new `flatten.rs`)
+**Where**: `crates/piperine-language/src/elab/lower/` (new `flatten.rs`)
 **Depends on**: T1
 **Reuses**: `Module`/`Instance` POM; `mono_cache`/`RefCell` memo precedent
 **Requirement**: FLAT-01
@@ -99,7 +99,7 @@ to T3 (a non-leaf child with no ports/wires is enough to exercise the driver).
 **What**: Build `ρ` (child port → parent NetRef; child wire → fresh
 `inst.name().w`), splice sub-instances/connections through `remap`; path-prefixed
 labels; fail loud on a dangling net and on an indexed NetRef (gap-3 boundary).
-**Where**: `crates/piperine-lang/src/elab/lower/flatten.rs`
+**Where**: `crates/piperine-language/src/elab/lower/flatten.rs`
 **Depends on**: T2
 **Reuses**: `NetRef`, `is_ground`
 **Requirement**: FLAT-02, FLAT-03
@@ -118,7 +118,7 @@ labels; fail loud on a dangling net and on an indexed NetRef (gap-3 boundary).
 ### T4: Wire `FlattenHierarchy` into `PASSES`
 
 **What**: Append `&FlattenHierarchy` after `&Typecheck` in `PASSES`.
-**Where**: `crates/piperine-lang/src/elab/lower/passes.rs`
+**Where**: `crates/piperine-language/src/elab/lower/passes.rs`
 **Depends on**: T3
 **Reuses**: `ElabPass` trait
 **Requirement**: FLAT-01
@@ -151,7 +151,7 @@ labels; fail loud on a dangling net and on an indexed NetRef (gap-3 boundary).
 ### T6: `with_overrides_applied` retargets to `flat_modules[root]`
 
 **What**: Patch the flat form for host overrides (flat-label host contract).
-**Where**: `crates/piperine-lang/src/pom/design.rs`
+**Where**: `crates/piperine-language/src/pom/design.rs`
 **Depends on**: T5
 **Reuses**: existing override loop; flat-string label match
 **Requirement**: FLAT-03
@@ -169,7 +169,7 @@ labels; fail loud on a dangling net and on an indexed NetRef (gap-3 boundary).
 **What**: `urc` as `mod urc[lump]` + `StructuralFor` over `lump` leaf RC
 segments, series-connected via generated scalar wires (no array nets → avoids
 gap 3; no `N` in a mid-level analog body → avoids gap 2).
-**Where**: `crates/piperine-lang/headers/spice/tline.phdl` (or a new `urc.phdl`)
+**Where**: `crates/piperine-language/headers/spice/tline.phdl` (or a new `urc.phdl`)
 **Depends on**: T5
 **Reuses**: existing `res`/`cap` leaf models; `StructuralFor`, `mod [N]` monomorph
 **Requirement**: FLAT-04

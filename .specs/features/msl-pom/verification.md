@@ -102,7 +102,7 @@ On the Handoff items:
 | C81 | `pom_docs` `every_reflection_method_is_documented` | yes - also requires the method under its own type heading |
 | C82 | `pom_docs` `every_b3_production_is_mapped` | yes |
 | C83 | `pom_docs` `msl_fences_parse_clean` | yes |
-| C84 | `cargo test -p piperine-lang --doc pom::guide` (49 passed) | yes - every fence asserts |
+| C84 | `cargo test -p piperine-language --doc pom::guide` (49 passed) | yes - every fence asserts |
 | C85 | `pom_docs` `mkdocs_nav_lists_every_pom_page` | yes |
 | C86 | `pom_corpus` `every_spec_block_builds_with_consistent_invariants` | yes - 110 fences; `check_reports_every_kind_of_broken_link` shows `check()` is not vacuous |
 | C87 | `pom_body` `error_nodes_are_kept` | yes |

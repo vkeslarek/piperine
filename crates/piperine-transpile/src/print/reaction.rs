@@ -1,9 +1,9 @@
-//! `DigitalPrinter::reaction`: a reaction of a body's shape as one Rust `fn` over `React`
+//! `DigitalPrinter::reaction`: a reaction of a body's shape as one Rust `fn` over `DeviceReact`
 //! (design "Phase B: generated digital code"; spec RS-11, RS-12 AC 4, 5; abi.md §5, §6).
 //!
 //! The function binds the reads its statements use (a carrier's pin decoded into its `T`, a
 //! param, a probed node as a plain `f64`), collects every commit in an
-//! `rt::Commits` and hands them to the lens only after the last statement has run. So a fault
+//! `runtime::Commits` and hands them to the lens only after the last statement has run. So a fault
 //! halfway makes no commit, and the commits go out in the order their statements were
 //! made.
 //!
@@ -54,7 +54,7 @@ impl<'a> DigitalPrinter<'a> {
         }
     }
 
-    /// Reaction `k` of the plan as one Rust `fn` over `React`.
+    /// Reaction `k` of the plan as one Rust `fn` over `DeviceReact`.
     pub fn reaction(&self, k: usize) -> Result<String, TranspileError> {
         let Some(plan) = self.plan.reactions().get(k) else {
             return Err(self.reaction_unsupported(&format!("reaction {k}")));
@@ -80,7 +80,7 @@ impl<'a> DigitalPrinter<'a> {
             t.comment(&format!("{} of body {}: the commits are made here and flushed after the last statement", name, self.body.name()), &origin);
             // every use of `Commits` but a bare `flush` takes `&mut self`
             let mutable = !committed.is_empty() || values.records().finishes();
-            t.line(&format!("let {}commits_ = rt::Commits::new();", if mutable { "mut " } else { "" }));
+            t.line(&format!("let {}commits_ = runtime::Commits::new();", if mutable { "mut " } else { "" }));
             for line in &lines {
                 t.line(line);
             }

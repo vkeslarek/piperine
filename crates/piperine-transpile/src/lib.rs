@@ -2,7 +2,8 @@
 //! source text, built by `rustc` into a `cdylib` that exports `piperine_abi_1`, cached by hash
 //! and loaded into the solver. Each body is planned by `piperine-plan`, the plan the interpreter
 //! runs, so both backends give the solver the same shapes. Module `transpiler` holds the
-//! [`Transpiler`]: planning, printing and compiling a design.
+//! [`Transpiler`]: planning, printing and compiling a design. Module `linker` checks that the host
+//! can link a `cdylib`, and module `toolchain` downloads the pinned Rust compiler on first use.
 
 mod abi_source;
 mod cache;
@@ -11,7 +12,7 @@ mod error;
 mod linker;
 mod load;
 pub mod print;
-pub mod rt;
+pub mod runtime;
 mod rustc;
 mod shape_check;
 mod settings;

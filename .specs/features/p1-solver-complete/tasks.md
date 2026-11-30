@@ -25,7 +25,7 @@ Awaiting Verifier, 2026-07-18
 | Code Layer | Test Type | Coverage Expectation | Location | Run Command |
 |---|---|---|---|---|
 | solver analyses (sens/pss/transient seam) | unit + integration | 1:1 to SC-01..07 ACs incl. loud-error paths; analytic references (divider, driven RC) | `piperine-solver/tests/` + unit in-module | `cargo test -p piperine-solver` |
-| codegen operators | unit (kernel) + integration (circuit) | per-operator kernel test + circuit case per SC-08..12; Jacobian asserted where spec'd | `piperine-codegen/tests/analog_jit.rs`, `piperine-lang/tests/spec_simulation.rs` | `cargo test -p piperine-codegen -p piperine-lang` |
+| codegen operators | unit (kernel) + integration (circuit) | per-operator kernel test + circuit case per SC-08..12; Jacobian asserted where spec'd | `piperine-codegen/tests/analog_jit.rs`, `piperine-language/tests/spec_simulation.rs` | `cargo test -p piperine-codegen -p piperine-language` |
 | digital integration | integration | bit-equality vs per-device path on every digital suite + examples 17–20 | `piperine-solver/tests/digital_topology.rs`, root run_examples | full |
 | spice models | integration (golden) | new ngspice golden per model/region, live-or-SKIP | root/api `tests/ngspice*` | `cargo test -p piperine ngspice` |
 | host/python surface | e2e | `run_sens`/`run_pss` parity Rust↔Python; docstrings (facade hygiene walk keeps passing) | `piperine-api/tests/`, python tests | full |
@@ -205,7 +205,7 @@ full.
 **What**: Port ngspice `mos2` load equations to `headers/spice/mos.phdl`
 (new module, shared helpers with mos1 where clean); golden DC cases per
 region (cutoff/linear/sat) in the ngspice harness, live-or-SKIP.
-**Where**: `piperine-lang/headers/spice/mos.phdl`, `tests/ngspice*`
+**Where**: `piperine-language/headers/spice/mos.phdl`, `tests/ngspice*`
 **Depends on**: None · **Requirement**: SC-14
 **Done when**: goldens within harness tolerance (live run recorded); gate
 full.
@@ -225,7 +225,7 @@ full.
 operator (two internal controlled sources, delayed cross-terms). Tests:
 matched termination (< 1 % reflection), open termination (doubling at 2·td),
 td/Z0 ≤ 0 loud.
-**Where**: `piperine-lang/headers/spice/tline.phdl`, tests + ngspice golden
+**Where**: `piperine-language/headers/spice/tline.phdl`, tests + ngspice golden
 **Depends on**: None · **Requirement**: SC-15
 **Done when**: three cases green; gate full.
 **Tests**: integration (golden) · **Gate**: full
@@ -276,7 +276,7 @@ bite only certain authoring routes). NOTE: structural monomorphization
 **What**: Migrate `1e99`/`$param_given` sentinel encodings to `T?` +
 `.get_or` across `headers/spice/`; behavior unchanged (all model suites +
 goldens green; grep-clean for the sentinel patterns).
-**Where**: `piperine-lang/headers/spice/*.phdl`
+**Where**: `piperine-language/headers/spice/*.phdl`
 **Depends on**: T13, T14, T15, T16, T17 · **Requirement**: SC-18
 **Done when**: grep-clean; full model suites green; gate full.
 **Tests**: integration (existing suites) · **Gate**: full

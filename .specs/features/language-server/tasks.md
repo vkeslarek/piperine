@@ -17,15 +17,15 @@ activated, STOP and tell the user.**
 
 | Code Layer | Required Test Type | Coverage Expectation | Location | Run Command |
 | ---------- | ------------------ | -------------------- | -------- | ----------- |
-| Lexer (`///` capture) | unit | All branches (`///` run, adjacent decl, dangling run, `//` discard) | `crates/piperine-lang/tests/parse_elab.rs` | `cargo test -p piperine-lang` |
-| POM `doc` + elaboration attach + `ResolutionIndex` + error accum | unit | Attach rules; index correctness; accumulation | `crates/piperine-lang/tests/{elab,pom_serde}.rs` | `cargo test -p piperine-lang` |
+| Lexer (`///` capture) | unit | All branches (`///` run, adjacent decl, dangling run, `//` discard) | `crates/piperine-language/tests/parse_elab.rs` | `cargo test -p piperine-language` |
+| POM `doc` + elaboration attach + `ResolutionIndex` + error accum | unit | Attach rules; index correctness; accumulation | `crates/piperine-language/tests/{elab,pom_serde}.rs` | `cargo test -p piperine-language` |
 | LSP handlers (resolve/refs/rename/goto/hover/diag/completion) | integration | Protocol round-trips; shadowing; cross-file | `crates/piperine-lang-server/tests/*.rs` | `cargo test -p piperine-lang-server` |
 
 ## Gate Check Commands
 
 | Gate | When | Command |
 | ---- | ---- | ------- |
-| Quick (lang) | lexer/POM/elab tasks | `cargo test -p piperine-lang` |
+| Quick (lang) | lexer/POM/elab tasks | `cargo test -p piperine-language` |
 | Quick (server) | LSP handler tasks | `cargo test -p piperine-lang-server` |
 | Full | cross-crate (lang + server) | `cargo test --workspace` |
 
@@ -54,12 +54,12 @@ Phase 3: T18 → T19 → T20 → T21 → T22 → T23
 
 #### T1: Lexer captures `///` doc runs
 **What**: Recognize `///` line runs as doc trivia attached to the following
-declaration token; `//` stays discarded. **Where**: `piperine-lang/parse/lexer.rs`
+declaration token; `//` stays discarded. **Where**: `piperine-language/parse/lexer.rs`
 (hand-written — edit with care). **Requirement**: LSP-06.
 **Done when**:
 - [x] a `///` run before a decl is captured as an attached doc string
 - [x] plain `//` is still discarded; `///` inside a `//` line is not special
-- [x] existing `parse_elab` suite green; `cargo test -p piperine-lang`
+- [x] existing `parse_elab` suite green; `cargo test -p piperine-language`
 **Tests**: unit · **Gate**: quick (lang)
 **Status (2026-07-24)**: DONE, commit `f547aab`. Added `Lexed.doc:
 Option<String>`; `Lexer::tokenize()` (the parser-facing, comment-filtered
@@ -67,33 +67,33 @@ stream) accumulates consecutive `///` lines and attaches the joined text to
 the next surviving token. A blank line, a non-doc comment (`//`, `/* */`,
 `////`), or EOF resets/drops a pending run. `tokenize_all()` (used by the
 formatter) is untouched. 6 new tests in `parse_elab.rs`; full
-`cargo test -p piperine-lang` green (no regressions).
+`cargo test -p piperine-language` green (no regressions).
 
 #### T2: POM `doc` field (additive, MD-25)
 **What**: `doc: Option<String>` on module/port/param/var/instance/net/behavior
-decls; `#[serde]`-carried. **Where**: `piperine-lang/pom/`. **Requirement**:
+decls; `#[serde]`-carried. **Where**: `piperine-language/pom/`. **Requirement**:
 LSP-07. **Depends on**: T1.
 **Done when**:
 - [x] the field exists, defaults `None`, serializes; authored structure untouched
-- [x] `pom_serde` round-trip green; `cargo test -p piperine-lang`
+- [x] `pom_serde` round-trip green; `cargo test -p piperine-language`
 **Tests**: unit · **Gate**: quick (lang)
 **Status (2026-07-24)**: DONE, commit `8a63bcf`. Added `doc: Option<String>`
 (`#[serde(default)]`) to `Module`/`Port`/`Param`/`Wire`/`Instance`/`Var`, and a
 plain (non-serde — `Behavior` doesn't cross the serialization boundary)
 `doc` field on `Behavior`. Every existing struct-literal construction site
-across `piperine-lang` (elaborator lowering + tests) threaded through as
+across `piperine-language` (elaborator lowering + tests) threaded through as
 `None`, except hierarchy-flatten's wire/instance splice paths, which
 preserve the source node's `doc`. 2 new `pom_serde.rs` tests (default-None
-round-trip, Some-value round-trip); full `cargo test -p piperine-lang` and
+round-trip, Some-value round-trip); full `cargo test -p piperine-language` and
 `cargo build --workspace` green.
 
 #### T3: Elaboration attaches `///` → `doc`
 **What**: Fill each decl's `doc` from its captured run; dangling runs ignored.
-**Where**: `piperine-lang/elab/`. **Requirement**: LSP-07/09. **Depends on**: T2.
+**Where**: `piperine-language/elab/`. **Requirement**: LSP-07/09. **Depends on**: T2.
 **Done when**:
 - [x] decl with `///` gets `doc = Some(...)`; decl without → `None` (no regression)
 - [x] a `///` run not before a decl is ignored (no crash/misattach)
-- [x] `cargo test -p piperine-lang`
+- [x] `cargo test -p piperine-language`
 **Tests**: unit · **Gate**: quick (lang)
 **Status (2026-07-24)**: DONE, commit `fe0fd01`. Threaded the lexer's `doc`
 trivia through the parser AST (new `doc: Option<String>` on
@@ -103,7 +103,7 @@ read *before* attributes/keywords are consumed) into the corresponding POM
 node's `doc` field. Bundle-field-expanded params/wires/ports (synthetic,
 no single source decl) stay `doc: None`. 5 new tests in `elab.rs`
 (module/param/wire/var/instance/behavior attach, no-doc regression,
-dangling-run-ignored); full `cargo test -p piperine-lang` and
+dangling-run-ignored); full `cargo test -p piperine-language` and
 `cargo build --workspace` green.
 
 #### T4: Hover renders `doc`
@@ -126,13 +126,13 @@ piperine-lang-server` and `cargo build --workspace` green.
 
 #### T5: Elaborator emits `ResolutionIndex`
 **What**: Record every identifier use→binding and binding→{decl_span, kind, doc,
-use_spans, file} as an elaboration side artifact. **Where**: `piperine-lang/elab/`.
+use_spans, file} as an elaboration side artifact. **Where**: `piperine-language/elab/`.
 **Requirement**: LSP-03/05. **Depends on**: T3. **Reuses**: the resolver already
 running during elaboration.
 **Done when**:
 - [x] `elaborate_*` returns a `ResolutionIndex` alongside `Design`
 - [x] uses and decls of the same binding share one `BindingId`; spans recorded
-- [x] `Design` output unchanged (additive); `cargo test -p piperine-lang`
+- [x] `Design` output unchanged (additive); `cargo test -p piperine-language`
 **Tests**: unit · **Gate**: quick (lang)
 **Status (2026-07-24)**: DONE, commit `3adf4eb`. Added
 `elab::resolution::ResolutionIndex` — a `BindingId`-keyed side artifact
@@ -147,13 +147,13 @@ always `None`) — added it; `BehaviorDecl::parse` also always set `span:
 None` — now captures start/end like every other decl.
 **SPEC_DEVIATION**: `Expr` carries no per-occurrence span anywhere in the
 AST (only whole declarations/statements do); threading one through would
-touch every `Expr` variant and every consumer across `piperine-lang` *and*
+touch every `Expr` variant and every consumer across `piperine-language` *and*
 `piperine-codegen` (which lowers these same AST bodies) — outside this
 task's surgical-change budget and into correctness-critical, edit-with-
 care code. So each binding's `use_spans` holds only its own declaration
 span (a reflexive use) today, not every in-expression occurrence;
 documented at the top of `elab/resolution.rs` as a known follow-up. 5 new
-tests in `elab.rs`; full `cargo test -p piperine-lang` and `cargo build
+tests in `elab.rs`; full `cargo test -p piperine-language` and `cargo build
 --workspace` green.
 
 #### T6: `resolve_at` rewrite on `ResolutionIndex` (cursor-context + shadowing)
@@ -298,11 +298,11 @@ and lazily builds/caches the owning project's `ProjectUnit` in the new
 `ServerState.projects` map, recording the root on `DocumentState.
 project_root`; `dispatch.rs`/`server.rs`'s two analyze call sites now go
 through this single seam. Two small additive `ResolutionIndex` methods
-added in `piperine-lang` (`set_file`, `merge`, with `BindingId`
+added in `piperine-language` (`set_file`, `merge`, with `BindingId`
 remapping to avoid cross-file id collisions) — required to fold per-file
 indices into one project-wide index.
 **SPEC_DEVIATION**: design.md frames this as "the multi-file `Design`"
-(singular); `piperine-lang` has no cross-file `Design`-merge primitive
+(singular); `piperine-language` has no cross-file `Design`-merge primitive
 (`Design` is one elaboration unit's output), so `ProjectUnit` holds one
 `Design` per file keyed by path instead — the actual LSP-14 payload (one
 binding-identity index spanning every file) is delivered in full via
@@ -314,7 +314,7 @@ project builds one `ProjectUnit` covering both `Design`s with
 `BindingInfo.file` stamped per file; a standalone document gets no
 `project_root`/`projects` entry and still elaborates normally. Full
 `cargo test -p piperine-lang-server` green (25 passed); `cargo test -p
-piperine-lang` no regressions; `cargo build --workspace` zero warnings.
+piperine-language` no regressions; `cargo build --workspace` zero warnings.
 
 #### T13: Cross-file goto
 **What**: goto opens the decl's file when the binding is declared elsewhere.
@@ -356,7 +356,7 @@ using the pre-existing `publish_diagnostics` path unchanged.
 
 #### T16: Error-accumulating elaboration
 **What**: Return `(Design, ResolutionIndex, Vec<ElabError>)`; accumulate in
-recoverable passes; adapt callers. **Where**: `piperine-lang/elab/`, `state.rs:80`.
+recoverable passes; adapt callers. **Where**: `piperine-language/elab/`, `state.rs:80`.
 **Requirement**: LSP-18. **Depends on**: T5.
 **Done when**:
 - [x] two independent elab errors both appear; unrecoverable passes documented
@@ -388,7 +388,7 @@ green (one pre-existing, unrelated PyO3 cross-thread-unsendable flake in
 - [x] `cargo test -p piperine-lang-server`
 **Tests**: integration · **Gate**: quick (server)
 **Status (2026-07-25)**: DONE, commit `d592d30`. Both
-`piperine_lang::parse::error::ParseError` (E1xxx) and
+`piperine_language::parse::error::ParseError` (E1xxx) and
 `pom::error::ElabErrorKind` (E2xxx) already carried a real
 `#[diagnostic(code(...))]` per variant — surfaced via
 `miette::Diagnostic::code()` instead of the old blanket `"parse-error"`
@@ -440,7 +440,7 @@ required field (no argument to blame) falls back to the whole
 already flows through T17's generic diagnostic path. 3 new tests (bad
 type, unknown field, missing required — each asserting the exact span
 offset). `cargo test -p piperine-lang-server` green (37 passed); `cargo
-test -p piperine-lang` no regressions (rfport.rs etc. unaffected).
+test -p piperine-language` no regressions (rfport.rs etc. unaffected).
 
 #### T20: Hover→schema fields + goto→`@attribute` decl
 **What**: Hover a schema name/field shows fields; goto jumps to the

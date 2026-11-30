@@ -42,7 +42,7 @@
 | C31 | `run load / test a_library_smaller_than_the_host_reads_is_refused ... ok` | pass |
 | C32 | `run load / test unsafe_lives_in_load_only ... ok` | pass |
 | C33 | `run differential / test every_m1_function_gives_the_interpreters_bytes ... ok` | pass |
-| C34 | `run lib / test rt::real::tests::dual_gives_the_interpreters_values_and_tangents ... ok` | pass |
+| C34 | `run lib / test runtime::real::tests::dual_gives_the_interpreters_values_and_tangents ... ok` | pass |
 | C35 | `run differential / test every_compiled_function_passes_verify_partials ... ok` | pass |
 | C36 | `run residue / test the_compiled_resistor_matches_the_hand_written_products_bit_for_bit ... ok` | pass |
 | C37 | `run lib / test print::analog::tests::an_affine_term_is_printed_as_constant_plus_fold ... ok` | pass |
@@ -71,10 +71,10 @@
 | C60 | `run irdigital / test the_m1_prints_are_unchanged ... ok` | pass |
 | C61 | `run irdigital / test the_buck_slice_bodies_pass_check_and_print_as_their_golden_texts ... ok` | pass |
 | C62 | `run frozen / test a_digital_body_is_rejected_by_name ... ok` | pass |
-| C63 | `run lib / test rt::int::tests::arithmetic_wraps_at_every_width ... ok` | pass |
-| C64 | `run lib / test rt::int::tests::casts_truncate_and_extend_by_the_source_sign ... ok` | pass |
-| C65 | `run lib / test rt::int::tests::a_float_cast_saturates_and_nan_is_zero ... ok` | pass |
-| C66 | `run lib / test rt::int::tests::a_shift_by_the_width_or_more_is_the_truncated_result ... ok` | pass |
+| C63 | `run lib / test runtime::integer::tests::arithmetic_wraps_at_every_width ... ok` | pass |
+| C64 | `run lib / test runtime::integer::tests::casts_truncate_and_extend_by_the_source_sign ... ok` | pass |
+| C65 | `run lib / test runtime::integer::tests::a_float_cast_saturates_and_nan_is_zero ... ok` | pass |
+| C66 | `run lib / test runtime::integer::tests::a_shift_by_the_width_or_more_is_the_truncated_result ... ok` | pass |
 | C67 | `run lib / test print::value::tests::a_type_rust_lacks_is_refused_by_name ... ok` | pass |
 | C68 | `run lib / test rt::flag::tests::an_unknown_operand_gives_an_unknown_result ... ok` | pass |
 | C69 | `run lib / test rt::flag::tests::bool_operators_follow_the_level_rules ... ok` | pass |
@@ -175,9 +175,9 @@ test settings::tests::the_compiler_is_the_variable_then_the_path ... ok
 test print::digital::tests::drives_and_events_print_as_discrete_functions ... ok
 test shape_check::tests::equal_shapes_have_no_difference_and_a_changed_entry_is_named ... ok
 test print::text::tests::reals_round_trip_in_the_shortest_form ... ok
-test rt::real::tests::dual_gives_the_interpreters_values_and_tangents ... ok
-test rt::int::tests::a_shift_by_the_width_or_more_is_the_truncated_result ... ok
-test rt::int::tests::arithmetic_wraps_at_every_width ... ok
+test runtime::real::tests::dual_gives_the_interpreters_values_and_tangents ... ok
+test runtime::integer::tests::a_shift_by_the_width_or_more_is_the_truncated_result ... ok
+test runtime::integer::tests::arithmetic_wraps_at_every_width ... ok
 
 test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
 

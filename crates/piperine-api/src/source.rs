@@ -3,7 +3,7 @@
 //! A node port of the top has no driver inside the design, so the host gives it one: a
 //! [`NodeSource`], a potential source between the port and `gnd` with a DC value and an optional AC
 //! stimulus. The elaborator placed the source as the instance `<top>.<port>.source` of the IR body
-//! `HostSource` (`piperine_lang::elab::HostSourceParam`), so a source is the host setting that
+//! `HostSource` (`piperine_language::elaboration::HostSourceParam`), so a source is the host setting that
 //! instance's params before the run: no new mechanism, the `set` of §23.1 rule 4. A run that
 //! starts with a node port the host never gave a source is refused (`E0810`).
 //!
@@ -15,7 +15,7 @@
 use std::collections::BTreeSet;
 
 use piperine_ir::{CarrierRole, Ir, NodeRole};
-use piperine_lang::elab::HostSourceParam;
+use piperine_language::elaboration::HostSourceParam;
 
 use crate::failure::Failure;
 use crate::request::RequestAnalysis;

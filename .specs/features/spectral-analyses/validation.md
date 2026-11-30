@@ -48,7 +48,7 @@ compile-explosion fix, `Cargo.toml` Cranelift opt-level override,
 
 | Criterion | Spec-defined outcome | file:line + assertion | Result |
 | --------- | --------------------- | ---------------------- | ------ |
-| AC1: `@rfport(num,z0)` recognized as ports | `(num,z0,node)` resolved | `crates/piperine-lang/tests/rfport.rs:11-21` | ✅ PASS |
+| AC1: `@rfport(num,z0)` recognized as ports | `(num,z0,node)` resolved | `crates/piperine-language/tests/rfport.rs:11-21` | ✅ PASS |
 | AC2: per-frequency, one port driven at a time, full `S` via power waves | Kurokawa power-wave, real z0 | `crates/piperine-solver/src/analyses/sp.rs:198-224` (impl); `:489-511` `series_r_attenuator_matches_analytic_s11_s21` | ✅ PASS |
 | AC3: reciprocal passive → `S12==S21`, `|Sii|≤1` | exact tolerance stated | `sp.rs:513-523` `reciprocal_network_has_s12_eq_s21_and_passive_sii`, diff <1e-9 | ✅ PASS |
 | AC4: matched divider/attenuator matches analytic S ≤1e-6 | ≤1e-6 | `sp.rs:489-511`, `tests/sp.rs:34-72` shunt-C closed form ≤1e-6 | ✅ PASS |

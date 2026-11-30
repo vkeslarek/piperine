@@ -1,4 +1,4 @@
-//! The views: strings, bytes and lists a producer owns, and the one typed view (`Pod`) of a cell's bytes.
+//! The views: strings, bytes and lists a producer owns, and the one typed view (`PlainOldData`) of a cell's bytes.
 
 use core::marker::PhantomData;
 use core::mem::{align_of, size_of};
@@ -8,7 +8,7 @@ use core::mem::{align_of, size_of};
 // The three views below and `Module` keep their pointer fields private, and
 // each view carries the lifetime `'a` of what it points to (a zero-sized
 // `PhantomData`, so the C layout is unchanged): a view built in safe code
-// (`from_static`, `from_slice`, `empty`, a `ShapeBuf`, `module::<D>`) borrows
+// (`from_static`, `from_slice`, `empty`, a `ShapeBuffer`, `module::<D>`) borrows
 // its memory for `'a` and cannot outlive it; one built from foreign memory
 // goes through an `unsafe` constructor whose caller promises `'a`, or an
 // `unsafe` dereference of the producer's pointer. That is the trust boundary,
@@ -260,7 +260,7 @@ impl<'a, T> List<'a, T> {
         List { pointer: items.as_ptr(), len: items.len(), stride: size_of::<T>(), life: PhantomData }
     }
 
-    /// A list over storage the crate keeps alive by other means (a `ShapeBuf`
+    /// A list over storage the crate keeps alive by other means (a `ShapeBuffer`
     /// owns its boxes until its last `ShapeRef` is dropped); the `'static` is
     /// that owner's promise, never handed out but as a borrow of it.
     pub(crate) fn detached(items: &[T]) -> List<'static, T> {
@@ -316,7 +316,7 @@ impl<'a, T> List<'a, T> {
 
 /// A type every byte pattern of whose size is a valid value, with no padding:
 /// what typed access to a cell may return (abi.md §12 "Typed access in the
-/// lens requires `Pod`").
+/// lens requires `PlainOldData`").
 ///
 /// # Safety
 ///
@@ -329,7 +329,7 @@ pub unsafe trait PlainOldData: Copy + 'static {
             return None;
         }
         // SAFETY: abi.md §12 "Typed access in the lens requires Pod": `Self` is
-        // `Pod`, and the bytes are enough and aligned (checked above).
+        // `PlainOldData`, and the bytes are enough and aligned (checked above).
         Some(unsafe { &*bytes.as_ptr().cast::<Self>() })
     }
 
@@ -342,9 +342,9 @@ pub unsafe trait PlainOldData: Copy + 'static {
         Some(unsafe { &mut *bytes.as_mut_ptr().cast::<Self>() })
     }
 
-    /// The bytes of a `Pod` value.
+    /// The bytes of a `PlainOldData` value.
     fn as_bytes(&self) -> &[u8] {
-        // SAFETY: abi.md §12: a `Pod` has no padding, so all `size_of::<Self>()`
+        // SAFETY: abi.md §12: a `PlainOldData` has no padding, so all `size_of::<Self>()`
         // bytes behind `self` are initialized.
         unsafe { core::slice::from_raw_parts((self as *const Self).cast::<u8>(), size_of::<Self>()) }
     }
@@ -371,5 +371,5 @@ unsafe impl PlainOldData for i64 {}
 unsafe impl PlainOldData for f32 {}
 // SAFETY: as for `u8`.
 unsafe impl PlainOldData for f64 {}
-// SAFETY: an array of `Pod` has no padding between its elements.
+// SAFETY: an array of `PlainOldData` has no padding between its elements.
 unsafe impl<T: PlainOldData, const N: usize> PlainOldData for [T; N] {}

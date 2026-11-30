@@ -16,7 +16,7 @@ use crate::compiled::{Compiled, CompiledReport};
 use crate::error::TranspileError;
 use crate::load::Loaded;
 use crate::print::{self, LibraryPrinter};
-use crate::rt::{Runtime, RuntimeForms};
+use crate::runtime::{Runtime, RuntimeForms};
 use crate::rustc::Rustc;
 use crate::settings::Settings;
 
@@ -73,13 +73,13 @@ impl Transpiler {
     }
 
     /// Whether the design holds a digital form in any body, so its runtime is the three files
-    /// of `rt` and not `real.rs` alone.
+    /// of `runtime` and not `real.rs` alone.
     pub fn digital(&self) -> bool {
         self.ir.bodies().any(Transpiler::has_digital_form)
     }
 
     /// Whether the design holds a loop or a recursive function, whose printed forms count with
-    /// `rt::Trips` and `rt::Depth` (`rt/control.rs`): its runtime is the files of `rt` and not
+    /// `runtime::Trips` and `runtime::ControlDepth` (`runtime/control.rs`): its runtime is the files of `runtime` and not
     /// `real.rs` alone.
     pub fn loops(&self) -> bool {
         self.ir.expressions().any(|e| matches!(e, Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. }))
@@ -87,39 +87,39 @@ impl Transpiler {
     }
 
     /// Whether a param of the design holds a type the pin carries beyond `f64` and `bool`: an
-    /// integer, an enum or an `Option` (PI-01 to PI-03). Its generated reads spell `rt::UInt` and
-    /// `rt::Carried`, so its runtime is the files of `rt` and not `real.rs` alone.
+    /// integer, an enum or an `Option` (PI-01 to PI-03). Its generated reads spell `runtime::UnsignedInteger` and
+    /// `runtime::Carried`, so its runtime is the files of `runtime` and not `real.rs` alone.
     pub fn carried_params(&self) -> bool {
         self.ir.bodies().any(|body| body.params().iter().any(|param| !matches!(param.value_type, ValueType::F64 | ValueType::Bool)))
     }
 
-    /// Whether the design holds an integer value: a constant, a cast or an operation of `rt::UInt` or `rt::Int`, which
-    /// an analog term spells too (`k as f64` of a loop variable), so its runtime is the files of `rt` and not
+    /// Whether the design holds an integer value: a constant, a cast or an operation of `runtime::UnsignedInteger` or `runtime::Integer`, which
+    /// an analog term spells too (`k as f64` of a loop variable), so its runtime is the files of `runtime` and not
     /// `real.rs` alone.
     pub fn integers(&self) -> bool {
         self.ir.expression_types().any(|ty| matches!(ty, ValueType::Integer(_) | ValueType::UnsignedInteger(_)))
     }
 
     /// Whether the design reads a session parameter or writes a trace: a trace's record is written by
-    /// `rt::Carried`, and a session parameter's pin holds an `Option<f64>` the design reads as one, so
-    /// its runtime is the files of `rt` and not `real.rs` alone.
+    /// `runtime::Carried`, and a session parameter's pin holds an `Option<f64>` the design reads as one, so
+    /// its runtime is the files of `runtime` and not `real.rs` alone.
     pub fn carried_sites(&self) -> bool {
         self.ir.bodies().any(|body| !body.session_parameters().is_empty() || !body.traces().is_empty())
     }
 
-    /// Whether the design derives a param from another: its derive functions read pins through `rt::Carried`.
+    /// Whether the design derives a param from another: its derive functions read pins through `runtime::Carried`.
     pub fn derives(&self) -> bool {
         !piperine_plan::DerivePlan::of(&self.ir).bindings().is_empty()
     }
 
     /// Whether the design uses a number width (`f32`, `f16`, `f128`, an integer wider than 64 bits), whose
-    /// generated code compiles the embedded numeric library (`rt/numbers/*.rs`) and `rt/widths.rs`: `f32` computes
+    /// generated code compiles the embedded numeric library (`runtime/numbers/*.rs`) and `runtime/widths.rs`: `f32` computes
     /// as Rust's own `f32`, but its pin bytes (`Carried`) and its `as` (`Convert`) live in that runtime.
     pub fn number_widths(&self) -> bool {
         crate::print::expression::widths::NumberTypes::used_by(&self.ir)
     }
 
-    /// Whether the design holds a `table_model`, whose generated code builds an `rt::TableModel`.
+    /// Whether the design holds a `table_model`, whose generated code builds an `runtime::TableModel`.
     pub fn tables(&self) -> bool {
         self.ir.expressions().any(|e| matches!(e, Expression::Table { .. } | Expression::TableSlope { .. }))
     }

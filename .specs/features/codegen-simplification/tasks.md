@@ -176,7 +176,7 @@ T12 → T13 → T14
 **What**: A codegen-local symbol table (`MATH_FNS` shape) of `extern "C"` wrappers over `signal::limit::{pnjlim, fetlim, limvds}`, imported into the analog JIT module.
 **Where**: `crates/piperine-codegen/src/kernel/analog/limits.rs`, `crates/piperine-codegen/src/kernel/analog/compile.rs` (`:148-164`)
 **Depends on**: T1
-**Reuses**: `piperine-lang/src/math.rs:8-73` (table + `mod wrappers` shape), `compile.rs:148-164` (import loop; the signature builder already generalizes over `arity`)
+**Reuses**: `piperine-language/src/math.rs:8-73` (table + `mod wrappers` shape), `compile.rs:148-164` (import loop; the signature builder already generalizes over `arity`)
 **Requirement**: CGS-05 (AC 9)
 
 **Tools**:
@@ -453,7 +453,7 @@ including the active-flag+seeds+vold round-trip tests.
 - [x] All four targets deleted
 - [x] `tests/host_capability_parity.rs` is **untouched** (it compares two bindings of one implementation, per its own header)
 - [x] `crates/piperine-signal/tests/purity.rs` still passes
-- [x] `piperine-signal`'s `[dev-dependencies]` on `piperine-codegen`/`piperine-solver`/`piperine-lang` are dropped **only if** no remaining test in the crate uses them — otherwise left in place and the reason recorded
+- [x] `piperine-signal`'s `[dev-dependencies]` on `piperine-codegen`/`piperine-solver`/`piperine-language` are dropped **only if** no remaining test in the crate uses them — otherwise left in place and the reason recorded
 - [x] `tests/suite_hygiene.rs` passes (no dangling registrations)
 - [x] Gate check passes: `cargo build --workspace && cargo test --workspace`
 - [x] Test count: T1 baseline minus exactly the deleted fixtures' tests, plus everything added since — accounted for explicitly in the commit message

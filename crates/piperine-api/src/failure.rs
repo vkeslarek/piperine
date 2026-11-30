@@ -4,9 +4,9 @@
 use std::path::PathBuf;
 
 use piperine_ir::Ir;
-use piperine_lang::msl::Diagnostic;
-use piperine_lang::pom::{Design, DesignDiagnostic};
-use piperine_lang::types::PatternFault;
+use piperine_language::msl::Diagnostic;
+use piperine_language::pom::{Design, DesignDiagnostic};
+use piperine_language::types::PatternFault;
 use piperine_project::PackageError;
 
 /// Why a request failed.

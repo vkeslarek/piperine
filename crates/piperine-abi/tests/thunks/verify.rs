@@ -131,7 +131,7 @@ fn a_point_where_the_limit_is_active_is_skipped() {
     assert_eq!(VerifyVerdict::of_partials(&h, 0, &CheckedDevices::point(&[0.6, 0.05, 0.5]), 1e-6), Ok(VerifyVerdict::Exact));
 }
 
-/// One port, f(x) with a declared df/dx: `NanJac` declares NaN; `WrongLog`
+/// One port, f(x) with a declared df/dx: `NanJacobian` declares NaN; `WrongLog`
 /// is ln(x) with a partial 5× too large, whose finite difference is NaN
 /// below x = h.
 struct NanJacobian;

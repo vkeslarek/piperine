@@ -40,7 +40,7 @@ pub struct EngineMode {
     /// An instant of an equilibrium (`STATIC` reads 1).
     pub is_static: bool,
     /// Fire `SETTLE` once the microstep loop is quiet, unless an analog-read net passed through
-    /// a value in a transient instant (`Outcome::passing`): the owner then runs the phase after
+    /// a value in a transient instant (`EngineOutcome::passing`): the owner then runs the phase after
     /// it has read them (a zero-width solve).
     pub settle: bool,
 }
@@ -81,7 +81,7 @@ pub struct EngineOutcome {
     /// this one (a suspension for the host's waiters keeps the record): the state the owner's
     /// zero-width solve at the instant reads, each analog-read net the instant changed at the first value it
     /// passed through, or at its value after the instant. The settle phase has not run then, even
-    /// under `Mode::settle`: it follows that solve. Empty otherwise, and always in an equilibrium.
+    /// under `EngineMode::settle`: it follows that solve. Empty otherwise, and always in an equilibrium.
     pub passing: Vec<(DigitalNetId, Vec<u8>)>,
 }
 
@@ -398,7 +398,7 @@ impl EngineDigital {
 
     /// Registers a host waiter on event net `net` (abi.md §5 R7): the host is an `IRREVERSIBLE`
     /// reaction on it. A look-ahead stops before an instant that fires it; `run_instant` suspends
-    /// that instant after the microstep it fired in and reports it in `Outcome::host_events`.
+    /// that instant after the microstep it fired in and reports it in `EngineOutcome::host_events`.
     pub fn wait(&mut self, net: DigitalNetId) {
         if !self.waited.contains(&net) {
             self.waited.push(net);

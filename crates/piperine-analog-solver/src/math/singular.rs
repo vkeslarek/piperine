@@ -3,7 +3,7 @@
 //! only on failure, and not above [`MAX_DENSE`] unknowns.
 use crate::error::{AnalogError, RunCode, SolverDomain};
 use crate::math::linear::{AsIndex, Stamp};
-use crate::math::num::NumberScalar;
+use crate::math::number::NumberScalar;
 use faer::Mat;
 
 /// The largest system the dense diagnosis is attempted on.

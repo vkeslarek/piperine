@@ -12,7 +12,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/msl-parity/design.md`
 **Status**: Done
-**Build**: `cargo build -p piperine-lang --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-solver --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `test ! -d crates/piperine-parity || cargo build -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
+**Build**: `cargo build -p piperine-language --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-solver --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `test ! -d crates/piperine-parity || cargo build -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
 **Run lib**: `cargo test -p piperine-parity --lib`
 **Run twins**: `cargo test -p piperine-parity --test harness twins::`
 **Run harness**: `cargo test -p piperine-parity --test harness harness::`
@@ -23,7 +23,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run tran**: `cargo test -p piperine-parity --test parity tran::`
 **Run corpus**: `cargo test -p piperine-parity --test parity corpus::`
 
-Executors: Sonnet implements every task; Opus verifies the feature. The worktree and branch are told at dispatch. Phase 1 (T1 to T4) runs in wave 1: it needs only `piperine-lang` as it is today, ngspice and the fixtures. Phase 2 (T5 to T10) runs in wave 3: it needs `msl-typeck`, `msl-ir`, `msl-elab` and `ir-interp` merged into the worktree first. ngspice must be installed where the tests run (`/usr/bin/ngspice`, ngspice-47 on the planning machine); `check_proofs.py` is run without `PIPERINE_NGSPICE` set.
+Executors: Sonnet implements every task; Opus verifies the feature. The worktree and branch are told at dispatch. Phase 1 (T1 to T4) runs in wave 1: it needs only `piperine-language` as it is today, ngspice and the fixtures. Phase 2 (T5 to T10) runs in wave 3: it needs `msl-typeck`, `msl-ir`, `msl-elab` and `ir-interp` merged into the worktree first. ngspice must be installed where the tests run (`/usr/bin/ngspice`, ngspice-47 on the planning machine); `check_proofs.py` is run without `PIPERINE_NGSPICE` set.
 
 Rules every task follows:
 
@@ -45,7 +45,7 @@ Rules every task follows:
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `CLAUDE.md` and `AGENTS.md` (zero warnings; fail loud; the five Rust idiom rules of MD-13; test placement MD-28; every target opens with a `//!` scope header), `crates/piperine-lang/tests/suite_hygiene.rs` (no `#[ignore]`, no file-scope lint suppression), `.specs/features/codegen/context.md` (S1 to S10; ngspice parity is the proof of M1).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `CLAUDE.md` and `AGENTS.md` (zero warnings; fail loud; the five Rust idiom rules of MD-13; test placement MD-28; every target opens with a `//!` scope header), `crates/piperine-language/tests/suite_hygiene.rs` (no `#[ignore]`, no file-scope lint suppression), `.specs/features/codegen/context.md` (S1 to S10; ngspice parity is the proof of M1).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
@@ -64,7 +64,7 @@ Rules every task follows:
 | ---------- | ----------- | ------- |
 | Quick | while iterating on one target | `cargo test -p piperine-parity --test <the task's target>` or `--lib` |
 | Full | every task | `cargo test -p piperine-parity` |
-| Build | T1 and the last task of each phase | `cargo test -p piperine-parity`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries` |
+| Build | T1 and the last task of each phase | `cargo test -p piperine-parity`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries` |
 
 ---
 
@@ -96,7 +96,7 @@ T5 → T6 → T7 → T8 → T9 → T10
 
 ### T1: The crate and the corpus test
 
-**What**: The crate `piperine-parity` (`publish = false`; dependency `piperine-lang`, dev-dependency none yet) joined to the workspace, and the target that pins the corpus: the library and the six twins exist beside their `.cir`, build with no diagnostic, name their top nodes as the `.cir` does, and the six `.cir` are byte-identical to their recorded SHA-256.
+**What**: The crate `piperine-parity` (`publish = false`; dependency `piperine-language`, dev-dependency none yet) joined to the workspace, and the target that pins the corpus: the library and the six twins exist beside their `.cir`, build with no diagnostic, name their top nodes as the `.cir` does, and the six `.cir` are byte-identical to their recorded SHA-256.
 **Where**: `crates/piperine-parity/` (the new crate)
 **Depends on**: None
 **Reuses**: `tests/ngspice/*.msl` and `*.cir` (already in the tree); `Design::builder().root_file`; `crates/piperine-solver/tests/workspace_shape.rs` (`DEFAULT_MEMBERS`)
@@ -109,7 +109,7 @@ T5 → T6 → T7 → T8 → T9 → T10
 - [x] `the_cir_fixtures_are_byte_identical` pins each of the six `.cir` by its length and an FNV-1a 64-bit hash computed by a method of the test's own `Fixture` struct (no new dependency); the pinned values are taken from the files at the commit this task starts from, where `git diff origin/main -- tests/ngspice/*.cir` shows only the new `isrc_r.cir`
 - [x] Top nodes: `divider` has `vin`, `mid`; `diode_iv` `vin`, `a`; `diode_series` `vin`, `a`, `b`; `ac_rc` and `tran_rc` `vin`, `out`; `isrc_r` `a`
 - [x] Tests with exactly these names pass in `cargo test -p piperine-parity --test twins`: `the_corpus_holds_the_library_and_the_twins`, `every_twin_builds_without_diagnostics`, `top_nodes_carry_the_cir_names`, `the_cir_fixtures_are_byte_identical`, `the_current_source_twin_exists`
-- [x] Gate check passes: `cargo test -p piperine-parity`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Gate check passes: `cargo test -p piperine-parity`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -185,7 +185,7 @@ T5 → T6 → T7 → T8 → T9 → T10
 - [x] `diode_iv_sweep` parses to 37 rows, first `(-1.0, 1.01008091e-12)`; `ac_rc_ac` to 41 complex rows with `(0.5, -0.5)` at 100 kHz; `tran_rc_tran` to 100 rows (asserted in `tests/harness.rs` against the real binary)
 - [x] A row `1.0 abc` is an error naming file and row; a wrong row count names both counts; a grid point off by 2e-9 relative is named
 - [x] Tests with exactly these names pass in `cargo test -p piperine-parity --lib`: `golden::tests::an_unparsable_row_names_file_and_row`, `golden::tests::an_export_is_found_with_or_without_data_suffix`, `golden::tests::a_grid_mismatch_names_the_point`, `golden::tests::a_wrong_row_count_names_both_counts`
-- [x] Gate check passes: `cargo test -p piperine-parity`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Gate check passes: `cargo test -p piperine-parity`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -202,13 +202,13 @@ T5 → T6 → T7 → T8 → T9 → T10
 **What**: `Bench::load(fixture)`: `Design` from `tests/ngspice/<fixture>.msl`, `Elaborator` on its one module without ports, `Interpreter::circuit`; `node(name)`, `source(name)`, `path(instance)`; a failing stage panics with its name and every diagnostic rendered.
 **Where**: `crates/piperine-parity/src/bench.rs`
 **Depends on**: None (and, outside this feature: `msl-typeck`, `msl-ir`, `msl-elab` and `ir-interp` merged)
-**Reuses**: `piperine_lang::pom::Design`, `piperine_lang::elab::Elaborator`, `piperine_interp::Interpreter`, `piperine_solver::prelude`
+**Reuses**: `piperine_language::pom::Design`, `piperine_language::elab::Elaborator`, `piperine_interpreter::Interpreter`, `piperine_solver::prelude`
 **Requirement**: PAR-02, PAR-04
 **Executor**: Sonnet
 
 **Done when**:
 
-- [x] `Cargo.toml` gains `piperine-interp`, `piperine-ir` and `piperine-solver`
+- [x] `Cargo.toml` gains `piperine-interpreter`, `piperine-ir` and `piperine-solver`
 - [x] `Bench::load("divider")`, `dc()`, `node("mid")` reads 7.5 V within 1e-9
 - [x] `source("v1")` is the `BranchIdentifier` of the private flow pin of `<Top>.v1`
 - [x] A twin text with a type error (written in the test to a temporary directory) panics naming the stage `typeck` and the diagnostic's code
@@ -329,7 +329,7 @@ T5 → T6 → T7 → T8 → T9 → T10
 **What**: The target `parity_corpus`: every `<name>.msl` of `tests/ngspice/` but `devices.msl` has a `<name>.cir` and a test function `<name>` in a `parity_*` target; no `parity_*` target compares an absolute difference with a numeric literal; both checks are plain functions returning their failures, asserted empty on the tree and non-empty on planted text.
 **Where**: `crates/piperine-parity/tests/parity_corpus.rs`
 **Depends on**: T9
-**Reuses**: `crates/piperine-lang/tests/suite_hygiene.rs` and `std_galleries.rs` (the guard pattern)
+**Reuses**: `crates/piperine-language/tests/suite_hygiene.rs` and `std_galleries.rs` (the guard pattern)
 **Requirement**: PAR-07, PAR-05
 **Executor**: Sonnet
 
@@ -338,7 +338,7 @@ T5 → T6 → T7 → T8 → T9 → T10
 - [x] Planted: a twin name with no test, a twin with no `.cir`, a line `assert!((a - b).abs() < 1e-3)`: each reported with file and line
 - [x] Green on the tree with the six twins
 - [x] Tests with exactly these names pass in `cargo test -p piperine-parity --test parity_corpus`: `no_parity_target_compares_against_a_literal`, `every_twin_has_a_cir_and_a_test`, `a_literal_tolerance_in_a_parity_target_is_reported`, `the_guards_report_planted_text`
-- [x] Gate check passes: `cargo test -p piperine-parity`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Gate check passes: `cargo test -p piperine-parity`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit

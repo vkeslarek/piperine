@@ -225,7 +225,7 @@ pub enum PlanTarget {
     EventPin(u32),
     /// Drive `k`'s undelayed pin.
     Delayed(u32),
-    /// The pin drive `k` of one element of an array carrier writes (`Pins::element_drives`).
+    /// The pin drive `k` of one element of an array carrier writes (`PlanPins::element_drives`).
     ElementDrive(u32),
     /// The event pin of the `changed` event of drive `k`'s undelayed pin.
     DelayedEventPin(u32),
@@ -306,7 +306,7 @@ impl ReadSet {
         self.0.extend(other.0.iter().copied());
     }
 
-    /// The whole dependency set of `target`: its `Deps`, the carriers it reads, the flows of
+    /// The whole dependency set of `target`: its `Dependencies`, the carriers it reads, the flows of
     /// potential branches it reads (`i(a, b)`, msl-digital A5: the branch's private flow pin, a
     /// differentiable read) and the carriers whose previous value it reads (`c.prev()`, A7).
     pub(crate) fn target(body: Body<'_>, target: Query) -> ReadSet {
@@ -358,7 +358,7 @@ pub struct PlanPins {
     pub temperature: Option<u32>,
     /// The `GLOBAL` `BIT` pin saying whether the run set its temperature, after the temperature pin.
     pub temperature_given: Option<u32>,
-    /// The `GLOBAL` pin of each analysis kind the body reads, in `AnalysisKind` order, after the
+    /// The `GLOBAL` pin of each analysis kind the body reads, in `ValueAnalysisKind` order, after the
     /// temperature pin.
     pub analysis: Vec<(ValueAnalysisKind, u32)>,
     /// The private check pin of each param with a `where`, after every other M1 pin.
@@ -414,7 +414,7 @@ pub struct PlanPins {
     pub session_parameters: Vec<u32>,
 }
 
-/// The pins a carrier of a resolved nature has besides its value pin (`Pins::carrier`).
+/// The pins a carrier of a resolved nature has besides its value pin (`PlanPins::carrier`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ResolvedPins {
     /// `<carrier>.drive`: the body's own drive, in the drive layout of the driven type (`RELAX`).
@@ -890,7 +890,7 @@ impl BodyPlan {
         Self::queries(body).iter().any(|q| body.dependencies(*q).environment.contains(&ValueEnvironment::TemperatureGiven))
     }
 
-    /// The analysis kinds some target of the body reads, in `AnalysisKind` order.
+    /// The analysis kinds some target of the body reads, in `ValueAnalysisKind` order.
     fn reads_analysis(body: Body<'_>) -> Vec<ValueAnalysisKind> {
         let kinds: BTreeSet<ValueAnalysisKind> = Self::queries(body)
             .iter()

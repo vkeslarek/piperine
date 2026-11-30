@@ -17,9 +17,9 @@ use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalogVariable, AnalysisC
 use piperine_solver::protocol::SideAnalysisKind;
 use piperine_transpile::Settings;
 
-use piperine_parity::mixed;
+use piperine_parity::mixed_design;
 
-use mixed::{BuiltDesign, Seen};
+use mixed_design::{BuiltDesign, Seen};
 use piperine_parity::buck_fixture::NetChanges;
 
 /// A sink that keeps nothing: a sweep reads its table.

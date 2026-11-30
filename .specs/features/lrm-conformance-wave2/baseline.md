@@ -12,7 +12,7 @@ Baseline rule).
 **Working-tree note**: at capture time `git status` also shows unrelated
 pre-existing uncommitted changes not produced by this task (deletions of
 `CLEANUP_PLAN.md`/`GAPS.md`/`SPEC_DEVIATIONS.md`, edits to
-`crates/piperine-lang/src/vams_include.rs` and
+`crates/piperine-language/src/vams_include.rs` and
 `examples/21_shift_register_tran.vams`, and `.specs/LESSONS.md`/`lessons.json`
 updates). None of these are part of wave-2 T1–T7 and none were touched to
 produce this baseline — they were already present in the working tree and are
@@ -268,63 +268,63 @@ improvement in aggregate while still being a regression.
 | piperine-ir | print | 8 passed |
 | piperine-ir | purity | 2 passed |
 | piperine-ir | verify | 20 passed |
-| piperine-lang | annex_a_grammar | 3 passed |
-| piperine-lang | annex_b_keywords | 5 passed |
-| piperine-lang | ast | 12 passed |
-| piperine-lang | corpus | 3 passed |
-| piperine-lang | errors | 9 passed |
-| piperine-lang | errors_lrm | 7 passed |
-| piperine-lang | expressions | 25 passed |
-| piperine-lang | extern_coverage_guard | 2 passed |
-| piperine-lang | fmt | 11 passed |
-| piperine-lang | fmt_doc_comment | 5 passed |
-| piperine-lang | items_behavior | 23 passed |
-| piperine-lang | items_core | 23 passed |
-| piperine-lang | items_remaining | 29 passed |
-| piperine-lang | lexical | 29 passed |
-| piperine-lang | macro_expansion_span | 6 passed |
-| piperine-lang | parser | 7 passed |
-| piperine-lang | pom_branch | 13 passed |
-| piperine-lang | pom_nature | 9 passed |
-| piperine-lang | pom_serde | 7 passed |
-| piperine-lang | pom_vams_shape | 8 passed |
-| piperine-lang | preprocessor | 27 passed |
-| piperine-lang | source_provenance | 10 passed |
-| piperine-lang | span_resolution | 2 passed |
-| piperine-lang | spice_headers | 3 passed |
-| piperine-lang | statements | 20 passed |
-| piperine-lang | system_task_migration_completeness | 12 passed |
-| piperine-lang | urc_flatten | 3 passed |
-| piperine-lang | vams_annex_c | 5 passed |
-| piperine-lang | vams_annex_f_domain | 5 passed |
-| piperine-lang | vams_array_of_instances | 4 passed |
-| piperine-lang | vams_assignment_pattern_elab | 6 passed |
-| piperine-lang | vams_ch1_lexical_form | 17 passed |
-| piperine-lang | vams_connect_modules | 6 passed |
-| piperine-lang | vams_const_eval_calls | 3 passed |
-| piperine-lang | vams_constraint_block | 27 passed |
-| piperine-lang | vams_cross_domain_concurrency | 5 passed |
-| piperine-lang | vams_defparam | 5 passed |
-| piperine-lang | vams_deviation_resolutions | 6 passed |
-| piperine-lang | vams_device_port_attrs | 5 passed |
-| piperine-lang | vams_directives | 31 passed |
-| piperine-lang | vams_discipline_resolution | 7 passed |
-| piperine-lang | vams_doc_comments | 8 passed |
-| piperine-lang | vams_file_io | 8 passed |
-| piperine-lang | vams_four_state_literals | 6 passed |
-| piperine-lang | vams_gates_and_udps | 10 passed |
-| piperine-lang | vams_generate | 5 passed |
-| piperine-lang | vams_headers | 6 passed |
-| piperine-lang | vams_lower_analog | 13 passed |
-| piperine-lang | vams_lower_structure | 13 passed |
-| piperine-lang | vams_lower_var | 8 passed |
-| piperine-lang | vams_named_events | 5 passed |
-| piperine-lang | vams_param_distributions | 9 passed |
-| piperine-lang | vams_param_ranges | 15 passed |
-| piperine-lang | vams_paramset | 5 passed |
-| piperine-lang | vams_real_to_int_rounding | 4 passed |
-| piperine-lang | vams_system_tasks | 11 passed |
-| piperine-lang | vams_unconnected_ports | 5 passed |
+| piperine-language | annex_a_grammar | 3 passed |
+| piperine-language | annex_b_keywords | 5 passed |
+| piperine-language | ast | 12 passed |
+| piperine-language | corpus | 3 passed |
+| piperine-language | errors | 9 passed |
+| piperine-language | errors_lrm | 7 passed |
+| piperine-language | expressions | 25 passed |
+| piperine-language | extern_coverage_guard | 2 passed |
+| piperine-language | fmt | 11 passed |
+| piperine-language | fmt_doc_comment | 5 passed |
+| piperine-language | items_behavior | 23 passed |
+| piperine-language | items_core | 23 passed |
+| piperine-language | items_remaining | 29 passed |
+| piperine-language | lexical | 29 passed |
+| piperine-language | macro_expansion_span | 6 passed |
+| piperine-language | parser | 7 passed |
+| piperine-language | pom_branch | 13 passed |
+| piperine-language | pom_nature | 9 passed |
+| piperine-language | pom_serde | 7 passed |
+| piperine-language | pom_vams_shape | 8 passed |
+| piperine-language | preprocessor | 27 passed |
+| piperine-language | source_provenance | 10 passed |
+| piperine-language | span_resolution | 2 passed |
+| piperine-language | spice_headers | 3 passed |
+| piperine-language | statements | 20 passed |
+| piperine-language | system_task_migration_completeness | 12 passed |
+| piperine-language | urc_flatten | 3 passed |
+| piperine-language | vams_annex_c | 5 passed |
+| piperine-language | vams_annex_f_domain | 5 passed |
+| piperine-language | vams_array_of_instances | 4 passed |
+| piperine-language | vams_assignment_pattern_elab | 6 passed |
+| piperine-language | vams_ch1_lexical_form | 17 passed |
+| piperine-language | vams_connect_modules | 6 passed |
+| piperine-language | vams_const_eval_calls | 3 passed |
+| piperine-language | vams_constraint_block | 27 passed |
+| piperine-language | vams_cross_domain_concurrency | 5 passed |
+| piperine-language | vams_defparam | 5 passed |
+| piperine-language | vams_deviation_resolutions | 6 passed |
+| piperine-language | vams_device_port_attrs | 5 passed |
+| piperine-language | vams_directives | 31 passed |
+| piperine-language | vams_discipline_resolution | 7 passed |
+| piperine-language | vams_doc_comments | 8 passed |
+| piperine-language | vams_file_io | 8 passed |
+| piperine-language | vams_four_state_literals | 6 passed |
+| piperine-language | vams_gates_and_udps | 10 passed |
+| piperine-language | vams_generate | 5 passed |
+| piperine-language | vams_headers | 6 passed |
+| piperine-language | vams_lower_analog | 13 passed |
+| piperine-language | vams_lower_structure | 13 passed |
+| piperine-language | vams_lower_var | 8 passed |
+| piperine-language | vams_named_events | 5 passed |
+| piperine-language | vams_param_distributions | 9 passed |
+| piperine-language | vams_param_ranges | 15 passed |
+| piperine-language | vams_paramset | 5 passed |
+| piperine-language | vams_real_to_int_rounding | 4 passed |
+| piperine-language | vams_system_tasks | 11 passed |
+| piperine-language | vams_unconnected_ports | 5 passed |
 | piperine-lang-server | completion_and_symbols | 5 passed |
 | piperine-lang-server | completion_suppression | 3 passed |
 | piperine-lang-server | diagnostics | 8 passed |
@@ -493,12 +493,12 @@ creating new ones:
 | piperine-codegen | resolve_lowering | 13 passed | 14 passed |
 | piperine-codegen | runtime_io_diagnostics | 1 passed | 3 passed |
 | piperine-codegen | vams_driver_access_gap | 1 passed | 2 passed |
-| piperine-lang | expressions | 25 passed | 26 passed |
-| piperine-lang | lexical | 29 passed | 30 passed |
-| piperine-lang | vams_ch1_lexical_form | 17 passed | 23 passed |
-| piperine-lang | vams_defparam | 5 passed | 7 passed |
-| piperine-lang | vams_discipline_resolution | 7 passed | 10 passed |
-| piperine-lang | vams_paramset | 5 passed | 6 passed |
+| piperine-language | expressions | 25 passed | 26 passed |
+| piperine-language | lexical | 29 passed | 30 passed |
+| piperine-language | vams_ch1_lexical_form | 17 passed | 23 passed |
+| piperine-language | vams_defparam | 5 passed | 7 passed |
+| piperine-language | vams_discipline_resolution | 7 passed | 10 passed |
+| piperine-language | vams_paramset | 5 passed | 6 passed |
 | piperine-plugin | vpi_routines | 10 passed | 13 passed |
 | piperine-python | check_posture | 3 passed | 4 passed |
 | piperine-python | session_analyses | 1 passed | 2 passed |
@@ -574,21 +574,21 @@ result (same pass count, zero failures).
 | piperine-codegen | vams_string_concat | 5 passed |
 | piperine-codegen | vams_switch_primitives | 5 passed |
 | piperine-codegen | zi_tau_arg | 3 passed |
-| piperine-lang | indirect_contribution_grammar | 3 passed |
-| piperine-lang | port_size_matching | 4 passed |
-| piperine-lang | switch_branch_elaboration | 4 passed |
-| piperine-lang | vams_connect_naming_direction | 6 passed |
-| piperine-lang | vams_continuous_assign | 3 passed |
-| piperine-lang | vams_digital_net_types | 3 passed |
-| piperine-lang | vams_generate_items | 7 passed |
-| piperine-lang | vams_genvar_outside_generate | 2 passed |
-| piperine-lang | vams_ground | 4 passed |
-| piperine-lang | vams_hierarchical_refs | 4 passed |
-| piperine-lang | vams_nature_compatibility | 5 passed |
-| piperine-lang | vams_param_var_instance_attrs | 4 passed |
-| piperine-lang | vams_paramset_overloading | 6 passed |
-| piperine-lang | vams_positional_param_overrides | 6 passed |
-| piperine-lang | vams_procedural_continuous_assign | 6 passed |
+| piperine-language | indirect_contribution_grammar | 3 passed |
+| piperine-language | port_size_matching | 4 passed |
+| piperine-language | switch_branch_elaboration | 4 passed |
+| piperine-language | vams_connect_naming_direction | 6 passed |
+| piperine-language | vams_continuous_assign | 3 passed |
+| piperine-language | vams_digital_net_types | 3 passed |
+| piperine-language | vams_generate_items | 7 passed |
+| piperine-language | vams_genvar_outside_generate | 2 passed |
+| piperine-language | vams_ground | 4 passed |
+| piperine-language | vams_hierarchical_refs | 4 passed |
+| piperine-language | vams_nature_compatibility | 5 passed |
+| piperine-language | vams_param_var_instance_attrs | 4 passed |
+| piperine-language | vams_paramset_overloading | 6 passed |
+| piperine-language | vams_positional_param_overrides | 6 passed |
+| piperine-language | vams_procedural_continuous_assign | 6 passed |
 | piperine-solver | digital_driver_segregation | 4 passed |
 | piperine-solver | nature_abstol_inheritance | 3 passed |
 | piperine-solver | scheduler_region_queue_parity | 3 passed |

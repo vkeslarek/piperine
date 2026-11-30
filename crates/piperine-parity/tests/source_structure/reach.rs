@@ -11,7 +11,7 @@ use piperine_parity::probe::OutputProbe;
 use piperine_parity::project::ParityProject;
 
 use piperine_parity::buck_fixture::NetChanges;
-use piperine_parity::mixed::BuiltDesign;
+use piperine_parity::mixed_design::BuiltDesign;
 
 /// The model file `tests/structure/reach.msl`, loaded as a project.
 struct ReachModels;

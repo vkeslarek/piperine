@@ -164,7 +164,7 @@ impl RecordPrinter {
                     if field_type.value_type == ValueType::F64 && !expressions.plain {
                         text = format!("({text}).value()");
                     }
-                    writes.push(format!("rt::Carried::write_pin({text}, &mut record_[{}..]); // {}", start + offset, field_type.name));
+                    writes.push(format!("runtime::Carried::write_pin({text}, &mut record_[{}..]); // {}", start + offset, field_type.name));
                 }
                 EmitField::Text { name, text } => texts.push(format!("{name} = {text:?}")),
             }
@@ -218,7 +218,7 @@ impl RecordPrinter {
                         evaluated.push(format!("let {name} =\n{};", ExpressionPrinter::indent(&value)));
                         value = name;
                     }
-                    writes.push(format!("rt::Carried::write_pin({value}, &mut record_[{offset}..]); // {}", declared.name));
+                    writes.push(format!("runtime::Carried::write_pin({value}, &mut record_[{offset}..]); // {}", declared.name));
                     if ReservedField::Finish.is(&declared.name) && ReservedStream::Simulation.is(stream_name) {
                         writes.push(format!("commits_.finish({value});"));
                         self.finishes.set(true);

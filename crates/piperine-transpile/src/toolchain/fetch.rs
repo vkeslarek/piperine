@@ -10,13 +10,13 @@ use sha2::{Digest, Sha256};
 
 use crate::error::TranspileError;
 
-/// Fetches and verifies toolchain archives from a mirror.
+/// A downloader of pinned archives, over one HTTP agent that honours the proxy variables.
 pub struct Fetcher {
     agent: ureq::Agent,
 }
 
 impl Fetcher {
-    /// Creates a fetcher with connection and read timeouts and environment proxy settings.
+    /// A fetcher whose connection times out after 30 s and whose reads after 120 s.
     pub fn new() -> Fetcher {
         let agent = ureq::AgentBuilder::new()
             .timeout_connect(Duration::from_secs(30))
@@ -48,7 +48,7 @@ impl Fetcher {
         PathBuf::from(if drive { &path[1..] } else { path })
     }
 
-    /// Copies the reader to `file` and returns the bytes' lowercase hexadecimal SHA-256.
+    /// Copies `reader` into a new `file` and returns the SHA-256 of what was copied, in lowercase hex.
     fn copy_hashing(reader: &mut dyn Read, file: &Path) -> std::io::Result<String> {
         let mut writer = BufWriter::new(File::create(file)?);
         let mut hasher = Sha256::new();

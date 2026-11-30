@@ -1,5 +1,5 @@
 //! The Book, chapter by chapter, run through `piperine::` (feature `root-e2e`, RE-01 to RE-03): each chapter's models
-//! run through `Project` and `Session`, a model the Book shows refused is asserted refused with the codes and messages
+//! run through `ApiProject` and `Session`, a model the Book shows refused is asserted refused with the codes and messages
 //! the tool gives, and the two guards read the Book's text itself: `inventory_guard` (every block has one row of
 //! `tests/book/inventory.tsv`) and `claims_guard` (every sentence that states a value or an outcome has a row).
 //! One module per chapter; the support modules the chapters share are declared once, here.
@@ -32,7 +32,7 @@ mod errors;
 mod generics;
 mod inventory_guard;
 mod language;
-mod mixed;
+mod mixed_design;
 mod modules;
 mod natures;
 mod packages;

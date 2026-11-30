@@ -10,7 +10,7 @@ use crate::project::ParityProject;
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier, Solver, TransientAnalysisOptions};
 
 use crate::buck_fixture::NetChanges;
-use crate::mixed::BuiltDesign;
+use crate::mixed_design::BuiltDesign;
 
 /// The model files of one directory of `tests/`.
 pub struct SourceRun {

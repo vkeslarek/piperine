@@ -151,7 +151,7 @@ impl TransientSolver<'_> {
         t_n: f64,
         dt: f64,
         use_predictor: bool,
-    ) -> crate::core::result::Result<Option<TransientStep>> {
+    ) -> crate::circuit::result::Result<Option<TransientStep>> {
         let policy = self.policy.clone();
         let tolerances = self.system.context.tolerances.clone();
         let t_next = t_n + dt;
@@ -310,7 +310,7 @@ impl TransientSolver<'_> {
     /// The step after a failed attempt (Newton, or the truncation test above the floor): the
     /// controller's smaller step. ngspice's `olddelta` rule (`dctran.c`): a smaller step that would
     /// be at or under `dt_min` is `dt_min` instead, and the attempt retaken there is counted in
-    /// `dt_min_floor_hits`, once; `true` when the failed attempt was itself at the floor, which has
+    /// `min_time_step_floor_hits`, once; `true` when the failed attempt was itself at the floor, which has
     /// no retake left.
     pub(super) fn cut_after_failure(&mut self, run: &mut DeviceRun, prediction: &StepPrediction, cause: StepControlRejection) -> bool {
         let at_floor = self.is_at_floor(run, prediction.time_step_actual);
@@ -340,7 +340,7 @@ impl TransientSolver<'_> {
     /// step is retaken at the earliest landing (`landing_tick`): `Some(landing)`. `None` accepts
     /// the attempt: every crossing is within tolerance, or the earliest landing is the attempt's
     /// own tick; an attempt at a landing whose watches did not rise is a missed landing.
-    pub(super) fn device_locate(&mut self, run: &mut DeviceRun, t1: f64) -> crate::core::result::Result<Option<f64>> {
+    pub(super) fn device_locate(&mut self, run: &mut DeviceRun, t1: f64) -> crate::circuit::result::Result<Option<f64>> {
         let t0 = run.time_loop.current_time;
         if run.located.as_ref().is_some_and(|l| l.from != t0) {
             run.located = None;

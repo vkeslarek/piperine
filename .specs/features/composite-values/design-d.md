@@ -15,17 +15,17 @@ checks it and stops the batch if not.
 
 | Area | Today | Where |
 | ---- | ----- | ----- |
-| Checker types | `Ty::F64` is the one float; `Ty::UInt(u8)`/`Ty::Int(u8)` hold 1..=64; `Float<16>`, `Float<32>`, `Float<128>` (`f16`, `f32`, `f128`) are `P0001` "type `f32`"; a width over 64 is `P0001` "integer type `u128`"; a width below 1 and a float width outside {16, 32, 64, 128} are `E0103`; a width that is not an integer literal (`UInt<{A + 1}>`) is `P0001` "with a width that is not an integer literal" | `crates/piperine-lang/src/types/check.rs:460-511` |
-| Lexer | float suffixes `f32`, `f64`; integer suffixes `u1`..`u128`, `i1`..`i128`; a float literal keeps its `f64` value and its raw text (`Token::Float { value, raw }`); an integer literal's value is a `u128`; `E0909` for an infinite float or an integer past its suffix (unsuffixed: 128 bits) | `crates/piperine-lang/src/msl/lexer.rs:541-830` |
-| Method catalogue | `F64_METHODS` (H.2) and `INTEGER_METHODS` (H.1) keyed by `Ty::F64` and `Ty::UInt(_) \| Ty::Int(_)` | `crates/piperine-lang/src/types/catalogue.rs:69-141` |
-| Constant evaluation | integers as `i128`, wrapped by `1i128 << bits` (overflows at 127 bits); reals as `f64` | `crates/piperine-lang/src/elab/consts.rs:893-940` |
+| Checker types | `Ty::F64` is the one float; `Ty::UInt(u8)`/`Ty::Int(u8)` hold 1..=64; `Float<16>`, `Float<32>`, `Float<128>` (`f16`, `f32`, `f128`) are `P0001` "type `f32`"; a width over 64 is `P0001` "integer type `u128`"; a width below 1 and a float width outside {16, 32, 64, 128} are `E0103`; a width that is not an integer literal (`UInt<{A + 1}>`) is `P0001` "with a width that is not an integer literal" | `crates/piperine-language/src/types/check.rs:460-511` |
+| Lexer | float suffixes `f32`, `f64`; integer suffixes `u1`..`u128`, `i1`..`i128`; a float literal keeps its `f64` value and its raw text (`Token::Float { value, raw }`); an integer literal's value is a `u128`; `E0909` for an infinite float or an integer past its suffix (unsuffixed: 128 bits) | `crates/piperine-language/src/msl/lexer.rs:541-830` |
+| Method catalogue | `F64_METHODS` (H.2) and `INTEGER_METHODS` (H.1) keyed by `Ty::F64` and `Ty::UInt(_) \| Ty::Int(_)` | `crates/piperine-language/src/types/catalogue.rs:69-141` |
+| Constant evaluation | integers as `i128`, wrapped by `1i128 << bits` (overflows at 127 bits); reals as `f64` | `crates/piperine-language/src/elab/consts.rs:893-940` |
 | IR | `ValueType::{F64, UInt(u32), Int(u32), ..}`; `Ir::check` refuses a width outside 1..=64 (RS-Q6); `Constant::{Real, Bool, Int(i128), Aggregate}`; `Method`, `MathFn` typed by operand | `crates/piperine-ir/src/model.rs:786-1043`, `check.rs:773-891` |
 | ABI | leaves `BOOL U8 U16 U32 U64 I8 I16 I32 I64 F32 F64`; `Field.count` exists; no `F16`, no `F128`, nothing wider than 64 bits | `crates/piperine-abi/src/raw.rs:722`, `layout.rs` |
 | Plan | `CarrierLayout::of` maps each scalar to a static layout (integers to the narrowest of 1, 2, 4, 8 bytes); `CompositeLayout` emits one `count: 1` field per leaf | `crates/piperine-plan/src/digital.rs:206`, `composite.rs` |
 | Runtime | `rt::UInt<N>`/`rt::Int<N>` assert 1..=64; `Real`/`Dual` are `f64`-based; the runtime is embedded text (`rt.rs`, `Runtime::files`); generated code links `piperine-abi` only (MD-63 item 1) | `crates/piperine-transpile/src/rt.rs`, `rt/int.rs`, `rt/real.rs` |
 | Printer | `rust_type` refuses a width outside 1..=64 (`Error::Unsupported`); a cast of an `f64` to an integer in `analog` drops the tangent (`.value()`) | `crates/piperine-transpile/src/print/value.rs:605-640, 810` |
 | Host | `Cell::{Real(f64), Bool, Int(i128), Text, Composite, Absent}` | `crates/piperine-api/src/table.rs:19` |
-| Interpreter | frozen at the M1 analog subset (R1); refuses composite forms by name (`CompositeForms`) | `crates/piperine-interp/src/composite.rs` |
+| Interpreter | frozen at the M1 analog subset (R1); refuses composite forms by name (`CompositeForms`) | `crates/piperine-interpreter/src/composite.rs` |
 | Book | language chapter's status box: "not run yet: … floats other than `f64`, and integers wider than 64 bits", proven by `a_form_not_run_yet_is_stopped_before_the_run_with_p0001_naming_it` | `docs/book/content.html:697`, `tests/book/language.rs:197` |
 | Records | `GAPS.md` L13 (§4.1) and the §9 row "I §1–§2 values" ("floats other than `f64`, widths over 64") | `GAPS.md:101, 301` |
 
@@ -39,7 +39,7 @@ verbatim as runtime source for generated code.**
 | Approach | What it costs | Verdict |
 | -------- | ------------- | ------- |
 | (1) **A leaf crate `piperine-numbers`, embedded as `rt` source.** Its files are a normal crate (no dependency, no `unsafe`, no macro) that the elaborator, the plan and the host link, and the same files are written into a design's cache entry as `rt/numbers/*.rs`, as `abi_source.rs` already embeds `piperine-abi`'s files | one implementation of every operation, so elaboration (CV-36), the host's text and the generated code agree bit for bit; generated code still links `piperine-abi` only and compiles only embedded runtime source (MD-63 item 1 holds) | **chosen** |
-| (2) The library only in `crates/piperine-transpile/src/rt/` | the elaborator (`piperine-lang`) cannot depend on `piperine-transpile` (it depends on the solver); const evaluation of `f128` and wide integers would need a second implementation | rejected: two implementations of a correctly rounded library disagree |
+| (2) The library only in `crates/piperine-transpile/src/rt/` | the elaborator (`piperine-language`) cannot depend on `piperine-transpile` (it depends on the solver); const evaluation of `f128` and wide integers would need a second implementation | rejected: two implementations of a correctly rounded library disagree |
 | (3) An external crate (`rustc_apfloat`, `num-bigint`, a libquadmath binding) | MD-63 item 1: generated code links `piperine-abi` and nothing else; a C library breaks "no `unsafe`" | refused by MD-63 |
 
 **MD-63 item 1, checked:** "Generated code links `piperine-abi` and nothing else. Besides that crate
@@ -62,7 +62,7 @@ flowchart LR
     plan --> print["piperine-transpile print/: f32, rt::Float16,<br/>rt::Float128, rt::WideUInt&lt;N, L&gt;"]
     num -->|"embedded text"| rt["rt/numbers/*.rs + rt/widths.rs<br/>(panics, Carried)"]
     print --> rt
-    ir --> interp["piperine-interp: refuses each width by name (R1)"]
+    ir --> interp["piperine-interpreter: refuses each width by name (R1)"]
     num --> api["piperine-api: Cell::Float, Cell::Wide,<br/>exact text, --param parse"]
     api --> cli["piperine-cli: every format"]
 ```
@@ -143,7 +143,7 @@ otherwise it is neither representable nor a midpoint and the loop is safe.
   (`DecimalText`), JSON as a number; CSV the same text; the plot the nearest `f64`. `--param x=…`
   reads decimal (and `0x`/`0o`/`0b` for integers) into the type, correctly rounded (A.8 rule 8).
   `Cell::Real(f64)` and `Cell::Int(i128)` keep every existing width, so no golden moves.
-- **Interpreter (R1).** `crates/piperine-interp/src/widths.rs` (`NumberWidths`) refuses a body any
+- **Interpreter (R1).** `crates/piperine-interpreter/src/widths.rs` (`NumberWidths`) refuses a body any
   of whose types is `f16`, `f32`, `f128` or an integer over 64 bits, naming the type
   (`a value of type f32`), checked before `CompositeForms`.
 
@@ -155,24 +155,24 @@ otherwise it is neither representable nor a midpoint and the loop is safe.
 
 | Component | Location | How to Use |
 | --------- | -------- | ---------- |
-| `float_type`/`integer_type`, `E0103` | `crates/piperine-lang/src/types/check.rs:460-511` | the widths are accepted there; `E0103` keeps its two cases and gains the C.2 limit (QD1) |
-| `fold_length` (array lengths) | `crates/piperine-lang/src/types/aggregate.rs`, `types/lengths.rs` | a const-expression width (`UInt<{A + 1}>`) folds as an array length folds; a width naming a const generic parameter stays `generics`' (`Length::Generic`) |
-| `F64_METHODS`, `INTEGER_METHODS` | `crates/piperine-lang/src/types/catalogue.rs` | keyed by every float width and every integer width (H.2 and H.1 are one table per family) |
-| `Token::Float { raw }`, `int_value` | `crates/piperine-lang/src/msl/lexer.rs` | the raw text is read again into the position's format by `DecimalText` |
-| `ConstEval` integer and real arms | `crates/piperine-lang/src/elab/consts.rs` | gain a `NumberValue` arm per width; widths `<= 64` keep the `i128` path unchanged |
+| `float_type`/`integer_type`, `E0103` | `crates/piperine-language/src/types/check.rs:460-511` | the widths are accepted there; `E0103` keeps its two cases and gains the C.2 limit (QD1) |
+| `fold_length` (array lengths) | `crates/piperine-language/src/types/aggregate.rs`, `types/lengths.rs` | a const-expression width (`UInt<{A + 1}>`) folds as an array length folds; a width naming a const generic parameter stays `generics`' (`Length::Generic`) |
+| `F64_METHODS`, `INTEGER_METHODS` | `crates/piperine-language/src/types/catalogue.rs` | keyed by every float width and every integer width (H.2 and H.1 are one table per family) |
+| `Token::Float { raw }`, `int_value` | `crates/piperine-language/src/msl/lexer.rs` | the raw text is read again into the position's format by `DecimalText` |
+| `ConstEval` integer and real arms | `crates/piperine-language/src/elab/consts.rs` | gain a `NumberValue` arm per width; widths `<= 64` keep the `i128` path unchanged |
 | `CarrierLayout::of`, `CompositeLayout` leaves | `crates/piperine-plan/src/digital.rs`, `composite.rs` | the new scalars and their `count` |
 | `abi_source.rs` (`include_str!` of `piperine-abi`) | `crates/piperine-transpile/src/abi_source.rs` | the pattern `rt.rs` follows to embed `piperine-numbers` |
 | `rt::Panic`, `rt::Carried`, `rt::LevelWords` | `crates/piperine-transpile/src/rt/{control,pin}.rs` | `rt/widths.rs` raises and carries through them; `LevelWords` already holds more than 64 levels |
 | `rust_type`, `integer_path` | `crates/piperine-transpile/src/print/value.rs` | one dispatch arm each to `print/widths.rs` (`impl ValuePrinter`) |
 | `Cell`, `CompositeCell`, `param_text.rs` | `crates/piperine-api/src/{table,composite,param_text}.rs` | the two new cells; the param text reader per type |
-| `CompositeForms` | `crates/piperine-interp/src/composite.rs` | `NumberWidths` sits beside it, same refusal path |
+| `CompositeForms` | `crates/piperine-interpreter/src/composite.rs` | `NumberWidths` sits beside it, same refusal path |
 | `ValueFile`, `Chapter`, `inventory.tsv` | `tests/book/` | the Book's status box sentence changes, its claims follow |
 
 ### Integration Points
 
 | System | Integration Method |
 | ------ | ------------------ |
-| Workspace | `crates/piperine-numbers` joins `members` and `default-members` of the root `Cargo.toml`; `piperine-lang`, `piperine-plan` and `piperine-api` depend on it (`piperine-ir` does not: the IR holds bits and limbs, it computes nothing); `piperine-transpile` embeds its text |
+| Workspace | `crates/piperine-numbers` joins `members` and `default-members` of the root `Cargo.toml`; `piperine-language`, `piperine-plan` and `piperine-api` depend on it (`piperine-ir` does not: the IR holds bits and limbs, it computes nothing); `piperine-transpile` embeds its text |
 | `piperine-ir` serde | `ValueType::{F32, F16, F128}` and `Constant::{FloatBits, Wide}` appended last; `Ir.wides` `#[serde(default)]` |
 | Phase C (`design-c.md`) | D1–D2 touch only `crates/piperine-numbers/`, the root `Cargo.toml` and `Cargo.lock`; D3–D4 start after phase C merges (T105), so `model.rs`, `print/value.rs`, `plan/composite.rs`, `rt.rs`, `table.rs` and `interp` are edited on top of it |
 | `generics` | a width over a const generic parameter (`UInt<N>` inside `fn f<const N: u32>`) is `generics`' `Length::Generic` path, refused there by name until its phase owns it |
@@ -195,14 +195,14 @@ otherwise it is neither representable nor a midpoint and the loop is safe.
 - **`piperine-transpile`**: `rt.rs` (embedding, `RuntimeForms { digital, numbers }`),
   `rt/widths.rs` (`Divide`, `Clamp`, `Convert`, `Carried` impls), `print/widths.rs`
   (`impl ValuePrinter`: types, literals, operators, `as`, methods).
-- **`piperine-lang` checker**: `types/widths.rs` (`impl Checker`: float and integer widths,
+- **`piperine-language` checker**: `types/widths.rs` (`impl Checker`: float and integer widths,
   const-expression widths, literal fit, `as` pairs); `catalogue.rs` keys; `check.rs` delegates.
-- **`piperine-lang` elaborator**: `elab/widths.rs` (`impl Elaboration`: lowering of types, literals
+- **`piperine-language` elaborator**: `elab/widths.rs` (`impl Elaboration`: lowering of types, literals
   read by `DecimalText`, `as`, methods); `elab/number_consts.rs` (`NumberValue`: the const
   evaluator's values of the new widths).
 - **`piperine-api`**: `number_cell.rs` (`FloatCell`, `WideCell`: decode from bytes by IR type,
   text, JSON, plot value), `param_text.rs` gains the new types.
-- **`piperine-interp`**: `widths.rs` (`NumberWidths`).
+- **`piperine-interpreter`**: `widths.rs` (`NumberWidths`).
 
 ---
 
@@ -227,7 +227,7 @@ pub enum Constant { /* …, */ FloatBits(u128), Wide(WideId) }
 pub struct WideData { pub limbs: Vec<u64> }
 pub struct Ir { /* …, */ #[serde(default)] pub wides: Vec<WideData> }
 
-// piperine-lang types/ty.rs
+// piperine-language types/ty.rs
 pub enum Ty { /* …, */ UInt(u32), Int(u32), F32, F16, F128 }      // UInt/Int widen from u8
 
 // piperine-api table.rs (appended)
@@ -257,7 +257,7 @@ pub struct WideCell { pub signed: bool, pub width: u32, pub limbs: Vec<u64> }
 
 | What | Why | Task |
 | ---- | --- | ---- |
-| `crates/piperine-lang/tests/types_aggregates.rs::phase_c_and_d_forms_stay_p0001_by_name` | its `Bit<f32>` and `Bit<u128>` cases run now (after phase C its array case is gone too) | T110: removed; its cases become rows of `types_number_widths.rs::every_float_and_integer_width_type_checks` (the commit body names both) |
+| `crates/piperine-language/tests/types_aggregates.rs::phase_c_and_d_forms_stay_p0001_by_name` | its `Bit<f32>` and `Bit<u128>` cases run now (after phase C its array case is gone too) | T110: removed; its cases become rows of `types_number_widths.rs::every_float_and_integer_width_type_checks` (the commit body names both) |
 | `tests/book/language.rs::a_form_not_run_yet_is_stopped_before_the_run_with_p0001_naming_it` | its `f32` and `u128` rows run; `%` on floats and the item in a block stay refused | T119: the two rows leave; the test keeps its name and its two remaining rows |
 | `docs/book/content.html:697` and `tests/book/inventory.tsv` rows `language~56bbb0e9`, `language~5628120b` | the status box no longer lists floats and wide integers; the sentence's id changes with its text | T119 |
 | `crates/piperine-ir` tests asserting a width outside 1..=64 is refused (RS-Q6) | the rule becomes 1..=2^32 − 1 | T106 (the refusal of width 0 stays) |
@@ -278,7 +278,7 @@ and text), every parity target, every buck target's assertions.
 | `f16` transcendentals lean on the platform's `f64` libm | `half.rs` | a libm worse than ~1 ulp could round one input wrongly | the exhaustive test (T104) runs every `f16` input against the `f128` library rounded to `f16`, with an ambiguity guard; a failure names the input |
 | Rust's `f32` transcendentals come from the platform libm | generated code, const evaluator | results may differ between machines | the spec allows it (H.2 rule 6, G.69: one result per session); the test compares against Rust's `f32` on the same machine |
 | A very wide integer on the stack (`UInt<1000000>` is 125 KiB a value) | generated code | stack use grows with width | the width is what the author wrote; C.2's limit (QD1) bounds the representation, not the stack; noted for the user |
-| `Ty::UInt(u8)` widens to `u32` | `crates/piperine-lang/src/types/` (every match on `Ty::UInt`) | a mechanical edit across the checker | T110 does it alone first, with no behaviour change, then adds the widths |
+| `Ty::UInt(u8)` widens to `u32` | `crates/piperine-language/src/types/` (every match on `Ty::UInt`) | a mechanical edit across the checker | T110 does it alone first, with no behaviour change, then adds the widths |
 | Phase C in flight edits `model.rs`, `print/value.rs`, `plan`, `rt.rs`, `interp` | `design-c.md` | merge conflicts | D3–D4 start after phase C merges (T105); D1–D2 touch none of those files |
 
 ---

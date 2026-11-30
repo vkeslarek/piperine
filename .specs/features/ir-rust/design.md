@@ -13,7 +13,7 @@ Four stages, each a struct with one job. The **plan** (shared with the interpret
 flowchart TD
     Ir --> T[Transpiler::new: check, plan each body]
     PL[piperine-plan: BodyPlan] --> T
-    PL --> INT[piperine-interp, frozen]
+    PL --> INT[piperine-interpreter, frozen]
     T --> P[Printer: design.rs]
     RT[rt.rs: Real, Dual, UInt, Int, Flagged] --> K
     P --> K[Cache: key = sha256 of source, rt, abi sources, rustc -vV, flags]
@@ -82,7 +82,7 @@ One Rust `fn` per function of the shape, each a **backward slice** of the `analo
 
 | Shape function | Slice | Body |
 | --- | --- | --- |
-| `limit:<site k>` | the `let`s the site's `x`, `f` and `seed` reach; earlier sites read as their `LIMIT` `VALUE` | `x` over `Dual<N>` gives `PROPOSED` and its partials; `old` is the seed when `AGE` is 0 or `STATIC` with `AGE` 1, else `LAST`; `LIMITED = f(x.value(), old)` over plain `f64`, with the seed kept as INT-10 AC 3 says. Ported rule by rule from `piperine-interp/src/walk.rs` |
+| `limit:<site k>` | the `let`s the site's `x`, `f` and `seed` reach; earlier sites read as their `LIMIT` `VALUE` | `x` over `Dual<N>` gives `PROPOSED` and its partials; `old` is the seed when `AGE` is 0 or `STATIC` with `AGE` 1, else `LAST`; `LIMITED = f(x.value(), old)` over plain `f64`, with the seed kept as INT-10 AC 3 says. Ported rule by rule from `piperine-interpreter/src/walk.rs` |
 | `stim:<site k>` | the `let`s `mag` and `phase` reach | plain `f64`; writes `RE`, `IM` |
 | `terms` | every contribution and the `let`s it reaches; every site reads its input's `VALUE` with tangent 1 | one generic `terms_block<R: Real>` returning the term sums; the caller instantiates it at the iterate, at pins read as 0, or both, as the plan's `affine` flags say (the table below) |
 | `check:<param>` | the `where` expression | plain `bool`, written as `HIGH`/`LOW` |
@@ -100,7 +100,7 @@ The affine rule, as `Interpreted::terms` has it and for the same reason (the ass
 
 ### Dual numbers in generated code
 
-`rt::Real` is a trait with `constant(f64)`, `value(self) -> f64`, the four operators as supertraits, and `exp`, `ln`, `sqrt`, `abs`. `f64` implements it. `rt::Dual<const N: usize> { v: f64, d: [f64; N] }` implements it with the formulas of `piperine-interp/src/dual.rs`, component by component: `mul` is `a.d·b.v + b.d·a.v`, `div` is `a.d·(1/b.v) + b.d·(−q/b.v)`, `abs` is `sign(v)·d`. The interpreter skips an empty tangent where the array form multiplies by an explicit zero; at finite points the two give values that compare equal (`x + 0·y == x`), which is the comparison RS-06 AC 1 states for partials. Output cells are computed by the same `f64` operations in the same order, so they are bit-equal. `rustc` does not contract `a·b + c` into a fused multiply-add and no fast-math flag is passed.
+`rt::Real` is a trait with `constant(f64)`, `value(self) -> f64`, the four operators as supertraits, and `exp`, `ln`, `sqrt`, `abs`. `f64` implements it. `rt::Dual<const N: usize> { v: f64, d: [f64; N] }` implements it with the formulas of `piperine-interpreter/src/dual.rs`, component by component: `mul` is `a.d·b.v + b.d·a.v`, `div` is `a.d·(1/b.v) + b.d·(−q/b.v)`, `abs` is `sign(v)·d`. The interpreter skips an empty tangent where the array form multiplies by an explicit zero; at finite points the two give values that compare equal (`x + 0·y == x`), which is the comparison RS-06 AC 1 states for partials. Output cells are computed by the same `f64` operations in the same order, so they are bit-equal. `rustc` does not contract `a·b + c` into a fused multiply-add and no fast-math flag is passed.
 
 ### Phase B: the IR additions
 
@@ -153,22 +153,22 @@ A reaction is one Rust `fn` over `React`. Carrier reads are `rt::Flagged<T>` val
 
 | Component | Location | How to Use |
 | --------- | -------- | ---------- |
-| The shape plan | `crates/piperine-interp/src/plan.rs` (`BodyPlan`, `FunctionPlan`, `Mode`, `Source`, `Target`, `Term`, `Pins`) | moved unchanged to `piperine-plan` and made `pub`; both backends read it |
-| The netlist loop | `crates/piperine-interp/src/netlist.rs` | moved to `piperine-plan` as `Netlist::circuit`, parameterised by who supplies the module of a body |
+| The shape plan | `crates/piperine-interpreter/src/plan.rs` (`BodyPlan`, `FunctionPlan`, `Mode`, `Source`, `Target`, `Term`, `Pins`) | moved unchanged to `piperine-plan` and made `pub`; both backends read it |
+| The netlist loop | `crates/piperine-interpreter/src/netlist.rs` | moved to `piperine-plan` as `Netlist::circuit`, parameterised by who supplies the module of a body |
 | `Device`, `module::<D>`, `library`, `Eval`, `React`, `ShapeBuf` | `crates/piperine-abi/src/{device,thunk,shape}.rs` | generated code is written against them; nothing in the ABI crate changes |
 | `validate`, `verify_partials`, `caller::Handle` | `crates/piperine-abi/src/{validate,verify,caller}.rs` | the loader validates through the solver's bind as today; the differential tests call both backends through `Handle` |
-| The interpreter's `Dual` and `Walk` rules | `crates/piperine-interp/src/{dual,walk}.rs` | the reference `rt::Dual` and the `limit` printer are ported from, and the oracle of RS-06 |
+| The interpreter's `Dual` and `Walk` rules | `crates/piperine-interpreter/src/{dual,walk}.rs` | the reference `rt::Dual` and the `limit` printer are ported from, and the oracle of RS-06 |
 | Hand-built M1 bodies | `crates/piperine-ir/tests/support/devices.rs` | the fixtures of every phase A test |
 | Hand-written reference devices | `crates/piperine-solver/tests/helpers/abi_devices.rs` | what the generated source is meant to read like |
 | The parity harness | `crates/piperine-parity/src/{bench,contract,ngspice}.rs` | `Bench` gains a backend; contracts and ngspice runner unchanged |
-| The interpreter's test of the affine residue | `crates/piperine-interp/tests/terms.rs` (C28, C29, C48) | the same assertions, run on compiled functions |
+| The interpreter's test of the affine residue | `crates/piperine-interpreter/tests/terms.rs` (C28, C29, C48) | the same assertions, run on compiled functions |
 | `libloading`, `sha2` | workspace `Cargo.toml`, `Cargo.lock` | the loader and the cache key; both already resolved |
 
 ### Integration Points
 
 | System | Integration Method |
 | ------ | ------------------ |
-| `piperine-interp` | depends on `piperine-plan`; re-exports `BodyPlan`; `Interpreter` implements `Modules`. Phase B adds one refusal in `Interpreter::new` |
+| `piperine-interpreter` | depends on `piperine-plan`; re-exports `BodyPlan`; `Interpreter` implements `Modules`. Phase B adds one refusal in `Interpreter::new` |
 | `piperine-ir` | phase B adds nodes, builder methods, `check()` rules and printer sections |
 | `piperine-parity` | depends on `piperine-transpile`; `Backend` selects how a twin's circuit is built |
 | `piperine-abi`, the three solver crates | unchanged |
@@ -310,13 +310,13 @@ pub struct StatementPlan { pub carrier: u32, pub min_after: Option<f64> }   // S
 
 | Concern | Location (file:line) | Impact | Mitigation |
 | ------- | -------------------- | ------ | ---------- |
-| The plan is private to the interpreter | `crates/piperine-interp/src/plan.rs:32-182` (`pub(crate)`) | a second plan in the transpiler would let read order, partial order or affine flags drift, and the linear-term rule with them | T1 moves it to `piperine-plan`; every test of `piperine-interp` stays as it is and green |
+| The plan is private to the interpreter | `crates/piperine-interpreter/src/plan.rs:32-182` (`pub(crate)`) | a second plan in the transpiler would let read order, partial order or affine flags drift, and the linear-term rule with them | T1 moves it to `piperine-plan`; every test of `piperine-interpreter` stays as it is and green |
 | The solver needs `&'static Module` | `crates/piperine-solver/src/core/builder.rs:99` | every loaded library stays mapped until the process ends | abi.md §12 says a library lives that long; one mapping per distinct design; stated in `Loaded`'s rustdoc |
 | The embedded copy of `piperine-abi` can miss a new file | `crates/piperine-abi/src/` | generated code fails to build after an ABI edit | a guard test compares `AbiSource::FILES` with the directory listing |
 | The host's `piperine-abi` and the library's copy are compiled separately | `crates/piperine-abi/src/raw.rs:285` (`Library`) | a layout disagreement would be undefined behavior | both come from one source tree; only `#[repr(C)]` data crosses; `Loaded` checks `size` and `minor` before reading a module; the ABI sources are part of the cache key |
 | Bit equality depends on the two backends using one `exp`/`ln` | `rt/real.rs` | a different libm in the library would break RS-06 AC 1 | both link the system libm through `std`; AC 1 is the detector; a failure there stops the task, it is not loosened |
 | The affine rule depends on the assembly's fold order | `crates/piperine-analog-solver/src/device/flow.rs:24` | a reorder brings the residue back | the compiled functions run the interpreter's residue tests (C28, C29, C48) |
-| `limit` has rules found only in code | `crates/piperine-interp/src/walk.rs` (`Held`, the seed kept) | a port by description would differ at the first iteration | the task ports the function and RS-06 AC 1 enumerates the six `AGE`/`STATIC` cases |
+| `limit` has rules found only in code | `crates/piperine-interpreter/src/walk.rs` (`Held`, the seed kept) | a port by description would differ at the first iteration | the task ports the function and RS-06 AC 1 enumerates the six `AGE`/`STATIC` cases |
 | Each test that compiles pays `rustc` | every `tests/*.rs` of the crate | slow suites | one cache directory per test binary under `CARGO_TARGET_TMPDIR`, so each design compiles once per run; tests of an empty cache use a `tempdir` |
 | Tests that change the environment race | edition 2024 makes `set_var` `unsafe` | flaky or unsound tests | no test sets a variable: `Settings::resolve` and `Backend::parse` are pure over a lookup |
 | The digital IR is designed before its elaborator | `crates/piperine-ir/src/model.rs` | M2 may need a node shaped differently | each node mirrors one source form of the table above; every fixture carries the `.msl` text it transcribes; M2 changes the IR under its own spec if it must |

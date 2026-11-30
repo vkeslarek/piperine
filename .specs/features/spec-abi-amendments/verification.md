@@ -31,7 +31,7 @@ behave differently: host `set`s, and changes made after the solve.
 | C9 | `spec_text.rs` `reference_rows_describe_the_kept_jump` | yes (round 2) - asserts `10⁻³ of the last step` and "after a host `set` only" in the restart row, and no G.6 gap row names a jump; removing the clause or planting a G.6 jump row turns it red (tried) |
 | C10 | `spec_text.rs` `residual_test_uses_the_present_mapping` | yes - the base text has no "node's row is tested" sentence, so a revert fails; the ngspice-parity sentence is unasserted |
 | C11 | `spec_text.rs` `jump_solve_is_a_transient_step` | yes (round 2) - also asserts F.5's "right values are those of the first step that reads the jump"; removing it turns it red (tried) |
-| C12 | `cargo test -p piperine-lang` (all targets, incl. `pom_resolve` `continuation_variable{s_are_builtin_functions,_redefined_is_e0457}`) | yes |
+| C12 | `cargo test -p piperine-language` (all targets, incl. `pom_resolve` `continuation_variable{s_are_builtin_functions,_redefined_is_e0457}`) | yes |
 
 ## Findings
 

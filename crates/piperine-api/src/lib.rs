@@ -46,7 +46,7 @@ pub use backend::Backend;
 pub use composite::{CellShape, CompositeCell, VariantShape};
 pub use failure::Failure;
 pub use held::ApiHeld;
-pub use piperine_lang::types::LogicPattern;
+pub use piperine_language::types::LogicPattern;
 pub use metadata::{Metadata, ParamInfo, PortInfo, StreamInfo};
 pub use plot::Plot;
 pub use probe::{Column, Probe};

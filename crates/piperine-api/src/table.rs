@@ -5,7 +5,7 @@
 use piperine_abi::raw::leaf;
 use piperine_ir::ValueType;
 use piperine_plan::CarrierLayout;
-use piperine_solver::prelude::{AcAnalysisResult, DcAnalysisResult, CoreNet, PoleZeroResult, SensitivityResult, TransferFunctionAnalysisResult, TransientAnalysisResult};
+use piperine_solver::prelude::{AcAnalysisResult, DcAnalysisResult, CircuitNet, PoleZeroResult, SensitivityResult, TransferFunctionAnalysisResult, TransientAnalysisResult};
 
 use crate::composite::CompositeCell;
 use crate::number_cell::{FloatCell, NumberCell, WideCell};
@@ -235,7 +235,7 @@ impl Table {
     /// per `wrt` entry in order. `outputs[i]` is the net the solver differentiated for
     /// `probes[i]`, the key its result holds the derivative under. A derivative the result lacks is
     /// a `Failure`, never a zero.
-    pub fn sensitivities(probes: &[Probe], outputs: &[CoreNet], wrt: &[ParamPath], result: &SensitivityResult) -> Result<Table, Failure> {
+    pub fn sensitivities(probes: &[Probe], outputs: &[CircuitNet], wrt: &[ParamPath], result: &SensitivityResult) -> Result<Table, Failure> {
         let mut columns = vec!["param".to_string()];
         columns.extend(probes.iter().map(|probe| format!("d({})", probe.label())));
         let rows = wrt
@@ -513,7 +513,7 @@ mod tests {
 
     #[test]
     fn a_leaf_a_row_does_not_hold_is_the_absent_cell_and_a_missing_cell_is_a_failure() {
-        // part VIII, the absent cell: the `value` leaf of a `None` is `Cell::Absent`, never an empty text, and the
+        // part VIII, the absent cell: the `value` leaf of a `None` is `TableCell::Absent`, never an empty text, and the
         // leaves are those of every row; a row with no cell for a column, or a plain cell in a composite column, is
         // a `Failure` the host does not fill in
         let table = Table { columns: vec!["time".into(), "o".into()], rows: vec![vec![TableCell::Real(0.0), SampleTable::option(None)], vec![TableCell::Real(1.0), SampleTable::option(Some(7))]] };
@@ -580,7 +580,7 @@ mod tests {
             Probe::Node { path: "Top.out".into(), id: NodeIdentifier::Anonymous(2) },
             Probe::Node { path: "Top.mid".into(), id: NodeIdentifier::Anonymous(3) },
         ];
-        let outputs = [CoreNet::node(1, "v(n2)"), CoreNet::node(2, "v(n3)")];
+        let outputs = [CircuitNet::node(1, "v(n2)"), CircuitNet::node(2, "v(n3)")];
         let wrt = [ParamPath { instance: "Top.r2".into(), param: "r".into() }, ParamPath { instance: "Top.r1".into(), param: "r".into() }];
         let mut d = std::collections::HashMap::new();
         for (net, param, value) in [("v(n2)", "Top.r2.r", 6.25e-4), ("v(n2)", "Top.r1.r", -1.875e-3), ("v(n3)", "Top.r2.r", 1.0), ("v(n3)", "Top.r1.r", 2.0)] {

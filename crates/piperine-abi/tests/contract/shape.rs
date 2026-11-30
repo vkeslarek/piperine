@@ -1,5 +1,5 @@
 //! The owned shape builder (feature `solver-abi-core`, SAC-07): a shape built
-//! with `ShapeBuf` reads back through its raw pointers, its lists stay valid
+//! with `ShapeBuffer` reads back through its raw pointers, its lists stay valid
 //! until the last `ShapeRef` is dropped, and a `ShapeRef` may cross threads.
 
 use std::sync::Arc;
@@ -130,7 +130,7 @@ impl ShapeReading {
         s.freeze()
     }
 
-    /// Reads a shape through the raw pointer `ShapeBuf::as_raw` returns.
+    /// Reads a shape through the raw pointer `ShapeBuffer::as_raw` returns.
     fn through_raw(shape: &ShapeRef) -> &RawShape<'_> {
         // SAFETY: SAC-07 AC 7, the property under test: the pointer stays valid
         // while `shape` (a `ShapeRef`) lives, which outlives the returned borrow.

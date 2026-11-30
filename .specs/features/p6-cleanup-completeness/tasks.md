@@ -214,7 +214,7 @@ disabled test code, on an `#[ignore]` without a reason (or any ignored
 `#[test]`), and on an integration target with no `//!` scope header.
 **Where:** `tests/suite_hygiene.rs` (new).
 **Depends on:** T5. **Requirement:** CLN-05, CLN-08.
-**Reuses:** `crates/piperine-lang/tests/extern_coverage_guard.rs` walk-and-
+**Reuses:** `crates/piperine-language/tests/extern_coverage_guard.rs` walk-and-
 assert shape.
 **Done when:**
 - [x] `no_disabled_test_code` fails on `#![cfg(any())]`/`#[cfg(FALSE)]`/a
@@ -308,17 +308,17 @@ lock makes global-state handling load-bearing.
 - [x] `--check piperine-codegen` exits 0.
 **Tests:** none *(relocation)* · **Gate:** quick (codegen)
 
-### T13: Migrate `piperine-lang`
-**What:** Same for `piperine-lang` (28 files, 6537 lines) — the crate with the
+### T13: Migrate `piperine-language`
+**What:** Same for `piperine-language` (28 files, 6537 lines) — the crate with the
 most unit-shaped assertions living in integration files.
-**Where:** `crates/piperine-lang/{src,tests}`.
+**Where:** `crates/piperine-language/{src,tests}`.
 **Depends on:** T12. **Requirement:** CLN-02..CLN-04, CLN-09.
 **Reuses:** the 11 existing inline modules; frozen corpora (`headers/`,
 `tests/fixtures*`) stay untouched per CLAUDE.md.
 **Done when:**
 - [x] Verdicts applied; no change to frozen fixtures.
-- [x] `cargo test -p piperine-lang` green; list diff recorded.
-- [x] `--check piperine-lang` exits 0.
+- [x] `cargo test -p piperine-language` green; list diff recorded.
+- [x] `--check piperine-language` exits 0.
 **Tests:** none *(relocation)* · **Gate:** quick (crate)
 
 ### T14: Migrate `piperine-lang-server`

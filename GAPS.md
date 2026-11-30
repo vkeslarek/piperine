@@ -81,7 +81,7 @@ S3, the check of a generic module's body, closed by `generics` phase C (T60 to T
 ## 4. Loud — refused, though the spec allows it
 
 Every entry is a diagnostic at type check or elaboration unless it says otherwise. The refusals
-are tables with no wildcard arm: `types/unsupported.rs`, `elab/unlowered.rs`,
+are tables with no wildcard arm: `types/unsupported.rs`, `elaboration/unlowered.rs`,
 `types/catalogue.rs` (`F64_METHODS`, `INTEGER_METHODS`, `CORE_ROWS`). The diagnostic column
 quotes the text after `P0001:` unless another code is shown.
 
@@ -232,7 +232,7 @@ step only (60 001 rows peak at about 11 MiB).
 ## 7. Host surface (Part VIII, §21)
 
 `piperine-solver` still has noise, transfer function, pole-zero, S-parameters, sensitivity,
-adjoint and PSS (`core/circuit.rs:111` to `:172`); the host exposes four analyses.
+adjoint and PSS (`circuit/circuit.rs:111` to `:172`); the host exposes four analyses.
 
 | # | Missing | Spec | Size |
 | - | ------- | ---- | ---- |

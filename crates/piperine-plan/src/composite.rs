@@ -1,7 +1,7 @@
 //! The ABI layout of an IR aggregate type (composite-values CV-17, CV-20; spec §2).
 //!
 //! A pin holding a composite is one blob: the value bytes of its parts one after another, the
-//! first lowest and unpadded (what `rt::pin::Carried` writes), alignment 1, and nothing else
+//! first lowest and unpadded (what `runtime::pin::Carried` writes), alignment 1, and nothing else
 //! (abi.md P3: a value is its bytes). The layout lists every scalar leaf of the value as a field
 //! at its byte offset, named by its dotted path from the value (`p.x`, `0`, `Data.n`, `tag`).
 //! An array has one field per element (`num[2]`). A struct, tuple or array of nothing has no

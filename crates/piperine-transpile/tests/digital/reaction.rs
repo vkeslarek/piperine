@@ -19,9 +19,9 @@ use piperine_transpile::{Compiled, Settings, Transpiler};
 
 use crate::pin_bytes::PinBytes;
 use piperine_ir_fixtures::digital;
-use piperine_ir_fixtures::alone;
+use piperine_ir_fixtures::single_body;
 
-use alone::Alone;
+use single_body::Alone;
 use digital::{Buck, DigitalExpressionBuilder, ValueAliases};
 
 const F: &str = "react.msl";

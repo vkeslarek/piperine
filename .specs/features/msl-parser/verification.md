@@ -5,7 +5,7 @@
 **Verifier**: independent sub-agent (author != verifier)
 
 Probed at HEAD f8dc49da (code 6eda5251) with a throwaway binary crate linked to
-`piperine-lang` by path (not committed), on the main thread's default 8 MiB stack, debug
+`piperine-language` by path (not committed), on the main thread's default 8 MiB stack, debug
 build. Inputs: every `rust` block of `docs/spec` under ~1450 random mutations (deleted `;`/`}`,
 duplicated lines, inserted/deleted characters, swapped tokens; seeds 1-3), with no panic,
 crash or out-of-order/out-of-range span. Also tried: deep nesting of every kind, round-trips of

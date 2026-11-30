@@ -22,7 +22,7 @@ Verifier PASSed) — branch from that feature's final HEAD.
 | Code Layer | Test Type | Coverage Expectation | Location | Run Command |
 |---|---|---|---|---|
 | root lib (session/results/waveform) | integration | migrated suites keep identical assertions; BRM-04/05 | root `tests/` | `cargo test -p piperine` |
-| piperine-lang cleanup | unit/integration | bench block = parse error; all existing elab/parse suites green (const-eval intact) | `piperine-lang/tests/` | `cargo test -p piperine-lang` |
+| piperine-language cleanup | unit/integration | bench block = parse error; all existing elab/parse suites green (const-eval intact) | `piperine-language/tests/` | `cargo test -p piperine-language` |
 | CLI `test` runner | integration | BRM-08/09 incl. timeout + exit codes | `piperine-cli/tests/` or root `tests/` | `cargo test -p piperine-cli` |
 | plugin manifest | unit | bench-task manifest → loud error | `piperine-plugin/tests/manifest.rs` | `cargo test -p piperine-plugin` |
 | python facade | e2e | docstring-walk test + stub parity + 22 examples | python tests + run_examples | full |
@@ -129,15 +129,15 @@ declaring bench tasks → loud "bench removed; use python testbenches" error.
 
 ### T6: ✅ DONE — Language bench removal
 **What**: Remove `bench` keyword/AST/elab/`Design::benches()`/`eval/`
-interpreter+Host+`tasks.rs` from piperine-lang, preserving const/param
+interpreter+Host+`tasks.rs` from piperine-language, preserving const/param
 folding (elab + codegen fn-inliner defaults). Port/delete lang tests that
 used bench blocks (`bench.rs`, `spec_simulation.rs` — port assertions that
 still make sense to session-API root tests).
-**Where**: `crates/piperine-lang/`
+**Where**: `crates/piperine-language/`
 **Depends on**: T2, T4, T5 · **Requirement**: BRM-01, BRM-02, BRM-03
 **Done when**:
 - [ ] Fixture with bench block → parse error test
-- [ ] Grep-clean: no bench surface in piperine-lang public API
+- [ ] Grep-clean: no bench surface in piperine-language public API
 - [ ] All parse/elab suites green (const folding proven intact)
 - [ ] Gate full
 **Tests**: unit+integration · **Gate**: full

@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use piperine_parity::mixed::BuiltDesign;
+use piperine_parity::mixed_design::BuiltDesign;
 use piperine_parity::project::ParityProject as ParityProject;
 
 use crate::suite::{IntegratedPackage, Suite};

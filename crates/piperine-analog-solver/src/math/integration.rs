@@ -3,7 +3,7 @@
 //!
 //! The companion coefficients `(c0, c1, c2)` a kernel stamps into the
 //! reactive form `i_C = c0·Q_n + c1·Q_{n-1} + c2·Q_{n-2}` come from
-//! [`TrBdf2::phase_coeffs`] / [`TrBdf2::stage_coeffs`], so the codegen
+//! [`TrBdf2::phase_coefficients`] / [`TrBdf2::stage_coefficients`], so the codegen
 //! kernel does not need to know the integration formula family. (Breakpoint
 //! landing belongs to the owner protocol, not to a separate trait.)
 
@@ -88,7 +88,7 @@ impl TrBdf2 {
         }
     }
 
-    /// [`phase_coeffs`](Self::phase_coeffs) with the restart convention
+    /// [`phase_coefficients`](Self::phase_coefficients) with the restart convention
     /// applied — the form device companions stamp.
     ///
     /// The trapezoidal companion `i_{n+γ} = (2/(γh))(Q_{n+γ} − Q_n) − i_n`
@@ -253,7 +253,7 @@ mod tests {
         assert_eq!(Integrator::trapezoid(&[0.0, 1.0, 2.0], &[1.0, 1.0]), 1.0);
     }
 
-    // ── bdf2_coeffs (the helper behind `TrBdf2::phase_coeffs` BDF2) ───────
+    // ── bdf2_coeffs (the helper behind `TrBdf2::phase_coefficients` BDF2) ───────
 
     #[test]
     fn bdf2_uniform_collapses_to_canonical_form() {

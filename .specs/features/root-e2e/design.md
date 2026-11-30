@@ -83,7 +83,7 @@ flowchart LR
 | `Settings { rustc: None, cache }` | `crates/piperine-transpile/src/settings.rs` | the cache of a root session; `piperine::Settings` if `host-ii` re-exports it, else a dev-dependency of the root |
 | Block and listing reading, `cli-file` assembly | `crates/piperine-cli/tests/book.rs` (`blocks`, `files_before`, `attributes`, `decode`) | the rules the root `Book` reader follows (read, not shared: test targets of two packages cannot share a module) |
 | Registry + exhaustiveness guard, planted text | `crates/piperine-parity/tests/parity_corpus.rs`, MD-31 | the shape of both Book guards and the e2e layout guard |
-| Root naming rule, target walker | `crates/piperine-lang/tests/suite_hygiene.rs`, `tests/support/sources.rs` | extended to the root manifest's `[[test]]` paths and two exemptions |
+| Root naming rule, target walker | `crates/piperine-language/tests/suite_hygiene.rs`, `tests/support/sources.rs` | extended to the root manifest's `[[test]]` paths and two exemptions |
 
 ### Integration Points
 
@@ -185,7 +185,7 @@ flowchart LR
 
 - **Purpose**: One root target per Book chapter (Q2): every block and claim row of the chapter whose verdict is `run`, `refused`, `holds`, `diverges`, `unraised` or `disputed` is a test here.
 - **Location**: `tests/book/<chapter>.rs`, target `book_<chapter>` (dashes as underscores: `book_from_rust`, `book_core_std`); `book_errors` also holds `a_refusal_that_runs_fails_naming_its_row`. A chapter with no such row (possibly `solver`, `structure`) has no target.
-- **Shape**: each target declares the support modules it uses inline (`#[path = "support"] mod support { pub mod book; .. }`, item-scoped `#[allow(dead_code)]` with its reason, as `piperine-lang/tests/book.rs` does); each test opens with a comment citing its row ids and, for a claim, the sentence.
+- **Shape**: each target declares the support modules it uses inline (`#[path = "support"] mod support { pub mod book; .. }`, item-scoped `#[allow(dead_code)]` with its reason, as `piperine-language/tests/book.rs` does); each test opens with a comment citing its row ids and, for a claim, the sentence.
 
 ---
 
@@ -255,13 +255,13 @@ Areas of Phase 9: diagnostics (T35), values and records (T36), analog (T37), dig
 | Concern | Location (file:line) | Impact | Mitigation |
 | ------- | -------------------- | ------ | ---------- |
 | `root_tests_hold_no_end_to_end_target` forbids any `.rs` under root `tests/` and counts `.cir` under `tests/ngspice/` | `crates/piperine-solver/tests/workspace_shape.rs:131` | the move and the first root target fail it | T3 moves its `.cir` count to `tests/e2e/`; T7 rewrites the `.rs` half to "only declared targets and `tests/book/support/`", the decision this feature records (listed among the tests that change) |
-| The root walker treats `tests/<dir>/*.rs` as helpers | `crates/piperine-lang/tests/support/sources.rs:61` | `tests/book/*.rs` targets would escape the `//!` header and naming checks | T11 reads the root manifest's `[[test]]` paths; a named predicate tested on planted manifest text |
+| The root walker treats `tests/<dir>/*.rs` as helpers | `crates/piperine-language/tests/support/sources.rs:61` | `tests/book/*.rs` targets would escape the `//!` header and naming checks | T11 reads the root manifest's `[[test]]` paths; a named predicate tested on planted manifest text |
 | About twenty root targets each link the host library | root `Cargo.toml` | link time and disk (22 GB free on `/`) | `debug = "line-tables-only"` stays; each task gates on its own target; the root `cargo test` runs at phase ends only |
 | Every later Book edit must touch the inventory | `tests/book/inventory.tsv` | friction for every feature that edits the Book | the guard prints the corrected rows; `MD` decision says so; that friction is the drift detection the user asked for |
 | The claim detector is a heuristic | `tests/book/claims_guard.rs` | it misses a claim or flags prose | every flag needs a row (`prose` is an explicit verdict the Verifier samples); the detector's predicate is tested on planted sentences (L-013); a missed claim can be added by hand (rows need not be flagged) |
-| The Book reader exists three times | `piperine-cli/tests/book.rs`, `piperine-lang/tests/book.rs`, root support | three copies of the block rules | targets of different packages share no module; the root copy is typed and documented; consolidation is `code-clarity`'s |
+| The Book reader exists three times | `piperine-cli/tests/book.rs`, `piperine-language/tests/book.rs`, root support | three copies of the block rules | targets of different packages share no module; the root copy is typed and documented; consolidation is `code-clarity`'s |
 | Many error codes the Book names are not raised (73 of 180 codes have no source mention, `GAPS.md` §10) | errors chapter, every "mistake" callout | many rows | kind (3): `unraised`, owned by `params-and-io` or the §10 feature; the test asserts today's exact outcome and fails when the code arrives |
-| Phase 9 fixes code in crates other lanes edit (`piperine-lang`, `piperine-api`, `piperine-cli`, solver crates) | the crate a fix names | merge conflicts, a fix that moves a golden | a fix in an in-flight lane's area is reported before it is made; a fix that would move a tolerance, golden or twin's bytes is reported, never made |
+| Phase 9 fixes code in crates other lanes edit (`piperine-language`, `piperine-api`, `piperine-cli`, solver crates) | the crate a fix names | merge conflicts, a fix that moves a golden | a fix in an in-flight lane's area is reported before it is made; a fix that would move a tolerance, golden or twin's bytes is reported, never made |
 | Kind (1) rows may exceed six area tasks | `divergences.md` | an oversized phase | T34's threshold writes the overflow as `book-conformance`, queued next |
 | `Settings` is not re-exported by `piperine-api` | `crates/piperine-api/src/lib.rs` | a root session needs `piperine_transpile::Settings` | a dev-dependency of the root (test-only edge); `piperine::Settings` instead if `host-ii`'s T39 re-exported it (T1 records which) |
 | The twins' first comment line names `tests/ngspice/<name>.cir` | `tests/ngspice/*.msl:1` | a stale path after the move | T3 moves the twins byte for byte; T6 rewrites that line only, with the goldens, the parity targets and the pinned elaborations as the gate; a pinned text that changes stops T6 |

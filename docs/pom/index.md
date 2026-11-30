@@ -2,7 +2,7 @@
 
 The POM is the one in-memory model of a set of MSL sources. One call turns source text into an
 immutable `Design`; every later stage (a type checker, an elaborator, a simulator front end, an
-editor) starts from it. It is a Rust library, `piperine_lang::pom`, and it reads the way
+editor) starts from it. It is a Rust library, `piperine_language::pom`, and it reads the way
 Java reflection does: you ask a module for its ports, a signal for the module it is declared
 in, an instance for the module it places.
 
@@ -71,7 +71,7 @@ The standard names the model uses (`Electrical`, `Bit`, `above`) come from `std:
 standard library crate every crate depends on. The tour builds the design over the embedded one and asks it questions:
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
 /// A comparator with hysteresis that drives a flip-flop.

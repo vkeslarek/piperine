@@ -4,28 +4,8 @@ analog-structure	C24	run elabstruct names no test the_water_model_waits_for_gene
 code-clarity	C10	run structure names no test every_crate_states_its_data_path_with_existing_types
 code-clarity	C11	run structure names no test the_architecture_document_names_every_step_and_owner
 code-clarity	C16	run documentation names no test no_feature_or_task_id_in_a_doc_comment
-code-clarity	C17	run naming names no test no_renamed_name_survives_in_a_comment
-code-clarity	C18	run refusals names no test p0001_does_not_name_a_milestone
-code-clarity	C19	run stddecl names no test an_analysis_kind_is_written_with_its_enum
-code-clarity	C19	run stddecl names no test every_kept_special_case_has_its_written_reason
-code-clarity	C19	run stddecl names no test option_range_and_iterator_are_std_declarations
-code-clarity	C19	run variadics names no test a_bang_form_is_a_parse_error
-code-clarity	C19	run variadics names no test a_user_function_declares_and_calls_a_named_variadic
-code-clarity	C19	run variadics names no test a_user_wrapper_forwards_its_fields
-code-clarity	C19	run variadics names no test an_optional_parameter_wins_over_a_field_of_its_name
-code-clarity	C20	run stddecl names no test every_builtin_is_declared_in_std
 code-clarity	C20	run stddecl names no test every_method_of_appendix_h_is_declared_in_std
-code-clarity	C20	run stddecl names no test include_str_is_a_std_function
-code-clarity	C20	run stddecl names no test no_std_item_is_found_by_its_spelling
-code-clarity	C21	run specstructure names no test the_revision_note_names_every_special_case_removed
 code-clarity	C28	run suite names no test the_suite_report_has_before_and_after
-code-clarity	C9	run refusals names no test every_refused_form_has_a_row
-code-clarity	C9	run refusals names no test p0001_is_worded_in_one_place
-code-clarity	C9	run refusals names no test the_unswept_count_only_shrinks
-code-clarity	Run refusals	no package piperine-language
-code-clarity	Run specstructure	no package piperine-language
-code-clarity	Run stddecl	no package piperine-language
-code-clarity	Run variadics	no package piperine-language
 composite-values	C108	run srcagg names no test an_unknown_composite_is_refused_by_name
 composite-values	C143	run book names no test the_memory_bank_is_refused_for_its_generic_module
 composite-values	C143	run book names no test the_signal_list_elaborates_and_only_the_net_nature_is_missing
@@ -188,8 +168,8 @@ unknown-semantics	C60	run verdict names no test verdict::tests::a_maybe_fatal_is
 unknown-semantics	C7	run sourceunknowns names no test level_with_a_known_index_is_known
 unknown-semantics	C8	run elabunknowns names no test width_is_the_level_count_of_each_repr_type
 unknown-semantics	C9	run sourceunknowns names no test level_out_of_range_is_a_panic_naming_k
-unknown-semantics	Run elabunknowns	no test target piperine-lang/elab_unknowns
+unknown-semantics	Run elabunknowns	no test target piperine-language/elab_unknowns
 unknown-semantics	Run sourceunknowns	no test target piperine-parity/source_unknowns
-unknown-semantics	Run typesunknowns	no test target piperine-lang/types_unknowns
+unknown-semantics	Run typesunknowns	no test target piperine-language/types_unknowns
 value-semantics	C28	run srcvs names no test the_library_items_that_took_borrows_give_the_same_results
 msl-parser	Build	no test target piperine/suite_hygiene

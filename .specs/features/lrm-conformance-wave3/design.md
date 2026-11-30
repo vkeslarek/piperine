@@ -16,7 +16,7 @@ existing pieces".
 
 | Piece | State today | Evidence |
 |---|---|---|
-| `NetType::Array(inner, width)` + `width()` | exists | `crates/piperine-lang/src/pom/net_type.rs:114` |
+| `NetType::Array(inner, width)` + `width()` | exists | `crates/piperine-language/src/pom/net_type.rs:114` |
 | Range → `NetType::Array` lowering | exists, **post-declarator form only** (`electrical bus[0:3]`) | `elab/lower/vams.rs::declarator_net_type` (~:1697) |
 | One symbol node per element (`bus[0]`..`bus[N-1]`) | exists | `resolve/pom/structure.rs:117-127` |
 | `NetRef { net, index }` binding + array lifting across the hierarchy | exists | `elab/lower/flatten.rs:459,570,582` |
@@ -92,7 +92,7 @@ A5 unblocks A6, and A12/B4 are the closure gates that cannot run first.
 | `unroll_loop` (elaboration-constant `for`/`while`/`repeat`) | `flatten/analog.rs:703` | The genvar-indexed vector access rides the existing unroller; the index folds to a constant per iteration |
 | `DelayTable` / `TimingCheckTable` | `crates/piperine-solver/src/digital/delays.rs` | The `specify` lowering target — tables exist, are unit-tested, and are already checkpoint-aware |
 | `ValidationFinding` / findings channel (dv-core) | `piperine-solver` `core/validation.rs`, `piperine-api/src/margins.rs` | Timing-check **violations** report through the existing channel; no new result type |
-| `ElabContext::register_schema` + `seed_device_port_schemas` | `piperine-lang/src/lib.rs:304` | The four LRM standard attributes register the same way `device`/`port`/`rfport` do |
+| `ElabContext::register_schema` + `seed_device_port_schemas` | `piperine-language/src/lib.rs:304` | The four LRM standard attributes register the same way `device`/`port`/`rfport` do |
 | Non-finite stamp detection | `piperine-solver` (§16 `§15` row) | NaN/inf contribution reuses it; only the error text and the named branch change |
 | `AnalogOpRegistry` | `resolve/pom/analog_ops.rs` | The §4.5.15 checker asks it "is this name an analog operator?" instead of hardcoding a list |
 | `lrm_sections()` heading parser + `declared_coverage()` scraper | `tests/lrm_section_coverage.rs` | The axis-B gate reuses both shapes verbatim over `docs/spec/*.md` |
@@ -115,7 +115,7 @@ A5 unblocks A6, and A12/B4 are the closure gates that cannot run first.
 
 - **Purpose**: accept `discipline [msb:lsb] name, …;`, `input [msb:lsb] p;`,
   `reg [msb:lsb] q;` — Annex A.2.1.2/A.2.2.1's `range` slot.
-- **Location**: `crates/piperine-lang/src/grammar/item.rs`
+- **Location**: `crates/piperine-language/src/grammar/item.rs`
 - **Interface**: one private helper on `Grammar`:
   `fn parse_optional_leading_range(&mut self) -> Result<Option<Range>, ParseError>`,
   called by `parse_net_decl`, `parse_port_decl` and `parse_var_decl` after the
@@ -256,7 +256,7 @@ A5 unblocks A6, and A12/B4 are the closure gates that cannot run first.
 ### C9 — Illegal-construct checks
 
 - **Purpose**: §4.5.15 and §5.8.4 restrictions; §7.3.2.1 NaN/inf.
-- **Location**: `crates/piperine-lang/src/elab/typecheck.rs` (the existing
+- **Location**: `crates/piperine-language/src/elab/typecheck.rs` (the existing
   Annex C subset checker) for the static half; the solver's non-finite stamp
   path for the runtime half.
 - **Interface**: `fn check_analog_operator_placement(body, registry) ->
@@ -273,7 +273,7 @@ A5 unblocks A6, and A12/B4 are the closure gates that cannot run first.
 
 - **Purpose**: §2.9.2 `desc`/`units`/`op`/`multiplicity`; §3.6.3.1 net
   descriptions; §6.4.3 paramset output variables.
-- **Location**: `piperine-lang/src/lib.rs` (schema seeding),
+- **Location**: `piperine-language/src/lib.rs` (schema seeding),
   `elab/lower/vams.rs` (attach), `piperine-solver` descriptors
   (`ParamDescriptor`/`ObservableDescriptor` gain `desc`/`units`/`op`/
   `multiplicity` where they do not already carry them), `grammar/item.rs`

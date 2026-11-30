@@ -7,11 +7,11 @@
 //! §8.4.3 ("Mixed-signal transient analysis"), §8.4.3.2 and §8.4.5: analog and
 //! digital processes communicating through events, an analog solution driving
 //! a comparator's event and a discrete value reconfiguring an analog function —
-//! `clock_src_reads_its_waveform` and `a_comparator_and_toggle_divide_the_clock`
+//! `clock_source_reads_its_waveform` and `a_comparator_and_toggle_divide_the_clock`
 //! here, with `operating_point.rs`, `protocol_real.rs` and `protocol_crossings.rs`.
 
 use piperine_device_fixtures::circuits::CircuitBuilding;
-use piperine_device_fixtures::mixed;
+use piperine_device_fixtures::mixed_design;
 use piperine_abi::layout::{HIGH, LOW};
 use piperine_solver::abi::{ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, TransientAnalysisOptions};
@@ -22,7 +22,7 @@ fn clock_source_reads_its_waveform() {
     let mut b = CircuitBuilder::new("clock");
     let gnd = b.ground();
     let clk = b.node("clk");
-    b.device(mixed::ClockSource::module(), "ck", &[("period", ParamValue::Real(period))], &[BindPort::Node(clk.clone()), BindPort::Node(gnd.clone())]);
+    b.device(mixed_design::ClockSource::module(), "ck", &[("period", ParamValue::Real(period))], &[BindPort::Node(clk.clone()), BindPort::Node(gnd.clone())]);
     CircuitBuilding::add_resistor(&mut b, "rl", 1.0e3, &clk, &gnd);
     let mut circuit = b.build().expect("build");
     let result = circuit
@@ -54,10 +54,10 @@ fn a_comparator_and_toggle_divide_the_clock() {
     let gnd = b.ground();
     let clk = b.node("clk");
     let r = b.node("r");
-    b.device(mixed::ClockSource::module(), "ck", &[("period", ParamValue::Real(period))], &[BindPort::Node(clk.clone()), BindPort::Node(gnd.clone())]);
+    b.device(mixed_design::ClockSource::module(), "ck", &[("period", ParamValue::Real(period))], &[BindPort::Node(clk.clone()), BindPort::Node(gnd.clone())]);
     CircuitBuilding::add_voltage_source(&mut b, "vr", 0.5, &r, &gnd);
-    b.device(mixed::Comparator::module(), "cmp", &[], &[BindPort::Node(clk), BindPort::Node(r), BindPort::Net("c".into())]);
-    b.device(mixed::ToggleFlipFlop::module(), "ff", &[], &[BindPort::Net("c".into()), BindPort::Net("q".into())]);
+    b.device(mixed_design::Comparator::module(), "cmp", &[], &[BindPort::Node(clk), BindPort::Node(r), BindPort::Net("c".into())]);
+    b.device(mixed_design::ToggleFlipFlop::module(), "ff", &[], &[BindPort::Net("c".into()), BindPort::Net("q".into())]);
     let mut circuit = b.build().expect("build");
     circuit
         .transient(TransientAnalysisOptions::new(2.9e-3, 1.0e-5), AnalysisContext::default())
@@ -66,7 +66,7 @@ fn a_comparator_and_toggle_divide_the_clock() {
         .expect("solve");
     // Rising clock edges at 0.25, 1.25, 2.25 ms: the comparator sees each at the
     // step after it, and q toggles three times.
-    assert_eq!(mixed::ReactionCounts::of("toggle"), 3);
+    assert_eq!(mixed_design::ReactionCounts::of("toggle"), 3);
     let bound = circuit.bound();
     assert_eq!(bound.digital.read(bound.names.nets["net:q"]), HIGH);
     assert_eq!(bound.digital.read(bound.names.nets["net:c"]), LOW, "the clock is low at 2.9 ms");

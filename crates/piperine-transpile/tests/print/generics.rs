@@ -5,11 +5,11 @@
 
 use piperine_ir_fixtures::digital;
 use piperine_ir_fixtures::devices;
-use piperine_ir_fixtures::alone;
+use piperine_ir_fixtures::single_body;
 use crate::probe;
-use piperine_parity::mixed;
+use piperine_parity::mixed_design;
 
-use alone::Alone;
+use single_body::Alone;
 use devices::{Devices, ExpressionBuilder};
 use digital::{DigitalExpressionBuilder, ValueAliases};
 use piperine_ir::{Addend, Branch, BranchKind, BodyId, BodyNode, BodySpec, InstanceSpec, NodeRef, NodeRole, Operator, QuantityRole, Statement, Terminal};
@@ -72,10 +72,10 @@ fn instance_names_compile_and_nested_arguments_spell_apart() {
     }
     let main = "\
 fn main() {
-    let inner = PairGu8E(rt::UInt::<8>::new(3));
-    let outer = PairGPairGu8ECu8E(inner, rt::UInt::<8>::new(4));
-    let flat = PairGPairGu8Cu8EE(rt::UInt::<8>::new(5), rt::UInt::<8>::new(6));
-    println!(\"{} {} {}\", swap_gu8_e(rt::UInt::<8>::new(9)).get(), swap_gpair_gu8_e_e(inner).0.get(), outer.1.get() + flat.1.get());
+    let inner = PairGu8E(runtime::UnsignedInteger::<8>::new(3));
+    let outer = PairGPairGu8ECu8E(inner, runtime::UnsignedInteger::<8>::new(4));
+    let flat = PairGPairGu8Cu8EE(runtime::UnsignedInteger::<8>::new(5), runtime::UnsignedInteger::<8>::new(6));
+    println!(\"{} {} {}\", swap_gu8_e(runtime::UnsignedInteger::<8>::new(9)).get(), swap_gpair_gu8_e_e(inner).0.get(), outer.1.get() + flat.1.get());
 }
 ";
     let out = Probe::run(&texts, main);
@@ -150,7 +150,7 @@ fn a_hand_written_repr_round_trips_and_none_is_returned_to_the_caller() {
     texts.extend(ir.functions().map(|f| ExpressionPrinter::function(&ir, f.id()).unwrap_or_else(|e| panic!("{e}"))));
     let main = "\
 fn main() {
-    use rt::pin::{Carried, LevelWords};
+    use runtime::pin::{Carried, LevelWords};
     for (name, value) in [(\"S0\", OneHot::S0), (\"S1\", OneHot::S1), (\"S2\", OneHot::S2), (\"S3\", OneHot::S3)] {
         let pin = value.pin();
         let back = OneHot::from_pin(&pin);
@@ -252,10 +252,10 @@ impl RunTemperature {
 
     /// The last value of nets `given` and `kelvin` after a run in the session `context`.
     fn run(context: piperine_solver::prelude::AnalysisContext) -> [f64; 2] {
-        let mut w = piperine_ir_fixtures::mixed::TopDesign::new();
+        let mut w = piperine_ir_fixtures::mixed_design::TopDesign::new();
         let body = Self::body(&mut w.builder);
         w.place("reads", body, vec![], &[("given", ValueType::F64), ("kelvin", ValueType::F64)]);
-        let (seen, _) = mixed::BuiltDesign::new(w.finish()).run_in(context, 2e-9, 1e-9);
+        let (seen, _) = mixed_design::BuiltDesign::new(w.finish()).run_in(context, 2e-9, 1e-9);
         let last = |name: &str| {
             let bytes = seen.series(name).last().unwrap_or_else(|| panic!("net {name} has a value")).1.clone();
             f64::from_le_bytes(bytes[..8].try_into().expect("eight bytes"))

@@ -46,7 +46,7 @@ Rows marked `y` are settled by a recorded decision, by `docs/spec/` or by code. 
 | One body per distinct variant; functions kept | as stated; one variant per module in M1 | S7, user: "Concordo e pode disparar" | y |
 | Bodies per module and a flat instance table | as stated | S6, same answer | y |
 | Type checking runs first | `Types::check` is called by the entry point; its diagnostics are returned as they are | S5 | y |
-| Crate (ELAB-Q7) | `piperine_lang::elab`; `piperine-lang` gains a dependency on the IR crate | elaboration is a language phase (§0.3); `CLAUDE.md` names this crate "parser + elaborator"; the IR crate is a leaf, so the edge adds no front-end weight to a backend | y |
+| Crate (ELAB-Q7) | `piperine_language::elab`; `piperine-language` gains a dependency on the IR crate | elaboration is a language phase (§0.3); `CLAUDE.md` names this crate "parser + elaborator"; the IR crate is a leaf, so the edge adds no front-end weight to a backend | y |
 | The elaborator owns every node | every continuous port and signal of every instance is one entry of the IR's node table; a child's port is its parent's node | the solver binds a device's `PORT` pins to named nodes (`CircuitBuilder::device`); a path per node is §21 rule 1 | y |
 | The top of a path | the top module's name: `Divider.mid`, `Divider.r1` | §21 rule 1: "from the top module down"; its example `top.adc.dac.r[3].r` starts with the top | y |
 | The top module of M1 | has no port; its params take their defaults | a port of a top has nothing to connect to; caller-given values are M2 | y |

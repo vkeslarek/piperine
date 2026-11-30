@@ -8,7 +8,7 @@ use std::process::{Command, Stdio};
 
 use crate::error::TranspileError;
 
-/// Checks whether the host has the system tools needed to link a device library.
+/// The check that the host can link a `cdylib` before a compiler is used or downloaded.
 pub struct Linker;
 
 impl Linker {
@@ -27,7 +27,7 @@ impl Linker {
         }
     }
 
-    /// Runs a quiet availability check and accepts only a successful exit.
+    /// Whether `program arguments` runs and exits with success, its output discarded.
     fn succeeds(program: &str, arguments: &[&str]) -> bool {
         Command::new(program)
             .args(arguments)

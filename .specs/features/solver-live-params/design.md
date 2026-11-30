@@ -42,7 +42,7 @@ graph TD
 | `AnalogInstance::set_param` | `codegen/device/analog.rs:683` | Params already runtime buffer — no JIT change for values |
 | Unified breakpoint table | `solver/transient.rs:288-311` (TRB-11) | Scheduled sets feed the same table; reuse skip-LTE/reset-prev_h edge rules |
 | Device bypass cache | solver bypass (CP-11) | Invalidate on set — same hooks as gmin/src_scale invalidation |
-| POM addressing | `piperine-lang/src/pom/design.rs:298 set_param` | Parity oracle for path grammar tests |
+| POM addressing | `piperine-language/src/pom/design.rs:298 set_param` | Parity oracle for path grammar tests |
 | Compile-count proof | `piperine-bench/tests/compile_once_sweep.rs` pattern + `AnalogKernel::compile_count` | LIVE-02/LIVE-10 tests |
 | Python analysis plumbing | `piperine-python/src/module.rs` (`solver_config`, `net_map`, results) | LiveSession reuses config/result mapping; does NOT fork per analysis |
 | ParamDescriptor bounds | `core/introspect.rs` | Out-of-bounds set → loud (edge case) |

@@ -12,12 +12,12 @@
 use piperine_parity::project::ParityProject;
 use piperine_solver::protocol::{SideAnalysisKind, ObservationKind};
 
-use piperine_parity::mixed;
-use piperine_ir_fixtures::mixed::TopDesign;
+use piperine_parity::mixed_design;
+use piperine_ir_fixtures::mixed_design::TopDesign;
 
-use mixed::Seen;
+use mixed_design::Seen;
 use piperine_parity::buck_fixture::{BuckProject, ByteInteger, NetChanges};
-use piperine_parity::mixed::BuiltDesign;
+use piperine_parity::mixed_design::BuiltDesign;
 
 /// The samples: one per rising edge of the oscillator.
 const SAMPLES: i64 = 2400;
@@ -31,7 +31,7 @@ impl BuckSupervisorModels {
     }
 
     /// The bench compiled and run over 2400 rising edges at 5 ns.
-    fn run() -> (mixed::BuiltDesign, Seen) {
+    fn run() -> (mixed_design::BuiltDesign, Seen) {
         let built = BuiltDesign::of(&BuckSupervisorModels::project(), "SupervisorBench");
         let seen = built.run(TopDesign::rising_edge(SAMPLES) as f64 * 1e-15 + 1e-9, 1e-8);
         (built, seen)

@@ -14,9 +14,9 @@ use piperine_transpile::{TranspileError, Transpiler};
 
 use piperine_ir_fixtures::devices;
 use piperine_ir_fixtures::digital;
-use piperine_ir_fixtures::alone;
+use piperine_ir_fixtures::single_body;
 
-use alone::Alone;
+use single_body::Alone;
 use devices::Devices;
 use digital::{Buck, DigitalExpressionBuilder};
 

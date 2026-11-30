@@ -20,12 +20,12 @@ use piperine_abi::device::Access;
 use piperine_abi::raw::{ShapeCell, cell, leaf, part, pin_flag, role};
 use piperine_analog_solver::device::AssemblyAmbient;
 use piperine_digital_solver::net::DigitalNetId;
-use crate::core::bind::{BindBound, BindSite};
+use crate::circuit::bind::{BindBound, BindSite};
 
 use crate::analyses::context::AnalysisContext;
 use piperine_analog_solver::netlist::AnalogReference;
-use crate::core::circuit::CircuitInstance;
-use crate::core::result::Result;
+use crate::circuit::instance::CircuitInstance;
+use crate::circuit::result::Result;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::math::linear::Stamp;
 
@@ -47,7 +47,7 @@ pub enum SensitivityEngine {
 }
 
 /// The collected `∂F/∂param` for one request: residual-shaped stamps plus the
-/// engine that produced them. `Stamp::Rhs(ref, ∂F_ref/∂param)` per MNA row.
+/// engine that produced them. `Stamp::RightHandSide(ref, ∂F_ref/∂param)` per MNA row.
 #[derive(Debug, Clone)]
 pub struct ParamDerivative {
     pub label: String,
@@ -91,7 +91,7 @@ impl<'a> ParamStampCollector<'a> {
     }
 
     /// Build `node index → AnalogReference` from the netlist's references, so the
-    /// fallback can emit `Stamp::Rhs` for a computed row index.
+    /// fallback can emit `Stamp::RightHandSide` for a computed row index.
     fn index_refs(refs: Vec<&AnalogReference>) -> HashMap<usize, AnalogReference> {
         let mut map = HashMap::new();
         for r in refs {
@@ -103,7 +103,7 @@ impl<'a> ParamStampCollector<'a> {
     }
 
     /// `∂F/∂param = ((A_pert − A_nom)·V_op − (b_pert − b_nom)) / dp` per MNA row,
-    /// as `Stamp::Rhs` entries. The residual is `A·V − b`; differencing the two
+    /// as `Stamp::RightHandSide` entries. The residual is `A·V − b`; differencing the two
     /// stamp sets at the fixed operating point isolates the parameter's effect
     /// without touching the solution.
     fn diff_residual(
@@ -307,7 +307,7 @@ impl<'a> ParamStampCollector<'a> {
     }
 
     /// Collect `∂F/∂param` for `req` at the converged operating point `op`
-    /// (node voltages indexed by [`AnalogReference::idx`]). No re-solve: the
+    /// (node voltages indexed by [`AnalogReference::index`]). No re-solve: the
     /// analytic path reads the cached kernel; the fallback re-stamps at the
     /// same voltages. Fails loud (reusing `.sens`'s rule) for an unknown
     /// element/parameter, a rebuild-class parameter, or a non-Real parameter.

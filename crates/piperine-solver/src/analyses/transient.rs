@@ -6,7 +6,7 @@
 //! There is no per-analysis `TransientContext`: MD-03 is superseded
 //! (p6-cleanup-architecture D2). The step tunables stay on
 //! [`TransientAnalysisOptions`], and the shared
-//! [`Context`](crate::analyses::Context) carries what every analysis shares.
+//! [`AnalysisContext`](crate::analyses::AnalysisContext) carries what every analysis shares.
 //!
 //! One file per responsibility: `options` (what a run asks for), `system` (the stage's nonlinear
 //! system and the UIC clamps), `scheduled_sets` (the host's timed writes), `step_control` (the
@@ -27,9 +27,9 @@ pub use system::{TransientSystem, UicClamp};
 use piperine_analog_solver::device::JumpPosition;
 use piperine_analog_solver::netlist::AnalogReference;
 use crate::analyses::AnalysisContext;
-use crate::core::circuit::CircuitInstance;
+use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::math::integration::TrBdf2Phase;
-use piperine_analog_solver::math::iv::InitialValue;
+use piperine_analog_solver::math::initial_value::InitialValue;
 use piperine_analog_solver::math::linear::AsIndex;
 use piperine_analog_solver::math::newton_raphson::NewtonRaphsonSolver;
 use piperine_analog_solver::device::AssemblyAmbient;
@@ -39,7 +39,7 @@ use std::collections::HashMap;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 
 use crate::analyses::adapters::{DigitalSide, Settled, TransientSide};
-use crate::core::result::{ReentryState, Result};
+use crate::circuit::result::{ReentryState, Result};
 use crate::protocol::{Ended, Protocol, ProtocolOptions, StepStatistics};
 
 use scheduled_sets::{HostCommits, ScheduledWrite};
@@ -48,7 +48,7 @@ use step_control::TimeLoop;
 #[cfg(test)]
 mod step_tests {
     use super::*;
-    use crate::core::net::CoreNet;
+    use crate::circuit::net::CircuitNet;
     use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, NodeIdentifier};
     use std::sync::Arc;
 
@@ -58,15 +58,15 @@ mod step_tests {
         let mut values = HashMap::new();
         values.insert(var.clone(), 1.25);
         let names: Arc<[String]> = vec!["d0".to_string(), "top.clk".to_string()].into();
-        let digital = crate::core::result::DigitalNets::new(names, vec![vec![1, 1], vec![0, 1]]);
+        let digital = crate::circuit::result::DigitalNets::new(names, vec![vec![1, 1], vec![0, 1]]);
         let step = TransientStep::new(0.0, values).with_digital(digital);
 
-        let analog_net: CoreNet = (&AnalogReference::new(var.clone(), 0)).into();
+        let analog_net: CircuitNet = (&AnalogReference::new(var.clone(), 0)).into();
         assert_eq!(step.get_net(&analog_net), Some(1.25));
 
-        let digital_net = CoreNet::digital(1, "top.clk");
+        let digital_net = CircuitNet::digital(1, "top.clk");
         assert_eq!(step.digital_net(&digital_net), Some(&[0u8, 1][..]));
-        assert_eq!(step.digital_net(&CoreNet::digital(0, "d0")), Some(&[1u8, 1][..]));
+        assert_eq!(step.digital_net(&CircuitNet::digital(0, "d0")), Some(&[1u8, 1][..]));
         assert_eq!(step.digital_named("top.clk"), Some(&[0u8, 1][..]));
         // A digital net carries no analog value.
         assert_eq!(step.get_net(&digital_net), None);
@@ -75,7 +75,7 @@ mod step_tests {
         assert_eq!(step.digital_net(&analog_net), None);
 
         // Digital net past the recorded snapshot returns None.
-        assert_eq!(step.digital_net(&CoreNet::digital(99, "x")), None);
+        assert_eq!(step.digital_net(&CircuitNet::digital(99, "x")), None);
         assert_eq!(step.digital_named("x"), None);
     }
 }
@@ -92,7 +92,7 @@ pub struct TransientSolver<'a> {
     /// first step may show a transient); full enforced-hold is deferred.
     initial_conditions: Vec<InitialValue<AnalogReference, f64>>,
     /// Convergence plan owning the timestep strategy (ABI-42). The transient
-    /// driver delegates `propose_dt`/`reject_dt` to `plan.stepper()` — the
+    /// driver delegates `propose_time_step`/`reject_time_step` to `plan.stepper()` — the
     /// plan is the single strategy owner across analyses (Newton +
     /// Homotopy + Stepper).
     plan: piperine_analog_solver::convergence::ConvergencePlan,
@@ -117,19 +117,19 @@ impl<'a> TransientSolver<'a> {
         circuit: &'a mut CircuitInstance,
         options: TransientAnalysisOptions,
         context: AnalysisContext,
-    ) -> crate::core::result::Result<Self> {
+    ) -> crate::circuit::result::Result<Self> {
         Self::with_plan(circuit, options, context, piperine_analog_solver::convergence::ConvergencePlan::default())
     }
 
     /// Build a transient solver with an explicit convergence plan (ABI-42):
     /// the plan's stepper owns the timestep strategy; the driver delegates
-    /// `propose_dt`/`reject_dt` to it.
+    /// `propose_time_step`/`reject_time_step` to it.
     pub fn with_plan(
         circuit: &'a mut CircuitInstance,
         options: TransientAnalysisOptions,
         context: AnalysisContext,
         plan: piperine_analog_solver::convergence::ConvergencePlan,
-    ) -> crate::core::result::Result<Self> {
+    ) -> crate::circuit::result::Result<Self> {
         AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;
         if options.keep == Keep::Last && (options.record_device_state || !options.probe_selection.requests.is_empty()) {
@@ -195,8 +195,8 @@ impl<'a> TransientSolver<'a> {
     /// silently record nothing.
     fn validate_probe_selection(
         circuit: &CircuitInstance,
-        selection: &crate::core::introspect::ProbeSelection,
-    ) -> crate::core::result::Result<()> {
+        selection: &crate::circuit::introspect::ProbeSelection,
+    ) -> crate::circuit::result::Result<()> {
         let bound = &circuit.abi;
         for (label, observable) in &selection.requests {
             let Some((terms, vars)) = bound.analog.observable_names(label) else {
@@ -241,7 +241,7 @@ impl<'a> TransientSolver<'a> {
     /// Pushes one row of initial values onto the Newton history and, for a
     /// circuit of devices, the same row onto every `DDT` term's history, so
     /// the two stay aligned (the equilibrium rows count as `STATIC`).
-    fn push_initial(&mut self, ivs: Vec<InitialValue<AnalogReference, f64>>) -> crate::core::result::Result<()> {
+    fn push_initial(&mut self, ivs: Vec<InitialValue<AnalogReference, f64>>) -> crate::circuit::result::Result<()> {
         self.solver.push_initial_conditions(ivs);
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
         let amb = AssemblyAmbient { time: self.options.start_time, is_static: true, ..self.system.ambient() };
@@ -361,8 +361,8 @@ impl<'a> TransientSolver<'a> {
     /// values and the `VAR` watches' accepted values, all of them when the
     /// selection is empty (`record_device_state`), else the requested ones.
     fn collect_instance_banks(
-        bound: &crate::core::bind::BindBound,
-        selection: &crate::core::introspect::ProbeSelection,
+        bound: &crate::circuit::bind::BindBound,
+        selection: &crate::circuit::introspect::ProbeSelection,
     ) -> HashMap<String, (Vec<f64>, Vec<f64>)> {
         let mut device_state = HashMap::new();
         let selective = !selection.requests.is_empty();
@@ -567,7 +567,7 @@ impl TransientSolver<'_> {
             .collect();
         let state = ReentryState {
             digital: bound.digital.checkpoint(),
-            nets: std::sync::Arc::new(crate::core::result::DigitalNets::new(run.net_names.clone(), nets)),
+            nets: std::sync::Arc::new(crate::circuit::result::DigitalNets::new(run.net_names.clone(), nets)),
             assembly: bound.analog.snapshot(),
             cap: run.cap,
             analog: self.analog_resume(&run),

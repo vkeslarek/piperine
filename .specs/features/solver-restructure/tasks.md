@@ -12,7 +12,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/solver-restructure/design.md`
 **Status**: Done
-**Build**: `cargo build -p piperine-lang --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-solver 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
+**Build**: `cargo build -p piperine-language --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-solver 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
 **Run solver**: `cargo test -p piperine-solver`
 **Run analog**: `cargo test -p piperine-analog-solver`
 **Run digital**: `cargo test -p piperine-digital-solver`
@@ -29,7 +29,7 @@ Rules every task follows:
 - **A ported test keeps its name, its asserted quantities and its tolerances.** If a hand-written element cannot meet a tolerance, the element is wrong: fix the element, never the tolerance.
 - A new test target opens with a `//!` scope header, has no `#[ignore]` and no file-scope `#![allow]`. Test functions have exactly the names the checks cite.
 - No macro for tables or helpers: data and plain functions.
-- Zero warnings on every crate a task touches that is expected green: `piperine-lang`, `piperine-solver`, and from Phase 4 `piperine-analog-solver`, `piperine-digital-solver`.
+- Zero warnings on every crate a task touches that is expected green: `piperine-language`, `piperine-solver`, and from Phase 4 `piperine-analog-solver`, `piperine-digital-solver`.
 - Commit message: `refactor(solver): ...`, `chore(workspace): ...`, `test(solver): ...` or `docs: ...`, with the trailer `Co-Authored-By:` the session gives.
 - If `lessons.py` is run, `git status` afterwards and restore `.specs/lessons.json` and `.specs/LESSONS.md` if they changed.
 
@@ -46,7 +46,7 @@ Rules every task follows:
 | Digital sub-solver crate | unit | every unit test of the modules it receives passes there, same assertions | `crates/piperine-digital-solver/src/**` (`#[cfg(test)]`) | `cargo test -p piperine-digital-solver` |
 | Test element library | integration | each element checked against an analytic value; each `param_stamps` against a central difference | `crates/piperine-solver/tests/helper_devices.rs` | `cargo test -p piperine-solver --test helper_devices` |
 | Structural guards (manifests, removed names, crate boundary, instruction files) | integration | one test per spec criterion of SR-02, SR-03, SR-04, SR-06 | `crates/piperine-solver/tests/{workspace_shape,removed_surface,crate_boundaries}.rs` | `cargo test -p piperine-solver --test <target>` |
-| The hygiene guard | integration | its 11 tests pass from `piperine-lang`, plus one test that the walk reaches the solver crates | `crates/piperine-lang/tests/suite_hygiene.rs` | `cargo test -p piperine-lang --test suite_hygiene` |
+| The hygiene guard | integration | its 11 tests pass from `piperine-language`, plus one test that the walk reaches the solver crates | `crates/piperine-language/tests/suite_hygiene.rs` | `cargo test -p piperine-language --test suite_hygiene` |
 | Workspace manifests, CI workflows, deleted files, `CLAUDE.md`, `AGENTS.md`, `.specs/STATE.md` | integration | covered by the guard test the same task adds to `workspace_shape.rs` | `crates/piperine-solver/tests/workspace_shape.rs` | `cargo test -p piperine-solver --test workspace_shape` |
 
 ## Gate Check Commands
@@ -57,7 +57,7 @@ Rules every task follows:
 | ---------- | ----------- | ------- |
 | Quick | Phase 1 tasks before the last port (the unported targets do not build yet) | `cargo test -p piperine-solver --lib` plus `cargo test -p piperine-solver --test <each target the task names>` |
 | Full | every task from T7 on | `cargo test -p piperine-solver`; from T19 also `cargo test -p piperine-analog-solver`; from T22 also `cargo test -p piperine-digital-solver` |
-| Build | last task of each phase | Full, plus `cargo build --all-targets` with zero warnings on `piperine-lang` and every solver crate that exists, plus `cargo metadata --no-deps --format-version 1 > /dev/null` |
+| Build | last task of each phase | Full, plus `cargo build --all-targets` with zero warnings on `piperine-language` and every solver crate that exists, plus `cargo metadata --no-deps --format-version 1 > /dev/null` |
 
 ---
 
@@ -101,7 +101,7 @@ T25 → T26 → T27
 
 ### T1: Drop the in-tree dev-dependencies and record the baseline
 
-**What**: Remove `piperine-lang` and `piperine-codegen` from the solver's `[dev-dependencies]`, remove `rayon` and `rand_distr` from `[dependencies]`, and record which tests pass.
+**What**: Remove `piperine-language` and `piperine-codegen` from the solver's `[dev-dependencies]`, remove `rayon` and `rand_distr` from `[dependencies]`, and record which tests pass.
 **Where**: `crates/piperine-solver/Cargo.toml` (+ new `tests/workspace_shape.rs`, new `.specs/features/solver-restructure/baseline.txt` and empty `removed.txt`)
 **Depends on**: None
 **Reuses**: nothing
@@ -157,7 +157,7 @@ T25 → T26 → T27
 
 **Done when**:
 
-- [x] No `piperine_lang` or `piperine_codegen` import remains; `headers_source_map` and the Verilog-A string are gone
+- [x] No `piperine_language` or `piperine_codegen` import remains; `headers_source_map` and the Verilog-A string are gone
 - [x] The 4 tests keep their names; every `assert` line is unchanged except for the expression that names the circuit or device handle
 - [x] `divider_sensitivities_match_analytic_values`, `diode_sensitivity_is_step_independent_and_signed`, `sens_error_paths_are_loud`, `sens_rebuild_class_param_fails_loud` pass
 - [x] Gate: quick, on `sens`
@@ -345,7 +345,7 @@ T25 → T26 → T27
 
 **Done when**:
 
-- [x] `default-members = ["crates/piperine-lang", "crates/piperine-solver"]` (T19 and T22 add the two sub-solver crates)
+- [x] `default-members = ["crates/piperine-language", "crates/piperine-solver"]` (T19 and T22 add the two sub-solver crates)
 - [x] `ci.yml` builds and tests with no `--workspace` (it runs the default members) and installs no Python requirements; `release.yml` has no step that names `piperine-python`
 - [x] `workspace_shape.rs` gains `default_members_are_the_green_crates` (C12), whose expected list is one `const`, and `workflows_name_no_retired_crate` (C13), which also rejects `--workspace` in `ci.yml`
 - [x] `cargo build` and `cargo test` with no `-p`, at the root, are green
@@ -640,9 +640,9 @@ T25 → T26 → T27
 
 **Done when**:
 
-- [x] The crate table of `CLAUDE.md` and the workspace map of `AGENTS.md` list exactly `piperine-lang`, `piperine-project`, `piperine-solver`, `piperine-analog-solver`, `piperine-digital-solver`, `piperine-api`, `piperine-cli`, `piperine-lang-server`, with the owner-depends-on-both direction stated
-- [x] Both files say which crates compile (`piperine-lang` and the three solver crates) and which do not yet, and give `cargo build` / `cargo test` at the root (default members) as the commands, never `--workspace`
-- [x] The Verilog-AMS pipeline diagram, the "analog device path", the OSDI and PHDL paragraphs and the "files not to edit casually" entries for deleted paths are removed; sections about `piperine-lang` and MSL written by earlier features are left as they are
+- [x] The crate table of `CLAUDE.md` and the workspace map of `AGENTS.md` list exactly `piperine-language`, `piperine-project`, `piperine-solver`, `piperine-analog-solver`, `piperine-digital-solver`, `piperine-api`, `piperine-cli`, `piperine-lang-server`, with the owner-depends-on-both direction stated
+- [x] Both files say which crates compile (`piperine-language` and the three solver crates) and which do not yet, and give `cargo build` / `cargo test` at the root (default members) as the commands, never `--workspace`
+- [x] The Verilog-AMS pipeline diagram, the "analog device path", the OSDI and PHDL paragraphs and the "files not to edit casually" entries for deleted paths are removed; sections about `piperine-language` and MSL written by earlier features are left as they are
 - [x] `workspace_shape.rs` gains `instructions_list_the_kept_crates` (C34) and `instructions_have_no_entry_for_a_retired_crate` (C35), which read the crate table of `CLAUDE.md` (the rows of the table under `## Crate responsibilities`) and the fenced block under `## Workspace map` of `AGENTS.md`
 - [x] Gate: full
 
@@ -665,7 +665,7 @@ T25 → T26 → T27
 - [x] A new entry `### MD-60: the solver is three crates; events are the only boundary` under "Macro Decisions", with: the three crate names and the dependency direction; the event-only boundary as the target of `solver-event-boundary`; opaque byte carriers; the kept discontinuity algorithm and tolerance mapping with the spec amendments owed; the five removed crates; the user's words quoted for each; status Locked, date 2026-11-14
 - [x] The handoff snapshot gains a short entry for `solver-restructure`
 - [x] `workspace_shape.rs` gains `state_records_the_solver_structure_decision` (C36): the heading exists and its section names the three crates
-- [x] `cargo test` on the three solver crates is green; `cargo build --all-targets` on `piperine-lang` and the three solver crates prints no warning (C33)
+- [x] `cargo test` on the three solver crates is green; `cargo build --all-targets` on `piperine-language` and the three solver crates prints no warning (C33)
 - [x] Gate: full
 
 **Tests**: integration
@@ -674,12 +674,12 @@ T25 → T26 → T27
 
 ---
 
-### T27: Move the hygiene guard into `piperine-lang`
+### T27: Move the hygiene guard into `piperine-language`
 
 **What**: Move `suite_hygiene` and its walk helper into a crate that builds, rooted at the repository, enforcing over every kept source.
-**Where**: `crates/piperine-lang/tests/suite_hygiene.rs` (+ `crates/piperine-lang/tests/support/sources.rs`; both moved with `git mv` from the root `tests/`)
+**Where**: `crates/piperine-language/tests/suite_hygiene.rs` (+ `crates/piperine-language/tests/support/sources.rs`; both moved with `git mv` from the root `tests/`)
 **Depends on**: T26
-**Reuses**: the guard as it is; `crates/piperine-lang/tests/support/` (existing directory)
+**Reuses**: the guard as it is; `crates/piperine-language/tests/support/` (existing directory)
 **Requirement**: SR-07, SR-02
 
 **Done when**:
@@ -688,16 +688,16 @@ T25 → T26 → T27
 - [x] `repo_root()` resolves to the repository root (`CARGO_MANIFEST_DIR/../..`); the walk functions return the same repository-relative paths as before, so no detector and no message changes
 - [x] The 11 test functions exist under their names (C40); no detector function (`is_disabled_marker`, `is_ignore_attribute`, `is_file_scope_allow`, `dead_architecture_identifiers_in`, ...) is edited
 - [x] Registrations and exemptions that name a path under a removed crate or a deleted file are removed; an entry for a solver file that moved is re-pointed to its new path; nothing else in the registries changes (C41)
-- [x] A new test `the_walk_covers_the_three_solver_crates` asserts that the library-source walk returns at least one file under each of `crates/piperine-solver/src`, `crates/piperine-analog-solver/src`, `crates/piperine-digital-solver/src` and `crates/piperine-lang/src` (C42)
-- [x] `cargo test -p piperine-lang --test suite_hygiene` passes (C39). **If a test fails on a kept source for a reason that predates this feature (including the "more than 100 library sources" assertion): stop, change nothing, report the test and its output** (SR-07 AC 6)
+- [x] A new test `the_walk_covers_the_three_solver_crates` asserts that the library-source walk returns at least one file under each of `crates/piperine-solver/src`, `crates/piperine-analog-solver/src`, `crates/piperine-digital-solver/src` and `crates/piperine-language/src` (C42)
+- [x] `cargo test -p piperine-language --test suite_hygiene` passes (C39). **If a test fails on a kept source for a reason that predates this feature (including the "more than 100 library sources" assertion): stop, change nothing, report the test and its output** (SR-07 AC 6)
 - [x] `root_tests_hold_no_end_to_end_target` in `workspace_shape.rs` is tightened to "no `.rs` file under the root `tests/`", and `workspace_shape.rs` gains `hygiene_guard_lives_in_piperine_lang` (C43)
 - [x] The new guard targets of this feature (`workspace_shape`, `removed_surface`, `crate_boundaries`, `event_order`, `helper_devices`, `integration_scheme_elements`) pass the guard's own rules: `//!` header, no `#[ignore]`, no file-scope `#![allow]`
-- [x] `cargo test` on `piperine-lang` and the three solver crates is green; `cargo build --all-targets` on the four prints no warning
+- [x] `cargo test` on `piperine-language` and the three solver crates is green; `cargo build --all-targets` on the four prints no warning
 - [x] Gate: build
 
 **Tests**: integration
 **Gate**: build
-**Commit**: `test(lang): the suite-hygiene guard moves to piperine-lang`
+**Commit**: `test(lang): the suite-hygiene guard moves to piperine-language`
 
 ---
 
@@ -736,7 +736,7 @@ Proof: run boundaries | test workspace_shape::root_tests_hold_no_end_to_end_targ
 **C11** - `examples/` holds no `.vams`, `.py` or `.png` file and no `requirements.txt` (SR-02, AC 5)
 Proof: run boundaries | test workspace_shape::examples_hold_only_package_sources ... ok
 
-**C12** - `default-members` is `piperine-lang` plus the three solver crates (SR-02, AC 6)
+**C12** - `default-members` is `piperine-language` plus the three solver crates (SR-02, AC 6)
 Proof: run boundaries | test workspace_shape::default_members_are_the_green_crates ... ok
 
 **C13** - No workflow builds or tests a retired crate, and CI does not pass `--workspace` (SR-02, AC 7) (retired by code-clarity T9: a guard against a retired architecture; no way back to it)
@@ -799,8 +799,8 @@ Proof: `git diff --quiet e129b869 -- crates/piperine-solver/tests/parity_baselin
 **C32** - Every baseline test not announced in `removed.txt` passes in one of the three solver crates (SR-05, AC 1)
 Proof: `now=$(mktemp); cargo test -p piperine-solver -p piperine-analog-solver -p piperine-digital-solver 2>&1 | grep -E '^test .* \.\.\. ok$' | sed -E 's/^test (.*::)?([A-Za-z0-9_]+) \.\.\. ok$/\2/' | sort -u > "$now"; test -s "$now" && sort -u .specs/features/solver-restructure/baseline.txt > "$now.base" && ! comm -23 "$now.base" "$now" | grep -vxFf .specs/features/solver-restructure/removed.txt | grep .`
 
-**C33** - `piperine-lang` and the three solver crates build all targets with no warning (SR-05, AC 5)
-Proof: `! cargo build -p piperine-lang -p piperine-solver -p piperine-analog-solver -p piperine-digital-solver --all-targets 2>&1 | grep -E '^(warning|error)'`
+**C33** - `piperine-language` and the three solver crates build all targets with no warning (SR-05, AC 5)
+Proof: `! cargo build -p piperine-language -p piperine-solver -p piperine-analog-solver -p piperine-digital-solver --all-targets 2>&1 | grep -E '^(warning|error)'`
 
 **C34** - `CLAUDE.md` and `AGENTS.md` list the eight kept crates (SR-06, AC 1)
 Proof: run boundaries | test workspace_shape::instructions_list_the_kept_crates ... ok
@@ -821,15 +821,15 @@ Proof: `a=$(mktemp); git grep -h -A2 -e '#\[test\]' e129b869 -- crates/piperine-
 Proof: `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 
 **C40** - The moved guard holds the 11 test functions it had at e129b869, by name (SR-07, AC 4)
-Proof: `a=$(mktemp); b=$(mktemp); git show e129b869:tests/suite_hygiene.rs | grep -A1 '^#\[test\]' | grep -oE '^fn [a-z_0-9]+' | sort > "$a"; grep -oE '^fn [a-z_0-9]+' crates/piperine-lang/tests/suite_hygiene.rs | sort > "$b"; test -s "$a" && test -z "$(comm -23 "$a" "$b")"`
+Proof: `a=$(mktemp); b=$(mktemp); git show e129b869:tests/suite_hygiene.rs | grep -A1 '^#\[test\]' | grep -oE '^fn [a-z_0-9]+' | sort > "$a"; grep -oE '^fn [a-z_0-9]+' crates/piperine-language/tests/suite_hygiene.rs | sort > "$b"; test -s "$a" && test -z "$(comm -23 "$a" "$b")"`
 
 **C41** - The moved guard names no path under a removed crate (SR-07, AC 5)
-Proof: `! grep -nE 'crates/piperine-(codegen|ir|python|plugin|plugin-macros)/' crates/piperine-lang/tests/suite_hygiene.rs`
+Proof: `! grep -nE 'crates/piperine-(codegen|ir|python|plugin|plugin-macros)/' crates/piperine-language/tests/suite_hygiene.rs`
 
-**C42** - The guard's walk starts at the repository root and reaches the three solver crates and `piperine-lang` (SR-07, AC 3)
+**C42** - The guard's walk starts at the repository root and reaches the three solver crates and `piperine-language` (SR-07, AC 3)
 Proof: run hygiene | test the_walk_covers_the_three_solver_crates ... ok
 
-**C43** - The guard lives in `crates/piperine-lang/tests/` with its helper, and none remains under the root `tests/` (SR-07, AC 1) (retired by code-clarity T9: a guard against a retired architecture; no way back to it)
+**C43** - The guard lives in `crates/piperine-language/tests/` with its helper, and none remains under the root `tests/` (SR-07, AC 1) (retired by code-clarity T9: a guard against a retired architecture; no way back to it)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C44** - No detector of the guard was loosened: its detector self-test is unchanged and passes (SR-07, AC 6)
@@ -841,8 +841,8 @@ Proof: run hygiene | test the_detectors_recognise_what_they_forbid ... ok
 
 The feature's live state, written as it happens - a compaction gives no warning.
 
-**Settled mid-build:** T27 (user, 2026-11-15): mod.rs rule red on piperine-lang pom/{resolve,reflect,lower}/mod.rs - "Exempt now, refactor later (Recommended)": named exemptions + a follow-up item; root-target floor - "Yes, retarget it (Recommended)": the naming rule applies to crate test targets, the root-count floor is removed; the stale ignored-doc registry is fixed in T27; MD-60 wording is stale, the decision is MD-60; none
-**Dispatched:** B1 (T1-T7, Sonnet) at b4b1e768 - returned (T1-T7 218054f7..3767b691; baseline 354 green; 358 pass after ports; helpers via #[path] mod); B2 (T8-T12, Sonnet) at 03d18454 - returned (T8-T12 1cdd920f..c8929613; guards written post-state (no red run); predict_crossing moved into solver); B3 (T13-T18, Sonnet) at f91fb21d - returned (T13-T18 aa0660ff..5bc9006d; 298 pass; removed.txt 76 names; T13 'wholly about' picks by worker; timing-check tests removed in T15 (dep on ValidationFinding)); B4 (T19-T24, Sonnet) at 50cf98eb - returned (T19-T24 26155bc8..e53555ab; 249+24+27 green; orphan rule -> digital_failure helper; T21 subject uppercase (check_commit ERROR)); B5 (T25-T27, Sonnet) at 36e0fedb - returned (T25-T27 9e1ef3c3..07b644dc; MD-60; hygiene guard in piperine-lang with 3 mod.rs exemptions + ROADMAP follow-up); Verifier (Opus) at 5c6a971c - returned (FAIL: F1 Medium, F2-F6 Low, weak C23/C34/C38; no logic change found); Fix pass (Sonnet) at a9ff229d - returned (fix pass d230d0df..closing; F1-F6 + weak rows closed); Verifier round 2 at 031dfe3e - returned (PASS; N1, N2 closed 394e6485)
+**Settled mid-build:** T27 (user, 2026-11-15): mod.rs rule red on piperine-language pom/{resolve,reflect,lower}/mod.rs - "Exempt now, refactor later (Recommended)": named exemptions + a follow-up item; root-target floor - "Yes, retarget it (Recommended)": the naming rule applies to crate test targets, the root-count floor is removed; the stale ignored-doc registry is fixed in T27; MD-60 wording is stale, the decision is MD-60; none
+**Dispatched:** B1 (T1-T7, Sonnet) at b4b1e768 - returned (T1-T7 218054f7..3767b691; baseline 354 green; 358 pass after ports; helpers via #[path] mod); B2 (T8-T12, Sonnet) at 03d18454 - returned (T8-T12 1cdd920f..c8929613; guards written post-state (no red run); predict_crossing moved into solver); B3 (T13-T18, Sonnet) at f91fb21d - returned (T13-T18 aa0660ff..5bc9006d; 298 pass; removed.txt 76 names; T13 'wholly about' picks by worker; timing-check tests removed in T15 (dep on ValidationFinding)); B4 (T19-T24, Sonnet) at 50cf98eb - returned (T19-T24 26155bc8..e53555ab; 249+24+27 green; orphan rule -> digital_failure helper; T21 subject uppercase (check_commit ERROR)); B5 (T25-T27, Sonnet) at 36e0fedb - returned (T25-T27 9e1ef3c3..07b644dc; MD-60; hygiene guard in piperine-language with 3 mod.rs exemptions + ROADMAP follow-up); Verifier (Opus) at 5c6a971c - returned (FAIL: F1 Medium, F2-F6 Low, weak C23/C34/C38; no logic change found); Fix pass (Sonnet) at a9ff229d - returned (fix pass d230d0df..closing; F1-F6 + weak rows closed); Verifier round 2 at 031dfe3e - returned (PASS; N1, N2 closed 394e6485)
 **Walked:** not applicable: no screen
 
 ---
@@ -870,10 +870,10 @@ Every task is one move, one removal or one port. The validator's "`Where` names 
 | Kind | Deleted |
 | --- | --- |
 | Crates | `piperine-codegen`, `piperine-ir`, `piperine-python`, `piperine-plugin`, `piperine-plugin-macros` |
-| Root package | every `tests/*.rs` (the hygiene guard and `support/sources.rs` are moved to `piperine-lang`, not deleted); the rest of `tests/support/`; `tests/spice/`; every `.vams` under `tests/` |
+| Root package | every `tests/*.rs` (the hygiene guard and `support/sources.rs` are moved to `piperine-language`, not deleted); the rest of `tests/support/`; `tests/spice/`; every `.vams` under `tests/` |
 | Examples | `examples/*.vams`, `examples/*.py`, `examples/*.png`, `examples/requirements.txt` |
 | Solver source | `analyses/disto.rs`, `core/output.rs`, `core/validation.rs`, `core/margin.rs`, `core/coverage.rs`, `digital/delays.rs`, `digital/regions.rs`, `simprobe`, the `Element` hooks and capability flags that served them, `Context.io`, the check postures |
 | Solver test targets | `check_posture`, `margin_eval_points`, `validation_findings`, `validation_gating`, `validation_postures`, `specify_timing_check_enforcement`, `scheduler_region_queue_parity`, `vams_stratified_regions` (30 tests), plus single test functions named in `removed.txt` |
-| Dependencies | `rayon`, `rand_distr`, `piperine-ir` (solver); `piperine-lang`, `piperine-codegen` (solver dev); the Cranelift profile entries |
+| Dependencies | `rayon`, `rand_distr`, `piperine-ir` (solver); `piperine-language`, `piperine-codegen` (solver dev); the Cranelift profile entries |
 
 Kept and expected not to compile at the end: `piperine-project`, `piperine-cli`, `piperine-lang-server`, `piperine-api`, the root `piperine` shell.

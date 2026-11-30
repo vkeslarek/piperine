@@ -10,10 +10,10 @@
 
 use std::sync::{Mutex, OnceLock};
 
-use piperine_parity::mixed;
-use piperine_ir_fixtures::mixed::TopDesign;
+use piperine_parity::mixed_design;
+use piperine_ir_fixtures::mixed_design::TopDesign;
 
-use mixed::{BuiltDesign, Seen};
+use mixed_design::{BuiltDesign, Seen};
 use piperine_parity::buck_fixture::{BuckProject, NetChanges, HIGH, LOW};
 
 /// One clock count (5 ns) in ticks.

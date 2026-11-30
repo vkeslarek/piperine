@@ -1,6 +1,6 @@
 //! The Rust side of abi.md §7: the `Device` trait and the borrow-checked
-//! lenses `Eval` and `React` over a call's frame. The lenses hold slices the
-//! thunk has already cut to each cell's length (`Shape::cell_lens`, computed from the
+//! lenses `DeviceEval` and `DeviceReact` over a call's frame. The lenses hold slices the
+//! thunk has already cut to each cell's length (`RawShape::cell_lens`, computed from the
 //! shape entry), so nothing here is `unsafe`.
 
 use std::fmt;
@@ -112,7 +112,7 @@ impl RawShape<'_> {
         self.cell_lens_of(cells, &List::empty(), access)
     }
 
-    /// [`Shape::cell_lens`] for cells with `elements`: the entry's `elements` list, empty or one per cell. A `WHOLE`
+    /// [`RawShape::cell_lens`] for cells with `elements`: the entry's `elements` list, empty or one per cell. A `WHOLE`
     /// read of an array pin holds an [`ArrayView`](crate::raw::ArrayView), so its buffer is that struct's size.
     pub fn cell_lens_of(&self, cells: &List<ShapeCell>, elements: &List<u64>, access: Access) -> Option<Vec<usize>> {
         cells

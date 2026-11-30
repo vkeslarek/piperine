@@ -7,11 +7,11 @@
 
 ## Architecture Overview
 
-The library is text in three places that must say the same thing: `docs/spec/` (normative prose and fences), `crates/piperine-lang/std/*.msl` (what the compiler loads) and The MSL Book (what a newcomer reads). The design makes `std/*.msl` the one source and ties the other two to it with tests. No generator: the fences are edited by hand and a guard compares text.
+The library is text in three places that must say the same thing: `docs/spec/` (normative prose and fences), `crates/piperine-language/std/*.msl` (what the compiler loads) and The MSL Book (what a newcomer reads). The design makes `std/*.msl` the one source and ties the other two to it with tests. No generator: the fences are edited by hand and a guard compares text.
 
 ```mermaid
 flowchart TD
-    STD["crates/piperine-lang/std/*.msl\n(the source, include_str!)"]
+    STD["crates/piperine-language/std/*.msl\n(the source, include_str!)"]
     P7["docs/spec/part_vii_stdlib.md\nrust fences"]
     P124["docs/spec §1, §4, §11\nconstants, natures, Short"]
     GAL["Appendices D, E, F\n18 gallery fences"]
@@ -76,7 +76,7 @@ The intrinsic set is therefore "the functions that read a string": five names, e
 
 | Component | Location | How to Use |
 | --------- | -------- | ---------- |
-| Embedded library list | `crates/piperine-lang/src/pom/stdlib.rs` (`EMBEDDED`) | grows from 2 to 10 `include_str!` rows; nothing else changes in the builder |
+| Embedded library list | `crates/piperine-language/src/pom/stdlib.rs` (`EMBEDDED`) | grows from 2 to 10 `include_str!` rows; nothing else changes in the builder |
 | `DesignBuilder::std_source` | `src/pom/design.rs:461` | tests that prove a prelude rule keep their own library; the gate's control (STD-14 AC 7) uses an empty prelude |
 | Fence extraction | `tests/support/spec_corpus.rs` (`corpus`, `extract`, `Class`) | both excerpt guards and the gallery gate read fences through it; no second parser of markdown |
 | Fragment ladder | `tests/msl_corpus.rs` (`fragment_diagnostics`) | moved to `tests/support/spec_corpus.rs` so the Book check uses the same four forms (STD-18 AC 9) |
@@ -104,7 +104,7 @@ The intrinsic set is therefore "the functions that read a string": five names, e
 ### The crate `std`
 
 - **Purpose**: the standard library as source.
-- **Location**: `crates/piperine-lang/std/`
+- **Location**: `crates/piperine-language/std/`
 - **Files**:
 
 | File | Namespace | Spec | Holds |
@@ -395,7 +395,7 @@ Consequences written into Part VII with these bodies: the `E0707` row goes (a co
 ### Library checks (STD-07 to STD-10, STD-16)
 
 - **Purpose**: the layout, the content and the cleanliness of the embedded library, as tests over the embedded design.
-- **Location**: `crates/piperine-lang/tests/std_library.rs` (new target)
+- **Location**: `crates/piperine-language/tests/std_library.rs` (new target)
 - **How**: one design built from an empty source, read through reflection. Layout: the items of the root, of `prelude` and of each namespace. Content: the §22 Index and the "Implemented by the engine" table are read from the spec and compared with the declarations (`Function::is_intrinsic`, `Function::body`, a module's result expression, a param's `where`, `Module::instances`). Cleanliness: `diagnostics()`, `check()`, and a walk of the expressions of the `std` files for `Field` and `MethodCall` slots that are `Unresolved`.
 - **Structure checks of the new bodies** (the mechanical part of "each body resolves clean"): each root form places exactly one coefficient form; each `zeros` and `poles` param has a `where`; `laplace_nd` has a `State` array and one `analog` block; `noise_table` places `noise` and calls `table_model`; the eight pure functions name no §14 primitive but `level`.
 - **Reuses**: `spec_corpus`, the `section` and `table_rows` helpers, `Decl::references()`.
@@ -403,7 +403,7 @@ Consequences written into Part VII with these bodies: the `E0707` row goes (a co
 ### Excerpt guards (STD-11, STD-12)
 
 - **Purpose**: Part VII and `std` cannot drift.
-- **Location**: `crates/piperine-lang/tests/std_excerpts.rs` (new target)
+- **Location**: `crates/piperine-language/tests/std_excerpts.rs` (new target)
 - **Inputs**: the "Sources" table of §22 (read from the spec, not repeated in the test), `corpus()`, the `std` files read from disk.
 - **Forward** (STD-11): for each `rust` fence of Part VII, find its section from the nearest heading `### 22.k` above it, take that section's file, normalize both (strip trailing whitespace per line; drop leading and trailing blank lines of the fence), and require the fence's lines to be consecutive lines of the file.
 - **Reverse** (STD-12): build a design from the embedded library, walk the top-level declarations and behavior blocks of each `std` file except `lib.msl` and `prelude.msl`, take each one's source text from its span (attributes and docs included), and require it to be a substring of some `rust` fence of `docs/spec/`.
@@ -413,7 +413,7 @@ Consequences written into Part VII with these bodies: the `E0707` row goes (a co
 ### Gallery gate (STD-13, STD-14)
 
 - **Purpose**: D4's gate.
-- **Location**: `crates/piperine-lang/tests/std_galleries.rs` (new target), `tests/fixtures/gallery/*.msl`
+- **Location**: `crates/piperine-language/tests/std_galleries.rs` (new target), `tests/fixtures/gallery/*.msl`
 - **What "clean" means**, given a front end that parses and resolves and nothing more:
   1. zero diagnostics in the whole design: the gallery file and every `std` file;
   2. `Design::check()` empty;
@@ -435,7 +435,7 @@ Consequences written into Part VII with these bodies: the `E0707` row goes (a co
 ### The MSL Book (STD-18)
 
 - **Purpose**: a chapter that tells a newcomer what is core and what is `std`; the Book's source in the repository.
-- **Location**: `docs/book/{content.html,template.html,build.py}`; check in `crates/piperine-lang/tests/book.rs` (new target)
+- **Location**: `docs/book/{content.html,template.html,build.py}`; check in `crates/piperine-language/tests/book.rs` (new target)
 - **Move**: the three files are copied from the session scratchpad as they are (`/tmp/claude-1000/-home-keslarek-Git-piperine/570f7032-f229-4af2-937c-a6378b382406/scratchpad/manual/build/`). Two lines of `build.py` change: the output is `HERE / "index.html"` instead of `HERE.parent / "index.html"`, and `Transient` joins `CONSTS`. `docs/book/index.html` goes in `.gitignore`. If the scratchpad is gone when the task runs, the orchestrator supplies the three files from the published artifact; the task does not rewrite the Book from memory.
 - **Chapter**: `<section id="core-std" class="chapter">`, "Chapter 10", after `packages`; `errors`, `pom` and `cheatsheet` become 11, 12, 13. Content, in this order:
   1. the idea in one paragraph: core is what only the simulator can provide; everything else is ordinary source you can read, in `std`;
@@ -485,7 +485,7 @@ None new. One enum variant leaves (`BuiltinKind::Const`), one built-in row is re
 | Bodies in `std` are never executed | `std/analog.msl`: 16 new bodies, about 120 lines | a wrong definition is now normative and no test can see it (user's choice, Q2) | the bodies are fixed in this design, not invented per task; the limiters are transliterated from in-tree code already checked against ngspice; structure checks (STD-08 AC 8 to 12); the Verifier hand-traces `poly_q`, `poly_s` and `laplace_nd` on one example each (two real roots; one conjugate pair; `D = 2`) and records the trace in `verification.md` |
 | A body uses a form the parser or the POM does not take yet (`[f64; N + 1]` in a signature, `c[k] = v` on a local array, a `where` that calls a function, a placement with a param block as a result expression) | `src/msl/parser/`, `src/pom/resolve/` | a diagnostic in `std` | each is Rust or a form the spec already uses (`UInt<{A + 1}>` §1, `zi_nd(..) { num: .. }` §22.2.12 rule 2); if one fails, the task stops and reports: fixing the front end is a decision, turning the body into an intrinsic is not allowed |
 | `laplace_nd` is narrower than Part VII's contract (`N <= D`) | `docs/spec/part_vii_stdlib.md` §22.2.14 | an improper transfer function is rejected | written as a rule of §22.2.14 (STD-02 AC 8) and reported to the user as an open point |
-| `spec_text.rs` helpers are private to that target | `crates/piperine-lang/tests/spec_text.rs:46` | two more targets need `section` and `table_rows` | move the three helpers to `tests/support/` and `#[path]`-include them, as `spec_corpus` is |
+| `spec_text.rs` helpers are private to that target | `crates/piperine-language/tests/spec_text.rs:46` | two more targets need `section` and `table_rows` | move the three helpers to `tests/support/` and `#[path]`-include them, as `spec_corpus` is |
 | Existing Book blocks may not parse | `docs/book/content.html` (43 `msl` blocks, never checked) | STD-18 AC 9 fails on text this feature did not write | fix the block where it is wrong MSL; where it is a deliberate error illustration, mark it `data-lang="msl-error"` and require at least one diagnostic, as `rust,compile_fail` does |
 | `python3` in a cargo test | `tests/book.rs` | a machine without Python fails the suite | the skill's gates and `piperine-python` already require Python 3; the test fails loud, never skips |
 | The base branch is still being implemented | `feature/msl-packages` | the builder, `EMBEDDED` and the prelude step may still move | execution starts after that branch is merged; the first task re-reads `stdlib.rs` and `design.rs` |

@@ -50,7 +50,7 @@ Rules every task follows:
 | ---------- | ----------- | ------- |
 | Quick | never alone | `cargo test -p piperine-analog-solver --test <the task's target>` |
 | Full | every task | `cargo test -p piperine-analog-solver` (24 old tests plus the new targets) |
-| Build | last task of each phase | Full, plus `cargo test -p piperine-solver` unedited (nothing may move), plus the two `**Build**` commands, plus `cargo test -p piperine-lang --test suite_hygiene` |
+| Build | last task of each phase | Full, plus `cargo test -p piperine-solver` unedited (nothing may move), plus the two `**Build**` commands, plus `cargo test -p piperine-language --test suite_hygiene` |
 
 ---
 

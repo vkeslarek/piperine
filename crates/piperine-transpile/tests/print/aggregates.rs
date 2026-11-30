@@ -5,10 +5,10 @@
 #![cfg(unix)]
 
 use piperine_ir_fixtures::digital;
-use piperine_ir_fixtures::alone;
+use piperine_ir_fixtures::single_body;
 use crate::probe;
 
-use alone::Alone;
+use single_body::Alone;
 use digital::{DigitalExpressionBuilder, ValueAliases};
 use piperine_ir::{BinaryOp, Derives, Expression, ExpressionId, TypeFieldsForm, BuildFunctionSpec, Ir, IrBuilder, LevelPart, Local, IrOrigin, Place, Projection, Statement, StatementId, TypeData, IrTypeId, ModelTypeKind, ValueType, TypeVariantData};
 use piperine_transpile::print::{TypeItems, ExpressionPrinter};
@@ -85,16 +85,16 @@ fn each_source_type_prints_as_one_rust_item_naming_its_path() {
         "    pub a: R,",
         "    pub b: bool,",
         "/// MSL `m::Wrap`, a struct, written at aggregates.msl:5:1.",
-        "pub struct Wrap<R>(pub rt::UInt<8>, pub Pair<R>);",
+        "pub struct Wrap<R>(pub runtime::UnsignedInteger<8>, pub Pair<R>);",
         "/// MSL `m::Marker`, a struct, written at aggregates.msl:7:1.",
         "pub struct Marker;",
         "/// MSL `m::Tx`, an enum, written at aggregates.msl:9:1.",
         "pub enum Tx {",
-        "    Data { n: rt::UInt<3> },",
+        "    Data { n: runtime::UnsignedInteger<3> },",
         "#[derive(Clone, Copy, PartialEq, Eq)]",
         "pub enum Level {",
         "    High = 1,",
-        "fn pass<R: Real>(p: Pair<R>) -> Pair<R> {",
+        "fn pass<R: RuntimeReal>(p: Pair<R>) -> Pair<R> {",
     ] {
         assert!(text.contains(line), "the text holds `{line}`:\n{text}");
     }
@@ -107,9 +107,9 @@ fn main() {
     let p = pass(Pair::<f64> { a: 1.5, b: true });
     println!(\"pass {} {}\", p.a, p.b);
     println!(\"default {} {}\", Pair::<f64>::default().a, Pair::<f64>::default().b);
-    let w = Wrap::<f64>(rt::UInt::<8>::new(7), p);
+    let w = Wrap::<f64>(runtime::UnsignedInteger::<8>::new(7), p);
     println!(\"wrap {} {}\", w.0.get(), w.1.a);
-    let t = Tx::Data { n: rt::UInt::<3>::new(5) };
+    let t = Tx::Data { n: runtime::UnsignedInteger::<3>::new(5) };
     match t {
         Tx::Data { n } => println!(\"data {}\", n.get()),
         _ => println!(\"other\"),
@@ -270,16 +270,16 @@ fn aggregate_expressions_compile_and_run() {
     texts.extend(ir.functions().map(|f| ExpressionPrinter::function(&ir, f.id()).unwrap_or_else(|e| panic!("{e}"))));
     let text = texts.join("\n");
     for line in [
-        "rt::Index::at(&a, i.get() as i128, \"aggregates.msl:10:1\")",
+        "runtime::ControlIndex::at(&a, i.get() as i128, \"aggregates.msl:10:1\")",
         "q.a = q.a + R::constant(1.0);",
-        "a[rt::Index::of(rt::UInt::<8>::new(1).get() as i128, a.len(), \"aggregates.msl:14:12\")] = rt::UInt::<8>::new(5);",
+        "a[runtime::ControlIndex::of(runtime::UnsignedInteger::<8>::new(1).get() as i128, a.len(), \"aggregates.msl:14:12\")] = runtime::UnsignedInteger::<8>::new(5);",
         "a.len()",
         "matches!(t, Tx::Data { .. })",
     ] {
         assert!(text.contains(line), "the text holds `{line}`:\n{text}");
     }
 
-    let u = |v: u64| format!("rt::UInt::<8>::new({v})");
+    let u = |v: u64| format!("runtime::UnsignedInteger::<8>::new({v})");
     let main = format!(
         "\
 fn main() {{
@@ -291,7 +291,7 @@ fn main() {{
     println!(\"bump {{}} {{}}\", q.a, q.b);
     let w = [{u1}, {u2}, {u3}, {u4}];
     println!(\"span {{}} {{}}\", span(w).get(), w.len());
-    println!(\"payload {{}} {{}}\", payload(Tx::Data {{ n: rt::UInt::<3>::new(6) }}).get(), payload(Tx::Idle).get());
+    println!(\"payload {{}} {{}}\", payload(Tx::Data {{ n: runtime::UnsignedInteger::<3>::new(6) }}).get(), payload(Tx::Idle).get());
     println!(\"option {{}} {{}} {{}} {{}}\", has(maybe(2.5, true)), has(maybe(2.5, false)), got(maybe(2.5, true)), got(maybe(2.5, false)));
     println!(\"compare {{}} {{}} {{}} {{}}\", below(Level::Low, Level::High), below(Level::High, Level::High), same(({u1}, true), ({u1}, true)), same(({u1}, true), ({u2}, true)));
     let z = zero::<f64>();
@@ -369,9 +369,9 @@ fn every_composite_value_crosses_the_abi_unchanged() {
     // decodes as the default (a payload enum cast is plain)
     let texts = Carried::texts();
     let text = texts.join("\n");
-    assert!(text.contains("impl rt::pin::Carried for Tx {") && text.contains("impl rt::pin::Carried for Sample<f64> {"), "{text}");
+    assert!(text.contains("impl runtime::pin::Carried for Tx {") && text.contains("impl runtime::pin::Carried for Sample<f64> {"), "{text}");
     let main = "\
-use rt::pin::Carried;
+use runtime::pin::Carried;
 
 fn cross<T: Carried + std::fmt::Debug>(values: &[T]) -> usize {
     for &v in values {
@@ -386,20 +386,20 @@ fn cross<T: Carried + std::fmt::Debug>(values: &[T]) -> usize {
 
 fn main() {
     let u = |v: u64, n: u32| v & ((1 << n) - 1);
-    let bits: Vec<Bits> = (0..8).map(|k| Bits { a: k & 1 != 0, n: rt::UInt::<2>::new(u(k >> 1, 2)) }).collect();
+    let bits: Vec<Bits> = (0..8).map(|k| Bits { a: k & 1 != 0, n: runtime::UnsignedInteger::<2>::new(u(k >> 1, 2)) }).collect();
     let mut tx = vec![Tx::Idle, Tx::Start, Tx::Stop];
-    tx.extend((0..8).map(|k| Tx::Data { n: rt::UInt::<3>::new(k) }));
+    tx.extend((0..8).map(|k| Tx::Data { n: runtime::UnsignedInteger::<3>::new(k) }));
     let frames: Vec<Frame> = tx.iter().flat_map(|&state| [false, true].map(|ok| Frame { state, ok })).collect();
     let samples = [Sample::<f64> { v: -2.5, valid: true }, Sample::<f64> { v: 0.0, valid: false }, Sample::<f64> { v: 1e300, valid: true }];
-    let solo: Vec<Solo> = (0..4).map(|x| Solo::Only { x: rt::UInt::<2>::new(x) }).collect();
-    let pairs: Vec<Pair> = (0..8).map(|k| Pair(rt::UInt::<2>::new(u(k >> 1, 2)), k & 1 != 0)).collect();
+    let solo: Vec<Solo> = (0..4).map(|x| Solo::Only { x: runtime::UnsignedInteger::<2>::new(x) }).collect();
+    let pairs: Vec<Pair> = (0..8).map(|k| Pair(runtime::UnsignedInteger::<2>::new(u(k >> 1, 2)), k & 1 != 0)).collect();
     println!(\"counts {} {} {} {} {} {}\", cross(&bits), cross(&tx), cross(&frames), cross(&samples), cross(&solo), cross(&pairs));
     println!(\"widths {} {} {} {} {} {}\", <Tx as Carried>::WIDTH, <Frame as Carried>::WIDTH, <Sample<f64> as Carried>::WIDTH, <Solo as Carried>::WIDTH, <Pair as Carried>::WIDTH, <Bits as Carried>::WIDTH);
     println!(\"levels {} {} {} {} {} {}\", <Tx as Carried>::LEVELS, <Frame as Carried>::LEVELS, <Sample<f64> as Carried>::LEVELS, <Solo as Carried>::LEVELS, <Pair as Carried>::LEVELS, <Bits as Carried>::LEVELS);
     // section 2: the tag lowest, then the payload; fields first-lowest
-    println!(\"tx {} {} {}\", Tx::Data { n: rt::UInt::<3>::new(5) }.to_levels().low(), Tx::Stop.to_levels().low(), Tx::Start.to_levels().low());
-    println!(\"frame {}\", Frame { state: Tx::Data { n: rt::UInt::<3>::new(5) }, ok: true }.to_levels().low());
-    println!(\"bits {} pair {}\", Bits { a: true, n: rt::UInt::<2>::new(3) }.to_levels().low(), Pair(rt::UInt::<2>::new(1), true).to_levels().low());
+    println!(\"tx {} {} {}\", Tx::Data { n: runtime::UnsignedInteger::<3>::new(5) }.to_levels().low(), Tx::Stop.to_levels().low(), Tx::Start.to_levels().low());
+    println!(\"frame {}\", Frame { state: Tx::Data { n: runtime::UnsignedInteger::<3>::new(5) }, ok: true }.to_levels().low());
+    println!(\"bits {} pair {}\", Bits { a: true, n: runtime::UnsignedInteger::<2>::new(3) }.to_levels().low(), Pair(runtime::UnsignedInteger::<2>::new(1), true).to_levels().low());
     // a tag that names no variant decodes as the default, the first variant: tag 3 of `Three`
     println!(\"three {} {}\", Three::decode(&[3, 1]) == Three::A, Three::decode(&[2, 1]) == Three::C);
 }
@@ -426,7 +426,7 @@ fn narrow_payloads_pad_with_false_levels() {
     // padding is ignored by `decode`; the payload of a payload-less variant is all false
     let texts = Carried::texts();
     let main = "\
-use rt::pin::Carried;
+use runtime::pin::Carried;
 
 fn main() {
     // `Tx` has a 3-level payload: `Idle` and `Stop` carry none, so their levels 2 to 4 are false
@@ -438,9 +438,9 @@ fn main() {
     println!(\"bytes {:?} {:?}\", Tx::Stop.pin(), Tx::Idle.pin());
     println!(\"ignored {} {}\", Tx::decode(&[3, 0xFF]) == Tx::Stop, Tx::decode(&[0, 0b101]) == Tx::Idle);
     // the levels: a pattern with the tag of `Idle` and payload levels set is `Idle`, and `Start` too
-    println!(\"levels {} {}\", Tx::from_levels(&rt::pin::LevelWords::of(0b11100, 5)) == Tx::Idle, Tx::from_levels(&rt::pin::LevelWords::of(0b10101, 5)) == Tx::Start);
+    println!(\"levels {} {}\", Tx::from_levels(&runtime::pin::LevelWords::of(0b11100, 5)) == Tx::Idle, Tx::from_levels(&runtime::pin::LevelWords::of(0b10101, 5)) == Tx::Start);
     // the widest variant keeps its payload: `Data { n: 7 }` has every payload level true
-    println!(\"widest {}\", Tx::Data { n: rt::UInt::<3>::new(7) }.to_levels().low());
+    println!(\"widest {}\", Tx::Data { n: runtime::UnsignedInteger::<3>::new(7) }.to_levels().low());
 }
 ";
     let out = Probe::run(&texts, main);

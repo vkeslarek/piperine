@@ -11,7 +11,7 @@ Command profile: every cargo invocation with `CARGO_PROFILE_DEV_DEBUG=0`.
 | Crate | Passed | Failed | Ignored |
 |---|---|---|---|
 | piperine (root) | 169 | 0 | 0 |
-| piperine-lang | 355 | 0 | 0 |
+| piperine-language | 355 | 0 | 0 |
 | piperine-codegen | 152 | 0 | 0 |
 | piperine-solver | 251 | 0 | 3 |
 | piperine-api | 44 | 0 | 0 |
@@ -31,4 +31,4 @@ Command profile: every cargo invocation with `CARGO_PROFILE_DEV_DEBUG=0`.
 ## Rustdoc warnings (`cargo doc --workspace --no-deps --exclude piperine-python --exclude piperine-cli`)
 
 Exit 0, **0 warnings** workspace-wide, hence 0 for each of the four documenting
-crates (piperine-lang, piperine-codegen, piperine-solver, piperine-api).
+crates (piperine-language, piperine-codegen, piperine-solver, piperine-api).

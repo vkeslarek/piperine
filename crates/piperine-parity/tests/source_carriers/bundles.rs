@@ -10,9 +10,9 @@ use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
 use piperine_parity::project::ParityProject;
 
-use piperine_parity::mixed;
+use piperine_parity::mixed_design;
 
-use mixed::{BuiltDesign, Seen};
+use mixed_design::{BuiltDesign, Seen};
 use piperine_parity::buck_fixture::NetChanges;
 
 /// One MSL file of `tests/bundles/`.

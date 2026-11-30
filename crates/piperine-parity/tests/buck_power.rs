@@ -11,11 +11,11 @@ use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
 
-use piperine_parity::mixed;
-use piperine_ir_fixtures::mixed::TopDesign;
+use piperine_parity::mixed_design;
+use piperine_ir_fixtures::mixed_design::TopDesign;
 
 use piperine_parity::buck_fixture::{BuckProject, NetChanges, HIGH, LOW};
-use piperine_parity::mixed::BuiltDesign;
+use piperine_parity::mixed_design::BuiltDesign;
 
 /// One nanosecond in ticks.
 const NS: i64 = 1_000_000;
@@ -39,7 +39,7 @@ impl BuckPowerBench {
     }
 
     /// The anonymous node `path` of a compiled bench.
-    fn node(built: &mixed::BuiltDesign, path: &str) -> NodeIdentifier {
+    fn node(built: &mixed_design::BuiltDesign, path: &str) -> NodeIdentifier {
         NodeIdentifier::Anonymous(built.ir.node_at(path).unwrap_or_else(|| panic!("a node {path}")).id().index())
     }
 }
@@ -114,7 +114,7 @@ fn the_gate_driver_delays_and_interlocks() {
 
 /// The compiled switch run to 3.1 us: the gate change at `t0`, the node, every accepted time.
 struct Ramp {
-    seen: mixed::Seen,
+    seen: mixed_design::Seen,
     result: piperine_solver::prelude::TransientAnalysisResult,
     driven_node: NodeIdentifier,
 }

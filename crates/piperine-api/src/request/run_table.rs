@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use piperine_lang::msl::{Diagnostic, Span};
+use piperine_language::msl::{Diagnostic, Span};
 use toml::Spanned;
 use toml::de::{DeString, DeTable, DeValue};
 

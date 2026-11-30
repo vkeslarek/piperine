@@ -37,8 +37,8 @@
 | C28 | `run elabctl / test a_recursion_reached_from_analog_is_unrolled ... ok` | pass |
 | C29 | `run elabctl / test an_unfoldable_recursion_from_analog_is_e0126 ... ok` | pass |
 | C30 | `run srcctl / test runaway_loops_and_recursions_fail_the_analysis_by_name ... ok` | pass |
-| C31 | `run rt / test rt::control::tests::trips_panic_past_two_to_the_twenty_four ... ok` | pass |
-| C32 | `run rt / test rt::control::tests::depth_panics_past_one_thousand_twenty_four ... ok` | pass |
+| C31 | `run rt / test runtime::control::tests::trips_panic_past_two_to_the_twenty_four ... ok` | pass |
+| C32 | `run rt / test runtime::control::tests::depth_panics_past_one_thousand_twenty_four ... ok` | pass |
 | C33 | `run spectext / test section_1_rule_11_states_the_loop_and_depth_bounds ... ok` | pass |
 | C34 | `run tctl / test unknown_decisions_merge_written_locals_and_loop_exits ... ok` | pass |
 | C35 | `run rt / test rt::control::tests::unrolled_cuts_at_sixty_four ... ok` | pass |
@@ -203,15 +203,15 @@ test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 
 ```
 test rt::real::tests::min_max_clamp_and_floor_carry_the_tangent_of_the_value_chosen ... ok
-test rt::real::tests::the_differentiable_rows_agree_with_finite_differences ... ok
-test rt::real::tests::the_piecewise_rows_have_derivative_zero_or_one ... ok
+test runtime::real::tests::the_differentiable_rows_agree_with_finite_differences ... ok
+test runtime::real::tests::the_piecewise_rows_have_derivative_zero_or_one ... ok
 test rt::real::tests::f64_is_a_real ... ok
-test rt::real::tests::dual_gives_the_interpreters_values_and_tangents ... ok
-test rt::int::tests::a_shift_by_the_width_or_more_is_the_truncated_result ... ok
+test runtime::real::tests::dual_gives_the_interpreters_values_and_tangents ... ok
+test runtime::integer::tests::a_shift_by_the_width_or_more_is_the_truncated_result ... ok
 test rt::int::tests::integer_rows_wrap_saturate_and_test_overflow ... ok
 test rt::real::tests::each_row_has_the_value_of_rusts_method ... ok
-test rt::int::tests::arithmetic_wraps_at_every_width ... ok
-test rt::control::tests::trips_panic_past_two_to_the_twenty_four ... ok
+test runtime::integer::tests::arithmetic_wraps_at_every_width ... ok
+test runtime::control::tests::trips_panic_past_two_to_the_twenty_four ... ok
 
 test result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 23 filtered out; finished in 0.12s
 

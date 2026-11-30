@@ -1,7 +1,7 @@
 # The storage model
 
 This page is the reference for what a `Design` stores: every id, node, payload and resolution
-slot, with its fields. It is generated from the types of `crates/piperine-lang/src/pom/` and
+slot, with its fields. It is generated from the types of `crates/piperine-language/src/pom/` and
 checked against them: every `pub struct`, `pub enum` and `pub trait` of that tree has a
 ``### `Name` `` heading here (or, for the handles, below in [Handles](#handles)).
 
@@ -324,7 +324,7 @@ Every item, field, port, parameter, signal and binding is a `DeclarationData` in
 
 ### `Name`
 
-*struct* in `src/pom/decl.rs`.
+*struct* in `src/pom/declaration.rs`.
 
 An identifier as written, with its range.
 
@@ -336,7 +336,7 @@ An identifier as written, with its range.
 
 ### `DeclarationData`
 
-*struct* in `src/pom/decl.rs`.
+*struct* in `src/pom/declaration.rs`.
 
 One declaration. `children` is in source order and complete: every declaration lexically inside this one, at the first level.
 
@@ -356,7 +356,7 @@ Read through the handle `Declaration` (see [Reflection](reflection.md#decl)).
 
 ### `DeclarationKind`
 
-*enum* in `src/pom/decl.rs`.
+*enum* in `src/pom/declaration.rs`.
 
 What a declaration is, with its payload.
 
@@ -390,7 +390,7 @@ What a declaration is, with its payload.
 
 ### `NamespaceOrigin`
 
-*enum* in `src/pom/decl.rs`.
+*enum* in `src/pom/declaration.rs`.
 
 Where a namespace comes from.
 
@@ -402,7 +402,7 @@ Where a namespace comes from.
 
 ### `NamespaceData`
 
-*struct* in `src/pom/decl.rs`.
+*struct* in `src/pom/declaration.rs`.
 
 Payload of a `Namespace` declaration (a file root or a `mod`).
 
@@ -414,7 +414,7 @@ Read through the handle `Namespace` (see [Reflection](reflection.md#namespace)).
 
 ### `UseData`
 
-*struct* in `src/pom/decl.rs`.
+*struct* in `src/pom/declaration.rs`.
 
 `use a::{b, c as d, e::*};`: the tree as written, and the same imports flattened to one entry per leaf.
 
@@ -427,7 +427,7 @@ Read through the handle `Use` (see [Reflection](reflection.md#use)).
 
 ### `UseTreeNode`
 
-*struct* in `src/pom/decl.rs`.
+*struct* in `src/pom/declaration.rs`.
 
 One node of a `use` tree: the path written at this level and what follows.
 
@@ -439,7 +439,7 @@ One node of a `use` tree: the path written at this level and what follows.
 
 ### `UseTreeKind`
 
-*enum* in `src/pom/decl.rs`.
+*enum* in `src/pom/declaration.rs`.
 
 What follows the path at one level of a `use` tree.
 
@@ -451,7 +451,7 @@ What follows the path at one level of a `use` tree.
 
 ### `Import`
 
-*struct* in `src/pom/decl.rs`.
+*struct* in `src/pom/declaration.rs`.
 
 One leaf of a `use` tree with its full path (every segment from the root of the tree; a `self` leaf names its prefix, so it has no `self` segment). The path node spans only the segments the leaf itself writes, never the braces or the other leaves around it.
 
@@ -463,7 +463,7 @@ One leaf of a `use` tree with its full path (every segment from the root of the 
 
 ### `ConstData`
 
-*struct* in `src/pom/decl.rs`.
+*struct* in `src/pom/declaration.rs`.
 
 `const NAME: ty = value;`; the value is absent in a trait.
 
@@ -476,7 +476,7 @@ Read through the handle `Const` (see [Reflection](reflection.md#const)).
 
 ### `FnData`
 
-*struct* in `src/pom/decl.rs`.
+*struct* in `src/pom/declaration.rs`.
 
 `fn name<..>(params) -> ret where cond { body }`.
 
@@ -492,7 +492,7 @@ Read through the handle `Function` (see [Reflection](reflection.md#function)).
 
 ### `FnParamData`
 
-*enum* in `src/pom/decl.rs`.
+*enum* in `src/pom/declaration.rs`.
 
 One parameter of a function.
 
@@ -506,7 +506,7 @@ Read through the handle `ReflectedFnParam` (see [Reflection](reflection.md#refle
 
 ### `DeclaredFieldsForm`
 
-*enum* in `src/pom/decl.rs`.
+*enum* in `src/pom/declaration.rs`.
 
 How a struct or a variant lists its fields.
 
@@ -518,7 +518,7 @@ How a struct or a variant lists its fields.
 
 ### `StructData`
 
-*struct* in `src/pom/decl.rs`.
+*struct* in `src/pom/declaration.rs`.
 
 `struct S<..> { fields }`; the fields are children after the generics.
 
@@ -532,7 +532,7 @@ Read through the handle `Struct` (see [Reflection](reflection.md#struct)).
 
 ### `FieldData`
 
-*struct* in `src/pom/decl.rs`.
+*struct* in `src/pom/declaration.rs`.
 
 `dir name: ty = init`; the name is absent in a tuple field.
 
@@ -546,7 +546,7 @@ Read through the handle `Field` (see [Reflection](reflection.md#field)).
 
 ### `EnumData`
 
-*struct* in `src/pom/decl.rs`.
+*struct* in `src/pom/declaration.rs`.
 
 `enum E<..> { variants }`; the variants are children after the generics.
 
@@ -554,7 +554,7 @@ Read through the handle `Enum` (see [Reflection](reflection.md#enum)).
 
 ### `DeclaredVariantData`
 
-*struct* in `src/pom/decl.rs`.
+*struct* in `src/pom/declaration.rs`.
 
 `Name`, `Name(T)`, `Name { f: T }`, with an optional `= discriminant`; the fields are children.
 
@@ -567,7 +567,7 @@ Read through the handle `Variant` (see [Reflection](reflection.md#variant)).
 
 ### `TraitData`
 
-*struct* in `src/pom/decl.rs`.
+*struct* in `src/pom/declaration.rs`.
 
 `trait Name<..>: Super { items }`; generics and items are children.
 
@@ -579,7 +579,7 @@ Read through the handle `Trait` (see [Reflection](reflection.md#trait)).
 
 ### `ImplData`
 
-*struct* in `src/pom/decl.rs`.
+*struct* in `src/pom/declaration.rs`.
 
 `impl<..> Trait for Type { items }`; generics and items are children.
 
@@ -592,7 +592,7 @@ Read through the handle `Impl` (see [Reflection](reflection.md#impl)).
 
 ### `GenericParamData`
 
-*enum* in `src/pom/decl.rs`.
+*enum* in `src/pom/declaration.rs`.
 
 `<T: Bound = Default>` or `<const N: u32 = 4>`.
 
@@ -605,7 +605,7 @@ Read through the handle `GenericParam` (see [Reflection](reflection.md#genericpa
 
 ### `DeclaredNatureData`
 
-*struct* in `src/pom/decl.rs`.
+*struct* in `src/pom/declaration.rs`.
 
 `nature Name<..> { potential: Voltage { .. }, flow: Current { .. }, value: T }`; generics and quantities are children.
 
@@ -618,7 +618,7 @@ Read through the handle `Nature` (see [Reflection](reflection.md#nature)).
 
 ### `NatureFieldNode`
 
-*enum* in `src/pom/decl.rs`.
+*enum* in `src/pom/declaration.rs`.
 
 One field of a nature, as written.
 
@@ -629,7 +629,7 @@ One field of a nature, as written.
 
 ### `QuantityData`
 
-*struct* in `src/pom/decl.rs`.
+*struct* in `src/pom/declaration.rs`.
 
 `potential: Voltage { access: v, units: "V" }`: the attribute list as written.
 
@@ -642,7 +642,7 @@ Read through the handle `Quantity` (see [Reflection](reflection.md#quantity)).
 
 ### `ModuleData`
 
-*struct* in `src/pom/decl.rs`.
+*struct* in `src/pom/declaration.rs`.
 
 `[extern "abi"] module Name<..>(ports) -> ret where cond { items result }`; generics, ports and body items are children, in that order.
 
@@ -659,7 +659,7 @@ Read through the handle `Module` (see [Reflection](reflection.md#module)).
 
 ### `PortData`
 
-*struct* in `src/pom/decl.rs`.
+*struct* in `src/pom/declaration.rs`.
 
 `dir name: ty = default`.
 
@@ -674,7 +674,7 @@ Read through the handle `Port` (see [Reflection](reflection.md#port)).
 
 ### `ParamData`
 
-*struct* in `src/pom/decl.rs`.
+*struct* in `src/pom/declaration.rs`.
 
 `name: ty = default where cond;`
 
@@ -688,7 +688,7 @@ Read through the handle `Param` (see [Reflection](reflection.md#param)).
 
 ### `SignalData`
 
-*struct* in `src/pom/decl.rs`.
+*struct* in `src/pom/declaration.rs`.
 
 `signal name: ty = init;`
 
@@ -701,7 +701,7 @@ Read through the handle `Signal` (see [Reflection](reflection.md#signal)).
 
 ### `LetData`
 
-*struct* in `src/pom/decl.rs`.
+*struct* in `src/pom/declaration.rs`.
 
 `let pat = value;` in a module body; the bindings of the pattern are children.
 
@@ -714,7 +714,7 @@ Read through the handle `Let` (see [Reflection](reflection.md#let)).
 
 ### `BindingData`
 
-*struct* in `src/pom/decl.rs`.
+*struct* in `src/pom/declaration.rs`.
 
 One identifier a pattern introduces.
 
@@ -727,7 +727,7 @@ Read through the handle `Binding` (see [Reflection](reflection.md#binding)).
 
 ### `BindingOrigin`
 
-*enum* in `src/pom/decl.rs`.
+*enum* in `src/pom/declaration.rs`.
 
 The syntactic place a binding comes from.
 
@@ -743,7 +743,7 @@ The syntactic place a binding comes from.
 
 ### `DefinitionData`
 
-*struct* in `src/pom/decl.rs`.
+*struct* in `src/pom/declaration.rs`.
 
 `place = value after delay;`
 
@@ -757,7 +757,7 @@ Read through the handle `Definition` (see [Reflection](reflection.md#definition)
 
 ### `GenerationData`
 
-*enum* in `src/pom/decl.rs`.
+*enum* in `src/pom/declaration.rs`.
 
 `for pat in iter { items }` or `if cond { items } else ..` over module or digital items, held as written: nothing is unrolled. The items are children.
 
@@ -770,7 +770,7 @@ Read through the handle `Generation` (see [Reflection](reflection.md#generation)
 
 ### `GenerationElseNode`
 
-*enum* in `src/pom/decl.rs`.
+*enum* in `src/pom/declaration.rs`.
 
 What follows `else` in a generation `if`.
 
@@ -781,7 +781,7 @@ What follows `else` in a generation `if`.
 
 ### `BehaviorData`
 
-*struct* in `src/pom/decl.rs`.
+*struct* in `src/pom/declaration.rs`.
 
 `analog<N> for Target { .. }` or `digital for Target { .. }`; an analog block's bindings and items, a digital block's reactions and generations, are children.
 
@@ -797,7 +797,7 @@ Read through the handle `Behavior` (see [Reflection](reflection.md#behavior)).
 
 ### `ReactionData`
 
-*struct* in `src/pom/decl.rs`.
+*struct* in `src/pom/declaration.rs`.
 
 `on event { ... }`
 
@@ -1067,7 +1067,7 @@ The forms of a statement.
 | Variant | Payload | Meaning |
 | --- | --- | --- |
 | `Let` | `{ pattern: PatternId, value_type: Option<BodyTypeId>, initial_value: Option<BodyExpressionId>, else_: Option<BlockNode> }` | `let pat: ty = init else { diverge };` |
-| `ReflectedExpression` | `{ expr: BodyExpressionId, semi: bool }` | `semi: false` on the last statement of a block is the block's value. |
+| `Expression` | `{ expression: BodyExpressionId, semi: bool }` | `semi: false` on the last statement of a block is the block's value. |
 | `Item` | `(DeclarationId)` | An item written inside a block; the declaration is a child of the enclosing declaration. |
 | `Contribution` | `{ left: BodyExpressionId, right: BodyExpressionId }` | `lhs +> rhs;` |
 | `Commit` | `{ place: BodyExpressionId, value: BodyExpressionId, after: Option<BodyExpressionId> }` | `place <- value [after delay];` |
@@ -1397,7 +1397,7 @@ Where a core function of `std/core.msl` may be called (§14 table, "Allowed in")
 
 ### `StandardLibrary`
 
-*struct* in `src/pom/stdlib.rs`.
+*struct* in `src/pom/standard_library.rs`.
 
 The embedded standard library as a host or a test reads it. `StandardLibrary::file("std/traits.msl")` is the text of one embedded file, for a design that builds its own `std` from some of them.
 

@@ -1,6 +1,6 @@
 //! Scope: chapter 1 of the Book, "Welcome" (feature `root-e2e`, RE-02 and RE-03): the resistor, the
 //! RC project `piperine new rc` makes, the monitor, the delayed bench and the inverter run through
-//! `piperine::` (`Project`, `Session`), and each value the chapter states about them (the 63 % and
+//! `piperine::` (`ApiProject`, `Session`), and each value the chapter states about them (the 63 % and
 //! 86 % of the charge, the crossing at 693.1 ns against 693.147 ns, the operating point's 1 V) is
 //! asserted at the precision the Book prints it. Each test opens with the inventory ids it holds, from
 //! `tests/book/inventory.tsv`.

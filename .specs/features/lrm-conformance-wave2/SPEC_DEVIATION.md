@@ -172,7 +172,7 @@ do escopo do task que fechou o item pai.
 | `analysis("ic")`/`analysis("nodeset")` são aceitos sintaticamente mas nunca comparam verdadeiro (sentinela `NEVER`) — o solver não rastreia essas duas sub-fases hoje | §4.6 Tab. 4-17 | `crates/piperine-codegen/src/emit/analog_expr.rs:463-479` |
 | `$analog_node_alias`/`$analog_port_alias` com argumento **não-constante** (dinâmico, por sweep-point) segue fora de escopo — conflita com MD-18 (compile-once); a forma **constante** foi implementada (T56) | §9.20 | `crates/piperine-codegen/src/emit/analog_expr.rs:331-345` |
 | `ddt`/`idt`/`idtmod`'s argumento `abstol`\|`nature` — `ddt` e `idtmod` (offset) já carregam; o `abstol`\|`nature` de cauda de `idt`/`idtmod` (o 4º/5º argumento, distinto do `abstol` de 2 args de `ddt` já implementado) segue fora de escopo, documentado como "tracked separately" | §4.5.4/§4.5.5 | `crates/piperine-codegen/src/resolve/pom/analog_ops.rs:97-99,116-118` |
-| `parameter`/`localparam` declarados dentro de um bloco `generate` não são desenrolados — nets/behaviors/vars/instâncias já são (T51); um parâmetro generate-local cai em `_ => {}` | §6.6 | `crates/piperine-lang/src/elab/lower/generate.rs:19-25` |
+| `parameter`/`localparam` declarados dentro de um bloco `generate` não são desenrolados — nets/behaviors/vars/instâncias já são (T51); um parâmetro generate-local cai em `_ => {}` | §6.6 | `crates/piperine-language/src/elab/lower/generate.rs:19-25` |
 | Herança de `abstol` por **natureza de fluxo** (a metade de §6.5.8 sobre flow, distinta da de potencial já implementada em T48) não está coberta | §6.5.8 | `crates/piperine-solver/src/analyses/context.rs:58-63` |
 | Concatenação/replicação de string funciona apenas quando toda a expressão é elaboration-constant (o caso do `$display`/format-string); uma expressão de string dinâmica em concat/replication segue rejeitada loud (mesmo caminho que já rejeitava vetores numéricos) | §3.3/§4.2.13 | `crates/piperine-codegen/src/emit/digital_expr.rs:82-84` |
 
@@ -197,9 +197,9 @@ relevantes desde 2026-08-19, exceto que `paramset name (module);` (parênteses) 
 | Escape `\%` em strings | lexer |
 | `'{` como lexema distinto (assignment patterns) | lexer |
 | Operadores `<<<`/`>>>` | lexer |
-| Nets sentinel `$unconnected` | `crates/piperine-lang/src/pom/net_type.rs:38-50` — verificado, ainda presente |
-| `paramset name (module);` com parênteses — agora puramente extensão adicional (a forma LRM sem parênteses também parseia desde T61) | `crates/piperine-lang/src/grammar/item.rs:1505-1516` |
-| Inicializadores de variável (`integer st = 0;`) | na verdade **LRM-conformes** (A.2.2.1) — verificado: `crates/piperine-lang/tests/annex_a_grammar.rs:81` referencia A.2.2.1 diretamente |
+| Nets sentinel `$unconnected` | `crates/piperine-language/src/pom/net_type.rs:38-50` — verificado, ainda presente |
+| `paramset name (module);` com parênteses — agora puramente extensão adicional (a forma LRM sem parênteses também parseia desde T61) | `crates/piperine-language/src/grammar/item.rs:1505-1516` |
+| Inicializadores de variável (`integer st = 0;`) | na verdade **LRM-conformes** (A.2.2.1) — verificado: `crates/piperine-language/tests/annex_a_grammar.rs:81` referencia A.2.2.1 diretamente |
 
 ---
 

@@ -6,7 +6,7 @@
 
 use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::circuits::CircuitBuilding;
-use piperine_device_fixtures::mixed;
+use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::scripted::ScriptedAnalog;
 use piperine_device_fixtures::scripted::ScriptedDiscrete;
 use piperine_device_fixtures::scripted::ScriptedLog;
@@ -45,7 +45,7 @@ impl Scenario {
         let source = builder.node("source");
         let output = builder.node("output");
         builder.device(
-            mixed::BitDigitalToAnalog::module(),
+            mixed_design::BitDigitalToAnalog::module(),
             "dac",
             &[("vref", ParamValue::Real(1.0))],
             &[BindPort::Net("code".to_string()), BindPort::Node(source.clone())],
@@ -204,7 +204,7 @@ fn a_pure_analog_circuit_runs_no_instant() {
 #[test]
 fn a_reaction_on_settle_runs_an_instant_at_every_accepted_step() {
     let result = Scenario::rc_with(|builder| {
-        builder.device(mixed::SettleCount::module(), "settle", &[], &[]);
+        builder.device(mixed_design::SettleCount::module(), "settle", &[], &[]);
     });
     let statistics = result.statistics();
 

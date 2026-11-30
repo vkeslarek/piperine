@@ -8,7 +8,7 @@
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::solver_devices::abi_tran::{ChargedCapacitor, FlakyCapacitor};
 use piperine_device_fixtures::circuits::Counting;
-use piperine_device_fixtures::mixed;
+use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::digital;
 use std::sync::Arc;
 
@@ -253,12 +253,12 @@ struct ChargedCircuit;
 
 impl ChargedCircuit {
 
-    /// The charged c helper `charged_c`.
+    /// The charged c helper `charged_capacitor`.
     fn charged_capacitor() -> &'static CallModule {
         ChargedCapacitor::module()
     }
 
-    /// The flaky c helper `flaky_c`.
+    /// The flaky c helper `flaky_capacitor`.
     fn flaky_capacitor() -> &'static CallModule {
         FlakyCapacitor::module()
     }
@@ -300,7 +300,7 @@ impl ChargedCircuit {
         CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &top, &out);
         CircuitBuilding::add_capacitor(&mut b, "c1", 1.0e-9, &out, &gnd);
         if let Some(cap) = cap {
-            b.device(mixed::Capped::module(), "cap0", &[("cap", ParamValue::Real(cap))], &[BindPort::Node(top)]);
+            b.device(mixed_design::Capped::module(), "cap0", &[("cap", ParamValue::Real(cap))], &[BindPort::Node(top)]);
         }
         let mut circuit = b.build().expect("build");
         let mut options = TransientAnalysisOptions::new(stop, 1.0e-7);
@@ -349,7 +349,7 @@ impl ChargedCircuit {
         let c = b.node(&format!("{name}_c"));
         let code = || BindPort::Net(format!("{name}_code"));
         b.device(digital::Timer::module(), &format!("clk_{name}"), &[("half", ParamValue::Real(half))], &[code()]);
-        b.device(mixed::BitDigitalToAnalog::module(), &format!("dac_{name}"), &[("vref", ParamValue::Real(1.0))], &[code(), BindPort::Node(o.clone())]);
+        b.device(mixed_design::BitDigitalToAnalog::module(), &format!("dac_{name}"), &[("vref", ParamValue::Real(1.0))], &[code(), BindPort::Node(o.clone())]);
         CircuitBuilding::add_resistor(b, &format!("r_{name}"), 1.0e3, &o, &c);
         CircuitBuilding::add_capacitor(b, &format!("c_{name}"), 1.0e-9, &c, &gnd);
     }

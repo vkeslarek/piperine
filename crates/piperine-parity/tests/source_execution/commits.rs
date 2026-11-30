@@ -8,7 +8,7 @@
 use piperine_parity::project::ParityProject;
 use std::path::Path;
 use piperine_parity::buck_fixture::{NetChanges, HIGH, LOW};
-use piperine_parity::mixed::BuiltDesign;
+use piperine_parity::mixed_design::BuiltDesign;
 
 /// One nanosecond in ticks.
 const NS: i64 = 1_000_000;

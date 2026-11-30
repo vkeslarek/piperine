@@ -46,7 +46,7 @@ graph TD
 
 The JIT gains one thing it did not have: a call to a `piperine-signal`
 function. That is not new machinery — it is the `MATH_FNS` mechanism
-(`piperine-lang/src/math.rs:47`, imported at
+(`piperine-language/src/math.rs:47`, imported at
 `kernel/analog/compile.rs:148-164`) applied to a second table.
 
 ### Approach taken, and the one rejected
@@ -83,7 +83,7 @@ change lands.
 | `signal::events::{EventDetector, Trigger, CrossDir}` | `piperine-signal/src/events.rs:47` | Import. `fired(trigger, value, time, period)` is codegen's signature with `trigger` by value instead of by reference |
 | `signal::limit::{Limiter, LimitKind, pnjlim, fetlim, limvds}` | `piperine-signal/src/limit.rs:59,143` | Two uses: `Limiter` replaces the device-side bookkeeping; the three free functions become JIT-linked symbols |
 | `signal::behavior::table::Table` | `piperine-signal/src/behavior/table.rs:52` | Construct in the lowerer for validation + segment geometry; needs one new accessor (below) |
-| `MathFn` + `MATH_FNS` pattern | `piperine-lang/src/math.rs:8,47` | Copy the shape for `LIMIT_FNS`: `{ name, arity, symbol }` + a `mod wrappers` of `extern "C"` fns |
+| `MathFn` + `MATH_FNS` pattern | `piperine-language/src/math.rs:8,47` | Copy the shape for `LIMIT_FNS`: `{ name, arity, symbol }` + a `mod wrappers` of `extern "C"` fns |
 | JIT symbol import loop | `kernel/analog/compile.rs:148-164` | Add a second loop over `LIMIT_FNS`; signature builder already generalizes over `arity` |
 | `CseKey::Limit(slot)` | `emit/analog_expr.rs:311` | Unchanged — the call result is inserted under the same key, so a repeated `$limit` still collapses |
 | `Quad::{from_logic, to_logic}` | `device/digital.rs:19-35` | Keep as codegen's encoding; add `Quad → signal::logic::Logic` beside it |
@@ -97,7 +97,7 @@ change lands.
 | Cranelift JIT (analog) | One additional `jit_builder.symbol()` + `declare_function(Linkage::Import)` loop over `LIMIT_FNS` |
 | Cranelift JIT (digital) | **None.** `$limit` is analog-only; `kernel/digital/compile.rs`'s `MATH_FNS` loops are untouched |
 | Symbolic differentiation | **None.** `resolve/diff.rs:264` already treats `$limit` as transparent (`d(vnew)/dV`); a call is a value site |
-| `piperine-lang` headers (MD-24) | **None.** `$limit` is already a declared `extern task`; `pnjlim`/`fetlim`/`limvds` are kind-string *arguments*, not referenceable names |
+| `piperine-language` headers (MD-24) | **None.** `$limit` is already a declared `extern task`; `pnjlim`/`fetlim`/`limvds` are kind-string *arguments*, not referenceable names |
 | Solver ABI | **None.** No `Element` method changes, no new capability bit, no `EventKind` |
 
 ---
@@ -156,8 +156,8 @@ change lands.
   - `const LIMIT_FNS: &[LimitFn]` — `pnjlim`/4, `fetlim`/3, `limvds`/2
   - `mod wrappers { pub extern "C" fn pnjlim(vnew, vold, vte, vcrit) -> f64 { signal::limit::pnjlim(..) } ... }`
 - **Dependencies**: `piperine-signal`
-- **Reuses**: `piperine-lang/src/math.rs:8-73` verbatim in shape (MD-13 rule 5: a data table plus plain wrappers, never a macro)
-- **Why a codegen-local table**: putting these in `piperine-lang::math` would make the *frontend* depend on `piperine-signal` for symbols only codegen links.
+- **Reuses**: `piperine-language/src/math.rs:8-73` verbatim in shape (MD-13 rule 5: a data table plus plain wrappers, never a macro)
+- **Why a codegen-local table**: putting these in `piperine-language::math` would make the *frontend* depend on `piperine-signal` for symbols only codegen links.
 
 ### `piperine-codegen` — `$limit` emission
 
@@ -261,7 +261,7 @@ four round-trip both ways.
 
 | Decision | Choice | Rationale |
 |---|---|---|
-| Where `LIMIT_FNS` lives | `piperine-codegen/src/kernel/analog/limits.rs` | Codegen is the only linker of these symbols; `piperine-lang` has no reason to see `piperine-signal` |
+| Where `LIMIT_FNS` lives | `piperine-codegen/src/kernel/analog/limits.rs` | Codegen is the only linker of these symbols; `piperine-language` has no reason to see `piperine-signal` |
 | Registration scope | Analog JIT only | `$limit` is analog-only; unused imports in the digital module would be noise |
 | Slot carrying | A named `SlottedOperator` wrapper | Preserves `op.slot()` call sites; MD-13 rules 1–2 (methods have an owner) reject a bare `Vec<(usize, Operator)>` |
 | Four-state type | `piperine-signal` defines its own `Logic` | The purity guard forbids a `piperine-solver` dependency; discriminants pinned + round-trip tested |

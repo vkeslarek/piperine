@@ -1,8 +1,8 @@
 //! The array pin (composite-values CV-23, CV-25, CV-27; abi.md §3): what an array of discrete carriers is in the
 //! shape. An array carrier (`Carrier::count`) is **one** `DISCRETE` pin with a `count` and the layout of one element;
 //! its pin's `init` is one element (`[x; K]`) or every element (`[a, b, c]`). A read of the whole array or of a
-//! run-time element is a `WHOLE` cell (`Source::Whole`, a reaction's), a read of a constant element a cell naming the
-//! element (`Source::Element`). A commit names an element at run time (`Host.commit_element`); its statement declares
+//! run-time element is a `WHOLE` cell (`PlanSource::Whole`, a reaction's), a read of a constant element a cell naming the
+//! element (`PlanSource::Element`). A commit names an element at run time (`Host.commit_element`); its statement declares
 //! the byte range inside one element, which is the whole element or the levels of a field or of a value array's element
 //! (`Statement.offset`, `Statement.len`).
 

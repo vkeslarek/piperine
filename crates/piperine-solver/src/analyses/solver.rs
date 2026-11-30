@@ -11,7 +11,7 @@ use crate::analyses::{ac, dc, noise, tf, transient};
 /// The host entry point: owns the circuit + run configuration, initializes
 /// the process globals once (MD-06), and hands out the five analyses.
 pub struct Solver {
-    circuit: crate::core::circuit::CircuitInstance,
+    circuit: crate::circuit::instance::CircuitInstance,
     context: AnalysisContext,
     policy: Policy,
     tran_opts: transient::TransientAnalysisOptions,
@@ -19,7 +19,7 @@ pub struct Solver {
 }
 
 impl Solver {
-    pub fn new(circuit: crate::core::circuit::CircuitInstance) -> Self {
+    pub fn new(circuit: crate::circuit::instance::CircuitInstance) -> Self {
         Self {
             circuit,
             context: AnalysisContext::default(),
@@ -70,42 +70,42 @@ impl Solver {
         self
     }
 
-    /// Initializes process globals (tracing, faer) via `Context::init_global`
+    /// Initializes process globals (tracing, faer) via `AnalysisContext::initialize_global`
     /// — guarded by `Once`, so repeated builds are free. Returns self (moves on).
     pub fn build(self) -> Self {
         AnalysisContext::initialize_global();
         self
     }
 
-    pub fn dc(&mut self) -> crate::core::result::Result<dc::DcSolver<'_>> {
+    pub fn dc(&mut self) -> crate::circuit::result::Result<dc::DcSolver<'_>> {
         let mut solver = self.circuit.dc(self.context.clone())?;
         solver.policy = self.policy.clone();
         solver.host = self.host.clone();
         Ok(solver)
     }
 
-    pub fn tran(&mut self) -> crate::core::result::Result<transient::TransientSolver<'_>> {
+    pub fn tran(&mut self) -> crate::circuit::result::Result<transient::TransientSolver<'_>> {
         let mut solver = self.circuit.transient(self.tran_opts.clone(), self.context.clone())?;
         solver.policy = self.policy.clone();
         solver.host = self.host.clone();
         Ok(solver)
     }
 
-    pub fn ac(&mut self) -> crate::core::result::Result<ac::AcSolver<'_>> {
+    pub fn ac(&mut self) -> crate::circuit::result::Result<ac::AcSolver<'_>> {
         let mut solver = ac::AcSolver::observed_by(&mut self.circuit, self.context.clone(), self.host.clone())?;
         solver.policy = self.policy.clone();
         Ok(solver)
     }
 
-    pub fn noise(&mut self, opts: noise::NoiseAnalysisOptions) -> crate::core::result::Result<noise::NoiseSolver<'_>> {
+    pub fn noise(&mut self, opts: noise::NoiseAnalysisOptions) -> crate::circuit::result::Result<noise::NoiseSolver<'_>> {
         noise::NoiseSolver::observed_by(&mut self.circuit, opts, self.context.clone(), self.host.clone())
     }
 
-    pub fn tf(&mut self, opts: tf::TransferFunctionAnalysisOptions) -> crate::core::result::Result<tf::TransferFunctionSolver<'_>> {
+    pub fn tf(&mut self, opts: tf::TransferFunctionAnalysisOptions) -> crate::circuit::result::Result<tf::TransferFunctionSolver<'_>> {
         self.circuit.transfer_function(opts, self.context.clone())
     }
 
-    pub fn circuit(&self) -> &crate::core::circuit::CircuitInstance {
+    pub fn circuit(&self) -> &crate::circuit::instance::CircuitInstance {
         &self.circuit
     }
 

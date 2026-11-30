@@ -37,7 +37,7 @@ otherwise violate silently. A task is not done if it breaks one.
 
 ### E-STD — the Piperine error standard (user requirement: "erros bem descritivos")
 
-Derived from the existing pattern (`piperine-lang/src/pom/error.rs`,
+Derived from the existing pattern (`piperine-language/src/pom/error.rs`,
 `parse/error.rs`) **plus two corrections** the scan exposed:
 
 1. **Typed variant per failure mode.** One enum variant per distinct cause,
@@ -52,7 +52,7 @@ Derived from the existing pattern (`piperine-lang/src/pom/error.rs`,
    what was expected at that span (the good existing example:
    `"found this instead of expected token"`, `parse/error.rs:16`).
 4. **`#[help(...)]` on every variant** — the actionable next step. *Currently
-   used nowhere in `piperine-lang`; it is the concrete upgrade this feature
+   used nowhere in `piperine-language`; it is the concrete upgrade this feature
    introduces.*
 5. **LRM clause citation.** Any error enforcing a Verilog-AMS rule names the
    clause (`"LRM §3.6.1.2"`, `"Annex C"`) in the help text, so the user can
@@ -64,15 +64,15 @@ Derived from the existing pattern (`piperine-lang/src/pom/error.rs`,
 
 | Range | Domain | Owner |
 |---|---|---|
-| E1xxx | lexical / preprocessor / parse | `piperine-vams` (structured) → rendered by `piperine-lang` |
-| E2xxx | elaboration | `piperine-lang` (existing, extended) |
-| E3xxx | reflection / navigation | `piperine-lang` (existing) |
-| **E4xxx** | **LRM conformance violations that cite a clause** (Annex C subset, Annex F resolution, nature/discipline binding, connect-module rules) | **new, `piperine-lang`** |
+| E1xxx | lexical / preprocessor / parse | `piperine-vams` (structured) → rendered by `piperine-language` |
+| E2xxx | elaboration | `piperine-language` (existing, extended) |
+| E3xxx | reflection / navigation | `piperine-language` (existing) |
+| **E4xxx** | **LRM conformance violations that cite a clause** (Annex C subset, Annex F resolution, nature/discipline binding, connect-module rules) | **new, `piperine-language`** |
 
 **Purity consequence:** `piperine-vams` has an empty `[dependencies]` (T1),
 so it cannot use `thiserror`/`miette`. Its errors are a hand-written typed
 enum carrying every structured field **including the LRM clause**, with one
-`Display` impl and `std::error::Error`. `piperine-lang` owns the
+`Display` impl and `std::error::Error`. `piperine-language` owns the
 `From<piperine_vams::ParseError> for ElabError` conversion that attaches
 labels, help, code and source. **Descriptiveness lives in the data, which the
 pure crate carries; rendering lives at the boundary.**
@@ -88,8 +88,8 @@ pure crate carries; rendering lives at the boundary.**
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 |---|---|---|---|---|
 | Parser / lexer / preprocessor (`piperine-vams/src/`) | integration | Every LRM production/token form in scope has a test; every error variant has a test asserting its code + span + help | `crates/piperine-vams/tests/*.rs` | `cargo test -p piperine-vams` |
-| POM types (`piperine-lang/src/pom/`) | integration | 1:1 to spec ACs; every listed edge case | `crates/piperine-lang/tests/*.rs` | `cargo test -p piperine-lang` |
-| Elaboration passes (`piperine-lang/src/elab/`) | integration | All branches; every fail-loud path asserted with its diagnostic code | `crates/piperine-lang/tests/*.rs` | `cargo test -p piperine-lang` |
+| POM types (`piperine-language/src/pom/`) | integration | 1:1 to spec ACs; every listed edge case | `crates/piperine-language/tests/*.rs` | `cargo test -p piperine-language` |
+| Elaboration passes (`piperine-language/src/elab/`) | integration | All branches; every fail-loud path asserted with its diagnostic code | `crates/piperine-language/tests/*.rs` | `cargo test -p piperine-language` |
 | Codegen (`piperine-codegen/src/`) | integration | Behavior-preserving: existing suite must stay green; new constructs get new targets | `crates/piperine-codegen/tests/*.rs` | `cargo test -p piperine-codegen` |
 | Host surface / cross-crate / numeric oracles | integration | ngspice tolerance contracts **unchanged**; `run_examples.rs` logic unchanged | `tests/*.rs` | `cargo test --workspace` |
 | Conformance gates (Annex A/B/C, purity, `.phdl` shrink) | integration | Mechanical, exhaustive over the enumerated set | `crates/piperine-vams/tests/`, `tests/` | `cargo test --workspace` |
@@ -209,7 +209,7 @@ T53 → T54 → T55 → T56 → T57 → T58
 **What**: `ParseError` + `ParseErrorKind` carrying structured fields and the LRM clause, with hand-written `Display`/`Error` (no `thiserror` — purity).
 **Where**: `crates/piperine-vams/src/error.rs`, `crates/piperine-vams/tests/errors.rs`
 **Depends on**: T1
-**Reuses**: `piperine-lang/src/parse/error.rs` for shape — **explicitly not** its `Generic`/`Legacy` free-string variants or `From<String>`/`From<&str>` impls
+**Reuses**: `piperine-language/src/parse/error.rs` for shape — **explicitly not** its `Generic`/`Legacy` free-string variants or `From<String>`/`From<&str>` impls
 **Requirement**: VAMS-05, C8
 
 **Done when**:
@@ -486,7 +486,7 @@ T53 → T54 → T55 → T56 → T57 → T58
 
 #### T17: POM `Nature`
 **What**: `Nature` type per design §5.1 — standalone, derivable, five named standard attributes.
-**Where**: `crates/piperine-lang/src/pom/nature.rs`, `crates/piperine-lang/tests/pom_nature.rs`
+**Where**: `crates/piperine-language/src/pom/nature.rs`, `crates/piperine-language/tests/pom_nature.rs`
 **Depends on**: T16
 **Reuses**: `pom/module.rs` type conventions (`span`/`doc`/`Named`/`Kinded`)
 **Requirement**: VAMS-01
@@ -495,7 +495,7 @@ T53 → T54 → T55 → T56 → T57 → T58
 - [x] `abstol`/`access`/`units`/`idt_nature`/`ddt_nature` are **named fields**, not map entries (design §5.1 rationale)
 - [x] `parent` supports derived natures (§3.6.1.1); user-defined attributes in a separate map (§3.6.1.3)
 - [x] Implements `Named`/`Kinded` like its siblings
-- [x] Gate passes: `cargo test -p piperine-lang`
+- [x] Gate passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(pom): add the Nature node for LRM 3.6.1`
@@ -504,7 +504,7 @@ T53 → T54 → T55 → T56 → T57 → T58
 
 #### T18: POM `Branch`
 **What**: `Branch` type per design §5.2 — named and implicit, potential/flow kind.
-**Where**: `crates/piperine-lang/src/pom/branch.rs`, `crates/piperine-lang/tests/pom_branch.rs`
+**Where**: `crates/piperine-language/src/pom/branch.rs`, `crates/piperine-language/tests/pom_branch.rs`
 **Depends on**: T17
 **Requirement**: VAMS-02
 
@@ -512,7 +512,7 @@ T53 → T54 → T55 → T56 → T57 → T58
 - [x] Named, implicit and ground-referenced branches representable
 - [x] Contributing both potential and flow to one branch is a typed E4xxx error citing LRM §5, with both contribution spans labelled (E-STD 6)
 - [x] Switch-branch behavior modelled explicitly, not by relaxing that check
-- [x] Gate passes: `cargo test -p piperine-lang`
+- [x] Gate passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(pom): add the Branch node and contribution-kind checking`
@@ -521,7 +521,7 @@ T53 → T54 → T55 → T56 → T57 → T58
 
 #### T19: E4xxx LRM-conformance error family
 **What**: The new diagnostic range for clause-citing semantic errors, per E-STD.
-**Where**: `crates/piperine-lang/src/pom/error.rs` (extend), `crates/piperine-lang/tests/errors_lrm.rs`
+**Where**: `crates/piperine-language/src/pom/error.rs` (extend), `crates/piperine-language/tests/errors_lrm.rs`
 **Depends on**: T18
 **Reuses**: existing `ElabError`/`ElabErrorKind` shape
 **Requirement**: C8, VAMS-05
@@ -531,7 +531,7 @@ T53 → T54 → T55 → T56 → T57 → T58
 - [x] **Every** new variant has descriptive `#[label]` text, a `#[help]`, and the LRM clause in the help (E-STD 3/4/5) — no `"here"` labels
 - [ ] `From<piperine_vams::ParseError> for ElabError` maps structured parse data onto E1xxx diagnostics with labels + help — **deferred to T21** (piperine-vams dependency is wired there)
 - [x] Test asserts each new variant renders code, span, label text and help
-- [x] Gate passes: `cargo test -p piperine-lang`
+- [x] Gate passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): E4xxx LRM-conformance diagnostics with clause citations`
@@ -540,14 +540,14 @@ T53 → T54 → T55 → T56 → T57 → T58
 
 #### T20: POM module/design fields for VAMS
 **What**: `Module` gains `natures`/`branches`/`genvars`/`paramsets`; `Design` keeps exactly one derived artifact.
-**Where**: `crates/piperine-lang/src/pom/{module.rs,design.rs}`, `crates/piperine-lang/tests/pom_vams_shape.rs`
+**Where**: `crates/piperine-language/src/pom/{module.rs,design.rs}`, `crates/piperine-language/tests/pom_vams_shape.rs`
 **Depends on**: T19
 **Requirement**: VAMS-01, VAMS-04
 
 **Done when**:
 - [x] New collections added; existing fields untouched
 - [x] Test asserts `Design::flat_modules` remains the **only** derived artifact (design §5.3)
-- [x] Gate passes: `cargo test -p piperine-lang`
+- [x] Gate passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(pom): module and design fields for Verilog-AMS constructs`
@@ -556,18 +556,18 @@ T53 → T54 → T55 → T56 → T57 → T58
 
 ### Phase 5 — VAMS → POM elaboration (S2b)
 
-#### T21: Wire `piperine-vams` into `piperine-lang`; behavior body retarget
+#### T21: Wire `piperine-vams` into `piperine-language`; behavior body retarget
 **What**: Add the dependency; POM re-exports `piperine_vams::ast::Stmt` as `BehaviorStmt` (design F1 pattern preserved). **Re-spec'd by MD-44 (2026-08-12): the PHDL parse path is deleted here — no S2 dual-frontend period.**
-**Where**: `crates/piperine-lang/{Cargo.toml,src/pom/behavior.rs}`, plus every PHDL-AST-coupled call site that the swap breaks
+**Where**: `crates/piperine-language/{Cargo.toml,src/pom/behavior.rs}`, plus every PHDL-AST-coupled call site that the swap breaks
 **Depends on**: T20 + a pre-T21 deviations commit (From<piperine_vams::ParseError> + Design::paramsets)
 **Requirement**: VAMS-02, VAMS-03
 
 **Done when**:
-- [x] `piperine-vams` is a `piperine-lang` dependency (added in pre-T21 commit)
+- [x] `piperine-vams` is a `piperine-language` dependency (added in pre-T21 commit)
 - [x] `BehaviorStmt` re-export now points at the VAMS AST (`pub use piperine_vams::ast::Stmt as BehaviorStmt`)
 - [x] PHDL-elaboration tests that touched behaviors/contributions/events either compile-fail *predictably* (with each failure documented in this task's progress-log entry) or have been rewritten against VAMS source in this same commit — scope widened by MD-45 to every PHDL-syntax-only construct (generics/capability/bundle/enum/constraint-block/extern), not just behaviors; see progress log
-- [x] `cargo build -p piperine-lang` (lib) compiles with zero warnings; `cargo build --workspace` fails in `piperine-codegen`/`piperine-lang-server` (Phase 6/7, out of this task's scope, documented below)
-- [ ] VAMS-originated `piperine-lang` tests stay above the T20 baseline of 468 passing — **not met, documented as an accepted consequence of MD-45's wider scope** (see progress log: 102 passing today, down from 468, because MD-45 authorized gutting far more PHDL-only surface than the 468 baseline's "behaviors/contributions/events" framing anticipated)
+- [x] `cargo build -p piperine-language` (lib) compiles with zero warnings; `cargo build --workspace` fails in `piperine-codegen`/`piperine-lang-server` (Phase 6/7, out of this task's scope, documented below)
+- [ ] VAMS-originated `piperine-language` tests stay above the T20 baseline of 468 passing — **not met, documented as an accepted consequence of MD-45's wider scope** (see progress log: 102 passing today, down from 468, because MD-45 authorized gutting far more PHDL-only surface than the 468 baseline's "behaviors/contributions/events" framing anticipated)
 - [x] Progress log names every PHDL test that broke and why (acceptance per MD-44 §3 / MD-45)
 
 **Tests**: integration · **Gate**: build (relaxed per MD-44 §3: PHDL-originated compile failures are documented, not gated)
@@ -577,7 +577,7 @@ T53 → T54 → T55 → T56 → T57 → T58
 
 #### T22: VAMS→POM lowering — modules, ports, params, nets
 **What**: The structural lowering pass from `ast::SourceFile` to POM modules.
-**Where**: `crates/piperine-lang/src/elab/lower/vams.rs`, `crates/piperine-lang/tests/vams_lower_structure.rs`
+**Where**: `crates/piperine-language/src/elab/lower/vams.rs`, `crates/piperine-language/tests/vams_lower_structure.rs`
 **Depends on**: T21
 **Reuses**: `elab/lower/module.rs` conventions
 **Requirement**: VAMS-04
@@ -586,7 +586,7 @@ T53 → T54 → T55 → T56 → T57 → T58
 - [x] Modules, ports (both declaration styles), parameters, nets with disciplines lower to POM
 - [x] Instantiation (named + ordered, overrides) produces navigable `Instance`s
 - [x] MD-25 test: authored hierarchy walkable exactly as written
-- [x] Gate passes: `cargo test -p piperine-lang`
+- [x] Gate passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): lower VAMS module structure into the POM`
@@ -595,7 +595,7 @@ T53 → T54 → T55 → T56 → T57 → T58
 
 #### T23: VAMS→POM lowering — natures, disciplines, branches
 **What**: Lowering the continuous-domain declarations.
-**Where**: `crates/piperine-lang/src/elab/lower/vams.rs` (extend), `crates/piperine-lang/tests/vams_lower_analog.rs`
+**Where**: `crates/piperine-language/src/elab/lower/vams.rs` (extend), `crates/piperine-language/tests/vams_lower_analog.rs`
 **Depends on**: T22
 **Requirement**: VAMS-01, VAMS-02
 
@@ -603,7 +603,7 @@ T53 → T54 → T55 → T56 → T57 → T58
 - [x] Natures (incl. derived chains) and disciplines lower with all attributes
 - [x] Named + implicit branches resolve; access functions bind to branches
 - [x] Missing/ambiguous nature binding fails loud with an E4xxx citing §3.6.2.1
-- [x] Gate passes: `cargo test -p piperine-lang`
+- [x] Gate passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): lower natures, disciplines and branches into the POM`
@@ -612,14 +612,14 @@ T53 → T54 → T55 → T56 → T57 → T58
 
 #### T24: Retarget `eval/interp.rs` to the VAMS AST
 **What**: Const/parameter evaluation over VAMS expressions.
-**Where**: `crates/piperine-lang/src/eval/interp.rs`, `crates/piperine-lang/src/elab/const_eval.rs`
+**Where**: `crates/piperine-language/src/eval/interp.rs`, `crates/piperine-language/src/elab/const_eval.rs`
 **Depends on**: T23
 **Requirement**: VAMS-07, R6
 
 **Done when**:
 - [x] Evaluates VAMS constant expressions incl. parameter value ranges (§3.4.2) and `localparam`/`aliasparam` — SPEC_DEVIATION: `eval/interp.rs` itself was deleted at T21, not retargeted (MD-45) — `elab::const_eval::ConstEnv` evaluates `piperine_vams::ast::Expr` directly with a small self-contained recursive evaluator (no host-trait indirection needed, VAMS expressions have no blocks/lambdas to walk); T24's remaining scope (param ranges, `localparam`/`aliasparam`) is delivered here
 - [x] Range violation fails loud with an E4xxx naming the parameter, the offending value and the declared range (E-STD 3/6) — new E4006 `ParamRangeViolation`
-- [x] Gate passes: `cargo test -p piperine-lang`
+- [x] Gate passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `refactor(lang): retarget the const evaluator to the VAMS AST`
@@ -628,7 +628,7 @@ T53 → T54 → T55 → T56 → T57 → T58
 
 #### T25: `UnrollGenerate` pass
 **What**: New `ElabPass` unrolling `for`/`if`/`case` generate into elaborator state — never into `Design::modules`.
-**Where**: `crates/piperine-lang/src/elab/lower/generate.rs`, `crates/piperine-lang/src/elab/lower/passes.rs`, `crates/piperine-lang/tests/vams_generate.rs`
+**Where**: `crates/piperine-language/src/elab/lower/generate.rs`, `crates/piperine-language/src/elab/lower/passes.rs`, `crates/piperine-language/tests/vams_generate.rs`
 **Depends on**: T24
 **Reuses**: `elab/lower/flatten.rs` (the derived-artifact precedent), `ElabPass` table
 **Requirement**: VAMS-04
@@ -637,7 +637,7 @@ T53 → T54 → T55 → T56 → T57 → T58
 - [x] Inserted in `PASSES` — SPEC_DEVIATION: design §6's "position 5, after `ElabFns`, before `ElabModules`" assumed a pass list that no longer exists (`ElabFns` deleted, MD-45); placed after `ElabModules`/before `FlattenHierarchy` instead — functionally equivalent, since `lower_instance`'s port-order lookup reads the `Register`-populated symbol table, not `Design::modules`, so `UnrollGenerate` and `ElabModules` don't share mutable state either order
 - [x] **MD-25 test: `Design::modules` still shows the generate block as authored** — the unrolled form is reachable only through the derived path
 - [x] Name collision between a generated and an authored instance fails loud — SPEC_DEVIATION: message-only (`ElabErrorKind::Other`), not a two-`#[label]`-span E4xxx variant as literally worded; `pom::Instance` carries no per-instance span today (`span: None` at every construction site in `vams.rs`/`generate.rs`), and threading real spans through instance lowering is a larger change than this task's stated scope — tracked, not silently dropped
-- [x] Gate passes: `cargo test -p piperine-lang`
+- [x] Gate passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): UnrollGenerate pass writing only the derived artifact`
@@ -646,7 +646,7 @@ T53 → T54 → T55 → T56 → T57 → T58
 
 #### T26: `ResolveDisciplines` pass (Annex F)
 **What**: Discipline resolution for undeclared nets, committing to one Annex F method.
-**Where**: `crates/piperine-lang/src/elab/lower/disciplines.rs`, `passes.rs`, `crates/piperine-lang/tests/vams_discipline_resolution.rs`
+**Where**: `crates/piperine-language/src/elab/lower/disciplines.rs`, `passes.rs`, `crates/piperine-language/tests/vams_discipline_resolution.rs`
 **Depends on**: T25
 **Requirement**: VAMS-17
 
@@ -654,7 +654,7 @@ T53 → T54 → T55 → T56 → T57 → T58
 - [x] **Which Annex F method is used is decided here, stated in the pass's `//!` contract, and asserted by the test** — Basic discipline resolution (§7.4.4.1), the LRM's own stated default of the two documented methods; see `elab/lower/disciplines.rs`'s module doc for the full reasoning
 - [x] Behavior matches the LRM's own worked examples for that method — SPEC_DEVIATION (documented in the pass's own module doc): implements the core Basic-resolution mechanic (propagate a neighbour's known discipline across a direct connection, within one module, iterated to a fixed point across the whole design) rather than the full multi-level-hierarchy + `connect...resolveto` (ch. 10) machinery the complete LRM algorithm describes — that fuller form is `InsertConnectModules`'s territory (T52)
 - [x] Unresolvable discipline fails loud with an E4xxx naming the method applied and why it failed — E4003 `DisciplineResolutionFailed` (already declared at T19)
-- [x] Gate passes: `cargo test -p piperine-lang`
+- [x] Gate passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): ResolveDisciplines pass implementing Annex F`
@@ -663,14 +663,14 @@ T53 → T54 → T55 → T56 → T57 → T58
 
 #### T27: Annex C analog-subset enforcement
 **What**: Reject constructs used outside the context Annex C permits.
-**Where**: `crates/piperine-lang/src/elab/typecheck.rs` (extend), `crates/piperine-lang/tests/vams_annex_c.rs`
+**Where**: `crates/piperine-language/src/elab/typecheck.rs` (extend), `crates/piperine-language/tests/vams_annex_c.rs`
 **Depends on**: T26
 **Requirement**: VAMS-25
 
 **Done when**:
 - [x] A digital-only construct inside an analog-only context fails with the E4xxx variant citing Annex C
 - [x] Gate is written to extend as later phases add constructs (VAMS-25 is ongoing) — one recursive `check_analog_subset` walk over every analog behavior's `Stmt` tree; a later phase adds another `match` arm, not a second mechanism
-- [x] Gate passes: `cargo test -p piperine-lang`
+- [x] Gate passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): enforce the Annex C analog language subset`
@@ -686,7 +686,7 @@ T53 → T54 → T55 → T56 → T57 → T58
 **Requirement**: VAMS-02, VAMS-07
 
 **Done when**:
-- [x] All `piperine_lang::parse::ast` references replaced; new arms for VAMS-only expression forms
+- [x] All `piperine_language::parse::ast` references replaced; new arms for VAMS-only expression forms
 - [x] Unlowerable form ⇒ `CodegenError::Unsupported` naming the construct (C6)
 - [~] Gate passes: `cargo test -p piperine-codegen` — file builds/lints clean in isolation; whole-crate gate not literally runnable until T32 (design R3 dark middle, see Progress Log)
 
@@ -786,7 +786,7 @@ T53 → T54 → T55 → T56 → T57 → T58
 ---
 
 #### T35: Retarget `piperine-plugin` + attribute-carried `@device`/`@port`
-**Where**: `crates/piperine-plugin/src/host.rs`, `crates/piperine-lang/src/lib.rs` (`seed_device_port_schemas`)
+**Where**: `crates/piperine-plugin/src/host.rs`, `crates/piperine-language/src/lib.rs` (`seed_device_port_schemas`)
 **Depends on**: T34 · **Requirement**: VAMS-12, VAMS-13
 **Done when**:
 - [ ] `(* device = …, type = … *)` attribute instances bind exactly as PHDL `@device` did
@@ -799,7 +799,7 @@ T53 → T54 → T55 → T56 → T57 → T58
 
 #### T36: Rewrite `extern_coverage_guard.rs` for the VAMS surface
 **What**: Port MD-24's regression guard — **rewritten, never deleted** (design R9).
-**Where**: `crates/piperine-lang/tests/extern_coverage_guard.rs`
+**Where**: `crates/piperine-language/tests/extern_coverage_guard.rs`
 **Depends on**: T35 · **Requirement**: VAMS-13, R9
 **Done when**: every native table still has a matching textual declaration (now Annex D + attribute-declared) · guard fails if a name goes magic again · **Gate**: quick
 **Commit**: `test(lang): rewrite the declared-surface guard for Verilog-AMS`
@@ -815,8 +815,8 @@ T53 → T54 → T55 → T56 → T57 → T58
 ---
 
 #### T38: Delete the PHDL parser — ✅ ALREADY SATISFIED (see Progress Log; collapsed into T21 per MD-44 §4)
-**What**: Remove `piperine-lang/src/parse/` and the PHDL entry path.
-**Where**: `crates/piperine-lang/src/parse/` (delete), `crates/piperine-lang/src/lib.rs`
+**What**: Remove `piperine-language/src/parse/` and the PHDL entry path.
+**Where**: `crates/piperine-language/src/parse/` (delete), `crates/piperine-language/src/lib.rs`
 **Depends on**: T37 · **Requirement**: VAMS-11
 **Done when**:
 - [x] `parse_and_elaborate` keeps its signature; internals are VAMS-only
@@ -843,35 +843,35 @@ T53 → T54 → T55 → T56 → T57 → T58
 > oracle/tolerance unchanged (VAMS-08 edge case).
 
 #### T40: Migrate `headers/` stdlib → Annex D `.vams` — ✅ DONE (see Progress Log)
-**Where**: `crates/piperine-lang/headers/*.vams` · **Depends on**: T39 · **Requirement**: VAMS-09
+**Where**: `crates/piperine-language/headers/*.vams` · **Depends on**: T39 · **Requirement**: VAMS-09
 **Done when**: `disciplines.vams`/`constants.vams` derive from LRM Annex D · Piperine-specific surface is attribute-declared · each header elaborates standalone · **Gate**: quick
 **Commit**: `feat(headers): migrate the stdlib to Verilog-AMS Annex D`
 
 ---
 
 #### T41: Migrate `headers/spice/` device models → `.va` (part 1: passives, sources, switches, controlled) — ✅ DONE (see Progress Log)
-**Where**: `crates/piperine-lang/headers/spice/*.va` · **Depends on**: T40 · **Requirement**: VAMS-08
+**Where**: `crates/piperine-language/headers/spice/*.va` · **Depends on**: T40 · **Requirement**: VAMS-08
 **Done when**: ngspice provenance docstrings preserved verbatim · `tests/ngspice_*.rs` unchanged and green · **Gate**: full
 **Commit**: `feat(headers): migrate passive and source SPICE models to Verilog-A`
 
 ---
 
 #### T42: Migrate `headers/spice/` device models → `.va` (part 2: diode, bjt, jfet, mos) — ✅ DONE (see Progress Log)
-**Where**: `crates/piperine-lang/headers/spice/*.va` · **Depends on**: T41 · **Requirement**: VAMS-08
+**Where**: `crates/piperine-language/headers/spice/*.va` · **Depends on**: T41 · **Requirement**: VAMS-08
 **Done when**: junction-device op points match the ngspice oracle within the **existing** contract · a mismatch is root-caused, never tolerance-loosened · **Gate**: full
 **Commit**: `feat(headers): migrate junction SPICE models to Verilog-A`
 
 ---
 
 #### T43: Migrate `headers/spice/` device models → `.va` (part 3: tline, urc, lib) — ✅ DONE (see Progress Log)
-**Where**: `crates/piperine-lang/headers/spice/*.va` · **Depends on**: T42 · **Requirement**: VAMS-08
+**Where**: `crates/piperine-language/headers/spice/*.va` · **Depends on**: T42 · **Requirement**: VAMS-08
 **Done when**: remaining models migrated and green · **Gate**: full
 **Status**: All three (`tline`/`lib`/`urc`) migrated, verified, and green.
 `tline`/`lib` landed first (`23d840d`); `urc` was blocked on two genuine
-`piperine-lang` elaboration-layer gaps outside a header-migration task's file
+`piperine-language` elaboration-layer gaps outside a header-migration task's file
 scope — reported per this task's own instruction rather than decided here,
 then fixed as their own dedicated commits (`d551517`, `00073d1`, both outside
-`crates/piperine-lang/headers/spice/*.va`) before `urc.va` itself landed
+`crates/piperine-language/headers/spice/*.va`) before `urc.va` itself landed
 (`933dd74`). See Progress Log for the two gaps, root-cause evidence, the
 fixes, and `urc.va`'s own migration notes (including a third, pre-existing,
 now-documented gap: generate-loop/nested-instance param overrides don't
@@ -902,8 +902,8 @@ reproduction, and disposition.
 
 ---
 
-#### T45: Migrate `examples/` (24 files) + `piperine-lang/tests/examples/` (14 files) — ✅ DONE (see Progress Log)
-**Where**: `examples/`, `crates/piperine-lang/tests/examples/` · **Depends on**: T44 · **Requirement**: VAMS-09, VAMS-10
+#### T45: Migrate `examples/` (24 files) + `piperine-language/tests/examples/` (14 files) — ✅ DONE (see Progress Log)
+**Where**: `examples/`, `crates/piperine-language/tests/examples/` · **Depends on**: T44 · **Requirement**: VAMS-09, VAMS-10
 **Done when**: `tests/run_examples.rs` passes with its **logic unmodified** (only the corpus extension changes) · **Gate**: full
 **Commit**: `docs(examples): migrate the example gallery to Verilog-AMS`
 
@@ -953,7 +953,7 @@ reproduction, and disposition.
   broken (not merely stale-string) `piperine-project` unit test,
   `source_map::tests::builtin_spice_namespace_without_piperine_toml`,
   which fed literal PHDL syntax (`mod Top() { wire gnd: Electrical; ...
-  }`) to `piperine_lang::parse_and_elaborate` post-T21 and was failing on
+  }`) to `piperine_language::parse_and_elaborate` post-T21 and was failing on
   `main` before this session touched anything (confirmed via the panic
   message, not assumed) — rewritten against the same `` `include``/VAMS
   module syntax T44 established; the sibling `project_named_spice_
@@ -978,7 +978,7 @@ reproduction, and disposition.
   spice/*.vams` fixtures, all four device families). `cargo test --test
   suite_hygiene`: 9/10, `mod_rs_declares_only` unchanged pre-existing
   failure (T1 baseline, `piperine-ir`, unrelated); `phdl_corpus_does_not_grow`
-  green against the new `== 0` assertion. `cargo test -p piperine-lang
+  green against the new `== 0` assertion. `cargo test -p piperine-language
   --lib`: 59/61, unchanged from T45's recorded baseline (2 pre-existing
   `elab::lower::flatten` failures). `tests/ngspice_{validation,ac,temp,
   homotopy,noise}.rs` + `ngspice_parity_matrix.rs`: unchanged (24/24, 18/18,
@@ -996,7 +996,7 @@ reproduction, and disposition.
 ### Phase 9 — Full 1364 digital (S5a)
 
 #### T47: General system tasks/functions (LRM ch. 9) — ✅ DONE (see Progress Log)
-**Where**: `crates/piperine-lang/src/eval/tasks.rs`, `crates/piperine-lang/tests/vams_system_tasks.rs`
+**Where**: `crates/piperine-language/src/eval/tasks.rs`, `crates/piperine-language/tests/vams_system_tasks.rs`
 **Depends on**: T46 · **Requirement**: VAMS-15
 **Done when**: `$display`-family, `$abstime`, `$temperature`, `$bound_step`, conversion functions execute per LRM · unknown `$name` fails loud listing near-matches · **Gate**: quick
 **Commit**: `feat(lang): implement LRM chapter 9 system tasks and functions`
@@ -1041,7 +1041,7 @@ reproduction, and disposition.
 ---
 
 #### T52: `InsertConnectModules` pass (LRM ch. 7) — ✅ DONE (see Progress Log)
-**Where**: `crates/piperine-lang/src/elab/lower/connect.rs`, `passes.rs`, `crates/piperine-lang/tests/vams_connect_modules.rs`
+**Where**: `crates/piperine-language/src/elab/lower/connect.rs`, `passes.rs`, `crates/piperine-language/tests/vams_connect_modules.rs`
 **Depends on**: T51 · **Requirement**: VAMS-20
 **Done when**:
 - [ ] Inserted at PASSES position 9 (after `ResolveDisciplines`, before `FlattenHierarchy`) per design §6
@@ -1056,7 +1056,7 @@ reproduction, and disposition.
 ### Phase 10 — VPI, Annex E, close-out (S5b)
 
 #### T53: VPI-associated system task/function surface (LRM ch. 11) — ✅ DONE (see Progress Log)
-**Where**: `crates/piperine-lang/src/eval/tasks.rs`, `crates/piperine-plugin/src/host.rs`
+**Where**: `crates/piperine-language/src/eval/tasks.rs`, `crates/piperine-plugin/src/host.rs`
 **Depends on**: T52 · **Requirement**: VAMS-21
 **Done when**: every ch. 11 VPI-associated task/function parses and elaborates (no unknown-identifier failures) · calls route to native Rust handlers · **Gate**: quick
 **Commit**: `feat(plugin): route VPI system tasks through the native ABI`
@@ -1072,7 +1072,7 @@ reproduction, and disposition.
 ---
 
 #### T55: Annex E SPICE compatibility — ✅ DONE (see Progress Log)
-**Where**: `crates/piperine-lang/src/`, `tests/vams_annex_e.rs`
+**Where**: `crates/piperine-language/src/`, `tests/vams_annex_e.rs`
 **Depends on**: T54 · **Requirement**: VAMS-22
 **Done when**: each Annex E mapping implemented and cited by clause in doc comments/tests · **Gate**: full
 **Commit**: `feat(lang): Annex E SPICE compatibility mappings`
@@ -1205,7 +1205,7 @@ No task defers its tests to a later task. ✅ **Check 3 passes.**
 4. **Corpus source (T14)**: the out-of-tree compact-model corpus must be
    obtained from upstream publishers (design R2). Not blocking — T14 passes
    with the corpus absent.
-5. **MD-45 debt (new, 2026-08-12)**: T21 deletes `piperine-lang/src/parse/`
+5. **MD-45 debt (new, 2026-08-12)**: T21 deletes `piperine-language/src/parse/`
    in full, including the value-layer language (generics/capabilities/
    bundles/enums/constraint blocks) that `dv-tester`/`dv-gradients`/
    `host-library` depend on — no parallel AST kept alive (user: "gut it
@@ -1328,7 +1328,7 @@ Phase 4, T17+).
   Value>`. Implements `Named`/`Kinded` like every POM sibling; new
   `Kind::Nature` discriminant (between `Discipline` and `Enum`). Test
   target mirrors the LRM §3.6.1 `voltage`/`current`/`ttl_net_curr`
-  examples directly. `cargo test -p piperine-lang`: 440 passed, 0 failed,
+  examples directly. `cargo test -p piperine-language`: 440 passed, 0 failed,
   0 ignored (was 431 at S1 close — +9 from this task). `cargo build
   --workspace`: zero warnings. Scope note: the elaboration that lowers
   `piperine_vams::ast::NatureDecl` → `Nature` is T23, not T17; this task
@@ -1351,7 +1351,7 @@ Phase 4, T17+).
   occupies the new E4xxx range allocated by E-STD for LRM-clause-citing
   semantic errors; T19 lands the broader family (Annex C / Annex F /
   nature-discipline binding / connect-module). `cargo test -p
-  piperine-lang`: 453 passed, 0 failed, 0 ignored (+13 vs T17).
+  piperine-language`: 453 passed, 0 failed, 0 ignored (+13 vs T17).
   `cargo build --workspace`: zero warnings. Scope note: wiring
   `record_contribution`   into the actual elaboration contribution path
   is T23; T18 ships the type + check.
@@ -1370,7 +1370,7 @@ Phase 4, T17+).
   the T19 done-when bullet `From<piperine_vams::ParseError> for ElabError`
   is deferred to T21 — that conversion requires the `piperine-vams`
   dependency, which T21 is the task that wires it; T19 ships the E4xxx
-  family + rendering tests only. `cargo test -p piperine-lang`: 460
+  family + rendering tests only. `cargo test -p piperine-language`: 460
   passed, 0 failed, 0 ignored (+7 vs T18). `cargo build --workspace`:
   zero warnings.
 
@@ -1391,7 +1391,7 @@ Phase 4, T17+).
   C7. The `paramsets` collection is deferred to T21 (needs the
   `piperine-vams` dependency for `ParamsetDecl`). `Design::flat_modules`
   remains the sole derived artifact (MD-25 VAMS clause). `cargo test -p
-  piperine-lang`: 468 passed, 0 failed, 0 ignored (+8 vs T19). `cargo
+  piperine-language`: 468 passed, 0 failed, 0 ignored (+8 vs T19). `cargo
   build --workspace`: zero warnings.
 
 **Phase 4 (S2a) closed.** POM gains `Nature` (T17), `Branch` (T18), the
@@ -1412,7 +1412,7 @@ remaining plan:
 - The `cargo test --workspace` gate is **relaxed** per MD-44 §3: 0 rustc
   warnings + VAMS-originated tests above the 468-baseline floor + every
   PHDL-originated compile failure documented in the per-task progress
-  log. Pre-T21 baseline: 468 passing in `piperine-lang` (recorded above
+  log. Pre-T21 baseline: 468 passing in `piperine-language` (recorded above
   in T20's progress entry).
 - T38 collapses into T21 (no separate "delete parse/" task). T39 (shrink
   gate) stays.
@@ -1425,7 +1425,7 @@ dependency, implements `From<piperine_vams::ParseError> for ElabError`
 the T20 SPEC_DEVIATION). Both deviations require the dep, which is why
 they were deferred; the pre-T21 commit is the dedicated resolution.
 
-- **T21** ✅ `<pending commit>` — deleted `crates/piperine-lang/src/parse/`
+- **T21** ✅ `<pending commit>` — deleted `crates/piperine-language/src/parse/`
   in full (PHDL lexer/parser/AST/formatter, 4862 lines) and repointed
   `pom::behavior::BehaviorStmt` to `piperine_vams::ast::Stmt`
   (`pom/behavior.rs`). **MD-45 (recorded mid-task, `06db266`)**: the
@@ -1451,7 +1451,7 @@ they were deferred; the pre-T21 commit is the dedicated resolution.
     end-to-end test targets `tests/{bundle_param,spec_simulation}.rs`
     (with the now-unbuildable `piperine-codegen`/`piperine-solver`
     dev-dependencies they existed for — restored when Phase 6 gives
-    piperine-lang's tests a working through-codegen path again).
+    piperine-language's tests a working through-codegen path again).
   - **Rebuilt, not deleted** (VAMS has a real, if simpler, equivalent):
     `elab/const_eval.rs`'s `ConstEnv` now evaluates
     `piperine_vams::ast::Expr` directly with a small self-contained
@@ -1491,13 +1491,13 @@ they were deferred; the pre-T21 commit is the dedicated resolution.
     `SourceMap`'s existing namespace/root-path search order — the
     purity-mandated I/O boundary (`piperine-vams` does no filesystem
     access itself), wired into `parse_and_elaborate`.
-  - **Compile-failure/runtime-failure inventory** (every `piperine-lang`
+  - **Compile-failure/runtime-failure inventory** (every `piperine-language`
     test target affected, by cause — this is the MD-44 §3 / MD-45
     "documented, not gated" acceptance record):
     - *PHDL source-text fixtures* (build a `.phdl`-syntax string and feed
       it to `parse_str`/`parse_and_elaborate` — now rejected by the VAMS
       parser; some fail to **compile** because they import deleted
-      `piperine_lang::parse::*` types directly, others compile fine but
+      `piperine_language::parse::*` types directly, others compile fine but
       **fail at runtime** because the source text they construct isn't
       valid VAMS): `bench_removed`, `constraint_elab`, `constraint_parse`,
       `constraint_scope`, `cover_parse`, `elab` (1209 lines — the largest
@@ -1530,7 +1530,7 @@ they were deferred; the pre-T21 commit is the dedicated resolution.
       own VAMS-shape test) asserted `m.constraints().is_empty()` — the
       one line referencing the now-deleted field is removed; every other
       assertion in the file is untouched and still passes.
-  - **Baseline honesty**: `cargo test -p piperine-lang` today is **102
+  - **Baseline honesty**: `cargo test -p piperine-language` today is **102
     passing** (59 lib unit + `errors_lrm` 7 + `pom_branch` 13 +
     `pom_nature` 9 + `pom_vams_shape` 8 + `vams_deviation_resolutions`
     6), down from the T20 baseline of 468. The 468-floor Done-When bullet
@@ -1541,7 +1541,7 @@ they were deferred; the pre-T21 commit is the dedicated resolution.
     widening) authorized gutting the entire PHDL-syntax value layer
     (generics/capabilities/bundles/enums/constraint-blocks/`extern`),
     which is why the actual blast radius is much larger than the number
-    the floor was set against. `cargo build -p piperine-lang` (lib): zero
+    the floor was set against. `cargo build -p piperine-language` (lib): zero
     warnings. `cargo build --workspace`: fails in `piperine-codegen` (179
     errors) and `piperine-lang-server` (65 errors) — both out of this
     task's scope (Phase 6/7), consistent with design R3's accepted "dark
@@ -1567,11 +1567,11 @@ they were deferred; the pre-T21 commit is the dedicated resolution.
   rather than guessing or defaulting silently (C6). `target_port_order`
   reads the callee module's *own* declared order from the symbol table
   (already populated by `Register`), so instance lowering never depends on
-  connection-list source order. `cargo test -p piperine-lang`: 59 lib +
+  connection-list source order. `cargo test -p piperine-language`: 59 lib +
   9 new + the 5 already-green VAMS integration targets, still only the
   same 2 pre-existing documented lib-test failures (array-index fixtures
   using PHDL `use` syntax, unrelated to this task). `cargo build -p
-  piperine-lang`: zero warnings.
+  piperine-language`: zero warnings.
 
 - **T23** ✅ `<pending commit>` — natures, disciplines and branches
   (`elab/lower/vams.rs` extended: `lower_declarations`/`effective_nature`/
@@ -1599,10 +1599,10 @@ they were deferred; the pre-T21 commit is the dedicated resolution.
   access-function spellings are recognized — a custom discipline's own
   `access`-named function (§3.6.1.2) isn't resolved to potential/flow
   yet, since that needs the nature→discipline→access lookup chain, which
-  is beyond T23's stated scope. `cargo test -p piperine-lang`: same 2
+  is beyond T23's stated scope. `cargo test -p piperine-language`: same 2
   pre-existing documented lib-test failures, no new regressions; all 9
   T22 + 8 T23 + 43 T17-T21 VAMS-originated integration tests green.
-  `cargo build -p piperine-lang`: zero warnings.
+  `cargo build -p piperine-language`: zero warnings.
 
 - **T24** ✅ `<pending commit>` — parameter value ranges + `localparam`/
   `aliasparam` (`elab/lower/vams.rs` extended: `check_param_ranges`/
@@ -1629,8 +1629,8 @@ they were deferred; the pre-T21 commit is the dedicated resolution.
   `("aliasparam", target)` carrier (documented reuse, not a new field,
   since both express "this param's value comes from elsewhere"); full
   alias-value resolution is deferred to the codegen retarget (T30+).
-  `cargo test -p piperine-lang`: same 2 pre-existing documented
-  lib-test failures, no new regressions. `cargo build -p piperine-lang`:
+  `cargo test -p piperine-language`: same 2 pre-existing documented
+  lib-test failures, no new regressions. `cargo build -p piperine-language`:
   zero warnings.
 
 - **T25** ✅ `<pending commit>` — `UnrollGenerate` pass (new
@@ -1657,9 +1657,9 @@ they were deferred; the pre-T21 commit is the dedicated resolution.
   and `expr_to_net_ref` previously created a *fresh* `ConstEnv` internally
   for every call, so a genvar bound in a generate loop's scope was
   invisible to a port connection like `leaf l1(bus[i])` — both now accept
-  `env: &ConstEnv` from the caller instead. `cargo test -p piperine-lang`:
+  `env: &ConstEnv` from the caller instead. `cargo test -p piperine-language`:
   same 2 pre-existing documented failures, no new regressions. `cargo
-  build -p piperine-lang`: zero warnings.
+  build -p piperine-language`: zero warnings.
 
 - **T26** ✅ `<pending commit>` — `ResolveDisciplines` pass, implementing
   Basic discipline resolution (new `elab/lower/disciplines.rs`; 4 tests
@@ -1691,9 +1691,9 @@ they were deferred; the pre-T21 commit is the dedicated resolution.
   net referenced only in a port connection previously vanished from the
   POM entirely). SPEC_DEVIATION recorded above: full multi-level
   hierarchy + `connect...resolveto` resolution is out of this task's
-  scope, deferred to T52. `cargo test -p piperine-lang`: same 2
+  scope, deferred to T52. `cargo test -p piperine-language`: same 2
   pre-existing documented failures, no new regressions. `cargo build -p
-  piperine-lang`: zero warnings.
+  piperine-language`: zero warnings.
 
 - **T27** ✅ `<pending commit>` — Annex C analog-subset enforcement
   (`elab/typecheck.rs` rewritten from its T21 stub into a real check;
@@ -1713,7 +1713,7 @@ they were deferred; the pre-T21 commit is the dedicated resolution.
   elaboration — with a working (if intentionally scoped) pipeline:
   `Register → LowerDeclarations → ElabModules → ResolveDisciplines →
   UnrollGenerate → Typecheck → FlattenHierarchy`. `cargo test -p
-  piperine-lang`: same 2 pre-existing documented failures (both PHDL
+  piperine-language`: same 2 pre-existing documented failures (both PHDL
   fixture-string tests from before T21), no new regressions; every
   VAMS-originated integration target across T17-T27 is green (43 tests
   across 9 targets: `pom_nature` 9, `pom_branch` 13, `errors_lrm` 7,
@@ -1721,7 +1721,7 @@ they were deferred; the pre-T21 commit is the dedicated resolution.
   `vams_lower_structure` 9, `vams_lower_analog` 8, `vams_param_ranges` 6,
   `vams_generate` 4, `vams_discipline_resolution` 4, `vams_annex_c` 5 —
   79 total across those 11 targets) + 59 lib unit tests. `cargo build -p
-  piperine-lang`: zero warnings.
+  piperine-language`: zero warnings.
 
 **Phase 5 (S2b) closed.** The VAMS→POM elaboration pipeline is real and
 tested end to end for the constructs T21-T27 scope covers: module/port/
@@ -1733,7 +1733,7 @@ SPEC_DEVIATIONs are recorded against their tasks' literal wording (T26:
 core Basic-resolution mechanic, not the full multi-hierarchy/connectrules
 machinery; T27: three constructs checked today, the walk is built to
 extend). The batch's accepted, still-open item from T21 stands
-unchanged: `cargo test -p piperine-lang` is 79 VAMS-originated
+unchanged: `cargo test -p piperine-language` is 79 VAMS-originated
 integration tests + 59 lib unit tests green, well below the pre-T21
 baseline of 468, because MD-45 authorized gutting the entire PHDL-syntax
 value layer (generics/capabilities/bundles/enums/constraint-blocks/
@@ -1783,7 +1783,7 @@ this batch). Ready for Phase 6 (S3a, codegen retarget, T28+).
   Force itself has no VAMS production). `resolve/pom/constraints.rs`
   keeps only the plain data types (`LoweredMargin`, `MarginKind`,
   etc.) with local `ResolvedWindow`/`ResolvedCoverBins` re-definitions
-  (the `piperine_lang::pom` originals were deleted with
+  (the `piperine_language::pom` originals were deleted with
   `ConstraintBlock` at T21) — the producer (`ConstraintLowering`,
   walking the deleted POM type) is gone, not ported.
   `resolve/pom/structure.rs`'s NGP-18 test target rewritten against
@@ -1871,11 +1871,11 @@ this batch). Ready for Phase 6 (S3a, codegen retarget, T28+).
   `silent_bugs.rs`, `digital_codegen_gaps.rs`, `margin_lowering.rs`) —
   all hand-build PHDL-AST-shaped fixtures or PHDL source-text strings
   (`mod`/`analog X { ... }` syntax, the `<-` force operator). The
-  other 31 files that textually match `piperine_lang::parse` actually
+  other 31 files that textually match `piperine_language::parse` actually
   call the still-valid `parse_and_elaborate`/`parse_str` **functions**
   (name collision with the deleted `parse::ast` **module**, not a real
   reference) and are unaffected — confirmed by isolating each failing
-  target's own error list. Per MD-44's precedent (piperine-lang's own
+  target's own error list. Per MD-44's precedent (piperine-language's own
   test suite operates under the same "VAMS-originated stays green,
   PHDL-originated compile failures documented" relaxation since T21),
   these 6 files are recorded as Phase-8 corpus-migration debt, not
@@ -1938,7 +1938,7 @@ Ready for T33 — the end-to-end vertical slice.
   `tests/support/ngspice.rs` `ToleranceContract` — unmodified", gate
   `cargo test --workspace`. None of the three is achievable within
   this batch: `piperine-api` (T34, Phase 7) does not build (20
-  errors — `piperine_lang::pom::QuantityClass`/`StmtClass` and
+  errors — `piperine_language::pom::QuantityClass`/`StmtClass` and
   `Module::constraints()` no longer exist, same MD-45 fallout T30/T32
   already worked around inside `piperine-codegen`); `tests/support/
   ngspice.rs` imports `piperine::{Session, ...}` and so doesn't build
@@ -1946,7 +1946,7 @@ Ready for T33 — the end-to-end vertical slice.
   `piperine-api`, **every** root-level test target — not just this
   new one — fails to build right now, which is also why `cargo test
   --workspace` cannot run to completion (confirmed: `cargo build
-  -p piperine-lang` also still fails on old T21-debt fixtures like
+  -p piperine-language` also still fails on old T21-debt fixtures like
   `tests/bench_removed.rs` calling the deleted `parse_str`, unrelated
   to this batch). This test therefore talks to `piperine_solver`
   directly (the same low-level API `crates/piperine-codegen/tests/
@@ -1954,7 +1954,7 @@ Ready for T33 — the end-to-end vertical slice.
   `ToleranceContract::DC`'s exact numeric bound locally rather than
   importing a harness that cannot compile. Per-crate build status
   measured directly (`cargo build -p <crate>`, not the cascading
-  `--workspace` run): `piperine-lang` 0 errors, `piperine-vams` 0,
+  `--workspace` run): `piperine-language` 0 errors, `piperine-vams` 0,
   `piperine-codegen` 0, `piperine-solver` 0, `piperine-ir` 0 (this
   feature's own crates, all clean); `piperine-api` 20, `piperine-plugin`
   20, `piperine-lang-server` 66, `piperine-cli` 20, `piperine-python`
@@ -1964,7 +1964,7 @@ Ready for T33 — the end-to-end vertical slice.
   batch brief's own escalation instruction**: VAMS-06's story asks for
   "a simple digital counter" alongside the RC circuit. A counter needs
   persistent register state (`var count`, written inside a clocked
-  `always @(posedge clk)` block). `crates/piperine-lang/src/elab/
+  `always @(posedge clk)` block). `crates/piperine-language/src/elab/
   lower/vams.rs:122`'s `ModuleItem::Var(_) => {}` arm — landed in
   Phase 5 (T22), **before** this batch, never touched by T28-T33 —
   does not lower module-level `var`/`integer`/`real` declarations into
@@ -1973,7 +1973,7 @@ Ready for T33 — the end-to-end vertical slice.
   **no `.vams` source can declare working register state through the
   current elaboration pipeline** — not just counters, any
   D-flip-flop/latch/register is equally blocked, since all of them
-  need persistent storage. This is squarely a `piperine-lang`
+  need persistent storage. This is squarely a `piperine-language`
   elaboration gap (whoever lowers `ModuleItem::Var` needs to add a
   `Module::vars` entry the way `ModuleItem::Param`/`Instantiation`
   already do), not a codegen/emission gap — `piperine-codegen`'s own
@@ -2017,11 +2017,11 @@ Ready for T33 — the end-to-end vertical slice.
   bare `= expr` after a var name is now a genuine parse error, not a
   silently dropped default. New target `tests/vams_lower_var.rs` (4
   tests: scalar, real-typed, multi-name, and the clocked-register shape).
-  `cargo test -p piperine-lang`: 59 lib (same 2 pre-existing PHDL-fixture
+  `cargo test -p piperine-language`: 59 lib (same 2 pre-existing PHDL-fixture
   failures, unchanged) + 83 VAMS-originated integration tests (the T27
   baseline's 79 + 4 new), all green — above the Phase-5 floor.
   `cargo test -p piperine-vams`: 208/208 green, no regression from the
-  grammar dispatch addition. `cargo build -p piperine-lang` / `-p
+  grammar dispatch addition. `cargo build -p piperine-language` / `-p
   piperine-vams` / `-p piperine-codegen`: zero warnings.
 
 - **T33 close-out** `<pending commit>` — with module-level `var`
@@ -2088,7 +2088,7 @@ not started.
   -p piperine-api`: **zero warnings**). Added the `piperine-vams`
   dependency (the established pattern every downstream crate T28-T32
   already used) so `model/descriptors.rs` can name `piperine_vams::ast::
-  BehaviorKind` directly; `Direction` moves to `piperine_lang::pom::
+  BehaviorKind` directly; `Direction` moves to `piperine_language::pom::
   Direction` (the POM-native type T21 introduced when the AST crate went
   serde-free). The five named files plus their two test-fixture
   counterparts (`tests/model_module.rs`, `tests/model_descriptors.rs`)
@@ -2149,7 +2149,7 @@ not started.
   rejected by the VAMS parser with `E1005` ("expected 'domain',
   'potential', or 'flow', found '{'") or an equivalent parse failure —
   the identical failure class T21/T30/T32 already documented for
-  `piperine-lang`/`piperine-codegen`'s own PHDL fixture-string tests, now
+  `piperine-language`/`piperine-codegen`'s own PHDL fixture-string tests, now
   visible in `piperine-api` for the first time because the crate did not
   build at all before this task. None of the 101 failures stems from a
   bug introduced by this task's stubbing (`margins.rs`/`reduced.rs`/
@@ -2161,12 +2161,12 @@ not started.
   registry.rs`'s lib tests (`a_host_registered_device_composes_like_any_
   module`, `neither_plugin_nor_host_binding_found_fails_loud_naming_
   both`, `the_same_phdl_declaration_serves_either_binding_mode`) use
-  `parse_and_elaborate_seeded(.., piperine_lang::seed_device_port_
+  `parse_and_elaborate_seeded(.., piperine_language::seed_device_port_
   schemas)` with a PHDL `@device(...)` fixture — squarely T35's scope
   (attribute-carried `@device`/`@port` on VAMS syntax + the currently-
   stubbed `seed_device_port_schemas`), not fixed here.
   **T34's own Done-when, evaluated literally**: "all refs retargeted" —
-  met (zero remaining reference to `piperine_lang::parse`/`ConstraintStmt`/
+  met (zero remaining reference to `piperine_language::parse`/`ConstraintStmt`/
   `QuantityClass`/`StmtClass` anywhere in `crates/piperine-api/{src,
   tests}`, confirmed by grep). "host parity test green" — met:
   `tests/host_device_e2e.rs` (T17/T18's DVT-30 host-device proof, the
@@ -2190,11 +2190,11 @@ not started.
   MD-24's textual `extern attribute` table reborn (no field/type
   metadata, only a name): that mechanism's declaration vehicle (the
   `extern` keyword) has no VAMS Annex A production and stays deleted.
-  `piperine_lang::seed_device_port_schemas` (`lib.rs`) registers
+  `piperine_language::seed_device_port_schemas` (`lib.rs`) registers
   `"device"`/`"port"` natively (no more `headers/device_port.phdl` to
   parse — deleted at T21); `PluginHost::seed_schemas` (`piperine-plugin/
   src/host.rs`) now delegates to it directly instead of hand-parsing a
-  PHDL header through the deleted `piperine_lang::parse`/`AttrField`/
+  PHDL header through the deleted `piperine_language::parse`/`AttrField`/
   `ctx.schemas.register_declared` surface (removed the `AttrField` import
   and the `register_attribute_items` helper it fed — both orphaned).
   **New lowering** (`elab/lower/vams.rs`): `lower_module_attrs`/
@@ -2224,7 +2224,7 @@ not started.
   reinvented). **Verification**: mechanism proved correct with a scratch
   test (written, run — 3/3 green — then deleted per the T33-precedent
   "verify then discard" pattern, since a permanent one was written next)
-  before committing to the real one: `crates/piperine-lang/tests/
+  before committing to the real one: `crates/piperine-language/tests/
   vams_device_port_attrs.rs` (5 tests) — `(* device = "none", type =
   "host_resistor" *)` on a module lowers into
   `Attribute{schema:"device", data:{plugin,type}}` exactly as PHDL's
@@ -2234,11 +2234,11 @@ not started.
   and an unregistered attribute name (`frobnicate`) both fail loud citing
   E2022; a `device` attribute missing its `type` sibling fails loud
   citing E2023. All 5 green.
-  **Regression check**: `cargo test -p piperine-lang --lib` — 59 passed,
+  **Regression check**: `cargo test -p piperine-language --lib` — 59 passed,
   2 failed (the same pre-existing PHDL `use`-syntax array-index fixture
   failures documented since T22-T27, unchanged). Every previously-green
   VAMS-originated integration target re-run individually (bare `cargo
-  test -p piperine-lang` cannot run at all — cargo refuses to execute
+  test -p piperine-language` cannot run at all — cargo refuses to execute
   *any* target if *any* target in the crate fails to **compile**, and
   the T21-documented PHDL-fixture-string targets, `extern_coverage_guard`
   included — T36's job, not touched here — still don't; this is why
@@ -2248,10 +2248,10 @@ not started.
   `vams_discipline_resolution` 4, `vams_annex_c` 5, `pom_nature` 9,
   `pom_branch` 13, `errors_lrm` 7, `pom_vams_shape` 8,
   `vams_deviation_resolutions` 6 — all unchanged, all green. `cargo
-  build -p piperine-lang -p piperine-plugin -p piperine-api`: **zero
+  build -p piperine-language -p piperine-plugin -p piperine-api`: **zero
   warnings**.
   **`cargo test -p piperine-plugin`** (T35's literal gate — this crate's
-  own test targets all compile, unlike `piperine-lang`'s): lib 15/15
+  own test targets all compile, unlike `piperine-language`'s): lib 15/15
   green; `macro_collisions`/`native_smoke`/`release_fetch`/`scripts`/
   `trust` all green (18 tests); `e2e`/`extern_stub`/`hooks`/`inject`/
   `staging` — **16 failures**, every one traced individually to the same
@@ -2270,14 +2270,14 @@ not started.
   for the batch): `cargo build --workspace` now fails only in
   `piperine-lang-server` (65 errors, unchanged, T37) and cascades from it
   into `piperine-python`/`piperine-cli` (down to **1 error each** — both
-  now just "could not find `parse` in `piperine_lang`", the same
+  now just "could not find `parse` in `piperine_language`", the same
   single-cause class T37 will retarget) and root `tests/`/`piperine`
   (still blocked on `piperine-lang-server`/`piperine-python`). `piperine-
   lang`, `piperine-vams`, `piperine-codegen`, `piperine-solver`,
   `piperine-ir`, `piperine-api`, `piperine-plugin`, `piperine-project`
   all build clean with zero warnings.
 
-- **T36** ✅ `<pending commit>` — `crates/piperine-lang/tests/
+- **T36** ✅ `<pending commit>` — `crates/piperine-language/tests/
   extern_coverage_guard.rs` rewritten (design R9: "rewritten, never
   deleted"), not deleted. The PHDL-era file guarded eight "native table →
   textual `extern` declaration" categories (math functions, system tasks,
@@ -2314,8 +2314,8 @@ not started.
   at_all` — an unseeded `ElabContext` (and `parse_and_elaborate`'s
   unseeded default) registers nothing, proving MD-24's "no silent
   fallback" holds at the seam itself, not just at a specific attribute
-  use site. `cargo test -p piperine-lang --test extern_coverage_guard`:
-  **2 passed, 0 failed**. `cargo build -p piperine-lang`: zero warnings.
+  use site. `cargo test -p piperine-language --test extern_coverage_guard`:
+  **2 passed, 0 failed**. `cargo build -p piperine-language`: zero warnings.
   One incidental effect worth recording: this file is no longer in the
   T21 "compile failure" inventory — it now builds and passes, shrinking
   that debt list by one entry (not claimed as this task's goal, just
@@ -2325,7 +2325,7 @@ not started.
   build errors) and `piperine-python` (`module.rs`, 1 error) retargeted
   to the VAMS AST; **the whole workspace builds with zero warnings for
   the first time since T21** (`cargo build --workspace`).
-  **piperine-lang plumbing this task needed** (both changes are narrow,
+  **piperine-language plumbing this task needed** (both changes are narrow,
   additive, and used by no one but the LSP so far): `Elaborator::ctx`'s
   visibility moves `pub(crate)` → `pub` (a caller needs to seed it
   *before* `elaborate()` and read it back *after* — `lib.rs`'s own
@@ -2336,7 +2336,7 @@ not started.
   it, discarding the context — no behavior change to the existing public
   functions).
   **`piperine-lang-server` retarget, by cause**:
-  - *Mechanical* (`piperine_lang::parse::ast` → `piperine_vams::ast`,
+  - *Mechanical* (`piperine_language::parse::ast` → `piperine_vams::ast`,
     `Design::disciplines()`'s `piperine_vams::ast::DisciplineDecl` span
     now converted via a new `symbol_index::vams_span_to_miette` helper
     since the AST crate is serde/miette-free by purity contract):
@@ -2381,7 +2381,7 @@ not started.
     failure branch already used, now applied one stage earlier so hover/
     goto-def/outline degrade gracefully instead of going dark on every
     keystroke of a broken document. (2) the PHDL-era predictive parser
-    (`piperine_lang::parse::predict`, `ExpectedSyntax`/`IdentRole`) that
+    (`piperine_language::parse::predict`, `ExpectedSyntax`/`IdentRole`) that
     powered cursor-context-aware completion was hand-written against
     PHDL's own grammar shape, not mechanically portable, and rebuilding
     an equivalent tolerant/predictive mode for VAMS's grammar is a new
@@ -2402,7 +2402,7 @@ not started.
   PHDL's binary `BehaviorKind::Analog`/`Digital`; VAMS's `BehaviorKind`
   (LRM §5/§7) has four variants — `Analog`/`AnalogInitial` now collapse
   to `"analog"`, `Initial`/`Always` (the IEEE-1364 event-driven digital
-  forms) to `"digital"`, mirroring `piperine_lang::pom::Behavior::
+  forms) to `"digital"`, mirroring `piperine_language::pom::Behavior::
   is_analog`/`is_digital`'s own classification exactly (cross-checked
   against `behavior.rs`, not guessed).
   **`piperine-cli`**: `commands/fmt.rs` needed the identical
@@ -2432,14 +2432,14 @@ not started.
   harness only).
   **`cargo test --workspace` (T37's literal gate) does not exit zero —
   documented, not silently waived**: it cannot complete because several
-  `piperine-lang`/`piperine-codegen` integration-test *targets* fail to
+  `piperine-language`/`piperine-codegen` integration-test *targets* fail to
   **compile** (not run) — `cargo test` refuses to execute any target in
   a crate if any target in that crate fails to build, so a single
   broken fixture file blocks the whole crate's suite. Every failing
   target was individually confirmed to already be named in T21's or
   T32's own documented compile-failure inventory (`cover_parse`,
   `constraint_elab`, `constraint_class`, `elab`,
-  `operator_and_impl_method_registries` for `piperine-lang`;
+  `operator_and_impl_method_registries` for `piperine-language`;
   `digital_jit`, `resolve_lowering`, `silent_bugs`,
   `digital_codegen_gaps`, `margin_lowering`, `param_diff` for
   `piperine-codegen`) — none newly broken by this task, none in this
@@ -2478,10 +2478,10 @@ not started.
   in `.specs/STATE.md`) states T38's PHDL-parser-deletion deliverable
   "collapses into T21: there is no separate 'delete parse/' task because
   T21 *is* the deletion", and T21's own progress-log entry (Phase 5)
-  already recorded deleting `crates/piperine-lang/src/parse/` in full
+  already recorded deleting `crates/piperine-language/src/parse/` in full
   (4862 lines). Re-verified directly for this entry (not just trusted
-  from memory): `ls crates/piperine-lang/src/parse` → "No such file or
-  directory"; `grep -rn "mod parse" crates/piperine-lang/src/lib.rs` →
+  from memory): `ls crates/piperine-language/src/parse` → "No such file or
+  directory"; `grep -rn "mod parse" crates/piperine-language/src/lib.rs` →
   no match; `parse_and_elaborate(input: &str, source_map: &SourceMap) ->
   Result<Design, miette::Report>` in `lib.rs` is unchanged since T21.
   All four Done-when bullets independently re-checked against the
@@ -2492,7 +2492,7 @@ not started.
   of the gate green (`cargo build --workspace`: zero warnings, T37). The
   `cargo test --workspace` leg of the literal gate does not exit zero —
   for the same reason T37's entry already documents at length (pre-
-  existing `piperine-lang`/`piperine-codegen` test-target compile
+  existing `piperine-language`/`piperine-codegen` test-target compile
   failures, none touching PHDL-parser deletion, none in scope here).
   **No file was deleted and no commit was made for this task** — doing
   so would either be a no-op (the files are already gone) or, worse,
@@ -2511,8 +2511,8 @@ not started.
   `PHDL_HIGH_WATER_MARK` constant, failing loud with the full file list
   when it does. Measured today (`find . -name '*.phdl' -o -name
   '*.ppr'`, excluding `target/`): **115 files** — `tests/ngspice/` 48,
-  `examples/` 24, `crates/piperine-lang/tests/examples/` 14,
-  `crates/piperine-lang/headers/` 13, `crates/piperine-lang/headers/
+  `examples/` 24, `crates/piperine-language/tests/examples/` 14,
+  `crates/piperine-language/headers/` 13, `crates/piperine-language/headers/
   spice/` 12, `tests/spice/` 2, `crates/piperine-project/examples/
   spice_proj/src/` 1, `crates/piperine-cli/templates/` 1 — set as the
   mark. (Lower than design.md §4.4's "140 files" estimate; not
@@ -2537,7 +2537,7 @@ not started.
   out-of-scope since T1 (T37's entry already re-confirmed this same
   single failure) — unrelated to this task, untouched. `cargo build
   --workspace`: zero warnings. `cargo test --workspace` (T39's literal
-  "full" gate): still blocked by the same pre-existing `piperine-lang`/
+  "full" gate): still blocked by the same pre-existing `piperine-language`/
   `piperine-codegen` test-target compile failures T37's entry documents
   at length — none touching `.phdl` counting, none newly introduced,
   none in this batch's scope to fix.
@@ -2550,7 +2550,7 @@ zero warnings for the first time since T21 — `cargo build --workspace`
 is fully green. `cargo test --workspace` remains blocked, but narrowly
 and by name: every blocking target was independently traced to T21's or
 T32's own documented pre-existing compile-failure inventory
-(`piperine-lang`: `cover_parse`, `constraint_elab`, `constraint_class`,
+(`piperine-language`: `cover_parse`, `constraint_elab`, `constraint_class`,
 `elab`, `operator_and_impl_method_registries`, `fmt_doc_comment`,
 `extern_missing_native_binding`, `pom_serde`, `prelude`,
 `spice_headers`, `constraint_scope`; `piperine-codegen`: `digital_jit`,
@@ -2573,7 +2573,7 @@ did not close.
 
 ### Phase 8 (S4, corpus migration, 2026-08-13)
 
-- **T40** ✅ `46e43ac` — `crates/piperine-lang/headers/*.phdl` (13 files)
+- **T40** ✅ `46e43ac` — `crates/piperine-language/headers/*.phdl` (13 files)
   migrated. `disciplines.vams`/`constants.vams` are hand-transcribed
   verbatim from `VAMS-LRM-2-4.md` Annex D.1/D.2 (C7 — the LRM's own
   standard-definitions package, not reinvented), correcting only
@@ -2585,7 +2585,7 @@ did not close.
   1e-12/access `I`/units `"A"`, `Voltage` nature abstol 1e-6/access
   `V`/units `"V"`, `electrical` discipline potential=Voltage
   flow=Current, `P_Q` NIST2010 default 1.602176565e-19 — all match. New
-  `crates/piperine-lang/tests/vams_headers.rs` (4 tests) proves each
+  `crates/piperine-language/tests/vams_headers.rs` (4 tests) proves each
   header elaborates standalone via `` `include`` (LRM ch. 10, VAMS-16)
   resolved through `SourceMap::dummy()`'s "piperine" -> "headers"
   namespace, and that the LRM's own `` `ifdef DISCIPLINES_VAMS `else
@@ -2607,10 +2607,10 @@ did not close.
   since T21's `use`-decl-resolver deletion; `pom/module.rs`'s
   `Distribution::kind` doc comment now notes the MD-45 cause instead of
   citing a file that no longer exists).
-  **Verification**: `cargo build -p piperine-lang` / `--workspace`: zero
-  warnings. `cargo test -p piperine-lang --test vams_headers`: 4/4
+  **Verification**: `cargo build -p piperine-language` / `--workspace`: zero
+  warnings. `cargo test -p piperine-language --test vams_headers`: 4/4
   green. Every previously-green VAMS-originated integration target
-  re-run individually (bare `cargo test -p piperine-lang` still can't
+  re-run individually (bare `cargo test -p piperine-language` still can't
   execute — `constraint_parse`/`operator_and_impl_method_registries`
   fail to *compile*, both already in T21's documented inventory,
   untouched by this task): `vams_lower_structure` 9,
@@ -2627,7 +2627,7 @@ did not close.
   pre-existing `piperine-ir` defect flagged out-of-scope since T1,
   unrelated and untouched.
 
-- **T41** ✅ — `crates/piperine-lang/headers/spice/{passives,sources,
+- **T41** ✅ — `crates/piperine-language/headers/spice/{passives,sources,
   switches,controlled}.phdl` (4 files) migrated to `.va`; `constants.phdl`
   (the shared NG_* physical-constants header `passives.va`/`switches.va`
   both `` `include``) migrated alongside them as a necessary dependency,
@@ -2716,7 +2716,7 @@ did not close.
   is already named in T37's documented pre-existing inventory — neither
   is new, neither touches `.phdl`/`.va` header counting, both untouched.
 
-- **T42** ✅ — `crates/piperine-lang/headers/spice/{diode,bjt,jfet,mos}.phdl`
+- **T42** ✅ — `crates/piperine-language/headers/spice/{diode,bjt,jfet,mos}.phdl`
   (4 files, ~2820 lines) migrated to `.va`, the junction-device half of
   the SPICE-model corpus. `constants.va` (T41) already carried the
   physical-constant `` `define``s; `ng_egfet`/`ng_sign`/`ng_clamp` and the
@@ -2802,7 +2802,7 @@ did not close.
      `jfet`/`bjt`/mos1-3 without re-deriving it four more times.
   **Verification**: each of the six modules (`dio`, `jfet`, `bjt`, `mos1`,
   `mos2`, `mos3`) confirmed individually via a temporary scratch test
-  (`piperine_lang::parse_and_elaborate` + `piperine_codegen::resolve::
+  (`piperine_language::parse_and_elaborate` + `piperine_codegen::resolve::
   lower_bodies` + `AnalogKernel::compile`, deleted before this commit) to
   elaborate standalone and JIT-compile with zero `Unsupported` errors —
   including `mos2`'s ~700-line Baum-quartic velocity-saturation solver and
@@ -2842,11 +2842,11 @@ did not close.
   not new deviations, just the same class applied to RB's nonlinear IRB
   case and to a branch with zero conflicting contributions).
 
-- **T43** ⚠️ PARTIAL — `crates/piperine-lang/headers/spice/{tline,lib}.phdl`
+- **T43** ⚠️ PARTIAL — `crates/piperine-language/headers/spice/{tline,lib}.phdl`
   (2 files) migrated to `.va` and deleted; `urc.phdl` **BLOCKED**, left in
-  place unmigrated, unmodified — two genuine `piperine-lang` elaboration
+  place unmigrated, unmodified — two genuine `piperine-language` elaboration
   gaps found, both beyond T42's three documented classes, both outside this
-  task's file scope (`crates/piperine-lang/headers/spice/*.va`) to fix.
+  task's file scope (`crates/piperine-language/headers/spice/*.va`) to fix.
   **`tline.va`**: direct translation, no sub-instances so neither gap below
   applies. PHDL's `delay(x, td)` becomes the real Annex-B name `absdelay(x,
   td)` — both resolve to the same codegen `Delay` op
@@ -2862,7 +2862,7 @@ did not close.
   not silently extended); still unreferenced by anything in the tree
   (grep-confirmed before and after), same as its PHDL predecessor.
   **Verification (tline/lib only)**: both confirmed via a temporary scratch
-  test (`piperine_lang::parse_and_elaborate` + `piperine_codegen::resolve::
+  test (`piperine_language::parse_and_elaborate` + `piperine_codegen::resolve::
   lower_bodies` + `CircuitCompiler::build_circuit`, deleted before this
   commit) — `tline` elaborates and JIT-compiles as a 4-port hierarchical
   instance; `lib.va` elaborates standalone and reaches `tline`/`dio`/`res`
@@ -2886,11 +2886,11 @@ did not close.
   `urc_isperl_5_k2` (whose per-segment values are `pow(k, i)`-derived).
   Both isolated with a minimal throwaway probe module (not `urc_seg`
   itself) before touching any real file, then reproduced against the real
-  translation intent, then reverted — no `piperine-lang` source was changed.
+  translation intent, then reverted — no `piperine-language` source was changed.
 
   1. **A module's own parameter is invisible to elaboration-constant
      evaluation inside that same module.** `elab_module`
-     (`crates/piperine-lang/src/elab/lower/vams.rs:36`) does
+     (`crates/piperine-language/src/elab/lower/vams.rs:36`) does
      `let env = ConstEnv::new();` once and never calls `.define()` on it
      as parameters are declared — every later `eval_param_default`/
      `check_param_ranges`/net-array-range/`expr_to_net_ref`/instance
@@ -2913,7 +2913,7 @@ did not close.
      is no way to express "forward my own param to my child" without this
      wired.
   2. **Function calls are not supported anywhere in elaboration-constant
-     evaluation**, `ConstEnv::eval` (`crates/piperine-lang/src/elab/
+     evaluation**, `ConstEnv::eval` (`crates/piperine-language/src/elab/
      const_eval.rs:97`) hard-codes `Expr::Call { .. } => Err(NotConst(...))`
      — confirmed directly: `leaf #(.r(1000.0 * pow(2.0, 0.0) / 31.0)) l1
      (...)` (a pure-literal expression, no identifiers, isolated from gap 1)
@@ -2939,9 +2939,9 @@ did not close.
   report, don't make a unilateral call"), `urc.phdl` is left in the tree,
   untouched, not deleted — VAMS-11's "delete the original in the same
   commit" presumes the migration is actually complete; it is not. Both
-  gaps are `piperine-lang/src/elab/lower/vams.rs` +
-  `piperine-lang/src/elab/const_eval.rs` fixes, outside a header-migration
-  task's file scope (`crates/piperine-lang/headers/spice/*.va`) by this
+  gaps are `piperine-language/src/elab/lower/vams.rs` +
+  `piperine-language/src/elab/const_eval.rs` fixes, outside a header-migration
+  task's file scope (`crates/piperine-language/headers/spice/*.va`) by this
   feature's own MD-13/surgical-change discipline. Reported to the user for
   a scoping decision rather than decided here.
 
@@ -3000,7 +3000,7 @@ did not close.
   +1 (`urc[N]`'s exact shape end-to-end through the generate pass,
   asserting the three iterations' `pow(k, i)`-scaled values numerically).
   13 new tests total, all green; every previously-green target re-run
-  individually (bare `cargo test -p piperine-lang` still can't execute —
+  individually (bare `cargo test -p piperine-language` still can't execute —
   same pre-existing PHDL-test-target debt, unrelated, unchanged — so the
   per-target sweep is the gate, same pattern every T40-T43 entry used):
   `--lib` 59 passed/2 pre-existing failed (unchanged), all 16
@@ -3044,7 +3044,7 @@ did not close.
   default is the wanted count (relevant for T44's `urc_lump2/5/10`
   fixture migration, flagged there so it isn't rediscovered from scratch).
 
-  **Verification**: throwaway scratch test (`piperine_lang::
+  **Verification**: throwaway scratch test (`piperine_language::
   parse_and_elaborate` + `piperine_codegen::resolve::lower_bodies` +
   `CircuitCompiler::build_circuit`, temp `piperine-codegen` dev-dependency,
   both deleted/reverted before the `933dd74` commit) — `urc` (default
@@ -3120,10 +3120,10 @@ did not close.
   `cargo test --test ngspice_homotopy` 18/18;
   `cargo test --test ngspice_parity_matrix` 4/4 — five of six ngspice-
   family targets fully green, the sixth being `ngspice_tran` (see below).
-  `cargo test -p piperine-lang/-codegen/-api/-project --lib`,
+  `cargo test -p piperine-language/-codegen/-api/-project --lib`,
   `cargo test --test suite_hygiene`, `cargo test --test run_examples`: all
   pre-existing failures confirmed byte-identical before/after this change
-  via `git stash` A/B (2 piperine-lang, 2 piperine-codegen, 3 piperine-api,
+  via `git stash` A/B (2 piperine-language, 2 piperine-codegen, 3 piperine-api,
   1 piperine-project, 1 `mod_rs_declares_only` in suite_hygiene, 2 in
   run_examples — none touch `headers/spice/` or `tests/ngspice*`, none new).
   `cargo test --workspace` as one command still cannot compile (same
@@ -3177,7 +3177,7 @@ did not close.
          probe #(.off(0)) p2 (b, gnd);   // v(b) = 0.0  — WRONG, expected 1.0
      endmodule
      ```
-     Confirmed via `piperine_lang::Design::module("Top").instances()`
+     Confirmed via `piperine_language::Design::module("Top").instances()`
      that the POM correctly carries the instance override
      (`s1: params=[("off", Int(0)), ...]`) — the bug is downstream of
      elaboration, inside `piperine-codegen`'s `@(initial_step)`
@@ -3278,11 +3278,11 @@ did not close.
   `f4d33c4c`, folded into T44's own entry above). Proceeded to T45.
 
 - **T45** — done. `examples/` (24 files) and
-  `crates/piperine-lang/tests/examples/` (14 files) migrated `.phdl` →
+  `crates/piperine-language/tests/examples/` (14 files) migrated `.phdl` →
   `.vams`; originals deleted. `examples/*.py` host scripts updated to load
   the `.vams` sibling (mechanical extension swap, no logic change).
   `tests/run_examples.rs` retargeted to the `.vams` corpus with its own
-  pass/fail logic unmodified (VAMS-10). `crates/piperine-lang/tests/elab.rs`
+  pass/fail logic unmodified (VAMS-10). `crates/piperine-language/tests/elab.rs`
   and `tests/parse_elab.rs` had their `include_str!`/`std::fs::write` paths
   swapped from `.phdl` to `.vams` (mechanical, same pattern as T44's fixture
   swap) — both targets still fail to *compile* (`ModuleStatement`/`BinaryOp`/
@@ -3326,7 +3326,7 @@ did not close.
   `PHDL_HIGH_WATER_MARK` lowered 42 → 4 (`find`-confirmed 4 `.phdl` files
   remain: `piperine-cli/templates/main.phdl`, `tests/spice/{junction,
   validate}.phdl`, `piperine-project/examples/spice_proj/src/main.phdl` —
-  exactly T46's remaining scope). `cargo test -p piperine-lang --test elab
+  exactly T46's remaining scope). `cargo test -p piperine-language --test elab
   --test parse_elab`: unchanged compile failures, confirmed byte-identical
   via `git stash` A/B (see above). `tests/ngspice_{validation,ac,temp,
   homotopy,noise}.rs` + `ngspice_parity_matrix.rs`: unchanged from T44's
@@ -3339,11 +3339,11 @@ did not close.
 
 - **T47** ✅ `0d53def3` — LRM ch. 9 general system tasks/functions
   (20 unit tests in `eval/tasks.rs` + 7 integration tests in
-  `crates/piperine-lang/tests/vams_system_tasks.rs`, 27 new). **SPEC_DEVIATION**
+  `crates/piperine-language/tests/vams_system_tasks.rs`, 27 new). **SPEC_DEVIATION**
   (documented, carried forward — same category as T48-T52's own gaps found
   by this task's own pre-implementation survey): `piperine_vams::ast::
   Stmt::TaskCall`/`Expr::SystemFunctionCall` are parsed but nothing in
-  `piperine-lang`'s elaboration pipeline lowers a `$`-call into the POM yet
+  `piperine-language`'s elaboration pipeline lowers a `$`-call into the POM yet
   (confirmed by grep — zero references to either AST node outside
   `piperine-vams` itself), and `eval/mod.rs`'s own `//!` header records that
   the PHDL-era `Interpreter`/`Host` that would have driven such a call died
@@ -3371,7 +3371,7 @@ did not close.
   field exists so the eventual lowering pass can populate it without a
   breaking type change — documented on `SystemTaskError::Unknown`'s own
   doc comment, not silently left unspanned. Also rewrote
-  `crates/piperine-lang/tests/vams_system_tasks.rs` fresh (T47's own
+  `crates/piperine-language/tests/vams_system_tasks.rs` fresh (T47's own
   stated file) rather than touching the pre-existing (and already broken)
   `system_task_migration_completeness.rs` (a stale PHDL-era fixture using
   `mod Top() {}`/`digital Top {}` syntax against a deleted `CallableRegistry`
@@ -3381,17 +3381,17 @@ did not close.
   found 'mod'"). Left untouched, out of T47's file scope, tracked as
   pre-existing debt (not introduced or worsened here).
   **Verification**: `cargo build --workspace`: zero warnings.
-  `cargo test -p piperine-lang --lib`: **72 passed, 2 failed** (unchanged
+  `cargo test -p piperine-language --lib`: **72 passed, 2 failed** (unchanged
   pre-existing `elab::lower::flatten` failures, T45/T46's recorded
   baseline; +13 vs the prior 59-passing count = the 13 unit tests in
-  `eval/tasks.rs`). `cargo test -p piperine-lang --test vams_system_tasks`:
+  `eval/tasks.rs`). `cargo test -p piperine-language --test vams_system_tasks`:
   **7 passed, 0 failed**. Gate note (SPEC_DEVIATION, same shape as T28-T32's
   "dark middle"): the literal quick-gate command `cargo test -p
-  piperine-lang` (all targets) does not compile — 7 pre-existing targets
+  piperine-language` (all targets) does not compile — 7 pre-existing targets
   fail to compile (`callable_registry`, `constraint_class`,
   `constraint_elab`, `constraint_pom`, `overload_resolution`, `parse_elab`,
   `prelude`, all referencing PHDL-only surface MD-45 deleted:
-  `piperine_lang::parse`, `pom::QuantityClass`, `elab::registry::
+  `piperine_language::parse`, `pom::QuantityClass`, `elab::registry::
   CallableRegistry`, `Design::capability`, `Module::constraints`) plus 2
   more that compile but fail at runtime (`fmt_doc_comment`,
   `system_task_migration_completeness`) — confirmed pre-existing via `git
@@ -3406,7 +3406,7 @@ did not close.
   new). **SPEC_DEVIATION** (documented, carried forward — same category as
   T47's gap, found by this task's own pre-implementation survey):
   `piperine_vams::ast::item::{GateKind, GateInstantiation}` (parsed at T11)
-  are not lowered by any `piperine-lang` elaboration pass into the POM, and
+  are not lowered by any `piperine-language` elaboration pass into the POM, and
   nothing in `piperine-codegen` reads them (confirmed by grep — zero
   references outside `piperine-vams` itself); the fused digital-network JIT
   (`kernel/digital/network.rs`/`compile.rs`) compiles `LoweredBody` module
@@ -3542,7 +3542,7 @@ did not close.
   failed**. `cargo test -p piperine-solver --test
   vams_stratified_regions`: **2 passed, 0 failed**. Gate note (full, per
   T51's own table entry): `cargo test --workspace` does not compile
-  workspace-wide (pre-existing `piperine-lang` test-target debt already
+  workspace-wide (pre-existing `piperine-language` test-target debt already
   documented at T47-T49, unrelated to this task, confirmed unchanged by
   `git status`); `cargo test -p piperine-solver --no-fail-fast` (the
   crate this task actually touches): 5 pre-existing target failures
@@ -3555,7 +3555,7 @@ did not close.
 
 - **T52** ✅ `21a4f498` — `InsertConnectModules` (LRM ch. 7) (7
   unit tests in `elab/lower/connect.rs` + 2 elaboration-level integration
-  tests in `crates/piperine-lang/tests/vams_connect_modules.rs` + 1
+  tests in `crates/piperine-language/tests/vams_connect_modules.rs` + 1
   cross-crate end-to-end test in root `tests/vams_connect_modules_e2e.rs`,
   10 new). **Real architecture gap found while implementing (documented
   SPEC_DEVIATION, carried forward — same category as T43/T44's own
@@ -3588,7 +3588,7 @@ did not close.
   rule, then the unique `connectmodule`-kind declaration (checked against
   `elab.syms.module_decls[name].kind`, since POM `Module` carries no
   `ModuleKind` at all — confirmed by grep, `ModuleKind`/`Connectmodule`
-  appear nowhere in `piperine-lang`, so this pass reads the AST-level
+  appear nowhere in `piperine-language`, so this pass reads the AST-level
   `ModuleDecl.kind` instead of adding a POM field, keeping the change
   inside `connect.rs`) whose two ports' disciplines are exactly the pair
   (either order) is returned; zero or multiple candidates fail loud
@@ -3613,12 +3613,12 @@ did not close.
   solver — scope-noted honestly in the file's own header: this proves
   composition and coexistence, not automatic cross-domain bridge
   insertion (blocked by the gap above). **Verification**: `cargo build
-  --workspace`: zero warnings. `cargo test -p piperine-lang --lib`: **86
+  --workspace`: zero warnings. `cargo test -p piperine-language --lib`: **86
   passed, 2 failed** (unchanged pre-existing `elab::lower::flatten`
-  failures; +7 vs T51's 79-passing baseline). `cargo test -p piperine-lang
+  failures; +7 vs T51's 79-passing baseline). `cargo test -p piperine-language
   --test vams_connect_modules`: **2 passed, 0 failed**. `cargo test --test
   vams_connect_modules_e2e`: **1 passed, 0 failed**. Regression check: ran
-  every existing VAMS-related `piperine-lang` integration target
+  every existing VAMS-related `piperine-language` integration target
   (`vams_generate`, `vams_discipline_resolution`, `vams_lower_structure`,
   `vams_lower_analog`, `vams_lower_var`, `vams_annex_c`,
   `vams_param_ranges`, `vams_const_eval_calls`, `vams_device_port_attrs`,
@@ -3629,7 +3629,7 @@ did not close.
   `tests/vams_vertical_slice.rs` (3/3 green) to confirm the new pass
   position doesn't disturb anything already proven. Gate note (full, per
   T52's own table entry): `cargo test --workspace` still does not compile
-  workspace-wide (the same pre-existing `piperine-lang` test-target debt
+  workspace-wide (the same pre-existing `piperine-language` test-target debt
   documented at T47-T51, unrelated to this task); every crate/target this
   task actually touches or could plausibly affect was run directly and is
   green.
@@ -3645,7 +3645,7 @@ did not close.
   generically (`Stmt::TaskCall`/`Expr::SystemFunctionCall`, confirmed at
   T47) — the parse half of "parses and elaborates" was already true before
   this task touched anything. What this task adds is the *registration*
-  half: `crates/piperine-lang/src/eval/tasks.rs` gains `VpiTaskKind`
+  half: `crates/piperine-language/src/eval/tasks.rs` gains `VpiTaskKind`
   (`SysTask`/`SysFunc`/`SysRealFunc` from `vpi_register_systf`'s
   `systf_type`, `AnalogSysTask`/`AnalogSysFunc` from
   `vpi_register_analog_systf`, §11.2.1's VAMS-specific analog-context
@@ -3667,7 +3667,7 @@ did not close.
   `$name` dispatches to it in-process, never via a `dlopen`'d VPI C shim
   (spec's Out of Scope table, `plugin-abi-custom`). **SPEC_DEVIATION**
   (documented, carried forward — same shape as T47-T49/T51's own gaps):
-  nothing in `piperine-lang`'s elaboration pipeline lowers a `TaskCall`/
+  nothing in `piperine-language`'s elaboration pipeline lowers a `TaskCall`/
   `SystemFunctionCall` into the POM yet (T47's still-open gap, unchanged by
   this task — confirmed by grep, zero new references), so
   `resolve_system_task`/`call_system_task` are not yet reachable from a
@@ -3679,9 +3679,9 @@ did not close.
   here.
   **Verification**: `cargo build --workspace`: zero warnings. `git stash`/
   `git stash pop` A/B confirmed the pre-T53 baseline directly: `cargo test
-  -p piperine-lang --lib` stashed = **79 passed, 2 failed**; `cargo test -p
+  -p piperine-language --lib` stashed = **79 passed, 2 failed**; `cargo test -p
   piperine-plugin --lib` stashed = **15 passed, 0 failed**. With T53's
-  changes: `cargo test -p piperine-lang --lib`: **85 passed, 2 failed**
+  changes: `cargo test -p piperine-language --lib`: **85 passed, 2 failed**
   (same 2 pre-existing `elab::lower::flatten` failures, byte-identical; +6
   = this task's own new unit tests). `cargo test -p piperine-plugin --lib`:
   **22 passed, 0 failed** (+7). Gate (quick, per T53's own table entry, run
@@ -3709,7 +3709,7 @@ did not close.
   `vpi_register_systf()`/`vpi_register_analog_systf()` and their
   `_info()` counterparts), `HdlHierarchyTraversal`/`ObjectProperties`/
   `ObjectsFromProperties` (a native Rust plugin already holds a typed
-  `&piperine_lang::Design` in `after_elaborate`/`transform_design`/
+  `&piperine_language::Design` in `after_elaborate`/`transform_design`/
   `before_lower` — direct field access and iteration over `Design::
   modules`/instance maps *is* the native equivalent of `vpi_handle`/
   `vpi_iterate`/`vpi_scan`/`vpi_get`-family/`vpi_handle_by_name`, since
@@ -3779,7 +3779,7 @@ did not close.
   ngspice-source-faithful `.va` library `headers/spice/` (frozen corpus,
   T41–T43, outside this task's `Where` to rename) plus `$limit()`'s
   `pnjlim`/`fetlim`/`limvds` (`piperine-codegen/src/kernel/analog/
-  limits.rs`). New `crates/piperine-lang/src/annex_e.rs` (declared in
+  limits.rs`). New `crates/piperine-language/src/annex_e.rs` (declared in
   `lib.rs`): `AnnexESupport` (`ExactMatch`/`AliasedName`/`NotSupported`),
   `AnnexEPrimitive`/`AnnexELimitFn`, and `AnnexE::{PRIMITIVES, LIMIT_FNS,
   E_3_1_NOTE}` — a data table (MD-13) with one entry per Table E.1 row and
@@ -3816,11 +3816,11 @@ did not close.
   in `annex_e.rs` (table completeness, gap enumeration) + 9 integration
   tests in `tests/vams_annex_e.rs` (some counted together above), 14 new.
   **Verification**: `cargo build --workspace`: zero warnings. `cargo test
-  -p piperine-lang --lib`: **90 passed, 2 failed** (unchanged pre-existing
+  -p piperine-language --lib`: **90 passed, 2 failed** (unchanged pre-existing
   `elab::lower::flatten` failures; +5 vs T54's 85-passing count).
   `cargo test --test vams_annex_e`: **9 passed, 0 failed**. Gate (full,
   per T55's own table entry): `cargo test --workspace` still does not
-  compile workspace-wide (the same pre-existing `piperine-lang`
+  compile workspace-wide (the same pre-existing `piperine-language`
   test-target debt documented since T21/T45-T54, unrelated to this task,
   reconfirmed via a fresh `--no-fail-fast` run: same `elab.rs` compile
   errors, same missing `piperine_vams`-era symbols). Every runnable
@@ -3834,7 +3834,7 @@ did not close.
   (`mod_rs_declares_only` unchanged pre-existing `piperine-ir` defect) —
   every one green or identically-pre-failing, no regression. No tolerance
   loosened, no test modified, no file outside T55's stated `Where`
-  (`crates/piperine-lang/src/`, `tests/vams_annex_e.rs`) touched.
+  (`crates/piperine-language/src/`, `tests/vams_annex_e.rs`) touched.
 
 - **T56** ✅ (Phase 10) — LRM Coverage Map audit. `spec.md`'s "LRM Coverage
   Map" table (18 rows: ch. 1–12, Annex A–H) gained a "Test Evidence"
@@ -3850,22 +3850,22 @@ did not close.
   runnable test from a prior task (T1–T55) — ch. 1 (KCL/systems) →
   `tests/vams_vertical_slice.rs::vams_rc_circuit_dc_operating_point`; ch.
   2 (lexical) → `piperine-vams/tests/lexical.rs` (29/29); ch. 3 (data
-  types) → `piperine-lang/tests/pom_nature.rs`; ch. 4 (expressions) →
+  types) → `piperine-language/tests/pom_nature.rs`; ch. 4 (expressions) →
   `piperine-vams/tests/expressions.rs` (21/21); ch. 5 (analog behavior) →
-  `piperine-lang/tests/vams_lower_analog.rs`; ch. 6 (hierarchy) →
-  `piperine-lang/tests/vams_lower_structure.rs`; ch. 7 (mixed signal) →
+  `piperine-language/tests/vams_lower_analog.rs`; ch. 6 (hierarchy) →
+  `piperine-language/tests/vams_lower_structure.rs`; ch. 7 (mixed signal) →
   `tests/vams_connect_modules_e2e.rs` (T52); ch. 8 (scheduling) →
   `piperine-solver/tests/vams_stratified_regions.rs` (T51); ch. 9 (system
-  tasks) → `piperine-lang/tests/vams_system_tasks.rs` (T47) +
+  tasks) → `piperine-language/tests/vams_system_tasks.rs` (T47) +
   `piperine-plugin/src/host.rs::tests` (T53, VPI-associated half); ch. 10
   (compiler directives) → `piperine-vams/tests/preprocessor.rs` (23/23);
   ch. 11/12 (VPI) → `piperine-plugin/tests/vpi_routines.rs` (T53/T54);
   Annex A (grammar) → `piperine-vams/tests/annex_a_grammar.rs`; Annex B
   (keywords) → `piperine-vams/tests/annex_b_keywords.rs`; Annex C (analog
-  subset) → `piperine-lang/tests/vams_annex_c.rs`; Annex D (stdlib) →
-  `piperine-lang/tests/vams_headers.rs`; Annex E (SPICE) →
+  subset) → `piperine-language/tests/vams_annex_c.rs`; Annex D (stdlib) →
+  `piperine-language/tests/vams_headers.rs`; Annex E (SPICE) →
   `tests/vams_annex_e.rs` (T55, this phase); Annex F (discipline
-  resolution) → `piperine-lang/tests/vams_discipline_resolution.rs`. No
+  resolution) → `piperine-language/tests/vams_discipline_resolution.rs`. No
   fix task generated — the coverage claim holds, evidenced rather than
   merely asserted; this task's own contingency ("any gap becomes a fix
   task, never a silent pass") was not triggered because no gap was found.
@@ -3874,7 +3874,7 @@ did not close.
   itself). Every cited target re-run individually during this session,
   all green: `piperine-vams` (`lexical` 29/29, `expressions` 21/21,
   `annex_a_grammar` 3/3, `annex_b_keywords` 5/5, `items_core` 23/23,
-  `preprocessor` 23/23), `piperine-lang` (`vams_lower_analog` 8/8,
+  `preprocessor` 23/23), `piperine-language` (`vams_lower_analog` 8/8,
   `vams_lower_structure` 13/13, `vams_annex_c` 5/5, `vams_headers` 4/4,
   `vams_discipline_resolution` 4/4, `vams_connect_modules` 2/2,
   `vams_system_tasks` 7/7, `pom_nature` 9/9, `pom_branch` 13/13),
@@ -3886,7 +3886,7 @@ did not close.
 
 - **T57** ✅ (Phase 10) — de-PHDL-ify the project docs; port Annex G/H.
   `CLAUDE.md`: project summary, pipeline diagram, "100% coverage" line,
-  crate table (added the missing `piperine-vams` row; `piperine-lang`'s row
+  crate table (added the missing `piperine-vams` row; `piperine-language`'s row
   rewritten off the deleted PHDL `Interpreter`/`Host`/`parse/`; fixed the
   stale `use spice::…` claim to the real `` `include`` mechanism; fixed
   `piperine-plugin`'s "pure-PHDL" shape name to the real `PluginShape::Pure`
@@ -3894,11 +3894,11 @@ did not close.
   reference to deleted `headers/operators.phdl`), "Naming & conventions",
   the whole "Declared language surface (MD-24)" section (rewritten: the
   `extern type`/`fn`/`task`/`operator`/`attribute`/`impl` mechanism is
-  **gone**, not retargeted — MD-45 deleted it with `piperine-lang/src/
+  **gone**, not retargeted — MD-45 deleted it with `piperine-language/src/
   parse/`; only `@device`/`@port`'s name-only `ElabContext::schemas`
   registry survives, seeded via `(* device = ... *)`/`(* port = ... *)`
   attribute instances, matching design.md §9's MD-42 "MD-24 re-spelled"),
-  "Files not to edit casually" (`piperine-lang/src/parse/` →
+  "Files not to edit casually" (`piperine-language/src/parse/` →
   `piperine-vams/src/parse/`), "Where the tests are" (`examples/*.phdl` →
   `*.vams`), and "Documentation" (LRM added as the primary reference,
   `docs/spec/` reframed as historical/architectural, not "the formal
@@ -3912,7 +3912,7 @@ did not close.
   `always @(posedge clk)` digital half, confirmed syntax from
   `examples/21_shift_register_tran.vams`), the parametric-generation example
   rewritten as a real `generate for`/`genvar` block (confirmed syntax from
-  `crates/piperine-lang/tests/vams_generate.rs`), the "capabilities/traits/
+  `crates/piperine-language/tests/vams_generate.rs`), the "capabilities/traits/
   bundles" section **replaced** rather than syntax-swapped — those PHDL
   features have no Verilog-AMS Annex A production and don't exist post-MD-45
   (confirmed: `extern_coverage_guard.rs` documents the whole
@@ -3921,7 +3921,7 @@ did not close.
   `parameter`s instead of a fabricated `capability`/`impl` example that
   would never elaborate — the "Batteries included" bullets (plugin
   `(* device = "plugin", type = "..." *)` syntax, confirmed against
-  `crates/piperine-lang/tests/vams_device_port_attrs.rs`; OSDI wording;
+  `crates/piperine-language/tests/vams_device_port_attrs.rs`; OSDI wording;
   the `@layout` example rewritten as a real attribute instance), the full
   SPICE-stdlib section (headline + all four code examples rewritten to
   `` `include``-based real syntax, params cross-checked against
@@ -3953,7 +3953,7 @@ did not close.
   **Verification**: `cargo build --workspace`: zero warnings (docs-only
   change, cache hit — nothing recompiled). Gate (build, per T57's own
   table entry): `cargo test --workspace --no-fail-fast` reproduces the
-  same pre-existing `piperine-codegen`/`piperine-lang` compile-failure
+  same pre-existing `piperine-codegen`/`piperine-language` compile-failure
   debt documented since T21/T45-T56 (confirmed unrelated — a docs-only
   commit cannot change Rust compile errors); no test file touched by this
   task. Final `grep -rn -i phdl README.md AGENTS.md CLAUDE.md` confirms
@@ -3980,9 +3980,9 @@ did not close.
   (`UnrollGenerate`, T25) and connect-module insertion
   (`InsertConnectModules`, T52) are both derived-artifact producers under
   MD-25's existing rule — cross-checked against
-  `crates/piperine-lang/tests/vams_generate.rs::
+  `crates/piperine-language/tests/vams_generate.rs::
   for_generate_is_absent_from_the_authored_module` and
-  `crates/piperine-lang/src/elab/lower/connect.rs`'s own unit test
+  `crates/piperine-language/src/elab/lower/connect.rs`'s own unit test
   `matched_bridge_lands_only_in_generated_instances_not_design_modules`
   (both confirmed to exist and be named exactly as cited, not
   paraphrased). **Superseded entries updated**: MD-39's status line gained

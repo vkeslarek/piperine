@@ -1,6 +1,6 @@
 //! `TracePrinter`: the trace sites of a body (analog-operators, design mechanism 6).
 //!
-//! An `emit` in `analog` is a `Stmt::Trace` that stands where the block writes it. `terms_block`
+//! An `emit` in `analog` is a `Statement::Trace` that stands where the block writes it. `terms_block`
 //! takes a buffer `traces_` with one slot per site; the statement fills its slot with the record
 //! (`RecordPrinter` prints it: a `BOOL` presence byte set, each value field where the watch's
 //! layout puts it) wherever it executes, and `terms` copies each filled slot into the site's

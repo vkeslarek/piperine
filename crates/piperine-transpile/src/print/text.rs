@@ -4,7 +4,7 @@
 //!
 //! Two name spaces never meet. A name the printer makes (`cx_`, `at_iterate_`, `vd_limit_`,
 //! `b0_flow_`, `arg_4_`, `temperature_`) ends in exactly one `_` after a character that is not
-//! `_`: [`Text::generated`]. An MSL name prints as written ([`Text::ident`]) unless it ends in
+//! `_`: [`Text::generated`]. An MSL name prints as written ([`Text::identifier`]) unless it ends in
 //! `_` or is a name the generated code itself refers to (an import, `Ok`, `f64`, the four
 //! keywords Rust refuses raw); then it prints with one more `_`. That map is one to one (an
 //! escaped name ends in `_` again, so it is escaped again), and no MSL name prints as a
@@ -31,12 +31,12 @@ const UNRAWABLE: &[&str] = &["crate", "self", "Self", "super"];
 /// prints with a trailing `_`, so it never shadows one of them.
 const RESERVED: &[&str] = &[
     // crates, the runtime module, the export and the two thunks
-    "std", "core", "alloc", "piperine_abi", "rt", "piperine_abi_1", "piperine_derive_3", "library", "module",
+    "std", "core", "alloc", "piperine_abi", "runtime", "piperine_abi_1", "piperine_derive_3", "library", "module",
     // the prelude and the primitive types generated code spells
     "Ok", "Err", "Some", "None", "Result", "Option", "Fn", "Box", "Vec", "String", "f64", "u8", "u32", "bool",
     "str", "R",
     // rt
-    "Real", "Dual",
+    "RuntimeReal", "RealDual",
     // piperine_abi::device
     "Device", "DeviceEval", "Fault", "DeviceFlow", "DeviceReact", "DeviceValues",
     // piperine_abi::layout
@@ -325,8 +325,8 @@ mod tests {
             ("arg_4", "arg_4"),
             ("Ok", "Ok_"),
             ("f64", "f64_"),
-            ("Real", "Real_"),
-            ("rt", "rt_"),
+            ("RuntimeReal", "RuntimeReal_"),
+            ("runtime", "runtime_"),
             ("module", "module_"),
             ("library", "library_"),
             ("_new", "_new"),
@@ -361,7 +361,7 @@ mod tests {
         t.indented(|t| {
             t.line("use super::*;");
             t.line("");
-            t.line("fn terms_block<R: Real>(p: R, n: R, r: R) -> [R; 1] {");
+            t.line("fn terms_block<R: RuntimeReal>(p: R, n: R, r: R) -> [R; 1] {");
             t.indented(|t| {
                 t.comment("b0.flow", &at);
                 t.line("let b0_flow = (p - n) / r;");
@@ -375,7 +375,7 @@ mod tests {
 pub mod resistor {
     use super::*;
 
-    fn terms_block<R: Real>(p: R, n: R, r: R) -> [R; 1] {
+    fn terms_block<R: RuntimeReal>(p: R, n: R, r: R) -> [R; 1] {
         // b0.flow @ tests/e2e/twins/devices.msl:8:23
         let b0_flow = (p - n) / r;
         [b0_flow]

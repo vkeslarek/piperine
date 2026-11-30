@@ -11,7 +11,7 @@ mod check;
 mod contributions;
 mod dependencies;
 mod differentiate;
-mod handle;
+mod reading;
 mod ids;
 mod model;
 mod print;
@@ -19,14 +19,14 @@ mod real;
 mod reserved;
 mod statements;
 mod typing;
-mod written;
+mod written_locals;
 
 pub use check::Broken;
 pub use differentiate::{Differentiation, NotDifferentiable, Variable};
 pub use contributions::{Condition, IrContribution};
 pub use dependencies::{BranchIndex, Dependencies, ParamIndex, SiteIndex, DependencyTarget};
 pub use build::{BodySpec, BuildError, BuildFunctionSpec, InstanceSpec, IrBuilder, BuildNetSpec, NodeSpec};
-pub use handle::{Body, FunctionHandle, InstanceHandle, NatureHandle, NetHandle, Node, RecordSite};
+pub use reading::{Body, FunctionHandle, InstanceHandle, NatureHandle, NetHandle, Node, RecordSite};
 pub use ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
 pub use model::{
     Addend, AggregateData, WideData, ValueAnalysisKind, Derives, TypeFieldsForm, ReprForm, TypeData, ModelTypeKind, TypeVariantData, BinaryOp, BodyData, BodyNode, Branch, BranchKind, Carrier, CarrierRole, Child, ChildValue, TypeConstant, DelaySite, Derivative, Drive, NoiseSource, SessionParameter, TraceSite, PartialDerivative, EmitField, ValueEnvironment, Event, EventSource, Expression,

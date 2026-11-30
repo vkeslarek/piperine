@@ -30,8 +30,8 @@ use crate::protocol::{
 };
 use crate::analyses::dc::DcSolver;
 use crate::analyses::transient::{DeviceMark, DeviceRun, TransientSolver};
-use crate::core::bind::{BindBound, NameMap};
-use crate::core::result::{ReentryState, TransientStep};
+use crate::circuit::bind::{BindBound, NameMap};
+use crate::circuit::result::{ReentryState, TransientStep};
 
 impl From<DigitalLandingCause> for SideLandingCause {
     /// The seam's copy of the digital engine's cause, variant for variant.
@@ -213,7 +213,7 @@ impl DigitalSide {
         Ok(boundary)
     }
 
-    /// The values an instant passed through (`Outcome::passing`) as the slots they are. The copy
+    /// The values an instant passed through (`EngineOutcome::passing`) as the slots they are. The copy
     /// does not take them: they reach the analog side for the zero-width solve only.
     /// An array net gives one per window an analog function reads.
     fn passing_slots(&self, nets: Vec<(DigitalNetId, Vec<u8>)>) -> Result<Vec<SideBoundary>> {

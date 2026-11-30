@@ -6,8 +6,8 @@ use piperine_analog_solver::netlist::AnalogReference;
 use piperine_device_fixtures::analyses::{Bias, Quadratic, Wire};
 use piperine_device_fixtures::circuit::{Capacitor, Inductor, Resistor, VoltageSource};
 
-use crate::core::bind::{ParamValue, BindPort};
-use crate::core::builder::CircuitBuilder;
+use crate::circuit::bind::{ParamValue, BindPort};
+use crate::circuit::builder::CircuitBuilder;
 
 /// Places the fixtures crate's two-terminal devices on a circuit builder.
 pub(crate) struct AnalysisDevices;

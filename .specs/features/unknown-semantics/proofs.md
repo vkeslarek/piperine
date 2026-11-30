@@ -256,11 +256,11 @@ test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 
 ```
 test rt::real::tests::f64_is_a_real ... ok
-test rt::real::tests::dual_gives_the_interpreters_values_and_tangents ... ok
+test runtime::real::tests::dual_gives_the_interpreters_values_and_tangents ... ok
 test rt::real::tests::each_row_has_the_value_of_rusts_method ... ok
-test rt::int::tests::a_shift_by_the_width_or_more_is_the_truncated_result ... ok
+test runtime::integer::tests::a_shift_by_the_width_or_more_is_the_truncated_result ... ok
 test rt::int::tests::integer_rows_wrap_saturate_and_test_overflow ... ok
-test rt::int::tests::arithmetic_wraps_at_every_width ... ok
+test runtime::integer::tests::arithmetic_wraps_at_every_width ... ok
 
 test result: ok. 37 passed; 0 failed; 0 ignored; 0 measured; 22 filtered out; finished in 0.05s
 

@@ -152,7 +152,7 @@ Regression spot check: carrier methods of std still link (`c.high()`, `c.rise()`
 | C96 | `pom_docs.rs` `resolution_doc_describes_intrinsics` | yes |
 | C97 | `pom_docs.rs` `resolution_doc_describes_the_supertrait_rule` | yes |
 | C98 | `pom_docs.rs` `members_doc_lists_the_blanket_step` | yes |
-| C99 | `cargo test -p piperine-lang --doc` | yes - lone proof `cargo test -p piperine-lang --doc` exercises docs/pom examples against the embedded std |
+| C99 | `cargo test -p piperine-language --doc` | yes - lone proof `cargo test -p piperine-language --doc` exercises docs/pom examples against the embedded std |
 | C100 | `std_library.rs` `std_root_comment_names_the_namespaces` | yes |
 | C101 | `book.rs` `the_book_source_is_in_docs_book` | yes |
 | C102 | `book.rs` `build_py_writes_an_ignored_index` | yes |

@@ -43,7 +43,7 @@ All other steps are unchanged. That includes the first step after the operating 
 
 ## Spec text to amend
 
-Each wording below replaces the text it names. `crates/piperine-lang/tests/spec_text.rs` keeps passing: `jump_has_no_solve_of_its_own` needs "backward Euler" and "drops the previous derivative" in rule 6, and `part_v_states_the_solver_hygiene_rules` needs the restart-step sentence. Both stay. Add one function, `the_step_that_reads_a_jump_is_first_order`, that asserts the two new sentences of §15.2 rule 6 and the new §14.5.4 sentence.
+Each wording below replaces the text it names. `crates/piperine-language/tests/spec_text.rs` keeps passing: `jump_has_no_solve_of_its_own` needs "backward Euler" and "drops the previous derivative" in rule 6, and `part_v_states_the_solver_hygiene_rules` needs the restart-step sentence. Both stay. Add one function, `the_step_that_reads_a_jump_is_first_order`, that asserts the two new sentences of §15.2 rule 6 and the new §14.5.4 sentence.
 
 **Part IV §14.5.4** (`docs/spec/part_iv_behavior.md`). Replace the bullet with:
 
@@ -128,11 +128,11 @@ Lane B env first:
 
 ```sh
 export CARGO_TARGET_DIR=/var/tmp/piperine-target-b TMPDIR=/var/tmp/piperine-tmp-b CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
-cargo build -p piperine-lang -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-interp -p piperine-parity -p piperine-solver -p piperine-analog-solver -p piperine-api -p piperine -p piperine-cli --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')
+cargo build -p piperine-language -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-interpreter -p piperine-parity -p piperine-solver -p piperine-analog-solver -p piperine-api -p piperine -p piperine-cli --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')
 cargo test -p piperine-parity --test source_slew --test source_derivative --test parity_tran --test parity_op --test parity_dc --test parity_ac --test parity_corpus --test twins
 cargo test -p piperine-analog-solver --test assembly_ddt --test assembly_delay --test assembly_noise --test boundary --lib
 cargo test -p piperine-solver --test jump_retake --test transient_reentry
-cargo test -p piperine-lang --test spec_text --test suite_hygiene
+cargo test -p piperine-language --test spec_text --test suite_hygiene
 cargo test -p piperine-cli --test book --test buck --test twins --test options
 cargo test --test book_welcome --test book_mixed
 cargo test --no-fail-fast   # the whole default-member suite: only book_cli's pre-existing P0010 may fail

@@ -3,7 +3,7 @@
 //! the analog solver or the owner and hold no `unsafe`, and the facade offers
 //! every operation of the owner's discrete side with the argument and result
 //! shapes that side uses after the obvious conversions (`Tick` and `i64`,
-//! `NetId` and `u32`).
+//! `DigitalNetId` and `u32`).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -111,7 +111,7 @@ fn the_facade_offers_every_operation_of_the_discrete_side() {
 struct CrateSources;
 
 impl CrateSources {
-    /// The crate dir helper `crate_dir`.
+    /// The crate dir helper `crate_directory`.
     fn crate_directory() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
     }

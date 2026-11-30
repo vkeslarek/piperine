@@ -17,7 +17,7 @@ use ndarray::Array1;
 use ndarray::{ArrayView1, ArrayViewMut1};
 use crate::netlist::AnalogNetlist;
 use crate::math::circular_array::CircularArrayBuffer2;
-use crate::config::{Schedules, StepperGains, TraceFlags};
+use crate::configuration::{Schedules, StepperGains, TraceFlags};
 use crate::tolerances::{Policy, Tolerances};
 use crate::error::Result;
 
@@ -364,7 +364,7 @@ pub trait HomotopyStrategy: Send + Sync {
 ///
 /// Completes the strategy composition triad (MD-28): the plan owns the
 /// [`NewtonStrategy`], the [`HomotopyStrategy`] escalation, and the
-/// [`StepperStrategy`] the transient driver delegates `propose_dt`/`reject_dt`
+/// [`StepperStrategy`] the transient driver delegates `propose_time_step`/`reject_time_step`
 /// to. Every analysis gets a uniform strategy surface — no inline rejection
 /// logic in the driver.
 pub struct ConvergencePlan {
@@ -415,7 +415,7 @@ impl ConvergencePlan {
     }
 
     /// Override the transient timestep strategy (ABI-42). The transient driver
-    /// delegates `propose_dt`/`reject_dt` to this strategy through the plan,
+    /// delegates `propose_time_step`/`reject_time_step` to this strategy through the plan,
     /// instead of owning one inline.
     /// Kept for a host that swaps the transient stepper of a plan.
     pub fn with_stepper(mut self, stepper: Box<dyn StepperStrategy>) -> Self {
@@ -429,7 +429,7 @@ impl ConvergencePlan {
     }
 
     /// The transient timestep strategy (ABI-42). Transient drivers delegate
-    /// `propose_dt`/`reject_dt` here; the plan is the single owner.
+    /// `propose_time_step`/`reject_time_step` here; the plan is the single owner.
     pub fn stepper(&self) -> &dyn StepperStrategy {
         self.stepper.as_ref()
     }
@@ -706,7 +706,7 @@ mod tests {
     }
 
     /// Scripted homotopy driver: records every `newton()` call as the
-    /// `(src_scale, gmin_extra)` it ran under — the warm-start chain — and
+    /// `(source_scale, gmin_extra)` it ran under — the warm-start chain — and
     /// fails when the scripted predicate says so.
     struct ScriptedDriver {
         source_scale: f64,
@@ -743,10 +743,10 @@ mod tests {
     }
 
     /// A flag that is on writes the line it always printed, byte for byte, to the sink the policy
-    /// owns; the first gmin step starts at `start_g`.
+    /// owns; the first gmin step starts at `start_conductance`.
     #[test]
     fn a_trace_line_reaches_the_sink_with_the_bytes_the_flag_printed() {
-        let sink = crate::config::TraceSink::memory();
+        let sink = crate::configuration::TraceSink::memory();
         let trace = TraceFlags { gmin: true, sink: sink.clone(), ..TraceFlags::default() };
         let mut driver = ScriptedDriver::new(|_, _| false);
         GminStepping.converge(&mut driver, &Schedules::default(), trace).expect("an all-converging driver succeeds");

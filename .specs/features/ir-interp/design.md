@@ -83,7 +83,7 @@ After a `Terms` walk the accumulators are written: value to `output[j]`, tangent
 | ------ | ------------------ |
 | `piperine-abi` | one addition: `device::Factory` and `thunk::module_with` (INT-08, Q1) |
 | `piperine-solver` | none changed; used through its prelude |
-| `workspace_shape.rs` | `DEFAULT_MEMBERS` gains `crates/piperine-interp` in the creating task |
+| `workspace_shape.rs` | `DEFAULT_MEMBERS` gains `crates/piperine-interpreter` in the creating task |
 | `crate_boundaries.rs` | unchanged: the new crate sits above the solver, and the solver crates gain no edge |
 
 ---
@@ -111,28 +111,28 @@ After a `Terms` walk the accumulators are written: value to `output[j]`, tangent
 ### `BodyPlan`
 
 - **Purpose**: everything computed once per body.
-- **Location**: `crates/piperine-interp/src/plan.rs`
+- **Location**: `crates/piperine-interpreter/src/plan.rs`
 - **Interfaces**: `BodyPlan::new(body: piperine_ir::Body<'_>) -> BodyPlan`; fields: `shape: ShapeRef`, `functions: Vec<FunctionPlan>`.
 - **Dependencies**: `ShapeBuf`, `Deps`.
 
 ### `BodyFactory` and `Interpreted`
 
 - **Purpose**: the generic device.
-- **Location**: `crates/piperine-interp/src/device.rs`
+- **Location**: `crates/piperine-interpreter/src/device.rs`
 - **Interfaces**: `struct BodyFactory { ir: Arc<Ir>, body: BodyId, plan: Arc<BodyPlan> }` implements `Factory`; `struct Interpreted { ir: Arc<Ir>, body: BodyId, plan: Arc<BodyPlan> }` is its `Instance`. `create` returns the plan's shape for every instance: in M1 no param is structural, so one shape serves every instance of a body (abi.md concept 2).
 - **Dependencies**: `Walk`.
 
 ### `Walk` and `Dual`
 
 - **Purpose**: evaluation.
-- **Location**: `crates/piperine-interp/src/walk.rs`, `dual.rs`
+- **Location**: `crates/piperine-interpreter/src/walk.rs`, `dual.rs`
 - **Interfaces**: `Walk::new(ir, body, plan, mode, cx: &mut Eval) -> Walk`; `run(self) -> Result<(), Fault>`; `Dual` with `impl Add/Sub/Mul/Div/Neg` and `exp/ln/sqrt/abs` as methods (operator traits are methods of a struct: no loose function).
 - **Dependencies**: `piperine-ir` handles, `Eval`.
 
 ### `Interpreter`
 
 - **Purpose**: the public face.
-- **Location**: `crates/piperine-interp/src/lib.rs`, `netlist.rs`
+- **Location**: `crates/piperine-interpreter/src/lib.rs`, `netlist.rs`
 - **Interfaces**:
   - `Interpreter::new(ir: Arc<Ir>) -> Result<Interpreter, Rejected>` (`Rejected` holds the `check()` entries)
   - `module(&self, BodyId) -> Option<&'static Module>`

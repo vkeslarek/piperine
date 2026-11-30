@@ -3,7 +3,7 @@
 
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, NodeIdentifier};
 
-use crate::mixed::BuiltDesign;
+use crate::mixed_design::BuiltDesign;
 use crate::project::ParityProject;
 use crate::waveform::Waveform;
 

@@ -1,7 +1,7 @@
 //! `DigitalPrinter`: the discrete functions of a body's shape, `drive:<carrier>` and `event:<k>`
 //! (design "Phase B: generated digital code"; spec RS-12 AC 2, 3, 5; abi.md §11.4 `eval`).
 //!
-//! Each is one Rust `fn` over `Eval`, named from the MSL name first: `<carrier>_drive`,
+//! Each is one Rust `fn` over `DeviceEval`, named from the MSL name first: `<carrier>_drive`,
 //! `event<k>`, `<carrier>_drive_changed`. It binds the cells it reads (decoded: a carrier's pin
 //! is a `T` from the pin's bytes, a `CHANGED` byte a `bool`), only those its code uses, and writes
 //! its cells: a drive writes the pin's bytes (`Carried::write_pin`); an event writes its `CHANGED`
@@ -107,7 +107,7 @@ impl<'a> DigitalPrinter<'a> {
                 Some(carrier) => {
                     let driving = ExpressionPrinter::driving_name(self.body, c);
                     let rust = values.pin_type(&carrier.value_type)?;
-                    format!("{} let {driving} = <{rust} as rt::Carried>::is_driving({cx}.bytes({i}));", pin(&carrier.value_type)?)
+                    format!("{} let {driving} = <{rust} as runtime::Carried>::is_driving({cx}.bytes({i}));", pin(&carrier.value_type)?)
                 }
                 None => return Ok(None),
             },
@@ -151,7 +151,7 @@ impl<'a> DigitalPrinter<'a> {
             }
             // the one `CarrierArray` over an array pin, a reaction's read (`print/carrier_array.rs`)
             PlanSource::Whole(c) => match self.body.carriers().get(c as usize) {
-                Some(carrier) => format!("let {name} = rt::CarrierArray::<{}>::new({cx}.array({i}), {:?});", values.pin_type(&carrier.value_type)?, format!("{}.{}", self.body.name(), carrier.name)),
+                Some(carrier) => format!("let {name} = runtime::CarrierArray::<{}>::new({cx}.array({i}), {:?});", values.pin_type(&carrier.value_type)?, format!("{}.{}", self.body.name(), carrier.name)),
                 None => return Ok(None),
             },
             // a constant element is read like a scalar pin: its bytes, or its `CHANGED` byte
@@ -187,7 +187,7 @@ impl<'a> DigitalPrinter<'a> {
         TranspileError::Unsupported { form: form.to_string(), path: format!("body {}", self.body.name()), origin: self.body.origin().clone() }
     }
 
-    /// The function `k` of the plan, which runs `Mode::Drive`: the drive's value to the pin of
+    /// The function `k` of the plan, which runs `PlanMode::Drive`: the drive's value to the pin of
     /// its carrier (or, with an `after`, to the pin holding the undelayed value).
     pub fn drive(&self, k: usize) -> Result<String, TranspileError> {
         let Some(f) = self.plan.functions().get(k) else {
@@ -216,9 +216,9 @@ impl<'a> DigitalPrinter<'a> {
             t.line(&format!("let value_ = {value};"));
             // a drive of a resolved carrier writes a drive net: the value, then `driving` set to 1 (abi.md §9 D1)
             if matches!(f.writes.first(), Some(PlanTarget::ResolvedDrive(_))) {
-                t.line("rt::Carried::write_drive(value_, cx_.out_bytes(0));");
+                t.line("runtime::Carried::write_drive(value_, cx_.out_bytes(0));");
             } else {
-                t.line("rt::Carried::write_pin(value_, cx_.out_bytes(0));");
+                t.line("runtime::Carried::write_pin(value_, cx_.out_bytes(0));");
             }
             t.line("Ok(())");
         });
@@ -228,7 +228,7 @@ impl<'a> DigitalPrinter<'a> {
         Ok(text)
     }
 
-    /// The function `k` of the plan, which runs `Mode::Event` or `Mode::DelayedEvent`: the
+    /// The function `k` of the plan, which runs `PlanMode::Event` or `PlanMode::DelayedEvent`: the
     /// event pin's `CHANGED` byte, nonzero when the event's source fired and its guard holds.
     pub fn event(&self, k: usize) -> Result<String, TranspileError> {
         let Some(f) = self.plan.functions().get(k) else {
@@ -317,7 +317,7 @@ mod tests {
     use piperine_plan::{BodyPlan, PlanMode};
 
     use super::DigitalPrinter;
-    use piperine_ir_fixtures::alone::Alone;
+    use piperine_ir_fixtures::single_body::Alone;
     use piperine_ir_fixtures::digital::Buck;
 
     /// The discrete functions of a body as printed text.
@@ -351,10 +351,10 @@ mod tests {
         let sample = "\
 // function 0 `drive:sample`: reads count; writes sample @ dpwm.msl:51:5
 fn sample_drive(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
-    let count = <rt::UInt<9> as rt::Carried>::from_pin(cx_.bytes(0));
+    let count = <runtime::UnsignedInteger<9> as runtime::Carried>::from_pin(cx_.bytes(0));
     // drive of Dpwm.sample: the value its pin takes @ dpwm.msl:51:5
-    let value_ = count == rt::UInt::<9>::new(0);
-    rt::Carried::write_pin(value_, cx_.out_bytes(0));
+    let value_ = count == runtime::UnsignedInteger::<9>::new(0);
+    runtime::Carried::write_pin(value_, cx_.out_bytes(0));
     Ok(())
 }";
         assert_eq!(DiscretePrint::printed(Buck::dpwm, "drive:sample"), sample);
@@ -365,7 +365,7 @@ fn sample_drive(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
         let rise = "\
 // function 0 `event:0`: reads clk, clk_changed_; writes event:0 @ dff.msl:2:22
 fn event0(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
-    let clk = <bool as rt::Carried>::from_pin(cx_.bytes(0));
+    let clk = <bool as runtime::Carried>::from_pin(cx_.bytes(0));
     let clk_changed_ = cx_.bool(1);
     // event of Dff: it fires when carrier clk changed and its guard holds @ dff.msl:2:22
     let fired_ = clk_changed_ && clk;
@@ -393,11 +393,11 @@ fn event0(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
         let gate = "\
 // function 1 `drive:hs_gate`: reads hs_cmd, ls_cmd; writes drive:hs_gate.now @ power.msl:76:5
 fn hs_gate_drive(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
-    let hs_cmd = <bool as rt::Carried>::from_pin(cx_.bytes(0));
-    let ls_cmd = <bool as rt::Carried>::from_pin(cx_.bytes(1));
+    let hs_cmd = <bool as runtime::Carried>::from_pin(cx_.bytes(0));
+    let ls_cmd = <bool as runtime::Carried>::from_pin(cx_.bytes(1));
     // drive of GateDriver.hs_gate: the value its pin takes @ power.msl:76:5
     let value_ = hs_cmd & !ls_cmd;
-    rt::Carried::write_pin(value_, cx_.out_bytes(0));
+    runtime::Carried::write_pin(value_, cx_.out_bytes(0));
     Ok(())
 }";
         assert_eq!(DiscretePrint::printed(Buck::gate_driver, "drive:hs_gate"), gate);
@@ -416,11 +416,11 @@ fn hs_gate_drive_changed(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
         let at_target = "\
 // function 0 `drive:at_target`: reads target, reference; writes at_target @ control.msl:24:5
 fn at_target_drive(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
-    let target = <rt::UInt<10> as rt::Carried>::from_pin(cx_.bytes(0));
-    let reference = <rt::UInt<10> as rt::Carried>::from_pin(cx_.bytes(1));
+    let target = <runtime::UnsignedInteger<10> as runtime::Carried>::from_pin(cx_.bytes(0));
+    let reference = <runtime::UnsignedInteger<10> as runtime::Carried>::from_pin(cx_.bytes(1));
     // drive of RefRamp.at_target: the value its pin takes @ control.msl:24:5
     let value_ = reference == target;
-    rt::Carried::write_pin(value_, cx_.out_bytes(0));
+    runtime::Carried::write_pin(value_, cx_.out_bytes(0));
     Ok(())
 }";
         assert_eq!(DiscretePrint::printed(Buck::ref_ramp, "drive:at_target"), at_target);

@@ -15,10 +15,10 @@ use std::sync::OnceLock;
 use piperine_solver::prelude::{NodeIdentifier, Solver, TransientAnalysisOptions};
 use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
 
-use piperine_ir_fixtures::mixed::TopDesign;
+use piperine_ir_fixtures::mixed_design::TopDesign;
 
 use piperine_parity::buck_fixture::{BuckProject, ByteInteger, NetChanges};
-use piperine_parity::mixed::BuiltDesign;
+use piperine_parity::mixed_design::BuiltDesign;
 
 /// The run: 600 us (DIG-16).
 const STOP: f64 = 600e-6;

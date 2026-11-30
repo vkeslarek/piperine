@@ -11,7 +11,7 @@ branch you work in are given in your dispatch message; work only there. Wave 1: 
    covers), `.specs/features/codegen/context.md` (user decisions C1 to C10, S1 to S10 and the answers
    Q1 to Q8: binding), the skill's `references/coding-principles.md`, `CLAUDE.md`, `AGENTS.md`, and the
    code your tasks touch.
-   Also read `crates/piperine-lang/src/pom/{ids.rs,reflect/mod.rs,check.rs}` (the patterns copied) and
+   Also read `crates/piperine-language/src/pom/{ids.rs,reflect/mod.rs,check.rs}` (the patterns copied) and
    `tests/ngspice/devices.msl` (the bodies the fixtures build by hand).
 3. Per task: assumptions/files/success → tests from the spec ACs (never from the implementation),
    run red first where the task adds behaviour or a guard → implement → the task's gate → mark it
@@ -29,14 +29,14 @@ Rules:
 - ngspice parity is the proof of M1. A numeric assertion or tolerance is never loosened or retuned; a
   number you cannot explain → stop and report.
 - Cargo: never set CARGO_TARGET_DIR (a shared one is configured); never `cargo clean`; never
-  `--workspace`. Only `-p` of the crates your tasks name (piperine-ir; piperine-solver and piperine-lang for their guard targets only).
+  `--workspace`. Only `-p` of the crates your tasks name (piperine-ir; piperine-solver and piperine-language for their guard targets only).
 - Zero warnings on every crate the `**Build**` line names, at every commit. The crates that do not build
   yet (root shell, project, api, cli, lang-server) are ignored.
 - AGENTS.md idiom rules bind: no loose function, no macro of your own (derives are fine), modules named
   after what they do, no `unwrap()`/`expect()` on a user-input path.
 - Tests: every target opens with a `//!` scope header; no `#[ignore]`; no file-scope `#![allow]`.
   Never weaken or delete an existing test. One you believe wrong → stop and report.
-- Frozen: `crates/piperine-lang/src/msl/`, `src/pom/`, `std/*.msl`, `tests/ngspice/*.cir` and `*.msl`,
+- Frozen: `crates/piperine-language/src/msl/`, `src/pom/`, `std/*.msl`, `tests/ngspice/*.cir` and `*.msl`,
   `tests/fixtures*`. Never touch /home/keslarek/Git/piperine or another worktree.
 - After any `lessons.py` call, run `git status`; restore `.specs/lessons.json` and `.specs/LESSONS.md`
   if they changed.

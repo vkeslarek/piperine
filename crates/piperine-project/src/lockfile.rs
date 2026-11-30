@@ -4,7 +4,7 @@
 use std::ops::Range;
 use std::path::Path;
 
-use piperine_lang::msl::{Diagnostic, Span};
+use piperine_language::msl::{Diagnostic, Span};
 use toml::de::{DeTable, DeValue};
 
 use crate::error::PackageError;

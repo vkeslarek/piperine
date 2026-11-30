@@ -18,7 +18,7 @@
 ## Scope Check
 
 `git diff --stat 78d31b3..HEAD` touches `crates/piperine-codegen/` plus `CLAUDE.md`/`.specs/STATE.md` as expected, **plus** 6 files outside the crate:
-`crates/piperine-api/src/error.rs`, `crates/piperine-lang/tests/{bundle_param,run_examples,spec_simulation}.rs`,
+`crates/piperine-api/src/error.rs`, `crates/piperine-language/tests/{bundle_param,run_examples,spec_simulation}.rs`,
 `crates/piperine-python/{src/live.rs,tests/live_facade.rs}`, `tests/{dc_host_proof,pss,sens,transient_reentry}.rs`.
 
 All are 1–2 line diffs changing `piperine_codegen::ir::…` → `piperine_codegen::resolve::…` (dropping the legacy alias). This is the exact cross-crate call-site fixup the spec's own edge case requires ("WHEN the refactor moves a `pub` item that a sibling crate imports THEN the cross-crate call site SHALL be updated in the same commit") — **not a scope violation**, it is CGA-02's mandated consequence. No other unrelated content crept in.

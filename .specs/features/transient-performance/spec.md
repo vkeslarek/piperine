@@ -228,7 +228,7 @@ A mixed-signal transient of the buck converter takes about 6 million accepted st
 2. WHEN this feature merges THEN Appendix C.2's "time points" row SHALL describe the as-if rule, its three exceptions and the reference mode.
 3. WHEN this feature merges THEN the comment of `tests/e2e/buck/Piperine.toml` SHALL state the measured step count of 5.2 ms, and `diagnosis.md` SHALL hold an "After" table of the same counts as its section 2.
 
-**Independent Test**: `cargo test -p piperine-cli --test docs`; `cargo test -p piperine-lang --test spec_text`.
+**Independent Test**: `cargo test -p piperine-cli --test docs`; `cargo test -p piperine-language --test spec_text`.
 
 ---
 

@@ -12,7 +12,7 @@ use piperine_parity::ngspice::{Ngspice, NgspiceReference};
 use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::{AcSweepAnalysisOptions, BranchIdentifier, AnalysisContext, NodeIdentifier};
 
-use piperine_parity::mixed::BuiltDesign;
+use piperine_parity::mixed_design::BuiltDesign;
 
 /// The model file `tests/structure/switch.msl`, loaded as a project.
 struct SwitchModels;

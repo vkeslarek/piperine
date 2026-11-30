@@ -12,11 +12,11 @@ use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
 use piperine_solver::protocol::ObservationKind;
 
-use piperine_parity::mixed;
+use piperine_parity::mixed_design;
 
-use mixed::Seen;
+use mixed_design::Seen;
 use piperine_parity::buck_fixture::{NetChanges, HIGH, LOW};
-use piperine_parity::mixed::BuiltDesign;
+use piperine_parity::mixed_design::BuiltDesign;
 
 /// One nanosecond in ticks.
 const NS: i64 = 1_000_000;

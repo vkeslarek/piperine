@@ -116,7 +116,7 @@ impl DividerSession {
         (b.build().expect("build"), mid)
     }
 
-    /// The v mid helper `v_mid`.
+    /// The v mid helper `middle_voltage`.
     fn middle_voltage(circuit: &mut CircuitInstance, mid: &AnalogReference) -> f64 {
         circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("dc").get_node(&CircuitBuilding::node_id(mid)).expect("v(mid)")
     }

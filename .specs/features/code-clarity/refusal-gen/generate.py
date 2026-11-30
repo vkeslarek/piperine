@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Rewrites the `P0001` refusal sites of `crates/piperine-lang/src` from free text to named forms (T17-T20).
+"""Rewrites the `P0001` refusal sites of `crates/piperine-language/src` from free text to named forms (T17-T20).
 
 Usage: generate.py <path-prefix>... : rewrites every site of the files under those prefixes (relative to
-`crates/piperine-lang/src`), records the forms in `registry.json` (this directory) and regenerates
-`crates/piperine-lang/src/refusal/forms.rs` from the registry. Sites it cannot read (a dynamic message) are
+`crates/piperine-language/src`), records the forms in `registry.json` (this directory) and regenerates
+`crates/piperine-language/src/refusal/forms.rs` from the registry. Sites it cannot read (a dynamic message) are
 listed on stdout and left alone: those are rewritten by hand.
 
 This is build tooling kept with the feature, not part of the crate.
@@ -14,7 +14,7 @@ import re
 import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../../..'))
-SRC = os.environ.get('REFUSAL_SRC') or os.path.join(ROOT, 'crates/piperine-lang/src')
+SRC = os.environ.get('REFUSAL_SRC') or os.path.join(ROOT, 'crates/piperine-language/src')
 REGISTRY = os.environ.get('REFUSAL_REGISTRY') or os.path.join(os.path.dirname(__file__), 'registry.json')
 FORMS = os.path.join(SRC, 'refusal/forms.rs')
 

@@ -14,7 +14,7 @@ use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier, Solver, TransientAnalysisOptions};
 
 use piperine_parity::buck_fixture::NetChanges;
-use piperine_parity::mixed::BuiltDesign;
+use piperine_parity::mixed_design::BuiltDesign;
 
 /// How far the solver may move a value it was given as a current into 1 ohm: its `gmin` and
 /// round-off, not a tolerance of the rows (the rows' values are bit for bit in a reaction).
@@ -504,6 +504,6 @@ fn db10_and_db20_type_check_from_the_standard_library() {
     );
     let project = CatalogueModels::project("db_types", &source);
     let design = project.design().unwrap_or_else(|r| panic!("{r}"));
-    piperine_lang::types::Types::check(&design, "Bench").unwrap_or_else(|d| panic!("{:?}", d.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>()));
+    piperine_language::types::Types::check(&design, "Bench").unwrap_or_else(|d| panic!("{:?}", d.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>()));
     project.elaborate("Bench").unwrap_or_else(|r| panic!("{r}"));
 }

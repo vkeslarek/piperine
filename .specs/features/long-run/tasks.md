@@ -38,10 +38,10 @@ Executors: Sonnet implements; Opus implements the delicate tasks directly, those
 
 Rules every task follows:
 
-- **The solver's default does not move.** With no step observer and `Keep::Every`, a transient gives the result and the sink stream it gave at `a5f23ea4`. No existing target of `piperine-solver`, `piperine-analog-solver`, `piperine-digital-solver`, `piperine-transpile`, `piperine-interp` or `piperine-parity` is edited; a task that needs to edit one stops and reports.
+- **The solver's default does not move.** With no step observer and `Keep::Every`, a transient gives the result and the sink stream it gave at `a5f23ea4`. No existing target of `piperine-solver`, `piperine-analog-solver`, `piperine-digital-solver`, `piperine-transpile`, `piperine-interpreter` or `piperine-parity` is edited; a task that needs to edit one stops and reports.
 - **Parity is untouched.** `crates/piperine-parity/src/contract.rs`, `tests/ngspice/` and the five `parity_*` targets are not edited. No tolerance is written outside `ToleranceContract`, and none is changed.
 - **The command line is a shell** (MD-65). Every rule of what a row holds is in `piperine-api` with a Rust test. No flag and no run key is added (Q3).
-- **No MSL changes.** `crates/piperine-lang`, `docs/spec/` and `examples/buck/src` are not edited. `piperine-project` is not edited.
+- **No MSL changes.** `crates/piperine-language`, `docs/spec/` and `examples/buck/src` are not edited. `piperine-project` is not edited.
 - **`Table::on_grid` and `Table::transient` are not edited**: they are the oracle of the differential tests.
 - **Fail loud.** A value that cannot be read, a net that changed unobserved, a grid past the last step: a `Failure`, never a default, a skipped row or a stale cell.
 - **A SPEC limit is never moved** (Q4). If the buck misses a limit of LR-09, LR-10 or LR-11, the test stays as written, the task stops, and the measured value is reported to the orchestrator for the user.
@@ -56,7 +56,7 @@ Rules every task follows:
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md` ("Where the tests are", MD-28 placement), `crates/piperine-lang/tests/suite_hygiene.rs` (the enforcing guard), `.specs/STATE.md` MD-38 (parity is measured).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md` ("Where the tests are", MD-28 placement), `crates/piperine-language/tests/suite_hygiene.rs` (the enforcing guard), `.specs/STATE.md` MD-38 (parity is measured).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
@@ -469,7 +469,7 @@ T23
 **Done when**:
 
 - [x] `the_buck_block_is_what_the_binary_prints`, `every_cli_listing_of_the_book_is_what_the_binary_prints` and `the_chapter_lists_commands_keys_flags_codes` pass unedited in `cargo test -p piperine-cli --test book`
-- [x] `cargo test -p piperine-lang --test book` passes (the Book's `msl` blocks still parse)
+- [x] `cargo test -p piperine-language --test book` passes (the Book's `msl` blocks still parse)
 - [x] Gate check passes: Quick (`Run clibook`)
 - [x] Test count: no test added (the Book is held by the existing targets); no test removed or edited
 

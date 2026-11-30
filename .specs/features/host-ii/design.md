@@ -55,7 +55,7 @@ The protocol already runs a design with no analog unknown to its stop (`protocol
 
 ### X9: derived params (cross-lane, isolated phase)
 
-The IR already keeps every child param a placement derives from its parent's params, as `ChildValue::Expr` beside the child (`piperine-ir/src/model.rs:251`, written by `piperine-lang/src/elab/carriers.rs:152`); the instance table holds only the constant it folds to. Host II compiles those expressions and calls them on a `set`:
+The IR already keeps every child param a placement derives from its parent's params, as `ChildValue::Expr` beside the child (`piperine-ir/src/model.rs:251`, written by `piperine-language/src/elab/carriers.rs:152`); the instance table holds only the constant it folds to. Host II compiles those expressions and calls them on a `set`:
 
 1. `piperine-plan` gains `DerivePlan`: for the design, the list of derived bindings `(child instance path, child param, parent instance path, expression)`, in instance order (a parent before its children, so a chain derives top-down), and for each param the bindings that read it.
 2. `piperine-transpile` prints one function per binding, `derive_<k>(params: &[f64]) -> f64` over the parent's params in declaration order (a `bool` as 0 or 1), into the same generated source, and exports one `extern "C" fn piperine_derive_1(k: u32, params: *const f64, n: u32) -> f64` next to `piperine_abi_1`. `Compiled::derive(k, &[f64]) -> f64` loads and calls it. The device ABI (`piperine-abi`) is not touched: this export is the transpiler's contract with its host, and generated code still links `piperine-abi` alone (MD-63 item 1).
@@ -77,7 +77,7 @@ The IR already keeps every child param a placement derives from its parent's par
 | `crates/piperine-transpile/src/print/derive.rs` (new), `src/compiled.rs` | A | the generated `derive_<k>` functions, the `piperine_derive_1` export, `Compiled::derive` | X9: "recomputed by a function compiled into the device (generated Rust)" |
 | `crates/piperine-parity/src/ngspice.rs`, `src/contract.rs`, `tests/parity_{temp,tf,pz,sens,pss}.rs`, `tests/ngspice/{temp_res,tf_divider,pz_lowpass,sens_divider,pss_rc}.{cir,msl}` | none (the harness) | a parser for ngspice's `print` lines; three new tolerance constants; five twins | MD-38: a new analysis is proven against ngspice; existing constants and twins are untouched |
 
-The X9 tasks are Phase 6, after every other code phase, so that the phase rebases onto `msl-fixes` alone and nothing earlier depends on it. `piperine-lang`, `piperine-ir` and `piperine-interp` are not edited.
+The X9 tasks are Phase 6, after every other code phase, so that the phase rebases onto `msl-fixes` alone and nothing earlier depends on it. `piperine-language`, `piperine-ir` and `piperine-interpreter` are not edited.
 
 ---
 

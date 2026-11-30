@@ -4,7 +4,7 @@
 
 use std::fs;
 
-use piperine_lang::msl::{Diagnostic, Span};
+use piperine_language::msl::{Diagnostic, Span};
 use piperine_project::{Dependency, GitRef, ProjectManifest, PackageError, Requirement, ManifestSource, Version};
 
 /// A manifest text with dependency lines, or as bytes in a directory.

@@ -77,8 +77,8 @@ autocomplete. Read-only POM reflection + param staging (no PHDL editing).
 - **Uniform API contract:** `docs/spec/part_iii_interpreted_context.md` §10
   (load/Design/Module/op/tran/ac/noise; "never a different shape").
 - **Existing Rust surface to wrap:**
-  - `piperine_lang::parse_and_elaborate(&str, &SourceMap) -> Design`
-    (`piperine-lang/src/lib.rs:66`).
+  - `piperine_language::parse_and_elaborate(&str, &SourceMap) -> Design`
+    (`piperine-language/src/lib.rs:66`).
   - `Design` reflection (`pom/design.rs:155-292`): top/module/modules/select/
     const_/disciplines/bundles/enums/...
   - `Module` reflection (`pom/module.rs:210-264`): ports/nets(wires)/instances/

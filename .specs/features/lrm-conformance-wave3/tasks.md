@@ -31,8 +31,8 @@ discrimination sensor).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 |---|---|---|---|---|
-| Grammar / lexer / preprocessor (`piperine-lang/src/{grammar,lexer.rs,preprocessor.rs}`) | integration | Every production the task adds: the LRM's own worked example where one exists, plus every listed edge case, plus one loud-failure case per rejected form. Declares `//! LRM-COVERS:` | `crates/piperine-lang/tests/*.rs` | `cargo test -p piperine-lang --test <target>` |
-| Elaboration (`piperine-lang/src/elab/`, `pom/`) | integration | 1:1 with the spec ACs it implements; every error path asserted by message content (clause cited), never by `is_err()` alone | `crates/piperine-lang/tests/*.rs` | `cargo test -p piperine-lang --test <target>` |
+| Grammar / lexer / preprocessor (`piperine-language/src/{grammar,lexer.rs,preprocessor.rs}`) | integration | Every production the task adds: the LRM's own worked example where one exists, plus every listed edge case, plus one loud-failure case per rejected form. Declares `//! LRM-COVERS:` | `crates/piperine-language/tests/*.rs` | `cargo test -p piperine-language --test <target>` |
+| Elaboration (`piperine-language/src/elab/`, `pom/`) | integration | 1:1 with the spec ACs it implements; every error path asserted by message content (clause cited), never by `is_err()` alone | `crates/piperine-language/tests/*.rs` | `cargo test -p piperine-language --test <target>` |
 | Codegen resolve/flatten/emit/kernel (`piperine-codegen/src/`) | integration | Compiled-behavior proof, not elaboration-only: the kernel/device produces the asserted numeric or structural outcome. Pure helpers get an inline `#[cfg(test)]` module | `crates/piperine-codegen/tests/*.rs` | `cargo test -p piperine-codegen --test <target>` |
 | Solver (`piperine-solver/src/`) | unit + integration | Unit for pure helpers (inline `#[cfg(test)]`); integration for anything that stamps, schedules, or reports. Failure rules land in `failure_rules.rs` and its §16 row | `crates/piperine-solver/src/**` (inline), `crates/piperine-solver/tests/*.rs` | `cargo test -p piperine-solver` |
 | Host surface / cross-crate (`piperine-api`, `piperine-python`, root shell) | integration | Both hosts where the surface is shared (MD-22); a Rust-only surface declares the asymmetry and the parity test asserts the declaration | root `tests/*.rs`, `crates/piperine-api/tests/*.rs`, `crates/piperine-python/tests/*.rs` | `cargo test -p piperine <target>` |
@@ -107,7 +107,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 
 **What**: `parse_net_decl` accepts `discipline [msb:lsb] name, …;` and applies
 the range to every declarator that carries none of its own.
-**Where**: `crates/piperine-lang/src/grammar/item.rs`
+**Where**: `crates/piperine-language/src/grammar/item.rs`
 **Depends on**: None
 **Reuses**: `parse_range` (already used by `parse_ground_decl`), `Declarator`,
 `declarator_net_type`
@@ -127,7 +127,7 @@ the range to every declarator that carries none of its own.
       element-node naming)
 - [x] Non-constant bounds fail loud citing §3.6.3
 - [x] New target declares `//! LRM-COVERS: 3.6.3, A.2.1.2`
-- [x] Gate passes: `cargo test -p piperine-lang --test vams_vector_declarations`
+- [x] Gate passes: `cargo test -p piperine-language --test vams_vector_declarations`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): accept a leading range on net declarations (§3.6.3)`
@@ -138,7 +138,7 @@ the range to every declarator that carries none of its own.
 
 **What**: same range slot on `input`/`output`/`inout` declarations
 (`input [0:width-1] in;`), including the discipline-bearing form.
-**Where**: `crates/piperine-lang/src/grammar/item.rs::parse_port_decl`
+**Where**: `crates/piperine-language/src/grammar/item.rs::parse_port_decl`
 **Depends on**: T1
 **Reuses**: T1's helper
 **Requirement**: LRMW3-01, LRMW3-05
@@ -151,7 +151,7 @@ the range to every declarator that carries none of its own.
 - [x] `Port::net_type().width()` reports the declared width
 - [x] The port-list form and the body-redeclaration form agree
 - [x] Declares `//! LRM-COVERS: 3.7, A.2.1.2`
-- [x] Gate passes: `cargo test -p piperine-lang --test vams_vector_declarations`
+- [x] Gate passes: `cargo test -p piperine-language --test vams_vector_declarations`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): accept a leading range on port declarations`
@@ -162,7 +162,7 @@ the range to every declarator that carries none of its own.
 
 **What**: `reg [3:0] q;`, `wire [7:0] w;`, `tri [1:0] t;`, `integer [3:0]`-shaped
 declarations route through the same helper.
-**Where**: `crates/piperine-lang/src/grammar/item.rs::{parse_net_decl,parse_var_decl}`
+**Where**: `crates/piperine-language/src/grammar/item.rs::{parse_net_decl,parse_var_decl}`
 **Depends on**: T1
 **Reuses**: `DigitalNetKind::from_keyword`, `declarator_net_type`
 **Requirement**: LRMW3-01
@@ -174,7 +174,7 @@ declarations route through the same helper.
 - [x] A `reg` vector and an `electrical` vector of the same width produce the
       same node count with the correct domains
 - [x] Declares `//! LRM-COVERS: A.2.2.1`
-- [x] Gate passes: `cargo test -p piperine-lang --test vams_vector_declarations`
+- [x] Gate passes: `cargo test -p piperine-language --test vams_vector_declarations`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): accept a leading range on 1364 net/variable declarations`
@@ -213,7 +213,7 @@ element loop recursive over nested `NetType::Array`.
 
 **What**: `reg [3:0] mem [0:7];` parses (`Declarator.depth_range`) and lowers to
 `NetType::Array(Array(base, width), depth)`.
-**Where**: `crates/piperine-lang/src/{grammar/item.rs,ast/item.rs,elab/lower/vams.rs}`
+**Where**: `crates/piperine-language/src/{grammar/item.rs,ast/item.rs,elab/lower/vams.rs}`
 **Depends on**: T4
 **Reuses**: `NetType::Array` nesting, `NetType::width()`'s product rule, T4's
 naming helper
@@ -230,7 +230,7 @@ naming helper
       declaration and the cap (design risk row) — cap is `MAX_MEMORY_ELEMENTS
       = 65_536` in `elab/lower/vams.rs`
 - [x] Declares `//! LRM-COVERS: A.2.2.1`
-- [x] Gate passes: `cargo test -p piperine-lang --test vams_vector_declarations`
+- [x] Gate passes: `cargo test -p piperine-language --test vams_vector_declarations`
       and `cargo test -p piperine-codegen`
 
 **Tests**: integration · **Gate**: full
@@ -242,7 +242,7 @@ naming helper
 
 **What**: the loud-error family for vectors: out-of-range index, non-constant
 index, zero/negative width, index applied to a scalar.
-**Where**: `crates/piperine-lang/src/elab/lower/vams.rs`,
+**Where**: `crates/piperine-language/src/elab/lower/vams.rs`,
 `crates/piperine-codegen/src/resolve/pom/expr.rs`
 **Depends on**: T5
 **Reuses**: the const evaluator, `ElabErrorKind`
@@ -261,7 +261,7 @@ index, zero/negative width, index applied to a scalar.
       instead of a fabricated case; a non-integer bound already fails loud
       via the pre-existing const-eval type check)
 - [x] Each error asserted by **message content**, not `is_err()`
-- [x] Gate passes: `cargo test -p piperine-lang --test vams_vector_declarations`
+- [x] Gate passes: `cargo test -p piperine-language --test vams_vector_declarations`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): loud diagnostics for vector bounds and index forms`
@@ -309,8 +309,8 @@ threading), test in `crates/piperine-codegen/tests/`
 - [x] Each unrolled iteration resolves to its own bit (asserted by reading the
       per-bit node values, not by the summed output alone)
 - [x] Declares `//! LRM-COVERS: 5.5.2`
-- [x] Gate passes: `cargo test -p piperine-codegen` and `cargo test -p piperine-lang`
-      (this task's actual fix landed in `piperine-lang`'s elaborator, not
+- [x] Gate passes: `cargo test -p piperine-codegen` and `cargo test -p piperine-language`
+      (this task's actual fix landed in `piperine-language`'s elaborator, not
       `flatten/analog.rs` — see commit body)
 
 **Tests**: integration · **Gate**: full
@@ -401,7 +401,7 @@ region the assignment already selected.
 - [ ] `$readmemh` into a declared memory populates it (reuses the existing
       task implementation) — **BLOCKED, see commit body**: verified there is
       no existing codegen wiring to reuse. `SystemTaskKind::Readmemh` is a
-      recognized enum variant (`piperine-lang/src/eval/tasks.rs`) and
+      recognized enum variant (`piperine-language/src/eval/tasks.rs`) and
       `FileTable::readmem` (`piperine-solver/src/core/output.rs`) can parse a
       hex/binary text file into a flat `&mut [u64]`, but
       `emit/stmt.rs::S::TaskCall`'s dispatch has no arm for
@@ -425,9 +425,9 @@ region the assignment already selected.
 mismatch fails loud citing §6.5.7.1.
 **Where (as executed — wider than originally scoped)**: §6.5.7.1's own
 width-mismatch fail-loud path (`CheckPortSizes`,
-`crates/piperine-lang/src/elab/lower/passes.rs`) was already implemented and
+`crates/piperine-language/src/elab/lower/passes.rs`) was already implemented and
 needed no change. The "bind bit for bit" half turned out to be a
-`piperine-codegen`-only gap, not a `piperine-lang` one:
+`piperine-codegen`-only gap, not a `piperine-language` one:
 `resolve/pom/structure.rs` (port registration), `resolve/mod.rs` (`Port`
 shape), `resolve/pom/body.rs` (the `label.port` hierarchical-access map),
 `device/builder.rs` (per-instance connection resolution + digital/A2D
@@ -447,7 +447,7 @@ already had)
 - [x] The existing array-of-instances broadcast rule is unchanged (regression
       test kept green, named in the commit body)
 - [x] Declares `//! LRM-COVERS: 6.5.7.1, 7.2.3`
-- [x] Gate passes: `cargo test -p piperine-lang` and `cargo test -p piperine-codegen`
+- [x] Gate passes: `cargo test -p piperine-language` and `cargo test -p piperine-codegen`
 
 **Tests**: integration · **Gate**: full
 **Commit**: `feat(lang): bit-for-bit vector port binding with width checking`
@@ -460,7 +460,7 @@ already had)
 drive the outputs — or, if the family cannot be lowered faithfully, each name
 fails loud citing §9.8. (The spec's P3 AC2 allows either outcome; the choice is
 made **in this task**, with the reason recorded in the commit body.)
-**Where**: `crates/piperine-lang/src/eval/tasks.rs`,
+**Where**: `crates/piperine-language/src/eval/tasks.rs`,
 `crates/piperine-codegen/src/emit/stmt.rs`
 **Depends on**: T12
 **Reuses**: the memory representation from T5/T12, the shared unknown-task loud
@@ -486,7 +486,7 @@ helper
 **What**: replace the token-skipping stub with real productions for
 `specparam` declarations and simple path declarations (`=>`/`*>` with 1/2/3/6/12
 delay values).
-**Where**: `crates/piperine-lang/src/{grammar/item.rs,ast/item.rs}`
+**Where**: `crates/piperine-language/src/{grammar/item.rs,ast/item.rs}`
 **Depends on**: None (independent of Phase 1–2)
 **Reuses**: `parse_param_decl_body` for `specparam`, `parse_expr`
 **Requirement**: LRMW3-06
@@ -500,7 +500,7 @@ delay values).
 - [x] The block is no longer stored as an unread span (the old
       `items: vec![]` shape is gone)
 - [x] Declares `//! LRM-COVERS: A.7.2, A.7.3, A.7.4`
-- [x] Gate passes: `cargo test -p piperine-lang --test vams_specify`
+- [x] Gate passes: `cargo test -p piperine-language --test vams_specify`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): real specify-block grammar for paths and specparams`
@@ -511,7 +511,7 @@ delay values).
 
 **What**: `$setup`/`$hold`/`$setuphold`/`$width`/`$period`/`$recovery`/
 `$removal`/`$skew` with their event/limit/notifier argument forms.
-**Where**: `crates/piperine-lang/src/{grammar/item.rs,ast/item.rs}`
+**Where**: `crates/piperine-language/src/{grammar/item.rs,ast/item.rs}`
 **Depends on**: T15
 **Reuses**: T15's block parser; `TimingCheckKind`'s spelling from the solver
 **Requirement**: LRMW3-07
@@ -522,7 +522,7 @@ delay values).
 - [x] The optional notifier argument parses
 - [x] An unknown `$…` inside a specify block fails loud naming it
 - [x] Declares `//! LRM-COVERS: A.7.5, A.7.5.1, A.7.5.2, A.7.5.3`
-- [x] Gate passes: `cargo test -p piperine-lang --test vams_specify`
+- [x] Gate passes: `cargo test -p piperine-language --test vams_specify`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): system timing-check grammar inside specify blocks`
@@ -534,8 +534,8 @@ delay values).
 **What**: edge-sensitive paths, state-dependent paths, PATHPULSE,
 `showcancelled`, and the pulse-control family produce a named error citing
 their Annex A production.
-**Where**: `crates/piperine-lang/src/grammar/item.rs`,
-`crates/piperine-lang/src/pom/error.rs`
+**Where**: `crates/piperine-language/src/grammar/item.rs`,
+`crates/piperine-language/src/pom/error.rs`
 **Depends on**: T16
 **Reuses**: the `UnsupportedConstruct` variant introduced in T22 — **or**, if
 T22 has not landed yet, this task introduces it and T22 reuses it (whichever
@@ -547,7 +547,7 @@ runs first owns it; the commit body records which)
 - [x] No specify construct reaches the POM as an unread span (asserted by a
       test that walks the parsed block and requires every item to be typed)
 - [x] Declares `//! LRM-COVERS: A.7.2`
-- [x] Gate passes: `cargo test -p piperine-lang --test vams_specify`
+- [x] Gate passes: `cargo test -p piperine-language --test vams_specify`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): unlowerable specify forms fail loud citing their production`
@@ -558,7 +558,7 @@ runs first owns it; the commit body records which)
 
 **What**: `SpecifyBlock` (specparams, paths, checks) lands on `pom::Module`;
 `elab_module`'s no-op arm is gone.
-**Where**: `crates/piperine-lang/src/{pom/module.rs,elab/lower/vams.rs}`
+**Where**: `crates/piperine-language/src/{pom/module.rs,elab/lower/vams.rs}`
 **Depends on**: T17
 **Reuses**: the module-item lowering shape used by `constraints`
 **Requirement**: LRMW3-06, LRMW3-07
@@ -569,7 +569,7 @@ runs first owns it; the commit body records which)
       A.7.3
 - [x] POM serde round-trips the block (the wire contract rule)
 - [x] Declares `//! LRM-COVERS: A.7.3`
-- [x] Gate passes: `cargo test -p piperine-lang`
+- [x] Gate passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: full
 **Commit**: `feat(lang): lower specify blocks into the POM`
@@ -649,7 +649,7 @@ events, under the run posture.
 
 **What**: introduce `ElabErrorKind::UnsupportedConstruct { construct, clause,
 replacement }` and use it for the three silent no-op arms.
-**Where**: `crates/piperine-lang/src/{pom/error.rs,elab/lower/{register.rs,vams.rs}}`
+**Where**: `crates/piperine-language/src/{pom/error.rs,elab/lower/{register.rs,vams.rs}}`
 **Depends on**: T17 (shared variant; whichever lands first owns it)
 **Reuses**: the existing `miette` diagnostic shape
 **Requirement**: LRMW3-08, spec P2 AC4
@@ -662,7 +662,7 @@ replacement }` and use it for the three silent no-op arms.
 - [x] `elab_module`'s `ModuleItem` match has **no** silent `=> {}` arm left for
       these three (asserted by a test per construct, not by reading the code)
 - [x] Declares `//! LRM-COVERS: A.1.5, 3.4.4`
-- [x] Gate passes: `cargo test -p piperine-lang`
+- [x] Gate passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: full
 **Commit**: `feat(lang): config/specparam/task fail loud instead of vanishing`
@@ -673,7 +673,7 @@ replacement }` and use it for the three silent no-op arms.
 
 **What**: `flow.abstol = 10u;` inside a `discipline` overrides the bound
 nature's attribute for nets of that discipline.
-**Where**: `crates/piperine-lang/src/{grammar/item.rs,pom/nature.rs,elab/lower/disciplines.rs}`
+**Where**: `crates/piperine-language/src/{grammar/item.rs,pom/nature.rs,elab/lower/disciplines.rs}`
 **Depends on**: None
 **Reuses**: T48-of-wave-2's `Tolerances::node_vntol_overrides` path
 **Requirement**: LRMW3-11
@@ -683,7 +683,7 @@ nature's attribute for nets of that discipline.
       `abstol` changes the accepted-iteration count on a fixture
 - [x] Overriding an attribute §3.6.1.2 forbids fails loud
 - [x] Declares `//! LRM-COVERS: 3.6.2.5`
-- [x] Gate passes: `cargo test -p piperine-lang` and `cargo test -p piperine-solver`
+- [x] Gate passes: `cargo test -p piperine-language` and `cargo test -p piperine-solver`
 
 **Tests**: integration · **Gate**: full
 **Commit**: `feat(lang): discipline-level nature attribute override (§3.6.2.5)`
@@ -694,7 +694,7 @@ nature's attribute for nets of that discipline.
 
 **What**: `nature ttl_net_curr : ttl.flow;` inherits that nature's attributes
 and may override or add.
-**Where**: `crates/piperine-lang/src/{grammar/item.rs,pom/nature.rs,elab/lower/disciplines.rs}`
+**Where**: `crates/piperine-language/src/{grammar/item.rs,pom/nature.rs,elab/lower/disciplines.rs}`
 **Depends on**: T23
 **Reuses**: the existing nature-derivation chain and compatibility rule
 **Requirement**: LRMW3-11
@@ -706,7 +706,7 @@ and may override or add.
 - [x] Compatibility follows the derivation family (asserted by connecting two
       nets of derived disciplines)
 - [x] Declares `//! LRM-COVERS: 3.6.2.6`
-- [x] Gate passes: `cargo test -p piperine-lang`
+- [x] Gate passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): natures derived from a discipline binding (§3.6.2.6)`
@@ -716,7 +716,7 @@ and may override or add.
 ### T25: Discipline user-defined attributes (§3.6.2.7)
 
 **What**: a `discipline` may declare user attributes, readable from the POM.
-**Where**: `crates/piperine-lang/src/{grammar/item.rs,pom/nature.rs}`
+**Where**: `crates/piperine-language/src/{grammar/item.rs,pom/nature.rs}`
 **Depends on**: T24
 **Reuses**: the nature user-attribute storage
 **Requirement**: LRMW3-11
@@ -725,7 +725,7 @@ and may override or add.
 - [x] A user attribute survives to `DisciplineDecl::attributes`
 - [x] An attribute colliding with a reserved binding name fails loud
 - [x] Declares `//! LRM-COVERS: 3.6.2.7`
-- [x] Gate passes: `cargo test -p piperine-lang`
+- [x] Gate passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): user-defined discipline attributes (§3.6.2.7)`
@@ -736,7 +736,7 @@ and may override or add.
 
 **What**: `electrical top.u1.n;` declares a net's discipline from another
 module, and §3.10's precedence order decides conflicts.
-**Where**: `crates/piperine-lang/src/{grammar/item.rs,elab/lower/disciplines.rs}`
+**Where**: `crates/piperine-language/src/{grammar/item.rs,elab/lower/disciplines.rs}`
 **Depends on**: T25
 **Reuses**: `ResolveDisciplines`, the flattened form for path lookup
 **Requirement**: LRMW3-12
@@ -747,7 +747,7 @@ module, and §3.10's precedence order decides conflicts.
       resolution), asserted per rank
 - [x] Two conflicting out-of-module declarations fail loud naming both spans
 - [x] Declares `//! LRM-COVERS: 3.9, 3.10`
-- [x] Gate passes: `cargo test -p piperine-lang`
+- [x] Gate passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: full
 **Commit**: `feat(lang): out-of-module discipline declarations and §3.10 precedence`
@@ -758,8 +758,8 @@ module, and §3.10's precedence order decides conflicts.
 
 **What**: `desc`, `units`, `op`, `multiplicity` register as core-owned schemas
 and surface on host descriptors.
-**Where**: `crates/piperine-lang/src/lib.rs` (seeding),
-`crates/piperine-lang/src/elab/lower/vams.rs`, `piperine-solver` descriptors
+**Where**: `crates/piperine-language/src/lib.rs` (seeding),
+`crates/piperine-language/src/elab/lower/vams.rs`, `piperine-solver` descriptors
 **Depends on**: None
 **Reuses**: `register_schema`, the `rfport` precedent, MD-26's atomic-attribute
 rule
@@ -773,7 +773,7 @@ rule
 - [x] A duplicate `desc` on both the net and the port declaration keeps the
       last and warns (§3.6.3.1's own rule)
 - [x] Declares `//! LRM-COVERS: 2.9.2, 3.6.3.1`
-- [x] Gate passes: `cargo test -p piperine-lang` and `cargo test -p piperine <descriptor target>`
+- [x] Gate passes: `cargo test -p piperine-language` and `cargo test -p piperine <descriptor target>`
 
 **Tests**: integration · **Gate**: full
 **Commit**: `feat(lang): LRM standard attributes desc/units/op/multiplicity`
@@ -785,7 +785,7 @@ rule
 **What**: a described variable in a `paramset` is an output variable of
 instances using it, overriding a same-named module variable, with the
 `.module_var` reference form.
-**Where**: `crates/piperine-lang/src/{grammar/item.rs,elab/lower/vams.rs}`,
+**Where**: `crates/piperine-language/src/{grammar/item.rs,elab/lower/vams.rs}`,
 `crates/piperine-codegen/src/device/`
 **Depends on**: T27
 **Reuses**: the paramset selection path, the opvar reporting path
@@ -799,7 +799,7 @@ instances using it, overriding a same-named module variable, with the
       variable (§6.4.3's second rule)
 - [x] `.gm` (module-output reference) resolves inside the paramset expression
 - [x] Declares `//! LRM-COVERS: 6.4.3`
-- [x] Gate passes: `cargo test -p piperine-lang` and `cargo test -p piperine-codegen`
+- [x] Gate passes: `cargo test -p piperine-language` and `cargo test -p piperine-codegen`
 
 **Tests**: integration · **Gate**: full
 **Commit**: `feat(lang): paramset output variables (§6.4.3)`
@@ -810,7 +810,7 @@ instances using it, overriding a same-named module variable, with the
 
 **What**: `branch (<p>) probe_p;` declares a port branch; `I(probe_p)` reads
 the flow into the port.
-**Where**: `crates/piperine-lang/src/{grammar/item.rs,pom/branch.rs,elab/lower/flatten.rs}`,
+**Where**: `crates/piperine-language/src/{grammar/item.rs,pom/branch.rs,elab/lower/flatten.rs}`,
 `crates/piperine-codegen/src/flatten/analog.rs`
 **Depends on**: None
 **Reuses**: the force-branch / `HAS_INTERNAL_UNKNOWNS` machinery; `BranchKind`
@@ -824,7 +824,7 @@ gains `Port`
       before (regression assert, named in the commit body)
 - [x] `V(<p>)` (a potential access on a port branch) fails loud per §5.4.3
 - [x] Declares `//! LRM-COVERS: 3.12.1, 5.4.3`
-- [x] Gate passes: `cargo test -p piperine-codegen` and `cargo test -p piperine-lang`
+- [x] Gate passes: `cargo test -p piperine-codegen` and `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: full
 **Commit**: `feat(codegen): port branches read the flow into a port (§3.12.1)`
@@ -904,7 +904,7 @@ gains `Port`
 **What**: an analog operator under a non-constant conditional, in an
 event-triggered statement, in a `repeat`/`while`/non-genvar `for`, or inside a
 user function is a compile-time error.
-**Where**: `crates/piperine-lang/src/elab/typecheck.rs`
+**Where**: `crates/piperine-language/src/elab/typecheck.rs`
 **Depends on**: None
 **Reuses**: `AnalogOpRegistry` for operator identity, the const evaluator,
 `Typecheck`'s accumulate-then-first shape
@@ -935,7 +935,7 @@ user function is a compile-time error.
       — an unconditional `ddt` contribution compiles cleanly)
 - [x] `ddx` is exempt (§4.5.15's own exception)
 - [x] Declares `//! LRM-COVERS: 4.5.15`
-- [x] Gate passes: `cargo test -p piperine-lang` and `cargo test -p piperine-codegen`
+- [x] Gate passes: `cargo test -p piperine-language` and `cargo test -p piperine-codegen`
 
 **Tests**: integration · **Gate**: full
 **Commit**: `feat(lang): enforce §4.5.15 analog-operator placement restrictions`
@@ -946,7 +946,7 @@ user function is a compile-time error.
 
 **What**: event-control statements (`cross`, `timer`, …) under a non-constant
 conditional are an error; analog filter functions likewise.
-**Where**: `crates/piperine-lang/src/elab/typecheck.rs`
+**Where**: `crates/piperine-language/src/elab/typecheck.rs`
 **Depends on**: T33
 **Reuses**: T33's walker
 **Requirement**: LRMW3-17
@@ -956,7 +956,7 @@ conditional are an error; analog filter functions likewise.
 - [x] A nested conditional around a filter function fails loud
 - [x] The constant-condition case still compiles
 - [x] Declares `//! LRM-COVERS: 5.8.4`
-- [x] Gate passes: `cargo test -p piperine-lang`
+- [x] Gate passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `feat(lang): enforce §5.8.4 conditional-statement restrictions`
@@ -992,7 +992,7 @@ conditional are an error; analog filter functions likewise.
 **What**: add `//! LRM-COVERS:` to the existing tests that already prove
 §4.2.3, §4.6.4.5, §4.6.4.6, §5.4.4, §5.6.6, §7.4.2 — writing the missing test
 where the clause is proven only incidentally.
-**Where**: `crates/piperine-codegen/tests/`, `crates/piperine-lang/tests/`
+**Where**: `crates/piperine-codegen/tests/`, `crates/piperine-language/tests/`
 **Depends on**: None
 **Reuses**: existing targets
 **Requirement**: LRMW3-23
@@ -1013,7 +1013,7 @@ where the clause is proven only incidentally.
 ### T37: Coverage backfill — display, file I/O, control, math system functions
 
 **What**: §9.4.7, §9.5.1.1, §9.5.1.2, §9.5.9, §9.7.1, §9.7.2, §9.9, §9.14.
-**Where**: `crates/piperine-codegen/tests/`, `crates/piperine-lang/tests/`
+**Where**: `crates/piperine-codegen/tests/`, `crates/piperine-language/tests/`
 **Depends on**: T36
 **Reuses**: the existing file-I/O and task targets
 **Requirement**: LRMW3-24, LRMW3-25
@@ -1036,7 +1036,7 @@ where the clause is proven only incidentally.
 ### T38: Coverage backfill — driver access (§9.22, §9.23)
 
 **What**: declare the eleven driver-access ids on the tests that prove them.
-**Where**: `crates/piperine-lang/tests/vams_system_tasks.rs`,
+**Where**: `crates/piperine-language/tests/vams_system_tasks.rs`,
 `crates/piperine-solver/src/digital/drivers.rs` (inline module),
 `crates/piperine-codegen/tests/vams_driver_access_gap.rs`
 **Depends on**: T37
@@ -1057,7 +1057,7 @@ where the clause is proven only incidentally.
 ### T39: Coverage backfill — namespaces, signal-flow, scheduling
 
 **What**: §3.13–§3.13.4, §1.3.4–§1.3.5, §7.2.3, §8.2, §8.4.1, §8.4.3.1, §8.4.7.
-**Where**: `crates/piperine-lang/tests/`, `crates/piperine-solver/tests/`
+**Where**: `crates/piperine-language/tests/`, `crates/piperine-solver/tests/`
 **Depends on**: T38
 **Reuses**: existing initialization and scheduling targets
 **Requirement**: LRMW3-21, LRMW3-22, LRMW3-27
@@ -1079,7 +1079,7 @@ where the clause is proven only incidentally.
 ### T40: Coverage backfill — connect modules and elaboration order
 
 **What**: §6.6.2.1, §6.9.3, §7.8.5.1, §7.8.6.
-**Where**: `crates/piperine-lang/tests/`, root `tests/vams_connect_modules_e2e.rs`
+**Where**: `crates/piperine-language/tests/`, root `tests/vams_connect_modules_e2e.rs`
 **Depends on**: T39
 **Reuses**: the wave-2 connect-module work, the host sweep surface for dynamic
 parameters
@@ -1103,7 +1103,7 @@ parameters
 **What**: cross-declare the fifteen Annex C ids on the chapter tests that prove
 the same clause, and map the thirteen ch. 12 ids onto the existing
 `VpiCategory` entries and their locks.
-**Where**: `crates/piperine-lang/tests/`, `crates/piperine-plugin/tests/vpi_routines.rs`
+**Where**: `crates/piperine-language/tests/`, `crates/piperine-plugin/tests/vpi_routines.rs`
 **Depends on**: T40
 **Reuses**: `crates/piperine-plugin/src/vpi.rs`'s category table
 **Requirement**: LRMW3-28, LRMW3-29
@@ -1283,7 +1283,7 @@ used for spec tables)
 **What**: `constraint::` dispatches to `Module::constraints()`; `driver::`,
 `load::`, `parent::`, `ancestor::` either traverse or are removed from the
 grammar — never an empty selection.
-**Where**: `crates/piperine-lang/src/pom/selector/{eval.rs,parse.rs,ast.rs}`
+**Where**: `crates/piperine-language/src/pom/selector/{eval.rs,parse.rs,ast.rs}`
 **Depends on**: None
 **Reuses**: `Module::constraints()`, the flattened form for connectivity
 **Requirement**: PSW3-01, spec P2 (axis B) AC3
@@ -1296,7 +1296,7 @@ grammar — never an empty selection.
       parse time; see commit body for why that satisfies this line)
 - [x] No axis returns an empty selection for an unimplemented reason
 - [x] Declares `//! SPEC-COVERS: part_iv#9`
-- [x] Gate passes: `cargo test -p piperine-lang`
+- [x] Gate passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: full
 **Commit**: `feat(lang): selector axes return matches or fail loud`
@@ -1309,7 +1309,7 @@ grammar — never an empty selection.
 `Kind::{Enum,Bundle,Capability}`, `Value::{Record,List,Tuple,EnumVariant}`, or
 the retired `ElabErrorKind` variants — and marking each `#[doc(hidden)]`
 reserved.
-**Where**: `crates/piperine-lang/tests/`, `crates/piperine-lang/src/pom/`
+**Where**: `crates/piperine-language/tests/`, `crates/piperine-language/src/pom/`
 **Depends on**: None
 **Reuses**: the POM traversal used by the selector
 **Requirement**: PSW3-02
@@ -1323,7 +1323,7 @@ reserved.
 - [x] Removal is scheduled separately (breaking change), recorded in the commit
       body
 - [x] Declares `//! SPEC-COVERS: part_iv#10` (also part_iv#5)
-- [x] Gate passes: `cargo test -p piperine-lang`
+- [x] Gate passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `test(pom): prove the retired variants unreachable from Verilog-AMS`
@@ -1395,7 +1395,7 @@ family.
 
 **What**: the `discipline.h`/`disciplines.h`/`constants.h` fallback is proven,
 including its precedence.
-**Where**: `crates/piperine-lang/tests/`
+**Where**: `crates/piperine-language/tests/`
 **Depends on**: None
 **Reuses**: `SourceMapIncludeResolver`
 **Requirement**: PSW3-05
@@ -1405,7 +1405,7 @@ including its precedence.
 - [x] A project shipping its **own** `discipline.h` wins over the alias
 - [x] An unknown legacy name still fails loud
 - [x] Declares `//! SPEC-COVERS: part_i#9`
-- [x] Gate passes: `cargo test -p piperine-lang`
+- [x] Gate passes: `cargo test -p piperine-language`
 
 **Tests**: integration · **Gate**: quick
 **Commit**: `test(lang): legacy include aliases and their precedence`

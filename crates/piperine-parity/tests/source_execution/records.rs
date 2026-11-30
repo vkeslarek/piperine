@@ -19,10 +19,10 @@ use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::{Solver, TransientAnalysisOptions};
 use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
 
-use piperine_parity::mixed;
-use piperine_ir_fixtures::mixed::TopDesign;
+use piperine_parity::mixed_design;
+use piperine_ir_fixtures::mixed_design::TopDesign;
 
-use mixed::BuiltDesign;
+use mixed_design::BuiltDesign;
 
 /// The fixture of this target: `tests/digital/records.msl` as a project of its own.
 struct Source;

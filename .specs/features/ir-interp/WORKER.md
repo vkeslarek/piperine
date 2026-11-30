@@ -32,14 +32,14 @@ Rules:
 - ngspice parity is the proof of M1. A numeric assertion or tolerance is never loosened or retuned; a
   number you cannot explain → stop and report.
 - Cargo: never set CARGO_TARGET_DIR (a shared one is configured); never `cargo clean`; never
-  `--workspace`. Only `-p` of the crates your tasks name (piperine-abi, piperine-interp; piperine-solver, piperine-analog-solver and piperine-ir are read and tested, not edited).
+  `--workspace`. Only `-p` of the crates your tasks name (piperine-abi, piperine-interpreter; piperine-solver, piperine-analog-solver and piperine-ir are read and tested, not edited).
 - Zero warnings on every crate the `**Build**` line names, at every commit. The crates that do not build
   yet (root shell, project, api, cli, lang-server) are ignored.
 - AGENTS.md idiom rules bind: no loose function, no macro of your own (derives are fine), modules named
   after what they do, no `unwrap()`/`expect()` on a user-input path.
 - Tests: every target opens with a `//!` scope header; no `#[ignore]`; no file-scope `#![allow]`.
   Never weaken or delete an existing test. One you believe wrong → stop and report.
-- Frozen: `crates/piperine-lang/src/msl/`, `src/pom/`, `std/*.msl`, `tests/ngspice/*.cir` and `*.msl`,
+- Frozen: `crates/piperine-language/src/msl/`, `src/pom/`, `std/*.msl`, `tests/ngspice/*.cir` and `*.msl`,
   `tests/fixtures*`. Never touch /home/keslarek/Git/piperine or another worktree.
 - After any `lessons.py` call, run `git status`; restore `.specs/lessons.json` and `.specs/LESSONS.md`
   if they changed.

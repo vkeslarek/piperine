@@ -1,13 +1,13 @@
 //! `ExpressionPrinter`: the value forms of the IR as Rust expressions, and an IR function as a
-//! Rust `fn` generic over `Real`. A block's statements print through the owner's
+//! Rust `fn` generic over `RuntimeReal`. A block's statements print through the owner's
 //! `StatementPrinter` (`print/statement.rs`), and a record write (a trace, an `emit`, a commit)
 //! through its `RecordPrinter` (`print/record.rs`).
 //!
 //! A real is `R::constant(v)`; arithmetic is Rust's operators on `R`; a comparison of reals
 //! compares their values (`a.value() > b.value()`, a literal operand plain), as the
 //! interpreter's walk compares the values of its duals; `exp`, `ln`, `sqrt` and `abs` are
-//! `Real`'s methods. An `if` and a block print over several lines, one statement each. A local
-//! prints under its MSL name (`Text::ident`), as the generated `<name>_<index>_` when another
+//! `RuntimeReal`'s methods. An `if` and a block print over several lines, one statement each. A local
+//! prints under its MSL name (`Text::identifier`), as the generated `<name>_<index>_` when another
 //! local of its owner shares that name; a parameter the code never reads prints as `_`. An
 //! environment read (`temperature()`, `gmin()`, `source_scale()`) is a generated variable of
 //! that name (`temperature_`): a function that reads one, itself or through a call, takes it as
@@ -16,7 +16,7 @@
 //! contribution, has no lowering here and is `Error::Unsupported` with its form, path and
 //! origin.
 //!
-//! Phase B forms. An integer is `rt::UInt<N>` or `rt::Int<N>`, named by its `rt::` path in the
+//! Phase B forms. An integer is `runtime::UnsignedInteger<N>` or `runtime::Integer<N>`, named by its `runtime::` path in the
 //! text. Every value is known, so an `if` is Rust's `if` and a carrier read is the value its pin
 //! decoded to; in the digital printers a real is a plain `f64`, in an `analog` block and in an IR
 //! function it is `R`.
@@ -90,7 +90,7 @@ pub struct ExpressionPrinter<'a> {
     /// lifts its value to it.
     returns: Option<ValueType>,
     /// The function being printed; `None` for any other owner. A call it makes to a function on a
-    /// call cycle with it passes a deeper `rt::Depth`.
+    /// call cycle with it passes a deeper `runtime::ControlDepth`.
     function: Option<FunctionId>,
     /// How many loops' bodies are being printed: a `break` or `continue` is Rust's, outside a loop it is refused.
     loops: Cell<u32>,
@@ -224,7 +224,7 @@ impl<'a> ExpressionPrinter<'a> {
         ExpressionPrinter { plain: true, ..Self::of_body(ir, body) }
     }
 
-    /// The printer of an expression a placement gives a child's param (`ChildValue::Expr`): over
+    /// The printer of an expression a placement gives a child's param (`ChildValue::Expression`): over
     /// the params of `body`, plain reals.
     pub fn of_placement(ir: &'a Ir, body: Body<'a>) -> ExpressionPrinter<'a> {
         Self::of_digital(ir, body)
@@ -283,7 +283,7 @@ impl<'a> ExpressionPrinter<'a> {
         self.used.borrow().contains(name)
     }
 
-    /// The Rust type a pin of `ty` is decoded as: `bool`, `f64`, `rt::UInt<N>`, `rt::Int<N>`.
+    /// The Rust type a pin of `ty` is decoded as: `bool`, `f64`, `runtime::UnsignedInteger<N>`, `runtime::Integer<N>`.
     pub fn type_of(&self, ty: &ValueType) -> Result<String, TranspileError> {
         self.rust_type(ty, &self.path)
     }
@@ -306,18 +306,18 @@ impl<'a> ExpressionPrinter<'a> {
 
     /// The expression that decodes the pin bytes `bytes` as a value of the Rust type `rust`.
     pub(crate) fn pin_value(rust: &str, bytes: &str) -> String {
-        format!("<{rust} as rt::Carried>::from_pin({bytes})")
+        format!("<{rust} as runtime::Carried>::from_pin({bytes})")
     }
 
-    /// `rt::UInt::<N>::new(0)` or `rt::Int::<N>::new(0)`: the value of an integer param no one
+    /// `runtime::UnsignedInteger::<N>::new(0)` or `runtime::Integer::<N>::new(0)`: the value of an integer param no one
     /// wrote.
     pub fn zero(ty: &ValueType) -> String {
         if let Some(zero) = Self::number_zero(ty) {
             return zero;
         }
         match ty {
-            ValueType::UnsignedInteger(n) => format!("rt::UInt::<{n}>::new(0)"),
-            ValueType::Integer(n) => format!("rt::Int::<{n}>::new(0)"),
+            ValueType::UnsignedInteger(n) => format!("runtime::UnsignedInteger::<{n}>::new(0)"),
+            ValueType::Integer(n) => format!("runtime::Integer::<{n}>::new(0)"),
             _ => "0".to_string(),
         }
     }
@@ -370,7 +370,7 @@ impl<'a> ExpressionPrinter<'a> {
     }
 
     /// `function` as one Rust `fn` under its comment: its params, then one trailing param per
-    /// environment read it makes. It is generic over `Real` when a real appears in it.
+    /// environment read it makes. It is generic over `RuntimeReal` when a real appears in it.
     pub fn function(ir: &'a Ir, function: FunctionId) -> Result<String, TranspileError> {
         let f = ir.function(function);
         let printer = Self::of_function(ir, function);
@@ -386,10 +386,10 @@ impl<'a> ExpressionPrinter<'a> {
         }
         // a function on a call cycle carries its depth (Q5 (b)); one that is not keeps its text
         if Self::is_recursive(ir, function) {
-            params.push("depth_: rt::Depth".to_string());
+            params.push("depth_: runtime::ControlDepth".to_string());
         }
         let ret = printer.rust_type(f.return_type(), &format!("{} return", printer.path))?;
-        let generic = if Self::is_generic(ir, function) { "<R: Real>" } else { "" };
+        let generic = if Self::is_generic(ir, function) { "<R: RuntimeReal>" } else { "" };
         let mut t = Text::new();
         t.comment(&printer.path, f.origin());
         t.line(&format!("fn {}{generic}({}) -> {ret} {{", Text::identifier(f.name()), params.join(", ")));
@@ -400,13 +400,13 @@ impl<'a> ExpressionPrinter<'a> {
     }
 
     /// The call of `function` with the printed arguments `printed`: the environment reads and the depth argument it
-    /// takes follow them, and a generic function the arguments do not fix names its `Real` type.
+    /// takes follow them, and a generic function the arguments do not fix names its `RuntimeReal` type.
     pub(super) fn call_text(&self, function: FunctionId, mut printed: Vec<String>) -> String {
         let function = &function;
         let params = self.ir.function(*function).params();
         printed.extend(Self::environment_reads(self.ir, *function).into_iter().map(|env| self.read(Self::environment_name(env))));
         printed.extend(self.depth_argument(*function));
-        // a generic function called with no argument that fixes its `Real` type names it
+        // a generic function called with no argument that fixes its `RuntimeReal` type names it
         let items = TypeItems::new(self.ir);
         // `R` is fixed by what the call passes or returns; a function that holds a real only in
         // a local (a struct field) leaves it open, so the call names it
@@ -422,7 +422,7 @@ impl<'a> ExpressionPrinter<'a> {
         format!("{}{real}({})", Text::identifier(self.ir.function(*function).name()), printed.join(", "))
     }
 
-    /// Whether `function` is generic over `Real`: a real (or a type holding one) is among its params, its return, its
+    /// Whether `function` is generic over `RuntimeReal`: a real (or a type holding one) is among its params, its return, its
     /// locals, or it reads an environment real (every read but `analysis(..)`, a `bool`).
     pub fn is_generic(ir: &Ir, function: FunctionId) -> bool {
         let f = ir.function(function);
@@ -493,7 +493,7 @@ impl<'a> ExpressionPrinter<'a> {
     }
 
     /// The environment reads of `function`, its own and those of every function it calls, in
-    /// `Env` order.
+    /// `ValueEnvironment` order.
     pub fn environment_reads(ir: &Ir, function: FunctionId) -> Vec<ValueEnvironment> {
         let mut found = BTreeSet::new();
         let mut seen = BTreeSet::new();
@@ -605,7 +605,7 @@ impl<'a> ExpressionPrinter<'a> {
         }
     }
 
-    /// Each local's MSL name as `Text::ident` prints it; the generated `<name>_<index>_` when
+    /// Each local's MSL name as `Text::identifier` prints it; the generated `<name>_<index>_` when
     /// another local of the same owner, or a name in `reserved` (a param, node or carrier the
     /// code reads), prints the same.
     fn names(locals: &[Local], reserved: &[String]) -> Vec<String> {
@@ -630,8 +630,8 @@ impl<'a> ExpressionPrinter<'a> {
         }
     }
 
-    /// The Rust type of a value type: `R` (`f64` in plain code), `bool`, `()`, `rt::UInt<N>`,
-    /// `rt::Int<N>`. A type
+    /// The Rust type of a value type: `R` (`f64` in plain code), `bool`, `()`, `runtime::UnsignedInteger<N>`,
+    /// `runtime::Integer<N>`. A type
     /// Rust lacks is `Error::Unsupported` naming it: an integer wider than 64 bits (or of no
     /// width), a function type. (The IR has no `Float<16>` or `Float<128>`: the only real is
     /// `f64`, so there is nothing of those to refuse.)
@@ -647,8 +647,8 @@ impl<'a> ExpressionPrinter<'a> {
                 path: path.to_string(),
                 origin: self.origin.clone(),
             }),
-            ValueType::UnsignedInteger(n) => Ok(format!("rt::UInt<{n}>")),
-            ValueType::Integer(n) => Ok(format!("rt::Int<{n}>")),
+            ValueType::UnsignedInteger(n) => Ok(format!("runtime::UnsignedInteger<{n}>")),
+            ValueType::Integer(n) => Ok(format!("runtime::Integer<{n}>")),
             ValueType::Fn(params, ret) => self.function_type(params, ret, path),
             ValueType::Tuple(parts) => {
                 let parts: Result<Vec<String>, TranspileError> = parts.iter().map(|part| self.rust_type(part, path)).collect();
@@ -670,12 +670,12 @@ impl<'a> ExpressionPrinter<'a> {
         }
     }
 
-    /// `rt::UInt::<N>` or `rt::Int::<N>`: the path an integer's associated functions are called
+    /// `runtime::UnsignedInteger::<N>` or `runtime::Integer::<N>`: the path an integer's associated functions are called
     /// through; a width outside 1..=64 is refused as `rust_type` refuses it.
     pub(super) fn integer_path(&self, ty: &ValueType, e: ExpressionId) -> Result<String, TranspileError> {
         match ty {
             ValueType::UnsignedInteger(n) | ValueType::Integer(n) if (1..=64).contains(n) => {
-                Ok(format!("rt::{}::<{n}>", if matches!(ty, ValueType::UnsignedInteger(_)) { "UInt" } else { "Int" }))
+                Ok(format!("runtime::{}::<{n}>", if matches!(ty, ValueType::UnsignedInteger(_)) { "UnsignedInteger" } else { "Integer" }))
             }
             other => Err(self.unsupported(e, &format!("the type {}, whose width is outside 1..=64", Self::type_name(other)))),
         }
@@ -698,7 +698,7 @@ impl<'a> ExpressionPrinter<'a> {
         let at = self.piece(x)?.at(Precedence::Atom);
         let result = if slope_only { "x_.compose(model_.slope(x_.value()), 0.0)" } else { "x_.compose(model_.value(x_.value()), model_.slope(x_.value()))" };
         Ok(ExpressionPiece::new(
-            format!("{{ static TABLE_: std::sync::OnceLock<rt::TableModel> = std::sync::OnceLock::new(); let model_ = TABLE_.get_or_init(|| rt::TableModel::new(&[{}], \"{}\")); let x_ = {at}; {result} }}", samples.join(", "), control.text()),
+            format!("{{ static TABLE_: std::sync::OnceLock<runtime::TableModel> = std::sync::OnceLock::new(); let model_ = TABLE_.get_or_init(|| runtime::TableModel::new(&[{}], \"{}\")); let x_ = {at}; {result} }}", samples.join(", "), control.text()),
             Precedence::Atom,
         ))
     }
@@ -734,7 +734,7 @@ impl<'a> ExpressionPrinter<'a> {
             Expression::LevelCast { expression: expr, to, .. } => self.level_cast(*expr, to),
             Expression::Unwrap { is, value, message } => {
                 let message = message.as_ref().map_or_else(|| "None".to_string(), |m| format!("Some({m:?})"));
-                atom(format!("rt::Unwrap::of({}, {}, {message})", self.expression(*is)?, self.expression(*value)?))
+                atom(format!("runtime::Unwrap::of({}, {}, {message})", self.expression(*is)?, self.expression(*value)?))
             }
             Expression::CarrierElement { carrier, index } => self.element_piece(e, *carrier, *index, ElementRead::Value),
             Expression::ElementPrevious { carrier, index } => self.element_piece(e, *carrier, *index, ElementRead::Previous),
@@ -855,21 +855,21 @@ impl<'a> ExpressionPrinter<'a> {
         Ok(format!("move |{}| {}", names.join(", "), self.expression(*body)?))
     }
 
-    /// The levels of `e` as `rt::LevelWords`: what `same` compares and `cast` moves. A real of the
+    /// The levels of `e` as `runtime::LevelWords`: what `same` compares and `cast` moves. A real of the
     /// code's own type (`R`) is read at its value.
     fn levels(&self, e: ExpressionId) -> Result<String, TranspileError> {
         // a call argument needs no parentheses; the `.value()` of a real binds to an atom
         let real = *self.ir.expression_type(e) == ValueType::F64 && !self.plain;
         let operand = self.piece(e)?.at(if real { Precedence::Atom } else { Precedence::Low });
         let operand = if real { format!("{operand}.value()") } else { operand };
-        Ok(format!("rt::Carried::to_levels({operand})"))
+        Ok(format!("runtime::Carried::to_levels({operand})"))
     }
 
     /// `cast::<A, B>(x)` (§22.1.3): the levels of `x` under `to`, an `Option<B>`: `None` for a tag that
     /// names no variant of an enum `to` (or of one in a struct or a payload of it).
     fn level_cast(&self, expr: ExpressionId, to: &ValueType) -> Result<ExpressionPiece, TranspileError> {
         let target = self.pin_type(to)?;
-        let cast = format!("<{target} as rt::Carried>::try_from_levels(&{})", self.levels(expr)?);
+        let cast = format!("<{target} as runtime::Carried>::try_from_levels(&{})", self.levels(expr)?);
         let text = if *to == ValueType::F64 && !self.plain { format!("{cast}.map(R::constant)") } else { cast };
         Ok(ExpressionPiece::new(text, Precedence::Atom))
     }
@@ -886,11 +886,11 @@ impl<'a> ExpressionPrinter<'a> {
         let converted = match (source, target) {
             (ValueType::UnsignedInteger(_) | ValueType::Integer(_), ValueType::UnsignedInteger(_)) => {
                 self.integer_path(source, e)?;
-                format!("{operand}.to_uint::<{}>()", self.integer_width(target, e)?)
+                format!("{operand}.to_unsigned_integer::<{}>()", self.integer_width(target, e)?)
             }
             (ValueType::UnsignedInteger(_) | ValueType::Integer(_), ValueType::Integer(_)) => {
                 self.integer_path(source, e)?;
-                format!("{operand}.to_int::<{}>()", self.integer_width(target, e)?)
+                format!("{operand}.to_integer::<{}>()", self.integer_width(target, e)?)
             }
             (ValueType::F64, ValueType::UnsignedInteger(_) | ValueType::Integer(_)) => {
                 let x = if generic_real { format!("{operand}.value()") } else { operand };
@@ -926,8 +926,8 @@ impl<'a> ExpressionPrinter<'a> {
         let mut printed = Vec::with_capacity(args.len());
         for a in args {
             let text = match (method, self.ir.expression(*a)) {
-                // `powi` takes a Rust `i32`; the IR's `i32` is an `rt::Int<32>`. A literal exponent
-                // is an `i32` literal: analog code has no `rt::Int`.
+                // `powi` takes a Rust `i32`; the IR's `i32` is an `runtime::Integer<32>`. A literal exponent
+                // is an `i32` literal: analog code has no `runtime::Integer`.
                 (ValueMethod::Powi, Expression::Integer(v)) => format!("{v}_i32"),
                 (ValueMethod::Powi, _) => format!("{}.get() as i32", self.piece(*a)?.at(Precedence::Atom)),
                 (ValueMethod::Pow, _) if self.ir.expression_type(receiver).is_wide_integer() => self.wide_exponent(*a)?,
@@ -1083,7 +1083,7 @@ mod tests {
 
     use super::ExpressionPrinter;
     use crate::TranspileError;
-    use piperine_ir_fixtures::alone::Alone;
+    use piperine_ir_fixtures::single_body::Alone;
     use piperine_ir_fixtures::devices::Devices;
     use piperine_ir_fixtures::digital::{Buck, DigitalExpressionBuilder, ValueAliases};
 
@@ -1159,7 +1159,7 @@ mod tests {
         // std/analog.msl:10: `pub fn vt(t: f64) -> f64 { K_B * t / Q }`, the constants folded
         let vt = "\
 // fn vt @ analog.msl:10:1
-fn vt<R: Real>(t: R) -> R {
+fn vt<R: RuntimeReal>(t: R) -> R {
     R::constant(1.380649e-23) * t / R::constant(1.602176634e-19)
 }
 ";
@@ -1168,7 +1168,7 @@ fn vt<R: Real>(t: R) -> R {
         // std/analog.msl:21-31, line by line; its two `let arg` are distinct locals of one owner, printed `arg_4_` and `arg_5_`
         let pnjlim = "\
 // fn pnjlim @ analog.msl:21:1
-fn pnjlim<R: Real>(new: R, old: R, nvt: R, vcrit: R) -> R {
+fn pnjlim<R: RuntimeReal>(new: R, old: R, nvt: R, vcrit: R) -> R {
     if new.value() > vcrit.value() && (new - old).abs().value() > (R::constant(2.0) * nvt).value() {
         if old.value() > 0.0 {
             let arg_4_ = (new - old) / nvt;
@@ -1230,7 +1230,7 @@ fn pnjlim<R: Real>(new: R, old: R, nvt: R, vcrit: R) -> R {
     fn each_new_row_prints_as_its_method() {
         // CAT-01 to CAT-03 (Appendix H): each row of `f64` and of the integers prints as the
         // method of its MSL name on the receiver; `powi` takes its `i32` exponent as a Rust `i32`;
-        // `unwrap` and `expect` are `rt::Unwrap::of` of the flag and the payload.
+        // `unwrap` and `expect` are `runtime::Unwrap::of` of the flag and the payload.
         let f = ValueType::F64;
         let (u8_, i8_, i32_, u32_) = (ValueAliases::unsigned(8), ValueAliases::signed(8), ValueAliases::signed(32), ValueAliases::unsigned(32));
         // (row, receiver, other operands, result type, text)
@@ -1281,13 +1281,13 @@ fn pnjlim<R: Real>(new: R, old: R, nvt: R, vcrit: R) -> R {
                 x.method(*method, receiver, args, result.clone())
             });
         }
-        // A literal exponent prints as an `i32` literal (analog code has no `rt::Int`).
+        // A literal exponent prints as an `i32` literal (analog code has no `runtime::Integer`).
         FunctionDefinition::defined(&mut b, "powi_literal", &[("x", f.clone())], f.clone(), |x| {
             let receiver = x.local(0, ValueType::F64);
             let exponent = x.integer(3, ValueAliases::signed(32));
             x.method(ValueMethod::Powi, receiver, vec![exponent], ValueType::F64)
         });
-        // `unwrap` and `expect` of the pair: `rt::Unwrap::of(is, value, message)`.
+        // `unwrap` and `expect` of the pair: `runtime::Unwrap::of(is, value, message)`.
         FunctionDefinition::defined(&mut b, "unwrapped", &[("is", ValueType::Bool), ("v", u8_.clone())], u8_.clone(), |x| {
             let (is, v) = (x.local(0, ValueType::Bool), x.local(1, ValueAliases::unsigned(8)));
             let o = x.origin();
@@ -1304,8 +1304,8 @@ fn pnjlim<R: Real>(new: R, old: R, nvt: R, vcrit: R) -> R {
             assert!(text.lines().any(|l| l.trim() == *want), "{method:?}: `{want}` is the body of {name}:\n{text}");
         }
         assert!(FunctionPrint::function(&ir, "powi_literal").lines().any(|l| l.trim() == "x.powi(3_i32)"), "{}", FunctionPrint::function(&ir, "powi_literal"));
-        assert!(FunctionPrint::function(&ir, "unwrapped").contains("rt::Unwrap::of(is, v, None)"), "{}", FunctionPrint::function(&ir, "unwrapped"));
-        assert!(FunctionPrint::function(&ir, "expected").contains("rt::Unwrap::of(is, v, Some(\"need the \\\"reading\\\"\"))"), "{}", FunctionPrint::function(&ir, "expected"));
+        assert!(FunctionPrint::function(&ir, "unwrapped").contains("runtime::Unwrap::of(is, v, None)"), "{}", FunctionPrint::function(&ir, "unwrapped"));
+        assert!(FunctionPrint::function(&ir, "expected").contains("runtime::Unwrap::of(is, v, Some(\"need the \\\"reading\\\"\"))"), "{}", FunctionPrint::function(&ir, "expected"));
     }
 
     #[test]
@@ -1341,12 +1341,12 @@ fn pnjlim<R: Real>(new: R, old: R, nvt: R, vcrit: R) -> R {
         let ir = Alone::finish(b);
 
         // dpwm.msl:14: `fn rev3(k: u3) -> u3 { ((k & 1) << 2) | (k & 2) | ((k >> 2) & 1) }`; a
-        // literal is `rt::UInt::<3>::new(1)`, the shift amount literal `i32`; every operand of a
+        // literal is `runtime::UnsignedInteger::<3>::new(1)`, the shift amount literal `i32`; every operand of a
         // bit operator or a shift keeps its parentheses
         let rev3_text = "\
 // fn rev3 @ dpwm.msl:14:1
-fn rev3(k: rt::UInt<3>) -> rt::UInt<3> {
-    (((k & rt::UInt::<3>::new(1)) << rt::Int::<32>::new(2)) | (k & rt::UInt::<3>::new(2))) | ((k >> rt::Int::<32>::new(2)) & rt::UInt::<3>::new(1))
+fn rev3(k: runtime::UnsignedInteger<3>) -> runtime::UnsignedInteger<3> {
+    (((k & runtime::UnsignedInteger::<3>::new(1)) << runtime::Integer::<32>::new(2)) | (k & runtime::UnsignedInteger::<3>::new(2))) | ((k >> runtime::Integer::<32>::new(2)) & runtime::UnsignedInteger::<3>::new(1))
 }
 ";
         assert_eq!(FunctionPrint::function(&ir, "rev3"), rev3_text);
@@ -1354,11 +1354,11 @@ fn rev3(k: rt::UInt<3>) -> rt::UInt<3> {
         // dpwm.msl:18-22: a cast is the type's method, `rev3(frame) < fine` compares the integers
         let dithered_text = "\
 // fn dithered_width @ dpwm.msl:18:1
-fn dithered_width(duty: rt::UInt<12>, frame: rt::UInt<3>) -> rt::UInt<9> {
-    let coarse = (duty >> rt::Int::<32>::new(3)).to_uint::<9>();
-    let fine = (duty & rt::UInt::<12>::new(7)).to_uint::<3>();
+fn dithered_width(duty: runtime::UnsignedInteger<12>, frame: runtime::UnsignedInteger<3>) -> runtime::UnsignedInteger<9> {
+    let coarse = (duty >> runtime::Integer::<32>::new(3)).to_unsigned_integer::<9>();
+    let fine = (duty & runtime::UnsignedInteger::<12>::new(7)).to_unsigned_integer::<3>();
     if rev3(frame) < fine {
-        coarse + rt::UInt::<9>::new(1)
+        coarse + runtime::UnsignedInteger::<9>::new(1)
     } else {
         coarse
     }
@@ -1368,20 +1368,20 @@ fn dithered_width(duty: rt::UInt<12>, frame: rt::UInt<3>) -> rt::UInt<9> {
 
         // the integer operators of §1
         let text = |name: &str| FunctionPrint::function(&ir, name).lines().skip(1).collect::<Vec<_>>().join("\n");
-        assert_eq!(text("negated_rem"), "fn negated_rem(a: rt::Int<16>, b: rt::Int<16>) -> rt::Int<16> {\n    -(a % b)\n}");
-        assert_eq!(text("widen"), "fn widen(x: rt::UInt<10>) -> rt::Int<16> {\n    x.to_int::<16>()\n}");
+        assert_eq!(text("negated_rem"), "fn negated_rem(a: runtime::Integer<16>, b: runtime::Integer<16>) -> runtime::Integer<16> {\n    -(a % b)\n}");
+        assert_eq!(text("widen"), "fn widen(x: runtime::UnsignedInteger<10>) -> runtime::Integer<16> {\n    x.to_integer::<16>()\n}");
         assert_eq!(
             text("truncated"),
-            "fn truncated<R: Real>(x: R) -> rt::UInt<10> {\n    rt::UInt::<10>::from_f64(x.value())\n}"
+            "fn truncated<R: RuntimeReal>(x: R) -> runtime::UnsignedInteger<10> {\n    runtime::UnsignedInteger::<10>::from_f64(x.value())\n}"
         );
-        assert_eq!(text("capped"), "fn capped(x: rt::UInt<8>) -> rt::UInt<8> {\n    x.min(rt::UInt::<8>::new(168))\n}");
-        assert_eq!(text("held"), "fn held(x: rt::Int<32>) -> rt::Int<32> {\n    x.clamp(rt::Int::<32>::new(0), rt::Int::<32>::new(2880))\n}");
+        assert_eq!(text("capped"), "fn capped(x: runtime::UnsignedInteger<8>) -> runtime::UnsignedInteger<8> {\n    x.min(runtime::UnsignedInteger::<8>::new(168))\n}");
+        assert_eq!(text("held"), "fn held(x: runtime::Integer<32>) -> runtime::Integer<32> {\n    x.clamp(runtime::Integer::<32>::new(0), runtime::Integer::<32>::new(2880))\n}");
     }
 
     #[test]
     fn a_type_rust_lacks_is_refused_by_name() {
         // §1 rule 5: an integer width is any `N >= 1`; a width of 0 has no Rust type and is named. (RS-Q6's 1..=64 is
-        // superseded by Q4 of the number widths: `UInt<65>` and wider print as `rt::WideUnsignedInteger`, tests/number_widths.rs.)
+        // superseded by Q4 of the number widths: `UInt<65>` and wider print as `runtime::WideUnsignedInteger`, tests/number_widths.rs.)
         let at = IrOrigin { file: "dpwm.msl".into(), line: 1, column: 1 };
         for (ty, name) in [(ValueAliases::unsigned(0), "UInt<0>"), (ValueAliases::signed(0), "Int<0>")] {
             let mut b = IrBuilder::new();

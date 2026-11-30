@@ -70,7 +70,7 @@ struct TemperatureCircuit;
 
 impl TemperatureCircuit {
 
-    /// 1 kΩ from `out` to ground, a `Thermo` pulling `T` µA out of `out`:
+    /// 1 kΩ from `out` to ground, a `Thermal` pulling `T` µA out of `out`:
     /// `v(out) = T` millivolts. Also a source and a resistor the device does not touch.
     fn circuit() -> (CircuitInstance, AnalogReference) {
         let mut b = CircuitBuilder::new("temp");
@@ -84,7 +84,7 @@ impl TemperatureCircuit {
         (b.build().expect("build"), out)
     }
 
-    /// The v out helper `v_out`.
+    /// The v out helper `output_voltage`.
     fn output_voltage(circuit: &mut CircuitInstance, out: &AnalogReference) -> f64 {
         circuit.dc(AnalysisContext::default()).unwrap().solve().unwrap().get_node(&CircuitBuilding::node_id(out)).unwrap()
     }

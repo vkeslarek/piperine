@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 
 use piperine_api::{Column, Failure, RequestOverrides, Probe, ApiProject, Session};
 use piperine_ir::{Ir, ValueType};
-use piperine_lang::elab::Elaborator;
-use piperine_lang::pom::Design;
+use piperine_language::elaboration::Elaborator;
+use piperine_language::pom::Design;
 use piperine_transpile::Settings;
 
 /// The designs whose probes are listed: the divider and the mixed one.

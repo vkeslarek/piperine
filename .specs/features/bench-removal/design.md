@@ -8,7 +8,7 @@
 
 ```mermaid
 graph TD
-    ROOT[root crate piperine: lib+bin<br/>src/lib.rs = session, results, waveform, prelude] --> LANG[piperine-lang: parse+elab only, const-eval kept, bench eval/grammar gone]
+    ROOT[root crate piperine: lib+bin<br/>src/lib.rs = session, results, waveform, prelude] --> LANG[piperine-language: parse+elab only, const-eval kept, bench eval/grammar gone]
     ROOT --> CODEGEN[piperine-codegen]
     ROOT --> SOLVER[piperine-solver]
     PY[piperine-python] --> ROOT
@@ -31,7 +31,7 @@ ported before the keyword stops parsing).
 | `piperine-bench/src/{host,tasks,runner,plugins}.rs` (SimHost, BenchTask, BenchRunner) | **deleted** | Bench interpreter machinery |
 | `piperine-bench/tests/{ngspice_validation.rs, ngspice/, spice_smoke.rs, spice/, compile_once_sweep.rs, run_examples.rs}` | root `tests/` | Fixtures with bench blocks ported to session-API calls / `.py` |
 | `piperine-bench/tests/bench.rs` | **deleted** | Tests the thing being removed |
-| `piperine-lang` `parse/` bench AST + grammar, `elab` benches, `eval/` Host trait + `tasks.rs` allowlist + statement interpreter | **deleted** | Keep the expression **const-eval** elab uses to pre-fold params/defaults — split verified by keeping all elab tests green |
+| `piperine-language` `parse/` bench AST + grammar, `elab` benches, `eval/` Host trait + `tasks.rs` allowlist + statement interpreter | **deleted** | Keep the expression **const-eval** elab uses to pre-fold params/defaults — split verified by keeping all elab tests green |
 | `piperine-cli/commands/test.rs` (BenchRunner) | rewritten: discover `*_tb.py` (project root + `tests/`), run via the same embedded-CPython path as `piperine run`, per-file report, timeout, nonzero exit on failure | User-decided contract |
 | `piperine-plugin` BenchTask extension surface + manifest schema entries | **deleted**; manifest with bench tasks → loud "bench removed" error | CLI-script tier untouched |
 | `piperine-python` dep `piperine-bench` | dep on root `piperine` lib | Root lib target stays lean; if the root's cli/bindgen weight leaks into the lib build, feature-gate the bin side |
@@ -53,7 +53,7 @@ ported before the keyword stops parsing).
 - Dependency flow (acyclic): `root(lib) → {lang, codegen, solver}`;
   `python → root(lib)`; `cli → {python, root(lib), project}` + bin.
 
-### 2. Language cleanup (piperine-lang)
+### 2. Language cleanup (piperine-language)
 - Remove: `bench` keyword/lexing, AST nodes, elab pass, `Design::benches()`,
   `eval/` interpreter+Host+tasks. Keep: const/param folding used by elab and
   codegen fn-inliner defaults.

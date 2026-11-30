@@ -12,11 +12,11 @@ use piperine_abi::layout::{HIGH, LOW};
 use piperine_ir::{TypeConstant, IrReal, ValueType};
 
 use piperine_ir_fixtures::digital;
-use piperine_parity::mixed;
+use piperine_parity::mixed_design;
 
 use digital::{Buck, ValueAliases};
-use mixed::{BuiltDesign, Seen};
-use piperine_ir_fixtures::mixed::TopDesign;
+use mixed_design::{BuiltDesign, Seen};
+use piperine_ir_fixtures::mixed_design::TopDesign;
 
 const BIT: ValueType = ValueType::Bool;
 /// One clock count (5 ns) in ticks.

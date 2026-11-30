@@ -1,4 +1,4 @@
-//! `Project`: the package a command works on, its runs, and the crate graph of one run (CLI-02,
+//! `ApiProject`: the package a command works on, its runs, and the crate graph of one run (CLI-02,
 //! CLI-03 AC 8 to 11). A run with a bench roots its graph at the bench file, a crate named
 //! `bench` that depends on the package under the package's name and on each of the package's
 //! direct dependencies under their names (Cargo's rule for an integration test); a run without
@@ -7,9 +7,9 @@
 
 use std::path::{Path, PathBuf};
 
-use piperine_lang::msl::{Diagnostic, Span};
-use piperine_lang::pom::{CrateGraph, CrateId, Design};
-use piperine_lang::types::Types;
+use piperine_language::msl::{Diagnostic, Span};
+use piperine_language::pom::{CrateGraph, CrateId, Design};
+use piperine_language::types::Types;
 use piperine_project::{ResolverOptions, PackageError, PackageGraph, ProjectRoot, Resolver};
 
 use crate::failure::Failure;
@@ -20,7 +20,7 @@ use crate::session::Session;
 const BENCH: &str = "bench";
 const MANIFEST: &str = "Piperine.toml";
 
-/// What `Project::check` found when every stage passed: the package and how much it covered.
+/// What `ApiProject::check` found when every stage passed: the package and how much it covered.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Checked {
     /// The package's name; a lone file's stem.
@@ -47,7 +47,7 @@ pub struct ApiProject {
     manifest: Option<String>,
     /// The runs of the package's own manifest (a dependency's are never read).
     runs: Vec<RunSpec>,
-    /// The file `Project::file` was given: the bench of every request.
+    /// The file `ApiProject::file` was given: the bench of every request.
     lone: Option<PathBuf>,
 }
 

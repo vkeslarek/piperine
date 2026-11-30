@@ -96,7 +96,7 @@ pub(crate) struct TermPlan {
     pub op: u32,
     pub plus: Option<AnalogReference>,
     pub minus: Option<AnalogReference>,
-    /// The function (index into `InstancePlan::functions`) and write slot of
+    /// The function (index into `DeviceInstancePlan::functions`) and write slot of
     /// its `VALUE`.
     pub value: Option<(usize, usize)>,
     /// The function and write slot of a `DELAY` term's `TIME` (its `td`).

@@ -70,7 +70,7 @@ settled on **`PreprocessedSpan`** in round two.
 
 **Recommendation and why C won:** A is cheapest but reintroduces exactly
 the silent-misuse risk that created this bug in the first place — a
-future consumer crate (or a future `piperine-lang` internal) can still
+future consumer crate (or a future `piperine-language` internal) can still
 construct/consume an unresolved offset as if it were real. B pays B's
 runtime and mechanical cost while still needing the same
 `SourceProvenance` chain machinery C needs, so it strictly dominates
@@ -88,9 +88,9 @@ clearer `PreprocessedSpan` — done above.
 
 | Component | Location | How to Use |
 |---|---|---|
-| `Preprocessor` (macro expansion, conditional compilation, `` `include `` splicing) | `crates/piperine-lang/src/preprocessor.rs` | Behavior is unchanged (spec: "existing preprocessor behavior... is unchanged"); every place it already writes into the output buffer (`out.push_str(...)`, the ~9 call sites found earlier) gets one paired call recording the same bytes' provenance into the new `SourceProvenance` builder |
+| `Preprocessor` (macro expansion, conditional compilation, `` `include `` splicing) | `crates/piperine-language/src/preprocessor.rs` | Behavior is unchanged (spec: "existing preprocessor behavior... is unchanged"); every place it already writes into the output buffer (`out.push_str(...)`, the ~9 call sites found earlier) gets one paired call recording the same bytes' provenance into the new `SourceProvenance` builder |
 | `IncludeResolver` trait + `SourceMapIncludeResolver` | `vams_include.rs` | Unchanged — still the only filesystem-I/O boundary (MD-43's purity concern is retired per MD-47, but the *shape* of "resolver supplies text, preprocessor never touches disk itself" is worth keeping as-is; no reason to disturb a clean seam) |
-| `piperine_lang::source_map::SourceMap` (namespace → search-path resolver) | `source_map.rs` | Unchanged, untouched — spec flagged the naming collision risk explicitly; the new registry is named `SourceProvenance`, never `SourceMap` |
+| `piperine_language::source_map::SourceMap` (namespace → search-path resolver) | `source_map.rs` | Unchanged, untouched — spec flagged the naming collision risk explicitly; the new registry is named `SourceProvenance`, never `SourceMap` |
 | `ParseError`/`ElabError`/`ElabErrorKind` (typed error enums, existing span fields) | `error.rs`, `pom/error.rs` | Every existing `span: Span` field is mechanically renamed to `span: PreprocessedSpan`; the enums' shape, variants, and `Display`/`thiserror` derives are untouched |
 | `Design`'s existing `#[serde(skip)]` side-artifact precedent (`flat_modules`, per the POM-navigability rule) | `pom/design.rs` (or wherever `Design` is defined) | `SourceProvenance` rides along the same way — a `#[serde(skip)]` field on `Design`, populated at parse time, carried through elaboration and into `piperine-codegen` without new plumbing, exactly how `flat_modules` already rides alongside the authored hierarchy without being part of it |
 
@@ -98,9 +98,9 @@ clearer `PreprocessedSpan` — done above.
 
 | System | Integration Method |
 |---|---|
-| `piperine-lang::lib.rs` (`parse_and_elaborate_seeded_with_context`) | The two `.with_source_code(input.to_string())` call sites are replaced: instead of blindly attaching the top-level file's raw text, the error path resolves the failing `PreprocessedSpan` via `design.source_provenance` (or, for a pure parse failure before a `Design` exists, the `SourceProvenance` `Preprocessor::run` already returned) and attaches a `NamedSource` built from the *real* originating file's text, with the resolved local span |
+| `piperine-language::lib.rs` (`parse_and_elaborate_seeded_with_context`) | The two `.with_source_code(input.to_string())` call sites are replaced: instead of blindly attaching the top-level file's raw text, the error path resolves the failing `PreprocessedSpan` via `design.source_provenance` (or, for a pure parse failure before a `Design` exists, the `SourceProvenance` `Preprocessor::run` already returned) and attaches a `NamedSource` built from the *real* originating file's text, with the resolved local span |
 | `piperine-lang-server::text_pos.rs` / `symbol_index.rs` | Gains the reverse query `SourceProvenance::segments_covering(source_id, local_offset) -> impl Iterator<Item = PreprocessedSpan>` — needed to go from "cursor position in the open document" to "which `PreprocessedSpan`(s) in AST-space does this correspond to" (P3, SPANMAP-08) |
-| `piperine-codegen` (10 files importing `piperine_lang::error::Span`) | Mechanical rename only (`Span` → `PreprocessedSpan`); codegen's own error surfaces gain the same resolve-before-render discipline wherever they currently build a `miette::Report`, reusing `Design::source_provenance` |
+| `piperine-codegen` (10 files importing `piperine_language::error::Span`) | Mechanical rename only (`Span` → `PreprocessedSpan`); codegen's own error surfaces gain the same resolve-before-render discipline wherever they currently build a `miette::Report`, reusing `Design::source_provenance` |
 
 ---
 
@@ -112,7 +112,7 @@ clearer `PreprocessedSpan` — done above.
   table mapping preprocessed-buffer byte ranges back to real
   `(source_id, local_offset)`, with macro-expansion chains where
   applicable. The single source of truth `resolve()` reads from.
-- **Location**: new module `crates/piperine-lang/src/source_provenance.rs`
+- **Location**: new module `crates/piperine-language/src/source_provenance.rs`
 - **Interfaces**:
   - `SourceProvenance::resolve(&self, span: PreprocessedSpan) -> Span` — forward lookup (binary search over segment start offsets), builds the full `expansion_chain` by following each segment's recorded `expanded_from: Option<PreprocessedSpan>` link recursively (SPANMAP-06's N-deep case)
   - `SourceProvenance::text(&self, source_id: SourceId) -> &str` — the named source's own full text, for `NamedSource`/LSP document lookups
@@ -125,7 +125,7 @@ clearer `PreprocessedSpan` — done above.
 
 - **Purpose**: The lexer/grammar/AST/codegen-internal position type —
   exactly today's `Span {start, end}`, renamed, zero logic change.
-- **Location**: `crates/piperine-lang/src/error.rs` (same file `Span` lives in today)
+- **Location**: `crates/piperine-language/src/error.rs` (same file `Span` lives in today)
 - **Interfaces**: identical to today's `Span::new(start, end)`; every existing method/derive carries over under the new name
 - **Dependencies**: none (unchanged)
 - **Reuses**: 100% of today's `Span` — this is a rename, not new code
@@ -169,7 +169,7 @@ clearer `PreprocessedSpan` — done above.
   - `execute(file: Option<String>, trace: bool)` — same shape as `check::execute`/`build::execute`
   - default (no `--trace`): prints `Preprocessor::run`'s flat output string verbatim (SPANMAP-10's "byte-identical to input when no directives" AC falls out for free — no directives means no splicing, output equals input)
   - `--trace`: walks `SourceProvenance`'s segments in buffer order; at each segment boundary whose `expanded_from` is `Some`, prints an annotation line (macro name, `param=value` pairs read from `ExpansionFrame::args` via `SourceProvenance::text`, and the invocation's real file:line) before the expanded text it produced
-- **Dependencies**: `piperine_lang::Parser`/`Preprocessor` (reuses the same `SourceMapIncludeResolver`/`SourceMap` construction `check::execute` already does via `super::utils::build_source_map()`), `piperine_lang::error::ParseError` for SPANMAP-10 AC3 (same typed error `check` surfaces, via the same `.with_source_code`-replacement path T8 builds)
+- **Dependencies**: `piperine_language::Parser`/`Preprocessor` (reuses the same `SourceMapIncludeResolver`/`SourceMap` construction `check::execute` already does via `super::utils::build_source_map()`), `piperine_language::error::ParseError` for SPANMAP-10 AC3 (same typed error `check` surfaces, via the same `.with_source_code`-replacement path T8 builds)
 - **Reuses**: `commands::utils::build_source_map()` (existing helper `check.rs`/`build.rs` already call), `CheckError`-style error printing pattern from `check.rs` (own small `ExpandError` enum following the same shape, not literally reused code since the two commands' success paths differ)
 
 ### `Preprocessor` (modified, not rewritten)
@@ -258,7 +258,7 @@ existing "unterminated X anchors on start" convention already in
 
 | Error Scenario | Handling | User Impact |
 |---|---|---|
-| `PreprocessedSpan` offset falls outside every recorded segment (should be unreachable if every `push_str` call site is paired correctly) | `resolve()` returns a typed `Err`/panics loud in debug builds with the offset and segment table dumped — this is a bug in the paired-recording invariant, not a user-facing input error, so it fails loud per the project's "never silently emit a no-op" rule rather than degrading to a guess | Only reachable by a `piperine-lang` internal bug, not by any real `.va` input; a debug assertion catches it in CI before release |
+| `PreprocessedSpan` offset falls outside every recorded segment (should be unreachable if every `push_str` call site is paired correctly) | `resolve()` returns a typed `Err`/panics loud in debug builds with the offset and segment table dumped — this is a bug in the paired-recording invariant, not a user-facing input error, so it fails loud per the project's "never silently emit a no-op" rule rather than degrading to a guess | Only reachable by a `piperine-language` internal bug, not by any real `.va` input; a debug assertion catches it in CI before release |
 | Zero-length `PreprocessedSpan` (existing deliberate test case) | Segment lookup uses `<=`/`<` range containment that treats a zero-length span as anchored at its `start` offset — no division, no special-casing needed beyond correct range-containment logic | Resolves to a valid zero-width `Span` at the right location, unchanged from what a normal span there would show |
 | `` `include `` target unresolved (`IncludeNotFound`) | Unaffected — this error is raised *before* any content from the unresolved path enters the buffer, so it already carries a `PreprocessedSpan` for the *including* file's own directive text, resolvable exactly like any other in-source span | No change from today |
 | Included file re-included under an `` `ifndef `` guard, second occurrence skipped | The guarded-out text is never pushed into the buffer (existing conditional-compilation behavior, unaffected) — no segment is ever recorded for it, so there's nothing to resolve | No change from today |
@@ -270,7 +270,7 @@ existing "unterminated X anchors on start" convention already in
 | Concern | Location | Impact | Mitigation |
 |---|---|---|---|
 | ~80 mechanical rename call sites (`Span::new(` in `grammar/*.rs` × 69, `lexer.rs` × 31 minus overlap) plus 10 `piperine-codegen` files plus `piperine-lang-server` | `grammar/{expr,stmt,item}.rs`, `lexer.rs`, `piperine-codegen/src/{resolve,kernel,emit,flatten}/**` | A rename this wide, done by hand, risks a missed site compiling against the wrong type accidentally (e.g. if some code path still expects the old `Span` name via a re-export) | The rename is compiler-enforced: keep `error.rs` exporting only `PreprocessedSpan` (no `Span` alias) during the rename task so every stale reference is a hard compile error, not a silent pass — Tasks phase should do this as one atomic mechanical-rename task before any provenance logic lands, verified by `cargo build --workspace` (zero warnings, per project bar) |
-| `lexer.rs`/`grammar/*.rs` are flagged in `CLAUDE.md` as "not to edit casually" (hand-written LRM-Annex-A parser, ripple risk) | `crates/piperine-lang/src/{grammar,lexer.rs}` | This feature's rename touches nearly every line that constructs a `Span` in those files | The rename changes zero *parsing logic* — every touched line is `Span::new(` → `PreprocessedSpan::new(`, nothing else; the mitigation is scope discipline (Tasks phase must reject any temptation to "clean up" nearby code in the same commit) plus the full existing grammar/lexer test suite as the regression gate |
+| `lexer.rs`/`grammar/*.rs` are flagged in `CLAUDE.md` as "not to edit casually" (hand-written LRM-Annex-A parser, ripple risk) | `crates/piperine-language/src/{grammar,lexer.rs}` | This feature's rename touches nearly every line that constructs a `Span` in those files | The rename changes zero *parsing logic* — every touched line is `Span::new(` → `PreprocessedSpan::new(`, nothing else; the mitigation is scope discipline (Tasks phase must reject any temptation to "clean up" nearby code in the same commit) plus the full existing grammar/lexer test suite as the regression gate |
 | `Preprocessor`'s ~9 `out.push_str(...)` call sites must each get a *correctly paired* provenance-recording call, by hand | `preprocessor.rs` (plain pass-through, `` `include `` expansion at `handle_include`, macro-body substitution in the rescan-expansion path) | A missed or mis-paired recording call produces a segment table with gaps or wrong offsets — silently wrong locations are worse than the crash this feature fixes, if not caught | Property-test-style regression: build a check that for every byte in the flat buffer, some segment covers it (no gaps) — run against the full existing test corpus plus the 86-file `vams-corpus` sweep as part of the gate, not just hand-picked unit tests |
 | `SourceProvenance` living on `Design` as a `#[serde(skip)]` field means any code path that constructs a bare `Design` without going through the normal parse pipeline (existing test helpers that hand-build a `Design` directly, if any) gets an empty/absent provenance | `pom/` test helpers, if they exist | `resolve()` on a span with no matching segment in an empty `SourceProvenance` would hit the "unreachable" error-handling path above for legitimately-constructed test `Design`s that were never parsed | Scope this explicitly at Tasks time: give `SourceProvenance` a documented "empty/test" constructor that makes `resolve()` degrade to "same offset, synthetic `<test>` source name" rather than the loud-fail path, so hand-built test `Design`s don't need touching |
 
@@ -281,7 +281,7 @@ existing "unterminated X anchors on start" convention already in
 | Decision | Choice | Rationale |
 |---|---|---|
 | New type name for the resolved span | `Span` (reusing the name), unresolved renamed to `PreprocessedSpan` | Keeps the *public*, human-facing name unadorned (`Span` reads naturally in error messages/docs) and pushes the "this is internal, not yet real" connotation onto the internal type instead — matches the user's stated preference for a name that says what it is |
-| Provenance registry name | `SourceProvenance` (not `SourceMap`) | The existing `piperine_lang::SourceMap` (namespace → search-path resolver for `` `include``) is a different, unrelated concept; spec explicitly flagged this collision risk |
+| Provenance registry name | `SourceProvenance` (not `SourceMap`) | The existing `piperine_language::SourceMap` (namespace → search-path resolver for `` `include``) is a different, unrelated concept; spec explicitly flagged this collision risk |
 | Where `SourceProvenance` lives after parsing | A `#[serde(skip)]` field on `Design`, mirroring the existing `flat_modules` side-artifact precedent | Matches the POM-navigability rule's established pattern for "derived, not authored" data riding alongside `Design` without being part of its authored structure; avoids inventing a second plumbing mechanism |
 | Expansion chain resolved eagerly (whole chain built at `resolve()` time) vs. lazily (re-resolve each hop on demand) | Eagerly | A rendered diagnostic needs the whole chain at once anyway (SPANMAP-06); eager resolution is simpler and the cost is bounded by chain depth (real macros nest at most a handful of levels), not worth a lazy-iterator abstraction |
 | Reverse lookup (`segments_covering`) scoped to P3 (LSP) only, not built as part of the P1 critical path | Confirmed by spec's priority ordering | P1 (SPANMAP-01/02/03/07) only needs forward resolution; deferring the reverse-lookup implementation keeps the first shippable increment smaller without narrowing the spec |

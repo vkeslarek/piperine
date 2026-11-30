@@ -19,7 +19,7 @@ graph TD
     USER[foo.py: import piperine] --> FACADE[piperine/__init__.py<br/>typed facade: dataclasses + annotations]
     FACADE --> NATIVE[_piperine native ext<br/>PyO3 wrappers]
     NATIVE --> SESS[piperine_bench::SimSession<br/>run_op/tran/ac/noise + stage]
-    NATIVE --> POM[piperine_lang::pom::Design<br/>reflection + select]
+    NATIVE --> POM[piperine_language::pom::Design<br/>reflection + select]
     NATIVE --> NP[numpy ndarray<br/>via pyo3-numpy]
     CLI[piperine run foo.py] -->|embed CPython<br/>append_to_inittab _piperine| PY[embedded interpreter]
     PY --> FACADE2[materialize piperine from source] --> USER
@@ -61,7 +61,7 @@ in the embedded interpreter after `_piperine` is registered as a built-in.
 
 | Component | Location | How to use |
 |-----------|----------|------------|
-| `parse_and_elaborate` | `piperine-lang/src/lib.rs:66` | `_piperine.load(path)` reads the file + calls this |
+| `parse_and_elaborate` | `piperine-language/src/lib.rs:66` | `_piperine.load(path)` reads the file + calls this |
 | `Design` reflection | `pom/design.rs:155-292` | `_Design` pyclass holds a `Design`, exposes `top/module/modules/select/const_` |
 | `Module` reflection | `pom/module.rs:210-264` | `_Module` exposes ports/nets/instances/params/behaviors + lookups |
 | `SimSession` | `piperine-bench/src/session.rs:64` | `_Module.op/tran/...` builds a `SimSession::new(design.fork(), name)` per analysis (or cached) and calls `run_*` |

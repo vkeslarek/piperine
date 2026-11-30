@@ -321,7 +321,7 @@ impl<'a> FunctionRun<'a> {
     pub fn write_net(&mut self, net: DigitalNetId, offset: u32, bytes: &[u8], at: Instant) -> bool {
         let changed = self.store.write(net, offset, bytes);
         if changed {
-            // the pin of a record stream delivers the record (`Observation::Record`), not a value of a net: it may share its path
+            // the pin of a record stream delivers the record (`ObserveObservation::Record`), not a value of a net: it may share its path
             // with a signal of the same size, and a host could not tell the two apart
             if !self.plan.nets[net.0 as usize].record {
                 self.observer.push(ObserveObservation::Change { net: self.plan.nets[net.0 as usize].name.clone(), at, bytes: self.store.value(net).to_vec() });

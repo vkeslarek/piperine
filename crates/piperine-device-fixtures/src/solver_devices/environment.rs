@@ -122,7 +122,7 @@ impl GminLoad {
 pub struct EnvironmentShapes;
 
 impl EnvironmentShapes {
-    /// The shape of `EnvProbe`, built once and shared by every instance.
+    /// The shape of `EnvironmentProbeDevice`, built once and shared by every instance.
     pub fn probe_shape() -> ShapeRef {
         let mut s = ShapeBuffer::new();
         let t = s.pin(PinSpec { global: global::TEMPERATURE, ..PinSpec::discrete("t", role::GLOBAL, &F64) });

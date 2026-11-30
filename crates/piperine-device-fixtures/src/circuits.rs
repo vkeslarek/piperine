@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use piperine_solver::abi::{AnalogReference, AnalogVariable, NodeIdentifier, ParamValue, BindPort};
-use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, CoreNet};
+use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, CircuitNet};
 
 use crate::circuit::{Capacitor, Diode, OptionalResistor, Resistor, VoltageSource};
 
@@ -74,7 +74,7 @@ impl CircuitBuilding {
     }
 
     /// The solver `Net` of a mapped node.
-    pub fn net_for(circuit: &CircuitInstance, map: &NodeMap, name: &str) -> CoreNet {
+    pub fn net_for(circuit: &CircuitInstance, map: &NodeMap, name: &str) -> CircuitNet {
         let var = map.get(name).variable().clone();
         circuit
             .nets()

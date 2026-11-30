@@ -13,7 +13,7 @@ use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, NodeIden
 use piperine_parity::buck_fixture;
 
 use piperine_parity::buck_fixture::NetChanges;
-use piperine_parity::mixed::BuiltDesign;
+use piperine_parity::mixed_design::BuiltDesign;
 
 /// The model file `tests/fixes/environment.msl`, loaded as a project.
 struct EnvironmentModels;

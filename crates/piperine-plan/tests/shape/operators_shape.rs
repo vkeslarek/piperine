@@ -178,7 +178,7 @@ fn a_noise_source_is_an_input_with_its_density_function() {
 
 #[test]
 fn a_session_parameter_is_a_named_global_optional_pin() {
-    // D12: a `GLOBAL NAMED` pin named the parameter, after every other pin, always `OPTIONAL`; the read is a discrete `Source::SessionParameter`.
+    // D12: a `GLOBAL NAMED` pin named the parameter, after every other pin, always `OPTIONAL`; the read is a discrete `PlanSource::SessionParameter`.
     let ir = Bodies::parameterised();
     let plan = Find::plan(&ir);
     let shape = plan.shape().shape();

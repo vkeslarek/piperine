@@ -17,8 +17,8 @@ pub enum TranspileError {
     CompilerTooOld { found: String, required: &'static str },
     /// The system linker `rustc` drives is missing; `hint` installs it.
     NoLinker { looked_for: String, hint: &'static str },
-    /// The pinned toolchain could not be placed in `dir`.
-    Toolchain { dir: PathBuf, cause: String },
+    /// The pinned toolchain could not be placed in `directory`.
+    Toolchain { directory: PathBuf, cause: String },
     Download { url: String, cause: String },
     /// A downloaded archive is not the one pinned: it is removed, never unpacked.
     HashMismatch { file: PathBuf, expected: String, found: String },
@@ -59,8 +59,8 @@ impl fmt::Display for TranspileError {
                 "the compiled backend needs the system linker and none was found (looked for {looked_for}); install it \
                  with `{hint}`; the interpreter backend needs no linker"
             ),
-            TranspileError::Toolchain { dir, cause } => {
-                write!(f, "the Rust toolchain cannot be provisioned in {}: {cause}", dir.display())
+            TranspileError::Toolchain { directory, cause } => {
+                write!(f, "the Rust toolchain cannot be provisioned in {}: {cause}", directory.display())
             }
             TranspileError::Download { url, cause } => write!(
                 f,

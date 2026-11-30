@@ -13,18 +13,19 @@ use tar::EntryType;
 
 use crate::error::TranspileError;
 
-/// Unpacks one Rust distribution archive without running its installer.
+/// The unpacker of one distribution archive.
 pub struct Unpacker<'a> {
     archive: &'a Path,
 }
 
 impl<'a> Unpacker<'a> {
-    /// Selects the archive to unpack.
+    /// An unpacker of the archive at `archive`.
     pub fn new(archive: &'a Path) -> Unpacker<'a> {
         Unpacker { archive }
     }
 
-    /// Merges component files into `directory`, rejecting unsafe paths and unsupported entries.
+    /// Unpacks the archive's component files into `directory`, refusing unsupported entries and
+    /// entries that would land outside it.
     pub fn unpack_into(&self, directory: &Path) -> Result<(), TranspileError> {
         let failure = |cause: String| TranspileError::Unpack { file: self.archive.to_path_buf(), cause };
         let file = File::open(self.archive).map_err(|e| failure(e.to_string()))?;
@@ -73,30 +74,35 @@ mod tests {
     use super::Unpacker;
     use crate::error::TranspileError;
 
-    /// A `.tar.gz` of `(path, bytes, mode)` entries; a path ending in `/` is a directory.
-    fn archive(path: &Path, entries: &[(&str, &[u8], u32)]) {
-        let gz = flate2::write::GzEncoder::new(std::fs::File::create(path).unwrap(), flate2::Compression::fast());
-        let mut builder = tar::Builder::new(gz);
-        for (name, bytes, mode) in entries {
-            let mut header = tar::Header::new_gnu();
-            header.set_mode(*mode);
-            if name.ends_with('/') {
-                header.set_entry_type(tar::EntryType::Directory);
-                header.set_size(0);
-            } else {
-                header.set_entry_type(tar::EntryType::Regular);
-                header.set_size(bytes.len() as u64);
+    /// A test archive written to disk.
+    struct TestArchive;
+
+    impl TestArchive {
+        /// Writes a `.tar.gz` of `(path, bytes, mode)` entries to `path`; a path ending in `/` is a directory.
+        fn write(path: &Path, entries: &[(&str, &[u8], u32)]) {
+            let gz = flate2::write::GzEncoder::new(std::fs::File::create(path).unwrap(), flate2::Compression::fast());
+            let mut builder = tar::Builder::new(gz);
+            for (name, bytes, mode) in entries {
+                let mut header = tar::Header::new_gnu();
+                header.set_mode(*mode);
+                if name.ends_with('/') {
+                    header.set_entry_type(tar::EntryType::Directory);
+                    header.set_size(0);
+                } else {
+                    header.set_entry_type(tar::EntryType::Regular);
+                    header.set_size(bytes.len() as u64);
+                }
+                builder.append_data(&mut header, name, *bytes).unwrap();
             }
-            builder.append_data(&mut header, name, *bytes).unwrap();
+            builder.into_inner().unwrap().finish().unwrap();
         }
-        builder.into_inner().unwrap().finish().unwrap();
     }
 
     #[test]
     fn components_merge_into_one_directory_without_the_installer() {
         let dir = tempfile::tempdir().unwrap();
         let rustc = dir.path().join("rustc.tar.gz");
-        archive(
+        TestArchive::write(
             &rustc,
             &[
                 ("rustc-9.9.9-t/install.sh", b"#!/bin/sh\nrm -rf /\n", 0o755),
@@ -107,7 +113,7 @@ mod tests {
             ],
         );
         let std = dir.path().join("std.tar.gz");
-        archive(&std, &[("rust-std-9.9.9-t/rust-std-t/lib/rustlib/t/lib/libstd.rlib", b"std", 0o644)]);
+        TestArchive::write(&std, &[("rust-std-9.9.9-t/rust-std-t/lib/rustlib/t/lib/libstd.rlib", b"std", 0o644)]);
         let out = dir.path().join("out");
         Unpacker::new(&rustc).unpack_into(&out).unwrap();
         Unpacker::new(&std).unpack_into(&out).unwrap();

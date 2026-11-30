@@ -1,4 +1,0 @@
-crates/piperine-interp/src/device.rs::Interpreted::body	1
-crates/piperine-interp/src/dual.rs::InterpreterDual::exp	1
-crates/piperine-interp/src/dual.rs::InterpreterDual::ln	1
-crates/piperine-interp/src/dual.rs::InterpreterDual::sqrt	1

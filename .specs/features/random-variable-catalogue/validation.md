@@ -22,7 +22,7 @@
 
 | Criterion | Spec-defined outcome | `file:line` + assertion | Result |
 |---|---|---|---|
-| RVCAT-01 clauses parse → catalogue, stable order | `TolClause { kind, args, global }` on `ParamDecl`; `Param::distribution` filled; deterministic walk order | `crates/piperine-lang/src/grammar/item.rs:573` (`parse_tol_clause`); `crates/piperine-lang/src/elab/lower/vams.rs:125-146,157` (`distribution: distribution.clone()`); `crates/piperine-lang/tests/vams_param_distributions.rs:36-39` — `assert_eq!(tol.kind, "gauss"); assert!(tol.global)`; `crates/piperine-api/tests/monte_carlo_sampling.rs:270-274` — `assert_eq!(labels, vec!["m1.l1","m1.l2","m2.l1","m2.l2"])` | ✅ PASS |
+| RVCAT-01 clauses parse → catalogue, stable order | `TolClause { kind, args, global }` on `ParamDecl`; `Param::distribution` filled; deterministic walk order | `crates/piperine-language/src/grammar/item.rs:573` (`parse_tol_clause`); `crates/piperine-language/src/elab/lower/vams.rs:125-146,157` (`distribution: distribution.clone()`); `crates/piperine-language/tests/vams_param_distributions.rs:36-39` — `assert_eq!(tol.kind, "gauss"); assert!(tol.global)`; `crates/piperine-api/tests/monte_carlo_sampling.rs:270-274` — `assert_eq!(labels, vec!["m1.l1","m1.l2","m2.l1","m2.l2"])` | ✅ PASS |
 | RVCAT-02 driver draws + applies via restamp, zero rebuilds | MD-18: 1000 samples, 0 recompiles | `crates/piperine-api/tests/monte_carlo_compile_once.rs:68-74` — `assert_eq!(delta, 0)` over `plan.monte_carlo(&mut session, 1000, 5, …)`; apply path `crates/piperine-api/src/sampling.rs:255-260` (`Session::set` per draw) | ✅ PASS |
 | RVCAT-03 inert at nominal solve | bit-identical op/tran/ac with vs without `tol` | `tests/tol_inert.rs:106-120` — `to_bits()` equality on v/i; `:141-144` tran sample-by-sample `to_bits()`; `:161-166` ac point-by-point `to_bits()`; staged override `:181-192`; invalidation class `:218-221` | ✅ PASS |
 | RVCAT-04 global shared; mismatch independent | one draw per (module,param) group; per-instance otherwise | `monte_carlo_sampling.rs:125-129` — `assert_eq!(r1_rg.value, r2_rg.value)`; `:160-164` — `assert_ne!(r1_rm.value, r2_rm.value)`; `:173-197` both shapes in one run | ✅ PASS |
@@ -83,7 +83,7 @@ Scratch protocol: files backed up to `/tmp/opencode/*.bak`, mutated in place (ta
 
 ## Gate Check
 
-- **Gate commands**: `cargo test -p piperine-lang --test vams_param_distributions` · `cargo test --test tol_inert` · `cargo test -p piperine-api --test monte_carlo_sampling --test monte_carlo_report --test monte_carlo_compile_once --test center_policy --test high_sigma_sampling` (all with `CARGO_TARGET_DIR=/var/tmp/piperine-target`) + `cargo build --workspace`
+- **Gate commands**: `cargo test -p piperine-language --test vams_param_distributions` · `cargo test --test tol_inert` · `cargo test -p piperine-api --test monte_carlo_sampling --test monte_carlo_report --test monte_carlo_compile_once --test center_policy --test high_sigma_sampling` (all with `CARGO_TARGET_DIR=/var/tmp/piperine-target`) + `cargo build --workspace`
 - **Result**: 32 passed, 0 failed, 0 skipped (9 lang + 5 tol_inert + 8 sampling + 4 report + 1 compile_once + 2 center + 3 high-sigma); workspace build **zero warnings** (re-verified post-restore)
 - **Test count delta**: +9 new lang tests; 23 host tests migrated from blocked → green; no tests deleted; no assertions weakened (migration strengthened fixtures onto the live producer)
 - **Failures**: none
@@ -106,7 +106,7 @@ Scratch protocol: files backed up to `/tmp/opencode/*.bak`, mutated in place (ta
 
 ### Fix 3: design.md PRNG claim false; spec goal "one PRNG shape" unmet
 
-- **Root cause**: design.md says draws come from `piperine_lang::eval::rng::{RandomState, Distributions}`; the actual draw path is a private `SplitMix64` + Box-Muller in `sampling.rs:550-585` — a second PRNG convention alongside `$rdist_*`.
+- **Root cause**: design.md says draws come from `piperine_language::eval::rng::{RandomState, Distributions}`; the actual draw path is a private `SplitMix64` + Box-Muller in `sampling.rs:550-585` — a second PRNG convention alongside `$rdist_*`.
 - **Fix task**: either re-anchor `draw_from` on lang's `Distributions` (spec goal) or amend the spec goal + design.md to record the SplitMix64 decision.
 - **Priority**: Minor (replay ACs pass; this is a spec/design fidelity gap, not a behavioral one)
 

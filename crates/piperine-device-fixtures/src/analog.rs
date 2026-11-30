@@ -15,7 +15,7 @@ use piperine_abi::shape::{ShapeFunctionSpec, InputSpec, PinSpec, ReactionSpec, S
 use crate::circuit::{Capacitor, Resistor, VoltageSource};
 use crate::digital::DataFlipFlop;
 use crate::examples::{DigitalToAnalog, KF, K_B, LimitingDiode, Q, ShapeParts};
-use crate::mixed::Comparator;
+use crate::mixed_design::Comparator;
 
 const SQRT_2: f64 = std::f64::consts::SQRT_2;
 

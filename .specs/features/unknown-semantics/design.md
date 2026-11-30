@@ -18,7 +18,7 @@ a few methods and nothing else.
 | ---- | ----- | ----- |
 | Unknown `if` | `c.decide("<origin>")?`: a `Fault` (code 3) naming the `if`; a function holding one returns `Result<T, Fault>` and its calls end in `?` | `crates/piperine-transpile/src/rt/flag.rs` (`Flagged::decide`), `print/value.rs` (`if_else`, `condition`, `faults`), `print/reaction.rs` |
 | Unknown guard | the event function decides the guard with `decide`: a fault when the source fired | `print/digital.rs` (`guard`) |
-| `&&`, `||` over a value that may be unknown | lowered to `&`/`|` (§3.3.12 gives the same table); a right operand that can panic or emit is `P0001` | `crates/piperine-lang/src/elab/lower.rs:213`, `elab/known.rs` (`partial`) |
+| `&&`, `||` over a value that may be unknown | lowered to `&`/`|` (§3.3.12 gives the same table); a right operand that can panic or emit is `P0001` | `crates/piperine-language/src/elab/lower.rs:213`, `elab/known.rs` (`partial`) |
 | Math function of a value that may be unknown | `P0001` | `elab/lower.rs:304` |
 | `known_or(d)` with `d` that may be unknown | `P0001` | `elab/known.rs` (`lower_flag_read`) |
 | Contribution of a value that may be unknown | `P0001` (a backstop; the checker's `E0150` catches bare carrier reads first) | `elab/contribute.rs` (`known_addend`), `types/result.rs` (`analog_reads`) |
@@ -188,7 +188,7 @@ outside those two modules knows they are special.
 
 | Component | Location | How to Use |
 | --------- | -------- | ---------- |
-| `Known` analysis (`Flag`, `flags`, `wrap`) | `crates/piperine-lang/src/elab/known.rs` | unchanged rule; new nodes follow it |
+| `Known` analysis (`Flag`, `flags`, `wrap`) | `crates/piperine-language/src/elab/known.rs` | unchanged rule; new nodes follow it |
 | `Elaboration::partial` | `elab/known.rs` | becomes the selector between `&`/`|` and the `If` merge |
 | Function variants per flag pattern | `elab/functions.rs` (`request`) | a flag-total function's flagged variant has a plain result |
 | `arms_chain`, `lower_option`, `Pair` | `elab/compound.rs` | `level` lowers to a `Pair`; `Option` consts read inline |
@@ -205,7 +205,7 @@ outside those two modules knows they are special.
 | `layout_eq`, `is_canonical`, `field_flag::HAS_KNOWN` | `crates/piperine-abi/src/layout.rs`, `raw.rs` | `layout::Merge` reads fields the same way |
 | `Record`, `Streams::decode`, `Verdict` | `crates/piperine-api/src/record.rs`, `verdict.rs` | `Record::maybe` |
 | Source-level run harness | `crates/piperine-parity/tests/source_fixes.rs`, `tests/buck/support.rs`, `piperine-transpile/tests/support/mixed.rs` | the new `source_unknowns.rs` target, fixtures in `tests/unknowns/` |
-| `spec_text.rs` | `crates/piperine-lang/tests/spec_text.rs` | appended functions (MD-57) |
+| `spec_text.rs` | `crates/piperine-language/tests/spec_text.rs` | appended functions (MD-57) |
 
 ### Integration Points
 
@@ -274,7 +274,7 @@ outside those two modules knows they are special.
 
 ### C9. IR nodes (appended last, msl-digital convention)
 
-- **Location**: `crates/piperine-ir/src/model.rs` and the exhaustive matches it forces (`typing.rs`, `check.rs`, `deps.rs`, `print.rs`, `statements.rs`, `piperine-interp/src/walk.rs`)
+- **Location**: `crates/piperine-ir/src/model.rs` and the exhaustive matches it forces (`typing.rs`, `check.rs`, `deps.rs`, `print.rs`, `statements.rs`, `piperine-interpreter/src/walk.rs`)
 - `Expr::Level { value, index, part: LevelPart }`, `Expr::Merge { a, b }`, `Expr::Same { a, b }`, `Expr::LevelCast { expr, to, tags: Option<Vec<i128>> }`; `LevelPart::{Is, Value}`. Typing: `Math` and `KnownOr` accept a flagged operand and are flagged when it is. The doc of `Expr::If` states the merge.
 
 ### C10. Printer
@@ -283,11 +283,11 @@ outside those two modules knows they are special.
 
 ### C11. Checker
 
-- **Location**: `crates/piperine-lang/src/types/` — `call.rs`/`table.rs` (`Builtin::Level`), the `Repr::WIDTH` member (`expr.rs`), `intrinsic.rs` (new: `Intrinsic`, typing, `E0701`, `E0702`), `flag_total.rs` (new: `FlagTotal`), `result.rs` (the exception)
+- **Location**: `crates/piperine-language/src/types/` — `call.rs`/`table.rs` (`Builtin::Level`), the `Repr::WIDTH` member (`expr.rs`), `intrinsic.rs` (new: `Intrinsic`, typing, `E0701`, `E0702`), `flag_total.rs` (new: `FlagTotal`), `result.rs` (the exception)
 
 ### C12. Elaborator
 
-- **Location**: `crates/piperine-lang/src/elab/` — `consts.rs` (`Folded`, `ConstFault::Unknown`, `T::WIDTH`, `logic`), `body.rs` (`E0151`), `carriers.rs` and `lower.rs`/`compound.rs` (const reads), `intrinsics.rs` (new), `lower.rs` (`level`, `&&`/`||`, math), `known.rs` (`known_or`), `contribute.rs`/`analog.rs` (`E0150` backstops)
+- **Location**: `crates/piperine-language/src/elab/` — `consts.rs` (`Folded`, `ConstFault::Unknown`, `T::WIDTH`, `logic`), `body.rs` (`E0151`), `carriers.rs` and `lower.rs`/`compound.rs` (const reads), `intrinsics.rs` (new), `lower.rs` (`level`, `&&`/`||`, math), `known.rs` (`known_or`), `contribute.rs`/`analog.rs` (`E0150` backstops)
 
 ---
 
@@ -301,7 +301,7 @@ pub struct Host { pub size: u32, pub commit: CommitFn, pub commit_with: CommitWi
 // piperine-digital-solver queue.rs
 pub struct Pending { /* … */ pub flags: u32 }   // commit_flag bits; 0 for every commit made today
 
-// piperine-lang elab/consts.rs (internal)
+// piperine-language elab/consts.rs (internal)
 enum Folded { Known(Constant), Unknown }          // per-level adds a partial form
 
 // piperine-api record.rs
@@ -359,10 +359,10 @@ goldens of `tests/golden/` (analog, no flag), every parity target, every buck ta
 | `crates/piperine-plan/src/digital.rs`, `plan.rs` | `host-ii` (plan derive functions) | `RecordLayout` `maybe`; reaction reads; `Source::Resolution` appended last. T1 re-reads both after the rebase |
 | `crates/piperine-api/src/record.rs`, `verdict.rs` | `host-ii` | `Record::maybe`, `Verdict` rules |
 | `crates/piperine-cli/src/render.rs` (or the module that lays out a record line) | `host-ii` | `maybe = true` printed when true |
-| `crates/piperine-lang/src/elab/contribute.rs`, `elab/analog.rs`, `types/result.rs` | `analog-structure` (contributions under `if`, `match`) | only the backstop codes (`P0001` → `E0150`) and the flag-total exception; if `analog-structure` has merged, T1 maps the backstops onto its structure |
-| `crates/piperine-lang/src/elab/known.rs`, `lower.rs` | `analog-structure`, `root-e2e` | the refusals this feature removes; nothing else |
+| `crates/piperine-language/src/elab/contribute.rs`, `elab/analog.rs`, `types/result.rs` | `analog-structure` (contributions under `if`, `match`) | only the backstop codes (`P0001` → `E0150`) and the flag-total exception; if `analog-structure` has merged, T1 maps the backstops onto its structure |
+| `crates/piperine-language/src/elab/known.rs`, `lower.rs` | `analog-structure`, `root-e2e` | the refusals this feature removes; nothing else |
 | `docs/book/content.html`, `crates/piperine-cli/tests/book.rs` | `root-e2e` | the unknown-values chapter and the debounce listing only |
-| `crates/piperine-lang/tests/spec_text.rs` | shared | appended functions, none edited |
+| `crates/piperine-language/tests/spec_text.rs` | shared | appended functions, none edited |
 | `GAPS.md`, `.specs/STATE.md`, `.specs/features/device-abi/abi.md` | shared | L18/L19 removed, L5/L3/L24 rows annotated (section numbering kept, `docs.rs` reads it); the next free MD number; abi.md §3 `Host`, constants table, §6 C7 |
 | `crates/piperine-abi`, `crates/piperine-digital-solver` | solver lane (merged) | additive only |
 

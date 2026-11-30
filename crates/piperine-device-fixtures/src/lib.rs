@@ -4,7 +4,7 @@
 //!
 //! - `circuit`: the analog device library of the solver's ABI tests (resistor, capacitor, diode, sources,
 //!   inductor, noisy resistor), the same equations as the Verilog-A models.
-//! - `digital`: the digital engine's devices, with their per-thread call counters; `mixed`: the mixed-signal
+//! - `digital`: the digital engine's devices, with their per-thread call counters; `mixed_design`: the mixed-signal
 //!   devices of the protocol tests (comparator, converters, clock, tracers).
 //! - `analog`: the analog assembly's own devices, built for one rule each, and `assembly`: the netlists and
 //!   solves it tests with; `analyses`: the doubles of the small-signal unit tests.
@@ -27,7 +27,7 @@ pub mod circuit;
 pub mod circuits;
 pub mod digital;
 pub mod examples;
-pub mod mixed;
+pub mod mixed_design;
 pub mod partials;
 pub mod scripted;
 pub mod shapes;

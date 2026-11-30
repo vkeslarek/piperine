@@ -6,7 +6,7 @@
 
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::solver_devices::environment::{EnvironmentProbeDevice, FLAGS, FlagProbe, GminLoad, READ};
-use piperine_device_fixtures::mixed;
+use piperine_device_fixtures::mixed_design;
 
 use piperine_abi::raw::CallModule;
 use piperine_solver::abi::{ParamValue, BindPort};
@@ -54,7 +54,7 @@ fn analog_and_reactions_read_one_gmin_at_the_transient_start() {
     let out = b.node("out");
     CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &out, &gnd);
     b.device(EnvironmentProbe::gmin_load(), "g", &[], &[BindPort::Node(out.clone())]);
-    b.device(mixed::Delay::module(), "kick", &[("at", ParamValue::Real(1.0e-7))], &[BindPort::Net("go".into())]);
+    b.device(mixed_design::Delay::module(), "kick", &[("at", ParamValue::Real(1.0e-7))], &[BindPort::Net("go".into())]);
     let ports: Vec<BindPort> = ["fg", "fs", "rt", "rg", "rs", "go"].map(|n| BindPort::Net(n.into())).into();
     b.device(EnvironmentProbe::probe(), "env", &[], &ports);
     let mut context = AnalysisContext::default();
@@ -133,7 +133,7 @@ impl EnvironmentProbe {
         CircuitBuilding::add_voltage_source(&mut b, "v1", 1.0, &top, &gnd);
         CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &top, &mid);
         CircuitBuilding::add_resistor(&mut b, "r2", 1.0e3, &mid, &gnd);
-        b.device(mixed::Delay::module(), "kick", &[("at", ParamValue::Real(1.0e-7))], &[BindPort::Net("go".into())]);
+        b.device(mixed_design::Delay::module(), "kick", &[("at", ParamValue::Real(1.0e-7))], &[BindPort::Net("go".into())]);
         let ports: Vec<BindPort> = ["fg", "fs", "rt", "rg", "rs", "go"].map(|n| BindPort::Net(n.into())).into();
         b.device(EnvironmentProbe::probe(), "env", &[], &ports);
         let mut context = AnalysisContext::default();

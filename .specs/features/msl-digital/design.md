@@ -20,7 +20,7 @@ flowchart TD
     TR --> SO[solver, through piperine_abi_1]
     PJ[piperine-parity Project: crate graph → circuit] --> SRC
     PJ --> SO
-    INT[piperine-interp, frozen] -. refuses every new form .- IR
+    INT[piperine-interpreter, frozen] -. refuses every new form .- IR
 ```
 
 Three ideas carry the design.
@@ -47,7 +47,7 @@ Three ideas carry the design.
 | `Child(...) { r: r_top }` | `Child::params: Vec<(u32, ChildValue)>`, `ChildValue::{Const(Constant), Expr(ExprId)}` | **new A6** |
 | `c.prev()`, and inside `rise()` and `fall()` | `Expr::Previous(u32)`: the carrier's value before its most recent change, of type `Flagged` | **new A7** |
 
-Each amendment follows the rule of `ir-rust` T24 to T27: model, builder method, `check()` rule, printer form written only when present, dependency set, and a refusal arm in `piperine-interp` and, until its own task lands, in `piperine-transpile`. Every earlier golden print stays byte-identical.
+Each amendment follows the rule of `ir-rust` T24 to T27: model, builder method, `check()` rule, printer form written only when present, dependency set, and a refusal arm in `piperine-interpreter` and, until its own task lands, in `piperine-transpile`. Every earlier golden print stays byte-identical.
 
 ### From a source form to IR nodes the contract already has
 
@@ -143,30 +143,30 @@ Literal typing is bidirectional and local, in the order the spec lists: an expec
 
 | Component | Location | How to Use |
 | --------- | -------- | ---------- |
-| The checker's worklist, contexts and reporting | `crates/piperine-lang/src/types/check.rs` (`Checker`, `Context`, `report`) | extended: `Context` gains `Definition`, `Guard`, `Reaction`, `EventHead` |
-| The exhaustive subset table | `crates/piperine-lang/src/types/unsupported.rs`, `src/elab/unlowered.rs` | rows leave it as forms become legal; no wildcard arm is added |
-| The method catalogue | `crates/piperine-lang/src/types/catalogue.rs` | rows added per receiver type; core rows for `cross`, `at`, `now`, `analysis` |
-| Placement checking of nodes and params | `crates/piperine-lang/src/types/module.rs` | extended with carrier ports and value inputs |
-| `ConstEval` and `Bindings` | `crates/piperine-lang/src/elab/consts.rs` | gains integer, enum and `Option` constants; evaluates a child's param over the parent's bound values |
-| Value lowering and `Scope` | `crates/piperine-lang/src/elab/lower.rs` | gains a frame chain; integer, cast and method arms |
-| The placement walk and the node table | `crates/piperine-lang/src/elab/place.rs` | gains the net table and carrier bindings, the same shape as nodes |
-| The contribution split | `crates/piperine-lang/src/elab/contribute.rs` | `DdtOffTop` is relaxed for potential contributions only |
-| The front-end resolution of members | `crates/piperine-lang/src/pom/resolve/members.rs` | read, not edited: a `Deferred` or `Unresolved` method call is typed by the checker's catalogue or reported (G3) |
+| The checker's worklist, contexts and reporting | `crates/piperine-language/src/types/check.rs` (`Checker`, `Context`, `report`) | extended: `Context` gains `Definition`, `Guard`, `Reaction`, `EventHead` |
+| The exhaustive subset table | `crates/piperine-language/src/types/unsupported.rs`, `src/elab/unlowered.rs` | rows leave it as forms become legal; no wildcard arm is added |
+| The method catalogue | `crates/piperine-language/src/types/catalogue.rs` | rows added per receiver type; core rows for `cross`, `at`, `now`, `analysis` |
+| Placement checking of nodes and params | `crates/piperine-language/src/types/module.rs` | extended with carrier ports and value inputs |
+| `ConstEval` and `Bindings` | `crates/piperine-language/src/elab/consts.rs` | gains integer, enum and `Option` constants; evaluates a child's param over the parent's bound values |
+| Value lowering and `Scope` | `crates/piperine-language/src/elab/lower.rs` | gains a frame chain; integer, cast and method arms |
+| The placement walk and the node table | `crates/piperine-language/src/elab/place.rs` | gains the net table and carrier bindings, the same shape as nodes |
+| The contribution split | `crates/piperine-language/src/elab/contribute.rs` | `DdtOffTop` is relaxed for potential contributions only |
+| The front-end resolution of members | `crates/piperine-language/src/pom/resolve/members.rs` | read, not edited: a `Deferred` or `Unresolved` method call is typed by the checker's catalogue or reported (G3) |
 | The digital node set, its builder, `check()`, printer | `crates/piperine-ir` after `ir-rust` T24 to T28 | the target of every lowering |
 | The buck-slice fixtures and their golden prints | `crates/piperine-ir/tests/support/digital.rs`, `tests/golden/` after `ir-rust` T29 | the oracle of DIG-14 AC 1 and 2 |
 | The digital plan, `rt::{UInt, Int, Flagged, Commits}`, the digital printers, discrete nets | `piperine-plan`, `piperine-transpile` after `ir-rust` T31 to T41 | extended by the amendments only |
 | The phase 8 tests | `crates/piperine-transpile/tests/{commits,dpwm,pid}.rs`, `crates/piperine-parity/tests/boundary.rs` after `ir-rust` T42 to T46 | how a net's changes are collected and a circuit run; the assertions are restated on IR from source |
 | The twin loader and the tolerance contract | `crates/piperine-parity/src/{bench,contract}.rs` | `Project` sits beside `Bench`; `contract.rs` is not edited |
-| The crate graph | `piperine_lang::pom::CrateGraph`, `Design::load_crates` | the bench crate depends on the buck package |
+| The crate graph | `piperine_language::pom::CrateGraph`, `Design::load_crates` | the bench crate depends on the buck package |
 | The solver's record sink | `piperine_solver::protocol::Sink` | tests install one and decode with `Body::record_site` |
 
 ### Integration Points
 
 | System | Integration Method |
 | ------ | ------------------ |
-| `piperine-lang` | new modules under `types/` and `elab/`; the two public entry points keep their signatures |
+| `piperine-language` | new modules under `types/` and `elab/`; the two public entry points keep their signatures |
 | `piperine-ir`, `piperine-plan`, `piperine-transpile` | additive: new variants, new plan entries, new printer arms |
-| `piperine-interp` | one refusal arm per new variant and one test; nothing else (R1) |
+| `piperine-interpreter` | one refusal arm per new variant and one test; nothing else (R1) |
 | `piperine-parity` | `Project`, eight test targets, MSL bench sources under `tests/buck/` |
 | `piperine-abi`, the three solver crates | unchanged |
 | `examples/buck` | sources unchanged; `README.md` and `GAPS.md` updated at the end |
@@ -179,51 +179,51 @@ Literal typing is bidirectional and local, in the order the spec lists: an expec
 ### Value types of the checker
 
 - **Purpose**: the types this feature adds, as data.
-- **Location**: `crates/piperine-lang/src/types/ty.rs`
+- **Location**: `crates/piperine-language/src/types/ty.rs`
 - **Interfaces**: `Ty::{UInt(u8), Int(u8), Enum(DeclId), Option(Box<Ty>), Tuple(Vec<Ty>), Carrier { nature: DeclId, value: Box<Ty> }, Event, Str}` beside the M1 variants; `Ty::is_integer()`, `Ty::has_repr(&Design)`.
 - **Reuses**: `Ty::name` for messages.
 
 ### Checker modules
 
 - **Purpose**: one file per family of rules, each an `impl Checker` block as in M1.
-- **Location**: `crates/piperine-lang/src/types/{compound,control,carrier,definition,event,reaction,record,result}.rs`
+- **Location**: `crates/piperine-language/src/types/{compound,control,carrier,definition,event,reaction,record,result}.rs`
 - **Interfaces**: none public beyond `Types`; each adds diagnostics and fills the side tables above.
 - **Dependencies**: the POM's `DeclKind::{Signal, Port, Definition, Behavior, Reaction}` and `StmtKind::{Commit, Reaction}`.
 
 ### `Known`
 
 - **Purpose**: which lowered expressions may be unknown.
-- **Location**: `crates/piperine-lang/src/elab/known.rs`
+- **Location**: `crates/piperine-language/src/elab/known.rs`
 - **Interfaces**: `Known::of(&self, expr: piperine_ir::ExprId) -> Flag`; `Flag::{Plain, Flagged}`; `Flag::wrap(ValueType) -> ValueType`.
 
 ### `Variants`
 
 - **Purpose**: one IR function per function and flag pattern.
-- **Location**: `crates/piperine-lang/src/elab/variants.rs`
+- **Location**: `crates/piperine-language/src/elab/variants.rs`
 - **Interfaces**: `Variants::request(&mut self, function: DeclId, pattern: &[Flag]) -> FunctionId`; `Variants::name(function, pattern) -> String`.
 
 ### Compound lowering
 
 - **Purpose**: enums, `match`, `Option`, tuples.
-- **Location**: `crates/piperine-lang/src/elab/compound.rs`
+- **Location**: `crates/piperine-language/src/elab/compound.rs`
 - **Interfaces**: `Lowered::{One(ExprId), Pair { is: ExprId, val: ExprId }}`: what an expression lowers to; `EnumLayout::of(decl) -> { width: u8, tag_of: variant -> u64 }`.
 
 ### Structure lowering
 
 - **Purpose**: carriers, drives, events, reactions, records.
-- **Location**: `crates/piperine-lang/src/elab/{carriers,drives,events,reactions,records}.rs`
+- **Location**: `crates/piperine-language/src/elab/{carriers,drives,events,reactions,records}.rs`
 - **Interfaces**: each an `impl Elaboration` block: `lower_carriers(scope, module)`, `lower_definition(frame, decl)`, `lower_head(frame, expr) -> Vec<Head>`, `lower_reaction(frame, decl)`, `lower_emit(frame, expr)`.
 
 ### `Hoist`
 
 - **Purpose**: frames of placed result modules.
-- **Location**: `crates/piperine-lang/src/elab/hoist.rs`
+- **Location**: `crates/piperine-language/src/elab/hoist.rs`
 - **Interfaces**: `Frame { name: String, parent: Option<FrameId>, inputs: BTreeMap<DeclId, (ExprId, FrameId)>, carriers: BTreeMap<DeclId, u32> }`; `Hoist::open(call: ExprId) -> FrameId`; `Hoist::result(frame, position) -> Lowered`.
 
 ### Nets in the placement walk
 
 - **Purpose**: the discrete twin of the node table.
-- **Location**: `crates/piperine-lang/src/elab/place.rs` (modify)
+- **Location**: `crates/piperine-language/src/elab/place.rs` (modify)
 - **Interfaces**: per instance, one `NetData` per signal carrier, `InstanceData::nets` in carrier order; the top's discrete ports are nets declared by the top instance.
 
 ### IR amendments
@@ -260,7 +260,7 @@ pub enum EmitField { Value { field: u32, value: ExprId }, Text { name: String, t
 ```
 
 ```rust
-// piperine-lang, elab
+// piperine-language, elab
 pub(super) enum Flag { Plain, Flagged }
 pub(super) enum Lowered { One(ExprId), Pair { is: ExprId, val: ExprId } }
 pub(super) struct Head { events: Vec<u32>, wrap: Option<ExprId> }        // wrap: the continuous part of the guard
@@ -290,11 +290,11 @@ pub(super) struct Head { events: Vec<u32>, wrap: Option<ExprId> }        // wrap
 | ------- | -------------------- | ------ | ---------- |
 | The `ir-rust` code is not merged; names in this design come from its design text | `feature/ir-rust`, at T4 of 46 when this was written | a builder method, a field or a fixture name differs | T1 reads the merged code and records every name in `contract.md` before any other task; a structural difference stops and reports |
 | The T29 fixtures may transcribe a module differently from what source elaboration gives | `crates/piperine-ir/tests/support/digital.rs` | DIG-14 AC 1 fails on a choice, not on a defect | the source decides: the task reports the difference and which side misreads the `.msl`; a fixture is changed only with the phase 8 tests of `ir-rust` still green |
-| M1 folds a child's params as constants and refuses a value that reads the parent | `crates/piperine-lang/src/elab/children.rs:1-3` | every hierarchy level of the buck passes params down | A6 and T32; the flat table stays constant, so no backend changes |
-| M1 refuses `ddt` outside a flow contribution | `crates/piperine-lang/src/elab/unlowered.rs:22` (`DdtOffTop`) | the inductor does not elaborate | A5; an RL response against its analytic form (DIG-13 AC 4) |
-| M1 refuses a top with a port | `crates/piperine-lang/src/elab/elaborator.rs:118` | `Buck` cannot be the top | discrete ports become nets (DIG-09 AC 5) |
-| The checker has no integer and no type variable | `crates/piperine-lang/src/types/ty.rs:5-6` | literal typing as in Rust needs inference | local bidirectional typing; what it cannot type is `P0002`, never a wrong type |
-| Negative tests of M1 assert `P0001` for forms this feature makes legal | `crates/piperine-lang/tests/{types_subset,elab_unlowered}.rs` | they would fail, or be weakened | each such row is replaced, in the task that legalizes its form, by a row of DIG-07 AC 1 that is still refused; the commit lists the rows. No assertion is loosened |
+| M1 folds a child's params as constants and refuses a value that reads the parent | `crates/piperine-language/src/elab/children.rs:1-3` | every hierarchy level of the buck passes params down | A6 and T32; the flat table stays constant, so no backend changes |
+| M1 refuses `ddt` outside a flow contribution | `crates/piperine-language/src/elab/unlowered.rs:22` (`DdtOffTop`) | the inductor does not elaborate | A5; an RL response against its analytic form (DIG-13 AC 4) |
+| M1 refuses a top with a port | `crates/piperine-language/src/elab/elaborator.rs:118` | `Buck` cannot be the top | discrete ports become nets (DIG-09 AC 5) |
+| The checker has no integer and no type variable | `crates/piperine-language/src/types/ty.rs:5-6` | literal typing as in Rust needs inference | local bidirectional typing; what it cannot type is `P0002`, never a wrong type |
+| Negative tests of M1 assert `P0001` for forms this feature makes legal | `crates/piperine-language/tests/{types_subset,elab_unlowered}.rs` | they would fail, or be weakened | each such row is replaced, in the task that legalizes its form, by a row of DIG-07 AC 1 that is still refused; the commit lists the rows. No assertion is loosened |
 | Splitting an `\|\|` head runs a body twice when two disjuncts fire together | `elab/events.rs` | a double record | refused when the body emits; commits are idempotent by §12.1.1 |
 | `rise` and `fall` are built-ins, not the stdlib bodies | `std/values.msl:25-27` | the built-in guard could drift from the stdlib text | A7 gives the guard the stdlib's own two conditions; DIG-14 AC 13 runs the five IEEE 1364 edges from source |
 | The T29 fixtures guard `rise` with `high()` alone | `crates/piperine-ir/tests/support/digital.rs` | every fixture with a `rise` differs from source in that guard | the difference is data of the slice test (DIG-14 AC 1 and 2); the fixtures are not edited |

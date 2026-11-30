@@ -5,11 +5,11 @@
 //! There is no per-analysis `TfContext`: MD-03 is superseded
 //! (p6-cleanup-architecture D2). The input source and output measurement
 //! travel on [`TransferFunctionAnalysisOptions`], and the shared
-//! [`Context`](crate::analyses::Context) carries what every analysis shares.
+//! [`AnalysisContext`](crate::analyses::AnalysisContext) carries what every analysis shares.
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, NodeIdentifier};
 use crate::analyses::AnalysisContext;
 use crate::analyses::dc::DcSolver;
-use crate::core::circuit::CircuitInstance;
+use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::math::faer::FaerSymbolicMatrix;
 use crate::prelude::DcAnalysisResult;
 use crate::prelude::{TransferFunctionAnalysisResult, TransferType};
@@ -46,8 +46,8 @@ pub struct TransferFunctionAnalysisOptions {
     ///
     /// Identifies the voltage or current source to use as input.
     /// Examples:
-    /// - `BranchIdentifier::from_component("V1")` for voltage source V1
-    /// - `BranchIdentifier::from_component("I1")` for current source I1
+    /// - `BranchIdentifier::from_component(name)` for a voltage source, `name` its netlist name (V1)
+    /// - `BranchIdentifier::from_component(name)` for a current source, `name` its netlist name (I1)
     pub input_source: BranchIdentifier,
 }
 
@@ -104,7 +104,7 @@ impl<'a> TransferFunctionSolver<'a> {
         circuit: &'a mut CircuitInstance,
         options: TransferFunctionAnalysisOptions,
         context: AnalysisContext,
-    ) -> crate::core::result::Result<Self> {
+    ) -> crate::circuit::result::Result<Self> {
         AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;
 
@@ -182,7 +182,7 @@ impl<'a> TransferFunctionSolver<'a> {
     ///
     /// # Returns
     /// Complete transfer function analysis result with gain, R_in, R_out, and transfer type
-    pub fn solve(&mut self) -> crate::core::result::Result<TransferFunctionAnalysisResult> {
+    pub fn solve(&mut self) -> crate::circuit::result::Result<TransferFunctionAnalysisResult> {
         // Determine TF type from input/output variables
         let tf_type = self.determine_tf_type();
 
@@ -211,7 +211,7 @@ impl<'a> TransferFunctionSolver<'a> {
         circuit: &mut CircuitInstance,
         dc_point: &DcAnalysisResult,
         context: &AnalysisContext,
-    ) -> crate::core::result::Result<Vec<piperine_analog_solver::math::linear::Stamp<AnalogReference, f64>>> {
+    ) -> crate::circuit::result::Result<Vec<piperine_analog_solver::math::linear::Stamp<AnalogReference, f64>>> {
         // Create state buffer with DC operating point values
         let netlist = circuit.netlist();
         let size = netlist.max_index().map(|i| i + 1).unwrap_or(0);
@@ -270,7 +270,7 @@ impl<'a> TransferFunctionSolver<'a> {
     /// 2. Apply ONLY unit excitation at input (all other RHS = 0)
     /// 3. Solve linearized system
     /// 4. Read output response
-    fn calculate_gain(&mut self) -> crate::core::result::Result<(f64, Array1<f64>)> {
+    fn calculate_gain(&mut self) -> crate::circuit::result::Result<(f64, Array1<f64>)> {
         use piperine_analog_solver::math::faer::FaerSparseLinearSystem;
         use piperine_analog_solver::math::linear::Stamp;
 
@@ -350,7 +350,7 @@ impl<'a> TransferFunctionSolver<'a> {
     /// invariant asserted so a future refactor that reintroduces a
     /// current-source path here fails loud instead of silently resurrecting
     /// the dead branch's wrong `1e20`.
-    fn calculate_input_resistance(&self, solution: &Array1<f64>) -> crate::core::result::Result<f64> {
+    fn calculate_input_resistance(&self, solution: &Array1<f64>) -> crate::circuit::result::Result<f64> {
         debug_assert_eq!(
             self.input_is_voltage_source(),
             true,
@@ -375,7 +375,7 @@ impl<'a> TransferFunctionSolver<'a> {
     /// Applies unit perturbation at output and measures response.
     /// For voltage output: Apply 1A test current, measure voltage change
     /// For current output: Apply 1V test voltage, measure current change
-    fn calculate_output_resistance(&mut self) -> crate::core::result::Result<f64> {
+    fn calculate_output_resistance(&mut self) -> crate::circuit::result::Result<f64> {
         use piperine_analog_solver::math::faer::FaerSparseLinearSystem;
         use piperine_analog_solver::math::linear::Stamp;
 

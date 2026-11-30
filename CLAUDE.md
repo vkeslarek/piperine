@@ -8,14 +8,14 @@ workspace, edition 2024. `docs/spec/` is the only grammar and semantics source.
 ## Pipeline
 
 ```
-MSL source (.msl) + embedded std (crates/piperine-lang/std/*.msl)
-  │ piperine-lang   msl/ parse ─► pom/ Design (the source, resolved) ─► types/ check ─► elab/ elaborate
+MSL source (.msl) + embedded std (crates/piperine-language/std/*.msl)
+  │ piperine-language   msl/ parse ─► pom/ Design (the source, resolved) ─► types/ check ─► elaboration/ elaborate
   ▼
 Ir                  piperine-ir     arenas + typed ids, check, printer/parser
   │                 piperine-plan   BodyPlan (ABI shape + function table), Netlist::circuit
   ▼
 device library      piperine-transpile  IR ─► Rust ─► rustc ─► cdylib exporting piperine_abi_1 (cached)
-                    piperine-interp     reference interpreter over the same plan (differential oracle)
+                    piperine-interpreter     reference interpreter over the same plan (differential oracle)
   ▼
 piperine-abi        the device ABI (#[repr(C)] contract, Device trait) — the only device contract
   ▼
@@ -29,12 +29,12 @@ Dependency arrows are part of the design — breaking one is a regression:
 - `piperine-abi`, `piperine-ir` and `piperine-numbers` are leaf crates (no in-tree dependency).
 - The sub-solvers depend only on `piperine-abi` and never on each other or on the owner; analog
   and digital meet only through events at an instant, run by the owner protocol.
-- Generated device code links only `piperine-abi` and the embedded runtime (`rt/`, which embeds
+- Generated device code links only `piperine-abi` and the embedded runtime (`runtime/`, which embeds
   `piperine-numbers` as source).
 
 ## UNBREAKABLE RULE — the POM mirrors the source
 
-The POM (`piperine-lang/src/pom/`) is what the author wrote, every name resolved. Resolution and
+The POM (`piperine-language/src/pom/`) is what the author wrote, every name resolved. Resolution and
 elaboration only *add* links or *validate*; they never rewrite authored structure. The elaborator
 reads the POM and never writes it. Anything collapsed, flattened, hoisted or monomorphized lives
 in the IR or in a separate side table, never in the authored module/instance tree.
@@ -43,14 +43,14 @@ in the IR or in a separate side table, never in the authored module/instance tre
 
 | Crate | Role |
 |---|---|
-| `piperine-lang` | Front end: `msl/` (lexer, parser, printer, formatter), `pom/` (the object model + reflection), `types/` (checker), `elab/` (POM → `Ir`), `std/` (the standard library, in MSL). |
+| `piperine-language` | Front end: `msl/` (lexer, parser, printer, formatter), `pom/` (the object model + reflection), `types/` (checker), `elaboration/` (POM → `Ir`), `std/` (the standard library, in MSL). |
 | `piperine-ir` | The IR object model, builder, `Ir::check`, printer and parser. |
 | `piperine-plan` | What both backends share: a body's ABI shape and function table; the design's circuit. |
 | `piperine-transpile` | Compiled backend: IR printed as Rust, built by `rustc`, cached by hash, loaded. |
-| `piperine-interp` | Reference interpreter over the same plan; a differential oracle for the transpiler. |
+| `piperine-interpreter` | Reference interpreter over the same plan; a differential oracle for the transpiler. |
 | `piperine-abi` | Device ABI: raw layout, shapes, `Device` trait, thunks, `caller::Handle`, partials verification. `unsafe` only in `raw.rs`, `thunk.rs`, `caller.rs`. |
 | `piperine-numbers` | Integers of any width, exact `f16`, correctly rounded `f128`; also embedded as runtime source. |
-| `piperine-solver` | Owner: analyses (op/dc/ac/tran/noise/…), owner protocol, device binding, `CoreNet` naming. |
+| `piperine-solver` | Owner: analyses (op/dc/ac/tran/noise/…), owner protocol, device binding, `CircuitNet` naming. |
 | `piperine-analog-solver` | MNA + linear algebra, `ConvergencePlan` (gmin/source stepping, Newton), `TrBdf2` + LTE, device assembly. |
 | `piperine-digital-solver` | Byte-net event engine: commit queue, levelized order, instants, time advance. |
 | `piperine-api` | The host library: `ApiProject`, `Session`, `Params`, `Probe`, `Record`, `ApiVerdict`, `Failure`. Every rule of what a run prints or judges lives here. Root package `piperine` re-exports it. |
@@ -61,7 +61,7 @@ in the IR or in a separate side table, never in the authored module/instance tre
 | `piperine-numbers-fixtures` | Test-only: `ExactRational`/`ExactOracle` (the exact oracle) and `ShiftGenerator` (the deterministic operand generator) the number tests of `piperine-numbers` and `piperine-parity` share. Depends on `piperine-numbers` alone. |
 | `piperine-heap-fixtures` | Test-only: `HeapCounter`, the counting allocator the two memory-bound `piperine-api` targets share. No in-tree dependency. |
 | `piperine-ir-fixtures` | Test-only: the hand-built IR bodies the tests of ir, plan, interp, transpile and parity share (`Buck`, `Devices`, the expression builders, `TopDesign`). Depends on `piperine-ir` alone. |
-| `piperine-lang-fixtures` | Test-only: the source texts, designs and readers the tests of `piperine-lang` share (`PomSource`, `CheckedSource`, `LoweringCodes`, `SourceElaboration`, `ElaborationForms`, `IrReading`, `BuckSource`, `GenericSources`, `SpecCorpus`, `SpecTables`). Depends on `piperine-lang` and `piperine-ir`. |
+| `piperine-language-fixtures` | Test-only: the source texts, designs and readers the tests of `piperine-language` share (`PomSource`, `CheckedSource`, `LoweringCodes`, `SourceElaboration`, `ElaborationForms`, `IrReading`, `BuckSource`, `GenericSources`, `SpecCorpus`, `SpecTables`). Depends on `piperine-language` and `piperine-ir`. |
 | `piperine-repository-guards` | Test-only: the guards over the repository itself (workspace boundaries, suite hygiene, the proof ledger) and the source scan they share. |
 
 ## Build and test

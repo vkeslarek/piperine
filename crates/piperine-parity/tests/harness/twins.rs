@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 /// One fixture of the corpus: its name, the top module of its twin, the node names the `.cir` uses
 /// and the length and FNV-1a 64-bit hash of the `.cir` as recorded.

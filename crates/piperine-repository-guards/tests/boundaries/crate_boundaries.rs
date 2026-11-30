@@ -70,16 +70,16 @@ const ABI: &str = "piperine-abi";
 const ANALOG_MODULES: &[&str] = &[
     "error.rs",
     "math.rs",
-    "math/num.rs",
+    "math/number.rs",
     "math/linear.rs",
     "math/circular_array.rs",
-    "math/iv.rs",
+    "math/initial_value.rs",
     "math/faer.rs",
     "math/newton_raphson.rs",
     "math/integration.rs",
     "netlist.rs",
     "tolerances.rs",
-    "config.rs",
+    "configuration.rs",
     "convergence.rs",
     "stamp_validation.rs",
     "crossing.rs",
@@ -176,8 +176,8 @@ fn each_sub_solver_holds_its_modules() {
 
 #[test]
 fn the_manifest_scan_reads_table_form_dependencies() {
-    let planted = "[package]\nname = \"x\"\n\n[dependencies.piperine-lang]\npath = \"../piperine-lang\"\n\n[dev-dependencies.piperine-ir]\nworkspace = true\n";
-    assert_eq!(SolverCrates::workspace_dependencies(planted), vec!["piperine-lang", "piperine-ir"]);
+    let planted = "[package]\nname = \"x\"\n\n[dependencies.piperine-language]\npath = \"../piperine-language\"\n\n[dev-dependencies.piperine-ir]\nworkspace = true\n";
+    assert_eq!(SolverCrates::workspace_dependencies(planted), vec!["piperine-language", "piperine-ir"]);
     assert_eq!(SolverCrates::workspace_dependencies("[dependencies]\npiperine-a = { path = \"a\" }\n"), vec!["piperine-a"]);
     assert!(SolverCrates::workspace_dependencies("[dependencies]\nfaer = \"1\"\n").is_empty());
 }

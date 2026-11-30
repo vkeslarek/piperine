@@ -8,11 +8,11 @@ use piperine_abi::layout::{HIGH, LOW};
 use piperine_ir::{BinaryOp, BodyId, Carrier, CarrierRole, CommitTarget, TypeConstant, Event, EventSource, Expression, IrBuilder, Statement, ValueType};
 
 use piperine_ir_fixtures::digital;
-use piperine_parity::mixed;
+use piperine_parity::mixed_design;
 
 use digital::{Buck, DigitalExpressionBuilder, ValueAliases};
-use mixed::BuiltDesign;
-use piperine_ir_fixtures::mixed::TopDesign;
+use mixed_design::BuiltDesign;
+use piperine_ir_fixtures::mixed_design::TopDesign;
 
 const F: &str = "ram.msl";
 /// One nanosecond in ticks.

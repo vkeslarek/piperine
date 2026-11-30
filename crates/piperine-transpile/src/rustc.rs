@@ -20,7 +20,8 @@ pub struct CompilerSearch {
 }
 
 impl CompilerSearch {
-    /// Configures `rustc` on `PATH`, the pinned host toolchain and the environment's mirror.
+    /// The search this process uses: `rustc` on `PATH`, the toolchain pinned for this host and the
+    /// mirror `PIPERINE_TOOLCHAIN_MIRROR` names.
     pub fn from_environment() -> CompilerSearch {
         CompilerSearch { on_path: PathBuf::from("rustc"), toolchain: Toolchain::host(), mirror: Mirror::from_environment() }
     }

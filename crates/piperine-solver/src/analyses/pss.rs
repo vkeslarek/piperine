@@ -14,10 +14,10 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::analyses::transient::{TransientAnalysisOptions, TransientSolver};
-use crate::core::circuit::CircuitInstance;
+use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
-use crate::core::result::TransientAnalysisResult;
-use crate::core::result::TransientStep;
+use crate::circuit::result::TransientAnalysisResult;
+use crate::circuit::result::TransientStep;
 use piperine_analog_solver::tolerances::Policy;
 use crate::AnalysisContext;
 use piperine_analog_solver::netlist::AnalogVariable;
@@ -184,7 +184,7 @@ impl<'a> PssSolver<'a> {
         circuit: &'a mut CircuitInstance,
         options: PssAnalysisOptions,
         context: AnalysisContext,
-    ) -> crate::core::result::Result<Self> {
+    ) -> crate::circuit::result::Result<Self> {
         if options.period <= 0.0 {
             return Err(AnalogError::simple(
                 SolverDomain::Pss,
@@ -243,7 +243,7 @@ impl<'a> PssSolver<'a> {
         state: &TransientStep,
         t0: f64,
         span: f64,
-    ) -> crate::core::result::Result<crate::core::result::TransientAnalysisResult> {
+    ) -> crate::circuit::result::Result<crate::circuit::result::TransientAnalysisResult> {
         let dt = self.options.time_step.unwrap_or(self.options.period / 100.0);
         let opts = self.options.transient(t0, t0 + span, dt);
         let mut solver = TransientSolver::new(self.circuit, opts, self.context.clone())?;
@@ -252,7 +252,7 @@ impl<'a> PssSolver<'a> {
         solver.solve()
     }
 
-    pub fn solve(mut self) -> crate::core::result::Result<PssResult> {
+    pub fn solve(mut self) -> crate::circuit::result::Result<PssResult> {
         let period = self.options.period;
         let t0 = self.options.tstab;
         let vars = self.variables();
@@ -317,7 +317,7 @@ impl<'a> PssSolver<'a> {
         x_t: &[f64],
         vars: &[(usize, Arc<AnalogVariable>)],
         jacobian: Option<&Vec<Vec<f64>>>,
-    ) -> crate::core::result::Result<(crate::core::result::TransientAnalysisResult, Option<f64>)> {
+    ) -> crate::circuit::result::Result<(crate::circuit::result::TransientAnalysisResult, Option<f64>)> {
         let (period, t0) = (self.options.period, self.options.tstab);
         self.check_orbit_repeats(arrival_step, x_t, vars)?;
         self.verify_digital_periodicity(x0_step, arrival_step, t0, period)?;
@@ -330,7 +330,7 @@ impl<'a> PssSolver<'a> {
     }
 
     /// Solves `J·dx = −g` (dense Gaussian elimination, partial pivot); a singular Jacobian is the solver's error.
-    fn solve_update(j: &[Vec<f64>], g: &[f64], iter: usize, residual: f64) -> crate::core::result::Result<Vec<f64>> {
+    fn solve_update(j: &[Vec<f64>], g: &[f64], iter: usize, residual: f64) -> crate::circuit::result::Result<Vec<f64>> {
         Self::solve_dense(j, &g.iter().map(|v| -v).collect::<Vec<_>>()).ok_or_else(|| {
             AnalogError::simple(
                 SolverDomain::Pss,
@@ -354,7 +354,7 @@ impl<'a> PssSolver<'a> {
     }
 
     /// The state the shooting starts from: the DC operating point, rolled to `tstab` when that is positive.
-    fn starting_step(&mut self) -> crate::core::result::Result<TransientStep> {
+    fn starting_step(&mut self) -> crate::circuit::result::Result<TransientStep> {
         let period = self.options.period;
         let t0 = self.options.tstab;
         let dt = self.options.time_step.unwrap_or(period / 100.0);
@@ -389,7 +389,7 @@ impl<'a> PssSolver<'a> {
         arrival_step: &TransientStep,
         x_t: &[f64],
         vars: &[(usize, Arc<AnalogVariable>)],
-    ) -> crate::core::result::Result<()> {
+    ) -> crate::circuit::result::Result<()> {
         let (period, t0) = (self.options.period, self.options.tstab);
         let second = self.shoot(arrival_step, t0 + period, period)?;
         let x_2t = Self::step_to_vector(second.final_step()?, vars);
@@ -420,7 +420,7 @@ impl<'a> PssSolver<'a> {
         x_t: &[f64],
         x0_step: &TransientStep,
         vars: &[(usize, Arc<AnalogVariable>)],
-    ) -> crate::core::result::Result<Vec<Vec<f64>>> {
+    ) -> crate::circuit::result::Result<Vec<Vec<f64>>> {
         let (period, t0, n) = (self.options.period, self.options.tstab, vars.len());
         let mut m = vec![vec![0.0_f64; n]; n];
         for col in 0..n {
@@ -469,7 +469,7 @@ impl<'a> PssSolver<'a> {
         arrival: &TransientStep,
         t0: f64,
         period: f64,
-    ) -> crate::core::result::Result<()> {
+    ) -> crate::circuit::result::Result<()> {
         let matches = |a: &TransientStep, b: &TransientStep| -> bool {
             // Every discrete net holds the same bytes.
             match (a.reentry(), b.reentry()) {

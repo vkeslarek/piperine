@@ -1350,7 +1350,7 @@ dependencies = [
  "piperine-api",
  "piperine-cli",
  "piperine-ir",
- "piperine-lang",
+ "piperine-language",
  "piperine-parity",
  "piperine-plan",
  "piperine-solver",
@@ -1389,9 +1389,9 @@ dependencies = [
  "piperine-abi",
  "piperine-digital-solver",
  "piperine-heap-fixtures",
- "piperine-interp",
+ "piperine-interpreter",
  "piperine-ir",
- "piperine-lang",
+ "piperine-language",
  "piperine-numbers",
  "piperine-parity",
  "piperine-plan",
@@ -1409,7 +1409,7 @@ version = "0.4.0"
 dependencies = [
  "clap",
  "piperine-api",
- "piperine-lang",
+ "piperine-language",
  "piperine-parity",
  "piperine-transpile",
  "tempfile",
@@ -1440,7 +1440,7 @@ name = "piperine-heap-fixtures"
 version = "0.4.0"
 
 [[package]]
-name = "piperine-interp"
+name = "piperine-interpreter"
 version = "0.4.0"
 dependencies = [
  "piperine-abi",
@@ -1468,14 +1468,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "piperine-lang"
+name = "piperine-language"
 version = "0.4.0"
 dependencies = [
  "chumsky",
  "logos",
  "miette",
  "piperine-ir",
- "piperine-lang-fixtures",
+ "piperine-language-fixtures",
  "piperine-numbers",
  "piperine-repository-guards",
  "piperine-transpile",
@@ -1488,11 +1488,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "piperine-lang-fixtures"
+name = "piperine-language-fixtures"
 version = "0.4.0"
 dependencies = [
  "piperine-ir",
- "piperine-lang",
+ "piperine-language",
 ]
 
 [[package]]
@@ -1518,10 +1518,10 @@ dependencies = [
  "num-bigint",
  "piperine-abi",
  "piperine-api",
- "piperine-interp",
+ "piperine-interpreter",
  "piperine-ir",
  "piperine-ir-fixtures",
- "piperine-lang",
+ "piperine-language",
  "piperine-numbers",
  "piperine-numbers-fixtures",
  "piperine-plan",
@@ -1537,7 +1537,7 @@ dependencies = [
  "piperine-abi",
  "piperine-device-fixtures",
  "piperine-digital-solver",
- "piperine-interp",
+ "piperine-interpreter",
  "piperine-ir",
  "piperine-ir-fixtures",
  "piperine-solver",
@@ -1548,7 +1548,7 @@ name = "piperine-project"
 version = "0.4.0"
 dependencies = [
  "git2",
- "piperine-lang",
+ "piperine-language",
  "tempfile",
  "toml",
 ]
@@ -1591,7 +1591,7 @@ dependencies = [
  "libloading",
  "piperine-abi",
  "piperine-digital-solver",
- "piperine-interp",
+ "piperine-interpreter",
  "piperine-ir",
  "piperine-ir-fixtures",
  "piperine-parity",

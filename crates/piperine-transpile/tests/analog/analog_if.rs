@@ -19,9 +19,9 @@ use piperine_plan::Modules;
 use piperine_transpile::{Settings, Transpiler};
 
 use piperine_ir_fixtures::digital;
-use piperine_ir_fixtures::alone;
+use piperine_ir_fixtures::single_body;
 
-use alone::Alone;
+use single_body::Alone;
 use digital::{Buck, DigitalExpressionBuilder};
 
 const F: &str = "gate.msl";

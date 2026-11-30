@@ -16,7 +16,7 @@ use crate::leaf_input::LeafInput;
 use crate::params::{Changed, Derive, Params};
 
 use crate::failure::Failure;
-use piperine_lang::types::LogicPattern;
+use piperine_language::types::LogicPattern;
 use crate::request::RequestAnalysis;
 use crate::session::{ParamPath, ParamTarget, Session};
 

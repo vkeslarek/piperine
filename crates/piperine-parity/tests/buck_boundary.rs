@@ -12,7 +12,7 @@ use piperine_parity::project::ParityProject;
 
 
 use piperine_parity::buck_fixture::{BuckProject, NetChanges, HIGH, LOW};
-use piperine_parity::mixed::BuiltDesign;
+use piperine_parity::mixed_design::BuiltDesign;
 
 /// One nanosecond in ticks (the solver's one femtosecond).
 const NS: i64 = 1_000_000;

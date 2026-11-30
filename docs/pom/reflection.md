@@ -78,7 +78,7 @@ The entry point. Lookups, whole-design listings, files, diagnostics and the raw 
 | `find(&self, path: &str)` | `Option<Declaration<'_>>` | The declaration at a `::` path from the root, each segment a child name: `a::M` is `M` inside namespace `a`; or a name `qualified_name` printed (`a::E.A`, `impl S.X`), the first declaration with exactly it, project files first. |
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
 mod a {
@@ -114,7 +114,7 @@ A design is a plain value: it is `Clone`, comparable with `==`, and serializable
 syntax tree is rebuilt from the text when a design is read back, so it is not part of the JSON. A float literal is serialized as its source text only (the value is recomputed on read), so a design holding `1e999` round-trips. The derived `Deserialize` checks nothing; read untrusted JSON with `Design::from_json`.
 
 ```rust
-use piperine_lang::pom::Design;
+use piperine_language::pom::Design;
 
 let design = Design::builder().source("top.msl", "module Top() {}").build();
 let json = serde_json::to_string(&design).unwrap();
@@ -145,7 +145,7 @@ that name them (`mod b;` loads `b.msl`, or `b/mod.msl`, beside the declaring fil
 the project and the `pub` items of its `prelude` are visible everywhere.
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let design = Design::builder()
     .std_source("lib.msl", "pub mod prelude { pub nature Bit { value: bool } }")
@@ -170,7 +170,7 @@ A tree on disk is read with `Design::load(path)`; an unreadable root still retur
 empty root and one `E0161`).
 
 ```rust
-use piperine_lang::pom::Design;
+use piperine_language::pom::Design;
 
 let design = Design::load("/definitely/not/here/top.msl");
 assert_eq!(design.diagnostics().len(), 1);
@@ -193,7 +193,7 @@ One source file: its text, the syntax tree the parser returned, and the tree reb
 | `owning_crate(self)` | `Crate<'d>` | The crate the file belongs to. |
 
 ```rust
-use piperine_lang::pom::Design;
+use piperine_language::pom::Design;
 
 let src = "//! file docs\nmodule Top() {}\n";
 let design = Design::builder().source("top.msl", src).build();
@@ -225,7 +225,7 @@ A crate of the design: the root crate, a dependency, or `std`. A design always h
 | `is_std(self)` | `bool` | Whether this is the standard library. |
 
 ```rust
-use piperine_lang::pom::Design;
+use piperine_language::pom::Design;
 
 let design = Design::builder().source("top.msl", "mod b;").source("b.msl", "").build();
 assert_eq!(design.root_crate().name(), "top");
@@ -259,7 +259,7 @@ Every declaration handle (`ReflectedModule`, `ReflectedPort`, `Signal`, ..., and
 `Reflect`, so these methods are available on all of them.
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
 nature Bit { value: bool }
@@ -328,7 +328,7 @@ The generic declaration handle, over any kind. The `as_*` casts return the typed
 only when the kind matches. `children()` is the authored tree, one level.
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let design = Design::builder()
     .source("top.msl", "nature Bit { value: bool }\nmodule Top(p: Bit) { signal s: Bit; }")
@@ -362,7 +362,7 @@ One attribute: `#[path]`, `#[path(args)]` or `#[path = expr]`.
 | `named(self, name: &str)` | `Option<&'d Literal>` | The value of the argument `name = lit`. |
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
 #[link("x.osdi", model = "bsim4")]
@@ -400,7 +400,7 @@ A namespace: a file's top, `mod a { }` or `mod a;`.
 | `source_file(self)` | `Option<SourceFile<'d>>` | The file this namespace is the top of: a file's root namespace, or the file `mod a;` loaded. None for an inline module and for a `mod a;` whose file was not loaded. |
 
 ```rust
-use piperine_lang::pom::{Design, NamespaceOrigin, Reflect};
+use piperine_language::pom::{Design, NamespaceOrigin, Reflect};
 
 let src = r#"
 mod a { pub fn f() -> f64 { 1.0 } mod b {} }
@@ -428,7 +428,7 @@ assert!(root.source_file().is_some());
 | `imports(self)` | `Vec<ImportRef<'d>>` | One entry per leaf, in source order. |
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = "mod a { pub fn f() {} pub fn g() {} }\nuse a::{f, g as h};\n";
 let design = Design::builder().source("top.msl", src).build();
@@ -465,7 +465,7 @@ assert!(!imports[0].glob);
 | `body(self)` | `Option<ReflectedBlock<'d>>` | The body block; none for a declaration ending in `;`. The raw block is `ReflectedBlock::node()`. |
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
 const fn twice<T>(x: f64, y: f64) -> f64 where x > 0.0 { x + y }
@@ -526,7 +526,7 @@ A struct whose field is a carrier (a nature, an array of one, or another bundle)
 the classification is written into `bundle()` after name resolution.
 
 ```rust
-use piperine_lang::pom::{Design, DeclaredFieldsForm, Reflect};
+use piperine_language::pom::{Design, DeclaredFieldsForm, Reflect};
 
 let src = r#"
 nature Bit { value: bool }
@@ -567,7 +567,7 @@ A field of a struct or of a variant.
 | `method(self, name: &str)` | `Option<ReflectedFunction<'d>>` | The function called `name` in one of `impls()`. |
 
 ```rust
-use piperine_lang::pom::{Design, DeclaredFieldsForm, Reflect};
+use piperine_language::pom::{Design, DeclaredFieldsForm, Reflect};
 
 let src = "enum Logic { L = 0, H = 1, Pair(f64, f64), Named { a: f64 } }";
 let design = Design::builder().source("top.msl", src).build();
@@ -601,7 +601,7 @@ A variant of an enum.
 | `items(self)` | `Vec<Declaration<'d>>` | The functions and constants, in source order. |
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
 trait Shape: Clone { fn area(self) -> f64; const SIDES: u32; }
@@ -646,7 +646,7 @@ assert!(kids[2].as_trait().is_none());
 | `value_type(self)` | `Option<ReflectedType<'d>>` | The type of the first `value: T` field. |
 
 ```rust
-use piperine_lang::pom::{Design, NatureKind, QuantityRole, Reflect};
+use piperine_language::pom::{Design, NatureKind, QuantityRole, Reflect};
 
 let src = r#"
 nature Electrical {
@@ -720,7 +720,7 @@ assert_eq!(design.nature("Sig").unwrap().kind(), NatureKind::SignalFlow);
 | `instantiated_by(self)` | `Vec<ReflectedInstance<'d>>` | Every instance, in the whole design, whose `module()` is this module, in source order. |
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
 nature Bit { value: bool }
@@ -785,7 +785,7 @@ One port of a module.
 | `writers(self)` | `Vec<ReflectedWriter<'d>>` | Every definition and commit whose place is rooted at this port, or ends in this port as a member of an instance (`c.p`), in source order. |
 
 ```rust
-use piperine_lang::pom::{Design, Direction, PortKind, Reflect};
+use piperine_language::pom::{Design, Direction, PortKind, Reflect};
 
 let src = r#"
 nature Bit { value: bool }
@@ -817,7 +817,7 @@ assert_eq!(m.port("k").unwrap().nature(), None);
 | `is_required(self)` | `bool` | Syntactic: no default, and a type that is not a path ending in `Option`. |
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = "module M() { r: f64 = 1k; n: f64; m: Option<f64>; }";
 let design = Design::builder().source("top.msl", src).build();
@@ -841,7 +841,7 @@ assert_eq!(m.param("r").unwrap().value_type().text(), "f64");
 | `writers(self)` | `Vec<ReflectedWriter<'d>>` | Every definition and commit whose place is rooted at this signal (`s`, `s[i]`, `s.f`), or ends in it as a member of an instance (`c.w`, `c.w[i]`), in source order. |
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
 nature Bit { value: bool }
@@ -876,7 +876,7 @@ assert_eq!(m.signals().len(), 3);
 | `bindings(self)` | `Vec<ReflectedBinding<'d>>` | The names the pattern introduces, in source order. |
 
 ```rust
-use piperine_lang::pom::{Design, BindingOrigin, Reflect};
+use piperine_language::pom::{Design, BindingOrigin, Reflect};
 
 let src = "module M() { let (a, b) = pair(); let c = 1.0; }";
 let design = Design::builder().source("top.msl", src).build();
@@ -916,7 +916,7 @@ One identifier a pattern introduces.
 | `after(self)` | `Option<ReflectedExpression<'d>>` | The `after` delay. |
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = "nature Bit { value: bool }\nmodule M(a: Bit) { signal q: Bit; q = !a after 1n; }";
 let design = Design::builder().source("top.msl", src).build();
@@ -943,7 +943,7 @@ Generation is held as written: nothing is unrolled. A `for` has an iterator and 
 chain is a list of arms.
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
 nature Bit { value: bool }
@@ -998,7 +998,7 @@ One arm of a generation `if` chain.
 | `generations(self)` | `Vec<Generation<'d>>` | The generation items written directly in a `digital` block. |
 
 ```rust
-use piperine_lang::pom::{BehaviorKind, Design, Reflect};
+use piperine_language::pom::{BehaviorKind, Design, Reflect};
 
 let src = r#"
 nature Electrical {
@@ -1089,7 +1089,7 @@ An instance is a view over a call classified as a module instantiation. It is ne
 own: `ReflectedInstance::expression()` is the call expression, and its name is the `let` around it.
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
 nature Electrical {
@@ -1155,7 +1155,7 @@ Body nodes are read through `ReflectedExpression`, `ReflectedStatement`, `Reflec
 (`kind()`), its range (`span()`), its authored text and the declaration that owns it.
 
 ```rust
-use piperine_lang::pom::{Design, BodyExpressionKind, Reflect};
+use piperine_language::pom::{Design, BodyExpressionKind, Reflect};
 
 let src = "const K: f64 = 1.5 + 2.0 * 3.0;";
 let design = Design::builder().source("top.msl", src).build();
@@ -1185,7 +1185,7 @@ A statement node.
 | `children(self)` | `Vec<ReflectedExpression<'d>>` | The expressions the statement holds with no expression above them, in source order: a `let`'s initializer (and the expressions of its `else` block's statements), an expression statement's expression, both sides of a contribution, the place, value and delay of a commit. An item, a signal, a reaction and a lone `;` hold none; a nested block's statements are reached through the expression that owns the block. |
 
 ```rust
-use piperine_lang::pom::{Design, Reflect, BodyStatementKind};
+use piperine_language::pom::{Design, Reflect, BodyStatementKind};
 
 let src = "nature Bit { value: bool }\nmodule M(a: Bit, out q: Bit) {}\ndigital for M { on a { q <- true; let x = 1; } }";
 let design = Design::builder().source("top.msl", src).build();
@@ -1210,7 +1210,7 @@ A block of statements: the body of a function or a reaction. Its storage type is
 | `span(self)` | `Span` | The range of the braces and everything between them. |
 
 ```rust
-use piperine_lang::pom::Design;
+use piperine_language::pom::Design;
 
 let design = Design::builder().source("top.msl", "fn f() -> f64 { let a = 1.0; a + 2.0 }").build();
 let body = design.function("f").unwrap().body().unwrap();
@@ -1233,7 +1233,7 @@ A call argument, positional or `name: value`. Reached from `ReflectedExpression:
 | `span(self)` | `Span` | The byte range of the argument. |
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = "module R(p: Bit, tc: Option<f64>) {}\nmodule T() { signal a: Bit; let x = R(a, tc: 0.5); }";
 let design = Design::builder().source("top.msl", src).build();
@@ -1259,7 +1259,7 @@ assert_eq!(arguments[1].target(), design.module("R").unwrap().port("tc").map(|p|
 | `span(self)` | `Span` | The byte range of the initializer. |
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = "module R() { r: f64 = 1.0; }\nmodule T() { r: f64 = 2.0; let x = R() { r }; }";
 let design = Design::builder().source("top.msl", src).build();
@@ -1284,7 +1284,7 @@ A pattern node.
 | `text(self)` | `&'d str` | The authored text. |
 
 ```rust
-use piperine_lang::pom::{Design, BodyPatternKind, Reflect};
+use piperine_language::pom::{Design, BodyPatternKind, Reflect};
 
 let design = Design::builder().source("top.msl", "module M() { let (a, b) = pair(); }").build();
 let l = design.module("M").unwrap().lets()[0];
@@ -1301,13 +1301,13 @@ A type node.
 | --- | --- | --- |
 | `id(self)` | `BodyTypeId` | The id of the node in its arena. |
 | `node(self)` | `&'d TypeNode` | The raw storage node. |
-| `kind(self)` | `&'d TypeKind` | What it is, with its payload. |
+| `kind(self)` | `&'d BodyTypeKind` | What it is, with its payload. |
 | `span(self)` | `Span` | The byte range in the file text. |
 | `enclosing(self)` | `Declaration<'d>` | The nearest declaration that contains it. |
 | `text(self)` | `&'d str` | The authored text. |
 
 ```rust
-use piperine_lang::pom::{Design, Reflect, BodyTypeKind};
+use piperine_language::pom::{Design, Reflect, BodyTypeKind};
 
 let src = "nature Bit { value: bool }\nmodule M(a: [flip Bit; 4]) {}";
 let design = Design::builder().source("top.msl", src).build();
@@ -1335,7 +1335,7 @@ A path stores one resolution per segment (`segments()[i].res`); the path's own r
 of its last segment. `target()` turns it into the declaration handle.
 
 ```rust
-use piperine_lang::pom::{Design, Reflect, PomResolution};
+use piperine_language::pom::{Design, Reflect, PomResolution};
 
 let src = "mod a { pub const X: f64 = 1.0; }\nconst Y: f64 = a::X;\n";
 let design = Design::builder().source("top.msl", src).build();
@@ -1344,7 +1344,7 @@ let kinds = y.value().unwrap();
 let a_x = design.find("a::X").unwrap();
 // The value of `Y` is the path `a::X`: two segments, the last resolved to the const `X`.
 let path = match kinds.kind() {
-    piperine_lang::pom::BodyExpressionKind::Path(p) => design.path(*p),
+    piperine_language::pom::BodyExpressionKind::Path(p) => design.path(*p),
     other => panic!("{other:?}"),
 };
 assert_eq!(path.text(), "a::X");
@@ -1364,7 +1364,7 @@ A node that names a declaration: see `Reflect::references`.
 | `Pattern` | `(ReflectedPattern<'d>)` | An identifier pattern that names the declaration (a constant, a unit variant, a unit struct). |
 
 ```rust
-use piperine_lang::pom::{Design, ReflectedReference, Reflect};
+use piperine_language::pom::{Design, ReflectedReference, Reflect};
 
 let src = "nature Bit { value: bool }\nmodule M(a: Bit) { signal s: Bit; s = a; let u = a; }";
 let design = Design::builder().source("top.msl", src).build();
@@ -1380,7 +1380,7 @@ Navigating from a use to its definition: a signal read in a reaction, the path i
 declaration it names, and the module that declares it.
 
 ```rust
-use piperine_lang::pom::{Design, Reflect, PomResolution};
+use piperine_language::pom::{Design, Reflect, PomResolution};
 
 let src = "nature Bit { value: bool }\nmodule M(a: Bit, out q: Bit) { signal s: Bit; s = a; }\ndigital for M { on a { q <- s; } }";
 let design = Design::builder().source("top.msl", src).build();
@@ -1394,7 +1394,7 @@ assert_eq!(signal.declared_in(), Some(m.declaration()));
 let PomResolution::Declaration(id) = read.resolution() else { panic!("resolved") };
 assert_eq!(design.declaration(id), signal.declaration());
 // From the declaration back to its uses: the read is among them.
-assert!(signal.references().iter().any(|r| matches!(r, piperine_lang::pom::ReflectedReference::Path(p) if p.target() == Some(signal.declaration()))));
+assert!(signal.references().iter().any(|r| matches!(r, piperine_language::pom::ReflectedReference::Path(p) if p.target() == Some(signal.declaration()))));
 ```
 
 ### `ReflectedWriter`
@@ -1409,7 +1409,7 @@ Something that writes a place: see `Signal::writers`.
 | `Commit` | `(ReflectedCommit<'d>)` | `place <- value;` in a reaction. |
 
 ```rust
-use piperine_lang::pom::{Design, Reflect, ReflectedWriter};
+use piperine_language::pom::{Design, Reflect, ReflectedWriter};
 
 let src = r#"
 nature Bit { value: bool }

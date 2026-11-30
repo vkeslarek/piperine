@@ -250,11 +250,11 @@ as a backward-Euler step of width ε = 10⁻⁶ tick).
 | piperine-abi | 58 passed, 0 failed |
 | piperine-numbers | 22 passed, 0 failed |
 | piperine-plan | 67 passed, 0 failed |
-| piperine-interp | 72 passed, 0 failed |
+| piperine-interpreter | 72 passed, 0 failed |
 | piperine-digital-solver | 165 passed, 0 failed |
 | piperine-analog-solver | 110 passed, 0 failed |
 | piperine-project | 53 passed, 0 failed |
-| piperine-lang | 1504 passed, 0 failed |
+| piperine-language | 1504 passed, 0 failed |
 | piperine-ir | 162 passed, 0 failed |
 | piperine-transpile | 170 passed, 0 failed |
 | piperine-solver | 404 passed, 0 failed |

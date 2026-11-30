@@ -19,7 +19,7 @@ You are a BATCH WORKER for feature `solver-abi-analog` in the worktree
 Rules:
 - Follow the feature's spec/design exactly; numeric assertions and tolerances in surviving tests never change (ngspice parity is a top priority). A numeric difference you cannot explain -> stop and report, never retune.
 - Cargo: never set CARGO_TARGET_DIR (shared one provided); never `cargo clean`, never `--workspace`.
-  Only `-p` of the crates your tasks name (piperine-abi, piperine-solver, piperine-analog-solver, piperine-digital-solver, piperine-lang).
+  Only `-p` of the crates your tasks name (piperine-abi, piperine-solver, piperine-analog-solver, piperine-digital-solver, piperine-language).
 - Kept green crates build with zero warnings at every commit (`**Build**` line). Crates the spec lists
   as expected-broken (project, cli, lang-server, api, root shell) are ignored.
 - No macros of your own (`macro_rules!`/proc-macros); derives are fine.

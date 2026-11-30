@@ -7,7 +7,7 @@
 
 ## Architecture Overview
 
-One crate, no in-tree dependency, in the shape of `piperine_lang::pom`: storage structs in arenas, `u32` ids, `Copy` handles for reading, a builder for writing, a printer and a checker. Two layers of content:
+One crate, no in-tree dependency, in the shape of `piperine_language::pom`: storage structs in arenas, `u32` ids, `Copy` handles for reading, a builder for writing, a printer and a checker. Two layers of content:
 
 - **Bodies and functions**: what a module variant computes. Shared by every instance of the variant. A backend compiles (or plans) one per body.
 - **The instance table and the node table**: what was placed. A backend binds one device per instance.
@@ -56,19 +56,19 @@ What is lowered, and why each is its own node:
 
 | Component | Location | How to Use |
 | --------- | -------- | ---------- |
-| Id style | `crates/piperine-lang/src/pom/ids.rs` | copy the pattern: one `u32` newtype per arena, `Serialize`, `Deserialize`, `Ord`, written out by hand |
-| Handle style | `crates/piperine-lang/src/pom/reflect/mod.rs` | `#[derive(Clone, Copy)] struct Body<'a> { ir: &'a Ir, id: BodyId }` with methods returning handles |
-| Checker style | `crates/piperine-lang/src/pom/check.rs` | `check()` returns a list of broken invariants, never panics |
+| Id style | `crates/piperine-language/src/pom/ids.rs` | copy the pattern: one `u32` newtype per arena, `Serialize`, `Deserialize`, `Ord`, written out by hand |
+| Handle style | `crates/piperine-language/src/pom/reflect/mod.rs` | `#[derive(Clone, Copy)] struct Body<'a> { ir: &'a Ir, id: BodyId }` with methods returning handles |
+| Checker style | `crates/piperine-language/src/pom/check.rs` | `check()` returns a list of broken invariants, never panics |
 | Dump style | `Design::dump` in `pom/design.rs` | a deterministic text for golden tests |
 
-Nothing is imported from `piperine-lang`: the patterns are copied, the crate stays a leaf. `serde` (workspace) is the only dependency; `serde_json` is a dev-dependency.
+Nothing is imported from `piperine-language`: the patterns are copied, the crate stays a leaf. `serde` (workspace) is the only dependency; `serde_json` is a dev-dependency.
 
 ### Integration Points
 
 | System | Integration Method |
 | ------ | ------------------ |
-| `piperine-lang` (`msl-elab`) | depends on this crate; writes through `IrBuilder` |
-| `piperine-interp` | depends on this crate; reads through handles and `Body::dependencies` |
+| `piperine-language` (`msl-elab`) | depends on this crate; writes through `IrBuilder` |
+| `piperine-interpreter` | depends on this crate; reads through handles and `Body::dependencies` |
 | `crates/piperine-solver/tests/workspace_shape.rs` | `RETIRED_CRATES` drops `piperine-ir` and `DEFAULT_MEMBERS` gains the new crate, in the task that creates it (Q6) |
 
 ---
@@ -227,7 +227,7 @@ Operators are the IR's own enums (`UnaryOp { Neg, Not }`, `BinaryOp { Add, Sub, 
 | Concern | Location (file:line) | Impact | Mitigation |
 | ------- | -------------------- | ------ | ---------- |
 | A crate named `piperine-ir` trips two guards | `crates/piperine-solver/tests/workspace_shape.rs:22`, `:99` | `cargo test` red on the first commit of the crate | the creating task edits `RETIRED_CRATES` and `DEFAULT_MEMBERS` in the same commit; Q6 lets the user pick another name instead |
-| `suite_hygiene` carries a note about `piperine-ir` as a once-dead identifier | `crates/piperine-lang/tests/suite_hygiene.rs:441` | none today (the identifier is off the list); the comment goes stale | the creating task updates the comment |
+| `suite_hygiene` carries a note about `piperine-ir` as a once-dead identifier | `crates/piperine-language/tests/suite_hygiene.rs:441` | none today (the identifier is off the list); the comment goes stale | the creating task updates the comment |
 | `f64` in `PartialEq` and JSON: NaN and infinity | `Expr::Real`, `Constant::Real` | `inf` is a prelude constant; `serde_json` writes non-finite floats as `null` | reals are serialized as their bit pattern (`u64`); equality is bitwise; a test round-trips `inf` |
 | The M1 node set will grow in M2 | this design | serialized M1 IRs will not load in M2 | no IR is persisted in M1; the cache is M3's |
 

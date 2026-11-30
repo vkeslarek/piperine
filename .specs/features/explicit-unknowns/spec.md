@@ -70,7 +70,7 @@ The user's decision removes the idea instead of finishing it. What a type can ho
 | `Pfd3` and functions that return `Event` | `unknown-semantics-events` B5 |
 | A nine-state logic type (IEEE 1164 `U`, `W`, `L`, `H`, `-`) | not asked; a strength is a field of the driven type (Q4, Q5) |
 | Arithmetic on `Logic` (`+`, `-`, `<`) | not asked: a `Logic` is converted first (`to_bits()`), which gives an `Option` |
-| The interpreter (`piperine-interp`) | frozen at the M1 analog subset; it loses the flag forms it lists as refused, nothing more |
+| The interpreter (`piperine-interpreter`) | frozen at the M1 analog subset; it loses the flag forms it lists as refused, nothing more |
 | The language server | deferred by the user |
 
 **Implicit-requirement dimensions.** Input validation: EU-02, EU-03, EU-04 (every removed name and every missing initial value has a diagnostic). Failure states: EU-11 AC 4 (a loop that does not settle), EU-04 AC 4 to 6. State-transition integrity: EU-13 (what a change is, what `prev()` holds before the first one). Data lifecycle: EU-04 (a carrier's value exists from `(0, 0)`). Observability: EU-15 (records and host cells). Migration: EU-20 (every source in the tree moves in the feature that refuses the earlier form). Idempotency, auth, rate limits, external dependencies: N/A because a compiler and a deterministic simulator have none. Concurrency and ordering: N/A because this feature changes no rule of §15; the order of commits and microsteps is untouched.
@@ -353,7 +353,7 @@ Because nets are user natures and `Resolve` is generic over `X` (D18, D20), the 
 
 **Acceptance Criteria** (EU-20, the tree):
 
-1. The system SHALL hold no `.msl` file under `crates/piperine-lang/std/`, `examples/`, `tests/` and `crates/*/tests/` that uses a removed name, other than a test that asserts its refusal.
+1. The system SHALL hold no `.msl` file under `crates/piperine-language/std/`, `examples/`, `tests/` and `crates/*/tests/` that uses a removed name, other than a test that asserts its refusal.
 2. WHEN a test pinned a behavior of unknown values THEN it SHALL be replaced by the test of the criterion that supersedes it, and the commit SHALL name both.
 3. WHEN `std` is built THEN the system SHALL report no diagnostic, and every `rust` fence of Part VII SHALL be consecutive lines of its `std` file.
 
@@ -415,26 +415,26 @@ S6 and G6 (closed by redesign); the stdlib line of §1 (`known`, `known_or`, `is
 
 | Layer | Files | What goes or changes |
 | ----- | ----- | -------------------- |
-| Lexer, parser, syntax tree | `crates/piperine-lang/src/msl/lexer.rs`, `ast.rs`, `parser/pat.rs`, `parser/entry.rs` | the `Unknown` token and literal |
-| Checker | `crates/piperine-lang/src/types/flag_total.rs` (deleted), `analog.rs`, `intrinsic.rs`, `carrier.rs`, `expr.rs`, `record.rs`, `result.rs` | `E0150`, `E0151`, flag-total functions, the intrinsic methods, `maybe`; the `Default` rule |
-| Elaborator | `crates/piperine-lang/src/elab/known.rs` (deleted), `consts.rs`, `compound.rs`, `lower.rs`, `intrinsics.rs`, `events.rs`, `variants.rs`, `selectors.rs`, `records.rs`, `derivatives.rs`, `carriers.rs` | the analysis of unknown-ness, the merge lowering, the unknown index, initial values |
+| Lexer, parser, syntax tree | `crates/piperine-language/src/msl/lexer.rs`, `ast.rs`, `parser/pat.rs`, `parser/entry.rs` | the `Unknown` token and literal |
+| Checker | `crates/piperine-language/src/types/flag_total.rs` (deleted), `analog.rs`, `intrinsic.rs`, `carrier.rs`, `expr.rs`, `record.rs`, `result.rs` | `E0150`, `E0151`, flag-total functions, the intrinsic methods, `maybe`; the `Default` rule |
+| Elaborator | `crates/piperine-language/src/elab/known.rs` (deleted), `consts.rs`, `compound.rs`, `lower.rs`, `intrinsics.rs`, `events.rs`, `variants.rs`, `selectors.rs`, `records.rs`, `derivatives.rs`, `carriers.rs` | the analysis of unknown-ness, the merge lowering, the unknown index, initial values |
 | IR | `crates/piperine-ir/src/model.rs`, `typing.rs`, `check.rs`, `print.rs`, `deps.rs` | `ValueType::Flagged` and its rules |
 | Plan | `crates/piperine-plan/src/digital.rs`, `plan.rs`, `derive.rs` | the known byte of every layout, the `maybe` field, `guard_may_be_unknown` |
 | Generated code and its runtime | `crates/piperine-transpile/src/rt/flag.rs` (deleted), `rt/control.rs`, `rt/commits.rs`, `rt/real.rs`, `rt.rs`, `print/value.rs`, `print/shape.rs`, `print/cross.rs`, `print/digital.rs`, `print/reaction.rs`, `print/analog.rs`, `print/site.rs`, `print/contribution.rs`, `shape_check.rs` | flagged values, the merge of paths, `commit_with` |
 | ABI | `crates/piperine-abi/src/layout.rs`, `raw.rs`, `validate.rs`, `caller.rs`, `device.rs`, `thunk.rs`, `shape.rs`, `verify.rs` | `Field.known`, `HAS_KNOWN`, `layout::Merge`, `commit_with`, `commit_flag`; `MINOR` 0, major unchanged |
 | Engines | `crates/piperine-digital-solver/src/queue.rs`, `run.rs`, `settle.rs`, `store.rs`; `crates/piperine-solver/src/core/bind.rs`, `protocol/transient.rs` | the `MERGE` and `MAYBE` commits, relaxation's zeroing of a known byte, layout equality |
 | Host and CLI | `crates/piperine-api/src/request.rs`, `verdict.rs`, `recorder.rs`, `record.rs`, `table.rs`, `probe.rs`, `plot.rs`, `backend.rs`; `crates/piperine-cli/src/cli.rs`, `render/json.rs`, `render/record.rs`, `commands/run.rs` | unknown cells, the unknown verdict, `maybe`; `Logic` and `None` cells |
-| Interpreter | `crates/piperine-interp/src/walk.rs` | the flag forms it lists as refused |
-| Standard library | `crates/piperine-lang/std/values.msl`, `carriers.msl`, `nets.msl`, `convert.msl`, `monitor.msl`, `analog.msl`, `prelude.msl`; new `logic.msl` (phase B) | `Known`, `merge`, `level`; `rise`, `fall`, `high`; `nets.msl` without `Wire`, `Tri`, `SumNet` (D20); `Logic` |
+| Interpreter | `crates/piperine-interpreter/src/walk.rs` | the flag forms it lists as refused |
+| Standard library | `crates/piperine-language/std/values.msl`, `carriers.msl`, `nets.msl`, `convert.msl`, `monitor.msl`, `analog.msl`, `prelude.msl`; new `logic.msl` (phase B) | `Known`, `merge`, `level`; `rise`, `fall`, `high`; `nets.msl` without `Wire`, `Tri`, `SumNet` (D20); `Logic` |
 
 ### Tests and goldens that pin unknown behavior (rewritten, never silently deleted)
 
 | Target | Fate |
 | ------ | ---- |
-| `crates/piperine-lang/tests/types_unknowns.rs` | becomes `types_explicit.rs` |
-| `crates/piperine-lang/tests/elab_unknowns.rs` | becomes `elab_explicit.rs` |
+| `crates/piperine-language/tests/types_unknowns.rs` | becomes `types_explicit.rs` |
+| `crates/piperine-language/tests/elab_unknowns.rs` | becomes `elab_explicit.rs` |
 | `crates/piperine-parity/tests/source_unknowns.rs` and `tests/unknowns/*.msl` (15 models) | become `source_explicit.rs` and `tests/explicit/*.msl` |
-| `crates/piperine-lang/tests/elab_values.rs`, `elab_digital.rs`, `elab_mixed.rs`, `elab_structure.rs`, `elab_results.rs`, `types_carriers.rs`, `types_events.rs`, `types_structure.rs`, `types_results.rs`, `msl_parser.rs`, `msl_lexer.rs`, `msl_errors.rs`, `pom_resolve.rs`, `pom_classify.rs`, `std_library.rs`, `std_galleries.rs`, `std_excerpts.rs`, `spec_text.rs`, `spec_codes.rs` | the cases that name a flag are replaced, case by case |
+| `crates/piperine-language/tests/elab_values.rs`, `elab_digital.rs`, `elab_mixed.rs`, `elab_structure.rs`, `elab_results.rs`, `types_carriers.rs`, `types_events.rs`, `types_structure.rs`, `types_results.rs`, `msl_parser.rs`, `msl_lexer.rs`, `msl_errors.rs`, `pom_resolve.rs`, `pom_classify.rs`, `std_library.rs`, `std_galleries.rs`, `std_excerpts.rs`, `spec_text.rs`, `spec_codes.rs` | the cases that name a flag are replaced, case by case |
 | `crates/piperine-ir/tests/digital.rs`, `amendments.rs`, `support/digital.rs`; `golden/buck/*.txt` and `golden/buck/full/*.txt` | flagged types leave; the goldens are regenerated once, in the task that removes `Flagged` |
 | `crates/piperine-plan/tests/digital_shape.rs`, `amended_shape.rs` | layouts without the known byte |
 | `crates/piperine-transpile/tests/reaction.rs`, `amended.rs`, `analog_merge.rs`, `pid.rs`, `golden/` | the merge tests are replaced by one-path tests; the goldens move once |
@@ -443,7 +443,7 @@ S6 and G6 (closed by redesign); the stdlib line of §1 (`known`, `known_or`, `is
 | `crates/piperine-solver/tests/bind.rs`, `helpers/abi_mixed.rs`, `environment.rs`, `protocol_transient.rs`, `host_writes.rs`, `host_set.rs`, `live_params.rs`, `step_observer.rs`, `probe_selection.rs`; `crates/piperine-analog-solver/tests/support/devices.rs` | layouts of the hand-written devices |
 | `crates/piperine-api/tests/session.rs`, `records.rs`, `probes.rs`, `analyses.rs`; `crates/piperine-cli/tests/run.rs`, `docs.rs` | cells, verdicts, `maybe` |
 | `crates/piperine-parity/tests/source_events.rs`, `source_catalogue.rs`, `source_fixes.rs`, `buck_control.rs`, `src/scenario/discrete.rs`, `src/scenario/run.rs` and the models under `tests/{digital,events,fixes,structure,natures,run_errors,buck}/` | models given initial values; the buck's known-byte asserts rewritten |
-| `crates/piperine-lang/tests/fixtures/` (`elab/buck.txt`, `gallery/SampleHold.msl`, `preformat/**`) | regenerated from the rewritten sources |
+| `crates/piperine-language/tests/fixtures/` (`elab/buck.txt`, `gallery/SampleHold.msl`, `preformat/**`) | regenerated from the rewritten sources |
 | `examples/buck/src/{control,dpwm,power,supervisor,top}.msl`, `benches/startup.msl`; `tests/e2e/integrated/src/{lib,pi_loop,state_machine,threshold}.msl`; `crates/piperine-cli/tests/projects/pump_tolerance` | `known_or(d)` becomes the plain read on a carrier given the initial value `d` implied; `high()` becomes the plain read; `&& x.prev().is_known()` is deleted (D9) |
 | The 7 twins (`tests/e2e/twins`, `crates/piperine-cli/tests/twins.rs`, `crates/piperine-parity/tests/twins.rs`) | byte-identical; never edited |
 

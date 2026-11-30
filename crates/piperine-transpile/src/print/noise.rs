@@ -31,7 +31,7 @@ impl<'p, 'a> NoisePrinter<'p, 'a> {
     }
 
     /// `noise<k>_density_block` and `noise<k>`, for function `k` of the plan, which runs
-    /// `Mode::Noise`: the source's density, a block over the params and the frequency run over
+    /// `PlanMode::Noise`: the source's density, a block over the params and the frequency run over
     /// `f64`, written to the input's `PSD`, with the fault 454 for a density that is negative or
     /// not finite.
     pub fn density(&self, k: usize) -> Result<String, TranspileError> {
@@ -54,7 +54,7 @@ impl<'p, 'a> NoisePrinter<'p, 'a> {
         let block_reads: Vec<(usize, PlanSource)> = reads.iter().copied().filter(|(_, s)| used.contains(s)).collect();
         let mut t = Text::new();
         t.comment(&format!("{}.noise {source}: its density", printer.body.name()), &noise.origin);
-        t.line(&format!("fn {name}_density_block<R: Real>({}) -> R {{", printer.block_params(&block_reads)?));
+        t.line(&format!("fn {name}_density_block<R: RuntimeReal>({}) -> R {{", printer.block_params(&block_reads)?));
         t.indented(|t| t.line(&value));
         t.line("}");
         t.line("");

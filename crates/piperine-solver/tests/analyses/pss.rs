@@ -8,11 +8,11 @@
 use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::circuits::NodeMap;
-use piperine_device_fixtures::mixed;
+use piperine_device_fixtures::mixed_design;
 use piperine_solver::abi::{ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, AnalysisContext, PssAnalysisOptions};
 
-/// Converged orbit: `|x(T)−x(0)| < shoot_tol` (residual reported in stats)
+/// Converged orbit: `|x(T)−x(0)| < shoot_tolerance` (residual reported in stats)
 /// and the recorded period's output amplitude matches the analytic phasor
 /// within 1 %.
 #[test]
@@ -139,11 +139,11 @@ impl PssCircuit {
                 let clk_a = b.node("clk_a");
                 let vth = b.node("vth");
                 let ports = [BindPort::Node(clk_a.clone()), BindPort::Node(gnd.clone())];
-                b.device(mixed::ClockSource::module(), "ck", &[("period", ParamValue::Real(1.0e-3))], &ports);
+                b.device(mixed_design::ClockSource::module(), "ck", &[("period", ParamValue::Real(1.0e-3))], &ports);
                 CircuitBuilding::add_voltage_source(&mut b, "vth", 0.5, &vth, &gnd);
                 let ports = [BindPort::Node(clk_a.clone()), BindPort::Node(vth), BindPort::Net("clk".into())];
-                b.device(mixed::Comparator::module(), "cmp", &[], &ports);
-                b.device(mixed::ToggleFlipFlop::module(), "tg", &[], &[BindPort::Net("clk".into()), BindPort::Net("q".into())]);
+                b.device(mixed_design::Comparator::module(), "cmp", &[], &ports);
+                b.device(mixed_design::ToggleFlipFlop::module(), "tg", &[], &[BindPort::Net("clk".into()), BindPort::Net("q".into())]);
                 map.insert("clk_a", clk_a);
             }
             other => panic!("no circuit `{other}`"),

@@ -12,7 +12,7 @@ use piperine_abi::raw::CallModule;
 use piperine_digital_solver::engine::{EngineHorizon, EngineMode};
 use piperine_digital_solver::tick::DigitalTick;
 use piperine_solver::abi::{AnalogReference, ParamValue, BindPort};
-use piperine_solver::prelude::{AdjointOptions, CircuitBuilder, CircuitInstance, AnalysisContext, CoreNet};
+use piperine_solver::prelude::{AdjointOptions, CircuitBuilder, CircuitInstance, AnalysisContext, CircuitNet};
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -115,7 +115,7 @@ impl SensitivityDivider {
     // ---------------------------------------------------------------------------
 
     /// The net of helper `net_of`.
-    fn net_of(circuit: &CircuitInstance, node: &AnalogReference) -> CoreNet {
+    fn net_of(circuit: &CircuitInstance, node: &AnalogReference) -> CircuitNet {
         let var = node.variable().clone();
         circuit
             .nets()

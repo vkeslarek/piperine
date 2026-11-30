@@ -15,7 +15,7 @@ use bytes::CarrierBytes;
 use operators::PlaceOperators;
 use run::SourceRun;
 use piperine_parity::buck_fixture::NetChanges;
-use piperine_parity::mixed::BuiltDesign;
+use piperine_parity::mixed_design::BuiltDesign;
 
 /// One nanosecond in ticks.
 const NS: i64 = 1_000_000;

@@ -46,7 +46,7 @@
       "key": "ac_gap::vocabulary removal features must grep string literals and error messages not just identifiers ast bench root module not found survived total bench removal in a reachable pub api error because greps targeted code symbols only",
       "text": "Vocabulary-removal features must grep string literals and error messages, not just identifiers/AST: 'bench root module not found' survived total bench removal in a reachable pub-API error because greps targeted code symbols only.",
       "signal": "ac_gap",
-      "scope": "crates/piperine-lang",
+      "scope": "crates/piperine-language",
       "status": "candidate",
       "features": [
         "bench-removal"
@@ -54,7 +54,7 @@
       "recurrence": 1,
       "harmful": 0,
       "evidence": [
-        "crates/piperine-lang/src/pom/design.rs:385 / BRM-02 (crates/piperine-lang)"
+        "crates/piperine-language/src/pom/design.rs:385 / BRM-02 (crates/piperine-language)"
       ],
       "created": "2026-07-18T00:55:38Z",
       "last_seen": "2026-07-18T00:55:38Z"
@@ -208,7 +208,7 @@
       "key": "ac_gap::when a metadata sidecar is resolved at the pom lang layer and consumed at the codegen layer attributes attached to pom nodes that do not surface in codegen s runtime catalogs e g a var shadowed never assigned so the kernel omits it from opvar names must be cross checked at the codegen boundary silently dropping the orphan metadata violates fail loud",
       "text": "When a metadata sidecar is resolved at the POM/lang layer and consumed at the codegen layer, attributes attached to POM nodes that do not surface in codegen's runtime catalogs (e.g. a var shadowed/never-assigned so the kernel omits it from opvar_names) must be cross-checked at the codegen boundary — silently dropping the orphan metadata violates fail-loud.",
       "signal": "ac_gap",
-      "scope": "piperine-lang/pom, piperine-codegen/device, fail-loud",
+      "scope": "piperine-language/pom, piperine-codegen/device, fail-loud",
       "status": "candidate",
       "features": [
         "phdl-introspection-attributes"
@@ -216,7 +216,7 @@
       "recurrence": 1,
       "harmful": 0,
       "evidence": [
-        ".specs/features/phdl-introspection-attributes/validation.md Edge Cases bullet 3 (orphan @unit/@description on shadowed var); pom/design.rs:469-500; device/mod.rs:428-440 (piperine-lang/pom, piperine-codegen/device, fail-loud)"
+        ".specs/features/phdl-introspection-attributes/validation.md Edge Cases bullet 3 (orphan @unit/@description on shadowed var); pom/design.rs:469-500; device/mod.rs:428-440 (piperine-language/pom, piperine-codegen/device, fail-loud)"
       ],
       "created": "2026-07-24T02:29:17Z",
       "last_seen": "2026-07-24T02:29:17Z"
@@ -486,7 +486,7 @@
       "recurrence": 1,
       "harmful": 0,
       "evidence": [
-        "cargo test --workspace (does not compile at feature close: piperine-lang tests/elab.rs, 25 errors) (process)"
+        "cargo test --workspace (does not compile at feature close: piperine-language tests/elab.rs, 25 errors) (process)"
       ],
       "created": "2026-08-14T01:23:24Z",
       "last_seen": "2026-08-14T01:23:24Z"
@@ -514,7 +514,7 @@
       "key": "gate_fail::verify a feature s build test gate in a clean checkout of its own final commit fresh worktree or stash never against a working tree that also carries other uncommitted work an unrelated file fixed by chance in the sibling wip can mask a real compile break introduced by the feature itself",
       "text": "Verify a feature's build/test gate in a clean checkout of its own final commit (fresh worktree or stash), never against a working tree that also carries other uncommitted work — an unrelated file fixed by chance in the sibling WIP can mask a real compile break introduced by the feature itself.",
       "signal": "gate_fail",
-      "scope": "piperine-lang",
+      "scope": "piperine-language",
       "status": "candidate",
       "features": [
         "preprocessor-span-mapping"
@@ -522,7 +522,7 @@
       "recurrence": 1,
       "harmful": 0,
       "evidence": [
-        "crates/piperine-lang/src/preprocessor.rs:544 (E0603 vs lexer.rs:598), fb447cd1 (piperine-lang)"
+        "crates/piperine-language/src/preprocessor.rs:544 (E0603 vs lexer.rs:598), fb447cd1 (piperine-language)"
       ],
       "created": "2026-08-16T18:06:19Z",
       "last_seen": "2026-08-16T18:06:19Z"
@@ -540,7 +540,7 @@
       "recurrence": 1,
       "harmful": 0,
       "evidence": [
-        "SPANMAP-01 AC1, crates/piperine-lang/tests/span_resolution.rs:52-61 vs spec.md Success Criteria 'byte-for-byte the same rendered output' (rendering)"
+        "SPANMAP-01 AC1, crates/piperine-language/tests/span_resolution.rs:52-61 vs spec.md Success Criteria 'byte-for-byte the same rendered output' (rendering)"
       ],
       "created": "2026-08-16T18:06:19Z",
       "last_seen": "2026-08-16T18:06:19Z"

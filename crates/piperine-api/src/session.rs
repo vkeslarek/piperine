@@ -10,15 +10,15 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use piperine_digital_solver::net::DigitalNetId;
-use piperine_interp::Interpreter;
+use piperine_interpreter::Interpreter;
 use piperine_ir::{BranchKind, CarrierRole, ChildValue, Ir};
-use piperine_lang::elab::Elaborator;
-use piperine_lang::pom::{Design, DesignDiagnostic, Reflect};
-use piperine_lang::types::Types;
+use piperine_language::elaboration::Elaborator;
+use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
+use piperine_language::types::Types;
 use piperine_plan::{PlanNetlist, DeriveParamReads};
 use piperine_solver::abi::InitialValue;
 use piperine_solver::prelude::{
-    AnalogVariable, BranchIdentifier, CircuitInstance, AnalysisContext, Keep, CoreNet, NodeIdentifier, ParamValue,
+    AnalogVariable, BranchIdentifier, CircuitInstance, AnalysisContext, Keep, CircuitNet, NodeIdentifier, ParamValue,
     TransientAnalysisOptions,
 };
 use piperine_transpile::{Compiled, Settings, Transpiler};
@@ -162,7 +162,7 @@ impl ParamPath {
     }
 
     /// The params of the children of this param's instance whose placement derives them from it
-    /// (`ChildValue::Expr` reading this param), each as `<child>.<param>`; empty when none does.
+    /// (`ChildValue::Expression` reading this param), each as `<child>.<param>`; empty when none does.
     pub fn derived(&self, ir: &Ir) -> Vec<String> {
         let Some(instance) = ir.instance_at(&self.instance) else { return Vec::new() };
         let body = instance.body();
@@ -623,7 +623,7 @@ impl Session {
     }
 
     /// The stages before a backend: the design of `spec` read, every item type-checked, its top
-    /// chosen, checked and elaborated. `open` and `Project::check` run the same code, so a check
+    /// chosen, checked and elaborated. `open` and `ApiProject::check` run the same code, so a check
     /// finds what a run would.
     pub(crate) fn elaborate(project: &ApiProject, spec: &RunSpec) -> Result<(Arc<Ir>, String), Failure> {
         let design = project.design(spec)?;
@@ -641,7 +641,7 @@ impl Session {
         }
         // the before-run bindings of key params are elaboration inputs (analog-structure, AS-15 AC 1):
         // the elaborator lowers the variant of their values; every other binding is written below
-        let bound = piperine_lang::elab::StructuralOverrides::new(&spec.params).with_texts(&spec.param_texts);
+        let bound = piperine_language::elaboration::StructuralOverrides::new(&spec.params).with_texts(&spec.param_texts);
         match Elaborator::new(&design).run_with(&top, &bound) {
             Ok(ir) => Ok((Arc::new(ir), top)),
             Err(found) => Err(Session::diagnosed("elaborate", design, found)),
@@ -791,7 +791,7 @@ impl Session {
     }
 
     /// The solved net of `probe` among `nets`, the one a result is keyed by.
-    fn net_of(nets: &[CoreNet], probe: &Probe) -> Result<CoreNet, Failure> {
+    fn net_of(nets: &[CircuitNet], probe: &Probe) -> Result<CircuitNet, Failure> {
         let variable = match probe {
             Probe::Node { id, .. } => AnalogVariable::Node(id.clone()),
             Probe::Flow { branch, .. } => AnalogVariable::Branch(branch.clone()),

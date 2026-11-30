@@ -32,14 +32,14 @@ in the foreground; stop when `df /` passes 92 %. Where worktrees share the targe
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md`, `crates/piperine-lang/tests/suite_hygiene.rs`, `crates/piperine-solver/tests/workspace_shape.rs`, `.specs/STATE.md` MD-13, MD-28, MD-38, MD-72.
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md`, `crates/piperine-language/tests/suite_hygiene.rs`, `crates/piperine-solver/tests/workspace_shape.rs`, `.specs/STATE.md` MD-13, MD-28, MD-38, MD-72.
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
 | Harness library (`piperine-parity/src/scenario/*.rs`) | unit | every method 1:1 to BS-02's criteria on hand-built tables; every panic and `None` path; a batch with a failing run | inline `#[cfg(test)] mod tests` in each file | `cargo test -p piperine-parity --lib scenario::` |
 | Scenario package and root target (`tests/e2e/buck/`, `tests/buck_scenarios.rs`) | integration | one test per criterion of BS-01, BS-03 to BS-08, each printing the value it measured; every family's S10 | `tests/buck_scenarios.rs` | `cargo test -p piperine --test buck_scenarios -- --nocapture` |
 | The buck model (`examples/buck/src/*.msl`) | integration | the fixed behaviour counted against SPEC, not against a model of the code | `crates/piperine-parity/tests/buck_*.rs` | `cargo test -p piperine-parity --test buck_supervisor` |
-| Pinned prints (`crates/piperine-lang/tests/fixtures/elab/buck.txt`) | integration | the pin moves only by the intended line | `crates/piperine-lang/tests/elab_buck.rs` | `cargo test -p piperine-lang --test elab_buck` |
+| Pinned prints (`crates/piperine-language/tests/fixtures/elab/buck.txt`) | integration | the pin moves only by the intended line | `crates/piperine-language/tests/elab_buck.rs` | `cargo test -p piperine-language --test elab_buck` |
 | Records (`examples/buck/SPEC.md`, `README.md`, `GAPS.md`) | integration | each record claim read as text | `crates/piperine-cli/tests/docs.rs` | `cargo test -p piperine-cli --test docs` |
 | `examples/buck/Piperine.toml` (unchanged) | integration | its two runs stay | `crates/piperine-cli/tests/buck.rs` | `cargo test -p piperine-cli --test buck the_buck_has_its_bench_and_two_runs` |
 
@@ -257,7 +257,7 @@ T13 → T15
 
 ### T7: The hiccup lasts 1000 samples
 
-**What**: `examples/buck/src/supervisor.msl` enters `Hiccup` with `retry <- HICCUP_SAMPLES - 1`, so `SoftStart` comes at the 1000th sample after the entry (SPEC §8.5, design "Risks"); the reference model in `crates/piperine-parity/tests/buck_supervisor.rs` sets `hiccup_left = 999` with a comment citing §8.5; the new test `each_hiccup_lasts_1000_samples` counts, in the observed run, the samples from each entry into `Hiccup` to the next `SoftStart` and asserts 1000 against SPEC's number, not against the model; the pinned print `crates/piperine-lang/tests/fixtures/elab/buck.txt` changes by that one constant.
+**What**: `examples/buck/src/supervisor.msl` enters `Hiccup` with `retry <- HICCUP_SAMPLES - 1`, so `SoftStart` comes at the 1000th sample after the entry (SPEC §8.5, design "Risks"); the reference model in `crates/piperine-parity/tests/buck_supervisor.rs` sets `hiccup_left = 999` with a comment citing §8.5; the new test `each_hiccup_lasts_1000_samples` counts, in the observed run, the samples from each entry into `Hiccup` to the next `SoftStart` and asserts 1000 against SPEC's number, not against the model; the pinned print `crates/piperine-language/tests/fixtures/elab/buck.txt` changes by that one constant.
 **Where**: `examples/buck/src/supervisor.msl`
 **Depends on**: None
 **Reuses**: `buck_supervisor.rs` (its script reaches two hiccups)
@@ -267,7 +267,7 @@ T13 → T15
 
 - [x] `each_hiccup_lasts_1000_samples` fails before the model change and passes after it (run once each way, both outcomes in the handoff)
 - [x] `the_supervisor_follows_its_state_table` passes with the reference model at 999
-- [x] `cargo test -p piperine-lang --test elab_buck` passes with the pin's one line changed (`git diff --stat` shows one line in `buck.txt`)
+- [x] `cargo test -p piperine-language --test elab_buck` passes with the pin's one line changed (`git diff --stat` shows one line in `buck.txt`)
 - [x] `cargo test -p piperine-parity --test buck_closed_loop --test buck_whole` pass
 - [x] Gate check passes: `Run supervisor` and the Build line
 - [x] Test count: 1 new test

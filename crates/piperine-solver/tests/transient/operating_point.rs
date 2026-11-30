@@ -5,7 +5,7 @@
 //! globals hold the session's values inside a device.
 
 use piperine_device_fixtures::circuits::CircuitBuilding;
-use piperine_device_fixtures::mixed;
+use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::digital;
 use piperine_abi::layout::{HIGH, LOW};
 use piperine_solver::abi::{AnalogReference, BindBound, ParamValue, BindPort};
@@ -28,9 +28,9 @@ fn a_mixed_loop_settles_at_its_operating_point() {
     assert_eq!(LoopOperatingPoint::bytes_of(bound, "q"), HIGH.to_vec(), "q");
     assert_eq!(LoopOperatingPoint::bytes_of(bound, "code"), LOW.to_vec(), "code = not q");
     assert_eq!(LoopOperatingPoint::bytes_of(bound, "cmp"), LOW.to_vec(), "v(a) < v(r)");
-    assert_eq!(mixed::ReactionCounts::of("comparator"), 2, "up in round 2, down in round 3");
-    assert_eq!(mixed::ReactionCounts::of("dff"), 1, "one rising edge");
-    assert_eq!(mixed::ReactionCounts::of("settle"), 1, "SETTLE fires once");
+    assert_eq!(mixed_design::ReactionCounts::of("comparator"), 2, "up in round 2, down in round 3");
+    assert_eq!(mixed_design::ReactionCounts::of("dff"), 1, "one rising edge");
+    assert_eq!(mixed_design::ReactionCounts::of("settle"), 1, "SETTLE fires once");
 }
 
 #[test]
@@ -44,7 +44,7 @@ fn operating_point_rounds_beyond_the_bound_are_e0506() {
     assert!(text.contains("E0506"), "{text}");
     assert!(text.contains("20 rounds"), "{text}");
     assert!(text.contains("code"), "the net still changing is named: {text}");
-    assert_eq!(mixed::ReactionCounts::of("settle"), 0, "no SETTLE without an operating point");
+    assert_eq!(mixed_design::ReactionCounts::of("settle"), 0, "no SETTLE without an operating point");
 }
 
 #[test]
@@ -56,7 +56,7 @@ fn globals_hold_the_session_values() {
     CircuitBuilding::add_resistor(&mut b, "r1", 1e3, &n, &gnd);
     b.resolution(1e-12);
     b.session_param("vdd", ParamValue::Real(1.8));
-    b.device(mixed::Globals::module(), "probe", &[], &[]);
+    b.device(mixed_design::Globals::module(), "probe", &[], &[]);
     let mut circuit = b.build().expect("build");
     circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("dc");
 
@@ -96,11 +96,11 @@ impl LoopOperatingPoint {
         let a = b.node("a");
         let r = b.node("r");
         CircuitBuilding::add_voltage_source(&mut b, "vr", 0.5, &r, &gnd);
-        b.device(mixed::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[LoopOperatingPoint::net("code"), BindPort::Node(a.clone())]);
-        b.device(mixed::Comparator::module(), "cmp", &[], &[BindPort::Node(a.clone()), BindPort::Node(r.clone()), LoopOperatingPoint::net("cmp")]);
+        b.device(mixed_design::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[LoopOperatingPoint::net("code"), BindPort::Node(a.clone())]);
+        b.device(mixed_design::Comparator::module(), "cmp", &[], &[BindPort::Node(a.clone()), BindPort::Node(r.clone()), LoopOperatingPoint::net("cmp")]);
         b.device(digital::DataFlipFlop::module(), "ff", &[], &[LoopOperatingPoint::net("cmp"), LoopOperatingPoint::net("code"), LoopOperatingPoint::net("q")]);
         b.device(digital::Inverter::module(), "inv", &[], &[LoopOperatingPoint::net(code_from), LoopOperatingPoint::net("code")]);
-        b.device(mixed::SettleCount::module(), "settle", &[], &[]);
+        b.device(mixed_design::SettleCount::module(), "settle", &[], &[]);
         (b, a, r)
     }
 }
