@@ -23,6 +23,7 @@ pub enum ReactionMode {
 /// What one reaction of the shape does, parallel to the shape's reaction.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReactionPlan {
+    /// What the reaction runs.
     pub mode: ReactionMode,
     /// The event pins it listens to, parallel to the reaction's `on`.
     pub on: Vec<u32>,
