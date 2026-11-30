@@ -4,6 +4,10 @@
 keyword is a request override validated by the Rust host; ``time_resolution`` is the convenience
 alias of ``resolution`` and passing both is refused. A session is one-shot: ``run`` arrives with
 the typed results, and ``close`` releases the Rust session once.
+
+A native build or run releases the GIL while it works, so other Python threads execute. No user
+callback enters a solver iteration, and a native call cannot be interrupted before it returns:
+cancellation remains with ``host-iii``.
 """
 
 from __future__ import annotations

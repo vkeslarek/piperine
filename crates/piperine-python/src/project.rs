@@ -3,6 +3,7 @@
 //! the Python spelling; this module only moves the Rust host's results across the boundary.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use piperine_api::{ApiProject, Checked};
 use pyo3::exceptions::PyRuntimeError;
@@ -14,8 +15,8 @@ use crate::failure::{FailureMap, MappedFailure};
 /// The native project: the opened package or lone file, kept for the session it builds.
 #[pyclass(module = "piperine._piperine", name = "_Project")]
 pub(crate) struct NativeProject {
-    /// The project every operation of this object reads.
-    pub(crate) project: ApiProject,
+    /// The project every operation of this object reads; the session worker shares it.
+    pub(crate) project: Arc<ApiProject>,
 }
 
 impl NativeProject {
@@ -27,7 +28,7 @@ impl NativeProject {
     /// Opens `path` by Rust's rule: a directory is the package at it, anything else a lone file.
     fn opened(py: Python<'_>, path: PathBuf) -> PyResult<NativeProject> {
         let opened = if path.is_dir() { ApiProject::at(&path) } else { ApiProject::file(&path) };
-        opened.map(|project| NativeProject { project }).map_err(|failure| FailureMap::raised(py, &failure))
+        opened.map(|project| NativeProject { project: Arc::new(project) }).map_err(|failure| FailureMap::raised(py, &failure))
     }
 
     /// One failure raised as its mapped exception; several as `ExceptionGroup`.
@@ -87,7 +88,7 @@ impl NativeProject {
     fn session(&self, py: Python<'_>, run: Option<String>, keywords: Option<&Bound<'_, PyDict>>) -> PyResult<crate::session::NativeSession> {
         let empty = PyDict::new(py);
         let keywords = keywords.unwrap_or(&empty);
-        crate::session::NativeSession::open(py, &self.project, run, keywords)
+        crate::session::NativeSession::open(py, self.project.clone(), run, keywords)
     }
 
     /// Every stage before a backend; a single failure is raised as its mapped exception, several

@@ -726,12 +726,12 @@ promise is added.
 - Skill: NONE
 
 **Done when**:
-- [ ] A second Python thread executes while a native run is in progress
-- [ ] A second in-flight operation on one session is refused; a closed session is refused
-- [ ] No user Python callback is invoked from the solver
-- [ ] The documentation states that cancellation remains with `host-iii`
-- [ ] Python gate passes
-- [ ] Test count: the new tests pass; no existing test removed
+- [x] A second Python thread executes while a native run is in progress
+- [x] A second in-flight operation on one session is refused; a closed session is refused
+- [x] No user Python callback is invoked from the solver
+- [x] The documentation states that cancellation remains with `host-iii`
+- [x] Python gate passes
+- [x] Test count: the new tests pass; no existing test removed
 
 **Tests**: e2e
 **Gate**: quick (Python)

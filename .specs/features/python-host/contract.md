@@ -343,3 +343,4 @@ recorded was deleted, so the guards are green rather than known-red.
 | T16 node sources | 319 | 146 | 144/144 (not run; no Rust change) | 75 |
 | T17 every analysis | 319 | 146 | 144/144 (not run; no Rust change) | 84 |
 | T18 host actions | 319 | 146 | 144/144 (not run; no Rust change) | 92 |
+| T19 responsive native calls | 319 | 146 | 144/144 (not run; no Rust change) | 96 |
