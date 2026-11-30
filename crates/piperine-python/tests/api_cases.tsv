@@ -14,6 +14,11 @@ ApiVerdict	Verdict.failed	test_a_failing_check_is_reported_verbatim	the failed c
 ApiVerdict	Verdict.fatal	test_a_model_fatal_is_a_verdict_not_an_exception	the fatal record
 ApiVerdict	Verdict.passed	test_a_passing_run_reports_its_checks	the pass flag
 ApiVerdict	Verdict.targets	test_targets_keep_the_last_margin_and_never_fail_a_run	the target margins
+ApiVerdict::checks	Verdict.checks	test_a_passing_run_reports_its_checks	the check count
+ApiVerdict::failed	Verdict.failed	test_a_failing_check_is_reported_verbatim	the failed checks
+ApiVerdict::fatal	Verdict.fatal	test_a_model_fatal_is_a_verdict_not_an_exception	the fatal record
+ApiVerdict::passed	Verdict.passed	test_a_passing_run_reports_its_checks	the pass flag
+ApiVerdict::targets	Verdict.targets	test_targets_keep_the_last_margin_and_never_fail_a_run	the target margins
 ApiVerdict::judge	Session.verdict	test_a_passing_run_reports_its_checks	the Rust verdict
 Backend	Backend	test_backend_names_parse_and_session_type	Backend is the selected backend type
 Backend	Backend.INTERPRETER	test_backend_names_parse_and_session_type	interp is the interpreter

@@ -23,14 +23,14 @@ ApiVerdict	Verdict.failed	bound	a field of the judged verdict
 ApiVerdict	Verdict.fatal	bound	a field of the judged verdict
 ApiVerdict	Verdict.passed	bound	a field of the judged verdict
 ApiVerdict	Verdict.targets	bound	a field of the judged verdict
-ApiVerdict::checks	-	exception	internal host item; the bound Python path does not expose it
-ApiVerdict::failed	-	exception	internal host item; the bound Python path does not expose it
-ApiVerdict::fatal	-	exception	internal host item; the bound Python path does not expose it
+ApiVerdict::checks	Verdict.checks	bound	the method's value is the field on the judged verdict
+ApiVerdict::failed	Verdict.failed	bound	the method's value is the field on the judged verdict
+ApiVerdict::fatal	Verdict.fatal	bound	the method's value is the field on the judged verdict
 ApiVerdict::is_fatal	-	exception	the fatal record is read through Verdict.fatal
 ApiVerdict::judge	Session.verdict	bound	the verdict of the completed run
 ApiVerdict::new	-	exception	verdict construction is internal to ApiVerdict::judge
-ApiVerdict::passed	-	exception	internal host item; the bound Python path does not expose it
-ApiVerdict::targets	-	exception	internal host item; the bound Python path does not expose it
+ApiVerdict::passed	Verdict.passed	bound	the method's value is the field on the judged verdict
+ApiVerdict::targets	Verdict.targets	bound	the method's value is the field on the judged verdict
 Backend	Backend	bound	the backend name type
 Backend	Backend.INTERPRETER	bound	the `interp` variant as its name
 Backend	Backend.RUST	bound	the `rust` variant as its name
