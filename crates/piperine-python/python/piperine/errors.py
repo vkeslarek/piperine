@@ -77,6 +77,12 @@ class SolverError(Failure):
 class IoError(Failure):
     """A file could not be read or written."""
 
+    @classmethod
+    def for_path(cls, path: object, error: OSError) -> IoError:
+        """The ``IoError`` of a write that failed for ``path``, naming the path and the cause."""
+        message = f"{path}: {error}"
+        return cls(message, report=f"error: {message}\n", stage="io")
+
 
 __all__ = [
     "BackendError",

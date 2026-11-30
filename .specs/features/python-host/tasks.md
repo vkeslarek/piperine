@@ -489,12 +489,12 @@ Do not claim CLI byte parity.
 - Skill: NONE
 
 **Done when**:
-- [ ] A round-trip parse of the CSV gives the same typed cells
-- [ ] Composite and absent values are written as specified; no analysis reruns
-- [ ] A write failure raises `IoError` naming the path
-- [ ] The test states explicitly that CLI CSV byte parity is not claimed
-- [ ] Python gate passes
-- [ ] Test count: the new tests pass; no existing test removed
+- [x] A round-trip parse of the CSV gives the same typed cells
+- [x] Composite and absent values are written as specified; no analysis reruns
+- [x] A write failure raises `IoError` naming the path
+- [x] The test states explicitly that CLI CSV byte parity is not claimed
+- [x] Python gate passes
+- [x] Test count: the new tests pass; no existing test removed
 
 **Tests**: e2e
 **Gate**: quick (Python)

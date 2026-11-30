@@ -7,11 +7,15 @@ so it and its arrays stay valid after the session closes.
 
 from __future__ import annotations
 
+import csv
 from os import PathLike
+from pathlib import Path
 
 import numpy as np
 
 from . import _piperine
+from .errors import IoError
+from .values import ABSENT, ExactFloat
 
 _DTYPES = {
     "f64": np.dtype("<f8"),
@@ -81,6 +85,38 @@ class Table:
     def _expanded(self) -> Table:
         """The table with each composite column replaced by one column per leaf."""
         return Table(self._native.expanded(True))
+
+    @staticmethod
+    def _csv_text(value: object) -> str:
+        """One typed cell as Python's CSV text: exact, without narrowing, and ``ABSENT`` empty."""
+        if value is ABSENT:
+            return ""
+        if isinstance(value, bool):
+            return "true" if value else "false"
+        if isinstance(value, ExactFloat):
+            return str(value)
+        if isinstance(value, np.floating):
+            return repr(float(value))
+        if isinstance(value, np.integer):
+            return str(int(value))
+        if isinstance(value, (int, float)):
+            return repr(value) if isinstance(value, float) else str(value)
+        if isinstance(value, str):
+            return value
+        raise ValueError(f"the cell {value!r} has no CSV text")
+
+    def to_csv(self, path: str | PathLike[str]) -> None:
+        """Write the table as Python-side CSV: no rerun, no CLI byte-parity claim."""
+        target = Path(path)
+        table = self._expanded()
+        try:
+            with target.open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.writer(handle)
+                writer.writerow(table.columns)
+                for row in range(len(table)):
+                    writer.writerow([Table._csv_text(table._cell(row, column)) for column in range(len(table.columns))])
+        except OSError as error:
+            raise IoError.for_path(target, error) from error
 
     def __repr__(self) -> str:
         return f"Table(columns={list(self.columns)!r}, rows={len(self)})"
