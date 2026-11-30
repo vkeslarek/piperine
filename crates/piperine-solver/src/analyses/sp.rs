@@ -47,8 +47,11 @@ use num_complex::Complex;
 /// and its 1-based port number. The host builds one per port and passes them to the analysis.
 #[derive(Clone, Debug)]
 pub struct SpPort {
+    /// One-based port number.
     pub number: usize,
+    /// Circuit node where the port is connected.
     pub node: NodeIdentifier,
+    /// Port termination and power-wave reference impedance in ohms.
     pub reference_impedance: f64,
 }
 
@@ -56,7 +59,9 @@ pub struct SpPort {
 /// them) and the frequency sweep.
 #[derive(Clone, Debug)]
 pub struct SpOptions {
+    /// Ports in scattering matrix index order.
     pub ports: Vec<SpPort>,
+    /// Frequencies at which the scattering matrix is solved.
     pub sweep: AcSweepAnalysisOptions,
 }
 
@@ -470,5 +475,4 @@ mod tests {
         assert!(result.err().unwrap().to_string().contains("unknown node"));
     }
 }
-
 

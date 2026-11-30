@@ -146,6 +146,7 @@ impl DcSystem<'_> {
     }
 }
 
+/// Solves circuit operating points using Newton iteration and convergence strategies.
 pub struct DcSolver<'a> {
     pub system: DcSystem<'a>,
     pub solver: NewtonRaphsonSolver<AnalogReference, f64>,
@@ -176,6 +177,7 @@ pub struct DcSolver<'a> {
 }
 
 impl<'a> DcSolver<'a> {
+    /// Prepares the circuit and Newton system for operating-point analysis.
     pub fn new(circuit: &'a mut CircuitInstance, mut context: AnalysisContext) -> crate::circuit::result::Result<Self> {
         AnalysisContext::initialize_global();
         let bound = &circuit.abi;

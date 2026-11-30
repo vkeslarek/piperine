@@ -11,6 +11,7 @@ use super::sides::{SideAnalysisKind, SideObservation};
 
 /// Where the host receives observations.
 pub trait Sink {
+    /// Receives an observation once the protocol delivers it.
     fn observe(&mut self, o: &SideObservation);
 }
 
@@ -25,6 +26,7 @@ pub(super) struct SinkDelivery {
 }
 
 impl SinkDelivery {
+    /// Installs the host's destination for subsequent observations.
     pub(super) fn set_sink(&mut self, sink: Box<dyn Sink>) {
         self.sink = Some(sink);
     }

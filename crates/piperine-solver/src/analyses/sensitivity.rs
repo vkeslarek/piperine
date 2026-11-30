@@ -33,7 +33,9 @@ use piperine_analog_solver::math::linear::Stamp;
 /// w.r.t. its parameter `param`, at the converged operating point.
 #[derive(Debug, Clone)]
 pub struct ParamRequest {
+    /// Path of the device instance whose residual is differentiated.
     pub label: String,
+    /// Name of the instance parameter to differentiate against.
     pub param: String,
 }
 
@@ -50,9 +52,13 @@ pub enum SensitivityEngine {
 /// engine that produced them. `Stamp::RightHandSide(ref, ∂F_ref/∂param)` per MNA row.
 #[derive(Debug, Clone)]
 pub struct ParamDerivative {
+    /// Path of the differentiated device instance.
     pub label: String,
+    /// Name of the parameter used for differentiation.
     pub param: String,
+    /// Residual derivative stamps indexed by analog equation.
     pub stamps: Vec<Stamp<AnalogReference, f64>>,
+    /// Method used to obtain the derivative.
     pub engine: SensitivityEngine,
 }
 
@@ -295,6 +301,7 @@ impl<'a> ParamStampCollector<'a> {
         Ok(derivs)
     }
 
+    /// Prepares a collector over the circuit and its analysis context.
     pub fn new(circuit: &'a mut CircuitInstance, context: AnalysisContext) -> Self {
         Self { circuit, context, fallback_users: HashSet::new(), force_fallback: false }
     }
@@ -382,6 +389,4 @@ impl<'a> ParamStampCollector<'a> {
     }
 
 }
-
-
 

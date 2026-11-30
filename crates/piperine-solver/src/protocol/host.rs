@@ -16,10 +16,16 @@ pub enum SetOutcome {
     /// Queued as a host commit.
     Committed,
     /// Not committed: a `check` came out false, or a `RESHAPE` inside a transient.
-    Refused { reason: String },
+    Refused {
+        /// Explanation of the failed check or transient reshape.
+        reason: String,
+    },
     /// Outside a transient, the write needs `instance` re-created (abi.md P6);
     /// nothing was committed.
-    Reshape { instance: String },
+    Reshape {
+        /// Instance that must be recreated for the write.
+        instance: String,
+    },
 }
 
 /// A host write `(net, offset, bytes)` as the protocol performs it.

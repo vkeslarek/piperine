@@ -25,29 +25,50 @@ use std::collections::HashMap;
 
 // ── request/state ────────────────────────────────────────────────────────
 
+/// Classification of a device noise source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum NoiseKind { Thermal, Shot, Flicker, Other }
+pub enum NoiseKind {
+    /// Noise due to thermal fluctuations.
+    Thermal,
+    /// Noise due to discrete charge transport.
+    Shot,
+    /// Flicker noise.
+    Flicker,
+    /// A source without a more specific classification.
+    Other,
+}
 
+/// A noise source between two analog terminals.
 pub struct Noise {
+    /// Terminals across which the source acts.
     pub terminals: (AnalogReference, AnalogReference),
+    /// Source magnitude.
     pub value: f64,
+    /// Optional source name for reporting.
     pub name: Option<String>,
+    /// Classification used in reports.
     pub kind: NoiseKind,
 }
 
 impl Noise {
+    /// Creates an unnamed source with the given terminals and magnitude.
     pub fn new(terminals: (AnalogReference, AnalogReference), value: f64) -> Self {
         Self { terminals, value, name: None, kind: NoiseKind::Other }
     }
+    /// Assigns a report name and classification to the source.
     pub fn named(mut self, name: impl Into<String>, kind: NoiseKind) -> Self {
         self.name = Some(name.into()); self.kind = kind; self
     }
 }
 
+/// Frequency sweep and output selection for noise analysis.
 #[derive(Clone, Debug)]
 pub struct NoiseAnalysisOptions {
+    /// Frequency points at which noise is evaluated.
     pub sweep_options: AcSweepAnalysisOptions,
+    /// Positive output node when measuring a voltage.
     pub output_node: NodeIdentifier,
+    /// Reference node when measuring a voltage.
     pub reference_node: NodeIdentifier,
     /// The path of the instance whose `STIM` inputs are the analysis input: with it the result
     /// carries the input-referred noise (`inoise`). An instance with no `STIM` input is refused

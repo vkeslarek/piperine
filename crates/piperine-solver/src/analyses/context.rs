@@ -23,8 +23,11 @@ static INIT: Once = Once::new();
 /// exactly — the `as_str` is the comparison key the device reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ContextAnalysisKind {
+    /// Operating-point analysis.
     Dc,
+    /// Transient analysis.
     Tran,
+    /// Small-signal frequency analysis.
     Ac,
 }
 
@@ -49,6 +52,7 @@ impl ContextAnalysisKind {
 /// `Debug`/`Default` are hand-written — see the impls below.
 #[derive(Clone)]
 pub struct AnalysisContext {
+    /// Numerical tolerances shared by the analysis.
     pub tolerances: Tolerances,
     /// The bound on the rounds of an operating point (`E0506`); 20 unless the host says otherwise.
     pub max_rounds: u32,
@@ -82,6 +86,7 @@ impl AnalysisContext {
     /// The default bound on the rounds of an operating point.
     pub const DEFAULT_MAX_ROUNDS: u32 = 20;
 
+    /// Initializes process-wide tracing and linear algebra parallelism once.
     pub fn initialize_global() {
         INIT.call_once(|| {
             // Keep piperine's own diagnostics at INFO, but silence the Cranelift

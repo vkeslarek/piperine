@@ -27,7 +27,9 @@ use crate::AnalysisContext;
 /// [`CircuitInstance::set`](crate::circuit::instance::CircuitInstance::set).
 #[derive(Debug, Clone)]
 pub struct SensitivityAnalysisOptions {
+    /// Solved analog nets to differentiate.
     pub outputs: Vec<CircuitNet>,
+    /// Instance paths and parameter names to perturb.
     pub params: Vec<(String, String)>,
     /// Relative finite-difference step (absolute fallback when the
     /// parameter value is 0). Default `1e-6`.
@@ -35,6 +37,7 @@ pub struct SensitivityAnalysisOptions {
 }
 
 impl SensitivityAnalysisOptions {
+    /// Selects outputs and parameters with the default relative perturbation.
     pub fn new(outputs: Vec<CircuitNet>, params: Vec<(String, String)>) -> Self {
         Self { outputs, params, parameter_step_relative: 1e-6 }
     }
@@ -44,6 +47,7 @@ impl SensitivityAnalysisOptions {
 /// `(output label, "element.param")`.
 #[derive(Debug, Clone)]
 pub struct SensitivityResult {
+    /// Derivatives keyed by output label and instance-qualified parameter name.
     pub derivatives: HashMap<(String, String), f64>,
 }
 
@@ -56,6 +60,7 @@ impl SensitivityResult {
 
 // ── driver ───────────────────────────────────────────────────────────────
 
+/// Computes operating-point sensitivities by perturbing device parameters.
 pub struct SensitivitySolver<'a> {
     circuit: &'a mut CircuitInstance,
     options: SensitivityAnalysisOptions,
@@ -65,6 +70,7 @@ pub struct SensitivitySolver<'a> {
 }
 
 impl<'a> SensitivitySolver<'a> {
+    /// Prepares finite-difference sensitivity analysis with the default convergence policy.
     pub fn new(
         circuit: &'a mut CircuitInstance,
         options: SensitivityAnalysisOptions,
@@ -121,12 +127,14 @@ impl<'a> SensitivitySolver<'a> {
         self.circuit.set(label, param, crate::circuit::bind::ParamValue::Real(value))
     }
 
+    /// Solves an operating point using the sensitivity analysis policy.
     fn solve_op(&mut self) -> crate::circuit::result::Result<crate::circuit::result::DcAnalysisResult> {
         let mut dc = DcSolver::new(self.circuit, self.context.clone())?;
         dc.policy = self.policy.clone();
         dc.solve()
     }
 
+    /// Perturbs each selected parameter and returns central-difference derivatives.
     pub fn solve(mut self) -> crate::circuit::result::Result<SensitivityResult> {
         // Validate everything up front — no partial writes on a bad request.
         let mut currents = Vec::with_capacity(self.options.params.len());

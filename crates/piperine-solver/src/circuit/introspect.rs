@@ -7,9 +7,13 @@
 /// A runtime parameter, query, or operating-variable value.
 #[derive(Debug, Clone, PartialEq)]
 pub enum IntrospectValue {
+    /// A real value.
     Real(f64),
+    /// An integer value.
     Integer(i64),
+    /// A Boolean value.
     Boolean(bool),
+    /// A text value.
     Text(String),
     /// The exact bytes of a pin: a composite, or an integer an `f64` cannot hold.
     Bytes(Vec<u8>),
@@ -41,10 +45,15 @@ impl IntrospectValue {
 /// The type a [`IntrospectValue`] takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ValueKind {
+    /// A real value.
     Real,
+    /// An integer value.
     Integer,
+    /// A Boolean value.
     Boolean,
+    /// A text value.
     Text,
+    /// An exact byte representation.
     Bytes,
 }
 
@@ -61,6 +70,7 @@ pub struct ProbeSelection {
 }
 
 impl ProbeSelection {
+    /// An empty selection, recording no device observables.
     pub fn new() -> Self {
         Self::default()
     }

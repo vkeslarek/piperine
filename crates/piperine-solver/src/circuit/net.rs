@@ -107,6 +107,7 @@ impl CircuitNet {
         (self.dense != Self::NONE).then_some(self.dense)
     }
 
+    /// The category of solved signal represented by this net.
     pub fn kind(&self) -> CircuitNetKind {
         self.kind
     }
@@ -121,6 +122,7 @@ impl CircuitNet {
         &self.label
     }
 
+    /// Whether this net is a pseudo net without a dense solve index.
     pub fn is_ground(&self) -> bool {
         self.kind == CircuitNetKind::Pseudo && self.dense == Self::NONE
     }

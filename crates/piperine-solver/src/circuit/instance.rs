@@ -33,7 +33,9 @@ use crate::analyses::transient::TransientSolver;
 ///    [`from_netlist`](Self::from_netlist) (the
 ///    builder's output) and documented re-entry.
 pub struct CircuitInstance {
+    /// Host-supplied circuit title.
     pub title: String,
+    /// Analog unknowns and their netlist references.
     pub netlist: AnalogNetlist,
     /// The bound device instances (the device contract), bound by `build`.
     pub(crate) abi: crate::circuit::bind::BindBound,
@@ -50,6 +52,7 @@ impl CircuitInstance {
     // Read-only views of the built circuit's structure: the analog netlist,
     // the unified net naming layer and the bound device instances.
 
+    /// The analog netlist underlying this circuit.
     pub fn netlist(&self) -> &AnalogNetlist { &self.netlist }
 
     /// The bound device instances, which `build` binds.
@@ -99,14 +102,17 @@ impl CircuitInstance {
     // one line each — the analysis itself lives in its driver under
     // `crate::analyses`.
 
+    /// Prepares a DC analysis borrowing this circuit.
     pub fn dc(&mut self, context: AnalysisContext) -> crate::circuit::result::Result<DcSolver<'_>> {
         DcSolver::new(self, context)
     }
 
+    /// Prepares an AC analysis borrowing this circuit.
     pub fn ac(&mut self, context: AnalysisContext) -> crate::circuit::result::Result<AcSolver<'_>> {
         AcSolver::new(self, context)
     }
 
+    /// Prepares a transient analysis with the requested time options.
     pub fn transient(
         &mut self,
         transient_options: TransientAnalysisOptions,
@@ -115,6 +121,7 @@ impl CircuitInstance {
         TransientSolver::new(self, transient_options, context)
     }
 
+    /// Prepares a noise analysis with the requested output and sweep.
     pub fn noise(
         &mut self,
         options: NoiseAnalysisOptions,
@@ -123,6 +130,7 @@ impl CircuitInstance {
         NoiseSolver::new(self, options, context)
     }
 
+    /// Prepares a transfer function analysis with the requested input and output.
     pub fn transfer_function(
         &mut self,
         options: TransferFunctionAnalysisOptions,
@@ -188,6 +196,7 @@ impl CircuitInstance {
     //
     // Host writes to the bound device instances, and the per-run temperature.
 
+    /// Sets the bound devices' temperature once before analysis.
     pub(crate) fn setup_all(&mut self, ctx: &AnalysisContext) -> crate::circuit::result::Result<()> {
         if self.is_set_up { return Ok(()); }
         self.abi.set_temperature(ctx.tolerances.temperature, ctx.tolerances.temperature_given);

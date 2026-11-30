@@ -19,6 +19,7 @@ pub struct Solver {
 }
 
 impl Solver {
+    /// Owns a circuit with default analysis context, policy, and transient options.
     pub fn new(circuit: crate::circuit::instance::CircuitInstance) -> Self {
         Self {
             circuit,
@@ -29,6 +30,7 @@ impl Solver {
         }
     }
 
+    /// Replaces the context shared by the analyses.
     pub fn with_context(mut self, ctx: AnalysisContext) -> Self {
         self.context = ctx;
         self
@@ -40,6 +42,7 @@ impl Solver {
         self
     }
 
+    /// Replaces the options used to construct transient analyses.
     pub fn with_tran_opts(mut self, opts: transient::TransientAnalysisOptions) -> Self {
         self.tran_opts = opts;
         self
@@ -77,6 +80,7 @@ impl Solver {
         self
     }
 
+    /// Prepares a DC analysis with this solver's policy and host hooks.
     pub fn dc(&mut self) -> crate::circuit::result::Result<dc::DcSolver<'_>> {
         let mut solver = self.circuit.dc(self.context.clone())?;
         solver.policy = self.policy.clone();
@@ -84,6 +88,7 @@ impl Solver {
         Ok(solver)
     }
 
+    /// Prepares a transient analysis with the configured options and host hooks.
     pub fn tran(&mut self) -> crate::circuit::result::Result<transient::TransientSolver<'_>> {
         let mut solver = self.circuit.transient(self.tran_opts.clone(), self.context.clone())?;
         solver.policy = self.policy.clone();
@@ -91,24 +96,29 @@ impl Solver {
         Ok(solver)
     }
 
+    /// Prepares an AC analysis with this solver's policy and host hooks.
     pub fn ac(&mut self) -> crate::circuit::result::Result<ac::AcSolver<'_>> {
         let mut solver = ac::AcSolver::observed_by(&mut self.circuit, self.context.clone(), self.host.clone())?;
         solver.policy = self.policy.clone();
         Ok(solver)
     }
 
+    /// Prepares a noise analysis with the requested options and host hooks.
     pub fn noise(&mut self, opts: noise::NoiseAnalysisOptions) -> crate::circuit::result::Result<noise::NoiseSolver<'_>> {
         noise::NoiseSolver::observed_by(&mut self.circuit, opts, self.context.clone(), self.host.clone())
     }
 
+    /// Prepares a transfer function analysis with the requested options.
     pub fn tf(&mut self, opts: tf::TransferFunctionAnalysisOptions) -> crate::circuit::result::Result<tf::TransferFunctionSolver<'_>> {
         self.circuit.transfer_function(opts, self.context.clone())
     }
 
+    /// The circuit owned by this solver.
     pub fn circuit(&self) -> &crate::circuit::instance::CircuitInstance {
         &self.circuit
     }
 
+    /// The context shared by analyses prepared by this solver.
     pub fn context(&self) -> &AnalysisContext {
         &self.context
     }
