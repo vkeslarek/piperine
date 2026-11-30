@@ -271,11 +271,11 @@ installed-package gates and record their commands in `contract.md`.
 - Skill: NONE
 
 **Done when**:
-- [ ] `import piperine` succeeds from a directory outside the checkout
-- [ ] `piperine.__version__` and `piperine._piperine` exist and are tested
-- [ ] `pytest` collects and passes the import test in the installed-package lane
-- [ ] The Python gate and installed-package gate commands are recorded in `contract.md`
-- [ ] Test count: the new import tests pass; no existing test removed
+- [x] `import piperine` succeeds from a directory outside the checkout
+- [x] `piperine.__version__` and `piperine._piperine` exist and are tested
+- [x] `pytest` collects and passes the import test in the installed-package lane
+- [x] The Python gate and installed-package gate commands are recorded in `contract.md`
+- [x] Test count: the new import tests pass; no existing test removed
 
 **Tests**: e2e
 **Gate**: quick (Python)

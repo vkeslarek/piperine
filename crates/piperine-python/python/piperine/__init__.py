@@ -3,4 +3,8 @@
 The native extension is :mod:`piperine._piperine`; this package is the typed facade over it.
 """
 
-__all__: list[str] = []
+from . import _piperine
+
+__all__ = ["__version__"]
+
+__version__ = _piperine.__version__

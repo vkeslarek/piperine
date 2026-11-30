@@ -270,14 +270,51 @@ The Rust gates are the existing ones. The Python gates are established by T3, no
   `cargo test -p piperine-repository-guards`.
 - Quick API: `cargo test -p piperine-api`.
 - Quick CLI: `cargo test -p piperine-cli`.
-- Python (T3 onward): build/install `crates/piperine-python` into
-  `/var/tmp/piperine-python-venv` with maturin and run
-  `pytest crates/piperine-python/tests`; the installed-package lane installs the package into a
-  fresh venv and imports/tests it from outside the checkout. T3 records the exact commands that
-  work in this worktree.
+- Python (T3 onward; established by T3): the exact commands that work in this worktree are:
+
+  ```sh
+  # build the wheel (the extension is never imported from the source directory)
+  cd /home/keslarek/Git/piperine-python-host
+  VIRTUAL_ENV=/var/tmp/piperine-python-venv \
+  CARGO_TARGET_DIR=/var/tmp/piperine-python-host-target \
+  TMPDIR=/var/tmp/piperine-python-host-tmp CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+  /var/tmp/piperine-python-venv/bin/maturin build \
+    --manifest-path crates/piperine-python/Cargo.toml --features python \
+    --out /var/tmp/piperine-python-host-wheels
+  /var/tmp/piperine-python-venv/bin/pip install --no-deps \
+    /var/tmp/piperine-python-host-wheels/piperine-0.4.0-cp311-abi3-*.whl
+  cd /var/tmp
+  /var/tmp/piperine-python-venv/bin/pytest \
+    /home/keslarek/Git/piperine-python-host/crates/piperine-python/tests
+  ```
+
+  `maturin develop` in maturin 1.16 installs the facade as editable (a `.pth` to
+  `crates/piperine-python/python`), so the gate above builds a wheel and installs that instead:
+  the import must resolve from `site-packages`, not from the checkout. The feature venv has
+  CPython 3.13.5, maturin 1.16.0 and pytest 9.2.0; the wheel is `cp311-abi3`, and PyO3 0.23.5 is
+  the cached binding.
+
+- Installed-package gate (fresh venv, import from outside the checkout; T3):
+
+  ```sh
+  python3 -m venv /var/tmp/piperine-python-install-venv
+  cd /home/keslarek/Git/piperine-python-host
+  CARGO_TARGET_DIR=/var/tmp/piperine-python-host-target \
+  TMPDIR=/var/tmp/piperine-python-host-tmp CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+  /var/tmp/piperine-python-install-venv/bin/pip install ./crates/piperine-python pytest
+  cd /var/tmp
+  /var/tmp/piperine-python-install-venv/bin/pytest \
+    /home/keslarek/Git/piperine-python-host/crates/piperine-python/tests
+  ```
+
+  `CARGO_TARGET_DIR` must be set on the `pip install` too: the build backend runs maturin and
+  cargo in a subprocess. The environment's own `CARGO_TARGET_DIR` points at a stale file, so an
+  invocation without the override fails in the wheel build, not in the package.
 
 ## Test count ledger
 
 | After | `piperine-api` | `piperine-cli` | `piperine-repository-guards` | Python pytest |
 | --- | --- | --- | --- | --- |
 | T1 baseline | 310 | 144 | 143/144 (known-red worklist row) | none yet |
+| T2 scaffold | 310 | 144 | 143/144 | none yet |
+| T3 import | 310 | 144 | 143/144 | 2 (feature venv and installed-package venv) |
