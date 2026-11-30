@@ -15,20 +15,24 @@ mod cache;
 mod compile;
 mod compiled;
 mod error;
+mod linker;
 mod load;
 pub mod print;
 pub mod rt;
 mod rustc;
 mod shape_check;
 mod settings;
+mod toolchain;
 
 pub use abi_source::AbiSource;
 pub use cache::{Cache, Entry, Key, Manifest};
 pub use compiled::{Compiled, Report};
 pub use error::Error;
 pub use load::Loaded;
-pub use rustc::Rustc;
-pub use settings::Settings;
+pub use linker::Linker;
+pub use rustc::{CompilerSearch, Rustc};
+pub use settings::{Mirror, Settings};
+pub use toolchain::{Component, Toolchain};
 
 #[cfg(test)]
 #[allow(dead_code)]

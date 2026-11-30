@@ -1,0 +1,38 @@
+//! The system linker `rustc` drives on Linux and macOS. A `cdylib` cannot be linked there with
+//! the compiler's bundled `rust-lld` alone (it needs the C library's link-time files, which come
+//! with the system C toolchain), so the C toolchain is required and its absence is named with
+//! the command that installs it. On Windows the pinned `x86_64-pc-windows-gnu` toolchain carries
+//! its own linker and nothing is checked.
+
+use std::process::{Command, Stdio};
+
+use crate::error::Error;
+
+pub struct Linker;
+
+impl Linker {
+    /// `Ok` when this host can link what `rustc` builds; `Error::NoLinker` otherwise.
+    pub fn require() -> Result<(), Error> {
+        match std::env::consts::OS {
+            "windows" => Ok(()),
+            "macos" => Linker::succeeds("xcode-select", &["-p"]).then_some(()).ok_or(Error::NoLinker {
+                looked_for: "the Xcode Command Line Tools (`xcode-select -p`)".to_string(),
+                hint: "xcode-select --install",
+            }),
+            _ => Linker::succeeds("cc", &["--version"]).then_some(()).ok_or(Error::NoLinker {
+                looked_for: "`cc` on PATH".to_string(),
+                hint: "sudo apt install build-essential (Debian, Ubuntu) or sudo dnf install gcc (Fedora)",
+            }),
+        }
+    }
+
+    fn succeeds(program: &str, arguments: &[&str]) -> bool {
+        Command::new(program)
+            .args(arguments)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    }
+}
