@@ -345,3 +345,4 @@ recorded was deleted, so the guards are green rather than known-red.
 | T18 host actions | 319 | 146 | 144/144 (not run; no Rust change) | 92 |
 | T19 responsive native calls | 319 | 146 | 144/144 (not run; no Rust change) | 96 |
 | T20 backend errors | 319 | 146 | 144/144 (not run; no Rust change) | 100 |
+| T21 host surface parity gate | 319 | 146 | 144/144 (not run; no Rust change) | 104 |

@@ -25,10 +25,4 @@ impl NativeBackend {
     fn parse(py: Python<'_>, text: &str) -> PyResult<&'static str> {
         Backend::parse(text).map(|backend| backend.name()).map_err(|failure| FailureMap::keyword(py, &failure))
     }
-
-    /// The backend names, in the order Rust lists them.
-    #[staticmethod]
-    fn names() -> Vec<&'static str> {
-        Backend::ALL.iter().map(Backend::name).collect()
-    }
 }

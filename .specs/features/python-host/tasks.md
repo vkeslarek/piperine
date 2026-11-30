@@ -786,12 +786,12 @@ stale rows fail. The host pairing rules of MD-88/PYH-16 are enforced.
 - Skill: NONE
 
 **Done when**:
-- [ ] The mapping table covers every current public host operation the Python binding exposes
-- [ ] Every Pythonic adaptation and exception names its Rust item and reason; no wildcard
-- [ ] Removing one native binding and adding one unbound Rust host member each fail the gate
-- [ ] The gate inspects the installed module, not only the `.pyi`
-- [ ] Python gate passes
-- [ ] Test count: the new gate tests pass; no existing test removed
+- [x] The mapping table covers every current public host operation the Python binding exposes
+- [x] Every Pythonic adaptation and exception names its Rust item and reason; no wildcard
+- [x] Removing one native binding and adding one unbound Rust host member each fail the gate
+- [x] The gate inspects the installed module, not only the `.pyi`
+- [x] Python gate passes
+- [x] Test count: the new gate tests pass; no existing test removed
 
 **Tests**: e2e
 **Gate**: quick (Python)
