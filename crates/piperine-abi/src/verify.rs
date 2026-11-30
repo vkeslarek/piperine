@@ -12,7 +12,9 @@ use crate::raw::{cell, part};
 pub struct Mismatch {
     /// The partial's index in the function's `partials`.
     pub partial: u32,
+    /// Derivative returned by the device for the seeded partial.
     pub declared: f64,
+    /// Central finite-difference approximation of the derivative.
     pub finite: f64,
 }
 
@@ -23,7 +25,11 @@ pub enum VerifyVerdict {
     Exact,
     /// The function writes limit input `limit` and its `LIMITED` differs from
     /// `PROPOSED` here: the point is skipped and nothing is compared (§8).
-    Skipped { limit: u32 },
+    Skipped {
+        /// Index of the limit input whose proposed and limited values differ.
+        limit: u32,
+    },
+    /// Declared partials that do not agree with their finite differences.
     Mismatch(Vec<Mismatch>),
 }
 

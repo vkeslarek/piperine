@@ -19,16 +19,27 @@ pub type ShapeRef = Arc<ShapeBuffer>;
 /// One pin (abi.md §3.1). The layout is copied, names included.
 #[derive(Clone, Copy, Debug)]
 pub struct PinSpec<'a> {
+    /// Pin name.
     pub name: &'a str,
+    /// Source position, normally `file:line:col`.
     pub origin: &'a str,
+    /// Carrier kind, a `raw::kind` constant.
     pub kind: u32,
+    /// Pin role, a `raw::role` constant.
     pub role: u32,
+    /// For a global pin, its `raw::global` constant.
     pub global: u32,
+    /// `raw::pin_flag` bits.
     pub flags: u32,
+    /// Carrier layout; copied into the shape along with its field names.
     pub layout: &'a ShapeLayout<'a>,
+    /// Unit associated with the pin.
     pub unit: &'a str,
+    /// With `HAS_INIT`, the initial commit, parameter default, or Newton start bytes.
     pub initial_value: &'a [u8],
+    /// With `HAS_CHECK`, the index of a discrete `BOOL` pin controlling host writes.
     pub check: u32,
+    /// Continuous unknown and row tolerances, respectively; zero selects the session default.
     pub abstol: [f64; 2],
     /// 0: one carrier; `>= 1`: an array pin of this many elements of `layout` (a `DISCRETE` pin).
     pub count: u64,
@@ -72,43 +83,66 @@ impl<'a> PinSpec<'a> {
 /// One term.
 #[derive(Clone, Copy, Debug)]
 pub struct TermSpec<'a> {
+    /// Term name.
     pub name: &'a str,
+    /// Source position, normally `file:line:col`.
     pub origin: &'a str,
+    /// Operator, a `raw::op` constant.
     pub op: u32,
+    /// Positive continuous pin index, or `raw::GROUND`.
     pub plus: u32,
+    /// Negative continuous pin index, or `raw::GROUND`.
     pub minus: u32,
+    /// `DDT` state tolerance pin index, or `raw::DEFAULT`.
     pub abstol: u32,
+    /// `DELAY` bound pin index, or `raw::DEFAULT`.
     pub max: u32,
 }
 
 /// One held input.
 #[derive(Clone, Copy, Debug)]
 pub struct InputSpec<'a> {
+    /// Input name.
     pub name: &'a str,
+    /// Source position, normally `file:line:col`.
     pub origin: &'a str,
+    /// Held input kind, a `raw::input` constant.
     pub kind: u32,
 }
 
 /// One watch. The layout is copied, names included.
 #[derive(Clone, Copy, Debug)]
 pub struct WatchSpec<'a> {
+    /// Watch name.
     pub name: &'a str,
+    /// Source position, normally `file:line:col`.
     pub origin: &'a str,
+    /// Watch kind, a `raw::watch` constant.
     pub kind: u32,
+    /// Value layout for `VAR` and `TRACE`; `CROSS` and `CAP` use one `F64`.
     pub layout: &'a ShapeLayout<'a>,
+    /// For `CROSS`, the index of the event pin it fires.
     pub event: u32,
+    /// For `CROSS`, the time tolerance pin index, or `raw::DEFAULT`.
     pub ttol: u32,
+    /// For `CROSS`, the expression tolerance pin index, or `raw::DEFAULT`.
     pub etol: u32,
 }
 
 /// One function.
 #[derive(Clone, Debug, Default)]
 pub struct ShapeFunctionSpec<'a> {
+    /// Function name.
     pub name: &'a str,
+    /// Source position, normally `file:line:col`.
     pub origin: &'a str,
+    /// `raw::fn_flag` bits.
     pub flags: u32,
+    /// Cells read by the function, in call-frame order.
     pub reads: Vec<ShapeCell>,
+    /// Cells written by the function, in call-frame order.
     pub writes: Vec<ShapeCell>,
+    /// Declared derivatives of writes with respect to reads.
     pub partials: Vec<Partial>,
     /// Empty, or one element per read (`Function.elements`).
     pub elements: Vec<u64>,
@@ -117,11 +151,17 @@ pub struct ShapeFunctionSpec<'a> {
 /// One reaction.
 #[derive(Clone, Debug, Default)]
 pub struct ReactionSpec<'a> {
+    /// Reaction name.
     pub name: &'a str,
+    /// Source position, normally `file:line:col`.
     pub origin: &'a str,
+    /// `raw::reaction_flag` bits.
     pub flags: u32,
+    /// Indices of event pins that trigger the reaction.
     pub on: Vec<u32>,
+    /// Cells read by the reaction, in call-frame order.
     pub reads: Vec<ShapeCell>,
+    /// Declared statements through which the reaction commits writes.
     pub writes: Vec<ShapeStatement>,
     /// Empty, or one element per read (`Reaction.elements`).
     pub elements: Vec<u64>,
