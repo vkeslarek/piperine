@@ -1,4 +1,4 @@
-//! The sources of `piperine-abi`, embedded (design "AbiSource"; RS-05): generated code links the
+//! The sources of `piperine-abi`, embedded (design "AbiSource"): generated code links the
 //! ABI as an `rlib` built from these with `rustc` alone, so a user needs no `cargo` and no
 //! checkout. `tests/abi_source.rs` compares the table with the crate's directory, so a new ABI
 //! file cannot be left out.

@@ -1,4 +1,4 @@
-//! `emit` as an ordinary function of `std` (code-clarity T117 and T118, Part I §3.2.11 to §3.2.15, Part VI §19), run from
+//! `emit` as an ordinary function of `std` (Part I §3.2.11 to §3.2.15, Part VI §19), run from
 //! MSL source on the Rust backend: the function writes one record per site, and a user function with a named variadic
 //! forwards its caller's fields to it.
 

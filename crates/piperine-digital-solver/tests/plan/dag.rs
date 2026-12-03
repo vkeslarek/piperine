@@ -1,5 +1,4 @@
-//! The levelized order of the discrete functions (feature
-//! `solver-abi-digital`, SAD-05 AC 10, SAD-06, SAD-07; abi.md §3.1 P7, §9 D1):
+//! The levelized order of the discrete functions (abi.md §3.1 P7, §9 D1):
 //! every function after the writers of what it reads, cycles refused unless
 //! they pass through a `RELAX` net, a stable order.
 

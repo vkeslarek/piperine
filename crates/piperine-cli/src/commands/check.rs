@@ -1,4 +1,4 @@
-//! `CheckCommand`: `piperine check` (CLI-14). Every stage before a backend, for every run;
+//! `CheckCommand`: `piperine check`. Every stage before a backend, for every run;
 //! the `ok` line, or every diagnostic of every run and exit 1.
 
 use std::io::Write;
@@ -20,8 +20,7 @@ pub struct CheckCommand {
 }
 
 impl CheckCommand {
-    /// Exit 0 with `ok: <package> (<c> crates, <r> runs)` when every stage passes (CLI-14 AC 2,
-    /// 4), else exit 1 with every diagnostic on standard error and no `ok` line (AC 3). Runs
+    /// Exit 0 with `ok: <package> (<c> crates, <r> runs)` when every stage passes, else exit 1 with every diagnostic on standard error and no `ok` line (AC 3). Runs
     /// that share a source report the same diagnostic once.
     pub fn execute(&self, out: &Out, err: &mut dyn Write) -> CliExit {
         let project = match &self.target {

@@ -1,4 +1,4 @@
-//! The body of a `fn` called inside a differentiated value, run symbolically (Part IV §14.2.3, analog-operators AO-01).
+//! The body of a `fn` called inside a differentiated value, run symbolically (Part IV §14.2.3).
 //!
 //! The call is expanded where it stands (`expansion.rs`) into one expression, so the derivative is built over it as
 //! over any other. The body is a list of steps, run in order over an environment that maps each parameter and each

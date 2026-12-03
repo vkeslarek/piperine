@@ -1,5 +1,4 @@
-//! The floats of the const evaluator that are not `f64` (composite-values phase D, CV-29 to CV-31,
-//! CV-36): `f32` (Rust's own `f32`, as the generated code computes it), `f16` and `f128`
+//! The floats of the const evaluator that are not `f64`: `f32` (Rust's own `f32`, as the generated code computes it), `f16` and `f128`
 //! (`piperine-numbers`, the library the generated code embeds). One trait states the operations
 //! Appendix H.2 gives a float, so the evaluator's dispatch over the three formats is one generic
 //! function and each implementation is a list of one-line calls to the type's own methods.

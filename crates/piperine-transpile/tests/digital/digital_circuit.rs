@@ -1,11 +1,9 @@
-//! The compiled digital bodies of the buck slice in a circuit (feature `ir-rust`, RS-05, RS-12,
-//! RS-01 AC 1; checks C98, C99): the oscillator drives the flip-flop through a design net and
+//! The compiled digital bodies of the buck slice in a circuit (checks C98, C99): the oscillator drives the flip-flop through a design net and
 //! the flip-flop's output is read by its net name on the solver; the ten bodies of the slice
 //! compile together with the compiler's standard error empty. Expected values are written from
 //! the MSL the bodies transcribe (`dpwm.msl`, `lib.msl`), not from the printed source. A parent's
 //! `signal` its children's carrier ports are bound to is the net they meet on, and a net starts
-//! at its own `init` (msl-digital T65, checks C175, C176; `ir-rust` F-B1, F-B2, whose refusals
-//! these runs replace).
+//! at its own `init` (checks C175, C176; F-B1, F-B2, whose refusals these runs replace).
 #![cfg(unix)]
 
 use std::sync::Arc;
@@ -127,7 +125,7 @@ impl CircuitDesigns {
     ///
     /// The top body records the placement and what its carrier ports are bound to
     /// (`Body::child_carriers`, as the elaborator does for every placement), and `Top.clk` is the
-    /// net its signal declares, with the signal's initial value as its own (msl-digital T28).
+    /// net its signal declares, with the signal's initial value as its own.
     fn parent_clocked(bound: bool, init: Option<bool>) -> Ir {
         let mut b = IrBuilder::new();
         let dff = Buck::dff(&mut b);

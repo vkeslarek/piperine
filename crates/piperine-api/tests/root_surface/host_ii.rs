@@ -1,4 +1,4 @@
-//! Scope: the host II surface reached through the root package's `piperine::` re-export (HII-24):
+//! Scope: the host II surface reached through the root package's `piperine::` re-export:
 //! a session opened with a transfer-function run, a top input driven at a time, and a param set at
 //! a time. The api crate's own tests hold each rule; this target proves the root hands the same
 //! types (`Session`, `RequestOverrides`, `ParamValue`, `Table`, `TableCell`) to an external Rust host.

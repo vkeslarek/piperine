@@ -21,7 +21,7 @@ use piperine_digital_solver::landing::TimePointRule;
 /// [`CircuitInstance::from_netlist`], and `CircuitInstance` grows
 /// no ad-hoc constructor beyond it. After construction, re-entry goes through
 /// the analysis drivers (e.g. `TransientSolver::with_initial_state`) and the
-/// MD-18 restamp path (`CircuitInstance::set` + re-run), never through a new
+/// Restamp path (`CircuitInstance::set` + re-run), never through a new
 /// constructor.
 ///
 /// ```ignore
@@ -126,7 +126,7 @@ impl CircuitBuilder {
         self
     }
 
-    /// An array net `name` of `count` elements (composite-values CV-23): a pin binds to one element or a run of its
+    /// An array net `name` of `count` elements: a pin binds to one element or a run of its
     /// elements with [`Port::Window`], an array pin of `count` elements to the whole net with [`Port::Net`]. `init` is
     /// one element's bytes (every element starts there), every element's bytes, or empty for all zero.
     pub fn array_net(&mut self, name: &str, count: u64, init: &[u8]) -> &mut Self {

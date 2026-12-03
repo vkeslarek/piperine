@@ -1,4 +1,4 @@
-//! Arrays of carriers and of nodes in the IR (composite-values CV-23 to CV-25, CV-34): an array carrier is one
+//! Arrays of carriers and of nodes in the IR: an array carrier is one
 //! `Carrier` with a `count`, an element read, an element's previous value, an element's `changed()` and an element
 //! event name it, `Ir::check` types and refuses each form, the printer writes it, and serde round-trips it.
 

@@ -1,6 +1,4 @@
-//! Running the reactions of one microstep and taking their commits (feature
-//! `solver-abi-digital`, SAD-08, SAD-09 AC 8, SAD-10 and SAD-13; abi.md §5 R1
-//! to R3, §6 C1 and C4): once per fired event, one snapshot, a commit due at
+//! Running the reactions of one microstep and taking their commits (abi.md §5 R1 to R3, §6 C1 and C4): once per fired event, one snapshot, a commit due at
 //! the next microstep or at a tick, a commit that breaks its statement's range
 //! or `LATER` bound is a fault, `FINISH`, and a device fault with its site.
 

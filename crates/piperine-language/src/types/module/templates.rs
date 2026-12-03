@@ -1,4 +1,4 @@
-//! Template values (§8.4, GN-21): `Name { params }` is a value of the type of its module wherever a value goes. Its
+//! Template values (§8.4): `Name { params }` is a value of the type of its module wherever a value goes. Its
 //! params are checked like a placement's block, a required param it leaves out is `E0319` (§8.4.2), and it is a const
 //! expression, so a param value that reads a port, a signal or a probe is `E0362` (§8.4.6).
 

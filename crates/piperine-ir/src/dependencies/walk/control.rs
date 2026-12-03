@@ -1,9 +1,6 @@
-//! The dependency walk over mutation, loops, exits and recursion (composite-values CV-01 to
-//! CV-03, CV-07): the methods of [`DependencyWalk`] that give an assignment, a loop, a `break`, a `return`
+//! The dependency walk over mutation, loops, exits and recursion: the methods of [`DependencyWalk`] that give an assignment, a loop, a `break`, a `return`
 //! and a recursive call their abstract value.
-//!
 //! The lattice stays finite, so every fixed point here ends:
-//!
 //! - an **assignment** joins the assigned value (and the conditions it sits under) into the
 //!   local's, so a local only grows;
 //! - a **loop** body is walked again from the locals the last pass left until no local changes,

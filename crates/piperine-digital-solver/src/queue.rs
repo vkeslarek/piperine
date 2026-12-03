@@ -70,7 +70,7 @@ impl Pending {
     }
 }
 
-/// One change of the queue, kept to undo it (HYG-14).
+/// One change of the queue, kept to undo it.
 #[derive(Debug)]
 enum Undo {
     /// A commit was appended to the list due at this instant.

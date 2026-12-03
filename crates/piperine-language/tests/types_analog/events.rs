@@ -1,4 +1,4 @@
-//! Events, reactions and records of `piperine_language::types` (feature `msl-digital`, DIG-05): the
+//! Events, reactions and records of `piperine_language::types`: the
 //! forms that make an `Event` (`changed`, `rise`, `fall`, `cross`, `at`, `||`, `&&` with a guard),
 //! where one may stand (part IV §13) and the head of an `on` (`E0430`). Sources are written over
 //! the embedded standard library.
@@ -30,8 +30,7 @@ impl ReactionSource {
 struct BuckReactions;
 
 impl BuckReactions {
-    /// The buck's `Dpwm` with the buck's own helper functions, minus the `Never` monitor it places
-    /// (the monitor is a stdlib module with a `require`; T14 and T16 reach it).
+    /// The buck's `Dpwm` with the buck's own helper functions, minus the `Never` monitor it places (the monitor is a stdlib module with a `require`; reach it).
     fn dpwm() -> String {
         let module = BuckSource::module_with_digital("dpwm.msl", "Dpwm");
         let monitor = "    /// The two commands are never on together (SPEC §5.3, §10 S10).\n    let no_shoot_through = Never(clk, hs & ls);\n";

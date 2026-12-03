@@ -1,4 +1,4 @@
-//! Scope: handle functions at elaboration (generics GN-11, GN-12, GN-29, part I §3.1.5): a call of a function with a
+//! Scope: handle functions at elaboration (part I §3.1.5): a call of a function with a
 //! handle parameter is inlined where it stands, so no IR function exists for it and its body is written out over the
 //! carrier or node the caller passed.
 

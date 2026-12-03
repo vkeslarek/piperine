@@ -1,4 +1,4 @@
-//! Natures of every kind in `piperine_language::types` (feature `resolved-nets`, RN-01, RN-04, RN-08):
+//! Natures of every kind in `piperine_language::types`:
 //! the carriers of a project's own discrete nature, generic with defaults or not (§4 rule 12), the
 //! rules every discrete carrier shares (`E0310`, `E0220`, `E0251`, `E0112`), `others()` on a
 //! one-driver carrier (`E0224`, §5.2.7), and signal-flow nodes (`E0413`, `E0206`). Sources are

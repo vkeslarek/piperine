@@ -1,11 +1,11 @@
-//! The shape of a body (feature `ir-interp`, INT-09, INT-01 AC 5, INT-05 AC 1): pins in the
+//! The shape of a body: pins in the
 //! declared order with their defaults, tolerances and holds; the terms of flow and potential
 //! branches; one input per site; a value of the wrong layout refused naming the param; the two
 //! edge-case shapes (an `analog` block that contributes nothing, a held node with no `analog`);
 //! one function per site and one for the terms, each reading exactly its dependency set with
 //! partials against its differentiable reads, every entry with its origin, every shape valid
-//! and no function writing both a limit and a term (INT-10 AC 5). A param with a `where` has a
-//! private `BIT` check pin, a function that writes it and the `HAS_CHECK` flag (INT-14 AC 1).
+//! and no function writing both a limit and a term. A param with a `where` has a
+//! private `BIT` check pin, a function that writes it and the `HAS_CHECK` flag.
 
 use std::sync::Arc;
 

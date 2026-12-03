@@ -110,7 +110,7 @@ pub struct EngineCheckpoint {
     settle_commits: SettleCommits,
 }
 
-/// A place of the engine to rewind to without a copy of its state (HYG-14): the journal
+/// A place of the engine to rewind to without a copy of its state: the journal
 /// positions of the store and the queue, and the small bookkeeping. Taking one opens a journal
 /// that `Digital::release` closes; marks nest and are released newest first.
 #[derive(Clone, Debug)]

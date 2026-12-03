@@ -165,7 +165,7 @@ impl Interpreter {
     /// that is not a top-level statement of the `analog` block (under an `if`, a `match` arm or in
     /// a nested block: a selector), a switch branch, a module placed in an expression, a derivative
     /// site, a node or carrier reached in a child, an `inflow()` ammeter, `changed()` or `prev()`
-    /// of a param, a `limit` read under a condition and a `bound_step` with a `when` (R1, AS-17).
+    /// of a param, a `limit` read under a condition and a `bound_step` with a `when` (R1).
     fn structure_forms(body: Body<'_>) -> Vec<&'static str> {
         let top: HashSet<StatementId> = body.analog().unwrap_or(&[]).iter().copied().collect();
         let selector = body.contributions().iter().any(|c| !top.contains(&c.statement));

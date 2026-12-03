@@ -11,7 +11,7 @@
 //! value of `PROPOSED`. The values of `RealDual` arithmetic are the `f64` operations themselves, so
 //! the two runs agree on every value they share.
 //!
-//! A `limit` under a condition has the site's `enabled` (§14.7.4, analog-structure AS-06): a third
+//! A `limit` under a condition has the site's `enabled` (§14.7.4): a third
 //! block, `<site>_limit_enabled_block`, evaluates it over `f64`, and when it is false the limiter
 //! does not run: `PROPOSED = LIMITED = LAST` and every partial is 0, so the solver's veto sees no
 //! gap and the held value stays (abi.md A3, a `limit` not evaluated).

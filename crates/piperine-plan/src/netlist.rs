@@ -77,7 +77,7 @@ impl<'a> PlanNetlist<'a> {
     /// children's ports are one solver net, and the parent's drives and commits reach the
     /// children (part II §5; `ir-rust` F-B1). A carrier's initial value is its pin's
     /// `HAS_INIT`, in the shape: it reaches the solver with the pin, and a net's own `init` is
-    /// the initial value of the carrier that declares it (msl-digital T28), so it reaches the
+    /// the initial value of the carrier that declares it, so it reaches the
     /// solver the same way (F-B2).
     ///
     /// Refused by name, as an IR the elaborator never gives: a net whose `init` no carrier of

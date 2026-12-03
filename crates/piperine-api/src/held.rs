@@ -1,5 +1,4 @@
-//! `Held`: the value of a param no device pin holds, printed from the host's table (HII-09 AC 1,
-//! F4). A param that only placements read (a pass-through of a hierarchy) has no net in the
+//! `Held`: the value of a param no device pin holds, printed from the host's table (F4). A param that only placements read (a pass-through of a hierarchy) has no net in the
 //! circuit, so a row cannot read it from the solver; the session knows its value at the start of
 //! the run and every change a timed `set` makes to it, and each row reads the value in force at
 //! its time.

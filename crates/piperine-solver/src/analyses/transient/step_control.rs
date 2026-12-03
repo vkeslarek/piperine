@@ -142,7 +142,7 @@ impl TransientSolver<'_> {
     /// (devices and the recorded step read `origin` added back). Two Newton solves:
     /// phase 1 (Trapezoidal over `γ·dt`) → `x_{n+γ}`; phase 2 (BDF2 over
     /// `(1−γ)·dt`) → `x_{n+1}`, warm-started from `x_{n+γ}`. Either phase
-    /// failing rejects the whole step (TRB-05). The Newton buffer's push
+    /// failing rejects the whole step. The Newton buffer's push
     /// semantics line the history up naturally: phase 1 reads `x_n` at
     /// `view(1)`; phase 2 reads `x_{n+γ}` at `view(1)` and `x_n` at `view(2)`.
     pub(super) fn execute_time_step(
@@ -187,7 +187,7 @@ impl TransientSolver<'_> {
         Ok(Some(self.snapshot(origin + t_next)))
     }
 
-    /// Phase 3 — assess: the accept gate (TRB-05/06) over the truncation error of the step's
+    /// Phase 3 — assess: the accept gate over the truncation error of the step's
     /// `ddt` states (§15.2 rule 1, §17.2 Resolution), each normalized as ngspice's `CKTterr`
     /// does (`TrBdf2::state_lte`): Milne's difference of the state's three values over the two
     /// stages, against `max(h·(abstol + reltol·|i|), reltol·max(|q|, chgtol))`. A circuit with

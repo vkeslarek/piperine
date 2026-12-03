@@ -1,4 +1,4 @@
-//! Scope: the elaborator's generic module instances (generics GN-13, GN-15, part III §8): one body per distinct list of
+//! Scope: the elaborator's generic module instances (part III §8): one body per distinct list of
 //! generic arguments, a false module `where` reported for the instance, a chain of growing arguments bounded, and the POM
 //! left as written.
 

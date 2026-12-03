@@ -1,4 +1,4 @@
-//! `Interpreter::new` and the hand-built circuits (feature `ir-interp`, INT-01): an `Ir` that
+//! `Interpreter::new` and the hand-built circuits: an `Ir` that
 //! fails `check()` is rejected with its entries; the crate spawns no process, reads no file and
 //! holds no `unsafe`; the four M1 circuits are well formed.
 

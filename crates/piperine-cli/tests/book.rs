@@ -1,11 +1,9 @@
-//! The Book's command line (feature `msl-cli`, T36; CLI-19): every listing of the Book that
+//! The Book's command line: every listing of the Book that
 //! claims to be what `piperine` prints is held to the real binary, and every file the Book shows
 //! of an example project is held to that project. The Book is `docs/book/content.html`, read with
 //! plain string functions as `piperine-language`'s `tests/book.rs` reads it (sections by
 //! `<section id="..">`, blocks by `<pre data-lang="..">`, code spans by `<code>`).
-//!
 //! The Book marks its listings with attributes the guard reads:
-//!
 //! - `data-cli-output="<command>"` on a `text` block: the block is what `<command>` prints, run in
 //!   the project `data-cli-project` names (`rc` is a copy of `examples/rc`, `buck` is
 //!   `examples/buck`, any other name is assembled from the Book's own files), or in an empty
@@ -14,17 +12,14 @@
 //!   inclusive (`build.py` selects them); the block itself holds the whole output and the guard
 //!   holds all of it to the binary, so a line the page leaves out cannot hide a wrong one;
 //! - `data-cli-stream="stderr"`: the block is standard error of a command that exits 1;
-//! - `data-cli-exit="1"`: the block is standard output of a command that exits 1 (records
-//!   printed before a failure stay, CLI-07 AC 5);
+//! - `data-cli-exit="1"`: the block is standard output of a command that exits 1 (records printed before a failure stay);
 //! - `data-cli-written="<file>"`: the block is the file the command writes;
 //! - `data-cli-cache="empty"`: the command runs on a cache of its own, empty.
-//!
 //! A source file a listing needs is marked by an HTML comment right before its block,
 //! `<!-- cli-file: <path> -->`: `rc/benches/delayed.msl` is added to the copy of `examples/rc`,
 //! `lowpass/src/lib.msl` belongs to the project `lowpass`, `blinky.msl` is a lone file. Blocks
 //! marked with one path are joined in order, and a listing sees the file as the Book has written
 //! it up to that listing.
-//!
 //! Every child process gets `PIPERINE_CACHE_DIR` set to a temporary directory shared by this
 //! target; no test sets a variable of its own process.
 

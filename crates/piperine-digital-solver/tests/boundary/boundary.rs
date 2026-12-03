@@ -1,4 +1,4 @@
-//! The boundary of the ABI engine (feature `solver-abi-digital`, SAD-01):
+//! The boundary of the ABI engine:
 //! this crate depends on the ABI crate only, its new modules name nothing of
 //! the analog solver or the owner and hold no `unsafe`, and the facade offers
 //! every operation of the owner's discrete side with the argument and result

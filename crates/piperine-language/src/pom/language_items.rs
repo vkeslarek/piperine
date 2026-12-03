@@ -1,4 +1,4 @@
-//! The language items: the declarations of `std` the compiler gives a meaning to (code-clarity design.md, CC-11).
+//! The language items: the declarations of `std` the compiler gives a meaning to (design.md).
 //!
 //! Each one is found **once**, by its path from the root of `std`, when the design is resolved; from then on the
 //! compiler compares declaration ids, never names. A model's own item of the same name is another declaration with

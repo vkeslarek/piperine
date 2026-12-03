@@ -14,7 +14,7 @@ use ndarray::ArrayView1;
 /// Immutable per-run numerical tolerances. Shared across every analysis
 /// through `Context`. Extracted from the old flat `Context` fields (MD-04).
 ///
-/// `Clone`, not `Copy` (as of T48/LRMW2-53): `node_vntol_overrides` is an
+/// `Clone`, not `Copy` (as of /LRMW2-53): `node_vntol_overrides` is an
 /// `Rc<HashMap<..>>`, needed for §6.5.8's per-node nature-`abstol`
 /// inheritance ("The node shall be treated as having a potential abstol
 /// with a value equal to the smallest abstol of all the potential natures
@@ -46,7 +46,7 @@ pub struct Tolerances {
     /// Circuit-wide diagonal conductance to ground on every node (default 0).
     /// Helps convergence on floating/poorly-damped topologies (ngspice gshunt).
     pub gshunt: f64,
-    /// Per-node potential-`abstol` override (§6.5.8, LRMW2-53, T48) — a
+    /// Per-node potential-`abstol` override (§6.5.8, LRMW2-53) — a
     /// node present here uses this value instead of `vntol` in both
     /// `has_converged`'s update test and `residual_test`'s residual
     /// check, which is what makes a tighter nature `abstol` *observably*
@@ -225,7 +225,7 @@ pub struct Policy {
     pub max_iter: usize,
     /// Stored direct-current damping tolerance; currently not read by the solver.
     pub dc_damp_tolerance: f64,
-    /// Diagnostic trace toggles (SS-08). `Default` seeds them from the
+    /// Diagnostic trace toggles. `Default` seeds them from the
     /// `PIPERINE_TRACE_{GMIN,SRC,TRAN}` env vars — the single env read left;
     /// every trace site reads these typed fields.
     pub trace: TraceFlags,

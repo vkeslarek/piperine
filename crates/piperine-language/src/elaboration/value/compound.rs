@@ -285,7 +285,7 @@ impl ValueLowering<'_, '_, '_> {
         Some([is, val])
     }
 
-    /// The packed value of the `Option` param `decl` read in `scope` (PI-03): the param itself in the
+    /// The packed value of the `Option` param `decl` read in `scope`: the param itself in the
     /// body's own frame, the constant its placement bound in a hoisted module's (`hoist.rs`). `None`
     /// when `decl` is no param of the scope.
     fn option_param_read(&mut self, scope: &ElaboratorScope, decl: DeclarationId, payload: &ValueType, origin: &IrOrigin) -> Option<LoweredExpr> {

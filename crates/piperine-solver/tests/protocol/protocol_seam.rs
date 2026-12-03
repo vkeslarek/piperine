@@ -1,4 +1,4 @@
-//! The seam of the owner's protocol (feature `solver-abi-core`, SAC-13): the
+//! The seam of the owner's protocol: the
 //! module `src/protocol/` reaches the sub-solvers through `DiscreteSide` and
 //! `AnalogSide` only and names no item of either sub-solver crate (the
 //! analog crate's `error::` aside, the owner's `Result`); the scripted stubs

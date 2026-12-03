@@ -1,4 +1,4 @@
-//! Compound value types (DIG-03): unit enums (part I §2 rule 5), `Option<T>` with `Some`,
+//! Compound value types: unit enums (part I §2 rule 5), `Option<T>` with `Some`,
 //! `None` and the implicit `Some` of an argument (§3.2.3), and tuple `let`s.
 //!
 //! An enum of the subset has unit variants only and derives `Repr`: its tag is its value. A

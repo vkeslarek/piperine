@@ -1,10 +1,10 @@
-//! Scope: the two backends against each other (requirements RS-06 AC 5, RS-07; check C39): the
+//! Scope: the two backends against each other: the
 //! divider, the diode series, the AC RC and the transient RC are solved on the interpreter and on
 //! the compiled library, and every result agrees under the `ToleranceContract` of its domain. No
 //! bound is written here: each comparison is a contract's `assert`, the interpreter's value in
 //! the reference place and the compiled one as the actual, so a rejection names both backends.
 //! Every result is also equal bit for bit (verification F9): the two backends' functions give
-//! the same bits (RS-06 AC 1), so the solver walks the same Newton path and time steps on both,
+//! the same bits, so the solver walks the same Newton path and time steps on both,
 //! and any difference is a defect, never noise a contract may absorb.
 
 use piperine_parity::backend::Backend;

@@ -57,7 +57,7 @@ pub enum ValueKind {
     Bytes,
 }
 
-/// Per-device observable requests for transient recording (ABI-33). Each
+/// Per-device observable requests for transient recording. Each
 /// entry is `(device_label, observable_name)`; the analysis driver filters
 /// `collect_device_banks` to record only the requested observables. An
 /// empty selection records nothing — today's default-off behavior. The

@@ -1,4 +1,4 @@
-//! The forms of arrays of carriers a reaction or an event function prints (composite-values CV-24, CV-25; abi.md §3).
+//! The forms of arrays of carriers a reaction or an event function prints (abi.md §3).
 //!
 //! A read of a **constant** element (`mem[2]`, `mem[2].prev()`, `mem[2].changed()`) is a cell naming the element
 //! (`PlanSource::Element`), bound like a scalar pin's read: a `T`, or a `bool` for `changed`. Any other read (a run-time
@@ -110,7 +110,7 @@ impl ExpressionPrinter<'_> {
         }
     }
 
-    /// `x[i]`, `x[i].prev()` or `x[i].changed()` on carrier `carrier` (CV-24).
+    /// `x[i]`, `x[i].prev()` or `x[i].changed()` on carrier `carrier`.
     pub(super) fn element_piece(&self, e: ExpressionId, carrier: u32, index: ExpressionId, read: ElementRead) -> Result<ExpressionPiece, TranspileError> {
         let facts = self.carrier_facts(e, carrier)?;
         let variable = match self.constant_element(index) {
@@ -123,7 +123,7 @@ impl ExpressionPrinter<'_> {
         })
     }
 
-    /// `x` read whole, an array of carriers as an array value (CV-24).
+    /// `x` read whole, an array of carriers as an array value.
     pub(super) fn whole_piece(&self, e: ExpressionId, carrier: u32) -> Result<ExpressionPiece, TranspileError> {
         let facts = self.carrier_facts(e, carrier)?;
         let Some(count) = facts.count else {

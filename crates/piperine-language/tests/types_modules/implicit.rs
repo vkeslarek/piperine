@@ -1,4 +1,4 @@
-//! Scope: the run settings of `piperine_language::types` (generics phase D, GN-24 and GN-25): `temperature()` is an
+//! Scope: the run settings of `piperine_language::types`: `temperature()` is an
 //! `Option<f64>`, `m` and `dtemp` are ordinary names (no implicit param exists), and a placement that binds a name
 //! its module does not declare is `E0320` whatever the name.
 

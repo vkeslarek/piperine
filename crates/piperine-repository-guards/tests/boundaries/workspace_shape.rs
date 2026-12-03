@@ -1,10 +1,10 @@
 //! Structural guards over the workspace manifests (feature `solver-restructure`).
-//! Covers SR-01: the solver's own manifest lists no in-tree crate as a
+//! Covers the solver manifest: the solver's own manifest lists no in-tree crate as a
 //! dev-dependency and none of the dependencies the restructure removed.
-//! Covers SR-02: the root `tests/` holds no Verilog-AMS end-to-end target, `examples/` holds no
+//! Covers the root tests: the root `tests/` holds no Verilog-AMS end-to-end target, `examples/` holds no
 //! Verilog-AMS or Python source, and `default-members` lists the green crates. The instruction
 //! files list the kept crates. The guards against a retired architecture (retired crates, removed
-//! names) left with code-clarity T9: no source of it has a way back.
+//! names) left with code-clarity: no source of it has a way back.
 
 use std::path::PathBuf;
 

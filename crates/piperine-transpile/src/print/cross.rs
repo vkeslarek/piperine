@@ -1,6 +1,4 @@
-//! `DigitalPrinter::cross`: the function of a `cross` event's `CROSS` watch (design "From an IR
-//! function to a Rust function", `cross:<event>`; spec RS-12 AC 6; abi.md §11.5).
-//!
+//! `DigitalPrinter::cross`: the function of a `cross` event's `CROSS` watch (design "From an IR function to a Rust function", `cross:<event>`; spec ; abi.md §11.5).
 //! The function is two Rust functions, as `terms` is. `cross<e>_block<R: RuntimeReal>` is the crossed
 //! expression over the reads it uses, in the plan's order; `cross<e>` binds those reads, runs
 //! the block over `RealDual<N>` at the iterate (`N` the function's differentiable reads, the

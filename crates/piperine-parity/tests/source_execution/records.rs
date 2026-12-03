@@ -1,10 +1,9 @@
-//! Records from MSL source (feature `msl-digital`, T52 and T67; checks C104, C107, C180, C181, DIG-11
-//! AC 1, 4 and 5): the stdlib `Never` on a clock with `bad` held false and then true, `log` from
+//! Records from MSL source (checks C104, C107, C180, C181): the stdlib `Never` on a clock with `bad` held false and then true, `log` from
 //! a reaction, and `log` from two reactions of one body (`tests/digital/records.msl`). A `Sink` of
 //! this file decodes each record the solver delivers: a commit to a `RECORD` pin arrives as a
 //! `Record` observation carrying its pin path, the reaction and the statement that made it
 //! (abi.md C5) and the field bytes, and `Ir::record_at` gives the instance and the stream and
-//! text fields of that site, which never cross the ABI. T67's fix round (F1): three `log`s over
+//! text fields of that site, which never cross the ABI. The fix round (F1): three `log`s over
 //! two reactions at different statement indices keep their own texts. Expected instants and values are written from std/monitor.msl, std/io.msl and
 //! `docs/spec/part_vi_io.md` §19, not read back.
 #![cfg(unix)]

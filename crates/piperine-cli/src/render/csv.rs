@@ -1,4 +1,4 @@
-//! `CsvTable`: a result table as CSV (CLI-11 AC 1).
+//! `CsvTable`: a result table as CSV.
 
 use std::io::{self, Write};
 

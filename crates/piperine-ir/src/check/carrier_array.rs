@@ -1,4 +1,4 @@
-//! The invariants of arrays of carriers and of nodes (composite-values CV-23 to CV-26): an element form names an
+//! The invariants of arrays of carriers and of nodes: an element form names an
 //! array carrier, its index is an integer, a constant index lies below the count, a whole read is typed as the
 //! array of its elements' values, an element event names an element below the count, and an array of nodes names
 //! consecutive body nodes `name[k]`.
@@ -29,8 +29,7 @@ impl TypeCheck<'_> {
         self.index_in_range(walk, origin, form, index, count);
     }
 
-    /// `index` is an integer expression, and when it is a constant it is below `count` (CV-25 AC 5 owns the run-time
-    /// case).
+    /// `index` is an integer expression, and when it is a constant it is below `count` (owns the run-time case).
     pub(super) fn index_in_range(&mut self, walk: &CodeWalk, origin: &IrOrigin, form: &str, index: ExpressionId, count: u64) {
         if let Some(got) = self.reader.type_of(index) {
             if !got.is_integer() {

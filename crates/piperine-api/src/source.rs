@@ -1,4 +1,4 @@
-//! Host sources on a top's node ports (§8.1.14, §23.1 rule 1; PI-07).
+//! Host sources on a top's node ports (§8.1.14, §23.1 rule 1).
 //!
 //! A node port of the top has no driver inside the design, so the host gives it one: a
 //! [`NodeSource`], a potential source between the port and `gnd` with a DC value and an optional AC
@@ -182,7 +182,7 @@ impl Session {
         Ok(())
     }
 
-    /// Changes the node port `port` to `value` at time `at`: a jump (§15.2, PI-07 AC 4), the
+    /// Changes the node port `port` to `value` at time `at`: a jump (§15.2), the
     /// source's segment becoming the constant `value` from `at` on. The port has a source already
     /// (`E0810` at the run otherwise); the errors are those of [`Session::set_at`] (`E0806` for
     /// a time already past or after the stop) and `Session::source`'s for the port.

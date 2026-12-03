@@ -1,4 +1,4 @@
-//! Scope: the refusal owner of the front end (feature `code-clarity`, CC-07). `P0001` is worded in one
+//! Scope: the refusal owner of the front end. `P0001` is worded in one
 //! place, `Refusal::diagnostic`; the helpers are structs with methods.
 
 use std::path::{Path, PathBuf};

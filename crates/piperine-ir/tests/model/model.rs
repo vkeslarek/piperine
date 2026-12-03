@@ -1,5 +1,5 @@
-//! Scope: the storage of `piperine-ir` (IR-01), the node set (IR-07), the handles (IR-02) and the
-//! body and instance tables (IR-08), all on hand-built IRs.
+//! Scope: the storage of `piperine-ir`, the node set, the handles and the
+//! body and instance tables, all on hand-built IRs.
 
 use std::mem::size_of;
 

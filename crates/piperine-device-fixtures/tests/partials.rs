@@ -1,4 +1,4 @@
-//! The partials verifier over every device of the fixtures crate (SAI-15, Port AC 4): each function of
+//! The partials verifier over every device of the fixtures crate (Port AC 4): each function of
 //! each hand-written device agrees with its central difference at two generic points. The one list
 //! below names every `impl Device` of the crate, and `every_device_of_the_crate_is_in_the_list` reads
 //! the crate's sources to prove it: a device added without a row, or a row left after its device went,
@@ -505,7 +505,7 @@ fn every_device_of_the_crate_is_in_the_list() {
     assert!(declared.len() > 100, "the scan found the crate's devices ({})", declared.len());
 }
 
-/// HYG-16 AC 3: a check counts for the device its module builds, not for its label. A row whose module
+/// A check counts for the device its module builds, not for its label. A row whose module
 /// is another device's cannot be written: the row panics when it is built.
 #[test]
 #[should_panic(expected = "holds the module of another device")]
@@ -513,7 +513,7 @@ fn a_check_of_another_module_does_not_count() {
     ListedDevice::of::<circuit::Resistor>(circuit::Capacitor::module(), Check::Generic);
 }
 
-/// HYG-16 AC 3: the row of a device built from its own module carries the device's own path as its label.
+/// The row of a device built from its own module carries the device's own path as its label.
 #[test]
 fn a_row_takes_its_label_from_its_type() {
     let row = ListedDevice::of::<circuit::Resistor>(circuit::Resistor::module(), Check::Generic);

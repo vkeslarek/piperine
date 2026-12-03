@@ -1,5 +1,4 @@
-//! Bundle types and views of `piperine_language::types` (feature `resolved-nets-bundles`, BN-02 to BN-04; spec
-//! part II §7): a bundle port is not a value, `flip` and the observer view set which one-driver fields a module
+//! Bundle types and views of `piperine_language::types` (spec part II §7): a bundle port is not a value, `flip` and the observer view set which one-driver fields a module
 //! drives (§7 rules 3 to 5), driving an input field is `E0222`, and a field is a carrier with the rules of §5.
 //! Sources are written over the embedded standard library.
 

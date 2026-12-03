@@ -1,4 +1,4 @@
-//! Scope: name resolution over the POM (requirement POM-08): the built-in
+//! Scope: name resolution over the POM: the built-in
 //! table, namespace and module scopes, imports and the prelude, and the
 //! resolution of every path in types, signatures and bodies, with the
 //! binding errors `E0161`, `E0330` and `E0457`.
@@ -670,7 +670,7 @@ fn embedded_std_builds_clean() {
     assert_eq!(std.find("analog::transition").unwrap().as_module().unwrap().digital_blocks().len(), 1);
 }
 
-/// POM-08 AC 7 and AC 9: a `use` in a block is an item of that block, visible
+/// A `use` in a block is an item of that block, visible
 /// in the whole block (Rust scoping), and an unresolvable one is one E0161.
 #[test]
 fn use_in_a_block_resolves_with_block_scope() {

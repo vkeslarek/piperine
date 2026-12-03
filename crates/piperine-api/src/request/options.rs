@@ -1,8 +1,8 @@
-//! The session options of a run, read for every analysis (HII-01).
+//! The session options of a run, read for every analysis.
 
 use piperine_digital_solver::landing::TimePointRule;
 
-/// The session options of a run, read for every analysis (HII-01): ngspice's `.options` names,
+/// The session options of a run, read for every analysis: ngspice's `.options` names,
 /// lowercase. `None` leaves the solver's own default, so a run that gives none runs as it did.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct RequestOptions {

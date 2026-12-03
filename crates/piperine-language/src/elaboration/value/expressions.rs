@@ -37,8 +37,7 @@ impl ValueTypes<'_> {
         }
     }
 
-    /// `None` for a type no value has in the IR: a node, a module, an `Option` (a pair of values,
-    /// msl-digital T27).
+    /// `None` for a type no value has in the IR: a node, a module, an `Option` (a pair of values).
     pub(in crate::elaboration) fn of(&self, ty: &CheckedType) -> Option<ValueType> {
         match ty {
             CheckedType::F64 => Some(ValueType::F64),
@@ -771,7 +770,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// Whether `expr` reads only literals and constants through operators, casts and the
-    /// catalogue's methods: an expression `ConstEval` folds (DIG-08 AC 2). A call, a block or an
+    /// catalogue's methods: an expression `ConstEval` folds. A call, a block or an
     /// `if` is kept as written.
     fn constant_form(&self, expr: BodyExpressionId) -> bool {
         match &self.state.design.expression_node(expr).kind {

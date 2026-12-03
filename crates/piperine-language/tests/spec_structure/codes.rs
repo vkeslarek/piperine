@@ -1,4 +1,4 @@
-//! Scope: the guard of the specification's error codes (feature `params-and-io`, PI-13). Every
+//! Scope: the guard of the specification's error codes. Every
 //! code of every error table under `docs/spec/` is raised by a non-test source file under
 //! `crates/*/src`, or is listed in `tests/support/code_owners.tsv` with the feature and the
 //! construct that will raise it; a listed code that a source now raises is a stale entry and
@@ -38,7 +38,7 @@ impl Repository {
 }
 
 /// The codes of the error tables of `docs/spec/*.md`: every table row whose first cell is a
-/// code written as `Ennnn` (PI-13 AC 1).
+/// code written as `Ennnn`.
 struct CodeTable {
     codes: BTreeSet<String>,
 }

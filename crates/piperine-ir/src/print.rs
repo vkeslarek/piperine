@@ -8,7 +8,7 @@
 //!   tree shows by name.
 //!
 //! Together they write every field `Ir`'s equality compares, so two unequal IRs print different
-//! texts (IR-04 AC 4). A real prints as Rust's shortest round-trip form, a NaN by its bits; a
+//! texts. A real prints as Rust's shortest round-trip form, a NaN by its bits; a
 //! name prints verbatim when it is made of letters, digits, `_`, `.` and `$`, quoted and escaped
 //! otherwise, so no name can pass for another line.
 //!
@@ -17,12 +17,12 @@
 //! expression already printed in the tree as `eN`, its arena line. The walk is iterative, so
 //! nesting depth costs no native stack.
 //!
-//! [`Ir::print_structural`] prints the **structural form** (IR-11): the tree alone, with no
+//! [`Ir::print_structural`] prints the **structural form**: the tree alone, with no
 //! origin and no arena id, and the type of every expression whose form does not imply it. It is
 //! the form two producers of one design compare (the hand-built fixtures and `msl-elab`), so
 //! nothing in it depends on the order of an arena: natures, bodies, functions, the locals of an
 //! owner and the node table print sorted by their text; instances keep the pre-order of
-//! IR-08 AC 2; params, nodes, branches, sites, children and statements keep declaration order.
+//! Params, nodes, branches, sites, children and statements keep declaration order.
 //! An expression is written out in full wherever it is reached; one reached again inside the same
 //! statement prints as `^k`, the `k`-th expression written out in that statement (`<cycle ^k>`
 //! when it is still being written), so the numbering follows the tree, not the arena.
@@ -41,7 +41,7 @@ impl Display for Ir {
 }
 
 impl Ir {
-    /// The structural form of this IR (IR-11): the tree of the printed text with every
+    /// The structural form of this IR: the tree of the printed text with every
     /// expression's type where its form does not imply it, and no origin or arena id. Two IRs
     /// that differ only in origins or in the order of their arenas print it byte-identically.
     /// Kept for a host that prints the structure of an `Ir` without its expressions (`tests/structure.rs`).
@@ -135,7 +135,7 @@ enum PrintPiece {
 struct IrPrinter<'a> {
     ir: &'a Ir,
     out: String,
-    /// The structural form (IR-11) rather than the full text (IR-04).
+    /// The structural form rather than the full text.
     structural: bool,
     /// Expressions already written out in the tree; a later use prints `eN` (in the structural
     /// form: `^k`, within one statement).
@@ -164,7 +164,7 @@ impl<'a> IrPrinter<'a> {
     }
 
     /// `  resolved by <resolver> of <driven> drives (<net>, ..) held by (<instance>#<carrier>, ..) others (<k>: <net>, ..)` after a
-    /// resolved net: the paths of what the net is made of (RN-03).
+    /// resolved net: the paths of what the net is made of.
     fn resolution(&self, resolution: &crate::model::IrResolution) -> String {
         let ir = self.ir;
         let net = |id: &crate::ids::IrNetId| ir.nets.get(id.index()).map_or("<bad net>".to_string(), |n| IrPrinter::name(&n.path));

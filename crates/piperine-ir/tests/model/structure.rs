@@ -1,6 +1,6 @@
 //! Scope: the IR forms of `analog-structure`, built by hand through `IrBuilder`, checked,
 //! printed and round-tripped through serde (the printer is one way, `tests/print.rs`): the own
-//! terminal of a child's own signal (AS-16).
+//! terminal of a child's own signal.
 
 use piperine_ir_fixtures::devices;
 

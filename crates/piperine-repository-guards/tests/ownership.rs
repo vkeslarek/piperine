@@ -1,4 +1,4 @@
-//! The ownership guards (CC-04, CC-07 in part): a function belongs to a type, an `impl` lives with its
+//! The ownership guards (in part): a function belongs to a type, an `impl` lives with its
 //! type, no `#[allow]` hides a design problem, and every owner the design names exists with its
 //! methods. Each guard is a ratchet over `allowances/<crate>/<guard>.tsv`: it fails on a violation
 //! the allowance does not list and on a listed row that no longer exists.

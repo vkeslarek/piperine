@@ -1,4 +1,4 @@
-//! Scope: chapter 3 of the Book, "Your own types" (feature `root-e2e`, RE-02 and RE-03): the three files
+//! Scope: chapter 3 of the Book, "Your own types": the three files
 //! of the chapter (`option.msl`, `levels.msl`, `family.msl`) run through `piperine::` and give the values
 //! the chapter states, optional arguments are left out and named, the listings whose forms the compiler
 //! does not run yet (tuples, arrays, an enum with fields, structs, methods, range patterns) are asserted

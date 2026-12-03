@@ -1,4 +1,4 @@
-//! The session parameters of a run (analog-operators AO-07 and AO-08, design mechanism 5): what a
+//! The session parameters of a run (design mechanism 5): what a
 //! design reads with `simparam(name)`. The host gives every run `reltol`, `abstol`,
 //! `vntol`, `trtol` (the run's, else the solver's defaults) and `temp` in degrees Celsius (27 when
 //! absent), then each entry of the run's `simparam` table (D13). There is no `tnom` here: user

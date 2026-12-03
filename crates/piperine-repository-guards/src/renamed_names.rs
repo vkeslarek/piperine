@@ -1,4 +1,4 @@
-//! The names `renames.tsv` retired, and the comments and literals that still spell them (CC-10 AC 4).
+//! The names `renames.tsv` retired, and the comments and literals that still spell them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;

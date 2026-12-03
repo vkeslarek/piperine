@@ -1,5 +1,4 @@
-//! Scope: the declaration tree mirrors the source (requirement POM-02 and the
-//! per-kind requirements): which declaration sits under which, in source
+//! Scope: the declaration tree mirrors the source (requirement and the per-kind requirements): which declaration sits under which, in source
 //! order, with its kind, name, span and visibility.
 
 

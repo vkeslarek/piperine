@@ -1,6 +1,6 @@
 //! `NumberConversion` (`as`, section 1.4.5) against exact rationals (`ExactRational` over
 //! `num-bigint`) for every pair of widths, and against Rust's own `as` for the pairs Rust has:
-//! `f32` and `f64` to each other, and `u64`/`i64` with `f32`/`f64` (CV-30, CV-31, CV-32).
+//! `f32` and `f64` to each other, and `u64`/`i64` with `f32`/`f64`.
 
 
 use piperine_numbers_fixtures::exact::ExactRational;

@@ -1,4 +1,4 @@
-//! MD-63 item 1 for `piperine-numbers`: its source files are embedded verbatim into generated
+//! Item 1 for `piperine-numbers`: its source files are embedded verbatim into generated
 //! code, so they may use no crate but `core`/`std`/`super`, no `unsafe`, no macro definition, no
 //! panic and no module-level function (MD-13 rule 2). The oracle is the text of each file.
 

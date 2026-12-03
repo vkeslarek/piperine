@@ -1,4 +1,4 @@
-//! Sensitivities through declared partials (SAI-10): the adjoint driver on
+//! Sensitivities through declared partials: the adjoint driver on
 //! devices takes `∂F/∂param` from the partials a device declares against its
 //! `PARAM` pin (chained through discrete functions), differences by
 //! re-evaluation where no declared path exists, and fails loud on a

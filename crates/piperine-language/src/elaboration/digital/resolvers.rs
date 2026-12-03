@@ -1,4 +1,4 @@
-//! Resolved nets below the POM (resolved-nets RN-02, design C7, D4, D5, D8, D21): once the tree is placed, every
+//! Resolved nets below the POM (design C7, D4, D5, D8, D21): once the tree is placed, every
 //! net a resolved carrier is bound to gets what combines its drives. The holders of a net's drives are ordered by
 //! their instance paths (§4 rule 2), each drive is a net of its own, the net's `impl Resolve<X, StandardValue>` is the one its
 //! drives picked (D21 for a net nobody drives), and one resolver instance `<net path>$resolve` over a resolver body

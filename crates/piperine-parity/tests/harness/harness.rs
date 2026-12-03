@@ -1,4 +1,4 @@
-//! Scope: running the real ngspice binary (PAR-03): batch mode in an empty scratch directory of its
+//! Scope: running the real ngspice binary: batch mode in an empty scratch directory of its
 //! own per run, removal on drop, parallel runs, and a failed run or a missing export naming the
 //! fixture with ngspice's output. Needs ngspice on `PATH`; it fails, as every parity test does,
 //! when it is absent. The compile cache every test target of a run shares is held here too: two processes

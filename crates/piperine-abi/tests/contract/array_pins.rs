@@ -1,4 +1,4 @@
-//! Array pins (composite-values CV-27, abi.md §3.1, arrays of carriers): `count` 0 keeps every existing shape as it
+//! Array pins (abi.md §3.1, arrays of carriers): `count` 0 keeps every existing shape as it
 //! was, an array pin validates its count and its `init` length, and a read names its element or `WHOLE`.
 
 use piperine_abi::layout::{BIT, F64, HIGH, LOW};

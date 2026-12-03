@@ -1,6 +1,4 @@
-//! Compiled reactions and drives, called through the ABI (feature `ir-rust`, RS-11 AC 3, 5, 6,
-//! RS-06 AC 6; checks C40, C71, C73, C74; and C109, the environment read by a reaction and a
-//! drive, planned and compiled): each test compiles small hand-built bodies, the one
+//! Compiled reactions and drives, called through the ABI (checks C40, C71, C73, C74; and C109, the environment read by a reaction and a drive, planned and compiled): each test compiles small hand-built bodies, the one
 //! design shared by the five, and calls a reaction (or a drive) through `caller::Handle`,
 //! recording each commit the reaction makes as the solver would receive it. Expected commits are
 //! written from the source forms the bodies transcribe and from abi.md §5 and §6, never from

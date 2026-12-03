@@ -1,5 +1,5 @@
 //! The host's view of an accepted step: the seam a host puts a recorder on, so it can keep the
-//! rows it prints and not the steps the solver took (feature `long-run`, LR-01).
+//! rows it prints and not the steps the solver took.
 //!
 //! The owner calls `StepObserver::step` once for the start of a transient and once for every
 //! accepted step, right after the sink has been handed every observation up to the step's time
@@ -80,7 +80,7 @@ impl<'a> StepView<'a> {
     }
 
     /// A discrete net's bytes as a host prints them: [`net`](StepView::net), and for an array net the bytes of every
-    /// element one after another (composite-values CV-28), built per call.
+    /// element one after another, built per call.
     pub fn net_bytes(&self, id: u32) -> Option<std::borrow::Cow<'_, [u8]>> {
         self.nets.net_bytes(id)
     }

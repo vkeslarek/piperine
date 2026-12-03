@@ -1,4 +1,4 @@
-//! Scope: the digital node set of the IR (ir-rust phase B, RS-09): integer types and their
+//! Scope: the digital node set of the IR: integer types and their
 //! operators, carriers, drives, nets, events, reactions and
 //! commits, each an IR node that `Ir::check` types and the printer writes; the `check()` entries
 //! of a defective digital body; the M1 prints unchanged; the buck-slice bodies pinned as golden
@@ -182,7 +182,7 @@ impl Design {
         })
     }
 
-    /// The operators of RS-09 AC 1 the buck does not use, at the widths 1 and 64:
+    /// The operators of the transpiler spec the buck does not use, at the widths 1 and 64:
     /// `fn mix(a: i64, b: u64, c: u1) -> i64 { (-(a % 7) ^ !a).max(a / 3).min((b as i64) - (c as i64)) }`.
     fn mix(b: &mut IrBuilder) -> FunctionId {
         let i64_ = ValueAliases::signed(64);

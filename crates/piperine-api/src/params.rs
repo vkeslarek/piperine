@@ -1,5 +1,5 @@
 //! `Params`: the host's table of every instance's param values, and the recomputation of what
-//! derives from a param a host sets (feature `host-ii`, X9, HII-18 to HII-20; LRM 23.1 rule 6). A
+//! derives from a param a host sets (X9; LRM 23.1 rule 6). A
 //! placement `Child(..) { r: rr }` gives the child a param that is an expression over its
 //! parent's; the circuit holds each param as a net, so a `set` of `rr` alone would leave `r` at
 //! the value it folded to at elaboration. `Params::set` walks the design's `DerivePlan` from the
@@ -35,8 +35,7 @@ impl Derive for Compiled {
 /// A `Derive` that evaluates each placement expression with the reference interpreter's walk, so
 /// a design that no backend has built (`piperine info`) still shows the values a `set` gives its
 /// derived params: no `rustc`, the same expressions the generated functions compile. The walk
-/// holds `f64` and `bool` params only, as the interpreter does (PI-05 AC 1: another type is the
-/// pin of a compiled body); a binding over any other type is refused naming it and `--backend rust`.
+/// holds `f64` and `bool` params only, as the interpreter does (another type is the pin of a compiled body); a binding over any other type is refused naming it and `--backend rust`.
 pub struct Evaluated<'ir> {
     /// The design.
     ir: &'ir Ir,
@@ -187,7 +186,7 @@ impl Changed {
         }
     }
 
-    /// Whether a param of `ty` is an integer pin: an integer, or a unit enum held as its tag (PI-01, PI-02).
+    /// Whether a param of `ty` is an integer pin: an integer, or a unit enum held as its tag.
     fn holds_integer(ty: &ValueType) -> bool {
         ty.is_integer() || matches!(ty, ValueType::Enum(_))
     }
@@ -200,7 +199,7 @@ pub struct Params {
     plan: DerivePlan,
     /// The params of every instance.
     instances: Vec<Slot>,
-    /// The integers a host gave that no `f64` holds exactly (PI-01 AC 4), by `(instance, param)`: the table's own value is the
+    /// The integers a host gave that no `f64` holds exactly, by `(instance, param)`: the table's own value is the
     /// nearest `f64`.
     exact: std::collections::BTreeMap<(String, String), i128>,
 }
@@ -401,7 +400,7 @@ impl Params {
         Ok(changes)
     }
 
-    /// `E0802` for a number a param of an integer or enum type cannot take (PI-01 AC 4, PI-02 AC 4): an integer param takes a whole number
+    /// `E0802` for a number a param of an integer or enum type cannot take: an integer param takes a whole number
     /// in its range, an enum takes a variant name as text, never a number. A real or a flag param takes any number.
     pub fn refuse_unfit(&self, instance: &str, param: &str, value: f64) -> Result<(), Failure> {
         let label = format!("{instance}.{param}");
@@ -428,7 +427,7 @@ impl Params {
         self.changes_from(Changed { instance: instance.to_string(), param: param.to_string(), value_type: ty, old, value, derived: false, bytes: None, old_bytes: None, text: None }, derive)
     }
 
-    /// [`Params::changes`] for an integer, held exactly (PI-01 AC 4): the pin gets its own bytes and what a placement derives from it is
+    /// [`Params::changes`] for an integer, held exactly: the pin gets its own bytes and what a placement derives from it is
     /// recomputed from them, not from an `f64`.
     pub fn changes_integer(&self, instance: &str, param: &str, value: i128, derive: Option<&dyn Derive>) -> Result<Vec<Changed>, Failure> {
         self.refuse_derived(instance, param)?;

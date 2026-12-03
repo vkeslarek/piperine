@@ -1,4 +1,4 @@
-//! Scope: the reference documentation of the object model (POM-13): `docs/pom/`
+//! Scope: the reference documentation of the object model: `docs/pom/`
 //! names every public type and every reflection method, maps every production of
 //! Appendix B.3.2, holds only MSL examples that parse, and is listed in the
 //! `mkdocs.yml` navigation. The executed `rust` examples are doctests of

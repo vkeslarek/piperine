@@ -1,5 +1,4 @@
-//! Scope: the standard library as shipped, read through the POM of the embedded design (STD-07 to
-//! STD-10): which files exist and are embedded, what each namespace declares, that the prelude
+//! Scope: the standard library as shipped, read through the POM of the embedded design: which files exist and are embedded, what each namespace declares, that the prelude
 //! makes the library visible by its single names, and that the library builds clean (no
 //! diagnostic, a sound design, no member slot left unresolved). Every test builds its design from
 //! text written in the test or from the embedded library; nothing here restates the library.
@@ -263,8 +262,7 @@ fn embedded_std_has_no_diagnostics() {
 }
 
 /// Member slots of `std` that the POM leaves `Unresolved` because the receiver is a carrier whose value has the
-/// method (STD-06 AC 4: a known receiver with no linking rule stays `Unresolved`; the type checker finds the method
-/// of the carried value). Part VII writes `base.unwrap_or(start)` over a `Bit<Option<f64>>` (§22.2.9) and `self.is_high()` over
+/// method (a known receiver with no linking rule stays `Unresolved`; the type checker finds the method of the carried value). Part VII writes `base.unwrap_or(start)` over a `Bit<Option<f64>>` (§22.2.9) and `self.is_high()` over
 /// a `Bit<Logic>` (§22.1.5).
 const UNRESOLVED_METHODS_OF_A_CARRIED_VALUE: [&str; 4] = [
     "analog::idtmod: `base.unwrap_or(start)`",
@@ -678,10 +676,10 @@ impl IndexName {
     }
 }
 
-/// Pub items of `std` that the Index no longer lists: none since `resolved-nets` T27 removed `Drive`, `Wire` and `SumNet`.
+/// Pub items of `std` that the Index no longer lists: none since `resolved-nets` removed `Drive`, `Wire` and `SumNet`.
 const STD_BEHIND_THE_INDEX: [(&str, &str); 0] = [];
 
-/// Index items of §22 that `std` does not declare yet: none since `resolved-nets` T27 gave `nets` `Driven`; a stale entry
+/// Index items of §22 that `std` does not declare yet: none since `resolved-nets` gave `nets` `Driven`; a stale entry
 /// fails `the_index_lists_stay_honest`.
 const INDEX_AHEAD_OF_STD: [(&str, &str); 0] = [];
 
@@ -964,7 +962,7 @@ fn the_index_lists_stay_honest() {
     }
 }
 
-/// The items of L58's generics group (GN-27 AC 1), each placed or called once in `GROUP_SOURCE`.
+/// The items of L58's generics group, each placed or called once in `GROUP_SOURCE`.
 const GENERICS_GROUP: [(&str, &str); 20] = [
     ("Short", "carriers.msl"),
     ("since", "values.msl"),
@@ -1042,7 +1040,7 @@ fn each_generics_group_item_resolves_to_its_std_declaration() {
     }
 }
 
-/// The items of L58's generics group, each placed or called by a source of its own under `Top` (GN-27): the placement is the
+/// The items of L58's generics group, each placed or called by a source of its own under `Top`: the placement is the
 /// source a user writes for the item, over the real standard library.
 struct GenericsGroup;
 

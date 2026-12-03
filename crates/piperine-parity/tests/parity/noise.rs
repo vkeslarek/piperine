@@ -1,4 +1,4 @@
-//! Scope: noise parity (analog-operators AO-06 and AO-12; design D9): the output density `onoise`
+//! Scope: noise parity (design D9): the output density `onoise`
 //! at every frequency, and the band total `onoise_total`, of the noise twins against ngspice's
 //! `.noise` (`onoise_spectrum`, `onoise_total`) under `NOISE`, on the compiled backend only (the
 //! interpreter refuses the noise sources). The sweep is read from ngspice's export, so both sides

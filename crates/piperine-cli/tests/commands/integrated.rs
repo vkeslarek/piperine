@@ -1,5 +1,4 @@
-//! The binary on the integrated package `tests/e2e/integrated/` (feature `integrated-tests`, IT-10;
-//! MD-77): `piperine run pi_loop` prints its run line and the whole table of the closed loop, no failed
+//! The binary on the integrated package `tests/e2e/integrated/`: `piperine run pi_loop` prints its run line and the whole table of the closed loop, no failed
 //! check, with every check record passing in the records file; `piperine test` passes `pi_loop` and
 //! `threshold`. The closed loop is a 100 us transient on a 10 ns grid (10 001 rows), so one shared
 //! run serves the tests that read its output. This is the binary's own proof that replaced the buck's

@@ -1,4 +1,4 @@
-//! The interpreter is frozen at the M1 analog subset (R1, spec RS-09 AC 6): an `Ir` that holds a
+//! The interpreter is frozen at the M1 analog subset (R1, spec): an `Ir` that holds a
 //! body with a carrier, a drive or a reaction is `Rejected` by `Interpreter::new`, one entry
 //! naming each such body; an analog body beside them is not named. So is an `Ir` that holds a
 //! form of the msl-digital amendments (the clock, the analysis, an `at` event, an emit site, a
@@ -107,7 +107,7 @@ impl Amended {
         });
     }
 
-    /// The shape of the elaborator's host source (PI-07): `v(p, gnd) +> now() + ac_stim(1.0);`
+    /// The shape of the elaborator's host source: `v(p, gnd) +> now() + ac_stim(1.0);`
     fn host_source(b: &mut IrBuilder) {
         let mut x = DigitalExpressionBuilder::new(b, Amended::F, 30, 10);
         let o = x.origin();
@@ -254,7 +254,7 @@ fn a_body_with_an_amended_form_is_rejected_by_name() {
     }
 }
 
-/// §13 rule 17 (unknown-semantics-events UE-03): the event `settle` is a form the interpreter
+/// §13 rule 17: the event `settle` is a form the interpreter
 /// refuses by name, as it refuses `at(t)` (codegen context R1).
 #[test]
 fn a_settle_event_is_refused_by_name() {
@@ -513,7 +513,7 @@ fn the_interpreter_refuses_each_new_form_by_name() {
     }
 }
 
-/// Resolved nets (resolved-nets RN-03): the interpreter is frozen at the M1 analog subset, so a body that holds
+/// Resolved nets: the interpreter is frozen at the M1 analog subset, so a body that holds
 /// `others()` of a resolved carrier or a `resolve` of drives is refused by the name of each form.
 #[test]
 fn resolved_forms_are_refused_by_name() {
@@ -574,7 +574,7 @@ fn the_level_nodes_are_refused_by_name() {
     }
 }
 
-/// Designs that hold one form of `analog-structure`, each refused by name (R1, AS-17).
+/// Designs that hold one form of `analog-structure`, each refused by name (R1).
 struct Structured;
 
 impl Structured {

@@ -1,4 +1,4 @@
-//! `Backend`: which backend runs a design (CLI-04 AC 7 and 8). The command line's flag, then
+//! `Backend`: which backend runs a design. The command line's flag, then
 //! the variable `PIPERINE_BACKEND`, then the run's `backend` key, then `rust`. The choice is a
 //! pure function of the three texts, so no test sets a variable.
 

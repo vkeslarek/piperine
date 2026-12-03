@@ -1,4 +1,4 @@
-//! The text of a `--param` of a structural param (PI-01 to PI-03, D24): the elaborator reads it by the param's type, because the
+//! The text of a `--param` of a structural param (D24): the elaborator reads it by the param's type, because the
 //! value selects the body's variant before any host can write it. An integer literal (decimal, `0x`, `0b`, `_`), a variant name of a
 //! unit enum, `None`, `Some(value)` or a plain value of `T` for an `Option<T>`, a number, a flag.
 

@@ -1,4 +1,4 @@
-//! Records (part VI §19; DIG-11 AC 1 to 3): `emit("stream", f: e, …)` in a reaction is one
+//! Records (part VI §19): `emit("stream", f: e, …)` in a reaction is one
 //! `Statement::Emit` naming the body's stream and its fields in source order. A string literal field
 //! is text kept on the site, never sent (abi.md C5); every other field is a value field of the
 //! stream, typed by its first site. A `str` is text known at elaboration (§1.2.9): a literal, a

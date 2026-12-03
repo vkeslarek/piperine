@@ -1,5 +1,4 @@
-//! Mutation, loops, exits, patterns and function values in `piperine_language::types` (feature
-//! `composite-values`, CV-01 to CV-07; docs/spec Part I §1.5 to §1.8, §3). Each test states the
+//! Mutation, loops, exits, patterns and function values in `piperine_language::types` (docs/spec Part I §1.5 to §1.8, §3). Each test states the
 //! rule it proves; every source is a design of `Top` over an empty standard library.
 
 

@@ -1,4 +1,4 @@
-//! Scope: chapter 14 of the Book, "Reading errors" (feature `root-e2e`, RE-02 and RE-03): the
+//! Scope: chapter 14 of the Book, "Reading errors": the
 //! models of the chapter run through `piperine::` (`ApiProject`, `Session`), a model the Book shows
 //! refused is asserted refused with the codes and messages the tool gives, and each code the
 //! chapter's tables name is provoked by the smallest model that makes the mistake. Each test opens

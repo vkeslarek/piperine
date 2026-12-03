@@ -1,5 +1,5 @@
 //! `noise`, `white_noise` and `flicker_noise` run from MSL source on the Rust backend through the
-//! host library (analog-operators AO-03 and AO-04, Part IV §14.8): each bench is written in
+//! host library (Part IV §14.8): each bench is written in
 //! `tests/operators/noise.msl`, opened as a session and swept by the noise analysis from 1 kHz to
 //! 1 MHz at one point per decade (1e3, 1e4, 1e5, 1e6). Every expected density is a closed form
 //! of the circuit, written beside its assertion.

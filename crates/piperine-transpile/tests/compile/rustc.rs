@@ -1,4 +1,4 @@
-//! Locating and running `rustc` (feature `ir-rust`, RS-03 AC 1, 2, 4; checks C14, C15, C17): a
+//! Locating and running `rustc` (checks C14, C15, C17): a
 //! compiler that is not there is named and the interpreter is offered; one below 1.85 is refused
 //! with both versions; `rustc` runs directly and no `cargo` is ever called. The compilers here
 //! are shell wrappers written into a temp dir.

@@ -1,4 +1,4 @@
-//! `InfoCommand`: `piperine info [<run>]` (HII-11). Elaborates the run's top, prints its name
+//! `InfoCommand`: `piperine info [<run>]`. Elaborates the run's top, prints its name
 //! and backend, then the tables `params`, `ports` and `streams`; nothing is built or simulated.
 //! A design that does not elaborate gets the diagnostics `piperine check` prints, exit 1.
 

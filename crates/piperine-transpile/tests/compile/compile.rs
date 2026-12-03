@@ -1,5 +1,4 @@
-//! `Transpiler::compile` end to end (feature `ir-rust`, RS-01 AC 1, RS-02 AC 4, RS-03 AC 3,
-//! RS-04 AC 1, 2, 3 and 5, RS-08; checks C1, C9, C16, C18, C19, C23, C24, C25): the five M1
+//! `Transpiler::compile` end to end (checks C1, C9, C16, C18, C19, C23, C24, C25): the five M1
 //! designs build with no error and no warning; a second build runs no compilation (only the
 //! `rustc -vV` probe of the key), counted by a wrapper script's log and not by the crate; a changed IR or another compiler text is another
 //! entry; a compiler error keeps the source and shows the compiler's words; a corrupted library

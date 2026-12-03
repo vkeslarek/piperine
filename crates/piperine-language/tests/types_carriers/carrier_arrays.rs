@@ -1,5 +1,4 @@
-//! Arrays of carriers in `piperine_language::types` (feature `composite-values` phase C, CV-23 to CV-25; docs/spec part I
-//! §5.1.8, part III §8.1): the type of a `signal` or port that is an array of carriers or of nodes, its initial value,
+//! Arrays of carriers in `piperine_language::types` (docs/spec part I §5.1.8, part III §8.1): the type of a `signal` or port that is an array of carriers or of nodes, its initial value,
 //! the reads of an element and its history, the targets of commits and definitions, and connection to ports. Each
 //! test states the rule it proves; every source is a design of `Top` over the embedded standard library.
 

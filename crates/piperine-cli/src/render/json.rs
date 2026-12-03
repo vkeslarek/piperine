@@ -1,5 +1,4 @@
-//! `JsonRecord`: an `emit` record as one JSON object, one line of a JSON Lines file (CLI-12
-//! AC 3 and 5). Written by hand: five value kinds and one string escape need no JSON crate.
+//! `JsonRecord`: an `emit` record as one JSON object, one line of a JSON Lines file. Written by hand: five value kinds and one string escape need no JSON crate.
 
 use std::io::{self, Write};
 

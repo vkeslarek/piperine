@@ -5,7 +5,7 @@
 //! and 3), except a node port of the top, which is a node of the design for the host to drive
 //! (§8.1.14, `host_sources.rs`). The discrete twin: every signal carrier of every instance is one net, named by path,
 //! a carrier port is bound to the parent's net, and a discrete port of the top is a net of the
-//! top (DIG-09 AC 4 and 5).
+//! top.
 
 use super::StructureLowering;
 use piperine_ir::{CarrierRole, TypeConstant, InstanceId, ReachedItem, InstanceSpec, IrNetId, BuildNetSpec, NodeRef, NodeSpec, IrOrigin, Terminal};
@@ -261,7 +261,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// One child of the instance `parent`: its ports bound to the parent's nodes and nets, each
     /// param value that reads the parent's params evaluated over the parent's bound values
-    /// `bindings` (DIG-09 AC 11).
+    /// `bindings`.
     fn place_child(&mut self, child: &super::children::ChildPlan, parent: &Parent, stack: &mut Vec<BodyKey>) -> Option<Placed> {
         let node = self.state.design.expression_node(child.call).clone();
         let file = self.state.design.declaration_data(node.owner).file;

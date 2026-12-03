@@ -1,4 +1,4 @@
-//! `Float128`: IEEE 754 binary128 (`f128`) stored as its `u128` bits (CV-31).
+//! `Float128`: IEEE 754 binary128 (`f128`) stored as its `u128` bits.
 //!
 //! Every operation is exact limb arithmetic rounded once by [`BinaryFormat::QUAD`], so it is the
 //! correctly rounded result, which is stronger than H.2 rule 6's one-ulp bound. The

@@ -1,4 +1,4 @@
-//! The step observer of the owner protocol (feature `long-run`, LR-01 and LR-02): the host sees
+//! The step observer of the owner protocol: the host sees
 //! each accepted step once, in time order, after the sink has every observation up to it, and
 //! never sees a rejected or retaken attempt. The first three tests run on the scripted sides of
 //! the protocol tests; the rest run a transient of devices through `Solver`.

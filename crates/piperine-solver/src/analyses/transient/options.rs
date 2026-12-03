@@ -60,7 +60,7 @@ pub struct TransientAnalysisOptions {
     /// Simulation start time (default 0). The integrator's clock starts
     /// here — `$abstime`, breakpoints, and scheduled sets are all absolute
     /// times. Used by a host restarting a transient from `t` after a
-    /// structural rebuild (LIVE-16); the starting state comes from the
+    /// structural rebuild; the starting state comes from the
     /// initial operating point overlaid with `apply_initial_conditions`.
     pub start_time: f64,
 
@@ -71,17 +71,17 @@ pub struct TransientAnalysisOptions {
     /// (`delay`/`transition`/`idt`); with it off, that read stays a loud
     /// error. When on, this is the shorthand for "record every observable
     /// on every device" — equivalent to a `probe_selection` enumerating
-    /// every device's full observable catalog (ABI-34).
+    /// every device's full observable catalog.
     pub record_device_state: bool,
 
-    /// Per-device observable requests for selective recording (ABI-33/34).
+    /// Per-device observable requests for selective recording.
     /// Empty by default (no selective recording — the prior all-or-nothing
     /// behavior stays controlled by `record_device_state`). When non-empty,
     /// `collect_device_banks` records only the requested observables for
     /// each device — a host running a long transient with one probe pays
     /// `O(requested)` memory, not `O(devices × steps)`. Validation
     /// (`list_observables` membership for every request) runs once at
-    /// solver setup (ABI-35).
+    /// solver setup.
     pub probe_selection: crate::circuit::introspect::ProbeSelection,
 
     /// The default `ttol` of a crossing (docs/spec §17.3 rule 2, Appendix C.2.1): a `CROSS`
@@ -174,12 +174,12 @@ impl TransientAnalysisOptions {
         self
     }
 
-    /// Set the per-device observable selection (ABI-33). When non-empty,
+    /// Set the per-device observable selection. When non-empty,
     /// `collect_device_banks` records only the requested observables
     /// (instead of the full `(state, vars)` banks every step). An empty
     /// selection leaves the prior behavior in place: nothing recorded
     /// unless `record_device_state = true`. Unknown device/observable
-    /// requests fail loud at solver setup (ABI-35).
+    /// requests fail loud at solver setup.
     /// Kept for a host that selects the probes a transient records (`tests/probe_selection.rs`).
     pub fn with_probe_selection(
         mut self,

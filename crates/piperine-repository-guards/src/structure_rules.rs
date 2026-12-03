@@ -1,4 +1,4 @@
-//! The structure rules (CC-01, CC-02): every crate says what it is for and lists its modules,
+//! The structure rules: every crate says what it is for and lists its modules,
 //! and no module is named for no concern.
 
 use syn::Item;

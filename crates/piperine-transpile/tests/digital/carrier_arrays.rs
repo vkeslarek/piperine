@@ -1,4 +1,4 @@
-//! Arrays of carriers compiled and run (composite-values CV-24, CV-25; abi.md §3): a hand-built `Ram` body whose
+//! Arrays of carriers compiled and run (abi.md §3): a hand-built `Ram` body whose
 //! reactions commit an element at a run-time index, read a constant element and an element at a run-time index
 //! through the `WHOLE` view, and wake on an element event, compiled by `rustc` and run on the engine. Every expected
 //! instant and value is written from the rule cited at its assertion.

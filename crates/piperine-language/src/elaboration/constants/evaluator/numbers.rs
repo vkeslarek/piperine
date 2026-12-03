@@ -1,4 +1,4 @@
-//! The const evaluator over the number widths (composite-values phase D, CV-29 to CV-32, CV-36):
+//! The const evaluator over the number widths:
 //! `f32`, `f16`, `f128` and the integers wider than 64 bits. A value of one of these types folds
 //! to the value it has at run time: `f32` is Rust's `f32` (the generated code computes with it),
 //! `f16` and `f128` are the library `piperine-numbers` (the generated code embeds the same files)

@@ -1,4 +1,4 @@
-//! Templates run from MSL source on the Rust backend (feature `generics` phase D, GN-21 to GN-23, part III §8.4): each model is
+//! Templates run from MSL source on the Rust backend (part III §8.4): each model is
 //! written in `tests/templates/`, elaborated by the front end, compiled on the transpiled backend and run on the solver. Every
 //! expected value is computed here by Rust from the rule the test cites, never read back from the model.
 #![cfg(unix)]

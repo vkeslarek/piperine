@@ -1,13 +1,12 @@
-//! The `terms` function of a body (feature `ir-interp`, INT-03 AC 1 to 3, INT-02 AC 5, edge case
-//! 4): one walk of the `analog` block writes each term as the signed sum of its addends, probes
+//! The `terms` function of a body (edge case 4): one walk of the `analog` block writes each term as the signed sum of its addends, probes
 //! reading pin differences and ground 0; every seeded partial is the dual derivative through
 //! operators, methods, calls and locals, an unseeded one stays zero; `temperature()` comes from
 //! the `TEMPERATURE` pin and `gmin()`, `source_scale()` from the ambients; a non-finite value is
-//! written as it is; two equal calls write equal bytes. An affine `FLOW` term (INT-12) is written
+//! written as it is; two equal calls write equal bytes. An affine `FLOW` term is written
 //! as its constant plus the products of its pin partials folded from `0.0` in declared order, the
 //! sum the assembly subtracts, so the resistor matches `g*vp - g*vn` bit for bit; a constant
-//! `c ≠ 0` leaves a right side within one ulp of `c` (INT-12 AC 3). A `limit` site
-//! reads its input's `VALUE` with derivative 1, its `x`, `f` and seed unevaluated (INT-10 AC 4).
+//! `c ≠ 0` leaves a right side within one ulp of `c`. A `limit` site
+//! reads its input's `VALUE` with derivative 1, its `x`, `f` and seed unevaluated.
 //! A cell the function does not declare never steers its walk: dead code branching on an unread
 //! `bool` or comparing an unread real runs no arm and the declared writes are exact (C45).
 
@@ -376,7 +375,7 @@ fn the_resistor_matches_the_hand_written_products_bit_for_bit() {
     }
 }
 
-/// INT-12's bound on the right side: the assembly stamps `−(v − dot)` with `v = c ⊕ dot`. With
+/// The bound on the right side: the assembly stamps `−(v − dot)` with `v = c ⊕ dot`. With
 /// `c = 0` (the resistor above, a Vsource at `dc = 0`) the residue is exactly 0; with `c ≠ 0` it
 /// is `(c ⊕ dot) ⊖ dot`, within one ulp of the row's magnitude `max(|c|, |dot|)` of `c` - no
 /// float `v` gives `c` back exactly at every point.

@@ -1,7 +1,6 @@
 //! Scope: the MSL parser (`piperine_language::msl::parser`) building spanned AST
-//! nodes (requirement MSLP-02, MSLP-06). Types, paths, generics and patterns
-//! (T5), extended with expressions/statements (T6), items (T7) and the
-//! language's own productions (T8-T10).
+//! nodes. Types, paths, generics and patterns, extended with expressions/statements, items and the
+//! language's own productions.
 //! Fixtures are minimal sources; assertions name the AST node and, where the
 //! spec says a node's span covers its text, the exact byte range.
 

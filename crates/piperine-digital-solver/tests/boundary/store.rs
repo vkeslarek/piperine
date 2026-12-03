@@ -1,5 +1,4 @@
-//! The byte store of the ABI engine (feature `solver-abi-digital`, SAD-04;
-//! abi.md §3.1 P2, P3, P7, §4.1): bytes per net that start at zero, a change
+//! The byte store of the ABI engine (abi.md §3.1 P2, P3, P7, §4.1): bytes per net that start at zero, a change
 //! as a bytewise difference, `PREVIOUS`, `CHANGED` for one microstep, event
 //! nets that fire without bytes, `QUIET` nets that keep no previous.
 
@@ -115,7 +114,7 @@ fn a_clone_compares_equal_byte_for_byte() {
     assert_eq!(c.value(REAL).as_ptr() as usize % 8, 0, "a clone is aligned too");
 }
 
-/// HYG-14 AC 1: a rewind puts back every net written since the mark, the microstep and the
+/// A rewind puts back every net written since the mark, the microstep and the
 /// stamps behind `CHANGED`, so the store equals the copy taken at the mark; a net written twice
 /// is journaled once, and marks nest.
 #[test]

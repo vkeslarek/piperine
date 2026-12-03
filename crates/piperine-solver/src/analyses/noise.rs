@@ -187,7 +187,7 @@ impl<'a> NoiseSolver<'a> {
     }
 
     /// As [`new`](Self::new), the operating point the noise is taken about delivered to the host's
-    /// sink `host` (every equilibrium solve writes its trace records, analog-operators AO-09 AC 1).
+    /// sink `host` (every equilibrium solve writes its trace records).
     pub(crate) fn observed_by(
         circuit: &'a mut CircuitInstance,
         options: NoiseAnalysisOptions,

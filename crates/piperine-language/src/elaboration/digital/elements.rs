@@ -1,4 +1,4 @@
-//! Elements of arrays of carriers read in the elaborated body (composite-values CV-24; part II §5.1.8): `mem[i]` reads
+//! Elements of arrays of carriers read in the elaborated body (part II §5.1.8): `mem[i]` reads
 //! one element (`Expr::CarrierElement`), `lines[k].prev()` its previous value (`Expr::ElementPrevious`), `lines[i].changed()`
 //! read as a `bool` its change (`Expr::ElementChanged`), and `on lines[k].rise()` is an event of that element only
 //! (`EventSource::ElementChanged`, `k` folded). A nested array `g[r][c]` is one element of one carrier, row-major:

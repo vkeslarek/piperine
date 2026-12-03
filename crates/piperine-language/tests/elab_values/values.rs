@@ -1,4 +1,4 @@
-//! Scope: value code of `piperine_language::elaboration` for msl-digital (DIG-08): integer types, literals,
+//! Scope: value code of `piperine_language::elaboration` for msl-digital: integer types, literals,
 //! operators, casts and methods lowered to the IR's own nodes, and integer constant expressions
 //! folded at elaboration by the rules the compiled code follows (§1 rule 6, ROADMAP G4 and G5),
 //! compared with the compiled code's own integers (`piperine_transpile::runtime`).

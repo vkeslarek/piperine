@@ -22,7 +22,7 @@ use super::statistics::ZeroWidthCause;
 use super::transient::Protocol;
 
 /// Whether the step being taken reads a jump: the previous instant of the transient delivered a
-/// change the analog side reads. It is the owner's whole memory of AO-13 between two steps.
+/// change the analog side reads. It is the owner's whole memory between two steps.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct JumpRetake {
     reads_jump: bool,

@@ -70,7 +70,7 @@ impl Ir {
     }
 
     /// Whether a value of `value_type` is a whole of parts a param or a pin holds as bytes: a tuple, an array, a struct, an `Option`
-    /// or an enum some variant of which has fields. A unit enum is its tag and is not one (PI-02).
+    /// or an enum some variant of which has fields. A unit enum is its tag and is not one.
     pub fn is_composite_value(&self, value_type: &ValueType) -> bool {
         match value_type {
             ValueType::Enum(id) => matches!(&self.types[id.index()].kind, ModelTypeKind::Enum { variants, .. } if variants.iter().any(|variant| !variant.fields.is_empty())),
@@ -785,7 +785,7 @@ impl<'a> NetHandle<'a> {
         &self.data().origin
     }
 
-    /// What the net is made of when it is a resolved net: its drives and its resolver (RN-03).
+    /// What the net is made of when it is a resolved net: its drives and its resolver.
     pub fn resolution(&self) -> Option<&'a IrResolution> {
         self.data().resolution.as_ref()
     }

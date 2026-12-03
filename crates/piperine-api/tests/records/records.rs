@@ -1,4 +1,4 @@
-//! `emit` records from a run (CLI-06 AC 1, 3 to 6 and 8; spec edge 7): `Session::run` hands
+//! `emit` records from a run (spec edge 7): `Session::run` hands
 //! every record to the host's sink as the solver delivers it, decoded by its site
 //! (`Ir::record_at`) and its stream's layout (contract D1, D2). Each fixture is MSL written by
 //! the test; its expected records are read from that source and from `std/io.msl` (`require`

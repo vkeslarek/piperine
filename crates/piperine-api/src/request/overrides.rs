@@ -38,7 +38,7 @@ pub struct RequestOverrides {
     pub streams: Vec<String>,
     /// Numeric parameter assignments appended to the run table's assignments.
     pub params: Vec<(String, f64)>,
-    /// `--param` values given as text, read by the param's type (PI-01 to PI-03, D24): an integer
+    /// `--param` values given as text, read by the param's type (D24): an integer
     /// literal in a radix, a variant name, `None`. Applied after `params`.
     pub param_texts: Vec<(String, String)>,
     /// Backend overriding the run table's choice.

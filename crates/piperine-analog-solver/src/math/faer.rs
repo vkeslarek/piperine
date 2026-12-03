@@ -81,7 +81,7 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
 }
 
 impl FaerSparseLinearSystem<f64> {
-    /// Solve `Jᵀ x = b` reusing the symbolic LU of `J` (DVG-08): the matrix
+    /// Solve `Jᵀ x = b` reusing the symbolic LU of `J`: the matrix
     /// `J` is factored once and `solve_transpose` is dispatched on the same
     /// factorization — never by building a separate transposed system and
     /// re-factoring it. Sibling of `analyses/noise.rs:240`'s complex adjoint

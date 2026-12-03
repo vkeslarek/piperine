@@ -1,4 +1,4 @@
-//! Cross-check the adjoint against `.sens` (dv-gradients T9, DVG-09/10):
+//! Cross-check the adjoint against `.sens`:
 //! the oracle test that makes DC-first (D6) worth it. The adjoint and
 //! `.sens` compute the same physical quantity on a differentiable circuit
 //! — `∂(output)/∂(param)` at the operating point — by totally different
@@ -13,7 +13,7 @@
 //! - **Nonlinear diode** — the regime where a wrong Jacobian or wrong
 //!   ∂F/∂p produces a confidently wrong number; both engines must agree
 //!   within the FD's step-error.
-//! - **Solve-count re-verification** — the 20-parameter proof from T8,
+//! - **Solve-count re-verification** — the 20-parameter proof from the sensitivity work,
 //!   checked end-to-end through the same driver the value comparison ran
 //!   through.
 //!

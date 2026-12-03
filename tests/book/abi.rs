@@ -1,4 +1,4 @@
-//! Scope: chapter 18 of the Book, "The device ABI" (feature `root-e2e`, RE-02 and RE-03): the resistor and
+//! Scope: chapter 18 of the Book, "The device ABI": the resistor and
 //! the D flip-flop the chapter shows in MSL, compiled and run through `piperine::`, with the values the
 //! chapter states about them (a divider of 1 kOhm and 2 kOhm across 3 V holds 2 V, the flip-flop's output
 //! starts low and takes its input at the rising edge). The chapter and chapter 19, "Writing a device",

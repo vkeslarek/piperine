@@ -1,4 +1,4 @@
-//! The traits and `impl`s of a design as one table (part I §3.1, §3.7, GN-03, GN-04): every trait
+//! The traits and `impl`s of a design as one table (part I §3.1, §3.7): every trait
 //! with its items and supertraits, every inherent `impl`, every trait `impl` and every blanket
 //! `impl<T: B> Tr for T`. It answers four questions, each by one method: the inherent item `name`
 //! of a type; the trait item `name` visible on a type; the implementation of a trait item for a
@@ -176,7 +176,7 @@ impl<'d> ImplTable<'d> {
     }
 
     /// What every `impl` of the trait of `trait_item` gives for it: the `impl`s' own items. A call through a bound
-    /// can reach any of them, so the check reaches them all (GN-04).
+    /// can reach any of them, so the check reaches them all.
     pub fn implementations_of(&self, trait_item: DeclarationId) -> Vec<DeclarationId> {
         let Some(trait_decl) = self.design.declaration_data(trait_item).parent.filter(|parent| matches!(self.design.declaration_data(*parent).kind, DeclarationKind::Trait(_))) else { return Vec::new() };
         let Some(name) = self.design.declaration_data(trait_item).name.as_ref().map(|name| name.text.clone()) else { return Vec::new() };

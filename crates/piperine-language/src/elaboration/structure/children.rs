@@ -2,7 +2,7 @@
 //! wrote. A child names its module's body, the terminals and carriers of the parent it connects,
 //! and the param values the placement gives: a constant where the value folds alone, else the
 //! expression over the parent's params (`ChildValue::Expression`, beside the child, contract D4), which
-//! placement evaluates per instance into the flat table (DIG-09 AC 11).
+//! placement evaluates per instance into the flat table.
 
 use super::StructureLowering;
 use std::collections::BTreeSet;
@@ -47,7 +47,7 @@ impl StructureLowering<'_, '_, '_> {
     /// Gives every authored child the node slots of its body that are no port, now that every body is
     /// built (`Ir::check` asks for one slot per node of the child's body): each names the child's own
     /// node, `Terminal::Own(k)` with `k` the node's index in the child's body, so the authored tree
-    /// shows the child's signals and never ground where a node exists (S4, AS-16). A node the child
+    /// shows the child's signals and never ground where a node exists (S4). A node the child
     /// reaches into a grandchild (`NodeRole::Reached`) is the child's own view of it, so its slot
     /// names it too.
     pub(in crate::elaboration) fn pad_child_nodes(&mut self) {
@@ -193,7 +193,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The template a placement through a template value places (§8.4.4, §8.4.9): the value the param of module type holds in the
-    /// body being lowered (`cell(c)`, PI-04: the default or the parent's binding), or the value the head of the placement folds to
+    /// body being lowered (`cell(c)`, : the default or the parent's binding), or the value the head of the placement folds to
     /// over the key params (`C1(c)`, `nch(l, w)(d, g, s, b)`). `Ok(None)` when `class` is a placement of a module by name or of a
     /// template written in place; `Err` after the diagnostic of a head that does not fold.
     pub(super) fn template_through(&mut self, scope: &ElaboratorScope, call: BodyExpressionId, class: &CallClass) -> Result<Option<TemplateValue>, ()> {

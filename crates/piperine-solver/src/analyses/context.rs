@@ -15,8 +15,7 @@ static INIT: Once = Once::new();
 
 // ── Context (shared, immutable) ────────────────────────────────────────────
 
-/// Which analysis is currently running, used to gate scoped requires
-/// (dv-core T28, DVC-19). A `require` inside `@ dc { … }` is evaluated
+/// Which analysis is currently running, used to gate scoped requires. A `require` inside `@ dc { … }` is evaluated
 /// only when the running analysis is `Dc`; an analysis that never runs
 /// leaves the scoped require "not exercised" (never a silent vacuous
 /// pass). The names match the constraint event-term names (`dc`/`tran`/`ac`)

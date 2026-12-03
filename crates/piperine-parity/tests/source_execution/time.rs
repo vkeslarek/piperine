@@ -1,5 +1,4 @@
-//! Time and timers from MSL source (feature `msl-digital`, T51; checks C110, C115, C162,
-//! DIG-12 AC 1 and 4, DIG-14 AC 13): the stdlib `every(t0, period)` placed in an `on` head, a
+//! Time and timers from MSL source (checks C110, C115, C162): the stdlib `every(t0, period)` placed in an `on` head, a
 //! reaction that commits `now()` and `is_static()`, and `rise()`/`fall()` over transitions, from `tests/digital/time.msl`. Times are compared in ticks (one femtosecond) or
 //! with the exact tick product, `now()` being `tick * resolution` (abi.md §4.2).
 #![cfg(unix)]

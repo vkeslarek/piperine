@@ -1,5 +1,4 @@
-//! Relaxation below the language (feature `resolved-nets`, RN-05; spec §8.2.3 steps 1 and 4,
-//! §5.2.12; abi.md §9 D1 and its drive presence field, design D3): a relaxing cycle starts with
+//! Relaxation below the language (spec §8.2.3 steps 1 and 4, §5.2.12; abi.md §9 D1 and its drive presence field, design D3): a relaxing cycle starts with
 //! every drive absent, stops within the drive count plus one passes, keeps no level of an earlier
 //! microstep once released, leaves an absent drive out of what `resolve` receives and passes a
 //! present one of any value, ends with a plain `driving` byte; a loop that never settles is `E0511`

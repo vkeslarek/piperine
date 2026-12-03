@@ -1,5 +1,4 @@
-//! The analog half of bind (feature `solver-abi-analog`, SAN-01, SAN-02,
-//! T1): `AnalogPlan::bind` takes analog functions only (F2), resolves term
+//! The analog half of bind: `AnalogPlan::bind` takes analog functions only (F2), resolves term
 //! targets to rows (a `GROUND` side has none), names the entry of a broken
 //! rule, and builds the matrix pattern as terms × partials, through a
 //! `LIMIT`'s `PROPOSED` partials (C13). It also holds the fixture devices to

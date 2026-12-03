@@ -8,7 +8,7 @@
 //! `Compiled::derive`: the host lends `out`, as wide as the child's pin, the function writes the pin
 //! bytes into it and answers how many it wrote, 0 for a `k` this design has no function for or a
 //! parent of another width. Nothing is allocated for the host to keep. The buffers are read and
-//! written through the ABI's safe accessors, so the source holds no `unsafe` of its own (RS-05 AC 4).
+//! written through the ABI's safe accessors, so the source holds no `unsafe` of its own.
 //! A design that derives nothing prints none of it, so its source is the source it always was.
 
 use piperine_ir::Ir;

@@ -1,4 +1,4 @@
-//! Scope: chapter 8 of the Book, "Analog behavior" (feature `root-e2e`, RE-02 and RE-03): the capacitor
+//! Scope: chapter 8 of the Book, "Analog behavior": the capacitor
 //! and the inductor, the Nullor and the coupled inductors, the clipper (its `limexp` and its `settle`
 //! run since `unknown-semantics-events`; its numbers are held on the Book's own text), the traced diode,
 //! the switch and the noise source (refused),

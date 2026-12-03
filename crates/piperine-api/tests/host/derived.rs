@@ -1,5 +1,4 @@
-//! Scope: a host `set` recomputes the params derived from the one it changes (feature `host-ii`,
-//! X9, HII-18 to HII-20): `--param`, the `dc` sweep and a timed `Session::set_at` of `Mid`'s `rr`
+//! Scope: a host `set` recomputes the params derived from the one it changes (X9): `--param`, the `dc` sweep and a timed `Session::set_at` of `Mid`'s `rr`
 //! reach the `Resistor` `Mid` places with `r: rr` (S2 of `GAPS.md`). Expected values are the
 //! divider formulas: 1 V over `R1 = 1 kOhm` into the child `r` to ground gives `r / (r + 1k)`.
 #![cfg(unix)]

@@ -16,14 +16,14 @@
 //! A second probe at `ω1` guards the assumption: `Im(Y(jω1))/ω1` must match
 //! `Im(Y(jω0))/ω0`, and `Re(Y(jω1))` must match `Re(Y(jω0))` — a device whose
 //! AC stamp is *not* affine in `jω` (frequency-nonlinear) fails this
-//! comparison, and the analysis fails loud (PZ-06) rather than silently
+//! comparison, and the analysis fails loud rather than silently
 //! mis-extracting `C`.
 //!
 //! **Poles.** The finite generalized eigenvalues of `(−G, C)` (`s = α/β`
 //! from the QZ decomposition's `S_a`/`S_b` factors); `|β| ≈ 0` roots are
 //! "at infinity" (a singular `C` — fewer dynamic states than nodes) and are
 //! dropped. A circuit with no reactive elements has no finite poles at all,
-//! which fails loud (PZ-05) rather than returning an empty success.
+//! which fails loud rather than returning an empty success.
 //!
 //! **Zeros.** The finite generalized eigenvalues of the bordered
 //! `(n+1)×(n+1)` Rosenbrock system pencil `([−G, b; lᵀ, 0], [C, 0; 0, 0])` —
@@ -61,7 +61,7 @@ pub struct PoleZeroOptions {
 
 // ── driver ───────────────────────────────────────────────────────────────
 
-/// Relative + absolute tolerance for the two-probe linearity guard (PZ-06):
+/// Relative + absolute tolerance for the two-probe linearity guard:
 /// `Im(Y(jω1))/ω1` must match `Im(Y(jω0))/ω0`, and likewise for `Re(Y)`,
 /// within `guard_rel * scale + guard_abs`.
 const GUARD_REL: f64 = 1e-6;
@@ -86,8 +86,7 @@ pub struct PoleZeroSolver<'a> {
 
 impl<'a> PoleZeroSolver<'a> {
     /// Builds the solver: solves the DC operating point, resolves the
-    /// input/output references, and extracts the dense `(G, C)` pencil
-    /// (with the PZ-06 linearity guard). Fails loud when the input/output
+    /// input/output references, and extracts the dense `(G, C)` pencil (with the linearity guard). Fails loud when the input/output
     /// are not found in the circuit, or when a device's AC stamp is not
     /// affine in `jω`.
     pub fn new(
@@ -155,10 +154,10 @@ impl<'a> PoleZeroSolver<'a> {
     }
 
     /// Poles of `H(s) = lᵀ(sC + G)⁻¹b`: the finite generalized eigenvalues of
-    /// `(−G, C)` (PZ-01), infinite eigenvalues filtered (singular `C` — fewer
-    /// dynamic states than nodes), real/conjugate-paired (PZ-03). A circuit
+    /// `(−G, C)`, infinite eigenvalues filtered (singular `C` — fewer
+    /// dynamic states than nodes), real/conjugate-paired. A circuit
     /// with no reactive elements has no finite poles at all — that is a
-    /// fail-loud condition (PZ-05), not an empty success.
+    /// fail-loud condition, not an empty success.
     pub fn poles(&self) -> crate::circuit::result::Result<Vec<Complex<f64>>> {
         let neg_g = self.conductance_matrix.mapv(|v| -v);
         let roots = Self::finite_generalized_eigenvalues(&neg_g, &self.capacitance_matrix, self.size)?;
@@ -173,13 +172,10 @@ impl<'a> PoleZeroSolver<'a> {
 
     /// Transmission zeros of `H(s) = lᵀ(sC + G)⁻¹b`: the finite generalized
     /// eigenvalues of the bordered `(n+1)×(n+1)` Rosenbrock system pencil
-    /// (PZ-02)
-    ///
     /// ```text
     /// A' = [ −G   b ]      B' = [ C   0 ]
     ///      [  lᵀ  0 ]           [ 0   0 ]
     /// ```
-    ///
     /// `b` is a unit excitation at the input branch's row; `l` is a unit
     /// selector at the output's row (minus a unit at the differential
     /// reference's row, when one is given). Unlike [`Self::poles`], an empty
@@ -212,10 +208,8 @@ impl<'a> PoleZeroSolver<'a> {
 
     /// Finite generalized eigenvalues of the pencil `(a, b)`: `s = α/β` for
     /// every `(α, β)` pair the QZ decomposition returns, dropping "at
-    /// infinity" roots (`|β| ≈ 0`, PZ-01/edge case), snapping near-real
-    /// roots to the real axis, and sorting for determinism (real matrices
-    /// give conjugate pairs directly from the QZ solve, so a stable sort by
-    /// `(Re, Im)` keeps each pair adjacent — PZ-03).
+    /// infinity" roots (`|β| ≈ 0`, /edge case), snapping near-real
+    /// roots to the real axis, and sorting for determinism (real matrices give conjugate pairs directly from the QZ solve, so a stable sort by `(Re, Im)` keeps each pair adjacent —).
     fn finite_generalized_eigenvalues(
         a: &Array2<f64>,
         b: &Array2<f64>,
@@ -323,7 +317,7 @@ impl<'a> PoleZeroSolver<'a> {
         Ok(y)
     }
 
-    /// `C = Im(Y(jω0))/ω0`, guarded by a second probe at `ω1` (PZ-06): every
+    /// `C = Im(Y(jω0))/ω0`, guarded by a second probe at `ω1`: every
     /// entry of `Im(Y)/ω` and `Re(Y)` must agree between the two probes
     /// within tolerance, or the AC stamp is not affine in `jω` and the
     /// pencil cannot be trusted — fails loud, naming the offending entry.
@@ -432,7 +426,7 @@ mod tests {
         }
 
         /// `v1(in,gnd) --R-- gnd`: a purely resistive network (no reactive
-        /// element anywhere) — `.pz`'s PZ-05 fail-loud worked example.
+        /// element anywhere) — `.pz`'s fail-loud worked example.
         fn resistor_only_circuit(r: f64) -> (CircuitInstance, PoleZeroOptions) {
             let mut b = CircuitBuilder::new("ronly");
             let n_in = b.node("n0");
@@ -452,7 +446,7 @@ mod tests {
         /// `C` in parallel between `in` and `out`, `R2` from `out` to gnd.
         /// `H(s) = (1/R1 + sC) / (1/R1 + 1/R2 + sC)`: zero at `s = −1/(R1·C)`,
         /// pole at `s = −1/((R1‖R2)·C)` — `.pz`'s canonical worked example with
-        /// a known finite zero (PZ-02/04).
+        /// a known finite zero.
         fn lag_network_circuit(r1: f64, r2: f64, c: f64) -> (CircuitInstance, PoleZeroOptions) {
             let mut b = CircuitBuilder::new("lag");
             let n_in = b.node("n0");

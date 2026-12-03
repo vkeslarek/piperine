@@ -1,4 +1,4 @@
-//! The forms of `analog-operators` a body holds (R1, AO-11): the interpreter is frozen at the M1
+//! The forms of `analog-operators` a body holds (R1): the interpreter is frozen at the M1
 //! analog subset, so [`Interpreter::new`](crate::Interpreter::new) names each of them and
 //! refuses the design instead of running it. The compiled backend runs every one.
 

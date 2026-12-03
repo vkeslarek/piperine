@@ -1,4 +1,4 @@
-//! Scope: serialization of the whole IR (IR-03): every storage type implements serde, a JSON round
+//! Scope: serialization of the whole IR: every storage type implements serde, a JSON round
 //! trip gives an equal `Ir` (reals bit for bit, `inf` and `-0.0` included), and text that is no
 //! `Ir` fails to deserialize.
 

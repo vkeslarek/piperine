@@ -1,6 +1,6 @@
 //! The generated code of each `analog-operators` form, on hand-built IR compiled once with
-//! `rustc` and evaluated through the device ABI: delay sites (AO-02), noise sources (AO-03),
-//! session parameters (AO-07) and traces (AO-09). Every expected value is derived by hand from
+//! `rustc` and evaluated through the device ABI: delay sites, noise sources,
+//! session parameters and traces. Every expected value is derived by hand from
 //! the rule cited at its assertion (`docs/spec/` part IV §14, abi.md), never read back from the
 //! printed source.
 #![cfg(unix)]

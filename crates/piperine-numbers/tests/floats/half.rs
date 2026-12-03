@@ -1,6 +1,6 @@
 //! `Float16` against exact rational arithmetic (`ExactOracle` over `num-bigint`): every unary
 //! operation over all 65 536 patterns and the binary operations over the special values and
-//! 2^22 deterministic pairs (CV-30; IEEE 754-2019 clause 5, H.2).
+//! 2^22 deterministic pairs (IEEE 754-2019 clause 5, H.2).
 
 
 use piperine_numbers_fixtures::oracle::ExactOracle;

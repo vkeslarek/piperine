@@ -1,5 +1,4 @@
-//! A session on the compiled backend never calls the compiler (feature `ir-rust`, RS-04 AC 6 and
-//! 7; checks C22, C23): the compiled RC and diode circuits run `Dc`, `Ac` and a transient, and a
+//! A session on the compiled backend never calls the compiler (checks C22, C23): the compiled RC and diode circuits run `Dc`, `Ac` and a transient, and a
 //! `set` of a non-structural param between analyses is applied and read in the next result,
 //! while the log of a counting compiler wrapper, which saw the build, does not grow by a line.
 #![cfg(unix)]

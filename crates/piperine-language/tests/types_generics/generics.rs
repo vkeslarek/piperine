@@ -1,4 +1,4 @@
-//! Scope: the checker's generic items (generics GN-01, GN-06, GN-07, part I §3.8): the type
+//! Scope: the checker's generic items (part I §3.8): the type
 //! parameter as a type, a generic item's parameter list, substitution, and the check of a generic
 //! body once at its definition against its bounds (Q1 (c)).
 

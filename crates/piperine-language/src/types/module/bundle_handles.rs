@@ -1,4 +1,4 @@
-//! Functions on a bundle (feature `resolved-nets-bundles`, BN-05; spec part II §7 rule 13): in `impl Diff { fn vd(self) -> f64 }`
+//! Functions on a bundle (spec part II §7 rule 13): in `impl Diff { fn vd(self) -> f64 }`
 //! `self` is a read-only handle to the bundle the caller names. Its type is the bundle's `struct` ([`CheckedType::Struct`], the one
 //! place a bundle is named as a type: it is no value), and a field of it (`self.p`) is the carrier or node the field
 //! declares, read through the handle: read, probed and passed on, never written (`E0133`, §3.1.5).

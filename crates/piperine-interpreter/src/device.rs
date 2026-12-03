@@ -162,7 +162,7 @@ impl Interpreted {
         })
     }
 
-    /// The `terms` function. A term the plan marks affine (INT-12) is written as `c + Σ g_j·x_j`:
+    /// The `terms` function. A term the plan marks affine is written as `c + Σ g_j·x_j`:
     /// `c` and the pin partials `g` from a walk with every continuous pin read as 0, the sum
     /// folded from `0.0` over its pin partials in declared order, as the assembly folds the
     /// right side (`piperine-analog-solver`'s `Linear::dot`), so a linear row leaves no

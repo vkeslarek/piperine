@@ -1,6 +1,6 @@
-//! The entry point, reach and determinism of `piperine_language::types` (TYP-01, TYP-06): what
+//! The entry point, reach and determinism of `piperine_language::types`: what
 //! `Types::check` returns for a design with diagnostics, for an unknown top, for the same
-//! design twice, and for a `const` read by several expressions. The M1 corpus joins in T9.
+//! design twice, and for a `const` read by several expressions. The M1 corpus joins later.
 
 
 use piperine_language::pom::{DeclarationKind, Design, Reflect};

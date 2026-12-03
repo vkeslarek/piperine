@@ -1,4 +1,4 @@
-//! The epoch of the transient protocol (feature `transient-performance`, T25): past 2^52 ticks an
+//! The epoch of the transient protocol: past 2^52 ticks an
 //! `f64` count of seconds cannot tell neighbouring ticks apart, so the owner counts the analog
 //! side's times from an epoch it moves to every accepted tick, on scripted sides: every time the
 //! analog side is given is a small, exact number of seconds since the epoch, a step of one tick is

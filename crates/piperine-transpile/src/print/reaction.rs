@@ -1,23 +1,17 @@
-//! `DigitalPrinter::reaction`: a reaction of a body's shape as one Rust `fn` over `DeviceReact`
-//! (design "Phase B: generated digital code"; spec RS-11, RS-12 AC 4, 5; abi.md §5, §6).
-//!
+//! `DigitalPrinter::reaction`: a reaction of a body's shape as one Rust `fn` over `DeviceReact` (design "Phase B: generated digital code"; spec ; abi.md §5, §6).
 //! The function binds the reads its statements use (a carrier's pin decoded into its `T`, a
 //! param, a probed node as a plain `f64`), collects every commit in an
 //! `runtime::Commits` and hands them to the lens only after the last statement has run. So a fault
 //! halfway makes no commit, and the commits go out in the order their statements were
 //! made.
-//!
 //! **Statement order.** The shape's statement `i` is the `i`-th commit of a depth-first walk of
 //! the reaction (operands in order, a block's statements before its value, `then` before
 //! `else`, `piperine-plan`'s `Commits`); the printer numbers each commit by the order it prints
 //! them, which is the same walk, and refuses the reaction when the carriers it numbered are
 //! not the plan's (a transpiler defect, never a commit through the wrong statement).
-//!
 //! A `finish` is told to `Commits::finish`, and the reaction returns `Commits::flow`.
-//!
-//! The reaction of a drive with an `after` (RS-12 AC 5) commits the undelayed value its `.now`
+//! The reaction of a drive with an `after` commits the undelayed value its `.now`
 //! pin holds to the carrier after the delay.
-//!
 //! The arming reaction of an `at(t)` event (msl-digital A3) evaluates `t` and hands it to
 //! `Commits::arm` with the instant's `TIME`: one `REPLACE` firing of the timer's pin, `t - now`
 //! later, at the next microstep when `t` is now, never when `t` is past.

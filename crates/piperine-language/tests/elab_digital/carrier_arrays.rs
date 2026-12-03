@@ -1,4 +1,4 @@
-//! Arrays of carriers and of nodes elaborated (composite-values CV-23 to CV-26; docs/spec part II §5.1.8): the
+//! Arrays of carriers and of nodes elaborated (docs/spec part II §5.1.8): the
 //! declaration of an array of discrete carriers as one sparse carrier with a count and an initial value of either form,
 //! an array of nodes as consecutive nodes under one name, element reads, history and events, node arrays in `analog`,
 //! element and field commits and drives, and connections by window. Each test states the rule it proves.

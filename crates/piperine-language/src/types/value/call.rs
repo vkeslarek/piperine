@@ -352,7 +352,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// A method call: a built-in the stdlib's own item stands for (`prev`, `cast`, ..), or
     /// a `Deferred` or `Unresolved` one resolved against the Appendix H catalogue on the type of
-    /// its receiver, the row recorded (DIG-02). Every other method is `P0001` naming it.
+    /// its receiver, the row recorded. Every other method is `P0001` naming it.
     pub(super) fn method_call(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expression(expr);

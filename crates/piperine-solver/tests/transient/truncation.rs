@@ -1,5 +1,4 @@
-//! Scope: the truncation test and the step floor on the `ddt` states (HYG-07, HYG-09; spec Part V
-//! §17.2 Resolution "Where rule 1 is measured"). A sine source drives a nonlinear capacitor
+//! Scope: the truncation test and the step floor on the `ddt` states (spec Part V §17.2 Resolution "Where rule 1 is measured"). A sine source drives a nonlinear capacitor
 //! directly, so its node voltage is the source's and only the charge says where the step is
 //! too large; `chgtol` is read; every expected current is the analytic `dq/dt`.
 

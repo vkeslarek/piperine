@@ -1,4 +1,4 @@
-//! Scope: the aggregate forms of the IR (composite-values phase B, CV-20): the type arena of source
+//! Scope: the aggregate forms of the IR: the type arena of source
 //! structs and enums (`ValueType::{Tuple, Array, Struct, Enum, Option}`, `TypeData`), what
 //! `Ir::check` demands of it (§1.3.7, §1.3.8, §2 rule 5, H.8), and how it prints. Each form is
 //! built by hand, checked (valid and refused) and printed.

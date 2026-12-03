@@ -1,4 +1,4 @@
-//! A hand-written `impl Repr for T` (part I §2 rules 2 and 4, GN-05): the layout of a type whose
+//! A hand-written `impl Repr for T` (part I §2 rules 2 and 4): the layout of a type whose
 //! encoding is not the derived one, such as a one-hot or a Gray code. The `impl` gives a
 //! `const WIDTH: u32`, an `encode` to `[bool; WIDTH]` and a `decode` back to `Option<Self>`; the
 //! type then has `Repr` of `WIDTH` levels, so a carrier may hold it and `T::WIDTH` reads it.

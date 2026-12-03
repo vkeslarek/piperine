@@ -1,4 +1,4 @@
-//! Scope: the elaborator's generic instances (generics GN-01, GN-02, GN-07, part I §3.8): the
+//! Scope: the elaborator's generic instances (part I §3.8): the
 //! elaborator reads the type table only through the substitution of the instance being lowered, a
 //! generic function is instantiated once for each list of arguments, an instantiation that makes a
 //! `where`, a length or a constant invalid is reported naming the item and its arguments, and the

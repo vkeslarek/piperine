@@ -1,4 +1,4 @@
-//! The noise request (analog-operators AO-05): the keys of `analysis = "noise"`, their faults
+//! The noise request: the keys of `analysis = "noise"`, their faults
 //! (`P0010`) and the flags that win over them. The run itself is covered by the targets that
 //! follow in this file's later sections.
 

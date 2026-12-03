@@ -1,5 +1,4 @@
-//! Resolution by strength and the net modules of §22.3 and §22.4.3 run from MSL source on the Rust backend (feature
-//! `resolved-nets`, RN-06, RN-07): each model is written in `tests/nets/`, over a nature the model declares
+//! Resolution by strength and the net modules of §22.3 and §22.4.3 run from MSL source on the Rust backend: each model is written in `tests/nets/`, over a nature the model declares
 //! (`Line`, `impl Resolve<Driven>`; design D27), elaborated by the front end, compiled on the transpiled backend and run
 //! on the solver. Every expected value is written from the rule it cites (§22.3.2's table, §22.3.5 to §22.3.8,
 //! §22.4.3), never read back from the model.

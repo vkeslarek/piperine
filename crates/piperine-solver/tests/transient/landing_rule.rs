@@ -1,5 +1,4 @@
-//! The time-point rule as a solver option (feature `transient-performance`, TP-06 AC 3, TP-09
-//! AC 1 and AC 3): an open-loop mixed design, a 200 MHz oscillator, a counter that commits on
+//! The time-point rule as a solver option: an open-loop mixed design, a 200 MHz oscillator, a counter that commits on
 //! every edge and a flip-flop that hands a once-per-400-edges change to a D2A into an RC, runs
 //! under `Observable` (the default) and under `Declared` (the reference mode) with every
 //! observation equal field for field and in time order; the declared rule lands on every clock

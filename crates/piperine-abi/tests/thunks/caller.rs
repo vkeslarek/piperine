@@ -1,4 +1,4 @@
-//! The solver-side caller (feature `solver-abi-core`, SAC-08): `Handle`
+//! The solver-side caller: `Handle`
 //! builds the frames of abi.md §3, passes them to the module's pointers and
 //! returns the status as a `Result`; `FAULT` and `RESHAPE` are errors with
 //! code and message; dropping a handle destroys its instance; `Handle` is

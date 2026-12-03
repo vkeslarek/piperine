@@ -1,5 +1,4 @@
-//! The boundary of the analog crate (feature `solver-abi-analog`, SAN-01,
-//! SAN-12, T10): its manifest names `piperine-abi` and no other workspace
+//! The boundary of the analog crate: its manifest names `piperine-abi` and no other workspace
 //! crate, its device modules name no digital or owner item (C1) and hold no
 //! `unsafe`, and the device assembly offers, as plain methods, everything an
 //! adapter of the owner's `AnalogSide` needs (C22), driven here on an RC

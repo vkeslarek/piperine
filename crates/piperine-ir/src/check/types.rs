@@ -26,9 +26,7 @@ impl TypeCheck<'_> {
 
     // ---- the types written -------------------------------------------------------------------
 
-    /// Every type written in the IR is well formed: an integer width in 1..=2^32 - 1 (Q4 of the
-    /// number widths, which supersedes RS-Q6's 1..=64: a width past 64 is a `U64` field of
-    /// `ceil(N/64)` elements).
+    /// Every type written in the IR is well formed: an integer width in 1..=2^32 - 1 (Q4 of the number widths, which supersedes the earlier 1..=64: a width past 64 is a `U64` field of `ceil(N/64)` elements).
     fn declared_types(&mut self) {
         let ir = self.reader.ir;
         let mut found: Vec<WrittenType> = Vec::new();
@@ -159,7 +157,7 @@ impl TypeCheck<'_> {
         }
     }
 
-    /// A hand-written `Repr` (GN-05): `encode` takes the type and returns `[bool; width]`, `decode`
+    /// A hand-written `Repr`: `encode` takes the type and returns `[bool; width]`, `decode`
     /// takes `[bool; width]` and returns `Option` of the type, and `width` is at least one level.
     fn hand_written_repr(&mut self, index: usize, data: &TypeData) {
         let ReprForm::HandWritten { width, encode, decode } = data.repr else { return };

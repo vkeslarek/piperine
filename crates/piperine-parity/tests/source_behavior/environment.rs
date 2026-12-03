@@ -1,5 +1,4 @@
-//! `bound_step`, `freq()` and `analysis(kind)` run from MSL source on the Rust backend (feature
-//! `msl-fixes`, FIX-09 to FIX-11): each module is written in `tests/fixes/environment.msl`,
+//! `bound_step`, `freq()` and `analysis(kind)` run from MSL source on the Rust backend: each module is written in `tests/fixes/environment.msl`,
 //! elaborated by the front end, compiled on the transpiled backend and run on the solver. Every
 //! expected value is written from the criterion it cites, never read back from the model.
 #![cfg(unix)]

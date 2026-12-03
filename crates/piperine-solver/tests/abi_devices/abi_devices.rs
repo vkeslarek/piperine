@@ -1,4 +1,4 @@
-//! The device libraries on `Device` (the `circuit` and `mixed` modules of the fixtures crate, SAI-15):
+//! The device libraries on `Device` (the `circuit` and `mixed` modules of the fixtures crate):
 //! every function of every device passes the partials verifier at a plain table of operating points,
 //! and every shape passes `validate`. The generic points are the fixtures crate's own test
 //! (`its_devices_pass_the_partials_verifier`); a guard here holds every hand-written device of the suite
@@ -32,7 +32,7 @@ fn every_device_shape_is_valid() {
     }
 }
 
-/// HYG-16: every hand-written device of the suite lives in the fixtures crate, where
+/// Every hand-written device of the suite lives in the fixtures crate, where
 /// `its_devices_pass_the_partials_verifier` holds the whole list to a partials check, so no target of
 /// this crate declares a `Device` of its own.
 #[test]

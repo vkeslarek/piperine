@@ -1,4 +1,4 @@
-//! What a type parameter's bounds give (part I §3 rule 9, §3.8.9, GN-07): a generic body is
+//! What a type parameter's bounds give (part I §3 rule 9, §3.8.9): a generic body is
 //! checked once at its definition with each parameter opaque, so a value of type `T` offers exactly
 //! what the bounds of `T` offer. `T: PartialEq` gives `==`, `T: PartialOrd` gives `<`, `T: Repr`
 //! gives `T::WIDTH`, `x.encode()` and `T::decode(levels)`, `T: Default` gives `T::default()`, and

@@ -1,8 +1,8 @@
 //! Scope: the entry surface of `piperine-project` (feature `msl-packages`): the project root is
-//! the nearest `Piperine.toml` (PKG-14 AC 1), and the crate holds no release-fetch, plugin or
-//! `SourceMap` surface (PKG-15 AC 1); `ProjectRoot::load` builds the design of a package graph, a
-//! package error stops it and a language error does not (PKG-14 AC 2 to 4); and the crate reports
-//! exactly the codes of the specification's `package` phase (PKG-15 AC 2).
+//! the nearest `Piperine.toml`, and the crate holds no release-fetch, plugin or
+//! `SourceMap` surface; `ProjectRoot::load` builds the design of a package graph, a
+//! package error stops it and a language error does not; and the crate reports
+//! exactly the codes of the specification's `package` phase.
 
 use std::fs;
 use std::path::{Path, PathBuf};

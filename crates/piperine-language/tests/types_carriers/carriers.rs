@@ -1,5 +1,4 @@
-//! Discrete carriers and definitions of `piperine_language::types` (feature `msl-digital`, DIG-04,
-//! DIG-02 AC 1): the type of a `signal` and of a port of `Bit<T>`, what a carrier may hold
+//! Discrete carriers and definitions of `piperine_language::types`: the type of a `signal` and of a port of `Bit<T>`, what a carrier may hold
 //! (`E0112`), initial values (`E0210`),
 //! and the history read `prev`, and a catalogue method applied to a carrier. Sources are written over the embedded
 //! standard library, the buck's own enums read as written.

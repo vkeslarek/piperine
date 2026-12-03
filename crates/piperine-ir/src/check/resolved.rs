@@ -1,4 +1,4 @@
-//! The invariants of resolved nets (resolved-nets RN-03): a `Resolve` form names the resolver body's drive carriers,
+//! The invariants of resolved nets: a `Resolve` form names the resolver body's drive carriers,
 //! which hold one driven type `X`, and one instance of the net's `resolve` per count of present drives, each taking
 //! `[X; k]` and returning the form's type `V`; a net's `Resolution` names nets and instances of the design.
 

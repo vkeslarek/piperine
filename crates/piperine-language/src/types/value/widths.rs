@@ -1,4 +1,4 @@
-//! The number widths in the checker (composite-values phase D, CV-29 to CV-33): the float type a
+//! The number widths in the checker: the float type a
 //! literal's text names, a float literal typed by its position (§1.4.2), and the range of a float
 //! literal in its own format (A.2 rule 8 read per format, `E0909`).
 

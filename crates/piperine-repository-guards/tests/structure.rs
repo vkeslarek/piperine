@@ -1,4 +1,4 @@
-//! The structure guards (CC-01, CC-02): every crate says what it is for and lists its modules in the
+//! The structure guards: every crate says what it is for and lists its modules in the
 //! doc of its root, no module is named for no concern, and no file is named `mod.rs` (a module with
 //! children is `x.rs` beside `x/`). Ratchets over `allowances/<crate>/<guard>.tsv`.
 

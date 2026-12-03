@@ -1,4 +1,4 @@
-//! `Recorder`: the rows of a transient, made as the run goes (feature `long-run`, LR-03). The
+//! `Recorder`: the rows of a transient, made as the run goes. The
 //! session hands it each accepted step; it keeps the rows the run prints and nothing of the
 //! steps the solver took. A step is read through a closure over the step's own values, so the
 //! recorder knows nothing of the solver.
@@ -62,7 +62,7 @@ pub(crate) struct Recorder {
     /// The first failure of the run: the recorder makes no row after it and `finish` reports it.
     failure: Option<Failure>,
     /// The time of the last step the observer saw: how far the run got, with or without an
-    /// analog unknown to step (HII-17).
+    /// analog unknown to step.
     reached: Option<f64>,
 }
 
@@ -122,7 +122,7 @@ impl Recorder {
     }
 
     /// The recorder of a run with a print grid of step `h` up to `stop`: one row per multiple
-    /// of `h` from the first not before `from` (CLI-11 AC 4).
+    /// of `h` from the first not before `from`.
     pub(crate) fn with_grid(mut self, h: f64, stop: f64) -> Recorder {
         // the tolerance on k absorbs the rounding of `stop / h` and `from / h`
         let kmin = (self.from / h - 1e-9).ceil().max(0.0) as u64;

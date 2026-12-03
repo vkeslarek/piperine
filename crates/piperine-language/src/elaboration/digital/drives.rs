@@ -1,7 +1,7 @@
 //! Drives (part II §5.2, part III §8.2.9): each definition `place = expr [after d];` of a module
-//! is one `Drive` of its body, with its `after` when written (DIG-09 AC 2). An expression given
+//! is one `Drive` of its body, with its `after` when written. An expression given
 //! at an `in` carrier port of a placement is an anonymous definition: a signal carrier of the
-//! parent named `<instance>.<port>`, its drive, and the child's port bound to it (DIG-09 AC 3).
+//! parent named `<instance>.<port>`, its drive, and the child's port bound to it.
 
 use super::DigitalLowering;
 use piperine_ir::{Carrier, CarrierRole, Drive, ExpressionId as LoweredExpr, ValueType};

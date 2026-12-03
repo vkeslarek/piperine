@@ -27,7 +27,7 @@ use piperine_api::{Failure, RequestOverrides, ApiProject, RunSpec};
 pub struct Locate;
 
 impl Locate {
-    /// The package at `dir`, else the nearest one upward from the working directory (CLI-02).
+    /// The package at `dir`, else the nearest one upward from the working directory.
     pub fn package(dir: Option<&Path>) -> Result<ApiProject, Failure> {
         match dir {
             Some(dir) => ApiProject::at(dir),

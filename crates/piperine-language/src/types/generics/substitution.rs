@@ -1,4 +1,4 @@
-//! Substitution (part I §3.8.9, GN-01, GN-06): what a generic item's parameters are replaced by,
+//! Substitution (part I §3.8.9): what a generic item's parameters are replaced by,
 //! and the checker's reading of a written use of a generic type, `Pair<f64>`, `Maybe<T>`,
 //! `Delay<u8, 4>`: each argument lowered by the kind of its parameter, an omitted one taken from
 //! the parameter's default, and the use recorded as the `Nominal` of its type.

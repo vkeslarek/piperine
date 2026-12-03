@@ -539,7 +539,7 @@ impl<'a> TypeCheck<'a> {
     }
 
     /// A read of carrier `i`: in a body, the value it carries; an array of carriers read whole is the
-    /// array of its elements' values (CV-24).
+    /// array of its elements' values.
     fn carrier_read(&mut self, walk: &CodeWalk, visit: &ExpressionVisit, i: u32) {
         if !visit.first {
             return;

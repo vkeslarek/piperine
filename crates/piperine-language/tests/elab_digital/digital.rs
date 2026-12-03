@@ -1,4 +1,4 @@
-//! Scope: structure of `piperine_language::elaboration` for msl-digital (DIG-09): discrete carriers as the
+//! Scope: structure of `piperine_language::elaboration` for msl-digital: discrete carriers as the
 //! carriers of their body, the design's nets and the carrier bindings of each placement, drives,
 //! events and heads, reactions and commits, child params over the parent's params, and the
 //! invariants of elaboration over the buck. Expected values are read off the `.msl` and

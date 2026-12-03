@@ -1,5 +1,4 @@
-//! The C contract of abi.md §3 as `piperine-abi` compiles it (feature
-//! `solver-abi-core`, SAC-01, SAC-02, SAC-20, SAC-21, SAC-22): every constant's
+//! The C contract of abi.md §3 as `piperine-abi` compiles it: every constant's
 //! pinned value, stride-aware list reading and its refusal of a stride below
 //! the element, the crate's empty dependency list, the raw views' private
 //! pointer fields, and `unsafe` confined to `raw.rs`, `thunk.rs` and

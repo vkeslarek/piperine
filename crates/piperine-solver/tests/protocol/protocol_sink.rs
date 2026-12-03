@@ -1,4 +1,4 @@
-//! The protocol's sink (feature `solver-abi-core`, SAC-17; abi.md C5, A5):
+//! The protocol's sink (abi.md C5, A5):
 //! observations of the discrete side reach the host's sink only after the
 //! acceptance that makes them final, in instant order, stamped with their
 //! path, analysis kind and time; an undone instant delivers nothing; a trace

@@ -1,4 +1,4 @@
-//! Scope: the checker's traits and `impl`s (generics GN-03, GN-04, GN-10, part I §3.1, §3.7): the
+//! Scope: the checker's traits and `impl`s (part I §3.1, §3.7): the
 //! table that answers the inherent item, the trait item visible on a type, the implementation of a
 //! trait item and whether a type implements a trait.
 

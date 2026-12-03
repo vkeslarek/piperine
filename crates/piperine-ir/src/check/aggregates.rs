@@ -1,4 +1,4 @@
-//! The type arena's invariants (composite-values T30, CV-20): every field type is well formed, no
+//! The type arena's invariants: every field type is well formed, no
 //! type contains itself (§1.3.8), the shape of a struct agrees with its form, an enum's tag holds
 //! its discriminants (§1.3.7, §2 rule 5) and its derives imply each other as Appendix H.8 says.
 

@@ -1,4 +1,4 @@
-//! `TestCommand`: `piperine test` (CLI-08, CLI-16). Every run of the project, or the runs
+//! `TestCommand`: `piperine test`. Every run of the project, or the runs
 //! named, is executed and judged by its `checks` records: a `PASS` or `FAIL` line each, the
 //! failing records under a `FAIL`, then a line per target margin (which never fails a run), no
 //! table and no other record, then the count line. A run that called `fatal` is

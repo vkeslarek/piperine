@@ -1,4 +1,4 @@
-//! Static dependencies and the affine test (IR-09): what a body's addends, `limit` sites,
+//! Static dependencies and the affine test: what a body's addends, `limit` sites,
 //! `ac_stim` sites and `where` checks read, and whether a branch's direct part is affine in the
 //! node potentials. Every backend declares its reads and its partial pattern from these sets.
 //!
@@ -6,7 +6,7 @@
 //! reads and a class on the lattice `Constant < Affine < Nonlinear` (in the node potentials):
 //!
 //! - constants, params and environment reads are `Constant`; a probe is `Affine`;
-//! - a `limit` read is the site alone, `Affine` (IR-10): the backend holds the limited iterate as an
+//! - a `limit` read is the site alone, `Affine`: the backend holds the limited iterate as an
 //!   input that stands in for its input `x` (abi.md A2), so `x`, the function and the seed are
 //!   the site's own dependencies (`Target::Limit`), not its readers';
 //! - a `limit` under a condition also reads what its `enabled` reads, and a `bound_step` what its
@@ -20,7 +20,7 @@
 //!   bound to the arguments, once per distinct function and argument values); it is `Constant`
 //!   when every argument is, `Nonlinear` otherwise;
 //! - an `if` reads its condition and both arms; it joins the arms when the condition is
-//!   `Constant`, and is `Nonlinear` otherwise (IR-10);
+//!   `Constant`, and is `Nonlinear` otherwise;
 //! - a contribution under an `if` also reads what the conditions of its enclosing arms read, and
 //!   a condition that is not `Constant` makes its branch non-affine (a switch).
 //!

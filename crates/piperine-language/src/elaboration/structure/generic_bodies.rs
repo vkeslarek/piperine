@@ -1,4 +1,4 @@
-//! The bodies of a generic module (generics GN-13, GN-15, part III §8): a placement of a generic module folds the
+//! The bodies of a generic module (part III §8): a placement of a generic module folds the
 //! arguments the checker recorded for it under the substitution of the body that places it, discharges the module's
 //! `where` and length obligations for them, and asks for the body of that instance. Equal arguments share one body; a
 //! chain of instances that grows without end is `E0341` at depth [`MOST_NESTED_MODULE_INSTANCES`] (D7).

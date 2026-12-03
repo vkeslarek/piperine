@@ -1,5 +1,4 @@
-//! The compiled oscillator and the compiled DPWM on the solver (feature `ir-rust`, RS-13 AC 6
-//! and 11; checks C85, C90, C95): the oscillator alone for 100 ns, then into `Dpwm` with `run`
+//! The compiled oscillator and the compiled DPWM on the solver (checks C85, C90, C95): the oscillator alone for 100 ns, then into `Dpwm` with `run`
 //! true and the duty word 1325 for eight switching periods. The expected instants are
 //! computed here from `examples/buck/SPEC.md` §5 (a 9-bit counter at 200 MHz wrapping at 400,
 //! duty word `8 * coarse + fine` with `fine` dithered over a bit-reversed 3-bit frame counter,

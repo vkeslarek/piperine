@@ -1,6 +1,6 @@
-//! Scope: modules, nodes and placements of `piperine_language::elaboration` (ELAB-03): the body of a
+//! Scope: modules, nodes and placements of `piperine_language::elaboration`: the body of a
 //! module (its params and nodes, ports first, natures lowered once with their tolerances), the
-//! node table and the instance tree. Placement of children joins in T4.
+//! node table and the instance tree. Placement of children joins later.
 
 
 
@@ -154,7 +154,7 @@ fn an_unconnected_node_stays_in_the_table() {
 }
 
 /// A cell with a required-free param `cs`, a placement of it through the param `cell` of `Top`,
-/// and a parent that may bind it (PI-04).
+/// and a parent that may bind it.
 const CELL: &str = "module Cell(a: Electrical) { cs: f64 = 1.0; }\nanalog for Cell { i(a, gnd) +> v(a, gnd) * cs; }\n";
 
 /// The instances of an elaborated design, read by path.

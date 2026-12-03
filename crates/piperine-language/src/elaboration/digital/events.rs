@@ -1,4 +1,4 @@
-//! Events and the heads of reactions (part IV §12.1, §13; DIG-09 AC 6 to 9).
+//! Events and the heads of reactions (part IV §12.1, §13).
 //!
 //! A head is put in disjunctive form, `d₁ || d₂ || …`, each `dₖ` an event source and its guard.
 //! `c.changed()` is `Changed(c)`; `c.rise()` and `c.fall()` are `std` methods (`std/values.msl`, §22.1) whose bodies

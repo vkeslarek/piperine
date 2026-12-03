@@ -1,4 +1,4 @@
-//! `DiagnosticReport`: a failure as the text a user reads on standard error (CLI-02 AC 6, CLI-04 AC 4).
+//! `DiagnosticReport`: a failure as the text a user reads on standard error.
 //! Every diagnostic is a `miette` graphical report with its code, file, line and source
 //! excerpt (never colored: the handler of `piperine-language` is the no-color one, so a report is
 //! the same bytes on a terminal and in a file), then one `error:` line naming the stage.

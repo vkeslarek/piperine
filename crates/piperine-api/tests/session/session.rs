@@ -1,4 +1,4 @@
-//! `Session::open` over MSL on disk (CLI-04 AC 1 to 3, 5, 6 and 9; spec edges 5 and 6): the
+//! `Session::open` over MSL on disk (spec edges 5 and 6): the
 //! choice of the top, the backend's refusals, one compile per design, and a top whose ports are
 //! discrete or continuous. Every Rust-backend session builds into a cache directory of its own
 //! test, passed through `Settings`; no test sets a variable or writes the user's cache.
@@ -307,7 +307,7 @@ fn a_session_returns_the_statistics_of_its_last_transient() {
 }
 
 /// A leaf with an integer, an enum and an `Option` param, on a source across a resistor, as
-/// PI-01 to PI-03 write them.
+/// The param writes of a session write them.
 const TYPED_PARAMS: &str = "#[derive(Repr, PartialEq)]\nenum Mode { Fast, Slow }\n#[derive(Repr, PartialEq)]\nenum Rating { Conductance(f64), Resistance(f64) }\n\
     pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\
     module Leaf(p: Electrical) { n: u8 = 4; md: Mode = Mode::Fast; rs: Option<f64>; rating: Rating = Rating::Conductance(1.0); big: u64 = 0; }\n\

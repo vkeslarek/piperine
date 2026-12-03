@@ -339,7 +339,7 @@ impl<'a> TransferFunctionSolver<'a> {
     /// Calculates input resistance from the gain solution: R_in = V_source
     /// / I_source = 1V / I_branch.
     ///
-    /// PB-08 (P3b): `calculate_gain` (called before this, `run`'s call
+    /// (P3b): `calculate_gain` (called before this, `run`'s call
     /// order at the top of this impl) already fails loud whenever
     /// `input_is_voltage_source()` is false — so by construction
     /// this function only ever runs for a voltage-source input. The

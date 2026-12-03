@@ -159,7 +159,7 @@ impl<'d> Types<'d> {
     }
 
     /// Check every module, function, `const` and `impl` function of every crate but `std`, reached
-    /// from a top or not, and give back only the diagnostics (S3, GN-08): the table of a top is
+    /// from a top or not, and give back only the diagnostics (S3): the table of a top is
     /// [`Types::check`]'s. A design that already holds diagnostics gives them back.
     pub fn check_model(design: &Design) -> Result<(), Vec<DesignDiagnostic>> {
         if !design.diagnostics().is_empty() {
@@ -247,7 +247,7 @@ impl<'d> Types<'d> {
     }
 
     /// Every instance of a generic struct or enum a type of the check holds, with all its arguments given, each after
-    /// the instances inside its arguments: the arena entries the bodies that are not generic need (GN-06).
+    /// the instances inside its arguments: the arena entries the bodies that are not generic need.
     pub fn generic_instances(&self) -> Vec<Nominal> {
         let mut found = Vec::new();
         self.expressions.iter().flatten().chain(self.locals.values()).chain(self.written.values()).for_each(|ty| ty.generic_instances(&mut found));
@@ -337,13 +337,13 @@ impl<'d> Types<'d> {
     }
 
     /// The type of a port or signal declared as an array of discrete carriers (`[Bit<u8>; 4]`, nested included): an
-    /// array whose innermost element is a `CheckedType::Carrier` (CV-23).
+    /// array whose innermost element is a `CheckedType::Carrier`.
     pub fn carrier_array(&self, decl: DeclarationId) -> Option<&CheckedType> {
         self.carriers.get(&decl).filter(|ty| matches!(ty, CheckedType::Array(..)) && matches!(ty.innermost(), CheckedType::Carrier { .. }))
     }
 
     /// The type of a port or signal declared as an array of nodes (`[Electrical; 4]`): an array whose innermost
-    /// element is a `CheckedType::Node` (CV-23).
+    /// element is a `CheckedType::Node`.
     pub fn node_array(&self, decl: DeclarationId) -> Option<&CheckedType> {
         self.carriers.get(&decl).filter(|ty| matches!(ty, CheckedType::Array(..)) && matches!(ty.innermost(), CheckedType::Node(_)))
     }
@@ -384,7 +384,7 @@ impl<'d> Types<'d> {
     }
 
     /// The arguments the bound writes for its trait in the call `call` of a method through a bound (`C: Convert<f64>`
-    /// gives `[f64]`); empty for a trait with none. The call's `impl` is the one of that argument list (GN-04).
+    /// gives `[f64]`); empty for a trait with none. The call's `impl` is the one of that argument list.
     pub fn bound_arguments(&self, call: BodyExpressionId) -> &[CheckedType] {
         self.bound_arguments.get(&call).map_or(&[], Vec::as_slice)
     }

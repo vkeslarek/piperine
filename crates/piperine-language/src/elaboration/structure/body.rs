@@ -150,8 +150,7 @@ impl StructureLowering<'_, '_, '_> {
         }
     }
 
-    /// The default of a param `declared` with none written: `None` for an `Option` param (§3.2.10, PI-03 AC 1, explicit-unknowns
-    /// EU-06 AC 1), so an instance that binds nothing reads the absent case. A required param (§8.1.17, `ParamRequirement`, the
+    /// The default of a param `declared` with none written: `None` for an `Option` param (§3.2.10), so an instance that binds nothing reads the absent case. A required param (§8.1.17, `ParamRequirement`, the
     /// rule the checker's templates follow) has no default to give (explicit-unknowns D4: no numeric, `bool` or enum `Default`).
     pub(super) fn absent_option(&mut self, declared: &crate::pom::ParamData) -> Option<TypeConstant> {
         let written = self.typed_written(declared.value_type)?;

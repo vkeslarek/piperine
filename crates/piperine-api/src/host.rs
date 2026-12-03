@@ -1,4 +1,4 @@
-//! Host actions of a session (HII-12 to HII-14, X8, Q2 (a)): the host drives a top's discrete
+//! Host actions of a session (X8, Q2 (a)): the host drives a top's discrete
 //! `in` ports, sets a param at a time and narrows the record streams, from the library only.
 //! Each action is validated when it is given, so a refusal changes nothing (`E0801` to `E0806`,
 //! `docs/spec/part_viii_host.md` §23.1). An action at `at = 0` is applied at once, before the
@@ -147,7 +147,7 @@ impl Session {
         Session::set_param(&mut self.params, derive, circuit, &param, value)
     }
 
-    /// Sets the param `path` to `text`, read as its type reads it (PI-01 to PI-03, D24), before the run: an
+    /// Sets the param `path` to `text`, read as its type reads it (D24), before the run: an
     /// integer literal of the type and range, the name of a variant of a unit enum, `None` or a value of
     /// `T` for an `Option<T>`. `E0801` for a path that names no param, `E0803` for a structural param,
     /// `E0802` for a text that is no value of its type, naming the param and listing an enum's variants.

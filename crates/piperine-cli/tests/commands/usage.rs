@@ -1,5 +1,4 @@
-//! The binary's command line (feature `msl-cli`, T5; checks C2, C5, C7 and C8, CLI-01 AC 2, 5,
-//! 6 and 7): the real `piperine` binary is run as a child process; its name, the commands
+//! The binary's command line (checks C2, C5, C7 and C8): the real `piperine` binary is run as a child process; its name, the commands
 //! `--help` lists, `--version`, and the exit code 2 of a usage error.
 
 use std::path::{Path, PathBuf};

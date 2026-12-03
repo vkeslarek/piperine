@@ -1,10 +1,8 @@
-//! `Plot`: the geometry of a plot, as numbers: what is drawn where, before any SVG text exists
-//! (CLI-22). A value maps linearly (or by its logarithm on a log axis) from the axis range onto
+//! `Plot`: the geometry of a plot, as numbers: what is drawn where, before any SVG text exists. A value maps linearly (or by its logarithm on a log axis) from the axis range onto
 //! the plot area (AC 3); each real signal is a [`Series`] of runs of points already in drawing
 //! coordinates, broken at a value that is not a finite real (AC 9); each discrete signal is a [`Lane`] under the
 //! plot area, never a series (AC 5); an `ac` run has two panels, dB over degrees, with a log
 //! frequency axis for `per_decade` (AC 6); an operating point has nothing to plot (AC 8).
-//!
 //! The fixed numbers: 800 by 480 for one panel and 800 by 640 for two; margins of 70 (left),
 //! 20 (right), 20 (top) and 50 (bottom, where the x axis is labelled); a lane is 28 high; the
 //! y range is the data's range widened to the enclosing ticks; the x range is the data's.

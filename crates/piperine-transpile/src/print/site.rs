@@ -12,7 +12,7 @@ use piperine_plan::{FunctionPlan, PlanMode, PlanSource, PlanTarget};
 use crate::TranspileError;
 use crate::print::{AnalogPrinter, Text, ExpressionPrinter};
 
-/// The condition under which a `limit` or `bound_step` site runs (analog-structure AS-06): the
+/// The condition under which a `limit` or `bound_step` site runs: the
 /// site's `enabled` or `when`, lowered standalone, which the site's function evaluates first.
 pub(crate) struct Guard<'f> {
     /// The plan of the site's function: its reads.

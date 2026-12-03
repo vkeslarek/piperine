@@ -1,4 +1,4 @@
-//! The generic parameter list of an item as data (part I §3.8, GN-01, GN-06): each parameter's
+//! The generic parameter list of an item as data (part I §3.8): each parameter's
 //! kind, its bounds and its default, read from the POM, and the rules of a list the checker holds
 //! it to: defaults come last (§3.8.4), a const parameter is an integer or a `bool` (§3.8.3), a
 //! bound names a trait (§3.8.6, `E0161`), and a use writes as many arguments as the list takes

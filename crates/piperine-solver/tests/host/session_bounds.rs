@@ -1,4 +1,4 @@
-//! Scope: the bounds a session can set (host-ii HII-02 AC 6 and 7): the rounds of an operating
+//! Scope: the bounds a session can set: the rounds of an operating
 //! point (`Context::max_rounds`, default 20) and the microsteps of an instant (`CircuitBuilder::
 //! microsteps`, default 1000). Each bound is observed by the failure it causes when it is
 //! reached, and its default by the value the failure names.

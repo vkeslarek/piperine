@@ -1,4 +1,4 @@
-//! Stamp-perturbation fallback for `∂F/∂p` (dv-gradients T6, DVG-06/07):
+//! Stamp-perturbation fallback for `∂F/∂p`:
 //! devices whose function declares no partial against a param get their
 //! parameter derivative by differencing two evaluations at the **same**
 //! operating point (no re-solve), coexisting with devices that declare it in

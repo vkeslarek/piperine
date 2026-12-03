@@ -1,6 +1,6 @@
 //! `MultiPrecision`, `Interval`, the reference constants, argument reduction and Ziv rounding
 //! against exact rational arithmetic (`ExactRational` over `num-bigint`) and committed
-//! published digits (CV-31). Every bound is checked exactly: no tolerance.
+//! published digits. Every bound is checked exactly: no tolerance.
 
 
 use piperine_numbers_fixtures::exact::ExactRational;
