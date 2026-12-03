@@ -308,7 +308,7 @@ A **resolved carrier** is a carrier of a discrete nature that does
   `changed()` and history see the resolved value.
 - **§5.2.11** `s.others()` reads `resolve` of every drive but this module's own. This is how
   a bidirectional element looks through itself
-  ([§22.3](part_vii_stdlib.md#223-resolved-nets)). In a module that holds no drive of `s`, it
+  ([§22.3](part_vii_stdlib.md#223-strengths-and-ready-made-net-modules)). In a module that holds no drive of `s`, it
   equals the value of `s`.
 - **§5.2.12** A drive with no initial value starts at `Default::default()` of the driven type;
   a type without it is `E0187` (§5.1 errors). It is a drive from `(0, 0)` on, and `resolve`

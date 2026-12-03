@@ -4159,6 +4159,7 @@ The feature's live state, written as it happens - a compaction gives no warning.
 
 **§19 rule 11 field types** (test `section_19_rule_11_field_types_are_repr_types_or_str`): the value types of §1 - `bool`, the integers, the floats, `str`, `()`, tuples, arrays, structs, enums, `Option<T>`. All are accepted as an `emit!` field today; all but two are `Repr` (an `in` port of type `Bit<T>` checks). `str` is the spec's one non-`Repr` field type (§1 rule 8). `()` is the exception: `E0112` today and no row in the §2 table. T116 (`RecordValue` for `Repr` types and `str`) must either give `()` a `Repr` of width 0 or refuse it as a field.
 
+**User-approved addition (2026-12-03, "Inclui sim por favor"):** three broken internal links of `docs/spec` (`#38-generics`, `#223-resolved-nets`, `#2231-strength-logic`) repointed to the headings that now hold the content, and the guard `every_internal_link_of_the_specification_names_a_heading_that_exists` (`spec_structure`) added; link targets only, no normative text.
 **Dispatched:** batch phases 24-25 (T148-T150, T152-T155; Sonnet, branch `feature/code-clarity-p24`, worktree `../piperine-clarity`), 2026-12-03
 **Walked:** none - the feature has no screen; each story's Independent Test is a guard target of `## Checks`.
 
