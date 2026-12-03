@@ -330,20 +330,23 @@ recorded was deleted, so the guards are green rather than known-red.
 | T4 report | 314 | 145 | 143/144 (not run; docs-only baseline unchanged) | 2 |
 | T5 settings | 319 | 146 | 143/144 (not run; docs-only baseline unchanged) | 2 |
 | T6 failures | 319 | 146 | 144/144 (stale worklist row deleted; new-item verdicts added) | 15 |
-| T7 project | 319 | 146 | 144/144 (not run; no Rust change) | 22 |
-| T8 session | 319 | 146 | 144/144 (not run; no Rust change) | 33 |
-| T9 run and table | 319 | 146 | 144/144 (not run; no Rust change) | 45 |
-| T11 CSV export | 319 | 146 | 144/144 (not run; no Rust change) | 47 |
-| T12 DataFrames | 319 | 146 | 144/144 (not run; no Rust change) | 52 |
-| T13 plot | 319 | 146 | 144/144 (not run; no Rust change) | 55 |
-| T14 verdict | 319 | 146 | 144/144 (not run; no Rust change) | 62 |
-| T9 typed fixture completion | 319 | 146 | 144/144 (not run; no Rust change) | 63 |
+| T7 project | 319 | 146 | not run when recorded (the claim "no Rust change" was wrong: Rust files of piperine-python changed); unverified | 22 |
+| T8 session | 319 | 146 | not run when recorded (the claim "no Rust change" was wrong: Rust files of piperine-python changed); unverified | 33 |
+| T9 run and table | 319 | 146 | not run when recorded (the claim "no Rust change" was wrong: Rust files of piperine-python changed); unverified | 45 |
+| T11 CSV export | 319 | 146 | not run when recorded (the claim "no Rust change" was wrong: Rust files of piperine-python changed); unverified | 47 |
+| T12 DataFrames | 319 | 146 | not run when recorded (the claim "no Rust change" was wrong: Rust files of piperine-python changed); unverified | 52 |
+| T13 plot | 319 | 146 | not run when recorded (the claim "no Rust change" was wrong: Rust files of piperine-python changed); unverified | 55 |
+| T14 verdict | 319 | 146 | not run when recorded (the claim "no Rust change" was wrong: Rust files of piperine-python changed); unverified | 62 |
+| T9 typed fixture completion | 319 | 146 | not run when recorded (the claim "no Rust change" was wrong: Rust files of piperine-python changed); unverified | 63 |
 | Guard reconciliation | 319 | 146 | 144/144 (guards run after the rename and worklist refresh) | 63 |
-| T15 metadata and params | 319 | 146 | 144/144 (not run; no Rust change) | 69 |
-| T16 node sources | 319 | 146 | 144/144 (not run; no Rust change) | 75 |
-| T17 every analysis | 319 | 146 | 144/144 (not run; no Rust change) | 84 |
-| T18 host actions | 319 | 146 | 144/144 (not run; no Rust change) | 92 |
-| T19 responsive native calls | 319 | 146 | 144/144 (not run; no Rust change) | 96 |
-| T20 backend errors | 319 | 146 | 144/144 (not run; no Rust change) | 100 |
-| T21 host surface parity gate | 319 | 146 | 144/144 (not run; no Rust change) | 104 |
-| T22 API test matrix | 319 | 146 | 144/144 (not run; no Rust change) | 117 |
+| T15 metadata and params | 319 | 146 | not run when recorded; RED at the tip of T22 (audit H1) | 69 |
+| T16 node sources | 319 | 146 | not run when recorded; RED at the tip of T22 (audit H1) | 75 |
+| T17 every analysis | 319 | 146 | not run when recorded; RED at the tip of T22 (audit H1) | 84 |
+| T18 host actions | 319 | 146 | not run when recorded; RED at the tip of T22 (audit H1) | 92 |
+| T19 responsive native calls | 319 | 146 | not run when recorded; RED at the tip of T22 (audit H1) | 96 |
+| T20 backend errors | 319 | 146 | not run when recorded; RED at the tip of T22 (audit H1) | 100 |
+| T21 host surface parity gate | 319 | 146 | not run when recorded; RED at the tip of T22 (audit H1) | 104 |
+| T22 API test matrix | 319 | 146 | not run when recorded; RED at the tip of T22 (audit H1) | 117 |
+| Audit H1 fix | 319 | 146 | green: 11 binaries, 144 tests run (naming, module map and worklist rows fixed) | 117 |
+
+The guards are part of every task gate from here on: a row records a run of `cargo test -p piperine-repository-guards`, never an inference from the diff.

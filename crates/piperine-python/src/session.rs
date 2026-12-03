@@ -123,7 +123,7 @@ struct OpenedSession {
 }
 
 /// One owned answer from the session worker.
-enum Reply {
+enum Answer {
     /// The open result.
     Opened(Result<OpenedSession, MappedFailure>),
     /// The run result and the records delivered, in order.
@@ -148,30 +148,30 @@ struct Request {
     /// The command.
     command: Command,
     /// The answer channel of this call.
-    reply: Sender<Reply>,
+    answer: Sender<Answer>,
 }
 
 /// The worker that owns the non-`Send` Rust session.
-struct SessionWorker {
+struct SessionThread {
     /// The Rust session; `None` before it opens and after it closes.
     session: Option<Session>,
 }
 
-impl SessionWorker {
+impl SessionThread {
     /// Starts the worker on its own thread.
-    fn spawn(receiver: Receiver<Request>) -> std::io::Result<JoinHandle<()>> {
+    fn start(receiver: Receiver<Request>) -> std::io::Result<JoinHandle<()>> {
         thread::Builder::new().name("piperine-session".to_string()).spawn(move || {
-            let mut worker = SessionWorker { session: None };
-            worker.serve(receiver);
+            let mut worker = SessionThread { session: None };
+            worker.answer_all(receiver);
         })
     }
 
     /// Answers commands until the channel closes or a close is answered.
-    fn serve(&mut self, receiver: Receiver<Request>) {
+    fn answer_all(&mut self, receiver: Receiver<Request>) {
         while let Ok(request) = receiver.recv() {
-            let Request { command, reply } = request;
+            let Request { command, answer } = request;
             let closing = matches!(command, Command::Close);
-            if reply.send(self.answer(command)).is_err() {
+            if answer.send(self.handle(command)).is_err() {
                 return;
             }
             if closing {
@@ -181,27 +181,27 @@ impl SessionWorker {
     }
 
     /// The answer to one command.
-    fn answer(&mut self, command: Command) -> Reply {
+    fn handle(&mut self, command: Command) -> Answer {
         match command {
-            Command::Open { project, spec, settings } => Reply::Opened(self.open(&project, &spec, &settings)),
+            Command::Open { project, spec, settings } => Answer::Opened(self.open(&project, &spec, &settings)),
             Command::Run => self.run(),
-            Command::Metadata => Reply::Metadata(self.session.as_ref().map_or_else(|| Err(SessionWorker::closed()), |session| Ok(session.metadata()))),
-            Command::NoiseReport => Reply::NoiseReport(
-                self.session.as_ref().map_or_else(|| Err(SessionWorker::closed()), |session| Ok(session.noise_report().cloned())),
+            Command::Metadata => Answer::Metadata(self.session.as_ref().map_or_else(|| Err(SessionThread::closed()), |session| Ok(session.metadata()))),
+            Command::NoiseReport => Answer::NoiseReport(
+                self.session.as_ref().map_or_else(|| Err(SessionThread::closed()), |session| Ok(session.noise_report().cloned())),
             ),
-            Command::Source { port, source } => Reply::Action(self.session.as_mut().map_or_else(|| Err(SessionWorker::closed()), |session| session.source(&port, source).map_err(|failure| MappedFailure::of(&failure)))),
-            Command::SourceAt { port, value, at } => Reply::Action(self.session.as_mut().map_or_else(|| Err(SessionWorker::closed()), |session| session.source_at(&port, value, at).map_err(|failure| MappedFailure::of(&failure)))),
-            Command::Drive { port, value, at } => Reply::Action(self.session.as_mut().map_or_else(|| Err(SessionWorker::closed()), |session| session.drive(&port, value, at).map_err(|failure| MappedFailure::of(&failure)))),
-            Command::DrivePattern { port, pattern, at } => Reply::Action(self.session.as_mut().map_or_else(|| Err(SessionWorker::closed()), |session| session.drive_pattern(&port, &pattern, at).map_err(|failure| MappedFailure::of(&failure)))),
-            Command::SetAt { path, value, at } => Reply::Action(self.session.as_mut().map_or_else(|| Err(SessionWorker::closed()), |session| session.set_at(&path, value, at).map_err(|failure| MappedFailure::of(&failure)))),
-            Command::SetText { path, text } => Reply::Action(self.session.as_mut().map_or_else(|| Err(SessionWorker::closed()), |session| session.set_text(&path, &text).map_err(|failure| MappedFailure::of(&failure)))),
-            Command::Subscribe { streams } => Reply::Action(self.session.as_mut().map_or_else(|| Err(SessionWorker::closed()), |session| {
+            Command::Source { port, source } => Answer::Action(self.session.as_mut().map_or_else(|| Err(SessionThread::closed()), |session| session.source(&port, source).map_err(|failure| MappedFailure::of(&failure)))),
+            Command::SourceAt { port, value, at } => Answer::Action(self.session.as_mut().map_or_else(|| Err(SessionThread::closed()), |session| session.source_at(&port, value, at).map_err(|failure| MappedFailure::of(&failure)))),
+            Command::Drive { port, value, at } => Answer::Action(self.session.as_mut().map_or_else(|| Err(SessionThread::closed()), |session| session.drive(&port, value, at).map_err(|failure| MappedFailure::of(&failure)))),
+            Command::DrivePattern { port, pattern, at } => Answer::Action(self.session.as_mut().map_or_else(|| Err(SessionThread::closed()), |session| session.drive_pattern(&port, &pattern, at).map_err(|failure| MappedFailure::of(&failure)))),
+            Command::SetAt { path, value, at } => Answer::Action(self.session.as_mut().map_or_else(|| Err(SessionThread::closed()), |session| session.set_at(&path, value, at).map_err(|failure| MappedFailure::of(&failure)))),
+            Command::SetText { path, text } => Answer::Action(self.session.as_mut().map_or_else(|| Err(SessionThread::closed()), |session| session.set_text(&path, &text).map_err(|failure| MappedFailure::of(&failure)))),
+            Command::Subscribe { streams } => Answer::Action(self.session.as_mut().map_or_else(|| Err(SessionThread::closed()), |session| {
                 let names: Vec<&str> = streams.iter().map(String::as_str).collect();
                 session.subscribe(&names).map_err(|failure| MappedFailure::of(&failure))
             })),
             Command::Close => {
                 self.session = None;
-                Reply::Closed
+                Answer::Closed
             }
         }
     }
@@ -220,14 +220,14 @@ impl SessionWorker {
     }
 
     /// Runs the analysis once, with an owned collector for the delivered records.
-    fn run(&mut self) -> Reply {
+    fn run(&mut self) -> Answer {
         let Some(session) = self.session.as_mut() else {
-            return Reply::Run { outcome: Err(SessionWorker::closed()), records: Vec::new() };
+            return Answer::Run { outcome: Err(SessionThread::closed()), records: Vec::new() };
         };
         let collector = Rc::new(RefCell::new(RecordCollector::new()));
         let outcome = session.run(collector.clone()).map_err(|failure| MappedFailure::of(&failure));
         let records = collector.borrow().records().to_vec();
-        Reply::Run { outcome, records }
+        Answer::Run { outcome, records }
     }
 
     /// The host refusal of a command that needs an open session.
@@ -252,8 +252,8 @@ impl Drop for SessionState {
     /// Releases the worker once when the Python object is dropped without `close`.
     fn drop(&mut self) {
         if let Some(commands) = self.commands.take() {
-            let (reply, wait) = mpsc::channel();
-            if commands.send(Request { command: Command::Close, reply }).is_ok() {
+            let (answer, wait) = mpsc::channel();
+            if commands.send(Request { command: Command::Close, answer }).is_ok() {
                 let _ = wait.recv();
             }
         }
@@ -295,17 +295,17 @@ impl NativeSession {
         let mut spec = spec;
         spec.backend = Some(selection.backend.name().to_string());
         let (commands, receiver) = mpsc::channel();
-        let join = SessionWorker::spawn(receiver).map_err(|error| FailureMap::state(py, &format!("could not start the session worker: {error}")))?;
-        let reply = NativeSession::wait(py, commands.clone(), Command::Open { project, spec, settings: selection.settings })?;
-        match reply {
-            Reply::Opened(Ok(opened)) => Ok(NativeSession {
+        let join = SessionThread::start(receiver).map_err(|error| FailureMap::state(py, &format!("could not start the session worker: {error}")))?;
+        let answer = NativeSession::wait(py, commands.clone(), Command::Open { project, spec, settings: selection.settings })?;
+        match answer {
+            Answer::Opened(Ok(opened)) => Ok(NativeSession {
                 state: Mutex::new(SessionState { commands: Some(commands), join: Some(join), records: Vec::new(), verdict: None }),
                 top: opened.top,
                 backend: opened.backend,
                 built_kind: opened.built_kind,
                 built_source: opened.built_source,
             }),
-            Reply::Opened(Err(mapped)) => {
+            Answer::Opened(Err(mapped)) => {
                 drop(commands);
                 let _ = join.join();
                 Err(NativeSession::mapped(py, mapped))
@@ -319,13 +319,13 @@ impl NativeSession {
     }
 
     /// Sends one owned command and waits for its answer with the GIL released.
-    fn wait(py: Python<'_>, commands: Sender<Request>, command: Command) -> PyResult<Reply> {
-        let reply = py.allow_threads(move || {
+    fn wait(py: Python<'_>, commands: Sender<Request>, command: Command) -> PyResult<Answer> {
+        let answer = py.allow_threads(move || {
             let (sender, receiver) = mpsc::channel();
-            commands.send(Request { command, reply: sender }).map_err(|_| ())?;
+            commands.send(Request { command, answer: sender }).map_err(|_| ())?;
             receiver.recv().map_err(|_| ())
         });
-        reply.map_err(|()| FailureMap::state(py, "the session worker stopped"))
+        answer.map_err(|()| FailureMap::state(py, "the session worker stopped"))
     }
 
     /// The Python exception of a mapped failure.
@@ -351,8 +351,8 @@ impl NativeSession {
         let state = self.locked(py)?;
         let commands = NativeSession::commands(&state, py)?;
         match NativeSession::wait(py, commands, command)? {
-            Reply::Action(Ok(())) => Ok(()),
-            Reply::Action(Err(mapped)) => Err(NativeSession::mapped(py, mapped)),
+            Answer::Action(Ok(())) => Ok(()),
+            Answer::Action(Err(mapped)) => Err(NativeSession::mapped(py, mapped)),
             _ => Err(FailureMap::state(py, "the session worker gave no action reply")),
         }
     }
@@ -404,7 +404,7 @@ impl NativeSession {
         let mut state = self.locked(py)?;
         let Some(commands) = state.commands.clone() else { return Ok(()) };
         match NativeSession::wait(py, commands, Command::Close)? {
-            Reply::Closed => {}
+            Answer::Closed => {}
             _ => return Err(FailureMap::state(py, "the session worker gave no close reply")),
         }
         state.commands = None;
@@ -427,7 +427,7 @@ impl NativeSession {
         let mut state = self.locked(py)?;
         let commands = NativeSession::commands(&state, py)?;
         match NativeSession::wait(py, commands, Command::Run)? {
-            Reply::Run { outcome, records } => {
+            Answer::Run { outcome, records } => {
                 if !records.is_empty() {
                     state.records = records;
                 }
@@ -449,8 +449,8 @@ impl NativeSession {
         let state = self.locked(py)?;
         let commands = NativeSession::commands(&state, py)?;
         match NativeSession::wait(py, commands, Command::Metadata)? {
-            Reply::Metadata(Ok(metadata)) => Ok(NativeMetadata { metadata }),
-            Reply::Metadata(Err(mapped)) => Err(NativeSession::mapped(py, mapped)),
+            Answer::Metadata(Ok(metadata)) => Ok(NativeMetadata { metadata }),
+            Answer::Metadata(Err(mapped)) => Err(NativeSession::mapped(py, mapped)),
             _ => Err(FailureMap::state(py, "the session worker gave no metadata reply")),
         }
     }
@@ -462,8 +462,8 @@ impl NativeSession {
         let state = self.locked(py)?;
         let commands = NativeSession::commands(&state, py)?;
         match NativeSession::wait(py, commands, Command::NoiseReport)? {
-            Reply::NoiseReport(Ok(report)) => Ok(report.map(|report| NativeNoiseReport { report })),
-            Reply::NoiseReport(Err(mapped)) => Err(NativeSession::mapped(py, mapped)),
+            Answer::NoiseReport(Ok(report)) => Ok(report.map(|report| NativeNoiseReport { report })),
+            Answer::NoiseReport(Err(mapped)) => Err(NativeSession::mapped(py, mapped)),
             _ => Err(FailureMap::state(py, "the session worker gave no noise report reply")),
         }
     }

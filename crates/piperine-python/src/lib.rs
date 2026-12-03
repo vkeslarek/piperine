@@ -11,6 +11,9 @@
 //! - `table`: the typed result table as columns of cells.
 //! - `value`: one typed cell or record field as its Python value.
 //! - `verdict`: the Rust verdict of a completed run.
+//! - `analyses`: the nine analyses and the noise report of a session.
+//! - `metadata`: the params, ports and record streams of a session's design.
+//! - `source`: the node sources a session schedules.
 //!
 //! The binding exposes the import surface, the failure mapping and the result path.
 
