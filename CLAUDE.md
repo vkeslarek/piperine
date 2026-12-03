@@ -25,6 +25,10 @@ piperine-solver     owner: analyses + owner protocol ─┬─ piperine-analog-s
 piperine-api        ApiProject, Session, params, probes, records ◄── piperine-cli (`piperine`)
 ```
 
+The owner type of each step (`ARCHITECTURE.md` has the table): `File` (the `.msl` syntax tree), `Design` (the POM), `Types`
+(the check), `Elaborator`, `Ir`, `BodyPlan`, `Transpiler` and `Interpreter`, the ABI's `Device`, the solver's `Protocol`,
+`Session` in the api and `Cli`.
+
 Dependency arrows are part of the design — breaking one is a regression:
 - `piperine-abi`, `piperine-ir` and `piperine-numbers` are leaf crates (no in-tree dependency).
 - The sub-solvers depend only on `piperine-abi` and never on each other or on the owner; analog

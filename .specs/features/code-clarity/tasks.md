@@ -3889,9 +3889,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `the_architecture_document_names_every_step_and_owner` passes under `**Run structure**`: every type the document names exists in the crate it says
-- [ ] `every_block_of_the_book_has_one_row` passes under `**Run book**`
-- [ ] Gate check passes: Quick
+- [x] `the_architecture_document_names_every_step_and_owner` passes under `**Run structure**`: every type the document names exists in the crate it says
+- [x] `every_block_of_the_book_has_one_row` passes under `**Run book**`
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -4139,7 +4139,7 @@ The feature's live state, written as it happens - a compaction gives no warning.
 **Settled mid-build:** the suite report has no build-time column; test run time is the key metric (user 2026-11-26: "O build não precisa de métrica... Tá de boa"; "Tempo e build é muito relativo... O importante é menor tempo de testes (conjunto mais bem dimensionado deles)"). The before `Run s` values come from findings.md §3.1 (2 202 s); T155 measures the after value in its single full-suite run.
 **Base:** `main` at 93c831ffc holds `generics` phase E (a8968de11) and no other feature is landing code; branch `feature/code-clarity` starts there (spec Assumption 2). The decision is MD-85 in `.specs/STATE.md`.
 **Questions answered:** the five of design.md are answered (spec Assumptions rows 13 to 17): OQ1 `name: value` fields and forwarding; OQ2 `RecordValue` and `RecordFields`; OQ3 `piperine-language` and `piperine-interpreter`; OQ4 `Analysis::Dc` and `is_static()`; OQ5 the serde derives stay.
-**Progress:** T1 to T149 and T151 done (doc-comments merged at 827a0f812; build fix 7d147ec5b); phases 24-25 batch: T150 next.
+**Progress:** T1 to T150 and T151 done (doc-comments merged at 827a0f812; build fix 7d147ec5b); phases 24-25 batch: T152 next.
 
 **T102 guards** (`std_declarations`, allowances `allowances/piperine-lang/{builtins_not_declared_in_std,std_items_found_by_spelling,appendix_h_methods_not_declared_in_std}.tsv`): 51 builtin rows outside the closed set (S17's 12 primitives plus S10's `Fn` and `Nature`); 290 string comparisons in 68 files, measured on the tree after T101 (fix rounds 1 and 2). It counts: an `==`/`!=` with a literal, also inside `Some(..)`, a tuple or an array; every literal in `matches!`; a pattern holding a string literal anywhere (`"x"`, `Some("x")`, `(a, "x")`, a struct, slice or alternation pattern) in a `match` arm, `let`, `let .. else`, `if let` and `while let`; a literal argument of the lookup helpers that compare it with an item the language provides: `derives`, `builtin`, `builtin_member`, `builtin_method`, `is_core_primitive`, `builtin_functions`, `is_listed`, `names` (a task that meets another adds it to `LOOKUP_HELPERS`). It skips `pom/language_items.rs` and `cfg(test)`/`cfg(all(test, ..))` modules. It is a measure of those forms, not findings.md §2.1's own "about 220 in 60 files" (a literal passed to any other call, such as `ends_with("f64")`, is not counted); 75 Appendix H rows (H.1 13, H.2 32, H.3 2, H.4 9, H.5 7, H.6 2, H.7 10), none declared in `std` yet. The kept reasons are `//!` lines `Kept S10:` to `Kept S20:` at the top of `std/lib.msl`. Departures: the guard types live in `std_declarations.rs` itself (a fixtures crate may not depend on the guards crate, `dependency_graph`); `lib.msl.pre` of the frozen preformat fixture carries the same doc lines as the shipped `lib.msl`; the glossary gained no `h` (fix round 1: dropped, the 19 rows restored); five planted self-tests have `uncited_tests.tsv` rows. Departure: the builtin guard's closed set also holds `Fn` and `Nature` (design.md keeps them, S10), which T114 lists with the primitives.
 

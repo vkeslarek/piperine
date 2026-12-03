@@ -11290,6 +11290,8 @@ flowchart TD
   SOLVER --> DIGITAL["piperine-digital-solver<br/>nets, microsteps"]
 </pre>
 
+<p>Each step has one owner, the type that builds the next step's input. The syntax tree of a file is a <code>File</code> and the object model a <code>Design</code>; <code>Types</code> holds the check, and the <code>Elaborator</code> produces the <code>Ir</code>. A <code>BodyPlan</code> serves both the <code>Interpreter</code> and the <code>Transpiler</code>, and both give the solver a <code>Device</code>. The solver's <code>Protocol</code> owns time, a <code>Session</code> of the api binds a run, and the <code>Cli</code> prints it. <code>ARCHITECTURE.md</code> in the repository lists the same path with the crate of each owner.</p>
+
 <h3>The crates</h3>
 
 <div class="table-wrap"><table>
