@@ -898,9 +898,15 @@ never run pytest or discover tests.
 
 **What**: Add the Book chapter for the current Python host: setup, open/run, typed table, records,
 verdict, metadata, analyses, host actions, CSV/DataFrames/plot and errors. Every current-host
-example runs as a pytest test; sketches needing `host-iii` carry a deferred marker.
+example runs as a pytest test; sketches needing `host-iii` carry a deferred marker. For each scenario
+the chapter covers (open and run the RC transient, set a parameter and rerun, other current analyses,
+a bench with verdicts, CSV export) it shows the same simulation three ways side by side: the CLI from
+bash, the Python host and the Rust host (PYH-15.2; amended 2026-12-03, user: "eu preciso que incorpore
+no python-host incluir exemplos de código de host tanto python quanto rust para os usuários. Precisamos
+mostrar que dá para eles usarem as ferramentas", then "Não fio, só no book... Precisa colocar os
+exemplos de run via bash/host python/host rust..."). The examples live in the Book only.
 
-**Where**: `docs/book/` (the Python chapter), `crates/piperine-python/tests/test_book.py`
+**Where**: `docs/book/` (the Python chapter), `crates/piperine-python/tests/test_book.py`, the Book's Rust-listing harness under `crates/piperine-api/tests/` (or beside the CLI Book test, following how `tests/book.rs` holds listings)
 **Depends on**: T22
 **Reuses**: The installed package; the current host examples
 **Requirement**: PYH-15
@@ -913,6 +919,8 @@ example runs as a pytest test; sketches needing `host-iii` carry a deferred mark
 - [ ] The Book chapter uses only the delivered current host
 - [ ] Every current-host example passes as a pytest test from the installed package
 - [ ] `force`, waits and continuation sketches are marked deferred to `host-iii`
+- [ ] Each covered scenario is shown as a bash listing, a Python listing and a Rust listing, side by side, and only for the current host
+- [ ] The bash listings are held by the Book's CLI listing test, the Python ones by installed-package pytest, the Rust ones compiled and run by the Book test harness
 - [ ] Python gate passes
 - [ ] Test count: the new Book-example tests pass; no existing test removed
 

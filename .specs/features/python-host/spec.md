@@ -218,6 +218,10 @@ supported design.
 - **PYH-12.1** WHEN `table.plot()` is called for a plottable result with `piperine[plot]` installed, THEN it SHALL plot the table's numeric columns with Matplotlib, using the column names as labels and preserving the table's values. A missing extra SHALL give `ImportError` naming `piperine[plot]`; an unplottable table SHALL give `ValueError`. This is Python-side presentation (MD-89); it does not need to match the CLI SVG.
 - **PYH-15.1** WHEN the feature is delivered, THEN the Book's Python chapter and every README Python example that uses the current host SHALL be runnable and held to installed-package `pytest` tests. Existing sketches that require `force`, `release`, waits, `run_until` or continuations SHALL be marked deferred to `host-iii` and not claimed as runnable. Close B4 only for the current host surface; the `host-iii`-dependent part remains with `host-iii`.
 
+- **PYH-15.2** WHEN the Book's Python chapter shows a simulation scenario (open and run the RC transient, set a parameter and rerun, another current analysis, a bench with verdicts, CSV export), THEN it SHALL show the same simulation three ways, side by side: the CLI from bash (`piperine ...`), the Python host and the Rust host. Each listing SHALL be held by a test like every other Book listing: the bash listings by the Book's CLI listing test, the Python listings by installed-package `pytest`, the Rust listings compiled and run by the Book's test harness. Only the current host is shown; nothing from `host-iii`. The examples live in the Book only: no separate examples directory or crate.
+
+**Amended**: 2026-12-03 - user: "eu preciso que incorpore no python-host incluir exemplos de código de host tanto python quanto rust para os usuários. Precisamos mostrar que dá para eles usarem as ferramentas" and, correcting where they live: "Não fio, só no book... Precisa colocar os exemplos de run via bash/host python/host rust..."
+
 **Independent test:** Plot the RC transient and verify the label and coordinates, then run the
 current-host installation and simulation listings in an isolated virtual environment. A
 `host-iii`-dependent sketch must carry its deferred marker, not a passing claim.
@@ -286,7 +290,7 @@ N/A in this feature, deferred with `host-iii`.
 | PYH-08, PYH-09.1 | Current `piperine-api` host actions and analyses (the `host-ii` surface) | In design |
 | PYH-10.1, PYH-13.1, PYH-14 | Existing `host-ii` actions, native-call boundary, `piperine-transpile` provisioning | In design |
 | PYH-12 | Python plotting libraries (Matplotlib optional) | In design |
-| PYH-15 | Docs and installed-package pytest tests; B4 current-host part | In design |
+| PYH-15 | Docs, three-way Book examples (bash, Python host, Rust host) and installed-package pytest tests; B4 current-host part | In design |
 | PYH-17 | `piperine-cli`, `piperine-project`, Python 3.11+; no solver | In design |
 | PYH-18 | `piperine-python` pytest suite and test matrix | In design |
 | Deferred IDs | `host-iii`, later Rust host features and `buck-scenarios`; see Deferred Requirements | Not this feature |
