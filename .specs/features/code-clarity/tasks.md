@@ -3676,8 +3676,6 @@ T152 → T153 → T154 → T155
 
 ### T141: Doc comments: `msl/` and `pom/`
 
-> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
-
 **What**: A `///` on every struct, enum, trait, alias, method and function of the two directories, and on each field and variant whose meaning its name and type do not give: what it is for; for a method, what it returns or changes; a non-evident block says why and cites its rule (CC-10 AC 3).
 **Where**: `crates/piperine-language/src/pom`
 **Depends on**: T140
@@ -3688,9 +3686,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The two directories have no row in the documentation allowance
-- [ ] No comment restates its line (the Verifier reads a sample)
-- [ ] Gate check passes: Quick
+- [x] The two directories have no row in the documentation allowance
+- [x] No comment restates its line (the Verifier reads a sample)
+- [x] Gate check passes: Quick
 
 **Tests**: none
 **Gate**: quick
@@ -3700,8 +3698,6 @@ T152 → T153 → T154 → T155
 ---
 
 ### T142: Doc comments: `types/`
-
-> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
 
 **What**: The same for `types/`.
 **Where**: `crates/piperine-language/src/types`
@@ -3713,8 +3709,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `types/` has no row in the documentation allowance
-- [ ] Gate check passes: Quick
+- [x] `types/` has no row in the documentation allowance
+- [x] Gate check passes: Quick
 
 **Tests**: none
 **Gate**: quick
@@ -3724,8 +3720,6 @@ T152 → T153 → T154 → T155
 ---
 
 ### T143: Doc comments: `elaboration/`; the crate denies missing docs
-
-> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
 
 **What**: The same for `elaboration/`, `refusal` and the crate root; `#![deny(missing_docs)]` in `lib.rs`.
 **Where**: `crates/piperine-language/src/elaboration`
@@ -3737,8 +3731,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `piperine-language` has no row in the documentation allowance and builds under `#![deny(missing_docs)]`
-- [ ] Gate check passes: Quick
+- [x] `piperine-language` has no row in the documentation allowance and builds under `#![deny(missing_docs)]`
+- [x] Gate check passes: Quick
 
 **Tests**: none
 **Gate**: quick
@@ -3751,8 +3745,6 @@ T152 → T153 → T154 → T155
 
 ### T144: Doc comments: `piperine-ir`
 
-> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
-
 **What**: The same for `piperine-ir` (139 methods, 32 types, 393 fields and variants at the inventory; `model/` first); `#![deny(missing_docs)]`.
 **Where**: `crates/piperine-ir/src`
 **Depends on**: T140
@@ -3763,8 +3755,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The crate has no row in the documentation allowance and denies missing docs
-- [ ] Gate check passes: Quick
+- [x] The crate has no row in the documentation allowance and denies missing docs
+- [x] Gate check passes: Quick
 
 **Tests**: none
 **Gate**: quick
@@ -3774,8 +3766,6 @@ T152 → T153 → T154 → T155
 ---
 
 ### T145: Doc comments: abi, plan, project, numbers
-
-> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
 
 **What**: The same for `piperine-abi` (the 89 role and flag constants of `raw/constants.rs` among them), `piperine-plan`, `piperine-project`; `#![deny(missing_docs)]` in each (`piperine-numbers` has it).
 **Where**: `crates/piperine-abi/src`
@@ -3787,8 +3777,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The four crates have no row in the documentation allowance and deny missing docs
-- [ ] Gate check passes: Quick
+- [x] The four crates have no row in the documentation allowance and deny missing docs
+- [x] Gate check passes: Quick
 
 **Tests**: none
 **Gate**: quick
@@ -3798,8 +3788,6 @@ T152 → T153 → T154 → T155
 ---
 
 ### T146: Doc comments: the three solver crates
-
-> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
 
 **What**: The same for `piperine-analog-solver`, `piperine-digital-solver` and `piperine-solver` (whose `lib.rs` has no doc at all today); `#![deny(missing_docs)]` in each.
 **Where**: `crates/piperine-solver/src`
@@ -3811,8 +3799,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The three crates have no row in the documentation allowance and deny missing docs
-- [ ] Gate check passes: Quick
+- [x] The three crates have no row in the documentation allowance and deny missing docs
+- [x] Gate check passes: Quick
 
 **Tests**: none
 **Gate**: quick
@@ -3822,8 +3810,6 @@ T152 → T153 → T154 → T155
 ---
 
 ### T147: Doc comments: transpile, interpreter, api, cli, parity, the support crates
-
-> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
 
 **What**: The same for the remaining crates; `#![deny(missing_docs)]` in each.
 **Where**: `crates/piperine-api/src`
@@ -3835,8 +3821,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] No crate but `piperine-language` has a row in the documentation allowance; every crate denies missing docs
-- [ ] Gate check passes: Quick
+- [x] No crate but `piperine-language` has a row in the documentation allowance; every crate denies missing docs
+- [x] Gate check passes: Quick
 
 **Tests**: none
 **Gate**: quick
@@ -3916,8 +3902,6 @@ T152 → T153 → T154 → T155
 
 ### T151: The doc guard is strict
 
-> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
-
 **What**: Delete the documentation allowances; `every_item_is_documented` holds for every private and public item outside test code.
 **Where**: `crates/piperine-repository-guards/tests/documentation.rs`
 **Depends on**: T150
@@ -3928,8 +3912,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `every_item_is_documented` and `every_crate_denies_missing_docs` pass under `**Run documentation**` with no allowance
-- [ ] Gate check passes: Quick
+- [x] `every_item_is_documented` and `every_crate_denies_missing_docs` pass under `**Run documentation**` with no allowance
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -4155,7 +4139,7 @@ The feature's live state, written as it happens - a compaction gives no warning.
 **Settled mid-build:** the suite report has no build-time column; test run time is the key metric (user 2026-11-26: "O build não precisa de métrica... Tá de boa"; "Tempo e build é muito relativo... O importante é menor tempo de testes (conjunto mais bem dimensionado deles)"). The before `Run s` values come from findings.md §3.1 (2 202 s); T155 measures the after value in its single full-suite run.
 **Base:** `main` at 93c831ffc holds `generics` phase E (a8968de11) and no other feature is landing code; branch `feature/code-clarity` starts there (spec Assumption 2). The decision is MD-85 in `.specs/STATE.md`.
 **Questions answered:** the five of design.md are answered (spec Assumptions rows 13 to 17): OQ1 `name: value` fields and forwarding; OQ2 `RecordValue` and `RecordFields`; OQ3 `piperine-language` and `piperine-interpreter`; OQ4 `Analysis::Dc` and `is_static()`; OQ5 the serde derives stay.
-**Progress:** T1 to T8 done.
+**Progress:** T1 to T147 and T151 done (doc-comments merged at 827a0f812; build fix 7d147ec5b); phases 24-25 batch running from T148.
 
 **T102 guards** (`std_declarations`, allowances `allowances/piperine-lang/{builtins_not_declared_in_std,std_items_found_by_spelling,appendix_h_methods_not_declared_in_std}.tsv`): 51 builtin rows outside the closed set (S17's 12 primitives plus S10's `Fn` and `Nature`); 290 string comparisons in 68 files, measured on the tree after T101 (fix rounds 1 and 2). It counts: an `==`/`!=` with a literal, also inside `Some(..)`, a tuple or an array; every literal in `matches!`; a pattern holding a string literal anywhere (`"x"`, `Some("x")`, `(a, "x")`, a struct, slice or alternation pattern) in a `match` arm, `let`, `let .. else`, `if let` and `while let`; a literal argument of the lookup helpers that compare it with an item the language provides: `derives`, `builtin`, `builtin_member`, `builtin_method`, `is_core_primitive`, `builtin_functions`, `is_listed`, `names` (a task that meets another adds it to `LOOKUP_HELPERS`). It skips `pom/language_items.rs` and `cfg(test)`/`cfg(all(test, ..))` modules. It is a measure of those forms, not findings.md §2.1's own "about 220 in 60 files" (a literal passed to any other call, such as `ends_with("f64")`, is not counted); 75 Appendix H rows (H.1 13, H.2 32, H.3 2, H.4 9, H.5 7, H.6 2, H.7 10), none declared in `std` yet. The kept reasons are `//!` lines `Kept S10:` to `Kept S20:` at the top of `std/lib.msl`. Departures: the guard types live in `std_declarations.rs` itself (a fixtures crate may not depend on the guards crate, `dependency_graph`); `lib.msl.pre` of the frozen preformat fixture carries the same doc lines as the shipped `lib.msl`; the glossary gained no `h` (fix round 1: dropped, the 19 rows restored); five planted self-tests have `uncited_tests.tsv` rows. Departure: the builtin guard's closed set also holds `Fn` and `Nature` (design.md keeps them, S10), which T114 lists with the primitives.
 
