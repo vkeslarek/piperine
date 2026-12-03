@@ -3846,7 +3846,7 @@ T152 → T153 → T154 → T155
 **Done when**:
 
 - [x] `no_feature_or_task_id_in_a_doc_comment` passes under `**Run documentation**`
-- [ ] Gate check passes: Quick
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
