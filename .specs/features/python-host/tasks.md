@@ -13,7 +13,8 @@ Verifier, discrimination sensor).
 
 **Design**: `.specs/features/python-host/design.md`
 **Spec**: `.specs/features/python-host/spec.md`
-**Status**: Draft — pending user approval. Do not execute before approval.
+**Status**: Approved
+**Approved**: 2026-12-03 - user: "o outro modelo estava fazendo a feature python-host [...] Eu gostaria que dispare um agent para fazer um audit se o código do outro modelo está bom, como um verifier independente. [...] terminou a feature, faz merge na main e manda para upstream."
 
 ### Rules every task follows
 
@@ -1113,3 +1114,11 @@ T21 requires every binding task T3-T9 and T11-T20 to be complete; the phase orde
 
 **Approval:** Pending user approval. No task has been executed, no code was changed, and no test
 was run for this plan.
+
+## Handoff
+
+The feature's live state, written as it happens.
+
+**Progress:** T1 to T22 committed by the previous session (f122c009f); the tasks.md approval line was missing while they ran and was given by the user on 2026-12-03 (above). T23 to T27 open.
+**Merge into main:** the user authorized it on 2026-12-03 for this feature, after verification (overrides MD-86 for this merge only; the orchestrator merges, never a worker).
+**Dispatched:** audit of T1-T22 (Opus, read-only worktree `../piperine-python-audit` at f122c009f); batch T23-T27 (Sonnet, worktree `../piperine-python-host`).
