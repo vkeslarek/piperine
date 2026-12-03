@@ -14,3 +14,6 @@ piperine-ir-fixtures = { path = "../piperine-ir-fixtures" }
 piperine-device-fixtures = { path = "../piperine-device-fixtures" }
 piperine-interpreter = { path = "../piperine-interpreter" }
 piperine-digital-solver = { path = "../piperine-digital-solver" }
+
+[lints]
+workspace = true

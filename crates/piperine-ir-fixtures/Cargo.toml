@@ -7,3 +7,6 @@ publish = false
 
 [dependencies]
 piperine-ir = { path = "../piperine-ir" }
+
+[lints]
+workspace = true

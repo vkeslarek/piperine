@@ -15,3 +15,6 @@ tempfile.workspace = true
 [[bin]]
 name = "repoint"
 path = "src/bin/repoint.rs"
+
+[lints]
+workspace = true

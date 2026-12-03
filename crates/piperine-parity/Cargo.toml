@@ -57,3 +57,6 @@ test = false
 name = "buck_closed_loop"
 path = "tests/buck_closed_loop.rs"
 test = false
+
+[lints]
+workspace = true

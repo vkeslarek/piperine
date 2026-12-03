@@ -8,3 +8,6 @@ publish = false
 [dependencies]
 piperine-language = { path = "../piperine-language" }
 piperine-ir = { path = "../piperine-ir" }
+
+[lints]
+workspace = true
