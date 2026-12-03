@@ -8,3 +8,6 @@ description = "The Piperine device ABI: the repr(C) contract every device links 
 
 [dev-dependencies]
 piperine-device-fixtures = { path = "../piperine-device-fixtures" }
+
+[lints]
+workspace = true

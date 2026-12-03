@@ -8,3 +8,6 @@ publish = false
 [dependencies]
 num-bigint = "0.4"
 piperine-numbers = { path = "../piperine-numbers" }
+
+[lints]
+workspace = true

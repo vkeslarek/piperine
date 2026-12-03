@@ -16,3 +16,6 @@ tracing.workspace = true
 
 [dev-dependencies]
 piperine-device-fixtures = { path = "../piperine-device-fixtures" }
+
+[lints]
+workspace = true
