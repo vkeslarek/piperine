@@ -8,6 +8,7 @@
 //! - [`fmt`]: `piperine fmt`.
 //! - [`info`]: `piperine info`.
 //! - [`new`]: `piperine new`.
+//! - [`py`]: `piperine py`.
 //! - [`test`]: `piperine test`.
 
 pub mod build;
@@ -16,6 +17,7 @@ pub mod clean;
 pub mod fmt;
 pub mod info;
 pub mod new;
+pub mod py;
 pub mod run;
 pub mod test;
 

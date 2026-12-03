@@ -848,12 +848,12 @@ Python test runner or discovery is added.
 - Skill: NONE
 
 **Done when**:
-- [ ] `piperine py --help` lists `init`; `piperine py` alone prints help
-- [ ] The flags parse and invalid values fail with a usage error
-- [ ] `piperine py test` is not a command
-- [ ] The command module is registered in the `commands` target with its `//!` scope header
-- [ ] `cargo test -p piperine-cli` passes
-- [ ] Test count: the new CLI tests pass; no existing test removed
+- [x] `piperine py --help` lists `init`; `piperine py` alone prints help
+- [x] The flags parse and invalid values fail with a usage error
+- [x] `piperine py test` is not a command
+- [x] The command module is registered in the `commands` target with its `//!` scope header
+- [x] `cargo test -p piperine-cli` passes
+- [x] Test count: the new CLI tests pass; no existing test removed
 
 **Tests**: e2e
 **Gate**: quick (CLI)
@@ -1119,6 +1119,6 @@ was run for this plan.
 
 The feature's live state, written as it happens.
 
-**Progress:** T1 to T22 committed by the previous session (f122c009f); the tasks.md approval line was missing while they ran and was given by the user on 2026-12-03 (above). T23 to T27 open.
+**Progress:** T1 to T22 committed by the previous session (f122c009f); the tasks.md approval line was missing while they ran and was given by the user on 2026-12-03 (above). T23 committed (CLI `py` submenu; build commits 626ec7430, then lints for piperine-python). T24 to T27 open.
 **Merge into main:** the user authorized it on 2026-12-03 for this feature, after verification (overrides MD-86 for this merge only; the orchestrator merges, never a worker).
 **Dispatched:** audit of T1-T22 (Opus, read-only worktree `../piperine-python-audit` at f122c009f); batch T23-T27 (Sonnet, worktree `../piperine-python-host`).
