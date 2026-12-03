@@ -4175,7 +4175,7 @@ The feature's live state, written as it happens - a compaction gives no warning.
 
 **§19 rule 11 field types** (test `section_19_rule_11_field_types_are_repr_types_or_str`): the value types of §1 - `bool`, the integers, the floats, `str`, `()`, tuples, arrays, structs, enums, `Option<T>`. All are accepted as an `emit!` field today; all but two are `Repr` (an `in` port of type `Bit<T>` checks). `str` is the spec's one non-`Repr` field type (§1 rule 8). `()` is the exception: `E0112` today and no row in the §2 table. T116 (`RecordValue` for `Repr` types and `str`) must either give `()` a `Repr` of width 0 or refuse it as a field.
 
-**Dispatched:** none
+**Dispatched:** batch phases 24-25 (T148-T150, T152-T155; Sonnet, branch `feature/code-clarity-p24`, worktree `../piperine-clarity`), 2026-12-03
 **Walked:** none - the feature has no screen; each story's Independent Test is a guard target of `## Checks`.
 
 **Open questions:** none. OQ1 to OQ5 of design.md were answered by the user on 2026-11-25 (spec Assumptions rows 13 to 17) and are in the tasks: `name: value` fields and forwarding (T115 to T117, T120), `RecordValue` and `RecordFields` (T116), `piperine-language` (T139), `Analysis::Dc` and `is_static()` (T105, T106), the serde derives and the JSON export stay (no task).
