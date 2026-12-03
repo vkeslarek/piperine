@@ -44,7 +44,7 @@ fn the_binary_is_named_piperine() {
 }
 
 #[test]
-fn help_lists_exactly_the_nine_commands() {
+fn help_lists_exactly_the_commands() {
     // CLI-01 AC 5, HII-11 and PYH-17: exactly `check`, `build`, `run`, `test`, `new`, `clean`, `fmt`, `info` and `py`, exit 0
     let out = PiperineProcess::piperine(&["--help"]);
     assert_eq!(out.status.code(), Some(0), "{}", PiperineProcess::text(&out.stderr));

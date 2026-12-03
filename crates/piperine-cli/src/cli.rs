@@ -271,7 +271,7 @@ pub enum Invocation {
     /// Create the Python environment and the starting test of a project (`piperine py init`).
     PyInit {
         /// The project directory; the current directory when none is named.
-        dir: Option<PathBuf>,
+        directory: Option<PathBuf>,
         /// The `piperine-python` source to install.
         source: Option<PathBuf>,
         /// The interpreter that creates the venv.
@@ -476,7 +476,7 @@ impl Cli {
                 return Err(Cli::command().error(clap::error::ErrorKind::MissingSubcommand, "`py` needs a subcommand: init"));
             };
             return Ok(Invocation::PyInit {
-                dir: m.get_one::<String>("dir").map(PathBuf::from),
+                directory: m.get_one::<String>("dir").map(PathBuf::from),
                 source: m.get_one::<PathBuf>("source").cloned(),
                 python: m.get_one::<String>("python").cloned(),
                 venv: m.get_one::<PathBuf>("venv").cloned(),
@@ -501,8 +501,8 @@ impl Cli {
     pub fn execute(invocation: &Invocation, out: &Out, err: &mut dyn Write) -> CliExit {
         match invocation {
             Invocation::Build { project, runs, verbose } => BuildCommand { project: project.clone(), runs: runs.clone(), verbose: *verbose }.execute(out, err),
-            Invocation::PyInit { dir, source, python, venv, run, force } => {
-                PyInitCommand { dir: dir.clone(), source: source.clone(), python: python.clone(), venv: venv.clone(), run: run.clone(), force: *force }.execute(out, err)
+            Invocation::PyInit { directory, source, python, venv, run, force } => {
+                PyInitCommand { directory: directory.clone(), source: source.clone(), python: python.clone(), venv: venv.clone(), run: run.clone(), force: *force }.execute(out, err)
             }
             Invocation::Clean { project, cache } => CleanCommand { project: project.clone(), cache: *cache }.execute(out, err),
             Invocation::Check { project, target } => CheckCommand { project: project.clone(), target: target.clone() }.execute(out, err),

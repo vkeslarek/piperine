@@ -348,5 +348,7 @@ recorded was deleted, so the guards are green rather than known-red.
 | T21 host surface parity gate | 319 | 146 | not run when recorded; RED at the tip of T22 (audit H1) | 104 |
 | T22 API test matrix | 319 | 146 | not run when recorded; RED at the tip of T22 (audit H1) | 117 |
 | Audit H1 fix | 319 | 146 | green: 11 binaries, 144 tests run (naming, module map and worklist rows fixed) | 117 |
+| T23 py submenu | 319 | 152 | red at the T23 commit (naming, test-helper and unnamed-test rows); fixed in T24 | 117 |
+| T24 py init | 319 | 156 | green: 11 binaries, 144 tests | 120 (installed-package lane, fresh venv) |
 
 The guards are part of every task gate from here on: a row records a run of `cargo test -p piperine-repository-guards`, never an inference from the diff.

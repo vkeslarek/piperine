@@ -880,12 +880,12 @@ never run pytest or discover tests.
 - Skill: NONE
 
 **Done when**:
-- [ ] A temp project gets `.venv` and `tests/test_piperine.py`; `Piperine.toml` is unchanged
-- [ ] A second run reuses the venv and leaves the test; `--force` replaces it
-- [ ] Missing `Piperine.toml`, source, interpreter or failed install fails naming the step
-- [ ] The generated test opens the project and, with `--run`, runs that run; no test is run by the CLI
-- [ ] `cargo test -p piperine-cli` and the Python installed-package lane pass
-- [ ] Test count: the new CLI/Python tests pass; no existing test removed
+- [x] A temp project gets `.venv` and `tests/test_piperine.py`; `Piperine.toml` is unchanged
+- [x] A second run reuses the venv and leaves the test; `--force` replaces it
+- [x] Missing `Piperine.toml`, source, interpreter or failed install fails naming the step
+- [x] The generated test opens the project and, with `--run`, runs that run; no test is run by the CLI
+- [x] `cargo test -p piperine-cli` and the Python installed-package lane pass
+- [x] Test count: the new CLI/Python tests pass; no existing test removed
 
 **Tests**: e2e
 **Gate**: full
@@ -1127,6 +1127,6 @@ was run for this plan.
 
 The feature's live state, written as it happens.
 
-**Progress:** T1 to T22 committed by the previous session (f122c009f); the tasks.md approval line was missing while they ran and was given by the user on 2026-12-03 (above). T23 committed (CLI `py` submenu; build commits 626ec7430, then lints for piperine-python). T24 to T27 open.
+**Progress:** T1 to T22 committed by the previous session (f122c009f); the tasks.md approval line was missing while they ran and was given by the user on 2026-12-03 (above). T23 committed (CLI `py` submenu; build commits 626ec7430, then lints for piperine-python). T24 committed (`piperine py init`; Python lane 120 passed on the installed package). Audit H1/H2 closed (b195a7b8a); PYH-15.2 amendment committed (5bd1fcbd6). Next: T25, then the audit fix round (H3, H4, M1-M4, L2-L11), then T26, T27.
 **Merge into main:** the user authorized it on 2026-12-03 for this feature, after verification (overrides MD-86 for this merge only; the orchestrator merges, never a worker).
 **Dispatched:** audit of T1-T22 (Opus, read-only worktree `../piperine-python-audit` at f122c009f); batch T23-T27 (Sonnet, worktree `../piperine-python-host`).
