@@ -1,8 +1,16 @@
-//! The M1 parity harness: ngspice is run at test time on `tests/e2e/twins/*.cir` and the MSL twins
-//! of those fixtures are compared against it under one tolerance contract. The library serves the
-//! integration targets of this crate; `compile_cache` (the one compile cache of a test run), `buck_fixture` (a project read, built and run, and the changes of a net read back), `probe` (the output node of a design read at each analysis), `panic_message` (the text a panic carries), `tree_copy` (a directory tree copied for a run), `table_columns` (the columns of a printed table), `source` (the model-file runners), `mixed_design` (a hand-built design
-//! compiled and run on the solver) and `sinks` (the record sinks) and `compiled` (one body compiled and called through the ABI) serve the targets of the host and transpiler
-//! crates too.
+//! The parity and test-support harness. Its core is the M1 parity check: ngspice is run at test time on `tests/e2e/twins/*.cir`
+//! and the MSL twins of those fixtures are compared against it under one tolerance contract. The library serves the
+//! integration targets of this crate and, for part of it, those of the host and transpiler crates.
+//!
+//! - Parity: `ngspice` (locating and running it), `golden` (what one run produced), `corpus` (where the twins live), `contract`
+//!   (the tolerance contracts), `deviation`, `operating_point`, `waveform`, `scratch`, `scenario`.
+//! - Running a design: `backend` (the interpreter or the transpiled backend), `bench`, `host` (a twin run as a user runs it),
+//!   `source` (the model-file runners), `project`, `buck_fixture`, `probe`, `mixed_design`, `compiled` (one body compiled and
+//!   called through the ABI).
+//! - Shared by other crates' tests: `compile_cache` (the one compile cache of a test run), `panic_message`, `tree_copy`,
+//!   `table_columns`, `sinks` (the record sinks).
+//!
+//! Data path: `Twin` → `NgspiceReference` (the golden) → `Deviation` from the `ToleranceContract`.
 
 #![deny(missing_docs)]
 

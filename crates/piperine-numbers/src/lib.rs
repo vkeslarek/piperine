@@ -1,13 +1,20 @@
 //! `piperine-numbers`: numbers of any width, as embeddable source.
 //!
-//! Item 1 binds every file of this crate: no dependency (only `core` and `std`), no
-//! `unsafe`, no macro, no panic. The same files are written verbatim into a design's cache entry
-//! as `runtime/numbers/*.rs` and compiled with the generated code, so a file refers to a sibling only
-//! as `super::<file>::`, and an operation the language makes a panic returns `Option` here and
+//! Item 1 binds every file of this crate: no dependency (only `core` and `std`), no `unsafe`, no macro, no panic. The same
+//! files are written verbatim into a design's cache entry as `runtime/numbers/*.rs` and compiled with the generated code, so a
+//! file refers to a sibling only as `super::<file>::`, and an operation the language makes a panic returns `Option` here and
 //! the runtime raises it. `tests/purity.rs` enforces these rules mechanically.
 //!
-//! `dynamic` holds the integer of any width that the constant evaluator folds; it is compiled
-//! with the crate but not embedded in generated code.
+//! - `limbs`, `wide`: magnitude arithmetic on `u64` limbs, and the integers of any width over it;
+//! - `format`, `arithmetic`, `convert`, `decimal`: the IEEE 754 formats, their exact operations, `as` between widths, and
+//!   decimal text;
+//! - `half`, `quad`: `Float16` and `Float128`;
+//! - `precision`, `constants`, `reduction`, `elementary`, `power`, `ziv`, `transcendental`: the multi-precision intervals and the
+//!   correctly rounded functions built on them;
+//! - `dynamic`: the integer of any width that the constant evaluator folds; it is compiled with the crate but not embedded in
+//!   generated code.
+//!
+//! Data path: `Limbs` → `WideInteger` → `MultiPrecision` → `Float128`.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

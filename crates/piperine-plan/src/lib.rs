@@ -3,6 +3,12 @@
 //! whatever supplies the module of each body. The interpreter (`piperine-interpreter`) and the
 //! transpiler (`piperine-transpile`) read one plan, so pins, read order, partial order and affine
 //! flags cannot drift between them. `error` holds the error of planning a body `Ir::check` refuses.
+//!
+//! - `plan`, `pin`, `resolved`, `array`: the plan of one body and the layouts of its pins, of a resolved net and of an array
+//!   of carriers; `digital`, `composite`, `widths`: the digital half of a plan and the layouts of aggregates and number widths;
+//! - `derive`: the params a design derives from other params; `netlist`: the circuit of a design.
+//!
+//! Data path: `Ir` → `BodyPlan` (the shape and what each function computes) → `PlanNetlist` → `CircuitInstance`.
 
 #![deny(missing_docs)]
 

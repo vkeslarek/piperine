@@ -1,8 +1,16 @@
 //! The Piperine IR: an elaborated design as an object model.
 //!
-//! Arenas owned by one [`Ir`], addressed by typed `u32` ids. A leaf crate: nothing in-tree
-//! is imported. The M1 node set covers the analog subset of `tests/e2e/twins/*.msl`. The two record streams a host
-//! reads by meaning are named once, by `reserved`'s [`ReservedStream`].
+//! Arenas owned by one [`Ir`], addressed by typed `u32` ids. A leaf crate: nothing in-tree is imported. The two record streams
+//! a host reads by meaning are named once, by `reserved`'s [`ReservedStream`].
+//!
+//! - `model`, `ids`, `real`: the arenas of [`Ir`], their data and index types, and `IrReal`, an `f64` kept by its bit pattern;
+//! - `build`: [`IrBuilder`], the only writer of an `Ir`; `check`: the invariants `Ir::check` verifies, refused as [`Broken`];
+//! - `reading`: the `Copy` handles that read an `Ir`; `print`: the deterministic one-way printer;
+//! - `contributions`, `dependencies`, `differentiate`, `statements`, `written_locals`: what a body's `analog` block contributes,
+//!   depends on, differentiates to, commits and writes;
+//! - `typing`: the typing rules of the digital value forms; `reserved`: the two streams a host reads by meaning.
+//!
+//! Data path: `IrBuilder` → `Ir` (judged by `check`, refused as `Broken`; read through `Body` handles; printed by the `print` module).
 
 #![deny(missing_docs)]
 

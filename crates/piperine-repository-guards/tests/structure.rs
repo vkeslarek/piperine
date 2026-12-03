@@ -11,6 +11,13 @@ fn every_crate_states_its_purpose_and_module_map() {
 }
 
 #[test]
+fn every_crate_states_its_data_path_with_existing_types() {
+    let tree = SourceTree::of_workspace();
+    let scan = ItemScan::of(&tree);
+    StructureRules::data_paths(&tree, &scan).judge("data_paths").assert_clean("data_paths");
+}
+
+#[test]
 fn no_module_is_named_for_no_concern() {
     let scan = ItemScan::of(&SourceTree::of_workspace());
     StructureRules::empty_module_names(&scan).judge("empty_module_names").assert_clean("empty_module_names");

@@ -16,6 +16,10 @@
 //!   [`piperine_ir::Ir`] out. It is built *from* a `Design`, never into it.
 //! * [`refusal`]: the one owner of `P0001`, the refusal of a form the front end does not support yet.
 //!
+//! `stack` is the one stack-growing helper the recursive walkers of the crate share.
+//!
+//! Data path: `Lexer` → `File` (the syntax tree) → `Design` (the POM) → `Types` (the check) → `Elaborator` → `Ir`, the order in
+//! which `Elaborator::run` calls them.
 //! The reference documentation of the object model is under `docs/pom/` and its examples run
 //! as doctests of [`pom::guide`].
 //!
