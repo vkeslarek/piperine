@@ -917,3 +917,28 @@ claim	solver~95d8c226	95d8c226ae3825f3	prose	-	-	A loop of functions is accepted
 claim	welcome~174ddaf4	174ddaf4b9e1a9cd	holds	piperine/book::welcome::the_delayed_bench_steps_at_one_microsecond	-	The first line under the header is the record the bench wrote: one time constant after the step, vout is 1 − 1/e to the digit, at 0.07 ns before 2 µs.
 claim	mixed~eab5e274	eab5e274a51fe9fa	prose	-	-	First watch the loop start, one record per switching period; the listing at the end of this box is the first lines of what the command prints:
 claim	analog~a8e493ee	a8e493eee5c35c20	prose	-	-	The piperine command prints the records of reactions, and a trace from analog when --stream names its stream, with the Newton iteration that wrote it.
+block	host#1	07afedaa203e6a9a	shown	-	-	-
+block	host#2	dc51665e9993af1f	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step
+block	host#3	d2bc1d24bed5526c	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	host#4	7adfe0d491a5a48e	held	piperine/book::host::the_rust_listings_build_and_print_what_the_chapter_shows	-	-
+block	host#5	7afece1ebe288470	held	piperine/book::host::the_rust_listings_build_and_print_what_the_chapter_shows	-	-
+block	host#6	8698c741182d0bf5	shown	-	-	-
+block	host#7	5e5ab54a9f7874b5	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --param Step.r1.r=2000
+block	host#8	6d7cc03cdf139c46	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	host#9	69f5ae6016162fc7	held	piperine/book::host::the_rust_listings_build_and_print_what_the_chapter_shows	-	-
+block	host#10	28db893f2f26d7f2	held	piperine/book::host::the_rust_listings_build_and_print_what_the_chapter_shows	-	-
+block	host#11	6453f41a4d8b393f	shown	-	-	-
+block	host#12	746a63656a5dd3f1	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run op
+block	host#13	e5c1896807f68a49	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	host#14	82f2b24c7f219f18	held	piperine/book::host::the_rust_listings_build_and_print_what_the_chapter_shows	-	-
+block	host#15	8ec317a3b3047794	held	piperine/book::host::the_rust_listings_build_and_print_what_the_chapter_shows	-	-
+block	host#16	f929c52ad80d6d4b	shown	-	-	-
+block	host#17	cceced58fa3372fa	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test step
+block	host#18	cbff76d88f7edd5a	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	host#19	27be7c36ba14f6d1	held	piperine/book::host::the_rust_listings_build_and_print_what_the_chapter_shows	-	-
+block	host#20	aa52be467c2179c0	held	piperine/book::host::the_rust_listings_build_and_print_what_the_chapter_shows	-	-
+block	host#21	a3bb061d2d49aa48	shown	-	-	-
+block	host#22	d17803d876a77377	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --csv step.csv
+block	host#23	ccfdb9880feaf50f	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	host#24	a8f89839cf9528cd	held	piperine/book::host::the_rust_listings_build_and_print_what_the_chapter_shows	-	-
+block	host#25	78b0bd23713e0a5f	held	piperine/book::host::the_rust_listings_build_and_print_what_the_chapter_shows	-	-

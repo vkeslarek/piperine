@@ -11317,3 +11317,334 @@ flowchart TD
 <li><strong>The two sides of the solver never call each other.</strong> Everything that crosses between analog and digital is an event the owner of time carries.</li>
 </ul>
 </section>
+
+<!-- ===================================================== 23 -->
+<section id="host" class="chapter">
+<p class="ch-num">Chapter 23</p>
+<h2>Host programs: Python and Rust</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p>By the end of this chapter you can run the same simulation three ways: from the command line in a shell, from a Python program and from a Rust program, and you know what each hands back.</p>
+</div>
+
+<p>The command line of chapter 15 is one host of the library. A <strong>host</strong> is a program that opens a project, selects a run, runs it and reads the result. Python and Rust are the two others, and they are paired: the same operations, the same names up to each language's spelling, the same values. Everything below is the host as it is today. Stopping a run in the middle, forcing a node and waiting for a condition belong to a later host and are not shown.</p>
+
+<p>Every scenario uses the RC project of chapter 1. The shell commands run in the <code>rc</code> directory; the Python and Rust programs run in its parent, so the project is the path <code>rc</code>. In Python, install the package with <code>piperine py init</code> (it creates a virtual environment, installs the local package and writes a first test) or <code>pip install</code> of the <code>crates/piperine-python</code> directory. In Rust, depend on the <code>piperine</code> crate.</p>
+
+<h3>Run a project and read the table</h3>
+
+<p>Open the project in the <code>rc</code> directory, run <code>step</code> and read the typed table: its columns, its row count and the last value of <code>vout</code>.</p>
+
+<h4>From the shell</h4>
+
+<pre data-lang="sh">piperine run step</pre>
+
+<pre data-lang="text" data-cli-output="piperine run step" data-cli-project="rc">run step: transient, top Step, backend rust
+@6.931071e-7 Step.mon trip v=5.000000e-1
+
+time         Step.vin    Step.vout
+0.000000e0   1.000000e0  0.000000e0
+1.000000e-6  1.000000e0  6.320928e-1
+2.000000e-6  1.000000e0  8.646682e-1
+3.000000e-6  1.000000e0  9.502193e-1
+4.000000e-6  1.000000e0  9.816886e-1
+5.000000e-6  1.000000e0  9.932653e-1</pre>
+
+<h4>From Python</h4>
+
+<pre data-lang="python" data-host-run="a">import piperine
+
+with piperine.Session("rc", "step") as session:
+    table = session.run()
+
+print(", ".join(table.columns))
+print(f"{len(table)} rows")
+print(f"vout at 5 us: {table['Step.vout'][-1]:.4f}")</pre>
+
+<h4>From Rust</h4>
+
+<pre data-lang="rust" data-host-run="a">use std::cell::RefCell;
+use std::path::Path;
+use std::rc::Rc;
+
+use piperine::{ApiProject, Record, RecordSink, RequestOverrides, RuntimeSelection, Session, TableCell};
+
+/// A run that keeps its records only when asked: this one ignores them.
+struct Ignore;
+
+impl RecordSink for Ignore {
+    fn record(&amp;mut self, _record: &amp;Record) {}
+}
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let project = ApiProject::at(Path::new("rc"))?;
+    let spec = project.request(Some("step"), &amp;RequestOverrides::default())?;
+    let settings = RuntimeSelection::from_environment(None, None).expect("a backend and a compiler").settings;
+    let mut session = Session::open(&amp;project, &amp;spec, &amp;settings)?;
+    let table = session.run(Rc::new(RefCell::new(Ignore)))?;
+
+    println!("{}", table.columns.join(", "));
+    println!("{} rows", table.rows.len());
+    if let Some(TableCell::Real(vout)) = table.rows.last().and_then(|row| row.last()) {
+        println!("vout at 5 us: {vout:.4}");
+    }
+    Ok(())
+}</pre>
+
+<p>The two programs print the same lines:</p>
+
+<pre data-lang="text" data-host-output="a">time, Step.vin, Step.vout
+6 rows
+vout at 5 us: 0.9933</pre>
+
+
+<h3>Set a parameter and run again</h3>
+
+<p>A parameter is bound by its path before the design is built. A session runs once, so a second value is a second session.</p>
+
+<h4>From the shell</h4>
+
+<pre data-lang="sh">piperine run step --param Step.r1.r=2000</pre>
+
+<pre data-lang="text" data-cli-output="piperine run step --param Step.r1.r=2000" data-cli-project="rc">run step: transient, top Step, backend rust
+@1.386265e-6 Step.mon trip v=5.000000e-1
+
+time         Step.vin    Step.vout
+0.000000e0   1.000000e0  0.000000e0
+1.000000e-6  1.000000e0  3.934512e-1
+2.000000e-6  1.000000e0  6.321059e-1
+3.000000e-6  1.000000e0  7.768638e-1
+4.000000e-6  1.000000e0  8.646628e-1
+5.000000e-6  1.000000e0  9.179199e-1</pre>
+
+<h4>From Python</h4>
+
+<pre data-lang="python" data-host-run="b">import piperine
+
+for ohms in (1000.0, 2000.0):
+    with piperine.Session("rc", "step", params={"Step.r1.r": ohms}) as session:
+        table = session.run()
+    print(f"r = {ohms:.0f}: vout at 1 us {table['Step.vout'][1]:.4f}")</pre>
+
+<h4>From Rust</h4>
+
+<pre data-lang="rust" data-host-run="b">use std::cell::RefCell;
+use std::path::Path;
+use std::rc::Rc;
+
+use piperine::{ApiProject, Record, RecordSink, RequestOverrides, RuntimeSelection, Session, TableCell};
+
+/// A run that keeps its records only when asked: this one ignores them.
+struct Ignore;
+
+impl RecordSink for Ignore {
+    fn record(&amp;mut self, _record: &amp;Record) {}
+}
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let project = ApiProject::at(Path::new("rc"))?;
+    let settings = RuntimeSelection::from_environment(None, None).expect("a backend and a compiler").settings;
+    for ohms in [1000.0, 2000.0] {
+        let overrides = RequestOverrides { params: vec![("Step.r1.r".to_string(), ohms)], ..RequestOverrides::default() };
+        let spec = project.request(Some("step"), &amp;overrides)?;
+        let mut session = Session::open(&amp;project, &amp;spec, &amp;settings)?;
+        let table = session.run(Rc::new(RefCell::new(Ignore)))?;
+        if let TableCell::Real(vout) = &amp;table.rows[1][2] {
+            println!("r = {ohms:.0}: vout at 1 us {vout:.4}");
+        }
+    }
+    Ok(())
+}</pre>
+
+<p>The two programs print the same lines:</p>
+
+<pre data-lang="text" data-host-output="b">r = 1000: vout at 1 us 0.6321
+r = 2000: vout at 1 us 0.3935</pre>
+
+
+<h3>The operating point</h3>
+
+<p>The run <code>op</code> is a table of one row per signal, not a time series.</p>
+
+<h4>From the shell</h4>
+
+<pre data-lang="sh">piperine run op</pre>
+
+<pre data-lang="text" data-cli-output="piperine run op" data-cli-project="rc">run op: op, top Step, backend rust
+
+signal     value
+Step.vin   1.000000e0
+Step.vout  1.000000e0</pre>
+
+<h4>From Python</h4>
+
+<pre data-lang="python" data-host-run="c">import piperine
+
+with piperine.Session("rc", "op") as session:
+    table = session.run()
+
+for signal, value in zip(table["signal"], table["value"]):
+    print(f"{signal} = {value:.1f}")</pre>
+
+<h4>From Rust</h4>
+
+<pre data-lang="rust" data-host-run="c">use std::cell::RefCell;
+use std::path::Path;
+use std::rc::Rc;
+
+use piperine::{ApiProject, Record, RecordSink, RequestOverrides, RuntimeSelection, Session, TableCell};
+
+/// A run that keeps its records only when asked: this one ignores them.
+struct Ignore;
+
+impl RecordSink for Ignore {
+    fn record(&amp;mut self, _record: &amp;Record) {}
+}
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let project = ApiProject::at(Path::new("rc"))?;
+    let spec = project.request(Some("op"), &amp;RequestOverrides::default())?;
+    let settings = RuntimeSelection::from_environment(None, None).expect("a backend and a compiler").settings;
+    let mut session = Session::open(&amp;project, &amp;spec, &amp;settings)?;
+    let table = session.run(Rc::new(RefCell::new(Ignore)))?;
+
+    for row in &amp;table.rows {
+        if let [TableCell::Text(signal), TableCell::Real(value)] = row.as_slice() {
+            println!("{signal} = {value:.1}");
+        }
+    }
+    Ok(())
+}</pre>
+
+<p>The two programs print the same lines:</p>
+
+<pre data-lang="text" data-host-output="c">Step.vin = 1.0
+Step.vout = 1.0</pre>
+
+
+<h3>A bench with checks and its verdict</h3>
+
+<p>The bench of <code>step</code> asks for one check. The verdict says whether every check passed.</p>
+
+<h4>From the shell</h4>
+
+<pre data-lang="sh">piperine test step</pre>
+
+<pre data-lang="text" data-cli-output="piperine test step" data-cli-project="rc">PASS step (1 checks)
+1 runs, 1 passed, 0 failed</pre>
+
+<h4>From Python</h4>
+
+<pre data-lang="python" data-host-run="d">import piperine
+
+with piperine.Session("rc", "step") as session:
+    session.run()
+    verdict = session.verdict()
+
+print("passed" if verdict.passed else "failed", f"({verdict.checks} checks)")</pre>
+
+<h4>From Rust</h4>
+
+<pre data-lang="rust" data-host-run="d">use std::cell::RefCell;
+use std::path::Path;
+use std::rc::Rc;
+
+use piperine::{ApiProject, ApiVerdict, Record, RecordSink, RequestOverrides, RuntimeSelection, Session};
+
+/// Keeps every record the run delivers, in order.
+struct Keep(Vec&lt;Record&gt;);
+
+impl RecordSink for Keep {
+    fn record(&amp;mut self, record: &amp;Record) {
+        self.0.push(record.clone());
+    }
+}
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let project = ApiProject::at(Path::new("rc"))?;
+    let spec = project.request(Some("step"), &amp;RequestOverrides::default())?;
+    let settings = RuntimeSelection::from_environment(None, None).expect("a backend and a compiler").settings;
+    let mut session = Session::open(&amp;project, &amp;spec, &amp;settings)?;
+    let records = Rc::new(RefCell::new(Keep(Vec::new())));
+    session.run(records.clone())?;
+
+    let verdict = ApiVerdict::judge(&amp;records.borrow().0);
+    println!("{} ({} checks)", if verdict.passed() { "passed" } else { "failed" }, verdict.checks());
+    Ok(())
+}</pre>
+
+<p>The two programs print the same lines:</p>
+
+<pre data-lang="text" data-host-output="d">passed (1 checks)</pre>
+
+
+<h3>Save the table as CSV</h3>
+
+<p>The command line writes the file for you. A host program writes it itself, so the layout of a number is its own.</p>
+
+<h4>From the shell</h4>
+
+<pre data-lang="sh">piperine run step --csv step.csv</pre>
+
+<pre data-lang="text" data-cli-output="piperine run step --csv step.csv" data-cli-project="rc" data-cli-written="step.csv">time,Step.vin,Step.vout
+0.000000e0,1.000000e0,0.000000e0
+1.000000e-6,1.000000e0,6.320928e-1
+2.000000e-6,1.000000e0,8.646682e-1
+3.000000e-6,1.000000e0,9.502193e-1
+4.000000e-6,1.000000e0,9.816886e-1
+5.000000e-6,1.000000e0,9.932653e-1</pre>
+
+<h4>From Python</h4>
+
+<pre data-lang="python" data-host-run="e">import piperine
+
+with piperine.Session("rc", "step") as session:
+    table = session.run()
+
+table.to_csv("step.csv")
+with open("step.csv") as written:
+    print(written.readline().strip())</pre>
+
+<h4>From Rust</h4>
+
+<pre data-lang="rust" data-host-run="e">use std::cell::RefCell;
+use std::path::Path;
+use std::rc::Rc;
+
+use piperine::{ApiProject, Record, RecordSink, RequestOverrides, RuntimeSelection, Session, TableCell};
+
+/// A run that keeps its records only when asked: this one ignores them.
+struct Ignore;
+
+impl RecordSink for Ignore {
+    fn record(&amp;mut self, _record: &amp;Record) {}
+}
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let project = ApiProject::at(Path::new("rc"))?;
+    let spec = project.request(Some("step"), &amp;RequestOverrides::default())?;
+    let settings = RuntimeSelection::from_environment(None, None).expect("a backend and a compiler").settings;
+    let mut session = Session::open(&amp;project, &amp;spec, &amp;settings)?;
+    let table = session.run(Rc::new(RefCell::new(Ignore)))?;
+
+    let mut csv = table.columns.join(",") + "\n";
+    for row in &amp;table.rows {
+        let cells: Vec&lt;String&gt; = row.iter().map(|cell| if let TableCell::Real(value) = cell { value.to_string() } else { format!("{cell:?}") }).collect();
+        csv += &amp;(cells.join(",") + "\n");
+    }
+    std::fs::write("step.csv", csv)?;
+    println!("{}", std::fs::read_to_string("step.csv")?.lines().next().unwrap_or_default());
+    Ok(())
+}</pre>
+
+<p>The two programs print the same lines:</p>
+
+<pre data-lang="text" data-host-output="e">time,Step.vin,Step.vout</pre>
+
+
+<div class="callout good">
+  <p class="callout-label">Good to know</p>
+  <p>The Python table is a set of NumPy columns, and <code>to_pandas()</code>, <code>to_polars()</code> and <code>plot()</code> hand it to the libraries that draw and analyse it; install them with <code>piperine[pandas]</code>, <code>piperine[polars]</code> and <code>piperine[plot]</code>. The Rust table is the same typed table as plain cells. Neither language is a second implementation of the simulator: both call the library the command line is built on.</p>
+</div>
+</section>

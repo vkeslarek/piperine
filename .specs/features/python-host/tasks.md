@@ -916,13 +916,13 @@ exemplos de run via bash/host python/host rust..."). The examples live in the Bo
 - Skill: NONE
 
 **Done when**:
-- [ ] The Book chapter uses only the delivered current host
-- [ ] Every current-host example passes as a pytest test from the installed package
-- [ ] `force`, waits and continuation sketches are marked deferred to `host-iii`
-- [ ] Each covered scenario is shown as a bash listing, a Python listing and a Rust listing, side by side, and only for the current host
-- [ ] The bash listings are held by the Book's CLI listing test, the Python ones by installed-package pytest, the Rust ones compiled and run by the Book test harness
-- [ ] Python gate passes
-- [ ] Test count: the new Book-example tests pass; no existing test removed
+- [x] The Book chapter uses only the delivered current host
+- [x] Every current-host example passes as a pytest test from the installed package
+- [x] `force`, waits and continuation sketches are marked deferred to `host-iii`
+- [x] Each covered scenario is shown as a bash listing, a Python listing and a Rust listing, side by side, and only for the current host
+- [x] The bash listings are held by the Book's CLI listing test, the Python ones by installed-package pytest, the Rust ones compiled and run by the Book test harness
+- [x] Python gate passes
+- [x] Test count: the new Book-example tests pass; no existing test removed
 
 **Tests**: e2e
 **Gate**: quick (Python)
@@ -1127,6 +1127,6 @@ was run for this plan.
 
 The feature's live state, written as it happens.
 
-**Progress:** T1 to T22 committed by the previous session (f122c009f); the tasks.md approval line was missing while they ran and was given by the user on 2026-12-03 (above). T23 committed (CLI `py` submenu; build commits 626ec7430, then lints for piperine-python). T24 committed (`piperine py init`; Python lane 120 passed on the installed package). Audit H1/H2 closed (b195a7b8a); PYH-15.2 amendment committed (5bd1fcbd6). Next: T25, then the audit fix round (H3, H4, M1-M4, L2-L11), then T26, T27.
+**Progress:** T1 to T22 committed by the previous session (f122c009f); the tasks.md approval line was missing while they ran and was given by the user on 2026-12-03 (above). T23 committed (CLI `py` submenu; build commits 626ec7430, then lints for piperine-python). T24 committed (`piperine py init`; Python lane 120 passed on the installed package). Audit H1/H2 closed (b195a7b8a); PYH-15.2 amendment committed (5bd1fcbd6). T25 committed (Book chapter 23: bash, Python and Rust side by side). Next: the audit fix round (H3, H4, M1-M4, L2-L11), then T26, T27.
 **Merge into main:** the user authorized it on 2026-12-03 for this feature, after verification (overrides MD-86 for this merge only; the orchestrator merges, never a worker).
 **Dispatched:** audit of T1-T22 (Opus, read-only worktree `../piperine-python-audit` at f122c009f); batch T23-T27 (Sonnet, worktree `../piperine-python-host`).
