@@ -8,8 +8,8 @@
 //! - `limbs`, `wide`: magnitude arithmetic on `u64` limbs, and the integers of any width over it;
 //! - `format`, `arithmetic`, `convert`, `decimal`: the IEEE 754 formats, their exact operations, `as` between widths, and
 //!   decimal text;
-//! - `half`, `quad`: `Float16` and `Float128`;
-//! - `precision`, `constants`, `reduction`, `elementary`, `power`, `ziv`, `transcendental`: the multi-precision intervals and the
+//! - `half`, `quad`: `Float16`, and `Float128` with its correctly rounded transcendental methods;
+//! - `precision`, `constants`, `reduction`, `elementary`, `power`, `ziv`: the multi-precision intervals and the
 //!   correctly rounded functions built on them;
 //! - `dynamic`: the integer of any width that the constant evaluator folds; it is compiled with the crate but not embedded in
 //!   generated code.
@@ -33,5 +33,4 @@ pub mod precision;
 pub mod quad;
 pub mod reduction;
 pub mod wide;
-pub mod transcendental;
 pub mod ziv;

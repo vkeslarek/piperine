@@ -70,7 +70,7 @@ fn a_finished_ir_has_no_mutating_operation() {
         for (n, line) in text.lines().enumerate() {
             if line.starts_with("impl") {
                 guarded = guarded_types.contains(&type_name(&target_of(line)));
-                if guarded && path.ends_with("dependencies/queries.rs") {
+                if guarded && path.ends_with("model/reading/dependencies/queries.rs") {
                     guarded_in_queries = true;
                 }
             }
@@ -79,7 +79,7 @@ fn a_finished_ir_has_no_mutating_operation() {
             }
         }
     }
-    assert!(guarded_in_queries, "the `Body` impl of dependencies/queries.rs is not guarded");
+    assert!(guarded_in_queries, "the `Body` impl of model/reading/dependencies/queries.rs is not guarded");
 }
 
 /// One fixed sequence of builder calls.

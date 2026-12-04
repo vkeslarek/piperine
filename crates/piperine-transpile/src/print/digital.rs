@@ -6,6 +6,9 @@
 //! byte, nonzero when it fires (abi.md §4.1). An event fires when its source fired and its guard
 //! holds; the guard is evaluated only then.
 
+pub mod cross;
+pub mod reaction;
+
 use piperine_abi::raw::part;
 use piperine_ir::{Body, EventSource, Ir, ValueType};
 use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget};

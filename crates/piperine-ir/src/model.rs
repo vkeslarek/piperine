@@ -10,6 +10,10 @@ use serde::{Deserialize, Serialize};
 use crate::ids::{BodyId, InstanceId, NatureId, IrNetId, NodeId};
 use crate::real::IrReal;
 
+pub(crate) mod check;
+pub(crate) mod print;
+pub(crate) mod reading;
+pub(crate) mod written_locals;
 mod analog;
 mod body;
 mod digital;

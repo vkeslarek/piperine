@@ -7,10 +7,9 @@ use std::fmt;
 use std::ops::Deref;
 
 pub use crate::raw::PlainOldData;
-use crate::raw::{ArrayView, ShapeCell, List, RawShape, status};
+use crate::raw::{ArrayView, RawShape, status};
 use crate::shape::ShapeRef;
 pub use crate::validate::Access;
-use crate::validate::{CellBytes, Validator};
 
 /// A device written in Rust. `module::<D>` turns it into the C entry points.
 pub trait Device: Sized + Send + 'static {
@@ -106,32 +105,6 @@ impl<'a> DeviceValues<'a> {
     pub fn f64(&self, pin: u32) -> Option<f64> {
         let b = self.get(pin)?;
         Some(f64::from_le_bytes(b.get(..8)?.try_into().ok()?))
-    }
-}
-
-impl RawShape<'_> {
-    /// The byte length of each cell of `cells` under `access`, from the shape
-    /// entry that lists them: what a frame's buffer for that cell holds. `None`
-    /// when a cell breaks a rule `Validator::validate` checks.
-    pub fn cell_lens(&self, cells: &List<ShapeCell>, access: Access) -> Option<Vec<usize>> {
-        self.cell_lens_of(cells, &List::empty(), access)
-    }
-
-    /// [`RawShape::cell_lens`] for cells with `elements`: the entry's `elements` list, empty or one per cell. A `WHOLE`
-    /// read of an array pin holds an [`ArrayView`](crate::raw::ArrayView), so its buffer is that struct's size.
-    pub fn cell_lens_of(&self, cells: &List<ShapeCell>, elements: &List<u64>, access: Access) -> Option<Vec<usize>> {
-        cells
-            .iter()
-            .enumerate()
-            .map(|(i, c)| {
-                Validator::new(self).cell_bytes(c, elements.get(i).copied().unwrap_or(0), access).ok().map(|b| match b {
-                    CellBytes::F64 | CellBytes::I64 => 8,
-                    CellBytes::Byte => 1,
-                    CellBytes::Layout(l) => l.size as usize,
-                    CellBytes::View => size_of::<crate::raw::ArrayView>(),
-                })
-            })
-            .collect()
     }
 }
 

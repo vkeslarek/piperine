@@ -5,8 +5,8 @@
 
 use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 
-use super::sides::{AnalogSide, SideAnalysisKind, DiscreteSide, SideHorizon, InstantMode, Restart, Tick};
-use super::transient::{Ended, Protocol};
+use super::super::sides::{AnalogSide, SideAnalysisKind, DiscreteSide, SideHorizon, InstantMode, Restart, Tick};
+use super::{Ended, Protocol};
 
 
 impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {

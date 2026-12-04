@@ -1,3 +1,5 @@
+# Kept (T152): the four carrier methods `changed`, `prev`, `others` and `inflow` stay `BUILTINS` rows by the recorded decision of
+# T108/T112 (design.md "Decisions of T112" 7): a method is found by the type of its receiver's value, and a carrier is not a std type.
 Method changed	1
 Method inflow	1
 Method others	1

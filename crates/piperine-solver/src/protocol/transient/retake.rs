@@ -17,9 +17,9 @@
 
 use piperine_analog_solver::error::{AnalogError, Result, RunCode, SolverDomain};
 
-use super::sides::{SideAccepted, AnalogSide, SideAnalysisKind, Attempt, SideBoundary, DiscreteSide, SideHorizon, InstantMode, SideOutcome, Restart, Tick};
-use super::statistics::ZeroWidthCause;
-use super::transient::Protocol;
+use super::super::sides::{SideAccepted, AnalogSide, SideAnalysisKind, Attempt, SideBoundary, DiscreteSide, SideHorizon, InstantMode, SideOutcome, Restart, Tick};
+use super::super::statistics::ZeroWidthCause;
+use super::Protocol;
 
 /// Whether the step being taken reads a jump: the previous instant of the transient delivered a
 /// change the analog side reads. It is the owner's whole memory between two steps.

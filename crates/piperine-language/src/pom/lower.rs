@@ -14,7 +14,7 @@ mod meta;
 
 use std::path::PathBuf;
 
-use super::design::Design;
+use super::Design;
 use super::ids::{DeclarationId, FileId};
 use super::source::SourceProvider;
 

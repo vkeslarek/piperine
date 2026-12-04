@@ -6,4 +6,6 @@
 //!
 //! Data path: that of the host library, re-exported: `ApiProject` → `Session` → `Table`.
 
+#![deny(missing_docs)]
+
 pub use piperine_api::*;

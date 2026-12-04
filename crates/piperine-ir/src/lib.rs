@@ -15,19 +15,16 @@
 #![deny(missing_docs)]
 
 mod build;
-mod check;
 mod contributions;
-mod dependencies;
 mod differentiate;
-mod reading;
 mod ids;
 mod model;
-mod print;
+use model::{check, reading};
+use reading::dependencies;
 mod real;
 mod reserved;
 mod statements;
 mod typing;
-mod written_locals;
 
 pub use check::Broken;
 pub use differentiate::{Differentiation, NotDifferentiable, Variable};

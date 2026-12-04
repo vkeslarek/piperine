@@ -3,12 +3,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclarationId, Design, DesignDiagnostic, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, LiteralKind, Reflect, BodyTypeId};
+use crate::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, LiteralKind, Reflect, BodyTypeId};
 
 use super::check;
 use super::whole_model::ModelCheck;
 use super::callee::{Builtin, Callee, CalleeMethod};
-use super::{GenericValue, Nominal, CheckedType};
+use super::{GenericValue, Nominal, CheckedType, Length};
 
 /// One instantiation of a generic item: the item and the arguments it is given, in the order of its
 /// parameters (§3.8.10: two uses with equal arguments are one instance).
@@ -458,5 +458,28 @@ impl<'d> Types<'d> {
     /// The modules, functions and constants checked, in first-reach order.
     pub fn reached(&self) -> &[DeclarationId] {
         &self.reached
+    }
+}
+
+impl Types<'_> {
+    /// The number of levels of `ty`'s derived `Repr` (§2 rules 2 to 6): the scalars, a tuple, an array and an `Option` from
+    /// their parts, a struct its fields end to end, an enum its tag then its widest payload. `None` for a type with no
+    /// `Repr` among the types the check reached, and for one whose layout is written by hand (the elaborator reads that
+    /// width from the `impl`).
+    pub fn repr_levels(&self, ty: &CheckedType) -> Option<u32> {
+        let sum = |parts: &[CheckedType]| parts.iter().try_fold(0u32, |total, part| total.checked_add(self.repr_levels(part)?));
+        match ty {
+            CheckedType::Tuple(items) => sum(items),
+            CheckedType::Array(element, Length::Fixed(length)) => u32::try_from(*length).ok()?.checked_mul(self.repr_levels(element)?),
+            CheckedType::Option(inner) => self.repr_levels(inner)?.checked_add(1),
+            CheckedType::Struct(nominal) => sum(&self.instance_fields(nominal.declaration, nominal).into_iter().map(|field| field.value_type).collect::<Vec<_>>()),
+            CheckedType::Enum(nominal) => {
+                let tag = self.enum_tag(nominal.declaration)?.tag_levels;
+                let variants = self.design.declaration_data(nominal.declaration).children.iter().copied().filter(|child| matches!(self.design.declaration_data(*child).kind, DeclarationKind::Variant(_)));
+                let widest = variants.map(|variant| sum(&self.instance_fields(variant, nominal).into_iter().map(|field| field.value_type).collect::<Vec<_>>())).try_fold(0u32, |widest, payload| Some(widest.max(payload?)))?;
+                tag.checked_add(widest)
+            }
+            other => other.levels(self.design),
+        }
     }
 }

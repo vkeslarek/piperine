@@ -569,7 +569,7 @@ module M(in clk: Bit, p: Electrical, w: Wire, pr: Pair, a: f64) {
         let items = design.root().children().into_iter().filter_map(|c| c.as_impl()).filter(|i| i.self_value_type().text() == owner).flat_map(|i| i.items());
         PomResolution::Declaration(items.into_iter().find(|f| f.name() == Some(name)).unwrap_or_else(|| panic!("`{name}` in an impl of {owner}")).id())
     };
-    let builtin = |name: &str| PomResolution::Builtin(piperine_language::pom::builtin_method(name).unwrap());
+    let builtin = |name: &str| PomResolution::Builtin(piperine_language::pom::BuiltinId::method_named(name).unwrap());
     // `rise` is declared by the prelude's `impl Bit`.
     let rise = design.nature("Bit").unwrap().impls().into_iter().flat_map(|i| i.items()).find(|f| f.name() == Some("rise")).unwrap();
     let prelude_rise = PomResolution::Declaration(rise.id());

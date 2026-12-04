@@ -6,12 +6,12 @@ crates/piperine-analog-solver/src/device/assembly.rs::Assembly::assemble_tran	ke
 crates/piperine-analog-solver/src/device/plan.rs::AnalogPlan::analog_functions	kept: a host that lists the analog functions
 crates/piperine-analog-solver/src/error.rs::AnalogError::with_code	kept: a host that tags errors with a code
 crates/piperine-analog-solver/src/netlist.rs::BranchIdentifier::from_component	kept: a host naming a branch from a component
-crates/piperine-api/src/host.rs::Session::drive_pattern	kept: the Rust host of `piperine-api`
-crates/piperine-api/src/host.rs::Session::set_text	kept: the Rust host of `piperine-api`
+crates/piperine-api/src/session/host.rs::Session::drive_pattern	kept: the Rust host of `piperine-api`
+crates/piperine-api/src/session/host.rs::Session::set_text	kept: the Rust host of `piperine-api`
 crates/piperine-api/src/session.rs::Session::noise_probe	kept: the Rust host of `piperine-api`
-crates/piperine-api/src/source.rs::NodeSource::with_ac	kept: the Rust host of `piperine-api`
-crates/piperine-api/src/source.rs::NodeSource::with_corners	kept: the Rust host of `piperine-api`
-crates/piperine-api/src/source.rs::Session::source_at	kept: the Rust host of `piperine-api`
+crates/piperine-api/src/session/source.rs::NodeSource::with_ac	kept: the Rust host of `piperine-api`
+crates/piperine-api/src/session/source.rs::NodeSource::with_corners	kept: the Rust host of `piperine-api`
+crates/piperine-api/src/session/source.rs::Session::source_at	kept: the Rust host of `piperine-api`
 crates/piperine-digital-solver/src/array.rs::SparseArray::written_len	kept: a host reading array nets
 crates/piperine-digital-solver/src/engine.rs::EngineDigital::holds_settle_commits	kept: a solver reading the settle state
 crates/piperine-digital-solver/src/engine.rs::EngineDigital::host_commit_element	kept: a host writing array nets
@@ -20,8 +20,8 @@ crates/piperine-digital-solver/src/engine.rs::EngineDigital::observations	kept: 
 crates/piperine-digital-solver/src/plan.rs::FnNode::over_whole_nets	kept: the plan shape readers
 crates/piperine-ir/src/build.rs::IrBuilder::find_function	kept: an IR builder host
 crates/piperine-ir/src/build.rs::IrBuilder::find_nature	kept: an IR builder host
-crates/piperine-ir/src/dependencies/queries.rs::Body::param_changes	kept: an IR analysis host
-crates/piperine-ir/src/print.rs::Ir::print_structural	kept: an IR printing host
+crates/piperine-ir/src/model/reading/dependencies/queries.rs::Body::param_changes	kept: an IR analysis host
+crates/piperine-ir/src/model/print.rs::Ir::print_structural	kept: an IR printing host
 crates/piperine-language/src/elaboration/constants/evaluator.rs::ConstEval::files_read	-
 crates/piperine-language/src/msl/parser/expression.rs::ExpressionGrammar::parse_block	kept: test surface of ExpressionGrammar
 crates/piperine-language/src/pom/design.rs::Design::dump	-

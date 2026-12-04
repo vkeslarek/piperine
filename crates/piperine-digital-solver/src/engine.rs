@@ -2,6 +2,9 @@
 //! queue and the observation buffer of a bound plan. Its methods mirror the
 //! discrete side of the owner protocol one to one (abi.md §5, §10).
 
+pub mod advance;
+pub mod instant;
+
 use crate::net::{DigitalNetId, DigitalNetKind};
 use crate::observe::{ObservationBuffer, ObserveObservation};
 use crate::passing::PassingValues;

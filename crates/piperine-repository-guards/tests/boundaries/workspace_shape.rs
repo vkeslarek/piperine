@@ -245,11 +245,11 @@ fn state_records_the_solver_structure_decision() {
 #[test]
 fn the_root_package_is_a_reexport_and_nothing_else() {
     // CLI-01 AC 3 (msl-cli T4): the root `src/lib.rs` holds `pub use piperine_api::*;` and no
-    // other item; comments and blank lines are not items
+    // other item but the crate's `#![deny(missing_docs)]` (CC-10 AC 2); comments and blank lines are not items
     let root = SourceTree::workspace_root().join("src");
     let files = SourceTree::files_under(&root);
     assert_eq!(files, vec![root.join("lib.rs")], "the root package has one source file");
     let text = std::fs::read_to_string(root.join("lib.rs")).expect("read src/lib.rs");
     let items: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("//")).collect();
-    assert_eq!(items, ["pub use piperine_api::*;"], "src/lib.rs");
+    assert_eq!(items, ["#![deny(missing_docs)]", "pub use piperine_api::*;"], "src/lib.rs");
 }

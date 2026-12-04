@@ -33,6 +33,8 @@
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, NodeIdentifier};
 use crate::analyses::AnalysisContext;
 use crate::analyses::dc::DcSolver;
+use std::marker::PhantomData;
+
 use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::math::linear::Stamp;
@@ -71,11 +73,10 @@ const GUARD_ABS: f64 = 1e-12;
 /// operating point, then computes poles ([`Self::poles`]) and zeros
 /// ([`Self::zeros`]) as generalized eigenvalues of that pencil.
 pub struct PoleZeroSolver<'a> {
-    // Held, never read: the exclusive borrow is the point. `new` extracts the
-    // whole `(G, C)` pencil up front, so keeping the circuit here is what stops
-    // a caller mutating it out from under a pole/zero computation.
-    #[allow(dead_code)]
-    circuit: &'a mut CircuitInstance,
+    // The exclusive borrow is the point, and nothing reads it: `new` extracts the
+    // whole `(G, C)` pencil up front, so holding the borrow here is what stops
+    // a caller mutating the circuit out from under a pole/zero computation.
+    circuit_borrow: PhantomData<&'a mut CircuitInstance>,
     size: usize,
     conductance_matrix: Array2<f64>,
     capacitance_matrix: Array2<f64>,
@@ -134,7 +135,7 @@ impl<'a> PoleZeroSolver<'a> {
         let g = Self::assemble_conductance_matrix(circuit, &dc_point, &context, size)?;
         let c = Self::assemble_capacitance_matrix(circuit, &dc_point, &context, size)?;
 
-        Ok(Self { circuit, size, conductance_matrix: g, capacitance_matrix: c, input_ref, output_ref, output_ref_node })
+        Ok(Self { circuit_borrow: PhantomData, size, conductance_matrix: g, capacitance_matrix: c, input_ref, output_ref, output_ref_node })
     }
 
     /// The real DC Jacobian `G` (n×n), read-only — exposed for testing and

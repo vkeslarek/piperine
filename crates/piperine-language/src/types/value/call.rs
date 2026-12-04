@@ -368,7 +368,7 @@ impl ExpressionTyping<'_, '_> {
         let carrier_method = match res {
             PomResolution::Builtin(id) => Builtin::of(*id),
             // a receiver whose type the resolver could not give (a param, §5.3.1): the name is still a row of the table
-            _ => crate::pom::builtin_method(name).and_then(Builtin::of),
+            _ => crate::pom::BuiltinId::method_named(name).and_then(Builtin::of),
         };
         if carrier_method == Some(Builtin::Others) && self.carriers().others_on_one_driver(expr, *recv, args) {
             return None;

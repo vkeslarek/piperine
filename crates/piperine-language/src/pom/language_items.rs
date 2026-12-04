@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use super::declaration::DeclarationKind;
-use super::design::Design;
+use super::Design;
 use super::ids::DeclarationId;
 use super::resolution::PomResolution;
 use super::QuantityRole;

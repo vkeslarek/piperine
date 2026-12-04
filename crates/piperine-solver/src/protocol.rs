@@ -6,9 +6,6 @@
 //! names no item of either sub-solver crate; `solver-abi-integration`
 //! implements the traits for them and calls the protocol from the drivers.
 
-mod host;
-mod operating_point;
-mod retake;
 mod sides;
 mod sink;
 mod statistics;
@@ -19,7 +16,7 @@ pub use sides::{
     SideAccepted, SideAdvance, AnalogSide, SideAnalysisKind, Attempt, SideBoundary, DiscreteSide, SideHorizon, InstantMode, SideLandingCause,
     SideObservation, ObservationKind, SideOrigin, SideOutcome, ProposalBound, Restart, SideShadow, Tick,
 };
-pub use host::{HostContext, SetOutcome, Waiter};
+pub use transient::host::{HostContext, SetOutcome, Waiter};
 pub use sink::Sink;
 pub use statistics::{InstantCause, StepEnd, StepStatistics, ZeroWidthCause};
 pub use step::{StepObserver, StepView};

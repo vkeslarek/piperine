@@ -24,7 +24,7 @@ struct EventSources {
 
 impl<'a> DependencyWalk<'a> {
     /// The dependency walk of `data`: one entry per branch, site, param, drive, event and reaction.
-    pub(in crate::dependencies) fn body(ir: &'a Ir, data: &'a BodyData) -> BodyDependencies {
+    pub(in crate::model::reading::dependencies) fn body(ir: &'a Ir, data: &'a BodyData) -> BodyDependencies {
         let mut walk = DependencyWalk::empty(ir, data);
         let owner = format!("body {}", data.name);
         let checks = walk.param_checks(data, &owner);

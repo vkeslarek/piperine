@@ -461,7 +461,7 @@ fn the_ir_holds_no_slice() {
     // VS-12 AC 1 (§1.2, G.71): no value type and no expression of the IR is a slice, so none can be
     // built, printed or checked. The definition names none, and the printer of an array type writes none.
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    for file in ["model.rs", "print.rs", "check/aggregates.rs", "build.rs", "dependencies.rs"] {
+    for file in ["model.rs", "model/print.rs", "model/check/aggregates.rs", "build.rs", "model/reading/dependencies.rs"] {
         let text = std::fs::read_to_string(root.join(file)).expect("the source file is UTF-8");
         for removed in ["SliceOf", "ValueType::Slice", "slice_of", "Slice(Box"] {
             assert!(!text.contains(removed), "{file} still names `{removed}`");

@@ -4,6 +4,9 @@
 //! the transpiler, which may call `rustc`. Every failure before an analysis happens here, each
 //! naming its stage, and the run's `print` entries are resolved. No analysis ever compiles.
 
+pub(crate) mod host;
+pub(crate) mod source;
+
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;

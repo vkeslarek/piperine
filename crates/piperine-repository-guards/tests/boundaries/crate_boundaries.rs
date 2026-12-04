@@ -87,11 +87,11 @@ const ANALOG_MODULES: &[&str] = &[
 
 /// The modules the digital sub-solver holds.
 const DIGITAL_MODULES: &[&str] = &[
-    "advance.rs",
+    "engine/advance.rs",
     "dag.rs",
     "engine.rs",
     "error.rs",
-    "instant.rs",
+    "engine/instant.rs",
     "limits.rs",
     "net.rs",
     "observe.rs",

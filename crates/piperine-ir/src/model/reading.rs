@@ -1,5 +1,7 @@
 //! Reading: `Copy` handles that pair a borrow of the [`Ir`] with an id.
 
+pub(crate) mod dependencies;
+
 use crate::real::IrReal;
 use crate::ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
 use crate::model::{

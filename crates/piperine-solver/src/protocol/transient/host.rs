@@ -7,8 +7,8 @@
 
 use piperine_analog_solver::error::Result;
 
-use super::sides::{AnalogSide, SideAnalysisKind, DiscreteSide, SideHorizon, InstantMode, SideOutcome, Restart, SideShadow, Tick};
-use super::transient::Protocol;
+use super::super::sides::{AnalogSide, SideAnalysisKind, DiscreteSide, SideHorizon, InstantMode, SideOutcome, Restart, SideShadow, Tick};
+use super::Protocol;
 
 /// What became of a host write.
 #[derive(Clone, Debug, PartialEq, Eq)]

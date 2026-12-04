@@ -196,7 +196,7 @@ impl SpecAppendix {
         let text = std::fs::read_to_string(PomSourceTree::repository().join("crates/piperine-language/src/pom/builtin.rs")).unwrap();
         text.lines()
             .filter_map(|l| {
-                let rest = l.trim_start().strip_prefix("row(\"")?;
+                let rest = l.trim_start().strip_prefix("BuiltinInfo::new(\"")?;
                 let (name, rest) = rest.split_once('"')?;
                 let kind = rest.split("BuiltinKind::").nth(1)?.split(|c: char| !c.is_alphanumeric()).next()?;
                 Some((name.to_string(), kind.to_string()))

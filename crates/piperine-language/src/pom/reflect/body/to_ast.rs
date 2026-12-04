@@ -5,18 +5,18 @@
 
 use std::collections::BTreeSet;
 
-use super::body::{
+use crate::pom::body::{
     BodyArgument, BodyArm, BlockNode, BodyClosureParam, BodyExpressionKind, BodyFieldInitializer, FieldPatternNode, GenericArgumentNode, GenericArgumentsNode, BodyPatternKind,
     PathNode, BodyStatementKind, BodyTypeKind,
 };
-use super::declaration::{
+use crate::pom::declaration::{
     DeclarationData, DeclarationKind, DeclaredFieldsForm, FnParamData, GenerationElseNode, GenericParamData, GenerationData, Name, NamespaceOrigin,
     NatureFieldNode, UseTreeKind, UseTreeNode,
 };
-use super::design::Design;
-use super::ids::{DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, BodyTypeId};
-use super::meta::{AttributeArgumentNode, AttributeInputNode, PomMetadata};
-use super::reflect::SourceFile;
+use crate::pom::Design;
+use crate::pom::ids::{DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, BodyTypeId};
+use crate::pom::meta::{AttributeArgumentNode, AttributeInputNode, PomMetadata};
+use super::super::SourceFile;
 use crate::msl::{Span, ast};
 
 impl SourceFile<'_> {
@@ -75,7 +75,7 @@ impl<'d> Rebuild<'d> {
     }
 
     /// Rebuild a syntax doc comment with its text, style and span.
-    fn doc(&self, d: &super::meta::PomDoc) -> ast::SyntaxDoc {
+    fn doc(&self, d: &crate::pom::meta::PomDoc) -> ast::SyntaxDoc {
         ast::SyntaxDoc { text: d.text.clone(), block: d.block, span: Self::location(d.span) }
     }
 
@@ -554,7 +554,7 @@ impl<'d> Rebuild<'d> {
     // ---- modules and behavior -------------------------------------------------------------
 
     /// Rebuild a module signature, its ordered body items and optional result.
-    fn module_declaration(&self, d: DeclarationId, m: &super::declaration::ModuleData) -> ast::SyntaxModuleDeclaration {
+    fn module_declaration(&self, d: DeclarationId, m: &crate::pom::declaration::ModuleData) -> ast::SyntaxModuleDeclaration {
         let ports = self.children_of(d, |c, p| match &p.kind {
             DeclarationKind::Port(pd) => Some(ast::SyntaxPort {
                 meta: self.meta(&p.meta),
@@ -635,10 +635,10 @@ impl<'d> Rebuild<'d> {
     }
 
     /// Rebuild an analog statement body or digital item body for a behavior.
-    fn behavior(&self, d: DeclarationId, b: &super::declaration::BehaviorData) -> ast::BehaviorBlock {
+    fn behavior(&self, d: DeclarationId, b: &crate::pom::declaration::BehaviorData) -> ast::BehaviorBlock {
         let body = match b.kind {
-            super::body::BehaviorKind::Analog => ast::BehaviorBody::Analog(b.body.iter().map(|s| self.statement(*s)).collect()),
-            super::body::BehaviorKind::Digital => {
+            crate::pom::body::BehaviorKind::Analog => ast::BehaviorBody::Analog(b.body.iter().map(|s| self.statement(*s)).collect()),
+            crate::pom::body::BehaviorKind::Digital => {
                 ast::BehaviorBody::Digital(self.children_of(d, |c, data| self.digital_item(c, data)))
             }
         };

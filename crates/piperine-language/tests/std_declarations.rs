@@ -768,13 +768,13 @@ fn every_builtin_row_is_found_by_its_role_and_no_role_is_on_two_rows() {
         assert_eq!(BUILTINS.iter().position(|other| other.role == row.role), Some(index), "`{}` shares its role {:?} with an earlier row", row.name, row.role);
     }
     for row in BUILTINS.iter().filter(|row| row.kind != BuiltinKind::Method && !matches!(row.role, BuiltinRole::SizedUnsigned | BuiltinRole::SizedSigned | BuiltinRole::SizedFloat)) {
-        assert_eq!(piperine_language::pom::builtin(row.name).map(|id| id.role()), Some(row.role), "{}", row.name);
+        assert_eq!(piperine_language::pom::BuiltinId::named(row.name).map(|id| id.role()), Some(row.role), "{}", row.name);
     }
     for (spelled, role) in [("u8", BuiltinRole::SizedUnsigned), ("i128", BuiltinRole::SizedSigned), ("f32", BuiltinRole::SizedFloat)] {
-        assert_eq!(piperine_language::pom::builtin(spelled).map(|id| id.role()), Some(role), "{spelled}");
+        assert_eq!(piperine_language::pom::BuiltinId::named(spelled).map(|id| id.role()), Some(role), "{spelled}");
     }
     for (spelled, method) in [("changed", piperine_language::pom::CarrierMethod::Changed), ("prev", piperine_language::pom::CarrierMethod::Previous), ("others", piperine_language::pom::CarrierMethod::Others), ("inflow", piperine_language::pom::CarrierMethod::Inflow)] {
-        assert_eq!(piperine_language::pom::builtin_method(spelled).and_then(|id| id.carrier_method()), Some(method), "{spelled}");
+        assert_eq!(piperine_language::pom::BuiltinId::method_named(spelled).and_then(|id| id.carrier_method()), Some(method), "{spelled}");
     }
 }
 
