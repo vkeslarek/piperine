@@ -947,10 +947,10 @@ byte-identical CSV/SVG claim. Close only the current-host part of B4.
 - Skill: NONE
 
 **Done when**:
-- [ ] B4 is closed only for the current host; `host-iii` capabilities remain named
-- [ ] No document claims force/release/waits, async sequencing, solver changes or CSV/SVG byte parity
-- [ ] `cargo build --workspace --all-targets` and `cargo test -p piperine-repository-guards` pass
-- [ ] Existing repository records are updated, not deleted
+- [x] B4 is closed only for the current host; `host-iii` capabilities remain named
+- [x] No document claims force/release/waits, async sequencing, solver changes or CSV/SVG byte parity
+- [x] `cargo build --workspace --all-targets` and `cargo test -p piperine-repository-guards` pass
+- [x] Existing repository records are updated, not deleted
 
 **Tests**: none
 **Gate**: build
@@ -1127,6 +1127,6 @@ was run for this plan.
 
 The feature's live state, written as it happens.
 
-**Progress:** T1 to T22 committed by the previous session (f122c009f); the tasks.md approval line was missing while they ran and was given by the user on 2026-12-03 (above). T23 committed (CLI `py` submenu; build commits 626ec7430, then lints for piperine-python). T24 committed (`piperine py init`; Python lane 120 passed on the installed package). Audit H1/H2 closed (b195a7b8a); PYH-15.2 amendment committed (5bd1fcbd6). T25 committed (Book chapter 23: bash, Python and Rust side by side). Next: the audit fix round (H3, H4, M1-M4, L2-L11), then T26, T27.
+**Progress:** T1 to T22 committed by the previous session (f122c009f); the tasks.md approval line was missing while they ran and was given by the user on 2026-12-03 (above). T23 committed (CLI `py` submenu; build commits 626ec7430, then lints for piperine-python). T24 committed (`piperine py init`; Python lane 120 passed on the installed package). Audit H1/H2 closed (b195a7b8a); PYH-15.2 amendment committed (5bd1fcbd6). T25 committed (Book chapter 23: bash, Python and Rust side by side). Audit fix round committed (11a8974ef, fc6cc8c6e, 2bc3aa13d, 5bc796ce7; M1 partial). T26 committed (scope docs). Next: T27. The Book chapter is being rewritten on feature/python-host-book; do not edit the Book.
 **Merge into main:** the user authorized it on 2026-12-03 for this feature, after verification (overrides MD-86 for this merge only; the orchestrator merges, never a worker).
 **Dispatched:** audit of T1-T22 (Opus, read-only worktree `../piperine-python-audit` at f122c009f); batch T23-T27 (Sonnet, worktree `../piperine-python-host`).

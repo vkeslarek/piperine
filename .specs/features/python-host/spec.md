@@ -290,7 +290,7 @@ N/A in this feature, deferred with `host-iii`.
 | PYH-08, PYH-09.1 | Current `piperine-api` host actions and analyses (the `host-ii` surface) | In design |
 | PYH-10.1, PYH-13.1, PYH-14 | Existing `host-ii` actions, native-call boundary, `piperine-transpile` provisioning | In design |
 | PYH-12 | Python plotting libraries (Matplotlib optional) | In design |
-| PYH-15 | Docs, three-way Book examples (bash, Python host, Rust host) and installed-package pytest tests; B4 current-host part | In design |
+| PYH-15 | Docs, three-way Book examples (bash, Python host, Rust host) and installed-package pytest tests; B4 current-host part (GAPS.md, ROADMAP.md, CLAUDE.md updated; AGENTS.md points to CLAUDE.md; Book chapter being rewritten on `feature/python-host-book`) | Scope documents delivered (T26) |
 | PYH-17 | `piperine-cli`, `piperine-project`, Python 3.11+; no solver | In design |
 | PYH-18 | `piperine-python` pytest suite and test matrix | In design |
 | Deferred IDs | `host-iii`, later Rust host features and `buck-scenarios`; see Deferred Requirements | Not this feature |

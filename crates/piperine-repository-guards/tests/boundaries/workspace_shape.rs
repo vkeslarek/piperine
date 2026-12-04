@@ -192,6 +192,7 @@ const KEPT_CRATES: &[&str] = &[
     "piperine-numbers",
     "piperine-numbers-fixtures",
     "piperine-project",
+    "piperine-python",
     "piperine-solver",
     "piperine-analog-solver",
     "piperine-digital-solver",

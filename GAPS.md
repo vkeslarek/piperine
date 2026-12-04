@@ -67,8 +67,16 @@ change of the IR or the ABI.
 
 ### B4. No Python host — size L
 
-- There is no Python crate; `examples/buck/README.md`'s Python and the sketches of §23 have no
-  implementation.
+- Delivered in part by `python-host` (current host): the `piperine` Python package
+  (`crates/piperine-python`, a PyO3/maturin extension with a pure-Python facade) opens a project or a
+  lone file, runs a `Session`, sets params and drives top inputs, and returns typed tables, records,
+  verdicts and typed failures; `piperine py init` creates a project venv. The Python host is held to
+  the Rust host's typed tables value for value (the seven twins), not to the CLI's text; CSV and SVG
+  are Python-side presentation, with no byte-parity claim.
+- Left with `host-iii`: `force` and `release`, waits for an event, `run_until`, a read at an
+  instant, continued transients, interrupting a run. `examples/buck/README.md`'s Python scenarios
+  and the sketches of §23 that need them stay deferred. No Python test discovery was added and the
+  solver is unchanged.
 
 ---
 
@@ -346,7 +354,7 @@ E0807 E0808 E0809`
 | Generics and generation (delivered, phases A to E: L4, L7, L8, L9, L29, L30, L31, L32, L40, L77, L88, L89, X6; S3 closed) | nothing open (L89, a param of an array of templates, closed by phase E T121) | S |
 | Resolved nets and bundles (delivered) | nothing open (L25, bundles, closed by `resolved-nets-bundles`; the nets of §22.3 run) | L |
 | Unknown semantics (delivered) | nothing open (L18 and L19 closed by `unknown-semantics`; L51, L52 and L53 by `unknown-semantics-events`; S6, S8 and G6 closed by `explicit-unknowns`; its phase B delivered `Logic<N>`, `logic` and `matches_bits`, L68) | L |
-| Host II (delivered in part by `host-ii`) | H1, H3, H6, H9, then B4 (Python) | L |
+| Host II (delivered in part by `host-ii`) | H1, H3, H6, H9; B4 (Python) is closed for the current host by `python-host`, the rest with `host-iii` | L |
 | Speed | V13, V16, PSS on the device ABI | L |
 | Foreign models | L12, L33 | L |
 | Language server | B3 | M, deferred |
