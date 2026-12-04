@@ -46,6 +46,31 @@ def hl_code(src):
     out.append(html.escape(src[i:], quote=False))
     return "".join(out)
 
+PY_KW = set("""import from as with for in if else elif try except raise def return print not and or is None True False
+pass while class lambda yield assert del global""".split())
+PY_TOK = re.compile(r'''
+ (?P<com>\#[^\n]*)
+|(?P<str>[fr]?"(?:\\.|[^"\\])*"|[fr]?'(?:\\.|[^'\\])*')
+|(?P<num>\b\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?\b)
+|(?P<id>[A-Za-z_][A-Za-z0-9_]*)
+''', re.X)
+
+def hl_python(src):
+    out, i = [], 0
+    for m in PY_TOK.finditer(src):
+        out.append(html.escape(src[i:m.start()], quote=False))
+        kind, t = m.lastgroup, m.group()
+        e = html.escape(t, quote=False)
+        if kind == "id":
+            nxt = src[m.end():m.end() + 1]
+            cls = "kw" if t in PY_KW else "ty" if t[0].isupper() else "fn" if nxt == "(" else None
+        else:
+            cls = {"com": "com", "str": "st", "num": "nu"}[kind]
+        out.append(f'<span class="{cls}">{e}</span>' if cls else e)
+        i = m.end()
+    out.append(html.escape(src[i:], quote=False))
+    return "".join(out)
+
 def hl_toml(src):
     lines = []
     for line in src.split("\n"):
@@ -93,7 +118,7 @@ def hl_diag(src):
         lines.append(e)
     return "\n".join(lines)
 
-LANG_LABEL = {"msl": "msl", "rust": "rust · host", "toml": "toml", "text": "", "diag": "terminal", "sh": "shell"}
+LANG_LABEL = {"msl": "msl", "rust": "rust · host", "toml": "toml", "text": "", "diag": "terminal", "sh": "shell", "python": "python · host"}
 
 store = []
 def keep(s):
@@ -106,12 +131,16 @@ def pre_block(m):
     raw = raw.strip("\n")
     # data-cli-lines="a-b" (or "a"): the block holds the command's whole output, which the CLI's
     # Book guard holds to the binary; the page shows only those lines, 1-based and inclusive.
-    sel = re.search(r'data-cli-lines="(\d+)(?:-(\d+))?"', attrs)
+    # data-host-lines="a-b" does the same for a host program: the block holds the whole program, which the
+    # Book's host tests build and run; the page shows only the lines that are new to the reader.
+    sel = re.search(r'data-(?:cli|host)-lines="(\d+)(?:-(\d+))?"', attrs)
     if sel:
         a, b = int(sel.group(1)), int(sel.group(2) or sel.group(1))
         raw = "\n".join(raw.split("\n")[a - 1:b])
     if lang in ("msl", "rust"):
         body = hl_code(raw)
+    elif lang == "python":
+        body = hl_python(raw)
     elif lang == "toml":
         body = hl_toml(raw)
     elif lang == "diag":
@@ -119,7 +148,7 @@ def pre_block(m):
     else:
         body = html.escape(raw, quote=False)
     label = LANG_LABEL.get(lang, lang)
-    if "data-cli-output" in attrs:
+    if "data-cli-output" in attrs or "data-host-output" in attrs:
         label = "output"
     lab = f'<span class="lang">{label}</span>' if label else ""
     return keep(f'<div class="code {lang}"{attrs}>{lab}<pre><code>{body}</code></pre></div>')
