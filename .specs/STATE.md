@@ -2034,6 +2034,17 @@ transients, reads/probes at an instant and interruption of a running simulation 
 **Status:** Locked by the user, 2026-11-30; the `host-iii` deferral and no-solver constraint are
 recorded in `.specs/features/python-host/spec.md`.
 
+### MD-89: Python presentation is Python's; typed tables are the parity oracle
+
+`python-host` (2026-11-30). CSV, DataFrames and plots in the Python host use Python libraries (NumPy
+columns, pandas, Polars, Matplotlib). They do not need to match the CLI's CSV or SVG bytes; the typed
+`Table` and the records, with their order and precision, are what the Rust and Python hosts must agree
+on. A document or test never claims byte-identical CSV or SVG between the two. The libraries are optional
+extras of the package (`piperine[plot]`, `piperine[pandas]`, `piperine[polars]`); NumPy is required.
+
+**Scope:** `crates/piperine-python` presentation methods and their tests.
+**Status:** Approved by the user, 2026-11-30 (spec table "CSV/plot presentation").
+
 ## Handoff Snapshot
 
 ### Feature - `solver-abi-integration` (2026-11-15)

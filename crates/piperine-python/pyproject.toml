@@ -14,6 +14,12 @@ classifiers = [
     "Programming Language :: Rust",
 ]
 
+[project.optional-dependencies]
+plot = ["matplotlib"]
+pandas = ["pandas"]
+polars = ["polars"]
+all = ["matplotlib", "pandas", "polars"]
+
 [tool.maturin]
 python-source = "python"
 module-name = "piperine._piperine"

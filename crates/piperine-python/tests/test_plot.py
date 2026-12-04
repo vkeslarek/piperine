@@ -10,11 +10,13 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
 import piperine
+
+# the optional extra `piperine[plot]`: a lane without it skips this module instead of failing collection
+plt = pytest.importorskip("matplotlib.pyplot")
 
 
 def test_the_rc_transient_plot_has_the_expected_labels_and_values(repository: Path) -> None:

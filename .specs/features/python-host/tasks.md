@@ -82,7 +82,7 @@ Verifier, discrimination sensor).
 
 ```sh
 python3 -m venv /var/tmp/piperine-python-venv
-/var/tmp/piperine-python-venv/bin/pip install maturin pytest
+/var/tmp/piperine-python-venv/bin/pip install maturin pytest numpy pandas polars matplotlib
 CARGO_TARGET_DIR=/var/tmp/piperine-python-target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
   /var/tmp/piperine-python-venv/bin/maturin develop --manifest-path crates/piperine-python/Cargo.toml --features python
 /var/tmp/piperine-python-venv/bin/pytest crates/piperine-python/tests
@@ -92,7 +92,7 @@ CARGO_TARGET_DIR=/var/tmp/piperine-python-target CARGO_INCREMENTAL=0 CARGO_PROFI
 
 ```sh
 python3 -m venv /var/tmp/piperine-python-install-venv
-/var/tmp/piperine-python-install-venv/bin/pip install ./crates/piperine-python pytest
+/var/tmp/piperine-python-install-venv/bin/pip install "./crates/piperine-python[all]" pytest
 cd /var/tmp
 /var/tmp/piperine-python-install-venv/bin/pytest /home/keslarek/Git/piperine-python-host/crates/piperine-python/tests
 ```

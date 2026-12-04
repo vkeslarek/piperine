@@ -11,14 +11,17 @@ import math
 import sys
 
 import numpy as np
-import pandas as pd
-import polars as pl
 import pytest
 
 import piperine
 
 from conftest import write_project
 from test_table import TYPED_RUN, TYPED_SOURCE
+
+# the optional extras `piperine[pandas]` and `piperine[polars]`: a lane without them skips this module
+# instead of failing collection; the gate installs `piperine[all]`, and `test_extras.py` holds that they exist
+pd = pytest.importorskip("pandas")
+pl = pytest.importorskip("polars")
 
 DUPLICATE_SOURCE = """
 pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
