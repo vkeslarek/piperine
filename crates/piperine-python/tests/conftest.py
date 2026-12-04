@@ -1,19 +1,20 @@
 """Shared configuration of the Python host tests.
 
 Every test runs against the installed package. Compiled designs share one cache under
-``/var/tmp`` so a run does not rebuild a design another test already built; the process
+``/var/tmp`` named for the checkout (two worktrees never share one) so a run does not rebuild a design another test already built; the process
 environment that selects a backend is cleared before each test.
 """
 
 from __future__ import annotations
 
+import hashlib
 import os
 from pathlib import Path
 
 import pytest
 
 REPOSITORY = Path(__file__).resolve().parents[3]
-COMPILE_CACHE = Path("/var/tmp/piperine-python-host-cache")
+COMPILE_CACHE = Path("/var/tmp") / f"piperine-python-cache-{hashlib.sha1(str(REPOSITORY).encode()).hexdigest()[:8]}"
 
 
 @pytest.fixture(autouse=True)
