@@ -75,31 +75,31 @@ fn the_lowpass_project_runs_as_the_book_assembles_it() {
 
 #[test]
 fn the_crate_root_of_the_bigger_project_loads_its_files_and_reaches_its_dependency() {
-    // packages#9 (run): the `adc` crate root: `pub mod frontend;` and `pub mod logic;` load `src/frontend.msl` and
+    // packages#13 (run): the `adc` crate root: `pub mod frontend;` and `pub mod logic;` load `src/frontend.msl` and
     // `src/logic/mod.msl`, `use util::filters::Rc;` reaches the dependency named in the manifest and
     // `use crate::logic::sar::SarLogic;` the file below `logic`; "the crate root is always src/lib.msl, and
     // `mod name;` loads name.msl or name/mod.msl". The Book shows only the root: the files below it and the
     // dependency are written by the test
     let chapter = Chapter::read();
-    let root = format!("{}\nmodule Top() {{ let r = Rc(gnd); let s = SarLogic(); }}\n", chapter.text("packages#9"));
+    let root = format!("{}\nmodule Top() {{ let r = Rc(gnd); let s = SarLogic(); }}\n", chapter.text("packages#13"));
     let model = WithDependency::model(&root).with_source("src/frontend.msl", "module Frontend() {}\n").with_source("src/logic/mod.msl", "pub mod sar;\n").with_source("src/logic/sar.msl", "pub module SarLogic() {}\n");
     model.run(RequestOverrides::default()).unwrap_or_else(|failure| panic!("{failure}"));
 }
 
 #[test]
 fn a_local_namespace_and_a_dependency_of_one_name_make_the_use_ambiguous() {
-    // packages#13 (refused): `mod util;` and `use util::cells::Cell;`, with a dependency `util`: `E0163`, "the
+    // packages#17 (refused): `mod util;` and `use util::cells::Cell;`, with a dependency `util`: `E0163`, "the
     // local `util` or the dependency `util`?"; packages~39a5ce1d "E0163 mod util; and a dependency util, then
-    // use util::...": ambiguous first segment; packages#15 (fragment): `use crate::util::cells::Cell;` names
-    // the local namespace and the package runs; packages#14 (shown) renames the dependency, `utilx`, which
+    // use util::...": ambiguous first segment; packages#19 (fragment): `use crate::util::cells::Cell;` names
+    // the local namespace and the package runs; packages#18 (shown) renames the dependency, `utilx`, which
     // runs too
     let chapter = Chapter::read();
     let local = "pub mod cells;\n";
     let cells = "pub module Other(p: Electrical) {}\n";
     let top = "module Top() { let c = Cell(gnd); }\n";
-    let ambiguous = WithDependency::model(&format!("{}\n{top}", chapter.text("packages#13"))).with_source("src/util.msl", local).with_source("src/util/cells.msl", cells);
-    Refusal::expect(ambiguous.run(RequestOverrides::default()), "packages#13", "E0163", "`util` names both a dependency and an item of this namespace");
-    let local_one = WithDependency::model(&format!("mod util;\n{}\n{top}", chapter.text("packages#15"))).with_source("src/util.msl", "pub mod cells;\n").with_source("src/util/cells.msl", "pub module Cell(p: Electrical) {}\n");
+    let ambiguous = WithDependency::model(&format!("{}\n{top}", chapter.text("packages#17"))).with_source("src/util.msl", local).with_source("src/util/cells.msl", cells);
+    Refusal::expect(ambiguous.run(RequestOverrides::default()), "packages#17", "E0163", "`util` names both a dependency and an item of this namespace");
+    let local_one = WithDependency::model(&format!("mod util;\n{}\n{top}", chapter.text("packages#19"))).with_source("src/util.msl", "pub mod cells;\n").with_source("src/util/cells.msl", "pub module Cell(p: Electrical) {}\n");
     local_one.run(RequestOverrides::default()).unwrap_or_else(|failure| panic!("`crate::util` names the local namespace: {failure}"));
     let renamed = Model::package(&Manifest::of("adc", "[dependencies]\nutilx = { path = \"deps/util\", package = \"util\" }\n\n", "Top"))
         .with_source("deps/util/Piperine.toml", "[package]\nname = \"util\"\nversion = \"0.1.0\"\n")
@@ -134,7 +134,7 @@ fn a_crate_reaches_another_only_through_its_manifest() {
 
 #[test]
 fn the_include_str_table_runs() {
-    // packages#12 (run, L57 closed by params-and-io PI-09 and PI-10): `const IV: [(f64, f64); 64] =
+    // packages#16 (run, L57 closed by params-and-io PI-09 and PI-10): `const IV: [(f64, f64); 64] =
     // parse_table(include_str("diode_iv.tbl"));` and `ROM` of `parse_hex(include_str("boot.hex"))`, with the measured
     // diode's `table_model(v(a, k), IV, "3E")`, read from the files beside the source at elaboration: the package builds
     // and its operating point solves, the diode at 50 mV inside the table
@@ -143,7 +143,7 @@ fn the_include_str_table_runs() {
     let rom: String = (0..1024).map(|word| format!("{word:x}\n")).collect();
     let holder = "module Hold(p: Electrical) { volts: f64 = 0.0; }\nanalog for Hold { v(p, gnd) +> volts; }\n";
     let top = "module Top() { signal a: Electrical; signal k: Electrical; let h1 = Hold { volts: 0.05 }(a); let h2 = Hold(k); let m = MeasuredDiode(a, k); }";
-    let root = format!("{}\n{holder}{top}\n", chapter.text("packages#12"));
+    let root = format!("{}\n{holder}{top}\n", chapter.text("packages#16"));
     let model = Model::package(&Manifest::of("iv", "", "Top")).with_source("src/lib.msl", &root).with_source("src/diode_iv.tbl", &table).with_source("src/boot.hex", &rom);
     let ran = model.run(RequestOverrides::default()).unwrap_or_else(|failure| panic!("the measured diode runs from its files: {failure:#}"));
     assert!((ran.signal("Top.a") - 0.05).abs() < 1e-9, "the source holds the anode at 50 mV, inside the table");

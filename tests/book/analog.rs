@@ -176,13 +176,13 @@ fn the_thermal_voltage_is_about_25_9_millivolts_at_the_default_temperature() {
 
 #[test]
 fn the_diode_with_a_trace_runs() {
-    // analog#7 (runs since analog-operators T37): the Diode with `emit("newton", ..)` in its `analog` block is a
+    // analog#11 (runs since analog-operators T37): the Diode with `emit("newton", ..)` in its `analog` block is a
     // trace, written at every evaluation (analog~bc430e16 "This emit runs when the code around it runs, and
     // analog runs at every evaluation"); the operating point runs and reads the same 0.4 to 0.7 V as without it
     let chapter = Chapter::read();
     let before = "module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\nmodule Diode(a: Electrical, k: Electrical) { is: f64 = 1e-14 where is > 0.0; n: f64 = 1.0 where n > 0.0; }\n";
     let after = format!("{}module Top() {{ signal a: Electrical; signal b: Electrical; let s = Vdc(a); let r = Resistor(a, b) {{ r: 1k }}; let d = Diode(b, gnd); }}\n", Bench::PARTS);
-    let model = chapter.wrapped("traced.msl", before, "analog#7", &after);
+    let model = chapter.wrapped("traced.msl", before, "analog#11", &after);
     let ran = model.run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
     let forward = ran.signal("Top.b");
     assert!(forward > 0.4 && forward < 0.8, "the diode's forward voltage: {forward}");
@@ -190,13 +190,13 @@ fn the_diode_with_a_trace_runs() {
 
 #[test]
 fn the_switch_shorts_its_nodes_while_its_control_is_high() {
-    // analog#9 (run since `analog-structure`, reading `ctl` directly since `explicit-unknowns` T20): the ideal switch, `if ctl.high() { v(a, b) +> 0.0; } else { i(a, b) +> 0.0; }`,
+    // analog#13 (run since `analog-structure`, reading `ctl` directly since `explicit-unknowns` T20): the ideal switch, `if ctl.high() { v(a, b) +> 0.0; } else { i(a, b) +> 0.0; }`,
     // behind 1 kOhm from 1 V: with its control high it shorts `a` to ground (v(a) = 0), with it low it is open
     // (no flow, v(a) = 1 V)
     let chapter = Chapter::read();
     let top = |ctl: &str| format!("module Top() {{ signal s: Electrical; signal a: Electrical; signal c: Bit = {ctl}; let v1 = Vdc(s) {{ dc: 1.0 }}; let r = R(s, a) {{ r: 1k }}; let sw = Switch(a, gnd, c); }}\n");
     for (ctl, volts) in [("true", 0.0), ("false", 1.0)] {
-        let model = chapter.wrapped("switch.msl", Bench::PARTS, "analog#9", &top(ctl));
+        let model = chapter.wrapped("switch.msl", Bench::PARTS, "analog#13", &top(ctl));
         let ran = model.run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
         assert!((ran.signal("Top.a") - volts).abs() < 1e-6, "control {ctl}: v(a) = {:e}, wanted {volts}", ran.signal("Top.a"));
     }
@@ -204,12 +204,12 @@ fn the_switch_shorts_its_nodes_while_its_control_is_high() {
 
 #[test]
 fn the_nullor_drives_its_output_to_a_virtual_short_and_coupled_inductors_couple() {
-    // analog#10 (run): the Servo nature, the Nullor and the Coupled inductors. As a non-inverting amplifier of
+    // analog#14 (run): the Servo nature, the Nullor and the Coupled inductors. As a non-inverting amplifier of
     // gain 2 the Nullor holds v(inp, inn) at zero: a 0.5 V input gives 1 V at the output. Two inductors
     // with k = 0.5 pass a small signal to the secondary, and with k = 0 none
     let chapter = Chapter::read();
     let top = |k: &str| format!("module Top() {{\n    signal vin: Electrical; signal fb: Electrical; signal vout: Electrical;\n    signal src2: Electrical; signal p1: Electrical; signal p2: Electrical;\n    let s = Vdc(vin) {{ dc: 0.5 }};\n    let amp = Nullor(vin, fb, vout);\n    let r1 = R(vout, fb) {{ r: 1k }};\n    let r2 = R(fb, gnd) {{ r: 1k }};\n    let v2 = Vdc(src2) {{ dc: 1.0 }};\n    let r3 = R(src2, p1) {{ r: 1k }};\n    let l = Coupled(p1, gnd, p2, gnd) {{ l1: 1m, l2: 1m, k: {k} }};\n    let r4 = R(p2, gnd) {{ r: 1k }};\n}}\n");
-    let coupled = chapter.wrapped("nullor.msl", Bench::PARTS, "analog#10", &top("0.5"));
+    let coupled = chapter.wrapped("nullor.msl", Bench::PARTS, "analog#14", &top("0.5"));
     let ran = coupled.run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
     assert!((ran.signal("Top.vout") - 1.0).abs() < 1e-9, "the Nullor's gain of 2 on 0.5 V: {:e}", ran.signal("Top.vout"));
     assert!((ran.signal("Top.fb") - 0.5).abs() < 1e-9, "the nullor holds v(inp, inn) at zero");
@@ -222,19 +222,19 @@ fn the_nullor_drives_its_output_to_a_virtual_short_and_coupled_inductors_couple(
         }
     };
     assert!(secondary(&coupled) > 0.1, "k = 0.5 couples the secondary");
-    let uncoupled = chapter.wrapped("nullor.msl", Bench::PARTS, "analog#10", &top("0.0"));
+    let uncoupled = chapter.wrapped("nullor.msl", Bench::PARTS, "analog#14", &top("0.0"));
     assert_eq!(secondary(&uncoupled), 0.0, "k = 0 couples nothing");
 }
 
 #[test]
 fn the_noise_source_runs_and_reads_as_zero_outside_a_noise_sweep() {
-    // analog#11 (runs since analog-operators T34): `let n = noise(4.0 * K_B * temperature() / r, "thermal");`
+    // analog#15 (runs since analog-operators T34): `let n = noise(4.0 * K_B * temperature() / r, "thermal");`
     // and its two uses in a behavior block: the source is 0 in every solve but a noise sweep, so the two
     // contributions between `a`, `mid` and `b` carry no current at the operating point. `mid` has the one
     // resistor to ground the wrapper gives it, so the point is solvable: every node is at 0 V.
     let chapter = Chapter::read();
     let before = "module R(a: Electrical, b: Electrical) { r: f64 = 1k; signal mid: Electrical; }\nanalog for R {\ni(mid, gnd) +> v(mid, gnd) / r;\n";
-    let model = chapter.wrapped("noise.msl", before, "analog#11", "}\nmodule Top() { signal a: Electrical; signal b: Electrical; let x = R(a, b); let la = Load(a); let lb = Load(b); }\nmodule Load(p: Electrical) {}\nanalog for Load { i(p, gnd) +> v(p, gnd) / 1k; }\n");
+    let model = chapter.wrapped("noise.msl", before, "analog#15", "}\nmodule Top() { signal a: Electrical; signal b: Electrical; let x = R(a, b); let la = Load(a); let lb = Load(b); }\nmodule Load(p: Electrical) {}\nanalog for Load { i(p, gnd) +> v(p, gnd) / 1k; }\n");
     let point = model.run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
     for row in &point.table.rows {
         for cell in row.iter().skip(1) {

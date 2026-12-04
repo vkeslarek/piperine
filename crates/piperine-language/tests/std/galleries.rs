@@ -258,7 +258,7 @@ fn every_fixture_line_is_spec_text() {
 #[test]
 fn the_fixture_table_covers_every_gallery() {
     let fences = GalleryText::galleries();
-    assert_eq!(fences.len(), 20, "Appendices D, E and F hold 20 gallery fences (E.7 and the first three nets of F.4 run with `Resolve`; the typed bus of F.4.4 names no library item and stays a fragment, the Book listing digital#20 runs it)");
+    assert_eq!(fences.len(), 20, "Appendices D, E and F hold 20 gallery fences (E.7 and the first three nets of F.4 run with `Resolve`; the typed bus of F.4.4 names no library item and stays a fragment, the Book listing digital#25 runs it)");
     let from_spec: BTreeSet<&str> = fences.iter().map(|g| g.section.as_str()).collect();
     let from_table: BTreeSet<&str> = TABLE.iter().map(|r| r.section).collect();
     assert_eq!(from_table.len(), TABLE.len(), "no section has two rows");

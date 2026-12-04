@@ -156,12 +156,12 @@ fn the_small_signal_of_the_source_is_read_by_an_ac_run_alone() {
 
 #[test]
 fn a_circuit_with_no_operating_point_stops_with_e0505_naming_its_unknowns() {
-    // simulation#4; simulation~69743e37 "... the run stops with E0505 and names the unknowns that would
+    // simulation#9; simulation~69743e37 "... the run stops with E0505 and names the unknowns that would
     // not settle."; simulation~d3db4907 "This circuit has no operating point at all: ..."; simulation~c00d7d3c
     // "The number in the middle is the bound: one solve is allowed 500 iterations."; simulation~5c44ec1d
     // "E0505"
-    let model = Chapter::read().marked("stuck.msl", "simulation#4");
-    Refusal::expect(model.run(Faulty::operating_point_of("Stuck")), "simulation#4", "E0505", "the op analysis failed: Newton: E0505: Newton failed to converge after 500 iterations: node of Stuck.r1.p, Stuck.c1.p");
+    let model = Chapter::read().marked("stuck.msl", "simulation#9");
+    Refusal::expect(model.run(Faulty::operating_point_of("Stuck")), "simulation#9", "E0505", "the op analysis failed: Newton: E0505: Newton failed to converge after 500 iterations: node of Stuck.r1.p, Stuck.c1.p");
 }
 
 #[test]

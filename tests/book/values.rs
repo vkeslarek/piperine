@@ -199,7 +199,7 @@ fn e0601_an_emit_in_a_module_body_is_misplaced_output() {
 
 #[test]
 fn a_function_has_the_class_its_body_gives() {
-    // values#8 (run, L53 closed by unknown-semantics-events): `diode_current` is pure and `handshake` returns an
+    // values#12 (run, L53 closed by unknown-semantics-events): `diode_current` is pure and `handshake` returns an
     // `Event`; values~a84ec54b "The compiler infers a class from the body: a pure function, like diode_current,
     // works anywhere; one that probes a voltage or reads now() works where the solver is running; one that returns
     // Event, like handshake, works where events go; and one that calls emit works where emit does." All four
@@ -210,7 +210,7 @@ fn a_function_has_the_class_its_body_gives() {
         .replace("module Top() { }", "fn clock() -> f64 { now() }\nfn say() { emit(\"say\", x: 1.0); }\nmodule Top() { signal req: Bit = false; signal ack: Bit = false; }")
         .replace("emit(\"d\"", "say(); emit(\"d\"")
         .replace("digital for Top {", "digital for Top { on at(0.2u) { req <- true; } on at(0.4u) { req <- false; } on at(0.5u) { ack <- true; } on at(1u) { req <- true; } on handshake(req, ack) { emit(\"h\", t: now()); }");
-    let model = Model::written("functions.msl", &format!("{}\n{top}", chapter.text("values#8")));
+    let model = Model::written("functions.msl", &format!("{}\n{top}", chapter.text("values#12")));
     let ran = model.run(Transient::of("Top", 2e-6)).unwrap_or_else(|failure| panic!("the Book's functions run: {failure}"));
     let d = &ran.stream("d")[0];
     let formula = 1e-14 * ((0.6f64 / 0.026).exp() - 1.0);
@@ -224,16 +224,16 @@ fn a_function_has_the_class_its_body_gives() {
 
 #[test]
 fn the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek() {
-    // values#10 (run: the window monitor of monitor.msl), values#9 is the enum of values#10; values~d0e86096
+    // values#14 (run: the window monitor of monitor.msl), values#13 is the enum of values#14; values~d0e86096
     // "This file watches a node and reports, on every clock edge, whether its voltage is under, inside or
     // over a window"; values~8ad56d03 "The source is a ramp of 1 V/µs, so the node walks through all three
     // zones"; values~6ecca079 "The clock rises at 0.5, 1.5 and 2.5 µs, where the ramp is near 0.5, 1.5 and
     // 2.5 V"; values~40164879 "if z != zone { emit(…) } prints only when the zone changes. zone on the
     // right still reads the old value"; values~4f830aa0 "The command prints an enum field as the name of
     // its variant, so from=Ok to=Under is a move from Ok to Under" (the command's line is held with the
-    // listing). The adder (values#14) runs and the peek that followed it (values#18) is refused, below.
+    // listing). The adder (values#18) runs and the peek that followed it (values#22) is refused, below.
     let chapter = Chapter::read();
-    let monitor = chapter.marked("monitor.msl", "values#10").run(Transient::of("MonitorTop", 3e-6)).unwrap_or_else(|failure| panic!("{failure}"));
+    let monitor = chapter.marked("monitor.msl", "values#14").run(Transient::of("MonitorTop", 3e-6)).unwrap_or_else(|failure| panic!("{failure}"));
     let zones = monitor.stream("zone");
     assert_eq!(zones.len(), 3, "one record per change of zone: {:?}", monitor.records);
     for (record, (instant, near, from, to)) in zones.iter().zip([("5.000000e-7", 0.5, "Ok", "Under"), ("1.500000e-6", 1.5, "Under", "Ok"), ("2.500000e-6", 2.5, "Ok", "Over")]) {
@@ -242,14 +242,14 @@ fn the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek() {
         assert!(matches!(Fields::of(record, "v"), ApiRecordField::Real(v) if (v - near).abs() < 0.01), "v is near {near}: {:?}", Fields::of(record, "v"));
         assert_eq!((Fields::of(record, "from"), Fields::of(record, "to")), (&ApiRecordField::Variant(from.to_string()), &ApiRecordField::Variant(to.to_string())), "the variants by name");
     }
-    let longer = chapter.marked("monitor.msl", "values#10").run(Transient::of("MonitorTop", 5e-6)).unwrap_or_else(|failure| panic!("{failure}"));
+    let longer = chapter.marked("monitor.msl", "values#14").run(Transient::of("MonitorTop", 5e-6)).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(longer.stream("zone").len(), 3, "the edges at 3.5 and 4.5 us find the zone unchanged and print nothing");
-    // values#14 (run since `explicit-unknowns` T22): the adder whose `b` is a `Bit<Option<u8>>` that nothing drives,
+    // values#18 (run since `explicit-unknowns` T22): the adder whose `b` is a `Bit<Option<u8>>` that nothing drives,
     // so it starts at `None` and the `match` takes the `None` arm at each of the three rising edges (values~2bbc575e
-    // "b starts at None"; the sum stays at 0 because no commit is made). values#18, the peek over `Bit<Logic<4>>`
+    // "b starts at None"; the sum stays at 0 because no commit is made). values#22, the peek over `Bit<Logic<4>>`
     // (run since `explicit-unknowns` phase B): `Logic<4>` is the library's four-state value and the host prints its cell as
     // its pattern; values~c30bad4d "The undriven b starts at xxxx ..." is held by that listing
-    let adder = chapter.marked("monitor.msl", "values#14").run(Transient::of("AdderTop", 3e-6)).unwrap_or_else(|failure| panic!("{failure}"));
+    let adder = chapter.marked("monitor.msl", "values#18").run(Transient::of("AdderTop", 3e-6)).unwrap_or_else(|failure| panic!("{failure}"));
     let absent = adder.stream("absent");
     assert_eq!(absent.len(), 3, "one record at each rising edge: {:?}", adder.records);
     for (record, instant) in absent.iter().zip(["5.000000e-7", "1.500000e-6", "2.500000e-6"]) {
@@ -258,7 +258,7 @@ fn the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek() {
         assert_eq!((Fields::of(record, "t"), Fields::of(record, "a")), (&ApiRecordField::Real(record.time), &ApiRecordField::Integer(3)), "t and a");
     }
     assert!((0..adder.table.rows.len()).all(|row| adder.cell(row, "AdderTop.sum") == &TableCell::Integer(0)), "the sum stays at 0: no commit is made");
-    let peek = chapter.marked("monitor.msl", "values#18").run(Transient::of("PeekTop", 3e-6)).unwrap_or_else(|failure| panic!("{failure}"));
+    let peek = chapter.marked("monitor.msl", "values#22").run(Transient::of("PeekTop", 3e-6)).unwrap_or_else(|failure| panic!("{failure}"));
     let compare = peek.stream("compare");
     assert_eq!(compare.len(), 3, "one record at each rising edge: {:?}", peek.records);
     for (record, instant) in compare.iter().zip(["5.000000e-7", "1.500000e-6", "2.500000e-6"]) {
@@ -292,12 +292,12 @@ fn the_values_chapter_teaches_the_explicit_model() {
 
 #[test]
 fn analog_reads_a_digital_carrier_directly() {
-    // values#21 (run since `explicit-unknowns` T20): the sample-and-hold of the Book reads `held` with no gate
+    // values#25 (run since `explicit-unknowns` T20): the sample-and-hold of the Book reads `held` with no gate
     // (replaces `analog_reads_a_digital_carrier_through_known_or` and the refusal of the read).
     // values~267f8cfe is the sentence "held is a real number from the first instant, so the contribution needs no gate"
     let chapter = Chapter::read();
     let after = "module Source(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Source { v(p, n) +> dc; }\nmodule Top() { signal a: Electrical; signal b: Electrical; signal c: Bit = false; let s = Source(a, gnd); let h = SampleHold(a, b, c); }\ndigital for Top { on at(1u) { c <- true; } }\n";
-    let model = chapter.wrapped("sample_hold.msl", "", "values#21", after);
+    let model = chapter.wrapped("sample_hold.msl", "", "values#25", after);
     let ran = model.run(Transient::of("Top", 3e-6)).unwrap_or_else(|failure| panic!("{failure}"));
     let last = ran.table.rows.len() - 1;
     assert!((ran.real(0, "Top.b") - 0.0).abs() < 1e-9, "`held` starts at 0.0 and the output with it: {:e}", ran.real(0, "Top.b"));

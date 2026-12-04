@@ -1,70 +1,93 @@
-//! Scope: chapter 23 of the Book, "Host programs: Python and Rust" (feature `python-host`, PYH-15.2): the
-//! same five simulations shown three ways. The shell listings are held by `piperine-cli`'s Book test; the
-//! Rust listings are compiled against the `piperine` crate and run here, and what each prints is the text
-//! the chapter shows; the Python listings are run by the installed-package `pytest` of `piperine-python`
-//! (`tests/test_book.py`), and this module holds that that test names every scenario the Book shows.
+//! Scope: the host listings of the Book (feature `python-host`, PYH-15.2): wherever a chapter shows how to run
+//! its example from a program, the Python and the Rust listing carry `data-host-run="<scenario>"` and the text
+//! both print is the block `data-host-output="<scenario>"`. The shell listings beside them are held by
+//! `piperine-cli`'s Book test. The Rust listings are compiled here against the `piperine` crate, as one package
+//! with a binary each, and each is run in a directory laid out as the Book says at that point; what it prints
+//! is the text the Book shows. The Python listings are run the same way by the installed-package `pytest` of
+//! `piperine-python` (`tests/test_book.py`), and this module holds that that test reads the Book's own
+//! listings and that every scenario has both languages.
+//!
+//! The layout is the command line's (`crates/piperine-cli/tests/book.rs`): `data-host-project="rc"` is a copy
+//! of `examples/rc` plus the files the Book adds to it, any other name is a project assembled from the Book's
+//! files, and with no project the directory holds the Book's lone files; a file of the Book is the blocks
+//! marked `<!-- cli-file: <path> -->` before the listing. The program runs inside that directory.
+//! `data-host-lines="a-b"` only selects the lines the page shows: the block holds the whole program.
 
 use crate::support;
 
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::rc::Rc;
 
+use piperine::{ApiProject, Failure, RequestOverrides, Session};
 use piperine_parity::compile_cache::CompileCache;
-use support::book::Book;
+use support::records::KeptRecords;
+use support::book::{Block, Book};
 
-/// The scenarios of the chapter: a listing carries `data-host-run`, the text it must print `data-host-output`.
+/// The scenarios of the Book: a listing carries `data-host-run`, the text it must print `data-host-output`.
 struct Scenarios;
 
 impl Scenarios {
-    /// `(scenario, listing text)` of every block of `language` that carries `data-host-run`, in order.
-    fn listings(book: &Book, language: &str) -> Vec<(String, String)> {
-        book.blocks().iter().filter(|block| block.language() == language).filter_map(|block| block.attribute("data-host-run").map(|name| (name.to_string(), block.text().to_string()))).collect()
+    /// Every block of `language` that carries `data-host-run`, by scenario, in the Book's order.
+    fn listings<'book>(book: &'book Book, language: &str) -> Vec<(String, &'book Block)> {
+        book.blocks().iter().filter(|block| block.language() == language).filter_map(|block| block.attribute("data-host-run").map(|name| (name.to_string(), block))).collect()
     }
 
-    /// The text the scenario `name` must print: its `data-host-output` block.
+    /// The names of the scenarios `language` shows, in the Book's order.
+    fn names(book: &Book, language: &str) -> Vec<String> {
+        Scenarios::listings(book, language).into_iter().map(|(name, _)| name).collect()
+    }
+
+    /// The text the scenario `name` must print: its one `data-host-output` block.
     fn expected(book: &Book, name: &str) -> String {
-        book.blocks().iter().find(|block| block.attribute("data-host-output") == Some(name)).unwrap_or_else(|| panic!("no output block for the scenario `{name}`")).text().to_string()
+        let found: Vec<&Block> = book.blocks().iter().filter(|block| block.attribute("data-host-output") == Some(name)).collect();
+        assert_eq!(found.len(), 1, "the scenario `{name}` has one output block");
+        found[0].text().to_string()
     }
 }
 
-/// A Rust program built and run as a user of the `piperine` crate would.
-struct RustProgram;
+/// The directory a listing runs in, as the Book has written its files up to that listing.
+struct ListingDirectory;
 
-impl RustProgram {
-    /// The repository root, where the `piperine` crate lives.
+impl ListingDirectory {
+    /// The repository root, where the `piperine` crate and `examples/` live.
     fn repository() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
     }
 
-    /// The target directory of this test run: the one the test binary lives in, so the crates the Book's
-    /// other tests built are reused.
-    fn target() -> PathBuf {
-        let exe = std::env::current_exe().expect("the test binary's path");
-        exe.ancestors().nth(3).expect("a target directory above the test binary").to_path_buf()
+    /// The Book's marked files as they stand before `listing`, by path.
+    fn files_before(book: &Book, listing: &Block) -> BTreeMap<String, String> {
+        let mut files: BTreeMap<String, String> = BTreeMap::new();
+        for block in book.blocks().iter().take_while(|block| block.id() != listing.id()) {
+            if let Some(path) = block.file() {
+                let text = files.entry(path.to_string()).or_default();
+                text.push_str(block.text());
+                text.push('\n');
+            }
+        }
+        files
     }
 
-    /// Builds `source` as the `main` of a package that depends on `piperine`, runs it in a directory
-    /// holding a copy of `examples/rc` as `rc`, and returns what it printed.
-    fn run(name: &str, source: &str) -> String {
-        let work = tempfile::Builder::new().prefix("piperine-host-").tempdir().expect("a work directory");
-        let package = work.path().join("program");
-        std::fs::create_dir_all(package.join("src")).expect("a package directory");
-        let manifest = format!("[package]\nname = \"book_{name}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[dependencies]\npiperine = {{ path = \"{}\" }}\n\n[workspace]\n", Self::repository().display());
-        std::fs::write(package.join("Cargo.toml"), manifest).expect("a manifest");
-        std::fs::write(package.join("src/main.rs"), source).expect("a source");
-        std::fs::copy(Self::repository().join("Cargo.lock"), package.join("Cargo.lock")).expect("the lockfile");
-        Self::copy(&Self::repository().join("examples/rc"), &work.path().join("rc"));
-        let output = Command::new(env!("CARGO"))
-            .args(["run", "--quiet", "--offline", "--manifest-path"])
-            .arg(package.join("Cargo.toml"))
-            .current_dir(work.path())
-            .env("CARGO_TARGET_DIR", Self::target())
-            .env("PIPERINE_CACHE_DIR", CompileCache::shared().path())
-            .env_remove("PIPERINE_BACKEND")
-            .output()
-            .expect("cargo runs");
-        assert!(output.status.success(), "the Rust listing `{name}` fails:\n{}", String::from_utf8_lossy(&output.stderr));
-        String::from_utf8_lossy(&output.stdout).into_owned()
+    /// Lays the directory of `listing` out under `root` and returns where the program runs.
+    fn build(book: &Book, listing: &Block, root: &Path) -> PathBuf {
+        let project = listing.attribute("data-host-project");
+        let directory = project.map_or_else(|| root.to_path_buf(), |name| root.join(name));
+        if project == Some("rc") {
+            ListingDirectory::copy(&ListingDirectory::repository().join("examples/rc"), &directory);
+        }
+        std::fs::create_dir_all(&directory).expect("a directory");
+        for (path, text) in ListingDirectory::files_before(book, listing) {
+            let target = match (project, path.split_once('/')) {
+                (Some(name), Some((head, rest))) if head == name => directory.join(rest),
+                (None, None) => directory.join(&path),
+                _ => continue,
+            };
+            std::fs::create_dir_all(target.parent().expect("a parent")).expect("a directory");
+            std::fs::write(target, text).expect("a file");
+        }
+        directory
     }
 
     /// Copies the directory `from` to `to`.
@@ -74,7 +97,7 @@ impl RustProgram {
             let entry = entry.expect("an entry");
             let target = to.join(entry.file_name());
             if entry.path().is_dir() {
-                Self::copy(&entry.path(), &target);
+                ListingDirectory::copy(&entry.path(), &target);
             } else {
                 std::fs::copy(entry.path(), &target).expect("a file");
             }
@@ -82,29 +105,156 @@ impl RustProgram {
     }
 }
 
+/// The Rust listings built as a user of the `piperine` crate would build them: one package, a binary each.
+struct BuiltListings {
+    /// The directory that holds the package; it lives as long as the programs run.
+    _package: tempfile::TempDir,
+    /// The directory the binaries were built into.
+    built: PathBuf,
+}
+
+impl BuiltListings {
+    /// The target directory of this test run: the one the test binary lives in, so the crates the Book's
+    /// other tests built are reused.
+    fn target() -> PathBuf {
+        let exe = std::env::current_exe().expect("the test binary's path");
+        exe.ancestors().nth(3).expect("a target directory above the test binary").to_path_buf()
+    }
+
+    /// The name of the binary of the scenario `name`.
+    fn binary(name: &str) -> String {
+        format!("book_host_{}", name.replace('-', "_"))
+    }
+
+    /// Builds every listing of `listings` as `src/bin/<binary>.rs` of one package that depends on `piperine`.
+    fn build(listings: &[(String, &Block)]) -> BuiltListings {
+        let package = tempfile::Builder::new().prefix("piperine-host-").tempdir().expect("a package directory");
+        std::fs::create_dir_all(package.path().join("src/bin")).expect("a source directory");
+        let manifest = format!("[package]\nname = \"book_host_listings\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[dependencies]\npiperine = {{ path = \"{}\" }}\n\n[workspace]\n", ListingDirectory::repository().display());
+        std::fs::write(package.path().join("Cargo.toml"), manifest).expect("a manifest");
+        std::fs::copy(ListingDirectory::repository().join("Cargo.lock"), package.path().join("Cargo.lock")).expect("the lockfile");
+        for (name, block) in listings {
+            std::fs::write(package.path().join("src/bin").join(format!("{}.rs", BuiltListings::binary(name))), block.text()).expect("a source");
+        }
+        let target = BuiltListings::target();
+        let output = Command::new(env!("CARGO")).args(["build", "--quiet", "--offline", "--bins", "--manifest-path"]).arg(package.path().join("Cargo.toml")).env("CARGO_TARGET_DIR", &target).output().expect("cargo runs");
+        assert!(output.status.success(), "the Rust listings of the Book do not build:\n{}", String::from_utf8_lossy(&output.stderr));
+        BuiltListings { _package: package, built: target.join("debug") }
+    }
+
+    /// Runs the binary of `name` in `directory` and returns what it printed.
+    fn run(&self, name: &str, directory: &Path) -> String {
+        let output = Command::new(self.built.join(BuiltListings::binary(name)))
+            .current_dir(directory)
+            .env("PIPERINE_CACHE_DIR", CompileCache::shared().path())
+            .env_remove("PIPERINE_BACKEND")
+            .output()
+            .expect("the listing's binary runs");
+        assert!(output.status.success(), "the Rust listing `{name}` fails:\n{}", String::from_utf8_lossy(&output.stderr));
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    }
+}
+
+/// The scenarios the Book shows, in its order: the chapter each is taught in is the one that holds its blocks.
+const SCENARIOS: [&str; 12] = ["first", "records", "frame", "verdict", "period", "sweep", "project", "diagnostics", "csv", "metadata", "actions", "interp"];
+
 #[test]
-fn the_rust_listings_build_and_print_what_the_chapter_shows() {
-    // host#4, host#9, host#14, host#19 and host#24 (the Rust listings) and host#5, host#10, host#15, host#20
-    // and host#25 (the text each prints), held by building and running each as a user of `piperine`
+fn the_rust_listings_build_and_print_what_the_book_shows() {
+    // Book claims held here: analog~1e48cd2a, analog~5b38ab39, mixed~c629380c, simulation~ebd92b3f, host~47fbff4c, host~d7e0cbf7
+    // every `rust` block with `data-host-run` and every `data-host-output` block of the Book, held by building
+    // each listing as a user of `piperine` and running it where the Book says
     let book = Book::read();
     let listings = Scenarios::listings(&book, "rust");
-    assert_eq!(listings.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), ["a", "b", "c", "d", "e"], "the chapter shows five scenarios in Rust");
-    for (name, source) in listings {
-        let printed = RustProgram::run(&name, &source);
-        assert_eq!(printed.trim_end(), Scenarios::expected(&book, &name).trim_end(), "the Rust listing `{name}` prints what the chapter shows");
+    assert_eq!(Scenarios::names(&book, "rust"), SCENARIOS, "the scenarios the Book shows in Rust");
+    let programs = BuiltListings::build(&listings);
+    for (name, block) in &listings {
+        let work = tempfile::Builder::new().prefix("piperine-host-run-").tempdir().expect("a work directory");
+        let directory = ListingDirectory::build(&book, block, work.path());
+        let printed = programs.run(name, &directory);
+        assert_eq!(printed.trim_end(), Scenarios::expected(&book, name).trim_end(), "the Rust listing `{name}` prints what the Book shows");
     }
 }
 
 #[test]
 fn the_python_listings_are_the_ones_the_installed_package_tests_run() {
-    // host#3, host#8, host#13, host#18 and host#23 (the Python listings): `piperine-python`'s
-    // `tests/test_book.py` runs every `data-host-run` listing of the chapter with the installed package and
-    // compares what it prints to the chapter's text; here the Book shows the same five scenarios, in the
-    // order the Rust listings have, and that test reads the Book rather than copying it
+    // every `python` block of the Book: `piperine-python`'s `tests/test_book.py` runs each `data-host-run`
+    // listing with the installed package, in the same layout, and compares what it prints to the Book's
+    // text; here every Python block is such a listing, every scenario has its Python and its Rust listing in
+    // the same order with the same project, and that test reads the Book rather than copying it
     let book = Book::read();
-    let python: Vec<String> = Scenarios::listings(&book, "python").into_iter().map(|(name, _)| name).collect();
-    let rust: Vec<String> = Scenarios::listings(&book, "rust").into_iter().map(|(name, _)| name).collect();
-    assert_eq!(python, rust, "every scenario has its Python and its Rust listing");
-    let test = std::fs::read_to_string(RustProgram::repository().join("crates/piperine-python/tests/test_book.py")).expect("the Python Book test");
-    assert!(test.contains("data-host-run") && test.contains("data-host-output") && test.contains("content.html"), "the Python test reads the Book's own listings:\n{test}");
+    let python = Scenarios::listings(&book, "python");
+    let rust = Scenarios::listings(&book, "rust");
+    assert_eq!(Scenarios::names(&book, "python"), SCENARIOS, "the scenarios the Book shows in Python");
+    assert_eq!(book.blocks().iter().filter(|block| block.language() == "python").count(), python.len(), "every Python block of the Book is a listing the installed-package test runs");
+    for ((name, python), (_, rust)) in python.iter().zip(&rust) {
+        assert_eq!(python.attribute("data-host-project"), rust.attribute("data-host-project"), "the two listings of `{name}` run in the same directory");
+    }
+    let outputs = book.blocks().iter().filter(|block| block.attribute("data-host-output").is_some()).count();
+    assert_eq!(outputs, SCENARIOS.len(), "one output block per scenario");
+    let test = std::fs::read_to_string(ListingDirectory::repository().join("crates/piperine-python/tests/test_book.py")).expect("the Python Book test");
+    for read in ["content.html", "data-host-run", "data-host-output", "data-host-project", "cli-file"] {
+        assert!(test.contains(read), "the Python test reads `{read}` of the Book's own listings:\n{test}");
+    }
+}
+
+#[test]
+fn every_host_listing_selects_lines_inside_its_block() {
+    // PYH-15.2: `data-host-lines="a-b"` (or `"a"`) only selects the lines the page shows, 1-based and inclusive, of a
+    // block that holds the whole program: a range outside the block would show nothing of what is run
+    let book = Book::read();
+    let mut selecting = 0;
+    for block in book.blocks().iter().filter(|block| block.attribute("data-host-run").is_some()) {
+        let Some(range) = block.attribute("data-host-lines") else { continue };
+        let (from, to) = range.split_once('-').unwrap_or((range, range));
+        let (from, to): (usize, usize) = (from.parse().expect("a first line"), to.parse().expect("a last line"));
+        let lines = block.text().lines().count();
+        assert!(from >= 1 && from <= to && to <= lines, "{}: `data-host-lines=\"{range}\"` selects outside the block's {lines} lines", block.id());
+        selecting += 1;
+    }
+    assert!(selecting > 0, "the Book shows a host listing by its new lines only");
+}
+
+#[test]
+fn the_library_refuses_and_fails_as_the_chapter_says() {
+    // host~57ed94f5, host~24c5f4c1: on the divider of the chapter's `actions` listing, an action on a name the
+    // design does not have is E0801 and a value the design refuses is E0802, each a `Failure::Host`.
+    // host~1c082cb1: a transient that uses its step budget up gives no table, and the record the monitor wrote
+    // before that instant was delivered to the sink
+    let book = Book::read();
+    let listings = Scenarios::listings(&book, "rust");
+    let (_, actions) = listings.iter().find(|(name, _)| name == "actions").expect("the `actions` listing");
+    let work = tempfile::Builder::new().prefix("piperine-host-claims-").tempdir().expect("a work directory");
+    let directory = ListingDirectory::build(&book, actions, work.path());
+    let project = ApiProject::file(&directory.join("divider.msl")).unwrap_or_else(|failure| panic!("{failure}"));
+    let open = |overrides: RequestOverrides| {
+        let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
+        Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{failure}"))
+    };
+    let transient = || RequestOverrides { analysis: Some("transient".to_string()), stop: Some(40e-6), ..RequestOverrides::default() };
+    let code = |result: Result<(), Failure>| match result {
+        Err(Failure::Host { code, .. }) => code.to_string(),
+        other => panic!("expected a host refusal, the library gave {other:?}"),
+    };
+    let mut session = open(transient());
+    assert_eq!(code(session.set_at("nothing.r", 1.0, 0.0)), "E0801");
+    assert_eq!(code(session.subscribe(&["nope"])), "E0801");
+    assert_eq!(code(session.set_at("r2.r", -1.0, 1e-6)), "E0802");
+
+    let mut short = open(RequestOverrides { max_steps: Some(30), ..transient() });
+    let kept = Rc::new(RefCell::new(KeptRecords::default()));
+    let failure = short.run(kept.clone()).expect_err("30 steps do not reach 40 us");
+    assert_eq!(failure.stage(), "solver", "{failure}");
+    assert_eq!(kept.borrow().records().iter().map(|record| record.stream.as_str()).collect::<Vec<_>>(), ["half"]);
+}
+
+#[test]
+fn the_python_only_claims_are_held_by_the_installed_package_test() {
+    // host~9820f291, host~7c1064cf: what the chapter says of Python keywords has no Rust side (the compiler
+    // refuses an unknown field), so the installed-package test holds it, and this test holds that it does
+    let test = std::fs::read_to_string(ListingDirectory::repository().join("crates/piperine-python/tests/test_book.py")).expect("the installed-package test");
+    let held = test.split("def test_a_keyword_the_library_refuses_is_a_request_error").nth(1).expect("the test of the Python keywords");
+    for claim in ["host~9820f291", "host~7c1064cf"] {
+        assert!(held.contains(claim), "the installed-package test names the claim {claim}");
+    }
+    assert!(held.contains("piperine.RequestError") && held.contains("P0010"), "it expects a RequestError with P0010");
 }
