@@ -20,6 +20,12 @@ impl NativeBackend {
 
 #[pymethods]
 impl NativeBackend {
+    /// The backend names, in the Rust host's order.
+    #[staticmethod]
+    fn names() -> Vec<&'static str> {
+        Backend::ALL.into_iter().map(|backend| backend.name()).collect()
+    }
+
     /// The backend name `text`; an unknown name is the Rust `P0010`.
     #[staticmethod]
     fn parse(py: Python<'_>, text: &str) -> PyResult<&'static str> {

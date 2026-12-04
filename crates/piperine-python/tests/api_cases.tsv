@@ -110,3 +110,7 @@ Table	Table.to_pandas	test_pandas_preserves_column_order_dtypes_and_typed_object
 Table	Table.to_polars	test_polars_preserves_column_order_dtypes_and_typed_objects	the Polars frame
 Table::expanded	Table.to_csv	test_csv_expands_composites_keeps_types_and_never_reruns	CSV expands composites
 ApiProject::request	Project.session	test_a_twin_matches_the_rust_host_values	the seven twins match the Rust host typed values
+Session::statistics	Session.statistics	test_statistics_are_none_before_the_run_and_after_an_operating_point	None before the run and for an operating point
+TransientStatistics	TransientStatistics	test_a_transient_reports_its_steps_and_their_causes	a frozen dataclass of the two counts
+TransientStatistics::steps	TransientStatistics.steps	test_a_transient_reports_its_steps_and_their_causes	accepted steps are at least the printed intervals
+TransientStatistics::analog	TransientStatistics.analog	test_a_transient_reports_its_steps_and_their_causes	rejections equal their two causes

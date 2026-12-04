@@ -19,12 +19,10 @@ class Backend(str):
 
     INTERPRETER = "interp"
     RUST = "rust"
-    ALL = (INTERPRETER, RUST)
+    ALL = tuple(_piperine._Backend.names())
 
     def __new__(cls, name: str) -> Backend:
-        if name not in cls.ALL:
-            raise ValueError(f"unknown backend {name!r}: the backends are `interp` and `rust`")
-        return super().__new__(cls, name)
+        return super().__new__(cls, _piperine._Backend.parse(name))
 
     @classmethod
     def parse(cls, text: str) -> Backend:

@@ -48,6 +48,7 @@ FACADE_CLASSES = (
     "BackendError",
     "SolverError",
     "IoError",
+    "TransientStatistics",
 )
 
 NATIVE_CLASSES = {
@@ -66,6 +67,32 @@ NATIVE_CLASSES = {
     "_Backend": "Backend",
 }
 
+FACADE_TO_NATIVE = {facade: native_name for native_name, facade in NATIVE_CLASSES.items()}
+
+# The bound members that Python implements alone, with no member of the same name on the native
+# class: dataclass fields, constants, and members built from other natives. Reviewed one by one; a
+# bound member that is not here must be backed by a native member of the same name, so a removed
+# native binding fails the gate even when the facade still resolves.
+FACADE_ONLY = {
+    ("Backend", "INTERPRETER"),  # the Rust variants as their names; `Backend.ALL` reads `_Backend.names`
+    ("Backend", "RUST"),
+    ("Backend", "ALL"),
+    ("Backend", "name"),  # a property of the `str` subclass
+    ("NodeSource", "__init__"),  # `NodeSource::dc`: the Python constructor builds the native source at the call
+    ("NodeSource", "with_ac"),  # builders that return a new Python source
+    ("NodeSource", "with_corners"),
+    ("Table", "plot"),  # Matplotlib presentation over `column` (MD-89)
+    ("Table", "to_pandas"),  # pandas presentation over `column` (MD-89)
+    ("Table", "to_polars"),  # Polars presentation over `column` (MD-89)
+    ("Table", "to_csv"),  # CSV presentation over the expanded native cells (MD-89)
+    ("Table", "__getitem__"),  # a column by name, over `columns` and `column`
+    ("Table", "__len__"),  # `row_count`
+    ("Record", "field"),  # a field by name over the native record's fields
+    ("Session", "__enter__"),  # the context manager closes through `_Session.close`
+    ("Session", "__exit__"),
+    ("Session", "__init__"),  # `Session::open`: the constructor opens through `_Project.session`
+}
+
 INSTANCE_ATTRIBUTES = {
     "Failure": {"message", "report", "stage", "code", "diagnostics"},
 }
@@ -74,9 +101,7 @@ NATIVE_ONLY = {
     ("_Table", "kind"),
     ("_Table", "cell"),
     ("_Table", "expanded"),
-    ("_FailureMap", "map"),
-    ("_FailureMap", "map_all"),
-    ("_FailureMap", "backend"),
+    ("_Backend", "names"),
 }
 
 MANUAL_RUST_ITEMS = {
@@ -179,7 +204,13 @@ class HostSurface:
         return rows
 
     @classmethod
-    def installed(cls, extra_rust: set[str] | None = None, dropped: set[str] | None = None, added: list[MappingRow] | None = None) -> HostSurface:
+    def installed(
+        cls,
+        extra_rust: set[str] | None = None,
+        dropped: set[str] | None = None,
+        added: list[MappingRow] | None = None,
+        native_dropped: set[tuple[str, str]] | None = None,
+    ) -> HostSurface:
         """The gate over the installed package, optionally over an injected surface."""
         rust = RustHostInventory.read().keys | (extra_rust or set())
         rows = cls.read_table()
@@ -187,7 +218,10 @@ class HostSurface:
             rows = [row for row in rows if row.rust_item not in dropped]
         if added:
             rows = rows + added
-        return cls(rows, rust, cls._facade_inventory(), cls._native_inventory())
+        installed = cls._native_inventory()
+        for owner, member in native_dropped or set():
+            installed[owner] = installed.get(owner, set()) - {member}
+        return cls(rows, rust, cls._facade_inventory(), installed)
 
     @staticmethod
     def _facade_inventory() -> dict[str, set[str]]:
@@ -235,6 +269,13 @@ class HostSurface:
                 continue
             if not self._resolves(row.python_member):
                 problems.append(f"bound Python member `{row.python_member}` for `{row.rust_item}` does not exist")
+        for row in self.rows:
+            if row.kind != "bound" or "." not in row.python_member:
+                continue
+            owner, member = row.python_member.split(".", 1)
+            backing = FACADE_TO_NATIVE.get(owner)
+            if backing is not None and (owner, member) not in FACADE_ONLY and member not in self.installed.get(backing, set()):
+                problems.append(f"bound Python member `{row.python_member}` for `{row.rust_item}` has no native member `{backing}.{member}`")
         for owner, members in sorted(self.facade.items()):
             for member in sorted(members):
                 if (owner, f"{owner}.{member}") not in python_members:
@@ -242,7 +283,7 @@ class HostSurface:
         for native_name, members in sorted(self.installed.items()):
             facade_name = NATIVE_CLASSES.get(native_name)
             for member in sorted(members):
-                if (native_name, member) in NATIVE_ONLY or native_name == "_FailureMap":
+                if (native_name, member) in NATIVE_ONLY:
                     continue
                 if facade_name is None:
                     problems.append(f"installed native class `{native_name}` has no reviewed facade")
@@ -286,6 +327,13 @@ def test_a_stale_row_a_wildcard_and_a_changed_member_each_fail() -> None:
     assert any("wildcard" in problem for problem in wildcard.problems())
     changed = HostSurface.installed(added=[MappingRow("Session", "Session.nope", "bound", "changed")])
     assert any("Session.nope" in problem for problem in changed.problems())
+
+
+def test_a_removed_native_binding_fails_the_gate() -> None:
+    """Dropping ``_Session.run`` from the installed inventory fails, though the facade still resolves ``Session.run``."""
+    surface = HostSurface.installed(native_dropped={("_Session", "run")})
+    assert any("`Session.run`" in problem and "no native member `_Session.run`" in problem for problem in surface.problems()), surface.problems()
+    assert HostSurface._resolves("Session.run"), "the facade alone would have passed"
 
 
 def test_the_gate_inspects_the_installed_module_not_only_the_stub() -> None:

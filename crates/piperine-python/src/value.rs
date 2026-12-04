@@ -4,7 +4,7 @@
 //! a one-entry mapping, an `Option` preserves `None`/`Some`, and the absent cell is the distinct
 //! `ABSENT` singleton (PYH-04.1, PYH-05.1). No value goes through `f64` except a binary64 one.
 
-use piperine_api::{ApiRecordField, CompositeCell, FloatFormat, TableCell, WideCell};
+use piperine_api::{ApiRecordField, CompositeCell, FloatFormat, TableCell, TypeFieldsForm, WideCell};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyTuple};
 use pyo3::IntoPyObjectExt;
@@ -67,23 +67,16 @@ impl PythonValue {
     fn composite(py: Python<'_>, value: &CompositeCell) -> PyResult<Py<PyAny>> {
         match value {
             CompositeCell::Scalar(cell) => PythonValue::of_cell(py, cell),
-            CompositeCell::Struct { form, fields, .. } => {
-                if format!("{form:?}") == "Tuple" {
-                    PythonValue::tuple(py, fields.iter().map(|(_, part)| part))
-                } else {
-                    PythonValue::mapping(py, fields.iter().map(|(name, part)| (name.as_str(), part)))
-                }
-            }
+            CompositeCell::Struct { form, fields, .. } => match form {
+                TypeFieldsForm::Tuple => PythonValue::tuple(py, fields.iter().map(|(_, part)| part)),
+                TypeFieldsForm::Named | TypeFieldsForm::Unit => PythonValue::mapping(py, fields.iter().map(|(name, part)| (name.as_str(), part))),
+            },
             CompositeCell::Tuple(parts) | CompositeCell::Array(parts) => PythonValue::tuple(py, parts.iter()),
             CompositeCell::Variant { variant, form, fields, .. } => {
-                let form = format!("{form:?}");
-                if form == "Unit" {
-                    return variant.into_py_any(py);
-                }
-                let payload = if form == "Tuple" {
-                    PythonValue::tuple(py, fields.iter().map(|(_, part)| part))?
-                } else {
-                    PythonValue::mapping(py, fields.iter().map(|(name, part)| (name.as_str(), part)))?
+                let payload = match form {
+                    TypeFieldsForm::Unit => return variant.into_py_any(py),
+                    TypeFieldsForm::Tuple => PythonValue::tuple(py, fields.iter().map(|(_, part)| part))?,
+                    TypeFieldsForm::Named => PythonValue::mapping(py, fields.iter().map(|(name, part)| (name.as_str(), part)))?,
                 };
                 let mapping = PyDict::new(py);
                 mapping.set_item(variant, payload)?;

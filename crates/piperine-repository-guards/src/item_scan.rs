@@ -180,8 +180,11 @@ mod tests {
         assert_eq!(Scenario::find(&scan, ScannedKind::FreeFunction, "hook").permit, Some(FreeFunctionPermit::ForeignAbi));
         assert_eq!(Scenario::find(&scan, ScannedKind::FreeFunction, "works").permit, Some(FreeFunctionPermit::TestAttribute));
         assert_eq!(Scenario::find(&scan, ScannedKind::FreeFunction, "works").origin, CodeOrigin::Test);
-        let scan = Scenario::scan("#[pymodule]\nfn _piperine() {}\n");
+        // MD-87: the `#[pymodule]` export is permitted in `piperine-python` only
+        let scan = Scenario::scan_files(&[("crates/piperine-python/src/lib.rs", "#[pymodule]\nfn _piperine() {}\n")]);
         assert_eq!(Scenario::find(&scan, ScannedKind::FreeFunction, "_piperine").permit, Some(FreeFunctionPermit::PythonModule));
+        let scan = Scenario::scan("#[pymodule]\nfn _elsewhere() {}\n");
+        assert_eq!(Scenario::find(&scan, ScannedKind::FreeFunction, "_elsewhere").permit, None);
     }
 
     #[test]

@@ -25,6 +25,38 @@ from .verdict import Verdict
 
 
 @dataclass(frozen=True)
+class StepCounts:
+    """The protocol's count of a transient: ``accepted`` steps, ``instants`` run, steps ``retaken`` toward a crossing and ``zero_width_solves``."""
+
+    accepted: int
+    instants: int
+    retaken: int
+    zero_width_solves: int
+
+
+@dataclass(frozen=True)
+class AnalogCounts:
+    """The analog side's count of a transient: Newton iterations, accepted and rejected attempts, the causes of a rejection and the jump steps."""
+
+    newton_iterations: int
+    steps_accepted: int
+    steps_rejected: int
+    rejected_truncation: int
+    rejected_newton: int
+    jump_steps: int
+    jump_retakes: int
+    steps_at_max_step: int
+
+
+@dataclass(frozen=True)
+class TransientStatistics:
+    """How a transient's steps were spent: the protocol's ``steps`` and the analog side's ``analog``."""
+
+    steps: StepCounts
+    analog: AnalogCounts
+
+
+@dataclass(frozen=True)
 class NoiseReport:
     """The report of a noise run: densities, band totals, groups and unit, beside its table."""
 
@@ -87,6 +119,15 @@ class Session:
     def records(self) -> list[Record]:
         """The records the run delivered, in delivery order; a snapshot never consumes them."""
         return [Record._from_native(record) for record in self._native.records]
+
+    @property
+    def statistics(self) -> TransientStatistics | None:
+        """How the steps of this session's transient were spent; ``None`` before it ran and for any other analysis."""
+        counts = self._native.statistics
+        if counts is None:
+            return None
+        steps, analog = counts
+        return TransientStatistics(StepCounts(**steps), AnalogCounts(**analog))
 
     @property
     def noise_report(self) -> NoiseReport | None:

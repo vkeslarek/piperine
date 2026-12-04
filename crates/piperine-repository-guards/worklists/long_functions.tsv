@@ -75,4 +75,3 @@ crates/piperine-transpile/src/print/expression.rs::ExpressionPrinter::piece	kept
 crates/piperine-transpile/src/shape_check.rs::ShapeCheck::entries	-
 crates/piperine-language/src/types/callee.rs::IntrinsicBinding::method	kept: one arm per variant
 crates/piperine-language/src/types/generics/inference.rs::Inference::unify	kept: one arm per form of type that can hold a parameter, each arm unifying the parts of that form
-crates/piperine-python/src/request.rs::KeywordOverrides::read	-

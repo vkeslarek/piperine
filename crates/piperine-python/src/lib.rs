@@ -75,7 +75,6 @@ mod binding {
     #[pymodule]
     fn _piperine(module: &Bound<'_, PyModule>) -> PyResult<()> {
         module.add("__version__", env!("CARGO_PKG_VERSION"))?;
-        crate::failure::FailureMap::register(module)?;
         crate::project::NativeProject::register(module)?;
         crate::project::NativeChecked::register(module)?;
         crate::session::NativeSession::register(module)?;

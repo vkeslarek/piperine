@@ -1,7 +1,8 @@
-"""Every Rust ``Failure`` variant arrives as its typed Python exception.
+"""Every Rust ``Failure`` variant arrives as its typed Python exception, from a real failing operation.
 
-The native mapping is exercised through ``piperine._piperine._FailureMap``; the exception classes
-and the report text are the facade's. The report fixture is the byte-for-byte output of
+Each case runs the operation that fails in the Rust host (a missing manifest key, an unknown run, a
+refused keyword, a missing compiler, a solver budget, a write to a missing directory) and holds the
+exception class, stage, code and text. The report fixture is the byte-for-byte output of
 ``piperine check`` for the one-error project, so ``str(error)`` is held to the CLI's own report.
 """
 
@@ -12,102 +13,105 @@ from pathlib import Path
 import pytest
 
 import piperine
-from piperine import _piperine
 
 
-CASES = [
-    ("PackageError", "package", "E0170"),
-    ("DiagnosticsError", "typeck", "E0180"),
-    ("RequestError", "request", "P0010"),
-    ("NoRunError", "request", None),
-    ("HostError", "host", "P0011"),
-    ("BackendError", "backend", None),
-    ("SolverError", "solver", None),
-    ("IoError", "io", None),
-]
+def package_failure(tmp_path: Path) -> piperine.Failure:
+    """A manifest with no package name: the Rust package error E0171."""
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "Piperine.toml").write_text('[package]\nversion = "0.1.0"\n')
+    with pytest.raises(piperine.Failure) as caught:
+        piperine.Project.open(tmp_path / "pkg")
+    return caught.value
 
 
-def description(
-    exception: str,
-    stage: str,
-    code: str | None,
-    *,
-    message: str | None = None,
-    report: str | None = None,
-    diagnostics: list[dict[str, object]] | None = None,
-) -> dict[str, object]:
-    message = message if message is not None else f"the {stage} failure"
-    report = report if report is not None else f"error: {message}\n"
-    return {
-        "exception": exception,
-        "stage": stage,
-        "message": message,
-        "report": report,
-        "code": code,
-        "diagnostics": diagnostics or [],
-    }
+def type_failure(repository: Path) -> piperine.Failure:
+    """The CLI's one-error project: a type error found by the checker."""
+    project = piperine.Project.open(repository / "crates" / "piperine-cli" / "tests" / "projects" / "type_error")
+    with pytest.raises(piperine.Failure) as caught:
+        project.check()
+    return caught.value
 
 
-@pytest.mark.parametrize(("exception", "stage", "code"), CASES)
-def test_every_failure_variant_has_its_exception(exception: str, stage: str, code: str | None) -> None:
-    mapped = _piperine._FailureMap.map(description(exception, stage, code))
-    expected = getattr(piperine, exception)
-    assert isinstance(mapped, expected)
-    assert isinstance(mapped, piperine.Failure)
-    assert mapped.stage == stage
-    assert mapped.code == code
-    assert mapped.message == f"the {stage} failure"
-    assert str(mapped) == f"error: the {stage} failure\n"
+def request_failure(repository: Path) -> piperine.Failure:
+    """An unknown request key: `P0010`."""
+    with pytest.raises(piperine.Failure) as caught:
+        piperine.Project.open(repository / "examples" / "rc").session("step", bogus=1)
+    return caught.value
 
 
-def test_the_cli_report_is_the_exception_text() -> None:
+def no_run_failure(repository: Path) -> piperine.Failure:
+    """A run name the manifest does not hold."""
+    with pytest.raises(piperine.Failure) as caught:
+        piperine.Project.open(repository / "examples" / "rc").session("nope")
+    return caught.value
+
+
+def host_failure(tmp_path: Path) -> piperine.Failure:
+    """Two modules without ports and no `top`: `P0011`."""
+    (tmp_path / "lone").mkdir()
+    lone = tmp_path / "lone" / "m.msl"
+    lone.write_text("module A() { signal a: Electrical; }\nmodule B() { signal b: Electrical; }\n")
+    with pytest.raises(piperine.Failure) as caught:
+        piperine.Project.open(lone).session(None, analysis="op")
+    return caught.value
+
+
+def backend_failure(repository: Path, monkeypatch: pytest.MonkeyPatch) -> piperine.Failure:
+    """The compiled backend with a compiler that does not exist."""
+    with monkeypatch.context() as patch:
+        patch.setenv("PIPERINE_RUSTC", "/no/such/rustc")
+        with pytest.raises(piperine.Failure) as caught:
+            piperine.Project.open(repository / "examples" / "rc").session("step")
+    return caught.value
+
+
+def solver_failure(repository: Path) -> piperine.Failure:
+    """A transient whose step budget is two attempts."""
+    with piperine.Project.open(repository / "examples" / "rc").session("step", max_steps=2) as session:
+        with pytest.raises(piperine.Failure) as caught:
+            session.run()
+    return caught.value
+
+
+def io_failure(repository: Path) -> piperine.Failure:
+    """A CSV written under a directory that does not exist."""
+    with piperine.Project.open(repository / "examples" / "rc").session("step") as session:
+        table = session.run()
+    with pytest.raises(piperine.Failure) as caught:
+        table.to_csv("/no/such/directory/step.csv")
+    return caught.value
+
+
+def test_every_failure_variant_has_its_exception(repository: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    cases = [
+        (package_failure(tmp_path), piperine.PackageError, "package", "E0171"),
+        (type_failure(repository), piperine.DiagnosticsError, "typeck", "E0180"),
+        (request_failure(repository), piperine.RequestError, "host", "P0010"),
+        (no_run_failure(repository), piperine.NoRunError, "request", None),
+        (host_failure(tmp_path), piperine.HostError, "host", "P0011"),
+        (backend_failure(repository, monkeypatch), piperine.BackendError, "backend", None),
+        (solver_failure(repository), piperine.SolverError, "solver", None),
+        (io_failure(repository), piperine.IoError, "io", None),
+    ]
+    for error, expected, stage, code in cases:
+        assert type(error) is expected, (expected, error)
+        assert isinstance(error, piperine.Failure)
+        assert error.stage == stage, (expected, error.stage)
+        assert error.code == code, (expected, error.code)
+        assert str(error) == error.report, (expected, str(error))
+
+
+def test_the_cli_report_is_the_exception_text(repository: Path) -> None:
     # The same single failure `piperine check` reports for `type_error`; `str(error)` is that
     # uncoloured report, not a second rendering.
     report = (Path(__file__).parent / "fixtures" / "type_error.report").read_text()
-    mapped = _piperine._FailureMap.map(
-        description("DiagnosticsError", "typeck", "E0180", message="typeck failed with 1 diagnostic(s)", report=report)
-    )
-    assert str(mapped) == report
-    assert mapped.report == report
+    error = type_failure(repository)
+    assert str(error) == report
+    assert error.report == report
 
 
-def test_codes_and_diagnostic_order_survive() -> None:
-    diagnostics = [
-        {"code": "E0170", "message": "first", "file": "Piperine.toml", "line": 2, "column": 1, "excerpt": "name = 1"},
-        {"code": "E0171", "message": "second", "file": "Piperine.toml", "line": 3, "column": 4, "excerpt": "version = 1"},
-    ]
-    mapped = _piperine._FailureMap.map(description("PackageError", "package", None, diagnostics=diagnostics))
-    assert mapped.code is None, "more than one diagnostic leaves no single code"
-    assert [diagnostic.code for diagnostic in mapped.diagnostics] == ["E0170", "E0171"]
-    assert [diagnostic.message for diagnostic in mapped.diagnostics] == ["first", "second"]
-    assert mapped.diagnostics[0].file == "Piperine.toml"
-    assert mapped.diagnostics[1].line == 3 and mapped.diagnostics[1].column == 4
-
-
-def test_a_failure_list_keeps_its_order_and_individual_codes() -> None:
-    failures = _piperine._FailureMap.map_all(
-        [
-            description("HostError", "host", "P0011", message="no top"),
-            description("RequestError", "request", "P0010", message="bad key"),
-            description("BackendError", "backend", None, message="no compiler"),
-        ]
-    )
-    assert [type(error).__name__ for error in failures] == ["HostError", "RequestError", "BackendError"]
-    assert [error.code for error in failures] == ["P0011", "P0010", None]
-    assert [str(error) for error in failures] == ["error: no top\n", "error: bad key\n", "error: no compiler\n"]
-
-
-def test_a_real_backend_failure_uses_the_host_mapping() -> None:
-    mapped = _piperine._FailureMap.backend("the compiled backend needs `rustc`")
-    assert isinstance(mapped, piperine.BackendError)
-    assert mapped.stage == "backend"
-    assert mapped.message == "the compiled backend needs `rustc`"
-    assert mapped.code is None
-    assert str(mapped) == "error: the compiled backend needs `rustc`\n"
-
-
-def test_the_library_prints_nothing(capsys: pytest.CaptureFixture[str]) -> None:
-    _piperine._FailureMap.map(description("RequestError", "request", "P0010"))
+def test_the_library_prints_nothing(repository: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    request_failure(repository)
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err == ""

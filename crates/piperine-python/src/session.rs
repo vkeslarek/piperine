@@ -10,6 +10,7 @@
 //! before it returns: cancellation remains with `host-iii`.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -19,7 +20,7 @@ use std::thread::{self, JoinHandle};
 use piperine_api::noise::NoiseReport;
 use piperine_api::{
     ApiProject, ApiVerdict, Metadata, NodeSource, ParamValue, Record, RunSpec, RuntimeSelection, SelectionError, Session,
-    SessionBuilt, Settings, Table,
+    SessionBuilt, Settings, Table, TransientStatistics,
 };
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
@@ -49,6 +50,8 @@ enum Command {
     Run,
     /// Read the design's metadata.
     Metadata,
+    /// Read the step counts of a completed transient.
+    Statistics,
     /// Read the report of a completed noise run.
     NoiseReport,
     /// Give a top node port a source.
@@ -135,12 +138,44 @@ enum Answer {
     },
     /// The design's metadata.
     Metadata(Result<Metadata, MappedFailure>),
+    /// The step counts of a completed transient, when the run was one.
+    Statistics(Result<Option<StatisticsSnapshot>, MappedFailure>),
     /// The noise report, when the run took one.
     NoiseReport(Result<Option<NoiseReport>, MappedFailure>),
     /// An action's result.
     Action(Result<(), MappedFailure>),
     /// The worker released the session.
     Closed,
+}
+
+/// The counts of one transient as owned numbers, by name: the protocol's count of its steps and the
+/// analog side's count of its attempts.
+struct StatisticsSnapshot {
+    /// The protocol's counts: accepted steps, instants run, steps retaken, zero-width solves.
+    steps: HashMap<&'static str, u64>,
+    /// The analog side's counts: iterations, accepted and rejected attempts and their causes, jump steps.
+    analog: HashMap<&'static str, u64>,
+}
+
+impl StatisticsSnapshot {
+    /// The counts of `statistics`.
+    fn of(statistics: &TransientStatistics) -> StatisticsSnapshot {
+        let steps = statistics.steps();
+        let analog = statistics.analog();
+        StatisticsSnapshot {
+            steps: HashMap::from([("accepted", steps.accepted()), ("instants", steps.instants_run()), ("retaken", steps.retaken()), ("zero_width_solves", steps.zero_width_solves())]),
+            analog: HashMap::from([
+                ("newton_iterations", analog.newton_iterations as u64),
+                ("steps_accepted", analog.steps_accepted as u64),
+                ("steps_rejected", analog.steps_rejected as u64),
+                ("rejected_truncation", analog.rejected_truncation as u64),
+                ("rejected_newton", analog.rejected_newton as u64),
+                ("jump_steps", analog.jump_steps as u64),
+                ("jump_retakes", analog.jump_retakes as u64),
+                ("steps_at_max_step", analog.steps_at_max_step as u64),
+            ]),
+        }
+    }
 }
 
 /// One command and the channel its answer goes to.
@@ -186,6 +221,7 @@ impl SessionThread {
             Command::Open { project, spec, settings } => Answer::Opened(self.open(&project, &spec, &settings)),
             Command::Run => self.run(),
             Command::Metadata => Answer::Metadata(self.session.as_ref().map_or_else(|| Err(SessionThread::closed()), |session| Ok(session.metadata()))),
+            Command::Statistics => Answer::Statistics(self.session.as_ref().map_or_else(|| Err(SessionThread::closed()), |session| Ok(session.statistics().map(StatisticsSnapshot::of)))),
             Command::NoiseReport => Answer::NoiseReport(
                 self.session.as_ref().map_or_else(|| Err(SessionThread::closed()), |session| Ok(session.noise_report().cloned())),
             ),
@@ -359,14 +395,17 @@ impl NativeSession {
 
     /// The `ParamValue` a Python drive value spells: a bool, an integer or a real.
     fn drive_value(value: &Bound<'_, PyAny>) -> PyResult<ParamValue> {
-        if value.is_instance_of::<PyBool>() {
-            return value.extract::<bool>().map(ParamValue::Bool);
+        // a NumPy scalar (`numpy.bool_`, `numpy.int64`) reads as the Python scalar it is: a table cell is one
+        let numpy_bool = value.get_type().name().is_ok_and(|name| name == "bool_" || name == "bool");
+        if value.is_instance_of::<PyBool>() || numpy_bool {
+            return value.is_truthy().map(ParamValue::Bool);
         }
-        if value.is_instance_of::<PyInt>() {
-            let integer: i64 = value.extract().map_err(|_| PyTypeError::new_err("drive() takes an integer of at most 64 bits"))?;
+        if value.is_instance_of::<PyInt>() || value.hasattr("__index__")? {
+            let index = if value.is_instance_of::<PyInt>() { value.clone() } else { value.call_method0("__index__")? };
+            let integer: i64 = index.extract().map_err(|_| PyTypeError::new_err("drive() takes an integer of at most 64 bits"))?;
             return Ok(ParamValue::Integer(integer));
         }
-        if value.is_instance_of::<PyFloat>() {
+        if value.is_instance_of::<PyFloat>() || value.hasattr("__float__")? {
             return value.extract::<f64>().map(ParamValue::Real);
         }
         Err(PyTypeError::new_err("drive() takes a bool, an integer or a real"))
@@ -452,6 +491,19 @@ impl NativeSession {
             Answer::Metadata(Ok(metadata)) => Ok(NativeMetadata { metadata }),
             Answer::Metadata(Err(mapped)) => Err(NativeSession::mapped(py, mapped)),
             _ => Err(FailureMap::state(py, "the session worker gave no metadata reply")),
+        }
+    }
+
+    /// How the steps of this session's transient were spent, as `(protocol counts, analog counts)`
+    /// by name; `None` before the run and for any other analysis.
+    #[getter]
+    fn statistics(&self, py: Python<'_>) -> PyResult<Option<(HashMap<&'static str, u64>, HashMap<&'static str, u64>)>> {
+        let state = self.locked(py)?;
+        let commands = NativeSession::commands(&state, py)?;
+        match NativeSession::wait(py, commands, Command::Statistics)? {
+            Answer::Statistics(Ok(snapshot)) => Ok(snapshot.map(|snapshot| (snapshot.steps, snapshot.analog))),
+            Answer::Statistics(Err(mapped)) => Err(NativeSession::mapped(py, mapped)),
+            _ => Err(FailureMap::state(py, "the session worker gave no statistics reply")),
         }
     }
 

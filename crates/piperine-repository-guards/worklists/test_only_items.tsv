@@ -91,8 +91,6 @@ crates/piperine-solver/src/circuit/result.rs::TransientStep::digital_net	kept: a
 crates/piperine-solver/src/circuit/result.rs::TransientStep::digital_nets	kept: a host reading discrete nets
 crates/piperine-solver/src/circuit/result.rs::TransientStep::with_digital	kept: a host re-entering a transient
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::instants_for	kept: the Rust host of `piperine-api`
-crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::instants_run	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::sampling_share	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::zero_width_for	kept: the Rust host of `piperine-api`
-crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::zero_width_solves	kept: the Rust host of `piperine-api`
 crates/piperine-transpile/src/runtime/commits.rs::Commits::commit_range	kept: the generated runtime

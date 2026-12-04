@@ -70,7 +70,11 @@ class Table:
         return self.column(matches[0])
 
     def column(self, index: int) -> np.ndarray:
-        """The column at ``index``, addressed by position."""
+        """The column at ``index``, addressed by position; a negative index counts from the last column."""
+        count = len(self.columns)
+        if not -count <= index < count:
+            raise IndexError(f"column index {index} is out of range: the table has {count} columns")
+        index %= count
         kind, payload = self._native.column(index)
         return Table._snapshot(kind, payload)
 

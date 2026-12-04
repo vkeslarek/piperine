@@ -301,7 +301,7 @@ The Rust gates are the existing ones. The Python gates are established by T3, no
   cd /home/keslarek/Git/piperine-python-host
   CARGO_TARGET_DIR=/var/tmp/piperine-python-host-target \
   TMPDIR=/var/tmp/piperine-python-host-tmp CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
-  /var/tmp/piperine-python-install-venv/bin/pip install ./crates/piperine-python pytest
+  /var/tmp/piperine-python-install-venv/bin/pip install "./crates/piperine-python[all]" pytest
   cd /var/tmp
   /var/tmp/piperine-python-install-venv/bin/pytest \
     /home/keslarek/Git/piperine-python-host/crates/piperine-python/tests

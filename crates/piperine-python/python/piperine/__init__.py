@@ -20,7 +20,7 @@ from .errors import (
 from .metadata import Metadata, ParamInfo, PortInfo, StreamInfo
 from .project import Checked, Project
 from .record import Record
-from .session import NoiseReport, Session
+from .session import AnalogCounts, NoiseReport, Session, StepCounts, TransientStatistics
 from .source import NodeSource
 from .table import Table
 from .values import ABSENT, ExactFloat, Some
@@ -28,6 +28,7 @@ from .verdict import Verdict
 
 __all__ = [
     "ABSENT",
+    "AnalogCounts",
     "Backend",
     "BackendError",
     "Built",
@@ -49,6 +50,8 @@ __all__ = [
     "Record",
     "RequestError",
     "Session",
+    "StepCounts",
+    "TransientStatistics",
     "Some",
     "SolverError",
     "StreamInfo",

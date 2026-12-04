@@ -217,7 +217,7 @@ Session::set_text	Session.set_text	bound	the text param set
 Session::source	Session.source	bound	the node source action
 Session::source_at	Session.source_at	bound	the timed node source jump
 Session::spec	-	exception	the validated request is internal to the session
-Session::statistics	-	exception	transient step counters are solver diagnostics not exposed by this host
+Session::statistics	Session.statistics	bound	a property: the transient's step counts, `None` before the run and for another analysis
 Session::subscribe	Session.subscribe	bound	the stream subscription
 Session::top	Session.top	bound	a property
 SessionBuilt	Built	bound	the build-provenance dataclass
@@ -258,10 +258,10 @@ Table::transient_with	-	exception	the Rust analysis constructs the table; Python
 TableCell	-	exception	table cells are converted to typed Python values
 TableCell::decode	-	exception	table cells are converted to typed Python values
 TableCell::decode_param	-	exception	table cells are converted to typed Python values
-TransientStatistics	-	exception	transient step counters are solver diagnostics not exposed by this host
-TransientStatistics::analog	-	exception	transient step counters are solver diagnostics not exposed by this host
-TransientStatistics::new	-	exception	transient step counters are solver diagnostics not exposed by this host
-TransientStatistics::steps	-	exception	transient step counters are solver diagnostics not exposed by this host
+TransientStatistics	TransientStatistics	bound	a frozen dataclass of the protocol count and the analog count
+TransientStatistics::analog	TransientStatistics.analog	bound	AnalogCounts: iterations, accepted and rejected attempts with their causes, jump steps
+TransientStatistics::new	-	exception	the session builds the counts; a host never constructs them
+TransientStatistics::steps	TransientStatistics.steps	bound	StepCounts: accepted steps, instants, retaken steps, zero-width solves
 VariantShape	-	exception	variant layout decoding is internal to the typed value adapter
 WideCell	-	exception	wide integers are converted to exact Python ints
 WideCell::from_bytes	-	exception	wide integers are converted to exact Python ints
@@ -271,3 +271,5 @@ WideCell::nearest_f64	-	exception	wide integers are converted to exact Python in
 WideCell::parse	-	exception	wide integers are converted to exact Python ints
 WideCell::text	-	exception	wide integers are converted to exact Python ints
 WideCell::to_bytes	-	exception	wide integers are converted to exact Python ints
+SideAnalysisKind	-	exception	the record's analysis arrives as the name `op` or `transient`; the enum is matched in the binding
+TypeFieldsForm	-	exception	a struct or variant's field form is matched in the binding: tuple or mapping

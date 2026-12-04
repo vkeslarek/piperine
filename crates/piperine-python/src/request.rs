@@ -21,10 +21,23 @@ enum ParamReading {
     Text(String),
 }
 
+/// What reading a request keeps besides the overrides themselves.
+#[derive(Default)]
+struct KeywordState {
+    /// The explicitly selected backend.
+    backend: Option<String>,
+    /// The exact integers of `params`, as parameter texts.
+    exact: Vec<(String, String)>,
+    /// Whether `resolution` was given.
+    resolution: bool,
+    /// Whether its alias `time_resolution` was given.
+    alias: bool,
+}
+
 /// The keys a Python request may give, in the order the Rust host lists them.
-const KEYS: [&str; 38] = [
+const KEYS: [&str; 34] = [
     "bench", "top", "analysis", "stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "print", "streams",
-    "params", "param_texts", "backend", "csv", "records", "plot", "all_checks", "reltol", "abstol", "vntol", "trtol", "temp", "resolution",
+    "params", "param_texts", "backend", "reltol", "abstol", "vntol", "trtol", "temp", "resolution",
     "time_resolution", "maxrounds", "maxmicro", "max_steps", "input", "output", "wrt", "period", "tstab", "nodeset", "simparam",
 ];
 
@@ -41,80 +54,93 @@ impl KeywordOverrides {
     /// names of the resolution.
     pub(crate) fn read(py: Python<'_>, keywords: &Bound<'_, PyDict>) -> PyResult<KeywordOverrides> {
         let mut request = RequestOverrides::default();
-        let mut backend = None;
-        let mut exact = Vec::new();
-        let mut resolution = false;
-        let mut alias = false;
+        let mut state = KeywordState::default();
         for (key, value) in keywords.iter() {
             let key: String = key.extract().map_err(|_| KeywordOverrides::unknown(py, "<key>"))?;
-            match key.as_str() {
-                "bench" => request.bench = Some(KeywordOverrides::path(py, &key, &value)?),
-                "top" => request.top = Some(KeywordOverrides::string(py, &key, &value)?),
-                "analysis" => request.analysis = Some(KeywordOverrides::string(py, &key, &value)?),
-                "stop" => request.stop = Some(KeywordOverrides::number(py, &key, &value)?),
-                "max_step" => request.max_step = Some(KeywordOverrides::number(py, &key, &value)?),
-                "print_step" => request.print_step = Some(KeywordOverrides::number(py, &key, &value)?),
-                "sweep" => request.sweep = Some(KeywordOverrides::string(py, &key, &value)?),
-                "from" => request.from = Some(KeywordOverrides::number(py, &key, &value)?),
-                "to" => request.to = Some(KeywordOverrides::number(py, &key, &value)?),
-                "step" => request.step = Some(KeywordOverrides::number(py, &key, &value)?),
-                "per_decade" => request.per_decade = Some(KeywordOverrides::integer(py, &key, &value)?),
-                "points" => request.points = Some(KeywordOverrides::integer(py, &key, &value)?),
-                "print" => request.print = KeywordOverrides::strings(py, &key, &value)?,
-                "streams" => request.streams = KeywordOverrides::strings(py, &key, &value)?,
-                "params" => {
-                    let (numbers, texts) = KeywordOverrides::params(py, &key, &value)?;
-                    request.params = numbers;
-                    exact.extend(texts);
-                }
-                "param_texts" => request.param_texts = KeywordOverrides::texts(py, &key, &value)?,
-                "backend" => backend = Some(KeywordOverrides::string(py, &key, &value)?),
-                "csv" => request.csv = Some(KeywordOverrides::path(py, &key, &value)?),
-                "records" => request.records = Some(KeywordOverrides::path(py, &key, &value)?),
-                "plot" => request.plot = Some(KeywordOverrides::path(py, &key, &value)?),
-                "all_checks" => request.all_checks = Some(KeywordOverrides::flag(py, &key, &value)?),
-                "reltol" => request.reltol = Some(KeywordOverrides::number(py, &key, &value)?),
-                "abstol" => request.abstol = Some(KeywordOverrides::number(py, &key, &value)?),
-                "vntol" => request.vntol = Some(KeywordOverrides::number(py, &key, &value)?),
-                "trtol" => request.trtol = Some(KeywordOverrides::number(py, &key, &value)?),
-                "temp" => request.temp = Some(KeywordOverrides::number(py, &key, &value)?),
-                "resolution" => {
-                    if alias {
-                        return Err(KeywordOverrides::ambiguous(py));
-                    }
-                    resolution = true;
-                    request.resolution = Some(KeywordOverrides::number(py, &key, &value)?);
-                }
-                "time_resolution" => {
-                    if resolution {
-                        return Err(KeywordOverrides::ambiguous(py));
-                    }
-                    alias = true;
-                    request.resolution = Some(KeywordOverrides::number(py, &key, &value)?);
-                }
-                "maxrounds" => request.maxrounds = Some(KeywordOverrides::integer(py, &key, &value)?),
-                "maxmicro" => request.maxmicro = Some(KeywordOverrides::integer(py, &key, &value)?),
-                "max_steps" => request.max_steps = Some(KeywordOverrides::integer(py, &key, &value)?),
-                "input" => request.input = Some(KeywordOverrides::string(py, &key, &value)?),
-                "output" => request.output = Some(KeywordOverrides::string(py, &key, &value)?),
-                "wrt" => request.with_respect_to = KeywordOverrides::strings(py, &key, &value)?,
-                "period" => request.period = Some(KeywordOverrides::number(py, &key, &value)?),
-                "tstab" => request.tstab = Some(KeywordOverrides::number(py, &key, &value)?),
-                "nodeset" => request.nodeset = KeywordOverrides::numbers(py, &key, &value)?,
-                "simparam" => request.simparam = KeywordOverrides::numbers(py, &key, &value)?,
-                other => return Err(KeywordOverrides::unknown(py, other)),
+            KeywordOverrides::assign(py, &mut request, &mut state, &key, &value)?;
+        }
+        if !state.exact.is_empty() {
+            state.exact.append(&mut request.param_texts);
+            request.param_texts = state.exact;
+        }
+        Ok(KeywordOverrides { overrides: request, backend: state.backend })
+    }
+
+    /// Stores the keyword `key` into `request` (or `state`), refusing an unknown key or a wrong shape.
+    fn assign(py: Python<'_>, request: &mut RequestOverrides, state: &mut KeywordState, key: &str, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        match key {
+            "bench" => request.bench = Some(KeywordOverrides::path(py, key, value)?),
+            "top" => request.top = Some(KeywordOverrides::string(py, key, value)?),
+            "analysis" => request.analysis = Some(KeywordOverrides::string(py, key, value)?),
+            "sweep" => request.sweep = Some(KeywordOverrides::string(py, key, value)?),
+            "print" => request.print = KeywordOverrides::strings(py, key, value)?,
+            "streams" => request.streams = KeywordOverrides::strings(py, key, value)?,
+            "wrt" => request.with_respect_to = KeywordOverrides::strings(py, key, value)?,
+            "input" => request.input = Some(KeywordOverrides::string(py, key, value)?),
+            "output" => request.output = Some(KeywordOverrides::string(py, key, value)?),
+            "backend" => state.backend = Some(KeywordOverrides::string(py, key, value)?),
+            "params" => {
+                let (numbers, texts) = KeywordOverrides::params(py, key, value)?;
+                request.params = numbers;
+                state.exact.extend(texts);
             }
+            "param_texts" => request.param_texts = KeywordOverrides::texts(py, key, value)?,
+            "nodeset" => request.nodeset = KeywordOverrides::numbers(py, key, value)?,
+            "simparam" => request.simparam = KeywordOverrides::numbers(py, key, value)?,
+            "csv" | "records" | "plot" | "all_checks" => return Err(KeywordOverrides::command_line_only(py, key)),
+            "resolution" | "time_resolution" => KeywordOverrides::resolution(py, request, state, key, value)?,
+            other => KeywordOverrides::quantity(py, request, other, value)?,
         }
-        if !exact.is_empty() {
-            exact.append(&mut request.param_texts);
-            request.param_texts = exact;
+        Ok(())
+    }
+
+    /// Stores the real or whole-number keyword `key` (times, tolerances, counts) into `request`.
+    fn quantity(py: Python<'_>, request: &mut RequestOverrides, key: &str, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        match key {
+            "stop" => request.stop = Some(KeywordOverrides::number(py, key, value)?),
+            "max_step" => request.max_step = Some(KeywordOverrides::number(py, key, value)?),
+            "print_step" => request.print_step = Some(KeywordOverrides::number(py, key, value)?),
+            "from" => request.from = Some(KeywordOverrides::number(py, key, value)?),
+            "to" => request.to = Some(KeywordOverrides::number(py, key, value)?),
+            "step" => request.step = Some(KeywordOverrides::number(py, key, value)?),
+            "per_decade" => request.per_decade = Some(KeywordOverrides::integer(py, key, value)?),
+            "points" => request.points = Some(KeywordOverrides::integer(py, key, value)?),
+            "reltol" => request.reltol = Some(KeywordOverrides::number(py, key, value)?),
+            "abstol" => request.abstol = Some(KeywordOverrides::number(py, key, value)?),
+            "vntol" => request.vntol = Some(KeywordOverrides::number(py, key, value)?),
+            "trtol" => request.trtol = Some(KeywordOverrides::number(py, key, value)?),
+            "temp" => request.temp = Some(KeywordOverrides::number(py, key, value)?),
+            "maxrounds" => request.maxrounds = Some(KeywordOverrides::integer(py, key, value)?),
+            "maxmicro" => request.maxmicro = Some(KeywordOverrides::integer(py, key, value)?),
+            "max_steps" => request.max_steps = Some(KeywordOverrides::integer(py, key, value)?),
+            "period" => request.period = Some(KeywordOverrides::number(py, key, value)?),
+            "tstab" => request.tstab = Some(KeywordOverrides::number(py, key, value)?),
+            other => return Err(KeywordOverrides::unknown(py, other)),
         }
-        Ok(KeywordOverrides { overrides: request, backend })
+        Ok(())
+    }
+
+    /// Stores `resolution` or its alias `time_resolution`, refusing both.
+    fn resolution(py: Python<'_>, request: &mut RequestOverrides, state: &mut KeywordState, key: &str, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        let (own, other) = if key == "resolution" { (&mut state.resolution, state.alias) } else { (&mut state.alias, state.resolution) };
+        if other {
+            return Err(KeywordOverrides::ambiguous(py));
+        }
+        *own = true;
+        request.resolution = Some(KeywordOverrides::number(py, key, value)?);
+        Ok(())
     }
 
     /// The `RequestError(P0010)` for an unknown request key.
     fn unknown(py: Python<'_>, key: &str) -> PyErr {
         let message = format!("unknown request key `{key}`: the keys are {}", KEYS.join(", "));
+        FailureMap::keyword(py, &Failure::Host { code: "P0010", message })
+    }
+
+    /// The `RequestError(P0010)` for an output key only the command line has: a Python host writes
+    /// its table itself (`Table.to_csv`, `Table.plot`) and reads its own checks (`Session.verdict`).
+    fn command_line_only(py: Python<'_>, key: &str) -> PyErr {
+        let message = format!("the request key `{key}` belongs to the command line: a Python host writes the table with `Table.to_csv`/`Table.plot` and judges with `Session.verdict`");
         FailureMap::keyword(py, &Failure::Host { code: "P0010", message })
     }
 
@@ -146,11 +172,6 @@ impl KeywordOverrides {
     /// One whole-number value.
     fn integer(py: Python<'_>, key: &str, value: &Bound<'_, PyAny>) -> PyResult<u32> {
         value.extract().map_err(|_| KeywordOverrides::wrong(py, key, "a non-negative whole number"))
-    }
-
-    /// One boolean value.
-    fn flag(py: Python<'_>, key: &str, value: &Bound<'_, PyAny>) -> PyResult<bool> {
-        value.extract().map_err(|_| KeywordOverrides::wrong(py, key, "true or false"))
     }
 
     /// A list of strings.

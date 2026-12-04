@@ -153,80 +153,19 @@ impl MappedFailure {
     }
 }
 
-/// The internal Python factory for mapped failures: the binding's operations raise through it,
-/// and the failure tests construct each class through it until those operations land.
+/// The internal Python factory for mapped failures: the binding's operations raise through it.
 #[cfg(feature = "python")]
 mod binding {
     use piperine_api::Failure;
-    use pyo3::exceptions::PyValueError;
     use pyo3::prelude::*;
     use pyo3::types::{PyDict, PyList};
 
-    use super::{MappedDiagnostic, MappedFailure};
+    use super::MappedFailure;
 
-    /// The static namespace that turns a mapped failure into its Python exception.
-    #[pyclass(module = "piperine._piperine", name = "_FailureMap")]
+    /// The namespace that turns a mapped failure into its Python exception.
     pub(crate) struct FailureMap;
 
     impl FailureMap {
-        /// Registers the factory on the extension module.
-        pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-            module.add_class::<FailureMap>()
-        }
-
-        /// A required field of a failure description.
-        fn required<'py>(parts: &Bound<'py, PyDict>, key: &str) -> PyResult<Bound<'py, PyAny>> {
-            parts.get_item(key)?.ok_or_else(|| PyValueError::new_err(format!("a failure description needs `{key}`")))
-        }
-
-        /// A required string field.
-        fn string(parts: &Bound<'_, PyDict>, key: &str) -> PyResult<String> {
-            FailureMap::required(parts, key)?.extract()
-        }
-
-        /// An optional string field (`None` and an absent key are the same).
-        fn optional_string(parts: &Bound<'_, PyDict>, key: &str) -> PyResult<Option<String>> {
-            match parts.get_item(key)? {
-                Some(value) if !value.is_none() => value.extract().map(Some),
-                _ => Ok(None),
-            }
-        }
-
-        /// An optional whole-number field.
-        fn optional_usize(parts: &Bound<'_, PyDict>, key: &str) -> PyResult<Option<usize>> {
-            match parts.get_item(key)? {
-                Some(value) if !value.is_none() => value.extract().map(Some),
-                _ => Ok(None),
-            }
-        }
-
-        /// The mapped failure a Python description names.
-        fn mapped(parts: &Bound<'_, PyDict>) -> PyResult<MappedFailure> {
-            let class_name = FailureMap::string(parts, "exception")?;
-            let stage = FailureMap::string(parts, "stage")?;
-            let message = FailureMap::string(parts, "message")?;
-            let report = FailureMap::string(parts, "report")?;
-            let code = FailureMap::optional_string(parts, "code")?;
-            let mut diagnostics = Vec::new();
-            if let Some(value) = parts.get_item("diagnostics")? {
-                if !value.is_none() {
-                    let list = value.downcast::<PyList>()?;
-                    for item in list.iter() {
-                        let diagnostic = item.downcast::<PyDict>()?;
-                        diagnostics.push(MappedDiagnostic {
-                            code: FailureMap::string(diagnostic, "code")?,
-                            message: FailureMap::string(diagnostic, "message")?,
-                            file: FailureMap::optional_string(diagnostic, "file")?,
-                            line: FailureMap::optional_usize(diagnostic, "line")?,
-                            column: FailureMap::optional_usize(diagnostic, "column")?,
-                            excerpt: FailureMap::optional_string(diagnostic, "excerpt")?,
-                        });
-                    }
-                }
-            }
-            Ok(MappedFailure { class_name, stage, message, code, diagnostics, report })
-        }
-
         /// The Python exception of a mapped failure, constructed from the facade's classes so
         /// `str`, `stage`, `code` and `diagnostics` are the facade's own.
         pub(crate) fn create(py: Python<'_>, mapped: &MappedFailure) -> PyResult<Py<PyAny>> {
@@ -248,33 +187,6 @@ mod binding {
             kwargs.set_item("code", mapped.code.clone())?;
             kwargs.set_item("diagnostics", diagnostics)?;
             Ok(class.call((mapped.message.clone(),), Some(&kwargs))?.unbind())
-        }
-    }
-
-    #[pymethods]
-    impl FailureMap {
-        /// The exception for one mapped failure description.
-        #[staticmethod]
-        fn map(py: Python<'_>, parts: &Bound<'_, PyDict>) -> PyResult<Py<PyAny>> {
-FailureMap::create(py, &FailureMap::mapped(parts)?)
-        }
-
-        /// The exceptions for a list of mapped failure descriptions, in their order.
-        #[staticmethod]
-        fn map_all(py: Python<'_>, parts: &Bound<'_, PyList>) -> PyResult<Py<PyList>> {
-            let mapped = PyList::empty(py);
-            for item in parts.iter() {
-                let description = item.downcast::<PyDict>()?;
-                mapped.append(FailureMap::create(py, &FailureMap::mapped(description)?)?)?;
-            }
-            Ok(mapped.unbind())
-        }
-
-        /// The `BackendError` of a real Rust `Failure::Backend`, through the same exhaustive
-        /// mapping the project and session operations use.
-        #[staticmethod]
-        fn backend(py: Python<'_>, message: &str) -> PyResult<Py<PyAny>> {
-            FailureMap::create(py, &MappedFailure::of(&Failure::Backend(message.to_string())))
         }
     }
 

@@ -127,7 +127,7 @@ impl<'a> ScanVisitor<'a> {
                 Some(FreeFunctionPermit::ForeignAbi)
             } else if Self::has_test_attribute(attributes) {
                 Some(FreeFunctionPermit::TestAttribute)
-            } else if Self::has_attribute(attributes, "pymodule") {
+            } else if Self::has_attribute(attributes, "pymodule") && self.file.crate_name() == "piperine-python" {
                 Some(FreeFunctionPermit::PythonModule)
             } else {
                 None

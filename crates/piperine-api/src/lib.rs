@@ -65,6 +65,8 @@ pub use leaf_input::LeafInput;
 pub use param_text::ParamText;
 pub use params::{Changed, Derive, Params};
 pub use piperine_solver::prelude::ParamValue;
+pub use piperine_solver::protocol::SideAnalysisKind;
+pub use piperine_ir::TypeFieldsForm;
 pub use number_cell::{FloatCell, FloatFormat, NumberCell, WideCell};
 pub use table::{TableCell, Table};
 pub use verdict::ApiVerdict;

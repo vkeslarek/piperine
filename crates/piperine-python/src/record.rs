@@ -2,8 +2,7 @@
 //! Python mirror of one delivered record. The collector owns the records in delivery order, so a
 //! failed run keeps the prefix it received and a snapshot never consumes them (PYH-05.1).
 
-use piperine_api::{Record, RecordSink};
-use pyo3::exceptions::PyRuntimeError;
+use piperine_api::{Record, RecordSink, SideAnalysisKind};
 use pyo3::prelude::*;
 
 use crate::value::PythonValue;
@@ -51,11 +50,11 @@ impl NativeRecord {
     fn analysis_name(record: &Record) -> PyResult<Option<&'static str>> {
         record
             .analysis
-            .map(|analysis| match format!("{analysis:?}").as_str() {
-                "OperatingPoint" => Ok("op"),
-                "Transient" => Ok("transient"),
-                other => Err(PyRuntimeError::new_err(format!("unknown record analysis `{other}`"))),
+            .map(|analysis| match analysis {
+                SideAnalysisKind::OperatingPoint => "op",
+                SideAnalysisKind::Transient => "transient",
             })
+            .map(Ok)
             .transpose()
     }
 }
