@@ -114,6 +114,21 @@ MANUAL_RUST_ITEMS = {
 }
 
 
+# Reviewed signature adaptations (PYH-16.2): the Rust parameters Python does not take, and the Python
+# parameters Rust does not have, per Rust item. Anything else must match the Rust parameter names in order.
+SIGNATURE_ADAPTATIONS = {
+    "ApiVerdict::judge": ({"records"}, set(), "the session judges its own delivered records"),
+    "NodeSource::dc": (set(), {"ac", "corners"}, "the constructor takes the optional AC stimulus and corners the Rust builders add"),
+    "NodeSource::with_corners": ({"f64"}, set(), "the Rust parameter list is `&[(f64, f64)]`; Python takes the corners"),
+    "ApiProject::at": ({"dir"}, {"path"}, "Python opens a package directory or a lone `.msl` file by `path`"),
+    "ApiProject::request": ({"name"}, {"run"}, "Python names the run `run` and takes the overrides as keywords"),
+    "Session::open": ({"project", "spec", "settings"}, {"path", "run", "overrides"}, "the constructor opens through the project, the selected run and the environment's settings"),
+    "Table::expanded": ({"with_text"}, {"path"}, "`Table.to_csv(path)` writes the expanded cells with Python's CSV layout (MD-89)"),
+    "Plot::of": ({"table", "analysis"}, set(), "`Table.plot()` plots its own table with Matplotlib (MD-89)"),
+    "Session::run": ({"sink"}, set(), "the session keeps its records; `Session.records` reads them (no callback sink)"),
+}
+
+
 class RustHostInventory:
     """The public host items readable from ``piperine-api``'s source and re-exports."""
 
@@ -136,6 +151,23 @@ class RustHostInventory:
                 for member in re.finditer(r"^\s*pub\s+(?:const|fn)\s+([A-Za-z_][A-Za-z0-9_]*)", body, re.MULTILINE):
                     keys.add(f"{name}::{member.group(1)}")
         return RustHostInventory(keys)
+
+    @staticmethod
+    def signatures() -> dict[str, list[str]]:
+        """The parameter names, `self` left out, of every `pub fn` of the host types' `impl` blocks, by `Type::name`."""
+        types = RustHostInventory._reexported((API_SOURCE / "lib.rs").read_text())
+        found: dict[str, list[str]] = {}
+        for path in sorted(API_SOURCE.rglob("*.rs")):
+            text = path.read_text()
+            for header in re.finditer(r"^impl\b[^\n{]*\{", text, re.MULTILINE):
+                owner = RustHostInventory._self_type(header.group(0))
+                if owner is None or owner not in types:
+                    continue
+                body = RustHostInventory._block(text, header.end() - 1)
+                for member in re.finditer(r"^\s*pub\s+fn\s+([A-Za-z_0-9]+)\s*(?:<[^>]*>)?\s*\(([^)]*)\)", body, re.MULTILINE | re.DOTALL):
+                    parts = [part.strip() for part in re.split(r",(?![^<(\[]*[>)\]])", member.group(2)) if part.strip()]
+                    found[f"{owner}::{member.group(1)}"] = [part.split(":")[0].strip() for part in parts if not re.match(r"&?\s*(mut\s+)?self\b", part)]
+        return found
 
     @staticmethod
     def _reexported(lib: str) -> set[str]:
@@ -276,6 +308,7 @@ class HostSurface:
             backing = FACADE_TO_NATIVE.get(owner)
             if backing is not None and (owner, member) not in FACADE_ONLY and member not in self.installed.get(backing, set()):
                 problems.append(f"bound Python member `{row.python_member}` for `{row.rust_item}` has no native member `{backing}.{member}`")
+        problems.extend(self._signature_problems())
         for owner, members in sorted(self.facade.items()):
             for member in sorted(members):
                 if (owner, f"{owner}.{member}") not in python_members:
@@ -290,6 +323,28 @@ class HostSurface:
                     break
                 if (facade_name, f"{facade_name}.{member}") not in python_members:
                     problems.append(f"installed native member `{native_name}.{member}` has no mapping row")
+        return problems
+
+    def _signature_problems(self) -> list[str]:
+        """A bound function whose Python parameters are not the Rust parameters, up to a reviewed adaptation."""
+        problems = []
+        rust = RustHostInventory.signatures()
+        for row in self.rows:
+            if row.kind != "bound" or row.rust_item not in rust or "." not in row.python_member:
+                continue
+            owner, member = row.python_member.split(".", 1)
+            target = getattr(getattr(piperine, owner, None), member, None)
+            target = target.fget if isinstance(target, property) else target
+            if not callable(target):
+                continue
+            try:
+                python = [name for name in inspect.signature(target).parameters if name not in ("self", "cls")]
+            except (TypeError, ValueError):
+                continue
+            dropped, added, _ = SIGNATURE_ADAPTATIONS.get(row.rust_item, (set(), set(), ""))
+            wanted = [name for name in rust[row.rust_item] if name not in dropped] + [name for name in sorted(added)]
+            if python != wanted and sorted(python) != sorted(wanted):
+                problems.append(f"`{row.python_member}` takes {python} where Rust `{row.rust_item}` takes {rust[row.rust_item]} (adaptations: {SIGNATURE_ADAPTATIONS.get(row.rust_item)})")
         return problems
 
     @staticmethod
@@ -327,6 +382,22 @@ def test_a_stale_row_a_wildcard_and_a_changed_member_each_fail() -> None:
     assert any("wildcard" in problem for problem in wildcard.problems())
     changed = HostSurface.installed(added=[MappingRow("Session", "Session.nope", "bound", "changed")])
     assert any("Session.nope" in problem for problem in changed.problems())
+
+
+def test_a_changed_signature_fails_the_gate(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A Rust function that gains a parameter fails until Python follows or the adaptation is reviewed."""
+    real = RustHostInventory.signatures()
+    real["Session::drive"] = [*real["Session::drive"], "mode"]
+    monkeypatch.setattr(RustHostInventory, "signatures", staticmethod(lambda: real))
+    problems = HostSurface.installed().problems()
+    assert any("`Session.drive` takes" in problem and "'mode'" in problem for problem in problems), problems
+
+
+def test_every_signature_adaptation_names_a_bound_row() -> None:
+    """An adaptation is reviewed against a row that exists; a stale one fails."""
+    bound = {row.rust_item for row in HostSurface.read_table() if row.kind == "bound"}
+    assert set(SIGNATURE_ADAPTATIONS) <= bound
+    assert all(reason for _, _, reason in SIGNATURE_ADAPTATIONS.values())
 
 
 def test_a_removed_native_binding_fails_the_gate() -> None:
