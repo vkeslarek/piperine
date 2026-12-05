@@ -315,7 +315,7 @@ block	cli#52	10b7a1389fbd7646	held	piperine-cli/book::every_cli_listing_of_the_b
 block	cli#53	fbf50aecd70ef960	run	piperine/book_buck::the_buck_bench_starts_with_the_supervisor_off	-	-
 block	cli#54	1c66b4b4d5d7a1e2	shown	-	-	-
 block	cli#55	47b905ff64d8b849	shown	-	-	-
-block	cli#56	cbf2049e23d2892d	held	piperine-cli/book_buck::the_buck_block_is_what_the_binary_prints	-	piperine run startup
+block	cli#56	39afb961ca8a2145	held	piperine-cli/book_buck::the_buck_block_is_what_the_binary_prints	-	piperine run startup
 block	cli#57	0d76250cc10f06b4	shown	-	-	-
 block	simulation#1	d9cc2e5f5567945e	run	piperine/book::simulation::the_divider_rests_at_four_fifths_of_its_source_and_the_source_delivers_one_milliampere	-	-
 block	simulation#2	4f09c3cb5927442c	shown	-	-	-
