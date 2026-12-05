@@ -12,6 +12,7 @@ from __future__ import annotations
 import dataclasses
 import inspect
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -114,6 +115,7 @@ MANUAL_RUST_ITEMS = {
 }
 
 
+# A tuple of added parameters is the whole Python parameter list, in order.
 # Reviewed signature adaptations (PYH-16.2): the Rust parameters Python does not take, and the Python
 # parameters Rust does not have, per Rust item. Anything else must match the Rust parameter names in order.
 SIGNATURE_ADAPTATIONS = {
@@ -121,8 +123,8 @@ SIGNATURE_ADAPTATIONS = {
     "NodeSource::dc": (set(), {"ac", "corners"}, "the constructor takes the optional AC stimulus and corners the Rust builders add"),
     "NodeSource::with_corners": ({"f64"}, set(), "the Rust parameter list is `&[(f64, f64)]`; Python takes the corners"),
     "ApiProject::at": ({"dir"}, {"path"}, "Python opens a package directory or a lone `.msl` file by `path`"),
-    "ApiProject::request": ({"name"}, {"run"}, "Python names the run `run` and takes the overrides as keywords"),
-    "Session::open": ({"project", "spec", "settings"}, {"path", "run", "overrides"}, "the constructor opens through the project, the selected run and the environment's settings"),
+    "ApiProject::request": ({"name"}, ("run", "overrides"), "Python names the run `run` and takes the overrides as keywords"),
+    "Session::open": ({"project", "spec", "settings"}, ("path", "run", "overrides"), "the constructor opens through the project, the selected run and the environment's settings"),
     "Table::expanded": ({"with_text"}, {"path"}, "`Table.to_csv(path)` writes the expanded cells with Python's CSV layout (MD-89)"),
     "Plot::of": ({"table", "analysis"}, set(), "`Table.plot()` plots its own table with Matplotlib (MD-89)"),
     "Session::run": ({"sink"}, set(), "the session keeps its records; `Session.records` reads them (no callback sink)"),
@@ -410,8 +412,8 @@ class HostSurface:
             except (TypeError, ValueError):
                 continue
             dropped, added, _ = SIGNATURE_ADAPTATIONS.get(row.rust_item, (set(), set(), ""))
-            wanted = [name for name in rust[row.rust_item] if name not in dropped] + [name for name in sorted(added)]
-            if python != wanted and sorted(python) != sorted(wanted):
+            wanted = list(added) if isinstance(added, tuple) else [name for name in rust[row.rust_item] if name not in dropped] + sorted(added)
+            if python != wanted:
                 problems.append(f"`{row.python_member}` takes {python} where Rust `{row.rust_item}` takes {rust[row.rust_item]} (adaptations: {SIGNATURE_ADAPTATIONS.get(row.rust_item)})")
         return problems
 
@@ -432,6 +434,9 @@ class HostSurface:
             except (TypeError, ValueError):
                 continue
             defaulted = {name for name, parameter in parameters.items() if parameter.default is not inspect.Parameter.empty}
+            unequal = sorted(name for name in defaulted & optional[row.rust_item] if parameters[name].default is not None)
+            if unequal and row.rust_item not in SIGNATURE_ADAPTATIONS:
+                problems.append(f"`{row.python_member}` defaults {unequal} to a value where Rust `{row.rust_item}` takes `None` (an `Option`)")
             required_option, extra_default, _ = DEFAULT_ADAPTATIONS.get(row.rust_item, (set(), set(), ""))
             wanted = (optional[row.rust_item] - required_option) | extra_default
             if defaulted != wanted and row.rust_item not in SIGNATURE_ADAPTATIONS:
@@ -514,6 +519,27 @@ def test_a_changed_default_or_shape_fails_the_gate(monkeypatch: pytest.MonkeyPat
     assert any("`Session.drive` defaults" in problem for problem in problems), problems
     assert any("Metadata.warnings" in problem for problem in problems), problems
     assert any("Backend::Future" in problem for problem in problems), problems
+
+
+def test_a_reordered_parameter_list_fails_the_gate(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The parameters are compared in order: a permutation of the Rust names is a change."""
+    real = RustHostInventory.signatures()
+    real["Session::drive"] = list(reversed(real["Session::drive"]))
+    monkeypatch.setattr(RustHostInventory, "signatures", staticmethod(lambda: real))
+    problems = HostSurface.installed().problems()
+    assert any("`Session.drive` takes" in problem for problem in problems), problems
+
+
+def test_a_default_that_is_not_none_fails_the_gate_unless_reviewed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A Rust `Option` is `None` in Python: another default value is a change, up to a reviewed adaptation."""
+    optional = RustHostInventory.optional_parameters()
+    optional["NodeSource::dc"] = optional["NodeSource::dc"] | {"corners"}
+    monkeypatch.setattr(RustHostInventory, "optional_parameters", staticmethod(lambda: optional))
+    assert HostSurface.installed().problems() == [], "reviewed: the constructor's corners default to ()"
+    reviewed = {key: value for key, value in SIGNATURE_ADAPTATIONS.items() if key != "NodeSource::dc"}
+    monkeypatch.setattr(sys.modules[__name__], "SIGNATURE_ADAPTATIONS", reviewed)
+    problems = HostSurface.installed().problems()
+    assert any("`NodeSource.__init__`" in problem and "corners" in problem for problem in problems), problems
 
 
 def test_every_signature_adaptation_names_a_bound_row() -> None:
