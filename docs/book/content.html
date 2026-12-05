@@ -6836,8 +6836,8 @@ analog for Rc {
 
 <p>The methods <code>rise()</code> and <code>fall()</code> of <code>Bit</code> are defined here too, which is why <code>clk.rise()</code> works everywhere. A <code>rise()</code> is a change that ends at true, so a <code>Bit</code> that starts high has not risen.</p>
 
-<pre data-lang="msl">module Latch(in clk: Bit, in d: Bit&lt;u8&gt;, out q: Bit&lt;u8&gt; = 0) {}
-digital for Latch { on clk.rise() { q &lt;- d; } }</pre>
+<pre data-lang="msl">module Latch(in clk: Bit, in d: Bit<u8>, out q: Bit<u8> = 0) {}
+digital for Latch { on clk.rise() { q <- d; } }</pre>
 
 <h3><code>std::analog</code>: continuous-time building blocks</h3>
 
@@ -6865,11 +6865,11 @@ digital for Latch { on clk.rise() { q &lt;- d; } }</pre>
 <tr><td><code>normal</code></td><td>One step of a random generator with a normal distribution.</td></tr>
 </tbody></table></div>
 
-<pre data-lang="msl">module DacRamp(in code: Bit&lt;u8&gt;, vout: Electrical) {
+<pre data-lang="msl">module DacRamp(in code: Bit<u8>, vout: Electrical) {
     vref: f64 = 1.0; tedge: f64 = 100p;
     let ramp = transition(vref * (code as f64) / 256.0, 0.0, tedge, tedge);
 }
-analog for DacRamp { v(vout) +&gt; ramp; }</pre>
+analog for DacRamp { v(vout) +> ramp; }</pre>
 
 <h3><code>std::nets</code>: nets with more than one driver</h3>
 
@@ -6938,7 +6938,7 @@ module Board(in req0: Bit, in req1: Bit) {
     signal late: Bit;
     let chk = Setup(clk, d, late) { ts: 100p };
 }
-digital for Reg { on clk.rise() { q &lt;- d; } }</pre>
+digital for Reg { on clk.rise() { q <- d; } }</pre>
 
 <h3><code>std::io</code>: records, checks and data files</h3>
 
@@ -11489,18 +11489,18 @@ Filter.r1.r   0.000000e0</pre>
 <p><strong>Noise.</strong> <code>output</code> names the node the noise is read at and <code>input</code> a source to refer it to; <code>from</code> and <code>to</code> and the grid are the ones of AC. Each frequency has a row with the output density <code>onoise</code> in V/&radic;Hz, and <code>inoise</code>, the same density divided by the gain from the input, when <code>input</code> is given. The band totals follow the rows, in volts. Only the resistor of <code>hiss.msl</code> makes noise, so the density is its <code>4&nbsp;k&nbsp;T&nbsp;/&nbsp;r</code> shaped by the filter, and the input-referred density is flat.</p>
 
 <!-- cli-file: hiss.msl -->
-<pre data-lang="msl">module Capacitor(p: Electrical, n: Electrical) { c: f64 where c &gt; 0.0; }
-analog for Capacitor { i(p, n) +&gt; ddt(c * v(p, n)); }
+<pre data-lang="msl">module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; }
+analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
 
 /// A resistor with its thermal noise: a white current source of density 4 k T / r.
-module Resistor(p: Electrical, n: Electrical) { r: f64 where r &gt; 0.0; }
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
 analog for Resistor {
-    i(p, n) +&gt; v(p, n) / r + white_noise(4.0 * K_B * temperature().unwrap_or(AMBIENT_TEMPERATURE) / r, "thermal");
+    i(p, n) +> v(p, n) / r + white_noise(4.0 * K_B * temperature().unwrap_or(AMBIENT_TEMPERATURE) / r, "thermal");
 }
 
 /// A source that carries the small-signal stimulus, the input a noise run refers to.
 module Source(p: Electrical, n: Electrical) { dc: f64 = 0.0; }
-analog for Source { v(p, n) +&gt; dc + ac_stim(1.0, 0.0); }
+analog for Source { v(p, n) +> dc + ac_stim(1.0, 0.0); }
 
 /// 1 kΩ and 1 µF: a corner at 159 Hz, and the only noise is the resistor's.
 module Hiss() {
@@ -11796,7 +11796,7 @@ module Divider() {
 <p>The generated Rust stays on disk next to the library, formatted, and is meant to be read. Every item names the MSL it came from, your names stay as you wrote them, and names the compiler makes up end in <code>_</code>, so they never collide with yours. Here is the resistor's analog block:</p>
 
 <pre data-lang="rust">// Resistor.analog @ devices.msl:4:1
-fn terms_block&lt;R: RuntimeReal&gt;(p: R, n: R, r: R) -&gt; [R; 1] {
+fn terms_block<R: RuntimeReal>(p: R, n: R, r: R) -> [R; 1] {
     // contribution to i(p, n), branch b0 @ devices.msl:8:34
     let b0_flow_ = (p - n) / r;
     [b0_flow_]
