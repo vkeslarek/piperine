@@ -353,5 +353,6 @@ recorded was deleted, so the guards are green rather than known-red.
 | T25 Book host chapter | 319 | 156 | green: 11 binaries, 144 tests (root `book` target 360 passed) | 126 (6 in `test_book.py`; installed-package lane re-run at the end of the fix round) |
 | Audit fix round | 319 (+1 `twins` in the `host` target) | 156 | green: 11 binaries, 144 tests | 135 (installed wheel, excluding `test_setup.py` which needs a release build; 3.11.18: 116 + 8) |
 | T25 amended: run examples through the Book, host library chapter | 319 | 156 | green: `cargo test -p piperine-repository-guards` (root `book` target 364 passed; CLI `book` 18; `spec_structure` 30) | 14 in `test_book.py` (12 listings; installed-package lane, `/var/tmp/piperine-book-venv`); the other Python test files not re-run in this round |
+| T27 full feature gate (HEAD ab2cf2bc9) | `cargo test --workspace --no-fail-fast`: 4437 passed, 0 failed, 3 ignored (doctests) | included | green, zero warnings in `cargo build --workspace --all-targets`; buck `--no-run` lines compile | 140 (installed wheel: 137 + `test_setup.py` 3 run alone, release build 549 s); 8 twins |
 
 The guards are part of every task gate from here on: a row records a run of `cargo test -p piperine-repository-guards`, never an inference from the diff.

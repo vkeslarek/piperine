@@ -991,12 +991,12 @@ the branch. Do not merge, do not mark the feature verified before the independen
 - Skill: NONE
 
 **Done when**:
-- [ ] Build gate passes with zero warnings
-- [ ] `cargo test -p piperine-repository-guards` passes
-- [ ] `cargo test -p piperine-api` and `cargo test -p piperine-cli` pass
-- [ ] Installed-package Python gate and the API test matrix pass
-- [ ] `cargo test --workspace` passes once for the feature (or the documented known-red baseline is reported, not hidden)
-- [ ] Final test counts and the branch handoff are recorded; no merge into `main`
+- [x] Build gate passes with zero warnings
+- [x] `cargo test -p piperine-repository-guards` passes
+- [x] `cargo test -p piperine-api` and `cargo test -p piperine-cli` pass
+- [x] Installed-package Python gate and the API test matrix pass
+- [x] `cargo test --workspace` passes once for the feature (or the documented known-red baseline is reported, not hidden)
+- [x] Final test counts and the branch handoff are recorded; no merge into `main`
 
 **Tests**: none
 **Gate**: full
@@ -1144,6 +1144,6 @@ was run for this plan.
 
 The feature's live state, written as it happens.
 
-**Progress:** T1 to T22 committed by the previous session (f122c009f); the tasks.md approval line was missing while they ran and was given by the user on 2026-12-03 (above). T23 committed (CLI `py` submenu; build commits 626ec7430, then lints for piperine-python). T24 committed (`piperine py init`; Python lane 120 passed on the installed package). Audit H1/H2 closed (b195a7b8a); PYH-15.2 amendment committed (5bd1fcbd6). T25 committed (Book chapter 23: bash, Python and Rust side by side). Audit fix round committed (11a8974ef, fc6cc8c6e, 2bc3aa13d, 5bc796ce7; M1 partial). T26 committed (scope docs). Next: T27. The Book chapter is being rewritten on feature/python-host-book; do not edit the Book.
+**Progress:** T1 to T22 committed by the previous session (f122c009f); the tasks.md approval line was missing while they ran and was given by the user on 2026-12-03 (above). T23 committed (CLI `py` submenu; build commits 626ec7430, then lints for piperine-python). T24 committed (`piperine py init`; Python lane 120 passed on the installed package). Audit H1/H2 closed (b195a7b8a); PYH-15.2 amendment committed (5bd1fcbd6). T25 committed (Book chapter 23: bash, Python and Rust side by side). Audit fix round committed (11a8974ef, fc6cc8c6e, 2bc3aa13d, 5bc796ce7; M1 partial). T26 committed (scope docs). T27 gate run at ab2cf2bc9 (see contract.md); audit rows all closed; Book/binding mismatches fixed (968bc9341, ab2cf2bc9). Next: independent Verifier. The Book chapter is being rewritten on feature/python-host-book; do not edit the Book.
 **Merge into main:** the user authorized it on 2026-12-03 for this feature, after verification (overrides MD-86 for this merge only; the orchestrator merges, never a worker).
 **Dispatched:** audit of T1-T22 (Opus, read-only worktree `../piperine-python-audit` at f122c009f); batch T23-T27 (Sonnet, worktree `../piperine-python-host`); paused by the user 2026-12-03; Book rewrite merged 61489f756; resumed 2026-12-05 (Sonnet: open audit rows, Book/binding mismatches, T27).
