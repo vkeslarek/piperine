@@ -34,10 +34,11 @@ class ApiCase:
 class ApiMatrix:
     """One evaluation of the matrix against the surface table and the advertised tests."""
 
-    def __init__(self, cases: list[ApiCase], bound: set[tuple[str, str]], tests: set[str]) -> None:
+    def __init__(self, cases: list[ApiCase], bound: set[tuple[str, str]], tests: set[str], uses: dict[str, set[str]] | None = None) -> None:
         self.cases = cases
         self.bound = bound
         self.tests = tests
+        self.uses = uses
 
     @classmethod
     def read_cases(cls, path: Path = CASES) -> list[ApiCase]:
@@ -67,10 +68,62 @@ class ApiMatrix:
                     found.add(node.name)
         return found
 
+    @staticmethod
+    def names_used() -> dict[str, set[str]]:
+        """For every test, the attribute, name and syntax markers it reaches, through the helper functions of its module."""
+        found = {}
+        for path in sorted(Path(__file__).parent.glob("test_*.py")):
+            tree = ast.parse(path.read_text(), filename=str(path))
+            functions = {node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)}
+            for node in functions.values():
+                if node.name.startswith("test_"):
+                    found[node.name] = ApiMatrix._reach(node, functions, set())
+        return found
+
+    @staticmethod
+    def _reach(function: ast.FunctionDef, functions: dict[str, ast.FunctionDef], seen: set[str]) -> set[str]:
+        """The markers of `function` and of the module functions it calls."""
+        seen.add(function.name)
+        markers: set[str] = set()
+        for node in ast.walk(function):
+            if isinstance(node, ast.Attribute):
+                markers.add(node.attr)
+            elif isinstance(node, ast.Name):
+                markers.add(node.id)
+            elif isinstance(node, ast.With):
+                markers.add("<with>")
+            elif isinstance(node, ast.Subscript):
+                markers.add("<subscript>")
+            elif isinstance(node, ast.keyword) and node.arg:
+                markers.add(node.arg)
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+                markers.add(node.value)
+        for name in sorted(markers & functions.keys() - seen):
+            markers |= ApiMatrix._reach(functions[name], functions, seen)
+        return markers
+
+    #: The syntax that stands for a member the source never spells.
+    SYNTAX = {"__enter__": "<with>", "__exit__": "<with>", "__getitem__": "<subscript>", "__len__": "len", "__init__": None}
+
+    #: A member only another bound member calls, and the member whose call the test must reach.
+    THROUGH = {"IoError.for_path": "to_csv"}
+
+    def calls_member(self, case: ApiCase) -> bool:
+        """Whether the test of `case` reaches the Python member it names (a class, through its name or one of its bound members)."""
+        markers = (self.uses or {}).get(case.test, set())
+        if "." not in case.python_member:
+            members = {row.python_member.split(".")[1] for row in HostSurface.read_table() if row.kind == "bound" and row.python_member.startswith(case.python_member + ".")}
+            return bool(markers & (members | {case.python_member}))
+        member = case.python_member.split(".")[-1]
+        wanted = self.THROUGH.get(case.python_member, self.SYNTAX.get(member, member))
+        if wanted is None:
+            return case.python_member.split(".")[0] in markers or "Session" in markers or "open" in markers
+        return wanted in markers
+
     @classmethod
     def installed(cls) -> ApiMatrix:
         """The matrix over the checked-in rows and the installed test suite."""
-        return cls(cls.read_cases(), cls.bound_pairs(), cls.advertised_tests())
+        return cls(cls.read_cases(), cls.bound_pairs(), cls.advertised_tests(), cls.names_used())
 
     def problems(self) -> list[str]:
         """Every missing, stale, nameless or unadvertised case, in a stable order."""
@@ -84,6 +137,8 @@ class ApiMatrix:
                 problems.append(f"matrix test `{case.test}` for `{case.rust_item}` names no outcome")
             if case.test not in self.tests:
                 problems.append(f"matrix test `{case.test}` for `{case.rust_item}` does not exist")
+            elif self.uses is not None and not self.calls_member(case):
+                problems.append(f"matrix test `{case.test}` never calls `{case.python_member}` (the row for `{case.rust_item}`)")
         for pair in sorted(self.bound - pairs):
             problems.append(f"bound operation `{pair[0]}` -> `{pair[1]}` has no matrix row")
         return problems
@@ -112,6 +167,13 @@ def test_a_stale_row_and_an_uncovered_bound_operation_fail() -> None:
     extra = ApiMatrix.bound_pairs() | {("Session::future_operation", "Session.future")}
     uncovered = ApiMatrix(cases, extra, ApiMatrix.advertised_tests())
     assert any("Session::future_operation" in problem and "no matrix row" in problem for problem in uncovered.problems())
+
+
+def test_a_row_whose_test_does_not_call_the_member_fails_the_matrix() -> None:
+    cases = ApiMatrix.read_cases()
+    wrong = [ApiCase("Session::run", "Session.run", "test_the_facade_reports_the_workspace_version", "wrong test")]
+    matrix = ApiMatrix(cases + wrong, ApiMatrix.bound_pairs(), ApiMatrix.advertised_tests(), ApiMatrix.names_used())
+    assert any("never calls `Session.run`" in problem for problem in matrix.problems())
 
 
 def test_the_matrix_uses_the_surface_keys_and_registers_the_seven_twins() -> None:
