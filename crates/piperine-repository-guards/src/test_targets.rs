@@ -93,17 +93,31 @@ impl PackageTests {
         self.unit_tests.iter().chain(integration).map(String::as_str).collect()
     }
 
-    /// Whether the command runs a test the written path names: the test lies in a target or in
-    /// the unit tests the command runs, and one of the command's filters is a substring of the
-    /// test's full path (no filter selects every test), as `cargo test` selects it.
+    /// Whether the command runs a test the written path names, as `cargo test` selects it: the
+    /// test lies in the unit tests (`--lib`, or no target named) or in a target the command
+    /// names (every target when it names none and no `--lib`), one of the command's filters is a
+    /// substring of the test's full path (equal to it under `--exact`; none selects every test),
+    /// and no `--skip` name is in it. A command with a flag the guard does not model selects nothing.
     pub fn selects(&self, command: &CargoTestCommand, written: &str) -> bool {
-        let patterns = command.name_patterns();
-        let chosen = |full: &String| TestTarget::path_names(full, written) && (patterns.is_empty() || patterns.iter().any(|pattern| full.contains(pattern)));
+        if command.unsupported_flag().is_some() {
+            return false;
+        }
+        let chosen = |full: &String| TestTarget::path_names(full, written) && Self::patterns_allow(command, full);
         let targets = command.targets();
-        let units = targets.is_empty() || command.is_library_only();
-        let in_units = units && self.unit_paths.iter().any(chosen);
-        let in_targets = !command.is_library_only() && self.targets.iter().any(|t| (targets.is_empty() || targets.iter().any(|name| CargoTestCommand::names_target(name, &t.name))) && t.paths.iter().any(chosen));
+        let units_run = command.names_library() || targets.is_empty();
+        let targets_run = !command.names_library() || !targets.is_empty();
+        let in_units = units_run && self.unit_paths.iter().any(chosen);
+        let in_targets = targets_run && self.targets.iter().any(|t| (targets.is_empty() || targets.iter().any(|name| CargoTestCommand::names_target(name, &t.name))) && t.paths.iter().any(chosen));
         in_units || in_targets
+    }
+
+    /// Whether the harness filters of the command let the test at `full` run: one of its patterns
+    /// matches (all tests when it has none) and none of its `--skip` names does.
+    fn patterns_allow(command: &CargoTestCommand, full: &str) -> bool {
+        let exact = command.is_exact();
+        let matches = |pattern: &str| if exact { full == pattern } else { full.contains(pattern) };
+        let patterns = command.name_patterns();
+        (patterns.is_empty() || patterns.iter().any(|pattern| matches(pattern))) && !command.skipped_patterns().iter().any(|pattern| matches(pattern))
     }
 
     /// Whether a unit or integration test of the package is the one the written path names.
@@ -255,6 +269,36 @@ mod tests {
         assert!(!selects("cargo test -p a --lib", "tran::delay"));
         assert!(selects("cargo test -p a", "rt::flag::tests::pass"));
         assert!(selects("cargo test -p a", "tran::delay"));
+    }
+
+    #[test]
+    fn the_exact_and_skip_flags_of_the_harness_change_what_a_filter_selects() {
+        let package = PlantedPackage::tests();
+        let selects = |command: &str, test: &str| package.selects(&CargoTestCommand::parse(command).expect("a cargo test"), test);
+        assert!(!selects("cargo test -p a --test merged tran -- --exact", "tran::delay"), "an exact filter is a whole path");
+        assert!(selects("cargo test -p a --test merged tran::delay -- --exact", "tran::delay"));
+        assert!(!selects("cargo test -p a --test merged -- --skip delay", "tran::delay"));
+        assert!(selects("cargo test -p a --test merged -- --skip guard", "tran::delay"));
+        assert!(!selects("cargo test -p a --test merged tran:: -- --skip tran::delay --exact", "tran::delay"));
+    }
+
+    #[test]
+    fn a_library_and_a_target_named_together_are_both_run() {
+        let package = PlantedPackage::tests();
+        let selects = |command: &str, test: &str| package.selects(&CargoTestCommand::parse(command).expect("a cargo test"), test);
+        assert!(selects("cargo test -p a --lib --test merged", "tran::delay"));
+        assert!(selects("cargo test -p a --lib --test merged", "rt::flag::tests::pass"));
+        assert!(!selects("cargo test -p a --test merged", "rt::flag::tests::pass"));
+    }
+
+    #[test]
+    fn a_flag_the_guard_does_not_model_selects_nothing() {
+        let package = PlantedPackage::tests();
+        let selects = |command: &str, test: &str| package.selects(&CargoTestCommand::parse(command).expect("a cargo test"), test);
+        assert!(!selects("cargo test -p a --doc", "rt::flag::tests::pass"));
+        assert!(!selects("cargo test -p a --bin tool", "rt::flag::tests::pass"));
+        assert!(!selects("cargo test --workspace", "tran::delay"));
+        assert!(!selects("cargo test -p a --test merged -- --ignored", "tran::delay"));
     }
 
     #[test]

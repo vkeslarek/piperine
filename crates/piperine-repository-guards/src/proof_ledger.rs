@@ -78,9 +78,21 @@ impl ProofLedger {
             return Some(format!("no package {package}"));
         }
         let parsed = CargoTestCommand::parse(command)?;
-        let package = parsed.package()?;
-        let Some(tests) = self.targets.package(package) else { return Some(format!("no package {package}")) };
-        parsed.targets().into_iter().find(|target| !tests.targets.iter().any(|t| CargoTestCommand::names_target(target, &t.name))).map(|target| format!("no test target {package}/{target}"))
+        let packages = parsed.packages();
+        if let Some(package) = packages.iter().find(|package| self.targets.package(package).is_none()) {
+            return Some(format!("no package {package}"));
+        }
+        let missing = parsed.targets().into_iter().find(|target| packages.iter().all(|package| self.targets.package(package).is_some_and(|tests| !tests.targets.iter().any(|t| CargoTestCommand::names_target(target, &t.name)))));
+        missing.map(|target| format!("no test target {}/{target}", packages.join(",")))
+    }
+
+    /// Why a `Run` line cannot be judged, or `None`: a flag of its `cargo test` the ledger does not
+    /// model (`--doc`, `--bin`, `--workspace`, ...) makes the set of tests it runs unknown, so a
+    /// proof under it is refused by the flag's name. A lone command or a `Build` line runs itself
+    /// and judges nothing, so it is not held to this.
+    pub fn run_problem(&self, command: &str) -> Option<String> {
+        let flag = CargoTestCommand::parse(command)?.unsupported_flag()?.to_string();
+        Some(format!("flag {flag} is not one the proof ledger can judge"))
     }
 
     /// Whether the test a proof writes (`name` or `module::name`) exists where a command runs and
@@ -89,9 +101,7 @@ impl ProofLedger {
     /// modules may be left out.
     pub fn test_exists(&self, command: &str, test: &str) -> bool {
         let Some(parsed) = CargoTestCommand::parse(command) else { return true };
-        let Some(package) = parsed.package() else { return true };
-        let Some(tests) = self.targets.package(package) else { return false };
-        tests.selects(&parsed, test)
+        parsed.packages().into_iter().any(|package| self.targets.package(package).is_some_and(|tests| tests.selects(&parsed, test)))
     }
 
     /// Whether a function of that name is a test of the package.
@@ -111,7 +121,7 @@ impl ProofLedger {
         for file in &self.features {
             let runs = file.runs();
             for run in &runs {
-                if let Some(reason) = self.command_problem(&run.command) {
+                if let Some(reason) = self.command_problem(&run.command).or_else(|| self.run_problem(&run.command)) {
                     found.insert(DanglingReference { owner: file.feature().to_string(), subject: format!("Run {}", run.name), reason });
                 }
             }
