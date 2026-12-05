@@ -1,12 +1,68 @@
 # Python Host verification
 
-**Verdict**: FAIL
-**Proofs**: `proofs.md` at 31a763506 (committed as f49328890; HEAD b316001c2 differs only in `.specs/`)
-**Verifier**: independent sub-agent (author != verifier), 2026-12-05
+**Round**: 2
+**Verdict**: FAIL - every round-1 finding (F1-F15) is closed and its test now fails when the claim is false; two new Low findings (R1, R2) are open, and `proofs.md` (12613a62c) predates HEAD b3abcd893, so the gate cannot pass until `check_proofs.py` runs again
+**Proofs**: round 1 at 31a763506; round 2 at 12613a62c (`proofs.md`, 168 pass); HEAD b3abcd893
+**Verifier**: independent sub-agent (author != verifier), round 1 and round 2 on 2026-12-05
 
-The binding works: every probe below behaved as the spec says except the two `py init` edge cases
-(F2, F3). The verdict fails on one red repository guard at HEAD (F1), two spec edge cases the CLI
-does not meet, and several checks whose tests pass without holding their criterion.
+Round 1: the binding behaved as the spec says in every probe except the two `py init` edge cases
+(F2, F3); the verdict failed on a red guard (F1), those edge cases and checks looser than their
+criteria. Round 2 is below, before `## Round 2 (HEAD b3abcd893)
+
+Each closing commit was read, and each changed test was judged on whether it would fail if its
+claim were false. Runs and probes at HEAD:
+
+| Run or probe | Result |
+| --- | --- |
+| `cargo test -p piperine-cli --test book_buck` | ok (1 passed, 47 s): the binary prints the repinned listing |
+| `params={"Step.r1.r": True}` / `False` / `2000` | `E0802` "refuses the value `true`: it is not a number" / `false` likewise / accepted as 2000.0: the CLI's `--param Step.r1.r=true` gives the same text |
+| `params={"Top.r1.flag": True}` on a `bool` device param; `--param Top.r1.flag=true` | both `E0802` "the value does not fit the first field of the layout": Python and the CLI agree. That a `bool` device param cannot be written before elaboration at all is a Rust-host behaviour outside this feature |
+| `validate_verification.py python-host` | 1 error: `proofs.md` was written at 12613a62c, HEAD is b3abcd893 |
+
+| Finding | Closing commit | Closed? | Would the test now fail if the claim were false? |
+| --- | --- | --- | --- |
+| F1 | 574fa7723 | yes | yes - the 12 stale rows are gone and `**Run guards**` is now the whole package (`cargo test -p piperine-repository-guards`), green in `proofs.md` |
+| F2 | 4adb6f1a7 | yes | yes - `py.rs:225` asserts the whole line, "…has no such run; the available runs are: op, step" |
+| F3 | 4adb6f1a7 | yes | yes - asserts the whole line "there is no `Piperine.toml` in this directory"; checked before anything is created |
+| F4 | 641e1ff1a | yes | yes - an aliased run equals a `resolution` run column for column and differs from the default |
+| F5 | 3052641bf | yes | yes - code, file, line, column and excerpt of one and of two diagnostics, in order, and `code is None` for two |
+| F6 | 9467b230f | yes | yes - `test_every_rust_request_key_is_a_python_keyword_or_a_reviewed_exception` compares the fields of `RequestOverrides` with the keys the host lists, so a new field fails; each untested key now reaches the design (a `simparam` read of the tolerance itself, a bistable `nodeset`, `streams`, round counts) |
+| F7 | e18dc38b2 | yes | yes, with a heuristic - the AST markers a test reaches must include the member; `test_a_row_whose_test_does_not_call_the_member_fails_the_matrix` holds it. Name-based and loose for `__init__` rows (any `Session` or `open` passes), which is acceptable for a review sheet |
+| F8 | b03d54250 | yes | yes - parameters compared in order (reviewed tuples give the whole Python list) and an `Option` parameter must default to `None`; both mutations are tested |
+| F9 | 762510a18 | yes | yes - one valid rise after the refusals gives exactly `edge`, `tick` with `level` 7 and `t` 1 µs; a refusal that scheduled a drive would change them |
+| F10 | e9e91bb6c | yes | yes - a `bool` is read as the text `true`/`false`; the test asserts the exact CLI report |
+| F11 | d6d07dd8a | yes | yes - `test_the_buck_readme_sketch_is_marked_as_deferred_to_host_iii` (see R1 for the module it sits in) |
+| F12 | ec60dcacb | yes | yes - ten `host~` rows are now `holds`, each held in `test_book.py`, `test_project.py` or `test_verdict.py` at the code the sentence describes, and `the_python_outcome_claims_are_held_by_the_installed_package_test` holds that those tests name them. The six rows left as `prose` are framing sentences, the `Settings`/`RuntimeSelection` API description and the value-table cell "An integer up to 64 bits" |
+| F13 | d2043f585 | yes | yes - `pyo3` and `piperine-api` optional, default features empty, only `python` enables `dep:pyo3`, and no other manifest names `pyo3` or the extension |
+| F14 | 641e1ff1a | yes | yes - the `step` run's table starts with `time` and has 6 rows, and `op`'s columns differ |
+| F15 | 0a291ad80, 3140287da | yes | recorded by the orchestrator from the user's words; not a test |
+
+### The Book repin (b3abcd893)
+
+Only the `piperine run startup` listing of chapter 15 (`cli#56`) changes: 1 194 rows, only the
+`Startup.buck.vout` column. The largest move is 0.75 % relative (6.966992e-1 to 7.018927e-1 at
+234 µs, 5.2 mV during soft-start). The last row moves from 0.8025999 to 0.8024729 V. This branch
+changes no solver code (round 1 checked the diff), and `book_buck` passes at HEAD with the new
+numbers, so `main` prints the same numbers and its listing was already red there, as the commit
+says.
+
+Judged against CLAUDE.md ("Book/golden numbers may move after a solver change only while they
+stay within ngspice/analytic tolerance"):
+
+- **Where a reference exists, the move stays inside it.** In regulation the rows stay within
+  SPEC §2's 0.8 V ± 10 mV, which `buck_closed_loop::the_output_settles_within_10_millivolts_of_0_8_volts`
+  holds. The prose next to the listing says "within 3 mV of 0.8"; the new last row is 2.47 mV
+  away.
+- **The soft-start rows, where the 0.75 % move happens, have no ngspice or analytic reference.**
+  The commit says "the buck parity targets against ngspice stay green, so the move is inside the
+  parity tolerance". No buck target compares this run with ngspice: `buck_closed_loop` checks
+  modes, codes, the regulation mean and the shoot-through checks. The power-stage targets use
+  `ToleranceContract::TRAN_VOLTAGE` (reltol 1e-3), and this move is seven times that. So the rule
+  holds as far as it can be applied, but the commit's evidence does not support its claim (R2).
+  The repin is acceptable. Whether a soft-start waveform with no reference may be repinned at all
+  is the user's call.
+
+## Findings`.
 
 ## What was run beyond the proofs
 
@@ -126,3 +182,5 @@ Own examples (throwaway scripts, not committed), all against the installed wheel
 | F13. Nothing holds that `pyo3` stays optional | Low | PYH-01.2 also covers `cargo build --workspace --all-targets` without Python tooling; that rests on `pyo3`/`piperine-api` being `optional` behind `python` (`crates/piperine-python/Cargo.toml`), which no guard reads (C2 holds only `default-members`) | a guard over the manifest: `pyo3` optional and enabled only by `python` | d2043f585; C2 |
 | F15. spec.md has no `**Approved**:` line in the user's words | Low | `validate_verification.py` refuses: spec.md line 3 says "Refined draft" and lists approvals per decision, but carries no `**Approved**: <date> - user: "<words>"` line (tasks.md has one, 2026-12-03). Several rows of `## Assumptions` are still "Proposed" | the orchestrator records the user's approval of the spec in their words, or asks for it; a Verifier cannot write it | 0a291ad80 (recorded by the orchestrator); spec.md Approved line |
 | F14. The run-selection tests cannot tell `op` from `step` | Low | `test_session.py:28-33` and `:69-74` assert `top` and `backend`, the same for both runs of `examples/rc`; a binding that ignored the name would pass (other tests that run `step` would fail) | assert the selected analysis (for example the table's columns, or a run-specific key) | 641e1ff1a; C4 |
+| R1. A test of the Book claims errors, instead of skipping, without Matplotlib | Low | `crates/piperine-python/tests/test_book.py` `test_the_host_chapter_outcome_claims_hold` runs `import matplotlib` unconditionally, so a lane without the `plot` extra errors there (the CPython 3.11 no-extras lane of round 1 would). `test_plot.py` and `test_dataframes.py` use `pytest.importorskip` for the same extras | hold host~e526b25f in `test_plot.py` (which already skips without the extra), or `importorskip` in this test | |
+| R2. The buck repin's stated evidence does not cover the rows that moved | Low | b3abcd893's message says the ngspice buck parity targets keep the move inside parity tolerance. No buck target compares the `startup` run with ngspice, and the 0.75 % soft-start move is above `TRAN_VOLTAGE`'s 1e-3. The regulated rows do stay inside the analytic SPEC §2 bound | the user accepts the repin on the analytic bound, or a reference for the soft-start ramp is added; correct the justification | |
