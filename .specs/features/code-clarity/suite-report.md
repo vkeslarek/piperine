@@ -41,4 +41,69 @@ generics-phase-E targets arrived with the base; `piperine-parity` is 62 targets 
 
 ## After
 
-Written by T152.
+Taken at T153 on `feature/code-clarity-p24`: the census by `SuiteCensus::take()`; *Run s* is the sum of
+the `finished in` times of every test executable of the crate in one `cargo test -p <crate> --no-fail-fast`
+pass per crate (ngspice present, buck targets not run), the full-suite run of T155. Four fixture crates
+(`-device-`, `-heap-`, `-ir-`, `-language-`, `-numbers-fixtures`) did not exist in the before table; `piperine-repository-guards`
+has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows of the before table are `piperine-language` and
+`piperine-interpreter` here.
+
+| Crate | Integration targets | Tests in them | Unit tests (in `src/`) | Targets with 3 tests or fewer | Test lines (`tests/`) | Run s |
+|---|---|---|---|---|---|---|
+| `piperine` | 4 | 421 | 0 | 1 | 12518 | 171 |
+| `piperine-abi` | 2 | 53 | 4 | 0 | 2545 | 0 |
+| `piperine-analog-solver` | 3 | 66 | 45 | 0 | 2202 | 0 |
+| `piperine-api` | 6 | 231 | 79 | 1 | 6487 | 318 |
+| `piperine-cli` | 3 | 130 | 14 | 0 | 3557 | 236 |
+| `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 521 | 0 |
+| `piperine-digital-solver` | 3 | 159 | 2 | 0 | 4681 | 0 |
+| `piperine-heap-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
+| `piperine-interpreter` | 1 | 57 | 15 | 0 | 2709 | 0 |
+| `piperine-ir` | 2 | 162 | 1 | 0 | 8107 | 0 |
+| `piperine-ir-fixtures` | 1 | 2 | 0 | 1 | 60 | 0 |
+| `piperine-language` | 17 | 1428 | 2 | 0 | 34764 | 462 |
+| `piperine-language-fixtures` | 1 | 7 | 0 | 0 | 64 | 0 |
+| `piperine-numbers` | 2 | 22 | 0 | 0 | 2105 | 261 |
+| `piperine-numbers-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
+| `piperine-parity` | 11 | 608 | 49 | 0 | 16210 | 796 |
+| `piperine-plan` | 2 | 62 | 6 | 1 | 3162 | 0 |
+| `piperine-project` | 1 | 53 | 0 | 0 | 1358 | 0 |
+| `piperine-repository-guards` | 8 | 77 | 74 | 1 | 2431 | 96 |
+| `piperine-solver` | 7 | 299 | 38 | 1 | 9915 | 5 |
+| `piperine-transpile` | 5 | 117 | 62 | 0 | 8639 | 122 |
+| **total** | **80** | **3958** | **391** | **6** | **122035** | **2467** |
+
+## Difference
+
+After minus before, for the three columns the feature set out to move: targets, tests, run seconds. A new crate counts against zero.
+
+| Crate | Integration targets | Tests in them | Run s |
+|---|---|---|---|
+| `piperine` | -22 | -1 | -100 |
+| `piperine-abi` | -9 | +1 | +0 |
+| `piperine-analog-solver` | -10 | +0 | +0 |
+| `piperine-api` | -20 | +3 | -65 |
+| `piperine-cli` | -7 | -65 | +77 |
+| `piperine-device-fixtures` | +1 | +4 | +0 |
+| `piperine-digital-solver` | -13 | -5 | +0 |
+| `piperine-heap-fixtures` | +0 | +0 | +0 |
+| `piperine-interpreter` | -6 | +0 | +0 |
+| `piperine-ir` | -13 | +0 | +0 |
+| `piperine-ir-fixtures` | +1 | +2 | +0 |
+| `piperine-language` | -64 | -92 | +174 |
+| `piperine-language-fixtures` | +1 | +7 | +0 |
+| `piperine-numbers` | -6 | +0 | -68 |
+| `piperine-numbers-fixtures` | +0 | +0 | +0 |
+| `piperine-parity` | -51 | +12 | +172 |
+| `piperine-plan` | -7 | +1 | +0 |
+| `piperine-project` | -4 | +0 | +0 |
+| `piperine-repository-guards` | +8 | +77 | +96 |
+| `piperine-solver` | -49 | -45 | +2 |
+| `piperine-transpile` | -24 | +0 | -23 |
+| **total** | **-302** | **-170** | **+265** |
+
+The suite is 80 targets, not 382, with 3 958 integration tests, not 4 128, the unit tests rising from 339 to 391 (tests that
+moved into `src/`), and 6 targets of three tests or fewer, not 92. The run time did not fall in this measurement: the machine was
+shared with a second worker building in parallel (`piperine-language` ran 462 s of test time against 288 s before, with no test added there: the
+second worker's load is the likely cause, not measured separately), so the seconds column is reported as measured, not claimed as a gain; the per-crate rows
+that carry the simulation time (`piperine-parity`, `piperine-api`, `piperine-numbers`) are the long tail both times.
