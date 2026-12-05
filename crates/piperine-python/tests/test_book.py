@@ -116,3 +116,19 @@ def test_a_keyword_the_library_refuses_is_a_request_error(tmp_path: Path) -> Non
         with pytest.raises(piperine.RequestError) as raised:
             piperine.Session(directory / "divider.msl", analysis="transient", **keywords)
         assert raised.value.code == "P0010"
+
+
+def test_a_second_run_is_a_backend_error_and_a_refused_keyword_is_a_request_error_of_the_host_stage(tmp_path: Path) -> None:
+    """Chapter 23: a second `run()` is a `BackendError`; a refused keyword is a `RequestError` with the stage `host`."""
+    import piperine
+
+    directory = Layout.build(BLOCKS, LISTINGS["actions"], tmp_path)
+    session = piperine.Session(directory / "divider.msl", analysis="op")
+    session.run()
+    with pytest.raises(piperine.BackendError) as second:
+        session.run()
+    assert second.value.stage == "backend"
+    refused = pytest.raises(piperine.RequestError, piperine.Session, directory / "divider.msl", analysis="op", no_such_key=1)
+    assert refused.value.stage == "host"
+    assert "<code>BackendError</code> (<code>Failure::Backend</code> in Rust)" in BOOK
+    assert "or <code>host</code> when the key has no place in a manifest" in BOOK

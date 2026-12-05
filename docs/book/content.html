@@ -369,7 +369,7 @@ print(f"vout ends at {table['Step.vout'][-1]:.4f} V")</pre>
 <li><strong><code>import piperine</code></strong> loads the host library itself. The program does not call the <code>piperine</code> command, and does not need it installed.</li>
 <li><strong><code>piperine.Session(".", "step")</code></strong> opens a <strong>session</strong>: the project in this directory and its run <code>step</code>, as the manifest describes it. Opening does everything the command does before an analysis starts: it reads the sources, checks them and compiles the design.</li>
 <li><strong><code>with … as session:</code></strong> closes the session when the block ends, whatever happened inside.</li>
-<li><strong><code>session.run()</code></strong> runs the analysis and hands back its <strong>table</strong>. A session runs once; a second run is a second session.</li>
+<li><strong><code>session.run()</code></strong> runs the analysis and hands back its <strong>table</strong>. A session runs once; a second <code>run()</code> is a <code>BackendError</code> (<code>Failure::Backend</code> in Rust), and a second run is a second session.</li>
 <li><strong><code>table.columns</code></strong> is the header you saw on the terminal and <code>len(table)</code> the number of rows. <code>table["Step.vout"]</code> is one column, as a NumPy array of numbers, not of text, so <code>[-1]</code> is its last value.</li>
 </ol>
 
@@ -11977,7 +11977,7 @@ flowchart TD
 <ol class="steps">
 <li><strong>Open.</strong> The sources are read, checked and elaborated with the request's params bound, and the design is built on the backend. A fault at any of these stages is the failure of opening; no half-open session exists.</li>
 <li><strong>Prepare.</strong> Before the run, a program may read the metadata and schedule the actions of the table below.</li>
-<li><strong>Run, once.</strong> <code>run</code> executes the request's analysis and gives its table. A second <code>run</code> is refused: open another session, which costs no second compilation.</li>
+<li><strong>Run, once.</strong> <code>run</code> executes the request's analysis and gives its table. A second <code>run</code> is refused with a <code>BackendError</code> (<code>Failure::Backend</code> in Rust): open another session, which costs no second compilation.</li>
 <li><strong>Read.</strong> The table, the records and the verdict of the completed run.</li>
 <li><strong>Close.</strong> In Rust the session is released when it goes out of scope. In Python <code>close()</code> releases it, a second <code>close()</code> does nothing, and <code>with</code> closes for you. A table, the records and the verdict you already hold stay valid after the close.</li>
 </ol>
@@ -12131,7 +12131,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <tbody>
 <tr><td><code>Package</code></td><td><code>PackageError</code></td><td><code>package</code></td><td>The manifest or a dependency breaks a rule, or cannot be found.</td></tr>
 <tr><td><code>Diagnostics</code></td><td><code>DiagnosticsError</code></td><td>the language stage that stopped, such as <code>parse</code> or <code>typeck</code></td><td>The sources have mistakes. It carries the diagnostics.</td></tr>
-<tr><td><code>Request</code></td><td><code>RequestError</code></td><td><code>request</code></td><td>A run table of the manifest is malformed, at a place in the file. In Python a keyword the library refuses is this class too.</td></tr>
+<tr><td><code>Request</code></td><td><code>RequestError</code></td><td><code>request</code></td><td>A run table of the manifest is malformed, at a place in the file. In Python a keyword the library refuses is this class too. Its stage is <code>request</code>, or <code>host</code> when the key has no place in a manifest.</td></tr>
 <tr><td><code>NoRun</code></td><td><code>NoRunError</code></td><td><code>request</code></td><td>The name is no run of the project, or none was named and the project has no run or several. It lists the run names.</td></tr>
 <tr><td><code>Host</code></td><td><code>HostError</code></td><td><code>host</code></td><td>A refusal with a code and no place in a source: a param path that names nothing, a value the design refuses, an action on a port that does not exist.</td></tr>
 <tr><td><code>Backend</code></td><td><code>BackendError</code></td><td><code>backend</code></td><td>The backend cannot build or run the design: the interpreter given a design it does not run, a Rust compiler that is missing or fails.</td></tr>
