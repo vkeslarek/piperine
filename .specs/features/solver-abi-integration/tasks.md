@@ -777,10 +777,11 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 **C26** - No source names the strength table, `LogicValue`, the two-phase contract, `DigitalState` or `EventQueue` (SAI-14, Port AC 5) (retired by code-clarity T9: a guard against names a past refactor removed; no way back to them)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C27** - Every function of every test device passes the partials verifier (SAI-15, Port AC 4): the helper libraries at a table of operating points and at generic points, each target's own devices (`parity_baseline`'s among them) in that target, and a guard names every hand-written device of the suite in a check (a failure fixture is held to its declared failure) (the lone count of `its_devices_pass_the_partials_verifier` declarations in piperine-solver was removed by code-clarity T155: the per-target declarations became one `PartialsCheck` in piperine-device-fixtures, MD-85; the run proofs below hold the claim)
+**C27** - Every function of every test device passes the partials verifier (SAI-15, Port AC 4): the helper libraries at a table of operating points and at generic points, each target's own devices (`parity_baseline`'s among them) in that target, and a guard names every hand-written device of the suite in a check (a failure fixture is held to its declared failure) (the lone count of `its_devices_pass_the_partials_verifier` declarations in piperine-solver was removed by code-clarity T155: the per-target declarations became one `PartialsCheck` in piperine-device-fixtures, MD-85; the run proofs below hold the claim, its guard half by `every_hand_written_device_lives_in_the_fixtures_crate`, which scans `crates/piperine-solver/tests` for a `Device` impl)
 Proof: run solver | test every_device_function_passes_the_partials_verifier ... ok
 Proof: run partials | test its_devices_pass_the_partials_verifier ... ok
 Proof: run partials | test every_device_of_the_crate_is_in_the_list ... ok
+Proof: run abi_devices | test abi_devices::every_hand_written_device_lives_in_the_fixtures_crate ... ok
 Proof: run partials | test its_devices_pass_the_partials_verifier ... ok
 
 **C28** - The analog sub-solver names no digital type (SAI-14, Port AC 6)
