@@ -27,10 +27,15 @@ module Top() {
 
 
 def test_a_named_run_is_selected(repository: Path) -> None:
-    session = piperine.Project.open(repository / "examples" / "rc").session("step")
+    project = piperine.Project.open(repository / "examples" / "rc")
+    session = project.session("step")
     assert isinstance(session, piperine.Session)
     assert session.top == "Step"
     assert session.backend == "rust"
+    table = session.run()
+    assert table.columns[0] == "time", "the `step` run is the transient"
+    assert table.row_count == 6, "stop 5 us printed every 1 us"
+    assert project.session("op").run().columns != table.columns, "the `op` run is another analysis"
 
 
 def test_the_sole_run_is_selected_without_a_name(tmp_path: Path) -> None:
@@ -70,6 +75,10 @@ def test_session_path_is_the_project_session_alias(repository: Path) -> None:
     alias = piperine.Session(repository / "examples" / "rc", run="step")
     direct = project.session("step")
     assert (alias.top, alias.backend) == (direct.top, direct.backend)
+    alias_table, direct_table = alias.run(), direct.run()
+    assert alias_table.columns == direct_table.columns and alias_table.columns[0] == "time"
+    assert alias_table.row_count == direct_table.row_count == 6
+    assert piperine.Session(repository / "examples" / "rc", run="op").run().columns != alias_table.columns
 
 
 def test_an_unknown_keyword_is_request_error_p0010(repository: Path) -> None:
@@ -90,8 +99,13 @@ def test_a_bad_keyword_value_is_request_error_p0010(repository: Path) -> None:
 
 def test_time_resolution_is_the_resolution_alias(repository: Path) -> None:
     project = piperine.Project.open(repository / "examples" / "rc")
-    session = project.session("step", time_resolution=1e-7)
-    assert session.backend == "rust"
+    aliased = project.session("step", time_resolution=1e-7).run()
+    named = project.session("step", resolution=1e-7).run()
+    default = project.session("step").run()
+    assert aliased.columns == named.columns
+    for column in named.columns:
+        assert aliased[column].tolist() == named[column].tolist(), column
+    assert any(aliased[column].tolist() != default[column].tolist() for column in default.columns), "the value is the resolution, not dropped"
     with pytest.raises(piperine.RequestError) as raised:
         project.session("step", resolution=1e-6, time_resolution=1e-7)
     assert raised.value.code == "P0010"
