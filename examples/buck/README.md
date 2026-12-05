@@ -95,8 +95,9 @@ during a run, and reads `pgood`, `fault`, `mode` and any node or carrier by path
 
 The Rust host of `tests/buck_scenarios.rs` does this today with `Session::drive` and
 `Session::set_at` of `piperine-api`, and judges what each run prints against `SPEC.md` §10. A
-sketch in Python of three scenarios of §10. No such host exists yet for Python (B4), and a Rust
-host has no wait for an event or read at an instant either. The names are illustrative, in the
+sketch in Python of three scenarios of §10. The Python host binds the current `piperine-api`
+(`drive`, `set_at`), but this sketch needs `await`, a read at an instant and `until`, which neither
+host has: it is deferred to `host-iii` and is not runnable. The names are illustrative, in the
 style of the spec's own sketches:
 
 ```python

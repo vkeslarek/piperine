@@ -132,3 +132,13 @@ def test_a_second_run_is_a_backend_error_and_a_refused_keyword_is_a_request_erro
     assert refused.value.stage == "host"
     assert "<code>BackendError</code> (<code>Failure::Backend</code> in Rust)" in BOOK
     assert "or <code>host</code> when the key has no place in a manifest" in BOOK
+
+
+def test_the_buck_readme_sketch_is_marked_as_deferred_to_host_iii() -> None:
+    """PYH-15.1: a sketch that needs waits, reads at an instant or `until` is marked deferred, not claimed runnable."""
+    readme = (REPOSITORY / "examples" / "buck" / "README.md").read_text()
+    before, fence, _ = readme.partition("```python")
+    assert fence, "the README keeps its sketch"
+    preamble = before[-600:]
+    assert "deferred to `host-iii`" in preamble and "not runnable" in preamble
+    assert "No such host exists yet for Python" not in readme
