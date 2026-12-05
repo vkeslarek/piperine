@@ -182,22 +182,22 @@ User, 2026-11-18, verbatim: "Coloca na feature do code-clarity também para come
 
 ## Requirement Traceability
 
-| Requirement ID | Story | Phase | Status |
-| -------------- | ----- | ----- | ------ |
-| CC-01 | P1: structure | Design | Pending |
-| CC-02 | P1: structure | Design | Pending |
-| CC-03 | P1: structure | Design | Pending |
-| CC-04 | P1: owners | Design | Pending |
-| CC-05 | P1: names | Design | Pending |
-| CC-06 | P2: small methods | Design | Pending |
-| CC-07 | P2: abstractions | Design | Pending |
-| CC-08 | P2: data path | Design | Pending |
-| CC-09 | P1: no behaviour change | Design | Pending |
-| CC-10 | P1: commented code | Design | Pending |
-| CC-11 | P1: no special cases | Design | Pending |
-| CC-12 | P1: lean tests | Design | Pending |
+| Requirement ID | Story | Tasks | Phase | Status |
+| -------------- | ----- | ----- | ----- | ------ |
+| CC-01 | P1: structure | T6, T149, T154 | Execute | Done |
+| CC-02 | P1: structure | T6, T28, T31, T48-T50, T55, T59, T70-T75, T78, T85, T125, T137 | Execute | Done |
+| CC-03 | P1: structure | T2, T5, T29, T51-T52 | Execute | Done |
+| CC-04 | P1: owners | T3, T6, T41-T50, T60, T62, T77, T79, T81-T84, T152 | Execute | Done |
+| CC-05 | P1: names | T7, T53, T58, T61, T69-T76, T92-T97, T99, T124, T126-T140 | Execute | Done |
+| CC-06 | P2: small methods | T53-T54, T56-T57, T62, T76, T80-T81, T83, T85, T93, T97-T99, T152 | Execute | Done |
+| CC-07 | P2: abstractions | T15, T17-T27, T30, T32-T33, T152 | Execute | Done |
+| CC-08 | P2: data path | T61, T149-T150 | Execute | Done |
+| CC-09 | P1: no behaviour change | T1, T16, T132, T136, T155 | Execute | Done |
+| CC-10 | P1: commented code | T7, T16, T140-T148, T151 | Execute | Done |
+| CC-11 | P1: no special cases | T100-T123 | Execute | Done |
+| CC-12 | P1: lean tests | T4, T8-T14, T34-T40, T63-T68, T86-T91, T153, T155 | Execute | Done |
 
-**Coverage:** 11 total, 0 mapped to tasks, 11 unmapped (tasks come after the Fable inventory).
+**Coverage:** 12 total, 12 mapped to tasks, 0 unmapped.
 
 ## Assumptions & Open Questions
 

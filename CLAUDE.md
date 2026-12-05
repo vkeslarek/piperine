@@ -120,6 +120,9 @@ cargo test -p piperine --test integrated      # small mixed-signal designs end t
   `tests/scenarios.rs`, `tests/buck_scenarios.rs`, fixtures in `tests/e2e/`.
 - `crates/piperine-repository-guards/tests/suite/suite_hygiene.rs` guards the suite: no switched-off code, no
   `#[ignore]`, no target without `//!`, no file-scope lint suppression, no dead identifiers.
+- `crates/piperine-repository-guards` holds the other guards (`boundaries`, `documentation`, `naming`, `ownership`,
+  `proof_ledger`, `structure`, `worklists`), each a ratchet over `allowances/`; the suite before and after is
+  `.specs/features/code-clarity/suite-report.md`.
 - Never weaken an assertion to make a test pass. Re-pins are exact.
 - Frozen corpora: `tests/fixtures*`, the twin goldens. Book/golden numbers may move after a
   solver change only while they stay within ngspice/analytic tolerance.

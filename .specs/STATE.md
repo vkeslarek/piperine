@@ -1991,6 +1991,11 @@ rules once the feature has landed, from the approved `.specs/features/code-clari
 
 ## Handoff Snapshot
 
+### Feature - `code-clarity` (2026-12-05)
+
+T1 to T155 are committed on `feature/code-clarity-p24`; the full suite ran once at T155, the Verifier and `check_proofs.py` are the orchestrator's next step, then the user's review and merge (MD-85).
+State: see `.specs/features/code-clarity/tasks.md` `## Handoff`.
+
 ### Feature - `solver-abi-integration` (2026-11-15)
 
 The Element contract and the two-phase digital engine are gone (MD-62); every
