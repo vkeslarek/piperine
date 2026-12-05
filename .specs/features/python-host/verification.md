@@ -1,0 +1,128 @@
+# Python Host verification
+
+**Verdict**: FAIL
+**Proofs**: `proofs.md` at 31a763506 (committed as f49328890; HEAD b316001c2 differs only in `.specs/`)
+**Verifier**: independent sub-agent (author != verifier), 2026-12-05
+
+The binding works: every probe below behaved as the spec says except the two `py init` edge cases
+(F2, F3). The verdict fails on one red repository guard at HEAD (F1), two spec edge cases the CLI
+does not meet, and several checks whose tests pass without holding their criterion.
+
+## What was run beyond the proofs
+
+| Run | Result |
+| --- | --- |
+| `pytest tests/test_setup.py` (installed package, real `py init`) | 3 passed (450 s). The venv it creates holds a non-editable install from `file://…/crates/piperine-python`, `numpy` and `pytest` only: no Matplotlib, pandas or Polars, and `import piperine` works there. |
+| Fresh CPython 3.11.18 venv (`uv`), the cp311-abi3 wheel, no extras | `import piperine` works outside the checkout; `test_import`, `test_table`, `test_errors`, `test_project`, `test_dataframes` 20 passed, 1 skipped (DataFrames absent). |
+| `cargo test -p piperine-api --test host twins` | ok: the Rust host's typed tables are the seven `.typed` oracles exactly. |
+| `cargo test -p piperine-repository-guards` (all targets, not only `boundaries`) | **FAILED**: `worklists::every_unnamed_test_has_exactly_one_verdict` (F1). Every other target passes. |
+
+Own examples (throwaway scripts, not committed), all against the installed wheel:
+
+| Probe | Result |
+| --- | --- |
+| `time_resolution=1e-7` vs `resolution=1e-7` vs default on `rc/step` | identical to `resolution`, different from the default: the alias works (the test does not show it, F4). |
+| `Int<100> = 5` column (a wide integer kind whose value fits `int64`) | `object` of exact `int`, as the value contract says. |
+| An `Option<f64>` signal that turns `Some` at 1 µs | `opt` object `[None, Some(2.5), Some(2.5)]`, `opt.value` object `[ABSENT, 2.5, 2.5]`; a bool signal is `bool`. |
+| A writable copy of a column (`flags.writeable = True`, then write) | the table's next snapshot is unchanged. |
+| Two type errors in one file, `Project.check()` | one `DiagnosticsError`, `code None`, `diagnostics` `[(E0180, 1, 25), (E0180, 1, 41)]` in order; `str(error)` is byte for byte what `piperine check` prints. |
+| A parse error (`E0900`), `str(error)` vs `piperine check` | byte for byte identical. |
+| `diagnostics` of the `type_error` fixture | `Diagnostic('E0180', …, file='lib.msl', line=2, column=18, excerpt='    flag: bool = 1.5;')`. |
+| `reltol`, `abstol`, `vntol`, `trtol`, `streams`, `simparam` keywords | each changes the result as it should; bad values of `reltol`, `nodeset`, `maxmicro`, `per_decade` are `RequestError` P0010. |
+| Refused drives (`1`, `1.0`, `300`, `True`, past `stop`, an `out` port) then one valid rise | exactly one `edge` and one `tick` record with the valid values: the refusals changed nothing. |
+| `metadata()` after a run; `backend="interp"` transient | works; `Built('interpreted', None)`. |
+| `params={"Step.r1.r": True}` | accepted as `1.0` (F10); the CLI's `--param Step.r1.r=true` is `E0802`. |
+| `piperine py init --run nope` | `error: run \`nope\`: the project . has no such run`: no available run names (F2). |
+| `piperine py init` in a directory with no `Piperine.toml` | `error: project .: the package failed with 1 error(s): E0170`: `Piperine.toml` is not named (F3); no venv and no test written (holds). |
+| `py init` with `PIPERINE_PYTHON_SOURCE`, with the checkout found upward, outside the checkout with neither | installs that source; installs the found checkout; fails naming `--source` and `PIPERINE_PYTHON_SOURCE`. |
+| `py init` in a project with no runs | writes a test that only opens the project (no invented run). |
+
+## Checks
+
+| Check | Test | Holds |
+| --- | --- | --- |
+| C1 | `test_import.py` `test_the_wheel_carries_the_stable_abi_tag_of_the_floor`, `test_the_package_is_imported_from_the_installation_not_the_checkout`; `test_setup.py` `test_init_creates_the_environment_and_the_test` | yes - the WHEEL tag `cp311-abi3-` is read from the installed distribution; the setup venv installs from source, non-editable, with no plot or DataFrame package |
+| C2 | `boundaries` `default_members_are_the_green_crates` | partly - adding `piperine-python` to `default-members` fails the drift guard; nothing holds that `pyo3` stays an optional dependency, which is what keeps `cargo build --workspace` Python-free (F13) |
+| C3 | `test_project.py` `test_a_package_opens_and_lists_its_runs_in_manifest_order`, `test_a_lone_file_opens_with_no_run_table`, `test_a_file_under_the_package_src_is_refused` | yes |
+| C4 | `test_session.py` `test_a_named_run_is_selected` and five more | partly - `op` and `step` of `examples/rc` share the top `Step`, so asserting `top == "Step"` and `backend` cannot tell which run was selected; the same holds for the `Session(path)` alias test (F14) |
+| C5 | `test_session.py` `test_time_resolution_is_the_resolution_alias` and eight more | partly - unknown keys, bad values, CLI-only keys and backend precedence are held; the alias test asserts only that `time_resolution` is accepted, not that its value is the resolution (F4) |
+| C6 | `test_run.py` `test_manifest_output_destinations_create_no_files`, `test_a_second_run_is_the_rust_refusal`; `test_errors.py` `test_the_library_prints_nothing` | yes |
+| C7 | `test_host_surface.py` `test_the_checked_in_table_covers_the_installed_host_surface`, `test_a_changed_signature_fails_the_gate`, `test_a_changed_default_or_shape_fails_the_gate` | partly - the signature check accepts any permutation of the parameter names and the default check compares which parameters have defaults, not their values (F8); `RequestOverrides` is excepted whole, so its fields are never compared (F6) |
+| C8 | `test_host_surface.py` `test_every_signature_adaptation_names_a_bound_row` | yes |
+| C9 | `test_host_surface.py` `test_a_missing_binding_and_an_unbound_rust_member_each_fail`, `test_a_removed_native_binding_fails_the_gate` | yes - removing `_Session.run` from the installed inventory fails although the facade still resolves |
+| C10 | `test_host_surface.py` `test_a_stale_row_a_wildcard_and_a_changed_member_each_fail` | partly - a stale, wildcard or unresolvable row fails; a new Rust request key (a field of the excepted `RequestOverrides`) changes nothing in the gate (F6) |
+| C11 | `test_host_surface.py` `test_a_stale_row_a_wildcard_and_a_changed_member_each_fail` | yes |
+| C12 | `test_table.py` (six tests), `test_python_edges.py` `test_a_negative_column_index_counts_from_the_last_column` | yes - values and dtypes asserted exactly, bits for f16/f32/f128; probes for a small wide integer and a partly absent column agree |
+| C13 | `test_csv.py` `test_csv_expands_composites_keeps_types_and_never_reruns`, `test_a_write_failure_is_io_error_naming_the_path` | yes |
+| C14 | `test_dataframes.py` (five tests) | yes |
+| C15 | `test_run.py` (five record tests) | yes |
+| C16 | `test_verdict.py` (seven tests) | yes - the last margin per target is held on a fixture that sets each target twice |
+| C17 | `test_errors.py` `test_every_failure_variant_has_its_exception`; `test_project.py` `test_one_check_failure_raises_its_mapped_exception`, `test_several_check_failures_are_one_exception_group` | partly - each variant is held through a real failing operation; "multiple diagnostics retain their order and individual codes" has no Python test: `Failure.diagnostics` is asserted nowhere (F5) |
+| C18 | `test_errors.py` `test_the_cli_report_is_the_exception_text`; `a_language_diagnostic_has_its_code_file_line_excerpt_and_stage`; `check_writes_the_host_report_byte_for_byte` | partly - `str(error)` is held byte for byte; the structured source diagnostics PYH-06.2 requires the exception to carry are held only on the Rust side, never in Python (F5) |
+| C19 | `test_host_surface.py` `test_the_checked_in_table_covers_the_installed_host_surface`, `test_the_gate_inspects_the_installed_module_not_only_the_stub` | yes - an independent enumeration of `pub fn` in `piperine-api/src` finds only methods of non-re-exported types outside the inventory |
+| C20 | `test_seven_twins.py` `test_a_twin_matches_the_rust_host_values[*]`, `test_the_oracle_resolves_the_reverse_currents_a_loose_tolerance_would_hide` | yes for tables - exact equality to the `.typed` oracle, which `crates/piperine-api/tests/host/twins.rs` holds to the Rust host (ran green); the record half is vacuous, every twin delivers 0 records |
+| C21 | `test_api_matrix.py` `test_every_bound_operation_has_a_matrix_row_and_a_real_test` | partly - the matrix requires that a test of that name exists, not that it calls the member (F7); read by hand, every row's test does exercise its member |
+| C22 | `test_api_matrix.py` `test_removing_a_row_or_a_test_fails_the_matrix`, `test_a_stale_row_and_an_uncovered_bound_operation_fail` | yes |
+| C23 | `test_api_matrix.py` `test_the_matrix_uses_the_surface_keys_and_registers_the_seven_twins`, `test_the_matrix_runs_from_the_installed_package` | yes |
+| C24 | `test_metadata.py` `test_a_structural_param_text_selects_its_shape_before_elaboration`, `test_an_exact_integer_and_a_wide_integer_keep_their_digits`, `test_an_out_of_range_param_text_is_the_rust_e0802` | yes |
+| C25 | `test_metadata.py` (three), `test_source.py` (four) | yes |
+| C26 | `test_analyses.py` (nine) | yes - each analysis's columns, order and values against analytic or reference numbers; the dc axis is first |
+| C27 | `py_init_creates_the_venv_and_the_test`; `test_setup.py` `test_init_creates_the_environment_and_the_test`, `test_init_leaves_the_manifest_unchanged` | yes |
+| C28 | `py_init_names_the_failing_step`, `py_init_flags_parse`, `an_invalid_py_flag_is_a_usage_error` | no - the test asserts only the error prefixes; the spec's edge cases fix more and the CLI does not meet them: an unknown `--run` lists no run names (F2), a missing project does not name `Piperine.toml` (F3); `PIPERINE_PYTHON_SOURCE` and the upward search have no test (probed: they work) |
+| C29 | `py_init_run_writes_a_test_that_runs_it`, `py_init_a_second_run_keeps_the_venv_and_the_test_until_forced`, `py_alone_prints_its_help`; `test_setup.py` `test_the_generated_test_passes_in_that_environment` | yes |
+| C30 | `test_host_actions.py` (eight), `test_source.py` (two) | partly - codes and event order are held; in `test_every_drive_and_set_refusal_is_the_rust_code` the closing "the refused actions changed nothing" is vacuous: with no valid stimulus there are no records whatever the refusals did (F9); the pattern, text and source tests do hold it |
+| C31 | `test_runtime.py` (four) | yes - with a 1 s switch interval the worker can advance only if the native run releases the GIL |
+| C32 | `test_backend.py` (four), `a_named_compiler_that_cannot_run_is_a_backend_error` | yes |
+| C33 | `test_plot.py` (three), `test_extras.py` `test_the_extras_the_error_messages_name_are_declared` | yes |
+| C34 | `test_book.py` `test_every_python_listing_of_the_book_has_its_output`, `test_the_listing_prints_what_the_book_shows[*]`; `the_python_listings_are_the_ones_the_installed_package_tests_run` | partly - every Book Python listing runs and prints what the Book shows; "the README holds no Python example" holds only for the root README: `examples/buck/README.md` keeps a Python sketch whose marker is stale and does not name `host-iii` (F11) |
+| C35 | `every_cli_listing_of_the_book_is_what_the_binary_prints`, `the_rust_listings_build_and_print_what_the_book_shows`, `every_host_listing_selects_lines_inside_its_block`, `the_library_refuses_and_fails_as_the_chapter_says`, `the_python_only_claims_are_held_by_the_installed_package_test` | yes for the listings PYH-15.2 names; chapter 23's outcome sentences are mostly filed as `prose` (F12) |
+
+## Audit closures (`audit.md`)
+
+| Row | Closure holds? |
+| --- | --- |
+| H1 | yes for the three guards it named (naming, structure, test-only items pass); but another guard target is red at HEAD (F1) |
+| H2 | yes (ledger corrected) |
+| H3 | yes - exact comparison to the Rust host's typed tables; the record comparison is a count, and every twin has 0 records |
+| H4 | yes - `test_a_removed_native_binding_fails_the_gate` |
+| M1 | partly - names, arity, `Option` parameters, fields and variants are compared; order is not (any permutation passes) and default values are not (F8) |
+| M2 | yes - extras declared and held by `test_extras.py` |
+| M3 | yes - `Session.statistics` is bound and tested (its values are not compared to the Rust host, only bounded) |
+| M4 | yes - no `_FailureMap` in `src/`; failures come from real operations |
+| L1 | yes |
+| L2 | yes - no `format!("{x:?}")` match in `src/` |
+| L3 | yes - per-checkout cache name in `conftest.py` |
+| L4 | yes - `scan_visitor.rs:130` gates the permit on `piperine-python` |
+| L5, L6, L7, L8 | yes - `test_python_edges.py` |
+| L9 | yes - MD-89 in `STATE.md` |
+| L10 | yes - no `KeywordOverrides` row in `long_functions.tsv` |
+| L11 | yes - re-run here on a fresh CPython 3.11.18 venv |
+
+## Full-suite runs
+
+| Run | Result |
+| --- | --- |
+| `cargo test -p piperine --test book` | 364 passed, 0 failed (claim and inventory guards included) |
+| `cargo test -p piperine-api -p piperine-cli -p piperine-python` | 481 passed in 15 targets, 0 failed (the CLI twins, `host`, `commands` and `piperine-python`'s Rust unit tests included) |
+| `cargo test -p piperine-repository-guards` | 1 failed: `worklists::every_unnamed_test_has_exactly_one_verdict` (F1); every other test passes |
+| `pytest tests/test_setup.py` | 3 passed |
+
+## Findings
+
+| Finding | Severity | Evidence | Fix | Closed |
+| --- | --- | --- | --- | --- |
+| F1. A repository guard is red at HEAD | High | `cargo test -p piperine-repository-guards --test worklists`: `every_unnamed_test_has_exactly_one_verdict` fails with 12 stale rows in `.specs/features/code-clarity/uncited_tests.tsv` (`py_init_*`, `check_writes_the_host_report_byte_for_byte`, `a_named_compiler_that_cannot_run_is_a_backend_error`, `a_language_diagnostic_has_its_code_file_line_excerpt_and_stage`, `the_selected_backend_is_the_flag_then_the_variable_then_the_key_then_rust`, `every_host_listing_selects_lines_inside_its_block`): 31a763506 cited them in `## Checks`. The proofs ran only `--test boundaries`, so this was not seen | delete the 12 rows; run the whole guards package at the gate | |
+| F2. `py init --run NAME` with an unknown run does not list the available runs | Medium | spec Edge Cases: "WHEN `--run` names no run THEN the command SHALL fail with the available run names". Probe on `examples/rc`: `error: run \`nope\`: the project . has no such run`. `crates/piperine-cli/tests/commands/py.rs:226` asserts only the prefix `error: run \`nope\`` | name the runs (`op`, `step`) in the error; assert them in the test | |
+| F3. `py init` outside a project does not name the missing `Piperine.toml` | Medium | spec Edge Cases: "fail naming the missing `Piperine.toml`". Probe: `error: project .: the package failed with 1 error(s): E0170`. `py.rs:220` asserts only `error: project` | name `Piperine.toml` in the error; assert it | |
+| F4. The `time_resolution` alias test does not hold the alias | Medium | `test_session.py:91-98` asserts only that `session("step", time_resolution=1e-7)` opens and that both keys together are refused; a binding that dropped the value passes. Probe: the alias does give `resolution`'s result | compare a run with `time_resolution=x` to one with `resolution=x`, and to the default | |
+| F5. No Python test holds the structured diagnostics | Medium | PYH-06.1 "multiple diagnostics retain their order and individual codes", PYH-06.2 "the exception SHALL carry structured source diagnostics": `Failure.diagnostics` is asserted in no test under `crates/piperine-python/tests/` (only the gate lists the attribute). Probe: two type errors give `[(E0180, 1, 25), (E0180, 1, 41)]`, correct | assert `diagnostics` (codes, order, file, line, column, excerpt) on a two-error source and on `type_error` | |
+| F6. A new Rust request key escapes the parity gate | Medium | `host_surface.tsv` excepts `RequestOverrides` whole ("request keys arrive as Python keywords"); `_shape_problems` compares fields of bound types only, and `src/request.rs:38` `KEYS` is a hand list. Adding a field to `RequestOverrides` fails no gate or test (PYH-16.3/16.4). Also `reltol`, `abstol`, `vntol`, `trtol`, `maxrounds`, `maxmicro`, `nodeset`, `simparam`, `streams` have no Python test (probed: all work) | compare `RequestOverrides`' public fields with the Python keys (the CLI-only four excepted by name); test that each key reaches the request | |
+| F7. The API matrix does not check that the test calls the member | Low | `test_api_matrix.py:84` checks only that a function of that name exists; C21 claims "a real test that calls it". A row naming any existing test passes | require the test body to reference the member (AST), or narrow the claim | |
+| F8. The signature gate accepts reordered parameters and ignores default values | Low | `test_host_surface.py:365` `if python != wanted and sorted(python) != sorted(wanted)` passes a permutation; `_default_problems` compares the set of defaulted names only. C7 claims "the same parameters, defaults" | compare in order (positional), or state the reviewed reason; compare default values where Rust has them | |
+| F9. "The refused actions changed nothing" is vacuous for drives | Low | `test_host_actions.py:200-201`: the session has no valid stimulus, so its records are empty whatever the refusals did. Probe: refusals followed by one valid rise give exactly one `edge`/`tick` with the valid values | add a valid stimulus after the refusals and assert its records | |
+| F10. `params` accepts a Python `bool` as a number | Low | `params={"Step.r1.r": True}` opens with `r = 1.0`; the CLI's `--param Step.r1.r=true` is `E0802`, and `drive("level", True)` is refused (`E0802`). A Python-only acceptance (PYH-16.2) | refuse `bool` in `params` with P0010, as `drive` does; test it | |
+| F11. The buck README's Python sketch is stale and not marked `host-iii` | Low | `examples/buck/README.md:98` "No such host exists yet for Python (B4)" — a Python host now exists; PYH-15.1 wants `host-iii` sketches marked deferred to `host-iii`. C34's "the README holds no Python example" skips this README | mark the sketch deferred to `host-iii` and drop the stale B4 sentence | |
+| F12. Chapter 23's outcome sentences are filed as `prose` | Low | `tests/book/inventory.tsv`: 16 of 23 `host~` claims are `prose` (the guard's false-alarm verdict), among them outcome claims: host~cf9dc36f "A margin informs; it never fails a run", host~44f20c77 "The library never prints it by itself", host~a05cecec "A check that finds faults gives all of them", host~fde46ee9 (what is a `BackendError`), host~af78276c (`metadata()` before or after the run). PYH-15.2 binds listings, and these are listings' prose, so it is not a breach of the criterion; but it uses `prose` for true claims, which RE-03 does not allow. Probed: none is false; most are held by pytest tests that do not cite them | turn them into `holds` rows held the way `the_python_only_claims_are_held_by_the_installed_package_test` holds host~9820f291 | |
+| F13. Nothing holds that `pyo3` stays optional | Low | PYH-01.2 also covers `cargo build --workspace --all-targets` without Python tooling; that rests on `pyo3`/`piperine-api` being `optional` behind `python` (`crates/piperine-python/Cargo.toml`), which no guard reads (C2 holds only `default-members`) | a guard over the manifest: `pyo3` optional and enabled only by `python` | |
+| F15. spec.md has no `**Approved**:` line in the user's words | Low | `validate_verification.py` refuses: spec.md line 3 says "Refined draft" and lists approvals per decision, but carries no `**Approved**: <date> - user: "<words>"` line (tasks.md has one, 2026-12-03). Several rows of `## Assumptions` are still "Proposed" | the orchestrator records the user's approval of the spec in their words, or asks for it; a Verifier cannot write it | |
+| F14. The run-selection tests cannot tell `op` from `step` | Low | `test_session.py:28-33` and `:69-74` assert `top` and `backend`, the same for both runs of `examples/rc`; a binding that ignored the name would pass (other tests that run `step` would fail) | assert the selected analysis (for example the table's columns, or a run-specific key) | |
