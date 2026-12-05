@@ -1,5 +1,7 @@
 # Python Host Specification
 
+**Approved**: 2026-11-18 - user: "Sobre as open questions, vou de aceito todas ok?" (Q1-Q7 take their recommended option); the 2026-11-30 refinement rows are approved as recorded in the Assumptions table and MD-86 to MD-89; execution and merge authorized 2026-12-03 - user: "terminou a feature, faz merge na main e manda para upstream."
+
 **Status:** Refined draft, 2026-11-30. Baseline: `origin/main` at `827a0f812`.
 Approved since the first draft: Q1-Q7 (2026-11-18); `piperine-python` depends on `piperine-api`;
 PyO3 (MD-87); branch ownership (MD-86); the paired-host requirement (MD-88); CPython 3.11+ with
@@ -262,7 +264,7 @@ stub, fallback or fake is shipped before then.
 | Bound interface | Only the current Rust host; no solver or run-control change; `host-iii` capabilities deferred. | Confirmed by the user, 2026-11-30. |
 | Compatibility floor | GIL-enabled CPython 3.11+; validate the floor and newest supported CPython in the Python lane. | Approved by the user, 2026-11-30. |
 | Exact result types | The value contract above; owned snapshots; explicit output paths. | Approved by the user, 2026-11-30. |
-| Session lifecycle | One-shot `run`; idempotent close; no replay. | Proposed from MD-66/MD-78 and the current Rust API. |
+| Session lifecycle | One-shot `run`; idempotent close; no replay. | Follows the user decisions MD-66 and MD-78 and the current Rust API. |
 | Packaging | Workspace member outside `default-members`; opt-in feature; maturin source install. | Approved by the user, 2026-11-30. |
 | CSV/plot presentation | Python libraries; not byte-identical to CLI CSV/SVG. | Approved by the user, 2026-11-30; MD-89. |
 | Mapping table | Reviewed, exact, stale-failing; every Pythonic adaptation named. | Proposed implementation of PYH-16. |
