@@ -1528,6 +1528,7 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C15** - outside a module `m` is `Unresolved` with one `E0161` (POL-03, AC 6) (retired by code-clarity T155: m and dtemp leave the built-in table, no implicit params (generics phase D, user decision 2026-11-23, L29, commit 49c3ce311))
 Proof: run ledger | test every_retired_check_is_recorded ... ok
+Proof: run resolve | test resolve::multiplicity_and_dtemp_are_ordinary_names ... ok
 
 **C16** - a local `let m` shadows the implicit param (POL-03, AC 7) (retired by code-clarity T155: m and dtemp leave the built-in table, no implicit params (generics phase D, user decision 2026-11-23, L29, commit 49c3ce311))
 Proof: run ledger | test every_retired_check_is_recorded ... ok

@@ -362,6 +362,7 @@ Proof: run entry_entry_points | test entry_points::front_end_diagnostics_are_ret
 
 **C4** - IF the named top does not exist, or has a port, THEN the system SHALL return no `Ir` and one diagnostic naming the module. (ELAB-01, AC 4; T1) (retired by code-clarity T155: a node port of the top gets a host source (params-and-io PI-07, MD-75, commit 167638125), no longer refused)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
+Proof: run entry_entry_points | test entry_points::an_unknown_top_is_one_diagnostic ... ok
 
 **C5** - WHEN `Elaborator::run` is called twice with the same `Design` and top THEN the system SHALL return two `Ir` values with byte-identical printed texts. (ELAB-01, AC 5; T9)
 Proof: run entry_entry_points | test entry_points::elaborating_twice_prints_the_same_text ... ok

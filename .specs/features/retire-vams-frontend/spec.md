@@ -65,6 +65,7 @@
 
 **C1** - no VAMS frontend source or header remains in `crates/piperine-language` (RVF-01, AC 1) (retired by code-clarity T155: history-bound: asserts the old VAMS front-end paths absent under crates/piperine-language, which later features recreated (src/pom, src/elab, then src/elaboration); red at base 93c831ffc)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
+Proof: `cd crates/piperine-language && for p in src/ast src/grammar src/elab src/eval src/value src/lexer.rs src/parser.rs src/preprocessor.rs src/keywords.rs src/directives.rs src/error.rs src/fmt.rs src/annex_e.rs src/source_map.rs src/source_provenance.rs src/math.rs src/value.rs src/vams_include.rs headers; do test ! -e "$p" || { echo "still present: $p"; exit 1; }; done`
 
 **C2** - only `msl_*` test targets remain (RVF-01, AC 2) (retired by code-clarity T155: history-bound: asserts every test file of piperine-language is named msl_*, which later features outgrew; red at base 93c831ffc)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
