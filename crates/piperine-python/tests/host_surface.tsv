@@ -179,7 +179,7 @@ RequestAnalysis::NAMES	-	exception	the analysis names are request keywords
 RequestAnalysis::name	-	exception	the analysis name is a request keyword
 RequestGrid	-	exception	the frequency grid is a request key
 RequestGrid::steps	-	exception	the grid is a request key
-RequestOverrides	-	exception	request keys arrive as Python keywords
+RequestOverrides	-	exception	request keys arrive as Python keywords; `test_request_keys.py` compares every field with the keywords
 RunSpec	-	exception	the validated request is internal; Python supplies the same keys
 RunSpec::from_flags	-	exception	flags are Python keywords on the session
 RunSpec::merged	-	exception	request merging is internal to ApiProject::request
