@@ -1,9 +1,9 @@
 # python-host proofs
 
-**HEAD**: 31a763506
+**HEAD**: 12613a62c
 **Tree**: clean
 **Shell**: /bin/sh
-**Result**: 148 pass, 0 fail
+**Result**: 168 pass, 0 fail
 
 | Check | Proof | Result |
 | --- | --- | --- |
@@ -12,6 +12,8 @@
 | C1 | `run py / test_import.py::test_the_package_is_imported_from_the_installation_not_the_checkout PASSED` | pass |
 | C1 | `run setup / test_setup.py::test_init_creates_the_environment_and_the_test PASSED` | pass |
 | C2 | `run guards / default_members_are_the_green_crates ... ok` | pass |
+| C2 | `run guards / the_python_binding_library_stays_optional_behind_the_python_feature ... ok` | pass |
+| C2 | `run guards / only_the_python_crate_manifest_names_the_python_library ... ok` | pass |
 | C3 | `run py / test_project.py::test_a_package_opens_and_lists_its_runs_in_manifest_order PASSED` | pass |
 | C3 | `run py / test_project.py::test_a_lone_file_opens_with_no_run_table PASSED` | pass |
 | C3 | `run py / test_project.py::test_a_file_under_the_package_src_is_refused PASSED` | pass |
@@ -30,6 +32,17 @@
 | C5 | `run py / test_python_edges.py::test_a_command_line_output_key_is_refused_not_ignored PASSED` | pass |
 | C5 | `run py / test_book.py::test_a_keyword_the_library_refuses_is_a_request_error PASSED` | pass |
 | C5 | `run api / the_selected_backend_is_the_flag_then_the_variable_then_the_key_then_rust ... ok` | pass |
+| C5 | `run py / test_request_keys.py::test_a_tolerance_reaches_the_design[reltol-0.0001] PASSED` | pass |
+| C5 | `run py / test_request_keys.py::test_a_tolerance_reaches_the_design[abstol-1e-13] PASSED` | pass |
+| C5 | `run py / test_request_keys.py::test_a_tolerance_reaches_the_design[vntol-2e-06] PASSED` | pass |
+| C5 | `run py / test_request_keys.py::test_a_tolerance_reaches_the_design[trtol-5.0] PASSED` | pass |
+| C5 | `run py / test_request_keys.py::test_a_tolerance_changes_the_transient PASSED` | pass |
+| C5 | `run py / test_request_keys.py::test_simparam_entries_are_read_by_name PASSED` | pass |
+| C5 | `run py / test_request_keys.py::test_a_nodeset_selects_the_operating_point_of_a_bistable_node PASSED` | pass |
+| C5 | `run py / test_request_keys.py::test_a_round_count_is_a_positive_whole_number[maxrounds] PASSED` | pass |
+| C5 | `run py / test_request_keys.py::test_a_round_count_is_a_positive_whole_number[maxmicro] PASSED` | pass |
+| C5 | `run py / test_request_keys.py::test_streams_replace_the_streams_the_run_records PASSED` | pass |
+| C5 | `run py / test_metadata.py::test_a_bool_is_no_number_for_a_real_param PASSED` | pass |
 | C6 | `run py / test_run.py::test_manifest_output_destinations_create_no_files PASSED` | pass |
 | C6 | `run py / test_run.py::test_a_second_run_is_the_rust_refusal PASSED` | pass |
 | C6 | `run py / test_errors.py::test_the_library_prints_nothing PASSED` | pass |
@@ -37,9 +50,12 @@
 | C7 | `run py / test_host_surface.py::test_the_checked_in_table_covers_the_installed_host_surface PASSED` | pass |
 | C7 | `run py / test_host_surface.py::test_a_changed_signature_fails_the_gate PASSED` | pass |
 | C7 | `run py / test_host_surface.py::test_a_changed_default_or_shape_fails_the_gate PASSED` | pass |
+| C7 | `run py / test_host_surface.py::test_a_reordered_parameter_list_fails_the_gate PASSED` | pass |
+| C7 | `run py / test_host_surface.py::test_a_default_that_is_not_none_fails_the_gate_unless_reviewed PASSED` | pass |
 | C8 | `run py / test_host_surface.py::test_every_signature_adaptation_names_a_bound_row PASSED` | pass |
 | C9 | `run py / test_host_surface.py::test_a_missing_binding_and_an_unbound_rust_member_each_fail PASSED` | pass |
 | C9 | `run py / test_host_surface.py::test_a_removed_native_binding_fails_the_gate PASSED` | pass |
+| C9 | `run py / test_request_keys.py::test_every_rust_request_key_is_a_python_keyword_or_a_reviewed_exception PASSED` | pass |
 | C10 | `run py / test_host_surface.py::test_a_stale_row_a_wildcard_and_a_changed_member_each_fail PASSED` | pass |
 | C11 | `run py / test_host_surface.py::test_a_stale_row_a_wildcard_and_a_changed_member_each_fail PASSED` | pass |
 | C11 | `run py / test_host_surface.py::test_every_signature_adaptation_names_a_bound_row PASSED` | pass |
@@ -75,6 +91,7 @@
 | C18 | `run py / test_errors.py::test_the_cli_report_is_the_exception_text PASSED` | pass |
 | C18 | `run api / a_language_diagnostic_has_its_code_file_line_excerpt_and_stage ... ok` | pass |
 | C18 | `run cli / check_writes_the_host_report_byte_for_byte ... ok` | pass |
+| C18 | `run py / test_errors.py::test_a_diagnostics_error_carries_the_structured_diagnostics_in_order PASSED` | pass |
 | C19 | `run py / test_host_surface.py::test_the_checked_in_table_covers_the_installed_host_surface PASSED` | pass |
 | C19 | `run py / test_host_surface.py::test_the_gate_inspects_the_installed_module_not_only_the_stub PASSED` | pass |
 | C20 | `run py / test_seven_twins.py::test_a_twin_matches_the_rust_host_values[divider] PASSED` | pass |
@@ -86,6 +103,7 @@
 | C20 | `run py / test_seven_twins.py::test_a_twin_matches_the_rust_host_values[tran_rc] PASSED` | pass |
 | C20 | `run py / test_seven_twins.py::test_the_oracle_resolves_the_reverse_currents_a_loose_tolerance_would_hide PASSE` | pass |
 | C21 | `run py / test_api_matrix.py::test_every_bound_operation_has_a_matrix_row_and_a_real_test PASSED` | pass |
+| C21 | `run py / test_api_matrix.py::test_a_row_whose_test_does_not_call_the_member_fails_the_matrix PASSED` | pass |
 | C22 | `run py / test_api_matrix.py::test_removing_a_row_or_a_test_fails_the_matrix PASSED` | pass |
 | C22 | `run py / test_api_matrix.py::test_a_stale_row_and_an_uncovered_bound_operation_fail PASSED` | pass |
 | C23 | `run py / test_api_matrix.py::test_the_matrix_uses_the_surface_keys_and_registers_the_seven_twins PASSED` | pass |
@@ -145,11 +163,13 @@
 | C34 | `run py / test_book.py::test_every_python_listing_of_the_book_has_its_output PASSED` | pass |
 | C34 | `run py / test_book.py::test_the_listing_prints_what_the_book_shows[ PASSED` | pass |
 | C34 | `run book / the_python_listings_are_the_ones_the_installed_package_tests_run ... ok` | pass |
+| C34 | `run py / test_book.py::test_the_buck_readme_sketch_is_marked_as_deferred_to_host_iii PASSED` | pass |
 | C35 | `run clibook / every_cli_listing_of_the_book_is_what_the_binary_prints ... ok` | pass |
 | C35 | `run book / the_rust_listings_build_and_print_what_the_book_shows ... ok` | pass |
 | C35 | `run book / every_host_listing_selects_lines_inside_its_block ... ok` | pass |
 | C35 | `run book / the_library_refuses_and_fails_as_the_chapter_says ... ok` | pass |
 | C35 | `run book / the_python_only_claims_are_held_by_the_installed_package_test ... ok` | pass |
+| C35 | `run book / the_python_outcome_claims_are_held_by_the_installed_package_test ... ok` | pass |
 | Build | `cargo build --workspace --all-targets 2>&1 / tee /dev/stderr / (! grep -qE '^(warning/error)')` | pass |
 | Build | `cargo test -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_boundary --te` | pass |
 | Build | `cargo test -p piperine-api --test buck_long --no-run 2>&1 / tee /dev/stderr / (! grep -qE '^(warning/error)')` | pass |
@@ -161,20 +181,20 @@
 `Run py` - exit 0
 
 ```
+../../home/keslarek/Git/piperine-python-host/crates/piperine-python/tests/test_verdict.py::test_a_model_fatal_is_a_verdict_not_an_exception PASSED [ 97%]
+../../home/keslarek/Git/piperine-python-host/crates/piperine-python/tests/test_verdict.py::test_targets_keep_the_last_margin_and_never_fail_a_run PASSED [ 98%]
+../../home/keslarek/Git/piperine-python-host/crates/piperine-python/tests/test_verdict.py::test_a_negative_target_does_not_fail_a_passing_require PASSED [ 98%]
+../../home/keslarek/Git/piperine-python-host/crates/piperine-python/tests/test_verdict.py::test_a_verdict_before_a_completed_run_refuses PASSED [ 99%]
+../../home/keslarek/Git/piperine-python-host/crates/piperine-python/tests/test_verdict.py::test_a_failed_run_has_no_verdict PASSED [100%]
+
+======================= 157 passed in 133.83s (0:02:13) ========================
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+🍹 Building a mixed python/rust project
 🐍 Found CPython 3.13 at /usr/bin/python3
 🔗 Found pyo3 bindings with abi3-py3.11 support
-   Compiling target-lexicon v0.12.16
-   Compiling memoffset v0.9.1
-   Compiling heck v0.5.0
-   Compiling unindent v0.2.4
-   Compiling indoc v2.0.8
-   Compiling pyo3-build-config v0.23.5
-   Compiling pyo3-macros-backend v0.23.5
-   Compiling pyo3-ffi v0.23.5
-   Compiling pyo3 v0.23.5
-   Compiling pyo3-macros v0.23.5
-   Compiling piperine-python v0.4.0 (/home/keslarek/Git/piperine-python-host/crates/piperine-python)
-    Finished `dev` profile [unoptimized] target(s) in 7.54s
+    Blocking waiting for file lock on package cache
+    Finished `dev` profile [unoptimized] target(s) in 0.38s
 📦 Built wheel for abi3 Python ≥ 3.11 to /var/tmp/piperine-python-host-wheels/piperine-0.4.0-cp311-abi3-manylinux_2_39_x86_64.whl
 ```
 
@@ -191,84 +211,83 @@ collecting ... collected 3 items
 ../../home/keslarek/Git/piperine-python-host/crates/piperine-python/tests/test_setup.py::test_the_generated_test_passes_in_that_environment PASSED [ 66%]
 ../../home/keslarek/Git/piperine-python-host/crates/piperine-python/tests/test_setup.py::test_init_leaves_the_manifest_unchanged PASSED [100%]
 
-======================== 3 passed in 1283.90s (0:21:23) ========================
+======================== 3 passed in 602.61s (0:10:02) =========================
 ```
 
 `Run guards` - exit 0
 
 ```
 
-test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.70s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-   Compiling proc-macro2 v1.0.106
-   Compiling quote v1.0.46
-   Compiling libc v0.2.186
-   Compiling getrandom v0.4.3
-   Compiling rustix v1.1.4
-   Compiling fastrand v2.4.1
-   Compiling once_cell v1.21.4
-   Compiling syn v2.0.118
-   Compiling tempfile v3.27.0
-   Compiling piperine-repository-guards v0.4.0 (/home/keslarek/Git/piperine-python-host/crates/piperine-repository-guards)
-    Finished `test` profile [unoptimized] target(s) in 14.94s
+    Finished `test` profile [unoptimized] target(s) in 0.21s
+     Running unittests src/lib.rs (/var/tmp/piperine-python-host-target/debug/build/piperine-repository-guards/3bf5115dffcd88e1/out/piperine_repository_guards-3bf5115dffcd88e1)
+     Running unittests src/bin/repoint.rs (/var/tmp/piperine-python-host-target/debug/build/piperine-repository-guards/34027a16528d0fd4/out/repoint-34027a16528d0fd4)
      Running tests/boundaries/main.rs (/var/tmp/piperine-python-host-target/debug/build/piperine-repository-guards/9a7ea3ddb4a8410a/out/boundaries-9a7ea3ddb4a8410a)
+     Running tests/documentation.rs (/var/tmp/piperine-python-host-target/debug/build/piperine-repository-guards/bdf680d7206f99ad/out/documentation-bdf680d7206f99ad)
+     Running tests/naming.rs (/var/tmp/piperine-python-host-target/debug/build/piperine-repository-guards/834fc487cee64957/out/naming-834fc487cee64957)
+     Running tests/ownership.rs (/var/tmp/piperine-python-host-target/debug/build/piperine-repository-guards/3001d25728aaff22/out/ownership-3001d25728aaff22)
+     Running tests/proof_ledger.rs (/var/tmp/piperine-python-host-target/debug/build/piperine-repository-guards/ec42828586d20688/out/proof_ledger-ec42828586d20688)
+     Running tests/structure.rs (/var/tmp/piperine-python-host-target/debug/build/piperine-repository-guards/c463134007b3c030/out/structure-c463134007b3c030)
+     Running tests/suite/main.rs (/var/tmp/piperine-python-host-target/debug/build/piperine-repository-guards/eb794a6cccd908e9/out/suite-eb794a6cccd908e9)
+     Running tests/worklists.rs (/var/tmp/piperine-python-host-target/debug/build/piperine-repository-guards/e90c51662b219382/out/worklists-e90c51662b219382)
+   Doc-tests piperine_repository_guards
 ```
 
 `Run api` - exit 0
 
 ```
 test verdict::tests::a_finish_record_does_not_fail_the_verdict ... ok
-test request::tests::sensitivity_needs_a_non_empty_with_respect_to ... ok
-test request::tests::option_keys_are_read_for_every_analysis ... ok
+test verdict::tests::a_verdict_counts_checks_and_keeps_only_the_failed_as_they_arrive ... ok
+test verdict::tests::only_a_false_pass_fails_a_check ... ok
+test verdict::tests::a_fatal_record_fails_the_verdict_with_its_message ... ok
+test verdict::tests::the_last_record_of_each_target_is_kept_in_first_seen_order ... ok
+test settings::tests::a_settings_failure_is_the_hosts_backend_failure ... ok
+test settings::tests::the_selected_backend_is_the_flag_then_the_variable_then_the_key_then_rust ... ok
+test settings::tests::a_named_compiler_and_the_cache_are_kept_in_the_settings ... ok
 test failure::report::tests::a_language_diagnostic_has_its_code_file_line_excerpt_and_stage ... ok
 test session::tests::set_at_refuses_a_structural_param_after_the_start_before_the_run ... ok
 
-test result: ok. 88 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
+test result: ok. 88 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
 
-   Compiling piperine-heap-fixtures v0.4.0 (/home/keslarek/Git/piperine-python-host/crates/piperine-heap-fixtures)
-   Compiling getrandom v0.4.3
-   Compiling tempfile v3.27.0
-   Compiling piperine-parity v0.4.0 (/home/keslarek/Git/piperine-python-host/crates/piperine-parity)
-   Compiling piperine-api v0.4.0 (/home/keslarek/Git/piperine-python-host/crates/piperine-api)
-    Finished `test` profile [unoptimized] target(s) in 8.46s
+    Finished `test` profile [unoptimized] target(s) in 0.53s
      Running unittests src/lib.rs (/var/tmp/piperine-python-host-target/debug/build/piperine-api/70504ba1e17960f1/out/piperine_api-70504ba1e17960f1)
 ```
 
 `Run cli` - exit 0
 
 ```
+test run::run_prints_the_fatal_line_and_exits_1 ... ok
+test run::an_option_cell_prints_none_or_the_value ... ok
 test run::the_project_flag_uses_that_directory_and_never_searches ... ok
 test run::run_of_a_top_with_a_node_port_is_e0810 ... ok
-test run::an_option_cell_prints_none_or_the_value ... ok
-test integrated::piperine_test_passes_pi_loop_and_threshold ... ok
-test run::number_widths_print_exactly_in_every_format ... ok
 test run::an_array_of_carriers_prints_by_element_and_whole_in_every_format ... ok
+test run::number_widths_print_exactly_in_every_format ... ok
+test integrated::piperine_test_passes_pi_loop_and_threshold ... ok
 test integrated::pi_loop_prints_no_failed_check_and_records_every_passing_one ... ok
 test run::param_of_an_integer_from_the_command_line_reads_from_the_start ... ok
 test run::stdout_is_the_same_from_two_caches_and_two_directories ... ok
 
-test result: ok. 118 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 54.77s
+test result: ok. 118 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 42.70s
 
-   Compiling piperine-cli v0.4.0 (/home/keslarek/Git/piperine-python-host/crates/piperine-cli)
-    Finished `test` profile [unoptimized] target(s) in 1.31s
+    Finished `test` profile [unoptimized] target(s) in 0.11s
      Running tests/commands/main.rs (/var/tmp/piperine-python-host-target/debug/build/piperine-cli/60593dd0dc3615a3/out/commands-60593dd0dc3615a3)
 ```
 
 `Run book` - exit 0
 
 ```
-running 5 tests
+running 6 tests
 test host::the_python_only_claims_are_held_by_the_installed_package_test ... ok
-test host::the_python_listings_are_the_ones_the_installed_package_tests_run ... ok
+test host::the_python_outcome_claims_are_held_by_the_installed_package_test ... ok
 test host::every_host_listing_selects_lines_inside_its_block ... ok
+test host::the_python_listings_are_the_ones_the_installed_package_tests_run ... ok
 test host::the_library_refuses_and_fails_as_the_chapter_says ... ok
-test host::the_rust_listings_build_and_print_what_the_book_shows has been running for over 60 seconds
 test host::the_rust_listings_build_and_print_what_the_book_shows ... ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 104.77s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 29.18s
 
-   Compiling piperine v0.4.0 (/home/keslarek/Git/piperine-python-host)
-    Finished `test` profile [unoptimized] target(s) in 2.76s
+    Finished `test` profile [unoptimized] target(s) in 0.10s
      Running tests/book/main.rs (/var/tmp/piperine-python-host-target/debug/build/piperine/f972e9453a55b7d1/out/book-f972e9453a55b7d1)
 ```
 
@@ -276,18 +295,18 @@ test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; fi
 
 ```
 test the_chapter_shows_the_session_options ... ok
-test the_cycle_counter_prints_three_pulses ... ok
-test the_plot_in_the_chapter_is_the_file_the_binary_writes ... ok
 test blinky_runs_to_its_stop_in_the_book ... ok
 test a_plot_draws_a_curve_and_a_legend_per_real_signal_and_a_lane_per_digital_one ... ok
+test the_cycle_counter_prints_three_pulses ... ok
+test the_plot_in_the_chapter_is_the_file_the_binary_writes ... ok
 test the_clipper_runs_as_the_book_prints ... ok
 test the_chapter_runs_each_new_analysis ... ok
 test the_rc_output_blocks_are_what_the_binary_prints ... ok
 test every_cli_listing_of_the_book_is_what_the_binary_prints ... ok
 
-test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 59.24s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 49.46s
 
    Compiling piperine-cli v0.4.0 (/home/keslarek/Git/piperine-python-host/crates/piperine-cli)
-    Finished `test` profile [unoptimized] target(s) in 1.45s
+    Finished `test` profile [unoptimized] target(s) in 6.67s
      Running tests/book.rs (/var/tmp/piperine-python-host-target/debug/build/piperine-cli/b72cda00a511f29c/out/book-b72cda00a511f29c)
 ```
