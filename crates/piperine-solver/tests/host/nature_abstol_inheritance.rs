@@ -16,7 +16,7 @@
 //! `allowed_error`/`tol` computations), proven discriminating by the
 //! accept/reject pair below.
 //!
-//! LRMW2-53: §6.5.8's own words — "The
+//! §6.5.8's own words — "The
 //! node shall be treated as having a potential abstol with a value equal
 //! to the smallest abstol of all the potential natures of all the
 //! disciplines with which it is associated." `Tolerances::has_converged`/

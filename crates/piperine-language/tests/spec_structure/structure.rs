@@ -220,7 +220,7 @@ fn error_code_rows_carry_a_code_and_a_replacement() {
 
 /// The special cases of the code-clarity inventory a revision removed, which §0.11 must name: S1 to S8, S11, S12 and S14 to S16.
 /// S10 and S17 to S20 are kept (the reasons are written in `std/lib.msl`); S9 belongs to the spec-closure feature; S13 stopped at
-/// four carrier methods (design.md "Decisions of " 7) and removed nothing.
+/// four carrier methods (design.md, the decisions on the scalar methods and the four carrier rows, item 7) and removed nothing.
 const REMOVED_SPECIAL_CASES: [&str; 14] = ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S11", "S12", "S14", "S15", "S16", "S11 (modules)"];
 
 impl Specification {

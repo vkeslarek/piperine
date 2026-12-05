@@ -53,13 +53,15 @@ impl DocumentationRules {
             }
             let letters = bytes[start..].iter().take_while(|byte| byte.is_ascii_uppercase()).count();
             let after = start + letters;
-            let digits_from = if bytes.get(after) == Some(&b'-') { after + 1 } else { after };
+            let prefix_digits = bytes[after..].iter().take_while(|byte| byte.is_ascii_digit()).count();
+            let hyphenated = bytes.get(after + prefix_digits) == Some(&b'-');
+            let digits_from = if hyphenated { after + prefix_digits + 1 } else { after };
             let digits = bytes[digits_from.min(bytes.len())..].iter().take_while(|byte| byte.is_ascii_digit()).count();
             let end = digits_from + digits;
             let bounded = bytes.get(end).is_none_or(|byte| !byte.is_ascii_alphanumeric() && *byte != b'_');
             let word = &line[start..after];
-            let feature_id = (2..=5).contains(&letters) && digits_from == after + 1 && digits > 0 && !NOT_FEATURE_PREFIXES.contains(&word);
-            let task_id = word == "T" && digits_from == after && (1..=3).contains(&digits) && line[after..end].parse::<usize>().is_ok_and(|number| number >= 4);
+            let feature_id = (2..=5).contains(&letters) && hyphenated && digits > 0 && !NOT_FEATURE_PREFIXES.contains(&word);
+            let task_id = word == "T" && !hyphenated && (1..=3).contains(&digits) && line[after..end].parse::<usize>().is_ok_and(|number| number >= 4);
             if bounded && (feature_id || task_id) {
                 ids.push(line[start..end].to_string());
             }
@@ -89,6 +91,12 @@ mod tests {
     fn a_feature_id_and_a_task_id_are_found_and_a_decision_a_terminal_and_a_standard_are_not() {
         assert_eq!(DocumentationRules::ids_of("/// Reads the plan (DIG-09 AC 1) as T47 says; MD-13 and UTF-8 stay, T0 is a terminal."), vec!["DIG-09", "T47"]);
         assert_eq!(DocumentationRules::ids_of("//! see CV-24, CV-25"), vec!["CV-24", "CV-25"]);
+    }
+
+    #[test]
+    fn an_id_whose_prefix_ends_in_a_digit_is_found() {
+        assert_eq!(DocumentationRules::ids_of("/// as of LRMW2-53, and (LRMW2-54)"), vec!["LRMW2-53", "LRMW2-54"]);
+        assert!(DocumentationRules::ids_of("/// SHA2-256 and UTF8-1 are standards").is_empty());
     }
 
     #[test]

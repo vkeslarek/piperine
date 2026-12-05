@@ -14,7 +14,7 @@ use ndarray::ArrayView1;
 /// Immutable per-run numerical tolerances. Shared across every analysis
 /// through `Context`. Extracted from the old flat `Context` fields (MD-04).
 ///
-/// `Clone`, not `Copy` (as of /LRMW2-53): `node_vntol_overrides` is an
+/// `Clone`, not `Copy` (§6.5.8's per-node override): `node_vntol_overrides` is an
 /// `Rc<HashMap<..>>`, needed for §6.5.8's per-node nature-`abstol`
 /// inheritance ("The node shall be treated as having a potential abstol
 /// with a value equal to the smallest abstol of all the potential natures
@@ -46,7 +46,7 @@ pub struct Tolerances {
     /// Circuit-wide diagonal conductance to ground on every node (default 0).
     /// Helps convergence on floating/poorly-damped topologies (ngspice gshunt).
     pub gshunt: f64,
-    /// Per-node potential-`abstol` override (§6.5.8, LRMW2-53) — a
+    /// Per-node potential-`abstol` override (§6.5.8) — a
     /// node present here uses this value instead of `vntol` in both
     /// `has_converged`'s update test and `residual_test`'s residual
     /// check, which is what makes a tighter nature `abstol` *observably*
@@ -58,8 +58,8 @@ pub struct Tolerances {
     ///
     /// Flow-nature `abstol` inheritance (§6.5.8's other half, "a flow
     /// abstol... of all the flow natures") is not covered by this field
-    /// — a disclosed scope cut, not silently dropped: LRMW2-53's
-    /// Done-when asks for "a tighter nature abstol observably tightens
+    /// — a disclosed scope cut, not silently dropped: §6.5.8's
+    /// acceptance asks for "a tighter nature abstol observably tightens
     /// convergence on the connected net," which the potential/node case
     /// alone already demonstrates.
     pub node_vntol_overrides: std::rc::Rc<std::collections::HashMap<crate::netlist::NodeIdentifier, f64>>,
