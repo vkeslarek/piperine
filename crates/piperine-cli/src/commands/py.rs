@@ -58,10 +58,14 @@ impl PyInitCommand {
     /// Runs every step in order; the first failure is the error.
     fn setup(&self, out: &Out) -> Result<(), String> {
         let directory = self.directory.clone().unwrap_or_else(|| PathBuf::from("."));
+        if !directory.join("Piperine.toml").is_file() {
+            return Err(format!("project {}: there is no `Piperine.toml` in this directory", directory.display()));
+        }
         let project = ApiProject::at(&directory).map_err(|failure| format!("project {}: {failure}", directory.display()))?;
         if let Some(run) = &self.run {
             if !project.runs().iter().any(|spec| spec.name == *run) {
-                return Err(format!("run `{run}`: the project {} has no such run", directory.display()));
+                let available: Vec<&str> = project.runs().iter().map(|spec| spec.name.as_str()).collect();
+                return Err(format!("run `{run}`: the project {} has no such run; the available runs are: {}", directory.display(), available.join(", ")));
             }
         }
         let source = self.resolve_source(&directory)?;

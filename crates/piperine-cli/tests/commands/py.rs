@@ -216,13 +216,13 @@ fn py_init_names_the_failing_step() {
 
     let empty = tempfile::tempdir().expect("temporary");
     let out = fake.init(empty.path(), &["--source", &source], false);
-    assert!(PiperineProcess::failed(&out, 1).starts_with("error: project"), "no Piperine.toml");
+    assert_eq!(PiperineProcess::failed(&out, 1), "error: project .: there is no `Piperine.toml` in this directory\n", "no Piperine.toml");
 
     let out = fake.init(&scaffold.project(), &["--source", "/no/such/source"], false);
     assert!(PiperineProcess::failed(&out, 1).starts_with("error: source /no/such/source"), "missing source");
 
     let out = fake.init(&scaffold.project(), &["--source", &source, "--run", "nope"], false);
-    assert!(PiperineProcess::failed(&out, 1).starts_with("error: run `nope`"), "unknown run");
+    assert_eq!(PiperineProcess::failed(&out, 1), "error: run `nope`: the project . has no such run; the available runs are: op, step\n", "unknown run");
 
     let out = Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine"))).args(["py", "init", "--python", "/no/such/python", "--source", &source]).current_dir(scaffold.project()).output().expect("runs");
     assert!(PiperineProcess::failed(&out, 1).starts_with("error: interpreter `/no/such/python`"), "missing interpreter");
