@@ -1,7 +1,6 @@
 analog-operators	C27	run elabops names no test noise_table_waits_for_its_dependencies
 analog-structure	C23	run elabstruct names no test the_stdlib_idt_waits_for_generics
 analog-structure	C24	run elabstruct names no test the_water_model_waits_for_generics
-code-clarity	C20	run stddecl names no test every_method_of_appendix_h_is_declared_in_std
 composite-values	C108	run srcagg names no test an_unknown_composite_is_refused_by_name
 composite-values	C143	run book names no test the_memory_bank_is_refused_for_its_generic_module
 composite-values	C143	run book names no test the_signal_list_elaborates_and_only_the_net_nature_is_missing
