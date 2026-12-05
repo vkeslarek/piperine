@@ -1024,6 +1024,8 @@ Proof: run setup | test_setup.py::test_init_creates_the_environment_and_the_test
 
 **C2** - The extension is outside the default members, so the default build and the Rust tests need no Python. (PYH-01.2)
 Proof: run guards | default_members_are_the_green_crates ... ok
+Proof: run guards | the_python_binding_library_stays_optional_behind_the_python_feature ... ok
+Proof: run guards | only_the_python_crate_manifest_names_the_python_library ... ok
 
 **C3** - A package directory opens with its runs in manifest order, a lone file with none, and a file under `src/` is refused. (PYH-02.1)
 Proof: run py | test_project.py::test_a_package_opens_and_lists_its_runs_in_manifest_order PASSED
@@ -1048,6 +1050,17 @@ Proof: run py | test_python_edges.py::test_an_unknown_backend_name_is_the_reques
 Proof: run py | test_python_edges.py::test_a_command_line_output_key_is_refused_not_ignored PASSED
 Proof: run py | test_book.py::test_a_keyword_the_library_refuses_is_a_request_error PASSED
 Proof: run api | the_selected_backend_is_the_flag_then_the_variable_then_the_key_then_rust ... ok
+Proof: run py | test_request_keys.py::test_a_tolerance_reaches_the_design[reltol-0.0001] PASSED
+Proof: run py | test_request_keys.py::test_a_tolerance_reaches_the_design[abstol-1e-13] PASSED
+Proof: run py | test_request_keys.py::test_a_tolerance_reaches_the_design[vntol-2e-06] PASSED
+Proof: run py | test_request_keys.py::test_a_tolerance_reaches_the_design[trtol-5.0] PASSED
+Proof: run py | test_request_keys.py::test_a_tolerance_changes_the_transient PASSED
+Proof: run py | test_request_keys.py::test_simparam_entries_are_read_by_name PASSED
+Proof: run py | test_request_keys.py::test_a_nodeset_selects_the_operating_point_of_a_bistable_node PASSED
+Proof: run py | test_request_keys.py::test_a_round_count_is_a_positive_whole_number[maxrounds] PASSED
+Proof: run py | test_request_keys.py::test_a_round_count_is_a_positive_whole_number[maxmicro] PASSED
+Proof: run py | test_request_keys.py::test_streams_replace_the_streams_the_run_records PASSED
+Proof: run py | test_metadata.py::test_a_bool_is_no_number_for_a_real_param PASSED
 
 **C6** - `run()` returns the table, prints nothing and creates no output file; a second `run()` is the Rust refusal (`BackendError`). (PYH-03.3)
 Proof: run py | test_run.py::test_manifest_output_destinations_create_no_files PASSED
@@ -1059,6 +1072,8 @@ Proof: run py | test_book.py::test_a_second_run_is_a_backend_error_and_a_refused
 Proof: run py | test_host_surface.py::test_the_checked_in_table_covers_the_installed_host_surface PASSED
 Proof: run py | test_host_surface.py::test_a_changed_signature_fails_the_gate PASSED
 Proof: run py | test_host_surface.py::test_a_changed_default_or_shape_fails_the_gate PASSED
+Proof: run py | test_host_surface.py::test_a_reordered_parameter_list_fails_the_gate PASSED
+Proof: run py | test_host_surface.py::test_a_default_that_is_not_none_fails_the_gate_unless_reviewed PASSED
 
 **C8** - Every Pythonic adaptation of a signature is listed with its Rust counterpart and its reason, and names a bound row. (PYH-16.2)
 Proof: run py | test_host_surface.py::test_every_signature_adaptation_names_a_bound_row PASSED
@@ -1066,6 +1081,7 @@ Proof: run py | test_host_surface.py::test_every_signature_adaptation_names_a_bo
 **C9** - A current Rust capability with no binding and no exception fails the parity gate, and a removed native binding fails it too. (PYH-16.3)
 Proof: run py | test_host_surface.py::test_a_missing_binding_and_an_unbound_rust_member_each_fail PASSED
 Proof: run py | test_host_surface.py::test_a_removed_native_binding_fails_the_gate PASSED
+Proof: run py | test_request_keys.py::test_every_rust_request_key_is_a_python_keyword_or_a_reviewed_exception PASSED
 
 **C10** - A stale, changed or unreviewed mapping row fails the gate. (PYH-16.4)
 Proof: run py | test_host_surface.py::test_a_stale_row_a_wildcard_and_a_changed_member_each_fail PASSED
@@ -1119,6 +1135,7 @@ Proof: run py | test_project.py::test_several_check_failures_are_one_exception_g
 Proof: run py | test_errors.py::test_the_cli_report_is_the_exception_text PASSED
 Proof: run api | a_language_diagnostic_has_its_code_file_line_excerpt_and_stage ... ok
 Proof: run cli | check_writes_the_host_report_byte_for_byte ... ok
+Proof: run py | test_errors.py::test_a_diagnostics_error_carries_the_structured_diagnostics_in_order PASSED
 
 **C19** - The gate enumerates the Rust surface and the installed native surface and fails naming a missing, changed or stale member. (PYH-07.1)
 Proof: run py | test_host_surface.py::test_the_checked_in_table_covers_the_installed_host_surface PASSED
@@ -1136,6 +1153,7 @@ Proof: run py | test_seven_twins.py::test_the_oracle_resolves_the_reverse_curren
 
 **C21** - Every bound operation has a matrix row naming a real test that calls it. (PYH-18.1)
 Proof: run py | test_api_matrix.py::test_every_bound_operation_has_a_matrix_row_and_a_real_test PASSED
+Proof: run py | test_api_matrix.py::test_a_row_whose_test_does_not_call_the_member_fails_the_matrix PASSED
 
 **C22** - A missing row, a missing test and a stale row fail the matrix. (PYH-18.2)
 Proof: run py | test_api_matrix.py::test_removing_a_row_or_a_test_fails_the_matrix PASSED
@@ -1175,7 +1193,7 @@ Proof: run cli | py_init_creates_the_venv_and_the_test ... ok
 Proof: run setup | test_setup.py::test_init_creates_the_environment_and_the_test PASSED
 Proof: run setup | test_setup.py::test_init_leaves_the_manifest_unchanged PASSED
 
-**C28** - A missing source, tool or failed install fails loud naming the step, and the source flags parse. (PYH-17.2)
+**C28** - A missing source, tool or failed install fails loud naming the step, an unknown `--run` lists the available runs and a missing `Piperine.toml` is named (whole messages), and the source flags parse. (PYH-17.2)
 Proof: run cli | py_init_names_the_failing_step ... ok
 Proof: run cli | py_init_flags_parse ... ok
 Proof: run cli | an_invalid_py_flag_is_a_usage_error ... ok
@@ -1217,10 +1235,11 @@ Proof: run py | test_plot.py::test_a_missing_plot_extra_is_import_error_naming_i
 Proof: run py | test_plot.py::test_an_unplottable_table_is_value_error PASSED
 Proof: run py | test_extras.py::test_the_extras_the_error_messages_name_are_declared PASSED
 
-**C34** - Every Python listing of the Book runs on the installed package and prints what the Book shows; the Book's host listings are held by its tests. The README holds no Python example. (PYH-15.1)
+**C34** - Every Python listing of the Book runs on the installed package and prints what the Book shows; the Book's host listings are held by its tests. The root README holds no Python example and the buck README's Python sketch is marked deferred to `host-iii`. (PYH-15.1)
 Proof: run py | test_book.py::test_every_python_listing_of_the_book_has_its_output PASSED
 Proof: run py | test_book.py::test_the_listing_prints_what_the_book_shows[ PASSED
 Proof: run book | the_python_listings_are_the_ones_the_installed_package_tests_run ... ok
+Proof: run py | test_book.py::test_the_buck_readme_sketch_is_marked_as_deferred_to_host_iii PASSED
 
 **C35** - The Book shows each runnable thing in bash, Python and Rust, each listing held by its harness (the CLI listing test, installed-package pytest, the Rust build and run), and the host chapter holds the refusals it claims. (PYH-15.2)
 Proof: run clibook | every_cli_listing_of_the_book_is_what_the_binary_prints ... ok
@@ -1228,6 +1247,8 @@ Proof: run book | the_rust_listings_build_and_print_what_the_book_shows ... ok
 Proof: run book | every_host_listing_selects_lines_inside_its_block ... ok
 Proof: run book | the_library_refuses_and_fails_as_the_chapter_says ... ok
 Proof: run book | the_python_only_claims_are_held_by_the_installed_package_test ... ok
+Proof: run book | the_python_outcome_claims_are_held_by_the_installed_package_test ... ok
+
 
 ---
 
