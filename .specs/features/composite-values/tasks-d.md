@@ -25,7 +25,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run planw**: `cargo test -p piperine-plan --test shape number_widths::`
 **Run rtw**: `cargo test -p piperine-transpile --lib rt::widths`
-**Run rtw_runtime**: `cargo test -p piperine-solver --test transient runtime::`
+**Run rtw_runtime**: `cargo test -p piperine-transpile --lib runtime::`
 **Run tw**: `cargo test -p piperine-transpile --test print number_widths::`
 **Run typesw**: `cargo test -p piperine-language --test types_values number_widths::`
 **Run elabw**: `cargo test -p piperine-language --test elab_values number_widths::`

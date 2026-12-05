@@ -1011,10 +1011,10 @@ Proof: run typesmods | test a_carrier_handed_to_a_generic_out_port_needs_no_init
 **C126** - `_` as a generic argument of a placement is inferred as if left out. (§1.2.12; GN-13, AC 1; T61)
 Proof: run typesmods | test an_underscore_generic_argument_is_inferred ... ok
 
-**C127** - A Book row still refused after a task that changed its refusal is pinned to its exact remaining refusals and their owners. The ladder and the half reactions run (C70, C73), so they leave this list. (GN-31, AC 2; re-pin rule; T71, T77)
-Proof: run bookmodules | test the_memory_bank_is_refused_for_its_template_and_bundle ... ok
-Proof: run bookcheatsheet | test the_template_card_is_refused_for_its_template_and_bundle ... ok
-Proof: run booknatures | test a_bundle_is_refused_where_the_solver_reaches_it ... ok
+**C127** - A Book row still refused after a task that changed its refusal is pinned to its exact remaining refusals and their owners. The ladder and the half reactions run (C70, C73), so they leave this list. (GN-31, AC 2; re-pin rule; T71, T77) (retired by code-clarity T155: the Book rows once pinned as refused run (resolved-nets-bundles, MD-83, commit 2882e166f: bundles run))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run bookgenerics | test a_form_not_run_yet_is_stopped_before_the_run_with_p0001_naming_it ... ok
 Proof: run bookwelcome | test the_status_paragraph_lists_what_is_still_refused_and_one_item_runs ... ok
 Proof: run clibook | test every_cli_listing_of_the_book_is_what_the_binary_prints ... ok

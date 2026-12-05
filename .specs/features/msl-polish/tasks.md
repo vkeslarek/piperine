@@ -1523,14 +1523,14 @@ Proof: run classify | test nature_bound_is_builtin_and_classifies_the_port ... o
 **C13** - `gnd` resolves to a built-in of kind `Node` in a body, an `analog` block and a reaction (POL-03, AC 4)
 Proof: run resolve | test gnd_is_a_builtin_node ... ok
 
-**C14** - `m` and `dtemp` resolve to built-ins of kind `ImplicitParam` in a body and in a block (POL-03, AC 5)
-Proof: run resolve | test m_and_dtemp_resolve_inside_a_module ... ok
+**C14** - `m` and `dtemp` resolve to built-ins of kind `ImplicitParam` in a body and in a block (POL-03, AC 5) (retired by code-clarity T155: m and dtemp leave the built-in table, no implicit params (generics phase D, user decision 2026-11-23, L29, commit 49c3ce311))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C15** - outside a module `m` is `Unresolved` with one `E0161` (POL-03, AC 6)
-Proof: run resolve | test m_and_dtemp_are_unknown_outside_a_module ... ok
+**C15** - outside a module `m` is `Unresolved` with one `E0161` (POL-03, AC 6) (retired by code-clarity T155: m and dtemp leave the built-in table, no implicit params (generics phase D, user decision 2026-11-23, L29, commit 49c3ce311))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C16** - a local `let m` shadows the implicit param (POL-03, AC 7)
-Proof: run resolve | test a_local_shadows_an_implicit_param ... ok
+**C16** - a local `let m` shadows the implicit param (POL-03, AC 7) (retired by code-clarity T155: m and dtemp leave the built-in table, no implicit params (generics phase D, user decision 2026-11-23, L29, commit 49c3ce311))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C17** - an item named `gnd`, `Nature` or `str` is `E0457` (POL-03, AC 8)
 Proof: run resolve | test core_names_cannot_be_redeclared ... ok

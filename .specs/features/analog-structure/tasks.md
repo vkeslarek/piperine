@@ -1065,8 +1065,8 @@ Proof: run smodules | test modules::integrator_holds_its_result_at_initial_condi
 **C23** - WHERE `generics` has merged the stdlib `idt` runs; until then it is refused by name as a generic module. (AS-05, AC 1; T27, Q2)
 Proof: run elabstruct | test structure::the_standard_library_idt_is_the_generic_module_at_its_default_nature ... ok
 
-**C24** - WHERE `generics` has merged `Water` runs; until then it is refused by name as a generic module. (AS-05, AC 2; T27, Q2)
-Proof: run elabstruct | test the_water_model_waits_for_generics ... ok
+**C24** - WHERE `generics` has merged `Water` runs; until then it is refused by name as a generic module. (AS-05, AC 2; T27, Q2) (retired by code-clarity T155: generic modules left the unfinished-forms gate (generics phase C, commit b0d6148ea); the Water model now stops at the flow probe read as a value, GAPS L73, held by the_water_model_places_idt_and_waits_for_the_flow_probe)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C25** - WHERE `params-and-io` has merged the §18 `Diode` with `rs: Some(100.0)` runs `diode_rs`; until then it is refused by name and the twin runs the local `DiodeRs`. (AS-05, AC 3; T24, Q2)
 Proof: run elabstruct | test the_section_18_diode_type_checks_with_its_option_param ... ok

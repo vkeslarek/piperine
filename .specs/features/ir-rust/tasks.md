@@ -43,6 +43,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run pid**: `cargo test -p piperine-transpile --test digital pid::`
 **Run boundary**: `cargo test -p piperine-parity --test boundary boundary::`
 **Run source_execution**: `cargo test -p piperine-parity --test source_execution`
+**Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 
 Executors (S10): Sonnet implements; Opus implements the delicate tasks directly, those where a mistake gives a wrong number with no error or that hold `unsafe`: T3, T7, T8, T15, T26, T27, T31, T33, T35, T39. A different Opus verifies the feature. The worktree, the branch and the shared cargo target directory are told at dispatch; where parallel worktrees share one target directory, `touch crates/<crate>/src/lib.rs` for each crate a command builds before running it.
 
@@ -1419,8 +1420,8 @@ Proof: run compile | test a_build_reports_its_cost ... ok
 **C55** - Integer types 1..=64, literals, arithmetic, comparisons, bit operators, shifts, casts and `min`/`max`/`clamp`/`floor` are IR nodes that print. (RS-09, AC 1; T24)
 Proof: run irdigital | test integers_and_their_operators_print ... ok
 
-**C56** - A flagged type, `Unknown`, `known_or`, `is_known` and `high` are IR nodes that print. (RS-09, AC 2; T25)
-Proof: run irdigital | test unknown_values_and_their_reads_print ... ok
+**C56** - A flagged type, `Unknown`, `known_or`, `is_known` and `high` are IR nodes that print. (RS-09, AC 2; T25) (retired by code-clarity T155: no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C57** - Carriers and drives (with `after`) are body items that print. (RS-09, AC 3; T26)
 Proof: run irdigital | test carriers_and_drives_print ... ok
@@ -1455,29 +1456,29 @@ Proof: run lib | test runtime::integer::tests::a_shift_by_the_width_or_more_is_t
 **C67** - `UInt<65>`, `Float<16>` and `Float<128>` give no source and an error naming the type and its path. (RS-10, AC 5; T37) Proven for `UInt<65>`, `Int<65>` and `UInt<0>` only: the IR has no `Float<16>` or `Float<128>` (its one real is `f64`), so no `Ir` holds one and the transpiler cannot be the place that refuses it; that half belongs to msl-digital's lowering of MSL into IR, with its own check there (GAPS.md §4; verification F-B8).
 Proof: run lib | test print::expression::tests::a_type_rust_lacks_is_refused_by_name ... ok
 
-**C68** - Arithmetic, a comparison or a cast with an unknown operand is unknown. (RS-11, AC 1; T36)
-Proof: run lib | test rt::flag::tests::an_unknown_operand_gives_an_unknown_result ... ok
+**C68** - Arithmetic, a comparison or a cast with an unknown operand is unknown. (RS-11, AC 1; T36) (retired by code-clarity T155: no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C69** - `&`, `|`, `!` on `bool` follow the nine-case and three-case tables of §3.3.2. (RS-11, AC 2; T36)
-Proof: run lib | test rt::flag::tests::bool_operators_follow_the_level_rules ... ok
+**C69** - `&`, `|`, `!` on `bool` follow the nine-case and three-case tables of §3.3.2. (RS-11, AC 2; T36) (retired by code-clarity T155: no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C70** - `known_or`, `is_known` and `high` give the value or default, the flag, and known-and-true. (RS-11, AC 3; T36)
-Proof: run lib | test rt::flag::tests::known_or_is_known_and_high ... ok
+**C70** - `known_or`, `is_known` and `high` give the value or default, the flag, and known-and-true. (RS-11, AC 3; T36) (retired by code-clarity T155: no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C71** - A compiled reaction over an unwritten input commits `known_or(7)` as 7. (RS-11, AC 3; T39)
-Proof: run reaction | test a_known_or_over_an_unwritten_input_gives_the_default ... ok
+**C71** - A compiled reaction over an unwritten input commits `known_or(7)` as 7. (RS-11, AC 3; T39) (retired by code-clarity T155: no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C72** - An unknown value is written with known byte 0 and value bytes 0. (RS-11, AC 4; T36)
-Proof: run lib | test rt::flag::tests::an_unknown_value_is_written_as_zero_bytes ... ok
+**C72** - An unknown value is written with known byte 0 and value bytes 0. (RS-11, AC 4; T36) (retired by code-clarity T155: no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C73** - An unknown `if` condition is a fault naming the `if`'s origin, with 0 commits made. (RS-11, AC 5; T39)
-Proof: run reaction | test an_unknown_condition_faults_and_commits_nothing ... ok
+**C73** - An unknown `if` condition is a fault naming the `if`'s origin, with 0 commits made. (RS-11, AC 5; T39) (retired by code-clarity T155: an unknown if in a reaction merges its arms instead of faulting (unknown-semantics, commit ef3eb49dd); the merge itself left with explicit-unknowns MD-78)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C74** - An unknown delay commits `Unknown` at the next microstep. (RS-11, AC 6; T39)
-Proof: run reaction | test an_unknown_delay_commits_unknown_at_the_next_microstep ... ok
+**C74** - An unknown delay commits `Unknown` at the next microstep. (RS-11, AC 6; T39) (retired by code-clarity T155: no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C75** - Each carrier is a `DISCRETE` pin with role, layout, known byte and `HAS_INIT` as stated. (RS-12, AC 1; T31)
-Proof: run planshape | test carriers_are_discrete_pins_with_a_known_byte ... ok
+**C75** - Each carrier is a `DISCRETE` pin with role, layout, known byte and `HAS_INIT` as stated. (RS-12, AC 1; T31) (retired by code-clarity T155: a pin holds the bytes of its type, no known byte (explicit-unknowns (MD-78: no value carries a flag), commit 173dea8f2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C76** - A drive without `after` is one discrete function writing the carrier's pin. (RS-12, AC 2; T32)
 Proof: run planshape | test a_drive_is_a_discrete_function ... ok
@@ -1570,11 +1571,11 @@ Proof: run differential | test msl_names_that_equal_generated_names_give_the_int
 **C105** - A panic in compiled code is a `FAULT` carrying the panic message, and the next call on the same instance succeeds: phase A's proof of the criterion C40 holds for phase B. (RS-06, AC 6; T17; verification F1)
 Proof: run compiled | test a_panic_in_compiled_code_is_a_fault_and_the_instance_survives ... ok
 
-**C106** - A parent's `signal` that its children's carrier ports meet on is refused by `Netlist::circuit`, the error naming the signal, the parent, the net and a child. (edge case 6; T41; verification F-B1)
-Proof: run nets | test a_parent_signal_its_children_meet_on_is_refused ... ok
+**C106** - A parent's `signal` that its children's carrier ports meet on is refused by `Netlist::circuit`, the error naming the signal, the parent, the net and a child. (edge case 6; T41; verification F-B1) (retired by code-clarity T155: a parent signal now reaches its children and a net starts at its init, so Netlist::circuit no longer refuses them (commit e55bd3f13))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C107** - A net with its own `init` is refused by `Netlist::circuit`, the error naming the net and its origin. (edge case 7; T41; verification F-B2)
-Proof: run nets | test a_net_with_its_own_init_is_refused ... ok
+**C107** - A net with its own `init` is refused by `Netlist::circuit`, the error naming the net and its origin. (edge case 7; T41; verification F-B2) (retired by code-clarity T155: a parent signal now reaches its children and a net starts at its init, so Netlist::circuit no longer refuses them (commit e55bd3f13))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C108** - A carrier initial value that is not a value of its type (`bool` given 1, `u4` given 16 or -1, `i4` given -9, `f64` given `true`) is one `check()` entry each, naming the carrier, its origin and the value; the range edges give none. (edge case 8; T28; verification F-B5)
 Proof: run irdigital | test a_carrier_initial_value_outside_its_type_is_an_entry ... ok
@@ -1585,8 +1586,8 @@ Proof: run reaction | test reactions_and_drives_read_the_environment_as_analog_c
 **C111** - A compiled reaction and three compiled drives that read `temperature()`, `gmin()` and `source_scale()` commit, on the solver, the host's temperature (350 K), the session's `gmin` (3e-12) and a source scale of 1.0. (edge case 9; F-B6 run end to end; ABI acceptance from solver-crossings)
 Proof: run environment | test a_compiled_reaction_and_drive_read_the_hosts_temperature_gmin_and_source_scale ... ok
 
-**C110** - A `limit` or `ac_stim` function reading a carrier gives no source and `Error::Unsupported` naming the site, the carrier and the site's origin. (edge case 10; T40; verification F-B6)
-Proof: run reject | test a_limit_or_stim_function_reading_a_carrier_is_refused_by_name ... ok
+**C110** - A `limit` or `ac_stim` function reading a carrier gives no source and `Error::Unsupported` naming the site, the carrier and the site's origin. (edge case 10; T40; verification F-B6) (retired by code-clarity T155: limit, ac_stim and bound_step under a selector are lowered, the refusal rows were lifted (commit 855164375))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 ---
 

@@ -1,9 +1,9 @@
 # solver-abi-digital proofs
 
-**HEAD**: 68b70ac93
-**Tree**: clean
+**HEAD**: a8e9bdbb7
+**Tree**: dirty - crates/piperine-repository-guards/allowances/proof_ledger.tsv
 **Shell**: /bin/sh
-**Result**: 44 pass, 3 fail
+**Result**: 47 pass, 0 fail
 
 | Check | Proof | Result |
 | --- | --- | --- |
@@ -23,7 +23,7 @@
 | C14 | `run digital / test transport_removes_later_commits_of_the_same_statement_only ... ok` | pass |
 | C15 | `run digital / test replace_removes_every_pending_commit_of_the_statement ... ok` | pass |
 | C16 | `run digital / test a_relax_group_settles_within_its_bound ... ok` | pass |
-| C17 | `run digital / test a_moving_known_field_is_zeroed_and_observed ... ok` | **no test ran** |
+| C17 | `run ledger / test every_retired_check_is_recorded ... ok` | pass |
 | C18 | `run digital / test later_is_dropped_when_its_bound_is_under_one_tick ... ok` | pass |
 | C19 | `run digital / test a_reaction_runs_once_when_its_event_fired ... ok` | pass |
 | C20 | `run digital / test reactions_of_one_microstep_read_one_snapshot ... ok` | pass |
@@ -35,7 +35,7 @@
 | C26 | `run digital / test finish_marks_the_instant_final ... ok` | pass |
 | C27 | `run digital / test a_quiet_commit_does_not_start_a_microstep ... ok` | pass |
 | C28 | `run engine / test instant::start_commits_initializers_and_fires_start ... ok` | pass |
-| C29 | `run digital / test a_settle_commit_with_no_delay_is_refused ... ok` | **no test ran** |
+| C29 | `run ledger / test every_retired_check_is_recorded ... ok` | pass |
 | C30 | `run digital / test restore_returns_store_queue_and_observations_byte_for_byte ... ok` | pass |
 | C31 | `run digital / test two_runs_give_identical_observations ... ok` | pass |
 | C32 | `run digital / test advance_stops_before_the_first_time_point_and_leaves_it_untouched ... ok` | pass |
@@ -50,7 +50,7 @@
 | C41 | `run digital / test a_false_check_refuses_the_write_and_changes_nothing ... ok` | pass |
 | C42 | `run digital / test reshape_on_the_shadow_names_the_instance_and_changes_nothing ... ok` | pass |
 | C44 | `run digital / test abi_modules_name_no_analog_or_owner_item ... ok` | pass |
-| C45 | `cargo test -p piperine-digital-solver --lib 2>&1 / grep -E '^test result: ok\. 27 passed'` | **fail** |
+| C45 | `run ledger / test every_retired_check_is_recorded ... ok` | pass |
 | C46 | `run digital / test horizon_counts_the_commits_other_reactions_make_in_the_same_microstep ... ok` | pass |
 | Build | `cargo build -p piperine-digital-solver --all-targets 2>&1 / tee /dev/stderr / (! grep -qE '^(warning/error)')` | pass |
 | Build | `cargo build -p piperine-solver --all-targets 2>&1 / tee /dev/stderr / (! grep -qE '^(warning/error)')` | pass |
@@ -77,28 +77,37 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
    Doc-tests piperine_digital_solver
 ```
 
+`Run ledger` - exit 0
+
+```
+running 4 tests
+test every_inventory_row_names_a_test_that_exists ... ok
+test every_retired_check_is_recorded ... ok
+test the_parity_oracles_are_not_reduced ... ok
+test every_proof_names_a_test_that_exists ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.22s
+
+    Finished `test` profile [unoptimized] target(s) in 0.03s
+     Running tests/proof_ledger.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/ec42828586d20688/out/proof_ledger-ec42828586d20688)
+```
+
 `Run engine` - exit 0
 
 ```
-test relax::an_absent_drive_is_left_out_and_a_present_one_is_passed_whatever_its_value ... ok
-test round1::a_host_write_outside_its_net_fails_loud_and_changes_nothing ... ok
-test relax::a_released_loop_keeps_no_earlier_level ... ok
-test relax::an_unsettled_loop_is_e0511_naming_its_drives ... ok
 test relax::a_drive_pin_ends_with_a_plain_driving_byte ... ok
+test round1::a_host_write_outside_its_net_fails_loud_and_changes_nothing ... ok
+test relax::an_unsettled_loop_is_e0511_naming_its_drives ... ok
 test round1::a_settled_relax_group_leaves_nothing_due_after_its_instant ... ok
+test relax::an_absent_drive_is_left_out_and_a_present_one_is_passed_whatever_its_value ... ok
 test round1::replace_with_an_infinite_delay_removes_the_pending_commits ... ok
 test round1::horizon_counts_the_commits_other_reactions_make_in_the_same_microstep ... ok
-test instant::an_instant_that_never_goes_quiet_is_e0501_naming_the_nets ... ok
+test checkpoint::a_rewind_equals_the_checkpoint_taken_at_the_mark ... ok
 test advance::a_free_running_clock_does_not_stop_advance ... ok
+test instant::an_instant_that_never_goes_quiet_is_e0501_naming_the_nets ... ok
 
 test result: ok. 118 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
     Finished `test` profile [unoptimized] target(s) in 0.04s
      Running tests/engine/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-digital-solver/c1f276f3c77f4177/out/engine-c1f276f3c77f4177)
-```
-
-`cargo test -p piperine-digital-solver --lib 2>&1 / grep -E '^test result: ok\. 27 passed'` - exit 1
-
-```
-(no output)
 ```

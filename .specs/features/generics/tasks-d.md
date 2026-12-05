@@ -653,10 +653,10 @@ Proof: run tgen | test a_device_reads_whether_the_run_set_its_temperature ... ok
 **C106** - `GAPS.md` drops L29 and L32 and §9 and §10 follow. (GN-31, AC 1; T102) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C107** - The template Book rows flip or narrow to the bundle they still need, and the swappable MOSFET listing runs. (GN-31, AC 2; T93)
+**C107** - The template Book rows flip or narrow to the bundle they still need, and the swappable MOSFET listing runs. (GN-31, AC 2; T93) (retired by code-clarity T155: the Book rows once pinned as refused run (resolved-nets-bundles, MD-83, commit 2882e166f: bundles run))
 Proof: run bookmodules | test the_swappable_mosfet_listing_runs ... ok
-Proof: run bookmodules | test the_memory_bank_is_refused_only_for_its_bundle ... ok
-Proof: run bookcheatsheet | test the_template_card_is_refused_only_for_its_bundle ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run bookinventory | test refused_rows_and_gaps_section_11_agree ... ok
 
 **C108** - The 7 ngspice twins print the bytes they printed before. (GN-30, AC 1; T97, every batch)

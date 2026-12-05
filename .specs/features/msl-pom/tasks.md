@@ -20,6 +20,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run classify**: `cargo test -p piperine-language --test pom classify::`
 **Run reflect**: `cargo test -p piperine-language --test pom reflect::`
 **Run docs**: `cargo test -p piperine-language --test pom docs::`
+**Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 
 Executors: Sonnet sub-agents, one commit per task. Verifier: Opus. Work in `/home/keslarek/Git/piperine-msl-spec`, branch `feature/msl-pom`. Do not set `CARGO_TARGET_DIR` (the environment provides it). Never pass `--workspace`: the other crates do not build and are out of scope. `CLAUDE.md` still describes the retired Verilog-AMS pipeline; for this feature the facts are in `spec.md` and `design.md`.
 
@@ -1245,8 +1246,8 @@ Proof: run classify | test behavior_names_mismatch_is_e0403 ... ok
 **C61** - `v(p, n)` resolves `v` to the quantity with `access: v` of `p`'s nature; with an undeterminable first argument and two candidate natures the callee is `Deferred` (POM-09, AC 10)
 Proof: run classify | test access_alias_resolves_by_first_argument ... ok
 
-**C62** - an `impl` whose self type resolves to a module reports `E0130` (POM-09, AC 11)
-Proof: run classify | test impl_on_module_is_e0130 ... ok
+**C62** - an `impl` whose self type resolves to a module reports `E0130` (POM-09, AC 11) (retired by code-clarity T155: an impl on a module type is accepted, E0130 is gone (generics phase D, templates are values, user decision 2026-11-22, commit cd9af339d))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C63** - `r1.x` resolves to the `pub` item `x` of the instance's module (POM-10, AC 1)
 Proof: run classify | test instance_pub_member_resolves ... ok
@@ -1336,7 +1337,7 @@ Proof: run design | test nested_mod_files_follow_rust_layout ... ok
 Proof: run design | test mod_cycle_is_e0161_and_not_reloaded ... ok
 
 **C92** - `Design::load(path)` on a temp directory gives the same `dump()` as the in-memory build of the same files; an unreadable root gives an empty root and one `E0161` naming the path (POM-01, AC 10)
-Proof: `cargo test -p piperine-language --test pom design:: 2>&1 | tee /dev/stderr | grep -cE 'test (load_from_disk_equals_in_memory_build|unreadable_root_is_an_empty_root_with_e0161) \.\.\. ok' | grep -qx 2`
+Proof: `cargo test -p piperine-language --test pom design:: 2>&1 | tee /dev/stderr | grep -cE 'test design::(load_from_disk_equals_in_memory_build|unreadable_root_is_an_empty_root_with_e0161) \.\.\. ok' | grep -qx 2`
 
 **C93** - `Design` and every public storage type of `pom` implement `Serialize` and `Deserialize` (POM-15, AC 1)
 Proof: run reflect | test design_and_storage_types_implement_serde ... ok

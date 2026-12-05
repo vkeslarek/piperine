@@ -1,9 +1,9 @@
 # solver-abi-analog proofs
 
-**HEAD**: 68b70ac93
-**Tree**: clean
+**HEAD**: a8e9bdbb7
+**Tree**: dirty - crates/piperine-repository-guards/allowances/proof_ledger.tsv
 **Shell**: /bin/sh
-**Result**: 24 pass, 1 fail
+**Result**: 25 pass, 0 fail
 
 | Check | Proof | Result |
 | --- | --- | --- |
@@ -29,7 +29,7 @@
 | C20 | `run analog / test ambient_inputs_carry_the_solve_coordinates ... ok` | pass |
 | C21 | `run analog / test setting_a_discrete_slot_makes_its_readers_dirty ... ok` | pass |
 | C22 | `run analog / test the_facade_offers_what_an_analog_side_needs ... ok` | pass |
-| C23 | `cargo test -p piperine-analog-solver --lib 2>&1 / grep -E '^test result: ok\. 24 passed'` | **fail** |
+| C23 | `run ledger / test every_retired_check_is_recorded ... ok` | pass |
 | Build | `cargo build -p piperine-analog-solver --all-targets 2>&1 / tee /dev/stderr / (! grep -qE '^(warning/error)')` | pass |
 | Build | `cargo build -p piperine-solver --all-targets 2>&1 / tee /dev/stderr / (! grep -qE '^(warning/error)')` | pass |
 
@@ -58,14 +58,14 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 `Run assembly` - exit 0
 
 ```
-test assembly_flow::a_divider_solves_to_its_ratio ... ok
-test assembly_watch::accept_fails_with_e0510_on_an_invalid_tolerance ... ok
-test assembly_watch::an_infinite_cross_watch_fails_the_solve ... ok
-test assembly_watch::accept_reports_the_smallest_cap ... ok
+test assembly_watch::accept_fails_with_e0509_on_an_invalid_cap ... ok
 test assembly_watch::an_instance_lists_its_terms_and_var_watches_and_reads_a_term ... ok
+test assembly_watch::an_infinite_cross_watch_fails_the_solve ... ok
 test assembly_watch::samples_are_the_continuous_pins_reactions_read ... ok
 test assembly_watch::rising_reports_a_sign_change_without_accepting ... ok
-test assembly_noise::one_noise_input_on_two_terms_is_correlated ... ok
+test assembly_watch::accept_reports_the_smallest_cap ... ok
+test assembly_flow::a_diode_satisfies_its_own_equation ... ok
+test assembly_ddt::a_nonlinear_charge_through_a_limit_keeps_the_operating_point ... ok
 test assembly_limit::a_limited_diode_reaches_the_unlimited_operating_point ... ok
 test assembly_ddt::an_rc_step_reads_one_minus_exp ... ok
 
@@ -75,8 +75,17 @@ test result: ok. 49 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
      Running tests/assembly/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-analog-solver/231e2a4c72d92ef4/out/assembly-231e2a4c72d92ef4)
 ```
 
-`cargo test -p piperine-analog-solver --lib 2>&1 / grep -E '^test result: ok\. 24 passed'` - exit 1
+`Run ledger` - exit 0
 
 ```
-(no output)
+running 4 tests
+test every_inventory_row_names_a_test_that_exists ... ok
+test every_retired_check_is_recorded ... ok
+test the_parity_oracles_are_not_reduced ... ok
+test every_proof_names_a_test_that_exists ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.34s
+
+    Finished `test` profile [unoptimized] target(s) in 0.03s
+     Running tests/proof_ledger.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/ec42828586d20688/out/proof_ledger-ec42828586d20688)
 ```

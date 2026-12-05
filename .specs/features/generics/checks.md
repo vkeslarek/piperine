@@ -89,8 +89,8 @@ Proof: run elabgen | test the_pom_keeps_the_generic_function_as_written ... ok
 **C7** - Methods with `self`, associated functions and associated constants of an `impl` on a struct or enum run with Rust's meaning. (GN-03, AC 1; T35)
 Proof: run srcgen | test methods_associated_functions_and_constants_run_with_rusts_meaning ... ok
 
-**C8** - An `impl` on a module is `E0130`. (GN-03, AC 2; T26)
-Proof: run typestraits | test an_impl_on_a_module_is_e0130 ... ok
+**C8** - An `impl` on a module is `E0130`. (GN-03, AC 2; T26) (retired by code-clarity T155: an impl on a module type is accepted, E0130 is gone (generics phase D, templates are values, user decision 2026-11-22, commit cd9af339d))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C9** - A method named `changed`, `prev`, `others` or `inflow` is `E0131`. (GN-03, AC 3; T26)
 Proof: run typestraits | test a_method_named_like_a_carrier_method_is_e0131 ... ok
@@ -197,8 +197,8 @@ Proof: run typeshandles | test a_probe_of_a_handle_in_a_function_is_not_e0450 ..
 Proof: run interp | test each_generics_form_is_refused_by_name ... ok
 Proof: run elabhandles | test a_handle_call_lowers_to_its_written_out_body ... ok
 
-**C39** - The forms of phases C, D and E stay `P0001` naming the form. (GN-29, AC 2; T42)
-Proof: run typesgen | test phase_c_d_and_e_forms_stay_p0001_by_name ... ok
+**C39** - The forms of phases C, D and E stay `P0001` naming the form. (GN-29, AC 2; T42) (retired by code-clarity T155: the interim gate (UnfinishedForms) that kept later-phase forms P0001 was deleted when the phases landed (commit 52e5b1d14))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C40** - The 7 ngspice twins print the bytes they printed before. (GN-30, AC 1; every phase)
 Proof: run twins | test every_twin_prints_the_bytes_it_printed_before_the_move ... ok
@@ -228,8 +228,8 @@ Proof: run elabgen | test the_elaborator_reads_types_only_through_the_substituti
 **C48** - Instance names compile to Rust and nested argument lists spell apart. (GN-02, AC 1; T10)
 Proof: run tgen | test instance_names_compile_and_nested_arguments_spell_apart ... ok
 
-**C49** - A call of a generic `extern "intrinsic"` function types through the generic path (`E0181` for a parameter nothing gives, `E0187` for a missing bound) and elaboration refuses it by name, never as "generic function". (GN-01, AC 1; fix round, finding 10)
-Proof: run typesgen | test a_call_of_a_generic_extern_intrinsic_types_through_the_generic_path ... ok
+**C49** - A call of a generic `extern "intrinsic"` function types through the generic path (`E0181` for a parameter nothing gives, `E0187` for a missing bound) and elaboration refuses it by name, never as "generic function". (GN-01, AC 1; fix round, finding 10) (retired by code-clarity T155: logic and matches_bits are lowered, so elaboration no longer refuses a generic extern call by name (explicit-unknowns phase B, MD-78, commit 80960adda); typing is held by a_call_of_an_extern_intrinsic_types_over_the_logic_of_std)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C50** - A call whose lowering is unsupported is never dropped from a reaction, `analog` or a body `let`, whatever the position in the function that holds it (tail, `if` arm, block tail, `match` arm). (GN-29; fix round 2, finding 12)
 Proof: run elabgen | test generics::a_pattern_call_lowers_in_any_position ... ok
@@ -396,10 +396,10 @@ Proof: run typesmods | test a_carrier_handed_to_a_generic_out_port_needs_no_init
 **C126** - `_` as a generic argument of a placement is inferred as if left out. (§1.2.12; GN-13, AC 1; T61)
 Proof: run typesmods | test an_underscore_generic_argument_is_inferred ... ok
 
-**C127** - A Book row still refused after a task that changed its refusal is pinned to its exact remaining refusals and their owners. The ladder and the half reactions run (C70, C73), so they leave this list. (GN-31, AC 2; re-pin rule; T71, T77)
-Proof: run bookmodules | test the_memory_bank_is_refused_for_its_template_and_bundle ... ok
-Proof: run bookcheatsheet | test the_template_card_is_refused_for_its_template_and_bundle ... ok
-Proof: run booknatures | test a_bundle_is_refused_where_the_solver_reaches_it ... ok
+**C127** - A Book row still refused after a task that changed its refusal is pinned to its exact remaining refusals and their owners. The ladder and the half reactions run (C70, C73), so they leave this list. (GN-31, AC 2; re-pin rule; T71, T77) (retired by code-clarity T155: the Book rows once pinned as refused run (resolved-nets-bundles, MD-83, commit 2882e166f: bundles run))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run bookgenerics | test a_form_not_run_yet_is_stopped_before_the_run_with_p0001_naming_it ... ok
 Proof: run bookwelcome | test the_status_paragraph_lists_what_is_still_refused_and_one_item_runs ... ok
 Proof: run clibook | test every_cli_listing_of_the_book_is_what_the_binary_prints ... ok
@@ -566,10 +566,10 @@ Proof: run tgen | test a_device_reads_whether_the_run_set_its_temperature ... ok
 **C106** - `GAPS.md` drops L29 and L32 and §9 and §10 follow. (GN-31, AC 1; T102) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C107** - The template Book rows flip or narrow to the bundle they still need, and the swappable MOSFET listing runs. (GN-31, AC 2; T93)
+**C107** - The template Book rows flip or narrow to the bundle they still need, and the swappable MOSFET listing runs. (GN-31, AC 2; T93) (retired by code-clarity T155: the Book rows once pinned as refused run (resolved-nets-bundles, MD-83, commit 2882e166f: bundles run))
 Proof: run bookmodules | test the_swappable_mosfet_listing_runs ... ok
-Proof: run bookmodules | test the_memory_bank_is_refused_only_for_its_bundle ... ok
-Proof: run bookcheatsheet | test the_template_card_is_refused_only_for_its_bundle ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run bookinventory | test refused_rows_and_gaps_section_11_agree ... ok
 
 **C110** - A param default reads the params declared before it, folded per instance over the values they take there, a template param's trait method included (`level: f64 = fet.gain()`); the params a later default reads are structural; a default that reads the param itself or a later one is `E0321`. (§8.1.2, §8.1.16; fix round 2, L80) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)

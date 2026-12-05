@@ -1126,7 +1126,7 @@ Proof: run elabnatures | test a_loop_through_a_one_driver_carrier_across_instanc
 Proof: run relax | test a_released_loop_keeps_no_earlier_level ... ok
 
 **C31** - In a relaxation pass `resolve` gets only the present drives, in order; a present drive holds a value of its type and is passed (RN-05, AC 7)
-Proof: run relax | test an_absent_drive_is_left_out_and_a_present_one_is_passed ... ok
+Proof: run relax | test relax::an_absent_drive_is_left_out_and_a_present_one_is_passed_whatever_its_value ... ok
 
 **C32** - A nature resolved by `Driven::strongest` gives the four rows of §22.3.2 (RN-06, AC 1)
 Proof: run sourcenets | test strongest_gives_the_table_of_22_3_2 ... ok

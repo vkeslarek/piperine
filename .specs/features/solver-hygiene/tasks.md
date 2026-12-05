@@ -1157,8 +1157,8 @@ Proof: run deviation_dc | test dc::diode_iv ... ok
 **C48** - The proposal sees the next scheduled time. (HYG-11, AC 1; T28)
 Proof: run protocol | test the_proposal_sees_the_next_due_time ... ok
 
-**C49** - `GAPS.md` §6 lists none of V1 to V11, V14, V15 and keeps V12, V13, V16. (HYG-17, AC 1; T39)
-Proof: `! grep -nE '^\| V(1|2|3|4|5|6|7|8|9|10|11|14|15) \|' GAPS.md && grep -cE '^\| V1[236] \|' GAPS.md | grep -qx 3`
+**C49** - `GAPS.md` §6 lists none of V1 to V11, V14, V15 and keeps V12, V13, V16. (HYG-17, AC 1; T39) (retired by code-clarity T155: snapshot of GAPS.md at the time of the feature; GAPS.md was rewritten by later features; red at base 93c831ffc)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C50** - `.specs/STATE.md` records `MD-68` (MD-67 is lane A's; renumber at merge if taken). (HYG-17, AC 3; T40)
 Proof: `grep -q '^### MD-68' .specs/STATE.md`

@@ -11,12 +11,13 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/msl-parser/design.md`
 **Status**: Done
 **Approved**: 2026-11-13 - user: "Faz uma limpeza antes de iniciar para limpar lixinhos. Aprovo e pode iniciar"
-**Build**: `cargo build -p piperine-language --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^warning'); cargo test -p piperine --test suite_hygiene`
+**Build**: `cargo build -p piperine-language --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^warning'); cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 **Run lexer**: `cargo test -p piperine-language --test msl lexer::`
 **Run parser**: `cargo test -p piperine-language --test msl parser::`
 **Run errors**: `cargo test -p piperine-language --test msl errors::`
 **Run corpus**: `cargo test -p piperine-language --test msl corpus::`
 **Run print**: `cargo test -p piperine-language --test msl print::`
+**Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 
 Executors: Sonnet sub-agents. Verifier: Opus. Cargo uses the environment's shared `CARGO_TARGET_DIR` (`/var/tmp/piperine-target`); the earlier per-command override split the cache in two and the build ran out of disk. Work in `/home/keslarek/Git/piperine-msl-spec`, branch `feature/msl-parser`.
 
@@ -447,8 +448,8 @@ Proof: run errors | test empty_source_empty_file ... ok
 **C25** - non-UTF-8 bytes yield exactly one diagnostic and no AST (MSLP-06)
 Proof: run lexer | test non_utf8_one_diagnostic ... ok
 
-**C26** - `Unknown` parses as a value; as a binding, item or field name it reports `E0908` (MSLP-06)
-Proof: run parser | test unknown_as_value_ok_as_name_e0908 ... ok
+**C26** - `Unknown` parses as a value; as a binding, item or field name it reports `E0908` (MSLP-06) (retired by code-clarity T155: Unknown is a name, not a literal (explicit-unknowns (MD-78: no value carries a flag), commit dbe7529d9))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C27** - `potential`, `flow`, `value`, `resolve`, `analog`, `digital` parse as identifiers outside their positions (MSLP-06)
 Proof: run parser | test contextual_keywords_are_identifiers_outside_nature ... ok

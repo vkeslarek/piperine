@@ -532,8 +532,8 @@ Proof: run excerpts | test excerpts::every_part_seven_fence_is_in_its_file ... o
 **C27** - §22 no longer says `std` is in the earlier spelling. (VS-08, AC 3; T6) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C28** - The library items that took borrows give the results they gave. (VS-08, AC 4; T6)
-Proof: run srcvs | test the_library_items_that_took_borrows_give_the_same_results ... ok
+**C28** - The library items that took borrows give the results they gave. (VS-08, AC 4; T6) (retired by code-clarity T155: its logic and matches_bits half became logic_and_matches_bits_give_the_table_values, the successor named by commit 0d24f0ba0 (explicit-unknowns (MD-78: no value carries a flag)))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C29** - No `.msl` file of `std`, `examples` or a test directory uses a removed form. (VS-09, AC 1; T8)
 Proof: run hygiene | test no_msl_file_uses_a_removed_form ... ok

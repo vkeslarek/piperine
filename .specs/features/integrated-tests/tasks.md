@@ -591,8 +591,8 @@ Proof: `out=$(cargo test --no-run 2>&1) && echo "$out" | grep -q 'tests/integrat
 **C3** - A `test = false` target still runs by name: `buck_whole` builds and passes. (IT-01, AC 3; T2)
 Proof: run whole | test the_buck_compiles_with_no_warning_and_valid_shapes ... ok
 
-**C4** - No buck target's file changed. (IT-01, AC 4; T2, T3)
-Proof: `git diff --quiet 856d2668 HEAD -- tests/buck_scenarios.rs crates/piperine-parity/tests/buck_whole.rs crates/piperine-parity/tests/buck_dpwm.rs crates/piperine-parity/tests/buck_control.rs crates/piperine-parity/tests/buck_boundary.rs crates/piperine-parity/tests/buck_power.rs crates/piperine-parity/tests/buck_supervisor.rs crates/piperine-parity/tests/buck_closed_loop.rs crates/piperine-api/tests/buck_long.rs crates/piperine-cli/tests/buck.rs`
+**C4** - No buck target's file changed. (IT-01, AC 4; T2, T3) (retired by code-clarity T155: history-bound command against 856d2668; red at base 93c831ffc)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C5** - An unregistered `test = false` target fails the guard by name. (IT-02, AC 1; T1)
 Proof: run hygiene | test on_demand_targets_are_registered ... ok
@@ -717,8 +717,8 @@ Proof: run sourcehost | test a_host_square_into_the_rc_matches_tran_square_rc ..
 **C45** - The twin gives ngspice the 10 ns step cap. (IT-09, AC 2; T16)
 Proof: `grep -q "tran 0.1u 42u 0 10n uic" tests/e2e/twins/tran_square_rc.cir`
 
-**C46** - No contract, golden or existing twin was modified or deleted. (IT-09, AC 3; T16)
-Proof: `git diff --diff-filter=MD --quiet 856d2668 HEAD -- crates/piperine-parity/src/contract.rs crates/piperine-transpile/tests/golden tests/e2e/twins`
+**C46** - No contract, golden or existing twin was modified or deleted. (IT-09, AC 3; T16) (retired by code-clarity T155: history-bound command against 856d2668; red at base 93c831ffc)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C47** - `piperine run pi_loop` prints its run line and 10 001 rows ending within 128 ± 3. (IT-10, AC 1; T17)
 Proof: run cliintegrated | test pi_loop_prints_its_run_line_and_10001_rows_ending_near_128 ... ok

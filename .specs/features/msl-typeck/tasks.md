@@ -20,6 +20,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run modules**: `cargo test -p piperine-language --test types_modules modules::`
 **Run analog**: `cargo test -p piperine-language --test types_analog analog::`
 **Run subset**: `cargo test -p piperine-language --test types_modules subset::`
+**Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 
 Executors: Sonnet implements every task; Opus verifies the feature. The worktree and branch are told at dispatch. This feature has no dependency on another M1 feature: it runs in wave 1. `msl-elab` is written against the `Types` interface of `design.md`; keep its names.
 
@@ -676,14 +677,14 @@ Proof: run entry_entry_points | test entry_points::every_diagnostic_has_a_span_a
 **C34** - WHEN a function of the reachable set calls itself THEN the system SHALL type it from its declared signature without looping. (TYP edge case 1; T4)
 Proof: run values | test a_recursive_function_is_typed_from_its_signature ... ok
 
-**C35** - IF a `let` has neither an annotation nor an initializer THEN the system SHALL reject the model with `P0001`. (TYP edge case 2; T3)
-Proof: run values | test a_let_without_type_or_value_is_p0001 ... ok
+**C35** - IF a `let` has neither an annotation nor an initializer THEN the system SHALL reject the model with `P0001`. (TYP edge case 2; T3) (retired by code-clarity T155: a let with neither type nor value is no longer P0001, the loop forms type-check (commit 2cff07be3))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C36** - WHEN a name resolves to a `const` item THEN the system SHALL type it by its declared type and check its initializer once. (TYP edge case 3; T2)
 Proof: run entry_entry_points | test entry_points::a_const_is_typed_once_by_its_declared_type ... ok
 
-**C37** - IF a closure is written anywhere but as an argument whose parameter has a function type THEN the system SHALL reject the model with `P0001`. (TYP edge case 4; T4)
-Proof: run values | test a_closure_outside_an_argument_is_p0001 ... ok
+**C37** - IF a closure is written anywhere but as an argument whose parameter has a function type THEN the system SHALL reject the model with `P0001`. (TYP edge case 4; T4) (retired by code-clarity T155: closures are typed wherever they stand (commit 2837c128a), the P0001 of this claim no longer exists)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 ---
 
@@ -759,8 +760,8 @@ Proof: run modules | test a_core_primitive_is_checked_where_it_is_written ... ok
 **C40** - IF an environment function is written in a const context THEN the system SHALL reject the model with `E0323`. (TYP-04, AC 9; verification F2)
 Proof: run modules | test an_environment_function_in_a_const_context_is_e0323 ... ok
 
-**C41** - IF a function is written as a value anywhere but as the argument itself where the parameter has a function type (not through an `if` or a block), or a call goes through a parameter or a local THEN the system SHALL reject the model with `P0001`. (TYP-05, AC 4; verification F3)
-Proof: run values | test a_function_is_a_value_only_as_an_argument ... ok
+**C41** - IF a function is written as a value anywhere but as the argument itself where the parameter has a function type (not through an `if` or a block), or a call goes through a parameter or a local THEN the system SHALL reject the model with `P0001`. (TYP-05, AC 4; verification F3) (retired by code-clarity T155: a function name is a value wherever it stands (commit d22938e51), the P0001 of this claim no longer exists)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C42** - IF a construct is refused with `P0001` THEN the system SHALL still report the independent errors of the initializer, of a generic function's body, and of a missing result unless the last statement is a refused `return`. (TYP-05, AC 5; verification F6, F11)
 Proof: run values | test an_unsupported_form_does_not_hide_an_independent_error ... ok

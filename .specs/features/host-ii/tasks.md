@@ -1282,8 +1282,8 @@ Proof: run apihost | test driving_a_carrier_that_is_not_a_top_input_is_e0804 ...
 **C53** - A drive of the wrong type is `E0802`. (HII-12, AC 4; T26)
 Proof: run apihost | test a_drive_of_the_wrong_type_is_e0802 ... ok
 
-**C54** - An undriven top input reads unknown. (HII-12, AC 5; T26)
-Proof: run apihost | test an_undriven_top_input_is_unknown ... ok
+**C54** - An undriven top input reads unknown. (HII-12, AC 5; T26) (retired by code-clarity T155: a pin holds the bytes of its type, no known byte (explicit-unknowns (MD-78: no value carries a flag), commit 173dea8f2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C55** - A set at 0 applies before the analysis. (HII-13, AC 1; T27)
 Proof: run apihost | test a_set_at_zero_applies_before_the_analysis ... ok

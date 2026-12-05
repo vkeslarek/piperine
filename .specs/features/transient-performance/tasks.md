@@ -838,8 +838,8 @@ Proof: run twins | test the_two_backends_print_the_same_bytes ... ok
 **C47** - The pinned time grid of the RC transient is unmoved (TP-09, AC 4; T23)
 Proof: run grid | test parity_rc_transient ... ok
 
-**C48** - No parity file is edited on the branch (TP-09, AC 4; T23)
-Proof: `git diff --quiet $(git merge-base origin/main HEAD) -- crates/piperine-parity/tests crates/piperine-parity/src/contract.rs crates/piperine-cli/tests/twins.rs crates/piperine-solver/tests/parity_baseline.rs`
+**C48** - No parity file is edited on the branch (TP-09, AC 4; T23) (retired by code-clarity T155: branch-relative command (git merge-base origin/main HEAD): it judged the transient-performance branch, and on this branch code-clarity edits the parity files; green at base 93c831ffc only because merge-base is HEAD there)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C49** - `buck_long` prints the landing rule its counts were taken under, the solver's default (TP-12, AC 1; fix round F10)
 Proof: run bucklong | test the_statistics_of_the_whole_start_are_reported ... ok
