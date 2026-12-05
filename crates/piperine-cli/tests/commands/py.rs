@@ -1,4 +1,4 @@
-//! The `py` submenu of the binary (PYH-17, T23), run as a child process: its help, its flags and
+//! The `py` submenu of the binary, run as a child process: its help, its flags and
 //! the usage errors of a flag or command it does not define. The setup `py init` performs is
 //! tested with the command that writes it.
 

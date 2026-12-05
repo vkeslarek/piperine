@@ -1,4 +1,4 @@
-//! `PyInitCommand`: `piperine py init` (PYH-17), the setup of a project's Python environment.
+//! `PyInitCommand`: `piperine py init`, the setup of a project's Python environment.
 //! It resolves the `piperine-python` source and the interpreter, creates or reuses the virtual
 //! environment, installs the local package and pytest into it, and writes the starting test
 //! `tests/test_piperine.py`. It never changes `Piperine.toml`, never runs pytest or discovers

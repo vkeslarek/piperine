@@ -2,7 +2,7 @@
 //! `f16`/`f32` is its NumPy scalar, an `f128` is the facade's exact value, a wide integer is an
 //! exact Python `int`, a struct is a mapping, a tuple or array a Python tuple, a payload variant
 //! a one-entry mapping, an `Option` preserves `None`/`Some`, and the absent cell is the distinct
-//! `ABSENT` singleton (PYH-04.1, PYH-05.1). No value goes through `f64` except a binary64 one.
+//! `ABSENT` singleton. No value goes through `f64` except a binary64 one.
 
 use piperine_api::{ApiRecordField, CompositeCell, FloatFormat, TableCell, TypeFieldsForm, WideCell};
 use pyo3::prelude::*;

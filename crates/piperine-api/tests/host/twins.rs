@@ -1,4 +1,4 @@
-//! The seven historical twins through the Rust host, as typed tables at full precision (PYH-07.2): the oracle of the
+//! The seven historical twins through the Rust host, as typed tables at full precision: the oracle of the
 //! Python host's twin tests. Each twin runs with the request the Python test gives it; the table's columns and every
 //! cell (a real as the shortest text that reads back to the same bits, a name as itself) and the number of records are
 //! compared to the file `crates/piperine-python/tests/twins_typed/<twin>.typed`. `PIPERINE_BLESS=1` writes the files.

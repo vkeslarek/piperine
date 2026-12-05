@@ -47,6 +47,7 @@ The owner of `.msl` is the syntax tree of one file; of the POM, the `Design`. `E
 | `piperine-parity` | Test-only: ngspice parity of the MSL twins and the harness the integration targets share. |
 | `piperine-plan` | What both backends share: the plan of a body and the design's circuit. |
 | `piperine-project` | `Piperine.toml`, dependencies, the lockfile. |
+| `piperine-python` | The private native extension of the Python host: the PyO3 boundary over `piperine-api`, outside the default build. |
 | `piperine-repository-guards` | Test-only: the guards over the repository itself and the scan they share. |
 | `piperine-solver` | The owner of time: analyses, the owner protocol, device binding. |
 | `piperine-transpile` | The compiled backend: IR printed as Rust, built, cached, loaded. |

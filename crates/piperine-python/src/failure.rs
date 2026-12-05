@@ -141,7 +141,7 @@ impl MappedFailure {
     }
 
     /// A request the Python host refused for a keyword: the same Rust stage, message, codes and
-    /// report, raised as the facade's `RequestError` (PYH-03.2, PYH-06.1). A run that a package
+    /// report, raised as the facade's `RequestError`. A run that a package
     /// could not choose stays `NoRunError`.
     #[cfg(feature = "python")]
     pub(crate) fn of_keyword(failure: &Failure) -> MappedFailure {

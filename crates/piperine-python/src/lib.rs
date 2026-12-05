@@ -16,6 +16,8 @@
 //! - `source`: the node sources a session schedules.
 //!
 //! The binding exposes the import surface, the failure mapping and the result path.
+//!
+//! Data path: `NativeProject` → `NativeSession` → `NativeTable`, whose failures are a `Failure`.
 
 #![deny(missing_docs)]
 

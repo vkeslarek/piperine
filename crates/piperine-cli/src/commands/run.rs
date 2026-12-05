@@ -216,7 +216,7 @@ impl RunCommand {
     }
 
     /// The run's request and the selected settings: the flag, then `PIPERINE_BACKEND`, then the
-    /// run's `backend` key, then `rust`; the API selects both (T5).
+    /// run's `backend` key, then `rust`; the API selects both.
     fn selected(&self, project: &ApiProject, name: Option<&str>) -> Result<(RunSpec, Settings), CommandRunStop> {
         let mut spec = project.request(name, &RequestOverrides { backend: None, ..self.overrides.clone() })?;
         let selection = RuntimeSelection::from_environment(self.overrides.backend.as_deref(), spec.backend.as_deref()).map_err(|error| match error {
@@ -227,7 +227,7 @@ impl RunCommand {
         Ok((spec, selection.settings))
     }
 
-    /// CLI-04 AC 7 and 8 for a command that already holds its settings: the flag, then
+    /// For a command that already holds its settings: the flag, then
     /// `PIPERINE_BACKEND`, then the run's `backend` key, then `rust`; the API selects it.
     pub(crate) fn backend(flag: Option<&str>, spec: &RunSpec) -> Result<Backend, CommandRunStop> {
         RuntimeSelection::backend_from_environment(flag, spec.backend.as_deref()).map_err(|error| match error {

@@ -211,7 +211,7 @@ const COMMANDS: &[CommandRow] = &[
     },
 ];
 
-/// The arguments of `piperine py init` (PYH-17), in the order its `--help` lists them.
+/// The arguments of `piperine py init`, in the order its `--help` lists them.
 const PY_INIT: &[ArgumentRow] = &[
     ArgumentRow { id: "dir", kind: ArgumentKind::Positional { required: false, many: false }, help: "the project directory; the current directory when none is named" },
     ArgumentRow { id: "source", kind: ArgumentKind::Path { value: "DIR" }, help: "the piperine-python source to install; PIPERINE_PYTHON_SOURCE, else the checkout found upward" },
@@ -349,7 +349,7 @@ impl Cli {
         root.subcommand(Cli::py_command())
     }
 
-    /// `piperine py`: the Python setup submenu. With no subcommand it prints its help (PYH-17.3).
+    /// `piperine py`: the Python setup submenu. With no subcommand it prints its help.
     fn py_command() -> Command {
         let mut init = Command::new("init").about("Create the project's Python environment and a starting pytest script");
         for arg in PY_INIT {

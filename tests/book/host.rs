@@ -1,4 +1,4 @@
-//! Scope: the host listings of the Book (feature `python-host`, PYH-15.2): wherever a chapter shows how to run
+//! Scope: the host listings of the Book: wherever a chapter shows how to run
 //! its example from a program, the Python and the Rust listing carry `data-host-run="<scenario>"` and the text
 //! both print is the block `data-host-output="<scenario>"`. The shell listings beside them are held by
 //! `piperine-cli`'s Book test. The Rust listings are compiled here against the `piperine` crate, as one package

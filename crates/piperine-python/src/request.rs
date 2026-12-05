@@ -2,7 +2,7 @@
 //! `RequestOverrides`, with `time_resolution` as the documented alias of `resolution`. An unknown
 //! key or a value of the wrong shape is the host's `P0010`, raised as `RequestError` before any
 //! analysis starts; the backend keyword is returned separately so the host's own precedence reads
-//! it first (PYH-03.2).
+//! it first.
 
 use std::path::PathBuf;
 

@@ -1,6 +1,6 @@
 //! The native records of a run: the collector the session hands to the Rust `RecordSink`, and the
 //! Python mirror of one delivered record. The collector owns the records in delivery order, so a
-//! failed run keeps the prefix it received and a snapshot never consumes them (PYH-05.1).
+//! failed run keeps the prefix it received and a snapshot never consumes them.
 
 use piperine_api::{Record, RecordSink, SideAnalysisKind};
 use pyo3::prelude::*;

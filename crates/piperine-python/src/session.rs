@@ -1,6 +1,6 @@
 //! The native session: one Rust `Session` opened from a project, a run selection and the Python
 //! keyword overrides. The backend keyword, the environment, the run table's key and `rust` are
-//! read in that order through the host's own selection (T5), and the selected backend is written
+//! read in that order through the host's own selection, and the selected backend is written
 //! back into the request before the session opens, exactly as the command line does.
 //!
 //! The Rust session lives on its own worker thread: every call sends one owned command and waits

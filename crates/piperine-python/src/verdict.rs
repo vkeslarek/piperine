@@ -1,6 +1,6 @@
 //! The native verdict: the Rust `ApiVerdict` of a completed run as its Python mirror. The verdict
 //! is Rust's, including the target margins that never fail a run and the model `fatal` record that
-//! is an outcome rather than an exception (PYH-05.2).
+//! is an outcome rather than an exception.
 
 use piperine_api::ApiVerdict;
 use pyo3::prelude::*;
