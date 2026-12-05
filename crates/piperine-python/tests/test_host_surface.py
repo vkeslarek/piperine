@@ -129,6 +129,26 @@ SIGNATURE_ADAPTATIONS = {
 }
 
 
+# Reviewed shape adaptations (PYH-16.2, audit M1): the public fields and enum variants of a bound Rust
+# type that Python does not carry under the same name, each with the Python member that carries it and why.
+SHAPE_ADAPTATIONS: dict[str, tuple[str, str]] = {
+    **{
+        f"Failure::{variant}": (f"{variant}Error", "each failure variant is one typed exception class")
+        for variant in ("Package", "Diagnostics", "Request", "NoRun", "Host", "Backend", "Solver", "Io")
+    },
+    **{
+        f"SessionBuilt::{variant}": ("Built.kind", "the build outcome is the `kind` name; `Built.source` carries the source")
+        for variant in ("Compiled", "Cached", "Interpreted")
+    },
+    "Table.rows": ("Table.row_count", "the rows are read through `row_count` and the typed columns"),
+}
+
+
+# Reviewed default adaptations: a Rust `Option<..>` parameter that Python requires, and a Python
+# parameter with a default whose Rust parameter is not an `Option`, per Rust item.
+DEFAULT_ADAPTATIONS: dict[str, tuple[set[str], set[str], str]] = {}
+
+
 class RustHostInventory:
     """The public host items readable from ``piperine-api``'s source and re-exports."""
 
@@ -168,6 +188,52 @@ class RustHostInventory:
                     parts = [part.strip() for part in re.split(r",(?![^<(\[]*[>)\]])", member.group(2)) if part.strip()]
                     found[f"{owner}::{member.group(1)}"] = [part.split(":")[0].strip() for part in parts if not re.match(r"&?\s*(mut\s+)?self\b", part)]
         return found
+
+    @staticmethod
+    def optional_parameters() -> dict[str, set[str]]:
+        """The parameters typed `Option<..>` of every `pub fn` of the host types' `impl` blocks, by `Type::name`."""
+        types = RustHostInventory._reexported((API_SOURCE / "lib.rs").read_text())
+        found: dict[str, set[str]] = {}
+        for path in sorted(API_SOURCE.rglob("*.rs")):
+            text = path.read_text()
+            for header in re.finditer(r"^impl\b[^\n{]*\{", text, re.MULTILINE):
+                owner = RustHostInventory._self_type(header.group(0))
+                if owner is None or owner not in types:
+                    continue
+                body = RustHostInventory._block(text, header.end() - 1)
+                for member in re.finditer(r"^\s*pub\s+fn\s+([A-Za-z_0-9]+)\s*(?:<[^>]*>)?\s*\(([^)]*)\)", body, re.MULTILINE | re.DOTALL):
+                    parts = [part.strip() for part in re.split(r",(?![^<(\[]*[>)\]])", member.group(2)) if part.strip()]
+                    found[f"{owner}::{member.group(1)}"] = {part.split(":")[0].strip() for part in parts if re.search(r":\s*Option<", part)}
+        return found
+
+    @staticmethod
+    def shapes() -> set[str]:
+        """The public fields (`Type.field`) and enum variants (`Type::Variant`) of the re-exported host types."""
+        types = RustHostInventory._reexported((API_SOURCE / "lib.rs").read_text())
+        found: set[str] = set()
+        for path in sorted(API_SOURCE.rglob("*.rs")):
+            text = path.read_text()
+            for header in re.finditer(r"^pub (struct|enum) (\w+)[^{;]*\{", text, re.MULTILINE):
+                name = header.group(2)
+                if name not in types:
+                    continue
+                body = RustHostInventory._block(text, header.end() - 1)
+                if header.group(1) == "struct":
+                    found |= {f"{name}.{field}" for field in re.findall(r"^\s*pub\s+(\w+)\s*:", body, re.MULTILINE)}
+                else:
+                    found |= {f"{name}::{variant}" for variant in RustHostInventory._variants(body)}
+        return found
+
+    @staticmethod
+    def _variants(body: str) -> list[str]:
+        depth = 0
+        variants = []
+        for line in body.splitlines():
+            found = re.match(r"\s*([A-Z]\w*)", line)
+            if depth == 0 and found:
+                variants.append(found.group(1))
+            depth += sum(line.count(opening) for opening in "{(") - sum(line.count(closing) for closing in "})")
+        return variants
 
     @staticmethod
     def _reexported(lib: str) -> set[str]:
@@ -309,6 +375,8 @@ class HostSurface:
             if backing is not None and (owner, member) not in FACADE_ONLY and member not in self.installed.get(backing, set()):
                 problems.append(f"bound Python member `{row.python_member}` for `{row.rust_item}` has no native member `{backing}.{member}`")
         problems.extend(self._signature_problems())
+        problems.extend(self._default_problems())
+        problems.extend(self._shape_problems())
         for owner, members in sorted(self.facade.items()):
             for member in sorted(members):
                 if (owner, f"{owner}.{member}") not in python_members:
@@ -345,6 +413,48 @@ class HostSurface:
             wanted = [name for name in rust[row.rust_item] if name not in dropped] + [name for name in sorted(added)]
             if python != wanted and sorted(python) != sorted(wanted):
                 problems.append(f"`{row.python_member}` takes {python} where Rust `{row.rust_item}` takes {rust[row.rust_item]} (adaptations: {SIGNATURE_ADAPTATIONS.get(row.rust_item)})")
+        return problems
+
+    def _default_problems(self) -> list[str]:
+        """A bound function whose Python defaults are not the Rust `Option` parameters, up to a reviewed adaptation."""
+        problems = []
+        optional = RustHostInventory.optional_parameters()
+        for row in self.rows:
+            if row.kind != "bound" or row.rust_item not in optional or "." not in row.python_member:
+                continue
+            owner, member = row.python_member.split(".", 1)
+            target = getattr(getattr(piperine, owner, None), member, None)
+            target = target.fget if isinstance(target, property) else target
+            if not callable(target):
+                continue
+            try:
+                parameters = inspect.signature(target).parameters
+            except (TypeError, ValueError):
+                continue
+            defaulted = {name for name, parameter in parameters.items() if parameter.default is not inspect.Parameter.empty}
+            required_option, extra_default, _ = DEFAULT_ADAPTATIONS.get(row.rust_item, (set(), set(), ""))
+            wanted = (optional[row.rust_item] - required_option) | extra_default
+            if defaulted != wanted and row.rust_item not in SIGNATURE_ADAPTATIONS:
+                problems.append(f"`{row.python_member}` defaults {sorted(defaulted)} where Rust `{row.rust_item}` has Option parameters {sorted(optional[row.rust_item])}")
+        return problems
+
+    def _shape_problems(self) -> list[str]:
+        """A public field or enum variant of a bound Rust type that no Python member of that type carries."""
+        bound_types = {row.rust_item for row in self.rows if row.kind == "bound" and row.python_member.count(".") == 0}
+        problems = []
+        for shape in sorted(RustHostInventory.shapes()):
+            owner = shape.replace("::", ".").split(".")[0]
+            if owner not in bound_types:
+                continue
+            if shape in SHAPE_ADAPTATIONS:
+                carrier = SHAPE_ADAPTATIONS[shape][0]
+                if not self._resolves(carrier):
+                    problems.append(f"Rust `{shape}` is carried by `{carrier}`, which does not exist")
+                continue
+            name = shape.replace("::", ".").split(".")[1].lower()
+            members = {row.python_member.split(".")[-1].lower() for row in self.rows if row.kind == "bound" and row.rust_item == owner}
+            if name not in members:
+                problems.append(f"Rust `{shape}` has no Python member of `{owner}` (adaptations: {SHAPE_ADAPTATIONS.get(shape)})")
         return problems
 
     @staticmethod
@@ -391,6 +501,19 @@ def test_a_changed_signature_fails_the_gate(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(RustHostInventory, "signatures", staticmethod(lambda: real))
     problems = HostSurface.installed().problems()
     assert any("`Session.drive` takes" in problem and "'mode'" in problem for problem in problems), problems
+
+
+def test_a_changed_default_or_shape_fails_the_gate(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A new Rust `Option` parameter, field or variant fails until Python follows or the adaptation is reviewed."""
+    optional = RustHostInventory.optional_parameters()
+    optional["Session::drive"] = optional["Session::drive"] | {"at"}
+    monkeypatch.setattr(RustHostInventory, "optional_parameters", staticmethod(lambda: optional))
+    shapes = RustHostInventory.shapes() | {"Metadata.warnings", "Backend::Future"}
+    monkeypatch.setattr(RustHostInventory, "shapes", staticmethod(lambda: shapes))
+    problems = HostSurface.installed().problems()
+    assert any("`Session.drive` defaults" in problem for problem in problems), problems
+    assert any("Metadata.warnings" in problem for problem in problems), problems
+    assert any("Backend::Future" in problem for problem in problems), problems
 
 
 def test_every_signature_adaptation_names_a_bound_row() -> None:
