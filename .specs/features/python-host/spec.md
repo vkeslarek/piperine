@@ -267,7 +267,7 @@ stub, fallback or fake is shipped before then.
 | Session lifecycle | One-shot `run`; idempotent close; no replay. | Follows the user decisions MD-66 and MD-78 and the current Rust API. |
 | Packaging | Workspace member outside `default-members`; opt-in feature; maturin source install. | Approved by the user, 2026-11-30. |
 | CSV/plot presentation | Python libraries; not byte-identical to CLI CSV/SVG. | Approved by the user, 2026-11-30; MD-89. |
-| Mapping table | Reviewed, exact, stale-failing; every Pythonic adaptation named. | Proposed implementation of PYH-16. |
+| Mapping table | Reviewed, exact, stale-failing; every Pythonic adaptation named. | Implements PYH-16 (MD-88, approved 2026-11-30). |
 | `piperine py init` | `piperine py init`; `.venv`, local source, pytest, `tests/test_piperine.py`; no test run; `--force` overwrites. | Requested by the user, 2026-11-30; exact flags are proposed. |
 | Python test matrix | One configured test per bound host operation, keyed by Rust item, Python member and test name. | Requested by the user, 2026-11-30; exact matrix format is proposed. |
 
