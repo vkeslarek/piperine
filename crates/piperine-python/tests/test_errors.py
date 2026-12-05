@@ -14,6 +14,8 @@ import pytest
 
 import piperine
 
+from conftest import write_project
+
 
 def package_failure(tmp_path: Path) -> piperine.Failure:
     """A manifest with no package name: the Rust package error E0171."""
@@ -115,3 +117,23 @@ def test_the_library_prints_nothing(repository: Path, capsys: pytest.CaptureFixt
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err == ""
+
+
+def test_a_diagnostics_error_carries_the_structured_diagnostics_in_order(repository: Path, tmp_path: Path) -> None:
+    """PYH-06.1, PYH-06.2: the code, place and excerpt of every diagnostic, in source order."""
+    single = type_failure(repository).diagnostics
+    assert [(each.code, each.file, each.line, each.column, each.excerpt) for each in single] == [("E0180", "lib.msl", 2, 18, "    flag: bool = 1.5;")]
+    package = write_project(
+        tmp_path,
+        "two_type_errors",
+        '[run.main]\nanalysis = "op"\n',
+        {"src/lib.msl": "module Top() {\n    flag: bool = 1.5;\n    other: bool = 2.5;\n}\n"},
+    )
+    with pytest.raises(piperine.DiagnosticsError) as caught:
+        piperine.Project.open(package).check()
+    found = caught.value.diagnostics
+    assert [(each.code, each.file, each.line, each.column, each.excerpt) for each in found] == [
+        ("E0180", "lib.msl", 2, 18, "    flag: bool = 1.5;"),
+        ("E0180", "lib.msl", 3, 19, "    other: bool = 2.5;"),
+    ]
+    assert caught.value.code is None, "two diagnostics have no single code"
