@@ -17,9 +17,9 @@
 
 <p>MSL, the Piperine mixed-signal language, is a language for describing circuits that a simulator runs: analog, digital, and both at once. It has two layers: a small, strict language of values and functions for what a model computes, and a handful of constructs for the hardware itself. The difference from a programming language is the second layer: a model describes hardware that exists all the time, not a program that runs once.</p>
 
-<p>This book is for people who want to write models and read other people's models. It teaches the language through complete examples and stands on its own. Each chapter of the language builds one or two small circuits, explains every new construct the first time it appears, shows how to run the example with the <code>piperine</code> command, lists the mistakes you are most likely to make with the error code you will see, and ends with something to try.</p>
+<p>This book is for people who want to write models and read other people's models. It teaches the language through complete examples and stands on its own. Each chapter of the language builds one or two small circuits, explains every new construct the first time it appears, shows how to run the example, with the <code>piperine</code> command and from a program of your own, lists the mistakes you are most likely to make with the error code you will see, and ends with something to try.</p>
 
-<p>The book has two parts. <strong>Part 1, Fundamentals</strong>, is what you need to write models and run them: the rules of the language, analog and digital behavior and how they meet, what a simulation does with your model, projects and packages, the library, errors, and the command line. <strong>Part 2, In depth</strong>, opens the machine: the object model tools read, the device interface, the solver with every option of a run, the compiler, and how the crates fit together. Most designs are written without Part 2; it is there for the day you want to know why, or want to build on Piperine itself.</p>
+<p>The book has two parts. <strong>Part 1, Fundamentals</strong>, is what you need to write models and run them: the rules of the language, analog and digital behavior and how they meet, what a simulation does with your model, projects and packages, the library, errors, and the command line. <strong>Part 2, In depth</strong>, opens the machine: the object model tools read, the device interface, the solver with every option of a run, the compiler, how the crates fit together, and the library your own programs drive Piperine with. Most designs are written without Part 2; it is there for the day you want to know why, or want to build on Piperine itself.</p>
 
 <h3>A first look: one resistor</h3>
 
@@ -342,7 +342,92 @@ print_step = 1e-6</pre>
 
 <p>One language covers the transistor-level analog model, the RTL-style digital block and the glue between them. A design is fixed at elaboration and then simulated by Piperine's native solver: DC, transient, AC and noise all come from the same source text. Every outcome is a function of the source and of what the host does. There are no races.</p>
 
-<p>A bench, with its sources, its stimulus and its monitors, is written in MSL, as you just did. What stays outside the language is the <em>host</em>: the program that picks the top module, sets parameters, runs analyses and reads the results, streams included. The <code>piperine</code> command is one host. Sweeps over many runs, Monte Carlo and optimization live in a host too, as a Rust program built on the same library.</p>
+<p>A bench, with its sources, its stimulus and its monitors, is written in MSL, as you just did. What stays outside the language is the <em>host</em>: the program that picks the top module, sets parameters, runs analyses and reads the results, streams included. The <code>piperine</code> command is one host. Sweeps over many runs, Monte Carlo and optimization live in a host too, as a Python or a Rust program built on the same library.</p>
+
+<h3>Run it from a program, in Python or in Rust</h3>
+
+<p>The <code>piperine</code> command is the host you will use most, and it is not the only one. The library behind it is open to your own programs, in Python and in Rust, and a program can do what a command line cannot: run a design a hundred times with a hundred values, compare the tables, decide what to run next. This book teaches the three together. Where a chapter runs something in a new way, a box with three tabs shows the shell command, the Python program and the Rust program; choose a tab once and every box of the page follows.</p>
+
+<p>Start with the run you already know. The command printed the table of <code>step</code>; the two programs below run the same <code>step</code> and ask the table three questions: which columns it has, how many rows, and where the output ends.</p>
+
+<p><strong>From Python.</strong> One command prepares the project. Give it in the <code>rc</code> directory:</p>
+
+<pre data-lang="sh">piperine py init --run step</pre>
+
+<p>It creates a virtual environment in <code>.venv</code>, installs the <code>piperine</code> package and <code>pytest</code> into it, and writes a first test, <code>tests/test_piperine.py</code>, that opens the project and runs <code>step</code>. The package comes from the Piperine checkout; a project that lies outside the checkout names it with <code>--source</code> (chapter 23). Now save this beside <code>Piperine.toml</code>, as <code>step.py</code>:</p>
+
+<pre data-lang="python" data-host-run="first" data-host-project="rc">import piperine
+
+with piperine.Session(".", "step") as session:
+    table = session.run()
+
+print(", ".join(table.columns))
+print(len(table), "rows")
+print(f"vout ends at {table['Step.vout'][-1]:.4f} V")</pre>
+
+<ol class="steps">
+<li><strong><code>import piperine</code></strong> loads the host library itself. The program does not call the <code>piperine</code> command, and does not need it installed.</li>
+<li><strong><code>piperine.Session(".", "step")</code></strong> opens a <strong>session</strong>: the project in this directory and its run <code>step</code>, as the manifest describes it. Opening does everything the command does before an analysis starts: it reads the sources, checks them and compiles the design.</li>
+<li><strong><code>with … as session:</code></strong> closes the session when the block ends, whatever happened inside.</li>
+<li><strong><code>session.run()</code></strong> runs the analysis and hands back its <strong>table</strong>. A session runs once; a second run is a second session.</li>
+<li><strong><code>table.columns</code></strong> is the header you saw on the terminal and <code>len(table)</code> the number of rows. <code>table["Step.vout"]</code> is one column, as a NumPy array of numbers, not of text, so <code>[-1]</code> is its last value.</li>
+</ol>
+
+<p>Run it with the interpreter of the environment:</p>
+
+<pre data-lang="sh">.venv/bin/python step.py</pre>
+
+<p><strong>In Rust.</strong> A host in Rust is an ordinary Cargo package that depends on the <code>piperine</code> crate of the Piperine checkout. Create one inside the project with <code>cargo new host</code>, and name the crate in <code>host/Cargo.toml</code>:</p>
+
+<pre data-lang="toml">[dependencies]
+piperine = { path = "/path/to/piperine" }    # the checkout the command was installed from</pre>
+
+<p>This is <code>host/src/main.rs</code>:</p>
+
+<pre data-lang="rust" data-host-run="first" data-host-project="rc">use std::cell::RefCell;
+use std::path::Path;
+use std::rc::Rc;
+
+use piperine::{ApiProject, ApiVerdict, RequestOverrides, Session, Settings, TableCell};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = ApiProject::at(Path::new("."))?;
+    let spec = project.request(Some("step"), &RequestOverrides::default())?;
+    let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
+    let table = session.run(Rc::new(RefCell::new(ApiVerdict::new())))?;
+
+    println!("{}", table.columns.join(", "));
+    println!("{} rows", table.rows.len());
+    if let Some(TableCell::Real(vout)) = table.rows.last().and_then(|row| row.last()) {
+        println!("vout ends at {vout:.4} V");
+    }
+    Ok(())
+}</pre>
+
+<p>The program in Rust spells out the steps that Python's one line takes together:</p>
+
+<ol class="steps">
+<li><strong><code>ApiProject::at(Path::new("."))</code></strong> opens the project of this directory.</li>
+<li><strong><code>project.request(Some("step"), …)</code></strong> selects the run by name and gives its description, a <code>RunSpec</code>. <code>RequestOverrides</code> is where a program changes the run, as flags do on the command line; its default changes nothing.</li>
+<li><strong><code>Session::open(…)</code></strong> checks and compiles, like the Python constructor. <code>Settings::from_environment()</code> finds the Rust compiler and the cache of compiled designs the way the command does.</li>
+<li><strong><code>session.run(…)</code></strong> runs the analysis. Its argument is a <strong>sink</strong>: the place the run hands each record to, at the moment it is written. <code>ApiVerdict</code> is the library's own sink, which counts the checks; chapter 5 writes another one.</li>
+<li><strong><code>table.columns</code> and <code>table.rows</code></strong> are plain vectors. A cell is a <code>TableCell</code>, an enum with one variant per kind of value, and a real number is <code>TableCell::Real</code>.</li>
+<li><strong><code>?</code></strong> passes any failure on: a missing project, a wrong run name and an error in the sources are all the one type <code>Failure</code>.</li>
+</ol>
+
+<p>Run it from the project directory, where <code>"."</code> is the project:</p>
+
+<pre data-lang="sh">cargo run --manifest-path host/Cargo.toml</pre>
+
+<p>The two programs print the same three lines:</p>
+
+<pre data-lang="text" data-host-output="first">time, Step.vin, Step.vout
+6 rows
+vout ends at 0.9933 V</pre>
+
+<p>That is the table of <code>piperine run step</code>, read by a program: the same three columns, the same six rows, and the 9.932653e-1 of its last line. Neither language is a second simulator. Both call the library the command is built on, so a number is the same number in all three.</p>
+
+<p>From here on a Python listing is a whole program, and a listing in Rust shows the lines of <code>main</code> that are new; the lines around them are the ones above, and its <code>use</code> line grows with the names a listing mentions. Chapter 23 is the reference of the host library, with everything these boxes leave out.</p>
 
 <div class="callout status">
   <p class="callout-label">Status</p>
@@ -1563,6 +1648,64 @@ time         Blinky.count
   <p>Every <code>emit</code> in a design is known before the run starts: its stream, its field names and their types. A host lists them and chooses which streams it wants, so you can leave your debug records in a model and decide per run what to look at.</p>
 </div>
 
+<h3>Reading the records from a program</h3>
+
+<p>"A record is data, not text" is a claim you can test. The command line turned the three <code>edge</code> records of <code>blinky.msl</code> into three lines of text. A program gets the records themselves, with <code>count</code> still an integer and the time still a number. The three tabs run the same transient:</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine run blinky.msl --analysis transient --stop 3e-6</pre>
+<pre data-lang="python" data-host-run="records">import piperine
+
+with piperine.Session("blinky.msl", analysis="transient", stop=3e-6) as session:
+    session.run()
+    for record in session.records:
+        print(f"{record.instance} {record.stream} at {record.time * 1e6:.1f} us: count {record.field('count')}")</pre>
+<pre data-lang="rust" data-host-run="records" data-host-lines="7-30">use std::cell::RefCell;
+use std::path::Path;
+use std::rc::Rc;
+
+use piperine::{ApiProject, ApiRecordField, Record, RecordSink, RequestOverrides, Session, Settings};
+
+/// A sink that keeps every record the run delivers, in order.
+struct Keep(Vec<Record>);
+
+impl RecordSink for Keep {
+    fn record(&mut self, record: &Record) {
+        self.0.push(record.clone());
+    }
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = ApiProject::file(Path::new("blinky.msl"))?;
+    let flags = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-6), ..RequestOverrides::default() };
+    let spec = project.request(None, &flags)?;
+    let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
+    let kept = Rc::new(RefCell::new(Keep(Vec::new())));
+    session.run(kept.clone())?;
+
+    for record in &kept.borrow().0 {
+        if let Some((_, ApiRecordField::Integer(count))) = record.fields.iter().find(|(name, _)| name == "count") {
+            println!("{} {} at {:.1} us: count {count}", record.instance, record.stream, record.time * 1e6);
+        }
+    }
+    Ok(())
+}</pre>
+</div>
+
+<p>Three things are new since chapter 1:</p>
+
+<ul>
+<li><strong>A lone file is opened by its path.</strong> Python takes the path where it took the project directory; in Rust it is <code>ApiProject::file</code>, beside <code>ApiProject::at</code>. A lone file has no run to name, so the run's name is left out.</li>
+<li><strong>A flag is a keyword.</strong> <code>--analysis transient --stop 3e-6</code> becomes <code>analysis="transient", stop=3e-6</code> in Python and two fields of <code>RequestOverrides</code> in Rust. The names are the keys of the run table, the same in all three.</li>
+<li><strong>The records are values.</strong> Each has the four parts of the printed line: <code>time</code>, <code>instance</code>, <code>stream</code> and its fields, in the order they were written. In Python <code>session.records</code> holds them once the run is over, and <code>record.field("count")</code> is a Python <code>int</code>. In Rust the run hands every record to the sink at the moment it is written: <code>Keep</code> is a sink of five lines that stores them, and a field is an <code>ApiRecordField</code>, an enum like the table's cell.</li>
+</ul>
+
+<p>The two programs print the same three lines, formatted the way this program wanted them and not the way the terminal does:</p>
+
+<pre data-lang="text" data-host-output="records">Blinky.ctr edge at 0.5 us: count 0
+Blinky.ctr edge at 1.5 us: count 1
+Blinky.ctr edge at 2.5 us: count 2</pre>
+
 <h3>The hardware constructs: eleven concepts</h3>
 
 <p>Around the value language MSL has eleven concepts. Each one has a single rule. You have met most of them already; the chapter in the last column teaches each properly.</p>
@@ -2729,6 +2872,57 @@ time         Clipper.vin    Clipper.vout
 wrote clipper.svg</pre>
 </div>
 
+<h3>The waveform in a program</h3>
+
+<p>A picture answers "what does it look like". A program answers "how high does it go", and the answer is a number you can test. This is where the Python host earns its place: the table of a run becomes a pandas <code>DataFrame</code> with one call, and a Matplotlib figure with another. The shell tab is the command of the box above without its plot:</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine run clipper.msl --analysis transient --stop 2e-3 --print vin --print vout --stream clip</pre>
+<pre data-lang="python" data-host-run="frame">import piperine
+
+with piperine.Session("clipper.msl", analysis="transient", stop=2e-3, print=["vin", "vout"], streams=["clip"]) as session:
+    table = session.run()
+
+frame = table.to_pandas()
+print(f"{len(frame)} rows")
+print(f"vin peaks at {frame['Clipper.vin'].max():.2f} V, vout at {frame['Clipper.vout'].max():.2f} V")
+table.plot().figure.savefig("clipper.png")</pre>
+<pre data-lang="rust" data-host-run="frame" data-host-lines="8-25">use std::cell::RefCell;
+use std::path::Path;
+use std::rc::Rc;
+
+use piperine::{ApiProject, ApiVerdict, RequestOverrides, Session, Settings, TableCell};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = ApiProject::file(Path::new("clipper.msl"))?;
+    let flags = RequestOverrides {
+        analysis: Some("transient".into()),
+        stop: Some(2e-3),
+        print: vec!["vin".into(), "vout".into()],
+        streams: vec!["clip".into()],
+        ..RequestOverrides::default()
+    };
+    let spec = project.request(None, &flags)?;
+    let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
+    let table = session.run(Rc::new(RefCell::new(ApiVerdict::new())))?;
+
+    let peak = |name: &str| {
+        let at = table.columns.iter().position(|column| column == name).expect("a printed column");
+        table.rows.iter().filter_map(|row| if let TableCell::Real(value) = row[at] { Some(value) } else { None }).fold(f64::MIN, f64::max)
+    };
+    println!("{} rows", table.rows.len());
+    println!("vin peaks at {:.2} V, vout at {:.2} V", peak("Clipper.vin"), peak("Clipper.vout"));
+    Ok(())
+}</pre>
+</div>
+
+<p>A flag that may be given several times, <code>--print</code> or <code>--stream</code>, is a list in a program. <code>table.to_pandas()</code> keeps the columns, their names and their order; from there on it is ordinary pandas. <code>table.plot()</code> draws every numeric column against the first one and gives back the Matplotlib axes, so the last line saves the picture next to the script. Both libraries are optional: install them into the environment with <code>.venv/bin/pip install pandas matplotlib</code>. In Rust the table is the same data as plain rows, and the closure <code>peak</code> does by hand what <code>max()</code> does in pandas. The two programs print:</p>
+
+<pre data-lang="text" data-host-output="frame">113 rows
+vin peaks at 2.00 V, vout at 0.66 V</pre>
+
+<p>The source swings 2&nbsp;V and the output stops at 0.66&nbsp;V, one diode drop: the clipper clips. With no <code>print_step</code> the table has one row per step the solver accepted, 113 of them here, which is the table the command printed.</p>
+
 <h3>Looking inside Newton: <code>emit</code> in <code>analog</code></h3>
 
 <p><code>emit</code> is also allowed directly in an <code>analog</code> block, and there it behaves differently, on purpose. Add one line to the diode:</p>
@@ -3170,6 +3364,44 @@ digital for PwmCheck {
   <p>It runs every run of the project and prints one <code>PASS</code> or <code>FAIL</code> line each, with the failing check records under a <code>FAIL</code>.</p>
 </div>
 
+<p>A program asks for the same judgment and gets it as a value, the <strong>verdict</strong>. The RC project of chapter 1 is such a project: its monitor has one <code>require</code>, so the run <code>step</code> has one check to judge.</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine test step</pre>
+<pre data-lang="text" data-cli-output="piperine test step" data-cli-project="rc">PASS step (1 checks)
+1 runs, 1 passed, 0 failed</pre>
+<pre data-lang="python" data-host-run="verdict" data-host-project="rc">import piperine
+
+with piperine.Session(".", "step") as session:
+    session.run()
+    verdict = session.verdict()
+
+print("PASS" if verdict.passed else "FAIL", f"({verdict.checks} checks, {len(verdict.failed)} failed)")</pre>
+<pre data-lang="rust" data-host-run="verdict" data-host-project="rc" data-host-lines="11-15">use std::cell::RefCell;
+use std::path::Path;
+use std::rc::Rc;
+
+use piperine::{ApiProject, ApiVerdict, RequestOverrides, Session, Settings};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = ApiProject::at(Path::new("."))?;
+    let spec = project.request(Some("step"), &RequestOverrides::default())?;
+    let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
+    let verdict = Rc::new(RefCell::new(ApiVerdict::new()));
+    session.run(verdict.clone())?;
+
+    let verdict = verdict.borrow();
+    println!("{} ({} checks, {} failed)", if verdict.passed() { "PASS" } else { "FAIL" }, verdict.checks(), verdict.failed().len());
+    Ok(())
+}</pre>
+</div>
+
+<p>In Python, <code>session.verdict()</code> judges the run that has just completed. In Rust the verdict is the sink you met in chapter 1: this time the program keeps a handle on it, and reads it when the run is over. Either way it holds what <code>piperine test</code> prints: whether the run <code>passed</code>, how many <code>checks</code> it wrote, passing ones included, and the records of the ones that <code>failed</code>. The two programs print:</p>
+
+<pre data-lang="text" data-host-output="verdict">PASS (1 checks, 0 failed)</pre>
+
+<p>One line turns this into a regression test: <code>assert session.verdict().passed</code> in a function of <code>tests/test_piperine.py</code>, the file <code>piperine py init</code> wrote in chapter 1, and <code>.venv/bin/python -m pytest</code> runs it with every other test of the project. In Rust the same line is an <code>assert!</code> in a <code>#[test]</code>.</p>
+
 <h3>Many drivers: resolved nets</h3>
 
 <p>Open-drain lines, tristate buses and wired logic are not language features, and the library does not declare a net for them. A model declares the <em>nature</em> of its net and gives it the capability of several drivers, an <code>impl Resolve</code> (chapter 6). The <code>resolve</code> function takes the drives that are present, as plain values, and returns the value the net holds. A clocked reader of such a line looks like any other reaction; it reads the resolved value:</p>
@@ -3436,6 +3668,59 @@ time         CycleCounter.count
 2.000000e-3  2
 3.000000e-3  3</pre>
 </div>
+
+<h3>A measurement in a program</h3>
+
+<p>The bench counts the cycles; it does not measure them. A program can, from the same records: the time between two <code>pulse</code> records is the period of the sine as the comparator saw it. This is the kind of question a host is for, because the bench stays as it is and the arithmetic lives outside it.</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine run cycles.msl --analysis transient --stop 3e-3 --stream pulse</pre>
+<pre data-lang="python" data-host-run="period">import piperine
+
+with piperine.Session("cycles.msl", analysis="transient", stop=3e-3, streams=["pulse"]) as session:
+    session.run()
+    times = [record.field("t") for record in session.records]
+
+for earlier, later in zip(times, times[1:]):
+    print(f"period {(later - earlier) * 1e3:.3f} ms")</pre>
+<pre data-lang="rust" data-host-run="period" data-host-lines="16-30">use std::cell::RefCell;
+use std::path::Path;
+use std::rc::Rc;
+
+use piperine::{ApiProject, ApiRecordField, Record, RecordSink, RequestOverrides, Session, Settings};
+
+/// A sink that keeps every record the run delivers, in order.
+struct Keep(Vec<Record>);
+
+impl RecordSink for Keep {
+    fn record(&mut self, record: &Record) {
+        self.0.push(record.clone());
+    }
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = ApiProject::file(Path::new("cycles.msl"))?;
+    let flags = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-3), streams: vec!["pulse".into()], ..RequestOverrides::default() };
+    let spec = project.request(None, &flags)?;
+    let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
+    let kept = Rc::new(RefCell::new(Keep(Vec::new())));
+    session.run(kept.clone())?;
+
+    let field = |record: &Record| record.fields.iter().find_map(|(name, value)| if let ("t", ApiRecordField::Real(t)) = (name.as_str(), value) { Some(*t) } else { None });
+    let times: Vec<f64> = kept.borrow().0.iter().filter_map(field).collect();
+    for pair in times.windows(2) {
+        println!("period {:.3} ms", (pair[1] - pair[0]) * 1e3);
+    }
+    Ok(())
+}</pre>
+</div>
+
+<p><code>streams=["pulse"]</code> is <code>--stream pulse</code>: the session delivers the records of that stream and no other. The field <code>t</code> is a real number, so the subtraction needs no parsing. <code>Keep</code> is the sink of chapter 5, unchanged. The two programs print:</p>
+
+<pre data-lang="text" data-host-output="period">period 1.000 ms
+period 1.000 ms</pre>
+
+<p>One millisecond, the period of a 1&nbsp;kHz sine, measured twice by a comparator and a subtraction.</p>
 
 <h3>The instant</h3>
 
@@ -5087,6 +5372,51 @@ Divider.b  4.000000e0</pre>
 
 <p>Four fifths of 5&nbsp;V, as the divider rule says. The third unknown, the current through <code>v1</code>, is −1&nbsp;mA: add <code>i(v1)</code> to the run's <code>print</code> list to see it. The sign follows the direction of the branch, from <code>p</code> to <code>n</code>; a source that delivers current has it flowing the other way inside itself.</p>
 
+<p>One operating point answers one question. A program asks many: the same circuit, solved once for each value of a param. This is a sweep you write yourself, and the place to compute anything you like from each answer.</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine run divider.msl --analysis op --param r2.r=16e3</pre>
+<pre data-lang="text" data-cli-output="piperine run divider.msl --analysis op --param r2.r=16e3">run divider: op, top Divider, backend rust
+
+signal     value
+Divider.a  5.000000e0
+Divider.b  4.705882e0</pre>
+<pre data-lang="python" data-host-run="sweep">import piperine
+
+for ohms in (1e3, 4e3, 16e3):
+    with piperine.Session("divider.msl", analysis="op", params={"r2.r": ohms}) as session:
+        table = session.run()
+    print(f"r2 = {ohms / 1e3:.0f} k: b = {table['value'][1]:.3f} V")</pre>
+<pre data-lang="rust" data-host-run="sweep" data-host-lines="8-18">use std::cell::RefCell;
+use std::path::Path;
+use std::rc::Rc;
+
+use piperine::{ApiProject, ApiVerdict, RequestOverrides, Session, Settings, TableCell};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = ApiProject::file(Path::new("divider.msl"))?;
+    let settings = Settings::from_environment()?;
+    for ohms in [1e3, 4e3, 16e3] {
+        let flags = RequestOverrides { analysis: Some("op".into()), params: vec![("r2.r".into(), ohms)], ..RequestOverrides::default() };
+        let spec = project.request(None, &flags)?;
+        let mut session = Session::open(&project, &spec, &settings)?;
+        let table = session.run(Rc::new(RefCell::new(ApiVerdict::new())))?;
+        if let TableCell::Real(b) = table.rows[1][1] {
+            println!("r2 = {:.0} k: b = {b:.3} V", ohms / 1e3);
+        }
+    }
+    Ok(())
+}</pre>
+</div>
+
+<p>A param is named by its path below the top, as <code>--param</code> names it, and bound before the design is built: <code>params</code> is a dictionary in Python and a list of pairs in Rust. Each value is a session of its own, because a session runs once. The design is compiled once all the same: a compiled design does not depend on the value of a param like this one, so the second and the third session find it in the cache. The table of an operating point has the two columns <code>signal</code> and <code>value</code>, and <code>b</code> is its second row. The two programs print:</p>
+
+<pre data-lang="text" data-host-output="sweep">r2 = 1 k: b = 2.500 V
+r2 = 4 k: b = 4.000 V
+r2 = 16 k: b = 4.706 V</pre>
+
+<p>The divider rule again, 5&nbsp;V times <code>r2</code> over <code>r1 + r2</code>: a half, four fifths, sixteen seventeenths.</p>
+
 <div class="callout">
   <p class="callout-label">Where the capacitor went</p>
   <p>At rest nothing changes, so every <code>ddt</code> is zero and a capacitor carries no current. An operating point solves the circuit with its capacitors open. That is why the matrix above has no entry for <code>c1</code>, and why the answer does not depend on its 10&nbsp;nF.</p>
@@ -6206,6 +6536,47 @@ Bench.vout  1.000000e0</pre>
   <p><code>check</code> reads every file, resolves every name and type-checks the top of each run without simulating; it ends with one <code>ok</code> line, or with the diagnostics. Once the design has more than one test circuit, move <code>Bench</code> out of the library into <code>benches/</code>, as the project of chapter 1 does, and import the parts with <code>use lowpass::…</code>.</p>
 </div>
 
+<p>A program opens the same project and can ask it what it holds before it runs anything. The <strong>project</strong> is a value of its own, and a session is opened from it:</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine check
+piperine run op</pre>
+<pre data-lang="python" data-host-run="project" data-host-project="lowpass">import piperine
+
+project = piperine.Project.open(".")
+checked = project.check()
+print(f"{project.name}: checked {checked.runs} runs: {', '.join(project.runs)}")
+
+with project.session("op") as session:
+    table = session.run()
+print(f"{table['signal'][0]} = {table['value'][0]:.1f} V")</pre>
+<pre data-lang="rust" data-host-run="project" data-host-project="lowpass" data-host-lines="8-18">use std::cell::RefCell;
+use std::path::Path;
+use std::rc::Rc;
+
+use piperine::{ApiProject, ApiVerdict, RequestOverrides, Session, Settings, TableCell};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = ApiProject::at(Path::new("."))?;
+    let checked = project.check().map_err(|failures| failures.into_iter().next().expect("a failed check names a failure"))?;
+    let runs: Vec<&str> = project.runs().iter().map(|run| run.name.as_str()).collect();
+    println!("{}: checked {} runs: {}", project.name(), checked.runs, runs.join(", "));
+
+    let spec = project.request(Some("op"), &RequestOverrides::default())?;
+    let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
+    let table = session.run(Rc::new(RefCell::new(ApiVerdict::new())))?;
+    if let [TableCell::Text(signal), TableCell::Real(value)] = table.rows[0].as_slice() {
+        println!("{signal} = {value:.1} V");
+    }
+    Ok(())
+}</pre>
+</div>
+
+<p><code>check()</code> is <code>piperine check</code>: every stage up to the type check of each run's top, and no simulation. The project knows its name and its runs, in the order of the manifest. <code>piperine.Session(".", "op")</code> of the earlier chapters is the short form of the two steps <code>Project.open</code> and <code>project.session</code>; a program that opens several sessions keeps the project. The path is the directory that holds <code>Piperine.toml</code>: a program names its project, where the command looks for it upward. The two programs print:</p>
+
+<pre data-lang="text" data-host-output="project">lowpass: checked 1 runs: op
+Bench.vin = 1.0 V</pre>
+
 <div class="callout status">
   <p class="callout-label">Status</p>
   <p>Crates and packages are implemented: the object model resolves names across crates, and <code>piperine-project</code> reads <code>Piperine.toml</code>, locates path and git dependencies and writes the lockfile. The <code>piperine</code> command runs a project of several files, as the box above shows.</p>
@@ -6819,6 +7190,70 @@ analog for SampleHold {
   <p>The diagnostics come on the error output, each with its code, the file, the line and the source excerpt, as in the two renderings at the top of this chapter, and the command exits with status 1. Fix the three lines and the same command prints one <code>ok</code> line and exits with 0.</p>
 </div>
 
+<h3>An error in a program</h3>
+
+<p>A program meets the same errors, and it gets them as values it can act on. Here is a file with one mistake from the table of chapter 1, a port left unconnected:</p>
+
+<!-- cli-file: broken.msl -->
+<pre data-lang="msl">module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+module Broken() {
+    signal a: Electrical;
+    let r1 = Resistor(a) { r: 1k };
+}</pre>
+
+<p>The command prints the diagnostic on the error output and exits with status 1. A program that tries to open a session on the file gets a failure instead of a session:</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine check broken.msl</pre>
+<pre data-lang="text" data-cli-output="piperine check broken.msl" data-cli-stream="stderr">E0312
+
+  × `Resistor` has 2 port(s), found 1 connection(s)
+   ╭─[broken.msl:6:14]
+ 5 │     signal a: Electrical;
+ 6 │     let r1 = Resistor(a) { r: 1k };
+   ·              ──────────┬──────────
+   ·                        ╰── wrong number of connections
+ 7 │ }
+   ╰────
+
+error: typeck failed with 1 diagnostic(s)</pre>
+<pre data-lang="python" data-host-run="diagnostics">import piperine
+
+try:
+    piperine.Session("broken.msl", analysis="op")
+except piperine.DiagnosticsError as error:
+    for found in error.diagnostics:
+        print(f"{error.stage}: {found.code}: {found.message}")</pre>
+<pre data-lang="rust" data-host-run="diagnostics" data-host-lines="6-18">use std::path::Path;
+
+use piperine::{ApiProject, Failure, RequestOverrides, Session, Settings};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = ApiProject::file(Path::new("broken.msl"))?;
+    let flags = RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() };
+    let spec = project.request(None, &flags)?;
+    match Session::open(&project, &spec, &Settings::from_environment()?) {
+        Err(failure) => {
+            if let Failure::Diagnostics { found, .. } = &failure {
+                for each in found {
+                    println!("{}: {}: {}", failure.stage(), each.diagnostic.code, each.diagnostic.message);
+                }
+            }
+        }
+        Ok(_) => println!("the file has no mistake"),
+    }
+    Ok(())
+}</pre>
+</div>
+
+<p>In Python every failure is an exception whose class says what kind it is, and all of them derive from <code>piperine.Failure</code>. A <code>DiagnosticsError</code> is the kind this chapter is about: it carries the stage that found the mistakes and the diagnostics in the order the command prints them, each with its <code>code</code>, its <code>message</code> and its place (<code>file</code>, <code>line</code>, <code>column</code>). <code>str(error)</code> is the whole text of the shell tab, for the day you only want to show it. In Rust the same failure is the variant <code>Failure::Diagnostics</code> of the type that <code>?</code> has been passing along since chapter 1, and <code>failure.report()</code> is the text. The two programs print:</p>
+
+<pre data-lang="text" data-host-output="diagnostics">typeck: E0312: `Resistor` has 2 port(s), found 1 connection(s)</pre>
+
+<p>The stage is the checker's own name for where it stopped: <code>typeck</code> is the type check, the first half of what this chapter calls elaboration. Chapter 23 lists every kind of failure with the stage and the class it comes as.</p>
+
 <h3>When it compiles and is still wrong</h3>
 
 <p>A diagnostic tells you that a rule was broken. It cannot tell you that your counter wraps one edge late. For that, the method of this book is always the same: <em>make the model say what it sees</em>, then compare with what you expected.</p>
@@ -6905,7 +7340,7 @@ analog for SampleHold {
   <p>By the end of this chapter you know every command of <code>piperine</code>, every key of a run table and the flag that overrides it, how results and <code>emit</code> records are printed and saved, and what each exit code and each of the tool's own error codes means.</p>
 </div>
 
-<p>You have used <code>piperine run</code> since chapter 1. This chapter is the reference behind those boxes: one program, seven commands, and one idea, the <strong>run</strong>, which is a top module plus an analysis.</p>
+<p>You have used <code>piperine run</code> since chapter 1. This chapter is the reference behind those boxes: one program, its commands, and one idea, the <strong>run</strong>, which is a top module plus an analysis.</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Command</th><th>What it does</th></tr></thead>
@@ -6917,6 +7352,8 @@ analog for SampleHold {
 <tr><td><code>piperine build</code></td><td>Compiles the top of every run ahead of time.</td></tr>
 <tr><td><code>piperine fmt</code></td><td>Formats the sources, keeping every comment.</td></tr>
 <tr><td><code>piperine clean</code></td><td>Removes what the tool wrote.</td></tr>
+<tr><td><code>piperine info [name]</code></td><td>Describes a run's design: its params, ports and record streams.</td></tr>
+<tr><td><code>piperine py init</code></td><td>Prepares the project for Python programs and tests.</td></tr>
 </tbody></table></div>
 
 <p><code>piperine --help</code> lists them, and <code>piperine --version</code> prints the version.</p>
@@ -7304,6 +7741,56 @@ wrote step.svg</pre>
 </svg>
 </figure>
 
+<p>A program writes the file itself. The three tabs save the table of <code>step</code> as <code>step.csv</code>:</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine run step --csv step.csv</pre>
+<pre data-lang="text" data-cli-output="piperine run step --csv step.csv" data-cli-project="rc" data-cli-written="step.csv">time,Step.vin,Step.vout
+0.000000e0,1.000000e0,0.000000e0
+1.000000e-6,1.000000e0,6.320928e-1
+2.000000e-6,1.000000e0,8.646682e-1
+3.000000e-6,1.000000e0,9.502193e-1
+4.000000e-6,1.000000e0,9.816886e-1
+5.000000e-6,1.000000e0,9.932653e-1</pre>
+<pre data-lang="python" data-host-run="csv" data-host-project="rc">import piperine
+
+with piperine.Session(".", "step") as session:
+    table = session.run()
+
+table.to_csv("step.csv")
+lines = open("step.csv").read().splitlines()
+print(lines[0])
+print(len(lines) - 1, "rows")</pre>
+<pre data-lang="rust" data-host-run="csv" data-host-project="rc" data-host-lines="13-21">use std::cell::RefCell;
+use std::path::Path;
+use std::rc::Rc;
+
+use piperine::{ApiProject, ApiVerdict, RequestOverrides, Session, Settings, TableCell};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = ApiProject::at(Path::new("."))?;
+    let spec = project.request(Some("step"), &RequestOverrides::default())?;
+    let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
+    let table = session.run(Rc::new(RefCell::new(ApiVerdict::new())))?;
+
+    let mut csv = table.columns.join(",") + "\n";
+    for row in &table.rows {
+        let cells: Vec<String> = row.iter().map(|cell| if let TableCell::Real(value) = cell { format!("{value:?}") } else { format!("{cell:?}") }).collect();
+        csv += &(cells.join(",") + "\n");
+    }
+    std::fs::write("step.csv", &csv)?;
+    let lines: Vec<&str> = csv.lines().collect();
+    println!("{}", lines[0]);
+    println!("{} rows", lines.len() - 1);
+    Ok(())
+}</pre>
+</div>
+
+<p>The shell tab shows the file the command wrote. Python's <code>table.to_csv(path)</code> writes the same header and the same rows; in Rust the library has no CSV writer, and the nine lines of the listing are one. What differs is the text of a number, because that is presentation and each host has its own: the command writes the seven digits of the terminal, <code>6.320928e-1</code>, and a program writes every digit the solver computed, <code>0.6320927765548511</code>. The two programs print:</p>
+
+<pre data-lang="text" data-host-output="csv">time,Step.vin,Step.vout
+6 rows</pre>
+
 <h3>Params for one run</h3>
 
 <p>A param of any instance can be set before the analysis, by its path:</p>
@@ -7448,6 +7935,38 @@ stream  fields</pre>
 
 <p>The top of <code>lowpass.msl</code> has no ports and writes no records, so those two tables are empty.</p>
 
+<p>What <code>info</code> prints, a program reads from a session as <strong>metadata</strong>, without running it:</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine info lowpass.msl</pre>
+<pre data-lang="python" data-host-run="metadata">import piperine
+
+with piperine.Session("lowpass.msl", analysis="op") as session:
+    for param in session.metadata().params:
+        print(f"{param.path}: {param.value_type}, where {param.check or '-'}")</pre>
+<pre data-lang="rust" data-host-run="metadata" data-host-lines="6-12">use std::path::Path;
+
+use piperine::{ApiProject, RequestOverrides, Session, Settings};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = ApiProject::file(Path::new("lowpass.msl"))?;
+    let flags = RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() };
+    let spec = project.request(None, &flags)?;
+    let session = Session::open(&project, &spec, &Settings::from_environment()?)?;
+    for param in session.metadata().params {
+        println!("{}: {}, where {}", param.path, param.value_type, param.check.as_deref().unwrap_or("-"));
+    }
+    Ok(())
+}</pre>
+</div>
+
+<p>The metadata has the three tables of <code>info</code> as three lists, <code>params</code>, <code>ports</code> and <code>streams</code>, and each entry has the columns as fields. A program uses them to find out what it may set and what it may listen to before it decides on a run. The two programs print the first table's paths, types and conditions:</p>
+
+<pre data-lang="text" data-host-output="metadata">Lowpass.v1.dc: f64, where -
+Lowpass.r1.r: f64, where (r > 0.0)
+Lowpass.r2.r: f64, where (r > 0.0)
+Lowpass.c1.c: f64, where (c >= 0.0)</pre>
+
 <h3>Two backends</h3>
 
 <p>A run executes on one of two backends, and the header says which. <code>rust</code>, the default, turns the design into Rust and compiles it; it runs everything. <code>interp</code> interprets the design directly and starts at once, for analog designs; given a design it does not run, it says so and names <code>--backend rust</code>. For a design both run, the two are expected to print the same table.</p>
@@ -7500,6 +8019,8 @@ PASS step (1 checks)
 </tbody></table></div>
 
 <p>A <code>target</code> is an objective that reports and never fails. After the line of a run, <code>piperine test</code> prints one line per target, <code>  target &lt;name&gt; margin=&lt;value&gt;</code>, holding the last margin the run wrote, in the order the targets first wrote one; a negative margin is shown and does not turn the run red. A <code>require</code> is the constraint that fails.</p>
+
+<p><strong><code>piperine py init</code></strong> prepares a project for the Python host of chapter 1. It creates the virtual environment <code>.venv</code> in the project, or reuses the one that is there, installs the <code>piperine</code> package and <code>pytest</code> into it, and writes a first test, <code>test_piperine.py</code> in the project's directory <code>tests</code>, unless the file exists. With <code>--run &lt;name&gt;</code> that test also runs the named run. It never changes <code>Piperine.toml</code> and never runs a test itself: <code>.venv/bin/python -m pytest</code> does. Chapter 23 has its other arguments.</p>
 
 <p><strong><code>piperine fmt</code></strong> rewrites in place every <code>.msl</code> file under <code>src/</code> and <code>benches/</code> whose layout differs from the standard one, and prints <code>formatted &lt;path&gt;</code> for each; given file names, it formats those only. Every comment you wrote is kept, in its place. <code>piperine fmt --check</code> writes nothing, prints <code>would format &lt;path&gt;</code> for each file that differs and fails if there is one, which is the line for a CI job. A file that does not parse is reported and left untouched.</p>
 
@@ -8799,6 +9320,27 @@ time         Startup.buck.ctl.reference  Startup.mode  Startup.buck.vout
 
 <p>There are no record lines, yet the converter checks itself at every clock: its PWM carries a monitor that writes a <code>checks</code> record at every edge of the 200&nbsp;MHz clock, saying the two power switches are never on together. Over the whole start that is more than a hundred thousand records, all passing, so the terminal hides them. <code>piperine test</code> runs both runs of the package and counts every one of them; <code>--records startup.jsonl</code> keeps them in a file.</p>
 
+<h3>The same, from a program</h3>
+
+<p>Everything this chapter does from a shell, a program does through the host library. The boxes of the earlier chapters showed each piece where it was needed; this is the map of them, and chapter 23 is the reference.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>To</th><th>Shell</th><th>In Python</th><th>In Rust</th><th>Chapter</th></tr></thead>
+<tbody>
+<tr><td>run a run of a project</td><td><code>piperine run step</code></td><td><code>Session(".", "step").run()</code></td><td><code>ApiProject::at</code>, <code>request</code>, <code>Session::open</code>, <code>run</code></td><td>1</td></tr>
+<tr><td>run a lone file</td><td><code>piperine run f.msl --analysis …</code></td><td><code>Session("f.msl", analysis=…)</code></td><td><code>ApiProject::file</code></td><td>5</td></tr>
+<tr><td>change a setting</td><td>a flag</td><td>a keyword</td><td>a field of <code>RequestOverrides</code></td><td>5</td></tr>
+<tr><td>read the records</td><td>the <code>@</code> lines, <code>--records</code></td><td><code>session.records</code></td><td>a <code>RecordSink</code></td><td>5</td></tr>
+<tr><td>look at a waveform</td><td><code>--plot</code></td><td><code>table.to_pandas()</code>, <code>table.plot()</code></td><td>the rows of the table</td><td>8</td></tr>
+<tr><td>judge the checks</td><td><code>piperine test</code></td><td><code>session.verdict()</code></td><td><code>ApiVerdict</code></td><td>9</td></tr>
+<tr><td>keep one stream</td><td><code>--stream</code></td><td><code>streams=[…]</code></td><td><code>streams</code></td><td>10</td></tr>
+<tr><td>set a param</td><td><code>--param</code></td><td><code>params={…}</code></td><td><code>params</code></td><td>11</td></tr>
+<tr><td>check a project</td><td><code>piperine check</code></td><td><code>Project.open(…).check()</code></td><td><code>project.check()</code></td><td>12</td></tr>
+<tr><td>read an error</td><td>the error output</td><td><code>except piperine.Failure</code></td><td><code>Err(Failure)</code></td><td>14</td></tr>
+<tr><td>save the table</td><td><code>--csv</code></td><td><code>table.to_csv()</code></td><td>write the rows</td><td>this one</td></tr>
+<tr><td>describe a design</td><td><code>piperine info</code></td><td><code>session.metadata()</code></td><td><code>session.metadata()</code></td><td>this one</td></tr>
+</tbody></table></div>
+
 <h3>Output, errors and exit codes</h3>
 
 <p>Results and records go to the standard output. Diagnostics, errors and progress go to the standard error. So a pipe or a redirection gets data only:</p>
@@ -8838,7 +9380,7 @@ time         Startup.buck.ctl.reference  Startup.mode  Startup.buck.vout
 
 <div class="callout good">
   <p class="callout-label">Good to know</p>
-  <p>The command line does four analyses and one top at a time, with the stimulus written in the bench. Sweeps over many runs, Monte Carlo, optimization and stimulus decided while a run is going are a host program's work, in Rust, on the same library the command is built on (chapter 21).</p>
+  <p>The command line does four analyses and one top at a time, with the stimulus written in the bench. Sweeps over many runs, Monte Carlo and optimization are a host program's work, in Python or in Rust, on the same library the command is built on. The section before this one is the map, and chapter 23 the reference.</p>
 </div>
 
 <div class="callout try">
@@ -8976,7 +9518,7 @@ print = ["vout"]</pre>
 <div class="part" id="part-in-depth" data-part="2" data-title="In depth">
 <div class="part-num">Part 2</div>
 <div class="part-title">In depth</div>
-<div class="part-lead">How Piperine works underneath: the object model, the device ABI and how to write a device against it, the solver and its options, the compiler, and the crates. Most models are written without opening this part.</div>
+<div class="part-lead">How Piperine works underneath: the object model, the device ABI and how to write a device against it, the solver and its options, the compiler, the crates, and the host library. Most models are written without opening this part.</div>
 </div>
 
 <!-- ===================================================== 17 -->
@@ -11321,330 +11863,349 @@ flowchart TD
 <!-- ===================================================== 23 -->
 <section id="host" class="chapter">
 <p class="ch-num">Chapter 23</p>
-<h2>Host programs: Python and Rust</h2>
+<h2>The host library</h2>
 
 <div class="callout goal">
   <p class="callout-label">Goal</p>
-  <p>By the end of this chapter you can run the same simulation three ways: from the command line in a shell, from a Python program and from a Rust program, and you know what each hands back.</p>
+  <p>By the end of this chapter you know every part of the host library by its name in Python and in Rust: how a project and a session live, every key of a request, how each kind of value arrives, what a record, a verdict and a failure hold, and what the library does not do yet.</p>
 </div>
 
-<p>The command line of chapter 15 is one host of the library. A <strong>host</strong> is a program that opens a project, selects a run, runs it and reads the result. Python and Rust are the two others, and they are paired: the same operations, the same names up to each language's spelling, the same values. Everything below is the host as it is today. Stopping a run in the middle, forcing a node and waiting for a condition belong to a later host and are not shown.</p>
+<p>Part 1 taught the host one run at a time, in the chapter where each thing was needed. This chapter is the reference behind those boxes. It repeats none of them; it gives the whole of each part, and the differences between the two languages.</p>
 
-<p>Every scenario uses the RC project of chapter 1. The shell commands run in the <code>rc</code> directory; the Python and Rust programs run in its parent, so the project is the path <code>rc</code>. In Python, install the package with <code>piperine py init</code> (it creates a virtual environment, installs the local package and writes a first test) or <code>pip install</code> of the <code>crates/piperine-python</code> directory. In Rust, depend on the <code>piperine</code> crate.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>You learned to</th><th>In chapter</th><th>The part of the library</th></tr></thead>
+<tbody>
+<tr><td>Open a project's run and read its table</td><td>1</td><td>The session, the table</td></tr>
+<tr><td>Open a lone file, pass flags, read records</td><td>5</td><td>The request, the records</td></tr>
+<tr><td>Make a DataFrame and a plot</td><td>8</td><td>The table</td></tr>
+<tr><td>Judge the checks</td><td>9</td><td>The verdict</td></tr>
+<tr><td>Keep one stream and compute from it</td><td>10</td><td>The request, the records</td></tr>
+<tr><td>Set a param and sweep it</td><td>11</td><td>The request</td></tr>
+<tr><td>Open and check a project</td><td>12</td><td>The project</td></tr>
+<tr><td>Catch a failure</td><td>14</td><td>The failures</td></tr>
+<tr><td>Write CSV and read metadata</td><td>15</td><td>The table, the metadata</td></tr>
+</tbody></table></div>
 
-<h3>Run a project and read the table</h3>
+<h3>One library, two languages</h3>
 
-<p>Open the project in the <code>rc</code> directory, run <code>step</code> and read the typed table: its columns, its row count and the last value of <code>vout</code>.</p>
+<p>The host library is the crate <code>piperine-api</code> of chapter 22. A Rust program reaches it as the crate <code>piperine</code>. The Python package <code>piperine</code> is the same library compiled into a native extension, with a thin layer of Python classes over it. So there is one implementation: the values of a table, the order of the records, the verdict and the text of a failure come from the library and are the same in the command, in Python and in Rust. What a language adds is spelling and presentation. Python's CSV text, its DataFrames and its plots are made by Python libraries from the same values, and are not a copy of the command's files.</p>
 
-<h4>From the shell</h4>
+<p>The names follow each language's habits. The table gives the pairs once; the sections below use both.</p>
 
-<pre data-lang="sh">piperine run step</pre>
+<div class="table-wrap"><table>
+<thead><tr><th>In Rust</th><th>In Python</th><th>What differs</th></tr></thead>
+<tbody>
+<tr><td><code>ApiProject::at</code>, <code>ApiProject::file</code></td><td><code>Project.open(path)</code></td><td>Python decides by the path: a directory is a project, a <code>.msl</code> file a lone file.</td></tr>
+<tr><td><code>project.request(name, &amp;overrides)</code>, then <code>Session::open</code></td><td><code>project.session(name, **keywords)</code>, or <code>Session(path, name, **keywords)</code></td><td>Python selects the run and opens the session in one call.</td></tr>
+<tr><td><code>RequestOverrides { … }</code></td><td>keyword arguments</td><td>The same keys; three spellings differ (below).</td></tr>
+<tr><td><code>Settings</code>, <code>RuntimeSelection</code></td><td>none</td><td>Python reads the environment itself when a session opens.</td></tr>
+<tr><td><code>session.run(sink)</code></td><td><code>session.run()</code>, <code>session.records</code></td><td>In Rust the records go to your sink while the run goes on; Python keeps them for you.</td></tr>
+<tr><td><code>Table</code>, <code>TableCell</code></td><td><code>Table</code>, NumPy arrays</td><td>Rows of cells in Rust, columns in Python.</td></tr>
+<tr><td><code>ApiVerdict</code></td><td><code>session.verdict()</code>, <code>Verdict</code></td><td>A sink in Rust, a value asked for after the run in Python.</td></tr>
+<tr><td><code>Failure</code> and its variants</td><td><code>Failure</code> and its subclasses</td><td>A <code>Result</code> in Rust, an exception in Python.</td></tr>
+<tr><td><code>SessionBuilt</code></td><td><code>Built</code></td><td>An enum in Rust, a <code>kind</code> and a <code>source</code> in Python.</td></tr>
+<tr><td>methods: <code>project.name()</code>, <code>session.top()</code></td><td>properties: <code>project.name</code>, <code>session.top</code></td><td>Spelling only.</td></tr>
+</tbody></table></div>
 
-<pre data-lang="text" data-cli-output="piperine run step" data-cli-project="rc">run step: transient, top Step, backend rust
-@6.931071e-7 Step.mon trip v=5.000000e-1
+<h3>Setting up</h3>
 
-time         Step.vin    Step.vout
-0.000000e0   1.000000e0  0.000000e0
-1.000000e-6  1.000000e0  6.320928e-1
-2.000000e-6  1.000000e0  8.646682e-1
-3.000000e-6  1.000000e0  9.502193e-1
-4.000000e-6  1.000000e0  9.816886e-1
-5.000000e-6  1.000000e0  9.932653e-1</pre>
+<p><strong>In Python.</strong> The package needs Python 3.11 or later and NumPy, which is installed with it. pandas, Polars and Matplotlib are optional: each is imported only by the method that needs it (<code>to_pandas</code>, <code>to_polars</code>, <code>plot</code>), and a call without the library raises an <code>ImportError</code> that names it. <code>piperine py init</code> sets a project up; these are its arguments:</p>
 
-<h4>From Python</h4>
+<div class="table-wrap"><table>
+<thead><tr><th>Argument</th><th>What it sets</th><th>Without it</th></tr></thead>
+<tbody>
+<tr><td><code>[DIR]</code></td><td>The project directory.</td><td>The current directory. A directory without a <code>Piperine.toml</code> is refused, and nothing is created.</td></tr>
+<tr><td><code>--source DIR</code></td><td>The directory of the Python package's source, <code>crates/piperine-python</code> of a Piperine checkout.</td><td>The environment variable <code>PIPERINE_PYTHON_SOURCE</code>, else the checkout found upward from the project.</td></tr>
+<tr><td><code>--python PYTHON</code></td><td>The interpreter that creates the environment.</td><td>The environment variable <code>PYTHON</code>, else <code>python3</code>, else <code>python</code>.</td></tr>
+<tr><td><code>--venv DIR</code></td><td>The virtual environment to create or reuse.</td><td><code>.venv</code> in the project. An environment that exists is reused.</td></tr>
+<tr><td><code>--run RUN</code></td><td>A run of the manifest for the first test to run.</td><td>The first test only opens the project.</td></tr>
+<tr><td><code>--force</code></td><td>Replaces an existing <code>tests/test_piperine.py</code>.</td><td>An existing test is kept, and the command says so.</td></tr>
+</tbody></table></div>
 
-<pre data-lang="python" data-host-run="a">import piperine
+<p>The command installs the package and <code>pytest</code> into the environment and writes the first test. It does not touch <code>Piperine.toml</code>, and it does not run the test: <code>pytest</code> is the test runner, <code>.venv/bin/python -m pytest</code>. A step that cannot be done ends the command with an error naming the step; it never falls back to another interpreter or environment.</p>
 
-with piperine.Session("rc", "step") as session:
+<p><strong>In Rust.</strong> A host is a package that depends on the crate <code>piperine</code>. It needs what the command needs to run a design: a Rust compiler for the compiled backend, and a place for the cache. <code>Settings::from_environment()</code> reads both the way the command does, and a program that wants the environment's choice of backend as well asks <code>RuntimeSelection::from_environment(flag, key)</code>, which answers with the backend and the settings together.</p>
+
+<h3>The project</h3>
+
+<div class="table-wrap"><table>
+<thead><tr><th>In Rust</th><th>In Python</th><th>What it is</th></tr></thead>
+<tbody>
+<tr><td><code>ApiProject::at(dir)</code></td><td><code>Project.open(dir)</code></td><td>The project whose <code>Piperine.toml</code> is in <code>dir</code>.</td></tr>
+<tr><td><code>ApiProject::file(path)</code></td><td><code>Project.open(path)</code></td><td>A lone <code>.msl</code> file, by the rules of chapter 15: a crate by itself, or a bench of the project around it.</td></tr>
+<tr><td><code>ApiProject::discover(start)</code></td><td>none</td><td>The project found upward from <code>start</code>, as the command finds it. Python opens the path it is given.</td></tr>
+<tr><td><code>name()</code>, <code>directory()</code></td><td><code>name</code>, <code>directory</code></td><td>The package's name, or the stem of a lone file; the directory.</td></tr>
+<tr><td><code>runs()</code></td><td><code>runs</code></td><td>The runs of the manifest in its order: each a <code>RunSpec</code> in Rust, its name in Python. Empty for a lone file.</td></tr>
+<tr><td><code>check()</code></td><td><code>check()</code></td><td>Every stage before a backend, as <code>piperine check</code>. On success a <code>Checked</code>: the package, the number of crates and of runs, and whether a top was type-checked.</td></tr>
+</tbody></table></div>
+
+<p>A check that finds faults gives all of them. In Rust that is the <code>Err</code> of a <code>Vec&lt;Failure&gt;</code>. In Python one fault is raised as its own exception, and several as an <code>ExceptionGroup</code> that holds them in order.</p>
+
+<h3>The request: every key</h3>
+
+<p>A session is opened on a <strong>request</strong>: a run of the manifest, or none for a lone file, with any number of keys set over it. The keys are the keys of the run table (chapter 15) and the options of chapter 20, and they mean the same here. A flag of the command, a keyword in Python and a field of <code>RequestOverrides</code> in Rust are three spellings of one key:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Keys</th><th>Keyword in Python</th><th>Field in Rust</th></tr></thead>
+<tbody>
+<tr><td><code>bench</code>, <code>csv</code>, <code>records</code>, <code>plot</code></td><td>a path</td><td><code>Option&lt;PathBuf&gt;</code></td></tr>
+<tr><td><code>top</code>, <code>analysis</code>, <code>sweep</code>, <code>backend</code>, <code>input</code>, <code>output</code></td><td>a string</td><td><code>Option&lt;String&gt;</code></td></tr>
+<tr><td><code>stop</code>, <code>max_step</code>, <code>print_step</code>, <code>from</code>, <code>to</code>, <code>step</code>, <code>reltol</code>, <code>abstol</code>, <code>vntol</code>, <code>trtol</code>, <code>temp</code>, <code>resolution</code>, <code>period</code>, <code>tstab</code></td><td>a number</td><td><code>Option&lt;f64&gt;</code></td></tr>
+<tr><td><code>per_decade</code>, <code>points</code>, <code>maxrounds</code>, <code>maxmicro</code>, <code>max_steps</code></td><td>a whole number, zero or more</td><td><code>Option&lt;u32&gt;</code></td></tr>
+<tr><td><code>all_checks</code></td><td><code>True</code> or <code>False</code></td><td><code>Option&lt;bool&gt;</code></td></tr>
+<tr><td><code>print</code>, <code>streams</code></td><td>a list of strings</td><td><code>Vec&lt;String&gt;</code></td></tr>
+<tr><td><code>wrt</code></td><td><code>wrt</code>, a list of strings</td><td><code>with_respect_to</code>, a <code>Vec&lt;String&gt;</code></td></tr>
+<tr><td><code>params</code>, <code>nodeset</code>, <code>simparam</code></td><td>a dictionary from a name to a number, or a list of pairs</td><td><code>Vec&lt;(String, f64)&gt;</code></td></tr>
+<tr><td><code>param_texts</code></td><td>a dictionary from a param's path to a text</td><td><code>Vec&lt;(String, String)&gt;</code></td></tr>
+</tbody></table></div>
+
+<p>Four details are worth knowing.</p>
+
+<ul>
+<li><strong><code>from</code> is a word of Python.</strong> It cannot be written as a keyword, so it travels in a dictionary: <code>Session("divider.msl", analysis="ac", **{"from": 1e3, "to": 1e6}, per_decade=1)</code>.</li>
+<li><strong><code>time_resolution</code></strong> is a second name of <code>resolution</code> in Python only. Giving both is refused.</li>
+<li><strong><code>params</code> and <code>param_texts</code></strong> are the two halves of <code>--param</code>. A number binds a param by value. A text is read the way the param's own type reads it, which is how a param that is not a plain number is set.</li>
+<li><strong><code>csv</code>, <code>records</code> and <code>plot</code></strong> name files the command writes. They are part of a request, so a program may pass them, and the library writes no file for them: a host writes what it wants from the table and the records.</li>
+</ul>
+
+<p>In Python a keyword the library does not know, or a value of the wrong kind, is refused with P0010 before anything is read; in Rust the compiler has already said so. The backend is chosen by the first of these that is present: the <code>backend</code> key given by the program, the environment variable <code>PIPERINE_BACKEND</code>, the <code>backend</code> key of the run table; otherwise <code>rust</code>. Python applies that order by itself. In Rust <code>Session::open</code> reads the request alone, and <code>RuntimeSelection</code> is how a program brings the environment in.</p>
+
+<h3>The life of a session</h3>
+
+<p>A session is one run of one design, and it goes one way:</p>
+
+<ol class="steps">
+<li><strong>Open.</strong> The sources are read, checked and elaborated with the request's params bound, and the design is built on the backend. A fault at any of these stages is the failure of opening; no half-open session exists.</li>
+<li><strong>Prepare.</strong> Before the run, a program may read the metadata and schedule the actions of the table below.</li>
+<li><strong>Run, once.</strong> <code>run</code> executes the request's analysis and gives its table. A second <code>run</code> is refused: open another session, which costs no second compilation.</li>
+<li><strong>Read.</strong> The table, the records and the verdict of the completed run.</li>
+<li><strong>Close.</strong> In Rust the session is released when it goes out of scope. In Python <code>close()</code> releases it, a second <code>close()</code> does nothing, and <code>with</code> closes for you. A table, the records and the verdict you already hold stay valid after the close.</li>
+</ol>
+
+<p>The actions are the ways a program acts on a design from outside. Each is scheduled before the run and takes effect at the time it names; the solver lands exactly there.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Action, in both languages</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>source(port, source)</code></td><td>Gives a node port of the top a source to ground before the run: a <code>NodeSource</code> with a DC value, optionally an AC magnitude and phase (<code>with_ac</code>) and the corners of a piecewise-linear waveform (<code>with_corners</code>).</td></tr>
+<tr><td><code>source_at(port, value, at)</code></td><td>Changes that source's value at the time <code>at</code>.</td></tr>
+<tr><td><code>drive(port, value, at)</code></td><td>Drives a discrete <code>in</code> port of the top with a value at the time <code>at</code>.</td></tr>
+<tr><td><code>drive_pattern(port, pattern, at)</code></td><td>Drives a <code>Logic&lt;N&gt;</code> input with a four-state pattern such as <code>"10xz"</code>.</td></tr>
+<tr><td><code>set_at(path, value, at)</code></td><td>Sets a param to a value at the time <code>at</code>.</td></tr>
+<tr><td><code>set_text(path, text)</code></td><td>Sets a param from a text, read as its type reads it, before the run.</td></tr>
+<tr><td><code>subscribe(streams)</code></td><td>Narrows the record streams the session delivers.</td></tr>
+</tbody></table></div>
+
+<p>An action is checked when it is given. A name that is no port, no param or no stream of the design is E0801, and a value the design refuses is E0802; a refused action changes nothing. Here is one of them at work on the divider of chapter 11: a transient in which the program sets <code>r2</code> from 4&nbsp;kΩ to 1&nbsp;kΩ at 20&nbsp;µs.</p>
+
+<div class="ways">
+<pre data-lang="python" data-host-run="actions">import piperine
+
+with piperine.Session("divider.msl", analysis="transient", stop=40e-6, print_step=10e-6, print=["b"]) as session:
+    session.set_at("r2.r", 1e3, 20e-6)
     table = session.run()
 
-print(", ".join(table.columns))
-print(f"{len(table)} rows")
-print(f"vout at 5 us: {table['Step.vout'][-1]:.4f}")</pre>
-
-<h4>From Rust</h4>
-
-<pre data-lang="rust" data-host-run="a">use std::cell::RefCell;
+for time, b in zip(table["time"], table["Divider.b"]):
+    print(f"{time * 1e6:.0f} us: b = {b:.3f} V")</pre>
+<pre data-lang="rust" data-host-run="actions" data-host-lines="8-19">use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 
-use piperine::{ApiProject, Record, RecordSink, RequestOverrides, RuntimeSelection, Session, TableCell};
+use piperine::{ApiProject, ApiVerdict, RequestOverrides, Session, Settings, TableCell};
 
-/// A run that keeps its records only when asked: this one ignores them.
-struct Ignore;
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = ApiProject::file(Path::new("divider.msl"))?;
+    let flags = RequestOverrides { analysis: Some("transient".into()), stop: Some(40e-6), print_step: Some(10e-6), print: vec!["b".into()], ..RequestOverrides::default() };
+    let spec = project.request(None, &flags)?;
+    let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
+    session.set_at("r2.r", 1e3, 20e-6)?;
+    let table = session.run(Rc::new(RefCell::new(ApiVerdict::new())))?;
 
-impl RecordSink for Ignore {
-    fn record(&amp;mut self, _record: &amp;Record) {}
-}
-
-fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
-    let project = ApiProject::at(Path::new("rc"))?;
-    let spec = project.request(Some("step"), &amp;RequestOverrides::default())?;
-    let settings = RuntimeSelection::from_environment(None, None).expect("a backend and a compiler").settings;
-    let mut session = Session::open(&amp;project, &amp;spec, &amp;settings)?;
-    let table = session.run(Rc::new(RefCell::new(Ignore)))?;
-
-    println!("{}", table.columns.join(", "));
-    println!("{} rows", table.rows.len());
-    if let Some(TableCell::Real(vout)) = table.rows.last().and_then(|row| row.last()) {
-        println!("vout at 5 us: {vout:.4}");
-    }
-    Ok(())
-}</pre>
-
-<p>The two programs print the same lines:</p>
-
-<pre data-lang="text" data-host-output="a">time, Step.vin, Step.vout
-6 rows
-vout at 5 us: 0.9933</pre>
-
-
-<h3>Set a parameter and run again</h3>
-
-<p>A parameter is bound by its path before the design is built. A session runs once, so a second value is a second session.</p>
-
-<h4>From the shell</h4>
-
-<pre data-lang="sh">piperine run step --param Step.r1.r=2000</pre>
-
-<pre data-lang="text" data-cli-output="piperine run step --param Step.r1.r=2000" data-cli-project="rc">run step: transient, top Step, backend rust
-@1.386265e-6 Step.mon trip v=5.000000e-1
-
-time         Step.vin    Step.vout
-0.000000e0   1.000000e0  0.000000e0
-1.000000e-6  1.000000e0  3.934512e-1
-2.000000e-6  1.000000e0  6.321059e-1
-3.000000e-6  1.000000e0  7.768638e-1
-4.000000e-6  1.000000e0  8.646628e-1
-5.000000e-6  1.000000e0  9.179199e-1</pre>
-
-<h4>From Python</h4>
-
-<pre data-lang="python" data-host-run="b">import piperine
-
-for ohms in (1000.0, 2000.0):
-    with piperine.Session("rc", "step", params={"Step.r1.r": ohms}) as session:
-        table = session.run()
-    print(f"r = {ohms:.0f}: vout at 1 us {table['Step.vout'][1]:.4f}")</pre>
-
-<h4>From Rust</h4>
-
-<pre data-lang="rust" data-host-run="b">use std::cell::RefCell;
-use std::path::Path;
-use std::rc::Rc;
-
-use piperine::{ApiProject, Record, RecordSink, RequestOverrides, RuntimeSelection, Session, TableCell};
-
-/// A run that keeps its records only when asked: this one ignores them.
-struct Ignore;
-
-impl RecordSink for Ignore {
-    fn record(&amp;mut self, _record: &amp;Record) {}
-}
-
-fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
-    let project = ApiProject::at(Path::new("rc"))?;
-    let settings = RuntimeSelection::from_environment(None, None).expect("a backend and a compiler").settings;
-    for ohms in [1000.0, 2000.0] {
-        let overrides = RequestOverrides { params: vec![("Step.r1.r".to_string(), ohms)], ..RequestOverrides::default() };
-        let spec = project.request(Some("step"), &amp;overrides)?;
-        let mut session = Session::open(&amp;project, &amp;spec, &amp;settings)?;
-        let table = session.run(Rc::new(RefCell::new(Ignore)))?;
-        if let TableCell::Real(vout) = &amp;table.rows[1][2] {
-            println!("r = {ohms:.0}: vout at 1 us {vout:.4}");
+    for row in &table.rows {
+        if let [TableCell::Real(time), TableCell::Real(b)] = row.as_slice() {
+            println!("{:.0} us: b = {b:.3} V", time * 1e6);
         }
     }
     Ok(())
 }</pre>
-
-<p>The two programs print the same lines:</p>
-
-<pre data-lang="text" data-host-output="b">r = 1000: vout at 1 us 0.6321
-r = 2000: vout at 1 us 0.3935</pre>
-
-
-<h3>The operating point</h3>
-
-<p>The run <code>op</code> is a table of one row per signal, not a time series.</p>
-
-<h4>From the shell</h4>
-
-<pre data-lang="sh">piperine run op</pre>
-
-<pre data-lang="text" data-cli-output="piperine run op" data-cli-project="rc">run op: op, top Step, backend rust
-
-signal     value
-Step.vin   1.000000e0
-Step.vout  1.000000e0</pre>
-
-<h4>From Python</h4>
-
-<pre data-lang="python" data-host-run="c">import piperine
-
-with piperine.Session("rc", "op") as session:
-    table = session.run()
-
-for signal, value in zip(table["signal"], table["value"]):
-    print(f"{signal} = {value:.1f}")</pre>
-
-<h4>From Rust</h4>
-
-<pre data-lang="rust" data-host-run="c">use std::cell::RefCell;
-use std::path::Path;
-use std::rc::Rc;
-
-use piperine::{ApiProject, Record, RecordSink, RequestOverrides, RuntimeSelection, Session, TableCell};
-
-/// A run that keeps its records only when asked: this one ignores them.
-struct Ignore;
-
-impl RecordSink for Ignore {
-    fn record(&amp;mut self, _record: &amp;Record) {}
-}
-
-fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
-    let project = ApiProject::at(Path::new("rc"))?;
-    let spec = project.request(Some("op"), &amp;RequestOverrides::default())?;
-    let settings = RuntimeSelection::from_environment(None, None).expect("a backend and a compiler").settings;
-    let mut session = Session::open(&amp;project, &amp;spec, &amp;settings)?;
-    let table = session.run(Rc::new(RefCell::new(Ignore)))?;
-
-    for row in &amp;table.rows {
-        if let [TableCell::Text(signal), TableCell::Real(value)] = row.as_slice() {
-            println!("{signal} = {value:.1}");
-        }
-    }
-    Ok(())
-}</pre>
-
-<p>The two programs print the same lines:</p>
-
-<pre data-lang="text" data-host-output="c">Step.vin = 1.0
-Step.vout = 1.0</pre>
-
-
-<h3>A bench with checks and its verdict</h3>
-
-<p>The bench of <code>step</code> asks for one check. The verdict says whether every check passed.</p>
-
-<h4>From the shell</h4>
-
-<pre data-lang="sh">piperine test step</pre>
-
-<pre data-lang="text" data-cli-output="piperine test step" data-cli-project="rc">PASS step (1 checks)
-1 runs, 1 passed, 0 failed</pre>
-
-<h4>From Python</h4>
-
-<pre data-lang="python" data-host-run="d">import piperine
-
-with piperine.Session("rc", "step") as session:
-    session.run()
-    verdict = session.verdict()
-
-print("passed" if verdict.passed else "failed", f"({verdict.checks} checks)")</pre>
-
-<h4>From Rust</h4>
-
-<pre data-lang="rust" data-host-run="d">use std::cell::RefCell;
-use std::path::Path;
-use std::rc::Rc;
-
-use piperine::{ApiProject, ApiVerdict, Record, RecordSink, RequestOverrides, RuntimeSelection, Session};
-
-/// Keeps every record the run delivers, in order.
-struct Keep(Vec&lt;Record&gt;);
-
-impl RecordSink for Keep {
-    fn record(&amp;mut self, record: &amp;Record) {
-        self.0.push(record.clone());
-    }
-}
-
-fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
-    let project = ApiProject::at(Path::new("rc"))?;
-    let spec = project.request(Some("step"), &amp;RequestOverrides::default())?;
-    let settings = RuntimeSelection::from_environment(None, None).expect("a backend and a compiler").settings;
-    let mut session = Session::open(&amp;project, &amp;spec, &amp;settings)?;
-    let records = Rc::new(RefCell::new(Keep(Vec::new())));
-    session.run(records.clone())?;
-
-    let verdict = ApiVerdict::judge(&amp;records.borrow().0);
-    println!("{} ({} checks)", if verdict.passed() { "passed" } else { "failed" }, verdict.checks());
-    Ok(())
-}</pre>
-
-<p>The two programs print the same lines:</p>
-
-<pre data-lang="text" data-host-output="d">passed (1 checks)</pre>
-
-
-<h3>Save the table as CSV</h3>
-
-<p>The command line writes the file for you. A host program writes it itself, so the layout of a number is its own.</p>
-
-<h4>From the shell</h4>
-
-<pre data-lang="sh">piperine run step --csv step.csv</pre>
-
-<pre data-lang="text" data-cli-output="piperine run step --csv step.csv" data-cli-project="rc" data-cli-written="step.csv">time,Step.vin,Step.vout
-0.000000e0,1.000000e0,0.000000e0
-1.000000e-6,1.000000e0,6.320928e-1
-2.000000e-6,1.000000e0,8.646682e-1
-3.000000e-6,1.000000e0,9.502193e-1
-4.000000e-6,1.000000e0,9.816886e-1
-5.000000e-6,1.000000e0,9.932653e-1</pre>
-
-<h4>From Python</h4>
-
-<pre data-lang="python" data-host-run="e">import piperine
-
-with piperine.Session("rc", "step") as session:
-    table = session.run()
-
-table.to_csv("step.csv")
-with open("step.csv") as written:
-    print(written.readline().strip())</pre>
-
-<h4>From Rust</h4>
-
-<pre data-lang="rust" data-host-run="e">use std::cell::RefCell;
-use std::path::Path;
-use std::rc::Rc;
-
-use piperine::{ApiProject, Record, RecordSink, RequestOverrides, RuntimeSelection, Session, TableCell};
-
-/// A run that keeps its records only when asked: this one ignores them.
-struct Ignore;
-
-impl RecordSink for Ignore {
-    fn record(&amp;mut self, _record: &amp;Record) {}
-}
-
-fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
-    let project = ApiProject::at(Path::new("rc"))?;
-    let spec = project.request(Some("step"), &amp;RequestOverrides::default())?;
-    let settings = RuntimeSelection::from_environment(None, None).expect("a backend and a compiler").settings;
-    let mut session = Session::open(&amp;project, &amp;spec, &amp;settings)?;
-    let table = session.run(Rc::new(RefCell::new(Ignore)))?;
-
-    let mut csv = table.columns.join(",") + "\n";
-    for row in &amp;table.rows {
-        let cells: Vec&lt;String&gt; = row.iter().map(|cell| if let TableCell::Real(value) = cell { value.to_string() } else { format!("{cell:?}") }).collect();
-        csv += &amp;(cells.join(",") + "\n");
-    }
-    std::fs::write("step.csv", csv)?;
-    println!("{}", std::fs::read_to_string("step.csv")?.lines().next().unwrap_or_default());
-    Ok(())
-}</pre>
-
-<p>The two programs print the same lines:</p>
-
-<pre data-lang="text" data-host-output="e">time,Step.vin,Step.vout</pre>
-
-
-<div class="callout good">
-  <p class="callout-label">Good to know</p>
-  <p>The Python table is a set of NumPy columns, and <code>to_pandas()</code>, <code>to_polars()</code> and <code>plot()</code> hand it to the libraries that draw and analyse it; install them with <code>piperine[pandas]</code>, <code>piperine[polars]</code> and <code>piperine[plot]</code>. The Rust table is the same typed table as plain cells. Neither language is a second implementation of the simulator: both call the library the command line is built on.</p>
 </div>
+
+<pre data-lang="text" data-host-output="actions">0 us: b = 0.000 V
+10 us: b = 2.854 V
+20 us: b = 3.672 V
+30 us: b = 2.659 V
+40 us: b = 2.521 V</pre>
+
+<p>Up to 20&nbsp;µs the node charges toward the 4&nbsp;V of chapter 11. From there it heads for 2.5&nbsp;V, the divider of two equal resistors.</p>
+
+<h3>The table and its values</h3>
+
+<p>A table is the result of one analysis: column names in order, and rows of typed cells. Which columns an analysis gives is the subject of chapters 15 and 20; a transient has <code>time</code> and one column per printed signal, an operating point the two columns <code>signal</code> and <code>value</code>.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>In Rust</th><th>In Python</th><th>What it is</th></tr></thead>
+<tbody>
+<tr><td><code>table.columns</code></td><td><code>table.columns</code></td><td>The column names, in order.</td></tr>
+<tr><td><code>table.rows</code></td><td><code>len(table)</code>, <code>table.row_count</code></td><td>The rows; Python gives their number.</td></tr>
+<tr><td><code>table.rows[r][c]</code></td><td><code>table["name"]</code>, <code>table.column(index)</code></td><td>In Rust you read a cell of a row. Python reads a whole column, by name or by position, as a NumPy array that cannot be written to. A name that is missing, or that two columns share, is a <code>KeyError</code>.</td></tr>
+<tr><td><code>table.expanded(with_text)</code></td><td><code>table.to_csv(path)</code></td><td>In Rust it is the table with each composite column spread into one column per leaf, ready to write. Python writes that table as CSV.</td></tr>
+<tr><td>none</td><td><code>table.to_pandas()</code>, <code>table.to_polars()</code></td><td>The table as a DataFrame with the same columns in the same order.</td></tr>
+<tr><td>none</td><td><code>table.plot()</code></td><td>A Matplotlib plot of every numeric column against the first; it gives back the axes. A table with fewer than two numeric columns, an operating point for one, is a <code>ValueError</code>.</td></tr>
+</tbody></table></div>
+
+<p>A cell keeps the type the model gave the value. No value goes through an <code>f64</code> on its way to you unless it is one:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>The value in MSL</th><th>In Rust: <code>TableCell</code></th><th>In Python</th></tr></thead>
+<tbody>
+<tr><td>A real: a node's potential, a branch's flow, an <code>f64</code></td><td><code>Real(f64)</code></td><td><code>float</code>; the column is a <code>float64</code> array</td></tr>
+<tr><td><code>bool</code>, a <code>Bit</code></td><td><code>Bool(bool)</code></td><td><code>bool</code>; a <code>bool</code> array</td></tr>
+<tr><td>An integer up to 64 bits</td><td><code>Integer(i128)</code></td><td><code>int</code>; an <code>int64</code> or <code>uint64</code> array</td></tr>
+<tr><td>An integer wider than that</td><td><code>Wide(WideCell)</code></td><td>an exact <code>int</code></td></tr>
+<tr><td><code>f16</code>, <code>f32</code></td><td><code>Float(FloatCell)</code>: the format and the bits</td><td>the NumPy scalar of that width</td></tr>
+<tr><td><code>f128</code></td><td><code>Float(FloatCell)</code></td><td><code>ExactFloat</code>: the format and the bits, never rounded</td></tr>
+<tr><td>A unit variant of an enum; a signal's name</td><td><code>Text(String)</code></td><td><code>str</code></td></tr>
+<tr><td>A struct</td><td rowspan="5"><code>Composite(CompositeCell)</code></td><td>a dictionary by field name</td></tr>
+<tr><td>A tuple, an array</td><td>a tuple</td></tr>
+<tr><td>A variant with a payload</td><td>a dictionary with one entry, the variant's name</td></tr>
+<tr><td><code>Option</code>: <code>None</code></td><td><code>None</code></td></tr>
+<tr><td><code>Option</code>: <code>Some(x)</code></td><td><code>piperine.Some(x)</code>, so that <code>Some(None)</code> is not <code>None</code></td></tr>
+<tr><td>No value in this row</td><td><code>Absent</code></td><td><code>piperine.ABSENT</code>, which is neither <code>None</code> nor an unknown</td></tr>
+</tbody></table></div>
+
+<p>A Python column whose cells are all one plain number type is one NumPy array of that type. Any other column is an array of Python objects, each cell the value of the table above.</p>
+
+<h3>The records</h3>
+
+<p>A record is one <code>emit</code> as the solver delivered it. It has the same six parts in both languages:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Part</th><th>What it holds</th></tr></thead>
+<tbody>
+<tr><td><code>time</code></td><td>The instant, in seconds.</td></tr>
+<tr><td><code>instance</code></td><td>The path of the instance that wrote it.</td></tr>
+<tr><td><code>stream</code></td><td>The stream's name, as written in the <code>emit</code>.</td></tr>
+<tr><td><code>fields</code></td><td>The fields as pairs of a name and a typed value, in the order of the source. A value is an <code>ApiRecordField</code> in Rust, with the variants of a cell and <code>Variant</code> for an enum's variant name; in Python it is the value of the table above. Python adds <code>record.field(name)</code>.</td></tr>
+<tr><td><code>iteration</code></td><td>The Newton iteration, for a record written from an <code>analog</code> block (chapter 8); none for the record of a reaction.</td></tr>
+<tr><td><code>analysis</code></td><td>The analysis that was running, when the record carries it.</td></tr>
+</tbody></table></div>
+
+<p>The two languages differ in when a program sees a record. In Rust, <code>run</code> takes a sink, any value that implements <code>RecordSink</code>, and calls its <code>record</code> for each record at the moment the solver accepts it, so a host in Rust can print or count while a long run is going. The sink is passed as <code>Rc&lt;RefCell&lt;…&gt;&gt;</code> so that the program keeps a handle on it. In Python the library is the sink: <code>session.records</code> is a list of everything delivered so far, in order, and reading it takes nothing away. No Python code of yours is called while the solver runs.</p>
+
+<p>Both languages keep the records delivered before a failure. A run that fails gives no table, and what it wrote up to that instant is still there to read.</p>
+
+<h3>The verdict</h3>
+
+<div class="table-wrap"><table>
+<thead><tr><th>In Rust: <code>ApiVerdict</code></th><th>In Python: <code>Verdict</code></th><th>What it holds</th></tr></thead>
+<tbody>
+<tr><td><code>passed()</code></td><td><code>passed</code></td><td>True when no check failed and the model called no <code>fatal</code>.</td></tr>
+<tr><td><code>checks()</code></td><td><code>checks</code></td><td>How many records the run wrote to <code>checks</code>, passing ones included.</td></tr>
+<tr><td><code>failed()</code></td><td><code>failed</code></td><td>The records of the checks whose <code>pass</code> was not true.</td></tr>
+<tr><td><code>fatal()</code></td><td><code>fatal</code></td><td>The record of the model's <code>fatal</code>, with its message among the fields, or none.</td></tr>
+<tr><td><code>targets()</code></td><td><code>targets</code></td><td>The last margin of each <code>target</code>, by name, in the order of first writing. A margin informs; it never fails a run.</td></tr>
+</tbody></table></div>
+
+<p>In Rust a verdict is built in one of two ways: hand <code>ApiVerdict::new()</code> to <code>run</code> as the sink, as chapter 9 does, or call <code>ApiVerdict::judge(&amp;records)</code> on records another sink kept. As a sink it stores only the failures, so a long run with a million passing checks costs no memory. In Python <code>session.verdict()</code> is asked after the run; before one there is no verdict, and asking is an error.</p>
+
+<h3>The metadata</h3>
+
+<p><code>session.metadata()</code> describes the design of an open session, before or after its run, and is what <code>piperine info</code> prints (chapter 15). It has three lists, each in the order of the declarations:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>List</th><th>Each entry has</th></tr></thead>
+<tbody>
+<tr><td><code>params</code></td><td><code>path</code>, the full path from the top; <code>name</code>; <code>value_type</code>; <code>value</code>, typed as a cell is; <code>check</code>, the text of its <code>where</code> or none; <code>structural</code>, whether it decides the shape of the design.</td></tr>
+<tr><td><code>ports</code></td><td>The ports of the top: <code>name</code>, <code>direction</code> (<code>in</code>, <code>out</code> or <code>inout</code>) and <code>value_type</code>, a type or a nature.</td></tr>
+<tr><td><code>streams</code></td><td><code>path</code>, the stream under its instance, and <code>fields</code>, each value field's name with its type.</td></tr>
+</tbody></table></div>
+
+<p>A structural param can be bound by the request, before the design is built, and cannot be set while a transient runs: a design has one shape per session.</p>
+
+<h3>The failures</h3>
+
+<p>Every way the library can refuse is one type, <code>Failure</code>. It has eight kinds. In Rust they are the variants of an enum; in Python, subclasses of the exception <code>piperine.Failure</code>, so <code>except piperine.Failure</code> catches all of them and <code>except piperine.SolverError</code> one.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Variant in Rust</th><th>Class in Python</th><th>Stage</th><th>When</th></tr></thead>
+<tbody>
+<tr><td><code>Package</code></td><td><code>PackageError</code></td><td><code>package</code></td><td>The manifest or a dependency breaks a rule, or cannot be found.</td></tr>
+<tr><td><code>Diagnostics</code></td><td><code>DiagnosticsError</code></td><td>the language stage that stopped, such as <code>parse</code> or <code>typeck</code></td><td>The sources have mistakes. It carries the diagnostics.</td></tr>
+<tr><td><code>Request</code></td><td><code>RequestError</code></td><td><code>request</code></td><td>A run table of the manifest is malformed, at a place in the file. In Python a keyword the library refuses is this class too.</td></tr>
+<tr><td><code>NoRun</code></td><td><code>NoRunError</code></td><td><code>request</code></td><td>The name is no run of the project, or none was named and the project has no run or several. It lists the run names.</td></tr>
+<tr><td><code>Host</code></td><td><code>HostError</code></td><td><code>host</code></td><td>A refusal with a code and no place in a source: a param path that names nothing, a value the design refuses, an action on a port that does not exist.</td></tr>
+<tr><td><code>Backend</code></td><td><code>BackendError</code></td><td><code>backend</code></td><td>The backend cannot build or run the design: the interpreter given a design it does not run, a Rust compiler that is missing or fails.</td></tr>
+<tr><td><code>Solver</code></td><td><code>SolverError</code></td><td><code>solver</code></td><td>An analysis failed: no convergence, a step budget used up, a fault in a model.</td></tr>
+<tr><td><code>Io</code></td><td><code>IoError</code></td><td><code>io</code></td><td>A file cannot be read or written.</td></tr>
+</tbody></table></div>
+
+<p>Whatever its kind, a failure has four things to read:</p>
+
+<ul>
+<li><strong>The stage</strong>: <code>failure.stage()</code> in Rust, <code>error.stage</code> in Python.</li>
+<li><strong>The report</strong>: <code>failure.report()</code> in Rust, <code>error.report</code> and <code>str(error)</code> in Python. It is the text the command writes on the error output for the same failure, without colours. The library never prints it by itself.</li>
+<li><strong>The message</strong>: <code>failure.to_string()</code> in Rust, <code>error.message</code> in Python, one line.</li>
+<li><strong>The codes and the diagnostics.</strong> In Rust they are in the variant: <code>Failure::Host { code, message }</code>, <code>Failure::Diagnostics { found, … }</code>. In Python <code>error.diagnostics</code> is the list, each entry with <code>code</code>, <code>message</code>, <code>file</code>, <code>line</code>, <code>column</code> and <code>excerpt</code>, and <code>error.code</code> is the code when the failure has exactly one.</li>
+</ul>
+
+<p>Three errors in Python are not failures of the library, and come as Python's own: a column that is not there is a <code>KeyError</code>, an optional package that is not installed an <code>ImportError</code>, and an argument of the wrong Python type a <code>TypeError</code>.</p>
+
+<h3>Backends, the compiler and threads</h3>
+
+<p>A session says how its design was built. <code>session.backend</code> is <code>rust</code> or <code>interp</code>. <code>session.built</code> is one of three: <code>compiled</code> just now, found <code>cached</code>, or <code>interpreted</code>; the first two come with the path of the generated Rust source, the file <code>piperine build --verbose</code> names. This asks for the interpreter on the analog design of chapter 15:</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine run lowpass.msl --analysis op --backend interp</pre>
+<pre data-lang="python" data-host-run="interp">import piperine
+
+with piperine.Session("lowpass.msl", analysis="op", backend="interp") as session:
+    print(f"{session.backend}, {session.built.kind}")
+    table = session.run()
+
+print(f"vout = {table['value'][1]:.1f} V")</pre>
+<pre data-lang="rust" data-host-run="interp" data-host-lines="8-21">use std::cell::RefCell;
+use std::path::Path;
+use std::rc::Rc;
+
+use piperine::{ApiProject, ApiVerdict, RequestOverrides, Session, SessionBuilt, Settings, TableCell};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = ApiProject::file(Path::new("lowpass.msl"))?;
+    let flags = RequestOverrides { analysis: Some("op".into()), backend: Some("interp".into()), ..RequestOverrides::default() };
+    let spec = project.request(None, &flags)?;
+    let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
+    let built = match session.built() {
+        SessionBuilt::Compiled { .. } => "compiled",
+        SessionBuilt::Cached { .. } => "cached",
+        SessionBuilt::Interpreted => "interpreted",
+    };
+    println!("{}, {built}", session.backend().name());
+    let table = session.run(Rc::new(RefCell::new(ApiVerdict::new())))?;
+    if let TableCell::Real(vout) = table.rows[1][1] {
+        println!("vout = {vout:.1} V");
+    }
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="interp">interp, interpreted
+vout = 7.5 V</pre>
+
+<p>The library never changes backend behind your back. If the compiled backend cannot find or run a compiler, the failure is a <code>BackendError</code> with the compiler's own cause; it does not try the interpreter. If the interpreter is given a design it does not run, the failure says so and names the compiled backend.</p>
+
+<p>Opening a session and running it can take long, and both happen in native code. In Python the interpreter lock is released for the length of each call, so other Python threads go on working while a design compiles or a transient runs. Nothing of yours is called from inside the solver, and a call that has started cannot be interrupted: it ends when the analysis ends. A session does one thing at a time.</p>
+
+<h3>What the host does not do yet</h3>
+
+<p>A session today is prepared, run once to its end, and read. Everything a program decides, it decides before the run or after it. These belong to a later version of the host and are not in the library today, in either language:</p>
+
+<ul>
+<li>stopping a transient at a time or at a condition and going on from there;</li>
+<li>waiting for an event of the design and reacting to it while time stands still;</li>
+<li>forcing a carrier to a value and releasing it;</li>
+<li>reading a signal at an instant in the middle of a run;</li>
+<li>cancelling a run that has started.</li>
+</ul>
+
+<p>Until they arrive, a stimulus that depends on what the circuit does belongs in the bench, as a module written in MSL, and a decision between runs belongs in the program, as a loop over sessions like the sweep of chapter 11.</p>
 </section>

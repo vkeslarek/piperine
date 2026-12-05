@@ -172,6 +172,17 @@ table.lits th{text-align:left}
 .callout.run{background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--dig);max-width:none}
 .callout.run .callout-label{color:var(--dig)}
 .code.sh pre{color:var(--fg)}
+/* ---- the same run, three ways: a shell command, a Python host and a Rust host as tabs over one box; without the script the blocks stack ---- */
+.ways{margin:4px 0 22px;min-width:0}
+.ways .tabs{display:flex;gap:4px;margin:0;padding:0 0 0 8px}
+.ways .tabs button{font:500 11.5px var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);background:none;cursor:pointer;
+  padding:6px 12px 5px;border:1px solid transparent;border-bottom:0;border-radius:6px 6px 0 0;margin-bottom:-1px;position:relative}
+.ways .tabs button:hover{color:var(--fg)}
+.ways .tabs button[aria-selected="true"]{color:var(--accent);background:var(--code-bg);border-color:var(--line);z-index:1}
+.ways.tabbed .code{margin:0}
+.ways.tabbed .code .lang{display:none}
+.ways .code[hidden]{display:none}
+.callout .ways{margin:4px 0 14px}
 .callout .table-wrap{margin:4px 0 14px}
 .callout .code{margin:4px 0 14px}
 
@@ -264,5 +275,35 @@ figure.fig figcaption{font:13.5px/1.5 var(--f-ui);color:var(--muted);margin-top:
   window.addEventListener('scroll',spy,{passive:true});
   window.addEventListener('hashchange',spy);
   spy();
+  // The same run, three ways: each `.ways` group gets one tab per shell, Python or Rust block (an output block stays with the
+  // block before it), and choosing a tab chooses it in every group of the page, so the Book reads in the reader's language.
+  var NAMES={sh:'Shell',python:'Python',rust:'Rust'};
+  var groups=[].slice.call(document.querySelectorAll('.ways')).map(function(group){
+    var panels=[], bar=document.createElement('div');
+    bar.className='tabs';bar.setAttribute('role','tablist');
+    [].slice.call(group.children).forEach(function(block){
+      var way=Object.keys(NAMES).filter(function(k){return block.classList.contains(k);})[0];
+      if(way)panels.push({way:way,blocks:[block]});else if(panels.length)panels[panels.length-1].blocks.push(block);
+    });
+    panels.forEach(function(panel){
+      var tab=document.createElement('button');
+      tab.type='button';tab.setAttribute('role','tab');tab.textContent=NAMES[panel.way];
+      tab.addEventListener('click',function(){var y=tab.getBoundingClientRect().top;choose(panel.way);window.scrollBy(0,tab.getBoundingClientRect().top-y);});
+      panel.tab=tab;bar.appendChild(tab);
+    });
+    group.insertBefore(bar,group.firstChild);group.classList.add('tabbed');
+    return panels;
+  });
+  function show(panels,way){
+    panels.forEach(function(panel){
+      var on=panel.way===way;
+      panel.tab.setAttribute('aria-selected',String(on));
+      panel.blocks.forEach(function(block){block.hidden=!on;});
+    });
+  }
+  function choose(way){
+    groups.forEach(function(panels){if(panels.some(function(panel){return panel.way===way;}))show(panels,way);});
+  }
+  groups.forEach(function(panels){if(panels.length)show(panels,panels[0].way);});
 })();
 </script>

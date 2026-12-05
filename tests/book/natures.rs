@@ -44,13 +44,13 @@ fn the_book_shows_the_natures_the_standard_library_gives() {
     }
 }
 
-/// The nature `Sda` of the chapter's own example, the part of the listing digital#18 that declares it.
+/// The nature `Sda` of the chapter's own example, the part of the listing digital#23 that declares it.
 struct Sda;
 
 impl Sda {
     /// The nature and its `impl Resolve<Driven>`, as the Book's listing writes them.
     fn declaration(chapter: &Chapter) -> String {
-        let listing = chapter.text("digital#18");
+        let listing = chapter.text("digital#23");
         let (nature, _) = listing.split_once("module OpenDrainPin").expect("the listing declares the nature first");
         assert!(nature.contains("impl Resolve<Driven> for Sda"), "{nature}");
         nature.to_string()
@@ -61,7 +61,7 @@ impl Sda {
 fn signals_of_every_family_run() {
     // natures#2 (run; L21, L24 closed): "signal en: Bit = false; ... signal last: Bit<Option<u8>>; ... signal lines:
     // [Bit; 8] = [false; 8]; ... signal bus: Bit<Logic<4>> ...; signal sda: Sda; ...". `Sda` is the nature of the chapter's own
-    // example (digital#18), so the block elaborates with it declared. Its nodes `mid` and `vout` float, which the block does not
+    // example (digital#23), so the block elaborates with it declared. Its nodes `mid` and `vout` float, which the block does not
     // hide, so the operating point of the block alone is singular (E0503): the row is judged by elaboration, and the test ties each
     // node to ground with a resistor so the design runs and the table holds every carrier's first value
     let chapter = Chapter::read();
@@ -270,7 +270,7 @@ fn the_book_drives_nets_with_strength() {
     // EU-18 AC 4: the Book teaches nets through natures the reader declares (a trait is a capability,
     // `impl Resolve<X> for` a nature), has the section "Driving with strength" with the four worked nets in
     // order, answers why `resolve` is a function and why the library has no net, and names no library `Wire`.
-    // The four listings are digital#17 to digital#20 (refused, S8); the alarm of natures#3 is the first net.
+    // The four listings are digital#22 to digital#25 (refused, S8); the alarm of natures#3 is the first net.
     let book = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/book/content.html")).expect("the Book");
     let chapter = |id: &str| {
         let start = book.find(&format!("<section id=\"{id}\"")).unwrap_or_else(|| panic!("chapter {id}"));

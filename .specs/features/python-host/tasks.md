@@ -894,21 +894,36 @@ never run pytest or discover tests.
 
 ---
 
-### T25: The Book's Python chapter
+### T25: The Book's run examples and the host library chapter
 
-**What**: Add the Book chapter for the current Python host: setup, open/run, typed table, records,
-verdict, metadata, analyses, host actions, CSV/DataFrames/plot and errors. Every current-host
-example runs as a pytest test; sketches needing `host-iii` carry a deferred marker. For each scenario
-the chapter covers (open and run the RC transient, set a parameter and rerun, other current analyses,
-a bench with verdicts, CSV export) it shows the same simulation three ways side by side: the CLI from
-bash, the Python host and the Rust host (PYH-15.2; amended 2026-12-03, user: "eu preciso que incorpore
-no python-host incluir exemplos de código de host tanto python quanto rust para os usuários. Precisamos
-mostrar que dá para eles usarem as ferramentas", then "Não fio, só no book... Precisa colocar os
-exemplos de run via bash/host python/host rust..."). The examples live in the Book only.
+**What**: Teach the reader to run what they learn three ways, the `piperine` command from bash, the
+Python host and the Rust host, in the chapter where each thing is learned, and keep one in-depth
+chapter as the reference of the host library (PYH-15.2). Only the current host is shown.
 
-**Where**: `docs/book/` (the Python chapter), `crates/piperine-python/tests/test_book.py`, the Book's Rust-listing harness under `crates/piperine-api/tests/` (or beside the CLI Book test, following how `tests/book.rs` holds listings)
+- Run examples, spread through the Book: chapter 1 (the first program, with `piperine py init` and the
+  Rust dependency, each line explained), 5 (a lone file, flags, records), 8 (the waveform as a
+  DataFrame and a plot), 9 (the verdict), 10 (one stream and a measurement), 11 (a param and a sweep),
+  12 (open and check a project), 14 (a failure and its diagnostics), 15 (CSV, metadata, `py init`, and a
+  table that maps shell, Python and Rust per task). Each is a tab group of bash, Python and Rust with one
+  shared output; the first occurrence explains every line, later ones show only what is new (a Rust
+  listing is a whole program in the source and shows the lines `data-host-lines` selects).
+- Chapter 23, "The host library", is reference only: one library in two languages and the naming
+  differences, setup (`piperine py init` and its arguments, the Rust dependency), the project, every
+  request key in its three spellings, the life of a session and the before-run actions, the table and the
+  typed values, records, the verdict, metadata, the eight failure kinds, backends and threads, and what
+  is not in the library yet (the `host-iii` work, named and not shown as runnable).
+
+Amended twice on 2026-12-03. First, user: "eu preciso que incorpore no python-host incluir exemplos de
+código de host tanto python quanto rust para os usuários. Precisamos mostrar que dá para eles usarem as
+ferramentas", then "Não fio, só no book... Precisa colocar os exemplos de run via bash/host python/host
+rust...". The first delivery put all of it in one chapter of five scenarios; the user refused it: "Ficou
+uma merda. Eu achei que tu ia espalhar os exemplos para o user aprender conforme lê o livro e tenha uma
+melhor leitura e ter apenas o detalhe do detalhe do que existe no host no capítulo do in depth. [...]
+Lembrando que o livro precisa ser didatico". This is the shape above. The examples live in the Book only.
+
+**Where**: `docs/book/content.html` (the chapters above), `docs/book/build.py` and `docs/book/template.html` (Python highlighting, the tab groups, `data-host-lines`), `crates/piperine-python/tests/test_book.py`, `tests/book/host.rs`, `tests/book/inventory.tsv`
 **Depends on**: T22
-**Reuses**: The installed package; the current host examples
+**Reuses**: The installed package; the Book's CLI listing layout (`data-cli-project`, `cli-file` marks)
 **Requirement**: PYH-15
 
 **Tools**:
@@ -916,13 +931,15 @@ exemplos de run via bash/host python/host rust..."). The examples live in the Bo
 - Skill: NONE
 
 **Done when**:
-- [x] The Book chapter uses only the delivered current host
-- [x] Every current-host example passes as a pytest test from the installed package
-- [x] `force`, waits and continuation sketches are marked deferred to `host-iii`
-- [x] Each covered scenario is shown as a bash listing, a Python listing and a Rust listing, side by side, and only for the current host
-- [x] The bash listings are held by the Book's CLI listing test, the Python ones by installed-package pytest, the Rust ones compiled and run by the Book test harness
+- [x] The run examples stand in the chapters that teach each thing, as bash, Python and Rust, and grow gradually; no chapter of Part 1 lists the whole API
+- [x] Chapter 23 is the in-depth reference of the host library and repeats no tutorial
+- [x] The Book uses only the delivered current host; `force`, `release`, waits, `run_until`, continued transients and cancellation are named as not in the library and never shown as runnable
+- [x] Every Python listing is run by installed-package pytest (`test_book.py`) in the directory the Book describes and prints the Book's output block
+- [x] Every Rust listing is built as a user of the crate `piperine` and run by `tests/book/host.rs`, and prints the same output block
+- [x] Every bash output listing is held by the Book's CLI listing test
+- [x] Every new block and every value sentence has its row in `tests/book/inventory.tsv`; the Book builds
 - [x] Python gate passes
-- [x] Test count: the new Book-example tests pass; no existing test removed
+- [x] Test count: the Book-example tests pass; no existing test removed or weakened
 
 **Tests**: e2e
 **Gate**: quick (Python)
@@ -1051,7 +1068,7 @@ across batches; batches run one after another.
 | T22: API test matrix | One gate | ✅ Granular |
 | T23: CLI submenu | One command tree change | ✅ Granular |
 | T24: `py init` | One CLI command | ✅ Granular |
-| T25: Book chapter | One document | ✅ Granular |
+| T25: Book run examples and host chapter | One document | ✅ Granular |
 | T26: Scope docs | One documentation update | ✅ Granular |
 | T27: Final gate | One closure gate | ✅ Granular |
 
