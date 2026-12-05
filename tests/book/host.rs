@@ -261,12 +261,13 @@ fn the_python_only_claims_are_held_by_the_installed_package_test() {
 
 #[test]
 fn the_python_outcome_claims_are_held_by_the_installed_package_test() {
-    // host~c3ca6aa0, host~2e9b18dd, host~cf031d09, host~e526b25f, host~a88812e8, host~af78276c, host~fde46ee9 and
+    // host~c3ca6aa0, host~2e9b18dd, host~cf031d09, host~a88812e8, host~af78276c, host~fde46ee9 and
     // host~44f20c77 (test_book.py), host~a05cecec (test_project.py) and host~cf9dc36f (test_verdict.py): the outcomes
     // chapter 23 states of the Python host are asserted by the installed-package tests, which name each claim
     let tests = ListingDirectory::repository().join("crates/piperine-python/tests");
     let held = [
-        ("test_book.py", vec!["host~c3ca6aa0", "host~2e9b18dd", "host~cf031d09", "host~e526b25f", "host~a88812e8", "host~af78276c", "host~fde46ee9", "host~44f20c77"]),
+        ("test_book.py", vec!["host~c3ca6aa0", "host~2e9b18dd", "host~cf031d09", "host~a88812e8", "host~af78276c", "host~fde46ee9", "host~44f20c77"]),
+        ("test_plot.py", vec!["host~e526b25f"]),
         ("test_project.py", vec!["host~a05cecec"]),
         ("test_verdict.py", vec!["host~cf9dc36f"]),
     ];

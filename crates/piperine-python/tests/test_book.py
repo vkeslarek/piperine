@@ -145,11 +145,8 @@ def test_the_buck_readme_sketch_is_marked_as_deferred_to_host_iii() -> None:
 
 
 def test_the_host_chapter_outcome_claims_hold(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    """Chapter 23 claims host~c3ca6aa0, host~2e9b18dd, host~cf031d09, host~e526b25f, host~a88812e8, host~a05cecec,
+    """Chapter 23 claims host~c3ca6aa0, host~2e9b18dd, host~cf031d09, host~a88812e8, host~a05cecec,
     host~cf9dc36f, host~fde46ee9 and host~44f20c77, each held at the code the sentence describes."""
-    import matplotlib
-
-    matplotlib.use("Agg")
     import piperine
 
     project = piperine.Project.open(REPOSITORY / "examples" / "rc")
@@ -162,9 +159,6 @@ def test_the_host_chapter_outcome_claims_hold(tmp_path: Path, monkeypatch: pytes
     assert project.session("op").run().columns == ("signal", "value")
     # host~af78276c: metadata describes an open session before or after its run
     assert session.metadata() == metadata_before
-    # host~e526b25f: plot is Matplotlib axes of every numeric column against the first
-    axes = table.plot()
-    assert len(axes.lines) == len(table.columns) - 1
     # host~a88812e8: a node source is a DC value, optional AC and corners
     source = piperine.NodeSource(1.5).with_ac(1.0, 0.5).with_corners([(0.0, 0.0), (1e-6, 1.5)])
     assert (source.dc, source.ac, tuple(source.corners)) == (1.5, (1.0, 0.5), ((0.0, 0.0), (1e-6, 1.5)))

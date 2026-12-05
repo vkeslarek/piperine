@@ -1234,6 +1234,7 @@ Proof: run py | test_plot.py::test_the_rc_transient_plot_has_the_expected_labels
 Proof: run py | test_plot.py::test_a_missing_plot_extra_is_import_error_naming_it PASSED
 Proof: run py | test_plot.py::test_an_unplottable_table_is_value_error PASSED
 Proof: run py | test_extras.py::test_the_extras_the_error_messages_name_are_declared PASSED
+Proof: run py | test_plot.py::test_a_plot_is_the_axes_of_every_numeric_column_against_the_first PASSED
 
 **C34** - Every Python listing of the Book runs on the installed package and prints what the Book shows; the Book's host listings are held by its tests. The root README holds no Python example and the buck README's Python sketch is marked deferred to `host-iii`. (PYH-15.1)
 Proof: run py | test_book.py::test_every_python_listing_of_the_book_has_its_output PASSED

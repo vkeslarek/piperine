@@ -51,3 +51,13 @@ def test_an_unplottable_table_is_value_error(repository: Path) -> None:
     with pytest.raises(ValueError) as raised:
         table.plot()
     assert "numeric" in str(raised.value)
+
+
+def test_a_plot_is_the_axes_of_every_numeric_column_against_the_first(repository: Path) -> None:
+    """Book claim host~e526b25f: a Matplotlib plot of every numeric column against the first; it gives back the axes."""
+    table = piperine.Project.open(repository / "examples" / "rc").session("step").run()
+    axes = table.plot()
+    try:
+        assert len(axes.get_lines()) == len(table.columns) - 1
+    finally:
+        plt.close(axes.figure)
