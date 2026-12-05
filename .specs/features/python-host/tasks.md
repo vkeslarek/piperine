@@ -21,7 +21,7 @@ Verifier, discrimination sensor).
 **Run api**: `cargo test -p piperine-api --lib`
 **Run cli**: `cargo test -p piperine-cli --test commands`
 **Run clibook**: `cargo test -p piperine-cli --test book`
-**Run guards**: `cargo test -p piperine-repository-guards --test boundaries`
+**Run guards**: `cargo test -p piperine-repository-guards`
 **Run book**: `cargo test -p piperine --test book host::`
 
 ### Rules every task follows
