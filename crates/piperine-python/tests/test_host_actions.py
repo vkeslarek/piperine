@@ -197,8 +197,16 @@ def test_every_drive_and_set_refusal_is_the_rust_code(tmp_path: Path) -> None:
     with pytest.raises(piperine.HostError) as raised:
         session.set_at("v1.dc", 2.0, 5e-6)
     assert raised.value.code == "E0806" and "stop" in raised.value.message
+    session.drive("clk", False, 0.0)
+    session.drive("level", 7, 0.0)
+    session.drive("clk", True, 1e-6)
     session.run()
-    assert [record.stream for record in session.records] == [], "the refused actions changed nothing"
+    streams = [record.stream for record in session.records]
+    assert streams == ["edge", "tick"], "one rise after the refusals: the refused actions scheduled nothing"
+    edge = session.records[0]
+    assert (edge.field("count"), edge.field("level")) == (0, 7)  # reads see the past: `count` is updated after the emit
+    assert edge.field("t") == pytest.approx(1e-6, abs=1e-12)
+    assert session.records[1].field("n") == 0
 
 
 def test_subscribe_narrows_the_streams(tmp_path: Path) -> None:
