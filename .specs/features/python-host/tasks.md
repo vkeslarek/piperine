@@ -15,6 +15,14 @@ Verifier, discrimination sensor).
 **Spec**: `.specs/features/python-host/spec.md`
 **Status**: Approved
 **Approved**: 2026-12-03 - user: "o outro modelo estava fazendo a feature python-host [...] Eu gostaria que dispare um agent para fazer um audit se o código do outro modelo está bom, como um verifier independente. [...] terminou a feature, faz merge na main e manda para upstream."
+**Build**: `cargo build --workspace --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_boundary --test buck_power --test buck_supervisor --test buck_closed_loop --no-run 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-api --test buck_long --no-run 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-cli --test buck --test book_buck --no-run 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine --test buck_scenarios --test book_buck --no-run 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
+**Run py**: `rm -f /var/tmp/piperine-python-host-wheels/*.whl && CARGO_TARGET_DIR=/var/tmp/piperine-python-host-target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 /var/tmp/piperine-python-venv/bin/maturin build --manifest-path /home/keslarek/Git/piperine-python-host/crates/piperine-python/Cargo.toml --features python -o /var/tmp/piperine-python-host-wheels && /var/tmp/piperine-python-venv/bin/pip install --force-reinstall --no-deps /var/tmp/piperine-python-host-wheels/*.whl && cd /var/tmp && CARGO_TARGET_DIR=/var/tmp/piperine-python-host-target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 /var/tmp/piperine-python-venv/bin/pytest -v -p no:cacheprovider --ignore=/home/keslarek/Git/piperine-python-host/crates/piperine-python/tests/test_setup.py /home/keslarek/Git/piperine-python-host/crates/piperine-python/tests`
+**Run setup**: `cd /var/tmp && CARGO_TARGET_DIR=/var/tmp/piperine-python-host-target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 /var/tmp/piperine-python-venv/bin/pytest -v -p no:cacheprovider /home/keslarek/Git/piperine-python-host/crates/piperine-python/tests/test_setup.py`
+**Run api**: `cargo test -p piperine-api --lib`
+**Run cli**: `cargo test -p piperine-cli --test commands`
+**Run clibook**: `cargo test -p piperine-cli --test book`
+**Run guards**: `cargo test -p piperine-repository-guards --test boundaries`
+**Run book**: `cargo test -p piperine --test book host::`
 
 ### Rules every task follows
 
@@ -124,7 +132,8 @@ T1 → T2 → T3
 The two host-layer Rust helpers, then the Python exception surface that uses them.
 
 ```
-T1 → T4 → T5
+T1 → T4
+T1 → T5
 T3 → T6
 T4 → T6
 ```
@@ -1005,6 +1014,223 @@ the branch. Do not merge, do not mark the feature verified before the independen
 
 ---
 
+## Checks
+
+**C1** - The installed distribution is a CPython 3.11 stable-ABI wheel, imports from outside the checkout, and a fresh venv installs it from the source directory. (PYH-01.1)
+Proof: run py | test_import.py::test_the_facade_imports_the_native_extension PASSED
+Proof: run py | test_import.py::test_the_wheel_carries_the_stable_abi_tag_of_the_floor PASSED
+Proof: run py | test_import.py::test_the_package_is_imported_from_the_installation_not_the_checkout PASSED
+Proof: run setup | test_setup.py::test_init_creates_the_environment_and_the_test PASSED
+
+**C2** - The extension is outside the default members, so the default build and the Rust tests need no Python. (PYH-01.2)
+Proof: run guards | default_members_are_the_green_crates ... ok
+
+**C3** - A package directory opens with its runs in manifest order, a lone file with none, and a file under `src/` is refused. (PYH-02.1)
+Proof: run py | test_project.py::test_a_package_opens_and_lists_its_runs_in_manifest_order PASSED
+Proof: run py | test_project.py::test_a_lone_file_opens_with_no_run_table PASSED
+Proof: run py | test_project.py::test_a_file_under_the_package_src_is_refused PASSED
+
+**C4** - A named or sole run is selected; zero, several or an unknown name is `NoRunError`; a lone file needs an analysis; `Session(path)` is the alias. (PYH-03.1)
+Proof: run py | test_session.py::test_a_named_run_is_selected PASSED
+Proof: run py | test_session.py::test_the_sole_run_is_selected_without_a_name PASSED
+Proof: run py | test_session.py::test_no_name_with_several_runs_is_no_run_error PASSED
+Proof: run py | test_session.py::test_an_unknown_run_name_is_no_run_error PASSED
+Proof: run py | test_session.py::test_a_lone_file_needs_an_analysis PASSED
+Proof: run py | test_session.py::test_session_path_is_the_project_session_alias PASSED
+
+**C5** - An unknown key or a bad value is `RequestError` P0010 before a run, `time_resolution` is `resolution` and both together are refused, and the backend precedence is the Rust one. (PYH-03.2)
+Proof: run py | test_session.py::test_an_unknown_keyword_is_request_error_p0010 PASSED
+Proof: run py | test_session.py::test_a_bad_keyword_value_is_request_error_p0010 PASSED
+Proof: run py | test_session.py::test_time_resolution_is_the_resolution_alias PASSED
+Proof: run py | test_session.py::test_the_backend_keyword_then_environment_then_key_then_rust PASSED
+Proof: run py | test_session.py::test_a_bad_backend_keyword_and_a_bad_environment_value_are_p0010 PASSED
+Proof: run py | test_python_edges.py::test_an_unknown_backend_name_is_the_request_error_p0010 PASSED
+Proof: run py | test_python_edges.py::test_a_command_line_output_key_is_refused_not_ignored PASSED
+Proof: run py | test_book.py::test_a_keyword_the_library_refuses_is_a_request_error PASSED
+Proof: run api | the_selected_backend_is_the_flag_then_the_variable_then_the_key_then_rust ... ok
+
+**C6** - `run()` returns the table, prints nothing and creates no output file; a second `run()` is the Rust refusal (`BackendError`). (PYH-03.3)
+Proof: run py | test_run.py::test_manifest_output_destinations_create_no_files PASSED
+Proof: run py | test_run.py::test_a_second_run_is_the_rust_refusal PASSED
+Proof: run py | test_errors.py::test_the_library_prints_nothing PASSED
+Proof: run py | test_book.py::test_a_second_run_is_a_backend_error_and_a_refused_keyword_is_a_request_error_of_the_host_stage PASSED
+
+**C7** - Every public Rust host item is bound or an exact reviewed exception, with the same parameters, defaults, fields and variants. (PYH-16.1)
+Proof: run py | test_host_surface.py::test_the_checked_in_table_covers_the_installed_host_surface PASSED
+Proof: run py | test_host_surface.py::test_a_changed_signature_fails_the_gate PASSED
+Proof: run py | test_host_surface.py::test_a_changed_default_or_shape_fails_the_gate PASSED
+
+**C8** - Every Pythonic adaptation of a signature is listed with its Rust counterpart and its reason, and names a bound row. (PYH-16.2)
+Proof: run py | test_host_surface.py::test_every_signature_adaptation_names_a_bound_row PASSED
+
+**C9** - A current Rust capability with no binding and no exception fails the parity gate, and a removed native binding fails it too. (PYH-16.3)
+Proof: run py | test_host_surface.py::test_a_missing_binding_and_an_unbound_rust_member_each_fail PASSED
+Proof: run py | test_host_surface.py::test_a_removed_native_binding_fails_the_gate PASSED
+
+**C10** - A stale, changed or unreviewed mapping row fails the gate. (PYH-16.4)
+Proof: run py | test_host_surface.py::test_a_stale_row_a_wildcard_and_a_changed_member_each_fail PASSED
+
+**C11** - The mapping table never holds a wildcard and every exception names an exact Rust item. (PYH-16.5)
+Proof: run py | test_host_surface.py::test_a_stale_row_a_wildcard_and_a_changed_member_each_fail PASSED
+Proof: run py | test_host_surface.py::test_every_signature_adaptation_names_a_bound_row PASSED
+
+**C12** - Columns keep names and order; `table[name]` is a read-only 1-D snapshot; empty, missing and ambiguous columns behave as specified; a table outlives its session; values follow the value contract. (PYH-04.1)
+Proof: run py | test_table.py::test_columns_preserve_names_and_order PASSED
+Proof: run py | test_table.py::test_arrays_are_read_only_snapshots PASSED
+Proof: run py | test_table.py::test_empty_missing_and_ambiguous_columns PASSED
+Proof: run py | test_table.py::test_the_table_and_its_arrays_outlive_close PASSED
+Proof: run py | test_table.py::test_each_value_contract_row_has_its_exact_value_and_dtype PASSED
+Proof: run py | test_table.py::test_the_remaining_value_contract_rows_have_their_exact_dtype PASSED
+Proof: run py | test_python_edges.py::test_a_negative_column_index_counts_from_the_last_column PASSED
+
+**C13** - `to_csv` keeps column order, typed values, composite expansion and absence without rerunning, and a write failure is `IoError` naming the path. (PYH-04.2)
+Proof: run py | test_csv.py::test_csv_expands_composites_keeps_types_and_never_reruns PASSED
+Proof: run py | test_csv.py::test_a_write_failure_is_io_error_naming_the_path PASSED
+
+**C14** - `to_pandas` and `to_polars` keep order, values and typed objects, refuse a duplicate name in Polars with `ValueError`, raise `ImportError` without the package, and never mutate the table. (PYH-04.3)
+Proof: run py | test_dataframes.py::test_pandas_preserves_column_order_dtypes_and_typed_objects PASSED
+Proof: run py | test_dataframes.py::test_polars_preserves_column_order_dtypes_and_typed_objects PASSED
+Proof: run py | test_dataframes.py::test_pandas_keeps_duplicate_names_and_polars_refuses_them PASSED
+Proof: run py | test_dataframes.py::test_a_missing_dataframe_dependency_is_import_error PASSED
+Proof: run py | test_dataframes.py::test_neither_conversion_mutates_the_table PASSED
+
+**C15** - `session.records` keeps delivery order and every record field, survives a failed run as a prefix with no table, is not consumed by reading, and uses the value contract. (PYH-05.1)
+Proof: run py | test_run.py::test_records_keep_delivery_order_and_source_fields PASSED
+Proof: run py | test_run.py::test_record_fields_use_the_value_contract PASSED
+Proof: run py | test_run.py::test_a_record_snapshot_never_consumes_the_records PASSED
+Proof: run py | test_run.py::test_a_failed_run_keeps_the_delivered_prefix_and_returns_no_table PASSED
+Proof: run py | test_run.py::test_records_remain_after_close PASSED
+
+**C16** - `session.verdict()` reports checks, failures, the first fatal and the last margin per target; a negative target does not fail a pass; a fatal is a verdict, not an exception; no verdict before a completed run. (PYH-05.2)
+Proof: run py | test_verdict.py::test_a_passing_run_reports_its_checks PASSED
+Proof: run py | test_verdict.py::test_a_failing_check_is_reported_verbatim PASSED
+Proof: run py | test_verdict.py::test_a_model_fatal_is_a_verdict_not_an_exception PASSED
+Proof: run py | test_verdict.py::test_targets_keep_the_last_margin_and_never_fail_a_run PASSED
+Proof: run py | test_verdict.py::test_a_negative_target_does_not_fail_a_passing_require PASSED
+Proof: run py | test_verdict.py::test_a_verdict_before_a_completed_run_refuses PASSED
+Proof: run py | test_verdict.py::test_a_failed_run_has_no_verdict PASSED
+
+**C17** - Each Rust failure variant maps to its exception class keeping stage, message and code; one check failure is one exception and several are an `ExceptionGroup` in order. (PYH-06.1)
+Proof: run py | test_errors.py::test_every_failure_variant_has_its_exception PASSED
+Proof: run py | test_project.py::test_one_check_failure_raises_its_mapped_exception PASSED
+Proof: run py | test_project.py::test_several_check_failures_are_one_exception_group PASSED
+
+**C18** - `str(error)` is the report `piperine check` writes for the same failure, byte for byte, and the library prints nothing. (PYH-06.2)
+Proof: run py | test_errors.py::test_the_cli_report_is_the_exception_text PASSED
+Proof: run api | a_language_diagnostic_has_its_code_file_line_excerpt_and_stage ... ok
+Proof: run cli | check_writes_the_host_report_byte_for_byte ... ok
+
+**C19** - The gate enumerates the Rust surface and the installed native surface and fails naming a missing, changed or stale member. (PYH-07.1)
+Proof: run py | test_host_surface.py::test_the_checked_in_table_covers_the_installed_host_surface PASSED
+Proof: run py | test_host_surface.py::test_the_gate_inspects_the_installed_module_not_only_the_stub PASSED
+
+**C20** - The seven twins give the same typed columns, rows and records as the Rust host, with an oracle that resolves the reverse currents. (PYH-07.2)
+Proof: run py | test_seven_twins.py::test_a_twin_matches_the_rust_host_values[divider] PASSED
+Proof: run py | test_seven_twins.py::test_a_twin_matches_the_rust_host_values[isrc_r] PASSED
+Proof: run py | test_seven_twins.py::test_a_twin_matches_the_rust_host_values[diode_series] PASSED
+Proof: run py | test_seven_twins.py::test_a_twin_matches_the_rust_host_values[diode_iv] PASSED
+Proof: run py | test_seven_twins.py::test_a_twin_matches_the_rust_host_values[diode_rev] PASSED
+Proof: run py | test_seven_twins.py::test_a_twin_matches_the_rust_host_values[ac_rc] PASSED
+Proof: run py | test_seven_twins.py::test_a_twin_matches_the_rust_host_values[tran_rc] PASSED
+Proof: run py | test_seven_twins.py::test_the_oracle_resolves_the_reverse_currents_a_loose_tolerance_would_hide PASSED
+
+**C21** - Every bound operation has a matrix row naming a real test that calls it. (PYH-18.1)
+Proof: run py | test_api_matrix.py::test_every_bound_operation_has_a_matrix_row_and_a_real_test PASSED
+
+**C22** - A missing row, a missing test and a stale row fail the matrix. (PYH-18.2)
+Proof: run py | test_api_matrix.py::test_removing_a_row_or_a_test_fails_the_matrix PASSED
+Proof: run py | test_api_matrix.py::test_a_stale_row_and_an_uncovered_bound_operation_fail PASSED
+
+**C23** - The matrix uses the surface keys, registers the seven twins and runs from the installed package. (PYH-18.3)
+Proof: run py | test_api_matrix.py::test_the_matrix_uses_the_surface_keys_and_registers_the_seven_twins PASSED
+Proof: run py | test_api_matrix.py::test_the_matrix_runs_from_the_installed_package PASSED
+
+**C24** - `params` bind before elaboration (a structural param changes the design), exact and wide integers keep their digits, and an out-of-range value is the Rust E0802. (PYH-08.1)
+Proof: run py | test_metadata.py::test_a_structural_param_text_selects_its_shape_before_elaboration PASSED
+Proof: run py | test_metadata.py::test_an_exact_integer_and_a_wide_integer_keep_their_digits PASSED
+Proof: run py | test_metadata.py::test_an_out_of_range_param_text_is_the_rust_e0802 PASSED
+
+**C25** - `metadata()` lists params in order with `where` text and structural flags, ports and streams without running an analysis; node sources are DC, AC and PWL, and an undriven node port is E0810. (PYH-08.2)
+Proof: run py | test_metadata.py::test_metadata_keeps_parameter_order_where_text_and_structural_flags PASSED
+Proof: run py | test_metadata.py::test_metadata_lists_ports_and_streams PASSED
+Proof: run py | test_metadata.py::test_metadata_runs_no_analysis_and_the_run_still_works PASSED
+Proof: run py | test_source.py::test_a_dc_source_sets_the_operating_point PASSED
+Proof: run py | test_source.py::test_an_ac_source_sets_the_stimulus PASSED
+Proof: run py | test_source.py::test_a_pwl_source_lands_on_every_corner PASSED
+Proof: run py | test_source.py::test_an_undriven_node_port_is_e0810_and_there_is_no_implicit_source PASSED
+
+**C26** - Each of the nine analyses returns the Rust table in its order (the dc axis first) and noise also exposes its report. (PYH-09.1)
+Proof: run py | test_analyses.py::test_op_returns_signal_and_value_in_print_order PASSED
+Proof: run py | test_analyses.py::test_dc_puts_the_swept_axis_first PASSED
+Proof: run py | test_analyses.py::test_ac_returns_frequency_magnitude_and_phase PASSED
+Proof: run py | test_analyses.py::test_transient_returns_time_then_the_printed_signals PASSED
+Proof: run py | test_analyses.py::test_noise_has_its_table_and_the_rust_report PASSED
+Proof: run py | test_analyses.py::test_tf_returns_quantity_and_value PASSED
+Proof: run py | test_analyses.py::test_pz_lists_poles_then_zeros PASSED
+Proof: run py | test_analyses.py::test_sens_has_one_row_per_with_respect_to PASSED
+Proof: run py | test_analyses.py::test_pss_returns_one_period_from_tstab PASSED
+
+**C27** - `piperine py init` creates or reuses the venv, installs the source and pytest, writes the test and leaves `Piperine.toml` unchanged. (PYH-17.1)
+Proof: run cli | py_init_creates_the_venv_and_the_test ... ok
+Proof: run setup | test_setup.py::test_init_creates_the_environment_and_the_test PASSED
+Proof: run setup | test_setup.py::test_init_leaves_the_manifest_unchanged PASSED
+
+**C28** - A missing source, tool or failed install fails loud naming the step, and the source flags parse. (PYH-17.2)
+Proof: run cli | py_init_names_the_failing_step ... ok
+Proof: run cli | py_init_flags_parse ... ok
+Proof: run cli | an_invalid_py_flag_is_a_usage_error ... ok
+
+**C29** - The generated test imports `piperine`, opens the project and runs the named run and passes in its environment; a rerun keeps the test until `--force`; `piperine py` prints its help; pytest is never run by the command. (PYH-17.3)
+Proof: run cli | py_init_run_writes_a_test_that_runs_it ... ok
+Proof: run cli | py_init_a_second_run_keeps_the_venv_and_the_test_until_forced ... ok
+Proof: run cli | py_alone_prints_its_help ... ok
+Proof: run setup | test_setup.py::test_the_generated_test_passes_in_that_environment PASSED
+
+**C30** - Drives, timed sets, `set_text`, node sources and subscriptions use the Rust methods with their refusals and event order, a refused action changes nothing, and `force`, `release`, waits and `run_until` are absent. (PYH-10.1)
+Proof: run py | test_host_actions.py::test_a_drive_and_a_set_at_at_zero_mix_before_the_analysis PASSED
+Proof: run py | test_host_actions.py::test_a_later_drive_fires_the_reaction_at_its_time PASSED
+Proof: run py | test_host_actions.py::test_a_timed_set_applies_after_the_step_to_its_time PASSED
+Proof: run py | test_host_actions.py::test_drive_pattern_drives_a_four_state_port PASSED
+Proof: run py | test_host_actions.py::test_set_text_writes_a_logic_param PASSED
+Proof: run py | test_host_actions.py::test_every_drive_and_set_refusal_is_the_rust_code PASSED
+Proof: run py | test_host_actions.py::test_subscribe_narrows_the_streams PASSED
+Proof: run py | test_host_actions.py::test_force_release_waits_read_and_run_until_are_absent PASSED
+Proof: run py | test_source.py::test_source_refusals_leave_the_session_as_it_was PASSED
+Proof: run py | test_source.py::test_a_timed_source_change_is_a_jump PASSED
+
+**C31** - Another Python thread runs while a native call works, a second in-flight call and a closed session are refused, and no callback or cancellation is exposed. (PYH-13.1)
+Proof: run py | test_runtime.py::test_other_python_threads_run_while_a_native_run_works PASSED
+Proof: run py | test_runtime.py::test_a_second_in_flight_operation_is_refused PASSED
+Proof: run py | test_runtime.py::test_a_closed_session_is_refused PASSED
+Proof: run py | test_runtime.py::test_no_user_callback_or_cancellation_is_exposed PASSED
+
+**C32** - A compiler or cache that cannot be used is a `BackendError` with the Rust cause and no fallback, and `Built` reports the build. (PYH-14.1)
+Proof: run py | test_backend.py::test_an_invalid_compiler_is_backend_error_with_its_cause_and_no_fallback PASSED
+Proof: run py | test_backend.py::test_an_unusable_cache_is_backend_error_naming_it PASSED
+Proof: run py | test_backend.py::test_built_reports_the_compiled_source PASSED
+Proof: run py | test_backend.py::test_backend_names_parse_and_session_type PASSED
+Proof: run cli | a_named_compiler_that_cannot_run_is_a_backend_error ... ok
+
+**C33** - `table.plot()` plots the numeric columns with their names and values, a missing extra is `ImportError` naming `piperine[plot]`, an unplottable table is `ValueError`, and the extras are declared. (PYH-12.1)
+Proof: run py | test_plot.py::test_the_rc_transient_plot_has_the_expected_labels_and_values PASSED
+Proof: run py | test_plot.py::test_a_missing_plot_extra_is_import_error_naming_it PASSED
+Proof: run py | test_plot.py::test_an_unplottable_table_is_value_error PASSED
+Proof: run py | test_extras.py::test_the_extras_the_error_messages_name_are_declared PASSED
+
+**C34** - Every Python listing of the Book runs on the installed package and prints what the Book shows; the Book's host listings are held by its tests. The README holds no Python example. (PYH-15.1)
+Proof: run py | test_book.py::test_every_python_listing_of_the_book_has_its_output PASSED
+Proof: run py | test_book.py::test_the_listing_prints_what_the_book_shows[ PASSED
+Proof: run book | the_python_listings_are_the_ones_the_installed_package_tests_run ... ok
+
+**C35** - The Book shows each runnable thing in bash, Python and Rust, each listing held by its harness (the CLI listing test, installed-package pytest, the Rust build and run), and the host chapter holds the refusals it claims. (PYH-15.2)
+Proof: run clibook | every_cli_listing_of_the_book_is_what_the_binary_prints ... ok
+Proof: run book | the_rust_listings_build_and_print_what_the_book_shows ... ok
+Proof: run book | every_host_listing_selects_lines_inside_its_block ... ok
+Proof: run book | the_library_refuses_and_fails_as_the_chapter_says ... ok
+Proof: run book | the_python_only_claims_are_held_by_the_installed_package_test ... ok
+
+---
+
 ## Phase Execution Map
 
 Visual representation of task ordering. Phases run in sequence, and tasks within a phase run in
@@ -1014,12 +1240,15 @@ order.
 Phase 1 → Phase 2 → Phase 3 → Phase 4 → Phase 5 → Phase 6 → Phase 7 → Phase 8
 
 Phase 1:  T1 ──→ T2 ──→ T3
-Phase 2:  T1 ──→ T4 ──→ T5
+Phase 2:  T1 ──→ T4
+          T1 ──→ T5
           T3 ──→ T6
           T4 ──→ T6
 Phase 3:  T5 ──→ T7
           T6 ──→ T7 ──→ T8 ──→ T9
-Phase 4:  T9 ──→ T11 ──→ T12 ──→ T13
+Phase 4:  T9 ──→ T11
+          T9 ──→ T12
+          T9 ──→ T13
           T9 ──→ T14
 Phase 5:  T9 ──→ T15 ──→ T16
           T9 ──→ T17
