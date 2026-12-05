@@ -356,3 +356,5 @@ recorded was deleted, so the guards are green rather than known-red.
 | T27 full feature gate (HEAD ab2cf2bc9) | `cargo test --workspace --no-fail-fast`: 4437 passed, 0 failed, 3 ignored (doctests) | included | green, zero warnings in `cargo build --workspace --all-targets`; buck `--no-run` lines compile | 140 (installed wheel: 137 + `test_setup.py` 3 run alone, release build 549 s); 8 twins |
 
 The guards are part of every task gate from here on: a row records a run of `cargo test -p piperine-repository-guards`, never an inference from the diff.
+
+**Note on b3abcd893 (buck `startup` repin, 2026-12-05).** Its message says the ngspice buck parity targets keep the move inside parity tolerance. That overstates the evidence: no buck target compares the `startup` run with ngspice. What holds: the regulated rows stay within SPEC section 2 (0.8 V +- 10 mV), checked by `buck_closed_loop`. What does not: the soft-start rows that moved (up to 0.75 %) have no ngspice or analytic reference. Repinning them is pending the user's Book review.
