@@ -16,6 +16,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run dsarr**: `cargo test -p piperine-digital-solver --test plan array_nets::`
 **Run bind**: `cargo test -p piperine-solver --test transient array_windows::`
 **Run rt**: `cargo test -p piperine-transpile --lib rt::array`
+**Run rt_runtime**: `cargo test -p piperine-solver --test transient runtime::`
 **Run irarr**: `cargo test -p piperine-ir --test model carrier_arrays::`
 **Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run planarr**: `cargo test -p piperine-plan --test shape carrier_arrays::`
@@ -795,7 +796,7 @@ Proof: run dsarr | test a_sparse_array_stores_only_written_elements_and_rewinds 
 Proof: run bind | test a_window_binds_a_pin_to_elements_of_an_array_net ... ok
 
 **C136** - `rt::CarrierArray` panics on an index at or past the end, naming the carrier and the index. (CV-25, AC 5, the runtime half; T69)
-Proof: run rt | test carrier_array_index_past_the_end_panics_naming_it ... ok
+Proof: run rt_runtime | test runtime::array::tests::carrier_array_index_past_the_end_panics_naming_it ... ok
 
 **C137** - `Ir::check` accepts element forms on an array carrier only, with an integer index and a constant element in range. (CV-24, AC 2, the IR half; T70)
 Proof: run irarr | test element_forms_are_checked_against_the_array ... ok

@@ -1,9 +1,9 @@
-analog-operators	C27	run elabops names no test noise_table_waits_for_its_dependencies
-analog-structure	C23	run elabstruct names no test the_stdlib_idt_waits_for_generics
 analog-structure	C24	run elabstruct names no test the_water_model_waits_for_generics
 composite-values	C108	run srcagg names no test an_unknown_composite_is_refused_by_name
+composite-values	C136	run rt_runtime names no test runtime::array::tests::carrier_array_index_past_the_end_panics_naming_it
 composite-values	C143	run book names no test the_memory_bank_is_refused_for_its_generic_module
 composite-values	C143	run book names no test the_signal_list_elaborates_and_only_the_net_nature_is_missing
+composite-values	C192	run rtw_runtime names no test runtime::widths::tests::the_runtime_raises_msl_panics_and_carries_every_width
 composite-values	C34	run tctl names no test unknown_decisions_merge_written_locals_and_loop_exits
 composite-values	C35	run rt names no test rt::control::tests::unrolled_cuts_at_sixty_four
 composite-values	C36	run tctl names no test a_reaction_loop_committing_after_an_unknown_decision_commits_maybe
@@ -15,11 +15,8 @@ generics	C107	run bookmodules names no test the_memory_bank_is_refused_only_for_
 generics	C127	run bookcheatsheet names no test the_template_card_is_refused_for_its_template_and_bundle
 generics	C127	run bookmodules names no test the_memory_bank_is_refused_for_its_template_and_bundle
 generics	C127	run booknatures names no test a_bundle_is_refused_where_the_solver_reaches_it
-generics	C131	run elabgenr names no test an_item_only_some_iterations_elaborate_and_generation_in_a_hoisted_module_are_refused_by_name
 generics	C39	run typesgen names no test phase_c_d_and_e_forms_stay_p0001_by_name
 generics	C49	run typesgen names no test a_call_of_a_generic_extern_intrinsic_types_through_the_generic_path
-generics	C50	run elabgen names no test a_generic_extern_call_is_never_dropped_in_any_position
-generics	C50	run elabgen names no test a_logic_call_in_a_function_tail_is_refused_by_name
 generics	C8	run typestraits names no test an_impl_on_a_module_is_e0130
 host-ii	C54	run apihost names no test an_undriven_top_input_is_unknown
 ir-rust	C106	run nets names no test a_parent_signal_its_children_meet_on_is_refused
@@ -35,36 +32,23 @@ ir-rust	C73	run reaction names no test an_unknown_condition_faults_and_commits_n
 ir-rust	C74	run reaction names no test an_unknown_delay_commits_unknown_at_the_next_microstep
 ir-rust	C75	run planshape names no test carriers_are_discrete_pins_with_a_known_byte
 long-run	C23	run run names no test a_transient_that_ends_before_its_stop_fails_for_table_csv_and_plot
-long-run	C55	run clibook names no test the_buck_block_is_what_the_binary_prints
 long-run	C63	run apilib names no test recorder::tests::an_unknown_net_value_is_an_unknown_cell
 msl-cli	C114	run commands names no test check_without_a_run_says_type_checking_needs_one
 msl-cli	C122	run apilib names no test verdict::tests::no_false_and_no_unknown_pass_is_a_pass
 msl-cli	C124	run apilib names no test verdict::tests::an_unknown_pass_fails
 msl-cli	C139	run book names no test the_cli_chapter_sits_between_compiler_and_cheatsheet
-msl-cli	C146	run clibook names no test the_buck_block_is_what_the_binary_prints
-msl-cli	C170	run options names no test a_plot_draws_every_accepted_step_whatever_the_print_step
 msl-cli	C172	run apilib names no test plot::tests::an_unknown_value_breaks_the_run
 msl-cli	C201	run run names no test a_transient_that_ends_before_its_stop_fails_for_table_csv_and_plot
 msl-cli	C45	run session names no test a_top_with_discrete_in_ports_runs_with_them_unknown
 msl-cli	C46	run session names no test a_top_with_a_continuous_port_is_the_front_ends_diagnostic
 msl-cli	C5	run usage names no test help_lists_exactly_the_seven_commands
 msl-cli	C62	run records names no test an_unknown_field_is_unknown
-msl-digital	C104	run brecords names no test never_reports_each_rising_edge
-msl-digital	C107	run brecords names no test log_carries_its_severity_and_its_text
-msl-digital	C110	run btime names no test every_from_the_stdlib_fires_once_per_period
 msl-digital	C112	run amended names no test a_past_or_unknown_time_does_not_fire
-msl-digital	C115	run btime names no test a_reaction_reads_now_and_static_from_source
 msl-digital	C12	run tint names no test an_uncatalogued_method_is_p0001_by_name
-msl-digital	C138	run bcommits names no test two_commits_exchange_two_carriers
-msl-digital	C139	run bcommits names no test the_later_statement_wins
-msl-digital	C140	run bcommits names no test two_statements_make_a_pulse
-msl-digital	C141	run bcommits names no test an_unchanged_commit_fires_nothing
 msl-digital	C15	run tcomp names no test an_enum_outside_the_subset_is_p0001
 msl-digital	C162	run btime names no test rise_and_fall_fire_on_edges_to_and_from_unknown
 msl-digital	C178	run eres names no test the_stdlib_d2a_reads_its_match_scrutinee_at_each_test
 msl-digital	C18	run tcomp names no test a_match_that_is_not_exhaustive_is_p0002
-msl-digital	C180	run brecords names no test records_of_two_reactions_are_told_apart
-msl-digital	C181	run brecords names no test records_of_two_reactions_at_different_statements_keep_their_texts
 msl-digital	C182	run tev names no test an_emit_in_analog_is_p0001_by_name
 msl-digital	C24	run tcar names no test the_flag_reads_are_typed
 msl-digital	C58	run tres names no test an_analog_read_of_a_carrier_outside_the_flag_reads_is_e0150
@@ -85,12 +69,11 @@ msl-fixes	C38	run tanalog names no test simparam_stays_p0001
 msl-fixes	C56	run scat names no test a_row_over_an_unknown_value_is_unknown
 msl-fixes	C78	run clibook names no test the_clipper_refusal_no_longer_names_sin
 msl-fixes	C9	run records names no test a_short_run_without_finish_still_fails
+msl-parser	Build	no test target piperine/suite_hygiene
 msl-parser	C26	run parser names no test unknown_as_value_ok_as_name_e0908
 msl-polish	C14	run resolve names no test m_and_dtemp_resolve_inside_a_module
 msl-polish	C15	run resolve names no test m_and_dtemp_are_unknown_outside_a_module
 msl-polish	C16	run resolve names no test a_local_shadows_an_implicit_param
-msl-polish	C18	run resolve names no test fixture_prelude_declares_no_core_name
-msl-pom	C101	run classify names no test named_binding_without_a_target_is_e0161
 msl-pom	C62	run classify names no test impl_on_module_is_e0130
 msl-stdlib	C34	run std names no test std_root_declares_nine_namespaces
 msl-stdlib	C36	run std names no test prelude_is_eight_reexports
@@ -161,10 +144,8 @@ unknown-semantics	C59	run records names no test maybe_is_decoded_beside_the_fiel
 unknown-semantics	C6	run sourceunknowns names no test level_reads_each_level_of_a_known_value
 unknown-semantics	C60	run verdict names no test verdict::tests::a_maybe_fatal_is_not_fatal
 unknown-semantics	C7	run sourceunknowns names no test level_with_a_known_index_is_known
-unknown-semantics	C8	run elabunknowns names no test width_is_the_level_count_of_each_repr_type
 unknown-semantics	C9	run sourceunknowns names no test level_out_of_range_is_a_panic_naming_k
 unknown-semantics	Run elabunknowns	no test target piperine-language/elab_unknowns
 unknown-semantics	Run sourceunknowns	no test target piperine-parity/source_unknowns
 unknown-semantics	Run typesunknowns	no test target piperine-language/types_unknowns
 value-semantics	C28	run srcvs names no test the_library_items_that_took_borrows_give_the_same_results
-msl-parser	Build	no test target piperine/suite_hygiene

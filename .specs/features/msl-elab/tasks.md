@@ -14,11 +14,13 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Status**: Done
 **Build**: `cargo build -p piperine-language --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `test ! -d crates/piperine-ir || cargo build -p piperine-ir --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
 **Run entry**: `cargo test -p piperine-language --test elab_values entry::`
+**Run entry_entry_points**: `cargo test -p piperine-language --test elab_values entry_points::`
 **Run params**: `cargo test -p piperine-language --test elab_values params::`
 **Run instances**: `cargo test -p piperine-language --test elab_structure instances::`
 **Run analog**: `cargo test -p piperine-language --test elab_analog analog::`
 **Run unlowered**: `cargo test -p piperine-language --test elab_structure unlowered::`
 
+**Run unlowered_refused_placements**: `cargo test -p piperine-language --test elab_structure refused_placements::`
 Executors: Sonnet implements T1 to T6 and T8 to T10; Opus implements T7 (the contribution split: a wrong sign or a misplaced `ddt` is a silent wrong answer); Opus verifies the feature. The worktree and branch are told at dispatch. This feature runs in wave 2: it needs `msl-ir` (the crate `piperine-ir`, its `IrBuilder`, printer, `check()` and structural golden texts) and `msl-typeck` (`piperine_language::types`) merged into the worktree first.
 
 Rules every task follows:
@@ -349,19 +351,19 @@ T8 → T9 → T10
 One check per acceptance criterion and per edge case of `spec.md`. A test function has exactly the name its check cites.
 
 **C1** - WHEN `Elaborator::run` is called with a `Design` without diagnostics and the name of a module of its root crate THEN the system SHALL return an `Ir` whose `check()` is empty. (ELAB-01, AC 1; T9)
-Proof: run entry | test a_twin_elaborates_to_a_checked_ir ... ok
+Proof: run entry_entry_points | test entry_points::a_twin_elaborates_to_a_checked_ir ... ok
 
 **C2** - The system SHALL take the `Design` by shared borrow and leave `Design::dump()` byte-identical after the call. (ELAB-01, AC 2; T9)
-Proof: run entry | test the_design_is_unchanged_by_elaboration ... ok
+Proof: run entry_entry_points | test entry_points::the_design_is_unchanged_by_elaboration ... ok
 
 **C3** - IF the `Design` holds a diagnostic, or type checking returns one, THEN the system SHALL return no `Ir` and SHALL return those diagnostics. (ELAB-01, AC 3; T1)
-Proof: run entry | test front_end_diagnostics_are_returned_without_an_ir ... ok
+Proof: run entry_entry_points | test entry_points::front_end_diagnostics_are_returned_without_an_ir ... ok
 
 **C4** - IF the named top does not exist, or has a port, THEN the system SHALL return no `Ir` and one diagnostic naming the module. (ELAB-01, AC 4; T1)
 Proof: run entry | test an_unknown_or_ported_top_is_one_diagnostic ... ok
 
 **C5** - WHEN `Elaborator::run` is called twice with the same `Design` and top THEN the system SHALL return two `Ir` values with byte-identical printed texts. (ELAB-01, AC 5; T9)
-Proof: run entry | test elaborating_twice_prints_the_same_text ... ok
+Proof: run entry_entry_points | test entry_points::elaborating_twice_prints_the_same_text ... ok
 
 **C6** - WHEN a placement gives no value for a param THEN the system SHALL bind it to its default evaluated as a const expression. (ELAB-02, AC 1; T4)
 Proof: run params | test an_unset_param_takes_its_default ... ok
@@ -434,25 +436,25 @@ Proof: run analog | test a_branch_from_a_node_to_itself_is_e0241 ... ok
 Proof: run analog | test potential_and_flow_on_one_branch_is_e0415 ... ok
 
 **C29** - IF a contribution, a `limit` placement or an `ac_stim` call is written under an `if`, on the right of `&&` or `||`, in a function, in a closure or (a contribution only) in a plain block nested in the analog block THEN the system SHALL reject the model with `P0001` at that form. (ELAB-06, AC 1; T8)
-Proof: run unlowered | test a_site_or_contribution_under_if_is_p0001 ... ok
+Proof: run unlowered_refused_placements | test refused_placements::a_site_or_contribution_under_if_is_p0001 ... ok
 
 **C30** - IF `ddt` is written anywhere but as a whole addend of a flow contribution THEN the system SHALL reject the model with `P0001` at the `ddt`. (ELAB-06, AC 2; T8)
-Proof: run unlowered | test ddt_off_the_top_of_a_flow_contribution_is_p0001 ... ok
+Proof: run unlowered_refused_placements | test refused_placements::ddt_off_the_top_of_a_flow_contribution_is_p0001 ... ok
 
 **C31** - IF a placement sets `m` or `dtemp`, THEN the system SHALL reject the model with `E0320` (from the front end); IF a model places an `extern` module, THEN the system SHALL reject it with `P0001` at the `extern` declaration. (amendment (d), accepted by the orchestrator) (ELAB-06, AC 3; T8)
-Proof: run instances | test refused_placements::multiplicity_or_dtemp_at_a_placement_is_e0320 ... ok
+Proof: run unlowered_refused_placements | test refused_placements::multiplicity_or_dtemp_at_a_placement_is_e0320 ... ok
 
 **C32** - IF a module of the reachable set has a `digital` block THEN the system SHALL reject the model with `P0001` at the block. (ELAB-06, AC 4; T8)
 Proof: run unlowered | test a_digital_block_is_p0001 ... ok
 
 **C33** - The system SHALL return no `Ir` whenever it returns a diagnostic. (ELAB-06, AC 5; T8)
-Proof: run unlowered | test a_diagnostic_means_no_ir ... ok
+Proof: run unlowered_refused_placements | test refused_placements::a_diagnostic_means_no_ir ... ok
 
 **C34** - The system SHALL attach to every diagnostic a code and the span of the construct, and to a diagnostic about an instance its path (§0.3 item 4). (ELAB-05, AC 1; T9)
-Proof: run entry | test every_diagnostic_has_code_span_and_path ... ok
+Proof: run entry_entry_points | test entry_points::every_diagnostic_has_code_span_and_path ... ok
 
 **C35** - WHEN a model of the subset meets none of the conditions of ELAB-02 to ELAB-06 THEN the system SHALL return an `Ir` and no diagnostic. (ELAB-05, AC 2; T9)
-Proof: run entry | test the_twins_elaborate_without_diagnostics ... ok
+Proof: run entry_entry_points | test entry_points::the_twins_elaborate_without_diagnostics ... ok
 
 **C36** - WHEN a module has no `analog` block and places nothing THEN the system SHALL produce a body with no branches and an instance with no children. (ELAB edge case 1; T3)
 Proof: run instances | test an_empty_module_is_an_empty_body ... ok

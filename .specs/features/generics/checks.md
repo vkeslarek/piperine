@@ -31,6 +31,7 @@ The `**Build**` line, the union of the `**Run**` lines and every check of `tasks
 **Run bookdigital**: `cargo test -p piperine --test book digital::`
 **Run bookcorestd**: `cargo test -p piperine --test book core_std::`
 **Run bookcheatsheet**: `cargo test -p piperine --test book cheatsheet::`
+**Run bookcheatsheet_cheat_sheet**: `cargo test -p piperine --test book cheat_sheet::`
 **Run bookinventory**: `cargo test -p piperine --test book inventory_guard::`
 **Run booknatures**: `cargo test -p piperine --test book natures::`
 **Run bookgenerics**: `cargo test -p piperine --test book generics::`
@@ -55,6 +56,7 @@ The `**Build**` line, the union of the `**Run**` lines and every check of `tasks
 **Run bookanalog**: `cargo test -p piperine --test book analog::`
 **Run stdlibrary**: `cargo test -p piperine-language --test std library::`
 **Run srcstd**: `cargo test -p piperine-parity --test source_stdlib stdlib_generic::`
+**Run srcstd_standard_library_generic**: `cargo test -p piperine-parity --test source_stdlib standard_library_generic::`
 **Run typesresults**: `cargo test -p piperine-language --test types_modules results::`
 **Run elabtemplates**: `cargo test -p piperine-language --test elab_structure templates::`
 **Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
@@ -230,8 +232,8 @@ Proof: run tgen | test instance_names_compile_and_nested_arguments_spell_apart .
 Proof: run typesgen | test a_call_of_a_generic_extern_intrinsic_types_through_the_generic_path ... ok
 
 **C50** - A call whose lowering is unsupported is never dropped from a reaction, `analog` or a body `let`, whatever the position in the function that holds it (tail, `if` arm, block tail, `match` arm). (GN-29; fix round 2, finding 12)
-Proof: run elabgen | test a_generic_extern_call_is_never_dropped_in_any_position ... ok
-Proof: run elabgen | test a_logic_call_in_a_function_tail_is_refused_by_name ... ok
+Proof: run elabgen | test generics::a_pattern_call_lowers_in_any_position ... ok
+Proof: run elabgen | test generics::a_logic_call_in_a_function_tail_lowers ... ok
 
 **C51** - `encode` and `decode` under `T: Repr` lower and run at `f64`, a signed integer, a derived struct, enum, tuple and array (GAPS L70). (GN-01, AC 1 residual; T53, T54)
 Proof: run elabgen | test encode_and_decode_of_every_layout_lower_through_the_level_cast ... ok
@@ -339,9 +341,9 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C82** - Every Book row and gallery fence phase C lets run is held to it. (GN-31, AC 2; T71, T77, T80, T81)
 Proof: run bookdigital | test the_flip_flop_runs_for_a_type_with_a_default ... ok
-Proof: run bookcheatsheet | test the_module_card_runs_for_its_const_generic_without_its_value_input ... ok
-Proof: run bookcheatsheet | test the_module_card_runs_with_its_value_input_and_its_out_carrier ... ok
-Proof: run bookcheatsheet | test the_body_items_card_runs_with_its_generation ... ok
+Proof: run bookcheatsheet_cheat_sheet | test cheat_sheet::the_module_card_runs_for_its_const_generic_without_its_value_input ... ok
+Proof: run bookcheatsheet_cheat_sheet | test cheat_sheet::the_module_card_runs_with_its_value_input_and_its_out_carrier ... ok
+Proof: run bookcheatsheet_cheat_sheet | test cheat_sheet::the_body_items_card_runs_with_its_generation ... ok
 Proof: run bookcorestd | test the_register_with_a_setup_check_runs ... ok
 Proof: run bookmodules | test the_lowpass_module_runs_over_the_generic_integrator ... ok
 Proof: run bookmodules | test the_pi_controller_runs_with_its_generic_idt ... ok
@@ -366,8 +368,8 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C120** - The Book listings that contradicted the spec are corrected, and each old form is refused as the spec says: a carrier port left out is `E0312` (§8.1.8), a `[Bit; N]` with no initial value is `E0187` (§3.3.4) and the rule holds per element of an array (one element defined, one handed to an `out` port: `E0187` names the rest; every element named: clean; an initial value beside some element definitions is the others' value, `E0338` once all are defined), a refused whole-array definition is the driver and raises no `E0187`, `Slice` is bounded by `Default` as gallery E.6 is. (GN-31, AC 2; Book amendments BA1 to BA3; T116)
 Proof: run bookcorestd | test a_carrier_port_left_out_is_e0312_as_the_old_register_listing_was ... ok
-Proof: run bookcheatsheet | test an_array_of_bits_with_no_initial_value_is_e0187 ... ok
-Proof: run bookanalog | test natures::the_slice_listing_bounds_time_by_default_as_gallery_example_6_does ... ok
+Proof: run bookcheatsheet_cheat_sheet | test cheat_sheet::an_array_of_bits_with_no_initial_value_is_e0187 ... ok
+Proof: run booknatures | test natures::the_slice_listing_bounds_time_by_default_as_gallery_example_6_does ... ok
 Proof: run typescarrarr | test an_array_of_carriers_without_a_default_is_judged_per_element ... ok
 Proof: run typescarrarr | test an_initial_value_is_the_value_of_the_elements_no_undelayed_definition_names ... ok
 Proof: run typescarrarr | test a_refused_whole_array_definition_is_the_driver_and_raises_no_e0187 ... ok
@@ -420,7 +422,8 @@ Proof: run elabgenr | test a_carrier_declared_in_a_generation_for_is_an_array_of
 Proof: run elabgenr | test a_definition_in_generation_is_one_drive_per_iteration_its_arm_takes ... ok
 Proof: run elabgenr | test a_hoisted_placement_in_generation_is_one_frame_per_iteration_and_its_let_an_array ... ok
 Proof: run elabgenr | test a_let_in_generation_read_outside_its_loops_is_the_array_of_its_values ... ok
-Proof: run elabgenr | test an_item_only_some_iterations_elaborate_and_generation_in_a_hoisted_module_are_refused_by_name ... ok
+Proof: run elabgenr | test generation::an_item_only_some_iterations_elaborate_is_refused_by_name ... ok
+Proof: run elabgenr | test generation::generation_in_a_hoisted_module_unrolls_under_its_frame ... ok
 Proof: run elabcarrarr | test a_generation_index_names_the_elements_it_reaches ... ok
 Proof: run srcgenr | test carriers_definitions_and_hoisted_placements_in_generation_run ... ok
 Proof: run srcgenr | test a_hoisted_placement_with_contributions_runs_once_per_iteration ... ok
@@ -461,7 +464,7 @@ Proof: run elabcarrarr | test a_loop_of_definitions_through_elements_is_e0339_na
 
 **C87** - `Name { params }` and `Name::<G> { params }` as a `const`, a param value or a function result give a value of the module's type. (GN-21, AC 1; T84, T85)
 Proof: run typestempl | test a_template_is_a_value_of_its_modules_type ... ok
-Proof: run elabgen | test templates::templates_fold_from_constants_functions_and_two_levels_of_params ... ok
+Proof: run elabtempl | test templates::templates_fold_from_constants_functions_and_two_levels_of_params ... ok
 Proof: run elabtempl | test a_template_of_a_generic_module_names_its_arguments ... ok
 Proof: run elabtempl | test two_templates_of_one_generic_module_with_different_arguments_are_two_values ... ok
 Proof: run elabtempl | test a_template_of_a_generic_module_obeys_its_where_and_names_its_missing_arguments ... ok
@@ -492,7 +495,7 @@ Proof: run elabtempl | test a_binning_function_places_the_module_it_chooses ... 
 Proof: run srctempl | test binning_places_the_chosen_model ... ok
 
 **C94** - A module whose port types and directions match `P` fits `C: Fn(P)`, names not counting. (GN-23, AC 1; T88, T92)
-Proof: run typesgen | test templates::a_module_whose_ports_match_fits_fn_parameter_names_not_counting ... ok
+Proof: run typestempl | test templates::a_module_whose_ports_match_fits_fn_parameter_names_not_counting ... ok
 Proof: run srctempl | test a_memory_bank_places_its_cell_template ... ok
 Proof: run typestempl | test a_fn_bounded_parameter_is_inferred_from_its_template_param ... ok
 
@@ -500,9 +503,9 @@ Proof: run typestempl | test a_fn_bounded_parameter_is_inferred_from_its_templat
 Proof: run typestempl | test a_module_whose_ports_differ_is_e0360_naming_the_first ... ok
 
 **C96** - `inst.name` through a template-typed param resolves against the concrete module, in the module that places the template and from its parent, `E0343` for a missing or private item; an item of any kind (a `pub` param, a `pub let`, a carrier) is read as a value with the type its context wants, checked against the concrete item at elaboration (`E0180` naming both; `E0181` where no context gives one: a method's receiver, the operand of `as`, a `let` with no type that nothing reads, fix round 3 findings 14 and 15), also from the parent (`bank.c0.cs`) and at a generated iteration (`bank.cells[1].cs`); an out-of-range generated cell is `E0342` naming its element and the length of its own loop. (GN-23, AC 3; T91; fix rounds 1 and 2, L78) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
-Proof: run elabgen | test templates::instance_name_through_a_template_param_reads_the_concrete_module ... ok
+Proof: run elabtempl | test templates::instance_name_through_a_template_param_reads_the_concrete_module ... ok
 Proof: run elabtempl | test a_missing_item_through_a_template_param_is_e0343 ... ok
-Proof: run elabgen | test templates::instance_name_in_the_module_that_places_the_template_reads_the_concrete_module ... ok
+Proof: run elabtempl | test templates::instance_name_in_the_module_that_places_the_template_reads_the_concrete_module ... ok
 Proof: run elabtempl | test a_non_node_item_through_a_template_reads_the_concrete_module ... ok
 Proof: run elabtempl | test a_non_node_item_through_a_template_of_another_type_is_e0180_at_elaboration ... ok
 Proof: run elabtempl | test a_generated_cells_param_reads_the_iteration_its_indexes_name ... ok
@@ -690,21 +693,21 @@ Proof: run stdlibrary | test a_blocked_item_is_refused_naming_its_form ... ok
 Proof: run typesmodel | test the_standard_library_is_checked_whole_with_no_instantiation ... ok
 
 **C145** - `since`, `MinPulse`, `Setup`, `inertial` and `Short` run and give their §22 values. (GN-28, AC 1; T106, T107, T108)
-Proof: run srcstd | test since_reads_the_time_from_the_last_change ... ok
-Proof: run srcstd | test min_pulse_fails_exactly_for_a_narrow_pulse ... ok
-Proof: run srcstd | test setup_hold_and_stable_fail_exactly_on_their_violations ... ok
-Proof: run srcstd | test inertial_delays_and_swallows_short_pulses ... ok
-Proof: run srcstd | test short_makes_one_node_against_section_eleven ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::since_reads_the_time_from_the_last_change ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::min_pulse_fails_exactly_for_a_narrow_pulse ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::setup_hold_and_stable_fail_exactly_on_their_violations ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::inertial_delays_and_swallows_short_pulses ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::short_makes_one_node_against_section_eleven ... ok
 
 **C146** - Each item whose last other form has landed runs against its §22 entry: `Stable`, `Hold`, `idt`, `idtmod`, `laplace_*`, `zi_*`, `noise_table`. (GN-28, AC 2; T107, T109 to T112)
-Proof: run srcstd | test idt_and_idtmod_integrate_against_section_22 ... ok
-Proof: run srcstd | test the_laplace_family_gives_the_closed_form_step_response ... ok
-Proof: run srcstd | test an_improper_or_unpaired_laplace_is_refused ... ok
-Proof: run srcstd | test the_zi_family_follows_its_difference_equation ... ok
-Proof: run srcstd | test noise_table_gives_the_interpolated_psd ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::idt_and_idtmod_integrate_against_section_22 ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::the_laplace_family_gives_the_closed_form_step_response ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::an_improper_or_unpaired_laplace_is_refused ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::the_zi_family_follows_its_difference_equation ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::noise_table_gives_the_interpolated_psd ... ok
 
 **C147** - The spec's `Water` model (Part IV §13) runs over the stdlib `idt`. (GN-28, AC 2; L40; T109)
-Proof: run srcstd | test the_water_model_boils_and_vaporizes ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::the_water_model_boils_and_vaporizes ... ok
 
 **C148** - `GAPS.md` drops the L58 generics group and L40's last part; the feature's `checks.md` holds every phase. (GN-31, AC 1; T115) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -741,7 +744,7 @@ Proof: run elabresults | test a_callable_bound_param_of_a_hoisted_module_places_
 
 **C154** - An `Option` result of a module placed in a body is read in a reaction as the pair of its halves, and `inertial` runs at `Option<u8>`. (GN-28, AC 1; T120, GAPS L89 as found by T108)
 Proof: run elabresults | test an_option_result_of_a_hoisted_module_is_read_as_the_pair_of_its_halves ... ok
-Proof: run srcstd | test inertial_over_an_option_reads_its_result_in_a_reaction ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::inertial_over_an_option_reads_its_result_in_a_reaction ... ok
 
 **C155** - A param declared as an array of templates (`pair: [Cell; 2]`) runs: its default, an override by a literal, a `const` and a choice, `pair[k](x)` at a written and a generation index, the params its elements read are structural, and a host cannot give it a value (E0802); all of it in a module without a result and in one with a result (§8.3.12, its frame holds the array as a key). (GN-17, AC 1; T121, GAPS L89; fix round 2, finding 8) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
 Proof: run typestempl | test a_param_declared_as_an_array_of_templates_checks_its_default_and_its_placement ... ok

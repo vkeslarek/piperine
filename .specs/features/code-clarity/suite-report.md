@@ -68,10 +68,10 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | `piperine-parity` | 11 | 608 | 49 | 0 | 16210 | 796 |
 | `piperine-plan` | 2 | 62 | 6 | 1 | 3162 | 0 |
 | `piperine-project` | 1 | 53 | 0 | 0 | 1358 | 0 |
-| `piperine-repository-guards` | 8 | 77 | 74 | 1 | 2431 | 96 |
+| `piperine-repository-guards` | 8 | 77 | 77 | 1 | 2431 | 96 |
 | `piperine-solver` | 7 | 299 | 38 | 1 | 9915 | 5 |
 | `piperine-transpile` | 5 | 117 | 62 | 0 | 8639 | 122 |
-| **total** | **80** | **3958** | **391** | **6** | **122035** | **2467** |
+| **total** | **80** | **3958** | **394** | **6** | **122035** | **2467** |
 
 ## Difference
 
@@ -102,7 +102,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-transpile` | -24 | +0 | -23 |
 | **total** | **-302** | **-170** | **+265** |
 
-The suite is 80 targets, not 382, with 3 958 integration tests, not 4 128, the unit tests rising from 339 to 391 (tests that
+The suite is 80 targets, not 382, with 3 958 integration tests, not 4 128, the unit tests rising from 339 to 394 (tests that
 moved into `src/`), and 6 targets of three tests or fewer, not 92. The run time did not fall in this measurement: the machine was
 shared with a second worker building in parallel (`piperine-language` ran 462 s of test time against 288 s before, with no test added there: the
 second worker's load is the likely cause, not measured separately), so the seconds column is reported as measured, not claimed as a gain; the per-crate rows

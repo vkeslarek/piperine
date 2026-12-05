@@ -29,6 +29,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run commands**: `cargo test -p piperine-cli --test commands commands::`
 **Run buck**: `cargo test -p piperine-cli --test buck`
 **Run clibook**: `cargo test -p piperine-cli --test book`
+**Run clibook_book_buck**: `cargo test -p piperine-cli --test book_buck`
 **Run suite**: `cargo test -p piperine-repository-guards --test suite`
 **Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 
@@ -828,7 +829,7 @@ Proof: run options | test a_plot_of_a_gridless_run_draws_every_accepted_step ...
 Proof: run clibook | test every_cli_listing_of_the_book_is_what_the_binary_prints ... ok
 
 **C55** - The Book's buck block is what the binary prints. (LR-18, AC 1; T15)
-Proof: run clibook | test the_buck_block_is_what_the_binary_prints ... ok
+Proof: run clibook_book_buck | test the_buck_block_is_what_the_binary_prints ... ok
 
 **C56** - `GAPS.md` no longer says a host run keeps every accepted step, and still lists `on above(..) { emit!(..) }`. (LR-18, AC 2; T21) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
 Proof: run ledger | test every_retired_check_is_recorded ... ok

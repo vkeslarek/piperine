@@ -14,6 +14,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 **Run typesunknowns**: `cargo test -p piperine-language --test types_unknowns`
 **Run elabunknowns**: `cargo test -p piperine-language --test elab_unknowns`
+**Run elabunknowns_explicit**: `cargo test -p piperine-language --test elab_values explicit::`
 **Run sourceunknowns**: `cargo test -p piperine-parity --test source_unknowns`
 **Run rt**: `cargo test -p piperine-transpile --lib runtime::`
 **Run reaction**: `cargo test -p piperine-transpile --test digital reaction::`
@@ -950,7 +951,7 @@ Proof: run sourceunknowns | test level_reads_each_level_of_a_known_value ... ok
 Proof: run sourceunknowns | test level_with_a_known_index_is_known ... ok
 
 **C8** - `T::WIDTH` is 1 for `bool`, `N` for `uN` and `iN`, 64 for `f64`, the tag width of a unit enum, as a `u32`. (US-02, AC 3; T24)
-Proof: run elabunknowns | test width_is_the_level_count_of_each_repr_type ... ok
+Proof: run elabunknowns_explicit | test explicit::width_is_the_level_count_of_each_repr_type ... ok
 
 **C9** - `x.level(8)` on a `u8` is a run fault naming the expression and `k = 8`. (US-02, AC 4; T27)
 Proof: run sourceunknowns | test level_out_of_range_is_a_panic_naming_k ... ok

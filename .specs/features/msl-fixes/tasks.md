@@ -1204,7 +1204,7 @@ Proof: run sfix | test two_disjuncts_of_one_microstep_run_the_body_once ... ok
 Proof: run frozen | test the_interpreter_refuses_each_new_form_by_name ... ok
 
 **C52** - Each H.2 row types with its signature. (CAT-01, AC 1; T15)
-Proof: run tint | test values::every_value_method_row_types_with_its_signature ... ok
+Proof: run tvalues | test values::every_value_method_row_types_with_its_signature ... ok
 
 **C53** - Each H.2 row gives Rust's value bit for bit, in analog and in a reaction. (CAT-01, AC 2; T21)
 Proof: run scat | test f64_rows_equal_rusts_bit_for_bit_in_analog_and_in_a_reaction ... ok
@@ -1219,7 +1219,7 @@ Proof: run tlib | test runtime::real::tests::the_piecewise_rows_have_derivative_
 Proof: run scat | test a_row_over_an_unknown_value_is_unknown ... ok
 
 **C57** - `x.cbrt()` is `E0161` naming the method and `f64`. (CAT-01, AC 6; T15)
-Proof: run tint | test values::a_method_outside_value_method_on_f64_is_e0161 ... ok
+Proof: run tvalues | test values::a_method_outside_value_method_on_f64_is_e0161 ... ok
 
 **C58** - Each H.1 row types with its signature. (CAT-02, AC 1; T16)
 Proof: run tint | test integers::every_integer_method_row_types_with_its_signature ... ok

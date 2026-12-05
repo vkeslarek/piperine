@@ -104,6 +104,48 @@ impl CargoTestCommand {
         arguments.iter().enumerate().filter(|(_, a)| a.as_str() == "--test").filter_map(|(at, _)| arguments.get(at + 1)).map(|value| ShellToken::word(value)).collect()
     }
 
+    /// The cargo flags whose next token is their value, not a test filter.
+    const VALUE_FLAGS: [&'static str; 14] = ["-p", "--package", "--test", "--bin", "--example", "--bench", "--features", "-F", "--target", "--manifest-path", "-j", "--jobs", "--profile", "--target-dir"];
+
+    /// The test-harness flags (after `--`) whose next token is their value, not a test filter.
+    const HARNESS_VALUE_FLAGS: [&'static str; 6] = ["--test-threads", "--skip", "--format", "--color", "--logfile", "-Z"];
+
+    /// The test filters the command passes to the test harness: the positional words among cargo's
+    /// arguments and after its `--` (libtest selects a test when its full path holds one of them);
+    /// none means every test of the targets is selected.
+    pub fn name_patterns(&self) -> Vec<&str> {
+        let mut filters = Vec::new();
+        let mut harness = false;
+        let mut skip_value = false;
+        for token in &self.tokens[self.cargo_at + 2..] {
+            if token == "--" {
+                harness = true;
+                continue;
+            }
+            if ShellToken::ends_before(token) {
+                break;
+            }
+            let word = ShellToken::word(token);
+            let takes_value = if harness { Self::HARNESS_VALUE_FLAGS.contains(&word) } else { Self::VALUE_FLAGS.contains(&word) };
+            if skip_value {
+                skip_value = false;
+            } else if takes_value {
+                skip_value = true;
+            } else if !word.starts_with('-') && !word.is_empty() {
+                filters.push(word);
+            }
+            if ShellToken::closes(token) {
+                break;
+            }
+        }
+        filters
+    }
+
+    /// Whether the command runs the library's unit tests alone (`--lib`).
+    pub fn is_library_only(&self) -> bool {
+        self.arguments().iter().any(|a| a == "--lib")
+    }
+
     /// Whether a `--test` value names the target `name`: equal to it, or a pattern cargo expands
     /// (`*` any run of characters, `?` one character) that matches it.
     pub fn names_target(pattern: &str, name: &str) -> bool {
@@ -284,6 +326,17 @@ mod tests {
         assert!(CargoTestCommand::names_target("parity_?c", "parity_dc"));
         assert!(!CargoTestCommand::names_target("parity_*", "twins"));
         assert!(CargoTestCommand::names_target("twins", "twins"));
+    }
+
+    #[test]
+    fn a_command_selects_tests_by_the_words_it_names() {
+        let patterns = |text: &str| CargoTestCommand::parse(text).expect("a cargo test").name_patterns().into_iter().map(str::to_string).collect::<Vec<_>>();
+        assert!(patterns("cargo test -p a --test t").is_empty());
+        assert_eq!(patterns("cargo test -p a --test t module::"), vec!["module::"]);
+        assert_eq!(patterns("env -u X cargo test -p a --test t grid:: -- --nocapture"), vec!["grid::"]);
+        assert_eq!(patterns("cargo test -p a --test t -- --test-threads 1 name"), vec!["name"]);
+        assert_eq!(patterns("o=$(cargo test -p a --test t one two 2>&1); echo done"), vec!["one", "two"]);
+        assert!(CargoTestCommand::parse("cargo test -p a --lib").expect("a cargo test").is_library_only());
     }
 
     #[test]

@@ -816,7 +816,7 @@ Proof: run resolve | test intrinsic_fn_with_a_body_is_e0125 ... ok
 Proof: run resolve | test is_intrinsic_reads_the_abi ... ok
 
 **C24** - WHEN a file of any crate declares `extern "C" fn g(x: f64) -> f64;` THEN the POM report no diagnostic and `is_intrinsic()` be false. (STD-04, AC 5)
-Proof: run docs | test resolve::extern_abi_fn_is_not_intrinsic ... ok
+Proof: run resolve | test resolve::extern_abi_fn_is_not_intrinsic ... ok
 
 **C25** - WHEN a model calls an intrinsic function of `std` THEN the POM classify the call `CallClass::Function` and resolve the callee to that declaration. (STD-04, AC 6)
 Proof: run resolve | test a_call_to_an_intrinsic_resolves ... ok
@@ -879,7 +879,7 @@ Proof: run std | test every_index_item_is_pub ... ok
 Proof: run std | test std_declares_no_core_name ... ok
 
 **C45** - The six constants of `std::constants` have the values of the table of §1: `Q` 1.602176634e-19, `K_B` 1.380649e-23, `EPS0` 8.8541878128e-12, `PI` and `E` equal to Rust's `f64` constants, `inf` written `1.0 / 0.0`. (STD-08, AC 7)
-Proof: run excerpts | test library::constants_have_the_values_of_the_standard ... ok
+Proof: run std | test library::constants_have_the_values_of_the_standard ... ok
 
 **C46** - The modules `zi_np`, `zi_zd` and `zi_zp` each place exactly one `zi_nd`, and `laplace_np`, `laplace_zd` and `laplace_zp` exactly one `laplace_nd`. (STD-08, AC 8)
 Proof: run std | test root_forms_place_their_coefficient_form ... ok
@@ -1011,10 +1011,10 @@ Proof: run galleries | test every_gallery_lists_a_std_item ... ok
 Proof: run resolve | test the_constants_are_not_builtin ... ok
 
 **C89** - WHEN a model names `K_B` THEN the POM resolve it to `Resolution::Decl` of the constant of `std::constants`. (STD-15, AC 2)
-Proof: run docs | test resolve::boltzmann_constant_resolves_to_std_constants ... ok
+Proof: run resolve | test resolve::boltzmann_constant_resolves_to_std_constants ... ok
 
 **C90** - The built-in table hold a row `Transient` of kind `Variant` and no row `Tran`. (STD-15, AC 3)
-Proof: run excerpts | test library::transient_is_the_kind_and_tran_the_module ... ok
+Proof: run std | test library::transient_is_the_kind_and_tran_the_module ... ok
 
 **C91** - The rows of kind `Type`, `Trait`, `Fn`, `Module`, `Event`, `Statement`, `Node`, `ImplicitParam`, `Member` and `Method`, and the variants `Some`, `None`, `Dc`, `Ac`, `Noise`, `Static`, be the rows the table has today. (STD-15, AC 4)
 Proof: run resolve | test the_core_rows_are_unchanged ... ok

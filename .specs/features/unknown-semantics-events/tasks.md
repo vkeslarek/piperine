@@ -25,10 +25,12 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run elabdigital**: `cargo test -p piperine-language --test elab_digital digital::`
 **Run sourceevents**: `cargo test -p piperine-parity --test source_execution events::`
 **Run sourcelimexp**: `cargo test -p piperine-parity --test source_behavior limexp::`
+**Run sourcelimexp_limited_exponential**: `cargo test -p piperine-parity --test source_behavior limited_exponential::`
 **Run paritytran**: `cargo test -p piperine-parity --test parity tran::`
 **Run clibook**: `cargo test -p piperine-cli --test book`
 **Run bookanalog**: `cargo test -p piperine --test book analog::`
 **Run bookmixed**: `cargo test -p piperine --test book mixed::`
+**Run bookmixed_mixed_design**: `cargo test -p piperine --test book mixed_design::`
 **Run bookdigital**: `cargo test -p piperine --test book digital::`
 **Run bookvalues**: `cargo test -p piperine --test book values::`
 **Run bookinventory**: `cargo test -p piperine --test book inventory_guard::`
@@ -1712,25 +1714,25 @@ Proof: run typesevents | test a_function_returning_event_outside_an_event_positi
 
 **C27** - `limexp` checks and elaborates from the stdlib with its closure. (UE-05, AC 1; T17, T18)
 Proof: run typesanalog | test limexp_checks_with_its_closure_bindings ... ok
-Proof: run sourcelimexp | test limited_exponential::limexp_elaborates_from_the_standard_library_with_its_closure ... ok
+Proof: run sourcelimexp_limited_exponential | test limited_exponential::limexp_elaborates_from_the_standard_library_with_its_closure ... ok
 
 **C28** - A `limexp` diode and an `exp` diode under `pnjlim` agree at the operating point under `DC_VOLTAGE`. (UE-05, AC 2; T18)
-Proof: run sourcelimexp | test limexp_and_pnjlim_diodes_agree_at_the_operating_point ... ok
+Proof: run sourcelimexp_limited_exponential | test limited_exponential::limexp_and_pnjlim_diodes_agree_at_the_operating_point ... ok
 
 **C29** - `limexp` moves its argument by at most 1.0 per iteration. (UE-05, AC 3; T19)
-Proof: run sourcelimexp | test limexp_moves_its_argument_at_most_one_per_iteration ... ok
+Proof: run sourcelimexp_limited_exponential | test limited_exponential::limexp_moves_its_argument_at_most_one_per_iteration ... ok
 
 **C30** - The derivative of `limexp(x)` is `limexp(x)`. (UE-05, AC 4; T19)
-Proof: run sourcelimexp | test the_derivative_of_limexp_is_limexp ... ok
+Proof: run sourcelimexp_limited_exponential | test limited_exponential::the_derivative_of_limexp_is_limexp ... ok
 
 **C31** - The `diode_series` twin written with `limexp` agrees with ngspice under `DC_VOLTAGE`. (UE-05, AC 5; T18)
-Proof: run sourcelimexp | test the_limexp_diode_series_twin_agrees_with_ngspice ... ok
+Proof: run sourcelimexp_limited_exponential | test limited_exponential::the_limexp_diode_series_twin_agrees_with_ngspice ... ok
 
 **C32** - The Book's clipper prints one `clip` record per period with `vin` within 50 mV of 0.72 V, and one `wave` record per time point. (UE-06, AC 1; T21)
 Proof: run bookanalog | test the_clipper_prints_one_clip_record_per_period_near_0_72_volts ... ok
 
 **C33** - The Book's chapter-8 buck completes with every `regulated` record `pass = true`. (UE-06, AC 2; T22)
-Proof: run bookmixed | test the_buck_control_loop_regulates_at_3_3_volts_with_a_duty_of_0_28 ... ok
+Proof: run bookmixed_mixed_design | test mixed_design::the_buck_control_loop_regulates_at_3_3_volts_with_a_duty_of_0_28 ... ok
 
 **C34** - Every Book listing of these runs is the binary's output. (UE-06, AC 3; T6, T21)
 Proof: run clibook | test every_cli_listing_of_the_book_is_what_the_binary_prints ... ok
@@ -1780,7 +1782,7 @@ Proof: run elabdigital | test an_event_function_call_lowers_to_its_body_event ..
 **C46** - The Book's rows of this feature hold: `Pfd3` and `handshake` run, every block keeps one row and §11 agrees with the refused rows. (UE-01, AC 3; UE-04, AC 2; UE-06, AC 3; T16, T26, T30)
 Proof: run bookdigital | test the_phase_detector_runs_assignment_and_events_read_as_bools ... ok
 Proof: run bookvalues | test a_function_has_the_class_its_body_gives ... ok
-Proof: run bookmixed | test the_comparator_without_hysteresis_reads_its_event_as_a_bool ... ok
+Proof: run bookmixed_mixed_design | test mixed_design::the_comparator_without_hysteresis_reads_its_event_as_a_bool ... ok
 Proof: run bookinventory | test every_block_of_the_book_has_one_row ... ok
 Proof: run bookinventory | test refused_rows_and_gaps_section_11_agree ... ok
 

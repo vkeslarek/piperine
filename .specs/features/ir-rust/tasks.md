@@ -27,6 +27,8 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run residue**: `cargo test -p piperine-transpile --test analog residue::`
 **Run session**: `cargo test -p piperine-transpile --test compile session::`
 **Run backend**: `cargo test -p piperine-parity --test parity backend::`
+**Run backend_dc**: `cargo test -p piperine-parity --test parity dc::`
+**Run backend_op**: `cargo test -p piperine-parity --test parity op::`
 **Run parity**: `cargo test -p piperine-parity --test parity`
 **Run backends**: `cargo test -p piperine-parity --test parity backends::`
 **Run contract**: `cargo test -p piperine-parity --lib`
@@ -1251,7 +1253,7 @@ T42 → T43 → T44 → T45 → T46
 One check per acceptance criterion and per edge case of `spec.md`; a criterion with two observable halves has two. A test function has exactly the name its check cites.
 
 **C1** - Supported `Ir` with an empty `check()`: one source text, `rustc` exit 0, standard error empty, for each of the five M1 bodies. (RS-01, AC 1; T16)
-Proof: run abisrc | test compile::the_core_design_compiles_with_no_error_and_no_warning ... ok
+Proof: run compile | test compile::the_core_design_compiles_with_no_error_and_no_warning ... ok
 
 **C2** - Each IR function is one `fn` generic over `Real`; each body that runs is one `mod` with a `Device` impl. (RS-01, AC 2; T10)
 Proof: run golden | test each_function_is_a_generic_fn_and_each_body_a_device_mod ... ok
@@ -1367,7 +1369,7 @@ Proof: run lib | test print::analog::tests::an_affine_term_is_printed_as_constan
 Proof: run residue | test a_compiled_affine_constant_leaves_at_most_one_ulp ... ok
 
 **C39** - Divider, diode series, AC RC and transient RC agree on the two backends under the contract of each domain, and are equal bit for bit (verification F9). (RS-06, AC 5; T23)
-Proof: run backend | test backends::both_backends_agree_on_the_core_circuits ... ok
+Proof: run backends | test backends::both_backends_agree_on_the_core_circuits ... ok
 
 **C40** - A panic in compiled code is a `FAULT` with the message; the next call on the instance succeeds. (RS-06, AC 6; T39)
 Proof: run reaction | test a_panic_in_compiled_code_is_a_fault_and_the_instance_survives ... ok
@@ -1382,13 +1384,13 @@ Proof: run parity | test divider ... ok
 Proof: run parity | test diode_series ... ok
 
 **C44** - `isrc_r` agrees with ngspice on both backends under its contract. (RS-07, AC 1 and 2; T22)
-Proof: run backend | test op::isrc_r ... ok
+Proof: run backend_op | test op::isrc_r ... ok
 
 **C45** - `diode_iv` agrees with ngspice on both backends under its contract. (RS-07, AC 1 and 2; T22)
-Proof: run backend | test dc::diode_iv ... ok
+Proof: run backend_dc | test dc::diode_iv ... ok
 
 **C46** - `diode_rev` agrees with ngspice on both backends under its contract. (RS-07, AC 1 and 2; T22)
-Proof: run backend | test dc::diode_rev ... ok
+Proof: run backend_dc | test dc::diode_rev ... ok
 
 **C47** - `ac_rc` agrees with ngspice on both backends under its contract. (RS-07, AC 1 and 2; T22)
 Proof: run parity | test ac_rc ... ok

@@ -30,6 +30,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run twins**: `cargo test -p piperine-cli --test twins`
 **Run commands**: `cargo test -p piperine-cli --test commands commands::`
 **Run clibook**: `cargo test -p piperine-cli --test book`
+**Run clibook_book_buck**: `cargo test -p piperine-cli --test book_buck`
 **Run book**: `cargo test -p piperine-language --test spec_structure book::`
 **Run format**: `cargo test -p piperine-language --test msl format::`
 **Run print**: `cargo test -p piperine-language --test msl print::`
@@ -1396,7 +1397,7 @@ Proof: run project | test a_lone_file_with_no_manifest_is_a_crate_alone ... ok
 Proof: run project | test a_file_under_a_package_is_its_bench ... ok
 
 **C20** - `Project::file` on `<pkg>/src/a.msl` is `P0010` whose message says the file is part of the crate. (CLI-02, AC 11; T9)
-Proof: run probes | test project::a_file_under_src_is_refused_with_p0010 ... ok
+Proof: run project | test project::a_file_under_src_is_refused_with_p0010 ... ok
 
 **C21** - A table with all nineteen keys of CLI-03 AC 1 reads into a `RunSpec` with each value where the key says. (CLI-03, AC 1; T7)
 Proof: run apilib | test request::tests::a_run_table_reads_its_nineteen_keys ... ok
@@ -1615,7 +1616,7 @@ Proof: run analyses | test a_param_path_that_names_nothing_is_e0801 ... ok
 Proof: run analyses | test a_refused_value_is_e0802_and_nothing_runs ... ok
 
 **C93** - `piperine run tests/ngspice/divider.msl --analysis op --param r2.r=1000` prints `Divider.mid  5.000000e0`. (CLI-10, AC 4; T24)
-Proof: run commands | test options::the_divider_with_second_resistance_at_one_kiloohm_gives_5 ... ok
+Proof: run options | test options::the_divider_with_second_resistance_at_one_kiloohm_gives_5 ... ok
 
 **C94** - `--csv out.csv` writes a header row and the rows with `,` between cells in the text table's number format, and standard output ends with `wrote out.csv (<n> rows)` with `n` the row count. (CLI-11, AC 1; T26)
 Proof: run options | test csv_writes_the_table_and_prints_wrote ... ok
@@ -1774,7 +1775,7 @@ Proof: run clibook | test the_chapter_shows_the_rc_project_file_for_file ... ok
 Proof: run clibook | test the_rc_output_blocks_are_what_the_binary_prints ... ok
 
 **C146** - The chapter holds the buck's bench and `startup` table equal to the files, and an output block equal to the standard output of `piperine run startup`. (CLI-19, AC 4; T36)
-Proof: run clibook | test the_buck_block_is_what_the_binary_prints ... ok
+Proof: run clibook_book_buck | test the_buck_block_is_what_the_binary_prints ... ok
 
 **C147** - The chapter has a part whose heading names `emit!`, an `msl` block with an `emit!` statement, the record line it gives, and `--stream`. (CLI-19, AC 5; T36)
 Proof: run clibook | test the_chapter_explains_emit_as_print ... ok
@@ -1846,7 +1847,7 @@ Proof: run apilib | test plot::tests::a_discrete_signal_gets_a_lane_and_no_serie
 Proof: run apilib | test plot::tests::an_ac_plot_has_a_db_panel_over_a_degree_panel_and_a_log_axis ... ok
 
 **C170** - With `print_step` giving a 6-row table (`examples/rc`'s `step`), the series' path has more than 20 points and exactly as many as the table of the same run without `print_step` has rows. (CLI-22, AC 7; T43)
-Proof: run options | test a_plot_draws_every_accepted_step_whatever_the_print_step ... ok
+Proof: run options | test options::a_plot_of_a_gridless_run_draws_every_accepted_step ... ok
 
 **C171** - `Plot::of` on an `op` run is `P0010` whose message says an operating point has nothing to plot. (CLI-22, AC 8; T42)
 Proof: run apilib | test plot::tests::an_operating_point_has_nothing_to_plot ... ok

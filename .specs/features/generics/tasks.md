@@ -1439,8 +1439,8 @@ Proof: run tgen | test instance_names_compile_and_nested_arguments_spell_apart .
 Proof: run typesgen | test a_call_of_a_generic_extern_intrinsic_types_through_the_generic_path ... ok
 
 **C50** - A call whose lowering is unsupported is never dropped from a reaction, `analog` or a body `let`, whatever the position in the function that holds it (tail, `if` arm, block tail, `match` arm). (GN-29; fix round 2, finding 12)
-Proof: run elabgen | test a_generic_extern_call_is_never_dropped_in_any_position ... ok
-Proof: run elabgen | test a_logic_call_in_a_function_tail_is_refused_by_name ... ok
+Proof: run elabgen | test generics::a_pattern_call_lowers_in_any_position ... ok
+Proof: run elabgen | test generics::a_logic_call_in_a_function_tail_lowers ... ok
 
 ---
 

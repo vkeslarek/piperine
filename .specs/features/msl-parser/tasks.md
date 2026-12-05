@@ -382,7 +382,7 @@ Proof: run lexer | test dropped_token_class_reports_e0905 ... ok
 Proof: run lexer | test contribution_and_commit_operators_are_single_tokens ... ok
 
 **C5** - every reserved keyword lexes as a keyword and every contextual keyword as an identifier (MSLP-01, AC 5)
-Proof: run corpus | test lexer::keywords_reserved_versus_contextual ... ok
+Proof: run lexer | test lexer::keywords_reserved_versus_contextual ... ok
 
 **C6** - `///` and `//!` produce doc-comment tokens with their text (MSLP-01, AC 6)
 Proof: run lexer | test doc_comments_are_tokens ... ok
@@ -391,7 +391,7 @@ Proof: run lexer | test doc_comments_are_tokens ... ok
 Proof: run lexer | test unterminated_comment_and_string_one_diagnostic ... ok
 
 **C8** - each B.3 production has a fixture that parses to its AST node with a span equal to the fixture's text range (MSLP-02, AC 1)
-Proof: run corpus | test parser::every_production_parses_with_span ... ok
+Proof: run parser | test parser::every_production_parses_with_span ... ok
 
 **C9** - inherited Rust forms (fn/struct/enum/impl/const/use/mod, closures, match, generics, where, attributes) parse to their nodes (MSLP-02, AC 2)
 Proof: run parser | test inherited_rust_forms_parse ... ok
@@ -406,7 +406,7 @@ Proof: run corpus | test every_compile_fail_block_diagnoses ... ok
 Proof: run parser | test contribution_commit_at_any_depth ... ok
 
 **C13** - doc comments and attributes attach to the following item, field and port (MSLP-02, AC 6)
-Proof: run corpus | test parser::doc_comments_and_attributes_attach ... ok
+Proof: run parser | test parser::doc_comments_and_attributes_attach ... ok
 
 **C14** - each parse-phase error row's fixture reports that row's code at the expected span (MSLP-04, AC 1)
 Proof: run errors | test parse_phase_rows_report_their_codes ... ok
@@ -439,7 +439,7 @@ Proof: run print | test roundtrip_ast_equal_over_corpus ... ok
 Proof: run print | test print_is_idempotent_over_corpus ... ok
 
 **C23** - printed output keeps every doc comment and attribute of the input (MSLP-05, AC 3)
-Proof: run corpus | test print::printer_preserves_docs_and_attributes ... ok
+Proof: run print | test print::printer_preserves_docs_and_attributes ... ok
 
 **C24** - an empty source yields an empty file and no diagnostics (MSLP-06)
 Proof: run errors | test empty_source_empty_file ... ok

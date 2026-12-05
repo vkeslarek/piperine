@@ -23,6 +23,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run edig**: `cargo test -p piperine-language --test elab_digital digital::`
 **Run eres**: `cargo test -p piperine-language --test elab_digital results::`
 **Run emix**: `cargo test -p piperine-language --test elab_analog mixed::`
+**Run emix_mixed_design**: `cargo test -p piperine-language --test elab_analog mixed_design::`
 **Run ebuck**: `cargo test -p piperine-language --test elab_structure buck_converter::`
 **Run iramend**: `cargo test -p piperine-ir --test model amendments::`
 **Run frozen**: `cargo test -p piperine-interpreter --test interpreter frozen::`
@@ -31,11 +32,14 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run nets**: `cargo test -p piperine-transpile --test digital digital_circuit::`
 **Run project**: `cargo test -p piperine-parity --test boundary project::`
 **Run bcommits**: `cargo test -p piperine-parity --test buck_commits`
+**Run bcommits_commits**: `cargo test -p piperine-parity --test source_execution commits::`
 **Run bdpwm**: `cargo test -p piperine-parity --test buck_dpwm`
 **Run bcontrol**: `cargo test -p piperine-parity --test buck_control`
 **Run bboundary**: `cargo test -p piperine-parity --test buck_boundary`
 **Run btime**: `cargo test -p piperine-parity --test buck_time`
+**Run btime_time**: `cargo test -p piperine-parity --test source_execution time::`
 **Run brecords**: `cargo test -p piperine-parity --test buck_records`
+**Run brecords_records**: `cargo test -p piperine-parity --test source_execution records::`
 **Run bpower**: `cargo test -p piperine-parity --test buck_power`
 **Run bsupervisor**: `cargo test -p piperine-parity --test buck_supervisor`
 **Run bwhole**: `cargo test -p piperine-parity --test buck_whole`
@@ -2177,7 +2181,7 @@ Proof: run eres | test a_function_that_emits_is_inlined ... ok
 Proof: run eres | test a_text_field_that_is_not_a_literal_is_p0001 ... ok
 
 **C104** - `Never` gives one `checks` record per rising edge with `pass` = `!bad`, known. (DIG-11, AC 4; T52)
-Proof: run brecords | test never_reports_each_rising_edge ... ok
+Proof: run brecords_records | test records::never_reports_each_rising_edge ... ok
 
 **C105** - An emit adds one record with its bytes and its instant, and no microstep (the compiled half of DIG-11 AC 4). (DIG-11, AC 4; T44)
 Proof: run amended | test an_emit_commits_one_record_and_adds_no_microstep ... ok
@@ -2186,7 +2190,7 @@ Proof: run amended | test an_emit_commits_one_record_and_adds_no_microstep ... o
 Proof: run planamend | test a_stream_is_a_record_pin_with_one_field_per_value ... ok
 
 **C107** - `log(Severity::Warning, "x")` gives one `log` record with `severity` 1 and the site text `x`. (DIG-11, AC 5; T52)
-Proof: run brecords | test log_carries_its_severity_and_its_text ... ok
+Proof: run brecords_records | test records::log_carries_its_severity_and_its_text ... ok
 
 **C108** - `at(t0 + dt)` with 10 ns and 5 ns fires once, at 15 ns. (DIG-12, AC 1; T42)
 Proof: run amended | test at_fires_once_at_its_time ... ok
@@ -2195,7 +2199,7 @@ Proof: run amended | test at_fires_once_at_its_time ... ok
 Proof: run planamend | test an_at_event_is_a_pin_an_arming_reaction_and_a_replace_statement ... ok
 
 **C110** - The stdlib `every(1u, 2u)` fires at 1, 3, 5, 7 and 9 µs in 10 µs (DIG-12 AC 1, from source). (DIG-12, AC 1; T51)
-Proof: run btime | test every_from_the_stdlib_fires_once_per_period ... ok
+Proof: run btime_time | test time::every_from_the_standard_library_fires_once_per_period ... ok
 
 **C111** - After `dt <- 20n` at 12 ns there is no firing at 15 ns and one at 30 ns. (DIG-12, AC 2; T42)
 Proof: run amended | test a_rearmed_at_drops_the_earlier_firing ... ok
@@ -2210,25 +2214,25 @@ Proof: run amended | test now_is_the_time_of_the_instant_and_of_the_solve ... ok
 Proof: run planamend | test time_and_static_are_ambient_reads ... ok
 
 **C115** - A reaction elaborated from source commits `now()` and `analysis(Static)` with those values (DIG-12 AC 4, from source). (DIG-12, AC 4; T51)
-Proof: run btime | test a_reaction_reads_now_and_static_from_source ... ok
+Proof: run btime_time | test time::a_reaction_reads_now_and_static_from_source ... ok
 
 **C116** - `analysis(Static)` is true at `(0, 0)` and false at a transient instant. (DIG-12, AC 5; T40)
 Proof: run amended | test static_is_true_only_in_the_equilibrium ... ok
 
 **C117** - `Inductor` lowers `i(p, n)` as a flow read of its potential branch. (DIG-13, AC 1; T35)
-Proof: run emix | test a_flow_probe_of_a_potential_branch_lowers ... ok
+Proof: run emix_mixed_design | test mixed_design::a_flow_probe_of_a_potential_branch_lowers ... ok
 
 **C118** - A flow read and a `Ddt` under `Potential` print and pass `check()` (the IR half of DIG-13 AC 1 and 2). (DIG-13, AC 1; T20)
 Proof: run iramend | test a_flow_read_and_a_potential_ddt_print_and_check ... ok
 
 **C119** - `v(p, n) +> ddt(l * i(p, n)) + dcr * i(p, n)` is a potential contribution with a `Ddt` addend and a direct one. (DIG-13, AC 2; T35)
-Proof: run emix | test a_potential_contribution_keeps_its_ddt ... ok
+Proof: run emix_mixed_design | test mixed_design::a_potential_contribution_keeps_its_ddt ... ok
 
 **C120** - A flow read is the branch's flow pin and the `Ddt` addend a `DDT` term on its equation row (the shape half of DIG-13 AC 2). (DIG-13, AC 2; T45)
 Proof: run planamend | test a_flow_read_is_the_branch_pin_and_a_potential_ddt_is_a_ddt_term ... ok
 
 **C121** - `i(a, b)` of a branch with only a flow contribution is `P0001`. (DIG-13, AC 3; T35)
-Proof: run emix | test a_flow_probe_of_a_branch_without_a_potential_contribution_is_p0001 ... ok
+Proof: run emix_mixed_design | test mixed_design::a_flow_probe_of_a_branch_without_a_potential_contribution_is_p0001 ... ok
 
 **C122** - The RL current follows `V / (R + dcr) · (1 − exp(−(t − t0)(R + dcr) / l))` under the transient contract. (DIG-13, AC 4; T54)
 Proof: run bpower | test the_inductor_follows_the_rl_response ... ok
@@ -2243,7 +2247,7 @@ Proof: run bpower | test the_current_sense_scales_the_shunt_voltage ... ok
 Proof: run bpower | test the_power_switch_ramps_its_conductance_in_switching_time ... ok
 
 **C126** - The `analog` block of `PowerSwitch` reads the hoisted result of `gate` (the elaboration half of DIG-13 AC 6). (DIG-13, AC 6; T35)
-Proof: run emix | test analog_reads_a_hoisted_result ... ok
+Proof: run emix_mixed_design | test mixed_design::analog_reads_a_hoisted_result ... ok
 
 **C127** - Records exist at `t0` and at `t0 + tsw`. (DIG-13, AC 7; T53)
 Proof: run bpower | test a_gate_change_makes_two_time_points ... ok
@@ -2279,16 +2283,16 @@ Proof: run bboundary | test the_comparator_is_right_at_time_zero ... ok
 Proof: run bcontrol | test the_setpoint_register_takes_known_data_and_saturates ... ok
 
 **C138** - `a <- b; b <- a;` from source exchanges the two values at the next microstep. (DIG-14, AC 11; T47)
-Proof: run bcommits | test two_commits_exchange_two_carriers ... ok
+Proof: run bcommits_commits | test commits::two_commits_exchange_two_carriers ... ok
 
 **C139** - Two statements of one reaction to one carrier: the later one is the value. (DIG-14, AC 11; T47)
-Proof: run bcommits | test the_later_statement_wins ... ok
+Proof: run bcommits_commits | test commits::the_later_statement_wins ... ok
 
 **C140** - `p <- true after t; p <- false after t + w;` holds `p` true from `t` to `t + w`. (DIG-14, AC 11; T47)
-Proof: run bcommits | test two_statements_make_a_pulse ... ok
+Proof: run bcommits_commits | test commits::two_statements_make_a_pulse ... ok
 
 **C141** - A commit of the value a carrier holds fires no `changed`. (DIG-14, AC 11; T47)
-Proof: run bcommits | test an_unchanged_commit_fires_nothing ... ok
+Proof: run bcommits_commits | test commits::an_unchanged_commit_fires_nothing ... ok
 
 **C142** - `hs_gate` rises `tpd` after `hs_cmd` with `ls_cmd` low; with both commands high both gates are false. (DIG-14, AC 12; T53)
 Proof: run bpower | test the_gate_driver_delays_and_interlocks ... ok
@@ -2393,7 +2397,7 @@ Proof: run iramend | test a_child_records_its_carrier_bindings ... ok
 Proof: run nets | test a_parent_signal_reaches_its_childrens_ports ... ok
 
 **C176** - A net with an `init` holds it at `(0, 0)` before any write (the solver half of DIG-09 AC 1; `ir-rust` F-B2). (DIG-09, AC 1; T65)
-Proof: run amended | test digital_circuit::a_net_starts_at_its_own_initial_value ... ok
+Proof: run nets | test digital_circuit::a_net_starts_at_its_own_initial_value ... ok
 
 **C177** - `Some(true)`, `Some(false)` and `None` cover an `Option<bool>`; a payload left out is `P0002`; the stdlib `D2A` placed in a design checks with no diagnostic (T66). (DIG-03, AC 4; T66)
 Proof: run tcomp | test a_nested_pattern_inside_some_covers_its_payload ... ok
@@ -2405,10 +2409,10 @@ Proof: run eres | test the_stdlib_d2a_reads_its_match_scrutinee_at_each_test ...
 Proof: run bboundary | test the_comparator_trips_at_its_thresholds ... ok
 
 **C180** - A record is tied to its `emit!` site by the reaction and the statement of its commit: two reactions with a `log` at the same statement give their own texts (T67). (DIG-11, AC 1; T67)
-Proof: run brecords | test records_of_two_reactions_are_told_apart ... ok
+Proof: run brecords_records | test records::records_of_two_reactions_are_told_apart ... ok
 
 **C181** - A record carries the reaction and the statement that made it and decodes on its own (`Ir::record_at`): two reactions of one instance logging in one microstep at different statement indices (statements 0 and 1 of the first and 0 of the second, and the other way round) give each record its own severity and text (verification F1). (DIG-11, AC 1; F1)
-Proof: run brecords | test records_of_two_reactions_at_different_statements_keep_their_texts ... ok
+Proof: run brecords_records | test records::records_of_two_reactions_at_different_statements_keep_their_texts ... ok
 
 **C182** - An `emit!` on a non-reserved stream reached from `analog` (written there, through `log`, through a `fn`) is one `P0001` naming an `emit!` in an `analog` block, at the site; the same `log` in a reaction checks (verification F3). (edge case 7; F3)
 Proof: run tev | test an_emit_in_analog_is_p0001_by_name ... ok

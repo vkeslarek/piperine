@@ -83,18 +83,15 @@ impl ProofLedger {
         parsed.targets().into_iter().find(|target| !tests.targets.iter().any(|t| CargoTestCommand::names_target(target, &t.name))).map(|target| format!("no test target {package}/{target}"))
     }
 
-    /// Whether the test a proof writes (`name` or `module::name`) exists where a command runs: its
-    /// target, or the whole package when the command names no target. A written module path must
-    /// be the test's own, as cargo prints it; leading modules may be left out.
+    /// Whether the test a proof writes (`name` or `module::name`) exists where a command runs and
+    /// is selected by it: in its targets, or the whole package when it names no target, and by its
+    /// module filters. A written module path must be the test's own, as cargo prints it; leading
+    /// modules may be left out.
     pub fn test_exists(&self, command: &str, test: &str) -> bool {
         let Some(parsed) = CargoTestCommand::parse(command) else { return true };
         let Some(package) = parsed.package() else { return true };
         let Some(tests) = self.targets.package(package) else { return false };
-        let targets = parsed.targets();
-        if targets.is_empty() {
-            return tests.holds_path(test);
-        }
-        tests.targets.iter().any(|t| targets.iter().any(|target| CargoTestCommand::names_target(target, &t.name)) && t.holds_path(test))
+        tests.selects(&parsed, test)
     }
 
     /// Whether a function of that name is a test of the package.

@@ -447,7 +447,7 @@ Proof: run circuit | test an_ir_that_fails_check_is_rejected ... ok
 Proof: run circuit | test the_crate_spawns_nothing_and_reads_no_file ... ok
 
 **C5** - WHEN a body node has an initial potential THEN the system SHALL give its pin `HAS_INIT` with that value. (INT-01, AC 5; T5)
-Proof: run circuit | test shape::a_held_node_gives_has_initial_value ... ok
+Proof: run shape | test shape::a_held_node_gives_has_initial_value ... ok
 
 **C6** - WHEN `thunk::module_with` is given a name and a `&'static` factory THEN the system SHALL return a `Module` whose `data` is that factory and whose `prototype` is the factory's. (INT-08, AC 1; T1)
 Proof: run factory | test module_with_carries_the_factory ... ok
@@ -471,7 +471,7 @@ Proof: run shape | test a_flow_branch_declares_flow_and_ddt_terms ... ok
 Proof: run shape | test a_potential_branch_declares_its_pin_and_two_terms ... ok
 
 **C13** - The system SHALL declare one `LIMIT` input per `limit` site and one `STIM` input per `ac_stim` site. (INT-09, AC 4; T5)
-Proof: run circuit | test shape::sites_declare_limit_and_stimulus_inputs ... ok
+Proof: run shape | test shape::sites_declare_limit_and_stimulus_inputs ... ok
 
 **C14** - The system SHALL declare one function per `limit` site that writes its `PROPOSED` and `LIMITED`, one function per `ac_stim` site that writes its `RE` and `IM`, and one function that writes every term of the body. (INT-09, AC 5; T6)
 Proof: run shape | test one_function_per_site_and_one_for_terms ... ok
@@ -483,7 +483,7 @@ Proof: run shape | test reads_and_partials_are_the_dependency_sets ... ok
 Proof: run shape | test every_entry_carries_its_origin ... ok
 
 **C17** - WHEN a shape is produced for any M1 body THEN `piperine_abi::validate::validate` SHALL accept it. (INT-09, AC 8; T6)
-Proof: run circuit | test shape::every_core_shape_validates ... ok
+Proof: run shape | test shape::every_core_shape_validates ... ok
 
 **C18** - The system SHALL evaluate `f64` arithmetic, comparisons and the methods `exp`, `ln`, `sqrt` and `abs` with the results of Rust's `f64`. (INT-02, AC 1; T4)
 Proof: run lib | test walk::tests::f64_arithmetic_and_methods_match_rust ... ok
@@ -510,7 +510,7 @@ Proof: run terms | test seeded_partials_are_the_dual_derivatives ... ok
 Proof: run terms | test environment_reads_come_from_pin_and_ambients ... ok
 
 **C26** - WHEN a function of any M1 body is given to `verify_partials` at a point where its limits hold `LIMITED = PROPOSED` THEN the verifier SHALL pass every declared partial with `rel_tol` 1e-6. (INT-03, AC 4; T12)
-Proof: run circuit | test partials::every_core_function_passes_verify_partials ... ok
+Proof: run partials | test partials::every_core_function_passes_verify_partials ... ok
 
 **C27** - The system SHALL give `abs` the derivative `sign(x)` and every other method of the catalogue its analytic derivative. (INT-03, AC 5; T3)
 Proof: run lib | test dual::tests::abs_has_the_derivative_of_sign ... ok
@@ -537,10 +537,10 @@ Proof: run terms | test the_terms_function_reads_the_limit_value_untouched ... o
 Proof: run shape | test no_function_writes_a_limit_and_a_term ... ok
 
 **C35** - WHEN the function of an `ac_stim` site is evaluated THEN the system SHALL write `RE` as `mag·cos(phase)` and `IM` as `mag·sin(phase)`, and `RE = mag`, `IM = 0` when the site has no phase. (INT-11, AC 1; T10)
-Proof: run circuit | test stimulus::a_stimulus_writes_its_phasor ... ok
+Proof: run stim | test stimulus::a_stimulus_writes_its_phasor ... ok
 
 **C36** - WHEN the terms function reaches an `ac_stim` site THEN the system SHALL use the input's `VALUE` as the call's result with derivative 1 against that read. (INT-11, AC 2; T10)
-Proof: run circuit | test terms::the_terms_function_reads_the_stimulus_value ... ok
+Proof: run terms | test terms::the_terms_function_reads_the_stimulus_value ... ok
 
 **C37** - IF `create` is given a value for a param whose layout it does not match THEN the system SHALL return a `FAULT` naming the param. (INT-05, AC 1; T5)
 Proof: run shape | test a_value_of_the_wrong_layout_faults_naming_the_param ... ok

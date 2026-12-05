@@ -13,6 +13,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Approved**: 2026-11-21 - user (standing AFK authorization, relayed by the orchestrator): "lança um agent para compor um conjunto de testes integrados. Deixa o buck só como example, para nós mesmos."
 **Build**: `cargo build -p piperine -p piperine-parity -p piperine-api -p piperine-cli -p piperine-language -p piperine-solver --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test --no-run -p piperine --test buck_scenarios 2>&1 | (! grep -qE '^(warning|error)')`; `cargo test --no-run -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_boundary --test buck_power --test buck_supervisor --test buck_closed_loop 2>&1 | (! grep -qE '^(warning|error)')`; `cargo test --no-run -p piperine-api --test buck_long 2>&1 | (! grep -qE '^(warning|error)')`; `cargo test --no-run -p piperine-cli --test buck 2>&1 | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`; `cargo test -p piperine-repository-guards --test boundaries workspace_shape::`
 **Run hygiene**: `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Run hygiene_repository_records**: `cargo test -p piperine-repository-guards --test suite repository_records::`
 **Run shape**: `cargo test -p piperine-repository-guards --test boundaries workspace_shape::`
 **Run whole**: `cargo test -p piperine-parity --test buck_whole`
 **Run harness**: `cargo test -p piperine-parity --lib scenario::`
@@ -765,7 +766,7 @@ Proof: `! test -e crates/piperine-parity/tests/buck_commits.rs && ! test -e crat
 Proof: `test -f crates/piperine-parity/tests/digital/time.msl && ! grep -rq "buck::" crates/piperine-parity/tests/digital`
 
 **C62** - The README's "On demand" block gives the four lines and when to run them. (IT-13, AC 1; T18)
-Proof: run hygiene | test repository_records::the_buck_readme_says_when_to_run_the_buck_on_demand ... ok
+Proof: run hygiene_repository_records | test repository_records::the_buck_readme_says_when_to_run_the_buck_on_demand ... ok
 
 **C63** - The README keeps what `docs.rs` already holds it to. (IT-13, AC 1; T18) (retired by code-clarity T10: a pin on sentences of examples/buck/README.md, three of them absences; the README is not behaviour)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
