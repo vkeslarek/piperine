@@ -1,46 +1,46 @@
 # retire-vams-frontend proofs
 
-**HEAD**: 66172a86
+**HEAD**: 68b70ac93
 **Tree**: clean
 **Shell**: /bin/sh
-**Result**: 6 pass, 0 fail
+**Result**: 3 pass, 3 fail
 
 | Check | Proof | Result |
 | --- | --- | --- |
-| C1 | `cd crates/piperine-lang && for p in src/ast src/grammar src/elab src/eval src/pom src/value src/lexer.rs src/p` | pass |
-| C2 | `cd crates/piperine-lang/tests && test -z "$(ls *.rs / grep -v '^msl_')"` | pass |
-| C3 | `cargo build -p piperine-lang --all-targets 2>&1 / (! grep -qE '^(warning/error)')` | pass |
-| C4 | `out=$(cargo test -p piperine-lang --test msl_lexer --test msl_parser --test msl_errors --test msl_corpus --tes` | pass |
-| C5 | `cd crates/piperine-lang && code=$(find src tests -name '*.rs' / xargs sed 's@//.*@@') && for d in $(sed -n '/^` | pass |
-| Build | `cargo build -p piperine-lang --all-targets 2>&1 / tee /dev/stderr / (! grep -qE '^warning')` | pass |
+| C1 | `cd crates/piperine-language && for p in src/ast src/grammar src/elab src/eval src/pom src/value src/lexer.rs s` | **fail** |
+| C2 | `cd crates/piperine-language/tests && test -z "$(ls *.rs / grep -v '^msl_')"` | **fail** |
+| C3 | `cargo build -p piperine-language --all-targets 2>&1 / (! grep -qE '^(warning/error)')` | pass |
+| C4 | `out=$(cargo test -p piperine-language --test msl 2>&1) && ! echo "$out" / grep -qE 'FAILED/[1-9][0-9]* failed/` | **fail** |
+| C5 | `cd crates/piperine-language && code=$(find src tests -name '*.rs' / xargs sed 's@//.*@@') && for d in $(sed -n` | pass |
+| Build | `cargo build -p piperine-language --all-targets 2>&1 / tee /dev/stderr / (! grep -qE '^warning')` | pass |
 
 ## Output
 
-`cd crates/piperine-lang && for p in src/ast src/grammar src/elab src/eval src/pom src/value src/lexer.rs src/p` - exit 0
+`cd crates/piperine-language && for p in src/ast src/grammar src/elab src/eval src/pom src/value src/lexer.rs s` - exit 1
+
+```
+still present: src/pom
+```
+
+`cd crates/piperine-language/tests && test -z "$(ls *.rs / grep -v '^msl_')"` - exit 1
 
 ```
 (no output)
 ```
 
-`cd crates/piperine-lang/tests && test -z "$(ls *.rs / grep -v '^msl_')"` - exit 0
+`cargo build -p piperine-language --all-targets 2>&1 / (! grep -qE '^(warning/error)')` - exit 0
 
 ```
 (no output)
 ```
 
-`cargo build -p piperine-lang --all-targets 2>&1 / (! grep -qE '^(warning/error)')` - exit 0
+`out=$(cargo test -p piperine-language --test msl 2>&1) && ! echo "$out" / grep -qE 'FAILED/[1-9][0-9]* failed/` - exit 1
 
 ```
 (no output)
 ```
 
-`out=$(cargo test -p piperine-lang --test msl_lexer --test msl_parser --test msl_errors --test msl_corpus --tes` - exit 0
-
-```
-(no output)
-```
-
-`cd crates/piperine-lang && code=$(find src tests -name '*.rs' / xargs sed 's@//.*@@') && for d in $(sed -n '/^` - exit 0
+`cd crates/piperine-language && code=$(find src tests -name '*.rs' / xargs sed 's@//.*@@') && for d in $(sed -n` - exit 0
 
 ```
 (no output)

@@ -1,64 +1,59 @@
 # spec-abi-amendments proofs
 
-**HEAD**: 7464dd41
+**HEAD**: 68b70ac93
 **Tree**: clean
 **Shell**: /bin/sh
 **Result**: 13 pass, 0 fail
 
 | Check | Proof | Result |
 | --- | --- | --- |
-| C1 | `run spec / test later_commit_is_not_a_time_point ... ok` | pass |
-| C2 | `run spec / test time_point_runs_the_procedure ... ok` | pass |
-| C3 | `run spec / test extern_c_interface_is_the_device_abi ... ok` | pass |
-| C4 | `run spec / test structure_changing_set_is_refused ... ok` | pass |
-| C5 | `run spec / test zero_bytes_are_the_unknown_value ... ok` | pass |
-| C6 | `run spec / test continuation_variables_are_core_functions ... ok` | pass |
-| C7 | `run spec / test records_travel_as_quiet_commits ... ok` | pass |
-| C8 | `run spec / test jump_has_no_solve_of_its_own ... ok` | pass |
-| C9 | `run spec / test reference_rows_describe_the_kept_jump ... ok` | pass |
-| C10 | `run spec / test residual_test_uses_the_present_mapping ... ok` | pass |
-| C11 | `run spec / test jump_solve_is_a_transient_step ... ok` | pass |
-| C12 | `cargo test -p piperine-lang` | pass |
-| Build | `cargo build -p piperine-lang --all-targets 2>&1 / tee /dev/stderr / (! grep -qE '^(warning/error)')` | pass |
+| C1 | `run ledger / test every_retired_check_is_recorded ... ok` | pass |
+| C2 | `run ledger / test every_retired_check_is_recorded ... ok` | pass |
+| C3 | `run ledger / test every_retired_check_is_recorded ... ok` | pass |
+| C4 | `run ledger / test every_retired_check_is_recorded ... ok` | pass |
+| C5 | `run ledger / test every_retired_check_is_recorded ... ok` | pass |
+| C6 | `run ledger / test every_retired_check_is_recorded ... ok` | pass |
+| C7 | `run ledger / test every_retired_check_is_recorded ... ok` | pass |
+| C8 | `run ledger / test every_retired_check_is_recorded ... ok` | pass |
+| C9 | `run ledger / test every_retired_check_is_recorded ... ok` | pass |
+| C10 | `run ledger / test every_retired_check_is_recorded ... ok` | pass |
+| C11 | `run ledger / test every_retired_check_is_recorded ... ok` | pass |
+| C12 | `cargo test -p piperine-language` | pass |
+| Build | `cargo build -p piperine-language --all-targets 2>&1 / tee /dev/stderr / (! grep -qE '^(warning/error)')` | pass |
 
 ## Output
 
-`Run spec` - exit 0
+`Run ledger` - exit 0
 
 ```
-test e0162_is_defined_in_3_4 ... ok
-test every_method_called_in_a_spec_fence_is_catalogued ... ok
-test s3_states_the_intrinsic_contract ... ok
-test time_point_runs_the_procedure ... ok
-test tran_in_fences_is_the_module ... ok
-test gnd_and_the_implicit_params_are_core_names ... ok
-test zero_bytes_are_the_unknown_value ... ok
-test every_error_code_is_defined_exactly_once ... ok
-test s36_defines_the_package_codes ... ok
+running 4 tests
+test every_inventory_row_names_a_test_that_exists ... ok
+test every_retired_check_is_recorded ... ok
+test the_parity_oracles_are_not_reduced ... ok
+test every_proof_names_a_test_that_exists ... ok
 
-test result: ok. 79 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.21s
 
-   Compiling piperine-lang v0.2.0 (/home/keslarek/Git/piperine-spec-amend/crates/piperine-lang)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.77s
-     Running tests/spec_text.rs (/var/tmp/piperine-target/debug/deps/spec_text-8e0716f5857daff9)
+    Finished `test` profile [unoptimized] target(s) in 0.03s
+     Running tests/proof_ledger.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/ec42828586d20688/out/proof_ledger-ec42828586d20688)
 ```
 
-`cargo test -p piperine-lang` - exit 0
+`cargo test -p piperine-language` - exit 0
 
 ```
-     Running tests/pom_body.rs (/var/tmp/piperine-target/debug/deps/pom_body-0eda4aa62bb7a864)
-     Running tests/pom_classify.rs (/var/tmp/piperine-target/debug/deps/pom_classify-a28ce0a42d0b3e76)
-     Running tests/pom_corpus.rs (/var/tmp/piperine-target/debug/deps/pom_corpus-2a1a1bbd546c609c)
-     Running tests/pom_crates.rs (/var/tmp/piperine-target/debug/deps/pom_crates-a9f38328ce432af0)
-     Running tests/pom_design.rs (/var/tmp/piperine-target/debug/deps/pom_design-6114fd27de7dd9d0)
-     Running tests/pom_docs.rs (/var/tmp/piperine-target/debug/deps/pom_docs-031147b33902f8bc)
-     Running tests/pom_reflect.rs (/var/tmp/piperine-target/debug/deps/pom_reflect-ef5de612485d375e)
-     Running tests/pom_resolve.rs (/var/tmp/piperine-target/debug/deps/pom_resolve-f44ddda9709d3f18)
-     Running tests/pom_tree.rs (/var/tmp/piperine-target/debug/deps/pom_tree-f9daa3229358c79f)
-     Running tests/spec_text.rs (/var/tmp/piperine-target/debug/deps/spec_text-8e0716f5857daff9)
-     Running tests/std_excerpts.rs (/var/tmp/piperine-target/debug/deps/std_excerpts-420843ec3999f39a)
-     Running tests/std_galleries.rs (/var/tmp/piperine-target/debug/deps/std_galleries-f0c43a9b8d6704b6)
-     Running tests/std_library.rs (/var/tmp/piperine-target/debug/deps/std_library-d659b89a2fdefd78)
-     Running tests/suite_hygiene.rs (/var/tmp/piperine-target/debug/deps/suite_hygiene-cfb978c38d167293)
-   Doc-tests piperine_lang
+     Running tests/elab_values/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/3190945ab4cb3444/out/elab_values-3190945ab4cb3444)
+     Running tests/msl/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/b0812aff9957e082/out/msl-b0812aff9957e082)
+     Running tests/named_variadics.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/d9e53d3f48fc0bf8/out/named_variadics-d9e53d3f48fc0bf8)
+     Running tests/pom/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/2736e58bc5f53e0b/out/pom-2736e58bc5f53e0b)
+     Running tests/refusals.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/17e61087fe518d54/out/refusals-17e61087fe518d54)
+     Running tests/spec_structure/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/d156e94471890845/out/spec_structure-d156e94471890845)
+     Running tests/std/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/9622a44f275d9fbd/out/std-9622a44f275d9fbd)
+     Running tests/std_declarations.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/cf37868257358433/out/std_declarations-cf37868257358433)
+     Running tests/types_analog/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/05d0cfe41110113e/out/types_analog-05d0cfe41110113e)
+     Running tests/types_carriers/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/d90e9defa63663f6/out/types_carriers-d90e9defa63663f6)
+     Running tests/types_generics/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/fc85639d5ddd62d7/out/types_generics-fc85639d5ddd62d7)
+     Running tests/types_modules/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/848233e966cfd0c2/out/types_modules-848233e966cfd0c2)
+     Running tests/types_patterns/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/9aa65b31ba50b6d5/out/types_patterns-9aa65b31ba50b6d5)
+     Running tests/types_values/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/e54f3167f144e5d2/out/types_values-e54f3167f144e5d2)
+   Doc-tests piperine_language
 ```
