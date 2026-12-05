@@ -229,8 +229,12 @@ impl KeywordOverrides {
         Ok(())
     }
 
-    /// One `params` value: a real, or an integer whose `f64` rounding is not the integer itself.
+    /// One `params` value: a `bool` as its text, a real, or an integer whose `f64` rounding is not the integer itself.
     fn param_reading(py: Python<'_>, key: &str, value: &Bound<'_, PyAny>) -> PyResult<ParamReading> {
+        if let Ok(flag) = value.downcast::<PyBool>() {
+            // a `bool` is no number: it is the text `true` or `false`, which the Rust param-text path reads by the param's type (as `--param name=true` does)
+            return Ok(ParamReading::Text(if flag.is_true() { "true" } else { "false" }.to_string()));
+        }
         if value.is_instance_of::<PyInt>() && !value.is_instance_of::<PyBool>() {
             if let Ok(integer) = value.extract::<i128>() {
                 let number = integer as f64;

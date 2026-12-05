@@ -109,6 +109,16 @@ def test_metadata_keeps_parameter_order_where_text_and_structural_flags(meta_pac
     assert metadata.params[4].value is True
 
 
+def test_a_bool_is_no_number_for_a_real_param(meta_package: Path) -> None:
+    """PYH-16.2 (F10): `params` reads a Python `bool` as the text `true`, so a real param refuses it as `--param name=true` does."""
+    project = piperine.Project.open(meta_package)
+    with pytest.raises(piperine.HostError) as raised:
+        project.session("main", params={"Top.r1.r": True})
+    assert raised.value.code == "E0802"
+    assert raised.value.message == "`Top.r1.r` refuses the value `true`: it is not a number"
+    assert str(raised.value) == "error: E0802: `Top.r1.r` refuses the value `true`: it is not a number\n", "the CLI's own report"
+
+
 def test_a_structural_param_text_selects_its_shape_before_elaboration(tmp_path: Path) -> None:
     package = write_project(tmp_path, "structural", STRUCTURAL_RUN, {"src/lib.msl": STRUCTURAL_SOURCE})
     project = piperine.Project.open(package)
