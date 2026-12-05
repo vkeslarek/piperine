@@ -1,6 +1,6 @@
 //! LRM-COVERS: 6.5.8, 8.3, 8.3.3, 7.2.4
 //!
-//! T69 (`lrm-conformance-wave2`) re-reading, no new tests: §7.2.4
+//! The `lrm-conformance-wave2` re-reading, no new tests: §7.2.4
 //! "Mixed-signal and net disciplines" restates §6.5.8's own rule from the
 //! mixed-signal-node angle — "the abstol of the associated node shall be
 //! the smallest of the abstols specified in the disciplines associated
@@ -16,7 +16,7 @@
 //! `allowed_error`/`tol` computations), proven discriminating by the
 //! accept/reject pair below.
 //!
-//! LRMW2-53 (`lrm-conformance-wave2`, T48): §6.5.8's own words — "The
+//! §6.5.8's own words — "The
 //! node shall be treated as having a potential abstol with a value equal
 //! to the smallest abstol of all the potential natures of all the
 //! disciplines with which it is associated." `Tolerances::has_converged`/

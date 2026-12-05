@@ -1,4 +1,4 @@
-//! Scope: periodic-steady-state parity (host-ii HII-07 AC 4): the orbit of the twin `pss_rc` (an
+//! Scope: periodic-steady-state parity: the orbit of the twin `pss_rc` (an
 //! RC driven by a square wave of period 4 us, `tstab` two periods) agrees, row for row, under
 //! `TRAN_VOLTAGE`, with the last period of ngspice's ten-period transient at the same phase, and
 //! the end of its high half agrees with the closed form `1 / (1 + exp(-T / (2 RC)))`. ngspice's own

@@ -1,4 +1,4 @@
-//! A `fn` called where an expression is differentiated (Part IV §14.2.3, analog-operators AO-01): the call is
+//! A `fn` called where an expression is differentiated (Part IV §14.2.3): the call is
 //! expanded where it stands, so the derivative of `ddx(diode_current(v(a, k)), v(a, k))` is the derivative of the
 //! body of `diode_current` with its parameters read as the arguments.
 //!

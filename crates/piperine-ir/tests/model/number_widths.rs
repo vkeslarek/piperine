@@ -1,4 +1,4 @@
-//! Scope: the number widths of the IR (composite-values phase D, CV-29 to CV-32, CV-34): the types
+//! Scope: the number widths of the IR: the types
 //! `f32`, `f16`, `f128` and integers of any width from 1 to 2^32 - 1, the constants that carry
 //! them (`Constant::FloatBits`, `Constant::Wide`, `Expression::FloatBits`, `Expression::Wide`), what
 //! `Ir::check` demands of them, and how they print and serialize. Each form is built by hand,

@@ -1,5 +1,5 @@
 //! Value inputs, results that hold a node, feedback and the local `Integ`, run from MSL source on the
-//! Rust backend (feature `analog-structure`, AS-08, AS-09, AS-10, AS-04 AC 2 to 4): each module is
+//! Rust backend: each module is
 //! written in `tests/structure/modules.msl`, elaborated by the front end, compiled on the transpiled
 //! backend and run on the solver. Every expected value is written from the criterion it cites, with
 //! its closed form beside the assertion, never read back from the model.

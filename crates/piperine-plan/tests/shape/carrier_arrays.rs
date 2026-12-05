@@ -1,4 +1,4 @@
-//! The array pin in the plan (composite-values CV-23, CV-25, CV-27; abi.md §3): an array of carriers is one
+//! The array pin in the plan (abi.md §3): an array of carriers is one
 //! `DISCRETE` pin with a `count` and the layout of one element, whose `init` is one element or every element; a read
 //! of a constant element is a cell naming the element, a whole read a `WHOLE` cell, and an element or field commit a
 //! statement over the byte range it writes inside one element.

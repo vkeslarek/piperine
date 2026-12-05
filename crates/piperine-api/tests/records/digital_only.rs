@@ -1,9 +1,8 @@
-//! Scope: a transient of a design with no analog unknown runs to its stop (HII-17, L56). The
+//! Scope: a transient of a design with no analog unknown runs to its stop (L56). The
 //! design is the Book's `Blinky`: an oscillator at 1 MHz (a half period of 0.5 us) and a counter
-//! of its rising edges. A transient that ends at a `finish` is a run ended ok (X4: HII-17 AC 3 restated). A run
+//! of its rising edges. A transient that ends at a `finish` is a run ended ok (X4: restated). A run
 //! that genuinely ends short has no source: since `msl-fixes` the only thing that ends a transient
-//! early is a `finish` or a `fatal`, both of which set the run's end; the short-end rule itself
-//! (CLI-05 AC 11) is held by `Recorder::reached` and its unit test.
+//! early is a `finish` or a `fatal`, both of which set the run's end; the short-end rule itself is held by `Recorder::reached` and its unit test.
 #![cfg(unix)]
 
 use std::cell::RefCell;

@@ -8,6 +8,8 @@
 //! - [`commands`]: one struct per command.
 //! - [`exit`]: the three exit codes.
 //! - [`render`]: the text a user reads: tables, numbers, record lines and failures.
+//!
+//! Data path: `Cli` → `Invocation` → a command of `commands` → `CliExit`.
 
 #![deny(missing_docs)]
 

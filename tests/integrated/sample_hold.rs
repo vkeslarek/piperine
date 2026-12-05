@@ -1,4 +1,4 @@
-//! `sample_hold` (IT-05): a source the host steps, a switch that tracks it while a 1 MHz clock is high, a
+//! `sample_hold`: a source the host steps, a switch that tracks it while a 1 MHz clock is high, a
 //! 1 nF hold node and an 8-bit mid-tread ADC that samples at each falling edge. Every source value
 //! sits at a code centre (`k / 256` volts), so a solver error under half an LSB (1.95 mV) cannot move
 //! a code; the hold node is judged against [`PiecewiseRc`] (track with tau = 10 ns, then hold).

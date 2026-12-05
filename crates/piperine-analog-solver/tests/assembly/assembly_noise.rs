@@ -1,4 +1,4 @@
-//! Noise columns (feature `solver-abi-analog`, SAN-09, T8): each `NOISE`
+//! Noise columns: each `NOISE`
 //! input is one column through every term that reads it, with its density
 //! `PSD`; one input on two terms is one correlated source and two inputs add
 //! their densities (C15); a density that reads `FREQ` is evaluated per

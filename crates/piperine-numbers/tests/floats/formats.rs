@@ -1,6 +1,5 @@
 //! `BinaryFormat::round` and `DecimalText` against exact rational arithmetic (`ExactRational`,
-//! over `num-bigint`), and for binary32 and binary64 also against Rust's own `f32`/`f64` parsing
-//! (CV-30, CV-31; IEEE 754-2019 sections 4.3.1 and 7.4).
+//! over `num-bigint`), and for binary32 and binary64 also against Rust's own `f32`/`f64` parsing (IEEE 754-2019 sections 4.3.1 and 7.4).
 
 
 use num_bigint::BigUint;

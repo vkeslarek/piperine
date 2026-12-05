@@ -1,4 +1,4 @@
-//! The number widths in the transpiler (composite-values phase D, CV-29 to CV-32; MD-63 item 1):
+//! The number widths in the transpiler (item 1):
 //! the runtime a design gets (`Runtime::files_for`), and the generated code of `f32`, `f16`,
 //! `f128` and integers wider than 64 bits compiled by `rustc` and run. The oracle for a result is
 //! Rust's own `f32` arithmetic evaluated in the test and `piperine-numbers` called in the test.

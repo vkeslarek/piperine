@@ -1,6 +1,4 @@
-//! Derived comparisons of `Option`s and `T::default()` (H.8 rules 2 to 4, §1.5.23; feature
-//! `composite-values`, CV-12).
-//!
+//! Derived comparisons of `Option`s and `T::default()` (H.8 rules 2 to 4, §1.5.23).
 //! A struct, tuple, array or enum is one IR value, so its `==` and `<` are the IR's `Binary` on
 //! two aggregates (the printer derives the order). An `Option` is not one value in value code, it
 //! is the pair `(is, value)`, so a comparison of two of them is built from the halves: equal when

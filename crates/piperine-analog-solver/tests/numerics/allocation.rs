@@ -1,7 +1,6 @@
-//! The cost of an assembly (feature `transient-performance`, TP-07): once an `Assembly` has
+//! The cost of an assembly: once an `Assembly` has
 //! evaluated a circuit, evaluating it again at another iterate allocates nothing, and stamping a
-//! transient stage into a buffer that already holds the stage's shape allocates nothing (TP-07
-//! AC 2), in both stages of a step. The circuit is one instance of a hand-written module with a
+//! transient stage into a buffer that already holds the stage's shape allocates nothing, in both stages of a step. The circuit is one instance of a hand-written module with a
 //! `FLOW`, a `DDT` and a `DELAY` term whose `eval` does nothing, so a count is the assembly's own
 //! (the in-tree device thunk cuts its own frame). The allocator is counted per
 //! thread, so the other tests' threads never add to a count.

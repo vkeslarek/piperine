@@ -1,6 +1,6 @@
-//! Scope: the analog block of `piperine_language::elaboration` (ELAB-04): value code and functions lowered
+//! Scope: the analog block of `piperine_language::elaboration`: value code and functions lowered
 //! to the IR node of the same form (each function once), probes and environment reads, sites
-//! numbered in source order, and, with T7, branches and the split of a contribution.
+//! numbered in source order, and later branches and the split of a contribution.
 
 
 use std::path::PathBuf;

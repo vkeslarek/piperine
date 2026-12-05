@@ -1,4 +1,4 @@
-//! A placement of a generic module (generics GN-13, GN-16, part III §8, part I §3.8.5 and §3.8.7): the generic arguments
+//! A placement of a generic module (part III §8, part I §3.8.5 and §3.8.7): the generic arguments
 //! written with `::<..>`, else inferred from what the placement connects, then the defaults. A nature parameter is
 //! given by the nature of the nodes and carriers connected to the ports typed by it (`Short(a, b)`), a type parameter
 //! by the value a `Bit<T>` carrier holds or a value input has, a const parameter by the length of an array connected.

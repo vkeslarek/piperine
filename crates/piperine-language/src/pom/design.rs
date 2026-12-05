@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
+use super::Design;
 use super::body::{BodyArgument, BodyExpressionKind, ExpressionNode, Literal, LiteralKind, PatternNode, PathNode, PathSegment, StatementNode, TypeNode};
 use super::declaration::{DeclarationData, DeclarationKind, FnParamData, NamespaceData, NamespaceOrigin};
 use super::crates::{CrateData, CrateGraph, DependencyData};
@@ -75,46 +76,11 @@ pub struct DesignDiagnostic {
     pub diagnostic: Diagnostic,
 }
 
-/// The immutable object model of one set of sources. Build it with
-/// [`Design::builder`]; nothing mutates it afterwards.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Design {
-    pub(super) files: Vec<SourceFileData>,
-    /// The crates in graph order, `std` last.
-    pub(super) crates: Vec<CrateData>,
-    pub(super) root_crate: CrateId,
-    pub(super) std_crate: CrateId,
-    pub(super) declarations: Vec<DeclarationData>,
-    pub(super) expressions: Vec<ExpressionNode>,
-    pub(super) statements: Vec<StatementNode>,
-    pub(super) patterns: Vec<PatternNode>,
-    pub(super) types: Vec<TypeNode>,
-    pub(super) paths: Vec<PathNode>,
-    diagnostics: Vec<DesignDiagnostic>,
-    pub(super) index: super::index::PomIndex,
-    /// The expression that contains each expression (see `ReflectedExpression::parent`), by `BodyExpressionId`; filled once
-    /// after lowering.
-    pub(super) expression_parent: Vec<Option<BodyExpressionId>>,
-    /// The statement that holds each expression directly, by `BodyExpressionId`; filled with `expression_parent`.
-    pub(super) expression_statement: Vec<Option<BodyStatementId>>,
-    /// The declaration each field of a bundle port or signal becomes (`pom/bundles.rs`): a side table, the authored
-    /// `children` stay as written.
-    #[serde(default)]
-    pub(super) bundle_leaves: super::bundles::BundleLeaves,
-    /// The by-name lookup tables, built on first use and never serialized.
-    #[serde(skip)]
-    names: NameTables,
-    /// The declarations of `std` the compiler gives a meaning to: found once when the design is resolved (or, for a
-    /// design read from JSON, on first use), never serialized.
-    #[serde(skip)]
-    language_items: LanguageItemCell,
-}
-
 /// The sorted by-name tables behind `Design::module` and `Module::signal`:
 /// built from the finished arenas on first use, so a design read from JSON
 /// has them too, and never part of the serialized form or of equality.
 #[derive(Default)]
-struct NameTables(OnceLock<Tables>);
+pub(super) struct NameTables(OnceLock<Tables>);
 
 /// Declaration ids in arena (source) order under each key.
 pub(super) struct Tables {
@@ -128,7 +94,7 @@ pub(super) struct Tables {
 /// The [`LanguageItems`] of a design, found once: not part of the serialized form or of equality, as they follow
 /// from the declarations.
 #[derive(Default, Clone)]
-struct LanguageItemCell(OnceLock<LanguageItems>);
+pub(super) struct LanguageItemCell(OnceLock<LanguageItems>);
 
 impl std::fmt::Debug for LanguageItemCell {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

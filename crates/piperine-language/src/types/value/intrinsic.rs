@@ -1,6 +1,6 @@
 //! The functions of §22.1, §22.2.15 and §22.6.4 that read the characters of a `str` or a file (`logic`, `matches_bits`, `parse_table`, `parse_hex`,
 //! `table_model`), typed by their normative contract at the concrete type; `cast` and `same` are ordinary generic
-//! functions of `std/values.msl` since `generics` T55. Each is the stdlib's own declaration, found as a
+//! functions of `std/values.msl` since the `generics` feature. Each is the stdlib's own declaration, found as a
 //! [`LanguageItem`] by its `std` path; a call of one never reaches `signature_parts`, which refuses a generic function
 //! and an `extern` one. A project's own function of the same name is another declaration, an ordinary function
 //! (§22 rule 3).
@@ -16,11 +16,11 @@ use crate::types::{Callee, GenericSignature, ConstTerm, GenericValue, LogicPatte
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Intrinsic {
     /// `parse_table<Row, const N: usize>(text: str) -> [Row; N]`: the type of the `const` being initialized
-    /// gives `Row` and `N` (§22.6.4 rule 2, PI-09).
+    /// gives `Row` and `N` (§22.6.4 rule 2).
     ParseTable,
-    /// `parse_hex<T, const N: usize>(text: str) -> [T; N]`, `T` an integer type (§22.6.4, PI-09).
+    /// `parse_hex<T, const N: usize>(text: str) -> [T; N]`, `T` an integer type (§22.6.4).
     ParseHex,
-    /// `table_model<const N: usize>(x: f64, table: [(f64, f64); N], control: str) -> f64` (§22.2.15, PI-10).
+    /// `table_model<const N: usize>(x: f64, table: [(f64, f64); N], control: str) -> f64` (§22.2.15).
     TableModel,
     /// `logic<const N: usize>(pattern: str) -> Logic<N>` (§22.1.4): `N` from the type the context expects, else from the
     /// length of a literal pattern.

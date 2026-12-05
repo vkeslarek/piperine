@@ -1,4 +1,4 @@
-//! `ApiProject` over packages on disk (CLI-02 AC 1, 5, 7 to 11; CLI-03 AC 8 and 9): discovery
+//! `ApiProject` over packages on disk: discovery
 //! upward, the runs of the package's own manifest, and the crate graph of a run, rooted at a
 //! bench crate `bench` over the package and its direct dependencies, at the package's crate, or
 //! at a lone file. Every package is written by the test into a temporary directory.

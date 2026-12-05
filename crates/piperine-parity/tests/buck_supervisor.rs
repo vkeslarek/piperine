@@ -1,5 +1,4 @@
-//! The supervisor of the buck package runs from MSL source (feature `msl-digital`, T55; checks
-//! C147 and C148, DIG-15 AC 4 and 5). `Script` of `tests/buck/supervisor.msl` walks 2400
+//! The supervisor of the buck package runs from MSL source (checks C147 and C148). `Script` of `tests/buck/supervisor.msl` walks 2400
 //! samples: enable, soft-start to the target, power-good in and out of its window, a lone
 //! over-voltage sample, seven and then eight cut periods, the hiccup count and its retry, two
 //! over-voltage samples, a brown-out during the second hiccup, and a disable from `Regulate`.

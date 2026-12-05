@@ -15,10 +15,12 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Verdict**: PASS
 **Build**: `cargo build -p piperine-language --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
 **Run entry**: `cargo test -p piperine-language --test types_modules entry::`
+**Run entry_entry_points**: `cargo test -p piperine-language --test types_modules entry_points::`
 **Run values**: `cargo test -p piperine-language --test types_values values::`
 **Run modules**: `cargo test -p piperine-language --test types_modules modules::`
 **Run analog**: `cargo test -p piperine-language --test types_analog analog::`
 **Run subset**: `cargo test -p piperine-language --test types_modules subset::`
+**Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 
 Executors: Sonnet implements every task; Opus verifies the feature. The worktree and branch are told at dispatch. This feature has no dependency on another M1 feature: it runs in wave 1. `msl-elab` is written against the `Types` interface of `design.md`; keep its names.
 
@@ -574,16 +576,16 @@ T6 → T7 → T8 → T9
 One check per acceptance criterion and per edge case of `spec.md`. A test function has exactly the name its check cites.
 
 **C1** - WHEN `Types::check` is called with a `Design` without diagnostics and the name of a module of its root crate THEN the system SHALL return a table that gives a type to every expression of that module, of every module it places, of every function they call and of every constant they read, transitively. (TYP-01, AC 1; T9)
-Proof: run entry | test the_reachable_set_of_a_twin_is_typed ... ok
+Proof: run entry_entry_points | test entry_points::the_reachable_set_of_a_twin_is_typed ... ok
 
 **C2** - The system SHALL take the `Design` by shared borrow and leave `Design::dump()` byte-identical after the call. (TYP-01, AC 2; T9)
-Proof: run entry | test the_design_is_unchanged_by_the_check ... ok
+Proof: run entry_entry_points | test entry_points::the_design_is_unchanged_by_the_check ... ok
 
 **C3** - WHEN an expression of the reachable set is a method call or a field access the POM left `Deferred` THEN the system SHALL record what it resolves to. (TYP-01, AC 3; T5)
 Proof: run values | test a_deferred_method_is_resolved ... ok
 
 **C4** - WHEN `Types::check` is called twice with the same `Design` and top THEN the system SHALL return two tables that are equal. (TYP-01, AC 4; T2)
-Proof: run entry | test checking_twice_gives_equal_tables ... ok
+Proof: run entry_entry_points | test entry_points::checking_twice_gives_equal_tables ... ok
 
 **C5** - The system SHALL type a float literal, with or without the suffix `_f64`, and an SI-suffixed literal as `f64`, and `true` and `false` as `bool`. (TYP-02, AC 1; T3)
 Proof: run values | test literals_are_f64_or_bool ... ok
@@ -622,7 +624,7 @@ Proof: run modules | test a_where_that_is_not_bool_is_e0318 ... ok
 Proof: run modules | test ports_and_signals_are_nodes_and_gnd_fits_any ... ok
 
 **C17** - IF the `= value` of a node is not an `f64` THEN the system SHALL reject the model with `E0210`. (TYP-03, AC 5; T6)
-Proof: run entry | test modules::a_node_initial_value_that_is_not_f64_is_e0210 ... ok
+Proof: run modules | test modules::a_node_initial_value_that_is_not_f64_is_e0210 ... ok
 
 **C18** - WHEN a module is placed THEN the system SHALL check that each node argument is a node of the nature of its port, that the argument count equals the port count (`E0312`), and that each entry of the param block names a param of the module once (`E0320`) with a value of the param's type. (TYP-03, AC 6; T6)
 Proof: run modules | test a_placement_checks_nodes_count_and_params ... ok
@@ -661,28 +663,28 @@ Proof: run subset | test p0001_names_the_construct ... ok
 Proof: run subset | test unreached_items_are_not_reported ... ok
 
 **C30** - IF the `Design` holds a diagnostic THEN the system SHALL return no table and SHALL return those diagnostics. (TYP-06, AC 1; T1)
-Proof: run entry | test a_design_with_diagnostics_gives_them_back ... ok
+Proof: run entry_entry_points | test entry_points::a_design_with_diagnostics_gives_them_back ... ok
 
 **C31** - IF the named top is not a module of the root crate THEN the system SHALL return no table and one diagnostic naming it. (TYP-06, AC 2; T1)
-Proof: run entry | test an_unknown_top_is_one_diagnostic ... ok
+Proof: run entry_entry_points | test entry_points::an_unknown_top_is_one_diagnostic ... ok
 
 **C32** - The system SHALL return every diagnostic of one call ordered by file, then by span start, and SHALL report at most one diagnostic per expression. (TYP-06, AC 3; T3)
 Proof: run values | test diagnostics_come_in_source_order_one_per_expression ... ok
 
 **C33** - The system SHALL attach to every diagnostic the span of the offending construct and a code. (TYP-06, AC 4; T9)
-Proof: run entry | test every_diagnostic_has_a_span_and_a_code ... ok
+Proof: run entry_entry_points | test entry_points::every_diagnostic_has_a_span_and_a_code ... ok
 
 **C34** - WHEN a function of the reachable set calls itself THEN the system SHALL type it from its declared signature without looping. (TYP edge case 1; T4)
 Proof: run values | test a_recursive_function_is_typed_from_its_signature ... ok
 
-**C35** - IF a `let` has neither an annotation nor an initializer THEN the system SHALL reject the model with `P0001`. (TYP edge case 2; T3)
-Proof: run values | test a_let_without_type_or_value_is_p0001 ... ok
+**C35** - IF a `let` has neither an annotation nor an initializer THEN the system SHALL reject the model with `P0001`. (TYP edge case 2; T3) (retired by code-clarity T155: a let with neither type nor value is no longer P0001, the loop forms type-check (commit 2cff07be3))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C36** - WHEN a name resolves to a `const` item THEN the system SHALL type it by its declared type and check its initializer once. (TYP edge case 3; T2)
-Proof: run entry | test a_const_is_typed_once_by_its_declared_type ... ok
+Proof: run entry_entry_points | test entry_points::a_const_is_typed_once_by_its_declared_type ... ok
 
-**C37** - IF a closure is written anywhere but as an argument whose parameter has a function type THEN the system SHALL reject the model with `P0001`. (TYP edge case 4; T4)
-Proof: run values | test a_closure_outside_an_argument_is_p0001 ... ok
+**C37** - IF a closure is written anywhere but as an argument whose parameter has a function type THEN the system SHALL reject the model with `P0001`. (TYP edge case 4; T4) (retired by code-clarity T155: closures are typed wherever they stand (commit 2837c128a), the P0001 of this claim no longer exists)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 ---
 
@@ -758,8 +760,8 @@ Proof: run modules | test a_core_primitive_is_checked_where_it_is_written ... ok
 **C40** - IF an environment function is written in a const context THEN the system SHALL reject the model with `E0323`. (TYP-04, AC 9; verification F2)
 Proof: run modules | test an_environment_function_in_a_const_context_is_e0323 ... ok
 
-**C41** - IF a function is written as a value anywhere but as the argument itself where the parameter has a function type (not through an `if` or a block), or a call goes through a parameter or a local THEN the system SHALL reject the model with `P0001`. (TYP-05, AC 4; verification F3)
-Proof: run values | test a_function_is_a_value_only_as_an_argument ... ok
+**C41** - IF a function is written as a value anywhere but as the argument itself where the parameter has a function type (not through an `if` or a block), or a call goes through a parameter or a local THEN the system SHALL reject the model with `P0001`. (TYP-05, AC 4; verification F3) (retired by code-clarity T155: a function name is a value wherever it stands (commit d22938e51), the P0001 of this claim no longer exists)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C42** - IF a construct is refused with `P0001` THEN the system SHALL still report the independent errors of the initializer, of a generic function's body, and of a missing result unless the last statement is a refused `return`. (TYP-05, AC 5; verification F6, F11)
 Proof: run values | test an_unsupported_form_does_not_hide_an_independent_error ... ok

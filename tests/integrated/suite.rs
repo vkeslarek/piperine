@@ -73,8 +73,7 @@ pub trait Scenario {
     fn stimulus() -> Stimulus;
 }
 
-/// The results of every run of the package, run once by one [`ScenarioBatch`] at the first access
-/// (IT-03 AC 4 and 5).
+/// The results of every run of the package, run once by one [`ScenarioBatch`] at the first access.
 pub struct Suite {
     /// Each run's name with its completed run or the message of its failure.
     results: Vec<(&'static str, Result<CompletedRun, String>)>,
@@ -115,7 +114,7 @@ impl Suite {
     }
 
     /// The run `run`; panics with the stored message when it failed, so every test of the run
-    /// reports the failure once and none runs it again (IT-03 AC 5).
+    /// reports the failure once and none runs it again.
     pub fn ran(&self, run: &str) -> &CompletedRun {
         match self.results.iter().find(|(name, _)| *name == run) {
             Some((_, Ok(ran))) => ran,
@@ -130,7 +129,7 @@ impl Suite {
     }
 
     /// One line per run (its wall time, its rows and its interval, in seconds from the first start),
-    /// a line for a run that failed, and the batch's wall time (IT-03 AC 6).
+    /// a line for a run that failed, and the batch's wall time.
     pub fn report(&self) -> String {
         let origin = self.completed().iter().map(|ran| ran.started).min();
         let mut lines: Vec<String> = self
@@ -150,7 +149,7 @@ impl Suite {
     }
 }
 
-/// IT-03 AC 5: a run that failed to complete is reported by every test that asks for it, with the
+/// A run that failed to complete is reported by every test that asks for it, with the
 /// message the failure stored, and a run the plan never had is named as such.
 #[test]
 fn a_failed_run_panics_every_asker_with_its_message_and_an_unknown_run_is_named() {

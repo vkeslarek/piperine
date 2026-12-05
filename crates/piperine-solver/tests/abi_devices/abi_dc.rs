@@ -1,4 +1,4 @@
-//! The DC driver on devices (SAI-11): the circuits of `helper_devices.rs`
+//! The DC driver on devices: the circuits of `helper_devices.rs`
 //! built from `Device`s read the same analytic values with the same
 //! tolerances, and the homotopy's continuation values reach a device through
 //! the ambient inputs: the source scale through `SOURCE_SCALE`, the gmin step

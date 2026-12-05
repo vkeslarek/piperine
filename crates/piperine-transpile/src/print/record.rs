@@ -28,8 +28,7 @@ pub struct RecordPrinter {
     /// of the reaction's statements in the shape.
     committed: RefCell<Vec<StatementPlan>>,
     /// Whether the code printed so far holds an `emit` on the stream `sim` that sets `finish`:
-    /// the reaction then asks its `Commits` for the flow (`Commits::finish`, `Commits::flow`;
-    /// msl-fixes FIX-01, §19 Resolution).
+    /// the reaction then asks its `Commits` for the flow (`Commits::finish`, `Commits::flow`, §19 Resolution).
     finishes: Cell<bool>,
 }
 
@@ -117,7 +116,7 @@ impl RecordPrinter {
     }
 
     /// The call that makes a commit through statement number `index`: an element commit names the element, checked
-    /// against the count (CV-25 AC 5), every other commit goes through the statement's range.
+    /// against the count, every other commit goes through the statement's range.
     fn commit_call(expressions: &ExpressionPrinter<'_>, index: usize, carrier: u32, target: Option<&CommitTarget>, value: &str, after: &str) -> Result<String, TranspileError> {
         match target.and_then(|t| t.element) {
             Some(element) => {

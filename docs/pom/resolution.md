@@ -138,8 +138,8 @@ assert_eq!(top.port("p").unwrap().nature(), design.nature("Bit"));
 
 ## The built-in table
 
-The names the language provides without a declaration. `builtin(name)` finds a name;
-`builtin_method(name)` finds a method row (methods are reached only as members, never as names).
+The names the language provides without a declaration. `BuiltinId::named(name)` finds a name;
+`BuiltinId::method_named(name)` finds a method row (methods are reached only as members, never as names).
 A built-in resolves as `PomResolution::Builtin(BuiltinId)`; `BuiltinId::info()` is its row and
 `BuiltinId::name()` its exact spelling (`u8` for the width-8 entry of the `uN` family).
 
@@ -156,15 +156,15 @@ built in: they are declared in the standard library's `std::prelude` (Part VII o
 specification), and a design that does not load them leaves them `Unresolved`. The library traits (`Repr`, the traits of H.8 and H.10, `Resolve`) have no row: they are declared in `std::traits` and resolve through the prelude to their declarations, like any library item; the `Trait` rows are the two bounds of the language. The core functions of §14 (`potential`, `flow`, `ddx`, `ac_stim`, `bound_step`, `temperature`, `simparam`, `analysis`, `settle`, `is_static`, `now`, `freq`, `gmin`, `source_scale`), the core modules (`ddt`, `delay`, `limit`, `noise`, `cross`, `at`, each an `extern "intrinsic" module`) and the enum `Analysis` have no row either: they are declared in `std::core` and resolve through the prelude; the variants of `Analysis` are written with their enum (`Analysis::Dc`), so a bare `Dc` names nothing, and `Static` is `is_static()`. `Option` and its variants `Some` and `None` have no row: the enum is declared in `std::option` and the prelude re-exports it and its variants, so `Some(x)` and `None` resolve to the variants' declarations. The `Type` rows are kept equal to the table H.9 of Appendix H but `Option` (plus the §1 types). Methods of the catalogue get no row: a method on a value needs its receiver's type and stays `Deferred(ReceiverTypeUnknown)`. An associated name written through a generic (`A::WIDTH`) resolves through its bounds: an item of a trait it is bounded by (`Repr::WIDTH` of `std::traits` for `A: Repr`), `E0161` when no bound has it and none leaves it to the checker, and `Deferred(BuiltinTraitMember)` (silently) through a library trait whose items the core gives each type (`Default`, `PartialOrd`, ..), `Nature` or `Fn`. `Mode::WIDTH` on a struct or an enum reads the item of `Repr` the same way. A namespace item named `gnd`, `Nature` or `str`, the core names of §14, is `E0457`; one named like a core function or module of `std::core` shadows it like any imported item.
 
 ```rust
-use piperine_language::pom::{builtin, builtin_method, BuiltinKind, Design, PomResolution};
+use piperine_language::pom::{BuiltinId, BuiltinKind, Design, PomResolution};
 
-assert_eq!(builtin("u8").unwrap().width(), Some(8));
-assert_eq!(builtin("u8").unwrap().name(), "u8");
-assert!(builtin("Some").is_none()); // a variant of `std::option::Option`, not a row
-assert!(builtin("ddt").is_none());                        // a core module is declared in `std::core`
-assert!(builtin("changed").is_none());                    // a method row is not a name
-assert_eq!(builtin_method("changed").unwrap().info().kind, BuiltinKind::Method);
-assert!(builtin("u0").is_none() && builtin("nothing").is_none());
+assert_eq!(BuiltinId::named("u8").unwrap().width(), Some(8));
+assert_eq!(BuiltinId::named("u8").unwrap().name(), "u8");
+assert!(BuiltinId::named("Some").is_none()); // a variant of `std::option::Option`, not a row
+assert!(BuiltinId::named("ddt").is_none());                        // a core module is declared in `std::core`
+assert!(BuiltinId::named("changed").is_none());                    // a method row is not a name
+assert_eq!(BuiltinId::method_named("changed").unwrap().info().kind, BuiltinKind::Method);
+assert!(BuiltinId::named("u0").is_none() && BuiltinId::named("nothing").is_none());
 
 // A path to a built-in type resolves to the table, with no declaration.
 let design = Design::builder().source("top.msl", "const K: u12 = 1;").build();

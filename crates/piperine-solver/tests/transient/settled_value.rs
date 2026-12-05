@@ -1,7 +1,6 @@
-//! One settled value per microstep on the solver (feature `solver-crossings`, DSV-01 AC 4;
-//! docs/spec Part III §8.2.3, Part IV §12.1.2, §12.1.18): a reaction that commits `x <- HIGH;
+//! One settled value per microstep on the solver (docs/spec Part III §8.2.3, Part IV §12.1.2, §12.1.18): a reaction that commits `x <- HIGH;
 //! x <- LOW;` to a net holding `LOW` leaves it as it was, so a function reading `x.CHANGED`
-//! fires nothing. The pure-ABI repro of `ir-rust` T42.
+//! fires nothing. The pure-ABI repro of the `ir-rust` case.
 
 use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::solver_devices::settled_value::{FIRED, SettledWatch, TwoWrites};

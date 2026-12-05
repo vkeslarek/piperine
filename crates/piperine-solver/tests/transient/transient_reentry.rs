@@ -1,4 +1,4 @@
-//! SC-04 enabler — transient full-state re-entry: an RC charge run 0→T,
+//! Enabler — transient full-state re-entry: an RC charge run 0→T,
 //! captured at T, re-entered T→2T equals a single 0→2T run within the
 //! solver's tolerance class. This is the PSS shooting seam
 //! (`TransientSolver::with_initial_state`); on devices the captured step
@@ -104,7 +104,7 @@ fn a_host_write_since_the_capture_applies_at_the_reentry() {
     assert!((v_end - analytic).abs() < 1.0e-2, "discharge from the captured state: v(2T)={v_end} vs {analytic}");
 }
 
-/// HYG-12 AC 1 (Q6 a): a transient that starts later and has no captured step solves the
+/// A transient that starts later and has no captured step solves the
 /// operating point at its start time: a ramp source `v = 1e3·t` reads 2 V at t = 2 ms, and the
 /// first recorded step is at 2 ms.
 #[test]
@@ -140,7 +140,7 @@ fn a_step_the_host_built_cannot_be_reentered() {
     assert!(err.to_string().contains("carries no state of the device instances"), "{err}");
 }
 
-/// HYG-12 AC 2: the clock of `build_clocked_rc` (first edge `HALF` after its `START`) started at
+/// The clock of `build_clocked_rc` (first edge `HALF` after its `START`) started at
 /// `S` runs its `init` commits and `START` at `(S, 0)`: no instant before `S`, its first edge at
 /// `S + HALF`.
 #[test]
@@ -161,7 +161,7 @@ fn a_late_start_runs_no_instant_before_it() {
     assert!(edges >= 4, "the clock toggled from S + HALF on: {edges} edges");
 }
 
-/// HYG-12 AC 3: a start that is not finite, or is negative, fails before the operating point,
+/// A start that is not finite, or is negative, fails before the operating point,
 /// naming the value; the circuit still runs after.
 #[test]
 fn a_start_that_is_not_finite_fails_before_the_operating_point() {

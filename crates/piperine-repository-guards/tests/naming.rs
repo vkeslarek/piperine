@@ -1,4 +1,4 @@
-//! The naming guards (CC-05, CC-10 AC 4): every declared name is made of words of the dictionary or
+//! The naming guards: every declared name is made of words of the dictionary or
 //! terms of the domain glossary, and no bare type name is declared twice in product code. No
 //! allowance holds a finding of either: a name that fails is renamed. A comment spells no name the rename map
 //! retired, and every backticked `Type::member` path of a comment names a member the workspace's `Type` has.

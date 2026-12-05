@@ -1,10 +1,8 @@
-//! Structs and tuples as IR values (§1.2.4, §1.3.1 to §1.3.4, §1.3.11, §1.6.5; feature
-//! `composite-values`, CV-09, CV-10): a struct expression, a tuple-struct call, a unit struct, a
+//! Structs and tuples as IR values (§1.2.4, §1.3.1 to §1.3.4, §1.3.11, §1.6.5): a struct expression, a tuple-struct call, a unit struct, a
 //! tuple expression, a field or tuple-index read, an assignment through field projections, and the
 //! tests of tuple, tuple-struct and struct patterns. An enum variant with fields is built and
-//! matched the same way (`VariantOf`, `IsVariant`, `VariantField`; CV-11), and an `Option` held as
+//! matched the same way (`VariantOf`, `IsVariant`, `VariantField`), and an `Option` held as
 //! one value (a field) is the pair of value code packed (`OptionPack`) and unpacked (`OptionPart`).
-//!
 //! A struct or tuple is one IR value (`StructOf`, `Tuple`) whose fields are the parts in declaration
 //! order, so assigning, passing or returning it copies it (§1.4.6). The fields of a struct
 //! expression are evaluated in the order they are written (§1.3.11): when that is not declaration

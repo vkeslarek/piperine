@@ -1,4 +1,4 @@
-//! Scope: `Ir::check` (IR-06). Each test corrupts the JSON of a serialized fixture and reads the
+//! Scope: `Ir::check`. Each test corrupts the JSON of a serialized fixture and reads the
 //! entry that names the broken item and its origin: ids out of range, wrong instance arity,
 //! misplaced or duplicated `limit`/`ac_stim` sites and contributions, wrong types in analog
 //! positions, duplicated paths. A built IR checks clean; a lone top instance prints and checks.
@@ -28,7 +28,7 @@ impl Corpus {
 struct Shape;
 
 impl Shape {
-    /// `table_model(v(p, n), samples, "1CC")` and its slope as the addends of one contribution (§22.2.15, PI-10).
+    /// `table_model(v(p, n), samples, "1CC")` and its slope as the addends of one contribution (§22.2.15).
     pub fn table_ir(samples: &[(f64, f64)]) -> Ir {
         Shape::ir(0, |b| {
             let x = Shape::expression_builder(b).probe(Terminal::Node(0), Terminal::Node(1));

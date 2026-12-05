@@ -84,7 +84,7 @@ pub trait NonLinearSystem<A: AsIndex, E: NumberScalar> {
     ) {
     }
 
-    /// Whether any device in this system reports active limiting (ABI-10).
+    /// Whether any device in this system reports active limiting.
     /// The Newton strategy calls this each iteration as part of convergence:
     /// a device whose `LIMIT` input is limiting vetoes convergence until the
     /// limited value settles.
@@ -167,7 +167,7 @@ where
     symbolic: FaerSymbolicMatrix,
     state: CircularArrayBuffer2<E>,
     /// Per-row nonlinear residual `(A·v − b)`, rebuilt each iteration in
-    /// place. Hoisted so the Newton inner loop allocates nothing (CP-06).
+    /// place. Hoisted so the Newton inner loop allocates nothing.
     residual: Vec<E>,
     /// Per-row absolute-contribution sum for the relative tolerance term.
     scale: Vec<f64>,
@@ -179,8 +179,7 @@ where
     total_iterations: usize,
     /// Cumulative wall-clock time of assembly + stamping and of the sparse LU solve.
     timer: SolveTimer,
-    /// One-shot predictor ratio for the next `solve_with_strategy` call
-    /// (CP-16): seed `x̂ = x₀ + (x₀ − x₁)·r` from the two newest history
+    /// One-shot predictor ratio for the next `solve_with_strategy` call: seed `x̂ = x₀ + (x₀ − x₁)·r` from the two newest history
     /// rows instead of plain `x₀`. Consumed (taken) by the solve; `None`
     /// seeds from the latest point as before.
     predictor_ratio: Option<f64>,
@@ -557,7 +556,7 @@ where
     }
 
     /// The seed of a strategy solve: first-order extrapolation when the driver armed the
-    /// predictor and two history rows exist (CP-16); else the latest
+    /// predictor and two history rows exist; else the latest
     /// accepted point; else zeros (cold start).
     fn seed_guess(&mut self) -> Array1<f64> {
         let predictor = self.predictor_ratio.take();

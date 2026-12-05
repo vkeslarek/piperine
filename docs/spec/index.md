@@ -335,7 +335,7 @@ Each term has one defining occurrence. The table points at it.
 | gradient, sensitivity, saltation correction, grazing crossing | [§23.3](part_viii_host.md#233-gradients-across-events) |
 | handle | [§3.1](part_i_values.md#31-impl) |
 | held node, hold | [§16](part_v_execution.md#16-the-operating-point) H1 |
-| high impedance, strength | [§22.3.1](part_vii_stdlib.md#2231-strength-logic) |
+| high impedance, strength | [§22.3.1](part_vii_stdlib.md#2231-strength-driven) |
 | host action, host drive, `set` | [§23.1](part_viii_host.md#231-testbenches) |
 | host, session, testbench | [§23](part_viii_host.md#23-testbenches-and-optimization) |
 | identity | [§1.4.7](part_i_values.md#14-typing-inference-and-conversion) |

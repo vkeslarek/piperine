@@ -1,4 +1,4 @@
-//! Scope: git dependencies (feature `msl-packages`, PKG-12): the default branch, a branch, a tag
+//! Scope: git dependencies: the default branch, a branch, a tag
 //! and a revision each checked out under `target/deps`, one crate per commit, `E0172` for what
 //! git cannot give, and a git package that resolves its own `path` dependencies. Every
 //! repository is a local one in a temporary directory; no test contacts the network.

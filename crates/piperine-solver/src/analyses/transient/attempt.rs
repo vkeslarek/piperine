@@ -714,7 +714,7 @@ impl DeviceRun {
         self.time_loop.origin + self.time_loop.current_time
     }
 
-    /// The tick a crossing estimated at `estimate` is landed on (§17.3 rule 3, §15 T4): the
+    /// The tick a crossing estimated at `estimate` is landed on (§17.3 rule 3, §15): the
     /// estimate rounded up to a tick, and after the accepted time's tick. From a landing of its
     /// watch that missed again (`after_miss`, `MissedLanding`) with the estimate within `ttol` of
     /// it, the latest tick within `ttol` of the estimate, so that the step is long enough to move

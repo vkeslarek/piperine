@@ -1,4 +1,4 @@
-//! Scope: DC sweep parity (requirements PAR-06 AC 3 and PAR-08 AC 3): the current through `v1` of
+//! Scope: DC sweep parity: the current through `v1` of
 //! a diode twin, solved at each sweep value of ngspice's export, agrees with ngspice's `i(v1)`
 //! under `DC_CURRENT`, sign unchanged. `diode_iv` covers -1 V to 0.8 V; `diode_rev` covers
 //! -1 V to -20 V, where the `gmin` shunt (1e-12 S times the bias) clears the current floor.

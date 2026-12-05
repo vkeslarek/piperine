@@ -1,4 +1,4 @@
-//! Scope: the MSL Book's source in `docs/book/` (STD-18): that the three source files are in the
+//! Scope: the MSL Book's source in `docs/book/`: that the three source files are in the
 //! repository, that `build.py` writes an ignored `index.html`, and that every `msl` block of
 //! `content.html` is MSL the parser accepts. The Book is read with plain string functions over the
 //! HTML (sections by `<section id="..">`, blocks by `<pre data-lang="..">`, code spans by
@@ -232,7 +232,7 @@ fn the_chapter_has_a_part_per_namespace() {
     assert!(absent.is_empty(), "no heading with `std::<name>` for: {absent:?}; headings: {heads:?}");
 }
 
-/// Prelude exports the Book does not name: none since `resolved-nets` T27 removed `Wire`, `SumNet` and `Drive` from `std`.
+/// Prelude exports the Book does not name: none since `resolved-nets` removed `Wire`, `SumNet` and `Drive` from `std`.
 const STD_BEHIND_THE_BOOK: [&str; 0] = [];
 
 #[test]
@@ -277,7 +277,7 @@ fn the_chapter_explains_the_prelude_and_the_engine_items() {
 }
 
 /// Markers of chapter blocks that use library names the standard library does not hold yet: none since `resolved-nets`
-/// T27 gave `std` `Driven` and the modules over `Resolve<Driven>`.
+/// `resolved-nets` gave `std` `Driven` and the modules over `Resolve<Driven>`.
 const BLOCKS_AHEAD_OF_STD: [&str; 0] = [];
 
 #[test]

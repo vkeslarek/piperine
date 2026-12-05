@@ -1,5 +1,4 @@
-//! A user nature's tolerances and compatible natures, read from MSL source (analog-operators
-//! AO-10, U7; docs/spec Part V §17.1): the `abstol` a nature declares reaches the bound circuit
+//! A user nature's tolerances and compatible natures, read from MSL source (U7; docs/spec Part V §17.1): the `abstol` a nature declares reaches the bound circuit
 //! as the tolerance of the node (potential) or of the branch unknown and its row (flow); two
 //! compatible natures meeting at one node give it the smaller potential `abstol` and leave the
 //! operating point where an all-`Electrical` design puts it; natures whose flow names differ

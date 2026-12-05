@@ -1,4 +1,4 @@
-//! The DC adjoint driver (dv-gradients T8, DVG-08/10): one transpose solve
+//! The DC adjoint driver: one transpose solve
 //! `Jᵀλ = ∂f/∂x` at the converged operating point combines with each
 //! parameter's `∂F/∂p` to yield `∂f/∂p = −λᵀ·∂F/∂p` for **every**
 //! requested parameter from that one solve. The economic heart of the

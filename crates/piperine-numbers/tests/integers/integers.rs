@@ -1,5 +1,5 @@
 //! `Limbs` and the wide integers against exact oracles: `num-bigint` for any width, `u128` and
-//! `i128` wrapping arithmetic for widths up to 128 bits (CV-32; design-d.md "Tech Decisions").
+//! `i128` wrapping arithmetic for widths up to 128 bits (design-d.md "Tech Decisions").
 
 
 use num_bigint::BigUint;

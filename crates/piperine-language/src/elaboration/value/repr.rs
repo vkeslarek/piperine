@@ -1,4 +1,4 @@
-//! A hand-written `impl Repr for T` (part I §2 rules 2 and 4, GN-05), carried end to end: the type's IR entry
+//! A hand-written `impl Repr for T` (part I §2 rules 2 and 4), carried end to end: the type's IR entry
 //! names its `WIDTH` and two IR functions, `T.encode` (the type to `[bool; WIDTH]`) and `T.decode`
 //! (`[bool; WIDTH]` to `Option` of the type), so a carrier of it commits the levels `encode` gives and reads
 //! its value back by `decode`.
@@ -145,7 +145,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The levels word a carrier of a hand-written layout starts at when it writes no initial value: the levels `encode` gives
-    /// for the `default` value of its type (GN-32 AC 2, §3.3.4), run for the arguments of its `impl`. `None` after a diagnostic.
+    /// for the `default` value of its type (§3.3.4), run for the arguments of its `impl`. `None` after a diagnostic.
     pub(in crate::elaboration) fn encoded_default(&mut self, encode: DeclarationId, arguments: &[ConcreteValue], default: piperine_ir::TypeConstant) -> Option<piperine_ir::TypeConstant> {
         let DeclarationKind::Fn(data) = &self.state.design.declaration_data(encode).kind else { return None };
         let body = data.body.clone()?;

@@ -352,7 +352,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// A method call: a built-in the stdlib's own item stands for (`prev`, `cast`, ..), or
     /// a `Deferred` or `Unresolved` one resolved against the Appendix H catalogue on the type of
-    /// its receiver, the row recorded (DIG-02). Every other method is `P0001` naming it.
+    /// its receiver, the row recorded. Every other method is `P0001` naming it.
     pub(super) fn method_call(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expression(expr);
@@ -368,7 +368,7 @@ impl ExpressionTyping<'_, '_> {
         let carrier_method = match res {
             PomResolution::Builtin(id) => Builtin::of(*id),
             // a receiver whose type the resolver could not give (a param, §5.3.1): the name is still a row of the table
-            _ => crate::pom::builtin_method(name).and_then(Builtin::of),
+            _ => crate::pom::BuiltinId::method_named(name).and_then(Builtin::of),
         };
         if carrier_method == Some(Builtin::Others) && self.carriers().others_on_one_driver(expr, *recv, args) {
             return None;

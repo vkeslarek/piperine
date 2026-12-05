@@ -1,5 +1,4 @@
-//! The generated code of the forms the IR amendments of msl-digital add (design "Amendments
-//! behind the IR"; spec DIG-09, DIG-10, DIG-11, DIG-12, DIG-13), on hand-built IR compiled once
+//! The generated code of the forms the IR amendments of msl-digital add (design "Amendments behind the IR"; spec), on hand-built IR compiled once
 //! and run on the solver: `now()` and `is_static()`, hoisted names, timers, records, the
 //! flow of a potential branch and the previous value of a carrier. Every expected instant and
 //! value is written from the rule cited at its assertion (`docs/spec/`, abi.md), never read

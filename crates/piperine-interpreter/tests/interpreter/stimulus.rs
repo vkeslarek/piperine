@@ -1,4 +1,4 @@
-//! The function of an `ac_stim` site (feature `ir-interp`, INT-11 AC 1): `RE = mag·cos(phase)`
+//! The function of an `ac_stim` site: `RE = mag·cos(phase)`
 //! and `IM = mag·sin(phase)`, and exactly `RE = mag`, `IM = 0` when the site has no phase.
 
 use piperine_ir::{Addend, BodyNode, BodySpec, Branch, BranchKind, IrBuilder, NodeRole, Operator, IrOrigin, QuantityRole, AnalogSite, Statement, Terminal};

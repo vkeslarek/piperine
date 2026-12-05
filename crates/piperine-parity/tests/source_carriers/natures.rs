@@ -1,5 +1,4 @@
-//! Natures of every kind run from MSL source on the Rust backend (feature `resolved-nets`, RN-01
-//! and RN-08): each model is written in `tests/natures/`, elaborated by the front end, compiled on
+//! Natures of every kind run from MSL source on the Rust backend: each model is written in `tests/natures/`, elaborated by the front end, compiled on
 //! the transpiled backend and run on the solver. Every expected value is written from the rule it
 //! cites (§4 rule 12, §5.2.1, §6 rule 2), with its closed form beside the assertion, never read
 //! back from the model.

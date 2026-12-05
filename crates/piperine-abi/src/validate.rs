@@ -1,4 +1,4 @@
-//! The shape-local rules of abi.md §9 (feature `solver-abi-core`, SAC-09):
+//! The shape-local rules of abi.md §9:
 //! the bind checks that need one shape and no net. Lists are read only
 //! through `List::get`, every index is checked before it is followed, and no
 //! constant is interpreted before it is known. The rules that need nets (one

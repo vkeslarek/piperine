@@ -1,4 +1,4 @@
-//! Structural guards for the three-crate solver split (SR-04, SR-05):
+//! Structural guards for the three-crate solver split:
 //! `piperine-solver` owns the events and the public face; `piperine-analog-solver`
 //! and `piperine-digital-solver` depend on nothing in the tree but the device ABI
 //! crate `piperine-abi` (MD-61), which is a leaf; they name nothing of each
@@ -87,11 +87,11 @@ const ANALOG_MODULES: &[&str] = &[
 
 /// The modules the digital sub-solver holds.
 const DIGITAL_MODULES: &[&str] = &[
-    "advance.rs",
+    "engine/advance.rs",
     "dag.rs",
     "engine.rs",
     "error.rs",
-    "instant.rs",
+    "engine/instant.rs",
     "limits.rs",
     "net.rs",
     "observe.rs",

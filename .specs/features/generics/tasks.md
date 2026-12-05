@@ -1296,8 +1296,8 @@ Proof: run elabgen | test the_pom_keeps_the_generic_function_as_written ... ok
 **C7** - Methods with `self`, associated functions and associated constants of an `impl` on a struct or enum run with Rust's meaning. (GN-03, AC 1; T35)
 Proof: run srcgen | test methods_associated_functions_and_constants_run_with_rusts_meaning ... ok
 
-**C8** - An `impl` on a module is `E0130`. (GN-03, AC 2; T26)
-Proof: run typestraits | test an_impl_on_a_module_is_e0130 ... ok
+**C8** - An `impl` on a module is `E0130`. (GN-03, AC 2; T26) (retired by code-clarity T155: an impl on a module type is accepted, E0130 is gone (generics phase D, templates are values, user decision 2026-11-22, commit cd9af339d))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C9** - A method named `changed`, `prev`, `others` or `inflow` is `E0131`. (GN-03, AC 3; T26)
 Proof: run typestraits | test a_method_named_like_a_carrier_method_is_e0131 ... ok
@@ -1404,8 +1404,8 @@ Proof: run typeshandles | test a_probe_of_a_handle_in_a_function_is_not_e0450 ..
 Proof: run interp | test each_generics_form_is_refused_by_name ... ok
 Proof: run elabhandles | test a_handle_call_lowers_to_its_written_out_body ... ok
 
-**C39** - The forms of phases C, D and E stay `P0001` naming the form. (GN-29, AC 2; T42)
-Proof: run typesgen | test phase_c_d_and_e_forms_stay_p0001_by_name ... ok
+**C39** - The forms of phases C, D and E stay `P0001` naming the form. (GN-29, AC 2; T42) (retired by code-clarity T155: the interim gate (UnfinishedForms) that kept later-phase forms P0001 was deleted when the phases landed (commit 52e5b1d14))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C40** - The 7 ngspice twins print the bytes they printed before. (GN-30, AC 1; every phase)
 Proof: run twins | test every_twin_prints_the_bytes_it_printed_before_the_move ... ok
@@ -1435,12 +1435,12 @@ Proof: run elabgen | test the_elaborator_reads_types_only_through_the_substituti
 **C48** - Instance names compile to Rust and nested argument lists spell apart. (GN-02, AC 1; T10)
 Proof: run tgen | test instance_names_compile_and_nested_arguments_spell_apart ... ok
 
-**C49** - A call of a generic `extern "intrinsic"` function types through the generic path (`E0181` for a parameter nothing gives, `E0187` for a missing bound) and elaboration refuses it by name, never as "generic function". (GN-01, AC 1; fix round, finding 10)
-Proof: run typesgen | test a_call_of_a_generic_extern_intrinsic_types_through_the_generic_path ... ok
+**C49** - A call of a generic `extern "intrinsic"` function types through the generic path (`E0181` for a parameter nothing gives, `E0187` for a missing bound) and elaboration refuses it by name, never as "generic function". (GN-01, AC 1; fix round, finding 10) (retired by code-clarity T155: logic and matches_bits are lowered, so elaboration no longer refuses a generic extern call by name (explicit-unknowns phase B, MD-78, commit 80960adda); typing is held by a_call_of_an_extern_intrinsic_types_over_the_logic_of_std)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C50** - A call whose lowering is unsupported is never dropped from a reaction, `analog` or a body `let`, whatever the position in the function that holds it (tail, `if` arm, block tail, `match` arm). (GN-29; fix round 2, finding 12)
-Proof: run elabgen | test a_generic_extern_call_is_never_dropped_in_any_position ... ok
-Proof: run elabgen | test a_logic_call_in_a_function_tail_is_refused_by_name ... ok
+Proof: run elabgen | test generics::a_pattern_call_lowers_in_any_position ... ok
+Proof: run elabgen | test generics::a_logic_call_in_a_function_tail_lowers ... ok
 
 ---
 

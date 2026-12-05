@@ -1,4 +1,4 @@
-//! Scope: the reference documentation of the object model (POM-13): `docs/pom/`
+//! Scope: the reference documentation of the object model: `docs/pom/`
 //! names every public type and every reflection method, maps every production of
 //! Appendix B.3.2, holds only MSL examples that parse, and is listed in the
 //! `mkdocs.yml` navigation. The executed `rust` examples are doctests of
@@ -196,7 +196,7 @@ impl SpecAppendix {
         let text = std::fs::read_to_string(PomSourceTree::repository().join("crates/piperine-language/src/pom/builtin.rs")).unwrap();
         text.lines()
             .filter_map(|l| {
-                let rest = l.trim_start().strip_prefix("row(\"")?;
+                let rest = l.trim_start().strip_prefix("BuiltinInfo::new(\"")?;
                 let (name, rest) = rest.split_once('"')?;
                 let kind = rest.split("BuiltinKind::").nth(1)?.split(|c: char| !c.is_alphanumeric()).next()?;
                 Some((name.to_string(), kind.to_string()))

@@ -1,5 +1,5 @@
 //! Scope: the specification's own code blocks as the acceptance corpus of the
-//! MSL parser (requirement MSLP-03). Every ```` ```rust* ```` fence in
+//! MSL parser. Every ```` ```rust* ```` fence in
 //! `docs/spec/*.md` is extracted at test time and classified by its info
 //! string: `rust` must parse with zero diagnostics, `rust,compile_fail`
 //! illustrates an error and must report at least one, `rust,fragment` is a

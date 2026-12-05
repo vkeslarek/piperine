@@ -1,5 +1,5 @@
 //! `RunSpec`: one validated run request, whether a `[run.<name>]` table of `Piperine.toml` or
-//! the flags of the command line spelled it (CLI-03, CLI-09 AC 3 and 5). Every fault is a
+//! the flags of the command line spelled it. Every fault is a
 //! `P0010`: at the span of the key, the value or the run's name when the manifest gave it, with
 //! no span when a flag did.
 
@@ -76,7 +76,7 @@ pub enum RequestAnalysis {
         with_respect_to: Vec<String>,
     },
     /// The noise analysis: the density of `output` from `from` to `to` hertz; with `input`, also
-    /// referred to that source instance (AO-05).
+    /// referred to that source instance.
     Noise {
         /// Output whose noise density is measured.
         output: String,
@@ -155,9 +155,9 @@ pub struct RunSpec {
     pub records: Option<PathBuf>,
     /// Destination for the plot, if requested.
     pub plot: Option<PathBuf>,
-    /// Whether the terminal shows the passing `checks` records too (CLI-06 AC 7).
+    /// Whether the terminal shows the passing `checks` records too.
     pub all_checks: bool,
-    /// The session options (HII-01), read for every analysis.
+    /// The session options, read for every analysis.
     pub options: RequestOptions,
     /// What spelled the request, kept so that flags can be merged and validated again.
     keys: Keys,
@@ -235,8 +235,8 @@ const OPTION_NAMES: [&str; 5] = ["reltol", "abstol", "vntol", "trtol", "temp"];
 /// The lowest temperature, degrees Celsius: `temp` must be above it.
 const ABSOLUTE_ZERO: f64 = -273.15;
 
-/// The keys of a run table, in the order CLI-03 AC 1 lists them, then the session options of
-/// HII-01.
+/// The keys of a run table, in the order of the request spec, then the session options of
+/// a session.
 const RUN_KEYS: [&str; 36] = [
     "bench", "top", "analysis", "stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "print", "streams",
     "params", "backend", "csv", "records", "plot", "all_checks", "reltol", "abstol", "vntol", "trtol", "temp", "resolution", "maxrounds",
@@ -599,7 +599,7 @@ points = 5
         assert!(RunSpec::from_flags("divider", &RequestOverrides::default()).is_err(), "no analysis");
     }
 
-    /// The nine option keys of HII-01 AC 1, as a run table gives them.
+    /// The nine session option keys, as a run table gives them.
     const ALL_OPTIONS: &str = "reltol = 1e-4\nabstol = 1e-13\nvntol = 2e-6\ntrtol = 5\ntemp = 75\nresolution = 1e-12\nmaxrounds = 30\nmaxmicro = 500\nmax_steps = 4000000\nnodeset = { \"Top.a\" = 1.5, \"Top.b\" = 0 }\n";
 
     #[test]

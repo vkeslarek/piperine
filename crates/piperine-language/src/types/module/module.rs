@@ -73,8 +73,7 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
-    /// `name: T = default where cond;` — `T` is `f64`, `bool`, an integer, a unit enum, an `Option` (PI-01 to PI-03), a module (its value a template
-    /// `Name { params }`, PI-04) or a struct, tuple or array of plain data (CV-18); `where` is `bool` (`E0318`).
+    /// `name: T = default where cond;` — `T` is `f64`, `bool`, an integer, a unit enum, an `Option`, a module (its value a template `Name { params }`) or a struct, tuple or array of plain data; `where` is `bool` (`E0318`).
     pub(in crate::types) fn param(&mut self, decl: DeclarationId, param: &ParamData) {
         let ty = self.expressions().lower_type(param.value_type).and_then(|ty| match ty {
             CheckedType::F64 | CheckedType::Bool | CheckedType::Module(_) => Some(ty),
@@ -653,8 +652,7 @@ impl ModuleTyping<'_, '_> {
     /// Every carrier of this module that has a value from `(0, 0)` on (§3.3.4): a `signal` or an `out` port of a
     /// one-driver nature with no initial value needs a value type that implements `Default`, else `E0187` at the
     /// declaration naming the carrier and `Default` (once per declaration). The one driver may specify the value
-    /// instead: an undelayed definition of the carrier, or an `out` port of a child instance it is handed to
-    /// (§3.3.4, EU-04 AC 7); a delayed definition does not. An array of carriers is judged per element: the message
+    /// instead: an undelayed definition of the carrier, or an `out` port of a child instance it is handed to (§3.3.4); a delayed definition does not. An array of carriers is judged per element: the message
     /// names the elements no driver names (`coverage.rs`). An `in` port is driven by its caller.
     pub(in crate::types) fn missing_initial_values(&mut self, children: &[DeclarationId]) {
         for decl in children.iter().copied() {

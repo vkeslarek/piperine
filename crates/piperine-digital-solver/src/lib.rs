@@ -1,19 +1,20 @@
-//! The digital engine of the device ABI: byte nets (`net`, `store`), a commit
-//! queue (`queue`), a levelized function order (`dag`, `plan`), the instant
-//! (`instant`, `run`) and the time advance (`advance`, `tick`) of the engine
-//! (`engine`), the values an instant passes through (`passing`), what the
-//! engine observes (`observe`), its caps (`limits`) and its loud failures
-//! (`error`). It names no analog concept and depends on no crate of the
-//! workspace but `piperine-abi`.
+//! The digital engine of the device ABI: byte nets (`net`, `store`, `array`), a commit queue (`queue`), a levelized function
+//! order (`dag`, `plan`), the instant (`instant`, `run`) and the time advance (`advance`, `tick`) of the engine (`engine`),
+//! the commits of the settle phase (`settle`), why a look-ahead stops (`landing`), what the engine observes (`observe`), its
+//! caps (`limits`) and its loud failures (`error`). The `journal` of changes behind `mark`/`rewind` and the values an instant
+//! passes through (`passing`) are private. It names no analog concept and depends on no crate of the workspace but
+//! `piperine-abi`.
+//!
+//! Data path: `DigitalPlan` → `EngineDigital` (the instants and ticks it runs) → `ObservationBuffer`, whose failures are a
+//! `DigitalError`.
 
 #![deny(missing_docs)]
 
-pub mod advance;
 pub mod array;
 pub mod dag;
 pub mod engine;
+pub use engine::{advance, instant};
 pub mod error;
-pub mod instant;
 pub(crate) mod journal;
 pub mod landing;
 pub mod limits;

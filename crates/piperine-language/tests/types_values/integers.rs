@@ -1,4 +1,4 @@
-//! Integer types of `piperine_language::types` (feature `msl-digital`, DIG-01, DIG-02): `UInt<N>`,
+//! Integer types of `piperine_language::types`: `UInt<N>`,
 //! `Int<N>`, `uN`, `iN` and their `const` items; the type an integer literal takes from its
 //! position (§1 rule 7); the range of a literal (`E0909`); the widths and floats outside the
 //! subset (`P0001`, `E0103`, part I §1 and its error table). Expected types and codes are those

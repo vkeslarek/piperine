@@ -12,6 +12,8 @@
 //! - `std_crate`: `StdCrate`, a standard library written in a test and a root crate over it.
 //! - `twin`: `TwinSource`, a twin of `tests/e2e/twins/` loaded from disk.
 //! - `spec_corpus` and `spec_tables`: the fenced blocks and the tables of the specification's markdown.
+//!
+//! Data path: `PomSource` (a design built from text) → `CheckedSource` (the same source type checked) → `Ir`.
 
 #![deny(missing_docs)]
 

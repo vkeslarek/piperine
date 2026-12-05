@@ -1,4 +1,4 @@
-//! The naming rules (CC-05): a declared name is made of words, or of terms of the domain glossary,
+//! The naming rules: a declared name is made of words, or of terms of the domain glossary,
 //! and a bare type name is declared once.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -164,8 +164,7 @@ impl NamingRules {
     const NAMED: [ScannedKind; 8] = [ScannedKind::Type, ScannedKind::Trait, ScannedKind::Field, ScannedKind::Variant, ScannedKind::Method, ScannedKind::FreeFunction, ScannedKind::NestedFunction, ScannedKind::Module];
 
     /// Every declared name is made of words of the dictionary or terms of the glossary; the name of a
-    /// method of a trait `impl` is the trait's, and is left out, and so is a golden's (generated output, CC-09: its
-    /// names are the model's).
+    /// method of a trait `impl` is the trait's, and is left out, and so is a golden's (generated output, : its names are the model's).
     pub fn undeclared_words(scan: &ItemScan, glossary: &Glossary, dictionary: &Dictionary) -> Findings {
         let mut findings = Findings::new();
         for item in scan.items().iter().filter(|item| Self::NAMED.contains(&item.kind) && !item.is_documentation_exempt() && !OwnershipRules::is_golden(&item.file)) {

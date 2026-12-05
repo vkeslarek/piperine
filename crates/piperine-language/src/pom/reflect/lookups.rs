@@ -1,7 +1,7 @@
 //! The lookups of the design's reflection face: its declarations and the handles by name.
 
 use super::{Const, Declaration, Enum, ReflectedFunction, Impl, ReflectedModule, Namespace, ReflectedNature, Reflect, Struct, ReflectedTrait};
-use crate::pom::design::Design;
+use crate::pom::Design;
 use crate::pom::ids::DeclarationId;
 
 impl Design {

@@ -1,6 +1,6 @@
 //! The transpiler of a checked `Ir`: each body that runs is planned, and the design is printed as Rust and
 //! compiled: print, key, look in the cache, build on a miss (the ABI `rlib` once, then the design's `cdylib`),
-//! load (design "Architecture Overview"; RS-01 to RS-04, RS-08). Nothing in `compile` runs during an analysis: a
+//! load (design "Architecture Overview"). Nothing in `compile` runs during an analysis: a
 //! design is compiled once, before the first one.
 
 use std::path::Path;
@@ -87,7 +87,7 @@ impl Transpiler {
     }
 
     /// Whether a param of the design holds a type the pin carries beyond `f64` and `bool`: an
-    /// integer, an enum or an `Option` (PI-01 to PI-03). Its generated reads spell `runtime::UnsignedInteger` and
+    /// integer, an enum or an `Option`. Its generated reads spell `runtime::UnsignedInteger` and
     /// `runtime::Carried`, so its runtime is the files of `runtime` and not `real.rs` alone.
     pub fn carried_params(&self) -> bool {
         self.ir.bodies().any(|body| body.params().iter().any(|param| !matches!(param.value_type, ValueType::F64 | ValueType::Bool)))
@@ -134,7 +134,7 @@ impl Transpiler {
     /// `settings.cache`, and loads it.
     ///
     /// The cache key is the SHA-256 of the generated source, the runtime source, the embedded
-    /// ABI sources, the output of `rustc -vV` and the flags (RS-Q3). A hit invokes the compiler
+    /// ABI sources, the output of `rustc -vV` and the flags. A hit invokes the compiler
     /// zero times. A cached library whose bytes fail the manifest hash is removed and rebuilt
     /// once; a second failure is the load error. A compiler error is `Error::CompileFailed`
     /// with the compiler's standard error, and the generated source stays on disk where the
@@ -184,7 +184,7 @@ impl Transpiler {
         Compiled::bind(self.ir.clone(), &self.plans, entry, loaded, report)
     }
 
-    /// The cache keys of a design: its own, then the ABI library's (RS-Q3). A design's key is the SHA-256 of
+    /// The cache keys of a design: its own, then the ABI library's. A design's key is the SHA-256 of
     /// the generated `source`, the `runtime` files, the compiler's `version_text`, the flags and the `abi_files`
     /// (the name and text of each file of the ABI crate); the library's own key leaves out the first two. The ABI
     /// contract is edited in place and stays major 1, so its text is in the key: an entry built against an earlier

@@ -1,4 +1,4 @@
-//! The Book, chapter by chapter, run through `piperine::` (feature `root-e2e`, RE-01 to RE-03): each chapter's models
+//! The Book, chapter by chapter, run through `piperine::`: each chapter's models
 //! run through `ApiProject` and `Session`, a model the Book shows refused is asserted refused with the codes and messages
 //! the tool gives, and the two guards read the Book's text itself: `inventory_guard` (every block has one row of
 //! `tests/book/inventory.tsv`) and `claims_guard` (every sentence that states a value or an outcome has a row).

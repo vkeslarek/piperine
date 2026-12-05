@@ -1,4 +1,4 @@
-//! The whole-model check (S3, GN-08): every module, function, `const` and `impl` function of every
+//! The whole-model check (S3): every module, function, `const` and `impl` function of every
 //! crate, `std` included, is typed, reached from a top or not, so a library with no `[run]` and an item
 //! nothing places are checked as a run would check them.
 //!
@@ -7,7 +7,7 @@
 //! with every item, in source order, each with the code the item has when reached. `std` is seeded
 //! like any crate: no library item waits for an instantiation to be typed. A generic function, and a method of a
 //! generic `impl`, are checked once at their definition (Q1 (c), design D19). A generic module is
-//! checked the same way (GN-13); a generic struct or enum, and what sits inside one, is left out.
+//! checked the same way; a generic struct or enum, and what sits inside one, is left out.
 
 use crate::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic};
 

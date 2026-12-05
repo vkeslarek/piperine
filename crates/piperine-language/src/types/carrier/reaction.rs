@@ -1,4 +1,4 @@
-//! Reactions (DIG-05, part IV §12.1): the head of an `on` is an `Event` (`E0430`), its body holds
+//! Reactions (part IV §12.1): the head of an `on` is an `Event` (`E0430`), its body holds
 //! value statements and commits `place <- value [after d];`. A commit has the targets of a
 //! definition (`E0222`, `E0220`), the value type of its target (`E0432`) and an `f64` delay
 //! (`E0433`); a carrier is driven by definitions or by commits of a module, never both (`E0221`).

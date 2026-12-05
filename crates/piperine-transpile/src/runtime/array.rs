@@ -1,4 +1,4 @@
-//! `CarrierArray`: an array of carriers as a reaction reads it (composite-values CV-24, CV-25).
+//! `CarrierArray`: an array of carriers as a reaction reads it.
 //!
 //! A `WHOLE` read cell of an array pin holds an `ArrayView` over the microstep's snapshot (abi.md §3.1), so an array of
 //! `1 << 32` elements is never copied into a frame: `get`, `previous` and `changed` read one element through the

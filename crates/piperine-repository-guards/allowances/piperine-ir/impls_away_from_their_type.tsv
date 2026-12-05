@@ -1,5 +1,0 @@
-crates/piperine-ir/src/check.rs::Ir	1
-crates/piperine-ir/src/dependencies/queries.rs::Body	1
-crates/piperine-ir/src/print.rs::Ir	2
-crates/piperine-ir/src/reading.rs::Ir	1
-crates/piperine-ir/src/written_locals.rs::Ir	1

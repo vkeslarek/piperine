@@ -1,6 +1,4 @@
-//! Hand-written devices for the ABI engine's tests (feature `solver-abi-digital`, SAD-06 and SAD-08;
-//! abi.md §11.4 and §11.7).
-//!
+//! Hand-written devices for the ABI engine's tests (abi.md §11.4 and §11.7).
 //! Every device is a plain `impl Device` over a shape built once. Pin names and cells are listed above
 //! each device. Each `eval` and `react` bumps a per-thread call counter (`CallCounts`), so a test can
 //! count the calls its own engine made: a test runs on its own thread, so counts never mix.

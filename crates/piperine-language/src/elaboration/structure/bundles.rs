@@ -1,4 +1,4 @@
-//! A bundle at a placement (feature `resolved-nets-bundles`, BN-03; spec part II §7 rules 8 and 14): a bundle port of the
+//! A bundle at a placement (spec part II §7 rules 8 and 14): a bundle port of the
 //! placed module is given a bundle carrier of the parent (each field joins the field of the same name) or a literal
 //! `Cell { wl: w, bl: b }` (each named field joins the carrier or node it is given). Each field of the port is one
 //! carrier or terminal of the child, in the order of the port's leaves, the order `Design::module_items` gives the

@@ -1,5 +1,4 @@
-//! The compiled `RefRamp` and `Pid` on the solver under a scripted sequence of 200 samples
-//! (feature `ir-rust`, RS-13 AC 7; check C91). A compiled `Script` body, run by the same 200 MHz
+//! The compiled `RefRamp` and `Pid` on the solver under a scripted sequence of 200 samples (check C91). A compiled `Script` body, run by the same 200 MHz
 //! oscillator, holds `run`, `target` and `meas` steady around each rising edge and moves them
 //! half a period before the next one (at each falling edge); it steps through soft-start, a step
 //! of the measurement up and down to both rails, a lower target, `run` dropped and `run`

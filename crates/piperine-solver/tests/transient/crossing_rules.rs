@@ -1,6 +1,4 @@
-//! Crossings across operating points and the run errors of crossings and step caps
-//! (feature `solver-crossings`, SCX-02, SCX-03; docs/spec Part IV §13 rule 5, Part V §16.1
-//! rule 2, §17.2 rule 5, §17.3): a `CROSS` watch compares successive solutions, so it fires in
+//! Crossings across operating points and the run errors of crossings and step caps (docs/spec Part IV §13 rule 5, Part V §16.1 rule 2, §17.2 rule 5, §17.3): a `CROSS` watch compares successive solutions, so it fires in
 //! the round of an operating point that moves it above zero, and at a later operating point of
 //! the same circuit; an invalid `ttol` or `etol` is `E0510`, an invalid step cap `E0509`.
 

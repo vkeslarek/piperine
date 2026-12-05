@@ -1,6 +1,6 @@
 //! `Record`: an `emit` record as the host receives it; `Streams`, which decodes the solver's
 //! record observations into records; and `RecordSink`, where a session hands each one over as
-//! the solver delivers it (CLI-06; contract D1, D2, D7).
+//! the solver delivers it (contract D1, D2, D7).
 //!
 //! A record names its site: `ObservationKind::Record { site: Some((reaction, statement)), bytes }`
 //! on the pin path `<instance path>.<stream>`. `Ir::record_at` gives the instance and the site;
@@ -66,7 +66,7 @@ pub enum ApiRecordField {
     Wide(crate::number_cell::WideCell),
     /// A text literal of the site.
     Text(String),
-    /// The name of the variant an enum with no payload holds (CV-22).
+    /// The name of the variant an enum with no payload holds.
     Variant(String),
     /// A tuple, an array, a struct, an enum or an `Option`: the tree of its parts.
     Composite(Box<CompositeCell>),
@@ -120,7 +120,7 @@ impl Streams {
         paths
     }
 
-    /// Keeps only the streams `entries` name (CLI-12 AC 1, 2): an entry is a stream's name,
+    /// Keeps only the streams `entries` name: an entry is a stream's name,
     /// which keeps that stream of every instance, or one stream's full path
     /// `<instance path>.<stream>`. No entry keeps every stream. An entry that matches no stream
     /// of the design is `E0801`.
@@ -278,7 +278,7 @@ pub(crate) struct RecordDelivery {
     /// The recorder of a transient's rows, which holds the nets as they change.
     pub(crate) recorder: Option<Rc<RefCell<Recorder>>>,
     /// The instant of the last `sim` record whose `finish` is known true: where the run ended
-    /// by its own model's decision (msl-fixes FIX-02).
+    /// by its own model's decision.
     pub(crate) finished: Rc<RefCell<Option<f64>>>,
 }
 

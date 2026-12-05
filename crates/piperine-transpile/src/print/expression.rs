@@ -129,21 +129,21 @@ pub struct ExpressionReads {
     pub carriers: Vec<String>,
     /// By body branch: the variable of a potential branch's flow pin (`i(a, b)`, msl-digital A5).
     pub flows: Vec<String>,
-    /// By derivative site: the variable of its rate pin (`rate(D<k>)`, analog-structure AS-07).
+    /// By derivative site: the variable of its rate pin (`rate(D<k>)`).
     pub derivatives: Vec<String>,
-    /// By delay site: the variable of its output pin (`delay<k>.value`, analog-operators AO-02).
+    /// By delay site: the variable of its output pin (`delay<k>.value`).
     pub delays: Vec<String>,
-    /// By noise source: the variable of its input's `VALUE` (`noise<k>.value`, AO-03). A body
+    /// By noise source: the variable of its input's `VALUE` (`noise<k>.value`). A body
     /// printed with none reads 0 where a source is read: a reaction or a guard (§14.8.5).
     pub noises: Vec<String>,
     /// By session parameter: the variable of its pin, an `Option<f64>` known when the host gave
-    /// the parameter (`simparam`, AO-07).
+    /// the parameter (`simparam`).
     pub session_parameters: Vec<String>,
     /// By body param: the variable its pin's `PREVIOUS` was decoded into (`p.prev()`, §5.3.1).
     pub param_previous: Vec<String>,
     /// By body carrier: the variable its pin's `PREVIOUS` was decoded into (`c.prev()`, A7).
     pub previous: Vec<String>,
-    /// By body carrier: the variable its others pin was decoded into (`s.others()`, resolved-nets RN-03).
+    /// By body carrier: the variable its others pin was decoded into (`s.others()`).
     pub others: Vec<String>,
     /// By body carrier: the variable holding whether the drive net its pin reads is present (the `driving` byte, read
     /// by a `resolve` of the carriers it gathers).

@@ -1,4 +1,4 @@
-//! Scope: chapter 4 of the Book, "Traits and generics" (feature `root-e2e`, RE-02 and RE-03): the file of
+//! Scope: chapter 4 of the Book, "Traits and generics": the file of
 //! the chapter (`clip.msl`, closures passed to the methods of an `Option`) runs through `piperine::` and
 //! gives the values the chapter states, the listings whose forms the compiler does not run yet (a trait's
 //! methods, generic functions, a generic struct, const parameters, functions passed as values) are asserted

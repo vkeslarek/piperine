@@ -1,4 +1,4 @@
-//! Analog forms of `piperine_language::types` (TYP-04): probes through `access` aliases and
+//! Analog forms of `piperine_language::types`: probes through `access` aliases and
 //! `potential`, contributions (`+>`), and the core primitives of the subset (`ddt`, `ac_stim`,
 //! `limit`, the environment functions), with the codes `E0240`, `E0410`, `E0417` and `E0450`.
 //! Every source is `Top` with two `E` nodes, one `T` node and an `analog` block under test.

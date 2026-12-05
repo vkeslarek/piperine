@@ -1,5 +1,4 @@
-//! The fixture devices of the ABI engine's tests (feature `solver-abi-digital`,
-//! SAD-06 and SAD-08): each passes the ABI's shape validation, and a timer, a
+//! The fixture devices of the ABI engine's tests: each passes the ABI's shape validation, and a timer, a
 //! flip-flop and an inverter bind into a plan by net name.
 
 use piperine_device_fixtures::digital::{And2, CheckedParameter, ClockWatch, Counter, DataFlipFlop, LaterDelayed, BitFaulty, Inverter, Odd, Rearm, MultiRecorder, DriveDisjunction, Rogue, Sampler, Setter, Settler, Stub, Successor, Timer};

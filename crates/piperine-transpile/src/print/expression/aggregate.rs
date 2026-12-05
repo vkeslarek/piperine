@@ -1,4 +1,4 @@
-//! The aggregate forms of the IR as Rust (composite-values CV-13, CV-20): construction of tuples,
+//! The aggregate forms of the IR as Rust: construction of tuples,
 //! arrays, structs and enum variants; field and element reads; `len`; variant tests and
 //! fields; `Option` packing; `default`; and the comparison of aggregates. An assignment through
 //! field and index projections is a statement (`print/statement.rs`). Each is plain Rust over the

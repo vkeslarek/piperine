@@ -1,4 +1,4 @@
-//! Scope: templates as elaboration values (generics phase D, GN-21 to GN-23; `docs/spec` §8.4):
+//! Scope: templates as elaboration values (`docs/spec` §8.4):
 //! a template folds from a `const`, a param and the result of a function, two equal templates
 //! are one value, a placement through any of them is the instance the written placement makes,
 //! and a binning function places the module and params its arguments choose.

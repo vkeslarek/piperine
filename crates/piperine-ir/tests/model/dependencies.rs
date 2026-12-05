@@ -1,4 +1,4 @@
-//! Scope: the static dependency sets and the affine test (IR-09). `Body::dependencies` on the
+//! Scope: the static dependency sets and the affine test. `Body::dependencies` on the
 //! five hand-built device bodies (direct addends, `ddt` addends, `limit` and `ac_stim` sites,
 //! `where` checks), reached through locals and function calls; the fixed order of each set;
 //! `Body::is_affine` with one row per operator of the affine rule.

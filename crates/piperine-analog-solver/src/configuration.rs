@@ -4,7 +4,7 @@
 //! strategies (owned by [`ConvergencePlan`](crate::convergence::ConvergencePlan)),
 //! `StepperGains` parameterizes the transient PI stepper, and `TraceFlags`
 //! carries the diagnostic toggles that used to be read from `PIPERINE_TRACE_*`
-//! env vars inline. Every default equals the literal it replaced (SS-09 parity).
+//! env vars inline. Every default equals the literal it replaced (parity).
 
 use std::io::Write;
 use std::sync::{Arc, Mutex};
@@ -136,7 +136,7 @@ impl Default for StepperGains {
     }
 }
 
-/// Diagnostic trace toggles (SS-08). Replaces the inline
+/// Diagnostic trace toggles. Replaces the inline
 /// `PIPERINE_TRACE_{GMIN,SRC,TRAN}` env reads: the env vars seed the flags via
 /// [`TraceFlags::from_environment`], and the code paths read the typed fields.
 /// Default-off, matching the previous unset-env behavior.
@@ -214,7 +214,7 @@ mod tests {
     use super::*;
 
     /// Parity by construction: every config default equals the inline literal
-    /// it replaces (SS-09).
+    /// it replaces.
     #[test]
     fn defaults_equal_the_literals_they_replace() {
         let gmin = GminSchedule::default();

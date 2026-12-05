@@ -1,8 +1,8 @@
-//! DC parameter-sensitivity stamp collection (dv-gradients DVG-04/06/07): the
+//! DC parameter-sensitivity stamp collection: the
 //! `∂F/∂param` collector that, at the converged operating point, asks each
 //! device instance for its parameter derivative — analytically through the
-//! partials its shape declares against the param (DVG-04/05), by differencing
-//! two evaluations otherwise (DVG-06).
+//! partials its shape declares against the param, by differencing
+//! two evaluations otherwise.
 //!
 //! The fallback differences two assemblies at the **same** operating point
 //! (the parameter is perturbed, the voltages are not) — never a re-solve — so
@@ -10,9 +10,9 @@
 //! `∂F/∂p` becomes approximate, never the solve count.
 //!
 //! Every derivative carries the engine that produced it, and the collector
-//! names each instance that needed the fallback, by path (DVG-07) — never a
-//! silent accuracy change. The DC adjoint driver (T8) wraps this collector with
-//! the real transpose solve (T7).
+//! names each instance that needed the fallback, by path — never a
+//! silent accuracy change. The DC adjoint driver wraps this collector with
+//! the real transpose solve.
 
 use std::collections::{HashMap, HashSet};
 
@@ -39,7 +39,7 @@ pub struct ParamRequest {
     pub param: String,
 }
 
-/// How a parameter derivative was computed (DVG-07 — always reported).
+/// How a parameter derivative was computed (— always reported).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SensitivityEngine {
     /// Analytic `∂F/∂p` from the partials the shape declares against the param.
@@ -68,7 +68,7 @@ const DP_REL: f64 = 1e-6;
 
 
 /// Collects `∂F/∂param` per request, recording which elements used the
-/// stamp-perturbation fallback (DVG-07). One collector per operating point;
+/// stamp-perturbation fallback. One collector per operating point;
 /// the converged node voltages are passed to [`ParamStampCollector::collect`].
 pub struct ParamStampCollector<'a> {
     circuit: &'a mut CircuitInstance,

@@ -1,4 +1,4 @@
-//! Temperature protocol contract tests (ABI-19/20) on the `Device` trait: the
+//! Temperature protocol contract tests on the `Device` trait: the
 //! `TEMPERATURE` global holds the run's temperature before the first
 //! evaluation, a host running a temperature sweep re-seeds it through
 //! `CircuitInstance::set_temperature`, and a device with no `TEMPERATURE` pin
@@ -10,7 +10,7 @@ use piperine_device_fixtures::solver_devices::temperature::{Thermal};
 use piperine_solver::abi::{AnalogReference, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, AnalysisContext, Solver, Tolerances};
 
-/// ABI-19: when the solver enters an analysis, the `TEMPERATURE` global
+/// When the solver enters an analysis, the `TEMPERATURE` global
 /// holds the run's temperature before the first evaluation: the very first
 /// operating point already reads it.
 #[test]
@@ -30,7 +30,7 @@ fn set_temperature_called_before_first_load() {
     );
 }
 
-/// ABI-20: a temperature sweep point change re-seeds the global; the next
+/// A temperature sweep point change re-seeds the global; the next
 /// solve uses the new temperature.
 #[test]
 fn temperature_sweep_reseeds_every_element() {
@@ -48,7 +48,7 @@ fn temperature_sweep_reseeds_every_element() {
     assert!((TemperatureCircuit::output_voltage(&mut circuit, &out) - nominal * 1.0e-3).abs() < 1e-9);
 }
 
-/// ABI-19 edge case: a device with no `TEMPERATURE` pin is unaffected.
+/// Edge case: a device with no `TEMPERATURE` pin is unaffected.
 #[test]
 fn default_set_temperature_is_noop() {
     let mut b = CircuitBuilder::new("default-noop");

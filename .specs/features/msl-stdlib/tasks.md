@@ -816,7 +816,7 @@ Proof: run resolve | test intrinsic_fn_with_a_body_is_e0125 ... ok
 Proof: run resolve | test is_intrinsic_reads_the_abi ... ok
 
 **C24** - WHEN a file of any crate declares `extern "C" fn g(x: f64) -> f64;` THEN the POM report no diagnostic and `is_intrinsic()` be false. (STD-04, AC 5)
-Proof: run docs | test resolve::extern_abi_fn_is_not_intrinsic ... ok
+Proof: run resolve | test resolve::extern_abi_fn_is_not_intrinsic ... ok
 
 **C25** - WHEN a model calls an intrinsic function of `std` THEN the POM classify the call `CallClass::Function` and resolve the callee to that declaration. (STD-04, AC 6)
 Proof: run resolve | test a_call_to_an_intrinsic_resolves ... ok
@@ -845,14 +845,14 @@ Proof: run resolve | test an_unlinked_member_keeps_its_slot ... ok
 **C33** - WHEN a `known`, `known_or` or `is_known` call is linked THEN the trait's method list the call in `references()`. (STD-06, AC 5)
 Proof: run resolve | test a_blanket_call_is_a_reference_of_the_trait_method ... ok
 
-**C34** - The root `std/lib.msl` declare these `pub` namespaces and no other item: `constants`, `carriers`, `values`, `analog`, `nets`, `convert`, `monitor`, `io`, `prelude`. (STD-07, AC 1)
-Proof: run std | test std_root_declares_nine_namespaces ... ok
+**C34** - The root `std/lib.msl` declare these `pub` namespaces and no other item: `constants`, `carriers`, `values`, `analog`, `nets`, `convert`, `monitor`, `io`, `prelude`. (STD-07, AC 1) (retired by code-clarity T155: the standard library gained the logic namespace so the nine-namespace and eight-reexport counts no longer hold (explicit-unknowns (MD-78: no value carries a flag), commit 08fd1771d))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C35** - The file of each namespace hold the items of its section: `constants` §1 rule 3; `carriers` the natures `Bit`, `Electrical`, `Thermal`, `VSignal` (§4) and the module `Short` (§11); `values` §22.1; `analog` §22.2; `nets` §22.3; `convert` §22.4; `monitor` §22.5; `io` §22.6. (STD-07, AC 2)
 Proof: run std | test each_namespace_holds_its_section ... ok
 
-**C36** - The file `std/prelude.msl` hold one `pub use crate::<namespace>::*;` per namespace of rule 1 other than `prelude`, and no other item. (STD-07, AC 3)
-Proof: run std | test prelude_is_eight_reexports ... ok
+**C36** - The file `std/prelude.msl` hold one `pub use crate::<namespace>::*;` per namespace of rule 1 other than `prelude`, and no other item. (STD-07, AC 3) (retired by code-clarity T155: the standard library gained the logic namespace so the nine-namespace and eight-reexport counts no longer hold (explicit-unknowns (MD-78: no value carries a flag), commit 08fd1771d))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C37** - The embedded list of `std` files name the root first and every other file once. (STD-07, AC 4)
 Proof: run std | test embedded_list_names_every_file_once ... ok
@@ -879,7 +879,7 @@ Proof: run std | test every_index_item_is_pub ... ok
 Proof: run std | test std_declares_no_core_name ... ok
 
 **C45** - The six constants of `std::constants` have the values of the table of §1: `Q` 1.602176634e-19, `K_B` 1.380649e-23, `EPS0` 8.8541878128e-12, `PI` and `E` equal to Rust's `f64` constants, `inf` written `1.0 / 0.0`. (STD-08, AC 7)
-Proof: run excerpts | test library::constants_have_the_values_of_the_standard ... ok
+Proof: run std | test library::constants_have_the_values_of_the_standard ... ok
 
 **C46** - The modules `zi_np`, `zi_zd` and `zi_zp` each place exactly one `zi_nd`, and `laplace_np`, `laplace_zd` and `laplace_zp` exactly one `laplace_nd`. (STD-08, AC 8)
 Proof: run std | test root_forms_place_their_coefficient_form ... ok
@@ -917,8 +917,8 @@ Proof: run std | test no_export_has_a_core_name ... ok
 **C57** - WHEN a model calls `clk.rise()` on a port `clk: Bit` THEN the POM resolve the call to the function `rise` of the `impl Bit` of `std::values`. (STD-09, AC 6)
 Proof: run std | test bit_rise_resolves_into_std_values ... ok
 
-**C58** - WHEN a model calls `d.known()` on a port `d: Bit<u8>` THEN the POM resolve the call to the method `known` of the trait `Known` of `std::values`. (STD-09, AC 7)
-Proof: run std | test known_resolves_into_std_values ... ok
+**C58** - WHEN a model calls `d.known()` on a port `d: Bit<u8>` THEN the POM resolve the call to the method `known` of the trait `Known` of `std::values`. (STD-09, AC 7) (retired by code-clarity T155: level, known_or and merge no longer resolve (explicit-unknowns (MD-78: no value carries a flag), commit 12c76b9fc))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C59** - WHEN a model places `D2A(d, a, vdd)` and `A2D(a, q)` THEN the POM link each instance to the module of `std::convert`. (STD-09, AC 8)
 Proof: run std | test converters_resolve_into_std_convert ... ok
@@ -995,8 +995,8 @@ Proof: run galleries | test no_gallery_has_an_unresolved_member ... ok
 **C83** - WHEN a gallery names a `std` item the gate's table lists for it THEN that item's `references()` include a reference in the root file, and the item's crate answer `is_std()`. (STD-14, AC 4)
 Proof: run galleries | test every_gallery_references_its_std_items ... ok
 
-**C84** - The gate build 18 fences and fail when it finds another number. (STD-14, AC 5)
-Proof: run galleries | test the_gate_builds_18_fences ... ok
+**C84** - The gate build 18 fences and fail when it finds another number. (STD-14, AC 5) (retired by code-clarity T155: the galleries were rewritten in the explicit model, the gate counts other fences than 18 (explicit-unknowns (MD-78: no value carries a flag), commit 1cf00c4a6))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C85** - IF a gallery is not clean THEN the gate fail and print, per fence, the spec file and line, each diagnostic's code and source text, and each unresolved member's name. (STD-14, AC 6)
 Proof: run galleries | test a_dirty_gallery_is_reported_by_fence ... ok
@@ -1011,10 +1011,10 @@ Proof: run galleries | test every_gallery_lists_a_std_item ... ok
 Proof: run resolve | test the_constants_are_not_builtin ... ok
 
 **C89** - WHEN a model names `K_B` THEN the POM resolve it to `Resolution::Decl` of the constant of `std::constants`. (STD-15, AC 2)
-Proof: run docs | test resolve::boltzmann_constant_resolves_to_std_constants ... ok
+Proof: run resolve | test resolve::boltzmann_constant_resolves_to_std_constants ... ok
 
 **C90** - The built-in table hold a row `Transient` of kind `Variant` and no row `Tran`. (STD-15, AC 3)
-Proof: run excerpts | test library::transient_is_the_kind_and_tran_the_module ... ok
+Proof: run std | test library::transient_is_the_kind_and_tran_the_module ... ok
 
 **C91** - The rows of kind `Type`, `Trait`, `Fn`, `Module`, `Event`, `Statement`, `Node`, `ImplicitParam`, `Member` and `Method`, and the variants `Some`, `None`, `Dc`, `Ac`, `Noise`, `Static`, be the rows the table has today. (STD-15, AC 4)
 Proof: run resolve | test the_core_rows_are_unchanged ... ok

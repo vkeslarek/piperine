@@ -1,4 +1,4 @@
-//! Generation in a module body (generics GN-17, part III §8.2.7, §8.2.23, §8.2.24): `for` and `if` over module items, run
+//! Generation in a module body (part III §8.2.7, §8.2.23, §8.2.24): `for` and `if` over module items, run
 //! at elaboration. [`GeneratedItems`] is what one body's generation unrolls into: for each item written inside a generation,
 //! the iterations that elaborate it, each with the constant its loop variables stand for and the ordinal it has in every
 //! `for` around it. A `for` over an empty range elaborates its items never (an empty array); an `if` elaborates the items of
@@ -154,7 +154,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The reactions of a `digital` block whose items are `items`, each with the iteration it is made for, in the order the
     /// generation unrolls them: a `for` around reactions makes one per iteration, iteration by iteration, inside the place of
-    /// the `for` in source order (GN-19, §12.1.2).
+    /// the `for` in source order (§12.1.2).
     pub(in crate::elaboration) fn digital_sequence(&mut self, items: &[DeclarationId]) -> Vec<(DeclarationId, Iteration)> {
         let outer = std::mem::take(&mut self.state.structure.generated.sequence);
         self.expand_items(items, None);

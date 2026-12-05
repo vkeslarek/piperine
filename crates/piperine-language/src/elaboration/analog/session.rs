@@ -1,4 +1,4 @@
-//! `simparam(name)` (Part IV §14.4, analog-operators AO-07, design mechanism 5): the session
+//! `simparam(name)` (Part IV §14.4, design mechanism 5): the session
 //! parameter `name`, an `Option<f64>` constant during an analysis: `Some` of what the run gave it,
 //! else `None` (user decision 2026-11-23: no default argument, no `E0456`; a model writes
 //! `simparam("x").unwrap_or(1.0)`). It lowers to `Expr::SessionParameter`, one `SessionParameter`

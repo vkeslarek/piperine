@@ -1,5 +1,4 @@
-//! Every function of every M1 body against the partials verifier (feature `ir-interp`, INT-03
-//! AC 4): at three bias points, with `rel_tol` 1e-6, each declared partial agrees with its
+//! Every function of every M1 body against the partials verifier: at three bias points, with `rel_tol` 1e-6, each declared partial agrees with its
 //! central difference; the diode's limit is probed where `LIMITED = PROPOSED`, `LAST` held at
 //! the proposed value so `pnjlim` returns it.
 

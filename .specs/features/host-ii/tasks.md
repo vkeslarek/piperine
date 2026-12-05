@@ -19,6 +19,9 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile**: `cargo test -p piperine-transpile --test print derive::`
 **Run paritylib**: `cargo test -p piperine-parity --lib`
 **Run deviation**: `cargo test -p piperine-parity --test parity deviation::`
+**Run deviation_corpus**: `cargo test -p piperine-parity --test parity corpus::`
+**Run deviation_sensitivity**: `cargo test -p piperine-parity --test parity sensitivity::`
+**Run deviation_temp**: `cargo test -p piperine-parity --test parity temp::`
 **Run parity**: `cargo test -p piperine-parity --test parity`
 **Run newparity**: `env -u PIPERINE_NGSPICE cargo test -p piperine-parity --test parity -- --nocapture`
 **Run apilib**: `cargo test -p piperine-api --lib`
@@ -1163,10 +1166,10 @@ Proof: run apioptions | test a_smaller_trtol_takes_more_steps ... ok
 Proof: run apioptions | test a_run_past_max_steps_fails_and_succeeds_when_raised ... ok
 
 **C15** - `temp_res` at 75 °C agrees with ngspice under `DC_VOLTAGE`. (HII-03, AC 1; T8)
-Proof: run deviation | test temp::temp_res ... ok
+Proof: run deviation_temp | test temp::temp_res ... ok
 
 **C16** - `temp_res` with no `temp` agrees with ngspice at 27 °C. (HII-03, AC 2; T8)
-Proof: run deviation | test temp::temp_resistor_at_the_default_temperature ... ok
+Proof: run deviation_temp | test temp::temp_resistor_at_the_default_temperature ... ok
 
 **C17** - A `tf` table has `gain`, `input_impedance`, `output_impedance` in order. (HII-04, AC 1; T12)
 Proof: run apilib | test table::tests::a_transfer_table_has_three_rows_in_order ... ok
@@ -1199,7 +1202,7 @@ Proof: run apilib | test request::tests::tf_and_pz_need_input_and_output ... ok
 Proof: run apilib | test table::tests::a_sensitivity_table_has_a_row_per_with_respect_to ... ok
 
 **C27** - The derivatives of `sens_divider` agree with ngspice under `SENSITIVITY`. (HII-06, AC 2; T16)
-Proof: run deviation | test sensitivity::sens_divider ... ok
+Proof: run deviation_sensitivity | test sensitivity::sens_divider ... ok
 
 **C28** - A `sens` run without `wrt` or with it empty is `P0010`. (HII-06, AC 3; T11)
 Proof: run apilib | test request::tests::sensitivity_needs_a_non_empty_with_respect_to ... ok
@@ -1279,8 +1282,8 @@ Proof: run apihost | test driving_a_carrier_that_is_not_a_top_input_is_e0804 ...
 **C53** - A drive of the wrong type is `E0802`. (HII-12, AC 4; T26)
 Proof: run apihost | test a_drive_of_the_wrong_type_is_e0802 ... ok
 
-**C54** - An undriven top input reads unknown. (HII-12, AC 5; T26)
-Proof: run apihost | test an_undriven_top_input_is_unknown ... ok
+**C54** - An undriven top input reads unknown. (HII-12, AC 5; T26) (retired by code-clarity T155: a pin holds the bytes of its type, no known byte (explicit-unknowns (MD-78: no value carries a flag), commit 173dea8f2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C55** - A set at 0 applies before the analysis. (HII-13, AC 1; T27)
 Proof: run apihost | test a_set_at_zero_applies_before_the_analysis ... ok
@@ -1304,10 +1307,10 @@ Proof: run apihost | test subscribe_before_the_run_narrows_the_streams ... ok
 Proof: run apihost | test subscribe_after_the_run_is_e0805 ... ok
 
 **C62** - A fatal run keeps its records, prints its `msg` and exits 1. (HII-15, AC 1; T30)
-Proof: run clianalyses | test run::a_fatal_run_prints_its_message_and_exits_1 ... ok
+Proof: run clirun | test run::a_fatal_run_prints_its_message_and_exits_1 ... ok
 
 **C63** - `piperine test` prints `FAIL <name> (fatal at <t>: <msg>)`. (HII-15, AC 2; T31)
-Proof: run clianalyses | test commands::test_prints_fail_fatal_with_the_message ... ok
+Proof: run clicommands | test commands::test_prints_fail_fatal_with_the_message ... ok
 
 **C64** - `finish` without `failed` is not a failure. (HII-15, AC 3; T29)
 Proof: run apilib | test verdict::tests::a_finish_record_does_not_fail_the_verdict ... ok
@@ -1370,10 +1373,10 @@ Proof: run apilib | test params::tests::no_set_gives_the_folded_constants ... ok
 Proof: run twins | test every_twin_prints_the_bytes_it_printed_before_the_long_run ... ok
 
 **C84** - The existing parity targets pass unedited and every twin has its test. (HII-21, AC 2; T10)
-Proof: run deviation | test corpus::every_twin_has_a_circuit_and_a_test ... ok
+Proof: run deviation_corpus | test corpus::every_twin_has_a_circuit_and_a_test ... ok
 
 **C85** - The new parity targets print the skip line when ngspice is disabled. (HII-21, AC 3; T8)
-Proof: run deviation | test temp::temp_res ... ok
+Proof: run deviation_temp | test temp::temp_res ... ok
 
 **C86** - Every Book listing is what the binary prints. (HII-22, AC 1; T40)
 Proof: run clibook | test every_cli_listing_of_the_book_is_what_the_binary_prints ... ok
@@ -1478,7 +1481,7 @@ Proof: run apireach | test a_periodic_steady_state_moves_with_temp_and_nodeset .
 Proof: run apianalyses | test a_pss_orbit_that_does_not_close_at_the_step_says_so ... ok
 
 **C120** - The twin `temp_res` run through a `Session` with its run keys agrees with ngspice under the same contract. (HII-03, AC 1 and 2; F9) 
-Proof: run deviation | test temp::temp_resistor_through_a_session ... ok
+Proof: run deviation_temp | test temp::temp_resistor_through_a_session ... ok
 
 **C121** - The twin `tf_divider` run through a `Session` with its run keys agrees with ngspice under the same contract. (HII-04, AC 2; F9) 
 Proof: run newparity | test tf_divider_through_a_session ... ok
@@ -1487,7 +1490,7 @@ Proof: run newparity | test tf_divider_through_a_session ... ok
 Proof: run newparity | test pz_lowpass_through_a_session ... ok
 
 **C123** - The twin `sens_divider` run through a `Session` with its run keys agrees with ngspice under the same contract. (HII-06, AC 2; F9) 
-Proof: run deviation | test sensitivity::sensitivity_divider_through_a_session ... ok
+Proof: run deviation_sensitivity | test sensitivity::sensitivity_divider_through_a_session ... ok
 
 **C124** - The twin `pss_rc` run through a `Session` with its run keys agrees with ngspice under the same contract. (HII-07, AC 4; F9) 
 Proof: run newparity | test pss_rc_through_a_session ... ok

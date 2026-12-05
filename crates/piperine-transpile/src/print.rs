@@ -1,23 +1,21 @@
 //! The printer: the IR and its plans as one Rust source text, with fixed layout rules (4-space
 //! indentation, one statement per line, every item under a comment naming its IR path and
-//! origin) so the text reads the same on every build (RS-02).
+//! origin) so the text reads the same on every build.
 
 pub mod analog;
+pub use analog::{limit, site};
 pub mod contribution;
-pub mod cross;
 pub mod derive;
 pub mod delay;
 pub mod derivative;
 pub mod digital;
+pub use digital::{cross, reaction};
 pub mod expression;
 pub mod library;
 pub mod lift;
-pub mod limit;
 pub mod noise;
-pub mod reaction;
 pub mod record;
 pub mod shape;
-pub mod site;
 pub mod statement;
 pub mod text;
 pub mod trace;

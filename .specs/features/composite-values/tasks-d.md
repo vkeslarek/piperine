@@ -25,6 +25,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run planw**: `cargo test -p piperine-plan --test shape number_widths::`
 **Run rtw**: `cargo test -p piperine-transpile --lib rt::widths`
+**Run rtw_runtime**: `cargo test -p piperine-transpile --lib runtime::`
 **Run tw**: `cargo test -p piperine-transpile --test print number_widths::`
 **Run typesw**: `cargo test -p piperine-language --test types_values number_widths::`
 **Run elabw**: `cargo test -p piperine-language --test elab_values number_widths::`
@@ -943,7 +944,7 @@ Proof: run srcw | test f128_is_ieee_binary128_bit_for_bit_in_every_operation_and
 Proof: run quad | test f128_arithmetic_and_square_root_are_correctly_rounded ... ok
 
 **C155** - The exact H.2 methods and predicates on `f128` follow H.2 rules 1 to 5, 8 to 10. (CV-31, AC 1; T96)
-Proof: run conversions | test quad::f128_exact_methods_follow_the_value_method_of_the_methods_appendix ... ok
+Proof: run quad | test quad::f128_exact_methods_follow_the_value_method_of_the_methods_appendix ... ok
 
 **C156** - Every `as` conversion among every float and integer width follows §1.4.5, rounded once. (CV-30 AC 1, CV-31 AC 1, CV-32 AC 1; T97)
 Proof: run conversions | test every_as_conversion_follows_the_table_of_1_4_5 ... ok
@@ -1052,7 +1053,7 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: `cargo test -p piperine-cli --test twins`
 
 **C192** - The runtime raises §1 rule 11's panics for wide integers and `clamp`, and carries every new width's bytes and levels (§2). (CV-32 AC 1, CV-29 AC 2, the runtime half; T113)
-Proof: run rtw | test widths::tests::the_runtime_raises_msl_panics_and_carries_every_width ... ok
+Proof: run rtw_runtime | test runtime::widths::tests::the_runtime_raises_msl_panics_and_carries_every_width ... ok
 
 **C191** - The build has no warning. (CV-35, AC 2; T126)
 Proof: `cargo build -p piperine-numbers -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`

@@ -1,5 +1,4 @@
-//! `ddt` off a whole addend, run from MSL source on the Rust backend (feature `analog-structure`,
-//! AS-07 and AS-04 AC 1): a factor of a product with a probe, a result read by an event, with an
+//! `ddt` off a whole addend, run from MSL source on the Rust backend: a factor of a product with a probe, a result read by an event, with an
 //! `abstol`, and the held state of §11.2's `Bounded`. Each module is written in
 //! `tests/structure/derivative.msl`; every expected value is written from the criterion it cites.
 #![cfg(unix)]

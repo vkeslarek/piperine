@@ -1126,7 +1126,7 @@ Proof: run elabnatures | test a_loop_through_a_one_driver_carrier_across_instanc
 Proof: run relax | test a_released_loop_keeps_no_earlier_level ... ok
 
 **C31** - In a relaxation pass `resolve` gets only the present drives, in order; a present drive holds a value of its type and is passed (RN-05, AC 7)
-Proof: run relax | test an_absent_drive_is_left_out_and_a_present_one_is_passed ... ok
+Proof: run relax | test relax::an_absent_drive_is_left_out_and_a_present_one_is_passed_whatever_its_value ... ok
 
 **C32** - A nature resolved by `Driven::strongest` gives the four rows of §22.3.2 (RN-06, AC 1)
 Proof: run sourcenets | test strongest_gives_the_table_of_22_3_2 ... ok
@@ -1144,13 +1144,13 @@ Proof: run sourcenets | test tribuf_drives_strong_or_high_impedance ... ok
 Proof: run sourcenets | test a_pull_wins_only_while_every_stronger_drive_is_released ... ok
 
 **C37** - `Keeper` drives X at `Weak` before any 0 or 1, holds the last level the others drove at `Weak` after they release, and does not record an X (RN-06, AC 6)
-Proof: run sourcenatures | test nets::a_keeper_drives_weak_unknown_until_it_sees_a_level_then_holds_it ... ok
+Proof: run sourcenets | test nets::a_keeper_drives_weak_unknown_until_it_sees_a_level_then_holds_it ... ok
 
 **C38** - `Tran` with `en` high drives each side with the other's `others()`; low `Driven::Z` (RN-06, AC 7)
 Proof: run sourcenets | test tran_drives_each_side_with_the_others_of_the_other ... ok
 
 **C39** - `Tgate` joins `a` and `y` while `s` is high or `sn` low, and drives neither otherwise (RN-06, AC 8)
-Proof: run sourcenatures | test nets::tgate_joins_while_select_high_or_select_complement_low ... ok
+Proof: run sourcenets | test nets::tgate_joins_while_select_high_or_select_complement_low ... ok
 
 **C40** - In `op` and `dc` resolved nets run at `(0, ·)` and each sweep point; in `ac` they are constant (RN-06, AC 9)
 Proof: run sourceresolved | test resolved_nets_run_at_the_microsteps_of_each_sweep_point_and_hold_in_ac ... ok
@@ -1168,7 +1168,7 @@ Proof: run sourcenets | test bidir_acts_as_driven_on_a_contended_net ... ok
 Proof: run sourcenets | test a_change_of_driving_is_a_time_point_and_a_jump ... ok
 
 **C45** - Two `Bidir`s alone on a net stop the run with `E0511` naming both drives (RN-07, AC 5)
-Proof: run sourcenatures | test nets::two_bidirectionals_alone_stop_the_run_with_e0511 ... ok
+Proof: run sourcenets | test nets::two_bidirectionals_alone_stop_the_run_with_e0511 ... ok
 
 **C46** - A `VSignal` node with one potential driver solves and its readers load it with no flow (RN-08, AC 1)
 Proof: run sourcenatures | test a_signal_flow_node_with_one_driver_solves_and_loads_nothing ... ok
@@ -1261,7 +1261,7 @@ Proof: run typesnatures | test a_library_module_on_a_nature_without_resolve_driv
 Proof: run booknatures | test the_book_no_longer_says_the_alarm_is_refused ... ok
 
 **C76** - The four worked nets of "Driving with strength" (digital#17 to digital#20) give the tables of Appendix F.4.1 to F.4.4 (RN-09, AC 5)
-Proof: run bookcorestd | test digital::the_four_worked_nets_give_the_tables_of_function_4 ... ok
+Proof: run bookdigital | test digital::the_four_worked_nets_give_the_tables_of_function_4 ... ok
 
 **C77** - The chapter's block of signal families (natures#2) elaborates and each carrier starts at the value its line states, `sda` at `Driven::Z` (RN-09, AC 6)
 Proof: run booknatures | test signals_of_every_family_run ... ok

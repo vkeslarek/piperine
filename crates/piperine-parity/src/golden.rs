@@ -121,7 +121,7 @@ impl Golden {
 
     /// Fails naming the first point where the solver's grid `actual` leaves the export's first
     /// column, or naming both lengths when they differ. The export is compared at its own print
-    /// precision (PAR-06 AC 5, amended): a solver abscissa matches an exported one when it rounds
+    /// precision (amended): a solver abscissa matches an exported one when it rounds
     /// to the same printed decimal, i.e. lies within half a unit in the last printed digit of the
     /// exported token. The digit count is read from each token, never assumed.
     pub fn same_grid(&self, export: &str, actual: &[f64]) {

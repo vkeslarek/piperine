@@ -1,4 +1,4 @@
-//! `table_model` at elaboration (§22.2.15, PI-10): the control string is parsed (`E0703`), the table is
+//! `table_model` at elaboration (§22.2.15): the control string is parsed (`E0703`), the table is
 //! read as the constant it is and validated (`E0704`), and the call lowers to `Expr::Table` over the
 //! samples, which the run only evaluates.
 

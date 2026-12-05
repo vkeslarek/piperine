@@ -1,5 +1,4 @@
-//! Scope: the printer's names of generic instances (GN-02, D8) and of a hand-written `Repr`
-//! (GN-05): IR built by hand with instance names (`swap::<u8>`, `Pair<u8>`) is compiled with the
+//! Scope: the printer's names of generic instances (D8) and of a hand-written `Repr`: IR built by hand with instance names (`swap::<u8>`, `Pair<u8>`) is compiled with the
 //! runtime by `rustc` and run; nested argument lists spell apart.
 #![cfg(unix)]
 
@@ -82,7 +81,7 @@ fn main() {
     assert_eq!(out.trim(), "9 3 10");
 }
 
-/// A one-hot enum whose `Repr` is written by hand (§2, GN-05), built from the MSL it transcribes.
+/// A one-hot enum whose `Repr` is written by hand (§2), built from the MSL it transcribes.
 struct OneHot;
 
 impl OneHot {
@@ -224,7 +223,7 @@ fn module_instance_names_compile_and_list_in_the_library() {
     assert_eq!(compiled.loaded().names(), vec!["Ladder::<3>", "idt::<State>~r=1k", "idt::<State>~r=2k"]);
 }
 
-/// A compiled body that reads the run's temperature as the `Option` pair `temperature()` is (GN-24, GN-25).
+/// A compiled body that reads the run's temperature as the `Option` pair `temperature()` is.
 struct RunTemperature;
 
 impl RunTemperature {

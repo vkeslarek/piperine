@@ -1,5 +1,4 @@
-//! The commit queue of the ABI engine (feature `solver-abi-digital`, SAD-09;
-//! abi.md §6 C2 and C3): pending commits by due instant, the order commits to
+//! The commit queue of the ABI engine (abi.md §6 C2 and C3): pending commits by due instant, the order commits to
 //! one instant apply in, and transport removal.
 
 use piperine_digital_solver::net::DigitalNetId;
@@ -109,7 +108,7 @@ fn next_due_is_the_earliest_instant() {
     assert_eq!(c, q, "a queue clones for the checkpoint");
 }
 
-/// HYG-14 AC 2: a rewind undoes pushes, the removals a push or a cancel makes (C3) and the
+/// A rewind undoes pushes, the removals a push or a cancel makes (C3) and the
 /// commits taken, so the queue equals the copy taken at the mark, order and all; marks nest.
 #[test]
 fn a_queue_rewind_restores_its_pending_commits() {

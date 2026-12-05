@@ -1,6 +1,6 @@
-//! Scope: chapter 9 of the Book, "Digital behavior" (feature `root-e2e`, RE-02 and RE-03): the counter
+//! Scope: chapter 9 of the Book, "Digital behavior": the counter
 //! and its 257 `state` records, the set-reset latch, the multiply-accumulate pipeline, the debouncer
-//! and the PWM (their integer params run since params-and-io, T35: the Book's own text, no param written as a literal), the checks and `finish()`, the monitors, and the
+//! and the PWM (their integer params run since the earlier work: the Book's own text, no param written as a literal), the checks and `finish()`, the monitors, and the
 //! eight mistakes of the chapter's table, run through `piperine::`. Each test opens with the inventory
 //! ids it holds, from `tests/book/inventory.tsv`.
 

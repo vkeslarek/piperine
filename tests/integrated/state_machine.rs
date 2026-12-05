@@ -1,4 +1,4 @@
-//! `state_machine` (IT-07): a 10 MHz sequencer steps an enum-carried phase through charge, hold and dump of
+//! `state_machine`: a 10 MHz sequencer steps an enum-carried phase through charge, hold and dump of
 //! a 1 nF capacitor behind two switches; an `A2D` at 0.9 V +- 10 mV reports over-voltage, two
 //! consecutive edges with it enter a 30-period fault that dumps the capacitor, and the retry after
 //! it is clean once the source is back at 1 V. [`PhaseMachine`] is the sequencer written from its
@@ -227,7 +227,7 @@ impl Stream {
 }
 
 /// The printed column `name` of an enum as a vector indexed by row: the declaration index of the variant each
-/// row prints (a host reads the variant's name since composite-values CV-22).
+/// row prints (a host reads the variant's name since).
 struct Printed;
 
 impl Printed {

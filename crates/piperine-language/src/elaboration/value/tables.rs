@@ -1,4 +1,4 @@
-//! `TableText` and `HexText`: the text `parse_table` and `parse_hex` read at elaboration (§22.6.4, PI-09).
+//! `TableText` and `HexText`: the text `parse_table` and `parse_hex` read at elaboration (§22.6.4).
 //! A text that fits the format and not the `const`'s type is `E0614` (§20 rule 5), naming the source and the
 //! row; a text that is not in the format at all is `E0706` naming the source, the row and the token.
 

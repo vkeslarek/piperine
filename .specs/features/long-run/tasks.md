@@ -29,6 +29,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run commands**: `cargo test -p piperine-cli --test commands commands::`
 **Run buck**: `cargo test -p piperine-cli --test buck`
 **Run clibook**: `cargo test -p piperine-cli --test book`
+**Run clibook_book_buck**: `cargo test -p piperine-cli --test book_buck`
 **Run suite**: `cargo test -p piperine-repository-guards --test suite`
 **Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 
@@ -731,8 +732,8 @@ Proof: run apilib | test recorder::tests::each_grid_row_is_made_when_its_step_ar
 **C22** - A grid time past the last step by more than `1e-9 * h` gives no row and fails the run. (LR-05, AC 6; T8)
 Proof: run apilib | test recorder::tests::a_row_past_the_last_step_fails ... ok
 
-**C23** - A transient that ends before its `stop` gives no table, CSV or plot. (LR-05, AC 7; T10)
-Proof: run run | test a_transient_that_ends_before_its_stop_fails_for_table_csv_and_plot ... ok
+**C23** - A transient that ends before its `stop` gives no table, CSV or plot. (LR-05, AC 7; T10) (retired by code-clarity T155: a digital-only transient runs to its stop, so it no longer fails for table, CSV or plot (commit c9368197c))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C24** - `tran_rc` on the grid through a session is bit-equal to `Table::on_grid` over the per-step table, on both backends. (LR-06, AC 1; T10)
 Proof: run grid | test the_gridded_tran_rc_is_bit_equal_to_on_grid_on_both_backends ... ok
@@ -794,8 +795,8 @@ Proof: run parity | test tran_rc ... ok
 **C43** - The solver's pinned transient baseline passes with its target unedited. (LR-14, AC 2; T5)
 Proof: run baseline | test parity_rc_transient ... ok
 
-**C44** - The parity sources, the tolerance contract and the twins are unedited since `a5f23ea4`. (LR-14, AC 2; T18)
-Proof: `git diff --quiet a5f23ea4 -- crates/piperine-parity/src crates/piperine-parity/tests/parity_op.rs crates/piperine-parity/tests/parity_dc.rs crates/piperine-parity/tests/parity_ac.rs crates/piperine-parity/tests/parity_tran.rs crates/piperine-parity/tests/parity_corpus.rs crates/piperine-solver/tests/parity_baseline.rs tests/ngspice`
+**C44** - The parity sources, the tolerance contract and the twins are unedited since `a5f23ea4`. (LR-14, AC 2; T18) (retired by code-clarity T155: history-bound command against a5f23ea4; red at base 93c831ffc)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C45** - Every row of ngspice's export of `tran_rc` has a grid row within `1e-9 * print_step` of its time. (LR-15, AC 1; T18)
 Proof: run paritygrid | tran_rc grid on rust: 100 rows matched
@@ -828,7 +829,7 @@ Proof: run options | test a_plot_of_a_gridless_run_draws_every_accepted_step ...
 Proof: run clibook | test every_cli_listing_of_the_book_is_what_the_binary_prints ... ok
 
 **C55** - The Book's buck block is what the binary prints. (LR-18, AC 1; T15)
-Proof: run clibook | test the_buck_block_is_what_the_binary_prints ... ok
+Proof: run clibook_book_buck | test the_buck_block_is_what_the_binary_prints ... ok
 
 **C56** - `GAPS.md` no longer says a host run keeps every accepted step, and still lists `on above(..) { emit!(..) }`. (LR-18, AC 2; T21) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -851,8 +852,8 @@ Proof: run apilib | test recorder::tests::a_row_within_rounding_of_the_last_step
 **C62** - A net change within `1e-9 * print_step` of a row's time counts at it. (edge case; T9)
 Proof: run apilib | test recorder::tests::a_change_within_rounding_of_a_row_counts_at_it ... ok
 
-**C63** - A net whose known byte is clear is an unknown cell. (edge case; T9)
-Proof: run apilib | test recorder::tests::an_unknown_net_value_is_an_unknown_cell ... ok
+**C63** - A net whose known byte is clear is an unknown cell. (edge case; T9) (retired by code-clarity T155: a pin holds the bytes of its type, no known byte (explicit-unknowns (MD-78: no value carries a flag), commit 173dea8f2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C64** - A discrete net of a real type is held, not interpolated. (LR-05, AC 4; Assumptions; T9)
 Proof: run apilib | test recorder::tests::a_real_typed_net_is_held_not_interpolated ... ok

@@ -1,4 +1,4 @@
-//! The protocol's step statistics (feature `transient-performance`, TP-01): on scripted sides, one
+//! The protocol's step statistics: on scripted sides, one
 //! accepted step of each end is counted under that end alone, a rejected attempt adds no end, and
 //! a step retaken toward a crossing is counted once. Further down, a real analog side: an RC
 //! behind a digital switch reports one jump step per delivery, and a step forced over the

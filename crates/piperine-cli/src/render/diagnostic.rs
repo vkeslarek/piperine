@@ -1,4 +1,4 @@
-//! `DiagnosticReport`: a failure as the text a user reads on standard error (CLI-02 AC 6, CLI-04 AC 4).
+//! `DiagnosticReport`: a failure as the text a user reads on standard error.
 //! The report itself is the host library's (`Failure::report`); this shell only writes its bytes.
 
 use std::io::{self, Write};

@@ -1,6 +1,6 @@
 # solver-crossings proofs
 
-**HEAD**: f703f924
+**HEAD**: 68b70ac93
 **Tree**: clean
 **Shell**: /bin/sh
 **Result**: 30 pass, 0 fail
@@ -15,7 +15,7 @@
 | C27 | `run solver / test a_landing_costs_a_few_steps_not_a_regrowth ... ok` | pass |
 | C28 | `run solver / test steps_of_a_few_ticks_grow_back ... ok` | pass |
 | C29 | `run solverenv / test analog_and_reactions_read_one_gmin_at_the_transient_start ... ok` | pass |
-| C4 | `run solver / test x_changed_does_not_fire_when_the_settled_value_is_unchanged ... ok` | pass |
+| C4 | `run solverenv_settled_value / test settled_value::unknown_changed_does_not_fire_when_the_settled_value_is_unch` | pass |
 | C5 | `run solver / test a_ramp_lands_within_ttol_plus_one_tick ... ok` | pass |
 | C6 | `run solver / test a_sine_crossing_is_located ... ok` | pass |
 | C7 | `run solver / test an_rc_charge_trips_at_its_threshold ... ok` | pass |
@@ -43,129 +43,142 @@
 `Run digital` - exit 0
 
 ```
-test an_instant_reports_boundary_fired_and_final ... ok
-test a_settle_commit_with_no_delay_is_refused ... ok
-test a_commit_undone_in_its_microstep_is_no_change ... ok
-test a_settled_change_is_one_observation ... ok
-test previous_is_the_value_before_the_microstep ... ok
-test two_commits_to_one_net_settle_to_one_write ... ok
-test start_commits_inits_and_fires_start ... ok
-test a_quiet_commit_does_not_start_a_microstep ... ok
-test the_traced_instant_of_section_15_1 ... ok
-test an_instant_that_never_goes_quiet_is_e0501_naming_the_nets ... ok
+test instant::a_pulse_of_an_element_of_an_array_net_is_passing_as_its_windows ... ok
+test instant::settle_records_carry_the_last_microstep_index ... ok
+test instant::previous_is_the_value_before_the_microstep ... ok
+test instant::a_settled_change_is_one_observation ... ok
+test instant::start_at_commits_initial_value_at_its_tick ... ok
+test instant::start_commits_initializers_and_fires_start ... ok
+test instant::the_last_plain_commit_of_a_microstep_is_the_value ... ok
+test instant::two_commits_to_one_net_settle_to_one_write ... ok
+test instant::the_traced_instant_of_section_15_1 ... ok
+test instant::an_instant_that_never_goes_quiet_is_e0501_naming_the_nets ... ok
 
-test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 88 filtered out; finished in 0.01s
 
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
-     Running tests/instant.rs (/var/tmp/piperine-target/debug/deps/instant-1872408436915898)
+    Finished `test` profile [unoptimized] target(s) in 0.05s
+     Running tests/engine/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-digital-solver/c1f276f3c77f4177/out/engine-c1f276f3c77f4177)
 ```
 
 `Run solver` - exit 0
 
 ```
-test a_landing_costs_a_few_steps_not_a_regrowth ... ok
+test landing_rule::the_open_loop_fixture_gives_the_same_observations_in_both_rules ... ok
+test transient_reentry::the_reentry_state_holds_the_newton_history_and_the_controller ... ok
+test landing_rule::the_declared_rule_lands_on_every_clock_edge_and_the_observable_rule_on_the_input_changes ... ok
+test landing_rule::the_observations_of_both_rules_come_in_time_order ... ok
+test transient_reentry::reentry_from_any_captured_step_matches_the_continuous_run ... ok
+test jump_step::a_jump_step_within_the_tolerance_is_not_retaken ... ok
+test transient_reentry::a_reentry_from_every_recorded_step_continues_bit_for_bit ... ok
+test jump_retake::a_retaken_step_is_never_rejected_by_the_jump_estimate_whatever_the_time_constant ... ok
+test transient_reentry::the_default_reentry_keeps_every_step_state ... ok
 
-test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.26s
+test result: ok. 114 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.57s
 
-
-running 2 tests
-test its_devices_pass_the_partials_verifier ... ok
-test x_changed_does_not_fire_when_the_settled_value_is_unchanged ... ok
-
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
-     Running tests/crossing_rules.rs (/var/tmp/piperine-target/debug/deps/crossing_rules-b948d3f471201c5e)
-     Running tests/protocol_crossings.rs (/var/tmp/piperine-target/debug/deps/protocol_crossings-a49070822fa2ef49)
-     Running tests/settled_value.rs (/var/tmp/piperine-target/debug/deps/settled_value-d9094b11e06d8b5f)
+    Finished `test` profile [unoptimized] target(s) in 0.04s
+     Running tests/protocol/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-solver/6cf274c577571c73/out/protocol-6cf274c577571c73)
+     Running tests/transient/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-solver/f490955e1df165dc/out/transient-f490955e1df165dc)
 ```
 
 `Run solverenv` - exit 0
 
 ```
-running 4 tests
-test its_devices_pass_the_partials_verifier ... ok
-test a_reaction_reads_temperature_gmin_and_source_scale ... ok
-test a_discrete_function_reads_gmin_and_source_scale ... ok
-test analog_and_reactions_read_one_gmin_at_the_transient_start ... ok
+running 6 tests
+test environment::an_ac_operating_point_carries_the_ac_flag ... ok
+test environment::a_noise_operating_point_carries_the_noise_flag ... ok
+test environment::a_transient_operating_point_carries_the_tran_flag ... ok
+test environment::a_reaction_reads_temperature_gmin_and_source_scale ... ok
+test environment::analog_and_reactions_read_one_gmin_at_the_transient_start ... ok
+test environment::a_discrete_function_reads_gmin_and_source_scale ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 108 filtered out; finished in 0.00s
 
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
-     Running tests/environment.rs (/var/tmp/piperine-target/debug/deps/environment-b554f2f596d4baed)
+    Finished `test` profile [unoptimized] target(s) in 0.06s
+     Running tests/transient/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-solver/f490955e1df165dc/out/transient-f490955e1df165dc)
+```
+
+`Run solverenv_settled_value` - exit 0
+
+```
+running 1 test
+test settled_value::unknown_changed_does_not_fire_when_the_settled_value_is_unchanged ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 113 filtered out; finished in 0.00s
+
+    Finished `test` profile [unoptimized] target(s) in 0.05s
+     Running tests/transient/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-solver/f490955e1df165dc/out/transient-f490955e1df165dc)
 ```
 
 `Run parity` - exit 0
 
 ```
-running 7 tests
-test its_devices_pass_the_partials_verifier ... ok
+running 6 tests
+test parity_divider_op_dc ... ok
 test parity_digital_scheduler_snapshot ... ok
 test parity_mixed_signal_dc_settle ... ok
-test parity_divider_op_dc ... ok
 test parity_diode_dc_point ... ok
 test parity_rlc_ac_resonant_peak ... ok
 test parity_rc_transient ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
-     Running tests/parity_baseline.rs (/var/tmp/piperine-target/debug/deps/parity_baseline-0b1b4c73656ab636)
+    Finished `test` profile [unoptimized] target(s) in 0.05s
+     Running tests/parity_baseline.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-solver/13ffaf08b56d1f87/out/parity_baseline-13ffaf08b56d1f87)
 ```
 
 `Run analog` - exit 0
 
 ```
-running 9 tests
-test a_cross_watch_fires_on_a_rising_sign_change ... ok
-test samples_are_the_continuous_pins_reactions_read ... ok
-test accept_fails_with_e0510_on_an_invalid_tolerance ... ok
-test a_var_watch_is_readable_at_an_accepted_solution ... ok
-test rising_reports_a_sign_change_without_accepting ... ok
-test accept_fails_with_e0509_on_an_invalid_cap ... ok
-test a_trace_record_survives_a_rejected_step ... ok
-test accept_reports_the_smallest_cap ... ok
-test an_instance_lists_its_terms_and_var_watches_and_reads_a_term ... ok
+test assembly_watch::a_var_watch_is_readable_at_an_accepted_solution ... ok
+test assembly_watch::a_cap_of_minus_infinity_or_nan_is_e0509 ... ok
+test assembly_watch::accept_fails_with_e0510_on_an_invalid_tolerance ... ok
+test assembly_watch::a_trace_record_survives_a_rejected_step ... ok
+test assembly_watch::a_cross_watch_fires_on_a_rising_sign_change ... ok
+test assembly_watch::accept_reports_the_smallest_cap ... ok
+test assembly_watch::an_infinite_cross_watch_fails_the_solve ... ok
+test assembly_watch::rising_reports_a_sign_change_without_accepting ... ok
+test assembly_watch::an_instance_lists_its_terms_and_var_watches_and_reads_a_term ... ok
+test assembly_watch::samples_are_the_continuous_pins_reactions_read ... ok
 
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 35 filtered out; finished in 0.00s
 
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
-     Running tests/assembly_watch.rs (/var/tmp/piperine-target/debug/deps/assembly_watch-78f836e6cfd00fff)
+    Finished `test` profile [unoptimized] target(s) in 0.05s
+     Running tests/assembly/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-analog-solver/231e2a4c72d92ef4/out/assembly-231e2a4c72d92ef4)
 ```
 
 `Run abi` - exit 0
 
 ```
 running 6 tests
-test a_reaction_may_read_gmin_and_source_scale ... ok
-test a_zeroed_shape_entry_is_an_unknown_constant ... ok
-test a_shape_with_an_unreadable_list_is_refused ... ok
-test the_valid_fixtures_pass ... ok
-test an_index_is_checked_before_it_is_followed ... ok
-test every_shape_local_rule_is_enforced ... ok
+test validate::a_reaction_may_read_gmin_and_source_scale ... ok
+test validate::a_shape_with_an_unreadable_list_is_refused ... ok
+test validate::a_zeroed_shape_entry_is_an_unknown_constant ... ok
+test validate::an_index_is_checked_before_it_is_followed ... ok
+test validate::the_valid_fixtures_pass ... ok
+test validate::every_shape_local_rule_is_enforced ... ok
 
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 17 filtered out; finished in 0.00s
 
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
-     Running tests/validate.rs (/var/tmp/piperine-target/debug/deps/validate-1d6a89bfc874e467)
+    Finished `test` profile [unoptimized] target(s) in 0.04s
+     Running tests/contract/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-abi/807da4ad602b0f28/out/contract-807da4ad602b0f28)
 ```
 
 `Run env` - exit 0
 
 ```
-test a_function_runs_when_a_read_net_changed ... ok
-test a_function_with_unchanged_inputs_is_not_called ... ok
-test a_moving_field_without_a_known_byte_fails ... ok
-test a_relax_group_settles_within_its_bound ... ok
-test an_absent_optional_pin_reads_zero_bytes ... ok
-test a_moving_known_field_is_zeroed_and_observed ... ok
-test every_function_runs_once_at_the_first_instant ... ok
-test changed_is_zero_one_microstep_later ... ok
-test functions_run_after_every_writer_of_their_reads ... ok
-test reactions_and_functions_read_the_continuation_values ... ok
+test functions::an_absent_optional_pin_reads_zero_bytes ... ok
+test functions::a_function_fault_carries_code_tick_and_instance ... ok
+test functions::a_moving_loop_is_e0511_not_a_value_made_up ... ok
+test functions::functions_run_after_every_writer_of_their_reads ... ok
+test functions::a_counter_that_always_moves_is_e0511 ... ok
+test functions::reactions_and_functions_read_the_continuation_values ... ok
+test functions::a_relax_group_settles_within_its_bound ... ok
+test functions::a_function_runs_when_a_read_net_changed ... ok
+test functions::changed_is_zero_one_microstep_later ... ok
+test functions::a_function_with_unchanged_inputs_is_not_called ... ok
 
-test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 107 filtered out; finished in 0.00s
 
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
-     Running tests/functions.rs (/var/tmp/piperine-target/debug/deps/functions-d37ec655bf42d964)
+    Finished `test` profile [unoptimized] target(s) in 0.05s
+     Running tests/engine/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-digital-solver/c1f276f3c77f4177/out/engine-c1f276f3c77f4177)
 ```

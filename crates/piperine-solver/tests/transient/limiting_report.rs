@@ -1,4 +1,4 @@
-//! Limiting convergence-gate tests (ABI-10) on the `Device` trait: an active
+//! Limiting convergence-gate tests on the `Device` trait: an active
 //! `LIMIT` input vetoes Newton convergence — the solver does not declare
 //! convergence at a clamped non-solution — and a device that limits and then
 //! settles reaches the operating point the unlimited device reaches.
@@ -14,7 +14,7 @@ use piperine_solver::abi::{ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, Solver};
 
 
-/// Spec ABI-10: an always-active limiter vetoes Newton convergence — the
+/// An always-active limiter vetoes Newton convergence — the
 /// solver does NOT declare convergence at a clamped non-solution. A voltage
 /// source forcing a node to 1 V while a limiter keeps its iterate 0.3 V away
 /// cannot settle, so the solve fails to converge (the limiter keeps vetoing).

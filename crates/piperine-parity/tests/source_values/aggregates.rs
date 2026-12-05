@@ -1,5 +1,4 @@
-//! Structs and tuples run from MSL source on the Rust backend (feature `composite-values`, CV-09
-//! and CV-10): one test per run-time criterion, each model written in `tests/aggregates/`,
+//! Structs and tuples run from MSL source on the Rust backend: one test per run-time criterion, each model written in `tests/aggregates/`,
 //! elaborated by the front end, compiled on the transpiled backend and run on the solver. Every
 //! expected value is computed here by Rust from the rule the test cites, with Rust's own structs
 //! and tuples, never read back from the model.

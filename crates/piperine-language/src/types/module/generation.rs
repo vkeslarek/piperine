@@ -1,4 +1,4 @@
-//! Generation in a module body (generics GN-17, part III §8.2.7, §8.2.23, §8.2.24): a `for` or an `if` over module items,
+//! Generation in a module body (part III §8.2.7, §8.2.23, §8.2.24): a `for` or an `if` over module items,
 //! run at elaboration. The checker types the range or the condition as a const expression (`E0340` when it reads a
 //! carrier, a node or a probe), refuses a param inside generation (`E0322`) and gives each item declared in a `for` the
 //! array type of its element, one level per generation `for` around it, outermost first (§8.2.23). A reader inside the

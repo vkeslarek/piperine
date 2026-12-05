@@ -80,7 +80,7 @@ impl Variants {
         self.continuous.get(id.index()).copied().unwrap_or(false)
     }
 
-    /// Adds `spec`, a function no source `fn` stands for (the packing of a decode's two halves, GN-05), after the
+    /// Adds `spec`, a function no source `fn` stands for (the packing of a decode's two halves), after the
     /// variants requested so far; it takes the next id.
     pub(in crate::elaboration) fn add_synthetic(&mut self, spec: BuildFunctionSpec) -> FunctionId {
         let id = FunctionId(self.results.len() as u32);

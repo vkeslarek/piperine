@@ -1,4 +1,4 @@
-//! Loops of undelayed definitions across instances (part III §8.2.3, resolved-nets RN-05). The checker finds the loops one
+//! Loops of undelayed definitions across instances (part III §8.2.3). The checker finds the loops one
 //! module writes (`E0339`); a loop only the placed tree closes is found here, on the finished IR: the nets are the nodes of a
 //! graph and each drive without an `after` is an edge from the nets it reads to the net it writes (a drive of a resolved
 //! carrier writes its holder's drive net, and the resolver of a net reads its drive nets). A loop that passes through a

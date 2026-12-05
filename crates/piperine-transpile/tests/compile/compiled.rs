@@ -1,5 +1,4 @@
-//! The compiled design as modules and a circuit (feature `ir-rust`, RS-05 AC 1 and 2, RS-06 AC 6;
-//! checks C26, C27, C28, C29, C105): each running body is bound to the module the library gives
+//! The compiled design as modules and a circuit (checks C26, C27, C28, C29, C105): each running body is bound to the module the library gives
 //! under its name, as the interpreter binds its own; every loaded prototype equals the plan's
 //! shape entry by entry; a library whose shape differs from its plan is refused naming the entry;
 //! a panic in compiled code comes back as a fault with its message and the instance answers the

@@ -1,4 +1,4 @@
-//! A composite value as a host reads it (composite-values CV-21, CV-22; Q2 (c), D13): the bytes of
+//! A composite value as a host reads it (Q2 (c), D13): the bytes of
 //! a carried tuple, array, struct, enum or `Option` decoded with the IR's type arena into a
 //! `CompositeCell`, which renders as the language's literal syntax, as nested JSON and as dotted
 //! leaves, and names an enum's variant (the variant names live in the arena, never in the net's
@@ -275,7 +275,7 @@ impl CellShape {
 }
 
 /// The four-state `Logic<N>` of the standard library as a host prints it: `N` characters of `0`, `1`, `x` and `z`, the
-/// highest level first (§22.1.1, EU-15 AC 4). The planes `binary` and `value` give each level its character.
+/// highest level first (§22.1.1). The planes `binary` and `value` give each level its character.
 struct LogicCell;
 
 impl LogicCell {

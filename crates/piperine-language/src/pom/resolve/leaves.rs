@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use super::super::body::{BodyExpressionKind, ExpressionNode, GenericArgumentNode, GenericArgumentsNode, PathNode, BodyTypeKind, TypeNode};
 use super::super::bundles::{BundleLeaf, BundleView};
 use super::super::declaration::{DeclarationData, DeclarationKind, Direction, GenericParamData, Name, PortData, SignalData};
-use super::super::design::Design;
+use super::super::Design;
 use super::super::ids::{DeclarationId, BodyExpressionId, BodyTypeId};
 use super::super::meta::PomMetadata;
 use super::super::resolution::{PortKind, PomResolution};

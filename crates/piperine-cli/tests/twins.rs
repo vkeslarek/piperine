@@ -1,11 +1,9 @@
-//! The sixteen parity twins of `tests/e2e/twins/` from the command line (feature `msl-cli`, T29;
-//! CLI-13; feature `root-e2e`, T2): each runs through the real binary with flags on the
+//! The sixteen parity twins of `tests/e2e/twins/` from the command line (T2): each runs through the real binary with flags on the
 //! interpreter and on the Rust backend (the Rust backend only for the four twins that read
 //! `now()`, which the interpreter refuses), with the analysis and the grid its `.cir` names (the
 //! grids of `piperine-parity/tests/parity_*.rs`), and the two backends' standard output is
 //! compared byte for byte after the header line. A difference is a failure, never tolerated:
 //! no number is compared here, so no tolerance is involved.
-//!
 //! Every child process gets `PIPERINE_CACHE_DIR` set to a temporary directory shared by this
 //! target. No test sets a variable of its own process.
 

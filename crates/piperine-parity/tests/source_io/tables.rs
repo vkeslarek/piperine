@@ -1,4 +1,4 @@
-//! `table_model` run from MSL source on the Rust backend (feature `params-and-io`, PI-10): each model is written in
+//! `table_model` run from MSL source on the Rust backend: each model is written in
 //! `tests/tables/maps.msl`, elaborated by the front end, compiled on the transpiled backend and run on the solver. Every
 //! expected value is computed here by Rust from the rule the test cites (§22.2.15, Appendix C.2), never read back from the
 //! model.

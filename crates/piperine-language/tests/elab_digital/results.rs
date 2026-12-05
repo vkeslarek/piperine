@@ -1,4 +1,4 @@
-//! Scope: modules with a result in `piperine_language::elaboration` for msl-digital (DIG-10, DIG-11): a
+//! Scope: modules with a result in `piperine_language::elaboration` for msl-digital: a
 //! placement of one is hoisted into the body that places it (part III §8.3.12, Appendix C.1.1),
 //! its carriers, drives, events and reactions named under the placement, its result read in
 //! place with its value inputs substituted; `at`, `now()` and `is_static()` as their IR

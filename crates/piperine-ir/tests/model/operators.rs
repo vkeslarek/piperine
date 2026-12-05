@@ -1,6 +1,6 @@
 //! Scope: the IR forms of `analog-operators` (delay sites, noise sources, session parameters,
 //! trace sites and symbolic differentiation), built by hand through `IrBuilder`, checked,
-//! printed and round-tripped through serde (AO-01, AO-02, AO-03, AO-07, AO-09).
+//! printed and round-tripped through serde.
 
 use piperine_ir_fixtures::devices;
 
@@ -176,7 +176,7 @@ fn a_trace_out_of_range_in_a_function_or_mistyped_is_broken() {
     assert!(Operators::names(&mistyped.check(), "the value of a trace field"), "{:?}", mistyped.check());
 }
 
-/// Symbolic differentiation (AO-01): each derivative is built through `Differentiation`, put in
+/// Symbolic differentiation: each derivative is built through `Differentiation`, put in
 /// an `analog` block and evaluated by a small reference evaluator against its closed form.
 struct Calculus;
 

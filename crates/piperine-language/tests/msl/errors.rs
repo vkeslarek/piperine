@@ -1,10 +1,10 @@
 //! Scope: MSL parse-phase diagnostics (`piperine_language::msl`): the spec's error
 //! codes at the offending span, recovery, professional messages and their
-//! rendering (requirement MSLP-04, MSLP-06). T6 starts it with the nesting
-//! limit and the in-expression `+>` / `<-` error; T7-T11 add the context
-//! errors, recovery and the message shape; T13 adds one fixture per
+//! rendering. the first step is the nesting
+//! limit and the in-expression `+>` / `<-` error; later steps add the context
+//! errors, recovery and the message shape; a later step adds one fixture per
 //! parse-phase row of the spec's error tables and the guard that keeps the
-//! fixtures complete; T15 checks the miette graphical rendering.
+//! fixtures complete; the last checks the miette graphical rendering.
 
 use piperine_language::msl::Span;
 use piperine_language::msl::parser::{ExpressionGrammar, MAX_DEPTH, SourceParser};

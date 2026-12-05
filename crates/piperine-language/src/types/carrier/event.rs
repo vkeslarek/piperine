@@ -1,4 +1,4 @@
-//! Events (DIG-05, part IV §13): `CheckedType::Event`, the forms that make one (`changed`, `rise`,
+//! Events (part IV §13): `CheckedType::Event`, the forms that make one (`changed`, `rise`,
 //! `fall`, `cross`, `at`, `||`, `&&` with a guard), where one may stand (an event position: the
 //! head of an `on`, a body `let`, the result of a module, the value of a function, an operand of
 //! `||` or `&&` in one of these) and the heads of the reactions of a `digital` block.
@@ -182,7 +182,7 @@ impl CarrierTyping<'_, '_> {
     }
 
     /// The `digital` block `behavior`: the head of each reaction is an `Event` (`E0430`), and a generation `for`/`if` around
-    /// reactions is typed per iteration (GN-19); a reaction body is typed by `reaction.rs`.
+    /// reactions is typed per iteration; a reaction body is typed by `reaction.rs`.
     pub(in crate::types) fn digital_block(&mut self, behavior: DeclarationId) {
         let block = self.state.design.declaration_data(behavior).clone();
         debug_assert!(matches!(&block.kind, DeclarationKind::Behavior(b) if b.kind == BehaviorKind::Digital));

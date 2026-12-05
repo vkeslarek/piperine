@@ -1,4 +1,4 @@
-//! The subset boundary of `piperine_language::types` (TYP-05): every language construct of the
+//! The subset boundary of `piperine_language::types`: every language construct of the
 //! feature's Out of Scope table is refused with one `P0001` that names it, and an item holding
 //! such a construct that the top does not reach raises nothing. Each row is one source whose
 //! `Top` reaches the construct; the fragment is what the diagnostic must name.

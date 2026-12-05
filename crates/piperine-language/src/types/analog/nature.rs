@@ -1,4 +1,4 @@
-//! The `impl Resolve<X, V> for N` of a discrete nature (§4 rule 8, resolved-nets RN-02): the one
+//! The `impl Resolve<X, V> for N` of a discrete nature (§4 rule 8): the one
 //! declaration that makes a nature resolved. `E0203` holds each `impl` to its shape, once, at the
 //! `impl` (generics Q1 (c)); a drive of the nature picks the `impl` whose `X` it is (`E0180`,
 //! `E0181`, §5.2.15).

@@ -28,7 +28,7 @@ pub(super) struct ScheduledWrite {
 }
 
 impl TransientSolver<'_> {
-    /// Schedule a live parameter write for simulation time `t` (LIVE-06):
+    /// Schedule a live parameter write for simulation time `t`:
     /// the integrator lands exactly on `t` (unified breakpoint table), the
     /// write applies there, and the new value takes effect from the next
     /// accepted step (the landing is solved on the value before the write).
@@ -45,7 +45,7 @@ impl TransientSolver<'_> {
     }
 
     /// Schedule a host write of `value` to the discrete net `net` (its name in the digital plan)
-    /// for simulation time `t` (HII-12): a write at or before the start is one made before the
+    /// for simulation time `t`: a write at or before the start is one made before the
     /// run (`CircuitInstance::write_net`); a later one is a host commit the protocol enters at
     /// microstep 0 of `t`, so a reaction on the net's change fires at that instant.
     pub fn schedule_write(&mut self, t: f64, net: impl Into<String>, value: crate::circuit::bind::ParamValue) {

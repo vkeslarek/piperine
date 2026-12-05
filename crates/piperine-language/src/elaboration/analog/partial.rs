@@ -1,4 +1,4 @@
-//! `ddx(e, probe)` (Part IV §14.2, analog-operators AO-01): the partial derivative of `e` with
+//! `ddx(e, probe)` (Part IV §14.2): the partial derivative of `e` with
 //! respect to one potential or flow probe of a branch of the module.
 //!
 //! The derivative is symbolic (§14.2.3). `e` is lowered *standalone* (a core primitive's inputs

@@ -1,4 +1,4 @@
-//! Scope: run errors from source (requirements HYG-01 AC 1 and 7, HYG-02 AC 3): small `.msl`
+//! Scope: run errors from source: small `.msl`
 //! designs under `tests/run_errors/` that cannot be solved are loaded through `Bench` on every
 //! selected backend, and the operating point fails with the Part V code and the names the author
 //! wrote (instance paths and pins), identically on the interpreter and the Rust backend. No
@@ -32,7 +32,7 @@ impl OperatingPointRefusal {
     }
 }
 
-/// HYG-01 AC 7: two potential sources in parallel fail `E0503` naming both instance paths.
+/// Two potential sources in parallel fail `E0503` naming both instance paths.
 #[test]
 fn a_loop_of_two_voltage_sources_from_source_is_e0503() {
     for backend in BackendSelection::selected() {
@@ -43,7 +43,7 @@ fn a_loop_of_two_voltage_sources_from_source_is_e0503() {
     }
 }
 
-/// HYG-01 AC 1: a node reached only through capacitors fails `E0503` naming the node by its pins.
+/// A node reached only through capacitors fails `E0503` naming the node by its pins.
 #[test]
 fn a_floating_node_from_source_is_e0503() {
     for backend in BackendSelection::selected() {
@@ -57,7 +57,7 @@ fn a_floating_node_from_source_is_e0503() {
     }
 }
 
-/// HYG-02 AC 3: a NaN contribution fails `E0507` naming the instance.
+/// A NaN contribution fails `E0507` naming the instance.
 #[test]
 fn a_nan_contribution_from_source_is_e0507() {
     for backend in BackendSelection::selected() {
@@ -90,7 +90,7 @@ impl RecordSink for Ignore {
     fn record(&mut self, _: &Record) {}
 }
 
-/// PI-12 AC 2 (Part I §1 rule 11): an integer division by zero under known control fails the run
+/// An integer division by zero under known control fails the run
 /// `E0105` naming the operation, the instance and the time.
 #[test]
 fn a_division_by_zero_under_known_control_fails_the_run_with_e0105() {
@@ -106,7 +106,7 @@ fn a_division_by_zero_under_known_control_fails_the_run_with_e0105() {
     }
 }
 
-/// PI-12 AC 2 (Part I §1 rule 11): an `unwrap` of `None` under known control is `E0105` too.
+/// An `unwrap` of `None` under known control is `E0105` too.
 #[test]
 fn an_unwrap_of_none_under_known_control_fails_the_run_with_e0105() {
     // The interpreter refuses `Int` arithmetic and `unwrap` by name (codegen context R1), so a panic

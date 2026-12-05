@@ -1,11 +1,9 @@
-//! `UInt<N>` and `Int<N>`: the MSL integer types for `N` in 1..=64, held in a `u64` or an `i64`
-//! (spec RS-10). Arithmetic wraps modulo `2^N` in every build, `Int<N>` in two's complement
+//! `UInt<N>` and `Int<N>`: the MSL integer types for `N` in 1..=64, held in a `u64` or an `i64` (spec). Arithmetic wraps modulo `2^N` in every build, `Int<N>` in two's complement
 //! (MSL §1 rule 6); an integer division or remainder by zero panics naming the operation
 //! (§1 rule 11). `as` among integer types truncates to the target's width and extends by the
 //! source's sign (§1 rule 1); from `f64` it saturates to the target's range, NaN giving 0
 //! (ROADMAP G4); a shift by `N` or more gives the mathematical result truncated to `N` bits: 0
 //! for `<<` and an unsigned `>>`, the sign for a signed `>>` (ROADMAP G5).
-//!
 //! A `UInt<N>` always holds a value below `2^N`; an `Int<N>` always holds its value sign-extended
 //! to 64 bits. Every operation restores that form, so derived equality and order are the
 //! integers' own.

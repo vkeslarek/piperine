@@ -1,4 +1,4 @@
-//! The forms of phase A in a const context (CV-36; part I §1.5.12, §1.7 to §1.8, §3): `let mut`,
+//! The forms of phase A in a const context (part I §1.5.12, §1.7 to §1.8, §3): `let mut`,
 //! assignment, `while`, `loop` and `for` over a range, `break`, `continue`, `return`, the patterns
 //! of `match`, `if let`, `while let` and `let .. else`, closures, function values and recursion
 //! evaluate at elaboration to the value they have at run time.

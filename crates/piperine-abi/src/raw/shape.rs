@@ -1,6 +1,7 @@
 //! The shape of abi.md §3: the complete, immutable description of an instance.
 
 use super::{Bytes, List, Str, leaf};
+use crate::validate::{Access, CellBytes, Validator};
 
 // ─── The shape ──────────────────────────────────────────────────────────────
 
@@ -241,4 +242,30 @@ pub struct ShapeStatement {
     pub flags: u32,
     /// `LATER`: every delay is at least this, in seconds.
     pub min_after: f64,
+}
+
+impl RawShape<'_> {
+    /// The byte length of each cell of `cells` under `access`, from the shape
+    /// entry that lists them: what a frame's buffer for that cell holds. `None`
+    /// when a cell breaks a rule `Validator::validate` checks.
+    pub fn cell_lens(&self, cells: &List<ShapeCell>, access: Access) -> Option<Vec<usize>> {
+        self.cell_lens_of(cells, &List::empty(), access)
+    }
+
+    /// [`RawShape::cell_lens`] for cells with `elements`: the entry's `elements` list, empty or one per cell. A `WHOLE`
+    /// read of an array pin holds an [`ArrayView`](crate::raw::ArrayView), so its buffer is that struct's size.
+    pub fn cell_lens_of(&self, cells: &List<ShapeCell>, elements: &List<u64>, access: Access) -> Option<Vec<usize>> {
+        cells
+            .iter()
+            .enumerate()
+            .map(|(i, c)| {
+                Validator::new(self).cell_bytes(c, elements.get(i).copied().unwrap_or(0), access).ok().map(|b| match b {
+                    CellBytes::F64 | CellBytes::I64 => 8,
+                    CellBytes::Byte => 1,
+                    CellBytes::Layout(l) => l.size as usize,
+                    CellBytes::View => size_of::<super::ArrayView>(),
+                })
+            })
+            .collect()
+    }
 }

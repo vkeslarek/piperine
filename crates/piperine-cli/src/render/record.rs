@@ -1,4 +1,4 @@
-//! `RecordLine`: an `emit` record as one line (CLI-06 AC 2, 4 and 5).
+//! `RecordLine`: an `emit` record as one line.
 
 use std::io::{self, Write};
 

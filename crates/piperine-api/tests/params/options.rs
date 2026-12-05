@@ -1,4 +1,4 @@
-//! Scope: the session options of a run (host-ii HII-01 AC 6, HII-02): the keys `reltol`,
+//! Scope: the session options of a run: the keys `reltol`,
 //! `abstol`, `vntol`, `trtol`, `temp`, `resolution`, `maxrounds`, `maxmicro` and `nodeset` reach
 //! the context and the binding of every session, and a run that gives none keeps the solver's
 //! defaults. Each fixture is MSL written by the test; expected values come from the circuit's

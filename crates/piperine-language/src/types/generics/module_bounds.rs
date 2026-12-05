@@ -1,4 +1,4 @@
-//! `Fn(P)` bounds on modules (§8.4.5, GN-23): a module fits `C: Fn(P1, .., Pn)` when its ports have the types and directions
+//! `Fn(P)` bounds on modules (§8.4.5): a module fits `C: Fn(P1, .., Pn)` when its ports have the types and directions
 //! `P`, in order, names not counting; a module with a result fits as well, the bound says nothing about a result. A module
 //! that does not is `E0360` naming the first port that differs.
 

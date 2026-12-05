@@ -1,4 +1,4 @@
-//! The report of the noise analysis (feature `analog-operators`, AO-05): the band total by
+//! The report of the noise analysis: the band total by
 //! ngspice's power-law rule, one series per source name, and the input-referred, flow and
 //! differential forms of the output. Every expected value is a closed form written beside its
 //! assertion, over the hand-built devices of `helpers/abi_devices.rs` and the two of this file.

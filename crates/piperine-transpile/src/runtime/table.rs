@@ -1,5 +1,4 @@
-//! `TableModel`: the interpolant of a `table_model` (§22.2.15, PI-10, Appendix C.2 rule on the end
-//! conditions of the splines). The coefficients of every segment are computed once, when the table is
+//! `TableModel`: the interpolant of a `table_model` (§22.2.15, Appendix C.2 rule on the end conditions of the splines). The coefficients of every segment are computed once, when the table is
 //! built; `value` and `slope` only pick the segment and evaluate. The slope of the interpolant at a
 //! sample is the slope of the segment on its right, at the last sample that of the segment on its left.
 //! An `x` outside the table under extrapolation `E` is a panic coded `E0705`.

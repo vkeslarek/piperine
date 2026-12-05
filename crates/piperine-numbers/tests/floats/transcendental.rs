@@ -1,4 +1,4 @@
-//! The binary128 transcendentals against committed reference vectors (CV-31): `tests/vectors`
+//! The binary128 transcendentals against committed reference vectors: `tests/vectors`
 //! holds, per function, inputs and the correctly rounded result computed by `generate.py` with
 //! `mpmath` at 1 024 bits and rounded to binary128 by exact rational comparison. Every
 //! comparison is bit for bit; there is no tolerance anywhere.

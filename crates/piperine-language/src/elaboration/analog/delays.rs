@@ -1,4 +1,4 @@
-//! `delay(x, td, max)` (Part IV §14.6, analog-operators AO-02, design mechanism 2): one site per
+//! `delay(x, td, max)` (Part IV §14.6, design mechanism 2): one site per
 //! call per frame, whose output is the private pin `delay<k>.value`; every read of the call is
 //! `Expr::Delay(k)`, so `0.5 * delay(v(src), 1u)` needs no rule of its own.
 //!

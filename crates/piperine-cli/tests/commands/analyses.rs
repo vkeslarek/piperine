@@ -1,4 +1,4 @@
-//! The four analyses added by host-ii on the command line (HII-08): `piperine run` prints the
+//! The four analyses added by host-ii on the command line: `piperine run` prints the
 //! header with the analysis named `tf`, `pz`, `sens` or `pss`, the table, and with `--csv` the
 //! file, from a project whose runs are written with the new keys (`input`, `output`, `wrt`,
 //! `period`, `tstab`). Every child gets one cache directory shared by this target.

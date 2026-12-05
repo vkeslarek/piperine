@@ -1,4 +1,4 @@
-//! Scope: the Book's claim guard (feature `root-e2e`, RE-03): every sentence of the Book that states
+//! Scope: the Book's claim guard: every sentence of the Book that states
 //! a value or an outcome the binary produces (Q1 (a): a code, a number with a unit or a count, a
 //! verb of outcome) has a claim row in `tests/book/inventory.tsv`, and every row that says the claim
 //! holds, diverges, is unraised or is disputed names a root test that cites it. This target links no

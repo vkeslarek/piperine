@@ -1,5 +1,4 @@
-//! Aggregate types in `piperine_language::types` (feature `composite-values`, CV-09 to CV-14; docs/spec
-//! Part I §1.2 to §1.6, §1.3, §2): structs, tuples, arrays, slices and borrows as value types,
+//! Aggregate types in `piperine_language::types` (docs/spec Part I §1.2 to §1.6, §1.3, §2): structs, tuples, arrays, slices and borrows as value types,
 //! struct and tuple expressions, payload enums with `#[repr]` and discriminants, indexing and
 //! slicing, and the codes of their errors. Each test states the rule it proves; every source is a
 //! design of `Top` over an empty standard library.

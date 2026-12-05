@@ -10,6 +10,10 @@ use serde::{Deserialize, Serialize};
 use crate::ids::{BodyId, InstanceId, NatureId, IrNetId, NodeId};
 use crate::real::IrReal;
 
+pub(crate) mod check;
+pub(crate) mod print;
+pub(crate) mod reading;
+pub(crate) mod written_locals;
 mod analog;
 mod body;
 mod digital;
@@ -138,7 +142,7 @@ pub struct NetData {
     pub(crate) declared_by: InstanceId,
     pub(crate) initial_value: Option<TypeConstant>,
     pub(crate) origin: IrOrigin,
-    /// What the net is made of when it is a resolved net: its drives and its resolver instance (RN-03).
+    /// What the net is made of when it is a resolved net: its drives and its resolver instance.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) resolution: Option<IrResolution>,
 }
@@ -154,7 +158,7 @@ pub struct Holder {
 }
 
 /// What a resolved net is made of below the POM: one drive net per drive, the resolver instance that combines them and
-/// the nets each holder reads `others()` through (RN-03). The value net is the net that holds this record; its type is
+/// the nets each holder reads `others()` through. The value net is the net that holds this record; its type is
 /// the nature's `V`, each drive net's is `driven`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct IrResolution {

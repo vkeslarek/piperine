@@ -1,4 +1,4 @@
-//! Scope: chapter 13 of the Book, "Core and standard library" (feature `root-e2e`, RE-02 and RE-03): the
+//! Scope: chapter 13 of the Book, "Core and standard library": the
 //! tour modules that run (`Tour`, `VT_300K`, `Rc`, `Latch`, `DacRamp`, `Pad`, `Probe`, a crate's own
 //! `vt`), the ones refused today (`Reg` with its `Setup`, the watchdog's integer
 //! param, asserted refused with their diagnostics), the statements the chapter makes about the core, the

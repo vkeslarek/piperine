@@ -1509,7 +1509,7 @@ Proof: run spec_structure | test structure::appendix_methods_is_in_the_file_map_
 Proof: run resolve | test catalogue_traits_and_types_resolve ... ok
 
 **C9** - the `Trait` and `Type` rows of `BUILTINS` equal Appendix H's lists plus `Repr`, `Nature`, `Fn` and the §1 types (POL-02, AC 6)
-Proof: run body | test resolve::builtin_table_matches_appendix_methods ... ok
+Proof: run resolve | test resolve::builtin_table_matches_appendix_methods ... ok
 
 **C10** - §6 rule 11, A.1 rule 8 and §3.4.2 say `core name`; no sentence calls `gnd` a prelude name (POL-03, AC 1) (retired by code-clarity T11: a pin on a sentence of the specification; the test was already gone)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -1523,20 +1523,21 @@ Proof: run classify | test nature_bound_is_builtin_and_classifies_the_port ... o
 **C13** - `gnd` resolves to a built-in of kind `Node` in a body, an `analog` block and a reaction (POL-03, AC 4)
 Proof: run resolve | test gnd_is_a_builtin_node ... ok
 
-**C14** - `m` and `dtemp` resolve to built-ins of kind `ImplicitParam` in a body and in a block (POL-03, AC 5)
-Proof: run resolve | test m_and_dtemp_resolve_inside_a_module ... ok
+**C14** - `m` and `dtemp` resolve to built-ins of kind `ImplicitParam` in a body and in a block (POL-03, AC 5) (retired by code-clarity T155: m and dtemp leave the built-in table, no implicit params (generics phase D, user decision 2026-11-23, L29, commit 49c3ce311))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C15** - outside a module `m` is `Unresolved` with one `E0161` (POL-03, AC 6)
-Proof: run resolve | test m_and_dtemp_are_unknown_outside_a_module ... ok
+**C15** - outside a module `m` is `Unresolved` with one `E0161` (POL-03, AC 6) (retired by code-clarity T155: m and dtemp leave the built-in table, no implicit params (generics phase D, user decision 2026-11-23, L29, commit 49c3ce311))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
+Proof: run resolve | test resolve::multiplicity_and_dtemp_are_ordinary_names ... ok
 
-**C16** - a local `let m` shadows the implicit param (POL-03, AC 7)
-Proof: run resolve | test a_local_shadows_an_implicit_param ... ok
+**C16** - a local `let m` shadows the implicit param (POL-03, AC 7) (retired by code-clarity T155: m and dtemp leave the built-in table, no implicit params (generics phase D, user decision 2026-11-23, L29, commit 49c3ce311))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C17** - an item named `gnd`, `Nature` or `str` is `E0457` (POL-03, AC 8)
 Proof: run resolve | test core_names_cannot_be_redeclared ... ok
 
 **C18** - the fixture prelude declares none of the five core names and still builds clean (POL-03, AC 9)
-Proof: run resolve | test fixture_prelude_declares_no_core_name ... ok
+Proof: run resolve | test resolve::embedded_std_declares_no_core_name ... ok
 
 **C19** - §3.4 defines `E0162` (elaboration) with its three conditions (POL-04, AC 1) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -1668,13 +1669,13 @@ Proof: run print | test field_shorthand_prints_as_written ... ok
 Proof: run classify | test shorthand_field_binds_param_and_reads_the_local ... ok
 
 **C62** - docs and attributes before a `let`, an expression statement, a contribution and a commit attach to the statement (POL-12, AC 1)
-Proof: run errors | test parser::docs_and_attributes_attach_to_statements ... ok
+Proof: run parser | test parser::docs_and_attributes_attach_to_statements ... ok
 
 **C63** - a dangling doc comment is one `E0900` at the comment with its own message (POL-12, AC 2)
 Proof: run errors | test dangling_doc_comment_has_its_own_message ... ok
 
 **C64** - docs and attributes attach to reactions, definitions, generation and nature fields (POL-12, AC 3)
-Proof: run errors | test parser::docs_and_attributes_attach_to_hardware_items ... ok
+Proof: run parser | test parser::docs_and_attributes_attach_to_hardware_items ... ok
 
 **C65** - docs in every new position round-trip through the printer (POL-12, AC 4)
 Proof: run print | test statement_and_hardware_docs_round_trip ... ok
@@ -1827,10 +1828,10 @@ Proof: run body | test body::declaration_expressions_is_preorder_over_the_body .
 Proof: run body | test body::block_and_statement_handles_walk_a_body ... ok
 
 **C115** - argument and field handles expose name, value and the declaration they bind (POL-20, AC 7)
-Proof: run body | test classify::argument_and_field_handles_expose_name_value_target ... ok
+Proof: run classify | test classify::argument_and_field_handles_expose_name_value_target ... ok
 
 **C116** - `Instance::builtin()` names `cross` and `ddt` and is none for a user module (POL-20, AC 8)
-Proof: run body | test classify::a_core_module_instance_names_its_std_declaration ... ok
+Proof: run classify | test classify::a_core_module_instance_names_its_std_declaration ... ok
 
 **C117** - structs, enums and traits list their `impl` blocks and find a method by name (POL-20, AC 9)
 Proof: run reflect | test types_list_their_impls_and_methods ... ok
@@ -1851,7 +1852,7 @@ Proof: run design | test member_tables_scale_subquadratically ... ok
 Proof: run design | test name_lookups_do_not_scan ... ok
 
 **C123** - mapping.md maps all 65 constructs of B.1.2 to a POM type or method (POL-22, AC 1)
-Proof: run body | test docs::every_construct_is_mapped ... ok
+Proof: run docs | test docs::every_construct_is_mapped ... ok
 
 **C124** - no page of docs/pom lists `(s)` as a place (POL-22, AC 2)
 Proof: run docs | test place_has_no_parenthesized_form_in_the_docs ... ok

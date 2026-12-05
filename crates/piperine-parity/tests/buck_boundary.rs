@@ -1,5 +1,4 @@
-//! The analog to digital boundary from MSL source (feature `msl-digital`, T50 and T66; checks
-//! C133, C135, C136, C179, DIG-14 AC 6, 8 and 9): the buck package's `Adc` on five held voltages
+//! The analog to digital boundary from MSL source (checks C133, C135, C136, C179): the buck package's `Adc` on five held voltages
 //! and the stdlib `A2D` comparator on an RC network driven by the stdlib `D2A`, elaborated from
 //! `tests/buck/boundary.msl`. Expected
 //! values are written from `examples/buck/SPEC.md` §4.1 (the ADC) and from the analytic response

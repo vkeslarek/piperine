@@ -6,5 +6,6 @@
 
 mod repository_records;
 mod suite_hygiene;
+mod suite_report;
 mod target_plan;
 mod test_code;

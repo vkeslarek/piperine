@@ -3,7 +3,7 @@
 use super::{ReflectedAttribute, ReflectedCommit, Crate, Declaration, ReflectedExpression, Impl, ReflectedModule, ReflectedReference, SourceFile, ReflectedWriter};
 use crate::msl::Span;
 use crate::pom::declaration::{DeclarationData, DeclarationKind};
-use crate::pom::design::Design;
+use crate::pom::Design;
 use crate::pom::ids::{DeclarationId, BodyExpressionId};
 use crate::pom::index::{ReferenceId, WriterId};
 use crate::pom::meta::PomDoc;

@@ -1,4 +1,4 @@
-//! Generation in a module body runs from MSL source on the Rust backend (feature `generics` phase C, GN-17, GN-18): each
+//! Generation in a module body runs from MSL source on the Rust backend: each
 //! model is written in `tests/generation/`, elaborated by the front end, compiled on the transpiled backend and run on the
 //! solver. Every expected value is computed here by Rust from the rule the test cites, never read back from the model.
 #![cfg(unix)]

@@ -1,8 +1,14 @@
-//! The analog numeric engine: the error taxonomy (`error`), the circuit-agnostic
-//! linear algebra (`math`) and the device assembly (`device`) that turns the
-//! terms and partials of ABI devices into stamps, and the secant step of
-//! crossing location (`crossing`). It names no digital concept
-//! and depends on no crate of the workspace but `piperine-abi`.
+//! The analog numeric engine: the error taxonomy (`error`), the circuit-agnostic linear algebra (`math`) and the device
+//! assembly (`device`) that turns the terms and partials of ABI devices into stamps, and the secant step of crossing
+//! location (`crossing`). It names no digital concept and depends on no crate of the workspace but `piperine-abi`.
+//!
+//! - `netlist`: the naming of nodes and branch currents as unknowns of the system (`AnalogNetlist`);
+//! - `configuration`, `tolerances`: the typed knobs of a run, and the tolerances of every analysis;
+//! - `convergence`: the escalation of homotopy strategies a DC solve tries;
+//! - `stamp_validation`: the refusal of a non-finite stamp, naming its branch.
+//!
+//! Data path: `AnalogNetlist` → `Assembly` (the stamps of the devices) → `NewtonRaphsonSolver` (the solve), whose failures
+//! are an `AnalogError`.
 
 #![deny(missing_docs)]
 

@@ -1,5 +1,5 @@
 //! Scope: the forms the type checker accepts (or refuses on its own) and M1 elaboration does not
-//! lower (ELAB-06): each is `P0001` naming the form, at the span of the form, with no `Ir`.
+//! lower: each is `P0001` naming the form, at the span of the form, with no `Ir`.
 //! One negative source per row of the table in `elab/unlowered.rs`.
 
 

@@ -1,4 +1,4 @@
-//! Lifecycle contract test (ABI-16) on the `Device` trait: an instance is
+//! Lifecycle contract test on the `Device` trait: an instance is
 //! created once per placement when the circuit is bound and destroyed (the
 //! device dropped) once when the circuit is dropped; a failing `create`
 //! reaches the host at build.

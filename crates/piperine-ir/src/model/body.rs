@@ -20,7 +20,7 @@ pub struct BodyData {
     pub(crate) locals: Vec<Local>,
     pub(crate) analog: Option<Vec<StatementId>>,
     pub(crate) children: Vec<Child>,
-    /// The instance of a generic module this body lowers (GN-15); `None` for a module as written.
+    /// The instance of a generic module this body lowers; `None` for a module as written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) instance: Option<GenericInstance>,
     /// The discrete carriers (`in`/`out` ports of a `Bit` type, `signal`s): ports first.

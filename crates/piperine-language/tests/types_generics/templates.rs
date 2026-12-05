@@ -1,4 +1,4 @@
-//! Scope: templates as values (generics phase D, GN-21 and GN-22; `docs/spec` §8.4): a template
+//! Scope: templates as values (`docs/spec` §8.4): a template
 //! `Name { params }` is a value of its module's type wherever a value goes (`E0319` for a missing
 //! required param, `E0362` outside a const context, `E0112` as a carried type), a placement
 //! through a template or a function result types as its module (`E0361` for a param block), and

@@ -1,4 +1,4 @@
-//! SC-01/SC-02 — `.sens` DC sensitivity: analytic divider references,
+//! `.sens` DC sensitivity: analytic divider references,
 //! finite-difference independence on a nonlinear (diode) circuit, and the
 //! loud-error paths (unknown element/param, non-analog output).
 
@@ -93,7 +93,7 @@ fn sensitivity_error_paths_are_loud() {
     );
 }
 
-/// SC-02 — a presence-queried optional param that was never given is
+/// A presence-queried optional param that was never given is
 /// Rebuild-class (the given-mask is baked at build): a finite difference
 /// across a rebuild boundary is not a sensitivity, so the analysis fails
 /// loud naming the param.

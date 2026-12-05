@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::body::{BodyExpressionKind, BodyTypeKind};
 use super::declaration::{DeclarationKind, Direction};
-use super::design::Design;
+use super::Design;
 use super::ids::{DeclarationId, BodyExpressionId, BodyTypeId};
 use super::resolution::PomResolution;
 

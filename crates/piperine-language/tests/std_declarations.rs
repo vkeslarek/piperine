@@ -1,12 +1,11 @@
-//! Scope: which declaration forms the standard library can be written in today (code-clarity T100, CC-11 AC 1;
-//! design.md "What `std` must be able to write"). Each test declares one form in a `std`-like crate (the prelude of a
+//! Scope: which declaration forms the standard library can be written in today (design.md "What `std` must be able to write"). Each test declares one form in a `std`-like crate (the prelude of a
 //! standard library written in the test, `StdCrate`) and either checks it clean or asserts today's refusal by its code;
 //! the refused forms are the ones a later task implements as a general form, named on each test. One test records the
-//! field types of §19 rule 11 and checks each is a `Repr` type or `str`. The rest are the ratchet guards of CC-11 AC 1
-//! and AC 2 (T102): the builtin table, the string comparisons, Appendix H and the kept special cases, each judged
+//! field types of §19 rule 11 and checks each is a `Repr` type or `str`. The rest are the ratchet guards of `code-clarity`
+//! and AC 2: the builtin table, the string comparisons, Appendix H and the kept special cases, each judged
 //! against `allowances/piperine-language/<guard>.tsv` of the guards crate, with planted violations proving each guard fails. Three more are the language items of
-//! T101 (CC-11 AC 2): each found in the embedded `std` at its path, a model's own function shadowing one, and a `std`
-//! that lacks one the compiler needs (`P0004`). One is T106's (S7): a kind of analysis is written with the enum `Analysis` of
+//! The five primitives: each found in the embedded `std` at its path, a model's own function shadowing one, and a `std`
+//! that lacks one the compiler needs (`P0004`). One is the analysis kind's (S7): a kind of analysis is written with the enum `Analysis` of
 //! `std/core.msl` (`Analysis::Dc`), a bare `Dc` names nothing, and `is_static()` tells an equilibrium solve.
 
 use piperine_language::elaboration::Elaborator;
@@ -769,13 +768,13 @@ fn every_builtin_row_is_found_by_its_role_and_no_role_is_on_two_rows() {
         assert_eq!(BUILTINS.iter().position(|other| other.role == row.role), Some(index), "`{}` shares its role {:?} with an earlier row", row.name, row.role);
     }
     for row in BUILTINS.iter().filter(|row| row.kind != BuiltinKind::Method && !matches!(row.role, BuiltinRole::SizedUnsigned | BuiltinRole::SizedSigned | BuiltinRole::SizedFloat)) {
-        assert_eq!(piperine_language::pom::builtin(row.name).map(|id| id.role()), Some(row.role), "{}", row.name);
+        assert_eq!(piperine_language::pom::BuiltinId::named(row.name).map(|id| id.role()), Some(row.role), "{}", row.name);
     }
     for (spelled, role) in [("u8", BuiltinRole::SizedUnsigned), ("i128", BuiltinRole::SizedSigned), ("f32", BuiltinRole::SizedFloat)] {
-        assert_eq!(piperine_language::pom::builtin(spelled).map(|id| id.role()), Some(role), "{spelled}");
+        assert_eq!(piperine_language::pom::BuiltinId::named(spelled).map(|id| id.role()), Some(role), "{spelled}");
     }
     for (spelled, method) in [("changed", piperine_language::pom::CarrierMethod::Changed), ("prev", piperine_language::pom::CarrierMethod::Previous), ("others", piperine_language::pom::CarrierMethod::Others), ("inflow", piperine_language::pom::CarrierMethod::Inflow)] {
-        assert_eq!(piperine_language::pom::builtin_method(spelled).and_then(|id| id.carrier_method()), Some(method), "{spelled}");
+        assert_eq!(piperine_language::pom::BuiltinId::method_named(spelled).and_then(|id| id.carrier_method()), Some(method), "{spelled}");
     }
 }
 

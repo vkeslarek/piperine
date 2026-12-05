@@ -12,9 +12,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Status**: Approved
 **Approved**: 2026-11-18 - user: "Eu gostaria que engatilhasse até o 12"
 **Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
-**Run typesunknowns**: `cargo test -p piperine-language --test types_unknowns`
-**Run elabunknowns**: `cargo test -p piperine-language --test elab_unknowns`
-**Run sourceunknowns**: `cargo test -p piperine-parity --test source_unknowns`
+**Run elabunknowns_explicit**: `cargo test -p piperine-language --test elab_values explicit::`
 **Run rt**: `cargo test -p piperine-transpile --lib runtime::`
 **Run reaction**: `cargo test -p piperine-transpile --test digital reaction::`
 **Run abilayouts**: `cargo test -p piperine-abi --test contract layouts::`
@@ -928,92 +926,92 @@ T33 → T34 → T35
 
 ## Checks
 
-**C1** - A carrier declared `= Unknown` starts with every level unknown at `(0, 0)`. (US-01, AC 1; T26)
-Proof: run sourceunknowns | test an_unknown_initial_value_starts_every_level_unknown ... ok
+**C1** - A carrier declared `= Unknown` starts with every level unknown at `(0, 0)`. (US-01, AC 1; T26) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C2** - A carrier declared `= Unknown` fires no `changed()` at `(0, 0)`. (US-01, AC 2; T26)
-Proof: run sourceunknowns | test an_unknown_initial_value_fires_no_change_at_zero ... ok
+**C2** - A carrier declared `= Unknown` fires no `changed()` at `(0, 0)`. (US-01, AC 2; T26) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C3** - A const holding `Unknown` (`Some(Unknown)` included) gives every read the same unknown levels. (US-01, AC 3; T26)
-Proof: run sourceunknowns | test a_const_holding_unknown_reads_unknown_everywhere ... ok
+**C3** - A const holding `Unknown` (`Some(Unknown)` included) gives every read the same unknown levels. (US-01, AC 3; T26) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C4** - `Unknown` deciding a `where` condition is `E0151` naming the decision. (US-01, AC 4; T25)
-Proof: run elabunknowns | test unknown_deciding_structure_is_e0151 ... ok
+**C4** - `Unknown` deciding a `where` condition is `E0151` naming the decision. (US-01, AC 4; T25) (retired by code-clarity T155: Unknown is a name, not a literal (explicit-unknowns (MD-78: no value carries a flag), commit dbe7529d9))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C5** - `q <- Unknown;` makes every level of `q` unknown at the microstep the commit applies. (US-01, AC 5; T26)
-Proof: run sourceunknowns | test committing_unknown_makes_every_level_unknown ... ok
+**C5** - `q <- Unknown;` makes every level of `q` unknown at the microstep the commit applies. (US-01, AC 5; T26) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C6** - `x.level(k)` of a known value gives `Some(b)` for each level `k` of a `u8` and a `bool`. (US-02, AC 1; T27)
-Proof: run sourceunknowns | test level_reads_each_level_of_a_known_value ... ok
+**C6** - `x.level(k)` of a known value gives `Some(b)` for each level `k` of a `u8` and a `bool`. (US-02, AC 1; T27) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C7** - With a known `k`, `level` is known whatever the flags of `x` (`None` for an unknown `x`). (US-02, AC 2; T27)
-Proof: run sourceunknowns | test level_with_a_known_index_is_known ... ok
+**C7** - With a known `k`, `level` is known whatever the flags of `x` (`None` for an unknown `x`). (US-02, AC 2; T27) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C8** - `T::WIDTH` is 1 for `bool`, `N` for `uN` and `iN`, 64 for `f64`, the tag width of a unit enum, as a `u32`. (US-02, AC 3; T24)
-Proof: run elabunknowns | test width_is_the_level_count_of_each_repr_type ... ok
+Proof: run elabunknowns_explicit | test explicit::width_is_the_level_count_of_each_repr_type ... ok
 
-**C9** - `x.level(8)` on a `u8` is a run fault naming the expression and `k = 8`. (US-02, AC 4; T27)
-Proof: run sourceunknowns | test level_out_of_range_is_a_panic_naming_k ... ok
+**C9** - `x.level(8)` on a `u8` is a run fault naming the expression and `k = 8`. (US-02, AC 4; T27) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C10** - An unknown `k` gives the merge of `x.level(j)` over every `j`. (US-02, AC 5; T27)
-Proof: run sourceunknowns | test level_with_an_unknown_index_merges_every_level ... ok
+**C10** - An unknown `k` gives the merge of `x.level(j)` over every `j`. (US-02, AC 5; T27) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C11** - `merge` of two known equal values is that value, known. (US-03, AC 1; T28)
-Proof: run sourceunknowns | test merge_of_equal_known_values_is_that_value ... ok
+**C11** - `merge` of two known equal values is that value, known. (US-03, AC 1; T28) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C12** - `merge` of two differing `bool`s, enum values or integers is unknown, and `merge(a, b)` equals `merge(b, a)` by `same`. (US-03, AC 2; T28)
-Proof: run sourceunknowns | test merge_of_different_values_is_unknown_and_commutative ... ok
+**C12** - `merge` of two differing `bool`s, enum values or integers is unknown, and `merge(a, b)` equals `merge(b, a)` by `same`. (US-03, AC 2; T28) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C13** - `same` is known `true` exactly when flags and known values agree; `same(Unknown, Unknown)` is `true` and `Unknown == Unknown` is unknown. (US-03, AC 3; T28)
-Proof: run sourceunknowns | test same_compares_flags_and_values ... ok
+**C13** - `same` is known `true` exactly when flags and known values agree; `same(Unknown, Unknown)` is `true` and `Unknown == Unknown` is unknown. (US-03, AC 3; T28) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C14** - `cast::<A, B>` keeps each level with its flag between types of equal width. (US-03, AC 4; T28)
-Proof: run sourceunknowns | test cast_keeps_each_level_and_its_flag ... ok
+**C14** - `cast::<A, B>` keeps each level with its flag between types of equal width. (US-03, AC 4; T28) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C15** - `cast` to an enum whose tag names no variant gives `Unknown`. (US-03, AC 5; T28)
-Proof: run sourceunknowns | test cast_to_a_tag_with_no_variant_is_unknown ... ok
+**C15** - `cast` to an enum whose tag names no variant gives `Unknown`. (US-03, AC 5; T28) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C16** - `logic` of `0`/`1` is the known value with the leftmost character as level `WIDTH - 1`; all `x` is every level unknown. (US-03, AC 6; T29)
-Proof: run sourceunknowns | test logic_builds_known_and_unknown_values ... ok
+**C16** - `logic` of `0`/`1` is the known value with the leftmost character as level `WIDTH - 1`; all `x` is every level unknown. (US-03, AC 6; T29) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C17** - `matches_bits` is known `true` exactly when each level matches its character (`x` any, `0`/`1` a known level of that value). (US-03, AC 7; T29)
-Proof: run sourceunknowns | test matches_bits_follows_its_table ... ok
+**C17** - `matches_bits` is known `true` exactly when each level matches its character (`x` any, `0`/`1` a known level of that value). (US-03, AC 7; T29) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C18** - `cast` between types of different widths is `E0701` naming both types. (US-03, AC 8; T3)
-Proof: run typesunknowns | test cast_between_widths_is_e0701 ... ok
+**C18** - `cast` between types of different widths is `E0701` naming both types. (US-03, AC 8; T3) (retired by code-clarity T155: Intrinsic cast and same are gone, both run from std/values.msl and a width mismatch is E0127 (explicit-unknowns, MD-78, commit 3cadd981d))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C19** - A pattern with a character other than `0`, `1`, `x`, or of the wrong length, is `E0702` at the pattern. (US-03, AC 9; T3)
-Proof: run typesunknowns | test a_bad_pattern_is_e0702 ... ok
+**C19** - A pattern with a character other than `0`, `1`, `x`, or of the wrong length, is `E0702` at the pattern. (US-03, AC 9; T3) (retired by code-clarity T155: level, known_or and merge no longer resolve (explicit-unknowns (MD-78: no value carries a flag), commit 12c76b9fc))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C20** - An `if` in a reaction on an unknown condition runs both arms and the run does not fault. (US-04, AC 1; T19)
-Proof: run sourceunknowns | test an_unknown_if_runs_both_arms_without_a_fault ... ok
+**C20** - An `if` in a reaction on an unknown condition runs both arms and the run does not fault. (US-04, AC 1; T19) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C21** - Both arms committing to `q` commit their level-wise merge at the microstep they are due. (US-04, AC 2; T19)
-Proof: run sourceunknowns | test both_arms_committing_commit_their_merge ... ok
+**C21** - Both arms committing to `q` commit their level-wise merge at the microstep they are due. (US-04, AC 2; T19) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C22** - One arm committing to `q` commits the merge of its value with the value `q` holds then, another reaction's commit in the same microstep included. (US-04, AC 3; T19)
-Proof: run sourceunknowns | test one_arm_committing_merges_with_the_value_then ... ok
+**C22** - One arm committing to `q` commits the merge of its value with the value `q` holds then, another reaction's commit in the same microstep included. (US-04, AC 3; T19) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C23** - Both arms committing the same known value commit it known. (US-04, AC 4; T19)
-Proof: run sourceunknowns | test equal_known_commits_stay_known ... ok
+**C23** - Both arms committing the same known value commit it known. (US-04, AC 4; T19) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C24** - `q <- if c { a } else { b };` and `if c { q <- a; } else { q <- b; }` make the same commit. (US-04, AC 5; T19)
-Proof: run sourceunknowns | test an_if_expression_and_an_if_statement_commit_the_same ... ok
+**C24** - `q <- if c { a } else { b };` and `if c { q <- a; } else { q <- b; }` make the same commit. (US-04, AC 5; T19) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C25** - A `match` on an unknown scrutinee merges every arm, a wildcard arm included. (US-04, AC 6; T19)
-Proof: run sourceunknowns | test an_unknown_match_merges_every_arm ... ok
+**C25** - A `match` on an unknown scrutinee merges every arm, a wildcard arm included. (US-04, AC 6; T19) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C26** - A panic on a path under unknown control does not fault and makes every value and commit of that merge unknown. (US-04, AC 7; T19)
-Proof: run sourceunknowns | test a_panic_under_unknown_control_makes_the_merge_unknown ... ok
+**C26** - A panic on a path under unknown control does not fault and makes every value and commit of that merge unknown. (US-04, AC 7; T19) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C27** - `unknown && false == false`, `unknown || true == true`, unknown otherwise, also with a right operand that panics or emits. (US-04, AC 8; T30)
-Proof: run sourceunknowns | test short_circuit_operands_follow_the_merge ... ok
+**C27** - `unknown && false == false`, `unknown || true == true`, unknown otherwise, also with a right operand that panics or emits. (US-04, AC 8; T30) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C28** - A guard `ev && c` with `c` unknown runs the reaction and merges each effect with not running it. (US-04, AC 9; T22)
-Proof: run sourceunknowns | test an_unknown_guard_runs_the_reaction_as_a_maybe ... ok
+**C28** - A guard `ev && c` with `c` unknown runs the reaction and merges each effect with not running it. (US-04, AC 9; T22) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C29** - A definition, a body `let`, an `if` expression and a function body merge an unknown decision as a reaction does. (US-04, AC 10; T19)
-Proof: run sourceunknowns | test definitions_lets_and_functions_merge_alike ... ok
+**C29** - A definition, a body `let`, an `if` expression and a function body merge an unknown decision as a reaction does. (US-04, AC 10; T19) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C30** - The loop bound under unknown control, 64, is written in Appendix C.2. (US-04, AC 11; T33) (retired by code-clarity T11: a pin on a sentence of the specification; the test was already gone)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -1021,35 +1019,35 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 **C31** - The merge of an unknown index travels with the `composite-values` rows L3/L24 in `GAPS.md`. (US-04, AC 12; T35) (retired by code-clarity T10: a pin on a sentence of a tracking file; the test was already gone)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C32** - A commit whose delay is unknown, under unknown control, commits `Unknown` at the next microstep. (US-04, AC 13; T19)
-Proof: run sourceunknowns | test an_unknown_delay_under_unknown_control_commits_unknown_next ... ok
+**C32** - A commit whose delay is unknown, under unknown control, commits `Unknown` at the next microstep. (US-04, AC 13; T19) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C33** - An `emit!` under unknown control is delivered with `maybe = true`. (US-05, AC 1; T21)
-Proof: run sourceunknowns | test a_record_under_unknown_control_is_maybe ... ok
+**C33** - An `emit!` under unknown control is delivered with `maybe = true`. (US-05, AC 1; T21) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C34** - A record under known control has `maybe = false` and its line prints no `maybe`; a maybe record's line ends with `maybe = true`. (US-05, AC 2; T23)
-Proof: run clirun | test a_maybe_record_prints_maybe_and_a_known_one_does_not ... ok
+**C34** - A record under known control has `maybe = false` and its line prints no `maybe`; a maybe record's line ends with `maybe = true`. (US-05, AC 2; T23) (retired by code-clarity T155: the run and docs targets follow the explicit model, no maybe print (explicit-unknowns (MD-78: no value carries a flag), commit 68ad0795e))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C35** - A `sim` record with `finish = true` and `maybe = true` does not end the run. (US-05, AC 3; T19)
-Proof: run sourceunknowns | test a_maybe_finish_does_not_end_the_run ... ok
+**C35** - A `sim` record with `finish = true` and `maybe = true` does not end the run. (US-05, AC 3; T19) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C36** - A `require` under unknown control writes a `checks` record with `maybe = true` that `piperine test` judges as an unknown check. (US-05, AC 4; T21)
-Proof: run sourceunknowns | test a_maybe_check_is_judged_as_unknown ... ok
+**C36** - A `require` under unknown control writes a `checks` record with `maybe = true` that `piperine test` judges as an unknown check. (US-05, AC 4; T21) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C37** - A record field that is unknown is delivered unknown. (US-05, AC 5; T21)
-Proof: run sourceunknowns | test a_record_field_keeps_its_flag ... ok
+**C37** - A record field that is unknown is delivered unknown. (US-05, AC 5; T21) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C38** - A math function of a value that may be unknown elaborates in a reaction and gives unknown when its argument is. (US-06, AC 1; T31)
-Proof: run sourceunknowns | test a_math_function_of_an_unknown_value_is_unknown ... ok
+**C38** - A math function of a value that may be unknown elaborates in a reaction and gives unknown when its argument is. (US-06, AC 1; T31) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C39** - `x.known_or(d)` with `d` that may be unknown gives `x` when known, else `d` with its flags. (US-06, AC 2; T31)
-Proof: run sourceunknowns | test known_or_with_an_unknown_default_gives_that_default ... ok
+**C39** - `x.known_or(d)` with `d` that may be unknown gives `x` when known, else `d` with its flags. (US-06, AC 2; T31) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C40** - `analog` reading a value that may be unknown in a contribution, a `known_or` default, a math function or an operator argument is `E0150` naming the carrier. (US-06, AC 3; T32)
-Proof: run elabunknowns | test analog_reading_a_maybe_unknown_value_is_e0150 ... ok
+**C40** - `analog` reading a value that may be unknown in a contribution, a `known_or` default, a math function or an operator argument is `E0150` naming the carrier. (US-06, AC 3; T32) (retired by code-clarity T155: Unknown is a name, not a literal (explicit-unknowns (MD-78: no value carries a flag), commit dbe7529d9))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C41** - A function whose every use of a parameter passes through `level` may take a carrier read in `analog`. (US-06, AC 4; T4)
-Proof: run typesunknowns | test a_flag_total_function_may_take_a_carrier_in_analog ... ok
+**C41** - A function whose every use of a parameter passes through `level` may take a carrier read in `analog`. (US-06, AC 4; T4) (retired by code-clarity T155: analog reads a discrete carrier as its value, the flag-total gate and E0150 rule are gone (explicit-unknowns (MD-78: no value carries a flag), commit 830204c28))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C42** - `GAPS.md` lists neither L18 nor L19, and keeps S6 and G6. (US-07, AC 1; T35) (retired by code-clarity T10: a pin on a sentence of a tracking file; the test was already gone)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -1060,53 +1058,53 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 **C44** - Every command-line listing of the Book is what the binary prints. (US-07, AC 3; T35)
 Proof: run book | test every_cli_listing_of_the_book_is_what_the_binary_prints ... ok
 
-**C45** - Neither arm committing to `q` commits nothing to `q`. (Edge case 1; T19)
-Proof: run sourceunknowns | test neither_arm_committing_commits_nothing ... ok
+**C45** - Neither arm committing to `q` commits nothing to `q`. (Edge case 1; T19) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C46** - A merged commit equal to the net's value, levels and flags, fires no `changed()`. (Edge case 6; T8)
-Proof: run instant | test a_merge_commit_equal_to_the_value_fires_no_change ... ok
+**C46** - A merged commit equal to the net's value, levels and flags, fires no `changed()`. (Edge case 6; T8) (retired by code-clarity T155: one commit entry, no commit flags in the ABI (explicit-unknowns (MD-78: no value carries a flag), commit c4881df48))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C47** - `merge(a, a)` has the levels and flags of `a`. (Edge case 4; T28)
-Proof: run sourceunknowns | test merge_of_a_value_with_itself_is_that_value ... ok
+**C47** - `merge(a, a)` has the levels and flags of `a`. (Edge case 4; T28) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C48** - The §3.3 phase detector's reaction keeps `state` unknown until a known commit (the `if`-expression form §3.3 calls the same). (Success criterion 2; T19)
-Proof: run sourceunknowns | test the_pfd3_reaction_keeps_state_unknown_until_a_known_commit ... ok
+**C48** - The §3.3 phase detector's reaction keeps `state` unknown until a known commit (the `if`-expression form §3.3 calls the same). (Success criterion 2; T19) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C49** - A `MAYBE` commit turns the pending commits of its statement it would remove into `MERGE` commits. (design C7; T7)
-Proof: run queue | test a_maybe_commit_converts_the_pending_it_would_remove ... ok
+**C49** - A `MAYBE` commit turns the pending commits of its statement it would remove into `MERGE` commits. (design C7; T7) (retired by code-clarity T155: one commit entry, no commit flags in the ABI (explicit-unknowns (MD-78: no value carries a flag), commit c4881df48))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C50** - Two delays that round to one tick are one key of a join. (design C5; T19)
-Proof: run sourceunknowns | test delays_one_tick_apart_are_one_key ... ok
+**C50** - Two delays that round to one tick are one key of a join. (design C5; T19) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C51** - An unknown condition runs one arm when known and merges both when unknown, in pure code. (design C3; T11)
-Proof: run rt | test rt::control::tests::choose_runs_one_arm_or_merges_both ... ok
+**C51** - An unknown condition runs one arm when known and merges both when unknown, in pure code. (design C3; T11) (retired by code-clarity T155: no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C52** - A join keys commits by carrier and due instant: both paths a plain merge, one path a `MERGE` commit. (design C4; T12)
-Proof: run rt | test rt::commits::tests::a_join_merges_keys_by_carrier_and_due ... ok
+**C52** - A join keys commits by carrier and due instant: both paths a plain merge, one path a `MERGE` commit. (design C4; T12) (retired by code-clarity T155: no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C53** - A compiled reaction with an unknown condition commits the merge of its arms instead of faulting. (US-04, AC 1, compiled level; T19)
-Proof: run reaction | test an_unknown_condition_merges_both_arms ... ok
+**C53** - A compiled reaction with an unknown condition commits the merge of its arms instead of faulting. (US-04, AC 1, compiled level; T19) (retired by code-clarity T155: no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C54** - `layout::Merge` keeps equal known fields and zeroes the rest. (design C6; T5)
-Proof: run abilayouts | test merge_keeps_equal_known_fields_and_clears_the_rest ... ok
+**C54** - `layout::Merge` keeps equal known fields and zeroes the rest. (design C6; T5) (retired by code-clarity T155: one commit entry, no commit flags in the ABI (explicit-unknowns (MD-78: no value carries a flag), commit c4881df48))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C55** - A `Host` without `commit_with` gives a fault naming the statement. (design C6; T6)
-Proof: run abicaller | test a_host_without_commit_with_is_a_named_fault ... ok
+**C55** - A `Host` without `commit_with` gives a fault naming the statement. (design C6; T6) (retired by code-clarity T155: one commit entry, no commit flags in the ABI (explicit-unknowns (MD-78: no value carries a flag), commit c4881df48))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C56** - The IR types, prints and checks `Level`, `Merge`, `Same` and `LevelCast`. (design C9; T13)
-Proof: run irdigital | test the_unknown_nodes_type_print_and_check ... ok
+**C56** - The IR types, prints and checks `Level`, `Merge`, `Same` and `LevelCast`. (design C9; T13) (retired by code-clarity T155: no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C57** - The interpreter refuses the new forms by name (codegen context R1). (design C9; T13)
-Proof: run interp | test the_unknown_nodes_are_refused_by_name ... ok
+**C57** - The interpreter refuses the new forms by name (codegen context R1). (design C9; T13) (retired by code-clarity T155: no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C58** - Every record layout ends with a known `bool` field `maybe`. (US-05, AC 1, layout; T14)
-Proof: run planshape | test every_record_layout_ends_with_maybe ... ok
+**C58** - Every record layout ends with a known `bool` field `maybe`. (US-05, AC 1, layout; T14) (retired by code-clarity T155: a record holds its declared fields only, no maybe field (explicit-unknowns (MD-78: no value carries a flag), commit 0f6f7cd2f))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C59** - The host decodes `maybe` beside a record's fields, not among them. (US-05, AC 2, host side; T16)
-Proof: run records | test maybe_is_decoded_beside_the_fields ... ok
+**C59** - The host decodes `maybe` beside a record's fields, not among them. (US-05, AC 2, host side; T16) (retired by code-clarity T155: a record holds its declared fields only, no maybe field (explicit-unknowns (MD-78: no value carries a flag), commit 0f6f7cd2f))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C60** - A `fatal` record with `maybe = true` is not the run's fatal. (US-05, AC 3, host side; T17)
-Proof: run verdict | test verdict::tests::a_maybe_fatal_is_not_fatal ... ok
+**C60** - A `fatal` record with `maybe = true` is not the run's fatal. (US-05, AC 3, host side; T17) (retired by code-clarity T155: a record holds its declared fields only, no maybe field (explicit-unknowns (MD-78: no value carries a flag), commit 0f6f7cd2f))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 ---
 

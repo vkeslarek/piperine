@@ -20,6 +20,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run classify**: `cargo test -p piperine-language --test pom classify::`
 **Run reflect**: `cargo test -p piperine-language --test pom reflect::`
 **Run docs**: `cargo test -p piperine-language --test pom docs::`
+**Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 
 Executors: Sonnet sub-agents, one commit per task. Verifier: Opus. Work in `/home/keslarek/Git/piperine-msl-spec`, branch `feature/msl-pom`. Do not set `CARGO_TARGET_DIR` (the environment provides it). Never pass `--workspace`: the other crates do not build and are out of scope. `CLAUDE.md` still describes the retired Verilog-AMS pipeline; for this feature the facts are in `spec.md` and `design.md`.
 
@@ -1105,7 +1106,7 @@ Proof: run tree | test ports_in_order_with_direction_type_default ... ok
 Proof: run tree | test params_type_default_where_required ... ok
 
 **C15** - `pub signal sn: Electrical = 0.0;` exposes `is_pub()`, its type and its initial value (POM-03, AC 3)
-Proof: run body | test tree::signal_pub_type_initial_value ... ok
+Proof: run tree | test tree::signal_pub_type_initial_value ... ok
 
 **C16** - `let (r, f) = (a, b);` exposes two named expressions sharing one `Let` item whose `value()` is the tuple (POM-03, AC 4)
 Proof: run tree | test body_let_pattern_names_each_component ... ok
@@ -1129,7 +1130,7 @@ Proof: run tree | test nature_quantities_and_kind ... ok
 Proof: run tree | test struct_fields_and_enum_variants ... ok
 
 **C23** - `extern "C" fn f(x: f64) -> f64;` exposes `abi() == "C"`, one param, the return type and no body; a method's first param is `self` (POM-04, AC 3)
-Proof: run body | test tree::fn_abi_params_return_type_body ... ok
+Proof: run tree | test tree::fn_abi_params_return_type_body ... ok
 
 **C24** - each `impl` exposes its self type, its trait and its items; a trait exposes its supertraits and items (POM-04, AC 4)
 Proof: run tree | test impl_and_trait_parts ... ok
@@ -1207,7 +1208,7 @@ Proof: run resolve | test associated_paths_resolve_to_variant_const_fn ... ok
 Proof: run resolve | test self_type_resolves ... ok
 
 **C49** - a namespace-level item named like a §14 core primitive reports `E0457` at its name (POM-08, AC 13)
-Proof: run body | test resolve::a_model_item_named_like_a_core_primitive_of_std_shadows_it ... ok
+Proof: run resolve | test resolve::a_model_item_named_like_a_core_primitive_of_std_shadows_it ... ok
 
 **C50** - two equal member names in one module report `E0330` at the second with a secondary label at the first (POM-08, AC 14)
 Proof: run resolve | test duplicate_member_name_is_e0330 ... ok
@@ -1245,8 +1246,8 @@ Proof: run classify | test behavior_names_mismatch_is_e0403 ... ok
 **C61** - `v(p, n)` resolves `v` to the quantity with `access: v` of `p`'s nature; with an undeterminable first argument and two candidate natures the callee is `Deferred` (POM-09, AC 10)
 Proof: run classify | test access_alias_resolves_by_first_argument ... ok
 
-**C62** - an `impl` whose self type resolves to a module reports `E0130` (POM-09, AC 11)
-Proof: run classify | test impl_on_module_is_e0130 ... ok
+**C62** - an `impl` whose self type resolves to a module reports `E0130` (POM-09, AC 11) (retired by code-clarity T155: an impl on a module type is accepted, E0130 is gone (generics phase D, templates are values, user decision 2026-11-22, commit cd9af339d))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C63** - `r1.x` resolves to the `pub` item `x` of the instance's module (POM-10, AC 1)
 Proof: run classify | test instance_pub_member_resolves ... ok
@@ -1306,7 +1307,7 @@ Proof: run docs | test every_public_pom_type_has_a_heading ... ok
 Proof: run docs | test every_reflection_method_is_documented ... ok
 
 **C82** - every production name of Appendix B.3.2 is in a row of the mapping table of `docs/pom/mapping.md` that names a POM type (POM-13, AC 3)
-Proof: run body | test docs::every_production_is_mapped ... ok
+Proof: run docs | test docs::every_production_is_mapped ... ok
 
 **C83** - every `msl` fence of `docs/pom/*.md` builds with no parse diagnostic (POM-13, AC 4)
 Proof: run docs | test msl_fences_parse_clean ... ok
@@ -1315,7 +1316,7 @@ Proof: run docs | test msl_fences_parse_clean ... ok
 Proof: `cargo test -p piperine-language --doc pom::guide 2>&1 | tee /dev/stderr | grep -qE 'test result: ok\. [1-9][0-9]+ passed'`
 
 **C85** - `mkdocs.yml` lists every `docs/pom/*.md` file in its `nav` (POM-13, AC 6)
-Proof: run body | test docs::mkdocs_navigation_lists_every_pom_page ... ok
+Proof: run docs | test docs::mkdocs_navigation_lists_every_pom_page ... ok
 
 **C86** - every `rust`, `rust,fragment` and `rust,compile_fail` fence of `docs/spec/*.md` builds, and `check()` reports no broken invariant (POM-14, AC 1)
 Proof: run corpus | test every_spec_block_builds_with_consistent_invariants ... ok
@@ -1336,7 +1337,7 @@ Proof: run design | test nested_mod_files_follow_rust_layout ... ok
 Proof: run design | test mod_cycle_is_e0161_and_not_reloaded ... ok
 
 **C92** - `Design::load(path)` on a temp directory gives the same `dump()` as the in-memory build of the same files; an unreadable root gives an empty root and one `E0161` naming the path (POM-01, AC 10)
-Proof: `cargo test -p piperine-language --test pom design:: 2>&1 | tee /dev/stderr | grep -cE 'test (load_from_disk_equals_in_memory_build|unreadable_root_is_an_empty_root_with_e0161) \.\.\. ok' | grep -qx 2`
+Proof: `cargo test -p piperine-language --test pom design:: 2>&1 | tee /dev/stderr | grep -cE 'test design::(load_from_disk_equals_in_memory_build|unreadable_root_is_an_empty_root_with_e0161) \.\.\. ok' | grep -qx 2`
 
 **C93** - `Design` and every public storage type of `pom` implement `Serialize` and `Deserialize` (POM-15, AC 1)
 Proof: run reflect | test design_and_storage_types_implement_serde ... ok
@@ -1365,7 +1366,7 @@ Proof: run classify | test generic_carrier_follows_the_resolved_bound ... ok
 Proof: run reflect | test qualified_names_are_unambiguous_and_findable ... ok
 
 **C101** - a named connection, param binding, field or argument the callee lacks is one `E0161` at the name (POM-08, AC 9)
-Proof: run classify | test named_binding_without_a_target_is_e0161 ... ok
+Proof: run classify | test classify::named_binding_without_a_target_reports_the_spec_code ... ok
 
 **C102** - a missing member of an instance of a known module is `E0343` at the member name (§8.4.8)
 Proof: run classify | test missing_instance_member_is_e0343 ... ok

@@ -1,4 +1,4 @@
-//! The pins of a resolved net (resolved-nets RN-03, abi.md §9 D1): a carrier of a resolved nature is the value pin
+//! The pins of a resolved net (abi.md §9 D1): a carrier of a resolved nature is the value pin
 //! (the nature's `V`, read), one drive pin (`<carrier>.drive`, the driven type `X` followed by a plain `driving: BOOL`
 //! byte, `RELAX`, written) and, when the body calls `others()`, one others pin (`<carrier>.others`, `V`, read). A
 //! resolver body reads each drive net through a pin of the same drive layout, so the nets of a resolved carrier have

@@ -1,4 +1,4 @@
-//! Functions that return `Event` (part IV §13 rule 7, UE-04, design D14): an IR function is a pure value and an event is
+//! Functions that return `Event` (part IV §13 rule 7, design D14): an IR function is a pure value and an event is
 //! not (it has a pin, a guard and a place in a reaction's head), so a call of a `fn` whose result is `Event` is no IR
 //! function. It is inlined where it stands: the event its body yields becomes the event of the head, of the body read,
 //! of the guard or of the module result the call is written in, and a call inside that body nests the inlining.

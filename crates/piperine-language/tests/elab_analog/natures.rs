@@ -1,4 +1,4 @@
-//! Natures of every kind in `piperine_language::elaboration` (feature `resolved-nets`, RN-08): the potential
+//! Natures of every kind in `piperine_language::elaboration`: the potential
 //! drivers of a signal-flow node (§6 rule 2 and its Resolution), `E0242` naming the node and each
 //! driver, and a node any of whose natures has `flow` being conservative and not counted. Sources
 //! are written over the embedded standard library.

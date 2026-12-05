@@ -22,6 +22,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run bookinventory**: `cargo test -p piperine --test book inventory_guard::`
 **Run bookmodules**: `cargo test -p piperine --test book modules::`
 **Run bookcheatsheet**: `cargo test -p piperine --test book cheatsheet::`
+**Run bookcheatsheet_cheat_sheet**: `cargo test -p piperine --test book cheat_sheet::`
 **Run speccodes**: `cargo test -p piperine-language --test spec_structure codes::`
 **Run msl_parser**: `cargo test -p piperine-language --test msl parser::`
 **Run digitalinstant**: `cargo test -p piperine-digital-solver --test engine instant::`
@@ -726,7 +727,7 @@ Proof: run booknatures | test the_stream_bundle_and_its_slice_run ... ok
 
 **C37** - The Book's `MemoryBank` over the bundle `Cell` and the template card run (BN-08, AC 1; Book modules#10, modules#11, cheatsheet#8; generics C verdict G3)
 Proof: run bookmodules | test the_memory_bank_of_bundle_cells_runs ... ok
-Proof: run bookcheatsheet | test the_template_card_runs ... ok
+Proof: run bookcheatsheet_cheat_sheet | test cheat_sheet::the_template_card_runs ... ok
 
 **C35** - The Book inventory agrees with `GAPS.md` §11 (BN-08, AC 1)
 Proof: run bookinventory | test refused_rows_and_gaps_section_11_agree ... ok

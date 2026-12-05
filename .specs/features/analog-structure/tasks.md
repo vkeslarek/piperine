@@ -1023,7 +1023,7 @@ Proof: run elabstruct | test params_only_selectors_fix_the_kind_and_mark_the_par
 
 **C10** - A fixed zero-potential branch with no flow probe merges its nodes: one node fewer than with `v(a, b) +> 1.0`. (AS-02, AC 4; T19)
 Proof: run elabstruct | test a_fixed_zero_potential_branch_merges_its_nodes ... ok
-Proof: run corpus | test op::diode_series_resistance_with_series_resistance_zero_merges_and_matches_resistor_and_diode ... ok
+Proof: run parop | test op::diode_series_resistance_with_series_resistance_zero_merges_and_matches_resistor_and_diode ... ok
 
 **C11** - Params-only selectors that enable both a potential and a flow contribution are `E0415` naming the branch. (AS-02, AC 5; T19)
 Proof: run elabstruct | test params_only_selectors_enabling_both_kinds_are_e0415 ... ok
@@ -1048,7 +1048,7 @@ Proof: run sswitch | test an_ac_sweep_takes_the_switch_kind_with_static_false ..
 Proof: run partran | test uic_rc ... ok
 
 **C18** - `CapIc` in AC behind 1 kΩ from 1 V gives `|v(out)|` = 1/√2 at 100 kHz within `AC_MAGNITUDE`. (AS-03, AC 6; T23)
-Proof: run sderiv | test switch::capacitor_with_initial_condition_has_the_admittance_of_a_capacitor_in_ac ... ok
+Proof: run sswitch | test switch::capacitor_with_initial_condition_has_the_admittance_of_a_capacitor_in_ac ... ok
 
 **C19** - `Bounded` (`hi` = 1.0, ±1 kV): `pos(xs)` = 0.5 at 0.5 s, 1.0 from 1 s to 2 s, 0.5 at 2.5 s, within `TRAN_VOLTAGE`. (AS-04, AC 1; T20)
 Proof: run sderiv | test bounded_holds_its_state_at_the_bound ... ok
@@ -1063,14 +1063,14 @@ Proof: run smodules | test modules::integrator_is_one_over_imaginary_unit_omega_
 Proof: run smodules | test modules::integrator_holds_its_result_at_initial_condition_at_the_operating_point ... ok
 
 **C23** - WHERE `generics` has merged the stdlib `idt` runs; until then it is refused by name as a generic module. (AS-05, AC 1; T27, Q2)
-Proof: run elabstruct | test the_stdlib_idt_waits_for_generics ... ok
+Proof: run elabstruct | test structure::the_standard_library_idt_is_the_generic_module_at_its_default_nature ... ok
 
-**C24** - WHERE `generics` has merged `Water` runs; until then it is refused by name as a generic module. (AS-05, AC 2; T27, Q2)
-Proof: run elabstruct | test the_water_model_waits_for_generics ... ok
+**C24** - WHERE `generics` has merged `Water` runs; until then it is refused by name as a generic module. (AS-05, AC 2; T27, Q2) (retired by code-clarity T155: generic modules left the unfinished-forms gate (generics phase C, commit b0d6148ea); the Water model now stops at the flow probe read as a value, GAPS L73, held by the_water_model_places_idt_and_waits_for_the_flow_probe)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C25** - WHERE `params-and-io` has merged the §18 `Diode` with `rs: Some(100.0)` runs `diode_rs`; until then it is refused by name and the twin runs the local `DiodeRs`. (AS-05, AC 3; T24, Q2)
 Proof: run elabstruct | test the_section_18_diode_type_checks_with_its_option_param ... ok
-Proof: run corpus | test op::diode_rs ... ok
+Proof: run parop | test op::diode_rs ... ok
 
 **C26** - WHERE `params-and-io` has merged the §18 `Diode` with `rs` left out merges `a` and `ai`; until then `GAPS.md` keeps one L40 line naming the three spec models and their dependencies. (AS-05, AC 4; T36, Q2) (retired by code-clarity T10: a pin on a sentence of a tracking file; the test was already gone)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -1079,7 +1079,7 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run sswitch | test a_limit_under_an_untaken_branch_neither_vetoes_nor_moves ... ok
 
 **C28** - The `devices.msl` diode junction enabled by `en.high()` after the operating point converges to the `rdiode` solution within `DC_VOLTAGE`. (AS-06, AC 2; T21)
-Proof: run sderiv | test switch::a_junction_enabled_after_the_operating_point_reaches_the_resistor_and_diode_solution ... ok
+Proof: run sswitch | test switch::a_junction_enabled_after_the_operating_point_reaches_the_resistor_and_diode_solution ... ok
 
 **C29** - A `limit` whose value input reads a carrier through `known_or` is accepted and limits the sum. (AS-06, AC 3; T21)
 Proof: run sswitch | test a_limit_reads_a_carrier_through_known_or ... ok
@@ -1233,13 +1233,13 @@ Proof: run tgolden | test the_five_core_bodies_print_as_the_golden_files ... ok
 Proof: run partran | test tran_rc ... ok
 Proof: run parac | test ac_rc ... ok
 Proof: run parop | test divider ... ok
-Proof: run corpus | test dc::diode_iv ... ok
+Proof: run pardc | test dc::diode_iv ... ok
 Proof: run corpus | test corpus::every_twin_has_a_circuit_and_a_test ... ok
 Proof: `git diff --exit-code origin/main -- crates/piperine-parity/src/contract.rs`
 
 **C78** - With the ngspice comparison disabled the new twins run and print the harness's skip line. (AS-18, AC 3; T23, T24)
 Proof: run partran | test uic_rc_runs_and_prints_the_skip_line_without_ngspice ... ok
-Proof: run corpus | test op::diode_series_resistance_runs_and_prints_the_skip_line_without_ngspice ... ok
+Proof: run parop | test op::diode_series_resistance_runs_and_prints_the_skip_line_without_ngspice ... ok
 
 **C79** - `GAPS.md` no longer lists L26, L27, L34 to L38, L42, L50 and S4, lists L40 only for the AS-05 models, and the Book's listings equal the binary's output. (AS-18, AC 4; T36) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
 Proof: run ledger | test every_retired_check_is_recorded ... ok

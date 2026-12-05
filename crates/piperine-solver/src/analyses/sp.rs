@@ -1,13 +1,11 @@
 //! N-port scattering-parameter analysis (`.sp`) — per-frequency Thévenin-
 //! source-behind-`z0` port excitation over the AC-linearized circuit, with
 //! Kurokawa power-wave normalization (`design.md` Algorithm 3).
-//!
-//! **Ports are analysis-time, not authored (SP-01).** Each port (a node, a
+//! **Ports are analysis-time, not authored.** Each port (a node, a
 //! reference impedance `z0`, a 1-based `num`) is an [`SpPort`] value the host
 //! gives the analysis — no stdlib device, no `IS_PORT` capability, no
 //! attribute in the source. The `.sp` driver itself adds the `z0` termination
 //! and the switchable excitation for the duration of the analysis.
-//!
 //! **Per-frequency algorithm.** For every driven port `j` (all others left
 //! matched by their own `z0` termination):
 //! 1. Assemble `Y(jω)` from every device's `load_ac` stamp, plus a `1/z0`
@@ -21,8 +19,7 @@
 //!    `b_i = (V_i − z0_i·I_i) / (2·√z0_i)`,
 //!    with the current *into* the network at port `i`, `I_i = (E_i − V_i)/z0_i`
 //!    (`E_j = 1`, `E_{i≠j} = 0`). With only port `j` driven, `a_j` is the
-//!    constant `1/(2√z0_j)` and `a_{i≠j} = 0`, so `S_ij = b_i / a_j`
-//!    (SP-02) — no fragile current bookkeeping, only node voltages already
+//!    constant `1/(2√z0_j)` and `a_{i≠j} = 0`, so `S_ij = b_i / a_j` — no fragile current bookkeeping, only node voltages already
 //!    solved for.
 //! 4. Repeat for every `j`, filling column `j` of `S`.
 
@@ -76,8 +73,7 @@ struct ResolvedPort {
 
 /// The linearized `.sp` system: device AC stamps plus every port's `z0`
 /// termination, with a `1/z0` current injection at whichever port is
-/// currently driven (the Norton equivalent of a 1V Thévenin source behind
-/// `z0`, SP-02's "practical stamping").
+/// currently driven (the Norton equivalent of a 1V Thévenin source behind `z0`, 's "practical stamping").
 struct SpSystem<'a> {
     circuit: &'a mut CircuitInstance,
     context: AnalysisContext,
@@ -133,8 +129,7 @@ pub struct SpSolver<'a> {
 
 impl<'a> SpSolver<'a> {
     /// Builds the solver: solves the DC operating point, resolves every
-    /// port's node to a netlist reference, and validates the port list
-    /// (SP-05): at least one port, every `z0 > 0`, no duplicate `num`, and
+    /// port's node to a netlist reference, and validates the port list: at least one port, every `z0 > 0`, no duplicate `num`, and
     /// no port sitting on ground (a zero-length port — a `z0` termination
     /// to ground of a node that already *is* ground is degenerate).
     pub fn new(
@@ -170,7 +165,7 @@ impl<'a> SpSolver<'a> {
         Ok(Self { system, solver, ports: resolved, sweep: options.sweep, policy: piperine_analog_solver::tolerances::Policy::default() })
     }
 
-    /// Validates the port list (SP-05): every `z0 > 0`, no port on ground, no duplicate `num`, no two ports on one node.
+    /// Validates the port list: every `z0 > 0`, no port on ground, no duplicate `num`, no two ports on one node.
     fn validate_ports(ports: &[SpPort]) -> crate::circuit::result::Result<()> {
         let mut seen_nums = std::collections::HashSet::new();
         let mut seen_nodes = std::collections::HashSet::new();
@@ -217,7 +212,7 @@ impl<'a> SpSolver<'a> {
     }
 
     /// Sweeps every frequency, driving one port at a time, filling the `S`
-    /// matrix column by column (SP-02).
+    /// matrix column by column.
     pub fn solve_sweep(&mut self) -> crate::circuit::result::Result<SpResult> {
         let n_ports = self.ports.len();
         let frequencies = self.sweep.generate_frequencies();
@@ -291,9 +286,7 @@ mod tests {
         }
 
         /// `port1 --wire-- n --wire-- port2`, shunt `C` from `n` to gnd: a
-        /// T-junction 2-port (port1/port2 tied to the same electrical point via
-        /// ideal wires on *distinct* port nodes — not the coincident-node
-        /// SP-05 case) — a first-order low-pass in the port impedance.
+        /// T-junction 2-port (port1/port2 tied to the same electrical point via ideal wires on *distinct* port nodes — not the coincident-node case) — a first-order low-pass in the port impedance.
         fn shunt_capacitor_lowpass(cap: f64, z0: f64) -> (CircuitInstance, SpOptions) {
             let mut b = CircuitBuilder::new("lp");
             let n1 = b.node("n0");

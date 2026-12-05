@@ -1,5 +1,4 @@
-//! The power stage of the buck package runs from MSL source (feature `msl-digital`, T53 and T54;
-//! checks C122, C124, C125, C127, C142, DIG-13 AC 4 to 7, DIG-14 AC 12): `GateDriver` under
+//! The power stage of the buck package runs from MSL source (checks C122, C124, C125, C127, C142): `GateDriver` under
 //! scripted commands; `PowerSwitch` between a source and a resistor with its gate committed high
 //! at `t0`; `Inductor` behind a stepped source and a resistor; `CurrentSense` at an operating
 //! point; all from `tests/buck/power.msl`. The switch's `transition` is the stdlib module, hoisted

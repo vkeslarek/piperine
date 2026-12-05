@@ -1,5 +1,4 @@
-//! Look-ahead (feature `solver-abi-digital`, SAD-15 and SAD-17; abi.md §5 R4
-//! to R6 and protocol step 2): `advance` runs the instants before a target and
+//! Look-ahead (abi.md §5 R4 to R6 and protocol step 2): `advance` runs the instants before a target and
 //! stops before the first one that touches the analog side, restoring that
 //! instant whole; `HORIZON` and `TICK`; times that round to one tick.
 

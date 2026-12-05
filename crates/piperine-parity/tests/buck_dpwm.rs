@@ -1,5 +1,4 @@
-//! The oscillator and the DPWM of the buck package run from MSL source (feature `msl-digital`,
-//! T48; checks C130, C131, C134, DIG-14 AC 3, 4 and 7): `Osc` alone for 100 ns, then into `Dpwm`
+//! The oscillator and the DPWM of the buck package run from MSL source (checks C130, C131, C134): `Osc` alone for 100 ns, then into `Dpwm`
 //! with `run` true and the duty word 1325 for eight switching periods (`tests/buck/bench.msl`
 //! places `buck::dpwm::{Osc, Dpwm}` from `examples/buck`, read from disk). The expected widths,
 //! the dead times and the release count are computed here from `examples/buck/SPEC.md` §5 (a

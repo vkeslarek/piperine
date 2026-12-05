@@ -150,7 +150,7 @@ impl CircuitInstance {
         crate::analyses::finite_difference_sensitivity::SensitivitySolver::new(self, options, context)
     }
 
-    /// DC adjoint sensitivity (dv-gradients DVG-08): `∂(output)/∂(param)`
+    /// DC adjoint sensitivity: `∂(output)/∂(param)`
     /// at the operating point from **one** transpose solve of `Jᵀλ = ∂f/∂x`,
     /// combined with each parameter's `∂F/∂p` — see [`AdjointSolver`](crate::analyses::adjoint::AdjointSolver).
     pub fn adjoint(
@@ -204,7 +204,7 @@ impl CircuitInstance {
         Ok(())
     }
 
-    /// Sets the run temperature (ABI-20): the `TEMPERATURE` global holds `t`
+    /// Sets the run temperature: the `TEMPERATURE` global holds `t`
     /// from the next analysis on, `TEMPERATURE_GIVEN` says the run set it, and a
     /// device that reads them recomputes.
     pub fn set_temperature(&mut self, t: f64) {
@@ -267,7 +267,7 @@ impl CircuitInstance {
     }
 
     /// Whether a `set` of `param` of the instance at `path` to `value` would be accepted during a
-    /// transient (HII-13), changing nothing: the value must fit the param's layout and pass its
+    /// transient, changing nothing: the value must fit the param's layout and pass its
     /// `where`, and the write must not need another shape. The refusal is the error.
     pub fn check_set(&self, path: &str, param: &str, value: &crate::circuit::bind::ParamValue) -> crate::circuit::result::Result<()> {
         use piperine_digital_solver::engine::EngineShadow;

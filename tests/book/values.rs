@@ -1,4 +1,4 @@
-//! Scope: chapter 5 of the Book, "Values in hardware" (feature `root-e2e`, RE-02 and RE-03): the blinky
+//! Scope: chapter 5 of the Book, "Values in hardware": the blinky
 //! model states what the chapter says of it (its three records, its instance path, its parameter, its
 //! delayed commit), `emit` with a text field runs, a function has the class its body gives, the window
 //! monitor and the adder that reads an undriven input run, the sample-and-hold reads a digital carrier

@@ -1,6 +1,5 @@
 //! `AnalogPrinter`: the functions of a body's shape that run its `analog` block (design "From an
 //! IR function to a Rust function").
-//!
 //! The `terms` function is two Rust functions. `terms_block<R: RuntimeReal>` is the backward slice of the
 //! block over its contributions: the top-level `let`s the contributions reach, in source order,
 //! each contribution added to its branch's sums, and the terms as an array, in the plan's write
@@ -9,14 +8,15 @@
 //! both, as the plan's `affine` flags ask (the interpreter's `Interpreted::terms`), and writes:
 //! a term that is not affine as its value at the iterate; an affine term as
 //! `c + (0.0 + g0 * x0 + g1 * x1 + …)`, `c` and the pin partials `g` from the evaluation at 0,
-//! folded from `0.0` over its pin partials in declared order, the fold the assembly subtracts
-//! (INT-12). A partial of an affine term against a pin comes from the evaluation at 0; every
+//! folded from `0.0` over its pin partials in declared order, the fold the assembly subtracts. A partial of an affine term against a pin comes from the evaluation at 0; every
 //! other partial from the evaluation at the iterate.
-//!
 //! A body with a contribution under an `if` or in a nested block, or with a switch branch, prints
 //! `terms_block` in the structured form of `ContributionSums` (`contribution.rs`): the block as
 //! written over mutable sums, and for a switch branch that can receive both quantities a
 //! `Result` that returns `E0418` (checked at the iterate only, by the `exclusive_` argument).
+
+pub mod limit;
+pub mod site;
 
 use std::collections::BTreeSet;
 

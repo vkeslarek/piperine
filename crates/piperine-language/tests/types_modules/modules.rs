@@ -1,4 +1,4 @@
-//! Modules, params, nodes and placements of `piperine_language::types` (TYP-03): params of `f64` and
+//! Modules, params, nodes and placements of `piperine_language::types`: params of `f64` and
 //! `bool` with their defaults and `where`, ports and signals as nodes of a conservative nature,
 //! `gnd`, node initial values, and the checks on a placement (count, nature, param values). Every
 //! source declares its own natures: the support design has an empty standard library.
@@ -261,7 +261,7 @@ fn an_instance_without_a_result_used_as_a_value_is_e0333() {
     assert!(d[0].diagnostic.message.contains("`r1`"), "{}", d[0].diagnostic.message);
 }
 
-/// Two modules with one param each, and a top with a param of module type `Cell` (PI-04).
+/// Two modules with one param each, and a top with a param of module type `Cell`.
 const CELLS: &str = "module Cell(a: E) { cs: f64 = 1.0; }\nmodule Other(a: E) { cs: f64 = 1.0; }\n";
 
 #[test]

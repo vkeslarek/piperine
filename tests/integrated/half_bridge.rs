@@ -1,4 +1,4 @@
-//! `half_bridge` (IT-14): two levels of hierarchy under one top (`HalfBridge.leg.high_driver`), complementary
+//! `half_bridge`: two levels of hierarchy under one top (`HalfBridge.leg.high_driver`), complementary
 //! commands behind 50 ns gate drivers into a 1 us RL load, an interlock `Never` over the two gates and
 //! the host's supply ramp. The load current is judged through the shunt node, `v(coil) = R i`, which is
 //! continuous and so follows [`PiecewiseRc`] exactly: in the high state it relaxes to `R / (R + ron)` of

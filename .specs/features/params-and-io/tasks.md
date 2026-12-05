@@ -18,10 +18,12 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run typescarriers**: `cargo test -p piperine-language --test types_carriers carriers::`
 **Run typesresults**: `cargo test -p piperine-language --test types_modules results::`
 **Run hygiene**: `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Run hygiene_repository_records**: `cargo test -p piperine-repository-guards --test suite repository_records::`
 **Run typesstructure**: `cargo test -p piperine-language --test types_modules structure::`
 **Run elabvalues**: `cargo test -p piperine-language --test elab_values values::`
 **Run elabanalog**: `cargo test -p piperine-language --test elab_analog analog::`
 **Run elabentry**: `cargo test -p piperine-language --test elab_values entry::`
+**Run elabentry_entry_points**: `cargo test -p piperine-language --test elab_values entry_points::`
 **Run elabinstances**: `cargo test -p piperine-language --test elab_structure instances::`
 **Run elabparams**: `cargo test -p piperine-language --test elab_values params::`
 **Run elabfiles**: `cargo test -p piperine-language --test elab_structure files::`
@@ -42,6 +44,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run bookcorestd**: `cargo test -p piperine --test book core_std::`
 **Run bookpackages**: `cargo test -p piperine --test book packages::`
 **Run bookcheatsheet**: `cargo test -p piperine --test book cheatsheet::`
+**Run bookcheatsheet_cheat_sheet**: `cargo test -p piperine --test book cheat_sheet::`
 **Run bookinventory**: `cargo test -p piperine --test book inventory_guard::`
 **Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 Buck targets: `cargo test -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_commits --test buck_records --test buck_supervisor --test buck_time --test buck_boundary --test buck_closed_loop --test buck_power`
@@ -1204,7 +1207,7 @@ Proof: run sourceparams | test an_integer_param_runs_with_its_value ... ok
 Proof: run elabparams | test an_integer_param_is_bound_and_read ... ok
 
 **C3** - `analog` reading `n as f64` contributes 7.0 for that instance. (PI-01, AC 3; T31)
-Proof: run elabentry | test params::count_as_f64_reaches_the_contribution ... ok
+Proof: run elabparams | test params::count_as_f64_reaches_the_contribution ... ok
 
 **C4** - A host value that is not an integer literal of the type, or out of its range, is `E0802` naming the param and the value. (PI-01, AC 4; T33)
 Proof: run apisession | test a_param_flag_is_read_by_the_params_type_before_the_run ... ok
@@ -1297,10 +1300,10 @@ Proof: run apisources | test a_timed_source_change_is_a_jump ... ok
 Proof: run apisources | test an_undriven_node_port_is_e0810 ... ok
 
 **C34** - A top with a value input is `E0811` naming it. (PI-07, AC 6; T17)
-Proof: run elabentry | test a_top_value_input_is_e0811 ... ok
+Proof: run elabentry_entry_points | test entry_points::a_top_value_input_is_e0811 ... ok
 
 **C35** - Q1 is (a): a value input of the top is refused, never bound by the host (AC 7 applies only under (c)). (PI-07, AC 7; T17)
-Proof: run elabentry | test a_top_value_input_is_e0811 ... ok
+Proof: run elabentry_entry_points | test entry_points::a_top_value_input_is_e0811 ... ok
 
 **C36** - §8.1.14 and §23.1 state the host's sources and carry `E0810` and `E0811`. (PI-07, AC 8; T16) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -1468,10 +1471,10 @@ Proof: run typesvalues | test a_named_solve_reading_fn_in_a_const_is_e0122 ... o
 Proof: run runerrors | test an_unwrap_of_none_under_known_control_fails_the_run_with_e0105 ... ok
 
 **C91** - A top with a node port gets one `HostSource` instance per port in the IR. (PI-07, AC 1; T17)
-Proof: run elabentry | test a_top_node_port_gets_one_host_source_instance ... ok
+Proof: run elabentry_entry_points | test entry_points::a_top_node_port_gets_one_host_source_instance ... ok
 
 **C92** - The POM keeps a top with node ports as written (MD-25). (PI-07, AC 1; T17)
-Proof: run elabentry | test the_pom_keeps_a_top_with_node_ports_as_written ... ok
+Proof: run elabentry_entry_points | test entry_points::the_pom_keeps_a_top_with_node_ports_as_written ... ok
 
 **C93** - A module-typed param takes a template as its default. (PI-04, AC 1; T21)
 Proof: run typesmodules | test a_module_typed_param_takes_a_template ... ok
@@ -1528,10 +1531,10 @@ Proof: run bookpackages | test the_include_str_table_runs ... ok
 Proof: run bookpackages | test e0610_is_raised_for_include_str_in_a_module ... ok
 
 **C111** - The Book's files card (cheatsheet#10) runs. (PI-09, AC 1; T43)
-Proof: run bookcheatsheet | test the_files_card_runs ... ok
+Proof: run bookcheatsheet_cheat_sheet | test cheat_sheet::the_files_card_runs ... ok
 
 **C112** - `GAPS.md` §10 lists exactly the allow-list's codes. (PI-14, AC 1; T44)
-Proof: run hygiene | test repository_records::gaps_section_10_lists_exactly_the_owned_codes ... ok
+Proof: run hygiene_repository_records | test repository_records::gaps_section_10_lists_exactly_the_owned_codes ... ok
 
 ---
 

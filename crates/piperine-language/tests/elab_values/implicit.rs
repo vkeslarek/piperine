@@ -1,4 +1,4 @@
-//! Scope: the run settings of `piperine_language::elaboration` (generics phase D, GN-24 and GN-25): `temperature()` lowers to
+//! Scope: the run settings of `piperine_language::elaboration`: `temperature()` lowers to
 //! the two environment reads of the `Option` pair (whether the run set it, and the run's kelvin) and nothing scales or
 //! offsets a model; the stdlib `multiplicity()` lowers to the session parameter `multiplicity`.
 

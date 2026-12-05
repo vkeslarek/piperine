@@ -1,7 +1,6 @@
 //! The generated code of each `analog-structure` form, on hand-built IR compiled once with `rustc`
-//! and evaluated through the device ABI: contributions under a condition and switch branches
-//! (AS-01, AS-03), derivative sites (AS-07), guarded `limit` and `bound_step` sites, param events
-//! and reached carriers (AS-06, AS-14, AS-11). Every expected value is derived by hand from the
+//! and evaluated through the device ABI: contributions under a condition and switch branches, derivative sites, guarded `limit` and `bound_step` sites, param events
+//! and reached carriers. Every expected value is derived by hand from the
 //! rule cited at its assertion (`docs/spec/` part IV §11 and §15, abi.md), never read back from the
 //! printed source.
 #![cfg(unix)]

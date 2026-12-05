@@ -2,7 +2,7 @@
 //! error code is defined exactly once, the construct count of Appendix B holds, every method a fence
 //! calls is catalogued, the library appendix is in the file map and the navigation, and the removed
 //! forms' table carries a code and a replacement per row. The tests that pinned a sentence of a
-//! page left with code-clarity T11: the specification is the authority, and the implementation is held
+//! page left with code-clarity: the specification is the authority, and the implementation is held
 //! to it by the other targets.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -146,7 +146,7 @@ fn every_error_code_is_defined_exactly_once() {
     }
 }
 
-/// The codes value semantics retired (Appendix G.71) and `E0701`, retired by generics T55 (`cast`'s `where` is its check): each is named by the Resolution that
+/// The codes value semantics retired (Appendix G.71) and `E0701`, retired by `generics` (`cast`'s `where` is its check): each is named by the Resolution that
 /// retires it and by G.71, and by no defining row; `E0456`, retired by analog-operators (user decision
 /// 2026-11-23, `simparam(name)` is an `Option<f64>`), is named by §14.4.6.
 const RETIRED_CODES: [&str; 8] = ["E0102", "E0331", "E0150", "E0151", "E0906", "E0908", "E0701", "E0456"];
@@ -220,7 +220,7 @@ fn error_code_rows_carry_a_code_and_a_replacement() {
 
 /// The special cases of the code-clarity inventory a revision removed, which §0.11 must name: S1 to S8, S11, S12 and S14 to S16.
 /// S10 and S17 to S20 are kept (the reasons are written in `std/lib.msl`); S9 belongs to the spec-closure feature; S13 stopped at
-/// four carrier methods (design.md "Decisions of T112" 7) and removed nothing.
+/// four carrier methods (design.md, the decisions on the scalar methods and the four carrier rows, item 7) and removed nothing.
 const REMOVED_SPECIAL_CASES: [&str; 14] = ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S11", "S12", "S14", "S15", "S16", "S11 (modules)"];
 
 impl Specification {
@@ -278,4 +278,29 @@ fn the_revision_note_names_every_special_case_removed() {
     for row in &rows {
         assert!(seen.insert(row[0].clone()), "§0.11 has two rows for {}", row[0]);
     }
+}
+
+#[test]
+fn every_internal_link_of_the_specification_names_a_heading_that_exists() {
+    // A link inside `docs/spec/*.md` to a page or a heading of the specification resolves: a renamed heading breaks no link.
+    let pages: Vec<String> = std::fs::read_dir(Specification::root().join("docs/spec"))
+        .expect("docs/spec is readable")
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter(|name| name.ends_with(".md"))
+        .collect();
+    let mut broken = Vec::new();
+    for page in &pages {
+        for (file, anchor) in Specification::links_in(&Specification::page(page)) {
+            let target = if file.is_empty() { page.clone() } else { file.clone() };
+            if file.starts_with("http") || file.contains("..") || !target.ends_with(".md") {
+                continue;
+            }
+            if !pages.contains(&target) {
+                broken.push(format!("{page}: `{file}` is no page of the specification"));
+            } else if !anchor.is_empty() && !Specification::anchors(&target).contains(&anchor) {
+                broken.push(format!("{page}: `{target}` has no heading `#{anchor}`"));
+            }
+        }
+    }
+    assert!(broken.is_empty(), "internal links of the specification that name no heading:\n{}", broken.join("\n"));
 }

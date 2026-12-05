@@ -1,4 +1,4 @@
-//! Scope: handles in the checker (generics GN-11, GN-12, part I §3.1.5): a function parameter of a nature type, and
+//! Scope: handles in the checker (part I §3.1.5): a function parameter of a nature type, and
 //! `self` of an `impl` on a nature, is read, probed, passed on and has carrier methods called on it; a probe of
 //! anything else in a function keeps `E0450`.
 

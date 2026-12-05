@@ -65,7 +65,7 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// [`ModuleTyping::module`] with the generic item set: a generic module is typed once at its definition, its type and
-    /// nature parameters opaque (`CheckedType::Param`) and its const parameters `ConstTerm::Param` (GN-13, Q1 (c)).
+    /// nature parameters opaque (`CheckedType::Param`) and its const parameters `ConstTerm::Param` (Q1 (c)).
     fn module_of(&mut self, decl: DeclarationId) {
         let data = self.state.design.declaration_data(decl).clone();
         let DeclarationKind::Module(m) = &data.kind else { return };

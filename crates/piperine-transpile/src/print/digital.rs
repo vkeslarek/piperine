@@ -1,12 +1,13 @@
-//! `DigitalPrinter`: the discrete functions of a body's shape, `drive:<carrier>` and `event:<k>`
-//! (design "Phase B: generated digital code"; spec RS-12 AC 2, 3, 5; abi.md §11.4 `eval`).
-//!
+//! `DigitalPrinter`: the discrete functions of a body's shape, `drive:<carrier>` and `event:<k>` (design "Phase B: generated digital code"; spec ; abi.md §11.4 `eval`).
 //! Each is one Rust `fn` over `DeviceEval`, named from the MSL name first: `<carrier>_drive`,
 //! `event<k>`, `<carrier>_drive_changed`. It binds the cells it reads (decoded: a carrier's pin
 //! is a `T` from the pin's bytes, a `CHANGED` byte a `bool`), only those its code uses, and writes
 //! its cells: a drive writes the pin's bytes (`Carried::write_pin`); an event writes its `CHANGED`
 //! byte, nonzero when it fires (abi.md §4.1). An event fires when its source fired and its guard
 //! holds; the guard is evaluated only then.
+
+pub mod cross;
+pub mod reaction;
 
 use piperine_abi::raw::part;
 use piperine_ir::{Body, EventSource, Ir, ValueType};

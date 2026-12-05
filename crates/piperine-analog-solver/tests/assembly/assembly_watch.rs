@@ -1,4 +1,4 @@
-//! Watches and the accept step (feature `solver-abi-analog`, SAN-10, T9):
+//! Watches and the accept step:
 //! a `VAR` watch is readable at an accepted solution (C16); a `CROSS` watch
 //! fires on a rising sign change between accepted solutions only (C17);
 //! `accept` reports the smallest `CAP` (C18); a `TRACE` record keeps its

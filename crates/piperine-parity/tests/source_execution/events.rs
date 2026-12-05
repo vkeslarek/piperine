@@ -1,8 +1,7 @@
 //! Events from MSL source on the Rust backend (feature `unknown-semantics-events`): one test per
 //! run-time criterion of `on settle()` and of the settle commit, each model written in
 //! `tests/events/`, elaborated by the front end, compiled on the transpiled backend and run on the
-//! solver. Every expected value is written from the rule it cites (§13 rules 1, 14, 17; §15 step 4,
-//! T4 and S1 to S7; §16 O4, rule 5) and, for an event read as a `bool`, §13 rule 2 and rule 9,
+//! solver. Every expected value is written from the rule it cites (§13 rules 1, 14, 17; §15 step 4, and S1 to S7; §16 O4, rule 5) and, for an event read as a `bool`, §13 rule 2 and rule 9,
 //! never read back from the model.
 #![cfg(unix)]
 

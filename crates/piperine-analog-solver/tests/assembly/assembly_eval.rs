@@ -1,5 +1,4 @@
-//! Evaluating analog functions (feature `solver-abi-analog`, SAN-06,
-//! SAN-07, SAN-11, SAN-12, T2): a function whose read bytes did not change is
+//! Evaluating analog functions: a function whose read bytes did not change is
 //! not called (F3, C11); setting a discrete slot makes its readers run again
 //! (C21); a non-finite value or seeded partial fails the solve naming
 //! instance, cell and origin (A4, C12); ambient inputs carry the solve's

@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::super::builtin::BuiltinRole;
 use super::super::body::{BodyArgument, BodyExpressionKind, BodyFieldInitializer, BodyPatternKind, QuantityRole, BodyStatementKind, BodyTypeKind};
 use super::super::declaration::{DeclarationKind, FnParamData, GenericParamData, Name};
-use super::super::design::Design;
+use super::super::Design;
 use super::super::ids::{DeclarationId, BodyExpressionId, FileId, PatternId, PathId, BodyTypeId};
 use super::super::language_items::LanguageItem;
 use super::super::resolution::{CallClass, PortKind, PomResolution, StructClass};

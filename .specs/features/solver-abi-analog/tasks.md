@@ -15,6 +15,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Build**: `cargo build -p piperine-analog-solver --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-solver --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
 **Run analog**: `cargo test -p piperine-analog-solver`
 **Run assembly**: `cargo test -p piperine-analog-solver --test assembly`
+**Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 
 Executors: Sonnet sub-agents by default, one commit per task; verifier: Opus. The orchestrator may have Opus implement instead (a different Opus then verifies): this feature is numerically delicate and not large (10 tasks), the case the user named for it. Work in a worktree of `/home/keslarek/Git/piperine-solver-completeness` branched from the last commit of `solver-abi-core`, in parallel with `solver-abi-digital`: **no file outside `crates/piperine-analog-solver` and `.specs/` is edited**, so the two branches merge without conflict. Never pass `--workspace`, never run `cargo clean`, do not set `CARGO_TARGET_DIR`, do not push.
 
@@ -377,8 +378,8 @@ Proof: run analog | test setting_a_discrete_slot_makes_its_readers_dirty ... ok
 **C22** - The module offers every method an `AnalogSide` adapter needs (SAN-12, AC 22)
 Proof: run analog | test the_facade_offers_what_an_analog_side_needs ... ok
 
-**C23** - The crate's 24 old unit tests pass unchanged (SAN-12, Goals)
-Proof: `cargo test -p piperine-analog-solver --lib 2>&1 | grep -E '^test result: ok\. 24 passed'`
+**C23** - The crate's 24 old unit tests pass unchanged (SAN-12, Goals) (retired by code-clarity T155: exact count: the crate has 45 unit tests, grown by later features; the claim said 24; red at base 93c831ffc (44))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 ---
 

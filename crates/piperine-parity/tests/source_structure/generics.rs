@@ -1,4 +1,4 @@
-//! Generic items run from MSL source on the Rust backend (feature `generics`, GN-01 to GN-06): one
+//! Generic items run from MSL source on the Rust backend: one
 //! test per run-time criterion, each model written in `tests/generics/`, elaborated by the front
 //! end, compiled on the transpiled backend and run on the solver. Every expected value is computed
 //! here by Rust from the rule the test cites, with Rust's own structs and methods, never read back

@@ -81,8 +81,7 @@ impl FunctionLowering<'_, '_, '_> {
     }
 
     /// The arena entry of every instance of a generic type the body and the signature of `function` hold, under the
-    /// substitution of the instance being lowered (the types of a body that is not generic were registered with the
-    /// arena; a generic body names its instances only here, T38).
+    /// substitution of the instance being lowered (the types of a body that is not generic were registered with the arena; a generic body names its instances only here).
     fn register_function_types(&mut self, function: DeclarationId) {
         let mut types: Vec<CheckedType> = (0..self.state.design.expression_count() as u32).map(crate::pom::BodyExpressionId).filter(|expr| self.state.design.expression_node(*expr).owner == function).filter_map(|expr| self.typed(expr)).collect();
         types.extend(self.state.design.declaration_data(function).children.iter().filter_map(|child| self.typed_local(*child)));

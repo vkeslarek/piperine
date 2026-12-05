@@ -2,7 +2,7 @@
 //! statements nested in a block.
 
 use super::body::{BlockNode, BodyExpressionKind, BodyStatementKind};
-use super::design::Design;
+use super::Design;
 use super::ids::{BodyExpressionId, BodyStatementId};
 
 /// The walks over the expressions and statements of one design.

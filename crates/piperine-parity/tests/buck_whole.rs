@@ -1,5 +1,4 @@
-//! The whole buck converter runs from its MSL source (feature `msl-digital`, T56; checks C145,
-//! C149 and C150, DIG-15 AC 3, 6 and 7): `Buck` of `examples/buck` is the top of a project whose
+//! The whole buck converter runs from its MSL source (checks C145, C149 and C150): `Buck` of `examples/buck` is the top of a project whose
 //! root crate is the buck package itself, elaborated, transpiled with no `rustc` warning, every
 //! body's shape valid (abi.md §3), and run on the solver for 10 switching periods with `en` not
 //! driven. Its in-ports are nets of the top that no one writes, so `en` stays unknown, which the

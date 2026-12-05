@@ -1,4 +1,4 @@
-//! Bundles elaborated (feature `resolved-nets-bundles`, BN-02, BN-03; spec part II §7 rules 7, 14 and 15): a bundle port
+//! Bundles elaborated (spec part II §7 rules 7, 14 and 15): a bundle port
 //! or signal lowers to one carrier or node per leaf field named by its dotted path, a connection of a bundle joins each
 //! field to the field of the same name, and the one-driver rule is judged field by field after the views.
 

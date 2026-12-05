@@ -1,5 +1,4 @@
-//! Places and copies in `piperine_language::types` (feature `value-semantics`, VS-03; docs/spec Part I
-//! §1.5.12, §1.6.9, §1.7.5, §1.7.7, §3.1.10). Each test states the rule it proves; every source is
+//! Places and copies in `piperine_language::types` (docs/spec Part I §1.5.12, §1.6.9, §1.7.5, §1.7.7, §3.1.10). Each test states the rule it proves; every source is
 //! a design of `Top` over an empty standard library.
 
 

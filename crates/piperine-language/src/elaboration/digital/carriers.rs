@@ -1,6 +1,6 @@
 //! Discrete carriers (part II §5): each discrete port and `signal` of a module is one carrier of
 //! its body, ports first and then signals, in declaration order, with its value type, its role
-//! and its folded initial value (DIG-09 AC 1).
+//! and its folded initial value.
 //!
 //! A body's carriers, drives, events and reactions are added by builder methods on its id
 //! (contract D3), so they are gathered in a [`Structure`] while the body is lowered and added

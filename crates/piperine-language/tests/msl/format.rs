@@ -1,9 +1,9 @@
-//! Scope: the comment-preserving formatter of MSL (msl-cli CLI-23):
+//! Scope: the comment-preserving formatter of MSL:
 //! `piperine_language::msl::comments` (the plain comments beside the tokens and
 //! their anchors) and `piperine_language::msl::format` (a formatted text that
 //! keeps every comment, the tree and its own fixed point). Expected texts are
 //! written by hand from the acceptance criterion each test cites. The corpus
-//! tests (CLI-23 AC 10) run the formatter over every MSL file of the tree's
+//! tests run the formatter over every MSL file of the tree's
 //! libraries, examples, twins and test fixtures, every block of the
 //! specification and every `msl` block of the Book.
 
@@ -147,7 +147,7 @@ impl FormatCorpus {
     }
 }
 
-/// CLI-23 AC 1 (C175): `Comments::of` lists a `//` line, a trailing `//` and
+/// `Comments::of` lists a `//` line, a trailing `//` and
 /// a `/* */`, each with its span, its text and whether it starts its line, and
 /// leaves the `///`, `//!`, `/** */` and `/*! */` doc comments to the tokens.
 #[test]
@@ -177,7 +177,7 @@ fn plain_comments_are_listed_with_span_text_and_line_start() {
     assert!(!list.list()[0].starts_line && list.list()[1].starts_line);
 }
 
-/// CLI-23 AC 4 to 6 (C180): an own-line comment is `Before` the item, member,
+/// An own-line comment is `Before` the item, member,
 /// statement, arm or list element that comes next; a comment on a node's
 /// last line is `After` it (after its `,` too); a comment after the last
 /// child of a container, or alone in it, is `Inside` it, named by its
@@ -233,7 +233,7 @@ fn f(x: i32) -> i32 {
     assert!(verbatim.is_empty(), "every comment of this source has an anchor: {verbatim:?}");
 }
 
-/// CLI-23 AC 7 (C184): a comment inside an expression is at no anchor, so the
+/// A comment inside an expression is at no anchor, so the
 /// statement holding it is `Verbatim`; the innermost member or statement is
 /// chosen, and every comment inside a verbatim node is that node's, even one
 /// that would have an anchor. Every comment has exactly one anchor, and each
@@ -281,7 +281,7 @@ fn f(a: f64, b: f64, c: bool) -> f64 {
     }
 }
 
-/// CLI-23 AC 1 (C176): six comments in six positions (before an item, after
+/// Six comments in six positions (before an item, after
 /// a list element, after a member, ending a module, inside an expression,
 /// ending the file) come out once each, in order, with their text unchanged.
 const SIX: &str = "\
@@ -334,7 +334,7 @@ fn f(a: f64) -> f64 {
     assert_eq!(Comments::of(&out).texts(), texts);
 }
 
-/// CLI-23 AC 1 (C177): the guard lexes a formatted text and refuses one with
+/// The guard lexes a formatted text and refuses one with
 /// a comment fewer than the source: an internal-error diagnostic at the lost
 /// comment, and no text. A text that keeps them passes through unchanged.
 #[test]
@@ -377,7 +377,7 @@ const CASES: &[&str] = &[
     "fn f() {\n        /* one\n   two */\n    let s = \"a\n  b\" /* in */;\n}\n",
 ];
 
-/// CLI-23 AC 2 (C178): for each case, the formatted text parses to the
+/// For each case, the formatted text parses to the
 /// source's tree, spans aside.
 #[test]
 fn the_formatted_tree_equals_the_sources() {
@@ -389,7 +389,7 @@ fn the_formatted_tree_equals_the_sources() {
     }
 }
 
-/// CLI-23 AC 3 (C179): for each case, formatting the formatted text gives it back.
+/// For each case, formatting the formatted text gives it back.
 #[test]
 fn formatting_twice_changes_nothing() {
     for src in CASES {
@@ -400,7 +400,7 @@ fn formatting_twice_changes_nothing() {
     assert_eq!(Formatter::check(SIX), Ok(false), "an unformatted text is not formatted");
 }
 
-/// CLI-23 AC 4 (C181): an own-line comment, badly indented, before a member,
+/// An own-line comment, badly indented, before a member,
 /// a statement and a match arm.
 const OWN_LINE: &str = "\
 module M() {
@@ -443,7 +443,7 @@ fn f(a: i32) -> i32 {
     assert_eq!(FormattedSource::formatted(OWN_LINE), expected);
 }
 
-/// CLI-23 AC 5 (C182): a comment on a node's last line.
+/// A comment on a node's last line.
 const TRAILING: &str = "fn f() {\n    let x = 1;   // why\n    x\n}\nfn g() -> f64 { 1.0 }    // one line in the source\n";
 
 #[test]
@@ -453,7 +453,7 @@ fn a_trailing_comment_stays_on_its_line() {
     assert_eq!(FormattedSource::formatted(TRAILING), expected);
 }
 
-/// CLI-23 AC 6 (C183): a comment as the last line of a block, and as the only
+/// A comment as the last line of a block, and as the only
 /// content of one (an item's body and a nested block).
 const ENDING: &str = "\
 fn f() {
@@ -494,7 +494,7 @@ fn g(c: bool) {
     assert_eq!(FormattedSource::formatted(ENDING), expected);
 }
 
-/// CLI-23 AC 7 (C185): a statement holding a comment no anchor reaches.
+/// A statement holding a comment no anchor reaches.
 const INNER: &str = "\
 fn f(a: f64, b: f64) -> f64 {
         let x   =   a;
@@ -521,7 +521,7 @@ fn f(a: f64, b: f64) -> f64 {
     assert_eq!(FormattedSource::formatted(INNER), expected);
 }
 
-/// CLI-23 AC 8 (C186): blank lines between statements and between members.
+/// Blank lines between statements and between members.
 const BLANKS: &str = "\
 fn f() {
     let a = 1;
@@ -567,7 +567,7 @@ module M() {
     assert_eq!(FormattedSource::formatted(BLANKS), expected);
 }
 
-/// CLI-23 AC 9 (C187): a source that does not parse gives the parser's
+/// A source that does not parse gives the parser's
 /// diagnostics and no text.
 #[test]
 fn a_source_that_does_not_parse_gives_diagnostics_and_no_text() {
@@ -578,7 +578,7 @@ fn a_source_that_does_not_parse_gives_diagnostics_and_no_text() {
     assert_eq!(Formatter::check(src), Err(parsed.diagnostics));
 }
 
-/// CLI-23 AC 10 and AC 1 (C188): over the whole corpus, the comment list of
+/// Over the whole corpus, the comment list of
 /// the formatted text equals the source's, file by file.
 #[test]
 fn the_corpus_keeps_every_comment() {
@@ -597,7 +597,7 @@ fn the_corpus_keeps_every_comment() {
     assert!(comments >= 100, "the corpus holds at least 100 plain comments: {comments}");
 }
 
-/// CLI-23 AC 10 and AC 2 (C189): over the whole corpus, the formatted text
+/// Over the whole corpus, the formatted text
 /// parses to the source's tree, spans aside.
 #[test]
 fn the_corpus_keeps_every_tree() {
@@ -609,7 +609,7 @@ fn the_corpus_keeps_every_tree() {
     }
 }
 
-/// CLI-23 AC 10 and AC 3 (C190): over the whole corpus, a second format gives
+/// Over the whole corpus, a second format gives
 /// the first's text.
 #[test]
 fn the_corpus_is_stable_under_a_second_format() {
@@ -632,7 +632,7 @@ impl Tree {
     }
 }
 
-/// PI-11 AC 1: every file of `crates/piperine-language/std/` is the formatter's output for itself.
+/// Every file of `crates/piperine-language/std/` is the formatter's output for itself.
 #[test]
 fn every_standard_library_file_is_in_the_formatters_form() {
     let files = MslFiles::msl_files(&RepositoryRoot::repository().join("crates/piperine-language/std"));
@@ -644,7 +644,7 @@ fn every_standard_library_file_is_in_the_formatters_form() {
     }
 }
 
-/// PI-11 AC 4: formatting a shipped source keeps its printed tree, so no test that reads a name
+/// Formatting a shipped source keeps its printed tree, so no test that reads a name
 /// or a position of the tree sees a change. The input is the text the file had before the
 /// formatter pass (`tests/fixtures/preformat/<repo path>.pre`, each file as `origin/main` held
 /// it), so the formatter has something to change; the output is the file as shipped.

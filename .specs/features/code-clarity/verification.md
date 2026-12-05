@@ -4267,3 +4267,114 @@ The fields are on `ValueScope` (`value/state.rs:35`: `pending`, `let_sources`, `
 
    The first falls under "a derive other than the three". Aliases to external types are not in the written limits. None appears today, and a false finding fails loudly, so nothing stale gets through. If it bites later, treat an alias whose target the workspace does not declare as not judged, and add `Debug`→`fmt` (and `Hash`, `PartialOrd`/`Ord`) to `DERIVED_MEMBERS`.
 2. `EXTERNAL_NAMES`'s doc says "type names the workspace declares". `Option` becomes judged only through an `impl` on it, so the sentence could say so.
+
+## Phases 24 to 25 — verification (T148 to T155, the proof repair and the retire pass, 402c15c4f)
+
+**Verdict**: FAIL (two Medium, five Low). Nothing changes behaviour, the build is clean and the code-clarity proofs are green at a clean `HEAD`. The Mediums are about records, not code. First, the suite report's after run time is not a measurement that can answer CC-12's question. Second, the committed `proofs.md` of 27 features were written on a dirty tree at an older commit.
+**Proofs**: `check_proofs.py code-clarity` rerun by the Verifier at 402c15c4f: **Tree clean, 63 pass, 0 fail, exit 0** (Build line included: zero warnings, `--no-run` buck lines, `suite`). This proofs.md was not committed: the round commits only this file, and the copy is in `/var/tmp/pc-tmp/cc-proofs-verifier.md`. The committed `proofs.md` still reads `HEAD a8e9bdbb7`, `Tree: dirty` (see V24-2).
+**Verifier**: independent sub-agent (Opus; author != verifier). Range `827a0f812..402c15c4f`. `CARGO_TARGET_DIR=/var/tmp/piperine-clarity-target`, `CARGO_INCREMENTAL=0`, `CARGO_PROFILE_DEV_DEBUG=0`, `TMPDIR=/var/tmp/pc-tmp`.
+
+### Gates rerun at the head
+
+| Gate | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` | 0 warnings, 0 errors (already built; also inside check_proofs' Build line, pass) |
+| `check_proofs.py code-clarity` | 63 pass, 0 fail, tree clean, exit 0 |
+| `cargo test -p piperine-language --no-fail-fast` (machine idle at start) | 19 result lines ok; sum of `finished in` = **244 s** (report: 462 s after, 288 s before) |
+| Tolerance / `ToleranceContract` | `contract.rs` unchanged in the range; against base 93c831ffc only the test helper `ContractRejection` moves, no number. `tolerances.rs`, `configuration.rs`, `convergence.rs` and `newton_raphson.rs` change in doc comments only |
+| Code in the range | 7d147ec5b (manifest `[lints]`, unused workspace deps), 64fffab20 (doc comments), b4aca0422 and 2b7c1ac80 (crate docs, ARCHITECTURE.md), 735ef5a47 (impls moved under their type, file moves, free functions become associated functions), 3b35b30ab (guard). None changes what a run computes; the full suite at T155 and the proofs above are green |
+| Claim text of other features | every `**Cn**` line edited in the range keeps its text and only gains a `(retired by code-clarity T155: …)` suffix, the convention earlier rounds used. The one other edit is msl-parser's `**Build**` (guard moved). Exception: solver-abi-integration C27, judged in V24-5 |
+
+### Checks
+
+| Check | Test | Holds |
+| --- | --- | --- |
+| C1 | `structure` `every_crate_states_its_purpose_and_module_map` | yes |
+| C4 | `ownership` `no_free_function_outside_the_language_exceptions` | yes |
+| C5 | `ownership` `every_owner_of_the_design_exists_and_has_its_methods` | yes |
+| C8 | `worklists` `every_long_function_of_the_inventory_has_a_verdict`, `ownership` `no_allow_hides_a_design_problem` | yes |
+| C10 | `structure` `every_crate_states_its_data_path_with_existing_types` | yes |
+| C11 | `structure` `the_architecture_document_names_every_step_and_owner` | yes - each step, owner and crate is checked against the item scan, in order |
+| C12 | `twins` `the_two_backends_print_the_same_bytes`, `golden` `the_five_core_bodies_print_as_the_golden_files`, `book` `every_block_of_the_book_has_one_row`, `parity` | yes for this range (no golden, twin or contract line moved since 827a0f812) |
+| C14 | `documentation` `every_item_is_documented` | yes |
+| C15 | `documentation` `every_crate_denies_missing_docs` | yes |
+| C16 | `documentation` `no_feature_or_task_id_in_a_doc_comment` | no - an id whose prefix holds a digit passes: `LRMW2-53` (V24-7) |
+| C24 | `ledger` `every_retired_check_is_recorded` | yes for the record; the judgement of each retire is V24-4 |
+| C27 | `ledger` `every_proof_names_a_test_that_exists` (now `PackageTests::selects`), `every_inventory_row_names_a_test_that_exists`, `the_parity_oracles_are_not_reduced` | partly - the Run-line filter is applied for the forms in use, but `--exact`, `--skip`, `--doc`, `--bin` and `--workspace` are judged wrongly (V24-6) |
+| C28 | `suite` `the_suite_report_has_before_and_after` | yes for the shape (both tables, same rows, census = sources, totals). The run seconds it checks are only summed, and their value does not hold (V24-1) |
+
+### V24-1 (Medium): the after run time is not comparable, and on one crate it is off by about 2x
+
+`suite-report.md:42-106`. CC-12 AC 6 asks for the run time before and after. The user's words carried by C28 say what the number is for: "O importante é menor tempo de testes". The report gives 2 467 s after against 2 202 s before. The report says itself that the after value was taken on a machine shared with another worker's builds. It was also taken by another method: per-crate `cargo test`, against the before value's one serial pass over the executables.
+
+On an idle machine at 402c15c4f, `cargo test -p piperine-language --no-fail-fast` sums to **244 s**. The report has 462 s after and 288 s before. So the after column is inflated by load by about 2x on that crate. The total cannot show whether the feature made the suite faster or slower. The report is written, so the letter of AC 6 holds. But the one number the user named as the point is unknown, and the table presents it as measured. Failure scenario: the user reads "+265 s" and concludes the sanitisation slowed the suite. The opposite is likely: fewer link steps, and `piperine-language` 244 s vs 288 s.
+**Fix**: re-measure the `Run s` column of `## After` on an idle machine, by the before method (one serial pass over the executables with ngspice), and rewrite the Difference table and the closing paragraph.
+
+### V24-2 (Medium): the committed proofs of 27 features are not proofs at HEAD on a clean tree
+
+Every `proofs.md` rewritten by a8e9bdbb7 and a1a77c3f2 reads `**HEAD**: a8e9bdbb7` and `**Tree**: dirty - crates/piperine-repository-guards/allowances/proof_ledger.tsv`. That covers code-clarity, analog-structure, composite-values, generics, host-ii, the msl-* features, the solver-* features and the others. The 13 features rewritten earlier read `HEAD 68b70ac93`, clean.
+
+This is also the answer to "exit 1 with 0 fail" (`/var/tmp/pc-proofs3/summary.txt`). `check_proofs.py` returns `0 if failed == 0 and not dirty else 1`. At those runs, the emptied `proof_ledger.tsv` was not yet committed; it was committed only in a1a77c3f2. So every run exited 1 for the dirty tree, not for a red proof. The checks ran against the content later committed, but the record does not attest `HEAD`. `validate_verification.py` requires proofs green at `HEAD` on a clean tree.
+**Fix**: rerun `check_proofs.py <feature>` at the final `HEAD`, clean tree, for every feature whose proofs.md names a8e9bdbb7. code-clarity's own rerun at 402c15c4f is already clean and green (above).
+
+### V24-3 (Low): tasks.md was duplicated by the T155 commit, and T155 is unticked
+
+e287002f4 inserted 3 921 lines into `tasks.md`:
+- A stray heading ``## Checks` |`` at line 3995.
+- A second full copy of `## Execution Plan` and `## Task Breakdown` (lines 3999-7935). The first copy, lines 81-3994, lacks T155.
+
+The real `## Checks` is now at line 7936. T155's three `Done when` boxes (lines 7929-7931) are `[ ]` although the Handoff says T155 is done. Its first box ("Every command exits 0") is in fact false: the cli `book_buck` listing is red, accepted as pre-existing. `validate_tasks.py` still exits 0, so no gate catches the duplicate. Failure scenario: a reader or a script that takes the first `T153`/`T154` copy reads a different body, and T155 does not exist there.
+**Fix**: delete lines 3995-7935 (the duplicate), keep one copy, and tick T155's boxes, with the book_buck departure written on the first box.
+
+### V24-4 (Low): three retired claims keep a true, tested half that should have been repointed
+
+Sampled 41 of the 170 retire rows (`repoints/T155.tsv` and `retired.tsv`). The sample covers every cause:
+- MD-78 (12 rows).
+- MD-61/62 (4).
+- generics C/D (6).
+- MD-74/75/83 (8).
+- P0002→E0180 (2).
+- The history-bound and count commands (9).
+
+For each, the named commit is an ancestor of base 93c831ffc and removes or changes the behaviour, so no retire hides a behaviour code-clarity removed. The behaviour is gone or the claim's wording is false today for all but these:
+- **msl-elab C4** (`tasks.md:363`): "IF the named top does not exist, or has a port, THEN … one diagnostic naming the module". The "does not exist" half is still the rule. It is held by `elab_values/entry_points.rs:49` `an_unknown_top_is_one_diagnostic`, which asserts one diagnostic naming `Missing`. Only the ported-top half went (MD-75).
+- **msl-polish C15** (`tasks.md:1529`): "outside a module `m` is `Unresolved` with one `E0161`". This is still true: `m` is an ordinary name now. The successor `multiplicity_and_dtemp_are_ordinary_names` (`pom/resolve.rs:775`) says it "replaces the three implicit-param tests" and asserts the E0161, though inside a module.
+- **retire-vams-frontend C1** (`spec.md:66`): "no VAMS frontend source or header remains". This is still true: `preprocessor.rs`, `directives.rs`, `keywords.rs`, `vams_include.rs`, `annex_e.rs` and `headers` are absent. Only the generic paths (`src/pom`, `src/elab`) came back with MSL meaning. The proof could drop those paths instead of the claim being retired.
+- Note (no finding): generics C49's typing half is said in the reason to be held by `a_call_of_an_extern_intrinsic_types_over_the_logic_of_std`. That test asserts E0180 and no "generic function" message, not E0181/E0187, so the retire is right.
+
+Also: 3b35b30ab left the 151 for "the user's decision (retire or re-prove)". a1a77c3f2 retired them, and no user decision is recorded on the Handoff.
+**Fix**: repoint the true half of msl-elab C4 and msl-polish C15 to the tests named, and narrow retire-vams-frontend C1's command to the VAMS-only paths. Record who decided the retire.
+
+### V24-5 (Low): solver-abi-integration C27's note says the remaining proofs hold the claim; they do not hold its guard half
+
+`solver-abi-integration/tasks.md:780` (the known exception: a note appended to the claim, with the lone count deleted). The claim includes "a guard names every hand-written device of the suite in a check". The remaining proofs are:
+- `every_device_function_passes_the_partials_verifier`: a plain table of the `circuit`/`mixed` devices.
+- `its_devices_pass_the_partials_verifier` and `every_device_of_the_crate_is_in_the_list`: they scan the fixtures crate only.
+
+None of them fails if a test target of `piperine-solver` declares its own `Device`. The guard that does exists: `crates/piperine-solver/tests/abi_devices/abi_devices.rs:39` `every_hand_written_device_lives_in_the_fixtures_crate`. But it is not cited. (It scans only `piperine-solver/tests`; `Device` impls remain in `piperine-digital-solver/tests/engine/relax.rs` and `plan/array_nets.rs` and `piperine-analog-solver/tests/assembly/assembly_watch.rs`.) Removing the count is right after MD-85. The note's "the run proofs below hold the claim" is not.
+**Fix**: add `Proof: run solver | test every_hand_written_device_lives_in_the_fixtures_crate ... ok` to C27 (a pointer, not a claim edit) and correct the note.
+
+### V24-6 (Low): `PackageTests::selects` misjudges flags no Run line uses yet
+
+`crates/piperine-repository-guards/src/test_targets.rs:99` and `proof_ledger.rs:92`. A throwaway test on the planted package (not committed) shows:
+- These return `true` where libtest runs nothing or skips the test: `--test merged tran -- --exact` for `tran::delay`, `-- --skip delay` for `tran::delay`, `--doc` for a unit test, `--bin x` for a library unit test.
+- `--lib --test merged` returns `false` for `tran::delay`, which cargo runs.
+
+`test_exists` also returns `true` for any name under a `--workspace` or `--all` command, and a command with two `-p` reads only the first package. The common case (one target, module filters, `--lib`, harness flags) is right, and its self-tests hold it. No `Run` line uses these forms today; one lone proof uses `-- --exact` (msl-digital, `tasks.md:2419`). So this is latent: a proof under such a line would pass the guard and be red in `check_proofs`, or the reverse.
+**Fix**: refuse what the guard cannot judge: `--exact` with an inexact filter, `--skip`, `--doc`, `--bin`, `--workspace`, several `-p`. Or apply them, and treat `--lib` with `--test` as both.
+
+### V24-7 (Low): T148's sweep left broken text and missed one id form
+
+- `crates/piperine-analog-solver/src/tolerances.rs:17`: "`Clone`, not `Copy` (as of /LRMW2-53)": the T-id was cut and the slash left behind.
+- `crates/piperine-language/tests/spec_structure/structure.rs:223`: `design.md "Decisions of " 7`: the T112 was cut, so the reference names no section.
+- `LRMW2-53` survives at `tolerances.rs:17, 49, 61` and `crates/piperine-solver/tests/host/nature_abstol_inheritance.rs:19`. It is a requirement id, and C16's guard does not see an id whose prefix ends in a digit. So C16's test passes while its claim is false at four lines.
+**Fix**: rewrite the two comments, cite §6.5.8 in place of `LRMW2-53`, and let the id scan accept `[A-Z]+[0-9]*-[0-9]+`.
+
+### Judgements asked for
+
+1. **Retire pass**: sound in cause. Every retiring commit predates the base and removed or changed the behaviour by an approved feature or MD decision. No claim text was edited; each only gained a retire suffix. No repointed proof sampled points at a weaker test: the 3b35b30ab repoints move `deviation`→`deviation_temp`/`_sensitivity`/`_corpus` and `clianalyses`→`clirun`/`clicommands`, the same test under a Run line that selects it. Exceptions are in V24-4 and V24-5.
+2. **New guard**: catches the case it was written for: a test that exists but is outside the module filter (planted self-test, and my rerun). Edge cases are in V24-6.
+3. **T153**: V24-1.
+4. **Exit 1 with 0 fail**: the dirty tree (V24-2).
+5. **Zero-warning build, guards crate green, no tolerance change**: confirmed.
+6. **book_buck** (integrated-tests C51, long-run C55, msl-cli C146): not counted.

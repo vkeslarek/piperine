@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::super::body::{PathNode, PathSegment, BodyTypeKind};
 use super::super::declaration::{DeclarationKind, GenericParamData};
-use super::super::design::Design;
+use super::super::Design;
 use super::super::ids::{DeclarationId, PathId};
 use super::super::language_items::LanguageItem;
 use super::super::resolution::{DeferReason, PomResolution};
@@ -292,7 +292,7 @@ impl ResolveContext<'_> {
                 return Some(PomResolution::Declaration(found));
             }
         }
-        super::super::builtin::builtin(name).map(PomResolution::Builtin)
+        super::super::builtin::BuiltinId::named(name).map(PomResolution::Builtin)
     }
 
     /// Resolve `segments` one by one. The first segment is `crate`, `self`,

@@ -1,4 +1,4 @@
-//! Template literals folded by the constant evaluator (§8.4.1, GN-21): `Name { params }` met in a `const`, in the result of
+//! Template literals folded by the constant evaluator (§8.4.1): `Name { params }` met in a `const`, in the result of
 //! a function or in a param default is a value of the elaboration, interned as a number (`elab/templates.rs`).
 
 use piperine_ir::TypeConstant;
@@ -68,7 +68,7 @@ impl ConstEval<'_, '_> {
 }
 
 impl ConstEval<'_, '_> {
-    /// The value the param `name` takes in the template `number` (§3.1.4, GN-23): what the template's block binds, else the
+    /// The value the param `name` takes in the template `number` (§3.1.4): what the template's block binds, else the
     /// default of the module's param, folded over the params of the template so far (a default may read an earlier param).
     pub(in crate::elaboration) fn template_param(&mut self, expr: BodyExpressionId, number: TypeConstant, name: &str) -> Result<TypeConstant, ConstFault> {
         let Some(template) = self.templates.get(number).cloned() else {

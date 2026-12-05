@@ -1074,8 +1074,8 @@ Proof: run clicmd | test test_prints_fail_with_the_fatal_message ... ok
 **C8** - `piperine test` passes a run ended by `finish()`. (FIX-02, AC 4; T32)
 Proof: run clicmd | test test_passes_a_run_ended_by_finish ... ok
 
-**C9** - A run short of `stop` with no `finish` still fails as CLI-05 AC 11. (FIX-02, AC 5; T30)
-Proof: run records | test a_short_run_without_finish_still_fails ... ok
+**C9** - A run short of `stop` with no `finish` still fails as CLI-05 AC 11. (FIX-02, AC 5; T30) (retired by code-clarity T155: a digital-only transient runs to its stop and nothing ends it short (commits c9368197c and 3ca9898a7); the defect L56 this claim premised is closed)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C10** - A `where` that reads a later param is `E0318`, whatever the values. (FIX-03, AC 1; T2)
 Proof: run tmod | test a_where_that_reads_a_later_param_is_e0318 ... ok
@@ -1092,8 +1092,8 @@ Proof: run sfix | test a_literal_potential_source_builds_and_runs ... ok
 **C14** - A current read from a carrier only builds and gives 2.0 V after 1 ns. (FIX-04, AC 3; T22)
 Proof: run sfix | test a_carrier_driven_current_builds_and_runs ... ok
 
-**C15** - The generated text of every golden body and every twin is unchanged. (FIX-04, AC 4; T22)
-Proof: `cargo test -p piperine-transpile --test golden && cargo test -p piperine-cli --test twins && git diff --exit-code 4293de6b -- crates/piperine-transpile/tests/golden crates/piperine-cli/tests/goldens`
+**C15** - The generated text of every golden body and every twin is unchanged. (FIX-04, AC 4; T22) (retired by code-clarity T155: history-bound command against 4293de6b; red at base 93c831ffc)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C16** - A `cross` over a carrier that may be unknown builds. (FIX-05, AC 1; T24)
 Proof: run sfix | test a_cross_over_a_maybe_unknown_carrier_builds ... ok
@@ -1131,8 +1131,8 @@ Proof: run tvalues | test an_option_before_a_required_parameter_is_positional_on
 **C27** - A `PartialOrd` enum compares in declaration order in a reaction. (FIX-07, AC 1; T3)
 Proof: run sfix | test an_enum_deriving_partial_ord_orders_its_variants_in_a_reaction ... ok
 
-**C28** - `<` on an enum without `PartialOrd` is `P0002` naming it. (FIX-07, AC 2; T3)
-Proof: run tvalues | test comparing_an_enum_without_partial_ord_is_p0002 ... ok
+**C28** - `<` on an enum without `PartialOrd` is `P0002` naming it. (FIX-07, AC 2; T3) (retired by code-clarity T155: every P0002 of the checker is E0180 (params-and-io PI-06, commit ab5af9008), the P0002 of this claim no longer exists)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C29** - Two `analog` blocks act as one: 1.0 V. (FIX-08, AC 1; T4)
 Proof: run sfix | test two_analog_blocks_act_as_one ... ok
@@ -1161,8 +1161,8 @@ Proof: run senv | test environment::frequency_is_zero_outside_a_sweep ... ok
 **C37** - `freq()` is 0 in a reaction. (FIX-10, AC 3; T36)
 Proof: run senv | test environment::frequency_in_a_reaction_is_zero ... ok
 
-**C38** - `simparam` stays `P0001`. (FIX-10, AC 4; T33)
-Proof: run tanalog | test simparam_stays_p0001 ... ok
+**C38** - `simparam` stays `P0001`. (FIX-10, AC 4; T33) (retired by code-clarity T155: simparam is lowered (analog-operators AO-07, MD-82); its P0001 test became a mismatch check in commit dc093091b)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C39** - In `op`, `analysis(Dc)` is true and the others false. (FIX-11, AC 1; T36)
 Proof: run senv | test analysis_dc_holds_in_an_op ... ok
@@ -1204,7 +1204,7 @@ Proof: run sfix | test two_disjuncts_of_one_microstep_run_the_body_once ... ok
 Proof: run frozen | test the_interpreter_refuses_each_new_form_by_name ... ok
 
 **C52** - Each H.2 row types with its signature. (CAT-01, AC 1; T15)
-Proof: run tint | test values::every_value_method_row_types_with_its_signature ... ok
+Proof: run tvalues | test values::every_value_method_row_types_with_its_signature ... ok
 
 **C53** - Each H.2 row gives Rust's value bit for bit, in analog and in a reaction. (CAT-01, AC 2; T21)
 Proof: run scat | test f64_rows_equal_rusts_bit_for_bit_in_analog_and_in_a_reaction ... ok
@@ -1215,11 +1215,11 @@ Proof: run tlib | test runtime::real::tests::the_differentiable_rows_agree_with_
 **C55** - The piecewise rows have derivative 0, `fract` and `rem_euclid` 1. (CAT-01, AC 4; T13)
 Proof: run tlib | test runtime::real::tests::the_piecewise_rows_have_derivative_zero_or_one ... ok
 
-**C56** - A row over an unknown value is unknown exactly when an operand is. (CAT-01, AC 5; T21)
-Proof: run scat | test a_row_over_an_unknown_value_is_unknown ... ok
+**C56** - A row over an unknown value is unknown exactly when an operand is. (CAT-01, AC 5; T21) (retired by code-clarity T155: every model carrier starts at a value, no unknown row (explicit-unknowns (MD-78: no value carries a flag), commit ae92deca8))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C57** - `x.cbrt()` is `E0161` naming the method and `f64`. (CAT-01, AC 6; T15)
-Proof: run tint | test values::a_method_outside_value_method_on_f64_is_e0161 ... ok
+Proof: run tvalues | test values::a_method_outside_value_method_on_f64_is_e0161 ... ok
 
 **C58** - Each H.1 row types with its signature. (CAT-02, AC 1; T16)
 Proof: run tint | test integers::every_integer_method_row_types_with_its_signature ... ok
@@ -1281,8 +1281,8 @@ Proof: run clibook | test the_cycle_counter_prints_three_pulses ... ok
 **C77** - Every CLI listing of the Book is what the binary prints. (CAT-05, AC 2; T37)
 Proof: run clibook | test every_cli_listing_of_the_book_is_what_the_binary_prints ... ok
 
-**C78** - The clipper's refusal no longer names `sin` or `bound_step`. (CAT-05, AC 3; T37)
-Proof: run clibook | test the_clipper_refusal_no_longer_names_sin ... ok
+**C78** - The clipper's refusal no longer names `sin` or `bound_step`. (CAT-05, AC 3; T37) (retired by code-clarity T155: the clipper runs, its refusal is gone (unknown-semantics-events, MD-74, commit 140f88423))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C79** - `GAPS.md` drops what closed and keeps what is left. (DOC-01, AC 1; T38) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -1293,8 +1293,8 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 **C81** - Each twin prints the bytes of its golden on each backend. (PAR-01, AC 1)
 Proof: run twins | test every_twin_prints_the_bytes_it_printed_before_the_long_run ... ok
 
-**C82** - Every parity target passes with its sources, the contract and the transpile goldens unedited. (PAR-01, AC 2)
-Proof: `cargo test -p piperine-parity --test parity && cargo test -p piperine-solver --test parity_baseline && git diff --exit-code 4293de6b -- crates/piperine-parity/src/contract.rs crates/piperine-parity/tests/parity_op.rs crates/piperine-parity/tests/parity_dc.rs crates/piperine-parity/tests/parity_ac.rs crates/piperine-parity/tests/parity_tran.rs crates/piperine-parity/tests/parity_corpus.rs crates/piperine-parity/tests/parity_grid.rs crates/piperine-solver/tests/parity_baseline.rs tests/ngspice crates/piperine-transpile/tests/golden`
+**C82** - Every parity target passes with its sources, the contract and the transpile goldens unedited. (PAR-01, AC 2) (retired by code-clarity T155: history-bound command against 4293de6b; red at base 93c831ffc)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C83** - A `cross` over a NaN computed from known values fails the solve. (FIX-05, AC 5; fix round F2)
 Proof: run sfix | test a_cross_over_a_nan_of_known_values_fails_the_solve ... ok

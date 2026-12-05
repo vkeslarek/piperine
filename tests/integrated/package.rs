@@ -1,4 +1,4 @@
-//! The package itself (IT-03): it declares the runs, checks clean, every design compiles with no
+//! The package itself: it declares the runs, checks clean, every design compiles with no
 //! warning and valid shapes, opening leaves only its sources, the runs execute at once in build
 //! directories of their own, and the batch reports what it measured.
 

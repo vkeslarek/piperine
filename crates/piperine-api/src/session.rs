@@ -1,8 +1,11 @@
-//! `Session`: one run request taken from source to a circuit bound on a backend (CLI-04). The
+//! `Session`: one run request taken from source to a circuit bound on a backend. The
 //! top is chosen (the `top` key, else the one module without ports of the root crate), the
 //! design is type-checked and elaborated, and the backend builds it once: the interpreter, or
 //! the transpiler, which may call `rustc`. Every failure before an analysis happens here, each
 //! naming its stage, and the run's `print` entries are resolved. No analysis ever compiles.
+
+pub(crate) mod host;
+pub(crate) mod source;
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -92,9 +95,9 @@ pub struct Session {
     /// The record streams of the design, filtered by the run's `streams`.
     pub(crate) streams: Streams,
     /// The table the run gave, kept when the request has `plot`: the plot draws the rows the
-    /// run prints (CLI-22 AC 7 as amended, `long-run` LR-17).
+    /// run prints (as amended).
     plotted: Option<Table>,
-    /// The context every analysis of the run takes, built from the run's options (HII-02).
+    /// The context every analysis of the run takes, built from the run's options.
     context: AnalysisContext,
     /// The source and the node of a `tf` or `pz` run, resolved against the design.
     transfer: Option<Transfer>,
@@ -261,9 +264,9 @@ impl Session {
         Session::write_composite(table, derive, circuit, path, &change.label(), change.bytes, &input.shown())
     }
 
-    /// Writes `text` to the param `path` names as its type reads it (PI-01 to PI-03, D24): an integer
+    /// Writes `text` to the param `path` names as its type reads it (D24): an integer
     /// literal, a variant name, `None` or a value of `T`. A refusal changes nothing (`E0802`). An integer an
-    /// `f64` cannot hold is written as its exact pin bytes (PI-01 AC 4).
+    /// `f64` cannot hold is written as its exact pin bytes.
     pub(crate) fn set_text_param(table: &mut Params, derive: Option<&dyn Derive>, circuit: &mut dyn PinPins, ir: &Ir, path: &ParamPath, text: &str) -> Result<(), Failure> {
         Session::write_text(table, derive, circuit, ir, path, text).map_err(|failure| Session::name_text(failure, &path.label(), text))
     }
@@ -319,7 +322,7 @@ impl Session {
     }
 
     /// Writes an integer no `f64` holds exactly to its pin as the pin's own bytes, and recomputes what a placement derives from it from
-    /// those bytes (PI-01 AC 4, §8.1.23).
+    /// those bytes (§8.1.23).
     fn set_exact_integer(table: &mut Params, derive: Option<&dyn Derive>, circuit: &mut dyn PinPins, path: &ParamPath, scalar: ParamScalar) -> Result<(), Failure> {
         let ParamScalar::Integer(value) = scalar else { return Ok(()) };
         let changes = table.changes_integer(&path.instance, &path.param, value, derive)?;
@@ -380,7 +383,7 @@ impl Session {
     }
 
     /// [`Session::open`], calling `compiling` with the top's name once, before `rustc` runs, when
-    /// the Rust backend builds a design the cache does not hold (CLI-07 AC 8): a host says so
+    /// the Rust backend builds a design the cache does not hold: a host says so
     /// while the build runs, not after.
     pub fn open_announced(project: &ApiProject, spec: &RunSpec, settings: &Settings, compiling: &mut dyn FnMut(&str)) -> Result<Session, Failure> {
         let backend = Backend::choose(None, None, spec.backend.as_deref())?;
@@ -410,7 +413,7 @@ impl Session {
         Ok(Session { circuit: Some(circuit), ir, compiled, top, backend, spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, noise_report: None, with_respect_to: wrt, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, statistics: None })
     }
 
-    /// CLI-09 AC 10: a point of a sweep has no time and a record line is stamped `@<time>`, so the
+    /// A point of a sweep has no time and a record line is stamped `@<time>`, so the
     /// records of a `dc` run would be lost; refused before any compile.
     fn refuse_swept_records(spec: &RunSpec, streams: &Streams) -> Result<(), Failure> {
         if matches!(spec.analysis, RequestAnalysis::Dc { .. }) && !streams.paths().is_empty() {
@@ -507,7 +510,7 @@ impl Session {
     }
 
     /// The context a run's options give: the solver's own default with each given option in its
-    /// place; `temp` is Celsius in the run and Kelvin in the solver (HII-02 AC 2 and 3).
+    /// place; `temp` is Celsius in the run and Kelvin in the solver.
     pub(crate) fn context_of(options: &RequestOptions) -> AnalysisContext {
         let mut context = AnalysisContext::default();
         let tolerances = &mut context.tolerances;
@@ -772,7 +775,7 @@ impl Session {
     }
 
     /// The params `print` names that no net of the circuit holds, each with the value the table
-    /// gives it and the changes of `timed`: a row reads them from here (HII-09 AC 1).
+    /// gives it and the changes of `timed`: a row reads them from here.
     fn held_params(&self, circuit: &CircuitInstance, timed: &[TimedChange]) -> Vec<ApiHeld> {
         let nets = circuit.bound().digital.plan().nets.iter().map(|n| n.name.as_str()).collect::<Vec<_>>();
         self.probes
@@ -812,7 +815,7 @@ impl Session {
 
     /// The options of a transient: `max_step` is the first step and the largest; without it the
     /// first step is `stop / 1000` and the largest the solver's default. The run keeps only its
-    /// last step, and no window: the rows are the recorder's (`long-run` LR-07).
+    /// last step, and no window: the rows are the recorder's.
     fn transient_options(stop: f64, max_step: Option<f64>) -> TransientAnalysisOptions {
         let options = match max_step {
             Some(step) => TransientAnalysisOptions::new(stop, step).with_max_time_step(step),
@@ -834,7 +837,7 @@ impl Session {
         Some((0..spec.count).flat_map(|element| b.digital.read_element(DigitalNetId(at as u32), element).iter().copied()).collect())
     }
 
-    /// What the design declares (HII-10): every param with its value as the run uses it (the
+    /// What the design declares: every param with its value as the run uses it (the
     /// session's own table, `set`s and what they derive included), the top's ports and every
     /// record stream. No analysis runs, and none is needed.
     pub fn metadata(&self) -> Metadata {
@@ -843,8 +846,7 @@ impl Session {
 
     /// The top of `spec` and what its design declares, elaborated and nothing else: no backend
     /// builds it and no analysis runs (`piperine info`). The request's `params` are applied to the
-    /// table, and what a placement derives from them is evaluated as the request's backend would
-    /// (HII-10, so the values shown are the ones a run uses): by the interpreter's walk for an
+    /// table, and what a placement derives from them is evaluated as the request's backend would (so the values shown are the ones a run uses): by the interpreter's walk for an
     /// interpreter request, which holds `f64` and `bool` params only, and by the compiled design's
     /// derive functions for a Rust request, every param type included. That compile happens only
     /// when the request sets a param some placement derives from; `settings` is asked for then and

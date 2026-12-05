@@ -1,4 +1,4 @@
-//! Scope: the print grid against ngspice's own (feature `long-run`, LR-15): `tran_rc` run through
+//! Scope: the print grid against ngspice's own: `tran_rc` run through
 //! `Session` with `print_step` equal to ngspice's TSTEP (the difference of the first two times of
 //! its export), so that every row ngspice exports has a table row at its time and `v(out)` of the
 //! pair agrees under `TRAN_VOLTAGE`. The test interpolates nothing: the grid is the host's, the
@@ -17,7 +17,7 @@ use piperine_parity::ngspice::{NgspiceLookup, Ngspice, NgspiceReference};
 use piperine_transpile::Settings;
 
 const STOP: f64 = 10e-6;
-/// How close to ngspice's time a grid row must lie, as a fraction of the print step (LR-15 AC 1).
+/// How close to ngspice's time a grid row must lie, as a fraction of the print step.
 const TIME_MATCH: f64 = 1e-9;
 
 struct Ignore;

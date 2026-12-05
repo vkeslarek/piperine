@@ -1,4 +1,4 @@
-//! The ABI layout of an IR aggregate type (composite-values CV-17, CV-20; spec §2).
+//! The ABI layout of an IR aggregate type (spec §2).
 //!
 //! A pin holding a composite is one blob: the value bytes of its parts one after another, the
 //! first lowest and unpadded (what `runtime::pin::Carried` writes), alignment 1, and nothing else

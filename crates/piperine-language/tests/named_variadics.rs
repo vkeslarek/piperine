@@ -1,7 +1,7 @@
-//! Scope: the named variadic parameter of code-clarity T115 to T117 (CC-11, design.md "Named variadic parameters"): the
+//! Scope: the named variadic parameter of code-clarity (design.md "Named variadic parameters"): the
 //! form `..name: F` closing a function's parameters and the argument `..name` forwarding one, in the syntax tree and the
-//! object model, through the printer (T115), typed by the checker for every function (Part I §3.2.11 to §3.2.15, T116),
-//! and elaborated, each call inlined for its record type (§3.2.14, T117).
+//! object model, through the printer, typed by the checker for every function (Part I §3.2.11 to §3.2.15),
+//! and elaborated, each call inlined for its record type (§3.2.14).
 
 use piperine_language::msl::ast::{SyntaxExpressionKind, SyntaxFnParam, File, ItemKind, SyntaxStatementKind};
 use piperine_language::msl::parser::SourceParser;

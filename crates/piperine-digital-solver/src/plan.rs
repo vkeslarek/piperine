@@ -19,14 +19,14 @@ use crate::error::DigitalError;
 pub enum DigitalBinding {
     /// A discrete or event pin on this net; an array pin bound to a whole array net of equal `count` (P4).
     Net(DigitalNetId),
-    /// A scalar discrete pin on one element of an array net (a window of one element, CV-23).
+    /// A scalar discrete pin on one element of an array net (a window of one element).
     ArrayElement {
         /// The array net containing the element.
         net: DigitalNetId,
         /// The element index within the net.
         element: u64,
     },
-    /// An array pin on `length` consecutive elements of an array net from `first` (a sub-array window, CV-23).
+    /// An array pin on `length` consecutive elements of an array net from `first` (a sub-array window).
     ArrayWindow {
         /// The array net containing the window.
         net: DigitalNetId,

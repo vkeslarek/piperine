@@ -2,7 +2,7 @@
 
 use super::Lowerer;
 use crate::pom::declaration::{ConstData, DeclarationData, DeclarationKind, NamespaceData, NamespaceOrigin};
-use crate::pom::design::Design;
+use crate::pom::Design;
 use crate::pom::meta::PomMetadata;
 use crate::pom::source::SourceProvider;
 use std::path::PathBuf;

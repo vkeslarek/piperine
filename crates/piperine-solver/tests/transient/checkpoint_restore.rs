@@ -1,5 +1,5 @@
 //! LRM-COVERS: 8.4.7
-//! Rollback lifecycle contract tests (ABI-01..08) on the `Device` trait: the
+//! Rollback lifecycle contract tests on the `Device` trait: the
 //! solver owns every checkpoint (limit iterates and term histories), so a
 //! rejected attempt leaves a device exactly where its last acceptance did.
 //!
@@ -13,7 +13,7 @@
 //! the `SUPPORTS_ROLLBACK` flag and `limiting_report` are gone with them (see
 //! `removed.txt`).
 //!
-//! lrm-conformance-wave3 (Phase 6, T39): §8.4.7 point 2c ("Having
+//! lrm-conformance-wave3 (Phase 6): §8.4.7 point 2c ("Having
 //! calculated the solution for a given time, the analog engine can
 //! either accept or reject that solution; it cannot calculate a solution
 //! for a future time until it has accepted the solution for the current
@@ -30,7 +30,7 @@ use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_solver::abi::{ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, Policy, Solver, TransientAnalysisOptions};
 
-/// Spec ABI-02/03/08: the sine-driven RC low-pass naturally overshoots its
+/// The sine-driven RC low-pass naturally overshoots its
 /// LTE budget on roughly two dozen of its early steps, exercising the reject
 /// path. Every accepted point lies on the analytic response of
 /// `τ·dv/dt + v = sin(ωt)`, so no rejected attempt corrupted a history.
@@ -81,7 +81,7 @@ fn transient_reject_drives_restore_accept_discards() {
 // whose plain-Newton attempt is starved of iterations (max_iter=4) falls
 // through to gmin stepping, which converges.
 
-/// Spec ABI-07: plain Newton fails on the starved stiff diode and falls
+/// Plain Newton fails on the starved stiff diode and falls
 /// through to gmin stepping; the fallthrough restores the junction limit's
 /// state (its `AGE` reads 0 again), and gmin stepping converges to the
 /// operating point the unstarved solve reaches.

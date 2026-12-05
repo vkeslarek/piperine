@@ -1,5 +1,4 @@
-//! The buck converter's whole start through the host library (feature `long-run`, LR-08 and
-//! LR-12): `examples/buck`'s `startup` run to 600 us on a 10 ns grid, 60 001 rows, with the
+//! The buck converter's whole start through the host library: `examples/buck`'s `startup` run to 600 us on a 10 ns grid, 60 001 rows, with the
 //! monitors' `checks` records counted as they arrive. One run serves every test of the target;
 //! the counting allocator measures its peak live heap and the run's wall time is printed. The
 //! limits are `examples/buck/SPEC.md`'s and the run's own shape, never a value read off a run.

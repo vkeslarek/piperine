@@ -1,5 +1,4 @@
-//! The design as one Rust source (feature `ir-rust`, RS-01 AC 2 and 3, RS-02 AC 1, 2 and 5, the
-//! edge cases 1, 2 and 4; checks C2, C3, C6, C10, C100, C101, C103): the five M1 bodies, each the
+//! The design as one Rust source (the edge cases 1, 2 and 4; checks C2, C3, C6, C10, C100, C101, C103): the five M1 bodies, each the
 //! design alone, print as the pinned files of `tests/golden/` (`PIPERINE_UPDATE_GOLDEN=1` rewrites them); a second transpilation gives the
 //! same bytes; every module, function, shape entry and function arm sits under a comment with its
 //! IR path and `file:line:col`; each IR function is a generic `fn` and each running body a `mod`
@@ -119,7 +118,7 @@ impl PrintedLine {
             && col.is_some_and(|c| c.parse::<u32>().is_ok())
     }
 
-    /// The kind of item a line opens, if it opens one RS-02 AC 1 names.
+    /// The kind of item a line opens, if it opens one the golden spec names.
     fn item(line: &str) -> Option<&'static str> {
         let t = line.trim_start();
         if t.starts_with("pub mod ") || t.starts_with("mod ") {

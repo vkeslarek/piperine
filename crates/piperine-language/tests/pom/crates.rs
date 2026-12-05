@@ -1,6 +1,5 @@
-//! Scope: crates in the POM (feature `msl-packages`): the crate graph as plain data (PKG-03),
-//! and, as later tasks land, the embedded `std` and its prelude (PKG-06), crates in the design
-//! (PKG-04), name resolution across crates (PKG-05) and reflection over crates (PKG-07).
+//! Scope: crates in the POM (feature `msl-packages`): the crate graph as plain data,
+//! and, as later tasks land, the embedded `std` and its prelude, crates in the design, name resolution across crates and reflection over crates.
 
 use piperine_language::pom::{CrateGraph, CrateId, Design, DeclarationId, FileId, GraphError, PathId, Reflect, PomResolution};
 

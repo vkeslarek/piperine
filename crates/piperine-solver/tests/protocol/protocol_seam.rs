@@ -1,4 +1,4 @@
-//! The seam of the owner's protocol (feature `solver-abi-core`, SAC-13): the
+//! The seam of the owner's protocol: the
 //! module `src/protocol/` reaches the sub-solvers through `DiscreteSide` and
 //! `AnalogSide` only and names no item of either sub-solver crate (the
 //! analog crate's `error::` aside, the owner's `Result`); the scripted stubs
@@ -18,12 +18,19 @@ use piperine_solver::protocol::{
 fn the_protocol_module_names_no_sub_solver_item() {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/protocol");
     let mut files = 0;
-    for entry in std::fs::read_dir(&dir).expect("read src/protocol") {
-        let path = entry.expect("dir entry").path();
-        let text = std::fs::read_to_string(&path).expect("read a protocol source");
-        files += 1;
-        let found = SubSolverNames::sub_solver_names(&text);
-        assert!(found.is_empty(), "{} names a sub-solver item: {found:?}", path.display());
+    let mut pending = vec![dir];
+    while let Some(directory) = pending.pop() {
+        for entry in std::fs::read_dir(&directory).expect("read src/protocol") {
+            let path = entry.expect("dir entry").path();
+            if path.is_dir() {
+                pending.push(path);
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).expect("read a protocol source");
+            files += 1;
+            let found = SubSolverNames::sub_solver_names(&text);
+            assert!(found.is_empty(), "{} names a sub-solver item: {found:?}", path.display());
+        }
     }
     assert!(files >= 2, "the scan saw {files} files in src/protocol");
     // The scan catches what it forbids.

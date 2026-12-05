@@ -1,4 +1,4 @@
-//! `RunCommand`: `piperine run` (CLI-06, CLI-07). Discover the project, take the run, open the
+//! `RunCommand`: `piperine run`. Discover the project, take the run, open the
 //! session, print the header, every record as it arrives, an empty line and the result table.
 //! Standard output is data and deterministic; a first compile is announced on standard error.
 
@@ -42,7 +42,7 @@ pub(crate) enum CommandRunStop {
 }
 
 impl From<Failure> for CommandRunStop {
-    /// A run that cannot be chosen is the command line's fault: exit 2 (CLI-03 AC 10, 11).
+    /// A run that cannot be chosen is the command line's fault: exit 2.
     fn from(failure: Failure) -> CommandRunStop {
         match failure {
             Failure::NoRun { .. } => CommandRunStop::Usage(failure),
@@ -120,7 +120,7 @@ impl LiveRecords {
 }
 
 impl RunCommand {
-    /// `fatal at <t:e>: <msg>`: what a run says of the `fatal` record that ended it (FIX-02).
+    /// `fatal at <t:e>: <msg>`: what a run says of the `fatal` record that ended it.
     pub(crate) fn fatal_line(record: &Record) -> String {
         let msg = record.fields.iter().find_map(|(name, field)| match field {
             ApiRecordField::Text(text) if name == "msg" => Some(text.as_str()),
@@ -242,7 +242,7 @@ impl RunCommand {
         let _ = writeln!(err, "compiling run `{run}` (top {top}) with rustc").and_then(|()| err.flush());
     }
 
-    /// What a relative output path is under (CLI-11 AC 6): the project directory, the working
+    /// What a relative output path is under: the project directory, the working
     /// directory for a lone file.
     fn base(&self, project: &ApiProject) -> Result<PathBuf, Failure> {
         if self.lone().is_some() {

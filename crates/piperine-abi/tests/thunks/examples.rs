@@ -1,5 +1,4 @@
-//! The worked examples of abi.md §11.1 to §11.6 as fixtures (feature
-//! `solver-abi-core`, SAC-11, SAC-09 AC 2): each device, called through
+//! The worked examples of abi.md §11.1 to §11.6 as fixtures: each device, called through
 //! `module::<D>` and `caller::Handle`, produces the values and partials its
 //! text states at one hand-computed point, the flip-flop and the comparator
 //! commit what they state, every shape passes `validate`, and every function

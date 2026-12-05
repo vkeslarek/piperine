@@ -1,4 +1,4 @@
-//! Scope: what a Rust host does to a session from outside (HII-12 to HII-14, X8, Q2 (a)): drive
+//! Scope: what a Rust host does to a session from outside (X8, Q2 (a)): drive
 //! a top's discrete `in` ports, set a param at a time, and narrow the record streams before the
 //! run. The designs are MSL written by the test; an expected value is read from the source and
 //! from `docs/spec/part_viii_host.md` §23.1, cited at each assertion.

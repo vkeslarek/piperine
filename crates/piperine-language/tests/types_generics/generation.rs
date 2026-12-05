@@ -1,4 +1,4 @@
-//! Scope: the checker's generation (generics GN-17, GN-19, part III §8.2.7, §8.2.23, §8.2.24): the range or condition of a
+//! Scope: the checker's generation (part III §8.2.7, §8.2.23, §8.2.24): the range or condition of a
 //! generation `for`/`if` is a const expression (`E0340`), a param inside generation is `E0322`, and an item declared in a
 //! generation `for` has the array type of its element, one level per `for` around it, indexed by ordinal.
 

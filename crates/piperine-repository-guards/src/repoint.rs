@@ -90,7 +90,7 @@ pub struct RepointMap {
 }
 
 impl RepointMap {
-    /// Parses a map file's text; `task` is the id the retired rows cite (`T14`).
+    /// Parses a map file's text; `task` is the id the retired rows cite.
     pub fn parse(task: &str, text: &str) -> Result<RepointMap, String> {
         let mut rows = Vec::new();
         for (index, line) in text.lines().enumerate() {

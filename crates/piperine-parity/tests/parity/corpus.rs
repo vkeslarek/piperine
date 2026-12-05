@@ -1,5 +1,4 @@
-//! Scope: the guard of the parity corpus (requirements PAR-07 and PAR-05 AC 5; feature `root-e2e`,
-//! RE-04 and RE-05): every twin under `tests/e2e/` has a `.cir`, a `.command`, its expected
+//! Scope: the guard of the parity corpus: every twin under `tests/e2e/` has a `.cir`, a `.command`, its expected
 //! `.stdout` and a test function named after it in a `parity_*` target; a library `.msl` is
 //! loaded by a twin of its scenario directory; a scenario that holds `benches/` holds
 //! `Piperine.toml`; `tests/e2e/twins/` does not exist; and no `parity_*` target compares an

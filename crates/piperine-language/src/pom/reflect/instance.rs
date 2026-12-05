@@ -3,7 +3,7 @@
 use super::{Declaration, ReflectedExpression, FieldBinding, ReflectedModule, ReflectedPort, Reflect};
 use crate::pom::body::{BodyExpressionKind, BodyFieldInitializer};
 use crate::pom::declaration::DeclarationKind;
-use crate::pom::design::Design;
+use crate::pom::Design;
 use crate::pom::resolution::{CallClass, PomResolution};
 use crate::pom::ids::BodyExpressionId;
 
