@@ -142,3 +142,42 @@ def test_the_buck_readme_sketch_is_marked_as_deferred_to_host_iii() -> None:
     preamble = before[-600:]
     assert "deferred to `host-iii`" in preamble and "not runnable" in preamble
     assert "No such host exists yet for Python" not in readme
+
+
+def test_the_host_chapter_outcome_claims_hold(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """Chapter 23 claims host~c3ca6aa0, host~2e9b18dd, host~cf031d09, host~e526b25f, host~a88812e8, host~a05cecec,
+    host~cf9dc36f, host~fde46ee9 and host~44f20c77, each held at the code the sentence describes."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import piperine
+
+    project = piperine.Project.open(REPOSITORY / "examples" / "rc")
+    # host~c3ca6aa0, host~2e9b18dd, host~cf031d09: run gives the table; a transient has time and the printed signals, an operating point signal and value
+    session = project.session("step")
+    metadata_before = session.metadata()
+    table = session.run()
+    assert isinstance(table, piperine.Table) and len(table) == table.row_count == 6
+    assert table.columns[0] == "time" and len(table.columns) > 1
+    assert project.session("op").run().columns == ("signal", "value")
+    # host~af78276c: metadata describes an open session before or after its run
+    assert session.metadata() == metadata_before
+    # host~e526b25f: plot is Matplotlib axes of every numeric column against the first
+    axes = table.plot()
+    assert len(axes.lines) == len(table.columns) - 1
+    # host~a88812e8: a node source is a DC value, optional AC and corners
+    source = piperine.NodeSource(1.5).with_ac(1.0, 0.5).with_corners([(0.0, 0.0), (1e-6, 1.5)])
+    assert (source.dc, source.ac, tuple(source.corners)) == (1.5, (1.0, 0.5), ((0.0, 0.0), (1e-6, 1.5)))
+    # host~44f20c77: the library never prints a failure by itself
+    capsys.readouterr()
+    with pytest.raises(piperine.RequestError):
+        project.session("step", no_such_key=1)
+    captured = capsys.readouterr()
+    assert (captured.out, captured.err) == ("", "")
+    # host~fde46ee9: the interpreter given a design it does not run, and a compiler that is missing, are the backend's failure
+    with pytest.raises(piperine.BackendError) as interpreter:
+        project.session("step", backend="interp")
+    assert "Monitor" in interpreter.value.message and "--backend rust" in interpreter.value.message
+    monkeypatch.setenv("PIPERINE_RUSTC", "/no/such/rustc")
+    with pytest.raises(piperine.BackendError):
+        project.session("step")

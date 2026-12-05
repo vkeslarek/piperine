@@ -81,6 +81,7 @@ def test_a_model_fatal_is_a_verdict_not_an_exception(repository: Path) -> None:
 
 
 def test_targets_keep_the_last_margin_and_never_fail_a_run(repository: Path) -> None:
+    """Book claim host~cf9dc36f: a margin informs; it never fails a run."""
     project = piperine.Project.open(repository / "crates" / "piperine-cli" / "tests" / "projects" / "fatal_and_target")
     session = project.session("margins")
     session.run()

@@ -55,6 +55,7 @@ def test_one_check_failure_raises_its_mapped_exception(repository: Path) -> None
 
 
 def test_several_check_failures_are_one_exception_group(tmp_path: Path) -> None:
+    """Book claim host~a05cecec: a check that finds faults gives all of them."""
     package = write_project(
         tmp_path,
         "two_faults",
