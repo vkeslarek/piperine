@@ -27,12 +27,12 @@ pub(super) struct Places {
     /// The locals some assignment of the body writes: the elaborator makes exactly these assignable.
     assigned: BTreeSet<DeclarationId>,
     /// Each assignment of each local, in the order they were typed: what decides whether its value depends on the run (§1.4.7).
-    writes: BTreeMap<DeclarationId, Vec<Write>>,
+    writes: BTreeMap<DeclarationId, Vec<WrittenValue>>,
 }
 
 /// One assignment of a local.
 #[derive(Debug, Clone, Copy)]
-pub(in crate::types) struct Write {
+pub(in crate::types) struct WrittenValue {
     /// The assignment expression, `place = value` or `place op= value`.
     pub(in crate::types) assignment: BodyExpressionId,
     /// The value it writes.
@@ -62,11 +62,11 @@ impl Places {
     fn record(&mut self, local: DeclarationId, assignment: BodyExpressionId, value: BodyExpressionId) {
         self.assigned.insert(local);
         let in_closure = !self.closures.is_empty();
-        self.writes.entry(local).or_default().push(Write { assignment, value, in_closure });
+        self.writes.entry(local).or_default().push(WrittenValue { assignment, value, in_closure });
     }
 
     /// The assignments of `local`, in the order they were typed.
-    pub(super) fn writes_of(&self, local: DeclarationId) -> &[Write] {
+    pub(super) fn writes_of(&self, local: DeclarationId) -> &[WrittenValue] {
         self.writes.get(&local).map_or(&[], Vec::as_slice)
     }
 

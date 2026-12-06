@@ -51,7 +51,7 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | Crate | Integration targets | Tests in them | Unit tests (in `src/`) | Targets with 3 tests or fewer | Test lines (`tests/`) | Run s |
 |---|---|---|---|---|---|---|
 | `piperine` | 4 | 421 | 0 | 1 | 12518 | 135 |
-| `piperine-abi` | 2 | 53 | 34 | 0 | 2558 | 0 |
+| `piperine-abi` | 2 | 53 | 72 | 0 | 2558 | 0 |
 | `piperine-analog-solver` | 3 | 66 | 45 | 0 | 2202 | 0 |
 | `piperine-api` | 6 | 231 | 79 | 1 | 6487 | 172 |
 | `piperine-cli` | 3 | 130 | 14 | 0 | 3557 | 87 |

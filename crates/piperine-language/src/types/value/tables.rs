@@ -6,7 +6,7 @@ use crate::pom::{DeclarationId, BodyExpressionId};
 
 use crate::types::check::TypeCheckContext;
 use crate::types::CheckedType;
-use super::assign::{Places, Write};
+use super::assign::{Places, WrittenValue};
 use super::flow::{Assigned, ExitFrame, ValueFlow};
 use super::class::FunctionClass;
 use super::closures::ClosureInfo;
@@ -172,7 +172,7 @@ impl ValueTables {
     }
 
     /// The writes the body makes to the local `decl`.
-    pub(in crate::types) fn writes_of(&self, decl: DeclarationId) -> &[Write] {
+    pub(in crate::types) fn writes_of(&self, decl: DeclarationId) -> &[WrittenValue] {
         self.places.writes_of(decl)
     }
 

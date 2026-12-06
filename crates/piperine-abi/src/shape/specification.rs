@@ -3,8 +3,11 @@
 //! enums in qualified variants that convert to their constants. No bare number
 //! names a kind or a flag in authored code.
 
-use crate::raw::ShapeLayout;
-use crate::shape::index::{ContinuousPinIndex, DiscretePinIndex, EventPinIndex};
+use crate::raw::{PlainOldData, ShapeLayout};
+use crate::shape::index::{
+    CommitSiteIndex, ContinuousPinIndex, CrossingIndex, DiscretePinIndex, EventPinIndex, LimitIndex, OperatingPointVariableIndex, ReadPosition,
+    SmallSignalSourceIndex, TermIndex, TraceIndex, WritePosition,
+};
 
 /// The kind of net a pin is on (ABI §5, `linkage_kind::*`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -614,6 +617,470 @@ impl<'a> TraceSpecification<'a> {
     }
 }
 
+/// One facet of the entries of one table, or of the call (ABI §7.1, `aspect::*`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Aspect {
+    /// Aspect 1.
+    ContinuousPinValue,
+    /// Aspect 2.
+    DiscretePinValue,
+    /// Aspect 3.
+    DiscretePinPrevious,
+    /// Aspect 4.
+    DiscretePinChanged,
+    /// Aspect 5.
+    EventPinFired,
+    /// Aspect 6.
+    TermValue,
+    /// Aspect 7.
+    TermDelay,
+    /// Aspect 8.
+    LimitValue,
+    /// Aspect 9.
+    LimitPrevious,
+    /// Aspect 10.
+    LimitAge,
+    /// Aspect 11.
+    LimitProposed,
+    /// Aspect 12.
+    SmallSignalSourceValue,
+    /// Aspect 13.
+    SmallSignalSourceStrength,
+    /// Aspect 14.
+    CrossingValue,
+    /// Aspect 15.
+    OperatingPointVariableValue,
+    /// Aspect 16.
+    TraceRecord,
+    /// Aspect 17.
+    Time,
+    /// Aspect 18.
+    Frequency,
+    /// Aspect 19.
+    Equilibrium,
+    /// Aspect 20.
+    MinimumConductance,
+    /// Aspect 21.
+    SourceScale,
+    /// Aspect 22.
+    Tick,
+    /// Aspect 23.
+    Horizon,
+    /// Aspect 24.
+    StepBound,
+}
+
+impl Aspect {
+    /// The contract's `aspect::*` constant.
+    pub const fn value(self) -> u32 {
+        match self {
+            Aspect::ContinuousPinValue => 1,
+            Aspect::DiscretePinValue => 2,
+            Aspect::DiscretePinPrevious => 3,
+            Aspect::DiscretePinChanged => 4,
+            Aspect::EventPinFired => 5,
+            Aspect::TermValue => 6,
+            Aspect::TermDelay => 7,
+            Aspect::LimitValue => 8,
+            Aspect::LimitPrevious => 9,
+            Aspect::LimitAge => 10,
+            Aspect::LimitProposed => 11,
+            Aspect::SmallSignalSourceValue => 12,
+            Aspect::SmallSignalSourceStrength => 13,
+            Aspect::CrossingValue => 14,
+            Aspect::OperatingPointVariableValue => 15,
+            Aspect::TraceRecord => 16,
+            Aspect::Time => 17,
+            Aspect::Frequency => 18,
+            Aspect::Equilibrium => 19,
+            Aspect::MinimumConductance => 20,
+            Aspect::SourceScale => 21,
+            Aspect::Tick => 22,
+            Aspect::Horizon => 23,
+            Aspect::StepBound => 24,
+        }
+    }
+}
+
+/// A read of an aspect (ABI §7): the aspect, the entry of its table, and the element of an array.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Read {
+    pub(crate) aspect: Aspect,
+    pub(crate) index: u32,
+    pub(crate) element: u64,
+}
+
+impl Read {
+    /// The contract's `WHOLE_ARRAY`: the read holds an array view.
+    pub const WHOLE_ARRAY: u64 = u64::MAX;
+
+    /// A read of an aspect at an index, of element 0.
+    const fn of(aspect: Aspect, index: u32) -> Self {
+        Self { aspect, index, element: 0 }
+    }
+
+    /// Reads the `ContinuousPinValue` aspect of the entry.
+    pub const fn continuous_pin_value(index: ContinuousPinIndex) -> Self {
+        Self::of(Aspect::ContinuousPinValue, index.position())
+    }
+
+    /// Reads the `DiscretePinValue` aspect of the entry.
+    pub const fn discrete_pin_value(index: DiscretePinIndex) -> Self {
+        Self::of(Aspect::DiscretePinValue, index.position())
+    }
+
+    /// Reads the `DiscretePinPrevious` aspect of the entry.
+    pub const fn discrete_pin_previous(index: DiscretePinIndex) -> Self {
+        Self::of(Aspect::DiscretePinPrevious, index.position())
+    }
+
+    /// Reads the `DiscretePinChanged` aspect of the entry.
+    pub const fn discrete_pin_changed(index: DiscretePinIndex) -> Self {
+        Self::of(Aspect::DiscretePinChanged, index.position())
+    }
+
+    /// Reads the `EventPinFired` aspect of the entry.
+    pub const fn event_pin_fired(index: EventPinIndex) -> Self {
+        Self::of(Aspect::EventPinFired, index.position())
+    }
+
+    /// Reads the `LimitValue` aspect of the entry.
+    pub const fn limit_value(index: LimitIndex) -> Self {
+        Self::of(Aspect::LimitValue, index.position())
+    }
+
+    /// Reads the `LimitPrevious` aspect of the entry.
+    pub const fn limit_previous(index: LimitIndex) -> Self {
+        Self::of(Aspect::LimitPrevious, index.position())
+    }
+
+    /// Reads the `LimitAge` aspect of the entry.
+    pub const fn limit_age(index: LimitIndex) -> Self {
+        Self::of(Aspect::LimitAge, index.position())
+    }
+
+    /// Reads the `SmallSignalSourceValue` aspect of the entry.
+    pub const fn small_signal_source_value(index: SmallSignalSourceIndex) -> Self {
+        Self::of(Aspect::SmallSignalSourceValue, index.position())
+    }
+
+    /// Reads the `Time` aspect of the call.
+    pub const fn time() -> Self {
+        Self::of(Aspect::Time, 0)
+    }
+
+    /// Reads the `Frequency` aspect of the call.
+    pub const fn frequency() -> Self {
+        Self::of(Aspect::Frequency, 0)
+    }
+
+    /// Reads the `Equilibrium` aspect of the call.
+    pub const fn equilibrium() -> Self {
+        Self::of(Aspect::Equilibrium, 0)
+    }
+
+    /// Reads the `MinimumConductance` aspect of the call.
+    pub const fn minimum_conductance() -> Self {
+        Self::of(Aspect::MinimumConductance, 0)
+    }
+
+    /// Reads the `SourceScale` aspect of the call.
+    pub const fn source_scale() -> Self {
+        Self::of(Aspect::SourceScale, 0)
+    }
+
+    /// Reads the `Tick` aspect of the call.
+    pub const fn tick() -> Self {
+        Self::of(Aspect::Tick, 0)
+    }
+
+    /// Reads the `Horizon` aspect of the call.
+    pub const fn horizon() -> Self {
+        Self::of(Aspect::Horizon, 0)
+    }
+
+    /// The same read of a constant element of an array pin.
+    pub const fn element(self, element: u64) -> Self {
+        Self { element, ..self }
+    }
+
+    /// The same read of a whole array pin, which the reader sees as an array view.
+    pub const fn whole_array(self) -> Self {
+        Self { element: Self::WHOLE_ARRAY, ..self }
+    }
+
+    /// The aspect read.
+    pub const fn aspect(&self) -> Aspect {
+        self.aspect
+    }
+
+    /// The position in the aspect's table; 0 for an aspect with no table.
+    pub const fn index(&self) -> u32 {
+        self.index
+    }
+
+    /// The element of an array, `WHOLE_ARRAY` for all of it, 0 for a single value.
+    pub const fn element_number(&self) -> u64 {
+        self.element
+    }
+}
+
+/// A write of an aspect, or the target of a commit (ABI §7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Write {
+    pub(crate) aspect: Aspect,
+    pub(crate) index: u32,
+}
+
+impl Write {
+    /// A write of an aspect at an index.
+    const fn of(aspect: Aspect, index: u32) -> Self {
+        Self { aspect, index }
+    }
+
+    /// Writes the `DiscretePinValue` aspect of the entry.
+    pub const fn discrete_pin_value(index: DiscretePinIndex) -> Self {
+        Self::of(Aspect::DiscretePinValue, index.position())
+    }
+
+    /// Writes the `EventPinFired` aspect of the entry.
+    pub const fn event_pin_fired(index: EventPinIndex) -> Self {
+        Self::of(Aspect::EventPinFired, index.position())
+    }
+
+    /// Writes the `TermValue` aspect of the entry.
+    pub const fn term_value(index: TermIndex) -> Self {
+        Self::of(Aspect::TermValue, index.position())
+    }
+
+    /// Writes the `TermDelay` aspect of the entry.
+    pub const fn term_delay(index: TermIndex) -> Self {
+        Self::of(Aspect::TermDelay, index.position())
+    }
+
+    /// Writes the `LimitValue` aspect of the entry.
+    pub const fn limit_value(index: LimitIndex) -> Self {
+        Self::of(Aspect::LimitValue, index.position())
+    }
+
+    /// Writes the `LimitProposed` aspect of the entry.
+    pub const fn limit_proposed(index: LimitIndex) -> Self {
+        Self::of(Aspect::LimitProposed, index.position())
+    }
+
+    /// Writes the `SmallSignalSourceStrength` aspect of the entry.
+    pub const fn small_signal_source_strength(index: SmallSignalSourceIndex) -> Self {
+        Self::of(Aspect::SmallSignalSourceStrength, index.position())
+    }
+
+    /// Writes the `CrossingValue` aspect of the entry.
+    pub const fn crossing_value(index: CrossingIndex) -> Self {
+        Self::of(Aspect::CrossingValue, index.position())
+    }
+
+    /// Writes the `OperatingPointVariableValue` aspect of the entry.
+    pub const fn operating_point_variable_value(index: OperatingPointVariableIndex) -> Self {
+        Self::of(Aspect::OperatingPointVariableValue, index.position())
+    }
+
+    /// Writes the `TraceRecord` aspect of the entry.
+    pub const fn trace_record(index: TraceIndex) -> Self {
+        Self::of(Aspect::TraceRecord, index.position())
+    }
+
+    /// Writes the `StepBound` aspect of the call.
+    pub const fn step_bound() -> Self {
+        Self::of(Aspect::StepBound, 0)
+    }
+
+    /// The aspect written.
+    pub const fn aspect(&self) -> Aspect {
+        self.aspect
+    }
+
+    /// The position in the aspect's table; 0 for an aspect with no table.
+    pub const fn index(&self) -> u32 {
+        self.index
+    }
+}
+
+/// A read together with the byte length of the type the author reads it as.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TypedRead {
+    /// The read.
+    pub read: Read,
+    /// The size in bytes of the type of the read.
+    pub byte_length: u32,
+}
+
+/// A write together with the byte length of the type the author writes it as.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TypedWrite {
+    /// The write.
+    pub write: Write,
+    /// The size in bytes of the type of the write.
+    pub byte_length: u32,
+}
+
+/// A declared partial (ABI §7.4): the derivative of a write's byte against a read's byte.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PartialSpecification {
+    /// The write differentiated.
+    pub write: WritePosition,
+    /// The byte of the write, the start of a real.
+    pub write_offset: u32,
+    /// The read it is differentiated against.
+    pub read: ReadPosition,
+    /// The byte of the read, the start of a real.
+    pub read_offset: u32,
+}
+
+/// A function: what it reads, writes and declares (ABI §7).
+#[derive(Clone, Debug)]
+pub struct FunctionSpecification<'a> {
+    /// The function's name.
+    pub name: &'a str,
+    /// The source position, normally `file:line:col`.
+    pub origin: &'a str,
+    /// Whether the function writes a limit and its dependents in one call (ABI §6.2).
+    pub owns_limit_correction: bool,
+    /// The reads, in position order.
+    pub reads: Vec<TypedRead>,
+    /// The writes, in position order.
+    pub writes: Vec<TypedWrite>,
+    /// The declared partials.
+    pub partials: Vec<PartialSpecification>,
+}
+
+impl<'a> FunctionSpecification<'a> {
+    /// A function with a name and nothing else.
+    pub fn new(name: &'a str) -> Self {
+        Self { name, origin: "", owns_limit_correction: false, reads: Vec::new(), writes: Vec::new(), partials: Vec::new() }
+    }
+
+    /// The same function with a source position.
+    pub fn origin(mut self, origin: &'a str) -> Self {
+        self.origin = origin;
+        self
+    }
+
+    /// Adds a read of the type `T`, whose byte length the read records.
+    pub fn read<T: PlainOldData>(&mut self, read: Read) -> ReadPosition {
+        self.reads.push(TypedRead { read, byte_length: size_of::<T>() as u32 });
+        ReadPosition::at(self.reads.len() as u32 - 1)
+    }
+
+    /// Adds a write of the type `T`, whose byte length the write records.
+    pub fn write<T: PlainOldData>(&mut self, write: Write) -> WritePosition {
+        self.writes.push(TypedWrite { write, byte_length: size_of::<T>() as u32 });
+        WritePosition::at(self.writes.len() as u32 - 1)
+    }
+
+    /// Declares the partial of a write against a read, both at byte 0.
+    pub fn partial(&mut self, write: WritePosition, read: ReadPosition) {
+        self.partial_at(write, 0, read, 0);
+    }
+
+    /// Declares the partial of a byte of a write against a byte of a read.
+    pub fn partial_at(&mut self, write: WritePosition, write_offset: u32, read: ReadPosition, read_offset: u32) {
+        self.partials.push(PartialSpecification { write, write_offset, read, read_offset });
+    }
+
+    /// Marks the function as owning the correction of the limits it writes.
+    pub fn owns_limit_correction(&mut self) {
+        self.owns_limit_correction = true;
+    }
+}
+
+/// A commit site (ABI §7.5): where a reaction may commit, and the promises it makes about it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CommitSiteSpecification {
+    /// The discrete pin value or event pin the commits go to.
+    pub target: Write,
+    /// The first byte a commit through the site may write.
+    pub offset: u32,
+    /// The number of bytes a commit through the site may write; none for an event pin.
+    pub length: u32,
+    /// Whether each commit removes every pending commit of the site.
+    pub replaces_pending: bool,
+    /// The promised least delay of every commit, in seconds; 0 promises nothing.
+    pub minimum_delay: f64,
+}
+
+impl CommitSiteSpecification {
+    /// A site that commits `length` bytes from `offset` of a discrete pin.
+    pub const fn discrete_pin(pin: DiscretePinIndex, offset: u32, length: u32) -> Self {
+        Self { target: Write::discrete_pin_value(pin), offset, length, replaces_pending: false, minimum_delay: 0.0 }
+    }
+
+    /// A site that fires an event pin.
+    pub const fn event_pin(pin: EventPinIndex) -> Self {
+        Self { target: Write::event_pin_fired(pin), offset: 0, length: 0, replaces_pending: false, minimum_delay: 0.0 }
+    }
+
+    /// The same site, each commit replacing the pending commits of the site.
+    pub const fn replaces_pending(self) -> Self {
+        Self { replaces_pending: true, ..self }
+    }
+
+    /// The same site, promising a least delay in seconds.
+    pub const fn minimum_delay(self, seconds: f64) -> Self {
+        Self { minimum_delay: seconds, ..self }
+    }
+}
+
+/// A reaction: what triggers it, what it reads and where it commits (ABI §7).
+#[derive(Clone, Debug)]
+pub struct ReactionSpecification<'a> {
+    /// The reaction's name.
+    pub name: &'a str,
+    /// The source position, normally `file:line:col`.
+    pub origin: &'a str,
+    /// Whether the reaction cannot be undone.
+    pub irreversible: bool,
+    /// The event pins that trigger it.
+    pub triggering_events: Vec<EventPinIndex>,
+    /// The reads, in position order.
+    pub reads: Vec<TypedRead>,
+    /// The commit sites, in order.
+    pub commit_sites: Vec<CommitSiteSpecification>,
+}
+
+impl<'a> ReactionSpecification<'a> {
+    /// A reaction with a name and nothing else.
+    pub fn new(name: &'a str) -> Self {
+        Self { name, origin: "", irreversible: false, triggering_events: Vec::new(), reads: Vec::new(), commit_sites: Vec::new() }
+    }
+
+    /// The same reaction with a source position.
+    pub fn origin(mut self, origin: &'a str) -> Self {
+        self.origin = origin;
+        self
+    }
+
+    /// Adds an event pin that triggers the reaction.
+    pub fn triggered_by(&mut self, event: EventPinIndex) {
+        self.triggering_events.push(event);
+    }
+
+    /// Adds a read of the type `T`, whose byte length the read records.
+    pub fn read<T: PlainOldData>(&mut self, read: Read) -> ReadPosition {
+        self.reads.push(TypedRead { read, byte_length: size_of::<T>() as u32 });
+        ReadPosition::at(self.reads.len() as u32 - 1)
+    }
+
+    /// Adds a commit site and gives its position.
+    pub fn commit_site(&mut self, site: CommitSiteSpecification) -> CommitSiteIndex {
+        self.commit_sites.push(site);
+        CommitSiteIndex::at(self.commit_sites.len() as u32 - 1)
+    }
+
+    /// Marks the reaction as irreversible.
+    pub fn irreversible(&mut self) {
+        self.irreversible = true;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -844,5 +1311,289 @@ mod tests {
     fn a_trace_keeps_name_origin_and_layout() {
         let trace = TraceSpecification::new("r", &crate::layout::BIT).origin("a.msl:6:6");
         assert_eq!((trace.name, trace.origin, trace.layout.size), ("r", "a.msl:6:6", 1));
+    }
+
+    #[test]
+    fn the_continuous_pin_value_aspect_has_its_constant_and_its_constructor() {
+        assert_eq!(Aspect::ContinuousPinValue.value(), 1);
+        let read = Read::continuous_pin_value(ContinuousPinIndex::at(3));
+        assert_eq!((read.aspect(), read.index(), read.element_number()), (Aspect::ContinuousPinValue, 3, 0));
+    }
+
+    #[test]
+    fn the_discrete_pin_value_aspect_has_its_constant_and_its_constructor() {
+        assert_eq!(Aspect::DiscretePinValue.value(), 2);
+        let read = Read::discrete_pin_value(DiscretePinIndex::at(3));
+        assert_eq!((read.aspect(), read.index(), read.element_number()), (Aspect::DiscretePinValue, 3, 0));
+        let write = Write::discrete_pin_value(DiscretePinIndex::at(3));
+        assert_eq!((write.aspect(), write.index()), (Aspect::DiscretePinValue, 3));
+    }
+
+    #[test]
+    fn the_discrete_pin_previous_aspect_has_its_constant_and_its_constructor() {
+        assert_eq!(Aspect::DiscretePinPrevious.value(), 3);
+        let read = Read::discrete_pin_previous(DiscretePinIndex::at(3));
+        assert_eq!((read.aspect(), read.index(), read.element_number()), (Aspect::DiscretePinPrevious, 3, 0));
+    }
+
+    #[test]
+    fn the_discrete_pin_changed_aspect_has_its_constant_and_its_constructor() {
+        assert_eq!(Aspect::DiscretePinChanged.value(), 4);
+        let read = Read::discrete_pin_changed(DiscretePinIndex::at(3));
+        assert_eq!((read.aspect(), read.index(), read.element_number()), (Aspect::DiscretePinChanged, 3, 0));
+    }
+
+    #[test]
+    fn the_event_pin_fired_aspect_has_its_constant_and_its_constructor() {
+        assert_eq!(Aspect::EventPinFired.value(), 5);
+        let read = Read::event_pin_fired(EventPinIndex::at(3));
+        assert_eq!((read.aspect(), read.index(), read.element_number()), (Aspect::EventPinFired, 3, 0));
+        let write = Write::event_pin_fired(EventPinIndex::at(3));
+        assert_eq!((write.aspect(), write.index()), (Aspect::EventPinFired, 3));
+    }
+
+    #[test]
+    fn the_term_value_aspect_has_its_constant_and_its_constructor() {
+        assert_eq!(Aspect::TermValue.value(), 6);
+        let write = Write::term_value(TermIndex::at(3));
+        assert_eq!((write.aspect(), write.index()), (Aspect::TermValue, 3));
+    }
+
+    #[test]
+    fn the_term_delay_aspect_has_its_constant_and_its_constructor() {
+        assert_eq!(Aspect::TermDelay.value(), 7);
+        let write = Write::term_delay(TermIndex::at(3));
+        assert_eq!((write.aspect(), write.index()), (Aspect::TermDelay, 3));
+    }
+
+    #[test]
+    fn the_limit_value_aspect_has_its_constant_and_its_constructor() {
+        assert_eq!(Aspect::LimitValue.value(), 8);
+        let read = Read::limit_value(LimitIndex::at(3));
+        assert_eq!((read.aspect(), read.index(), read.element_number()), (Aspect::LimitValue, 3, 0));
+        let write = Write::limit_value(LimitIndex::at(3));
+        assert_eq!((write.aspect(), write.index()), (Aspect::LimitValue, 3));
+    }
+
+    #[test]
+    fn the_limit_previous_aspect_has_its_constant_and_its_constructor() {
+        assert_eq!(Aspect::LimitPrevious.value(), 9);
+        let read = Read::limit_previous(LimitIndex::at(3));
+        assert_eq!((read.aspect(), read.index(), read.element_number()), (Aspect::LimitPrevious, 3, 0));
+    }
+
+    #[test]
+    fn the_limit_age_aspect_has_its_constant_and_its_constructor() {
+        assert_eq!(Aspect::LimitAge.value(), 10);
+        let read = Read::limit_age(LimitIndex::at(3));
+        assert_eq!((read.aspect(), read.index(), read.element_number()), (Aspect::LimitAge, 3, 0));
+    }
+
+    #[test]
+    fn the_limit_proposed_aspect_has_its_constant_and_its_constructor() {
+        assert_eq!(Aspect::LimitProposed.value(), 11);
+        let write = Write::limit_proposed(LimitIndex::at(3));
+        assert_eq!((write.aspect(), write.index()), (Aspect::LimitProposed, 3));
+    }
+
+    #[test]
+    fn the_small_signal_source_value_aspect_has_its_constant_and_its_constructor() {
+        assert_eq!(Aspect::SmallSignalSourceValue.value(), 12);
+        let read = Read::small_signal_source_value(SmallSignalSourceIndex::at(3));
+        assert_eq!((read.aspect(), read.index(), read.element_number()), (Aspect::SmallSignalSourceValue, 3, 0));
+    }
+
+    #[test]
+    fn the_small_signal_source_strength_aspect_has_its_constant_and_its_constructor() {
+        assert_eq!(Aspect::SmallSignalSourceStrength.value(), 13);
+        let write = Write::small_signal_source_strength(SmallSignalSourceIndex::at(3));
+        assert_eq!((write.aspect(), write.index()), (Aspect::SmallSignalSourceStrength, 3));
+    }
+
+    #[test]
+    fn the_crossing_value_aspect_has_its_constant_and_its_constructor() {
+        assert_eq!(Aspect::CrossingValue.value(), 14);
+        let write = Write::crossing_value(CrossingIndex::at(3));
+        assert_eq!((write.aspect(), write.index()), (Aspect::CrossingValue, 3));
+    }
+
+    #[test]
+    fn the_operating_point_variable_value_aspect_has_its_constant_and_its_constructor() {
+        assert_eq!(Aspect::OperatingPointVariableValue.value(), 15);
+        let write = Write::operating_point_variable_value(OperatingPointVariableIndex::at(3));
+        assert_eq!((write.aspect(), write.index()), (Aspect::OperatingPointVariableValue, 3));
+    }
+
+    #[test]
+    fn the_trace_record_aspect_has_its_constant_and_its_constructor() {
+        assert_eq!(Aspect::TraceRecord.value(), 16);
+        let write = Write::trace_record(TraceIndex::at(3));
+        assert_eq!((write.aspect(), write.index()), (Aspect::TraceRecord, 3));
+    }
+
+    #[test]
+    fn the_time_aspect_has_its_constant_and_its_constructor() {
+        assert_eq!(Aspect::Time.value(), 17);
+        let read = Read::time();
+        assert_eq!((read.aspect(), read.index(), read.element_number()), (Aspect::Time, 0, 0));
+    }
+
+    #[test]
+    fn the_frequency_aspect_has_its_constant_and_its_constructor() {
+        assert_eq!(Aspect::Frequency.value(), 18);
+        let read = Read::frequency();
+        assert_eq!((read.aspect(), read.index(), read.element_number()), (Aspect::Frequency, 0, 0));
+    }
+
+    #[test]
+    fn the_equilibrium_aspect_has_its_constant_and_its_constructor() {
+        assert_eq!(Aspect::Equilibrium.value(), 19);
+        let read = Read::equilibrium();
+        assert_eq!((read.aspect(), read.index(), read.element_number()), (Aspect::Equilibrium, 0, 0));
+    }
+
+    #[test]
+    fn the_minimum_conductance_aspect_has_its_constant_and_its_constructor() {
+        assert_eq!(Aspect::MinimumConductance.value(), 20);
+        let read = Read::minimum_conductance();
+        assert_eq!((read.aspect(), read.index(), read.element_number()), (Aspect::MinimumConductance, 0, 0));
+    }
+
+    #[test]
+    fn the_source_scale_aspect_has_its_constant_and_its_constructor() {
+        assert_eq!(Aspect::SourceScale.value(), 21);
+        let read = Read::source_scale();
+        assert_eq!((read.aspect(), read.index(), read.element_number()), (Aspect::SourceScale, 0, 0));
+    }
+
+    #[test]
+    fn the_tick_aspect_has_its_constant_and_its_constructor() {
+        assert_eq!(Aspect::Tick.value(), 22);
+        let read = Read::tick();
+        assert_eq!((read.aspect(), read.index(), read.element_number()), (Aspect::Tick, 0, 0));
+    }
+
+    #[test]
+    fn the_horizon_aspect_has_its_constant_and_its_constructor() {
+        assert_eq!(Aspect::Horizon.value(), 23);
+        let read = Read::horizon();
+        assert_eq!((read.aspect(), read.index(), read.element_number()), (Aspect::Horizon, 0, 0));
+    }
+
+    #[test]
+    fn the_step_bound_aspect_has_its_constant_and_its_constructor() {
+        assert_eq!(Aspect::StepBound.value(), 24);
+        let write = Write::step_bound();
+        assert_eq!((write.aspect(), write.index()), (Aspect::StepBound, 0));
+    }
+
+    #[test]
+    fn a_read_names_a_constant_element_or_the_whole_array() {
+        let read = Read::discrete_pin_value(DiscretePinIndex::at(1));
+        assert_eq!(read.element(5).element_number(), 5);
+        assert_eq!(read.whole_array().element_number(), u64::MAX);
+        assert_eq!(read.whole_array().index(), 1);
+    }
+
+    #[test]
+    fn a_typed_read_records_the_byte_length_of_its_type() {
+        let mut function = FunctionSpecification::new("f");
+        let first = function.read::<f64>(Read::continuous_pin_value(ContinuousPinIndex::at(0)));
+        let second = function.read::<u8>(Read::discrete_pin_changed(DiscretePinIndex::at(0)));
+        let third = function.read::<[u32; 3]>(Read::discrete_pin_value(DiscretePinIndex::at(1)));
+        assert_eq!((first.position(), second.position(), third.position()), (0, 1, 2));
+        assert_eq!(function.reads.iter().map(|read| read.byte_length).collect::<Vec<_>>(), vec![8, 1, 12]);
+    }
+
+    #[test]
+    fn a_typed_write_records_the_byte_length_of_its_type() {
+        let mut function = FunctionSpecification::new("f");
+        let position = function.write::<f64>(Write::term_value(TermIndex::at(2)));
+        assert_eq!(position.position(), 0);
+        assert_eq!((function.writes[0].byte_length, function.writes[0].write.index()), (8, 2));
+    }
+
+    #[test]
+    fn a_function_keeps_its_name_origin_and_limit_flag() {
+        let mut function = FunctionSpecification::new("f").origin("a.msl:7:7");
+        assert_eq!((function.name, function.origin, function.owns_limit_correction), ("f", "a.msl:7:7", false));
+        function.owns_limit_correction();
+        assert!(function.owns_limit_correction);
+    }
+
+    #[test]
+    fn a_partial_defaults_to_byte_zero_of_both() {
+        let mut function = FunctionSpecification::new("f");
+        let write = function.write::<f64>(Write::term_value(TermIndex::at(0)));
+        let read = function.read::<f64>(Read::continuous_pin_value(ContinuousPinIndex::at(0)));
+        function.partial(write, read);
+        assert_eq!(function.partials, vec![PartialSpecification { write, write_offset: 0, read, read_offset: 0 }]);
+    }
+
+    #[test]
+    fn a_partial_at_keeps_both_offsets() {
+        let mut function = FunctionSpecification::new("f");
+        let write = function.write::<[f64; 2]>(Write::small_signal_source_strength(SmallSignalSourceIndex::at(0)));
+        let read = function.read::<[f64; 2]>(Read::continuous_pin_value(ContinuousPinIndex::at(0)));
+        function.partial_at(write, 8, read, 8);
+        assert_eq!((function.partials[0].write_offset, function.partials[0].read_offset), (8, 8));
+    }
+
+    #[test]
+    fn a_reaction_keeps_name_origin_and_irreversible_flag() {
+        let mut reaction = ReactionSpecification::new("r").origin("a.msl:8:8");
+        assert_eq!((reaction.name, reaction.origin, reaction.irreversible), ("r", "a.msl:8:8", false));
+        reaction.irreversible();
+        assert!(reaction.irreversible);
+    }
+
+    #[test]
+    fn a_reaction_keeps_its_triggering_events_in_order() {
+        let mut reaction = ReactionSpecification::new("r");
+        reaction.triggered_by(EventPinIndex::at(2));
+        reaction.triggered_by(EventPinIndex::at(0));
+        assert_eq!(reaction.triggering_events, vec![EventPinIndex::at(2), EventPinIndex::at(0)]);
+    }
+
+    #[test]
+    fn a_reaction_read_records_the_byte_length_of_its_type() {
+        let mut reaction = ReactionSpecification::new("r");
+        let position = reaction.read::<u64>(Read::tick());
+        assert_eq!((position.position(), reaction.reads[0].byte_length), (0, 8));
+    }
+
+    #[test]
+    fn a_reaction_commit_site_gives_its_index() {
+        let mut reaction = ReactionSpecification::new("r");
+        let first = reaction.commit_site(CommitSiteSpecification::event_pin(EventPinIndex::at(0)));
+        let second = reaction.commit_site(CommitSiteSpecification::discrete_pin(DiscretePinIndex::at(1), 0, 8));
+        assert_eq!((first.position(), second.position()), (0, 1));
+        assert_eq!(reaction.commit_sites.len(), 2);
+    }
+
+    #[test]
+    fn a_commit_site_of_a_discrete_pin_keeps_target_offset_and_length() {
+        let site = CommitSiteSpecification::discrete_pin(DiscretePinIndex::at(4), 2, 6);
+        assert_eq!((site.target.aspect(), site.target.index(), site.offset, site.length), (Aspect::DiscretePinValue, 4, 2, 6));
+    }
+
+    #[test]
+    fn a_commit_site_of_an_event_pin_has_no_bytes() {
+        let site = CommitSiteSpecification::event_pin(EventPinIndex::at(3));
+        assert_eq!((site.target.aspect(), site.target.index(), site.offset, site.length), (Aspect::EventPinFired, 3, 0, 0));
+    }
+
+    #[test]
+    fn a_commit_site_replaces_pending_only_when_asked() {
+        let site = CommitSiteSpecification::event_pin(EventPinIndex::at(0));
+        assert!(!site.replaces_pending);
+        assert!(site.replaces_pending().replaces_pending);
+    }
+
+    #[test]
+    fn a_commit_site_keeps_its_minimum_delay() {
+        let site = CommitSiteSpecification::event_pin(EventPinIndex::at(0));
+        assert_eq!(site.minimum_delay, 0.0);
+        assert_eq!(site.minimum_delay(1e-9).minimum_delay, 1e-9);
     }
 }

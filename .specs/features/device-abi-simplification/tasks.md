@@ -1224,9 +1224,9 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] one test per aspect (24) and per field of a commit site
-- [ ] a typed read records the byte length of its type
-- [ ] Gate check passes: Quick (`cargo test -p piperine-abi`)
+- [x] one test per aspect (24) and per field of a commit site
+- [x] a typed read records the byte length of its type
+- [x] Gate check passes: Quick (`cargo test -p piperine-abi`)
 
 **Tests**: unit
 **Gate**: quick
