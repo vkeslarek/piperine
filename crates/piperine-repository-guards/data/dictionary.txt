@@ -195,6 +195,7 @@ attenuator
 attribute
 attributes
 authored
+authoring
 authors
 available
 averages
@@ -987,6 +988,7 @@ example
 examples
 exceeds
 except
+exception
 exceptions
 excerpt
 excerpts
@@ -2055,6 +2057,8 @@ perturbation
 phase
 phased
 phases
+phrase
+phrases
 physical
 pi
 pick
@@ -2148,6 +2152,7 @@ probed
 probes
 probing
 problem
+proc
 procedure
 process
 processes

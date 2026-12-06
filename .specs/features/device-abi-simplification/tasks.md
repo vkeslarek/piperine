@@ -275,8 +275,8 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] each guard has a unit test of a violating and a clean source
-- [ ] Gate check passes: Quick (`cargo test -p piperine-repository-guards --test suite`)
+- [x] each guard has a unit test of a violating and a clean source
+- [x] Gate check passes: Quick (`cargo test -p piperine-repository-guards --test suite`)
 
 **Tests**: integration
 **Gate**: quick

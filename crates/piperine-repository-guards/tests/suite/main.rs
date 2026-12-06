@@ -4,6 +4,7 @@
 //! to its plan of integration-test targets. `test_code` holds the ratchets over test code. `repository_records` holds the structural guards over `GAPS.md`,
 //! `ROADMAP.md`, `CLAUDE.md` and the buck's README.
 
+mod macro_exception;
 mod repository_records;
 mod suite_hygiene;
 mod suite_report;
