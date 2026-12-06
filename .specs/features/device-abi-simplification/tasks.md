@@ -1164,8 +1164,8 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] the doc test is reported as `compile fail ... ok`
-- [ ] Gate check passes: Quick (`cargo test -p piperine-abi`, `cargo test -p piperine-transpile --test compile abi_source`)
+- [x] the doc test is reported as `compile fail ... ok`
+- [x] Gate check passes: Quick (`cargo test -p piperine-abi`, `cargo test -p piperine-transpile --test compile abi_source`)
 
 **Tests**: unit
 **Gate**: quick

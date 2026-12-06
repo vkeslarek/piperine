@@ -188,15 +188,10 @@ fn raw_views_have_no_public_pointer_field() {
 fn no_unsafe_outside_raw_thunk_and_caller() {
     let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut seen = 0;
-    for entry in std::fs::read_dir(&src).expect("read src") {
-        let path = entry.expect("dir entry").path();
-        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
-        if ["raw.rs", "raw", "thunk.rs", "caller.rs"].contains(&name.as_str()) {
-            continue;
-        }
+    for path in ContractReading::source_files_outside_unsafe(&src) {
         seen += 1;
         let found = ContractReading::unsafe_lines(&std::fs::read_to_string(&path).expect("read a source"));
-        assert!(found.is_empty(), "{name} uses unsafe: {found:?}");
+        assert!(found.is_empty(), "{} uses unsafe: {found:?}", path.display());
     }
     assert!(seen >= 6, "the scan saw {seen} files");
     // The scan catches what it forbids and ignores comments.
@@ -208,6 +203,24 @@ fn no_unsafe_outside_raw_thunk_and_caller() {
 pub struct ContractReading;
 
 impl ContractReading {
+    /// Every source file under `directory`, subdirectories included, that may not hold `unsafe`.
+    fn source_files_outside_unsafe(directory: &std::path::Path) -> Vec<std::path::PathBuf> {
+        let mut files = Vec::new();
+        for entry in std::fs::read_dir(directory).expect("read a source directory") {
+            let path = entry.expect("dir entry").path();
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+            if ["raw.rs", "raw", "thunk.rs", "caller.rs"].contains(&name.as_str()) {
+                continue;
+            }
+            if path.is_dir() {
+                files.extend(Self::source_files_outside_unsafe(&path));
+            } else {
+                files.push(path);
+            }
+        }
+        files
+    }
+
     /// The text of `raw.rs` and of every file of `raw/`, one after the other.
     fn raw_sources() -> String {
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");

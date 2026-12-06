@@ -5,6 +5,8 @@
 //! view is valid at every moment; once frozen into a `ShapeRef` nothing is
 //! added and nothing moves until the last clone is dropped.
 
+pub mod index;
+
 use std::marker::PhantomData;
 use std::sync::Arc;
 
