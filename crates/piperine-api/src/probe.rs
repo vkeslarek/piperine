@@ -1,4 +1,4 @@
-//! `Probe`: a thing a table column shows (CLI-05 AC 3 to 6). A node's potential, a discrete
+//! `Probe`: a thing a table column shows. A node's potential, a discrete
 //! net's value, or `i(<instance>)`, the flow of the instance's first potential branch. An entry
 //! is written in full or relative to the top; one that names nothing is `E0801`, before any
 //! analysis runs.
@@ -67,7 +67,7 @@ pub enum Probe {
         term: String,
     },
     /// An array declared with no element (`signal none: [Bit<u8>; 0]`): no net holds it, and it reads `[]` at every
-    /// row (composite-values CV-28).
+    /// row.
     Empty {
         /// Full path of the empty array.
         path: String,
@@ -102,7 +102,7 @@ pub enum Column {
         leaf: Option<String>,
     },
     /// A net of an array of carriers, by its id in the digital plan: read at every step as the bytes of its elements one after
-    /// another, since a change of one element names no element to a recorder (composite-values CV-28).
+    /// another, since a change of one element names no element to a recorder.
     Array {
         /// Net identifier in the digital plan.
         id: u32,
@@ -219,7 +219,7 @@ impl Probe {
     }
 
     /// The probes `entry` names: one, or for the name of an array of nodes (`Top.bl`) one per node, `Top.bl[0]` to
-    /// `Top.bl[K-1]`, each its own column (composite-values CV-28).
+    /// `Top.bl[K-1]`, each its own column.
     pub fn resolve_all(ir: &Ir, top: &str, entry: &str) -> Result<Vec<Probe>, Failure> {
         for path in [entry.to_string(), format!("{top}.{entry}")] {
             // the name may hold dots of its own (a hoisted placement's array is `p.none` in the body of `Top`), so every
@@ -246,7 +246,7 @@ impl Probe {
     }
 
     /// The type a net holds as a host reads it: its carrier's type, and for the net of an array of carriers the array of
-    /// them, every element in order (composite-values CV-28: `Top.lines` is `[false, true, ..]`, `Top.lines[3]` its leaf).
+    /// them, every element in order (`Top.lines` is `[false, true, ..]`, `Top.lines[3]` its leaf).
     fn net_type(net: &piperine_ir::NetHandle<'_>) -> ValueType {
         let declared = net.declared_by();
         let count = declared.body().carriers().iter().enumerate().find(|(c, _)| declared.net(*c).is_some_and(|n| n.path() == net.path())).and_then(|(_, carrier)| carrier.count);
@@ -362,7 +362,7 @@ impl Probe {
         }
     }
 
-    /// [`Probe::column`], a param the circuit has no net for read from `held` (HII-09 AC 1).
+    /// [`Probe::column`], a param the circuit has no net for read from `held`.
     pub fn column_with(&self, circuit: &CircuitInstance, held: &[ApiHeld]) -> Result<Column, Failure> {
         match self {
             Probe::Param { path, .. } => match held.iter().find(|h| h.path == *path) {

@@ -1,4 +1,4 @@
-//! The cache of built libraries (design "Cache"; RS-04, RS-Q3): an entry per key, built in a
+//! The cache of built libraries (design "Cache"): an entry per key, built in a
 //! staging sibling and renamed into place, so a reader never sees a half-written entry and the
 //! loser of a race discards its copy.
 //!
@@ -18,7 +18,7 @@ use sha2::{Digest, Sha256};
 
 use crate::error::TranspileError;
 
-/// 32 hex characters of a SHA-256 over the parts that decide a build (RS-Q3).
+/// 32 hex characters of a SHA-256 over the parts that decide a build.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key(String);
 
@@ -41,7 +41,7 @@ impl Key {
     }
 }
 
-/// What an entry records about its library (RS-04 AC 5): the library's hash, and the compiler
+/// What an entry records about its library: the library's hash, and the compiler
 /// and flags that built it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CacheManifest {
@@ -94,7 +94,7 @@ impl CacheEntry {
         &self.directory
     }
 
-    /// `design.rs`, the generated source (RS-02: kept beside the library).
+    /// `design.rs`, the generated source (kept beside the library).
     pub fn source(&self) -> PathBuf {
         self.directory.join("design.rs")
     }
@@ -185,7 +185,7 @@ impl Cache {
     /// library's hash, `rustc` (the output of `-vV`) and `flags`; the staging directory is
     /// renamed into place. When another build of the key finishes first, this one's copy is
     /// removed and the winner's entry is returned. When `make` fails, the staging directory
-    /// stays on disk, for the error's source path to name (RS-03 AC 3).
+    /// stays on disk, for the error's source path to name.
     pub fn build(
         &self,
         key: &Key,

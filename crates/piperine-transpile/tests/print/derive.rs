@@ -1,4 +1,4 @@
-//! Scope: the derive functions of a design's generated source (feature `host-ii`, X9, HII-18):
+//! Scope: the derive functions of a design's generated source (X9):
 //! one function per derived param, the export beside `piperine_abi_1`, and a design that derives
 //! nothing printing none of it. The design is `Top { t } { m: Mid { rr: t * 3.0 } }` with
 //! `Mid { rr } { l: Leaf { r: rr * 2.0 } }`: a chain, so the grandchild derives from a param that

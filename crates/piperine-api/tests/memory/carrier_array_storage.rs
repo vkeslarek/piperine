@@ -1,4 +1,4 @@
-//! An array of carriers costs what is written (composite-values CV-27 AC 1, part II §5.1.8): `signal mem: [Bit<u8>; 1 << 32]`
+//! An array of carriers costs what is written (part II §5.1.8): `signal mem: [Bit<u8>; 1 << 32]`
 //! with a thousand distinct elements committed holds the same peak live heap as `1 << 16` elements, measured by a counting
 //! allocator around `Session::run`, and a positive control shows the meter sees the thousand written elements.
 #![cfg(unix)]

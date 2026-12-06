@@ -40,7 +40,7 @@ impl Typing {
     }
 
     /// The type of a read of the whole carrier `carrier`: its value, or the array of its elements' values when it is
-    /// an array of carriers (CV-24).
+    /// an array of carriers.
     pub(crate) fn read_of_carrier(carrier: &Carrier) -> ValueType {
         match carrier.count {
             Some(count) => ValueType::Array(Box::new(carrier.value_type.clone()), count),

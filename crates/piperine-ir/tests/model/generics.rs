@@ -1,4 +1,4 @@
-//! Scope: the IR forms of `generics` (GN-02, GN-05, GN-06), built by hand through `IrBuilder`,
+//! Scope: the IR forms of `generics`, built by hand through `IrBuilder`,
 //! checked (valid and refused) and printed: a function that is the instance of a generic item.
 
 use piperine_ir::{BodySpec, Derives, ValueEnvironment, Expression, TypeFieldsForm, FunctionId, BuildFunctionSpec, GenericInstance, InstanceSpec, Ir, IrBuilder, Local, IrOrigin, ReprForm, TypeData, ModelTypeKind, ValueType, TypeVariantData};
@@ -173,7 +173,7 @@ fn a_hand_written_repr_with_wrong_signatures_is_refused() {
     assert!(named.iter().any(|b| b.what.contains("a generic instance of `Pair`")), "{named:?}");
 }
 
-/// The IR reads of the run's settings: whether the run set its temperature (GN-24, GN-25, GN-29).
+/// The IR reads of the run's settings: whether the run set its temperature.
 struct RunSettings;
 
 impl RunSettings {

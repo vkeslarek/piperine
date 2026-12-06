@@ -1,7 +1,5 @@
-//! The output options of `piperine run` (feature `msl-cli`, phase 4; CLI-10, CLI-11, CLI-12 and
-//! CLI-22): `--param`, `--csv`, `--stream`, `--records` and `--plot`, each run through the real
+//! The output options of `piperine run` (phase 4): `--param`, `--csv`, `--stream`, `--records` and `--plot`, each run through the real
 //! binary on a project or a lone file on disk and held to the spec's formats.
-//!
 //! Every child process gets `PIPERINE_CACHE_DIR` set to a temporary directory shared by this
 //! target (a design compiles once). No test sets a variable of its own process.
 

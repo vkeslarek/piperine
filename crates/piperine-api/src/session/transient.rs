@@ -65,10 +65,10 @@ impl<'s> TransientRunner<'s> {
         Self::table(solver, recorder, finished.borrow().map_or(stop, |at| at.min(stop)))
     }
 
-    /// The table of a finished run. A run that stopped short has no table to give (CLI-05 AC 11):
+    /// The table of a finished run. A run that stopped short has no table to give:
     /// how far it got is the last step the observer saw, which a design with no analog unknown
-    /// reaches too (its result holds no analog accept, HII-17). A model that wrote `finish` ended
-    /// the run at that instant: it is the run's end (FIX-02 AC 1), and the grid stops there.
+    /// reaches too (its result holds no analog accept). A model that wrote `finish` ended
+    /// the run at that instant: it is the run's end, and the grid stops there.
     fn table(solver: Solver, recorder: Rc<RefCell<Recorder>>, end: f64) -> Result<Table, Failure> {
         recorder.borrow_mut().end_at(end);
         let reached = recorder.borrow().reached();

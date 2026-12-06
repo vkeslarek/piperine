@@ -1,7 +1,7 @@
-//! `Transpiler::new` on an `Ir` that fails `check()` (feature `ir-rust`, RS-01 AC 5, check C5):
+//! `Transpiler::new` on an `Ir` that fails `check()` (check C5):
 //! no transpiler and so no source, and the error holds the check's entries, each naming an item
 //! and its origin. And a checked form with no lowering yet, refused by name with its path and
-//! origin instead of failing later in the compiler (RS-01 AC 4; check C110; verification F-B6); the
+//! origin instead of failing later in the compiler (check C110; verification F-B6); the
 //! `limit` or `ac_stim` function reading a carrier that was refused here lowers since analog-structure.
 
 use std::sync::Arc;

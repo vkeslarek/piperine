@@ -1,10 +1,9 @@
-//! The buck converter's accuracy against a fine reference (feature `transient-performance`,
-//! TP-05 AC 5): the first 100 us of `examples/buck`'s `startup` run at `max_step = 1e-8` and at
+//! The buck converter's accuracy against a fine reference: the first 100 us of `examples/buck`'s `startup` run at `max_step = 1e-8` and at
 //! `max_step = 1e-10`, `buck.vout` compared on the 0.5 us print grid. The largest difference is
 //! at most 0.104 mV, the difference of the solver before this feature (`diagnosis.md` section 4,
 //! row 0), so the speed of the feature is not bought with accuracy; the digital columns are equal
-//! row for row. The run lands at most 1 000 times (TP-03 AC 6; 39 999 before the observable rule)
-//! and runs at most 1 000 instants at its accepted steps (TP-08 AC 2).
+//! row for row. The run lands at most 1 000 times (999 before the observable rule)
+//! and runs at most 1 000 instants at its accepted steps.
 //! The bounds are never moved to fit a run.
 #![cfg(unix)]
 
@@ -21,10 +20,10 @@ use piperine_parity::sinks::Ignore;
 /// The largest difference of `buck.vout` the run may have against the fine reference, in volts.
 const VOUT_BOUND: f64 = 0.104e-3;
 
-/// The most landings the first 100 us may have (TP-03 AC 6).
+/// The most landings the first 100 us may have.
 const LANDING_BOUND: u64 = 1000;
 
-/// The most instants the first 100 us may run at accepted steps (TP-08 AC 2): the landings
+/// The most instants the first 100 us may run at accepted steps: the landings
 /// (417 measured) and the instants scheduled at a step's end, never one per accepted step (127 611
 /// before the idle rule, 31 264 steps now). 668 measured.
 const INSTANT_BOUND: u64 = 1000;

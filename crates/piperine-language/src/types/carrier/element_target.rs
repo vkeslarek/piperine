@@ -1,5 +1,4 @@
-//! The target of a commit or a definition that names an element of an array of carriers or a part of a carrier's value
-//! (composite-values CV-25; part II §5.2.4): `bits[3] <- x`, `mem[a] <- d`, `st.n <- 3`, `word[2] <- true`,
+//! The target of a commit or a definition that names an element of an array of carriers or a part of a carrier's value (part II §5.2.4): `bits[3] <- x`, `mem[a] <- d`, `st.n <- 3`, `word[2] <- true`,
 //! `mem[a].f <- v`, `bits[0] = a`. The carrier is the root of the place; the first indexes, one for each level of the
 //! array of carriers, name the element; every step after names levels of that element's value. The type of the target
 //! is the type of those levels (§12.1.9). One drive per element: the book tells a definition of one element from the

@@ -1,5 +1,4 @@
-//! Running the discrete functions (feature `solver-abi-digital`, SAD-06,
-//! SAD-07 and SAD-13; abi.md §4 F3, §3.1 P2, §9 D1): dirty-driven evaluation
+//! Running the discrete functions (abi.md §4 F3, §3.1 P2, §9 D1): dirty-driven evaluation
 //! in the levelized order, relaxation of cycles through `RELAX` nets, and a
 //! device fault carried with its code, tick and instance.
 

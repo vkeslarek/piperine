@@ -460,7 +460,7 @@ impl ExpressionTyping<'_, '_> {
         if bare(self, lhs) && !bare(self, rhs) || self.bare_float_literal(lhs) && !self.bare_float_literal(rhs) && !bare(self, rhs) { (rhs, lhs) } else { (lhs, rhs) }
     }
 
-    /// The right operand of `<<` or `>>`: any integer type (DIG-01 AC 6); a bare literal there
+    /// The right operand of `<<` or `>>`: any integer type; a bare literal there
     /// expects nothing and is `i32`.
     fn shift_amount(&mut self, rhs: BodyExpressionId) {
         match self.infer(rhs) {

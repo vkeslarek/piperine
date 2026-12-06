@@ -1,5 +1,5 @@
 //! The IR each `analog-structure` form lowers to, and its refusals: contributions under control
-//! flow and the kind they give a branch (AS-01, AS-02), then, as the feature's tasks land,
+//! flow and the kind they give a branch, then, as the feature's tasks land,
 //! key params and body variants, derivative sites and guarded sites. Every source is a few lines
 //! of MSL elaborated over the real standard library; every expectation is the spec rule cited
 //! at its assertion (`docs/spec/part_iv_behavior.md` §11).
@@ -403,7 +403,7 @@ fn a_payload_enum_param_elaborates() {
     SourceElaboration::ir(src, "Top");
 }
 
-/// `Lag` of AS-09: a result that reads its own node, hoisted into each body that places it.
+/// The `Lag` case: a result that reads its own node, hoisted into each body that places it.
 const LAG: &str = "module Lag(x: f64) -> f64 { tau: f64 = 1m; signal y: State; potential(y) }\nanalog for Lag { flow(y) +> tau * ddt(potential(y)) + potential(y) - x; }\n";
 
 #[test]

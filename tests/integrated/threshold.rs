@@ -1,4 +1,4 @@
-//! `threshold` (IT-04): a 100 kHz square through `D2A` and 900 ohms into 1 nF, watched by an `A2D` at
+//! `threshold`: a 100 kHz square through `D2A` and 900 ohms into 1 nF, watched by an `A2D` at
 //! 0.5 V +- 0.05 V. The closed form is [`PiecewiseRc`] with tau = 1 us; a crossing is judged by the
 //! analytic voltage at the instant of its record (the rule of `buck_boundary`), so no time tolerance
 //! is written anywhere.

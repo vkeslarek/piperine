@@ -11,12 +11,13 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/msl-parser/design.md`
 **Status**: Done
 **Approved**: 2026-11-13 - user: "Faz uma limpeza antes de iniciar para limpar lixinhos. Aprovo e pode iniciar"
-**Build**: `cargo build -p piperine-language --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^warning'); cargo test -p piperine --test suite_hygiene`
+**Build**: `cargo build -p piperine-language --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^warning'); cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 **Run lexer**: `cargo test -p piperine-language --test msl lexer::`
 **Run parser**: `cargo test -p piperine-language --test msl parser::`
 **Run errors**: `cargo test -p piperine-language --test msl errors::`
 **Run corpus**: `cargo test -p piperine-language --test msl corpus::`
 **Run print**: `cargo test -p piperine-language --test msl print::`
+**Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 
 Executors: Sonnet sub-agents. Verifier: Opus. Cargo uses the environment's shared `CARGO_TARGET_DIR` (`/var/tmp/piperine-target`); the earlier per-command override split the cache in two and the build ran out of disk. Work in `/home/keslarek/Git/piperine-msl-spec`, branch `feature/msl-parser`.
 
@@ -382,7 +383,7 @@ Proof: run lexer | test dropped_token_class_reports_e0905 ... ok
 Proof: run lexer | test contribution_and_commit_operators_are_single_tokens ... ok
 
 **C5** - every reserved keyword lexes as a keyword and every contextual keyword as an identifier (MSLP-01, AC 5)
-Proof: run corpus | test lexer::keywords_reserved_versus_contextual ... ok
+Proof: run lexer | test lexer::keywords_reserved_versus_contextual ... ok
 
 **C6** - `///` and `//!` produce doc-comment tokens with their text (MSLP-01, AC 6)
 Proof: run lexer | test doc_comments_are_tokens ... ok
@@ -391,7 +392,7 @@ Proof: run lexer | test doc_comments_are_tokens ... ok
 Proof: run lexer | test unterminated_comment_and_string_one_diagnostic ... ok
 
 **C8** - each B.3 production has a fixture that parses to its AST node with a span equal to the fixture's text range (MSLP-02, AC 1)
-Proof: run corpus | test parser::every_production_parses_with_span ... ok
+Proof: run parser | test parser::every_production_parses_with_span ... ok
 
 **C9** - inherited Rust forms (fn/struct/enum/impl/const/use/mod, closures, match, generics, where, attributes) parse to their nodes (MSLP-02, AC 2)
 Proof: run parser | test inherited_rust_forms_parse ... ok
@@ -406,7 +407,7 @@ Proof: run corpus | test every_compile_fail_block_diagnoses ... ok
 Proof: run parser | test contribution_commit_at_any_depth ... ok
 
 **C13** - doc comments and attributes attach to the following item, field and port (MSLP-02, AC 6)
-Proof: run corpus | test parser::doc_comments_and_attributes_attach ... ok
+Proof: run parser | test parser::doc_comments_and_attributes_attach ... ok
 
 **C14** - each parse-phase error row's fixture reports that row's code at the expected span (MSLP-04, AC 1)
 Proof: run errors | test parse_phase_rows_report_their_codes ... ok
@@ -439,7 +440,7 @@ Proof: run print | test roundtrip_ast_equal_over_corpus ... ok
 Proof: run print | test print_is_idempotent_over_corpus ... ok
 
 **C23** - printed output keeps every doc comment and attribute of the input (MSLP-05, AC 3)
-Proof: run corpus | test print::printer_preserves_docs_and_attributes ... ok
+Proof: run print | test print::printer_preserves_docs_and_attributes ... ok
 
 **C24** - an empty source yields an empty file and no diagnostics (MSLP-06)
 Proof: run errors | test empty_source_empty_file ... ok
@@ -447,8 +448,8 @@ Proof: run errors | test empty_source_empty_file ... ok
 **C25** - non-UTF-8 bytes yield exactly one diagnostic and no AST (MSLP-06)
 Proof: run lexer | test non_utf8_one_diagnostic ... ok
 
-**C26** - `Unknown` parses as a value; as a binding, item or field name it reports `E0908` (MSLP-06)
-Proof: run parser | test unknown_as_value_ok_as_name_e0908 ... ok
+**C26** - `Unknown` parses as a value; as a binding, item or field name it reports `E0908` (MSLP-06) (retired by code-clarity T155: Unknown is a name, not a literal (explicit-unknowns (MD-78: no value carries a flag), commit dbe7529d9))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C27** - `potential`, `flow`, `value`, `resolve`, `analog`, `digital` parse as identifiers outside their positions (MSLP-06)
 Proof: run parser | test contextual_keywords_are_identifiers_outside_nature ... ok

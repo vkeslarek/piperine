@@ -1,4 +1,4 @@
-//! SC-04/SC-05 — PSS single shooting: a sine-driven RC converges to the
+//! PSS single shooting: a sine-driven RC converges to the
 //! analytic steady-state phasor amplitude, the returned orbit is periodic
 //! to the shooting tolerance, a digital divider reports `k`·period, and a
 //! non-periodic circuit fails loud instead of returning a fake orbit.
@@ -69,7 +69,7 @@ fn non_periodic_circuit_fails_loud() {
     );
 }
 
-/// SC-05 — mixed-signal digital periodicity: the analog RC closes its orbit
+/// Mixed-signal digital periodicity: the analog RC closes its orbit
 /// at T but the toggle's state only closes at 2·T (divider-by-2), so PSS at
 /// T fails loud with the "period appears to be k·T" diagnostic naming k = 2
 /// and the suggested re-run period.

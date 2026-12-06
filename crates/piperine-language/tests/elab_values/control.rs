@@ -1,5 +1,4 @@
-//! Scope: mutation, loops, exits, patterns and function values lowered by `piperine_language::elaboration`
-//! (feature `composite-values`, CV-01 to CV-07; docs/spec Part I §1.5 to §1.8, §3). Each test
+//! Scope: mutation, loops, exits, patterns and function values lowered by `piperine_language::elaboration` (docs/spec Part I §1.5 to §1.8, §3). Each test
 //! elaborates a design of `Top` and reads the IR it gives: the locals, the statements and the
 //! codes of what is refused. Run-time values are proven from source in `piperine-parity`'s
 //! `source_control`.
@@ -69,7 +68,7 @@ fn a_function_returning_an_option_is_two_ir_functions() {
     assert_eq!(names, vec!["halved.is".to_string(), "halved.val".to_string()]);
 }
 
-/// `Lag` of AS-09: a result that reads its own node, hoisted into each body that places it.
+/// The `Lag` case: a result that reads its own node, hoisted into each body that places it.
 const LAG: &str = "module Lag(x: f64) -> f64 { tau: f64 = 1m; signal y: State; potential(y) }\nanalog for Lag { flow(y) +> tau * ddt(potential(y)) + potential(y) - x; }\n";
 
 #[test]

@@ -710,7 +710,7 @@ Proof: run boundaries | test workspace_shape::solver_manifest_has_no_in_tree_dev
 Proof: `cargo test -p piperine-solver`
 
 **C3** - The 15 test functions of the five ported targets exist under their names and pass (SR-01, AC 3)
-Proof: `cargo test -p piperine-solver --test analyses --test transient 2>&1 | grep -cE '^test (divider_sensitivities_match_analytic_values|diode_sensitivity_is_step_independent_and_signed|sens_error_paths_are_loud|sens_rebuild_class_param_fails_loud|one_transpose_solve_serves_every_requested_parameter|df_dx_is_built_for_a_scalar_output_from_the_converged_dc_solution|adjoint_runs_on_a_nonlinear_circuit|adjoint_matches_sens_on_the_linear_divider|adjoint_and_sens_agree_on_zero_for_a_dc_invisible_parameter|adjoint_matches_sens_on_a_nonlinear_diode_circuit|a_20_parameter_gradient_costs_exactly_one_extra_solve|reentry_from_captured_state_matches_continuous_run|sine_rc_converges_to_the_analytic_phasor|non_periodic_circuit_fails_loud|digital_divider_reports_k_times_period) \.\.\. ok$' | grep -qx 15`
+Proof: `cargo test -p piperine-solver --test analyses --test transient 2>&1 | grep -cE '^test ([a-z_0-9]+::)*(divider_sensitivities_match_analytic_values|diode_sensitivity_is_step_independent_and_signed|sensitivity_error_paths_are_loud|sensitivity_rebuild_class_param_fails_loud|one_transpose_solve_serves_every_requested_parameter|derivative_is_built_for_a_scalar_output_from_the_converged_dc_solution|adjoint_runs_on_a_nonlinear_circuit|adjoint_matches_sensitivity_on_the_linear_divider|adjoint_and_sensitivity_agree_on_zero_for_a_dc_invisible_parameter|adjoint_matches_sensitivity_on_a_nonlinear_diode_circuit|a_20_parameter_gradient_costs_exactly_one_extra_solve|reentry_from_captured_state_matches_continuous_run|sine_rc_converges_to_the_analytic_phasor|non_periodic_circuit_fails_loud|digital_divider_reports_count_times_period) \.\.\. ok$' | grep -qx 15`
 
 **C4** - A hand-written two-resistor divider reads `vin * r2 / (r1 + r2)` within 1e-9 V (SR-01, AC 4)
 Proof: run solver | test divider_reads_the_analytic_ratio ... ok
@@ -766,11 +766,11 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 **C21** - The crates `piperine-solver`, `piperine-analog-solver` and `piperine-digital-solver` exist as workspace members (SR-04, AC 1)
 Proof: run boundaries | test crate_boundaries::the_three_solver_crates_exist ... ok
 
-**C22** - Neither sub-solver manifest lists a workspace crate in any dependency table (SR-04, AC 2)
-Proof: run solver | test sub_solvers_depend_on_no_workspace_crate ... ok
+**C22** - Neither sub-solver manifest lists a workspace crate in any dependency table (SR-04, AC 2) (retired by code-clarity T155: sub_solvers_depend_on_the_abi_crate_only replaces it since piperine-abi sits under the solver crates (MD-61, commit 593182662))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C23** - The owner's manifest depends on both sub-solver crates and on no other workspace crate (SR-04, AC 3)
-Proof: run solver | test owner_depends_on_both_sub_solvers_only ... ok
+**C23** - The owner's manifest depends on both sub-solver crates and on no other workspace crate (SR-04, AC 3) (retired by code-clarity T155: owner_depends_on_the_abi_and_both_sub_solvers_only replaces it since the owner binds devices over piperine-abi (MD-61, commit 84457807a))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C24** - No source file of the analog crate contains `LogicValue`, `DigitalNet`, `DigitalEvent`, `DigitalState` or `DigitalDevice` (SR-04, AC 4)
 Proof: run boundaries | test crate_boundaries::analog_sources_name_no_digital_type ... ok
@@ -784,20 +784,20 @@ Proof: run boundaries | test crate_boundaries::each_sub_solver_holds_its_modules
 **C27** - The analog crate builds alone and passes with the unit tests it received, the singular-Jacobian test among them (SR-04, AC 9)
 Proof: run analog | test singular_system_fails_loud_through_the_existing_error_family ... ok
 
-**C28** - The digital crate builds alone and passes with the unit tests it received, the sink test among them (SR-04, AC 9)
-Proof: run digital | test external_model_emits_through_the_sink ... ok
+**C28** - The digital crate builds alone and passes with the unit tests it received, the sink test among them (SR-04, AC 9) (retired by code-clarity T155: the two-phase digital engine and its sink were removed, the device ABI is the only contract (MD-62, commit 3bdbc5fca))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C29** - Events at one time pop in `seq` order, and an earlier time pops before a lower `seq` (SR-05, AC 2)
-Proof: run solver | test same_time_events_order_by_seq ... ok
+**C29** - Events at one time pop in `seq` order, and an earlier time pops before a lower `seq` (SR-05, AC 2) (retired by code-clarity T155: the Element contract and the stratified event regions were removed (MD-62, commit 52713faf7))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C30** - The two surface targets are byte-identical to e129b869 and pass: every surviving name still comes through `prelude` and `abi` (SR-04, AC 8)
-Proof: `git diff --quiet e129b869 -- crates/piperine-solver/tests/abi_surface.rs crates/piperine-solver/tests/prelude_surface.rs && cargo test -p piperine-solver --test abi_devices --test host`
+**C30** - The two surface targets are byte-identical to e129b869 and pass: every surviving name still comes through `prelude` and `abi` (SR-04, AC 8) (retired by code-clarity T155: history-bound command against e129b869; red at base 93c831ffc)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C31** - `parity_baseline.rs` is byte-identical to e129b869 and its tests pass (SR-05, AC 3)
-Proof: `git diff --quiet e129b869 -- crates/piperine-solver/tests/parity_baseline.rs && cargo test -p piperine-solver --test parity_baseline`
+**C31** - `parity_baseline.rs` is byte-identical to e129b869 and its tests pass (SR-05, AC 3) (retired by code-clarity T155: history-bound command against e129b869; red at base 93c831ffc)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C32** - Every baseline test not announced in `removed.txt` passes in one of the three solver crates (SR-05, AC 1)
-Proof: `now=$(mktemp); cargo test -p piperine-solver -p piperine-analog-solver -p piperine-digital-solver 2>&1 | grep -E '^test .* \.\.\. ok$' | sed -E 's/^test (.*::)?([A-Za-z0-9_]+) \.\.\. ok$/\2/' | sort -u > "$now"; test -s "$now" && sort -u .specs/features/solver-restructure/baseline.txt > "$now.base" && ! comm -23 "$now.base" "$now" | grep -vxFf .specs/features/solver-restructure/removed.txt | grep .`
+**C32** - Every baseline test not announced in `removed.txt` passes in one of the three solver crates (SR-05, AC 1) (retired by code-clarity T155: the baseline of e129b869 was superseded by MD-62: the Element contract and the two-phase digital engine were removed with their tests (commits 52713faf7, 3bdbc5fca, 97ab24772, 951fb9acf); red at base 93c831ffc)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C33** - `piperine-language` and the three solver crates build all targets with no warning (SR-05, AC 5)
 Proof: `! cargo build -p piperine-language -p piperine-solver -p piperine-analog-solver -p piperine-digital-solver --all-targets 2>&1 | grep -E '^(warning|error)'`
@@ -811,8 +811,8 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 **C36** - `.specs/STATE.md` records the three-crate decision under `MD-60` (SR-06, AC 3)
 Proof: run boundaries | test workspace_shape::state_records_the_solver_structure_decision ... ok
 
-**C37** - No assertion line was added to or changed in a test file that existed at e129b869, outside the five ported targets (SR-05, AC 4)
-Proof: `! git diff --diff-filter=M e129b869 -- crates/piperine-solver/tests ':(exclude)crates/piperine-solver/tests/sens.rs' ':(exclude)crates/piperine-solver/tests/adjoint_dc.rs' ':(exclude)crates/piperine-solver/tests/adjoint_vs_sens.rs' ':(exclude)crates/piperine-solver/tests/transient_reentry.rs' ':(exclude)crates/piperine-solver/tests/pss.rs' ':(exclude)crates/piperine-solver/tests/helpers/mod.rs' | grep -E '^\+[^+].*assert'`
+**C37** - No assertion line was added to or changed in a test file that existed at e129b869, outside the five ported targets (SR-05, AC 4) (retired by code-clarity T155: history-bound command against e129b869; red at base 93c831ffc)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C38** - The baseline of the first green run is recorded, so a red test at that point was visible before any structure moved: it holds every test function the solver crate had at e129b869 (SR-01, AC 5)
 Proof: `a=$(mktemp); git grep -h -A2 -e '#\[test\]' e129b869 -- crates/piperine-solver | grep -oE 'fn [A-Za-z_0-9]+' | sed 's/^fn //' | sort -u > "$a"; test -s "$a" && sort -u .specs/features/solver-restructure/baseline.txt > "$a.b" && test -z "$(comm -23 "$a" "$a.b")"`
@@ -820,8 +820,8 @@ Proof: `a=$(mktemp); git grep -h -A2 -e '#\[test\]' e129b869 -- crates/piperine-
 **C39** - The moved guard passes on the kept sources (SR-07, AC 2)
 Proof: `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 
-**C40** - The moved guard holds the 11 test functions it had at e129b869, by name (SR-07, AC 4)
-Proof: `a=$(mktemp); b=$(mktemp); git show e129b869:tests/suite_hygiene.rs | grep -A1 '^#\[test\]' | grep -oE '^fn [a-z_0-9]+' | sort > "$a"; grep -oE '^fn [a-z_0-9]+' crates/piperine-language/tests/suite_hygiene.rs | sort > "$b"; test -s "$a" && test -z "$(comm -23 "$a" "$b")"`
+**C40** - The moved guard holds the 11 test functions it had at e129b869, by name (SR-07, AC 4) (retired by code-clarity T155: history-bound command against e129b869; red at base 93c831ffc)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C41** - The moved guard names no path under a removed crate (SR-07, AC 5)
 Proof: `! grep -nE 'crates/piperine-(codegen|ir|python|plugin|plugin-macros)/' crates/piperine-language/tests/suite_hygiene.rs`

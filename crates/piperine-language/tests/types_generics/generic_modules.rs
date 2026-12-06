@@ -1,4 +1,4 @@
-//! Scope: the checker's generic modules (generics GN-13, GN-16, GN-14, part III §8): a generic module typed once at its
+//! Scope: the checker's generic modules (part III §8): a generic module typed once at its
 //! definition with its type, nature and const parameters opaque, the inference of a placement's arguments, the
 //! behavior blocks bound to the module's generic names and const expressions in written types.
 

@@ -20,14 +20,14 @@ pub struct Carrier {
     pub initial_value: Option<TypeConstant>,
     /// The carrier's source origin.
     pub origin: IrOrigin,
-    /// `Some(k)`: an array of `k` carriers of type `value_type`, one array net stored sparsely (CV-23, §5.1.8); `None`: one
+    /// `Some(k)`: an array of `k` carriers of type `value_type`, one array net stored sparsely (§5.1.8); `None`: one
     /// carrier. An element form (`Expression::CarrierElement` and the rest) names an array carrier.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub count: Option<u64>,
 }
 
 /// An array of nodes (`signal bl: [Electrical; 4]`): `count` consecutive `BodyNode`s from `first` named `bl[0]`,
-/// `bl[1]`, ..., kept as one name for the host and the printer (CV-23, CV-26).
+/// `bl[1]`, ..., kept as one name for the host and the printer.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NodeArray {
     /// The array's name.
@@ -41,7 +41,7 @@ pub struct NodeArray {
 }
 
 /// An array declared with no element (`signal none: [Bit<u8>; 0]`, §1.2.3): it holds no carrier and no node, so this
-/// record is all the body keeps of it, for a host that names it (`--print` shows `[]`, CV-28).
+/// record is all the body keeps of it, for a host that names it (`--print` shows `[]`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EmptyArray {
     /// The array's name as the host addresses it: the frame's prefix, then the declared name (`p.none` for one of a hoisted
@@ -51,7 +51,7 @@ pub struct EmptyArray {
     pub origin: IrOrigin,
 }
 
-/// The part of an array of carriers a child's port is given (CV-23): a run of `length` elements from `first`, or one
+/// The part of an array of carriers a child's port is given: a run of `length` elements from `first`, or one
 /// element as a scalar when `length` is `None`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CarrierWindow {
@@ -61,7 +61,7 @@ pub struct CarrierWindow {
     pub length: Option<u64>,
 }
 
-/// What a commit or a definition names inside its carrier (CV-25): an element of an array of carriers, then
+/// What a commit or a definition names inside its carrier: an element of an array of carriers, then
 /// projections into the element's value (a field, an element of a value array). Empty is the whole carrier.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct CommitTarget {
@@ -111,7 +111,7 @@ pub struct Drive {
     pub after: Option<ExpressionId>,
     /// The definition's source origin.
     pub origin: IrOrigin,
-    /// The element of an array carrier the definition names (`bits[0] = a;`, CV-25); `None` for the whole carrier.
+    /// The element of an array carrier the definition names (`bits[0] = a;`); `None` for the whole carrier.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub element: Option<u64>,
     /// The steps into the value (a field, an element of a value array) the definition names inside the carrier or
@@ -158,7 +158,7 @@ pub enum EventSource {
     /// `settle` (§13 rule 17): fires once per time point, in the settle phase that closes the
     /// instant (§15 step 4), when its guard, if any, holds.
     Settle,
-    /// `x[k].changed()`, `.rise()`, `.fall()` of element `element` of the array carrier `carrier` (CV-24): the
+    /// `x[k].changed()`, `.rise()`, `.fall()` of element `element` of the array carrier `carrier`: the
     /// element took a new value; a constant element, so the plan gives it its own private event pin.
     ElementChanged {
         /// The index of the array carrier in the body.

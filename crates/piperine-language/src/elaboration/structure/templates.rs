@@ -1,5 +1,4 @@
-//! Template values: a param of module type holds a template `Name { params }` (§8.1.1, §8.4.4;
-//! PI-04). The param is structural, so its value is a constant of the elaboration: the template
+//! Template values: a param of module type holds a template `Name { params }` (§8.1.1, §8.4.4). The param is structural, so its value is a constant of the elaboration: the template
 //! is folded to the module it names and the constants of its param block, interned, and the
 //! param holds the template's number as a `Constant::Int`. Two equal templates are one number, so
 //! they select one body variant (`structural.rs`); a placement through the param (`cell(c)`)

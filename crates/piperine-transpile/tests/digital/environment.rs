@@ -1,5 +1,4 @@
-//! The environment read by compiled reactions and drives, run end to end on the solver (feature
-//! `ir-rust`, F-B6; RS-11, check C109 for the compile half): one hand-built body whose reaction
+//! The environment read by compiled reactions and drives, run end to end on the solver (F-B6, check C109 for the compile half): one hand-built body whose reaction
 //! commits `temperature()`, `gmin()` and `source_scale()` and whose three drives hold the same
 //! three reads, placed under a top behind the compiled oscillator and run on a session at a
 //! host temperature and `gmin` that are not the defaults. Expected values are the session's own

@@ -1,4 +1,4 @@
-//! Scope: traces as records of the host library (analog-operators AO-09, D15, Q5): an `emit` in
+//! Scope: traces as records of the host library (D15, Q5): an `emit` in
 //! `analog` is delivered as a `Record` of its stream with the Newton iteration and the analysis,
 //! and only when the run names the stream in `streams`. Each fixture is MSL written by the test
 //! and run on the Rust backend.

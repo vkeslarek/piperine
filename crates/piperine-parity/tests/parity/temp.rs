@@ -1,4 +1,4 @@
-//! Scope: temperature parity (host-ii HII-03): the operating point of the twin `temp_res`, a
+//! Scope: temperature parity: the operating point of the twin `temp_res`, a
 //! divider whose lower resistor has a first-order temperature coefficient, solved at a run's
 //! `temp` (the context's temperature in kelvin) agrees with ngspice's `.options temp` operating
 //! point under `DC_VOLTAGE`, on each selected backend. The same twin at the default temperature

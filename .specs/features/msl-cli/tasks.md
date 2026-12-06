@@ -30,6 +30,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run twins**: `cargo test -p piperine-cli --test twins`
 **Run commands**: `cargo test -p piperine-cli --test commands commands::`
 **Run clibook**: `cargo test -p piperine-cli --test book`
+**Run clibook_book_buck**: `cargo test -p piperine-cli --test book_buck`
 **Run book**: `cargo test -p piperine-language --test spec_structure book::`
 **Run format**: `cargo test -p piperine-language --test msl format::`
 **Run print**: `cargo test -p piperine-language --test msl print::`
@@ -1350,8 +1351,8 @@ Proof: run shape | test workspace_shape::the_root_package_is_a_reexport_and_noth
 **C4** - No source of `piperine-api` or `piperine-cli` names `parse_and_elaborate`, `Element`, `piperine_codegen`, `piperine_python`, `piperine_plugin` or `.vams`. (CLI-01, AC 4; T5) (retired by code-clarity T9: a guard against a retired architecture; no way back to it)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C5** - `piperine --help` lists `check`, `build`, `run`, `test`, `new`, `clean`, `fmt` and no other command, exit 0. (CLI-01, AC 5; T5)
-Proof: run usage | test help_lists_exactly_the_seven_commands ... ok
+**C5** - `piperine --help` lists `check`, `build`, `run`, `test`, `new`, `clean`, `fmt` and no other command, exit 0. (CLI-01, AC 5; T5) (retired by code-clarity T155: piperine info adds an eighth command, the seven-command list no longer holds (commit 0bee023ec))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C6** - After the last command task no command answers "not built yet". (CLI-01, AC 5; T49)
 Proof: run clilib | test cli::tests::every_command_is_built ... ok
@@ -1396,7 +1397,7 @@ Proof: run project | test a_lone_file_with_no_manifest_is_a_crate_alone ... ok
 Proof: run project | test a_file_under_a_package_is_its_bench ... ok
 
 **C20** - `Project::file` on `<pkg>/src/a.msl` is `P0010` whose message says the file is part of the crate. (CLI-02, AC 11; T9)
-Proof: run probes | test project::a_file_under_src_is_refused_with_p0010 ... ok
+Proof: run project | test project::a_file_under_src_is_refused_with_p0010 ... ok
 
 **C21** - A table with all nineteen keys of CLI-03 AC 1 reads into a `RunSpec` with each value where the key says. (CLI-03, AC 1; T7)
 Proof: run apilib | test request::tests::a_run_table_reads_its_nineteen_keys ... ok
@@ -1470,11 +1471,11 @@ Proof: run run | test a_bad_backend_exits_2_for_the_flag_and_1_otherwise ... ok
 **C44** - Under a compiler wrapper that counts, one `Session::open` plus a transient invokes the design build once, and a second session on the same cache zero times. (CLI-04, AC 9; T10)
 Proof: run session | test a_run_compiles_once_and_never_during_an_analysis ... ok
 
-**C45** - A top with a discrete `in` port opens and its operating point gives that port as unknown. (CLI-04, AC edge 5; T10)
-Proof: run session | test a_top_with_discrete_in_ports_runs_with_them_unknown ... ok
+**C45** - A top with a discrete `in` port opens and its operating point gives that port as unknown. (CLI-04, AC edge 5; T10) (retired by code-clarity T155: a pin holds the bytes of its type, no known byte (explicit-unknowns (MD-78: no value carries a flag), commit 173dea8f2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C46** - A top with an `Electrical` port fails with the front end's diagnostic for it. (CLI-04, AC edge 6; T10)
-Proof: run session | test a_top_with_a_continuous_port_is_the_front_ends_diagnostic ... ok
+**C46** - A top with an `Electrical` port fails with the front end's diagnostic for it. (CLI-04, AC edge 6; T10) (retired by code-clarity T155: a node port of the top gets a host source (params-and-io PI-07, MD-75, commit 167638125), no longer refused)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C47** - An `op` table has the columns `signal`, `value` and its rows follow `print` order. (CLI-05, AC 1; T12)
 Proof: run analyses | test an_operating_point_is_signal_and_value_in_print_order ... ok
@@ -1521,8 +1522,8 @@ Proof: run records | test records_arrive_in_time_order ... ok
 **C61** - `emit!("log", msg = "overrange")` gives the field `msg` as the text `overrange`. (CLI-06, AC 4; T14)
 Proof: run records | test a_text_field_is_the_sources_literal ... ok
 
-**C62** - A field that reads an undriven discrete port is `Field::Unknown`. (CLI-06, AC 5; T14)
-Proof: run records | test an_unknown_field_is_unknown ... ok
+**C62** - A field that reads an undriven discrete port is `Field::Unknown`. (CLI-06, AC 5; T14) (retired by code-clarity T155: the host tests models start at values and read directly, no unknown field (explicit-unknowns (MD-78: no value carries a flag), commit 4e199fbc7))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C63** - `require("lim", false)` in a reaction gives one record of `checks` with `name` = `lim` and `pass` = false. (CLI-06, AC 6; T14)
 Proof: run records | test a_failed_require_is_one_checks_record_with_pass_false ... ok
@@ -1615,7 +1616,7 @@ Proof: run analyses | test a_param_path_that_names_nothing_is_e0801 ... ok
 Proof: run analyses | test a_refused_value_is_e0802_and_nothing_runs ... ok
 
 **C93** - `piperine run tests/ngspice/divider.msl --analysis op --param r2.r=1000` prints `Divider.mid  5.000000e0`. (CLI-10, AC 4; T24)
-Proof: run commands | test options::the_divider_with_second_resistance_at_one_kiloohm_gives_5 ... ok
+Proof: run options | test options::the_divider_with_second_resistance_at_one_kiloohm_gives_5 ... ok
 
 **C94** - `--csv out.csv` writes a header row and the rows with `,` between cells in the text table's number format, and standard output ends with `wrote out.csv (<n> rows)` with `n` the row count. (CLI-11, AC 1; T26)
 Proof: run options | test csv_writes_the_table_and_prints_wrote ... ok
@@ -1677,8 +1678,8 @@ Proof: run commands | test check_prints_ok_with_the_counts ... ok
 **C113** - A project with a type error in the top of one run and an unresolved path in the bench of another prints both codes, no `ok` line, exit 1. (CLI-14, AC 3; T30)
 Proof: run commands | test check_renders_every_diagnostic_and_exits_1 ... ok
 
-**C114** - A package with no run prints `ok: <name> (2 crates, 0 runs; type checking needs a run)`. (CLI-14, AC 4; T30)
-Proof: run commands | test check_without_a_run_says_type_checking_needs_one ... ok
+**C114** - A package with no run prints `ok: <name> (2 crates, 0 runs; type checking needs a run)`. (CLI-14, AC 4; T30) (retired by code-clarity T155: check types a package with no run, so its ok line no longer says type checking needs a run (commit 7f57de4e1, GN-09))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C115** - `piperine check tests/ngspice/divider.msl` exits 0; a copy with a type error exits 1 with `P0002`. (CLI-14, AC 5; T30)
 Proof: run commands | test check_takes_a_lone_file ... ok
@@ -1701,14 +1702,14 @@ Proof: run commands | test test_runs_every_run_or_the_named_ones ... ok
 **C121** - In `examples/rc`, `step` prints `PASS step (1 checks)` and `op` prints `PASS op (0 checks)`. (CLI-16, AC 2; T33)
 Proof: run commands | test test_prints_pass_with_the_check_count ... ok
 
-**C122** - Three `checks` records with `pass` true and two records of other streams judge as passed with 3 checks. (CLI-16, AC 2; T32)
-Proof: run apilib | test verdict::tests::no_false_and_no_unknown_pass_is_a_pass ... ok
+**C122** - Three `checks` records with `pass` true and two records of other streams judge as passed with 3 checks. (CLI-16, AC 2; T32) (retired by code-clarity T155: a record holds its declared fields only, no maybe field (explicit-unknowns (MD-78: no value carries a flag), commit 0f6f7cd2f))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C123** - A bench with `require("lim", false)` prints `FAIL <name> (1 of 1 checks failed)` and the record's line. (CLI-16, AC 3; T33)
 Proof: run commands | test test_prints_fail_and_the_failing_records ... ok
 
-**C124** - A `checks` record whose `pass` is unknown is a failed check. (CLI-16, AC 3; T32)
-Proof: run apilib | test verdict::tests::an_unknown_pass_fails ... ok
+**C124** - A `checks` record whose `pass` is unknown is a failed check. (CLI-16, AC 3; T32) (retired by code-clarity T155: a record holds its declared fields only, no maybe field (explicit-unknowns (MD-78: no value carries a flag), commit 0f6f7cd2f))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C125** - Under `test`, standard output holds no `trip` record and no table header. (CLI-16, AC 4; T33)
 Proof: run commands | test test_prints_no_table_and_no_other_record ... ok
@@ -1752,8 +1753,8 @@ Proof: run commands | test clean_with_nothing_to_remove_exits_0 ... ok
 **C138** - The project's other files and a sibling of the cache directory are byte-equal before and after. (CLI-18, AC 4; T35)
 Proof: run commands | test clean_touches_nothing_else ... ok
 
-**C139** - The chapter ids end with `compiler`, `cli`, `structure`, `cheatsheet`; `cli` is titled `The command line`; the chapter numbers are 1 to 18 (the Handoff order: CLI 16, structure 17, cheat sheet 18). (CLI-19, AC 1; T36)
-Proof: run book | test the_cli_chapter_sits_between_compiler_and_cheatsheet ... ok
+**C139** - The chapter ids end with `compiler`, `cli`, `structure`, `cheatsheet`; `cli` is titled `The command line`; the chapter numbers are 1 to 18 (the Handoff order: CLI 16, structure 17, cheat sheet 18). (CLI-19, AC 1; T36) (retired by code-clarity T155: the Book was reordered into two parts and its chapter ids and numbers changed (commit cdf8bffb3))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C140** - The SVG the chapter embeds equals the file `piperine run step --plot` writes in `examples/rc`. (CLI-19, AC 11; T36)
 Proof: run clibook | test the_plot_in_the_chapter_is_the_file_the_binary_writes ... ok
@@ -1774,7 +1775,7 @@ Proof: run clibook | test the_chapter_shows_the_rc_project_file_for_file ... ok
 Proof: run clibook | test the_rc_output_blocks_are_what_the_binary_prints ... ok
 
 **C146** - The chapter holds the buck's bench and `startup` table equal to the files, and an output block equal to the standard output of `piperine run startup`. (CLI-19, AC 4; T36)
-Proof: run clibook | test the_buck_block_is_what_the_binary_prints ... ok
+Proof: run clibook_book_buck | test the_buck_block_is_what_the_binary_prints ... ok
 
 **C147** - The chapter has a part whose heading names `emit!`, an `msl` block with an `emit!` statement, the record line it gives, and `--stream`. (CLI-19, AC 5; T36)
 Proof: run clibook | test the_chapter_explains_emit_as_print ... ok
@@ -1846,13 +1847,13 @@ Proof: run apilib | test plot::tests::a_discrete_signal_gets_a_lane_and_no_serie
 Proof: run apilib | test plot::tests::an_ac_plot_has_a_db_panel_over_a_degree_panel_and_a_log_axis ... ok
 
 **C170** - With `print_step` giving a 6-row table (`examples/rc`'s `step`), the series' path has more than 20 points and exactly as many as the table of the same run without `print_step` has rows. (CLI-22, AC 7; T43)
-Proof: run options | test a_plot_draws_every_accepted_step_whatever_the_print_step ... ok
+Proof: run options | test options::a_plot_of_a_gridless_run_draws_every_accepted_step ... ok
 
 **C171** - `Plot::of` on an `op` run is `P0010` whose message says an operating point has nothing to plot. (CLI-22, AC 8; T42)
 Proof: run apilib | test plot::tests::an_operating_point_has_nothing_to_plot ... ok
 
-**C172** - A column real, unknown, real, real gives a series of two runs of 1 and 2 points. (CLI-22, AC 9; T42)
-Proof: run apilib | test plot::tests::an_unknown_value_breaks_the_run ... ok
+**C172** - A column real, unknown, real, real gives a series of two runs of 1 and 2 points. (CLI-22, AC 9; T42) (retired by code-clarity T155: a cell is a value and a top port needs its first value, no unknown cell (explicit-unknowns (MD-78: no value carries a flag), commit c7b1777aa))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C173** - Writing one `Plot` twice gives equal bytes, and every coordinate has two decimals. (CLI-22, AC 10; T43)
 Proof: run clilib | test render::svg::tests::the_same_plot_is_the_same_bytes ... ok
@@ -1938,8 +1939,8 @@ Proof: run commands | test a_dc_run_of_a_design_with_records_is_refused_never_pa
 **C200** - In a temporary copy of `examples/rc`, `piperine clean --cache` with the cache set to `.` (the project), to its parent, to the working directory, to `$HOME`, or to a directory with no `rust/`, exits 1 with `refused` on standard error, nothing on standard output, and every file (`target` included) byte-equal; in a real cache the entry `rust/<key>/` is removed and a file of the user's in the cache or in `rust/` stays. (CLI-18, AC 5; T35, verification F3)
 Proof: run commands | test clean_cache_refuses_a_directory_it_does_not_own ... ok
 
-**C201** - The Book's `blinky.msl` (no analog node) run as a transient to 3e-6, plain, with `--csv` and with `--plot`, each exits 1 with `before its stop` and `no analog node` on standard error, keeps its 3 record lines on standard output, prints no table and no `wrote` line, and writes no file. (CLI-05, AC 11; T13, verification F2)
-Proof: run run | test a_transient_that_ends_before_its_stop_fails_for_table_csv_and_plot ... ok
+**C201** - The Book's `blinky.msl` (no analog node) run as a transient to 3e-6, plain, with `--csv` and with `--plot`, each exits 1 with `before its stop` and `no analog node` on standard error, keeps its 3 record lines on standard output, prints no table and no `wrote` line, and writes no file. (CLI-05, AC 11; T13, verification F2) (retired by code-clarity T155: a digital-only transient runs to its stop, so it no longer fails for table, CSV or plot (commit c9368197c))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C202** - All 29 `data-cli-output` listings of the Book, in every chapter and of any project (`rc`, `buck`, `lowpass`, lone files), equal the binary's whole output and exit code (`data-cli-exit`, `data-cli-stream`), run once and shared with C145 and C146; every `data-cli-lines` range lies inside its block, which holds the whole output, and `build.py` renders only those lines. (CLI-19, AC 14; T36, verification F6)
 Proof: run clibook | test every_cli_listing_of_the_book_is_what_the_binary_prints ... ok

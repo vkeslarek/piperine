@@ -1,5 +1,4 @@
-//! Modules with a result, time and the analysis of `piperine_language::types` (feature
-//! `msl-digital`, DIG-06): `module name(inputs) -> T { items result }` and its placement in an
+//! Modules with a result, time and the analysis of `piperine_language::types`: `module name(inputs) -> T { items result }` and its placement in an
 //! expression (part III §8.3), `now()` and `is_static()` (part IV §14.4), what an `analog`
 //! block reads of a carrier (any expression, part I §3.3.6) and a `let` that reads itself. Sources
 //! are written over the embedded standard library: `transition`, `above` and `init` are the

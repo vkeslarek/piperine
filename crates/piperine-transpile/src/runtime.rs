@@ -32,7 +32,7 @@ pub const TABLE: &str = include_str!("runtime/table.rs");
 
 /// The files of `piperine-numbers`, as `runtime/numbers/<file>.rs`: embedded verbatim, so a design's runtime holds the
 /// one implementation of every operation that elaboration, the host and the generated code share.
-pub const NUMBER_FILES: [(&str, &str); 15] = [
+pub const NUMBER_FILES: [(&str, &str); 14] = [
     ("runtime/numbers/arithmetic.rs", include_str!("../../piperine-numbers/src/arithmetic.rs")),
     ("runtime/numbers/constants.rs", include_str!("../../piperine-numbers/src/constants.rs")),
     ("runtime/numbers/convert.rs", include_str!("../../piperine-numbers/src/convert.rs")),
@@ -45,7 +45,6 @@ pub const NUMBER_FILES: [(&str, &str); 15] = [
     ("runtime/numbers/precision.rs", include_str!("../../piperine-numbers/src/precision.rs")),
     ("runtime/numbers/quad.rs", include_str!("../../piperine-numbers/src/quad.rs")),
     ("runtime/numbers/reduction.rs", include_str!("../../piperine-numbers/src/reduction.rs")),
-    ("runtime/numbers/transcendental.rs", include_str!("../../piperine-numbers/src/transcendental.rs")),
     ("runtime/numbers/wide.rs", include_str!("../../piperine-numbers/src/wide.rs")),
     ("runtime/numbers/ziv.rs", include_str!("../../piperine-numbers/src/ziv.rs")),
 ];
@@ -105,7 +104,6 @@ pub mod power;
 pub mod precision;
 pub mod quad;
 pub mod reduction;
-pub mod transcendental;
 pub mod wide;
 pub mod ziv;
 ";

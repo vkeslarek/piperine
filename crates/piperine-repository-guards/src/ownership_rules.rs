@@ -1,4 +1,4 @@
-//! The ownership rules (CC-04): a function belongs to a type, an `impl` lives with its type, no
+//! The ownership rules: a function belongs to a type, an `impl` lives with its type, no
 //! `#[allow]` hides a design problem, and every owner the design names exists with its methods.
 
 use std::collections::BTreeMap;
@@ -30,7 +30,7 @@ impl OwnershipRules {
     }
 
     /// Whether the file is a golden: under a crate's `tests/golden/`. A golden is generated transpiler output pinned
-    /// byte for byte (CC-09), so the free functions it holds are the generator's, not a test's helpers; this is the
+    /// byte for byte, so the free functions it holds are the generator's, not a test's helpers; this is the
     /// one named exclusion of `test_helper_functions`.
     pub fn is_golden(file: &Path) -> bool {
         let parts: Vec<_> = file.components().map(|c| c.as_os_str()).collect();

@@ -1,4 +1,4 @@
-//! The shape of each `analog-operators` form (AO-02, AO-03, AO-07, AO-09): delay sites, noise
+//! The shape of each `analog-operators` form: delay sites, noise
 //! inputs, session parameter pins and trace watches. Each test builds the body `Op(a)` by hand
 //! (`piperine-ir`'s `tests/support/operators.rs`) and reads its shape entry by entry; every
 //! expected entry is written from the design (mechanisms 2 to 6) and abi.md, and every shape

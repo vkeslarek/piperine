@@ -1,4 +1,4 @@
-//! The host's sources on the top's node ports (§8.1.14, §23.1 rule 1; PI-07).
+//! The host's sources on the top's node ports (§8.1.14, §23.1 rule 1).
 //!
 //! A top module's node port has nothing inside the design to drive it, so the host does: the
 //! elaborator gives the IR one body `HostSource`, a potential source between its port and `gnd`,

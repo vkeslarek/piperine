@@ -1,4 +1,4 @@
-//! Scope: pole-zero parity (host-ii HII-05 AC 2): the poles and zeros of the twin `pz_lowpass` (a
+//! Scope: pole-zero parity: the poles and zeros of the twin `pz_lowpass` (a
 //! voltage source, a series resistor with a capacitor across it, a shunt resistor and a shunt
 //! capacitor: one finite pole, one finite zero) agree, root for root, with ngspice's `.pz <in> 0 <out> 0 vol pz` under `PZ_ROOT`, on each selected backend.
 //! ngspice shorts a node a voltage source pins, so its fixture leaves the source out: the

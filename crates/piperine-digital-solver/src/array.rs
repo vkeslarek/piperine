@@ -1,4 +1,4 @@
-//! One array net (composite-values CV-27, part II §5.1.8, abi.md §3.1 P4a): `count` elements of one layout whose
+//! One array net (part II §5.1.8, abi.md §3.1 P4a): `count` elements of one layout whose
 //! storage is proportional to the elements written, never to `count`.
 //!
 //! An element no commit has written reads the array's initial bytes and its `PREVIOUS` is the same bytes; it is
@@ -38,7 +38,7 @@ pub struct ElementState {
     changed_at: u64,
 }
 
-/// What a write of one element replaced, kept to undo it (HYG-14).
+/// What a write of one element replaced, kept to undo it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ElementUndo {
     /// The net of the array.

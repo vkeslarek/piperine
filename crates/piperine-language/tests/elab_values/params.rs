@@ -1,6 +1,6 @@
-//! Scope: constants and params of `piperine_language::elaboration` (ELAB-02): `ConstEval` folds the
+//! Scope: constants and params of `piperine_language::elaboration`: `ConstEval` folds the
 //! subset (a `const` item once, IEEE 754 throughout, a param read only through its binding);
-//! the bound values, defaults and `where` conditions of placements join in T3 to T5.
+//! the bound values, defaults and `where` conditions of placements join later.
 
 
 use piperine_ir::{TypeConstant, Expression, IrReal, ValueType};

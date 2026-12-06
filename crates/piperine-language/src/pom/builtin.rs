@@ -69,9 +69,11 @@ pub struct BuiltinInfo {
     pub section: &'static str,
 }
 
-/// Builds a table entry linking a builtin spelling and role to its specification section.
-const fn row(name: &'static str, kind: BuiltinKind, role: BuiltinRole, section: &'static str) -> BuiltinInfo {
-    BuiltinInfo { name, kind, role, section }
+impl BuiltinInfo {
+    /// Builds a table entry linking a builtin spelling and role to its specification section.
+    const fn new(name: &'static str, kind: BuiltinKind, role: BuiltinRole, section: &'static str) -> BuiltinInfo {
+        BuiltinInfo { name, kind, role, section }
+    }
 }
 
 /// The four methods of a carrier that stay rows of [`BUILTINS`] (the reason is written at the rows).
@@ -124,30 +126,30 @@ impl BuiltinRole {
 
 /// Builtin names, roles and specification references used during resolution.
 pub const BUILTINS: &[BuiltinInfo] = &[
-    row("uN", BuiltinKind::Type, BuiltinRole::SizedUnsigned, "§1"),
-    row("iN", BuiltinKind::Type, BuiltinRole::SizedSigned, "§1"),
-    row("fN", BuiltinKind::Type, BuiltinRole::SizedFloat, "§1"),
-    row("bool", BuiltinKind::Type, BuiltinRole::Bool, "§1"),
-    row("usize", BuiltinKind::Type, BuiltinRole::Usize, "§1"),
-    row("isize", BuiltinKind::Type, BuiltinRole::Isize, "§1"),
-    row("UInt", BuiltinKind::Type, BuiltinRole::UnsignedFamily, "§1"),
-    row("Int", BuiltinKind::Type, BuiltinRole::SignedFamily, "§1"),
-    row("Float", BuiltinKind::Type, BuiltinRole::FloatFamily, "§1"),
-    row("Event", BuiltinKind::Type, BuiltinRole::Event, "§13"),
-    row("Nature", BuiltinKind::Trait, BuiltinRole::NatureBound, "§4"),
-    row("Fn", BuiltinKind::Trait, BuiltinRole::FnBound, "§3"),
-    row("str", BuiltinKind::Type, BuiltinRole::Str, "§1"),
-    row("gnd", BuiltinKind::Node, BuiltinRole::Ground, "§6"),
+    BuiltinInfo::new("uN", BuiltinKind::Type, BuiltinRole::SizedUnsigned, "§1"),
+    BuiltinInfo::new("iN", BuiltinKind::Type, BuiltinRole::SizedSigned, "§1"),
+    BuiltinInfo::new("fN", BuiltinKind::Type, BuiltinRole::SizedFloat, "§1"),
+    BuiltinInfo::new("bool", BuiltinKind::Type, BuiltinRole::Bool, "§1"),
+    BuiltinInfo::new("usize", BuiltinKind::Type, BuiltinRole::Usize, "§1"),
+    BuiltinInfo::new("isize", BuiltinKind::Type, BuiltinRole::Isize, "§1"),
+    BuiltinInfo::new("UInt", BuiltinKind::Type, BuiltinRole::UnsignedFamily, "§1"),
+    BuiltinInfo::new("Int", BuiltinKind::Type, BuiltinRole::SignedFamily, "§1"),
+    BuiltinInfo::new("Float", BuiltinKind::Type, BuiltinRole::FloatFamily, "§1"),
+    BuiltinInfo::new("Event", BuiltinKind::Type, BuiltinRole::Event, "§13"),
+    BuiltinInfo::new("Nature", BuiltinKind::Trait, BuiltinRole::NatureBound, "§4"),
+    BuiltinInfo::new("Fn", BuiltinKind::Trait, BuiltinRole::FnBound, "§3"),
+    BuiltinInfo::new("str", BuiltinKind::Type, BuiltinRole::Str, "§1"),
+    BuiltinInfo::new("gnd", BuiltinKind::Node, BuiltinRole::Ground, "§6"),
     // The four carrier methods stay rows, for the reason in design.md "Decisions of T108" and "Decisions of T112": a
     // method is found by the type of its receiver's value (§3.7.8), and these four are methods of what the receiver is
     // declared as, not of its type: `changed` and `prev` of a carrier of any nature, of a param and of an element of an
     // array of carriers (a local of the same type has neither), `inflow` of a node port and `others` of a resolved
     // carrier. No bound or `impl` of the language ranges over the kinds of declaration, so `std` cannot declare them;
     // the rows are listed for the user's review at T155.
-    row("changed", BuiltinKind::Method, BuiltinRole::Carrier(CarrierMethod::Changed), "§14.9"),
-    row("prev", BuiltinKind::Method, BuiltinRole::Carrier(CarrierMethod::Previous), "§14.12"),
-    row("others", BuiltinKind::Method, BuiltinRole::Carrier(CarrierMethod::Others), "§14.12"),
-    row("inflow", BuiltinKind::Method, BuiltinRole::Carrier(CarrierMethod::Inflow), "§14.1"),
+    BuiltinInfo::new("changed", BuiltinKind::Method, BuiltinRole::Carrier(CarrierMethod::Changed), "§14.9"),
+    BuiltinInfo::new("prev", BuiltinKind::Method, BuiltinRole::Carrier(CarrierMethod::Previous), "§14.12"),
+    BuiltinInfo::new("others", BuiltinKind::Method, BuiltinRole::Carrier(CarrierMethod::Others), "§14.12"),
+    BuiltinInfo::new("inflow", BuiltinKind::Method, BuiltinRole::Carrier(CarrierMethod::Inflow), "§14.1"),
 ];
 
 /// An entry of the built-in table. The low byte is the row of [`BUILTINS`];
@@ -207,37 +209,39 @@ impl BuiltinId {
     }
 }
 
-/// The entry named `name`, if any. Method rows are not names: they are
-/// reached only as members (`builtin_method`).
-pub fn builtin(name: &str) -> Option<BuiltinId> {
-    if let Some(id) = sized(name) {
-        return Some(id);
+impl BuiltinId {
+    /// The entry named `name`, if any. Method rows are not names: they are
+    /// reached only as members (`method_named`).
+    pub fn named(name: &str) -> Option<BuiltinId> {
+        if let Some(id) = Self::sized(name) {
+            return Some(id);
+        }
+        let row = BUILTINS.iter().position(|b| b.name == name && b.kind != BuiltinKind::Method)?;
+        // The family rows `uN`, `iN`, `fN` are spellings of no name.
+        if matches!(BUILTINS[row].role, BuiltinRole::SizedUnsigned | BuiltinRole::SizedSigned | BuiltinRole::SizedFloat) {
+            return None;
+        }
+        Some(BuiltinId::new(row, 0))
     }
-    let row = BUILTINS.iter().position(|b| b.name == name && b.kind != BuiltinKind::Method)?;
-    // The family rows `uN`, `iN`, `fN` are spellings of no name.
-    if matches!(BUILTINS[row].role, BuiltinRole::SizedUnsigned | BuiltinRole::SizedSigned | BuiltinRole::SizedFloat) {
-        return None;
-    }
-    Some(BuiltinId::new(row, 0))
-}
 
-/// The method row named `name` (`prev`, `others`, `inflow`, `changed`).
-pub fn builtin_method(name: &str) -> Option<BuiltinId> {
-    let row = BUILTINS.iter().position(|b| b.name == name && b.kind == BuiltinKind::Method)?;
-    Some(BuiltinId::new(row, 0))
-}
-
-/// `u1`..`u128`, `i1`..`i128`, `f16`/`f32`/`f64`/`f128`.
-fn sized(name: &str) -> Option<BuiltinId> {
-    let digits = name.get(1..)?;
-    if digits.is_empty() || digits.starts_with('0') || !digits.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
+    /// The method row named `name` (`prev`, `others`, `inflow`, `changed`).
+    pub fn method_named(name: &str) -> Option<BuiltinId> {
+        let row = BUILTINS.iter().position(|b| b.name == name && b.kind == BuiltinKind::Method)?;
+        Some(BuiltinId::new(row, 0))
     }
-    let width: u16 = digits.parse().ok()?;
-    match name.as_bytes()[0] {
-        b'u' if (1..=128).contains(&width) => Some(BuiltinId::new(BuiltinRole::SizedUnsigned.index(), width as u8)),
-        b'i' if (1..=128).contains(&width) => Some(BuiltinId::new(BuiltinRole::SizedSigned.index(), width as u8)),
-        b'f' if [16, 32, 64, 128].contains(&width) => Some(BuiltinId::new(BuiltinRole::SizedFloat.index(), width as u8)),
-        _ => None,
+
+    /// `u1`..`u128`, `i1`..`i128`, `f16`/`f32`/`f64`/`f128`.
+    fn sized(name: &str) -> Option<BuiltinId> {
+        let digits = name.get(1..)?;
+        if digits.is_empty() || digits.starts_with('0') || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let width: u16 = digits.parse().ok()?;
+        match name.as_bytes()[0] {
+            b'u' if (1..=128).contains(&width) => Some(BuiltinId::new(BuiltinRole::SizedUnsigned.index(), width as u8)),
+            b'i' if (1..=128).contains(&width) => Some(BuiltinId::new(BuiltinRole::SizedSigned.index(), width as u8)),
+            b'f' if [16, 32, 64, 128].contains(&width) => Some(BuiltinId::new(BuiltinRole::SizedFloat.index(), width as u8)),
+            _ => None,
+        }
     }
 }

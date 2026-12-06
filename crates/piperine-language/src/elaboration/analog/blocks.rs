@@ -296,8 +296,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// An `ac_stim` read as a value. Under a condition its magnitude and phase are lowered
-    /// standalone; it needs no enable, since a term in an arm not taken does not read the stimulus
-    /// (AS-06 AC 4).
+    /// standalone; it needs no enable, since a term in an arm not taken does not read the stimulus.
     fn lower_stimulus(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         if !self.core_site_allowed(scope, span, "ac_stim") {

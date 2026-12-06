@@ -1,4 +1,4 @@
-//! The embedded ABI sources (feature `ir-rust`, RS-05; checks C20, C21): the table holds exactly
+//! The embedded ABI sources (checks C20, C21): the table holds exactly
 //! the files of `crates/piperine-abi/src`, byte for byte, so a new ABI file cannot be left out;
 //! and the table alone builds an `rlib` with `rustc`, no `cargo`, no checkout.
 

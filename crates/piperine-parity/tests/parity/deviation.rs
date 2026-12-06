@@ -1,4 +1,4 @@
-//! Scope: the deviation table (HYG-06): each of the 15 twins that are operating points, waveforms or
+//! Scope: the deviation table: each of the 15 twins that are operating points, waveforms or
 //! sweeps (the three of `host-ii` that give resistances, eigenvalues and derivatives print their own
 //! deviation, `OWN_TARGET`) is run with the policy of its own
 //! `parity_*` target and the worst `|golden - actual| / bound` of every compared quantity is
@@ -230,9 +230,9 @@ impl TwinReadings {
 
 /// The twins whose source reads the time, which only the compiled backend runs.
 ///
-/// `uic_rc` and `diode_rs` joined them with `analog-structure` (T23, T24): `CapIc` reads
+/// `uic_rc` and `diode_rs` joined them with `analog-structure`: `CapIc` reads
 /// `analysis(..)` and `DiodeRs` selects a contribution by a param, forms the interpreter refuses by
-/// name (T15).
+/// name.
 const COMPILED_ONLY: [&str; 10] = ["tran_jump", "tran_corner", "tran_floor", "pss_rc", "uic_rc", "diode_rs", "delay_tline", "noise_rc", "noise_switch", "noise_diode"];
 
 /// The twins of `host-ii` whose `parity_*` target measures and prints its own deviation per

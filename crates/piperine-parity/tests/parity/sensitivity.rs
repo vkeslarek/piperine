@@ -1,4 +1,4 @@
-//! Scope: DC sensitivity parity (host-ii HII-06 AC 2): the derivatives of `v(mid)` of the twin
+//! Scope: DC sensitivity parity: the derivatives of `v(mid)` of the twin
 //! `sens_divider` with respect to both resistances and the source's value agree with ngspice's
 //! `.sens v(mid)` under `SENSITIVITY`, on each selected backend.
 

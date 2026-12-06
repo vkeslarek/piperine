@@ -33,6 +33,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run bookdigital**: `cargo test -p piperine --test book digital::`
 **Run bookcorestd**: `cargo test -p piperine --test book core_std::`
 **Run bookcheatsheet**: `cargo test -p piperine --test book cheatsheet::`
+**Run bookcheatsheet_cheat_sheet**: `cargo test -p piperine --test book cheat_sheet::`
 **Run bookinventory**: `cargo test -p piperine --test book inventory_guard::`
 **Run booknatures**: `cargo test -p piperine --test book natures::`
 **Run bookgenerics**: `cargo test -p piperine --test book generics::`
@@ -954,9 +955,9 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C82** - Every Book row and gallery fence phase C lets run is held to it. (GN-31, AC 2; T71, T77, T80, T81)
 Proof: run bookdigital | test the_flip_flop_runs_for_a_type_with_a_default ... ok
-Proof: run bookcheatsheet | test the_module_card_runs_for_its_const_generic_without_its_value_input ... ok
-Proof: run bookcheatsheet | test the_module_card_runs_with_its_value_input_and_its_out_carrier ... ok
-Proof: run bookcheatsheet | test the_body_items_card_runs_with_its_generation ... ok
+Proof: run bookcheatsheet_cheat_sheet | test cheat_sheet::the_module_card_runs_for_its_const_generic_without_its_value_input ... ok
+Proof: run bookcheatsheet_cheat_sheet | test cheat_sheet::the_module_card_runs_with_its_value_input_and_its_out_carrier ... ok
+Proof: run bookcheatsheet_cheat_sheet | test cheat_sheet::the_body_items_card_runs_with_its_generation ... ok
 Proof: run bookcorestd | test the_register_with_a_setup_check_runs ... ok
 Proof: run bookmodules | test the_lowpass_module_runs_over_the_generic_integrator ... ok
 Proof: run bookmodules | test the_pi_controller_runs_with_its_generic_idt ... ok
@@ -982,8 +983,8 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C120** - The Book listings that contradicted the spec are corrected, and each old form is refused as the spec says: a carrier port left out is `E0312` (§8.1.8), a `[Bit; N]` with no initial value is `E0187` (§3.3.4) and the rule holds per element of an array (one element defined, one handed to an `out` port: `E0187` names the rest; every element named: clean; an initial value beside some element definitions is the others' value, `E0338` once all are defined), a refused whole-array definition is the driver and raises no `E0187`, `Slice` is bounded by `Default` as gallery E.6 is. (GN-31, AC 2; Book amendments BA1 to BA3; T116)
 Proof: run bookcorestd | test a_carrier_port_left_out_is_e0312_as_the_old_register_listing_was ... ok
-Proof: run bookcheatsheet | test an_array_of_bits_with_no_initial_value_is_e0187 ... ok
-Proof: run bookcheatsheet | test natures::the_slice_listing_bounds_time_by_default_as_gallery_example_6_does ... ok
+Proof: run bookcheatsheet_cheat_sheet | test cheat_sheet::an_array_of_bits_with_no_initial_value_is_e0187 ... ok
+Proof: run booknatures | test natures::the_slice_listing_bounds_time_by_default_as_gallery_example_6_does ... ok
 Proof: run typescarrarr | test an_array_of_carriers_without_a_default_is_judged_per_element ... ok
 Proof: run typescarrarr | test an_initial_value_is_the_value_of_the_elements_no_undelayed_definition_names ... ok
 Proof: run typescarrarr | test a_refused_whole_array_definition_is_the_driver_and_raises_no_e0187 ... ok
@@ -1010,10 +1011,10 @@ Proof: run typesmods | test a_carrier_handed_to_a_generic_out_port_needs_no_init
 **C126** - `_` as a generic argument of a placement is inferred as if left out. (§1.2.12; GN-13, AC 1; T61)
 Proof: run typesmods | test an_underscore_generic_argument_is_inferred ... ok
 
-**C127** - A Book row still refused after a task that changed its refusal is pinned to its exact remaining refusals and their owners. The ladder and the half reactions run (C70, C73), so they leave this list. (GN-31, AC 2; re-pin rule; T71, T77)
-Proof: run bookmodules | test the_memory_bank_is_refused_for_its_template_and_bundle ... ok
-Proof: run bookcheatsheet | test the_template_card_is_refused_for_its_template_and_bundle ... ok
-Proof: run booknatures | test a_bundle_is_refused_where_the_solver_reaches_it ... ok
+**C127** - A Book row still refused after a task that changed its refusal is pinned to its exact remaining refusals and their owners. The ladder and the half reactions run (C70, C73), so they leave this list. (GN-31, AC 2; re-pin rule; T71, T77) (retired by code-clarity T155: the Book rows once pinned as refused run (resolved-nets-bundles, MD-83, commit 2882e166f: bundles run))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run bookgenerics | test a_form_not_run_yet_is_stopped_before_the_run_with_p0001_naming_it ... ok
 Proof: run bookwelcome | test the_status_paragraph_lists_what_is_still_refused_and_one_item_runs ... ok
 Proof: run clibook | test every_cli_listing_of_the_book_is_what_the_binary_prints ... ok
@@ -1036,7 +1037,8 @@ Proof: run elabgenr | test a_carrier_declared_in_a_generation_for_is_an_array_of
 Proof: run elabgenr | test a_definition_in_generation_is_one_drive_per_iteration_its_arm_takes ... ok
 Proof: run elabgenr | test a_hoisted_placement_in_generation_is_one_frame_per_iteration_and_its_let_an_array ... ok
 Proof: run elabgenr | test a_let_in_generation_read_outside_its_loops_is_the_array_of_its_values ... ok
-Proof: run elabgenr | test an_item_only_some_iterations_elaborate_and_generation_in_a_hoisted_module_are_refused_by_name ... ok
+Proof: run elabgenr | test generation::an_item_only_some_iterations_elaborate_is_refused_by_name ... ok
+Proof: run elabgenr | test generation::generation_in_a_hoisted_module_unrolls_under_its_frame ... ok
 Proof: run elabcarrarr | test a_generation_index_names_the_elements_it_reaches ... ok
 Proof: run srcgenr | test carriers_definitions_and_hoisted_placements_in_generation_run ... ok
 Proof: run srcgenr | test a_hoisted_placement_with_contributions_runs_once_per_iteration ... ok

@@ -1,4 +1,4 @@
-//! Scope: body lowering (requirement POM-06): every expression, statement,
+//! Scope: body lowering: every expression, statement,
 //! pattern and type form of the language becomes one node of the matching
 //! kind, reachable from the declaration that owns it.
 

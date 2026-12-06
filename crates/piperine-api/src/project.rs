@@ -1,5 +1,4 @@
-//! `ApiProject`: the package a command works on, its runs, and the crate graph of one run (CLI-02,
-//! CLI-03 AC 8 to 11). A run with a bench roots its graph at the bench file, a crate named
+//! `ApiProject`: the package a command works on, its runs, and the crate graph of one run. A run with a bench roots its graph at the bench file, a crate named
 //! `bench` that depends on the package under the package's name and on each of the package's
 //! direct dependencies under their names (Cargo's rule for an integration test); a run without
 //! one roots at the package's crate. A lone file is a bench of the package found upward from it,
@@ -30,8 +29,7 @@ pub struct Checked {
     pub crates: usize,
     /// The runs of the manifest whose top was type-checked and elaborated.
     pub runs: usize,
-    /// Whether the package was type-checked: every item of every crate for a package with no run
-    /// (S3, GN-08), the top of each run otherwise.
+    /// Whether the package was type-checked: every item of every crate for a package with no run (S3), the top of each run otherwise.
     pub typed: bool,
 }
 
@@ -129,7 +127,7 @@ impl ApiProject {
         }
     }
 
-    /// Every stage before a backend, for the whole project (CLI-14): the run table, then for
+    /// Every stage before a backend, for the whole project: the run table, then for
     /// each run the request, the design, its top, the type check and the elaboration. A package
     /// with no run is parsed, resolved and type-checked whole (every item of every crate); a lone file is checked as a run of its own
     /// (an operating point) so that the top rule of a session applies. No backend is invoked.

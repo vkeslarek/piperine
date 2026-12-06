@@ -1,4 +1,4 @@
-//! `WideUnsignedInteger` and `WideInteger`: integers of any width, as little-endian `u64` limbs (CV-32).
+//! `WideUnsignedInteger` and `WideInteger`: integers of any width, as little-endian `u64` limbs.
 //!
 //! Const generic arithmetic is not stable, so a type spells both its width `N` in bits and its
 //! limb count `L = ceil(N / 64)`; the pair is checked when a value is built. Arithmetic wraps

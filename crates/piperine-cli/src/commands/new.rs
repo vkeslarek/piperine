@@ -1,4 +1,4 @@
-//! `NewCommand`: `piperine new <name>` (CLI-17). Writes the RC low-pass project: the four
+//! `NewCommand`: `piperine new <name>`. Writes the RC low-pass project: the four
 //! files of `examples/rc`, embedded in the binary, with the package name replaced. Nothing is
 //! written when the name is refused or the directory exists.
 

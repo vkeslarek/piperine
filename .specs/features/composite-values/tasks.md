@@ -1619,14 +1619,14 @@ Proof: run rt | test runtime::control::tests::depth_panics_past_one_thousand_twe
 **C33** - §1 rule 11 states the loop and call-depth bounds. (CV-07, AC 4; T28) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C34** - An unknown loop condition, guard, `break` or `return` never faults: `unknown-semantics` has landed, so the fault branch is void (D2). (CV-08, AC 1; T9)
-Proof: run tctl | test unknown_decisions_merge_written_locals_and_loop_exits ... ok
+**C34** - An unknown loop condition, guard, `break` or `return` never faults: `unknown-semantics` has landed, so the fault branch is void (D2). (CV-08, AC 1; T9) (retired by code-clarity T155: no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C35** - Under unknown control a loop merges exit by exit and is cut at 64 iterations. (CV-08, AC 2; T7)
-Proof: run rt | test rt::control::tests::unrolled_cuts_at_sixty_four ... ok
+**C35** - Under unknown control a loop merges exit by exit and is cut at 64 iterations. (CV-08, AC 2; T7) (retired by code-clarity T155: no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C36** - A reaction loop committing after an unknown decision commits `MAYBE | MERGE`, as the merge rule of `unknown-semantics` says. (CV-08, AC 2; T9)
-Proof: run tctl | test a_reaction_loop_committing_after_an_unknown_decision_commits_maybe ... ok
+**C36** - A reaction loop committing after an unknown decision commits `MAYBE | MERGE`, as the merge rule of `unknown-semantics` says. (CV-08, AC 2; T9) (retired by code-clarity T155: no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C37** - Named, tuple and unit structs are value types. (CV-09, AC 1; T38)
 Proof: run typesagg | test every_struct_form_is_a_value_type ... ok
@@ -1700,8 +1700,8 @@ Proof: run typesvs | test a_range_index_out_of_the_array_is_refused ... ok
 **C60** - A non-constant array length is refused naming the length. (CV-13, AC 4; T42)
 Proof: run typesagg | test a_non_constant_array_length_is_refused_naming_it ... ok
 
-**C61** - An index that may be unknown reads the merge of the elements it may name and writes by merging into each (§3.3.13). (CV-13, `GAPS.md` L3 with unknown-semantics US-04 AC 12; T51)
-Proof: run srcagg | test an_unknown_index_reads_and_writes_by_merge ... ok
+**C61** - An index that may be unknown reads the merge of the elements it may name and writes by merging into each (§3.3.13). (CV-13, `GAPS.md` L3 with unknown-semantics US-04 AC 12; T51) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 Void, not checks: C62 to C64 (CV-14, borrows) are dropped with the requirement by value-semantics VS-01 (there are no borrows, `E0102` is retired, VS-02 AC 3); `&` and `*x` are `E0101` (value-semantics C1).
 
@@ -1741,8 +1741,8 @@ Proof: run srcagg | test composite_carriers_initialize_define_commit_and_change 
 **C76** - Committing a composite equal to the current value fires no `changed()`. (CV-17, AC 4; T57)
 Proof: run srcagg | test committing_an_equal_composite_fires_no_change ... ok
 
-**C77** - A tag naming no variant reads as unknown on decode. (CV-17, AC 5; T57)
-Proof: run srcagg | test a_tag_naming_no_variant_reads_unknown ... ok
+**C77** - A tag naming no variant reads as unknown on decode. (CV-17, AC 5; T57) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C78** - A narrower variant pads with false levels and decode ignores the padding. (Edge case; T37)
 Proof: run tagg | test narrow_payloads_pad_with_false_levels ... ok
@@ -1786,8 +1786,8 @@ Proof: run apicomp | test enum_names_live_in_the_ir_not_in_the_net_bytes ... ok
 **C91** - The interpreter refuses every form of this feature by its name. (CV-34, AC 1; T2 to T33)
 Proof: run interp | test each_composite_values_form_is_refused_by_name ... ok
 
-**C92** - The forms of phases C and D stay `P0001` naming the form. (CV-34, AC 2; T47)
-Proof: run typesagg | test phase_c_and_d_forms_stay_p0001_by_name ... ok
+**C92** - The forms of phases C and D stay `P0001` naming the form. (CV-34, AC 2; T47) (retired by code-clarity T155: f16, f32, f128 and integers of any width type-check (composite-values phase D, commit 80461e8f1), the refused forms of this claim now run)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C93** - The 7 ngspice twins print the bytes they printed before. (CV-35, AC 1; every phase)
 Proof: run twins | test every_twin_prints_the_bytes_it_printed_before_the_move ... ok
@@ -1834,8 +1834,8 @@ Proof: run booktypes | test an_enum_without_repr_runs_as_a_value ... ok
 **C107** - A match arm over an `Option` takes `Some(1)`, `Some(2) | Some(3)`, a guard, `_`, `None`, a bound name (`whole @ Some(7)`) and a nested pattern as Rust does. (CV-04, AC 1 and AC 4; finding 4)
 Proof: run srcctl | test option_arms_take_rusts_patterns ... ok
 
-**C108** - A plain read of a composite carrier that holds no value yet fails the run naming the carrier; `u.prev()` before the first change is unknown. (CV-17, §3.3.2, §5.1.1, §5.1.8; finding 2)
-Proof: run srcagg | test an_unknown_composite_is_refused_by_name ... ok
+**C108** - A plain read of a composite carrier that holds no value yet fails the run naming the carrier; `u.prev()` before the first change is unknown. (CV-17, §3.3.2, §5.1.1, §5.1.8; finding 2) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C109** - Generic arguments written on a struct or enum with no generic parameter are `P0001` by name, never ignored. (CV-09, CV-11; found by the merge)
 Proof: run typesagg | test generic_arguments_on_a_plain_type_are_refused ... ok

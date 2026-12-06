@@ -1,4 +1,4 @@
-//! `piperine info` (HII-11): the real binary elaborates the top of a run and prints its name and
+//! `piperine info`: the real binary elaborates the top of a run and prints its name and
 //! backend, then the tables `params`, `ports` and `streams`, building nothing and simulating
 //! nothing; a design that does not elaborate gets the diagnostics `piperine check` prints, exit 1.
 

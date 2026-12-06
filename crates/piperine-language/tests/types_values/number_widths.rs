@@ -1,4 +1,4 @@
-//! The number widths in the checker (composite-values phase D, CV-29 to CV-33): `f32`, `f16` and
+//! The number widths in the checker: `f32`, `f16` and
 //! `f128` (`Float<N>`, `fN`), integers of any width from 1 to 2^32 - 1 (`UInt<N>`, `uN`), a float
 //! literal typed by its position, the range of a literal in its own format (`E0909`), the widths
 //! outside the rules (`E0103`) and an `f32` where an `f64` is required (`E0180`). Expected types

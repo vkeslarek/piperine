@@ -24,10 +24,14 @@
 //!
 //! What a restore replays is discrete work only; one analog solve per landing.
 
+pub(super) mod host;
+mod operating_point;
+mod retake;
+
 use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 
-use super::host::Waiter;
-use super::retake::JumpRetake;
+use host::Waiter;
+use retake::JumpRetake;
 use super::sides::{
     SideAccepted, SideAdvance, AnalogSide, SideAnalysisKind, Attempt, DiscreteSide, SideHorizon, InstantMode, SideOrigin, SideOutcome, ProposalBound, Restart, Tick,
 };

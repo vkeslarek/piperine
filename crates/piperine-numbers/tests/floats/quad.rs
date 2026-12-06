@@ -1,6 +1,6 @@
 //! `Float128` against exact rational arithmetic (`ExactOracle` over `num-bigint`): `+ - * /` and
 //! `sqrt` rounded once, and every exact H.2 method, on special values, subnormals, ties,
-//! overflow, cancellation and deterministic random operands (CV-31; IEEE 754-2019 clause 5, H.2).
+//! overflow, cancellation and deterministic random operands (IEEE 754-2019 clause 5, H.2).
 
 
 use piperine_numbers_fixtures::oracle::ExactOracle;

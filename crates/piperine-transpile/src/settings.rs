@@ -10,9 +10,9 @@ use crate::error::TranspileError;
 /// The compiler named by the user, if any, and the cache directory.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
-    /// `PIPERINE_RUSTC`; `None` means `rustc` on `PATH` (RS-03 AC 1).
+    /// `PIPERINE_RUSTC`; `None` means `rustc` on `PATH`.
     pub rustc: Option<PathBuf>,
-    /// The cache directory (RS-04 AC 9).
+    /// The cache directory.
     pub cache: PathBuf,
 }
 

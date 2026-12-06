@@ -1,4 +1,4 @@
-//! The rows of a transient, made while the run goes (feature `long-run`, LR-03, LR-05 to LR-07):
+//! The rows of a transient, made while the run goes:
 //! a session's transient keeps no step and records the signals it prints, with the print grid
 //! applied as the steps arrive. Each table is compared with what the run it replaces gave: the
 //! table of a `Keep::Every` run (`Table::transient`), and that table on the grid

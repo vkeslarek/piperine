@@ -1,5 +1,4 @@
-//! `Table`: the result of an analysis as named columns and rows of typed cells (CLI-05 AC 1, 2
-//! and 7). A discrete net is decoded by its carrier type from the bytes the solver holds: the
+//! `Table`: the result of an analysis as named columns and rows of typed cells. A discrete net is decoded by its carrier type from the bytes the solver holds: the
 //! value little-endian at its field's offset and nothing else (`CarrierLayout`, contract D3).
 
 use piperine_abi::raw::leaf;
@@ -214,7 +213,7 @@ impl Table {
     }
 
     /// The transfer function: columns `quantity` and `value`, the rows `gain`, `input_impedance`
-    /// and `output_impedance` in that order (HII-04 AC 1; ngspice's `.tf` names them so). The
+    /// and `output_impedance` in that order (ngspice's `.tf` names them so). The
     /// solver's fields are `input_resistance` and `output_resistance`: for a resistive input
     /// they are the same number.
     pub fn transfer(result: &TransferFunctionAnalysisResult) -> Table {
@@ -378,7 +377,7 @@ impl Table {
         Ok(Table { columns, rows })
     }
 
-    /// The table on a print grid (CLI-11 AC 4 and 5): one row per multiple `k*step` of `step`
+    /// The table on a print grid: one row per multiple `k*step` of `step`
     /// not past `stop`, from the first multiple not before `from`. The first column is the time;
     /// a real column is interpolated linearly between the two accepted steps around the time (a
     /// time that is an accepted step gives that step's value), a `bool` or integer column holds

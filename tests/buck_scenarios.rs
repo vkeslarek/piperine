@@ -1,11 +1,10 @@
-//! Scope: the buck converter's SPEC §10 scenarios S2 to S10 under a Rust host (feature
-//! `buck-scenarios`, BS-01 to BS-09; MD-73). The scenario package `tests/e2e/buck/` holds a top
+//! Scope: the buck converter's SPEC §10 scenarios S2 to S10 under a Rust host. The scenario package `tests/e2e/buck/` holds a top
 //! `Bench` over `examples/buck` and five runs, one per family of scenarios; the host drives the
 //! converter's ports and sets its params during a run (`Session::drive`, `Session::set_at`) and
 //! judges what the run printed against SPEC's own pass criteria. The measurements and the
 //! stimulus are `piperine_parity::scenario`'s. This target holds the package's own tests and one
 //! test per criterion of each family; every tolerance a test judges is SPEC's, never read off a
-//! run. The five families run once each, at once, behind one `Suite` (BS-08).
+//! run. The five families run once each, at once, behind one `Suite`.
 #![cfg(unix)]
 
 use std::collections::BTreeSet;
@@ -23,7 +22,7 @@ impl Package {
     /// The five runs, one per family of scenarios (spec "Decisions taken" D4).
     const RUNS: [&'static str; 5] = ["brownout", "faults", "load_line", "setpoint", "steady_state"];
 
-    /// The signals every run prints (BS-01 AC 2), relative to the top `Bench`.
+    /// The signals every run prints, relative to the top `Bench`.
     const PRINTED: [&'static str; 13] = [
         "buck.vout",
         "buck.vin",
@@ -166,9 +165,9 @@ struct Timing;
 
 impl Timing {
     /// The first stimulus of every 3.3 V family, after the 1.056 ms soft-start and the 128 µs
-    /// power-good delay of §8.6 (BS-03 AC 1).
+    /// power-good delay of §8.6.
     const FIRST_STIMULUS: f64 = 1.25e-3;
-    /// The print grid of every run (BS-01 AC 2).
+    /// The print grid of every run.
     const GRID: f64 = 1e-8;
     /// One sample, 2 µs (§4.2).
     const SAMPLE: f64 = 2e-6;
@@ -382,7 +381,7 @@ impl<'a> Waveforms<'a> {
 }
 
 /// A family of scenarios: one run of the scenario package under the host's stimulus, and the
-/// two checks every family owes (BS-03 AC 1, BS-08 AC 4).
+/// two checks every family owes.
 trait Family {
     /// The name of the run in `tests/e2e/buck/Piperine.toml`.
     const RUN: &'static str;
@@ -390,7 +389,7 @@ trait Family {
     /// What the host does to the converter during the run.
     fn stimulus() -> Stimulus;
 
-    /// What the run left; panics with the run's failure message when it failed (BS-08 AC 2).
+    /// What the run left; panics with the run's failure message when it failed.
     fn ran() -> &'static CompletedRun {
         Suite::get().ran(Self::RUN)
     }
@@ -400,7 +399,7 @@ trait Family {
         Waveforms::of(Self::ran())
     }
 
-    /// BS-03 AC 1: at the first stimulus the converter regulates 3.3 V ± 1 % with `pgood` high.
+    /// At the first stimulus the converter regulates 3.3 V ± 1 % with `pgood` high.
     fn assert_regulating_before_the_first_stimulus() {
         let (waves, at) = (Self::waves(), Timing::FIRST_STIMULUS);
         let (mode, pgood, vout) = (waves.mode().value_at(at), waves.pgood().value_at(at), Waveforms::at(&waves.vout(), at));
@@ -410,7 +409,7 @@ trait Family {
         assert!((vout - Timing::NOMINAL).abs() <= Timing::NOMINAL * Timing::BAND, "vout {vout} V at {at:e} s");
     }
 
-    /// BS-08 AC 4 (S10): the run's `checks` hold records and none failed.
+    /// The run's `checks` hold records and none failed.
     fn assert_every_check_passed() {
         let checks = Self::ran().checks;
         eprintln!("{}: {} checks, {} failed", Self::RUN, checks.seen, checks.failed);
@@ -419,7 +418,7 @@ trait Family {
     }
 }
 
-/// The five results, run once by one [`ScenarioBatch`] at the first access (BS-08).
+/// The five results, run once by one [`ScenarioBatch`] at the first access.
 struct Suite {
     /// Each run's name with its completed run or the message of its failure.
     results: Vec<(&'static str, Result<CompletedRun, String>)>,
@@ -456,7 +455,7 @@ impl Suite {
     }
 
     /// The run `run`; panics with the stored message when it failed, so every test of the family
-    /// reports the failure once and none runs it again (BS-08 AC 2).
+    /// reports the failure once and none runs it again.
     fn ran(&self, run: &str) -> &CompletedRun {
         match self.results.iter().find(|(name, _)| *name == run) {
             Some((_, Ok(ran))) => ran,
@@ -471,7 +470,7 @@ impl Suite {
     }
 
     /// One line per family: its wall time, its accepted steps, its rows and its interval, in
-    /// seconds from the first start (BS-08 AC 3), and one line for a family that failed.
+    /// seconds from the first start, and one line for a family that failed.
     fn report(&self) -> String {
         let origin = self.completed().iter().map(|ran| ran.started).min();
         let lines: Vec<String> = self
@@ -1164,7 +1163,7 @@ struct Measured {
 }
 
 impl Corner {
-    /// The one-code bound on an unsettled window: 6.25 mV (§4.1, BS-07 AC 4).
+    /// The one-code bound on an unsettled window: 6.25 mV (§4.1).
     const ONE_CODE: f64 = 6.25e-3;
 
     /// What the window shows in `waves`.
@@ -1233,7 +1232,7 @@ impl SteadyStatePlan {
     /// The full-load resistance at a setpoint of `volts`: 5 A (§10 S9).
     const FULL_LOAD_CURRENT: f64 = 5.0;
 
-    /// The plan: start-up at 0.8 V and 9 V, then the nine corners in the order of BS-07.
+    /// The plan: start-up at 0.8 V and 9 V, then the nine corners in the order of the scenarios.
     fn new() -> SteadyStatePlan {
         let mut plan = SteadyStatePlan { host: BuckHost::at_rest(), corners: Vec::new(), cursor: 0.0, supply: 9.0, setpoint_code: 0 };
         plan.start_up();
@@ -1318,7 +1317,7 @@ impl SteadyStateFamily {
         assert!(failures.is_empty(), "{rule}: {}", failures.join("; "));
     }
 
-    /// The corners whose halves differ by more than one code: not settled (BS-07 AC 4).
+    /// The corners whose halves differ by more than one code: not settled.
     fn unsettled(corner: &Corner, measured: &Measured) -> Option<String> {
         (measured.drift > Corner::ONE_CODE).then(|| format!("corner {} is not settled: its half-window means differ by {:.2} mV", corner.number, measured.drift * 1e3))
     }

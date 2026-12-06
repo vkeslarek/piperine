@@ -1,7 +1,6 @@
 //! `StatementPrinter`: the statements of the IR as Rust lines (one statement each): a `let`, an
 //! expression statement, a contribution in the structured form of an `analog` block, and an
-//! assignment (composite-values CV-01 to CV-03: `x = e;`, `x = x + e;`, through field and index
-//! projections). The values a statement holds print through the owner's `ExpressionPrinter`; a
+//! assignment (`x = e;`, `x = x + e;`, through field and index projections). The values a statement holds print through the owner's `ExpressionPrinter`; a
 //! trace, an `emit` and a commit through its `RecordPrinter`.
 
 use piperine_ir::{Addend, BinaryOp, Expression, ExpressionId, Local, Place, Projection, QuantityRole, Statement, StatementId, ModelTypeKind, ValueType};

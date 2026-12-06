@@ -1,4 +1,4 @@
-//! Scope: building a `Design` from sources (requirement POM-01): the retained
+//! Scope: building a `Design` from sources: the retained
 //! name, text and syntax tree, parse diagnostics passed through with their
 //! file, determinism, and thread safety.
 
@@ -325,7 +325,7 @@ fn non_utf8_file_is_a_parse_diagnostic() {
 
 /// Every file of a multi-file design rebuilds to exactly the tree its text
 /// parses to, also when the declaring file's `///` and the loaded file's
-/// `//!` say the same words (POM-01 AC 5, the lossless claim per file).
+/// `//!` say the same words (the lossless claim per file).
 #[test]
 fn docs_keep_kind_and_file_across_mod_files() {
     let pairs: &[(&str, &str)] = &[

@@ -1,5 +1,4 @@
-//! Places and copies run from MSL source on the Rust backend (feature `value-semantics`, VS-03,
-//! VS-04, VS-07): one test per run-time criterion, each model written in `tests/value_semantics/`,
+//! Places and copies run from MSL source on the Rust backend: one test per run-time criterion, each model written in `tests/value_semantics/`,
 //! elaborated by the front end, compiled on the transpiled backend and run on the solver. Every
 //! expected value is computed here by Rust from the rule the test cites, never read back from the
 //! model.

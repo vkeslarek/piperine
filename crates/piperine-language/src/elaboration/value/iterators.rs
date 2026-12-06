@@ -1,4 +1,4 @@
-//! Arrays, ranges and iterators of Appendix H (H.5 to H.7; feature `composite-values`, CV-15).
+//! Arrays, ranges and iterators of Appendix H (H.5 to H.7).
 //!
 //! An iterator is a value that does nothing by itself (H.7 rule 4), so it has no IR value: the
 //! chain a `for` or a consumer (`fold`, `sum`, `count`, `any`, `all`, `contains`) reads is written

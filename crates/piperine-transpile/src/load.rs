@@ -1,5 +1,5 @@
-//! A library in the process, checked (design "Loaded"; RS-04 AC 5, RS-05). This is the one file
-//! of the feature with `unsafe` (RS-05 AC 4): opening a library, calling its one exported symbol
+//! A library in the process, checked (design "Loaded"). This is the one file
+//! of the feature with `unsafe`: opening a library, calling its one exported symbol
 //! and reading what it returns. Each block says which promise of abi.md it leans on.
 //!
 //! Order of events in [`Loaded::open`], each step before the next:

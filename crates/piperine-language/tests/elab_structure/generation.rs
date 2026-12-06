@@ -1,4 +1,4 @@
-//! Scope: generation in a module body elaborated (generics GN-17, GN-20, part III §8.2.7, §8.2.23, §8.2.24): a `for` over
+//! Scope: generation in a module body elaborated (part III §8.2.7, §8.2.23, §8.2.24): a `for` over
 //! module items unrolls into one element of an array per iteration (placements named `name[k]`, nodes an array of nodes,
 //! carriers an array carrier, definitions one drive each, hoisted placements one frame each, a `let` read outside an array), an
 //! `if` keeps the arm its condition selects, an empty range makes an empty array, and a reference into an arm that was not

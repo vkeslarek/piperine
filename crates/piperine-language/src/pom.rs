@@ -44,12 +44,11 @@ mod resolve;
 mod resolution;
 mod source;
 mod standard_library;
-mod to_ast;
 
 pub use body::*;
-pub use builtin::{BUILTINS, BuiltinId, BuiltinInfo, BuiltinKind, BuiltinRole, CarrierMethod, NumberFamily, builtin, builtin_method};
+pub use builtin::{BUILTINS, BuiltinId, BuiltinInfo, BuiltinKind, BuiltinRole, CarrierMethod, NumberFamily};
 pub use declaration::*; pub(crate) use connections::PortArguments; pub(crate) use bundles::{BundleLeaf, BundlePlace, ElementNaming}; pub use bundles::BundleView;
-pub use design::{Design, DesignBuilder, DesignDiagnostic, SourceFileData, SourceFileRepr};
+pub use design::{DesignBuilder, DesignDiagnostic, SourceFileData, SourceFileRepr};
 pub use index::{PomIndex, ReferenceId, WriterId}; pub use language_items::{CoreFunctionClass, ItemShape, LanguageItem, LanguageItems}; pub use standard_library::StandardLibrary;
 pub use crates::{CrateData, CrateGraph, CrateNode, DependencyData, GraphError};
 pub use ids::{CrateId, DeclarationId, BodyExpressionId, FileId, PathId, PatternId, BodyStatementId, BodyTypeId};
@@ -58,3 +57,42 @@ pub use reflect::{Crate, ReflectedArgument, ReflectedAttribute, ReflectedBlock, 
 pub(crate) use body_walk::BodyWalk;
 pub use resolution::*;
 pub use source::{DiskSources, MemorySources, SourceProvider};
+
+use serde::{Deserialize, Serialize};
+use design::{LanguageItemCell, NameTables};
+
+/// The immutable object model of one set of sources. Build it with
+/// [`Design::builder`]; nothing mutates it afterwards.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Design {
+    files: Vec<SourceFileData>,
+    /// The crates in graph order, `std` last.
+    crates: Vec<CrateData>,
+    root_crate: CrateId,
+    std_crate: CrateId,
+    declarations: Vec<DeclarationData>,
+    expressions: Vec<ExpressionNode>,
+    statements: Vec<StatementNode>,
+    patterns: Vec<PatternNode>,
+    types: Vec<TypeNode>,
+    paths: Vec<PathNode>,
+    diagnostics: Vec<DesignDiagnostic>,
+    index: index::PomIndex,
+    /// The expression that contains each expression (see `ReflectedExpression::parent`), by `BodyExpressionId`; filled once
+    /// after lowering.
+    expression_parent: Vec<Option<BodyExpressionId>>,
+    /// The statement that holds each expression directly, by `BodyExpressionId`; filled with `expression_parent`.
+    expression_statement: Vec<Option<BodyStatementId>>,
+    /// The declaration each field of a bundle port or signal becomes (`pom/bundles.rs`): a side table, the authored
+    /// `children` stay as written.
+    #[serde(default)]
+    bundle_leaves: bundles::BundleLeaves,
+    /// The by-name lookup tables, built on first use and never serialized.
+    #[serde(skip)]
+    names: NameTables,
+    /// The declarations of `std` the compiler gives a meaning to: found once when the design is resolved (or, for a
+    /// design read from JSON, on first use), never serialized.
+    #[serde(skip)]
+    language_items: LanguageItemCell,
+}
+

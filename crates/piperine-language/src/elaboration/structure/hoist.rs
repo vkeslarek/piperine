@@ -1,13 +1,10 @@
-//! Hoisting a module with a result or a value input (part III §8.3.12, Appendix C.1.1; DIG-10,
-//! AS-08, AS-09).
-//!
+//! Hoisting a module with a result or a value input (part III §8.3.12, Appendix C.1.1).
 //! A placement of a module that declares `-> T` or takes a value input gets no body and no
 //! instance: its carriers, drives, events, reactions, nodes and `analog` blocks join the body of
 //! the module that places it, under the placement's name (`gate.x` for `let gate = transition(..)`, else `<module>$<k>`, `k` counting
 //! that module's placements in source order), and each read of it lowers the callee's result
 //! expression where the read stands. The POM keeps the placement as written: hoisting is a view
 //! of the IR, never a rewrite of the authored tree.
-//!
 //! Each placement is a [`Frame`]: the callee module, the frame of its caller, its params bound
 //! to constants, and its value inputs bound to the caller's expressions. A name read in a frame
 //! resolves there: a carrier to its hoisted carrier, a param to its constant, a value input to the

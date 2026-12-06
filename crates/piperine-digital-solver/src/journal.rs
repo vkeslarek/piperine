@@ -1,4 +1,4 @@
-//! The undo log behind `mark`/`rewind` (HYG-14): what a run changed since a mark, kept in the
+//! The undo log behind `mark`/`rewind`: what a run changed since a mark, kept in the
 //! order it changed, so a rewind undoes it in reverse without copying the state at the mark.
 //!
 //! A log records only while a mark is open; marks nest, and the log empties when the outermost

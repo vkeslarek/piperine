@@ -1,4 +1,4 @@
-//! `SvgPlot`: a plot as one SVG document (CLI-22). The text of the SVG and nothing else: the
+//! `SvgPlot`: a plot as one SVG document. The text of the SVG and nothing else: the
 //! geometry (what is drawn where) is `piperine_api::Plot`'s. Per panel a `<rect>`; per tick a
 //! `<line>` and a `<text>`; per axis a title `<text>`; one `<path class="series"
 //! data-signal="...">` per series with one `M ... L ...` subpath per run of points; one

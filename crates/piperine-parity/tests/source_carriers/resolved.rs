@@ -1,4 +1,4 @@
-//! Resolved nets run from MSL source on the Rust backend (feature `resolved-nets`, RN-03 to RN-06): each model is
+//! Resolved nets run from MSL source on the Rust backend: each model is
 //! written in `tests/resolved/`, elaborated by the front end, compiled on the transpiled backend and run on the
 //! solver. Every expected value is written from the rule it cites (§4 rule 8, §5.2.7, §5.2.15, §8.2.3), with its
 //! closed form beside the assertion, never read back from the model.

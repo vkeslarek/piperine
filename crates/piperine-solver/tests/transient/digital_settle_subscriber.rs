@@ -1,4 +1,4 @@
-//! T23 (DVT-27) on the `Device` trait — the settle subscriber: a reaction on
+//! The `Device` trait — the settle subscriber: a reaction on
 //! the `SETTLE` global runs once per time point, strictly after the instant
 //! reached quiescence, so it reads the settled value of a net and never a
 //! value from before the instant:

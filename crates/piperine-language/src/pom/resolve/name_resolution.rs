@@ -1,6 +1,6 @@
 //! The whole of name resolution: the stages that run after lowering, in order.
 
-use super::super::design::Design;
+use super::super::Design;
 use super::behaviors::BehaviorBinding;
 use super::classify::Classifier;
 use super::leaves::LeafResolution;

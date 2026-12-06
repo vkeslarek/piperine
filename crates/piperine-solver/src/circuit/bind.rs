@@ -39,7 +39,7 @@ pub enum BindPort {
     /// Nothing: the pin is private (an `OPTIONAL` pin reads as zero bytes).
     Open,
     /// A discrete pin on `length` consecutive elements of the array net `net` from `first`: a scalar pin takes one
-    /// element (`length` 1), an array pin of `length` elements takes that run (composite-values CV-23).
+    /// element (`length` 1), an array pin of `length` elements takes that run.
     Window {
         /// Name of the design-wide array net.
         net: NetName,

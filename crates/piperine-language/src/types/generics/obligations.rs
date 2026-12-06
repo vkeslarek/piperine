@@ -1,8 +1,8 @@
-//! What a definition defers to each instantiation (Q1 (c), part I §3 rule 9, §3.8.9, GN-07): the
+//! What a definition defers to each instantiation (Q1 (c), part I §3 rule 9, §3.8.9): the
 //! `where` of a generic function, an array length built from const parameters meeting another
 //! length, and a const expression over const parameters. The checker accepts a generic length
 //! wherever a length is wanted and records the obligation under the item; the elaborator
-//! discharges it when it instantiates the item (T33), naming the item and its arguments in the
+//! discharges it when it instantiates the item, naming the item and its arguments in the
 //! error. A call substitutes the arguments it infers and folds the lengths they decide.
 
 use std::collections::BTreeMap;

@@ -1,4 +1,4 @@
-//! Scope: the printer's aggregate values (composite-values CV-12, CV-13, CV-17, CV-20): the type
+//! Scope: the printer's aggregate values: the type
 //! arena as Rust items (`TypeItems`), aggregate expressions and places, and the `Carried` of a
 //! derived type. The text is compiled by `rustc` with the runtime and run; each result is
 //! compared with the same Rust written in the test.

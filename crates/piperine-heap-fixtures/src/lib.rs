@@ -1,6 +1,8 @@
-//! A counting allocator for the tests that bound a run's memory (feature `long-run`, LR-04, LR-12). The target that uses it
+//! A counting allocator for the tests that bound a run's memory. The target that uses it
 //! installs one `#[global_allocator]` static of `HeapCounter` and calls `begin` before the run it measures and
 //! `peak_since` after it. A dev-only crate: no product crate depends on it.
+//!
+//! Data path: the run measured → `HeapCounter` → its peak of live bytes since `begin`.
 
 #![deny(missing_docs)]
 

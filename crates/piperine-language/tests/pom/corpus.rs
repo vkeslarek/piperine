@@ -1,5 +1,4 @@
-//! Scope: the POM over the specification's own code blocks (requirements
-//! POM-06 AC 1 and POM-14 AC 1): every fence rebuilds to the syntax tree the
+//! Scope: the POM over the specification's own code blocks: every fence rebuilds to the syntax tree the
 //! parser returned, and every fence builds without breaking an invariant.
 
 

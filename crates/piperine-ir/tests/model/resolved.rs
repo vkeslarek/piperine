@@ -1,4 +1,4 @@
-//! Resolved nets in the IR (resolved-nets RN-03): a carrier of role `Resolved { driven }` reads the resolved value of
+//! Resolved nets in the IR: a carrier of role `Resolved { driven }` reads the resolved value of
 //! type `V` and is written with the driven type `X`, `Expression::Others` reads what the other drives resolve to,
 //! `Expression::Resolve` combines the present drives of a resolver body through one instance of `resolve` per count, a net's
 //! `Resolution` names its resolver, drives and holders, and `Ir::check` refuses each form that does not fit.

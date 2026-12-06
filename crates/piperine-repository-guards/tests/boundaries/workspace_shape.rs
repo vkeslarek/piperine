@@ -1,10 +1,10 @@
 //! Structural guards over the workspace manifests (feature `solver-restructure`).
-//! Covers SR-01: the solver's own manifest lists no in-tree crate as a
+//! Covers the solver manifest: the solver's own manifest lists no in-tree crate as a
 //! dev-dependency and none of the dependencies the restructure removed.
-//! Covers SR-02: the root `tests/` holds no Verilog-AMS end-to-end target, `examples/` holds no
+//! Covers the root tests: the root `tests/` holds no Verilog-AMS end-to-end target, `examples/` holds no
 //! Verilog-AMS or Python source, and `default-members` lists the green crates. The instruction
 //! files list the kept crates. The guards against a retired architecture (retired crates, removed
-//! names) left with code-clarity T9: no source of it has a way back.
+//! names) left with code-clarity: no source of it has a way back.
 
 use std::path::PathBuf;
 
@@ -245,11 +245,11 @@ fn state_records_the_solver_structure_decision() {
 #[test]
 fn the_root_package_is_a_reexport_and_nothing_else() {
     // CLI-01 AC 3 (msl-cli T4): the root `src/lib.rs` holds `pub use piperine_api::*;` and no
-    // other item; comments and blank lines are not items
+    // other item but the crate's `#![deny(missing_docs)]` (CC-10 AC 2); comments and blank lines are not items
     let root = SourceTree::workspace_root().join("src");
     let files = SourceTree::files_under(&root);
     assert_eq!(files, vec![root.join("lib.rs")], "the root package has one source file");
     let text = std::fs::read_to_string(root.join("lib.rs")).expect("read src/lib.rs");
     let items: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("//")).collect();
-    assert_eq!(items, ["pub use piperine_api::*;"], "src/lib.rs");
+    assert_eq!(items, ["#![deny(missing_docs)]", "pub use piperine_api::*;"], "src/lib.rs");
 }

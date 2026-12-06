@@ -1,4 +1,4 @@
-//! The rules of CLI-03 and CLI-09 over the keys of a run: which keys an analysis reads, the bounds
+//! The rules over the keys of a run: which keys an analysis reads, the bounds
 //! of the options, and one reader per analysis that types its keys into an [`RequestAnalysis`].
 
 use piperine_language::msl::Span;
@@ -59,7 +59,7 @@ impl Keys {
     }
 
 
-    /// The rules of CLI-03 and CLI-09 over these keys; the request when they hold.
+    /// The rules over these keys; the request when they hold.
     pub(super) fn spec(self, name: String, source: Option<RequestSource>) -> Result<RunSpec, Failure> {
         let rules = Rules { keys: &self, name: &name, source: &source };
         let analysis = rules.analysis()?;

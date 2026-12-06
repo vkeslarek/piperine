@@ -16,6 +16,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run stdlibrary**: `cargo test -p piperine-language --test std library::`
 **Run galleries**: `cargo test -p piperine-language --test std galleries::`
 **Run srcstd**: `cargo test -p piperine-parity --test source_stdlib stdlib_generic::`
+**Run srcstd_standard_library_generic**: `cargo test -p piperine-parity --test source_stdlib standard_library_generic::`
 **Run twins**: `cargo test -p piperine-cli --test twins`
 **Run bookinventory**: `cargo test -p piperine --test book inventory_guard::`
 **Run elabgenr**: `cargo test -p piperine-language --test elab_structure generation::`
@@ -497,21 +498,21 @@ Proof: run stdlibrary | test a_blocked_item_is_refused_naming_its_form ... ok
 Proof: run typesmodel | test the_standard_library_is_checked_whole_with_no_instantiation ... ok
 
 **C145** - `since`, `MinPulse`, `Setup`, `inertial` and `Short` run and give their §22 values. (GN-28, AC 1; T106, T107, T108)
-Proof: run srcstd | test since_reads_the_time_from_the_last_change ... ok
-Proof: run srcstd | test min_pulse_fails_exactly_for_a_narrow_pulse ... ok
-Proof: run srcstd | test setup_hold_and_stable_fail_exactly_on_their_violations ... ok
-Proof: run srcstd | test inertial_delays_and_swallows_short_pulses ... ok
-Proof: run srcstd | test short_makes_one_node_against_section_eleven ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::since_reads_the_time_from_the_last_change ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::min_pulse_fails_exactly_for_a_narrow_pulse ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::setup_hold_and_stable_fail_exactly_on_their_violations ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::inertial_delays_and_swallows_short_pulses ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::short_makes_one_node_against_section_eleven ... ok
 
 **C146** - Each item whose last other form has landed runs against its §22 entry: `Stable`, `Hold`, `idt`, `idtmod`, `laplace_*`, `zi_*`, `noise_table`. (GN-28, AC 2; T107, T109 to T112)
-Proof: run srcstd | test idt_and_idtmod_integrate_against_section_22 ... ok
-Proof: run srcstd | test the_laplace_family_gives_the_closed_form_step_response ... ok
-Proof: run srcstd | test an_improper_or_unpaired_laplace_is_refused ... ok
-Proof: run srcstd | test the_zi_family_follows_its_difference_equation ... ok
-Proof: run srcstd | test noise_table_gives_the_interpolated_psd ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::idt_and_idtmod_integrate_against_section_22 ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::the_laplace_family_gives_the_closed_form_step_response ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::an_improper_or_unpaired_laplace_is_refused ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::the_zi_family_follows_its_difference_equation ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::noise_table_gives_the_interpolated_psd ... ok
 
 **C147** - The spec's `Water` model (Part IV §13) runs over the stdlib `idt`. (GN-28, AC 2; L40; T109)
-Proof: run srcstd | test the_water_model_boils_and_vaporizes ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::the_water_model_boils_and_vaporizes ... ok
 
 **C148** - `GAPS.md` drops the L58 generics group and L40's last part; the feature's `checks.md` holds every phase. (GN-31, AC 1; T115) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -548,7 +549,7 @@ Proof: run elabresults | test a_callable_bound_param_of_a_hoisted_module_places_
 
 **C154** - An `Option` result of a module placed in a body is read in a reaction as the pair of its halves, and `inertial` runs at `Option<u8>`. (GN-28, AC 1; T120, GAPS L89 as found by T108)
 Proof: run elabresults | test an_option_result_of_a_hoisted_module_is_read_as_the_pair_of_its_halves ... ok
-Proof: run srcstd | test inertial_over_an_option_reads_its_result_in_a_reaction ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::inertial_over_an_option_reads_its_result_in_a_reaction ... ok
 
 **C155** - A param declared as an array of templates (`pair: [Cell; 2]`) runs: its default, an override by a literal, a `const` and a choice, `pair[k](x)` at a written and a generation index, the params its elements read are structural, and a host cannot give it a value (E0802); all of it in a module without a result and in one with a result (§8.3.12, its frame holds the array as a key). (GN-17, AC 1; T121, GAPS L89; fix round 2, finding 8) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
 Proof: run typestempl | test a_param_declared_as_an_array_of_templates_checks_its_default_and_its_placement ... ok

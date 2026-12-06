@@ -25,6 +25,10 @@ piperine-solver     owner: analyses + owner protocol ─┬─ piperine-analog-s
 piperine-api        ApiProject, Session, params, probes, records ◄── piperine-cli (`piperine`)
 ```
 
+The owner type of each step (`ARCHITECTURE.md` has the table): `File` (the `.msl` syntax tree), `Design` (the POM), `Types`
+(the check), `Elaborator`, `Ir`, `BodyPlan`, `Transpiler` and `Interpreter`, the ABI's `Device`, the solver's `Protocol`,
+`Session` in the api and `Cli`.
+
 Dependency arrows are part of the design — breaking one is a regression:
 - `piperine-abi`, `piperine-ir` and `piperine-numbers` are leaf crates (no in-tree dependency).
 - The sub-solvers depend only on `piperine-abi` and never on each other or on the owner; analog
@@ -116,6 +120,9 @@ cargo test -p piperine --test integrated      # small mixed-signal designs end t
   `tests/scenarios.rs`, `tests/buck_scenarios.rs`, fixtures in `tests/e2e/`.
 - `crates/piperine-repository-guards/tests/suite/suite_hygiene.rs` guards the suite: no switched-off code, no
   `#[ignore]`, no target without `//!`, no file-scope lint suppression, no dead identifiers.
+- `crates/piperine-repository-guards` holds the other guards (`boundaries`, `documentation`, `naming`, `ownership`,
+  `proof_ledger`, `structure`, `worklists`), each a ratchet over `allowances/`; the suite before and after is
+  `.specs/features/code-clarity/suite-report.md`.
 - Never weaken an assertion to make a test pass. Re-pins are exact.
 - Frozen corpora: `tests/fixtures*`, the twin goldens. Book/golden numbers may move after a
   solver change only while they stay within ngspice/analytic tolerance.

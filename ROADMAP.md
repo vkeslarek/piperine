@@ -48,9 +48,9 @@ Opus or Fable; a feature merges to `main` and upstream when its verifier passes.
 | 6 | `params-and-io` | Delivered, B1–B6 (MD-75): the host's node sources, integer, enum (payload enums included) and `Option` params, `E0122`, `parse_table`, `parse_hex`, `table_model`; B5–B6 ran on composite-values and explicit-unknowns A | composite-values, explicit-unknowns A |
 | 7 | `resolved-nets` | **Delivered** (MD-83): `Resolve<X, V>` as a capability of a nature, `Strength` (five levels), `Driven`, `strongest`, `Pullup`, `Pulldown`, `Keeper`, `Tribuf`, `Tran`, `Tgate`, `Bidir`; `E0220`, `E0225`, `E0511`; a parent drives a child's `pub` resolved signal; the Book's net rows run (L21, L22, L23 and the net group of L58 closed; L71 the host's `Logic` pattern) | generics, explicit-unknowns B |
 | 8 | `resolved-nets-bundles` | B2 and later: connecting and resolving bundles (L25) | resolved-nets |
-| 9 | `code-clarity` | Readability and structure refactor under the seven cleanliness rules, CC-11 included (no language special cases: builtins declared in the MSL prelude), and the split of the three oversized `pom/{resolve,reflect,lower}/mod.rs`; a Fable inventory first | items 1–8 |
+| 9 | `code-clarity` (**delivered**, MD-85; awaiting the user's review and merge) | Readability and structure refactor under the seven cleanliness rules, CC-11 included (no language special cases: builtins declared in the MSL prelude), and the split of the three oversized `pom/{resolve,reflect,lower}/mod.rs`; a Fable inventory first | items 1–8 |
 | 10 | `composite-values` phase D | Number widths (L13, CV-29 to CV-33): `f32` as Rust's, `f16` and `f128` correctly rounded in every operation and H.2 method (user Q4 (a), 2026-11-23), integers of any width; the leaf crate `piperine-numbers` embedded as runtime source. Delivered (2026-11-23): `design-d.md`, `tasks-d.md` (T91 to T126, batches D1 to D6); a `Logic<N>` of more than 64 levels runs | composite-values phase C (D4 to D6 only) |
-| 11 | `spec-closure` (**item 13**) | Fable closure of spec ↔ implementation; G1, G2, G4, G5, X2, H13 (X1 closed by `fix/idtmod-wrap`), the discrepancies logged during the run, and the sweep of the refusal table (`crates/piperine-language/src/refusal/forms.rs`): it gives every `Unswept` form an owner and ends with none (`tests/support/unswept_count.txt` reaches 0) | code-clarity, composite-values phase D, and **no Book listing still refused by a feature** (below) |
+| 11 | `spec-closure` (**item 13**) | Fable closure of spec ↔ implementation; G1, G2, G4, G5, X2, H13 (X1 closed by `fix/idtmod-wrap`), the discrepancies logged during the run, and the sweep of the refusal table (`crates/piperine-language/src/refusal/forms.rs`): it gives every `Unswept` form an owner and ends with none (`tests/support/unswept_count.txt` reaches 0); S9 of `findings.md` (the arithmetic operator traits `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg`, which no code-clarity task took); the open items of `code-clarity`'s Handoff for the user's review: the four carrier methods `changed`/`prev`/`others`/`inflow` kept as `BUILTINS` rows (design.md "Decisions of T112" 7), the spelling allowance (47 comparisons in 22 files), the two CC-04 golden exceptions of findings.md §1.2 | code-clarity, composite-values phase D, and **no Book listing still refused by a feature** (below) |
 
 `unknown-semantics-per-level` is **dropped**: explicit unknowns replace per-level flags (user, 2026-11-21).
 
@@ -70,7 +70,7 @@ code (user, 2026-11-18 and 2026-11-21).
 
 **V1 order after the code-clarity review** (user, 2026-11-29; supersedes the order line of the same day):
 
-1. `code-clarity`, then the user's review (the `///` tasks T141–T147, T151 are suspended for a cheaper model)
+1. `code-clarity` (delivered: every task T1–T155 done, the `///` tasks included), then the user's review
 2. `resolved-nets-bundles` (required for v1)
 3. `device-abi-simplification` (approved)
 4. `digital-performance` ("super importante")

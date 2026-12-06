@@ -18,7 +18,7 @@ mod lookups;
 mod module;
 mod nature;
 
-use super::design::Design;
+use super::Design;
 use super::ids::DeclarationId;
 
 pub use attribute::ReflectedAttribute;

@@ -1,4 +1,4 @@
-//! A run's memory does not depend on its length (feature `long-run`, LR-04): `examples/rc`
+//! A run's memory does not depend on its length: `examples/rc`
 //! to 5 us and to 50 us, each on 101 rows, peak live heap measured by a counting allocator
 //! around `Session::run`. The two peaks differ by at most 256 KiB, a bound that a run keeping
 //! every accepted step would break (ten times the steps).

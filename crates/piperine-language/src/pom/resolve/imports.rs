@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use super::super::body::PathSegment;
 use super::super::declaration::DeclarationKind;
-use super::super::design::Design;
+use super::super::Design;
 use super::super::ids::{DeclarationId, PathId};
 use super::super::resolution::PomResolution;
 use crate::msl::Diagnostic;

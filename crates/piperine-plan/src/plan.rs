@@ -12,13 +12,13 @@
 //! pin `check:<p>`, which the param's pin names as its `check` (`HAS_CHECK`). The check pins are
 //! the last M1 pins of the shape; the discrete pins of `digital.rs` (one per carrier) follow
 //! them. A function reads exactly
-//! the cells of its dependency set (`msl-ir` IR-09) in one order: continuous pins (nodes by
+//! the cells of its dependency set in one order: continuous pins (nodes by
 //! index, then private flows), `LIMIT` values, `STIM` values (the differentiable reads, one
 //! tangent slot each, in that order), then params, the temperature pin and the ambients
 //! (`STATIC`, then `TIME`, the readings of `is_static()` and `now()`: never a partial). A
 //! `limit` function also reads its site's `LAST` and `AGE` and the ambient `STATIC`. Partials are
 //! declared write by write, each against the differentiable reads of its own set, in read
-//! order: the order the assembly folds `Σ g·x` in (INT-12).
+//! order: the order the assembly folds `Σ g·x` in.
 
 use std::collections::BTreeSet;
 
@@ -207,7 +207,7 @@ impl PlanSource {
         }
     }
 
-    /// A continuous pin: read as 0 by the affine rule (INT-12).
+    /// A continuous pin: read as 0 by the affine rule.
     pub fn is_pin(self) -> bool {
         matches!(self, PlanSource::Node(_) | PlanSource::BranchFlow(_) | PlanSource::Derivative(_) | PlanSource::Delay(_))
     }
@@ -289,7 +289,7 @@ pub struct FunctionPlan {
     pub writes: Vec<PlanTarget>,
     /// `(write, slot)`, parallel to the function's partials.
     pub partials: Vec<(usize, usize)>,
-    /// Per write: a `FLOW` term affine in the node potentials (INT-12).
+    /// Per write: a `FLOW` term affine in the node potentials.
     pub affine: Vec<bool>,
 }
 
@@ -430,7 +430,7 @@ pub struct PlanPins {
     /// function writes one element through a scalar pin).
     pub element_drives: Vec<Option<u32>>,
     /// The drive pin and the others pin of each carrier of a resolved nature, parallel to the carriers, after the element
-    /// drive pins; `None` for any other carrier (resolved-nets RN-03).
+    /// drive pins; `None` for any other carrier.
     pub resolved: Vec<Option<ResolvedPins>>,
     /// The `TRACE` watch of each trace site, after the `CAP` watches.
     pub traces: Vec<u32>,
@@ -448,7 +448,7 @@ pub struct ResolvedPins {
     pub others: Option<u32>,
 }
 
-/// The pins of a drive with `after` (RS-12 AC 5).
+/// The pins of a drive with `after`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DelayedPins {
     /// `drive:<carrier>.now`: the undelayed value, in the carrier's layout.

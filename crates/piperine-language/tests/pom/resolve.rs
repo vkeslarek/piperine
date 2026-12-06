@@ -1,9 +1,9 @@
-//! Scope: name resolution over the POM (requirement POM-08): the built-in
+//! Scope: name resolution over the POM: the built-in
 //! table, namespace and module scopes, imports and the prelude, and the
 //! resolution of every path in types, signatures and bodies, with the
 //! binding errors `E0161`, `E0330` and `E0457`.
 
-use piperine_language::pom::{BUILTINS, BuiltinKind, CoreFunctionClass, LanguageItem, builtin};
+use piperine_language::pom::{BUILTINS, BuiltinKind, CoreFunctionClass, LanguageItem, BuiltinId};
 use piperine_language_fixtures::pom::PomSource;
 use piperine_language_fixtures::prelude_design::PreludeDesign;
 
@@ -11,25 +11,25 @@ use piperine_language_fixtures::prelude_design::PreludeDesign;
 fn builtin_table_has_every_core_primitive() {
     // Primitive types and the sized families.
     for name in ["bool", "Event", "usize", "isize", "u1", "u8", "u128", "i1", "i64", "i128", "f16", "f32", "f64", "f128"] {
-        let id = builtin(name).unwrap_or_else(|| panic!("`{name}` is a built-in"));
+        let id = BuiltinId::named(name).unwrap_or_else(|| panic!("`{name}` is a built-in"));
         assert_eq!(id.info().kind, BuiltinKind::Type, "{name}");
         assert_eq!(id.name(), name);
     }
     for name in ["u0", "u129", "i0", "i129", "f8", "f64x", "f", "u", "u01", "u+1"] {
-        assert!(builtin(name).is_none(), "`{name}` is not a built-in");
+        assert!(BuiltinId::named(name).is_none(), "`{name}` is not a built-in");
     }
     // The prelude constants are items of `std::constants`, not rows (`the_constants_are_not_builtin`); `Option` and its
     // variants are declared in `std/option.msl` (T111, S6).
     for name in ["Option", "Some", "None"] {
-        assert!(builtin(name).is_none(), "`{name}` is declared in `std::option`, not a row");
+        assert!(BuiltinId::named(name).is_none(), "`{name}` is declared in `std::option`, not a row");
     }
     // Names that are standard library (section 14.13), not core, and the core primitives `std::core` declares: its
     // functions, `Analysis`, its modules (T107) and `settle` (T107) have no row.
     for name in ["idt", "transition", "above", "limexp", "discontinuity", "now", "temperature", "potential", "ddx", "analysis", "is_static", "Analysis"] {
-        assert!(builtin(name).is_none(), "`{name}` is not core");
+        assert!(BuiltinId::named(name).is_none(), "`{name}` is not core");
     }
     for name in ["ddt", "delay", "limit", "noise", "cross", "at", "settle", "bound_step"] {
-        assert!(builtin(name).is_none(), "`{name}` is declared in `std::core`, not a row");
+        assert!(BuiltinId::named(name).is_none(), "`{name}` is declared in `std::core`, not a row");
     }
 }
 
@@ -37,7 +37,7 @@ fn builtin_table_has_every_core_primitive() {
 fn the_constants_are_not_builtin() {
     // STD-15 AC 1: no row for the six constants of section 1.
     for name in ["Q", "K_B", "EPS0", "PI", "E", "inf"] {
-        assert!(builtin(name).is_none(), "`{name}` is not a built-in");
+        assert!(BuiltinId::named(name).is_none(), "`{name}` is not a built-in");
         assert!(BUILTINS.iter().all(|row| row.name != name), "the table has no row `{name}`");
     }
 }
@@ -183,7 +183,7 @@ fn a_model_item_named_like_a_core_primitive_of_std_shadows_it() {
 fn continuation_variables_are_core_functions() {
     // Spec 14.4.7: `gmin()` and `source_scale()` are core environment functions, declared in `std::core::solve`.
     for name in ["gmin", "source_scale"] {
-        assert!(builtin(name).is_none(), "`{name}` has no built-in row");
+        assert!(BuiltinId::named(name).is_none(), "`{name}` has no built-in row");
     }
     let design = PomSource::with_core("fn g() -> f64 { gmin() * source_scale() }");
     assert!(PreludeDesign::with_code(&design, "E0161").is_empty(), "{:?}", design.diagnostics());
@@ -670,7 +670,7 @@ fn embedded_std_builds_clean() {
     assert_eq!(std.find("analog::transition").unwrap().as_module().unwrap().digital_blocks().len(), 1);
 }
 
-/// POM-08 AC 7 and AC 9: a `use` in a block is an item of that block, visible
+/// A `use` in a block is an item of that block, visible
 /// in the whole block (Rust scoping), and an unresolvable one is one E0161.
 #[test]
 fn use_in_a_block_resolves_with_block_scope() {
@@ -783,7 +783,7 @@ fn multiplicity_and_dtemp_are_ordinary_names() {
     let found = PreludeDesign::with_code(&design, "E0161");
     let at: Vec<&str> = found.iter().map(|d| PreludeDesign::primary_text(&design, d)).collect();
     assert_eq!(at, ["dtemp", "m"], "{:?}", design.diagnostics());
-    assert!(builtin("m").is_none() && builtin("dtemp").is_none(), "no row for either name");
+    assert!(BuiltinId::named("m").is_none() && BuiltinId::named("dtemp").is_none(), "no row for either name");
     assert_eq!(NameResolutions::one(&design, "dtemp"), [PomResolution::Unresolved]);
 }
 
@@ -953,7 +953,7 @@ fn repr_members_resolve_through_a_bound() {
         assert_eq!(width[1], item("traits::Repr::WIDTH"), "{width:?}");
     }
     // `encode` is a method on a value: it needs the receiver's type.
-    assert!(builtin("Repr::WIDTH").is_none() && builtin("WIDTH").is_none(), "a member is no built-in name");
+    assert!(BuiltinId::named("Repr::WIDTH").is_none() && BuiltinId::named("WIDTH").is_none(), "a member is no built-in name");
 }
 
 #[test]

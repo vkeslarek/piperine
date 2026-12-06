@@ -1,4 +1,4 @@
-//! `RunCommand`: `piperine run` (CLI-06, CLI-07). Discover the project, take the run, open the
+//! `RunCommand`: `piperine run`. Discover the project, take the run, open the
 //! session, print the header, every record as it arrives, an empty line and the result table.
 //! Standard output is data and deterministic; a first compile is announced on standard error.
 
@@ -21,7 +21,7 @@ use crate::render::record::RecordLine;
 use crate::render::svg::SvgPlot;
 use crate::render::table::TextTable;
 
-/// The variable that names a backend when the flag does not (CLI-04 AC 7).
+/// The variable that names a backend when the flag does not.
 const BACKEND_VARIABLE: &str = "PIPERINE_BACKEND";
 
 /// `piperine run`: the project, the run asked for, and the settings the flags gave.
@@ -45,7 +45,7 @@ pub(crate) enum CommandRunStop {
 }
 
 impl From<Failure> for CommandRunStop {
-    /// A run that cannot be chosen is the command line's fault: exit 2 (CLI-03 AC 10, 11).
+    /// A run that cannot be chosen is the command line's fault: exit 2.
     fn from(failure: Failure) -> CommandRunStop {
         match failure {
             Failure::NoRun { .. } => CommandRunStop::Usage(failure),
@@ -123,7 +123,7 @@ impl LiveRecords {
 }
 
 impl RunCommand {
-    /// `fatal at <t:e>: <msg>`: what a run says of the `fatal` record that ended it (FIX-02).
+    /// `fatal at <t:e>: <msg>`: what a run says of the `fatal` record that ended it.
     pub(crate) fn fatal_line(record: &Record) -> String {
         let msg = record.fields.iter().find_map(|(name, field)| match field {
             ApiRecordField::Text(text) if name == "msg" => Some(text.as_str()),
@@ -227,7 +227,7 @@ impl RunCommand {
         let _ = writeln!(err, "compiling run `{run}` (top {top}) with rustc").and_then(|()| err.flush());
     }
 
-    /// What a relative output path is under (CLI-11 AC 6): the project directory, the working
+    /// What a relative output path is under: the project directory, the working
     /// directory for a lone file.
     fn base(&self, project: &ApiProject) -> Result<PathBuf, Failure> {
         if self.lone().is_some() {
@@ -257,7 +257,7 @@ impl RunCommand {
         self.target.as_deref().map(Path::new).filter(|p| p.extension().is_some_and(|e| e == "msl"))
     }
 
-    /// CLI-04 AC 7 and 8: the flag, then `PIPERINE_BACKEND`, then the run's `backend` key, then
+    /// The flag, then `PIPERINE_BACKEND`, then the run's `backend` key, then
     /// `rust`. A flag that names no backend is a usage error; the variable or the key, a failure.
     pub(crate) fn backend(flag: Option<&str>, spec: &RunSpec) -> Result<Backend, CommandRunStop> {
         if let Some(flag) = flag {

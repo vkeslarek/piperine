@@ -1,5 +1,4 @@
-//! The compiled functions against the interpreter's (feature `ir-rust`, RS-06 AC 1, 2 and 7, and
-//! the edge case on MSL names the printer generates; checks C33, C35, C41, C104): every function
+//! The compiled functions against the interpreter's (and the edge case on MSL names the printer generates; checks C33, C35, C41, C104): every function
 //! of the five M1 bodies is evaluated through `caller::Handle` on the interpreter's module and on
 //! the compiled one with the same input bytes, at three bias points and over a seeded sweep of
 //! 300 more (wide and negative biases, `LAST` on both sides of 0 and of the diode's `vcrit`, every

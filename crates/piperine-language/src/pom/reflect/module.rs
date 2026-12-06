@@ -7,7 +7,7 @@ use crate::pom::declaration::{
     ModuleData, ParamData, PortData, SignalData,
 };
 use crate::pom::bundles::BundleView;
-use crate::pom::design::Design;
+use crate::pom::Design;
 use crate::pom::ids::DeclarationId;
 use crate::pom::resolution::{PortKind, PomResolution};
 use crate::pom::body::LiteralKind;
@@ -760,5 +760,30 @@ impl<'d> Declaration<'d> {
     /// Cast this declaration to a generation, or return none for another kind.
     pub fn as_generation(self) -> Option<Generation<'d>> {
         matches!(self.kind(), DeclarationKind::Generation(_)).then_some(Generation { declaration: self })
+    }
+}
+
+impl<'d> Signal<'d> {
+    /// Every definition and commit whose place is rooted at this signal
+    /// (`s`, `s[i]`, `s.f`, `(s)`), in source order.
+    pub fn writers(self) -> Vec<super::ReflectedWriter<'d>> {
+        self.declaration().writers_of()
+    }
+}
+
+impl<'d> ReflectedPort<'d> {
+    /// Every definition and commit whose place is rooted at this port, in
+    /// source order.
+    pub fn writers(self) -> Vec<super::ReflectedWriter<'d>> {
+        self.declaration().writers_of()
+    }
+}
+
+impl<'d> ReflectedModule<'d> {
+    /// Every instance, in the whole design, whose `module()` is this module,
+    /// in source order.
+    pub fn instantiated_by(self) -> Vec<super::ReflectedInstance<'d>> {
+        let design = self.declaration().design();
+        design.index.instantiated_by(self.declaration().id()).iter().map(|e| super::ReflectedInstance::new(design, *e)).collect()
     }
 }

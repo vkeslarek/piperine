@@ -1,6 +1,5 @@
-//! The shape of each `analog-structure` form: switch branches and conditional contributions
-//! (AS-01, AS-03), derivative sites and their `abstol` pins (AS-07), guarded `limit` and
-//! `bound_step` sites, param events and reached carriers (AS-06, AS-14, AS-11). Each test builds
+//! The shape of each `analog-structure` form: switch branches and conditional contributions, derivative sites and their `abstol` pins, guarded `limit` and
+//! `bound_step` sites, param events and reached carriers. Each test builds
 //! a small body by hand and reads its shape entry by entry; every expected entry is written from
 //! the design (mechanisms 1 to 3) and abi.md, and every shape passes `piperine_abi::validate`. A body `check()` refuses is a
 //! plan error, not a panic.

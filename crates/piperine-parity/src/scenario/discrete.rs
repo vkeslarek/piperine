@@ -58,7 +58,7 @@ impl DiscreteTrace {
     }
 
     /// [`of`](Self::of) for a column of an enum with no payload, which a table prints by the variant's
-    /// name (composite-values CV-22): each row reads as the declaration index of its variant among
+    /// name: each row reads as the declaration index of its variant among
     /// `variants`, in declaration order. A name `variants` lacks panics naming the row.
     pub fn of_enum(table: &Table, name: &str, variants: &[&str]) -> DiscreteTrace {
         let column = NamedColumn::find(table, name);

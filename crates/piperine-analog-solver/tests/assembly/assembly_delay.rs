@@ -1,4 +1,4 @@
-//! `DELAY` terms (feature `solver-abi-analog`, SAN-05, SAN-03 AC 5, T6): in a
+//! `DELAY` terms: in a
 //! transient stage a term reads its accepted history at `t − td` (C9), and,
 //! inside the current step, interpolates toward the current value; in an
 //! equilibrium solve it is its value; a `td` beyond `max` fails naming

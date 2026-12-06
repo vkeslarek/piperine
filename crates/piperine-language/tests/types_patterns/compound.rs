@@ -1,4 +1,4 @@
-//! Compound values of `piperine_language::types` (feature `msl-digital`, DIG-03, DIG-06 AC 8): unit
+//! Compound values of `piperine_language::types`: unit
 //! enums and their variants (part I §2 rule 5), `Option`, tuple `let`s, `match` and `if let`.
 //! The positive cases are the buck's own enums and the stdlib's `Severity`, read as written.
 

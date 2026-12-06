@@ -6,7 +6,7 @@
 
 use super::super::body::{GenericArgumentNode, GenericArgumentsNode, BodyTypeKind};
 use super::super::declaration::{DeclarationKind, Direction, FieldData, DeclaredFieldsForm};
-use super::super::design::Design;
+use super::super::Design;
 use super::super::ids::{DeclarationId, FileId, BodyTypeId};
 use super::super::resolution::{NatureKind, PortKind, PomResolution};
 use crate::msl::{Diagnostic, Span};

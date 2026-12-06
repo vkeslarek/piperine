@@ -279,7 +279,7 @@ pub(crate) struct ReentryState {
 }
 
 /// The analog side's resume state: what a run re-entered at a captured step needs, besides the
-/// solution, to take every later step the continuous run took (HYG-04). The Newton history the
+/// solution, to take every later step the continuous run took. The Newton history the
 /// predictor reads, the step size the controller proposed, the previous accepted step, the size of
 /// the last accepted step, whether the last step was accepted, whether a restart is pending (the
 /// step after a discontinuity is first order and tested by the jump estimate), whether the last step read a jump, and the controller's memory.
@@ -423,7 +423,7 @@ impl TransientStep {
     }
 
     /// The labels of devices recorded into this step's `device_state`. Used
-    /// by the selective-recording contract (ABI-34): a `ProbeSelection`
+    /// by the selective-recording contract: a `ProbeSelection`
     /// requesting one device yields exactly that device's label here.
     /// Kept for a host that lists the device state a step holds (`tests/probe_selection.rs`).
     pub fn device_state_keys(&self) -> impl Iterator<Item = &str> {

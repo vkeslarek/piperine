@@ -1,4 +1,4 @@
-//! Aggregates in a const context (CV-36, CV-13 AC 3; part I §1.2.4, §1.2.5, §1.3, §3.2, H.5 to H.8):
+//! Aggregates in a const context (part I §1.2.4, §1.2.5, §1.3, §3.2, H.5 to H.8):
 //! tuples, arrays, structs, enum variants with fields, `Option`s, ranges and iterators evaluate at
 //! elaboration to the value they have at run time.
 //!
@@ -86,7 +86,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// The levels word the function `encode` of a hand-written `Repr` gives for the value `init` folds to: level `k`
-    /// is bit `k` (GN-05). The word is what a carrier of such a type is initialized with.
+    /// is bit `k`. The word is what a carrier of such a type is initialized with.
     pub(in crate::elaboration) fn encoded_word(&mut self, init: BodyExpressionId, encode: DeclarationId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let value = self.fold(init, bindings)?;
         self.levels_word(init, encode, value)

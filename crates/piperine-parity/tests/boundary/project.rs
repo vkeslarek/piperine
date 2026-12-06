@@ -1,4 +1,4 @@
-//! `ParityProject` (feature `msl-digital`, T2; checks C170 and the loader DIG-15 AC 3 stands on): a
+//! `ParityProject` (T2; checks C170 and the loader stands on): a
 //! root crate and a dependency crate read from disk (`tests/buck/divider/`), elaborated and
 //! compiled on the transpiled backend, and run on the solver; a design a stage refuses comes
 //! back with the name of that stage. The compiled library is built under `CARGO_TARGET_TMPDIR`.

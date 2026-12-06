@@ -1,4 +1,4 @@
-//! The subset after `msl-digital`, and the buck (DIG-07): every form of DIG-07 AC 1 that is still
+//! The subset after `msl-digital`, and the buck: every form of the digital subset that is still
 //! outside is `P0001` naming the construct, and `Buck` of `examples/buck`, loaded from disk as
 //! `buck_example.rs` loads it, type-checks with no diagnostic.
 
@@ -7,7 +7,7 @@ use piperine_language::pom::{Design, DesignDiagnostic};
 use piperine_language_fixtures::buck::BuckSource;
 use piperine_language::types::Types;
 
-/// One construct of DIG-07 AC 1: its name, a source that reaches it from `Top` and the words the
+/// One construct of the digital subset: its name, a source that reaches it from `Top` and the words the
 /// diagnostic must contain. The sources are over the embedded standard library and keep the
 /// construct where it matters: most are written in a reaction body.
 struct Row {

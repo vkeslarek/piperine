@@ -1,4 +1,4 @@
-//! Handles (generics GN-11, GN-12, part I §3.1.5): a function parameter of a nature type, and `self` of an
+//! Handles (part I §3.1.5): a function parameter of a nature type, and `self` of an
 //! `impl` on a nature, stands for the carrier the caller passes. A handle is read (a discrete one gives its
 //! value), probed (`v(a)`, `temp(self)`), passed on to another function and has carrier methods called on it
 //! (`a.prev()`); it is never returned or stored (`E0133`, `handles` rules below).

@@ -1,4 +1,4 @@
-//! The map of names to rename (CC-05): `.specs/features/code-clarity/renames.tsv`, which the rename
+//! The map of names to rename: `.specs/features/code-clarity/renames.tsv`, which the rename
 //! tasks execute and the naming guard reads.
 
 use std::collections::{BTreeMap, BTreeSet};

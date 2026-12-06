@@ -1,5 +1,5 @@
 //! `TypeItems`: the type arena of the IR as Rust items. Each source struct or enum prints as one
-//! Rust type, so the generated text reads like the source (CV-20 AC 4, design R3): a `struct` with
+//! Rust type, so the generated text reads like the source (design R3): a `struct` with
 //! named fields, a tuple struct, a unit struct, an `enum` with its variants and their fields. The
 //! derives are the ones the source states (Appendix H.8, `Repr` aside). A type that holds an `f64`,
 //! directly or through another type, is generic over the code's real `R` (D11), so `analog` code
@@ -309,7 +309,7 @@ impl TypeItems<'_> {
         if types.is_empty() { "0".to_string() } else { types.iter().map(|ty| format!("<{ty} as runtime::pin::Carried>::{what}")).collect::<Vec<_>>().join(" + ") }
     }
 
-    /// The associated items of the `Carried` of a type whose `Repr` the author wrote (§2, GN-05):
+    /// The associated items of the `Carried` of a type whose `Repr` the author wrote (§2):
     /// the value is `width` levels, written by the IR function `encode` (the value to `[bool; width]`)
     /// and read by `decode` (`[bool; width]` to `Option`). The pin holds the levels as an unsigned
     /// integer, level `k` being bit `k`. A `None` from `decode` is returned to the caller: it is

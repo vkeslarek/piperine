@@ -1,5 +1,4 @@
-//! The environment in reactions and discrete functions on the solver (feature
-//! `solver-crossings`, ENV-03; docs/spec Part IV §12.1.12, §14.4; abi.md §4.2): a reaction reads
+//! The environment in reactions and discrete functions on the solver (docs/spec Part IV §12.1.12, §14.4; abi.md §4.2): a reaction reads
 //! `temperature()` through its `GLOBAL TEMPERATURE` pin and `gmin()`, `source_scale()` as the
 //! ambient inputs `GMIN` and `SOURCE_SCALE`, which hold the session's `gmin` and 1.0 at every
 //! instant, in the operating point and in the transient; a discrete function reads the same.

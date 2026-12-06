@@ -10,7 +10,7 @@ use super::body::BlockNode;
 use super::declaration::{
     DeclarationKind, GenerationElseNode, GenerationData, GenericParamData, NamespaceOrigin, NatureFieldNode,
 };
-use super::design::Design;
+use super::Design;
 use super::ids::{CrateId, DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, BodyTypeId};
 use super::meta::{AttributeArgumentNode, AttributeInputNode, PomMetadata};
 use super::resolution::{CallClass, PomResolution, StructClass};

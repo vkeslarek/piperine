@@ -30,3 +30,6 @@ test = false
 name = "book_buck"
 path = "tests/book_buck.rs"
 test = false
+
+[lints]
+workspace = true

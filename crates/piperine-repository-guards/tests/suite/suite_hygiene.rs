@@ -1,5 +1,5 @@
 //! Suite hygiene: the invariants that keep the test suite honest, enforced by
-//! the suite itself (P6/CLN-05, CLN-08).
+//! the suite itself (P6).
 //!
 //! P6 found 38 tests in two files that had been switched off with
 //! `#![cfg(any())]` — one of them named in `CLAUDE.md` as a test of record —
@@ -9,7 +9,7 @@
 //! Each walks the repository's own sources (never a hardcoded list of test
 //! names) so it cannot pass stale, and every failure names `file:line`.
 //!
-//! ## The root test-naming rule (MD-28 · CLA-13)
+//! ## The root test-naming rule (MD-28)
 //!
 //! The root package is a thin re-export shell (MD-20), so root `tests/` is for
 //! the shell's own proofs — nothing else. Two shapes, and only two:
@@ -129,8 +129,7 @@ impl RootTargetRules {
     }
 }
 
-/// The library-source walk reaches the three solver crates and `piperine-language`
-/// (feature `solver-restructure`, SR-07): a guard that cannot see a crate
+/// The library-source walk reaches the three solver crates and `piperine-language`: a guard that cannot see a crate
 /// enforces nothing over it.
 #[test]
 fn the_walk_covers_the_three_solver_crates() {
@@ -325,7 +324,7 @@ fn every_ignored_doc_example_is_registered() {
 
 // ─── 4. Every integration target states its scope ─────────────────────────────
 
-/// MD-28 rule 2: integration tests are grouped **by functionality**. A target
+/// Rule 2: integration tests are grouped **by functionality**. A target
 /// that cannot say in one `//!` line what it covers is not grouped — it is a
 /// pile. This is the mechanical half of that rule (the semantic half is the
 /// P6 allocation audit).
@@ -682,18 +681,16 @@ const WORKSPACE_CRATE_IDENTS: [&str; 10] = [
 /// exhaustiveness (the shape the guards above use): an unregistered offender
 /// fails, and a registered entry that vanishes or stops needing its exemption
 /// fails just as loudly.
-///
 /// None registered now (the Book target's root names `piperine::`, so it satisfies the rule). Registered before: `ngspice_parity_matrix.rs` is the ngspice model × domain
-/// coverage registry (NGP-15/MD-31): a repo-policy proof in the
+/// coverage registry (MD-31): a repo-policy proof in the
 /// `capabilities_contract.rs` shape — a data table plus a filesystem walk of
 /// `tests/e2e/twins/` and the golden targets — so it links no workspace crate,
 /// the same standing this file has (skipped as [`SELF`]).
 /// `lrm_conformance_matrix.rs` is the lrm-conformance-closure LRMC-ID
-/// registry (MD-31, T9): a data table plus `include_str!`-parsing of
+/// registry: a data table plus `include_str!`-parsing of
 /// `.specs/features/lrm-conformance-closure/spec.md` and a filesystem read
 /// of each closing test's file — same repo-policy-proof standing, no
-/// workspace crate linked. `lrm_section_coverage.rs` (T4/T5,
-/// lrm-conformance-wave2) is the same shape one wave over: a `VAMS-LRM-2-4.md`
+/// workspace crate linked. `lrm_section_coverage.rs` is the same shape one wave over: a `VAMS-LRM-2-4.md`
 /// heading parse + `coverage_exclusions.toml` read + `//! LRM-COVERS:`
 /// source scrape, no workspace crate linked either. An entry added here must move the expected
 /// set in [`root_targets_match_the_naming_rule`] with it, so the exemption
@@ -867,7 +864,7 @@ fn the_removed_form_walk_fails_on_a_planted_line() {
     }
 }
 
-/// The explicit model of unknowns (explicit-unknowns, EU-20): which `.msl` sources may still spell a removed name,
+/// The explicit model of unknowns: which `.msl` sources may still spell a removed name,
 /// and which test replaced each test that pinned an unknown behavior.
 struct RemovedUnknownForms;
 

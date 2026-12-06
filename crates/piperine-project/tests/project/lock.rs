@@ -1,4 +1,4 @@
-//! Scope: `Piperine.lock` (feature `msl-packages`, PKG-13): the lockfile that records the commit
+//! Scope: `Piperine.lock`: the lockfile that records the commit
 //! of each git package, its fixed format and order, the pin that survives a moved branch, and
 //! (with `Options { update }`) the update, the pruning of stale entries, `E0176` for an invalid
 //! file, and the offline resolution of a locked checkout. Every repository is a local one in a

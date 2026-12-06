@@ -91,7 +91,7 @@ pub struct TransientSolver<'a> {
     /// state reflects them. Milestone-1: a seed (the companion model's
     /// first step may show a transient); full enforced-hold is deferred.
     initial_conditions: Vec<InitialValue<AnalogReference, f64>>,
-    /// Convergence plan owning the timestep strategy (ABI-42). The transient
+    /// Convergence plan owning the timestep strategy. The transient
     /// driver delegates `propose_time_step`/`reject_time_step` to `plan.stepper()` — the
     /// plan is the single strategy owner across analyses (Newton +
     /// Homotopy + Stepper).
@@ -99,7 +99,7 @@ pub struct TransientSolver<'a> {
     /// Convergence tunables for this analysis (MD-04). Defaults on
     /// construction; hosts override before [`solve`](Self::solve).
     pub policy: piperine_analog_solver::tolerances::Policy,
-    /// Host-scheduled live parameter writes (LIVE-06/09), in scheduling order:
+    /// Host-scheduled live parameter writes, in scheduling order:
     /// last write wins per param.
     sets: Vec<ScheduledSet>,
     /// Host-scheduled writes of a value to a discrete net, in scheduling order.
@@ -121,7 +121,7 @@ impl<'a> TransientSolver<'a> {
         Self::with_plan(circuit, options, context, piperine_analog_solver::convergence::ConvergencePlan::default())
     }
 
-    /// Build a transient solver with an explicit convergence plan (ABI-42):
+    /// Build a transient solver with an explicit convergence plan:
     /// the plan's stepper owns the timestep strategy; the driver delegates
     /// `propose_time_step`/`reject_time_step` to it.
     pub fn with_plan(
@@ -181,7 +181,7 @@ impl<'a> TransientSolver<'a> {
         })
     }
 
-    /// Replace the convergence plan (ABI-42). The host plugs in a plan with a
+    /// Replace the convergence plan. The host plugs in a plan with a
     /// custom stepper; the driver delegates rejection/proposal to it.
     /// Kept for a host that sets the convergence plan of a transient (`tests/stepper_fold.rs`).
     pub fn set_plan(&mut self, plan: piperine_analog_solver::convergence::ConvergencePlan) {
@@ -189,7 +189,7 @@ impl<'a> TransientSolver<'a> {
     }
 
     /// Validate the `ProbeSelection` against the assembled circuit at setup
-    /// time (ABI-35). Each `(instance path, observable name)` request must
+    /// time. Each `(instance path, observable name)` request must
     /// name an instance that exists and a term or `VAR` watch of its shape —
     /// otherwise fail loud with a named error before the run starts, not
     /// silently record nothing.
@@ -281,7 +281,7 @@ impl<'a> TransientSolver<'a> {
     /// (idt/operator state) post-date the in-step snapshot — re-attach so
     /// the recorded state matches this point. Device-state recording is
     /// gated by either `record_device_state` (full-bank shorthand) or a
-    /// non-empty `probe_selection` (selective recording — ABI-34).
+    /// non-empty `probe_selection` (selective recording —).
     fn record_step(&self, steps: &mut Vec<TransientStep>, t_next: f64, snapshot: TransientStep) {
         if self.options.keep == Keep::Every && t_next >= self.options.record_from {
             let snapshot = if self.options.record_device_state

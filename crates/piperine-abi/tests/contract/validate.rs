@@ -1,4 +1,4 @@
-//! Shape-local validation (feature `solver-abi-core`, SAC-09, abi.md §9):
+//! Shape-local validation (abi.md §9):
 //! each of the fifteen rules refuses one planted defect in the resistor
 //! (§11.1) or the D flip-flop (§11.4), naming the rule, the entry and its
 //! origin; a zeroed entry is an unknown constant; an index is checked before

@@ -1,7 +1,7 @@
-//! `CleanCommand`: `piperine clean` (CLI-18). Removes `<project>/target`, and with `--cache`
+//! `CleanCommand`: `piperine clean`. Removes `<project>/target`, and with `--cache`
 //! the entries of the cache of compiled designs that the transpiler's settings name: only what
 //! the transpiler's layout writes under `<cache>/rust`, and only from a directory that holds no
-//! project, working directory or home directory (CLI-18 AC 5). Nothing else.
+//! project, working directory or home directory. Nothing else.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};

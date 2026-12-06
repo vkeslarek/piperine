@@ -1,5 +1,5 @@
-//! Scope: the type rows of the analog operators of `analog-operators` (AO-01 to AO-09): `ddx`
-//! with `E0451` and `E0450`, and the rows of `delay`, `noise` and `simparam` (T23). Every source
+//! Scope: the type rows of the analog operators of `analog-operators`: `ddx`
+//! with `E0451` and `E0450`, and the rows of `delay`, `noise` and `simparam`. Every source
 //! is `Top` with two `E` nodes and an `analog` block under test.
 
 

@@ -1,5 +1,4 @@
-//! Bundle connections and the places a bundle is no value (feature `resolved-nets-bundles`, BN-03; spec part II
-//! §7 rules 8, 9 and 14). A bundle port of a placement takes a bundle carrier of the same `struct` (each field joins the
+//! Bundle connections and the places a bundle is no value (spec part II §7 rules 8, 9 and 14). A bundle port of a placement takes a bundle carrier of the same `struct` (each field joins the
 //! field of the same name, §7 rule 14) or a literal `Cell { wl: w, bl: b }` that names every field once. A field of a
 //! literal is a carrier or a node of the field's nature (`E0263`), a bundle of another `struct` does not connect
 //! (`E0251`), and a bundle read as a value, or a literal written anywhere but a connection, is `E0264`.

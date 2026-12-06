@@ -6,3 +6,6 @@ description = "The counting allocator the memory-bound tests share (dev-only)"
 publish = false
 
 [dependencies]
+
+[lints]
+workspace = true

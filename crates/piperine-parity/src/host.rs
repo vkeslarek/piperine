@@ -1,4 +1,4 @@
-//! A twin run the way a user runs it (host-ii HII-03 to HII-07): through the host library's
+//! A twin run the way a user runs it: through the host library's
 //! `Session`, with the run keys of `piperine run` (`temp`, `input`, `output`, `wrt`, `period`, ...),
 //! so a parity target holds what the run keys do against ngspice and not only what the solver
 //! gives a hand-built context.

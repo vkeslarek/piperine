@@ -39,7 +39,7 @@ pub struct DcSystem<'a> {
     /// driver's internal t=0 solve — empty for a standalone DC analysis.
     pub uic_clamps: Vec<crate::analyses::transient::UicClamp>,
     /// The `TIME` ambient input of the solve: 0 for a DC analysis, the start time for the
-    /// operating point of a transient that starts later (HYG-12).
+    /// operating point of a transient that starts later.
     pub time: f64,
 }
 
@@ -156,7 +156,7 @@ pub struct DcSolver<'a> {
     /// How many plain-Newton attempts the convergence plan drove (1 = no
     /// homotopy). `SolverStats::homotopy_levels` is this minus the first.
     newton_calls: usize,
-    /// One-deep checkpoint (ABI-07), taken before each homotopy attempt and
+    /// One-deep checkpoint, taken before each homotopy attempt and
     /// restored on strategy fallthrough: the assembly's term histories and
     /// limit states start clean on the next retry.
     assembly_checkpoint: Option<AssemblySnapshot>,
@@ -234,7 +234,7 @@ impl<'a> DcSolver<'a> {
     }
 
     /// The operating point of another analysis (`global::AC` or `global::NOISE`): the same solve,
-    /// its digital side carrying the caller's analysis global instead of `DC` (§11.1.1, FIX-11).
+    /// its digital side carrying the caller's analysis global instead of `DC` (§11.1.1).
     pub fn under(circuit: &'a mut CircuitInstance, context: AnalysisContext, analysis: u32) -> crate::circuit::result::Result<Self> {
         let mut dc = Self::new(circuit, context)?;
         dc.analysis = analysis;

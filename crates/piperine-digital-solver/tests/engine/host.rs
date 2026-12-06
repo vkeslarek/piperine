@@ -1,6 +1,4 @@
-//! Host writes, the parameter cone and the shadow
-//! (feature `solver-abi-digital`, SAD-18 and SAD-19; abi.md §3.1 P5
-//! and P6, §6 C6): a host write is a commit at microstep 0, a `STRUCTURAL`
+//! Host writes, the parameter cone and the shadow (abi.md §3.1 P5 and P6, §6 C6): a host write is a commit at microstep 0, a `STRUCTURAL`
 //! write mid-run is refused, a param write is checked on a copy of the store
 //! first.
 

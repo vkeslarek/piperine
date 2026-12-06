@@ -1,9 +1,7 @@
-//! Crossings, samples and step caps on the transient of a circuit of devices
-//! (SAI-11, SAI-02; abi.md C6, R2, §4.3): a `CROSS` watch that fired is a
+//! Crossings, samples and step caps on the transient of a circuit of devices (abi.md C6, R2, §4.3): a `CROSS` watch that fired is a
 //! commit to its event pin at microstep 0 of the landing; a reaction reads the
 //! accepted solution; the smallest of several `CAP` watches bounds the next
-//! step, whatever their order. A crossing is located inside its step
-//! (`solver-crossings`, SCX-01; docs/spec §17.3): within `ttol` plus one tick
+//! step, whatever their order. A crossing is located inside its step (docs/spec §17.3): within `ttol` plus one tick
 //! or `etol`, on a tick, the earliest first, not after a jump.
 
 use piperine_device_fixtures::circuit;

@@ -1,5 +1,4 @@
-//! The generic `extern "C"` thunks over a Rust `Device` (feature
-//! `solver-abi-core`, SAC-04, SAC-05, SAC-06): the pointers of `module::<D>`
+//! The generic `extern "C"` thunks over a Rust `Device`: the pointers of `module::<D>`
 //! call the device, `destroy` drops it and releases its shape, a panic or a
 //! `Fault` is a `FAULT` with its message in the note and no unwinding,
 //! `cx.commit` reaches `Host.commit` once, `Flow::Finish` is `FINISH`, a value

@@ -1,4 +1,4 @@
-//! `BuildCommand`: `piperine build` (CLI-15). Open a session for every run, which compiles its
+//! `BuildCommand`: `piperine build`. Open a session for every run, which compiles its
 //! top on its backend, and say what it did; a run that fails is reported and the others go on.
 
 use std::io::Write;

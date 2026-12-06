@@ -1,5 +1,4 @@
-//! What a `noise` run names: the output it measures and the input it refers the noise to
-//! (analog-operators AO-05). Both are resolved against the design before anything compiles, so
+//! What a `noise` run names: the output it measures and the input it refers the noise to. Both are resolved against the design before anything compiles, so
 //! a name that matches nothing is `E0801`, never a solver fault.
 
 use piperine_ir::Ir;

@@ -1,3 +1,5 @@
+# Kept (T152): the comparisons of a name with a string that still stand after T103-T114, as the guard counts them. T114 recorded
+# that the box cannot fully close (tasks.md, Departure T114); the list is a ratchet and only shrinks.
 crates/piperine-language/src/elaboration/analog/nature.rs	3
 crates/piperine-language/src/elaboration/constants/evaluator/numbers.rs	1
 crates/piperine-language/src/elaboration/digital/drive_overlaps.rs	2

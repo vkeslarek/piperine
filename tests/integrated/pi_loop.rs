@@ -1,4 +1,4 @@
-//! `pi_loop` (IT-08): the plant of `pwm_filter` closed through an 8-bit ADC (one sample at each wrap of the
+//! `pi_loop`: the plant of `pwm_filter` closed through an 8-bit ADC (one sample at each wrap of the
 //! counter, 100 in 100 us) and a Q6 PI controller in a reaction. [`PiController`] is the controller
 //! written from its equations; it is run on the codes the table commits and must give every duty
 //! the run committed, bit for bit. The regulation bounds are derived in the design: one count of

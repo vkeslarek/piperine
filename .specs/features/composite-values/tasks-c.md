@@ -16,6 +16,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run dsarr**: `cargo test -p piperine-digital-solver --test plan array_nets::`
 **Run bind**: `cargo test -p piperine-solver --test transient array_windows::`
 **Run rt**: `cargo test -p piperine-transpile --lib rt::array`
+**Run rt_runtime**: `cargo test -p piperine-transpile --lib runtime::`
 **Run irarr**: `cargo test -p piperine-ir --test model carrier_arrays::`
 **Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run planarr**: `cargo test -p piperine-plan --test shape carrier_arrays::`
@@ -795,7 +796,7 @@ Proof: run dsarr | test a_sparse_array_stores_only_written_elements_and_rewinds 
 Proof: run bind | test a_window_binds_a_pin_to_elements_of_an_array_net ... ok
 
 **C136** - `rt::CarrierArray` panics on an index at or past the end, naming the carrier and the index. (CV-25, AC 5, the runtime half; T69)
-Proof: run rt | test carrier_array_index_past_the_end_panics_naming_it ... ok
+Proof: run rt_runtime | test runtime::array::tests::carrier_array_index_past_the_end_panics_naming_it ... ok
 
 **C137** - `Ir::check` accepts element forms on an array carrier only, with an integer index and a constant element in range. (CV-24, AC 2, the IR half; T70)
 Proof: run irarr | test element_forms_are_checked_against_the_array ... ok
@@ -815,9 +816,9 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 **C142** - The fences the arrays of carriers lift (E.5, §8.2's `UartShift`, §22.1.3) are held to the checker. (CV-37, AC 2; T89)
 Proof: run galleries | test the_fences_composite_values_lifted_are_checked ... ok
 
-**C143** - natures#2 and modules#10 no longer refuse for the array of carriers; their remaining refusals are named. (CV-37, AC 2, the Book half; T89)
-Proof: run book | test the_signal_list_elaborates_and_only_the_net_nature_is_missing ... ok
-Proof: run book | test the_memory_bank_is_refused_for_its_generic_module ... ok
+**C143** - natures#2 and modules#10 no longer refuse for the array of carriers; their remaining refusals are named. (CV-37, AC 2, the Book half; T89) (retired by code-clarity T155: generic modules left the unfinished-forms gate (generics phase C, commit b0d6148ea) and the memory bank row now runs (commit 2882e166f, resolved-nets-bundles, MD-83))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C144** - The twins print the bytes they printed before phase C, with `ToleranceContract` unedited. (CV-35, AC 1; T90)
 Proof: `cargo test -p piperine-cli --test twins`

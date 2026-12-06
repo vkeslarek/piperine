@@ -1,5 +1,4 @@
-//! `∂F/∂param` of an instance (feature `solver-abi-integration`, T8; abi.md
-//! §10 "Host procedures"): the declared partial of a `FLOW` term against a
+//! `∂F/∂param` of an instance (abi.md §10 "Host procedures"): the declared partial of a `FLOW` term against a
 //! discrete pin, scaled by the derivative of the pin's bytes with respect to
 //! the param, as residual-shaped right-side stamps. Values are computed here
 //! by hand.

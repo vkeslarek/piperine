@@ -1,4 +1,4 @@
-//! Inference of the generic arguments of a call (part I §3.8.5, §3.8.7, §1.4.4, GN-01): the
+//! Inference of the generic arguments of a call (part I §3.8.5, §3.8.7, §1.4.4): the
 //! arguments written with `::<..>` first, then unification of each parameter's type with the type
 //! of its argument and of the result with the type the call is expected to have, a const argument
 //! from the length of an array argument, then the defaults. A parameter left open is `E0181`

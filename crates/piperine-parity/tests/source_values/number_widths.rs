@@ -1,4 +1,4 @@
-//! Number widths run from MSL source on the Rust backend (composite-values phase D, CV-29 to CV-32, CV-36): one test per
+//! Number widths run from MSL source on the Rust backend: one test per
 //! type family, each model a table of expressions over carriers (`tests/number_widths/*.msl`, written from the table of
 //! this file) elaborated by the front end, compiled on the transpiled backend and run on the solver. Every expected
 //! value is computed in the test, never read back from the model: `f32` by Rust's own `f32`; the exact operations of
@@ -489,7 +489,7 @@ impl Vectors {
 struct VectorTable;
 
 impl VectorTable {
-    /// How many vectors each method is run on (CV-31 AC 1).
+    /// How many vectors each method is run on.
     const PER_METHOD: usize = 50;
 
     /// The table: for each method, `PER_METHOD` rows spread evenly over its vector file, among those whose inputs a
@@ -744,7 +744,7 @@ const A_MAGNITUDE: u128 = 0xfedc_ba98_7654_3210_0123_4567_89ab_cdef;
 struct WideTable;
 
 impl WideTable {
-    /// The widths of CV-32 AC 1, each as `UInt` and `Int`.
+    /// The number widths, each as `UInt` and `Int`.
     const WIDTHS: [u32; 5] = [65, 100, 128, 200, 1000];
 
     /// The table.

@@ -322,7 +322,7 @@ pub enum Expression {
     },
     /// `T::default()` (H.8 rule 4): the type is the one written.
     Default(ValueType),
-    /// `table_model(x, table, control)` (§22.2.15, PI-10): the interpolant of the `table` of `(abscissa,
+    /// `table_model(x, table, control)` (§22.2.15): the interpolant of the `table` of `(abscissa,
     /// value)` samples, strictly increasing in the abscissa, read at `x`, an `f64`. The table and the
     /// control are elaboration constants, so the form holds them and the run only evaluates it.
     Table {
@@ -343,8 +343,7 @@ pub enum Expression {
         /// Interpolation and extrapolation rules.
         control: TableControl
     },
-    /// `x[index]`: the value of one element of the array carrier `carrier`, `index` an integer expression (any
-    /// integer; a run-time index past the end is a fault of the run, CV-25 AC 5). Typed as the carrier's `value_type`.
+    /// `x[index]`: the value of one element of the array carrier `carrier`, `index` an integer expression (any integer; a run-time index past the end is a fault of the run). Typed as the carrier's `value_type`.
     CarrierElement {
         /// The array carrier's index in the body.
         carrier: u32,

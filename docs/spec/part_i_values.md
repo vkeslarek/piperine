@@ -1188,7 +1188,7 @@ argument       ::= expr | IDENT ':' expr | '..' IDENT                           
   compilation; there is no map and no dynamic value. Each field's type **MUST** implement
   `RecordValue`.
 - **§3.2.14** A function with a named variadic is instantiated once per record type, as any
-  generic function is ([§3.8](#38-generics)).
+  generic function is ([§3.8](#38-generics-and-bounds)).
 - **§3.2.15** In the body, the named variadic is a value of type `F`. A body that knows only
   `F: RecordFields` may pass it whole as the named variadic of another call, written `..name`,
   alone or after other fields; a field of the same name written twice is an error.

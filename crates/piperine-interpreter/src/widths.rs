@@ -1,4 +1,4 @@
-//! The number widths the interpreter does not run (R1, CV-34): `f16`, `f32`, `f128` and an integer
+//! The number widths the interpreter does not run (R1): `f16`, `f32`, `f128` and an integer
 //! wider than 64 bits. The interpreter is frozen at the M1 analog subset, so
 //! [`Interpreter::new`](crate::Interpreter::new) names each such type a body holds and refuses the
 //! design instead of running it wrong. The check comes before `CompositeForms`.

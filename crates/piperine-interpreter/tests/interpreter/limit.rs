@@ -1,4 +1,4 @@
-//! The function of a `limit` site (feature `ir-interp`, INT-10 AC 1 to 3): `PROPOSED` is the
+//! The function of a `limit` site: `PROPOSED` is the
 //! site's input `x` with its partials against the pins, `LIMITED` is `f(x, old)`; `old` is the
 //! seed (or `x` with no seed) when `AGE` is 0 or `STATIC` and `AGE` is 1, else `LAST` (abi.md
 //! A2); starting from the seed, a limited value below it is raised to it (§18 rule 2).

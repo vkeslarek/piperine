@@ -1,4 +1,4 @@
-//! Static dispatch through a bound in the constant evaluator (§3.7.8, GN-04, §3.1.4): `n.vth()` of a parameter `N: Mosfet` runs
+//! Static dispatch through a bound in the constant evaluator (§3.7.8, §3.1.4): `n.vth()` of a parameter `N: Mosfet` runs
 //! the `impl` of the concrete type the instance being evaluated names, or the trait's own default body.
 
 use super::ConstEval;

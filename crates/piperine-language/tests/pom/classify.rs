@@ -1,5 +1,4 @@
-//! Scope: the classifications the resolver makes over names (POM-09 and the
-//! behavior-block binding): which module a behavior block belongs to and the
+//! Scope: the classifications the resolver makes over names (and the behavior-block binding): which module a behavior block belongs to and the
 //! errors `E0401`, `E0402` and `E0403` when it does not; what a declared type
 //! makes of a port (`PortKind`) and of a struct (the bundle flag); and what a
 //! call or a `Name { .. }` expression is: instance, template, literal; and what
@@ -570,7 +569,7 @@ module M(in clk: Bit, p: Electrical, w: Wire, pr: Pair, a: f64) {
         let items = design.root().children().into_iter().filter_map(|c| c.as_impl()).filter(|i| i.self_value_type().text() == owner).flat_map(|i| i.items());
         PomResolution::Declaration(items.into_iter().find(|f| f.name() == Some(name)).unwrap_or_else(|| panic!("`{name}` in an impl of {owner}")).id())
     };
-    let builtin = |name: &str| PomResolution::Builtin(piperine_language::pom::builtin_method(name).unwrap());
+    let builtin = |name: &str| PomResolution::Builtin(piperine_language::pom::BuiltinId::method_named(name).unwrap());
     // `rise` is declared by the prelude's `impl Bit`.
     let rise = design.nature("Bit").unwrap().impls().into_iter().flat_map(|i| i.items()).find(|f| f.name() == Some("rise")).unwrap();
     let prelude_rise = PomResolution::Declaration(rise.id());
@@ -591,8 +590,8 @@ module M(in clk: Bit, p: Electrical, w: Wire, pr: Pair, a: f64) {
     assert_eq!(PreludeDesign::member_resolution(&design, "a.rise()"), PomResolution::Deferred(piperine_language::pom::DeferReason::ReceiverTypeUnknown));
 }
 
-/// POM-09 AC 1: a generic is a carrier because its bound resolves to the
-/// core `Nature` (POL-03); an unresolved bound is `Unknown`, and another trait
+/// A generic is a carrier because its bound resolves to the
+/// core `Nature`; an unresolved bound is `Unknown`, and another trait
 /// that is merely spelled `Nature` is a value bound.
 #[test]
 fn generic_carrier_follows_the_resolved_bound() {
@@ -612,7 +611,7 @@ fn generic_carrier_follows_the_resolved_bound() {
 
 /// A name written for a port, a param, a field or a parameter that the callee
 /// does not have names nothing: the slot stays `Unresolved` and one diagnostic
-/// is reported at the name, under the code the spec assigns (POL-18, D11):
+/// is reported at the name, under the code the spec assigns (D11):
 /// `E0320` for a param, `E0140` for a named argument, `E0186` for a struct field.
 #[test]
 fn named_binding_without_a_target_reports_the_spec_code() {
@@ -644,7 +643,7 @@ module Top() {
     assert_eq!(params.as_ref().unwrap()[0].resolution, PomResolution::Unresolved);
 }
 
-/// POL-18 AC 1: a param block names no param of the module, or names one twice:
+/// A param block names no param of the module, or names one twice:
 /// one `E0320` at the name, no `E0161`; the first of two equal names still links.
 #[test]
 fn param_block_errors_are_e0320() {
@@ -673,7 +672,7 @@ module Top() {
     assert_eq!(params[1].resolution, PomResolution::Unresolved);
 }
 
-/// POL-18 AC 2: a named argument that names no parameter written `Option<..>`,
+/// A named argument that names no parameter written `Option<..>`,
 /// or one an earlier argument bound, is one `E0140` at the name, no `E0161`.
 #[test]
 fn named_argument_errors_are_e0140() {
@@ -710,7 +709,7 @@ module Top() {
     assert_eq!(args_of("g(1.0, 2.0, b: 3.0)")[2], PomResolution::Unresolved);
 }
 
-/// POL-18 AC 3: a bundle literal that names a field the bundle lacks, or one
+/// A bundle literal that names a field the bundle lacks, or one
 /// twice, is one `E0263` at the name, no `E0161`; the first of two equal names links.
 #[test]
 fn bundle_literal_field_errors_are_e0263() {
@@ -736,7 +735,7 @@ module Top() {
     assert_eq!(fields[1].resolution, PomResolution::Unresolved);
 }
 
-/// POL-18 AC 4: an unknown field of a struct literal and of a struct pattern is
+/// An unknown field of a struct literal and of a struct pattern is
 /// one `E0186` at the name; the shorthand pattern `S { a }` still binds and links.
 #[test]
 fn unknown_struct_field_is_reported_in_literals_and_patterns() {
@@ -813,7 +812,7 @@ module Top() {
     assert_eq!(top_file.to_ast(), parsed);
 }
 
-/// POL-03 AC 3: `Nature` is a core name, so a generic bounded by it is a
+/// `Nature` is a core name, so a generic bounded by it is a
 /// carrier with no prelude registered and no diagnostic.
 #[test]
 fn nature_bound_is_builtin_and_classifies_the_port() {
@@ -828,7 +827,7 @@ fn nature_bound_is_builtin_and_classifies_the_port() {
     assert!(matches!(bound.segments()[0].resolution, PomResolution::Builtin(b) if b.info().kind == piperine_language::pom::BuiltinKind::Trait));
 }
 
-/// POL-05 AC 3: on `E0403` each name of the block links to the module's
+/// On `E0403` each name of the block links to the module's
 /// generic of the same name, never the one at the same position.
 #[test]
 fn mismatched_behavior_names_bind_by_name() {
@@ -860,7 +859,7 @@ digital<N, T> for M<N, T> { on at(1.0) { let a = N; let b = T::WIDTH; let c = Ot
     assert!(PreludeDesign::with_code(&design, "E0161").is_empty());
 }
 
-/// POL-05 AC 4 (D13): a block binds to its module from any namespace of the
+/// A block binds to its module from any namespace of the
 /// module's own file.
 #[test]
 fn behavior_binds_across_namespaces_of_one_file() {
@@ -875,7 +874,7 @@ mod b { analog for super::a::M { } }
     assert_eq!(m.behaviors().len(), 2);
 }
 
-/// POL-18 AC 5: an `extern` module lists params only, has no result and no
+/// An `extern` module lists params only, has no result and no
 /// value input: one `E0370` for each offender, at the item, the result type or
 /// the port.
 #[test]
@@ -904,7 +903,7 @@ module Plain(in a: f64, p: Electrical) -> f64 { signal s: Electrical; }
     assert_eq!(PomSource::codes(&design), ["E0370"; 4], "{:?}", design.diagnostics());
 }
 
-/// POL-18 AC 6: an `extern "C" fn` with a body, or a function that is neither
+/// An `extern "C" fn` with a body, or a function that is neither
 /// `extern` nor a trait item without one, is one `E0125` at the function's name.
 #[test]
 fn function_body_rule_is_e0125() {
@@ -928,7 +927,7 @@ impl Tr for S { fn in_impl(self) -> f64; }
     }
 }
 
-/// POL-18 AC 7: a nature that repeats a field, mixes discrete and continuous
+/// A nature that repeats a field, mixes discrete and continuous
 /// fields, or has neither `value` nor `potential` is one `E0201` at its name
 /// and `kind() == NatureKind::Invalid`.
 #[test]
@@ -952,7 +951,7 @@ nature Disc { value: f64 }
     }
 }
 
-/// POL-19 AC 1: the first argument of an access call has a declared nature
+/// The first argument of an access call has a declared nature
 /// that declares no access of that name: the callee stays `Unresolved`, the
 /// call is not a `Probe`, and one `E0206` is reported at the callee.
 #[test]
@@ -985,7 +984,7 @@ analog for M {
     }
 }
 
-/// POL-19 AC 2: a carrier method called on an array of carriers is `E0211`
+/// A carrier method called on an array of carriers is `E0211`
 /// and stays `Unresolved`; indexed to an element it resolves to the `impl`
 /// function; a name that is not a carrier method defers with no diagnostic.
 #[test]

@@ -1,4 +1,4 @@
-//! Discrete carriers (DIG-02, DIG-04): the type of a `signal` or a port of a discrete nature (`Bit<T>` or a project's),
+//! Discrete carriers: the type of a `signal` or a port of a discrete nature (`Bit<T>` or a project's),
 //! the types a carrier may hold (`E0112`), initial values (`E0210`) and the history read `prev` (part II §5, part I §3.3).
 //!
 //! A carrier has the type `CheckedType::Carrier { nature, value }`; reading it gives `value`. The checker reads
@@ -264,7 +264,7 @@ impl CarrierTyping<'_, '_> {
     }
 
     /// `T::WIDTH` written with a concrete `Repr` type `T` as its first segment: the level count
-    /// of `T`, a const `u32` (§2, US-02 AC 3). `None` when `expr` is not such a path, so the caller
+    /// of `T`, a const `u32` (§2). `None` when `expr` is not such a path, so the caller
     /// reports it as it reports any other built-in name.
     pub(in crate::types) fn width_read(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();

@@ -1,10 +1,9 @@
-//! `Verdict`: pass or fail of one run under `piperine test` (CLI-16). The records of the
+//! `Verdict`: pass or fail of one run under `piperine test`. The records of the
 //! reserved `checks` stream are the checks; a check whose `pass` is not true fails
 //! the run. Every check record counts, a passing one too: what a terminal hides never reaches
 //! this type's input as a filter. A `sim` record with `failed = true` (what `fatal` writes) fails
-//! the run with its `msg` (HII-15). The last
-//! margin of each `target` is kept and never fails it (HII-16, the user's decision X3: a target
-//! informs, `require` is the constraint).
+//! the run with its `msg`. The last
+//! margin of each `target` is kept and never fails it (the user's decision X3: a target informs, `require` is the constraint).
 
 use piperine_ir::{ReservedField, ReservedStream};
 

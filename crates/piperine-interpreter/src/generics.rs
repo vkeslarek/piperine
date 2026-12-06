@@ -23,7 +23,7 @@ impl GenericForms {
 }
 
 impl GenericForms {
-    /// One refusal for each type of `ir` whose `Repr` is written by hand (GN-05): the interpreter
+    /// One refusal for each type of `ir` whose `Repr` is written by hand: the interpreter
     /// lays a value out by `#[derive(Repr)]` only.
     pub(crate) fn hand_written_types(ir: &Ir) -> Vec<Broken> {
         ir.types()

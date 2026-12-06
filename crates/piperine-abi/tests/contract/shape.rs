@@ -1,4 +1,4 @@
-//! The owned shape builder (feature `solver-abi-core`, SAC-07): a shape built
+//! The owned shape builder: a shape built
 //! with `ShapeBuffer` reads back through its raw pointers, its lists stay valid
 //! until the last `ShapeRef` is dropped, and a `ShapeRef` may cross threads.
 

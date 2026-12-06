@@ -1,4 +1,4 @@
-//! A folded composite as an IR constant (CV-36; part I §1.5.25): the value `ConstEval` holds as a
+//! A folded composite as an IR constant (part I §1.5.25): the value `ConstEval` holds as a
 //! tree (`ConstTree`) becomes a `Constant::Aggregate` of the builder's arena, its parts typed by the
 //! IR type the checker gave the expression.
 //!
@@ -85,7 +85,7 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
-    /// The constant of `expr`, a value of type `T` bound to a param of type `Option<T>`: `Some` of it (§3.2.3, PI-03 AC 2).
+    /// The constant of `expr`, a value of type `T` bound to a param of type `Option<T>`: `Some` of it (§3.2.3).
     pub(in crate::elaboration) fn implicit_some_constant(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let payload = self.state.constants.tree(expr, bindings)?;
         let Some(held) = self.typed(expr).and_then(|ty| self.values().stored_type(&ty)) else {

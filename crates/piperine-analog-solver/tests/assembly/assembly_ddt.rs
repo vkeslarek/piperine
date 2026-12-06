@@ -1,4 +1,4 @@
-//! `DDT` terms (feature `solver-abi-analog`, SAN-03, T4): the solver-owned
+//! `DDT` terms: the solver-owned
 //! TR-BDF2 companion. A `DDT` term is silent in an equilibrium solve (C3) and
 //! when the step is not positive; in a stage it stamps the companion of
 //! `TrBdf2::stage_coefficients` over its own history, with the trapezoidal stage's

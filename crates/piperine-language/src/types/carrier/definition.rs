@@ -1,4 +1,4 @@
-//! Definitions (DIG-04, part III §8.2): `place = expr [after d];` makes this module's drive of a
+//! Definitions (part III §8.2): `place = expr [after d];` makes this module's drive of a
 //! discrete carrier a function of what the expression reads. The target is one the module may
 //! drive (`E0222`; an element or a field of one: `element_target.rs`), the expression has the carrier's value type (`E0337`) and is discrete
 //! (`E0336`), a delay is an `f64` (`E0433`), a carrier is defined once (`E0335`), an undelayed

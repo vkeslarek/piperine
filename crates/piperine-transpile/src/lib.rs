@@ -4,6 +4,13 @@
 //! runs, so both backends give the solver the same shapes. Module `transpiler` holds the
 //! [`Transpiler`]: planning, printing and compiling a design. Module `linker` checks that the host
 //! can link a `cdylib`, and module `toolchain` downloads the pinned Rust compiler on first use.
+//!
+//! - `transpiler`, `print`, `runtime`, `abi_source`: the design printed as Rust, with the runtime and the ABI sources it links;
+//! - `rustc`, `toolchain`, `linker`, `settings`: finding or downloading the compiler, linking, and the environment it reads;
+//! - `cache`, `load`, `shape_check`, `error`: the cache of built libraries, loading one and holding it to the plan's shape, and
+//!   every way it fails.
+//!
+//! Data path: `Ir` → `BodyPlan` → `Transpiler` → `Compiled` (cached in a `Cache`, loaded as `Loaded`).
 
 #![deny(missing_docs)]
 

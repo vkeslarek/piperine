@@ -1,4 +1,4 @@
-//! `LIMIT` inputs (feature `solver-abi-analog`, SAN-04, T5): a reader of a
+//! `LIMIT` inputs: a reader of a
 //! limit is linearized at the held iterate with Jacobian `g·p` and right side
 //! `g·(x − x̂)` (C6); a limit beyond `1e-6 + 1e-4·|x|` vetoes convergence
 //! (C7); `OWNS_CORRECTION` gets no correction and keeps the veto (C8); the

@@ -1,4 +1,4 @@
-//! Scope: the one-way printer of `piperine-ir` (IR-04) and its structural form (IR-11). A golden
+//! Scope: the one-way printer of `piperine-ir` and its structural form. A golden
 //! text per device body and one for the divider in each form, compared byte for byte: the full
 //! text under `tests/golden/full/`, the structural form (the contract with `msl-elab`) under
 //! `tests/golden/`; the text is deterministic; unequal IRs print different texts; the structural
@@ -93,7 +93,7 @@ impl Cases {
 }
 
 /// Rewrites of a serialized IR that keep its structure: every origin, or the order of every
-/// arena but the instance table (whose pre-order IR-08 fixes).
+/// arena but the instance table (whose pre-order fixes).
 struct Rewrite;
 
 impl Rewrite {

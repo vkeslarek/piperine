@@ -1,5 +1,4 @@
-//! Scope: the backend a twin runs on (requirement RS-07 AC 1, 2, 4 and 5; checks C49, C50, C52,
-//! C53): `PIPERINE_BACKEND` selects `interp` or `rust` or, unset, both; any other value is refused
+//! Scope: the backend a twin runs on (requirement ; checks C49, C50, C52, C53): `PIPERINE_BACKEND` selects `interp` or `rust` or, unset, both; any other value is refused
 //! naming the two valid ones; every rejection of the contract names the backend; the Rust bench
 //! runs the modules of a library it built and loaded, and the interpreter bench none. The
 //! variable's parser is pure over a value, so no test sets an environment variable.

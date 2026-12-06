@@ -1,4 +1,4 @@
-//! The cache (feature `ir-rust`, RS-04 AC 1 to 5 and 8, RS-Q3; checks C18, C19, C22): racing
+//! The cache (checks C18, C19, C22): racing
 //! builds of one key leave one complete entry and no staging, through `Cache::build` and through
 //! `Transpiler::compile` itself; a directory that cannot be used is named; the key changes with
 //! any part; a new cache directory is private. Entries here hold stand-in files and no compiler

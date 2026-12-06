@@ -1,4 +1,4 @@
-//! `ddx` run from MSL source on the Rust backend (analog-operators AO-01, Part IV §14.2): each
+//! `ddx` run from MSL source on the Rust backend (Part IV §14.2): each
 //! module is written in `tests/operators/partial.msl`, elaborated by the front end, compiled on
 //! the transpiled backend and run on the solver. Every module forces its output to the value of
 //! one `ddx`, so the operating point reads the derivative as `v(o)`; every expected value is

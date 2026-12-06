@@ -1,4 +1,4 @@
-//! Scope: the elaboration of the forms of `analog-operators`: `ddx` (AO-01), the delay, noise,
+//! Scope: the elaboration of the forms of `analog-operators`: `ddx`, the delay, noise,
 //! session parameter and trace forms as their lowering tasks land. Each source is a module `M`
 //! placed by `Top`; the expectation is the IR the form lowers to, or the code and the form a
 //! refusal names.

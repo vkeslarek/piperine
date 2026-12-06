@@ -1,4 +1,4 @@
-//! Scope: transfer-function parity (host-ii HII-04 AC 2): the gain, the output resistance and the
+//! Scope: transfer-function parity: the gain, the output resistance and the
 //! input resistance of the twin `tf_divider` (`.tf v(out) v1`) agree with the values ngspice
 //! prints under `TF_RATIO`, on each selected backend, the input named by its design path.
 

@@ -1,4 +1,4 @@
-//! Scope: the corpus the parity tests compare (requirements PAR-01 and PAR-08): the shared device
+//! Scope: the corpus the parity tests compare: the shared device
 //! library and the six twins exist beside their `.cir`, each builds with no diagnostic, each top
 //! module names its nodes as the `.cir` does, and the six `.cir` files are byte-identical to the
 //! content recorded here.

@@ -1,4 +1,4 @@
-//! Scope: the reflection queries over a resolved design (POM-11): the lookups
+//! Scope: the reflection queries over a resolved design: the lookups
 //! and casts, the carrier nature of a port or signal, the instance views and
 //! the reverse queries.
 
@@ -382,7 +382,7 @@ module M(o: Bit, bus: Bus) {
     assert_eq!(m.port("bus").unwrap().writers().len(), 1, "a field place is rooted at its carrier");
 }
 
-/// POL-19 AC 3: a parent's `c.w = ..` and `c.w <- ..` are writers of `C.w`.
+/// A parent's `c.w = ..` and `c.w <- ..` are writers of `C.w`.
 #[test]
 fn parent_drive_is_a_writer_of_the_child_carrier() {
     let src = "\
@@ -549,7 +549,7 @@ fn json_is_deterministic() {
     assert!(!JsonReading::has_key(&value, "ast"), "no `ast` key in the JSON");
 }
 
-/// POM-08 story: from a reference, a reader reaches the declaration handle
+/// Story: from a reference, a reader reaches the declaration handle
 /// (path, expression, member, struct literal) and from the id, a handle.
 #[test]
 fn references_navigate_to_declarations() {

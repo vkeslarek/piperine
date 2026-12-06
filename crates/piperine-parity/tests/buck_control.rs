@@ -1,5 +1,4 @@
-//! The ramp, the PID and the setpoint register of the buck package run from MSL source (feature
-//! `msl-digital`, T49; checks C132 and C137, DIG-14 AC 5 and 10). `Script` of
+//! The ramp, the PID and the setpoint register of the buck package run from MSL source (checks C132 and C137). `Script` of
 //! `tests/buck/control.msl` is a stimulus written in MSL (a sample counter and `if` chains) that
 //! walks 200 samples of soft-start, a step of the measurement up and down to both rails, a lower
 //! target, `run` dropped and `run` raised again; `RefRamp` and `Pid` of `examples/buck` run under

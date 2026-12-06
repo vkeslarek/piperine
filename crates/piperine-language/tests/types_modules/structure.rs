@@ -1,6 +1,6 @@
 //! The typing of each `analog-structure` form and its codes (feature `analog-structure`, part III
-//! §8.3): feedback through an instance (AS-10), then, as the tasks land, a continuous argument read
-//! by a callee's definition (AS-08) and `inst.name` (AS-11). Every source is a few lines checked
+//! §8.3): feedback through an instance, then, as the tasks land, a continuous argument read
+//! by a callee's definition and `inst.name`. Every source is a few lines checked
 //! over the embedded standard library; every expectation is the rule cited at its assertion.
 
 use piperine_language::pom::{Design, BodyExpressionId};

@@ -1,5 +1,4 @@
-//! Scope: the session options reach every analysis (host-ii HII-01 AC 1, HII-02 AC 2 to 4, "for
-//! every analysis"): for each of `op`, `dc`, `ac`, `transient`, `tf`, `pz`, `sens` and `pss`, one
+//! Scope: the session options reach every analysis ("for every analysis"): for each of `op`, `dc`, `ac`, `transient`, `tf`, `pz`, `sens` and `pss`, one
 //! run whose result moves with `temp` (the context reaches the solver) and one whose result
 //! moves with `nodeset` (the seed reaches the analysis's own operating point), each against a
 //! closed form. The design is a bistable node: a source of 0 V through the temperature-dependent

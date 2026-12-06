@@ -1,4 +1,4 @@
-//! Scope: chapter 2 of the Book, "Language basics" (feature `root-e2e`, RE-02 and RE-03): the four
+//! Scope: chapter 2 of the Book, "Language basics": the four
 //! files of the chapter (`literals.msl`, `arith.msl`, `flow.msl`, `functions.msl`) run through
 //! `piperine::` and give the values their comments state, the rules the chapter states in prose (a
 //! literal's type, no implicit conversion, `as`, faults, the order of items, the prelude's constants) are

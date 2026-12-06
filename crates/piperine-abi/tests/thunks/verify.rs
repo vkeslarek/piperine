@@ -1,5 +1,4 @@
-//! The finite-difference verifier of declared partials (feature
-//! `solver-abi-core`, SAC-10, abi.md §8): exact partials verify; a partial
+//! The finite-difference verifier of declared partials (abi.md §8): exact partials verify; a partial
 //! off by 1 % is reported with its index, declared value and finite
 //! difference; a point where a written limit is active is skipped.
 

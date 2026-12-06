@@ -1,4 +1,4 @@
-//! Scope: the entry point of `piperine_language::elaboration` (ELAB-01): `Elaborator::run` returns the
+//! Scope: the entry point of `piperine_language::elaboration`: `Elaborator::run` returns the
 //! front-end and type-check diagnostics unchanged and no `Ir`, refuses an unknown top
 //! with one diagnostic naming it, and returns a checked `Ir` for a clean top. The M1 corpus (the
 //! six twins of `tests/e2e/twins/`) elaborates with no diagnostic to the IR pinned in
@@ -177,7 +177,7 @@ fn every_diagnostic_has_code_span_and_path() {
     }
 }
 
-/// An RC whose input is the top's node port (PI-07), over the twins' devices.
+/// An RC whose input is the top's node port, over the twins' devices.
 struct RcTop;
 
 impl RcTop {

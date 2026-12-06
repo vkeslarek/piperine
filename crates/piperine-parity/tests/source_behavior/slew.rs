@@ -1,4 +1,4 @@
-//! `slew` limits an ideal step, run from MSL source on the Rust backend (analog-operators AO-13):
+//! `slew` limits an ideal step, run from MSL source on the Rust backend:
 //! the fixture `tests/operators/slew_step.msl` sets a `Bit<f64>` source from 0 to 1 at 1 us, with no
 //! edge, into the stdlib `slew(v(inp), 1M, 1M)`. The expected values are the criterion's, with
 //! the closed form beside each assertion, never read back from the model.

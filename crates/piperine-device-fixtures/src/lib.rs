@@ -16,6 +16,9 @@
 //! - `shapes`: `View`, an ABI shape read as plain values.
 //! - `partials`: the `PartialsCheck` that holds every device's declared partials to a finite difference;
 //!   `tests/partials.rs` lists every device once.
+//!
+//! Data path: `ShapeParts` (the shape of a device) → the device → `PartialsCheck`, which holds its declared partials to a finite
+//! difference.
 
 #![deny(missing_docs)]
 

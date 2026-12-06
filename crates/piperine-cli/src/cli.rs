@@ -52,7 +52,7 @@ enum ArgumentKind {
     Texts { value: &'static str },
     /// `--<id> <path>=<real>`, given any number of times.
     Param,
-    /// `--<id> <path>=<value>`, given any number of times: a real, or text the param's type reads (PI-01 to PI-03).
+    /// `--<id> <path>=<value>`, given any number of times: a real, or text the param's type reads.
     Given,
     /// `--<id> <name>=<value>`, given any number of times; the value is checked when the run is
     /// built, so a value that is no number is a `P0010` naming the entry, not a usage error.
@@ -84,8 +84,7 @@ impl CliValues {
         Ok((path, real))
     }
 
-    /// The path and the text of `--param`'s `text`, split at the last `=`: the text is kept whole, for the param's type to read
-    /// (an integer literal in a radix, a variant name, `None`, a number, a flag; PI-01 to PI-03, D24).
+    /// The path and the text of `--param`'s `text`, split at the last `=`: the text is kept whole, for the param's type to read (an integer literal in a radix, a variant name, `None`, a number, a flag, D24).
     fn param(text: &str) -> Result<(String, String), String> {
         CliValues::path_and_value(text)
     }
@@ -116,7 +115,7 @@ struct CommandRow {
     arguments: &'static [ArgumentRow],
 }
 
-/// The eight commands (CLI-01 AC 5, and `info`), in the order `--help` lists them.
+/// The eight commands (and `info`), in the order `--help` lists them.
 const COMMANDS: &[CommandRow] = &[
     CommandRow {
         name: "check",

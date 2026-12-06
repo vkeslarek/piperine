@@ -1,5 +1,5 @@
-//! Scope: the buck-converter example (`examples/buck`) elaborated from source (DIG-14, DIG-15).
-//! Each module `ir-rust` T29 transcribed by hand prints as its fixture
+//! Scope: the buck-converter example (`examples/buck`) elaborated from source.
+//! Each module `ir-rust` transcribed by hand prints as its fixture
 //! (`crates/piperine-ir/tests/golden/buck/*.txt`, never edited) except the differences named in
 //! this file, one constant each; `Buck` elaborates with no diagnostic, an empty `check()` and the
 //! structural print pinned in `tests/fixtures/elab/buck.txt`.
@@ -32,7 +32,7 @@ impl FixtureComparison {
         std::iter::once(first).chain(lines.take_while(|l| l.starts_with("  "))).map(str::to_string).collect()
     }
 
-    /// The first difference listed in `tasks.md` T37 (ruling 2, A7): the fixtures guard a `rise` with
+    /// The first difference listed in the `ir-rust` rulings (ruling 2, A7): the fixtures guard a `rise` with
     /// a read of `c`; the source gives the stdlib's form over the previous value (`!c.prev() && c`, D9).
     fn standard_library_rise_guard(carrier: &str) -> (String, String) {
         (format!("guard {carrier}"), format!("guard ((!{carrier}.prev()) && {carrier})"))
@@ -66,11 +66,11 @@ impl FixtureComparison {
     }
 }
 
-/// The second: `Pid` folds `DUTY_MAX as i32` where the fixture writes the cast (DIG-08 AC 2).
+/// The second: `Pid` folds `DUTY_MAX as i32` where the fixture writes the cast.
 const PID_FOLD: (&str, &str) = ("(2880u12 as i32)", "2880i32");
 
 /// The one difference of `GateDriver`: its delayed definitions give no value to its `out` ports, so each writes its
-/// initial value (explicit-unknowns T30, §3.3.4) and the fixture, the earlier transcription, has none.
+/// initial value (§3.3.4) and the fixture, the earlier transcription, has none.
 const GATE_DRIVER_INITIAL_VALUES: [(&str, &str); 2] = [("carrier hs_gate: bool out", "carrier hs_gate: bool out init false"), ("carrier ls_gate: bool out", "carrier ls_gate: bool out init false")];
 
 #[test]

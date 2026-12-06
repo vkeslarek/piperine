@@ -1,5 +1,5 @@
 //! The backend a twin runs on: the interpreter, or the design transpiled to Rust, built by
-//! `rustc` and loaded (feature `ir-rust`, RS-07). The host names it; nothing picks one by a
+//! `rustc` and loaded. The host names it; nothing picks one by a
 //! heuristic. [`BackendSelection::parse`] is pure over the variable's value, so no test sets one.
 
 pub use piperine_api::Backend;

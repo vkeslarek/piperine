@@ -10,7 +10,7 @@ pub(in crate::types) struct GenericsTables {
     /// The generic function whose definition is being checked or whose signature is being typed:
     /// what a definition defers is recorded under it.
     pub(super) generic_item: Option<DeclarationId>,
-    /// The arguments of the generic module whose placement is being connected: the ports are typed under it (GN-13).
+    /// The arguments of the generic module whose placement is being connected: the ports are typed under it.
     pub(super) placement_substitution: Option<Substitution>,
     /// The arguments a bound writes for its trait, set for the call through it being typed (`bounds.rs`).
     pub(super) bound_substitution: Option<Substitution>,

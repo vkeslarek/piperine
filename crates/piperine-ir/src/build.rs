@@ -447,7 +447,7 @@ impl IrBuilder {
         FunctionId(self.functions.len() as u32 - 1)
     }
 
-    /// Records that `body` lowers `instance` of a generic module (GN-15); the body's name must be the instance's, then
+    /// Records that `body` lowers `instance` of a generic module; the body's name must be the instance's, then
     /// its key params' suffix (`Ir::check`). Set after `body` so that a module as written needs no extra field in its
     /// `BodySpec`.
     pub fn mark_body_instance(&mut self, body: BodyId, instance: GenericInstance) -> Result<(), BuildError> {
@@ -455,7 +455,7 @@ impl IrBuilder {
         Ok(())
     }
 
-    /// Records that `function` is `instance` of a generic item (GN-02); the function's name must
+    /// Records that `function` is `instance` of a generic item; the function's name must
     /// be the instance's (`Ir::check`). Set after `function` so that a function as written needs
     /// no extra field in its `BuildFunctionSpec`.
     pub fn mark_instance(&mut self, function: FunctionId, instance: GenericInstance) {
@@ -463,7 +463,7 @@ impl IrBuilder {
     }
 
     /// Sets how `value_type` crosses the device ABI. Set after the type and its `encode` and `decode`
-    /// functions exist: a hand-written `Repr` names functions that mention the type (GN-05).
+    /// functions exist: a hand-written `Repr` names functions that mention the type.
     pub fn set_repr(&mut self, value_type: IrTypeId, repr: ReprForm) {
         self.types[value_type.index()].repr = repr;
     }
@@ -599,7 +599,7 @@ impl IrBuilder {
         IrNetId(self.nets.len() as u32 - 1)
     }
 
-    /// Records that `net` is a resolved net made of `resolution` (RN-03). An id this builder never handed out is a [`BuildError`].
+    /// Records that `net` is a resolved net made of `resolution`. An id this builder never handed out is a [`BuildError`].
     pub fn resolve_net(&mut self, net: IrNetId, resolution: IrResolution) -> Result<(), BuildError> {
         let count = self.nets.len();
         let data = self.nets.get_mut(net.index()).ok_or(BuildError::NetOutOfRange { net, count })?;

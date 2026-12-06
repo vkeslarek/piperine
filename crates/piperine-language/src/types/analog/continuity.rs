@@ -30,18 +30,18 @@ impl AnalogContinuity {
         let mut inits = BTreeMap::new();
         for i in 0..design.declaration_count() {
             if let DeclarationKind::Let(l) = &design.declaration_data(DeclarationId(i as u32)).kind {
-                bind_pattern(design, l.pattern, l.value, &mut inits);
+                Self::bind_pattern(design, l.pattern, l.value, &mut inits);
             }
         }
         for i in 0..design.statement_count() {
             if let BodyStatementKind::Let { pattern: pat, initial_value: Some(init), .. } = &design.statement_node(crate::pom::BodyStatementId(i as u32)).kind {
-                bind_pattern(design, *pat, *init, &mut inits);
+                Self::bind_pattern(design, *pat, *init, &mut inits);
             }
         }
         for i in 0..design.expression_count() {
             match &design.expression_node(BodyExpressionId(i as u32)).kind {
-                BodyExpressionKind::Let { pattern: pat, expression: expr } => bind_pattern(design, *pat, *expr, &mut inits),
-                BodyExpressionKind::Match { scrutinee, arms } => arms.iter().for_each(|a| bind_pattern(design, a.pattern, *scrutinee, &mut inits)),
+                BodyExpressionKind::Let { pattern: pat, expression: expr } => Self::bind_pattern(design, *pat, *expr, &mut inits),
+                BodyExpressionKind::Match { scrutinee, arms } => arms.iter().for_each(|a| Self::bind_pattern(design, a.pattern, *scrutinee, &mut inits)),
                 _ => {}
             }
         }
@@ -52,24 +52,24 @@ impl AnalogContinuity {
     pub(super) fn continuous_set(&self) -> impl Iterator<Item = BodyExpressionId> + '_ {
         self.expressions.iter().filter(|(_, c)| **c).map(|(e, _)| *e)
     }
-}
 
-/// Every binding of `pat` stands for `init`; the components of a tuple pattern for the matching
-/// components of a tuple expression.
-fn bind_pattern(design: &Design, pat: PatternId, init: BodyExpressionId, out: &mut BTreeMap<DeclarationId, BodyExpressionId>) {
-    match &design.pattern_node(pat).kind {
-        BodyPatternKind::Identifier { binding, sub, .. } => {
-            out.insert(*binding, init);
-            if let Some(sub) = sub {
-                bind_pattern(design, *sub, init, out);
+    /// Every binding of `pat` stands for `init`; the components of a tuple pattern for the matching
+    /// components of a tuple expression.
+    fn bind_pattern(design: &Design, pat: PatternId, init: BodyExpressionId, out: &mut BTreeMap<DeclarationId, BodyExpressionId>) {
+        match &design.pattern_node(pat).kind {
+            BodyPatternKind::Identifier { binding, sub, .. } => {
+                out.insert(*binding, init);
+                if let Some(sub) = sub {
+                    Self::bind_pattern(design, *sub, init, out);
+                }
             }
+            BodyPatternKind::Tuple(items) => match &design.expression_node(init).kind {
+                BodyExpressionKind::Tuple(values) if values.len() == items.len() => items.iter().zip(values).for_each(|(p, v)| Self::bind_pattern(design, *p, *v, out)),
+                _ => items.iter().for_each(|p| Self::bind_pattern(design, *p, init, out)),
+            },
+            BodyPatternKind::TupleStruct { patterns: items, .. } | BodyPatternKind::Or(items) | BodyPatternKind::Array(items) => items.iter().for_each(|p| Self::bind_pattern(design, *p, init, out)),
+            BodyPatternKind::Wild | BodyPatternKind::Rest | BodyPatternKind::Literal(_) | BodyPatternKind::Path(_) | BodyPatternKind::Struct { .. } | BodyPatternKind::Range { .. } => {}
         }
-        BodyPatternKind::Tuple(items) => match &design.expression_node(init).kind {
-            BodyExpressionKind::Tuple(values) if values.len() == items.len() => items.iter().zip(values).for_each(|(p, v)| bind_pattern(design, *p, *v, out)),
-            _ => items.iter().for_each(|p| bind_pattern(design, *p, init, out)),
-        },
-        BodyPatternKind::TupleStruct { patterns: items, .. } | BodyPatternKind::Or(items) | BodyPatternKind::Array(items) => items.iter().for_each(|p| bind_pattern(design, *p, init, out)),
-        BodyPatternKind::Wild | BodyPatternKind::Rest | BodyPatternKind::Literal(_) | BodyPatternKind::Path(_) | BodyPatternKind::Struct { .. } | BodyPatternKind::Range { .. } => {}
     }
 }
 

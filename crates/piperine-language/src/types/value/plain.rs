@@ -17,8 +17,7 @@ impl ExpressionTyping<'_, '_> {
         ty.is_composite() && self.is_plain(ty, text)
     }
 
-    /// Whether a param may hold `ty` (§8.1.15, PI-01 to PI-03): an integer, a unit enum (PI-02; an
-    /// enum with a payload is refused by name) or an `Option` of plain data, or a plain composite.
+    /// Whether a param may hold `ty` (§8.1.15): an integer, a unit enum (an enum with a payload is refused by name) or an `Option` of plain data, or a plain composite.
     /// `f64`, `bool` and a module are the caller's.
     pub(in crate::types) fn is_param_type(&mut self, ty: &CheckedType) -> bool {
         match ty {

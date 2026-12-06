@@ -2,7 +2,7 @@
 //! `docs/spec/appendix_a_lexical.md` — SI-suffixed reals (A.2), `Unknown`
 //! (A.3), doc comments (A.4), the `+>` / `<-` operators (A.5), keyword
 //! classes (A.1) and the lexical error codes of A.6 (`E0902`, `E0905`).
-//! Requirement MSLP-01 (spec AC 1-7) and the non-UTF-8 edge of MSLP-06.
+//! The lexer spec and its non-UTF-8 edge.
 
 use piperine_language::msl::lexer::{Lexer, Punctuation, Token};
 use piperine_language::msl::{Diagnostic, Span};

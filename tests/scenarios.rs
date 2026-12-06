@@ -1,4 +1,4 @@
-//! Scope: the ngspice twins through the user's entry point (feature `root-e2e`, RE-05). Each twin of
+//! Scope: the ngspice twins through the user's entry point. Each twin of
 //! `tests/e2e/twins/` runs the command its `<name>.command` holds, parsed with the binary's own
 //! parser, through `piperine::` (`ApiProject`, `Session`) on every backend that runs it, and the table
 //! it gives is held to what ngspice computes for the twin's `.cir` under the `ToleranceContract`.

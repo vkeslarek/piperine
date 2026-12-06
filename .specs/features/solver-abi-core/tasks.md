@@ -463,14 +463,14 @@ Proof: run abi | test list_reads_by_the_producers_stride ... ok
 **C3** - `piperine-abi` declares no dependency (SAC-01, AC 1)
 Proof: run abi | test crate_declares_no_dependency ... ok
 
-**C4** - `BIT`, `REAL`, `BYTE` ship with their stated fields (SAC-03, AC 4)
-Proof: run abi | test shipped_layouts_have_their_stated_fields ... ok
+**C4** - `BIT`, `REAL`, `BYTE` ship with their stated fields (SAC-03, AC 4) (retired by code-clarity T155: a pin holds the bytes of its type, no known byte (explicit-unknowns (MD-78: no value carries a flag), commit 173dea8f2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C5** - Layout equality ignores names and nothing else (SAC-03, AC 5)
 Proof: run abi | test layout_equality_ignores_names ... ok
 
-**C6** - A field with known byte 0 and non-zero value bytes is not canonical (SAC-03, AC 6)
-Proof: run abi | test a_valueless_field_with_value_bytes_is_not_canonical ... ok
+**C6** - A field with known byte 0 and non-zero value bytes is not canonical (SAC-03, AC 6) (retired by code-clarity T155: a pin holds the bytes of its type, no known byte (explicit-unknowns (MD-78: no value carries a flag), commit 173dea8f2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C7** - A frozen shape reads back through its raw pointers (SAC-07, AC 7)
 Proof: run abi | test resistor_shape_reads_back_through_raw_pointers ... ok

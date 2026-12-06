@@ -1,4 +1,4 @@
-//! `TextTable`: a result table as aligned text (CLI-07 AC 2).
+//! `TextTable`: a result table as aligned text.
 
 use std::io::{self, Write};
 

@@ -176,7 +176,7 @@ impl ExpressionTyping<'_, '_> {
         class
     }
 
-    /// A call of the named function `function` where its class is not allowed (§3 table, PI-12 AC 3): a
+    /// A call of the named function `function` where its class is not allowed (§3 table): a
     /// solve-reading function in a const context, an emitting one in a const context or a module body, is
     /// `E0122` naming the function and the class. `emit` written directly stays `E0601`.
     pub(super) fn refuse_outside_class(&mut self, expr: BodyExpressionId, function: DeclarationId) {

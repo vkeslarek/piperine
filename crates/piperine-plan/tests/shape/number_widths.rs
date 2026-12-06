@@ -1,5 +1,4 @@
-//! The layouts and bytes of the number widths in the plan (composite-values phase D, CV-29 to
-//! CV-32; abi.md §3.1 P3, P4): `f32` is the `F32` leaf, `f16` one `U16`, `f128` one `U64` field of
+//! The layouts and bytes of the number widths in the plan (abi.md §3.1 P3, P4): `f32` is the `F32` leaf, `f16` one `U16`, `f128` one `U64` field of
 //! `count` 2 and an integer of `N > 64` bits one `U64` field of `count` `ceil(N/64)`, low limb
 //! first, alone, in a struct, in an array and in a record field. The oracle is the spec's §2 table
 //! (the IEEE 754 bit pattern; two's complement) written out by hand in each expectation.

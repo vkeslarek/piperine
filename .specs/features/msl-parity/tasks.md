@@ -359,10 +359,10 @@ Proof: run twins | test the_corpus_holds_the_library_and_the_twins ... ok
 Proof: run twins | test every_twin_builds_without_diagnostics ... ok
 
 **C3** - The system SHALL name each node of a twin's top module as its `.cir` names it, so that `v(mid)` and `<Top>.mid` are the same quantity. (PAR-01, AC 3; T1)
-Proof: run bench | test twins::top_nodes_carry_the_circuit_names ... ok
+Proof: run twins | test twins::top_nodes_carry_the_circuit_names ... ok
 
 **C4** - The system SHALL leave every `.cir` file of `tests/ngspice/` byte-identical. (PAR-01, AC 4; T1)
-Proof: run bench | test twins::the_circuit_fixtures_are_byte_identical ... ok
+Proof: run twins | test twins::the_circuit_fixtures_are_byte_identical ... ok
 
 **C5** - WHEN `Bench::load` is given a twin's name THEN the system SHALL build the `Design` from `tests/ngspice/<name>.msl`, elaborate its one module that has no port, interpret the `Ir` and return the bound `CircuitInstance`. (PAR-02, AC 1; T5)
 Proof: run bench | test a_twin_loads_into_a_bound_circuit ... ok
@@ -425,7 +425,7 @@ Proof: run op | test divider ... ok
 Proof: run op | test diode_series ... ok
 
 **C25** - WHEN the test `diode_iv` runs THEN the system SHALL set `v1.dc` to each of the 37 sweep values of the export, solve `Dc` at each, and compare the flow of `v1` with ngspice's `i(v1)` under `DC_CURRENT`. (PAR-06, AC 3; T7)
-Proof: run ac | test dc::diode_iv ... ok
+Proof: run dc | test dc::diode_iv ... ok
 
 **C26** - WHEN the test `ac_rc` runs THEN the system SHALL run an `Ac` sweep over the 41 frequencies of the export and compare the magnitude of `v(out)` under `AC_MAGNITUDE` and its phase under `AC_PHASE`. (PAR-06, AC 4; T8)
 Proof: run ac | test ac_rc ... ok
@@ -440,7 +440,7 @@ Proof: run tran | test tran_rc ... ok
 Proof: run tran | test the_transient_step_cap_is_a_tenth_of_the_print_step ... ok
 
 **C30** - IF a `<name>.msl` under `tests/ngspice/` other than `devices.msl` has no `<name>.cir`, or no test function named `<name>` in a parity target, THEN the guard SHALL fail naming the file. (PAR-07, AC 1; T10)
-Proof: run ac | test corpus::every_twin_has_a_circuit_and_a_test ... ok
+Proof: run corpus | test corpus::every_twin_has_a_circuit_and_a_test ... ok
 
 **C31** - IF a parity test target contains a comparison of an absolute difference with a numeric literal THEN the guard SHALL fail naming the file and the line. (PAR-07, AC 2; T10)
 Proof: run corpus | test a_literal_tolerance_in_a_parity_target_is_reported ... ok
@@ -452,10 +452,10 @@ Proof: run corpus | test the_guards_report_planted_text ... ok
 Proof: run twins | test the_current_source_twin_exists ... ok
 
 **C34** - WHEN the test `isrc_r` runs THEN the system SHALL compare `v(a)` with ngspice's under `DC_VOLTAGE`. (PAR-08, AC 2; T6)
-Proof: run ac | test op::isrc_r ... ok
+Proof: run op | test op::isrc_r ... ok
 
 **C39** - WHEN the test `diode_rev` runs THEN the system SHALL compare the flow of `v1` at each of the 20 rows of the -1 V to -20 V sweep with ngspice's `i(v1)` under `DC_CURRENT`, and a diode without the `gmin` shunt SHALL fail it. (PAR-08, AC 3; F1 fix)
-Proof: run ac | test dc::diode_rev ... ok
+Proof: run dc | test dc::diode_rev ... ok
 
 **C35** - WHEN the golden value and the actual value are both exactly 0 THEN the system SHALL accept the pair. (PAR edge case 1; T2)
 Proof: run lib | test contract::tests::two_zeros_are_accepted ... ok

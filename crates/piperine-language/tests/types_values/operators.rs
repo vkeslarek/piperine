@@ -1,4 +1,4 @@
-//! The checker's side of the operator traits (Appendix H.10, EU-03, EU-08, EU-09): `&`, `|`, `^`, `!`, `<<`, `>>`,
+//! The checker's side of the operator traits (Appendix H.10): `&`, `|`, `^`, `!`, `<<`, `>>`,
 //! `==` and `!=` on a struct are the function of the one `impl` of their trait for the two operand types and take
 //! its `Out`; no `impl` is `E0180`; two `impl`s for one type and one `Rhs` are `E0187`; arithmetic, ordering and
 //! control refuse a four-state value (`E0180`). The operator mechanics use `Quad`, a four-state struct written in the test; the

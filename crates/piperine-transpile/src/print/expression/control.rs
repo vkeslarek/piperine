@@ -1,7 +1,5 @@
-//! Loops, exits and function values of the IR as Rust (composite-values CV-01 to CV-07; design
-//! "Control flow: known decisions print plain Rust"); an assignment is a statement
+//! Loops, exits and function values of the IR as Rust (design "Control flow: known decisions print plain Rust"); an assignment is a statement
 //! (`print/statement.rs`).
-//!
 //! Where every decision is known the text is plain Rust: `loop`, `while`, `for`, `break`,
 //! `continue`, `return`, each loop counted by an `runtime::Trips` so that a loop of more than 2^24
 //! iterations is a panic, not a hang (Q5 (b), §1 rule 11). The methods are

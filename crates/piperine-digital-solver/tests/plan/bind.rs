@@ -1,5 +1,4 @@
-//! The discrete half of bind (feature `solver-abi-digital`, SAD-05 and
-//! SAD-10 AC 14; abi.md §3.1 P1 and P4, §6 C1, §9): one writer per net, equal
+//! The discrete half of bind (abi.md §3.1 P1 and P4, §6 C1, §9): one writer per net, equal
 //! layouts, an unbound global, `LATER` against the resolution and shape
 //! validation. Fixtures are bare shapes: no device stands behind them.
 

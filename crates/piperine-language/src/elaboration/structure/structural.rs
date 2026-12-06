@@ -967,7 +967,7 @@ impl StructuralOverrides {
     }
 
     /// These bindings and the texts `texts` (`<instance>.<param>`, text) after them: each read by the type of its param, so a
-    /// unit enum's variant name, `None` and `Some(value)` select the variant of their value (PI-02, PI-03).
+    /// unit enum's variant name, `None` and `Some(value)` select the variant of their value.
     pub fn with_texts(mut self, texts: &[(String, String)]) -> StructuralOverrides {
         self.entries.extend(texts.iter().map(|(entry, text)| (entry.clone(), StructuralGiven::Text(text.clone()))));
         self

@@ -1,4 +1,4 @@
-//! `FLOW` terms (feature `solver-abi-analog`, SAN-02, T3): a term stamps the
+//! `FLOW` terms: a term stamps the
 //! Norton form of its linearization (C2), a potential source written as
 //! abi.md A1 says stamps what `branch_force` stamps today, and analytic
 //! circuits (a divider, a diode fed through a resistor) solve to their known

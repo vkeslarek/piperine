@@ -1,4 +1,4 @@
-//! A hand-written `impl Repr for T` (part I §2 rules 2 and 4, GN-05): the layout of a type whose
+//! A hand-written `impl Repr for T` (part I §2 rules 2 and 4): the layout of a type whose
 //! encoding is not the derived one, such as a one-hot or a Gray code. The `impl` gives a
 //! `const WIDTH: u32`, an `encode` to `[bool; WIDTH]` and a `decode` back to `Option<Self>`; the
 //! type then has `Repr` of `WIDTH` levels, so a carrier may hold it and `T::WIDTH` reads it.
@@ -6,7 +6,7 @@
 use crate::pom::{DeclarationId, DeclarationKind, LanguageItem, BodyTypeId};
 
 use super::TraitTyping;
-use crate::types::{Length, CheckedType, Types};
+use crate::types::CheckedType;
 
 impl TraitTyping<'_, '_> {
     /// The three items of `Repr` a hand-written `impl` defines (§2).
@@ -102,29 +102,6 @@ impl TraitTyping<'_, '_> {
                 let (item_file, item_span) = (self.state.design.declaration_data(item).file, self.state.design.declaration_data(item).span);
                 self.checker.coded(item_file, "E0187", item_span, format!("{head}: `{name}` has the type `{}`, §2 gives it `{}`", found.name(self.checker.state.design), wanted.name(self.checker.state.design)), "a signature §2 does not give");
             }
-        }
-    }
-}
-
-impl Types<'_> {
-    /// The number of levels of `ty`'s derived `Repr` (§2 rules 2 to 6): the scalars, a tuple, an array and an `Option` from
-    /// their parts, a struct its fields end to end, an enum its tag then its widest payload. `None` for a type with no
-    /// `Repr` among the types the check reached, and for one whose layout is written by hand (the elaborator reads that
-    /// width from the `impl`).
-    pub fn repr_levels(&self, ty: &CheckedType) -> Option<u32> {
-        let sum = |parts: &[CheckedType]| parts.iter().try_fold(0u32, |total, part| total.checked_add(self.repr_levels(part)?));
-        match ty {
-            CheckedType::Tuple(items) => sum(items),
-            CheckedType::Array(element, Length::Fixed(length)) => u32::try_from(*length).ok()?.checked_mul(self.repr_levels(element)?),
-            CheckedType::Option(inner) => self.repr_levels(inner)?.checked_add(1),
-            CheckedType::Struct(nominal) => sum(&self.instance_fields(nominal.declaration, nominal).into_iter().map(|field| field.value_type).collect::<Vec<_>>()),
-            CheckedType::Enum(nominal) => {
-                let tag = self.enum_tag(nominal.declaration)?.tag_levels;
-                let variants = self.design.declaration_data(nominal.declaration).children.iter().copied().filter(|child| matches!(self.design.declaration_data(*child).kind, DeclarationKind::Variant(_)));
-                let widest = variants.map(|variant| sum(&self.instance_fields(variant, nominal).into_iter().map(|field| field.value_type).collect::<Vec<_>>())).try_fold(0u32, |widest, payload| Some(widest.max(payload?)))?;
-                tag.checked_add(widest)
-            }
-            other => other.levels(self.design),
         }
     }
 }

@@ -1,5 +1,4 @@
-//! Scope: the host's sources on a top's node port against ngspice (PI-07, design D11; ngspice
-//! first). The RC of `ac_rc.cir` and `tran_rc.cir` is written as the top `RcTop` with the node
+//! Scope: the host's sources on a top's node port against ngspice (design D11; ngspice first). The RC of `ac_rc.cir` and `tran_rc.cir` is written as the top `RcTop` with the node
 //! port `vin` (`tests/source_host/rc_top.msl`) and driven by `Session::source`: its AC stimulus
 //! is compared with `ac_rc.cir` under `AC_MAGNITUDE` and `AC_PHASE`, its DC step with
 //! `tran_rc.cir` under `TRAN_VOLTAGE`. No contract is written or changed here. The host source

@@ -1,4 +1,4 @@
-//! Scope: chapter 14 of the Book, "Reading errors" (feature `root-e2e`, RE-02 and RE-03): the
+//! Scope: chapter 14 of the Book, "Reading errors": the
 //! models of the chapter run through `piperine::` (`ApiProject`, `Session`), a model the Book shows
 //! refused is asserted refused with the codes and messages the tool gives, and each code the
 //! chapter's tables name is provoked by the smallest model that makes the mistake. Each test opens
@@ -91,10 +91,13 @@ fn the_ambiguous_name_diagnostic_has_the_parts_the_book_shows() {
 /// operating point has a solution.
 const SAMPLE_HOLD_FIXED: &str = "module SampleHold(vin: Electrical, vout: Electrical, in clk: Bit) {\n    signal held: Bit<f64> = 0.0;\n}\ndigital for SampleHold {\n    on clk.rise() { held <- v(vin); }\n}\nanalog for SampleHold {\n    v(vout) +> held;\n}\nmodule Source(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Source { v(p, n) +> dc; }\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    signal c: Bit = false;\n    let s = Source(a, gnd);\n    let h = SampleHold(a, b, c);\n}\n";
 
-impl Chapter {
+/// The worked example of the chapter.
+struct WorkedExample;
+
+impl WorkedExample {
     /// The diagnostics the worked example gives, with the source they point into.
-    fn worked_example(&self, row: &str) -> Faulty {
-        let model = self.lone("sample_hold.msl", &["errors#3"]).with_source("sample_hold.msl", SAMPLE_HOLD_BENCH);
+    fn of(chapter: &Chapter, row: &str) -> Faulty {
+        let model = chapter.lone("sample_hold.msl", &["errors#3"]).with_source("sample_hold.msl", SAMPLE_HOLD_BENCH);
         Faulty { source: model.text_of("sample_hold.msl"), given: Refusal::reported_by(model.run(Faulty::operating_point_of("Top")), row) }
     }
 }
@@ -102,14 +105,14 @@ impl Chapter {
 #[test]
 fn e0310_is_found_on_the_bare_port_of_the_worked_example() {
     // errors~1f3eeee4: "E0310 on `clk: Bit`": the label sits on the type of the port
-    let worked = Chapter::read().worked_example("errors~1f3eeee4");
+    let worked = WorkedExample::of(&Chapter::read(), "errors~1f3eeee4");
     assert_eq!(worked.pointed_at("E0310"), "Bit");
 }
 
 #[test]
 fn e0430_is_found_on_the_head_of_the_reaction_of_the_worked_example() {
     // errors~d6787e9a: "E0430 on `on clk`": the head of the reaction is the level `clk`
-    let worked = Chapter::read().worked_example("errors~d6787e9a");
+    let worked = WorkedExample::of(&Chapter::read(), "errors~d6787e9a");
     assert_eq!(worked.pointed_at("E0430"), "clk");
 }
 
@@ -117,7 +120,7 @@ fn e0430_is_found_on_the_head_of_the_reaction_of_the_worked_example() {
 fn the_read_of_the_carrier_in_the_worked_example_is_no_error() {
     // errors~4cc71bd2 (the former E0150 row, "on `+> held`: `analog` reads a digital carrier without saying what
     // unknown means"): the read is the value, so the worked example's `held` is pointed at by no diagnostic
-    let worked = Chapter::read().worked_example("errors~4cc71bd2");
+    let worked = WorkedExample::of(&Chapter::read(), "errors~4cc71bd2");
     assert!(worked.given.iter().all(|reported| reported.code != "E0150"), "no E0150: {:?}", worked.given.iter().map(|reported| &reported.code).collect::<Vec<_>>());
 }
 
@@ -198,7 +201,7 @@ fn e0143_is_a_default_in_a_signature_or_an_overload() {
 fn an_analog_read_of_a_digital_carrier_is_no_error() {
     // errors~39a9371d (the former E0150 row): `analog` reads a digital carrier without `known_or` or `high()`, and
     // the worked example's read of `held` is not reported
-    let worked = Chapter::read().worked_example("errors~39a9371d");
+    let worked = WorkedExample::of(&Chapter::read(), "errors~39a9371d");
     assert!(worked.given.iter().all(|reported| reported.code != "E0150"), "no E0150: {:?}", worked.given.iter().map(|reported| &reported.code).collect::<Vec<_>>());
 }
 
@@ -475,7 +478,7 @@ fn e0508_is_a_transient_step_that_cannot_be_completed_at_the_smallest_step() {
 #[test]
 fn e0210_is_found_on_the_initial_value_of_the_worked_example() {
     // errors~cc8e3f8d: "E0210 on `= 0`": the label sits on the integer literal; an integer is not a float
-    let worked = Chapter::read().worked_example("errors~cc8e3f8d");
+    let worked = WorkedExample::of(&Chapter::read(), "errors~cc8e3f8d");
     assert_eq!(worked.pointed_at("E0210"), "0");
     assert_eq!(worked.first("E0210").message, "mismatched types: expected `f64`, found `an integer literal`");
 }

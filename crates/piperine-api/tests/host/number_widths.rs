@@ -1,4 +1,4 @@
-//! The number widths at the host (composite-values phase D, CV-29 to CV-32, user Q2 (c)): a value of type `f16`, `f32`, `f128`
+//! The number widths at the host (user Q2 (c)): a value of type `f16`, `f32`, `f128`
 //! or an integer wider than 64 bits is one exact cell, never limbs and never an `f64`; its text is the shortest decimal that
 //! reads back (floats) or the exact decimal (integers); a param of the type is set from text read in the type's own format and
 //! shows what it was set to. The expected texts are the values themselves (`0.1` in each format, `2^199 + 1`), written out

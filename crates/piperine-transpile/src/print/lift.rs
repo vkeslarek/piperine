@@ -1,7 +1,7 @@
 //! `RealLift`: a value of a composite type that holds a real, read from a pin at `f64`, as the
 //! same value at the real of generic code (`R`, `RealDual<N>`): each `f64` leaf becomes
 //! `S::constant(leaf)` (`RealDual::<N>::constant(leaf)` at a dual). An `analog` block is generic over its real, and a composite param is the
-//! bytes of a pin, which decode at `f64` (CV-18, a read in every block).
+//! bytes of a pin, which decode at `f64` (a read in every block).
 
 use crate::TranspileError;
 use crate::print::TypeItems;

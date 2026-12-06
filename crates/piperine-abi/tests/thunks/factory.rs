@@ -1,4 +1,4 @@
-//! A module that carries its data (feature `ir-interp`, INT-08):
+//! A module that carries its data:
 //! `Thunk::module_with(name, &'static factory)` returns a `Module` whose
 //! `data` is the factory and whose prototype is the factory's; its `create`
 //! goes through the factory with the same value checks and shape validation

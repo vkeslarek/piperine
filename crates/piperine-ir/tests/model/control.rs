@@ -1,4 +1,4 @@
-//! Scope: the control forms of the IR (composite-values phase A, CV-01 to CV-07): a mutable local
+//! Scope: the control forms of the IR: a mutable local
 //! and its assignment, `loop`/`while`/`for`, `break` and `continue`, `return`, function values and
 //! recursion. Each form is built by hand, checked (valid and refused), printed, and walked by the
 //! dependency analysis, whose fixed points (a loop's later iteration, a recursive function's

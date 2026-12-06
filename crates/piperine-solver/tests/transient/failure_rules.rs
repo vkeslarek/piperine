@@ -4,7 +4,7 @@
 //!
 //! Each rule in that table says a specific condition SHALL be an analysis or
 //! device-load error. P6 found most of them had a failure site in the code but
-//! no test reaching it (CLN-16/17), so this suite trips them: every test names
+//! no test reaching it, so this suite trips them: every test names
 //! the `§n` row it enforces and asserts the typed `SolverDomain` plus the
 //! message fragment that identifies the rule. (`Error` is
 //! `{Simple,WithCause}{domain, detail}` — domain + fragment is the strongest
@@ -61,7 +61,7 @@ fn section_12_unresolvable_noise_reference_node_is_an_analysis_error() {
 // ─── §15 — a linear solve returning NaN or infinity ───────────────────────────
 // ─── §7.3.2.1 (T35/LRMW3-18) — a non-finite contribution names the branch ─────
 
-/// T35/LRMW3-18: retargets this test in place (never deleted) once the
+/// Retargets this test in place (never deleted) once the
 /// non-finite check moved from `math/newton_raphson.rs`'s post-solve guard
 /// (which only sees the assembled solution vector, with no way back to
 /// which device produced a bad entry) to `analyses::non_finite_stamp_error`
@@ -92,7 +92,7 @@ fn section_15_a_non_finite_stamp_is_a_convergence_failure() {
     assert!(text.contains(ORIGIN), "E0507's message must name the cell's origin ({ORIGIN}): {err}");
 }
 
-/// HYG-02 AC 3: the error is `E0507`, names the instance, and cites no LRM section.
+/// The error is `E0507`, names the instance, and cites no LRM section.
 #[test]
 fn a_non_finite_contribution_is_e0507_and_names_the_instance() {
     let mut b = CircuitBuilder::new("nan");
@@ -155,7 +155,7 @@ fn section_9_exhausting_every_dc_strategy_is_a_convergence_failure() {
     FailureCircuit::assert_rule(&err, SolverDomain::Newton, "converge");
 }
 
-/// HYG-03 AC 4: an equilibrium no strategy settles is `E0505`, naming the
+/// An equilibrium no strategy settles is `E0505`, naming the
 /// unknowns of the last attempt that failed the update or residual test.
 #[test]
 fn an_equilibrium_that_never_converges_is_e0505_with_its_unknowns() {
@@ -172,7 +172,7 @@ fn an_equilibrium_that_never_converges_is_e0505_with_its_unknowns() {
     assert_eq!(run.names, vec!["node of r.p, osc.p".to_string()], "the one unknown that never settles: {err}");
 }
 
-/// HYG-01 AC 1: a node reached only through capacitors stamps nothing at DC;
+/// A node reached only through capacitors stamps nothing at DC;
 /// the error is `E0503` and names the node by the pins bound to it.
 #[test]
 fn a_singular_solve_names_the_pins_of_its_node() {
@@ -189,7 +189,7 @@ fn a_singular_solve_names_the_pins_of_its_node() {
     assert_eq!(run.names, vec!["node of c1.p, c2.p".to_string()], "{err}");
 }
 
-/// HYG-01 AC 1: two potential sources across the same pair of nodes are a
+/// Two potential sources across the same pair of nodes are a
 /// loop; both branch flows are the singular part.
 #[test]
 fn a_loop_of_sources_names_both_instances() {
@@ -210,7 +210,7 @@ fn a_loop_of_sources_names_both_instances() {
     );
 }
 
-/// HYG-01 edge case 2: an instance with two pins on the singular node is named
+/// An instance with two pins on the singular node is named
 /// once, its pins joined.
 #[test]
 fn an_instance_is_named_once_in_a_singular_report() {
@@ -228,7 +228,7 @@ fn an_instance_is_named_once_in_a_singular_report() {
 }
 const LATE_SOURCE_AT: f64 = 2.0e-7;
 
-/// HYG-03 AC 5: a Newton failure at the floor is `E0508` with its time and the
+/// A Newton failure at the floor is `E0508` with its time and the
 /// unknowns that failed.
 #[test]
 fn a_step_that_fails_newton_at_the_floor_is_e0508_with_its_time() {
@@ -247,7 +247,7 @@ fn a_step_that_fails_newton_at_the_floor_is_e0508_with_its_time() {
     assert_eq!(run.names, vec!["node of r.p, late.p".to_string()], "{err}");
 }
 
-/// HYG-01 AC 1, the transient step: a second potential source appears across the nodes of the first
+/// The transient step: a second potential source appears across the nodes of the first
 /// at 200 ns; the operating point and the steps before it solve, the step that reads it is singular.
 /// The error is `E0503` at that time and names both branch flows.
 #[test]
@@ -267,7 +267,7 @@ fn a_singular_transient_step_is_e0503_naming_both_sources() {
     assert_eq!(run.names, vec!["flow of v1 (f)".to_string(), "flow of late (f)".to_string()], "both sources, each once: {err}");
 }
 
-/// HYG-01 AC 1, the AC point: a node held only by a conductance that is open above DC solves at the
+/// The AC point: a node held only by a conductance that is open above DC solves at the
 /// operating point and is singular at the first frequency. The error is `E0503` and names the pin.
 #[test]
 fn a_singular_ac_point_is_e0503_naming_the_node() {
@@ -287,7 +287,7 @@ fn a_singular_ac_point_is_e0503_naming_the_node() {
     assert_eq!(run.names, vec!["node of g1.p".to_string()], "{err}");
 }
 
-/// HYG-03 AC 6: the step that reads a jump (the first after a `Restart::Integrator`
+/// The step that reads a jump (the first after a `Restart::Integrator`
 /// delivery) fails as `E0504`, naming the net whose delivery it reads.
 #[test]
 fn a_jump_step_that_fails_at_the_floor_is_e0504_naming_the_carrier() {

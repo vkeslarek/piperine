@@ -12,6 +12,9 @@
 //! `operators` finds unsupported analog operators; `param_types` and `widths` check parameter
 //! types and number widths the interpreter cannot run. Module `device` provides the factory and
 //! interpreted instances, and `dual` provides the forward-mode numbers used by `walk`.
+//!
+//! Data path: `BodyPlan` → `Interpreter` → `Interpreted` (a body the solver calls through the ABI), with an `Ir` that fails
+//! `check()` refused as `Rejected`.
 
 #![deny(missing_docs)]
 

@@ -1,5 +1,5 @@
 //! Scope: the two guards that tie Part VII of the specification to the source of the standard
-//! library (STD-11, STD-12). Forward: every `rust` fence of Part VII is consecutive lines of the
+//! library. Forward: every `rust` fence of Part VII is consecutive lines of the
 //! `std` file its section maps to. Reverse: every top-level item and behavior block of a `std`
 //! file is verbatim inside a `rust` fence of `docs/spec/`. Each guard is a plain function that
 //! returns its failures; the tests assert the list is empty on the real tree and assert its content
@@ -292,7 +292,7 @@ struct Unit {
 }
 
 /// The first unmatched line of each fence of Part VII that is ahead of `std`: none since the net library
-/// (`Driven`, the modules over `Resolve<Driven>`, `Bidir`, `TribufDelayed`) landed with `resolved-nets` T27. A fence
+/// (`Driven`, the modules over `Resolve<Driven>`, `Bidir`, `TribufDelayed`) landed with `resolved-nets`. A fence
 /// enters this list when the specification states a form before the file can hold it, and leaves in the task that makes
 /// its text a text of its file; `the_ahead_lists_hold_only_what_still_differs` fails on a stale entry.
 const AHEAD_OF_STD: [&str; 0] = [];

@@ -1,10 +1,10 @@
-//! Save/probe selection (ABI-34) on the `Device` trait:
+//! Save/probe selection on the `Device` trait:
 //! `TransientAnalysisOptions::probe_selection` filters the recorded
 //! `device_state` to the requested observables per device instance: a term's
 //! value (the `state` slice) and a `VAR` watch (the `vars` slice), by instance
 //! path and name. Memory cost is `O(requested × steps)`, not `O(devices × steps)`.
 //!
-//! Also covers ABI-33 wiring (the field + builder) and the backward-compat
+//! Also covers the wiring (the field + builder) and the backward-compat
 //! contract:
 //! - empty selection + `record_device_state = false` = nothing recorded.
 //! - `record_device_state = true` = "record everything" shorthand.
@@ -18,7 +18,7 @@ use piperine_solver::prelude::{
     CircuitBuilder, CircuitInstance, ProbeSelection, Solver, TransientAnalysisOptions,
 };
 
-/// ABI-33 wiring: `with_probe_selection` stashes a non-empty selection,
+/// Wiring: `with_probe_selection` stashes a non-empty selection,
 /// and the field is readable back from options.
 #[test]
 fn with_probe_selection_builder_stores_requests() {
@@ -32,7 +32,7 @@ fn with_probe_selection_builder_stores_requests() {
     assert!(opts.probe_selection.contains("stub", "var[0]"));
 }
 
-/// ABI-34 backward-compat: empty selection + `record_device_state = false`
+/// Backward-compat: empty selection + `record_device_state = false`
 /// records nothing — `device_state` is empty in every step. This is the
 /// pre-feature default-off behavior preserved exactly.
 #[test]
@@ -48,7 +48,7 @@ fn empty_selection_and_no_global_flag_records_nothing() {
     }
 }
 
-/// ABI-34 shorthand: `record_device_state = true` records every device's
+/// Shorthand: `record_device_state = true` records every device's
 /// full `(state, vars)` bank — the existing "all observables" mode.
 #[test]
 fn record_device_state_true_records_full_banks() {
@@ -67,7 +67,7 @@ fn record_device_state_true_records_full_banks() {
     assert!(banks.1[0] > 0.0, "vars advance per step");
 }
 
-/// ABI-34 core: a `ProbeSelection` requesting only `state[0]` on the stub
+/// Core: a `ProbeSelection` requesting only `state[0]` on the stub
 /// records the state slice but not the vars slice. The recorded state
 /// advances per step.
 #[test]
@@ -88,7 +88,7 @@ fn probe_selection_records_only_requested_state_observable() {
     assert!(banks.0[0] > 0.0, "state advances per step");
 }
 
-/// ABI-34 core: a `ProbeSelection` requesting only `var[0]` on the stub
+/// Core: a `ProbeSelection` requesting only `var[0]` on the stub
 /// records the vars slice but not the state slice.
 #[test]
 fn probe_selection_records_only_requested_var_observable() {
@@ -108,7 +108,7 @@ fn probe_selection_records_only_requested_var_observable() {
     assert!(banks.1[0] > 0.0, "vars advance per step");
 }
 
-/// ABI-34 multi-step: across N accepted steps, only the requested
+/// Multi-step: across N accepted steps, only the requested
 /// observable is recorded, and its value advances per step (selective
 /// recording is per-step, not just at the boundary).
 #[test]
@@ -163,7 +163,7 @@ fn ten_devices_one_observable_records_only_that_device() {
     }
 }
 
-/// ABI-35: requesting an observable a device doesn't declare fails loud
+/// Requesting an observable a device doesn't declare fails loud
 /// at setup. The stub declares `state[0]` and `var[0]`; requesting
 /// `nonexistent` on it surfaces a named error.
 #[test]
@@ -178,7 +178,7 @@ fn unknown_observable_fails_loud_at_setup() {
     );
 }
 
-/// ABI-35: requesting a device label that doesn't exist in the circuit
+/// Requesting a device label that doesn't exist in the circuit
 /// fails loud at setup with a "device not found" error.
 #[test]
 fn unknown_device_fails_loud_at_setup() {
@@ -192,7 +192,7 @@ fn unknown_device_fails_loud_at_setup() {
     );
 }
 
-/// ABI-35 happy path: a `ProbeSelection` that names only valid
+/// Happy path: a `ProbeSelection` that names only valid
 /// (device, observable) pairs must pass setup without error. Guards
 /// against the validation being over-eager.
 #[test]
@@ -230,7 +230,7 @@ impl ProbeRun {
         solver.tran().expect("transient solves").solve().expect("transient runs")
     }
 
-    /// ABI-34 acceptance: a 100-step transient with 10 devices and a
+    /// Acceptance: a 100-step transient with 10 devices and a
     /// `ProbeSelection` requesting exactly one observable on one device records
     /// only that device's requested slice. The other 9 devices are absent from
     /// every step's `device_state` map. Memory is O(1 device), not O(10).

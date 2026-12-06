@@ -19,6 +19,8 @@
 //! - `suite_census`, `worklist`, `worklist_rules`, `unnamed_tests`: the census of the suite and the
 //!   inventories that tasks give verdicts to;
 //! - `repoint`: the rewrite that keeps those proofs true while tests move, merge and are removed.
+//!
+//! Data path: `SourceTree` → `ItemScan` → a rule's `Findings` → the allowance's verdict (`AllowanceVerdict`).
 #![deny(missing_docs)]
 
 mod allowance;

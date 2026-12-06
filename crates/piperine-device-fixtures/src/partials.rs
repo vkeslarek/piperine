@@ -1,5 +1,4 @@
-//! The partials verifier over every function of a hand-written device
-//! (SAI-15, Port AC 4): each function of the instance's shape is run at
+//! The partials verifier over every function of a hand-written device (Port AC 4): each function of the instance's shape is run at
 //! generic points built from the byte length of each read cell, and every
 //! declared partial must agree with its central difference. A target that
 //! defines its own devices calls `verify_every_function` for each of them

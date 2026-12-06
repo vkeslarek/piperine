@@ -1,4 +1,4 @@
-//! The values of generic structs and enums (part I §3.8, §1.3, GN-06): a constructor of a generic
+//! The values of generic structs and enums (part I §3.8, §1.3): a constructor of a generic
 //! type finds the type's arguments from the fields it is given and the type it is expected to
 //! have, a field read and a pattern see the field types with the arguments substituted, and a
 //! derive holds for the arguments that implement it (H.8 rule 6).

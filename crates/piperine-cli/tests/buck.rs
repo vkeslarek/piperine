@@ -1,7 +1,7 @@
-//! The buck converter from the command line (feature `msl-cli`, T21; CLI-08): the real binary
+//! The buck converter from the command line: the real binary
 //! runs `idle` and `startup` of `examples/buck`. Expected values come from
 //! `examples/buck/SPEC.md` and the supervisor's modes (`Off` is 0, §8), never from a run. The
-//! `startup` run is the closed-loop start of `msl-digital` DIG-16 (about two minutes in a dev
+//! `startup` run is the closed-loop start of `msl-digital` (about two minutes in a dev
 //! build), so one shared fixture runs it once for every test that reads it.
 
 use std::path::{Path, PathBuf};

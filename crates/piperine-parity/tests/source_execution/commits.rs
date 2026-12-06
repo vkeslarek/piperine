@@ -1,5 +1,4 @@
-//! Commit semantics from MSL source (feature `msl-digital`, T47; checks C138 to C141, DIG-14
-//! AC 11): four modules, each the example of its rule in `docs/spec/part_iv_behavior.md`
+//! Commit semantics from MSL source (checks C138 to C141): four modules, each the example of its rule in `docs/spec/part_iv_behavior.md`
 //! §12.1, written in `tests/digital/commits.msl`, elaborated by the front end, compiled on the
 //! transpiled backend and run on the solver. Every expected instant and value is written from
 //! the rule cited at its assertion, in ticks of one femtosecond, never read back from the model.

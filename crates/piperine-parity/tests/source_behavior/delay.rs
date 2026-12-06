@@ -1,4 +1,4 @@
-//! `delay` run from MSL source on the Rust backend (analog-operators AO-02, Part IV §14.6): each
+//! `delay` run from MSL source on the Rust backend (Part IV §14.6): each
 //! module is written in `tests/operators/delay.msl`, elaborated by the front end, compiled on the
 //! transpiled backend and run on the solver. Every expected value is written from the criterion
 //! it cites: the input is a ramp, so its value `td` ago is a closed form.

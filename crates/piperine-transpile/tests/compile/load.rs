@@ -1,5 +1,4 @@
-//! Loading a library through `piperine_abi_1` (feature `ir-rust`, RS-05 AC 3 and 4, RS-04 AC 5;
-//! checks C29, C30, C31, C32, C46): a file that is no library, a library without the symbol, one
+//! Loading a library through `piperine_abi_1` (checks C29, C30, C31, C32, C46): a file that is no library, a library without the symbol, one
 //! of a newer minor and one whose `Library.size` is below the host's each fail with an error
 //! naming the file; a library whose bytes changed is
 //! refused by the hash check before it is opened; and `unsafe` lives in `src/load.rs` only. The

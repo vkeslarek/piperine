@@ -1,5 +1,4 @@
-//! Mutation, loops, exits, patterns and function values run from MSL source on the Rust backend
-//! (feature `composite-values`, CV-01 to CV-08): one test per run-time criterion, each model
+//! Mutation, loops, exits, patterns and function values run from MSL source on the Rust backend: one test per run-time criterion, each model
 //! written in `tests/control/`, elaborated by the front end, compiled on the transpiled backend
 //! and run on the solver. Every expected value is computed here by Rust from the rule the test
 //! cites, never read back from the model.

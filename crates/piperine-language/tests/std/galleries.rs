@@ -1,4 +1,4 @@
-//! Scope: the gallery gate of the standard library (STD-13, STD-14). The 20 gallery fences of
+//! Scope: the gallery gate of the standard library. The 20 gallery fences of
 //! Appendices D, E and F name models that other sections define; the fixtures under
 //! `tests/fixtures/gallery/` hold those models, every line copied from `docs/spec/`, and a table
 //! in this file says which fixtures each fence is assembled with and which `std` items it must
@@ -369,7 +369,7 @@ fn every_gallery_lists_a_std_item() {
 /// phases A and B) and the memory `Ram` of E.5 (phase C).
 const LIFTED_FENCES: [(&str, &[&str]); 3] = [("E.3", &["for k in 1..N"]), ("E.4", &["_ if !baud_tick", "Tx::Data { n }"]), ("E.5", &["[Bit<u32>; 256]", "mem[addr] <- wdata"])];
 
-/// How the type checker named the forms phases A and B lifted, before CV-01 to CV-22 (`types/unsupported.rs`).
+/// How the type checker named the forms phases A and B lifted, before the composite values (`types/unsupported.rs`).
 const LIFTED_FORMS: [&str; 16] = [
     "assignment",
     "`while` loop",
@@ -438,7 +438,7 @@ const EXPECTED_HELD: [&str; 4] = ["E.7", "F.4", "F.4", "F.4"];
 /// struct or enum. A fence is held when its text writes one.
 const GENERICS_FORMS: [&str; 5] = ["fn ", "impl ", "trait ", "struct ", "enum "];
 
-/// How the type checker named the forms phase A lifted before GN-01 to GN-06 (`types/unsupported.rs`).
+/// How the type checker named the forms phase A lifted before generics (`types/unsupported.rs`).
 const GENERICS_LIFTED: [&str; 6] = ["generic function", "generic struct", "generic enum", "trait", "`impl`", "self parameter"];
 
 /// The `<` that opens a generic list on a line that declares a function, struct or enum, or an `impl` or a trait.
@@ -521,7 +521,7 @@ fn the_generic_module_fences_are_checked() {
     assert_eq!(refusals, REMAINING_REFUSALS, "every fence that writes a generic module checks clean");
 }
 
-/// PI-11 AC 3: each of the 20 gallery fences is the formatter's output for itself, so a reader
+/// Each of the 20 gallery fences is the formatter's output for itself, so a reader
 /// copies it into a file `piperine fmt --check` accepts.
 #[test]
 fn every_gallery_fence_is_in_the_formatters_form() {

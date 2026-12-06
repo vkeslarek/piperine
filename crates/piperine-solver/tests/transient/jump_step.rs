@@ -1,5 +1,4 @@
-//! The steps of a transient that end on a landing or read a jump (feature `transient-performance`,
-//! TP-04, TP-05, TP-09 AC 2). A 1 V, 1 kHz sine through 1 kOhm into 1 uF takes a first step of a
+//! The steps of a transient that end on a landing or read a jump. A 1 V, 1 kHz sine through 1 kOhm into 1 uF takes a first step of a
 //! whole period, which the truncation test refuses; a digital reaction scheduled inside that step
 //! makes its end a landing. The step that ends on that landing reads no change, so it is an
 //! ordinary step and is tested like any other. Further down, the step that reads a jump (a delivery

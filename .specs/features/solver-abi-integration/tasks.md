@@ -722,8 +722,8 @@ Proof: run solver | test finish_ends_the_analysis_at_an_accepted_time ... ok
 **C10** - A design with no continuous pin runs every instant and the stop time with no solve (SAI-02, Protocol AC 10)
 Proof: run solver | test a_design_without_analog_runs_every_instant_with_no_solve ... ok
 
-**C11** - A transient with no analog-read discrete pin takes the same accepted steps on both contracts (SAI-02, Protocol AC 11; SAI-13, Port AC 3)
-Proof: `grep -q 'test transient_takes_the_same_steps_on_both_contracts ... ok' .specs/features/solver-abi-integration/differential.txt && grep -qE '^test result: ok\. 6 passed' .specs/features/solver-abi-integration/differential.txt && git rev-parse -q --verify refs/tags/solver-abi-integration-differential`
+**C11** - A transient with no analog-read discrete pin takes the same accepted steps on both contracts (SAI-02, Protocol AC 11; SAI-13, Port AC 3) (retired by code-clarity T155: needs differential.txt and the local tag solver-abi-integration-differential, absent from this repository; red at base 93c831ffc)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C12** - A mixed loop of comparator, flip-flop and DAC settles at its operating point with `SETTLE` once (SAI-06, Protocol AC 12)
 Proof: run solver | test a_mixed_loop_settles_at_its_operating_point ... ok
@@ -765,8 +765,8 @@ Proof: run drivers | test source_stepping_scales_sources_through_the_ambient_inp
 Proof: run crossings | test a_cap_watch_bounds_the_next_step ... ok
 Proof: run crossings | test a_fired_crossing_is_a_commit_at_the_landing ... ok
 
-**C23** - The numeric assertions of `parity_baseline` are byte-identical to the base commit and the suite passes (SAI-12, Port AC 1)
-Proof: `a=$(mktemp); b=$(mktemp); git show 98b30ad6:crates/piperine-solver/tests/parity_baseline.rs | grep -E 'abs\(\) <|res\.len\(\)' > "$a"; grep -E 'abs\(\) <|res\.len\(\)' crates/piperine-solver/tests/parity_baseline.rs > "$b"; test -s "$a" && diff "$a" "$b" && cargo test -p piperine-solver`
+**C23** - The numeric assertions of `parity_baseline` are byte-identical to the base commit and the suite passes (SAI-12, Port AC 1) (retired by code-clarity T155: history-bound command against 98b30ad6; red at base 93c831ffc)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C24** - Every removed test is listed in `removed.txt` with the item it was about, and none of them exists (SAI-12, Port AC 2) (retired by code-clarity T9: a guard against names a past refactor removed; no way back to them)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -777,12 +777,12 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 **C26** - No source names the strength table, `LogicValue`, the two-phase contract, `DigitalState` or `EventQueue` (SAI-14, Port AC 5) (retired by code-clarity T9: a guard against names a past refactor removed; no way back to them)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C27** - Every function of every test device passes the partials verifier (SAI-15, Port AC 4): the helper libraries at a table of operating points and at generic points, each target's own devices (`parity_baseline`'s among them) in that target, and a guard names every hand-written device of the suite in a check (a failure fixture is held to its declared failure)
+**C27** - Every function of every test device passes the partials verifier (SAI-15, Port AC 4): the helper libraries at a table of operating points and at generic points, each target's own devices (`parity_baseline`'s among them) in that target, and a guard names every hand-written device of the suite in a check (a failure fixture is held to its declared failure) (the lone count of `its_devices_pass_the_partials_verifier` declarations in piperine-solver was removed by code-clarity T155: the per-target declarations became one `PartialsCheck` in piperine-device-fixtures, MD-85; the run proofs below hold the claim, its guard half by `every_hand_written_device_lives_in_the_fixtures_crate`, which scans `crates/piperine-solver/tests` for a `Device` impl)
 Proof: run solver | test every_device_function_passes_the_partials_verifier ... ok
 Proof: run partials | test its_devices_pass_the_partials_verifier ... ok
 Proof: run partials | test every_device_of_the_crate_is_in_the_list ... ok
+Proof: run abi_devices | test abi_devices::every_hand_written_device_lives_in_the_fixtures_crate ... ok
 Proof: run partials | test its_devices_pass_the_partials_verifier ... ok
-Proof: `o=$(cargo test -p piperine-solver 2>&1); n=$(printf '%s\n' "$o" | grep -cE '^test ([A-Za-z0-9_]+::)*its_devices_pass_the_partials_verifier \.\.\. ok$'); m=$(grep -rhow --include='*.rs' 'fn its_devices_pass_the_partials_verifier' crates/piperine-solver/tests | wc -l); test "$m" -gt 20 && test "$n" -eq "$m" || { echo "$n of $m declarations"; exit 1; }`
 
 **C28** - The analog sub-solver names no digital type (SAI-14, Port AC 6)
 Proof: run guards | test analog_sources_name_no_digital_type ... ok

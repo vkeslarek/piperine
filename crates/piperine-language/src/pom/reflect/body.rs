@@ -1,10 +1,12 @@
 //! Handles over bodies and files: [`SourceFile`] here, expression and
 //! statement handles as the body tasks add them.
 
+mod to_ast;
+
 use std::path::Path as FsPath;
 
 use super::super::body::{BodyArgument, BodyExpressionKind, BodyFieldInitializer, ExpressionNode, BodyPatternKind, PatternNode, PathNode, PathSegment, BodyStatementKind, StatementNode, BodyTypeKind, TypeNode};
-use super::super::design::Design;
+use super::super::Design;
 use super::super::ids::{BodyExpressionId, FileId, PatternId, PathId, BodyStatementId, BodyTypeId};
 use super::super::resolution::PomResolution;
 use super::Declaration;

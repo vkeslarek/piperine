@@ -1,6 +1,4 @@
-//! The microstep loop, the start and the settle phase (feature
-//! `solver-abi-digital`, SAD-11, SAD-12 and SAD-16; `docs/spec/part_v_execution.md`
-//! §15 and §15.1; abi.md §6, §9): apply, functions, reactions, repeat; the bound;
+//! The microstep loop, the start and the settle phase (`docs/spec/part_v_execution.md` §15 and §15.1; abi.md §6, §9): apply, functions, reactions, repeat; the bound;
 //! `QUIET`; `START`; `SETTLE`; what an instant reports to the owner.
 
 use super::engine_binding::EngineBinding;

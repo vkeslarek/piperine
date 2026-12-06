@@ -26,8 +26,6 @@ pub mod precision;
 pub mod quad;
 #[path = "../../../piperine-numbers/src/reduction.rs"]
 pub mod reduction;
-#[path = "../../../piperine-numbers/src/transcendental.rs"]
-pub mod transcendental;
 #[path = "../../../piperine-numbers/src/wide.rs"]
 pub mod wide;
 #[path = "../../../piperine-numbers/src/ziv.rs"]

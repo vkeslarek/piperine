@@ -1,4 +1,4 @@
-//! Scope: chapter 6 of the Book, "Natures and carriers" (feature `root-e2e`, RE-02 and RE-03): the
+//! Scope: chapter 6 of the Book, "Natures and carriers": the
 //! natures the standard library gives, the signal declarations, a resistor that heats itself, the
 //! open-drain alarm line (run, with its `Pulldown` variant) and the bundle the Book builds (refused
 //! today, asserted refused with its diagnostics), an `out` port that gives the initial value, and the mistakes of the chapter's table,

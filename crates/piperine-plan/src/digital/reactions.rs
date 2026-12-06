@@ -14,7 +14,7 @@ use crate::plan::{BodyPlan, FunctionPlan, PlanMode, PlanPins, ReadSet, PlanSourc
 pub enum ReactionMode {
     /// Reaction `k` of the body.
     Reaction(u32),
-    /// The commit of drive `k`'s undelayed value after its delay (RS-12 AC 5).
+    /// The commit of drive `k`'s undelayed value after its delay.
     Delayed(u32),
     /// The arming of `at` event `k`: a commit to its pin due at its time (msl-digital A3).
     Arm(u32),

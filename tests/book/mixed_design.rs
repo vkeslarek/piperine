@@ -1,4 +1,4 @@
-//! Scope: chapter 10 of the Book, "Mixed-signal" (feature `root-e2e`, RE-02 and RE-03): the cycle
+//! Scope: chapter 10 of the Book, "Mixed-signal": the cycle
 //! counter through its comparator with hysteresis, the `D2A` converter, the delta-sigma modulator, the
 //! buck converter's control loop (its `settle` check, the comparator without hysteresis and the SAR
 //! ADC are refused today, asserted refused with their diagnostics), and each mistake of the chapter's

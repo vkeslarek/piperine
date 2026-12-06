@@ -1,4 +1,4 @@
-//! Resolved nets printed and run (resolved-nets RN-03, part II §4 rule 8, abi.md §9 D1): a resolver body reads each
+//! Resolved nets printed and run (part II §4 rule 8, abi.md §9 D1): a resolver body reads each
 //! drive net through a pin that holds the driven type and a plain `driving` byte, and calls the instance of the
 //! nature's `resolve` for the count of present drives; a body that drives a resolved carrier writes the value and sets
 //! `driving` to 1. The bodies are hand-built and compiled with `rustc`; each expected value is written from the rule

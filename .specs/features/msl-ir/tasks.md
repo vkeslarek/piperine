@@ -587,7 +587,7 @@ Proof: run model | test a_probe_spans_two_terminals ... ok
 Proof: run model | test environment_reads_are_nodes ... ok
 
 **C13** - The system SHALL represent a `limit` site with its input, its function and its optional seed, and an `ac_stim` site with its magnitude and optional phase, each with an index unique in its body. (IR-07, AC 5; T3)
-Proof: run check | test model::limit_and_stimulus_sites_are_indexed ... ok
+Proof: run model | test model::limit_and_stimulus_sites_are_indexed ... ok
 
 **C14** - The system SHALL represent a contribution as a branch, the quantity contributed (flow or potential) and a list of addends, each a value expression that is either direct or under `ddt`, with its sign. (IR-07, AC 6; T3)
 Proof: run model | test a_contribution_is_addends_direct_or_ddt ... ok
@@ -605,7 +605,7 @@ Proof: run model | test one_body_serves_every_instance_of_it ... ok
 Proof: run model | test instances_are_stored_in_pre_order ... ok
 
 **C19** - The system SHALL store every node of the elaborated design in one table, each with its path, its nature, the instance that declares it and its initial potential when it has one. (IR-08, AC 3; T4)
-Proof: run check | test model::the_node_table_names_nature_declarer_and_initial_value ... ok
+Proof: run model | test model::the_node_table_names_nature_declarer_and_initial_value ... ok
 
 **C20** - The system SHALL keep the authored tree walkable: from the top instance through children to every leaf. (IR-08, AC 4; T4)
 Proof: run model | test the_authored_tree_is_walkable ... ok

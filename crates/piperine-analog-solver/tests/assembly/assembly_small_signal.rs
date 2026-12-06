@@ -1,4 +1,4 @@
-//! Small-signal assembly (feature `solver-abi-analog`, SAN-08, T7): at the
+//! Small-signal assembly: at the
 //! operating point each term adds its partials times 1 (`FLOW`), `jω`
 //! (`DDT`) or `exp(−jω·td)` (`DELAY`) (C14), a `STIM` input adds
 //! `−g·(RE + j·IM)` to the right side, and an RC low pass solved at one

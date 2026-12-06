@@ -551,7 +551,7 @@ T94 → T95 → T96 → T97 → T98 → T99 → T100 → T101 → T102
 
 **C87** - `Name { params }` and `Name::<G> { params }` as a `const`, a param value or a function result give a value of the module's type. (GN-21, AC 1; T84, T85)
 Proof: run typestempl | test a_template_is_a_value_of_its_modules_type ... ok
-Proof: run elabhandles | test templates::templates_fold_from_constants_functions_and_two_levels_of_params ... ok
+Proof: run elabtempl | test templates::templates_fold_from_constants_functions_and_two_levels_of_params ... ok
 Proof: run elabtempl | test a_template_of_a_generic_module_names_its_arguments ... ok
 Proof: run elabtempl | test two_templates_of_one_generic_module_with_different_arguments_are_two_values ... ok
 Proof: run elabtempl | test a_template_of_a_generic_module_obeys_its_where_and_names_its_missing_arguments ... ok
@@ -582,7 +582,7 @@ Proof: run elabtempl | test a_binning_function_places_the_module_it_chooses ... 
 Proof: run srctempl | test binning_places_the_chosen_model ... ok
 
 **C94** - A module whose port types and directions match `P` fits `C: Fn(P)`, names not counting. (GN-23, AC 1; T88, T92)
-Proof: run typesgen | test templates::a_module_whose_ports_match_fits_fn_parameter_names_not_counting ... ok
+Proof: run typestempl | test templates::a_module_whose_ports_match_fits_fn_parameter_names_not_counting ... ok
 Proof: run srctempl | test a_memory_bank_places_its_cell_template ... ok
 Proof: run typestempl | test a_fn_bounded_parameter_is_inferred_from_its_template_param ... ok
 
@@ -590,9 +590,9 @@ Proof: run typestempl | test a_fn_bounded_parameter_is_inferred_from_its_templat
 Proof: run typestempl | test a_module_whose_ports_differ_is_e0360_naming_the_first ... ok
 
 **C96** - `inst.name` through a template-typed param resolves against the concrete module, in the module that places the template and from its parent, `E0343` for a missing or private item; an item of any kind (a `pub` param, a `pub let`, a carrier) is read as a value with the type its context wants, checked against the concrete item at elaboration (`E0180` naming both; `E0181` where no context gives one: a method's receiver, the operand of `as`, a `let` with no type that nothing reads, fix round 3 findings 14 and 15), also from the parent (`bank.c0.cs`) and at a generated iteration (`bank.cells[1].cs`); an out-of-range generated cell is `E0342` naming its element and the length of its own loop. (GN-23, AC 3; T91; fix rounds 1 and 2, L78) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
-Proof: run elabhandles | test templates::instance_name_through_a_template_param_reads_the_concrete_module ... ok
+Proof: run elabtempl | test templates::instance_name_through_a_template_param_reads_the_concrete_module ... ok
 Proof: run elabtempl | test a_missing_item_through_a_template_param_is_e0343 ... ok
-Proof: run elabhandles | test templates::instance_name_in_the_module_that_places_the_template_reads_the_concrete_module ... ok
+Proof: run elabtempl | test templates::instance_name_in_the_module_that_places_the_template_reads_the_concrete_module ... ok
 Proof: run elabtempl | test a_non_node_item_through_a_template_reads_the_concrete_module ... ok
 Proof: run elabtempl | test a_non_node_item_through_a_template_of_another_type_is_e0180_at_elaboration ... ok
 Proof: run elabtempl | test a_generated_cells_param_reads_the_iteration_its_indexes_name ... ok
@@ -653,10 +653,10 @@ Proof: run tgen | test a_device_reads_whether_the_run_set_its_temperature ... ok
 **C106** - `GAPS.md` drops L29 and L32 and §9 and §10 follow. (GN-31, AC 1; T102) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C107** - The template Book rows flip or narrow to the bundle they still need, and the swappable MOSFET listing runs. (GN-31, AC 2; T93)
+**C107** - The template Book rows flip or narrow to the bundle they still need, and the swappable MOSFET listing runs. (GN-31, AC 2; T93) (retired by code-clarity T155: the Book rows once pinned as refused run (resolved-nets-bundles, MD-83, commit 2882e166f: bundles run))
 Proof: run bookmodules | test the_swappable_mosfet_listing_runs ... ok
-Proof: run bookmodules | test the_memory_bank_is_refused_only_for_its_bundle ... ok
-Proof: run bookcheatsheet | test the_template_card_is_refused_only_for_its_bundle ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run bookinventory | test refused_rows_and_gaps_section_11_agree ... ok
 
 **C108** - The 7 ngspice twins print the bytes they printed before. (GN-30, AC 1; T97, every batch)

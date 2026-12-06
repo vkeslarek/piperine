@@ -1,4 +1,4 @@
-//! SC-26 / MD-06 — `AnalysisContext::default()` has no global side effects: process
+//! MD-06 — `AnalysisContext::default()` has no global side effects: process
 //! globals (tracing subscriber, faer parallelism) are owned by the first
 //! solver build via `AnalysisContext::initialize_global`, never by context construction.
 //!

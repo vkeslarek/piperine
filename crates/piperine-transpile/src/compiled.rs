@@ -15,7 +15,7 @@ use crate::error::TranspileError;
 use crate::load::Loaded;
 use crate::shape_check::ShapeCheck;
 
-/// What one `Transpiler::compile` cost (RS-08).
+/// What one `Transpiler::compile` cost.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CompiledReport {
     /// Printing the IR as Rust.
@@ -100,7 +100,7 @@ impl Compiled {
         &self.report
     }
 
-    /// The generated Rust (`design.rs`), kept on disk beside the library (RS-02, R3): read it
+    /// The generated Rust (`design.rs`), kept on disk beside the library (R3): read it
     /// to see what runs.
     pub fn source_path(&self) -> PathBuf {
         self.entry.source()

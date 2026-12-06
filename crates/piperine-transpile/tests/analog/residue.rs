@@ -1,4 +1,4 @@
-//! The linear-term rule on compiled code (feature `ir-rust`, RS-06 AC 3 and 4; checks C36, C38):
+//! The linear-term rule on compiled code (checks C36, C38):
 //! a term affine in its continuous reads is written as `c + Σ partial·read`, folded from `0.0`
 //! in declared partial order, so the compiled resistor's value has the bits of `g*vp - g*vn`
 //! and the assembly's right side, `-(v - Σ g·x)`, is exactly 0 over 1000 points; the Vsource's

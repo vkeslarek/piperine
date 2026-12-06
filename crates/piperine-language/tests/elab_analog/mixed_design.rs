@@ -1,5 +1,4 @@
-//! Scope: the analog forms of the buck's power stage in `piperine_language::elaboration` for msl-digital
-//! (DIG-13 AC 1 to 3, the elaboration half of AC 6): the flow of a branch the module drives with
+//! Scope: the analog forms of the buck's power stage in `piperine_language::elaboration` for msl-digital (the elaboration half of AC 6): the flow of a branch the module drives with
 //! a potential read as a value, `ddt` under a potential contribution, and an `analog` block that
 //! reads a hoisted result, a carrier through its flag reads, `now()` and `is_static()`. The
 //! cases are `Inductor`, `CurrentSense`, `PowerSwitch` and `Load` of `examples/buck/src/power.msl`,

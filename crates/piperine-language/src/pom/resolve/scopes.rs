@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::super::declaration::{DeclarationKind, DeclaredFieldsForm};
-use super::super::design::Design;
+use super::super::Design;
 use super::super::ids::{DeclarationId, FileId};
 use crate::msl::Diagnostic;
 

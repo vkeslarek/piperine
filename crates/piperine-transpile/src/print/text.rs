@@ -1,4 +1,4 @@
-//! `Text`: the source writer every printer writes through. It owns the layout rules of RS-02 AC 3:
+//! `Text`: the source writer every printer writes through. It owns the layout rules:
 //! 4 spaces per level, one statement per line, reals in the shortest decimal that parses back to
 //! the same bits, and identifiers that stay MSL names, raw where Rust reserves the word.
 //!
@@ -145,7 +145,7 @@ impl Text {
     /// generic instance (design D8) adds `::<` and `<` printed `_g`, `, ` printed `_c` and `>`
     /// printed `_e`; a tuple or array argument (`(u8, bool)`, `[u8; 2]`) adds `(` `)` `[` `]` and `; ` printed `_t`, `_z`, `_a`, `_y` and
     /// `_l`. A template argument (`Pair::<module `Square`>`, a module that meets a bound `Fn(..)`, §8.4.5) is `module `Name``, printed `_nName`:
-    /// `Pair_g_nSquare_e`. `word::<(u8, bool)>` is `word_g_tu8_cbool_z_e` (T54). `swap::<f64>` is `swap_gf64_e`, `Pair<Pair<f64>, u8>` is `Pair_gPair_gf64_e_cu8_e`
+    /// `Pair_g_nSquare_e`. `word::<(u8, bool)>` is `word_g_tu8_cbool_z_e`. `swap::<f64>` is `swap_gf64_e`, `Pair<Pair<f64>, u8>` is `Pair_gPair_gf64_e_cu8_e`
     /// and `Pair<Pair<f64, u8>>` is `Pair_gPair_gf64_cu8_e_e`, so nested argument lists spell apart. Two names of one owner that
     /// spell alike are refused where the owner is printed, never shadowed. A front-end name is also
     /// lowercased: an unnamed placement is `<module>$<k>`, with the module's own capital (`Lag$0.y`,

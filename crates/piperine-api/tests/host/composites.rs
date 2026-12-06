@@ -1,4 +1,4 @@
-//! Scope: a host and the composite values of a design (composite-values CV-18, Q2 (c), D13): a
+//! Scope: a host and the composite values of a design (Q2 (c), D13): a
 //! composite param is set by the path of one leaf, `Top.num[2]`, `Top.g.a`, `Top.t.1`, and its
 //! `where` is checked on the whole value after the write (`E0317`). The design is MSL written by
 //! the test, a reaction emits what it reads of each param, and an expected value is the value the

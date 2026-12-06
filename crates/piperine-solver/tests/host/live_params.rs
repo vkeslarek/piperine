@@ -1,6 +1,6 @@
 //! Live parameter mutation on a compiled circuit of devices: loud addressing
 //! errors, idle sets applying to the next analysis run, and scheduled sets
-//! landing mid-transient (LIVE-03/04/05/08), on the `Device` trait. A write
+//! landing mid-transient, on the `Device` trait. A write
 //! is a host commit through the parameter cone; the observable effect is the
 //! operating point or the waveform, and a param's value reads from its net.
 

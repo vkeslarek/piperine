@@ -1,4 +1,4 @@
-//! Scope: reading a package manifest, `Piperine.toml` (feature `msl-packages`, PKG-10): the
+//! Scope: reading a package manifest, `Piperine.toml`: the
 //! unreadable manifest (`E0170`) and the rendered `PackageError`, the `[package]` table and the
 //! `[dependencies]` table.
 

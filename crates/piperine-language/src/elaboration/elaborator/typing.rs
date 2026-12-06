@@ -115,7 +115,7 @@ impl<'d, 't> Elaboration<'d, 't> {
     }
 
     /// What the generic parameters of `function` are replaced by in the body of the instance with `arguments`: a
-    /// type for a type parameter and a value for a const one; a closure or a function has no type to give yet (T37).
+    /// type for a type parameter and a value for a const one; a closure or a function has no type to give yet.
     pub(in crate::elaboration) fn instance_substitution(&self, function: DeclarationId, arguments: &[ConcreteValue]) -> Substitution {
         let mut substitution = Substitution::new();
         // a method of a generic `impl` takes the parameters of the `impl`, then its own (§3.8.5)

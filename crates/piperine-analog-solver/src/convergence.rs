@@ -221,7 +221,7 @@ pub trait StepperStrategy: Send + Sync {
 /// `p = kp + ki·(lte − lte_prev)/lte`. `target = 1` (the Milne estimate is
 /// already normalized by tolerance). The result is clamped to a safe per-step
 /// range and `[dt_min, dt_max]`. A rejection resets the error memory so the
-/// retry is not biased (TRB-09). All gains live in [`StepperGains`].
+/// retry is not biased. All gains live in [`StepperGains`].
 #[derive(Default)]
 pub struct PiController {
     /// Gains and per-step factors used to choose the next timestep.
@@ -328,8 +328,7 @@ pub trait HomotopyDriver {
     /// floored — below which gmin stepping has effectively reached zero.
     fn gmin_floor(&self) -> f64;
 
-    /// Snapshot every element's non-accept-gated state before an attempt
-    /// (ABI-07): plain Newton or a homotopy strategy can dirty device-internal
+    /// Snapshot every element's non-accept-gated state before an attempt: plain Newton or a homotopy strategy can dirty device-internal
     /// state (the limiter) before failing; the next attempt must start from the
     /// pre-failure checkpoint, not the dirty rejected-attempt state. Default
     /// no-op — a driver whose devices have no `SUPPORTS_ROLLBACK` pays nothing.
@@ -337,7 +336,7 @@ pub trait HomotopyDriver {
 
     /// Restore elements to the snapshot from the last
     /// [`checkpoint_devices`](Self::checkpoint_devices) before retrying with
-    /// the next homotopy parameter (ABI-07). Default no-op.
+    /// the next homotopy parameter. Default no-op.
     fn restore_devices(&mut self) {}
 }
 
@@ -418,7 +417,7 @@ impl ConvergencePlan {
         self
     }
 
-    /// Override the transient timestep strategy (ABI-42). The transient driver
+    /// Override the transient timestep strategy. The transient driver
     /// delegates `propose_time_step`/`reject_time_step` to this strategy through the plan,
     /// instead of owning one inline.
     /// Kept for a host that swaps the transient stepper of a plan.
@@ -432,7 +431,7 @@ impl ConvergencePlan {
         self.newton.as_ref()
     }
 
-    /// The transient timestep strategy (ABI-42). Transient drivers delegate
+    /// The transient timestep strategy. Transient drivers delegate
     /// `propose_time_step`/`reject_time_step` here; the plan is the single owner.
     pub fn stepper(&self) -> &dyn StepperStrategy {
         self.stepper.as_ref()
@@ -456,8 +455,7 @@ impl ConvergencePlan {
 
     /// Run the plan: plain Newton, then each homotopy in order. Returns the
     /// first converged solution (and which strategy found it), else the most
-    /// recent failure. Each attempt is bracketed by a device-state checkpoint
-    /// (ABI-07): a failed attempt restores device-internal state (limiter)
+    /// recent failure. Each attempt is bracketed by a device-state checkpoint: a failed attempt restores device-internal state (limiter)
     /// before the next strategy retries from the last accepted point.
     pub fn solve(&self, driver: &mut dyn HomotopyDriver) -> Result<PlanOutcome> {
         self.solve_traced(driver, self.trace.clone())

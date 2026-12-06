@@ -1,4 +1,4 @@
-//! `self`, methods, `Self` and associated items (part I §3.1, §3.7, GN-03): a `self` parameter of
+//! `self`, methods, `Self` and associated items (part I §3.1, §3.7): a `self` parameter of
 //! an `impl` is the type the `impl` is written for, `Self` names that type, a method call on a value
 //! resolves through the inherent `impl` of its type and then through the traits that give the name
 //! (§3.7.8), and `Type::f` and `Type::NAME` name an associated function and a constant.

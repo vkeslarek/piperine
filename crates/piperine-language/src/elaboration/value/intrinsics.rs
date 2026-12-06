@@ -1,5 +1,5 @@
 //! The functions of §22.1 that read the characters of a `str`, which no definition can, so they stay intrinsic
-//! (`types::intrinsic`); `cast` and `same` are ordinary generic functions of `std/values.msl` since `generics` T55:
+//! (`types::intrinsic`); `cast` and `same` are ordinary generic functions of `std/values.msl` since the `generics` feature:
 //!
 //! - `logic(p)` is the `Logic<N>` struct whose two planes the pattern names.
 //! - `matches_bits(s, p)` compares the planes of `s` against the masks of the pattern; `x` constrains no level.

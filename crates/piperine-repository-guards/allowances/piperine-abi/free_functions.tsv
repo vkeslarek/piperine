@@ -1,2 +1,4 @@
+# Kept (T152): generated code spells `piperine_abi::thunk::{library, module}` and `module::<T>(..)` and the transpile goldens pin
+# that text (design.md "What may move" lets a golden move only by renamed identifiers). They register the `extern "C"` entry points.
 crates/piperine-abi/src/thunk.rs::library	1
 crates/piperine-abi/src/thunk.rs::module	1

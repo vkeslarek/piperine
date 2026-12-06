@@ -1,5 +1,4 @@
-//! The transient protocol (feature `solver-abi-core`, SAC-14, SAC-16 AC 9;
-//! abi.md §5): on scripted stubs, a step with no landing is one attempt to the
+//! The transient protocol (abi.md §5): on scripted stubs, a step with no landing is one attempt to the
 //! proposed time; a landing is solved on the value before its instant (a landing),
 //! then the instant runs and what it changed is delivered with a restart (the
 //! user's order, superseding the boundary preview of AC 3); a rejected

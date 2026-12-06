@@ -1,4 +1,4 @@
-//! Scope: AC parity (requirement PAR-06 AC 4 and 5): the magnitude and phase of `v(out)` of the RC
+//! Scope: AC parity: the magnitude and phase of `v(out)` of the RC
 //! low-pass twin over the frequencies of ngspice's export agree with ngspice under `AC_MAGNITUDE`
 //! and `AC_PHASE`, on a frequency grid that matches the export's.
 
@@ -88,7 +88,7 @@ fn ac_rc_with_a_scaled_derivative() {
 }
 
 /// The small-signal run of the `delay_tline` twin: `0.5 * delay(v(src), 1.05 us)` is a gain of one half
-/// and a phase of `-w * 1.05 us` (analog-operators AO-02), what ngspice's lossless line matched at both
+/// and a phase of `-w * 1.05 us`, what ngspice's lossless line matched at both
 /// ends gives, over the 41 points of `ac dec 10 1k 10Meg`.
 struct LineSweep;
 

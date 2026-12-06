@@ -1,4 +1,4 @@
-//! `piperine run` (feature `msl-cli`, phase 3; CLI-06 and CLI-07): the real binary runs the
+//! `piperine run` (phase 3): the real binary runs the
 //! named runs of `examples/rc` and its output is held to the spec's format, the order of the
 //! header, the records and the table, the exit code, the determinism of standard output and the
 //! announcement of a first compile on standard error.

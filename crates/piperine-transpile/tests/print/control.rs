@@ -1,4 +1,4 @@
-//! Scope: the printer's control flow (composite-values CV-01 to CV-08): functions of hand-built IR
+//! Scope: the printer's control flow: functions of hand-built IR
 //! with mutable locals, assignment, loops and exits, printed, compiled by `rustc` with the runtime
 //! and run, each compared with the same Rust written in the test. Under known control the text is
 //! plain Rust and every loop is counted by an `runtime::Trips` (Q5 (b)).

@@ -1,6 +1,6 @@
-//! The shapes of the digital and mixed bodies (feature `ir-rust`, RS-12): carriers as discrete
+//! The shapes of the digital and mixed bodies: carriers as discrete
 //! pins, drives and events as discrete functions, reactions and their statements, `cross`
-//! watches and analog reads of carriers. Expected entries are written from spec RS-12 and
+//! watches and analog reads of carriers. Expected entries are written from the transpiler spec and
 //! abi.md (§3.1 P3, §4, §5, §6, §11.4, §11.5), cited at each assertion; the bodies are the
 //! hand-built buck slice of `piperine-ir/tests/support/digital.rs`.
 
@@ -81,7 +81,7 @@ impl DigitalShapeProbe {
         (l.size, l.align, l.fields.iter().map(|f| (f.name.as_str().to_string(), f.leaf, f.offset, f.count)).collect())
     }
 
-    /// The layout RS-12 AC 1 gives an integer: one field `v` of `leaf` at 0, the size the value's own
+    /// The layout the transpiler spec gives an integer: one field `v` of `leaf` at 0, the size the value's own
     /// (as `BIT`, `BYTE`, `F64`).
     fn integer(leaf: u32, width: u32) -> (u32, u32, Vec<(String, u32, u32, u32)>) {
         (width, width, vec![("v".to_string(), leaf, 0, 1)])
@@ -996,7 +996,7 @@ fn an_event_function_reading_another_event_runs_after_it() {
     assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
 }
 
-/// Bodies of resolved nets (resolved-nets RN-03), each beside the MSL it transcribes:
+/// Bodies of resolved nets, each beside the MSL it transcribes:
 ///
 /// ```text
 /// module Source() { signal w: Count; w = true; signal seen: Bit<u8> = 0; seen = w.others(); }

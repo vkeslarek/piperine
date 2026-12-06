@@ -230,7 +230,7 @@ impl CheckedType {
     }
 
     /// Every instance of a generic struct or enum the type holds, each with all its arguments given (no parameter in
-    /// them), an instance's own arguments before it: what the elaborator gives an arena entry (GN-06).
+    /// them), an instance's own arguments before it: what the elaborator gives an arena entry.
     pub fn generic_instances(&self, out: &mut Vec<Nominal>) {
         match self {
             CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => {
@@ -390,7 +390,7 @@ pub enum ConstTerm {
 }
 
 impl CheckedType {
-    /// Whether this is a carrier, a node, or an array of them: what an array of carriers is made of (CV-23).
+    /// Whether this is a carrier, a node, or an array of them: what an array of carriers is made of.
     pub fn is_carrier_element(&self) -> bool {
         match self {
             CheckedType::Carrier { .. } | CheckedType::Node(_) => true,

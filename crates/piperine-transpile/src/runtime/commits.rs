@@ -53,7 +53,7 @@ impl Commits {
     }
 
     /// `array[index] <- value after delay` through statement `statement`, `index` checked against the `count` elements
-    /// of `carrier`: an element outside them is a panic naming both (composite-values CV-25 AC 5).
+    /// of `carrier`: an element outside them is a panic naming both.
     pub fn commit_element<T: Carried>(&mut self, statement: u32, index: i128, count: u64, carrier: &str, value: T, after: f64) {
         let element = Some(ElementIndex::of(index, count, carrier));
         self.entries.push(CommitEntry { statement, element, offset: 0, bytes: value.pin(), after });

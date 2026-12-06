@@ -23,6 +23,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run edig**: `cargo test -p piperine-language --test elab_digital digital::`
 **Run eres**: `cargo test -p piperine-language --test elab_digital results::`
 **Run emix**: `cargo test -p piperine-language --test elab_analog mixed::`
+**Run emix_mixed_design**: `cargo test -p piperine-language --test elab_analog mixed_design::`
 **Run ebuck**: `cargo test -p piperine-language --test elab_structure buck_converter::`
 **Run iramend**: `cargo test -p piperine-ir --test model amendments::`
 **Run frozen**: `cargo test -p piperine-interpreter --test interpreter frozen::`
@@ -30,16 +31,17 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run amended**: `cargo test -p piperine-transpile --test digital amended::`
 **Run nets**: `cargo test -p piperine-transpile --test digital digital_circuit::`
 **Run project**: `cargo test -p piperine-parity --test boundary project::`
-**Run bcommits**: `cargo test -p piperine-parity --test buck_commits`
+**Run bcommits_commits**: `cargo test -p piperine-parity --test source_execution commits::`
 **Run bdpwm**: `cargo test -p piperine-parity --test buck_dpwm`
 **Run bcontrol**: `cargo test -p piperine-parity --test buck_control`
 **Run bboundary**: `cargo test -p piperine-parity --test buck_boundary`
-**Run btime**: `cargo test -p piperine-parity --test buck_time`
-**Run brecords**: `cargo test -p piperine-parity --test buck_records`
+**Run btime_time**: `cargo test -p piperine-parity --test source_execution time::`
+**Run brecords_records**: `cargo test -p piperine-parity --test source_execution records::`
 **Run bpower**: `cargo test -p piperine-parity --test buck_power`
 **Run bsupervisor**: `cargo test -p piperine-parity --test buck_supervisor`
 **Run bwhole**: `cargo test -p piperine-parity --test buck_whole`
 **Run bloop**: `cargo test -p piperine-parity --test buck_closed_loop`
+**Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 
 Executors (S10): Sonnet implements; Opus implements the delicate tasks directly, those where a mistake gives a wrong run with no error: T24, T25, T27, T30, T33, T41, T42, T45, T57, T65. A different Opus verifies the feature. The worktree, the branch and the shared cargo target directory are told at dispatch; where parallel worktrees share one target directory, `touch crates/<crate>/src/lib.rs` for each crate a command builds before running it.
 
@@ -1891,8 +1893,8 @@ Proof: run tint | test as_goes_between_integers_and_f64 ... ok
 **C8** - `min`, `max`, `clamp` on integers and `f64`, and `floor` on `f64`, give the receiver's type. (DIG-01, AC 8; T5)
 Proof: run tint | test min_max_clamp_and_floor_are_typed ... ok
 
-**C9** - `u128`, `f32`, `f16`, `Float<16>` and `Float<128>` are `P0001` naming the type, at the type as written. (DIG-01, AC 9; T3)
-Proof: run tint | test an_unsupported_width_or_float_is_named ... ok
+**C9** - `u128`, `f32`, `f16`, `Float<16>` and `Float<128>` are `P0001` naming the type, at the type as written. (DIG-01, AC 9; T3) (retired by code-clarity T155: f16, f32, f128 and integers of any width type-check (composite-values phase D, commit 80461e8f1), the refused forms of this claim now run)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C10** - `UInt<0>` is `E0103`. (DIG-01, AC 10; T3)
 Proof: run tint | test a_width_below_one_is_e0103 ... ok
@@ -1900,8 +1902,8 @@ Proof: run tint | test a_width_below_one_is_e0103 ... ok
 **C11** - `d.min(SETPOINT_MAX)` with `d` a `Bit<u8>` carrier has type `u8`. (DIG-02, AC 1; T9)
 Proof: run tcar | test a_catalogue_method_on_a_carrier_is_typed_on_its_value ... ok
 
-**C12** - `oc_count.saturating_add(1)` on a `u4` is `P0001` naming `saturating_add` and `u4`. (DIG-02, AC 2; T5)
-Proof: run tint | test an_uncatalogued_method_is_p0001_by_name ... ok
+**C12** - `oc_count.saturating_add(1)` on a `u4` is `P0001` naming `saturating_add` and `u4`. (DIG-02, AC 2; T5) (retired by code-clarity T155: a method miss on an integer is E0161 since the integer rows of Appendix H.1, the P0001 of this claim no longer exists (commit 817d505d6))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C13** - Every call and method call of an accepted model has a callee, a catalogue row or a built-in. (DIG-02, AC 3; T5)
 Proof: run tint | test every_accepted_call_has_a_callee ... ok
@@ -1909,8 +1911,8 @@ Proof: run tint | test every_accepted_call_has_a_callee ... ok
 **C14** - A unit enum deriving `Repr`, its variant paths and `==`/`!=` are typed. (DIG-03, AC 1; T6)
 Proof: run tcomp | test unit_enums_and_their_variants_are_typed ... ok
 
-**C15** - A payload variant, an explicit discriminant and `#[repr(u2)]` are each `P0001` naming the form. (DIG-03, AC 2; T6)
-Proof: run tcomp | test an_enum_outside_the_subset_is_p0001 ... ok
+**C15** - A payload variant, an explicit discriminant and `#[repr(u2)]` are each `P0001` naming the form. (DIG-03, AC 2; T6) (retired by code-clarity T155: an enum without Repr is a value and a payload variant is accepted (composite-values CV-11 AC 1, commit ee71114af))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C16** - `Option<T>`, `Some(e)`, `None`, `is_some`, `is_none` and `unwrap_or` are typed. (DIG-03, AC 3; T7)
 Proof: run tcomp | test option_values_and_their_methods_are_typed ... ok
@@ -1918,8 +1920,8 @@ Proof: run tcomp | test option_values_and_their_methods_are_typed ... ok
 **C17** - `match` types over an enum, a `bool`, an integer and an `Option` with the six pattern forms. (DIG-03, AC 4; T8)
 Proof: run tcomp | test match_is_typed_over_enums_bools_integers_and_options ... ok
 
-**C18** - A `match` on `Mode` without `Hiccup` and without `_` is `P0002`; a signed integer `match` is exhaustive when its literals, negative ones included, name every value, and `P0002` when one is left out (verification F6). (DIG-03, AC 5; T8)
-Proof: run tcomp | test a_match_that_is_not_exhaustive_is_p0002 ... ok
+**C18** - A `match` on `Mode` without `Hiccup` and without `_` is `P0002`; a signed integer `match` is exhaustive when its literals, negative ones included, name every value, and `P0002` when one is left out (verification F6). (DIG-03, AC 5; T8) (retired by code-clarity T155: every P0002 of the checker is E0180 (params-and-io PI-06, commit ab5af9008), the P0002 of this claim no longer exists)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C19** - `if let Some(d) = data.known()` binds `d: u8` in the first block. (DIG-03, AC 6; T8)
 Proof: run tcomp | test if_let_some_binds_the_payload ... ok
@@ -1936,8 +1938,8 @@ Proof: run tcar | test a_carried_type_without_repr_is_e0112 ... ok
 **C23** - A read of a `Bit<u9>` carrier in a definition, a guard and a reaction has type `u9`. (DIG-04, AC 3; T9)
 Proof: run tcar | test a_carrier_read_has_its_value_type ... ok
 
-**C24** - `known()` is `Option<T>`, `known_or(d)` is `T`, `is_known()` and `high()` are `bool`, on a carrier and on a value. (DIG-04, AC 4; T9)
-Proof: run tcar | test the_flag_reads_are_typed ... ok
+**C24** - `known()` is `Option<T>`, `known_or(d)` is `T`, `is_known()` and `high()` are `bool`, on a carrier and on a value. (DIG-04, AC 4; T9) (retired by code-clarity T155: level, known_or and merge no longer resolve (explicit-unknowns (MD-78: no value carries a flag), commit 12c76b9fc))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C25** - An initial value of another type, or one that reads a carrier or a probe, is `E0210`. (DIG-04, AC 5; T9)
 Proof: run tcar | test an_initial_value_of_the_wrong_kind_is_e0210 ... ok
@@ -2038,8 +2040,8 @@ Proof: run tres | test a_placement_in_a_const_context_is_e0352 ... ok
 **C57** - `now()` is `f64` and `analysis(Static)` is `bool` in a body, `analog` and a reaction; each is `E0323` in a param default. (DIG-06, AC 5; T15)
 Proof: run tres | test now_and_analysis_static_are_typed ... ok
 
-**C58** - `analog` reading a carrier bare, through a `let` and through a value input is each `E0150` naming the carrier, once per read (a `let` of the `analog` block read again gives no second one, verification F11). (DIG-06, AC 6; T15)
-Proof: run tres | test an_analog_read_of_a_carrier_outside_the_flag_reads_is_e0150 ... ok
+**C58** - `analog` reading a carrier bare, through a `let` and through a value input is each `E0150` naming the carrier, once per read (a `let` of the `analog` block read again gives no second one, verification F11). (DIG-06, AC 6; T15) (retired by code-clarity T155: analog reads a discrete carrier as its value, the flag-total gate and E0150 rule are gone (explicit-unknowns (MD-78: no value carries a flag), commit 830204c28))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C59** - `let a = a + 1.0;` is `E0332`; `let y = twice(y);` with `module twice(x: f64) -> f64 { 2.0 * x }` is `E0353`. (DIG-06, AC 7; T15)
 Proof: run tres | test a_let_that_reads_itself_is_e0332_or_e0353 ... ok
@@ -2068,17 +2070,17 @@ Proof: run evalues | test folded_casts_shifts_and_sums_wrap_as_compiled_code_doe
 **C67** - `const K: u8 = 1 / 0;` is `E0104`. (DIG-08, AC 4; T23)
 Proof: run evalues | test a_constant_division_by_zero_is_e0104 ... ok
 
-**C68** - A carrier read, `Unknown` and `count + 1` are `Flagged`; `known_or`, `is_known` and `high` are not. (DIG-08, AC 5; T24)
-Proof: run evalues | test a_carrier_read_is_flagged_and_the_flag_reads_are_not ... ok
+**C68** - A carrier read, `Unknown` and `count + 1` are `Flagged`; `known_or`, `is_known` and `high` are not. (DIG-08, AC 5; T24) (retired by code-clarity T155: Unknown is a name, not a literal (explicit-unknowns (MD-78: no value carries a flag), commit dbe7529d9))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C69** - `hs && oc.known_or(true)` with `hs` a carrier is `BitAnd`; `a && b` over two params is `And`. (DIG-08, AC 6; T24)
-Proof: run evalues | test a_short_circuit_over_a_flagged_operand_becomes_bitwise ... ok
+**C69** - `hs && oc.known_or(true)` with `hs` a carrier is `BitAnd`; `a && b` over two params is `And`. (DIG-08, AC 6; T24) (retired by code-clarity T155: Unknown is a name, not a literal (explicit-unknowns (MD-78: no value carries a flag), commit dbe7529d9))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C70** - `c && (x / n > 1)` with `c` a carrier and integer `/` is `P0001`; so is a right operand that can panic where it is not written: a division in a function it calls (transitively) or in a `match` arm, a shift by a signed amount not folding to `>= 0`, an integer `clamp` whose bounds do not fold in order (verification F2). (DIG-08, AC 7; T24)
-Proof: run evalues | test a_partial_right_operand_under_a_flagged_short_circuit_is_p0001 ... ok
+**C70** - `c && (x / n > 1)` with `c` a carrier and integer `/` is `P0001`; so is a right operand that can panic where it is not written: a division in a function it calls (transitively) or in a `match` arm, a shift by a signed amount not folding to `>= 0`, an integer `clamp` whose bounds do not fold in order (verification F2). (DIG-08, AC 7; T24) (retired by code-clarity T155: the P0001 refusal became the merge lowering of a short-circuit operand (unknown-semantics US-04 AC 8, commit efd7f3ded); the merge left with explicit-unknowns MD-78)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C71** - `dithered_width(duty.known_or(0), frame + 1)` lowers `dithered_width~01` and `rev3~1`; an all-known call keeps the source name. (DIG-08, AC 8; T25)
-Proof: run evalues | test a_function_gets_one_variant_per_flag_pattern ... ok
+**C71** - `dithered_width(duty.known_or(0), frame + 1)` lowers `dithered_width~01` and `rev3~1`; an all-known call keeps the source name. (DIG-08, AC 8; T25) (retired by code-clarity T155: Unknown is a name, not a literal (explicit-unknowns (MD-78: no value carries a flag), commit dbe7529d9))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C72** - `Mode` is `UInt(2)`, `Mode::Hiccup` is 3, and a `match` is an `if` chain that reads its scrutinee once. (DIG-08, AC 9; T26)
 Proof: run evalues | test an_enum_is_its_tag_and_a_match_is_an_if_chain ... ok
@@ -2113,8 +2115,8 @@ Proof: run edig | test a_guard_splits_into_its_discrete_and_continuous_parts ...
 **C82** - An `||` head is one reaction on two events, or two reactions in source order when a guard reads a probe. (DIG-09, AC 8; T30)
 Proof: run edig | test an_or_head_is_one_reaction_or_one_per_disjunct ... ok
 
-**C83** - A per-disjunct head whose body emits, and an event read as a `bool` in a body, are each `P0001`. (DIG-09, AC 9; T30)
-Proof: run edig | test a_head_the_ir_cannot_hold_is_p0001 ... ok
+**C83** - A per-disjunct head whose body emits, and an event read as a `bool` in a body, are each `P0001`. (DIG-09, AC 9; T30) (retired by code-clarity T155: an event read as a bool is fired, no longer P0001 (unknown-semantics-events, MD-74, commit b31fdd60d))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C84** - The reaction of `Adc` is one `let` and three commits with their `after`, in source order, the `let` holding a probe of `ain`. (DIG-09, AC 10; T31)
 Proof: run edig | test a_reaction_body_lowers_in_source_order ... ok
@@ -2177,7 +2179,7 @@ Proof: run eres | test a_function_that_emits_is_inlined ... ok
 Proof: run eres | test a_text_field_that_is_not_a_literal_is_p0001 ... ok
 
 **C104** - `Never` gives one `checks` record per rising edge with `pass` = `!bad`, known. (DIG-11, AC 4; T52)
-Proof: run brecords | test never_reports_each_rising_edge ... ok
+Proof: run brecords_records | test records::never_reports_each_rising_edge ... ok
 
 **C105** - An emit adds one record with its bytes and its instant, and no microstep (the compiled half of DIG-11 AC 4). (DIG-11, AC 4; T44)
 Proof: run amended | test an_emit_commits_one_record_and_adds_no_microstep ... ok
@@ -2186,7 +2188,7 @@ Proof: run amended | test an_emit_commits_one_record_and_adds_no_microstep ... o
 Proof: run planamend | test a_stream_is_a_record_pin_with_one_field_per_value ... ok
 
 **C107** - `log(Severity::Warning, "x")` gives one `log` record with `severity` 1 and the site text `x`. (DIG-11, AC 5; T52)
-Proof: run brecords | test log_carries_its_severity_and_its_text ... ok
+Proof: run brecords_records | test records::log_carries_its_severity_and_its_text ... ok
 
 **C108** - `at(t0 + dt)` with 10 ns and 5 ns fires once, at 15 ns. (DIG-12, AC 1; T42)
 Proof: run amended | test at_fires_once_at_its_time ... ok
@@ -2195,13 +2197,13 @@ Proof: run amended | test at_fires_once_at_its_time ... ok
 Proof: run planamend | test an_at_event_is_a_pin_an_arming_reaction_and_a_replace_statement ... ok
 
 **C110** - The stdlib `every(1u, 2u)` fires at 1, 3, 5, 7 and 9 µs in 10 µs (DIG-12 AC 1, from source). (DIG-12, AC 1; T51)
-Proof: run btime | test every_from_the_stdlib_fires_once_per_period ... ok
+Proof: run btime_time | test time::every_from_the_standard_library_fires_once_per_period ... ok
 
 **C111** - After `dt <- 20n` at 12 ns there is no firing at 15 ns and one at 30 ns. (DIG-12, AC 2; T42)
 Proof: run amended | test a_rearmed_at_drops_the_earlier_firing ... ok
 
-**C112** - A past time and an unknown time do not fire; a time equal to now fires at the next microstep. (DIG-12, AC 3; T42)
-Proof: run amended | test a_past_or_unknown_time_does_not_fire ... ok
+**C112** - A past time and an unknown time do not fire; a time equal to now fires at the next microstep. (DIG-12, AC 3; T42) (retired by code-clarity T155: no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C113** - `now()` is 15e-9 in a reaction fired at 15 ns and the solve's time in `analog`. (DIG-12, AC 4; T40)
 Proof: run amended | test now_is_the_time_of_the_instant_and_of_the_solve ... ok
@@ -2210,25 +2212,25 @@ Proof: run amended | test now_is_the_time_of_the_instant_and_of_the_solve ... ok
 Proof: run planamend | test time_and_static_are_ambient_reads ... ok
 
 **C115** - A reaction elaborated from source commits `now()` and `analysis(Static)` with those values (DIG-12 AC 4, from source). (DIG-12, AC 4; T51)
-Proof: run btime | test a_reaction_reads_now_and_static_from_source ... ok
+Proof: run btime_time | test time::a_reaction_reads_now_and_static_from_source ... ok
 
 **C116** - `analysis(Static)` is true at `(0, 0)` and false at a transient instant. (DIG-12, AC 5; T40)
 Proof: run amended | test static_is_true_only_in_the_equilibrium ... ok
 
 **C117** - `Inductor` lowers `i(p, n)` as a flow read of its potential branch. (DIG-13, AC 1; T35)
-Proof: run emix | test a_flow_probe_of_a_potential_branch_lowers ... ok
+Proof: run emix_mixed_design | test mixed_design::a_flow_probe_of_a_potential_branch_lowers ... ok
 
 **C118** - A flow read and a `Ddt` under `Potential` print and pass `check()` (the IR half of DIG-13 AC 1 and 2). (DIG-13, AC 1; T20)
 Proof: run iramend | test a_flow_read_and_a_potential_ddt_print_and_check ... ok
 
 **C119** - `v(p, n) +> ddt(l * i(p, n)) + dcr * i(p, n)` is a potential contribution with a `Ddt` addend and a direct one. (DIG-13, AC 2; T35)
-Proof: run emix | test a_potential_contribution_keeps_its_ddt ... ok
+Proof: run emix_mixed_design | test mixed_design::a_potential_contribution_keeps_its_ddt ... ok
 
 **C120** - A flow read is the branch's flow pin and the `Ddt` addend a `DDT` term on its equation row (the shape half of DIG-13 AC 2). (DIG-13, AC 2; T45)
 Proof: run planamend | test a_flow_read_is_the_branch_pin_and_a_potential_ddt_is_a_ddt_term ... ok
 
 **C121** - `i(a, b)` of a branch with only a flow contribution is `P0001`. (DIG-13, AC 3; T35)
-Proof: run emix | test a_flow_probe_of_a_branch_without_a_potential_contribution_is_p0001 ... ok
+Proof: run emix_mixed_design | test mixed_design::a_flow_probe_of_a_branch_without_a_potential_contribution_is_p0001 ... ok
 
 **C122** - The RL current follows `V / (R + dcr) · (1 − exp(−(t − t0)(R + dcr) / l))` under the transient contract. (DIG-13, AC 4; T54)
 Proof: run bpower | test the_inductor_follows_the_rl_response ... ok
@@ -2243,7 +2245,7 @@ Proof: run bpower | test the_current_sense_scales_the_shunt_voltage ... ok
 Proof: run bpower | test the_power_switch_ramps_its_conductance_in_switching_time ... ok
 
 **C126** - The `analog` block of `PowerSwitch` reads the hoisted result of `gate` (the elaboration half of DIG-13 AC 6). (DIG-13, AC 6; T35)
-Proof: run emix | test analog_reads_a_hoisted_result ... ok
+Proof: run emix_mixed_design | test mixed_design::analog_reads_a_hoisted_result ... ok
 
 **C127** - Records exist at `t0` and at `t0 + tsw`. (DIG-13, AC 7; T53)
 Proof: run bpower | test a_gate_change_makes_two_time_points ... ok
@@ -2279,16 +2281,16 @@ Proof: run bboundary | test the_comparator_is_right_at_time_zero ... ok
 Proof: run bcontrol | test the_setpoint_register_takes_known_data_and_saturates ... ok
 
 **C138** - `a <- b; b <- a;` from source exchanges the two values at the next microstep. (DIG-14, AC 11; T47)
-Proof: run bcommits | test two_commits_exchange_two_carriers ... ok
+Proof: run bcommits_commits | test commits::two_commits_exchange_two_carriers ... ok
 
 **C139** - Two statements of one reaction to one carrier: the later one is the value. (DIG-14, AC 11; T47)
-Proof: run bcommits | test the_later_statement_wins ... ok
+Proof: run bcommits_commits | test commits::the_later_statement_wins ... ok
 
 **C140** - `p <- true after t; p <- false after t + w;` holds `p` true from `t` to `t + w`. (DIG-14, AC 11; T47)
-Proof: run bcommits | test two_statements_make_a_pulse ... ok
+Proof: run bcommits_commits | test commits::two_statements_make_a_pulse ... ok
 
 **C141** - A commit of the value a carrier holds fires no `changed`. (DIG-14, AC 11; T47)
-Proof: run bcommits | test an_unchanged_commit_fires_nothing ... ok
+Proof: run bcommits_commits | test commits::an_unchanged_commit_fires_nothing ... ok
 
 **C142** - `hs_gate` rises `tpd` after `hs_cmd` with `ls_cmd` low; with both commands high both gates are false. (DIG-14, AC 12; T53)
 Proof: run bpower | test the_gate_driver_delays_and_interlocks ... ok
@@ -2329,11 +2331,11 @@ Proof: run bloop | test the_output_settles_within_10_millivolts_of_0_8_volts ...
 **C154** - No `checks` record has `pass` false during the start; there is exactly one record at each of the 120 000 rising edges of 600 us at 200 MHz (verification F7). (DIG-16, AC 4; T57)
 Proof: run bloop | test no_shoot_through_during_the_start ... ok
 
-**C155** - `GAPS.md` lists the three deviations this feature leaves. (DIG-17, AC 1; T58)
-Proof: `grep -q '^- \*\*An unknown control is a fault' GAPS.md && grep -q '^- \*\*A derived child param is not re-derived on a host .set.' GAPS.md && grep -q '^- \*\*Enum variant names are not carried' GAPS.md`
+**C155** - `GAPS.md` lists the three deviations this feature leaves. (DIG-17, AC 1; T58) (retired by code-clarity T155: snapshot of GAPS.md at the time of the feature; GAPS.md was rewritten by later features; red at base 93c831ffc)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C156** - `GAPS.md` no longer lists G3 (no `G3`, `saturating_add` or `Unresolved` in it), and `examples/buck/GAPS.md` keeps G3 only as closed: its heading ends `(closed: now reported)` and its body says it is a reported gap, not a silent one. (DIG-17, AC 2; T58)
-Proof: `! grep -q -e 'G3' -e 'saturating_add' -e 'Unresolved' GAPS.md && grep -q '^## G3\. .*(closed: now reported)$' examples/buck/GAPS.md && grep -q 'reported gap, not a silent one' examples/buck/GAPS.md`
+**C156** - `GAPS.md` no longer lists G3 (no `G3`, `saturating_add` or `Unresolved` in it), and `examples/buck/GAPS.md` keeps G3 only as closed: its heading ends `(closed: now reported)` and its body says it is a reported gap, not a silent one. (DIG-17, AC 2; T58) (retired by code-clarity T155: snapshot of GAPS.md at the time of the feature; GAPS.md was rewritten by later features; red at base 93c831ffc)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C157** - The buck's README no longer says nothing executes MSL. (DIG-17, AC 2; T59)
 Proof: `! grep -q 'Nothing executes MSL yet' examples/buck/README.md`
@@ -2350,8 +2352,8 @@ Proof: run planamend | test a_previous_value_is_the_previous_part_of_the_pin ...
 **C161** - `prev` is unknown after a carrier's first commit and 3 after 3 then 5 (the compiled half of DIG-09 AC 6; §5.3.8). (DIG-09, AC 6; T63)
 Proof: run amended | test a_previous_value_is_read_in_a_guard_and_in_a_reaction ... ok
 
-**C162** - `rise()` runs on false to unknown, unknown to true and false to true, and on no other edge; `fall()` on true to unknown, unknown to false and true to false. (DIG-14, AC 13; T51)
-Proof: run btime | test rise_and_fall_fire_on_edges_to_and_from_unknown ... ok
+**C162** - `rise()` runs on false to unknown, unknown to true and false to true, and on no other edge; `fall()` on true to unknown, unknown to false and true to false. (DIG-14, AC 13; T51) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C163** - A module with only a `digital` block has a body with no analog statements. (edge case 1; T31)
 Proof: run edig | test a_module_with_only_a_digital_block_has_no_analog_statements ... ok
@@ -2393,25 +2395,25 @@ Proof: run iramend | test a_child_records_its_carrier_bindings ... ok
 Proof: run nets | test a_parent_signal_reaches_its_childrens_ports ... ok
 
 **C176** - A net with an `init` holds it at `(0, 0)` before any write (the solver half of DIG-09 AC 1; `ir-rust` F-B2). (DIG-09, AC 1; T65)
-Proof: run amended | test digital_circuit::a_net_starts_at_its_own_initial_value ... ok
+Proof: run nets | test digital_circuit::a_net_starts_at_its_own_initial_value ... ok
 
 **C177** - `Some(true)`, `Some(false)` and `None` cover an `Option<bool>`; a payload left out is `P0002`; the stdlib `D2A` placed in a design checks with no diagnostic (T66). (DIG-03, AC 4; T66)
 Proof: run tcomp | test a_nested_pattern_inside_some_covers_its_payload ... ok
 
-**C178** - The stdlib `D2A` elaborates: its `match` at `transition`'s input is a drive with no local that reads `d.known()` at each test; a binding inside `Some` there is `P0001` (T66). (DIG-08, AC 9; T66)
-Proof: run eres | test the_stdlib_d2a_reads_its_match_scrutinee_at_each_test ... ok
+**C178** - The stdlib `D2A` elaborates: its `match` at `transition`'s input is a drive with no local that reads `d.known()` at each test; a binding inside `Some` there is `P0001` (T66). (DIG-08, AC 9; T66) (retired by code-clarity T155: edges are transitions, no std unit reads a flag (explicit-unknowns (MD-78: no value carries a flag), commit f61f84103))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C179** - The stdlib `D2A` drives the RC network under `A2D`, which trips where the analytic input equals `vth ± hyst / 2` (T66, the run half). (DIG-14, AC 8; T66)
 Proof: run bboundary | test the_comparator_trips_at_its_thresholds ... ok
 
 **C180** - A record is tied to its `emit!` site by the reaction and the statement of its commit: two reactions with a `log` at the same statement give their own texts (T67). (DIG-11, AC 1; T67)
-Proof: run brecords | test records_of_two_reactions_are_told_apart ... ok
+Proof: run brecords_records | test records::records_of_two_reactions_are_told_apart ... ok
 
 **C181** - A record carries the reaction and the statement that made it and decodes on its own (`Ir::record_at`): two reactions of one instance logging in one microstep at different statement indices (statements 0 and 1 of the first and 0 of the second, and the other way round) give each record its own severity and text (verification F1). (DIG-11, AC 1; F1)
-Proof: run brecords | test records_of_two_reactions_at_different_statements_keep_their_texts ... ok
+Proof: run brecords_records | test records::records_of_two_reactions_at_different_statements_keep_their_texts ... ok
 
-**C182** - An `emit!` on a non-reserved stream reached from `analog` (written there, through `log`, through a `fn`) is one `P0001` naming an `emit!` in an `analog` block, at the site; the same `log` in a reaction checks (verification F3). (edge case 7; F3)
-Proof: run tev | test an_emit_in_analog_is_p0001_by_name ... ok
+**C182** - An `emit!` on a non-reserved stream reached from `analog` (written there, through `log`, through a `fn`) is one `P0001` naming an `emit!` in an `analog` block, at the site; the same `log` in a reaction checks (verification F3). (edge case 7; F3) (retired by code-clarity T155: an emit reached from analog through a fn is the trace of its call (finding 28, GAPS L72, commit 74ada2547), no longer P0001)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C183** - A module-body `let` gives its module only the names its own pattern binds: a later `let` reads them; a `match` arm's or an `if let`'s binding inside its value resolves in that arm and is `E0161` in a later `let` (T66's resolver rule, verification F8). (DIG-03, AC 4; T66)
 Proof: `cargo test -p piperine-language --test pom resolve::a_body_let_gives_its_module_only_the_names_of_its_own_pattern -- --exact`

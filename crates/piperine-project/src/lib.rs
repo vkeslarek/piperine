@@ -1,4 +1,10 @@
 //! Packages: the manifest, the dependencies it names and the lockfile that pins them.
+//!
+//! - `manifest`: `Piperine.toml` read into a `ProjectManifest`; `lockfile`: `Piperine.lock`;
+//! - `resolver`: the walk from the root package that locates every dependency; `git`: the checkouts of git packages;
+//! - `error`: a fault found while reading a package, as a coded diagnostic.
+//!
+//! Data path: `ProjectManifest` → `Resolver` → `PackageGraph` → `Lockfile`, whose faults are a `PackageError`.
 
 #![deny(missing_docs)]
 

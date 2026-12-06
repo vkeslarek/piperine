@@ -1,6 +1,6 @@
 //! The type arena of one run: every struct and enum the check reached becomes one
-//! [`TypeData`] of the IR, so a source type prints as one Rust type (CV-20 AC 4) and a host reads
-//! its variant names (CV-22).
+//! [`TypeData`] of the IR, so a source type prints as one Rust type and a host reads
+//! its variant names.
 //!
 //! The arena is built once, before any body is lowered, in the declaration order of the design, so
 //! [`ValueTypes::of`](super::expressions::ValueTypes) only looks a declaration up. A unit enum is an IR
@@ -155,7 +155,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The arena entry of every instance of a generic struct or enum the type `ty` holds, an instance's arguments
-    /// before it, so a field of an instance finds its own type (T38). A type that still mentions a parameter has none.
+    /// before it, so a field of an instance finds its own type. A type that still mentions a parameter has none.
     pub(in crate::elaboration) fn register_instances(&mut self, ty: &CheckedType) {
         let mut found = Vec::new();
         ty.generic_instances(&mut found);

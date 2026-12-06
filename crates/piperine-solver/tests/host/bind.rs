@@ -1,4 +1,4 @@
-//! Bind (SAI-01, SAI-09; design `bind`): how a netlist of device instances
+//! Bind (design `bind`): how a netlist of device instances
 //! becomes unknowns, nets and the two plans. One fixture module carries a pin
 //! of every role (`PARAM`, `PORT` continuous and discrete, `GLOBAL`, `NAMED`,
 //! `PRIVATE`) and the tests read what bind made of it by name and by the

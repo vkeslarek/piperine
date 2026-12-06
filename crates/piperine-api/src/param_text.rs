@@ -1,5 +1,4 @@
-//! `ParamText`: a param value a host gives as text, read by the param's type (PI-01 to PI-03, design
-//! D24). `--param Top.db.n=6` and `Session::set_text` carry the text; the type of the param decides
+//! `ParamText`: a param value a host gives as text, read by the param's type (design D24). `--param Top.db.n=6` and `Session::set_text` carry the text; the type of the param decides
 //! what it means: an integer literal of the type and range (decimal, `0x`, `0b`, `_` between
 //! digits), the bare name of a variant of a unit enum, `None` or a value of `T` for an `Option<T>`, the
 //! four-state pattern of §22.1.4 (`10xz`) for a `Logic<N>`.
@@ -15,7 +14,7 @@ use crate::leaf_input::LeafInput;
 use crate::number_cell::{FloatCell, FloatFormat, NumberCell, WideCell};
 use crate::session::ParamPath;
 
-/// One value a text gives: a real, or an integer held exactly (never through an `f64`, PI-01 AC 4).
+/// One value a text gives: a real, or an integer held exactly (never through an `f64`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ParamTextScalar {
     /// A real, a flag as 0 or 1.

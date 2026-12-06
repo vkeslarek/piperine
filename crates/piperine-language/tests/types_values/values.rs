@@ -1,5 +1,4 @@
-//! Value expressions of `piperine_language::types` (TYP-02, TYP-06 AC 3, and the edge cases of
-//! `let` and closures): literals, operators, `if`, blocks, `let`, calls, closures and the
+//! Value expressions of `piperine_language::types` (and the edge cases of `let` and closures): literals, operators, `if`, blocks, `let`, calls, closures and the
 //! method catalogue, one positive and one negative source per rule. Every source is a module
 //! `Top` whose `analog` block holds the expressions under test.
 
@@ -277,7 +276,7 @@ fn comparing_an_enum_without_partial_ord_is_e0180() {
     assert_eq!(got, [CheckedType::Bool, CheckedType::Bool]);
 }
 
-/// `f` of FIX-06: one required parameter and two optional ones.
+/// The `f` of the fixtures: one required parameter and two optional ones.
 const OPTIONALS: &str = "fn f(x: f64, y: Option<f64>, z: Option<f64>) -> f64 { x + y.unwrap_or(10.0) + z.unwrap_or(100.0) }";
 
 #[test]

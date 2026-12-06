@@ -1,4 +1,4 @@
-//! The ratchets over test code (CC-12 AC 4): no support file is shared by `#[path]`, and no `#[allow]`
+//! The ratchets over test code: no support file is shared by `#[path]`, and no `#[allow]`
 //! hides a design problem of a test. Each is a ratchet over `allowances/<crate>/<guard>.tsv`.
 
 use piperine_repository_guards::{ItemScan, OwnershipRules, SourceTree};

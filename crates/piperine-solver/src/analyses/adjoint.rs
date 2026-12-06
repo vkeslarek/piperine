@@ -1,4 +1,4 @@
-//! DC adjoint sensitivity (dv-gradients T8, DVG-08/10): one transpose
+//! DC adjoint sensitivity: one transpose
 //! solve of `Jᵀλ = ∂f/∂x` at the converged operating point, combined with
 //! the per-parameter `∂F/∂p` from [`ParamStampCollector`], yields
 //! `∂f/∂p = −λᵀ·∂F/∂p` for **every** requested parameter from that one
@@ -71,11 +71,10 @@ pub struct AdjointResult {
     /// the same key shape [`SensitivityResult`](crate::analyses::finite_difference_sensitivity::SensitivityResult)
     /// uses so a host can drop-in replace.
     pub derivatives: HashMap<(String, String), f64>,
-    /// How many transpose solves the driver ran (DVG-10). Exactly **one**
+    /// How many transpose solves the driver ran. Exactly **one**
     /// regardless of parameter count — the whole point of the adjoint.
     pub transpose_solves: usize,
-    /// Labels of elements that used the stamp-perturbation fallback
-    /// (DVG-07) — propagated from [`ParamStampCollector::fallback_users`].
+    /// Labels of elements that used the stamp-perturbation fallback — propagated from [`ParamStampCollector::fallback_users`].
     pub fallback_users: HashSet<String>,
     /// Newton iterations the underlying DC solve cost — the floor the
     /// `transpose_solves = 1` count is added to. Reported so a host can
@@ -210,7 +209,7 @@ impl<'a> AdjointSolver<'a> {
     }
 
     /// Solve `Jᵀλ = ∂f/∂x` once at the converged operating point and combine
-    /// with each parameter's `∂F/∂p` (DVG-08). The transpose-solve count is
+    /// with each parameter's `∂F/∂p`. The transpose-solve count is
     /// exactly one for the whole parameter list — never one per parameter.
     pub fn solve(mut self) -> Result<AdjointResult> {
         // Validate the output is a solved analog net — the same gate

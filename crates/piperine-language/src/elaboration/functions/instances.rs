@@ -1,5 +1,4 @@
-//! An instantiation of a generic function made concrete (generics GN-01, GN-02, GN-07, part I
-//! §3.8): the arguments the checker recorded for a call, folded under the substitution of the
+//! An instantiation of a generic function made concrete (part I §3.8): the arguments the checker recorded for a call, folded under the substitution of the
 //! instance the call sits in, the obligations the definition deferred discharged for them, and the
 //! instance named in the turbofish spelling of D8 (`clamp::<u8>`). A false `where` is `E0127`, two
 //! array lengths that differ are `E0180`, and a const expression that does not fold is `E0104`, each

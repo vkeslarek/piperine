@@ -1,4 +1,4 @@
-//! Finding the compiler and running it (design "Rustc"; RS-03, RS-Q4). `rustc` is run directly
+//! Finding the compiler and running it (design "Rustc"). `rustc` is run directly
 //! and `cargo` never; the flags are fixed so the cache key can name them.
 
 use std::path::{Path, PathBuf};
@@ -39,10 +39,10 @@ pub struct Rustc {
 }
 
 impl Rustc {
-    /// The first release with edition 2024 (RS-Q4, RS-03 AC 4).
+    /// The first release with edition 2024.
     pub const MINIMUM: &'static str = "1.85";
 
-    /// The flags of every build (RS-Q4): edition 2024, optimized, line tables kept so a
+    /// The flags of every build: edition 2024, optimized, line tables kept so a
     /// backtrace names the generated source, lints capped so a newer compiler never breaks a
     /// user's build. They are part of the cache key.
     pub const FLAGS: &'static [&'static str] =

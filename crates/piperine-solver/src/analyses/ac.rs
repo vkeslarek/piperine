@@ -171,7 +171,7 @@ impl<'a> AcSolver<'a> {
     }
 
     /// As [`new`](Self::new), the operating point the sweep linearizes about delivered to the host's
-    /// sink `host` (every equilibrium solve writes its trace records, analog-operators AO-09 AC 1).
+    /// sink `host` (every equilibrium solve writes its trace records).
     /// The sweep itself evaluates nothing the host observes.
     pub(crate) fn observed_by(
         circuit: &'a mut CircuitInstance,

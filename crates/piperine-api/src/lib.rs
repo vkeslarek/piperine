@@ -15,6 +15,15 @@
 //! - [`record`]: an `emit` record, its decoding, and where a session hands it.
 //! - [`verdict`]: pass or fail of a run, from its `checks` records.
 //! - [`request`]: a run request, read from a run table or from flags, validated.
+//!
+//! - [`composite`], [`number_cell`], [`leaf_input`]: the values a host reads and writes that are not one float: a composite
+//!   cell, the wide numbers, one leaf of a composite param.
+//! - [`params`], [`parameters`], [`param_text`], [`held`], [`pins`]: the host's table of params, the session parameters of a
+//!   run, a param given as text, a param no pin holds, and where a written param lands.
+//! - [`metadata`], [`noise`], [`recorder`], [`prelude`]: what a design declares, what a noise run names, the rows of a transient
+//!   as it runs, and the names a host imports.
+//!
+//! Data path: `ApiProject` → `RunSpec` → `Session` → `Table`, whose failures are a `Failure`.
 
 #![deny(missing_docs)]
 
@@ -23,7 +32,6 @@ pub mod composite;
 pub mod failure;
 mod held;
 mod pins;
-mod host;
 pub mod prelude;
 pub mod metadata;
 pub mod noise;
@@ -39,7 +47,7 @@ pub mod record;
 mod recorder;
 pub mod request;
 pub mod session;
-mod source;
+use session::{host, source};
 pub mod statistics;
 pub mod table;
 pub mod verdict;

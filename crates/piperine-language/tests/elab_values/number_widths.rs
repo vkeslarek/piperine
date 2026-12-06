@@ -1,5 +1,4 @@
-//! Scope: the number widths lowered and folded by `piperine_language::elaboration` (composite-values phase D,
-//! CV-29 to CV-32, CV-36; docs/spec Part I §1, Appendix A.8 rule 8, Appendix H). Each test
+//! Scope: the number widths lowered and folded by `piperine_language::elaboration` (docs/spec Part I §1, Appendix A.8 rule 8, Appendix H). Each test
 //! elaborates a design of `Top` and reads the IR it gives. The oracles are the rules cited at each
 //! assertion: Rust's own `f32`, the bit patterns of the binary16 and binary128 neighbours of a
 //! decimal (written out by hand below), and `piperine-numbers` called directly for each operation a

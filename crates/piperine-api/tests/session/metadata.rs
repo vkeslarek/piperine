@@ -1,4 +1,4 @@
-//! What `print` can name beyond a node (HII-09): a param prints its value in every row, and an
+//! What `print` can name beyond a node: a param prints its value in every row, and an
 //! instance with no potential contribution and one flow contribution prints that flow at each
 //! solution; several flow contributions are `E0801`. The designs are written here from their parts.
 

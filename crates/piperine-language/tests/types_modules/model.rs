@@ -1,4 +1,4 @@
-//! The whole-model check of `piperine_language::types` (S3, GN-08): `Types::check_model` types every
+//! The whole-model check of `piperine_language::types` (S3): `Types::check_model` types every
 //! module, function, behavior block, `const` and `impl` function of every crate but `std`,
 //! reached from a top or not, and each error has the code it has when reached. `Types::check`
 //! keeps the reach of one top (`types_subset.rs::unreached_items_are_not_reported`).

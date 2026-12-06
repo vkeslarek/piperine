@@ -1,5 +1,4 @@
-//! Scope: the ABI layout of an IR aggregate type (composite-values T56, CV-17, CV-20, CV-11;
-//! spec §2, abi.md P3 and P4): the leaves a composite pin lists, the equality of two pins of one
+//! Scope: the ABI layout of an IR aggregate type (spec §2, abi.md P3 and P4): the leaves a composite pin lists, the equality of two pins of one
 //! net, a one-variant enum's payload-only layout and the zero levels of an empty struct. Each
 //! expected offset is the byte offset §2's table gives: the parts' value bytes one after another,
 //! the first lowest, and nothing else (abi.md P3).

@@ -1,9 +1,9 @@
-//! Scope: transient parity (requirement PAR-06 AC 6 and 7, edge case 3; HYG-06): `v(out)` of the RC
+//! Scope: transient parity (edge case 3): `v(out)` of the RC
 //! twin and `v(a)` of `tran_dq`, the RC charge through a diode whose transit-time charge `tt * id`
 //! is nonlinear in the limited junction voltage, each run to 10 us with a step cap of a tenth of
 //! ngspice's print step and read at the exported times by linear interpolation, agree with ngspice
 //! under `TRAN_VOLTAGE`. Three twins whose source is computed from the time (nothing announces its
-//! corner) pin the step floor (HYG-09, the floor rule of ngspice's `dctran.c`): `tran_jump` (a hard
+//! corner) pin the step floor (the floor rule of ngspice's `dctran.c`): `tran_jump` (a hard
 //! step) and `tran_corner` (a 5 ns tanh corner with a 1 ns floor) complete in ngspice and agree with
 //! it; `tran_floor` is a node no step can settle, where ngspice stops with "Timestep too small" and
 //! piperine fails `E0508`. They run on the compiled backend only: the interpreter does not run
@@ -207,8 +207,7 @@ fn tran_rc_with_a_scaled_derivative() {
 }
 
 /// The RC charge of a capacitor that starts at 2 V: `CapIc` (§16 H7, `tests/e2e/twins/uic_rc.msl`)
-/// against ngspice's `uic` run with `IC=2.0`, on the Rust backend (the interpreter refuses the
-/// `analysis` environment reads, T15).
+/// against ngspice's `uic` run with `IC=2.0`, on the Rust backend (the interpreter refuses the `analysis` environment reads).
 #[test]
 fn uic_rc() {
     let reference = Ngspice::from_environment().run("uic_rc");
@@ -234,7 +233,7 @@ fn uic_rc_runs_and_prints_the_skip_line_without_ngspice() {
 const TLINE_ROWS: usize = 101;
 
 /// A lossless line matched at both ends (`tests/e2e/twins/delay_tline.cir`) against its twin
-/// `0.5 * delay(v(src), 1.05 us)` (analog-operators AO-02): `v(out)` of a 100 kHz sine over ten
+/// `0.5 * delay(v(src), 1.05 us)`: `v(out)` of a 100 kHz sine over ten
 /// periods under `TRAN_VOLTAGE`. The twin runs on the compiled backend only: the source reads `now()`.
 #[test]
 fn delay_tline() {

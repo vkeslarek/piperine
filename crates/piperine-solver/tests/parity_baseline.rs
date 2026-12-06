@@ -1,6 +1,6 @@
 //! Parity baselines — the exact-value regression oracle for the
-//! behaviour-preserving `solver-simplification` refactor (SS-06/SS-09/SS-16),
-//! ported onto the device ABI (`solver-abi-integration` T17).
+//! behaviour-preserving `solver-simplification` refactor,
+//! ported onto the device ABI.
 //!
 //! Each test builds a representative circuit from hand-written `Device`s,
 //! drives it through a real analysis driver (DC linear, DC nonlinear Newton +

@@ -1,5 +1,4 @@
-//! The targets of commits and definitions that name an element of an array of carriers or a part of a value
-//! (composite-values CV-25; part IV §12.1): `bits[3] <- x`, `mem[a] <- d`, `st.n <- 3`, `word[2] <- true`, `mem[a].f <- v`
+//! The targets of commits and definitions that name an element of an array of carriers or a part of a value (part IV §12.1): `bits[3] <- x`, `mem[a] <- d`, `st.n <- 3`, `word[2] <- true`, `mem[a].f <- v`
 //! and the definitions `bits[0] = a`. The commit is `Statement::Commit { target: Some(CommitTarget { element, path }) }`:
 //! `element` the flat element of the array carrier (any integer expression), `path` the fields and constant elements
 //! below it. A definition names a constant element (`Drive.element`), so a generation or an unrolled loop gives each

@@ -1,4 +1,4 @@
-//! Scope: resolving `path` dependencies into a crate graph (feature `msl-packages`, PKG-11):
+//! Scope: resolving `path` dependencies into a crate graph:
 //! each path relative to the manifest that names it, the graph that mirrors the manifests, a
 //! shared dependency as one crate, and the located package that is not there (`E0172`, `E0175`).
 

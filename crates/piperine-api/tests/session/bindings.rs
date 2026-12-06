@@ -1,4 +1,4 @@
-//! Before-run bindings, through `Session` (feature `analog-structure`, AS-15 AC 1): a binding of a
+//! Before-run bindings, through `Session`: a binding of a
 //! param that fixes structure is an elaboration input, so the design lowers the variant of its value
 //! and the value holds from the start; a binding of any other param is still the host's write.
 //! Expected values are the circuit's closed forms: 1 V behind 1 kOhm into the device under test.
@@ -168,7 +168,7 @@ fn a_before_run_binding_of_a_plain_param_is_still_the_hosts_write() {
     ValueReading::close(ValueReading::real(&table.rows[1][1]), 1.0 / 3.0, "scale = 2");
 }
 
-/// `Load` takes its `scale` from a body `let` of `Top` over the plain param `k` (AS-12 AC 4): the
+/// `Load` takes its `scale` from a body `let` of `Top` over the plain param `k`: the
 /// host's `set` of `k` recomputes what the `let` gives the child.
 const DERIVED: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
 analog for Resistor { i(p, n) +> v(p, n) / r; }
@@ -207,7 +207,7 @@ fn a_binding_of_count_recomputes_the_scale_a_body_let_derives() {
 }
 
 /// A module `Watch` whose param `r` is read by three reactions: `changed` records the instant `r`
-/// changed, `before` and `after` record `r.prev()` and `r` at 0.5 ms and at 2 ms (AS-14, §5.3.1).
+/// changed, `before` and `after` record `r.prev()` and `r` at 0.5 ms and at 2 ms (§5.3.1).
 const WATCHED: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
 analog for Resistor { i(p, n) +> v(p, n) / r; }
 pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }

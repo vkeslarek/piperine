@@ -1,5 +1,4 @@
-//! Scope: the canonical MSL printer `piperine_language::msl::print` (requirement
-//! MSLP-05). Over the whole spec corpus (every `rust` block and every
+//! Scope: the canonical MSL printer `piperine_language::msl::print`. Over the whole spec corpus (every `rust` block and every
 //! fragment that parses in some context): printing then parsing gives an
 //! equal tree (spans aside), printing again gives the same text, and every
 //! doc comment and attribute survives. A fixture adds the docs and attributes

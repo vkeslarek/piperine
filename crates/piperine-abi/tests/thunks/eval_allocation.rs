@@ -1,4 +1,4 @@
-//! The cost of a function call (feature `transient-performance`, TP-07 AC 1): a `Handle` computes
+//! The cost of a function call: a `Handle` computes
 //! the cell lengths of each function once, at `create`, and keeps the pointer lists of a frame
 //! between calls, so the second `eval` of a function allocates nothing, and a buffer shorter than
 //! its cell is still refused with the text it always had. The module is hand-written with an
@@ -76,7 +76,7 @@ impl Gain {
     unsafe extern "C" fn destroy(_instance: *mut CallInstance) {}
 
     /// `eval` that does nothing and allocates nothing, so a count is the `Handle`'s own. The in-tree
-    /// device thunk cuts its own frame (generated side, not part of TP-07).
+    /// device thunk cuts its own frame (generated side, not part of).
     unsafe extern "C" fn eval(_instance: *mut CallInstance, _function: u32, _frame: *const CallEval) -> u32 {
         status::OK
     }

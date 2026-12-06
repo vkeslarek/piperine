@@ -1,6 +1,6 @@
 //! The handle over a crate of the design: its name, root namespace and files.
 
-use super::super::design::Design;
+use super::super::Design;
 use super::super::ids::{CrateId, FileId};
 use super::{Declaration, Impl, ReflectedModule, Namespace, Reflect, SourceFile};
 

@@ -1,5 +1,4 @@
-//! Scope: `Bench`, the chain from a twin's text to a bound solver circuit (requirements PAR-02 and
-//! PAR-04 AC 4): a twin loads, a failing stage is named with its diagnostics, nodes and sources
+//! Scope: `Bench`, the chain from a twin's text to a bound solver circuit: a twin loads, a failing stage is named with its diagnostics, nodes and sources
 //! are reached by the `.cir` names, and a skipped reference still solves the MSL side (that one test also runs ngspice once, for the
 //! compared count of a real run). The other tests involve no ngspice binary.
 

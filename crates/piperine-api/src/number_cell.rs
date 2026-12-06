@@ -1,5 +1,5 @@
 //! `FloatCell` and `WideCell`: the values of `f16`, `f32`, `f128` and of the integers wider than
-//! 64 bits as a host holds them (composite-values phase D, CV-29 to CV-32, user Q2 (c)): exact, never
+//! 64 bits as a host holds them (user Q2 (c)): exact, never
 //! through an `f64`. A float is its IEEE 754 bit pattern and its format; an integer is its
 //! two's complement limbs, its width and its sign. Their text is the shortest decimal that reads back
 //! to the same value (floats, QD6) and the exact decimal (integers); the plot gets the nearest `f64`.

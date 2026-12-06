@@ -1,4 +1,4 @@
-//! Scope: operating-point parity (requirements PAR-06 AC 1 and 2, PAR-08 AC 2, RS-07): the node voltages
+//! Scope: operating-point parity: the node voltages
 //! of a `Dc` solve of each twin, on each selected backend, agree with the values ngspice prints for
 //! its `.cir`, under `DC_VOLTAGE`. One test per fixture, named after it; ngspice runs once per twin.
 

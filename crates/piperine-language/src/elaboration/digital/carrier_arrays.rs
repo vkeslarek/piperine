@@ -1,4 +1,4 @@
-//! Arrays of carriers and of nodes declared (composite-values CV-23, CV-26; part II §5.1.8): a `signal` or a port
+//! Arrays of carriers and of nodes declared (part II §5.1.8): a `signal` or a port
 //! `[N; K]` of a discrete nature is **one** carrier of the body with `count` elements of its value type (a nested
 //! array is one carrier of the product of the lengths, row-major: `x[r][c]` is element `r * C + c`), so a design holds
 //! no storage proportional to `K` beyond what is written. Its initial value is `[x; K]` (every element starts at `x`) or
@@ -59,7 +59,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// Keeps the name of the array `decl` of no element in the body's record, under the prefix of its `frame` (a hoisted
-    /// placement's array is `p.none`, like its carriers): a host that names it reads the empty array (CV-28).
+    /// placement's array is `p.none`, like its carriers): a host that names it reads the empty array.
     pub(super) fn record_empty_array(&mut self, frame: usize, decl: DeclarationId) {
         let declared = self.state.design.declaration_data(decl).name.as_ref().map_or("", |n| n.text.as_str());
         let name = format!("{}{declared}", self.state.structure.frames[frame].prefix);
@@ -130,7 +130,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// `E0313` when the array `argument` handed to the array port `port` of a placement is not of the port's shape,
-    /// the port's lengths folded over the placed module's params `keys` (CV-23 AC 3, §8.1.10). A shape that does not
+    /// the port's lengths folded over the placed module's params `keys` (§8.1.10). A shape that does not
     /// fold, or an argument that is no declared array, is left to the bind. Whether it reported.
     pub(in crate::elaboration) fn check_array_argument(&mut self, scope: &ElaboratorScope, port: DeclarationId, argument: BodyExpressionId, keys: &Bindings) -> bool {
         let Some(wanted) = self.state.constants.typed_carrier_array(port).or_else(|| self.state.constants.typed_node_array(port)) else { return true };

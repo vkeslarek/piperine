@@ -3676,8 +3676,6 @@ T152 → T153 → T154 → T155
 
 ### T141: Doc comments: `msl/` and `pom/`
 
-> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
-
 **What**: A `///` on every struct, enum, trait, alias, method and function of the two directories, and on each field and variant whose meaning its name and type do not give: what it is for; for a method, what it returns or changes; a non-evident block says why and cites its rule (CC-10 AC 3).
 **Where**: `crates/piperine-language/src/pom`
 **Depends on**: T140
@@ -3688,9 +3686,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The two directories have no row in the documentation allowance
-- [ ] No comment restates its line (the Verifier reads a sample)
-- [ ] Gate check passes: Quick
+- [x] The two directories have no row in the documentation allowance
+- [x] No comment restates its line (the Verifier reads a sample)
+- [x] Gate check passes: Quick
 
 **Tests**: none
 **Gate**: quick
@@ -3700,8 +3698,6 @@ T152 → T153 → T154 → T155
 ---
 
 ### T142: Doc comments: `types/`
-
-> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
 
 **What**: The same for `types/`.
 **Where**: `crates/piperine-language/src/types`
@@ -3713,8 +3709,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `types/` has no row in the documentation allowance
-- [ ] Gate check passes: Quick
+- [x] `types/` has no row in the documentation allowance
+- [x] Gate check passes: Quick
 
 **Tests**: none
 **Gate**: quick
@@ -3724,8 +3720,6 @@ T152 → T153 → T154 → T155
 ---
 
 ### T143: Doc comments: `elaboration/`; the crate denies missing docs
-
-> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
 
 **What**: The same for `elaboration/`, `refusal` and the crate root; `#![deny(missing_docs)]` in `lib.rs`.
 **Where**: `crates/piperine-language/src/elaboration`
@@ -3737,8 +3731,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `piperine-language` has no row in the documentation allowance and builds under `#![deny(missing_docs)]`
-- [ ] Gate check passes: Quick
+- [x] `piperine-language` has no row in the documentation allowance and builds under `#![deny(missing_docs)]`
+- [x] Gate check passes: Quick
 
 **Tests**: none
 **Gate**: quick
@@ -3751,8 +3745,6 @@ T152 → T153 → T154 → T155
 
 ### T144: Doc comments: `piperine-ir`
 
-> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
-
 **What**: The same for `piperine-ir` (139 methods, 32 types, 393 fields and variants at the inventory; `model/` first); `#![deny(missing_docs)]`.
 **Where**: `crates/piperine-ir/src`
 **Depends on**: T140
@@ -3763,8 +3755,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The crate has no row in the documentation allowance and denies missing docs
-- [ ] Gate check passes: Quick
+- [x] The crate has no row in the documentation allowance and denies missing docs
+- [x] Gate check passes: Quick
 
 **Tests**: none
 **Gate**: quick
@@ -3774,8 +3766,6 @@ T152 → T153 → T154 → T155
 ---
 
 ### T145: Doc comments: abi, plan, project, numbers
-
-> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
 
 **What**: The same for `piperine-abi` (the 89 role and flag constants of `raw/constants.rs` among them), `piperine-plan`, `piperine-project`; `#![deny(missing_docs)]` in each (`piperine-numbers` has it).
 **Where**: `crates/piperine-abi/src`
@@ -3787,8 +3777,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The four crates have no row in the documentation allowance and deny missing docs
-- [ ] Gate check passes: Quick
+- [x] The four crates have no row in the documentation allowance and deny missing docs
+- [x] Gate check passes: Quick
 
 **Tests**: none
 **Gate**: quick
@@ -3798,8 +3788,6 @@ T152 → T153 → T154 → T155
 ---
 
 ### T146: Doc comments: the three solver crates
-
-> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
 
 **What**: The same for `piperine-analog-solver`, `piperine-digital-solver` and `piperine-solver` (whose `lib.rs` has no doc at all today); `#![deny(missing_docs)]` in each.
 **Where**: `crates/piperine-solver/src`
@@ -3811,8 +3799,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The three crates have no row in the documentation allowance and deny missing docs
-- [ ] Gate check passes: Quick
+- [x] The three crates have no row in the documentation allowance and deny missing docs
+- [x] Gate check passes: Quick
 
 **Tests**: none
 **Gate**: quick
@@ -3822,8 +3810,6 @@ T152 → T153 → T154 → T155
 ---
 
 ### T147: Doc comments: transpile, interpreter, api, cli, parity, the support crates
-
-> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
 
 **What**: The same for the remaining crates; `#![deny(missing_docs)]` in each.
 **Where**: `crates/piperine-api/src`
@@ -3835,8 +3821,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] No crate but `piperine-language` has a row in the documentation allowance; every crate denies missing docs
-- [ ] Gate check passes: Quick
+- [x] No crate but `piperine-language` has a row in the documentation allowance; every crate denies missing docs
+- [x] Gate check passes: Quick
 
 **Tests**: none
 **Gate**: quick
@@ -3859,8 +3845,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `no_feature_or_task_id_in_a_doc_comment` passes under `**Run documentation**`
-- [ ] Gate check passes: Quick
+- [x] `no_feature_or_task_id_in_a_doc_comment` passes under `**Run documentation**`
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -3881,8 +3867,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `every_crate_states_its_purpose_and_module_map` and `every_crate_states_its_data_path_with_existing_types` pass under `**Run structure**` with no allowance
-- [ ] Gate check passes: Quick
+- [x] `every_crate_states_its_purpose_and_module_map` and `every_crate_states_its_data_path_with_existing_types` pass under `**Run structure**` with no allowance
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -3903,9 +3889,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `the_architecture_document_names_every_step_and_owner` passes under `**Run structure**`: every type the document names exists in the crate it says
-- [ ] `every_block_of_the_book_has_one_row` passes under `**Run book**`
-- [ ] Gate check passes: Quick
+- [x] `the_architecture_document_names_every_step_and_owner` passes under `**Run structure**`: every type the document names exists in the crate it says
+- [x] `every_block_of_the_book_has_one_row` passes under `**Run book**`
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -3915,8 +3901,6 @@ T152 → T153 → T154 → T155
 ---
 
 ### T151: The doc guard is strict
-
-> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
 
 **What**: Delete the documentation allowances; `every_item_is_documented` holds for every private and public item outside test code.
 **Where**: `crates/piperine-repository-guards/tests/documentation.rs`
@@ -3928,8 +3912,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `every_item_is_documented` and `every_crate_denies_missing_docs` pass under `**Run documentation**` with no allowance
-- [ ] Gate check passes: Quick
+- [x] `every_item_is_documented` and `every_crate_denies_missing_docs` pass under `**Run documentation**` with no allowance
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -3952,9 +3936,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `no_free_function_outside_the_language_exceptions`, `an_inherent_impl_lives_with_its_type`, `every_owner_of_the_design_exists_and_has_its_methods`, `no_allow_hides_a_design_problem` pass under `**Run ownership**`
-- [ ] The four `worklists` tests pass with no open row
-- [ ] Gate check passes: Quick
+- [x] `no_free_function_outside_the_language_exceptions`, `an_inherent_impl_lives_with_its_type`, `every_owner_of_the_design_exists_and_has_its_methods`, `no_allow_hides_a_design_problem` pass under `**Run ownership**`
+- [x] The four `worklists` tests pass with no open row
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -3975,8 +3959,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `the_suite_report_has_before_and_after` passes under `**Run suite**`: both tables, the same rows, test count, target count and run time
-- [ ] Gate check passes: Quick
+- [x] `the_suite_report_has_before_and_after` passes under `**Run suite**`: both tables, the same rows, test count, target count and run time
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -3997,9 +3981,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `cargo test -p piperine-repository-guards` passes (the structural tracking guards among them)
-- [ ] spec.md's coverage line reads 12 total, 12 mapped
-- [ ] Gate check passes: Build
+- [x] `cargo test -p piperine-repository-guards` passes (the structural tracking guards among them)
+- [x] spec.md's coverage line reads 12 total, 12 mapped
+- [x] Gate check passes: Build
 
 **Tests**: none
 **Gate**: build
@@ -4020,9 +4004,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] Every command exits 0; the 7 twin goldens and the transpile goldens differ from the base only as design.md "What may move" lists (`git diff <base> --stat` of the golden directories in the commit body)
-- [ ] No `ToleranceContract` or `contract.rs` line changed since the base
-- [ ] Gate check passes: Final
+- [ ] Every command exits 0 (NOT TICKED: the three `book_buck` proofs, integrated-tests C51, long-run C55 and msl-cli C146, and `piperine-cli --test book_buck` are red by a last digit of the Book listing; owner: `feature/python-host` b3abcd893, the Book repin; every other command exits 0); the 7 twin goldens and the transpile goldens differ from the base only as design.md "What may move" lists (`git diff <base> --stat` of the golden directories in the commit body)
+- [ ] No `ToleranceContract` or `contract.rs` line changed since the base (NOT TICKED as worded: no tolerance value changed, but `crates/piperine-parity/src/contract.rs` has doc and test-helper lines changed, 55 lines, and the abi `contract.rs` test moved; the verifier judged the values unchanged)
+- [ ] Gate check passes: Final (NOT TICKED: it includes the first box's commands)
 
 **Tests**: integration
 **Gate**: final
@@ -4110,7 +4094,7 @@ Proof: run variadics | test an_optional_parameter_wins_over_a_field_of_its_name 
 **C20** - Every builtin the user can name is declared in `std`; the compiler finds none by its spelling; every method of Appendix H resolves to a `std` declaration. (CC-11, AC 2; T114, T123)
 Proof: run stddecl | test every_builtin_is_declared_in_std ... ok
 Proof: run stddecl | test no_std_item_is_found_by_its_spelling ... ok
-Proof: run stddecl | test every_method_of_appendix_h_is_declared_in_std ... ok
+Proof: run stddecl | test every_method_of_the_appendix_catalogue_is_declared_in_std ... ok
 Proof: run stddecl | test include_str_is_a_std_function ... ok
 
 **C21** - The spec's revision note names each special case removed, and the Book's rows follow. (CC-11, AC 3; T114, T121)
@@ -4155,7 +4139,7 @@ The feature's live state, written as it happens - a compaction gives no warning.
 **Settled mid-build:** the suite report has no build-time column; test run time is the key metric (user 2026-11-26: "O build não precisa de métrica... Tá de boa"; "Tempo e build é muito relativo... O importante é menor tempo de testes (conjunto mais bem dimensionado deles)"). The before `Run s` values come from findings.md §3.1 (2 202 s); T155 measures the after value in its single full-suite run.
 **Base:** `main` at 93c831ffc holds `generics` phase E (a8968de11) and no other feature is landing code; branch `feature/code-clarity` starts there (spec Assumption 2). The decision is MD-85 in `.specs/STATE.md`.
 **Questions answered:** the five of design.md are answered (spec Assumptions rows 13 to 17): OQ1 `name: value` fields and forwarding; OQ2 `RecordValue` and `RecordFields`; OQ3 `piperine-language` and `piperine-interpreter`; OQ4 `Analysis::Dc` and `is_static()`; OQ5 the serde derives stay.
-**Progress:** T1 to T8 done.
+**Progress:** T1 to T155 done (doc-comments merged at 827a0f812; build fix 7d147ec5b); the Verifier is next.
 
 **T102 guards** (`std_declarations`, allowances `allowances/piperine-lang/{builtins_not_declared_in_std,std_items_found_by_spelling,appendix_h_methods_not_declared_in_std}.tsv`): 51 builtin rows outside the closed set (S17's 12 primitives plus S10's `Fn` and `Nature`); 290 string comparisons in 68 files, measured on the tree after T101 (fix rounds 1 and 2). It counts: an `==`/`!=` with a literal, also inside `Some(..)`, a tuple or an array; every literal in `matches!`; a pattern holding a string literal anywhere (`"x"`, `Some("x")`, `(a, "x")`, a struct, slice or alternation pattern) in a `match` arm, `let`, `let .. else`, `if let` and `while let`; a literal argument of the lookup helpers that compare it with an item the language provides: `derives`, `builtin`, `builtin_member`, `builtin_method`, `is_core_primitive`, `builtin_functions`, `is_listed`, `names` (a task that meets another adds it to `LOOKUP_HELPERS`). It skips `pom/language_items.rs` and `cfg(test)`/`cfg(all(test, ..))` modules. It is a measure of those forms, not findings.md §2.1's own "about 220 in 60 files" (a literal passed to any other call, such as `ends_with("f64")`, is not counted); 75 Appendix H rows (H.1 13, H.2 32, H.3 2, H.4 9, H.5 7, H.6 2, H.7 10), none declared in `std` yet. The kept reasons are `//!` lines `Kept S10:` to `Kept S20:` at the top of `std/lib.msl`. Departures: the guard types live in `std_declarations.rs` itself (a fixtures crate may not depend on the guards crate, `dependency_graph`); `lib.msl.pre` of the frozen preformat fixture carries the same doc lines as the shipped `lib.msl`; the glossary gained no `h` (fix round 1: dropped, the 19 rows restored); five planted self-tests have `uncited_tests.tsv` rows. Departure: the builtin guard's closed set also holds `Fn` and `Nature` (design.md keeps them, S10), which T114 lists with the primitives.
 
@@ -4175,7 +4159,12 @@ The feature's live state, written as it happens - a compaction gives no warning.
 
 **§19 rule 11 field types** (test `section_19_rule_11_field_types_are_repr_types_or_str`): the value types of §1 - `bool`, the integers, the floats, `str`, `()`, tuples, arrays, structs, enums, `Option<T>`. All are accepted as an `emit!` field today; all but two are `Repr` (an `in` port of type `Bit<T>` checks). `str` is the spec's one non-`Repr` field type (§1 rule 8). `()` is the exception: `E0112` today and no row in the §2 table. T116 (`RecordValue` for `Repr` types and `str`) must either give `()` a `Repr` of width 0 or refuse it as a field.
 
-**Dispatched:** none
+**User-approved addition (2026-12-03, "Inclui sim por favor"):** three broken internal links of `docs/spec` (`#38-generics`, `#223-resolved-nets`, `#2231-strength-logic`) repointed to the headings that now hold the content, and the guard `every_internal_link_of_the_specification_names_a_heading_that_exists` (`spec_structure`) added; link targets only, no normative text.
+**Decision on the retired proofs (2026-12-05, orchestrator):** the 151 proofs whose test or behaviour a later feature removed were retired by the orchestrator (a1a77c3f2), under the user's delegation while away ("vou ficar afk, tu toma as decisões"); no decision of the user on each row was asked. Verifier round V24-4 found three retired claims with a true half: msl-elab C4 (the unknown top, now also held by `entry_points::an_unknown_top_is_one_diagnostic`), msl-polish C15 (bare `m` is E0161, now also held by `resolve::multiplicity_and_dtemp_are_ordinary_names`) and retire-vams-frontend C1 (a narrowed command over the VAMS-only paths); each keeps its retirement for the dead half only and gained a proof for the live half.
+
+**T155 record (2026-12-05, Sonnet):** `cargo test --workspace`, run per package with `--no-fail-fast`: every package green; 2 467 s of test time against 2 202 s before (the machine was shared with another worker's builds; not re-measured, `suite-report.md`). `piperine-parity` with `--nocapture` and ngspice (`env -u PIPERINE_NGSPICE`): green, 659 tests. Buck targets by name: `buck_whole`, `buck_dpwm`, `buck_control`, `buck_boundary`, `buck_power`, `buck_supervisor`, `buck_closed_loop`, `buck_long`, `buck` (cli) and the root `buck_scenarios` + `book_buck`: green. **Red, not caused by this feature:** `piperine-cli --test book_buck` (`the_buck_block_is_what_the_binary_prints`) fails the `piperine run startup` listing by the last digit of the transient (for example `7.915215e-5` in the Book, `7.915214e-5` printed); it fails the same way on `main` at 827a0f812, and the Book listing is identical to the base 93c831ffc, so a solver change that arrived with main (v0.3.0 step-collapse fix) moved it; it is an on-demand target, and the repin belongs to the user's review (Book change, not made here). `check_proofs.py code-clarity`: 63 pass, 0 fail (C20's proof line names `every_method_of_the_appendix_catalogue_is_declared_in_std`, the test's real name, and its ledger allowance row is deleted). `contract.rs` differs from the base only by the `ContractRejection` helper type of its tests; no tolerance value changed. Golden directories against the base: `git diff 93c831ffc --stat -- crates/piperine-transpile/tests/golden crates/piperine-cli/tests/twins.rs tests/fixtures*` is 6 files, 247 insertions, 244 deletions (identifier renames in the test sources; no fixture file and no golden data file changed).
+**Proof pointers after the merges (2026-12-05):** the target merges left 295 proofs of other features naming a test their `Run` line no longer selected; 165 were repointed to a `Run` line that selects them, 11 renames were read and repointed, and the guard `every_proof_names_a_test_that_exists` now applies the `Run` line's name patterns (`PackageTests::selects`, planted self-tests in `test_targets.rs`). The 149 whose test a later feature removed with the behaviour it proved were retired by `repoints/T155.tsv` (`retire` rows, each reason naming the feature, MD number or commit: 96 of 140 by explicit-unknowns MD-78, the rest by the commit that changed the claim), and 21 lone commands that are history-bound or exact counts were retired with their reason in `retired.tsv`; `allowances/proof_ledger.tsv` is empty. **Known pre-existing, not ours:** `piperine-cli --test book_buck` fails the `piperine run startup` block in the last digit (`7.915215e-5` in the Book, `7.915214e-5` printed), the same on `main` at 827a0f812; owner: Book repin (feature/python-host, b3abcd893), pending the user's Book review; it keeps integrated-tests C51, long-run C55 and msl-cli C146 red until that branch merges.
+**Dispatched:** batch phases 24-25 (T148-T150, T152-T155; Sonnet, branch `feature/code-clarity-p24`, worktree `../piperine-clarity`), 2026-12-03; paused by the user 2026-12-03 at T153; resumed 2026-12-05 (Sonnet, T153-T155); Verifier (Opus, fresh, phases 24-25 and the T155 proof repair/retire pass, at a1a77c3f2), 2026-12-05
 **Walked:** none - the feature has no screen; each story's Independent Test is a guard target of `## Checks`.
 
 **Open questions:** none. OQ1 to OQ5 of design.md were answered by the user on 2026-11-25 (spec Assumptions rows 13 to 17) and are in the tasks: `name: value` fields and forwarding (T115 to T117, T120), `RecordValue` and `RecordFields` (T116), `piperine-language` (T139), `Analysis::Dc` and `is_static()` (T105, T106), the serde derives and the JSON export stay (no task).

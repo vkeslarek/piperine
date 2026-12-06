@@ -1,4 +1,4 @@
-//! The worklists (CC-06, CC-07, CC-12 AC 2): the inventory of each finding is a file of rows, each row
+//! The worklists: the inventory of each finding is a file of rows, each row
 //! with the verdict a task gave it (`split`, `removed`, `kept: <reason>`, or `-` while it is open).
 //! The unnamed tests (no record cites them) have their own file of verdicts, held the same way. A guard fails on an inventory item with no row and on a row whose item is gone; the open rows are
 //! the allowance, and a task closes one by doing what its verdict says.

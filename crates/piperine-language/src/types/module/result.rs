@@ -1,4 +1,4 @@
-//! Modules with a result (DIG-06, part III §8.3): `module name(inputs) -> T { items result }`, its
+//! Modules with a result (part III §8.3): `module name(inputs) -> T { items result }`, its
 //! result of type `T` (`E0301`), its placement in an expression, the value inputs it takes. A module-body
 //! `let` that reads itself is `E0332`, or `E0353` when the cycle passes through a result that depends
 //! directly on its input (§8.3.5).

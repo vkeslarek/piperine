@@ -1,5 +1,4 @@
-//! `Metadata`: what a design declares, read from the IR and the session with no analysis
-//! (HII-10): every param of every instance with its type, value, `where` text and whether it is
+//! `Metadata`: what a design declares, read from the IR and the session with no analysis: every param of every instance with its type, value, `where` text and whether it is
 //! structural; the top's ports with their direction and type; every record stream with its
 //! fields. The value of a param is the one the run uses (a `set` of the request is applied).
 

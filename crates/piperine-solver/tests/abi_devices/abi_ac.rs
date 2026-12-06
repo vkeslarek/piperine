@@ -1,4 +1,4 @@
-//! The AC driver on devices (SAI-11): the parallel RLC of
+//! The AC driver on devices: the parallel RLC of
 //! `parity_baseline.rs` built from `Device`s reads the same pinned peak, and
 //! nothing discrete runs or changes during a sweep.
 

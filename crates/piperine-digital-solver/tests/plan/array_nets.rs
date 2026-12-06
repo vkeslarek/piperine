@@ -1,6 +1,6 @@
-//! Array nets (composite-values CV-23 to CV-27, part II §5.1.8, abi.md §3.1 P4a): an array of carriers is one net
+//! Array nets (part II §5.1.8, abi.md §3.1 P4a): an array of carriers is one net
 //! whose store holds only the elements written, an element never written reads the array's initial value and its
-//! `PREVIOUS` is that value, and a rewind restores the map. T67 adds windows and element commits to this target.
+//! `PREVIOUS` is that value, and a rewind restores the map. Windows and element commits join this target later.
 
 use piperine_device_fixtures::solver_devices::array_windows::Poker;
 use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};

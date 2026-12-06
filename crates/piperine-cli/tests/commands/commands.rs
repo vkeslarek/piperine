@@ -1,9 +1,7 @@
-//! The project commands of the binary (feature `msl-cli`, phases 5 and 6; CLI-14 to CLI-18 and
-//! CLI-24): `check`, `build`, `test`, `new`, `clean` and `fmt`, each run as the real `piperine`
+//! The project commands of the binary (phases 5 and 6): `check`, `build`, `test`, `new`, `clean` and `fmt`, each run as the real `piperine`
 //! child process on
 //! projects on disk (`examples/rc` and the fixtures under `tests/projects/`). A project that a
 //! test changes is copied to a temporary directory first.
-//!
 //! Every child gets `PIPERINE_CACHE_DIR` set (a shared temporary directory, or one of the
 //! test's own); no test sets a variable of its own process.
 
@@ -18,7 +16,7 @@ struct FormatterInput;
 impl FormatterInput {
     /// `examples/rc/src/lib.msl` with its first member re-spaced and a trailing comment after it,
     /// and the text the formatter gives for it: the member in the printer's layout and the comment
-    /// after it, one space before it (CLI-23 AC 5).
+    /// after it, one space before it.
     fn unformatted_lib() -> (String, String) {
         let lib = std::fs::read_to_string(ProjectDirectory::rc().join("src/lib.msl")).expect("the rc library");
         let member = "    r: f64 where r > 0.0;";
@@ -28,8 +26,7 @@ impl FormatterInput {
 
     /// `examples/rc/benches/step.msl` with its last member re-spaced and three blank lines and an
     /// own-line comment after it, and the formatted text: the member in the printer's layout, one
-    /// blank line, and the comment at the body's indentation before the closing brace (CLI-23 AC 6
-    /// and 8).
+    /// blank line, and the comment at the body's indentation before the closing brace.
     fn unformatted_step() -> (String, String) {
         let step = std::fs::read_to_string(ProjectDirectory::rc().join("benches/step.msl")).expect("the rc bench");
         let member = "    let mon = Monitor(vout);\n";

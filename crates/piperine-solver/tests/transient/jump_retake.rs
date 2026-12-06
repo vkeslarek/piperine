@@ -1,4 +1,4 @@
-//! The owner's retake of a step that read a jump (docs/spec §15.2 rule 4, AO-13): a crossing the
+//! The owner's retake of a step that read a jump (docs/spec §15.2 rule 4): a crossing the
 //! step made fires after the step, and when its reaction changes a carrier `analog` reads, the
 //! step is taken again at the same time with the change and the retaken solution replaces the
 //! first. The devices are hand-built: a `Gate` source whose value is a code plus one volt per

@@ -54,8 +54,7 @@ pub struct ConstEval<'d, 't> {
     wides: Vec<piperine_ir::WideData>,
     /// How many of them the elaborator has copied into the IR (`take_new_wides`).
     wides_taken: usize,
-    /// What the generic parameters of the function instance being lowered are replaced by (generics
-    /// T32): empty outside an instance. Every read of the type table goes through it.
+    /// What the generic parameters of the function instance being lowered are replaced by: empty outside an instance. Every read of the type table goes through it.
     substitution: crate::types::Substitution,
     /// The values the module params of the frame being lowered take: an array length that reads a param (`[u8; n]`,
     /// §8.1.2) folds over them wherever a type of that frame is read.

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use crate::item_scan::{FreeFunctionPermit, ItemScan};
 use crate::source_tree::SourceTree;
 
-/// The crates whose uncited tests carry a verdict (code-clarity T12 and T13, CC-12 AC 2): every
+/// The crates whose uncited tests carry a verdict: every
 /// crate with tests except the guards crate itself, whose tests are the guards.
 const JUDGED_CRATES: [&str; 15] = [
     "piperine-abi",

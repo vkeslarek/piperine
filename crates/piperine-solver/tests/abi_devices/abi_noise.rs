@@ -1,4 +1,4 @@
-//! The noise driver on devices (SAI-11): a divider of resistors with thermal
+//! The noise driver on devices: a divider of resistors with thermal
 //! noise reads the analytic `4kT·(R1 ‖ R2)`, a noise input injected through
 //! two terms is one correlated source and cancels, each contribution keeps its
 //! instance and input names, and the per-source PSDs add up to the output.

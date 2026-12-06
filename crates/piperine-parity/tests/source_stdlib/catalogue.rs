@@ -1,5 +1,4 @@
-//! The Appendix H rows run from MSL source on the Rust backend (feature `msl-fixes`, CAT-01 to
-//! CAT-04): one design per receiver type, elaborated by the front end, compiled on the
+//! The Appendix H rows run from MSL source on the Rust backend: one design per receiver type, elaborated by the front end, compiled on the
 //! transpiled backend and run on the solver. Rust's own methods are the oracle (Appendix H rule
 //! 3): every expected value is computed here by the `f64` or integer method the row names, or is
 //! the value the criterion states. A reaction commits each value to a `Bit` carrier, so its bytes
@@ -174,8 +173,7 @@ const W: f64 = 7.5;
 /// The operands of `f64_rows` and `bool_rows`, as `let`s.
 const REAL_LETS: &str = "let x = 0.5; let y = 2.0; let z = -2.5; let w = 7.5; let zero = 0.0; let not_a_number = zero / zero; let plus_inf = x / zero;";
 
-/// The same operands as params of the `analog` module: a contribution that reads nothing is B1
-/// (FIX-04), so the operands are read from the module, as a model reads its own params.
+/// The same operands as params of the `analog` module: a contribution that reads nothing is B1, so the operands are read from the module, as a model reads its own params.
 const REAL_PARAMS: &str = "x: f64 = 0.5; y: f64 = 2.0; z: f64 = -2.5; w: f64 = 7.5; zero: f64 = 0.0;";
 const ANALOG_LETS: &str = "let not_a_number = zero / zero; let plus_inf = x / zero;";
 

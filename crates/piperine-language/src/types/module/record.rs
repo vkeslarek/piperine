@@ -1,4 +1,4 @@
-//! Record sites (DIG-05 AC 11 to 15, part VI §19): a call of the `std` function `emit("stream", f: e, ..)` and the
+//! Record sites (part VI §19): a call of the `std` function `emit("stream", f: e, ..)` and the
 //! functions that reach it (`log`, `require`). A site is allowed in a reaction
 //! and in `analog`; a `fn` that reaches one is callable only there, so a definition, a body `let` or a const context
 //! that reaches one is `E0601`. A site reached from `analog` that writes `sim` or `checks` (through `finish` or

@@ -1,5 +1,4 @@
-//! Scope: the host's sources on a top's node ports (PI-07; `docs/spec/part_viii_host.md` §23.1
-//! rule 1, §8.1.14): `Session::source` sets the DC value at the operating point and the AC
+//! Scope: the host's sources on a top's node ports (`docs/spec/part_viii_host.md` §23.1 rule 1, §8.1.14): `Session::source` sets the DC value at the operating point and the AC
 //! stimulus, a run with a node port the host never drove is `E0810` naming it, and a port tied
 //! to `gnd` inside the design is still refused undriven. The designs are MSL written by the
 //! test; an expected value is a closed form read from the source.

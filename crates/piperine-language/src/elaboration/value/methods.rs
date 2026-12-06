@@ -1,4 +1,4 @@
-//! Methods and associated items in the elaborator (part I §3.1, §3.7, GN-03): a method call is a
+//! Methods and associated items in the elaborator (part I §3.1, §3.7): a method call is a
 //! call of the method's IR function with the receiver first, as `self` is the first parameter; a
 //! function a trait's default body gives is instantiated for the type of the receiver, which stands
 //! for `Self`. `Type::f(..)` is an ordinary call and `Type::NAME` a folded constant, which the call
@@ -62,7 +62,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The call `receiver.f(arguments)` through a bound (`Callee::Bound { item }`, the trait's own function): the
     /// receiver's type is concrete in the instance being lowered, so the call is the `impl`'s item for that type, or
-    /// the trait's default body with `Self` bound to it (static dispatch, GN-04). `None` after a diagnostic.
+    /// the trait's default body with `Self` bound to it (static dispatch). `None` after a diagnostic.
     pub(super) fn lower_bound_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, item: DeclarationId, receiver: BodyExpressionId, arguments: &[BodyExpressionId], origin: piperine_ir::IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         let receiver_type = self.typed(receiver)?;

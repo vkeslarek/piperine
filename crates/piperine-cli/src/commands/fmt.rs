@@ -1,4 +1,4 @@
-//! `FmtCommand`: `piperine fmt` (CLI-24). Formats every `.msl` file under the project's `src/`
+//! `FmtCommand`: `piperine fmt`. Formats every `.msl` file under the project's `src/`
 //! and `benches/`, or the files named, with `piperine_language::msl::format::Formatter`, which keeps
 //! every comment and refuses a text it cannot keep them in. A file is rewritten through a
 //! temporary file in its own directory and a rename, so an interrupted run leaves the original.

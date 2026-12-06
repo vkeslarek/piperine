@@ -3,6 +3,8 @@
 //!
 //! - `exact`: `ExactRational`, rational arithmetic the numeric oracles compare against; `oracle`: `ExactOracle` over it.
 //! - `random`: `ShiftGenerator`, the deterministic generator of the numeric tests.
+//!
+//! Data path: `ExactRational` → `ExactOracle` (the value a test compares with), beside the operands of a `ShiftGenerator`.
 
 #![deny(missing_docs)]
 

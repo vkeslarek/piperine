@@ -1,7 +1,7 @@
-//! The structural guards over the tracking files the repository keeps next to its sources (CC-12 AC 2):
+//! The structural guards over the tracking files the repository keeps next to its sources:
 //! the buck's README names the commands that run it, `ROADMAP.md` is forward-looking, `GAPS.md` lists exactly the error codes no source raises, and
 //! the `generics` feature's `checks.md` gathers every check of its task files once. The tests that
-//! pinned a sentence a closed feature left in a repository record left with code-clarity T10.
+//! pinned a sentence a closed feature left in a repository record left with code-clarity.
 
 use piperine_repository_guards::SourceTree;
 

@@ -1,5 +1,4 @@
-//! The shipped layouts and the byte rule of abi.md §3.1 (feature `solver-abi-core`, SAC-03;
-//! explicit-unknowns EU-16): `BIT`, `BYTE` and `F64` hold the value only, with their stated
+//! The shipped layouts and the byte rule of abi.md §3.1: `BIT`, `BYTE` and `F64` hold the value only, with their stated
 //! fields; layout equality ignores names and nothing else (P4); an `Option<T>` pin is a presence
 //! field then the payload (P3, P5).
 

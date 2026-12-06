@@ -1,4 +1,4 @@
-//! `noise(psd, name)` (Part IV §14.8, analog-operators AO-03 and AO-04, design mechanism 3): one
+//! `noise(psd, name)` (Part IV §14.8, design mechanism 3): one
 //! source per call per frame, the `NOISE` input `noise:<k>`; every read of the call is
 //! `Expr::Noise(k)`, 0 in every solve and the source's input in a noise sweep. The stdlib's
 //! `white_noise` and `flicker_noise` are modules with a result, hoisted into the body, so they

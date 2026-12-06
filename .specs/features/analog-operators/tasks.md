@@ -1195,7 +1195,7 @@ Proof: run typeops | test ddx_outside_analog_or_read_by_a_definition_is_e0450 ..
 Proof: run spartial | test an_ac_sweep_takes_ddx_at_the_operating_point ... ok
 
 **C10** - `delay_tline.msl` agrees with `delay_tline.cir` (a matched lossless line, `TD` = 1.05 µs, AO-02 AC 1 as amended: ngspice-47's print interpolation at a first arrival that sits on a print row is 0.75 mV off a zero golden) under `TRAN_VOLTAGE` at every print row. (AO-02, AC 1; T39)
-Proof: run corpus | test tran::delay_tline ... ok
+Proof: run partran | test tran::delay_tline ... ok
 
 **C11** - Before `td` the delay reads the value `x` had at the operating point. (AO-02, AC 2; T33)
 Proof: run sdelay | test delay::before_delay_the_delay_reads_the_operating_point ... ok
@@ -1215,7 +1215,7 @@ Proof: run sdelay | test delay::a_negative_delay_or_a_non_positive_max_fails_wit
 Proof: run tops | test the_delay_function_faults_453 ... ok
 
 **C16** - `delay_tline` in AC gives `0.5 · exp(−jω · 1.05 µs)` (the twin's `td`) and agrees with ngspice under `AC_MAGNITUDE` and `AC_PHASE`. (AO-02, AC 7; T39)
-Proof: run corpus | test ac::delay_transmission_line_ac ... ok
+Proof: run parac | test ac::delay_transmission_line_ac ... ok
 
 **C17** - `i(a, gnd) +> noise(-1.0);` runs `op`, `transient` and `ac` with the values of the design without it, and its density is never read there. (AO-03, AC 1; T34)
 Proof: run snoise | test a_noise_source_is_zero_outside_a_noise_sweep_and_never_reads_its_density ... ok
@@ -1252,7 +1252,7 @@ Proof: run snoise | test white_noise_is_a_source_of_its_density ... ok
 Proof: run snoise | test noise::flicker_noise_falls_as_one_over_frequency_to_the_exponent ... ok
 
 **C27** - WHERE `generics`, `composite-values` and `params-and-io` have merged, `noise_table` gives its piecewise density; until then it is refused `P0001` by the construct it waits for (`generic module`, the checker's own refusal; the message does not list the three features), and `GAPS.md` L58 holds it with the generics group (no row of its own: L45 closed with the noise sources). (AO-04, AC 3; T34, T44, D17)
-Proof: run elabops | test noise_table_waits_for_its_dependencies ... ok
+Proof: run elabops | test operators::noise_table_places_with_its_array_param ... ok
 Proof: run subset | test p0001_names_the_construct ... ok
 **C28** - A noise run with `output`, `from`, `to` and `per_decade` prints one row per frequency with `freq` and `onoise`, then the line `onoise_total`. (AO-05, AC 1; T13, T14)
 Proof: run apinoise | test a_noise_run_prints_frequency_onoise_and_the_total ... ok
@@ -1314,9 +1314,9 @@ Proof: run clioptions | test a_tnom_flag_is_refused ... ok
 
 **C47** - There is no run `tnom`: `simparam("tnom")` is `None`, and the nominal temperature is a per-instance model param, which the twin `tnom_res` sets on its resistor (323.15 K against ngspice's `.options tnom=50`) and holds to ngspice under `DC_VOLTAGE`. (AO-08 withdrawn, user 2026-11-23; T43, T45)
 Proof: run apisession | test the_session_hands_its_options_and_entries_to_the_circuit ... ok
-Proof: run corpus | test op::tnom_res ... ok
+Proof: run parop | test op::tnom_res ... ok
 **C48** - `tnom_res` with its resistor's `tnom` param at 323.15 K and `temp = 27` agrees with ngspice's `.options tnom=50 temp=27` under `DC_VOLTAGE`. (AO-08, AC 3; T43)
-Proof: run corpus | test op::tnom_res ... ok
+Proof: run parop | test op::tnom_res ... ok
 
 **C49** - `emit!("conv", v = v(a));` in `analog` writes one record per evaluation in every equilibrium solve, transient step and jump solve, with the instance path, the analysis, the instant and the Newton iteration. (AO-09, AC 1; T30, T38)
 Proof: run straces | test a_trace_writes_one_record_per_evaluation_with_path_analysis_instant_and_iteration ... ok

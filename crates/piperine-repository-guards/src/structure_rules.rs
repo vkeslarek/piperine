@@ -1,4 +1,4 @@
-//! The structure rules (CC-01, CC-02): every crate says what it is for and lists its modules,
+//! The structure rules: every crate says what it is for and lists its modules,
 //! and no module is named for no concern.
 
 use syn::Item;
@@ -43,6 +43,40 @@ impl StructureRules {
         findings
     }
 
+    /// A crate's root doc has a paragraph that starts `Data path:` and writes the path its data takes
+    /// as backticked types joined by `→`; each type the path names is declared in the workspace.
+    pub fn data_paths(tree: &SourceTree, scan: &ItemScan) -> Findings {
+        let declared: std::collections::BTreeSet<&str> = scan.of_kind(ScannedKind::Type).chain(scan.of_kind(ScannedKind::Trait)).map(|item| item.name.as_str()).collect();
+        let mut findings = Findings::new();
+        for file in tree.files() {
+            let Some(crate_name) = Self::root_crate(file.path(), file.crate_name()) else { continue };
+            let Ok(syntax) = file.syntax() else { continue };
+            let path = Self::data_path_paragraph(&Self::doc_text(syntax));
+            let types = path.as_deref().map(Self::type_names).unwrap_or_default();
+            if !path.as_deref().is_some_and(|text| text.contains('→')) || types.is_empty() {
+                findings.add(&crate_name, format!("{}::data path", file.path().display()));
+                continue;
+            }
+            for name in types.iter().filter(|name| !declared.contains(name.as_str())) {
+                findings.add(&crate_name, format!("{}::type {name}", file.path().display()));
+            }
+        }
+        findings
+    }
+
+    /// The paragraph of `doc` that starts `Data path:`, its lines joined by a space.
+    fn data_path_paragraph(doc: &str) -> Option<String> {
+        let mut lines = doc.lines().map(str::trim).skip_while(|line| !line.starts_with("Data path:"));
+        let first = lines.next()?;
+        let rest: Vec<&str> = lines.take_while(|line| !line.is_empty()).collect();
+        Some(std::iter::once(first).chain(rest).collect::<Vec<_>>().join(" "))
+    }
+
+    /// The backticked names of `text` that start with an upper-case letter, up to their first `<`, `::` or `(`.
+    fn type_names(text: &str) -> Vec<String> {
+        text.split('`').skip(1).step_by(2).filter(|span| span.starts_with(|c: char| c.is_ascii_uppercase())).map(|span| span.split(|c: char| !(c.is_alphanumeric() || c == '_')).next().unwrap_or_default().to_string()).collect()
+    }
+
     /// The crate the file is the root of (`src/lib.rs`, or `src/main.rs` of a crate with no `lib.rs`).
     fn root_crate(path: &std::path::Path, crate_name: &str) -> Option<String> {
         let name = path.file_name()?.to_str()?;
@@ -53,7 +87,7 @@ impl StructureRules {
         }
         match name {
             "lib.rs" => Some(crate_name.to_string()),
-            "main.rs" if !path.with_file_name("lib.rs").exists() && !directory.join("lib.rs").exists() => Some(crate_name.to_string()),
+            "main.rs" if !SourceTree::workspace_root().join(directory).join("lib.rs").exists() => Some(crate_name.to_string()),
             _ => None,
         }
     }
@@ -95,6 +129,24 @@ impl StructureRules {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_data_path_names_declared_types_joined_by_arrows_and_a_crate_without_one_is_found() {
+        let declared = "//! Data path: `Input` → `Output`.\n";
+        let missing_type = "//! Data path: `Input` → `Gone`.\n";
+        let absent = "//! Purpose only.\n";
+        let sources = |lib: &str| vec![("crates/demo/src/lib.rs", lib.to_string()), ("crates/demo/src/types.rs", "pub struct Input; pub struct Output;".to_string())];
+        let findings = |lib: &str| {
+            let owned = sources(lib);
+            let borrowed: Vec<(&str, &str)> = owned.iter().map(|(path, text)| (*path, text.as_str())).collect();
+            let tree = SourceTree::of_sources(&borrowed);
+            let scan = ItemScan::of(&tree);
+            StructureRules::data_paths(&tree, &scan).count()
+        };
+        assert_eq!(findings(&format!("{declared}pub mod types;\n")), 0);
+        assert_eq!(findings(&format!("{missing_type}pub mod types;\n")), 1);
+        assert_eq!(findings(&format!("{absent}pub mod types;\n")), 1);
+    }
 
     #[test]
     fn a_file_named_mod_rs_is_found_and_a_module_file_beside_its_directory_is_not() {

@@ -1,4 +1,4 @@
-//! Declaration rules of a bundle (feature `resolved-nets-bundles`, BN-01; spec part II §7): a
+//! Declaration rules of a bundle (spec part II §7): a
 //! `struct` of carriers is a bundle (rule 1), and what the POM refuses at the declaration, with
 //! no types and no const evaluation, is `E0260`, `E0261`, `E0262` and `E0264`, each at the field
 //! or the position it names. The source uses the real standard library for `Bit` and

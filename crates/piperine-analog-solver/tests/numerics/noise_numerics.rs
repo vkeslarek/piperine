@@ -1,4 +1,4 @@
-//! The numerics the noise analysis rests on (feature `analog-operators`, AO-05): the power-law
+//! The numerics the noise analysis rests on: the power-law
 //! integral of a noise density over a band, ngspice's quadrature, against closed forms.
 
 use piperine_device_fixtures::analog::{FixtureModules};

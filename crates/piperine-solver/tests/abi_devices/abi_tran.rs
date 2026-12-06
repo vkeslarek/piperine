@@ -1,4 +1,4 @@
-//! The transient driver on devices (SAI-11, SAI-01): an RC step reads
+//! The transient driver on devices: an RC step reads
 //! `1 - e^-1` with the literal and tolerance of `helper_devices.rs`; a
 //! continuous pin's `init` starts Newton and is held through a transient's
 //! operating point only; a rejected stage leaves the term histories as they
@@ -367,7 +367,7 @@ impl StepChecks {
     }
 
     /// The step after each edge in `edges` is at most a tenth of the step that landed on the edge and
-    /// of the gap to the next edge (HYG-11 AC 1); returns how many edges were checked.
+    /// of the gap to the next edge; returns how many edges were checked.
     fn assert_jump_steps_are_capped(times: &[f64], edges: &[f64]) -> usize {
         let mut checked = 0;
         for (n, edge) in edges.iter().enumerate() {

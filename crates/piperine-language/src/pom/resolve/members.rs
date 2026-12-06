@@ -7,9 +7,9 @@
 use std::collections::BTreeMap;
 
 use super::super::body::{BodyExpressionKind, BodyPatternKind, BodyStatementKind, BodyTypeKind};
-use super::super::builtin::builtin_method;
+use super::super::builtin::BuiltinId;
 use super::super::declaration::{DeclarationKind, FnParamData, GenericParamData, NatureFieldNode};
-use super::super::design::Design;
+use super::super::Design;
 use super::super::ids::{DeclarationId, BodyExpressionId, FileId, PathId, BodyTypeId};
 use super::super::language_items::LanguageItem;
 use super::classify::Classifier;
@@ -232,7 +232,7 @@ impl<'a> MemberResolution<'a> {
         let design = self.design;
         let in_impls = |target: DeclarationId| design.impls_of(target).into_iter().find_map(|i| self.child_fn(i, name)).map(PomResolution::Declaration);
         let carrier_method = |nature: Option<DeclarationId>| -> Option<PomResolution> {
-            builtin_method(name).map(PomResolution::Builtin).or_else(|| {
+            BuiltinId::method_named(name).map(PomResolution::Builtin).or_else(|| {
                 let nature = nature?;
                 in_impls(nature).or_else(|| {
                     let DeclarationKind::Nature(n) = &design.declaration_data(nature).kind else { return None };
@@ -260,7 +260,7 @@ impl<'a> MemberResolution<'a> {
             MemberReceiver::Struct(s) => match in_impls(s) {
                 Some(found) => Some(found),
                 // a carrier method of the built-in catalogue on a whole bundle (§7 rule 12)
-                None if matches!(&design.declaration_data(s).kind, DeclarationKind::Struct(data) if data.bundle == Some(true)) && builtin_method(name).is_some() => {
+                None if matches!(&design.declaration_data(s).kind, DeclarationKind::Struct(data) if data.bundle == Some(true)) && BuiltinId::method_named(name).is_some() => {
                     return (PomResolution::Unresolved, Misapplied::OnBundle(s));
                 }
                 None => None,

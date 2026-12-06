@@ -89,7 +89,7 @@ struct Saved {
     at: usize,
 }
 
-/// The first previous state of each net written since a mark (HYG-14). The bytes live in one
+/// The first previous state of each net written since a mark. The bytes live in one
 /// arena, so journaling a net allocates nothing once the arena has grown.
 #[derive(Debug)]
 struct NetJournal {

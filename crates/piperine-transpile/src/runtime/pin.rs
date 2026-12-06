@@ -1,4 +1,4 @@
-//! `Carried`: the types a pin carries (spec RS-11, abi.md P3), their byte form and their level
+//! `Carried`: the types a pin carries (abi.md P3), their byte form and their level
 //! form. The commits of a reaction are `rt/commits.rs`.
 //!
 //! A pin holds the value bytes of its type, little-endian at offset 0, and nothing else (abi.md
@@ -7,7 +7,7 @@
 
 use super::integer::{Integer, UnsignedInteger};
 
-/// A type a pin carries: its value bytes little-endian at offset 0; the layouts of the plan (`piperine_plan::CarrierLayout`, spec RS-12 AC 1).
+/// A type a pin carries: its value bytes little-endian at offset 0; the layouts of the plan (`piperine_plan::CarrierLayout`, spec).
 pub trait Carried: Copy + PartialEq {
     /// The width of the value bytes, which is the pin's size.
     const WIDTH: usize;

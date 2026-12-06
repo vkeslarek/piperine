@@ -1,5 +1,4 @@
-//! The closed loop of the buck converter from MSL source (feature `msl-digital`, T57; checks
-//! C151 to C154, DIG-16): `LoopBench` of `tests/buck/closed_loop.msl` places the whole `Buck` of
+//! The closed loop of the buck converter from MSL source (checks C151 to C154): `LoopBench` of `tests/buck/closed_loop.msl` places the whole `Buck` of
 //! `examples/buck`, writes the setpoint code 0 (0.8 V) and raises `en`, at Vin 12 V into the
 //! 6.6 ohm load, and runs 600 us: 128 samples of soft-start ramp, 64 of power-good delay and the
 //! rest in regulation (`examples/buck/SPEC.md` §7.2, §8.6). One run serves the four tests. A sink
@@ -20,7 +19,7 @@ use piperine_ir_fixtures::mixed_design::TopDesign;
 use piperine_parity::buck_fixture::{BuckProject, ByteInteger, NetChanges};
 use piperine_parity::mixed_design::BuiltDesign;
 
-/// The run: 600 us (DIG-16).
+/// The run: 600 us.
 const STOP: f64 = 600e-6;
 /// The analog step cap, as the other buck benches use.
 const STEP: f64 = 1e-8;

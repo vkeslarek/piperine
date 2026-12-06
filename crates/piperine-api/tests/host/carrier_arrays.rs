@@ -1,4 +1,4 @@
-//! Arrays of carriers read by a host (composite-values CV-28): `Top.mem[2]` reads one element of an array net as a scalar
+//! Arrays of carriers read by a host: `Top.mem[2]` reads one element of an array net as a scalar
 //! cell, `Top.mem` every element as one array cell, `Top.bl[2]` one node of an array of nodes, an element no model committed
 //! is the array's initial value, and a name that is no element of the array is `E0801`. The design is MSL written by the
 //! test; an expected value is the one the model commits, cited at each assertion.

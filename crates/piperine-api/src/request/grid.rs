@@ -11,7 +11,7 @@ pub enum RequestGrid {
 
 impl RequestGrid {
     /// The number of frequencies from `from` to `to`: `round(n * log10(to / from)) + 1` per
-    /// decade (CLI-09 AC 4), `n` in all (AC 6).
+    /// decade, `n` in all (AC 6).
     pub fn steps(&self, from: f64, to: f64) -> usize {
         match self {
             RequestGrid::PerDecade(n) => (f64::from(*n) * (to / from).log10()).round() as usize + 1,
