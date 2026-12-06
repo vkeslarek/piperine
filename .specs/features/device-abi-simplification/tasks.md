@@ -254,9 +254,9 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] 99 rows; no C-row without a test; a capability with no test today is reported on the Handoff, not given a weaker one
-- [ ] the first guard passes; the second is added in T5 with the `GAPS.md` row it reads
-- [ ] Gate check passes: Quick (`cargo test -p piperine-repository-guards --test worklists`)
+- [x] 99 rows; no C-row without a test; a capability with no test today is reported on the Handoff, not given a weaker one
+- [x] the first guard passes; the second is added in T5 with the `GAPS.md` row it reads
+- [x] Gate check passes: Quick (`cargo test -p piperine-repository-guards --test worklists`)
 
 **Tests**: integration
 **Gate**: quick

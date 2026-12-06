@@ -67,3 +67,116 @@ fn every_unnamed_test_has_exactly_one_verdict() {
         UnnamedTests::verdict_path(&root).display()
     );
 }
+
+/// One row of the capability ledger of the device ABI: a capability and the tests that prove it.
+struct LedgerRow {
+    identifier: String,
+    tests: Vec<String>,
+}
+
+/// The ledger `.specs/features/device-abi-simplification/capabilities.tsv`: one row per capability
+/// C1 to C98 and S1 of the proposal, each naming the tests that prove it as `<crate>/<target>::<test>`.
+struct CapabilityLedger {
+    rows: Vec<LedgerRow>,
+}
+
+impl CapabilityLedger {
+    /// Reads the ledger of the repository.
+    fn read() -> CapabilityLedger {
+        let path = SourceTree::workspace_root().join(".specs/features/device-abi-simplification/capabilities.tsv");
+        CapabilityLedger::parse(&std::fs::read_to_string(path).expect("read capabilities.tsv"))
+    }
+
+    /// Parses ledger text; `#` lines and blank lines are comments.
+    fn parse(text: &str) -> CapabilityLedger {
+        let rows = text
+            .lines()
+            .filter(|line| !line.trim().is_empty() && !line.starts_with('#'))
+            .map(|line| {
+                let cells: Vec<&str> = line.split('\t').collect();
+                let cell = |position: usize| cells.get(position).map(|cell| cell.trim()).unwrap_or("-");
+                let tests = cell(3).split(';').map(str::trim).filter(|test| !test.is_empty() && *test != "-").map(str::to_string).collect();
+                LedgerRow { identifier: cell(0).to_string(), tests }
+            })
+            .collect();
+        CapabilityLedger { rows }
+    }
+
+    /// The identifiers the ledger must hold: C1 to C98 and S1.
+    fn expected_identifiers() -> Vec<String> {
+        (1..=98).map(|number| format!("C{number}")).chain(std::iter::once("S1".to_string())).collect()
+    }
+
+    /// The expected identifiers with no row, and the rows of an identifier that is not expected or stands twice.
+    fn identifier_faults(&self) -> Vec<String> {
+        let expected = CapabilityLedger::expected_identifiers();
+        let mut faults: Vec<String> = expected.iter().filter(|id| !self.rows.iter().any(|row| &row.identifier == *id)).map(|id| format!("no row for {id}")).collect();
+        for row in &self.rows {
+            if !expected.contains(&row.identifier) {
+                faults.push(format!("{} is not a capability of the proposal", row.identifier));
+            }
+            if self.rows.iter().filter(|other| other.identifier == row.identifier).count() > 1 {
+                faults.push(format!("{} stands more than once", row.identifier));
+            }
+        }
+        faults.sort();
+        faults.dedup();
+        faults
+    }
+
+    /// The capability rows (`C`) that name no test.
+    fn rows_without_a_test(&self) -> Vec<String> {
+        self.rows.iter().filter(|row| row.identifier.starts_with('C') && row.tests.is_empty()).map(|row| row.identifier.clone()).collect()
+    }
+
+    /// The tests named by a row that no source of the workspace holds.
+    fn unresolved_tests(&self) -> Vec<String> {
+        let root = SourceTree::workspace_root();
+        self.rows
+            .iter()
+            .flat_map(|row| row.tests.iter().map(move |test| (row.identifier.as_str(), test.as_str())))
+            .filter(|(_, test)| !CapabilityLedger::test_exists(&root, test))
+            .map(|(identifier, test)| format!("{identifier}: {test}"))
+            .collect()
+    }
+
+    /// Whether `<crate>/<target>::<module>::<test>` names a `#[test]` function of an integration target.
+    fn test_exists(root: &std::path::Path, reference: &str) -> bool {
+        let mut parts = reference.split("::");
+        let Some((crate_name, target)) = parts.next().and_then(|head| head.split_once('/')) else { return false };
+        let path: Vec<&str> = parts.collect();
+        let Some((name, modules)) = path.split_last() else { return false };
+        let tests = root.join("crates").join(crate_name).join("tests");
+        let file = if modules.is_empty() { tests.join(format!("{target}.rs")) } else { tests.join(target).join(format!("{}.rs", modules.join("/"))) };
+        std::fs::read_to_string(file).is_ok_and(|text| CapabilityLedger::declares_test(&text, name))
+    }
+
+    /// Whether `text` declares `fn name` under a `#[test]` attribute.
+    fn declares_test(text: &str, name: &str) -> bool {
+        let lines: Vec<&str> = text.lines().collect();
+        let Some(position) = lines.iter().position(|line| line.trim_start().starts_with(&format!("fn {name}("))) else { return false };
+        lines[..position].iter().rev().take_while(|line| line.trim_start().starts_with("#[") || line.trim_start().starts_with("///")).any(|line| line.trim() == "#[test]")
+    }
+}
+
+#[test]
+fn every_capability_of_the_ledger_names_a_test_that_exists() {
+    let ledger = CapabilityLedger::read();
+    assert_eq!(ledger.identifier_faults(), Vec::<String>::new(), "capabilities.tsv holds C1 to C98 and S1, once each");
+    assert_eq!(ledger.rows_without_a_test(), Vec::<String>::new(), "a capability with no test is reported, never given a weaker one");
+    assert_eq!(ledger.unresolved_tests(), Vec::<String>::new(), "capabilities.tsv names a test no source holds");
+}
+
+#[test]
+fn a_ledger_that_misses_a_row_or_a_test_is_refused_and_a_complete_one_is_clean() {
+    let violating = CapabilityLedger::parse("C1\tcapability\tmechanism\t-\t-\nC1\tagain\tmechanism\tpiperine-abi/contract::validate::no_such_test\t-\nC99\textra\tm\t-\t-\n");
+    assert!(violating.identifier_faults().contains(&"no row for C2".to_string()));
+    assert!(violating.identifier_faults().contains(&"C1 stands more than once".to_string()));
+    assert!(violating.identifier_faults().contains(&"C99 is not a capability of the proposal".to_string()));
+    assert_eq!(violating.rows_without_a_test(), ["C1".to_string(), "C99".to_string()]);
+    assert_eq!(violating.unresolved_tests(), ["C1: piperine-abi/contract::validate::no_such_test".to_string()]);
+    let clean = CapabilityLedger::parse("C1\tc\tm\tpiperine-abi/contract::validate::every_shape_local_rule_is_enforced\t-\n");
+    assert!(clean.rows_without_a_test().is_empty() && clean.unresolved_tests().is_empty());
+    let rows: Vec<String> = CapabilityLedger::expected_identifiers().iter().map(|id| format!("{id}\tc\tm\ttest\t-")).collect();
+    assert!(CapabilityLedger::parse(&rows.join("\n")).identifier_faults().is_empty());
+}
