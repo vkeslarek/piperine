@@ -1,6 +1,6 @@
 # code-clarity proofs
 
-**HEAD**: 8da17ca89
+**HEAD**: 252463650
 **Tree**: clean
 **Shell**: /bin/sh
 **Result**: 63 pass, 0 fail
@@ -105,7 +105,7 @@ test workspace_shape::the_root_package_is_a_reexport_and_nothing_else ... ok
 
 test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.97s
 
-    Finished `test` profile [unoptimized] target(s) in 0.04s
+    Finished `test` profile [unoptimized] target(s) in 0.03s
      Running tests/boundaries/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/9a7ea3ddb4a8410a/out/boundaries-9a7ea3ddb4a8410a)
 ```
 
@@ -151,15 +151,18 @@ test every_single_implementor_trait_is_removed_or_justified ... ok
 test every_test_only_item_has_a_verdict ... ok
 test every_unnamed_test_has_exactly_one_verdict ... ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.82s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.87s
 
-    Finished `test` profile [unoptimized] target(s) in 0.03s
+    Finished `test` profile [unoptimized] target(s) in 0.04s
      Running tests/worklists.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/e90c51662b219382/out/worklists-e90c51662b219382)
 ```
 
 `Run refusals` - exit 0
 
 ```
+running 7 tests
+test each_form_words_live_in_one_row ... ok
+test every_gap_owner_names_a_gaps_row ... ok
 test every_refused_form_has_a_row ... ok
 test p0001_does_not_name_a_milestone ... ok
 test p0001_is_worded_in_one_place ... ok
@@ -168,32 +171,24 @@ test the_unswept_count_only_shrinks ... ok
 
 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
-   Compiling piperine-analog-solver v0.4.0 (/home/keslarek/Git/piperine-clarity/crates/piperine-analog-solver)
-   Compiling piperine-solver v0.4.0 (/home/keslarek/Git/piperine-clarity/crates/piperine-solver)
-   Compiling piperine-plan v0.4.0 (/home/keslarek/Git/piperine-clarity/crates/piperine-plan)
-   Compiling piperine-transpile v0.4.0 (/home/keslarek/Git/piperine-clarity/crates/piperine-transpile)
-   Compiling piperine-language v0.4.0 (/home/keslarek/Git/piperine-clarity/crates/piperine-language)
-    Finished `test` profile [unoptimized] target(s) in 16.25s
+    Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/refusals.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/17e61087fe518d54/out/refusals-17e61087fe518d54)
 ```
 
 `Run twins` - exit 0
 
 ```
+running 6 tests
+test every_twin_prints_the_bytes_it_printed_before_the_long_run ... ok
+test every_twin_prints_the_bytes_it_printed_before_the_move ... ok
 test the_sweep_and_transient_twins_run_on_both_backends ... ok
 test the_three_op_twins_run_on_both_backends ... ok
 test the_two_backends_print_the_same_bytes ... ok
 test tran_rc_prints_the_bytes_it_printed_before_the_long_run ... ok
 
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 19.33s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 19.34s
 
-   Compiling piperine-plan v0.4.0 (/home/keslarek/Git/piperine-clarity/crates/piperine-plan)
-   Compiling piperine-interpreter v0.4.0 (/home/keslarek/Git/piperine-clarity/crates/piperine-interpreter)
-   Compiling piperine-transpile v0.4.0 (/home/keslarek/Git/piperine-clarity/crates/piperine-transpile)
-   Compiling piperine-api v0.4.0 (/home/keslarek/Git/piperine-clarity/crates/piperine-api)
-   Compiling piperine-cli v0.4.0 (/home/keslarek/Git/piperine-clarity/crates/piperine-cli)
-   Compiling piperine-parity v0.4.0 (/home/keslarek/Git/piperine-clarity/crates/piperine-parity)
-    Finished `test` profile [unoptimized] target(s) in 4.14s
+    Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/twins.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-cli/35b634ab1e585d21/out/twins-35b634ab1e585d21)
 ```
 
@@ -209,16 +204,16 @@ test every_item_sits_under_its_path_and_origin ... ok
 test the_five_core_bodies_print_as_the_golden_files ... ok
 test transpiling_twice_gives_the_same_bytes ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.81s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.84s
 
-   Compiling piperine-transpile v0.4.0 (/home/keslarek/Git/piperine-clarity/crates/piperine-transpile)
-    Finished `test` profile [unoptimized] target(s) in 0.37s
+    Finished `test` profile [unoptimized] target(s) in 0.06s
      Running tests/golden.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-transpile/f541f6c57ca46f75/out/golden-f541f6c57ca46f75)
 ```
 
 `Run book` - exit 0
 
 ```
+test inventory_guard::no_block_row_is_pending ... ok
 test inventory_guard::no_row_diverges ... ok
 test inventory_guard::refused_rows_and_gaps_section_11_agree ... ok
 test inventory_guard::refused_rows_name_tests_that_expect_their_refusal ... ok
@@ -229,10 +224,9 @@ test inventory_guard::the_gaps_guard_names_a_missing_and_an_extra_row ... ok
 test inventory_guard::the_guard_names_a_block_without_a_row_and_a_row_naming_no_test ... ok
 test inventory_guard::the_owner_and_disputed_rules_name_what_they_break ... ok
 
-test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 336 filtered out; finished in 0.32s
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 336 filtered out; finished in 0.35s
 
-   Compiling piperine v0.4.0 (/home/keslarek/Git/piperine-clarity)
-    Finished `test` profile [unoptimized] target(s) in 1.72s
+    Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/book/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine/f972e9453a55b7d1/out/book-f972e9453a55b7d1)
 ```
 
@@ -246,13 +240,14 @@ test no_feature_or_task_id_in_a_doc_comment ... ok
 
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.25s
 
-    Finished `test` profile [unoptimized] target(s) in 0.02s
+    Finished `test` profile [unoptimized] target(s) in 0.03s
      Running tests/documentation.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/bdf680d7206f99ad/out/documentation-bdf680d7206f99ad)
 ```
 
 `Run variadics` - exit 0
 
 ```
+test a_bang_form_is_a_parse_error ... ok
 test a_bare_identifier_is_a_field_of_its_own_name ... ok
 test a_field_type_must_implement_record_value ... ok
 test a_named_variadic_must_be_last_and_bounded_by_record_fields ... ok
@@ -263,16 +258,16 @@ test a_user_wrapper_forwards_its_fields ... ok
 test an_optional_parameter_wins_over_a_field_of_its_name ... ok
 test the_object_model_keeps_the_variadic_parameters ... ok
 
-test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.55s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.60s
 
-   Compiling piperine-language v0.4.0 (/home/keslarek/Git/piperine-clarity/crates/piperine-language)
-    Finished `test` profile [unoptimized] target(s) in 0.29s
+    Finished `test` profile [unoptimized] target(s) in 0.08s
      Running tests/named_variadics.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/d9e53d3f48fc0bf8/out/named_variadics-d9e53d3f48fc0bf8)
 ```
 
 `Run stddecl` - exit 0
 
 ```
+test every_builtin_is_declared_in_std ... ok
 test every_builtin_row_is_found_by_its_role_and_no_role_is_on_two_rows ... ok
 test every_kept_special_case_has_its_written_reason ... ok
 test every_language_item_is_found_in_the_embedded_std ... ok
@@ -283,16 +278,16 @@ test option_range_and_iterator_are_std_declarations ... ok
 test section_19_rule_11_field_types_are_repr_types_or_str ... ok
 test self_in_a_generic_impl_is_the_type_the_impl_is_written_for ... ok
 
-test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.19s
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.22s
 
-   Compiling piperine-language v0.4.0 (/home/keslarek/Git/piperine-clarity/crates/piperine-language)
-    Finished `test` profile [unoptimized] target(s) in 0.41s
+    Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/std_declarations.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/cf37868257358433/out/std_declarations-cf37868257358433)
 ```
 
 `Run specstructure` - exit 0
 
 ```
+test codes::no_owned_code_is_raised ... ok
 test codes::no_source_spells_p0002 ... ok
 test codes::this_features_codes_are_all_raised ... ok
 test structure::appendix_methods_is_in_the_file_map_and_navigation ... ok
@@ -305,14 +300,14 @@ test structure::the_revision_note_names_every_special_case_removed ... ok
 
 test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.71s
 
-   Compiling piperine-language v0.4.0 (/home/keslarek/Git/piperine-clarity/crates/piperine-language)
-    Finished `test` profile [unoptimized] target(s) in 0.47s
+    Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/spec_structure/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/d156e94471890845/out/spec_structure-d156e94471890845)
 ```
 
 `Run srcio` - exit 0
 
 ```
+test tables::extrapolation_error_outside_is_e0705 ... ok
 test tables::linear_table_model_is_the_interpolation_at_op_and_dc_sweep ... ok
 test tables::the_table_diode_passes_the_partials_verifier ... ok
 test traces::a_trace_changes_no_solution ... ok
@@ -323,10 +318,9 @@ test traces::an_ac_or_noise_sweep_writes_no_trace_beyond_its_operating_point ...
 test traces::traces_are_recorded_only_for_a_named_stream ... ok
 test traces::traces_of_a_rejected_step_stay ... ok
 
-test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 30.29s
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 30.34s
 
-   Compiling piperine-parity v0.4.0 (/home/keslarek/Git/piperine-clarity/crates/piperine-parity)
-    Finished `test` profile [unoptimized] target(s) in 0.61s
+    Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/source_io/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-parity/af5aee2ccab53838/out/source_io-af5aee2ccab53838)
 ```
 
@@ -339,9 +333,9 @@ test every_proof_names_a_test_that_exists ... ok
 test every_retired_check_is_recorded ... ok
 test the_parity_oracles_are_not_reduced ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.42s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.40s
 
-    Finished `test` profile [unoptimized] target(s) in 0.03s
+    Finished `test` profile [unoptimized] target(s) in 0.04s
      Running tests/proof_ledger.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/ec42828586d20688/out/proof_ledger-ec42828586d20688)
 ```
 
@@ -359,15 +353,16 @@ test target_plan::no_crate_has_more_targets_than_its_plan ... ok
 test test_code::no_allow_in_test_code ... ok
 test test_code::no_test_support_is_shared_by_path ... ok
 
-test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.00s
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.99s
 
-    Finished `test` profile [unoptimized] target(s) in 0.03s
+    Finished `test` profile [unoptimized] target(s) in 0.02s
      Running tests/suite/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/eb794a6cccd908e9/out/suite-eb794a6cccd908e9)
 ```
 
 `cargo test -p piperine-parity --test parity` - exit 0
 
 ```
+test tran::the_transient_step_cap_is_a_tenth_of_the_print_step ... ok
 test tran::tran_clipper ... ok
 test tran::tran_corner ... ok
 test tran::tran_dq ... ok
@@ -378,10 +373,9 @@ test tran::tran_rc_with_a_scaled_derivative ... ok
 test tran::uic_rc ... ok
 test tran::uic_rc_runs_and_prints_the_skip_line_without_ngspice ... ok
 
-test result: ok. 57 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 105.14s
+test result: ok. 57 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 104.43s
 
-   Compiling piperine-parity v0.4.0 (/home/keslarek/Git/piperine-clarity/crates/piperine-parity)
-    Finished `test` profile [unoptimized] target(s) in 1.29s
+    Finished `test` profile [unoptimized] target(s) in 0.09s
      Running tests/parity/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-parity/1d03376dbe69469d/out/parity-1d03376dbe69469d)
 ```
 
@@ -399,7 +393,7 @@ test welcome::the_rc_project_holds_its_operating_point_and_its_netlist ... ok
 test welcome::the_rc_step_charges_as_the_book_says ... ok
 test welcome::the_status_paragraph_lists_what_is_still_refused_and_one_item_runs ... ok
 
-test result: ok. 358 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 232.08s
+test result: ok. 358 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 232.48s
 
     Finished `test` profile [unoptimized] target(s) in 0.08s
      Running tests/book/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine/f972e9453a55b7d1/out/book-f972e9453a55b7d1)
