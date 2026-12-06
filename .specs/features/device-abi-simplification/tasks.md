@@ -27,6 +27,8 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run boundaries**: `cargo test -p piperine-repository-guards --test boundaries`
 **Run worklists**: `cargo test -p piperine-repository-guards --test worklists`
 **Run documentation**: `cargo test -p piperine-repository-guards --test documentation`
+**Run ownership**: `cargo test -p piperine-repository-guards --test ownership`
+**Run thunks**: `cargo test -p piperine-abi --test thunks`
 **Run authoring**: `cargo test -p piperine-repository-guards --test authoring`
 
 **This feature executes after `code-clarity` merges to `main`.** Every path, crate name and test target below names the tree as `code-clarity`'s design leaves it. T1 re-takes them on the merged `main` and corrects this file before any code is written. The `Run` lines and the expected lines of the proofs name tests this feature writes; each expected line is replaced by the line a real run prints, in the commit of the task that writes the test.
@@ -209,10 +211,10 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] `baseline.md` holds the five inventories, each with the command that produced it
-- [ ] the tag `device-abi-simplification-base` exists at the rebased base
-- [ ] every `Run` line of this file selects at least one test at the base, or names a target a later task creates
-- [ ] the `**Build**` line is green
+- [x] `baseline.md` holds the five inventories, each with the command that produced it
+- [x] the tag `device-abi-simplification-base` exists at the rebased base
+- [x] every `Run` line of this file selects at least one test at the base, or names a target a later task creates
+- [x] the `**Build**` line is green
 
 **Tests**: none
 **Gate**: build
@@ -465,7 +467,7 @@ T84 → T85 → T86 → T87
 **Done when**:
 
 - [ ] the doc test is reported as `compile fail ... ok`
-- [ ] Gate check passes: Quick (`cargo test -p piperine-abi`, `cargo test -p piperine-transpile --test abi_source`)
+- [ ] Gate check passes: Quick (`cargo test -p piperine-abi`, `cargo test -p piperine-transpile --test compile abi_source`)
 
 **Tests**: unit
 **Gate**: quick
@@ -1568,7 +1570,7 @@ T84 → T85 → T86 → T87
 
 #### T66: `DigitalSide` and its adapter
 
-**What**: `DiscreteSide` becomes `DigitalSide`; the adapter of that name becomes `DigitalSolverAdapter`. Every use in the workspace follows in this commit; no test's assertion changes.
+**What**: `DiscreteSide` becomes `DigitalSide`; the adapter of that name (today `DigitalSide` in `analyses/adapters.rs`, after `code-clarity` T31) becomes `DigitalSolverAdapter` first. Every use in the workspace follows in this commit; no test's assertion changes.
 **Where**: `crates/piperine-solver/src/protocol/sides.rs`
 **Depends on**: T58
 **Reuses**: proposal §7.2 step E; baseline.md's list of what is left
@@ -1608,7 +1610,7 @@ T84 → T85 → T86 → T87
 
 #### T68: `DeliveredChange` and the results' nouns
 
-**What**: `Boundary` becomes `DeliveredChange`; `Advance`, `Attempt`, `Accepted` and `Shadow` gain the noun they are the result of, where `code-clarity` left them. Every use in the workspace follows in this commit; no test's assertion changes.
+**What**: `SideBoundary` (`Boundary` before `code-clarity` T134) becomes `DeliveredChange`; `SideAdvance`, `Attempt`, `SideAccepted` and `SideShadow` gain the noun they are the result of, where `code-clarity` left them. Every use in the workspace follows in this commit; no test's assertion changes.
 **Where**: `crates/piperine-solver/src/protocol`
 **Depends on**: T67
 **Reuses**: proposal §7.2 step E; baseline.md's list of what is left
@@ -1628,7 +1630,7 @@ T84 → T85 → T86 → T87
 
 #### T69: The two environments and `BoundNet`
 
-**What**: The two `Ambient` become `SolveEnvironment` and `InstantEnvironment`; the owner's `Site` becomes `BoundNet`. Every use in the workspace follows in this commit; no test's assertion changes.
+**What**: The two `Ambient` (today `AssemblyAmbient` and `RunAmbient`) become `SolveEnvironment` and `InstantEnvironment`; the owner's `Site` (today `BindSite`) becomes `BoundNet`. Every use in the workspace follows in this commit; no test's assertion changes.
 **Where**: `crates/piperine-analog-solver/src/device/assembly.rs`
 **Depends on**: T68
 **Reuses**: proposal §7.2 step E; baseline.md's list of what is left
@@ -2072,13 +2074,13 @@ Proof: run digital | test one_commit_entry_serves_a_value_an_element_and_an_even
 Proof: run digital | test a_reshape_outside_the_cone_or_off_the_shadow_is_a_fault_naming_the_function ... ok
 
 **C13** - A status the entry or the context does not allow is a fault naming the instance, the entry and the status. (ABI-05, AC 13)
-Proof: run abicontract | test caller::a_status_the_entry_does_not_allow_is_a_fault_naming_instance_entry_and_status ... ok
+Proof: run thunks | test caller::a_status_the_entry_does_not_allow_is_a_fault_naming_instance_entry_and_status ... ok
 
 **C14** - A step bound that is neither finite and positive nor positive infinity fails with `E0509`, naming the function and its origin. (ABI-05, AC 14)
 Proof: run analog | test a_step_bound_that_is_not_finite_and_positive_fails_naming_its_function ... ok
 
 **C15** - The caller validates a created shape and refuses one whose parameters differ from the default shape's, before any other call. (ABI-06, AC 15)
-Proof: run abicontract | test caller::a_created_shape_is_validated_and_checked_against_the_default_shape ... ok
+Proof: run thunks | test caller::a_created_shape_is_validated_and_checked_against_the_default_shape ... ok
 
 **C16** - A library with a `size` under the loader's `Library`, or a newer `minor`, is refused. (ABI-07, AC 16)
 Proof: run transpile | test a_library_of_a_smaller_size_or_a_newer_minor_is_refused ... ok
@@ -2099,7 +2101,7 @@ Proof: run worklists | test every_capability_of_the_ledger_names_a_test_that_exi
 Proof: run worklists | test the_unimplemented_capability_names_its_gap ... ok
 
 **C22** - The tolerance contract, the twin goldens and the frozen fixtures are byte-identical to the base tag. (ABI-10, AC 3)
-Proof: `test -z "$(git diff --name-only device-abi-simplification-base HEAD -- crates/piperine-parity/src/contract.rs crates/piperine-cli/tests/twins tests/e2e)"`
+Proof: `test -z "$(git diff --name-only device-abi-simplification-base HEAD -- crates/piperine-parity/src/contract.rs crates/piperine-cli/tests/twins.rs tests/e2e)"`
 
 **C23** - Every parity target passes against ngspice under the unchanged contract. (ABI-10, AC 4)
 Proof: `cargo test -p piperine-parity -- --nocapture`
@@ -2220,11 +2222,11 @@ Proof: `cargo test -p piperine-repository-guards`
 Proof: `test "$(git diff device-abi-simplification-base HEAD -- crates/piperine-repository-guards/allowances | grep -c '^+[^+]')" -le 7`
 
 **C61** - Both ABI crates build under `#![deny(missing_docs)]` with no `#[allow]`; every `#[expect]` of the tree is item-scoped, carries a reason and is listed by the guard. (ABI-28, AC 2)
-Proof: run suite | test no_allow_hides_a_design_problem ... ok
+Proof: run ownership | test no_allow_hides_a_design_problem ... ok
 
 **C62** - The decision is recorded with the user's words; the project's documents list the new crate. (ABI-29, AC 3)
-Proof: run boundaries | test state_records_the_device_abi_decision ... ok
-Proof: run boundaries | test instructions_list_the_kept_crates ... ok
+Proof: run boundaries | test workspace_shape::state_records_the_device_abi_decision ... ok
+Proof: run boundaries | test workspace_shape::instructions_list_the_kept_crates ... ok
 
 **C63** - `GAPS.md` holds the row for `force` and `release`, with an owner. (ABI-29, AC 4)
 Proof: run worklists | test the_unimplemented_capability_names_its_gap ... ok

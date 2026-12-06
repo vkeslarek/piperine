@@ -152,7 +152,7 @@ Rules of the text:
 | `Validator` and its `Rule` list | `piperine-abi/src/validate.rs` (after `code-clarity` T77) | the owner of V1 to V9 |
 | The partials verifier | `piperine-abi/src/verify.rs` | unchanged, over `evaluate` |
 | The transpiler's shape comparison | `piperine-transpile/src/shape_check.rs` | the comparison of the six twins (ABI-23) and of step A's lowering (T21) reuse its entry-by-entry rule |
-| `AbiSource::FILES` and its test | `piperine-transpile/src/abi_source.rs`, `tests/abi_source.rs` | every task that adds or removes a file of `piperine-abi/src` edits the table in the same commit |
+| `AbiSource::FILES` and its test | `piperine-transpile/src/abi_source.rs`, `tests/compile/abi_source.rs` | every task that adds or removes a file of `piperine-abi/src` edits the table in the same commit |
 | The cache key over the ABI's sources | `piperine-transpile/src/compile.rs` | makes the flip safe; T57 adds the test |
 | `piperine-device-fixtures` | from `code-clarity` T34 | each hand-written device lives once; step B rewrites it once; the hand-written twins of ABI-23 are six of them |
 | The guards crate: `SourceTree`, `ItemScan`, `Allowance`, `Worklist` | `piperine-repository-guards/src` | every new guard of this feature |
@@ -255,7 +255,7 @@ Enumerations of the binary contract are `u32` constants (ABI §1.2). The authori
 
 ### The seam (step E)
 
-`DiscreteSide` → `DigitalSide`; its adapter → `DigitalSolverAdapter`; the bare `u32` of the seam → `NetId`, `AnalogCopySlot`, `EventNetId`, `SampleIndex`; `Boundary` → `DeliveredChange`; the two `Ambient` → `SolveEnvironment` and `InstantEnvironment`; the owner's `Site` → `BoundNet`; `piperine_solver::abi` → `piperine_solver::device_authoring` (Q6). `Binding` and `AnalogBinding` keep their names. T1 strikes from this list what `code-clarity` T31 and T134 already did.
+`DiscreteSide` → `DigitalSide`; its adapter → `DigitalSolverAdapter`; the bare `u32` of the seam → `NetId`, `AnalogCopySlot`, `EventNetId`, `SampleIndex`; `SideBoundary` (was `Boundary`) → `DeliveredChange`; the two `Ambient` (`AssemblyAmbient`, `RunAmbient`) → `SolveEnvironment` and `InstantEnvironment`; the owner's `Site` (`BindSite`) → `BoundNet`; `piperine_solver::abi` → `piperine_solver::device_authoring` (Q6). `Binding` and `AnalogBinding` keep their names. T1 strikes from this list what `code-clarity` T31 and T134 already did.
 
 ### `piperine-abi-macros`
 
@@ -615,7 +615,7 @@ No tolerance moves, `crates/piperine-parity/src/contract.rs` is not edited, and 
 | --- | --- | --- | --- |
 | The proposal cites `origin/main` at its snapshot; `code-clarity` moves most of what it cites | proposal passim; `code-clarity` T34, T77, T78, T83, T132, T137 | a task names a file that no longer exists | T1 re-takes every path and count on the merged `main` and corrects `tasks.md` before any code; the three documents name the post-`code-clarity` tree |
 | The device count differs already: 187 implementations at `97d327d58`, two of them in `piperine-plan`'s tests, against the proposal's 180 in six crates | `crates/piperine-plan/tests` | a producer is missed by step B | T1's inventory; T58's guard fails on any use of the previous authoring surface |
-| `AbiSource::FILES` lists the ABI's files by hand and writes them flat | `crates/piperine-transpile/src/abi_source.rs:17`, `:31` | a new file compiles in the workspace and is missing from generated builds | every task that adds a file edits the table; `tests/abi_source.rs` fails otherwise. The flat write must already hold directories after `code-clarity` T78; T1 checks |
+| `AbiSource::FILES` lists the ABI's files by hand and writes them flat | `crates/piperine-transpile/src/abi_source.rs:17`, `:31` | a new file compiles in the workspace and is missing from generated builds | every task that adds a file edits the table; `tests/compile/abi_source.rs` fails otherwise. The write holds directories after `code-clarity` T78 (T1 checked: `create_dir_all` of each parent, `raw/` is written) |
 | The flip (T53) is one commit over the whole of `piperine-abi` | `crates/piperine-abi/src/**` | a large diff that is hard to review | T50 lands the new structs and T51, T52 the new validator before it, each tested alone; T53 is then rewiring and deletion. Opus implements it; the consumers do not change, because they read the view |
 | C4 (T47) crosses three crates in one commit | `solver/src/circuit/bind.rs`, `analog-solver/src/device/plan.rs`, `digital-solver/src/plan.rs` | no intermediate state compiles | the proposal accepts it; Opus implements; the Solvers gate runs on it |
 | A stimulus strength is one write of 16 bytes over a layout that has two cells | proposal §7.2 | a wrong write index after the split | the lowering translates write indices and `Partial.write`; T17 tests a function with a write after a stimulus strength, which no producer of the tree has |
