@@ -587,9 +587,9 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] every MUST, offset, size and constant of the proposal's sections is in the file; a sum of offsets that does not match a stated size is reported on the Handoff, not adjusted
-- [ ] the three structure guards pass with the file listed
-- [ ] Gate check passes: Quick (`cargo test -p piperine-repository-guards --test documentation`)
+- [x] every MUST, offset, size and constant of the proposal's sections is in the file; a sum of offsets that does not match a stated size is reported on the Handoff, not adjusted
+- [x] the three structure guards pass with the file listed
+- [x] Gate check passes: Quick (`cargo test -p piperine-repository-guards --test documentation`)
 
 **Tests**: integration
 **Gate**: quick
