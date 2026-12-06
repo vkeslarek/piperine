@@ -58,10 +58,10 @@ pub struct Tolerances {
     ///
     /// Flow-nature `abstol` inheritance (§6.5.8's other half, "a flow
     /// abstol... of all the flow natures") is not covered by this field
-    /// — a disclosed scope cut, not silently dropped: §6.5.8's
-    /// acceptance asks for "a tighter nature abstol observably tightens
-    /// convergence on the connected net," which the potential/node case
-    /// alone already demonstrates.
+    /// — a disclosed scope cut, not silently dropped: the potential/node
+    /// case alone already shows that a tighter nature `abstol` observably
+    /// tightens convergence on the connected net, which is what this field
+    /// exists to make true.
     pub node_vntol_overrides: std::rc::Rc<std::collections::HashMap<crate::netlist::NodeIdentifier, f64>>,
     /// Per-branch flow-`abstol` override (§17.1 rules 1 and 2): a branch unknown present here
     /// uses the smaller of its nature's flow `abstol` and `abstol`, in the update test and in the
