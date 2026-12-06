@@ -1,7 +1,7 @@
 # solver-abi-analog proofs
 
-**HEAD**: a8e9bdbb7
-**Tree**: dirty - crates/piperine-repository-guards/allowances/proof_ledger.tsv
+**HEAD**: 6bbaa4470
+**Tree**: clean
 **Shell**: /bin/sh
 **Result**: 25 pass, 0 fail
 
@@ -38,16 +38,16 @@
 `Run analog` - exit 0
 
 ```
-test noise_numerics::the_power_law_integral_tracks_a_two_pole_sum_against_a_fine_trapezoid ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
 
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-    Finished `test` profile [unoptimized] target(s) in 0.06s
+   Compiling piperine-analog-solver v0.4.0 (/home/keslarek/Git/piperine-clarity/crates/piperine-analog-solver)
+    Finished `test` profile [unoptimized] target(s) in 6.86s
      Running unittests src/lib.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-analog-solver/e1d6486236bf838f/out/piperine_analog_solver-e1d6486236bf838f)
      Running tests/assembly/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-analog-solver/231e2a4c72d92ef4/out/assembly-231e2a4c72d92ef4)
      Running tests/boundary/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-analog-solver/3c711cd354e91113/out/boundary-3c711cd354e91113)
@@ -58,20 +58,20 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 `Run assembly` - exit 0
 
 ```
-test assembly_watch::accept_fails_with_e0509_on_an_invalid_cap ... ok
-test assembly_watch::an_instance_lists_its_terms_and_var_watches_and_reads_a_term ... ok
+test assembly_watch::accept_reports_the_smallest_cap ... ok
 test assembly_watch::an_infinite_cross_watch_fails_the_solve ... ok
 test assembly_watch::samples_are_the_continuous_pins_reactions_read ... ok
 test assembly_watch::rising_reports_a_sign_change_without_accepting ... ok
-test assembly_watch::accept_reports_the_smallest_cap ... ok
 test assembly_flow::a_diode_satisfies_its_own_equation ... ok
 test assembly_ddt::a_nonlinear_charge_through_a_limit_keeps_the_operating_point ... ok
+test assembly_watch::a_var_watch_is_readable_at_an_accepted_solution ... ok
+test assembly_watch::an_instance_lists_its_terms_and_var_watches_and_reads_a_term ... ok
 test assembly_limit::a_limited_diode_reaches_the_unlimited_operating_point ... ok
 test assembly_ddt::an_rc_step_reads_one_minus_exp ... ok
 
 test result: ok. 49 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
-    Finished `test` profile [unoptimized] target(s) in 0.04s
+    Finished `test` profile [unoptimized] target(s) in 0.10s
      Running tests/assembly/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-analog-solver/231e2a4c72d92ef4/out/assembly-231e2a4c72d92ef4)
 ```
 
@@ -84,8 +84,8 @@ test every_retired_check_is_recorded ... ok
 test the_parity_oracles_are_not_reduced ... ok
 test every_proof_names_a_test_that_exists ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.34s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.08s
 
-    Finished `test` profile [unoptimized] target(s) in 0.03s
+    Finished `test` profile [unoptimized] target(s) in 0.05s
      Running tests/proof_ledger.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/ec42828586d20688/out/proof_ledger-ec42828586d20688)
 ```

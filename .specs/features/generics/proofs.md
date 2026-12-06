@@ -1,7 +1,7 @@
 # generics proofs
 
-**HEAD**: a8e9bdbb7
-**Tree**: dirty - crates/piperine-repository-guards/allowances/proof_ledger.tsv
+**HEAD**: 6bbaa4470
+**Tree**: clean
 **Shell**: /bin/sh
 **Result**: 376 pass, 0 fail
 
@@ -389,9 +389,9 @@
 `Run srcgen` - exit 0
 
 ```
-test generics::a_cast_to_a_tuple_holding_an_enum_runs ... ok
-test generics::a_decode_returning_none_is_returned_to_the_caller ... ok
-test generics::a_bound_that_writes_the_trait_arguments_runs_the_impl_of_that_list ... ok
+test generics::a_function_bounded_by_a_derivable_trait_or_repr_runs_per_instance ... ok
+test generics::a_capturing_closure_a_plain_closure_and_a_function_name_pass_for_an_fn_bound ... ok
+test generics::a_const_context_reads_the_const_generic_arguments ... ok
 test generics::generic_structs_and_enums_instantiate_per_argument_list ... ok
 test generics::methods_associated_functions_and_constants_run_with_rusts_meaning ... ok
 test generics::generic_functions_run_with_explicit_and_inferred_arguments ... ok
@@ -400,27 +400,27 @@ test generics::a_generic_hand_written_repr_is_carried_with_its_layout ... ok
 test generics::cast_and_same_from_source_agree_with_the_removed_lowering ... ok
 test generics::encode_and_decode_run_at_every_layout ... ok
 
-test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 97 filtered out; finished in 17.66s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 97 filtered out; finished in 17.42s
 
-    Finished `test` profile [unoptimized] target(s) in 0.06s
+    Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/source_structure/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-parity/c72a504898e11871/out/source_structure-c72a504898e11871)
 ```
 
 `Run elabgen` - exit 0
 
 ```
+test generics::a_struct_that_holds_a_generic_instance_has_the_instances_entry ... ok
 test generics::a_const_fn_and_a_generic_repeat_fold_in_a_const_context ... ok
-test generics::a_bound_that_writes_the_trait_arguments_picks_the_impl_of_that_list ... ok
-test generics::one_ir_function_per_distinct_instantiation_named_by_its_arguments ... ok
-test generics::a_false_where_is_e0127_naming_the_instantiation ... ok
 test generics::instantiation_errors_name_the_item_and_its_arguments ... ok
+test generics::one_ir_function_per_distinct_instantiation_named_by_its_arguments ... ok
 test generics::the_pom_keeps_the_generic_function_as_written ... ok
+test generics::a_false_where_is_e0127_naming_the_instantiation ... ok
 test generics::a_logic_call_in_a_function_tail_lowers ... ok
 test generics::encode_and_decode_of_every_layout_lower_through_the_level_cast ... ok
 test generics::a_pattern_call_lowers_in_any_position ... ok
 test generics::an_endless_instantiation_chain_is_e0341 ... ok
 
-test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 178 filtered out; finished in 4.98s
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 178 filtered out; finished in 5.07s
 
     Finished `test` profile [unoptimized] target(s) in 0.06s
      Running tests/elab_structure/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/1f83e3ac52934c1e/out/elab_structure-1f83e3ac52934c1e)
@@ -431,18 +431,18 @@ test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 178 filtered out; f
 ```
 test generics::an_uninferred_generic_argument_is_e0181_naming_the_parameter ... ok
 test generics::fn_bounds_take_closures_and_function_names ... ok
-test generics::an_argument_that_misses_a_bound_is_e0187 ... ok
-test generics::multiplicity_and_dtemp_bound_in_a_param_block_are_e0320_like_any_unknown_param ... ok
 test generics::generic_structs_and_enums_type_check_per_instance ... ok
+test generics::multiplicity_and_dtemp_bound_in_a_param_block_are_e0320_like_any_unknown_param ... ok
 test generics::no_intrinsic_stands_for_cast_or_same ... ok
 test generics::written_generic_types_lower_with_their_arguments ... ok
-test generics::a_call_of_an_extern_intrinsic_types_over_the_logic_of_std ... ok
 test generics::an_unreached_method_of_a_generic_impl_is_checked_at_its_definition ... ok
+test generics::a_call_of_an_extern_intrinsic_types_over_the_logic_of_std ... ok
 test generics::a_form_a_later_phase_delivers_stays_p0001_by_name ... ok
 
-test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 2.22s
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 2.28s
 
-    Finished `test` profile [unoptimized] target(s) in 0.06s
+   Compiling piperine-language v0.4.0 (/home/keslarek/Git/piperine-clarity/crates/piperine-language)
+    Finished `test` profile [unoptimized] target(s) in 0.50s
      Running tests/types_generics/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/fc85639d5ddd62d7/out/types_generics-fc85639d5ddd62d7)
 ```
 
@@ -455,12 +455,12 @@ test generics::a_hand_written_repr_with_wrong_signatures_is_refused ... ok
 test generics::a_function_instance_is_built_checked_and_printed ... ok
 test generics::a_type_instance_and_a_hand_written_repr_are_built_checked_and_printed ... ok
 test generics::a_body_whose_name_disagrees_with_its_instance_is_refused ... ok
-test generics::run_setting_reads_are_built_checked_and_printed ... ok
 test generics::a_body_instance_is_built_checked_and_printed ... ok
+test generics::run_setting_reads_are_built_checked_and_printed ... ok
 
 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 142 filtered out; finished in 0.01s
 
-    Finished `test` profile [unoptimized] target(s) in 0.02s
+    Finished `test` profile [unoptimized] target(s) in 0.03s
      Running tests/model/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-ir/828a6097b4de2b79/out/model-828a6097b4de2b79)
 ```
 
@@ -473,7 +473,7 @@ test every_retired_check_is_recorded ... ok
 test the_parity_oracles_are_not_reduced ... ok
 test every_proof_names_a_test_that_exists ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.21s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.30s
 
     Finished `test` profile [unoptimized] target(s) in 0.03s
      Running tests/proof_ledger.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/ec42828586d20688/out/proof_ledger-ec42828586d20688)
@@ -482,18 +482,18 @@ test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 `Run typestraits` - exit 0
 
 ```
+test traits::a_trait_impl_missing_an_item_is_e0187_naming_trait_and_type ... ok
 test traits::impl_trait_for_a_bundle_is_e0134 ... ok
-test traits::impl_trait_for_a_nature_is_accepted ... ok
-test traits::a_trait_plus_fn_bound_admits_only_a_module_that_implements_the_trait ... ok
 test traits::trait_methods_resolve_on_values_through_bounds_and_by_path ... ok
+test traits::a_hand_written_repr_type_checks_and_is_carried ... ok
 test traits::a_hand_written_repr_on_a_generic_type_is_typed_per_argument ... ok
+test traits::a_trait_plus_fn_bound_admits_only_a_module_that_implements_the_trait ... ok
 test traits::a_non_function_item_in_an_impl_on_a_nature_is_e0132 ... ok
 test traits::a_hand_written_repr_missing_an_item_is_e0187 ... ok
-test traits::a_hand_written_repr_type_checks_and_is_carried ... ok
 test traits::overlapping_impls_are_e0187 ... ok
 test traits::extra_items_signatures_supertraits_crate_and_pub_are_e0187 ... ok
 
-test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 67 filtered out; finished in 2.38s
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 67 filtered out; finished in 2.43s
 
     Finished `test` profile [unoptimized] target(s) in 0.06s
      Running tests/types_generics/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/fc85639d5ddd62d7/out/types_generics-fc85639d5ddd62d7)
@@ -503,12 +503,12 @@ test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 67 filtered out; fi
 
 ```
 running 6 tests
-test composite_shape::a_one_variant_enum_lays_out_its_payload_only ... ok
 test composite_shape::two_pins_of_a_composite_net_have_equal_layouts ... ok
-test composite_shape::composite_layouts_list_their_leaves ... ok
-test composite_shape::a_constant_is_the_bytes_the_layout_names ... ok
-test composite_shape::a_hand_written_repr_is_one_leaf_of_its_width ... ok
+test composite_shape::a_one_variant_enum_lays_out_its_payload_only ... ok
 test composite_shape::an_empty_struct_is_carried_with_zero_levels ... ok
+test composite_shape::a_constant_is_the_bytes_the_layout_names ... ok
+test composite_shape::composite_layouts_list_their_leaves ... ok
+test composite_shape::a_hand_written_repr_is_one_leaf_of_its_width ... ok
 
 test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 54 filtered out; finished in 0.00s
 
@@ -521,13 +521,13 @@ test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 54 filtered out; fin
 ```
 running 6 tests
 test model::every_item_kind_of_every_crate_is_checked_unreached ... ok
-test model::an_unreached_function_with_an_error_fails_the_model_check ... ok
 test model::an_unplaced_module_calling_ddt_from_a_function_is_e0350 ... ok
+test model::an_unreached_function_with_an_error_fails_the_model_check ... ok
 test model::an_unreached_item_has_the_code_it_has_when_reached ... ok
 test model::the_standard_library_is_checked_whole_with_no_instantiation ... ok
 test model::an_unreached_generic_module_with_an_error_fails_the_model_check ... ok
 
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 66 filtered out; finished in 0.45s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 66 filtered out; finished in 0.43s
 
     Finished `test` profile [unoptimized] target(s) in 0.06s
      Running tests/types_modules/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/848233e966cfd0c2/out/types_modules-848233e966cfd0c2)
@@ -536,18 +536,18 @@ test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 66 filtered out; fin
 `Run apiproject` - exit 0
 
 ```
+test project::a_missing_bench_file_is_p0010_at_the_value ... ok
 test project::a_file_under_src_is_refused_with_p0010 ... ok
-test project::discover_takes_the_nearest_manifest_upward ... ok
 test project::the_only_run_is_run_without_a_name ... ok
-test project::a_run_without_a_bench_roots_at_the_package ... ok
+test project::a_lone_file_with_no_manifest_is_a_crate_alone ... ok
 test project::a_dependencys_run_table_is_ignored ... ok
 test project::a_file_under_a_package_is_its_bench ... ok
-test project::a_lone_file_with_no_manifest_is_a_crate_alone ... ok
+test project::a_run_without_a_bench_roots_at_the_package ... ok
 test project::a_bench_is_the_root_crate_over_the_package_and_its_dependencies ... ok
 test project::a_dependency_crate_is_type_checked ... ok
 test project::a_library_package_with_no_run_is_type_checked ... ok
 
-test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 60 filtered out; finished in 0.63s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 60 filtered out; finished in 0.50s
 
     Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/session/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-api/602b541919feb886/out/session-602b541919feb886)
@@ -556,20 +556,20 @@ test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 60 filtered out; fi
 `Run clicommands` - exit 0
 
 ```
-test commands::test_prints_target_margins_after_the_run_line ... ok
+test commands::test_prints_no_table_and_no_other_record ... ok
 test commands::a_second_build_is_cached_and_compiles_nothing ... ok
 test commands::build_prints_one_line_per_run ... ok
+test commands::a_new_project_checks_runs_and_tests ... ok
 test commands::test_prints_fail_and_the_failing_records ... ok
 test commands::test_prints_pass_with_the_check_count ... ok
-test commands::a_new_project_checks_runs_and_tests ... ok
 test commands::the_last_line_counts_and_the_exit_code_follows ... ok
+test commands::test_runs_every_run_or_the_named_ones ... ok
 test commands::verbose_prints_a_source_path_that_exists ... ok
 test commands::clean_cache_removes_the_compiled_cache ... ok
-test commands::test_runs_every_run_or_the_named_ones ... ok
 
-test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 64 filtered out; finished in 14.44s
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 64 filtered out; finished in 13.68s
 
-    Finished `test` profile [unoptimized] target(s) in 0.08s
+    Finished `test` profile [unoptimized] target(s) in 0.09s
      Running tests/commands/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-cli/60593dd0dc3615a3/out/commands-60593dd0dc3615a3)
 ```
 
@@ -581,27 +581,27 @@ test project::a_project_with_a_dependency_crate_loads_and_runs ... ok
 test project::the_source_runner_checks_the_whole_model ... ok
 test project::a_diagnostic_is_returned_with_its_stage ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.70s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.69s
 
-    Finished `test` profile [unoptimized] target(s) in 0.10s
+    Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/boundary/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-parity/022cd56611a29f21/out/boundary-022cd56611a29f21)
 ```
 
 `Run apisession` - exit 0
 
 ```
-test session::a_run_compiles_once_and_never_during_an_analysis ... ok
-test session::a_session_returns_the_statistics_of_its_last_transient ... ok
-test session::an_integer_param_set_by_text_in_range ... ok
 test session::a_refused_text_is_named_as_the_user_wrote_it ... ok
+test session::a_run_compiles_once_and_never_during_an_analysis ... ok
+test session::an_integer_param_set_by_text_in_range ... ok
 test session::an_option_param_set_to_a_value_or_none ... ok
-test session::an_integer_above_2_pow_53_is_set_exactly ... ok
+test session::a_structural_param_overrides_before_the_run_and_is_refused_during_it ... ok
 test session::an_undriven_top_port_without_default_refuses_the_analysis ... ok
-test session::a_structural_params_bad_text_is_e0802 ... ok
 test session::an_unknown_variant_is_e0802_listing_the_variants ... ok
+test session::a_structural_params_bad_text_is_e0802 ... ok
 test session::params_passed_through_a_wrappers_placement_run ... ok
+test session::an_integer_above_2_pow_53_is_set_exactly ... ok
 
-test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 50.10s
+test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 52.38s
 
     Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/session/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-api/602b541919feb886/out/session-602b541919feb886)
@@ -613,12 +613,12 @@ test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; fi
 running 6 tests
 test handles::a_nature_generic_handle_function_instantiates_per_nature ... ok
 test handles::impl_thermal_celsius_reads_temp_minus_273_15 ... ok
-test handles::a_handle_is_read_probed_passed_on_and_has_carrier_methods ... ok
-test handles::a_handle_generic_over_the_value_of_its_carrier_calls_prev ... ok
 test handles::a_discrete_handle_reads_the_value_with_its_flags ... ok
+test handles::a_handle_is_read_probed_passed_on_and_has_carrier_methods ... ok
 test handles::a_probing_function_runs_from_analog_and_a_reaction ... ok
+test handles::a_handle_generic_over_the_value_of_its_carrier_calls_prev ... ok
 
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 109 filtered out; finished in 3.73s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 109 filtered out; finished in 4.58s
 
     Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/source_structure/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-parity/c72a504898e11871/out/source_structure-c72a504898e11871)
@@ -627,35 +627,35 @@ test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 109 filtered out; fi
 `Run typeshandles` - exit 0
 
 ```
-test handles::a_carrier_method_call_follows_the_lookup_order ... ok
-test handles::a_solve_reading_call_in_a_const_context_is_e0122 ... ok
-test handles::parentheses_around_a_node_argument_name_the_node ... ok
-test handles::a_node_chosen_at_a_node_argument_is_e0133_alone ... ok
 test handles::an_access_a_let_bound_nodes_nature_lacks_is_refused_as_for_the_node ... ok
-test handles::solve_reading_functions_are_accepted_where_the_table_allows ... ok
+test handles::parentheses_around_a_node_argument_name_the_node ... ok
+test handles::a_solve_reading_call_in_a_const_context_is_e0122 ... ok
+test handles::a_carrier_method_call_follows_the_lookup_order ... ok
 test handles::a_let_assigned_only_values_of_elaboration_chooses_a_node ... ok
+test handles::solve_reading_functions_are_accepted_where_the_table_allows ... ok
 test handles::a_node_chosen_at_elaboration_is_typed_as_the_node ... ok
 test handles::a_handle_returned_stored_or_written_is_e0133 ... ok
 test handles::every_site_reads_a_body_let_written_later_as_one_written_before ... ok
 
-test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 59 filtered out; finished in 11.10s
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 59 filtered out; finished in 11.93s
 
-    Finished `test` profile [unoptimized] target(s) in 0.08s
+   Compiling piperine-language v0.4.0 (/home/keslarek/Git/piperine-clarity/crates/piperine-language)
+    Finished `test` profile [unoptimized] target(s) in 0.69s
      Running tests/types_carriers/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/d90e9defa63663f6/out/types_carriers-d90e9defa63663f6)
 ```
 
 `Run interp` - exit 0
 
 ```
-test frozen::a_body_with_an_amended_form_is_rejected_by_name ... ok
+test frozen::each_generics_form_is_refused_by_name ... ok
 test frozen::the_interpreter_refuses_each_analog_operator_by_name ... ok
 test frozen::each_number_width_is_refused_by_name ... ok
+test frozen::a_body_with_an_amended_form_is_rejected_by_name ... ok
 test frozen::a_digital_body_is_rejected_by_name ... ok
-test frozen::an_analog_body_without_new_forms_still_runs_on_the_interpreter ... ok
-test frozen::each_generics_form_is_refused_by_name ... ok
-test frozen::each_composite_values_form_is_refused_by_name ... ok
 test frozen::the_interpreter_refuses_each_analog_structure_form_by_name ... ok
+test frozen::an_analog_body_without_new_forms_still_runs_on_the_interpreter ... ok
 test frozen::the_level_nodes_are_refused_by_name ... ok
+test frozen::each_composite_values_form_is_refused_by_name ... ok
 test frozen::the_interpreter_refuses_each_new_form_by_name ... ok
 
 test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 42 filtered out; finished in 0.01s
@@ -667,18 +667,18 @@ test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 42 filtered out; fi
 `Run elabhandles` - exit 0
 
 ```
-test handles::a_placement_binds_the_node_of_a_child_written_after_it ... ok
-test handles::a_node_chosen_at_a_probe_or_a_target_is_e0133_alone ... ok
-test handles::parentheses_around_a_node_argument_lower_to_the_node ... ok
 test handles::a_cycle_of_node_connections_through_any_depth_of_reach_binds_each_port ... ok
 test handles::an_access_a_let_bound_nodes_nature_lacks_is_e0206 ... ok
-test handles::a_node_of_a_child_connects_to_another_placement ... ok
+test handles::a_contribution_through_a_let_bound_to_a_node_is_the_nodes ... ok
+test handles::a_placement_binds_the_node_of_a_child_written_after_it ... ok
+test handles::parentheses_around_a_node_argument_lower_to_the_node ... ok
 test handles::a_cycle_of_node_connections_binds_each_port_to_the_node_it_names ... ok
+test handles::a_node_of_a_child_connects_to_another_placement ... ok
 test handles::a_node_chosen_through_lets_and_arm_statements_folds_to_the_node ... ok
 test handles::a_choice_whose_condition_assigns_folds_and_ends ... ok
 test handles::a_let_assigned_only_values_of_elaboration_folds_to_the_node_it_holds_there ... ok
 
-test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 174 filtered out; finished in 3.56s
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 174 filtered out; finished in 3.60s
 
     Finished `test` profile [unoptimized] target(s) in 0.06s
      Running tests/elab_structure/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/1f83e3ac52934c1e/out/elab_structure-1f83e3ac52934c1e)
@@ -689,15 +689,15 @@ test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 174 filtered out; f
 ```
 running 6 tests
 test the_sweep_and_transient_twins_run_on_both_backends ... ok
-test tran_rc_prints_the_bytes_it_printed_before_the_long_run ... ok
-test the_two_backends_print_the_same_bytes ... ok
 test the_three_op_twins_run_on_both_backends ... ok
+test the_two_backends_print_the_same_bytes ... ok
+test tran_rc_prints_the_bytes_it_printed_before_the_long_run ... ok
 test every_twin_prints_the_bytes_it_printed_before_the_long_run ... ok
 test every_twin_prints_the_bytes_it_printed_before_the_move ... ok
 
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 19.82s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 21.51s
 
-    Finished `test` profile [unoptimized] target(s) in 0.07s
+    Finished `test` profile [unoptimized] target(s) in 0.08s
      Running tests/twins.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-cli/35b634ab1e585d21/out/twins-35b634ab1e585d21)
 ```
 
@@ -709,13 +709,13 @@ test galleries::a_dirty_gallery_is_reported_by_fence ... ok
 test galleries::the_fences_generics_lifted_are_checked ... ok
 test galleries::the_fences_composite_values_lifted_are_checked ... ok
 test galleries::the_generic_module_fences_are_checked ... ok
-test galleries::every_gallery_passes_check ... ok
 test galleries::every_gallery_builds_with_no_diagnostics ... ok
+test galleries::every_gallery_passes_check ... ok
 test galleries::no_gallery_has_an_unresolved_member ... ok
 test galleries::every_gallery_references_its_std_items ... ok
 test galleries::the_gate_builds_20_fences ... ok
 
-test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 54 filtered out; finished in 8.03s
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 54 filtered out; finished in 7.99s
 
     Finished `test` profile [unoptimized] target(s) in 0.06s
      Running tests/std/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/9622a44f275d9fbd/out/std-9622a44f275d9fbd)
@@ -730,29 +730,29 @@ test generics::a_hand_written_repr_round_trips_and_none_is_returned_to_the_calle
 test generics::module_instance_names_compile_and_list_in_the_library ... ok
 test generics::a_device_reads_whether_the_run_set_its_temperature ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 14 filtered out; finished in 2.69s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 14 filtered out; finished in 3.10s
 
-    Finished `test` profile [unoptimized] target(s) in 0.06s
+    Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/print/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-transpile/02ae0cac36d6a80f/out/print-02ae0cac36d6a80f)
 ```
 
 `Run typesmods` - exit 0
 
 ```
-test generic_modules::a_generic_placement_feeds_back_through_its_unknown ... ok
 test generic_modules::a_nature_parameter_bound_by_resolve_is_a_resolved_carrier_in_the_body ... ok
-test generic_modules::a_resolve_bound_takes_one_or_two_arguments_and_a_nature ... ok
-test generic_modules::two_natures_for_one_nature_parameter_are_e0180_naming_both ... ok
-test generic_modules::a_param_of_a_type_parameter_is_typed_under_its_bounds ... ok
-test generic_modules::const_expressions_in_written_types_are_accepted_everywhere ... ok
-test generic_modules::a_generic_module_body_is_checked_once_at_its_definition ... ok
+test generic_modules::a_carrier_handed_to_a_generic_out_port_needs_no_initial_value ... ok
 test generic_modules::behavior_names_that_differ_are_e0403_naming_both_lists ... ok
+test generic_modules::const_expressions_in_written_types_are_accepted_everywhere ... ok
+test generic_modules::a_param_of_a_type_parameter_is_typed_under_its_bounds ... ok
+test generic_modules::two_natures_for_one_nature_parameter_are_e0180_naming_both ... ok
+test generic_modules::a_generic_module_body_is_checked_once_at_its_definition ... ok
+test generic_modules::a_resolve_bound_takes_one_or_two_arguments_and_a_nature ... ok
 test generic_modules::a_behavior_block_binds_its_modules_generic_names ... ok
 test generic_modules::generic_module_arguments_are_explicit_or_inferred ... ok
 
-test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 75 filtered out; finished in 2.01s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 75 filtered out; finished in 2.33s
 
-    Finished `test` profile [unoptimized] target(s) in 0.06s
+    Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/types_generics/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/fc85639d5ddd62d7/out/types_generics-fc85639d5ddd62d7)
 ```
 
@@ -760,19 +760,19 @@ test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 75 filtered out; fi
 
 ```
 test generic_modules::short_over_two_natures_is_refused_naming_both ... ok
-test generic_modules::equal_arguments_share_one_body ... ok
-test generic_modules::a_low_pass_over_the_generic_integrator_settles_at_its_input ... ok
 test generic_modules::a_monitor_over_a_type_reads_its_let_of_the_carrier ... ok
-test generic_modules::a_nature_parameter_takes_its_default ... ok
+test generic_modules::a_low_pass_over_the_generic_integrator_settles_at_its_input ... ok
+test generic_modules::equal_arguments_share_one_body ... ok
 test generic_modules::a_const_generic_of_zero_makes_an_empty_module ... ok
+test generic_modules::a_nature_parameter_takes_its_default ... ok
 test generic_modules::short_merges_two_nodes_of_each_nature ... ok
 test generic_modules::a_hoisted_generic_module_commits_to_the_carriers_its_out_ports_are_given ... ok
 test generic_modules::generic_modules_run_with_explicit_and_inferred_arguments ... ok
 test generic_modules::a_generic_module_takes_a_whole_array_and_a_window_of_one_at_a_port_of_length_rows ... ok
 
-test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 105 filtered out; finished in 3.42s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 105 filtered out; finished in 4.00s
 
-    Finished `test` profile [unoptimized] target(s) in 0.08s
+    Finished `test` profile [unoptimized] target(s) in 0.09s
      Running tests/source_structure/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-parity/c72a504898e11871/out/source_structure-c72a504898e11871)
 ```
 
@@ -782,12 +782,12 @@ test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 105 filtered out; f
 running 6 tests
 test generic_modules::a_param_read_by_a_generic_argument_or_a_length_is_structural ... ok
 test generic_modules::a_generic_module_passing_its_resolved_nature_on_lowers_its_inner_instances_at_the_nature ... ok
-test generic_modules::a_false_module_where_is_e0304_naming_the_instance ... ok
 test generic_modules::a_resolved_nature_parameter_lowers_to_a_resolved_carrier_of_the_instance_nature ... ok
+test generic_modules::a_false_module_where_is_e0304_naming_the_instance ... ok
 test generic_modules::one_body_per_distinct_module_instance_and_the_pom_as_written ... ok
 test generic_modules::a_chain_of_growing_module_arguments_is_e0341 ... ok
 
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 187 filtered out; finished in 0.62s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 187 filtered out; finished in 0.77s
 
     Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/elab_structure/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/1f83e3ac52934c1e/out/elab_structure-1f83e3ac52934c1e)
@@ -796,20 +796,20 @@ test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 187 filtered out; fi
 `Run bookmodules` - exit 0
 
 ```
-test modules::e0340_a_generation_range_read_from_a_signal ... ok
+test modules::the_lowpass_module_runs_over_the_generic_integrator ... ok
 test modules::e0320_a_block_names_a_param_the_module_does_not_have ... ok
-test modules::the_half_reactions_report_each_stage_in_time_order ... ok
-test modules::the_memory_bank_of_bundle_cells_runs ... ok
 test modules::a_ladder_written_out_runs_an_operating_point_and_a_dc_sweep ... ok
+test modules::the_half_reactions_report_each_stage_in_time_order ... ok
 test modules::the_ladder_runs_for_an_operating_point_and_a_sweep ... ok
 test modules::the_pi_controller_runs_with_its_generic_idt ... ok
+test modules::the_memory_bank_of_bundle_cells_runs ... ok
 test modules::the_switched_capacitor_integrator_is_a_netlist_that_runs ... ok
 test modules::the_swappable_mosfet_listing_runs ... ok
 test modules::the_multiplicity_listing_runs_as_four_in_parallel ... ok
 
-test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 336 filtered out; finished in 10.46s
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 336 filtered out; finished in 10.97s
 
-    Finished `test` profile [unoptimized] target(s) in 0.08s
+    Finished `test` profile [unoptimized] target(s) in 0.16s
      Running tests/book/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine/f972e9453a55b7d1/out/book-f972e9453a55b7d1)
 ```
 
@@ -818,11 +818,11 @@ test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 336 filtered out; f
 ```
 running 4 tests
 test generation::a_param_inside_generation_is_e0322 ... ok
-test generation::a_generation_range_that_is_not_const_is_e0340 ... ok
 test generation::generation_in_a_digital_block_is_typed_per_iteration ... ok
+test generation::a_generation_range_that_is_not_const_is_e0340 ... ok
 test generation::generated_items_are_typed_as_arrays_by_ordinal ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 84 filtered out; finished in 1.47s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 84 filtered out; finished in 1.52s
 
     Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/types_generics/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/fc85639d5ddd62d7/out/types_generics-fc85639d5ddd62d7)
@@ -832,17 +832,17 @@ test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 84 filtered out; fin
 
 ```
 test generation::generation_in_a_digital_block_runs_from_every_entry ... ok
-test generation::a_template_array_element_placed_in_generation_runs ... ok
 test generation::a_module_with_a_result_through_a_callable_bound_param_runs ... ok
+test generation::a_template_array_element_placed_in_generation_runs ... ok
 test generation::a_param_declared_as_an_array_of_templates_runs_by_default_and_by_override ... ok
 test generation::generated_instances_run_and_read_by_ordinal ... ok
 test generation::a_template_carrying_composite_params_runs_through_a_placement ... ok
 test generation::a_generated_bank_reacts_per_element ... ok
 test generation::a_hoisted_module_with_generation_runs ... ok
-test generation::the_generic_ladder_equals_the_ladder_written_out ... ok
 test generation::carriers_definitions_and_hoisted_placements_in_generation_run ... ok
+test generation::the_generic_ladder_equals_the_ladder_written_out ... ok
 
-test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 102 filtered out; finished in 28.09s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 102 filtered out; finished in 29.13s
 
     Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/source_structure/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-parity/c72a504898e11871/out/source_structure-c72a504898e11871)
@@ -851,18 +851,18 @@ test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 102 filtered out; f
 `Run elabgenr` - exit 0
 
 ```
-test generation::a_hoisted_placement_in_generation_is_one_frame_per_iteration_and_its_let_an_array ... ok
-test generation::generation_in_a_hoisted_module_unrolls_under_its_frame ... ok
-test generation::generated_reactions_are_one_per_iteration_in_source_order ... ok
-test generation::a_member_of_a_generated_instance_is_read_by_its_iteration_or_its_ordinal ... ok
 test generation::a_let_in_generation_read_outside_its_loops_is_the_array_of_its_values ... ok
-test generation::an_untaken_arm_or_an_index_outside_is_e0342 ... ok
 test generation::a_carrier_declared_in_a_generation_for_is_an_array_of_one_element_per_iteration ... ok
+test generation::a_recursion_by_generation_unrolls ... ok
+test generation::a_hoisted_placement_in_generation_is_one_frame_per_iteration_and_its_let_an_array ... ok
+test generation::generated_reactions_are_one_per_iteration_in_source_order ... ok
+test generation::an_untaken_arm_or_an_index_outside_is_e0342 ... ok
 test generation::a_definition_in_generation_is_one_drive_per_iteration_its_arm_takes ... ok
-test generation::generation_for_makes_arrays_and_if_keeps_the_taken_arm ... ok
+test generation::a_member_of_a_generated_instance_is_read_by_its_iteration_or_its_ordinal ... ok
 test generation::a_generation_recursion_that_does_not_end_is_e0341 ... ok
+test generation::generation_for_makes_arrays_and_if_keeps_the_taken_arm ... ok
 
-test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 180 filtered out; finished in 1.93s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 180 filtered out; finished in 2.01s
 
     Finished `test` profile [unoptimized] target(s) in 0.08s
      Running tests/elab_structure/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/1f83e3ac52934c1e/out/elab_structure-1f83e3ac52934c1e)
@@ -871,20 +871,20 @@ test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 180 filtered out; f
 `Run bookdigital` - exit 0
 
 ```
-test digital::without_its_delay_the_book_latch_is_a_loop_e0339 ... ok
+test digital::e0501_a_clock_with_no_delay_never_goes_quiet ... ok
 test digital::the_library_declares_the_monitors_and_never_runs ... ok
 test digital::the_phase_detector_runs_assignment_and_events_read_as_bools ... ok
+test digital::the_set_reset_latch_needs_no_reaction ... ok
 test digital::a_pipeline_in_one_reaction_reads_every_register_before_the_edge ... ok
 test digital::the_pwm_latches_its_duty_word_at_the_wrap ... ok
-test digital::the_set_reset_latch_needs_no_reaction ... ok
 test digital::the_debouncer_pwm_and_pwm_check_print_their_records ... ok
 test digital::the_irq_line_runs_on_its_resolved_nature ... ok
 test digital::the_emit_prints_the_same_first_in_the_middle_or_last ... ok
 test digital::the_four_worked_nets_give_the_tables_of_function_4 ... ok
 
-test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 332 filtered out; finished in 17.10s
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 332 filtered out; finished in 17.49s
 
-    Finished `test` profile [unoptimized] target(s) in 0.09s
+    Finished `test` profile [unoptimized] target(s) in 0.08s
      Running tests/book/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine/f972e9453a55b7d1/out/book-f972e9453a55b7d1)
 ```
 
@@ -892,37 +892,37 @@ test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 332 filtered out; f
 
 ```
 test cheat_sheet::the_nature_card_is_the_standard_librarys ... ok
-test cheat_sheet::the_analog_card_runs ... ok
-test cheat_sheet::the_body_items_card_runs_with_its_generation ... ok
-test cheat_sheet::the_debug_prints_card_runs_with_its_analog_trace ... ok
-test cheat_sheet::the_template_card_runs ... ok
 test cheat_sheet::the_module_card_runs_with_its_value_input_and_its_out_carrier ... ok
+test cheat_sheet::the_analog_card_runs ... ok
 test cheat_sheet::the_module_card_runs_for_its_const_generic_without_its_value_input ... ok
-test cheat_sheet::the_digital_card_runs ... ok
+test cheat_sheet::the_debug_prints_card_runs_with_its_analog_trace ... ok
+test cheat_sheet::the_body_items_card_runs_with_its_generation ... ok
+test cheat_sheet::the_template_card_runs ... ok
 test cheat_sheet::the_files_card_runs ... ok
+test cheat_sheet::the_digital_card_runs ... ok
 test cheat_sheet::a_name_of_yours_hides_the_library_but_not_the_core ... ok
 
-test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 347 filtered out; finished in 6.97s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 347 filtered out; finished in 6.90s
 
-    Finished `test` profile [unoptimized] target(s) in 0.07s
+    Finished `test` profile [unoptimized] target(s) in 0.08s
      Running tests/book/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine/f972e9453a55b7d1/out/book-f972e9453a55b7d1)
 ```
 
 `Run bookcorestd` - exit 0
 
 ```
-test core_std::e0161_the_inherited_library_is_a_closed_list ... ok
 test core_std::the_probe_writes_a_check_and_a_log_record ... ok
+test core_std::e0161_the_inherited_library_is_a_closed_list ... ok
 test core_std::a_crates_own_vt_replaces_the_library_one ... ok
 test core_std::the_pad_drives_its_node_and_reads_it_back ... ok
 test core_std::the_probes_have_the_short_names_the_nature_gives ... ok
 test core_std::the_tour_module_runs_its_analog_and_digital_blocks ... ok
 test core_std::the_watchdog_builds_with_its_u16_param ... ok
 test core_std::the_watchdog_ends_the_run_at_the_fourth_edge_with_the_button_held ... ok
-test core_std::the_resolved_line_runs_on_its_nature ... ok
 test core_std::the_register_with_a_setup_check_runs ... ok
+test core_std::the_resolved_line_runs_on_its_nature ... ok
 
-test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 337 filtered out; finished in 10.18s
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 337 filtered out; finished in 10.15s
 
     Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/book/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine/f972e9453a55b7d1/out/book-f972e9453a55b7d1)
@@ -931,40 +931,40 @@ test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 337 filtered out; f
 `Run bookinventory` - exit 0
 
 ```
-test inventory_guard::a_verdict_fits_its_block ... ok
+test inventory_guard::refused_rows_name_tests_that_expect_their_refusal ... ok
+test inventory_guard::a_model_across_blocks_names_one_test ... ok
 test inventory_guard::the_owner_and_disputed_rules_name_what_they_break ... ok
 test inventory_guard::the_gaps_guard_names_a_missing_and_an_extra_row ... ok
 test inventory_guard::the_guard_names_a_block_without_a_row_and_a_row_naming_no_test ... ok
-test inventory_guard::a_model_across_blocks_names_one_test ... ok
 test inventory_guard::every_block_of_the_book_has_one_row ... ok
 test inventory_guard::run_rows_name_tests_that_run_their_model ... ok
 test inventory_guard::every_row_names_an_existing_test ... ok
-test inventory_guard::the_book_reads_every_block ... ok
 test inventory_guard::the_book_uses_no_removed_name ... ok
+test inventory_guard::the_book_reads_every_block ... ok
 
 test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 336 filtered out; finished in 0.12s
 
-    Finished `test` profile [unoptimized] target(s) in 0.07s
+    Finished `test` profile [unoptimized] target(s) in 0.08s
      Running tests/book/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine/f972e9453a55b7d1/out/book-f972e9453a55b7d1)
 ```
 
 `Run booknatures` - exit 0
 
 ```
-test natures::the_slice_listing_bounds_time_by_default_as_gallery_example_6_does ... ok
+test natures::e0310_a_one_driver_port_needs_a_direction ... ok
+test natures::the_book_shows_the_natures_the_standard_library_gives ... ok
 test natures::behavior_crosses_freely_inside_one_module ... ok
 test natures::a_resistor_that_heats_itself_finds_the_temperature_where_power_in_equals_power_out ... ok
-test natures::the_book_shows_the_natures_the_standard_library_gives ... ok
 test natures::an_out_port_gives_the_initial_value ... ok
 test natures::a_module_reaches_other_nodes_only_through_its_ports_and_gnd_is_everywhere ... ok
-test natures::the_alarm_prints_three_records_of_the_line ... ok
 test natures::the_stream_bundle_and_its_slice_run ... ok
 test natures::the_pulldown_alarm_prints_the_exercise_answer ... ok
+test natures::the_alarm_prints_three_records_of_the_line ... ok
 test natures::signals_of_every_family_run ... ok
 
-test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 339 filtered out; finished in 6.91s
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 339 filtered out; finished in 6.93s
 
-    Finished `test` profile [unoptimized] target(s) in 0.07s
+    Finished `test` profile [unoptimized] target(s) in 0.08s
      Running tests/book/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine/f972e9453a55b7d1/out/book-f972e9453a55b7d1)
 ```
 
@@ -972,19 +972,19 @@ test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 339 filtered out; f
 
 ```
 test carrier_arrays::a_carrier_method_on_a_whole_array_is_e0211 ... ok
-test carrier_arrays::arrays_of_carriers_type_as_signals_and_ports ... ok
-test carrier_arrays::an_array_initial_value_of_another_type_is_e0210 ... ok
 test carrier_arrays::an_array_argument_of_another_length_is_e0313_naming_both_lengths ... ok
-test carrier_arrays::an_initial_value_is_the_value_of_the_elements_no_out_port_holds_and_e0223_once_all_are_handed ... ok
+test carrier_arrays::an_initial_value_is_the_value_of_the_elements_no_undelayed_definition_names ... ok
+test carrier_arrays::an_array_initial_value_of_another_type_is_e0210 ... ok
 test carrier_arrays::element_reads_history_and_probes_type_per_element ... ok
-test carrier_arrays::arrays_and_elements_connect_to_ports_of_their_shape ... ok
+test carrier_arrays::an_initial_value_is_the_value_of_the_elements_no_out_port_holds_and_e0223_once_all_are_handed ... ok
 test carrier_arrays::a_definition_and_commits_of_one_element_are_e0221 ... ok
+test carrier_arrays::arrays_and_elements_connect_to_ports_of_their_shape ... ok
 test carrier_arrays::an_array_of_carriers_without_a_default_is_judged_per_element ... ok
 test carrier_arrays::element_and_field_targets_type_their_levels ... ok
 
-test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 67 filtered out; finished in 3.90s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 67 filtered out; finished in 3.54s
 
-    Finished `test` profile [unoptimized] target(s) in 0.08s
+    Finished `test` profile [unoptimized] target(s) in 0.09s
      Running tests/types_carriers/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/d90e9defa63663f6/out/types_carriers-d90e9defa63663f6)
 ```
 
@@ -994,17 +994,17 @@ test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 67 filtered out; fi
 test carrier_arrays::an_element_given_to_an_out_port_is_driven_by_the_child ... ok
 test carrier_arrays::arrays_and_elements_connect_element_to_element ... ok
 test carrier_arrays::element_history_and_events_apply_to_that_element_only ... ok
-test carrier_arrays::each_element_of_an_array_of_carriers_has_its_own_events ... ok
 test carrier_arrays::overlapping_commits_in_one_microstep_keep_the_last_write_per_level ... ok
+test carrier_arrays::each_element_of_an_array_of_carriers_has_its_own_events ... ok
 test carrier_arrays::an_array_of_carriers_reads_whole_as_an_array_value ... ok
 test carrier_arrays::the_shift_register_and_the_ram_give_their_expected_sequences ... ok
 test carrier_arrays::an_element_commit_changes_that_element_only ... ok
 test carrier_arrays::whole_array_run_time_element_and_reaction_readers_follow_the_elements ... ok
 test carrier_arrays::a_definition_reading_an_element_a_definition_drives_follows_it ... ok
 
-test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 66 filtered out; finished in 19.56s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 66 filtered out; finished in 19.75s
 
-    Finished `test` profile [unoptimized] target(s) in 0.07s
+    Finished `test` profile [unoptimized] target(s) in 0.08s
      Running tests/source_carriers/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-parity/a3df2ad65c29f96c/out/source_carriers-a3df2ad65c29f96c)
 ```
 
@@ -1013,16 +1013,16 @@ test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 66 filtered out; fi
 ```
 test modules::integer_enum_and_option_params_type_check ... ok
 test modules::a_named_connection_that_is_no_trailing_option_input_is_e0140 ... ok
-test modules::an_expression_on_a_carrier_port_that_is_not_in_is_e0315 ... ok
 test modules::a_trailing_option_value_input_passed_by_name_binds_it ... ok
-test modules::params_are_f64_or_bool ... ok
 test modules::a_where_on_a_module_or_fn_is_bool ... ok
-test modules::ports_and_signals_are_nodes_and_gnd_fits_any ... ok
-test modules::an_environment_function_in_a_const_context_is_e0323 ... ok
 test modules::a_placement_checks_nodes_count_and_params ... ok
+test modules::params_are_f64_or_bool ... ok
+test modules::an_expression_on_a_carrier_port_that_is_not_in_is_e0315 ... ok
+test modules::an_environment_function_in_a_const_context_is_e0323 ... ok
+test modules::ports_and_signals_are_nodes_and_gnd_fits_any ... ok
 test modules::a_core_primitive_is_checked_where_it_is_written ... ok
 
-test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 51 filtered out; finished in 0.71s
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 51 filtered out; finished in 0.72s
 
     Finished `test` profile [unoptimized] target(s) in 0.06s
      Running tests/types_modules/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/848233e966cfd0c2/out/types_modules-848233e966cfd0c2)
@@ -1031,20 +1031,20 @@ test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 51 filtered out; fi
 `Run elabresults` - exit 0
 
 ```
-test results::a_function_that_emits_is_inlined ... ok
-test results::an_omitted_option_input_reads_as_none ... ok
-test results::at_now_and_static_lower_to_their_nodes ... ok
+test results::a_value_input_passed_by_name_reads_its_argument ... ok
+test results::a_param_block_binds_the_hoisted_params ... ok
 test results::a_placement_is_hoisted_under_its_name ... ok
 test results::two_placements_are_two_sets_of_carriers ... ok
+test results::the_standard_library_digital_to_analog_gives_transition_the_level_of_its_input ... ok
 test results::value_inputs_are_substituted_at_each_read ... ok
 test results::emit_lowers_to_a_site_with_its_texts ... ok
-test results::the_standard_library_digital_to_analog_gives_transition_the_level_of_its_input ... ok
 test results::a_callable_bound_param_of_a_hoisted_module_places_its_template ... ok
 test results::an_option_param_of_a_hoisted_placement_is_bound_to_its_constant ... ok
 
-test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 77 filtered out; finished in 2.97s
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 77 filtered out; finished in 2.88s
 
-    Finished `test` profile [unoptimized] target(s) in 0.09s
+   Compiling piperine-language v0.4.0 (/home/keslarek/Git/piperine-clarity/crates/piperine-language)
+    Finished `test` profile [unoptimized] target(s) in 0.81s
      Running tests/elab_digital/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/69f123a7339089c6/out/elab_digital-69f123a7339089c6)
 ```
 
@@ -1060,7 +1060,7 @@ test generics::the_methods_of_a_trait_run_where_a_top_reaches_them ... ok
 test generics::a_form_not_run_yet_is_stopped_before_the_run_with_p0001_naming_it ... ok
 test generics::the_generic_listings_run_where_a_top_reaches_them ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 351 filtered out; finished in 9.29s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 351 filtered out; finished in 9.64s
 
     Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/book/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine/f972e9453a55b7d1/out/book-f972e9453a55b7d1)
@@ -1070,17 +1070,17 @@ test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 351 filtered out; fi
 
 ```
 test welcome::e0317_a_where_that_is_false_is_refused ... ok
-test welcome::e0312_a_port_must_be_connected ... ok
+test welcome::e0319_a_param_with_no_default_must_be_bound ... ok
 test welcome::si_suffixes_are_f64_and_a_plain_number_is_an_integer ... ok
 test welcome::the_inverter_drives_its_output_a_propagation_delay_after_its_input ... ok
 test welcome::a_monitor_that_checks_every_edge_writes_one_record_per_edge ... ok
-test welcome::the_rc_project_holds_its_operating_point_and_its_netlist ... ok
-test welcome::the_delayed_bench_steps_at_one_microsecond ... ok
 test welcome::the_rc_step_charges_as_the_book_says ... ok
+test welcome::the_delayed_bench_steps_at_one_microsecond ... ok
+test welcome::the_rc_project_holds_its_operating_point_and_its_netlist ... ok
 test welcome::adding_or_removing_an_emit_gives_the_same_waveforms ... ok
 test welcome::the_status_paragraph_lists_what_is_still_refused_and_one_item_runs ... ok
 
-test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 345 filtered out; finished in 11.95s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 345 filtered out; finished in 12.41s
 
     Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/book/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine/f972e9453a55b7d1/out/book-f972e9453a55b7d1)
@@ -1091,16 +1091,16 @@ test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 345 filtered out; f
 ```
 test the_chapter_shows_fmt_and_says_comments_stay ... ok
 test the_chapter_shows_the_session_options ... ok
-test a_plot_draws_a_curve_and_a_legend_per_real_signal_and_a_lane_per_digital_one ... ok
-test the_clipper_runs_as_the_book_prints ... ok
-test the_cycle_counter_prints_three_pulses ... ok
 test blinky_runs_to_its_stop_in_the_book ... ok
+test the_clipper_runs_as_the_book_prints ... ok
+test a_plot_draws_a_curve_and_a_legend_per_real_signal_and_a_lane_per_digital_one ... ok
+test the_cycle_counter_prints_three_pulses ... ok
 test the_plot_in_the_chapter_is_the_file_the_binary_writes ... ok
 test the_chapter_runs_each_new_analysis ... ok
 test the_rc_output_blocks_are_what_the_binary_prints ... ok
 test every_cli_listing_of_the_book_is_what_the_binary_prints ... ok
 
-test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 36.50s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 36.00s
 
     Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/book.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-cli/b72cda00a511f29c/out/book-b72cda00a511f29c)
@@ -1109,20 +1109,20 @@ test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 `Run elabcarrarr` - exit 0
 
 ```
+test carrier_arrays::an_argument_of_another_length_than_a_param_length_is_e0313_at_elaboration ... ok
 test carrier_arrays::a_generic_length_array_is_judged_per_element_at_each_instance ... ok
-test carrier_arrays::an_initial_value_over_elements_no_out_port_holds_is_clean_and_over_every_element_is_e0223 ... ok
-test carrier_arrays::node_array_contributions_unroll_to_their_nodes ... ok
 test carrier_arrays::a_loop_of_definitions_through_elements_is_e0339_naming_the_elements ... ok
 test carrier_arrays::a_nested_array_with_a_generic_inner_length_judges_shared_elements_per_instance ... ok
+test carrier_arrays::node_array_contributions_unroll_to_their_nodes ... ok
 test carrier_arrays::element_and_field_commits_lower_to_their_targets ... ok
 test carrier_arrays::a_generation_index_names_the_elements_it_reaches ... ok
 test carrier_arrays::element_reads_and_events_lower_per_element ... ok
 test carrier_arrays::an_array_of_length_zero_is_an_empty_array ... ok
 test carrier_arrays::drives_written_in_generation_are_judged_where_generation_is_unrolled ... ok
 
-test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 71 filtered out; finished in 5.17s
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 71 filtered out; finished in 5.20s
 
-    Finished `test` profile [unoptimized] target(s) in 0.06s
+    Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/elab_digital/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/69f123a7339089c6/out/elab_digital-69f123a7339089c6)
 ```
 
@@ -1130,17 +1130,18 @@ test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 71 filtered out; fi
 
 ```
 running 7 tests
-test dag::readers_lists_the_functions_that_read_a_net ... ok
-test dag::an_inner_cycle_through_no_relax_net_inside_a_relax_component_is_refused ... ok
-test dag::definitions_of_different_elements_of_one_array_net_chain_without_a_cycle ... ok
 test dag::a_cycle_through_relax_nets_is_one_relax_step ... ok
-test dag::the_order_is_stable_across_runs ... ok
 test dag::a_cycle_through_no_relax_net_is_refused_naming_its_functions ... ok
 test dag::a_function_runs_after_every_writer_of_its_reads ... ok
+test dag::an_inner_cycle_through_no_relax_net_inside_a_relax_component_is_refused ... ok
+test dag::definitions_of_different_elements_of_one_array_net_chain_without_a_cycle ... ok
+test dag::the_order_is_stable_across_runs ... ok
+test dag::readers_lists_the_functions_that_read_a_net ... ok
 
 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 14 filtered out; finished in 0.00s
 
-    Finished `test` profile [unoptimized] target(s) in 0.04s
+   Compiling piperine-digital-solver v0.4.0 (/home/keslarek/Git/piperine-clarity/crates/piperine-digital-solver)
+    Finished `test` profile [unoptimized] target(s) in 0.98s
      Running tests/plan/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-digital-solver/92c39f3cce80eb19/out/plan-92c39f3cce80eb19)
 ```
 
@@ -1150,17 +1151,17 @@ test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 14 filtered out; fin
 running 9 tests
 test carrier_arrays::an_internal_net_is_no_name_a_probe_can_print ... ok
 test carrier_arrays::a_name_that_is_no_element_of_the_array_is_e0801 ... ok
-test carrier_arrays::the_metadata_lists_the_length_of_an_array_port ... ok
-test carrier_arrays::a_set_of_a_param_an_array_length_reads_is_e0803 ... ok
-test carrier_arrays::an_empty_array_of_a_hoisted_module_prints_under_the_placement ... ok
 test carrier_arrays::an_analog_read_of_an_element_lists_no_internal_net ... ok
-test carrier_arrays::a_node_array_prints_one_column_per_node ... ok
+test carrier_arrays::the_metadata_lists_the_length_of_an_array_port ... ok
+test carrier_arrays::an_empty_array_of_a_hoisted_module_prints_under_the_placement ... ok
 test carrier_arrays::array_probes_read_an_element_and_the_whole_array ... ok
+test carrier_arrays::a_set_of_a_param_an_array_length_reads_is_e0803 ... ok
+test carrier_arrays::a_node_array_prints_one_column_per_node ... ok
 test carrier_arrays::a_declared_empty_array_prints_as_the_empty_array ... ok
 
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 52 filtered out; finished in 5.59s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 52 filtered out; finished in 5.50s
 
-    Finished `test` profile [unoptimized] target(s) in 0.07s
+    Finished `test` profile [unoptimized] target(s) in 0.09s
      Running tests/host/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-api/f2e8c353f6cafc30/out/host-f2e8c353f6cafc30)
 ```
 
@@ -1178,27 +1179,27 @@ test compiler::the_diode_with_a_limited_junction_settles_where_the_junction_equa
 test compiler::the_reverse_bias_sweep_goes_down_to_minus_20_volts ... ok
 test compiler::a_digital_if_runs_the_arm_its_condition_selects_and_only_that_arm_commits ... ok
 
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 349 filtered out; finished in 4.78s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 349 filtered out; finished in 4.61s
 
-    Finished `test` profile [unoptimized] target(s) in 0.07s
+    Finished `test` profile [unoptimized] target(s) in 0.08s
      Running tests/book/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine/f972e9453a55b7d1/out/book-f972e9453a55b7d1)
 ```
 
 `Run typestempl` - exit 0
 
 ```
-test templates::an_unread_let_of_a_template_item_is_e0181 ... ok
+test templates::the_type_of_a_generic_template_carries_its_arguments ... ok
 test templates::an_array_of_templates_of_one_module_checks_and_places_its_element ... ok
+test templates::a_template_leaves_an_option_param_out_as_a_placement_does ... ok
 test templates::a_placement_through_a_template_of_a_nature_generic_module_checks_its_ports ... ok
-test templates::a_template_param_value_may_read_the_placing_modules_params ... ok
-test templates::gnd_connects_through_a_callable_bound_as_at_a_placement ... ok
 test templates::a_param_declared_as_an_array_of_templates_checks_its_default_and_its_placement ... ok
 test templates::a_placement_through_a_template_or_a_function_types_as_its_module ... ok
-test templates::a_template_leaves_an_option_param_out_as_a_placement_does ... ok
+test templates::a_template_param_value_may_read_the_placing_modules_params ... ok
+test templates::gnd_connects_through_a_callable_bound_as_at_a_placement ... ok
 test templates::a_bare_module_name_used_as_a_value_is_its_template_with_every_default ... ok
 test templates::every_callee_form_the_grammar_admits_is_called_by_its_value ... ok
 
-test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 65 filtered out; finished in 5.45s
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 65 filtered out; finished in 5.42s
 
     Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/types_generics/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/fc85639d5ddd62d7/out/types_generics-fc85639d5ddd62d7)
@@ -1207,18 +1208,18 @@ test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 65 filtered out; fi
 `Run elabtempl` - exit 0
 
 ```
+test templates::two_templates_of_one_generic_module_with_different_arguments_are_two_values ... ok
 test templates::a_template_carrying_composite_params_places_with_and_without_a_result ... ok
-test templates::the_trait_of_a_combined_bound_dispatches_to_the_template_modules_impl ... ok
-test templates::a_param_declared_as_an_array_of_templates_runs_by_default_and_by_override ... ok
 test templates::two_templates_with_equal_composite_params_are_one_value ... ok
-test templates::an_array_of_templates_places_the_element_at_an_index ... ok
-test templates::a_template_placement_is_identical_to_the_written_placement ... ok
+test templates::the_trait_of_a_combined_bound_dispatches_to_the_template_modules_impl ... ok
 test templates::templates_fold_from_constants_functions_and_two_levels_of_params ... ok
 test templates::a_bare_module_name_used_as_a_value_places_its_template_with_every_default ... ok
+test templates::a_template_placement_is_identical_to_the_written_placement ... ok
+test templates::a_param_declared_as_an_array_of_templates_runs_by_default_and_by_override ... ok
 test templates::an_array_of_templates_written_as_a_repeat_is_that_many_equal_templates ... ok
 test templates::every_callee_form_elaborates_to_what_it_names ... ok
 
-test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 158 filtered out; finished in 7.49s
+test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 158 filtered out; finished in 7.37s
 
     Finished `test` profile [unoptimized] target(s) in 0.06s
      Running tests/elab_structure/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/1f83e3ac52934c1e/out/elab_structure-1f83e3ac52934c1e)
@@ -1227,20 +1228,20 @@ test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 158 filtered out; f
 `Run srctempl` - exit 0
 
 ```
-test templates::a_template_param_value_over_the_parents_params_places_per_instance ... ok
+test templates::a_template_a_body_let_holds_places_its_module ... ok
 test templates::gnd_connects_through_a_callable_bound ... ok
-test templates::every_callee_form_runs_what_it_names ... ok
-test templates::a_cycle_of_node_connections_two_levels_deep_runs_as_hardware ... ok
 test templates::a_body_written_in_reverse_order_runs_as_forward ... ok
+test templates::every_callee_form_runs_what_it_names ... ok
+test templates::binning_places_the_chosen_model ... ok
 test templates::a_param_default_reads_the_params_before_it ... ok
+test templates::the_items_of_a_template_placed_child_read_as_values ... ok
 test templates::a_cycle_of_node_connections_runs_as_hardware ... ok
 test templates::a_placement_connects_to_the_node_of_a_child_written_after_it ... ok
-test templates::the_items_of_a_template_placed_child_read_as_values ... ok
 test templates::the_swappable_mosfet_runs_each_model ... ok
 
-test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 92 filtered out; finished in 2.55s
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 92 filtered out; finished in 2.54s
 
-    Finished `test` profile [unoptimized] target(s) in 0.07s
+    Finished `test` profile [unoptimized] target(s) in 0.06s
      Running tests/source_structure/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-parity/c72a504898e11871/out/source_structure-c72a504898e11871)
 ```
 
@@ -1252,9 +1253,9 @@ test implicit::multiplicity_lowers_to_the_session_parameter ... ok
 test implicit::a_function_that_reaches_the_session_parameter_at_any_depth_reads_it_in_the_body ... ok
 test implicit::the_temperature_call_lowers_to_the_run_read_and_nothing_is_scaled ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 74 filtered out; finished in 0.62s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 74 filtered out; finished in 0.59s
 
-    Finished `test` profile [unoptimized] target(s) in 0.08s
+    Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/elab_values/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/3190945ab4cb3444/out/elab_values-3190945ab4cb3444)
 ```
 
@@ -1268,7 +1269,7 @@ test implicit::nothing_set_reads_none ... ok
 test implicit::a_model_chooses_how_to_use_its_temperature ... ok
 test implicit::an_instance_param_combined_with_the_run_multiplicity_is_four_in_parallel ... ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 5.34s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 5.29s
 
     Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/source_host/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-parity/248f8134464b66e2/out/source_host-248f8134464b66e2)
@@ -1284,25 +1285,25 @@ test implicit::multiplicity_is_a_standard_library_function_over_simparam ... ok
 
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 69 filtered out; finished in 0.54s
 
-    Finished `test` profile [unoptimized] target(s) in 0.06s
+    Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/types_modules/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/848233e966cfd0c2/out/types_modules-848233e966cfd0c2)
 ```
 
 `Run bookanalog` - exit 0
 
 ```
-test analog::a_source_with_ac_stim_is_its_dc_value_and_a_one_volt_phasor_in_the_sweep ... ok
-test analog::the_clipper_prints_one_clip_record_per_period_near_0_72_volts ... ok
 test analog::the_diode_with_a_trace_runs ... ok
+test analog::a_source_with_ac_stim_is_its_dc_value_and_a_one_volt_phasor_in_the_sweep ... ok
 test analog::e0417_a_contribution_is_an_f64_and_the_fix_runs ... ok
-test analog::the_thermal_voltage_is_about_25_9_millivolts_at_the_default_temperature ... ok
+test analog::the_clipper_prints_one_clip_record_per_period_near_0_72_volts ... ok
 test analog::the_clipper_clips_near_the_forward_voltage_and_the_clip_record_confirms_the_hand_calculation ... ok
+test analog::the_thermal_voltage_is_about_25_9_millivolts_at_the_default_temperature ... ok
 test analog::the_temperature_listings_run_with_the_ambient_fallback ... ok
-test analog::the_nullor_drives_its_output_to_a_virtual_short_and_coupled_inductors_couple ... ok
 test analog::the_sampling_time_constant_of_a_switch_is_a_tenth_of_a_nanosecond ... ok
+test analog::the_nullor_drives_its_output_to_a_virtual_short_and_coupled_inductors_couple ... ok
 test analog::the_switch_shorts_its_nodes_while_its_control_is_high ... ok
 
-test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 336 filtered out; finished in 10.82s
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 336 filtered out; finished in 10.83s
 
     Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/book/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine/f972e9453a55b7d1/out/book-f972e9453a55b7d1)
@@ -1311,18 +1312,18 @@ test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 336 filtered out; f
 `Run elabparams` - exit 0
 
 ```
-test params::option_param_methods_read_the_bound_case ... ok
-test params::an_unbound_option_param_is_none ... ok
-test params::count_as_f64_reaches_the_contribution ... ok
-test params::an_unset_param_takes_its_default ... ok
-test params::division_by_zero_is_infinity_not_an_error ... ok
+test params::a_default_that_reads_earlier_params_is_folded_per_instance ... ok
 test params::an_option_param_left_out_is_none ... ok
+test params::an_unbound_option_param_is_none ... ok
+test params::division_by_zero_is_infinity_not_an_error ... ok
+test params::an_unset_param_takes_its_default ... ok
 test params::functions_methods_and_logic_fold ... ok
-test params::an_option_param_bound_over_the_parents_param_reads_some_of_it ... ok
+test params::option_param_methods_read_the_bound_case ... ok
 test params::an_integer_param_is_bound_and_read ... ok
 test params::an_option_param_bound_to_a_value_is_some ... ok
+test params::an_option_param_bound_over_the_parents_param_reads_some_of_it ... ok
 
-test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 54 filtered out; finished in 1.92s
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 54 filtered out; finished in 1.76s
 
     Finished `test` profile [unoptimized] target(s) in 0.06s
      Running tests/elab_values/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/3190945ab4cb3444/out/elab_values-3190945ab4cb3444)
@@ -1332,16 +1333,16 @@ test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 54 filtered out; fi
 
 ```
 running 6 tests
-test control::function_values_and_recursion_compile_and_run ... ok
 test control::a_recursion_past_the_depth_bound_faults_by_name ... ok
-test control::known_control_prints_plain_rust_and_runs ... ok
-test control::a_known_loop_past_the_bound_panics_naming_it ... ok
 test control::a_function_value_returned_by_a_function_compiles_and_runs ... ok
+test control::known_control_prints_plain_rust_and_runs ... ok
+test control::function_values_and_recursion_compile_and_run ... ok
+test control::a_known_loop_past_the_bound_panics_naming_it ... ok
 test control::a_reaction_loop_commits_on_every_iteration_it_runs ... ok
 
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 1.35s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 1.39s
 
-    Finished `test` profile [unoptimized] target(s) in 0.08s
+    Finished `test` profile [unoptimized] target(s) in 0.10s
      Running tests/print/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-transpile/02ae0cac36d6a80f/out/print-02ae0cac36d6a80f)
 ```
 
@@ -1349,17 +1350,17 @@ test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; fin
 
 ```
 test library::root_forms_place_their_coefficient_form ... ok
-test library::std_has_no_unresolved_member ... ok
-test library::std_declares_no_core_name ... ok
-test library::tgate_places_two_tran ... ok
 test library::root_params_carry_a_where ... ok
-test library::std_root_declares_its_namespaces ... ok
-test library::the_index_lists_stay_honest ... ok
-test library::transient_is_the_kind_and_tran_the_module ... ok
 test library::std_root_comment_names_the_namespaces ... ok
+test library::std_has_no_unresolved_member ... ok
+test library::pure_bodies_name_no_primitive ... ok
+test library::tgate_places_two_tran ... ok
+test library::the_index_lists_stay_honest ... ok
+test library::std_root_declares_its_namespaces ... ok
+test library::transient_is_the_kind_and_tran_the_module ... ok
 test library::no_generics_group_item_is_refused_because_generic ... ok
 
-test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 29 filtered out; finished in 5.18s
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 29 filtered out; finished in 5.13s
 
     Finished `test` profile [unoptimized] target(s) in 0.06s
      Running tests/std/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/9622a44f275d9fbd/out/std-9622a44f275d9fbd)
@@ -1369,17 +1370,17 @@ test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 29 filtered out; fi
 
 ```
 test standard_library_generic::min_pulse_fails_exactly_for_a_narrow_pulse ... ok
-test standard_library_generic::noise_table_gives_the_interpolated_psd ... ok
-test standard_library_generic::since_reads_the_time_from_the_last_change ... ok
 test standard_library_generic::inertial_over_an_option_reads_its_result_in_a_reaction ... ok
+test standard_library_generic::since_reads_the_time_from_the_last_change ... ok
+test standard_library_generic::noise_table_gives_the_interpolated_psd ... ok
 test standard_library_generic::idt_and_idtmod_integrate_against_section_22 ... ok
-test standard_library_generic::the_laplace_family_gives_the_closed_form_step_response ... ok
 test standard_library_generic::the_water_model_boils_and_vaporizes ... ok
+test standard_library_generic::the_laplace_family_gives_the_closed_form_step_response ... ok
 test standard_library_generic::the_zi_family_follows_its_difference_equation ... ok
 test standard_library_generic::inertial_delays_and_swallows_short_pulses ... ok
 test standard_library_generic::setup_hold_and_stable_fail_exactly_on_their_violations ... ok
 
-test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 41 filtered out; finished in 9.85s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 41 filtered out; finished in 9.75s
 
     Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/source_stdlib/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-parity/5d108c490ac032d6/out/source_stdlib-5d108c490ac032d6)
@@ -1393,53 +1394,53 @@ test suite_hygiene::no_file_scope_lint_suppression ... ok
 test suite_hygiene::no_ignored_tests ... ok
 test suite_hygiene::retired_unknown_codes_are_raised_nowhere ... ok
 test suite_hygiene::no_disabled_test_code ... ok
-test test_code::no_allow_in_test_code ... ok
 test test_code::no_test_support_is_shared_by_path ... ok
 test target_plan::no_crate_has_more_targets_than_its_plan ... ok
+test test_code::no_allow_in_test_code ... ok
 test suite_hygiene::every_unknown_test_has_a_successor ... ok
 test suite_report::the_suite_report_has_before_and_after ... ok
 
-test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.79s
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.88s
 
-    Finished `test` profile [unoptimized] target(s) in 0.03s
+    Finished `test` profile [unoptimized] target(s) in 0.04s
      Running tests/suite/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/eb794a6cccd908e9/out/suite-eb794a6cccd908e9)
 ```
 
 `Run typesresults` - exit 0
 
 ```
-test results::a_continuous_result_read_where_probes_are_not_allowed_is_e0354 ... ok
+test results::a_composite_param_of_a_module_with_a_result_checks_at_its_placement ... ok
 test results::a_bare_analog_read_of_a_carrier_has_no_diagnostic ... ok
 test results::a_placement_has_its_result_type ... ok
 test results::an_event_result_outside_an_event_position_is_e0354 ... ok
-test results::trailing_option_inputs_may_be_left_out ... ok
 test results::a_placement_in_a_const_context_is_e0352 ... ok
+test results::trailing_option_inputs_may_be_left_out ... ok
 test results::a_let_that_reads_itself_is_e0332_or_e0353 ... ok
 test results::a_module_with_a_result_is_typed ... ok
 test results::now_and_analysis_static_are_typed ... ok
 test results::an_analog_read_of_a_carrier_is_the_value ... ok
 
-test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 3.83s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 3.76s
 
-    Finished `test` profile [unoptimized] target(s) in 0.08s
+    Finished `test` profile [unoptimized] target(s) in 0.09s
      Running tests/types_modules/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/848233e966cfd0c2/out/types_modules-848233e966cfd0c2)
 ```
 
 `Run elabtemplates` - exit 0
 
 ```
+test templates::two_templates_of_one_generic_module_with_different_arguments_are_two_values ... ok
 test templates::a_template_carrying_composite_params_places_with_and_without_a_result ... ok
-test templates::the_trait_of_a_combined_bound_dispatches_to_the_template_modules_impl ... ok
-test templates::a_param_declared_as_an_array_of_templates_runs_by_default_and_by_override ... ok
 test templates::two_templates_with_equal_composite_params_are_one_value ... ok
-test templates::an_array_of_templates_places_the_element_at_an_index ... ok
-test templates::a_template_placement_is_identical_to_the_written_placement ... ok
+test templates::the_trait_of_a_combined_bound_dispatches_to_the_template_modules_impl ... ok
 test templates::templates_fold_from_constants_functions_and_two_levels_of_params ... ok
 test templates::a_bare_module_name_used_as_a_value_places_its_template_with_every_default ... ok
+test templates::a_template_placement_is_identical_to_the_written_placement ... ok
+test templates::a_param_declared_as_an_array_of_templates_runs_by_default_and_by_override ... ok
 test templates::an_array_of_templates_written_as_a_repeat_is_that_many_equal_templates ... ok
 test templates::every_callee_form_elaborates_to_what_it_names ... ok
 
-test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 158 filtered out; finished in 7.49s
+test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 158 filtered out; finished in 7.37s
 
     Finished `test` profile [unoptimized] target(s) in 0.06s
      Running tests/elab_structure/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/1f83e3ac52934c1e/out/elab_structure-1f83e3ac52934c1e)
@@ -1448,18 +1449,18 @@ test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 158 filtered out; f
 `cargo build -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language` - exit 0
 
 ```
-test suite_hygiene::no_msl_file_uses_a_removed_form ... ok
+test suite_hygiene::no_source_uses_a_removed_unknown_form ... ok
 test suite_hygiene::the_walk_covers_the_three_solver_crates ... ok
 test suite_hygiene::every_integration_target_declares_its_scope ... ok
 test suite_hygiene::root_targets_match_the_naming_rule ... ok
 test suite_hygiene::every_ignored_doc_example_is_registered ... ok
-test suite_hygiene::no_ignored_tests ... ok
 test suite_hygiene::no_file_scope_lint_suppression ... ok
+test suite_hygiene::no_ignored_tests ... ok
 test suite_hygiene::no_disabled_test_code ... ok
 test suite_hygiene::retired_unknown_codes_are_raised_nowhere ... ok
 test suite_hygiene::every_unknown_test_has_a_successor ... ok
 
-test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 2.14s
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 2.13s
 
     Finished `test` profile [unoptimized] target(s) in 0.03s
      Running tests/suite/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/eb794a6cccd908e9/out/suite-eb794a6cccd908e9)

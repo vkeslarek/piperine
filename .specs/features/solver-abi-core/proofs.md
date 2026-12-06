@@ -1,7 +1,7 @@
 # solver-abi-core proofs
 
-**HEAD**: a8e9bdbb7
-**Tree**: dirty - crates/piperine-repository-guards/allowances/proof_ledger.tsv
+**HEAD**: 6bbaa4470
+**Tree**: clean
 **Shell**: /bin/sh
 **Result**: 54 pass, 0 fail
 
@@ -67,17 +67,17 @@
 `Run abi` - exit 0
 
 ```
-
 test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
 
 running 2 tests
-test crates/piperine-abi/src/shape.rs - shape::ShapeBuffer::shape (line 397) - compile fail ... ok
 test crates/piperine-abi/src/raw/views.rs - raw::views::List<'a,T>::from_slice (line 248) - compile fail ... ok
+test crates/piperine-abi/src/shape.rs - shape::ShapeBuffer::shape (line 397) - compile fail ... ok
 
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
 
-    Finished `test` profile [unoptimized] target(s) in 0.05s
+   Compiling piperine-abi v0.4.0 (/home/keslarek/Git/piperine-clarity/crates/piperine-abi)
+    Finished `test` profile [unoptimized] target(s) in 3.65s
      Running unittests src/lib.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-abi/00ea9101e19fc00f/out/piperine_abi-00ea9101e19fc00f)
      Running tests/contract/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-abi/807da4ad602b0f28/out/contract-807da4ad602b0f28)
      Running tests/thunks/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-abi/d3f533be0428f3f8/out/thunks-d3f533be0428f3f8)
@@ -93,29 +93,29 @@ test every_retired_check_is_recorded ... ok
 test the_parity_oracles_are_not_reduced ... ok
 test every_proof_names_a_test_that_exists ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.23s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.30s
 
-    Finished `test` profile [unoptimized] target(s) in 0.03s
+    Finished `test` profile [unoptimized] target(s) in 0.04s
      Running tests/proof_ledger.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/ec42828586d20688/out/proof_ledger-ec42828586d20688)
 ```
 
 `Run guards` - exit 0
 
 ```
+test workspace_shape::solver_manifest_has_no_in_tree_development_dependency ... ok
 test workspace_shape::the_root_package_is_a_reexport_and_nothing_else ... ok
 test workspace_shape::examples_hold_only_package_sources ... ok
 test workspace_shape::instructions_list_the_kept_crates ... ok
-test dependency_graph::every_crate_of_the_tree_has_a_documented_row ... ok
 test dependency_graph::the_dependency_graph_is_the_documented_one ... ok
 test workspace_shape::state_records_the_solver_structure_decision ... ok
 test workspace_shape::root_tests_hold_no_end_to_end_target ... ok
-test crate_boundaries::digital_sources_name_no_analog_type ... ok
 test crate_boundaries::analog_sources_name_no_digital_type ... ok
+test crate_boundaries::digital_sources_name_no_analog_type ... ok
 test inventory_types::no_type_of_the_inventory_is_defined_in_two_crates ... ok
 
-test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.97s
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.58s
 
-    Finished `test` profile [unoptimized] target(s) in 0.03s
+    Finished `test` profile [unoptimized] target(s) in 0.04s
      Running tests/boundaries/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/9a7ea3ddb4a8410a/out/boundaries-9a7ea3ddb4a8410a)
 ```
 
@@ -126,8 +126,8 @@ test crates/piperine-solver/src/prelude.rs - prelude (line 7) ... ignored
 
 test result: ok. 0 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-all doctests ran in 0.09s; merged doctests compilation took 0.09s
-    Finished `test` profile [unoptimized] target(s) in 0.05s
+all doctests ran in 0.13s; merged doctests compilation took 0.13s
+    Finished `test` profile [unoptimized] target(s) in 0.14s
      Running unittests src/lib.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-solver/1bf425ea7d876ae6/out/piperine_solver-1bf425ea7d876ae6)
      Running tests/abi_devices/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-solver/fa409bc180a145bf/out/abi_devices-fa409bc180a145bf)
      Running tests/analyses/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-solver/47af3454c89e5e47/out/analyses-47af3454c89e5e47)
