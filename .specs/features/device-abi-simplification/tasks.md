@@ -503,9 +503,9 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] the three guards pass, each with a unit test of a violating and a clean tree
-- [ ] no sentence names a version other than major 1, minor 0
-- [ ] Gate check passes: Quick (`cargo test -p piperine-repository-guards --test documentation`)
+- [x] the three guards pass, each with a unit test of a violating and a clean tree
+- [x] no sentence names a version other than major 1, minor 0
+- [x] Gate check passes: Quick (`cargo test -p piperine-repository-guards --test documentation`)
 
 **Tests**: integration
 **Gate**: quick
