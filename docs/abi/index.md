@@ -51,7 +51,6 @@ reader who holds the nine kinds is oriented and can place anything else by looki
 | [`annex_b_glossary.md`](annex_b_glossary.md) | every noun against the language specification | informative |
 | [`annex_c_runtime_areas.md`](annex_c_runtime_areas.md) | where memory is | informative |
 | [`annex_d_solver_phases.md`](annex_d_solver_phases.md) | how each phase of the solver uses the ABI | informative |
-| `annex_e_rust_authoring.md` | the Rust authoring surface and the attributes | normative for the helpers of `piperine-abi` and for `piperine-abi-macros`, informative for the binary contract |
 | [`annex_f_previous_contract.md`](annex_f_previous_contract.md) | the mapping from the contract before this one | informative |
 | `build.py` | builds the specification as one page | |
 

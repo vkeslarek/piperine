@@ -65,7 +65,7 @@ impl AbiSpecification {
 
     /// Whether a Markdown text has a heading with the anchor.
     fn has_anchor(text: &str, anchor: &str) -> bool {
-        text.lines().filter(|line| line.starts_with('#')).any(|line| AbiSpecification::anchor(line) == anchor)
+        AbiSpecification::heading_lines(text).iter().any(|line| AbiSpecification::anchor(line) == anchor)
     }
 
     /// The targets of every inline link `](target)` of a text.
@@ -89,6 +89,47 @@ impl AbiSpecification {
             }
         }
         broken
+    }
+
+    /// The text of a page without its tags and with its entities decoded.
+    fn visible_text(page: &str) -> String {
+        let mut text = String::new();
+        let mut inside_tag = false;
+        for character in page.chars() {
+            match character {
+                '<' => inside_tag = true,
+                '>' => inside_tag = false,
+                _ if !inside_tag => text.push(character),
+                _ => {}
+            }
+        }
+        text.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#x27;", "'").replace("&amp;", "&")
+    }
+
+    /// The heading lines of a Markdown text, outside its fenced code.
+    fn heading_lines(content: &str) -> Vec<String> {
+        let mut inside_fence = false;
+        let mut headings = Vec::new();
+        for line in content.lines() {
+            if line.starts_with("```") {
+                inside_fence = !inside_fence;
+            } else if !inside_fence && line.starts_with('#') {
+                headings.push(line.to_string());
+            }
+        }
+        headings
+    }
+
+    /// The headings of the files that the page does not hold: each heading line, without its marks, appears in the page's text.
+    fn headings_missing_from(&self, page: &str) -> Vec<String> {
+        let text = AbiSpecification::visible_text(page);
+        let flat = |heading: &str| heading.trim_start_matches('#').trim().replace(['`', '*'], "");
+        self.files
+            .iter()
+            .flat_map(|(name, content)| AbiSpecification::heading_lines(content).into_iter().map(move |line| (name, flat(&line))))
+            .filter(|(_, heading)| !text.contains(heading.as_str()))
+            .map(|(name, heading)| format!("{name}: {heading}"))
+            .collect()
     }
 
     /// The tables of the `Shape` listing of part I: the fields of type `List<...>`.
@@ -127,4 +168,28 @@ fn every_table_of_a_shape_has_its_contract() {
     let violating = AbiSpecification::of(&[("part_i_packaging.md", &format!("```rust\n{listing}\n```\n| `terms` | Add the value. |\n"))]);
     assert_eq!(violating.tables_without_a_contract(), ["limits".to_string()]);
     assert!(AbiSpecification::of(&[("part_i_packaging.md", "no listing yet")]).tables_without_a_contract().is_empty());
+}
+
+#[test]
+fn the_abi_specification_builds_to_one_page() {
+    let output = std::env::temp_dir().join("piperine-abi-specification-page.html");
+    let _ = std::fs::remove_file(&output);
+    let root = SourceTree::workspace_root();
+    let status = std::process::Command::new("python3").arg("docs/abi/build.py").arg(&output).current_dir(&root).status().expect("python3 is installed: the specification check never skips");
+    assert!(status.success(), "python3 docs/abi/build.py <output> exits 0");
+    let page = std::fs::read_to_string(&output).expect("build.py wrote the page");
+    assert_eq!(AbiSpecification::read().headings_missing_from(&page), Vec::<String>::new(), "the page holds every heading of every file of the index");
+    let ignored = std::process::Command::new("git").args(["check-ignore", "-q", "docs/abi/index.html"]).current_dir(&root).status().expect("git is installed");
+    assert!(ignored.success(), "git ignores the built page docs/abi/index.html");
+    let violating = AbiSpecification::of(&[("a.md", "# Title\n## `Code` section\n")]);
+    assert_eq!(violating.headings_missing_from("<h1>Title</h1>"), ["a.md: Code section".to_string()]);
+    assert!(violating.headings_missing_from("<h1>Title</h1><h2><code>Code</code> section</h2>").is_empty());
+}
+
+#[test]
+fn the_specification_site_lists_the_abi() {
+    let site = std::fs::read_to_string(SourceTree::workspace_root().join("mkdocs-spec.yml")).expect("read mkdocs-spec.yml");
+    assert!(site.contains("Device ABI:"), "mkdocs-spec.yml has a \"Device ABI\" section");
+    let unlisted: Vec<String> = AbiSpecification::read().files.iter().map(|(name, _)| name.clone()).filter(|name| !site.contains(&format!("abi/{name}"))).collect();
+    assert_eq!(unlisted, Vec::<String>::new(), "mkdocs-spec.yml lists every file of docs/abi");
 }
