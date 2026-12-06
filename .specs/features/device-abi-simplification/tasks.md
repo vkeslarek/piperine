@@ -285,6 +285,192 @@ T84 → T85 → T86 → T87
 
 ---
 
+### Phase 2: The specification's text
+
+Lane s. `docs/abi/` from proposal Part II. Wave 1, beside phase 3.
+
+```
+T6 → T7 → T8 → T9 → T10 → T11 → T12
+```
+
+### Phase 3: Step A: a new authoring surface over the present layout
+
+Lane c. Only `piperine-abi` changes (and the transpiler's table of its files). Wave 1.
+
+```
+T13 → T14 → T15 → T16 → T17 → T18 → T19 → T20 → T21
+```
+
+### Phase 4: Attributes I: the crate and the tables
+
+Lane s. Starts from phase 3 merged. Wave 2.
+
+```
+T22 → T23 → T24 → T25 → T26 → T27
+```
+
+### Phase 5: Step B: producers move
+
+Lane c. After each task both surfaces produce the same raw shape. Wave 2.
+
+```
+T28 → T29 → T30 → T31 → T32 → T33 → T34
+```
+
+### Phase 6: Attributes II: code and the twins
+
+Lane s. Starts from phase 5 merged (the hand-written twins). Wave 3.
+
+```
+T35 → T36 → T37 → T38 → T39 → T40 → T41 → T42
+```
+
+### Phase 7: Step C: consumers move to the reading view
+
+Lane c. Wave 3.
+
+```
+T43 → T44 → T45 → T46 → T47 → T48 → T49
+```
+
+### Phase 8: Step D: the raw layout flips
+
+Lane c. Reads `docs/abi/` (phase 2). Wave 4.
+
+```
+T50 → T51 → T52 → T53 → T54 → T55 → T56 → T57 → T58
+```
+
+### Phase 9: Book: Writing a device
+
+Lane s. Wave 4.
+
+```
+T59 → T60 → T61 → T62 → T63 → T64 → T65
+```
+
+### Phase 10: Step E: the seam
+
+Lane c. Wave 5.
+
+```
+T66 → T67 → T68 → T69 → T70 → T71
+```
+
+### Phase 11: Book: The device ABI
+
+Lane s. Starts from phase 8 merged (the listings of the flipped structs). Wave 5.
+
+```
+T72 → T73 → T74 → T75 → T76 → T77
+```
+
+### Phase 12: The specification of record
+
+Single. Wave 6.
+
+```
+T78 → T79 → T80 → T81 → T82 → T83
+```
+
+### Phase 13: Close
+
+Single. Wave 6.
+
+```
+T84 → T85 → T86 → T87
+```
+
+---
+
+## Task Breakdown
+
+### Phase 1: Ground
+
+#### T1: The baseline on the merged `main`
+
+**What**: After `code-clarity` merges: rebase this branch on `main`, tag the base `device-abi-simplification-base`, and write the baseline: every implementation of the device traits by crate and file; every path, crate name, test target and guard test these documents name, as the tree has it; the count of `abi.md` citations by crate; step E's list minus what `code-clarity` T31 and T134 already did; whether `AbiSource` writes sub-directories. Correct the `Where`, `Run` and `Proof` lines of this file to match, in this commit.
+**Where**: `.specs/features/device-abi-simplification/baseline.md`
+**Depends on**: None
+**Reuses**: spec.md "Departures from the proposal"; design.md "Risks & Concerns"
+**Requirement**: ABI-10
+
+**Done when**:
+
+- [x] `baseline.md` holds the five inventories, each with the command that produced it
+- [x] the tag `device-abi-simplification-base` exists at the rebased base
+- [x] every `Run` line of this file selects at least one test at the base, or names a target a later task creates
+- [x] the `**Build**` line is green
+
+**Tests**: none
+**Gate**: build
+
+**Commit**: `docs(specs): device-abi-simplification baseline on the merged main`
+
+---
+
+#### T2: The decision record
+
+**What**: Append the next free `MD-n` to `.specs/STATE.md`: the eight decisions of the proposal with the user's words, the version constraint with the user's words, `docs/abi/` as the specification of record cited as `ABI §n.m`, rule 7 amended for `piperine-abi-macros`, a Rust Book listing as a region of a compiled file. Amend rule 7 of `CLAUDE.md` and `AGENTS.md` to name the exception. Add the guard `state_records_the_device_abi_decision` to `boundaries`.
+**Where**: `.specs/STATE.md`
+**Depends on**: T1
+**Reuses**: design.md "Project-level decision"; `state_records_the_solver_structure_decision`
+**Requirement**: ABI-29
+
+**Done when**:
+
+- [x] the record quotes "aceito a proposta do piperine device abi" and "nao avanca a versão do ABI, ainda nao fizemos release"
+- [x] `state_records_the_device_abi_decision` passes and fails on a planted `STATE.md` without the record
+- [x] Gate check passes: Quick (`cargo test -p piperine-repository-guards --test boundaries`)
+
+**Tests**: integration
+**Gate**: quick
+
+**Commit**: `docs(specs): record the device ABI decisions and the macro exception`
+
+---
+
+#### T3: The capability ledger
+
+**What**: Write `capabilities.tsv`: one row per C1 to C98 and S1 (capability, mechanism of proposal §22.7, the tests that prove it as `<crate>/<target>::<test>`), filled from the tests as they stand. Add `every_capability_of_the_ledger_names_a_test_that_exists` and `the_unimplemented_capability_names_its_gap` to `worklists`, each with a unit test of a violating and a clean ledger.
+**Where**: `.specs/features/device-abi-simplification/capabilities.tsv`
+**Depends on**: T2
+**Reuses**: proposal §22.1 to §22.7; the guards crate's `Worklist`
+**Requirement**: ABI-09
+
+**Done when**:
+
+- [x] 99 rows; no C-row without a test; a capability with no test today is reported on the Handoff, not given a weaker one
+- [x] the first guard passes; the second is added in T5 with the `GAPS.md` row it reads
+- [x] Gate check passes: Quick (`cargo test -p piperine-repository-guards --test worklists`)
+
+**Tests**: integration
+**Gate**: quick
+
+**Commit**: `test(guards): the ledger of the device ABI's capabilities`
+
+---
+
+#### T4: The guards of the macro exception
+
+**What**: Add to `suite`: `only_the_abi_authoring_crate_defines_a_macro` (no `macro_rules!` anywhere; `proc-macro = true` only in `crates/piperine-abi-macros`) and `the_attributes_are_used_only_where_allowed` (no source outside `crates/piperine-abi-macros/tests` and `tests/book` names `piperine_abi_macros`; the transpiler's printed text and goldens included). Both pass today, before the crate exists.
+**Where**: `crates/piperine-repository-guards/tests/suite`
+**Depends on**: T3
+**Reuses**: `SourceTree`, `ItemScan`
+**Requirement**: ABI-21
+
+**Done when**:
+
+- [x] each guard has a unit test of a violating and a clean source
+- [x] Gate check passes: Quick (`cargo test -p piperine-repository-guards --test suite`)
+
+**Tests**: integration
+**Gate**: quick
+
+**Commit**: `test(guards): only the ABI authoring crate may define a macro`
+
+---
+
 #### T5: The tracking rows
 
 **What**: Add the `GAPS.md` row for `force` and `release` (specified by the language, not implemented, owner: the host surface) and the `ROADMAP.md` row of this feature. Add `the_unimplemented_capability_names_its_gap` to `worklists`: the ledger's S1 row names a `GAPS.md` id that exists.

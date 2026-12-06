@@ -68,10 +68,12 @@ fn every_unnamed_test_has_exactly_one_verdict() {
     );
 }
 
-/// One row of the capability ledger of the device ABI: a capability and the tests that prove it.
+/// One row of the capability ledger of the device ABI: a capability, the tests that prove it and,
+/// for a capability that is specified and not implemented, the `GAPS.md` row that tracks it.
 struct LedgerRow {
     identifier: String,
     tests: Vec<String>,
+    gap: String,
 }
 
 /// The ledger `.specs/features/device-abi-simplification/capabilities.tsv`: one row per capability
@@ -96,7 +98,7 @@ impl CapabilityLedger {
                 let cells: Vec<&str> = line.split('\t').collect();
                 let cell = |position: usize| cells.get(position).map(|cell| cell.trim()).unwrap_or("-");
                 let tests = cell(3).split(';').map(str::trim).filter(|test| !test.is_empty() && *test != "-").map(str::to_string).collect();
-                LedgerRow { identifier: cell(0).to_string(), tests }
+                LedgerRow { identifier: cell(0).to_string(), tests, gap: cell(4).to_string() }
             })
             .collect();
         CapabilityLedger { rows }
@@ -127,6 +129,16 @@ impl CapabilityLedger {
     /// The capability rows (`C`) that name no test.
     fn rows_without_a_test(&self) -> Vec<String> {
         self.rows.iter().filter(|row| row.identifier.starts_with('C') && row.tests.is_empty()).map(|row| row.identifier.clone()).collect()
+    }
+
+    /// The unimplemented capabilities (`S`) whose gap names no row of `GAPS.md` (a row starts `| <id> |`).
+    fn unimplemented_without_a_gap(&self, gaps: &str) -> Vec<String> {
+        self.rows
+            .iter()
+            .filter(|row| row.identifier.starts_with('S'))
+            .filter(|row| row.gap == "-" || !gaps.lines().any(|line| line.starts_with(&format!("| {} |", row.gap))))
+            .map(|row| row.identifier.clone())
+            .collect()
     }
 
     /// The tests named by a row that no source of the workspace holds.
@@ -179,4 +191,18 @@ fn a_ledger_that_misses_a_row_or_a_test_is_refused_and_a_complete_one_is_clean()
     assert!(clean.rows_without_a_test().is_empty() && clean.unresolved_tests().is_empty());
     let rows: Vec<String> = CapabilityLedger::expected_identifiers().iter().map(|id| format!("{id}\tc\tm\ttest\t-")).collect();
     assert!(CapabilityLedger::parse(&rows.join("\n")).identifier_faults().is_empty());
+}
+
+#[test]
+fn the_unimplemented_capability_names_its_gap() {
+    let gaps = std::fs::read_to_string(SourceTree::workspace_root().join("GAPS.md")).expect("read GAPS.md");
+    assert_eq!(CapabilityLedger::read().unimplemented_without_a_gap(&gaps), Vec::<String>::new(), "an unimplemented capability names a row of GAPS.md");
+}
+
+#[test]
+fn a_ledger_whose_unimplemented_row_names_no_gap_is_refused() {
+    let gaps = "| H19 | the overlay | Part VIII | M |\n";
+    assert_eq!(CapabilityLedger::parse("S1\tc\tm\t-\t-\n").unimplemented_without_a_gap(gaps), ["S1".to_string()]);
+    assert_eq!(CapabilityLedger::parse("S1\tc\tm\t-\tH99\n").unimplemented_without_a_gap(gaps), ["S1".to_string()]);
+    assert!(CapabilityLedger::parse("S1\tc\tm\t-\tH19\n").unimplemented_without_a_gap(gaps).is_empty());
 }
