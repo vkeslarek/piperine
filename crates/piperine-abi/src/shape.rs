@@ -6,6 +6,7 @@
 //! added and nothing moves until the last clone is dropped.
 
 pub mod index;
+pub mod specification;
 
 use std::marker::PhantomData;
 use std::sync::Arc;
