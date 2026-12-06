@@ -2423,7 +2423,13 @@ Proof: run worklists | test the_unimplemented_capability_names_its_gap ... ok
 
 The feature's live state, written as it happens - a compaction gives no warning.
 
-**Settled mid-build:** none
+**Settled mid-build:**
+- `proof_ledger` is not a per-task gate. It must be green at T87, when every test exists, with at most C60's 7 added allowance rows.
+- The code-clarity suite report pins the guards crate's census (`.specs/features/code-clarity/suite-report.md`, rows After and Difference): every task that adds a guard test or lines re-pins it exactly in its own commit. This live pin taxes every later feature; to raise with the user.
+- `target_plan.tsv` is raised in the task that creates each target (the guards crate's `authoring`; a `piperine-abi-macros` row with `twins` and `expansion`), and the commit says the plan was raised by the approved design.
+- T84's `AGENTS.md` part is satisfied by `CLAUDE.md` (`AGENTS.md` is a pointer); T84's commit says so.
+- T66 renames the adapter `DigitalSide` to `DigitalSolverAdapter` before `DiscreteSide` becomes `DigitalSide`; T69 renames `BindSite` (code-clarity's `Site`) to `BoundNet`, `Ground` variant included.
+- `capabilities.tsv` marks the rows whose tests are the nearest ones with `approximate: <what is missing>` in its sixth column; C98's fall back to 1.0 is left for the Verifier unless Phase 2 has room for a focused test.
 **Dispatched:** none
 **Walked:** none
 
