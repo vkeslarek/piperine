@@ -1,0 +1,86 @@
+# Annex D. How each phase of the solver uses the ABI (informative)
+
+This annex is informative. It states what each phase of the solver does, so that the reader can check that each phase finds what it needs.
+
+**Load.** The loader calls `piperine_abi_1`, checks `Library.size` and `Library.minor`, and reads the
+device types. For a compiled design, the transpiler compares the default shape of every device type
+with the shape its own plan computed, entry by entry, and refuses the library on the first difference. A host reads the parameters of a default shape to learn each one's name,
+layout and initial value, and encodes the values it was given.
+
+**Create and bind.** The owner calls `create` once per instance. Bind validates the shape and reads it
+by group. From the *linkage* of each pin it finds the pin's net: a port's by its position, a
+parameter's by name, seeded with the given value or the pin's initial value, a session net's by its
+kind; a private pin gets a net of its own. From the *analog tables* the analog solver resolves every
+term to two equations and builds the sparsity pattern from the partials of the analog functions,
+directly and through the partials of a limit's proposed value; the pattern depends on declarations
+only and is fixed here. Each analog function is classified, by the aspects it writes, into the solves
+that need it. From the digital functions and the reactions the digital solver derives the one writer
+of every net, orders the digital functions, computes the **parameter cone** (the digital functions
+whose inputs derive only from parameters and session nets), and ignores every minimum delay under one
+tick.
+
+**A DC solve.** Each Newton iteration calls `evaluate` on the analog functions in two passes per instance: first the
+functions that write a limit, then those that write terms. A function is called only when the bytes it
+reads differ from those of its last call. Reads come from the solution vector, the analog copy, the
+limit memory and the call environment (`EQUILIBRIUM` is 1). A term with operator `DIRECT` is stamped in
+Norton form with the limit correction; one with `TIME_DERIVATIVE` contributes nothing; one with `DELAY`
+contributes its value. The solve has not converged while a limit's value and its proposed value differ
+beyond the limiting tolerance. Under homotopy the device sees only `MINIMUM_CONDUCTANCE` and
+`SOURCE_SCALE` move. At the accepted solution the solver evaluates the functions that write
+operating-point variables, crossings or step bounds. A trace is recorded whenever a function that
+writes one is called, and never causes a call. The same evaluation serves the analyses built on
+the linearized operating point: transfer function, pole-zero, S-parameters, adjoint sensitivity and
+periodic steady state.
+
+**The mixed operating point.** The digital solver starts: it writes every initial value, fires `START`
+and runs the digital functions once. The analog solver solves the equilibrium; while it does, every
+continuous pin that has a hold is tied to its hold potential. Crossings that fired are committed
+to their events; the digital solver runs the instant; changed discrete pins that analog functions
+read are delivered, and the round repeats, at most 20 times.
+
+**A transient step.** The owner takes a checkpoint of both sub-solvers and of the observation buffer.
+The analog solver proposes the end of the step (step control, step bounds, the stop time, the next due
+commit). The digital solver runs the instants due before it, and stops before a **landing**: an instant
+that changes a discrete pin an analog function reads, or fires a reaction that reads a continuous
+pin, or fires an `IRREVERSIBLE` reaction or a host waiter. The analog solver attempts the step on
+the values from before the instant. A rejection restores the checkpoint. On acceptance the instant
+runs, its changes are delivered with a restart mode, and the observations are flushed. The device is
+called by the two sub-solvers only, and is never told of a checkpoint, a rejection or a restore.
+
+**Crossings.** After an attempt converges, the analog solver evaluates the functions that write
+crossing values at the attempted point and compares each with its crossing reference. A crossing that
+went from non-positive to positive is located by secant with the Illinois rule, within the crossing's
+time and value tolerances; an unlocated one shortens the step. At acceptance its event is committed at
+microstep 0 of the accepted tick.
+
+**Horizon and irreversible reactions.** A reaction that reads the aspect `HORIZON` receives the last
+tick through which nothing that triggers it or that it reads can change. When another reaction's commit
+comes due earlier, the digital solver lowers the horizon and calls the reaction again; only the last
+call's commits stand. An `IRREVERSIBLE` reaction is never run ahead and receives an exact horizon.
+
+**The zero-width solve and the retake.** When a discrete pin that an analog function reads held a
+value at the end of one microstep and lost it later in the same instant, the owner delivers those
+passing values and asks for a solve of zero width at the instant's time. When the step that arrived
+read a jump and a crossing it produced changed what analog functions read, the owner retakes the step.
+An instant that ran to its end can be reopened at its next or its last microstep for this.
+
+**AC and noise.** No instant runs. With every limit at its proposed value, each term contributes its
+partials times the response of its operator (1, jω, e^(−jω·delay)). In AC, a partial of a term against
+a stimulus source's value injects the phasor that a function wrote. In noise, each noise source is an
+injection column with the density a function wrote; the report is keyed by the source's name. Only
+functions that read `FREQUENCY` are called again per frequency.
+
+**Host actions.** A host write to a parameter net or to a session net is first tried on the shadow
+store: the parameter cone runs, and then every where condition of every instance is read. If any is
+false the write is refused and nothing changes. If a digital function of the cone answers `RESHAPE`,
+the write is refused inside a transient; between analyses the owner destroys, re-creates and re-binds
+the instances. A write to a `STRUCTURAL` parameter re-creates on every accepted write and is refused
+during a run. A host write may address a byte offset inside a net, and may be tried without being made.
+A host drive of any other net is an ordinary commit by the host. A host waiter on an event is treated
+as an `IRREVERSIBLE` reaction.
+
+**Observation.** One sink receives changes of discrete nets, commits with the reaction and commit site
+that made them, crossings, records and traces. What the digital side observed is buffered until the
+step is accepted, and a rejection discards it. Trace records are kept through a rejection and delivered
+once an acceptance reaches their time. The host can also read
+operating-point variables, term values, the limits still active and the noise of each source by name.

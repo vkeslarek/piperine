@@ -47,12 +47,12 @@ reader who holds the nine kinds is oriented and can place anything else by looki
 | [`part_ii_tables.md`](part_ii_tables.md) | 4 Pins, 5 Linkage, 6 The analog tables | normative |
 | [`part_iii_code.md`](part_iii_code.md) | 7 Code, reads, writes and aspects, 8 Entry points, 9 Execution rules | normative |
 | [`part_iv_conformance.md`](part_iv_conformance.md) | 10 Validation, 11 Versioning, 12 Threading, 13 Error reporting | normative |
-| `annex_a_concepts.md` | the twelve contracts, the three merges by judgement, "where does X go?" | informative |
-| `annex_b_glossary.md` | every noun against the language specification | informative |
-| `annex_c_runtime_areas.md` | where memory is | informative |
-| `annex_d_solver_phases.md` | how each phase of the solver uses the ABI | informative |
+| [`annex_a_concepts.md`](annex_a_concepts.md) | the twelve contracts, the three merges by judgement, "where does X go?" | informative |
+| [`annex_b_glossary.md`](annex_b_glossary.md) | every noun against the language specification | informative |
+| [`annex_c_runtime_areas.md`](annex_c_runtime_areas.md) | where memory is | informative |
+| [`annex_d_solver_phases.md`](annex_d_solver_phases.md) | how each phase of the solver uses the ABI | informative |
 | `annex_e_rust_authoring.md` | the Rust authoring surface and the attributes | normative for the helpers of `piperine-abi` and for `piperine-abi-macros`, informative for the binary contract |
-| `annex_f_previous_contract.md` | the mapping from the contract before this one | informative |
+| [`annex_f_previous_contract.md`](annex_f_previous_contract.md) | the mapping from the contract before this one | informative |
 | `build.py` | builds the specification as one page | |
 
 Chapters 1 to 13 are normative and use MUST, MUST NOT, MAY and SHOULD as RFC 2119 does.

@@ -608,9 +608,9 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] each annex is marked informative
-- [ ] the structure guards pass
-- [ ] Gate check passes: Quick (`cargo test -p piperine-repository-guards --test documentation`)
+- [x] each annex is marked informative
+- [x] the structure guards pass
+- [x] Gate check passes: Quick (`cargo test -p piperine-repository-guards --test documentation`)
 
 **Tests**: integration
 **Gate**: quick
