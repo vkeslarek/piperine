@@ -106,7 +106,9 @@ cargo test -p piperine --test integrated      # small mixed-signal designs end t
    Only where there is truly no other way, an item-scoped `#[expect(lint, reason = "…")]`
    is allowed: the reason says why no design avoids it, and the guard lists each one.
 6. **Doc comments on every item.**
-7. **No macros** (`macro_rules!`, proc-macro codegen): data tables and methods instead.
+7. **No macros** (`macro_rules!`, proc-macro codegen): data tables and methods instead. One exception (MD-86):
+   the crate `piperine-abi-macros` defines the device-authoring attributes; they are used only in its own
+   tests and in the Book's listings, never in generated code, the solvers or the fixtures.
 8. **No language special cases:** builtins follow the same rules as user items and are
    declared in the MSL prelude (`std/`); no hidden peephole for one spelling.
 9. **No `unwrap`/`expect` on user-input paths.**

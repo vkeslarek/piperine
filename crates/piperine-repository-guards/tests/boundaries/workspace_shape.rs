@@ -242,6 +242,53 @@ fn state_records_the_solver_structure_decision() {
     }
 }
 
+/// Reads one decision of `STATE.md` by its heading.
+struct StateRecord;
+
+impl StateRecord {
+    /// The text of the section that starts at the heading line holding `title`, up to the next
+    /// `### ` heading; `None` when no heading holds it.
+    pub fn section<'a>(text: &'a str, title: &str) -> Option<&'a str> {
+        let body = text.split(title).nth(1)?;
+        Some(body.split("\n### ").next().unwrap_or(body))
+    }
+
+    /// What the device ABI decision must say: the words of the user and the places it fixes.
+    pub fn device_abi_phrases() -> [&'static str; 6] {
+        [
+            "aceito a proposta do piperine device abi",
+            "nao avanca a versão do ABI, ainda nao fizemos release",
+            "docs/abi/",
+            "ABI §n.m",
+            "piperine-abi-macros",
+            "region of a compiled file",
+        ]
+    }
+
+    /// The phrases of the device ABI decision that `text` lacks.
+    pub fn missing_device_abi_phrases(text: &str) -> Vec<&'static str> {
+        let heading = "the device ABI is rewritten in place as `docs/abi/`";
+        match StateRecord::section(text, heading) {
+            Some(section) => StateRecord::device_abi_phrases().into_iter().filter(|phrase| !section.contains(phrase)).collect(),
+            None => StateRecord::device_abi_phrases().to_vec(),
+        }
+    }
+}
+
+#[test]
+fn state_records_the_device_abi_decision() {
+    let text = std::fs::read_to_string(SourceTree::workspace_root().join(".specs/STATE.md")).expect("read STATE.md");
+    assert_eq!(StateRecord::missing_device_abi_phrases(&text), Vec::<&str>::new(), "the device ABI decision of STATE.md");
+}
+
+#[test]
+fn the_device_abi_guard_refuses_a_state_file_without_the_record() {
+    let planted = "### MD-85: another decision\n\nnothing about the ABI\n\n## Handoff Snapshot\n";
+    assert_eq!(StateRecord::missing_device_abi_phrases(planted), StateRecord::device_abi_phrases().to_vec());
+    let partial = "### MD-86: the device ABI is rewritten in place as `docs/abi/`\n\nonly `docs/abi/` here\n";
+    assert!(StateRecord::missing_device_abi_phrases(partial).contains(&"piperine-abi-macros"));
+}
+
 #[test]
 fn the_root_package_is_a_reexport_and_nothing_else() {
     // CLI-01 AC 3 (msl-cli T4): the root `src/lib.rs` holds `pub use piperine_api::*;` and no

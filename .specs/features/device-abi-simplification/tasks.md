@@ -233,9 +233,9 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] the record quotes "aceito a proposta do piperine device abi" and "nao avanca a versão do ABI, ainda nao fizemos release"
-- [ ] `state_records_the_device_abi_decision` passes and fails on a planted `STATE.md` without the record
-- [ ] Gate check passes: Quick (`cargo test -p piperine-repository-guards --test boundaries`)
+- [x] the record quotes "aceito a proposta do piperine device abi" and "nao avanca a versão do ABI, ainda nao fizemos release"
+- [x] `state_records_the_device_abi_decision` passes and fails on a planted `STATE.md` without the record
+- [x] Gate check passes: Quick (`cargo test -p piperine-repository-guards --test boundaries`)
 
 **Tests**: integration
 **Gate**: quick
