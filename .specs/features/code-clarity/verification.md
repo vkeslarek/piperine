@@ -4378,3 +4378,48 @@ None of them fails if a test target of `piperine-solver` declares its own `Devic
 4. **Exit 1 with 0 fail**: the dirty tree (V24-2).
 5. **Zero-warning build, guards crate green, no tolerance change**: confirmed.
 6. **book_buck** (integrated-tests C51, long-run C55, msl-cli C146): not counted.
+
+## Phases 24 to 25 — re-verification (fix round 1, 9d82f4205)
+
+**Round**: 2
+**Verdict**: FAIL (one Medium, one Low).
+- Every V24 finding is closed by its fix.
+- But `check_proofs.py code-clarity` rerun at 9d82f4205 on a clean tree is **63 pass, 1 fail, exit 1**. The `worklists` run fails `every_unnamed_test_has_exactly_one_verdict`, because V24-2's regeneration of every feature's `proofs.md` changed which tests are cited, and `uncited_tests.tsv` did not follow.
+- The committed code-clarity `proofs.md` says green, but it was taken at 6bbaa4470, before the other features' proofs were rewritten.
+
+**Verifier**: independent sub-agent (Opus; author != verifier). Every cargo command was run through `/var/tmp/piperine-lowmem.sh 3500M`, one at a time, with `CARGO_TARGET_DIR=/var/tmp/piperine-clarity-target TMPDIR=/var/tmp/pc-tmp`. Sampled features: code-clarity (above) and msl-elab (**43 pass, 0 fail, clean, exit 0** at 9d82f4205; the new C4 pointer `entry_points::an_unknown_top_is_one_diagnostic` passes). Neither rerun `proofs.md` was committed.
+
+### The V24 findings at 9d82f4205
+
+| Finding | Fix | Closed |
+| --- | --- | --- |
+| V24-1 | 0aa70362c: `## After` re-measured on an idle machine by one serial `cargo test --workspace --no-fail-fast`, the before method. Total 1 377 s against 2 202 s; the window and the load are written down. My own idle measure of `piperine-language` (244 s) matches its 249 s | yes |
+| V24-2 | afc1df650 and 9d82f4205: the 27 features read at the code HEAD 6bbaa4470 (transient-performance at afc1df650, same code), clean. The 3 book_buck proofs are the known exception. The other 13 features still read 68b70ac93, clean. Since then the only code changes are the guards and doc comments of c9d66c417 and 6bbaa4470, so this is noted, not a finding. The rewrite broke code-clarity's own `worklists` proof: see R2-1 | partly - R2-1 |
+| V24-3 | da9b7641f: one copy of the plan, no stray heading, `## Checks` at line 4018. T155's boxes stay `[ ]`, each with its reason written: book_buck red, `contract.rs` helper lines. That is honest, and `validate_tasks.py` exits 0 | yes |
+| V24-4 | 672bdcef0: the msl-elab C4 and msl-polish C15 pointers name the live tests (msl-elab passes, above). retire-vams-frontend C1's command keeps only paths that are absent. The orchestrator's retire decision, made under the user's delegation, is on the Handoff | yes |
+| V24-5 | bc193535e: C27 cites `abi_devices::every_hand_written_device_lives_in_the_fixtures_crate` and the note is corrected | yes |
+| V24-6 | c9d66c417 handles each case. Planted self-tests cover them, and so do my throwaway probes, not committed: | yes |
+| | - `--exact`: a short filter selects nothing; the full path selects. | |
+| | - `--skip`: by substring, including inside `$( … )`. | |
+| | - `--lib` with `--test`: runs both. | |
+| | - `--lib tran::`: does not reach a target test. | |
+| | - Two filters: either one matches. | |
+| | - A wrong module selects nothing. | |
+| | - Refused by name (`run_problem`): `--doc`, `--bin`, `--workspace`, `--all`, `--ignored`. | |
+| | - Several `-p`: every package is read. | |
+| | The `--test-threads=1` spelling is refused as unknown. That is a loud refusal, not a false pass | |
+| V24-7 | 6bbaa4470: the two broken comments are rewritten and `LRMW2-53` is gone. C16 probe: `ABC12-7`, `AB1-2`, `PIV2-03`, `LRMW2-53` after a `/` and `T148` are found; `MD-78`, `IEEE-754` and `CC-09a` are not. Its test would now fail on the old lines | yes (wording: R2-2) |
+
+### R2-1 (Medium): code-clarity's `worklists` proof is red at HEAD
+
+`cargo test -p piperine-repository-guards --test worklists`, `every_unnamed_test_has_exactly_one_verdict` (`tests/worklists.rs:64`), fails at 9d82f4205 against `.specs/features/code-clarity/uncited_tests.tsv`:
+- 9 tests are now unnamed and have no row. Examples: `piperine-api session a_leaf_text_is_read_by_the_leafs_type`, `piperine-ir model a_malformed_aggregate_type_is_refused`, `piperine-language elab_structure a_contribution_in_the_analog_blocks_own_list_still_lowers`.
+- 16 rows name tests that are now cited or gone. Examples: `piperine-api host an_undriven_top_input_keeps_its_initial_value`, `piperine-language msl nested_tuple_index`, `piperine-language pom check_reports_a_broken_parent_table`.
+
+The inventory reads the features' proof records, which afc1df650 and 9d82f4205 rewrote. The committed code-clarity `proofs.md` was written at 6bbaa4470, before that rewrite, so it shows 63 pass. `validate_verification.py` would accept a record that does not hold at HEAD. C24, C8 and C9's `worklists` proofs share this run.
+**Fix**: regenerate the verdict rows of `uncited_tests.tsv`: a `kept: …` verdict read from each new test's body, and the 16 stale rows deleted. Then rerun `check_proofs.py code-clarity` last, after every other feature's `proofs.md` is final.
+
+### R2-2 (Low): one rewritten comment now attributes to the spec a sentence it does not hold
+
+`crates/piperine-analog-solver/src/tolerances.rs:61`: "§6.5.8's acceptance asks for 'a tighter nature abstol observably tightens convergence on the connected net'". The quoted sentence was the Done-when of the old requirement LRMW2-53, and `docs/spec` holds no such text (`grep -rn "observably tightens" docs/spec` is empty). CC-10 AC 4 asks for comments that say what is true.
+**Fix**: say it is the acceptance of the per-node override, without the quote, or cite the test that shows it (`nature_abstol_inheritance`).
