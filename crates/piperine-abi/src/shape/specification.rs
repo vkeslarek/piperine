@@ -4,6 +4,7 @@
 //! names a kind or a flag in authored code.
 
 use crate::raw::ShapeLayout;
+use crate::shape::index::{ContinuousPinIndex, DiscretePinIndex, EventPinIndex};
 
 /// The kind of net a pin is on (ABI §5, `linkage_kind::*`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -328,6 +329,291 @@ impl<'a> EventPinSpecification<'a> {
     }
 }
 
+/// What a term does with its value (ABI §6.1, `term_operator::*`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TermOperator {
+    /// The solver adds the value.
+    Direct,
+    /// The solver differentiates the value in time.
+    TimeDerivative,
+    /// The solver uses the value as it was some seconds earlier.
+    Delay,
+}
+
+impl TermOperator {
+    /// The contract's `term_operator::*` constant.
+    pub const fn value(self) -> u32 {
+        match self {
+            TermOperator::Direct => 1,
+            TermOperator::TimeDerivative => 2,
+            TermOperator::Delay => 3,
+        }
+    }
+}
+
+/// One end of a term: a continuous pin, or the reference node (ABI §6, `GROUND`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TermEnd {
+    /// A continuous pin.
+    Pin(ContinuousPinIndex),
+    /// The reference node, which has no equation.
+    Ground,
+}
+
+impl TermEnd {
+    /// The contract's `GROUND`.
+    pub const GROUND: u32 = u32::MAX;
+
+    /// The field value: the pin's position, or `GROUND`.
+    pub const fn value(self) -> u32 {
+        match self {
+            TermEnd::Pin(pin) => pin.position(),
+            TermEnd::Ground => Self::GROUND,
+        }
+    }
+}
+
+/// A tolerance or bound that a discrete pin gives, or the session's own (ABI §6, `SESSION_DEFAULT`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ToleranceSource {
+    /// A discrete pin holding a real at byte 0.
+    Pin(DiscretePinIndex),
+    /// The session's own tolerance or bound.
+    SessionDefault,
+}
+
+impl ToleranceSource {
+    /// The contract's `SESSION_DEFAULT`.
+    pub const SESSION_DEFAULT: u32 = u32::MAX - 1;
+
+    /// The field value: the pin's position, or `SESSION_DEFAULT`.
+    pub const fn value(self) -> u32 {
+        match self {
+            ToleranceSource::Pin(pin) => pin.position(),
+            ToleranceSource::SessionDefault => Self::SESSION_DEFAULT,
+        }
+    }
+}
+
+/// A row of the term table (ABI §6.1).
+#[derive(Clone, Debug)]
+pub struct TermSpecification<'a> {
+    /// The term's name.
+    pub name: &'a str,
+    /// The source position, normally `file:line:col`.
+    pub origin: &'a str,
+    /// What the solver does with the value.
+    pub operator: TermOperator,
+    /// The pin the term counts with a plus sign.
+    pub positive: TermEnd,
+    /// The pin the term counts with a minus sign.
+    pub negative: TermEnd,
+    /// The truncation tolerance of a time derivative.
+    pub state_tolerance: ToleranceSource,
+    /// The history bound of a delay.
+    pub maximum_delay: ToleranceSource,
+}
+
+impl<'a> TermSpecification<'a> {
+    /// A term between two ends, with the session's tolerance and bound.
+    pub fn new(name: &'a str, operator: TermOperator, positive: TermEnd, negative: TermEnd) -> Self {
+        Self {
+            name,
+            origin: "",
+            operator,
+            positive,
+            negative,
+            state_tolerance: ToleranceSource::SessionDefault,
+            maximum_delay: ToleranceSource::SessionDefault,
+        }
+    }
+
+    /// The same term with a source position.
+    pub fn origin(mut self, origin: &'a str) -> Self {
+        self.origin = origin;
+        self
+    }
+
+    /// The same term with the pin that gives its state tolerance.
+    pub fn state_tolerance(mut self, source: ToleranceSource) -> Self {
+        self.state_tolerance = source;
+        self
+    }
+
+    /// The same term with the pin that gives its maximum delay.
+    pub fn maximum_delay(mut self, source: ToleranceSource) -> Self {
+        self.maximum_delay = source;
+        self
+    }
+}
+
+/// A row of the limit table (ABI §6.2).
+#[derive(Clone, Debug)]
+pub struct LimitSpecification<'a> {
+    /// The limit's name.
+    pub name: &'a str,
+    /// The source position, normally `file:line:col`.
+    pub origin: &'a str,
+}
+
+impl<'a> LimitSpecification<'a> {
+    /// A limit with a name.
+    pub fn new(name: &'a str) -> Self {
+        Self { name, origin: "" }
+    }
+
+    /// The same limit with a source position.
+    pub fn origin(mut self, origin: &'a str) -> Self {
+        self.origin = origin;
+        self
+    }
+}
+
+/// What a small-signal source injects (ABI §6.3, `small_signal_source_kind::*`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SmallSignalSourceKind {
+    /// A spectral density, one real.
+    Noise,
+    /// A phasor, two reals.
+    Stimulus,
+}
+
+impl SmallSignalSourceKind {
+    /// The contract's `small_signal_source_kind::*` constant.
+    pub const fn value(self) -> u32 {
+        match self {
+            SmallSignalSourceKind::Noise => 1,
+            SmallSignalSourceKind::Stimulus => 2,
+        }
+    }
+
+    /// The bytes of the strength: one real for noise, two for a stimulus.
+    pub const fn strength_bytes(self) -> u32 {
+        match self {
+            SmallSignalSourceKind::Noise => 8,
+            SmallSignalSourceKind::Stimulus => 16,
+        }
+    }
+}
+
+/// A row of the small-signal source table (ABI §6.3).
+#[derive(Clone, Debug)]
+pub struct SmallSignalSourceSpecification<'a> {
+    /// The source's name.
+    pub name: &'a str,
+    /// The source position, normally `file:line:col`.
+    pub origin: &'a str,
+    /// What the source injects.
+    pub kind: SmallSignalSourceKind,
+}
+
+impl<'a> SmallSignalSourceSpecification<'a> {
+    /// A small-signal source of a kind.
+    pub fn new(name: &'a str, kind: SmallSignalSourceKind) -> Self {
+        Self { name, origin: "", kind }
+    }
+
+    /// The same source with a source position.
+    pub fn origin(mut self, origin: &'a str) -> Self {
+        self.origin = origin;
+        self
+    }
+}
+
+/// A row of the crossing table (ABI §6.4).
+#[derive(Clone, Debug)]
+pub struct CrossingSpecification<'a> {
+    /// The crossing's name.
+    pub name: &'a str,
+    /// The source position, normally `file:line:col`.
+    pub origin: &'a str,
+    /// The event pin the crossing fires.
+    pub event_pin: EventPinIndex,
+    /// The time tolerance of locating the crossing.
+    pub time_tolerance: ToleranceSource,
+    /// The value tolerance of locating the crossing.
+    pub value_tolerance: ToleranceSource,
+}
+
+impl<'a> CrossingSpecification<'a> {
+    /// A crossing that fires an event pin, with the session's tolerances.
+    pub fn new(name: &'a str, event_pin: EventPinIndex) -> Self {
+        Self {
+            name,
+            origin: "",
+            event_pin,
+            time_tolerance: ToleranceSource::SessionDefault,
+            value_tolerance: ToleranceSource::SessionDefault,
+        }
+    }
+
+    /// The same crossing with a source position.
+    pub fn origin(mut self, origin: &'a str) -> Self {
+        self.origin = origin;
+        self
+    }
+
+    /// The same crossing with the pin that gives its time tolerance.
+    pub fn time_tolerance(mut self, source: ToleranceSource) -> Self {
+        self.time_tolerance = source;
+        self
+    }
+
+    /// The same crossing with the pin that gives its value tolerance.
+    pub fn value_tolerance(mut self, source: ToleranceSource) -> Self {
+        self.value_tolerance = source;
+        self
+    }
+}
+
+/// A row of the operating-point variable table (ABI §6.5).
+#[derive(Clone, Debug)]
+pub struct OperatingPointVariableSpecification<'a> {
+    /// The variable's name.
+    pub name: &'a str,
+    /// The source position, normally `file:line:col`.
+    pub origin: &'a str,
+    /// The layout of the value.
+    pub layout: &'a ShapeLayout<'a>,
+}
+
+impl<'a> OperatingPointVariableSpecification<'a> {
+    /// An operating-point variable of a layout.
+    pub fn new(name: &'a str, layout: &'a ShapeLayout<'a>) -> Self {
+        Self { name, origin: "", layout }
+    }
+
+    /// The same variable with a source position.
+    pub fn origin(mut self, origin: &'a str) -> Self {
+        self.origin = origin;
+        self
+    }
+}
+
+/// A row of the trace table (ABI §6.6).
+#[derive(Clone, Debug)]
+pub struct TraceSpecification<'a> {
+    /// The trace's name.
+    pub name: &'a str,
+    /// The source position, normally `file:line:col`.
+    pub origin: &'a str,
+    /// The layout of a record.
+    pub layout: &'a ShapeLayout<'a>,
+}
+
+impl<'a> TraceSpecification<'a> {
+    /// A trace of a layout.
+    pub fn new(name: &'a str, layout: &'a ShapeLayout<'a>) -> Self {
+        Self { name, origin: "", layout }
+    }
+
+    /// The same trace with a source position.
+    pub fn origin(mut self, origin: &'a str) -> Self {
+        self.origin = origin;
+        self
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -464,5 +750,99 @@ mod tests {
         let pin = EventPinSpecification::new("e", Linkage::start()).origin("a.msl:5:6");
         assert_eq!((pin.name, pin.origin), ("e", "a.msl:5:6"));
         assert_eq!(pin.linkage, Linkage::start());
+    }
+
+    #[test]
+    fn each_term_operator_has_its_constant() {
+        let cases = [(TermOperator::Direct, 1), (TermOperator::TimeDerivative, 2), (TermOperator::Delay, 3)];
+        for (operator, value) in cases {
+            assert_eq!(operator.value(), value);
+        }
+    }
+
+    #[test]
+    fn a_term_keeps_name_operator_and_both_ends() {
+        let term = TermSpecification::new("t", TermOperator::Delay, TermEnd::Pin(ContinuousPinIndex::at(2)), TermEnd::Ground);
+        assert_eq!((term.name, term.origin, term.operator), ("t", "", TermOperator::Delay));
+        assert_eq!((term.positive.value(), term.negative.value()), (2, u32::MAX));
+    }
+
+    #[test]
+    fn a_term_keeps_its_origin() {
+        let term = TermSpecification::new("t", TermOperator::Direct, TermEnd::Ground, TermEnd::Ground).origin("a.msl:1:1");
+        assert_eq!(term.origin, "a.msl:1:1");
+    }
+
+    #[test]
+    fn a_term_names_the_session_default_until_a_pin_is_given() {
+        let term = TermSpecification::new("t", TermOperator::Direct, TermEnd::Ground, TermEnd::Ground);
+        assert_eq!((term.state_tolerance.value(), term.maximum_delay.value()), (u32::MAX - 1, u32::MAX - 1));
+    }
+
+    #[test]
+    fn a_term_keeps_its_state_tolerance_pin() {
+        let term = TermSpecification::new("t", TermOperator::TimeDerivative, TermEnd::Ground, TermEnd::Ground)
+            .state_tolerance(ToleranceSource::Pin(DiscretePinIndex::at(4)));
+        assert_eq!(term.state_tolerance, ToleranceSource::Pin(DiscretePinIndex::at(4)));
+        assert_eq!(term.maximum_delay, ToleranceSource::SessionDefault);
+    }
+
+    #[test]
+    fn a_term_keeps_its_maximum_delay_pin() {
+        let term = TermSpecification::new("t", TermOperator::Delay, TermEnd::Ground, TermEnd::Ground)
+            .maximum_delay(ToleranceSource::Pin(DiscretePinIndex::at(5)));
+        assert_eq!(term.maximum_delay.value(), 5);
+        assert_eq!(term.state_tolerance, ToleranceSource::SessionDefault);
+    }
+
+    #[test]
+    fn a_limit_keeps_name_and_origin() {
+        let limit = LimitSpecification::new("l").origin("a.msl:2:2");
+        assert_eq!((limit.name, limit.origin), ("l", "a.msl:2:2"));
+    }
+
+    #[test]
+    fn each_small_signal_source_kind_has_its_constant_and_strength() {
+        assert_eq!((SmallSignalSourceKind::Noise.value(), SmallSignalSourceKind::Noise.strength_bytes()), (1, 8));
+        assert_eq!((SmallSignalSourceKind::Stimulus.value(), SmallSignalSourceKind::Stimulus.strength_bytes()), (2, 16));
+    }
+
+    #[test]
+    fn a_small_signal_source_keeps_name_kind_and_origin() {
+        let source = SmallSignalSourceSpecification::new("n", SmallSignalSourceKind::Noise).origin("a.msl:3:3");
+        assert_eq!((source.name, source.origin, source.kind), ("n", "a.msl:3:3", SmallSignalSourceKind::Noise));
+    }
+
+    #[test]
+    fn a_crossing_keeps_name_origin_and_event_pin() {
+        let crossing = CrossingSpecification::new("c", EventPinIndex::at(1)).origin("a.msl:4:4");
+        assert_eq!((crossing.name, crossing.origin, crossing.event_pin), ("c", "a.msl:4:4", EventPinIndex::at(1)));
+    }
+
+    #[test]
+    fn a_crossing_names_the_session_default_until_a_pin_is_given() {
+        let crossing = CrossingSpecification::new("c", EventPinIndex::at(0));
+        assert_eq!(crossing.time_tolerance, ToleranceSource::SessionDefault);
+        assert_eq!(crossing.value_tolerance, ToleranceSource::SessionDefault);
+    }
+
+    #[test]
+    fn a_crossing_keeps_its_time_and_value_tolerance_pins() {
+        let crossing = CrossingSpecification::new("c", EventPinIndex::at(0))
+            .time_tolerance(ToleranceSource::Pin(DiscretePinIndex::at(6)))
+            .value_tolerance(ToleranceSource::Pin(DiscretePinIndex::at(7)));
+        assert_eq!((crossing.time_tolerance.value(), crossing.value_tolerance.value()), (6, 7));
+    }
+
+    #[test]
+    fn an_operating_point_variable_keeps_name_origin_and_layout() {
+        let variable = OperatingPointVariableSpecification::new("o", &crate::layout::F64).origin("a.msl:5:5");
+        assert_eq!((variable.name, variable.origin, variable.layout.size), ("o", "a.msl:5:5", 8));
+    }
+
+    #[test]
+    fn a_trace_keeps_name_origin_and_layout() {
+        let trace = TraceSpecification::new("r", &crate::layout::BIT).origin("a.msl:6:6");
+        assert_eq!((trace.name, trace.origin, trace.layout.size), ("r", "a.msl:6:6", 1));
     }
 }

@@ -1204,8 +1204,8 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] one test per table and per field
-- [ ] Gate check passes: Quick (`cargo test -p piperine-abi`)
+- [x] one test per table and per field
+- [x] Gate check passes: Quick (`cargo test -p piperine-abi`)
 
 **Tests**: unit
 **Gate**: quick
