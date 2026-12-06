@@ -1,0 +1,335 @@
+# Part III. Code and aspects, entry points, execution rules
+
+This part is normative. The words MUST, MUST NOT, MAY and SHOULD are used as in RFC 2119. "The solver" means the three solver crates together; "the producer" is whoever built a library or a shape; "the caller" is the code that calls an entry point. A section is cited as `ABI §n.m`.
+
+## 7. Code, reads, writes and aspects
+
+```rust
+#[repr(C)] pub struct Read    { pub aspect: u32 /* @0 */, pub index: u32 /* @4 */, pub element: u64 /* @8 */ }  // size 16
+#[repr(C)] pub struct Write   { pub aspect: u32 /* @0 */, pub index: u32 /* @4 */ }                              // size 8
+#[repr(C)] pub struct Partial { pub write: u32, pub write_offset: u32, pub read: u32, pub read_offset: u32 }     // size 16
+
+#[repr(C)] pub struct Function {
+    pub name: Str,              // @0
+    pub origin: Str,            // @16
+    pub flags: u32,             // @32  function_flag::OWNS_LIMIT_CORRECTION 1
+    pub reads: List<Read>,      // @40
+    pub writes: List<Write>,    // @64
+    pub partials: List<Partial>,// @88      size 112
+}
+
+#[repr(C)] pub struct Reaction {
+    pub name: Str,                      // @0
+    pub origin: Str,                    // @16
+    pub flags: u32,                     // @32  reaction_flag::IRREVERSIBLE 1
+    pub triggering_events: List<u32>,   // @40  indices into event_pins
+    pub reads: List<Read>,              // @64
+    pub commit_sites: List<CommitSite>, // @88      size 112
+}
+
+#[repr(C)] pub struct CommitSite {
+    pub target: Write,          // @0   aspect DISCRETE_PIN_VALUE or EVENT_PIN_FIRED
+    pub offset: u32,            // @8   the first byte commits through the site may write
+    pub length: u32,            // @12  the number of such bytes; an event pin has none
+    pub flags: u32,             // @16  commit_site_flag::REPLACES_PENDING 1
+    pub minimum_delay: f64,     // @24  seconds      size 32
+}
+```
+
+**7.1 Aspects.** An aspect is one facet of the entries of one table. *Reading* an aspect gives the
+facet's present state, and *writing* it sets that state; an aspect never names two facets. Every aspect
+names at most one table: eight aspects name none, the seven of the call environment and the step bound. `Read.index` and
+`Write.index` index the aspect's table; for an aspect with no table the index MUST be 0.
+
+`Read.element` chooses an element of an array and is taken only by the three aspects of a discrete pin;
+it MUST be 0 elsewhere. It is 0 for a single value. For an array it is a constant element below the
+element count, or `WHOLE_ARRAY` (`u64::MAX`), in which case the read holds an `ArrayView` (8.6).
+
+| `aspect::` | Value | Table | Bytes | Read | Written |
+| --- | --- | --- | --- | --- | --- |
+| `CONTINUOUS_PIN_VALUE` | 1 | `continuous_pins` | 8 | the iterate; in a reaction, the accepted solution of its instant | — |
+| `DISCRETE_PIN_VALUE` | 2 | `discrete_pins` | the layout | its bytes | its new bytes |
+| `DISCRETE_PIN_PREVIOUS` | 3 | `discrete_pins` | the layout | its bytes before its latest change | — |
+| `DISCRETE_PIN_CHANGED` | 4 | `discrete_pins` | 1 | 1 when it changed in this microstep | — |
+| `EVENT_PIN_FIRED` | 5 | `event_pins` | 1 | 1 when it fired in this microstep | nonzero fires it |
+| `TERM_VALUE` | 6 | `terms` | 8 | — | the term's value |
+| `TERM_DELAY` | 7 | `terms` | 8 | — | the delay, in seconds, of a `DELAY` term |
+| `LIMIT_VALUE` | 8 | `limits` | 8 | `x̂` | `x̂` |
+| `LIMIT_PREVIOUS` | 9 | `limits` | 8 | the value held before this iteration | — |
+| `LIMIT_AGE` | 10 | `limits` | 1 | 0 none held; 1 from the last accepted solution; 2 from the previous iteration | — |
+| `LIMIT_PROPOSED` | 11 | `limits` | 8 | — | `x` |
+| `SMALL_SIGNAL_SOURCE_VALUE` | 12 | `small_signal_sources` | 8 | 0 | — |
+| `SMALL_SIGNAL_SOURCE_STRENGTH` | 13 | `small_signal_sources` | 8 for `NOISE`, 16 for `STIMULUS` | — | the strength (6.3) |
+| `CROSSING_VALUE` | 14 | `crossings` | 8 | — | the value |
+| `OPERATING_POINT_VARIABLE_VALUE` | 15 | `operating_point_variables` | the layout | — | the value |
+| `TRACE_RECORD` | 16 | `traces` | the layout | — | the record |
+| `TIME` | 17 | — | 8 | the time of the solve or instant, in seconds; 0 where time does not exist | — |
+| `FREQUENCY` | 18 | — | 8 | the frequency of the sweep point; else 0 | — |
+| `EQUILIBRIUM` | 19 | — | 1 | 1 in an equilibrium solve, or an instant of one | — |
+| `MINIMUM_CONDUCTANCE` | 20 | — | 8 | the continuation conductance; at rest, the session's | — |
+| `SOURCE_SCALE` | 21 | — | 8 | the continuation scale of the independent sources; at rest, 1 | — |
+| `TICK` | 22 | — | 8 (`I64`) | the last tick not after the instant | — |
+| `HORIZON` | 23 | — | 8 (`I64`) | the last tick through which nothing that triggers the reaction, or that it reads, can change | — |
+| `STEP_BOUND` | 24 | — | 8 | — | a **step bound**: the next transient step is at most this many seconds |
+
+Aspects 1 to 16 are named `<TABLE>_<FACET>`. Aspects 17 to 23 are the **call environment**: the values
+that belong to one call and to no net. `TIME`, `FREQUENCY`, `MINIMUM_CONDUCTANCE`, `SOURCE_SCALE` and
+`EQUILIBRIUM` are the language's `now()`, `freq()`, `gmin()`, `source_scale()` and `analysis(Static)`.
+The environment of an instant is not that of a solve: in an instant the two continuation values are at
+rest.
+
+Aspect 24, `STEP_BOUND`, is not part of the environment. It is a result of an analog function, like a
+term's value, that needs no table because the solver keeps nothing for it but the smallest: the
+language's `bound_step(dt)`. A function MAY write it more than once, each write with its own buffer. At
+an accepted solution the solver takes the smallest of every step bound that the kept results of the
+functions hold. Positive infinity bounds nothing; any other value MUST be finite and positive, and the
+fault names the function.
+
+**7.2 The two kinds of function.** A function is **analog** when it writes an analog table or
+`STEP_BOUND`, and **digital** when it writes a pin. A function MUST NOT do both. The kind is not
+stored: it is this definition, and `piperine-abi` implements it once for every consumer.
+
+Two sorts of function are never called. One that writes nothing is neither kind; its reads are checked
+for known constants and indices in range (V2, V3) and for nothing else; this costs nothing, because
+neither solver calls a function that writes nothing. One whose only writes are traces is analog, and no
+solve needs it (6.6).
+
+| | Analog function | Digital function |
+| --- | --- | --- |
+| Called by | the analog solver | the digital solver |
+| Called when | a solve needs one of its writes other than a trace, and the bytes it reads differ from those of its last call | at a microstep, in dependency order, when something it reads changed; once at the first instant of an analysis from initial values; and on the shadow store |
+| Partials wanted | those against continuous pins, limits and small-signal sources; every one in a sensitivity analysis | none; every one in a sensitivity analysis |
+| Statuses | `OK`, `FAULT` | `OK`, `FAULT`, and `RESHAPE` under 9.3 |
+| A fault is reported with | the instance path, the function's name and origin | the tick and the instance path |
+
+**7.3 Who may use an aspect.** A read, a write or a commit target outside this table is refused (rule
+V8).
+
+| Aspect | Analog function | Digital function | Reaction |
+| --- | --- | --- | --- |
+| `CONTINUOUS_PIN_VALUE` | read | — | read |
+| `DISCRETE_PIN_VALUE` | read | read, write | read; commit target |
+| `DISCRETE_PIN_PREVIOUS` | read | read | read |
+| `DISCRETE_PIN_CHANGED` | — | read, under condition 1 | read |
+| `EVENT_PIN_FIRED` | — | read, under condition 1; write | read; commit target |
+| `TERM_VALUE`, `LIMIT_PROPOSED`, `SMALL_SIGNAL_SOURCE_STRENGTH`, `CROSSING_VALUE`, `OPERATING_POINT_VARIABLE_VALUE`, `TRACE_RECORD`, `STEP_BOUND` | write | — | — |
+| `TERM_DELAY` | write, on a term whose operator is `DELAY` | — | — |
+| `LIMIT_VALUE` | read, write | — | — |
+| `LIMIT_PREVIOUS`, `LIMIT_AGE`, `SMALL_SIGNAL_SOURCE_VALUE` | read | — | — |
+| `TIME`, `EQUILIBRIUM` | read | — | read |
+| `FREQUENCY` | read | — | — |
+| `MINIMUM_CONDUCTANCE`, `SOURCE_SCALE` | read | read | read |
+| `TICK`, `HORIZON` | — | — | read |
+
+Three conditions belong to the same rule.
+
+1. *A change produces only an occurrence.* A digital function that reads `DISCRETE_PIN_CHANGED` or
+   `EVENT_PIN_FIRED` MUST write nothing but `EVENT_PIN_FIRED`. A change is visible for one microstep,
+   so a value computed from it would outlive what it was computed from.
+2. *Untracked nets.* No function reads any aspect of a discrete pin flagged `UNTRACKED` or
+   `RECORD_STREAM`, and a reaction reads only its value.
+3. *No arrays in analog code.* An analog function MUST NOT read a discrete pin that is an array.
+
+Condition 3 costs no capability. The front end never emits such a read: for each array element that an
+`analog` block reads it makes a single-valued mirror, defined as that element, and the analog code
+reads the mirror.
+
+**7.4 Partials.** A partial declares that the function computes ∂ `writes[write]` at byte
+`write_offset` / ∂ `reads[read]` at byte `read_offset`. Both bytes MUST be the start of a real. The
+partials of a function are exact on the declared pattern. The solver reads the pattern at bind and
+never again.
+
+**7.5 Commit sites.** A reaction makes commits only through its commit sites. A site names its target
+as a `Write` does, and gives the byte range that commits through it MAY write; the range lies inside
+the target's bytes, so it is empty for an event pin. `REPLACES_PENDING`: each commit through the site
+removes every pending commit of the site. `minimum_delay` is a promise that every commit through the
+site has a delay of at least that many seconds. A promise under one tick of the session, zero included,
+promises nothing and is ignored at bind; a commit that breaks a kept promise is a fault.
+
+## 8. Entry points
+
+```rust
+#[repr(C)] pub struct FunctionFrame {
+    pub size: u32,                      // @0
+    pub reads: *const *const u8,        // @8   one pointer per read
+    pub writes: *const *mut u8,         // @16  one pointer per write
+    pub wanted: *const u8,              // @24  one byte per partial: 1 when the caller wants it
+    pub partials: *mut f64,             // @32  one real per partial, zeroed
+    pub message: *mut FailureMessage,   // @40      size 48
+}
+
+#[repr(C)] pub struct ReactionFrame {
+    pub size: u32,                          // @0
+    pub reads: *const *const u8,            // @8
+    pub commit_queue: *const CommitQueue,   // @16
+    pub commit_queue_context: *mut c_void,  // @24
+    pub message: *mut FailureMessage,       // @32      size 40
+}
+
+#[repr(C)] pub struct CommitQueue {
+    pub size: u32,                      // @0
+    pub commit: CommitFunction,         // @8       size 16
+}
+
+#[repr(C)] pub struct ArrayView {
+    pub context: *const c_void,         // @0
+    pub element_count: u64,             // @8
+    pub element_size: u32,              // @16
+    pub read: ArrayReadFunction,        // @24      size 32
+}
+```
+
+| Type | Signature |
+| --- | --- |
+| `CreateFunction` | `unsafe extern "C" fn(*const DeviceType, List<ParameterValue>, *mut FailureMessage) -> Created` |
+| `DestroyFunction` | `unsafe extern "C" fn(*mut Instance)` |
+| `EvaluateFunction` | `unsafe extern "C" fn(*mut Instance, index: u32, *const FunctionFrame) -> u32` |
+| `ReactFunction` | `unsafe extern "C" fn(*mut Instance, index: u32, *const ReactionFrame) -> u32` |
+| `CommitFunction` | `unsafe extern "C" fn(context: *mut c_void, commit_site: u32, element: u64, offset: u32, length: u32, bytes: *const u8, after: f64) -> u32` |
+| `ArrayReadFunction` | `unsafe extern "C" fn(context: *const c_void, element: u64, aspect: u32) -> *const u8` |
+
+The statuses are `OK` 1, `FAULT` 2, `RESHAPE` 3 and `FINISH` 4.
+
+The device has five entries (`piperine_abi_1`, `create`, `destroy`, `evaluate`, `react`) and the solver
+two (`commit`, `ArrayView.read`). The struct `CommitQueue` is the reaction's handle on the run-time
+area of the same name (annex C); the two share the name on purpose.
+
+### 8.1 Rules common to every entry
+
+**8.1.1** No entry may let a panic or an exception cross the boundary, in either direction.
+
+**8.1.2** Every pointer of a frame is valid for the duration of the call only. The device MUST NOT
+keep one.
+
+**8.1.3** `reads[i]` and `writes[j]` carry **no alignment guarantee**. The device MUST read and write
+through them by copy. `wanted` and `partials` are aligned arrays of `u8` and `f64`. Each read and write
+buffer has exactly the byte length that the shape gives its aspect.
+
+**8.1.4** The caller zeroes `message` before the call. The device writes it only when it returns
+`FAULT` or `RESHAPE`: a code of its own choosing, and up to 248 bytes of UTF-8 text.
+
+**8.1.5** A reader of a frame or of a `CommitQueue` MUST NOT read a field at or beyond its `size`
+(section 11).
+
+### 8.2 `create`
+
+*Preconditions.* `device_type` is a live device type. Every value names a parameter of the default
+shape and has the byte length of 2.5.
+
+*Postconditions.* On `OK`, `instance` is non-null and `shape` is a valid shape that obeys 3.3. The
+device has kept no pointer into the values.
+
+*Statuses.* `OK`, `FAULT`. A device type that cannot build an instance for these values returns
+`FAULT`. `create` never returns `RESHAPE`: it returns the shape that fits the values.
+
+*The caller's checks.* The caller (`InstanceHandle::create`) MUST validate the returned shape (section
+17) and MUST check it against the default shape as 3.3 requires, before any other call on the
+instance. These checks are the caller's, so that they hold for a library written in any language; the
+Rust thunk on the device's side MAY repeat them to fail earlier.
+
+### 8.3 `destroy`
+
+*Precondition.* No call on the instance is in progress, and none follows. *Postcondition.* The
+instance is freed and its reference to its shape released.
+
+### 8.4 `evaluate`
+
+`evaluate(instance, index, frame)` runs `functions[index]`.
+
+*Preconditions.* `index` is in range. The frame holds one read pointer per entry of `reads`, filled
+with the bytes of that aspect; one write pointer per entry of `writes`; and `wanted` and `partials`
+with one entry per entry of the function's `partials`. A write buffer holds the bytes that the last
+call left in it, or the present state of the facet for a pin. There is one exception: the buffer of a
+`TRACE_RECORD` is all zero at every call (6.6).
+
+*Postconditions.* On `OK`, every write buffer holds the function's output, and `partials[p]` holds the
+exact derivative for every `p` with `wanted[p] = 1`; an unwanted entry MAY be left zero.
+
+*Purity.* The writes and the partials MUST depend only on the bytes read. An instance MAY keep scratch
+and caches that nothing can observe. The solver relies on this to skip a call whose read bytes did not
+change, to call twice, to call on a copy of its storage, and to call in any order.
+
+*Statuses.* `OK` and `FAULT`; and `RESHAPE` from a digital function, under the two conditions of 9.3.
+
+*Callers.* The analog solver calls the analog functions, inside solves and at accepted solutions. The
+digital solver calls the digital functions, at instants and on the shadow store. The sensitivity
+analysis calls both, with every partial wanted.
+Section 7.2 has the schedule of each.
+
+### 8.5 `react`
+
+`react(instance, index, frame)` runs `reactions[index]`.
+
+*Preconditions.* An event of `triggering_events` fired in the present microstep. The reads are those
+of a snapshot taken before any reaction of the microstep ran. `commit_queue` and its context are valid
+for this call only.
+
+*Postconditions.* The reaction's only effect is the commits it made. It MUST be a function of its
+reads: it carries nothing from one call to the next, except through discrete pins it reads and
+commits to.
+
+*Repetition.* The solver MAY call a reaction more than once in one microstep, with a smaller `HORIZON`
+each time. Only the commits of the last call stand.
+
+*Statuses.* `OK`; `FAULT`; `FINISH`, which ends the analysis after the present instant.
+
+*`IRREVERSIBLE`.* A reaction whose effect the solver cannot undo, because it touches state outside the
+run-time data areas, MUST carry this flag. The solver then never runs it ahead of the accepted analog
+time, gives it an exact horizon, and calls it once.
+
+### 8.6 `CommitQueue.commit` and `ArrayView.read`
+
+`commit(context, commit_site, element, offset, length, bytes, after)` asks for a commit through
+`commit_sites[commit_site]` of the calling reaction.
+
+*Preconditions.* It is called inside the `react` call that received this queue. `offset` and `length`
+lie inside the site's declared range. `element` is 0 for a single value and for an event pin, and below the
+element count for an array. `after` is not NaN, and is at least the site's kept `minimum_delay`.
+
+*Effect.* With `after ≤ 0`, or a delay that rounds to no tick, the commit is due at the next microstep.
+Otherwise it is due at microstep 0 of the tick nearest to the present time plus `after`. Positive
+infinity is never due.
+
+*Statuses.* `OK`, `FAULT`. A refused commit fails the reaction even when the device ignores the status.
+
+`read(context, element, aspect)` returns the bytes of one element of an array, as the call's snapshot
+has it, for `DISCRETE_PIN_VALUE`, `DISCRETE_PIN_PREVIOUS` or `DISCRETE_PIN_CHANGED`
+(one byte). The pointer is valid until the call that holds the view returns.
+
+## 9. Execution rules
+
+**9.1 Order.** Digital functions run in dependency order, when something they read changed, and once
+at the first instant of an analysis from initial values. A dependency loop is legal only through
+nets flagged `RELAXED_LOOP_ALLOWED`. The order of the reactions of one microstep MUST NOT
+be observable.
+
+**9.2 Commits.** Commits to the same bytes that apply in one microstep are ordered by (the instant
+each was made, the index of its commit site, the order of the calls); the last is the value. A commit
+removes the pending commits of its own site, to overlapping bytes of the same element, that are due at
+or after its own due instant. One writer is allowed per net, and per element of an array net: the
+digital function that writes it, or the instance whose commit sites name it, or else the host.
+
+**9.3 `RESHAPE` and `STRUCTURAL`.** There are two ways for a parameter to require another shape. A
+parameter is `STRUCTURAL` when every change of it selects a shape; the producer knows this statically,
+and the owner re-creates the instances on each accepted write without asking the device. A digital
+function answers `RESHAPE` when one particular value of an ordinary parameter, or of a session net,
+does not fit the present shape; only the device can tell.
+
+`RESHAPE` is legal when two conditions hold together:
+
+1. the function lies inside the parameter cone;
+2. the call is made on the shadow store, to try a host write.
+
+In every other call, and from any other entry, `RESHAPE` is a fault that names the function. Because
+every host write to a parameter net or a session net is tried on the shadow first, a write that would
+need another shape is found there. The owner refuses such a write inside a transient; between analyses
+it destroys, re-creates and re-binds the instances.
+
+**9.4 Host writes and where conditions.** Before the solver accepts a host write to a parameter net or
+a session net, it MUST run the parameter cone downstream of that net on a copy of the discrete store
+and then read **every where condition of every instance** of the design. If any does not hold, the
+write is refused, nothing changes, and the refusal names the instance and the condition's pin.
+
+**9.5 Finite values.** A value that is not finite, in anything the present solve reads (a term, a
+delay, a limit, a wanted partial), fails the solve with the instance, the entry and its origin. A
+crossing value that is not a number does not fire; an infinite one fails the solve.
