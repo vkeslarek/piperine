@@ -4,12 +4,12 @@
 //! There is no per-analysis `AcContext`: MD-03 is superseded (p6-cleanup-
 //! architecture D2). The sweep tunables travel as
 //! [`AcSweepAnalysisOptions`] arguments, and the shared
-//! [`Context`](crate::analyses::Context) carries what every analysis shares.
-use piperine_analog_solver::device::Ambient;
+//! [`AnalysisContext`](crate::analyses::AnalysisContext) carries what every analysis shares.
+use piperine_analog_solver::device::AssemblyAmbient;
 use piperine_analog_solver::netlist::AnalogReference;
-use crate::analyses::Context;
+use crate::analyses::AnalysisContext;
 use crate::analyses::dc::DcSolver;
-use crate::core::circuit::CircuitInstance;
+use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::linear::Stamp;
 use piperine_analog_solver::math::newton_raphson::{NewtonRaphsonSolver, NonLinearSystem};
@@ -21,11 +21,16 @@ use std::collections::HashMap;
 
 // ── request/state ────────────────────────────────────────────────────────
 
+/// Frequency range and spacing for an AC sweep.
 #[derive(Clone, Debug)]
 pub struct AcSweepAnalysisOptions {
+    /// First frequency in hertz.
     pub start_frequency: f64,
+    /// Last frequency in hertz when the sweep has more than one point.
     pub stop_frequency: f64,
+    /// Number of requested frequency points.
     pub steps: usize,
+    /// Whether points use logarithmic rather than linear spacing.
     pub logarithmic: bool,
 }
 
@@ -79,7 +84,7 @@ impl AcSweepAnalysisOptions {
 /// typically converges in a single step.
 pub struct AcSystem<'a> {
     pub circuit: &'a mut CircuitInstance,
-    pub context: Context,
+    pub context: AnalysisContext,
     pub dc_point: DcAnalysisResult,
     pub frequency: f64,
 }
@@ -91,35 +96,37 @@ impl<'a> NonLinearSystem<AnalogReference, Complex<f64>> for AcSystem<'a> {
     fn assemble(
         &mut self,
         _state: &CircularArrayBuffer2<Complex<f64>>,
-    ) -> crate::core::result::Result<Vec<Stamp<AnalogReference, Complex<f64>>>> {
+    ) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, Complex<f64>>>> {
         self.assemble_device()
     }
 
-    fn netlist(&self) -> &piperine_analog_solver::netlist::Netlist {
+    fn netlist(&self) -> &piperine_analog_solver::netlist::AnalogNetlist {
         self.circuit.netlist()
     }
 }
 
-/// The operating point as a vector by unknown index.
-pub(crate) fn operating_vector(circuit: &CircuitInstance, dc_point: &DcAnalysisResult) -> Vec<f64> {
-    let mut op = vec![0.0; circuit.netlist().max_index().map_or(0, |i| i + 1)];
-    for reference in circuit.netlist().all_references() {
-        if let (Some(i), Some(v)) = (reference.idx(), dc_point.values().get(reference.variable())) {
-            op[i] = *v;
-        }
-    }
-    op
-}
 
 impl AcSystem<'_> {
+    /// The operating point as a vector by unknown index.
+    pub(crate) fn operating_vector(circuit: &CircuitInstance, dc_point: &DcAnalysisResult) -> Vec<f64> {
+        let mut op = vec![0.0; circuit.netlist().max_index().map_or(0, |i| i + 1)];
+        for reference in circuit.netlist().all_references() {
+            if let (Some(i), Some(v)) = (reference.index(), dc_point.values().get(reference.variable())) {
+                op[i] = *v;
+            }
+        }
+        op
+    }
+
+
     /// The small-signal system of a circuit of devices at the operating point
     /// (abi.md §10 "Ac"): the matrix and the stimulus right side of the
     /// assembly. No reaction runs and no pin changes during a sweep.
-    fn assemble_device(&mut self) -> crate::core::result::Result<Vec<Stamp<AnalogReference, Complex<f64>>>> {
-        let op = operating_vector(self.circuit, &self.dc_point);
-        let amb = Ambient {
+    fn assemble_device(&mut self) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, Complex<f64>>>> {
+        let op = Self::operating_vector(self.circuit, &self.dc_point);
+        let amb = AssemblyAmbient {
             time: 0.0,
-            freq: self.frequency,
+            frequency: self.frequency,
             is_static: false,
             gmin: self.context.tolerances.gmin,
             source_scale: 1.0,
@@ -159,19 +166,19 @@ impl<'a> AcSolver<'a> {
     ///
     /// # Returns
     /// Initialized AC solver ready for frequency sweep
-    pub fn new(circuit: &'a mut CircuitInstance, context: Context) -> crate::core::result::Result<Self> {
+    pub fn new(circuit: &'a mut CircuitInstance, context: AnalysisContext) -> crate::circuit::result::Result<Self> {
         Self::observed_by(circuit, context, Default::default())
     }
 
     /// As [`new`](Self::new), the operating point the sweep linearizes about delivered to the host's
-    /// sink `host` (every equilibrium solve writes its trace records, analog-operators AO-09 AC 1).
+    /// sink `host` (every equilibrium solve writes its trace records).
     /// The sweep itself evaluates nothing the host observes.
     pub(crate) fn observed_by(
         circuit: &'a mut CircuitInstance,
-        context: Context,
+        context: AnalysisContext,
         host: crate::analyses::adapters::HostHooks,
-    ) -> crate::core::result::Result<Self> {
-        Context::init_global();
+    ) -> crate::circuit::result::Result<Self> {
+        AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;
 
         let mut dc_solver = DcSolver::under(circuit, context.clone(), piperine_abi::raw::global::AC)?;
@@ -217,7 +224,7 @@ impl<'a> AcSolver<'a> {
     pub fn solve_sweep(
         &mut self,
         options: AcSweepAnalysisOptions,
-    ) -> crate::core::result::Result<AcAnalysisResult> {
+    ) -> crate::circuit::result::Result<AcAnalysisResult> {
         let frequencies = options.generate_frequencies();
 
         let mut data = Vec::new();
@@ -233,7 +240,7 @@ impl<'a> AcSolver<'a> {
 
             let mut values = HashMap::new();
             for reference in self.system.circuit.netlist().all_references() {
-                if let Some(idx) = reference.idx() {
+                if let Some(idx) = reference.index() {
                     values.insert(reference.variable().clone(), solution[idx]);
                 }
             }

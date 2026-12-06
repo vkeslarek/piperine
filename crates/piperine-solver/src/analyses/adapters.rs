@@ -10,77 +10,57 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
 
-use piperine_analog_solver::device::{Ambient, AssemblySnapshot};
-use piperine_analog_solver::error::{Error, Result, SolverDomain};
-use piperine_digital_solver::advance::Advance as DigitalAdvance;
-use piperine_digital_solver::landing::{LandingCause as DigitalLandingCause, TimePointRule};
+use piperine_analog_solver::device::AssemblySnapshot;
+use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
+use piperine_digital_solver::advance::DigitalAdvance as DigitalAdvance;
+use piperine_digital_solver::landing::{DigitalLandingCause as DigitalLandingCause, TimePointRule};
 use piperine_digital_solver::engine::{
-    Checkpoint, Digital, Horizon as DigitalHorizon, Mark as DigitalMark, Mode, Shadow as DigitalShadow,
+    EngineCheckpoint, EngineDigital, EngineHorizon as DigitalHorizon, Mark as DigitalMark, EngineMode, EngineShadow as DigitalShadow,
 };
-use piperine_digital_solver::net::NetId;
-use piperine_digital_solver::observe::Observation as DigitalObservation;
+use piperine_digital_solver::net::DigitalNetId;
+use piperine_digital_solver::observe::ObserveObservation as DigitalObservation;
 use piperine_digital_solver::plan::DigitalPlan;
-use piperine_digital_solver::tick::{Resolution, Tick as DigitalTick};
+use piperine_digital_solver::tick::{TickResolution, DigitalTick as DigitalTick};
 use piperine_digital_solver::error::DigitalError;
 use piperine_digital_solver::limits::DigitalLimits;
 
 use crate::protocol::{
-    Accepted, Advance, AnalogSide, Attempt, Boundary, DiscreteSide, Horizon, HostCx, InstantMode, LandingCause,
-    Observation, ObservationKind, Origin, Outcome, ProposalBound, Protocol, Restart, Shadow, Sink, StepObserver, StepView, Tick, Waiter,
+    SideAccepted, SideAdvance, AnalogSide, Attempt, SideBoundary, DiscreteSide, SideHorizon, HostContext, InstantMode, SideLandingCause,
+    SideObservation, ObservationKind, SideOrigin, SideOutcome, ProposalBound, Protocol, Restart, SideShadow, Sink, StepObserver, StepView, Tick, Waiter,
 };
 use crate::analyses::dc::DcSolver;
 use crate::analyses::transient::{DeviceMark, DeviceRun, TransientSolver};
-use crate::core::bind::{Bound, NameMap, Site};
-use crate::core::result::{ReentryState, TransientStep};
+use crate::circuit::bind::{BindBound, NameMap};
+use crate::circuit::result::{ReentryState, TransientStep};
 
-impl From<DigitalLandingCause> for LandingCause {
+impl From<DigitalLandingCause> for SideLandingCause {
     /// The seam's copy of the digital engine's cause, variant for variant.
-    fn from(cause: DigitalLandingCause) -> LandingCause {
+    fn from(cause: DigitalLandingCause) -> SideLandingCause {
         match cause {
-            DigitalLandingCause::AnalogReadChanged => LandingCause::AnalogReadChanged,
-            DigitalLandingCause::ContinuousRead => LandingCause::ContinuousRead,
-            DigitalLandingCause::DeclaredReach => LandingCause::DeclaredReach,
-            DigitalLandingCause::Irreversible => LandingCause::Irreversible,
-            DigitalLandingCause::HostWaiter => LandingCause::HostWaiter,
+            DigitalLandingCause::AnalogReadChanged => SideLandingCause::AnalogReadChanged,
+            DigitalLandingCause::ContinuousRead => SideLandingCause::ContinuousRead,
+            DigitalLandingCause::DeclaredReach => SideLandingCause::DeclaredReach,
+            DigitalLandingCause::Irreversible => SideLandingCause::Irreversible,
+            DigitalLandingCause::HostWaiter => SideLandingCause::HostWaiter,
         }
     }
 }
 
-/// An instant that does not go quiet (`E0501`) as the owner reports it, naming
-/// the bound it ran into: the engine's own text names the nets and the tick, not the bound.
-pub(crate) fn instant_error(e: DigitalError, microsteps: usize) -> Error {
-    match e {
-        DigitalError::NotQuiet { .. } => Error::simple(SolverDomain::Digital, format!("{e} (the bound is {microsteps} microsteps)")),
-        other => digital_error(other),
-    }
-}
 
-/// A digital failure as the owner reports it (the text keeps every typed field).
-pub(crate) fn digital_error(e: DigitalError) -> Error {
-    if let DigitalError::Unsettled { tick, drives, .. } = e {
-        return Error::Unsettled { domain: SolverDomain::Digital, tick, drives };
-    }
-    Error::simple(SolverDomain::Digital, e.to_string())
-}
 
-/// A `Digital` over an empty plan: what `Bound` holds while a run owns the real one.
-pub(crate) fn empty_digital(seconds_per_tick: f64) -> Result<Digital> {
-    let plan = DigitalPlan::bind(Vec::new(), Vec::new(), Resolution { seconds_per_tick }).map_err(digital_error)?;
-    Ok(Digital::new(plan, DigitalLimits::default(), TimePointRule::default()))
-}
 
 /// The discrete side's settled state at the top of a transient step: the
 /// engine's checkpoint and every net's bytes, which the analog side attaches
 /// to the step accepted before it (each step is a full circuit state).
-pub(crate) type Settled = Rc<RefCell<Option<(Checkpoint, Vec<Vec<u8>>)>>>;
+pub(crate) type Settled = Rc<RefCell<Option<(EngineCheckpoint, Vec<Vec<u8>>)>>>;
 
 /// The discrete side: the digital engine, with the slot map of bind.
 pub(crate) struct DigitalSide {
-    digital: Digital,
+    digital: EngineDigital,
     /// The analog copy's slots of each net an analog function reads (an array net's windows have one each).
-    net_slots: HashMap<NetId, Vec<u32>>,
+    net_slots: HashMap<DigitalNetId, Vec<u32>>,
     /// The net behind each slot.
-    slot_nets: Vec<NetId>,
+    slot_nets: Vec<DigitalNetId>,
     /// The elements `(first, length)` of its array net each slot holds; `None` for a whole net.
     slot_windows: Vec<Option<(u32, u32)>>,
     /// Where each slot's bytes lie in the bytes the engine hands the analog side for its net (`Digital::read_analog`): the range of
@@ -91,7 +71,7 @@ pub(crate) struct DigitalSide {
     /// from it (the engine's own store starts at zero).
     copy: Vec<Vec<u8>>,
     /// Host commits made at the start of the analysis (its kind's global).
-    on_start: Vec<(NetId, Vec<u8>)>,
+    on_start: Vec<(DigitalNetId, Vec<u8>)>,
     /// Where each mark also leaves the settled state (a transient's steps).
     settled: Option<Settled>,
     /// The engine was rewound since the last mark: the next mark finds the state the last one
@@ -102,11 +82,34 @@ pub(crate) struct DigitalSide {
 }
 
 impl DigitalSide {
+    /// An instant that does not go quiet (`E0501`) as the owner reports it, naming
+    /// the bound it ran into: the engine's own text names the nets and the tick, not the bound.
+    pub(crate) fn instant_error(e: DigitalError, microsteps: usize) -> AnalogError {
+        match e {
+            DigitalError::NotQuiet { .. } => AnalogError::simple(SolverDomain::Digital, format!("{e} (the bound is {microsteps} microsteps)")),
+            other => DigitalSide::digital_error(other),
+        }
+    }
+
+    /// A digital failure as the owner reports it (the text keeps every typed field).
+    pub(crate) fn digital_error(e: DigitalError) -> AnalogError {
+        if let DigitalError::Unsettled { tick, drives, .. } = e {
+            return AnalogError::Unsettled { domain: SolverDomain::Digital, tick, drives };
+        }
+        AnalogError::simple(SolverDomain::Digital, e.to_string())
+    }
+
+    /// A `Digital` over an empty plan: what `Bound` holds while a run owns the real one.
+    pub(crate) fn empty_digital(seconds_per_tick: f64) -> Result<EngineDigital> {
+        let plan = DigitalPlan::bind(Vec::new(), Vec::new(), TickResolution { seconds_per_tick }).map_err(DigitalSide::digital_error)?;
+        Ok(EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default()))
+    }
+
     /// The discrete side of `digital` for an analysis whose kind is the global
     /// constant `analysis` (`DC`, `TRAN`, `AC` or `NOISE`).
-    pub(crate) fn new(digital: Digital, bound: &Bound, analysis: u32) -> Result<DigitalSide> {
+    pub(crate) fn new(digital: EngineDigital, bound: &BindBound, analysis: u32) -> Result<DigitalSide> {
         let names: &NameMap = &bound.names;
-        let written = |net: NetId| {
+        let written = |net: DigitalNetId| {
             bound
                 .host_writes
                 .iter()
@@ -121,11 +124,11 @@ impl DigitalSide {
             .enumerate()
             .map(|(slot, n)| {
                 let spec = &digital.plan().nets[n.0 as usize];
-                let whole = written(*n).unwrap_or_else(|| spec.init.clone());
+                let whole = written(*n).unwrap_or_else(|| spec.initial_value.clone());
                 NameMap::window_bytes(&spec.name, names.slot_windows[slot], &whole, spec.size)
             })
             .collect::<Result<Vec<_>>>()?;
-        let mut net_slots: HashMap<NetId, Vec<u32>> = HashMap::new();
+        let mut net_slots: HashMap<DigitalNetId, Vec<u32>> = HashMap::new();
         for (slot, net) in names.slot_nets.iter().enumerate() {
             net_slots.entry(*net).or_default().push(slot as u32);
         }
@@ -140,7 +143,7 @@ impl DigitalSide {
         let mut slot_ranges: Vec<Option<Range<usize>>> = vec![None; names.slot_nets.len()];
         for (net, spec) in digital.plan().nets.iter().enumerate().filter(|(_, spec)| spec.count > 0) {
             let mut base = 0usize;
-            for (slot, _, length) in names.array_slots(NetId(net as u32), spec.count) {
+            for (slot, _, length) in names.array_slots(DigitalNetId(net as u32), spec.count) {
                 let bytes = length as usize * spec.size as usize;
                 slot_ranges[slot as usize] = Some(base..base + bytes);
                 base += bytes;
@@ -155,7 +158,7 @@ impl DigitalSide {
     }
 
     /// The engine, back to its owner.
-    pub(crate) fn into_digital(self) -> Digital {
+    pub(crate) fn into_digital(self) -> EngineDigital {
         self.digital
     }
 
@@ -167,7 +170,7 @@ impl DigitalSide {
             None => Ok(net_bytes.to_vec()),
             Some(range) => net_bytes.get(range.clone()).map(<[u8]>::to_vec).ok_or_else(|| {
                 let window = self.slot_windows[slot].map_or_else(|| "the whole net".to_string(), |(first, length)| format!("elements {first}..{}", first + length));
-                Error::simple(
+                AnalogError::simple(
                     SolverDomain::Digital,
                     format!("internal error: the analog copy's window ({window}) of net `{}` lies outside the {} bytes the engine delivered", self.digital.net_name(net), net_bytes.len()),
                 )
@@ -176,14 +179,14 @@ impl DigitalSide {
     }
 
     /// The engine's checkpoint and every net's bytes in it.
-    pub(crate) fn state(&self) -> (Checkpoint, Vec<Vec<u8>>) {
-        let nets = (0..self.digital.plan().nets.len()).map(|i| self.digital.read_analog(NetId(i as u32))).collect();
+    pub(crate) fn state(&self) -> (EngineCheckpoint, Vec<Vec<u8>>) {
+        let nets = (0..self.digital.plan().nets.len()).map(|i| self.digital.read_analog(DigitalNetId(i as u32))).collect();
         (self.digital.checkpoint(), nets)
     }
 
     /// Puts the engine back to a captured checkpoint whose nets hold `nets`;
     /// the analog copy then holds what they hold: returns each slot's bytes.
-    pub(crate) fn resume(&mut self, checkpoint: &Checkpoint, nets: &[Vec<u8>]) -> Result<Vec<(u32, Vec<u8>)>> {
+    pub(crate) fn resume(&mut self, checkpoint: &EngineCheckpoint, nets: &[Vec<u8>]) -> Result<Vec<(u32, Vec<u8>)>> {
         self.digital.restore(checkpoint);
         let mut slots = Vec::with_capacity(self.slot_nets.len());
         for slot in 0..self.slot_nets.len() {
@@ -196,28 +199,28 @@ impl DigitalSide {
 
     /// The nets of `nets` whose bytes differ from the analog side's copy, as the boundary slots
     /// they are; the copy takes the new bytes, as the analog side will once they are delivered.
-    fn changed_slots(&mut self, nets: Vec<(NetId, Vec<u8>)>) -> Result<Vec<Boundary>> {
+    fn changed_slots(&mut self, nets: Vec<(DigitalNetId, Vec<u8>)>) -> Result<Vec<SideBoundary>> {
         let mut boundary = Vec::new();
         for (net, whole) in nets {
             for slot in self.net_slots[&net].clone() {
                 let bytes = self.slot_of_bytes(slot as usize, &whole)?;
                 if self.copy[slot as usize] != bytes {
                     self.copy[slot as usize].clone_from(&bytes);
-                    boundary.push(Boundary { slot, bytes });
+                    boundary.push(SideBoundary { slot, bytes });
                 }
             }
         }
         Ok(boundary)
     }
 
-    /// The values an instant passed through (`Outcome::passing`) as the slots they are. The copy
+    /// The values an instant passed through (`EngineOutcome::passing`) as the slots they are. The copy
     /// does not take them: they reach the analog side for the zero-width solve only.
     /// An array net gives one per window an analog function reads.
-    fn passing_slots(&self, nets: Vec<(NetId, Vec<u8>)>) -> Result<Vec<Boundary>> {
+    fn passing_slots(&self, nets: Vec<(DigitalNetId, Vec<u8>)>) -> Result<Vec<SideBoundary>> {
         let mut passing = Vec::new();
         for (net, whole) in nets {
             for slot in &self.net_slots[&net] {
-                passing.push(Boundary { slot: *slot, bytes: self.slot_of_bytes(*slot as usize, &whole)? });
+                passing.push(SideBoundary { slot: *slot, bytes: self.slot_of_bytes(*slot as usize, &whole)? });
             }
         }
         Ok(passing)
@@ -225,15 +228,16 @@ impl DigitalSide {
 
     /// Adds to `boundary` each slot that `passing` moves away from the copy and the instant left
     /// where it began (a pulse): after the zero-width solve, the analog side takes the copy's bytes back.
-    fn restore_passed(&self, passing: &[Boundary], boundary: &mut Vec<Boundary>) {
+    fn restore_passed(&self, passing: &[SideBoundary], boundary: &mut Vec<SideBoundary>) {
         for passed in passing {
             let kept = &self.copy[passed.slot as usize];
             if passed.bytes != *kept && !boundary.iter().any(|b| b.slot == passed.slot) {
-                boundary.push(Boundary { slot: passed.slot, bytes: kept.clone() });
+                boundary.push(SideBoundary { slot: passed.slot, bytes: kept.clone() });
             }
         }
     }
 
+    /// Converts a digital tick to seconds at the plan's resolution.
     fn time(&self, tick: DigitalTick) -> f64 {
         tick.0 as f64 * self.digital.plan().resolution.seconds_per_tick
     }
@@ -243,7 +247,7 @@ impl DiscreteSide for DigitalSide {
     type Mark = DigitalMark;
 
     fn start(&mut self, at: Tick) -> Result<()> {
-        self.digital.start_at(DigitalTick(at)).map_err(digital_error)?;
+        self.digital.start_at(DigitalTick(at)).map_err(DigitalSide::digital_error)?;
         for (net, bytes) in &self.on_start {
             // A param bound before the run holds that value from the start: it is no change (§5.3.1).
             if self.digital.plan().nets[net.0 as usize].param {
@@ -251,7 +255,7 @@ impl DiscreteSide for DigitalSide {
             } else {
                 // a value the host gave before the run is the carrier's initial value (§5.3, D8)
                 self.digital.expect_initial(*net);
-                self.digital.host_commit(*net, 0, bytes, DigitalTick(at)).map_err(digital_error)?;
+                self.digital.host_commit(*net, 0, bytes, DigitalTick(at)).map_err(DigitalSide::digital_error)?;
             }
         }
         Ok(())
@@ -261,17 +265,17 @@ impl DiscreteSide for DigitalSide {
         self.digital.next_due().map(|t| t.0)
     }
 
-    fn advance(&mut self, to: Tick) -> Result<Advance> {
+    fn advance(&mut self, to: Tick) -> Result<SideAdvance> {
         let microsteps = self.microsteps;
-        Ok(match self.digital.advance(DigitalTick(to)).map_err(|e| instant_error(e, microsteps))? {
-            DigitalAdvance::Reached => Advance::Reached,
-            DigitalAdvance::Landing { tick, cause } => Advance::Landing { tick: tick.0, cause: cause.into() },
-            DigitalAdvance::Final(tick) => Advance::Final(tick.0),
+        Ok(match self.digital.advance(DigitalTick(to)).map_err(|e| DigitalSide::instant_error(e, microsteps))? {
+            DigitalAdvance::Reached => SideAdvance::Reached,
+            DigitalAdvance::Landing { tick, cause } => SideAdvance::Landing { tick: tick.0, cause: cause.into() },
+            DigitalAdvance::Final(tick) => SideAdvance::Final(tick.0),
         })
     }
 
     fn fire(&mut self, net: u32, at: Tick) -> Result<()> {
-        self.digital.fire(NetId(net), DigitalTick(at)).map_err(digital_error)
+        self.digital.fire(DigitalNetId(net), DigitalTick(at)).map_err(DigitalSide::digital_error)
     }
 
     fn reopen(&mut self, at: Tick, next_microstep: bool) {
@@ -286,18 +290,18 @@ impl DiscreteSide for DigitalSide {
         self.digital.pass_instant(DigitalTick(at));
     }
 
-    fn run_instant(&mut self, at: Tick, samples: &[f64], limit: Horizon, mode: InstantMode) -> Result<Outcome> {
+    fn run_instant(&mut self, at: Tick, samples: &[f64], limit: SideHorizon, mode: InstantMode) -> Result<SideOutcome> {
         let limit = DigitalHorizon { stop: DigitalTick(limit.stop), crossing: DigitalTick(limit.crossing) };
-        let mode = Mode { is_static: mode.is_static, settle: mode.settle };
+        let mode = EngineMode { is_static: mode.is_static, settle: mode.settle };
         let microsteps = self.microsteps;
-        let out = self.digital.run_instant(DigitalTick(at), samples, limit, mode).map_err(|e| instant_error(e, microsteps))?;
+        let out = self.digital.run_instant(DigitalTick(at), samples, limit, mode).map_err(|e| DigitalSide::instant_error(e, microsteps))?;
         // read against the copy as it stood before the instant, so it is taken first
         let passing = self.passing_slots(out.passing)?;
         let mut boundary = self.changed_slots(out.boundary)?;
         self.restore_passed(&passing, &mut boundary);
         let host_events = out.host_events.iter().map(|n| n.0).collect();
         let settle_boundary = self.changed_slots(out.settle_boundary)?;
-        Ok(Outcome { boundary, host_param_write: out.host_param_write, finish: out.finish, host_events, settle_boundary, passing })
+        Ok(SideOutcome { boundary, host_param_write: out.host_param_write, finish: out.finish, host_events, settle_boundary, passing })
     }
 
     fn land_settle_commits(&mut self, tick: Tick) {
@@ -316,7 +320,7 @@ impl DiscreteSide for DigitalSide {
         if let Some(settled) = &self.settled
             && !self.rewound
         {
-            let nets = (0..self.digital.plan().nets.len()).map(|i| self.digital.read_analog(NetId(i as u32))).collect();
+            let nets = (0..self.digital.plan().nets.len()).map(|i| self.digital.read_analog(DigitalNetId(i as u32))).collect();
             *settled.borrow_mut() = Some((self.digital.checkpoint(), nets));
         }
         self.rewound = false;
@@ -332,20 +336,20 @@ impl DiscreteSide for DigitalSide {
         self.digital.release(mark);
     }
 
-    fn shadow(&self, net: u32, offset: u32, bytes: &[u8]) -> Result<Shadow> {
-        Ok(match self.digital.shadow(NetId(net), offset, bytes).map_err(digital_error)? {
-            DigitalShadow::Accept => Shadow::Accept,
-            DigitalShadow::Refused { check } => Shadow::Refused { check },
-            DigitalShadow::Reshape { instance } => Shadow::Reshape { instance },
+    fn shadow(&self, net: u32, offset: u32, bytes: &[u8]) -> Result<SideShadow> {
+        Ok(match self.digital.shadow(DigitalNetId(net), offset, bytes).map_err(DigitalSide::digital_error)? {
+            DigitalShadow::Accept => SideShadow::Accept,
+            DigitalShadow::Refused { check } => SideShadow::Refused { check },
+            DigitalShadow::Reshape { instance } => SideShadow::Reshape { instance },
         })
     }
 
     fn host_commit(&mut self, net: u32, offset: u32, bytes: &[u8], at: Tick) -> Result<()> {
-        self.digital.host_commit(NetId(net), offset, bytes, DigitalTick(at)).map_err(digital_error)
+        self.digital.host_commit(DigitalNetId(net), offset, bytes, DigitalTick(at)).map_err(DigitalSide::digital_error)
     }
 
     fn net(&self, id: u32) -> Option<&[u8]> {
-        ((id as usize) < self.digital.plan().nets.len()).then(|| self.digital.read(NetId(id)))
+        ((id as usize) < self.digital.plan().nets.len()).then(|| self.digital.read(DigitalNetId(id)))
     }
 
     fn net_bytes(&self, id: u32) -> Option<std::borrow::Cow<'_, [u8]>> {
@@ -356,7 +360,7 @@ impl DiscreteSide for DigitalSide {
         // an array net: every element, an element never committed at its initial value
         let mut bytes = Vec::with_capacity(spec.count as usize * spec.size as usize);
         for element in 0..spec.count {
-            bytes.extend_from_slice(self.digital.read_element(NetId(id), element));
+            bytes.extend_from_slice(self.digital.read_element(DigitalNetId(id), element));
         }
         Some(std::borrow::Cow::Owned(bytes))
     }
@@ -366,10 +370,10 @@ impl DiscreteSide for DigitalSide {
     }
 
     fn wait(&mut self, net: u32) {
-        self.digital.wait(NetId(net));
+        self.digital.wait(DigitalNetId(net));
     }
 
-    fn drain(&mut self, out: &mut Vec<Observation>) {
+    fn drain(&mut self, out: &mut Vec<SideObservation>) {
         for o in self.digital.drain_observations() {
             let (path, at, kind) = match o {
                 DigitalObservation::Change { net, at, bytes } => (net, at.0, ObservationKind::Change { bytes }),
@@ -387,40 +391,13 @@ impl DiscreteSide for DigitalSide {
                 }
             };
             let time = self.time(at);
-            out.push(Observation { path, analysis: Default::default(), time, kind });
+            out.push(SideObservation { path, analysis: Default::default(), time, kind });
         }
     }
 }
 
-/// The net of an instance's event pin (a `CROSS` watch's), as bind placed it.
-fn event_net(names: &NameMap, instance: usize, pin: u32) -> Result<u32> {
-    match names.pins.get(instance).and_then(|p| p.get(pin as usize)) {
-        Some(Site::Net(n)) => Ok(n.0),
-        _ => Err(Error::simple(
-            SolverDomain::Device,
-            format!("instance `{}`: crossing event pin {pin} is bound to no net", names.instances[instance]),
-        )),
-    }
-}
 
-/// An accepted solution of the assembly, as the discrete side reads it.
-pub(crate) fn accepted(bound: &mut Bound, x: &[f64], amb: Ambient) -> Result<(Accepted, f64)> {
-    let acc = bound.analog.accept(x, amb)?;
-    let fired = acc.fired.iter().map(|(i, p)| event_net(&bound.names, *i, *p)).collect::<Result<Vec<u32>>>()?;
-    Ok((Accepted { fired, samples: bound.analog.samples(x) }, acc.cap))
-}
 
-/// The trace records of the assembly, as the sink reads them.
-pub(crate) fn traces(bound: &mut Bound, time: f64, out: &mut Vec<Observation>) {
-    for t in bound.analog.drain_traces() {
-        out.push(Observation {
-            path: format!("{}.{}", t.instance, t.watch),
-            analysis: Default::default(),
-            time,
-            kind: ObservationKind::Trace { iteration: t.iteration as u32, bytes: t.bytes },
-        });
-    }
-}
 
 /// The analog side of an operating point: the DC driver's plan and the assembly.
 pub(crate) struct EquilibriumSide<'s, 'c> {
@@ -430,7 +407,8 @@ pub(crate) struct EquilibriumSide<'s, 'c> {
 }
 
 impl EquilibriumSide<'_, '_> {
-    fn bound(&mut self) -> &mut Bound {
+    /// The bound device assembly used by the equilibrium driver.
+    fn bound(&mut self) -> &mut BindBound {
         &mut self.dc.system.circuit.abi
     }
 }
@@ -446,7 +424,7 @@ impl AnalogSide for EquilibriumSide<'_, '_> {
         unreachable!("an operating point takes no step")
     }
 
-    fn deliver(&mut self, boundary: &[Boundary], _restart: Restart) {
+    fn deliver(&mut self, boundary: &[SideBoundary], _restart: Restart) {
         let bound = self.bound();
         for b in boundary {
             bound.analog.set_discrete(b.slot, &b.bytes);
@@ -457,18 +435,18 @@ impl AnalogSide for EquilibriumSide<'_, '_> {
         unreachable!("an operating point takes no step")
     }
 
-    fn accept(&mut self) -> Result<Accepted> {
+    fn accept(&mut self) -> Result<SideAccepted> {
         unreachable!("an operating point takes no step")
     }
 
-    fn zero_width(&mut self) -> Result<Option<Accepted>> {
+    fn zero_width(&mut self) -> Result<Option<SideAccepted>> {
         unreachable!("an operating point reads no passed value (an equilibrium holds no state)")
     }
 
-    fn equilibrium(&mut self) -> Result<Accepted> {
+    fn equilibrium(&mut self) -> Result<SideAccepted> {
         let x = self.dc.equilibrium(self.solution.is_none())?;
         let amb = self.dc.system.ambient();
-        let (acc, _cap) = accepted(self.bound(), x.as_slice().expect("a contiguous solution"), amb)?;
+        let (acc, _cap) = self.bound().accepted(x.as_slice().expect("a contiguous solution"), amb)?;
         self.solution = Some(x);
         Ok(acc)
     }
@@ -481,8 +459,8 @@ impl AnalogSide for EquilibriumSide<'_, '_> {
         self.bound().analog.restore(mark);
     }
 
-    fn drain_traces(&mut self, out: &mut Vec<Observation>) {
-        traces(self.bound(), 0.0, out);
+    fn drain_traces(&mut self, out: &mut Vec<SideObservation>) {
+        self.bound().drain_traces(0.0, out);
     }
 }
 
@@ -507,7 +485,7 @@ impl TransientSide<'_, '_> {
     }
 
     /// The recorded start carries the state a later run re-enters from.
-    pub(crate) fn mark_start(&mut self, digital: Checkpoint, nets: Vec<Vec<u8>>) {
+    pub(crate) fn mark_start(&mut self, digital: EngineCheckpoint, nets: Vec<Vec<u8>>) {
         self.tran.device_mark_start(&mut self.run, digital, nets);
     }
 }
@@ -527,7 +505,7 @@ impl AnalogSide for TransientSide<'_, '_> {
         self.run.proposal_bound()
     }
 
-    fn deliver(&mut self, boundary: &[Boundary], restart: Restart) {
+    fn deliver(&mut self, boundary: &[SideBoundary], restart: Restart) {
         self.tran.device_deliver(&mut self.run, boundary, restart);
     }
 
@@ -540,17 +518,17 @@ impl AnalogSide for TransientSide<'_, '_> {
         self.tran.device_attempt(&mut self.run, to, landing)
     }
 
-    fn accept(&mut self) -> Result<Accepted> {
+    fn accept(&mut self) -> Result<SideAccepted> {
         self.tran.device_accept(&mut self.run)
     }
 
-    fn zero_width(&mut self) -> Result<Option<Accepted>> {
+    fn zero_width(&mut self) -> Result<Option<SideAccepted>> {
         self.tran.device_zero_width(&mut self.run)
     }
 
-    fn equilibrium(&mut self) -> Result<Accepted> {
+    fn equilibrium(&mut self) -> Result<SideAccepted> {
         let (x, amb) = self.tran.device_op_round(&mut self.run)?;
-        let (acc, cap) = accepted(self.tran.device_bound(), x.as_slice().expect("a contiguous solution"), amb)?;
+        let (acc, cap) = self.tran.device_bound().accepted(x.as_slice().expect("a contiguous solution"), amb)?;
         self.run.set_cap(cap);
         Ok(acc)
     }
@@ -563,18 +541,18 @@ impl AnalogSide for TransientSide<'_, '_> {
         self.tran.device_restore(mark);
     }
 
-    fn rebase(&mut self, origin: Origin) {
+    fn rebase(&mut self, origin: SideOrigin) {
         self.run.rebase(origin);
     }
 
     fn retake(&mut self, mark: &DeviceMark) {
-        self.tran.device_unaccept(&mut self.run);
+        self.tran.device_revoke_acceptance(&mut self.run);
         self.tran.device_restore(mark);
     }
 
-    fn drain_traces(&mut self, out: &mut Vec<Observation>) {
+    fn drain_traces(&mut self, out: &mut Vec<SideObservation>) {
         let time = self.run.attempted();
-        traces(self.tran.device_bound(), time, out);
+        self.tran.device_bound().drain_traces(time, out);
     }
 
     fn solution(&self) -> &[f64] {
@@ -601,7 +579,7 @@ pub(crate) struct HostHooks {
 struct SharedSink(Rc<RefCell<Box<dyn Sink>>>);
 
 impl Sink for SharedSink {
-    fn observe(&mut self, o: &Observation) {
+    fn observe(&mut self, o: &SideObservation) {
         self.0.borrow_mut().observe(o);
     }
 }
@@ -617,12 +595,12 @@ impl StepObserver for SharedObserver {
 
 impl HostHooks {
     /// The net of each waiter, by name.
-    pub(crate) fn nets(&self, bound: &Bound) -> Result<Vec<u32>> {
+    pub(crate) fn nets(&self, bound: &BindBound) -> Result<Vec<u32>> {
         self.waiters
             .iter()
             .map(|(name, _)| {
                 bound.names.nets.get(&format!("net:{name}")).map(|n| n.0).ok_or_else(|| {
-                    Error::simple(SolverDomain::Digital, format!("a host waiter names no event net `{name}`"))
+                    AnalogError::simple(SolverDomain::Digital, format!("a host waiter names no event net `{name}`"))
                 })
             })
             .collect()
@@ -638,7 +616,7 @@ impl HostHooks {
         }
         for ((_, waiter), net) in self.waiters.iter().zip(nets) {
             let waiter = Rc::clone(waiter);
-            p.on_event(*net, Box::new(move |cx: &mut HostCx<'_>| (waiter.borrow_mut())(cx)));
+            p.on_event(*net, Box::new(move |cx: &mut HostContext<'_>| (waiter.borrow_mut())(cx)));
         }
         p
     }

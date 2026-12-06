@@ -21,7 +21,7 @@ digital for LevelBench {
     on at(53n) { x <- Level::Mid; }
     on at(70n) { x <- Level::High; }
     on at(76n) { x <- Level::Low; }
-    on every(0.5n, 1n) { emit!("y", value = y); }
+    on every(0.5n, 1n) { emit("y", value: y); }
 }
 
 module ModeBench() {
@@ -35,7 +35,7 @@ digital for ModeBench {
     on at(53n) { x <- Mode::Idle; }
     on at(70n) { x <- Mode::Run; }
     on at(76n) { x <- Mode::Idle; }
-    on every(0.5n, 1n) { emit!("y", value = y); }
+    on every(0.5n, 1n) { emit("y", value: y); }
 }
 
 // `inertial` at `Option<u8>` (GAPS L89: the result of a module read as an `Option`): `None` until `Some(3)` holds for 20 ns
@@ -48,5 +48,5 @@ digital for OptionBench {
     on at(30n) { x <- None; }
     on at(50n) { x <- Some(4); }
     on at(53n) { x <- None; }
-    on every(0.5n, 1n) { emit!("y", some = y.is_some(), n = y.unwrap_or(0)); }
+    on every(0.5n, 1n) { emit("y", some: y.is_some(), n: y.unwrap_or(0)); }
 }

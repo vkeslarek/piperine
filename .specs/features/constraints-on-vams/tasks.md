@@ -19,7 +19,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
-| `piperine-lang` grammar + elab (constraint block) | integration | Every parse/elab AC + edge case (CONVAMS-01, 14, 15-parse-half): parses, attrs/doc carried, `tol` clause, non-`require` statement typed error, keyword-as-label rejected, duplicate label E4007, multiple blocks compose, no-block module unchanged | `crates/piperine-lang/tests/vams_constraint_block.rs` (new, follows `vams_*.rs` pattern) | `CARGO_TARGET_DIR=/var/tmp/piperine-target cargo test -p piperine-lang --test vams_constraint_block` |
+| `piperine-language` grammar + elab (constraint block) | integration | Every parse/elab AC + edge case (CONVAMS-01, 14, 15-parse-half): parses, attrs/doc carried, `tol` clause, non-`require` statement typed error, keyword-as-label rejected, duplicate label E4007, multiple blocks compose, no-block module unchanged | `crates/piperine-language/tests/vams_constraint_block.rs` (new, follows `vams_*.rs` pattern) | `CARGO_TARGET_DIR=/var/tmp/piperine-target cargo test -p piperine-language --test vams_constraint_block` |
 | `piperine-codegen` resolve (margin producer) | integration | Margin-form ACs (CONVAMS-06, 07): every comparison form's lowered shape + value-level sign check at satisfied/violated/boundary; loud errors for unsupported forms + unresolved names; existing restored `margin_*` suite migrated where require-only | `crates/piperine-codegen/tests/margin_*.rs` (restored this session) | `CARGO_TARGET_DIR=/var/tmp/piperine-target cargo test -p piperine-codegen` |
 | `piperine-api` catalog + margins channel | integration | Catalog ACs (CONVAMS-09, 13): compute non-empty, digital classification, existing surface unchanged; un-blocked require-subset of the 66 | `crates/piperine-api/tests/` (existing dv-core targets, `//!` blocked notes updated) | `CARGO_TARGET_DIR=/var/tmp/piperine-target cargo test -p piperine-api` |
 | host e2e (session, postures, analyses) | e2e | All P1/P3 ACs end to end (CONVAMS-02..05, 08, 10..14): strict abort naming constraint/instance/margin, collect records, off zero-cost, worst+argmin over sweep, rejected-iteration silence, per-instance paths, mid-hierarchy module | `tests/constraints_e2e.rs` (new, root — host surface per MD-28) | `CARGO_TARGET_DIR=/var/tmp/piperine-target cargo test --test constraints_e2e` |
@@ -32,7 +32,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 | Gate Level | When to Use | Command |
 | ---------- | ----------- | ------- |
-| Quick | lang / codegen tasks | `CARGO_TARGET_DIR=/var/tmp/piperine-target cargo test -p piperine-lang -p piperine-codegen` |
+| Quick | lang / codegen tasks | `CARGO_TARGET_DIR=/var/tmp/piperine-target cargo test -p piperine-language -p piperine-codegen` |
 | Full | api / e2e / python tasks | `CARGO_TARGET_DIR=/var/tmp/piperine-target cargo test -p piperine-api -p piperine-python --test constraints_e2e` |
 | Build | every task commit (zero warnings) + final | `CARGO_TARGET_DIR=/var/tmp/piperine-target cargo build --workspace 2>&1 \| grep -c warning` (expect 0); final: `cargo test --workspace` |
 
@@ -69,7 +69,7 @@ T6 → T7 → T8
 ### T1: Constraint AST nodes
 
 **What**: `ConstraintBlockDecl`/`RequireDecl` structs + `ModuleItem::Constraint` arm in the AST.
-**Where**: `crates/piperine-lang/src/ast/item.rs`
+**Where**: `crates/piperine-language/src/ast/item.rs`
 **Depends on**: None
 **Reuses**: neighboring decl shapes (`BehaviorConstruct`, `ParamDecl` for `doc`/`attrs` conventions)
 **Requirement**: CONVAMS-01 (AST half)
@@ -79,7 +79,7 @@ T6 → T7 → T8
 **Done when**:
 - [ ] `ModuleItem::Constraint(ConstraintBlockDecl)` exists with `span`/`attrs`/`doc`/`requires`
 - [ ] `RequireDecl { span, doc, name, pred: Expr, tol: Option<Expr> }`
-- [ ] `cargo build -p piperine-lang` clean (zero warnings)
+- [ ] `cargo build -p piperine-language` clean (zero warnings)
 
 **Tests**: none (data nodes; exercised by T2/T3) — matrix row "grammar+elab" lands its tests in T2/T3, same phase
 **Gate**: build
@@ -89,7 +89,7 @@ T6 → T7 → T8
 ### T2: Grammar — `constraint begin … end`
 
 **What**: `parse_module_item` dispatch on contextual `constraint` + `parse_constraint_block`/`parse_require_stmt` (contextual `require`/`tol`).
-**Where**: `crates/piperine-lang/src/grammar/item.rs`
+**Where**: `crates/piperine-language/src/grammar/item.rs`
 **Depends on**: T1
 **Reuses**: `parse_behavior_construct`'s dispatch shape, `parse_attr_instances`, `parse_expr`, doc-comment capture, `Keywords::expect_identifier`
 **Requirement**: CONVAMS-01
@@ -114,7 +114,7 @@ T6 → T7 → T8
 ### T3: POM + elaboration
 
 **What**: `PomRequire` + `Module.constraints` + accessor; `ModuleItem::Constraint` elab arm (compose blocks, E4007 duplicate labels).
-**Where**: `crates/piperine-lang/src/pom/{module,behavior}.rs`, `crates/piperine-lang/src/elab/lower/vams.rs`, `elab/error.rs` (new `ConstraintLabelDuplicate`)
+**Where**: `crates/piperine-language/src/pom/{module,behavior}.rs`, `crates/piperine-language/src/elab/lower/vams.rs`, `elab/error.rs` (new `ConstraintLabelDuplicate`)
 **Depends on**: T2
 **Reuses**: `Behavior` lowering arm shape; E4xxx error family conventions
 **Requirement**: CONVAMS-01, 14, 15 (duplicate half)

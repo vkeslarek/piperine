@@ -11,29 +11,29 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/composite-values/design.md`
 **Status**: Approved
 **Approved**: 2026-11-20 - under the user's standing AFK rule - user: "Eu gostaria que engatilhasse até o 12"
-**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
-**Run irctl**: `cargo test -p piperine-ir --test control`
-**Run iragg**: `cargo test -p piperine-ir --test aggregates`
-**Run interp**: `cargo test -p piperine-interp --test frozen`
-**Run rt**: `cargo test -p piperine-transpile --lib rt::`
-**Run tctl**: `cargo test -p piperine-transpile --test control`
-**Run tagg**: `cargo test -p piperine-transpile --test aggregates`
-**Run typesctl**: `cargo test -p piperine-lang --test types_control`
-**Run typesagg**: `cargo test -p piperine-lang --test types_aggregates`
-**Run elabctl**: `cargo test -p piperine-lang --test elab_control`
-**Run elabagg**: `cargo test -p piperine-lang --test elab_aggregates`
-**Run srcctl**: `cargo test -p piperine-parity --test source_control`
-**Run errors**: `cargo test -p piperine-lang --test msl_errors`
-**Run typesvs**: `cargo test -p piperine-lang --test types_value_semantics`
-**Run srcvs**: `cargo test -p piperine-parity --test source_value_semantics`
-**Run typescmp**: `cargo test -p piperine-lang --test types_compound`
-**Run booktypes**: `cargo test -p piperine --test book_types`
-**Run srcagg**: `cargo test -p piperine-parity --test source_aggregates`
-**Run plancomp**: `cargo test -p piperine-plan --test composite_shape`
-**Run apicomp**: `cargo test -p piperine-api --test composites`
-**Run clirun**: `cargo test -p piperine-cli --test run`
+**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Run irctl**: `cargo test -p piperine-ir --test model control::`
+**Run iragg**: `cargo test -p piperine-ir --test model aggregates::`
+**Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
+**Run rt**: `cargo test -p piperine-transpile --lib runtime::`
+**Run tctl**: `cargo test -p piperine-transpile --test print control::`
+**Run tagg**: `cargo test -p piperine-transpile --test print aggregates::`
+**Run typesctl**: `cargo test -p piperine-language --test types_patterns control::`
+**Run typesagg**: `cargo test -p piperine-language --test types_patterns aggregates::`
+**Run elabctl**: `cargo test -p piperine-language --test elab_values control::`
+**Run elabagg**: `cargo test -p piperine-language --test elab_values aggregates::`
+**Run srcctl**: `cargo test -p piperine-parity --test source_values control::`
+**Run errors**: `cargo test -p piperine-language --test msl errors::`
+**Run typesvs**: `cargo test -p piperine-language --test types_values value_semantics::`
+**Run srcvs**: `cargo test -p piperine-parity --test source_values value_semantics::`
+**Run typescmp**: `cargo test -p piperine-language --test types_patterns compound::`
+**Run booktypes**: `cargo test -p piperine --test book types::`
+**Run srcagg**: `cargo test -p piperine-parity --test source_values aggregates::`
+**Run plancomp**: `cargo test -p piperine-plan --test shape composite_shape::`
+**Run apicomp**: `cargo test -p piperine-api --test host composites::`
+**Run clirun**: `cargo test -p piperine-cli --test commands run::`
 **Run twins**: `cargo test -p piperine-cli --test twins`
-**Run galleries**: `cargo test -p piperine-lang --test std_galleries`
+**Run galleries**: `cargo test -p piperine-language --test std galleries::`
 **Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 Buck targets: `cargo test -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_commits --test buck_records --test buck_supervisor --test buck_time --test buck_boundary --test buck_closed_loop --test buck_power`
 
@@ -49,7 +49,7 @@ Rules every task follows:
 - **The code follows the spec.** `docs/spec/` is the grammar and semantics authority; where today's behaviour contradicts it for a construct this feature touches, the task fixes it (design.md "Divergences found"). A divergence a task cannot fix in its scope stops the task and is reported.
 - **Tests state the spec, not the code.** Expected values are the same expression evaluated by Rust in the test, or the spec's own value; each assertion cites its rule. Test functions have exactly the names `## Checks` cites. No test is removed, weakened or skipped beyond the table above.
 - **Code clarity (user rules, `.specs/features/code-clarity/spec.md`).** Readable at a glance; the module tree says where each thing is; each crate one purpose; no free function (every function has an owner type); one purpose per type; no abbreviated name; no god method and no needless abstraction; the data path evident. Every new type, method, field and variant carries a `///` doc comment; a non-evident block cites its spec rule. AGENTS.md idiom rules bind (MD-13): no macro, no `unwrap()`/`expect()` on a path user input reaches. New concerns go to the files design.md "Components" names, never into `print/value.rs` or `types/expr.rs` beyond a dispatch arm.
-- **Conventions.** New IR `Expr`/`Stmt`/`ValueType` variants are appended last; new IR fields carry `#[serde(default)]`. The interpreter refuses every new IR form by name (R1) in the same task that adds the form, and `crates/piperine-interp/tests/frozen.rs::each_composite_values_form_is_refused_by_name` grows with it. Every new test target opens with a `//!` scope header, has no `#[ignore]` and no file-scope `#![allow]`. Source-level tests put their models in `crates/piperine-parity/tests/control/*.msl` and `tests/aggregates/*.msl`.
+- **Conventions.** New IR `Expr`/`Stmt`/`ValueType` variants are appended last; new IR fields carry `#[serde(default)]`. The interpreter refuses every new IR form by name (R1) in the same task that adds the form, and `crates/piperine-interpreter/tests/frozen.rs::each_composite_values_form_is_refused_by_name` grows with it. Every new test target opens with a `//!` scope header, has no `#[ignore]` and no file-scope `#![allow]`. Source-level tests put their models in `crates/piperine-parity/tests/control/*.msl` and `tests/aggregates/*.msl`.
 - **Cross-lane files** (design.md "Cross-lane touches"): `spec_text.rs` and `docs.rs` are appended to, never edited above; `GAPS.md` keeps its section numbering.
 - Zero warnings on every crate the `**Build**` line names. In a worktree sharing a target directory, `touch crates/<crate>/src/lib.rs` before a gate.
 - One atomic commit per task, message as given, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. No push, no merge.
@@ -59,21 +59,21 @@ Rules every task follows:
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md` (build and verify, test placement), `CLAUDE.md` ("Where the tests are", MD-28 amended by MD-72), `crates/piperine-lang/tests/suite_hygiene.rs` (the enforcing guard), `.specs/STATE.md` MD-38 (parity is measured), MD-57 (spec edits with `spec_text.rs`), MD-63 (the compiled backend), MD-67 (Appendix H as IR rows).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md` (build and verify, test placement), `CLAUDE.md` ("Where the tests are", MD-28 amended by MD-72), `crates/piperine-language/tests/suite_hygiene.rs` (the enforcing guard), `.specs/STATE.md` MD-38 (parity is measured), MD-57 (spec edits with `spec_text.rs`), MD-63 (the compiled backend), MD-67 (Appendix H as IR rows).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
 | IR (`piperine-ir`) | integration | each new node and type built, typed, checked (valid and refused), printed, its dependencies | `crates/piperine-ir/tests/{control,aggregates}.rs` | `cargo test -p piperine-ir --test control` / `--test aggregates` |
-| Interpreter refusals (`piperine-interp`) | integration | each new form refused by name | `crates/piperine-interp/tests/frozen.rs` | `cargo test -p piperine-interp --test frozen` |
+| Interpreter refusals (`piperine-interpreter`) | integration | each new form refused by name | `crates/piperine-interpreter/tests/frozen.rs` | `cargo test -p piperine-interpreter --test frozen` |
 | Runtime (`piperine-transpile/src/rt`) | unit | all branches; the bounds of Q5 and Appendix C.2 at and past their limit | inline `#[cfg(test)] mod tests` | `cargo test -p piperine-transpile --lib rt::` |
 | Printer (`piperine-transpile/src/print`) | integration | each form compiled by `rustc` from hand-built IR and run; generated text names its path | `crates/piperine-transpile/tests/{control,aggregates}.rs` | `cargo test -p piperine-transpile --test control` / `--test aggregates` |
-| Checker (`piperine-lang/src/types`) | integration | every AC the checker decides; each error code with its span and the name it gives | `crates/piperine-lang/tests/{types_control,types_aggregates}.rs` | `cargo test -p piperine-lang --test types_control` / `--test types_aggregates` |
-| Elaborator (`piperine-lang/src/elab`) | integration | every elaboration-time AC; each error code; const contexts | `crates/piperine-lang/tests/{elab_control,elab_aggregates}.rs` | `cargo test -p piperine-lang --test elab_control` / `--test elab_aggregates` |
+| Checker (`piperine-language/src/types`) | integration | every AC the checker decides; each error code with its span and the name it gives | `crates/piperine-language/tests/{types_control,types_aggregates}.rs` | `cargo test -p piperine-language --test types_control` / `--test types_aggregates` |
+| Elaborator (`piperine-language/src/elab`) | integration | every elaboration-time AC; each error code; const contexts | `crates/piperine-language/tests/{elab_control,elab_aggregates}.rs` | `cargo test -p piperine-language --test elab_control` / `--test elab_aggregates` |
 | Source-level runs (end to end) | integration | one test per run-time AC, from MSL source on the Rust backend, expected values computed by Rust in the test | `crates/piperine-parity/tests/{source_control,source_aggregates}.rs`, models in `tests/control/`, `tests/aggregates/` | `cargo test -p piperine-parity --test source_control` / `--test source_aggregates` |
 | Plan (`piperine-plan`) | integration | each composite layout against §2 and abi.md P4 | `crates/piperine-plan/tests/composite_shape.rs` | `cargo test -p piperine-plan --test composite_shape` |
 | Host library (`piperine-api`) | integration | decode, render, leaf-path set, enum names | `crates/piperine-api/tests/composites.rs` | `cargo test -p piperine-api --test composites` |
 | Command line (`piperine-cli`) | integration | each output format with a composite | `crates/piperine-cli/tests/run.rs` | `cargo test -p piperine-cli --test run` |
-| Spec text and repository records | integration | one assertion per decided fact or removed `GAPS.md` row | `crates/piperine-lang/tests/spec_text.rs`, `crates/piperine-cli/tests/docs.rs`, `crates/piperine-lang/tests/std_galleries.rs` | `cargo test -p piperine-lang --test spec_text`, `cargo test -p piperine-cli --test docs`, `cargo test -p piperine-lang --test std_galleries` |
+| Spec text and repository records | integration | one assertion per decided fact or removed `GAPS.md` row | `crates/piperine-language/tests/spec_text.rs`, `crates/piperine-cli/tests/docs.rs`, `crates/piperine-language/tests/std_galleries.rs` | `cargo test -p piperine-language --test spec_text`, `cargo test -p piperine-cli --test docs`, `cargo test -p piperine-language --test std_galleries` |
 | Contract re-check (T1) | none | - (build gate; its findings on the Handoff) | - | build gate only |
 
 ## Gate Check Commands
@@ -402,8 +402,8 @@ T63
 
 ### T11: Checker: places, `let mut` and assignment
 
-**What**: `types/assign.rs` (`impl Checker`): `let mut x`, `x = e`, every compound operator of level 15 (§1.5.12), the place rules (a local declared `mut`, a field or element of a place); assignment to a param, a carrier, a `const`, a function parameter, an immutable local or a body `let` is `E0183` naming it; `let x;`/`let x: T;` with definite assignment before every read (§1.7.5, `E0183`). The `` `let mut` binding `` and `assignment` rows leave the refused set. Create `crates/piperine-lang/tests/types_control.rs`; pin `E0331` for `let mut` in a module body.
-**Where**: `crates/piperine-lang/src/types/assign.rs`
+**What**: `types/assign.rs` (`impl Checker`): `let mut x`, `x = e`, every compound operator of level 15 (§1.5.12), the place rules (a local declared `mut`, a field or element of a place); assignment to a param, a carrier, a `const`, a function parameter, an immutable local or a body `let` is `E0183` naming it; `let x;`/`let x: T;` with definite assignment before every read (§1.7.5, `E0183`). The `` `let mut` binding `` and `assignment` rows leave the refused set. Create `crates/piperine-language/tests/types_control.rs`; pin `E0331` for `let mut` in a module body.
+**Where**: `crates/piperine-language/src/types/assign.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `Checker::let_statement`, `binary`, `poisoned`
 **Requirement**: CV-01
@@ -424,7 +424,7 @@ T63
 ### T12: Checker: loops
 
 **What**: `types/loops.rs` (`impl Checker`): `while c`, `while let p = e`, `loop` (its type the type of its `break` values, §1.8.8), `for p in e` over an integer range (arrays and iterators come with T45), `break`, `break value` (in `loop` only), `continue`; `E0185` for `break`/`continue` outside a loop and `break value` outside `loop`; `break`/`continue` do not cross a closure or a function (§1.8.12). A refutable pattern in `for` is `E0184`.
-**Where**: `crates/piperine-lang/src/types/loops.rs`
+**Where**: `crates/piperine-language/src/types/loops.rs`
 **Depends on**: T11
 **Reuses**: `Checker::condition`, `statements`
 **Requirement**: CV-02
@@ -445,7 +445,7 @@ T63
 ### T13: Checker: `return` and `?`
 
 **What**: `types/exits.rs` (`impl Checker`): `return`/`return e` against the innermost function's or closure's result type; `e?` on an `Option` in a function or closure whose result is an `Option` (§1.5.15); `E0185` for `return` outside a function and a closure, and for `?` in one whose result is not an `Option`; `return`, `break`, `continue` fit any expected type (§1.5.16).
-**Where**: `crates/piperine-lang/src/types/exits.rs`
+**Where**: `crates/piperine-language/src/types/exits.rs`
 **Depends on**: T12
 **Reuses**: `Checker::owner`, `context`
 **Requirement**: CV-03
@@ -466,7 +466,7 @@ T63
 ### T14: Checker: guards, range patterns, or-bindings and `@`
 
 **What**: In `types/control.rs`: a `match` arm guard (`bool`, the pattern's names in scope, §1.8.3; a guarded arm does not count for exhaustiveness, §1.8.6); range patterns `lo..=hi`, `lo..hi`, `lo..`, `..=hi` over integers and floats with literal or `const` bounds (§1.6.4; an enum bound is `P0002`, D6; an empty range is `E0184`); or-patterns that bind names, each alternative binding the same names with the same types (`E0184` otherwise); `name @ p`; a name bound twice is `E0184`. Integer exhaustiveness by interval cover over the whole range of any width up to 64 (V2), floats needing `_` or a binding.
-**Where**: `crates/piperine-lang/src/types/control.rs`
+**Where**: `crates/piperine-language/src/types/control.rs`
 **Depends on**: T13
 **Reuses**: `Covers`, `Checker::exhaustive`, `literal_covers`
 **Requirement**: CV-04
@@ -487,7 +487,7 @@ T63
 ### T15: Checker: refutable patterns and `E0184`
 
 **What**: `if let`, `while let` and `let … else` accept any refutable pattern of the types the checker knows (literal, range, tuple, `Some`/`None`, enum variant; aggregates join with T40 and T41); the `else` block of `let … else` must not complete (`E0185`, §1.7.6); irrefutability (§1.6.11): a refutable pattern in `let` without `else`, in `for` or in a closure parameter is `E0184`; a non-exhaustive `match` is `E0184` naming one missing pattern instead of today's `P0002` (V1; the old assertion moves, design "may move").
-**Where**: `crates/piperine-lang/src/types/control.rs`
+**Where**: `crates/piperine-language/src/types/control.rs`
 **Depends on**: T14
 **Reuses**: `Checker::condition`, `pattern`
 **Requirement**: CV-04
@@ -508,7 +508,7 @@ T63
 ### T16: Checker: closures anywhere
 
 **What**: In `types/call.rs`: a closure bound by `let`, called, returned in a block, passed to an H row, `limit` or a `Fn`-typed parameter; parameter types from annotations, the expected `Fn` type, or the first call in the same body (D17; never called with unannotated parameters is `E0181`); `Ty::Closure` carries its captures and its function class (§3 rule 3); a call of it where its class is not allowed is `E0122`; a closure containing a form of §3 rule 6 inside a `fn` is the parser's `E0121` (pinned). The "closure outside an argument…" refusal leaves.
-**Where**: `crates/piperine-lang/src/types/call.rs`
+**Where**: `crates/piperine-language/src/types/call.rs`
 **Depends on**: T15
 **Reuses**: `Checker::closure_typed`, the function-class inference of `call.rs`
 **Requirement**: CV-05
@@ -529,7 +529,7 @@ T63
 ### T17: Checker: function values
 
 **What**: In `types/call.rs`: a `fn` item's name as a value has the type `fn(T..) -> U` (§1.2.10); a parameter of function-pointer type; a closure that captures nothing coerces to a function pointer, one that captures does not (as Rust); a function value or closure as a carried type is `E0112` (§1 rule 9). The "this name as a value" refusal leaves.
-**Where**: `crates/piperine-lang/src/types/call.rs`
+**Where**: `crates/piperine-language/src/types/call.rs`
 **Depends on**: T16
 **Reuses**: `Checker::function_value`, `Ty::Fn`
 **Requirement**: CV-06
@@ -550,7 +550,7 @@ T63
 ### T18: Checker: recursion
 
 **What**: In `types/call.rs`: a function that calls itself, directly or through others, type-checks (§3 rule 12); its function class is the fixed point of its body's classes. The "a function that calls itself" refusal leaves; whether a recursion reached from `analog` unrolls is the elaborator's (T26).
-**Where**: `crates/piperine-lang/src/types/call.rs`
+**Where**: `crates/piperine-language/src/types/call.rs`
 **Depends on**: T17
 **Reuses**: the checker's worklist (`queued`), the class inference
 **Requirement**: CV-07
@@ -570,8 +570,8 @@ T63
 
 ### T19: Elaborator: `let mut` and assignment
 
-**What**: `elab/control.rs` (`impl Elaboration`): `let mut` lowers to a `mutable` local, assignments and compound assignments to `Stmt::Assign`; `let x;` to a local first assigned later. In `known.rs` a mutable local is flagged when its initializer or any assignment is (a loop to its fixed point). Create `crates/piperine-lang/tests/elab_control.rs` and `crates/piperine-parity/tests/source_control.rs` with their `//!` headers; the source test runs a function, a reaction and an `analog` block that use every compound operator and compares each with Rust.
-**Where**: `crates/piperine-lang/src/elab/control.rs`
+**What**: `elab/control.rs` (`impl Elaboration`): `let mut` lowers to a `mutable` local, assignments and compound assignments to `Stmt::Assign`; `let x;` to a local first assigned later. In `known.rs` a mutable local is flagged when its initializer or any assignment is (a loop to its fixed point). Create `crates/piperine-language/tests/elab_control.rs` and `crates/piperine-parity/tests/source_control.rs` with their `//!` headers; the source test runs a function, a reaction and an `analog` block that use every compound operator and compares each with Rust.
+**Where**: `crates/piperine-language/src/elab/control.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `Scope::locals`, `Elaboration::lower_let`, `Known`
 **Requirement**: CV-01
@@ -593,7 +593,7 @@ T63
 ### T20: Elaborator: loops
 
 **What**: In `elab/control.rs`: `while`, `while let`, `loop` with `break value`, `continue`, `for` over an integer range (`ForRange`, `reverse` for `(a..b).rev()`) in functions, reactions and `analog` blocks with no contribution or placement inside (any trip count, §11 rule 12). A commit inside a reaction loop is one statement run several times (§12.1.14). Source tests: every loop form against Rust; a reaction committing in a loop, the last write winning per level (§12.1.2); an analog loop computing a current whose partials equal the written-out expression's; an empty range runs zero times, in `analog` too.
-**Where**: `crates/piperine-lang/src/elab/control.rs`
+**Where**: `crates/piperine-language/src/elab/control.rs`
 **Depends on**: T19
 **Reuses**: `reactions.rs`, `analog.rs` statement lowering
 **Requirement**: CV-02
@@ -614,7 +614,7 @@ T63
 ### T21: Elaborator: `return` and `?`
 
 **What**: In `elab/control.rs`: `return e` and `return` in a function body (from inside a loop, an `if`, a `match`), lowered to `Expr::Return`; `e?` on the `Option` pair lowers to `if !e.is { return None-pair } else { e.val }` for a function whose result is the pair (MD-67 item 2).
-**Where**: `crates/piperine-lang/src/elab/control.rs`
+**Where**: `crates/piperine-language/src/elab/control.rs`
 **Depends on**: T20
 **Reuses**: the `Option` pair helpers of `compound.rs`
 **Requirement**: CV-03
@@ -635,7 +635,7 @@ T63
 ### T22: Elaborator: pattern tests
 
 **What**: `elab/patterns.rs` (`PatternTest`): one pattern as a boolean test over the scrutinee and its bindings: literals, ranges, or-patterns with bindings, `@`, `Some`/`None`, guards (`compound.rs`'s arm chain tests the guard after the pattern, the pattern's names bound); `if let`, `while let` and `let … else` with any refutable pattern. Aggregate patterns join in T49 and T50.
-**Where**: `crates/piperine-lang/src/elab/patterns.rs`
+**Where**: `crates/piperine-language/src/elab/patterns.rs`
 **Depends on**: T21
 **Reuses**: `arms_chain`, `pattern_test`, `option_test`
 **Requirement**: CV-04
@@ -656,7 +656,7 @@ T63
 ### T23: Elaborator: closures and function values
 
 **What**: In `elab/control.rs`: a closure anywhere lowers to `Expr::Closure` with its captures copied at its definition (§3 rule 3); a call of a closure local to `CallValue`; a `fn` name as a value to `FunctionRef` (the variant of the all-known flag pattern; a flagged argument at a call through a value selects the flagged variant by the value's static target when known, else is `P0001` naming the call); in `analog` a closure call is differentiated as a direct call (§3 rule 1).
-**Where**: `crates/piperine-lang/src/elab/control.rs`
+**Where**: `crates/piperine-language/src/elab/control.rs`
 **Depends on**: T22
 **Reuses**: `closure_parts`, `Variants`
 **Requirement**: CV-05, CV-06
@@ -677,7 +677,7 @@ T63
 ### T24: Elaborator: recursion
 
 **What**: In `elab/variants.rs`: a variant is registered before its body is lowered, so a recursive call (direct or mutual) finds it; its result type is the declared result, flagged when the fixed point of its body says so. Source tests: a recursion from a reaction and a function runs (`fib`, mutual `even`/`odd`) against Rust; a runaway recursion and a runaway `loop` fail the analysis naming the function or loop, the instance and the instant, and the process survives (Q5 (b)).
-**Where**: `crates/piperine-lang/src/elab/variants.rs`
+**Where**: `crates/piperine-language/src/elab/variants.rs`
 **Depends on**: T23
 **Reuses**: `Variants`, `lower_function`
 **Requirement**: CV-07
@@ -698,7 +698,7 @@ T63
 ### T25: Elaborator: analog loops that contribute or place are unrolled
 
 **What**: `elab/unroll.rs` (`Unrolling`): in `analog`, a loop whose body holds a contribution or a placement has its trip count folded by `ConstEval` and is expanded, each iteration the body lowered with the loop variable bound to its constant; each placement is a distinct instance named by the hoisting rule in unrolled order (D16, `Frame` of `elab/structural.rs`); a trip count that does not fold is `E0416` (contribution) or `E0351` (placement). Re-read `structural.rs`/`contribute.rs` at `HEAD` first and note any difference on the Handoff.
-**Where**: `crates/piperine-lang/src/elab/unroll.rs`
+**Where**: `crates/piperine-language/src/elab/unroll.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `ConstEval`, `Frame`, `contribute.rs`
 **Requirement**: CV-02
@@ -719,7 +719,7 @@ T63
 ### T26: Elaborator: recursion reached from `analog` is unrolled
 
 **What**: In `elab/unroll.rs`: a call from `analog` (directly or through functions) of a function on a call cycle is inlined, each recursive call's controlling decisions folded by `ConstEval` over params and constants, until the recursion ends; a decision that does not fold is `E0126` naming the function. The IR then holds no recursive function reached from `analog` (T5's check holds).
-**Where**: `crates/piperine-lang/src/elab/unroll.rs`
+**Where**: `crates/piperine-language/src/elab/unroll.rs`
 **Depends on**: T25
 **Reuses**: the inlining of `records.rs`, `ConstEval`
 **Requirement**: CV-07
@@ -740,7 +740,7 @@ T63
 ### T27: `ConstEval` over phase A forms
 
 **What**: In `elab/consts.rs`: an environment of locals (mutable included), assignments, `while`/`loop`/`for` over ranges, `break`/`continue`/`return`, the patterns of T22, closures and recursion, so a `const`, a `const fn`, a param default, a `where` and a generation range evaluate them with their run-time value (CV-36); the Q5 bounds (2^24 iterations, depth 1 024) and every panic are `E0104` naming the expression (D7).
-**Where**: `crates/piperine-lang/src/elab/consts.rs`
+**Where**: `crates/piperine-language/src/elab/consts.rs`
 **Depends on**: T26
 **Reuses**: `ConstEval`, `Folded`, `ConstFault`, `diagnose.rs`
 **Requirement**: CV-36
@@ -973,8 +973,8 @@ T63
 
 ### T38: Checker: aggregate types
 
-**What**: `types/aggregate.rs` (`impl Checker`): `Ty::{Struct, Array, Slice, Ref}` and full `Ty::Tuple`; `lower_type` of struct paths (named, tuple, unit), `(T, U)`, `[T; N]` with `N` folded by `ConstEval` (unknown is `E0151`), `&[T]`, `&T`; type equality by §1.4.8; a duplicate field or variant and a type containing itself are `E0186` (§1.3.2, §1.3.8). A generic struct stays `P0001` (`generics`). Create `crates/piperine-lang/tests/types_aggregates.rs`.
-**Where**: `crates/piperine-lang/src/types/aggregate.rs`
+**What**: `types/aggregate.rs` (`impl Checker`): `Ty::{Struct, Array, Slice, Ref}` and full `Ty::Tuple`; `lower_type` of struct paths (named, tuple, unit), `(T, U)`, `[T; N]` with `N` folded by `ConstEval` (unknown is `E0151`), `&[T]`, `&T`; type equality by §1.4.8; a duplicate field or variant and a type containing itself are `E0186` (§1.3.2, §1.3.8). A generic struct stays `P0001` (`generics`). Create `crates/piperine-language/tests/types_aggregates.rs`.
+**Where**: `crates/piperine-language/src/types/aggregate.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `Checker::lower_type`, `ConstEval`
 **Requirement**: CV-09, CV-10, CV-13
@@ -995,7 +995,7 @@ T63
 ### T39: Checker: struct expressions and field access
 
 **What**: In `types/aggregate.rs`: struct expressions (named fields in any order, shorthand), a tuple struct built by a call, a unit struct by its name, `s.x`, `t.0`, nested reads, a borrow read through (§1.2.6); a missing, duplicate or unknown field and an unknown field access are `E0186` naming the field; struct-update syntax `..base` stays a parse error (D3, pinned).
-**Where**: `crates/piperine-lang/src/types/aggregate.rs`
+**Where**: `crates/piperine-language/src/types/aggregate.rs`
 **Depends on**: T38
 **Reuses**: `FieldInit`, `StructClass`
 **Requirement**: CV-09
@@ -1016,7 +1016,7 @@ T63
 ### T40: Checker: tuples everywhere
 
 **What**: In `types/aggregate.rs`: tuple expressions in any position, returned, passed, nested, `.0`; tuple patterns in `let`, `match`, `if let`, a closure parameter and `for` (`tuple_let` generalized, its "value is not a tuple expression" refusal leaves); a tuple of one field `(T,)`.
-**Where**: `crates/piperine-lang/src/types/aggregate.rs`
+**Where**: `crates/piperine-language/src/types/aggregate.rs`
 **Depends on**: T39
 **Reuses**: `Checker::tuple_let`, `pattern`
 **Requirement**: CV-10
@@ -1037,7 +1037,7 @@ T63
 ### T41: Checker: payload enums, `#[repr]` and discriminants
 
 **What**: `types/enums.rs` (`impl Checker`): tuple and struct variants built by a call or a struct expression, matched with bindings, patterns joining the exhaustiveness of T14; `#[repr(uN)]` and explicit discriminants (§1.3.7: only on enums without fields, else `E0186`); a discriminant that does not fit `N` levels or repeats is `E0111`; a fieldless enum `as` an integer; a one-variant enum; `Option<T>` of an aggregate. The refusals "with a variant with a payload", "with a `#[repr]` attribute", "with an explicit discriminant" leave.
-**Where**: `crates/piperine-lang/src/types/enums.rs`
+**Where**: `crates/piperine-language/src/types/enums.rs`
 **Depends on**: T40
 **Reuses**: `Checker::enum_type`, `derives`
 **Requirement**: CV-11
@@ -1058,7 +1058,7 @@ T63
 ### T42: Checker: arrays, indexing and slices
 
 **What**: In `types/aggregate.rs`: `[a, b, c]` (one element type), `[x; N]` (`x` `Copy`, `N` a const expression; a non-constant length is `P0002` naming it, D6), `e[i]` with `i` any integer type, `e[a..b]`/`&a[..]` as a borrowed call argument or a method receiver (§1.5.9), element assignment in a `let mut`, nested arrays, `[T; N]` passed to `&[T]` (§1.2.5); slice patterns `[a, .., b]`, `rest @ ..` (§1.6.7).
-**Where**: `crates/piperine-lang/src/types/aggregate.rs`
+**Where**: `crates/piperine-language/src/types/aggregate.rs`
 **Depends on**: T41
 **Reuses**: T38's array type
 **Requirement**: CV-13
@@ -1079,7 +1079,7 @@ T63
 ### T43: Checker: borrows and dereference (dropped by `value-semantics`: CV-14 is void, no borrow exists)
 
 **What**: In `types/aggregate.rs`: `&` of an array, slice or string for a function parameter, and of any value as a call argument (§1 rule 2); anywhere else `E0102`; `*r` of a `Copy` value; the four read-through places of §1.2.6 (field, index, method receiver, scalar operator operand).
-**Where**: `crates/piperine-lang/src/types/aggregate.rs`
+**Where**: `crates/piperine-language/src/types/aggregate.rs`
 **Depends on**: T42
 **Reuses**: `Ty::Ref`
 **Requirement**: CV-14
@@ -1099,7 +1099,7 @@ T63
 ### T44: Checker: derives, comparison, defaults and moves
 
 **What**: `types/derives.rs` (`Derives`): the H.8 traits a type derives, their requirements (H.8 rule 6), the traits of built-in types (rule 7); `==`/`!=` need `PartialEq`, `<`/`<=`/`>`/`>=` need `PartialOrd` (§1.3.10), refused naming the trait (`P0002`, D6); `T::default()` for a type deriving `Default`; `#[derive(Default)]` on an enum refused naming `Default` (D4); `Debug` and `Hash` accepted with no effect; an unknown derive name `E0161` (`Clone` and `Copy` are unknown names: value-semantics, no move and no `x.clone()`). The H.8 table of `Derives` holds seven traits (`Debug`, `Hash` accepted with no effect).
-**Where**: `crates/piperine-lang/src/types/derives.rs`
+**Where**: `crates/piperine-language/src/types/derives.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `Checker::derives`
 **Requirement**: CV-12
@@ -1120,7 +1120,7 @@ T63
 ### T45: Checker: Appendix H.5 to H.7
 
 **What**: In `types/catalogue.rs`: the H.5 rows on arrays (`len`, `is_empty`, `iter`, `contains`, `first`, `last`, `get`), H.6 on ranges (`contains`, `is_empty`), H.7 on iterators (`map`, `filter`, `fold`, `sum`, `count`, `zip`, `enumerate`, `rev` where rule 3 allows, `any`, `all`) with `Ty::Range` and `Ty::Iterator`; `for` over an array and any chain (§1.8.9). Rows are by value (value-semantics): `iter` yields `T`, `first`/`last`/`get` give `Option<T>`, `contains(x: T)`, `filter`'s closure takes `T`; receivers are arrays only; no `Ty::Ref`; any other method on these receivers is `E0161` naming method and type.
-**Where**: `crates/piperine-lang/src/types/catalogue.rs`
+**Where**: `crates/piperine-language/src/types/catalogue.rs`
 **Depends on**: T44
 **Reuses**: the catalogue rows, `Checker::closure_typed`
 **Requirement**: CV-15
@@ -1141,7 +1141,7 @@ T63
 ### T46: Checker: `Repr` of composites and composite carriers
 
 **What**: In `types/derives.rs`: `#[derive(Repr)]` on a struct or an enum (every field `Repr`, else `E0110` naming the field); `Ty::has_repr` and `levels` for tuples, arrays, `Option`, derived structs and payload enums per the §2 table (V4); `Bit<T>` for those `T` (a type without `Repr` is `E0112`); `T::WIDTH` of a composite.
-**Where**: `crates/piperine-lang/src/types/derives.rs`
+**Where**: `crates/piperine-language/src/types/derives.rs`
 **Depends on**: T45
 **Reuses**: `Ty::has_repr`, `Ty::levels`, `types/carrier.rs`
 **Requirement**: CV-17
@@ -1162,7 +1162,7 @@ T63
 ### T47: Checker: composite params and record fields
 
 **What**: In `types/module.rs`: a module param of struct, tuple or array type, with or without a default and a `where`; a placement binding it; in `types/record.rs`, an `emit!` field of a composite type, and two sites giving one field two composite types `E0605`. The forms of phases C and D (an array of carriers, a carrier of `f32`, `u128`) stay `P0001` naming the form (CV-34 AC 2).
-**Where**: `crates/piperine-lang/src/types/module.rs`
+**Where**: `crates/piperine-language/src/types/module.rs`
 **Depends on**: T46
 **Reuses**: `Records`, the param typing of `module.rs`
 **Requirement**: CV-18, CV-19, CV-34
@@ -1182,8 +1182,8 @@ T63
 
 ### T48: Elaborator: the type arena, every enum an IR enum
 
-**What**: `elab/types.rs` (`TypeArena`): each reached struct and enum declaration becomes one `TypeData` (path, origin, fields, variants with discriminants and tag levels, derives); `ValueTypes::of` gives `Struct`/`Enum`/`Tuple`/`Array`/`Option`; unit-variant enums leave `EnumLayout`'s `UInt` tag (V3): their values are `VariantOf`, their `match` tests `IsVariant`, `as` and `cast` read the discriminant. The buck targets and the elab fixtures under "may move" are re-captured in this commit. Create `crates/piperine-lang/tests/elab_aggregates.rs`.
-**Where**: `crates/piperine-lang/src/elab/types.rs`
+**What**: `elab/types.rs` (`TypeArena`): each reached struct and enum declaration becomes one `TypeData` (path, origin, fields, variants with discriminants and tag levels, derives); `ValueTypes::of` gives `Struct`/`Enum`/`Tuple`/`Array`/`Option`; unit-variant enums leave `EnumLayout`'s `UInt` tag (V3): their values are `VariantOf`, their `match` tests `IsVariant`, `as` and `cast` read the discriminant. The buck targets and the elab fixtures under "may move" are re-captured in this commit. Create `crates/piperine-language/tests/elab_aggregates.rs`.
+**Where**: `crates/piperine-language/src/elab/types.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `EnumLayout`, `ValueTypes`, `intrinsics.rs`
 **Requirement**: CV-11, CV-20, CV-22
@@ -1205,7 +1205,7 @@ T63
 ### T49: Elaborator: structs and tuples
 
 **What**: `elab/aggregate.rs` (`impl Elaboration`): struct expressions (evaluated in written order, §1.3.11), tuple structs, unit structs, tuples, field and tuple-index reads, assignment through field projections, struct and tuple patterns (T22's `PatternTest`). Create `crates/piperine-parity/tests/source_aggregates.rs`.
-**Where**: `crates/piperine-lang/src/elab/aggregate.rs`
+**Where**: `crates/piperine-language/src/elab/aggregate.rs`
 **Depends on**: T48
 **Reuses**: `PatternTest`, `TypeArena`
 **Requirement**: CV-09, CV-10
@@ -1226,7 +1226,7 @@ T63
 ### T50: Elaborator: payload enums and `Option` of aggregates
 
 **What**: In `elab/aggregate.rs`: variant construction, variant patterns with bindings (`IsVariant`, `VariantField`), discriminants and `#[repr]` as the tag, `as` of a fieldless enum giving its discriminant; an `Option` of an aggregate held as `OptionPack` where one value is needed and as the pair elsewhere (D8).
-**Where**: `crates/piperine-lang/src/elab/aggregate.rs`
+**Where**: `crates/piperine-language/src/elab/aggregate.rs`
 **Depends on**: T49
 **Reuses**: `option_test`, `PatternTest`
 **Requirement**: CV-11
@@ -1247,7 +1247,7 @@ T63
 ### T51: Elaborator: arrays, indexing and slices
 
 **What**: In `elab/aggregate.rs`: array literals, `[x; N]` (evaluated once), indexing (out of range a run panic naming instance, instant and index), element assignment, nested arrays; a const range index lowers to the array of its elements, `rest @ ..` binds that array, and an array passed to a function is a copy (value-semantics: no `&a`, no slice); an index that may be unknown reads the merge of the elements it may name and writes by merging into each (§3.3.13, unknown-semantics US-04 AC 12).
-**Where**: `crates/piperine-lang/src/elab/aggregate.rs`
+**Where**: `crates/piperine-language/src/elab/aggregate.rs`
 **Depends on**: T50
 **Reuses**: T35's `rt::Index` through the printer
 **Requirement**: CV-13
@@ -1268,7 +1268,7 @@ T63
 ### T52: Elaborator: derives and defaults
 
 **What**: In `elab/aggregate.rs`: derived `==`, `!=`, `<`, `<=`, `>`, `>=` on structs, tuples, arrays, enums (enums by discriminant then fields, H.8 rule 3) and `Option`s (`None` lowest, §1.5.23); `clone()`; `T::default()` (`Expr::Default`). No `clone()` and no element borrow (value-semantics: every value is copied).
-**Where**: `crates/piperine-lang/src/elab/aggregate.rs`
+**Where**: `crates/piperine-language/src/elab/aggregate.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `Expr::Binary` on aggregates (T32)
 **Requirement**: CV-12
@@ -1289,7 +1289,7 @@ T63
 ### T53: Elaborator: Appendix H.5 to H.7 as loops
 
 **What**: `elab/iterators.rs` (`IteratorChain`): H.5 rows (`len` a constant), H.6 rows as comparisons, H.7 chains and `for` over arrays and chains (no slices; elements are values) as one `ForRange` over indices (D10), in Rust's order; an empty array (`len` 0, `first` `None`); `get` past the end is `None`. The value code of the stdlib `zi_nd` reaction body (`acc` over `num`, `xs`, `den`, `ys`) runs as a monomorphic `fn` over arrays against Rust (D18).
-**Where**: `crates/piperine-lang/src/elab/iterators.rs`
+**Where**: `crates/piperine-language/src/elab/iterators.rs`
 **Depends on**: T52
 **Reuses**: `elab/control.rs` loops, `PatternTest`
 **Requirement**: CV-15
@@ -1331,7 +1331,7 @@ T63
 ### T55: `ConstEval` over aggregates
 
 **What**: In `elab/consts.rs`: `ConstValue` (a `Folded` scalar or a composite), struct/tuple/array/enum values, field and index reads and assignments, H.5 to H.7 rows, slices and borrows, so the stdlib's `poly_q`, `den_q` and `conjugate_closed` fold (CV-36); an index out of range in a const context is `E0104` naming the expression; a folded composite becomes `Constant::Aggregate`.
-**Where**: `crates/piperine-lang/src/elab/consts.rs`
+**Where**: `crates/piperine-language/src/elab/consts.rs`
 **Depends on**: T54
 **Reuses**: T27's environment, `IrBuilder::aggregate`
 **Requirement**: CV-36, CV-13
@@ -1373,7 +1373,7 @@ T63
 ### T57: Carried composites end to end
 
 **What**: In `elab/carriers.rs`: a carrier of a derived struct, a derived enum, a tuple, an array or an `Option` of one: initial value (`Constant::Aggregate`), definitions, commits, reads, `changed()`, `prev()` over the whole value; `T::WIDTH` and `level(k)` per §2. Source tests through the printer's `Carried` impls.
-**Where**: `crates/piperine-lang/src/elab/carriers.rs`
+**Where**: `crates/piperine-language/src/elab/carriers.rs`
 **Depends on**: T56
 **Reuses**: `Structure`, T37's `Carried`
 **Requirement**: CV-17
@@ -1394,7 +1394,7 @@ T63
 ### T58: Composite params
 
 **What**: In `elab/body.rs`: a param of struct, tuple or array type with its folded default (`Constant::Aggregate`) and its `where`; a placement binding it (constant or over the parent's params); a read in every block; its param pin laid out by `CompositeLayout`.
-**Where**: `crates/piperine-lang/src/elab/body.rs`
+**Where**: `crates/piperine-language/src/elab/body.rs`
 **Depends on**: T57
 **Reuses**: `children.rs` (`ChildValue`), `Param`
 **Requirement**: CV-18
@@ -1436,7 +1436,7 @@ T63
 ### T60: Records with composite fields
 
 **What**: In `elab/records.rs`: an `emit!` field of a composite value type is a stream field of that `ValueType`, laid out by `CompositeLayout`; the stream's metadata (§19 rule 13) names the field's type as written.
-**Where**: `crates/piperine-lang/src/elab/records.rs`
+**Where**: `crates/piperine-language/src/elab/records.rs`
 **Depends on**: T59
 **Reuses**: `Stream`, `RecordLayout`
 **Requirement**: CV-19
@@ -1611,22 +1611,22 @@ Proof: run elabctl | test an_unfoldable_recursion_from_analog_is_e0126 ... ok
 Proof: run srcctl | test runaway_loops_and_recursions_fail_the_analysis_by_name ... ok
 
 **C31** - `Trips` panics on the iteration past 2^24 and not before. (CV-07, AC 4; T6)
-Proof: run rt | test rt::control::tests::trips_panic_past_two_to_the_twenty_four ... ok
+Proof: run rt | test runtime::control::tests::trips_panic_past_two_to_the_twenty_four ... ok
 
 **C32** - `Depth` panics past 1 024 and not before. (CV-07, AC 4; T6)
-Proof: run rt | test rt::control::tests::depth_panics_past_one_thousand_twenty_four ... ok
+Proof: run rt | test runtime::control::tests::depth_panics_past_one_thousand_twenty_four ... ok
 
 **C33** - §1 rule 11 states the loop and call-depth bounds. (CV-07, AC 4; T28) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C34** - An unknown loop condition, guard, `break` or `return` never faults: `unknown-semantics` has landed, so the fault branch is void (D2). (CV-08, AC 1; T9)
-Proof: run tctl | test unknown_decisions_merge_written_locals_and_loop_exits ... ok
+**C34** - An unknown loop condition, guard, `break` or `return` never faults: `unknown-semantics` has landed, so the fault branch is void (D2). (CV-08, AC 1; T9) (retired by code-clarity T155: no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C35** - Under unknown control a loop merges exit by exit and is cut at 64 iterations. (CV-08, AC 2; T7)
-Proof: run rt | test rt::control::tests::unrolled_cuts_at_sixty_four ... ok
+**C35** - Under unknown control a loop merges exit by exit and is cut at 64 iterations. (CV-08, AC 2; T7) (retired by code-clarity T155: no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C36** - A reaction loop committing after an unknown decision commits `MAYBE | MERGE`, as the merge rule of `unknown-semantics` says. (CV-08, AC 2; T9)
-Proof: run tctl | test a_reaction_loop_committing_after_an_unknown_decision_commits_maybe ... ok
+**C36** - A reaction loop committing after an unknown decision commits `MAYBE | MERGE`, as the merge rule of `unknown-semantics` says. (CV-08, AC 2; T9) (retired by code-clarity T155: no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C37** - Named, tuple and unit structs are value types. (CV-09, AC 1; T38)
 Proof: run typesagg | test every_struct_form_is_a_value_type ... ok
@@ -1700,19 +1700,19 @@ Proof: run typesvs | test a_range_index_out_of_the_array_is_refused ... ok
 **C60** - A non-constant array length is refused naming the length. (CV-13, AC 4; T42)
 Proof: run typesagg | test a_non_constant_array_length_is_refused_naming_it ... ok
 
-**C61** - An index that may be unknown reads the merge of the elements it may name and writes by merging into each (§3.3.13). (CV-13, `GAPS.md` L3 with unknown-semantics US-04 AC 12; T51)
-Proof: run srcagg | test an_unknown_index_reads_and_writes_by_merge ... ok
+**C61** - An index that may be unknown reads the merge of the elements it may name and writes by merging into each (§3.3.13). (CV-13, `GAPS.md` L3 with unknown-semantics US-04 AC 12; T51) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 Void, not checks: C62 to C64 (CV-14, borrows) are dropped with the requirement by value-semantics VS-01 (there are no borrows, `E0102` is retired, VS-02 AC 3); `&` and `*x` are `E0101` (value-semantics C1).
 
 **C65** - Every row of H.5, H.6 and H.7 gives Rust's result, `get` past the end `None`. (CV-15, AC 1; T53)
-Proof: run srcagg | test every_row_of_h5_to_h7_gives_rusts_result ... ok
+Proof: run srcagg | test aggregates::every_row_of_the_methods_appendix_sections_5_to_7_gives_rusts_result ... ok
 
 **C66** - A `for` over an array, a slice, a range or an adaptor chain visits elements in Rust's order. (CV-15, AC 2; T53)
 Proof: run srcagg | test for_visits_elements_in_rusts_order ... ok
 
 **C67** - A method outside Appendix H on an array, slice, range or iterator is `E0161`. (CV-15, AC 3; T45)
-Proof: run typesagg | test a_method_outside_appendix_h_is_e0161 ... ok
+Proof: run typesagg | test aggregates::a_method_outside_appendix_methods_is_e0161 ... ok
 
 **C68** - An empty array has `len()` 0 and `first()` `None`. (Edge case; T53)
 Proof: run srcagg | test an_empty_array_has_length_zero_and_no_first ... ok
@@ -1741,8 +1741,8 @@ Proof: run srcagg | test composite_carriers_initialize_define_commit_and_change 
 **C76** - Committing a composite equal to the current value fires no `changed()`. (CV-17, AC 4; T57)
 Proof: run srcagg | test committing_an_equal_composite_fires_no_change ... ok
 
-**C77** - A tag naming no variant reads as unknown on decode. (CV-17, AC 5; T57)
-Proof: run srcagg | test a_tag_naming_no_variant_reads_unknown ... ok
+**C77** - A tag naming no variant reads as unknown on decode. (CV-17, AC 5; T57) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C78** - A narrower variant pads with false levels and decode ignores the padding. (Edge case; T37)
 Proof: run tagg | test narrow_payloads_pad_with_false_levels ... ok
@@ -1786,14 +1786,14 @@ Proof: run apicomp | test enum_names_live_in_the_ir_not_in_the_net_bytes ... ok
 **C91** - The interpreter refuses every form of this feature by its name. (CV-34, AC 1; T2 to T33)
 Proof: run interp | test each_composite_values_form_is_refused_by_name ... ok
 
-**C92** - The forms of phases C and D stay `P0001` naming the form. (CV-34, AC 2; T47)
-Proof: run typesagg | test phase_c_and_d_forms_stay_p0001_by_name ... ok
+**C92** - The forms of phases C and D stay `P0001` naming the form. (CV-34, AC 2; T47) (retired by code-clarity T155: f16, f32, f128 and integers of any width type-check (composite-values phase D, commit 80461e8f1), the refused forms of this claim now run)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C93** - The 7 ngspice twins print the bytes they printed before. (CV-35, AC 1; every phase)
 Proof: run twins | test every_twin_prints_the_bytes_it_printed_before_the_move ... ok
 
 **C94** - The build gives no warning on the crates this feature touches, and the hygiene guard passes. (CV-35, AC 2; every phase)
-Proof: `cargo build -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | (! grep -qE '^(warning|error)') && cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+Proof: `cargo build -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | (! grep -qE '^(warning|error)') && cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 
 **C95** - Phase A forms in a `const`, a `const fn`, a param default, a `where` and a generation range evaluate to their run-time value. (CV-36, AC 1; T27)
 Proof: run elabctl | test phase_a_forms_fold_in_const_contexts ... ok
@@ -1834,8 +1834,8 @@ Proof: run booktypes | test an_enum_without_repr_runs_as_a_value ... ok
 **C107** - A match arm over an `Option` takes `Some(1)`, `Some(2) | Some(3)`, a guard, `_`, `None`, a bound name (`whole @ Some(7)`) and a nested pattern as Rust does. (CV-04, AC 1 and AC 4; finding 4)
 Proof: run srcctl | test option_arms_take_rusts_patterns ... ok
 
-**C108** - A plain read of a composite carrier that holds no value yet fails the run naming the carrier; `u.prev()` before the first change is unknown. (CV-17, §3.3.2, §5.1.1, §5.1.8; finding 2)
-Proof: run srcagg | test an_unknown_composite_is_refused_by_name ... ok
+**C108** - A plain read of a composite carrier that holds no value yet fails the run naming the carrier; `u.prev()` before the first change is unknown. (CV-17, §3.3.2, §5.1.1, §5.1.8; finding 2) (retired by code-clarity T155: the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C109** - Generic arguments written on a struct or enum with no generic parameter are `P0001` by name, never ignored. (CV-09, CV-11; found by the merge)
 Proof: run typesagg | test generic_arguments_on_a_plain_type_are_refused ... ok
@@ -1849,7 +1849,7 @@ Proof: run srcctl | test a_match_or_if_let_yielding_an_option_runs_as_rust ... o
 
 The feature's live state, written as it happens - a compaction gives no warning.
 
-**Settled mid-build:** T1 (2026-11-20, batch B1, branch `feature/composite-values` at `c720b421`, already on `origin/main` `4f505e09` with `analog-structure` merged: no rebase needed, `**Build**` line green and zero warnings at that head). Anchors re-read at the new `HEAD`; everything design.md names exists, these moved or are not what the design calls them: (1) `Ir::check`'s recursion check is `Checker::recursion` in `check.rs` (was `check.rs:1052`) and `deps.rs`'s recursion refusal is `Walk::enter` (was `deps.rs:852`) - both T5; (2) the checker's refusals moved to `types/unsupported.rs` plus `types/call.rs:334` (`closure`, was `call.rs:333`) and `types/expr.rs` - T11 to T18 read them by name, not line; (3) `Known` is not a type: the `known_or`/`is_known`/`high` lowering is `Builtin::Known*` in `elab/known.rs` and the known/unknown decision is the `Flagged` type of the condition - T19 to T24 and T22 key on `ValueType::Flagged`; (4) `Frame` is not in `elab/structural.rs`: the carrier `Frame` is `elab/carriers.rs:48`, the placement frame is the `frame: usize` index of `elab/hoist.rs` (`hoisted_name`, `hoist`, `hoist_placements`) - T25 and T26 read `hoist.rs` and `structural.rs` again before editing; (5) `rt::Merge` is a trait (`rt/flag.rs:325`), not a struct, and `Carried::to_levels` is the trait method at `rt/flag.rs:38` - T6, T7, T36; (6) `ValuePrinter::merged` is `print/value.rs:1038`, `holds_effect` `:1057`, `block_lines` `:1085`; `Commits::branch` `rt/commits.rs:325`, `run` `:346`; `CarrierLayout` `plan/digital.rs:160`, `RecordLayout` `:252`; `Metadata` `api/metadata.rs:47`, `Cell` `api/table.rs:18` (all as design.md, line numbers only drifted); (7) the next free `MD-` number is `MD-73` (`MD-72` is taken by "the root package holds the integrated tests", STATE.md still says "MD-72 is the next free one" in a stale line) - T62. B1 note (T2): `crates/piperine-ir/tests/{model,print}.rs` read every file of `src/` flat; the new `deps/control.rs` needs a directory, so both now go through `tests/support/sources.rs` (`SourceTree`, recursive: a strengthening, not a weakening of the same assertions). `Local` gained `mutable`; every literal of `Local` in the tree (about 35 sites in tests and in `elab`) now writes `mutable: false`, no behaviour change. The interpreter refusal is `piperine-interp/src/composite.rs` (`CompositeForms`), one walk of everything a body evaluates, wired in `Interpreter::new` beside `amended_forms` and `structure_forms`; `Expr::operands`/`Expr::statements` (`model.rs`) are the one operand accessor the new walkers use. B1 defaults (T3 to T5, taken while the user is away, all within design.md): `Ir::check` refuses a contribution inside a loop (T25 unrolls it before the IR, section 11 rule 12), a `return` inside a closure (a closure `return` returns from the closure; T16 and T23 lift it when closures carry control) and an assignment with a field path (no aggregate type before T30 and T31); a `FunctionRef` counts as a call edge for the recursion and `analog`-reachability check, and the dependency walk takes it as a call with unknown arguments, so a call through a value is `Nonlinear`; the existing `check.rs` test `a_recursive_call_or_an_unbound_local_is_named` is NOT moved: its recursive functions are reached from the `analog` addend, so it still passes as written, and `recursion_reached_from_analog_is_refused` (`tests/control.rs`) is the acceptance test of the new rule beside it; `Restore` in `deps.rs` now keeps what a block assigned to an outer local (it only unbinds the locals the block bound), and `done` does not memoize an `if`, a block with statements or a loop. Planning (2026-11-20): the user was away and asked for the most reasonable default on every open point ("Tu sempre assume o default mais razoável e depois me conta"); the defaults are design.md D1 to D20. B2 settled items (T6 to T10, batch B2): (1) `Step::Fall(S)` and `Step::then` were added beyond T7 (a split inside an iteration runs the rest of the iteration on every fall-through path). (2) `Unrolled::run` takes the origin first; the struct is `Unrolled<S,B,R>`. (3) The 64-iteration cut counts iterations after the first unknown decision; always-known loops are bounded only by `Trips` (2^24). (4) `Trips` panics on iteration 2^24+1; `Depth` allows 1024 nested calls and panics on the 1025th. (5) A return inside an unknown loop: all paths return gives that value; some paths gives `R::unknown()` (a sound over-approximation). (6) `Commits::unrolled` in `rt/commits.rs`: commits up to and including the first-unknown iteration are definite, later ones MAYBE|MERGE. (7) A compound assignment prints as `x = x op e`; `ValuePrinter::operator` was extracted from `binary`. (8) `for` over rt integers counts raw `.get()` values and rebinds the loop local. (9) `Ir::written_locals` (`piperine-ir/src/written.rs`) and `Ir::expressions()` were added. (10) Designs with a loop or a recursive fn get the full rt files (`Transpiler::loops()` ORed with `digital()`). (11) Unknown-control blocks sit under `#[allow(unused_mut, unused_assignments, unreachable_code)]` on a `let`. (12) A fn type prints `&dyn Fn(A) -> R`; recursive fns take a trailing `depth_: rt::Depth` and cycle calls pass `depth_.deeper("name")`. Known refusals, failing loud by name: a for-loop with an exit under an unknown decision (T20 desugars to `while`); break/continue/return under an unknown `if` outside its loop's statements; written locals of non-maybe type; a loop value that cannot be unknown; more than 11 written locals; a fn returning a fn value. B3 settled items (T11 to T18, batch B3): new `types/` files assign, loops, exits, flow, patterns, cover, class, closures, and `Ty::Never`; there is no `Ty::Closure`: a closure's type is `Ty::Fn` with a `ClosureInfo` side table keyed by the closure expression, and a call through a closure-bound local is refused by name until T23; only the solve-reading and emitting function classes are inferred by reachability (the event class is not inferred); E0122 applies to closure calls, named fns keep E0601; a capturing closure coerced to a fn pointer is P0001 naming the form; a non-exhaustive match is E0184 naming one missing pattern (`Covers`/`Coverage::missing` in `cover.rs`, integer interval cover at any width); binders at any pattern depth, `match` over `f64` is typed; the immutable deferred `let x;` at-most-once check covers `while`/`for` bodies but not `loop` bodies; a module-body closure `let` is not deferred (an unannotated parameter is E0181); flow state is per body (§1.8.12); a `match` arm guard is refused by name in elab until T22 (`a5107a6c`); Book rows digital#6 and from-rust#1 no longer pin `let mut` / range-pattern refusals (`c893df43`); the elaborator's fallback refusal names the expression form. Open for later: non-Copy moves (§1.4.7) at T44; duplicate names inside tuple patterns at T40. B4 settled items (T19 to T24, batch B4): (1) flagged `let mut`: in unknown-capable code a let-mut scalar is always Flagged; a known assignment becomes `{ let t = v; merge(t, t) }`; plain code keeps plain locals (replaces the "fixed point" wording). (2) `let x;` lowers to an assignable IR local starting at zero (Unknown where flagged). (3) `for` stays ForRange unless bounds may be unknown or the body exits early in unknown-capable code, then a counting `while` taking the next value before the body; only exclusive ranges; `..=` there is refused by name; `(a..b).rev()` is not typed by the B3 checker so not lowered. (4) break/continue/return are typed `()` and rebuilt at the needed type via elab/exits.rs; a `loop` without break fits any type. (5) An Option-returning fn lowers to two IR functions `f.is`/`f.val` until T32; `e?` = `if e.is { e.val } else { return None }`; half-locals are spelled `_name`. (6) Fns with return/? get the signature result type, flagged where unknown-capable. (7) Closures copy read mutable locals at definition; a call through a fn-typed local is CallValue; a flagged argument only via a local bound to a fn name (calls the flagged variant), else P0001 naming the call; a closure type is recomputed from its body. (8) Recursion: the recursive call takes the declared result; the body is re-lowered once if the result differs. (9) Guards: pattern binds become lets before the first test; unguarded arms keep the body-block shape; a site under a guarded arm is refused via ArmCondition::Guarded; a guarded last arm is refused. (10) Contributions inside loops are refused by name until T25. Printer fixes: print/analog.rs keeps a top-level Assign and a loop/if Stmt::Expr writing a later-read local; print/value.rs puts `#[allow(unused_assignments)]` on every let mut. New modules elab/patterns.rs, closures.rs, returns.rs. Open gaps: rt::UInt is not emitted in an analog-only design (integer arithmetic there fails to compile); the checker refuses f64 %; recursion reached from analog fails at Ir::check as P0004 until T26; the runaway-loop fault names the loop by source place. B5 settled items (T25 to T29, batch B5): (1) L9 narrows to the capturing closure passed to a user `fn` (generics GN-01); the Book row analog#2 follows L58 and from-rust#1 follows L4. (2) Placement names in unrolled loops are numbered after the non-loop placements, in unrolled order. (3) A generation `for` is not elaborated (the checker refuses it); the same fold entry point serves it later. (4) Refused by name: `break`/`continue` inside an unrolled analog loop (the message says "outside a loop"), `?`/`Option` and tuple/struct patterns in const evaluation, a recursive `fn` reached from `analog` with an early return or an `Option` result. (5) `ConstFault::Leaves` and a `pub Exit` were added; the const call depth limit is 1024, not 256 (E0104). (6) T26 recursion needs constants or structural parameters (an ordinary module parameter depth is E0126). (7) `a_panic_in_a_const_evaluation_names_the_expression` takes about 22 s in debug. B6 settled items (T30 to T37, batch B6): (1) slices exist only as call arguments and method receivers (the length of a slice is its receiver's). (2) An array of length 0 is accepted in the IR. (3) An `Option` constant carries 0 or 1 parts. (4) A derive requires the trait on every field. (5) A zero-level tag exists only for a one-variant enum (§2 rule 5). (6) An aggregate comparison in code generic over `R` is refused by name. (7) A maybe-unknown index needs flagged elements, else it is refused by name. (8) A composite pin's byte layout is the parts' value bytes in order, then one trailing known byte (T56 and T57 may lay it out per leaf). (9) Arrays are `Carried` up to 32 elements (Rust's `Default` limit). (10) A `Repr` type must derive `Clone`, `Copy` and `PartialEq`, else it is refused by name. (11) Enums get a generated `Default` (the first variant). (12) The plan, the netlist, the host param table and `constant_expr` panic with a message on a composite constant, because the elaborator folds none yet. (13) A non-exhaustive `match` moved to `E0184` and an assignment to an immutable local to `E0183`. (14) The "outside a loop" wording fix was not applied. B7 settled items (T38 to T42, batch B7): T42 narrowed / T43 dropped by the value-semantics decision, 2026-11-20 (no borrows, slices, `&[T]`, Copy requirement or moves: `Ty::Slice`, `Ty::Ref`, `E0102` and the borrow expressions were never committed; a range index `e[a..b]` is refused by name as a slice). (1) §1.4.4 literal inference landed first, as its own commit: a local bound to a bare integer literal stays open until a use fixes it; Book `language#13` runs and GAPS L63 is gone. Left over: a read that requires no type closes the local at `i32`, a negative literal initializer is not tracked, a literal above `i32::MAX` keeps its old behaviour. (2) The checker folds array lengths and discriminants itself (`types/lengths.rs`: literals, `const` names, integer arithmetic), because `ConstEval` reads the finished type table. (3) An unknown field of a struct literal or a struct pattern is `E0186` (pom classifier, §1.3.3; row added to `docs/pom/resolution.md`). (4) An enum still needs `#[derive(Repr)]` to be typed (T46 relaxes it); a payload enum is kept out of carriers by `Checker::repr_ok` until T46; `Ty::levels` ignores `#[repr(uN)]` until T46. (5) A bundle (a struct with a carrier field) stays P0001 as a value type. (6) Coverage is a row judgement over constructors (`types/cover.rs`); `for` over an array is not typed yet (T45 H.7).
+**Settled mid-build:** T1 (2026-11-20, batch B1, branch `feature/composite-values` at `c720b421`, already on `origin/main` `4f505e09` with `analog-structure` merged: no rebase needed, `**Build**` line green and zero warnings at that head). Anchors re-read at the new `HEAD`; everything design.md names exists, these moved or are not what the design calls them: (1) `Ir::check`'s recursion check is `Checker::recursion` in `check.rs` (was `check.rs:1052`) and `deps.rs`'s recursion refusal is `Walk::enter` (was `deps.rs:852`) - both T5; (2) the checker's refusals moved to `types/unsupported.rs` plus `types/call.rs:334` (`closure`, was `call.rs:333`) and `types/expr.rs` - T11 to T18 read them by name, not line; (3) `Known` is not a type: the `known_or`/`is_known`/`high` lowering is `Builtin::Known*` in `elab/known.rs` and the known/unknown decision is the `Flagged` type of the condition - T19 to T24 and T22 key on `ValueType::Flagged`; (4) `Frame` is not in `elab/structural.rs`: the carrier `Frame` is `elab/carriers.rs:48`, the placement frame is the `frame: usize` index of `elab/hoist.rs` (`hoisted_name`, `hoist`, `hoist_placements`) - T25 and T26 read `hoist.rs` and `structural.rs` again before editing; (5) `rt::Merge` is a trait (`rt/flag.rs:325`), not a struct, and `Carried::to_levels` is the trait method at `rt/flag.rs:38` - T6, T7, T36; (6) `ValuePrinter::merged` is `print/value.rs:1038`, `holds_effect` `:1057`, `block_lines` `:1085`; `Commits::branch` `rt/commits.rs:325`, `run` `:346`; `CarrierLayout` `plan/digital.rs:160`, `RecordLayout` `:252`; `Metadata` `api/metadata.rs:47`, `Cell` `api/table.rs:18` (all as design.md, line numbers only drifted); (7) the next free `MD-` number is `MD-73` (`MD-72` is taken by "the root package holds the integrated tests", STATE.md still says "MD-72 is the next free one" in a stale line) - T62. B1 note (T2): `crates/piperine-ir/tests/{model,print}.rs` read every file of `src/` flat; the new `deps/control.rs` needs a directory, so both now go through `tests/support/sources.rs` (`SourceTree`, recursive: a strengthening, not a weakening of the same assertions). `Local` gained `mutable`; every literal of `Local` in the tree (about 35 sites in tests and in `elab`) now writes `mutable: false`, no behaviour change. The interpreter refusal is `piperine-interpreter/src/composite.rs` (`CompositeForms`), one walk of everything a body evaluates, wired in `Interpreter::new` beside `amended_forms` and `structure_forms`; `Expr::operands`/`Expr::statements` (`model.rs`) are the one operand accessor the new walkers use. B1 defaults (T3 to T5, taken while the user is away, all within design.md): `Ir::check` refuses a contribution inside a loop (T25 unrolls it before the IR, section 11 rule 12), a `return` inside a closure (a closure `return` returns from the closure; T16 and T23 lift it when closures carry control) and an assignment with a field path (no aggregate type before T30 and T31); a `FunctionRef` counts as a call edge for the recursion and `analog`-reachability check, and the dependency walk takes it as a call with unknown arguments, so a call through a value is `Nonlinear`; the existing `check.rs` test `a_recursive_call_or_an_unbound_local_is_named` is NOT moved: its recursive functions are reached from the `analog` addend, so it still passes as written, and `recursion_reached_from_analog_is_refused` (`tests/control.rs`) is the acceptance test of the new rule beside it; `Restore` in `deps.rs` now keeps what a block assigned to an outer local (it only unbinds the locals the block bound), and `done` does not memoize an `if`, a block with statements or a loop. Planning (2026-11-20): the user was away and asked for the most reasonable default on every open point ("Tu sempre assume o default mais razoável e depois me conta"); the defaults are design.md D1 to D20. B2 settled items (T6 to T10, batch B2): (1) `Step::Fall(S)` and `Step::then` were added beyond T7 (a split inside an iteration runs the rest of the iteration on every fall-through path). (2) `Unrolled::run` takes the origin first; the struct is `Unrolled<S,B,R>`. (3) The 64-iteration cut counts iterations after the first unknown decision; always-known loops are bounded only by `Trips` (2^24). (4) `Trips` panics on iteration 2^24+1; `Depth` allows 1024 nested calls and panics on the 1025th. (5) A return inside an unknown loop: all paths return gives that value; some paths gives `R::unknown()` (a sound over-approximation). (6) `Commits::unrolled` in `rt/commits.rs`: commits up to and including the first-unknown iteration are definite, later ones MAYBE|MERGE. (7) A compound assignment prints as `x = x op e`; `ValuePrinter::operator` was extracted from `binary`. (8) `for` over rt integers counts raw `.get()` values and rebinds the loop local. (9) `Ir::written_locals` (`piperine-ir/src/written.rs`) and `Ir::expressions()` were added. (10) Designs with a loop or a recursive fn get the full rt files (`Transpiler::loops()` ORed with `digital()`). (11) Unknown-control blocks sit under `#[allow(unused_mut, unused_assignments, unreachable_code)]` on a `let`. (12) A fn type prints `&dyn Fn(A) -> R`; recursive fns take a trailing `depth_: rt::Depth` and cycle calls pass `depth_.deeper("name")`. Known refusals, failing loud by name: a for-loop with an exit under an unknown decision (T20 desugars to `while`); break/continue/return under an unknown `if` outside its loop's statements; written locals of non-maybe type; a loop value that cannot be unknown; more than 11 written locals; a fn returning a fn value. B3 settled items (T11 to T18, batch B3): new `types/` files assign, loops, exits, flow, patterns, cover, class, closures, and `Ty::Never`; there is no `Ty::Closure`: a closure's type is `Ty::Fn` with a `ClosureInfo` side table keyed by the closure expression, and a call through a closure-bound local is refused by name until T23; only the solve-reading and emitting function classes are inferred by reachability (the event class is not inferred); E0122 applies to closure calls, named fns keep E0601; a capturing closure coerced to a fn pointer is P0001 naming the form; a non-exhaustive match is E0184 naming one missing pattern (`Covers`/`Coverage::missing` in `cover.rs`, integer interval cover at any width); binders at any pattern depth, `match` over `f64` is typed; the immutable deferred `let x;` at-most-once check covers `while`/`for` bodies but not `loop` bodies; a module-body closure `let` is not deferred (an unannotated parameter is E0181); flow state is per body (§1.8.12); a `match` arm guard is refused by name in elab until T22 (`a5107a6c`); Book rows digital#6 and from-rust#1 no longer pin `let mut` / range-pattern refusals (`c893df43`); the elaborator's fallback refusal names the expression form. Open for later: non-Copy moves (§1.4.7) at T44; duplicate names inside tuple patterns at T40. B4 settled items (T19 to T24, batch B4): (1) flagged `let mut`: in unknown-capable code a let-mut scalar is always Flagged; a known assignment becomes `{ let t = v; merge(t, t) }`; plain code keeps plain locals (replaces the "fixed point" wording). (2) `let x;` lowers to an assignable IR local starting at zero (Unknown where flagged). (3) `for` stays ForRange unless bounds may be unknown or the body exits early in unknown-capable code, then a counting `while` taking the next value before the body; only exclusive ranges; `..=` there is refused by name; `(a..b).rev()` is not typed by the B3 checker so not lowered. (4) break/continue/return are typed `()` and rebuilt at the needed type via elab/exits.rs; a `loop` without break fits any type. (5) An Option-returning fn lowers to two IR functions `f.is`/`f.val` until T32; `e?` = `if e.is { e.val } else { return None }`; half-locals are spelled `_name`. (6) Fns with return/? get the signature result type, flagged where unknown-capable. (7) Closures copy read mutable locals at definition; a call through a fn-typed local is CallValue; a flagged argument only via a local bound to a fn name (calls the flagged variant), else P0001 naming the call; a closure type is recomputed from its body. (8) Recursion: the recursive call takes the declared result; the body is re-lowered once if the result differs. (9) Guards: pattern binds become lets before the first test; unguarded arms keep the body-block shape; a site under a guarded arm is refused via ArmCondition::Guarded; a guarded last arm is refused. (10) Contributions inside loops are refused by name until T25. Printer fixes: print/analog.rs keeps a top-level Assign and a loop/if Stmt::Expr writing a later-read local; print/value.rs puts `#[allow(unused_assignments)]` on every let mut. New modules elab/patterns.rs, closures.rs, returns.rs. Open gaps: rt::UInt is not emitted in an analog-only design (integer arithmetic there fails to compile); the checker refuses f64 %; recursion reached from analog fails at Ir::check as P0004 until T26; the runaway-loop fault names the loop by source place. B5 settled items (T25 to T29, batch B5): (1) L9 narrows to the capturing closure passed to a user `fn` (generics GN-01); the Book row analog#2 follows L58 and from-rust#1 follows L4. (2) Placement names in unrolled loops are numbered after the non-loop placements, in unrolled order. (3) A generation `for` is not elaborated (the checker refuses it); the same fold entry point serves it later. (4) Refused by name: `break`/`continue` inside an unrolled analog loop (the message says "outside a loop"), `?`/`Option` and tuple/struct patterns in const evaluation, a recursive `fn` reached from `analog` with an early return or an `Option` result. (5) `ConstFault::Leaves` and a `pub Exit` were added; the const call depth limit is 1024, not 256 (E0104). (6) T26 recursion needs constants or structural parameters (an ordinary module parameter depth is E0126). (7) `a_panic_in_a_const_evaluation_names_the_expression` takes about 22 s in debug. B6 settled items (T30 to T37, batch B6): (1) slices exist only as call arguments and method receivers (the length of a slice is its receiver's). (2) An array of length 0 is accepted in the IR. (3) An `Option` constant carries 0 or 1 parts. (4) A derive requires the trait on every field. (5) A zero-level tag exists only for a one-variant enum (§2 rule 5). (6) An aggregate comparison in code generic over `R` is refused by name. (7) A maybe-unknown index needs flagged elements, else it is refused by name. (8) A composite pin's byte layout is the parts' value bytes in order, then one trailing known byte (T56 and T57 may lay it out per leaf). (9) Arrays are `Carried` up to 32 elements (Rust's `Default` limit). (10) A `Repr` type must derive `Clone`, `Copy` and `PartialEq`, else it is refused by name. (11) Enums get a generated `Default` (the first variant). (12) The plan, the netlist, the host param table and `constant_expr` panic with a message on a composite constant, because the elaborator folds none yet. (13) A non-exhaustive `match` moved to `E0184` and an assignment to an immutable local to `E0183`. (14) The "outside a loop" wording fix was not applied. B7 settled items (T38 to T42, batch B7): T42 narrowed / T43 dropped by the value-semantics decision, 2026-11-20 (no borrows, slices, `&[T]`, Copy requirement or moves: `Ty::Slice`, `Ty::Ref`, `E0102` and the borrow expressions were never committed; a range index `e[a..b]` is refused by name as a slice). (1) §1.4.4 literal inference landed first, as its own commit: a local bound to a bare integer literal stays open until a use fixes it; Book `language#13` runs and GAPS L63 is gone. Left over: a read that requires no type closes the local at `i32`, a negative literal initializer is not tracked, a literal above `i32::MAX` keeps its old behaviour. (2) The checker folds array lengths and discriminants itself (`types/lengths.rs`: literals, `const` names, integer arithmetic), because `ConstEval` reads the finished type table. (3) An unknown field of a struct literal or a struct pattern is `E0186` (pom classifier, §1.3.3; row added to `docs/pom/resolution.md`). (4) An enum still needs `#[derive(Repr)]` to be typed (T46 relaxes it); a payload enum is kept out of carriers by `Checker::repr_ok` until T46; `Ty::levels` ignores `#[repr(uN)]` until T46. (5) A bundle (a struct with a carrier field) stays P0001 as a value type. (6) Coverage is a row judgement over constructors (`types/cover.rs`); `for` over an array is not typed yet (T45 H.7).
 B9 settled items (T52 to T55, batch B9): (1) T52: a comparison of two `Option`s is built from the halves in `elab/derived.rs` (`==` is `a.is == b.is && (!a.is || a.val == b.val)`; `<` is `(!a.is && b.is) || (a.is && b.is && a.val < b.val)`, `<=` adds `==`, `>`/`>=` swap); an `Option` that may be unknown is refused by name. (2) `Option::<T>::default()` is accepted (owner `Option` with its turbofish, `types/derives.rs::option_owner_type`) and is `None`; a bare `Option::default()` is refused by name; `T::default()` of a struct, an enum or a scalar is `Expr::Default`. (3) `rt::Real` is now `PartialEq + PartialOrd` and `Dual` compares by value alone (a tangent is not part of the number), so a derived comparison of an aggregate that holds a real prints in code generic over the real (the B6 refusal of item 6 is lifted for that case). (4) A function whose only real is in an aggregate built and compared in an expression (no local, parameter or result holds it) is generic over the real (`ValuePrinter::computes_real_value`).(5) T53: `elab/iterators.rs` writes a chain out as one counting loop over the positions of its source (an array's `a[j]`, a range's `low + j`): `map`, `enumerate`, `zip` and `rev` are functions of the position, `filter` is a guard the rest of the body sits under, the consumers (`fold`, `sum`, `count`, `any`, `all`, `contains`) keep an accumulator and `any`, `all` and `contains` `break` at the first decider; `for` over an array, a range with adaptors or a chain is the same loop (the plain `a..b` keeps its `ForRange`). (6) A `let` of an iterator or a range binds no value: the name stands for the chain where it is read (`scope.let_sources`). (7) Refused by name: a `zip` or `rev` of a filtered chain, an iterator over values that may be unknown, a closure argument that is not a literal, a closure parameter other than a name, `_` or a tuple of them, `is_empty` of a range with a missing bound, a bare range `..` source. (8) `len`, `first`, `last` and `get` of an array use the type's length (`Length`, a constant `Index`, `i < N` guarding the element); `first` of an array of length 0 is `None`. (9) An empty array prints as `<[T; 0]>::default()` (no element names its type). (10) The `zi_nd` reaction body's value code needed no elaborator change: arrays, `for k in 1..N` and indexing already ran (T51); the test pins it with fixed `N = 3`, `D = 2`.(11) T54: `normal` needed no stdlib or elaborator change (tuples, `ln`, `cos` and the `u64` wrapping arithmetic ran as they were); the jitter clock keeps its state in a `Bit<u64>` read as `rng.known_or(7)` (a tuple part that may be unknown is refused by name, B8 item 8, so the spec fragment's bare `rng` is written with `known_or`), and a module param of type `u64` is `P0001` (not in this feature), so the seed is a literal in the model. The solver rounds each `after` delay to the nearest tick when it schedules it, so the expected edge times in the test accumulate the rounded delays. (12) A call of a function that computes a real in an aggregate, in reaction code, names `::<f64>` even when the result is an `f64` (`Flagged::known(f(x))` leaves the real open).(13) T55: the evaluator holds a composite as an entry of its own arena (`consts/composite.rs`), named in a `Folded` by a `Constant::Aggregate` handle that means nothing outside it; the public `folded`, `value`, `constant` and `folded_constant` refuse one (`P0001` naming it) and `ConstEval::tree`/`constant_tree` give it out as a `ConstTree` that `elab/consts/imported.rs` turns into an IR `Constant::Aggregate` (a param default, via `fold_param_value`) or into the expression that builds it (a composite `const` read in value code, `lower_path`). A composite param or value input bound from outside an evaluation is refused by name (its handle is an IR one; `generics` and phase C wire it). (14) Iterator adaptors in a const context run their closures on every element when they are called (an adaptor is eager there), a consumer (`any`, `all`, `contains`) stops at the element that decides; the shape H.7 rule 4 gives (a closure runs when asked) differs only in a closure that panics on an element a later stop would have skipped. (15) A unit variant of an enum with no field in any variant stays its tag (`Constant::Int`); an enum with a field in some variant holds every variant with its parts. (16) A range index bound written as a literal or a const name has no type of its own and reads through `Types::integer_constant`. (17) The stdlib's `poly_q`, `den_q` and `conjugate_closed` are generic over `const N`, which the checker refuses (`generics`): the test folds their bodies, read from `std/analog.msl`, at a fixed length. (18) A composite param default now elaborates, so `plan.rs`, `netlist.rs` and the host param table, which panic with a message on a composite constant, are reachable from source: T56 and T57 (B10) give them their layout.(19) Batch-end gates: the Book's `tests/book/types.rs` pinned types#7's `smoothed` over the table `TAPS` as refused (`this form in a const expression in a const`); it runs since T55, so that row moved to the new `a_table_const_runs_where_a_top_reaches_it` (2.0 = 0.25*1 + 0.5*2 + 0.25*3) and `mean(TAPS)` stays refused (generic over `const N`).
 B10 settled items (T56 to T63, batch B10): (1) T56: a composite pin is the runtime's `Carried` bytes: the parts' value bytes one after another, unpadded, first lowest, then one known byte (`CompositeLayout`, alignment 1, size = width + 1); one ABI field per leaf, every field's known offset the one known byte; an array is one field per element (`num[2]`), not a `count` field, because one known byte cannot stand for `count` known bytes; a payload enum's variants overlap after the tag (`Data.n`), a one-variant enum has no `tag`; `PinLayout` is a carrier's scalar layout or a composite's and `RecordLayout.fields` holds `PinLayout`; the netlist passes a composite param as `ParamValue::Bytes`. (2) T57: the IR accepts a composite carrier (`Ir::check` `carriable`), a read of a tuple, array, struct or `Option` carrier is the value (an unknown one reads as the default, printed `.known_or(Default::default())`), and the receiver of a flag read (`known_or`, `is_known`, `level`) takes the carrier's flagged read (`Typing::read_of`, `lower_flag_receiver`); a payload enum is `Flagged(Enum)` as before; the flag reads and `cast` take any `Repr` type except `Option` (`types_unknowns` pins `Some(1.0).level(0)` as refused); `T::WIDTH` is a `constant_form`; fix found: `Flagged::recast` compared the whole word with the tags, now the lowest `tag_levels` levels. (3) T58: a struct param needs `#[derive(Repr, PartialEq)]` (its pin decodes through `Carried`); `Bindings::bind_composite` carries the tree the evaluator reads (`where`, values over the param); `Elaboration::fold_param_value` folds a placement value over the parent's params, the instance table keeps the constant; a composite with a real is lifted to the block's real in analog code (`print/lift.rs`); a composite param derived from the parent's params keeps its elaborated value (no derive function; a host `set` that would recompute it is refused by name); a plain `u8` param stays `P0001` (params-and-io). (4) T59: `ParamTarget` (a param or one leaf), the leaf encoded in its layout's bytes, the whole value's `where` checked before the write (`E0317`, §23.1's `E0802` stays for a scalar), a timed leaf write is `E0806`, `--param` reads `true` and `false`. (5) T60: an `emit!` field of a composite type is a stream field (`Ir::check` `carriable`), an `f64` field is the 16 bytes of `REAL`; `Ir::written` spells a type as written and `Metadata` uses it for stream fields and params; `E0605` already covered composite conflicts. (6) T61 and T62: `Probe::Shaped`/`Column::Shaped` for a net holding an enum, tuple, array, struct or `Option`; an enum with no payload is `Cell::Text`/`Field::Variant` (bare name), any other composite `Cell::Composite`/`Field::Composite`; leaf names are the layout's (`pair.a`, `v[1]`, `tx.Data.n`, an enum's variant column the bare column name, an `Option` `some` and `value`); CSV takes the union of leaves over the rows, an absent one empty; the plot keeps numeric leaves. Moved golden lines: the Book's levels (types#8, listing types#10) and monitor (values#10, listing values#13) printed an enum field as its tag and print its variant name; the two claims became types~a1ff299b and values~4f830aa0 (`tests/book/inventory.tsv` follows), and `docs.rs` pins moved with the GAPS counts (32 to 28 loud, L3 left the index-merge rows, L16 and `normal` left). (7) T63: `GAPS.md` keeps L4 for generic enums and for an enum used by value code without `#[derive(Repr)]` (owner `generics`); the Book rows types#7 and generics#4 wait on generic items (L7); MD-79 is `composite-values`' decision (MD-78 is `explicit-unknowns`'s). For `explicit-unknowns` phase A (the hidden known flag): the composite pin's one known byte (`CompositeLayout`, `CellShape::decode`, `Params` bytes), `Typing::read_of` and `lower_flag_receiver` (a flagged read of a composite carrier), the printer's `.known_or(Default::default())` for a plain composite read, `Flagged::recast`'s tag check and `a_tag_naming_no_variant_reads_unknown` (a payload enum cast is `Flagged(Enum)`) all read or write that flag and are the places it reaches. Left over: a composite param holding a real reaches analog code only through `Dual<N>` call sites (`RealLift`), an `Option` param, an array-of-`Option` literal and a derived composite param that a host `set` should recompute.
 **Dispatched:** none yet.

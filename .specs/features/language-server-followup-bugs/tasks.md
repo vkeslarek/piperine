@@ -8,16 +8,16 @@
 
 | Code Layer | Required Test Type | Location | Run Command |
 |---|---|---|---|
-| Resolver item-file tracking + Project query | unit | `crates/piperine-lang/tests/{elab,resolve}.rs` | `cargo test -p piperine-lang` |
-| Extern doc capture (AST/parser/registries) | unit | `crates/piperine-lang/tests/elab.rs` | `cargo test -p piperine-lang` |
-| Instance token-level spans (AST/POM/index) | unit | `crates/piperine-lang/tests/elab.rs` | `cargo test -p piperine-lang` |
+| Resolver item-file tracking + Project query | unit | `crates/piperine-language/tests/{elab,resolve}.rs` | `cargo test -p piperine-language` |
+| Extern doc capture (AST/parser/registries) | unit | `crates/piperine-language/tests/elab.rs` | `cargo test -p piperine-language` |
+| Instance token-level spans (AST/POM/index) | unit | `crates/piperine-language/tests/elab.rs` | `cargo test -p piperine-language` |
 | goto/hover/highlight/completion handlers | integration | `crates/piperine-lang-server/tests/*.rs` | `cargo test -p piperine-lang-server` |
 
 ## Gate Check Commands
 
 | Gate | Command |
 |---|---|
-| Quick (lang) | `cargo test -p piperine-lang` |
+| Quick (lang) | `cargo test -p piperine-language` |
 | Quick (server) | `cargo test -p piperine-lang-server` |
 | Full | `cargo test --workspace` |
 
@@ -43,11 +43,11 @@ BUG-2 pipeline), B2 = T6-T10 (BUG-2 headers, BUG-3, BUG-4, close-out).
 `prelude_items()` (hardcoded `CARGO_MANIFEST_DIR`-relative paths for the 5
 embedded headers) and `load_source()`/`expand_inner()` (the real path
 already computed there). `take_item_files()` mirrors `take_origins()`.
-**Where**: `crates/piperine-lang/src/resolve.rs`.
+**Where**: `crates/piperine-language/src/resolve.rs`.
 **Done when**:
 - [x] every prelude item (incl. `ddt`, `Real`) maps to its real header path
 - [x] every `use`-loaded item maps to its real on-disk path
-- [x] `cargo test -p piperine-lang`
+- [x] `cargo test -p piperine-language`
 **Gate**: quick (lang)
 
 **Status (2026-07-25)**: DONE, commit `96a0b1f`. Added `Resolver.item_files:
@@ -65,12 +65,12 @@ on disk, and a `use`-loaded item maps to its real tempdir path.
 **What**: `Project` gains `item_files: HashMap<String, PathBuf>` + a setter
 + `item_file(name) -> Option<&Path>` query, populated the same way
 `origins`/`set_project_meta` already are.
-**Where**: `crates/piperine-lang/src/pom/design.rs` (or wherever `Project`
+**Where**: `crates/piperine-language/src/pom/design.rs` (or wherever `Project`
 lives), `elab/mod.rs` (elaboration entry points call the new setter).
 **Depends on**: T1.
 **Done when**:
 - [x] `design.project().item_file("ddt")` returns the real header path
-- [x] `cargo test -p piperine-lang`
+- [x] `cargo test -p piperine-language`
 **Gate**: quick (lang)
 
 **Status (2026-07-25)**: DONE, commit `06468c5`. Added `Project.item_files`
@@ -104,7 +104,7 @@ canonicalization) differs from the current document, read that file's
 text directly and return its `Location`; when it's the same file, falls
 through to the existing same-file fallback (no regression). Verified:
 `goto_definition_on_ddt_lands_on_operators_header` opens the real
-`crates/piperine-lang/headers/operators.phdl` and asserts the returned
+`crates/piperine-language/headers/operators.phdl` and asserts the returned
 range's byte offset exactly matches `header_text.find("extern operator
 ddt")` — confirmed against the actual file on disk, not just "code
 compiles."
@@ -112,12 +112,12 @@ compiles."
 #### T4 (LSB-04..06): extern doc field (AST + parser)
 **What**: `doc: Option<String>` on `ExternSig` and `ExternDecl::{Type,
 Attribute,Impl}`; each `parse_extern_*` captures `parser.current_doc()`.
-**Where**: `crates/piperine-lang/src/parse/ast.rs`,
+**Where**: `crates/piperine-language/src/parse/ast.rs`,
 `parse/parser/extern_decl.rs`.
 **Done when**:
 - [x] `extern operator ddt` preceded by `///` parses with `doc: Some(...)`
 - [x] no `///` → `doc: None`
-- [x] `cargo test -p piperine-lang`
+- [x] `cargo test -p piperine-language`
 **Gate**: quick (lang)
 
 **Status (2026-07-25)**: DONE, commit `bab93d5`. Added `doc:
@@ -135,7 +135,7 @@ block-vs-per-method doc attachment edge case from spec.md.
 Extern`/callable/schema registry structs, populated from the AST `doc`
 during registration. `symbol_index.rs`'s extern arms read `.doc` instead of
 hardcoded `None`.
-**Where**: `crates/piperine-lang/src/elab/registry/{operators,types,
+**Where**: `crates/piperine-language/src/elab/registry/{operators,types,
 callables,schemas}.rs`, `crates/piperine-lang-server/src/symbol_index.rs`.
 **Depends on**: T4.
 **Done when**:
@@ -160,13 +160,13 @@ undocumented sibling still renders unchanged. Authoring the real
 **What**: Convert the existing `//` prose directly above `extern operator
 ddt` (`headers/operators.phdl`) and the primitive types
 (`headers/types.phdl`) to `///`.
-**Where**: `crates/piperine-lang/headers/{operators,types}.phdl`.
+**Where**: `crates/piperine-language/headers/{operators,types}.phdl`.
 **Depends on**: T5.
 **Done when**:
 - [x] hover on `ddt` in a real PHDL file shows its authored doc
 - [x] every existing header/prelude test still elaborates (no `//`→`///`
       accidentally breaking a non-doc comment elsewhere in the file)
-- [x] `cargo test -p piperine-lang`
+- [x] `cargo test -p piperine-language`
 **Gate**: quick (lang)
 
 **Status (2026-07-25)**: DONE, commit `5d51952`. Converted the `//` block
@@ -178,7 +178,7 @@ declaration, so the lexer's attach rule picks them up whole. New test
 `ddt(...)`-using analog body, looks up `ctx.operators.lookup("ddt")
 .doc()`, and asserts the returned string contains prose read straight
 from `headers/operators.phdl` on disk (not a hardcoded fixture string) —
-proving the pipeline end-to-end. Full `cargo test -p piperine-lang`
+proving the pipeline end-to-end. Full `cargo test -p piperine-language`
 green (61→64 tests across the suite, no regressions).
 
 #### T7 (LSB-07..10): instance token-level spans (AST/POM)
@@ -186,12 +186,12 @@ green (61→64 tests across the suite, no regressions).
 `ast::ModuleStatement::Instance`, mirrored on `pom::Instance`, captured at
 the exact label/type-name token positions during parsing, threaded through
 AST→POM lowering.
-**Where**: `crates/piperine-lang/src/parse/ast.rs`,
+**Where**: `crates/piperine-language/src/parse/ast.rs`,
 `parse/parser/stmt.rs`, `pom/module.rs`, elaboration's instance-lowering.
 **Done when**:
 - [x] `label_span` covers only the label token; `type_span` only the type
       token; both `None`→fallback-safe if genuinely absent
-- [x] `cargo test -p piperine-lang`
+- [x] `cargo test -p piperine-language`
 **Gate**: quick (lang)
 
 **Status (2026-07-25)**: DONE, commit `c29fcb6`. Captured both spans in
@@ -213,7 +213,7 @@ per the design's convention; `elab/resolution.rs::index_design` indexes
 `BindingKind::Instance` by the *same* convention (byte-for-byte agreement
 required for `occurrences_for_decl_span`'s exact match).
 **Where**: `crates/piperine-lang-server/src/symbol_index.rs`,
-`crates/piperine-lang/src/elab/resolution.rs`.
+`crates/piperine-language/src/elab/resolution.rs`.
 **Depends on**: T7.
 **Done when**:
 - [x] highlighting the reported fixture's `"src"` returns a 3-byte range

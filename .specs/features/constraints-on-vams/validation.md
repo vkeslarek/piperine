@@ -28,7 +28,7 @@
 
 | Criterion | Spec-defined outcome | `file:line` + assertion | Result |
 |---|---|---|---|
-| AC1: block parses, elaborates, visible on POM | 2 requires on POM in authored order with spans + tol | `crates/piperine-lang/tests/vams_constraint_block.rs:179-188` — `assert_eq!(cs.len(), 2)`, `cs[0].name == "head"`, `cs[1].tol.is_some()`, `cs[0].span.is_some()`; parse half `:33-46` | ✅ PASS |
+| AC1: block parses, elaborates, visible on POM | 2 requires on POM in authored order with spans + tol | `crates/piperine-language/tests/vams_constraint_block.rs:179-188` — `assert_eq!(cs.len(), 2)`, `cs[0].name == "head"`, `cs[1].tol.is_some()`, `cs[0].span.is_some()`; parse half `:33-46` | ✅ PASS |
 | AC2: ports/params/probes resolve unqualified | `V(p, n)` and param `hi` resolve with no qualification | `tests/constraints_e2e.rs:36-38` fixture + `:84-87` — `head.value == Pointwise { worst: 0.1, argmin: Some(0.0) }` (only possible if both resolved); params-only lowering `margin_lowering.rs:83-115` | ✅ PASS |
 | AC3: strict violation fails loud naming constraint + instance path + signed margin | error names `head`, `dut1`, margin −0.1 | `crates/piperine-codegen/tests/margin_dc_points.rs:190-197` — `msg.contains("head")`, `contains("dut1")`, `contains("at t = 0")`, `contains("margin = -0.100000")`; e2e `constraints_e2e.rs:78-79` | ✅ PASS |
 | AC4: all-satisfied run completes, worst margins reported | worst = 0.6−0.5 = 0.1, satisfied, requires_ok | `tests/constraints_e2e.rs:84-88` — `assert_eq!(head.value, MarginValue::Pointwise { worst: 0.6 - 0.5, argmin: Some(0.0) })`, `head.is_satisfied()`, `op.requires_ok()` | ✅ PASS |
@@ -115,7 +115,7 @@ Mutations applied in scratch (in-place edit → test → `git checkout --` resto
 
 - **Gate command**: the feature's test commands (below) + `cargo build --workspace` (0 warnings)
 - `cargo test --test constraints_e2e` — **5 passed, 0 failed**
-- `cargo test -p piperine-lang --test vams_constraint_block` — **16 passed, 0 failed**
+- `cargo test -p piperine-language --test vams_constraint_block` — **16 passed, 0 failed**
 - `cargo test -p piperine-codegen --test margin_lowering` — 5 passed, **2 failed** (named deferred `var`/`target`, `//!` note lines 9-14, 227-233)
 - `margin_kernel` — 3 passed; `margin_dc_points` — 3 passed; `margin_ac_points` — 3 passed; `margin_postures` — 5 passed; `margin_evaluation` — 7 passed; `margin_compile_count` — 1 passed
 - `margin_tran_points` — 1 passed, **2 failed** (UIC fixtures; `//!` note lines 9-15 names the **T44 UIC-producer gap** — independently verified real: `tests/ngspice/uic_rc.vams` header documents `ic` no longer wired into seeds; failure is at the PHDL fixture's discipline line, unrelated to the constraint surface)

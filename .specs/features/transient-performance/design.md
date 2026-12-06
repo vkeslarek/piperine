@@ -70,7 +70,7 @@ flowchart TD
 | Appendix C.2 | "the jump", "truncation error", "restart" rows; the constants row "restart step after a landing or a host `set`" | "a step that landed on a digital event or a breakpoint is exempt"; "a step that lands on a jump is exempt" | the landing step is tested; the step that reads a jump is tested with the first-order estimate; the constants row gains "tested with the first-order estimate, retaken at an eighth" |
 | Appendix D.4 and Appendix F | the two "Restart" rows | "the step to `t` landed there ..., so it is exempt from the truncation-error test" | "the step to `t` is an ordinary step; the step after it reads the change, is first order and is tested with the first-order estimate" |
 
-Part V §17.2 rule 2 is not edited (`multi-rate` Q1 B). `crates/piperine-lang/tests/spec_text.rs`
+Part V §17.2 rule 2 is not edited (`multi-rate` Q1 B). `crates/piperine-language/tests/spec_text.rs`
 pins each amended sentence.
 
 ---
@@ -88,7 +88,7 @@ pins each amended sentence.
 | `SolverStats` | `crates/piperine-solver/src/core/result.rs` | gains the analog side's new counts; `StepStatistics` embeds what the protocol counts |
 | `StepObserver`, `buck_long` | `crates/piperine-solver/src/protocol/step.rs`, `crates/piperine-api/tests/buck_long.rs` | `buck_long` prints the statistics and holds the step gate |
 | The counting allocator | `crates/piperine-api/tests/support/heap.rs` | copied pattern for the allocation tests (a test-only allocator per target) |
-| The open-loop fixture's parts | `crates/piperine-lang/std/convert.msl` (`D2A`), `examples/buck/src/dpwm.msl` (`Osc`) | the fixture of TP-09 AC 1 |
+| The open-loop fixture's parts | `crates/piperine-language/std/convert.msl` (`D2A`), `examples/buck/src/dpwm.msl` (`Osc`) | the fixture of TP-09 AC 1 |
 | `ProtocolOptions`, `TransientAnalysisOptions` | `crates/piperine-solver/src/protocol/transient.rs`, `analyses/transient.rs` | carry `TimePointRule` to the digital side |
 
 ### Integration Points

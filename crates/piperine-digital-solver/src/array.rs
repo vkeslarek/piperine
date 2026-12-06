@@ -1,4 +1,4 @@
-//! One array net (composite-values CV-27, part II §5.1.8, abi.md §3.1 P4a): `count` elements of one layout whose
+//! One array net (part II §5.1.8, abi.md §3.1 P4a): `count` elements of one layout whose
 //! storage is proportional to the elements written, never to `count`.
 //!
 //! An element no commit has written reads the array's initial bytes and its `PREVIOUS` is the same bytes; it is
@@ -10,21 +10,21 @@ use std::collections::BTreeMap;
 
 /// What every element of an array holds before it is written.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ArrayInit {
+pub enum ArrayInitialValue {
     /// One element's bytes, repeated: `[x; K]`.
     Repeat(Vec<u8>),
     /// Every element's bytes, one after the other: `[a, b, c]`.
     Each(Vec<u8>),
 }
 
-impl ArrayInit {
+impl ArrayInitialValue {
     /// The init a net of `size`-byte elements carries in `bytes`: one element's bytes repeat, `count` elements' bytes
     /// are each given, and nothing is all zero (abi.md §3.1 P3).
-    pub fn of(bytes: &[u8], size: u32) -> ArrayInit {
+    pub fn of(bytes: &[u8], size: u32) -> ArrayInitialValue {
         match bytes.len() {
-            0 => ArrayInit::Repeat(vec![0; size as usize]),
-            n if n == size as usize => ArrayInit::Repeat(bytes.to_vec()),
-            _ => ArrayInit::Each(bytes.to_vec()),
+            0 => ArrayInitialValue::Repeat(vec![0; size as usize]),
+            n if n == size as usize => ArrayInitialValue::Repeat(bytes.to_vec()),
+            _ => ArrayInitialValue::Each(bytes.to_vec()),
         }
     }
 }
@@ -38,7 +38,7 @@ pub struct ElementState {
     changed_at: u64,
 }
 
-/// What a write of one element replaced, kept to undo it (HYG-14).
+/// What a write of one element replaced, kept to undo it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ElementUndo {
     /// The net of the array.
@@ -54,7 +54,7 @@ pub(crate) struct ElementUndo {
 pub struct SparseArray {
     count: u64,
     size: u32,
-    init: ArrayInit,
+    initial_value: ArrayInitialValue,
     written: BTreeMap<u64, ElementState>,
     /// The microstep the initial commit lands in: every element not written since reads as changed there.
     initial_changed_at: u64,
@@ -62,8 +62,8 @@ pub struct SparseArray {
 
 impl SparseArray {
     /// An array of `count` elements of `size` bytes, none written.
-    pub fn new(count: u64, size: u32, init: ArrayInit) -> SparseArray {
-        SparseArray { count, size, init, written: BTreeMap::new(), initial_changed_at: 0 }
+    pub fn new(count: u64, size: u32, initial_value: ArrayInitialValue) -> SparseArray {
+        SparseArray { count, size, initial_value, written: BTreeMap::new(), initial_changed_at: 0 }
     }
 
     /// The number of elements.
@@ -84,9 +84,9 @@ impl SparseArray {
 
     /// The initial bytes of `element`.
     pub fn initial(&self, element: u64) -> &[u8] {
-        match &self.init {
-            ArrayInit::Repeat(bytes) => bytes,
-            ArrayInit::Each(bytes) => {
+        match &self.initial_value {
+            ArrayInitialValue::Repeat(bytes) => bytes,
+            ArrayInitialValue::Each(bytes) => {
                 let at = element as usize * self.size as usize;
                 &bytes[at..at + self.size as usize]
             }

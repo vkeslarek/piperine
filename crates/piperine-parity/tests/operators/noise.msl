@@ -116,13 +116,13 @@ module NegativeDensityBench() {
 }
 analog for NegativeDensityBench { i(gnd, o) +> 1m + noise(-1.0, "bad"); }
 
-/// `analysis(Noise)` is true in a noise sweep: the density is `1e-18` there and 100 times it elsewhere.
+/// `analysis(Analysis::Noise)` is true in a noise sweep: the density is `1e-18` there and 100 times it elsewhere.
 module AnalysisBench() {
     signal o: Electrical;
     let load = Resistor { r: 1k }(o, gnd);
 }
 analog for AnalysisBench {
-    i(o, gnd) +> noise(if analysis(Noise) { 1e-18 } else { 1e-16 }, "kind");
+    i(o, gnd) +> noise(if analysis(Analysis::Noise) { 1e-18 } else { 1e-16 }, "kind");
 }
 
 /// A reaction reads a noise result as 0, at 1 ms.
@@ -130,7 +130,7 @@ module Watcher(a: Electrical) {
     let n = noise(1.0, "watched");
 }
 analog for Watcher { i(a, gnd) +> n; }
-digital for Watcher { on at(1m) { emit!("n", x = n); } }
+digital for Watcher { on at(1m) { emit("n", x: n); } }
 
 module WatcherBench() {
     signal a: Electrical;
@@ -138,7 +138,7 @@ module WatcherBench() {
     let load = Resistor { r: 1k }(a, gnd);
 }
 
-/// `analysis(Noise)` is true in the operating point too: a source of 2 V there and 1 V elsewhere sets a
+/// `analysis(Analysis::Noise)` is true in the operating point too: a source of 2 V there and 1 V elsewhere sets a
 /// density `1e-18 * v(b)^2`, read at the operating point.
 module OperatingPointBench() {
     signal b: Electrical;
@@ -147,7 +147,7 @@ module OperatingPointBench() {
     let hold = Resistor { r: 1k }(b, gnd);
 }
 analog for OperatingPointBench {
-    v(b, gnd) +> if analysis(Noise) { 2.0 } else { 1.0 };
+    v(b, gnd) +> if analysis(Analysis::Noise) { 2.0 } else { 1.0 };
     i(o, gnd) +> noise(1e-18 * v(b, gnd) * v(b, gnd), "level");
 }
 

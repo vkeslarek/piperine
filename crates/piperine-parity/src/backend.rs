@@ -1,5 +1,5 @@
 //! The backend a twin runs on: the interpreter, or the design transpiled to Rust, built by
-//! `rustc` and loaded (feature `ir-rust`, RS-07). The host names it; nothing picks one by a
+//! `rustc` and loaded. The host names it; nothing picks one by a
 //! heuristic. [`BackendSelection::parse`] is pure over the variable's value, so no test sets one.
 
 pub use piperine_api::Backend;
@@ -16,11 +16,17 @@ impl BackendSelection {
     /// naming the two valid values.
     pub fn parse(value: Option<&str>) -> Result<Vec<Backend>, String> {
         match value.filter(|v| !v.is_empty()) {
-            None => Ok(vec![Backend::Interp, Backend::Rust]),
-            Some("interp") => Ok(vec![Backend::Interp]),
+            None => Ok(vec![Backend::Interpreter, Backend::Rust]),
+            Some("interp") => Ok(vec![Backend::Interpreter]),
             Some("rust") => Ok(vec![Backend::Rust]),
             Some(other) => Err(format!("{}={other} is not a backend; the valid values are `interp` and `rust`", Self::VARIABLE)),
         }
+    }
+
+    /// The compiled backend alone: the one that runs a twin the interpreter refuses (a source that
+    /// reads the time, a contribution under a param selector).
+    pub fn compiled() -> Vec<Backend> {
+        BackendSelection::selected().into_iter().filter(|backend| *backend == Backend::Rust).collect()
     }
 
     /// The backends of this process: `PIPERINE_BACKEND` read once through [`BackendSelection::parse`].

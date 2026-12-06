@@ -22,7 +22,7 @@
 | C12 | `lib` `golden::tests::an_export_is_found_with_or_without_data_suffix` | yes | both spellings read |
 | C13 | `lib` `contract::tests::a_rejection_names_the_ngspice_version` | yes | every mutation run below printed `reference: ** ngspice-47 ...` |
 | C14 | `lib` `ngspice::tests::the_binary_comes_from_the_variable_or_the_path` | yes | variable wins over PATH, empty variable is unset, bad path fails |
-| C15 | `lib` `ngspice::tests::a_missing_binary_fails_naming_the_opt_out` | yes | confirmed live: PATH without ngspice turns parity_op red naming PIPERINE_NGSPICE=skip |
+| C15 | `lib` `ngspice::tests::a_missing_binary_fails_naming_the_exclusion` | yes | confirmed live: PATH without ngspice turns parity_op red naming PIPERINE_NGSPICE=skip |
 | C16 | `lib` `ngspice::tests::skip_passes_and_prints_one_line` | yes | the printed line itself is not captured by the test; `--nocapture` run shows one `SKIP <fixture>` line per parity test |
 | C17 | `bench` `a_skipped_reference_still_solves_the_msl_side` | yes | fixed (F2): `OperatingPoint::compare` is the parity test's own path; skip gives solved 2 / compared 0, a real run solved 2 / compared 2, a missing twin panics under skip; returning early on Skipped turns it red; judged by fix author |
 | C18 | `lib` `contract::tests::the_five_contracts_carry_bounds_and_rationale` | yes | exact values 1e-3/1e-6, 1e-3/1e-12, 1e-3/1e-12, 0/1e-4, 1e-3/1e-6 |

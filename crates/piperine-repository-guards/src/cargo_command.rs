@@ -55,6 +55,17 @@ impl ShellToken {
     }
 }
 
+/// One word of a `cargo test` command: its text, whether it sits after the harness's `--`, and the
+/// flag it is the value of.
+struct CommandWord<'a> {
+    /// The word, without quotes or the punctuation of a substitution.
+    text: &'a str,
+    /// Whether it sits after the `--` that starts the harness's flags.
+    harness: bool,
+    /// The flag it is the value of.
+    value_of: Option<&'a str>,
+}
+
 /// The pieces of one `cargo test ...` command that name what it runs.
 pub struct CargoTestCommand {
     tokens: Vec<String>,
@@ -102,6 +113,91 @@ impl CargoTestCommand {
     pub fn targets(&self) -> Vec<&str> {
         let arguments = self.arguments();
         arguments.iter().enumerate().filter(|(_, a)| a.as_str() == "--test").filter_map(|(at, _)| arguments.get(at + 1)).map(|value| ShellToken::word(value)).collect()
+    }
+
+    /// The cargo flags whose next token is their value, not a test filter.
+    const VALUE_FLAGS: [&'static str; 7] = ["-p", "--package", "--test", "--features", "-F", "-j", "--jobs"];
+
+    /// The cargo flags the guard models: it can say which tests a command holding only these runs.
+    const SUPPORTED_FLAGS: [&'static str; 14] = ["-p", "--package", "--test", "--lib", "--features", "-F", "-j", "--jobs", "--no-fail-fast", "--release", "-q", "--quiet", "--locked", "--offline"];
+
+    /// The test-harness flags (after `--`) whose next token is their value, not a test filter.
+    const HARNESS_VALUE_FLAGS: [&'static str; 2] = ["--test-threads", "--skip"];
+
+    /// The test-harness flags the guard models.
+    const SUPPORTED_HARNESS_FLAGS: [&'static str; 6] = ["--nocapture", "--show-output", "--test-threads", "--exact", "--skip", "--quiet"];
+
+    /// Every word after `cargo test` up to the end of the command, in order, each with whether it
+    /// sits after the `--` and the flag it is the value of, when it is one.
+    fn words(&self) -> Vec<CommandWord<'_>> {
+        let mut words: Vec<CommandWord<'_>> = Vec::new();
+        let mut harness = false;
+        let mut value_of: Option<&str> = None;
+        for token in &self.tokens[self.cargo_at + 2..] {
+            if token == "--" {
+                harness = true;
+                continue;
+            }
+            if ShellToken::ends_before(token) {
+                break;
+            }
+            let text = ShellToken::word(token);
+            let takes_value = if harness { Self::HARNESS_VALUE_FLAGS.contains(&text) } else { Self::VALUE_FLAGS.contains(&text) };
+            words.push(CommandWord { text, harness, value_of });
+            value_of = if value_of.is_none() && takes_value { Some(text) } else { None };
+            if ShellToken::closes(token) {
+                break;
+            }
+        }
+        words
+    }
+
+    /// The test filters the command passes to the test harness: the positional words among cargo's
+    /// arguments and after its `--` (libtest selects a test when its full path holds one of them,
+    /// or equals one under `--exact`); none means every test of the targets is selected.
+    pub fn name_patterns(&self) -> Vec<&str> {
+        self.words().into_iter().filter(|w| w.value_of.is_none() && !w.text.starts_with('-') && !w.text.is_empty()).map(|w| w.text).collect()
+    }
+
+    /// The names after the harness's `--skip`: a test whose path holds one of them is not run.
+    pub fn skipped_patterns(&self) -> Vec<&str> {
+        self.words().into_iter().filter(|w| w.harness && w.value_of == Some("--skip")).map(|w| w.text).collect()
+    }
+
+    /// Whether the harness takes its filters as whole test paths (`--exact`).
+    pub fn is_exact(&self) -> bool {
+        self.words().iter().any(|w| w.harness && w.text == "--exact")
+    }
+
+    /// Whether the command names the library's unit tests (`--lib`).
+    pub fn names_library(&self) -> bool {
+        self.arguments().iter().any(|a| a == "--lib")
+    }
+
+    /// Every package a `-p`, `--package` or `--package=` names, in order; the root package
+    /// `piperine` when it names none.
+    pub fn packages(&self) -> Vec<&str> {
+        let arguments = self.arguments();
+        let mut named: Vec<&str> = Vec::new();
+        for (at, argument) in arguments.iter().enumerate() {
+            if argument == "-p" || argument == "--package" {
+                named.extend(arguments.get(at + 1).map(|value| ShellToken::word(value)));
+            } else if let Some(value) = argument.strip_prefix("--package=") {
+                named.push(ShellToken::word(value));
+            }
+        }
+        if named.is_empty() { vec!["piperine"] } else { named }
+    }
+
+    /// The first flag the guard cannot judge (`--doc`, `--bin`, `--workspace`, `--ignored`, ...), or
+    /// `None` when every flag of the command is modelled: a command with such a flag runs a set of
+    /// tests the guard does not know, so it is refused by name instead of read wrongly.
+    pub fn unsupported_flag(&self) -> Option<&str> {
+        let supported = |word: &CommandWord<'_>| {
+            let flags: &[&str] = if word.harness { &Self::SUPPORTED_HARNESS_FLAGS } else { &Self::SUPPORTED_FLAGS };
+            flags.contains(&word.text) || word.text.starts_with("--package=")
+        };
+        self.words().into_iter().find(|w| w.value_of.is_none() && w.text.starts_with('-') && !supported(w)).map(|w| w.text)
     }
 
     /// Whether a `--test` value names the target `name`: equal to it, or a pattern cargo expands
@@ -284,6 +380,39 @@ mod tests {
         assert!(CargoTestCommand::names_target("parity_?c", "parity_dc"));
         assert!(!CargoTestCommand::names_target("parity_*", "twins"));
         assert!(CargoTestCommand::names_target("twins", "twins"));
+    }
+
+    #[test]
+    fn a_command_selects_tests_by_the_words_it_names() {
+        let patterns = |text: &str| CargoTestCommand::parse(text).expect("a cargo test").name_patterns().into_iter().map(str::to_string).collect::<Vec<_>>();
+        assert!(patterns("cargo test -p a --test t").is_empty());
+        assert_eq!(patterns("cargo test -p a --test t module::"), vec!["module::"]);
+        assert_eq!(patterns("env -u X cargo test -p a --test t grid:: -- --nocapture"), vec!["grid::"]);
+        assert_eq!(patterns("cargo test -p a --test t -- --test-threads 1 name"), vec!["name"]);
+        assert_eq!(patterns("o=$(cargo test -p a --test t one two 2>&1); echo done"), vec!["one", "two"]);
+        assert!(CargoTestCommand::parse("cargo test -p a --lib").expect("a cargo test").names_library());
+    }
+
+    #[test]
+    fn the_harness_flags_the_guard_models_are_read() {
+        let command = CargoTestCommand::parse("cargo test -p a -p b --test t one -- --exact --skip two --skip three --test-threads 1 four").expect("a cargo test");
+        assert_eq!(command.packages(), vec!["a", "b"]);
+        assert!(command.is_exact());
+        assert_eq!(command.skipped_patterns(), vec!["two", "three"]);
+        assert_eq!(command.name_patterns(), vec!["one", "four"]);
+        assert_eq!(command.unsupported_flag(), None);
+        assert_eq!(CargoTestCommand::parse("cargo test --package=a --test t").expect("a cargo test").packages(), vec!["a"]);
+    }
+
+    #[test]
+    fn a_flag_the_guard_cannot_judge_is_named() {
+        let flag = |text: &str| CargoTestCommand::parse(text).expect("a cargo test").unsupported_flag().map(str::to_string);
+        assert_eq!(flag("cargo test --workspace"), Some("--workspace".to_string()));
+        assert_eq!(flag("cargo test -p a --doc"), Some("--doc".to_string()));
+        assert_eq!(flag("cargo test -p a --bin tool"), Some("--bin".to_string()));
+        assert_eq!(flag("cargo test --all"), Some("--all".to_string()));
+        assert_eq!(flag("cargo test -p a -- --ignored"), Some("--ignored".to_string()));
+        assert_eq!(flag("cargo test -p a --test t -- --nocapture"), None);
     }
 
     #[test]

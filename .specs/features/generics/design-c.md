@@ -13,13 +13,13 @@ re-reads its anchors. Phases A and B are `design.md`; phase D is `design-d.md`, 
 
 | Area | Today | Where |
 | ---- | ----- | ----- |
-| `encode`/`decode` under `T: Repr` | written out per instance for `bool`, integers up to 64 bits (`decode` unsigned only) and hand-written `Repr` types; `f64`, derived struct, enum, tuple, array layouts and a signed `decode` are `P0001` naming the call (GAPS L70) | `crates/piperine-lang/src/elab/levels.rs:67,134` |
-| `cast` | `Expr::LevelCast { expr, to, tags }` reinterprets the levels of any laid-out type under another of the same level count (`Typing::level_cast`), printed as `<T as rt::Carried>::try_from_levels(&levels)`; the interpreter refuses it by name | `crates/piperine-ir/src/typing.rs:135`, `crates/piperine-transpile/src/print/value.rs:816`, `crates/piperine-interp/src/walk.rs:284` |
-| Hand-written `Repr` on a generic type; a carrier of a hand-written type with a `Default` and no initial value | `P0001` naming each (GAPS L69, GN-32) | `crates/piperine-lang/src/elab/carriers.rs:148`, `types/repr.rs` |
-| Generic module | `P0001` "generic module" at its definition (`Checker::module`) and at a placement (`Checker::placement`); the whole-model check skips it (GAPS S3) | `crates/piperine-lang/src/types/check.rs:690`, `types/module.rs:200`, `types/model.rs:54` |
-| Behavior block generic names | the POM resolver checks the block's names against the module's (`E0403`); nothing binds them | `crates/piperine-lang/src/pom/resolve/behaviors.rs:65` |
+| `encode`/`decode` under `T: Repr` | written out per instance for `bool`, integers up to 64 bits (`decode` unsigned only) and hand-written `Repr` types; `f64`, derived struct, enum, tuple, array layouts and a signed `decode` are `P0001` naming the call (GAPS L70) | `crates/piperine-language/src/elab/levels.rs:67,134` |
+| `cast` | `Expr::LevelCast { expr, to, tags }` reinterprets the levels of any laid-out type under another of the same level count (`Typing::level_cast`), printed as `<T as rt::Carried>::try_from_levels(&levels)`; the interpreter refuses it by name | `crates/piperine-ir/src/typing.rs:135`, `crates/piperine-transpile/src/print/value.rs:816`, `crates/piperine-interpreter/src/walk.rs:284` |
+| Hand-written `Repr` on a generic type; a carrier of a hand-written type with a `Default` and no initial value | `P0001` naming each (GAPS L69, GN-32) | `crates/piperine-language/src/elab/carriers.rs:148`, `types/repr.rs` |
+| Generic module | `P0001` "generic module" at its definition (`Checker::module`) and at a placement (`Checker::placement`); the whole-model check skips it (GAPS S3) | `crates/piperine-language/src/types/check.rs:690`, `types/module.rs:200`, `types/model.rs:54` |
+| Behavior block generic names | the POM resolver checks the block's names against the module's (`E0403`); nothing binds them | `crates/piperine-language/src/pom/resolve/behaviors.rs:65` |
 | Module `where` | checked as a `bool` const expression at the definition (`E0304`), evaluated at elaboration by `place.rs` | `types/check.rs:695`, `elab/place.rs:264` |
-| Body variants | `KeyParams` classifies structural params; `BodyVariants` lowers a body once per value of its key params, named `Name~p=v`; a host `set` of a key param is `E0803` (MD-71 item 3) | `crates/piperine-lang/src/elab/structural.rs` |
+| Body variants | `KeyParams` classifies structural params; `BodyVariants` lowers a body once per value of its key params, named `Name~p=v`; a host `set` of a key param is `E0803` (MD-71 item 3) | `crates/piperine-language/src/elab/structural.rs` |
 | Node merge | a zero-potential branch no flow reads merges its two nodes at elaboration | `elab/structural.rs:639` |
 | Generation | parsed into `DeclKind::Generation(GenerationData::{For, If})`; `P0001` "generation `for`/`if` in a module body" and "... in a `digital` block" | `pom/decl.rs:359`, `types/check.rs:718`, `types/event.rs:214` |
 | Templates | a param of module type holds a folded `TemplateValue` (MD-75 item 3); `cell(c)` through it places the template; every other template form is `P0001` (phase D) | `elab/templates.rs`, `elab/children.rs:173`, `types/module.rs:191`, `types/expr.rs:247` |
@@ -44,7 +44,7 @@ flowchart LR
     table --> elab["elab/: BodyVariants keyed by (Instance, key values),<br/>generation unrolled (arrays, arms, recursion),<br/>E0304, E0341, E0342"]
     elab --> ir["piperine-ir: BodyData::instance"]
     ir --> print["piperine-transpile: body instance spellings"]
-    ir --> interp["piperine-interp: refuses a body instance by name"]
+    ir --> interp["piperine-interpreter: refuses a body instance by name"]
     elab --> api["piperine-api: structural params, E0803"]
 ```
 
@@ -115,7 +115,7 @@ definition gaps instead of the `generic module is not supported yet` that 14 Boo
 generation (T72 types it, T73 unrolls it, T77 flips the Book) and for generation in `digital` (T78 to T80): a form that the
 checker accepts before the elaborator lowers it would reach the run half-built.
 
-**Decision (option b).** One test-visible switch in `piperine-lang/src/types/unfinished.rs`:
+**Decision (option b).** One test-visible switch in `piperine-language/src/types/unfinished.rs`:
 `UnfinishedForm { GenericModules, Generation, DigitalGeneration }` and `UnfinishedForms::IN_FORCE`, the forms every
 production entry still refuses with the exact `P0001` it gives on `main` (a generic module is neither seeded nor placed;
 generation is `P0001` in the checker). `Types::check`/`Types::check_model` read `IN_FORCE`; `Types::check_admitting(design,
@@ -206,7 +206,7 @@ exact refusals it now gives, each with its gap id and owner in `GAPS.md` §11; a
 - **`elab/reactions.rs`** (existing): generated reactions (T79).
 - **`piperine-ir/src/model.rs`**: `BodyData::instance`; `Ir::check` holds the body's name to it (T66).
 - **`piperine-transpile/src/print/text.rs`**: body instance spellings (T67).
-- **`piperine-interp/src/walk.rs`**: refuses a body with an `instance` by name (T66).
+- **`piperine-interpreter/src/walk.rs`**: refuses a body with an `instance` by name (T66).
 
 ---
 
@@ -216,13 +216,13 @@ exact refusals it now gives, each with its gap id and owner in `GAPS.md` §11; a
 // piperine-ir model.rs
 pub struct BodyData { /* …, */ #[serde(default)] pub(crate) instance: Option<GenericInstance> }
 
-// piperine-lang types/ty.rs
+// piperine-language types/ty.rs
 pub enum Ty { /* …, */ InstanceArray { module: DeclId, length: Length } }   // a generated array of instances
 
-// piperine-lang elab/structural.rs
+// piperine-language elab/structural.rs
 struct VariantKey { module: DeclId, instance: Option<Instance>, keys: Vec<(DeclId, Constant)> }
 
-// piperine-lang elab/generation.rs
+// piperine-language elab/generation.rs
 pub(super) struct Generation { /* the folded ranges and arms of one body */ }
 pub(super) enum GeneratedItem { Carriers(u32), Nodes(NodeArrayId), Instances(Vec<u32>), Values(Vec<LoweredExpr>) }
 ```

@@ -3,23 +3,28 @@
 
 /// A net of the design, numbered by the owner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct NetId(pub u32);
+pub struct DigitalNetId(pub u32);
 
 /// A discrete net holds bytes; an event net holds nothing and fires.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NetKind {
+pub enum DigitalNetKind {
+    /// A net that holds a discrete value.
     Discrete,
+    /// A net that signals firings without holding a value.
     Event,
 }
 
 /// One net, as the owner hands it to bind.
 #[derive(Clone, Debug, PartialEq)]
-pub struct NetSpec {
+pub struct DigitalNetSpec {
+    /// The net name used in observations and diagnostics.
     pub name: String,
     /// Bytes held; 0 for an event net.
     pub size: u32,
+    /// The alignment required by the net's value layout, in bytes.
     pub align: u32,
-    pub kind: NetKind,
+    /// Whether the net holds a value or signals events.
+    pub kind: DigitalNetKind,
     /// P7: no `PREVIOUS`, no `CHANGED`, never keeps a microstep alive.
     pub quiet: bool,
     /// P7: delivers every commit as a record; implies `quiet`.
@@ -37,7 +42,7 @@ pub struct NetSpec {
     pub param: bool,
     /// The first commit at (0, 0); empty for none. An array net holds one element's bytes (every element starts
     /// there) or every element's bytes.
-    pub init: Vec<u8>,
+    pub initial_value: Vec<u8>,
     /// 0: one carrier. `>= 1`: an array net of this many elements of `size` bytes (abi.md §3.1 P4a).
     pub count: u64,
     /// An array net the analog side reads: the runs of its elements `(first, length)` the analog copy holds, in the order of the
@@ -46,14 +51,14 @@ pub struct NetSpec {
     pub analog_windows: Vec<(u64, u64)>,
 }
 
-impl NetSpec {
+impl DigitalNetSpec {
     /// A discrete net of `size` bytes aligned to `align`.
-    pub fn discrete(name: &str, size: u32, align: u32) -> NetSpec {
-        NetSpec {
+    pub fn discrete(name: &str, size: u32, align: u32) -> DigitalNetSpec {
+        DigitalNetSpec {
             name: name.to_string(),
             size,
             align,
-            kind: NetKind::Discrete,
+            kind: DigitalNetKind::Discrete,
             quiet: false,
             record: false,
             relax: false,
@@ -61,20 +66,20 @@ impl NetSpec {
             crossing: false,
             structural: false,
             param: false,
-            init: Vec::new(),
+            initial_value: Vec::new(),
             count: 0,
             analog_windows: Vec::new(),
         }
     }
 
     /// An array net of `count` elements of `size` bytes each, aligned to `align`.
-    pub fn array(name: &str, size: u32, align: u32, count: u64) -> NetSpec {
-        NetSpec { count, ..NetSpec::discrete(name, size, align) }
+    pub fn array(name: &str, size: u32, align: u32, count: u64) -> DigitalNetSpec {
+        DigitalNetSpec { count, ..DigitalNetSpec::discrete(name, size, align) }
     }
 
     /// An event net.
-    pub fn event(name: &str) -> NetSpec {
-        NetSpec { kind: NetKind::Event, ..NetSpec::discrete(name, 0, 1) }
+    pub fn event(name: &str) -> DigitalNetSpec {
+        DigitalNetSpec { kind: DigitalNetKind::Event, ..DigitalNetSpec::discrete(name, 0, 1) }
     }
 
     /// Whether the net keeps no change detection (`QUIET`, and `RECORD` implies it).

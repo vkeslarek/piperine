@@ -1,7 +1,6 @@
 //! `AnalogPrinter`: the functions of a body's shape that run its `analog` block (design "From an
 //! IR function to a Rust function").
-//!
-//! The `terms` function is two Rust functions. `terms_block<R: Real>` is the backward slice of the
+//! The `terms` function is two Rust functions. `terms_block<R: RuntimeReal>` is the backward slice of the
 //! block over its contributions: the top-level `let`s the contributions reach, in source order,
 //! each contribution added to its branch's sums, and the terms as an array, in the plan's write
 //! order. It takes the function's reads that the slice uses, in the plan's read order. `terms`
@@ -9,26 +8,27 @@
 //! both, as the plan's `affine` flags ask (the interpreter's `Interpreted::terms`), and writes:
 //! a term that is not affine as its value at the iterate; an affine term as
 //! `c + (0.0 + g0 * x0 + g1 * x1 + …)`, `c` and the pin partials `g` from the evaluation at 0,
-//! folded from `0.0` over its pin partials in declared order, the fold the assembly subtracts
-//! (INT-12). A partial of an affine term against a pin comes from the evaluation at 0; every
+//! folded from `0.0` over its pin partials in declared order, the fold the assembly subtracts. A partial of an affine term against a pin comes from the evaluation at 0; every
 //! other partial from the evaluation at the iterate.
-//!
 //! A body with a contribution under an `if` or in a nested block, or with a switch branch, prints
 //! `terms_block` in the structured form of `ContributionSums` (`contribution.rs`): the block as
 //! written over mutable sums, and for a switch branch that can receive both quantities a
 //! `Result` that returns `E0418` (checked at the iterate only, by the `exclusive_` argument).
 
+pub mod limit;
+pub mod site;
+
 use std::collections::BTreeSet;
 
-use piperine_ir::{Body, BranchKind, Env, Expr, ExprId, Ir, Operator, QuantityRole, Stmt, StmtId, Terminal, ValueType};
-use piperine_plan::{BodyPlan, FunctionPlan, Mode, Source, Target, Term};
+use piperine_ir::{Body, BranchKind, ValueEnvironment, Expression, ExpressionId, Ir, Operator, QuantityRole, Statement, StatementId, Terminal, ValueType};
+use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget, PlanTerm};
 
-use crate::Error;
-use crate::print::carrier_array::ElementNames;
-use crate::print::value::Reads;
+use crate::TranspileError;
+use crate::print::expression::carrier_array::ElementNames;
+use crate::print::expression::ExpressionReads;
 use crate::print::delay::DelayStates;
 use crate::print::derivative::States;
-use crate::print::{ContributionSums, DelayPrinter, DerivativePrinter, TracePrinter, RealLift, Text, TypeItems, ValuePrinter};
+use crate::print::{ContributionSums, DelayPrinter, DerivativePrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter, RecordPrinter};
 
 /// Prints the analog functions of one body from its plan.
 #[derive(Debug)]
@@ -36,7 +36,7 @@ pub struct AnalogPrinter<'a> {
     pub(crate) ir: &'a Ir,
     pub(crate) body: Body<'a>,
     pub(crate) plan: &'a BodyPlan,
-    pub(crate) values: ValuePrinter<'a>,
+    pub(crate) values: ExpressionPrinter<'a>,
     /// The accumulators of the structured form of `terms_block`; `None` for a body whose
     /// contributions are all top-level statements and that has no switch branch.
     pub(crate) sums: Option<ContributionSums>,
@@ -46,17 +46,20 @@ pub struct AnalogPrinter<'a> {
 /// reads its expressions use.
 #[derive(Debug, Default)]
 pub struct Slice {
-    pub stmts: Vec<StmtId>,
-    pub sources: BTreeSet<Source>,
+    /// The retained top-level statements, in source order.
+    pub statements: Vec<StatementId>,
+    /// The plan reads used by the slice.
+    pub sources: BTreeSet<PlanSource>,
 }
 
 impl<'a> AnalogPrinter<'a> {
+    /// A printer for the body's plan, with analog reads and contribution sums prepared.
     pub fn new(body: Body<'a>, plan: &'a BodyPlan) -> AnalogPrinter<'a> {
-        let reads = Reads {
-            nodes: body.nodes().iter().map(|n| Text::ident(&n.name)).collect(),
+        let reads = ExpressionReads {
+            nodes: body.nodes().iter().map(|n| Text::identifier(&n.name)).collect(),
             limits: body.limits().iter().map(|s| Text::generated(&format!("{}_limit", s.name))).collect(),
-            stims: body.stims().iter().map(|s| Text::generated(&format!("{}_stim", s.name))).collect(),
-            carriers: body.carriers().iter().map(|c| Text::ident(&c.name)).collect(),
+            stimuli: body.stimuli().iter().map(|s| Text::generated(&format!("{}_stim", s.name))).collect(),
+            carriers: body.carriers().iter().map(|c| Text::identifier(&c.name)).collect(),
             flows: (0..body.branches().len() as u32).map(|b| Self::flow_name(b)).collect(),
             derivatives: (0..body.derivatives().len() as u32).map(Self::derivative_pin).collect(),
             delays: (0..body.delays().len() as u32).map(|k| Text::generated(&format!("delay{k}_value"))).collect(),
@@ -65,10 +68,10 @@ impl<'a> AnalogPrinter<'a> {
             param_previous: (0..body.params().len() as u32).map(|p| Self::param_part(body, p, "previous")).collect(),
             previous: (0..body.carriers().len() as u32).map(|c| Self::carrier_part(body, c, "previous")).collect(),
             others: (0..body.carriers().len() as u32).map(|c| Self::carrier_part(body, c, "others")).collect(),
-            driving: (0..body.carriers().len() as u32).map(|c| ValuePrinter::driving_name(body, c)).collect(),
+            driving: (0..body.carriers().len() as u32).map(|c| ExpressionPrinter::driving_name(body, c)).collect(),
         };
         let sums = ContributionSums::needed(body).then(|| ContributionSums::of(body));
-        let values = ValuePrinter::of_body(body.ir(), body).with_reads(reads);
+        let values = ExpressionPrinter::of_body(body.ir(), body).with_reads(reads);
         let values = match &sums {
             Some(sums) => values.with_contribution_sums(sums.clone()),
             None => values,
@@ -76,69 +79,69 @@ impl<'a> AnalogPrinter<'a> {
         AnalogPrinter { ir: body.ir(), body, plan, values, sums }
     }
 
-    /// The value printer of the body, its analog reads named.
-    pub fn values(&self) -> &ValuePrinter<'a> {
+    /// The expression printer of the body, its analog reads named.
+    pub fn values(&self) -> &ExpressionPrinter<'a> {
         &self.values
     }
 
     /// The variable a read of a function is bound to: a node's or a param's MSL name
-    /// (`Text::ident`); for every other read a generated name, the site's MSL name first
+    /// (`Text::identifier`); for every other read a generated name, the site's MSL name first
     /// (`vd_limit_`, `vd_last_`, `vd_age_`, `ac_stim_`, `b0_flow_`, `is_static_`).
-    pub fn read_name(&self, s: Source) -> String {
-        let site = |list: &[piperine_ir::Site], k: u32, role: &str| {
+    pub fn read_name(&self, s: PlanSource) -> String {
+        let site = |list: &[piperine_ir::AnalogSite], k: u32, role: &str| {
             let name = list.get(k as usize).map_or_else(|| format!("site{k}"), |x| x.name.clone());
             Text::generated(&format!("{name}_{role}"))
         };
         match s {
-            Source::Node(i) => {
-                self.body.nodes().get(i as usize).map_or_else(|| Text::generated(&format!("node{i}")), |n| Text::ident(&n.name))
+            PlanSource::Node(i) => {
+                self.body.nodes().get(i as usize).map_or_else(|| Text::generated(&format!("node{i}")), |n| Text::identifier(&n.name))
             }
-            Source::BranchFlow(b) => Self::flow_name(b),
-            Source::Derivative(k) => Self::derivative_pin(k),
-            Source::Delay(k) => Text::generated(&format!("delay{k}_value")),
-            Source::LimitValue(k) => site(self.body.limits(), k, "limit"),
-            Source::StimValue(k) => site(self.body.stims(), k, "stim"),
-            Source::NoiseValue(k) => Text::generated(&format!("noise{k}_input")),
-            Source::SessionParameter(k) => Text::generated(&format!("simparam{k}")),
-            Source::Param(p) => {
-                self.body.params().get(p as usize).map_or_else(|| Text::generated(&format!("param{p}")), |x| Text::ident(&x.name))
+            PlanSource::BranchFlow(b) => Self::flow_name(b),
+            PlanSource::Derivative(k) => Self::derivative_pin(k),
+            PlanSource::Delay(k) => Text::generated(&format!("delay{k}_value")),
+            PlanSource::LimitValue(k) => site(self.body.limits(), k, "limit"),
+            PlanSource::StimulusValue(k) => site(self.body.stimuli(), k, "stim"),
+            PlanSource::NoiseValue(k) => Text::generated(&format!("noise{k}_input")),
+            PlanSource::SessionParameter(k) => Text::generated(&format!("simparam{k}")),
+            PlanSource::Param(p) => {
+                self.body.params().get(p as usize).map_or_else(|| Text::generated(&format!("param{p}")), |x| Text::identifier(&x.name))
             }
-            Source::Carrier(c) => {
-                self.body.carriers().get(c as usize).map_or_else(|| Text::generated(&format!("carrier{c}")), |x| Text::ident(&x.name))
+            PlanSource::Carrier(c) => {
+                self.body.carriers().get(c as usize).map_or_else(|| Text::generated(&format!("carrier{c}")), |x| Text::identifier(&x.name))
             }
-            Source::Others(c) => Self::carrier_part(self.body, c, "others"),
-            Source::ParamPrevious(p) => Self::param_part(self.body, p, "previous"),
-            Source::ParamChanged(p) => Self::param_part(self.body, p, "changed"),
-            Source::CarrierChanged(c) => Self::carrier_part(self.body, c, "changed"),
-            Source::CarrierPrevious(c) => Self::carrier_part(self.body, c, "previous"),
-            Source::Delayed(k) | Source::DelayedChanged(k) => {
+            PlanSource::Others(c) => Self::carrier_part(self.body, c, "others"),
+            PlanSource::ParamPrevious(p) => Self::param_part(self.body, p, "previous"),
+            PlanSource::ParamChanged(p) => Self::param_part(self.body, p, "changed"),
+            PlanSource::CarrierChanged(c) => Self::carrier_part(self.body, c, "changed"),
+            PlanSource::CarrierPrevious(c) => Self::carrier_part(self.body, c, "previous"),
+            PlanSource::Delayed(k) | PlanSource::DelayedChanged(k) => {
                 let carrier = self.body.drives().get(k as usize).map_or(u32::MAX, |d| d.carrier);
                 let name = self.body.carriers().get(carrier as usize).map_or_else(|| format!("drive{k}"), |x| x.name.clone());
-                let part = if matches!(s, Source::Delayed(_)) { "now" } else { "now_changed" };
+                let part = if matches!(s, PlanSource::Delayed(_)) { "now" } else { "now_changed" };
                 Text::generated(&format!("{name}_{part}"))
             }
-            Source::Crossed(k) => Text::generated(&format!("cross{k}_changed")),
-            Source::Timer(k) => Text::generated(&format!("at{k}_changed")),
-            Source::Temperature => ValuePrinter::env_name(Env::Temperature).to_string(),
-            Source::TemperatureGiven => ValuePrinter::env_name(Env::TemperatureGiven).to_string(),
-            Source::Gmin => ValuePrinter::env_name(Env::Gmin).to_string(),
-            Source::SourceScale => ValuePrinter::env_name(Env::SourceScale).to_string(),
-            Source::LimitLast(k) => site(self.body.limits(), k, "last"),
-            Source::LimitAge(k) => site(self.body.limits(), k, "age"),
-            Source::Static => Text::generated("is_static"),
-            Source::Time => Text::generated("time"),
-            Source::Fired(k) => Text::generated(&format!("event{k}_fired")),
-            Source::Settle => Text::generated("settle_changed"),
-            Source::Freq => ValuePrinter::env_name(Env::Freq).to_string(),
-            Source::Analysis(kind) => ValuePrinter::env_name(Env::Analysis(kind)).to_string(),
-            Source::Whole(c) => ElementNames::whole(&self.carrier_ident(c)),
-            Source::Element(c, element, part) => ElementNames::element(&self.carrier_ident(c), element, part),
+            PlanSource::Crossed(k) => Text::generated(&format!("cross{k}_changed")),
+            PlanSource::Timer(k) => Text::generated(&format!("at{k}_changed")),
+            PlanSource::Temperature => ExpressionPrinter::environment_name(ValueEnvironment::Temperature).to_string(),
+            PlanSource::TemperatureGiven => ExpressionPrinter::environment_name(ValueEnvironment::TemperatureGiven).to_string(),
+            PlanSource::Gmin => ExpressionPrinter::environment_name(ValueEnvironment::Gmin).to_string(),
+            PlanSource::SourceScale => ExpressionPrinter::environment_name(ValueEnvironment::SourceScale).to_string(),
+            PlanSource::LimitLast(k) => site(self.body.limits(), k, "last"),
+            PlanSource::LimitAge(k) => site(self.body.limits(), k, "age"),
+            PlanSource::Static => Text::generated("is_static"),
+            PlanSource::Time => Text::generated("time"),
+            PlanSource::Fired(k) => Text::generated(&format!("event{k}_fired")),
+            PlanSource::Settle => Text::generated("settle_changed"),
+            PlanSource::Frequency => ExpressionPrinter::environment_name(ValueEnvironment::Frequency).to_string(),
+            PlanSource::Analysis(kind) => ExpressionPrinter::environment_name(ValueEnvironment::Analysis(kind)).to_string(),
+            PlanSource::Whole(c) => ElementNames::whole(&self.carrier_identifier(c)),
+            PlanSource::Element(c, element, part) => ElementNames::element(&self.carrier_identifier(c), element, part),
         }
     }
 
     /// The printed name of carrier `c` of the body.
-    fn carrier_ident(&self, c: u32) -> String {
-        self.body.carriers().get(c as usize).map_or_else(|| format!("carrier{c}"), |x| Text::ident(&x.name))
+    fn carrier_identifier(&self, c: u32) -> String {
+        self.body.carriers().get(c as usize).map_or_else(|| format!("carrier{c}"), |x| Text::identifier(&x.name))
     }
 
     /// The variable of a part of carrier `c`'s pin: `clk_changed_`, `clk_previous_`.
@@ -169,73 +172,74 @@ impl<'a> AnalogPrinter<'a> {
     }
 
     /// The name of term `t` in the shape: `b0.flow`, `b0.eq`, `b0.charge`.
-    pub fn term_name(t: Term) -> String {
+    pub fn term_name(t: PlanTerm) -> String {
         match t {
-            Term::Flow(b) | Term::Current(b) => format!("b{b}.flow"),
-            Term::Eq(b) => format!("b{b}.eq"),
-            Term::Charge(b) => format!("b{b}.charge"),
-            Term::DerivativeRate(k) => format!("d{k}.rate"),
-            Term::DerivativeState(k) => format!("d{k}.state"),
-            Term::DelayOutput(k) => format!("delay{k}.value"),
-            Term::DelayHistory(k) => format!("delay{k}.history"),
+            PlanTerm::Flow(b) | PlanTerm::Current(b) => format!("b{b}.flow"),
+            PlanTerm::Eq(b) => format!("b{b}.eq"),
+            PlanTerm::Charge(b) => format!("b{b}.charge"),
+            PlanTerm::DerivativeRate(k) => format!("d{k}.rate"),
+            PlanTerm::DerivativeState(k) => format!("d{k}.state"),
+            PlanTerm::DelayOutput(k) => format!("delay{k}.value"),
+            PlanTerm::DelayHistory(k) => format!("delay{k}.history"),
         }
     }
 
     /// The name of a write of a function, as the shape names its cell.
-    pub fn write_name(&self, t: Target) -> String {
-        let site = |list: &[piperine_ir::Site], k: u32| list.get(k as usize).map_or_else(|| k.to_string(), |x| x.name.clone());
+    pub fn write_name(&self, t: PlanTarget) -> String {
+        let site = |list: &[piperine_ir::AnalogSite], k: u32| list.get(k as usize).map_or_else(|| k.to_string(), |x| x.name.clone());
         match t {
-            Target::Term(term) => Self::term_name(term),
-            Target::Proposed(k) => format!("{}.PROPOSED", site(self.body.limits(), k)),
-            Target::Limited(k) => format!("{}.LIMITED", site(self.body.limits(), k)),
-            Target::StimRe(k) => format!("{}.RE", site(self.body.stims(), k)),
-            Target::StimIm(k) => format!("{}.IM", site(self.body.stims(), k)),
-            Target::Check(p) => {
+            PlanTarget::Term(term) => Self::term_name(term),
+            PlanTarget::Proposed(k) => format!("{}.PROPOSED", site(self.body.limits(), k)),
+            PlanTarget::Limited(k) => format!("{}.LIMITED", site(self.body.limits(), k)),
+            PlanTarget::StimulusReal(k) => format!("{}.RE", site(self.body.stimuli(), k)),
+            PlanTarget::StimulusImaginary(k) => format!("{}.IM", site(self.body.stimuli(), k)),
+            PlanTarget::Check(p) => {
                 format!("check:{}", self.body.params().get(p as usize).map_or_else(|| p.to_string(), |x| x.name.clone()))
             }
-            Target::Carrier(c) => self.body.carriers().get(c as usize).map_or_else(|| c.to_string(), |x| x.name.clone()),
-            Target::ResolvedDrive(c) => format!("{}.drive", self.body.carriers().get(c as usize).map_or_else(|| c.to_string(), |x| x.name.clone())),
-            Target::EventPin(k) => format!("event:{k}"),
-            Target::Delayed(k) | Target::DelayedEventPin(k) => {
+            PlanTarget::Carrier(c) => self.body.carriers().get(c as usize).map_or_else(|| c.to_string(), |x| x.name.clone()),
+            PlanTarget::ResolvedDrive(c) => format!("{}.drive", self.body.carriers().get(c as usize).map_or_else(|| c.to_string(), |x| x.name.clone())),
+            PlanTarget::EventPin(k) => format!("event:{k}"),
+            PlanTarget::Delayed(k) | PlanTarget::DelayedEventPin(k) => {
                 let carrier = self.body.drives().get(k as usize).map_or(u32::MAX, |d| d.carrier);
                 let name = self.body.carriers().get(carrier as usize).map_or_else(|| k.to_string(), |x| x.name.clone());
-                let part = if matches!(t, Target::Delayed(_)) { "now" } else { "changed" };
+                let part = if matches!(t, PlanTarget::Delayed(_)) { "now" } else { "changed" };
                 format!("drive:{name}.{part}")
             }
-            Target::ElementDrive(k) => format!("drive:{k}[element]"),
-            Target::Watch(k) => format!("cross:{k}"),
-            Target::Timer(k) => format!("at:{k}"),
-            Target::Rearm { event, carrier } => {
+            PlanTarget::ElementDrive(k) => format!("drive:{k}[element]"),
+            PlanTarget::Watch(k) => format!("cross:{k}"),
+            PlanTarget::Timer(k) => format!("at:{k}"),
+            PlanTarget::Rearm { event, carrier } => {
                 format!("at:{event}.{}", self.body.carriers().get(carrier as usize).map_or_else(|| carrier.to_string(), |x| x.name.clone()))
             }
-            Target::Record(r) => self.body.streams().get(r as usize).map_or_else(|| format!("stream {r}"), |x| x.name.clone()),
-            Target::Cap(site) => format!("cap:{site}"),
-            Target::Ttol(k) => format!("ttol:{k}"),
-            Target::Etol(k) => format!("etol:{k}"),
-            Target::DerivativeAbstol(k) => format!("d{k}.abstol"),
-            Target::NoiseDensity(k) => format!("noise:{k}.PSD"),
-            Target::Trace(k) => format!("trace:{k}"),
-            Target::DelayTime(k) => format!("delay{k}.history.TIME"),
-            Target::DelayMaximum(k) => format!("delay{k}.max"),
+            PlanTarget::Record(r) => self.body.streams().get(r as usize).map_or_else(|| format!("stream {r}"), |x| x.name.clone()),
+            PlanTarget::Cap(site) => format!("cap:{site}"),
+            PlanTarget::Ttol(k) => format!("ttol:{k}"),
+            PlanTarget::Etol(k) => format!("etol:{k}"),
+            PlanTarget::DerivativeAbstol(k) => format!("d{k}.abstol"),
+            PlanTarget::NoiseDensity(k) => format!("noise:{k}.PSD"),
+            PlanTarget::Trace(k) => format!("trace:{k}"),
+            PlanTarget::DelayTime(k) => format!("delay{k}.history.TIME"),
+            PlanTarget::DelayMaximum(k) => format!("delay{k}.max"),
         }
     }
 
     /// The backward slice of the `analog` block from the top-level statements `roots` keeps:
     /// those statements and every top-level `let` they reach, in source order. In `mode`, the
-    /// arguments of the mode's own site are evaluated (`Limit(k)`, `Stim(k)`); every other site
+    /// arguments of the mode's own site are evaluated (`Limit(k)`, `Stimulus(k)`); every other site
     /// reads its held value and evaluates nothing.
-    pub fn slice(&self, mode: Mode, roots: impl Fn(StmtId) -> bool) -> Slice {
+    pub fn slice(&self, mode: PlanMode, roots: impl Fn(StatementId) -> bool) -> Slice {
         let block = self.body.analog().unwrap_or(&[]);
         self.slice_before(mode, &[], block.len(), roots)
     }
 
     /// The top-level `let`s before statement `before` of the block that `exprs` reach, in
     /// source order, and the reads they and `exprs` use: the slice of a site's own arguments.
-    pub fn slice_of(&self, mode: Mode, exprs: &[ExprId], before: usize) -> Slice {
+    pub fn slice_of(&self, mode: PlanMode, exprs: &[ExpressionId], before: usize) -> Slice {
         self.slice_before(mode, exprs, before, |_| false)
     }
 
-    fn slice_before(&self, mode: Mode, exprs: &[ExprId], before: usize, roots: impl Fn(StmtId) -> bool) -> Slice {
+    /// The backward slice of the selected roots and expressions before the given statement.
+    fn slice_before(&self, mode: PlanMode, exprs: &[ExpressionId], before: usize, roots: impl Fn(StatementId) -> bool) -> Slice {
         let block = self.body.analog().unwrap_or(&[]);
         let mut needed = BTreeSet::new();
         let mut kept = Vec::new();
@@ -244,14 +248,14 @@ impl<'a> AnalogPrinter<'a> {
             self.reads(*e, mode, &mut needed, &mut sources);
         }
         for id in block[..before.min(block.len())].iter().rev() {
-            let stmt = self.ir.stmt(*id);
+            let stmt = self.ir.statement(*id);
             let keep = match stmt {
-                Stmt::Let { local, .. } => needed.contains(local),
+                Statement::Let { local, .. } => needed.contains(local),
                 // an assignment is kept for the later reads of the local it writes (§1.5.12); its
                 // operands, and for a compound one the local itself, feed the earlier statements
-                Stmt::Assign { place, .. } => needed.contains(&place.local) || roots(*id),
+                Statement::Assign { place, .. } => needed.contains(&place.local) || roots(*id),
                 // a loop, an `if` or a block that assigns a local kept later is kept as one
-                Stmt::Expr(written) => self.ir.written_locals(*written).iter().any(|local| needed.contains(local)) || roots(*id),
+                Statement::Expression(written) => self.ir.written_locals(*written).iter().any(|local| needed.contains(local)) || roots(*id),
                 _ => roots(*id),
             };
             if !keep {
@@ -263,160 +267,160 @@ impl<'a> AnalogPrinter<'a> {
             kept.push(*id);
         }
         kept.reverse();
-        Slice { stmts: kept, sources }
+        Slice { statements: kept, sources }
     }
 
     /// The locals and the reads `e` uses in `mode`.
-    pub(crate) fn reads(&self, e: ExprId, mode: Mode, locals: &mut BTreeSet<u32>, sources: &mut BTreeSet<Source>) {
+    pub(crate) fn reads(&self, e: ExpressionId, mode: PlanMode, locals: &mut BTreeSet<u32>, sources: &mut BTreeSet<PlanSource>) {
         let mut stack = vec![e];
         while let Some(e) = stack.pop() {
-            match self.ir.expr(e) {
-                Expr::Local(i) => {
+            match self.ir.expression(e) {
+                Expression::Local(i) => {
                     locals.insert(*i);
                 }
-                Expr::Param(p) => {
-                    sources.insert(Source::Param(*p));
+                Expression::Param(p) => {
+                    sources.insert(PlanSource::Param(*p));
                 }
-                Expr::Env(env) => sources.extend(Self::env_source(*env)),
-                Expr::Probe { plus, minus } => {
+                Expression::Environment(env) => sources.extend(Self::environment_source(*env)),
+                Expression::Probe { plus, minus } => {
                     for t in [plus, minus] {
                         if let Terminal::Node(i) = t {
-                            sources.insert(Source::Node(*i));
+                            sources.insert(PlanSource::Node(*i));
                         }
                     }
                 }
-                Expr::Limit { site, x, f, seed } => {
-                    if mode == Mode::Limit(*site) {
+                Expression::Limit { site, unlimited: x, limiter: f, seed } => {
+                    if mode == PlanMode::Limit(*site) {
                         stack.extend([*x, *f].into_iter().chain(*seed));
                     } else {
-                        sources.insert(Source::LimitValue(*site));
+                        sources.insert(PlanSource::LimitValue(*site));
                     }
                 }
-                Expr::Stim { site, mag, phase } => {
-                    if mode == Mode::Stim(*site) {
+                Expression::Stimulus { site, magnitude: mag, phase } => {
+                    if mode == PlanMode::Stimulus(*site) {
                         stack.extend([*mag].into_iter().chain(*phase));
                     } else {
-                        sources.insert(Source::StimValue(*site));
+                        sources.insert(PlanSource::StimulusValue(*site));
                     }
                 }
-                Expr::Call { function, args } => {
-                    sources.extend(ValuePrinter::env_reads(self.ir, *function).into_iter().filter_map(Self::env_source));
+                Expression::Call { function, arguments: args } => {
+                    sources.extend(ExpressionPrinter::environment_reads(self.ir, *function).into_iter().filter_map(Self::environment_source));
                     stack.extend(args);
                 }
                 // a function used as a value reads the environment its closure passes on
-                Expr::FunctionRef(function) => sources.extend(ValuePrinter::env_reads(self.ir, *function).into_iter().filter_map(Self::env_source)),
-                Expr::Unary { expr, .. } | Expr::Cast { expr, .. } => stack.push(*expr),
-                Expr::Unwrap { is, value, .. } => stack.extend([*is, *value]),
-                Expr::Same { a, b } => stack.extend([*a, *b]),
-                Expr::LevelCast { expr, .. } => stack.push(*expr),
-                Expr::Method { receiver, args, .. } => stack.extend([*receiver].into_iter().chain(args.iter().copied())),
-                Expr::Binary { lhs, rhs, .. } => stack.extend([*lhs, *rhs]),
-                aggregate @ (Expr::Tuple(_) | Expr::Array(_) | Expr::ArrayRepeat { .. } | Expr::StructOf { .. } | Expr::VariantOf { .. } | Expr::Field { .. } | Expr::Index { .. } | Expr::Length(_) | Expr::IsVariant { .. } | Expr::VariantField { .. } | Expr::OptionPack { .. } | Expr::OptionPart { .. } | Expr::Default(_)) => stack.extend(aggregate.operands()),
-                Expr::If { cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
-                Expr::Block { stmts, value } => {
+                Expression::FunctionRef(function) => sources.extend(ExpressionPrinter::environment_reads(self.ir, *function).into_iter().filter_map(Self::environment_source)),
+                Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } => stack.push(*expr),
+                Expression::Unwrap { is, value, .. } => stack.extend([*is, *value]),
+                Expression::Same { first: a, second: b } => stack.extend([*a, *b]),
+                Expression::LevelCast { expression: expr, .. } => stack.push(*expr),
+                Expression::Method { receiver, arguments: args, .. } => stack.extend([*receiver].into_iter().chain(args.iter().copied())),
+                Expression::Binary { left: lhs, right: rhs, .. } => stack.extend([*lhs, *rhs]),
+                aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_)) => stack.extend(aggregate.operands()),
+                Expression::If { condition: cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
+                Expression::Block { statements: stmts, value } => {
                     for s in stmts {
-                        stack.extend(self.ir.stmt(*s).operands());
+                        stack.extend(self.ir.statement(*s).operands());
                     }
                     stack.extend(value);
                 }
-                Expr::Math { args, .. } => stack.extend(args),
-                Expr::Table { x, .. } | Expr::TableSlope { x, .. } => stack.push(*x),
-                Expr::Closure { body, .. } => stack.push(*body),
-                control @ (Expr::Loop { .. } | Expr::While { .. } | Expr::ForRange { .. } | Expr::Break(_) | Expr::Continue | Expr::Return(_) | Expr::CallValue { .. }) => {
+                Expression::Math { arguments: args, .. } => stack.extend(args),
+                Expression::Table { abscissa: x, .. } | Expression::TableSlope { abscissa: x, .. } => stack.push(*x),
+                Expression::Closure { body, .. } => stack.push(*body),
+                control @ (Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::CallValue { .. }) => {
                     stack.extend(control.operands());
                     for s in control.statements() {
-                        stack.extend(self.ir.stmt(*s).operands());
+                        stack.extend(self.ir.statement(*s).operands());
                     }
                 }
-                Expr::Carrier(c) => {
-                    sources.insert(Source::Carrier(*c));
+                Expression::Carrier(c) => {
+                    sources.insert(PlanSource::Carrier(*c));
                 }
                 // what the other drives of a resolved net hold is its own pin, not the net's value
-                Expr::Others(c) => {
-                    sources.insert(Source::Others(*c));
+                Expression::Others(c) => {
+                    sources.insert(PlanSource::Others(*c));
                 }
-                Expr::Resolve { drives, .. } => sources.extend(drives.iter().map(|c| Source::Carrier(*c))),
-                Expr::SessionParameter { parameter } => {
-                    sources.insert(Source::SessionParameter(*parameter));
+                Expression::Resolve { drives, .. } => sources.extend(drives.iter().map(|c| PlanSource::Carrier(*c))),
+                Expression::SessionParameter { parameter } => {
+                    sources.insert(PlanSource::SessionParameter(*parameter));
                 }
-                Expr::Delay(k) => {
-                    sources.insert(Source::Delay(*k));
+                Expression::Delay(k) => {
+                    sources.insert(PlanSource::Delay(*k));
                 }
-                Expr::Noise(k) => {
-                    sources.insert(Source::NoiseValue(*k));
+                Expression::Noise(k) => {
+                    sources.insert(PlanSource::NoiseValue(*k));
                 }
-                Expr::CarrierElement { carrier, index } | Expr::ElementChanged { carrier, index } => {
-                    sources.insert(Source::Carrier(*carrier));
+                Expression::CarrierElement { carrier, index } | Expression::ElementChanged { carrier, index } => {
+                    sources.insert(PlanSource::Carrier(*carrier));
                     stack.push(*index);
                 }
-                Expr::ElementPrevious { carrier, index } => {
-                    sources.insert(Source::CarrierPrevious(*carrier));
+                Expression::ElementPrevious { carrier, index } => {
+                    sources.insert(PlanSource::CarrierPrevious(*carrier));
                     stack.push(*index);
                 }
-                Expr::Real(_) | Expr::Bool(_) | Expr::Unit | Expr::Int(_) | Expr::FloatBits(_) | Expr::Wide(_) | Expr::Fired(_) => {}
-                Expr::Derivative(k) => {
-                    sources.insert(Source::Derivative(*k));
+                Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Fired(_) => {}
+                Expression::Derivative(k) => {
+                    sources.insert(PlanSource::Derivative(*k));
                 }
-                Expr::ParamPrevious(p) => {
-                    sources.insert(Source::ParamPrevious(*p));
+                Expression::ParamPrevious(p) => {
+                    sources.insert(PlanSource::ParamPrevious(*p));
                 }
-                Expr::Flow { branch } => {
-                    sources.insert(Source::BranchFlow(*branch));
+                Expression::Flow { branch } => {
+                    sources.insert(PlanSource::BranchFlow(*branch));
                 }
-                Expr::Previous(c) => {
-                    sources.insert(Source::CarrierPrevious(*c));
+                Expression::Previous(c) => {
+                    sources.insert(PlanSource::CarrierPrevious(*c));
                 }
             }
         }
     }
 
     /// The plan read of an environment read.
-    fn env_source(env: Env) -> Option<Source> {
+    fn environment_source(env: ValueEnvironment) -> Option<PlanSource> {
         Some(match env {
-            Env::Temperature => Source::Temperature,
-            Env::TemperatureGiven => Source::TemperatureGiven,
-            Env::Gmin => Source::Gmin,
-            Env::SourceScale => Source::SourceScale,
-            Env::Time => Source::Time,
-            Env::Static => Source::Static,
-            Env::Freq => Source::Freq,
-            Env::Analysis(kind) => Source::Analysis(kind),
+            ValueEnvironment::Temperature => PlanSource::Temperature,
+            ValueEnvironment::TemperatureGiven => PlanSource::TemperatureGiven,
+            ValueEnvironment::Gmin => PlanSource::Gmin,
+            ValueEnvironment::SourceScale => PlanSource::SourceScale,
+            ValueEnvironment::Time => PlanSource::Time,
+            ValueEnvironment::Static => PlanSource::Static,
+            ValueEnvironment::Frequency => PlanSource::Frequency,
+            ValueEnvironment::Analysis(kind) => PlanSource::Analysis(kind),
         })
     }
 
-    /// The read `s` named `name` at the real `Dual<slots>`, when it is a composite param that holds
+    /// The read `s` named `name` at the real `RealDual<slots>`, when it is a composite param that holds
     /// a real: it decodes at `f64` and the block takes it at its own real (`lift.rs`).
-    fn lifted(&self, s: Source, name: &str, slots: usize) -> Option<String> {
-        let (Source::Param(p) | Source::ParamPrevious(p)) = s else { return None };
-        let ty = &self.body.params().get(p as usize)?.ty;
+    fn lifted(&self, s: PlanSource, name: &str, slots: usize) -> Option<String> {
+        let (PlanSource::Param(p) | PlanSource::ParamPrevious(p)) = s else { return None };
+        let ty = &self.body.params().get(p as usize)?.value_type;
         let items = TypeItems::new(self.body.ir());
-        (self.body.ir().is_composite_value(ty) && items.holds_real(ty)).then(|| RealLift::new(self.body.ir(), &items).expr(ty, name, &format!("Dual<{slots}>"), 0))
+        (self.body.ir().is_composite_value(ty) && items.holds_real(ty)).then(|| RealLift::new(self.body.ir(), &items).expression(ty, name, &format!("RealDual<{slots}>"), 0))
     }
 
-    /// Whether a generic block takes read `s` as it is rather than as a `Real` (so it is no
-    /// `Dual`): a bool or integer param, a carrier, `analysis(Static)`.
-    pub(crate) fn is_plain(&self, s: Source) -> bool {
+    /// Whether a generic block takes read `s` as it is rather than as a `RuntimeReal` (so it is no
+    /// `RealDual`): a bool or integer param, a carrier, `is_static()`.
+    pub(crate) fn is_plain(&self, s: PlanSource) -> bool {
         match s {
-            Source::Param(p) | Source::ParamPrevious(p) => self.body.params().get(p as usize).is_some_and(|x| x.ty != ValueType::F64),
-            Source::Carrier(_) | Source::Others(_) | Source::CarrierPrevious(_) | Source::Static | Source::Analysis(_) | Source::TemperatureGiven | Source::SessionParameter(_) => true,
+            PlanSource::Param(p) | PlanSource::ParamPrevious(p) => self.body.params().get(p as usize).is_some_and(|x| x.value_type != ValueType::F64),
+            PlanSource::Carrier(_) | PlanSource::Others(_) | PlanSource::CarrierPrevious(_) | PlanSource::Static | PlanSource::Analysis(_) | PlanSource::TemperatureGiven | PlanSource::SessionParameter(_) => true,
             _ => false,
         }
     }
 
-    /// The type of read `s` in a generic block: `R`, `bool` (a `bool` param, `analysis(Static)`),
+    /// The type of read `s` in a generic block: `R`, `bool` (a `bool` param, `is_static()`),
     /// an integer, or for a carrier the `T` its pin decodes to.
-    pub(crate) fn block_type(&self, s: Source) -> Result<String, Error> {
+    pub(crate) fn block_type(&self, s: PlanSource) -> Result<String, TranspileError> {
         match s {
-            Source::Param(p) | Source::ParamPrevious(p) => match self.body.params().get(p as usize).map(|x| &x.ty) {
+            PlanSource::Param(p) | PlanSource::ParamPrevious(p) => match self.body.params().get(p as usize).map(|x| &x.value_type) {
                 Some(ty) if *ty != ValueType::F64 => self.values.type_of(ty),
                 _ => Ok("R".to_string()),
             },
-            Source::Carrier(c) | Source::Others(c) | Source::CarrierPrevious(c) => match self.body.carriers().get(c as usize) {
-                Some(carrier) => self.values.pin_type(&carrier.ty),
+            PlanSource::Carrier(c) | PlanSource::Others(c) | PlanSource::CarrierPrevious(c) => match self.body.carriers().get(c as usize) {
+                Some(carrier) => self.values.pin_type(&carrier.value_type),
                 None => Err(self.unsupported(&format!("a read of carrier {c}"))),
             },
-            Source::Static | Source::Analysis(_) | Source::TemperatureGiven => Ok("bool".to_string()),
-            Source::SessionParameter(_) => Ok("Option<f64>".to_string()),
+            PlanSource::Static | PlanSource::Analysis(_) | PlanSource::TemperatureGiven => Ok("bool".to_string()),
+            PlanSource::SessionParameter(_) => Ok("Option<f64>".to_string()),
             _ => Ok("R".to_string()),
         }
     }
@@ -424,31 +428,31 @@ impl<'a> AnalogPrinter<'a> {
     /// The `let` that binds read `i` of a function from its lens `cx`: a real as an `f64`, a
     /// `bool` param as a `bool`, an integer param decoded (an unwritten one is 0), a carrier's
     /// pin decoded into its value.
-    pub(crate) fn decode(&self, cx: &str, i: usize, s: Source) -> Result<String, Error> {
+    pub(crate) fn decode(&self, cx: &str, i: usize, s: PlanSource) -> Result<String, TranspileError> {
         let name = self.read_name(s);
         Ok(match s {
-            Source::Param(p) | Source::ParamPrevious(p) => match self.body.params().get(p as usize).map(|x| &x.ty) {
+            PlanSource::Param(p) | PlanSource::ParamPrevious(p) => match self.body.params().get(p as usize).map(|x| &x.value_type) {
                 Some(ValueType::Bool) => format!("let {name} = {cx}.bool({i});"),
-                Some(ty @ (ValueType::UInt(_) | ValueType::Int(_))) => {
-                    format!("let {name} = {};", ValuePrinter::pin_value(&self.values.pin_type(ty)?, &format!("{cx}.bytes({i})")))
+                Some(ty @ (ValueType::UnsignedInteger(_) | ValueType::Integer(_))) => {
+                    format!("let {name} = {};", ExpressionPrinter::pin_value(&self.values.pin_type(ty)?, &format!("{cx}.bytes({i})")))
                 }
                 // an `f32`, `f16`, `f128` or an integer wider than 64 bits is its own bytes
-                Some(ty) if ValuePrinter::is_number_width(ty) => format!("let {name} = {};", ValuePrinter::pin_value(&self.values.pin_type(ty)?, &format!("{cx}.bytes({i})"))),
+                Some(ty) if ExpressionPrinter::is_number_width(ty) => format!("let {name} = {};", ExpressionPrinter::pin_value(&self.values.pin_type(ty)?, &format!("{cx}.bytes({i})"))),
                 // a composite param is the bytes of a composite pin, and a unit enum param its tag's
                 Some(ty) if self.body.ir().is_composite_value(ty) || matches!(ty, ValueType::Enum(_)) => {
                     let concrete = RealLift::new(self.body.ir(), &TypeItems::new(self.body.ir())).concrete_type(ty);
-                    format!("let {name} = {};", ValuePrinter::pin_value(&concrete, &format!("{cx}.bytes({i})")))
+                    format!("let {name} = {};", ExpressionPrinter::pin_value(&concrete, &format!("{cx}.bytes({i})")))
                 }
                 _ => format!("let {name} = {cx}.f64({i});"),
             },
-            Source::Carrier(c) | Source::Others(c) | Source::CarrierPrevious(c) => match self.body.carriers().get(c as usize) {
-                Some(carrier) => format!("let {name} = {};", ValuePrinter::pin_value(&self.values.pin_type(&carrier.ty)?, &format!("{cx}.bytes({i})"))),
+            PlanSource::Carrier(c) | PlanSource::Others(c) | PlanSource::CarrierPrevious(c) => match self.body.carriers().get(c as usize) {
+                Some(carrier) => format!("let {name} = {};", ExpressionPrinter::pin_value(&self.values.pin_type(&carrier.value_type)?, &format!("{cx}.bytes({i})"))),
                 None => return Err(self.unsupported(&format!("a read of carrier {c}"))),
             },
             // abi.md §4.2: `STATIC` is one `BOOL` byte, `TIME` an `F64`
-            Source::Static | Source::Analysis(_) | Source::TemperatureGiven => format!("let {name} = {cx}.bool({i});"),
+            PlanSource::Static | PlanSource::Analysis(_) | PlanSource::TemperatureGiven => format!("let {name} = {cx}.bool({i});"),
             // the pin of a session parameter holds an `Option<f64>`: known when the host gave it
-            Source::SessionParameter(_) => format!("let {name} = {{ let pin_ = {cx}.bytes({i}); (pin_[8] != 0).then(|| f64::from_le_bytes([pin_[0], pin_[1], pin_[2], pin_[3], pin_[4], pin_[5], pin_[6], pin_[7]])) }};"),
+            PlanSource::SessionParameter(_) => format!("let {name} = {{ let pin_ = {cx}.bytes({i}); (pin_[8] != 0).then(|| f64::from_le_bytes([pin_[0], pin_[1], pin_[2], pin_[3], pin_[4], pin_[5], pin_[6], pin_[7]])) }};"),
             _ => format!("let {name} = {cx}.f64({i});"),
         })
     }
@@ -467,15 +471,15 @@ impl<'a> AnalogPrinter<'a> {
         Text::generated(&format!("b{branch}_charge"))
     }
 
-    /// `terms_block` and `terms`, for function `k` of the plan, which runs `Mode::Terms`.
-    pub fn terms(&self, k: usize) -> Result<String, Error> {
-        let Some(f) = self.plan.functions().get(k).filter(|f| f.mode == Mode::Terms) else {
+    /// `terms_block` and `terms`, for function `k` of the plan, which runs `PlanMode::Terms`.
+    pub fn terms(&self, k: usize) -> Result<String, TranspileError> {
+        let Some(f) = self.plan.functions().get(k).filter(|f| f.mode == PlanMode::Terms) else {
             return Err(self.unsupported(&format!("function {k} as the terms function")));
         };
         let mut holders = ContributionSums::holders(self.body);
         // a trace is kept as a contribution is: it writes what the block's conditions let it
         holders.extend(TracePrinter::holders(self.body));
-        let slice = self.slice(Mode::Terms, |id| holders.contains(&id));
+        let slice = self.slice(PlanMode::Terms, |id| holders.contains(&id));
         let states = DerivativePrinter::new(self).states()?;
         let delays = DelayPrinter::new(self).states()?;
         let mut used = slice.sources.clone();
@@ -483,25 +487,25 @@ impl<'a> AnalogPrinter<'a> {
         used.extend(delays.sources.iter().copied());
         for w in &f.writes {
             match w {
-                Target::Term(Term::Current(b)) => {
-                    used.insert(Source::BranchFlow(*b));
+                PlanTarget::Term(PlanTerm::Current(b)) => {
+                    used.insert(PlanSource::BranchFlow(*b));
                 }
-                Target::Term(Term::DerivativeRate(k)) => {
-                    used.insert(Source::Derivative(*k));
+                PlanTarget::Term(PlanTerm::DerivativeRate(k)) => {
+                    used.insert(PlanSource::Derivative(*k));
                 }
-                Target::Term(Term::DelayOutput(k)) => {
-                    used.insert(Source::Delay(*k));
+                PlanTarget::Term(PlanTerm::DelayOutput(k)) => {
+                    used.insert(PlanSource::Delay(*k));
                 }
-                Target::Term(Term::Eq(b)) => {
+                PlanTarget::Term(PlanTerm::Eq(b)) => {
                     if let Some(branch) = self.body.branches().get(*b as usize) {
                         for t in [branch.plus, branch.minus] {
                             if let Terminal::Node(i) = t {
-                                used.insert(Source::Node(i));
+                                used.insert(PlanSource::Node(i));
                             }
                         }
                         // a switch branch's equations read its own flow pin (design mechanism 2)
                         if branch.kind == BranchKind::Switch {
-                            used.insert(Source::BranchFlow(*b));
+                            used.insert(PlanSource::BranchFlow(*b));
                         }
                     }
                 }
@@ -509,7 +513,7 @@ impl<'a> AnalogPrinter<'a> {
             }
         }
         // The reads the slice uses, in the plan's order, each with its index in the plan.
-        let reads: Vec<(usize, Source)> = f.reads.iter().copied().enumerate().filter(|(_, s)| used.contains(s)).collect();
+        let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().filter(|(_, s)| used.contains(s)).collect();
         let mut t = Text::new();
         self.terms_block(&mut t, f, &slice, &states, &delays, &reads)?;
         t.line("");
@@ -525,7 +529,8 @@ impl<'a> AnalogPrinter<'a> {
         self.sums.as_ref().is_some_and(ContributionSums::faults)
     }
 
-    fn terms_block(&self, t: &mut Text, f: &FunctionPlan, slice: &Slice, states: &States, delays: &DelayStates, reads: &[(usize, Source)]) -> Result<(), Error> {
+    /// Writes the generic terms block, including state, delay and contribution calculations.
+    fn terms_block(&self, t: &mut Text, f: &FunctionPlan, slice: &Slice, states: &States, delays: &DelayStates, reads: &[(usize, PlanSource)]) -> Result<(), TranspileError> {
         let mut params: Vec<String> = Vec::with_capacity(reads.len());
         for (_, s) in reads {
             params.push(format!("{}: {}", self.read_name(*s), self.block_type(*s)?));
@@ -541,7 +546,7 @@ impl<'a> AnalogPrinter<'a> {
         }
         t.comment(&format!("{}.analog", self.body.name()), self.body.origin());
         let returns = if self.block_faults() { format!("Result<[R; {}], Fault>", f.writes.len()) } else { format!("[R; {}]", f.writes.len()) };
-        t.line(&format!("fn terms_block<R: Real>({}) -> {returns} {{", params.join(", ")));
+        t.line(&format!("fn terms_block<R: RuntimeReal>({}) -> {returns} {{", params.join(", ")));
         // the states of the derivative sites come first, outside every condition (§14 rule 9)
         let mut lines = states.lines.clone();
         // the input, time and bound of every delay site, outside every condition too (§14 rule 9)
@@ -570,20 +575,20 @@ impl<'a> AnalogPrinter<'a> {
     /// The lines of a block whose contributions are all top-level statements: the slice in
     /// source order, each branch's first contribution defining its sum and each later one
     /// shadowing it with the sum plus its value. Returns the sums defined.
-    fn shadowed_lines(&self, slice: &Slice) -> Result<(Vec<String>, BTreeSet<String>), Error> {
+    fn shadowed_lines(&self, slice: &Slice) -> Result<(Vec<String>, BTreeSet<String>), TranspileError> {
         let mut lines = Vec::new();
         let mut defined: BTreeSet<String> = BTreeSet::new();
-        for id in &slice.stmts {
-            match self.ir.stmt(*id) {
-                Stmt::Contribute { branch, quantity, addends } => {
+        for id in &slice.statements {
+            match self.ir.statement(*id) {
+                Statement::Contribute { branch, quantity, addends } => {
                     if let Some(first) = addends.first() {
-                        let at = self.ir.expr_origin(first.value);
+                        let at = self.ir.expression_origin(first.value);
                         lines.push(format!(
                             "// contribution to {}, branch b{branch} @ {}:{}:{}",
                             ContributionSums::branch_text(self.body, *branch, *quantity),
                             at.file,
                             at.line,
-                            at.col
+                            at.column
                         ));
                     }
                     for a in addends {
@@ -592,7 +597,7 @@ impl<'a> AnalogPrinter<'a> {
                             Operator::Ddt => Self::charge_sum(*branch),
                         };
                         if defined.insert(sum.clone()) {
-                            let value = if a.negated { self.values.negated(a.value)? } else { self.values.expr(a.value)? };
+                            let value = if a.negated { self.values.negated(a.value)? } else { self.values.expression(a.value)? };
                             lines.push(format!("let {sum} = {value};"));
                         } else {
                             let value = if a.negated { self.values.negated(a.value)? } else { self.values.right_of_add(a.value)? };
@@ -600,7 +605,7 @@ impl<'a> AnalogPrinter<'a> {
                         }
                     }
                 }
-                _ => lines.push(self.values.stmt(*id)?),
+                _ => lines.push(self.values.statement(*id)?),
             }
         }
         Ok((lines, defined))
@@ -609,10 +614,10 @@ impl<'a> AnalogPrinter<'a> {
     /// The lines of a block with a nested contribution or a switch branch (`ContributionSums`):
     /// the accumulators, the slice as written (every contribution an addition to its sum where it
     /// stands), and the `E0418` checks.
-    fn structured_lines(&self, sums: &ContributionSums, slice: &Slice) -> Result<Vec<String>, Error> {
+    fn structured_lines(&self, sums: &ContributionSums, slice: &Slice) -> Result<Vec<String>, TranspileError> {
         let mut lines = sums.declarations();
-        for id in &slice.stmts {
-            lines.push(self.values.stmt(*id)?);
+        for id in &slice.statements {
+            lines.push(self.values.statement(*id)?);
         }
         lines.extend(sums.exclusivity_checks(&Self::exclusive()));
         Ok(lines)
@@ -621,38 +626,38 @@ impl<'a> AnalogPrinter<'a> {
     /// The value of each term `f` writes, in the plan's write order. `defined` holds the sums the
     /// shadowed form defined; the structured form defines every sum its branch receives. The
     /// equation of a branch of the structured form is bound first, as `b0_eq_`, in `lines`.
-    fn outputs(&self, f: &FunctionPlan, defined: &BTreeSet<String>, lines: &mut Vec<String>) -> Result<Vec<String>, Error> {
+    fn outputs(&self, f: &FunctionPlan, defined: &BTreeSet<String>, lines: &mut Vec<String>) -> Result<Vec<String>, TranspileError> {
         let mut outputs = Vec::with_capacity(f.writes.len());
         for w in &f.writes {
             let term = match *w {
-                Target::Term(term) => term,
+                PlanTarget::Term(term) => term,
                 // the `TIME` of a delay's history term: the delay held to its bound (§14.6.4)
-                Target::DelayTime(k) => {
+                PlanTarget::DelayTime(k) => {
                     outputs.push(DelayPrinter::time_value(k));
                     continue;
                 }
                 // a trace writes bytes, not a number: its record is in the buffer `terms` copies
-                Target::Trace(_) => {
+                PlanTarget::Trace(_) => {
                     outputs.push("R::default()".to_string());
                     continue;
                 }
                 _ => return Err(self.unsupported(&format!("the write {w:?} of the terms function"))),
             };
             outputs.push(match term {
-                Term::Flow(b) => match &self.sums {
+                PlanTerm::Flow(b) => match &self.sums {
                     Some(sums) => sums.sum(b, QuantityRole::Flow, Operator::Direct),
                     None => self.direct_sum(b),
                 },
-                Term::Charge(b) => {
+                PlanTerm::Charge(b) => {
                     let negated = self.body.branches().get(b as usize).is_some_and(|x| x.kind != BranchKind::Flow);
                     if negated { format!("-{}", Self::charge_sum(b)) } else { Self::charge_sum(b) }
                 }
-                Term::Current(b) => self.read_name(Source::BranchFlow(b)),
-                Term::DerivativeRate(k) => Self::derivative_pin(k),
-                Term::DerivativeState(k) => format!("-{}", DerivativePrinter::state_name(k)),
-                Term::DelayOutput(k) => self.read_name(Source::Delay(k)),
-                Term::DelayHistory(k) => format!("-{}", DelayPrinter::input_name(k)),
-                Term::Eq(b) => {
+                PlanTerm::Current(b) => self.read_name(PlanSource::BranchFlow(b)),
+                PlanTerm::DerivativeRate(k) => Self::derivative_pin(k),
+                PlanTerm::DerivativeState(k) => format!("-{}", DerivativePrinter::state_name(k)),
+                PlanTerm::DelayOutput(k) => self.read_name(PlanSource::Delay(k)),
+                PlanTerm::DelayHistory(k) => format!("-{}", DelayPrinter::input_name(k)),
+                PlanTerm::Eq(b) => {
                     let Some(branch) = self.body.branches().get(b as usize) else {
                         return Err(self.unsupported(&format!("the equation term of branch {b}")));
                     };
@@ -662,7 +667,7 @@ impl<'a> AnalogPrinter<'a> {
                     match &self.sums {
                         Some(sums) => {
                             let equation = Text::generated(&format!("b{b}_eq"));
-                            lines.push(format!("let {equation} = {};", sums.equation(b, &probe, &self.read_name(Source::BranchFlow(b)))));
+                            lines.push(format!("let {equation} = {};", sums.equation(b, &probe, &self.read_name(PlanSource::BranchFlow(b)))));
                             equation
                         }
                         None if defined.contains(&self.direct_sum(b)) => format!("{probe} - {}", self.direct_sum(b)),
@@ -674,7 +679,8 @@ impl<'a> AnalogPrinter<'a> {
         Ok(outputs)
     }
 
-    fn terms_function(&self, t: &mut Text, k: usize, f: &FunctionPlan, reads: &[(usize, Source)]) -> Result<(), Error> {
+    /// Writes the ABI terms function, evaluating the block and its required partials.
+    fn terms_function(&self, t: &mut Text, k: usize, f: &FunctionPlan, reads: &[(usize, PlanSource)]) -> Result<(), TranspileError> {
         let pin = |slot: usize| f.reads.get(slot).is_some_and(|r| r.is_pin());
         let affine = |w: usize| f.affine.get(w).copied().unwrap_or(false);
         let at_iterate = (0..f.writes.len()).any(|w| !affine(w)) || f.partials.iter().any(|(w, slot)| affine(*w) && !pin(*slot));
@@ -687,7 +693,7 @@ impl<'a> AnalogPrinter<'a> {
             writes.join(", "),
             self.function_origin(k)
         ));
-        t.line("fn terms(cx_: &mut Eval<'_>) -> Result<(), Fault> {");
+        t.line("fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {");
         let mut binds = Vec::with_capacity(reads.len());
         for (i, s) in reads {
             binds.push(self.decode("cx_", *i, *s)?);
@@ -703,17 +709,17 @@ impl<'a> AnalogPrinter<'a> {
                         let name = &names[*i];
                         if *i < f.slots {
                             let v = if zero && s.is_pin() { "0.0" } else { name.as_str() };
-                            format!("Dual::<{}>::seeded({v}, {i})", f.slots)
+                            format!("RealDual::<{}>::seeded({v}, {i})", f.slots)
                         } else if let Some(lifted) = self.lifted(*s, name, f.slots) {
                             lifted
                         } else if self.is_plain(*s) {
                             name.clone()
                         } else {
-                            format!("Dual::<{}>::constant({name})", f.slots)
+                            format!("RealDual::<{}>::constant({name})", f.slots)
                         }
                     })
                     .collect();
-                let named = !args.iter().any(|a| a.starts_with("Dual::"));
+                let named = !args.iter().any(|a| a.starts_with("RealDual::"));
                 // E0418 is checked at the iterate, not in the evaluation at 0 (see `terms_block`)
                 let fallible = self.block_faults();
                 if fallible {
@@ -722,18 +728,18 @@ impl<'a> AnalogPrinter<'a> {
                 // the trace buffer: the evaluation at the iterate fills it, the one at 0 only
                 // gives the slopes and its records are dropped
                 if !self.body.traces().is_empty() {
-                    args.push(if zero { "&mut Default::default()".to_string() } else { format!("&mut {}", ValuePrinter::TRACES) });
+                    args.push(if zero { "&mut Default::default()".to_string() } else { format!("&mut {}", RecordPrinter::TRACES) });
                 }
                 let call = if named {
                     // no argument carries the block's number type: name it
-                    format!("Self::terms_block::<Dual<{}>>({})", f.slots, args.join(", "))
+                    format!("Self::terms_block::<RealDual<{}>>({})", f.slots, args.join(", "))
                 } else {
                     format!("Self::terms_block({})", args.join(", "))
                 };
                 if fallible { format!("{call}?") } else { call }
             };
             if !self.body.traces().is_empty() {
-                t.line(&format!("let mut {}: [Option<Vec<u8>>; {}] = Default::default();", ValuePrinter::TRACES, self.body.traces().len()));
+                t.line(&format!("let mut {}: [Option<Vec<u8>>; {}] = Default::default();", RecordPrinter::TRACES, self.body.traces().len()));
             }
             if at_iterate {
                 t.line("// the evaluation at the iterate");
@@ -749,23 +755,23 @@ impl<'a> AnalogPrinter<'a> {
                         .partials
                         .iter()
                         .filter(|(pw, slot)| *pw == w && pin(*slot))
-                        .map(|(_, slot)| format!(" + at_zero_[{w}].d[{slot}] * {}", names[*slot]))
+                        .map(|(_, slot)| format!(" + at_zero_[{w}].derivatives[{slot}] * {}", names[*slot]))
                         .collect();
                     t.line(&format!("// term {w} `{name}`: affine, c + Σ g·x from the evaluation at 0, folded from 0.0"));
                     if fold.is_empty() {
-                        t.line(&format!("cx_.set({w}, at_zero_[{w}].v + 0.0);"));
+                        t.line(&format!("cx_.set({w}, at_zero_[{w}].value + 0.0);"));
                     } else {
-                        t.line(&format!("cx_.set({w}, at_zero_[{w}].v + (0.0{}));", fold.concat()));
+                        t.line(&format!("cx_.set({w}, at_zero_[{w}].value + (0.0{}));", fold.concat()));
                     }
                 } else {
                     t.line(&format!("// term {w} `{name}`: its value at the iterate"));
-                    t.line(&format!("cx_.set({w}, at_iterate_[{w}].v);"));
-                    if let Target::DelayTime(k) = f.writes[w] {
+                    t.line(&format!("cx_.set({w}, at_iterate_[{w}].value);"));
+                    if let PlanTarget::DelayTime(k) = f.writes[w] {
                         t.line(&DelayPrinter::new(self).time_fault(w, k));
                     }
-                    if let Target::Trace(k) = f.writes[w] {
+                    if let PlanTarget::Trace(k) = f.writes[w] {
                         // a record the block wrote is the watch's bytes; none is the empty record
-                        t.line(&format!("if let Some(record_) = &{}[{k}] {{ cx_.out_bytes({w}).copy_from_slice(record_); }}", ValuePrinter::TRACES));
+                        t.line(&format!("if let Some(record_) = &{}[{k}] {{ cx_.out_bytes({w}).copy_from_slice(record_); }}", RecordPrinter::TRACES));
                     }
                 }
             }
@@ -773,7 +779,7 @@ impl<'a> AnalogPrinter<'a> {
                 let from = if affine(*w) && pin(*slot) { "at_zero_" } else { "at_iterate_" };
                 t.line(&format!("// partial {p}: d {} / d {}", writes[*w], names[*slot]));
                 t.line(&format!("if cx_.wanted({p}) {{"));
-                t.indented(|t| t.line(&format!("cx_.jac()[{p}] = {from}[{w}].d[{slot}];")));
+                t.indented(|t| t.line(&format!("cx_.jacobian()[{p}] = {from}[{w}].derivatives[{slot}];")));
                 t.line("}");
             }
             t.line("Ok(())");
@@ -782,43 +788,54 @@ impl<'a> AnalogPrinter<'a> {
         Ok(())
     }
 
-    pub(crate) fn unsupported(&self, form: &str) -> Error {
-        Error::Unsupported { form: form.to_string(), path: format!("body {}", self.body.name()), origin: self.body.origin().clone() }
+    /// Names an unsupported form with the current body's path and origin.
+    pub(crate) fn unsupported(&self, form: &str) -> TranspileError {
+        TranspileError::Unsupported { form: form.to_string(), path: format!("body {}", self.body.name()), origin: self.body.origin().clone() }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use piperine_ir::{BodyId, Ir, IrBuilder, Terminal};
-    use piperine_plan::{BodyPlan, Mode};
+    use piperine_plan::{BodyPlan, PlanMode};
 
     use super::AnalogPrinter;
-    use crate::devices::Devices;
+    use piperine_ir_fixtures::devices::Devices;
 
-    /// The five M1 bodies in one `Ir`.
-    fn library() -> (Ir, [BodyId; 5]) {
-        let mut b = IrBuilder::new();
-        let r = Devices::resistor(&mut b);
-        let c = Devices::capacitor(&mut b);
-        let v = Devices::vsource(&mut b);
-        let i = Devices::isource(&mut b);
-        let d = Devices::diode(&mut b);
-        let top = Devices::alone(&mut b, r, "R", 1, vec![1000.0]);
-        (b.finish(top), [r, c, v, i, d])
+    /// The device bodies whose terms the tests print.
+    struct AnalogLibrary;
+
+    impl AnalogLibrary {
+        /// The five M1 bodies in one `Ir`.
+        fn library() -> (Ir, [BodyId; 5]) {
+            let mut b = IrBuilder::new();
+            let r = Devices::resistor(&mut b);
+            let c = Devices::capacitor(&mut b);
+            let v = Devices::voltage_source(&mut b);
+            let i = Devices::current_source(&mut b);
+            let d = Devices::diode(&mut b);
+            let top = Devices::alone(&mut b, r, "R", 1, vec![1000.0]);
+            (b.finish(top), [r, c, v, i, d])
+        }
     }
 
-    /// The text of the `terms` function of `body`.
-    fn terms(ir: &Ir, body: BodyId) -> String {
-        let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-        let k = plan.functions().iter().position(|f| f.mode == Mode::Terms).expect("a terms function");
-        AnalogPrinter::new(ir.body(body), &plan).terms(k).unwrap_or_else(|e| panic!("{e}"))
+    /// The terms function of a body as printed text.
+    struct TermsPrint;
+
+    impl TermsPrint {
+        /// The text of the `terms` function of `body`.
+        fn terms(ir: &Ir, body: BodyId) -> String {
+            let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
+            let k = plan.functions().iter().position(|f| f.mode == PlanMode::Terms).expect("a terms function");
+            AnalogPrinter::new(ir.body(body), &plan).terms(k).unwrap_or_else(|e| panic!("{e}"))
+        }
     }
 
     /// A probe that ends on an own terminal, which `check()` keeps out of a branch, has no text: the
     /// printer answers `None` (a refused probe) where it used to panic.
     #[test]
     fn a_probe_on_an_own_terminal_has_no_text_not_a_panic() {
-        let (ir, [resistor, ..]) = library();
+        let (ir, [resistor, ..]) = AnalogLibrary::library();
         let plan = BodyPlan::build(ir.body(resistor)).expect("the body plans");
         let printer = AnalogPrinter::new(ir.body(resistor), &plan);
         assert_eq!(printer.values().probe(Terminal::Own(0), Terminal::Ground), None);
@@ -826,7 +843,7 @@ mod tests {
 
     #[test]
     fn an_affine_term_is_printed_as_constant_plus_fold() {
-        let (ir, [r, c, ..]) = library();
+        let (ir, [r, c, ..]) = AnalogLibrary::library();
         // Functions run limit sites, stimuli, the terms, then the checks: a body with neither site
         // has `terms` at index 0.
         // `i(p, n) +> v(p, n) / r` (devices.msl:8): reads p, n (the pins, slots 0 and 1), r; the
@@ -834,68 +851,68 @@ mod tests {
         // written as c + (0.0 + g0 * p + g1 * n)
         let resistor = "\
 // Resistor.analog @ devices.msl:5:1
-fn terms_block<R: Real>(p: R, n: R, r: R) -> [R; 1] {
+fn terms_block<R: RuntimeReal>(p: R, n: R, r: R) -> [R; 1] {
     // contribution to i(p, n), branch b0 @ devices.msl:8:32
     let b0_flow_ = (p - n) / r;
     [b0_flow_]
 }
 
 // function 0 `terms`: reads p, n, r; writes b0.flow @ devices.msl:5:1
-fn terms(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let p = cx_.f64(0);
     let n = cx_.f64(1);
     let r = cx_.f64(2);
     // the evaluation with every continuous pin read as 0 (the affine rule)
-    let at_zero_ = Self::terms_block(Dual::<2>::seeded(0.0, 0), Dual::<2>::seeded(0.0, 1), Dual::<2>::constant(r));
+    let at_zero_ = Self::terms_block(RealDual::<2>::seeded(0.0, 0), RealDual::<2>::seeded(0.0, 1), RealDual::<2>::constant(r));
     // term 0 `b0.flow`: affine, c + Σ g·x from the evaluation at 0, folded from 0.0
-    cx_.set(0, at_zero_[0].v + (0.0 + at_zero_[0].d[0] * p + at_zero_[0].d[1] * n));
+    cx_.set(0, at_zero_[0].value + (0.0 + at_zero_[0].derivatives[0] * p + at_zero_[0].derivatives[1] * n));
     // partial 0: d b0.flow / d p
     if cx_.wanted(0) {
-        cx_.jac()[0] = at_zero_[0].d[0];
+        cx_.jacobian()[0] = at_zero_[0].derivatives[0];
     }
     // partial 1: d b0.flow / d n
     if cx_.wanted(1) {
-        cx_.jac()[1] = at_zero_[0].d[1];
+        cx_.jacobian()[1] = at_zero_[0].derivatives[1];
     }
     Ok(())
 }";
-        assert_eq!(terms(&ir, r), resistor);
+        assert_eq!(TermsPrint::terms(&ir, r), resistor);
 
         // `i(p, n) +> ddt(c * v(p, n))` (devices.msl:14): a charge is never affine, so it is
         // written as its value at the iterate
         let capacitor = "\
 // Capacitor.analog @ devices.msl:11:1
-fn terms_block<R: Real>(p: R, n: R, c: R) -> [R; 1] {
+fn terms_block<R: RuntimeReal>(p: R, n: R, c: R) -> [R; 1] {
     // contribution to i(p, n), branch b0 @ devices.msl:14:40
     let b0_charge_ = c * (p - n);
     [b0_charge_]
 }
 
 // function 0 `terms`: reads p, n, c; writes b0.charge @ devices.msl:11:1
-fn terms(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let p = cx_.f64(0);
     let n = cx_.f64(1);
     let c = cx_.f64(2);
     // the evaluation at the iterate
-    let at_iterate_ = Self::terms_block(Dual::<2>::seeded(p, 0), Dual::<2>::seeded(n, 1), Dual::<2>::constant(c));
+    let at_iterate_ = Self::terms_block(RealDual::<2>::seeded(p, 0), RealDual::<2>::seeded(n, 1), RealDual::<2>::constant(c));
     // term 0 `b0.charge`: its value at the iterate
-    cx_.set(0, at_iterate_[0].v);
+    cx_.set(0, at_iterate_[0].value);
     // partial 0: d b0.charge / d p
     if cx_.wanted(0) {
-        cx_.jac()[0] = at_iterate_[0].d[0];
+        cx_.jacobian()[0] = at_iterate_[0].derivatives[0];
     }
     // partial 1: d b0.charge / d n
     if cx_.wanted(1) {
-        cx_.jac()[1] = at_iterate_[0].d[1];
+        cx_.jacobian()[1] = at_iterate_[0].derivatives[1];
     }
     Ok(())
 }";
-        assert_eq!(terms(&ir, c), capacitor);
+        assert_eq!(TermsPrint::terms(&ir, c), capacitor);
     }
 
     #[test]
     fn a_slice_holds_only_what_its_outputs_reach() {
-        let (ir, [.., d]) = library();
+        let (ir, [.., d]) = AnalogLibrary::library();
         // devices.msl:36-42. The terms read the limited `vd` (the site's held value, slot 0), not
         // `v(a, k)`; `vcrit` reaches only the `limit` site's seed and closure, so the terms' slice
         // has no `let vcrit`, and `limit(…)` is the held value `vd_limit_`. Reads in the plan's
@@ -903,7 +920,7 @@ fn terms(cx_: &mut Eval<'_>) -> Result<(), Fault> {
         // gmin_. Neither term is affine (`exp` of the limited value; a charge).
         let diode = "\
 // Diode.analog @ devices.msl:31:1
-fn terms_block<R: Real>(vd_limit_: R, is: R, n: R, cj0: R, temperature_: R, temperature_given_: bool, gmin_: R) -> [R; 2] {
+fn terms_block<R: RuntimeReal>(vd_limit_: R, is: R, n: R, cj0: R, temperature_: R, temperature_given_: bool, gmin_: R) -> [R; 2] {
     let nvt = n * vt(if temperature_given_ {
         temperature_
     } else {
@@ -918,7 +935,7 @@ fn terms_block<R: Real>(vd_limit_: R, is: R, n: R, cj0: R, temperature_: R, temp
 }
 
 // function 1 `terms`: reads vd_limit_, is, n, cj0, temperature_, temperature_given_, gmin_; writes b0.flow, b0.charge @ devices.msl:31:1
-fn terms(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let vd_limit_ = cx_.f64(0);
     let is = cx_.f64(1);
     let n = cx_.f64(2);
@@ -927,29 +944,29 @@ fn terms(cx_: &mut Eval<'_>) -> Result<(), Fault> {
     let temperature_given_ = cx_.bool(5);
     let gmin_ = cx_.f64(6);
     // the evaluation at the iterate
-    let at_iterate_ = Self::terms_block(Dual::<1>::seeded(vd_limit_, 0), Dual::<1>::constant(is), Dual::<1>::constant(n), Dual::<1>::constant(cj0), Dual::<1>::constant(temperature_), temperature_given_, Dual::<1>::constant(gmin_));
+    let at_iterate_ = Self::terms_block(RealDual::<1>::seeded(vd_limit_, 0), RealDual::<1>::constant(is), RealDual::<1>::constant(n), RealDual::<1>::constant(cj0), RealDual::<1>::constant(temperature_), temperature_given_, RealDual::<1>::constant(gmin_));
     // term 0 `b0.flow`: its value at the iterate
-    cx_.set(0, at_iterate_[0].v);
+    cx_.set(0, at_iterate_[0].value);
     // term 1 `b0.charge`: its value at the iterate
-    cx_.set(1, at_iterate_[1].v);
+    cx_.set(1, at_iterate_[1].value);
     // partial 0: d b0.flow / d vd_limit_
     if cx_.wanted(0) {
-        cx_.jac()[0] = at_iterate_[0].d[0];
+        cx_.jacobian()[0] = at_iterate_[0].derivatives[0];
     }
     // partial 1: d b0.charge / d vd_limit_
     if cx_.wanted(1) {
-        cx_.jac()[1] = at_iterate_[1].d[0];
+        cx_.jacobian()[1] = at_iterate_[1].derivatives[0];
     }
     Ok(())
 }";
-        assert_eq!(terms(&ir, d), diode);
-        let text = terms(&ir, d);
+        assert_eq!(TermsPrint::terms(&ir, d), diode);
+        let text = TermsPrint::terms(&ir, d);
         assert!(!text.contains("vcrit") && !text.contains("pnjlim") && !text.contains("v(a, k)"), "{text}");
     }
 
     #[test]
     fn a_potential_branch_prints_its_flow_and_equation_terms() {
-        let (ir, [_, _, v, ..]) = library();
+        let (ir, [_, _, v, ..]) = AnalogLibrary::library();
         // `v(p, n) +> dc * source_scale_() + ac_stim(ac)` (devices.msl:21), abi.md A1: term 0
         // `b0.flow` is the branch's flow pin, term 1 `b0.eq` is v(p, n) minus the contributed
         // potential. Reads: p, n, the flow pin, the stimulus (slots 0 to 3), dc, ac, source_scale_;
@@ -957,14 +974,14 @@ fn terms(cx_: &mut Eval<'_>) -> Result<(), Fault> {
         // are affine; the partial of `b0.eq` against the stimulus comes from the iterate.
         let vsource = "\
 // Vsource.analog @ devices.msl:17:1
-fn terms_block<R: Real>(p: R, n: R, b0_flow_: R, ac_stim_: R, dc: R, source_scale_: R) -> [R; 2] {
+fn terms_block<R: RuntimeReal>(p: R, n: R, b0_flow_: R, ac_stim_: R, dc: R, source_scale_: R) -> [R; 2] {
     // contribution to v(p, n), branch b0 @ devices.msl:21:30
     let b0_potential_ = dc * source_scale_ + ac_stim_;
     [b0_flow_, p - n - b0_potential_]
 }
 
 // function 1 `terms`: reads p, n, b0_flow_, ac_stim_, dc, ac, source_scale_; writes b0.flow, b0.eq @ devices.msl:17:1
-fn terms(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let p = cx_.f64(0);
     let n = cx_.f64(1);
     let b0_flow_ = cx_.f64(2);
@@ -972,31 +989,31 @@ fn terms(cx_: &mut Eval<'_>) -> Result<(), Fault> {
     let dc = cx_.f64(4);
     let source_scale_ = cx_.f64(6);
     // the evaluation at the iterate
-    let at_iterate_ = Self::terms_block(Dual::<4>::seeded(p, 0), Dual::<4>::seeded(n, 1), Dual::<4>::seeded(b0_flow_, 2), Dual::<4>::seeded(ac_stim_, 3), Dual::<4>::constant(dc), Dual::<4>::constant(source_scale_));
+    let at_iterate_ = Self::terms_block(RealDual::<4>::seeded(p, 0), RealDual::<4>::seeded(n, 1), RealDual::<4>::seeded(b0_flow_, 2), RealDual::<4>::seeded(ac_stim_, 3), RealDual::<4>::constant(dc), RealDual::<4>::constant(source_scale_));
     // the evaluation with every continuous pin read as 0 (the affine rule)
-    let at_zero_ = Self::terms_block(Dual::<4>::seeded(0.0, 0), Dual::<4>::seeded(0.0, 1), Dual::<4>::seeded(0.0, 2), Dual::<4>::seeded(ac_stim_, 3), Dual::<4>::constant(dc), Dual::<4>::constant(source_scale_));
+    let at_zero_ = Self::terms_block(RealDual::<4>::seeded(0.0, 0), RealDual::<4>::seeded(0.0, 1), RealDual::<4>::seeded(0.0, 2), RealDual::<4>::seeded(ac_stim_, 3), RealDual::<4>::constant(dc), RealDual::<4>::constant(source_scale_));
     // term 0 `b0.flow`: affine, c + Σ g·x from the evaluation at 0, folded from 0.0
-    cx_.set(0, at_zero_[0].v + (0.0 + at_zero_[0].d[2] * b0_flow_));
+    cx_.set(0, at_zero_[0].value + (0.0 + at_zero_[0].derivatives[2] * b0_flow_));
     // term 1 `b0.eq`: affine, c + Σ g·x from the evaluation at 0, folded from 0.0
-    cx_.set(1, at_zero_[1].v + (0.0 + at_zero_[1].d[0] * p + at_zero_[1].d[1] * n));
+    cx_.set(1, at_zero_[1].value + (0.0 + at_zero_[1].derivatives[0] * p + at_zero_[1].derivatives[1] * n));
     // partial 0: d b0.flow / d b0_flow_
     if cx_.wanted(0) {
-        cx_.jac()[0] = at_zero_[0].d[2];
+        cx_.jacobian()[0] = at_zero_[0].derivatives[2];
     }
     // partial 1: d b0.eq / d p
     if cx_.wanted(1) {
-        cx_.jac()[1] = at_zero_[1].d[0];
+        cx_.jacobian()[1] = at_zero_[1].derivatives[0];
     }
     // partial 2: d b0.eq / d n
     if cx_.wanted(2) {
-        cx_.jac()[2] = at_zero_[1].d[1];
+        cx_.jacobian()[2] = at_zero_[1].derivatives[1];
     }
     // partial 3: d b0.eq / d ac_stim_
     if cx_.wanted(3) {
-        cx_.jac()[3] = at_iterate_[1].d[3];
+        cx_.jacobian()[3] = at_iterate_[1].derivatives[3];
     }
     Ok(())
 }";
-        assert_eq!(terms(&ir, v), vsource);
+        assert_eq!(TermsPrint::terms(&ir, v), vsource);
     }
 }

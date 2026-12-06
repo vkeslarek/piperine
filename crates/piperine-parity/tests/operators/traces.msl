@@ -1,4 +1,4 @@
-//! `emit!` in `analog` run from source (analog-operators AO-09, Part VI §19 rule 3): each bench
+//! `emit` in `analog` run from source (analog-operators AO-09, Part VI §19 rule 3): each bench
 //! writes the trace stream `newton` at every evaluation.
 
 module Resistor(p: Electrical, n: Electrical) {
@@ -13,7 +13,7 @@ module TracedDiode(a: Electrical) {
 }
 analog for TracedDiode {
     i(a, gnd) +> is * ((v(a, gnd) / nvt).exp() - 1.0);
-    emit!("newton", v = v(a, gnd));
+    emit("newton", v: v(a, gnd));
 }
 
 /// A 5 V source through 1 kohm into the diode.
@@ -47,7 +47,7 @@ module GuardedDiode(a: Electrical) {
 }
 analog for GuardedDiode {
     i(a, gnd) +> is * ((v(a, gnd) / nvt).exp() - 1.0);
-    if v(a, gnd) > 0.5 { emit!("newton", v = v(a, gnd)); }
+    if v(a, gnd) > 0.5 { emit("newton", v: v(a, gnd)); }
 }
 
 module GuardedBench() {
@@ -67,7 +67,7 @@ module StepBench() {
 }
 analog for StepBench {
     v(s, gnd) +> if now() > 1u { 1.0 } else { 0.0 };
-    emit!("newton", v = v(o, gnd));
+    emit("newton", v: v(o, gnd));
 }
 
 module Capacitor(p: Electrical, n: Electrical) {
@@ -76,7 +76,7 @@ module Capacitor(p: Electrical, n: Electrical) {
 analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
 
 /// A trace written by a `fn` the analog block calls: inlined where it is called, so it writes as a trace does.
-fn note(level: f64) { emit!("newton", v = level); }
+fn note(level: f64) { emit("newton", v: level); }
 
 module FnTracedDiode(a: Electrical) {
     is: f64 = 1e-14;

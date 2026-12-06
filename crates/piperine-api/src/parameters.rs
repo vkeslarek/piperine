@@ -1,4 +1,4 @@
-//! The session parameters of a run (analog-operators AO-07 and AO-08, design mechanism 5): what a
+//! The session parameters of a run (design mechanism 5): what a
 //! design reads with `simparam(name)`. The host gives every run `reltol`, `abstol`,
 //! `vntol`, `trtol` (the run's, else the solver's defaults) and `temp` in degrees Celsius (27 when
 //! absent), then each entry of the run's `simparam` table (D13). There is no `tnom` here: user
@@ -8,7 +8,7 @@
 
 use piperine_ir::Ir;
 
-use crate::request::Options;
+use crate::request::RequestOptions;
 use crate::session::Session;
 
 /// The session parameters a run gives its design.
@@ -22,7 +22,7 @@ impl SessionParameters {
     /// five options and the run's `simparam` entries, in that order. A name the run does not give
     /// reads `None` in the design (user decision 2026-11-23: `simparam(name)` is an `Option<f64>`,
     /// no `E0456`).
-    pub(crate) fn of(ir: &Ir, options: &Options) -> Vec<(String, f64)> {
+    pub(crate) fn of(ir: &Ir, options: &RequestOptions) -> Vec<(String, f64)> {
         let reads: Vec<_> = ir.instances().flat_map(|instance| instance.body().session_parameters().iter().map(move |p| (instance.path().to_string(), p))).collect();
         if reads.is_empty() {
             return Vec::new();

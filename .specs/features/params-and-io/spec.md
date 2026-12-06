@@ -73,7 +73,7 @@ source file (`GAPS.md` §10); 17 of them belong to no other feature and belong h
 | L39 on the command line | `piperine run` and `piperine test` of a top with a node port fail with `E0810` naming the port, as no manifest key drives a port (X8) | X8 | y - user (X8) |
 | `table_model`'s spline end conditions (G.64) | Cubic `3`: not-a-knot, so a cubic sampled at four or more points is reproduced; quadratic `2`: the spline whose first segment is the parabola through the first three points; both written in Appendix C.2 | §22.2.15 rule 8 wants them documented; not-a-knot makes AC 3 of PI-10 exact | n - planner |
 | `table_model`'s derivative at a sample where the linear interpolant has a kink | The slope of the segment to the right; at the last sample, of the segment to the left | One-sided and deterministic; the Jacobian needs one value | n - planner |
-| The guard of codes | A test target `spec_codes` in `crates/piperine-lang/tests/` reads every error table of `docs/spec/` and every non-test `.rs` file under `crates/` | Mechanical closure: a code is either in the source or listed with its owner | n - planner |
+| The guard of codes | A test target `spec_codes` in `crates/piperine-language/tests/` reads every error table of `docs/spec/` and every non-test `.rs` file under `crates/` | Mechanical closure: a code is either in the source or listed with its owner | n - planner |
 | Formatting the galleries | The fences of Appendices D, E and F are rewritten in the formatter's output in `docs/spec/`; `spec_text.rs` and `std_galleries` must stay green (MD-57) | H12 names the galleries | n - planner |
 
 **Open questions:** none - answered 2026-11-18, every recommendation accepted (see the top of this file).
@@ -140,7 +140,7 @@ count; the user named "the gaps that limit the expressiveness of the language" f
 **Acceptance Criteria**:
 1. IF a design run on the interpreter backend has a param of a type other than `f64` or `bool` THEN the system SHALL refuse it naming the param and the transpiled backend.
 
-**Independent Test**: `piperine-lang` elaboration tests per type; a `piperine-cli` test that runs
+**Independent Test**: `piperine-language` elaboration tests per type; a `piperine-cli` test that runs
 a small counter with `--param` over each type; the Book's listings (`crates/piperine-cli/tests/book.rs`).
 
 ---
@@ -230,7 +230,7 @@ that I can look it up.
 6. IF a call through a function value, a probe or a builtin has too few or too many arguments THEN the system SHALL report `E0141` naming the expected and found counts (A2; the checker's last `P0002` site).
 7. IF the initializer of a `const` item reads something only a run gives (a probe, a param, a carrier), a `const` has no value outside a trait, or a `const` depends on itself THEN the system SHALL report `E0188` naming the `const` (A2, §3.9.2).
 
-**Independent Test**: `crates/piperine-lang/tests/types_*.rs` per position; the Book's listings.
+**Independent Test**: `crates/piperine-language/tests/types_*.rs` per position; the Book's listings.
 
 ---
 
@@ -244,7 +244,7 @@ formatter's own form, so that `piperine fmt` on a copy changes nothing.
 **PI-11. Formatted sources.**
 
 **Acceptance Criteria**:
-1. WHEN `piperine fmt --check` runs over each file of `crates/piperine-lang/std/` THEN it SHALL exit 0.
+1. WHEN `piperine fmt --check` runs over each file of `crates/piperine-language/std/` THEN it SHALL exit 0.
 2. WHEN `piperine fmt --check` runs in `examples/buck` THEN it SHALL exit 0.
 3. The system SHALL hold each `rust` fence of Appendices D, E and F equal to the formatter's output of that fence, checked by a test.
 4. WHEN the sources are rewritten THEN the printed tree of each (`msl::print`) SHALL be unchanged, and `std_galleries`, `std_excerpts`, `spec_text` and every buck test SHALL pass unedited.
@@ -445,7 +445,7 @@ with the construct that raises them (A2, A3).
   classes (PI-12 AC 3) and `E0102` (PI-12 AC 1). `host-ii` (delivered, MD-69) for `E0802`,
   `E0803`, `set_at` and L56; `msl-fixes` (delivered, MD-67) for `E0140`/`E0141`. PI-04, PI-06,
   PI-07, PI-08, PI-11, PI-12 (but AC 1, 3 and 9) and PI-13 need nothing that is not on `main`.
-- **Touches:** `piperine-lang` (`types/module.rs`, `types/expr.rs`, `types/call.rs`, elaboration
+- **Touches:** `piperine-language` (`types/module.rs`, `types/expr.rs`, `types/call.rs`, elaboration
   of params and consts, the const evaluator), `piperine-ir` and `piperine-plan` (param leaves of
   integer, enum and `Option` type), `piperine-transpile` (`table_model` and its derivative),
   `piperine-api` (node sources, param text), `docs/spec/` Part I §1, Part III §8.1.14,

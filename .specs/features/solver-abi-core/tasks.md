@@ -53,7 +53,7 @@ Rules every task follows:
 | ---------- | ----------- | ------- |
 | Quick | never alone | `cargo test -p piperine-abi` |
 | Full | every task | `cargo test -p piperine-abi`; from T10 also `cargo test -p piperine-solver` (every existing test unchanged) |
-| Build | last task of each phase | Full, plus the two `**Build**` commands (zero warnings), plus `cargo test -p piperine-lang --test suite_hygiene`, plus `cargo metadata --no-deps --format-version 1 > /dev/null` |
+| Build | last task of each phase | Full, plus the two `**Build**` commands (zero warnings), plus `cargo test -p piperine-language --test suite_hygiene`, plus `cargo metadata --no-deps --format-version 1 > /dev/null` |
 
 ---
 
@@ -307,7 +307,7 @@ T11 → T12 → T13 → T14 → T15 → T16
 - [x] Test `abi_crate_is_a_leaf` asserts `piperine-abi` has no dependency (C23)
 - [x] Test `instruction_files_and_state_name_the_abi_crate` of `workspace_shape.rs` asserts `CLAUDE.md` and `AGENTS.md` name `piperine-abi` and `.specs/STATE.md` carries `### MD-61` (C24)
 - [x] MD-61 is written in the form of MD-60 (decision, the user's words where they exist, trade-off, scope, status) and says it amends MD-60's "no in-tree crate sits under any of them"; its status is `Proposed` until the user confirms
-- [x] `cargo test -p piperine-lang --test suite_hygiene` passes
+- [x] `cargo test -p piperine-language --test suite_hygiene` passes
 - [x] Gate: build
 
 **Tests**: unit
@@ -463,14 +463,14 @@ Proof: run abi | test list_reads_by_the_producers_stride ... ok
 **C3** - `piperine-abi` declares no dependency (SAC-01, AC 1)
 Proof: run abi | test crate_declares_no_dependency ... ok
 
-**C4** - `BIT`, `REAL`, `BYTE` ship with their stated fields (SAC-03, AC 4)
-Proof: run abi | test shipped_layouts_have_their_stated_fields ... ok
+**C4** - `BIT`, `REAL`, `BYTE` ship with their stated fields (SAC-03, AC 4) (retired by code-clarity T155: a pin holds the bytes of its type, no known byte (explicit-unknowns (MD-78: no value carries a flag), commit 173dea8f2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C5** - Layout equality ignores names and nothing else (SAC-03, AC 5)
 Proof: run abi | test layout_equality_ignores_names ... ok
 
-**C6** - A field with known byte 0 and non-zero value bytes is not canonical (SAC-03, AC 6)
-Proof: run abi | test a_valueless_field_with_value_bytes_is_not_canonical ... ok
+**C6** - A field with known byte 0 and non-zero value bytes is not canonical (SAC-03, AC 6) (retired by code-clarity T155: a pin holds the bytes of its type, no known byte (explicit-unknowns (MD-78: no value carries a flag), commit 173dea8f2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C7** - A frozen shape reads back through its raw pointers (SAC-07, AC 7)
 Proof: run abi | test resistor_shape_reads_back_through_raw_pointers ... ok

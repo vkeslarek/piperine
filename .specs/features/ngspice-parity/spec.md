@@ -1,7 +1,7 @@
 # ngspice-parity Specification
 
 **Reference:** ngspice C sources at `~/Git/ngspice/src/spicelib/devices/`.
-**Piperine models:** `crates/piperine-lang/headers/spice/` (4190 lines, 13 models).
+**Piperine models:** `crates/piperine-language/headers/spice/` (4190 lines, 13 models).
 **Supersedes:** ROADMAP.md "SPICE model completeness" (audited 2026-07-28).
 
 ## Problem Statement

@@ -1,14 +1,14 @@
-//! `NewCommand`: `piperine new <name>` (CLI-17). Writes the RC low-pass project: the four
+//! `NewCommand`: `piperine new <name>`. Writes the RC low-pass project: the four
 //! files of `examples/rc`, embedded in the binary, with the package name replaced. Nothing is
 //! written when the name is refused or the directory exists.
 
 use std::io::Write;
 use std::path::Path;
 
-use piperine_lang::pom::is_crate_name;
+use piperine_language::pom::CrateGraph;
 
 use crate::cli::Out;
-use crate::exit::Exit;
+use crate::exit::CliExit;
 
 /// The name `examples/rc` carries, replaced in its manifest and in the bench's `use`.
 const TEMPLATE_NAME: &str = "rc";
@@ -23,34 +23,36 @@ const TEMPLATE: [(&str, &str); 4] = [
 
 /// `piperine new`: the package name, which is also the directory created.
 pub struct NewCommand {
+    /// Package name and directory to create.
     pub name: String,
 }
 
 impl NewCommand {
     /// Exit 0 with `created <name>`; exit 1, writing nothing, for a name the manifest rule
     /// forbids or a directory that exists.
-    pub fn execute(&self, out: &Out, err: &mut dyn Write) -> Exit {
+    pub fn execute(&self, out: &Out, err: &mut dyn Write) -> CliExit {
         match self.create() {
             Ok(()) => {
                 let mut out = out.borrow_mut();
                 match writeln!(out, "created {}", self.name).and_then(|()| out.flush()) {
-                    Ok(()) => Exit::Done,
+                    Ok(()) => CliExit::Done,
                     Err(error) => {
                         let _ = writeln!(err, "error: cannot write to standard output: {error}");
-                        Exit::Failed
+                        CliExit::Failed
                     }
                 }
             }
             Err(message) => {
                 // a closed standard error leaves nothing to tell; the command fails either way
                 let _ = writeln!(err, "error: {message}");
-                Exit::Failed
+                CliExit::Failed
             }
         }
     }
 
+    /// Validates the package name and writes the embedded project template, or returns an error.
     fn create(&self) -> Result<(), String> {
-        if !is_crate_name(&self.name) {
+        if !CrateGraph::is_crate_name(&self.name) {
             let message = format!("`{}` is not a package name: a package name is one identifier (letters, digits and `_`, not starting with a digit), not a keyword and not `std`", self.name);
             return Err(message);
         }

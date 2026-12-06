@@ -1,6 +1,6 @@
-//! Scope: the ngspice twins through the user's entry point (feature `root-e2e`, RE-05). Each twin of
+//! Scope: the ngspice twins through the user's entry point. Each twin of
 //! `tests/e2e/twins/` runs the command its `<name>.command` holds, parsed with the binary's own
-//! parser, through `piperine::` (`Project`, `Session`) on every backend that runs it, and the table
+//! parser, through `piperine::` (`ApiProject`, `Session`) on every backend that runs it, and the table
 //! it gives is held to what ngspice computes for the twin's `.cir` under the `ToleranceContract`.
 //! `piperine-parity` stays the harness (corpus, ngspice, contract); the `parity_*` targets there keep
 //! their own comparisons. One test per twin, named after it; ngspice runs once per twin.
@@ -9,15 +9,15 @@ use std::cell::{Cell as Counter, RefCell};
 use std::path::Path;
 use std::rc::Rc;
 
-use piperine::{Cell, Failure, Overrides, Project, Record, RecordSink, Session, Table};
+use piperine::{TableCell, Failure, RequestOverrides, ApiProject, Record, RecordSink, Session, Table};
 use piperine_cli::{Cli, Invocation};
 use piperine_parity::backend::{Backend, BackendSelection};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::corpus::{Corpus, Twin};
 use piperine_parity::golden::{Complex, Golden};
-use piperine_parity::ngspice::{Lookup, Ngspice, Reference};
+use piperine_parity::ngspice::{NgspiceLookup, Ngspice, NgspiceReference};
 use piperine_parity::waveform::Waveform;
-use piperine_solver::prelude::{Context, NodeIdentifier, TransientAnalysisOptions};
+use piperine_solver::prelude::{AnalysisContext, NodeIdentifier, TransientAnalysisOptions};
 use piperine_transpile::Settings;
 
 /// The twins only the Rust backend runs: their source reads `now()`, which the interpreter refuses
@@ -34,7 +34,7 @@ impl RecordSink for Ignore {
 /// One twin and the run its command asks for.
 struct Scenario {
     twin: Twin,
-    overrides: Overrides,
+    overrides: RequestOverrides,
 }
 
 /// What one run of a scenario gave: the table, and the directory the run built into, removed when
@@ -88,8 +88,8 @@ impl Scenario {
     /// outlive the session).
     fn open(&self, backend: Backend) -> Result<(Session, tempfile::TempDir), Failure> {
         let build = tempfile::Builder::new().prefix(&format!("piperine-scenario-{}-", self.name())).tempdir().unwrap_or_else(|error| panic!("{}: no build directory: {error}", self.name()));
-        let project = Project::file(&self.twin.model())?;
-        let overrides = Overrides { backend: Some(backend.name().to_string()), ..self.overrides.clone() };
+        let project = ApiProject::file(&self.twin.model())?;
+        let overrides = RequestOverrides { backend: Some(backend.name().to_string()), ..self.overrides.clone() };
         let spec = project.request(None, &overrides)?;
         let session = Session::open(&project, &spec, &Settings { rustc: None, cache: build.path().to_path_buf() })?;
         Ok((session, build))
@@ -105,7 +105,7 @@ impl Ran {
     /// The real number of `row`, `column`.
     fn real(&self, row: usize, column: usize) -> f64 {
         match &self.table.rows[row][column] {
-            Cell::Real(value) => *value,
+            TableCell::Real(value) => *value,
             other => panic!("row {row}, column {column}: a real number, found {other:?}"),
         }
     }
@@ -120,8 +120,8 @@ impl Ran {
     /// `kind`, sorted by real then imaginary part.
     fn roots_of(&self, kind: &str) -> Vec<Complex> {
         let mut roots: Vec<Complex> = (0..self.table.rows.len())
-            .filter(|row| self.table.rows[*row][0] == Cell::Text(kind.to_string()))
-            .map(|row| Complex { re: self.real(row, 1), im: self.real(row, 2) })
+            .filter(|row| self.table.rows[*row][0] == TableCell::Text(kind.to_string()))
+            .map(|row| Complex { real: self.real(row, 1), imaginary: self.real(row, 2) })
             .collect();
         Roots::sort(&mut roots);
         roots
@@ -130,10 +130,10 @@ impl Ran {
     /// The value (second cell) of the one row of a `signal | value` table whose first cell ends
     /// with `ending`.
     fn signal_ending(&self, ending: &str) -> f64 {
-        let found: Vec<&Vec<Cell>> = self.table.rows.iter().filter(|row| matches!(&row[0], Cell::Text(name) if name.ends_with(ending))).collect();
+        let found: Vec<&Vec<TableCell>> = self.table.rows.iter().filter(|row| matches!(&row[0], TableCell::Text(name) if name.ends_with(ending))).collect();
         match found.as_slice() {
             [row] => match &row[1] {
-                Cell::Real(value) => *value,
+                TableCell::Real(value) => *value,
                 other => panic!("`{ending}`: a real number, found {other:?}"),
             },
             _ => panic!("no single row ends with `{ending}` in {:?}", self.table),
@@ -154,10 +154,10 @@ struct Check<'a> {
 
 impl<'a> Check<'a> {
     /// The check of `scenario` on `backend` against `reference`: a golden to compare with, or none when ngspice is skipped.
-    fn new(scenario: &'a str, reference: &'a Reference, backend: Backend) -> Check<'a> {
+    fn new(scenario: &'a str, reference: &'a NgspiceReference, backend: Backend) -> Check<'a> {
         let golden = match reference {
-            Reference::Golden(golden) => Some(golden),
-            Reference::Skipped => None,
+            NgspiceReference::Golden(golden) => Some(golden),
+            NgspiceReference::Skipped => None,
         };
         Check { scenario, golden, backend, compared: Counter::new(0), worst: Counter::new(0.0) }
     }
@@ -196,7 +196,7 @@ impl Roots {
 
     /// `roots` ordered by real part, then imaginary part, so two lists compare root for root.
     fn sort(roots: &mut [Complex]) {
-        roots.sort_by(|a, b| a.re.total_cmp(&b.re).then(a.im.total_cmp(&b.im)));
+        roots.sort_by(|a, b| a.real.total_cmp(&b.real).then(a.imaginary.total_cmp(&b.imaginary)));
     }
 }
 
@@ -218,7 +218,7 @@ enum Comparison {
     /// [`Transient`](Self::Transient) run on the compiled circuit of the session with the smallest
     /// step `dt_min`, which the command line has no flag for (ngspice's `delmin`): the waveform
     /// is read at the export's times, as `parity_tran.rs` does.
-    FlooredTransient { export: &'static str, rows: usize, node: &'static str, dt_min: f64 },
+    FlooredTransient { export: &'static str, rows: usize, node: &'static str, min_time_step: f64 },
     /// A transfer function: each `(ngspice's printed name, the table's row)` pair under `TF_RATIO`.
     Transfer { rows: &'static [(&'static str, &'static str)] },
     /// Poles and zeros: the table's `kind | real | imag` rows against ngspice's printed
@@ -252,7 +252,7 @@ impl Comparison {
             Comparison::DcSweep { export, rows } => Self::hold_dc_sweep(export, *rows, scenario, &scenario.run(check.backend), check),
             Comparison::AcResponse { export, rows } => Self::hold_ac_response(export, *rows, &scenario.run(check.backend), check),
             Comparison::Transient { export, rows, node } => Self::hold_transient(export, *rows, node, scenario, &scenario.run(check.backend), check),
-            Comparison::FlooredTransient { export, rows, node, dt_min } => Self::hold_floored_transient(export, *rows, node, *dt_min, scenario, check),
+            Comparison::FlooredTransient { export, rows, node, min_time_step: dt_min } => Self::hold_floored_transient(export, *rows, node, *dt_min, scenario, check),
             Comparison::Transfer { rows } => Self::hold_transfer(rows, &scenario.run(check.backend), check),
             Comparison::PoleZero => Self::hold_pole_zero(&scenario.run(check.backend), check),
             Comparison::Sensitivity { derivatives } => Self::hold_sensitivity(derivatives, &scenario.run(check.backend), check),
@@ -354,11 +354,11 @@ impl Comparison {
         let (mut session, _build) = scenario.open(check.backend).unwrap_or_else(|failure| panic!("{}: the session does not open on {}: {failure}", scenario.name(), check.backend.name()));
         let path = format!("{}.{node}", session.top());
         let id = NodeIdentifier::Anonymous(session.ir().node_at(&path).unwrap_or_else(|| panic!("{}: no node `{path}`", scenario.name())).id().index());
-        let context: Context = session.context().clone();
+        let context: AnalysisContext = session.context().clone();
         let stop = scenario.overrides.stop.expect("a transient command names its stop time");
         let mut options = TransientAnalysisOptions::new(stop, scenario.overrides.max_step.expect("a transient command names its step cap"));
-        options.dt_max = options.dt;
-        options.dt_min = dt_min;
+        options.max_time_step = options.time_step;
+        options.min_time_step = dt_min;
         let circuit = session.circuit().expect("a session holds its circuit until it runs");
         let result = circuit.transient(options, context).and_then(|mut solver| solver.solve()).unwrap_or_else(|error| panic!("{}: the transient does not solve on {}: {error}", scenario.name(), check.backend.name()));
         let steps: Vec<_> = result.iter().collect();
@@ -389,7 +389,7 @@ impl Comparison {
             let wanted = Roots::printed(golden, kind);
             assert_eq!(wanted.len(), actual.len(), "{}: ngspice lists {} {kind}s, the table gives {} on {}: {actual:?}", check.scenario, wanted.len(), actual.len(), check.backend.name());
             for (index, (wanted, actual)) in wanted.iter().zip(&actual).enumerate() {
-                for (part, wanted, actual) in [("re", wanted.re, actual.re), ("im", wanted.im, actual.im)] {
+                for (part, wanted, actual) in [("re", wanted.real, actual.real), ("im", wanted.imaginary, actual.imaginary)] {
                     check.assert(&ToleranceContract::PZ_ROOT, &format!("{kind}({}) {part}", index + 1), Coordinate::OperatingPoint, wanted, actual);
                 }
             }
@@ -451,8 +451,8 @@ impl Scenario {
     }
 
     /// [`hold`](Self::hold) against an ngspice run already made. With the comparison disabled
-    /// (`Reference::Skipped`) the run is still made and nothing is compared.
-    fn hold_against(&self, comparison: &Comparison, reference: &Reference) {
+    /// (`NgspiceReference::Skipped`) the run is still made and nothing is compared.
+    fn hold_against(&self, comparison: &Comparison, reference: &NgspiceReference) {
         for backend in self.backends() {
             let check = Check::new(self.name(), reference, backend);
             comparison.hold(self, &check);
@@ -521,7 +521,7 @@ fn tran_jump() {
 fn tran_corner() {
     // a 5 ns tanh corner at 1.03 us with a 1 ns floor (ngspice's `delmin=1n`): the command line has
     // no flag for the floor, so the scenario takes the session's circuit to the library
-    Scenario::of("tran_corner").hold(&Comparison::FlooredTransient { export: "tran_corner_tran", rows: 20, node: "top", dt_min: 1e-9 });
+    Scenario::of("tran_corner").hold(&Comparison::FlooredTransient { export: "tran_corner_tran", rows: 20, node: "top", min_time_step: 1e-9 });
 }
 
 #[test]
@@ -598,8 +598,8 @@ fn every_twin_has_a_scenario_test() {
 #[test]
 fn a_disabled_ngspice_still_runs_the_scenario() {
     // the harness's skip line is printed and the scenario still gives its table on every backend
-    let reference = Ngspice::new(Lookup::Skip).run("divider");
-    assert!(matches!(reference, Reference::Skipped), "a disabled ngspice gives no golden");
+    let reference = Ngspice::new(NgspiceLookup::Skip).run("divider");
+    assert!(matches!(reference, NgspiceReference::Skipped), "a disabled ngspice gives no golden");
     assert_eq!(Ngspice::skip_line("divider"), "SKIP divider: ngspice comparison disabled by PIPERINE_NGSPICE=skip");
     let scenario = Scenario::of("divider");
     scenario.hold_against(&Comparison::OperatingPoint { nodes: &["vin", "mid"] }, &reference);

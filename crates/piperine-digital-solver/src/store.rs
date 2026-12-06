@@ -7,9 +7,9 @@
 
 use std::collections::BTreeMap;
 
-use crate::array::{ArrayInit, ElementUndo, SparseArray};
+use crate::array::{ArrayInitialValue, ElementUndo, SparseArray};
 use crate::journal::Journal;
-use crate::net::{NetId, NetKind, NetSpec};
+use crate::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
 
 /// The over-alignment of every buffer (the largest leaf is 8 bytes).
 const ALIGN: usize = 16;
@@ -17,24 +17,27 @@ const ALIGN: usize = 16;
 /// `len` bytes starting on a 16-byte boundary inside a larger allocation.
 #[derive(Debug)]
 pub(crate) struct Aligned {
-    buf: Vec<u8>,
+    buffer: Vec<u8>,
     start: usize,
     len: usize,
 }
 
 impl Aligned {
+    /// Allocates zeroed net bytes on a 16-byte boundary.
     pub(crate) fn zeroed(len: usize) -> Aligned {
-        let buf = vec![0u8; len + ALIGN];
-        let start = buf.as_ptr().align_offset(ALIGN);
-        Aligned { buf, start, len }
+        let buffer = vec![0u8; len + ALIGN];
+        let start = buffer.as_ptr().align_offset(ALIGN);
+        Aligned { buffer, start, len }
     }
 
+    /// The aligned bytes available to a device's typed lens.
     pub(crate) fn bytes(&self) -> &[u8] {
-        &self.buf[self.start..self.start + self.len]
+        &self.buffer[self.start..self.start + self.len]
     }
 
+    /// The aligned bytes available for updating the net value.
     pub(crate) fn bytes_mut(&mut self) -> &mut [u8] {
-        &mut self.buf[self.start..self.start + self.len]
+        &mut self.buffer[self.start..self.start + self.len]
     }
 }
 
@@ -53,9 +56,10 @@ impl PartialEq for Aligned {
     }
 }
 
+/// A net's value, previous value, and microstep stamps.
 #[derive(Clone, Debug, PartialEq)]
 struct NetBytes {
-    kind: NetKind,
+    kind: DigitalNetKind,
     quiet: bool,
     value: Aligned,
     previous: Aligned,
@@ -85,7 +89,7 @@ struct Saved {
     at: usize,
 }
 
-/// The first previous state of each net written since a mark (HYG-14). The bytes live in one
+/// The first previous state of each net written since a mark. The bytes live in one
 /// arena, so journaling a net allocates nothing once the arena has grown.
 #[derive(Debug)]
 struct NetJournal {
@@ -135,12 +139,12 @@ pub struct Store {
 
 impl Store {
     /// A store with every net at zero bytes.
-    pub fn new(specs: &[NetSpec]) -> Store {
+    pub fn new(specs: &[DigitalNetSpec]) -> Store {
         let arrays: BTreeMap<u32, SparseArray> = specs
             .iter()
             .enumerate()
             .filter(|(_, s)| s.count > 0)
-            .map(|(i, s)| (i as u32, SparseArray::new(s.count, s.size, ArrayInit::of(&s.init, s.size))))
+            .map(|(i, s)| (i as u32, SparseArray::new(s.count, s.size, ArrayInitialValue::of(&s.initial_value, s.size))))
             .collect();
         let nets: Vec<NetBytes> = specs
             .iter()
@@ -218,19 +222,20 @@ impl Store {
         }
     }
 
-    fn net(&self, net: NetId) -> &NetBytes {
+    /// The stored state for the given net identifier.
+    fn net(&self, net: DigitalNetId) -> &NetBytes {
         &self.nets[net.0 as usize]
     }
 
     /// The bytes of `net` (`VALUE`).
-    pub fn value(&self, net: NetId) -> &[u8] {
+    pub fn value(&self, net: DigitalNetId) -> &[u8] {
         self.net(net).value.bytes()
     }
 
     /// The bytes of `net` as the analog side reads them: a net's value, or, of an array net, the elements of each window the analog
     /// copy holds (`spec.analog_windows`) one after the other, in that order. An array no analog function reads gives none: only
     /// the windows are cut from the sparse array, never the array.
-    pub fn analog_value(&self, net: NetId, spec: &NetSpec) -> Vec<u8> {
+    pub fn analog_value(&self, net: DigitalNetId, spec: &DigitalNetSpec) -> Vec<u8> {
         match self.arrays.get(&net.0) {
             Some(array) => spec.analog_windows.iter().flat_map(|&(first, length)| (first..first + length).flat_map(move |element| array.value(element).iter().copied())).collect(),
             None => self.value(net).to_vec(),
@@ -239,7 +244,7 @@ impl Store {
 
     /// Whether the bytes [`Store::analog_value`] gives changed in this microstep: an element of one of an array net's windows
     /// changed (an element outside them is no change the analog side sees), or a scalar net changed.
-    pub fn analog_changed(&self, net: NetId, spec: &NetSpec) -> bool {
+    pub fn analog_changed(&self, net: DigitalNetId, spec: &DigitalNetSpec) -> bool {
         match self.arrays.contains_key(&net.0) {
             true => spec.analog_windows.iter().any(|&(first, length)| (first..first + length).any(|element| self.element_changed(net, element))),
             false => self.changed(net),
@@ -248,7 +253,7 @@ impl Store {
 
     /// Writes `bytes` at byte `offset` of `net`'s whole elements into `packed`, the bytes [`Store::analog_value`] gave: into every
     /// window that holds those bytes (an array net's windows may overlap), or at `offset` of a scalar net.
-    pub fn patch_analog(&self, net: NetId, spec: &NetSpec, offset: u64, bytes: &[u8], packed: &mut [u8]) {
+    pub fn patch_analog(&self, net: DigitalNetId, spec: &DigitalNetSpec, offset: u64, bytes: &[u8], packed: &mut [u8]) {
         if !self.arrays.contains_key(&net.0) {
             packed[offset as usize..offset as usize + bytes.len()].copy_from_slice(bytes);
             return;
@@ -267,30 +272,30 @@ impl Store {
     }
 
     /// The bytes before the most recent change (`PREVIOUS`); empty for a `QUIET` net.
-    pub fn previous(&self, net: NetId) -> &[u8] {
+    pub fn previous(&self, net: DigitalNetId) -> &[u8] {
         self.net(net).previous.bytes()
     }
 
     /// `CHANGED`: the net changed in this microstep, or an event net fired in it.
     /// Always false for a `QUIET` net.
-    pub fn changed(&self, net: NetId) -> bool {
+    pub fn changed(&self, net: DigitalNetId) -> bool {
         let n = self.net(net);
         match n.kind {
-            NetKind::Event => n.fired_at == self.step,
-            NetKind::Discrete => !n.quiet && n.changed_at == self.step,
+            DigitalNetKind::Event => n.fired_at == self.step,
+            DigitalNetKind::Discrete => !n.quiet && n.changed_at == self.step,
         }
     }
 
     /// Whether an event net fired in this microstep.
-    pub fn fired(&self, net: NetId) -> bool {
+    pub fn fired(&self, net: DigitalNetId) -> bool {
         let n = self.net(net);
-        n.kind == NetKind::Event && n.fired_at == self.step
+        n.kind == DigitalNetKind::Event && n.fired_at == self.step
     }
 
     /// Writes `bytes` at `offset`; returns whether the net's bytes differ
     /// afterwards. A change keeps the old bytes as `PREVIOUS` (unless `QUIET`)
     /// and stamps the current microstep. Panics when the range leaves the net.
-    pub fn write(&mut self, net: NetId, offset: u32, bytes: &[u8]) -> bool {
+    pub fn write(&mut self, net: DigitalNetId, offset: u32, bytes: &[u8]) -> bool {
         let step = self.step;
         let at = offset as usize;
         if self.nets[net.0 as usize].first {
@@ -320,7 +325,7 @@ impl Store {
 
     /// Gives `net` the value `bytes` as the value it had from the start: `PREVIOUS` is the same
     /// bytes and nothing is stamped as a change. For the initial value of a param, which is no change.
-    pub fn seed(&mut self, net: NetId, bytes: &[u8]) {
+    pub fn seed(&mut self, net: DigitalNetId, bytes: &[u8]) {
         self.journal_net(net.0 as usize);
         let n = &mut self.nets[net.0 as usize];
         n.value.bytes_mut()[..bytes.len()].copy_from_slice(bytes);
@@ -331,51 +336,51 @@ impl Store {
 
     /// Marks `net` as holding no value yet: its next write is its initial value, a change whatever the bytes, with
     /// `PREVIOUS` the same bytes, so `prev()` reads the initial value until a later change (part II 5.3, D8).
-    pub fn expect_initial(&mut self, net: NetId) {
+    pub fn expect_initial(&mut self, net: DigitalNetId) {
         self.journal_net(net.0 as usize);
         self.nets[net.0 as usize].first = true;
     }
 
     /// The saved state of `net`.
-    pub fn save_net(&self, net: NetId) -> NetState {
+    pub fn save_net(&self, net: DigitalNetId) -> NetState {
         NetState(self.net(net).clone())
     }
 
     /// Puts `net` back as `state` saved it.
-    pub fn restore_net(&mut self, net: NetId, state: &NetState) {
+    pub fn restore_net(&mut self, net: DigitalNetId, state: &NetState) {
         self.journal_net(net.0 as usize);
         self.nets[net.0 as usize] = state.0.clone();
     }
 
     /// The array net `net`, or `None` when it is no array.
-    pub fn array(&self, net: NetId) -> Option<&SparseArray> {
+    pub fn array(&self, net: DigitalNetId) -> Option<&SparseArray> {
         self.arrays.get(&net.0)
     }
 
     /// The array net `net`: a net the plan made an array is one (every element accessor of the store).
-    fn array_of(&self, net: NetId) -> &SparseArray {
+    fn array_of(&self, net: DigitalNetId) -> &SparseArray {
         self.arrays.get(&net.0).unwrap_or_else(|| panic!("net {} is no array net", net.0))
     }
 
     /// The bytes of `element` of array net `net` (`VALUE`).
-    pub fn element_value(&self, net: NetId, element: u64) -> &[u8] {
+    pub fn element_value(&self, net: DigitalNetId, element: u64) -> &[u8] {
         self.array_of(net).value(element)
     }
 
     /// `PREVIOUS` of `element` of array net `net`.
-    pub fn element_previous(&self, net: NetId, element: u64) -> &[u8] {
+    pub fn element_previous(&self, net: DigitalNetId, element: u64) -> &[u8] {
         self.array_of(net).previous(element)
     }
 
     /// `CHANGED` of `element` of array net `net`: it changed in this microstep.
-    pub fn element_changed(&self, net: NetId, element: u64) -> bool {
+    pub fn element_changed(&self, net: DigitalNetId, element: u64) -> bool {
         self.array_of(net).changed(element, self.step)
     }
 
     /// Writes `bytes` at `offset` of `element` of array net `net`; returns whether the element's bytes differ
     /// afterwards. The net's own stamp records that some element changed. Panics when the range leaves the element
     /// or the element is not below the array's `count`.
-    pub fn write_element(&mut self, net: NetId, element: u64, offset: u32, bytes: &[u8]) -> bool {
+    pub fn write_element(&mut self, net: DigitalNetId, element: u64, offset: u32, bytes: &[u8]) -> bool {
         let step = self.step;
         let Some(array) = self.arrays.get_mut(&net.0) else { panic!("net {} is no array net", net.0) };
         let Some(undo) = array.write(net.0, element, offset, bytes, step) else { return false };
@@ -386,7 +391,7 @@ impl Store {
 
     /// Records that the initial commit of array net `net` lands in the next microstep, where every element not
     /// written by then reads as changed (part IV §13 rule 6).
-    pub fn stamp_initial_array(&mut self, net: NetId) {
+    pub fn stamp_initial_array(&mut self, net: DigitalNetId) {
         let landing = self.step + 1;
         if let Some(array) = self.arrays.get_mut(&net.0) {
             array.stamp_initial(landing);
@@ -394,7 +399,7 @@ impl Store {
     }
 
     /// Fires an event net in this microstep.
-    pub fn fire(&mut self, net: NetId) {
+    pub fn fire(&mut self, net: DigitalNetId) {
         self.journal_net(net.0 as usize);
         let step = self.step;
         self.nets[net.0 as usize].fired_at = step;

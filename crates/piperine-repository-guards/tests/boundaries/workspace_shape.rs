@@ -1,10 +1,10 @@
 //! Structural guards over the workspace manifests (feature `solver-restructure`).
-//! Covers SR-01: the solver's own manifest lists no in-tree crate as a
+//! Covers the solver manifest: the solver's own manifest lists no in-tree crate as a
 //! dev-dependency and none of the dependencies the restructure removed.
-//! Covers SR-02: the root `tests/` holds no Verilog-AMS end-to-end target, `examples/` holds no
+//! Covers the root tests: the root `tests/` holds no Verilog-AMS end-to-end target, `examples/` holds no
 //! Verilog-AMS or Python source, and `default-members` lists the green crates. The instruction
 //! files list the kept crates. The guards against a retired architecture (retired crates, removed
-//! names) left with code-clarity T9: no source of it has a way back.
+//! names) left with code-clarity: no source of it has a way back.
 
 use std::path::PathBuf;
 
@@ -18,11 +18,16 @@ const DEFAULT_MEMBERS: &[&str] = &[
     "crates/piperine-analog-solver",
     "crates/piperine-api",
     "crates/piperine-cli",
+    "crates/piperine-device-fixtures",
     "crates/piperine-digital-solver",
-    "crates/piperine-interp",
+    "crates/piperine-heap-fixtures",
+    "crates/piperine-interpreter",
     "crates/piperine-ir",
-    "crates/piperine-lang",
+    "crates/piperine-ir-fixtures",
+    "crates/piperine-language",
+    "crates/piperine-language-fixtures",
     "crates/piperine-numbers",
+    "crates/piperine-numbers-fixtures",
     "crates/piperine-parity",
     "crates/piperine-plan",
     "crates/piperine-project",
@@ -32,15 +37,13 @@ const DEFAULT_MEMBERS: &[&str] = &[
 ];
 
 #[test]
-fn solver_manifest_has_no_in_tree_dev_dependency() {
+fn solver_manifest_has_no_in_tree_development_dependency() {
     let path = SourceTree::workspace_root().join("crates/piperine-solver/Cargo.toml");
     let manifest = std::fs::read_to_string(&path).expect("read the solver manifest");
     let dev = SourceTree::manifest_section(&manifest, "dev-dependencies");
-    assert!(
-        !dev.contains("path ="),
-        "a dev-dependency points into the tree:\n{dev}"
-    );
-    for name in ["piperine-lang", "piperine-codegen", "piperine-ir"] {
+    let into_the_tree: Vec<&str> = dev.lines().filter(|line| line.contains("path =") && !line.contains("piperine-device-fixtures")).collect();
+    assert!(into_the_tree.is_empty(), "a dev-dependency points into the tree (only `piperine-device-fixtures` may):\n{dev}");
+    for name in ["piperine-language", "piperine-codegen", "piperine-ir"] {
         assert!(!dev.contains(name), "dev-dependency {name} remains");
     }
     for name in ["rayon", "rand_distr"] {
@@ -180,14 +183,19 @@ fn default_members_are_the_green_crates() {
 /// The crates the workspace keeps.
 const KEPT_CRATES: &[&str] = &[
     "piperine-abi",
-    "piperine-lang",
-    "piperine-interp",
+    "piperine-language",
+    "piperine-interpreter",
+    "piperine-heap-fixtures",
     "piperine-ir",
+    "piperine-ir-fixtures",
+    "piperine-language-fixtures",
     "piperine-numbers",
+    "piperine-numbers-fixtures",
     "piperine-project",
     "piperine-solver",
     "piperine-analog-solver",
     "piperine-digital-solver",
+    "piperine-device-fixtures",
     "piperine-api",
     "piperine-cli",
     "piperine-parity",
@@ -235,13 +243,13 @@ fn state_records_the_solver_structure_decision() {
 }
 
 #[test]
-fn the_root_package_is_a_re_export_and_nothing_else() {
+fn the_root_package_is_a_reexport_and_nothing_else() {
     // CLI-01 AC 3 (msl-cli T4): the root `src/lib.rs` holds `pub use piperine_api::*;` and no
-    // other item; comments and blank lines are not items
+    // other item but the crate's `#![deny(missing_docs)]` (CC-10 AC 2); comments and blank lines are not items
     let root = SourceTree::workspace_root().join("src");
     let files = SourceTree::files_under(&root);
     assert_eq!(files, vec![root.join("lib.rs")], "the root package has one source file");
     let text = std::fs::read_to_string(root.join("lib.rs")).expect("read src/lib.rs");
     let items: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("//")).collect();
-    assert_eq!(items, ["pub use piperine_api::*;"], "src/lib.rs");
+    assert_eq!(items, ["#![deny(missing_docs)]", "pub use piperine_api::*;"], "src/lib.rs");
 }

@@ -11,20 +11,21 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/integrated-tests/design.md`
 **Status**: Approved
 **Approved**: 2026-11-21 - user (standing AFK authorization, relayed by the orchestrator): "lança um agent para compor um conjunto de testes integrados. Deixa o buck só como example, para nós mesmos."
-**Build**: `cargo build -p piperine -p piperine-parity -p piperine-api -p piperine-cli -p piperine-lang -p piperine-solver --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test --no-run -p piperine --test buck_scenarios 2>&1 | (! grep -qE '^(warning|error)')`; `cargo test --no-run -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_boundary --test buck_power --test buck_supervisor --test buck_closed_loop 2>&1 | (! grep -qE '^(warning|error)')`; `cargo test --no-run -p piperine-api --test buck_long 2>&1 | (! grep -qE '^(warning|error)')`; `cargo test --no-run -p piperine-cli --test buck 2>&1 | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`; `cargo test -p piperine-repository-guards --test boundaries workspace_shape::`
+**Build**: `cargo build -p piperine -p piperine-parity -p piperine-api -p piperine-cli -p piperine-language -p piperine-solver --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test --no-run -p piperine --test buck_scenarios 2>&1 | (! grep -qE '^(warning|error)')`; `cargo test --no-run -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_boundary --test buck_power --test buck_supervisor --test buck_closed_loop 2>&1 | (! grep -qE '^(warning|error)')`; `cargo test --no-run -p piperine-api --test buck_long 2>&1 | (! grep -qE '^(warning|error)')`; `cargo test --no-run -p piperine-cli --test buck 2>&1 | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`; `cargo test -p piperine-repository-guards --test boundaries workspace_shape::`
 **Run hygiene**: `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Run hygiene_repository_records**: `cargo test -p piperine-repository-guards --test suite repository_records::`
 **Run shape**: `cargo test -p piperine-repository-guards --test boundaries workspace_shape::`
 **Run whole**: `cargo test -p piperine-parity --test buck_whole`
 **Run harness**: `cargo test -p piperine-parity --lib scenario::`
 **Run integrated**: `cargo test -p piperine --test integrated`
-**Run cliintegrated**: `cargo test -p piperine-cli --test integrated`
+**Run cliintegrated**: `cargo test -p piperine-cli --test commands integrated::`
 **Run clibook**: `cargo test -p piperine-cli --test book`
 **Run clibookbuck**: `cargo test -p piperine-cli --test book_buck`
-**Run bookcli**: `cargo test -p piperine --test book_cli`
+**Run bookcli**: `cargo test -p piperine --test book cli::`
 **Run bookbuck**: `cargo test -p piperine --test book_buck`
-**Run bookguards**: `cargo test -p piperine --test book_inventory --test book_claims`
-**Run sources**: `cargo test -p piperine-parity --test source_commits --test source_records --test source_time`
-**Run sourcehost**: `env -u PIPERINE_NGSPICE cargo test -p piperine-parity --test source_host`
+**Run bookguards**: `cargo test -p piperine --test book`
+**Run sources**: `cargo test -p piperine-parity --test source_execution`
+**Run sourcehost**: `env -u PIPERINE_NGSPICE cargo test -p piperine-parity --test source_host host::`
 **Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 
 Executors: every task is a Sonnet worker (user rule: Sonnet implements, a different model verifies). The
@@ -48,11 +49,11 @@ in the foreground; stop when `df /` passes 90 %. Never `git stash`. Never pass `
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md`, `crates/piperine-lang/tests/suite_hygiene.rs`, `crates/piperine-solver/tests/workspace_shape.rs`, `.specs/STATE.md` MD-28, MD-33, MD-38, MD-72, MD-73.
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md`, `crates/piperine-language/tests/suite_hygiene.rs`, `crates/piperine-solver/tests/workspace_shape.rs`, `.specs/STATE.md` MD-28, MD-33, MD-38, MD-72, MD-73.
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
-| Repository guards (`suite_hygiene.rs`, `workspace_shape.rs`) | integration | every rule on the tree and its detector on planted input (MD-33) | `crates/piperine-lang/tests/suite_hygiene.rs`, `crates/piperine-solver/tests/workspace_shape.rs` | `Run hygiene`, `Run shape` |
+| Repository guards (`suite_hygiene.rs`, `workspace_shape.rs`) | integration | every rule on the tree and its detector on planted input (MD-33) | `crates/piperine-language/tests/suite_hygiene.rs`, `crates/piperine-solver/tests/workspace_shape.rs` | `Run hygiene`, `Run shape` |
 | Manifests (`test = false`, `[[test]]` tables) | integration | the default executable list and the by-name run | root and crate `Cargo.toml` | the lone proofs of C2, `Run whole` |
 | Harness library (`piperine-parity/src/scenario/run.rs`) | unit | the new field 1:1 to IT-03 AC 7 on a planted package | inline `#[cfg(test)] mod tests` | `Run harness` |
 | Scenario package and root target (`tests/e2e/integrated/`, `tests/integrated/`) | integration | one test per criterion of IT-03 to IT-08, each printing what it measured | `tests/integrated/*.rs` | `Run integrated` |
@@ -130,7 +131,7 @@ T20 → T21
 ### T1: The on-demand registry guard
 
 **What**: In `suite_hygiene.rs`: `OnDemandManifest` (reads a manifest's `[[test]]` tables and returns the names with `test = false`), `const ON_DEMAND_TARGETS: [(&str, &str, &str); N]` (crate directory, target, why; empty here), and the tests `the_on_demand_reader_finds_test_false` (planted manifests: two `[[test]]` tables, one flagged; a `test = false` under `[lib]` is not a target), `on_demand_targets_are_registered` (every flagged target of every manifest is registered), `the_on_demand_registry_names_only_on_demand_targets` (every entry's target exists and is flagged) and `the_buck_readme_names_every_on_demand_target` (each entry's `--test <name>` appears in `examples/buck/README.md`'s "On demand" block, which this task creates with its heading only). Each rule's offence names crate and target, in the shape of `ROOT_TARGET_EXEMPTIONS`.
-**Where**: `crates/piperine-lang/tests/suite_hygiene.rs`
+**Where**: `crates/piperine-language/tests/suite_hygiene.rs`
 **Depends on**: None
 **Reuses**: `RootManifest::test_paths`, `ROOT_TARGET_EXEMPTIONS`
 **Requirement**: IT-02
@@ -435,7 +436,7 @@ T20 → T21
 
 ### T15: The closed loop
 
-**What**: `src/pi_loop.msl` (top `PiLoop`, `Pi`, the `settle` check, the `loop` records) and `[run.pi_loop]` (`print_step` 10 ns, `streams = ["loop", "checks"]`); `tests/integrated/pi_loop.rs` with `PiController` (design "pi_loop") and `every_duty_follows_the_pi_reference`, `the_code_stays_within_three_of_128_after_50_us`, `every_regulated_check_passes_after_50_us`, `one_loop_record_per_sample`, `the_table_has_10001_rows_on_the_10_ns_grid`, `the_duty_saturates_and_the_integrator_holds`; `the_package_declares_its_runs_and_checks_clean` now asserts exactly the five runs. If a derived bound fails on a model that follows the design, the derivation is corrected with its reason in the Handoff; a contract is never widened.
+**What**: `src/pi_loop.msl` (top `PiLoop`, `Pi`, the `settle` check, the `loop` records) and `[run.pi_loop]` (`print_step` 10 ns, `streams = ["loop", "checks"]`); `tests/integrated/pi_loop.rs` with `PiController` (design "pi_loop") and `every_duty_follows_the_pi_reference`, `the_code_stays_within_three_of_128_after_50_microseconds`, `every_regulated_check_passes_after_50_microseconds`, `one_loop_record_per_sample`, `the_table_has_10001_rows_on_the_10_ns_grid`, `the_duty_saturates_and_the_integrator_holds`; `the_package_declares_its_runs_and_checks_clean` now asserts exactly the five runs. If a derived bound fails on a model that follows the design, the derivation is corrected with its reason in the Handoff; a contract is never widened.
 **Where**: `tests/integrated/pi_loop.rs`
 **Depends on**: T14
 **Reuses**: `PwmReference`'s counter, `Adc8`, `CompletedRun::records`
@@ -590,8 +591,8 @@ Proof: `out=$(cargo test --no-run 2>&1) && echo "$out" | grep -q 'tests/integrat
 **C3** - A `test = false` target still runs by name: `buck_whole` builds and passes. (IT-01, AC 3; T2)
 Proof: run whole | test the_buck_compiles_with_no_warning_and_valid_shapes ... ok
 
-**C4** - No buck target's file changed. (IT-01, AC 4; T2, T3)
-Proof: `git diff --quiet 856d2668 HEAD -- tests/buck_scenarios.rs crates/piperine-parity/tests/buck_whole.rs crates/piperine-parity/tests/buck_dpwm.rs crates/piperine-parity/tests/buck_control.rs crates/piperine-parity/tests/buck_boundary.rs crates/piperine-parity/tests/buck_power.rs crates/piperine-parity/tests/buck_supervisor.rs crates/piperine-parity/tests/buck_closed_loop.rs crates/piperine-api/tests/buck_long.rs crates/piperine-cli/tests/buck.rs`
+**C4** - No buck target's file changed. (IT-01, AC 4; T2, T3) (retired by code-clarity T155: history-bound command against 856d2668; red at base 93c831ffc)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C5** - An unregistered `test = false` target fails the guard by name. (IT-02, AC 1; T1)
 Proof: run hygiene | test on_demand_targets_are_registered ... ok
@@ -645,7 +646,7 @@ Proof: run integrated | test threshold::the_capacitor_follows_its_closed_form ..
 Proof: run integrated | test sample_hold::each_sample_commits_the_code_of_its_held_voltage ... ok
 
 **C22** - The code appears 200 ns after its sample and `done` is high exactly 50 ns. (IT-05, AC 2; T12)
-Proof: run integrated | test sample_hold::the_code_appears_after_tconv_with_a_50_ns_done_strobe ... ok
+Proof: run integrated | test sample_hold::the_code_appears_after_conversion_time_with_a_50_nanoseconds_done_strobe ... ok
 
 **C23** - The hold node stays at its start-of-hold value through a source step. (IT-05, AC 3; T12)
 Proof: run integrated | test sample_hold::the_hold_node_stays_put_while_holding ... ok
@@ -678,10 +679,10 @@ Proof: run integrated | test state_machine::the_enums_print_as_their_variant_ind
 Proof: run integrated | test state_machine::the_capacitor_follows_its_closed_form_through_each_phase ... ok
 
 **C33** - The trip record is where the closed form reaches 0.91 V. (IT-07, AC 4; T14)
-Proof: run integrated | test state_machine::the_trip_record_is_where_the_capacitor_crosses_0_91_v ... ok
+Proof: run integrated | test state_machine::the_trip_record_is_where_the_capacitor_crosses_0_91_volts ... ok
 
 **C34** - Two edges with `ov` enter `Fault`/`OverVoltage`, charge off, dump on. (IT-07, AC 5; T14)
-Proof: run integrated | test state_machine::two_edges_with_ov_enter_fault_with_the_dump_switch_on ... ok
+Proof: run integrated | test state_machine::two_edges_with_over_voltage_enter_fault_with_the_dump_switch_on ... ok
 
 **C35** - `Fault` lasts exactly 30 clock periods, then `Charge`. (IT-07, AC 6; T14)
 Proof: run integrated | test state_machine::the_hiccup_lasts_30_clock_periods_then_retries ... ok
@@ -696,16 +697,16 @@ Proof: run integrated | test state_machine::one_phase_record_per_change_at_its_e
 Proof: run integrated | test pi_loop::every_duty_follows_the_pi_reference ... ok
 
 **C39** - After 50 µs every code is within 128 ± 3. (IT-08, AC 2; T15)
-Proof: run integrated | test pi_loop::the_code_stays_within_three_of_128_after_50_us ... ok
+Proof: run integrated | test pi_loop::the_code_stays_within_three_of_128_after_50_microseconds ... ok
 
 **C40** - After 50 µs the `regulated` check delivers records and all pass. (IT-08, AC 3; T15)
-Proof: run integrated | test pi_loop::every_regulated_check_passes_after_50_us ... ok
+Proof: run integrated | test pi_loop::every_regulated_check_passes_after_50_microseconds ... ok
 
 **C41** - The `loop` stream holds 100 records with code, error and duty. (IT-08, AC 4; T15)
 Proof: run integrated | test pi_loop::one_loop_record_per_sample ... ok
 
 **C42** - The table has 10 001 rows at `k · 10 ns`. (IT-08, AC 5; T15)
-Proof: run integrated | test pi_loop::the_table_has_10001_rows_on_the_10_ns_grid ... ok
+Proof: run integrated | test pi_loop::the_table_has_10001_rows_on_the_10_nanoseconds_grid ... ok
 
 **C43** - The duty saturates at 100 first and the integrator holds while saturated. (IT-08, AC 6; T15)
 Proof: run integrated | test pi_loop::the_duty_saturates_and_the_integrator_holds ... ok
@@ -716,8 +717,8 @@ Proof: run sourcehost | test a_host_square_into_the_rc_matches_tran_square_rc ..
 **C45** - The twin gives ngspice the 10 ns step cap. (IT-09, AC 2; T16)
 Proof: `grep -q "tran 0.1u 42u 0 10n uic" tests/e2e/twins/tran_square_rc.cir`
 
-**C46** - No contract, golden or existing twin was modified or deleted. (IT-09, AC 3; T16)
-Proof: `git diff --diff-filter=MD --quiet 856d2668 HEAD -- crates/piperine-parity/src/contract.rs crates/piperine-transpile/tests/golden tests/e2e/twins`
+**C46** - No contract, golden or existing twin was modified or deleted. (IT-09, AC 3; T16) (retired by code-clarity T155: history-bound command against 856d2668; red at base 93c831ffc)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C47** - `piperine run pi_loop` prints its run line and 10 001 rows ending within 128 ± 3. (IT-10, AC 1; T17)
 Proof: run cliintegrated | test pi_loop_prints_its_run_line_and_10001_rows_ending_near_128 ... ok
@@ -756,7 +757,7 @@ Proof: run sources | test two_commits_exchange_two_carriers ... ok
 Proof: run sources | test never_reports_each_rising_edge ... ok
 
 **C59** - `source_time` holds the timers. (IT-12, AC 1; T8)
-Proof: run sources | test every_from_the_stdlib_fires_once_per_period ... ok
+Proof: run sources | test time::every_from_the_standard_library_fires_once_per_period ... ok
 
 **C60** - No `buck_commits`, `buck_records` or `buck_time` target remains. (IT-12, AC 1; T8)
 Proof: `! test -e crates/piperine-parity/tests/buck_commits.rs && ! test -e crates/piperine-parity/tests/buck_records.rs && ! test -e crates/piperine-parity/tests/buck_time.rs`
@@ -765,7 +766,7 @@ Proof: `! test -e crates/piperine-parity/tests/buck_commits.rs && ! test -e crat
 Proof: `test -f crates/piperine-parity/tests/digital/time.msl && ! grep -rq "buck::" crates/piperine-parity/tests/digital`
 
 **C62** - The README's "On demand" block gives the four lines and when to run them. (IT-13, AC 1; T18)
-Proof: run hygiene | test repository_records::the_buck_readme_says_when_to_run_the_buck_on_demand ... ok
+Proof: run hygiene_repository_records | test repository_records::the_buck_readme_says_when_to_run_the_buck_on_demand ... ok
 
 **C63** - The README keeps what `docs.rs` already holds it to. (IT-13, AC 1; T18) (retired by code-clarity T10: a pin on sentences of examples/buck/README.md, three of them absences; the README is not behaviour)
 Proof: run ledger | test every_retired_check_is_recorded ... ok

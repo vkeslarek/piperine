@@ -176,6 +176,14 @@ impl<'ast> Visit<'ast> for ScanVisitor<'_> {
                 let mut item = visitor.spanning(ScannedKind::Variant, variant.ident.to_string(), variant.ident.span(), variant.span(), &variant.attrs);
                 item.scope = node.ident.to_string();
                 visitor.items.push(item);
+                if let Fields::Named(named) = &variant.fields {
+                    for field in &named.named {
+                        let name = field.ident.as_ref().map_or_else(String::new, |ident| ident.to_string());
+                        let mut item = visitor.spanning(ScannedKind::Field, name, field.span(), field.span(), &field.attrs);
+                        item.scope = format!("{}::{}", node.ident, variant.ident);
+                        visitor.items.push(item);
+                    }
+                }
             }
             syn::visit::visit_item_enum(visitor, node);
         });

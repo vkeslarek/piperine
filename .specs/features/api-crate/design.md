@@ -55,7 +55,7 @@ No cycle: nothing depends back on the shell; root keeps a dev-dependency on
 - **Interfaces**: unchanged public surface (`SimSession`, `SolverConfig`,
   `OpResult`, `NetRef`, `Trace`/`AcTrace`/`NoiseTrace`, `Waveform`,
   `SimHooks`, `Error`, `prelude`).
-- **Dependencies**: piperine-lang, piperine-codegen, piperine-solver,
+- **Dependencies**: piperine-language, piperine-codegen, piperine-solver,
   thiserror, num-complex (copy the exact dep list root uses today).
 - **Reuses**: everything — this is a move.
 

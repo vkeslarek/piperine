@@ -12,22 +12,22 @@
 
 | Area | Today | Where |
 | ---- | ----- | ----- |
-| Param types | `f64` and `bool` only; any other type is `P0001` "param of type `..`" | `crates/piperine-lang/src/types/module.rs` (`Checker::param`) |
+| Param types | `f64` and `bool` only; any other type is `P0001` "param of type `..`" | `crates/piperine-language/src/types/module.rs` (`Checker::param`) |
 | Params below the checker | `ir::Param { ty: ValueType, default: Option<Constant> }`; `Constant::Int` already reaches the netlist as `ParamValue::Int` (`Netlist::circuit`); the host's `Params` and `Derive` hold every value as an `f64` | `piperine-ir/src/model.rs:125`, `piperine-plan/src/netlist.rs`, `piperine-api/src/params.rs` |
 | Enum and `Option` in the IR | no IR enum type: a unit enum is a `UInt` tag (`EnumLayout`); an `Option` is the pair `(is, value)` (`Expr::Unwrap`). `composite-values` T48 and T50 make both IR types | `piperine-ir/src/model.rs:694` |
 | A placement through a param | `P0001` "placement through a template value or a function" | `types/call.rs` (`CallClass::Instance { module: None, .. }`) |
-| A top with a continuous port | `P0001` "top module `..` has the continuous port `..`" for a node and for a value input | `crates/piperine-lang/src/elab/elaborator.rs:176` |
+| A top with a continuous port | `P0001` "top module `..` has the continuous port `..`" for a node and for a value input | `crates/piperine-language/src/elab/elaborator.rs:176` |
 | The host's drives | `Session::drive` (a discrete `in` port), `Session::set_at` (a timed `set`, a time point and a jump), `E0802`/`E0803` | `piperine-api/src/host.rs` |
 | A potential source | none in the stdlib or the solver; the ngspice twins write `Vsource` in `tests/e2e/twins/devices.msl`; `CircuitBuilder::device` takes only ABI modules | `piperine-solver/src/core/builder.rs` |
 | Type mismatches | `P0002` "mismatched types" at 11 sites (`check_as`'s default code, `apply`'s arity, `Option` of what, analog operands); a bad `as` goes through `mismatch_text` | `types/expr.rs:18,347,547,575`, `types/call.rs:174,286,354`, `types/analog.rs:91,225` |
 | A param hiding a function (L20) | `P0001` "call of this declaration" | `types/call.rs` (the `_ =>` arm of `callee_resolution`) |
-| Const faults | `elab/diagnose.rs` `const_fault`: `Dynamic` is `E0321`, `Unsupported` and `NoValue` are `P0001`, `Panic` is `E0104`, `Unknown` is `E0151`; nothing raises `E0188` | `crates/piperine-lang/src/elab/diagnose.rs` |
+| Const faults | `elab/diagnose.rs` `const_fault`: `Dynamic` is `E0321`, `Unsupported` and `NoValue` are `P0001`, `Panic` is `E0104`, `Unknown` is `E0151`; nothing raises `E0188` | `crates/piperine-language/src/elab/diagnose.rs` |
 | `include_str!` | parsed (`ExprKind::IncludeStr`); the checker accepts it in a `const`; anywhere else `P0001` "`include_str!`" | `types/unsupported.rs:43` |
 | `parse_table`, `parse_hex`, `table_model` | declared in the stdlib as generic `extern "intrinsic"` functions; refused as generic functions (`P0001`) | `std/io.msl:18`, `std/analog.msl:287` |
 | Attributes | `#[derive]` and `#[repr]` read by name; any other attribute is ignored | `pom/resolve/names.rs:243`, `types/compound.rs:25` |
-| Nature attributes | folded in `elab/nature.rs`; a wrong attribute name or a non-positive `abstol` has no spec code | `crates/piperine-lang/src/elab/nature.rs` |
+| Nature attributes | folded in `elab/nature.rs`; a wrong attribute name or a non-positive `abstol` has no spec code | `crates/piperine-language/src/elab/nature.rs` |
 | A run panic | the ABI thunk's `catch_unwind` makes a `Fault` "panic: <message>"; the host prints it without a spec code | `piperine-abi/src/thunk.rs:95`, `piperine-transpile/src/rt/control.rs` |
-| The formatter | `msl::format::Formatter::format`; `msl_format` proves it is a fixed point over the corpus, but the stdlib, the galleries and `examples/buck` are not in its output form | `crates/piperine-lang/src/msl/format.rs`, `tests/msl_format.rs` |
+| The formatter | `msl::format::Formatter::format`; `msl_format` proves it is a fixed point over the corpus, but the stdlib, the galleries and `examples/buck` are not in its output form | `crates/piperine-language/src/msl/format.rs`, `tests/msl_format.rs` |
 | Error codes | 189 codes in the spec's tables, 68 spelled in no non-test source (`GAPS.md` §10, recounted for this design) | `docs/spec/*.md`, `crates/*/src` |
 
 ---
@@ -147,7 +147,7 @@ rewritten in the formatter's output; `msl_format` and `std_galleries` gain the g
 
 ### The guard of codes (PI-13)
 
-`crates/piperine-lang/tests/spec_codes.rs` reads every row `| \`Ennnn\` |` of every table under
+`crates/piperine-language/tests/spec_codes.rs` reads every row `| \`Ennnn\` |` of every table under
 `docs/spec/` (through `support/spec_tables.rs`), and every non-test `.rs` file under
 `crates/*/src`, counting a code as raised when it is spelled on a line that is not a comment
 (GAPS §10's rule). `support/code_owners.tsv` (code, owner feature, construct) is the allow-list.
@@ -168,7 +168,7 @@ spells `P0002`.
 | `ConstEval`, `ConstFault` | `elab/consts.rs` | `include_str!`, `parse_table`, `parse_hex` fold here |
 | `IrBuilder` | `piperine-ir/src/build.rs` | the `HostSource` body and its instances |
 | `Session::set_at`, `ParamPath`, `Params` | `piperine-api/src/host.rs`, `params.rs` | node sources are params of the source instances |
-| `spec_tables::section` and row helpers | `crates/piperine-lang/tests/support/spec_tables.rs` | the guard reads the spec's tables |
+| `spec_tables::section` and row helpers | `crates/piperine-language/tests/support/spec_tables.rs` | the guard reads the spec's tables |
 | `Formatter::format` | `msl/format.rs` | rewrite and guard the shipped sources |
 | `Panic::raise` | `piperine-transpile/src/rt/control.rs` | `E0705` and `E0105` |
 | `piperine_abi::verify` | `crates/piperine-abi/src/verify.rs` | the partials of `table_model` (PI-10 AC 8) |
@@ -182,14 +182,14 @@ spells `P0002`.
 | `piperine-cli` | `--param` text by type (B5); `E0810` for a top with a node port |
 | `piperine-api` | `NodeSource`, `Session::source`, `Session::source_at`; `E0105`/`E0705` on a run fault |
 | `piperine-transpile` | `rt::TableModel`, the printer arm of `Expr::Table`/`TableSlope` (B6) |
-| `piperine-interp` | refuses `Expr::Table`/`TableSlope` and non-`f64`/`bool` params by name |
+| `piperine-interpreter` | refuses `Expr::Table`/`TableSlope` and non-`f64`/`bool` params by name |
 | The Book (`tests/book/`, `inventory.tsv`) | rows printing `P0002`, the L28 and L57 rows, the top-port rows |
 
 ---
 
 ## Components
 
-### C1. `SpecCodes` guard (`crates/piperine-lang/tests/spec_codes.rs`)
+### C1. `SpecCodes` guard (`crates/piperine-language/tests/spec_codes.rs`)
 
 - **Purpose**: every code of the spec raised or owned.
 - **Interfaces**: `CodeTable::from_spec(dir)`, `SourceSpellings::from_crates(dir)`, `CodeOwners::load(path)`; three tests, a fourth after T5.
@@ -199,7 +199,7 @@ spells `P0002`.
 
 - **Purpose**: the codes of PI-06 and PI-12 at their sites; `AttributeCatalogue` in a new `types/attributes.rs`.
 
-### C3. `HostSources` (`crates/piperine-lang/src/elab/host_sources.rs`)
+### C3. `HostSources` (`crates/piperine-language/src/elab/host_sources.rs`)
 
 - **Purpose**: the IR body `HostSource` and one instance per node port of the top; `E0811`.
 - **Reuses**: `IrBuilder`, the analog lowering's contribution and `ac_stim` IR forms.
@@ -213,11 +213,11 @@ spells `P0002`.
 
 - **Purpose**: PI-04; placement through the param.
 
-### C6. `IncludedFiles` (`crates/piperine-lang/src/elab/files.rs`)
+### C6. `IncludedFiles` (`crates/piperine-language/src/elab/files.rs`)
 
 - **Purpose**: read each included file once, resolve paths, `E0612`/`E0613`.
 
-### C7. `TableText`, `HexText` (`crates/piperine-lang/src/elab/tables.rs`, B6)
+### C7. `TableText`, `HexText` (`crates/piperine-language/src/elab/tables.rs`, B6)
 
 - **Purpose**: the §22.6.4 formats folded to `Constant::Aggregate`; `E0614`, `E0706`.
 
@@ -277,7 +277,7 @@ of the criterion that supersedes it, and the commit body names both and the spec
 
 | Pin | Moves in | Why |
 | --- | -------- | --- |
-| every test asserting `P0002` (`crates/piperine-lang/tests/types_*.rs`, `elab_*.rs`, `tests/book/*.rs`, `crates/piperine-cli/tests/book.rs`) | T3, T4, T5 | the spec code replaces it (A1, A2); the expected code changes, the expected span and message keep |
+| every test asserting `P0002` (`crates/piperine-language/tests/types_*.rs`, `elab_*.rs`, `tests/book/*.rs`, `crates/piperine-cli/tests/book.rs`) | T3, T4, T5 | the spec code replaces it (A1, A2); the expected code changes, the expected span and message keep |
 | tests asserting `P0001` for "call of this declaration" | T6 | L20 |
 | tests asserting `E0321`/`P0001` on a `const` initializer | T7 | `E0188` (§3.9.2) |
 | tests asserting the `P0001` "continuous port" of a top (`elab_entry.rs`, the CLI) | T17, T20 | `E0811`, `E0810` |
@@ -286,7 +286,7 @@ of the criterion that supersedes it, and the commit body names both and the spec
 | tests asserting `P0001` "param of type `..`" (`types_modules.rs`, `elab_params.rs`, `tests/book/digital.rs`, `core_std.rs`) | T30, T35 | L28 |
 | the Book rows of L28, L39, L57, X5 and the `P0002` listings in `tests/book/inventory.tsv` | the task that changes the block | `inventory_guard` prints the corrected row |
 | `crates/piperine-cli/tests/docs.rs` rows of L20, L28, L39, L57, X5, H12 | T28, T44 | the rows leave `GAPS.md` |
-| `crates/piperine-lang/std/*.msl`, `examples/buck/src/*.msl`, the D/E/F fences | T25, T26 | formatter output; printed trees unchanged |
+| `crates/piperine-language/std/*.msl`, `examples/buck/src/*.msl`, the D/E/F fences | T25, T26 | formatter output; printed trees unchanged |
 
 The 7 twin goldens, the transpile goldens of `crates/piperine-transpile/tests/golden/`, every
 `ToleranceContract` and every parity target stay byte-identical (the formatting of the buck is
@@ -303,7 +303,7 @@ as it is (D11).
 | `composite-values` (in flight, B1–B10) | `types/module.rs` (`param`), `types/call.rs`, `types/expr.rs`, `elab/body.rs`, `elab/consts.rs`, `piperine-api/src/host.rs`, `params.rs` | B1–B4 touch `param` only for PI-04 and `call.rs`/`expr.rs` only for codes; T29 rebases, and every `P0002` its branch added becomes the code `docs/spec` names (the guard fails otherwise) |
 | `unknown-semantics-events`, `analog-operators` (siblings, item 10) | `tests/book/*.rs`, `inventory.tsv`, `spec_text.rs`, `docs.rs`, `GAPS.md` | rows edited per row, never reordered; appended to, never edited above |
 | `generics` (after CV) | `types/call.rs` (templates), `code_owners.tsv` | `generics` removes its own entries as it raises them |
-| every lane | `crates/piperine-lang/tests/support/code_owners.tsv` | a lane that raises a listed code removes its row in the same commit (the guard's stale-entry test enforces it) |
+| every lane | `crates/piperine-language/tests/support/code_owners.tsv` | a lane that raises a listed code removes its row in the same commit (the guard's stale-entry test enforces it) |
 
 ---
 
@@ -352,7 +352,7 @@ and the active MD decisions; each is reported back.
 | D9 | A PWL with no solver primitive | corners become timed sets of the instance's segment params (`set_at`), each a time point; a jump is a timed set with `v0 = v1` | `set_at` already has §15.2's semantics; linear between corners is exact |
 | D10 | Phases of the two new codes | `E0810` host (session start); `E0811` elaboration (the top is chosen when elaboration starts, G.17); both rows in §23.1's errors table with their phase, and one sentence each in §8.1.14 and §23.1 rule 1 | each is raised where the information first exists |
 | D11 | ngspice parity for PI-07 | the RC of `ac_rc.cir` and `tran_rc.cir` written as a top with the node port `vin` and driven by the host: AC against `ac_rc.cir` (`AC_MAGNITUDE`, `AC_PHASE`), the DC step against `tran_rc.cir` (`TRAN_VOLTAGE`), and a PWL against a new twin `tran_pwl_rc.cir` (no `.command`) under `TRAN_VOLTAGE`; no tolerance moves | the user's rule: parity first, never retune |
-| D12 | The guard's shape | `crates/piperine-lang/tests/spec_codes.rs` with the allow-list as data in `tests/support/code_owners.tsv` (code, owner, construct); "raised" = spelled on a non-comment line of `crates/*/src` | GAPS §10's counting rule; data, not macros (user preference) |
+| D12 | The guard's shape | `crates/piperine-language/tests/spec_codes.rs` with the allow-list as data in `tests/support/code_owners.tsv` (code, owner, construct); "raised" = spelled on a non-comment line of `crates/*/src` | GAPS §10's counting rule; data, not macros (user preference) |
 | D13 | `--param` or `set` of a module-typed param | `E0802` "a module-typed param is bound in the source"; a `set` during a run stays `E0803` (structural) | the spec gives a host no text for a template |
 | D14 | `include_str!` in a source with no file on disk (in-memory, stdlib) and a relative path | `E0612` naming the path and saying the source has no directory | deterministic; never the process's working directory |
 | D15 | `E0613`'s offset | `Utf8Error::valid_up_to` of the file's bytes | the first invalid sequence, as PI-08 AC 4 says |
@@ -360,7 +360,7 @@ and the active MD decisions; each is reported back.
 | D17 | `table_model` in the IR | `Expr::Table`/`Expr::TableSlope`, appended last, the table a folded constant and the control parsed at elaboration (`E0703`, `E0704` there) | elaboration errors at elaboration; the run only interpolates |
 | D18 | Spline end conditions and the derivative at a kink | cubic not-a-knot; quadratic: first segment the parabola through the first three points; at a sample the right segment's slope, at the last sample the left's; written in Appendix C.2 (T27) | the spec's own assumptions table |
 | D19 | How the host knows a panic's code | `rt` raises `Panic` with a payload that starts with the code (`E0705: ..`); the API reads a leading code and otherwise gives `E0105` | one decoding place; the ABI's fault text is unchanged |
-| D20 | What is formatted | `crates/piperine-lang/std/*.msl`, `examples/buck/src/*.msl`, the D/E/F fences; `tests/e2e/buck` follows `examples/buck` if it is a copy | PI-11's list |
+| D20 | What is formatted | `crates/piperine-language/std/*.msl`, `examples/buck/src/*.msl`, the D/E/F fences; `tests/e2e/buck` follows `examples/buck` if it is a copy | PI-11's list |
 | D21 | The decision record | one `MD-` entry with the next free number at merge, written at T28 and completed at T44 | STATE practice |
 | D22 | Approval lines | tasks.md: `**Approved**: 2026-11-20 - under the user's standing AFK rule - user: "Eu gostaria que engatilhasse até o 12"`; the spec keeps its 2026-11-18 approval and gains an `**Amended**` line | the siblings' practice |
 | D23 | Test placement | checker codes in the existing `types_*` targets by area (`types_values` X5 and L20, `types_modules` `E0315`/`E0333`/`E0361`/module params, `types_carriers` `E0244`, `elab_analog` `E0204`/`E0205`, `types_results` `E0354`, `types_unknowns` `E0906`, `types_structure` `E0904`); `elab_values` `E0188`; new `elab_files.rs` for files and tables; `run_errors` for `E0105`; new `crates/piperine-api/tests/host_sources.rs`; new `crates/piperine-parity/tests/source_host.rs` and `source_tables.rs` for parity and runs | MD-28: a target lives in the crate it exercises; one concern per target |

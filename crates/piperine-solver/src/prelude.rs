@@ -13,12 +13,12 @@
 //! ```
 
 // ── Building blocks ────────────────────────────────────────────────────────
-pub use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, Netlist, NodeIdentifier};
-pub use crate::core::bind::{ParamValue, Port};
-pub use crate::core::builder::CircuitBuilder;
-pub use crate::core::circuit::CircuitInstance;
-pub use crate::core::introspect::{ProbeSelection, Value, ValueKind};
-pub use crate::core::net::{Net, NetKind};
+pub use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, AnalogNetlist, NodeIdentifier};
+pub use crate::circuit::bind::{ParamValue, BindPort};
+pub use crate::circuit::builder::CircuitBuilder;
+pub use crate::circuit::instance::CircuitInstance;
+pub use crate::circuit::introspect::{ProbeSelection, IntrospectValue, ValueKind};
+pub use crate::circuit::net::{CircuitNet, CircuitNetKind};
 
 // ── Run configuration ──────────────────────────────────────────────────────
 pub use crate::analyses::ac::AcSweepAnalysisOptions;
@@ -26,34 +26,34 @@ pub use crate::analyses::noise::{FlowOutput, NoiseAnalysisOptions, NoiseKind};
 pub use crate::analyses::tf::TransferFunctionAnalysisOptions;
 pub use crate::analyses::pss::{PssAnalysisOptions, PssResult, PssStats};
 pub use crate::analyses::pz::{PoleZeroOptions, PoleZeroSolver};
-pub use crate::analyses::sens::{SensAnalysisOptions, SensResult};
+pub use crate::analyses::finite_difference_sensitivity::{SensitivityAnalysisOptions, SensitivityResult};
 pub use crate::analyses::adjoint::{AdjointOptions, AdjointResult, AdjointSolver};
 pub use crate::analyses::sensitivity::{
     ParamDerivative, ParamRequest, ParamStampCollector, SensitivityEngine,
 };
 pub use crate::analyses::sp::{SpOptions, SpPort, SpSolver};
 pub use crate::analyses::transient::{Keep, Reentry, TransientAnalysisOptions};
-pub use crate::analyses::Context;
-pub use crate::core::ground::GroundName;
+pub use crate::analyses::AnalysisContext;
+pub use crate::circuit::ground::GroundName;
 pub use piperine_analog_solver::tolerances::{Policy, Tolerances};
 pub use crate::analyses::Solver;
 pub use crate::protocol::{StepObserver, StepView};
 pub use piperine_digital_solver::landing::TimePointRule;
 
 // ── Convergence policy (opt-in customization) ──────────────────────────────
-pub use piperine_analog_solver::config::{GminSchedule, Schedules, SourceSchedule, StepperGains, TraceFlags};
+pub use piperine_analog_solver::configuration::{GminSchedule, Schedules, SourceSchedule, StepperGains, TraceFlags};
 pub use piperine_analog_solver::convergence::{
     ConvergencePlan, DampContext, HomotopyStrategy, NewtonStrategy, NoDamping, NodeDamping, PiController, StepLimits,
     StepperStrategy,
 };
 
 // ── Results ────────────────────────────────────────────────────────────────
-pub use crate::core::result::{
+pub use crate::circuit::result::{
     AcAnalysisResult, AcAnalysisStep, DcAnalysisResult, NoiseAnalysisResult, NoiseContribution,
     PoleZeroResult, SpResult, TransferFunctionAnalysisResult, TransferType, TransientAnalysisResult, TransientStep, DigitalNets,
 };
 
 // ── Errors ─────────────────────────────────────────────────────────────────
-pub use piperine_analog_solver::error::Error;
-pub use crate::core::result::Result;
-pub use crate::core::result::SolverStats;
+pub use piperine_analog_solver::error::AnalogError;
+pub use crate::circuit::result::Result;
+pub use crate::circuit::result::SolverStats;

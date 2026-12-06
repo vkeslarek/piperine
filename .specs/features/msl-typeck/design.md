@@ -34,7 +34,7 @@ The result is `Result<Types<'d>, Vec<DesignDiagnostic>>`: a table or the reasons
 
 | Component | Location | How to Use |
 | --------- | -------- | ---------- |
-| Resolved names and classified calls | `crates/piperine-lang/src/pom/resolution.rs` (`Resolution`, `CallClass`) | the checker never resolves a name; it reads `Decl`, `Builtin`, `Probe`, `Instance { module }` |
+| Resolved names and classified calls | `crates/piperine-language/src/pom/resolution.rs` (`Resolution`, `CallClass`) | the checker never resolves a name; it reads `Decl`, `Builtin`, `Probe`, `Instance { module }` |
 | Built-in table | `pom/builtin.rs` (`BUILTINS`, `BuiltinId::info`) | the signature table of core primitives is keyed by these rows |
 | Reflection handles | `pom/reflect/` (`Module::ports`, `params`, `signals`, `Behavior`, `Function`) | walking declarations; no arena is indexed by hand where a handle exists |
 | Diagnostics | `msl/diag.rs` (`Diagnostic`), `pom/design.rs` (`DesignDiagnostic`) | the one diagnostic type; miette rendering comes with it |
@@ -55,7 +55,7 @@ The result is `Result<Types<'d>, Vec<DesignDiagnostic>>`: a table or the reasons
 ### `Ty`
 
 - **Purpose**: the types of the subset, as data.
-- **Location**: `crates/piperine-lang/src/types/ty.rs`
+- **Location**: `crates/piperine-language/src/types/ty.rs`
 - **Interfaces**: `enum Ty { F64, Bool, Unit, Node(DeclId /* nature */), AnyNode /* gnd */, Fn(Vec<Ty>, Box<Ty>), Module(DeclId) }`; `Ty::name(&self, &Design) -> String` for messages.
 - **Dependencies**: `pom::DeclId`.
 - **Reuses**: nothing.
@@ -63,7 +63,7 @@ The result is `Result<Types<'d>, Vec<DesignDiagnostic>>`: a table or the reasons
 ### `Types`
 
 - **Purpose**: the side table and the entry point.
-- **Location**: `crates/piperine-lang/src/types/mod.rs`
+- **Location**: `crates/piperine-language/src/types/mod.rs`
 - **Interfaces**:
   - `Types::check(design: &'d Design, top: &str) -> Result<Types<'d>, Vec<DesignDiagnostic>>`
   - `ty(&self, ExprId) -> Option<&Ty>` - `None` outside the reachable set
@@ -77,7 +77,7 @@ The result is `Result<Types<'d>, Vec<DesignDiagnostic>>`: a table or the reasons
 ### `Checker`
 
 - **Purpose**: one pass over the reachable set.
-- **Location**: `crates/piperine-lang/src/types/check.rs` (declarations), `types/expr.rs` (expressions), `types/analog.rs` (probes, contributions, core primitives)
+- **Location**: `crates/piperine-language/src/types/check.rs` (declarations), `types/expr.rs` (expressions), `types/analog.rs` (probes, contributions, core primitives)
 - **Interfaces** (crate-private methods of `Checker<'d>`): `module(DeclId)`, `function(DeclId)`, `constant(DeclId)`, `check(ExprId, &Ty)`, `infer(ExprId) -> Ty`, `contribution(StmtId)`, `placement(ExprId)`.
 - **Dependencies**: `Catalogue`, `Core`.
 - **Reuses**: `CallClass` to tell a function call from a probe from a placement before looking at any type.
@@ -85,7 +85,7 @@ The result is `Result<Types<'d>, Vec<DesignDiagnostic>>`: a table or the reasons
 ### `Catalogue` and `Core`
 
 - **Purpose**: the two closed signature tables: the Appendix H methods of the subset, and the §14 primitives of the subset.
-- **Location**: `crates/piperine-lang/src/types/catalogue.rs`
+- **Location**: `crates/piperine-language/src/types/catalogue.rs`
 - **Interfaces**: `Catalogue::method(recv: &Ty, name: &str) -> Option<Method>` over `const F64_METHODS: &[(&str, Method)]` (`exp`, `ln`, `sqrt`, `abs`); `Core::signature(BuiltinId) -> Option<CoreSig>` over a `const` table (`ddt`, `limit`, `ac_stim`, `temperature`, `gmin`, `source_scale`, `potential`).
 - **Dependencies**: none.
 - **Reuses**: the row order and names of `pom/builtin.rs`. A built-in with no row in `Core` is `P0001`, which is how `delay`, `noise` and the rest stay refused without a line of code each.
@@ -93,7 +93,7 @@ The result is `Result<Types<'d>, Vec<DesignDiagnostic>>`: a table or the reasons
 ### `Unsupported`
 
 - **Purpose**: the one place that names a construct outside the subset.
-- **Location**: `crates/piperine-lang/src/types/unsupported.rs`
+- **Location**: `crates/piperine-language/src/types/unsupported.rs`
 - **Interfaces**: `Unsupported::expr(&ExprKind) -> &'static str`, `::stmt`, `::pat`, `::ty`, `::item`: exhaustive `match`es with no wildcard arm, so a new POM variant fails to compile until it is classified.
 - **Dependencies**: `pom` node enums.
 - **Reuses**: nothing.

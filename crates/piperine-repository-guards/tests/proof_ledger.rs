@@ -1,4 +1,4 @@
-//! The proof ledger guards (CC-12 AC 5): every proof of every feature folder and every row of the
+//! The proof ledger guards: every proof of every feature folder and every row of the
 //! Book's inventory names a test that exists, every retired check is recorded, and the parity
 //! oracles are not reduced. Rows that were dangling when the ledger arrived are listed in
 //! `allowances/proof_ledger.tsv`; the guard fails on a dangling row that is not listed and on a

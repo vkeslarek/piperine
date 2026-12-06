@@ -15,7 +15,7 @@ fn pick(a: Option<u8>, b: Option<u8>) -> u8 {
 module PicksBench() { }
 digital for PicksBench {
     on at(1u) {
-        emit!("picks", both = pick(Some(1), Some(2)) as f64, second = pick(None, Some(4)) as f64, first = pick(Some(3), None) as f64, none = pick(None, None) as f64);
+        emit("picks", both: pick(Some(1), Some(2)) as f64, second: pick(None, Some(4)) as f64, first: pick(Some(3), None) as f64, none: pick(None, None) as f64);
     }
 }
 
@@ -51,9 +51,9 @@ module PutFolded(w: Folded, in v: Bit<Option<u8>> = None) { w = v; }
 module PutLooped(w: Looped, in v: Bit<Option<u8>> = None) { w = v; }
 
 module FoldLook(w: Folded) { }
-digital for FoldLook { on w.changed() { emit!("sums", v = w as f64); } }
+digital for FoldLook { on w.changed() { emit("sums", v: w as f64); } }
 module LoopLook(w: Looped) { }
-digital for LoopLook { on w.changed() { emit!("sums", v = w as f64); } }
+digital for LoopLook { on w.changed() { emit("sums", v: w as f64); } }
 
 /// Three drives on a `Folded` net, one of them `None`: 5 + 7 = 12.
 module FoldBench() {

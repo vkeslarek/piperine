@@ -3,7 +3,7 @@
 //! Everything a shape holds is compared: pins (with layouts and init bytes), terms, inputs,
 //! watches, functions (cells and partials) and reactions, names and origins included.
 
-use piperine_abi::raw::{Bytes, Layout, List, Shape};
+use piperine_abi::raw::{Bytes, ShapeLayout, List, RawShape};
 
 /// Compares two shapes.
 #[derive(Debug)]
@@ -12,7 +12,7 @@ pub struct ShapeCheck;
 impl ShapeCheck {
     /// `None` when `loaded` equals `plan` entry by entry; otherwise the first entry that
     /// differs, with what each side holds.
-    pub fn first_difference(plan: &Shape<'_>, loaded: &Shape<'_>) -> Option<String> {
+    pub fn first_difference(plan: &RawShape<'_>, loaded: &RawShape<'_>) -> Option<String> {
         let (a, b) = (Self::entries(plan), Self::entries(loaded));
         for ((kind, expected), (_, found)) in a.iter().zip(&b) {
             if expected.len() != found.len() {
@@ -28,7 +28,7 @@ impl ShapeCheck {
     }
 
     /// Each list of the shape as one rendered line per entry.
-    fn entries(shape: &Shape<'_>) -> Vec<(&'static str, Vec<String>)> {
+    fn entries(shape: &RawShape<'_>) -> Vec<(&'static str, Vec<String>)> {
         let each = |len: usize, line: &dyn Fn(usize) -> Option<String>| -> Vec<String> {
             (0..len).map(|i| line(i).unwrap_or_else(|| "<unreadable>".to_string())).collect()
         };
@@ -40,7 +40,7 @@ impl ShapeCheck {
                         format!(
                             "`{}` @ {} kind {} role {} global {} flags {} layout {} unit `{}` init {:?} check {} abstol {:?} count {}",
                             p.name.as_str(), p.origin.as_str(), p.kind, p.role, p.global, p.flags,
-                            Self::layout(&p.layout), p.unit.as_str(), Self::bytes(&p.init), p.check, p.abstol, p.count
+                            Self::layout(&p.layout), p.unit.as_str(), Self::bytes(&p.initial_value), p.check, p.abstol, p.count
                         )
                     })
                 }),
@@ -100,7 +100,8 @@ impl ShapeCheck {
         ]
     }
 
-    fn layout(layout: &Layout<'_>) -> String {
+    /// Renders a layout's size, alignment and fields for comparison.
+    fn layout(layout: &ShapeLayout<'_>) -> String {
         let fields: Vec<String> = (0..layout.fields.len())
             .map(|i| match layout.fields.get(i) {
                 Some(f) => format!(
@@ -113,10 +114,12 @@ impl ShapeCheck {
         format!("{}/{} {fields:?}", layout.size, layout.align)
     }
 
+    /// Copies ABI bytes into an owned value for comparison.
     fn bytes(bytes: &Bytes<'_>) -> Vec<u8> {
         bytes.as_slice().to_vec()
     }
 
+    /// Renders each ABI list entry, marking unreadable entries.
     fn list<T: std::fmt::Debug>(list: &List<'_, T>) -> Vec<String> {
         (0..list.len()).map(|i| list.get(i).map_or_else(|| "<unreadable>".to_string(), |x| format!("{x:?}"))).collect()
     }
@@ -125,30 +128,35 @@ impl ShapeCheck {
 #[cfg(test)]
 mod tests {
     use piperine_abi::raw::{cell, part, role};
-    use piperine_abi::shape::{FunctionSpec, PinSpec, ShapeBuf};
+    use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ShapeBuffer};
 
-    use piperine_abi::raw::Cell;
+    use piperine_abi::raw::ShapeCell;
 
     use super::ShapeCheck;
 
-    fn shape(pin: &str, read: u32) -> ShapeBuf {
-        let mut b = ShapeBuf::new();
-        b.pin(PinSpec::continuous(pin, role::PORT));
-        b.function(FunctionSpec {
-            name: "terms",
-            origin: "t.msl:1:1",
-            flags: 0,
-            reads: vec![Cell { kind: cell::PIN, index: read, part: part::VALUE }],
-            writes: vec![],
-            partials: vec![],
-            elements: vec![],
-        });
-        b
+    /// A shape of one pin and its reads, as bytes.
+    struct PinShape;
+
+    impl PinShape {
+        fn shape(pin: &str, read: u32) -> ShapeBuffer {
+            let mut b = ShapeBuffer::new();
+            b.pin(PinSpec::continuous(pin, role::PORT));
+            b.function(ShapeFunctionSpec {
+                name: "terms",
+                origin: "t.msl:1:1",
+                flags: 0,
+                reads: vec![ShapeCell { kind: cell::PIN, index: read, part: part::VALUE }],
+                writes: vec![],
+                partials: vec![],
+                elements: vec![],
+            });
+            b
+        }
     }
 
     #[test]
     fn equal_shapes_have_no_difference_and_a_changed_entry_is_named() {
-        let (a, same, other_name, other_read) = (shape("p", 0), shape("p", 0), shape("q", 0), shape("p", 1));
+        let (a, same, other_name, other_read) = (PinShape::shape("p", 0), PinShape::shape("p", 0), PinShape::shape("q", 0), PinShape::shape("p", 1));
         assert_eq!(ShapeCheck::first_difference(a.shape(), same.shape()), None);
         let name = ShapeCheck::first_difference(a.shape(), other_name.shape()).expect("a pin name differs");
         assert!(name.starts_with("pin 0:") && name.contains("`p`") && name.contains("`q`"), "{name}");

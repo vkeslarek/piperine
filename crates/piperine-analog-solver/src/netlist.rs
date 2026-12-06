@@ -1,4 +1,4 @@
-//! Analog naming: the `Netlist` mapping nodes and branch currents to MNA
+//! Analog naming: the `AnalogNetlist` mapping nodes and branch currents to MNA
 //! unknown indices — node/branch identity (`NodeIdentifier`,
 //! `BranchIdentifier`, `AnalogVariable`), the `AnalogReference` → MNA
 //! unknown-index map, and DC initial values — the analog view of the
@@ -9,13 +9,17 @@ use std::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+/// Identity of an analog node, including the ground reference.
 #[derive(Debug, Clone, Eq, PartialEq, Hash)]
 pub enum NodeIdentifier {
+    /// An unnamed node identified by its assigned number.
     Anonymous(usize),
+    /// The ground reference node.
     Gnd,
 }
 
 impl NodeIdentifier {
+    /// Returns whether this is the ground reference node.
     pub fn is_ground(&self) -> bool {
         matches!(self, NodeIdentifier::Gnd)
     }
@@ -25,21 +29,26 @@ impl fmt::Display for NodeIdentifier {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             NodeIdentifier::Anonymous(n) => write!(f, "n{}", n),
-            NodeIdentifier::Gnd => write!(f, "GND"),
+            NodeIdentifier::Gnd => write!(f, "gnd"),
         }
     }
 }
 
 
+/// The ground reference node.
 pub const GND: NodeIdentifier = NodeIdentifier::Gnd;
 
+/// Identity of a branch belonging to a component.
 #[derive(Debug, Clone, Eq, PartialEq, Hash)]
 pub struct BranchIdentifier {
+    /// Component that owns the branch.
     pub component: String,
+    /// Optional branch name within the component.
     pub name: Option<String>,
 }
 
 impl BranchIdentifier {
+    /// Returns a branch identified by its component and branch names.
     pub fn new(component_name: impl Into<String>, branch_name: impl Into<String>) -> Self {
         Self {
             component: component_name.into(),
@@ -74,16 +83,23 @@ impl From<&str> for BranchIdentifier {
     }
 }
 
+/// A named analog unknown or independent variable.
 #[derive(Debug, Clone, Eq, PartialEq, Hash)]
 pub enum AnalogVariable {
+    /// Potential at a node.
     Node(NodeIdentifier),
+    /// Flow through a branch.
     Branch(BranchIdentifier),
+    /// Simulation time.
     Time,
+    /// Analysis frequency.
     Frequency,
+    /// Iteration number.
     Iteration,
 }
 
 impl AnalogVariable {
+    /// Returns whether this variable is the ground node.
     pub fn is_ground(&self) -> bool {
         match self {
             AnalogVariable::Node(identifier) => identifier.is_ground(),
@@ -91,33 +107,38 @@ impl AnalogVariable {
         }
     }
 
+    /// Returns whether this variable identifies a branch.
     pub fn is_branch(&self) -> bool {
         matches!(self, AnalogVariable::Branch(_))
     }
 
+    /// Returns whether this variable identifies a node.
     pub fn is_node(&self) -> bool {
         matches!(self, AnalogVariable::Node(_))
     }
 }
 
+/// An analog variable paired with its optional linear-system unknown index.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AnalogReference {
     variable: Arc<AnalogVariable>,
-    idx: Option<usize>,
+    index: Option<usize>,
 }
 
 impl AnalogReference {
+    /// Returns a reference mapped to the given unknown index.
     pub fn new(variable: Arc<AnalogVariable>, idx: usize) -> Self {
         Self {
             variable,
-            idx: Some(idx),
+            index: Some(idx),
         }
     }
 
+    /// Returns a reference without a linear-system unknown index.
     fn new_unmapped(variable: Arc<AnalogVariable>) -> Self {
         Self {
             variable,
-            idx: None,
+            index: None,
         }
     }
 
@@ -126,18 +147,22 @@ impl AnalogReference {
         Self::new_unmapped(Arc::new(AnalogVariable::Node(NodeIdentifier::Gnd)))
     }
 
+    /// Returns the shared variable identified by this reference.
     pub fn variable(&self) -> &Arc<AnalogVariable> {
         &self.variable
     }
 
-    pub fn idx(&self) -> Option<usize> {
-        self.idx
+    /// Returns the unknown index, or `None` for an unmapped reference.
+    pub fn index(&self) -> Option<usize> {
+        self.index
     }
 
+    /// Returns whether the referenced variable is a branch.
     pub fn is_branch(&self) -> bool {
         self.variable.is_branch()
     }
 
+    /// Returns whether the referenced variable is a node.
     pub fn is_node(&self) -> bool {
         self.variable.is_node()
     }
@@ -151,29 +176,32 @@ impl From<AnalogReference> for Arc<AnalogVariable> {
 
 impl AsIndex for AnalogReference {
     fn as_index(&self) -> Option<usize> {
-        self.idx
+        self.index
     }
 }
 
-pub struct Netlist {
+/// Assigns linear-system unknown indices to connected nodes and branches.
+pub struct AnalogNetlist {
     circuit_map: BiMap<AnalogReference, Arc<AnalogVariable>>,
-    last_seen_idx: AtomicUsize,
+    last_seen_index: AtomicUsize,
 }
 
-impl Default for Netlist {
+impl Default for AnalogNetlist {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl Netlist {
+impl AnalogNetlist {
+    /// Returns an empty mapping with the first unknown index at zero.
     pub fn new() -> Self {
         Self {
             circuit_map: BiMap::new(),
-            last_seen_idx: AtomicUsize::new(0),
+            last_seen_index: AtomicUsize::new(0),
         }
     }
 
+    /// Returns the node's reference, assigning an index unless it is ground.
     pub fn connect_node(&mut self, node: NodeIdentifier) -> AnalogReference {
         let circuit_reference = AnalogVariable::Node(node);
         if let Some(existing_ref) = self.circuit_map.get_by_right(&circuit_reference) {
@@ -190,7 +218,7 @@ impl Netlist {
         }
 
         let ref_arc = Arc::new(circuit_reference.clone());
-        let idx = self.last_seen_idx.fetch_add(1, Ordering::SeqCst);
+        let idx = self.last_seen_index.fetch_add(1, Ordering::SeqCst);
         let identifier = AnalogReference::new(ref_arc.clone(), idx);
 
         self.circuit_map.insert(identifier.clone(), ref_arc);
@@ -198,6 +226,7 @@ impl Netlist {
         identifier
     }
 
+    /// Returns the branch's reference, assigning an index on first connection.
     pub fn connect_branch(&mut self, branch: BranchIdentifier) -> AnalogReference {
         let circuit_reference = AnalogVariable::Branch(branch);
         if let Some(existing_ref) = self.circuit_map.get_by_right(&circuit_reference) {
@@ -205,7 +234,7 @@ impl Netlist {
         }
 
         let ref_arc = Arc::new(circuit_reference.clone());
-        let idx = self.last_seen_idx.fetch_add(1, Ordering::SeqCst);
+        let idx = self.last_seen_index.fetch_add(1, Ordering::SeqCst);
         let identifier = AnalogReference::new(ref_arc.clone(), idx);
 
         self.circuit_map.insert(identifier.clone(), ref_arc);
@@ -213,10 +242,12 @@ impl Netlist {
         identifier
     }
 
+    /// Returns all connected references in unspecified order.
     pub fn all_references(&self) -> Vec<&AnalogReference> {
         self.circuit_map.left_values().collect()
     }
 
+    /// Returns the connected reference for a variable, if present.
     pub fn reference_for(&self, variable: &AnalogVariable) -> Option<&AnalogReference> {
         self.circuit_map.get_by_right(variable)
     }
@@ -228,11 +259,11 @@ impl Netlist {
     pub fn initial_values(
         &self,
         values: &std::collections::HashMap<std::sync::Arc<AnalogVariable>, f64>,
-    ) -> Vec<crate::math::iv::InitialValue<AnalogReference, f64>> {
+    ) -> Vec<crate::math::initial_value::InitialValue<AnalogReference, f64>> {
         let mut initial_values = Vec::with_capacity(values.len());
         for (var, value) in values {
             if let Some(reference) = self.reference_for(var).cloned() {
-                initial_values.push(crate::math::iv::InitialValue {
+                initial_values.push(crate::math::initial_value::InitialValue {
                     reference,
                     value: *value,
                 });
@@ -241,11 +272,13 @@ impl Netlist {
         initial_values
     }
 
+    /// Returns the connected variable for a reference, if present.
     pub fn variable_for(&self, identifier: &AnalogReference) -> Option<&Arc<AnalogVariable>> {
         self.circuit_map.get_by_left(identifier)
     }
 
+    /// Returns the largest assigned unknown index, or `None` if none is assigned.
     pub fn max_index(&self) -> Option<usize> {
-        self.all_references().into_iter().filter_map(|id| id.idx()).max()
+        self.all_references().into_iter().filter_map(|id| id.index()).max()
     }
 }

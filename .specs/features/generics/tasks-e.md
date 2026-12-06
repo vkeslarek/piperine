@@ -11,20 +11,21 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/generics/design-e.md`
 **Status**: Draft
 **Approved**: 2026-11-23 - user: "Sim. E aceito os outros"
-**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
-**Run typesmodel**: `cargo test -p piperine-lang --test types_model`
-**Run stdlibrary**: `cargo test -p piperine-lang --test std_library`
-**Run galleries**: `cargo test -p piperine-lang --test std_galleries`
-**Run srcstd**: `cargo test -p piperine-parity --test source_stdlib_generic`
+**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Run typesmodel**: `cargo test -p piperine-language --test types_modules model::`
+**Run stdlibrary**: `cargo test -p piperine-language --test std library::`
+**Run galleries**: `cargo test -p piperine-language --test std galleries::`
+**Run srcstd**: `cargo test -p piperine-parity --test source_stdlib stdlib_generic::`
+**Run srcstd_standard_library_generic**: `cargo test -p piperine-parity --test source_stdlib standard_library_generic::`
 **Run twins**: `cargo test -p piperine-cli --test twins`
-**Run bookinventory**: `cargo test -p piperine --test book_inventory`
-**Run elabgenr**: `cargo test -p piperine-lang --test elab_generation`
-**Run srcgenr**: `cargo test -p piperine-parity --test source_generation`
-**Run typesresults**: `cargo test -p piperine-lang --test types_results`
-**Run elabresults**: `cargo test -p piperine-lang --test elab_results`
-**Run elabtemplates**: `cargo test -p piperine-lang --test elab_templates`
-**Run typestempl**: `cargo test -p piperine-lang --test types_templates`
-**Run apisession**: `cargo test -p piperine-api --test session`
+**Run bookinventory**: `cargo test -p piperine --test book inventory_guard::`
+**Run elabgenr**: `cargo test -p piperine-language --test elab_structure generation::`
+**Run srcgenr**: `cargo test -p piperine-parity --test source_structure generation::`
+**Run typesresults**: `cargo test -p piperine-language --test types_modules results::`
+**Run elabresults**: `cargo test -p piperine-language --test elab_digital results::`
+**Run elabtemplates**: `cargo test -p piperine-language --test elab_structure templates::`
+**Run typestempl**: `cargo test -p piperine-language --test types_generics templates::`
+**Run apisession**: `cargo test -p piperine-api --test session session::`
 **Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 **Run suite**: `cargo test -p piperine-repository-guards --test suite`
 Buck targets: `cargo test -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_supervisor --test buck_boundary --test buck_closed_loop --test buck_power`
@@ -55,14 +56,14 @@ Rules every task follows (the user's rules, repeated so a worker needs no other 
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md` ("Where the tests are", MD-28 amended by MD-72), `crates/piperine-lang/tests/suite_hygiene.rs`, `.specs/STATE.md` MD-38, MD-57, MD-78, MD-81.
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md` ("Where the tests are", MD-28 amended by MD-72), `crates/piperine-language/tests/suite_hygiene.rs`, `.specs/STATE.md` MD-38, MD-57, MD-78, MD-81.
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
-| Checker (`piperine-lang/src/types`) | integration | `std` under the model check; each item resolved to its source | `crates/piperine-lang/tests/{types_model,std_library}.rs` | `cargo test -p piperine-lang --test types_model` / `--test std_library` |
-| Elaborator (`piperine-lang/src/elab`) | integration | the noise scaling of `m`; the spec's `Water` | `crates/piperine-lang/tests/elab_structure.rs` | `cargo test -p piperine-lang --test elab_structure` |
+| Checker (`piperine-language/src/types`) | integration | `std` under the model check; each item resolved to its source | `crates/piperine-language/tests/{types_model,std_library}.rs` | `cargo test -p piperine-language --test types_model` / `--test std_library` |
+| Elaborator (`piperine-language/src/elab`) | integration | the noise scaling of `m`; the spec's `Water` | `crates/piperine-language/tests/elab_structure.rs` | `cargo test -p piperine-language --test elab_structure` |
 | Source-level runs | integration | one test per stdlib item against its §22 entry, values computed by Rust in the test | `crates/piperine-parity/tests/source_stdlib_generic.rs`, models in `tests/stdlib_generic/` | `cargo test -p piperine-parity --test source_stdlib_generic` |
-| Book and galleries | integration | every row of a stdlib item flipped; fences held to the checker | `tests/book/*.rs`, `crates/piperine-lang/tests/std_galleries.rs` | `cargo test -p piperine --test book_core_std`, `cargo test -p piperine-lang --test std_galleries` |
+| Book and galleries | integration | every row of a stdlib item flipped; fences held to the checker | `tests/book/*.rs`, `crates/piperine-language/tests/std_galleries.rs` | `cargo test -p piperine --test book_core_std`, `cargo test -p piperine-language --test std_galleries` |
 | Repository records | integration | one assertion per removed `GAPS.md` row; the feature's `checks.md` | `crates/piperine-cli/tests/docs.rs` | `cargo test -p piperine-cli --test docs` |
 | Contract re-read (T103) | none | - (build gate; findings on the Handoff) | - | build gate only |
 
@@ -122,7 +123,7 @@ T109 → T110a → T110 → T111 → T112 → T118 → T119 → T120 → T113 �
 ### T104: `std` joins the whole-model check
 
 **What**: `ModelCheck` seeds every item of `std` (design.md D2 retired): each item of L58's generics group type-checks with no instantiation and no error (GN-27 AC 3); a library error the check finds is fixed in `std/` with the spec as authority, each fix named in the commit body (a fix that changes a §22 behaviour stops the task).
-**Where**: `crates/piperine-lang/src/types/model.rs`
+**Where**: `crates/piperine-language/src/types/model.rs`
 **Depends on**: T103
 **Reuses**: `ModelCheck`
 **Requirement**: GN-27 (AC 3)
@@ -143,7 +144,7 @@ T109 → T110a → T110 → T111 → T112 → T118 → T119 → T120 → T113 �
 ### T105: The checker's stand-ins for library items leave
 
 **What**: Every `Callee::Intrinsic` or `Builtin` that stands for an item of L58's generics group (design.md D15) is removed, so each item resolves to its declaration in `std/`; `same` and `cast` already compile from source (T55); the test walks the group and asserts each resolution.
-**Where**: `crates/piperine-lang/src/types/table.rs`
+**Where**: `crates/piperine-language/src/types/table.rs`
 **Depends on**: T104
 **Reuses**: `types/intrinsic.rs`
 **Requirement**: GN-27 (AC 1)
@@ -248,7 +249,7 @@ T109 → T110a → T110 → T111 → T112 → T118 → T119 → T120 → T113 �
 ### T110a: Composite params at a hoisted placement
 
 **What**: A param of a hoisted module that is an array or a tuple (`num: [f64; N]`, `poles: [(f64, f64); D]`, `table`) is folded to a constant of the IR's arena (`hoisted_params` through `composite_constant`, a given value under the caller's frame bindings and generic substitution), held in `Frame.params`, bound taken apart by `frame_bindings` (`bind_param`), and written out where read (`constant_expr` builds the tree); a node array `signal w: [State; D - 1]` of a hoisted module is its elements' nodes under the frame's prefix, and a loop that indexes an array of nodes is unrolled like one that contributes. Coordinator ruling 2026-11-24: in scope, hoisted placement (planned row L91), no GAPS row.
-**Where**: `crates/piperine-lang/src/elab/hoist.rs`, `elab/lower.rs`, `elab/unroll.rs`
+**Where**: `crates/piperine-language/src/elab/hoist.rs`, `elab/lower.rs`, `elab/unroll.rs`
 **Depends on**: T109
 **Reuses**: `composite_constant`, `bind_param`, `tree_expr`, `add_node_array`
 **Requirement**: GN-28 (AC 2)
@@ -333,7 +334,7 @@ T109 → T110a → T110 → T111 → T112 → T118 → T119 → T120 → T113 �
 ### T118: Generation in the body of a hoisted module
 
 **What**: A module with a result or a value input whose body holds generation (`for`/`if` over its items) is hoisted with its generation unrolled under the frame's params, as a body's own module is (`elab/generation.rs`): `GeneratedItems` per frame (keyed by the frame, its range and conditions folded over `frame_bindings`), its carriers, nodes, definitions, placements and `let`s named under the frame's prefix with the iteration's subscripts (`lag.s[1]`); the refusal `"a hoisted module that holds generation in its body,"` (`hoist.rs::hoistable`) leaves and `GAPS.md` L77 closes. Added at the coordinator's request after round 5 of phase C (finding 18: L77 is this feature's leftover, not a spec question); the stdlib's hoisted forms of this phase (`laplace_nd`, `zi_*`) are its first users.
-**Where**: `crates/piperine-lang/src/elab/generation.rs`, `crates/piperine-lang/src/elab/hoist.rs`
+**Where**: `crates/piperine-language/src/elab/generation.rs`, `crates/piperine-language/src/elab/hoist.rs`
 **Depends on**: T112
 **Reuses**: `GeneratedItems`, `Frame`, `PlacementKey`
 **Requirement**: GN-17 (AC 1)
@@ -356,7 +357,7 @@ T109 → T110a → T110 → T111 → T112 → T118 → T119 → T120 → T113 �
 ### T119: Arrays of templates
 
 **What**: `[A {}, A { r: 2.0 }]` is an array of module templates and `fs[k](x)` places the template at an index, a generation index included: the classifier names the module through an element, and the const evaluator folds the array and the index (GAPS L88). Added by the coordinator 2026-11-24. The Book rows that use the form as their example of a refusal (`compiler~79f44db1`, welcome `~28a764f7`) are rewritten to a form that is still refused by name and re-pinned.
-**Where**: `crates/piperine-lang/src/types`, `crates/piperine-lang/src/elab`
+**Where**: `crates/piperine-language/src/types`, `crates/piperine-language/src/elab`
 **Depends on**: T118
 **Reuses**: `elab/templates.rs`
 **Requirement**: GN-17
@@ -379,7 +380,7 @@ T109 → T110a → T110 → T111 → T112 → T118 → T119 → T120 → T113 �
 ### T120: An `Option` result of a hoisted module is read in a reaction
 
 **What**: A module whose result is an `Option<T>` read in a reaction (`y.is_some()`, `y.unwrap_or(0)`, `let y = inertial(x, 5n)` at `T = Option<u8>`) lowers to the two halves of its result expression in the callee's frame (`lower_result_pair`, `elab/compound.rs`, `elab/hoist.rs`): GAPS L89 (found by T108) is closed without a row. Coordinator ruling 2026-11-24 (4): within callables/results scope and modest.
-**Where**: `crates/piperine-lang/src/elab/compound.rs`, `crates/piperine-lang/src/elab/hoist.rs`
+**Where**: `crates/piperine-language/src/elab/compound.rs`, `crates/piperine-language/src/elab/hoist.rs`
 **Depends on**: T119
 **Reuses**: `lower_result`, `lower_option`
 **Requirement**: GN-28 (AC 1)
@@ -401,7 +402,7 @@ T109 → T110a → T110 → T111 → T112 → T118 → T119 → T120 → T113 �
 ### T121: A param declared as an array of templates
 
 **What**: `pair: [Cell; 2] = [Cell { }, Cell { cs: 2.0 }]` is a param (GAPS L89): the checker accepts `Ty::Array` of `Ty::Module` in `types/module.rs::param`; the elaborator treats it as a module param (`is_module_param` and its sites: `classify_module_param_keys`, `lower_param` type `[u32; N]`, `host_override` E0802, `children.rs:414`, `template_through`/`placed_module`) whose value is the array of the template numbers (a composite constant in the keys); `fold_template_element` reads the element of a param from `scope.keys`; a default, an override by a literal, a `const` or a choice, an indexed placement `pair[k](x)` and a generation index run, and every param read by such a value is structural. Coordinator ruling 2026-11-24 (after the proofs): in scope, T119's family. Done 2026-11-24.
-**Where**: `crates/piperine-lang/src/types/module.rs`, `crates/piperine-lang/src/elab/{templates,structural,body,children}.rs`
+**Where**: `crates/piperine-language/src/types/module.rs`, `crates/piperine-language/src/elab/{templates,structural,body,children}.rs`
 **Depends on**: T119
 **Reuses**: `fold_template_element`, `template_items`, `Bindings::bind_composite`
 **Requirement**: GN-17 (AC 1)
@@ -423,7 +424,7 @@ T109 → T110a → T110 → T111 → T112 → T118 → T119 → T120 → T113 �
 ### T113: No item is refused because it is generic
 
 **What**: `std_library.rs` walks L58's generics group (`Short`, `since`, `idt`, `idtmod`, `zi_*`, `laplace_*`, `noise_table`, `Stable`, `Setup`, `Hold`, `inertial`, `cast`, `same`, `MinPulse`) placing or calling each and asserts no refusal names "generic"; an item refused for another form names that form (none of the group is expected to be blocked once DE1 holds, so the test proves the rule on a dependency crate's generic module that places an `extern` module, L33: refused naming `extern` module, never "generic") and `GAPS.md` lists it under that form's id; GN-27's list in `spec.md` no longer names `merge` (struck at planning, DE2).
-**Where**: `crates/piperine-lang/tests/std_library.rs`
+**Where**: `crates/piperine-language/tests/std_library.rs`
 **Depends on**: T112
 **Reuses**: `Elab`, `Types::check_model`
 **Requirement**: GN-27 (AC 1, AC 2)
@@ -444,7 +445,7 @@ T109 → T110a → T110 → T111 → T112 → T118 → T119 → T120 → T113 �
 ### T114: Galleries and Book rows of library items
 
 **What**: Every gallery fence and Book row that writes a library item of the group is held to the checker (`std_galleries`) or flips (`inventory.tsv`, `GAPS.md` §11); none is left `refused` for a form of this feature.
-**Where**: `crates/piperine-lang/tests/std_galleries.rs`
+**Where**: `crates/piperine-language/tests/std_galleries.rs`
 **Depends on**: T113
 **Reuses**: `GenericDeclarations`, `tests/book/support`
 **Requirement**: GN-31 (AC 2)
@@ -497,21 +498,21 @@ Proof: run stdlibrary | test a_blocked_item_is_refused_naming_its_form ... ok
 Proof: run typesmodel | test the_standard_library_is_checked_whole_with_no_instantiation ... ok
 
 **C145** - `since`, `MinPulse`, `Setup`, `inertial` and `Short` run and give their §22 values. (GN-28, AC 1; T106, T107, T108)
-Proof: run srcstd | test since_reads_the_time_from_the_last_change ... ok
-Proof: run srcstd | test min_pulse_fails_exactly_for_a_narrow_pulse ... ok
-Proof: run srcstd | test setup_hold_and_stable_fail_exactly_on_their_violations ... ok
-Proof: run srcstd | test inertial_delays_and_swallows_short_pulses ... ok
-Proof: run srcstd | test short_makes_one_node_against_section_eleven ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::since_reads_the_time_from_the_last_change ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::min_pulse_fails_exactly_for_a_narrow_pulse ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::setup_hold_and_stable_fail_exactly_on_their_violations ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::inertial_delays_and_swallows_short_pulses ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::short_makes_one_node_against_section_eleven ... ok
 
 **C146** - Each item whose last other form has landed runs against its §22 entry: `Stable`, `Hold`, `idt`, `idtmod`, `laplace_*`, `zi_*`, `noise_table`. (GN-28, AC 2; T107, T109 to T112)
-Proof: run srcstd | test idt_and_idtmod_integrate_against_section_22 ... ok
-Proof: run srcstd | test the_laplace_family_gives_the_closed_form_step_response ... ok
-Proof: run srcstd | test an_improper_or_unpaired_laplace_is_refused ... ok
-Proof: run srcstd | test the_zi_family_follows_its_difference_equation ... ok
-Proof: run srcstd | test noise_table_gives_the_interpolated_psd ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::idt_and_idtmod_integrate_against_section_22 ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::the_laplace_family_gives_the_closed_form_step_response ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::an_improper_or_unpaired_laplace_is_refused ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::the_zi_family_follows_its_difference_equation ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::noise_table_gives_the_interpolated_psd ... ok
 
 **C147** - The spec's `Water` model (Part IV §13) runs over the stdlib `idt`. (GN-28, AC 2; L40; T109)
-Proof: run srcstd | test the_water_model_boils_and_vaporizes ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::the_water_model_boils_and_vaporizes ... ok
 
 **C148** - `GAPS.md` drops the L58 generics group and L40's last part; the feature's `checks.md` holds every phase. (GN-31, AC 1; T115) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -548,7 +549,7 @@ Proof: run elabresults | test a_callable_bound_param_of_a_hoisted_module_places_
 
 **C154** - An `Option` result of a module placed in a body is read in a reaction as the pair of its halves, and `inertial` runs at `Option<u8>`. (GN-28, AC 1; T120, GAPS L89 as found by T108)
 Proof: run elabresults | test an_option_result_of_a_hoisted_module_is_read_as_the_pair_of_its_halves ... ok
-Proof: run srcstd | test inertial_over_an_option_reads_its_result_in_a_reaction ... ok
+Proof: run srcstd_standard_library_generic | test standard_library_generic::inertial_over_an_option_reads_its_result_in_a_reaction ... ok
 
 **C155** - A param declared as an array of templates (`pair: [Cell; 2]`) runs: its default, an override by a literal, a `const` and a choice, `pair[k](x)` at a written and a generation index, the params its elements read are structural, and a host cannot give it a value (E0802); all of it in a module without a result and in one with a result (§8.3.12, its frame holds the array as a key). (GN-17, AC 1; T121, GAPS L89; fix round 2, finding 8) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
 Proof: run typestempl | test a_param_declared_as_an_array_of_templates_checks_its_default_and_its_placement ... ok
@@ -562,7 +563,7 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run twins | test every_twin_prints_the_bytes_it_printed_before_the_move ... ok
 
 **C151** - The build gives no warning on the crates this phase touches, and the hygiene guard passes. (GN-30, AC 2; every batch)
-Proof: `cargo build -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | (! grep -qE '^(warning|error)') && cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+Proof: `cargo build -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | (! grep -qE '^(warning|error)') && cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 
 ---
 
@@ -570,7 +571,7 @@ Proof: `cargo build -p piperine-ir -p piperine-interp -p piperine-plan -p piperi
 
 The phase's live state, written as it happens - a compaction gives no warning.
 
-**Settled mid-build:** T103 (2026-11-24): phase D (b60dcd9c6) and `analog-operators` (MD-82: L43-L45, L47, L49, L60, L72 closed; `delay` and `noise` and the noise analysis on `main`) are both on `main`; the merge of origin/main was a fast-forward and the Build line is green. Every L58 generics-group item exists in `crates/piperine-lang/std/` (`analog.msl`: `idt`, `idtmod`, `zi_*`, `laplace_*`, `noise_table`; `monitor.msl`: `Stable`, `Hold`, `Setup`, `MinPulse`, `inertial`; `values.msl`: `since`; `carriers.msl`: `Short`); findings on which fail at run time are appended per task. GAPS L88 (arrays of templates) is owned by phase E: added as T119 (after T118). Gate policy of the user (2026-11-24): per task the Build line and touched crates/targets only; no full workspace suite. Planning (2026-11-23): design-e.md DE3, DE4; DE1 to DE3 answered by the user 2026-11-23 (design-e.md).
+**Settled mid-build:** T103 (2026-11-24): phase D (b60dcd9c6) and `analog-operators` (MD-82: L43-L45, L47, L49, L60, L72 closed; `delay` and `noise` and the noise analysis on `main`) are both on `main`; the merge of origin/main was a fast-forward and the Build line is green. Every L58 generics-group item exists in `crates/piperine-language/std/` (`analog.msl`: `idt`, `idtmod`, `zi_*`, `laplace_*`, `noise_table`; `monitor.msl`: `Stable`, `Hold`, `Setup`, `MinPulse`, `inertial`; `values.msl`: `since`; `carriers.msl`: `Short`); findings on which fail at run time are appended per task. GAPS L88 (arrays of templates) is owned by phase E: added as T119 (after T118). Gate policy of the user (2026-11-24): per task the Build line and touched crates/targets only; no full workspace suite. Planning (2026-11-23): design-e.md DE3, DE4; DE1 to DE3 answered by the user 2026-11-23 (design-e.md).
 **Amended (2026-11-24, coordinator, phase C round 5 finding 18):** T118 (generation in a hoisted module's body, GAPS L77) and check C135 join phase 22, after T112; the task was phase C's leftover (`tasks-c.md` Handoff, round 4 fix).
 **T104 finding (2026-11-24):** `std` under the model check surfaced four stdlib errors, fixed in `std/` and mirrored in `docs/spec/part_vii_stdlib.md` and the preformat fixtures: (1) `zi_zp/zd/np` and `laplace_zp/zd/np` placed `zi_nd`/`laplace_nd` with no way to infer `N`/`D` (E0181): now `::<{ N + 1 }, D>` etc. (a coefficient array of `poly_q`/`poly_s` is one longer than its roots); (2) `laplace_nd` summed `pos(w[k])` inside a closure, which reads a carrier outside a handle (E0450, §3 rule 7): the output is now a node `y: State` driven in the `analog` block by a `for` sum (an extra algebraic row, same value); (3) `TribufDelayed` placed `inertial` without `T` (E0181): `inertial::<Driven>`. `std_library.rs::calls_named` strips a turbofish from the callee text before comparing (same assertion). T110/T111 must run these against closed forms.
 **T106 finding:** design-e.md's table says `since` is `inf` "before the first change"; part VII §22.1.8 (rules 2-3 and its table) makes the first commit at (0, 0) a change, so a read after (0, 0) is `now - 0` and only a reaction on that first change reads `inf`. The tests follow the spec text; the oracle (`Section22`) is written from it. `MinPulse` therefore also checks at (0, 0) (width `inf`, passes).

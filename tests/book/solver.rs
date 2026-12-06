@@ -1,4 +1,4 @@
-//! Scope: chapter 19 of the Book, "The solver" (feature `root-e2e`, RE-02 and RE-03): the statements the chapter
+//! Scope: chapter 20 of the Book, "The solver": the statements the chapter
 //! makes about what the solver does and reports, asserted through `piperine::` on the smallest design
 //! that shows each (an instant that never goes quiet, an operating point that never settles, a step
 //! that lands on a digital instant, a loop of undelayed definitions) and on the manifests of the two
@@ -9,22 +9,11 @@
 //! the rollback of a rejected step, the purpose of the chapter) are `prose` rows: no value of a run
 //! states them. Each test opens with the inventory ids it holds, from `tests/book/inventory.tsv`.
 
-#[allow(dead_code)] // the support modules are shared by every Book target; this one uses part of each
-#[path = "support"]
-mod support {
-    pub mod book;
-    pub mod chapter;
-    pub mod faulty;
-    pub mod inventory;
-    pub mod manifests;
-    pub mod model;
-    pub mod records;
-    pub mod refusal;
-}
+use crate::support;
 
-use piperine::request::Options;
-use piperine::{Cell, Overrides, RunSpec};
-use piperine_solver::prelude::{Context, PssAnalysisOptions, Tolerances, TransientAnalysisOptions};
+use piperine::request::RequestOptions;
+use piperine::{TableCell, RequestOverrides, RunSpec};
+use piperine_solver::prelude::{AnalysisContext, PssAnalysisOptions, Tolerances, TransientAnalysisOptions};
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::manifests::Manifests;
@@ -80,10 +69,10 @@ fn a_step_lands_exactly_on_a_digital_instant_and_what_it_changed_reaches_the_ana
     let source = format!("{}digital for Top {{ on at(1.234567u) {{ d <- true; }} }}\n", Crossing::ANALOG);
     let ran = Model::written("m.msl", &source).run(Faulty::transient_of_top(3e-6, None)).unwrap_or_else(|failure| panic!("{failure}"));
     let landed = (0..ran.table.rows.len()).find(|row| (ran.real(*row, "time") - 1.234567e-6).abs() < 1e-12).expect("a row at the instant of the edge");
-    assert_eq!(ran.cell(landed - 1, "Top.d"), &Cell::Bool(false), "the bit was low on the row before the instant");
-    assert_eq!(ran.cell(landed, "Top.d"), &Cell::Bool(true), "and is high on the row that lands exactly on it");
-    assert_eq!(ran.cell(landed, "Top.n"), &Cell::Real(0.0), "the analog side was solved on the values the digital side had just before the instant");
-    assert_eq!(ran.cell(landed + 1, "Top.n"), &Cell::Real(1.0), "and sees what the instant changed on the next step");
+    assert_eq!(ran.cell(landed - 1, "Top.d"), &TableCell::Bool(false), "the bit was low on the row before the instant");
+    assert_eq!(ran.cell(landed, "Top.d"), &TableCell::Bool(true), "and is high on the row that lands exactly on it");
+    assert_eq!(ran.cell(landed, "Top.n"), &TableCell::Real(0.0), "the analog side was solved on the values the digital side had just before the instant");
+    assert_eq!(ran.cell(landed + 1, "Top.n"), &TableCell::Real(1.0), "and sees what the instant changed on the next step");
 }
 
 #[test]
@@ -106,19 +95,19 @@ impl Filter {
     }
 
     /// The overrides of `piperine run filter.msl --analysis <analysis>`, with `extra` changes applied.
-    fn asked(analysis: &str, extra: impl FnOnce(&mut Overrides)) -> Overrides {
-        let mut overrides = Overrides { analysis: Some(analysis.to_string()), ..Overrides::default() };
+    fn asked(analysis: &str, extra: impl FnOnce(&mut RequestOverrides)) -> RequestOverrides {
+        let mut overrides = RequestOverrides { analysis: Some(analysis.to_string()), ..RequestOverrides::default() };
         extra(&mut overrides);
         overrides
     }
 
     /// What the run of `overrides` on the filter gives. Panics with the failure when it fails.
-    fn ran(overrides: Overrides) -> support::model::Ran {
+    fn ran(overrides: RequestOverrides) -> support::model::Ran {
         Self::model().run(overrides).unwrap_or_else(|failure| panic!("filter.msl fails: {failure:#}"))
     }
 
     /// What the refused run of `overrides` on the filter says.
-    fn refused(overrides: Overrides) -> String {
+    fn refused(overrides: RequestOverrides) -> String {
         format!("{:#}", Self::model().run(overrides).err().expect("the run is refused"))
     }
 
@@ -144,14 +133,14 @@ fn the_noise_model_runs_and_its_density_is_the_resistors_shaped_by_the_filter() 
     // flat.": at 300.15 K the resistor's density is `sqrt(4 k T r)` = 4.071372e-9 V/sqrt(Hz), the 1 kOhm and 1 uF
     // pole is at 159.15 Hz, so `onoise = sqrt(4 k T r) / sqrt(1 + (f / f_c)^2)` and `inoise` is the same density
     // divided by that gain: the resistor's own, at every frequency
-    let ran = Chapter::read().marked("hiss.msl", "solver#16").run(Overrides {
+    let ran = Chapter::read().marked("hiss.msl", "solver#16").run(RequestOverrides {
         analysis: Some("noise".to_string()),
         input: Some("v1".to_string()),
         output: Some("vout".to_string()),
         from: Some(10.0),
         to: Some(1e4),
         per_decade: Some(1),
-        ..Overrides::default()
+        ..RequestOverrides::default()
     });
     let ran = ran.unwrap_or_else(|failure| panic!("hiss.msl fails: {failure:#}"));
     let resistor = (4.0 * 1.380649e-23 * 300.15 * 1000.0_f64).sqrt();
@@ -185,7 +174,7 @@ fn the_filter_runs_under_every_analysis_a_run_table_names() {
 
     // solver~27f60967 "The grid is logarithmic with per_decade points per decade, or linear with points points in
     // all; a run gives exactly one of the two."; solver~ff13a07c "A run gives per_decade or points, never both."
-    let grid = |extra: fn(&mut Overrides)| {
+    let grid = |extra: fn(&mut RequestOverrides)| {
         Filter::asked("ac", |o| {
             (o.from, o.to) = (Some(10.0), Some(1e4));
             o.print = vec!["vout".to_string()];
@@ -218,18 +207,18 @@ fn the_filter_runs_under_every_analysis_a_run_table_names() {
     // node. tf gives three numbers at DC; pz lists the poles and zeros of the same transfer, in rad/s."
     let transfer = |analysis: &str| Filter::ran(Filter::asked(analysis, |o| (o.input, o.output) = (Some("v1".to_string()), Some("vout".to_string()))));
     let tf = transfer("tf");
-    let quantities: Vec<&Cell> = tf.table.rows.iter().map(|row| &row[0]).collect();
-    assert_eq!(quantities, [&Cell::Text("gain".to_string()), &Cell::Text("input_impedance".to_string()), &Cell::Text("output_impedance".to_string())]);
+    let quantities: Vec<&TableCell> = tf.table.rows.iter().map(|row| &row[0]).collect();
+    assert_eq!(quantities, [&TableCell::Text("gain".to_string()), &TableCell::Text("input_impedance".to_string()), &TableCell::Text("output_impedance".to_string())]);
     assert!((tf.real(0, "value") - 1.0).abs() < 1e-9 && (tf.real(2, "value") - 1e3).abs() < 1e-6, "{:?}", tf.table.rows);
     let pz = transfer("pz");
     assert_eq!(pz.table.rows.len(), 1, "one pole, no zero: {:?}", pz.table.rows);
-    assert_eq!(pz.cell(0, "kind"), &Cell::Text("pole".to_string()));
+    assert_eq!(pz.cell(0, "kind"), &TableCell::Text("pole".to_string()));
     assert!((pz.real(0, "real") + 1e3).abs() < 1e-6 && pz.real(0, "imag") == 0.0, "the pole at -1/RC: {:?}", pz.table.rows);
 
     // solver~6826722d "Sensitivity. wrt names params, each by its path; the table has the derivative of every
     // printed signal by each."
     let sens = Filter::ran(Filter::asked("sens", |o| {
-        o.wrt = vec!["v1.dc".to_string(), "r1.r".to_string()];
+        o.with_respect_to = vec!["v1.dc".to_string(), "r1.r".to_string()];
         o.print = vec!["vout".to_string()];
     }));
     assert_eq!(sens.table.columns, ["param", "d(Filter.vout)"]);
@@ -237,13 +226,13 @@ fn the_filter_runs_under_every_analysis_a_run_table_names() {
 }
 
 #[test]
-fn every_default_the_chapter_states_is_the_solver_s_own() {
+fn every_default_the_chapter_states_is_the_default_of_the_solver() {
     // solver~ebde9a95 "An option that is not given keeps the default of the tables below; a run that gives none is
     // a run with every default.": a request made of an analysis alone carries no option, and the session then
     // leaves each number of the solver where the solver has it
-    let bare = RunSpec::from_flags("filter", &Overrides { analysis: Some("op".to_string()), ..Overrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
-    assert_eq!(bare.options, Options::default(), "no option is set by a request that gives none");
-    assert_eq!(Options::default().nodeset, Vec::new(), "`nodeset` is empty unless given");
+    let bare = RunSpec::from_flags("filter", &RequestOverrides { analysis: Some("op".to_string()), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
+    assert_eq!(bare.options, RequestOptions::default(), "no option is set by a request that gives none");
+    assert_eq!(RequestOptions::default().nodeset, Vec::new(), "`nodeset` is empty unless given");
     // the cells of the column `Default`: solver~5377a9ef "1e-3" (reltol), solver~c2d4b93e "1e-6 (1 µV)" (vntol),
     // solver~e1c0761b "1e-12 (1 pA)" (abstol), solver~af63aa4c "7" (trtol), solver~08030107 "27" (temp, degrees
     // Celsius: 300.15 K in the solver), and of the table of what is fixed, solver~8b782f93 "1e-12 S" (gmin)
@@ -254,10 +243,10 @@ fn every_default_the_chapter_states_is_the_solver_s_own() {
     // solver~08030407 "20" (maxrounds); solver~a10a0edf "2000000" (max_steps); solver~571dbf5f "1e-15 s (1 fs)" (the
     // shortest step); solver~39210a09 "1e-12 s (1 ps)" (ttol); "Without it a transient starts with a step of
     // stop/1000 and takes none longer than stop/100" is held on a run below and by `book_simulation`
-    assert_eq!(Context::DEFAULT_MAX_ROUNDS, 20);
-    assert_eq!(Context::default().max_rounds, 20);
+    assert_eq!(AnalysisContext::DEFAULT_MAX_ROUNDS, 20);
+    assert_eq!(AnalysisContext::default().max_rounds, 20);
     let transient = TransientAnalysisOptions::new(1.0, 1e-3);
-    assert_eq!((transient.max_steps, transient.dt_min, transient.ttol, transient.dt_max), (2_000_000, 1e-15, 1e-12, 1.0 / 100.0));
+    assert_eq!((transient.max_steps, transient.min_time_step, transient.ttol, transient.max_time_step), (2_000_000, 1e-15, 1e-12, 1.0 / 100.0));
     assert_eq!(PssAnalysisOptions::new(4e-6).tstab, 0.0, "`tstab` is 0 unless given");
     // solver~646ead0b "1e-15 (1 fs)" (resolution) and solver~0d8269f0 "1000" (maxmicro) are the digital engine's:
     // `the_digital_engine_ticks_in_femtoseconds_and_bounds_an_instant_at_1000_microsteps` holds them on a run
@@ -268,23 +257,23 @@ fn the_digital_engine_ticks_in_femtoseconds_and_bounds_an_instant_at_1000_micros
     // solver~646ead0b "1e-15 (1 fs)": a reaction at 1 us runs at tick 1000000000, and at tick 1000000 with a
     // resolution of 1 ps; solver~0d8269f0 "1000" and solver~e8f12a9b "How many microsteps one instant may take
     // before the run fails with E0501.": the bound the error names is 1000, and 50 when the run says so
-    let faulting = "module Top() {}\ndigital for Top { on at(1u) { let a = 1u8; let b = 0u8; emit!(\"q\", q = a / b); } }\n";
-    let tick = |resolution: Option<f64>| format!("{:#}", Model::written("m.msl", faulting).run(Overrides { resolution, ..Faulty::transient_of_top(2e-6, None) }).err().expect("the division faults"));
+    let faulting = "module Top() {}\ndigital for Top { on at(1u) { let a = 1u8; let b = 0u8; emit(\"q\", q: a / b); } }\n";
+    let tick = |resolution: Option<f64>| format!("{:#}", Model::written("m.msl", faulting).run(RequestOverrides { resolution, ..Faulty::transient_of_top(2e-6, None) }).err().expect("the division faults"));
     assert!(tick(None).contains("in `Top` at tick 1000000000:"), "{}", tick(None));
     assert!(tick(Some(1e-12)).contains("in `Top` at tick 1000000:"), "{}", tick(Some(1e-12)));
     let restless = "module Top() { signal x: Bit = false; }\ndigital for Top { on x.changed() { x <- !x; } }\n";
-    let bound = |maxmicro: Option<u32>| format!("{:#}", Model::written("m.msl", restless).run(Overrides { maxmicro, ..Faulty::transient_of_top(2e-6, None) }).err().expect("the instant does not go quiet"));
+    let bound = |maxmicro: Option<u32>| format!("{:#}", Model::written("m.msl", restless).run(RequestOverrides { maxmicro, ..Faulty::transient_of_top(2e-6, None) }).err().expect("the instant does not go quiet"));
     assert!(bound(None).contains("E0501") && bound(None).contains("(the bound is 1000 microsteps)"), "{}", bound(None));
     assert!(bound(Some(50)).contains("(the bound is 50 microsteps)"), "{}", bound(Some(50)));
 }
 
 #[test]
-fn the_bound_on_the_rounds_of_an_operating_point_is_the_run_s_maxrounds() {
+fn the_bound_on_the_rounds_of_an_operating_point_is_the_maxrounds_of_the_run() {
     // solver~bfc62286 "How many times an operating point of a mixed design may alternate between the analog solve
     // and the digital reactions before it fails with E0506.": the comparator that never settles stops after 5
     // rounds when the run says 5 (after 20 by default: solver~53123473)
     let source = format!("{}digital for Top {{ on above(v(n) - 0.5) {{ d <- false; }} on above(0.5 - v(n)) {{ d <- true; }} }}\n", Crossing::ANALOG);
-    let failure = Model::written("m.msl", &source).run(Overrides { maxrounds: Some(5), ..Faulty::operating_point_of("Top") }).err().expect("the operating point does not settle");
+    let failure = Model::written("m.msl", &source).run(RequestOverrides { maxrounds: Some(5), ..Faulty::operating_point_of("Top") }).err().expect("the operating point does not settle");
     assert!(format!("{failure:#}").contains("E0506: the operating point did not settle in 5 rounds;"), "{failure:#}");
 }
 
@@ -293,7 +282,7 @@ fn the_step_options_of_a_transient_bound_its_steps_and_its_budget() {
     // The table "Time and steps": without `max_step` the first step is stop/1000 and none is longer than
     // stop/100; with it, it is the first step and the longest; `from` keeps the rows from it on; `print_step`
     // spaces the rows and changes no step; a lower `reltol` takes more steps
-    let steps = |extra: fn(&mut Overrides)| {
+    let steps = |extra: fn(&mut RequestOverrides)| {
         let ran = Filter::ran(Filter::asked("transient", |o| {
             o.stop = Some(5e-3);
             o.print = vec!["vout".to_string()];
@@ -322,7 +311,7 @@ fn a_value_outside_its_range_and_a_key_outside_its_analysis_are_p0010() {
     // solver~79471dce "A value outside the range of its option is refused with P0010 before the design is
     // compiled."; solver~7c9343cf "A key that the chosen analysis does not read is refused with P0010 before anything
     // runs, so a setting is never silently ignored.": the ranges of the chapter's tables, one refusal each
-    let op = |extra: fn(&mut Overrides)| Filter::refused(Filter::asked("op", extra));
+    let op = |extra: fn(&mut RequestOverrides)| Filter::refused(Filter::asked("op", extra));
     for (said, expected) in [
         (op(|o| o.reltol = Some(0.0)), "`reltol` must be greater than 0, found 0"),
         (op(|o| o.vntol = Some(-1e-6)), "`vntol` must be greater than 0, found -0.000001"),
@@ -360,7 +349,7 @@ fn a_nodeset_seeds_the_operating_point_and_the_temperature_reaches_the_models() 
     assert!((seeded.signal("Filter.vout") - 5.0).abs() < 1e-9, "the one equilibrium, whatever the guess");
     assert!(Filter::refused(Filter::asked("op", |o| o.nodeset = vec![("nope".to_string(), 1.0)])).contains("E0801: the nodeset entry `nope` names no node of the design"));
     let environment = |temp: Option<f64>| {
-        let ran = Filter::watched("on at(1m) { emit!(\"env\", kelvin = temperature().unwrap_or(AMBIENT_TEMPERATURE), vt = vt(temperature().unwrap_or(AMBIENT_TEMPERATURE))); }").run(Overrides { temp, ..Faulty::transient_of_top(2e-3, None) }).unwrap_or_else(|failure| panic!("{failure:#}"));
+        let ran = Filter::watched("on at(1m) { emit(\"env\", kelvin: temperature().unwrap_or(AMBIENT_TEMPERATURE), vt: vt(temperature().unwrap_or(AMBIENT_TEMPERATURE))); }").run(RequestOverrides { temp, ..Faulty::transient_of_top(2e-3, None) }).unwrap_or_else(|failure| panic!("{failure:#}"));
         let record = ran.stream("env")[0].clone();
         (support::records::Fields::real(&record, "kelvin"), support::records::Fields::real(&record, "vt"))
     };
@@ -374,7 +363,7 @@ fn a_nodeset_seeds_the_operating_point_and_the_temperature_reaches_the_models() 
 fn a_crossing_takes_its_own_ttol_and_etol() {
     // solver~da323789 "Per crossing: cross(e, 1n)."; solver~a7fb5a0a "Per crossing: cross(e, etol: 1m).": both forms
     // run, and each locates the output's rise through 2.5 V at RC ln 2
-    let ran = Filter::watched("on cross(v(a) - 2.5, 1n) { emit!(\"tight\", t = now()); } on cross(v(a) - 2.5, etol: 1m) { emit!(\"loose\", t = now()); }").run(Faulty::transient_of_top(2e-3, None)).unwrap_or_else(|failure| panic!("{failure:#}"));
+    let ran = Filter::watched("on cross(v(a) - 2.5, 1n) { emit(\"tight\", t: now()); } on cross(v(a) - 2.5, etol: 1m) { emit(\"loose\", t: now()); }").run(Faulty::transient_of_top(2e-3, None)).unwrap_or_else(|failure| panic!("{failure:#}"));
     for stream in ["tight", "loose"] {
         let records = ran.stream(stream);
         assert_eq!(records.len(), 1, "one crossing: {:?}", ran.records);

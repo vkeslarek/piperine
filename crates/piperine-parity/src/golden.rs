@@ -3,23 +3,26 @@
 use std::path::{Path, PathBuf};
 
 use crate::ngspice::{Ngspice, Printed};
-use crate::scratch::ScratchDir;
+use crate::scratch::ScratchDirectory;
 
 /// A complex `wrdata` value: real and imaginary part.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Complex {
-    pub re: f64,
-    pub im: f64,
+    /// The real component of the exported value.
+    pub real: f64,
+    /// The imaginary component of the exported value.
+    pub imaginary: f64,
 }
 
 impl Complex {
+    /// The magnitude of the exported complex value.
     pub fn magnitude(&self) -> f64 {
-        self.re.hypot(self.im)
+        self.real.hypot(self.imaginary)
     }
 
     /// The phase in radians, in (-pi, pi].
     pub fn phase(&self) -> f64 {
-        self.im.atan2(self.re)
+        self.imaginary.atan2(self.real)
     }
 }
 
@@ -31,18 +34,21 @@ pub struct Golden {
     stdout: String,
     stderr: String,
     version: String,
-    scratch: ScratchDir,
+    scratch: ScratchDirectory,
 }
 
 impl Golden {
-    pub(crate) fn new(fixture: &str, stdout: String, stderr: String, version: String, scratch: ScratchDir) -> Self {
+    /// Collects the captured streams and exports of one reference run.
+    pub(crate) fn new(fixture: &str, stdout: String, stderr: String, version: String, scratch: ScratchDirectory) -> Self {
         Golden { fixture: fixture.to_string(), stdout, stderr, version, scratch }
     }
 
+    /// The fixture name used to identify this reference run.
     pub fn fixture(&self) -> &str {
         &self.fixture
     }
 
+    /// The standard output captured from ngspice.
     pub fn stdout(&self) -> &str {
         &self.stdout
     }
@@ -52,6 +58,7 @@ impl Golden {
         &self.version
     }
 
+    /// The directory containing the reference run's exports.
     pub fn scratch_path(&self) -> &Path {
         self.scratch.path()
     }
@@ -90,7 +97,7 @@ impl Golden {
         let found = Ngspice::print_lines(&self.stdout).into_iter().find(|(printed, _)| printed == name);
         match found {
             Some((_, Printed::Complex(value))) => value,
-            Some((_, Printed::Real(re))) => Complex { re, im: 0.0 },
+            Some((_, Printed::Real(re))) => Complex { real: re, imaginary: 0.0 },
             None => panic!("{}: ngspice printed no value for {name}\n{}", self.fixture, self.captured()),
         }
     }
@@ -102,7 +109,7 @@ impl Golden {
 
     /// The rows `x re im` of a complex `wrdata` export.
     pub fn complex(&self, export: &str) -> Vec<(f64, Complex)> {
-        self.rows(export, 3).into_iter().map(|row| (row[0], Complex { re: row[1], im: row[2] })).collect()
+        self.rows(export, 3).into_iter().map(|row| (row[0], Complex { real: row[1], imaginary: row[2] })).collect()
     }
 
     /// Fails naming the fixture, the export and both counts unless `rows` holds `expected` rows.
@@ -114,7 +121,7 @@ impl Golden {
 
     /// Fails naming the first point where the solver's grid `actual` leaves the export's first
     /// column, or naming both lengths when they differ. The export is compared at its own print
-    /// precision (PAR-06 AC 5, amended): a solver abscissa matches an exported one when it rounds
+    /// precision (amended): a solver abscissa matches an exported one when it rounds
     /// to the same printed decimal, i.e. lies within half a unit in the last printed digit of the
     /// exported token. The digit count is read from each token, never assumed.
     pub fn same_grid(&self, export: &str, actual: &[f64]) {
@@ -142,6 +149,7 @@ impl Golden {
         text.lines().filter_map(|line| line.split_whitespace().next()).map(str::to_string).collect()
     }
 
+    /// Parses numeric export rows, rejecting malformed rows or a wrong column count.
     fn rows(&self, export: &str, columns: usize) -> Vec<Vec<f64>> {
         let path = self.export_file(export);
         let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: cannot read {}: {error}", self.fixture, path.display()));
@@ -166,6 +174,7 @@ impl Golden {
         self.stdout.contains(text) || self.stderr.contains(text)
     }
 
+    /// Both captured streams, labelled for inclusion in a failure message.
     pub fn captured(&self) -> String {
         format!("--- ngspice stdout ---\n{}\n--- ngspice stderr ---\n{}", self.stdout, self.stderr)
     }
@@ -175,7 +184,9 @@ impl Golden {
 /// digit, the resolution the print leaves.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PrintedNumber {
+    /// The parsed decimal value.
     pub value: f64,
+    /// Half a unit in the last printed decimal digit.
     pub half_unit: f64,
 }
 
@@ -204,27 +215,25 @@ impl PrintedNumber {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::panic_message::PanicMessage;
 
-    /// A golden over a scratch directory holding the given files, with no ngspice involved.
-    fn golden_with(files: &[(&str, &str)]) -> Golden {
-        let scratch = ScratchDir::create("unit");
-        for (name, content) in files {
-            std::fs::write(scratch.path().join(name), content).expect("write an export");
-        }
-        Golden::new("unit", "v(mid) = 7.500000e+00\nv(bad) = oops\n".to_string(), String::new(), "ngspice-test".to_string(), scratch)
-    }
+    /// A golden built over a scratch directory, with no ngspice involved.
+    struct UnitGolden;
 
-    fn panic_message(work: impl FnOnce() + std::panic::UnwindSafe) -> String {
-        let payload = std::panic::catch_unwind(work).expect_err("the work must panic");
-        match payload.downcast::<String>() {
-            Ok(text) => *text,
-            Err(other) => other.downcast::<&str>().map(|text| text.to_string()).expect("a text panic"),
+    impl UnitGolden {
+        /// A golden over a scratch directory holding the given files, with no ngspice involved.
+        fn golden_with(files: &[(&str, &str)]) -> Golden {
+            let scratch = ScratchDirectory::create("unit");
+            for (name, content) in files {
+                std::fs::write(scratch.path().join(name), content).expect("write an export");
+            }
+            Golden::new("unit", "v(mid) = 7.500000e+00\nv(bad) = oops\n".to_string(), String::new(), "ngspice-test".to_string(), scratch)
         }
     }
 
     #[test]
     fn a_message_is_found_in_either_stream() {
-        let scratch = ScratchDir::create("unit");
+        let scratch = ScratchDirectory::create("unit");
         let golden = Golden::new("unit", "plain\n".to_string(), "doAnalyses: TRAN:  Timestep too small; time = 1e-06\n".to_string(), "ngspice-test".to_string(), scratch);
         assert!(golden.said("Timestep too small"), "found on stderr");
         assert!(golden.said("plain"), "found on stdout");
@@ -233,21 +242,21 @@ mod tests {
 
     #[test]
     fn an_unparsable_row_names_file_and_row() {
-        let golden = golden_with(&[("sweep", " 0.0 1.0 \n 1.0 abc \n"), ("short", "1.0\n")]);
-        let message = panic_message(std::panic::AssertUnwindSafe(|| {
+        let golden = UnitGolden::golden_with(&[("sweep", " 0.0 1.0 \n 1.0 abc \n"), ("short", "1.0\n")]);
+        let message = PanicMessage::of(std::panic::AssertUnwindSafe(|| {
             golden.real("sweep");
         }));
         assert!(message.contains("sweep") && message.contains("row 2") && message.contains("1.0 abc"), "{message}");
-        let message = panic_message(std::panic::AssertUnwindSafe(|| {
+        let message = PanicMessage::of(std::panic::AssertUnwindSafe(|| {
             golden.real("short");
         }));
         assert!(message.contains("short") && message.contains("row 1") && message.contains("1 columns"), "{message}");
-        let message = panic_message(std::panic::AssertUnwindSafe(|| {
+        let message = PanicMessage::of(std::panic::AssertUnwindSafe(|| {
             golden.printed("v(bad)");
         }));
         assert!(message.contains("stdout row 2") && message.contains("v(bad)"), "{message}");
         assert_eq!(golden.printed("v(mid)"), 7.5);
-        let message = panic_message(std::panic::AssertUnwindSafe(|| {
+        let message = PanicMessage::of(std::panic::AssertUnwindSafe(|| {
             golden.printed("v(none)");
         }));
         assert!(message.contains("v(none)") && message.contains("unit"), "{message}");
@@ -255,29 +264,29 @@ mod tests {
 
     #[test]
     fn an_export_is_found_with_or_without_data_suffix() {
-        let plain = golden_with(&[("one", "1.0 2.0\n")]);
-        let suffixed = golden_with(&[("one.data", "1.0 2.0\n")]);
+        let plain = UnitGolden::golden_with(&[("one", "1.0 2.0\n")]);
+        let suffixed = UnitGolden::golden_with(&[("one.data", "1.0 2.0\n")]);
         assert_eq!(plain.real("one"), vec![(1.0, 2.0)]);
         assert_eq!(suffixed.real("one"), vec![(1.0, 2.0)]);
-        let complex = golden_with(&[("ac", "1.0e3 0.5 -0.5\n")]);
+        let complex = UnitGolden::golden_with(&[("ac", "1.0e3 0.5 -0.5\n")]);
         let rows = complex.complex("ac");
-        assert_eq!(rows[0].1, Complex { re: 0.5, im: -0.5 });
+        assert_eq!(rows[0].1, Complex { real: 0.5, imaginary: -0.5 });
         assert!((rows[0].1.magnitude() - 0.5_f64.sqrt()).abs() < 1e-15);
         assert!((rows[0].1.phase() + std::f64::consts::FRAC_PI_4).abs() < 1e-15);
     }
 
     #[test]
     fn a_grid_mismatch_names_the_point() {
-        let golden = golden_with(&[("g", "2.5e+01 0\n1.25892541e+03 0\n"), ("short", "1.0 0\n")]);
+        let golden = UnitGolden::golden_with(&[("g", "2.5e+01 0\n1.25892541e+03 0\n"), ("short", "1.0 0\n")]);
         // Half a unit in the last printed digit off matches, on either side.
         golden.same_grid("g", &[25.5, 1.2589254117941673e3]);
         golden.same_grid("g", &[24.5, 1258.9254051]);
         // One unit in the last printed digit off does not.
-        let message = panic_message(std::panic::AssertUnwindSafe(|| golden.same_grid("g", &[26.0, 1.2589254117941673e3])));
+        let message = PanicMessage::of(std::panic::AssertUnwindSafe(|| golden.same_grid("g", &[26.0, 1.2589254117941673e3])));
         assert!(message.contains("point 0") && message.contains("2.5e+01"), "{message}");
-        let message = panic_message(std::panic::AssertUnwindSafe(|| golden.same_grid("g", &[25.0, 1258.92542])));
+        let message = PanicMessage::of(std::panic::AssertUnwindSafe(|| golden.same_grid("g", &[25.0, 1258.92542])));
         assert!(message.contains("point 1") && message.contains("1.25892541e+03"), "{message}");
-        let message = panic_message(std::panic::AssertUnwindSafe(|| golden.same_grid("short", &[1.0, 2.0])));
+        let message = PanicMessage::of(std::panic::AssertUnwindSafe(|| golden.same_grid("short", &[1.0, 2.0])));
         assert!(message.contains('2') && message.contains('1'), "{message}");
     }
 
@@ -295,10 +304,10 @@ mod tests {
 
     #[test]
     fn a_wrong_row_count_names_both_counts() {
-        let golden = golden_with(&[("e", "1 2\n2 3\n3 4\n")]);
+        let golden = UnitGolden::golden_with(&[("e", "1 2\n2 3\n3 4\n")]);
         let rows = golden.real("e");
         golden.expect_rows("e", &rows, 3);
-        let message = panic_message(std::panic::AssertUnwindSafe(|| golden.expect_rows("e", &rows, 37)));
+        let message = PanicMessage::of(std::panic::AssertUnwindSafe(|| golden.expect_rows("e", &rows, 37)));
         assert!(message.contains("unit") && message.contains(" 3 rows") && message.contains("37"), "{message}");
     }
 }

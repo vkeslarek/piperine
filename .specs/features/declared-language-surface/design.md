@@ -10,7 +10,7 @@
 
 | # | Approach | Pros | Cons | Verdict |
 | - | -------- | ---- | ---- | ------- |
-| **A** ⭐ | **Existing registries become the single source of truth.** `TypeRegistry`/`CallableRegistry`/`SchemaRegistry` already exist and already anchor plain declarations; `extern` declarations register into the *same* tables (tagged `Extern`), sourced by parsing headers instead of hand-populating Rust tables. One new registry (`OperatorRegistry`) for runtime operators, which have no `piperine-lang`-level presence at all today. | Reuses proven infra; "declared-first" falls out for free — there is only ever one lookup path per kind, so nothing to keep in sync; smallest conceptual surface. | Requires touching each existing registry's population site (`ElabContext::new()`, plugin host, math/tasks/operator dispatch) — a real but bounded, mechanical migration. | **Recommended** |
+| **A** ⭐ | **Existing registries become the single source of truth.** `TypeRegistry`/`CallableRegistry`/`SchemaRegistry` already exist and already anchor plain declarations; `extern` declarations register into the *same* tables (tagged `Extern`), sourced by parsing headers instead of hand-populating Rust tables. One new registry (`OperatorRegistry`) for runtime operators, which have no `piperine-language`-level presence at all today. | Reuses proven infra; "declared-first" falls out for free — there is only ever one lookup path per kind, so nothing to keep in sync; smallest conceptual surface. | Requires touching each existing registry's population site (`ElabContext::new()`, plugin host, math/tasks/operator dispatch) — a real but bounded, mechanical migration. | **Recommended** |
 | B | **New parallel `ExternRegistry`, consulted as a fallback alongside the existing ones.** A single new table holds all `extern` decls; lookup tries plain declarations, then `ExternRegistry`, then (still) the old Rust tables if neither hits. | Least code touched per file. | Leaves the exact hole this feature exists to close: a name can still resolve through a Rust table with zero textual declaration, "just in case." Fails DLS-01/04 outright. | Reject |
 | C | **One monolithic `NameRegistry`** unifying types/callables/tasks/operators/attributes into a single map keyed by name. | Single lookup call everywhere. | Collapses structurally different contracts (a `CallableDef::validate_call` arity check is not the same shape as `SchemaShape`'s field list) into one lossy enum; violates MD-13 r1 (contracts first — the type itself should express what a "type name" vs "attribute schema" is, not a shared blob). | Reject |
 
@@ -29,7 +29,7 @@ graph TD
         T1["TypeRegistry<br/>(7 primitives hardcoded in Rust)"]
         T2["CallableRegistry<br/>(user fns only — math.rs bypasses it)"]
         T3["SchemaRegistry<br/>(rfport textual; device/port hardcoded in plugin host)"]
-        T4["codegen call_expr / eval::tasks<br/>(math fns, system tasks, operators —<br/>pure Rust string-match, no piperine-lang presence)"]
+        T4["codegen call_expr / eval::tasks<br/>(math fns, system tasks, operators —<br/>pure Rust string-match, no piperine-language presence)"]
     end
 ```
 
@@ -93,7 +93,7 @@ the registry.
 | System | Integration method |
 | ------ | ------------------- |
 | `piperine-codegen` (`emit::builder::call_expr`, `emit::analog_expr`, `flatten/analog.rs`'s operator recognition) | Stops string-matching for *existence* — receives an already-resolved "this identifier is `extern operator ddt`" fact from the POM (via a resolved-call annotation, see Data Models) and only looks up *how* to emit it. |
-| `piperine-lang`'s `eval/tasks.rs`, `eval/interp.rs`, `math.rs` | `MATH_FNS`/`Task` impls become implementation tables keyed by name, populated once and cross-checked at registration time against the `extern fn`/`extern task` declarations (a native impl with no matching `extern` decl is a *build-time* assertion failure — a Rust-side bug, distinct from DLS-04's PHDL-authoring error, see Error Handling). |
+| `piperine-language`'s `eval/tasks.rs`, `eval/interp.rs`, `math.rs` | `MATH_FNS`/`Task` impls become implementation tables keyed by name, populated once and cross-checked at registration time against the `extern fn`/`extern task` declarations (a native impl with no matching `extern` decl is a *build-time* assertion failure — a Rust-side bug, distinct from DLS-04's PHDL-authoring error, see Error Handling). |
 | `piperine-plugin`'s `host.rs` (`register_declared("device", …)`) | Replaced by parsing a stdlib-shipped `extern attribute device {...}`/`extern attribute port {...}` header (P4-AC5); plugin-contributed dynamic schemas (P4-AC6) additionally parse each loaded plugin's published `extern.phdl` stub through the *same* `SchemaRegistry` population path. |
 | `piperine-project` (header/module resolution, `use spice::…`) | Extern stub import mechanism (Context's "Agent's Discretion" item) resolved here: **recommend** auto-import — a loaded plugin's `extern.phdl` stub is parsed into the project's `ElabContext` alongside the stdlib headers, no explicit `use` required (mirrors how `headers/spice/` is available via `use spice::…` without per-plugin ceremony beyond the existing plugin-load step). |
 
@@ -105,7 +105,7 @@ the registry.
 
 - **Purpose**: Parse the six `extern` forms into distinct, span-carrying AST
   nodes.
-- **Location**: `crates/piperine-lang/src/parse/` (lexer keyword `extern`,
+- **Location**: `crates/piperine-language/src/parse/` (lexer keyword `extern`,
   parser productions alongside existing `fn`/`mod`/`impl`/`bundle`).
 - **New AST types** (see Data Models) — signature-only variants of the
   existing `FnDecl`/`ImplDecl` shapes plus two new leaf forms (`type`,
@@ -121,7 +121,7 @@ the registry.
 - **Purpose**: Make `TypeRegistry`/`CallableRegistry`/`SchemaRegistry` (and
   the new `OperatorRegistry`) the single lookup path per kind, populated from
   parsed declarations only.
-- **Location**: `crates/piperine-lang/src/elab/registry/`.
+- **Location**: `crates/piperine-language/src/elab/registry/`.
 - **Interfaces**:
   - `TypeRegistry::register(TypeDefKind::Extern { name, decl_span })`,
     `lookup` unchanged signature (types are not overloadable — one type per
@@ -270,8 +270,8 @@ the registry.
   breaking syntax change for any PHDL source using `real(x)`-shaped casts
   (known sites: `piperine-codegen/tests/analog_jit.rs`,
   `piperine-codegen/tests/digital_fusion.rs`,
-  `piperine-lang/tests/examples/sar_adc.phdl`,
-  `piperine-lang/tests/type_casts.rs` — enumerated in `context.md`); P4's
+  `piperine-language/tests/examples/sar_adc.phdl`,
+  `piperine-language/tests/type_casts.rs` — enumerated in `context.md`); P4's
   cast sub-phase must update all four in the same commit that deletes the
   `resolve.rs` special case, per the "existing suite stays green" invariant.
 - **Reuses**: `Expr::Path`/`DoubleColon` parsing, the impl-method table from
@@ -360,7 +360,7 @@ category's native table is cut over).
 | **Flag-day risk**: flipping "no declaration = fail loud" globally before P4 has authored the extern headers would break the entire stdlib (nothing resolves) | Sequencing between P1 and P4 | Every existing PHDL file fails to build the moment P1 lands, if enforcement is global from day one | **Per-category progressive enforcement** (Tech Decision below) — P1 ships the mechanism *inert* per category until that category's P4 sub-phase lands its `extern` declarations, then flips; never an all-or-nothing switch. |
 | `resolve.rs`'s `valid_diagnostics` hardcoded list and `eval/tasks.rs`'s `Task` registry are two disconnected sources for the same system-task category today | `elab/resolve.rs:25` | A task valid in one list but not the other is a latent inconsistency (not confirmed to currently misbehave, but structurally fragile) | P4's system-task sub-phase collapses both into the one `extern task` source — flagged now so Tasks doesn't miss it. |
 | `CallableRegistry::validate_call` is currently a no-op stub (`Ok(())` always) | `elab/registry/callables.rs:7` | Arity/type checking for calls has never been centrally enforced here — today's real checking (if any) happens deeper, likely in codegen/typecheck | P1 must give it a real body once `extern fn`/`extern task` carry full signatures — otherwise DLS-01 AC3's "signature mismatch is a normal type/arity error" has nowhere to live. |
-| 582-test suite touches nearly every stdlib header — P4 sub-phases each risk wide breakage | whole `piperine-lang`/`piperine-codegen` surface | A single mis-declared `extern` signature (wrong arity/type) breaks many unrelated tests at once | Mirrors `codegen-architecture`'s discipline: one sub-phase at a time, full-suite gate before the next; smallest sub-phase first (types) proves the mechanism before the riskiest one (operators). |
+| 582-test suite touches nearly every stdlib header — P4 sub-phases each risk wide breakage | whole `piperine-language`/`piperine-codegen` surface | A single mis-declared `extern` signature (wrong arity/type) breaks many unrelated tests at once | Mirrors `codegen-architecture`'s discipline: one sub-phase at a time, full-suite gate before the next; smallest sub-phase first (types) proves the mechanism before the riskiest one (operators). |
 | Runtime operators are the least precedented migration — today they're not just "unregistered," they're **unparsed as identifiers with special meaning** inside codegen (`resolve/pom/analog_ops.rs` et al. structurally recognize `ddt(...)` shape, not just name) | `piperine-codegen/src/resolve/pom/analog_ops.rs`, `flatten/analog.rs` | Some operators may carry structural meaning (e.g. `ddt` implies a companion-charge model, not just "call a function") that a flat `extern operator ddt(x: Real) -> Real;` signature doesn't fully capture | Design intentionally leaves *codegen's* operator semantics untouched (Out of Scope: "zero change to WHAT these surfaces compute") — `extern operator` declares the **name/arity/type** contract only; the special structural handling in `flatten`/`resolve/pom` stays exactly as-is, keyed off the same name. Flagged for Tasks-phase care, not a blocker. |
 | `extern impl`'s per-type method table is new plumbing with no existing analog (unlike the other 5 forms, which each map onto an existing registry) | New component | Higher implementation risk than the other 5 forms | Deliberately proven **early** on the smallest possible surface — casts (P4 sub-phase 2, right after types) — before it's asked to carry the riskier capability-dispatch semantics (`Add`/`Sub`/`Eq` for primitives), which stays last in the sub-phase order per Tech Decision below. |
 | Deleting the bare-name cast special case is a **breaking syntax change**, not a pure relocation — 4 known PHDL sites (`analog_jit.rs`, `digital_fusion.rs`, `sar_adc.phdl`, `type_casts.rs`) use `real(x)`/`bit(x)` today | `elab/resolve.rs:83-95` + the 4 sites (enumerated in `context.md`) | Deleting the special case without updating call sites in the same commit breaks the suite | The cast sub-phase's task must update all 4 sites atomically with the `resolve.rs` deletion — "existing suite stays green" invariant applies to this sub-phase exactly like every other; flagged so Tasks doesn't split it into "delete" then "fix call sites" across two commits (which would have a red middle state). |

@@ -78,7 +78,7 @@ euclid	Euclidean
 sub	subtraction, Appendix H's `checked_sub` and Rust's `Sub`
 mul	multiplication, Appendix H's `checked_mul` and Rust's `Mul`
 nan	not a number, Appendix H's `is_nan`
-rev	reversed order, Appendix H's `rev`; a git revision, the `rev` key of a Cargo (and Piperine.toml) git dependency, `GitRef::Rev`	diode_rev
+rev	reversed order, Appendix H's `rev`; a git revision, the `rev` key of a Cargo (and Piperine.toml) git dependency, `GitRef::Rev`
 fmt	the formatting trait
 eq	equality
 ne	inequality
@@ -115,3 +115,113 @@ milestone	a stage of the project plan (M1), which a diagnostic must not name
 xor	the exclusive or
 unswept	a refused form no one has yet probed for its owner (spec-closure sweeps it)
 refutable	a pattern that can fail to match a value (`let` without `else` needs an irrefutable one)
+si	the International System of Units (the SI suffix letters of a number literal)
+dpwm	digital pulse-width modulator, the buck slice's duty-cycle generator
+pid	proportional-integral-derivative controller, the buck slice's regulator
+variadic	a parameter that takes any number of arguments (the named variadic `..name: F`, Part I 3.2.11)
+revision	a dated change to the specification, whose removed special cases the revision note of the spec index (0.11) lists
+f16	the IEEE floating-point type of that width
+f32	the IEEE floating-point type of that width
+f64	the IEEE floating-point type of that width
+f128	the IEEE floating-point type of that width
+i8	the integer type of that signedness and width
+i16	the integer type of that signedness and width
+i32	the integer type of that signedness and width
+i64	the integer type of that signedness and width
+i128	the integer type of that signedness and width
+u8	the integer type of that signedness and width
+u16	the integer type of that signedness and width
+u32	the integer type of that signedness and width
+u64	the integer type of that signedness and width
+u128	the integer type of that signedness and width
+rc	a resistor-capacitor circuit
+rl	a resistor-inductor circuit
+rlc	a resistor-inductor-capacitor circuit
+db	decibel
+vt	the thermal voltage
+nd	numerator and denominator, the coefficient form of a Laplace filter
+zi	the z-domain, the discrete-time filter family
+pwm	pulse-width modulator
+adc	analog-to-digital converter
+dac	digital-to-analog converter
+pfd	phase-frequency detector
+pwl	piecewise-linear waveform
+sar	successive-approximation register
+dff	D flip-flop
+tgate	transmission gate
+tribuf	tri-state buffer
+pnjlim	the p-n junction voltage limiter of SPICE
+limexp	the limited exponential of Verilog-A
+chgtol	charge tolerance
+tnom	nominal temperature
+dtemp	device temperature offset
+pgood	the power-good signal
+ast	abstract syntax tree
+url	uniform resource locator
+utf	Unicode transformation format
+toml	the TOML file format
+serde	the serialization framework
+miette	the diagnostic rendering library
+faer	the linear algebra library
+cdylib	a C-compatible dynamic library crate type
+rlib	a Rust library crate type
+stdout	standard output
+stderr	standard error
+mkdocs	the documentation site generator
+fnv	the Fowler-Noll-Vo hash
+sha	the secure hash algorithm family
+lcg	linear congruential generator
+ulp	unit in the last place
+ulps	units in the last place
+mib	mebibyte
+cfg	the conditional-compilation attribute
+io	input and output
+pub	the visibility keyword
+ref	the reference keyword
+impls	implementations of a trait
+doc	a documentation comment
+inoise	input-referred noise
+onoise	output noise
+absdelta	the absolute-change threshold of a Verilog-AMS cross event
+abstols	absolute tolerances
+etols	energy tolerances
+ttols	time tolerances
+tau	a time constant
+vin	input voltage
+vout	output voltage
+bidir	a bidirectional port, the MSL direction
+maxrounds	the cap on the rounds of an operating-point search
+maxmicro	the cap on the micro-steps of a digital instant
+gshunt	shunt conductance
+vcrit	critical junction voltage
+nvt	the emission coefficient times the thermal voltage
+tfinal	the final time of an analysis
+setpoint	the target value of a regulator
+sii	the scattering parameter of a port with itself
+irq	interrupt request
+sda	serial data
+ram	random-access memory
+specs	specifications, the plural of spec
+irs	intermediate representations
+cj	zero-bias junction capacitance, the SPICE parameter cj0
+var	a watched variable, the MSL word
+vsignal	the voltage-signal nature of the test models
+lib	a library crate target
+bin	a binary crate target
+trbdf	the TR-BDF2 integration scheme
+reprs	plural of repr
+println	the Rust print macro
+api	the host API crate
+rs	the Rust source file suffix (`mod.rs`), and in a SPICE diode name its series resistance
+sim	the reserved `sim` stream of MSL text
+diode_iv	the ngspice twin of a diode current against voltage
+delay_tline	the ngspice twin of a delayed transmission line
+tran_dq	the ngspice twin of the charge derivative of a diode in transient
+sens_divider	the ngspice twin of a sensitivity analysis of a divider
+temp_res	the ngspice twin of a resistor over temperature
+tnom_res	the ngspice twin of a resistor at the nominal temperature
+isrc_r	the ngspice twin of a current source into a resistor
+diode_rev	the ngspice twin of a diode in reverse bias
+diode_rs	the ngspice twin of a diode with a series resistance
+src_lib_msl	the path `src/lib.msl`, the root file of a package
+under_src	below the `src` directory of a package

@@ -207,7 +207,7 @@ monitor need them.
 2. WHEN this feature merges THEN Appendix C.2 SHALL state the loop bound of §3.3.16, with a `spec_text` guard (MD-57).
 3. The system SHALL keep every command-line listing of the Book equal to the binary's output, the Book's chapter on unknown values edited where its examples now run.
 
-**Independent Test**: `cargo test -p piperine-lang --test spec_text` and `cargo test -p piperine-cli --test book --test docs`.
+**Independent Test**: `cargo test -p piperine-language --test spec_text` and `cargo test -p piperine-cli --test book --test docs`.
 
 ---
 
@@ -263,7 +263,7 @@ monitor need them.
 - `docs/spec/part_i_values.md` §1 rule 11, §1 rule 13, §3.3 (rules 1 to 16, the interactions and errors tables).
 - `docs/spec/part_vii_stdlib.md` §22.1.1 to §22.1.4.
 - `docs/spec/part_iv_behavior.md` §12.1.19, §13 rule 1; `docs/spec/part_vi_io.md` §19 rules 1 and 11 and the `finish` resolution.
-- `.specs/features/ir-rust/spec.md` row "One known flag per scalar"; `crates/piperine-transpile/src/rt/flag.rs` (`decide`, the fault); `crates/piperine-lang/src/elab/known.rs`, `lower.rs:186`, `lower.rs:256`, `contribute.rs:226` (today's refusals).
+- `.specs/features/ir-rust/spec.md` row "One known flag per scalar"; `crates/piperine-transpile/src/rt/flag.rs` (`decide`, the fault); `crates/piperine-language/src/elab/known.rs`, `lower.rs:186`, `lower.rs:256`, `contribute.rs:226` (today's refusals).
 - `.specs/STATE.md` MD-57, MD-63, MD-64; codegen context R1.
 
 ---

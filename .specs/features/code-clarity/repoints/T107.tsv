@@ -1,0 +1,6 @@
+# T107: the proof of msl-stdlib C90 (the analysis kind `Transient`, not `Tran`), left dangling when T106 removed the built-in
+# row `transient_is_a_builtin_variant` asserted; the kind is now `Analysis::Transient` of `std/core.msl`, which this test proves.
+replace piperine-language/pom::resolve::transient_is_a_builtin_variant piperine-language/std::library::transient_is_the_kind_and_tran_the_module
+# T107 renamed two tests whose subject changed: the core modules are std declarations now.
+replace piperine-language/pom::classify::builtin_instance_names_its_primitive piperine-language/pom::classify::a_core_module_instance_names_its_std_declaration
+replace piperine-language/std_declarations::an_extern_intrinsic_module_is_refused_p0001_where_it_is_used piperine-language/std_declarations::an_extern_intrinsic_module_places_when_it_is_a_core_module

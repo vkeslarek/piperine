@@ -1,0 +1,12 @@
+//! Numerical machinery, circuit-agnostic: sparse linear systems (`linear.rs`,
+//! `faer.rs`), solution history (`circular_array.rs`), initial values
+//! (`iv.rs`), scalar types (`num.rs`).
+
+pub mod circular_array;
+pub mod faer;
+pub mod initial_value;
+pub mod linear;
+pub mod number;
+pub mod singular;
+pub mod integration;
+pub mod newton_raphson;

@@ -1,5 +1,5 @@
-//! A library in the process, checked (design "Loaded"; RS-04 AC 5, RS-05). This is the one file
-//! of the feature with `unsafe` (RS-05 AC 4): opening a library, calling its one exported symbol
+//! A library in the process, checked (design "Loaded"). This is the one file
+//! of the feature with `unsafe`: opening a library, calling its one exported symbol
 //! and reading what it returns. Each block says which promise of abi.md it leans on.
 //!
 //! Order of events in [`Loaded::open`], each step before the next:
@@ -18,12 +18,12 @@
 
 use std::path::{Path, PathBuf};
 
-use piperine_abi::raw::{self, BytesMut, Library, List, Module};
+use piperine_abi::raw::{self, BytesMut, Library, List, CallModule};
 
 use crate::print::derive::SYMBOL as DERIVE_SYMBOL;
 
-use crate::cache::{Entry, Manifest};
-use crate::error::Error;
+use crate::cache::{CacheEntry, CacheManifest};
+use crate::error::TranspileError;
 
 /// The type of `piperine_abi_1` (abi.md §2 entry 1).
 type Export = extern "C" fn() -> *const Library;
@@ -50,13 +50,13 @@ impl Loaded {
     /// `Error::Load` naming the file; a library that fails its hash is not opened.
     ///
     /// Every successful open leaks one mapping (abi.md §12): one per distinct design.
-    pub fn open(entry: &Entry) -> Result<Loaded, Error> {
+    pub fn open(entry: &CacheEntry) -> Result<Loaded, TranspileError> {
         let file = entry.library();
-        let fail = |cause: String| Error::Load { file: file.clone(), cause };
+        let fail = |cause: String| TranspileError::Load { file: file.clone(), cause };
 
         let recorded = entry.manifest()?.library_sha256;
         let bytes = std::fs::read(&file).map_err(|e| fail(format!("cannot be read: {e}")))?;
-        let actual = Manifest::hash(&bytes);
+        let actual = CacheManifest::hash(&bytes);
         if actual != recorded {
             return Err(fail(format!("its bytes changed: sha256 {actual}, recorded {recorded}")));
         }
@@ -136,7 +136,7 @@ impl Loaded {
 
     /// The module called `name`. It lives until the process ends (abi.md §12), so it is
     /// `'static` whatever becomes of this `Loaded`.
-    pub fn module(&self, name: &str) -> Option<&'static Module> {
+    pub fn module(&self, name: &str) -> Option<&'static CallModule> {
         (0..self.library.modules.len())
             .filter_map(|i| self.library.modules.get(i))
             .find(|m| m.name().as_str() == name)

@@ -1,10 +1,11 @@
-//! The naming rules (CC-05): a declared name is made of words, or of terms of the domain glossary,
+//! The naming rules: a declared name is made of words, or of terms of the domain glossary,
 //! and a bare type name is declared once.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::allowance::Findings;
 use crate::item_scan::{ScannedKind, ItemScan, CodeOrigin, ScannedItem};
+use crate::ownership_rules::OwnershipRules;
 use crate::source_tree::SourceTree;
 
 /// The terms the domain spells in short form: names a reader already knows (`msl`, `abi`, `dc`).
@@ -89,9 +90,11 @@ impl Dictionary {
 }
 
 /// Splits a declared name into its lower-case word parts: on `_`, on case changes (an acronym run
-/// is one word: `ABIError` is `abi`, `error`) and around digits, which are dropped. A diagnostic code
-/// (one letter and exactly four digits between underscores: `p0001`, `e0341`) is the exception: it is
-/// one part of its own kind, kept whole, so a test may be named for the code it pins.
+/// is one word: `ABIError` is `abi`, `error`) and around digits, which are dropped. Two spellings
+/// are the exception and are kept whole, each as one part of its own kind: a diagnostic code (one
+/// letter and exactly four digits between underscores: `p0001`, `e0341`), so a test may be named for
+/// the code it pins, and a numeric type (`f64`, `u8`, `i128`: `f`, `i` or `u` with a bit width at
+/// the start of a word), so a name may say which type it is about.
 pub struct NameWords;
 
 impl NameWords {
@@ -99,6 +102,19 @@ impl NameWords {
     pub fn is_diagnostic_code(piece: &str) -> bool {
         let characters: Vec<char> = piece.chars().collect();
         characters.len() == 5 && characters[0].is_ascii_alphabetic() && characters[1..].iter().all(char::is_ascii_digit)
+    }
+
+    /// The length of the numeric type (`f64`, `u8`, `i128`) the characters start with, when they
+    /// start one: `f`, `i` or `u`, a bit width, and no lower-case letter right after it, at the
+    /// start of a word.
+    fn numeric_type_length(characters: &[char], at_word_start: bool) -> Option<usize> {
+        if !at_word_start || !matches!(characters.first()?.to_ascii_lowercase(), 'f' | 'i' | 'u') {
+            return None;
+        }
+        let width: String = characters[1..].iter().take_while(|character| character.is_ascii_digit()).collect();
+        let length = 1 + width.len();
+        let ends_word = !characters.get(length).is_some_and(|next| next.is_lowercase());
+        (["8", "16", "32", "64", "128"].contains(&width.as_str()) && ends_word).then_some(length)
     }
 
     /// The word parts of `name`.
@@ -111,7 +127,9 @@ impl NameWords {
             }
             let characters: Vec<char> = piece.chars().collect();
             let mut current = String::new();
-            for (at, &character) in characters.iter().enumerate() {
+            let mut at = 0;
+            while at < characters.len() {
+                let character = characters[at];
                 let lower_to_upper = character.is_uppercase() && at > 0 && characters[at - 1].is_lowercase();
                 let acronym_end = character.is_uppercase() && at > 0 && characters[at - 1].is_uppercase() && characters.get(at + 1).is_some_and(|next| next.is_lowercase());
                 if !character.is_alphabetic() || lower_to_upper || acronym_end {
@@ -120,9 +138,15 @@ impl NameWords {
                         current.clear();
                     }
                 }
+                if let Some(length) = Self::numeric_type_length(&characters[at..], current.is_empty()) {
+                    words.push(characters[at..at + length].iter().collect::<String>().to_lowercase());
+                    at += length;
+                    continue;
+                }
                 if character.is_alphabetic() {
                     current.push(character);
                 }
+                at += 1;
             }
             if !current.is_empty() {
                 words.push(current.to_lowercase());
@@ -140,10 +164,10 @@ impl NamingRules {
     const NAMED: [ScannedKind; 8] = [ScannedKind::Type, ScannedKind::Trait, ScannedKind::Field, ScannedKind::Variant, ScannedKind::Method, ScannedKind::FreeFunction, ScannedKind::NestedFunction, ScannedKind::Module];
 
     /// Every declared name is made of words of the dictionary or terms of the glossary; the name of a
-    /// method of a trait `impl` is the trait's, and is left out.
+    /// method of a trait `impl` is the trait's, and is left out, and so is a golden's (generated output, : its names are the model's).
     pub fn undeclared_words(scan: &ItemScan, glossary: &Glossary, dictionary: &Dictionary) -> Findings {
         let mut findings = Findings::new();
-        for item in scan.items().iter().filter(|item| Self::NAMED.contains(&item.kind) && !item.is_documentation_exempt()) {
+        for item in scan.items().iter().filter(|item| Self::NAMED.contains(&item.kind) && !item.is_documentation_exempt() && !OwnershipRules::is_golden(&item.file)) {
             if !Self::is_made_of_words(&item.name, glossary, dictionary) {
                 findings.add(&item.crate_name, format!("{}::{}", item.file.display(), item.name));
             }
@@ -160,20 +184,23 @@ impl NamingRules {
 
     /// Whether every word of `name` is in the glossary or the dictionary, glossary compounds read
     /// whole, and the name is not one in which a glossary term means something else.
-    fn is_made_of_words(name: &str, glossary: &Glossary, dictionary: &Dictionary) -> bool {
+    pub fn is_made_of_words(name: &str, glossary: &Glossary, dictionary: &Dictionary) -> bool {
         if glossary.means_otherwise_in(name) {
             return false;
         }
-        let mut remaining = NameWords::of(name).join("_");
+        let mut remaining = format!("_{}_", NameWords::of(name).join("_"));
         for compound in glossary.compounds() {
-            remaining = remaining.replace(compound.as_str(), "_");
+            let whole = format!("_{compound}_");
+            while remaining.contains(&whole) {
+                remaining = remaining.replace(&whole, "_");
+            }
         }
         remaining.split('_').filter(|word| !word.is_empty()).all(|word| glossary.holds(word) || dictionary.holds(word) || NameWords::is_diagnostic_code(word))
     }
 
-    /// No type name is declared twice in product code, in one crate or across crates.
+    /// No type name is declared twice in product code or in a fixtures crate, in one crate or across crates.
     pub fn repeated_type_names(scan: &ItemScan) -> Findings {
-        let types: Vec<&ScannedItem> = scan.items().iter().filter(|item| matches!(item.kind, ScannedKind::Type | ScannedKind::Trait) && item.origin == CodeOrigin::Product).collect();
+        let types: Vec<&ScannedItem> = scan.items().iter().filter(|item| matches!(item.kind, ScannedKind::Type | ScannedKind::Trait) && (item.origin == CodeOrigin::Product || SourceTree::is_fixtures_crate(&item.crate_name))).collect();
         let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
         for item in &types {
             *counts.entry(item.name.as_str()).or_default() += 1;
@@ -191,12 +218,47 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_type_declared_twice_in_a_fixtures_crate_is_found_and_in_a_plain_test_file_it_is_not() {
+        let twice = ItemScan::of(&SourceTree::of_sources(&[
+            ("crates/piperine-device-fixtures/src/lib.rs", "pub mod a;\npub mod b;\n"),
+            ("crates/piperine-device-fixtures/src/a.rs", "pub struct Resistor;\n"),
+            ("crates/piperine-device-fixtures/src/b.rs", "pub struct Resistor;\n"),
+        ]));
+        assert_eq!(NamingRules::repeated_type_names(&twice).count(), 2);
+        let tests = ItemScan::of(&SourceTree::of_sources(&[
+            ("crates/demo/tests/a.rs", "struct Resistor;\n"),
+            ("crates/demo/tests/b.rs", "struct Resistor;\n"),
+        ]));
+        assert_eq!(NamingRules::repeated_type_names(&tests).count(), 0);
+    }
+
+    #[test]
+    fn a_golden_names_are_not_judged_and_those_of_other_test_files_are() {
+        let scan = ItemScan::of(&SourceTree::of_sources(&[
+            ("crates/demo/tests/golden/isource.rs", "pub struct Isource;\n"),
+            ("crates/demo/tests/other.rs", "struct Isource;\n"),
+        ]));
+        let findings = NamingRules::undeclared_words(&scan, &Glossary::parse("glossary", ""), &Dictionary::parse("source\n"));
+        assert_eq!(findings.count(), 1);
+    }
+
+    #[test]
     fn names_split_on_underscores_case_acronyms_and_digits() {
         assert_eq!(NameWords::of("lower_expr_unchecked"), vec!["lower", "expr", "unchecked"]);
         assert_eq!(NameWords::of("ABIError"), vec!["abi", "error"]);
         assert_eq!(NameWords::of("TrBdf2"), vec!["tr", "bdf"]);
         assert_eq!(NameWords::of("atan2"), vec!["atan"]);
         assert_eq!(NameWords::of("HostCx"), vec!["host", "cx"]);
+    }
+
+    #[test]
+    fn a_numeric_type_is_one_part_at_the_start_of_a_word_and_a_lone_letter_is_not() {
+        assert_eq!(NameWords::of("from_f64"), vec!["from", "f64"]);
+        assert_eq!(NameWords::of("NearestF64"), vec!["nearest", "f64"]);
+        assert_eq!(NameWords::of("u128_bits"), vec!["u128", "bits"]);
+        assert_eq!(NameWords::of("Utf8"), vec!["utf"]);
+        assert_eq!(NameWords::of("elf64"), vec!["elf"]);
+        assert_eq!(NameWords::of("f7"), vec!["f"]);
     }
 
     #[test]
@@ -219,6 +281,16 @@ mod tests {
         assert!(NamingRules::is_made_of_words("lower_ac_stim", &glossary, &dictionary));
         assert!(!NamingRules::is_made_of_words("lower_expr", &glossary, &dictionary));
         assert!(!NamingRules::is_made_of_words("x", &glossary, &dictionary));
+    }
+
+    #[test]
+    fn a_glossary_compound_is_read_whole_and_never_inside_a_longer_word() {
+        let glossary = Glossary::parse("glossary", "temp_res\tthe name of an ngspice twin\n");
+        let dictionary = Dictionary::parse("temp\nresistance\nresistor\n");
+        assert!(NamingRules::is_made_of_words("temp_res", &glossary, &dictionary));
+        assert!(NamingRules::is_made_of_words("temp_resistance", &glossary, &dictionary));
+        assert!(NamingRules::is_made_of_words("temp_res_temp_res", &glossary, &dictionary));
+        assert!(!NamingRules::is_made_of_words("temp_res_x", &glossary, &dictionary));
     }
 
     #[test]

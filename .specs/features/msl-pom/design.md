@@ -7,7 +7,7 @@
 
 ## Architecture Overview
 
-The POM is a new module `piperine_lang::pom`, beside `piperine_lang::msl`. One call builds it:
+The POM is a new module `piperine_language::pom`, beside `piperine_language::msl`. One call builds it:
 
 ```rust
 // From disk: the root file, then every `mod b;` by Rust's rules (b.msl or b/mod.msl).
@@ -64,21 +64,21 @@ A is chosen. B loses `Send + Sync` and serde for a small gain in spelling. C is 
 
 | Component | Location | How to Use |
 | --------- | -------- | ---------- |
-| Parser entry | `crates/piperine-lang/src/msl/parser/entry.rs` (`parse`, `ParseResult`) | the builder calls it once per source and keeps both fields |
-| Syntax tree | `crates/piperine-lang/src/msl/ast.rs` | input of lowering, output of `to_ast`; its leaf enums (`UnOp`, `BinOp`, `LitKind`, `Dir`, `Quantity`, `BehaviorKind`) are re-exported by `pom`, not copied |
+| Parser entry | `crates/piperine-language/src/msl/parser/entry.rs` (`parse`, `ParseResult`) | the builder calls it once per source and keeps both fields |
+| Syntax tree | `crates/piperine-language/src/msl/ast.rs` | input of lowering, output of `to_ast`; its leaf enums (`UnOp`, `BinOp`, `LitKind`, `Dir`, `Quantity`, `BehaviorKind`) are re-exported by `pom`, not copied (as built: `Quantity` is exported as `QuantityRole`, because the reflection handle `Quantity` takes that name in `pom` and one public name cannot be both) |
 | Structural equality of the AST | `ast::Loc` (compares equal to any `Loc`) | the lossless test is `file.to_ast() == parsed.file` |
-| Diagnostics | `crates/piperine-lang/src/msl/diag.rs` (`Diagnostic`, `render`) | POM diagnostics are the same type, wrapped with a `FileId` |
-| Spans | `crates/piperine-lang/src/msl/span.rs` | every node stores a `Span` |
-| Spec corpus extraction | `crates/piperine-lang/tests/support/spec_corpus.rs` (`corpus`, `extract`, `Class`) | `#[path]`-included by `pom_corpus.rs`, `pom_reflect.rs` and `pom_docs.rs` |
-| Prior art, not a template | `git show 2a5db571:crates/piperine-lang/src/pom/mod.rs` | the old VAMS POM; read for the navigability lesson only |
+| Diagnostics | `crates/piperine-language/src/msl/diag.rs` (`Diagnostic`, `render`) | POM diagnostics are the same type, wrapped with a `FileId` |
+| Spans | `crates/piperine-language/src/msl/span.rs` | every node stores a `Span` |
+| Spec corpus extraction | `crates/piperine-language/tests/support/spec_corpus.rs` (`corpus`, `extract`, `Class`) | `#[path]`-included by `pom_corpus.rs`, `pom_reflect.rs` and `pom_docs.rs` |
+| Prior art, not a template | `git show 2a5db571:crates/piperine-language/src/pom/mod.rs` | the old VAMS POM; read for the navigability lesson only |
 
 ### Integration Points
 
 | System | Integration Method |
 | ------ | ------------------ |
-| `crates/piperine-lang/Cargo.toml` | `serde.workspace = true` (dependency); `serde_json = "1"` and `tempfile.workspace = true` (dev-dependencies) |
+| `crates/piperine-language/Cargo.toml` | `serde.workspace = true` (dependency); `serde_json = "1"` and `tempfile.workspace = true` (dev-dependencies) |
 | `msl/diag.rs`, `msl/span.rs`, `msl/ast.rs` | `Diagnostic.code` becomes `Cow<'static, str>` (constructors unchanged: they still take `&'static str`); `Serialize`/`Deserialize` derived on `Diagnostic`, `Span`, `Loc` and the leaf enums the POM reuses. No other parser or AST edit |
-| `piperine-lang` crate root | `pub mod pom;` in `lib.rs`; the crate doc line "MSL elaboration is not built yet" is rewritten |
+| `piperine-language` crate root | `pub mod pom;` in `lib.rs`; the crate doc line "MSL elaboration is not built yet" is rewritten |
 | `mkdocs.yml` | a nav section "Object model" listing `docs/pom/*.md` |
 | rustdoc | `pom::guide` includes each `docs/pom/*.md` with `#[doc = include_str!(...)]`, so their `rust` fences run as doctests |
 | Later features (type checker, elaborator, LSP) | read the `Design`; attach results in side tables keyed by the ids |
@@ -87,7 +87,7 @@ A is chosen. B loses `Send + Sync` and serde for a small gain in spelling. C is 
 
 ## Components
 
-All paths are under `crates/piperine-lang/src/pom/`.
+All paths are under `crates/piperine-language/src/pom/`.
 
 ### Ids (`ids.rs`)
 
@@ -114,7 +114,7 @@ All paths are under `crates/piperine-lang/src/pom/`.
 - **Interfaces**:
   - `pub trait SourceProvider { fn read(&self, path: &Path) -> Option<Vec<u8>>; fn canonical(&self, path: &Path) -> PathBuf; }`
   - `pub struct DiskSources;` (reads the filesystem; `canonical` is `std::fs::canonicalize`, falling back to the path) and `pub struct MemorySources` (a `BTreeMap<PathBuf, String>`; `canonical` is the normalized path).
-  - `pub(crate) fn mod_candidates(declaring_file: &Path, inline_mods: &[String], name: &str) -> [PathBuf; 2]`
+  - `pub(crate) ModLayout::new(declaring_file: &Path, is_root: bool, inline_mods: &[String]).candidates(name) -> [PathBuf; 2]` (as built: `is_root` is a third parameter, because a root file such as `top.msl` keeps its children beside it like `mod.msl` does and the path alone cannot say which file is the root)
 - **The rule** (rustc's, with `.msl` for `.rs` and `mod.msl` for `mod.rs`). Let `dir` be the directory that holds the children of the declaring file: the file's own directory when the file is the root or is named `mod.msl`; otherwise `<file's directory>/<file stem>`. Inside inline modules `a`, `b` add `a/b`. Then `mod c;` has the candidates `dir/c.msl` and `dir/c/mod.msl`.
 - **Outcomes**: exactly one candidate readable → that file is parsed with `parse_bytes` (invalid UTF-8 is the parser's own diagnostic) and lowered under an `External` namespace. None, both, or a canonical path already on the chain of files being loaded → no file, an empty namespace, `E0161` at the `mod` item naming the candidates (and "cycle" in the third case). An unreadable root → an empty root file and one `E0161`.
 - `#[path]` has no meaning (spec B.1).
@@ -306,14 +306,14 @@ No POM function panics on any input. `unwrap`/`expect` appear only where an inva
 
 | Concern | Location (file:line) | Impact | Mitigation |
 | ------- | -------------------- | ------ | ---------- |
-| `ast::Loc` compares equal to every `Loc`, so the lossless test cannot see a wrong span | `crates/piperine-lang/src/msl/ast.rs:38` | a POM node with a wrong span passes `to_ast` equality | spans are tested on their own: POM-06 AC 2 compares `text()` with the authored text (T18) |
-| Recursive lowering over 256 nested levels | `crates/piperine-lang/src/msl/parser/entry.rs:272` (`MAX_DEPTH`) | stack overflow on a 2 MiB test thread | POM-14 AC 3 (T18); if it overflows, wrap the recursive body functions in `stacker::maybe_grow` (`stacker` is already in the dependency graph through `chumsky`) |
+| `ast::Loc` compares equal to every `Loc`, so the lossless test cannot see a wrong span | `crates/piperine-language/src/msl/ast.rs:38` | a POM node with a wrong span passes `to_ast` equality | spans are tested on their own: POM-06 AC 2 compares `text()` with the authored text (T18) |
+| Recursive lowering over 256 nested levels | `crates/piperine-language/src/msl/parser/entry.rs:272` (`MAX_DEPTH`) | stack overflow on a 2 MiB test thread | POM-14 AC 3 (T18); if it overflows, wrap the recursive body functions in `stacker::maybe_grow` (`stacker` is already in the dependency graph through `chumsky`) |
 | The value grammar is Rust's: full name resolution is large | `docs/spec/index.md` §0.4 | scope creep into a Rust front end | lookup order fixed above; traits are names only; anything needing inference is `Deferred` |
 | No standard-library source exists | `docs/spec/part_vii_stdlib.md` | galleries report `E0161` on `Bit`, `Electrical`, `idt` | prelude-source mechanism; a fixture prelude for tests (`tests/fixtures/pom/prelude.msl`); spec Q2 |
 | The spec has never been compiled (G.38) | `docs/spec/appendix_g_scope.md` | a gallery may hold a name error the POM now reports | corpus tests assert no panic and consistent invariants, not zero diagnostics; real findings are reported to the user, the spec is not edited by this feature |
-| Other workspace crates do not build | workspace root | `--workspace` commands fail | every command is `-p piperine-lang`; `suite_hygiene` (root crate) cannot run, so its rules are followed by hand: `//!` header, no `#[ignore]`, no file-scope `#![allow]` |
+| Other workspace crates do not build | workspace root | `--workspace` commands fail | every command is `-p piperine-language`; `suite_hygiene` (root crate) cannot run, so its rules are followed by hand: `//!` header, no `#[ignore]`, no file-scope `#![allow]` |
 | Handle boilerplate without macros | `src/pom/reflect/` | repeated accessors drift apart | the common accessors are provided methods of `Reflect`; POM-13 AC 2 forces every method into the reference |
-| `Diagnostic.code` is `&'static str`, which `Deserialize` cannot produce | `crates/piperine-lang/src/msl/diag.rs:15` | the design could not be deserialized | the field becomes `Cow<'static, str>`; `Diagnostic::new` keeps its signature; the five `msl_*` targets must stay green in the task that changes it (T1) |
+| `Diagnostic.code` is `&'static str`, which `Deserialize` cannot produce | `crates/piperine-language/src/msl/diag.rs:15` | the design could not be deserialized | the field becomes `Cow<'static, str>`; `Diagnostic::new` keeps its signature; the five `msl_*` targets must stay green in the task that changes it (T1) |
 | `serde_json` refuses input nested deeper than 128 | the retained `ast::File` | a deep model would serialize but not deserialize | the AST is not serialized (rebuilt from text); arenas are flat |
 | Symlinked directories can make `mod` loading loop | `source.rs` | endless loading | the chain of canonical paths being loaded is checked before each read (POM-01 AC 9) |
 | `CLAUDE.md` still describes the VAMS pipeline | `CLAUDE.md` | misleads workers | out of scope here; tasks.md states the facts workers need |

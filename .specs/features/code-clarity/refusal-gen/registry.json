@@ -19,6 +19,10 @@
   "family": "Pattern",
   "name": "Pattern"
  },
+ "`Iterator<T>` written as a type in a model (H.9)": {
+  "family": "Value",
+  "name": "IteratorTypeWrittenInModel"
+ },
  "`Option::default()` without the payload type written as `Option::<T>::default()`": {
   "family": "Generics",
   "name": "OptionDefaultWithoutPayloadTypeWrittenAs"
@@ -31,13 +35,17 @@
   "family": "Value",
   "name": "OptionWithoutOneTypeArgument"
  },
+ "`Range<T>` written as a type in a model (H.9)": {
+  "family": "Value",
+  "name": "RangeTypeWrittenInModel"
+ },
  "`Self` outside an `impl` or a trait": {
   "family": "Generics",
   "name": "SelfOutsideImplOrTrait"
  },
- "`analysis` of a kind other than `Static`, `Dc`, `Transient`, `Ac` or `Noise`": {
+ "`analysis` of something other than a variant of `Analysis`": {
   "family": "Analog",
-  "name": "AnalysisOfKindOtherThanStaticDc"
+  "name": "AnalysisOfSomethingOtherThanAnAnalysisVariant"
  },
  "`as` cast": {
   "family": "Value",
@@ -171,7 +179,7 @@
   "family": "Item",
   "name": "OnReaction"
  },
- "`parse_table` or `parse_hex` outside a `const`: a run never reads a file (\u00a720)": {
+ "`parse_table` or `parse_hex` outside a `const`: a run never reads a file (§20)": {
   "family": "Analog",
   "name": "ParseTableOrParseHexOutsideConst"
  },
@@ -227,17 +235,13 @@
   "family": "Digital",
   "name": "OfConstArgument"
  },
- "`{}` whose result type is not written (the array type is the `const`'s, \u00a722.6.4 rule 2)": {
+ "`{}` whose result type is not written (the array type is the `const`'s, §22.6.4 rule 2)": {
   "family": "Analog",
   "name": "WhoseResultTypeIsNotWrittenArray"
  },
  "`{}` with a width that is not an integer literal": {
   "family": "Value",
   "name": "WithWidthThatIsNotIntegerLiteral"
- },
- "`{}` with an argument that is not a closure": {
-  "family": "Value",
-  "name": "WithArgumentThatIsNotClosure"
  },
  "`{}` with these generic arguments": {
   "family": "Digital",
@@ -593,7 +597,7 @@
   "family": "Structure",
   "name": "ChoiceOfArraysOfTemplatesWithNo"
  },
- "a closure argument that is not a closure literal": {
+ "an `and_then` argument that is not a closure literal: a function whose result is an `Option` is no function value, so only a closure literal is inlined": {
   "family": "Value",
   "name": "ClosureArgumentThatIsNotClosureLiteral"
  },
@@ -820,7 +824,7 @@
   "family": "Constant",
   "name": "FunctionBoundByPatternThatIsNot"
  },
- "a function of \u00a722.1 called with the wrong number of arguments": {
+ "a function of §22.1 called with the wrong number of arguments": {
   "family": "Analog",
   "name": "FunctionOfCalledWithWrongNumberOf"
  },
@@ -1517,10 +1521,6 @@
   "family": "Value",
   "name": "IteratorMethodOutsideAppendix"
  },
- "an iterator row with an argument that is not a closure": {
-  "family": "Value",
-  "name": "IteratorRowWithArgumentThatIsNot"
- },
  "an iterator that is not a chain written where it is used or bound by a `let`": {
   "family": "Value",
   "name": "IteratorThatIsNotChainWrittenWhere"
@@ -1717,14 +1717,6 @@
  "method `{}`": {
   "family": "Value",
   "name": "Method"
- },
- "method `{}` defined by the project (the checker knows only the stdlib's own `{}`)": {
-  "family": "Value",
-  "name": "MethodDefinedByProjectCheckerKnowsOnly"
- },
- "method `{}` on `Bit<{}>`: it is the edge of a `Bit` of `bool` or of a `Logic` of one level": {
-  "family": "Analog",
-  "name": "MethodOnBitItIsEdgeOf"
  },
  "method `{}` on `{}`": {
   "family": "Value",

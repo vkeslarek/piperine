@@ -196,7 +196,7 @@ why: a pin's field has one known byte per element. G6 records this as a provisio
 2. WHEN this feature merges THEN Appendix C.2 SHALL state that this implementation tracks one flag per value, and Appendix G SHALL record G6 as decided.
 3. WHEN `logic::<u4>("10xx")` is evaluated THEN the system SHALL give a value with every level unknown.
 
-**Independent Test**: `cargo test -p piperine-lang --test spec_text`, and the probe of S6 checked to give 9 by a test that names the rule.
+**Independent Test**: `cargo test -p piperine-language --test spec_text`, and the probe of S6 checked to give 9 by a test that names the rule.
 
 ---
 

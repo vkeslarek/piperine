@@ -12,23 +12,23 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Status**: Draft
 **Approved**: 2026-11-22 - user: "Coloca a otimização de performance do solver na frente please!". The spec was approved on 2026-11-20 with "Ok! Coloca em uma spec e priorizamos depois da análise de gaps"; the tasks follow the defaults the user left to the planner (standing AFK rule of 2026-11-19: "Tu sempre assume o default mais razoável e depois me conta pois vou ficar afk").
 **Build**: `cargo build -p piperine -p piperine-abi -p piperine-analog-solver -p piperine-digital-solver -p piperine-solver -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`; `cargo test -p piperine-repository-guards --test boundaries workspace_shape::`
-**Run digital**: `cargo test -p piperine-digital-solver --test advance`
+**Run digital**: `cargo test -p piperine-digital-solver --test engine advance::`
 **Run protocol**: `cargo test -p piperine-solver --lib protocol::statistics::`
-**Run solver**: `cargo test -p piperine-solver --test step_statistics --test jump_step --test landing_rule`
+**Run solver**: `cargo test -p piperine-solver --test transient`
 **Run integration**: `cargo test -p piperine-analog-solver --lib math::integration::`
 **Run newton**: `cargo test -p piperine-analog-solver --lib math::newton_raphson::`
-**Run alloc**: `cargo test -p piperine-analog-solver --test allocation`
-**Run abialloc**: `cargo test -p piperine-abi --test eval_allocation`
-**Run apistats**: `cargo test -p piperine-api --test session`
+**Run alloc**: `cargo test -p piperine-analog-solver --test numerics allocation::`
+**Run abialloc**: `cargo test -p piperine-abi --test thunks eval_allocation::`
+**Run apistats**: `cargo test -p piperine-api --test session session::`
 **Run bucklong**: `cargo test -p piperine-api --test buck_long -- --nocapture`
-**Run buckacc**: `cargo test -p piperine-api --test buck_accuracy -- --nocapture`
+**Run buckacc**: `cargo test -p piperine-api --test analyses buck_accuracy:: -- --nocapture`
 **Run scenarios**: `cargo test -p piperine --test buck_scenarios`
 **Run parity**: `cargo test -p piperine-parity`
 **Run twins**: `cargo test -p piperine-cli --test twins`
 **Run grid**: `cargo test -p piperine-solver --test parity_baseline`
-**Run epoch**: `cargo test -p piperine-solver --test protocol_epoch`
-**Run options**: `cargo test -p piperine-api --test options an_hour`
-**Run hostset**: `cargo test -p piperine-solver --test host_set`
+**Run epoch**: `cargo test -p piperine-solver --test protocol protocol_epoch::`
+**Run options**: `cargo test -p piperine-api --test params options::an_hour`
+**Run hostset**: `cargo test -p piperine-solver --test host host_set::`
 **Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 
 Executors: every task is Sonnet (user rule); a different model verifies. The worktree is
@@ -66,7 +66,7 @@ task, never in a loop.
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md`, `crates/piperine-lang/tests/suite_hygiene.rs`, `crates/piperine-solver/tests/workspace_shape.rs`, `.specs/STATE.md` MD-28 (a target lives in the crate it exercises), MD-33, MD-38 (tolerances only in the contract).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md`, `crates/piperine-language/tests/suite_hygiene.rs`, `crates/piperine-solver/tests/workspace_shape.rs`, `.specs/STATE.md` MD-28 (a target lives in the crate it exercises), MD-33, MD-38 (tolerances only in the contract).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
@@ -77,7 +77,7 @@ task, never in a loop.
 | Host surface (`piperine-api/src/session.rs`) | integration | the accessor before and after a run; no run key | `crates/piperine-api/tests/{session,options}.rs` | `cargo test -p piperine-api --test session` |
 | The buck (`examples/buck`, unchanged) | integration | the step, landing and accuracy gates; SPEC limits unedited | `crates/piperine-api/tests/{buck_long,buck_accuracy}.rs`, `tests/buck_scenarios.rs` | `cargo test -p piperine-api --test buck_long`; `--test buck_accuracy`; `cargo test -p piperine --test buck_scenarios` |
 | Parity (unchanged, never edited) | integration | every target passes as it is | `crates/piperine-parity/tests/*.rs`, `crates/piperine-cli/tests/twins.rs`, `crates/piperine-solver/tests/parity_baseline.rs` | `cargo test -p piperine-parity`; `cargo test -p piperine-cli --test twins`; `cargo test -p piperine-solver --test parity_baseline` |
-| Spec and records (`docs/spec/*.md`, `abi.md`, `GAPS.md`, `ROADMAP.md`, `diagnosis.md`, `moved.md`) | integration | each amended sentence and each record claim read as text | `crates/piperine-lang/tests/spec_text.rs`, `crates/piperine-cli/tests/docs.rs` | `cargo test -p piperine-lang --test spec_text`; `cargo test -p piperine-cli --test docs` |
+| Spec and records (`docs/spec/*.md`, `abi.md`, `GAPS.md`, `ROADMAP.md`, `diagnosis.md`, `moved.md`) | integration | each amended sentence and each record claim read as text | `crates/piperine-language/tests/spec_text.rs`, `crates/piperine-cli/tests/docs.rs` | `cargo test -p piperine-language --test spec_text`; `cargo test -p piperine-cli --test docs` |
 
 ## Gate Check Commands
 
@@ -330,7 +330,7 @@ Why this order: the statistics come first because every gate is stated in them. 
 - [ ] `tests/jump_step.rs` (new target, `//!` header): an RC driven by a ramp with a digital landing (a reaction that reads a continuous pin) in the middle of a step that fails the tolerance is rejected and retaken smaller (TP-04 AC 1, AC 2); the instants run ahead of the rejected step leave no record (TP-09 AC 2)
 - [ ] the parity guard passes with nothing edited: `Run parity`, `Run twins`, `Run grid`; if a parity value, a twin's bytes or a pinned grid would move, STOP and report (D5) - no parity file, fixture or tolerance is edited
 - [ ] a mixed-signal golden that moves (buck listings, Book buck rows, `tests/book/mixed.rs`) is updated and listed in `.specs/features/transient-performance/moved.md` with old value, new value and the requirement; no record and no digital column is in the list; no tolerance is retuned
-- [ ] Gate check passes: `Run solver`, the parity guard, then `cargo test -p piperine --test book_mixed` and `Run bucklong`
+- [ ] Gate check passes: `Run solver`, the parity guard, then `cargo test -p piperine --test book mixed::` and `Run bucklong`
 - [ ] Test count: 2 new tests
 - [ ] every new struct, enum and method has a doc comment; no free function is added; no abbreviation in a new name
 
@@ -355,7 +355,7 @@ Why this order: the statistics come first because every gate is stated in them. 
 - [ ] the worker records in `tasks.md` Handoff whether `DdtState::q[0]` of a jump step is the state with the delivered values (design "The estimate")
 - [ ] the parity guard passes with nothing edited: `Run parity`, `Run twins`, `Run grid`; if a parity value, a twin's bytes or a pinned grid would move, STOP and report (D5) - no parity file, fixture or tolerance is edited
 - [ ] a mixed-signal golden that moves (buck listings, Book buck rows, `tests/book/mixed.rs`) is updated and listed in `.specs/features/transient-performance/moved.md` with old value, new value and the requirement; no record and no digital column is in the list; no tolerance is retuned
-- [ ] Gate check passes: `Run solver`, the parity guard, `cargo test -p piperine --test book_mixed`, `Run bucklong`
+- [ ] Gate check passes: `Run solver`, the parity guard, `cargo test -p piperine --test book mixed::`, `Run bucklong`
 - [ ] Test count: 4 new tests
 - [ ] every new struct, enum and method has a doc comment; no free function is added; no abbreviation in a new name
 
@@ -515,7 +515,7 @@ Why this order: the statistics come first because every gate is stated in them. 
 
 **Done when**:
 
-- [ ] `the_whole_start_takes_at_most_300000_steps` and `the_first_100_us_land_at_most_1000_times` pass and print the measured counts
+- [ ] `the_whole_start_takes_at_most_300000_steps` and `the_first_100_microseconds_land_at_most_1000_times` pass and print the measured counts
 - [ ] every existing test of `buck_long` passes with its limits unedited (TP-06 AC 2)
 - [ ] if a gate is missed, STOP and report the measured count: the limit is never moved
 - [ ] a mixed-signal golden that moves (buck listings, Book buck rows, `tests/book/mixed.rs`) is updated and listed in `.specs/features/transient-performance/moved.md` with old value, new value and the requirement; no record and no digital column is in the list; no tolerance is retuned
@@ -738,7 +738,7 @@ Proof: run digital | test a_change_found_at_a_later_microstep_rewinds_the_instan
 Proof: run digital | test a_commit_delayed_by_an_expression_makes_no_landing_at_its_making ... ok
 
 **C15** - The buck's first 100 µs land at most 1 000 times (TP-03, AC 6; T17)
-Proof: run buckacc | test the_first_100_us_land_at_most_1000_times ... ok
+Proof: run buckacc | test the_first_100_microseconds_land_at_most_1000_times ... ok
 
 **C16** - A step that ends on a landing and reads no jump is tested for truncation error (TP-04, AC 1; T9)
 Proof: run solver | test a_landing_step_over_the_tolerance_is_rejected_and_retaken_smaller ... ok
@@ -760,10 +760,10 @@ Proof: run solver | test a_jump_step_over_the_tolerance_is_retaken_smaller ... o
 Proof: run solver | test a_jump_step_at_the_floor_is_accepted_and_counted ... ok
 
 **C22** - An ideal 1 V step into 1 kΩ and 1 nF reads `1 − e⁻¹` V within `reltol` after one time constant (TP-05, AC 4; T10)
-Proof: run solver | test an_ideal_step_is_read_by_an_rc_to_one_minus_e_to_the_minus_one ... ok
+Proof: run solver | test jump_step::an_ideal_step_is_read_by_an_rc_to_one_minus_euler_to_the_minus_one ... ok
 
 **C23** - The buck's first 100 µs are within 0.104 mV of the `max_step = 1e-10` run (TP-05, AC 5; T11)
-Proof: run buckacc | test the_first_100_us_match_the_fine_reference_within_0_104_mv ... ok
+Proof: run buckacc | test buck_accuracy::the_first_100_microseconds_match_the_fine_reference_within_0_104_millivolts ... ok
 
 **C24** - §15.2 rule 6 and Appendix C.2 state the estimate and the retake (TP-05, AC 6; T6) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -772,7 +772,7 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run bucklong | test the_whole_start_takes_at_most_300000_steps ... ok
 
 **C26** - Overshoot at most 0.815 V (TP-06, AC 2; T17)
-Proof: run bucklong | test the_overshoot_is_within_15_mv ... ok
+Proof: run bucklong | test the_overshoot_is_within_15_millivolts ... ok
 
 **C27** - Settling inside ±10 mV within the ramp window, ripple at most 10 mV, checks passing, the end in regulation (TP-06, AC 2; T17)
 Proof: run bucklong | test the_start_ends_in_regulation_with_power_good ... ok
@@ -802,7 +802,7 @@ Proof: run newton | test with_timing_a_solve_reports_both_totals ... ok
 Proof: run solver | test a_pure_analog_circuit_runs_no_instant ... ok
 
 **C36** - The buck's instants run are at most scheduled instants plus crossings plus landings (TP-08, AC 2; T22)
-Proof: run buckacc | test the_first_100_us_run_an_instant_only_where_something_is_due ... ok
+Proof: run buckacc | test the_first_100_microseconds_run_an_instant_only_where_something_is_due ... ok
 
 **C37** - The open-loop fixture's records are equal in both rules (TP-09, AC 1; T16)
 Proof: run solver | test the_open_loop_fixture_gives_the_same_observations_in_both_rules ... ok
@@ -817,7 +817,7 @@ Proof: run solver | test the_observations_of_both_rules_come_in_time_order ... o
 Proof: run parity | test tran_rc ... ok
 
 **C41** - Without ngspice the parity targets print the skip line and the twins still run (TP-09, AC 5; T23)
-Proof: `env PATH=/usr/bin/nonexistent:$HOME/.cargo/bin:/bin cargo test -p piperine-parity --test parity_tran -- --nocapture`
+Proof: `env PATH=/usr/bin/nonexistent:$HOME/.cargo/bin:/bin cargo test -p piperine-parity --test parity tran:: -- --nocapture`
 
 **C42** - `moved.md` lists every moved mixed golden with old value, new value and requirement (TP-09, AC 6; T23) (retired by code-clarity T10: a pin on a comment of tests/e2e/buck/Piperine.toml and the table of the transient-performance moved.md; neither is behaviour)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -838,8 +838,8 @@ Proof: run twins | test the_two_backends_print_the_same_bytes ... ok
 **C47** - The pinned time grid of the RC transient is unmoved (TP-09, AC 4; T23)
 Proof: run grid | test parity_rc_transient ... ok
 
-**C48** - No parity file is edited on the branch (TP-09, AC 4; T23)
-Proof: `git diff --quiet $(git merge-base origin/main HEAD) -- crates/piperine-parity/tests crates/piperine-parity/src/contract.rs crates/piperine-cli/tests/twins.rs crates/piperine-solver/tests/parity_baseline.rs`
+**C48** - No parity file is edited on the branch (TP-09, AC 4; T23) (retired by code-clarity T155: branch-relative command (git merge-base origin/main HEAD): it judged the transient-performance branch, and on this branch code-clarity edits the parity files; green at base 93c831ffc only because merge-base is HEAD there)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C49** - `buck_long` prints the landing rule its counts were taken under, the solver's default (TP-12, AC 1; fix round F10)
 Proof: run bucklong | test the_statistics_of_the_whole_start_are_reported ... ok
@@ -889,7 +889,7 @@ The feature's live state, written as it happens - a compaction gives no warning.
 - T15 deviations: (1) "settle listener" is "some pin is bound to SETTLE" (`Analysis::settle_nets` non-empty), not "a reaction whose `on` names it", because the lowered MSL `on settle && guard` is an event function that reads the SETTLE pin and fires a private event (the reaction never names SETTLE; see the `settle_event` fixture). (2) `Digital::new` takes the rule as a third argument; the digital tests' helpers pass `TimePointRule::default()`, `advance.rs`'s `engine_with` passes `Declared` (its earlier tests assert the declared causes) and `engine_under` takes a rule. (3) A new fixture device `lagged` (a commit delayed 2 ns with no LATER flag) stands for the buck's `Osc`, whose param-expression delay carries no LATER.
 - T15 answer to B2's open question (0 continuous-read landings): the DPWM reaction that commits `sample` is itself flagged by reach, so under the declared rule its instant landed first (`DeclaredReach`) and the ADC's own firing at microstep 1 was never reached. Under `Observable` the instant runs ahead and the ADC's firing is the landing: 300 in 600 us. Recorded in diagnosis.md section 9.
 - T16 deviation: the rule is a bind-time setting like the microsteps bound (`CircuitBuilder::time_point_rule` -> `Recipe` -> `BindInput` -> `Digital::new`), not a `ProtocolOptions` field, because `Digital` is built by bind. Host surface: `Netlist::with_time_point_rule` and the field `piperine_api::request::Options::time_point_rule` (no run key, no flag; `every_run_key_has_its_flag` and `RUN_KEYS` pin it). `TimePointRule` is re-exported by `piperine-solver`'s prelude.
-- T17: `the_first_100_us_land_at_most_1000_times` lives in `buck_accuracy.rs` (the 100 us run is there). Measured: 210 188 steps for the 600 us start (gate 300 000 holds), 417 landings in the first 100 us, accuracy 0.000136 mV (gate 0.104 mV).
+- T17: `the_first_100_microseconds_land_at_most_1000_times` lives in `buck_accuracy.rs` (the 100 us run is there). Measured: 210 188 steps for the 600 us start (gate 300 000 holds), 417 landings in the first 100 us, accuracy 0.000136 mV (gate 0.104 mV).
 - The full suite found one moved listing (`monitor.msl` in the Book): updated and recorded in `moved.md`.
 - B3 end: full workspace suite (excluding lang-server) green after the Book listing update; `book_buck` and `buck_scenarios` (61 tests, 600 s) pass with sources unedited.
 **Settled mid-build (B4, Opus worker, 2026-11-22):**

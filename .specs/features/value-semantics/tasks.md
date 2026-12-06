@@ -12,21 +12,21 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/value-semantics/design.md`
 **Status**: Approved
-**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
-**Run errors**: `cargo test -p piperine-lang --test msl_errors`
-**Run typesvs**: `cargo test -p piperine-lang --test types_value_semantics`
-**Run srcvs**: `cargo test -p piperine-parity --test source_value_semantics`
-**Run iragg**: `cargo test -p piperine-ir --test aggregates`
-**Run excerpts**: `cargo test -p piperine-lang --test std_excerpts`
-**Run stdlib**: `cargo test -p piperine-lang --test std_library`
+**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Run errors**: `cargo test -p piperine-language --test msl errors::`
+**Run typesvs**: `cargo test -p piperine-language --test types_values value_semantics::`
+**Run srcvs**: `cargo test -p piperine-parity --test source_values value_semantics::`
+**Run iragg**: `cargo test -p piperine-ir --test model aggregates::`
+**Run excerpts**: `cargo test -p piperine-language --test std excerpts::`
+**Run stdlib**: `cargo test -p piperine-language --test std library::`
 **Run hygiene**: `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
-**Run print**: `cargo test -p piperine-lang --test msl_print`
-**Run resolve**: `cargo test -p piperine-lang --test pom_resolve`
+**Run print**: `cargo test -p piperine-language --test msl print::`
+**Run resolve**: `cargo test -p piperine-language --test pom resolve::`
 **Run buckcli**: `cargo test -p piperine-cli --test buck`
 **Run twins**: `cargo test -p piperine-cli --test twins`
 **Run goldens**: `cargo test -p piperine-transpile --test golden`
-**Run booklang**: `cargo test -p piperine --test book_language`
-**Run booktypes**: `cargo test -p piperine --test book_types`
+**Run booklang**: `cargo test -p piperine --test book language::`
+**Run booktypes**: `cargo test -p piperine --test book types::`
 **Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 Buck targets: `cargo test -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_commits --test buck_records --test buck_supervisor --test buck_time --test buck_boundary --test buck_closed_loop --test buck_power`
 
@@ -49,18 +49,18 @@ Rules every task follows:
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md` ("Build and test", "Files not to edit casually"), `crates/piperine-lang/tests/suite_hygiene.rs`, `.specs/STATE.md` MD-38 (parity is measured), MD-57 (spec edits with `spec_text.rs`).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md` ("Build and test", "Files not to edit casually"), `crates/piperine-language/tests/suite_hygiene.rs`, `.specs/STATE.md` MD-38 (parity is measured), MD-57 (spec edits with `spec_text.rs`).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
-| Parser (`piperine-lang/src/msl`) | integration | each removed form: its code, its span, its help, one diagnostic per use; the neighbouring forms still accepted | `crates/piperine-lang/tests/msl_errors.rs` | `cargo test -p piperine-lang --test msl_errors` |
-| Printer and formatter (`msl/print.rs`, `msl/format.rs`) | integration | round trip of the corpus; no removed word printed | `crates/piperine-lang/tests/msl_print.rs` | `cargo test -p piperine-lang --test msl_print` |
-| Checker (`piperine-lang/src/types`) | integration | every AC the checker decides; each code with its span and the name it gives | `crates/piperine-lang/tests/types_value_semantics.rs` | `cargo test -p piperine-lang --test types_value_semantics` |
+| Parser (`piperine-language/src/msl`) | integration | each removed form: its code, its span, its help, one diagnostic per use; the neighbouring forms still accepted | `crates/piperine-language/tests/msl_errors.rs` | `cargo test -p piperine-language --test msl_errors` |
+| Printer and formatter (`msl/print.rs`, `msl/format.rs`) | integration | round trip of the corpus; no removed word printed | `crates/piperine-language/tests/msl_print.rs` | `cargo test -p piperine-language --test msl_print` |
+| Checker (`piperine-language/src/types`) | integration | every AC the checker decides; each code with its span and the name it gives | `crates/piperine-language/tests/types_value_semantics.rs` | `cargo test -p piperine-language --test types_value_semantics` |
 | Elaborator and runs | integration | one test per run-time AC, from MSL source on the Rust backend, expected values computed in the test | `crates/piperine-parity/tests/source_value_semantics.rs` | `cargo test -p piperine-parity --test source_value_semantics` |
 | IR (`piperine-ir`) | integration | no slice node or type is constructible; the assignable flag follows the body | `crates/piperine-ir/tests/aggregates.rs` | `cargo test -p piperine-ir --test aggregates` |
-| Standard library | integration | builds clean; Part VII fences are excerpts; no removed form | `crates/piperine-lang/tests/std_excerpts.rs`, `std_library.rs` | `cargo test -p piperine-lang --test std_excerpts`, `--test std_library` |
-| Tree hygiene | integration | no `.msl` under `examples/`, `crates/*/tests/`, `std/` uses a removed form outside a refusal test | `crates/piperine-lang/tests/suite_hygiene.rs` | `cargo test -p piperine-lang --test suite_hygiene` |
-| Spec text and records | integration | one assertion per record changed | `spec_text.rs`, `crates/piperine-cli/tests/docs.rs`, `pom_resolve.rs` | `cargo test -p piperine-lang --test spec_text`, `cargo test -p piperine-cli --test docs`, `cargo test -p piperine-lang --test pom_resolve` |
+| Standard library | integration | builds clean; Part VII fences are excerpts; no removed form | `crates/piperine-language/tests/std_excerpts.rs`, `std_library.rs` | `cargo test -p piperine-language --test std_excerpts`, `--test std_library` |
+| Tree hygiene | integration | no `.msl` under `examples/`, `crates/*/tests/`, `std/` uses a removed form outside a refusal test | `crates/piperine-language/tests/suite_hygiene.rs` | `cargo test -p piperine-language --test suite_hygiene` |
+| Spec text and records | integration | one assertion per record changed | `spec_text.rs`, `crates/piperine-cli/tests/docs.rs`, `pom_resolve.rs` | `cargo test -p piperine-language --test spec_text`, `cargo test -p piperine-cli --test docs`, `cargo test -p piperine-language --test pom_resolve` |
 | Book | integration | each code the Book names is the code the front end reports | `tests/book/language.rs`, `tests/book/types.rs` | `cargo test -p piperine --test book_language`, `--test book_types` |
 | Parity and generated code | integration | twins and goldens byte-identical | `crates/piperine-cli/tests/twins.rs`, `crates/piperine-transpile/tests/golden.rs` | `cargo test -p piperine-cli --test twins`, `cargo test -p piperine-transpile --test golden` |
 | Contract re-check (T1) | none | - (build gate; its findings on the Handoff) | - | build gate only |
@@ -72,7 +72,7 @@ Rules every task follows:
 | Gate Level | When to Use | Command |
 | ---------- | ----------- | ------- |
 | Quick | After a task with one or two integration targets | the `Run` line(s) the task's `Done when` names |
-| Full | After a task that changes the elaborator, the IR, the printer, the parser or `std` | Quick, then the buck targets, `cargo test -p piperine-cli --test buck --test twins`, `cargo test -p piperine-transpile`, `cargo test -p piperine-lang`, `env -u PIPERINE_NGSPICE cargo test -p piperine-parity` |
+| Full | After a task that changes the elaborator, the IR, the printer, the parser or `std` | Quick, then the buck targets, `cargo test -p piperine-cli --test buck --test twins`, `cargo test -p piperine-transpile`, `cargo test -p piperine-language`, `env -u PIPERINE_NGSPICE cargo test -p piperine-parity` |
 | Build | After each phase, and after a task with `Tests: none` | the `**Build**` line, then `cargo test` at the repository root (the default members) |
 
 ---
@@ -140,7 +140,7 @@ T14 → T15
 ### T2: Checker: every local is a place, no parameter is
 
 **What**: In `types/assign.rs`, `Places` replaces the `mutable` set: a `DeclKind::Binding` introduced by a `let` or by the pattern of a `match` arm, `if let`, `while let` or `for` is a place with or without `mut`; a function parameter, a closure parameter, a name a closure captures, a body `let`, a `const`, a param and a carrier are not, each `E0183` naming the target and saying what it is (§1.5.12, §3.1.10). `let x;` may be assigned more than once; a read before assignment on some path stays `E0183` (§1.7.5). `Checker::assigned` records the bindings a body assigns. `mut` is still parsed and ignored. Create `types_value_semantics.rs`. `types_control.rs::assigning_a_non_place_is_e0183_naming_the_target` loses its "local without `mut`" case (design "may move").
-**Where**: `crates/piperine-lang/src/types/assign.rs`
+**Where**: `crates/piperine-language/src/types/assign.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `Checker::let_statement`, composite-values T11
 **Requirement**: VS-03
@@ -161,7 +161,7 @@ T14 → T15
 ### T3: Elaborator: the assignable flag follows the body; pattern-bound locals; captures are copies
 
 **What**: In `elab/control.rs`, a local's `piperine_ir::Local::mutable` is set from `Checker::assigned`, whatever the source wrote, and its doc comment in `piperine-ir/src/model.rs` says so. `PatternLocal` in `elab/patterns.rs` copies a pattern-bound name the body assigns into a fresh assignable local at the head of the arm or the loop body, so a `for` counter is never written. A closure reads the copy taken where it was written (§1.5.14). Source tests against the same computation in Rust: a reaction, a function and an `analog` block that assign a `let` without `mut`; an assigned `for` variable; a local assigned after a closure captured it; a caller's local unchanged after the callee rebinds and changes its argument.
-**Where**: `crates/piperine-lang/src/elab/control.rs`
+**Where**: `crates/piperine-language/src/elab/control.rs`
 **Depends on**: T2
 **Reuses**: composite-values T19, T22, T23
 **Requirement**: VS-03, VS-04, VS-12
@@ -184,7 +184,7 @@ T14 → T15
 ### T4: Checker and elaborator: `str` is a value type
 
 **What**: `Ty::Str` is a value type without `Repr` (§1.2.9): the type of a string literal, of a `str` parameter, `const`, local, `Option<str>` payload, struct field and record field; `==` and `!=` compare it; `#[derive(Repr)]` on a struct with a `str` field is `E0110`. The intrinsic signatures of `types/intrinsic.rs` and `elab/intrinsics.rs` match `str` and, until T6, `&str` as well. Source test: `fn tag(name: str) -> bool { name == "a" }` and `log`, `fatal`, `require` records unchanged.
-**Where**: `crates/piperine-lang/src/types/ty.rs`
+**Where**: `crates/piperine-language/src/types/ty.rs`
 **Depends on**: T3
 **Reuses**: the string handling of `types/record.rs`
 **Requirement**: VS-07
@@ -206,7 +206,7 @@ T14 → T15
 ### T5: Checker: range indexes and array rest patterns are arrays; an array is passed as itself
 
 **What**: `Checker::range_index` in `types/lengths.rs`: `e[a..b]`, `e[a..=b]`, `e[..b]`, `e[a..]`, `e[..]` on an array give `[T; b - a]` with the bounds folded (§1.5.9); a bound that is not a const expression is `E0188` naming it; a range that ends beyond the length or starts after its end is refused at elaboration (§1.5.25, `E0104`). In `types/aggregate_patterns.rs`, `name @ ..` binds `[T; N - k]` and a pattern with more sub-patterns than elements is `E0180` (§1.6.7). An array argument is accepted for a `[T; N]` parameter with no `&`; `[x; N]` takes an `x` of any type (§1.2.4).
-**Where**: `crates/piperine-lang/src/types/lengths.rs`
+**Where**: `crates/piperine-language/src/types/lengths.rs`
 **Depends on**: T4
 **Reuses**: composite-values T38, T42 (as B7 left it)
 **Requirement**: VS-06
@@ -226,8 +226,8 @@ T14 → T15
 
 ### T6: `std` and the Part VII fences in the amended spelling
 
-**What**: Rewrite `crates/piperine-lang/std/*.msl` by design.md "The spelling map" (`io.msl`, `nets.msl`, `analog.msl`, `values.msl`): `str`, arrays by value under `const N`, no `*x`, no `mut`, no `Clone`/`Copy`; `wired`, `tri` and `sum` as design.md gives them. Move each Part VII fence with its source in the same commit (`std_excerpts` holds both ways), delete §22's Resolution about the earlier spelling, and make Part VI's and Part VII's `MeasuredDiode` lines agree. The intrinsic signature matches of T4 drop `&str` and `&[..]`. `std` builds with no diagnostic; a model that used `table_model`, `noise_table`, `laplace_zp`, `zi_zp`, `logic` or `matches_bits` gives what it gave.
-**Where**: `crates/piperine-lang/std/`
+**What**: Rewrite `crates/piperine-language/std/*.msl` by design.md "The spelling map" (`io.msl`, `nets.msl`, `analog.msl`, `values.msl`): `str`, arrays by value under `const N`, no `*x`, no `mut`, no `Clone`/`Copy`; `wired`, `tri` and `sum` as design.md gives them. Move each Part VII fence with its source in the same commit (`std_excerpts` holds both ways), delete §22's Resolution about the earlier spelling, and make Part VI's and Part VII's `MeasuredDiode` lines agree. The intrinsic signature matches of T4 drop `&str` and `&[..]`. `std` builds with no diagnostic; a model that used `table_model`, `noise_table`, `laplace_zp`, `zi_zp`, `logic` or `matches_bits` gives what it gave.
+**Where**: `crates/piperine-language/std/`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `std_excerpts.rs`, `std_library.rs`, `StandardLibrary::normalized` of the Book tests
 **Requirement**: VS-08
@@ -250,7 +250,7 @@ T14 → T15
 
 ### T7: Examples and gallery fixtures in the amended spelling
 
-**What**: Apply the spelling map to `examples/**/*.msl` (`examples/buck/src/supervisor.msl` derives), to `crates/piperine-lang/tests/fixtures/**` and to the MSL examples of `docs/pom/`. `examples/buck` and `examples/rc` print what they printed.
+**What**: Apply the spelling map to `examples/**/*.msl` (`examples/buck/src/supervisor.msl` derives), to `crates/piperine-language/tests/fixtures/**` and to the MSL examples of `docs/pom/`. `examples/buck` and `examples/rc` print what they printed.
 **Where**: `examples/`
 **Depends on**: T6
 **Reuses**: `crates/piperine-cli/tests/buck.rs`, `std_galleries.rs`, `pom_docs.rs`
@@ -273,7 +273,7 @@ T14 → T15
 ### T8: The test corpora in the amended spelling, and the hygiene walk
 
 **What**: Apply the spelling map to every MSL source a test holds: `crates/*/tests/**/*.msl` and the MSL written inside `crates/*/tests/*.rs` and `tests/book/*.rs` (the `composite-values` targets `types_control`, `types_aggregates`, `elab_control`, `source_control` use `let mut` throughout). A test that asserted a refusal the amendment removed is listed on the Handoff and replaced by the criterion that supersedes it; a test that asserts the refusal of a removed form keeps it. Add to `suite_hygiene.rs` a walk, `no_msl_file_uses_a_removed_form`, over `std/`, `examples/` and `crates/*/tests/**/*.msl` for `let mut`, a `&` or `*` in operand-start position, `Clone`/`Copy` in a derive and `'static`.
-**Where**: `crates/piperine-lang/tests/suite_hygiene.rs`
+**Where**: `crates/piperine-language/tests/suite_hygiene.rs`
 **Depends on**: T7
 **Reuses**: the walkers of `suite_hygiene.rs`
 **Requirement**: VS-09
@@ -295,7 +295,7 @@ T14 → T15
 ### T9: Parser: `mut`, `ref` and `move` are reserved words; `E0331` is gone
 
 **What**: The three words leave the value keywords of the lexer's table and join the reserved words (A.1). The removed-forms table of `msl/parser/entry.rs` gains the row "the markers `mut`, `ref` and `move`": `E0903` at the word, once, help per word (`let x`: every local is assignable; a pattern binds a copy; a closure captures by value), with recovery that reads the binding or the closure so nothing else is reported. `msl/parser/check.rs` loses the `E0331` rule. Fixtures: the `E0331` fixtures and `types_control.rs::let_mut_in_a_module_body_is_e0331` are replaced by `let_mut_in_a_module_body_is_e0903`; `RETIRED_AHEAD_OF_THE_PARSER` is deleted; "`mut` and pattern parameters" becomes the row "pattern parameters".
-**Where**: `crates/piperine-lang/src/msl/parser/entry.rs`
+**Where**: `crates/piperine-language/src/msl/parser/entry.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: the `REMOVED` fixture table of `msl_errors.rs`
 **Requirement**: VS-02
@@ -317,7 +317,7 @@ T14 → T15
 ### T10: Parser: reference forms are `E0101`, a lifetime is `E0905`, a slice type does not parse
 
 **What**: The removed-forms table gains the row "references and borrows": `E0101` at `&T`, `&mut T`, `&'static str`, a prefix `&`, `&&` or `*` at the start of an operand, a `&p` pattern, `&self` and `&mut self`, once per use, help "pass the value itself: every value is copied" (and "`self`" for a receiver); the rows "`&self` and `&mut self` receivers" and "double borrows" go. `'static` is `E0905` like any lifetime. `[T]` as a type is a syntax error at the type. Binary `&`, `&&` and `*` are untouched: fixtures for `a & -b`, `a && !b`, `a * (b)`. `ROWS_AHEAD_OF_THE_PARSER` and `FIXTURES_BEHIND_THE_SPEC` are deleted.
-**Where**: `crates/piperine-lang/src/msl/parser/expr.rs`
+**Where**: `crates/piperine-language/src/msl/parser/expr.rs`
 **Depends on**: T9
 **Reuses**: T9's row mechanism
 **Requirement**: VS-01
@@ -339,7 +339,7 @@ T14 → T15
 ### T11: The syntax tree, the object model, the printer and the formatter lose the removed forms
 
 **What**: Delete `ast::Type::Ref`, `Type::Slice`, `Pat::Ref`, the `by_ref` and `mutable` fields of `Pat::Ident`, `UnOp::Deref`, `UnOp::Ref` and the closure's `move` flag, and their mirrors in `pom/body.rs`, `pom/lower`, `pom/to_ast.rs` and `pom/reflect`; `msl/print.rs` and `msl/format.rs` lose their arms; `Pat::Slice` is renamed `Pat::Array`. `docs/pom/` names the types that remain (`pom_docs` guard).
-**Where**: `crates/piperine-lang/src/msl/ast.rs`
+**Where**: `crates/piperine-language/src/msl/ast.rs`
 **Depends on**: T10
 **Reuses**: `msl_print.rs`, `msl_format.rs`, `pom_corpus.rs`, `pom_docs.rs`
 **Requirement**: VS-09
@@ -348,7 +348,7 @@ T14 → T15
 **Done when**:
 
 - [x] `the_printer_and_the_object_model_hold_no_removed_form` passes under `**Run print**`
-- [x] `cargo test -p piperine-lang` passes
+- [x] `cargo test -p piperine-language` passes
 - [x] Gate check passes: Full
 
 **Tests**: integration
@@ -360,7 +360,7 @@ T14 → T15
 
 ### T12: The checker and the IR lose borrows and slices
 
-**What**: Delete `Ty::Ref`, the borrow, dereference and slice rules of `types/aggregate.rs` (whatever `composite-values` T42 and T43 left, per the Handoff of T1) and `Checker::mutable`'s remains. Delete `Expr::SliceOf` and `ValueType::Slice` from `piperine-ir` (`model.rs`, `build.rs`, `check/aggregates.rs`, `print.rs`, `deps.rs`), their rows in `piperine-interp`'s refusal list and `frozen.rs`, and their arms in `piperine-transpile/src/print/aggregate.rs`.
+**What**: Delete `Ty::Ref`, the borrow, dereference and slice rules of `types/aggregate.rs` (whatever `composite-values` T42 and T43 left, per the Handoff of T1) and `Checker::mutable`'s remains. Delete `Expr::SliceOf` and `ValueType::Slice` from `piperine-ir` (`model.rs`, `build.rs`, `check/aggregates.rs`, `print.rs`, `deps.rs`), their rows in `piperine-interpreter`'s refusal list and `frozen.rs`, and their arms in `piperine-transpile/src/print/aggregate.rs`.
 **Where**: `crates/piperine-ir/src/model.rs`
 **Depends on**: T11
 **Reuses**: `crates/piperine-ir/tests/aggregates.rs`
@@ -370,7 +370,7 @@ T14 → T15
 **Done when**:
 
 - [x] `the_ir_holds_no_slice` passes under `**Run iragg**`
-- [x] `cargo test -p piperine-ir -p piperine-interp -p piperine-transpile -p piperine-lang` passes
+- [x] `cargo test -p piperine-ir -p piperine-interpreter -p piperine-transpile -p piperine-language` passes
 - [x] Gate check passes: Full
 
 **Tests**: integration
@@ -383,7 +383,7 @@ T14 → T15
 ### T13: `Clone` and `Copy` leave the built-in table
 
 **What**: Delete the two rows of `pom/builtin.rs`. A derive or a bound naming either, and a call of `clone()`, is `E0161` through the path of any unresolved name; the unit that builds `E0161` adds the help "every value is copied where it is used; delete the name" for these three names. `pom_resolve.rs::builtin_table_matches_appendix_h` loses the line that adds them. A `#[derive(Repr, PartialEq)]` enum is carried, compared and printed as before.
-**Where**: `crates/piperine-lang/src/pom/builtin.rs`
+**Where**: `crates/piperine-language/src/pom/builtin.rs`
 **Depends on**: T12
 **Reuses**: `pom_resolve.rs`
 **Requirement**: VS-05
@@ -527,13 +527,13 @@ Proof: run srcvs | test the_reporting_functions_emit_the_same_records ... ok
 Proof: run stdlib | test std_holds_no_removed_form ... ok
 
 **C26** - `std` builds with no diagnostic and every Part VII fence is an excerpt of it. (VS-08, AC 2; T6)
-Proof: run excerpts | test every_part_vii_fence_is_in_its_file ... ok
+Proof: run excerpts | test excerpts::every_part_seven_fence_is_in_its_file ... ok
 
 **C27** - §22 no longer says `std` is in the earlier spelling. (VS-08, AC 3; T6) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C28** - The library items that took borrows give the results they gave. (VS-08, AC 4; T6)
-Proof: run srcvs | test the_library_items_that_took_borrows_give_the_same_results ... ok
+**C28** - The library items that took borrows give the results they gave. (VS-08, AC 4; T6) (retired by code-clarity T155: its logic and matches_bits half became logic_and_matches_bits_give_the_table_values, the successor named by commit 0d24f0ba0 (explicit-unknowns (MD-78: no value carries a flag)))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C29** - No `.msl` file of `std`, `examples` or a test directory uses a removed form. (VS-09, AC 1; T8)
 Proof: run hygiene | test no_msl_file_uses_a_removed_form ... ok
@@ -545,7 +545,7 @@ Proof: run buckcli | test startup_prints_the_whole_start_on_its_grid ... ok
 Proof: run print | test the_printer_and_the_object_model_hold_no_removed_form ... ok
 
 **C32** - No test lists a specification row or code as ahead of the implementation. (VS-10, AC 1; T9, T10, T13)
-Proof: run resolve | test builtin_table_matches_appendix_h ... ok
+Proof: run resolve | test resolve::builtin_table_matches_appendix_methods ... ok
 
 **C33** - `GAPS.md` has no S7 and G.71 names no implementation gap. (VS-10, AC 2; T15) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -560,7 +560,7 @@ Proof: run booktypes | test e0101_nothing_is_lent ... ok
 Proof: run twins | test every_twin_prints_the_bytes_it_printed_before_the_move ... ok
 
 **C37** - The transpile goldens are byte-identical. (VS-11, AC 2, AC 3; T3)
-Proof: run goldens | test the_five_m1_bodies_print_as_the_golden_files ... ok
+Proof: run goldens | test the_five_core_bodies_print_as_the_golden_files ... ok
 
 **C38** - The IR holds no slice type and no slice expression. (VS-12, AC 1; T12)
 Proof: run iragg | test the_ir_holds_no_slice ... ok
@@ -572,7 +572,7 @@ Proof: run iragg | test a_local_is_assignable_exactly_when_its_body_assigns_it .
 
 The feature's live state, written as it happens - a compaction gives no warning.
 
-**Settled mid-build:** T1 (2026-11-21, batch B1, branch `feature/composite-values`, merge `309eec36` of `origin/main` `f9a29dd0` into the B7 tip; no rebase, the Book/spec/GAPS conflicts resolved by design.md "Risks"). Anchors at the merged `HEAD`: (1) `composite-values` T42 was **narrowed** and T43 **dropped** before B7 stopped: `Ty::Slice`, `Ty::Ref`, `E0102` and the borrow expressions were never committed, a range index `e[a..b]` is refused by name (`types/aggregate.rs`: "a slice `e[a..b]`"), the checker knows `Ty::Array` and slice *patterns* over arrays only; so T12's checker part removes only `Checker::mutable`'s remains (already gone in T2) and the IR part stays (`Expr::SliceOf`, `ValueType::Slice` were built by T31). (2) `Checker::mutable` was a `BTreeSet<DeclId>` in `types/check.rs`; it became `Places` in `types/assign.rs` (T2). (3) The elaborator's `Elaboration::declared_mutable` (`elab/control.rs`) reads the source's `mut`; T3 replaces it by `Types::is_assigned`. (4) `E0183` for an immutable local and the at-most-once `let x;` rule lived in `types/assign.rs` (`assignable_once`, `Assigned::possibly`): both removed in T2. (5) Parser anchors unchanged: `msl/parser/entry.rs` (removed-forms table), `check.rs` (`E0331`, line `PatKind::Ident { mutable: true, .. }`). (6) The Book status boxes keep "earlier spelling" sentences, re-pointed to what the binary reports: until T3 an assignment to a `let` without `mut` is `P0001` ("an assignment to a local that is not mutable here"), `language#13` is a `refused` row owned by `value-semantics` (GAPS section 11), and T3 flips it back to `run`. (7) The tests named in the Handoff "To confirm" line still exist under those names. B1 settled items (T2 to T8, 2026-11-21, user AFK, defaults taken): (1) `Places` (`types/assign.rs`) holds the closure-span stack and the assigned set; `Types::is_assigned` hands the set to the elaborator; a closure parameter, a body `let`, a generation `for` binding, `self` and a name a closure captures are `E0183` with the wording "only a local that a `let` or a pattern binds is a place"; `Assigned::possible` and the at-most-once rule are gone. (2) Between T2 and T3 the Book pinned `language#13` as a `refused` row (`P0001`, S7) and T3 flipped it back to `run`; the status-box sentence about `let mut` now says it is accepted where it changes nothing. (3) T3: a pattern-bound name the body assigns is the fresh local `binding_lets` already writes at the head of the arm; only a `for` variable needed `assignable_copy` (`elab/patterns.rs`); an assigned `Option` local is `P0001` ("an assignment to a local of type `Option`"). (4) T4: a `str` is text known at elaboration (`text_of`, `lower_text_let`, `lower_text_comparison` in `elab/records.rs`); a call of a function that takes a `str` is inlined like an emitting function (`is_inlined`); `Option<str>` and a `str` struct field are typed only (the aggregates are B8); a module-body `let s = "a"` stays `P0001`; `E0110` is raised for a `str` field under `#[derive(Repr)]` only. Superseded pins replaced: two `types_subset` rows, `types_values` and `elab_results` wording. (5) T5: a range index out of the array or starting after its end is `E0104` (checker), a pattern with the wrong number of sub-patterns is `E0180`; the elaborator still refuses the range index by name until composite-values T51'; `arrays_indexing_and_slices_type_check` is now `arrays_and_indexing_type_check`. (6) T6: the member resolver read an array of structs as the struct (`d.iter()` on `[Logic; N]` was unresolved): `Recv::StructArray` and `Recv::InstanceArray` fix it; `std` and the Part VII fences moved together, §22's Resolution and G.71's sentence about the spelling are gone. (7) T7: only `examples/buck/src/supervisor.msl` and one `docs/pom` example held a removed form. (8) T8: every `.msl` under `crates/*/tests` rewritten; Rust test files rewritten only inside their MSL string literals and only in `piperine-lang/tests` (`types_*`, `elab_*`) and `tests/book/types.rs`; `piperine-transpile` and `piperine-ir` tests (generated Rust and IR text keep `let mut`/`Clone, Copy` by design), the parser/printer/POM tests (`msl_*`, `pom_*`, `spec_text`) and the Book tests that pin the earlier spellings stay for B2 (T9 to T14); the hygiene walk `no_msl_file_uses_a_removed_form` is `RemovedForms` in `suite_hygiene.rs`. Left for B2: Book chapters after 2 and 3 still say `let mut` in prose (digital chapter), `parse_table`/`parse_hex` run nowhere (`include_str!` is refused), `table_model` is not run from source. B2 settled items (T9 to T15, 2026-11-21, user AFK, defaults taken): (1) the markers are reserved words the parser still reads (`ReservedMarker`, `msl/parser/base.rs`) so a `let mut x`, `ref y`, `move |a|` or `mut x: T` gives one `E0903` at the word and is read as the plain form; (2) `reference_head` reads `&`, `&&`, `&mut`: one `E0101` per use, read as the operand (type, pattern, expression, receiver, with the receiver's help naming `self`); the lifetime after a `&` is one `E0905` and no token (`Token::StaticLifetime` is gone), other lifetimes keep the error token; (3) a slice type `[T]` is E0900 at the type and stands as `_`, so `&[T]` still reports its reference (found by the Book test `e0101_nothing_is_lent`, committed in T14); (4) `Pat::Slice` is `Pat::Array`; the printer, `docs/pom` and the resolver lost every removed form; (5) T12 removed `SliceOf`, `ValueType::Slice`, the slice-position rule, the interpreter row (the refusal list renumbered) and `rt::Index::slice`; the transpile fixture `span` takes `[u8; 4]`; (6) `clone()` is E0161 for every receiver type (it was P0001 for an uncatalogued one); `COPY_HELP` lives in `msl::diag`; (7) Book: the status sentences left, the tables gained the three rows, the claim rows `modules~80317e1d` and `types~399f441d` follow; one Book test cites the shared code cells (`language~80317e1d`, `types~39a5d01d`); (8) G.71 is Closed with a Provisional note (D5, D7 unconfirmed); MD-76 records it; `composite-values` tasks and spec carry the amendments of design.md (T42 and T43 included, as the B7 tip never had them); (9) per the user's policy of 2026-11-21 the per-task Full gate ran as Build plus the touched crates' tests, and the full root run once at the batch end. Planned 2026-11-20 on `feature/value-semantics` (from `origin/main` `45737a10`): spec amendment `cc3599bf`, the Book commit after it, then this plan. Not approved: spec.md D1 to D8 wait for the user.
+**Settled mid-build:** T1 (2026-11-21, batch B1, branch `feature/composite-values`, merge `309eec36` of `origin/main` `f9a29dd0` into the B7 tip; no rebase, the Book/spec/GAPS conflicts resolved by design.md "Risks"). Anchors at the merged `HEAD`: (1) `composite-values` T42 was **narrowed** and T43 **dropped** before B7 stopped: `Ty::Slice`, `Ty::Ref`, `E0102` and the borrow expressions were never committed, a range index `e[a..b]` is refused by name (`types/aggregate.rs`: "a slice `e[a..b]`"), the checker knows `Ty::Array` and slice *patterns* over arrays only; so T12's checker part removes only `Checker::mutable`'s remains (already gone in T2) and the IR part stays (`Expr::SliceOf`, `ValueType::Slice` were built by T31). (2) `Checker::mutable` was a `BTreeSet<DeclId>` in `types/check.rs`; it became `Places` in `types/assign.rs` (T2). (3) The elaborator's `Elaboration::declared_mutable` (`elab/control.rs`) reads the source's `mut`; T3 replaces it by `Types::is_assigned`. (4) `E0183` for an immutable local and the at-most-once `let x;` rule lived in `types/assign.rs` (`assignable_once`, `Assigned::possibly`): both removed in T2. (5) Parser anchors unchanged: `msl/parser/entry.rs` (removed-forms table), `check.rs` (`E0331`, line `PatKind::Ident { mutable: true, .. }`). (6) The Book status boxes keep "earlier spelling" sentences, re-pointed to what the binary reports: until T3 an assignment to a `let` without `mut` is `P0001` ("an assignment to a local that is not mutable here"), `language#13` is a `refused` row owned by `value-semantics` (GAPS section 11), and T3 flips it back to `run`. (7) The tests named in the Handoff "To confirm" line still exist under those names. B1 settled items (T2 to T8, 2026-11-21, user AFK, defaults taken): (1) `Places` (`types/assign.rs`) holds the closure-span stack and the assigned set; `Types::is_assigned` hands the set to the elaborator; a closure parameter, a body `let`, a generation `for` binding, `self` and a name a closure captures are `E0183` with the wording "only a local that a `let` or a pattern binds is a place"; `Assigned::possible` and the at-most-once rule are gone. (2) Between T2 and T3 the Book pinned `language#13` as a `refused` row (`P0001`, S7) and T3 flipped it back to `run`; the status-box sentence about `let mut` now says it is accepted where it changes nothing. (3) T3: a pattern-bound name the body assigns is the fresh local `binding_lets` already writes at the head of the arm; only a `for` variable needed `assignable_copy` (`elab/patterns.rs`); an assigned `Option` local is `P0001` ("an assignment to a local of type `Option`"). (4) T4: a `str` is text known at elaboration (`text_of`, `lower_text_let`, `lower_text_comparison` in `elab/records.rs`); a call of a function that takes a `str` is inlined like an emitting function (`is_inlined`); `Option<str>` and a `str` struct field are typed only (the aggregates are B8); a module-body `let s = "a"` stays `P0001`; `E0110` is raised for a `str` field under `#[derive(Repr)]` only. Superseded pins replaced: two `types_subset` rows, `types_values` and `elab_results` wording. (5) T5: a range index out of the array or starting after its end is `E0104` (checker), a pattern with the wrong number of sub-patterns is `E0180`; the elaborator still refuses the range index by name until composite-values T51'; `arrays_indexing_and_slices_type_check` is now `arrays_and_indexing_type_check`. (6) T6: the member resolver read an array of structs as the struct (`d.iter()` on `[Logic; N]` was unresolved): `Recv::StructArray` and `Recv::InstanceArray` fix it; `std` and the Part VII fences moved together, §22's Resolution and G.71's sentence about the spelling are gone. (7) T7: only `examples/buck/src/supervisor.msl` and one `docs/pom` example held a removed form. (8) T8: every `.msl` under `crates/*/tests` rewritten; Rust test files rewritten only inside their MSL string literals and only in `piperine-language/tests` (`types_*`, `elab_*`) and `tests/book/types.rs`; `piperine-transpile` and `piperine-ir` tests (generated Rust and IR text keep `let mut`/`Clone, Copy` by design), the parser/printer/POM tests (`msl_*`, `pom_*`, `spec_text`) and the Book tests that pin the earlier spellings stay for B2 (T9 to T14); the hygiene walk `no_msl_file_uses_a_removed_form` is `RemovedForms` in `suite_hygiene.rs`. Left for B2: Book chapters after 2 and 3 still say `let mut` in prose (digital chapter), `parse_table`/`parse_hex` run nowhere (`include_str!` is refused), `table_model` is not run from source. B2 settled items (T9 to T15, 2026-11-21, user AFK, defaults taken): (1) the markers are reserved words the parser still reads (`ReservedMarker`, `msl/parser/base.rs`) so a `let mut x`, `ref y`, `move |a|` or `mut x: T` gives one `E0903` at the word and is read as the plain form; (2) `reference_head` reads `&`, `&&`, `&mut`: one `E0101` per use, read as the operand (type, pattern, expression, receiver, with the receiver's help naming `self`); the lifetime after a `&` is one `E0905` and no token (`Token::StaticLifetime` is gone), other lifetimes keep the error token; (3) a slice type `[T]` is E0900 at the type and stands as `_`, so `&[T]` still reports its reference (found by the Book test `e0101_nothing_is_lent`, committed in T14); (4) `Pat::Slice` is `Pat::Array`; the printer, `docs/pom` and the resolver lost every removed form; (5) T12 removed `SliceOf`, `ValueType::Slice`, the slice-position rule, the interpreter row (the refusal list renumbered) and `rt::Index::slice`; the transpile fixture `span` takes `[u8; 4]`; (6) `clone()` is E0161 for every receiver type (it was P0001 for an uncatalogued one); `COPY_HELP` lives in `msl::diag`; (7) Book: the status sentences left, the tables gained the three rows, the claim rows `modules~80317e1d` and `types~399f441d` follow; one Book test cites the shared code cells (`language~80317e1d`, `types~39a5d01d`); (8) G.71 is Closed with a Provisional note (D5, D7 unconfirmed); MD-76 records it; `composite-values` tasks and spec carry the amendments of design.md (T42 and T43 included, as the B7 tip never had them); (9) per the user's policy of 2026-11-21 the per-task Full gate ran as Build plus the touched crates' tests, and the full root run once at the batch end. Planned 2026-11-20 on `feature/value-semantics` (from `origin/main` `45737a10`): spec amendment `cc3599bf`, the Book commit after it, then this plan. Not approved: spec.md D1 to D8 wait for the user.
 **Dispatched:** none yet.
 **Walked:** none (no screen; every criterion is proven by a test).
 

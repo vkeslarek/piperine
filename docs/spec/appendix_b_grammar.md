@@ -8,7 +8,7 @@ Tokens are defined in Appendix A. B.3.2 holds the productions of the mixed-signa
 ## B.1 The mixed-signal constructs
 
 Every name and form of the language that is not part of the value language of Part I (§1.1 to §1.8, §3.7 to §3.9) or of the value library (Appendix H): what the language has for hardware, time and analysis.
-The language has **60** such constructs. Everything else a model uses is the standard library (§22), written in the language.
+The language has **58** such constructs. Everything else a model uses is the standard library (§22), written in the language.
 
 ### B.1.1 Count
 
@@ -24,11 +24,10 @@ The language has **60** such constructs. Everything else a model uses is the sta
 | events | `at` `cross` `settle` | 3 |
 | analog | `ddt` `delay` `ddx` `limit` `noise` `ac_stim` `bound_step` | 7 |
 | environment | `now` `freq` `temperature` `simparam` `analysis` | 5 |
-| built-in `!` forms | `emit!`, `include_str!` | 2 |
 | attributes | `#[derivative]`, `#[derive(Repr)]`, `#[link]` on an extern module | 3 |
 | names | `gnd`; ABI strings `"osdi"`, `"cosim"`; reserved streams `sim`, `checks` | 5 |
 | forms | carrier fields in a `struct` (bundle); a module's name as a type and `Name { … }` as a value (template); the `Fn(P)` bound on modules; value inputs and a result on a module; `impl` on a nature or bundle, with a handle as `self`; `pub` on body items; `where` over const generics, on a module or a `fn` | 7 |
-| **total** |  | **60** |
+| **total** |  | **58** |
 
 ### B.1.2 The constructs, one by one
 
@@ -64,40 +63,38 @@ The language has **60** such constructs. Everything else a model uses is the sta
 | 28 | `inflow` | port method | flow entering the module at a port | §6 |
 | 29 | `at` | event, core module | fires when time reaches its argument | §13 rule 4 |
 | 30 | `cross` | event, core module | fires on a rising crossing of zero | §13 rule 5, §17.3 |
-| 31 | `settle` | event value | fires once per time point, after the instant went quiet | §13, §15 |
+| 31 | `settle` | event, core `fn` | fires once per time point, after the instant went quiet | §13, §15 |
 | 32 | `ddt` | core module | time derivative | §14.5, §15.2 |
 | 33 | `delay` | core module | its argument as it was `td` ago | §14.6 |
 | 34 | `ddx` | core `fn` | partial derivative with respect to a probe | §14.2 |
 | 35 | `limit` | core module | Newton step limiting | §14.7, §18 |
 | 36 | `noise` | core module | a noise source | §11.1.8, §14.8 |
 | 37 | `ac_stim` | core `fn` | small-signal stimulus | §14.3 |
-| 38 | `bound_step` | statement | caps the next time step | §14.10, §17.2.5 |
+| 38 | `bound_step` | core `fn` | caps the next time step | §14.10, §17.2.5 |
 | 39 | `now` | environment `fn` | the time of the solve | §14.4, §16.2 |
 | 40 | `freq` | environment `fn` | the frequency of a small-signal point | §14.4, §16.2 |
 | 41 | `temperature` | environment `fn` | the run's temperature, an `Option<f64>` | §8.5.2, §14.4 |
 | 42 | `simparam` | environment `fn` | a simulator parameter by name | §14.4 |
 | 43 | `analysis` | environment `fn` | whether the current solve belongs to an `Analysis` | §11.1.1, §14.4 |
-| 44 | `emit!` | built-in `!` form | writes a record to a stream | §19 |
-| 45 | `include_str!` | built-in `!` form | the text of a file, at elaboration | §20 |
-| 46 | `#[derivative(f, …)]` | attribute | the derivatives of an `extern "C" fn` | §3 rules 2 and 11 |
-| 47 | `#[derive(Repr)]` | attribute | derives the level layout | §2 |
-| 48 | `#[link(…)]` on an extern module | attribute | names the foreign implementation | §8.5 |
-| 49 | `gnd` | name | the reference node of every continuous nature | §6 rule 1 |
-| 50 | `"osdi"` | ABI string | an OSDI analog model | §8.5 |
-| 51 | `"cosim"` | ABI string | a cosimulated discrete model | §8.5 |
-| 52 | `sim` | reserved stream | a `finish` record ends the analysis | §19 rule 2 |
-| 53 | `checks` | reserved stream | the records of `require`, `cover`, `target` | §19 rule 2 |
-| 54 | bundle | form | a `struct` whose fields are carriers | §7 |
-| 55 | template | form | a module's name as a type; `Name { … }` as a value | §8.4 |
-| 56 | `Fn(P)` bound on modules | form | holds for every module whose port list is `P` | §8.4 |
-| 57 | value inputs and a result | form | a module placed inside an expression | §8.3 |
-| 58 | `impl` on a nature or bundle | form | functions with a handle as `self` | §3.1 |
-| 59 | `pub` on body items | form | visible to the parent as `inst.name` | §8.2 |
-| 60 | `where` over const generics | form | a boolean constraint on a module or a `fn` | §8.1, §3 |
+| 44 | `#[derivative(f, …)]` | attribute | the derivatives of an `extern "C" fn` | §3 rules 2 and 11 |
+| 45 | `#[derive(Repr)]` | attribute | derives the level layout | §2 |
+| 46 | `#[link(…)]` on an extern module | attribute | names the foreign implementation | §8.5 |
+| 47 | `gnd` | name | the reference node of every continuous nature | §6 rule 1 |
+| 48 | `"osdi"` | ABI string | an OSDI analog model | §8.5 |
+| 49 | `"cosim"` | ABI string | a cosimulated discrete model | §8.5 |
+| 50 | `sim` | reserved stream | a `finish` record ends the analysis | §19 rule 2 |
+| 51 | `checks` | reserved stream | the records of `require`, `cover`, `target` | §19 rule 2 |
+| 52 | bundle | form | a `struct` whose fields are carriers | §7 |
+| 53 | template | form | a module's name as a type; `Name { … }` as a value | §8.4 |
+| 54 | `Fn(P)` bound on modules | form | holds for every module whose port list is `P` | §8.4 |
+| 55 | value inputs and a result | form | a module placed inside an expression | §8.3 |
+| 56 | `impl` on a nature or bundle | form | functions with a handle as `self` | §3.1 |
+| 57 | `pub` on body items | form | visible to the parent as `inst.name` | §8.2 |
+| 58 | `where` over const generics | form | a boolean constraint on a module or a `fn` | §8.1, §3 |
 
 > **Resolution.** Names that occur only inside a counted construct are counted with it. The quantity keys `access`, `units` and `abstol` belong to `nature` (2). The variants of `Analysis` belong to `Analysis` (21). `UInt`, `Int` and `Float` belong to row 22. `#[repr(uN)]` (§2) and `extern "C" fn` (§3) are counted with the value language, not here.
 
-> **Resolution.** `where` on a param (§8.1) is counted with the param form of `module` (1). Row 60 covers only the `where` after a module's port list or a `fn`'s signature.
+> **Resolution.** `where` on a param (§8.1) is counted with the param form of `module` (1). Row 58 covers only the `where` after a module's port list or a `fn`'s signature.
 
 ## B.2 Where each thing is allowed
 
@@ -111,9 +108,9 @@ A construct used outside the positions marked here is an elaboration error, repo
 | `=` (definitions) | yes |  |  |  |  |
 | generation `for`/`if` over params | yes | yes |  |  |  |
 | `on` |  | yes |  |  |  |
-| `+>`, `bound_step` |  |  |  | yes |  |
+| `+>`, a call of `bound_step` |  |  |  | yes |  |
 | `<-` |  |  | yes |  |  |
-| `emit!` |  |  | yes | yes, as a trace (§19 rule 4) | yes, and then the `fn` is callable only where `emit!` is |
+| `emit(…)` |  |  | yes | yes, as a trace (§19 rule 4) | yes, and then the `fn` is callable only where `emit` is |
 | probes, environment, `ddx`, `ac_stim` (`fn`s) | in `let`s and value inputs; in definitions, only the environment that is constant during an analysis | in event expressions | yes | yes | yes, and then the `fn` is callable only where these are |
 | an instance inside an expression (every module with a result, core or not) | in `let`s, definitions and arguments | in the event of an `on` |  | yes |  |
 
@@ -133,21 +130,21 @@ Positions, left to right: a body `let` or a value-input argument; a definition o
 | values, params, constants | yes | yes | yes | yes | yes | yes | constants only |
 | reading a discrete carrier | yes | yes | yes | yes | yes (§3.3.6) | yes, through a handle | no |
 | probes: `potential`, `flow`, aliases, `p.inflow()` | yes | no | yes | yes | yes | yes ¹ | no |
-| `now()`, `freq()`, `gmin()`, `source_scale()`, `analysis(Static)` | yes | no | yes | yes | yes | yes ¹ | no |
+| `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` | yes | no | yes | yes | yes | yes ¹ | no |
 | `temperature()`, `simparam`, `analysis` of a kind | yes | yes | yes | yes | yes | yes | no |
 | `ddx`, `ac_stim` | yes ² | no | no | no | yes | yes ¹ | no |
 | placing `ddt`, `delay`, `limit`, `noise` | yes | no ³ | yes | no | yes | no | no |
 | placing any other module with a result | yes | yes ³ | yes | no | yes | no | no |
 | placing `cross`, `at` | as an `Event` | no | yes | no | no | no | no |
 | reading a named instance's result | yes | yes ³ | yes | yes | yes | no | no |
-| `s.changed()`, `settle` | as an `Event` | no | yes | as a `bool` (§13 rule 2) | no | yes ⁴ | no |
+| `s.changed()`, `settle()` | as an `Event` | no | yes | as a `bool` (§13 rule 2) | no | yes ⁴ | no |
 | `s.prev()`, `s.others()` | yes | yes | yes | yes | yes | yes, through a handle | no |
-| `emit!` | no | no | no | yes | yes, as a trace | yes ¹ | no |
-| `include_str!` | no | no | no | no | no | no | yes |
+| `emit(…)` | no | no | no | yes | yes, as a trace | yes ¹ | no |
+| `include_str(…)` | no | no | no | no | no | no | yes |
 
 ¹ The `fn` is then callable only where the construct itself is allowed (§3).
 ² The `let` or value input is then readable only in `analog`.
-³ Only when the result reads nothing that §8.2.5 forbids: no probe, no `now()`, no `freq()`, no `gmin()`, no `source_scale()`, no `analysis(Static)`.
+³ Only when the result reads nothing that §8.2.5 forbids: no probe, no `now()`, no `freq()`, no `gmin()`, no `source_scale()`, no `is_static()`.
 ⁴ In a `fn` that returns `Event`; the `fn` is callable in event positions, and as a `bool` inside a reaction.
 
 > **Resolution.** Note ² reconciles §14, which allows `ddx` and `ac_stim` in `analog` only, with the design's placement table, which lists them with the probes. A `let` is evaluated where it is read (§8.2), so the restriction moves to the reader.
@@ -194,12 +191,13 @@ struct_field   ::= attrs 'pub'? dir? IDENT ':' ( type | sigtype ) ( '=' expr )? 
 impl_block     ::= 'impl' generics? path generic_args? ( 'for' path generic_args? )? '{' impl_item* '}'
 impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
 fn_decl        ::= 'const'? ( 'extern' STRING )? 'fn' IDENT generics? '(' ( fn_param ',' )* ')' ( '->' type )? ( 'where' expr )? ( block | ';' )
-fn_param       ::= 'self' | IDENT ':' type
+fn_param       ::= 'self' | IDENT ':' type | '..' IDENT ':' type
 
 // ---- calls ----------------------------------------------------------------------------------
 
-call           ::= path '(' ( expr ',' )* ( IDENT ':' expr ',' )* ')'           // §3.2
-method_call    ::= expr '.' IDENT generic_args? '(' ( expr ',' )* ( IDENT ':' expr ',' )* ')'
+call           ::= path '(' ( argument ',' )* ')'                                // §3.2
+method_call    ::= expr '.' IDENT generic_args? '(' ( argument ',' )* ')'
+argument       ::= expr | IDENT ':' expr | '..' IDENT                            // §3.2.15
 instance       ::= callee '(' ( expr ',' )* ( IDENT ':' expr ',' )* ')' ( '{' ( IDENT ( ':' expr )? ',' )* '}' )?
 callee         ::= path generic_args? | call | '(' expr ')'
 template       ::= path generic_args? '{' ( IDENT ( ':' expr )? ',' )* '}'
@@ -230,10 +228,6 @@ contribution   ::= attrs expr '+>' expr ';'                                     
 commit         ::= attrs place '<-' expr ( 'after' expr )? ';'
 place          ::= path ( '[' expr ']' | '.' IDENT )*                           // a carrier, an element or a field of one
 
-// ---- built-in ! forms -------------------------------------------------------------------------
-
-emit           ::= 'emit' '!' '(' STRING ( ',' IDENT '=' expr )* ','? ')'       // an expression of type ()
-include_str    ::= 'include_str' '!' '(' STRING ')'                            // a const expression of type str
 
 // ---- attributes -------------------------------------------------------------------------------
 
@@ -250,7 +244,6 @@ attr_link       ::= '#' '[' 'link' '(' STRING ( ',' IDENT '=' STRING )* ')' ']' 
 4. A `place` takes no parentheses, in a definition and in a commit alike: `(q) = 1;` and `(q) <- 1;` are parse errors (`E0900`). A tuple index is not a `.IDENT` step: `q.0 = 1;` and `q.0 <- 1;` are parse errors too. A `place` names levels: a commit to `st.n` or `sh[3]` writes those levels of the carrier and no others.
 5. A trailing `expr` in a module body is the module's result (§8.3.2). It is allowed only when the head has `-> type`.
 6. `value_item` is the item of the value language (B.3.7): `fn`, `struct`, `enum`, `trait`, `impl`, `const`, `mod`, `use`. Their `struct_field`, `impl_block` and `fn_decl` are the productions above.
-7. An `emit` followed by `;` is a statement. `include_str` is allowed only in the initializer of a `const` item (§20).
 
 In the param block of an `instance` and in a `template`, a field written as an `IDENT` with no `:` is the field-init shorthand of a struct expression (§1.3.3): `{ r }` means `{ r: r }`, so `R(p, n) { r }` and `R { r, c: 1p }` are well formed. The tree keeps the authored form: a field without `:` is a shorthand field, and `r: r` is not.
 
@@ -267,11 +260,11 @@ Classification that the grammar leaves to name resolution:
 | | a value input | `T` is a value type |
 | `IDENT ':' T` in a `struct` | a carrier field, making the struct a bundle | `T` names a nature or a bundle |
 
-Constraints on the productions that are checked after parsing; item 8 is checked at parse and items 9 to 14 at elaboration, during name resolution:
+Constraints on the productions that are checked after parsing; item 7 is checked at parse and items 8 to 13 at elaboration, during name resolution:
 
-8. In an argument list no positional argument follows a named one (§3.2.4) (parse, `E0142`).
+8. In an argument list no positional argument follows a named one (§3.2.4) (parse, `E0142`); a forwarded `..name` is not a positional argument (§3.2.15).
 9. A param block `{ … }` after an argument list is allowed only on an `instance` (elaboration, at name resolution).
-10. The body of an `extern` module holds `param` items only, and no result (§8.5) (elaboration, at name resolution).
+10. The body of an `extern` module holds `param` items only, and no result; the body of an `extern "intrinsic"` module is empty (§8.5) (elaboration, at name resolution).
 11. `dir` on a `port` or `struct_field` is allowed only on a carrier of a one-driver discrete nature, or on a bundle as `in` (§7, §8.1) (elaboration, at name resolution).
 12. `= expr` on a `port` is allowed only on a carrier the module drives (§8.1) (elaboration, at name resolution).
 13. The left side of a `contribution` is a probe call (§11 rule 1) (elaboration, at name resolution).
@@ -297,22 +290,21 @@ The productions of B.3.2 differ from the design's listing in the places below. E
 | --- | --- | --- | --- |
 | 1 | `nature_decl`, `module_decl` | `attrs 'pub'?` in front | `pub module idt` (§8.3), the prelude exports of §22 |
 | 2 | `nature_decl` | fields separated by `,` with an optional last one | the declarations of §4 |
-| 3 | `fn_decl`, `fn_param` | optional `const`; `self` as a parameter | `const fn` parsers (§20); `pub fn celsius(self)` (§3.1) |
+| 3 | `fn_decl`, `fn_param` | optional `const`; `self` as a parameter; a named variadic `..name: F` (§3.2.11) | `const fn` parsers (§20); `pub fn celsius(self)` (§3.1) |
 | 4 | `impl_block`, `impl_item` | an `impl` may hold `const` items | `pub const Z: Logic` (§22.3) |
 | 5 | `method_call` | new: a method call takes named arguments too | §3.2: one rule covers methods |
 | 6 | `instance`, `callee` | the callee may be a call or a parenthesized expression | `nch(0.13u, 2u)(d, g, s, b)` (§8.4) |
 | 7 | `gen<X>` | `else` may be followed by another `if` | chained generation conditions |
-| 8 | `emit`, `include_str` | new productions | §19, §20 |
-| 9 | `attr_*` | new productions for the three attributes of B.1; `attr_derivative` takes a list | §2, §3 rule 11, §8.5 |
-| 10 | `item` | new: the additions at file scope | §3.4 |
+| 8 | `attr_*` | new productions for the three attributes of B.1; `attr_derivative` takes a list | §2, §3 rule 11, §8.5 |
+| 9 | `item` | new: the additions at file scope | §3.4 |
 
-> **Resolution.** Amendments 1–10 complete the grammar so that every example of this specification parses. None adds a construct to B.1.
+> **Resolution.** Amendments 1–9 complete the grammar so that every example of this specification parses. None adds a construct to B.1.
 
 > **Resolution.** Amendment 4 keeps §3.1's rule that an `impl` has no time: a `const` item is a value, like a function.
 
 > **Resolution.** The head of a module or of a `fn` with `where expr` is followed by `{`. B.3.3 item 3 applies there too: a template or an instance with a param block inside that `expr` is parenthesized.
 
-> **Resolution.** `emit` takes a string literal as its stream name (§19). A body `let` takes no type annotation: its type is that of its expression.
+> **Resolution.** The stream of an `emit` is a text known at elaboration (§19). A body `let` takes no type annotation: its type is that of its expression.
 
 ### B.3.6 Forms that are not part of the language
 
@@ -357,13 +349,13 @@ A front end cannot reject struct-update syntax in a template (§8.4) or a blocki
 
 ### B.3.7 The value grammar
 
-The productions of the value language. Their meaning is Part I; the tokens are Appendix A. `fn_decl`, `fn_param`, `impl_block`, `impl_item`, `struct_field`, `call`, `method_call`, `emit` and `include_str` are in B.3.2.
+The productions of the value language. Their meaning is Part I; the tokens are Appendix A. `fn_decl`, `fn_param`, `impl_block`, `impl_item`, `struct_field`, `call`, and `method_call` are in B.3.2.
 
 ```
 // ---- items ----------------------------------------------------------------------------------
 
 value_item     ::= attrs 'pub'? ( fn_decl | struct_decl | enum_decl | trait_decl | impl_block | const_item | use_decl | mod_decl )
-struct_decl    ::= 'struct' IDENT generics? ( '{' ( struct_field ',' )* '}' | '(' ( tuple_field ',' )* ')' ';' | ';' )
+struct_decl    ::= ( 'extern' STRING )? 'struct' IDENT generics? ( '{' ( struct_field ',' )* '}' | '(' ( tuple_field ',' )* ')' ';' | ';' )
 tuple_field    ::= attrs 'pub'? type
 enum_decl      ::= 'enum' IDENT generics? '{' ( variant ',' )* '}'
 variant        ::= attrs IDENT ( '{' ( struct_field ',' )* '}' | '(' ( tuple_field ',' )* ')' )? ( '=' expr )?
@@ -457,7 +449,6 @@ primary        ::= literal
                  | block_expr
                  | closure
                  | 'return' expr? | 'break' expr? | 'continue'
-                 | emit | include_str                                          // B.3.2
 literal        ::= INT_LITERAL | FLOAT_LITERAL | STRING | 'true' | 'false'
 struct_expr    ::= path generic_args? '{' ( IDENT ( ':' expr )? ',' )* '}'
 closure        ::= ( '||' | '|' ( closure_param ',' )* '|' ) ( expr | '->' type block )

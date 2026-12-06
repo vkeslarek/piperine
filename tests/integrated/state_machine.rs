@@ -1,11 +1,11 @@
-//! `state_machine` (IT-07): a 10 MHz sequencer steps an enum-carried phase through charge, hold and dump of
+//! `state_machine`: a 10 MHz sequencer steps an enum-carried phase through charge, hold and dump of
 //! a 1 nF capacitor behind two switches; an `A2D` at 0.9 V +- 10 mV reports over-voltage, two
 //! consecutive edges with it enter a 30-period fault that dumps the capacitor, and the retry after
 //! it is clean once the source is back at 1 V. [`PhaseMachine`] is the sequencer written from its
 //! rules and fed what the table holds before each edge; the capacitor is judged against
 //! [`PiecewiseRc`] built on the reference's phases, under TRAN_VOLTAGE.
 
-use piperine::{Cell, Field, ParamValue, Record};
+use piperine::{TableCell, ApiRecordField, ParamValue, Record};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::scenario::{CompletedRun, NamedColumn, Stimulus};
 
@@ -87,7 +87,7 @@ struct PhaseMachine {
     /// Edges spent in the phase.
     ticks: usize,
     /// `ov` as the previous edge read it.
-    ov_last: bool,
+    over_voltage_last: bool,
 }
 
 impl PhaseMachine {
@@ -102,12 +102,12 @@ impl PhaseMachine {
 
     /// A machine at rest: idle, clear, no edge seen.
     fn new() -> PhaseMachine {
-        PhaseMachine { phase: Phase::Idle, fault: FaultCause::Clear, ticks: 0, ov_last: false }
+        PhaseMachine { phase: Phase::Idle, fault: FaultCause::Clear, ticks: 0, over_voltage_last: false }
     }
 
     /// One rising edge with `enabled` and `over` as read.
     fn step(&mut self, enabled: bool, over: bool) {
-        if self.phase != Phase::Fault && self.phase != Phase::Idle && over && self.ov_last {
+        if self.phase != Phase::Fault && self.phase != Phase::Idle && over && self.over_voltage_last {
             self.phase = Phase::Fault;
             self.fault = FaultCause::OverVoltage;
             self.ticks = 0;
@@ -125,7 +125,7 @@ impl PhaseMachine {
                 Phase::Fault => self.dwell(PhaseMachine::FAULT, Phase::Charge),
             }
         }
-        self.ov_last = over;
+        self.over_voltage_last = over;
     }
 
     /// Counts one edge in the phase; at `length` edges moves to `next`, and a charge that ends clears the fault.
@@ -220,14 +220,14 @@ impl Stream {
     /// The declaration index of the phase the field `name` of `record` names.
     fn phase(record: &Record, name: &str) -> i128 {
         match record.fields.iter().find(|(label, _)| label == name).map(|(_, value)| value) {
-            Some(Field::Variant(variant)) => Printed::index("phase", variant),
+            Some(ApiRecordField::Variant(variant)) => Printed::index("phase", variant),
             other => panic!("the `{}` record at {:e} s has no variant `{name}`: {other:?}", record.stream, record.time),
         }
     }
 }
 
 /// The printed column `name` of an enum as a vector indexed by row: the declaration index of the variant each
-/// row prints (a host reads the variant's name since composite-values CV-22).
+/// row prints (a host reads the variant's name since).
 struct Printed;
 
 impl Printed {
@@ -257,7 +257,7 @@ impl Printed {
             .iter()
             .enumerate()
             .map(|(row, cells)| match &cells[column.index()] {
-                Cell::Text(variant) => Printed::index(name, variant),
+                TableCell::Text(variant) => Printed::index(name, variant),
                 other => panic!("`{name}` is not a variant's name at row {row}: {other:?}"),
             })
             .collect()
@@ -324,7 +324,7 @@ fn the_capacitor_follows_its_closed_form_through_each_phase() {
 }
 
 #[test]
-fn the_trip_record_is_where_the_capacitor_crosses_0_91_v() {
+fn the_trip_record_is_where_the_capacitor_crosses_0_91_volts() {
     // IT-07 AC 4: the `trips` record is delivered where the analytic capacitor voltage is 0.91 V, under TRAN_VOLTAGE
     let ran = Suite::get().ran(StateMachineScenario::RUN);
     let trips = Stream::of(&ran.records, "trips");
@@ -336,7 +336,7 @@ fn the_trip_record_is_where_the_capacitor_crosses_0_91_v() {
 }
 
 #[test]
-fn two_edges_with_ov_enter_fault_with_the_dump_switch_on() {
+fn two_edges_with_over_voltage_enter_fault_with_the_dump_switch_on() {
     // IT-07 AC 5: `ov` high before two consecutive edges makes the second one enter Fault with OverVoltage,
     // the charge switch off and the dump switch on
     let ran = Suite::get().ran(StateMachineScenario::RUN);

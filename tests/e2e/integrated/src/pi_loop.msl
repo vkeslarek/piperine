@@ -31,7 +31,7 @@ digital for Pi {
         }
         let decided = u.clamp(0, 100) as u8;
         duty <- decided;
-        emit!("loop", code = sampled, err = e, duty = decided, integ = integ);
+        emit("loop", code: sampled, err: e, duty: decided, integ: integ);
     }
 }
 
@@ -60,7 +60,7 @@ pub module PiLoop() {
 
 digital for PiLoop {
     /// After 50 us the output is within 50 mV of 0.5 V at every time point.
-    on settle && now() > 50u {
+    on settle() && now() > 50u {
         require("regulated", (v(filtered) - 0.5).abs() <= 50m);
     }
 }

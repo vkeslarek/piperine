@@ -2,7 +2,7 @@
 
 Name resolution runs inside `build()`, after lowering, in a fixed sequence of stages. It reads
 the immutable arenas, computes answers, and writes them only into the *slots* the nodes
-already have (a `Resolution`, a `CallClass`, a `StructClass`, a `PortKind`, the bundle flag of a
+already have (a `PomResolution`, a `CallClass`, a `StructClass`, a `PortKind`, the bundle flag of a
 struct) and into the diagnostics list. It never adds, removes or moves a node, so the structure
 you read (see [the rule](index.md#the-one-rule)) is the structure that was written.
 
@@ -18,9 +18,9 @@ A name that cannot be resolved is a hole in the navigation, not a failure: the s
 | 2. Scopes | per-namespace type and value tables, per-module member tables | `E0457`, `E0330`, `E0162` |
 | 3. Imports | `use` items, `self`/`super`/`crate`, visibility, `std::prelude` | import resolution |
 | 4. Behaviors | binds each `analog`/`digital` block to its module | `BehaviorData::module`, `ModuleData::behaviors`, `E0401`, `E0402`, `E0403` |
-| 5. Names | every path with its lexical scope stack | `PathSegment::res`, `E0161` |
+| 5. Names | every path with its lexical scope stack | `PathSegment::resolution`, `E0161` |
 | 6. Classification | calls, struct expressions, ports, bundles, access calls | `CallClass`, `StructClass`, `PortKind`, `StructData::bundle` |
-| 7. Members | `e.name` and `e.m()` through declared types | `ExprKind::Field::res`, `MethodCall::res`, `E0343` |
+| 7. Members | `e.name` and `e.m()` through declared types | `BodyExpressionKind::Field::resolution`, `BodyExpressionKind::MethodCall::resolution`, `E0343` |
 | 8. Shape | the structural checks that read declarations only: `extern` modules, function bodies, nature fields, bundle fields | `E0370`, `E0125`, `E0201`, `E0260`, `E0261`, `E0262`, `E0264` |
 | 9. Index | `references`, `writers`, `instantiated_by` | the [`Index`](model.md#index) |
 
@@ -65,10 +65,10 @@ its file (`a::M`, `super::a::M`). A `signal` statement inside a block is only ev
 declaration stays in the tree, its name is in no scope, and no module lists it.
 
 **Identifier patterns.** A plain identifier pattern (no `mut`, `ref` or `@`) whose name resolves to a
-const, a unit variant, a unit struct or a built-in variant but `Some` is a path to it: `PatKind::Ident::res`
-holds the target, `Binding::is_binding()` is `false`, the name enters no scope, and the pattern is
+const, a unit variant, a unit struct or a built-in variant but `Some` is a path to it: `BodyPatternKind::Identifier::res`
+holds the target, `ReflectedBinding::is_binding()` is `false`, the name enters no scope, and the pattern is
 listed in the target's `references()`. Every other identifier pattern is a binding. The `Binding`
-declaration and the pattern node stay, and `to_ast` still gives `PatKind::Ident`.
+declaration and the pattern node stay, and `to_ast` still gives `BodyPatternKind::Identifier`.
 
 **Repeated names.** A lookup of a name declared twice returns the first declaration. Both stay
 in the tree; a repeated member name of a module is reported as `E0330`. A namespace has one type
@@ -88,7 +88,7 @@ module Top(a: Bit) {
 ```
 
 ```rust
-use piperine_lang::pom::{Design, Reference, Reflect};
+use piperine_language::pom::{Design, ReflectedReference, Reflect};
 
 let src = r#"
 nature Bit { value: bool }
@@ -106,7 +106,7 @@ let top = design.module("Top").unwrap();
 assert_eq!(top.port("a").unwrap().references().len(), 1);
 // The namespace-level `K` is not referenced: the body `let K` shadows it in `Top`.
 let k = design.root().children().into_iter().find_map(|d| d.as_const()).unwrap();
-assert!(k.decl().references().is_empty());
+assert!(k.declaration().references().is_empty());
 ```
 
 ### Crates and the standard library
@@ -115,7 +115,7 @@ A crate names another by the dependency name its graph gives it; `std` is a depe
 crate, and its `prelude` namespace is visible everywhere. Only `pub` items cross a crate.
 
 ```rust
-use piperine_lang::pom::{CrateGraph, Design, Reflect};
+use piperine_language::pom::{CrateGraph, Design, Reflect};
 
 let mut graph = CrateGraph::new();
 let app = graph.add_crate("app", "app/lib.msl").unwrap();
@@ -132,56 +132,49 @@ assert!(design.diagnostics().is_empty());
 let top = design.module("Top").unwrap();
 let cell = design.module("Cell").unwrap();
 assert_eq!(top.instance("c").unwrap().module(), Some(cell));
-assert_eq!(cell.krate().name(), "util");
+assert_eq!(cell.owning_crate().name(), "util");
 assert_eq!(top.port("p").unwrap().nature(), design.nature("Bit"));
 ```
 
 ## The built-in table
 
-The names the language provides without a declaration. `builtin(name)` finds a name;
-`builtin_method(name)` finds a method row (methods are reached only as members, never as names).
-A built-in resolves as `Resolution::Builtin(BuiltinId)`; `BuiltinId::info()` is its row and
+The names the language provides without a declaration. `BuiltinId::named(name)` finds a name;
+`BuiltinId::method_named(name)` finds a method row (methods are reached only as members, never as names).
+A built-in resolves as `PomResolution::Builtin(BuiltinId)`; `BuiltinId::info()` is its row and
 `BuiltinId::name()` its exact spelling (`u8` for the width-8 entry of the `uN` family).
 
 | Kind | Names (section) |
 | --- | --- |
-| `Type` | `str` (§1), `uN` (§1), `iN` (§1), `fN` (§1), `bool` (§1), `usize` (§1), `isize` (§1), `UInt` (§1), `Int` (§1), `Float` (§1), `Option` (§1), `Event` (§13), `Analysis` (§11.1) |
-| `Variant` | `Some` (§1), `None` (§1), `Dc` (§11.1.1), `Transient` (§11.1.1), `Ac` (§11.1.1), `Noise` (§11.1.1), `Static` (§11.1.1) |
-| `Trait` | `Nature` (§4), `Repr` (§2), `Fn` (§3), `Clone`, `Copy`, `PartialEq`, `Eq`, `PartialOrd`, `Ord`, `Default`, `Debug`, `Hash`, `From`, `Resolve` (§4), `BitAnd`, `BitOr`, `BitXor`, `Not`, `Shl`, `Shr` (App. H) |
-| `Fn` | `potential` (§14.1), `flow` (§14.1), `ddx` (§14.2), `ac_stim` (§14.3), `temperature` (§14.4), `simparam` (§14.4), `analysis` (§14.4), `now` (§14.4), `freq` (§14.4), `gmin` (§14.4), `source_scale` (§14.4) |
-| `Module` | `ddt` (§14.5), `delay` (§14.6), `limit` (§14.7), `noise` (§14.8), `cross` (§14.9), `at` (§14.9) |
-| `Event` | `settle` (§14.9) |
-| `Statement` | `bound_step` (§14.10) |
+| `Type` | `str` (§1), `uN` (§1), `iN` (§1), `fN` (§1), `bool` (§1), `usize` (§1), `isize` (§1), `UInt` (§1), `Int` (§1), `Float` (§1), `Event` (§13) |
+| `Trait` | `Nature` (§4), `Fn` (§3) |
 | `Node` | `gnd` (§6) |
-| `Member` | `Repr::WIDTH`, `Repr::encode`, `Repr::decode` (§2): reached through a generic bounded by `Repr` (`builtin_member("Repr", name)`), never as a name |
 | `Method` | `changed` (§14.9), `prev` (§14.12), `others` (§14.12), `inflow` (§14.1) |
 
 The rows `uN`, `iN` and `fN` stand for every width (`u1`..`u128`, `i1`..`i128`, `f16`, `f32`,
 `f64`, `f128`). The six constants of §1 (`Q`, `K_B`, `EPS0`, `PI`, `E`, `inf`) are not rows: they are items of `std::constants`, found through the prelude like any library item. Standard-library modules such as `idt`, `transition` and `above` are *not*
 built in: they are declared in the standard library's `std::prelude` (Part VII of the
-specification), and a design that does not load them leaves them `Unresolved`. The `Trait` and `Type` rows are kept equal to the tables H.8 and H.9 of Appendix H (plus `Repr`, `Nature`, `Fn` and the §1 types). Methods of the catalogue get no row: a method on a value needs its receiver's type and stays `Deferred(ReceiverTypeUnknown)`. An associated name written through a generic (`A::WIDTH`) resolves through its bounds: an item of a user trait, a `Repr` member row, `E0161` when `Repr` is the only bound and has no such member, and `Deferred(BuiltinTraitMember)` (silently) through any other built-in trait. A namespace item named like a core
-primitive of §14, or `gnd`, `Nature` or `str`, is `E0457`.
+specification), and a design that does not load them leaves them `Unresolved`. The library traits (`Repr`, the traits of H.8 and H.10, `Resolve`) have no row: they are declared in `std::traits` and resolve through the prelude to their declarations, like any library item; the `Trait` rows are the two bounds of the language. The core functions of §14 (`potential`, `flow`, `ddx`, `ac_stim`, `bound_step`, `temperature`, `simparam`, `analysis`, `settle`, `is_static`, `now`, `freq`, `gmin`, `source_scale`), the core modules (`ddt`, `delay`, `limit`, `noise`, `cross`, `at`, each an `extern "intrinsic" module`) and the enum `Analysis` have no row either: they are declared in `std::core` and resolve through the prelude; the variants of `Analysis` are written with their enum (`Analysis::Dc`), so a bare `Dc` names nothing, and `Static` is `is_static()`. `Option` and its variants `Some` and `None` have no row: the enum is declared in `std::option` and the prelude re-exports it and its variants, so `Some(x)` and `None` resolve to the variants' declarations. The `Type` rows are kept equal to the table H.9 of Appendix H but `Option` (plus the §1 types). Methods of the catalogue get no row: a method on a value needs its receiver's type and stays `Deferred(ReceiverTypeUnknown)`. An associated name written through a generic (`A::WIDTH`) resolves through its bounds: an item of a trait it is bounded by (`Repr::WIDTH` of `std::traits` for `A: Repr`), `E0161` when no bound has it and none leaves it to the checker, and `Deferred(BuiltinTraitMember)` (silently) through a library trait whose items the core gives each type (`Default`, `PartialOrd`, ..), `Nature` or `Fn`. `Mode::WIDTH` on a struct or an enum reads the item of `Repr` the same way. A namespace item named `gnd`, `Nature` or `str`, the core names of §14, is `E0457`; one named like a core function or module of `std::core` shadows it like any imported item.
 
 ```rust
-use piperine_lang::pom::{builtin, builtin_method, BuiltinKind, Design, Resolution};
+use piperine_language::pom::{BuiltinId, BuiltinKind, Design, PomResolution};
 
-assert_eq!(builtin("u8").unwrap().width(), Some(8));
-assert_eq!(builtin("u8").unwrap().name(), "u8");
-assert_eq!(builtin("Some").unwrap().info().kind, BuiltinKind::Variant);
-assert_eq!(builtin("ddt").unwrap().info().kind, BuiltinKind::Module);
-assert!(builtin("changed").is_none());                    // a method row is not a name
-assert_eq!(builtin_method("changed").unwrap().info().kind, BuiltinKind::Method);
-assert!(builtin("u0").is_none() && builtin("nothing").is_none());
+assert_eq!(BuiltinId::named("u8").unwrap().width(), Some(8));
+assert_eq!(BuiltinId::named("u8").unwrap().name(), "u8");
+assert!(BuiltinId::named("Some").is_none()); // a variant of `std::option::Option`, not a row
+assert!(BuiltinId::named("ddt").is_none());                        // a core module is declared in `std::core`
+assert!(BuiltinId::named("changed").is_none());                    // a method row is not a name
+assert_eq!(BuiltinId::method_named("changed").unwrap().info().kind, BuiltinKind::Method);
+assert!(BuiltinId::named("u0").is_none() && BuiltinId::named("nothing").is_none());
 
 // A path to a built-in type resolves to the table, with no declaration.
 let design = Design::builder().source("top.msl", "const K: u12 = 1;").build();
 let k = design.root().children()[0].as_const().unwrap();
 let _ = k;
-let id = design.type_node(piperine_lang::pom::TypeId(0));
+let id = design.type_node(piperine_language::pom::BodyTypeId(0));
 match &id.kind {
-    piperine_lang::pom::TypeKind::Path(p) => {
-        let res = design.path_node(*p).segments[0].res;
-        assert!(matches!(res, Resolution::Builtin(b) if b.name() == "u12"));
+    piperine_language::pom::BodyTypeKind::Path(p) => {
+        let resolution = design.path_node(*p).segments[0].resolution;
+        assert!(matches!(resolution, PomResolution::Builtin(b) if b.name() == "u12"));
     }
     other => panic!("{other:?}"),
 }
@@ -195,10 +188,10 @@ its authored shape.
 
 | Shape | Slot | Value | When |
 | --- | --- | --- | --- |
-| `path(..)` | `ExprKind::Call::class` | `CallClass::Instance { module, via }` | the callee names a module, or a value that names one (`via` is that template, param, binding or function) |
+| `path(..)` | `BodyExpressionKind::Call::class` | `CallClass::Instance { module, via }` | the callee names a module, or a value that names one (`via` is that template, param, binding or function) |
 | | | `CallClass::Probe` | the callee is an access name of a nature (`v`, `i`, ..) or `potential` / `flow` |
 | | | `CallClass::Function` | otherwise |
-| `Path { .. }` | `ExprKind::Struct::class` | `StructClass::Template(decl)` | the path names a module |
+| `Path { .. }` | `BodyExpressionKind::Struct::class` | `StructClass::Template(decl)` | the path names a module |
 | | | `StructClass::BundleLiteral` | the path names a bundle |
 | | | `StructClass::StructLiteral` | otherwise |
 | `name: T` in a port list | `PortData::kind` | `PortKind::Carrier` | `T` resolves to a nature, or to a generic whose bound resolves to the core `Nature` (or an array / `flip` of one) |
@@ -207,14 +200,14 @@ its authored shape.
 | | | `PortKind::Unknown` | `T` does not resolve, or is a generic with a bound that does not resolve |
 | `struct S { .. }` | `StructData::bundle` | `Some(true)` | a field is a carrier, an array of carriers or a bundle |
 | | | `Some(false)` | no field is: a plain value struct |
-| `nature N { .. }` | `NatureData::kind` | `NatureKind` | computed from the fields: `potential` + `flow` is `Conservative`; `potential` alone `SignalFlow`; `value` alone `Discrete`; any other mix `Invalid` |
+| `nature N { .. }` | `DeclaredNatureData::kind` | `NatureKind` | computed from the fields: `potential` + `flow` is `Conservative`; `potential` alone `SignalFlow`; `value` alone `Discrete`; any other mix `Invalid` |
 
 `StructData::bundle` is `None` only on a design that has not been resolved; after `build()`
 every struct carries `Some(_)`. A named argument of an instance (`n: b`) links to the port it
-names (`Arg::res`), and a name in a param block links to the param (`FieldInit::res`).
+names (`BodyArgument::resolution`), and a name in a param block links to the param (`BodyFieldInitializer::resolution`).
 
 ```rust
-use piperine_lang::pom::{CallClass, Design, ExprKind, Reflect};
+use piperine_language::pom::{CallClass, Design, BodyExpressionKind, Reflect};
 
 let src = r#"
 nature Electrical { potential: V { access: v, units: "V", abstol: 1u }, flow: I { access: i, units: "A", abstol: 1p } }
@@ -229,7 +222,7 @@ module Top(a: Electrical) {
 let design = Design::builder().source("top.msl", src).build();
 let top = design.module("Top").unwrap();
 let class = |name: &str| match top.named(name).unwrap().value().unwrap().kind() {
-    ExprKind::Call { class, .. } => *class,
+    BodyExpressionKind::Call { class, .. } => *class,
     other => panic!("{other:?}"),
 };
 assert!(matches!(class("c"), CallClass::Instance { module: Some(_), .. }));
@@ -241,7 +234,7 @@ assert_eq!(class("p"), CallClass::Probe);
 
 `Self::NAME` inside a trait resolves through the supertraits, as the name after a generic's bounds does:
 first the trait's own items, then each supertrait in the order written. A user supertrait gives its
-item, `Repr` gives the member row (`Self::WIDTH` is `Repr::WIDTH`), any other built-in supertrait gives
+item, `Repr` gives its own (`Self::WIDTH` is `Repr::WIDTH` of `std::traits`), any other library supertrait gives
 `Deferred(BuiltinTraitMember)`, and a name found nowhere is `E0161` at the path. Resolution writes the
 slot only.
 
@@ -266,11 +259,11 @@ slot only.
 * A field a declared struct does not have stays `Unresolved` with no diagnostic: the POM has no
   code for it (only the eight binding codes), and a type checker reports it.
 * A method a known receiver does not have stays `Unresolved`, with no diagnostic.
-* A receiver whose type needs inference is `Resolution::Deferred(DeferReason::ReceiverTypeUnknown)`
+* A receiver whose type needs inference is `PomResolution::Deferred(DeferReason::ReceiverTypeUnknown)`
   with no diagnostic: a type checker fills it later.
 
 ```rust
-use piperine_lang::pom::{DeferReason, Design, ExprKind, Reflect, Resolution};
+use piperine_language::pom::{DeferReason, Design, BodyExpressionKind, Reflect, PomResolution};
 
 let src = r#"
 nature Bit { value: bool }
@@ -289,13 +282,13 @@ module Top(clk: Bit, bus: Bus) {
 let design = Design::builder().source("top.msl", src).build();
 let top = design.module("Top").unwrap();
 let member = |name: &str| match top.named(name).unwrap().value().unwrap().kind() {
-    ExprKind::Field { res, .. } | ExprKind::MethodCall { res, .. } => *res,
+    BodyExpressionKind::Field { resolution, .. } | BodyExpressionKind::MethodCall { resolution, .. } => *resolution,
     other => panic!("{other:?}"),
 };
 let cell = design.module("Cell").unwrap();
-assert_eq!(member("x"), Resolution::Decl(design.nature("Bit").unwrap().impls()[0].items()[0].id()));
-assert_eq!(member("y"), Resolution::Decl(design.structs()[0].fields()[0].decl().id()));
-assert_eq!(member("z"), Resolution::Deferred(DeferReason::ReceiverTypeUnknown));
+assert_eq!(member("x"), PomResolution::Declaration(design.nature("Bit").unwrap().impls()[0].items()[0].id()));
+assert_eq!(member("y"), PomResolution::Declaration(design.structs()[0].fields()[0].declaration().id()));
+assert_eq!(member("z"), PomResolution::Deferred(DeferReason::ReceiverTypeUnknown));
 // `c.res` is a reference to the `pub signal res` of `Cell`.
 assert_eq!(cell.signal("res").unwrap().references().len(), 1);
 ```
@@ -303,7 +296,7 @@ assert_eq!(cell.signal("res").unwrap().references().len(), 1);
 ## Behavior blocks
 
 A behavior block is bound to the module its target path names, by the module's file: the block and
-its module share one file. The link is `Behavior::module()` (and the reverse, `Module::behaviors()`).
+its module share one file. The link is `Behavior::module()` (and the reverse, `ReflectedModule::behaviors()`).
 A block that cannot be bound stays in the tree with `module() == None`; the names inside it
 are then resolved without the module's members, and a name that finds nothing there is not reported again.
 
@@ -320,7 +313,7 @@ parser, such as `E0900`) are copied into `Design::diagnostics()` first, with the
 
 | Code | Stage | Defined in | Meaning | Span |
 | --- | --- | --- | --- | --- |
-| `E0125` | 8 | `§3` | an `extern` function with a body, or a function that is neither `extern` nor a trait item without one; an `extern "intrinsic"` function in a crate other than `std` (the help reads `only the standard library declares intrinsic functions`). `Function::is_intrinsic` is true exactly for the ABI `intrinsic`; an `extern "intrinsic" fn` of `std` is reported nothing and a call to it is an ordinary `CallClass::Function` | the function's name |
+| `E0125` | 8 | `§3` | an `extern` function with a body, or a function that is neither `extern` nor a trait item without one; an `extern "intrinsic"` function in a crate other than `std` (the help reads `only the standard library declares intrinsic functions`). `ReflectedFunction::is_intrinsic` is true exactly for the ABI `intrinsic`; an `extern "intrinsic" fn` of `std` is reported nothing and a call to it is an ordinary `CallClass::Function`. A struct takes the ABI `"intrinsic"` alone, in `std` alone, with no field (`Struct::is_intrinsic`) | the item's name |
 | `E0140` | 6 | `§3.2` | a named argument of a call or an instance that names no parameter written `Option<..>`, or one an earlier argument bound (§3.2.9); its slot stays `Unresolved` | the name |
 | `E0161` | 0, 3, 5 | `§3.4` | a name that resolves to nothing, a private item reached through a path, including a private item or a private namespace of another crate; a first segment that names a crate of the design that is no dependency of the containing crate (the help reads `name it under [dependencies] in Piperine.toml`); `super` at a crate root; an unreadable root file or crate root; a `mod b;` with no file, with two candidate files, or in a cycle | the path (or the `mod` item) |
 | `E0162` | 2, 3, 5 | `§3.4` | a name declared twice in one table of a namespace or of a block (§3.4.10); an explicit `use` colliding with an item or another explicit `use`; a name used while two globs provide it for different declarations (the slot stays `Unresolved`, no `E0161`) | the later name, or the use |
@@ -344,7 +337,7 @@ parser, such as `E0900`) are copied into `Design::diagnostics()` first, with the
 | `E0401` | 4 | `§10` | a behavior block with no usable module | the target path |
 | `E0402` | 4 | `§10` | a behavior block for an `extern` module | the target path |
 | `E0403` | 4 | `§10` | the generic names of a behavior block differ from its module's | the head of the block |
-| `E0457` | 2 | `§14` | a namespace item named like a core primitive of §14 | the item's name |
+| `E0457` | 2 | `§14` | a namespace item named `gnd`, `Nature` or `str` | the item's name |
 
 ```msl
 module M() { signal s: Bit; signal s: Bit; }     // E0330
@@ -352,7 +345,7 @@ analog for Nowhere { }                           // E0401
 ```
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 fn codes(src: &str) -> Vec<String> {
     let design = Design::builder().source("top.msl", src).build();
@@ -362,7 +355,8 @@ fn codes(src: &str) -> Vec<String> {
 assert_eq!(codes("const K: f64 = missing;"), ["E0161"]);
 assert_eq!(codes("mod a { fn hidden() {} }\nconst K: f64 = a::hidden;"), ["E0161"]);
 assert_eq!(codes("nature Bit { value: bool }\nmodule M() { signal s: Bit; signal s: Bit; }"), ["E0330"]);
-assert_eq!(codes("fn ddt() {}"), ["E0457"]);
+assert_eq!(codes("fn gnd() {}"), ["E0457"]);
+assert_eq!(codes("fn ddt() {}"), Vec::<String>::new());
 assert_eq!(codes("analog for Nowhere {}"), ["E0401"]);
 assert_eq!(codes("extern \"osdi\" module D() {}\nanalog for D {}"), ["E0402"]);
 assert_eq!(codes("module M() {}\nanalog<N> for M {}"), ["E0403"]);
@@ -376,7 +370,7 @@ assert_eq!(&design.files()[0].text()[span.range()], "Nowhere");
 ### E0343 in practice
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
 nature Bit { value: bool }

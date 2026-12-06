@@ -11,27 +11,27 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/generics/design-d.md`
 **Status**: Draft
 **Approved**: 2026-11-23 - user: "Sim. E aceito os outros"
-**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
-**Run typestempl**: `cargo test -p piperine-lang --test types_templates`
-**Run typesimplicit**: `cargo test -p piperine-lang --test types_implicit`
-**Run typestraits**: `cargo test -p piperine-lang --test types_traits`
-**Run elabtempl**: `cargo test -p piperine-lang --test elab_templates`
-**Run elabimplicit**: `cargo test -p piperine-lang --test elab_implicit`
-**Run irgen**: `cargo test -p piperine-ir --test generics`
-**Run interp**: `cargo test -p piperine-interp --test frozen`
-**Run tgen**: `cargo test -p piperine-transpile --test generics`
-**Run tcontrol**: `cargo test -p piperine-transpile --test control`
-**Run typesgen**: `cargo test -p piperine-lang --test types_generics`
-**Run srctempl**: `cargo test -p piperine-parity --test source_templates`
-**Run srcimplicit**: `cargo test -p piperine-parity --test source_implicit`
-**Run elabparams**: `cargo test -p piperine-lang --test elab_params`
-**Run typeshandles**: `cargo test -p piperine-lang --test types_handles`
-**Run elabhandles**: `cargo test -p piperine-lang --test elab_handles`
+**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Run typestempl**: `cargo test -p piperine-language --test types_generics templates::`
+**Run typesimplicit**: `cargo test -p piperine-language --test types_modules implicit::`
+**Run typestraits**: `cargo test -p piperine-language --test types_generics traits::`
+**Run elabtempl**: `cargo test -p piperine-language --test elab_structure templates::`
+**Run elabimplicit**: `cargo test -p piperine-language --test elab_values implicit::`
+**Run irgen**: `cargo test -p piperine-ir --test model generics::`
+**Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
+**Run tgen**: `cargo test -p piperine-transpile --test print generics::`
+**Run tcontrol**: `cargo test -p piperine-transpile --test print control::`
+**Run typesgen**: `cargo test -p piperine-language --test types_generics generics::`
+**Run srctempl**: `cargo test -p piperine-parity --test source_structure templates::`
+**Run srcimplicit**: `cargo test -p piperine-parity --test source_host implicit::`
+**Run elabparams**: `cargo test -p piperine-language --test elab_values params::`
+**Run typeshandles**: `cargo test -p piperine-language --test types_carriers handles::`
+**Run elabhandles**: `cargo test -p piperine-language --test elab_structure handles::`
 **Run twins**: `cargo test -p piperine-cli --test twins`
-**Run bookmodules**: `cargo test -p piperine --test book_modules`
-**Run bookanalog**: `cargo test -p piperine --test book_analog`
-**Run bookcheatsheet**: `cargo test -p piperine --test book_cheatsheet`
-**Run bookinventory**: `cargo test -p piperine --test book_inventory`
+**Run bookmodules**: `cargo test -p piperine --test book modules::`
+**Run bookanalog**: `cargo test -p piperine --test book analog::`
+**Run bookcheatsheet**: `cargo test -p piperine --test book cheatsheet::`
+**Run bookinventory**: `cargo test -p piperine --test book inventory_guard::`
 **Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 Buck targets: `cargo test -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_supervisor --test buck_boundary --test buck_closed_loop --test buck_power`
 
@@ -67,16 +67,16 @@ Rules every task follows (the user's rules, repeated so a worker needs no other 
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md` ("Where the tests are", MD-28 amended by MD-72), `crates/piperine-lang/tests/suite_hygiene.rs`, `.specs/STATE.md` MD-18, MD-38, MD-57, MD-69, MD-71, MD-75, MD-81.
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md` ("Where the tests are", MD-28 amended by MD-72), `crates/piperine-language/tests/suite_hygiene.rs`, `.specs/STATE.md` MD-18, MD-38, MD-57, MD-69, MD-71, MD-75, MD-81.
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
-| Checker (`piperine-lang/src/types`) | integration | every AC the checker decides; each code with its span and the names it gives | `crates/piperine-lang/tests/{types_templates,types_implicit,types_traits}.rs` | `cargo test -p piperine-lang --test types_templates` / `--test types_implicit` |
-| Elaborator (`piperine-lang/src/elab`) | integration | every elaboration-time AC; each code; the POM untouched | `crates/piperine-lang/tests/{elab_templates,elab_implicit}.rs` | `cargo test -p piperine-lang --test elab_templates` / `--test elab_implicit` |
+| Checker (`piperine-language/src/types`) | integration | every AC the checker decides; each code with its span and the names it gives | `crates/piperine-language/tests/{types_templates,types_implicit,types_traits}.rs` | `cargo test -p piperine-language --test types_templates` / `--test types_implicit` |
+| Elaborator (`piperine-language/src/elab`) | integration | every elaboration-time AC; each code; the POM untouched | `crates/piperine-language/tests/{elab_templates,elab_implicit}.rs` | `cargo test -p piperine-language --test elab_templates` / `--test elab_implicit` |
 | IR (`piperine-ir`) | integration | the new field built, checked (valid and refused), printed | `crates/piperine-ir/tests/generics.rs` | `cargo test -p piperine-ir --test generics` |
-| Interpreter refusals | integration | the run-setting reads refused by name | `crates/piperine-interp/tests/frozen.rs` | `cargo test -p piperine-interp --test frozen` |
+| Interpreter refusals | integration | the run-setting reads refused by name | `crates/piperine-interpreter/tests/frozen.rs` | `cargo test -p piperine-interpreter --test frozen` |
 | Source-level runs | integration | one test per run-time AC on the Rust backend, expected values computed by Rust in the test | `crates/piperine-parity/tests/{source_templates,source_implicit}.rs` | `cargo test -p piperine-parity --test source_templates` / `--test source_implicit` |
-| Spec text | integration | each amended sentence | `crates/piperine-lang/tests/spec_text.rs` | `cargo test -p piperine-lang --test spec_text` |
+| Spec text | integration | each amended sentence | `crates/piperine-language/tests/spec_text.rs` | `cargo test -p piperine-language --test spec_text` |
 | Book | integration | each owned row flipped or narrowed | `tests/book/*.rs`, `tests/book/inventory.tsv` | `cargo test -p piperine --test book_<chapter>` |
 | Repository records | integration | one assertion per removed `GAPS.md` row | `crates/piperine-cli/tests/docs.rs` | `cargo test -p piperine-cli --test docs` |
 
@@ -142,7 +142,7 @@ T94 → T95 → T96 → T97 → T98 → T99 → T100 → T101 → T102
 ### T84: Template values in the checker
 
 **What**: `types/templates.rs` types `Name { params }` and `Name::<G> { params }` as a value of the module's type wherever a value goes (a `const`, a param value, a function result, a `let` of a const context), replacing the `P0001` of `types/expr.rs`; a required param left unbound is `E0319`; a template-valued expression that is not const is `E0362`; a template as a carried type (`Bit<Bsim4>`, a signal) is `E0112`.
-**Where**: `crates/piperine-lang/src/types/templates.rs`
+**Where**: `crates/piperine-language/src/types/templates.rs`
 **Depends on**: T83
 **Reuses**: `Context::Const`, `Checker::generic_placement`
 **Requirement**: GN-21 (AC 1 to AC 4)
@@ -163,7 +163,7 @@ T94 → T95 → T96 → T97 → T98 → T99 → T100 → T101 → T102
 ### T85: Templates fold from consts and function results
 
 **What**: `TemplateFolder` (`elab/templates.rs`) folds a template from a `const`, a param, a template literal of a generic module (its `Instance` part of the interning key) and the result of a function evaluated in `ConstEval` (a binning function returns a `TemplateValue`); two equal templates are one number; a template passed through two template-typed params folds to the innermost binding.
-**Where**: `crates/piperine-lang/src/elab/templates.rs`
+**Where**: `crates/piperine-language/src/elab/templates.rs`
 **Depends on**: T84
 **Reuses**: `ConstEval`, template interning
 **Requirement**: GN-21 (AC 1), GN-22 (AC 3)
@@ -184,7 +184,7 @@ T94 → T95 → T96 → T97 → T98 → T99 → T100 → T101 → T102
 ### T86: Placement through a template value in the checker
 
 **What**: A call whose callee is a template-valued const expression (`cell(conns)`, `nch(l, w)(d, g, s, b)`, `C1(a, b)`) types as a placement of the template's module, its connections checked against its ports, replacing the `P0001` of `types/call.rs` and `types/module.rs`; a param block on it is `E0361`.
-**Where**: `crates/piperine-lang/src/types/module.rs`
+**Where**: `crates/piperine-language/src/types/module.rs`
 **Depends on**: T85
 **Reuses**: `Checker::placement`, the `E0361` arm
 **Requirement**: GN-22 (AC 1, AC 2)
@@ -205,7 +205,7 @@ T94 → T95 → T96 → T97 → T98 → T99 → T100 → T101 → T102
 ### T87: Placement through any folded template
 
 **What**: `elab/children.rs` places the module of any folded template with its folded params (identical to `Name(conns) { params }`, §8.4.9), replacing the `P0001` "a placement through a template value"; a binning function places the module and params its arguments choose; every param a template-valued expression reads is structural (phase C's `KeyParams`).
-**Where**: `crates/piperine-lang/src/elab/children.rs`
+**Where**: `crates/piperine-language/src/elab/children.rs`
 **Depends on**: T86
 **Reuses**: `template_values`, `KeyParams`
 **Requirement**: GN-22 (AC 1, AC 3), GN-20 (AC 1)
@@ -226,7 +226,7 @@ T94 → T95 → T96 → T97 → T98 → T99 → T100 → T101 → T102
 ### T88: `Fn(P)` bounds on modules
 
 **What**: `types/module_bounds.rs` checks a template bound to `C: Fn(P)`: the module's ports have the types and directions of `P`, in order, names not counting, a module with a result included (§8.4.5), else `E0360` naming the first port that differs; a bound `N: Tr + Fn(P)` also needs `impl Tr for` the module (`E0187` naming the module and the trait). **Amended 2026-11-23 (generics C gap verdicts G2, G7):** a param whose type is a parameter bounded by `Fn(P)` (`cell: C`, §8.4.1) holds a template, replacing the `P0001` naming the template form that T60 leaves and T71 pins on modules#10 and cheatsheet#8; that parameter, written `_` or left out, is inferred from the template the placement binds to the param (`MemoryBank::<_, 64, 32>(wl, bl) { cell: Dram1T1C { cs: 30f } }` infers `C = Dram1T1C`), else `E0181` naming it.
-**Where**: `crates/piperine-lang/src/types/module_bounds.rs`
+**Where**: `crates/piperine-language/src/types/module_bounds.rs`
 **Depends on**: T87
 **Reuses**: `Bound::Callable`, `BoundCheck`
 **Requirement**: GN-23 (AC 1, AC 2)
@@ -248,7 +248,7 @@ T94 → T95 → T96 → T97 → T98 → T99 → T100 → T101 → T102
 ### T89: Trait and inherent impls on a module type
 
 **What**: `Coherence` accepts `impl Mosfet for Bsim4 { .. }` and `impl Bsim4 { .. }`: `self` is the template, functions may read the template's params and return values or templates; a function that probes, reads a quantity or time is `E0122` naming it (DD3); the `E0130` arm leaves the classifier; `an_impl_on_a_module_is_e0130` is replaced by `an_impl_on_a_module_type_is_accepted` (design-d.md pins). A module bound by `N: Mosfet + Fn(..)` without the impl is `E0187` (T88) proven here with a real trait.
-**Where**: `crates/piperine-lang/src/types/coherence.rs`
+**Where**: `crates/piperine-language/src/types/coherence.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `ImplTable`, `FunctionClasses`
 **Requirement**: GN-23 (the decision of 2026-11-22), GN-03 (AC 2 as amended)
@@ -269,7 +269,7 @@ T94 → T95 → T96 → T97 → T98 → T99 → T100 → T101 → T102
 ### T90: Module `impl` functions run at elaboration
 
 **What**: `TemplateFolder` and `ConstEval` call a module `impl` function on a template (`nmos.vth()` in a param default or a body `let`, a method returning another template for binning), with `self` bound to the folded template and its params readable as fields; static dispatch through a `N: Mosfet` bound picks the bound module's impl.
-**Where**: `crates/piperine-lang/src/elab/templates.rs`
+**Where**: `crates/piperine-language/src/elab/templates.rs`
 **Depends on**: T89
 **Reuses**: `ImplTable::implementation`, `ConstEval`
 **Requirement**: GN-23 (the decision of 2026-11-22)
@@ -290,7 +290,7 @@ T94 → T95 → T96 → T97 → T98 → T99 → T100 → T101 → T102
 ### T91: `inst.name` through a template-typed param
 
 **What**: `inst.name` on an instance placed through a template-typed param (`bank.cells[3][5].sn` in shape) resolves at elaboration against the concrete module the template names (§8.4.8); a missing or non-`pub` item is `E0343`.
-**Where**: `crates/piperine-lang/src/elab/reach_through_templates.rs`
+**Where**: `crates/piperine-language/src/elab/reach_through_templates.rs`
 **Depends on**: T90
 **Reuses**: `analog-structure`'s `inst.name` resolution, `TemplateFolder`
 **Requirement**: GN-23 (AC 3)
@@ -418,8 +418,8 @@ T94 → T95 → T96 → T97 → T98 → T99 → T100 → T101 → T102
 
 ### T97: The checker and the elaborator: `temperature()` an option, every caller migrated
 
-**What**: `temperature()` is typed `Option<f64>` (`CORE_ROWS`), environment class "constant during an analysis" (allowed in `analog`, reactions, body `let`s and value inputs; a const context stays `E0188`), lowered per T95; no `multiplicity()` row is added (it is a stdlib function, T99); the POM's `BuiltinKind::ImplicitParam` rows `m` and `dtemp` leave, so the names are ordinary and binding `m` at a placement is `E0320` like any unknown param. `std/constants.msl` gains `pub const AMBIENT_TEMPERATURE: f64 = 300.15;` with its doc comment (27 °C, ngspice's default, the recommended fallback of `temperature()`), and every in-tree caller of `temperature()` outside the Book and `docs/spec` (`std/analog.msl`'s `vt()` and models (user decision 2026-11-23, "Sim. E aceito os outros": `vt()` becomes `vt(t: f64) -> f64` and a model passes the temperature it chose, `vt(temperature().unwrap_or(AMBIENT_TEMPERATURE))`; the spice-faithful models, the Book, the tests and the spec's `vt()` entry follow, and the twins keep their numbers), the spice-faithful models under `std/`, `tests/e2e/twins/temp_res.msl`, examples, the `piperine-lang`, `piperine-api` and `piperine-parity` test sources) reads `temperature().unwrap_or(AMBIENT_TEMPERATURE)`; every twin prints the same bytes and every parity target passes with `ToleranceContract` unedited.
-**Where**: `crates/piperine-lang/src/types/catalogue.rs`
+**What**: `temperature()` is typed `Option<f64>` (`CORE_ROWS`), environment class "constant during an analysis" (allowed in `analog`, reactions, body `let`s and value inputs; a const context stays `E0188`), lowered per T95; no `multiplicity()` row is added (it is a stdlib function, T99); the POM's `BuiltinKind::ImplicitParam` rows `m` and `dtemp` leave, so the names are ordinary and binding `m` at a placement is `E0320` like any unknown param. `std/constants.msl` gains `pub const AMBIENT_TEMPERATURE: f64 = 300.15;` with its doc comment (27 °C, ngspice's default, the recommended fallback of `temperature()`), and every in-tree caller of `temperature()` outside the Book and `docs/spec` (`std/analog.msl`'s `vt()` and models (user decision 2026-11-23, "Sim. E aceito os outros": `vt()` becomes `vt(t: f64) -> f64` and a model passes the temperature it chose, `vt(temperature().unwrap_or(AMBIENT_TEMPERATURE))`; the spice-faithful models, the Book, the tests and the spec's `vt()` entry follow, and the twins keep their numbers), the spice-faithful models under `std/`, `tests/e2e/twins/temp_res.msl`, examples, the `piperine-language`, `piperine-api` and `piperine-parity` test sources) reads `temperature().unwrap_or(AMBIENT_TEMPERATURE)`; every twin prints the same bytes and every parity target passes with `ToleranceContract` unedited.
+**Where**: `crates/piperine-language/src/types/catalogue.rs`
 **Depends on**: T96
 **Reuses**: `CoreSig`, `elab/analog.rs`
 **Requirement**: GN-24 (AC 2), GN-25 (AC 1, AC 2, AC 3)
@@ -464,7 +464,7 @@ T94 → T95 → T96 → T97 → T98 → T99 → T100 → T101 → T102
 ### T99: The stdlib `multiplicity()` over `simparam`
 
 **What**: First check that `analog-operators`' `simparam(name) -> Option<f64>` (no default argument) and the `simparam` table and `--simparam` flag are on `main`; if not, stop the batch and report. Then (user decision 2026-11-23, "É, melhor voltar Option", refined the same day: a stdlib function, nothing in the core) `std/analog.msl` gains `pub fn multiplicity() -> Option<f64> { simparam("multiplicity") }` beside `vt()`, and `std/constants.msl` gains `pub const DEFAULT_MULTIPLICITY: f64 = 1.0;` beside `AMBIENT_TEMPERATURE`, each with its doc comment (ngspice's default `m`; the recommended fallback `multiplicity().unwrap_or(DEFAULT_MULTIPLICITY)`). No `CORE_ROWS` row, no `Env` read, no ABI field, no `Request` field, no `--multiplicity` flag, no `E0802`: the run sets it as any `simparam` entry (`simparam = { multiplicity = 4.0 }`, `--simparam multiplicity=4.0`).
-**Where**: `crates/piperine-lang/std/analog.msl`
+**Where**: `crates/piperine-language/std/analog.msl`
 **Depends on**: T98
 **Reuses**: `simparam` (`analog-operators`), `std/constants.msl`
 **Requirement**: GN-24 (AC 1, AC 3, AC 6)
@@ -551,7 +551,7 @@ T94 → T95 → T96 → T97 → T98 → T99 → T100 → T101 → T102
 
 **C87** - `Name { params }` and `Name::<G> { params }` as a `const`, a param value or a function result give a value of the module's type. (GN-21, AC 1; T84, T85)
 Proof: run typestempl | test a_template_is_a_value_of_its_modules_type ... ok
-Proof: run elabtempl | test templates_fold_from_consts_functions_and_two_levels_of_params ... ok
+Proof: run elabtempl | test templates::templates_fold_from_constants_functions_and_two_levels_of_params ... ok
 Proof: run elabtempl | test a_template_of_a_generic_module_names_its_arguments ... ok
 Proof: run elabtempl | test two_templates_of_one_generic_module_with_different_arguments_are_two_values ... ok
 Proof: run elabtempl | test a_template_of_a_generic_module_obeys_its_where_and_names_its_missing_arguments ... ok
@@ -582,7 +582,7 @@ Proof: run elabtempl | test a_binning_function_places_the_module_it_chooses ... 
 Proof: run srctempl | test binning_places_the_chosen_model ... ok
 
 **C94** - A module whose port types and directions match `P` fits `C: Fn(P)`, names not counting. (GN-23, AC 1; T88, T92)
-Proof: run typestempl | test a_module_whose_ports_match_fits_fn_p_names_not_counting ... ok
+Proof: run typestempl | test templates::a_module_whose_ports_match_fits_fn_parameter_names_not_counting ... ok
 Proof: run srctempl | test a_memory_bank_places_its_cell_template ... ok
 Proof: run typestempl | test a_fn_bounded_parameter_is_inferred_from_its_template_param ... ok
 
@@ -590,9 +590,9 @@ Proof: run typestempl | test a_fn_bounded_parameter_is_inferred_from_its_templat
 Proof: run typestempl | test a_module_whose_ports_differ_is_e0360_naming_the_first ... ok
 
 **C96** - `inst.name` through a template-typed param resolves against the concrete module, in the module that places the template and from its parent, `E0343` for a missing or private item; an item of any kind (a `pub` param, a `pub let`, a carrier) is read as a value with the type its context wants, checked against the concrete item at elaboration (`E0180` naming both; `E0181` where no context gives one: a method's receiver, the operand of `as`, a `let` with no type that nothing reads, fix round 3 findings 14 and 15), also from the parent (`bank.c0.cs`) and at a generated iteration (`bank.cells[1].cs`); an out-of-range generated cell is `E0342` naming its element and the length of its own loop. (GN-23, AC 3; T91; fix rounds 1 and 2, L78) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
-Proof: run elabtempl | test inst_name_through_a_template_param_reads_the_concrete_module ... ok
+Proof: run elabtempl | test templates::instance_name_through_a_template_param_reads_the_concrete_module ... ok
 Proof: run elabtempl | test a_missing_item_through_a_template_param_is_e0343 ... ok
-Proof: run elabtempl | test inst_name_in_the_module_that_places_the_template_reads_the_concrete_module ... ok
+Proof: run elabtempl | test templates::instance_name_in_the_module_that_places_the_template_reads_the_concrete_module ... ok
 Proof: run elabtempl | test a_non_node_item_through_a_template_reads_the_concrete_module ... ok
 Proof: run elabtempl | test a_non_node_item_through_a_template_of_another_type_is_e0180_at_elaboration ... ok
 Proof: run elabtempl | test a_generated_cells_param_reads_the_iteration_its_indexes_name ... ok
@@ -620,7 +620,7 @@ Proof: run elabimplicit | test the_temperature_call_lowers_to_the_run_read_and_n
 Proof: run srcimplicit | test nothing_set_reads_none ... ok
 
 **C99** - `multiplicity()` is a stdlib function, `simparam("multiplicity")`, with `DEFAULT_MULTIPLICITY = 1.0` beside it: no core row, no dedicated key, flag or check, no environment read (`E0802` for it withdrawn; user decision 2026-11-23). (GN-24, AC 3, AC 6; T99)
-Proof: run typesimplicit | test multiplicity_is_a_stdlib_function_over_simparam ... ok
+Proof: run typesimplicit | test implicit::multiplicity_is_a_standard_library_function_over_simparam ... ok
 Proof: run elabimplicit | test multiplicity_lowers_to_the_session_parameter ... ok
 Proof: run elabimplicit | test a_function_that_reaches_the_session_parameter_at_any_depth_reads_it_in_the_body ... ok
 
@@ -635,7 +635,7 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run bookanalog | test the_temperature_listings_run_with_the_ambient_fallback ... ok
 
 **C102** - `m` and `dtemp` are ordinary names: no implicit param exists. (GN-25, AC 3; T94, T97) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
-Proof: run typesimplicit | test m_and_dtemp_are_ordinary_names ... ok
+Proof: run typesimplicit | test implicit::multiplicity_and_dtemp_are_ordinary_names ... ok
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
@@ -653,10 +653,10 @@ Proof: run tgen | test a_device_reads_whether_the_run_set_its_temperature ... ok
 **C106** - `GAPS.md` drops L29 and L32 and §9 and §10 follow. (GN-31, AC 1; T102) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C107** - The template Book rows flip or narrow to the bundle they still need, and the swappable MOSFET listing runs. (GN-31, AC 2; T93)
+**C107** - The template Book rows flip or narrow to the bundle they still need, and the swappable MOSFET listing runs. (GN-31, AC 2; T93) (retired by code-clarity T155: the Book rows once pinned as refused run (resolved-nets-bundles, MD-83, commit 2882e166f: bundles run))
 Proof: run bookmodules | test the_swappable_mosfet_listing_runs ... ok
-Proof: run bookmodules | test the_memory_bank_is_refused_only_for_its_bundle ... ok
-Proof: run bookcheatsheet | test the_template_card_is_refused_only_for_its_bundle ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run bookinventory | test refused_rows_and_gaps_section_11_agree ... ok
 
 **C108** - The 7 ngspice twins print the bytes they printed before. (GN-30, AC 1; T97, every batch)
@@ -762,7 +762,7 @@ Proof: run tcontrol | test a_function_value_returned_by_a_function_compiles_and_
 Proof: run typestempl | test a_bare_module_name_used_as_a_value_is_its_template_with_every_default ... ok
 Proof: run elabtempl | test a_bare_module_name_used_as_a_value_places_its_template_with_every_default ... ok
 Proof: run srctempl | test a_bare_module_name_places_its_template_with_every_default ... ok
-Proof: run typesgen | test phase_d_and_e_forms_stay_p0001_by_name ... ok
+Proof: run typesgen | test generics::a_form_a_later_phase_delivers_stays_p0001_by_name ... ok
 
 **C163** - A template choice whose arms name two modules is one `E0180`; a call through the `let` that holds it adds no diagnostic, and a value of a module's type is never called "no function and no template". (§1.5.4, §8.4.4; fix round 15, finding 37)
 Proof: run typestempl | test a_choice_of_two_modules_is_one_e0180_and_its_call_adds_none ... ok
@@ -773,7 +773,7 @@ Proof: run elabtempl | test a_template_param_value_over_the_placing_modules_para
 Proof: run srctempl | test a_template_param_value_over_the_parents_params_places_per_instance ... ok
 
 **C109** - The build gives no warning on the crates this phase touches, and the hygiene guard passes. (GN-30, AC 2; every batch)
-Proof: `cargo build -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | (! grep -qE '^(warning|error)') && cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+Proof: `cargo build -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | (! grep -qE '^(warning|error)') && cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 
 ---
 
@@ -807,7 +807,7 @@ The phase's live state, written as it happens - a compaction gives no warning.
 **Fix round 13 (2026-11-24, findings 33 and 34, by class):**
 - *33, "a body `let` read before its text position".* Sites enumerated (every read of a local's type in the checker, `self.locals.get`): the path read (`expr.rs`, which every operand, argument, `as` operand, condition, method receiver, index base, generation bound, contribution target, event operand and connection reaches through `infer`), the field receiver (`reach.rs::infer_receiver`), the callee (`closures.rs::local_call`), the `Fn`-bound callee (`bounds.rs::callable_parameter`), the template head (`module.rs::callee_is_template_of` through `infer`, and the classifier's syntactic `template_module`), and the handle read (`handles.rs::handle_read`, now after the typing). They go through one entry, `Checker::binding_type` (types the `let` on demand, then reads its type). Left reading `locals` directly, on purpose: `handles.rs::is_node_handle`/`handle_type` (after a read typed the handle), `assign.rs` (a module-body `let` is no place), `reach.rs::item_type` (a child's `let`, through `check_ahead`), `Types::local` (the public table after checking). An `analog` block reads module-body `let`s after the body is typed, so order does not reach it.
 - *34, "every callee form".* Part III `callee ::= path generic_args? | call | '(' expr ')'`. Forms: path to a module, a function, a local (closure, function value, template holder, instance `E0333`, value `E0180`); `call` (a function returning a template, a function returning a function); parenthesized: a template in place (its params were dropped by the elaborator, `placement_fields` now looks through parentheses), a `const`, a choice of templates by `if`/`match`/block (classified as a placement with no `via`, folded as a head, its params structural), a closure literal, a named function, a choice of functions, any other value (`E0180`). The checker's generic `call` refusal is replaced by `value_call` (a function type is called, any other type is `E0180`), and the elaborator lowers a function-valued callee expression as `Expr::CallValue` (`lower_expression_call`); the checker records a local callee's function type. Found and left: the Rust backend prints a function whose result is a function type as `&dyn Fn(R) -> R` (rustc refuses it); elaboration runs it, the source rig leaves that form out. Not a phase D form; reported to the coordinator.
-**Transpile follow-up (coordinator request after round 13) — DONE (option (a), coordinator ruling):** every function value prints as one owned `std::rc::Rc<dyn Fn(A) -> R>` (param, local, result, capture, closure literal `std::rc::Rc::new(move |..| ..)`, named function `std::rc::Rc::new(f::<R>)`); a read of a function-valued local clones it, a call through a local calls it by name, and a closure clones each function value it captures from outside before its `move` (`print/control.rs::closure_value`); `print/types.rs`'s `Fn` arm looks into its params and result, so `fn doubler() -> fn(f64) -> f64` is generic over `R`; `rt::Real` is `'static` so an `Rc<dyn Fn(R) -> R>` holds it; the refusal of a function value returning a function value is gone. `RigCallees` runs `doubler()(0.3)` and `scaler(4.0)(0.35)`; `tests/control.rs::a_function_value_returned_by_a_function_compiles_and_runs` pins the text and runs it (C161). `piperine-interp` refuses both forms by name ("a function value", "a call through a function value": the interpreter is frozen at the M1 analog subset, `frozen.rs`). The handoff text that follows is the analysis it started from. The ask: a function whose result is a function type (`fn doubler() -> fn(f64) -> f64`, and a returned capturing closure) prints as Rust rustc accepts, with `doubler()(1.0)` and a returned capturing closure added to `crates/piperine-parity/tests/templates/callees.msl` (`RigCallees`, against Rust-computed values in `source_templates::every_callee_form_runs_what_it_names`), plus a transpile unit/golden test. One commit. What the fixer found:
+**Transpile follow-up (coordinator request after round 13) — DONE (option (a), coordinator ruling):** every function value prints as one owned `std::rc::Rc<dyn Fn(A) -> R>` (param, local, result, capture, closure literal `std::rc::Rc::new(move |..| ..)`, named function `std::rc::Rc::new(f::<R>)`); a read of a function-valued local clones it, a call through a local calls it by name, and a closure clones each function value it captures from outside before its `move` (`print/control.rs::closure_value`); `print/types.rs`'s `Fn` arm looks into its params and result, so `fn doubler() -> fn(f64) -> f64` is generic over `R`; `rt::Real` is `'static` so an `Rc<dyn Fn(R) -> R>` holds it; the refusal of a function value returning a function value is gone. `RigCallees` runs `doubler()(0.3)` and `scaler(4.0)(0.35)`; `tests/control.rs::a_function_value_returned_by_a_function_compiles_and_runs` pins the text and runs it (C161). `piperine-interpreter` refuses both forms by name ("a function value", "a call through a function value": the interpreter is frozen at the M1 analog subset, `frozen.rs`). The handoff text that follows is the analysis it started from. The ask: a function whose result is a function type (`fn doubler() -> fn(f64) -> f64`, and a returned capturing closure) prints as Rust rustc accepts, with `doubler()(1.0)` and a returned capturing closure added to `crates/piperine-parity/tests/templates/callees.msl` (`RigCallees`, against Rust-computed values in `source_templates::every_callee_form_runs_what_it_names`), plus a transpile unit/golden test. One commit. What the fixer found:
 - Function values print as borrowed `&dyn Fn(A) -> R` (`print/control.rs::function_type`, which already refuses a function value whose result is a function value; `print/value.rs:809` prints a closure as `&move |..| ..`; a local of one is annotated at `value.rs:1127`). Pinned by `crates/piperine-transpile/tests/control.rs:496-497` only.
 - Two defects in `fn doubler() -> fn(f64) -> f64 { twice }`: (1) the signature prints `-> &dyn Fn(R) -> R` with no generic `R` in scope: `print/types.rs:109` says a `Fn` type holds no real, so `Printer::is_generic` (`value.rs:455`) does not make the function generic over `R` — the `Fn` arm should recurse into its params and result as `widths.rs:58` does; (2) a returned reference has no lifetime: `&twice` (a fn item) is const-promoted and could be `&'static`, but a returned capturing closure (`&move |y| y * k`) is a temporary.
 - Options weighed: (a) function values as `std::rc::Rc<dyn Fn(A) -> R>` everywhere (owned, returnable, callable through autoderef; but a `move` closure that reads an `Rc` local moves it, so captures would need a clone prelude `{ let f = f.clone(); move |..| .. }` and reads `.clone()`); (b) keep `&dyn Fn` for params and locals and print a function *result* as `Box<dyn Fn(A) -> R>` with the returned value boxed (`Box::new(twice)`, `Box::new(move |y| ..)`), the call site `doubler()(1.0)` working on the box, a local bound to it annotated `&dyn Fn` taking `&*`; (b) is smaller but is two representations, which the coordinator asked to avoid ("no special case"); (a) is the uniform one.
@@ -830,7 +830,7 @@ Remaining `P0001`s in the template/callee paths (grep of `unsupported(` in `type
 - **Finding 36, done** (f6661fe60): a template value handed to a param of module type makes every param it reads structural, through the same read the head of a placement through a template uses (`elab/structural.rs::params_that_feed_key_params` -> `collect_choice_params`). It folds per instance, in the top module and in a placed one. C164 covers it at the checker, elaboration and source levels (`RigParamTemplates` in `callees.msl`: binning by the parent's length, with values computed in Rust).
 - **Finding 38, `GAPS.md` row L88**, owner `generics` phase E. Running an array of templates needs three things: the classifier must name the module through an element, the const evaluator must fold the array and its index, and generation must carry it. That is a feature, not a fix. `docs.rs` is re-pinned to 21 loud rows, L1 to L88.
 - **§8.4.1 amendment:** approved by the user ("ACeito os dois"), marker replaced. The §1.4.7 sentence carried no pending marker; its paragraph already holds the user's approval line.
-- **The sweep: NOT STARTED, handed off at this commit boundary** because the context is large. The inventory to classify is every `unsupported(` / `ConstFault::Unsupported` site in `crates/piperine-lang/src/{types,elab}`: 492 sites in 80 files (`grep -rn "unsupported(\|Unsupported {" crates/piperine-lang/src/types crates/piperine-lang/src/elab`).
+- **The sweep: NOT STARTED, handed off at this commit boundary** because the context is large. The inventory to classify is every `unsupported(` / `ConstFault::Unsupported` site in `crates/piperine-language/src/{types,elab}`: 492 sites in 80 files (`grep -rn "unsupported(\|Unsupported {" crates/piperine-language/src/types crates/piperine-language/src/elab`).
   - For each site, record three things: the message; whether source reaches it, probed with `piperine check <file>.msl` (binary at `$CARGO_TARGET_DIR/debug/piperine` after `cargo build -p piperine-cli --bin piperine`); and its disposition (fixed, a `GAPS.md` row, or an internal guard with the reason it cannot be reached).
   - A reachable site inside phase D's scope (templates, module impls, run settings, callables, generics) is fixed; one outside it gets a row.
   - The callee and template paths are already classified (fix round 14 above: L83 to L87 and the guards).

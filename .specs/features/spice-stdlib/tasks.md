@@ -105,12 +105,12 @@ Baseline: **391 tests green** (STATE.md 2026-07-16). Never below baseline.
 
 **What**: Copy the 10 `.phdl` models from `~/Git/plugins/piperine-spice/src/`
 (verbatim; exclude `.bak`/`.experiment`) into
-`crates/piperine-lang/headers/spice/`; register namespace `spice` →
+`crates/piperine-language/headers/spice/`; register namespace `spice` →
 `headers/spice` in `piperine-project/src/source_map.rs` (insert-if-absent so
-project packages win) and in `piperine-lang` `SourceMap::dummy`.
-**Where**: `crates/piperine-lang/headers/spice/*.phdl`,
+project packages win) and in `piperine-language` `SourceMap::dummy`.
+**Where**: `crates/piperine-language/headers/spice/*.phdl`,
 `crates/piperine-project/src/source_map.rs`,
-`crates/piperine-lang/src/source_map.rs`
+`crates/piperine-language/src/source_map.rs`
 **Depends on**: None
 **Reuses**: existing `add_namespace("piperine", …)` at `source_map.rs:57`
 **Requirement**: SPICE-01, SPICE-02
@@ -118,7 +118,7 @@ project packages win) and in `piperine-lang` `SourceMap::dummy`.
 **Done when**:
 - [ ] Unit test: `use spice::diode;` resolves through the builtin path with no `Piperine.toml`
 - [ ] Unit test: every `headers/spice/*.phdl` parses + elaborates cleanly
-- [ ] Gate quick: `cargo test -p piperine-project && cargo test -p piperine-lang`
+- [ ] Gate quick: `cargo test -p piperine-project && cargo test -p piperine-language`
 
 **Tests**: unit/integration · **Gate**: quick
 **Commit**: `feat(lang): spice models as builtin stdlib headers`
@@ -217,7 +217,7 @@ sweep circuit: diode I–V (known-good model) as the pattern.
 **What**: Add `nmos_id_vgs` + `nmos_id_vds` sweep pairs; bisect divergence
 region; line-diff `headers/spice/mos.phdl` vs ngspice `mos1load.c`/`mos1temp.c`;
 fix the equation(s); un-ignore `nmos_load`.
-**Where**: `crates/piperine-lang/headers/spice/mos.phdl`,
+**Where**: `crates/piperine-language/headers/spice/mos.phdl`,
 `tests/ngspice/nmos_*.{cir,phdl}`
 **Depends on**: T6
 **Requirement**: SPICE-09, SPICE-10
@@ -234,7 +234,7 @@ fix the equation(s); un-ignore `nmos_load`.
 
 **What**: JFET Id sweep pair; bisect the ~15 mV discrepancy vs `jfetload.c`;
 fix `headers/spice/jfet.phdl`; un-ignore `jfet_bias`.
-**Where**: `crates/piperine-lang/headers/spice/jfet.phdl`, `tests/ngspice/jfet_*`
+**Where**: `crates/piperine-language/headers/spice/jfet.phdl`, `tests/ngspice/jfet_*`
 **Depends on**: T6
 **Requirement**: SPICE-11
 

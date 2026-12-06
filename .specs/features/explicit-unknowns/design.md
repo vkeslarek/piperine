@@ -515,21 +515,21 @@ Every new type and method carries a `///` comment; no free function; names are w
 
 | Component | File | Purpose |
 | --------- | ---- | ------- |
-| `InitialValue` | `crates/piperine-lang/src/elab/carriers.rs` | what a carrier holds at `(0, 0)`: the written expression or the type's default; names the carrier and `Default` when neither exists |
-| `Defaults` | `crates/piperine-lang/src/types/` (the unit `composite-values` T44 creates for derives) | the table of D4 and the `E0187` of a type outside it |
-| `RemovedName` rows | `crates/piperine-lang/src/pom/resolve/` (the unit that helps `Clone` and `Copy`) | the help line for `Unknown`, `level`, `known`, `known_or`, `is_known`, `high`, `merge` |
-| `OperatorTraits` | `crates/piperine-lang/src/types/` (phase B) | maps an operator and its operand types to the one `impl`, and gives the result type |
+| `InitialValue` | `crates/piperine-language/src/elab/carriers.rs` | what a carrier holds at `(0, 0)`: the written expression or the type's default; names the carrier and `Default` when neither exists |
+| `Defaults` | `crates/piperine-language/src/types/` (the unit `composite-values` T44 creates for derives) | the table of D4 and the `E0187` of a type outside it |
+| `RemovedName` rows | `crates/piperine-language/src/pom/resolve/` (the unit that helps `Clone` and `Copy`) | the help line for `Unknown`, `level`, `known`, `known_or`, `is_known`, `high`, `merge` |
+| `OperatorTraits` | `crates/piperine-language/src/types/` (phase B) | maps an operator and its operand types to the one `impl`, and gives the result type |
 | `LogicCell` | `crates/piperine-api/src/table.rs` (phase B) | prints the two planes as a pattern |
 
 ## Tests: where each criterion is proven
 
 | Layer | Target | New or existing |
 | ----- | ------ | --------------- |
-| Specification text | `crates/piperine-lang/tests/spec_text.rs`, `spec_codes.rs` | existing; one assertion per rule the amendment writes, and one that the removed words are absent |
+| Specification text | `crates/piperine-language/tests/spec_text.rs`, `spec_codes.rs` | existing; one assertion per rule the amendment writes, and one that the removed words are absent |
 | `abi.md` and records | `crates/piperine-cli/tests/docs.rs` | existing |
 | Book | `tests/book/values.rs`, `language.rs`, `types.rs`, `generics.rs`, `natures.rs`, `digital.rs`, `analog.rs`, `mixed.rs`, `core_std.rs`, `errors.rs`, `cheatsheet.rs`, `abi.rs`, `inventory.tsv`, `inventory_guard.rs`, `claims_guard.rs` | existing |
-| Checker | `crates/piperine-lang/tests/types_explicit.rs` | replaces `types_unknowns.rs` |
-| Elaborator | `crates/piperine-lang/tests/elab_explicit.rs` | replaces `elab_unknowns.rs` |
+| Checker | `crates/piperine-language/tests/types_explicit.rs` | replaces `types_unknowns.rs` |
+| Elaborator | `crates/piperine-language/tests/elab_explicit.rs` | replaces `elab_unknowns.rs` |
 | Runs from source | `crates/piperine-parity/tests/source_explicit.rs`, models in `tests/explicit/*.msl` | replaces `source_unknowns.rs` and `tests/unknowns/` |
 | IR | `crates/piperine-ir/tests/digital.rs` | existing |
 | Plan | `crates/piperine-plan/tests/digital_shape.rs` | existing |
@@ -537,9 +537,9 @@ Every new type and method carries a `///` comment; no free function; names are w
 | ABI | `crates/piperine-abi/tests/layouts.rs`, `contract.rs`, `validate.rs` | existing |
 | Digital solver | `crates/piperine-digital-solver/tests/relax.rs`, `queue.rs` | existing |
 | Host and CLI | `crates/piperine-api/tests/records.rs`, `session.rs`; `crates/piperine-cli/tests/run.rs` | existing |
-| Tree hygiene | `crates/piperine-lang/tests/suite_hygiene.rs` | existing, one walk added for the removed names |
-| Standard library | `crates/piperine-lang/tests/std_excerpts.rs`, `std_library.rs` | existing |
-| `Logic` (phase B) | `crates/piperine-lang/tests/types_operators.rs`, `crates/piperine-parity/tests/source_logic.rs`, models in `tests/logic/*.msl` | new |
+| Tree hygiene | `crates/piperine-language/tests/suite_hygiene.rs` | existing, one walk added for the removed names |
+| Standard library | `crates/piperine-language/tests/std_excerpts.rs`, `std_library.rs` | existing |
+| `Logic` (phase B) | `crates/piperine-language/tests/types_operators.rs`, `crates/piperine-parity/tests/source_logic.rs`, models in `tests/logic/*.msl` | new |
 
 ## Goldens, pins and tests that may move
 
@@ -548,9 +548,9 @@ Every new type and method carries a `///` comment; no free function; names are w
 | `types_unknowns.rs`, `elab_unknowns.rs`, `source_unknowns.rs` and `tests/unknowns/*.msl` | T20, T27, T29, T31 | each test is replaced by the test of the criterion that supersedes it; the commit body lists old name and new name. A test whose behavior no longer exists (a merge of two arms) is replaced by the one-path test of EU-01 AC 2 on the same source |
 | `spec_text.rs`: `zero_bytes_are_the_unknown_value`, `appendix_c_states_the_loop_bound_under_unknown_control`, `appendix_c_lists_the_loop_bound_among_the_defaults`, and every assertion that quotes §3.3 | T1 to T9 | replaced by the assertions of the amended rule |
 | `tests/book/values.rs`: `the_flag_is_read_with_known_known_or_and_is_known`, `analog_reads_a_digital_carrier_through_known_or`; the rows of `inventory.tsv` whose text changes | T12 to T18 | replaced; fingerprints regenerated by the inventory's own tool |
-| `crates/piperine-ir/tests/golden/buck/**`, `crates/piperine-lang/tests/fixtures/elab/buck.txt` | T32 | regenerated once: the only diff allowed is a flagged type becoming its plain type |
+| `crates/piperine-ir/tests/golden/buck/**`, `crates/piperine-language/tests/fixtures/elab/buck.txt` | T32 | regenerated once: the only diff allowed is a flagged type becoming its plain type |
 | `crates/piperine-transpile/tests/golden/**` | T33 | regenerated once: the only diff allowed is the removal of flag and merge code |
-| `crates/piperine-lang/tests/fixtures/preformat/**` | T23, T24 | regenerated from the rewritten sources |
+| `crates/piperine-language/tests/fixtures/preformat/**` | T23, T24 | regenerated from the rewritten sources |
 | Record goldens in `crates/piperine-cli/tests` and `crates/piperine-api/tests` | T34 | the `maybe` column and field leave; nothing else |
 | The buck's asserts on a known byte or on `maybe` | T24, T34, T36 | rewritten to the value; every waveform assert stays |
 | Twin goldens, `contract.rs`, every `ToleranceContract` | none | never |

@@ -1,4 +1,4 @@
-//! Scope: chapter 15 of the Book, "The command line" (feature `root-e2e`, RE-02 and RE-03): the RC project
+//! Scope: chapter 15 of the Book, "The command line": the RC project
 //! the chapter prints file for file, the lowpass and the square-wave RC it saves, and the buck bench, run
 //! through `piperine::` with the keys and flags the chapter gives; the values and records a run gives (the
 //! `from` trim, the shapes of the tables, the derivatives of `sens`, the Bode exercise), the refusals the
@@ -7,20 +7,9 @@
 //! naming a test of `piperine-cli`. Each test opens with the inventory ids it holds, from
 //! `tests/book/inventory.tsv`.
 
-#[allow(dead_code)] // the support modules are shared by every Book target; this one uses part of each
-#[path = "support"]
-mod support {
-    pub mod book;
-    pub mod chapter;
-    pub mod faulty;
-    pub mod inventory;
-    pub mod model;
-    pub mod printed;
-    pub mod records;
-    pub mod refusal;
-}
+use crate::support;
 
-use piperine::{Cell, Failure, Overrides};
+use piperine::{TableCell, Failure, RequestOverrides};
 use piperine_cli::{Cli, Invocation};
 use piperine_solver::prelude::TransientAnalysisOptions;
 use support::chapter::Chapter;
@@ -40,12 +29,12 @@ impl RcProject {
     }
 
     /// The run `name` of the project as the Book prints it, with `overrides`.
-    fn run(chapter: &Chapter, name: &str, overrides: Overrides) -> Result<Ran, Failure> {
+    fn run(chapter: &Chapter, name: &str, overrides: RequestOverrides) -> Result<Ran, Failure> {
         Self::model(chapter, "").of_run(name).run(overrides)
     }
 
     /// The run `name`, which must succeed.
-    fn ran(chapter: &Chapter, name: &str, overrides: Overrides) -> Ran {
+    fn ran(chapter: &Chapter, name: &str, overrides: RequestOverrides) -> Ran {
         Self::run(chapter, name, overrides).unwrap_or_else(|failure| panic!("the run `{name}` fails: {failure}"))
     }
 }
@@ -60,8 +49,8 @@ impl Lowpass {
     }
 
     /// The run of the top `Lowpass` for `analysis`.
-    fn overrides(analysis: &str) -> Overrides {
-        Overrides { analysis: Some(analysis.to_string()), ..Faulty::operating_point_of("Lowpass") }
+    fn overrides(analysis: &str) -> RequestOverrides {
+        RequestOverrides { analysis: Some(analysis.to_string()), ..Faulty::operating_point_of("Lowpass") }
     }
 }
 
@@ -88,16 +77,16 @@ fn the_rc_project_of_the_chapter_runs_its_operating_point_and_its_step_response(
     // `[run.step]` of cli#2; cli#13 (fragment of cli#4): the monitor's `digital for`; cli~24bdf414 "one per
     // printed signal": an operating point has one row per printed signal
     let chapter = Chapter::read();
-    let op = RcProject::model(&chapter, "").of_run("op").run(Overrides::default()).unwrap_or_else(|failure| panic!("{failure}"));
+    let op = RcProject::model(&chapter, "").of_run("op").run(RequestOverrides::default()).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(op.table.columns, ["signal", "value"]);
     assert_eq!(op.table.rows.len(), 2, "no print: the top's own two signals");
-    let printed = RcProject::ran(&chapter, "op", Overrides { print: vec!["vout".to_string()], ..Overrides::default() });
+    let printed = RcProject::ran(&chapter, "op", RequestOverrides { print: vec!["vout".to_string()], ..RequestOverrides::default() });
     assert_eq!(printed.table.rows.len(), 1, "one row per printed signal");
     assert_eq!(printed.signal("Step.vout"), 1.0, "the capacitor is open at rest");
-    let step = RcProject::ran(&chapter, "step", Overrides::default());
+    let step = RcProject::ran(&chapter, "step", RequestOverrides::default());
     assert_eq!(step.table.rows.len(), 6, "5 us every microsecond");
     let trips = step.stream("trip");
-    assert_eq!(trips.len(), 1, "the monitor's emit! writes one record: {:?}", step.records);
+    assert_eq!(trips.len(), 1, "the monitor's emit writes one record: {:?}", step.records);
     assert_eq!(trips[0].instance, "Step.mon");
     Printed::holds("6.931071e-7", trips[0].time, "the crossing's instant");
 }
@@ -107,7 +96,7 @@ fn the_records_of_one_instant_come_in_the_order_the_solver_delivers_them() {
     // cli~18bf4b5d "At one instant the records come in the order the solver delivers them, not necessarily
     // the order of the statements: here the check, written second, prints first." (cli#17's listing)
     let chapter = Chapter::read();
-    let step = RcProject::ran(&chapter, "step", Overrides::default());
+    let step = RcProject::ran(&chapter, "step", RequestOverrides::default());
     let streams: Vec<&str> = step.records.iter().map(|record| record.stream.as_str()).collect();
     assert_eq!(streams, ["checks", "trip"], "the `require`, written second, is delivered first: {:?}", step.records);
     assert_eq!(step.records[0].time, step.records[1].time, "at the same instant");
@@ -120,8 +109,8 @@ fn from_trims_the_table_and_leaves_the_solver_and_the_records_alone() {
     // print_step at or after from" (the memory the sentence also speaks of is not observable from a table);
     // cli~5f073732 "Records are not affected; every one prints."
     let chapter = Chapter::read();
-    let whole = RcProject::ran(&chapter, "step", Overrides::default());
-    let trimmed = RcProject::ran(&chapter, "step", Overrides { from: Some(2e-6), ..Overrides::default() });
+    let whole = RcProject::ran(&chapter, "step", RequestOverrides::default());
+    let trimmed = RcProject::ran(&chapter, "step", RequestOverrides { from: Some(2e-6), ..RequestOverrides::default() });
     assert_eq!(trimmed.table.rows.len(), 4, "the rows at 2, 3, 4 and 5 us: the table holds only the grid from `from`");
     Printed::holds("2.000000e-6", trimmed.real(0, "time"), "the first row is the first multiple at or after from");
     assert_eq!(trimmed.real(0, "Step.vout"), whole.real(2, "Step.vout"), "the solver ran from 0: the same value at 2 us");
@@ -133,21 +122,21 @@ fn a_node_gives_its_voltage_a_digital_signal_its_value_and_an_instance_its_curre
     // cli~22d81a5c "A node gives its voltage, a digital signal its value, and i(<instance>) the current
     // through an instance such as a source.": `vout` is `Step.vout`, a column is headed by the full path
     let chapter = Chapter::read();
-    let step = RcProject::ran(&chapter, "step", Overrides { print: vec!["vout".to_string(), "i(v1)".to_string()], ..Overrides::default() });
+    let step = RcProject::ran(&chapter, "step", RequestOverrides { print: vec!["vout".to_string(), "i(v1)".to_string()], ..RequestOverrides::default() });
     assert_eq!(step.table.columns, ["time", "Step.vout", "i(Step.v1)"], "full paths, in the order printed");
     assert!(step.real(0, "i(Step.v1)") < 0.0, "the source delivers current: {}", step.real(0, "i(Step.v1)"));
     let source = "module Top() { signal d: Bit = false; }\ndigital for Top { on at(1u) { d <- true; } }\n";
-    let digital = Model::written("m.msl", source).run(Overrides { print_step: Some(1e-6), print: vec!["d".to_string()], ..Faulty::transient_of_top(2e-6, None) }).unwrap_or_else(|failure| panic!("{failure}"));
+    let digital = Model::written("m.msl", source).run(RequestOverrides { print_step: Some(1e-6), print: vec!["d".to_string()], ..Faulty::transient_of_top(2e-6, None) }).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(digital.table.columns, ["time", "Top.d"]);
-    assert_eq!(digital.cell(0, "Top.d"), &Cell::Bool(false), "a digital signal gives its value");
-    assert_eq!(digital.cell(2, "Top.d"), &Cell::Bool(true));
+    assert_eq!(digital.cell(0, "Top.d"), &TableCell::Bool(false), "a digital signal gives its value");
+    assert_eq!(digital.cell(2, "Top.d"), &TableCell::Bool(true));
 }
 
 #[test]
 fn a_design_with_no_emit_prints_no_record_line() {
-    // cli~37f6ca25 "A design with no emit! prints no record line.": the lowpass writes no record
+    // cli~bd53c05f "A design with no emit prints no record line.": the lowpass writes no record
     let chapter = Chapter::read();
-    let ran = Lowpass::model(&chapter).run(Overrides { stop: Some(1e-3), ..Lowpass::overrides("transient") }).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = Lowpass::model(&chapter).run(RequestOverrides { stop: Some(1e-3), ..Lowpass::overrides("transient") }).unwrap_or_else(|failure| panic!("{failure}"));
     assert!(ran.records.is_empty(), "no record: {:?}", ran.records);
 }
 
@@ -156,12 +145,12 @@ fn a_path_that_names_nothing_is_e0801_before_any_analysis() {
     // cli~fe2da74d "A path that names nothing is E0801."; cli~771ae31d "E0801"; cli~b47893cf "--print vuot,
     // --stream tripp, --param r9.r=1k": the three mistakes of the table, each refused with no table
     let chapter = Chapter::read();
-    let print = Codes::single(RcProject::run(&chapter, "step", Overrides { print: vec!["vuot".to_string()], ..Overrides::default() }), "cli~b47893cf");
+    let print = Codes::single(RcProject::run(&chapter, "step", RequestOverrides { print: vec!["vuot".to_string()], ..RequestOverrides::default() }), "cli~b47893cf");
     assert_eq!(print.0, "E0801");
     assert!(print.1.starts_with("`vuot` names nothing in the design"), "{}", print.1);
-    let stream = Codes::single(RcProject::run(&chapter, "step", Overrides { streams: vec!["tripp".to_string()], ..Overrides::default() }), "cli~b47893cf");
+    let stream = Codes::single(RcProject::run(&chapter, "step", RequestOverrides { streams: vec!["tripp".to_string()], ..RequestOverrides::default() }), "cli~b47893cf");
     assert_eq!(stream, ("E0801".to_string(), "`tripp` names no record stream of the design: the streams are Step.mon.checks, Step.mon.trip".to_string()));
-    let param = Codes::single(RcProject::run(&chapter, "step", Overrides { params: vec![("r9.r".to_string(), 1000.0)], ..Overrides::default() }), "cli~b47893cf");
+    let param = Codes::single(RcProject::run(&chapter, "step", RequestOverrides { params: vec![("r9.r".to_string(), 1000.0)], ..RequestOverrides::default() }), "cli~b47893cf");
     assert_eq!(param, ("E0801".to_string(), "`r9.r` names no param of the design: no instance of that path".to_string()));
 }
 
@@ -171,7 +160,7 @@ fn a_value_the_design_refuses_is_e0802_and_no_analysis_runs() {
     // analysis runs."; cli~771ae41d "E0802"; cli~a6b80de0 "The design refuses the value: the param's where
     // r > 0.0 fails.": `--param r1.r=-5`
     let chapter = Chapter::read();
-    let (code, message) = Codes::single(RcProject::run(&chapter, "step", Overrides { params: vec![("r1.r".to_string(), -5.0)], ..Overrides::default() }), "cli~771ae41d");
+    let (code, message) = Codes::single(RcProject::run(&chapter, "step", RequestOverrides { params: vec![("r1.r".to_string(), -5.0)], ..RequestOverrides::default() }), "cli~771ae41d");
     assert_eq!(code, "E0802");
     assert!(message.starts_with("`Step.r1.r` refuses the value -5") && message.contains("check Step.r1.check:r is false"), "the where of r fails: {message}");
 }
@@ -196,13 +185,13 @@ fn each_mistake_of_the_run_table_is_p0010() {
         ("no grid", format!("{bench}analysis = \"ac\"\nfrom = 1e3\nto = 1e6\n"), "run `bad`: an `ac` run gives exactly one of `per_decade` and `points`"),
     ];
     for (wrote, run, message) in table {
-        let (code, given) = Codes::single(RcProject::model(&chapter, &format!("[run.bad]\n{run}")).of_run("bad").run(Overrides::default()), "cli~79f0c8b1");
+        let (code, given) = Codes::single(RcProject::model(&chapter, &format!("[run.bad]\n{run}")).of_run("bad").run(RequestOverrides::default()), "cli~79f0c8b1");
         assert_eq!((code.as_str(), given.starts_with(message)), ("P0010", true), "`{wrote}`: {given}");
     }
     let missing = format!("[run.bad]\nbench = \"benches/stepp.msl\"\nanalysis = \"op\"\n");
-    let (code, given) = Codes::single(RcProject::model(&chapter, &missing).of_run("bad").run(Overrides::default()), "cli~79f0c8b1");
+    let (code, given) = Codes::single(RcProject::model(&chapter, &missing).of_run("bad").run(RequestOverrides::default()), "cli~79f0c8b1");
     assert_eq!((code.as_str(), given.as_str()), ("P0010", "run `bad`: the bench `benches/stepp.msl` does not exist"));
-    let numbers = RcProject::model(&chapter, &format!("[run.short]\n{bench}analysis = \"transient\"\nstop = 10e-6\nprint_step = 5e-6\n")).of_run("short").run(Overrides::default()).unwrap_or_else(|failure| panic!("`10e-6` is a TOML number: {failure}"));
+    let numbers = RcProject::model(&chapter, &format!("[run.short]\n{bench}analysis = \"transient\"\nstop = 10e-6\nprint_step = 5e-6\n")).of_run("short").run(RequestOverrides::default()).unwrap_or_else(|failure| panic!("`10e-6` is a TOML number: {failure}"));
     Printed::holds("1.000000e-5", numbers.real(numbers.table.rows.len() - 1, "time"), "a run to 10e-6 ends at 10 us");
 }
 
@@ -211,7 +200,7 @@ fn a_dc_run_of_a_design_that_writes_records_is_p0010() {
     // cli~d26b56cd "A point of a sweep has no time to stamp a record with, so a dc run of a design that
     // writes records is refused with P0010; run op at each value instead"
     let chapter = Chapter::read();
-    let sweep = Overrides { analysis: Some("dc".to_string()), sweep: Some("v1.dc".to_string()), from: Some(0.0), to: Some(1.0), step: Some(0.5), ..Overrides::default() };
+    let sweep = RequestOverrides { analysis: Some("dc".to_string()), sweep: Some("v1.dc".to_string()), from: Some(0.0), to: Some(1.0), step: Some(0.5), ..RequestOverrides::default() };
     let (code, message) = Codes::single(RcProject::run(&chapter, "op", sweep), "cli~d26b56cd");
     assert_eq!(code, "P0010");
     assert!(message.starts_with("a `dc` run of a design with record streams is refused: a point of a DC sweep has no time to stamp its records with"), "{message}");
@@ -222,7 +211,7 @@ fn a_dc_run_of_a_design_that_writes_records_is_p0010() {
 fn a_bench_with_no_top_or_with_several_is_p0011_and_the_candidates_are_listed() {
     // cli~a1e67f93 "If there is no such module, or more than one, the run fails with P0011 and the candidates
     // are listed."; cli~79f0c9b1 "P0011" (a bench file with two modules without ports, and no top)
-    let overrides = || Overrides { analysis: Some("op".to_string()), ..Overrides::default() };
+    let overrides = || RequestOverrides { analysis: Some("op".to_string()), ..RequestOverrides::default() };
     let several = Codes::single(Model::written("m.msl", "module A() { }\nmodule B() { }\n").run(overrides()), "cli~79f0c9b1");
     assert_eq!(several, ("P0011".to_string(), "no top: the crate `m` holds several modules without ports (A, B); name one with `top`".to_string()));
     let none = Codes::single(Model::written("m.msl", "").run(overrides()), "cli~a1e67f93");
@@ -238,16 +227,16 @@ fn the_bounds_of_the_solver_have_the_defaults_and_the_keys_the_chapter_gives() {
     // succeeds."
     let chapter = Chapter::read();
     let ring = "module Top() { signal n: Electrical; signal d: Bit = false; }\nanalog for Top { v(n) +> transition(if d { 1.0 } else { 0.0 }); }\ndigital for Top { on above(v(n) - 0.5) { d <- false; } on above(0.5 - v(n)) { d <- true; } }\n";
-    let rounds = |maxrounds: Option<u32>| format!("{:#}", Model::written("m.msl", ring).run(Overrides { maxrounds, ..Faulty::operating_point_of("Top") }).err().expect("never settles"));
+    let rounds = |maxrounds: Option<u32>| format!("{:#}", Model::written("m.msl", ring).run(RequestOverrides { maxrounds, ..Faulty::operating_point_of("Top") }).err().expect("never settles"));
     assert!(rounds(None).contains("did not settle in 20 rounds"), "20 by default: {}", rounds(None));
     assert!(rounds(Some(7)).contains("did not settle in 7 rounds"), "the key sets it: {}", rounds(Some(7)));
     let spin = "module Top() { signal x: Bit = false; }\ndigital for Top { on x.changed() { x <- !x; } on at(1u) { x <- true; } }\n";
-    let microsteps = format!("{:#}", Model::written("m.msl", spin).run(Overrides { maxmicro: Some(50), ..Faulty::transient_of_top(3e-6, None) }).err().expect("never goes quiet"));
+    let microsteps = format!("{:#}", Model::written("m.msl", spin).run(RequestOverrides { maxmicro: Some(50), ..Faulty::transient_of_top(3e-6, None) }).err().expect("never goes quiet"));
     assert!(microsteps.contains("(the bound is 50 microsteps)"), "the key sets the bound: {microsteps}");
     assert_eq!(TransientAnalysisOptions::new(1e-6, 1e-9).max_steps, 2_000_000, "the budget of a transient, by default");
-    let starved = format!("{:#}", RcProject::run(&chapter, "step", Overrides { max_steps: Some(3), ..Overrides::default() }).err().expect("the budget is exceeded"));
+    let starved = format!("{:#}", RcProject::run(&chapter, "step", RequestOverrides { max_steps: Some(3), ..RequestOverrides::default() }).err().expect("the budget is exceeded"));
     assert!(starved.contains("exceeded the 3 step budget"), "the failure names the budget: {starved}");
-    RcProject::ran(&chapter, "step", Overrides { max_steps: Some(5000), ..Overrides::default() });
+    RcProject::ran(&chapter, "step", RequestOverrides { max_steps: Some(5000), ..RequestOverrides::default() });
 }
 
 #[test]
@@ -262,7 +251,7 @@ fn the_options_carry_the_names_ngspice_gives_its_options_in_lowercase() {
     assert_eq!(overrides.nodeset, [("vout".to_string(), 5.0)]);
     let chapter = Chapter::read();
     let keys = "reltol = 1e-4\nabstol = 1e-13\nvntol = 2e-6\ntrtol = 5\ntemp = 75\nresolution = 1e-12\nmaxrounds = 30\nmaxmicro = 500\nmax_steps = 4000000\n";
-    RcProject::model(&chapter, &format!("[run.tuned]\nbench = \"benches/step.msl\"\nanalysis = \"op\"\n{keys}")).of_run("tuned").run(Overrides::default()).unwrap_or_else(|failure| panic!("every key is a key of the run table: {failure}"));
+    RcProject::model(&chapter, &format!("[run.tuned]\nbench = \"benches/step.msl\"\nanalysis = \"op\"\n{keys}")).of_run("tuned").run(RequestOverrides::default()).unwrap_or_else(|failure| panic!("every key is a key of the run table: {failure}"));
 }
 
 /// A node with two stable operating points, `+-sqrt(3)` and an unstable one at 0: a source of 0 V through
@@ -275,22 +264,22 @@ impl Bistable {
     const SOURCE: &'static str = "pub module Source(p: Electrical, n: Electrical) { dc: f64 = 0.0; }\nanalog for Source { v(p, n) +> dc + ac_stim(1.0); }\npub module Res(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Res { i(p, n) +> v(p, n) / r; }\npub module Cap(p: Electrical, n: Electrical) { c: f64 = 1u; }\nanalog for Cap { i(p, n) +> ddt(c * v(p, n)); }\npub module Cubic(p: Electrical, n: Electrical) {}\nanalog for Cubic { i(p, n) +> v(p, n) * v(p, n) * v(p, n) - 4.0 * v(p, n); }\nmodule Top() {\n    signal s: Electrical;\n    signal a: Electrical;\n    let v1 = Source(s, gnd);\n    let r1 = Res(s, a) { r: 1.0 };\n    let c1 = Cap(a, gnd);\n    let nl = Cubic(a, gnd);\n}\n";
 
     /// The run `analysis` with the node `a` seeded at `seed`, tight so a root is held to its digits.
-    fn run(analysis: Overrides, seed: f64) -> Ran {
-        let tight = Overrides { top: Some("Top".to_string()), reltol: Some(1e-12), vntol: Some(1e-12), print: vec!["a".to_string()], nodeset: vec![("a".to_string(), seed)], ..analysis };
+    fn run(analysis: RequestOverrides, seed: f64) -> Ran {
+        let tight = RequestOverrides { top: Some("Top".to_string()), reltol: Some(1e-12), vntol: Some(1e-12), print: vec!["a".to_string()], nodeset: vec![("a".to_string(), seed)], ..analysis };
         Model::written("bistable.msl", Self::SOURCE).run(tight).unwrap_or_else(|failure| panic!("{failure}"))
     }
 
     /// The last value of `a` of a transient seeded at `seed`.
     fn transient_end(seed: f64) -> f64 {
-        let ran = Self::run(Overrides { analysis: Some("transient".to_string()), stop: Some(1e-6), print_step: Some(5e-7), ..Overrides::default() }, seed);
+        let ran = Self::run(RequestOverrides { analysis: Some("transient".to_string()), stop: Some(1e-6), print_step: Some(5e-7), ..RequestOverrides::default() }, seed);
         ran.real(ran.table.rows.len() - 1, "Top.a")
     }
 
     /// The magnitude of `a` over the source at the first frequency of an ac sweep seeded at `seed`.
     fn gain(seed: f64) -> f64 {
-        let ran = Self::run(Overrides { analysis: Some("ac".to_string()), from: Some(1e-3), to: Some(1e-2), per_decade: Some(1), ..Overrides::default() }, seed);
+        let ran = Self::run(RequestOverrides { analysis: Some("ac".to_string()), from: Some(1e-3), to: Some(1e-2), per_decade: Some(1), ..RequestOverrides::default() }, seed);
         match &ran.table.rows[0][1] {
-            Cell::Real(value) => *value,
+            TableCell::Real(value) => *value,
             other => panic!("a real magnitude, found {other:?}"),
         }
     }
@@ -309,7 +298,7 @@ fn a_nodeset_seeds_the_operating_point_of_ac_and_transient() {
     assert!((Bistable::gain(0.1) - 1.0 / 3.0).abs() < 1e-6, "the gain at the root at zero");
     let chapter = Chapter::read();
     let seed = vec![("vout".to_string(), 0.5)];
-    let transient = |nodeset: Vec<(String, f64)>| RcProject::ran(&chapter, "op", Overrides { analysis: Some("transient".to_string()), stop: Some(1e-6), nodeset, ..Overrides::default() });
+    let transient = |nodeset: Vec<(String, f64)>| RcProject::ran(&chapter, "op", RequestOverrides { analysis: Some("transient".to_string()), stop: Some(1e-6), nodeset, ..RequestOverrides::default() });
     assert_eq!(transient(seed).table, transient(Vec::new()).table, "a seed on a circuit with one equilibrium is accepted and changes nothing");
 }
 
@@ -318,7 +307,7 @@ fn the_lowpass_runs_with_a_seed_and_tight_tolerances_and_gives_the_divider() {
     // cli#25 (run): `lowpass.msl`: `--reltol 1e-9 --vntol 1e-12 --nodeset vout=5 --print vout` gives the
     // divider's 7.5 V whatever the guess (cli~d3235913's "the iteration converges on the same point")
     let chapter = Chapter::read();
-    let seeded = Overrides { reltol: Some(1e-9), vntol: Some(1e-12), nodeset: vec![("vout".to_string(), 5.0)], print: vec!["vout".to_string()], ..Lowpass::overrides("op") };
+    let seeded = RequestOverrides { reltol: Some(1e-9), vntol: Some(1e-12), nodeset: vec![("vout".to_string(), 5.0)], print: vec!["vout".to_string()], ..Lowpass::overrides("op") };
     let ran = Lowpass::model(&chapter).run(seeded).unwrap_or_else(|failure| panic!("{failure}"));
     assert!((ran.signal("Lowpass.vout") - 7.5).abs() < 1e-9, "10 V * 3k / (1k + 3k): {}", ran.signal("Lowpass.vout"));
 }
@@ -329,11 +318,11 @@ fn tf_names_its_source_by_instance_or_in_full_and_refuses_what_is_no_voltage_sou
     // voltage source is a P0010 error."; the chapter: "The divider has gain 3/4, and the source sees 1 kΩ in
     // series with 3 kΩ"
     let chapter = Chapter::read();
-    let transfer = |input: &str| Lowpass::model(&chapter).run(Overrides { input: Some(input.to_string()), output: Some("vout".to_string()), ..Lowpass::overrides("tf") });
+    let transfer = |input: &str| Lowpass::model(&chapter).run(RequestOverrides { input: Some(input.to_string()), output: Some("vout".to_string()), ..Lowpass::overrides("tf") });
     let by_instance = transfer("v1").unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(by_instance.table.columns, ["quantity", "value"]);
-    assert_eq!(by_instance.table.rows[0], [Cell::Text("gain".to_string()), Cell::Real(0.75)], "3/4");
-    assert_eq!(by_instance.table.rows[1], [Cell::Text("input_impedance".to_string()), Cell::Real(4000.0)], "1 kOhm in series with 3 kOhm");
+    assert_eq!(by_instance.table.rows[0], [TableCell::Text("gain".to_string()), TableCell::Real(0.75)], "3/4");
+    assert_eq!(by_instance.table.rows[1], [TableCell::Text("input_impedance".to_string()), TableCell::Real(4000.0)], "1 kOhm in series with 3 kOhm");
     assert_eq!(transfer("Lowpass.v1").unwrap_or_else(|failure| panic!("{failure}")).table, by_instance.table, "v1 and Lowpass.v1 are the same source");
     let (code, message) = Codes::single(transfer("r1"), "cli~fc253bca");
     assert_eq!(code, "P0010");
@@ -341,12 +330,12 @@ fn tf_names_its_source_by_instance_or_in_full_and_refuses_what_is_no_voltage_sou
 }
 
 #[test]
-fn sens_gives_the_derivative_of_each_printed_signal_with_respect_to_each_param() {
+fn sensitivity_gives_the_derivative_of_each_printed_signal_with_respect_to_each_param() {
     // cli~1c685364 "sens gives the derivative of each printed signal with respect to each param named by wrt,
     // at the operating point:"; cli~662c11ca "Raising r1 by one ohm lowers the output by 1.875 mV, and
     // raising r2 by one ohm raises it by 0.625 mV: the output is 10·R2/(R1+R2)"
     let chapter = Chapter::read();
-    let overrides = Overrides { wrt: vec!["r1.r".to_string(), "r2.r".to_string()], print: vec!["vout".to_string()], ..Lowpass::overrides("sens") };
+    let overrides = RequestOverrides { with_respect_to: vec!["r1.r".to_string(), "r2.r".to_string()], print: vec!["vout".to_string()], ..Lowpass::overrides("sens") };
     let ran = Lowpass::model(&chapter).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(ran.table.columns, ["param", "d(Lowpass.vout)"], "one row per wrt param, then d(<path>) per signal");
     assert_eq!(ran.table.rows.len(), 2);
@@ -360,8 +349,8 @@ fn the_square_wave_rc_closes_its_orbit_over_one_period() {
     // 1e-9 --print-step 1e-6`: the chapter, "The first and last rows are equal: the circuit is back where the
     // period began."
     let chapter = Chapter::read();
-    let overrides = Overrides { period: Some(4e-6), tstab: Some(8e-6), max_step: Some(1e-9), print_step: Some(1e-6), print: vec!["vout".to_string()], ..Faulty::operating_point_of("Steady") };
-    let ran = Model::written("pulse.msl", &format!("{}\n", chapter.text("cli#34"))).run(Overrides { analysis: Some("pss".to_string()), ..overrides }).unwrap_or_else(|failure| panic!("{failure}"));
+    let overrides = RequestOverrides { period: Some(4e-6), tstab: Some(8e-6), max_step: Some(1e-9), print_step: Some(1e-6), print: vec!["vout".to_string()], ..Faulty::operating_point_of("Steady") };
+    let ran = Model::written("pulse.msl", &format!("{}\n", chapter.text("cli#34"))).run(RequestOverrides { analysis: Some("pss".to_string()), ..overrides }).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(ran.table.columns, ["time", "Steady.vout"]);
     let last = ran.table.rows.len() - 1;
     assert_eq!(last, 4, "one row per microsecond across the 4 us period, both ends included");
@@ -381,7 +370,7 @@ fn the_bode_exercise_reads_0_707_and_minus_45_degrees_at_159_kilohertz() {
     let stimulus = library.replace("v(p, n) +> dc;", "v(p, n) +> dc + ac_stim(1.0, 0.0);");
     assert_ne!(stimulus, library, "the Book's source has the contribution the exercise changes");
     let model = Model::package(&format!("{}\n{bode}", chapter.text("cli#2"))).with_source("src/lib.msl", &stimulus).with_source("benches/step.msl", &chapter.text("cli#4"));
-    let ran = model.of_run("bode").run(Overrides::default()).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = model.of_run("bode").run(RequestOverrides::default()).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(ran.table.columns, ["freq", "mag(Step.vout)", "phase(Step.vout)"]);
     assert_eq!(ran.table.rows.len(), 41, "4 decades at 10 points, both ends");
     let corner = 1.0 / (2.0 * std::f64::consts::PI * 1e3 * 1e-9);

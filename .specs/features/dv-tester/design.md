@@ -64,13 +64,13 @@ until `codegen-simplification` removes them.
 | `HostElement` + blanket `Element` adapter | `piperine-api` | §C2 |
 | `StampSink` / `Ctx` / `StateView` | `piperine-api` | the FFI-safety work; §C2 |
 | Level-1 → stamp adapter | `piperine-api` | turns `Wave`/`Behavior` into MNA rows; surfaces the limiter's veto |
-| `@device` host binding mode | `piperine-api` + `piperine-lang` | §C3 |
+| `@device` host binding mode | `piperine-api` + `piperine-language` | §C3 |
 | `Sequencer` (coroutine driver, wakes, findings) | `piperine-api` | §C4 |
 | Dynamic digital subscriber | `piperine-solver` | §C5 — the only solver change |
 | PyO3 bridge | `piperine-python` | duck-typed method presence, one catch point |
 | Python surface | `piperine-python` | thin; `pip.Device`/`Wave`/`Behavior`/`Measure`/`Sequencer` |
 | Monitors | no new code | ordinary `digital` modules + `dv-core`'s channel |
-| `cover` parse + POM | `piperine-lang` | statement kind inside a `constraint` block |
+| `cover` parse + POM | `piperine-language` | statement kind inside a `constraint` block |
 | `cover` bin mapper | `piperine-codegen` | reuses `dv-core`'s pointwise path |
 | `cover` posture + bin cap | `piperine-solver` | `cover=on\|off` (D9); raisable cap (D10) |
 | Coverage merge | `piperine-api` | host state across runs and seeds |

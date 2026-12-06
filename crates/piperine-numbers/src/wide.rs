@@ -1,4 +1,4 @@
-//! `WideUInt` and `WideInt`: integers of any width, as little-endian `u64` limbs (CV-32).
+//! `WideUnsignedInteger` and `WideInteger`: integers of any width, as little-endian `u64` limbs.
 //!
 //! Const generic arithmetic is not stable, so a type spells both its width `N` in bits and its
 //! limb count `L = ceil(N / 64)`; the pair is checked when a value is built. Arithmetic wraps
@@ -11,19 +11,19 @@ use core::ops::{Add, BitAnd, BitOr, BitXor, Mul, Neg, Not, Sub};
 
 /// An unsigned integer of `N` bits held in `L = ceil(N / 64)` limbs, always below `2^N`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub struct WideUInt<const N: u32, const L: usize>([u64; L]);
+pub struct WideUnsignedInteger<const N: u32, const L: usize>([u64; L]);
 
 /// A signed integer of `N` bits: the two's complement pattern in `L` limbs, always below `2^N`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub struct WideInt<const N: u32, const L: usize>(WideUInt<N, L>);
+pub struct WideInteger<const N: u32, const L: usize>(WideUnsignedInteger<N, L>);
 
-impl<const N: u32, const L: usize> WideUInt<N, L> {
+impl<const N: u32, const L: usize> WideUnsignedInteger<N, L> {
     /// Compile-time proof that `L` is the limb count of `N` bits (and `N >= 1`).
     const LAYOUT: () = assert!(N >= 1 && L == (N as usize).div_ceil(64), "L must be ceil(N / 64) and N at least 1");
     /// Zero.
     pub const ZERO: Self = {
         let () = Self::LAYOUT;
-        WideUInt([0; L])
+        WideUnsignedInteger([0; L])
     };
 
     /// The value `1`.
@@ -38,7 +38,7 @@ impl<const N: u32, const L: usize> WideUInt<N, L> {
         for (slot, limb) in pattern.iter_mut().zip(limbs) {
             *slot = *limb;
         }
-        WideUInt(pattern).masked()
+        WideUnsignedInteger(pattern).masked()
     }
 
     /// The value of a `u64`, truncated to `N` bits.
@@ -89,14 +89,14 @@ impl<const N: u32, const L: usize> WideUInt<N, L> {
     pub fn wrapping_add(self, other: Self) -> Self {
         let mut sum = self.0;
         sum.add_assign_limbs(&other.0);
-        WideUInt(sum).masked()
+        WideUnsignedInteger(sum).masked()
     }
 
     /// Wrapping subtraction.
     pub fn wrapping_sub(self, other: Self) -> Self {
         let mut difference = self.0;
         difference.sub_assign_limbs(&other.0);
-        WideUInt(difference).masked()
+        WideUnsignedInteger(difference).masked()
     }
 
     /// Wrapping multiplication.
@@ -113,14 +113,14 @@ impl<const N: u32, const L: usize> WideUInt<N, L> {
     pub fn shift_left(self, amount: u64) -> Self {
         let mut shifted = self.0;
         shifted.shift_left_assign(amount);
-        WideUInt(shifted).masked()
+        WideUnsignedInteger(shifted).masked()
     }
 
     /// `self >> amount`, filling with zeros; an amount of `N` or more gives zero.
     pub fn shift_right(self, amount: u64) -> Self {
         let mut shifted = self.0;
         shifted.shift_right_assign(amount, false);
-        WideUInt(shifted)
+        WideUnsignedInteger(shifted)
     }
 
     /// Whether `bit` (counted from the least significant) is set.
@@ -224,107 +224,107 @@ impl<const N: u32, const L: usize> WideUInt<N, L> {
     }
 
     /// `as` to an unsigned integer of another width: truncate or zero-extend (section 1.4.5).
-    pub fn to_unsigned<const M: u32, const K: usize>(self) -> WideUInt<M, K> {
-        WideUInt::from_limbs(&self.0)
+    pub fn to_unsigned<const M: u32, const K: usize>(self) -> WideUnsignedInteger<M, K> {
+        WideUnsignedInteger::from_limbs(&self.0)
     }
 
     /// `as` to a signed integer of another width: truncate or zero-extend, then reinterpret.
-    pub fn to_signed<const M: u32, const K: usize>(self) -> WideInt<M, K> {
-        WideInt(WideUInt::from_limbs(&self.0))
+    pub fn to_signed<const M: u32, const K: usize>(self) -> WideInteger<M, K> {
+        WideInteger(WideUnsignedInteger::from_limbs(&self.0))
     }
 }
 
-impl<const N: u32, const L: usize> PartialOrd for WideUInt<N, L> {
+impl<const N: u32, const L: usize> PartialOrd for WideUnsignedInteger<N, L> {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
     }
 }
 
-impl<const N: u32, const L: usize> Ord for WideUInt<N, L> {
+impl<const N: u32, const L: usize> Ord for WideUnsignedInteger<N, L> {
     fn cmp(&self, other: &Self) -> Ordering {
         self.0.compare_magnitude(&other.0)
     }
 }
 
-impl<const N: u32, const L: usize> Add for WideUInt<N, L> {
+impl<const N: u32, const L: usize> Add for WideUnsignedInteger<N, L> {
     type Output = Self;
     fn add(self, other: Self) -> Self {
         self.wrapping_add(other)
     }
 }
 
-impl<const N: u32, const L: usize> Sub for WideUInt<N, L> {
+impl<const N: u32, const L: usize> Sub for WideUnsignedInteger<N, L> {
     type Output = Self;
     fn sub(self, other: Self) -> Self {
         self.wrapping_sub(other)
     }
 }
 
-impl<const N: u32, const L: usize> Mul for WideUInt<N, L> {
+impl<const N: u32, const L: usize> Mul for WideUnsignedInteger<N, L> {
     type Output = Self;
     fn mul(self, other: Self) -> Self {
         self.wrapping_mul(other)
     }
 }
 
-impl<const N: u32, const L: usize> Neg for WideUInt<N, L> {
+impl<const N: u32, const L: usize> Neg for WideUnsignedInteger<N, L> {
     type Output = Self;
     fn neg(self) -> Self {
         self.wrapping_neg()
     }
 }
 
-impl<const N: u32, const L: usize> Not for WideUInt<N, L> {
+impl<const N: u32, const L: usize> Not for WideUnsignedInteger<N, L> {
     type Output = Self;
     fn not(self) -> Self {
         let mut inverted = self.0;
         for limb in inverted.iter_mut() {
             *limb = !*limb;
         }
-        WideUInt(inverted).masked()
+        WideUnsignedInteger(inverted).masked()
     }
 }
 
-impl<const N: u32, const L: usize> BitAnd for WideUInt<N, L> {
+impl<const N: u32, const L: usize> BitAnd for WideUnsignedInteger<N, L> {
     type Output = Self;
     fn bitand(self, other: Self) -> Self {
         let mut result = self.0;
         for (limb, right) in result.iter_mut().zip(other.0) {
             *limb &= right;
         }
-        WideUInt(result)
+        WideUnsignedInteger(result)
     }
 }
 
-impl<const N: u32, const L: usize> BitOr for WideUInt<N, L> {
+impl<const N: u32, const L: usize> BitOr for WideUnsignedInteger<N, L> {
     type Output = Self;
     fn bitor(self, other: Self) -> Self {
         let mut result = self.0;
         for (limb, right) in result.iter_mut().zip(other.0) {
             *limb |= right;
         }
-        WideUInt(result)
+        WideUnsignedInteger(result)
     }
 }
 
-impl<const N: u32, const L: usize> BitXor for WideUInt<N, L> {
+impl<const N: u32, const L: usize> BitXor for WideUnsignedInteger<N, L> {
     type Output = Self;
     fn bitxor(self, other: Self) -> Self {
         let mut result = self.0;
         for (limb, right) in result.iter_mut().zip(other.0) {
             *limb ^= right;
         }
-        WideUInt(result)
+        WideUnsignedInteger(result)
     }
 }
 
-impl<const N: u32, const L: usize> WideInt<N, L> {
+impl<const N: u32, const L: usize> WideInteger<N, L> {
     /// Zero.
-    pub const ZERO: Self = WideInt(WideUInt::<N, L>::ZERO);
+    pub const ZERO: Self = WideInteger(WideUnsignedInteger::<N, L>::ZERO);
 
     /// The least `N` bits of `limbs` read as a two's complement pattern.
     pub fn from_limbs(limbs: &[u64]) -> Self {
-        WideInt(WideUInt::from_limbs(limbs))
+        WideInteger(WideUnsignedInteger::from_limbs(limbs))
     }
 
     /// The value of an `i64`, sign-extended and truncated to `N` bits.
@@ -371,47 +371,47 @@ impl<const N: u32, const L: usize> WideInt<N, L> {
 
     /// The least value, `-2^(N-1)`.
     pub fn minimum() -> Self {
-        WideInt(WideUInt::<N, L>::one().shift_left(N as u64 - 1))
+        WideInteger(WideUnsignedInteger::<N, L>::one().shift_left(N as u64 - 1))
     }
 
     /// The greatest value, `2^(N-1) - 1`.
     pub fn maximum() -> Self {
-        WideInt(WideUInt::<N, L>::one().shift_left(N as u64 - 1).wrapping_sub(WideUInt::one()))
+        WideInteger(WideUnsignedInteger::<N, L>::one().shift_left(N as u64 - 1).wrapping_sub(WideUnsignedInteger::one()))
     }
 
     /// `|self|` as an unsigned value (the least value's magnitude `2^(N-1)` fits `N` bits).
-    pub fn magnitude(&self) -> WideUInt<N, L> {
+    pub fn magnitude(&self) -> WideUnsignedInteger<N, L> {
         if self.is_negative() { self.0.wrapping_neg() } else { self.0 }
     }
 
     /// The value with the given sign and magnitude, wrapping modulo `2^N`.
-    pub fn from_magnitude(negative: bool, magnitude: WideUInt<N, L>) -> Self {
-        WideInt(if negative { magnitude.wrapping_neg() } else { magnitude })
+    pub fn from_magnitude(negative: bool, magnitude: WideUnsignedInteger<N, L>) -> Self {
+        WideInteger(if negative { magnitude.wrapping_neg() } else { magnitude })
     }
 
     /// Wrapping addition.
     pub fn wrapping_add(self, other: Self) -> Self {
-        WideInt(self.0.wrapping_add(other.0))
+        WideInteger(self.0.wrapping_add(other.0))
     }
 
     /// Wrapping subtraction.
     pub fn wrapping_sub(self, other: Self) -> Self {
-        WideInt(self.0.wrapping_sub(other.0))
+        WideInteger(self.0.wrapping_sub(other.0))
     }
 
     /// Wrapping multiplication.
     pub fn wrapping_mul(self, other: Self) -> Self {
-        WideInt(self.0.wrapping_mul(other.0))
+        WideInteger(self.0.wrapping_mul(other.0))
     }
 
     /// Wrapping negation (the least value negates to itself).
     pub fn wrapping_neg(self) -> Self {
-        WideInt(self.0.wrapping_neg())
+        WideInteger(self.0.wrapping_neg())
     }
 
     /// `self << amount`; an amount of `N` or more gives zero.
     pub fn shift_left(self, amount: u64) -> Self {
-        WideInt(self.0.shift_left(amount))
+        WideInteger(self.0.shift_left(amount))
     }
 
     /// `self >> amount` filling with the sign; an amount of `N` or more gives zero or `-1`.
@@ -436,20 +436,20 @@ impl<const N: u32, const L: usize> WideInt<N, L> {
     /// The Euclidean remainder, `0 <= r < |divisor|` (H.1 rule 5), `None` for a zero divisor.
     pub fn rem_euclid_checked(self, divisor: Self) -> Option<Self> {
         let remainder = self.magnitude().checked_remainder(divisor.magnitude())?;
-        let adjusted = if self.is_negative() && remainder != WideUInt::ZERO { divisor.magnitude().wrapping_sub(remainder) } else { remainder };
-        Some(WideInt(adjusted))
+        let adjusted = if self.is_negative() && remainder != WideUnsignedInteger::ZERO { divisor.magnitude().wrapping_sub(remainder) } else { remainder };
+        Some(WideInteger(adjusted))
     }
 
     /// `|self|`; the least value wraps to itself (H.1 rule 1).
     pub fn abs(self) -> Self {
-        WideInt(self.magnitude())
+        WideInteger(self.magnitude())
     }
 
     /// `-1`, `0` or `1` by the sign (H.1 rule 6).
     pub fn signum(self) -> Self {
         if self.is_negative() {
             Self::from_i64(-1)
-        } else if self.0 == WideUInt::ZERO {
+        } else if self.0 == WideUnsignedInteger::ZERO {
             Self::ZERO
         } else {
             Self::from_i64(1)
@@ -476,7 +476,7 @@ impl<const N: u32, const L: usize> WideInt<N, L> {
 
     /// `self` raised to `exponent`, modulo `2^N`.
     pub fn pow(self, exponent: u32) -> Self {
-        WideInt(self.0.pow(exponent))
+        WideInteger(self.0.pow(exponent))
     }
 
     /// Whether the exact value `negative * magnitude` (a magnitude as limbs) fits `N` signed bits.
@@ -484,7 +484,7 @@ impl<const N: u32, const L: usize> WideInt<N, L> {
         let length = magnitude.bit_length();
         let limit = N as u64 - 1;
         let fits = length <= limit || (negative && length == N as u64 && magnitude.trailing_zero_bits() == limit);
-        fits.then(|| Self::from_magnitude(negative, WideUInt::from_limbs(magnitude)))
+        fits.then(|| Self::from_magnitude(negative, WideUnsignedInteger::from_limbs(magnitude)))
     }
 
     /// `self + other`, or `None` outside `-2^(N-1)..=2^(N-1)-1`.
@@ -538,13 +538,13 @@ impl<const N: u32, const L: usize> WideInt<N, L> {
     }
 
     /// `as` to an unsigned integer of another width: sign-extend by the source, then truncate.
-    pub fn to_unsigned<const M: u32, const K: usize>(self) -> WideUInt<M, K> {
-        WideUInt::from_limbs(&self.extended_to(K))
+    pub fn to_unsigned<const M: u32, const K: usize>(self) -> WideUnsignedInteger<M, K> {
+        WideUnsignedInteger::from_limbs(&self.extended_to(K))
     }
 
     /// `as` to a signed integer of another width: sign-extend by the source, then truncate.
-    pub fn to_signed<const M: u32, const K: usize>(self) -> WideInt<M, K> {
-        WideInt::from_limbs(&self.extended_to(K))
+    pub fn to_signed<const M: u32, const K: usize>(self) -> WideInteger<M, K> {
+        WideInteger::from_limbs(&self.extended_to(K))
     }
 
     /// The sign-extended pattern as `count` limbs (extended with the sign, or cut).
@@ -561,13 +561,13 @@ impl<const N: u32, const L: usize> WideInt<N, L> {
     }
 }
 
-impl<const N: u32, const L: usize> PartialOrd for WideInt<N, L> {
+impl<const N: u32, const L: usize> PartialOrd for WideInteger<N, L> {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
     }
 }
 
-impl<const N: u32, const L: usize> Ord for WideInt<N, L> {
+impl<const N: u32, const L: usize> Ord for WideInteger<N, L> {
     fn cmp(&self, other: &Self) -> Ordering {
         match (self.is_negative(), other.is_negative()) {
             (true, false) => Ordering::Less,
@@ -577,63 +577,63 @@ impl<const N: u32, const L: usize> Ord for WideInt<N, L> {
     }
 }
 
-impl<const N: u32, const L: usize> Add for WideInt<N, L> {
+impl<const N: u32, const L: usize> Add for WideInteger<N, L> {
     type Output = Self;
     fn add(self, other: Self) -> Self {
         self.wrapping_add(other)
     }
 }
 
-impl<const N: u32, const L: usize> Sub for WideInt<N, L> {
+impl<const N: u32, const L: usize> Sub for WideInteger<N, L> {
     type Output = Self;
     fn sub(self, other: Self) -> Self {
         self.wrapping_sub(other)
     }
 }
 
-impl<const N: u32, const L: usize> Mul for WideInt<N, L> {
+impl<const N: u32, const L: usize> Mul for WideInteger<N, L> {
     type Output = Self;
     fn mul(self, other: Self) -> Self {
         self.wrapping_mul(other)
     }
 }
 
-impl<const N: u32, const L: usize> Neg for WideInt<N, L> {
+impl<const N: u32, const L: usize> Neg for WideInteger<N, L> {
     type Output = Self;
     fn neg(self) -> Self {
         self.wrapping_neg()
     }
 }
 
-impl<const N: u32, const L: usize> Not for WideInt<N, L> {
+impl<const N: u32, const L: usize> Not for WideInteger<N, L> {
     type Output = Self;
     fn not(self) -> Self {
-        WideInt(!self.0)
+        WideInteger(!self.0)
     }
 }
 
-impl<const N: u32, const L: usize> BitAnd for WideInt<N, L> {
+impl<const N: u32, const L: usize> BitAnd for WideInteger<N, L> {
     type Output = Self;
     fn bitand(self, other: Self) -> Self {
-        WideInt(self.0 & other.0)
+        WideInteger(self.0 & other.0)
     }
 }
 
-impl<const N: u32, const L: usize> BitOr for WideInt<N, L> {
+impl<const N: u32, const L: usize> BitOr for WideInteger<N, L> {
     type Output = Self;
     fn bitor(self, other: Self) -> Self {
-        WideInt(self.0 | other.0)
+        WideInteger(self.0 | other.0)
     }
 }
 
-impl<const N: u32, const L: usize> BitXor for WideInt<N, L> {
+impl<const N: u32, const L: usize> BitXor for WideInteger<N, L> {
     type Output = Self;
     fn bitxor(self, other: Self) -> Self {
-        WideInt(self.0 ^ other.0)
+        WideInteger(self.0 ^ other.0)
     }
 }
 
-impl<const N: u32, const L: usize> WideUInt<N, L> {
+impl<const N: u32, const L: usize> WideUnsignedInteger<N, L> {
     /// The value as decimal digits.
     pub fn to_decimal_string(&self) -> String {
         self.0.to_decimal_string()
@@ -645,7 +645,7 @@ impl<const N: u32, const L: usize> WideUInt<N, L> {
     }
 }
 
-impl<const N: u32, const L: usize> ToLimbs for WideUInt<N, L> {
+impl<const N: u32, const L: usize> ToLimbs for WideUnsignedInteger<N, L> {
     fn to_limbs(self) -> Vec<u64> {
         self.0.trimmed()
     }

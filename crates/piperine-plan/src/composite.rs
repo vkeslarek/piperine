@@ -1,7 +1,7 @@
-//! The ABI layout of an IR aggregate type (composite-values CV-17, CV-20; spec §2).
+//! The ABI layout of an IR aggregate type (spec §2).
 //!
 //! A pin holding a composite is one blob: the value bytes of its parts one after another, the
-//! first lowest and unpadded (what `rt::pin::Carried` writes), alignment 1, and nothing else
+//! first lowest and unpadded (what `runtime::pin::Carried` writes), alignment 1, and nothing else
 //! (abi.md P3: a value is its bytes). The layout lists every scalar leaf of the value as a field
 //! at its byte offset, named by its dotted path from the value (`p.x`, `0`, `Data.n`, `tag`).
 //! An array has one field per element (`num[2]`). A struct, tuple or array of nothing has no
@@ -13,8 +13,8 @@
 //! encoding is the type's) is one leaf of its `width` levels, the narrowest unsigned integer that
 //! holds them, whatever its fields are.
 
-use piperine_abi::raw::{Field, Str, leaf};
-use piperine_ir::{Constant, Ir, ReprForm, TypeKind, ValueType};
+use piperine_abi::raw::{ShapeField, Str, leaf};
+use piperine_ir::{TypeConstant, Ir, ReprForm, ModelTypeKind, ValueType};
 
 use crate::widths::NumberLayout;
 
@@ -61,16 +61,16 @@ impl CompositeLayout {
     }
 
     /// The ABI fields of the layout, one per leaf, each holding its value bytes at `offset`.
-    pub fn abi_fields(&self) -> Vec<Field<'_>> {
+    pub fn abi_fields(&self) -> Vec<ShapeField<'_>> {
         self.leaves
             .iter()
-            .map(|l| Field { name: Str::from_str(&l.name), leaf: l.leaf, offset: l.offset, count: l.count })
+            .map(|l| ShapeField { name: Str::from_str(&l.name), leaf: l.leaf, offset: l.offset, count: l.count })
             .collect()
     }
 
     /// The bytes of `value` held as `ty` (abi.md P3): as the runtime's `Carried::encode` writes
     /// them. `None` when `value` is not a value of `ty`.
-    pub fn bytes(ir: &Ir, ty: &ValueType, value: Constant) -> Option<Vec<u8>> {
+    pub fn bytes(ir: &Ir, ty: &ValueType, value: TypeConstant) -> Option<Vec<u8>> {
         let layout = Self::of(ir, ty)?;
         let mut bytes = vec![0u8; layout.width() as usize];
         let mut at = 0usize;
@@ -172,8 +172,8 @@ impl LeafWalk<'_> {
             ValueType::Bool => self.scalar(leaf::BOOL, 1, name),
             ValueType::F64 => self.scalar(leaf::F64, 8, name),
             number if NumberLayout::field_of(number).is_some() => self.number(number, name)?,
-            ValueType::UInt(n) => self.integer(*n, false, name),
-            ValueType::Int(n) => self.integer(*n, true, name),
+            ValueType::UnsignedInteger(n) => self.integer(*n, false, name),
+            ValueType::Integer(n) => self.integer(*n, true, name),
             ValueType::Tuple(items) => {
                 for (k, item) in items.iter().enumerate() {
                     self.place(item, &LeafName::join(name, &k.to_string()))?;
@@ -185,7 +185,7 @@ impl LeafWalk<'_> {
                 }
             }
             ValueType::Struct(id) => {
-                let TypeKind::Struct { fields, .. } = &self.ir.type_data(*id).kind else { return None };
+                let ModelTypeKind::Struct { fields, .. } = &self.ir.type_data(*id).kind else { return None };
                 for (field, field_ty) in fields {
                     self.place(field_ty, &LeafName::join(name, field))?;
                 }
@@ -229,8 +229,8 @@ impl LeafWalk<'_> {
     }
 
     /// An enum: the tag, then the widest payload, the variants' fields overlapping.
-    fn enumeration(&mut self, id: piperine_ir::TypeId, name: &str) -> Option<()> {
-        let TypeKind::Enum { tag_levels, variants } = &self.ir.type_data(id).kind else { return None };
+    fn enumeration(&mut self, id: piperine_ir::IrTypeId, name: &str) -> Option<()> {
+        let ModelTypeKind::Enum { tag_levels, variants } = &self.ir.type_data(id).kind else { return None };
         let tag_width = TagWidth::of(*tag_levels);
         let start = self.at;
         if tag_width > 0 {
@@ -265,36 +265,36 @@ struct ConstantBytes<'a> {
 impl ConstantBytes<'_> {
     /// Writes `value` held as `ty` at `*at` and moves `*at` past its bytes; `None` when `value`
     /// is not a value of `ty`.
-    fn write(&mut self, ty: &ValueType, value: Constant, at: &mut usize) -> Option<()> {
+    fn write(&mut self, ty: &ValueType, value: TypeConstant, at: &mut usize) -> Option<()> {
         // a hand-written `Repr` is a constant only as its levels word, which the elaborator computed by running `encode`
         if let Some(width) = HandWritten::width(self.ir, ty) {
-            let Constant::Int(levels) = value else { return None };
+            let TypeConstant::Integer(levels) = value else { return None };
             if width > 64 || levels < 0 || levels >= 1i128 << width {
                 return None;
             }
             return self.put(&levels.to_le_bytes()[..TagWidth::bytes_of_bits(width) as usize], at);
         }
         match (ty, value) {
-            (ValueType::Bool, Constant::Bool(b)) => self.put(&[u8::from(b)], at),
-            (ValueType::F64, Constant::Real(r)) => self.put(&r.get().to_le_bytes(), at),
-            (ValueType::F32 | ValueType::F16 | ValueType::F128, Constant::FloatBits(bits)) => self.put(&NumberLayout::float_bytes(ty, bits)?, at),
-            (ValueType::UInt(_) | ValueType::Int(_), Constant::Wide(id)) => self.put(&NumberLayout::wide_bytes(self.ir, ty, id)?, at),
-            (ValueType::UInt(n) | ValueType::Int(n), Constant::Int(v)) => {
+            (ValueType::Bool, TypeConstant::Bool(b)) => self.put(&[u8::from(b)], at),
+            (ValueType::F64, TypeConstant::Real(r)) => self.put(&r.get().to_le_bytes(), at),
+            (ValueType::F32 | ValueType::F16 | ValueType::F128, TypeConstant::FloatBits(bits)) => self.put(&NumberLayout::float_bytes(ty, bits)?, at),
+            (ValueType::UnsignedInteger(_) | ValueType::Integer(_), TypeConstant::Wide(id)) => self.put(&NumberLayout::wide_bytes(self.ir, ty, id)?, at),
+            (ValueType::UnsignedInteger(n) | ValueType::Integer(n), TypeConstant::Integer(v)) => {
                 let (low, high) = ty.integer_range()?;
                 if v < low || v > high {
                     return None;
                 }
                 self.put(&v.to_le_bytes()[..TagWidth::bytes_of_bits(*n) as usize], at)
             }
-            (ValueType::Tuple(items), Constant::Aggregate(id)) => self.parts(items.iter(), id, at),
-            (ValueType::Array(element, count), Constant::Aggregate(id)) => self.parts(std::iter::repeat_n(&**element, *count as usize), id, at),
-            (ValueType::Struct(type_id), Constant::Aggregate(id)) => {
-                let TypeKind::Struct { fields, .. } = &self.ir.type_data(*type_id).kind else { return None };
+            (ValueType::Tuple(items), TypeConstant::Aggregate(id)) => self.parts(items.iter(), id, at),
+            (ValueType::Array(element, count), TypeConstant::Aggregate(id)) => self.parts(std::iter::repeat_n(&**element, *count as usize), id, at),
+            (ValueType::Struct(type_id), TypeConstant::Aggregate(id)) => {
+                let ModelTypeKind::Struct { fields, .. } = &self.ir.type_data(*type_id).kind else { return None };
                 self.parts(fields.iter().map(|(_, field_ty)| field_ty), id, at)
             }
-            (ValueType::Enum(type_id), Constant::Int(tag)) => self.tag(*type_id, tag, at),
-            (ValueType::Enum(type_id), Constant::Aggregate(id)) => self.variant(*type_id, id, at),
-            (ValueType::Option(inner), Constant::Aggregate(id)) => {
+            (ValueType::Enum(type_id), TypeConstant::Integer(tag)) => self.tag(*type_id, tag, at),
+            (ValueType::Enum(type_id), TypeConstant::Aggregate(id)) => self.variant(*type_id, id, at),
+            (ValueType::Option(inner), TypeConstant::Aggregate(id)) => {
                 let parts = &self.ir.aggregate(id).parts;
                 let start = *at;
                 *at += 1 + CompositeLayout::of(self.ir, inner)?.width() as usize;
@@ -331,8 +331,8 @@ impl ConstantBytes<'_> {
     }
 
     /// An enum value that is its tag alone (no variant has a field).
-    fn tag(&mut self, id: piperine_ir::TypeId, tag: i128, at: &mut usize) -> Option<()> {
-        let TypeKind::Enum { tag_levels, .. } = &self.ir.type_data(id).kind else { return None };
+    fn tag(&mut self, id: piperine_ir::IrTypeId, tag: i128, at: &mut usize) -> Option<()> {
+        let ModelTypeKind::Enum { tag_levels, .. } = &self.ir.type_data(id).kind else { return None };
         let width = TagWidth::of(*tag_levels) as usize;
         let start = *at;
         *at += width;
@@ -341,9 +341,9 @@ impl ConstantBytes<'_> {
     }
 
     /// An enum value of the variant of aggregate `id`: its discriminant, then its fields.
-    fn variant(&mut self, id: piperine_ir::TypeId, aggregate: piperine_ir::AggregateId, at: &mut usize) -> Option<()> {
+    fn variant(&mut self, id: piperine_ir::IrTypeId, aggregate: piperine_ir::AggregateId, at: &mut usize) -> Option<()> {
         let data = self.ir.aggregate(aggregate).clone();
-        let TypeKind::Enum { tag_levels, variants } = &self.ir.type_data(id).kind else { return None };
+        let ModelTypeKind::Enum { tag_levels, variants } = &self.ir.type_data(id).kind else { return None };
         let variant = variants.get(data.variant? as usize)?;
         let start = *at;
         let mut field_at = start;

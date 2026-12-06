@@ -1,0 +1,89 @@
+//! The core primitives of §14 and the kinds of analysis (§11.1.1). Only the simulator can give them a value or a
+//! body, so each is `extern "intrinsic"`: a function or a module whose signature is written here and whose
+//! meaning is §14's. Where a call or a placement may stand is the class of the namespace that declares it: the items
+//! here are constant during an analysis and allowed everywhere a run evaluates a value; those of `solve` read the
+//! solve; those of `analog` are allowed in `analog` alone; those of `structure` go where instances go.
+
+/// The kinds of analysis (§11.1.1); a model writes one with its enum, `Analysis::Dc`.
+pub enum Analysis {
+    Dc,
+    Transient,
+    Ac,
+    Noise,
+}
+
+/// What the second argument of `ddx` is: a probe call of a potential or a flow of a branch (§14.2.2); the core gives
+/// the trait to probe calls.
+pub trait Probe {}
+
+/// `Some` of the run's temperature in kelvin when the run set it, else `None` (§14.4).
+pub extern "intrinsic" fn temperature() -> Option<f64>;
+
+/// `Some` of the session parameter `name` when the run gave it, else `None` (§14.4.6).
+pub extern "intrinsic" fn simparam(name: str) -> Option<f64>;
+
+/// Whether the analysis is of the kind `kind` (§11.1.1).
+pub extern "intrinsic" fn analysis(kind: Analysis) -> bool;
+
+/// The located event: fires when `e` goes from `<= 0` to `> 0` between two successive solutions, `ttol` and `etol` its
+/// tolerances (§13, §14.9). Placed in an event position only.
+pub extern "intrinsic" module cross(e: f64, ttol: Option<f64>, etol: Option<f64>) -> Event {}
+
+/// The scheduled event: fires when time reaches `t`, a discrete expression (§13 rule 11, §14.9). Placed in an event
+/// position only.
+pub extern "intrinsic" module at(t: f64) -> Event {}
+
+/// The event of the settle phase: fires once per time point, after the instant has gone quiet (§13 rule 17, §14.9).
+pub extern "intrinsic" fn settle() -> Event;
+
+/// The functions that read the solve (§3, §14.4.2): continuous, so never in a definition.
+pub mod solve {
+    /// The potential of the branch from `a` to `b`, `b` left out the reference (§14.1).
+    pub extern "intrinsic" fn potential<N: Nature>(a: N, b: Option<N>) -> f64;
+
+    /// The flow of the branch from `a` to `b`, `b` left out the reference (§14.1).
+    pub extern "intrinsic" fn flow<N: Nature>(a: N, b: Option<N>) -> f64;
+
+    /// The time of the solve (§14.4).
+    pub extern "intrinsic" fn now() -> f64;
+
+    /// The frequency of the sweep point (§14.4).
+    pub extern "intrinsic" fn freq() -> f64;
+
+    /// The conductance of the shunt the solver adds on every node, in siemens (§14.4.7).
+    pub extern "intrinsic" fn gmin() -> f64;
+
+    /// The factor, in `[0, 1]`, by which the solver scales independent sources (§14.4.7).
+    pub extern "intrinsic" fn source_scale() -> f64;
+
+    /// Whether the solve is an equilibrium solve (§11.1.1).
+    pub extern "intrinsic" fn is_static() -> bool;
+}
+
+/// The functions allowed in `analog` alone (§14.2.1, §14.3.1).
+pub mod analog {
+    /// The partial derivative of `e` with respect to the branch quantity `probe` reads (§14.2).
+    pub extern "intrinsic" fn ddx<P: Probe>(e: f64, probe: P) -> f64;
+
+    /// A small-signal stimulus of magnitude `mag` and phase `phase` in radians, 0 left out (§14.3).
+    pub extern "intrinsic" fn ac_stim(mag: f64, phase: Option<f64>) -> f64;
+
+    /// Caps the next transient step at `dt` (§14.10).
+    pub extern "intrinsic" fn bound_step(dt: f64);
+}
+
+/// The core modules with state the solver reads (§14.5 to §14.8): placed where instances go and an `analog` block reads
+/// them (§8.3.4), never in a `fn`, a closure, a reaction body or a const context.
+pub mod structure {
+    /// The time derivative of `x`, `abstol` the tolerance of the state `x` (§14.5).
+    pub extern "intrinsic" module ddt(x: f64, abstol: Option<f64>) -> f64 {}
+
+    /// `x` as it was `td` ago, `td` at most `max` when `max` is given (§14.6).
+    pub extern "intrinsic" module delay(x: f64, td: f64, max: Option<f64>) -> f64 {}
+
+    /// `x` with the Newton step from the last value bounded by `f(new, old)` (§14.7, §18).
+    pub extern "intrinsic" module limit<F: Fn(f64, f64) -> f64>(x: f64, f: F, seed: Option<f64>) -> f64 {}
+
+    /// A noise source of one-sided power spectral density `psd`, grouped in reports under `name` (§14.8).
+    pub extern "intrinsic" module noise(psd: f64, name: Option<str>) -> f64 {}
+}

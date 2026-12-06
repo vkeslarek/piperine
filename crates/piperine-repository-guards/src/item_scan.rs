@@ -198,6 +198,20 @@ mod tests {
     }
 
     #[test]
+    fn a_fixtures_crate_is_test_code_and_a_product_crate_is_not() {
+        assert!(SourceTree::is_fixtures_crate("piperine-device-fixtures"));
+        assert!(SourceTree::is_fixtures_crate("piperine-ir-fixtures"));
+        assert!(!SourceTree::is_fixtures_crate("piperine-fixtures-core"));
+        assert!(!SourceTree::is_fixtures_crate("piperine-solver"));
+        let scan = Scenario::scan_files(&[
+            ("crates/piperine-device-fixtures/src/lib.rs", "struct Shared;\n"),
+            ("crates/piperine-solver/src/lib.rs", "struct Shipped;\n"),
+        ]);
+        assert_eq!(Scenario::find(&scan, ScannedKind::Type, "Shared").origin, CodeOrigin::Test);
+        assert_eq!(Scenario::find(&scan, ScannedKind::Type, "Shipped").origin, CodeOrigin::Product);
+    }
+
+    #[test]
     fn a_cfg_test_module_declaration_marks_the_file_it_reaches() {
         let scan = Scenario::scan_files(&[
             ("crates/demo/src/lib.rs", "#[cfg(test)]\nmod support;\nmod real;\n"),
@@ -254,6 +268,13 @@ mod tests {
         assert!(!Scenario::find(&scan, ScannedKind::Field, "y").documented);
         assert!(Scenario::find(&scan, ScannedKind::Variant, "One").documented);
         assert!(!Scenario::find(&scan, ScannedKind::Variant, "Two").documented);
+    }
+
+    #[test]
+    fn a_variant_with_named_fields_lists_each_field_under_its_variant() {
+        let scan = Scenario::scan("enum Shape {\n    Plain,\n    Call { args: i32, f: i32 },\n    Pair(i32),\n}\n");
+        let fields: Vec<(&str, &str)> = scan.of_kind(ScannedKind::Field).map(|item| (item.name.as_str(), item.scope.as_str())).collect();
+        assert_eq!(fields, vec![("args", "Shape::Call"), ("f", "Shape::Call")]);
     }
 
     #[test]

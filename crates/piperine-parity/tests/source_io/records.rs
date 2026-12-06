@@ -1,0 +1,133 @@
+//! `emit` as an ordinary function of `std` (Part I §3.2.11 to §3.2.15, Part VI §19), run from
+//! MSL source on the Rust backend: the function writes one record per site, and a user function with a named variadic
+//! forwards its caller's fields to it.
+
+use std::path::Path;
+
+use piperine_api::{ApiRecordField, Record};
+use piperine_ir::ReservedStream;
+use piperine_parity::source::run::SourceRun;
+
+/// The models of `tests/records`.
+const RUN: SourceRun = SourceRun::in_directory("tests/records");
+
+/// The records and the generated Rust of one model file.
+struct Written;
+
+impl Written {
+    /// Every record `Bench` of `file` writes in its 4 ns transient.
+    fn records(file: &str) -> Vec<Record> {
+        RUN.records_of(file, "Bench")
+    }
+
+    /// The Rust the backend generates for `Bench` of `file`.
+    fn generated(file: &str) -> String {
+        let ir = std::sync::Arc::new(RUN.project(file).elaborate("Bench").unwrap_or_else(|rejection| panic!("{rejection}")));
+        piperine_transpile::Transpiler::new(ir).expect("the model transpiles").source().expect("its source")
+    }
+
+    /// The sites under `directory` that spell `"sim"` or `"checks"` outside a comment and before the file's test module,
+    /// as `crate/src/path.rs:line`.
+    fn spelling_sites(directory: &Path, found: &mut Vec<String>) {
+        for entry in std::fs::read_dir(directory).expect("a directory") {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                Written::spelling_sites(&path, found);
+                continue;
+            }
+            if path.extension().is_none_or(|extension| extension != "rs") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).expect("a source file");
+            for (index, line) in text.lines().enumerate() {
+                if line.contains("#[cfg(test)]") {
+                    break;
+                }
+                if !line.trim_start().starts_with("//") && (line.contains("\"sim\"") || line.contains("\"checks\"")) {
+                    let relative = path.strip_prefix(Path::new(env!("CARGO_MANIFEST_DIR")).join("..")).unwrap_or(&path);
+                    found.push(format!("{}:{}", relative.display(), index + 1));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn emit_writes_the_records_it_wrote_before() {
+    // §19: `emit("edges", tag: .., count: .., ..)` writes one record of `edges` per rising edge with its fields in the
+    // order written, and the library's `log`, a function over `emit`, writes one of `log` beside it
+    let records = Written::records("emit_call.msl");
+    let edges: Vec<&Record> = records.iter().filter(|record| record.stream == "edges").collect();
+    assert!(edges.len() >= 2, "the reaction runs at the rising edges: {records:?}");
+    for (index, record) in edges.iter().enumerate() {
+        let names: Vec<&str> = record.fields.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(names, ["tag", "count", "odd", "half"], "{record:?}");
+        assert_eq!(record.fields[0].1, ApiRecordField::Text("rise".into()));
+        assert_eq!(record.fields[1].1, ApiRecordField::Integer(index as i128));
+        assert_eq!(record.fields[2].1, ApiRecordField::Bool(index % 2 == 1));
+        let half = if index > 1 { format!("Composite(Option(Some(Scalar(Integer({})))))", index / 2) } else { "Composite(Option(None))".to_string() };
+        assert_eq!(format!("{:?}", record.fields[3].1), half, "half at edge {index}");
+    }
+    assert!(records.iter().any(|record| record.stream == "log"), "`log` writes its records: {records:?}");
+    // the generated Rust names the site of each record by its stream and its source position
+    let generated = Written::generated("emit_call.msl");
+    assert!(generated.contains("// emit to stream `edges` @ emit_call.msl:"), "{generated}");
+}
+
+#[test]
+fn a_user_wrapper_over_emit_writes_the_record() {
+    // §3.2.14, §3.2.15 (T117): `note("notes", 2, n, kind)` writes one record of `notes` whose fields are `note`'s own
+    // `level`, then the forwarded `n` and `kind`, in that order
+    let notes: Vec<Record> = Written::records("wrapper.msl").into_iter().filter(|record| record.stream == "notes").collect();
+    assert!(notes.len() >= 2, "one record per rising edge: {notes:?}");
+    for (edge, record) in notes.iter().enumerate() {
+        let names: Vec<&str> = record.fields.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(names, ["level", "n", "kind"], "{record:?}");
+        assert_eq!(record.fields[0].1, ApiRecordField::Integer(2));
+        assert_eq!(record.fields[1].1, ApiRecordField::Integer(edge as i128));
+        assert_eq!(record.fields[2].1, ApiRecordField::Text("rise".into()));
+    }
+}
+
+#[test]
+fn finish_and_check_are_the_writers_of_the_reserved_streams() {
+    // §19 rule 4 (code-clarity T119): `require`, `cover` and `target` write the stream `checks` through `check`, `fatal`
+    // writes `sim` through `finish`, each with the fields it was given and no other
+    let records = Written::records("reserved.msl");
+    let checks: Vec<&Record> = records.iter().filter(|record| ReservedStream::Checks.is(&record.stream)).collect();
+    let kinds: Vec<&ApiRecordField> = checks.iter().map(|record| &record.fields[0].1).collect();
+    assert!(checks.len() >= 6 && kinds.contains(&&ApiRecordField::Text("require".into())) && kinds.contains(&&ApiRecordField::Text("target".into())), "{checks:?}");
+    let first_edge: Vec<(&str, &ApiRecordField)> = checks[0].fields.iter().map(|(name, field)| (name.as_str(), field)).collect();
+    assert_eq!(first_edge, [("kind", &ApiRecordField::Text("require".into())), ("name", &ApiRecordField::Text("counting".into())), ("pass", &ApiRecordField::Bool(true))]);
+    let target: Vec<&str> = checks[2].fields.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(target, ["kind", "name", "margin"]);
+    let ending: Vec<&Record> = records.iter().filter(|record| ReservedStream::Simulation.is(&record.stream)).collect();
+    assert_eq!(ending.len(), 1, "{ending:?}");
+    let fields: Vec<(&str, &ApiRecordField)> = ending[0].fields.iter().map(|(name, field)| (name.as_str(), field)).collect();
+    assert_eq!(fields, [("finish", &ApiRecordField::Bool(true)), ("failed", &ApiRecordField::Bool(true)), ("msg", &ApiRecordField::Text("three edges".into()))]);
+}
+
+#[test]
+fn an_emit_given_a_reserved_stream_is_refused_at_elaboration() {
+    // §19 rule 4 and rule 10: the stream a function is given is known when the call is elaborated, and `sim` is `finish`'s
+    let rejection = RUN.project("reserved_given.msl").elaborate("Bench").expect_err("`emit` writes `sim`");
+    assert!(rejection.to_string().contains("E0603"), "{rejection}");
+}
+
+#[test]
+fn the_texts_of_the_reserved_streams_are_in_one_file() {
+    // the names `sim` and `checks` are spelled once, in `piperine-ir`'s `ReservedStream`; every other source of the
+    // workspace finds the streams through it (a line of a test module or a comment is no source of the name)
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(&crates).expect("the crates") {
+        let crate_root = entry.expect("a crate").path();
+        let source_root = crate_root.join("src");
+        // the repository guards name files called `checks`, not the stream
+        if source_root.is_dir() && !crate_root.ends_with("piperine-repository-guards") {
+            Written::spelling_sites(&source_root, &mut found);
+        }
+    }
+    let spelled: Vec<String> = found.into_iter().filter(|site| !site.starts_with("piperine-ir/src/reserved.rs")).collect();
+    assert!(spelled.is_empty(), "the reserved streams are named by `ReservedStream`, not by their texts: {spelled:?}");
+}

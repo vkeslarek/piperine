@@ -25,6 +25,17 @@ impl Findings {
         self.by_crate.entry(crate_name.to_string()).or_default().push(key);
     }
 
+    /// How many violations were recorded, over every crate.
+    pub fn count(&self) -> usize {
+        self.by_crate.values().map(Vec::len).sum()
+    }
+
+    /// Panics with every finding of every crate; a guard that has no allowance and admits no finding calls this.
+    pub fn assert_none(&self, guard: &str) {
+        let listed: Vec<String> = self.by_crate.iter().flat_map(|(crate_name, keys)| keys.iter().map(move |key| format!("{crate_name}: {key}"))).collect();
+        assert!(listed.is_empty(), "{guard}: no allowance holds a finding of this guard, so each is fixed in the code:\n{}", listed.join("\n"));
+    }
+
     /// The crates that have a finding, and the crates the workspace has: every crate is judged,
     /// so a crate with no finding and a stale row still fails.
     fn crates_to_judge(&self) -> Vec<String> {
@@ -92,6 +103,11 @@ impl Allowance {
             rows.insert(key.to_string(), count);
         }
         Allowance { rows }
+    }
+
+    /// The keys of the rows, in order.
+    pub fn keys(&self) -> impl Iterator<Item = &String> {
+        self.rows.keys()
     }
 
     /// Compares what was found (one key per violation) with the rows.

@@ -264,7 +264,7 @@ port (§8.1.12): the parent drives an unnamed carrier with it.
 
 A **discrete expression** reads only values, params, discrete carriers, the environment that is
 constant during an analysis (§14.4), and results that are themselves discrete expressions. A
-**continuous expression** is any other: it reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()`, `analysis(Static)`, or
+**continuous expression** is any other: it reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()`, or
 a result that does.
 
 **Static semantics: names and `let`**
@@ -284,7 +284,7 @@ a result that does.
   exception is feedback through an instance, under §8.3.5.
 - **§8.2.17** The type of a `let` is the type of its expression. Where it may be read follows from
   what it reads: a continuous expression is read only where §3 allows a probe; an `Event` only in
-  event positions (§13); an expression that calls `emit!` only where `emit!` is allowed (§19).
+  event positions (§13); an expression that calls `emit` only where `emit` is allowed (§19).
 - **§8.2.18** Inside a block or a function, an immutable `let` is the same rule read in one place.
 
 > **Resolution.** §8.2.11 requires unique names even across the arms of one generation `if`. A
@@ -298,7 +298,7 @@ a result that does.
 
 - **§8.2.5** A definition is recomputed only when a carrier or param it reads changes. Its
   expression, and its delay, **MUST** be discrete expressions: no probe, no `now()`, no `freq()`, no `gmin()`, no `source_scale()`, no
-  `analysis(Static)`, directly or through a `let`, a function or a result. It **MAY** read
+  `is_static()`, directly or through a `let`, a function or a result. It **MAY** read
   `temperature()`, `simparam` and `analysis` of an analysis kind. An analog value is sampled in a
   reaction (§12.1).
 - **§8.2.6** A definition between carriers of the same width and different types is written with
@@ -744,7 +744,8 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
 - **§8.5.7** An extern module is written `#[link(…)] extern "abi" module Name(ports) { params }`.
   Its body lists params only: no signal, `let`, definition, generation or result. It has no value
   inputs and no behavior blocks.
-- **§8.5.8** The ABI string is `"osdi"` or `"cosim"`. The set is closed. `"osdi"` is OSDI
+- **§8.5.8** The ABI string is `"osdi"`, `"cosim"` or, in the crate `std` only, `"intrinsic"`
+  (§8.5.17). The set is closed. `"osdi"` is OSDI
   version 0.4: that document is normative for the descriptor and the calls of the ABI. The C
   interface of an extern module is the **device ABI**, whose exported symbol is
   `piperine_abi_1`. `"cosim"` is a module whose reaction is irreversible (it is never rolled
@@ -768,7 +769,7 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
 - **§8.5.12** An extern module is a module in every other respect: it is placed, templated
   (§8.4), bound by `Fn(P)`, and, when the run sets a temperature or a multiplicity, given those values as the descriptor's `temperature` and `m`; the descriptor keeps its own defaults otherwise.
 
-> **Resolution.** §8.5.9 resolves a relative path against the source file, as `include_str!` does
+> **Resolution.** §8.5.9 resolves a relative path against the source file, as `include_str` does
 > (§20). §8.5.10 lets the body list a subset of the descriptor's params.
 
 **Dynamic semantics: extern modules**
@@ -787,6 +788,14 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
   commits the bytes of the types its `out` ports declare, as an `extern` function does (§3
   rule 15). A port that may be absent is an `Option`; one that may be X or Z is a `Logic`.
 
+- **§8.5.17** An `extern "intrinsic"` module is a **core module** (§14): its body is the
+  simulator's. It is declared in the crate `std` only (`E0125`, §3 rule 10), written
+  `extern "intrinsic" module name(value inputs) -> T {}`: its ports are value inputs, its
+  `-> T` the type of its result, and its body is empty (`E0370`). It has no `#[link]`, and
+  §8.5.7 and §8.5.9 to §8.5.11 do not apply to it. A port whose type is a type parameter bounded
+  by `Fn(P) -> R` takes a function or a closure (`limit`'s `f`, §3.8.6). A placement of one
+  follows §14 rule 3: where it may stand is the class of the namespace that declares it (§22.8).
+
 > **Resolution.** §8.5.16 is stated here. The C interface of `"cosim"` (the step function, its
 > descriptor, how it returns the next time it wants to run) is the device ABI of §8.5.8 (G.65).
 
@@ -794,7 +803,7 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0370` | an extern module with a body item that is not a param, with a result, or with a value input (§8.5.7) | elaboration |
+| `E0370` | an extern module with a body item that is not a param, with a result, or with a value input (§8.5.7); an `extern "intrinsic"` module whose body is not empty (§8.5.17) | elaboration |
 | `E0371` | an ABI string other than `"osdi"` or `"cosim"` | elaboration |
 | `E0372` | `#[link]` missing, or its file or model cannot be loaded | elaboration |
 | `E0373` | ports or params that do not match the foreign descriptor (§8.5.10) | elaboration |
@@ -881,7 +890,7 @@ module LaggedResistor(p: Electrical, n: Electrical, ctl: Electrical) {
     r0: f64 = 1k; k: f64 = 0.1;
     signal r: Bit<f64> = r0;
 }
-digital for LaggedResistor { on settle { r <- r0 * (1.0 + k * v(ctl)); } }
+digital for LaggedResistor { on settle() { r <- r0 * (1.0 + k * v(ctl)); } }
 analog for LaggedResistor { i(p, n) +> v(p, n) / r; }
 
 // D. A function of time: no Jacobian entry; the corner is a carrier change, so the solver lands on it.

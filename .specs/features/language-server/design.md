@@ -62,9 +62,9 @@ graph TD
 
 | Component | Location | How to Use |
 |-----------|----------|------------|
-| `parse/lexer.rs` (hand-written) | `piperine-lang` | Extend to capture `///` runs — **edit with care** (files-not-to-edit-casually) |
-| POM decl structs (`Module`/`Port`/`Param`/`Wire`/`Var`/`Instance`/`Behavior`) | `piperine-lang/pom/` | Add additive `doc` field (MD-25) |
-| Elaboration passes | `piperine-lang/elab/` | Emit `ResolutionIndex` + accumulate errors; attach doc |
+| `parse/lexer.rs` (hand-written) | `piperine-language` | Extend to capture `///` runs — **edit with care** (files-not-to-edit-casually) |
+| POM decl structs (`Module`/`Port`/`Param`/`Wire`/`Var`/`Instance`/`Behavior`) | `piperine-language/pom/` | Add additive `doc` field (MD-25) |
+| Elaboration passes | `piperine-language/elab/` | Emit `ResolutionIndex` + accumulate errors; attach doc |
 | `ElabContext` registries (`decl_span` for extern) | consumed at `symbol_index.rs:190` | Attribute-schema IDE (`ctx.schemas`, fields, decl_span) |
 | `resolve_at` / `Resolution` | `symbol_index.rs` | Rewrite onto `ResolutionIndex` (keep the `Resolution` result shape, add `doc`) |
 | `word_occurrences` | `state.rs:105` | **Replaced** by `occurrences(BindingId)`; kept only as a last-resort fallback for unresolved tokens |
@@ -80,15 +80,15 @@ pass that fills it. Nothing today records use→binding.
 
 ## Components
 
-**C1 — Lexer `///` capture** (`piperine-lang/parse/lexer.rs`): recognize `///`
+**C1 — Lexer `///` capture** (`piperine-language/parse/lexer.rs`): recognize `///`
 line runs; carry them as trivia attached to the following declaration token
 (ordinary `//` discarded). [LSP-06]
 
-**C2 — POM `doc` field** (`piperine-lang/pom/`): `doc: Option<String>` on
+**C2 — POM `doc` field** (`piperine-language/pom/`): `doc: Option<String>` on
 module/port/param/var/instance/net/behavior decls; additive, `#[serde]`. [LSP-07]
 
 **C3 — Elaboration: doc attach + `ResolutionIndex` + error accumulation**
-(`piperine-lang/elab/`):
+(`piperine-language/elab/`):
 - attach captured `///` runs → POM `doc`.
 - emit `ResolutionIndex { uses: Vec<(Span, BindingId)>, bindings: Map<BindingId,
   BindingInfo{ decl_span, kind, doc, use_spans, file }> }` as an elaboration
@@ -177,7 +177,7 @@ pub struct Module { /* … */ pub doc: Option<String>, }
 | Concern | Location | Impact | Mitigation |
 |---------|----------|--------|------------|
 | Hand-written lexer edit ripples | `parse/lexer.rs` | parsing regressions | Trivia-only change (attach, don't restructure tokens); full `parse_elab` suite gates; `///` is a strict superset of `//`. |
-| `ResolutionIndex` is new elaborator output — invasive | `piperine-lang/elab/` | correctness-critical path | Additive output (MD-25); existing `Design` unchanged; the index is *recorded*, not a new resolution algorithm (reuse the resolver already running). Guarded by `parse_elab`/`elab` suites. |
+| `ResolutionIndex` is new elaborator output — invasive | `piperine-language/elab/` | correctness-critical path | Additive output (MD-25); existing `Design` unchanged; the index is *recorded*, not a new resolution algorithm (reuse the resolver already running). Guarded by `parse_elab`/`elab` suites. |
 | Error accumulation changes elab signature | `elab/`, all callers incl. `state.rs:80` | wide call-site churn | Return `(Design, ResolutionIndex, Vec<ElabError>)`; adapt callers; hosts that want first-error keep `errors.first()`. |
 | Cross-file spans need file identity | POM spans are byte offsets | wrong-file jumps | `BindingInfo.file: FileId`; the project `SourceMap` already keys files — thread the id through. |
 | Perf: full project re-elaborate per keystroke | `state.rs:71` | latency on large projects | Out of scope (incremental is a follow-up); measure — full re-elab is fast today; cache the `ResolutionIndex` per version. |

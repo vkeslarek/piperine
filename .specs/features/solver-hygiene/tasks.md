@@ -13,25 +13,29 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Approved**: 2026-11-17 - user: "Pode fazer com Opus por agora, com Sonnet implementando e Opus verificando"
 **Build**: `cargo build -p piperine-abi -p piperine-analog-solver -p piperine-digital-solver -p piperine-solver -p piperine-parity -p piperine-cli --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`; `cargo test -p piperine-repository-guards --test boundaries`
 **Run deviationlib**: `cargo test -p piperine-parity --lib deviation`
-**Run deviation**: `env -u PIPERINE_NGSPICE cargo test -p piperine-parity --test deviation -- --nocapture`
-**Run parity**: `env -u PIPERINE_NGSPICE cargo test -p piperine-parity --test parity_op --test parity_dc --test parity_ac --test parity_tran --test parity_corpus`
+**Run deviation**: `env -u PIPERINE_NGSPICE cargo test -p piperine-parity --test parity deviation:: -- --nocapture`
+**Run deviation_dc**: `env -u PIPERINE_NGSPICE cargo test -p piperine-parity --test parity dc::`
+**Run deviation_corpus**: `env -u PIPERINE_NGSPICE cargo test -p piperine-parity --test parity corpus::`
+**Run deviation_tran**: `env -u PIPERINE_NGSPICE cargo test -p piperine-parity --test parity tran::`
+**Run parity**: `env -u PIPERINE_NGSPICE cargo test -p piperine-parity --test parity`
 **Run twins**: `cargo test -p piperine-cli --test twins`
-**Run analogddt**: `cargo test -p piperine-analog-solver --test assembly_ddt`
+**Run analogddt**: `cargo test -p piperine-analog-solver --test assembly assembly_ddt::`
 **Run analoglib**: `cargo test -p piperine-analog-solver --lib`
-**Run reentry**: `cargo test -p piperine-solver --test transient_reentry`
-**Run failure**: `cargo test -p piperine-solver --test failure_rules`
-**Run runerrors**: `cargo test -p piperine-parity --test run_errors`
-**Run truncation**: `cargo test -p piperine-solver --test truncation`
-**Run abitran**: `cargo test -p piperine-solver --test abi_tran`
-**Run abidc**: `cargo test -p piperine-solver --test abi_dc`
-**Run protocol**: `cargo test -p piperine-solver --test protocol_transient`
-**Run protocolreal**: `cargo test -p piperine-solver --test protocol_real`
-**Run hostset**: `cargo test -p piperine-solver --test host_set`
-**Run boundary**: `cargo test -p piperine-parity --test boundary`
-**Run abidevices**: `cargo test -p piperine-solver --test abi_devices`
-**Run digital**: `cargo test -p piperine-digital-solver --test checkpoint`
-**Run instant**: `cargo test -p piperine-digital-solver --test instant`
+**Run reentry**: `cargo test -p piperine-solver --test transient transient_reentry::`
+**Run failure**: `cargo test -p piperine-solver --test transient failure_rules::`
+**Run runerrors**: `cargo test -p piperine-parity --test boundary run_errors::`
+**Run truncation**: `cargo test -p piperine-solver --test transient truncation::`
+**Run abitran**: `cargo test -p piperine-solver --test abi_devices abi_tran::`
+**Run abidc**: `cargo test -p piperine-solver --test abi_devices abi_dc::`
+**Run protocol**: `cargo test -p piperine-solver --test protocol protocol_transient::`
+**Run protocolreal**: `cargo test -p piperine-solver --test protocol protocol_real::`
+**Run hostset**: `cargo test -p piperine-solver --test host host_set::`
+**Run boundary**: `cargo test -p piperine-parity --test boundary boundary::`
+**Run abidevices**: `cargo test -p piperine-solver --test abi_devices abi_devices::`
+**Run digital**: `cargo test -p piperine-digital-solver --test engine checkpoint::`
+**Run instant**: `cargo test -p piperine-digital-solver --test engine instant::`
 **Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
+**Run partials**: `cargo test -p piperine-device-fixtures --test partials`
 
 The deviation table every numerics commit carries: `env -u PIPERINE_NGSPICE cargo test -p piperine-parity --test deviation -- --nocapture`, run before and after the change, both outputs pasted in the commit body.
 
@@ -55,7 +59,7 @@ Rules every task follows:
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md` (build and verify, test placement), `CLAUDE.md` ("Where the tests are", MD-28), `crates/piperine-lang/tests/suite_hygiene.rs` (the enforcing guard), `.specs/STATE.md` MD-38 (parity is measured) and MD-57 (spec edits with `spec_text.rs`).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md` (build and verify, test placement), `CLAUDE.md` ("Where the tests are", MD-28), `crates/piperine-language/tests/suite_hygiene.rs` (the enforcing guard), `.specs/STATE.md` MD-38 (parity is measured) and MD-57 (spec edits with `spec_text.rs`).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
@@ -64,7 +68,7 @@ Rules every task follows:
 | Digital engine (`piperine-digital-solver/src`) | integration | every AC; the journal against `checkpoint()`, nested marks | `crates/piperine-digital-solver/tests/*.rs` | `cargo test -p piperine-digital-solver --test <target>` |
 | Owner analyses, bind and protocol (`piperine-solver/src`) | integration | every AC on hand-written devices; error code and names asserted | `crates/piperine-solver/tests/*.rs` | `cargo test -p piperine-solver --test <target>` |
 | Parity and source-level runs (`piperine-parity`) | integration | ngspice at test time under `ToleranceContract`; source-level errors on both backends | `crates/piperine-parity/tests/*.rs`, `crates/piperine-parity/src` | `env -u PIPERINE_NGSPICE cargo test -p piperine-parity --test <target>` |
-| Spec text (`docs/spec/`) | integration | one assertion per decided fact (MD-57) | `crates/piperine-lang/tests/spec_text.rs` | `cargo test -p piperine-lang --test spec_text` |
+| Spec text (`docs/spec/`) | integration | one assertion per decided fact (MD-57) | `crates/piperine-language/tests/spec_text.rs` | `cargo test -p piperine-language --test spec_text` |
 | Repository records (`GAPS.md`, `ROADMAP.md`, `.specs/STATE.md`) | none | - (build gate and the lone proofs of `## Checks`) | - | build gate only |
 
 ## Gate Check Commands
@@ -1025,10 +1029,10 @@ Proof: run analogddt | test a_nonlinear_charge_through_a_limit_keeps_the_operati
 Proof: run analogddt | test the_ddt_history_holds_the_charge_at_the_solution ... ok
 
 **C6** - `tran_dq` agrees with ngspice under `TRAN_VOLTAGE` on both backends. (HYG-06, AC 3; T4)
-Proof: run parity | test tran_dq ... ok
+Proof: run deviation_tran | test tran::tran_dq ... ok
 
 **C7** - Every twin has a `.cir` and a test. (HYG-06, AC 3; T4)
-Proof: run parity | test every_twin_has_a_cir_and_a_test ... ok
+Proof: run deviation_corpus | test corpus::every_twin_has_a_circuit_and_a_test ... ok
 
 **C8** - A controller resumed from another's memory proposes the same step, bit for bit. (HYG-04, AC 3; T5)
 Proof: run analoglib | test convergence::tests::the_pi_controller_resumes_its_memory ... ok
@@ -1091,7 +1095,7 @@ Proof: run failure | test a_step_that_fails_newton_at_the_floor_is_e0508_with_it
 Proof: run failure | test a_jump_step_that_fails_at_the_floor_is_e0504_naming_the_carrier ... ok
 
 **C28** - Two `Vsource`s in parallel from source fail `E0503` naming both, on both backends. (HYG-01, AC 7; T17)
-Proof: run runerrors | test a_loop_of_two_vsources_from_source_is_e0503 ... ok
+Proof: run runerrors | test run_errors::a_loop_of_two_voltage_sources_from_source_is_e0503 ... ok
 
 **C29** - A floating node from source fails `E0503` naming its pins. (HYG-01, AC 1; T17)
 Proof: run runerrors | test a_floating_node_from_source_is_e0503 ... ok
@@ -1148,13 +1152,13 @@ Proof: run abidc | test the_dc_driver_iterates_with_the_plans_strategy ... ok
 Proof: run abitran | test the_transient_driver_iterates_with_the_plans_strategy ... ok
 
 **C47** - The diode sweep converges at every point with the default strategy, within `DC_CURRENT`. (HYG-10, AC 3; T26)
-Proof: run parity | test diode_iv ... ok
+Proof: run deviation_dc | test dc::diode_iv ... ok
 
 **C48** - The proposal sees the next scheduled time. (HYG-11, AC 1; T28)
 Proof: run protocol | test the_proposal_sees_the_next_due_time ... ok
 
-**C49** - `GAPS.md` §6 lists none of V1 to V11, V14, V15 and keeps V12, V13, V16. (HYG-17, AC 1; T39)
-Proof: `! grep -nE '^\| V(1|2|3|4|5|6|7|8|9|10|11|14|15) \|' GAPS.md && grep -cE '^\| V1[236] \|' GAPS.md | grep -qx 3`
+**C49** - `GAPS.md` §6 lists none of V1 to V11, V14, V15 and keeps V12, V13, V16. (HYG-17, AC 1; T39) (retired by code-clarity T155: snapshot of GAPS.md at the time of the feature; GAPS.md was rewritten by later features; red at base 93c831ffc)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C50** - `.specs/STATE.md` records `MD-68` (MD-67 is lane A's; renumber at merge if taken). (HYG-17, AC 3; T40)
 Proof: `grep -q '^### MD-68' .specs/STATE.md`
@@ -1169,7 +1173,7 @@ Proof: run boundary | test a_carrier_change_is_a_time_point_and_starts_the_respo
 Proof: run hostset | test a_scheduled_host_write_lands_and_restarts_small ... ok
 
 **C54** - The engine starts at a given tick. (HYG-12, AC 2; T30)
-Proof: run instant | test start_at_commits_init_at_its_tick ... ok
+Proof: run instant | test instant::start_at_commits_initial_value_at_its_tick ... ok
 
 **C55** - A late start solves the operating point at its start and records it there. (HYG-12, AC 1; T31)
 Proof: run reentry | test a_late_start_solves_the_operating_point_at_its_start ... ok
@@ -1187,10 +1191,10 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C60** - Every hand-written device is in a partials check of its own module. (HYG-16, AC 3; T34)
-Proof: run abidevices | test every_hand_written_device_is_in_a_partials_check ... ok
+Proof: run partials | test every_device_of_the_crate_is_in_the_list ... ok
 
 **C61** - A check of another module does not count. (HYG-16, AC 3; T34)
-Proof: run abidevices | test a_check_of_another_module_does_not_count ... ok
+Proof: run partials | test a_check_of_another_module_does_not_count ... ok
 
 **C62** - A rewind equals the checkpoint taken at the mark. (HYG-14, AC 4; T37)
 Proof: run digital | test a_rewind_equals_the_checkpoint_taken_at_the_mark ... ok

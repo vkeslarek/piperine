@@ -55,7 +55,7 @@ sequenceDiagram
 | The struct text of the ABI | `.specs/features/device-abi/abi.md` §3 | copied field for field into `raw.rs`; the test compares sizes and offsets with a hand-written C-layout table |
 | Worked examples | abi.md §11.1 to §11.6 | become the fixture devices of `tests/examples.rs`, constant for constant |
 | Structural guards | `crates/piperine-solver/tests/crate_boundaries.rs`, `workspace_shape.rs` | extended, not replaced: same scan helpers, one new allowed dependency |
-| Hygiene guard | `crates/piperine-lang/tests/suite_hygiene.rs` | walks the new crate with no registration; every new target opens with `//!` |
+| Hygiene guard | `crates/piperine-language/tests/suite_hygiene.rs` | walks the new crate with no registration; every new target opens with `//!` |
 
 ### Integration Points
 

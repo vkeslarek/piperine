@@ -1,6 +1,6 @@
 //! The printed columns of a run as `(time, value)` rows, for the criteria that judge every row.
 
-use piperine::{Cell, Table};
+use piperine::{TableCell, Table};
 use piperine_parity::scenario::NamedColumn;
 
 /// One column of a run's printed table with the time of each row.
@@ -15,7 +15,7 @@ impl PrintedColumn {
             .iter()
             .enumerate()
             .map(|(row, cells)| match (&cells[0], &cells[column.index()]) {
-                (Cell::Real(time), Cell::Real(value)) => (*time, *value),
+                (TableCell::Real(time), TableCell::Real(value)) => (*time, *value),
                 other => panic!("row {row} of `{}` is not a real number at a real time: {other:?}", column.label()),
             })
             .collect()
@@ -29,10 +29,10 @@ impl PrintedColumn {
             .iter()
             .enumerate()
             .map(|(row, cells)| {
-                let Cell::Real(time) = cells[0] else { panic!("row {row} of `{}` has no real time: {:?}", column.label(), cells[0]) };
+                let TableCell::Real(time) = cells[0] else { panic!("row {row} of `{}` has no real time: {:?}", column.label(), cells[0]) };
                 let value = match &cells[column.index()] {
-                    Cell::Int(value) => *value,
-                    Cell::Bool(flag) => i128::from(*flag),
+                    TableCell::Integer(value) => *value,
+                    TableCell::Bool(flag) => i128::from(*flag),
                     other => panic!("row {row} of `{}` is not a discrete value: {other:?}", column.label()),
                 };
                 (time, value)

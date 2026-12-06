@@ -12,34 +12,38 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/ir-rust/design.md`
 **Status**: Approved
-**Build**: `cargo build -p piperine-ir -p piperine-interp -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `test ! -d crates/piperine-plan || cargo build -p piperine-plan --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `test ! -d crates/piperine-transpile || cargo build -p piperine-transpile --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
-**Run plan**: `cargo test -p piperine-plan --test shared`
-**Run reject**: `cargo test -p piperine-transpile --test reject`
+**Build**: `cargo build -p piperine-ir -p piperine-interpreter -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `test ! -d crates/piperine-plan || cargo build -p piperine-plan --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `test ! -d crates/piperine-transpile || cargo build -p piperine-transpile --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
+**Run plan**: `cargo test -p piperine-plan --test circuit shared::`
+**Run reject**: `cargo test -p piperine-transpile --test compile reject::`
 **Run lib**: `cargo test -p piperine-transpile --lib`
 **Run golden**: `cargo test -p piperine-transpile --test golden`
-**Run rustc**: `cargo test -p piperine-transpile --test rustc`
-**Run abisrc**: `cargo test -p piperine-transpile --test abi_source`
-**Run cache**: `cargo test -p piperine-transpile --test cache`
-**Run load**: `cargo test -p piperine-transpile --test load`
-**Run compile**: `cargo test -p piperine-transpile --test compile`
-**Run compiled**: `cargo test -p piperine-transpile --test compiled`
-**Run differential**: `cargo test -p piperine-transpile --test differential`
-**Run residue**: `cargo test -p piperine-transpile --test residue`
-**Run session**: `cargo test -p piperine-transpile --test session`
-**Run backend**: `cargo test -p piperine-parity --test backend`
-**Run parity**: `cargo test -p piperine-parity --test parity_op --test parity_dc --test parity_ac --test parity_tran`
-**Run backends**: `cargo test -p piperine-parity --test backends`
+**Run rustc**: `cargo test -p piperine-transpile --test compile rustc::`
+**Run abisrc**: `cargo test -p piperine-transpile --test compile abi_source::`
+**Run cache**: `cargo test -p piperine-transpile --test compile cache::`
+**Run load**: `cargo test -p piperine-transpile --test compile load::`
+**Run compile**: `cargo test -p piperine-transpile --test compile compile::`
+**Run compiled**: `cargo test -p piperine-transpile --test compile compiled::`
+**Run differential**: `cargo test -p piperine-transpile --test analog differential::`
+**Run residue**: `cargo test -p piperine-transpile --test analog residue::`
+**Run session**: `cargo test -p piperine-transpile --test compile session::`
+**Run backend**: `cargo test -p piperine-parity --test parity backend::`
+**Run backend_dc**: `cargo test -p piperine-parity --test parity dc::`
+**Run backend_op**: `cargo test -p piperine-parity --test parity op::`
+**Run parity**: `cargo test -p piperine-parity --test parity`
+**Run backends**: `cargo test -p piperine-parity --test parity backends::`
 **Run contract**: `cargo test -p piperine-parity --lib`
-**Run irdigital**: `cargo test -p piperine-ir --test digital`
-**Run frozen**: `cargo test -p piperine-interp --test frozen`
-**Run planshape**: `cargo test -p piperine-plan --test digital_shape`
-**Run reaction**: `cargo test -p piperine-transpile --test reaction`
-**Run environment**: `cargo test -p piperine-transpile --test environment`
-**Run nets**: `cargo test -p piperine-transpile --test digital_circuit`
-**Run commits**: `cargo test -p piperine-transpile --test commits`
-**Run dpwm**: `cargo test -p piperine-transpile --test dpwm`
-**Run pid**: `cargo test -p piperine-transpile --test pid`
-**Run boundary**: `cargo test -p piperine-parity --test boundary`
+**Run irdigital**: `cargo test -p piperine-ir --test model digital::`
+**Run frozen**: `cargo test -p piperine-interpreter --test interpreter frozen::`
+**Run planshape**: `cargo test -p piperine-plan --test shape digital_shape::`
+**Run reaction**: `cargo test -p piperine-transpile --test digital reaction::`
+**Run environment**: `cargo test -p piperine-transpile --test digital environment::`
+**Run nets**: `cargo test -p piperine-transpile --test digital digital_circuit::`
+**Run commits**: `cargo test -p piperine-transpile --test digital commits::`
+**Run dpwm**: `cargo test -p piperine-transpile --test digital dpwm::`
+**Run pid**: `cargo test -p piperine-transpile --test digital pid::`
+**Run boundary**: `cargo test -p piperine-parity --test boundary boundary::`
+**Run source_execution**: `cargo test -p piperine-parity --test source_execution`
+**Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 
 Executors (S10): Sonnet implements; Opus implements the delicate tasks directly, those where a mistake gives a wrong number with no error or that hold `unsafe`: T3, T7, T8, T15, T26, T27, T31, T33, T35, T39. A different Opus verifies the feature. The worktree, the branch and the shared cargo target directory are told at dispatch; where parallel worktrees share one target directory, `touch crates/<crate>/src/lib.rs` for each crate a command builds before running it.
 
@@ -49,7 +53,7 @@ Rules every task follows:
 
 - **abi.md is the contract** (`.specs/features/device-abi/abi.md`). Generated code and the loader meet the solver through `piperine_abi_1`, shapes, `eval` and `react` only. `piperine-abi` and the three solver crates are not edited: a defect found there is reported with a hand-written ABI device that reproduces it, not patched here.
 - **ngspice parity is the first priority and no tolerance is ever retuned.** `crates/piperine-parity/src/contract.rs` keeps every bound. A number you cannot explain: stop and report.
-- **The interpreter is frozen** (R1). `piperine-interp` changes only in T1 (the move), in the refusal arms new IR variants force, and in T30. None of its tests is edited.
+- **The interpreter is frozen** (R1). `piperine-interpreter` changes only in T1 (the move), in the refusal arms new IR variants force, and in T30. None of its tests is edited.
 - **One plan.** Pins, read order, partial order and affine flags come from `piperine-plan` for both backends. The transpiler never derives a shape on its own.
 - **The linear-term rule** (`context.md`, lesson of `solver-abi-integration` T5): a term affine in its continuous reads is written as `c + Σ partial·read`, folded from `0.0` in declared partial order, exactly as `Interpreted::terms` does.
 - **The generated Rust is read by people** (R3): every item under a comment with its IR path and origin, MSL names, the printer's layout rules. No `unsafe`, no macro and no dependency but `piperine_abi` and `rt` in generated source.
@@ -64,7 +68,7 @@ Rules every task follows:
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `CLAUDE.md` and `AGENTS.md` (zero warnings; fail loud; the Rust idiom rules of MD-13; test placement MD-28; every target opens with a `//!` scope header), `crates/piperine-lang/tests/suite_hygiene.rs` (no `#[ignore]`, no file-scope lint suppression), `crates/piperine-parity/tests/parity_corpus.rs` (a test per twin; no literal tolerance), `.specs/features/codegen/context.md` (S8, S10, R1 to R4).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `CLAUDE.md` and `AGENTS.md` (zero warnings; fail loud; the Rust idiom rules of MD-13; test placement MD-28; every target opens with a `//!` scope header), `crates/piperine-language/tests/suite_hygiene.rs` (no `#[ignore]`, no file-scope lint suppression), `crates/piperine-parity/tests/parity_corpus.rs` (a test per twin; no literal tolerance), `.specs/features/codegen/context.md` (S8, S10, R1 to R4).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
@@ -75,7 +79,7 @@ Rules every task follows:
 | Compiled analog functions | integration | each AC of RS-06 (1 to 4, 7) over all five bodies; bit equality, never a tolerance | `crates/piperine-transpile/tests/{differential,residue}.rs` | `cargo test -p piperine-transpile --test differential --test residue` |
 | Parity on either backend | integration | each AC of RS-07, RS-06 AC 5; the seven twins on both backends | `crates/piperine-parity/tests/{backend,backends,parity_*}.rs` | `cargo test -p piperine-parity` |
 | The IR's digital node set | unit | each AC of RS-09 (1 to 5); golden prints of the ten buck-slice bodies | `crates/piperine-ir/tests/digital.rs` | `cargo test -p piperine-ir --test digital` |
-| The interpreter's refusal | unit | RS-09 AC 6 | `crates/piperine-interp/tests/frozen.rs` | `cargo test -p piperine-interp --test frozen` |
+| The interpreter's refusal | unit | RS-09 AC 6 | `crates/piperine-interpreter/tests/frozen.rs` | `cargo test -p piperine-interpreter --test frozen` |
 | Compiled reactions and circuits | integration | RS-11 (5, 6), RS-06 AC 6, each AC of RS-13; expected values computed in the test from the specification | `crates/piperine-transpile/tests/{reaction,digital_circuit,commits,dpwm,pid}.rs`, `crates/piperine-parity/tests/boundary.rs` | `cargo test -p piperine-transpile`; `cargo test -p piperine-parity --test boundary` |
 
 ## Gate Check Commands
@@ -86,7 +90,7 @@ Rules every task follows:
 | ---------- | ----------- | ------- |
 | Quick | while iterating on one target | the task's `Run` line |
 | Full | every task | the task's `Run` line, then `cargo test -p <the crate the task edits>` |
-| Build | the last task of each phase and every task that adds a crate, an `unsafe` block or a cross-crate edit | Full, then the `**Build**` commands, `cargo test -p piperine-interp`, `cargo test -p piperine-lang --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries` |
+| Build | the last task of each phase and every task that adds a crate, an `unsafe` block or a cross-crate edit | Full, then the `**Build**` commands, `cargo test -p piperine-interpreter`, `cargo test -p piperine-language --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries` |
 
 ---
 
@@ -166,19 +170,19 @@ T42 → T43 → T44 → T45 → T46
 
 ### T1: Move the plan and the netlist to piperine-plan
 
-**What**: The new crate `piperine-plan`: `plan.rs` moved from `piperine-interp` with `BodyPlan`, `FunctionPlan`, `Mode`, `Source`, `Target`, `Term` and `Pins` made `pub`; `netlist.rs` moved as `Netlist::new(&Ir).circuit(&impl Modules)` with the trait `Modules`; `piperine-interp` depends on it, re-exports `BodyPlan`, implements `Modules`, and `Interpreter::circuit` calls `Netlist`. A move: no logic changes.
+**What**: The new crate `piperine-plan`: `plan.rs` moved from `piperine-interpreter` with `BodyPlan`, `FunctionPlan`, `Mode`, `Source`, `Target`, `Term` and `Pins` made `pub`; `netlist.rs` moved as `Netlist::new(&Ir).circuit(&impl Modules)` with the trait `Modules`; `piperine-interpreter` depends on it, re-exports `BodyPlan`, implements `Modules`, and `Interpreter::circuit` calls `Netlist`. A move: no logic changes.
 **Where**: `crates/piperine-plan/src/plan.rs`
 **Depends on**: None
-**Reuses**: `crates/piperine-interp/src/{plan,netlist}.rs`; the manifest and guard edits of `ir-interp` T2
+**Reuses**: `crates/piperine-interpreter/src/{plan,netlist}.rs`; the manifest and guard edits of `ir-interp` T2
 **Requirement**: RS-05
 **Executor**: Sonnet
 
 **Done when**:
 
-- [x] `git diff --stat` shows no change under `crates/piperine-interp/tests/` and every test there passes
+- [x] `git diff --stat` shows no change under `crates/piperine-interpreter/tests/` and every test there passes
 - [x] `DEFAULT_MEMBERS`, the workspace manifest and `default-members` gain `crates/piperine-plan`; `crate_boundaries` still passes (the crate sits above the solver)
 - [x] Tests with exactly these names pass in `cargo test -p piperine-plan --test shared`: `the_interpreter_and_the_plan_crate_share_one_body_plan`, `the_netlist_binds_whatever_supplies_the_modules`
-- [x] Gate check passes: Full, then the `**Build**` commands, `cargo test -p piperine-interp`, `cargo test -p piperine-lang --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Gate check passes: Full, then the `**Build**` commands, `cargo test -p piperine-interpreter`, `cargo test -p piperine-language --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the 2 test(s) named above, and no existing test removed or edited
 
 **Tests**: unit
@@ -190,10 +194,10 @@ T42 → T43 → T44 → T45 → T46
 
 ### T2: The crate and Transpiler::new
 
-**What**: The crate `piperine-transpile` (dependencies: `piperine-ir`, `piperine-abi`, `piperine-plan`, `sha2`, `libloading`; dev: `piperine-interp`, `tempfile`), `Error` (design Data Models), `Transpiler::new(Arc<Ir>)` that returns `Error::Rejected` with `check()`'s entries and plans each body that runs; MD-63 in `.specs/STATE.md`; the crate rows of `CLAUDE.md` and `AGENTS.md`.
+**What**: The crate `piperine-transpile` (dependencies: `piperine-ir`, `piperine-abi`, `piperine-plan`, `sha2`, `libloading`; dev: `piperine-interpreter`, `tempfile`), `Error` (design Data Models), `Transpiler::new(Arc<Ir>)` that returns `Error::Rejected` with `check()`'s entries and plans each body that runs; MD-63 in `.specs/STATE.md`; the crate rows of `CLAUDE.md` and `AGENTS.md`.
 **Where**: `crates/piperine-transpile/src/lib.rs`
 **Depends on**: T1
-**Reuses**: `piperine_interp::Interpreter::new` (the same acceptance rule)
+**Reuses**: `piperine_interpreter::Interpreter::new` (the same acceptance rule)
 **Requirement**: RS-01
 **Executor**: Sonnet
 
@@ -202,7 +206,7 @@ T42 → T43 → T44 → T45 → T46
 - [x] `DEFAULT_MEMBERS` and the manifests gain the crate; `workspace_shape` and `crate_boundaries` pass
 - [x] MD-63 is written as the design states it
 - [x] Tests with exactly these names pass in `cargo test -p piperine-transpile --test reject`: `an_ir_that_fails_check_gives_no_source`
-- [x] Gate check passes: Full, then the `**Build**` commands, `cargo test -p piperine-interp`, `cargo test -p piperine-lang --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Gate check passes: Full, then the `**Build**` commands, `cargo test -p piperine-interpreter`, `cargo test -p piperine-language --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the 1 test(s) named above, and no existing test removed or edited
 
 **Tests**: unit
@@ -217,13 +221,13 @@ T42 → T43 → T44 → T45 → T46
 **What**: `rt::Real` (`constant`, `value`, the four operators, `exp`, `ln`, `sqrt`, `abs`), implemented by `f64` and by `Dual<const N: usize> { v, d: [f64; N] }` with `seeded`, `constant` and the interpreter's formulas component by component (design "Dual numbers in generated code"). The file is a module of the crate and is embedded with `include_str!`.
 **Where**: `crates/piperine-transpile/src/rt/real.rs`
 **Depends on**: T2
-**Reuses**: `crates/piperine-interp/src/dual.rs` (the formulas and its tests)
+**Reuses**: `crates/piperine-interpreter/src/dual.rs` (the formulas and its tests)
 **Requirement**: RS-06
 **Executor**: Opus
 
 **Done when**:
 
-- [x] The first test sweeps every operator and method over 200 points against `piperine_interp::Dual`: values with equal bits, tangents equal as `f64`
+- [x] The first test sweeps every operator and method over 200 points against `piperine_interpreter::Dual`: values with equal bits, tangents equal as `f64`
 - [x] The file uses `core` only and compiles alone: `rustc --edition 2024 --crate-type rlib` on it exits 0
 - [x] Tests with exactly these names pass in `cargo test -p piperine-transpile --lib`: `rt::real::tests::dual_gives_the_interpreters_values_and_tangents`, `rt::real::tests::abs_has_the_derivative_of_sign`, `rt::real::tests::f64_is_a_real`
 - [x] Gate check passes: the task's `Run` line, then `cargo test -p <the crate the task edits>`
@@ -312,7 +316,7 @@ T42 → T43 → T44 → T45 → T46
 **What**: `AnalogPrinter::terms`: the generic `terms_block<R: Real>` as the backward slice of the contributions, and the `terms` function that instantiates it at the iterate, at pins read as 0, or both, per the plan's `affine` flags, writing an affine term as `c + (0.0 + g0 * x0 + …)` in declared partial order (design "From an IR function to a Rust function").
 **Where**: `crates/piperine-transpile/src/print/analog.rs`
 **Depends on**: T6
-**Reuses**: `Interpreted::terms` and `walk_terms` in `crates/piperine-interp/src/device.rs`; `FunctionPlan`
+**Reuses**: `Interpreted::terms` and `walk_terms` in `crates/piperine-interpreter/src/device.rs`; `FunctionPlan`
 **Requirement**: RS-06
 **Executor**: Opus
 
@@ -335,7 +339,7 @@ T42 → T43 → T44 → T45 → T46
 **What**: The `limit:<site>` function: the slice of `x`, `f` and `seed`; `PROPOSED` and its partials over `Dual<N>`; `old` from `LAST`, `AGE` and `STATIC`; `LIMITED` over plain `f64` with the closure printed as a Rust closure; the seed kept as INT-10 AC 3. Ported rule by rule from `walk.rs`.
 **Where**: `crates/piperine-transpile/src/print/limit.rs`
 **Depends on**: T7
-**Reuses**: `crates/piperine-interp/src/walk.rs` (`Held`, the limit site); `crates/piperine-interp/tests/limit.rs` for the cases
+**Reuses**: `crates/piperine-interpreter/src/walk.rs` (`Held`, the limit site); `crates/piperine-interpreter/tests/limit.rs` for the cases
 **Requirement**: RS-06
 **Executor**: Opus
 
@@ -389,7 +393,7 @@ T42 → T43 → T44 → T45 → T46
 - [x] The golden files are read by an Opus reviewer before the commit: each is followed from MSL line to Rust line with no line unexplained
 - [x] Tests with exactly these names pass in `cargo test -p piperine-transpile --test golden`: `the_five_m1_bodies_print_as_the_golden_files`, `transpiling_twice_gives_the_same_bytes`, `every_item_sits_under_its_path_and_origin`, `each_function_is_a_generic_fn_and_each_body_a_device_mod`, `a_keyword_identifier_is_raw_and_the_abi_name_is_not`, `a_design_with_nothing_to_run_has_no_module`, `a_body_without_analog_prints_no_terms_function`
 - [x] Verification F8 (C100): `a_design_with_nothing_to_run_has_no_module` also compiles the empty design and asserts a library of 0 modules and a circuit that binds no device; C8 cites `lines_are_indented_by_four_one_statement_each` beside the reals test
-- [x] Gate check passes: Full, then the `**Build**` commands, `cargo test -p piperine-interp`, `cargo test -p piperine-lang --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Gate check passes: Full, then the `**Build**` commands, `cargo test -p piperine-interpreter`, `cargo test -p piperine-language --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the 7 test(s) named above, and no existing test removed or edited
 
 **Tests**: unit
@@ -508,7 +512,7 @@ T42 → T43 → T44 → T45 → T46
 - [x] `unsafe_lives_in_load_only` scans `src/` of the crate and the golden files
 - [x] Tests with exactly these names pass in `cargo test -p piperine-transpile --test load`: `a_file_that_is_no_library_is_named`, `a_library_without_the_symbol_is_named`, `a_library_of_a_newer_minor_is_refused`, `a_library_whose_bytes_changed_is_not_loaded`, `unsafe_lives_in_load_only`
 - [x] Verification F7 (C31): `a_library_smaller_than_the_host_reads_is_refused` passes in the same target: the `Library.size` refusal of RS-05 AC 3, with the host's own size loading
-- [x] Gate check passes: Full, then the `**Build**` commands, `cargo test -p piperine-interp`, `cargo test -p piperine-lang --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Gate check passes: Full, then the `**Build**` commands, `cargo test -p piperine-interpreter`, `cargo test -p piperine-language --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the 5 test(s) named above, and no existing test removed or edited
 
 **Tests**: integration
@@ -532,7 +536,7 @@ T42 → T43 → T44 → T45 → T46
 - [x] Compiler invocations are counted by a wrapper script's log, not by the crate's own counter
 - [x] The warning test reads `rustc`'s standard error for each of the five M1 bodies and requires it empty
 - [x] Tests with exactly these names pass in `cargo test -p piperine-transpile --test compile`: `the_m1_design_compiles_with_no_error_and_no_warning`, `a_second_build_runs_no_compiler`, `a_changed_ir_is_another_entry`, `another_compiler_version_is_another_entry`, `a_compile_error_keeps_the_source_and_shows_stderr`, `a_corrupted_library_is_rebuilt`, `the_source_is_kept_beside_the_library_and_reported`, `a_build_reports_its_cost`
-- [x] Gate check passes: Full, then the `**Build**` commands, `cargo test -p piperine-interp`, `cargo test -p piperine-lang --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Gate check passes: Full, then the `**Build**` commands, `cargo test -p piperine-interpreter`, `cargo test -p piperine-language --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the 8 test(s) named above, and no existing test removed or edited
 
 **Tests**: integration
@@ -547,7 +551,7 @@ T42 → T43 → T44 → T45 → T46
 **What**: `Compiled` implements `Modules`; `Compiled::circuit()` through `Netlist`; every loaded prototype compared entry by entry with the plan's shape (`Error::ShapeMismatch`).
 **Where**: `crates/piperine-transpile/src/compiled.rs`
 **Depends on**: T16
-**Reuses**: `piperine_plan::Netlist`; `crates/piperine-interp/tests/circuit.rs` for the circuits
+**Reuses**: `piperine_plan::Netlist`; `crates/piperine-interpreter/tests/circuit.rs` for the circuits
 **Requirement**: RS-05
 **Executor**: Sonnet
 
@@ -558,7 +562,7 @@ T42 → T43 → T44 → T45 → T46
 - [x] Verification F6 (C16): RS-04 AC 1 amended by recorded decision (a warm build may run `rustc -vV`, never a compilation); `a_second_build_runs_no_compiler` keeps asserting zero builds and now also that the warm build's only call is the one `-vV`
 - [x] Verification F5 (T16, C19): `Transpiler::compile` removes a cache entry only when something stood at the key's path when it looked (an incomplete entry or one that fails to open), never on a plain miss; `two_racing_builds_leave_one_entry_and_no_staging` also races eight `Transpiler::compile` calls of the resistor, starts spread over the build
 - [x] Verification F1 (C105): `a_panic_in_compiled_code_is_a_fault_and_the_instance_survives` passes in the same target; a `rustc` wrapper injects a conditional `panic!` into the resistor's `terms`, the call faults with the message and the next call on the instance returns its value
-- [x] Gate check passes: Full, then the `**Build**` commands, `cargo test -p piperine-interp`, `cargo test -p piperine-lang --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Gate check passes: Full, then the `**Build**` commands, `cargo test -p piperine-interpreter`, `cargo test -p piperine-language --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the 4 test(s) named above, and no existing test removed or edited
 
 **Tests**: integration
@@ -575,7 +579,7 @@ T42 → T43 → T44 → T45 → T46
 **What**: The differential target: every function of the five M1 bodies evaluated through `caller::Handle` on the interpreter's module and on the compiled one with the same bytes: three bias points each, the six `AGE`/`STATIC` cases for the limit, seeds all on. `verify_partials` on every compiled function. A non-finite value.
 **Where**: `crates/piperine-transpile/tests/differential.rs`
 **Depends on**: None in this phase (phase 3 complete)
-**Reuses**: `crates/piperine-interp/tests/{terms,limit,stim,partials}.rs` (the points and the calls)
+**Reuses**: `crates/piperine-interpreter/tests/{terms,limit,stim,partials}.rs` (the points and the calls)
 **Requirement**: RS-06
 **Executor**: Sonnet
 
@@ -600,7 +604,7 @@ T42 → T43 → T44 → T45 → T46
 **What**: The interpreter's residue tests on compiled functions: the resistor over 1000 points (bits of `g*vp - g*vn`, right side exactly 0) and the Vsource `eq` term over 2000 points (within 1 ulp, exactly 0 at `dc = 0`, with inexact points present).
 **Where**: `crates/piperine-transpile/tests/residue.rs`
 **Depends on**: T18
-**Reuses**: `crates/piperine-interp/tests/terms.rs` (C28, C29, C48)
+**Reuses**: `crates/piperine-interpreter/tests/terms.rs` (C28, C29, C48)
 **Requirement**: RS-06
 **Executor**: Sonnet
 
@@ -622,7 +626,7 @@ T42 → T43 → T44 → T45 → T46
 **What**: A session on the compiled RC and diode circuits with the counting wrapper: `Dc`, `Ac`, transient and a `set` of a non-structural param between analyses; the wrapper's log does not grow after the build.
 **Where**: `crates/piperine-transpile/tests/session.rs`
 **Depends on**: T19
-**Reuses**: T16's wrapper; `crates/piperine-interp/tests/circuit.rs`
+**Reuses**: T16's wrapper; `crates/piperine-interpreter/tests/circuit.rs`
 **Requirement**: RS-04
 **Executor**: Sonnet
 
@@ -677,7 +681,7 @@ T42 → T43 → T44 → T45 → T46
 - [x] No tolerance, no row count and no expected value of the four targets changes; `parity_corpus` passes
 - [x] A twin that fails on the `Rust` backend only is a transpiler defect: it is reported with the point, never met by a looser bound
 - [x] Tests with exactly these names pass in `cargo test -p piperine-parity --test parity_op --test parity_dc --test parity_ac --test parity_tran`: `divider`, `diode_series`, `isrc_r`, `diode_iv`, `diode_rev`, `ac_rc`, `tran_rc`
-- [x] Gate check passes: Full, then the `**Build**` commands, `cargo test -p piperine-interp`, `cargo test -p piperine-lang --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Gate check passes: Full, then the `**Build**` commands, `cargo test -p piperine-interpreter`, `cargo test -p piperine-language --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the 7 test(s) named above, and no existing test removed or edited
 
 **Tests**: integration
@@ -701,7 +705,7 @@ T42 → T43 → T44 → T45 → T46
 - [x] The target has no numeric literal beside a comparison: every bound is a `ToleranceContract`
 - [x] Tests with exactly these names pass in `cargo test -p piperine-parity --test backends`: `both_backends_agree_on_the_m1_circuits`
 - [x] Verification F9 (C39): `both_backends_agree_on_the_m1_circuits` keeps every contract assertion and also requires the operating points, the AC phasors (real and imaginary parts) and the transient steps (times and values) bit-equal across the backends; red under a 1 % error in the compiled `exp`, which the contract absorbed
-- [x] Gate check passes: Full, then the `**Build**` commands, `cargo test -p piperine-interp`, `cargo test -p piperine-lang --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Gate check passes: Full, then the `**Build**` commands, `cargo test -p piperine-interpreter`, `cargo test -p piperine-language --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the 1 test(s) named above, and no existing test removed or edited
 
 **Tests**: integration
@@ -724,7 +728,7 @@ T42 → T43 → T44 → T45 → T46
 
 **Done when**:
 
-- [x] `piperine-interp` and `piperine-transpile` still build: each new variant gets a refusal arm (`UNEXECUTED`, `Unsupported`)
+- [x] `piperine-interpreter` and `piperine-transpile` still build: each new variant gets a refusal arm (`UNEXECUTED`, `Unsupported`)
 - [x] Tests with exactly these names pass in `cargo test -p piperine-ir --test digital`: `integers_and_their_operators_print`
 - [x] Gate check passes: the task's `Run` line, then `cargo test -p <the crate the task edits>`
 - [x] Test count: the 1 test(s) named above, and no existing test removed or edited
@@ -831,7 +835,7 @@ T42 → T43 → T44 → T45 → T46
 **What**: Hand-built bodies, each beside the `.msl` text it transcribes: `Osc`, `Dpwm` (with `rev3`, `dithered_width`), `SetpointReg`, `RefRamp`, `Pid`, `GateDriver`, `Adc`, `Comparator` (the two `cross` reactions of `A2D`), `Switch` (an `analog` block reading `g.high()`), and the D flip-flop of abi.md §11.4; their printed IR pinned as golden texts.
 **Where**: `crates/piperine-ir/tests/support/digital.rs`
 **Depends on**: T28
-**Reuses**: `crates/piperine-ir/tests/support/devices.rs`; `examples/buck/src/*.msl`; `crates/piperine-lang/std/convert.msl`
+**Reuses**: `crates/piperine-ir/tests/support/devices.rs`; `examples/buck/src/*.msl`; `crates/piperine-language/std/convert.msl`
 **Requirement**: RS-09
 **Executor**: Sonnet
 
@@ -839,7 +843,7 @@ T42 → T43 → T44 → T45 → T46
 
 - [x] `rise()` is written as `Changed` with the guard `high()`; `above(e)` as `Cross(e)`; no body uses a form outside spec RS-09
 - [x] Tests with exactly these names pass in `cargo test -p piperine-ir --test digital`: `the_buck_slice_bodies_pass_check_and_print_as_their_golden_texts`
-- [x] Gate check passes: Full, then the `**Build**` commands, `cargo test -p piperine-interp`, `cargo test -p piperine-lang --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Gate check passes: Full, then the `**Build**` commands, `cargo test -p piperine-interpreter`, `cargo test -p piperine-language --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the 1 test(s) named above, and no existing test removed or edited
 
 **Tests**: unit
@@ -852,7 +856,7 @@ T42 → T43 → T44 → T45 → T46
 ### T30: The interpreter refuses digital bodies
 
 **What**: `Interpreter::new` returns `Rejected` naming each body that has a carrier, a drive or a reaction (R1: the interpreter is frozen).
-**Where**: `crates/piperine-interp/src/lib.rs`
+**Where**: `crates/piperine-interpreter/src/lib.rs`
 **Depends on**: T29
 **Reuses**: `Rejected`
 **Requirement**: RS-09
@@ -860,9 +864,9 @@ T42 → T43 → T44 → T45 → T46
 
 **Done when**:
 
-- [x] No other line of `piperine-interp` changes beyond the refusal arms T24 to T27 added
-- [x] Tests with exactly these names pass in `cargo test -p piperine-interp --test frozen`: `a_digital_body_is_rejected_by_name`
-- [x] Gate check passes: Full, then the `**Build**` commands, `cargo test -p piperine-interp`, `cargo test -p piperine-lang --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] No other line of `piperine-interpreter` changes beyond the refusal arms T24 to T27 added
+- [x] Tests with exactly these names pass in `cargo test -p piperine-interpreter --test frozen`: `a_digital_body_is_rejected_by_name`
+- [x] Gate check passes: Full, then the `**Build**` commands, `cargo test -p piperine-interpreter`, `cargo test -p piperine-language --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the 1 test(s) named above, and no existing test removed or edited
 
 **Tests**: unit
@@ -885,7 +889,7 @@ T42 → T43 → T44 → T45 → T46
 
 **Done when**:
 
-- [x] Every M1 shape is unchanged: `cargo test -p piperine-interp --test shape` passes untouched
+- [x] Every M1 shape is unchanged: `cargo test -p piperine-interpreter --test shape` passes untouched
 - [x] Tests with exactly these names pass in `cargo test -p piperine-plan --test digital_shape`: `carriers_are_discrete_pins_with_a_known_byte`
 - [x] Gate check passes: the task's `Run` line, then `cargo test -p <the crate the task edits>`
 - [x] Test count: the 1 test(s) named above, and no existing test removed or edited
@@ -955,7 +959,7 @@ T42 → T43 → T44 → T45 → T46
 
 - [x] The comparator's shape equals abi.md §11.5 entry by entry
 - [x] Tests with exactly these names pass in `cargo test -p piperine-plan --test digital_shape`: `a_cross_event_is_a_watch_with_partials`, `an_analog_read_of_a_carrier_is_a_read_of_terms`, `every_buck_slice_shape_validates`
-- [x] Gate check passes: Full, then the `**Build**` commands, `cargo test -p piperine-interp`, `cargo test -p piperine-lang --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Gate check passes: Full, then the `**Build**` commands, `cargo test -p piperine-interpreter`, `cargo test -p piperine-language --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the 3 test(s) named above, and no existing test removed or edited
 
 **Tests**: unit
@@ -1001,7 +1005,7 @@ T42 → T43 → T44 → T45 → T46
 
 - [x] The level-rule test is the full nine-case table of `&` and `|` and the three cases of `!`, written from §3.3.2
 - [x] Tests with exactly these names pass in `cargo test -p piperine-transpile --lib`: `rt::flag::tests::an_unknown_operand_gives_an_unknown_result`, `rt::flag::tests::bool_operators_follow_the_level_rules`, `rt::flag::tests::known_or_is_known_and_high`, `rt::flag::tests::an_unknown_value_is_written_as_zero_bytes`
-- [x] Gate check passes: Full, then the `**Build**` commands, `cargo test -p piperine-interp`, `cargo test -p piperine-lang --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Gate check passes: Full, then the `**Build**` commands, `cargo test -p piperine-interpreter`, `cargo test -p piperine-language --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the 4 test(s) named above, and no existing test removed or edited
 
 **Tests**: unit
@@ -1117,7 +1121,7 @@ T42 → T43 → T44 → T45 → T46
 
 - [x] The first test runs the oscillator into the flip-flop and reads `q` by its net name
 - [x] Tests with exactly these names pass in `cargo test -p piperine-transpile --test digital_circuit`: `carrier_ports_bind_to_design_nets`, `every_buck_slice_body_compiles_with_no_warning`
-- [x] Gate check passes: Full, then the `**Build**` commands, `cargo test -p piperine-interp`, `cargo test -p piperine-lang --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Gate check passes: Full, then the `**Build**` commands, `cargo test -p piperine-interpreter`, `cargo test -p piperine-language --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the 2 test(s) named above, and no existing test removed or edited
 
 **Tests**: integration
@@ -1235,7 +1239,7 @@ T42 → T43 → T44 → T45 → T46
 
 - [x] The node voltage is compared with the analytic response at every accepted time after `t0` under `TRAN_VOLTAGE`; a record exists at `t0` itself
 - [x] Tests with exactly these names pass in `cargo test -p piperine-parity --test boundary`: `a_carrier_change_is_a_time_point_and_starts_the_response`
-- [x] Gate check passes: Full, then the `**Build**` commands, `cargo test -p piperine-interp`, `cargo test -p piperine-lang --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Gate check passes: Full, then the `**Build**` commands, `cargo test -p piperine-interpreter`, `cargo test -p piperine-language --test suite_hygiene`, `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the 1 test(s) named above, and no existing test removed or edited
 
 **Tests**: integration
@@ -1250,7 +1254,7 @@ T42 → T43 → T44 → T45 → T46
 One check per acceptance criterion and per edge case of `spec.md`; a criterion with two observable halves has two. A test function has exactly the name its check cites.
 
 **C1** - Supported `Ir` with an empty `check()`: one source text, `rustc` exit 0, standard error empty, for each of the five M1 bodies. (RS-01, AC 1; T16)
-Proof: run compile | test the_m1_design_compiles_with_no_error_and_no_warning ... ok
+Proof: run compile | test compile::the_core_design_compiles_with_no_error_and_no_warning ... ok
 
 **C2** - Each IR function is one `fn` generic over `Real`; each body that runs is one `mod` with a `Device` impl. (RS-01, AC 2; T10)
 Proof: run golden | test each_function_is_a_generic_fn_and_each_body_a_device_mod ... ok
@@ -1259,7 +1263,7 @@ Proof: run golden | test each_function_is_a_generic_fn_and_each_body_a_device_mo
 Proof: run golden | test transpiling_twice_gives_the_same_bytes ... ok
 
 **C4** - A form with no lowering gives no source and an error with the form, its IR path and its origin. (RS-01, AC 4; T5)
-Proof: run lib | test print::value::tests::an_unsupported_form_is_named_with_path_and_origin ... ok
+Proof: run lib | test print::expression::tests::an_unsupported_form_is_named_with_path_and_origin ... ok
 
 **C5** - An `Ir` that fails `check()` gives no source and the check's entries. (RS-01, AC 5; T2)
 Proof: run reject | test an_ir_that_fails_check_gives_no_source ... ok
@@ -1278,7 +1282,7 @@ Proof: run lib | test print::text::tests::lines_are_indented_by_four_one_stateme
 Proof: run compile | test the_source_is_kept_beside_the_library_and_reported ... ok
 
 **C10** - The five M1 bodies print as the golden files. (RS-02, AC 5; T10)
-Proof: run golden | test the_five_m1_bodies_print_as_the_golden_files ... ok
+Proof: run golden | test the_five_core_bodies_print_as_the_golden_files ... ok
 
 **C11** - The compiler is `PIPERINE_RUSTC`, else `rustc` on `PATH`. (RS-03, AC 1; T11)
 Proof: run lib | test settings::tests::the_compiler_is_the_variable_then_the_path ... ok
@@ -1348,10 +1352,10 @@ Proof: run load | test a_library_smaller_than_the_host_reads_is_refused ... ok
 Proof: run load | test unsafe_lives_in_load_only ... ok
 
 **C33** - Every function of the five M1 bodies: output cells with equal bits and partials equal as `f64` on the two backends, the six `AGE`/`STATIC` cases included. (RS-06, AC 1; T18)
-Proof: run differential | test every_m1_function_gives_the_interpreters_bytes ... ok
+Proof: run differential | test differential::every_core_function_gives_the_interpreters_bytes ... ok
 
 **C34** - `rt::Dual` gives the interpreter's values and tangents for every operator and method. (RS-06, AC 1; T3)
-Proof: run lib | test rt::real::tests::dual_gives_the_interpreters_values_and_tangents ... ok
+Proof: run lib | test runtime::real::tests::dual_gives_the_interpreters_values_and_tangents ... ok
 
 **C35** - Every compiled function passes `verify_partials` at `rel_tol` 1e-6. (RS-06, AC 2; T18)
 Proof: run differential | test every_compiled_function_passes_verify_partials ... ok
@@ -1366,7 +1370,7 @@ Proof: run lib | test print::analog::tests::an_affine_term_is_printed_as_constan
 Proof: run residue | test a_compiled_affine_constant_leaves_at_most_one_ulp ... ok
 
 **C39** - Divider, diode series, AC RC and transient RC agree on the two backends under the contract of each domain, and are equal bit for bit (verification F9). (RS-06, AC 5; T23)
-Proof: run backends | test both_backends_agree_on_the_m1_circuits ... ok
+Proof: run backends | test backends::both_backends_agree_on_the_core_circuits ... ok
 
 **C40** - A panic in compiled code is a `FAULT` with the message; the next call on the instance succeeds. (RS-06, AC 6; T39)
 Proof: run reaction | test a_panic_in_compiled_code_is_a_fault_and_the_instance_survives ... ok
@@ -1381,13 +1385,13 @@ Proof: run parity | test divider ... ok
 Proof: run parity | test diode_series ... ok
 
 **C44** - `isrc_r` agrees with ngspice on both backends under its contract. (RS-07, AC 1 and 2; T22)
-Proof: run parity | test isrc_r ... ok
+Proof: run backend_op | test op::isrc_r ... ok
 
 **C45** - `diode_iv` agrees with ngspice on both backends under its contract. (RS-07, AC 1 and 2; T22)
-Proof: run parity | test diode_iv ... ok
+Proof: run backend_dc | test dc::diode_iv ... ok
 
 **C46** - `diode_rev` agrees with ngspice on both backends under its contract. (RS-07, AC 1 and 2; T22)
-Proof: run parity | test diode_rev ... ok
+Proof: run backend_dc | test dc::diode_rev ... ok
 
 **C47** - `ac_rc` agrees with ngspice on both backends under its contract. (RS-07, AC 1 and 2; T22)
 Proof: run parity | test ac_rc ... ok
@@ -1416,8 +1420,8 @@ Proof: run compile | test a_build_reports_its_cost ... ok
 **C55** - Integer types 1..=64, literals, arithmetic, comparisons, bit operators, shifts, casts and `min`/`max`/`clamp`/`floor` are IR nodes that print. (RS-09, AC 1; T24)
 Proof: run irdigital | test integers_and_their_operators_print ... ok
 
-**C56** - A flagged type, `Unknown`, `known_or`, `is_known` and `high` are IR nodes that print. (RS-09, AC 2; T25)
-Proof: run irdigital | test unknown_values_and_their_reads_print ... ok
+**C56** - A flagged type, `Unknown`, `known_or`, `is_known` and `high` are IR nodes that print. (RS-09, AC 2; T25) (retired by code-clarity T155: no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C57** - Carriers and drives (with `after`) are body items that print. (RS-09, AC 3; T26)
 Proof: run irdigital | test carriers_and_drives_print ... ok
@@ -1429,7 +1433,7 @@ Proof: run irdigital | test events_and_reactions_print ... ok
 Proof: run irdigital | test a_defective_digital_body_gives_one_entry_per_defect ... ok
 
 **C60** - The printed IR of every M1 fixture is byte-identical to its golden text. (RS-09, AC 5; T28)
-Proof: run irdigital | test the_m1_prints_are_unchanged ... ok
+Proof: run irdigital | test digital::the_core_prints_are_unchanged ... ok
 
 **C61** - The ten buck-slice bodies pass `check()` and print as their golden texts. (RS-09, AC 3; T29)
 Proof: run irdigital | test the_buck_slice_bodies_pass_check_and_print_as_their_golden_texts ... ok
@@ -1438,43 +1442,43 @@ Proof: run irdigital | test the_buck_slice_bodies_pass_check_and_print_as_their_
 Proof: run frozen | test a_digital_body_is_rejected_by_name ... ok
 
 **C63** - `+ - * / %` and unary `-` equal `i128` arithmetic modulo `2^N` at ten widths. (RS-10, AC 1; T35)
-Proof: run lib | test rt::int::tests::arithmetic_wraps_at_every_width ... ok
+Proof: run lib | test runtime::integer::tests::arithmetic_wraps_at_every_width ... ok
 
 **C64** - Integer casts truncate to the target and extend by the source's sign. (RS-10, AC 2; T35)
-Proof: run lib | test rt::int::tests::casts_truncate_and_extend_by_the_source_sign ... ok
+Proof: run lib | test runtime::integer::tests::casts_truncate_and_extend_by_the_source_sign ... ok
 
 **C65** - A cast from `f64` saturates to the `N`-bit range; NaN gives 0. (RS-10, AC 3; T35)
-Proof: run lib | test rt::int::tests::a_float_cast_saturates_and_nan_is_zero ... ok
+Proof: run lib | test runtime::integer::tests::a_float_cast_saturates_and_nan_is_zero ... ok
 
 **C66** - A shift by `N` or more is the mathematical result truncated to `N` bits. (RS-10, AC 4; T35)
-Proof: run lib | test rt::int::tests::a_shift_by_the_width_or_more_is_the_truncated_result ... ok
+Proof: run lib | test runtime::integer::tests::a_shift_by_the_width_or_more_is_the_truncated_result ... ok
 
 **C67** - `UInt<65>`, `Float<16>` and `Float<128>` give no source and an error naming the type and its path. (RS-10, AC 5; T37) Proven for `UInt<65>`, `Int<65>` and `UInt<0>` only: the IR has no `Float<16>` or `Float<128>` (its one real is `f64`), so no `Ir` holds one and the transpiler cannot be the place that refuses it; that half belongs to msl-digital's lowering of MSL into IR, with its own check there (GAPS.md §4; verification F-B8).
-Proof: run lib | test print::value::tests::a_type_rust_lacks_is_refused_by_name ... ok
+Proof: run lib | test print::expression::tests::a_type_rust_lacks_is_refused_by_name ... ok
 
-**C68** - Arithmetic, a comparison or a cast with an unknown operand is unknown. (RS-11, AC 1; T36)
-Proof: run lib | test rt::flag::tests::an_unknown_operand_gives_an_unknown_result ... ok
+**C68** - Arithmetic, a comparison or a cast with an unknown operand is unknown. (RS-11, AC 1; T36) (retired by code-clarity T155: no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C69** - `&`, `|`, `!` on `bool` follow the nine-case and three-case tables of §3.3.2. (RS-11, AC 2; T36)
-Proof: run lib | test rt::flag::tests::bool_operators_follow_the_level_rules ... ok
+**C69** - `&`, `|`, `!` on `bool` follow the nine-case and three-case tables of §3.3.2. (RS-11, AC 2; T36) (retired by code-clarity T155: no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C70** - `known_or`, `is_known` and `high` give the value or default, the flag, and known-and-true. (RS-11, AC 3; T36)
-Proof: run lib | test rt::flag::tests::known_or_is_known_and_high ... ok
+**C70** - `known_or`, `is_known` and `high` give the value or default, the flag, and known-and-true. (RS-11, AC 3; T36) (retired by code-clarity T155: no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C71** - A compiled reaction over an unwritten input commits `known_or(7)` as 7. (RS-11, AC 3; T39)
-Proof: run reaction | test a_known_or_over_an_unwritten_input_gives_the_default ... ok
+**C71** - A compiled reaction over an unwritten input commits `known_or(7)` as 7. (RS-11, AC 3; T39) (retired by code-clarity T155: no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C72** - An unknown value is written with known byte 0 and value bytes 0. (RS-11, AC 4; T36)
-Proof: run lib | test rt::flag::tests::an_unknown_value_is_written_as_zero_bytes ... ok
+**C72** - An unknown value is written with known byte 0 and value bytes 0. (RS-11, AC 4; T36) (retired by code-clarity T155: no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C73** - An unknown `if` condition is a fault naming the `if`'s origin, with 0 commits made. (RS-11, AC 5; T39)
-Proof: run reaction | test an_unknown_condition_faults_and_commits_nothing ... ok
+**C73** - An unknown `if` condition is a fault naming the `if`'s origin, with 0 commits made. (RS-11, AC 5; T39) (retired by code-clarity T155: an unknown if in a reaction merges its arms instead of faulting (unknown-semantics, commit ef3eb49dd); the merge itself left with explicit-unknowns MD-78)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C74** - An unknown delay commits `Unknown` at the next microstep. (RS-11, AC 6; T39)
-Proof: run reaction | test an_unknown_delay_commits_unknown_at_the_next_microstep ... ok
+**C74** - An unknown delay commits `Unknown` at the next microstep. (RS-11, AC 6; T39) (retired by code-clarity T155: no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C75** - Each carrier is a `DISCRETE` pin with role, layout, known byte and `HAS_INIT` as stated. (RS-12, AC 1; T31)
-Proof: run planshape | test carriers_are_discrete_pins_with_a_known_byte ... ok
+**C75** - Each carrier is a `DISCRETE` pin with role, layout, known byte and `HAS_INIT` as stated. (RS-12, AC 1; T31) (retired by code-clarity T155: a pin holds the bytes of its type, no known byte (explicit-unknowns (MD-78: no value carries a flag), commit 173dea8f2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C76** - A drive without `after` is one discrete function writing the carrier's pin. (RS-12, AC 2; T32)
 Proof: run planshape | test a_drive_is_a_discrete_function ... ok
@@ -1508,16 +1512,16 @@ Proof: run planshape | test every_buck_slice_shape_validates ... ok
 Proof: run dpwm | test the_oscillator_toggles_every_half_period ... ok
 
 **C86** - `a <- b; b <- a;` exchanges the two values at the next microstep. (RS-13, AC 2; T42)
-Proof: run commits | test two_commits_exchange_two_carriers ... ok
+Proof: run source_execution | test commits::two_commits_exchange_two_carriers ... ok
 
 **C87** - Two statements to one carrier in one microstep: the later statement's value stays. (RS-13, AC 3; T42)
-Proof: run commits | test the_later_statement_wins ... ok
+Proof: run source_execution | test commits::the_later_statement_wins ... ok
 
 **C88** - `p <- true after t; p <- false after t + w;` holds `p` true from `t` to `t + w`. (RS-13, AC 4; T42)
-Proof: run commits | test two_statements_make_a_pulse ... ok
+Proof: run source_execution | test commits::two_statements_make_a_pulse ... ok
 
 **C89** - A commit of the value a carrier already holds fires no `changed`. (RS-13, AC 5; T42)
-Proof: run commits | test an_unchanged_commit_fires_nothing ... ok
+Proof: run source_execution | test commits::an_unchanged_commit_fires_nothing ... ok
 
 **C90** - Duty word 1325 over 8 periods: `hs` 166 counts in five periods and 165 in three, in bit-reversed order; `ls` from 4 counts after `hs` falls to count 396; never both. (RS-13, AC 6; T43)
 Proof: run dpwm | test the_dpwm_dithers_keeps_dead_time_and_never_overlaps ... ok
@@ -1526,7 +1530,7 @@ Proof: run dpwm | test the_dpwm_dithers_keeps_dead_time_and_never_overlaps ... o
 Proof: run pid | test the_ramp_and_the_pid_follow_their_difference_equations ... ok
 
 **C92** - The ADC commits `floor(V / vref × 1024 + 0.5)` clamped to 0..=1023 after `tconv`, `done` true for `tstrobe`, at five voltages. (RS-13, AC 8; T45)
-Proof: run boundary | test the_adc_commits_the_rounded_code_after_tconv ... ok
+Proof: run boundary | test boundary::the_adc_commits_the_rounded_code_after_conversion_time ... ok
 
 **C93** - The comparator's output changes where the analytic input equals `vth ± hyst / 2` under `TRAN_VOLTAGE`. (RS-13, AC 9; T45)
 Proof: run boundary | test the_comparator_trips_at_its_thresholds ... ok
@@ -1567,11 +1571,11 @@ Proof: run differential | test msl_names_that_equal_generated_names_give_the_int
 **C105** - A panic in compiled code is a `FAULT` carrying the panic message, and the next call on the same instance succeeds: phase A's proof of the criterion C40 holds for phase B. (RS-06, AC 6; T17; verification F1)
 Proof: run compiled | test a_panic_in_compiled_code_is_a_fault_and_the_instance_survives ... ok
 
-**C106** - A parent's `signal` that its children's carrier ports meet on is refused by `Netlist::circuit`, the error naming the signal, the parent, the net and a child. (edge case 6; T41; verification F-B1)
-Proof: run nets | test a_parent_signal_its_children_meet_on_is_refused ... ok
+**C106** - A parent's `signal` that its children's carrier ports meet on is refused by `Netlist::circuit`, the error naming the signal, the parent, the net and a child. (edge case 6; T41; verification F-B1) (retired by code-clarity T155: a parent signal now reaches its children and a net starts at its init, so Netlist::circuit no longer refuses them (commit e55bd3f13))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C107** - A net with its own `init` is refused by `Netlist::circuit`, the error naming the net and its origin. (edge case 7; T41; verification F-B2)
-Proof: run nets | test a_net_with_its_own_init_is_refused ... ok
+**C107** - A net with its own `init` is refused by `Netlist::circuit`, the error naming the net and its origin. (edge case 7; T41; verification F-B2) (retired by code-clarity T155: a parent signal now reaches its children and a net starts at its init, so Netlist::circuit no longer refuses them (commit e55bd3f13))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C108** - A carrier initial value that is not a value of its type (`bool` given 1, `u4` given 16 or -1, `i4` given -9, `f64` given `true`) is one `check()` entry each, naming the carrier, its origin and the value; the range edges give none. (edge case 8; T28; verification F-B5)
 Proof: run irdigital | test a_carrier_initial_value_outside_its_type_is_an_entry ... ok
@@ -1582,8 +1586,8 @@ Proof: run reaction | test reactions_and_drives_read_the_environment_as_analog_c
 **C111** - A compiled reaction and three compiled drives that read `temperature()`, `gmin()` and `source_scale()` commit, on the solver, the host's temperature (350 K), the session's `gmin` (3e-12) and a source scale of 1.0. (edge case 9; F-B6 run end to end; ABI acceptance from solver-crossings)
 Proof: run environment | test a_compiled_reaction_and_drive_read_the_hosts_temperature_gmin_and_source_scale ... ok
 
-**C110** - A `limit` or `ac_stim` function reading a carrier gives no source and `Error::Unsupported` naming the site, the carrier and the site's origin. (edge case 10; T40; verification F-B6)
-Proof: run reject | test a_limit_or_stim_function_reading_a_carrier_is_refused_by_name ... ok
+**C110** - A `limit` or `ac_stim` function reading a carrier gives no source and `Error::Unsupported` naming the site, the carrier and the site's origin. (edge case 10; T40; verification F-B6) (retired by code-clarity T155: limit, ac_stim and bound_step under a selector are lowered, the refusal rows were lifted (commit 855164375))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 ---
 
@@ -1591,7 +1595,7 @@ Proof: run reject | test a_limit_or_stim_function_reading_a_carrier_is_refused_b
 
 The feature's live state, written as it happens - a compaction gives no warning.
 
-**Settled mid-build:** T1 - the dispatch said "do not edit solver crates"; T1 and T2's Done-when require `DEFAULT_MEMBERS` (which lives in `crates/piperine-solver/tests/workspace_shape.rs`) to gain the new crate, or the guard fails. The one-line list entry is made there, as `ir-interp` T2 did; no solver source is touched. T2 likewise adds `piperine-plan` and `piperine-transpile` to that file's `KEPT_CRATES`, which `instructions_list_the_kept_crates` compares with the crate rows T2 adds to `CLAUDE.md` and `AGENTS.md`. T4 - RS-02 AC 2 says a keyword prints as a raw identifier, but Rust refuses `r#crate`, `r#self`, `r#Self` and `r#super`; `Text::ident` prints those four as `crate_`, `self_`, `Self_`, `super_` (the ABI name stays unchanged). T10 - exporting `piperine_abi_1` from an edition-2024 crate takes the attribute `#[unsafe(no_mangle)]` (RS-Q2 needs the symbol, RS-Q4 the edition); it is no `unsafe` block, and every unsafe operation stays in the ABI crate's thunks. C32's scan (T15, `unsafe_lives_in_load_only`) has to allow that one attribute line in generated source and the goldens, or RS-05 AC 4 reads as `unsafe` blocks only. T10 - the goldens were read MSL line to Rust line by the Opus batch worker that wrote the printer (no second Opus was available in the batch), and each of the five, with three more designs (keywords, RcHeld, DiodeCircuit), was compiled with rustc 1.98 `--edition 2024 --crate-type cdylib` against an rlib of `piperine-abi`: no error, no warning. T12 - `Rustc::invocations()` counts builds (`rlib`, `cdylib`) only, not the `-vV` probe; `cdylib` and `rlib` return the compiler's standard error on success. T14 - `Cache` gains `abi` (the ABI `rlib` entry, same staging-and-rename) and `remove` (a failed hash rebuilds once); `Cache::build` keeps its staging directory when the build closure fails, so `CompileFailed` can name the source on disk. T15 - the hash is checked before `dlopen`, on a cache directory created `0700`; a mapped library must never be rewritten in place (a test that did crashed the process), so a rebuild unlinks and writes a new file. T16 - `Report` gains `warnings` (the compiler's standard error of the build, empty on a hit) so the zero-warning check reads it from `compile`. T17 - the shape check runs inside `compile` (`Compiled::bind`), not in `circuit()`, so a mismatched library is refused before it is handed out; `piperine-transpile` gains the `piperine-solver` dependency for `CircuitInstance`; the task text says the divider gives `mid` half of `vin`, but the shared fixture is 10 V across 1 k and 3 k, so the test asserts the divider ratio (7.5 V) to 1e-12 relative and equality with the interpreter's value. T18 - the differential target's compiled-vs-interpreted comparison is on bits for every written cell and for the partials (stricter than `==` as `f64`); the third bias point stands at the knee (0.95 V, `LAST` 0.70) so the diode's `pnjlim` limits and a difference there would show; `verify_partials` holds `LAST` at the proposed value as the interpreter's own `partials.rs` does. The two-backend helper lives in `crates/piperine-transpile/tests/support/both.rs` (shared by `differential`, `residue`). T21 - `Bench::load_on` builds the Rust backend in a temporary cache directory of the bench's own unless `PIPERINE_CACHE_DIR` is set (tests never write the user's real cache); `OperatingPoint` gains `compare_on(reference, backend)` (`compare` stays the interpreter and its `Outcome` count), so ngspice runs once per twin while each selected backend is held to it; `Point` gains `backend` and `with_backend`, and the rejection text one `backend:` line. T23 - the compiled waveform is read at the interpreter's step times by linear interpolation, as `Waveform` does everywhere in the harness. T24 - `Expr::Int(i128)` holds the value only: its `UInt<N>`/`Int<N>` type is the `ExprData` type every expression has (the design's `{ value, ty }` would store it twice); `Constant::Int(i128)` takes its width from the param or carrier it initializes. Widths outside 1..=64 are a `check()` entry, as the design says (`UInt<65>` is therefore refused by `check()`, before any printer). The typing rules of the digital forms live in `piperine-ir/src/typing.rs`, shared by `check()` and the structural printer; the M1 rules stay as they were while every operand is `f64` or `bool`, so every M1 print and entry keeps its bytes. A new variant breaks every exhaustive `match` on it, test helpers included: `tests/model.rs`'s `Reach::expr` (a reachability walk, no assertion) gains the arms; `piperine-lang` gains `Constant::Int` arms that refuse an integer where M1 wants `f64` or `bool`, and `constant_expr` takes the expression's type for an integer; `piperine-plan` passes an integer param as the solver's `ParamValue::Int` and writes no default bytes for one (the M1 plan has no integer layout). T26 - `InstanceData::nets` binds every carrier of the body, signals included, as `nodes` binds every body node (the design says "each carrier port"): a parent's signal is the net its children's ports meet on, and msl-digital's anonymous definition (`Child(a, expr)` at an `in` port) needs the parent's signal and the child's port on one net. `BodySpec` and `InstanceSpec` keep their fields (every M1 test builds them literally): carriers and drives are added by `IrBuilder::carrier`/`drive` on a body id, nets bound by `IrBuilder::bind_nets`. `Deps` keeps its M1 fields (a test builds it literally); the carriers a target reads are `Body::carrier_reads(target)`, with `Target::Drive(k)` and `Target::DriveAfter(k)` for a drive's value and delay. A carrier read is `Constant` in the node potentials, so an `analog` term over `g.high()` stays affine. `Child` has no carrier binding: the authored tree records node bindings only, the instance's `nets` carry the carrier wiring. The transpiler refuses a body with a carrier or a drive (`Error::Unsupported`) until phase 7 lowers them. T27 - an `if` with no `else` (a reaction's `if c { q <- x; }`) keeps M1's lowering (`piperine-lang` `elab/lower.rs`): `Expr::If` with `otherwise` the unit literal, typed `()`; a condition that may be unknown leaves a `()` `if` unflagged. `EventSource::Cross(e)` holds the crossed expression only (no `ttol`/`etol`: the buck's `above` passes none). The dependency targets of the digital forms are `Target::Guard(k)`, `Target::Cross(k)` (an event's guard and crossed expression) and `Target::Reaction(k)` (every source of every expression the reaction evaluates, conditions, commit values and delays included). A reaction's `let`s bind `Reaction::locals`; a drive's and an event's expressions see the body's locals table, as a `where` does. The transpiler refuses a body with an event or a reaction as it does a carrier. T29 - the fixtures write `&&` and `||` over a value that may be unknown as `&` and `|` (msl-digital's lowering, §3.3.12), fold every `const` (`spec.msl`), lower `if let Some(d) = x.known()` as `if x.is_known() { let d = x.known_or(0); … }`, and call the variants `rev3~1` and `dithered_width~01` the call `dithered_width(duty.known_or(0), frame + 1)` reaches. `Dpwm` leaves out its `Never` monitor (a stdlib module with an `emit!`, out of the slice); `Switch` is `PowerSwitch` with the gate level in place of the stdlib `transition`; the comparator is std `A2D`. Each body is pinned alone (with an empty `Top`) in both forms: `tests/golden/buck/*.txt` (structural, the contract with msl-digital) and `tests/golden/buck/full/*.txt`. T30 - `Interpreter::new` names a body with an event as well as one with a carrier, a drive or a reaction (an event without the others cannot occur in a checked IR but would run as nothing); its entries come after `check()`, which runs first and alone. T31 - a carrier pin of `UInt<N>`/`Int<N>` (RS-12 AC 1 names the leaf only) puts its known byte right after the value and rounds the size to the value's alignment, as `BIT`, `BYTE` and `REAL` do: `U16` is `{ v @0, known @2 }` size 4 align 2, `U32`/`I32` size 8 align 4, `U64`/`I64` size 16 align 8 (`piperine_plan::CarrierLayout`). This settles batch 4's open item: an integer param takes the same layout and canonical default bytes as a carrier of its type (the solver's `encode` already writes `ParamValue::Int` into an integer leaf with its known byte). Carrier pins follow the check pins, so the M1 rule "check pins are the last pins" now reads "the last M1 pins". `Source::{Carrier, CarrierChanged}` sit after `Param` and before the ambients in read order (non-differentiable); the new plan variants force one arm each in `piperine-interp` (`device.rs`, the frame fill: a carrier read reads nothing, since `Interpreter::new` refuses every body with a carrier) and in the transpiler's name tables. A carrier initial value that is not a value of its type (not caught by `check()`) panics in `BodyPlan::new` with the carrier and origin, as the dependency walk does on an IR it cannot read. T32 - abi.md §11.4's event function reads `[clk.VALUE, clk.PREVIOUS, clk.CHANGED]`; RS-12 AC 3 and the IR's `rise()` (`changed` guarded by `high()`) give `[clk.VALUE, clk.CHANGED]`: `PREVIOUS` has no IR form here and is msl-digital's A7 (`Source::CarrierPrevious`), so the flip-flop is compared with §11.4 entry by entry except that read, and names are the plan's (`event:<k>` for §11.4's `rise`). §11.4's reaction 0 is a body reaction, T33's work: its comparison is in T33's `a_reaction_lists_its_events_reads_and_statements`. A delayed drive's pins are named `drive:<carrier>.now` and `drive:<carrier>.changed` (also the name of its event function); its reaction is `drive:<carrier>`; they follow the event pins `event:<k>`, which follow the carrier pins. The plan gains `Mode::DelayedEvent(k)`, `Source::{Delayed, DelayedChanged}(k)`, `Target::{EventPin, Delayed, DelayedEventPin}(k)`, `Pins::{events, delayed}` and `ReactionPlan`/`StatementPlan`/`ReactionMode` (design's `ReactionPlan` plus a `mode` naming what the reaction runs); every new `Mode` forces a refusal arm in `piperine-interp` (`device.rs` eval, `walk.rs`) and in the transpiler's `LibraryPrinter` (unreachable: `discrete` refuses digital bodies first). T33 - a body reaction is the ABI reaction `reaction:<k>`; "source order" of commits is a depth-first walk of the reaction's statements (operands in order, a block's statements before its value, `then` before `else`), so RefRamp's `if`/`else if` chain gives three statements on `reference`; "a literal delay greater than 0" is an `Expr::Real` literal `> 0` (a param, an expression, `0.0` or a negative literal give no flag), and the reaction of a delayed drive follows the same rule. T34 - abi.md §4.1 writes an event pin through its `CHANGED` byte ("one byte: nonzero fires it"), not `VALUE`: `validate` refused the `VALUE` write T32 had declared, so T34 corrects `Target::{EventPin, DelayedEventPin}` to `PIN CHANGED` and, with it, the five write assertions of T32's tests that had encoded the wrong part (a fix toward abi.md, no weakening). The buck's comparator is std `A2D` (one node, two params) where §11.5 has two nodes, and the plan gives one analog function per watch (`cross:<k>`, F4) where §11.5 has one for both: it is compared with §11.5 entry by entry on watches, event pins, reactions and each function's partial pattern. A guarded `cross` (none in the slice) is declared, since `BodyPlan::new` cannot refuse, as design "a second event function on that pin" read with P1's one writer: the watch fires a private event pin `cross:<k>` and the event function `event:<k>` reads its `CHANGED` and the guard's pins and fires the event pin (`Source::Crossed`, `Pins::crossed`). Every M1 dependency set (`terms`, `limit`, `stim`, `check`) now carries the carriers it reads (`ReadSet::target`), and `reads_temperature` also asks the digital targets; an M1 body has neither, so its shape is unchanged. T35 - `rt::UInt<N>`/`rt::Int<N>` (`rt/int.rs`): `new` reduces modulo `2^N`; casts are methods `to_uint::<M>()`, `to_int::<M>()`, `to_f64()`, `from_f64(x)`, `from_bool(b)` (Rust has no generic `as`); a shift amount is any `UInt<M>`/`Int<M>` (trait impls `Shl`/`Shr` over both), and a negative amount, which has no mathematical result here and which Rust also refuses, panics naming the shift; division truncates toward zero and the remainder takes the dividend's sign, as Rust's (`MIN / -1` wraps to `MIN`, `MIN % -1` is 0); a width outside 1..=64 fails to compile (a const assertion). The text is embedded as `rt::INT` but not yet written into the cache entry: `compile.rs` keeps writing `rt::REAL` alone as `rt.rs` and hashing it alone, so every phase-A cache key and generated file stays bit-identical; gathering the runtime files into `rt.rs` is the phase-7 printer's, when generated code first names an integer. T36 - `rt::Flagged<T>` keeps one known flag per value, the pin's one known byte (RS-12 AC 1), so §3.3.2's per-level rules apply to the whole value: `&` is known all-false when either operand is known all-false and `|` known all-true when either is known all-true (`bool`, `UInt`, `Int`: trait `Levels`), `^` is all-or-nothing; a shift by a known amount of `N` or more of an unknown value is known 0 except a signed `>>` (§3.3.11). An unknown operand is never evaluated (an unknown divisor is no division by zero). Comparisons are methods (`equal`, `not_equal`, `less`, `less_or_equal`, `greater`, `greater_or_equal`) returning `Flagged<bool>`; casts and methods go through `map`/`zip`. `decide(origin)` faults with code `Flagged::UNKNOWN_CONTROL` (3). `Commits::commit` takes the delay as `Flagged<f64>` and already applies RS-11 AC 6 (unknown delay: `Unknown` at the next microstep); `flush` hands each commit to `React` in the order made. `rt::FLAG` is embedded but, like `rt::INT`, not yet written into the cache entry (phase 7). T37 - integers and unknown values print by their `rt::` path (`rt::UInt::<9>::new(1)`, `rt::Flagged<…>`), so generated code imports nothing new. An operand that may not be unknown is lifted (`rt::Flagged::known(x)`) where the other operand or the place it flows to may be; every operand of a bit operator or a shift keeps its parentheses. A comparison with an operand that may be unknown is a `Flagged` method (`less`, `equal`, …); `&&`/`||` over one is `Error::Unsupported` (msl-digital lowers them to `&`/`|`). An `if` on an unknown condition is `c.decide("<file:line:col of the if>")?`: a function holding one, directly or through a call, returns `Result<T, Fault>` and its value is wrapped in `Ok`; analog code has no `?`, so there such an `if` or such a call is refused by name. An IR function is generic over `Real` only when a real appears in it (`ValuePrinter::is_generic`; every M1 function does, so every M1 text is unchanged). `~`, the variant separator of msl-digital (`rev3~1`), is no character of a Rust name nor of an MSL name: `Text::ident` prints it as `_v` (`rev3_v1`, `dithered_width_v01`: a snake-case name, where `__` draws `non_snake_case`); two functions printing as one name (`rev3_v1` written in MSL beside the variant) are a collision `LibraryPrinter` refuses (T39). The IR has no `Float<16>` or `Float<128>` (its one real is `f64`), so there is no `Ir` holding one to refuse; `UInt<N>`/`Int<N>` with `N` outside 1..=64 is refused by name (`UInt<65>`) with the path of the param, the return or the expression. `rt::Flagged` gains `zip3` (the `clamp` of a value that may be unknown). `rt.rs` is gathered by `rt::Runtime::files(digital)`: an analog-only design keeps `real.rs` alone as `rt.rs` and the key it always had (`Transpiler::digital()`: some body has a carrier); a design with digital forms writes `rt.rs` (modules `flag`, `int`, `real`, their names re-exported) and `rt/{real,int,flag}.rs` beside it, all hashed into the key. T38 - the discrete functions print in `print/digital.rs` and are named from the MSL name first: `<carrier>_drive`, `event<k>`, `<carrier>_drive_changed` (T40: `cross<k>`; T39: `reaction<k>`, `<carrier>_drive_after`). A function binds only the reads its code uses (`ValuePrinter::uses`), plus the `CHANGED` byte of its source: a drive decodes each carrier into `rt::Flagged<T>`, writes its pin with `Flagged::write` (new, the bytes at the start of the write cell); an event writes `u8::from(fired_)` to its `CHANGED` byte, `fired_` being `<source changed> && <guard>`, the guard evaluated only when the source fired (a guard that may be unknown is decided: an unknown guard is a fault naming it). The printers of drives and events are not yet called by `LibraryPrinter` (T39 wires them with the reactions, since a compiled design needs all three). T39 - `LibraryPrinter` no longer refuses a body with carriers, drives, events or reactions (a body with a carrier runs); only a `cross` watch is still refused, until T40. A reaction is the Rust fn `reaction<k>` (a delayed drive's, `<carrier>_drive_after`) over `React`: it binds the reads it uses, makes `rt::Commits` (`let mut commits_`, plain `let` when the reaction commits nothing), pushes each commit as `commits_.commit(<statement>, <value>, <delay>)`, and calls `commits_.flush(cx_)?` after the last statement, so a fault (`?` on a `decide`, a panic) returns before any commit goes out. The statement number is the order the printer prints the commits, which is the plan's depth-first walk (value and delay before the commit, `then` before `else`); the printer compares the carriers it numbered with the plan's statements and refuses the reaction (`Error::Unsupported`, a transpiler defect) when they differ. A value committed is lifted to `Flagged<carrier type>`, a delay to `Flagged<f64>`; no delay is `Flagged::known(0.0)`. A unit `if` with no `else` prints with none, and a unit `if` statement carries no `;`. A local that has the name of a param, node or carrier of its body prints `<name>_<index>_` instead (a `let` would shadow the read). `rt::Real` and `rt::Dual` are imported only where an analog function needs them. The shared design of `tests/reaction.rs` is compiled once per test binary under a mutex, and asserts `Report::warnings` is empty. T40 - a `cross` watch is two Rust fns, `cross<e>_block<R: Real>` (the crossed expression over the reads it uses) and `cross<e>` (binds them, `Dual<N>` at the iterate, `cx_.set(0, at_iterate_.v)` and one `cx_.jac()` write per partial); `DigitalPrinter::cross` in `print/cross.rs`. In `terms` (and in a cross block) a carrier read is a block parameter `rt::Flagged<T>` decoded once in the wrapper and passed as it is (no `Dual`, never in the slots); a bool or integer param is passed as it is too (`AnalogPrinter::{is_plain, block_type, decode}`); a limit or stim function that reads a carrier is not handled (no body of the slice has one). Every M1 text is unchanged. The ten buck-slice bodies each compile with an empty compiler standard error (checked here by a scratch target, T41 owns the test). T41 - `Netlist::circuit` appends, after a body's node ports and in the body's order, one `Port::Net` per `in`/`out` carrier (a `signal` is a private pin and takes no port), named by the path of the net the instance gives that carrier, so the solver has the net as `net:<path>` (the test reads `Top.q` so); a carrier with no net is `Port::Open`. `Netlist::with_resolution(seconds)` sets the session resolution (never set, the solver's own one femtosecond stands: the IR carries none). A carrier's initial value reaches the solver as its pin's `HAS_INIT` (shape); a net's own `init` is not passed (`CircuitBuilder` has no way to take it), and a parent's `signal` stays the instance's private pin, not the net its children's ports meet on (the builder binds no `PRIVATE` pin to a named net): neither is met by the slice, both are M2's. A carrier param is a body param and goes by name as before (`ParamValue::Int` for an integer). The flip-flop test wires `d` to the clock's own net (so `q` is true after the first rising edge) and checks the negative control (`d` on a net nothing writes: `q` is not true). `tests/support/alone.rs` places bodies under an empty top for the unit and integration tests. T42 - BLOCKED on a solver defect, not committed: the digital solver applies each commit of a microstep to the net one by one (`piperine-digital-solver/src/instant.rs`, `run.rs::write_net`), so two commits to one net in one microstep (`x <- 1; x <- 2;`) show as two `Change` observations and stamp `changed` for the microstep, although the settled value after the last-wins rule (§12.1.2) is the one the net held before: `changed()` fires at 7.5 ns where `x` stays 2, against part_iii §8.2.1 ("only the settled value is observable: `changed()` compares it with the value before the microstep") and §12.1.18. Three of the four tests of T42 pass; `the_later_statement_wins` fails and is kept as written in `.specs/features/ir-rust/parked/t42_commits.rs.txt` (to be put back as `crates/piperine-transpile/tests/commits.rs` once the solver is fixed), with the pure-ABI repro `parked/t42_repro_changed.rs.txt` (two statements writing one pin, a `changed()` counter: 2 fires where 1 is right, the other being the initial value, §13 rule 6). T45 - BLOCKED on a solver gap, not committed: the analog side fires a `CROSS` watch at the first accepted point after the sign change and never locates it (abi.md §4.3 "located in the step", part_v §17.3 rules 1 and 3; `piperine-solver/tests/protocol_crossings.rs` says "solver-crossings will locate the crossing ... today it fires at the first accepted solution"), so the comparator trips late by up to a step (RC charge, 10 ns cap: trip at 3.5342 us where v(x) = 0.6352 V against 0.625 V, 10 mV over `etol` = 1e-6 V; a cap of 1 ns or less passes TRAN_VOLTAGE by shrinking the grid, which hides the missing locator). The ADC test of T45 passes (five voltages, code after `tconv`, `done` for `tstrobe`); both T45 tests are kept in `parked/t45_boundary.rs.txt` and the pure-ABI repro (a sine against a reference, fires 0.97 us late with e = 5.3 mV) in `parked/t45_repro_cross.rs.txt`. T46 was run without T45 (its `Depends on` is a file order only): `boundary.rs` holds T46's test alone and the parked file's two tests join it when T45 lands. T43 - the first period (rising edges 1 to 399) runs on the reset width 0: no high side and a low side from count 4 to 396 (SPEC §5.3 with width 0), which the test states; the index of the dither is the frame counter after its increment at the wrap (`dpwm.msl` `frame + 1`), so the extra count falls in periods 1, 2, 4, 6, 8 of the first frame. T43/T44 - `tests/support/mixed.rs` (Wire, Built, Seen) places hand-built bodies under a top with `Wire::place`/`place_analog`, compiles once, and runs the solver with a sink: the Change/Commit observations are the record of instants (ticks); a constant input is a `Hold` body whose carrier only has an initial value; the compiled `Script` of `pid.rs` moves `run`, `target` and `meas` at the falling edge of the clock (half a period before a rising edge), its sample counter starting at 0 because the operating point fires the first `fall` at 0. Private pins (`integ`, `deriv`, `e_prev`) are read from the solver's own nets `Top.<instance>.<pin>`. T46 - the gate is committed at t0 = 3.0037 us, off the 1 ns grid of the step cap, so the accepted solution at t0 is a time point and not a coincidence of the grid; the step is capped at 1 ns because the first step after the jump is first order and its error, at a node still at 20 mV, exceeds `TRAN_VOLTAGE` at 10 ns (2.8e-5 V against 2.1e-5 V allowed), which is the integrator's truncation and no defect; no tolerance is written or moved.
+**Settled mid-build:** T1 - the dispatch said "do not edit solver crates"; T1 and T2's Done-when require `DEFAULT_MEMBERS` (which lives in `crates/piperine-solver/tests/workspace_shape.rs`) to gain the new crate, or the guard fails. The one-line list entry is made there, as `ir-interp` T2 did; no solver source is touched. T2 likewise adds `piperine-plan` and `piperine-transpile` to that file's `KEPT_CRATES`, which `instructions_list_the_kept_crates` compares with the crate rows T2 adds to `CLAUDE.md` and `AGENTS.md`. T4 - RS-02 AC 2 says a keyword prints as a raw identifier, but Rust refuses `r#crate`, `r#self`, `r#Self` and `r#super`; `Text::ident` prints those four as `crate_`, `self_`, `Self_`, `super_` (the ABI name stays unchanged). T10 - exporting `piperine_abi_1` from an edition-2024 crate takes the attribute `#[unsafe(no_mangle)]` (RS-Q2 needs the symbol, RS-Q4 the edition); it is no `unsafe` block, and every unsafe operation stays in the ABI crate's thunks. C32's scan (T15, `unsafe_lives_in_load_only`) has to allow that one attribute line in generated source and the goldens, or RS-05 AC 4 reads as `unsafe` blocks only. T10 - the goldens were read MSL line to Rust line by the Opus batch worker that wrote the printer (no second Opus was available in the batch), and each of the five, with three more designs (keywords, RcHeld, DiodeCircuit), was compiled with rustc 1.98 `--edition 2024 --crate-type cdylib` against an rlib of `piperine-abi`: no error, no warning. T12 - `Rustc::invocations()` counts builds (`rlib`, `cdylib`) only, not the `-vV` probe; `cdylib` and `rlib` return the compiler's standard error on success. T14 - `Cache` gains `abi` (the ABI `rlib` entry, same staging-and-rename) and `remove` (a failed hash rebuilds once); `Cache::build` keeps its staging directory when the build closure fails, so `CompileFailed` can name the source on disk. T15 - the hash is checked before `dlopen`, on a cache directory created `0700`; a mapped library must never be rewritten in place (a test that did crashed the process), so a rebuild unlinks and writes a new file. T16 - `Report` gains `warnings` (the compiler's standard error of the build, empty on a hit) so the zero-warning check reads it from `compile`. T17 - the shape check runs inside `compile` (`Compiled::bind`), not in `circuit()`, so a mismatched library is refused before it is handed out; `piperine-transpile` gains the `piperine-solver` dependency for `CircuitInstance`; the task text says the divider gives `mid` half of `vin`, but the shared fixture is 10 V across 1 k and 3 k, so the test asserts the divider ratio (7.5 V) to 1e-12 relative and equality with the interpreter's value. T18 - the differential target's compiled-vs-interpreted comparison is on bits for every written cell and for the partials (stricter than `==` as `f64`); the third bias point stands at the knee (0.95 V, `LAST` 0.70) so the diode's `pnjlim` limits and a difference there would show; `verify_partials` holds `LAST` at the proposed value as the interpreter's own `partials.rs` does. The two-backend helper lives in `crates/piperine-transpile/tests/support/both.rs` (shared by `differential`, `residue`). T21 - `Bench::load_on` builds the Rust backend in a temporary cache directory of the bench's own unless `PIPERINE_CACHE_DIR` is set (tests never write the user's real cache); `OperatingPoint` gains `compare_on(reference, backend)` (`compare` stays the interpreter and its `Outcome` count), so ngspice runs once per twin while each selected backend is held to it; `Point` gains `backend` and `with_backend`, and the rejection text one `backend:` line. T23 - the compiled waveform is read at the interpreter's step times by linear interpolation, as `Waveform` does everywhere in the harness. T24 - `Expr::Int(i128)` holds the value only: its `UInt<N>`/`Int<N>` type is the `ExprData` type every expression has (the design's `{ value, ty }` would store it twice); `Constant::Int(i128)` takes its width from the param or carrier it initializes. Widths outside 1..=64 are a `check()` entry, as the design says (`UInt<65>` is therefore refused by `check()`, before any printer). The typing rules of the digital forms live in `piperine-ir/src/typing.rs`, shared by `check()` and the structural printer; the M1 rules stay as they were while every operand is `f64` or `bool`, so every M1 print and entry keeps its bytes. A new variant breaks every exhaustive `match` on it, test helpers included: `tests/model.rs`'s `Reach::expr` (a reachability walk, no assertion) gains the arms; `piperine-language` gains `Constant::Int` arms that refuse an integer where M1 wants `f64` or `bool`, and `constant_expr` takes the expression's type for an integer; `piperine-plan` passes an integer param as the solver's `ParamValue::Int` and writes no default bytes for one (the M1 plan has no integer layout). T26 - `InstanceData::nets` binds every carrier of the body, signals included, as `nodes` binds every body node (the design says "each carrier port"): a parent's signal is the net its children's ports meet on, and msl-digital's anonymous definition (`Child(a, expr)` at an `in` port) needs the parent's signal and the child's port on one net. `BodySpec` and `InstanceSpec` keep their fields (every M1 test builds them literally): carriers and drives are added by `IrBuilder::carrier`/`drive` on a body id, nets bound by `IrBuilder::bind_nets`. `Deps` keeps its M1 fields (a test builds it literally); the carriers a target reads are `Body::carrier_reads(target)`, with `Target::Drive(k)` and `Target::DriveAfter(k)` for a drive's value and delay. A carrier read is `Constant` in the node potentials, so an `analog` term over `g.high()` stays affine. `Child` has no carrier binding: the authored tree records node bindings only, the instance's `nets` carry the carrier wiring. The transpiler refuses a body with a carrier or a drive (`Error::Unsupported`) until phase 7 lowers them. T27 - an `if` with no `else` (a reaction's `if c { q <- x; }`) keeps M1's lowering (`piperine-language` `elab/lower.rs`): `Expr::If` with `otherwise` the unit literal, typed `()`; a condition that may be unknown leaves a `()` `if` unflagged. `EventSource::Cross(e)` holds the crossed expression only (no `ttol`/`etol`: the buck's `above` passes none). The dependency targets of the digital forms are `Target::Guard(k)`, `Target::Cross(k)` (an event's guard and crossed expression) and `Target::Reaction(k)` (every source of every expression the reaction evaluates, conditions, commit values and delays included). A reaction's `let`s bind `Reaction::locals`; a drive's and an event's expressions see the body's locals table, as a `where` does. The transpiler refuses a body with an event or a reaction as it does a carrier. T29 - the fixtures write `&&` and `||` over a value that may be unknown as `&` and `|` (msl-digital's lowering, §3.3.12), fold every `const` (`spec.msl`), lower `if let Some(d) = x.known()` as `if x.is_known() { let d = x.known_or(0); … }`, and call the variants `rev3~1` and `dithered_width~01` the call `dithered_width(duty.known_or(0), frame + 1)` reaches. `Dpwm` leaves out its `Never` monitor (a stdlib module with an `emit!`, out of the slice); `Switch` is `PowerSwitch` with the gate level in place of the stdlib `transition`; the comparator is std `A2D`. Each body is pinned alone (with an empty `Top`) in both forms: `tests/golden/buck/*.txt` (structural, the contract with msl-digital) and `tests/golden/buck/full/*.txt`. T30 - `Interpreter::new` names a body with an event as well as one with a carrier, a drive or a reaction (an event without the others cannot occur in a checked IR but would run as nothing); its entries come after `check()`, which runs first and alone. T31 - a carrier pin of `UInt<N>`/`Int<N>` (RS-12 AC 1 names the leaf only) puts its known byte right after the value and rounds the size to the value's alignment, as `BIT`, `BYTE` and `REAL` do: `U16` is `{ v @0, known @2 }` size 4 align 2, `U32`/`I32` size 8 align 4, `U64`/`I64` size 16 align 8 (`piperine_plan::CarrierLayout`). This settles batch 4's open item: an integer param takes the same layout and canonical default bytes as a carrier of its type (the solver's `encode` already writes `ParamValue::Int` into an integer leaf with its known byte). Carrier pins follow the check pins, so the M1 rule "check pins are the last pins" now reads "the last M1 pins". `Source::{Carrier, CarrierChanged}` sit after `Param` and before the ambients in read order (non-differentiable); the new plan variants force one arm each in `piperine-interpreter` (`device.rs`, the frame fill: a carrier read reads nothing, since `Interpreter::new` refuses every body with a carrier) and in the transpiler's name tables. A carrier initial value that is not a value of its type (not caught by `check()`) panics in `BodyPlan::new` with the carrier and origin, as the dependency walk does on an IR it cannot read. T32 - abi.md §11.4's event function reads `[clk.VALUE, clk.PREVIOUS, clk.CHANGED]`; RS-12 AC 3 and the IR's `rise()` (`changed` guarded by `high()`) give `[clk.VALUE, clk.CHANGED]`: `PREVIOUS` has no IR form here and is msl-digital's A7 (`Source::CarrierPrevious`), so the flip-flop is compared with §11.4 entry by entry except that read, and names are the plan's (`event:<k>` for §11.4's `rise`). §11.4's reaction 0 is a body reaction, T33's work: its comparison is in T33's `a_reaction_lists_its_events_reads_and_statements`. A delayed drive's pins are named `drive:<carrier>.now` and `drive:<carrier>.changed` (also the name of its event function); its reaction is `drive:<carrier>`; they follow the event pins `event:<k>`, which follow the carrier pins. The plan gains `Mode::DelayedEvent(k)`, `Source::{Delayed, DelayedChanged}(k)`, `Target::{EventPin, Delayed, DelayedEventPin}(k)`, `Pins::{events, delayed}` and `ReactionPlan`/`StatementPlan`/`ReactionMode` (design's `ReactionPlan` plus a `mode` naming what the reaction runs); every new `Mode` forces a refusal arm in `piperine-interpreter` (`device.rs` eval, `walk.rs`) and in the transpiler's `LibraryPrinter` (unreachable: `discrete` refuses digital bodies first). T33 - a body reaction is the ABI reaction `reaction:<k>`; "source order" of commits is a depth-first walk of the reaction's statements (operands in order, a block's statements before its value, `then` before `else`), so RefRamp's `if`/`else if` chain gives three statements on `reference`; "a literal delay greater than 0" is an `Expr::Real` literal `> 0` (a param, an expression, `0.0` or a negative literal give no flag), and the reaction of a delayed drive follows the same rule. T34 - abi.md §4.1 writes an event pin through its `CHANGED` byte ("one byte: nonzero fires it"), not `VALUE`: `validate` refused the `VALUE` write T32 had declared, so T34 corrects `Target::{EventPin, DelayedEventPin}` to `PIN CHANGED` and, with it, the five write assertions of T32's tests that had encoded the wrong part (a fix toward abi.md, no weakening). The buck's comparator is std `A2D` (one node, two params) where §11.5 has two nodes, and the plan gives one analog function per watch (`cross:<k>`, F4) where §11.5 has one for both: it is compared with §11.5 entry by entry on watches, event pins, reactions and each function's partial pattern. A guarded `cross` (none in the slice) is declared, since `BodyPlan::new` cannot refuse, as design "a second event function on that pin" read with P1's one writer: the watch fires a private event pin `cross:<k>` and the event function `event:<k>` reads its `CHANGED` and the guard's pins and fires the event pin (`Source::Crossed`, `Pins::crossed`). Every M1 dependency set (`terms`, `limit`, `stim`, `check`) now carries the carriers it reads (`ReadSet::target`), and `reads_temperature` also asks the digital targets; an M1 body has neither, so its shape is unchanged. T35 - `rt::UInt<N>`/`rt::Int<N>` (`rt/int.rs`): `new` reduces modulo `2^N`; casts are methods `to_uint::<M>()`, `to_int::<M>()`, `to_f64()`, `from_f64(x)`, `from_bool(b)` (Rust has no generic `as`); a shift amount is any `UInt<M>`/`Int<M>` (trait impls `Shl`/`Shr` over both), and a negative amount, which has no mathematical result here and which Rust also refuses, panics naming the shift; division truncates toward zero and the remainder takes the dividend's sign, as Rust's (`MIN / -1` wraps to `MIN`, `MIN % -1` is 0); a width outside 1..=64 fails to compile (a const assertion). The text is embedded as `rt::INT` but not yet written into the cache entry: `compile.rs` keeps writing `rt::REAL` alone as `rt.rs` and hashing it alone, so every phase-A cache key and generated file stays bit-identical; gathering the runtime files into `rt.rs` is the phase-7 printer's, when generated code first names an integer. T36 - `rt::Flagged<T>` keeps one known flag per value, the pin's one known byte (RS-12 AC 1), so §3.3.2's per-level rules apply to the whole value: `&` is known all-false when either operand is known all-false and `|` known all-true when either is known all-true (`bool`, `UInt`, `Int`: trait `Levels`), `^` is all-or-nothing; a shift by a known amount of `N` or more of an unknown value is known 0 except a signed `>>` (§3.3.11). An unknown operand is never evaluated (an unknown divisor is no division by zero). Comparisons are methods (`equal`, `not_equal`, `less`, `less_or_equal`, `greater`, `greater_or_equal`) returning `Flagged<bool>`; casts and methods go through `map`/`zip`. `decide(origin)` faults with code `Flagged::UNKNOWN_CONTROL` (3). `Commits::commit` takes the delay as `Flagged<f64>` and already applies RS-11 AC 6 (unknown delay: `Unknown` at the next microstep); `flush` hands each commit to `React` in the order made. `rt::FLAG` is embedded but, like `rt::INT`, not yet written into the cache entry (phase 7). T37 - integers and unknown values print by their `rt::` path (`rt::UInt::<9>::new(1)`, `rt::Flagged<…>`), so generated code imports nothing new. An operand that may not be unknown is lifted (`rt::Flagged::known(x)`) where the other operand or the place it flows to may be; every operand of a bit operator or a shift keeps its parentheses. A comparison with an operand that may be unknown is a `Flagged` method (`less`, `equal`, …); `&&`/`||` over one is `Error::Unsupported` (msl-digital lowers them to `&`/`|`). An `if` on an unknown condition is `c.decide("<file:line:col of the if>")?`: a function holding one, directly or through a call, returns `Result<T, Fault>` and its value is wrapped in `Ok`; analog code has no `?`, so there such an `if` or such a call is refused by name. An IR function is generic over `Real` only when a real appears in it (`ValuePrinter::is_generic`; every M1 function does, so every M1 text is unchanged). `~`, the variant separator of msl-digital (`rev3~1`), is no character of a Rust name nor of an MSL name: `Text::ident` prints it as `_v` (`rev3_v1`, `dithered_width_v01`: a snake-case name, where `__` draws `non_snake_case`); two functions printing as one name (`rev3_v1` written in MSL beside the variant) are a collision `LibraryPrinter` refuses (T39). The IR has no `Float<16>` or `Float<128>` (its one real is `f64`), so there is no `Ir` holding one to refuse; `UInt<N>`/`Int<N>` with `N` outside 1..=64 is refused by name (`UInt<65>`) with the path of the param, the return or the expression. `rt::Flagged` gains `zip3` (the `clamp` of a value that may be unknown). `rt.rs` is gathered by `rt::Runtime::files(digital)`: an analog-only design keeps `real.rs` alone as `rt.rs` and the key it always had (`Transpiler::digital()`: some body has a carrier); a design with digital forms writes `rt.rs` (modules `flag`, `int`, `real`, their names re-exported) and `rt/{real,int,flag}.rs` beside it, all hashed into the key. T38 - the discrete functions print in `print/digital.rs` and are named from the MSL name first: `<carrier>_drive`, `event<k>`, `<carrier>_drive_changed` (T40: `cross<k>`; T39: `reaction<k>`, `<carrier>_drive_after`). A function binds only the reads its code uses (`ValuePrinter::uses`), plus the `CHANGED` byte of its source: a drive decodes each carrier into `rt::Flagged<T>`, writes its pin with `Flagged::write` (new, the bytes at the start of the write cell); an event writes `u8::from(fired_)` to its `CHANGED` byte, `fired_` being `<source changed> && <guard>`, the guard evaluated only when the source fired (a guard that may be unknown is decided: an unknown guard is a fault naming it). The printers of drives and events are not yet called by `LibraryPrinter` (T39 wires them with the reactions, since a compiled design needs all three). T39 - `LibraryPrinter` no longer refuses a body with carriers, drives, events or reactions (a body with a carrier runs); only a `cross` watch is still refused, until T40. A reaction is the Rust fn `reaction<k>` (a delayed drive's, `<carrier>_drive_after`) over `React`: it binds the reads it uses, makes `rt::Commits` (`let mut commits_`, plain `let` when the reaction commits nothing), pushes each commit as `commits_.commit(<statement>, <value>, <delay>)`, and calls `commits_.flush(cx_)?` after the last statement, so a fault (`?` on a `decide`, a panic) returns before any commit goes out. The statement number is the order the printer prints the commits, which is the plan's depth-first walk (value and delay before the commit, `then` before `else`); the printer compares the carriers it numbered with the plan's statements and refuses the reaction (`Error::Unsupported`, a transpiler defect) when they differ. A value committed is lifted to `Flagged<carrier type>`, a delay to `Flagged<f64>`; no delay is `Flagged::known(0.0)`. A unit `if` with no `else` prints with none, and a unit `if` statement carries no `;`. A local that has the name of a param, node or carrier of its body prints `<name>_<index>_` instead (a `let` would shadow the read). `rt::Real` and `rt::Dual` are imported only where an analog function needs them. The shared design of `tests/reaction.rs` is compiled once per test binary under a mutex, and asserts `Report::warnings` is empty. T40 - a `cross` watch is two Rust fns, `cross<e>_block<R: Real>` (the crossed expression over the reads it uses) and `cross<e>` (binds them, `Dual<N>` at the iterate, `cx_.set(0, at_iterate_.v)` and one `cx_.jac()` write per partial); `DigitalPrinter::cross` in `print/cross.rs`. In `terms` (and in a cross block) a carrier read is a block parameter `rt::Flagged<T>` decoded once in the wrapper and passed as it is (no `Dual`, never in the slots); a bool or integer param is passed as it is too (`AnalogPrinter::{is_plain, block_type, decode}`); a limit or stim function that reads a carrier is not handled (no body of the slice has one). Every M1 text is unchanged. The ten buck-slice bodies each compile with an empty compiler standard error (checked here by a scratch target, T41 owns the test). T41 - `Netlist::circuit` appends, after a body's node ports and in the body's order, one `Port::Net` per `in`/`out` carrier (a `signal` is a private pin and takes no port), named by the path of the net the instance gives that carrier, so the solver has the net as `net:<path>` (the test reads `Top.q` so); a carrier with no net is `Port::Open`. `Netlist::with_resolution(seconds)` sets the session resolution (never set, the solver's own one femtosecond stands: the IR carries none). A carrier's initial value reaches the solver as its pin's `HAS_INIT` (shape); a net's own `init` is not passed (`CircuitBuilder` has no way to take it), and a parent's `signal` stays the instance's private pin, not the net its children's ports meet on (the builder binds no `PRIVATE` pin to a named net): neither is met by the slice, both are M2's. A carrier param is a body param and goes by name as before (`ParamValue::Int` for an integer). The flip-flop test wires `d` to the clock's own net (so `q` is true after the first rising edge) and checks the negative control (`d` on a net nothing writes: `q` is not true). `tests/support/alone.rs` places bodies under an empty top for the unit and integration tests. T42 - BLOCKED on a solver defect, not committed: the digital solver applies each commit of a microstep to the net one by one (`piperine-digital-solver/src/instant.rs`, `run.rs::write_net`), so two commits to one net in one microstep (`x <- 1; x <- 2;`) show as two `Change` observations and stamp `changed` for the microstep, although the settled value after the last-wins rule (§12.1.2) is the one the net held before: `changed()` fires at 7.5 ns where `x` stays 2, against part_iii §8.2.1 ("only the settled value is observable: `changed()` compares it with the value before the microstep") and §12.1.18. Three of the four tests of T42 pass; `the_later_statement_wins` fails and is kept as written in `.specs/features/ir-rust/parked/t42_commits.rs.txt` (to be put back as `crates/piperine-transpile/tests/commits.rs` once the solver is fixed), with the pure-ABI repro `parked/t42_repro_changed.rs.txt` (two statements writing one pin, a `changed()` counter: 2 fires where 1 is right, the other being the initial value, §13 rule 6). T45 - BLOCKED on a solver gap, not committed: the analog side fires a `CROSS` watch at the first accepted point after the sign change and never locates it (abi.md §4.3 "located in the step", part_v §17.3 rules 1 and 3; `piperine-solver/tests/protocol_crossings.rs` says "solver-crossings will locate the crossing ... today it fires at the first accepted solution"), so the comparator trips late by up to a step (RC charge, 10 ns cap: trip at 3.5342 us where v(x) = 0.6352 V against 0.625 V, 10 mV over `etol` = 1e-6 V; a cap of 1 ns or less passes TRAN_VOLTAGE by shrinking the grid, which hides the missing locator). The ADC test of T45 passes (five voltages, code after `tconv`, `done` for `tstrobe`); both T45 tests are kept in `parked/t45_boundary.rs.txt` and the pure-ABI repro (a sine against a reference, fires 0.97 us late with e = 5.3 mV) in `parked/t45_repro_cross.rs.txt`. T46 was run without T45 (its `Depends on` is a file order only): `boundary.rs` holds T46's test alone and the parked file's two tests join it when T45 lands. T43 - the first period (rising edges 1 to 399) runs on the reset width 0: no high side and a low side from count 4 to 396 (SPEC §5.3 with width 0), which the test states; the index of the dither is the frame counter after its increment at the wrap (`dpwm.msl` `frame + 1`), so the extra count falls in periods 1, 2, 4, 6, 8 of the first frame. T43/T44 - `tests/support/mixed.rs` (Wire, Built, Seen) places hand-built bodies under a top with `Wire::place`/`place_analog`, compiles once, and runs the solver with a sink: the Change/Commit observations are the record of instants (ticks); a constant input is a `Hold` body whose carrier only has an initial value; the compiled `Script` of `pid.rs` moves `run`, `target` and `meas` at the falling edge of the clock (half a period before a rising edge), its sample counter starting at 0 because the operating point fires the first `fall` at 0. Private pins (`integ`, `deriv`, `e_prev`) are read from the solver's own nets `Top.<instance>.<pin>`. T46 - the gate is committed at t0 = 3.0037 us, off the 1 ns grid of the step cap, so the accepted solution at t0 is a time point and not a coincidence of the grid; the step is capped at 1 ns because the first step after the jump is first order and its error, at a node still at 20 mV, exceeds `TRAN_VOLTAGE` at 10 ns (2.8e-5 V against 2.1e-5 V allowed), which is the integrator's truncation and no defect; no tolerance is written or moved.
 **Dispatched:** batch 1 (phases 1-2, T1-T10) - Opus worker, 2026-11-15, done. Batch 2 (phase 3, T11-T17) - Sonnet worker, 2026-11-15, done. C32 ruling: the export attribute is allowed (see C32). Batch 2 done. Batch 3 (phase 4, T18-T23) - Sonnet worker, 2026-11-15, done. Phase A verifier (Opus, T1-T23, C1-C phase-A checks) - 2026-11-15. Phase A fixes F1-F9 closed; phase A merged to main e4f767dd. Batch 4 (phase 5, T24-T30) - Opus worker, 2026-11-15, done. Batch 4 done. Batch 5 (phase 6, T31-T36) - Opus worker, 2026-11-15, done. Batch 5 done. Batch 6 (phase 7, T37-T41) - Sonnet worker, 2026-11-15. Batch 6 done. Batch 7 (phase 8, T42-T46) - Sonnet worker, 2026-11-15: T43, T44, T46 done; T42 and T45 blocked on the solver (see Settled).
 **Walked:** none (no screen; each story's Independent Test is a check above)
 

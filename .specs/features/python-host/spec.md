@@ -1,5 +1,7 @@
 # Python Host Specification
 
+> **Refine before execution (user, 2026-11-29).** Written before `code-clarity` (renamed crates and types, no language special cases, `std` declarations), before `device-abi-simplification` and the other features queued ahead of it; re-read it against the code of the day and amend it before planning tasks. V1 position: 11 in the order of `ROADMAP.md`.
+
 **Approved**: 2026-11-18 - user: "Sobre as open questions, vou de aceito todas ok?" (every open question takes its recommended option; exceptions noted where the user decided otherwise)
 
 > **Deferred (2026-11-18).** User, 2026-11-18, verbatim: "Eu acho que podemos fazer tudo em RUST por enquanto e DEPOIS pensamos em integrar python. Senão cada mod da api do host vai tomar mais tempo ainda". Every host feature is built and tested in Rust first (`piperine-api`); this feature starts only after the host features it wraps have landed, and none of them waits on it or carries Python work.

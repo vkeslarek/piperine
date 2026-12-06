@@ -1,7 +1,7 @@
 //! `LeafInput` and `LeafEncoding`: a value a host writes to one leaf of a composite param (`--param Top.pat.binary=<n>`,
 //! `Session::set_at`), and the bytes the leaf holds for it (abi.md P3). An integer leaf is written exactly, from its digits or
 //! from an `f64` that is a whole number, in the range of the leaf's own type (a `Logic<60>` plane is a `UInt<60>`), whatever its
-//! width: no value is rounded through an `f64` (PI-01 AC 4, Part VIII §23.1 rule 13).
+//! width: no value is rounded through an `f64` (Part VIII §23.1 rule 13).
 
 use piperine_abi::raw::leaf;
 use piperine_ir::ValueType;
@@ -34,7 +34,7 @@ pub(crate) struct LeafEncoding<'a> {
     pub leaf: &'a CompositeLeaf,
     /// The leaf's own type (`UInt<60>` for a `Logic<60>` plane); `None` for an enum's tag or an `Option`'s presence byte, whose
     /// range is the layout's storage.
-    pub ty: Option<ValueType>,
+    pub value_type: Option<ValueType>,
 }
 
 impl LeafEncoding<'_> {
@@ -62,8 +62,8 @@ impl LeafEncoding<'_> {
     /// leaf's type; `None` when it is no such integer.
     fn integer(&self, input: &LeafInput) -> Option<Vec<u8>> {
         let (signed, width) = match self.integer_type()? {
-            ValueType::UInt(width) => (false, width),
-            ValueType::Int(width) => (true, width),
+            ValueType::UnsignedInteger(width) => (false, width),
+            ValueType::Integer(width) => (true, width),
             _ => return None,
         };
         let text = match input {
@@ -79,7 +79,7 @@ impl LeafEncoding<'_> {
 
     /// The type an integer leaf's value is read in: its own when the shape names it, else its storage.
     fn integer_type(&self) -> Option<ValueType> {
-        self.ty.clone().filter(ValueType::is_integer).or_else(|| self.storage_type())
+        self.value_type.clone().filter(ValueType::is_integer).or_else(|| self.storage_type())
     }
 
     /// The integer type the leaf's storage holds: `UInt<8>` for a `U8`, `UInt<128>` for two `U64`s; `None` for a leaf that is no
@@ -87,8 +87,8 @@ impl LeafEncoding<'_> {
     fn storage_type(&self) -> Option<ValueType> {
         let bits = 8 * u32::try_from(self.width()).ok()?;
         match self.leaf.leaf {
-            leaf::U8 | leaf::U16 | leaf::U32 | leaf::U64 => Some(ValueType::UInt(bits)),
-            leaf::I8 | leaf::I16 | leaf::I32 | leaf::I64 => Some(ValueType::Int(bits)),
+            leaf::U8 | leaf::U16 | leaf::U32 | leaf::U64 => Some(ValueType::UnsignedInteger(bits)),
+            leaf::I8 | leaf::I16 | leaf::I32 | leaf::I64 => Some(ValueType::Integer(bits)),
             _ => None,
         }
     }

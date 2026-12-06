@@ -33,7 +33,7 @@ The dotted edges are guards that already tie the layers together (one is new). T
 
 **Approaches considered.** (1) *Layer order with coupled rows* (chosen): spec text first, each layer after, the three guarded kinds of edit travelling with their implementation. Every commit is green and the spec leads. (2) *One vertical slice per decision* (spec + parser + POM + docs in one task): each task would touch four layers and a dozen files, and a Sonnet worker would hold the spec style, the chumsky parser and the resolver in one context. (3) *All spec edits first, guards relaxed until the code catches up*: forbidden by the rule that a test is never weakened. The user's brief names order (1).
 
-**Where the rules run.** Every rule this feature adds runs in `piperine-lang` and is reached by its integration targets: lexical rules in `lexer.rs`, placement rules in `parser/check.rs`, name and structure rules in `pom/resolve/`. Nothing is left to a host or a printer.
+**Where the rules run.** Every rule this feature adds runs in `piperine-language` and is reached by its integration targets: lexical rules in `lexer.rs`, placement rules in `parser/check.rs`, name and structure rules in `pom/resolve/`. Nothing is left to a host or a printer.
 
 ---
 
@@ -43,7 +43,7 @@ The dotted edges are guards that already tie the layers together (one is new). T
 
 | Component | Location | How to Use |
 | --- | --- | --- |
-| Fence extraction | `crates/piperine-lang/tests/support/spec_corpus.rs` | `spec_text` includes it with `#[path]` for the method scan of POL-02 AC 2 |
+| Fence extraction | `crates/piperine-language/tests/support/spec_corpus.rs` | `spec_text` includes it with `#[path]` for the method scan of POL-02 AC 2 |
 | Error-table scraping | `tests/msl_errors.rs::spec_parse_phase_codes` | the pattern for `spec_text`'s `table_rows`: split a `|` row into cells, first cell is the key |
 | Parse-phase fixtures | `tests/msl_errors.rs::fixtures`, `fixture(code, prefix, at, suffix)` | `E0909` joins it; the removed-form table of T22 has the same shape plus a message key |
 | Context checks | `src/msl/parser/check.rs` (`Ctx`, `misplaced`) | D14 is two more arms of `StmtKind::Signal` and a module-body context |
@@ -61,8 +61,8 @@ The dotted edges are guards that already tie the layers together (one is new). T
 | --- | --- |
 | `docs/spec/` | edited under `.specs/features/msl-spec/STYLE.md`; read at test time by `spec_text`, `msl_errors`, `msl_corpus`, `pom_corpus`, `pom_docs` |
 | `mkdocs.yml` | one nav line for Appendix H (asserted by `spec_text`) |
-| `piperine_lang::msl` public surface | additive: `Ident.raw`, `FieldInit.shorthand`, `Stmt.meta`, `TypeKind::FnPtr`, `Lit::{str_value, int_value, suffix}`, `MAX_CHAIN` |
-| `piperine_lang::pom` public surface | additive except three changes of meaning listed under Tech Decisions (collections, `Generation::items`, `body()` return type) |
+| `piperine_language::msl` public surface | additive: `Ident.raw`, `FieldInit.shorthand`, `Stmt.meta`, `TypeKind::FnPtr`, `Lit::{str_value, int_value, suffix}`, `MAX_CHAIN` |
+| `piperine_language::pom` public surface | additive except three changes of meaning listed under Tech Decisions (collections, `Generation::items`, `body()` return type) |
 
 ---
 
@@ -71,7 +71,7 @@ The dotted edges are guards that already tie the layers together (one is new). T
 ### `spec_text` (new test target)
 
 - **Purpose**: Hold the specification to the wording the decisions fix, and to two invariants (every code defined once, B.1 counts 65).
-- **Location**: `crates/piperine-lang/tests/spec_text.rs`
+- **Location**: `crates/piperine-language/tests/spec_text.rs`
 - **Interfaces** (test helpers, plain functions):
   - `spec(file: &str) -> String` - the text of `docs/spec/<file>`
   - `section<'a>(text: &'a str, heading: &str) -> &'a str` - from a heading to the next of the same or a higher level
@@ -106,7 +106,7 @@ The dotted edges are guards that already tie the layers together (one is new). T
 ### Lexer changes
 
 - **Purpose**: Raw identifiers, literal range, escapes, raw-string spelling.
-- **Location**: `crates/piperine-lang/src/msl/lexer.rs`
+- **Location**: `crates/piperine-language/src/msl/lexer.rs`
 - **Interfaces**:
   - token `Ident { name, raw }` for `r#word` when `word` is one of the seven added keywords; any other `r#word` is one `E0900`
   - `E0909` from `parse_f64` (result is infinite) and from the integer reader (value against the suffix's range, or `u128`)
@@ -118,7 +118,7 @@ The dotted edges are guards that already tie the layers together (one is new). T
 ### Parser changes
 
 - **Purpose**: Accept what the decisions take in; reject what the grammar forbids, with one targeted diagnostic each; recover locally.
-- **Location**: `crates/piperine-lang/src/msl/parser/` (`ty.rs`, `expr.rs`, `msl.rs`, `item.rs`, `pat.rs`, `check.rs`, `entry.rs`)
+- **Location**: `crates/piperine-language/src/msl/parser/` (`ty.rs`, `expr.rs`, `msl.rs`, `item.rs`, `pat.rs`, `check.rs`, `entry.rs`)
 - **Interfaces**:
   - `ty.rs`: `'-' literal` const argument; `fn '(' ( type ',' )* ')' ( '->' type )?` as a type
   - `expr.rs`: `attrs` before a statement; `FieldInit.shorthand`; `is_place(&Expr) -> bool` shared by the definition and the commit; statement-level recovery to `;` or `}`
@@ -132,14 +132,14 @@ The dotted edges are guards that already tie the layers together (one is new). T
 ### Printer changes
 
 - **Purpose**: Print every new form as written.
-- **Location**: `crates/piperine-lang/src/msl/print.rs`
+- **Location**: `crates/piperine-language/src/msl/print.rs`
 - **Interfaces**: unchanged signature (`print(&File) -> String`); new cases for `r#`, shorthand fields, statement and hardware metadata, `FnPtr`, raw strings.
 - **Reuses**: `printer_preserves_docs_and_attrs` path for items.
 
 ### POM: built-ins and names
 
 - **Purpose**: The language's own names resolve; duplicates are reported; identifier patterns follow Rust.
-- **Location**: `crates/piperine-lang/src/pom/builtin.rs`, `resolve/scopes.rs`, `resolve/imports.rs`, `resolve/names.rs`, `resolve/behaviors.rs`
+- **Location**: `crates/piperine-language/src/pom/builtin.rs`, `resolve/scopes.rs`, `resolve/imports.rs`, `resolve/names.rs`, `resolve/behaviors.rs`
 - **Interfaces**:
   - `BuiltinKind::{Node, ImplicitParam, Member}`; rows `str`, `Nature`, `gnd`, `m`, `dtemp`, `Repr::WIDTH`, `Repr::encode`, `Repr::decode`, and one row per trait and type of Appendix H
   - `builtin_in_module(name) -> Option<BuiltinId>` - `m`, `dtemp`: consulted only when the resolving scope is a module body or a block bound to a module
@@ -152,7 +152,7 @@ The dotted edges are guards that already tie the layers together (one is new). T
 ### POM: structural checks and classification
 
 - **Purpose**: Report `E0320`, `E0140`, `E0263`, `E0370`, `E0125`, `E0201`, `E0206`, `E0211` under the spec's codes; never link to a guess.
-- **Location**: `crates/piperine-lang/src/pom/resolve/classify.rs`, `members.rs`, new `shape.rs`, `pom/index.rs`
+- **Location**: `crates/piperine-language/src/pom/resolve/classify.rs`, `members.rs`, new `shape.rs`, `pom/index.rs`
 - **Interfaces**: `shape::run(design, out)` in the pass list of `resolve/mod.rs`, after `behaviors`; no new public type.
 - **Dependencies**: the slots the classifier already fills
 - **Reuses**: the `(FileId, Diagnostic)` output of the other passes
@@ -160,7 +160,7 @@ The dotted edges are guards that already tie the layers together (one is new). T
 ### POM: reflection
 
 - **Purpose**: Walk a body and list every item kind by handle; read a design back safely.
-- **Location**: `crates/piperine-lang/src/pom/reflect/` (`mod.rs`, `body.rs`, `items.rs`, `hardware.rs`), `pom/design.rs`
+- **Location**: `crates/piperine-language/src/pom/reflect/` (`mod.rs`, `body.rs`, `items.rs`, `hardware.rs`), `pom/design.rs`
 - **Interfaces**:
   - `Design::{enums, traits, consts, impls, struct_named, function, prelude_files}`; `Design::from_json(&str) -> Result<Design, Vec<String>>`
   - `Expr::{children, parent, stmt, args, fields}`; `Stmt::{children, docs}`; `Decl::exprs`
@@ -248,7 +248,7 @@ pub enum TypeKind { /* ... */ FnPtr { params: Vec<TypeId>, ret: Option<TypeId> }
 | The fixture prelude holds stand-ins for standard-library items | `tests/fixtures/pom/prelude.msl:7-15` | resolution of the stdlib is proven only on stand-ins | `Nature` goes in T27; `State`, `Logic`, `init` stay until `msl-stdlib` (Out of Scope) |
 | The two scaling tests measure time | `tests/pom_design.rs` (T46) | flakiness on a loaded machine | ratios, not absolute times; best of three; thresholds at half the quadratic or linear ratio |
 | `E0162` and the stricter parser can turn existing fixtures red (a name declared twice by accident, an empty nature used as a stand-in) | `tests/pom_resolve.rs`, `tests/pom_classify.rs`, `tests/pom_tree.rs` | a worker "fixes" the test instead of the fixture | each affected task has an **Existing tests** line saying what may change; anything else red stops the task |
-| `CLAUDE.md` and `AGENTS.md` describe the retired Verilog-AMS pipeline | repo root | a worker follows stale instructions | `tasks.md` says so in its header; only `-p piperine-lang` is ever built |
+| `CLAUDE.md` and `AGENTS.md` describe the retired Verilog-AMS pipeline | repo root | a worker follows stale instructions | `tasks.md` says so in its header; only `-p piperine-language` is ever built |
 
 ---
 

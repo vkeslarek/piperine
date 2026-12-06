@@ -23,9 +23,9 @@ digital for Driver {
 /// Announces each change of `s` and each edge of `b`.
 module Watch(in s: Bit<u8>, in b: Bit) {}
 digital for Watch {
-    on s.changed() { emit!("changed", at = now(), value = s); }
-    on b.rise() { emit!("rise", at = now()); }
-    on b.fall() { emit!("fall", at = now()); }
+    on s.changed() { emit("changed", at: now(), value: s); }
+    on b.rise() { emit("rise", at: now()); }
+    on b.fall() { emit("fall", at: now()); }
 }
 
 /// A driver and its watcher.
@@ -42,18 +42,18 @@ module Quiet() {
     let first = init();
 }
 digital for Quiet {
-    on hi.rise() { emit!("hi_rise"); }
-    on hi.fall() { emit!("hi_fall"); }
-    on lo.rise() { emit!("lo_rise"); }
-    on lo.fall() { emit!("lo_fall"); }
-    on first { emit!("init"); }
+    on hi.rise() { emit("hi_rise"); }
+    on hi.fall() { emit("hi_fall"); }
+    on lo.rise() { emit("lo_rise"); }
+    on lo.fall() { emit("lo_fall"); }
+    on first { emit("init"); }
 }
 
 /// Announces the edges of a carrier an undelayed definition drives.
 module DefinedWatch(in n: Bit) {}
 digital for DefinedWatch {
-    on n.rise() { emit!("defined_rise"); }
-    on n.fall() { emit!("defined_fall"); }
+    on n.rise() { emit("defined_rise"); }
+    on n.fall() { emit("defined_fall"); }
 }
 
 /// `n` is the inverse of `c`, which starts false, so `n` holds true from the start with no initial value of its own.

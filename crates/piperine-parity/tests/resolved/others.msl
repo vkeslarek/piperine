@@ -14,13 +14,13 @@ module Echo(w: Total) {
     w = amount;
 }
 digital for Echo {
-    on w.changed() { emit!("others", mine = amount, rest = w.others()); }
+    on w.changed() { emit("others", mine: amount, rest: w.others()); }
 }
 
 /// Drives nothing and writes what `others()` and the value are at each change.
 module Onlooker(w: Total) { }
 digital for Onlooker {
-    on w.changed() { emit!("looks", rest = w.others(), whole = w); }
+    on w.changed() { emit("looks", rest: w.others(), whole: w); }
 }
 
 /// Three echoes of 1, 2 and 4: each one's others is the sum of the other two (6, 5, 3).

@@ -1,17 +1,17 @@
-//! `Text`: the source writer every printer writes through. It owns the layout rules of RS-02 AC 3:
+//! `Text`: the source writer every printer writes through. It owns the layout rules:
 //! 4 spaces per level, one statement per line, reals in the shortest decimal that parses back to
 //! the same bits, and identifiers that stay MSL names, raw where Rust reserves the word.
 //!
 //! Two name spaces never meet. A name the printer makes (`cx_`, `at_iterate_`, `vd_limit_`,
 //! `b0_flow_`, `arg_4_`, `temperature_`) ends in exactly one `_` after a character that is not
-//! `_`: [`Text::generated`]. An MSL name prints as written ([`Text::ident`]) unless it ends in
+//! `_`: [`Text::generated`]. An MSL name prints as written ([`Text::identifier`]) unless it ends in
 //! `_` or is a name the generated code itself refers to (an import, `Ok`, `f64`, the four
 //! keywords Rust refuses raw); then it prints with one more `_`. That map is one to one (an
 //! escaped name ends in `_` again, so it is escaped again), and no MSL name prints as a
 //! generated one: an escaped name either ends in `__` or is a reserved word plus `_`, and the
 //! printer makes neither.
 
-use piperine_ir::Origin;
+use piperine_ir::IrOrigin;
 
 /// Rust's keywords, strict and reserved, in edition 2024: an MSL name among them prints raw.
 const KEYWORDS: &[&str] = &[
@@ -31,22 +31,22 @@ const UNRAWABLE: &[&str] = &["crate", "self", "Self", "super"];
 /// prints with a trailing `_`, so it never shadows one of them.
 const RESERVED: &[&str] = &[
     // crates, the runtime module, the export and the two thunks
-    "std", "core", "alloc", "piperine_abi", "rt", "piperine_abi_1", "piperine_derive_3", "library", "module",
+    "std", "core", "alloc", "piperine_abi", "runtime", "piperine_abi_1", "piperine_derive_3", "library", "module",
     // the prelude and the primitive types generated code spells
     "Ok", "Err", "Some", "None", "Result", "Option", "Fn", "Box", "Vec", "String", "f64", "u8", "u32", "bool",
     "str", "R",
     // rt
-    "Real", "Dual",
+    "RuntimeReal", "RealDual",
     // piperine_abi::device
-    "Device", "Eval", "Fault", "Flow", "React", "Values",
+    "Device", "DeviceEval", "Fault", "DeviceFlow", "DeviceReact", "DeviceValues",
     // piperine_abi::layout
     "BIT", "BYTE", "F64", "HIGH", "LOW", "NONE", "REAL",
     // piperine_abi::raw
-    "Cell", "DEFAULT", "Field", "GROUND", "Layout", "Library", "List", "Module", "Partial", "Shape", "Statement",
+    "ShapeCell", "DEFAULT", "ShapeField", "GROUND", "ShapeLayout", "Library", "List", "CallModule", "Partial", "RawShape", "ShapeStatement",
     "Str", "ambient", "cell", "field_flag", "fn_flag", "global", "input", "kind", "leaf", "op", "part", "pin_flag",
     "reaction_flag", "role", "statement_flag", "watch",
     // piperine_abi::shape
-    "FunctionSpec", "InputSpec", "PinSpec", "ReactionSpec", "ShapeBuf", "ShapeRef", "TermSpec", "WatchSpec",
+    "ShapeFunctionSpec", "InputSpec", "PinSpec", "ReactionSpec", "ShapeBuffer", "ShapeRef", "TermSpec", "WatchSpec",
     // std::sync
     "Arc", "OnceLock",
 ];
@@ -59,6 +59,7 @@ pub struct Text {
 }
 
 impl Text {
+    /// An empty source writer at the outermost indentation level.
     pub fn new() -> Text {
         Text::default()
     }
@@ -85,8 +86,8 @@ impl Text {
     }
 
     /// The comment an item sits under: `// <path> @ <file>:<line>:<col>`.
-    pub fn comment(&mut self, path: &str, origin: &Origin) {
-        self.line(&format!("// {path} @ {}:{}:{}", origin.file, origin.line, origin.col));
+    pub fn comment(&mut self, path: &str, origin: &IrOrigin) {
+        self.line(&format!("// {path} @ {}:{}:{}", origin.file, origin.line, origin.column));
     }
 
     /// The text written so far.
@@ -112,7 +113,7 @@ impl Text {
     /// The MSL name `name` as a Rust identifier: unchanged; `r#name` for a keyword; `name_` for
     /// a name that ends in `_`, one of the four keywords Rust refuses as raw identifiers, or a
     /// name the generated code refers to.
-    pub fn ident(name: &str) -> String {
+    pub fn identifier(name: &str) -> String {
         let name = Self::spelled(name);
         let name = name.as_str();
         if name.ends_with('_') || UNRAWABLE.contains(&name) || RESERVED.contains(&name) {
@@ -144,7 +145,7 @@ impl Text {
     /// generic instance (design D8) adds `::<` and `<` printed `_g`, `, ` printed `_c` and `>`
     /// printed `_e`; a tuple or array argument (`(u8, bool)`, `[u8; 2]`) adds `(` `)` `[` `]` and `; ` printed `_t`, `_z`, `_a`, `_y` and
     /// `_l`. A template argument (`Pair::<module `Square`>`, a module that meets a bound `Fn(..)`, §8.4.5) is `module `Name``, printed `_nName`:
-    /// `Pair_g_nSquare_e`. `word::<(u8, bool)>` is `word_g_tu8_cbool_z_e` (T54). `swap::<f64>` is `swap_gf64_e`, `Pair<Pair<f64>, u8>` is `Pair_gPair_gf64_e_cu8_e`
+    /// `Pair_g_nSquare_e`. `word::<(u8, bool)>` is `word_g_tu8_cbool_z_e`. `swap::<f64>` is `swap_gf64_e`, `Pair<Pair<f64>, u8>` is `Pair_gPair_gf64_e_cu8_e`
     /// and `Pair<Pair<f64, u8>>` is `Pair_gPair_gf64_cu8_e_e`, so nested argument lists spell apart. Two names of one owner that
     /// spell alike are refused where the owner is printed, never shadowed. A front-end name is also
     /// lowercased: an unnamed placement is `<module>$<k>`, with the module's own capital (`Lag$0.y`,
@@ -184,18 +185,18 @@ impl Text {
 #[cfg(test)]
 mod tests {
     use super::Text;
-    use piperine_ir::Origin;
+    use piperine_ir::IrOrigin;
 
     #[test]
     fn a_variants_type_spelling_keeps_its_capitals() {
         // `spelled` lowercases a front-end name (a snake-case item); a type name keeps its capitals, so a
         // body variant `StartedBench~v0=0.6` is `StartedBench_vv0_q0_d6`, not a lowercase type.
         assert_eq!(Text::spelled_cased("StartedBench~v0=0.6"), "StartedBench_vv0_q0_d6");
-        assert_eq!(Text::ident("StartedBench~v0=0.6"), "startedbench_vv0_q0_d6");
+        assert_eq!(Text::identifier("StartedBench~v0=0.6"), "startedbench_vv0_q0_d6");
     }
 
     #[test]
-    fn a_generic_instance_spells_with_the_marks_of_design_d8() {
+    fn a_generic_instance_spells_with_the_marks_of_design() {
         // `::<` and `<` are `_g`, `, ` is `_c`, `>` is `_e`; nested argument lists differ
         assert_eq!(Text::spelled_cased("swap::<f64>"), "swap_gf64_e");
         assert_eq!(Text::spelled_cased("widen::<3, u8>"), "widen_g3_cu8_e");
@@ -213,27 +214,32 @@ mod tests {
         assert_ne!(Text::spelled_cased("DiffPair::<module `Square`>"), Text::spelled_cased("DiffPair::<module `Linear`>"));
     }
 
-    /// The significant digits of a decimal literal: its mantissa's digits, leading and trailing
-    /// zeros dropped.
-    fn significant(literal: &str) -> usize {
-        let mantissa = literal.trim_start_matches('-').split('e').next().unwrap_or("");
-        let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
-        let digits = digits.trim_start_matches('0').trim_end_matches('0');
-        digits.len().max(1)
-    }
+    /// A real printed as a literal and read back.
+    struct RealLiteral;
 
-    /// A finite `v` prints as a float literal that parses back to its bits, and no decimal with
-    /// one significant digit fewer does (the nearest such decimal would if any did).
-    fn round_trips_shortest(v: f64) {
-        let text = Text::real(v);
-        assert!(text.contains('.') || text.contains('e'), "{text} is not a float literal");
-        let back: f64 = text.parse().unwrap_or_else(|e| panic!("{text}: {e}"));
-        assert_eq!(back.to_bits(), v.to_bits(), "{text} does not parse back to {v:e}");
-        let n = significant(&text);
-        if n > 1 {
-            let shorter = format!("{v:.*e}", n - 2);
-            let parsed: f64 = shorter.parse().unwrap_or_else(|e| panic!("{shorter}: {e}"));
-            assert_ne!(parsed.to_bits(), v.to_bits(), "{shorter} is shorter than {text} and also round-trips");
+    impl RealLiteral {
+        /// The significant digits of a decimal literal: its mantissa's digits, leading and trailing
+        /// zeros dropped.
+        fn significant(literal: &str) -> usize {
+            let mantissa = literal.trim_start_matches('-').split('e').next().unwrap_or("");
+            let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
+            let digits = digits.trim_start_matches('0').trim_end_matches('0');
+            digits.len().max(1)
+        }
+
+        /// A finite `v` prints as a float literal that parses back to its bits, and no decimal with
+        /// one significant digit fewer does (the nearest such decimal would if any did).
+        fn round_trips_shortest(v: f64) {
+            let text = Text::real(v);
+            assert!(text.contains('.') || text.contains('e'), "{text} is not a float literal");
+            let back: f64 = text.parse().unwrap_or_else(|e| panic!("{text}: {e}"));
+            assert_eq!(back.to_bits(), v.to_bits(), "{text} does not parse back to {v:e}");
+            let n = RealLiteral::significant(&text);
+            if n > 1 {
+                let shorter = format!("{v:.*e}", n - 2);
+                let parsed: f64 = shorter.parse().unwrap_or_else(|e| panic!("{shorter}: {e}"));
+                assert_ne!(parsed.to_bits(), v.to_bits(), "{shorter} is shorter than {text} and also round-trips");
+            }
         }
     }
 
@@ -259,11 +265,11 @@ mod tests {
         for bits in subnormals {
             let v = f64::from_bits(bits);
             assert!(v.is_subnormal(), "{bits:#x}");
-            round_trips_shortest(v);
-            round_trips_shortest(-v);
+            RealLiteral::round_trips_shortest(v);
+            RealLiteral::round_trips_shortest(-v);
         }
         for v in [-0.0, 0.0, 1e-14, 0.1, f64::MAX, f64::MIN, f64::MIN_POSITIVE, f64::EPSILON] {
-            round_trips_shortest(v);
+            RealLiteral::round_trips_shortest(v);
         }
 
         // 1000 bit patterns from a fixed linear congruential sequence: every finite one
@@ -273,7 +279,7 @@ mod tests {
             state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
             let v = f64::from_bits(state);
             if v.is_finite() {
-                round_trips_shortest(v);
+                RealLiteral::round_trips_shortest(v);
                 finite += 1;
             } else {
                 assert!(Text::real(v).starts_with("f64::"), "{v}");
@@ -301,7 +307,7 @@ mod tests {
             ("union", "union"),
             ("Resistor", "Resistor"),
         ] {
-            assert_eq!(Text::ident(msl), rust, "{msl}");
+            assert_eq!(Text::identifier(msl), rust, "{msl}");
         }
     }
 
@@ -320,13 +326,13 @@ mod tests {
             ("arg_4", "arg_4"),
             ("Ok", "Ok_"),
             ("f64", "f64_"),
-            ("Real", "Real_"),
-            ("rt", "rt_"),
+            ("RuntimeReal", "RuntimeReal_"),
+            ("runtime", "runtime_"),
             ("module", "module_"),
             ("library", "library_"),
             ("_new", "_new"),
         ] {
-            assert_eq!(Text::ident(msl), rust, "{msl}");
+            assert_eq!(Text::identifier(msl), rust, "{msl}");
         }
         // the printer's own names: one trailing `_` after a character that is not `_`
         for (word, rust) in [("cx", "cx_"), ("vd_limit", "vd_limit_"), ("x__limit", "x__limit_"), ("arg_4", "arg_4_")] {
@@ -335,7 +341,7 @@ mod tests {
         // one to one over names that differ only in their `_`s and the reserved words, and
         // apart from every generated name
         let msl = ["x", "x_", "x__", "self", "self_", "self__", "Ok", "Ok_", "cx", "cx_", "vd_limit", "vd_limit_"];
-        let printed: Vec<String> = msl.iter().map(|n| Text::ident(n)).collect();
+        let printed: Vec<String> = msl.iter().map(|n| Text::identifier(n)).collect();
         for (i, a) in printed.iter().enumerate() {
             for (j, b) in printed.iter().enumerate() {
                 assert!(i == j || a != b, "`{}` and `{}` both print as `{a}`", msl[i], msl[j]);
@@ -349,14 +355,14 @@ mod tests {
 
     #[test]
     fn lines_are_indented_by_four_one_statement_each() {
-        let at = Origin { file: "tests/e2e/twins/devices.msl".into(), line: 8, col: 23 };
+        let at = IrOrigin { file: "tests/e2e/twins/devices.msl".into(), line: 8, column: 23 };
         let mut t = Text::new();
-        t.comment("body Resistor", &Origin { file: "tests/e2e/twins/devices.msl".into(), line: 5, col: 1 });
+        t.comment("body Resistor", &IrOrigin { file: "tests/e2e/twins/devices.msl".into(), line: 5, column: 1 });
         t.line("pub mod resistor {");
         t.indented(|t| {
             t.line("use super::*;");
             t.line("");
-            t.line("fn terms_block<R: Real>(p: R, n: R, r: R) -> [R; 1] {");
+            t.line("fn terms_block<R: RuntimeReal>(p: R, n: R, r: R) -> [R; 1] {");
             t.indented(|t| {
                 t.comment("b0.flow", &at);
                 t.line("let b0_flow = (p - n) / r;");
@@ -370,7 +376,7 @@ mod tests {
 pub mod resistor {
     use super::*;
 
-    fn terms_block<R: Real>(p: R, n: R, r: R) -> [R; 1] {
+    fn terms_block<R: RuntimeReal>(p: R, n: R, r: R) -> [R; 1] {
         // b0.flow @ tests/e2e/twins/devices.msl:8:23
         let b0_flow = (p - n) / r;
         [b0_flow]

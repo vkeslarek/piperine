@@ -1,7 +1,7 @@
 # spice-stdlib Specification
 
 Feature: the ngspice-faithful PHDL device models become part of Piperine's
-**builtin standard library** (`crates/piperine-lang/headers/spice/`), backed by
+**builtin standard library** (`crates/piperine-language/headers/spice/`), backed by
 an in-repo ngspice cross-validation harness, with the known transistor
 correctness debt fixed.
 
@@ -72,7 +72,7 @@ project without declaring a dependency, so SPICE-equivalent circuits need no set
 
 1. WHEN a `.phdl` file contains `use spice::sources;` / `use spice::passives;`
    / `use spice::diode;` (etc.) and is checked/run via CLI or LSP THEN the
-   system SHALL resolve the module from `crates/piperine-lang/headers/spice/`.
+   system SHALL resolve the module from `crates/piperine-language/headers/spice/`.
 2. WHEN the migrated models are elaborated THEN elaboration SHALL succeed for
    every file in `headers/spice/` (no parse/elab errors).
 3. WHEN `piperine test` runs the migrated smoke tests (junction + validate,

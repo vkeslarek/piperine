@@ -1,7 +1,7 @@
-//! The structural guards over the tracking files the repository keeps next to its sources (CC-12 AC 2):
+//! The structural guards over the tracking files the repository keeps next to its sources:
 //! the buck's README names the commands that run it, `ROADMAP.md` is forward-looking, `GAPS.md` lists exactly the error codes no source raises, and
 //! the `generics` feature's `checks.md` gathers every check of its task files once. The tests that
-//! pinned a sentence a closed feature left in a repository record left with code-clarity T10.
+//! pinned a sentence a closed feature left in a repository record left with code-clarity.
 
 use piperine_repository_guards::SourceTree;
 
@@ -72,7 +72,7 @@ fn gaps_section_10_lists_exactly_the_owned_codes() {
     // params-and-io PI-14 AC 1 (T44): section 10's list of the codes no source mentions is exactly the rows of `code_owners.tsv`, and its
     // heading counts them.
     let gaps = RepositoryRecords::read("GAPS.md");
-    let owners = RepositoryRecords::read("crates/piperine-lang/tests/support/code_owners.tsv");
+    let owners = RepositoryRecords::read("crates/piperine-language/tests/support/code_owners.tsv");
     let mut allowed: Vec<&str> = owners.lines().filter(|line| !line.starts_with('#') && !line.is_empty()).filter_map(|line| line.split('\t').next()).collect();
     allowed.sort_unstable();
     let listed = gaps.split("**Error codes of the spec that no source file mentions").nth(1).and_then(|s| s.split("by the elaborator.\n`").nth(1)).and_then(|s| s.split('`').next()).expect("section 10 lists the unraised codes");

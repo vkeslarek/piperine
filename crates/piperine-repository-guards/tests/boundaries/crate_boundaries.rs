@@ -1,4 +1,4 @@
-//! Structural guards for the three-crate solver split (SR-04, SR-05):
+//! Structural guards for the three-crate solver split:
 //! `piperine-solver` owns the events and the public face; `piperine-analog-solver`
 //! and `piperine-digital-solver` depend on nothing in the tree but the device ABI
 //! crate `piperine-abi` (MD-61), which is a leaf; they name nothing of each
@@ -27,7 +27,7 @@ impl SolverCrates {
     /// `[dev-dependencies.piperine-x]`, `[build-dependencies.piperine-x]`).
     fn workspace_dependencies(text: &str) -> Vec<String> {
         let mut out = Vec::new();
-        for line in text.lines().map(str::trim) {
+        for line in text.lines().map(str::trim).filter(|line| !line.contains(FIXTURES)) {
             if line.starts_with("piperine-") {
                 out.push(line.split(['=', ' ', '.']).next().unwrap_or("").to_string());
             } else if let Some(header) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
@@ -47,7 +47,7 @@ impl SolverCrates {
     fn sub_solver_violations(text: &str) -> Vec<String> {
         let mut out: Vec<String> = Self::workspace_dependencies(text).into_iter().filter(|d| d != ABI).collect();
         for line in text.lines().map(str::trim) {
-            if line.contains("path =") && !line.starts_with(ABI) {
+            if line.contains("path =") && !line.starts_with(ABI) && !line.starts_with(FIXTURES) {
                 out.push(format!("path dependency: {line}"));
             }
         }
@@ -59,6 +59,8 @@ impl SolverCrates {
 const ANALOG: &str = "piperine-analog-solver";
 /// The digital sub-solver crate.
 const DIGITAL: &str = "piperine-digital-solver";
+/// The dev-only crate of hand-written devices: the one in-tree edge a back-end crate's tests may add.
+const FIXTURES: &str = "piperine-device-fixtures";
 /// The owner crate over both sub-solvers.
 const OWNER: &str = "piperine-solver";
 /// The device ABI crate every sub-solver depends on.
@@ -67,17 +69,17 @@ const ABI: &str = "piperine-abi";
 /// The modules the analog sub-solver holds.
 const ANALOG_MODULES: &[&str] = &[
     "error.rs",
-    "math/mod.rs",
-    "math/num.rs",
+    "math.rs",
+    "math/number.rs",
     "math/linear.rs",
     "math/circular_array.rs",
-    "math/iv.rs",
+    "math/initial_value.rs",
     "math/faer.rs",
     "math/newton_raphson.rs",
     "math/integration.rs",
     "netlist.rs",
     "tolerances.rs",
-    "config.rs",
+    "configuration.rs",
     "convergence.rs",
     "stamp_validation.rs",
     "crossing.rs",
@@ -85,11 +87,11 @@ const ANALOG_MODULES: &[&str] = &[
 
 /// The modules the digital sub-solver holds.
 const DIGITAL_MODULES: &[&str] = &[
-    "advance.rs",
+    "engine/advance.rs",
     "dag.rs",
     "engine.rs",
     "error.rs",
-    "instant.rs",
+    "engine/instant.rs",
     "limits.rs",
     "net.rs",
     "observe.rs",
@@ -125,7 +127,7 @@ fn sub_solvers_depend_on_the_abi_crate_only() {
 #[test]
 fn abi_crate_is_a_leaf() {
     let text = SourceTree::crate_manifest(ABI);
-    assert!(!text.contains("path ="), "{ABI} manifest holds a path dependency");
+    assert!(!text.lines().any(|line| line.contains("path =") && !line.starts_with(FIXTURES)), "{ABI} manifest holds a path dependency");
     let deps = SolverCrates::workspace_dependencies(&text);
     assert!(deps.is_empty(), "{ABI} manifest names workspace crates: {deps:?}");
     let root = std::fs::read_to_string(SourceTree::workspace_root().join("Cargo.toml")).expect("read the root manifest");
@@ -174,8 +176,8 @@ fn each_sub_solver_holds_its_modules() {
 
 #[test]
 fn the_manifest_scan_reads_table_form_dependencies() {
-    let planted = "[package]\nname = \"x\"\n\n[dependencies.piperine-lang]\npath = \"../piperine-lang\"\n\n[dev-dependencies.piperine-ir]\nworkspace = true\n";
-    assert_eq!(SolverCrates::workspace_dependencies(planted), vec!["piperine-lang", "piperine-ir"]);
+    let planted = "[package]\nname = \"x\"\n\n[dependencies.piperine-language]\npath = \"../piperine-language\"\n\n[dev-dependencies.piperine-ir]\nworkspace = true\n";
+    assert_eq!(SolverCrates::workspace_dependencies(planted), vec!["piperine-language", "piperine-ir"]);
     assert_eq!(SolverCrates::workspace_dependencies("[dependencies]\npiperine-a = { path = \"a\" }\n"), vec!["piperine-a"]);
     assert!(SolverCrates::workspace_dependencies("[dependencies]\nfaer = \"1\"\n").is_empty());
 }

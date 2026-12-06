@@ -1,4 +1,4 @@
-//! A composite value as a host reads it (composite-values CV-21, CV-22; Q2 (c), D13): the bytes of
+//! A composite value as a host reads it (Q2 (c), D13): the bytes of
 //! a carried tuple, array, struct, enum or `Option` decoded with the IR's type arena into a
 //! `CompositeCell`, which renders as the language's literal syntax, as nested JSON and as dotted
 //! leaves, and names an enum's variant (the variant names live in the arena, never in the net's
@@ -6,10 +6,11 @@
 //! (`piperine_plan::CompositeLayout`); `CellShape` is the type read once from the arena, so a
 //! decoder needs no `Ir`.
 
-use piperine_ir::{FieldsForm, Ir, TypeKind, ValueType};
+use piperine_ir::{TypeFieldsForm, Ir, ModelTypeKind, ValueType};
 
 use crate::failure::Failure;
-use crate::table::Cell;
+use crate::number_cell::{FloatFormat, NumberCell, WideCell};
+use crate::table::TableCell;
 
 /// The type of a composite value as a decoder reads it: the arena's names and layout, copied.
 #[derive(Debug, Clone, PartialEq)]
@@ -23,7 +24,7 @@ pub enum CellShape {
         /// The path of the declaration (`std::logic::Logic`): what tells the library's type from a project's own alike.
         declaration: String,
         /// How the fields are written.
-        form: FieldsForm,
+        form: TypeFieldsForm,
         /// The fields, in order.
         fields: Vec<(String, CellShape)>,
     },
@@ -52,7 +53,7 @@ pub struct VariantShape {
     /// The tag value that names it.
     pub discriminant: i128,
     /// How its fields are written.
-    pub form: FieldsForm,
+    pub form: TypeFieldsForm,
     /// Its fields, in order.
     pub fields: Vec<(String, CellShape)>,
 }
@@ -61,23 +62,23 @@ impl CellShape {
     /// The shape of a pin holding `ty` in `ir`; `None` for a type no pin holds.
     pub fn of(ir: &Ir, ty: &ValueType) -> Option<CellShape> {
         match ty {
-            ValueType::Bool | ValueType::F64 | ValueType::UInt(_) | ValueType::Int(_) => Some(CellShape::Scalar(ty.clone())),
+            ValueType::Bool | ValueType::F64 | ValueType::UnsignedInteger(_) | ValueType::Integer(_) => Some(CellShape::Scalar(ty.clone())),
             ValueType::Tuple(parts) => parts.iter().map(|part| CellShape::of(ir, part)).collect::<Option<Vec<_>>>().map(CellShape::Tuple),
             ValueType::Array(element, length) => Some(CellShape::Array(Box::new(CellShape::of(ir, element)?), usize::try_from(*length).ok()?)),
             ValueType::Option(inner) => Some(CellShape::Option(Box::new(CellShape::of(ir, inner)?))),
             ValueType::Struct(id) => {
                 let data = ir.type_data(*id);
-                let TypeKind::Struct { form, fields } = &data.kind else { return None };
+                let ModelTypeKind::Struct { form, fields } = &data.kind else { return None };
                 Some(CellShape::Struct { name: data.name.clone(), declaration: data.path.clone(), form: *form, fields: CellShape::fields(ir, fields)? })
             }
             ValueType::Enum(id) => {
                 let data = ir.type_data(*id);
-                let TypeKind::Enum { tag_levels, variants } = &data.kind else { return None };
+                let ModelTypeKind::Enum { tag_levels, variants } = &data.kind else { return None };
                 let variants = variants
                     .iter()
                     .map(|v| Some(VariantShape { name: v.name.clone(), discriminant: v.discriminant, form: v.form, fields: CellShape::fields(ir, &v.fields)? }))
                     .collect::<Option<Vec<_>>>()?;
-                Some(CellShape::Enum { name: data.name.clone(), tag_width: Tag::width(*tag_levels), variants })
+                Some(CellShape::Enum { name: data.name.clone(), tag_width: CompositeTag::width(*tag_levels), variants })
             }
             // a pin of a number-width type is no composite shape: the host reads it as an exact number cell
             ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::Unit | ValueType::Fn(..) => None,
@@ -98,6 +99,27 @@ impl CellShape {
         let levels: u32 = name.strip_prefix("Logic<")?.strip_suffix('>')?.parse().ok()?;
         let [(first, CellShape::Scalar(_)), (second, CellShape::Scalar(_))] = fields.as_slice() else { return None };
         (first == "binary" && second == "value" && levels > 0).then_some(levels)
+    }
+
+    /// The width of the planes of the library's `Logic<N>` in this shape in bytes, and `N`; `None` for any other shape (a project's
+    /// own struct of the same name included).
+    pub fn logic_planes(&self) -> Option<(u32, usize)> {
+        let width = self.logic_levels()?;
+        let CellShape::Struct { fields, .. } = self else { return None };
+        let [(_, CellShape::Scalar(plane)), _] = fields.as_slice() else { return None };
+        let bytes = match plane {
+            number if NumberCell::is_number_width(number) => FloatFormat::of(number).map_or_else(|| 8 * WideCell::limb_count(Self::plane_levels(number)), FloatFormat::bytes),
+            other => CellShape::Scalar(other.clone()).width(),
+        };
+        Some((width, bytes))
+    }
+
+    /// The levels of an integer plane type.
+    fn plane_levels(ty: &ValueType) -> u32 {
+        match ty {
+            ValueType::UnsignedInteger(n) | ValueType::Integer(n) => *n,
+            _ => 1,
+        }
     }
 
     /// Whether this is an enum no variant of which has a field: its value is its tag.
@@ -149,7 +171,7 @@ impl CellShape {
         match self {
             CellShape::Scalar(ValueType::Bool) => 1,
             CellShape::Scalar(ValueType::F64) => 8,
-            CellShape::Scalar(ValueType::UInt(n) | ValueType::Int(n)) => Tag::width(*n),
+            CellShape::Scalar(ValueType::UnsignedInteger(n) | ValueType::Integer(n)) => CompositeTag::width(*n),
             CellShape::Scalar(_) => 0,
             CellShape::Struct { fields, .. } => fields.iter().map(|(_, shape)| shape.width()).sum(),
             CellShape::Tuple(parts) => parts.iter().map(CellShape::width).sum(),
@@ -160,9 +182,9 @@ impl CellShape {
     }
 
     /// The value of a pin's `bytes`: the variant's bare name for an enum with no payload, a
-    /// `Cell::Composite` for any other (an `Option` is `None` or `Some` of its payload). A length
+    /// `TableCell::Composite` for any other (an `Option` is `None` or `Some` of its payload). A length
     /// shorter than the value, or a tag that names no variant, is a `Failure`, never a guess.
-    pub fn decode(&self, bytes: &[u8]) -> Result<Cell, Failure> {
+    pub fn decode(&self, bytes: &[u8]) -> Result<TableCell, Failure> {
         let width = self.width();
         if bytes.len() < width {
             return Err(Failure::Backend(format!("cannot decode a composite value of {width} bytes from {} bytes", bytes.len())));
@@ -172,9 +194,9 @@ impl CellShape {
             return Err(Failure::Backend(format!("cannot decode a composite value from {bytes:?}: an enum's tag names no variant")));
         };
         Ok(match (&read, self.is_unit_enum()) {
-            (CompositeCell::Variant { variant, .. }, true) => Cell::Text(variant.clone()),
+            (CompositeCell::Variant { variant, .. }, true) => TableCell::Text(variant.clone()),
             (CompositeCell::Scalar(cell), _) => cell.clone(),
-            _ => Cell::Composite(Box::new(read)),
+            _ => TableCell::Composite(Box::new(read)),
         })
     }
 
@@ -186,7 +208,7 @@ impl CellShape {
                 let read = Self::read_fields(fields, bytes, at)?;
                 // a `Logic<N>` is its pattern of `N` characters (EU-15 AC 4), not the two planes it is made of
                 Some(match LogicCell::pattern(declaration, name, &read) {
-                    Some(pattern) => CompositeCell::Scalar(Cell::Text(pattern)),
+                    Some(pattern) => CompositeCell::Scalar(TableCell::Text(pattern)),
                     None => CompositeCell::Struct { name: name.clone(), form: *form, fields: read },
                 })
             }
@@ -202,7 +224,7 @@ impl CellShape {
             }
             CellShape::Enum { name, tag_width, variants } => {
                 let start = *at;
-                let tag = Tag::read(&bytes[start..start + tag_width]);
+                let tag = CompositeTag::read(&bytes[start..start + tag_width]);
                 *at = start + tag_width;
                 let variant = match variants.iter().find(|v| v.discriminant == tag) {
                     Some(variant) => variant,
@@ -223,17 +245,17 @@ impl CellShape {
     }
 
     /// The scalar of type `ty` at `*at`, moving `*at` past it.
-    fn scalar(ty: &ValueType, bytes: &[u8], at: &mut usize) -> Cell {
+    fn scalar(ty: &ValueType, bytes: &[u8], at: &mut usize) -> TableCell {
         if crate::number_cell::NumberCell::is_number_width(ty) {
-            let width = crate::number_cell::FloatFormat::of(ty).map_or_else(|| 8 * crate::number_cell::WideCell::limb_count(match ty { ValueType::UInt(n) | ValueType::Int(n) => *n, _ => 1 }), crate::number_cell::FloatFormat::bytes);
+            let width = crate::number_cell::FloatFormat::of(ty).map_or_else(|| 8 * crate::number_cell::WideCell::limb_count(match ty { ValueType::UnsignedInteger(n) | ValueType::Integer(n) => *n, _ => 1 }), crate::number_cell::FloatFormat::bytes);
             let cell = crate::number_cell::NumberCell::decode(ty, &bytes[*at..*at + width]);
             *at += width;
-            return cell.unwrap_or(Cell::Absent);
+            return cell.unwrap_or(TableCell::Absent);
         }
         let width = match ty {
             ValueType::Bool => 1,
             ValueType::F64 => 8,
-            ValueType::UInt(n) | ValueType::Int(n) => Tag::width(*n),
+            ValueType::UnsignedInteger(n) | ValueType::Integer(n) => CompositeTag::width(*n),
             _ => 0,
         };
         let mut word = [0u8; 8];
@@ -241,19 +263,19 @@ impl CellShape {
         *at += width;
         let raw = u64::from_le_bytes(word);
         match ty {
-            ValueType::Bool => Cell::Bool(raw != 0),
-            ValueType::F64 => Cell::Real(f64::from_bits(raw)),
-            ValueType::Int(_) => {
+            ValueType::Bool => TableCell::Bool(raw != 0),
+            ValueType::F64 => TableCell::Real(f64::from_bits(raw)),
+            ValueType::Integer(_) => {
                 let shift = 64 - 8 * width as u32;
-                Cell::Int(i128::from(((raw << shift) as i64) >> shift))
+                TableCell::Integer(i128::from(((raw << shift) as i64) >> shift))
             }
-            _ => Cell::Int(i128::from(raw)),
+            _ => TableCell::Integer(i128::from(raw)),
         }
     }
 }
 
 /// The four-state `Logic<N>` of the standard library as a host prints it: `N` characters of `0`, `1`, `x` and `z`, the
-/// highest level first (§22.1.1, EU-15 AC 4). The planes `binary` and `value` give each level its character.
+/// highest level first (§22.1.1). The planes `binary` and `value` give each level its character.
 struct LogicCell;
 
 impl LogicCell {
@@ -285,19 +307,19 @@ impl LogicCell {
     }
 
     /// The bits of a plane, low limb first: an integer of up to 64 levels or a wide one; `None` for a cell of no integer plane.
-    fn limbs(plane: &Cell) -> Option<Vec<u64>> {
+    fn limbs(plane: &TableCell) -> Option<Vec<u64>> {
         match plane {
-            Cell::Int(value) => Some(vec![*value as u64]),
-            Cell::Wide(wide) => Some(wide.limbs.clone()),
+            TableCell::Integer(value) => Some(vec![*value as u64]),
+            TableCell::Wide(wide) => Some(wide.limbs.clone()),
             _ => None,
         }
     }
 }
 
 /// The widths of a tag or an integer and a tag's value.
-struct Tag;
+struct CompositeTag;
 
-impl Tag {
+impl CompositeTag {
     /// The bytes of a tag or an integer of `levels` levels: 0, 1, 2, 4 or 8.
     fn width(levels: u32) -> usize {
         match levels {
@@ -321,14 +343,14 @@ impl Tag {
 /// its types and of an enum's variant.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CompositeCell {
-    /// A scalar part: `Cell::Real`, `Cell::Bool` or `Cell::Int`.
-    Scalar(Cell),
+    /// A scalar part: `TableCell::Real`, `TableCell::Bool` or `TableCell::Integer`.
+    Scalar(TableCell),
     /// A struct and its fields.
     Struct {
         /// The source name.
         name: String,
         /// How the fields are written.
-        form: FieldsForm,
+        form: TypeFieldsForm,
         /// The fields, in order.
         fields: Vec<(String, CompositeCell)>,
     },
@@ -343,7 +365,7 @@ pub enum CompositeCell {
         /// The variant's name.
         variant: String,
         /// How the fields are written.
-        form: FieldsForm,
+        form: TypeFieldsForm,
         /// The fields, in order.
         fields: Vec<(String, CompositeCell)>,
     },
@@ -354,7 +376,7 @@ pub enum CompositeCell {
 impl CompositeCell {
     /// The value in the language's literal syntax (`Pair { a: 7, b: true }`, `Wrap(1, 2)`,
     /// `[1, 2, 3]`, `(9, true)`, `Tx::Data { n: 5 }`, `Some(4)`), each scalar written by `scalar`.
-    pub fn literal(&self, scalar: &dyn Fn(&Cell) -> String) -> String {
+    pub fn literal(&self, scalar: &dyn Fn(&TableCell) -> String) -> String {
         match self {
             CompositeCell::Scalar(cell) => scalar(cell),
             CompositeCell::Struct { name, form, fields } => format!("{name}{}", Self::literal_fields(*form, fields, scalar)),
@@ -370,23 +392,23 @@ impl CompositeCell {
     }
 
     /// The fields of a struct or variant as the literal writes them after its name.
-    fn literal_fields(form: FieldsForm, fields: &[(String, CompositeCell)], scalar: &dyn Fn(&Cell) -> String) -> String {
+    fn literal_fields(form: TypeFieldsForm, fields: &[(String, CompositeCell)], scalar: &dyn Fn(&TableCell) -> String) -> String {
         match form {
-            FieldsForm::Unit => String::new(),
-            FieldsForm::Tuple => format!("({})", fields.iter().map(|(_, part)| part.literal(scalar)).collect::<Vec<_>>().join(", ")),
-            FieldsForm::Named => format!(" {{ {} }}", fields.iter().map(|(name, part)| format!("{name}: {}", part.literal(scalar))).collect::<Vec<_>>().join(", ")),
+            TypeFieldsForm::Unit => String::new(),
+            TypeFieldsForm::Tuple => format!("({})", fields.iter().map(|(_, part)| part.literal(scalar)).collect::<Vec<_>>().join(", ")),
+            TypeFieldsForm::Named => format!(" {{ {} }}", fields.iter().map(|(name, part)| format!("{name}: {}", part.literal(scalar))).collect::<Vec<_>>().join(", ")),
         }
     }
 
     /// The value as nested JSON (D13): a named struct an object, a tuple, an array and a tuple struct
     /// an array, a payload variant `{"Variant": ..}`, a unit variant its name as a string, `None`
     /// `null`, each scalar written by `scalar` and each name by `string`.
-    pub fn json(&self, scalar: &dyn Fn(&Cell) -> String, string: &dyn Fn(&str) -> String) -> String {
+    pub fn json(&self, scalar: &dyn Fn(&TableCell) -> String, string: &dyn Fn(&str) -> String) -> String {
         match self {
             CompositeCell::Scalar(cell) => scalar(cell),
             CompositeCell::Struct { form, fields, .. } => Self::json_fields(*form, fields, scalar, string),
             CompositeCell::Tuple(parts) | CompositeCell::Array(parts) => format!("[{}]", parts.iter().map(|part| part.json(scalar, string)).collect::<Vec<_>>().join(",")),
-            CompositeCell::Variant { variant, form: FieldsForm::Unit, .. } => string(variant),
+            CompositeCell::Variant { variant, form: TypeFieldsForm::Unit, .. } => string(variant),
             CompositeCell::Variant { variant, form, fields, .. } => format!("{{{}:{}}}", string(variant), Self::json_fields(*form, fields, scalar, string)),
             CompositeCell::Option(Some(inner)) => inner.json(scalar, string),
             CompositeCell::Option(None) => "null".to_string(),
@@ -394,25 +416,25 @@ impl CompositeCell {
     }
 
     /// The fields of a struct or variant as an object (named) or an array (positional).
-    fn json_fields(form: FieldsForm, fields: &[(String, CompositeCell)], scalar: &dyn Fn(&Cell) -> String, string: &dyn Fn(&str) -> String) -> String {
+    fn json_fields(form: TypeFieldsForm, fields: &[(String, CompositeCell)], scalar: &dyn Fn(&TableCell) -> String, string: &dyn Fn(&str) -> String) -> String {
         match form {
-            FieldsForm::Unit => "{}".to_string(),
-            FieldsForm::Tuple => format!("[{}]", fields.iter().map(|(_, part)| part.json(scalar, string)).collect::<Vec<_>>().join(",")),
-            FieldsForm::Named => format!("{{{}}}", fields.iter().map(|(name, part)| format!("{}:{}", string(name), part.json(scalar, string))).collect::<Vec<_>>().join(",")),
+            TypeFieldsForm::Unit => "{}".to_string(),
+            TypeFieldsForm::Tuple => format!("[{}]", fields.iter().map(|(_, part)| part.json(scalar, string)).collect::<Vec<_>>().join(",")),
+            TypeFieldsForm::Named => format!("{{{}}}", fields.iter().map(|(name, part)| format!("{}:{}", string(name), part.json(scalar, string))).collect::<Vec<_>>().join(",")),
         }
     }
 
     /// Every scalar leaf of the value with its dotted path from the value (`p.x`, `0`, `[2]`,
     /// `num[2]`); an enum is a leaf of its own, the variant's name under the empty path, and its
     /// payload leaves are `Variant.field`, an `Option` is `some` and `value`.
-    pub fn leaves(&self) -> Vec<(String, Cell)> {
+    pub fn leaves(&self) -> Vec<(String, TableCell)> {
         let mut found = Vec::new();
         self.collect("", &mut found);
         found
     }
 
     /// Adds to `found` the leaves of this value, named under `prefix`.
-    fn collect(&self, prefix: &str, found: &mut Vec<(String, Cell)>) {
+    fn collect(&self, prefix: &str, found: &mut Vec<(String, TableCell)>) {
         let join = |part: &str| if prefix.is_empty() { part.to_string() } else if part.is_empty() { prefix.to_string() } else { format!("{prefix}.{part}") };
         match self {
             CompositeCell::Scalar(cell) => found.push((prefix.to_string(), cell.clone())),
@@ -420,11 +442,11 @@ impl CompositeCell {
             CompositeCell::Tuple(parts) => parts.iter().enumerate().for_each(|(k, part)| part.collect(&join(&k.to_string()), found)),
             CompositeCell::Array(parts) => parts.iter().enumerate().for_each(|(k, part)| part.collect(&format!("{prefix}[{k}]"), found)),
             CompositeCell::Variant { variant, fields, .. } => {
-                found.push((prefix.to_string(), Cell::Text(variant.clone())));
+                found.push((prefix.to_string(), TableCell::Text(variant.clone())));
                 fields.iter().for_each(|(name, part)| part.collect(&join(&format!("{variant}.{name}")), found));
             }
             CompositeCell::Option(inner) => {
-                found.push((join("some"), Cell::Bool(inner.is_some())));
+                found.push((join("some"), TableCell::Bool(inner.is_some())));
                 if let Some(inner) = inner {
                     inner.collect(&join("value"), found);
                 }
@@ -433,7 +455,7 @@ impl CompositeCell {
     }
 
     /// The leaf named `path`, `None` when the value has none.
-    pub fn leaf(&self, path: &str) -> Option<Cell> {
+    pub fn leaf(&self, path: &str) -> Option<TableCell> {
         self.leaves().into_iter().find(|(name, _)| name == path).map(|(_, cell)| cell)
     }
 }
@@ -450,68 +472,68 @@ mod tests {
             CellShape::Struct {
                 name: "Pair".into(),
                 declaration: "Pair".into(),
-                form: FieldsForm::Named,
-                fields: vec![("a".into(), CellShape::Scalar(ValueType::UInt(8))), ("b".into(), CellShape::Scalar(ValueType::Bool))],
+                form: TypeFieldsForm::Named,
+                fields: vec![("a".into(), CellShape::Scalar(ValueType::UnsignedInteger(8))), ("b".into(), CellShape::Scalar(ValueType::Bool))],
             }
         }
 
-        fn tx() -> CellShape {
+        fn transmit_shape() -> CellShape {
             CellShape::Enum {
                 name: "Tx".into(),
                 tag_width: 1,
                 variants: vec![
-                    VariantShape { name: "Idle".into(), discriminant: 0, form: FieldsForm::Unit, fields: vec![] },
-                    VariantShape { name: "Data".into(), discriminant: 1, form: FieldsForm::Named, fields: vec![("n".into(), CellShape::Scalar(ValueType::UInt(3)))] },
+                    VariantShape { name: "Idle".into(), discriminant: 0, form: TypeFieldsForm::Unit, fields: vec![] },
+                    VariantShape { name: "Data".into(), discriminant: 1, form: TypeFieldsForm::Named, fields: vec![("n".into(), CellShape::Scalar(ValueType::UnsignedInteger(3)))] },
                 ],
             }
         }
 
-        fn text(cell: &Cell) -> String {
+        fn text(cell: &TableCell) -> String {
             match cell {
-                Cell::Real(v) => v.to_string(),
-                Cell::Bool(v) => v.to_string(),
-                Cell::Int(v) => v.to_string(),
-                Cell::Float(v) => v.text(),
-                Cell::Wide(v) => v.text(),
-                Cell::Text(v) => v.clone(),
-                Cell::Composite(_) => "composite".into(),
-                Cell::Absent => "absent".into(),
+                TableCell::Real(v) => v.to_string(),
+                TableCell::Bool(v) => v.to_string(),
+                TableCell::Integer(v) => v.to_string(),
+                TableCell::Float(v) => v.text(),
+                TableCell::Wide(v) => v.text(),
+                TableCell::Text(v) => v.clone(),
+                TableCell::Composite(_) => "composite".into(),
+                TableCell::Absent => "absent".into(),
             }
         }
     }
 
     #[test]
     fn a_struct_reads_its_fields_and_prints_as_a_literal() {
-        let Cell::Composite(value) = Shapes::pair().decode(&[7, 1]).expect("decodes") else { panic!("a composite") };
+        let TableCell::Composite(value) = Shapes::pair().decode(&[7, 1]).expect("decodes") else { panic!("a composite") };
         assert_eq!(value.literal(&Shapes::text), "Pair { a: 7, b: true }");
         assert_eq!(value.leaves().iter().map(|(n, c)| format!("{n}={}", Shapes::text(c))).collect::<Vec<_>>(), ["a=7", "b=true"]);
-        assert_eq!(value.leaf("b"), Some(Cell::Bool(true)));
+        assert_eq!(value.leaf("b"), Some(TableCell::Bool(true)));
         assert_eq!(value.leaf("zz"), None);
-        let Cell::Composite(zero) = Shapes::pair().decode(&[0, 0]).expect("decodes") else { panic!("a composite") };
+        let TableCell::Composite(zero) = Shapes::pair().decode(&[0, 0]).expect("decodes") else { panic!("a composite") };
         assert_eq!(zero.literal(&Shapes::text), "Pair { a: 0, b: false }", "all-zero bytes are a value, not an unknown");
     }
 
     #[test]
     fn an_enum_reads_its_variant_name_and_a_tag_no_variant_names_is_a_failure() {
-        let Cell::Composite(value) = Shapes::tx().decode(&[1, 5]).expect("decodes") else { panic!("a composite") };
+        let TableCell::Composite(value) = Shapes::transmit_shape().decode(&[1, 5]).expect("decodes") else { panic!("a composite") };
         assert_eq!(value.literal(&Shapes::text), "Tx::Data { n: 5 }");
         assert_eq!(value.leaves().iter().map(|(n, c)| format!("{n}={}", Shapes::text(c))).collect::<Vec<_>>(), ["=Data", "Data.n=5"]);
         assert_eq!(value.json(&Shapes::text, &|s| format!("\"{s}\"")), "{\"Data\":{\"n\":5}}");
-        assert!(Shapes::tx().decode(&[2, 0]).is_err(), "tag 2 names no variant: a failure, never a guess");
+        assert!(Shapes::transmit_shape().decode(&[2, 0]).is_err(), "tag 2 names no variant: a failure, never a guess");
         let units = CellShape::Enum {
             name: "Mode".into(),
             tag_width: 1,
-            variants: vec![VariantShape { name: "Off".into(), discriminant: 0, form: FieldsForm::Unit, fields: vec![] }, VariantShape { name: "Run".into(), discriminant: 2, form: FieldsForm::Unit, fields: vec![] }],
+            variants: vec![VariantShape { name: "Off".into(), discriminant: 0, form: TypeFieldsForm::Unit, fields: vec![] }, VariantShape { name: "Run".into(), discriminant: 2, form: TypeFieldsForm::Unit, fields: vec![] }],
         };
-        assert_eq!(units.decode(&[2]).expect("decodes"), Cell::Text("Run".into()), "an enum with no payload reads as its variant's name");
+        assert_eq!(units.decode(&[2]).expect("decodes"), TableCell::Text("Run".into()), "an enum with no payload reads as its variant's name");
     }
 
     #[test]
     fn a_shape_holds_the_payload_leaf_of_a_variant_the_value_does_not_hold() {
-        let Cell::Composite(idle) = Shapes::tx().decode(&[0, 0]).expect("decodes") else { panic!("a composite") };
+        let TableCell::Composite(idle) = Shapes::transmit_shape().decode(&[0, 0]).expect("decodes") else { panic!("a composite") };
         assert_eq!(idle.leaf("Data.n"), None, "the value holds Idle");
-        assert!(Shapes::tx().can_hold_leaf("Data.n"), "the shape holds the leaf of Data");
-        assert!(!Shapes::tx().can_hold_leaf("Data.m"), "no variant has an `m`");
+        assert!(Shapes::transmit_shape().can_hold_leaf("Data.n"), "the shape holds the leaf of Data");
+        assert!(!Shapes::transmit_shape().can_hold_leaf("Data.m"), "no variant has an `m`");
         assert!(Shapes::pair().can_hold_leaf("b") && !Shapes::pair().can_hold_leaf("c"));
     }
 }

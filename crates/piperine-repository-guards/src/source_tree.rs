@@ -26,7 +26,7 @@ impl RustSource {
         &self.crate_name
     }
 
-    /// Whether the file is test code: under a `tests/` directory, or reached by a `#[cfg(test)]`
+    /// Whether the file is test code: under a `tests/` directory, in a `-fixtures` crate, or reached by a `#[cfg(test)]`
     /// module declaration or by a declaration written in test code.
     pub fn is_test(&self) -> bool {
         self.is_test
@@ -105,7 +105,7 @@ impl SourceTree {
             .into_iter()
             .map(|(path, text)| RustSource {
                 crate_name: Self::crate_name_of(&path),
-                is_test: path.components().any(|c| c.as_os_str() == "tests"),
+                is_test: path.components().any(|c| c.as_os_str() == "tests") || Self::is_fixtures_crate(&Self::crate_name_of(&path)),
                 line_count: text.lines().count(),
                 syntax: syn::parse_file(&text).map_err(|error| error.to_string()),
                 text,
@@ -114,6 +114,12 @@ impl SourceTree {
             .collect();
         Self::mark_reached_test_files(&mut files);
         SourceTree { files }
+    }
+
+    /// Whether a crate exists only to give tests their fixtures (`piperine-device-fixtures`): its sources are test
+    /// code, yet its type names stay unique like product code's, so one device is never declared twice.
+    pub fn is_fixtures_crate(crate_name: &str) -> bool {
+        crate_name.ends_with("-fixtures")
     }
 
     /// The crate directory name of a path under `crates/`, `piperine` otherwise.
@@ -189,6 +195,13 @@ impl SourceTree {
 }
 
 impl SourceTree {
+    /// The text of every `.msl` file under the workspace's `crates/` and `examples/`.
+    pub fn msl_texts_of_workspace() -> Vec<String> {
+        let root = Self::workspace_root();
+        let paths = ["crates", "examples"].iter().flat_map(|directory| Self::files_under(&root.join(directory)));
+        paths.filter(|path| path.extension().is_some_and(|extension| extension == "msl")).filter_map(|path| std::fs::read_to_string(path).ok()).collect()
+    }
+
     /// Every file under `directory`, recursively, in path order. A directory that cannot be read
     /// is a panic naming it: a guard over a tree that moved must fail, not pass over nothing.
     pub fn files_under(directory: &Path) -> Vec<PathBuf> {

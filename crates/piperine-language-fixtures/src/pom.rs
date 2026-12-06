@@ -1,0 +1,65 @@
+//! Helpers shared by the `pom_*` targets (`#[path]`-included, never a target
+//! itself): build a design from one source text, list its diagnostic codes.
+
+use piperine_language::pom::{Design, StandardLibrary};
+
+/// A design built from one source text and the codes of its diagnostics.
+pub struct PomSource;
+
+impl PomSource {
+    /// A design of one in-memory root file named `top.msl`, over an empty standard library: the
+    /// targets that use it test lowering, resolution and structure, not the library's content.
+    pub fn build(src: &str) -> Design {
+        Design::builder().std_source("lib.msl", "pub mod prelude;\n").std_source("prelude.msl", "").source("top.msl", src).build()
+    }
+
+    /// The same, over a standard library of the library traits, the `Option` their signatures name and the methods of the
+    /// numbers, the arrays, ranges and iterators (`std/traits.msl`, `std/option.msl`, `std/numbers.msl` and
+    /// `std/sequences.msl`, re-exported by the prelude with `Option`'s variants): a source that names `Repr`, `PartialEq` or
+    /// another library trait in a bound, a derive or an `impl`, writes an `Option` or calls a method of Appendix H
+    /// (`x.sqrt()`, `a.iter()`).
+    pub fn with_traits(src: &str) -> Design {
+        let traits = StandardLibrary::file("std/traits.msl").expect("the embedded library declares its traits");
+        let option = StandardLibrary::file("std/option.msl").expect("the embedded library declares `Option`");
+        let numbers = StandardLibrary::file("std/numbers.msl").expect("the embedded library declares the methods of the numbers");
+        let sequences = StandardLibrary::file("std/sequences.msl").expect("the embedded library declares the sequences");
+        Design::builder()
+            .std_source("lib.msl", "pub mod prelude;\npub mod traits;\npub mod option;\npub mod numbers;\npub mod sequences;\n")
+            .std_source("traits.msl", traits)
+            .std_source("option.msl", option)
+            .std_source("numbers.msl", numbers)
+            .std_source("sequences.msl", sequences)
+            .std_source("prelude.msl", "pub use crate::traits::*;\npub use crate::option::*;\npub use crate::option::Option::*;\npub use crate::sequences::*;\n")
+            .source("top.msl", src)
+            .build()
+    }
+
+    /// The same, over a standard library of the library traits, `Option`, the methods of Appendix H and the core primitives
+    /// (`std/traits.msl`, `std/option.msl`, `std/numbers.msl`, `std/sequences.msl` and `std/core.msl`, re-exported by the
+    /// prelude): a source that calls `now()`, `temperature()`, `potential(a, b)`,
+    /// `ddx` or another core function of §14, places `ddt`, `cross` or another core module, reads `settle`, or names
+    /// `Analysis`.
+    pub fn with_core(src: &str) -> Design {
+        let traits = StandardLibrary::file("std/traits.msl").expect("the embedded library declares its traits");
+        let option = StandardLibrary::file("std/option.msl").expect("the embedded library declares `Option`");
+        let numbers = StandardLibrary::file("std/numbers.msl").expect("the embedded library declares the methods of the numbers");
+        let sequences = StandardLibrary::file("std/sequences.msl").expect("the embedded library declares the sequences");
+        let core = StandardLibrary::file("std/core.msl").expect("the embedded library declares its core functions");
+        Design::builder()
+            .std_source("lib.msl", "pub mod prelude;\npub mod traits;\npub mod option;\npub mod numbers;\npub mod sequences;\npub mod core;\n")
+            .std_source("traits.msl", traits)
+            .std_source("option.msl", option)
+            .std_source("numbers.msl", numbers)
+            .std_source("sequences.msl", sequences)
+            .std_source("core.msl", core)
+            .std_source("prelude.msl", "pub use crate::traits::*;\npub use crate::option::*;\npub use crate::option::Option::*;\npub use crate::sequences::*;\npub use crate::core::*;\npub use crate::core::solve::*;\npub use crate::core::analog::*;\npub use crate::core::structure::*;\n")
+            .source("top.msl", src)
+            .build()
+    }
+
+    /// The code of every diagnostic of the design, in order.
+    pub fn codes(design: &Design) -> Vec<String> {
+        design.diagnostics().iter().map(|d| d.diagnostic.code.to_string()).collect()
+    }
+}
+

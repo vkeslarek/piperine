@@ -1,0 +1,50 @@
+//! Output and files (§22.6): `log`, `finish`, `fatal`, the checks `check`, `require`, `cover`, `target`, `include_str`, and the two text parsers.
+
+#[derive(Repr, PartialEq)]
+pub enum Severity {
+    Info,
+    Warning,
+    Error,
+}
+
+pub fn log(severity: Severity, msg: str) {
+    emit("log", severity: severity, msg: msg);
+}
+
+/// End the run (§19 rule 4): the one writer of the stream `sim`. A parameter left out writes no field.
+pub extern "intrinsic" fn finish(failed: Option<bool>, msg: Option<str>);
+
+pub fn fatal(msg: str) {
+    finish(failed: true, msg: msg);
+}
+
+/// Record a check (§19 rule 4): the one writer of the stream `checks`. A parameter left out writes no field.
+pub extern "intrinsic" fn check(kind: str, name: str, pass: Option<bool>, margin: Option<f64>);
+
+/// A condition that must hold: a pass or a failure.
+pub fn require(name: str, pass: bool) {
+    check("require", name, pass: pass);
+}
+
+/// A condition worth reaching; the host counts the hits.
+pub fn cover(name: str, hit: bool) {
+    check("cover", name, pass: hit);
+}
+
+/// A number to keep at or above zero: an objective or a constraint of an optimization (§23.2).
+pub fn target(name: str, margin: f64) {
+    check("target", name, margin: margin);
+}
+
+/// The text of the file at `path`, read at elaboration (§20).
+pub const extern "intrinsic" fn include_str(path: str) -> str;
+
+/// The rows `parse_table` reads: an `f64` or a tuple of `f64`; the core gives the trait to those types.
+pub trait TableRow {}
+
+/// The elements `parse_hex` reads: the integer types; the core gives the trait to them.
+pub trait Integer {}
+
+pub const extern "intrinsic" fn parse_table<Row: TableRow, const N: usize>(text: str) -> [Row; N];
+
+pub const extern "intrinsic" fn parse_hex<T: Integer, const N: usize>(text: str) -> [T; N];

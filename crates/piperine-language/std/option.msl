@@ -1,0 +1,40 @@
+//! The optional value (§1, §3.2, Appendix H.4): the enum `Option`, whose variants the prelude re-exports.
+
+/// A value of type `T` or none (§3.3). `?` (§1.8.14), a trailing parameter left out (§3.2.2) and an argument that is its
+/// implicit `Some` (§3.2.3) are this enum's; the core gives it its layout (§2) and the methods of Appendix H.4.
+pub enum Option<T> {
+    /// No value.
+    None,
+    /// A value of type `T`.
+    Some(T),
+}
+
+/// The methods of `Option` (Appendix H.4), whose bodies the core gives: it holds the representation an option has.
+impl<T> Option<T> {
+    /// Whether the value is a `Some`.
+    pub extern "intrinsic" fn is_some(self) -> bool;
+
+    /// Whether the value is `None`.
+    pub extern "intrinsic" fn is_none(self) -> bool;
+
+    /// The payload of a `Some`; panics on `None` (§1 rule 11).
+    pub extern "intrinsic" fn unwrap(self) -> T;
+
+    /// The payload of a `Some`; panics on `None` with `msg`.
+    pub extern "intrinsic" fn expect(self, msg: str) -> T;
+
+    /// The payload of a `Some`, `d` on `None`; `d` is always evaluated.
+    pub extern "intrinsic" fn unwrap_or(self, d: T) -> T;
+
+    /// The payload of a `Some`, `f()` on `None`; `f` is called only then.
+    pub extern "intrinsic" fn unwrap_or_else<F: Fn() -> T>(self, f: F) -> T;
+
+    /// `Some(f(v))` for `Some(v)`, `None` for `None`.
+    pub extern "intrinsic" fn map<U, F: Fn(T) -> U>(self, f: F) -> Option<U>;
+
+    /// `f(v)` for `Some(v)`, `None` for `None`.
+    pub extern "intrinsic" fn and_then<U, F: Fn(T) -> Option<U>>(self, f: F) -> Option<U>;
+
+    /// The value when it is a `Some`, `o` otherwise.
+    pub extern "intrinsic" fn or(self, o: Option<T>) -> Option<T>;
+}

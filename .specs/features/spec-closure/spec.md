@@ -1,5 +1,7 @@
 # Spec Closure Specification
 
+> **Refine before execution (user, 2026-11-29).** Written before `code-clarity` (renamed crates and types, no language special cases, `std` declarations), before `device-abi-simplification` and the other features queued ahead of it; re-read it against the code of the day and amend it before planning tasks. V1 position: 6 in the order of `ROADMAP.md`. Runs together with `conformance`, after `spice-models` phases 0 and 9 (`alias`, `convolve`) so the language and the core are closed in one pass.
+
 **Approved**: 2026-11-18 - user: "Sobre as open questions, vou de aceito todas ok?" (every open question takes its recommended option; exceptions noted where the user decided otherwise)
 
 Opened 2026-11-17 from `GAPS.md` (audit of 2026-11-17) at the user's request: "gostaria que
@@ -299,9 +301,9 @@ the use of `E0106` (from `params-and-io` Q2) for fixed-point mismatches.
   AC 3). `host-ii` (in flight) for a digital-only transient if SC-08 AC 4 runs `Front` without an
   analog node (`Front` has no `analog` block: L56).
 - **Touches:** `docs/spec/` Part I §1, Part V §15 to §15.2, Appendix C.2 and C.2.3, Appendix G;
-  `crates/piperine-lang/tests/spec_text.rs`; a new `crates/piperine-api/tests/instant_order.rs`;
+  `crates/piperine-language/tests/spec_text.rs`; a new `crates/piperine-api/tests/instant_order.rs`;
   `ROADMAP.md`, `.specs/STATE.md`, `README.md`, `docs/index.md`, `mkdocs.yml`; the removed or
-  moved files of Q4. Under Q1 (a) and Q2 (a) or (b): `piperine-lang` (types, elaboration),
+  moved files of Q4. Under Q1 (a) and Q2 (a) or (b): `piperine-language` (types, elaboration),
   `piperine-ir`, `piperine-transpile`.
 - **Size:** S if Q1 and Q2 are declined (about 10 tasks: the two rules, §15, C.2.3, documents).
   M if both are adopted (about 22 tasks: fixed point about 8, signal `where` about 4).

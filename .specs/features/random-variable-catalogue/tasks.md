@@ -11,12 +11,12 @@ Implement with the `tlc-spec-driven` skill: activate by name, follow its Execute
 
 | Layer | Type | Expectation | Location | Command |
 |---|---|---|---|---|
-| lang | integration | RVCAT-01/07 parse+elab+catalogue carrier | `vams_param_distributions.rs` (new) | `cargo test -p piperine-lang --test vams_param_distributions` |
+| lang | integration | RVCAT-01/07 parse+elab+catalogue carrier | `vams_param_distributions.rs` (new) | `cargo test -p piperine-language --test vams_param_distributions` |
 | api/host | integration | RVCAT-02..06, 08 | migrate `monte_carlo_{sampling,report,compile_once}`, `center_policy`, root `tol_inert` | `cargo test -p piperine-api; cargo test --test tol_inert` |
 
 ## Gate Check Commands
 
-Quick: `CARGO_TARGET_DIR=/var/tmp/piperine-target cargo test -p piperine-lang` · Full: `cargo test -p piperine-api && cargo test --test tol_inert` · Build: zero warnings + final workspace sweep.
+Quick: `CARGO_TARGET_DIR=/var/tmp/piperine-target cargo test -p piperine-language` · Full: `cargo test -p piperine-api && cargo test --test tol_inert` · Build: zero warnings + final workspace sweep.
 
 ## Execution Plan
 

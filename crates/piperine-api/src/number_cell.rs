@@ -1,5 +1,5 @@
 //! `FloatCell` and `WideCell`: the values of `f16`, `f32`, `f128` and of the integers wider than
-//! 64 bits as a host holds them (composite-values phase D, CV-29 to CV-32, user Q2 (c)): exact, never
+//! 64 bits as a host holds them (user Q2 (c)): exact, never
 //! through an `f64`. A float is its IEEE 754 bit pattern and its format; an integer is its
 //! two's complement limbs, its width and its sign. Their text is the shortest decimal that reads back
 //! to the same value (floats, QD6) and the exact decimal (integers); the plot gets the nearest `f64`.
@@ -11,7 +11,7 @@ use piperine_numbers::format::{BinaryFormat, FloatClass};
 use piperine_numbers::limbs::Limbs;
 
 use crate::failure::Failure;
-use crate::table::Cell;
+use crate::table::TableCell;
 
 /// The interchange format of a float cell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,7 +86,7 @@ impl FloatCell {
 
     /// Whether the value is neither NaN nor an infinity.
     pub fn is_finite(&self) -> bool {
-        !matches!(self.format.binary().classify(self.bits), FloatClass::NaN | FloatClass::Infinite)
+        !matches!(self.format.binary().classify(self.bits), FloatClass::NotANumber | FloatClass::Infinite)
     }
 
     /// The nearest `f64`, rounded once from the value (a plot's coordinate).
@@ -115,8 +115,8 @@ impl WideCell {
     /// The value of the pin bytes `bytes` of the integer type `ty` (`U64` limbs, low first, the limb boundary sign-extended).
     pub fn from_bytes(ty: &ValueType, bytes: &[u8]) -> Option<WideCell> {
         let (signed, width) = match ty {
-            ValueType::UInt(width) => (false, *width),
-            ValueType::Int(width) => (true, *width),
+            ValueType::UnsignedInteger(width) => (false, *width),
+            ValueType::Integer(width) => (true, *width),
             _ => return None,
         };
         if bytes.len() != 8 * Self::limb_count(width) {
@@ -193,15 +193,15 @@ pub struct NumberCell;
 impl NumberCell {
     /// Whether `ty` is a type whose cell is a `FloatCell` or a `WideCell`.
     pub fn is_number_width(ty: &ValueType) -> bool {
-        FloatFormat::of(ty).is_some() || matches!(ty, ValueType::UInt(width) | ValueType::Int(width) if *width > 64)
+        FloatFormat::of(ty).is_some() || matches!(ty, ValueType::UnsignedInteger(width) | ValueType::Integer(width) if *width > 64)
     }
 
     /// The cell of the pin bytes `bytes` of a value of the number-width type `ty`; a length other than the type's is a `Failure`.
-    pub fn decode(ty: &ValueType, bytes: &[u8]) -> Result<Cell, Failure> {
+    pub fn decode(ty: &ValueType, bytes: &[u8]) -> Result<TableCell, Failure> {
         let wrong = || Failure::Backend(format!("cannot decode a value of type {ty} from {} bytes", bytes.len()));
         if let Some(format) = FloatFormat::of(ty) {
-            return FloatCell::from_bytes(format, bytes).map(Cell::Float).ok_or_else(wrong);
+            return FloatCell::from_bytes(format, bytes).map(TableCell::Float).ok_or_else(wrong);
         }
-        WideCell::from_bytes(ty, bytes).map(Cell::Wide).ok_or_else(wrong)
+        WideCell::from_bytes(ty, bytes).map(TableCell::Wide).ok_or_else(wrong)
     }
 }

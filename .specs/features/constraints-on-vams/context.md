@@ -168,7 +168,7 @@ still has `not_defined` and `digital` lists for exactly this distinction.
   supplies the primitives and **piperine already implements them**:
   §9.13.2's `$rdist_normal(seed, mean, stddev)`, `$rdist_uniform`,
   `$random`, and the `$dist_*` family are live in
-  `crates/piperine-lang/src/eval/tasks.rs`. So the follow-up that restores
+  `crates/piperine-language/src/eval/tasks.rs`. So the follow-up that restores
   Monte-Carlo/`monte_carlo_*` coverage does not need new sampling syntax —
   it re-anchors `tol gauss(…)` onto the LRM functions that already exist.
   Recorded here so that follow-up starts from this finding rather than

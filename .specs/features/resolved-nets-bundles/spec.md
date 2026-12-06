@@ -1,5 +1,7 @@
 # Resolved Nets: Bundles Specification
 
+> **Refine before execution (user, 2026-11-29).** Written before `code-clarity` (renamed crates and types, no language special cases, `std` declarations), before `device-abi-simplification` and the other features queued ahead of it; re-read it against the code of the day and amend it before planning tasks. V1 position: 2 in the order of `ROADMAP.md`.
+
 **Approved**: 2026-11-21 - under the user's standing AFK rule - user: "Eu gostaria que engatilhasse até o 12" and, 2026-11-21, "pode ir tocando como previsto, parando só depois da revisão no item 13" (the amendment of 2026-11-21 below; the criteria of 2026-11-18 stand under the user's "Sobre as open questions, vou de aceito todas ok?")
 **Amended**: 2026-11-22 - the explicit-unknowns model (MD-78), amendment A6 below; every rule it applies is a decision the user took on 2026-11-21, quoted there. No question is open.
 
@@ -213,9 +215,9 @@ blocked.
 **Acceptance Criteria** (BN-08):
 
 1. WHEN this feature merges THEN `GAPS.md` SHALL no longer list L25, and §9 SHALL give Part II §7 its new share.
-2. WHEN a task first raises `E0260`, `E0261`, `E0262` or `E0264` THEN that commit SHALL delete the code's row from `crates/piperine-lang/tests/support/code_owners.tsv`, so the guard `spec_codes` passes (`resolved-nets` design D16).
+2. WHEN a task first raises `E0260`, `E0261`, `E0262` or `E0264` THEN that commit SHALL delete the code's row from `crates/piperine-language/tests/support/code_owners.tsv`, so the guard `spec_codes` passes (`resolved-nets` design D16).
 
-**Independent Test**: `cargo test -p piperine-cli --test docs` and `cargo test -p piperine-lang --test spec_codes`.
+**Independent Test**: `cargo test -p piperine-cli --test docs` and `cargo test -p piperine-language --test spec_codes`.
 
 ---
 

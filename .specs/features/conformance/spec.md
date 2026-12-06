@@ -1,5 +1,7 @@
 # Conformance Specification
 
+> **Refine before execution (user, 2026-11-29).** Written before `code-clarity` (renamed crates and types, no language special cases, `std` declarations), before `device-abi-simplification` and the other features queued ahead of it; re-read it against the code of the day and amend it before planning tasks. V1 position: 6 in the order of `ROADMAP.md`. U1 (device twins) moves to `spice-models` (its parity work); this feature runs together with `spec-closure`.
+
 **Approved**: 2026-11-18 - user: "Sobre as open questions, vou de aceito todas ok?" (every open question takes its recommended option; exceptions noted where the user decided otherwise)
 
 What runs today is proven on seven small analog circuits and on the buck's own SPEC. This feature gives every other claim an oracle that can falsify it: ngspice twins for every device and domain, an external oracle for digital and mixed behaviour, the galleries run against their traces, a test for every rule of Part V, AC and DC of mixed designs, and a stated meaning for backend agreement past the interpreter's subset.
@@ -10,7 +12,7 @@ Nothing below is decided. Each question has options and the planner's recommenda
 
 | # | Question | Options | Recommendation |
 | - | -------- | ------- | -------------- |
-| Q1 | The MSL standard library has no device model: `crates/piperine-lang/std/` holds natures, carriers, the analog functions of §22 and converters, and `tests/ngspice/devices.msl` holds `Resistor`, `Capacitor`, `Vsource`, `Isource` and `Diode`. Where do the new MOS 1 to 3, BJT and JFET models live? | **A.** In the parity fixture library (`tests/ngspice/devices.msl`, or one file per device family beside it). **B.** In an MSL package of their own (`spice`) that users can depend on, the twins importing it. **C.** In `std` (a change of §22) | **A.** They exist to be compared. B makes them a user surface with its own versioning; it can lift them later unchanged |
+| Q1 | The MSL standard library has no device model: `crates/piperine-language/std/` holds natures, carriers, the analog functions of §22 and converters, and `tests/ngspice/devices.msl` holds `Resistor`, `Capacitor`, `Vsource`, `Isource` and `Diode`. Where do the new MOS 1 to 3, BJT and JFET models live? | **A.** In the parity fixture library (`tests/ngspice/devices.msl`, or one file per device family beside it). **B.** In an MSL package of their own (`spice`) that users can depend on, the twins importing it. **C.** In `std` (a change of §22) | **A.** They exist to be compared. B makes them a user surface with its own versioning; it can lift them later unchanged |
 | Q2 | What is the oracle for digital and mixed behaviour (U2)? | **A.** The spec's own traced examples, turned into golden records by hand (§15.1, F.5, the galleries' trace tables). **B.** External simulators: Icarus Verilog twins for digital-only designs (`iverilog` is installed) and ngspice XSPICE twins (digital code models with `adc_bridge`/`dac_bridge`; `digital.cm` ships with the installed ngspice-47) for mixed ones, compared by event times and values. **C.** A second implementation: extend the frozen interpreter to digital | **A and B.** A is exact but only as wide as the spec's examples; B is independent and as wide as the twins written. C doubles the cost of every language feature (Q3) |
 | Q3 | What does "the two backends agree" mean past the interpreter's M1 analog subset (U9)? | **A.** The interpreter stays frozen. Inside the subset, every program of the tree runs on both backends and agrees bit for bit; outside it, the interpreter refuses by name, and the compiled backend's second opinion is the external oracles of Q2 and the ngspice twins. **B.** Extend the interpreter to the whole language. **C.** Retire the interpreter | **A.** It keeps the one second implementation that exists honest and gives every other construct an independent oracle instead |
 | Q4 | `four_diode` and `disto_diode` need a host Fourier analysis (`GAPS.md` H2's Fourier and distortion row), which the coverage map assigns to no feature. Who owns it? | **A.** This feature: a host Fourier of transient rows, as §16.3 defines distortion and harmonic measures; `four_diode` against ngspice `fourier`, `disto_diode` against ngspice `.disto` at its stated small amplitude. **B.** Another feature (e.g. `host-iii`); the two twins stay listed as blocked by it | ~~A~~ **Resolved by the orchestrator (2026-11-17): B.** `host-analyses` owns Fourier and distortion (HAN-05 to HAN-08, written in parallel); `four_diode` and `disto_diode` wait on it and assert its refusal until then |
@@ -176,7 +178,7 @@ A claim nothing can falsify is not a property of the product (MD-38).
 2. The gate SHALL accept an exclusion row only when it names the owning feature and the `GAPS.md` id that blocks the rule.
 3. IF a `SPEC-COVERS` line names an id that Part V does not define, or sits in a file with no test THEN the gate SHALL fail naming it.
 
-**Independent Test**: `cargo test -p piperine-solver --test part_v_rules` and `cargo test -p piperine-lang --test spec_rule_coverage`.
+**Independent Test**: `cargo test -p piperine-solver --test part_v_rules` and `cargo test -p piperine-language --test spec_rule_coverage`.
 
 ---
 
@@ -248,7 +250,7 @@ A claim nothing can falsify is not a property of the product (MD-38).
 1. WHEN this feature merges THEN `GAPS.md` SHALL no longer list U1, U2, U4, U6, U8 and U9, and `ROADMAP.md` SHALL mark the feature delivered with its commit.
 2. WHEN this feature merges THEN Appendix C.2.3's conformance set SHALL name the tests that run it.
 
-**Independent Test**: `cargo test -p piperine-cli --test docs`, `cargo test -p piperine-lang --test spec_text`.
+**Independent Test**: `cargo test -p piperine-cli --test docs`, `cargo test -p piperine-language --test spec_text`.
 
 ---
 
@@ -318,7 +320,7 @@ L: about 55 tasks in six phases. Device models and the analog twins (16), the di
 
 - The user, 2026-11-17: "gostaria que abrisse feature e escrevesse a spec para todos esses gaps… Preciso que TODOS os gaps estejam endereçados ok?".
 - `GAPS.md` §8 U1, U2, U4, U6, U8, U9; §9 (galleries 0 % proven); §7 H2.
-- `tests/ngspice/` (50 `.cir`, 7 `.msl` twins, `devices.msl`); `crates/piperine-lang/std/` (no device model); `crates/piperine-parity/tests/{parity_corpus,backends,twins}.rs`; `crates/piperine-lang/tests/std_galleries.rs`.
+- `tests/ngspice/` (50 `.cir`, 7 `.msl` twins, `devices.msl`); `crates/piperine-language/std/` (no device model); `crates/piperine-parity/tests/{parity_corpus,backends,twins}.rs`; `crates/piperine-language/tests/std_galleries.rs`.
 - `docs/spec/part_v_execution.md` §15 (T1 to T6, I1 to I8, S1 to S7, §15.1), §16 (O1 to O5, H1 to H7, §16.1), §17; `part_vi_io.md` §19 rules 7, 8; `appendix_c_implementation.md` C.2.3; Appendices D, E, F.
 - `.specs/STATE.md` MD-38 (parity is measured), MD-51 (conformance declared at the test).
 - Installed tools, 2026-11-17: ngspice-47 with `digital.cm`, `iverilog`.

@@ -1,5 +1,5 @@
 //! The host's view of an accepted step: the seam a host puts a recorder on, so it can keep the
-//! rows it prints and not the steps the solver took (feature `long-run`, LR-01).
+//! rows it prints and not the steps the solver took.
 //!
 //! The owner calls `StepObserver::step` once for the start of a transient and once for every
 //! accepted step, right after the sink has been handed every observation up to the step's time
@@ -18,14 +18,16 @@ pub trait StepObserver {
 /// A reader of discrete nets by id, over a `DiscreteSide`. Kept: it erases the side's type behind `StepView`,
 /// which a host names without parameters; `DiscreteSide` has an associated `Mark` and is not object safe.
 pub(super) trait NetRead {
+    /// The current bytes of a discrete net, if the side knows its identifier.
     fn net(&self, id: u32) -> Option<&[u8]>;
     /// The net's bytes as printed (`DiscreteSide::net_bytes`).
     fn net_bytes(&self, id: u32) -> Option<std::borrow::Cow<'_, [u8]>>;
 }
 
-pub(super) struct Nets<'a, D: DiscreteSide>(pub(super) &'a D);
+/// Adapts a discrete side to the type-erased step net reader.
+pub(super) struct StepNets<'a, D: DiscreteSide>(pub(super) &'a D);
 
-impl<D: DiscreteSide> NetRead for Nets<'_, D> {
+impl<D: DiscreteSide> NetRead for StepNets<'_, D> {
     fn net(&self, id: u32) -> Option<&[u8]> {
         self.0.net(id)
     }
@@ -43,6 +45,20 @@ pub struct StepView<'a> {
 }
 
 impl<'a> StepView<'a> {
+    /// The call both sites make: the observer, if any, sees the sides at `time` (the owner's).
+    pub(super) fn observe<D: DiscreteSide, A: AnalogSide>(
+        observer: &mut Option<Box<dyn StepObserver>>,
+        time: f64,
+        discrete: &D,
+        analog: &A,
+    ) {
+        if let Some(observer) = observer {
+            let nets = StepNets(discrete);
+            observer.step(&StepView::new(analog.step_time().unwrap_or(time), analog.solution(), &nets));
+        }
+    }
+
+    /// Borrows the analog solution and discrete nets at an accepted time.
     pub(super) fn new(time: f64, solution: &'a [f64], nets: &'a dyn NetRead) -> StepView<'a> {
         StepView { time, solution, nets }
     }
@@ -53,7 +69,7 @@ impl<'a> StepView<'a> {
         self.time
     }
 
-    /// The solution at an unknown's index (`AnalogReference::idx`), `None` past the vector.
+    /// The solution at an unknown's index (`AnalogReference::index`), `None` past the vector.
     pub fn unknown(&self, index: usize) -> Option<f64> {
         self.solution.get(index).copied()
     }
@@ -64,21 +80,8 @@ impl<'a> StepView<'a> {
     }
 
     /// A discrete net's bytes as a host prints them: [`net`](StepView::net), and for an array net the bytes of every
-    /// element one after another (composite-values CV-28), built per call.
+    /// element one after another, built per call.
     pub fn net_bytes(&self, id: u32) -> Option<std::borrow::Cow<'_, [u8]>> {
         self.nets.net_bytes(id)
-    }
-}
-
-/// The call both sites make: the observer, if any, sees the sides at `time` (the owner's).
-pub(super) fn observe<D: DiscreteSide, A: AnalogSide>(
-    observer: &mut Option<Box<dyn StepObserver>>,
-    time: f64,
-    discrete: &D,
-    analog: &A,
-) {
-    if let Some(observer) = observer {
-        let nets = Nets(discrete);
-        observer.step(&StepView::new(analog.step_time().unwrap_or(time), analog.solution(), &nets));
     }
 }

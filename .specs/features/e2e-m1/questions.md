@@ -13,7 +13,7 @@ Eight questions, ordered by how much work each answer moves. Each spec is writte
 | Option | Consequence |
 | --- | --- |
 | **(a) Add `device::Factory` and `thunk::module_with::<F>(name, &'static F)`** (recommended) | about 80 lines in `piperine-abi`, reusing its thunk helpers; `Device` and every existing device stay untouched; `unsafe` stays inside `piperine-abi`; one sentence added to abi.md §7 |
-| (b) The interpreter writes its own `extern "C"` thunks | no ABI-crate change, but `unsafe` in `piperine-interp` duplicating `thunk.rs`, against the crate's rule that `unsafe` lives in `raw`, `thunk` and `caller` only |
+| (b) The interpreter writes its own `extern "C"` thunks | no ABI-crate change, but `unsafe` in `piperine-interpreter` duplicating `thunk.rs`, against the crate's rule that `unsafe` lives in `raw`, `thunk` and `caller` only |
 | (c) One generated Rust type per body | impossible without a compiler at run time; that is M3 |
 
 Blocks: `ir-interp` INT-08, and through it the whole slice.

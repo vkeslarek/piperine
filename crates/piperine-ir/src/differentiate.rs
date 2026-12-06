@@ -22,21 +22,31 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use crate::build::{FunctionSpec, IrBuilder};
-use crate::ids::{BodyId, ExprId, FunctionId};
-use crate::model::{BinaryOp, Expr, Local, MathFn, Method, Origin, Stmt, Terminal, UnaryOp, ValueType};
-use crate::real::Real;
+use crate::build::{BuildFunctionSpec, IrBuilder};
+use crate::ids::{BodyId, ExpressionId, FunctionId};
+use crate::model::{BinaryOp, Expression, Local, MathFn, ValueMethod, IrOrigin, Statement, Terminal, UnaryOp, ValueType};
+use crate::real::IrReal;
 
 /// What an expression is differentiated against.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Variable {
     /// The potential probe `v(plus, minus)`: the probe of the same ends is 1, the reversed
     /// probe is −1, any other probe 0.
-    Potential { plus: Terminal, minus: Terminal },
+    /// `plus` and `minus` are the positive and negative terminals, respectively.
+    Potential {
+        /// Positive terminal of the probe.
+        plus: Terminal,
+        /// Negative terminal of the probe.
+        minus: Terminal,
+    },
     /// The flow of branch `branch` of the body (`i(..)`); the flow of another branch is 0.
-    Flow { branch: u32 },
+    /// `branch` is the branch's index in the body.
+    Flow {
+        /// Index of the branch in the body.
+        branch: u32,
+    },
     /// The function argument held in local `argument` (the first locals of a function are its
-    /// arguments).
+    /// arguments); the value is the argument's local index.
     Argument(u32),
 }
 
@@ -46,12 +56,13 @@ pub struct NotDifferentiable {
     /// The form, spelled as the source does (`a loop`, `an assignment`, `a recursive function`).
     pub form: &'static str,
     /// Where the form stands.
-    pub origin: Origin,
+    pub origin: IrOrigin,
 }
 
 impl fmt::Display for NotDifferentiable {
+    /// Writes the unsupported form and its source location.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} cannot be differentiated (at {}:{}:{})", self.form, self.origin.file, self.origin.line, self.origin.col)
+        write!(f, "{} cannot be differentiated (at {}:{}:{})", self.form, self.origin.file, self.origin.line, self.origin.column)
     }
 }
 
@@ -59,7 +70,7 @@ impl std::error::Error for NotDifferentiable {}
 
 /// The locals of the function being differentiated: where each differentiated local's
 /// derivative lives, and the locals the derived function gains.
-struct Frame {
+struct DifferentiateFrame {
     /// The derivative local of each local that holds an `f64` the walk differentiated.
     derivative_of: BTreeMap<u32, u32>,
     /// The locals of the derived function: those of the original, then one per derivative.
@@ -71,63 +82,61 @@ pub struct Differentiation<'b> {
     builder: &'b mut IrBuilder,
     variable: Variable,
     /// `Some` while a function body is differentiated: its locals are readable then.
-    frame: Option<Frame>,
+    frame: Option<DifferentiateFrame>,
 }
 
 impl<'b> Differentiation<'b> {
-    /// A differentiation of the expressions of `body` against `variable`. The body names the
-    /// scope the expressions were lowered in: its probes and flows are the only ones the
-    /// derivative reads; its locals are not readable (a derivative of a body is lowered
-    /// standalone, §14 rule 9).
+    /// A differentiation against `variable` using the supplied builder. The body id is currently
+    /// unused; body locals are not readable in a standalone derivative (§14 rule 9).
     pub fn new(builder: &'b mut IrBuilder, _body: BodyId, variable: Variable) -> Self {
         Differentiation { builder, variable, frame: None }
     }
 
-    /// `∂expr/∂variable`, an `f64` expression of the same builder.
-    pub fn of(&mut self, expr: ExprId) -> Result<ExprId, NotDifferentiable> {
-        let (kind, ty, origin) = match self.builder.expr_data(expr) {
-            Some(data) => (data.kind.clone(), data.ty.clone(), data.origin.clone()),
-            None => return Err(NotDifferentiable { form: "an expression that is not in the IR", origin: Origin { file: String::new(), line: 0, col: 0 } }),
+    /// `∂expression/∂variable`, an `f64` expression of the same builder.
+    pub fn of(&mut self, expression: ExpressionId) -> Result<ExpressionId, NotDifferentiable> {
+        let (kind, value_type, origin) = match self.builder.expression_data(expression) {
+            Some(data) => (data.kind.clone(), data.value_type.clone(), data.origin.clone()),
+            None => return Err(NotDifferentiable { form: "an expression that is not in the IR", origin: IrOrigin { file: String::new(), line: 0, column: 0 } }),
         };
         // an integer, a boolean or a unit has no derivative against a real variable
-        if ty != ValueType::F64 {
+        if value_type != ValueType::F64 {
             return Ok(self.zero(&origin));
         }
         match kind {
-            Expr::Real(_) | Expr::Int(_) | Expr::Bool(_) | Expr::Unit | Expr::Param(_) | Expr::Env(_) | Expr::Carrier(_) | Expr::Previous(_) | Expr::ParamPrevious(_) | Expr::Derivative(_) | Expr::Delay(_) | Expr::Noise(_) | Expr::Stim { .. } | Expr::SessionParameter { .. } => Ok(self.zero(&origin)),
-            Expr::Probe { plus, minus } => Ok(self.probe(plus, minus, &origin)),
-            Expr::Flow { branch } => Ok(match self.variable {
+            Expression::Real(_) | Expression::Integer(_) | Expression::Bool(_) | Expression::Unit | Expression::Param(_) | Expression::Environment(_) | Expression::Carrier(_) | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Noise(_) | Expression::Stimulus { .. } | Expression::SessionParameter { .. } => Ok(self.zero(&origin)),
+            Expression::Probe { plus, minus } => Ok(self.probe(plus, minus, &origin)),
+            Expression::Flow { branch } => Ok(match self.variable {
                 Variable::Flow { branch: wanted } if wanted == branch => self.one(&origin),
                 _ => self.zero(&origin),
             }),
-            Expr::Limit { x, .. } => self.of(x),
-            Expr::Local(local) => self.local(local, &origin),
-            Expr::Unary { op: UnaryOp::Neg, expr } => {
-                let inner = self.of(expr)?;
+            Expression::Limit { unlimited: x, .. } => self.of(x),
+            Expression::Local(local) => self.local(local, &origin),
+            Expression::Unary { operator: UnaryOp::Neg, expression } => {
+                let inner = self.of(expression)?;
                 Ok(self.negate(inner, &origin))
             }
-            Expr::Unary { op: UnaryOp::Not, .. } => Ok(self.zero(&origin)),
-            Expr::Binary { op, lhs, rhs } => self.binary(op, lhs, rhs, expr, &origin),
-            Expr::If { cond, then, otherwise } => {
+            Expression::Unary { operator: UnaryOp::Not, .. } => Ok(self.zero(&origin)),
+            Expression::Binary { operator: op, left: lhs, right: rhs } => self.binary(op, lhs, rhs, expression, &origin),
+            Expression::If { condition: cond, then, otherwise } => {
                 let (then, otherwise) = (self.of(then)?, self.of(otherwise)?);
                 if self.is_zero(then) && self.is_zero(otherwise) {
                     return Ok(self.zero(&origin));
                 }
-                Ok(self.add_expr(Expr::If { cond, then, otherwise }, ValueType::F64, &origin))
+                Ok(self.add_expression(Expression::If { condition: cond, then, otherwise }, ValueType::F64, &origin))
             }
-            Expr::Math { f, args } => self.math(f, args[0], expr, &origin),
-            Expr::Method { method, receiver, args } => self.method(method, receiver, &args, expr, &origin),
-            Expr::Cast { expr: inner, .. } => {
+            Expression::Math { function: f, arguments: args } => self.math(f, args[0], expression, &origin),
+            Expression::Method { method, receiver, arguments: args } => self.method(method, receiver, &args, expression, &origin),
+            Expression::Cast { expression: inner, .. } => {
                 // only a cast of an `f64` reaches here (the result is `f64`): an integer or a
                 // boolean source is a step function of the variable
-                let source = self.builder.expr_data(inner).map(|d| d.ty.clone());
+                let source = self.builder.expression_data(inner).map(|d| d.value_type.clone());
                 if source == Some(ValueType::F64) { self.of(inner) } else { Ok(self.zero(&origin)) }
             }
-            Expr::Call { function, args } => self.call(function, &args, &origin),
-            Expr::Block { stmts, value } => self.block(&stmts, value, &origin),
+            Expression::Call { function, arguments: args } => self.call(function, &args, &origin),
+            Expression::Block { statements, value } => self.block(&statements, value, &origin),
             // a field of a struct or a tuple written out is the part it names: the derivative of that part
-            Expr::Field { expr: base, index } => match self.builder.expr_data(base).map(|d| d.kind.clone()) {
-                Some(Expr::StructOf { fields, .. } | Expr::Tuple(fields)) if (index as usize) < fields.len() => self.of(fields[index as usize]),
+            Expression::Field { expression: base, index } => match self.builder.expression_data(base).map(|d| d.kind.clone()) {
+                Some(Expression::StructOf { fields, .. } | Expression::Tuple(fields)) if (index as usize) < fields.len() => self.of(fields[index as usize]),
                 _ => Err(NotDifferentiable { form: "a field of a composite value that is not written out", origin }),
             },
             other => Err(NotDifferentiable { form: Self::form_name(&other), origin }),
@@ -135,7 +144,7 @@ impl<'b> Differentiation<'b> {
     }
 
     /// The probe rule: 1 for the variable's own probe, −1 for its reverse, 0 otherwise.
-    fn probe(&mut self, plus: Terminal, minus: Terminal, origin: &Origin) -> ExprId {
+    fn probe(&mut self, plus: Terminal, minus: Terminal, origin: &IrOrigin) -> ExpressionId {
         match self.variable {
             Variable::Potential { plus: p, minus: m } if (plus, minus) == (p, m) => self.one(origin),
             Variable::Potential { plus: p, minus: m } if (plus, minus) == (m, p) => self.constant(-1.0, origin),
@@ -144,8 +153,8 @@ impl<'b> Differentiation<'b> {
     }
 
     /// The derivative of a read of local `local`: 1 for the argument, the derivative local of a
-    /// `let`, else 0. A body has no readable locals.
-    fn local(&mut self, local: u32, origin: &Origin) -> Result<ExprId, NotDifferentiable> {
+    /// `let`, else 0 inside a function. A local outside a function produces an error.
+    fn local(&mut self, local: u32, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
         let Some(frame) = &self.frame else {
             return Err(NotDifferentiable { form: "a local outside a function", origin: origin.clone() });
         };
@@ -153,12 +162,13 @@ impl<'b> Differentiation<'b> {
             return Ok(self.one(origin));
         }
         match frame.derivative_of.get(&local).copied() {
-            Some(derivative) => Ok(self.add_expr(Expr::Local(derivative), ValueType::F64, origin)),
+            Some(derivative) => Ok(self.add_expression(Expression::Local(derivative), ValueType::F64, origin)),
             None => Ok(self.zero(origin)),
         }
     }
 
-    fn binary(&mut self, op: BinaryOp, lhs: ExprId, rhs: ExprId, whole: ExprId, origin: &Origin) -> Result<ExprId, NotDifferentiable> {
+    /// Builds the derivative of a binary expression, or reports an unsupported remainder.
+    fn binary(&mut self, op: BinaryOp, lhs: ExpressionId, rhs: ExpressionId, whole: ExpressionId, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
         match op {
             BinaryOp::Add | BinaryOp::Sub => {
                 let (a, b) = (self.of(lhs)?, self.of(rhs)?);
@@ -187,74 +197,76 @@ impl<'b> Differentiation<'b> {
         }
     }
 
-    fn math(&mut self, f: MathFn, x: ExprId, whole: ExprId, origin: &Origin) -> Result<ExprId, NotDifferentiable> {
-        let dx = self.of(x)?;
-        if self.is_zero(dx) {
-            return Ok(dx);
+    /// Applies the chain rule to a math function, returning its derivative expression.
+    fn math(&mut self, f: MathFn, x: ExpressionId, whole: ExpressionId, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
+        let digital_expression_builder = self.of(x)?;
+        if self.is_zero(digital_expression_builder) {
+            return Ok(digital_expression_builder);
         }
         Ok(match f {
             // exp(x)' = exp(x)·x'
-            MathFn::Exp => self.product(whole, dx, origin),
+            MathFn::Exp => self.product(whole, digital_expression_builder, origin),
             // ln(x)' = x'/x
-            MathFn::Ln => self.quotient(dx, x, origin),
+            MathFn::Ln => self.quotient(digital_expression_builder, x, origin),
             // sqrt(x)' = x' / (2·sqrt(x))
             MathFn::Sqrt => {
                 let two = self.constant(2.0, origin);
                 let twice = self.product(two, whole, origin);
-                self.quotient(dx, twice, origin)
+                self.quotient(digital_expression_builder, twice, origin)
             }
             // |x|' = x' for x >= 0, -x' below
             MathFn::Abs => {
                 let zero = self.zero(origin);
-                let cond = self.add_expr(Expr::Binary { op: BinaryOp::Ge, lhs: x, rhs: zero }, ValueType::Bool, origin);
-                let negative = self.negate(dx, origin);
-                self.add_expr(Expr::If { cond, then: dx, otherwise: negative }, ValueType::F64, origin)
+                let cond = self.add_expression(Expression::Binary { operator: BinaryOp::GreaterEqual, left: x, right: zero }, ValueType::Bool, origin);
+                let negative = self.negate(digital_expression_builder, origin);
+                self.add_expression(Expression::If { condition: cond, then: digital_expression_builder, otherwise: negative }, ValueType::F64, origin)
             }
         })
     }
 
-    fn method(&mut self, method: Method, receiver: ExprId, args: &[ExprId], whole: ExprId, origin: &Origin) -> Result<ExprId, NotDifferentiable> {
-        let derivatives: Vec<ExprId> = std::iter::once(receiver).chain(args.iter().copied()).map(|e| self.of(e)).collect::<Result<_, _>>()?;
-        if derivatives.iter().all(|d| self.is_zero(*d)) && !matches!(method, Method::Powf | Method::Powi) {
+    /// Builds a value method's derivative from its receiver and arguments, or reports an unsupported form.
+    fn method(&mut self, method: ValueMethod, receiver: ExpressionId, args: &[ExpressionId], whole: ExpressionId, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
+        let derivatives: Vec<ExpressionId> = std::iter::once(receiver).chain(args.iter().copied()).map(|e| self.of(e)).collect::<Result<_, _>>()?;
+        if derivatives.iter().all(|d| self.is_zero(*d)) && !matches!(method, ValueMethod::Powf | ValueMethod::Powi) {
             return Ok(self.zero(origin));
         }
-        let dx = derivatives[0];
+        let digital_expression_builder = derivatives[0];
         Ok(match method {
             // a step function of x
-            Method::Floor | Method::Ceil | Method::Round | Method::Trunc | Method::Signum => self.zero(origin),
-            Method::Fract => dx,
-            Method::Sin => {
-                let cos = self.method_of(Method::Cos, receiver, &[], origin);
-                self.product(cos, dx, origin)
+            ValueMethod::Floor | ValueMethod::Ceil | ValueMethod::Round | ValueMethod::Trunc | ValueMethod::Signum => self.zero(origin),
+            ValueMethod::Fract => digital_expression_builder,
+            ValueMethod::Sin => {
+                let cos = self.method_of(ValueMethod::Cos, receiver, &[], origin);
+                self.product(cos, digital_expression_builder, origin)
             }
-            Method::Cos => {
-                let sin = self.method_of(Method::Sin, receiver, &[], origin);
+            ValueMethod::Cos => {
+                let sin = self.method_of(ValueMethod::Sin, receiver, &[], origin);
                 let negative = self.negate(sin, origin);
-                self.product(negative, dx, origin)
+                self.product(negative, digital_expression_builder, origin)
             }
-            Method::Tan => {
+            ValueMethod::Tan => {
                 // tan(x)' = (1 + tan(x)²)·x'
                 let square = self.product(whole, whole, origin);
                 let one = self.one(origin);
                 let slope = self.sum(one, square, origin);
-                self.product(slope, dx, origin)
+                self.product(slope, digital_expression_builder, origin)
             }
-            Method::Asin | Method::Acos => {
+            ValueMethod::Asin | ValueMethod::Acos => {
                 // asin(x)' = x'/sqrt(1 - x²), acos(x)' = -asin(x)'
                 let square = self.product(receiver, receiver, origin);
                 let one = self.one(origin);
                 let gap = self.difference(one, square, origin);
                 let root = self.math_of(MathFn::Sqrt, gap, origin);
-                let slope = self.quotient(dx, root, origin);
-                if method == Method::Acos { self.negate(slope, origin) } else { slope }
+                let slope = self.quotient(digital_expression_builder, root, origin);
+                if method == ValueMethod::Acos { self.negate(slope, origin) } else { slope }
             }
-            Method::Atan => {
+            ValueMethod::Atan => {
                 let square = self.product(receiver, receiver, origin);
                 let one = self.one(origin);
                 let norm = self.sum(one, square, origin);
-                self.quotient(dx, norm, origin)
+                self.quotient(digital_expression_builder, norm, origin)
             }
-            Method::Atan2 => {
+            ValueMethod::Atan2 => {
                 // atan2(y, x)' = (x·y' - y·x') / (x² + y²)
                 let (dy, dxx) = (derivatives[0], derivatives[1]);
                 let x = args[0];
@@ -266,28 +278,28 @@ impl<'b> Differentiation<'b> {
                 let norm = self.sum(x_square, y_square, origin);
                 self.quotient(numerator, norm, origin)
             }
-            Method::Sinh => {
-                let cosh = self.method_of(Method::Cosh, receiver, &[], origin);
-                self.product(cosh, dx, origin)
+            ValueMethod::Sinh => {
+                let cosh = self.method_of(ValueMethod::Cosh, receiver, &[], origin);
+                self.product(cosh, digital_expression_builder, origin)
             }
-            Method::Cosh => {
-                let sinh = self.method_of(Method::Sinh, receiver, &[], origin);
-                self.product(sinh, dx, origin)
+            ValueMethod::Cosh => {
+                let sinh = self.method_of(ValueMethod::Sinh, receiver, &[], origin);
+                self.product(sinh, digital_expression_builder, origin)
             }
-            Method::Tanh => {
+            ValueMethod::Tanh => {
                 // tanh(x)' = (1 - tanh(x)²)·x'
                 let square = self.product(whole, whole, origin);
                 let one = self.one(origin);
                 let slope = self.difference(one, square, origin);
-                self.product(slope, dx, origin)
+                self.product(slope, digital_expression_builder, origin)
             }
-            Method::Log10 | Method::Log2 => {
-                let base = if method == Method::Log10 { std::f64::consts::LN_10 } else { std::f64::consts::LN_2 };
+            ValueMethod::Log10 | ValueMethod::Log2 => {
+                let base = if method == ValueMethod::Log10 { std::f64::consts::LN_10 } else { std::f64::consts::LN_2 };
                 let scale = self.constant(base, origin);
                 let denominator = self.product(receiver, scale, origin);
-                self.quotient(dx, denominator, origin)
+                self.quotient(digital_expression_builder, denominator, origin)
             }
-            Method::Hypot => {
+            ValueMethod::Hypot => {
                 // hypot(a, b)' = (a·a' + b·b') / hypot(a, b)
                 let (da, db) = (derivatives[0], derivatives[1]);
                 let left = self.product(receiver, da, origin);
@@ -295,28 +307,28 @@ impl<'b> Differentiation<'b> {
                 let numerator = self.sum(left, right, origin);
                 self.quotient(numerator, whole, origin)
             }
-            Method::Powf => self.power(receiver, args[0], derivatives[0], derivatives[1], whole, origin),
-            Method::Powi => self.integer_power(receiver, args[0], dx, origin),
-            Method::Min | Method::Max => {
-                let op = if method == Method::Min { BinaryOp::Le } else { BinaryOp::Ge };
-                let cond = self.add_expr(Expr::Binary { op, lhs: receiver, rhs: args[0] }, ValueType::Bool, origin);
-                self.add_expr(Expr::If { cond, then: derivatives[0], otherwise: derivatives[1] }, ValueType::F64, origin)
+            ValueMethod::Powf => self.power(receiver, args[0], derivatives[0], derivatives[1], whole, origin),
+            ValueMethod::Powi => self.integer_power(receiver, args[0], digital_expression_builder, origin),
+            ValueMethod::Min | ValueMethod::Max => {
+                let op = if method == ValueMethod::Min { BinaryOp::LessEqual } else { BinaryOp::GreaterEqual };
+                let cond = self.add_expression(Expression::Binary { operator: op, left: receiver, right: args[0] }, ValueType::Bool, origin);
+                self.add_expression(Expression::If { condition: cond, then: derivatives[0], otherwise: derivatives[1] }, ValueType::F64, origin)
             }
-            Method::Clamp => {
+            ValueMethod::Clamp => {
                 // clamp(x, lo, hi)': lo' below lo, hi' above hi, else x'
-                let below = self.add_expr(Expr::Binary { op: BinaryOp::Lt, lhs: receiver, rhs: args[0] }, ValueType::Bool, origin);
-                let above = self.add_expr(Expr::Binary { op: BinaryOp::Gt, lhs: receiver, rhs: args[1] }, ValueType::Bool, origin);
-                let upper = self.add_expr(Expr::If { cond: above, then: derivatives[2], otherwise: derivatives[0] }, ValueType::F64, origin);
-                self.add_expr(Expr::If { cond: below, then: derivatives[1], otherwise: upper }, ValueType::F64, origin)
+                let below = self.add_expression(Expression::Binary { operator: BinaryOp::LessThan, left: receiver, right: args[0] }, ValueType::Bool, origin);
+                let above = self.add_expression(Expression::Binary { operator: BinaryOp::GreaterThan, left: receiver, right: args[1] }, ValueType::Bool, origin);
+                let upper = self.add_expression(Expression::If { condition: above, then: derivatives[2], otherwise: derivatives[0] }, ValueType::F64, origin);
+                self.add_expression(Expression::If { condition: below, then: derivatives[1], otherwise: upper }, ValueType::F64, origin)
             }
-            Method::RemEuclid => return Err(NotDifferentiable { form: "a euclidean remainder", origin: origin.clone() }),
+            ValueMethod::RemEuclid => return Err(NotDifferentiable { form: "a euclidean remainder", origin: origin.clone() }),
             // the remaining methods hold integers or answer a `bool`: no `f64` result
             _ => self.zero(origin),
         })
     }
 
     /// `powf`: `a^b·(b'·ln a + b·a'/a)`, with the two simple cases kept short.
-    fn power(&mut self, base: ExprId, exponent: ExprId, d_base: ExprId, d_exponent: ExprId, whole: ExprId, origin: &Origin) -> ExprId {
+    fn power(&mut self, base: ExpressionId, exponent: ExpressionId, d_base: ExpressionId, d_exponent: ExpressionId, whole: ExpressionId, origin: &IrOrigin) -> ExpressionId {
         if self.is_zero(d_exponent) {
             if self.is_zero(d_base) {
                 return self.zero(origin);
@@ -324,7 +336,7 @@ impl<'b> Differentiation<'b> {
             // (a^n)' = n·a^(n-1)·a'
             let one = self.one(origin);
             let lowered = self.difference(exponent, one, origin);
-            let reduced = self.method_of(Method::Powf, base, &[lowered], origin);
+            let reduced = self.method_of(ValueMethod::Powf, base, &[lowered], origin);
             let scaled = self.product(exponent, reduced, origin);
             return self.product(scaled, d_base, origin);
         }
@@ -339,21 +351,21 @@ impl<'b> Differentiation<'b> {
     }
 
     /// `powi(a, n)' = n·powi(a, n - 1)·a'`, `n` an integer expression.
-    fn integer_power(&mut self, base: ExprId, exponent: ExprId, d_base: ExprId, origin: &Origin) -> ExprId {
+    fn integer_power(&mut self, base: ExpressionId, exponent: ExpressionId, d_base: ExpressionId, origin: &IrOrigin) -> ExpressionId {
         if self.is_zero(d_base) {
             return d_base;
         }
-        let exponent_type = self.builder.expr_data(exponent).map_or(ValueType::Int(32), |d| d.ty.clone());
-        let one = self.add_expr(Expr::Int(1), exponent_type.clone(), origin);
-        let lowered = self.add_expr(Expr::Binary { op: BinaryOp::Sub, lhs: exponent, rhs: one }, exponent_type, origin);
-        let reduced = self.method_of(Method::Powi, base, &[lowered], origin);
-        let factor = self.add_expr(Expr::Cast { expr: exponent, to: ValueType::F64 }, ValueType::F64, origin);
+        let exponent_type = self.builder.expression_data(exponent).map_or(ValueType::Integer(32), |d| d.value_type.clone());
+        let one = self.add_expression(Expression::Integer(1), exponent_type.clone(), origin);
+        let lowered = self.add_expression(Expression::Binary { operator: BinaryOp::Sub, left: exponent, right: one }, exponent_type, origin);
+        let reduced = self.method_of(ValueMethod::Powi, base, &[lowered], origin);
+        let factor = self.add_expression(Expression::Cast { expression: exponent, to: ValueType::F64 }, ValueType::F64, origin);
         let scaled = self.product(factor, reduced, origin);
         self.product(scaled, d_base, origin)
     }
 
     /// `Σ ∂f/∂argᵢ(args)·∂argᵢ`, one derived function per `(function, i)`.
-    fn call(&mut self, function: FunctionId, args: &[ExprId], origin: &Origin) -> Result<ExprId, NotDifferentiable> {
+    fn call(&mut self, function: FunctionId, args: &[ExpressionId], origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
         let mut total = self.zero(origin);
         for (index, arg) in args.iter().enumerate() {
             let inner = self.of(*arg)?;
@@ -361,7 +373,7 @@ impl<'b> Differentiation<'b> {
                 continue;
             }
             let derived = self.derived_function(function, index as u32, origin)?;
-            let partial = self.add_expr(Expr::Call { function: derived, args: args.to_vec() }, ValueType::F64, origin);
+            let partial = self.add_expression(Expression::Call { function: derived, arguments: args.to_vec() }, ValueType::F64, origin);
             let term = self.product(partial, inner, origin);
             total = self.sum(total, term, origin);
         }
@@ -370,7 +382,7 @@ impl<'b> Differentiation<'b> {
 
     /// The function `∂function/∂argument`, built once: the body of `function` differentiated
     /// against its local `argument`, with the same arguments.
-    fn derived_function(&mut self, function: FunctionId, argument: u32, origin: &Origin) -> Result<FunctionId, NotDifferentiable> {
+    fn derived_function(&mut self, function: FunctionId, argument: u32, origin: &IrOrigin) -> Result<FunctionId, NotDifferentiable> {
         if let Some(built) = self.builder.derived_function(function, argument) {
             return Ok(built);
         }
@@ -381,11 +393,11 @@ impl<'b> Differentiation<'b> {
             self.builder.abandon_derived(function, argument);
             return Err(NotDifferentiable { form: "a function that is not in the IR", origin: origin.clone() });
         };
-        if original.ret != ValueType::F64 {
+        if original.return_type != ValueType::F64 {
             self.builder.abandon_derived(function, argument);
             return Err(NotDifferentiable { form: "a function that returns no `f64`", origin: original.origin });
         }
-        let frame = Frame { derivative_of: BTreeMap::new(), locals: original.locals.clone() };
+        let frame = DifferentiateFrame { derivative_of: BTreeMap::new(), locals: original.locals.clone() };
         let mut inner = Differentiation { builder: &mut *self.builder, variable: Variable::Argument(argument), frame: Some(frame) };
         let result = inner.of(original.body);
         let locals = inner.frame.take().map(|f| f.locals).unwrap_or_default();
@@ -396,15 +408,15 @@ impl<'b> Differentiation<'b> {
                 return Err(error);
             }
         };
-        let derived = self.builder.function(FunctionSpec { name: format!("{}$d{argument}", original.name), origin: original.origin, params: original.params, ret: ValueType::F64, locals, body });
+        let derived = self.builder.function(BuildFunctionSpec { name: format!("{}$d{argument}", original.name), origin: original.origin, params: original.params, return_type: ValueType::F64, locals, body });
         self.builder.end_derived(function, argument, derived);
         Ok(derived)
     }
 
     /// A block differentiates forward: each `let x = e` of an `f64` is followed by
     /// `let ∂x = ∂e`; the derivative of the block is that of its value.
-    fn block(&mut self, stmts: &[crate::ids::StmtId], value: Option<ExprId>, origin: &Origin) -> Result<ExprId, NotDifferentiable> {
-        if stmts.is_empty() {
+    fn block(&mut self, statements: &[crate::ids::StatementId], value: Option<ExpressionId>, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
+        if statements.is_empty() {
             return match value {
                 Some(value) => self.of(value),
                 None => Ok(self.zero(origin)),
@@ -413,22 +425,22 @@ impl<'b> Differentiation<'b> {
         if self.frame.is_none() {
             return Err(NotDifferentiable { form: "a block with `let` outside a function", origin: origin.clone() });
         }
-        let mut lowered = Vec::with_capacity(stmts.len() * 2);
-        for stmt in stmts {
-            let Some(data) = self.builder.stmt_data(*stmt).cloned() else { continue };
+        let mut lowered = Vec::with_capacity(statements.len() * 2);
+        for statement in statements {
+            let Some(data) = self.builder.statement_data(*statement).cloned() else { continue };
             match data {
-                Stmt::Let { local, init } => {
-                    lowered.push(*stmt);
-                    let typed_real = self.frame.as_ref().and_then(|f| f.locals.get(local as usize)).is_some_and(|l| l.ty == ValueType::F64);
+                Statement::Let { local, initial_value } => {
+                    lowered.push(*statement);
+                    let typed_real = self.frame.as_ref().and_then(|f| f.locals.get(local as usize)).is_some_and(|l| l.value_type == ValueType::F64);
                     if typed_real {
-                        let derivative = self.of(init)?;
+                        let derivative = self.of(initial_value)?;
                         let slot = self.fresh_local(local);
-                        lowered.push(self.builder.stmt(Stmt::Let { local: slot, init: derivative }));
+                        lowered.push(self.builder.statement(Statement::Let { local: slot, initial_value: derivative }));
                     }
                 }
                 // a statement that only reads (a call of a pure function) changes no derivative
-                Stmt::Expr(_) => lowered.push(*stmt),
-                Stmt::Assign { .. } => return Err(NotDifferentiable { form: "an assignment", origin: origin.clone() }),
+                Statement::Expression(_) => lowered.push(*statement),
+                Statement::Assign { .. } => return Err(NotDifferentiable { form: "an assignment", origin: origin.clone() }),
                 _ => return Err(NotDifferentiable { form: "a statement that is no `let`", origin: origin.clone() }),
             }
         }
@@ -436,81 +448,88 @@ impl<'b> Differentiation<'b> {
             Some(value) => self.of(value)?,
             None => self.zero(origin),
         };
-        Ok(self.add_expr(Expr::Block { stmts: lowered, value: Some(derivative_value) }, ValueType::F64, origin))
+        Ok(self.add_expression(Expression::Block { statements: lowered, value: Some(derivative_value) }, ValueType::F64, origin))
     }
 
     /// A new local of the derived function holding the derivative of `local`.
     fn fresh_local(&mut self, local: u32) -> u32 {
         let Some(frame) = self.frame.as_mut() else { return local };
         let name = frame.locals.get(local as usize).map_or("d".to_string(), |l| format!("d{}", l.name));
-        frame.locals.push(Local { name, ty: ValueType::F64, mutable: false });
+        frame.locals.push(Local { name, value_type: ValueType::F64, mutable: false });
         let slot = frame.locals.len() as u32 - 1;
         frame.derivative_of.insert(local, slot);
         slot
     }
 
     /// The spelling of a form no rule covers.
-    fn form_name(kind: &Expr) -> &'static str {
+    fn form_name(kind: &Expression) -> &'static str {
         match kind {
-            Expr::Loop { .. } | Expr::While { .. } | Expr::ForRange { .. } => "a loop",
-            Expr::Break(_) | Expr::Continue | Expr::Return(_) => "a break, continue or return",
-            Expr::Closure { .. } | Expr::FunctionRef(_) | Expr::CallValue { .. } => "a closure or a call through a function value",
-            Expr::Table { .. } | Expr::TableSlope { .. } => "a `table`",
-            Expr::Tuple(_) | Expr::Array(_) | Expr::ArrayRepeat { .. } | Expr::StructOf { .. } | Expr::VariantOf { .. } | Expr::Field { .. } | Expr::Index { .. } | Expr::Length(_) | Expr::IsVariant { .. } | Expr::VariantField { .. } | Expr::OptionPack { .. } | Expr::OptionPart { .. } | Expr::Default(_) => "a composite value",
-            Expr::Unwrap { .. } | Expr::Same { .. } | Expr::LevelCast { .. } => "an `unwrap`, `same` or `cast::<..>`",
+            Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } => "a loop",
+            Expression::Break(_) | Expression::Continue | Expression::Return(_) => "a break, continue or return",
+            Expression::Closure { .. } | Expression::FunctionRef(_) | Expression::CallValue { .. } => "a closure or a call through a function value",
+            Expression::Table { .. } | Expression::TableSlope { .. } => "a `table`",
+            Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_) => "a composite value",
+            Expression::Unwrap { .. } | Expression::Same { .. } | Expression::LevelCast { .. } => "an `unwrap`, `same` or `cast::<..>`",
             _ => "this form",
         }
     }
 
     // ---- building, with zero folded ----------------------------------------------------
 
-    fn add_expr(&mut self, kind: Expr, ty: ValueType, origin: &Origin) -> ExprId {
-        self.builder.expr(kind, ty, origin.clone())
+    /// Adds an expression to the shared builder and returns its id.
+    fn add_expression(&mut self, kind: Expression, value_type: ValueType, origin: &IrOrigin) -> ExpressionId {
+        self.builder.expression(kind, value_type, origin.clone())
     }
 
-    fn constant(&mut self, value: f64, origin: &Origin) -> ExprId {
-        self.add_expr(Expr::Real(Real::new(value)), ValueType::F64, origin)
+    /// Adds a real literal for a derivative and returns its id.
+    fn constant(&mut self, value: f64, origin: &IrOrigin) -> ExpressionId {
+        self.add_expression(Expression::Real(IrReal::new(value)), ValueType::F64, origin)
     }
 
-    fn zero(&mut self, origin: &Origin) -> ExprId {
+    /// Adds a real zero derivative and returns its id.
+    fn zero(&mut self, origin: &IrOrigin) -> ExpressionId {
         self.constant(0.0, origin)
     }
 
-    fn one(&mut self, origin: &Origin) -> ExprId {
+    /// Adds a real unit derivative and returns its id.
+    fn one(&mut self, origin: &IrOrigin) -> ExpressionId {
         self.constant(1.0, origin)
     }
 
     /// Whether `id` is the literal `0.0`.
-    fn is_zero(&self, id: ExprId) -> bool {
-        matches!(self.builder.expr_kind(id), Some(Expr::Real(r)) if r.get() == 0.0)
+    fn is_zero(&self, id: ExpressionId) -> bool {
+        matches!(self.builder.expression_kind(id), Some(Expression::Real(r)) if r.get() == 0.0)
     }
 
     /// Whether `id` is the literal `1.0`.
-    fn is_one(&self, id: ExprId) -> bool {
-        matches!(self.builder.expr_kind(id), Some(Expr::Real(r)) if r.get() == 1.0)
+    fn is_one(&self, id: ExpressionId) -> bool {
+        matches!(self.builder.expression_kind(id), Some(Expression::Real(r)) if r.get() == 1.0)
     }
 
-    fn sum(&mut self, a: ExprId, b: ExprId, origin: &Origin) -> ExprId {
+    /// Returns a sum expression, omitting literal zero operands.
+    fn sum(&mut self, a: ExpressionId, b: ExpressionId, origin: &IrOrigin) -> ExpressionId {
         if self.is_zero(a) {
             return b;
         }
         if self.is_zero(b) {
             return a;
         }
-        self.add_expr(Expr::Binary { op: BinaryOp::Add, lhs: a, rhs: b }, ValueType::F64, origin)
+        self.add_expression(Expression::Binary { operator: BinaryOp::Add, left: a, right: b }, ValueType::F64, origin)
     }
 
-    fn difference(&mut self, a: ExprId, b: ExprId, origin: &Origin) -> ExprId {
+    /// Returns a difference expression, simplifying literal zero operands.
+    fn difference(&mut self, a: ExpressionId, b: ExpressionId, origin: &IrOrigin) -> ExpressionId {
         if self.is_zero(b) {
             return a;
         }
         if self.is_zero(a) {
             return self.negate(b, origin);
         }
-        self.add_expr(Expr::Binary { op: BinaryOp::Sub, lhs: a, rhs: b }, ValueType::F64, origin)
+        self.add_expression(Expression::Binary { operator: BinaryOp::Sub, left: a, right: b }, ValueType::F64, origin)
     }
 
-    fn product(&mut self, a: ExprId, b: ExprId, origin: &Origin) -> ExprId {
+    /// Returns a product expression, folding literal zero and unit operands.
+    fn product(&mut self, a: ExpressionId, b: ExpressionId, origin: &IrOrigin) -> ExpressionId {
         if self.is_zero(a) || self.is_zero(b) {
             return self.zero(origin);
         }
@@ -520,32 +539,36 @@ impl<'b> Differentiation<'b> {
         if self.is_one(b) {
             return a;
         }
-        self.add_expr(Expr::Binary { op: BinaryOp::Mul, lhs: a, rhs: b }, ValueType::F64, origin)
+        self.add_expression(Expression::Binary { operator: BinaryOp::Mul, left: a, right: b }, ValueType::F64, origin)
     }
 
-    fn quotient(&mut self, numerator: ExprId, denominator: ExprId, origin: &Origin) -> ExprId {
+    /// Returns a quotient expression, folding a literal zero numerator.
+    fn quotient(&mut self, numerator: ExpressionId, denominator: ExpressionId, origin: &IrOrigin) -> ExpressionId {
         if self.is_zero(numerator) {
             return numerator;
         }
-        self.add_expr(Expr::Binary { op: BinaryOp::Div, lhs: numerator, rhs: denominator }, ValueType::F64, origin)
+        self.add_expression(Expression::Binary { operator: BinaryOp::Div, left: numerator, right: denominator }, ValueType::F64, origin)
     }
 
-    fn negate(&mut self, a: ExprId, origin: &Origin) -> ExprId {
+    /// Returns a negated expression, folding real literals.
+    fn negate(&mut self, a: ExpressionId, origin: &IrOrigin) -> ExpressionId {
         if self.is_zero(a) {
             return a;
         }
-        if let Some(Expr::Real(r)) = self.builder.expr_kind(a) {
+        if let Some(Expression::Real(r)) = self.builder.expression_kind(a) {
             let negated = -r.get();
             return self.constant(negated, origin);
         }
-        self.add_expr(Expr::Unary { op: UnaryOp::Neg, expr: a }, ValueType::F64, origin)
+        self.add_expression(Expression::Unary { operator: UnaryOp::Neg, expression: a }, ValueType::F64, origin)
     }
 
-    fn math_of(&mut self, f: MathFn, x: ExprId, origin: &Origin) -> ExprId {
-        self.add_expr(Expr::Math { f, args: vec![x] }, ValueType::F64, origin)
+    /// Adds a one-argument math expression for a derivative and returns its id.
+    fn math_of(&mut self, f: MathFn, x: ExpressionId, origin: &IrOrigin) -> ExpressionId {
+        self.add_expression(Expression::Math { function: f, arguments: vec![x] }, ValueType::F64, origin)
     }
 
-    fn method_of(&mut self, method: Method, receiver: ExprId, args: &[ExprId], origin: &Origin) -> ExprId {
-        self.add_expr(Expr::Method { method, receiver, args: args.to_vec() }, ValueType::F64, origin)
+    /// Adds a value method expression for a derivative and returns its id.
+    fn method_of(&mut self, method: ValueMethod, receiver: ExpressionId, args: &[ExpressionId], origin: &IrOrigin) -> ExpressionId {
+        self.add_expression(Expression::Method { method, receiver, arguments: args.to_vec() }, ValueType::F64, origin)
     }
 }

@@ -1,4 +1,4 @@
-//! `on settle` from source (§13 rule 17, §15 step 4, §16): reactions that run in the settle
+//! `on settle()` from source (§13 rule 17, §15 step 4, §16): reactions that run in the settle
 //! phase of every time point, on an RC network driven by a DC source or by a digital gate.
 use buck::dpwm::Osc;
 
@@ -16,7 +16,7 @@ analog for Cap { i(p, n) +> ddt(c * v(p, n)); }
 
 /// Writes one `settled` record in the settle phase of every time point.
 module Tap(p: Electrical) {}
-digital for Tap { on settle { emit!("settled", t = now()); } }
+digital for Tap { on settle() { emit("settled", t: now()); } }
 
 /// An RC low-pass (1 kOhm, 1 nF: tau 1 us) on 1 V, tapped.
 module TapBench() {
@@ -41,7 +41,7 @@ module ClockBench() {
 /// Runs on `settle` or on a rising clock edge: a head with two sources fires by §13 rule 1 when
 /// either does.
 module Either(in clk: Bit) {}
-digital for Either { on settle || clk.rise() { emit!("either", t = now()); } }
+digital for Either { on settle() || clk.rise() { emit("either", t: now()); } }
 
 /// The network, the clock and a reaction on either.
 module EitherBench() {
@@ -100,7 +100,7 @@ module JumpBench() {
 
 /// Writes the voltage it sees in the settle phase: a reaction that probes the continuous side.
 module Probe(p: Electrical) {}
-digital for Probe { on settle { emit!("seen", v = v(p)); } }
+digital for Probe { on settle() { emit("seen", v: v(p)); } }
 
 /// The network with a probing reaction on the capacitor.
 module ProbeBench() {
@@ -113,7 +113,7 @@ module ProbeBench() {
 
 /// A reaction on `settle` in a design with nothing continuous.
 module Settler() {}
-digital for Settler { on settle { emit!("settled", t = now()); } }
+digital for Settler { on settle() { emit("settled", t: now()); } }
 
 /// Nothing continuous: a clock and a settle reaction.
 module DigitalBench() {

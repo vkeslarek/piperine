@@ -11,22 +11,22 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/msl-polish/design.md`
 **Status**: Done
 **Approved**: 2026-11-14 - user: "sim"
-**Build**: `cargo build -p piperine-lang --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^warning')`
-**Run lexer**: `cargo test -p piperine-lang --test msl_lexer`
-**Run parser**: `cargo test -p piperine-lang --test msl_parser`
-**Run errors**: `cargo test -p piperine-lang --test msl_errors`
-**Run print**: `cargo test -p piperine-lang --test msl_print`
-**Run mslcorpus**: `cargo test -p piperine-lang --test msl_corpus`
-**Run design**: `cargo test -p piperine-lang --test pom_design`
-**Run tree**: `cargo test -p piperine-lang --test pom_tree`
-**Run body**: `cargo test -p piperine-lang --test pom_body`
-**Run pomcorpus**: `cargo test -p piperine-lang --test pom_corpus`
-**Run resolve**: `cargo test -p piperine-lang --test pom_resolve`
-**Run classify**: `cargo test -p piperine-lang --test pom_classify`
-**Run reflect**: `cargo test -p piperine-lang --test pom_reflect`
-**Run docs**: `cargo test -p piperine-lang --test pom_docs`
+**Build**: `cargo build -p piperine-language --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^warning')`
+**Run lexer**: `cargo test -p piperine-language --test msl lexer::`
+**Run parser**: `cargo test -p piperine-language --test msl parser::`
+**Run errors**: `cargo test -p piperine-language --test msl errors::`
+**Run print**: `cargo test -p piperine-language --test msl print::`
+**Run mslcorpus**: `cargo test -p piperine-language --test msl corpus::`
+**Run design**: `cargo test -p piperine-language --test pom design::`
+**Run tree**: `cargo test -p piperine-language --test pom tree::`
+**Run body**: `cargo test -p piperine-language --test pom body::`
+**Run pomcorpus**: `cargo test -p piperine-language --test pom corpus::`
+**Run resolve**: `cargo test -p piperine-language --test pom resolve::`
+**Run classify**: `cargo test -p piperine-language --test pom classify::`
+**Run reflect**: `cargo test -p piperine-language --test pom reflect::`
+**Run docs**: `cargo test -p piperine-language --test pom docs::`
 **Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
-**Run spec_structure**: `cargo test -p piperine-lang --test spec_structure`
+**Run spec_structure**: `cargo test -p piperine-language --test spec_structure structure::`
 
 Executors: Sonnet sub-agents, one commit per task. Verifier: Opus. Work in `/home/keslarek/Git/piperine-msl-spec`, branch `feature/msl-polish`. Do not set `CARGO_TARGET_DIR` (the environment provides it). Never pass `--workspace`: the other crates do not build and are out of scope. `CLAUDE.md` still describes the retired Verilog-AMS pipeline; for this feature the facts are in `spec.md` and `design.md`.
 
@@ -46,21 +46,21 @@ Rules every task follows:
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `CLAUDE.md` ("Where the tests are": a target lives in the crate it exercises, one concern per target, `//!` header), `tests/suite_hygiene.rs` (no `#[ignore]`, no file-scope `allow`; it cannot run today because the root crate does not build, so its rules are applied by hand), the thirteen existing `crates/piperine-lang/tests/{msl,pom}_*.rs` targets (integration tests over source text; corpus from `docs/spec/`).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `CLAUDE.md` ("Where the tests are": a target lives in the crate it exercises, one concern per target, `//!` header), `tests/suite_hygiene.rs` (no `#[ignore]`, no file-scope `allow`; it cannot run today because the root crate does not build, so its rules are applied by hand), the thirteen existing `crates/piperine-language/tests/{msl,pom}_*.rs` targets (integration tests over source text; corpus from `docs/spec/`).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
-| Specification text (`docs/spec/*.md`, `mkdocs.yml`) | integration | one assertion per decided wording (POL-01 to POL-08, POL-13 AC 1, POL-15 AC 1); the code and construct-count guards | `crates/piperine-lang/tests/spec_text.rs` | run spec |
-| Lexer (`msl/lexer.rs`) | integration | POL-10 AC 1, POL-13 AC 2, 3, 5 and 7: each boundary value on both sides | `crates/piperine-lang/tests/msl_lexer.rs` | run lexer |
-| Parser, accepted forms (`msl/parser/`, `msl/ast.rs`) | integration | POL-09 AC 1 to 3, POL-11 AC 1, POL-12 AC 1 and 3: each form in every position the criterion lists | `crates/piperine-lang/tests/msl_parser.rs` | run parser |
-| Parser, diagnostics and recovery (`msl/parser/check.rs`, `entry.rs`) | integration | POL-09 AC 5 to 7, POL-10 AC 2, POL-12 AC 2, POL-13 AC 4, POL-14 AC 1 to 7, POL-15, POL-16: code, span and message; one fault, one diagnostic | `crates/piperine-lang/tests/msl_errors.rs` | run errors |
-| Printer (`msl/print.rs`) | integration | round trip and idempotence of every new form | `crates/piperine-lang/tests/msl_print.rs` | run print |
-| Spec corpus through the parser | integration | every fence, after the spec edits | `crates/piperine-lang/tests/msl_corpus.rs` | run mslcorpus |
-| POM lowering and `to_ast` (`pom/lower/`, `pom/to_ast.rs`, `pom/body.rs`) | integration | every new node form lowers and converts back; body navigation over every `ExprKind` | `crates/piperine-lang/tests/pom_body.rs`, `pom_corpus.rs`, `pom_tree.rs` | run body, run pomcorpus, run tree |
-| Scopes, imports, names, built-ins (`pom/resolve/scopes.rs`, `imports.rs`, `names.rs`, `pom/builtin.rs`) | integration | POL-02 AC 5 and 6, POL-03, POL-04, POL-06, POL-10 AC 4, POL-14 AC 8, POL-16 AC 4, POL-17: each rule with its positive and its negative case | `crates/piperine-lang/tests/pom_resolve.rs` | run resolve |
-| Classification, members, structural checks (`pom/resolve/classify.rs`, `members.rs`, `behaviors.rs`, `shape.rs`) | integration | POL-05 AC 3 and 4, POL-11 AC 3, POL-18, POL-19 AC 1 and 2, POL-20 AC 7 and 8: each code at its span, and no `E0161` beside it | `crates/piperine-lang/tests/pom_classify.rs` | run classify |
-| Reflection, reverse index, serialization (`pom/reflect/`, `pom/index.rs`, `pom/design.rs`) | integration | POL-13 AC 8 and 9, POL-19 AC 3, POL-20, POL-21: each new method on a source that exercises it | `crates/piperine-lang/tests/pom_reflect.rs`, `pom_design.rs` | run reflect, run design |
-| Reference docs (`docs/pom/`) | integration | POL-22: construct, code, built-in and method coverage | `crates/piperine-lang/tests/pom_docs.rs` | run docs |
+| Specification text (`docs/spec/*.md`, `mkdocs.yml`) | integration | one assertion per decided wording (POL-01 to POL-08, POL-13 AC 1, POL-15 AC 1); the code and construct-count guards | `crates/piperine-language/tests/spec_text.rs` | run spec |
+| Lexer (`msl/lexer.rs`) | integration | POL-10 AC 1, POL-13 AC 2, 3, 5 and 7: each boundary value on both sides | `crates/piperine-language/tests/msl_lexer.rs` | run lexer |
+| Parser, accepted forms (`msl/parser/`, `msl/ast.rs`) | integration | POL-09 AC 1 to 3, POL-11 AC 1, POL-12 AC 1 and 3: each form in every position the criterion lists | `crates/piperine-language/tests/msl_parser.rs` | run parser |
+| Parser, diagnostics and recovery (`msl/parser/check.rs`, `entry.rs`) | integration | POL-09 AC 5 to 7, POL-10 AC 2, POL-12 AC 2, POL-13 AC 4, POL-14 AC 1 to 7, POL-15, POL-16: code, span and message; one fault, one diagnostic | `crates/piperine-language/tests/msl_errors.rs` | run errors |
+| Printer (`msl/print.rs`) | integration | round trip and idempotence of every new form | `crates/piperine-language/tests/msl_print.rs` | run print |
+| Spec corpus through the parser | integration | every fence, after the spec edits | `crates/piperine-language/tests/msl_corpus.rs` | run mslcorpus |
+| POM lowering and `to_ast` (`pom/lower/`, `pom/to_ast.rs`, `pom/body.rs`) | integration | every new node form lowers and converts back; body navigation over every `ExprKind` | `crates/piperine-language/tests/pom_body.rs`, `pom_corpus.rs`, `pom_tree.rs` | run body, run pomcorpus, run tree |
+| Scopes, imports, names, built-ins (`pom/resolve/scopes.rs`, `imports.rs`, `names.rs`, `pom/builtin.rs`) | integration | POL-02 AC 5 and 6, POL-03, POL-04, POL-06, POL-10 AC 4, POL-14 AC 8, POL-16 AC 4, POL-17: each rule with its positive and its negative case | `crates/piperine-language/tests/pom_resolve.rs` | run resolve |
+| Classification, members, structural checks (`pom/resolve/classify.rs`, `members.rs`, `behaviors.rs`, `shape.rs`) | integration | POL-05 AC 3 and 4, POL-11 AC 3, POL-18, POL-19 AC 1 and 2, POL-20 AC 7 and 8: each code at its span, and no `E0161` beside it | `crates/piperine-language/tests/pom_classify.rs` | run classify |
+| Reflection, reverse index, serialization (`pom/reflect/`, `pom/index.rs`, `pom/design.rs`) | integration | POL-13 AC 8 and 9, POL-19 AC 3, POL-20, POL-21: each new method on a source that exercises it | `crates/piperine-language/tests/pom_reflect.rs`, `pom_design.rs` | run reflect, run design |
+| Reference docs (`docs/pom/`) | integration | POL-22: construct, code, built-in and method coverage | `crates/piperine-language/tests/pom_docs.rs` | run docs |
 | Data-only definitions (enum variants, table rows, `Cargo.toml`) | none | build gate only | - | build |
 
 ## Gate Check Commands
@@ -70,7 +70,7 @@ Rules every task follows:
 | Gate Level | When to Use | Command |
 | ---------- | ----------- | ------- |
 | Quick | after a task that touches one layer and cannot move another target (spec text with no fence, one resolver rule) | that task's `Run <name>` line(s), plus `run mslcorpus` and `run pomcorpus` when it edits `docs/spec/` |
-| Full | after a task that changes the AST, the lexer, the parser, lowering or a resolver stage others read | `cargo test -p piperine-lang` |
+| Full | after a task that changes the AST, the lexer, the parser, lowering or a resolver stage others read | `cargo test -p piperine-language` |
 | Build | every task, before its commit | the `**Build**` line above |
 
 ---
@@ -146,7 +146,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T1: `spec_text` target and the exhaustive B.3.6
 
 **What**: A new test target `spec_text` that reads `docs/spec/*.md` (and `mkdocs.yml`) and asserts the wording the decisions fix; B.3.6 rewritten around one table of removed Rust forms (columns: Removed, Reported as, Write instead; the code never in the first cell) plus a `Taken from Rust` list (function-pointer types, a negative literal as a const generic argument); the two old rows that no parser can reject (struct-update syntax in a template, blocking writes) move to a closing sentence citing §8.4 and §12.2; B.3.1 item 1 and §0.4 point at B.3.6.
-**Where**: `docs/spec/appendix_b_grammar.md` (+ `docs/spec/index.md` §0.4, `crates/piperine-lang/tests/spec_text.rs`)
+**Where**: `docs/spec/appendix_b_grammar.md` (+ `docs/spec/index.md` §0.4, `crates/piperine-language/tests/spec_text.rs`)
 **Depends on**: None
 **Reuses**: `tests/support/spec_corpus.rs` (fence extraction), `msl_errors.rs::spec_parse_phase_codes` (table-row scraping pattern)
 **Requirement**: POL-01, POL-08
@@ -174,9 +174,9 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T2: Appendix H: the inherited library
 
 **What**: A new normative page `appendix_h_library.md` with the closed catalogue of D2 (one table per group; each row: name, signature, note), built from the methods the spec's own fences call plus the numeric, `Option`, array/slice, range and iterator families of the decision; §0.4, §1 rule 1 and the `#[derive]` row of A.1 point at it; file map (§0.8) and `mkdocs.yml` nav list it.
-**Where**: `docs/spec/appendix_h_library.md` (+ `docs/spec/index.md`, `docs/spec/part_i_values.md`, `docs/spec/appendix_a_lexical.md`, `mkdocs.yml`, `crates/piperine-lang/tests/spec_text.rs`)
+**Where**: `docs/spec/appendix_h_library.md` (+ `docs/spec/index.md`, `docs/spec/part_i_values.md`, `docs/spec/appendix_a_lexical.md`, `mkdocs.yml`, `crates/piperine-language/tests/spec_text.rs`)
 **Depends on**: T1
-**Reuses**: the lexer (`piperine_lang::msl::lexer`) to find `.name(` sequences in fences
+**Reuses**: the lexer (`piperine_language::msl::lexer`) to find `.name(` sequences in fences
 **Requirement**: POL-02
 **Closes**: A-18
 
@@ -201,7 +201,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T3: Core names in the text
 
 **What**: §6 rule 11 reworded (`gnd` is a core name), A.1 rule 8 and §3.4.2 name the core names (`gnd`, `Nature`, `m`, `dtemp`, `str` beside the core primitives of §14); a Resolution note says none of them can be declared in the language.
-**Where**: `docs/spec/part_ii_carriers.md` (+ `docs/spec/appendix_a_lexical.md`, `docs/spec/part_i_values.md`, `crates/piperine-lang/tests/spec_text.rs`)
+**Where**: `docs/spec/part_ii_carriers.md` (+ `docs/spec/appendix_a_lexical.md`, `docs/spec/part_i_values.md`, `crates/piperine-language/tests/spec_text.rs`)
 **Depends on**: T2
 **Reuses**: T1 helpers
 **Requirement**: POL-03
@@ -223,7 +223,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T4: `E0162`: duplicate names, colliding imports, ambiguous globs
 
 **What**: §3.4 gains the namespace-table rules of D5 (Rust's: one name per table per namespace; an item or explicit `use` shadows a glob; two globs clash only when the name is used) and the `E0162` row; the `E0143` row notes that it keeps the two-functions case.
-**Where**: `docs/spec/part_i_values.md` (+ `crates/piperine-lang/tests/spec_text.rs`)
+**Where**: `docs/spec/part_i_values.md` (+ `crates/piperine-language/tests/spec_text.rs`)
 **Depends on**: T3
 **Reuses**: T1 helpers
 **Requirement**: POL-04
@@ -247,7 +247,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T5: Part I: borrows as arguments, identifier patterns
 
 **What**: §1 rule 2 and the `E0102` row allow a shared borrow of any value as a call argument (D7); a new rule of Part I states Rust's identifier-pattern rule (D10) with a Resolution note.
-**Where**: `docs/spec/part_i_values.md` (+ `crates/piperine-lang/tests/spec_text.rs`)
+**Where**: `docs/spec/part_i_values.md` (+ `crates/piperine-language/tests/spec_text.rs`)
 **Depends on**: T4
 **Reuses**: T1 helpers
 **Requirement**: POL-06
@@ -270,7 +270,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T6: Behavior blocks: repeated generic names, namespace scope
 
 **What**: §10 rule 6 and its Resolution, B.3.3 item 14 (D6: the names are the module's, repeated in order); B.2.1 note 3, §8 rule 1, §3.4.3 and the `E0401` row (D13: namespace scope, any namespace of the module's file).
-**Where**: `docs/spec/part_iv_behavior.md` (+ `docs/spec/appendix_b_grammar.md`, `docs/spec/part_iii_structure.md`, `docs/spec/part_i_values.md`, `crates/piperine-lang/tests/spec_text.rs`)
+**Where**: `docs/spec/part_iv_behavior.md` (+ `docs/spec/appendix_b_grammar.md`, `docs/spec/part_iii_structure.md`, `docs/spec/part_i_values.md`, `crates/piperine-language/tests/spec_text.rs`)
 **Depends on**: T5
 **Reuses**: T1 helpers
 **Requirement**: POL-05
@@ -293,7 +293,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T7: Misplaced statements and places, in the text
 
 **What**: The `E0404` and `E0121` rows and §10 rule 8 / §3 rule 6 (D14: `signal` and the module body included; `E0121` wins in a `fn`); B.3.4 states that a value block may hold a contribution or a commit (A-35); B.3.3 states that a place takes no parentheses (D17).
-**Where**: `docs/spec/part_iv_behavior.md` (+ `docs/spec/part_i_values.md`, `docs/spec/appendix_b_grammar.md`, `crates/piperine-lang/tests/spec_text.rs`)
+**Where**: `docs/spec/part_iv_behavior.md` (+ `docs/spec/part_i_values.md`, `docs/spec/appendix_b_grammar.md`, `crates/piperine-language/tests/spec_text.rs`)
 **Depends on**: T6
 **Reuses**: T1 helpers
 **Requirement**: POL-07
@@ -318,7 +318,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T8: Doc comments and attributes: where they go
 
 **What**: A.4 rule 1 lists every position of D9; B.3.2 puts `attrs` in front of `reaction`, the definition alternative of `module_item`, `gen<X>`, `nature_field`, `contribution` and `commit` (existing productions edited in place, no new production name); §21 and A.4 say which docs are metadata.
-**Where**: `docs/spec/appendix_a_lexical.md` (+ `docs/spec/appendix_b_grammar.md`, `docs/spec/part_vi_io.md`, `docs/spec/part_iv_behavior.md`, `crates/piperine-lang/tests/spec_text.rs`)
+**Where**: `docs/spec/appendix_a_lexical.md` (+ `docs/spec/appendix_b_grammar.md`, `docs/spec/part_vi_io.md`, `docs/spec/part_iv_behavior.md`, `crates/piperine-language/tests/spec_text.rs`)
 **Depends on**: T7
 **Reuses**: T1 helpers
 **Requirement**: POL-08
@@ -342,7 +342,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T9: Phases of the post-parse constraints; `E0125` and bodies
 
 **What**: B.3.3 names the phase of constraints 8 to 14 (D11: item 8 parse, the others elaboration at name resolution); the `E0125` row and §3 rule 2 cover an `extern` function with a body and a bodiless plain function (A-34).
-**Where**: `docs/spec/appendix_b_grammar.md` (+ `docs/spec/part_i_values.md`, `crates/piperine-lang/tests/spec_text.rs`)
+**Where**: `docs/spec/appendix_b_grammar.md` (+ `docs/spec/part_i_values.md`, `crates/piperine-language/tests/spec_text.rs`)
 **Depends on**: T8
 **Reuses**: T1 helpers
 **Requirement**: POL-08
@@ -365,7 +365,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T10: Raw identifiers and the field shorthand, in the text
 
 **What**: A.1 rule 6 and the Resolution on `out` (D15: `r#name` for the seven added keywords only); B.3.2 `instance` and `template` fields as `IDENT ( ':' expr )?` and B.3.3 on what the shorthand means (D16); Appendix G marks G.14 and G.15 Closed in the summary table and in their entries.
-**Where**: `docs/spec/appendix_a_lexical.md` (+ `docs/spec/appendix_b_grammar.md`, `docs/spec/appendix_g_scope.md`, `docs/spec/part_iii_structure.md`, `crates/piperine-lang/tests/spec_text.rs`)
+**Where**: `docs/spec/appendix_a_lexical.md` (+ `docs/spec/appendix_b_grammar.md`, `docs/spec/appendix_g_scope.md`, `docs/spec/part_iii_structure.md`, `crates/piperine-language/tests/spec_text.rs`)
 **Depends on**: T9
 **Reuses**: T1 helpers
 **Requirement**: POL-08
@@ -389,7 +389,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T11: A negative literal as a const generic argument
 
 **What**: `generic_args` accepts `'-' literal` as a const argument (A.5 rule 4).
-**Where**: `crates/piperine-lang/src/msl/parser/ty.rs` (+ `crates/piperine-lang/tests/msl_parser.rs`)
+**Where**: `crates/piperine-language/src/msl/parser/ty.rs` (+ `crates/piperine-language/tests/msl_parser.rs`)
 **Depends on**: T10
 **Reuses**: the existing `{ expr }` const-argument path
 **Requirement**: POL-09
@@ -412,7 +412,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T12: Function-pointer types
 
 **What**: `TypeKind::FnPtr { params, ret }` in the AST, parsed where a type is expected, printed, lowered to a POM `TypeKind::FnPtr` and converted back; §4 rule 8 gains a `rust` example that writes the type.
-**Where**: `crates/piperine-lang/src/msl/parser/ty.rs` (+ `crates/piperine-lang/src/msl/ast.rs`, `crates/piperine-lang/src/msl/print.rs`, `crates/piperine-lang/src/pom/body.rs`, `crates/piperine-lang/src/pom/lower/body.rs`, `crates/piperine-lang/src/pom/to_ast.rs`, `docs/spec/part_ii_carriers.md`, `docs/pom/model.md`, `crates/piperine-lang/tests/msl_parser.rs`, `crates/piperine-lang/tests/pom_body.rs`)
+**Where**: `crates/piperine-language/src/msl/parser/ty.rs` (+ `crates/piperine-language/src/msl/ast.rs`, `crates/piperine-language/src/msl/print.rs`, `crates/piperine-language/src/pom/body.rs`, `crates/piperine-language/src/pom/lower/body.rs`, `crates/piperine-language/src/pom/to_ast.rs`, `docs/spec/part_ii_carriers.md`, `docs/pom/model.md`, `crates/piperine-language/tests/msl_parser.rs`, `crates/piperine-language/tests/pom_body.rs`)
 **Depends on**: T11
 **Reuses**: `TypeKind::Tuple` lowering as the pattern
 **Requirement**: POL-09
@@ -424,7 +424,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 - [x] Test `function_pointer_type_round_trips` passes in `pom_body.rs` (C51: POL-09 AC 4)
 - [x] `fn` at item position is unchanged: the type form is taken only where a type is expected
 - [x] `type_kind_name` of `pom_body.rs` and the `TypeKind` section of `docs/pom/model.md` know the new variant
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -436,7 +436,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T13: Raw identifiers
 
 **What**: The lexer reads `r#word` as one identifier token for the seven added keywords (`Ident.raw`), reports any other `r#` with its own message; the printer writes the prefix; the POM `Name` drops it and keeps the flag for `to_ast`; A.1 gains a `rust` example.
-**Where**: `crates/piperine-lang/src/msl/lexer.rs` (+ `crates/piperine-lang/src/msl/ast.rs`, `crates/piperine-lang/src/msl/print.rs`, `crates/piperine-lang/src/pom/decl.rs`, `crates/piperine-lang/src/pom/lower/mod.rs`, `crates/piperine-lang/src/pom/to_ast.rs`, `docs/spec/appendix_a_lexical.md`, `crates/piperine-lang/tests/msl_lexer.rs`, `crates/piperine-lang/tests/msl_errors.rs`, `crates/piperine-lang/tests/msl_print.rs`, `crates/piperine-lang/tests/pom_resolve.rs`)
+**Where**: `crates/piperine-language/src/msl/lexer.rs` (+ `crates/piperine-language/src/msl/ast.rs`, `crates/piperine-language/src/msl/print.rs`, `crates/piperine-language/src/pom/decl.rs`, `crates/piperine-language/src/pom/lower/mod.rs`, `crates/piperine-language/src/pom/to_ast.rs`, `docs/spec/appendix_a_lexical.md`, `crates/piperine-language/tests/msl_lexer.rs`, `crates/piperine-language/tests/msl_errors.rs`, `crates/piperine-language/tests/msl_print.rs`, `crates/piperine-language/tests/pom_resolve.rs`)
 **Depends on**: T12
 **Reuses**: the raw-string lexing path (`r#"`), `Name` in `pom/decl.rs`
 **Requirement**: POL-10
@@ -450,7 +450,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 - [x] Test `raw_identifier_names_drop_the_prefix` passes in `pom_resolve.rs` (C58: POL-10 AC 4)
 - [x] A bare added keyword is still `E0903` (`keyword_as_identifier_reports_e0903` unchanged)
 - [x] Name lookup compares names without the prefix: `r#out` and a path segment `r#out` are the same name
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -462,7 +462,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T14: Field-init shorthand keeps its form
 
 **What**: `FieldInit.shorthand` in the AST (struct expressions, bundle literals, param blocks, templates), the printer writes the authored form, the POM `FieldInit` carries the flag and `to_ast` restores it.
-**Where**: `crates/piperine-lang/src/msl/parser/expr.rs` (+ `crates/piperine-lang/src/msl/ast.rs`, `crates/piperine-lang/src/msl/print.rs`, `crates/piperine-lang/src/pom/body.rs`, `crates/piperine-lang/src/pom/lower/body.rs`, `crates/piperine-lang/src/pom/to_ast.rs`, `crates/piperine-lang/src/pom/reflect/hardware.rs`, `docs/pom/model.md`, `crates/piperine-lang/tests/msl_parser.rs`, `crates/piperine-lang/tests/msl_print.rs`, `crates/piperine-lang/tests/pom_classify.rs`)
+**Where**: `crates/piperine-language/src/msl/parser/expr.rs` (+ `crates/piperine-language/src/msl/ast.rs`, `crates/piperine-language/src/msl/print.rs`, `crates/piperine-language/src/pom/body.rs`, `crates/piperine-language/src/pom/lower/body.rs`, `crates/piperine-language/src/pom/to_ast.rs`, `crates/piperine-language/src/pom/reflect/hardware.rs`, `docs/pom/model.md`, `crates/piperine-language/tests/msl_parser.rs`, `crates/piperine-language/tests/msl_print.rs`, `crates/piperine-language/tests/pom_classify.rs`)
 **Depends on**: T13
 **Reuses**: the existing shorthand parse of struct expressions (`struct_expression_field_shorthand`)
 **Requirement**: POL-11
@@ -475,7 +475,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 - [x] Test `field_shorthand_prints_as_written` passes in `msl_print.rs` (C60: POL-11 AC 2)
 - [x] Test `shorthand_field_binds_param_and_reads_the_local` passes in `pom_classify.rs` (C61: POL-11 AC 3)
 - [x] `struct_expression_field_shorthand` (msl_parser) is strengthened with the flag
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -487,7 +487,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T15: Docs and attributes before statements
 
 **What**: `Stmt.meta` in the AST: a block statement, a contribution and a commit take outer doc comments and attributes; a doc comment that documents nothing gets its own `E0900`; the printer writes them; the POM `StmtNode` stores them and `to_ast` restores them.
-**Where**: `crates/piperine-lang/src/msl/parser/expr.rs` (+ `crates/piperine-lang/src/msl/ast.rs`, `crates/piperine-lang/src/msl/print.rs`, `crates/piperine-lang/src/pom/body.rs`, `crates/piperine-lang/src/pom/lower/body.rs`, `crates/piperine-lang/src/pom/to_ast.rs`, `docs/pom/model.md`, `crates/piperine-lang/tests/msl_parser.rs`, `crates/piperine-lang/tests/msl_errors.rs`)
+**Where**: `crates/piperine-language/src/msl/parser/expr.rs` (+ `crates/piperine-language/src/msl/ast.rs`, `crates/piperine-language/src/msl/print.rs`, `crates/piperine-language/src/pom/body.rs`, `crates/piperine-language/src/pom/lower/body.rs`, `crates/piperine-language/src/pom/to_ast.rs`, `docs/pom/model.md`, `crates/piperine-language/tests/msl_parser.rs`, `crates/piperine-language/tests/msl_errors.rs`)
 **Depends on**: T14
 **Reuses**: `Meta` and the item-level `attrs` parser (`parser/item.rs`), `pom/lower/meta.rs`
 **Requirement**: POL-12
@@ -499,7 +499,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 - [x] Test `dangling_doc_comment_has_its_own_message` passes in `msl_errors.rs` (C63: POL-12 AC 2)
 - [x] An attribute name is not validated here (`E0904` is elaboration)
 - [x] `pom_corpus` and `msl_print` round trips stay green: the metadata is part of tree equality
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -511,7 +511,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T16: Docs and attributes before hardware items
 
 **What**: `meta` on reactions, definitions, generation `for`/`if` (module and digital) and nature fields: parsed, printed, stored by the POM lowering and restored by `to_ast`; §12.1 gains a `rust` example with a documented reaction.
-**Where**: `crates/piperine-lang/src/msl/parser/msl.rs` (+ `crates/piperine-lang/src/msl/ast.rs`, `crates/piperine-lang/src/msl/print.rs`, `crates/piperine-lang/src/pom/decl.rs`, `crates/piperine-lang/src/pom/lower/hardware.rs`, `crates/piperine-lang/src/pom/to_ast.rs`, `docs/spec/part_iv_behavior.md`, `docs/pom/model.md`, `crates/piperine-lang/tests/msl_parser.rs`, `crates/piperine-lang/tests/msl_print.rs`, `crates/piperine-lang/tests/pom_corpus.rs`)
+**Where**: `crates/piperine-language/src/msl/parser/msl.rs` (+ `crates/piperine-language/src/msl/ast.rs`, `crates/piperine-language/src/msl/print.rs`, `crates/piperine-language/src/pom/decl.rs`, `crates/piperine-language/src/pom/lower/hardware.rs`, `crates/piperine-language/src/pom/to_ast.rs`, `docs/spec/part_iv_behavior.md`, `docs/pom/model.md`, `crates/piperine-language/tests/msl_parser.rs`, `crates/piperine-language/tests/msl_print.rs`, `crates/piperine-language/tests/pom_corpus.rs`)
 **Depends on**: T15
 **Reuses**: T15's statement metadata
 **Requirement**: POL-12
@@ -524,7 +524,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 - [x] Test `docs_at_every_position_round_trip` passes in `pom_corpus.rs` (C66: POL-12 AC 5)
 - [x] The six misleading diagnostics of A-07 are gone: each of its six sources parses with no diagnostic (asserted in `docs_and_attrs_attach_to_hardware_items`)
 - [x] `E0434` and `E0903` are no longer reported after a documented reaction or definition
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -536,7 +536,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T17: `E0909`: literals out of range
 
 **What**: The lexer reports a float literal whose nearest `f64` is infinite and an integer literal past its type's range; the A.6 row, A.2 rule 6 and §1 rule 7 state the rule; the parse-phase fixture table gains its `E0909` entry.
-**Where**: `crates/piperine-lang/src/msl/lexer.rs` (+ `docs/spec/appendix_a_lexical.md`, `docs/spec/part_i_values.md`, `crates/piperine-lang/tests/msl_lexer.rs`, `crates/piperine-lang/tests/msl_errors.rs`, `crates/piperine-lang/tests/spec_text.rs`)
+**Where**: `crates/piperine-language/src/msl/lexer.rs` (+ `docs/spec/appendix_a_lexical.md`, `docs/spec/part_i_values.md`, `crates/piperine-language/tests/msl_lexer.rs`, `crates/piperine-language/tests/msl_errors.rs`, `crates/piperine-language/tests/spec_text.rs`)
 **Depends on**: T16
 **Reuses**: `parse_f64` and the suffix reader of the lexer
 **Requirement**: POL-13
@@ -551,7 +551,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 - [x] The spec row and its fixture land in this one commit (`every_parse_phase_row_has_a_fixture` is green before and after)
 - [x] A Resolution note says why `iN` admits `2^(N-1)`: the minus sign is an operator (A.2 rule 7)
 - [x] The token is still produced after the diagnostic, so the parse goes on
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -563,7 +563,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T18: String escapes, raw strings, literal accessors
 
 **What**: The lexer validates string escapes (`E0900` at the escape), a raw string keeps its spelling (`LitKind::Str { text, raw_hashes }`) so the printer writes it back, and `Lit` gains `str_value()`, `int_value()` and `suffix()`.
-**Where**: `crates/piperine-lang/src/msl/lexer.rs` (+ `crates/piperine-lang/src/msl/ast.rs`, `crates/piperine-lang/src/msl/print.rs`, `crates/piperine-lang/src/pom/to_ast.rs`, `crates/piperine-lang/tests/msl_lexer.rs`, `crates/piperine-lang/tests/msl_print.rs`)
+**Where**: `crates/piperine-language/src/msl/lexer.rs` (+ `crates/piperine-language/src/msl/ast.rs`, `crates/piperine-language/src/msl/print.rs`, `crates/piperine-language/src/pom/to_ast.rs`, `crates/piperine-language/tests/msl_lexer.rs`, `crates/piperine-language/tests/msl_print.rs`)
 **Depends on**: T17
 **Reuses**: `string_literals_are_printed_verbatim` (msl_print) as the baseline
 **Requirement**: POL-13
@@ -576,7 +576,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 - [x] Test `literal_accessors_return_cooked_values` passes in `msl_lexer.rs` (C74: POL-13 AC 7)
 - [x] `string_literals_are_printed_verbatim` still passes unchanged
 - [x] The three accessors are plain methods on `Lit`; `int_value()` is none for a literal `E0909` rejected
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -588,7 +588,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T19: A commit target is a place; a place takes no parentheses
 
 **What**: The `<-` tail validates its left side with the check the definition uses and reports `E0900` `expected a place`; a parenthesized place is rejected in definitions and commits alike.
-**Where**: `crates/piperine-lang/src/msl/parser/expr.rs` (+ `crates/piperine-lang/src/msl/parser/msl.rs`, `crates/piperine-lang/tests/msl_errors.rs`)
+**Where**: `crates/piperine-language/src/msl/parser/expr.rs` (+ `crates/piperine-language/src/msl/parser/msl.rs`, `crates/piperine-language/tests/msl_errors.rs`)
 **Depends on**: T18
 **Reuses**: the definition's place check in `parser/msl.rs`
 **Requirement**: POL-14
@@ -612,7 +612,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T20: Misplaced statements: `E0404` everywhere but a `fn`
 
 **What**: `signal` in `analog`, a reaction or a closure is `E0404`; a commit, a contribution and a reaction written in a module body are parsed as statements and reported `E0404` with help, instead of `E0907`/`E0900`.
-**Where**: `crates/piperine-lang/src/msl/parser/check.rs` (+ `crates/piperine-lang/src/msl/parser/msl.rs`, `crates/piperine-lang/tests/msl_errors.rs`)
+**Where**: `crates/piperine-language/src/msl/parser/check.rs` (+ `crates/piperine-language/src/msl/parser/msl.rs`, `crates/piperine-language/tests/msl_errors.rs`)
 **Depends on**: T19
 **Reuses**: `misplaced(ctx, ..)` and the `Ctx` enum of `check.rs`
 **Requirement**: POL-14
@@ -637,7 +637,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T21: `pub` on a behavior block; forms outside the grammar
 
 **What**: `pub analog for` / `pub digital for` report `E0900` with help; an empty nature, a tuple signal type and a reference signal type are parse errors.
-**Where**: `crates/piperine-lang/src/msl/parser/msl.rs` (+ `crates/piperine-lang/tests/msl_errors.rs`)
+**Where**: `crates/piperine-language/src/msl/parser/msl.rs` (+ `crates/piperine-language/tests/msl_errors.rs`)
 **Depends on**: T20
 **Reuses**: `sigtype` and `nature_decl` in `parser/msl.rs`
 **Requirement**: POL-14
@@ -649,7 +649,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 - [x] Test `pub_on_a_behavior_block_is_e0900` passes in `msl_errors.rs` (C82: POL-14 AC 6)
 - [x] Test `forms_outside_the_grammar_are_parse_errors` passes in `msl_errors.rs` (C83: POL-14 AC 7)
 - [x] A port of value type `(Bit, Bit)` is unaffected: only `signal` and carrier positions use `sigtype`
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -661,7 +661,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T22: Removed Rust forms get targeted messages
 
 **What**: One recognizer per row of B.3.6 (data: form, code, message, help) so each removed form gives exactly one diagnostic that names it; a body `let` with a type annotation says so.
-**Where**: `crates/piperine-lang/src/msl/parser/item.rs` (+ `crates/piperine-lang/src/msl/parser/ty.rs`, `crates/piperine-lang/src/msl/parser/pat.rs`, `crates/piperine-lang/src/msl/parser/msl.rs`, `crates/piperine-lang/tests/msl_errors.rs`)
+**Where**: `crates/piperine-language/src/msl/parser/item.rs` (+ `crates/piperine-language/src/msl/parser/ty.rs`, `crates/piperine-language/src/msl/parser/pat.rs`, `crates/piperine-language/src/msl/parser/msl.rs`, `crates/piperine-language/tests/msl_errors.rs`)
 **Depends on**: T21
 **Reuses**: the `E0903` path for reserved keywords; `fixtures()` of `msl_errors.rs` as the table shape
 **Requirement**: POL-09
@@ -674,7 +674,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 - [x] Test `body_let_annotation_has_its_own_message` passes in `msl_errors.rs` (C54: POL-09 AC 7)
 - [x] The table of removed forms is a `const` slice of plain rows; the guard reads B.3.6's first cells from the spec
 - [x] The existing `E0903` fixtures for `type` and `static` still hold (same code, same span)
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -686,7 +686,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T23: `E0910`: nesting and flat chains counted apart
 
 **What**: The depth pre-pass keeps two counts: nesting (256) and chain links on one path (4096, `MAX_CHAIN`); the recursive walkers of the crate (printer, POM lowering, resolver, `to_ast`) run through one stack-growing helper; the A.6 row is rewritten.
-**Where**: `crates/piperine-lang/src/msl/parser/entry.rs` (+ `crates/piperine-lang/src/msl/print.rs`, `crates/piperine-lang/src/pom/lower/body.rs`, `crates/piperine-lang/src/pom/to_ast.rs`, `crates/piperine-lang/src/pom/resolve/names.rs`, `crates/piperine-lang/Cargo.toml`, `docs/spec/appendix_a_lexical.md`, `crates/piperine-lang/tests/msl_errors.rs`, `crates/piperine-lang/tests/msl_print.rs`, `crates/piperine-lang/tests/spec_text.rs`)
+**Where**: `crates/piperine-language/src/msl/parser/entry.rs` (+ `crates/piperine-language/src/msl/print.rs`, `crates/piperine-language/src/pom/lower/body.rs`, `crates/piperine-language/src/pom/to_ast.rs`, `crates/piperine-language/src/pom/resolve/names.rs`, `crates/piperine-language/Cargo.toml`, `docs/spec/appendix_a_lexical.md`, `crates/piperine-language/tests/msl_errors.rs`, `crates/piperine-language/tests/msl_print.rs`, `crates/piperine-language/tests/spec_text.rs`)
 **Depends on**: T22
 **Reuses**: `is_nesting` and `skip_overflow` of `entry.rs`; `stacker` (already built as a chumsky feature) as a direct dependency
 **Requirement**: POL-15
@@ -702,7 +702,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 - [x] `MAX_DEPTH` stays 256 and `depth_over_256_is_diagnostic_not_overflow` passes unchanged
 - [x] The helper is one plain function (`deep(|| ..)`), called at the recursion points; no macro
 - [x] If 4096 links cannot be met on an 8 MiB debug stack, stop and report: the bound is not lowered silently
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -714,7 +714,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T24: Recovery: a bad `where` list
 
 **What**: Recovery inside `<..>` and after `where` resynchronizes on closing delimiters, not on item keywords, so a comma in a `where` is one diagnostic.
-**Where**: `crates/piperine-lang/src/msl/parser/item.rs` (+ `crates/piperine-lang/tests/msl_errors.rs`)
+**Where**: `crates/piperine-language/src/msl/parser/item.rs` (+ `crates/piperine-language/tests/msl_errors.rs`)
 **Depends on**: T23
 **Reuses**: the recovery strategies of `parser/base.rs`
 **Requirement**: POL-16
@@ -724,7 +724,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 
 - [x] Test `bad_where_list_is_one_diagnostic` passes in `msl_errors.rs` (C89: POL-16 AC 1)
 - [x] `one_fault_is_one_diagnostic` and `multiple_errors_in_source_order_with_partial_ast` still pass unchanged
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -736,7 +736,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T25: Recovery: statements inside a block
 
 **What**: A statement that fails to parse is skipped to its `;` (or the block's `}`) and becomes an error statement; the block and its item survive.
-**Where**: `crates/piperine-lang/src/msl/parser/expr.rs` (+ `crates/piperine-lang/tests/msl_errors.rs`)
+**Where**: `crates/piperine-language/src/msl/parser/expr.rs` (+ `crates/piperine-language/tests/msl_errors.rs`)
 **Depends on**: T24
 **Reuses**: `error_expressions_become_error_nodes` (pom_body) for the node the POM expects
 **Requirement**: POL-16
@@ -746,7 +746,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 
 - [x] Test `statement_errors_recover_inside_the_block` passes in `msl_errors.rs` (C90: POL-16 AC 2)
 - [x] An unclosed `(` inside the statement is still reported at its opener (`unclosed_delimiter_is_reported_at_the_opener` unchanged)
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -758,7 +758,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T26: Recovery: one port of a port list
 
 **What**: A port that fails to parse is skipped to the next `,` or the closing `)`; the module keeps its other ports and its body.
-**Where**: `crates/piperine-lang/src/msl/parser/msl.rs` (+ `crates/piperine-lang/tests/msl_errors.rs`, `crates/piperine-lang/tests/pom_resolve.rs`)
+**Where**: `crates/piperine-language/src/msl/parser/msl.rs` (+ `crates/piperine-language/tests/msl_errors.rs`, `crates/piperine-language/tests/pom_resolve.rs`)
 **Depends on**: T25
 **Reuses**: T25's skip-to-separator recovery
 **Requirement**: POL-16
@@ -769,7 +769,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 - [x] Test `a_bad_port_keeps_the_module` passes in `msl_errors.rs` (C91: POL-16 AC 3)
 - [x] Test `module_with_a_bad_port_still_resolves` passes in `pom_resolve.rs` (C92: POL-16 AC 4)
 - [x] The bad port is not in `ports()`; no placeholder port is invented
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -781,7 +781,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T27: Core names in the built-in table
 
 **What**: `BuiltinKind::Node` and `BuiltinKind::ImplicitParam`; rows `str` (Type), `Nature` (Trait), `gnd` (Node), `m` and `dtemp` (ImplicitParam, in scope only inside a module body and the blocks bound to a module); the port classifier reads the built-in `Nature` bound; the fixture prelude loses its `Nature` stand-in.
-**Where**: `crates/piperine-lang/src/pom/builtin.rs` (+ `crates/piperine-lang/src/pom/resolve/names.rs`, `crates/piperine-lang/src/pom/resolve/classify.rs`, `crates/piperine-lang/tests/fixtures/pom/prelude.msl`, `docs/pom/resolution.md`, `crates/piperine-lang/tests/pom_resolve.rs`, `crates/piperine-lang/tests/pom_classify.rs`)
+**Where**: `crates/piperine-language/src/pom/builtin.rs` (+ `crates/piperine-language/src/pom/resolve/names.rs`, `crates/piperine-language/src/pom/resolve/classify.rs`, `crates/piperine-language/tests/fixtures/pom/prelude.msl`, `docs/pom/resolution.md`, `crates/piperine-language/tests/pom_resolve.rs`, `crates/piperine-language/tests/pom_classify.rs`)
 **Depends on**: T26
 **Reuses**: `builtin(name)` and the scope walk of `resolve/names.rs`
 **Requirement**: POL-03
@@ -800,7 +800,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 - [x] `fixture_prelude_builds_clean` and `builtin_table_has_every_core_primitive` still pass
 - [x] `m` and `dtemp` are not reported by `E0457`: their rule is `E0375` (§8.5.2), left to elaboration
 - [x] The stand-ins `State`, `Logic` and `init` stay in the fixture: they are standard-library items (`msl-stdlib`)
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -812,7 +812,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T28: Catalogue traits and types in the built-in table
 
 **What**: One `Trait` or `Type` row per trait and type of Appendix H (section `App. H`), and a guard that keeps the table and the appendix equal.
-**Where**: `crates/piperine-lang/src/pom/builtin.rs` (+ `docs/pom/resolution.md`, `crates/piperine-lang/tests/pom_resolve.rs`)
+**Where**: `crates/piperine-language/src/pom/builtin.rs` (+ `docs/pom/resolution.md`, `crates/piperine-language/tests/pom_resolve.rs`)
 **Depends on**: T27
 **Reuses**: T27's rows; `spec_text.rs` table scraping (copied as a small helper, no shared macro)
 **Requirement**: POL-02
@@ -836,7 +836,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T29: `use a::{self}` and leaf spans
 
 **What**: A `self` leaf imports the namespace its prefix names (under its `as` name); every leaf path carries the span of its own segments.
-**Where**: `crates/piperine-lang/src/pom/resolve/imports.rs` (+ `crates/piperine-lang/src/pom/lower/items.rs`, `crates/piperine-lang/tests/pom_resolve.rs`)
+**Where**: `crates/piperine-language/src/pom/resolve/imports.rs` (+ `crates/piperine-language/src/pom/lower/items.rs`, `crates/piperine-language/tests/pom_resolve.rs`)
 **Depends on**: T28
 **Reuses**: `use_tree_flattens_to_imports` (pom_tree) for the import shape
 **Requirement**: POL-17
@@ -848,7 +848,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 - [x] Test `use_self_with_alias_and_nesting` passes in `pom_resolve.rs` (C94: POL-17 AC 2)
 - [x] Test `use_leaf_text_is_its_own_segments` passes in `pom_resolve.rs` (C95: POL-17 AC 3)
 - [x] `use_and_qualified_paths_resolve` and `use_tree_flattens_to_imports` still pass unchanged
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -860,7 +860,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T30: Members of `Repr` and of built-in bounds
 
 **What**: `BuiltinKind::Member` rows `Repr::WIDTH`, `Repr::encode`, `Repr::decode`; an associated segment after a generic resolves through its bounds: a `Repr` member row, `E0161` when `Repr` is the only bound and has no such member, `Deferred(BuiltinTraitMember)` through any other built-in trait.
-**Where**: `crates/piperine-lang/src/pom/resolve/names.rs` (+ `crates/piperine-lang/src/pom/builtin.rs`, `crates/piperine-lang/src/pom/resolution.rs`, `docs/pom/resolution.md`, `docs/pom/model.md`, `crates/piperine-lang/tests/pom_resolve.rs`)
+**Where**: `crates/piperine-language/src/pom/resolve/names.rs` (+ `crates/piperine-language/src/pom/builtin.rs`, `crates/piperine-language/src/pom/resolution.rs`, `docs/pom/resolution.md`, `docs/pom/model.md`, `crates/piperine-language/tests/pom_resolve.rs`)
 **Depends on**: T29
 **Reuses**: `associated_paths_resolve_to_variant_const_fn` (pom_resolve) for the user-trait path
 **Requirement**: POL-17
@@ -885,7 +885,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T31: `E0162` in the scopes stage
 
 **What**: The scopes stage keeps one type table and one value table per namespace and reports the three conditions of §3.4; `E0143` keeps the function pair.
-**Where**: `crates/piperine-lang/src/pom/resolve/scopes.rs` (+ `crates/piperine-lang/src/pom/resolve/imports.rs`, `crates/piperine-lang/src/pom/resolve/names.rs`, `docs/pom/resolution.md`, `crates/piperine-lang/tests/pom_resolve.rs`)
+**Where**: `crates/piperine-language/src/pom/resolve/scopes.rs` (+ `crates/piperine-language/src/pom/resolve/imports.rs`, `crates/piperine-language/src/pom/resolve/names.rs`, `docs/pom/resolution.md`, `crates/piperine-language/tests/pom_resolve.rs`)
 **Depends on**: T30
 **Reuses**: the `E0330` member check of `scopes.rs` as the reporting pattern
 **Requirement**: POL-04
@@ -902,7 +902,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 - [x] Test `one_name_in_two_tables_is_clean` passes in `pom_resolve.rs` (C26: POL-04 AC 8)
 - [x] Both declarations are kept; resolution adds no node and removes none (`resolution_creates_no_node` unchanged)
 - [x] `local_item_wins_over_glob` still passes unchanged
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -914,7 +914,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T32: Identifier patterns that name a constant
 
 **What**: `PatKind::Ident` gains a `res: Resolution` slot; resolution fills it when the plain name resolves to a const, a unit variant, a unit struct or a built-in variant, does not enter the binding in scope, and indexes the reference; `Binding::is_binding()` answers.
-**Where**: `crates/piperine-lang/src/pom/resolve/names.rs` (+ `crates/piperine-lang/src/pom/body.rs`, `crates/piperine-lang/src/pom/index.rs`, `crates/piperine-lang/src/pom/reflect/hardware.rs`, `docs/pom/model.md`, `docs/pom/reflection.md`, `docs/pom/resolution.md`, `crates/piperine-lang/tests/pom_resolve.rs`)
+**Where**: `crates/piperine-language/src/pom/resolve/names.rs` (+ `crates/piperine-language/src/pom/body.rs`, `crates/piperine-language/src/pom/index.rs`, `crates/piperine-language/src/pom/reflect/hardware.rs`, `docs/pom/model.md`, `docs/pom/reflection.md`, `docs/pom/resolution.md`, `crates/piperine-language/tests/pom_resolve.rs`)
 **Depends on**: T31
 **Reuses**: `binders_scope_their_names` (pom_resolve) for the binder walk
 **Requirement**: POL-06
@@ -927,7 +927,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 - [x] Test `other_identifier_patterns_stay_bindings` passes in `pom_resolve.rs` (C35: POL-06 AC 5)
 - [x] The `Binding` declaration and the pattern node stay (MD-54 rule 1: resolution adds links only)
 - [x] `to_ast` is unchanged: the AST keeps `PatKind::Ident`
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -939,7 +939,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T33: Behavior names by name; a misplaced `signal` declares nothing
 
 **What**: On `E0403` the block's names link to the module's generics by name; a `signal` statement the parser reported as misplaced is lowered (the tree stays lossless) but entered in no scope; a test pins the cross-namespace binding of D13.
-**Where**: `crates/piperine-lang/src/pom/resolve/behaviors.rs` (+ `crates/piperine-lang/src/pom/resolve/scopes.rs`, `docs/pom/resolution.md`, `crates/piperine-lang/tests/pom_classify.rs`, `crates/piperine-lang/tests/pom_resolve.rs`)
+**Where**: `crates/piperine-language/src/pom/resolve/behaviors.rs` (+ `crates/piperine-language/src/pom/resolve/scopes.rs`, `docs/pom/resolution.md`, `crates/piperine-language/tests/pom_classify.rs`, `crates/piperine-language/tests/pom_resolve.rs`)
 **Depends on**: T32
 **Reuses**: `behavior_names_mismatch_is_e0403` (pom_classify)
 **Requirement**: POL-05, POL-14
@@ -952,7 +952,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 - [x] Test `misplaced_signal_declares_nothing` passes in `pom_resolve.rs` (C84: POL-14 AC 8)
 - [x] `behavior_names_mismatch_is_e0403` still passes unchanged
 - [x] The misplaced `Signal` declaration stays in `decls()` with `module() == None`
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -964,7 +964,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T34: `E0320` and `E0140` for param blocks and named arguments
 
 **What**: The classifier reports an unknown or repeated param name as `E0320` and a named argument that names no optional parameter, or a bound one, as `E0140`.
-**Where**: `crates/piperine-lang/src/pom/resolve/classify.rs` (+ `docs/pom/resolution.md`, `crates/piperine-lang/tests/pom_classify.rs`)
+**Where**: `crates/piperine-language/src/pom/resolve/classify.rs` (+ `docs/pom/resolution.md`, `crates/piperine-language/tests/pom_classify.rs`)
 **Depends on**: T33
 **Reuses**: the `no param` / `no port` / `no parameter` messages of `classify.rs`
 **Requirement**: POL-18
@@ -977,7 +977,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 - [x] Test `named_argument_errors_are_e0140` passes in `pom_classify.rs` (C100: POL-18 AC 2)
 - [x] `optional` is syntactic: the declared type is written `Option<..>`
 - [x] The slot of the offending name stays `Unresolved`
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -989,7 +989,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T35: `E0263` for bundle literals; struct fields in literals and patterns
 
 **What**: An unknown or repeated field of a bundle literal is `E0263`; an unknown field of a struct pattern is reported like one of a struct literal (`E0161`).
-**Where**: `crates/piperine-lang/src/pom/resolve/classify.rs` (+ `crates/piperine-lang/src/pom/resolve/members.rs`, `docs/pom/resolution.md`, `crates/piperine-lang/tests/pom_classify.rs`)
+**Where**: `crates/piperine-language/src/pom/resolve/classify.rs` (+ `crates/piperine-language/src/pom/resolve/members.rs`, `docs/pom/resolution.md`, `crates/piperine-language/tests/pom_classify.rs`)
 **Depends on**: T34
 **Reuses**: T34's reporting helper
 **Requirement**: POL-18
@@ -1012,7 +1012,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T36: `E0370`, `E0125` and `E0201`
 
 **What**: Three structural checks in a new resolver pass: the shape of an `extern` module, the body rule of functions, and the fields of a nature.
-**Where**: `crates/piperine-lang/src/pom/resolve/shape.rs` (+ `crates/piperine-lang/src/pom/resolve/mod.rs`, `docs/pom/resolution.md`, `crates/piperine-lang/tests/pom_classify.rs`)
+**Where**: `crates/piperine-language/src/pom/resolve/shape.rs` (+ `crates/piperine-language/src/pom/resolve/mod.rs`, `docs/pom/resolution.md`, `crates/piperine-language/tests/pom_classify.rs`)
 **Depends on**: T35
 **Reuses**: `NatureKind` computation in `reflect/hardware.rs`; `behaviors.rs` as the pass shape
 **Requirement**: POL-18
@@ -1026,7 +1026,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 - [x] Test `nature_field_errors_are_e0201` passes in `pom_classify.rs` (C105: POL-18 AC 7)
 - [x] The pass reads declarations only: no types, no const evaluation
 - [x] A trait's bodiless `fn` is not reported
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -1038,7 +1038,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T37: An access call resolves by the nature of its first argument
 
 **What**: `probe_callee` never falls back to the first quantity of that name: with a known nature that lacks the access it reports `E0206` and leaves the callee `Unresolved`.
-**Where**: `crates/piperine-lang/src/pom/resolve/classify.rs` (+ `docs/pom/resolution.md`, `crates/piperine-lang/tests/pom_classify.rs`)
+**Where**: `crates/piperine-language/src/pom/resolve/classify.rs` (+ `docs/pom/resolution.md`, `crates/piperine-language/tests/pom_classify.rs`)
 **Depends on**: T36
 **Reuses**: `access_alias_resolves_by_first_argument` (pom_classify)
 **Requirement**: POL-19
@@ -1061,7 +1061,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T38: A carrier method on an array of carriers
 
 **What**: `receiver` looks through an array only after an index; a carrier method called on the array itself is `E0211`.
-**Where**: `crates/piperine-lang/src/pom/resolve/members.rs` (+ `docs/pom/resolution.md`, `crates/piperine-lang/tests/pom_classify.rs`)
+**Where**: `crates/piperine-language/src/pom/resolve/members.rs` (+ `docs/pom/resolution.md`, `crates/piperine-language/tests/pom_classify.rs`)
 **Depends on**: T37
 **Reuses**: `carrier_nature_through_array_and_flip` (pom_classify)
 **Requirement**: POL-19
@@ -1083,7 +1083,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T39: Writers through a resolved member
 
 **What**: The reverse index records a definition or commit whose place ends in a resolved member (`c.w`) as a writer of that member's declaration.
-**Where**: `crates/piperine-lang/src/pom/index.rs` (+ `docs/pom/reflection.md`, `crates/piperine-lang/tests/pom_reflect.rs`)
+**Where**: `crates/piperine-language/src/pom/index.rs` (+ `docs/pom/reflection.md`, `crates/piperine-language/tests/pom_reflect.rs`)
 **Depends on**: T38
 **Reuses**: `writers_are_definitions_and_commits`, `port_writers_and_field_roots` (pom_reflect)
 **Requirement**: POL-19
@@ -1106,7 +1106,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T40: `Design` collections: one precedence, one inclusion rule
 
 **What**: Every by-name lookup prefers project files; every typed collection lists project files only; new `enums()`, `traits()`, `consts()`, `impls()`, `struct_named(name)`, `function(name)`, `prelude_files()`.
-**Where**: `crates/piperine-lang/src/pom/reflect/mod.rs` (+ `docs/pom/reflection.md`, `crates/piperine-lang/tests/pom_reflect.rs`)
+**Where**: `crates/piperine-language/src/pom/reflect/mod.rs` (+ `docs/pom/reflection.md`, `crates/piperine-language/tests/pom_reflect.rs`)
 **Depends on**: T39
 **Reuses**: `Design::module` (already project-first)
 **Requirement**: POL-20
@@ -1120,7 +1120,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 - [x] Test `design_has_a_collection_and_lookup_per_item_kind` passes in `pom_reflect.rs` (C111: POL-20 AC 3)
 - [x] `module_lookup_prefers_authored_files` still passes unchanged
 - [x] `decls()` and `files()` still list everything, prelude included
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -1132,7 +1132,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T41: `Expr::children`, `Expr::parent`, `Decl::exprs`
 
 **What**: Child and parent navigation over every `ExprKind`, and the pre-order list of a declaration's own body expressions. The parent table is a side table filled by lowering.
-**Where**: `crates/piperine-lang/src/pom/reflect/body.rs` (+ `crates/piperine-lang/src/pom/body.rs`, `crates/piperine-lang/src/pom/lower/body.rs`, `crates/piperine-lang/src/pom/check.rs`, `docs/pom/reflection.md`, `crates/piperine-lang/tests/pom_body.rs`)
+**Where**: `crates/piperine-language/src/pom/reflect/body.rs` (+ `crates/piperine-language/src/pom/body.rs`, `crates/piperine-language/src/pom/lower/body.rs`, `crates/piperine-language/src/pom/check.rs`, `docs/pom/reflection.md`, `crates/piperine-language/tests/pom_body.rs`)
 **Depends on**: T40
 **Reuses**: `every_expression_form_has_its_kind` (pom_body) for one source per `ExprKind`
 **Requirement**: POL-20
@@ -1144,7 +1144,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 - [x] Test `decl_exprs_is_preorder_over_the_body` passes in `pom_body.rs` (C113: POL-20 AC 5)
 - [x] One function enumerates the children of an `ExprKind`; `parent()` is checked against it by `check()`
 - [x] The parent table serializes with the design (`gallery_design_round_trips_through_json` still passes)
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -1156,7 +1156,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T42: `Block` and statement handles
 
 **What**: A `Block` handle (`stmts()`, `value()`, `span()`), `Stmt::children()`, `Expr::stmt()`; `Function::body()` and `Reaction::body()` return the handle (the raw block stays reachable as `node()`).
-**Where**: `crates/piperine-lang/src/pom/reflect/body.rs` (+ `crates/piperine-lang/src/pom/reflect/items.rs`, `crates/piperine-lang/src/pom/reflect/hardware.rs`, `docs/pom/reflection.md`, `crates/piperine-lang/tests/pom_body.rs`)
+**Where**: `crates/piperine-language/src/pom/reflect/body.rs` (+ `crates/piperine-language/src/pom/reflect/items.rs`, `crates/piperine-language/src/pom/reflect/hardware.rs`, `docs/pom/reflection.md`, `crates/piperine-language/tests/pom_body.rs`)
 **Depends on**: T41
 **Reuses**: T41's child enumeration
 **Requirement**: POL-20
@@ -1166,7 +1166,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 
 - [x] Test `block_and_stmt_handles_walk_a_body` passes in `pom_body.rs` (C114: POL-20 AC 6)
 - [x] Call sites in the existing tests move from the raw block to the handle; their assertions do not change
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -1178,7 +1178,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T43: Argument and field handles; `Instance::builtin`; impls of a type
 
 **What**: Handles `Argument` and `FieldBinding` (`name()`, `value()`, `target()`), `Expr::args()`, `Expr::fields()`, `Instance::param_bindings()` returning handles, `Instance::builtin()`, `Struct::impls()`/`method(name)`, `Enum::impls()`/`method(name)`, `Trait::impls()`.
-**Where**: `crates/piperine-lang/src/pom/reflect/hardware.rs` (+ `crates/piperine-lang/src/pom/reflect/body.rs`, `crates/piperine-lang/src/pom/reflect/items.rs`, `docs/pom/reflection.md`, `crates/piperine-lang/tests/pom_classify.rs`, `crates/piperine-lang/tests/pom_reflect.rs`)
+**Where**: `crates/piperine-language/src/pom/reflect/hardware.rs` (+ `crates/piperine-language/src/pom/reflect/body.rs`, `crates/piperine-language/src/pom/reflect/items.rs`, `docs/pom/reflection.md`, `crates/piperine-language/tests/pom_classify.rs`, `crates/piperine-language/tests/pom_reflect.rs`)
 **Depends on**: T42
 **Reuses**: `Nature::impls`, `instance_connection_by_port` (pom_reflect)
 **Requirement**: POL-20
@@ -1191,7 +1191,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 - [x] Test `types_list_their_impls_and_methods` passes in `pom_reflect.rs` (C117: POL-20 AC 9)
 - [x] `target()` reads the slots the classifier already fills; this task resolves nothing new
 - [x] `nature_impls_lists_its_impl_blocks` still passes unchanged
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -1203,7 +1203,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T44: `Generation::items` over every arm; `docs()` on the new positions
 
 **What**: `Generation::items()` of an `if` returns every arm's items; `Reaction::docs()`, `Quantity::docs()`, `Definition::docs()`, `Generation::docs()` and `Stmt::docs()` read the metadata T15 and T16 store.
-**Where**: `crates/piperine-lang/src/pom/reflect/hardware.rs` (+ `crates/piperine-lang/src/pom/reflect/body.rs`, `docs/pom/reflection.md`, `crates/piperine-lang/tests/pom_tree.rs`)
+**Where**: `crates/piperine-language/src/pom/reflect/hardware.rs` (+ `crates/piperine-language/src/pom/reflect/body.rs`, `docs/pom/reflection.md`, `crates/piperine-language/tests/pom_tree.rs`)
 **Depends on**: T43
 **Reuses**: `doc_comments_reach_docs` (pom_tree), `Reflect::docs`
 **Requirement**: POL-12, POL-20
@@ -1227,7 +1227,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T45: Float literals from their text; `Design::from_json`
 
 **What**: `LitKind::Float` serializes its raw text only and recomputes the value on read; `Design::from_json(text)` deserializes, runs `check()` and returns `Err(Vec<String>)` on any problem.
-**Where**: `crates/piperine-lang/src/pom/design.rs` (+ `crates/piperine-lang/src/msl/ast.rs`, `docs/pom/reflection.md`, `docs/pom/model.md`, `crates/piperine-lang/tests/pom_reflect.rs`)
+**Where**: `crates/piperine-language/src/pom/design.rs` (+ `crates/piperine-language/src/msl/ast.rs`, `docs/pom/reflection.md`, `docs/pom/model.md`, `crates/piperine-language/tests/pom_reflect.rs`)
 **Depends on**: T44
 **Reuses**: `check()` and `check_reports_every_kind_of_broken_link` (pom_corpus), `gallery_design_round_trips_through_json`
 **Requirement**: POL-13, POL-21
@@ -1241,7 +1241,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 - [x] Test `from_json_rejects_a_corrupted_design` passes in `pom_reflect.rs` (C120: POL-21 AC 2)
 - [x] `gallery_design_round_trips_through_json` and `json_is_deterministic` still pass unchanged
 - [x] `docs/pom` says that the derived `Deserialize` is unvalidated and `from_json` is the entry point
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -1253,7 +1253,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T46: Sorted name tables
 
 **What**: Member tables of the scopes stage and the by-name lookups of `Design` and `Module` use `BTreeMap`s built once; the two scaling tests pin it.
-**Where**: `crates/piperine-lang/src/pom/resolve/scopes.rs` (+ `crates/piperine-lang/src/pom/design.rs`, `crates/piperine-lang/src/pom/reflect/mod.rs`, `crates/piperine-lang/src/pom/reflect/hardware.rs`, `crates/piperine-lang/tests/pom_design.rs`)
+**Where**: `crates/piperine-language/src/pom/resolve/scopes.rs` (+ `crates/piperine-language/src/pom/design.rs`, `crates/piperine-language/src/pom/reflect/mod.rs`, `crates/piperine-language/src/pom/reflect/hardware.rs`, `crates/piperine-language/tests/pom_design.rs`)
 **Depends on**: T45
 **Reuses**: the `BTreeMap` side tables of the design (MD-54)
 **Requirement**: POL-21
@@ -1265,7 +1265,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 - [x] Test `name_lookups_do_not_scan` passes in `pom_design.rs` (C122: POL-21 AC 4)
 - [x] `two_builds_dump_identical` still passes: iteration order is the key order or source order, never a hash order
 - [x] The lookup tables are `#[serde(skip)]` and rebuilt on read, or serialized deterministically
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -1277,7 +1277,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T47: `docs/pom/mapping.md`: the 65 constructs of B.1
 
 **What**: A table `Constructs of B.1` with one row per number of B.1.2, each naming the POM type or method that represents it, and the guard that keeps it complete.
-**Where**: `docs/pom/mapping.md` (+ `crates/piperine-lang/tests/pom_docs.rs`)
+**Where**: `docs/pom/mapping.md` (+ `crates/piperine-language/tests/pom_docs.rs`)
 **Depends on**: T46
 **Reuses**: `every_b3_production_is_mapped` (pom_docs) as the guard shape
 **Requirement**: POL-22
@@ -1299,7 +1299,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T48: `docs/pom`: places, diagnostics, built-ins
 
 **What**: The `place` row of mapping.md and `Signal::writers` of reflection.md lose `(s)`; the Diagnostics table of resolution.md lists every code `src/pom` reports; its built-in table names every row; three guards.
-**Where**: `docs/pom/resolution.md` (+ `docs/pom/mapping.md`, `docs/pom/reflection.md`, `crates/piperine-lang/tests/pom_docs.rs`)
+**Where**: `docs/pom/resolution.md` (+ `docs/pom/mapping.md`, `docs/pom/reflection.md`, `crates/piperine-language/tests/pom_docs.rs`)
 **Depends on**: T47
 **Reuses**: `reflect_methods()` scraping in `pom_docs.rs`
 **Requirement**: POL-22
@@ -1325,7 +1325,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T49: Appendix G records the decisions
 
 **What**: `Closed in this specification` gains one row per decision D1 to D17 except D4 (question, decision, deciding section); G.38 stays Open and names the standard-library sources as the open part; a last guard.
-**Where**: `docs/spec/appendix_g_scope.md` (+ `crates/piperine-lang/tests/spec_text.rs`)
+**Where**: `docs/spec/appendix_g_scope.md` (+ `crates/piperine-language/tests/spec_text.rs`)
 **Depends on**: T48
 **Reuses**: the existing `Closed in this specification` table
 **Requirement**: POL-08, POL-23
@@ -1335,9 +1335,9 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 - [x] Test `appendix_g_records_the_decisions` passes in `spec_text.rs` (C47: POL-08 AC 9)
 - [x] Test `every_valid_spec_block_parses_clean` still passes in `msl_corpus.rs` (C128: POL-23 AC 1)
 - [x] Test `every_spec_block_round_trips_to_its_ast` still passes in `pom_corpus.rs` (C129: POL-23 AC 2)
-- [x] Every `**Run**` line of this file is green (`cargo test -p piperine-lang`)
+- [x] Every `**Run**` line of this file is green (`cargo test -p piperine-language`)
 - [x] No `Resolution` note of an earlier task is left contradicting a decision: `grep -n positionally docs/spec` and `grep -n "prelude name" docs/spec/part_ii_carriers.md` are empty
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -1349,7 +1349,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T50: E0910 counts only closed generic lists; the parser runs on a grown stack
 
 **What**: Fixes verification findings F1, F3.
-**Where**: `crates/piperine-lang/src/msl/parser/entry.rs` (+ `crates/piperine-lang/src/msl/parser/check.rs`, `crates/piperine-lang/tests/msl_errors.rs`)
+**Where**: `crates/piperine-language/src/msl/parser/entry.rs` (+ `crates/piperine-language/src/msl/parser/check.rs`, `crates/piperine-language/tests/msl_errors.rs`)
 **Depends on**: T49
 **Reuses**: the code of the task it corrects
 **Requirement**: POL-15
@@ -1359,7 +1359,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 
 - [x] Test `comparison_lists_are_not_nesting` passes in `msl_errors.rs` (C130: POL-15 AC 2)
 - [x] Test `flat_chains_survive_a_default_2_mib_thread` passes in `msl_errors.rs` (C131: POL-15 AC 2)
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -1371,7 +1371,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T51: `Design::from_json` validates the parent tables and the index
 
 **What**: Fixes verification findings F2.
-**Where**: `crates/piperine-lang/src/pom/check.rs` (+ `crates/piperine-lang/src/pom/index.rs`, `crates/piperine-lang/tests/pom_reflect.rs`)
+**Where**: `crates/piperine-language/src/pom/check.rs` (+ `crates/piperine-language/src/pom/index.rs`, `crates/piperine-language/tests/pom_reflect.rs`)
 **Depends on**: T50
 **Reuses**: the code of the task it corrects
 **Requirement**: POL-21
@@ -1380,7 +1380,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 **Done when**:
 
 - [x] Test `from_json_never_panics_on_a_corrupted_field` passes in `pom_reflect.rs` (C132: POL-21 AC 2)
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -1392,7 +1392,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T52: Derive names resolve; Appendix H renders its code spans
 
 **What**: Fixes verification findings F4, F13.
-**Where**: `crates/piperine-lang/src/pom/resolve/names.rs` (+ `crates/piperine-lang/tests/pom_resolve.rs`, `crates/piperine-lang/tests/spec_text.rs`, `docs/spec/appendix_h_library.md`)
+**Where**: `crates/piperine-language/src/pom/resolve/names.rs` (+ `crates/piperine-language/tests/pom_resolve.rs`, `crates/piperine-language/tests/spec_text.rs`, `docs/spec/appendix_h_library.md`)
 **Depends on**: T51
 **Reuses**: the code of the task it corrects
 **Requirement**: POL-02
@@ -1402,7 +1402,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 
 - [x] Test `catalogue_traits_and_types_resolve` passes in `pom_resolve.rs` (C8: POL-02 AC 5, now asserting each derive name resolved)
 - [x] Test `appendix_h_renders_every_code_span` passes in `spec_text.rs` (C133: POL-02 AC 1)
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -1414,7 +1414,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T53: B.3.6 is exhaustive; body statements and help texts say what is wrong
 
 **What**: Fixes verification findings F5, F6, F7, F8, F14.
-**Where**: `crates/piperine-lang/src/msl/parser/item.rs` (+ `crates/piperine-lang/src/msl/parser/ty.rs`, `crates/piperine-lang/src/msl/parser/expr.rs`, `crates/piperine-lang/src/msl/parser/msl.rs`, `crates/piperine-lang/src/msl/parser/base.rs`, `crates/piperine-lang/src/msl/parser/entry.rs`, `crates/piperine-lang/tests/msl_errors.rs`, `crates/piperine-lang/tests/spec_text.rs`, `docs/spec/appendix_b_grammar.md`)
+**Where**: `crates/piperine-language/src/msl/parser/item.rs` (+ `crates/piperine-language/src/msl/parser/ty.rs`, `crates/piperine-language/src/msl/parser/expr.rs`, `crates/piperine-language/src/msl/parser/msl.rs`, `crates/piperine-language/src/msl/parser/base.rs`, `crates/piperine-language/src/msl/parser/entry.rs`, `crates/piperine-language/tests/msl_errors.rs`, `crates/piperine-language/tests/spec_text.rs`, `docs/spec/appendix_b_grammar.md`)
 **Depends on**: T52
 **Reuses**: the code of the task it corrects
 **Requirement**: POL-09
@@ -1426,7 +1426,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 - [x] Test `commit_target_must_be_a_place` passes in `msl_errors.rs` (C77: POL-14 AC 1, a tuple index is no place)
 - [x] Test `behavior_statements_in_a_module_body_are_e0404` passes in `msl_errors.rs` (C80: POL-14 AC 4, `bound_step` included)
 - [x] Test `reserved_keyword_help_is_true_and_a_doc_before_else_documents_nothing` passes in `msl_errors.rs` (C134: POL-10 AC 2)
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -1438,7 +1438,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T54: Duplicate items in a block are `E0162`
 
 **What**: Fixes verification findings F12.
-**Where**: `crates/piperine-lang/src/pom/resolve/names.rs` (+ `crates/piperine-lang/tests/pom_resolve.rs`, `crates/piperine-lang/tests/spec_text.rs`, `docs/spec/part_i_values.md`)
+**Where**: `crates/piperine-language/src/pom/resolve/names.rs` (+ `crates/piperine-language/tests/pom_resolve.rs`, `crates/piperine-language/tests/spec_text.rs`, `docs/spec/part_i_values.md`)
 **Depends on**: T53
 **Reuses**: the code of the task it corrects
 **Requirement**: POL-04
@@ -1448,7 +1448,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 
 - [x] Test `duplicate_items_in_a_block_are_e0162` passes in `pom_resolve.rs` (C135: POL-04 AC 1)
 - [x] Test `block_items_follow_the_namespace_rules` passes in `spec_text.rs` (C136: POL-04 AC 1)
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -1460,7 +1460,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 ### T55: `E0125` messages, the `Block` handle, the section of each diagnostic
 
 **What**: Fixes verification findings F9, F10, F11.
-**Where**: `crates/piperine-lang/src/pom/resolve/shape.rs` (+ `crates/piperine-lang/src/pom/reflect/body.rs`, `crates/piperine-lang/tests/pom_classify.rs`, `crates/piperine-lang/tests/pom_docs.rs`, `docs/pom/resolution.md`)
+**Where**: `crates/piperine-language/src/pom/resolve/shape.rs` (+ `crates/piperine-language/src/pom/reflect/body.rs`, `crates/piperine-language/tests/pom_classify.rs`, `crates/piperine-language/tests/pom_docs.rs`, `docs/pom/resolution.md`)
 **Depends on**: T54
 **Reuses**: the code of the task it corrects
 **Requirement**: POL-18
@@ -1471,7 +1471,7 @@ T49 → T50 → T51 → T52 → T53 → T54 → T55
 - [x] Test `function_body_rule_is_e0125` passes in `pom_classify.rs` (C104: POL-18 AC 6, the message states the fault)
 - [x] Test `block_and_stmt_handles_walk_a_body` passes in `pom_body.rs` (C114: POL-20 AC 6, the handle is `Block`)
 - [x] Test `every_code_the_pom_reports_is_documented` passes in `pom_docs.rs` (C125: POL-22 AC 3, the section column)
-- [x] Gate passes: `cargo test -p piperine-lang` (0 failed); no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language` (0 failed); no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -1491,7 +1491,7 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C3** - every row of the removed-forms table carries one of the four codes and a replacement, and no row starts with a code (POL-01, AC 3)
-Proof: run spec_structure | test b36_rows_carry_a_code_and_a_replacement ... ok
+Proof: run spec_structure | test structure::error_code_rows_carry_a_code_and_a_replacement ... ok
 
 **C4** - Appendix H exists with its nine groups and the ten iterator adaptors (POL-02, AC 1) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -1503,13 +1503,13 @@ Proof: run spec_structure | test every_method_called_in_a_spec_fence_is_catalogu
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C7** - the §0.8 file map and the mkdocs nav both list `appendix_h_library.md` (POL-02, AC 4)
-Proof: run spec_structure | test appendix_h_is_in_the_file_map_and_nav ... ok
+Proof: run spec_structure | test structure::appendix_methods_is_in_the_file_map_and_navigation ... ok
 
 **C8** - `T: PartialOrd`, `#[derive(Default)]` and a catalogue type resolve to built-in rows with no `E0161` (POL-02, AC 5)
 Proof: run resolve | test catalogue_traits_and_types_resolve ... ok
 
 **C9** - the `Trait` and `Type` rows of `BUILTINS` equal Appendix H's lists plus `Repr`, `Nature`, `Fn` and the §1 types (POL-02, AC 6)
-Proof: run resolve | test builtin_table_matches_appendix_h ... ok
+Proof: run resolve | test resolve::builtin_table_matches_appendix_methods ... ok
 
 **C10** - §6 rule 11, A.1 rule 8 and §3.4.2 say `core name`; no sentence calls `gnd` a prelude name (POL-03, AC 1) (retired by code-clarity T11: a pin on a sentence of the specification; the test was already gone)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -1523,20 +1523,21 @@ Proof: run classify | test nature_bound_is_builtin_and_classifies_the_port ... o
 **C13** - `gnd` resolves to a built-in of kind `Node` in a body, an `analog` block and a reaction (POL-03, AC 4)
 Proof: run resolve | test gnd_is_a_builtin_node ... ok
 
-**C14** - `m` and `dtemp` resolve to built-ins of kind `ImplicitParam` in a body and in a block (POL-03, AC 5)
-Proof: run resolve | test m_and_dtemp_resolve_inside_a_module ... ok
+**C14** - `m` and `dtemp` resolve to built-ins of kind `ImplicitParam` in a body and in a block (POL-03, AC 5) (retired by code-clarity T155: m and dtemp leave the built-in table, no implicit params (generics phase D, user decision 2026-11-23, L29, commit 49c3ce311))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C15** - outside a module `m` is `Unresolved` with one `E0161` (POL-03, AC 6)
-Proof: run resolve | test m_and_dtemp_are_unknown_outside_a_module ... ok
+**C15** - outside a module `m` is `Unresolved` with one `E0161` (POL-03, AC 6) (retired by code-clarity T155: m and dtemp leave the built-in table, no implicit params (generics phase D, user decision 2026-11-23, L29, commit 49c3ce311))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
+Proof: run resolve | test resolve::multiplicity_and_dtemp_are_ordinary_names ... ok
 
-**C16** - a local `let m` shadows the implicit param (POL-03, AC 7)
-Proof: run resolve | test a_local_shadows_an_implicit_param ... ok
+**C16** - a local `let m` shadows the implicit param (POL-03, AC 7) (retired by code-clarity T155: m and dtemp leave the built-in table, no implicit params (generics phase D, user decision 2026-11-23, L29, commit 49c3ce311))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C17** - an item named `gnd`, `Nature` or `str` is `E0457` (POL-03, AC 8)
 Proof: run resolve | test core_names_cannot_be_redeclared ... ok
 
 **C18** - the fixture prelude declares none of the five core names and still builds clean (POL-03, AC 9)
-Proof: run resolve | test fixture_prelude_declares_no_core_name ... ok
+Proof: run resolve | test resolve::embedded_std_declares_no_core_name ... ok
 
 **C19** - §3.4 defines `E0162` (elaboration) with its three conditions (POL-04, AC 1) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -1641,7 +1642,7 @@ Proof: run body | test function_pointer_type_round_trips ... ok
 Proof: run errors | test removed_rust_forms_report_targeted_messages ... ok
 
 **C53** - the fixture table has one entry per B.3.6 row (POL-09, AC 6)
-Proof: run errors | test every_b36_row_has_a_fixture ... ok
+Proof: run errors | test errors::every_error_code_row_has_a_fixture ... ok
 
 **C54** - a body `let` with an annotation gives one `E0900` saying so (POL-09, AC 7)
 Proof: run errors | test body_let_annotation_has_its_own_message ... ok
@@ -1668,13 +1669,13 @@ Proof: run print | test field_shorthand_prints_as_written ... ok
 Proof: run classify | test shorthand_field_binds_param_and_reads_the_local ... ok
 
 **C62** - docs and attributes before a `let`, an expression statement, a contribution and a commit attach to the statement (POL-12, AC 1)
-Proof: run parser | test docs_and_attrs_attach_to_statements ... ok
+Proof: run parser | test parser::docs_and_attributes_attach_to_statements ... ok
 
 **C63** - a dangling doc comment is one `E0900` at the comment with its own message (POL-12, AC 2)
 Proof: run errors | test dangling_doc_comment_has_its_own_message ... ok
 
 **C64** - docs and attributes attach to reactions, definitions, generation and nature fields (POL-12, AC 3)
-Proof: run parser | test docs_and_attrs_attach_to_hardware_items ... ok
+Proof: run parser | test parser::docs_and_attributes_attach_to_hardware_items ... ok
 
 **C65** - docs in every new position round-trip through the printer (POL-12, AC 4)
 Proof: run print | test statement_and_hardware_docs_round_trip ... ok
@@ -1818,19 +1819,19 @@ Proof: run reflect | test collections_list_project_files_only ... ok
 Proof: run reflect | test design_has_a_collection_and_lookup_per_item_kind ... ok
 
 **C112** - `children()` and `parent()` are inverse over every expression form (POL-20, AC 4)
-Proof: run body | test expr_children_and_parent_are_inverse ... ok
+Proof: run body | test body::expression_children_and_parent_are_inverse ... ok
 
 **C113** - `exprs()` lists a body's expressions in pre-order and skips nested items (POL-20, AC 5)
-Proof: run body | test decl_exprs_is_preorder_over_the_body ... ok
+Proof: run body | test body::declaration_expressions_is_preorder_over_the_body ... ok
 
 **C114** - a body is walked through `Block`, `Stmt::children()` and `Expr::stmt()` without raw ids (POL-20, AC 6)
-Proof: run body | test block_and_stmt_handles_walk_a_body ... ok
+Proof: run body | test body::block_and_statement_handles_walk_a_body ... ok
 
 **C115** - argument and field handles expose name, value and the declaration they bind (POL-20, AC 7)
-Proof: run classify | test arg_and_field_handles_expose_name_value_target ... ok
+Proof: run classify | test classify::argument_and_field_handles_expose_name_value_target ... ok
 
 **C116** - `Instance::builtin()` names `cross` and `ddt` and is none for a user module (POL-20, AC 8)
-Proof: run classify | test builtin_instance_names_its_primitive ... ok
+Proof: run classify | test classify::a_core_module_instance_names_its_std_declaration ... ok
 
 **C117** - structs, enums and traits list their `impl` blocks and find a method by name (POL-20, AC 9)
 Proof: run reflect | test types_list_their_impls_and_methods ... ok
@@ -1851,7 +1852,7 @@ Proof: run design | test member_tables_scale_subquadratically ... ok
 Proof: run design | test name_lookups_do_not_scan ... ok
 
 **C123** - mapping.md maps all 65 constructs of B.1.2 to a POM type or method (POL-22, AC 1)
-Proof: run docs | test every_b1_construct_is_mapped ... ok
+Proof: run docs | test docs::every_construct_is_mapped ... ok
 
 **C124** - no page of docs/pom lists `(s)` as a place (POL-22, AC 2)
 Proof: run docs | test place_has_no_parenthesized_form_in_the_docs ... ok

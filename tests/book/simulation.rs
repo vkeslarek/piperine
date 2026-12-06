@@ -8,20 +8,9 @@
 //! holds them, in `book_errors`. Each test opens with the inventory ids it holds, from
 //! `tests/book/inventory.tsv`.
 
-#[allow(dead_code)] // the support modules are shared by every Book target; this one uses part of each
-#[path = "support"]
-mod support {
-    pub mod book;
-    pub mod chapter;
-    pub mod faulty;
-    pub mod inventory;
-    pub mod model;
-    pub mod printed;
-    pub mod records;
-    pub mod refusal;
-}
+use crate::support;
 
-use piperine::Overrides;
+use piperine::RequestOverrides;
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::model::Ran;
@@ -37,13 +26,13 @@ impl Divider {
     const TAU: f64 = 800.0 * 10e-9;
 
     /// The run `overrides` ask of `divider.msl` as the Book writes it, which must succeed.
-    fn run(overrides: Overrides) -> Ran {
+    fn run(overrides: RequestOverrides) -> Ran {
         Chapter::read().marked("divider.msl", "simulation#1").run(overrides).unwrap_or_else(|failure| panic!("{failure}"))
     }
 
     /// The overrides of a transient to `stop` that prints the middle node, one row per accepted step.
-    fn transient(stop: f64) -> Overrides {
-        Overrides { analysis: Some("transient".to_string()), stop: Some(stop), print: vec!["b".to_string()], ..Overrides::default() }
+    fn transient(stop: f64) -> RequestOverrides {
+        RequestOverrides { analysis: Some("transient".to_string()), stop: Some(stop), print: vec!["b".to_string()], ..RequestOverrides::default() }
     }
 
     /// The length of every step of `ran`: the differences of its `time` column.
@@ -66,12 +55,12 @@ impl Divider {
 }
 
 #[test]
-fn the_divider_rests_at_four_fifths_of_its_source_and_the_source_delivers_1_ma() {
+fn the_divider_rests_at_four_fifths_of_its_source_and_the_source_delivers_one_milliampere() {
     // simulation#1; simulation~d78d9147 "a 5 V source, two resistors that divide it, and a capacitor on
     // the middle node"; simulation~d2ecd8c7 "Four fifths of 5 V, as the divider rule says.";
     // simulation~5345ca14 "The third unknown, the current through v1, is -1 mA: add i(v1) to the run's
     // print list to see it."
-    let asked = Overrides { analysis: Some("op".to_string()), print: vec!["a".to_string(), "b".to_string(), "i(v1)".to_string()], ..Overrides::default() };
+    let asked = RequestOverrides { analysis: Some("op".to_string()), print: vec!["a".to_string(), "b".to_string(), "i(v1)".to_string()], ..RequestOverrides::default() };
     let ran = Chapter::read().marked("divider.msl", "simulation#1").run(asked).unwrap_or_else(|failure| panic!("{failure}"));
     Printed::holds("5.000000e0", ran.signal("Divider.a"), "the source's node");
     Printed::holds("4.000000e0", ran.signal("Divider.b"), "four fifths of 5 V");
@@ -107,7 +96,7 @@ fn max_step_is_the_first_step_and_the_longest() {
     // simulation~f65fc805 "... unless the run gives max_step: then max_step is both the first step and
     // the longest."; simulation~fe78b35e "0.22 ns late" (the row `--max-step 100e-9`: 403 rows, the
     // crossing reported at 5.545401 us)
-    let ran = Divider::run(Overrides { max_step: Some(100e-9), ..Divider::transient(40e-6) });
+    let ran = Divider::run(RequestOverrides { max_step: Some(100e-9), ..Divider::transient(40e-6) });
     assert_eq!(ran.table.rows.len(), 403, "the rows of the capped run");
     let steps = Divider::steps(&ran);
     Printed::holds("1.000000e-7", steps[0], "the first step is max_step");
@@ -118,7 +107,7 @@ fn max_step_is_the_first_step_and_the_longest() {
 }
 
 #[test]
-fn the_crossing_is_reported_where_the_node_passes_2_v_to_the_accuracy_of_the_waveform() {
+fn the_crossing_is_reported_where_the_node_passes_2_volts_to_the_accuracy_of_the_waveform() {
     // simulation~9ad7af02 "It must fire at the moment the voltage passes 2 V, ..."; simulation~9ed04be9
     // "The 0.32 ns between them is not an error of the locating: it is the accuracy of the waveform
     // itself, which was computed to reltol."; simulation~b707c0fc "0.32 ns early" (the row of the
@@ -131,7 +120,7 @@ fn the_crossing_is_reported_where_the_node_passes_2_v_to_the_accuracy_of_the_wav
     Printed::holds("2.000000e0", Fields::real(ran.stream("half")[0], "v"), "the reaction reads 2 V at the crossing");
     let early = formula - Divider::crossing(&ran);
     assert!((early - 0.32e-9).abs() < 0.005e-9, "0.32 ns early: {early:e}");
-    let tight = Divider::run(Overrides { reltol: Some(1e-5), ..Divider::transient(40e-6) });
+    let tight = Divider::run(RequestOverrides { reltol: Some(1e-5), ..Divider::transient(40e-6) });
     assert_eq!(tight.table.rows.len(), 437, "the rows of the run at reltol 1e-5");
     Printed::holds("5.545173e-6", Divider::crossing(&tight), "the crossing at reltol 1e-5");
     let early = formula - Divider::crossing(&tight);
@@ -158,7 +147,7 @@ fn the_small_signal_of_the_source_is_read_by_an_ac_run_alone() {
     // corner, the middle node carries the divider's 0.8 of that 1 V
     let rest = Divider::run(Faulty::operating_point_of("Divider"));
     Printed::holds("5.000000e0", rest.signal("Divider.a"), "the operating point reads dc alone");
-    let swept = Divider::run(Overrides { analysis: Some("ac".to_string()), from: Some(1e3), to: Some(1e6), per_decade: Some(1), print: vec!["b".to_string()], ..Overrides::default() });
+    let swept = Divider::run(RequestOverrides { analysis: Some("ac".to_string()), from: Some(1e3), to: Some(1e6), per_decade: Some(1), print: vec!["b".to_string()], ..RequestOverrides::default() });
     Printed::holds("7.989913e-1", swept.real(0, "mag(Divider.b)"), "the divider's 0.8 at 1 kHz");
     let corner = 1.0 / (2.0 * std::f64::consts::PI * Divider::TAU);
     let expected = 0.8 / (1.0 + (1e3 / corner).powi(2)).sqrt();
@@ -182,7 +171,7 @@ fn a_transient_out_of_attempts_says_where_it_was_and_how_small_its_step_had_beco
     // prints where it was, how small its step had become and how many attempts were accepted and
     // rejected."
     let model = Chapter::read().marked("divider.msl", "simulation#1");
-    let failure = model.run(Overrides { max_steps: Some(20), ..Divider::transient(40e-6) }).err().expect("20 attempts do not reach 40 us");
+    let failure = model.run(RequestOverrides { max_steps: Some(20), ..Divider::transient(40e-6) }).err().expect("20 attempts do not reach 40 us");
     let said = format!("{failure:#}");
     assert!(said.contains("exceeded the 20 step budget at t = "), "{said}");
     assert!(said.contains("with dt = ") && said.contains("smallest dt seen"), "how small the step had become: {said}");

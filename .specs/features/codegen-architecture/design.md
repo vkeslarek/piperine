@@ -103,7 +103,7 @@ graph LR
 - **Purpose**: POM → resolved codegen-private form (interned ids, symbolic diff) + the POM→resolved pass.
 - **Location**: `crates/piperine-codegen/src/resolve/`
 - **Interfaces**: `lower_bodies`, `LoweredBody`, `SymbolTable`, `AnalogBody`, `DigitalBody`, `Port`, `diff::*` — **unchanged signatures**, new module path.
-- **Dependencies**: `piperine_lang::pom`.
+- **Dependencies**: `piperine_language::pom`.
 - **Reuses**: everything; this component is a rename + alias removal, no logic change.
 
 ### `flatten`

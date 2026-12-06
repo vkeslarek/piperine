@@ -62,7 +62,7 @@ Established by codebase scan before writing this spec:
 | `branch` / access functions `V()`/`I()` | No first-class `Branch` type; `<+` (`BindOp::Contribution`) resolves through net/terminal references directly | VAMS has explicit optional `branch` declarations (named branches, `V(br)`) plus implicit branches — POM needs a `Branch` concept |
 | `analog`/digital `always` block | `BehaviorKind::Analog`/`Digital` already first-class in `pom/behavior.rs` | Direct match — lowest-risk area |
 | Contribution statement `V(p,n) <+ expr` | Already exists, documented as PHDL's behavioral-source primitive (MD-39) | Direct match |
-| `genvar` / generate blocks | **Does not exist anywhere** in `piperine-lang` | New POM construct + elaboration-time unrolling, entirely new |
+| `genvar` / generate blocks | **Does not exist anywhere** in `piperine-language` | New POM construct + elaboration-time unrolling, entirely new |
 | `(* attribute *)` instances | PHDL's own `extern attribute` / `@device`/`@port` schema mechanism (MD-24) is hand-rolled, not attribute-syntax-driven | VAMS's native attribute-instance syntax (§2.9, attached to modules/ports/items/UDPs/port-connections) becomes the carrier for the same MD-24 schemas — this is the "superset" hook the user confirmed |
 | Const evaluator (`eval/interp.rs`, 863 lines) | Imports `crate::parse::ast` directly — **coupled to PHDL's concrete AST**, not the POM | Must be retargeted to VAMS AST or re-pointed at the POM; cannot be reused as-is |
 | `headers/spice/*.phdl` (mos/bjt/jfet/diode/...) | Hand-ported from **ngspice C source**, not Verilog-A | Manual rewrite into VAMS is a translation of PHDL's own syntax, not a port from a third source — mechanical but nontrivial (P2 story below) |
@@ -80,7 +80,7 @@ Established by codebase scan before writing this spec:
       capability system, introspection, constraint blocks) survive the
       pivot, re-expressed through VAMS's native `(* attribute *)` syntax —
       Piperine's grammar is a **superset** of LRM 2.4, never a subset.
-- [ ] PHDL is fully retired: `piperine-lang`'s PHDL parser/elaborator/headers
+- [ ] PHDL is fully retired: `piperine-language`'s PHDL parser/elaborator/headers
       are removed once VAMS parity is reached (see phasing — removal is the
       last P1 task, gated on the existing PHDL test suite's equivalent
       passing under VAMS).
@@ -115,7 +115,7 @@ executes); only its C-ABI hosting mechanism is re-anchored (see next table).
 | Assumption / decision | Chosen default | Rationale | Confirmed? |
 |---|---|---|---|
 | POM must gain `Nature` (standalone) and `Branch` (named + implicit) node kinds | Extend the POM rather than replace it; keep the POM-navigability UNBREAKABLE RULE (`CLAUDE.md`) — the POM must mirror **VAMS** source structure now, exactly as it mirrored PHDL before | The rule is language-agnostic by design ("mirrors the structure of the original code"); swapping the source language doesn't suspend it | n (flagged for Design-phase confirmation — this is an architecture decision, not a WHAT-level one, but the direction is unambiguous enough to record as the working assumption) |
-| `genvar`/generate blocks are new POM + elaboration surface, not retrofitted onto anything existing | Build fresh; no PHDL precedent to reuse | Grep-confirmed zero existing `genvar` concept anywhere in `piperine-lang` | y (fact, not a choice) |
+| `genvar`/generate blocks are new POM + elaboration surface, not retrofitted onto anything existing | Build fresh; no PHDL precedent to reuse | Grep-confirmed zero existing `genvar` concept anywhere in `piperine-language` | y (fact, not a choice) |
 | `eval/interp.rs`'s const evaluator is rebuilt against the POM (or a new VAMS-AST-shaped evaluator), not reused as-is | Retarget to operate post-elaboration on the POM where possible, matching how `resolve/pom::LoweredBody` already works downstream | `eval/interp.rs` imports `crate::parse::ast` directly (PHDL-AST-coupled); reusing it verbatim is not possible once that AST is gone | n (Design-phase call) |
 | MD-24 "declared language surface" rule (every referenceable name resolves to a textual declaration) is **kept**, re-anchored on VAMS's own normative Annex B (keywords) / Annex D (standard definitions) plus Piperine's `(* attribute *)`-carried schemas for the Piperine-specific surface (`@device`/`@port` etc.) | Keep MD-24's spirit; source of truth for the *language's own* built-ins becomes the LRM itself (Annex D ships as the built-in `disciplines.vams`-equivalent), Piperine's own additions stay attribute-declared | Directly reuses the user's confirmed "superset with attributes" framing | y |
 | VPI-driven system tasks/functions are parsed and elaborated (so `.va`/`.vams` sources using them don't fail to parse) but their *runtime implementation* routes through Piperine's existing native plugin ABI, not a literal VPI C shim | Parse fully (LRM conformance), implement via native ABI | Consistent with `plugin-abi-custom` (device ABI is native traits, OSDI-equivalents are wrapped, not the ABI itself) | y |
@@ -445,31 +445,31 @@ forgotten.
 
 | Requirement ID | Story | Validation Test | Phase | Status |
 |---|---|---|---|---|
-| VAMS-01 | P1: nature/discipline elaboration | `piperine-lang` test: parse+elaborate a `nature`+`discipline` pair, assert POM `Nature`/discipline fields match LRM §3.6 semantics (units, access fn, potential/flow) | Design | Pending |
-| VAMS-02 | P1: analog block + contribution statement | `piperine-lang`/`piperine-codegen` test: `V(p,n) <+ expr` reaches `resolve::pom::LoweredBody` with the same shape as the PHDL `<+` equivalent | Design | Pending |
+| VAMS-01 | P1: nature/discipline elaboration | `piperine-language` test: parse+elaborate a `nature`+`discipline` pair, assert POM `Nature`/discipline fields match LRM §3.6 semantics (units, access fn, potential/flow) | Design | Pending |
+| VAMS-02 | P1: analog block + contribution statement | `piperine-language`/`piperine-codegen` test: `V(p,n) <+ expr` reaches `resolve::pom::LoweredBody` with the same shape as the PHDL `<+` equivalent | Design | Pending |
 | VAMS-03 | P1: digital always block | `piperine-codegen` test: `always @(...)` elaborates to `BehaviorKind::Digital`, exercised through the digital kernel | Design | Pending |
-| VAMS-04 | P1: hierarchical instantiation, POM navigability | `piperine-lang` test: multi-level instantiation with named+ordered port connections; assert instance→submodule→sub-instance tree is walkable (POM-navigability regression test, same shape as existing PHDL ones) | Design | Pending |
-| VAMS-05 | P1: fail-loud diagnostics | `piperine-lang` test: inject a lexical/syntax/elaboration error, assert a source-location-anchored `Err`, never a silent fallback | Design | Pending |
+| VAMS-04 | P1: hierarchical instantiation, POM navigability | `piperine-language` test: multi-level instantiation with named+ordered port connections; assert instance→submodule→sub-instance tree is walkable (POM-navigability regression test, same shape as existing PHDL ones) | Design | Pending |
+| VAMS-05 | P1: fail-loud diagnostics | `piperine-language` test: inject a lexical/syntax/elaboration error, assert a source-location-anchored `Err`, never a silent fallback | Design | Pending |
 | VAMS-06 | P1: end-to-end RC+counter parity vs PHDL baseline | root `tests/`: RC+counter `.vams` example simulated via `piperine-api`, diffed against the existing PHDL fixture's recorded result within `ToleranceContract` | Design | Pending |
-| VAMS-07 | P1: lexical (ch. 2) + expressions/math/time-domain fns (ch. 4) | `piperine-lang` test: every literal form (integer w/ SI suffix, real, string, escaped identifier) and every ch. 4 operator/math/time-domain function parses+evaluates against a known expected value | Design | Pending |
+| VAMS-07 | P1: lexical (ch. 2) + expressions/math/time-domain fns (ch. 4) | `piperine-language` test: every literal form (integer w/ SI suffix, real, string, escaped identifier) and every ch. 4 operator/math/time-domain function parses+evaluates against a known expected value | Design | Pending |
 | VAMS-08 | P2: SPICE-derived device headers migrated to `.va` | root `tests/ngspice_*.rs`: unchanged tolerance/oracle, run against the migrated `.va` sources | - | Pending |
-| VAMS-09 | P2: stdlib headers (prelude/constants/math/operators/tasks, Annex D) migrated | `piperine-lang` test: each migrated header parses+elaborates standalone; values cross-checked against their PHDL predecessor's constants/behavior | - | Pending |
+| VAMS-09 | P2: stdlib headers (prelude/constants/math/operators/tasks, Annex D) migrated | `piperine-language` test: each migrated header parses+elaborates standalone; values cross-checked against their PHDL predecessor's constants/behavior | - | Pending |
 | VAMS-10 | P2: examples corpus migrated, `run_examples.rs` green | root `tests/run_examples.rs`, unmodified in logic, run against the migrated corpus | - | Pending |
 | VAMS-11 | P2: `.phdl` deleted per-file on migration | `suite_hygiene.rs`-style repo scan: assert zero `.phdl`/`.ppr` files remain once VAMS-11 is marked done | - | Pending |
 | VAMS-12 | P2: `@device`/`@port` schema via attribute instances | `piperine-plugin` test: a VAMS module with `(* device = ... *)` loads through the plugin host identically to its PHDL predecessor | - | Pending |
-| VAMS-13 | P2: unknown-attribute fail-loud (MD-24 parity) | `piperine-lang` test: an attribute instance targeting an undeclared schema fails elaboration, never silently accepted | - | Pending |
+| VAMS-13 | P2: unknown-attribute fail-loud (MD-24 parity) | `piperine-language` test: an attribute instance targeting an undeclared schema fails elaboration, never silently accepted | - | Pending |
 | VAMS-14 | P2: constraint-block semantics via attribute instances | `piperine-codegen` test: attribute-carried constraint reaches the same `ConstraintBlock`-equivalent semantics as PHDL's | - | Pending |
-| VAMS-15 | P2: general (non-VPI) system tasks/functions (ch. 9) | `piperine-lang` test: each ported ch. 9 task/function executes with LRM-defined behavior | - | Pending |
-| VAMS-16 | P2: compiler directives (ch. 10) | `piperine-lang` test: `` `define``/`` `include``/`` `ifdef`` family, incl. `` `include``-not-found failing loud | - | Pending |
-| VAMS-17 | P2: discipline resolution for undeclared nets (Annex F) | `piperine-lang` test: undeclared-net discipline resolves per the documented chosen Annex F method, asserted against LRM's worked examples | - | Pending |
+| VAMS-15 | P2: general (non-VPI) system tasks/functions (ch. 9) | `piperine-language` test: each ported ch. 9 task/function executes with LRM-defined behavior | - | Pending |
+| VAMS-16 | P2: compiler directives (ch. 10) | `piperine-language` test: `` `define``/`` `include``/`` `ifdef`` family, incl. `` `include``-not-found failing loud | - | Pending |
+| VAMS-17 | P2: discipline resolution for undeclared nets (Annex F) | `piperine-language` test: undeclared-net discipline resolves per the documented chosen Annex F method, asserted against LRM's worked examples | - | Pending |
 | VAMS-18 | P3: full IEEE-1364 gate primitive set | `piperine-codegen` test: each primitive's truth table/strength behavior asserted | - | Pending |
 | VAMS-19 | P3: UDP support | `piperine-codegen` test: a combinational and a sequential UDP evaluated against their state tables | - | Pending |
 | VAMS-20 | P3: full mixed-signal scheduling (ch. 7–8) | root `tests/`: mixed analog/digital event ordering test matching the LRM's defined simulation cycle | - | Pending |
 | VAMS-21 | P3: VPI system tasks + routines, full ch. 11–12 surface via native ABI | `piperine-plugin` test: representative VPI-associated task/routine per category reaches a native handler; unsupported-class routines return the documented not-supported result | - | Pending |
 | VAMS-22 | P3: SPICE compatibility (Annex E) | root `tests/ngspice_*.rs`-adjacent test: an Annex-E-mapped SPICE construct produces the annex-defined VAMS construct | - | Pending |
-| VAMS-23 | P1–P3 (ongoing gate): Annex A formal grammar conformance | `piperine-lang` conformance test: every Annex-A production exercised by at least one parser test (tracked as a coverage gate, re-run every phase) | Design | Pending |
-| VAMS-24 | P1–P3 (ongoing gate): Annex B keyword-list conformance | `piperine-lang` test: every Annex-B keyword is reserved and rejected as an identifier | Design | Pending |
-| VAMS-25 | P1+ (extended per phase): Annex C analog-subset restriction enforcement | `piperine-lang` test: a digital-only construct inside an analog-only context fails elaboration citing Annex C | Design | Pending |
+| VAMS-23 | P1–P3 (ongoing gate): Annex A formal grammar conformance | `piperine-language` conformance test: every Annex-A production exercised by at least one parser test (tracked as a coverage gate, re-run every phase) | Design | Pending |
+| VAMS-24 | P1–P3 (ongoing gate): Annex B keyword-list conformance | `piperine-language` test: every Annex-B keyword is reserved and rejected as an identifier | Design | Pending |
+| VAMS-25 | P1+ (extended per phase): Annex C analog-subset restriction enforcement | `piperine-language` test: a digital-only construct inside an analog-only context fails elaboration citing Annex C | Design | Pending |
 | VAMS-26 | P3: Annex G/H ported to project docs as reference (non-normative) | Docs-only — validated by review, not a test; tracked so it isn't silently skipped | - | Pending |
 
 **ID format:** `VAMS-NN`
@@ -494,22 +494,22 @@ pontos do LRM": nothing in the LRM's own chapter/annex list is unmapped.
 |---|---|---|---|---|
 | 1 | Verilog-AMS introduction (concepts, Kirchhoff's laws, systems) | VAMS-01, VAMS-02 | P1 | `tests/vams_vertical_slice.rs::vams_rc_circuit_dc_operating_point` |
 | 2 | Lexical conventions | VAMS-07, VAMS-24 | P1 | `crates/piperine-vams/tests/lexical.rs::sized_based_hex_integer` (29/29 in target) |
-| 3 | Data types (incl. nature/discipline/net/parameter/genvar) | VAMS-01 | P1 | `crates/piperine-lang/tests/pom_nature.rs::base_nature_lowers_its_standard_attributes` |
+| 3 | Data types (incl. nature/discipline/net/parameter/genvar) | VAMS-01 | P1 | `crates/piperine-language/tests/pom_nature.rs::base_nature_lowers_its_standard_attributes` |
 | 4 | Expressions | VAMS-07 | P1 | `crates/piperine-vams/tests/expressions.rs::every_binary_operator_parses_to_its_binop` (21/21 in target) |
-| 5 | Analog behavior | VAMS-02 | P1 | `crates/piperine-lang/tests/vams_lower_analog.rs::contribution_through_a_named_branch_sets_its_kind` |
-| 6 | Hierarchical structures | VAMS-04 | P1 | `crates/piperine-lang/tests/vams_lower_structure.rs::declaration_list_ports_lower_with_direction_and_discipline` |
+| 5 | Analog behavior | VAMS-02 | P1 | `crates/piperine-language/tests/vams_lower_analog.rs::contribution_through_a_named_branch_sets_its_kind` |
+| 6 | Hierarchical structures | VAMS-04 | P1 | `crates/piperine-language/tests/vams_lower_structure.rs::declaration_list_ports_lower_with_direction_and_discipline` |
 | 7 | Mixed signal | VAMS-03, VAMS-20 | P1 (subset) / P3 (full) | `tests/vams_connect_modules_e2e.rs::mixed_analog_digital_fixture_with_a_connectmodule_bridge_simulates_end_to_end` |
 | 8 | Scheduling semantics | VAMS-03, VAMS-20 | P1 (subset) / P3 (full) | `crates/piperine-solver/tests/vams_stratified_regions.rs::active_inactive_nba_monitor_regions_are_ordered_per_the_lrm_cycle` |
-| 9 | System tasks and functions | VAMS-15 (general), VAMS-21 (VPI-associated) | P2 / P3 | `crates/piperine-lang/tests/vams_system_tasks.rs::display_format_executes_per_lrm_table_9_1` (general); `crates/piperine-plugin/src/host.rs::tests::registers_resolves_and_dispatches` (VPI-associated) |
+| 9 | System tasks and functions | VAMS-15 (general), VAMS-21 (VPI-associated) | P2 / P3 | `crates/piperine-language/tests/vams_system_tasks.rs::display_format_executes_per_lrm_table_9_1` (general); `crates/piperine-plugin/src/host.rs::tests::registers_resolves_and_dispatches` (VPI-associated) |
 | 10 | Compiler directives | VAMS-16 | P2 | `crates/piperine-vams/tests/preprocessor.rs::object_like_macro_expands` (23/23 in target) |
 | 11 | Using VPI routines | VAMS-21 | P3 | `crates/piperine-plugin/tests/vpi_routines.rs::systf_and_analog_systf_route_through_t53s_native_abi` |
 | 12 | VPI routine definitions | VAMS-21 | P3 | `crates/piperine-plugin/tests/vpi_routines.rs::every_lrm_11_4_category_is_audited` |
 | A | Formal syntax definition (BNF) | VAMS-23 | Ongoing, P1–P3 | `crates/piperine-vams/tests/annex_a_grammar.rs::every_annex_a_section_is_implemented_or_carries_a_written_reason` |
 | B | List of keywords | VAMS-24 | Ongoing, P1–P3 | `crates/piperine-vams/tests/annex_b_keywords.rs::every_annex_b_keyword_is_reserved` |
-| C | Analog language subset | VAMS-25 | Ongoing, P1–P3 | `crates/piperine-lang/tests/vams_annex_c.rs::non_blocking_assignment_inside_analog_block_fails_loud_citing_annex_c` |
-| D | Standard definitions | VAMS-01, VAMS-09 | P1 / P2 | `crates/piperine-lang/tests/vams_headers.rs::disciplines_vams_elaborates_standalone_and_matches_the_phdl_electrical_discipline` |
+| C | Analog language subset | VAMS-25 | Ongoing, P1–P3 | `crates/piperine-language/tests/vams_annex_c.rs::non_blocking_assignment_inside_analog_block_fails_loud_citing_annex_c` |
+| D | Standard definitions | VAMS-01, VAMS-09 | P1 / P2 | `crates/piperine-language/tests/vams_headers.rs::disciplines_vams_elaborates_standalone_and_matches_the_phdl_electrical_discipline` |
 | E | SPICE compatibility | VAMS-22 | P3 | `tests/vams_annex_e.rs::table_e1_diode_bjt_mosfet_jfet`, `::table_e2_limiting_functions_reachable_through_dollar_limit` |
-| F | Discipline resolution methods | VAMS-17 | P2 | `crates/piperine-lang/tests/vams_discipline_resolution.rs::undeclared_wire_resolves_from_a_connected_instance_port` |
+| F | Discipline resolution methods | VAMS-17 | P2 | `crates/piperine-language/tests/vams_discipline_resolution.rs::undeclared_wire_resolves_from_a_connected_instance_port` |
 | G | Change history (informative) | VAMS-26 | P3, docs-only | Not a test — informative annex, ported to project docs by T57 (review, not a passing-test bar) |
 | H | Glossary (informative) | VAMS-26 | P3, docs-only | Not a test — informative annex, ported to project docs by T57 (review, not a passing-test bar) |
 
@@ -542,5 +542,5 @@ Coverage Map's own header note above ("Annex G/H marked docs-only").
       chapter/annex is unmapped (P3, closing criterion for the whole
       feature).
 - [ ] `CLAUDE.md`'s pipeline diagram and crate-responsibility table for
-      `piperine-lang` are updated to describe VAMS, not PHDL, once P1 lands
+      `piperine-language` are updated to describe VAMS, not PHDL, once P1 lands
       (documentation debt tracked as a task, not left implicit).

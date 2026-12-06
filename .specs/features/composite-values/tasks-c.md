@@ -11,24 +11,25 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/composite-values/design-c.md`
 **Status**: Draft (executing on the launching agent's instruction)
 **Approved**: 2026-11-23 - user: "Aprovo o plano da fase C"
-**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
-**Run abi**: `cargo test -p piperine-abi --test array_pins`
-**Run dsarr**: `cargo test -p piperine-digital-solver --test array_nets`
-**Run bind**: `cargo test -p piperine-solver --test array_windows`
+**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Run abi**: `cargo test -p piperine-abi --test contract array_pins::`
+**Run dsarr**: `cargo test -p piperine-digital-solver --test plan array_nets::`
+**Run bind**: `cargo test -p piperine-solver --test transient array_windows::`
 **Run rt**: `cargo test -p piperine-transpile --lib rt::array`
-**Run irarr**: `cargo test -p piperine-ir --test carrier_arrays`
-**Run interp**: `cargo test -p piperine-interp --test frozen`
-**Run planarr**: `cargo test -p piperine-plan --test carrier_arrays`
-**Run tarr**: `cargo test -p piperine-transpile --test carrier_arrays`
-**Run typesarr**: `cargo test -p piperine-lang --test types_carrier_arrays`
-**Run elabarr**: `cargo test -p piperine-lang --test elab_carrier_arrays`
-**Run srcarr**: `cargo test -p piperine-parity --test source_carrier_arrays`
-**Run src**: `cargo test -p piperine-parity --test source_explicit`
-**Run storage**: `cargo test -p piperine-api --test carrier_array_storage`
-**Run apiarr**: `cargo test -p piperine-api --test carrier_arrays`
-**Run clirun**: `cargo test -p piperine-cli --test run`
-**Run book**: `cargo test -p piperine --test book_natures --test book_modules --test book_inventory`
-**Run galleries**: `cargo test -p piperine-lang --test std_galleries`
+**Run rt_runtime**: `cargo test -p piperine-transpile --lib runtime::`
+**Run irarr**: `cargo test -p piperine-ir --test model carrier_arrays::`
+**Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
+**Run planarr**: `cargo test -p piperine-plan --test shape carrier_arrays::`
+**Run tarr**: `cargo test -p piperine-transpile --test digital carrier_arrays::`
+**Run typesarr**: `cargo test -p piperine-language --test types_carriers carrier_arrays::`
+**Run elabarr**: `cargo test -p piperine-language --test elab_digital carrier_arrays::`
+**Run srcarr**: `cargo test -p piperine-parity --test source_carriers carrier_arrays::`
+**Run src**: `cargo test -p piperine-parity --test source_values explicit::`
+**Run storage**: `cargo test -p piperine-api --test memory carrier_array_storage::`
+**Run apiarr**: `cargo test -p piperine-api --test host carrier_arrays::`
+**Run clirun**: `cargo test -p piperine-cli --test commands run::`
+**Run book**: `cargo test -p piperine --test book`
+**Run galleries**: `cargo test -p piperine-language --test std galleries::`
 **Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 Buck targets: `cargo test -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_supervisor --test buck_boundary --test buck_closed_loop --test buck_power`
 
@@ -46,7 +47,7 @@ Rules every task follows:
 - **The code follows the spec.** `docs/spec/` is the grammar and semantics authority (DC1: §5.1.8 and MD-78 over the older CV-24 wording). A divergence a task cannot fix in its scope stops the task and is reported.
 - **Tests state the spec, not the code.** Expected values are the spec's own value or the same expression evaluated by Rust in the test; each assertion cites its rule. Test functions have exactly the names `## Checks` cites. No test is removed, weakened or skipped beyond the table above.
 - **Code clarity (the user's rules, `.specs/features/code-clarity/spec.md`).** Readable at a glance; the module tree says where each thing is; each crate one purpose; **no free function, tests included** (every function has an owner type; a test's helpers are methods of a fixture type); one purpose per type; **no abbreviated name** (`element`, not `elem`; `index`, not `idx`; OO names); no god method and no needless abstraction; the data path evident. **Every new type, method, field and variant carries a `///` doc comment**; a non-evident block cites its spec rule. AGENTS.md idiom rules bind (MD-13): no macro, no `unwrap()`/`expect()` on a path user input reaches. New concerns go to the files design-c.md "Components" names, never into `print/value.rs` or `types/expr.rs` beyond a dispatch arm.
-- **Conventions.** New IR `Expr`/`Stmt`/`EventSource` variants are appended last; new IR and ABI fields carry `#[serde(default)]` or are appended at the end of their `#[repr(C)]` struct. The interpreter refuses every new IR form by name (R1) in the same task that adds the form, and `crates/piperine-interp/tests/frozen.rs::each_composite_values_form_is_refused_by_name` grows with it. Every new test target opens with a `//!` scope header, has no `#[ignore]` and no file-scope `#![allow]`. Source-level models live in `crates/piperine-parity/tests/carrier_arrays/*.msl`.
+- **Conventions.** New IR `Expr`/`Stmt`/`EventSource` variants are appended last; new IR and ABI fields carry `#[serde(default)]` or are appended at the end of their `#[repr(C)]` struct. The interpreter refuses every new IR form by name (R1) in the same task that adds the form, and `crates/piperine-interpreter/tests/frozen.rs::each_composite_values_form_is_refused_by_name` grows with it. Every new test target opens with a `//!` scope header, has no `#[ignore]` and no file-scope `#![allow]`. Source-level models live in `crates/piperine-parity/tests/carrier_arrays/*.msl`.
 - **Cross-lane files**: `spec_text.rs` and `docs.rs` are appended to, never edited above; `GAPS.md` keeps its section numbering; `tests/book/inventory.tsv` changes only in the rows T89 names.
 - One atomic commit per task, message as given, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. No push, no merge.
 - **`lessons.py` is not run** during this feature (its `list` rewrites `.specs/lessons.json` and `.specs/LESSONS.md`).
@@ -55,7 +56,7 @@ Rules every task follows:
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md` ("Where the tests are", MD-28 amended by MD-72), `crates/piperine-lang/tests/suite_hygiene.rs`, `.specs/STATE.md` MD-38, MD-57, MD-62, MD-63, MD-78, MD-79; the phase A–B matrix of `tasks.md`.
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md` ("Where the tests are", MD-28 amended by MD-72), `crates/piperine-language/tests/suite_hygiene.rs`, `.specs/STATE.md` MD-38, MD-57, MD-62, MD-63, MD-78, MD-79; the phase A–B matrix of `tasks.md`.
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
@@ -64,16 +65,16 @@ Rules every task follows:
 | Binding (`piperine-solver`) | integration | a window binding an element and a sub-array; a count mismatch refused | `crates/piperine-solver/tests/array_windows.rs` | `cargo test -p piperine-solver --test array_windows` |
 | Runtime (`piperine-transpile/src/rt`) | unit | all branches, the index bound at and past the end | inline `#[cfg(test)] mod tests` of `rt/array.rs` | `cargo test -p piperine-transpile --lib rt::array` |
 | IR (`piperine-ir`) | integration | each new form built, typed, checked (valid and refused), printed, serialized | `crates/piperine-ir/tests/carrier_arrays.rs` | `cargo test -p piperine-ir --test carrier_arrays` |
-| Interpreter refusals | integration | each new form refused by name | `crates/piperine-interp/tests/frozen.rs` | `cargo test -p piperine-interp --test frozen` |
+| Interpreter refusals | integration | each new form refused by name | `crates/piperine-interpreter/tests/frozen.rs` | `cargo test -p piperine-interpreter --test frozen` |
 | Plan (`piperine-plan`) | integration | the array pin's count, init form, element cells and statements; node arrays; windows | `crates/piperine-plan/tests/carrier_arrays.rs` | `cargo test -p piperine-plan --test carrier_arrays` |
 | Printer (`piperine-transpile/src/print`) | integration | each form compiled by `rustc` from hand-built IR and run | `crates/piperine-transpile/tests/carrier_arrays.rs` | `cargo test -p piperine-transpile --test carrier_arrays` |
-| Checker (`piperine-lang/src/types`) | integration | every checker-decided AC with its code, span and name | `crates/piperine-lang/tests/types_carrier_arrays.rs` | `cargo test -p piperine-lang --test types_carrier_arrays` |
-| Elaborator (`piperine-lang/src/elab`) | integration | every elaboration-time AC and code; node arrays; structural params | `crates/piperine-lang/tests/elab_carrier_arrays.rs` | `cargo test -p piperine-lang --test elab_carrier_arrays` |
+| Checker (`piperine-language/src/types`) | integration | every checker-decided AC with its code, span and name | `crates/piperine-language/tests/types_carrier_arrays.rs` | `cargo test -p piperine-language --test types_carrier_arrays` |
+| Elaborator (`piperine-language/src/elab`) | integration | every elaboration-time AC and code; node arrays; structural params | `crates/piperine-language/tests/elab_carrier_arrays.rs` | `cargo test -p piperine-language --test elab_carrier_arrays` |
 | Source-level runs | integration | one test per run-time AC on the Rust backend | `crates/piperine-parity/tests/source_carrier_arrays.rs`, models in `tests/carrier_arrays/` | `cargo test -p piperine-parity --test source_carrier_arrays` |
 | Storage measurement | integration | CV-27 AC 1 with a positive control | `crates/piperine-api/tests/carrier_array_storage.rs` | `cargo test -p piperine-api --test carrier_array_storage` |
 | Host library | integration | element and whole-array cells of discrete and node arrays | `crates/piperine-api/tests/carrier_arrays.rs` | `cargo test -p piperine-api --test carrier_arrays` |
 | Command line | integration | each output format with an array of carriers | `crates/piperine-cli/tests/run.rs` | `cargo test -p piperine-cli --test run` |
-| Book, spec text, repository records | integration | each narrowed Book row; each removed `GAPS.md` row; each lifted fence | `tests/book/{natures,modules}.rs`, `crates/piperine-cli/tests/docs.rs`, `crates/piperine-lang/tests/std_galleries.rs` | the `book`, `docs`, `galleries` Run lines |
+| Book, spec text, repository records | integration | each narrowed Book row; each removed `GAPS.md` row; each lifted fence | `tests/book/{natures,modules}.rs`, `crates/piperine-cli/tests/docs.rs`, `crates/piperine-language/tests/std_galleries.rs` | the `book`, `docs`, `galleries` Run lines |
 | Contract re-check (T64) | none | - (build gate; its findings on the Handoff) | - | build gate only |
 
 ## Gate Check Commands
@@ -285,7 +286,7 @@ T86 → T87 → T88 → T89 → T90
 
 - [x] `element_forms_are_checked_against_the_array` passes under `**Run irarr**`
 - [x] `each_composite_values_form_is_refused_by_name` passes under `**Run interp**` with the three expressions and the event source added
-- [x] Gate check passes: Task (`piperine-ir`, `piperine-interp`)
+- [x] Gate check passes: Task (`piperine-ir`, `piperine-interpreter`)
 
 **Tests**: integration
 **Gate**: task
@@ -307,7 +308,7 @@ T86 → T87 → T88 → T89 → T90
 
 - [x] `commit_targets_and_windows_are_checked` and `an_element_commit_in_a_loop_is_one_statement` pass under `**Run irarr**`
 - [x] `each_composite_values_form_is_refused_by_name` passes under `**Run interp**`
-- [x] Gate check passes: Task (`piperine-ir`, `piperine-interp`)
+- [x] Gate check passes: Task (`piperine-ir`, `piperine-interpreter`)
 
 **Tests**: integration
 **Gate**: task
@@ -361,8 +362,8 @@ T86 → T87 → T88 → T89 → T90
 
 ### T74: Checker: arrays of carriers as signal and port types
 
-**What**: `types/carrier_array.rs` (`impl Checker`): `Ty::CarrierArray { element, length: Length }` (generics' `Length`; `Length::Generic` stays `P0001` until `generics` GN-13) for a `signal` or a port of a discrete or a continuous nature, nested arrays included; the initial value is an array of the value type (`E0210`); an array of carriers as a function parameter or a `let` type stays `P0001` "an array of carriers as a function parameter" (QC3); `array_type` no longer refuses an array of `Bit`. Create `crates/piperine-lang/tests/types_carrier_arrays.rs`; `types_aggregates.rs::phase_c_and_d_forms_stay_p0001_by_name` keeps its phase D cases only (design-c.md "may move").
-**Where**: `crates/piperine-lang/src/types/carrier_array.rs`
+**What**: `types/carrier_array.rs` (`impl Checker`): `Ty::CarrierArray { element, length: Length }` (generics' `Length`; `Length::Generic` stays `P0001` until `generics` GN-13) for a `signal` or a port of a discrete or a continuous nature, nested arrays included; the initial value is an array of the value type (`E0210`); an array of carriers as a function parameter or a `let` type stays `P0001` "an array of carriers as a function parameter" (QC3); `array_type` no longer refuses an array of `Bit`. Create `crates/piperine-language/tests/types_carrier_arrays.rs`; `types_aggregates.rs::phase_c_and_d_forms_stay_p0001_by_name` keeps its phase D cases only (design-c.md "may move").
+**Where**: `crates/piperine-language/src/types/carrier_array.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `array_type`, `fold_length`, `Ty::Carrier`
 **Requirement**: CV-23, CV-34
@@ -371,7 +372,7 @@ T86 → T87 → T88 → T89 → T90
 **Done when**:
 
 - [x] `arrays_of_carriers_type_as_signals_and_ports`, `an_array_initial_value_of_another_type_is_e0210` and `an_array_of_carriers_as_a_function_parameter_is_refused_by_name` pass under `**Run typesarr**`
-- [x] Gate check passes: Task (`piperine-lang`)
+- [x] Gate check passes: Task (`piperine-language`)
 
 **Tests**: integration
 **Gate**: task
@@ -383,7 +384,7 @@ T86 → T87 → T88 → T89 → T90
 ### T75: Checker: element reads, history, events and probes
 
 **What**: `types/element.rs` (`impl Checker`): `x[i]` of an array of discrete carriers reads the element's value type, `x` whole reads `[T; K]`; `x[k].changed()`, `.prev()`, `.rise()`, `.fall()` and `v(bl[k])` on one element; a carrier method on the whole array reaches the user as `E0211` (§5.1.7), never masked by `P0001`; an element passed to a nature-typed parameter binds a handle (generics B, GN-11).
-**Where**: `crates/piperine-lang/src/types/element.rs`
+**Where**: `crates/piperine-language/src/types/element.rs`
 **Depends on**: T74
 **Reuses**: `Recv::CarrierArray`, `types/carrier.rs` history reads, generics' handle checks
 **Requirement**: CV-24
@@ -392,7 +393,7 @@ T86 → T87 → T88 → T89 → T90
 **Done when**:
 
 - [x] `element_reads_history_and_probes_type_per_element` and `a_carrier_method_on_a_whole_array_is_e0211` pass under `**Run typesarr**`
-- [x] Gate check passes: Task (`piperine-lang`)
+- [x] Gate check passes: Task (`piperine-language`)
 
 **Tests**: integration
 **Gate**: task
@@ -404,7 +405,7 @@ T86 → T87 → T88 → T89 → T90
 ### T76: Checker: element and field targets of commits and definitions
 
 **What**: `drive_target` takes `x[i]` (a commit's index any integer; a definition's index folds, else `P0002` naming it, QC4), a field `st.n` and a value-array element `word[2]` of one carrier, and their combinations (`mem[a].f`); the committed value has the type of the named levels (§12.1.9); the `defined`/`committed` books are keyed by `(carrier, element)`, so a definition and commits of one element are `E0221` and of two elements are accepted (§5.2.4); the `P0001` "an element or field commit/definition" leaves.
-**Where**: `crates/piperine-lang/src/types/definition.rs`
+**Where**: `crates/piperine-language/src/types/definition.rs`
 **Depends on**: T75
 **Reuses**: `drive_target`, `types/reaction.rs` `commit`
 **Requirement**: CV-25
@@ -413,7 +414,7 @@ T86 → T87 → T88 → T89 → T90
 **Done when**:
 
 - [x] `element_and_field_targets_type_their_levels` and `a_definition_and_commits_of_one_element_are_e0221` pass under `**Run typesarr**`
-- [x] Gate check passes: Task (`piperine-lang`)
+- [x] Gate check passes: Task (`piperine-language`)
 
 **Tests**: integration
 **Gate**: task
@@ -425,7 +426,7 @@ T86 → T87 → T88 → T89 → T90
 ### T77: Checker: connecting arrays and elements
 
 **What**: `types/connection.rs` (`impl Checker`): an array of carriers to an array port of the same shape; an element `x[k]` (folding `k`) or a sub-array `x[r]` to a scalar or array port; another length or shape is `E0313` naming both (§8.1.10); an element to an `out` port is the child's drive of that element (§5.2.6), and `E0223` when the array signal has an initial value (DC4); a constant index past the end is `E0104` naming it.
-**Where**: `crates/piperine-lang/src/types/connection.rs`
+**Where**: `crates/piperine-language/src/types/connection.rs`
 **Depends on**: T76
 **Reuses**: `types/module.rs` placement checks
 **Requirement**: CV-23
@@ -434,7 +435,7 @@ T86 → T87 → T88 → T89 → T90
 **Done when**:
 
 - [x] `arrays_and_elements_connect_to_ports_of_their_shape`, `an_array_argument_of_another_length_is_e0313_naming_both_lengths` and `an_initialized_array_with_an_element_on_an_out_port_is_e0223` pass under `**Run typesarr**`
-- [x] Gate check passes: Task (`piperine-lang`)
+- [x] Gate check passes: Task (`piperine-language`)
 
 **Tests**: integration
 **Gate**: task
@@ -445,8 +446,8 @@ T86 → T87 → T88 → T89 → T90
 
 ### T78: Elaborator: arrays of carriers and of nodes declared
 
-**What**: `elab/carrier_arrays.rs` (`CarrierArrays`): an array of discrete carriers is one IR carrier with `count` and its folded initial value as one element or every element (nested arrays row-major, DC5); an array of nodes is `count` `BodyNode`s `bl[0]` … plus a `NodeArray`; a length that reads a param marks that param structural (§8.1.2, QC2); the POM keeps the one declaration as written. Create `crates/piperine-lang/tests/elab_carrier_arrays.rs`.
-**Where**: `crates/piperine-lang/src/elab/carrier_arrays.rs`
+**What**: `elab/carrier_arrays.rs` (`CarrierArrays`): an array of discrete carriers is one IR carrier with `count` and its folded initial value as one element or every element (nested arrays row-major, DC5); an array of nodes is `count` `BodyNode`s `bl[0]` … plus a `NodeArray`; a length that reads a param marks that param structural (§8.1.2, QC2); the POM keeps the one declaration as written. Create `crates/piperine-language/tests/elab_carrier_arrays.rs`.
+**Where**: `crates/piperine-language/src/elab/carrier_arrays.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `elab/carriers.rs` `Structure`, `ConstEval`
 **Requirement**: CV-23, CV-36
@@ -455,7 +456,7 @@ T86 → T87 → T88 → T89 → T90
 **Done when**:
 
 - [x] `an_array_of_nodes_is_one_node_per_element`, `a_nested_array_of_carriers_is_row_major` and `an_array_length_read_from_a_param_makes_it_structural` pass under `**Run elabarr**`
-- [x] Gate check passes: Task (`piperine-lang`)
+- [x] Gate check passes: Task (`piperine-language`)
 
 **Tests**: integration
 **Gate**: task
@@ -467,7 +468,7 @@ T86 → T87 → T88 → T89 → T90
 ### T79: Elaborator: element reads, history and events
 
 **What**: `elab/elements.rs` (`impl Elaboration`): element and whole reads, `prev()`, `changed()` as a `bool`, an event head on one element as `EventSource::ElementChanged` with its edge guard (the index folds, else `P0002` naming it, QC4), a discrete element read in `analog` (§11 rule 13), and an element bound to a handle parameter (`HandleBinding::Element`, extending generics B's `HandleBinding`).
-**Where**: `crates/piperine-lang/src/elab/elements.rs`
+**Where**: `crates/piperine-language/src/elab/elements.rs`
 **Depends on**: T78
 **Reuses**: `elab/event_reads.rs`, `elab/events.rs`, generics `elab/handles.rs`
 **Requirement**: CV-24
@@ -476,7 +477,7 @@ T86 → T87 → T88 → T89 → T90
 **Done when**:
 
 - [x] `element_reads_and_events_lower_per_element` and `an_element_binds_a_handle_parameter` pass under `**Run elabarr**`
-- [x] Gate check passes: Task (`piperine-lang`)
+- [x] Gate check passes: Task (`piperine-language`)
 
 **Tests**: integration
 **Gate**: task
@@ -488,7 +489,7 @@ T86 → T87 → T88 → T89 → T90
 ### T80: Elaborator: node-array elements in `analog`
 
 **What**: In `elab/unroll.rs`: a contribution or probe on `bl[k]` inside a loop of constant trip count folds `k` per iteration to the element's node (`Terminal::Node(first + k)`); an index that does not fold after unrolling is `P0002` naming it (CV-26 AC 2, QC4); a constant index past the end is `E0104`.
-**Where**: `crates/piperine-lang/src/elab/unroll.rs`
+**Where**: `crates/piperine-language/src/elab/unroll.rs`
 **Depends on**: T79
 **Reuses**: `Unrolling`, `elab/contribute.rs`
 **Requirement**: CV-26
@@ -497,7 +498,7 @@ T86 → T87 → T88 → T89 → T90
 **Done when**:
 
 - [x] `node_array_contributions_unroll_to_their_nodes` and `an_analog_node_index_that_does_not_fold_is_refused_naming_it` pass under `**Run elabarr**`
-- [x] Gate check passes: Task (`piperine-lang`)
+- [x] Gate check passes: Task (`piperine-language`)
 
 **Tests**: integration
 **Gate**: task
@@ -509,7 +510,7 @@ T86 → T87 → T88 → T89 → T90
 ### T81: Elaborator: element and field commits, element drives
 
 **What**: `elab/element_commits.rs` (`impl Elaboration`): a commit's `CommitTarget` (element index expression, projections) and an element or field definition's `Drive.element`/`Drive.path`; `elab/reactions.rs` dispatches to it.
-**Where**: `crates/piperine-lang/src/elab/element_commits.rs`
+**Where**: `crates/piperine-language/src/elab/element_commits.rs`
 **Depends on**: T80
 **Reuses**: `elab/place.rs` projections, `elab/drives.rs`
 **Requirement**: CV-25
@@ -518,7 +519,7 @@ T86 → T87 → T88 → T89 → T90
 **Done when**:
 
 - [x] `element_and_field_commits_lower_to_their_targets` and `an_element_definition_is_one_drive` pass under `**Run elabarr**`
-- [x] Gate check passes: Task (`piperine-lang`)
+- [x] Gate check passes: Task (`piperine-language`)
 
 **Tests**: integration
 **Gate**: task
@@ -530,7 +531,7 @@ T86 → T87 → T88 → T89 → T90
 ### T82: Elaborator: connections of arrays and elements
 
 **What**: `elab/children.rs`: a whole array, an element or a sub-array given to a child's port becomes a `CarrierWindow`; a node array or element gives the child its nodes; `elab/place.rs`'s net table names one net per array (`Top.lines`) and one node per element (`Top.bl[2]`).
-**Where**: `crates/piperine-lang/src/elab/children.rs`
+**Where**: `crates/piperine-language/src/elab/children.rs`
 **Depends on**: T81
 **Reuses**: `Child` carrier slots, `elab/place.rs`
 **Requirement**: CV-23
@@ -539,7 +540,7 @@ T86 → T87 → T88 → T89 → T90
 **Done when**:
 
 - [x] `arrays_and_elements_bind_windows_of_child_ports` passes under `**Run elabarr**`
-- [x] Gate check passes: Task (`piperine-lang`)
+- [x] Gate check passes: Task (`piperine-language`)
 
 **Tests**: integration
 **Gate**: task
@@ -687,7 +688,7 @@ T86 → T87 → T88 → T89 → T90
 
 - [x] `the_signal_list_elaborates_and_only_the_net_nature_is_missing` and `the_memory_bank_is_refused_for_its_generic_module` pass under `**Run book**`, and `book_inventory` passes
 - [x] `the_fences_composite_values_lifted_are_checked` passes under `**Run galleries**` with the phase C fences
-- [x] Gate check passes: Task (`piperine`, `piperine-lang`)
+- [x] Gate check passes: Task (`piperine`, `piperine-language`)
 
 **Tests**: integration
 **Gate**: task
@@ -786,7 +787,7 @@ Proof: run srcarr | test an_element_given_to_an_out_port_is_driven_by_the_child 
 Proof: run src | test an_element_never_committed_reads_its_initial_value ... ok
 
 **C133** - An array pin validates its count and its initial value's length; `count` 0 keeps every existing shape valid. (CV-27, AC 1, the ABI half; T65)
-Proof: run abi | test array_pins_validate_their_count_and_init ... ok
+Proof: run abi | test array_pins::array_pins_validate_their_count_and_initial_value ... ok
 
 **C134** - A sparse array net stores only the elements written and a rewind restores them. (CV-27, AC 1, the engine half; T66)
 Proof: run dsarr | test a_sparse_array_stores_only_written_elements_and_rewinds ... ok
@@ -795,7 +796,7 @@ Proof: run dsarr | test a_sparse_array_stores_only_written_elements_and_rewinds 
 Proof: run bind | test a_window_binds_a_pin_to_elements_of_an_array_net ... ok
 
 **C136** - `rt::CarrierArray` panics on an index at or past the end, naming the carrier and the index. (CV-25, AC 5, the runtime half; T69)
-Proof: run rt | test carrier_array_index_past_the_end_panics_naming_it ... ok
+Proof: run rt_runtime | test runtime::array::tests::carrier_array_index_past_the_end_panics_naming_it ... ok
 
 **C137** - `Ir::check` accepts element forms on an array carrier only, with an integer index and a constant element in range. (CV-24, AC 2, the IR half; T70)
 Proof: run irarr | test element_forms_are_checked_against_the_array ... ok
@@ -815,15 +816,15 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 **C142** - The fences the arrays of carriers lift (E.5, §8.2's `UartShift`, §22.1.3) are held to the checker. (CV-37, AC 2; T89)
 Proof: run galleries | test the_fences_composite_values_lifted_are_checked ... ok
 
-**C143** - natures#2 and modules#10 no longer refuse for the array of carriers; their remaining refusals are named. (CV-37, AC 2, the Book half; T89)
-Proof: run book | test the_signal_list_elaborates_and_only_the_net_nature_is_missing ... ok
-Proof: run book | test the_memory_bank_is_refused_for_its_generic_module ... ok
+**C143** - natures#2 and modules#10 no longer refuse for the array of carriers; their remaining refusals are named. (CV-37, AC 2, the Book half; T89) (retired by code-clarity T155: generic modules left the unfinished-forms gate (generics phase C, commit b0d6148ea) and the memory bank row now runs (commit 2882e166f, resolved-nets-bundles, MD-83))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C144** - The twins print the bytes they printed before phase C, with `ToleranceContract` unedited. (CV-35, AC 1; T90)
 Proof: `cargo test -p piperine-cli --test twins`
 
 **C145** - The build has no warning. (CV-35, AC 2; T90)
-Proof: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
+Proof: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
 
 **C146** - An array of carriers of length 0 (§1.2.3) elaborates as an empty array: no carrier, the whole read is `[]`, every element is `E0104`, it connects to an empty array port, and an array of no node names no node. (CV-23, AC 1; fix round, finding 3)
 Proof: run elabarr | test an_array_of_length_zero_is_an_empty_array ... ok
@@ -867,7 +868,7 @@ The feature's live state, written as it happens - a compaction gives no warning.
 **T67 notes:** the plan's `Binding` gained `Element { net, element }` and `Window { net, first, length }`; the engine dirties every reader of an array net when any element changes (precise per-element dirtying is an optimization with no observable effect, a discrete function is pure in its reads), so a cell naming one element is not dirtied element-precisely; P1 (one writer) holds per element range of an array net; `Digital::host_commit_element` and `read_element` serve the host. The functions never take a `WHOLE` read or an element write: a constant element read or definition is a private scalar pin bound to `Binding::Element` (T72 plans it that way).
 **T68 notes:** the plan variants are `Binding::ArrayElement`/`ArrayWindow` and `Site::ArrayElement`/`ArrayWindow` (the guard `removed_surface.rs::the_element_contract_is_gone` forbids the whole word `Element` in solver sources); an analog function reading a pin on an array element or window fails loud at bind (no analog slot for one element yet).
 **T69 notes:** `CommitSink`/`ElementSink` carry an `offset` relative to the statement's declared range (`React::commit_at`, `commit_element_at`), and the thunk adds the statement's own offset: a statement over a field range now commits correctly (before, the thunk always passed offset 0). `rt/array.rs` is part of every digital design's runtime files (`Runtime::files`).
-**C1 batch gate (T64 to T69), 2026-11-23:** `cargo test --workspace --exclude piperine-lang-server --no-fail-fast` ran 343 targets with ONE failure, `crates/piperine-cli/tests/book.rs::every_cli_listing_of_the_book_is_what_the_binary_prints` (the Book listing `monitor.msl` uses `Bit<Logic<4>>`, which the binary refuses `P0001` "generic arguments on `Logic`, which has no generic parameter"); phase C changed nothing under `crates/piperine-lang`, `crates/piperine-cli` or `docs` (`git diff origin/main --stat` is empty there), so it is red on `origin/main` too (the generics A-B merge), not caused by this phase. `cargo test -p piperine-parity -- --nocapture` exit 0, `cargo test -p piperine-cli --test twins` exit 0, the seven buck targets exit 0, `cargo test -p piperine --test buck_scenarios` exit 0. The disk hit 100% once (test temp dirs in TMPDIR); `/var/tmp/piperine-tmp-d` is cleared before each gate.
+**C1 batch gate (T64 to T69), 2026-11-23:** `cargo test --workspace --exclude piperine-lang-server --no-fail-fast` ran 343 targets with ONE failure, `crates/piperine-cli/tests/book.rs::every_cli_listing_of_the_book_is_what_the_binary_prints` (the Book listing `monitor.msl` uses `Bit<Logic<4>>`, which the binary refuses `P0001` "generic arguments on `Logic`, which has no generic parameter"); phase C changed nothing under `crates/piperine-language`, `crates/piperine-cli` or `docs` (`git diff origin/main --stat` is empty there), so it is red on `origin/main` too (the generics A-B merge), not caused by this phase. `cargo test -p piperine-parity -- --nocapture` exit 0, `cargo test -p piperine-cli --test twins` exit 0, the seven buck targets exit 0, `cargo test -p piperine --test buck_scenarios` exit 0. The disk hit 100% once (test temp dirs in TMPDIR); `/var/tmp/piperine-tmp-d` is cleared before each gate.
 **T70 notes:** the checks live in `piperine-ir/src/check/carrier_array.rs`; a whole read of an array carrier is typed `[T; K]` and `Expr::Previous` of one is refused (`x.prev()` on the whole array is E0211 at the language level); `NodeArray` and `CarrierWindow` are set through `IrBuilder::node_array`/`bind_child_windows` (no `BodySpec` field); the net of an array carrier keeps the element type (`NetSpec` gained no `count`: the carrier holds it). Interim until T72/T73: the plan panics on an element event and the printer returns `Unsupported` for an element form or a commit with a target (both replaced by those tasks). The interpreter names four new forms (`an element read of an array of carriers`, `an element's previous value`, `an element's changed()`, `an element event`).
 **T71 notes:** `Drive.element`/`Drive.path` and `Stmt::Commit.target` are checked by `check/carrier_array.rs` (`written_type`: the committed value has the type of the levels the target names, §12.1.9); the IR rule `a carrier has both a drive and a commit` is now per element (a constant element, a whole carrier, or a run-time element that may reach any), the IR half of CV-25 AC 3. The interpreter names `an element or field commit`, `an element or field definition` and `a window of an array of carriers`.
 **Stopped after T71 (2026-11-23), state for the next worker.** Done and pushed: T64 to T71 (C1 complete with its batch gate; C2 started: T70, T71). Not started: T72 to T90. T72 (the plan) needs, beyond `array.rs`: `deps` `Sources` must carry the element reads (`carrier_elements: (carrier, element)` for a constant element, the whole carrier for a run-time index) because today an element read adds the whole carrier to `Sources.carriers` (`piperine-ir/src/deps.rs` finish arm of `CarrierElement`), and a discrete function cannot read an array pin whole (`validate.rs` allows `WHOLE` in a reaction only), so `ReadSet` needs `Source::CarrierElement(carrier, element)` (+ `Previous`/`Changed`) for functions and `Source::CarrierWhole(carrier)` for reactions; `StatementPlan` needs the element flag and the byte `offset`/`len` of a field range (the ABI side exists: `Statement { offset, len }`, `React::commit_at`, `commit_element_at`, `Commits::commit_range/commit_element`). Interim stubs to replace: `piperine-plan/src/digital.rs` panics on `EventSource::ElementChanged`; `piperine-transpile/src/print/{value,digital}.rs` return `Unsupported` for an element form, an element event, and a commit with a `target`. The engine and binder are ready: `Binding::ArrayElement/ArrayWindow`, `Port::Window`, `CircuitBuilder::array_net`, `Digital::host_commit_element`. A discrete function writes one element by a private scalar pin bound with `Port::Window` of length 1 (functions carry no element on writes). `Cell` was left unchanged (goldens print it): elements ride in `Function.elements`/`Reaction.elements`.

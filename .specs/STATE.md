@@ -143,7 +143,7 @@ gap.
 **Status:** Done.
 
 ### MD-15: No piperine-math crate
-The math dispatch table was absorbed into `piperine-lang` / `piperine-codegen`
+The math dispatch table was absorbed into `piperine-language` / `piperine-codegen`
 directly. There is no standalone `piperine-math` crate in the workspace.
 
 **Status:** Done.
@@ -284,7 +284,7 @@ as a language exception (T17/T18) — replaced by ordinary overloaded
 functions, resolved by argument type (T9's overload resolution).
 
 A permanent regression guard
-(`crates/piperine-lang/tests/extern_coverage_guard.rs`, T27) iterates every
+(`crates/piperine-language/tests/extern_coverage_guard.rs`, T27) iterates every
 native table (`MATH_FNS`, `TaskRegistry`, the operator contract, primitive
 types, schemas) and asserts a matching `extern` declaration exists — catches
 the mechanism silently regressing back into "magic" after a future change.
@@ -353,9 +353,9 @@ the same way any other flattening input is). A connect-module bridge
 `InsertConnectModules` inserts for a genuine cross-discipline mismatch is
 recorded in `Elaborator::generated_instances` (the same derived-only
 field `UnrollGenerate` writes to) — never spliced into the authored
-module's own instance list. `crates/piperine-lang/tests/vams_generate.rs`
+module's own instance list. `crates/piperine-language/tests/vams_generate.rs`
 (`for_generate_is_absent_from_the_authored_module`) and
-`crates/piperine-lang/src/elab/lower/connect.rs`'s own unit test
+`crates/piperine-language/src/elab/lower/connect.rs`'s own unit test
 (`matched_bridge_lands_only_in_generated_instances_not_design_modules`)
 are the regression proofs. This is not a new rule — it is MD-25's existing
 invariant, restated for the two VAMS-native constructs that could
@@ -671,12 +671,12 @@ differential parity (VAMS-06) can be measured, with the PHDL parser deleted
 only at T38 (Phase 7). **Re-spec'd mid-Execute by the user (2026-08-12,
 during T21):**
 
-> "piperine-lang morre, o vams passa a ser o parser principal e o POM tem
+> "piperine-language morre, o vams passa a ser o parser principal e o POM tem
 > que se adaptar PARA representar 100% do VAMS"
 
 Concretely, from T21 onwards:
 
-1. **`piperine-lang::parse::ast` (PHDL AST) is dead.** `BehaviorStmt` and
+1. **`piperine-language::parse::ast` (PHDL AST) is dead.** `BehaviorStmt` and
    every other POM re-export repoint to `piperine_vams::ast::*` directly.
    There is no transitional "both compile" period; the PHDL path goes dark
    the moment T21's swap lands.
@@ -692,7 +692,7 @@ Concretely, from T21 onwards:
    The `cargo test --workspace` gate is therefore relaxed to "0 rustc
    warnings + every *VAMS-originated* test still passes + every
    PHDL-originated compile failure is documented in tasks.md's progress
-   log per task". The pre-T21 baseline (468 passing in `piperine-lang`)
+   log per task". The pre-T21 baseline (468 passing in `piperine-language`)
    is the floor VAMS-originated tests must stay above.
 4. **T38 (PHDL parser deletion) collapses into T21**: there is no
    separate "delete parse/" task because T21 *is* the deletion. T38's
@@ -714,7 +714,7 @@ Execute phase, supersedes design.md §7 S2 row).
 ### MD-45: T21's PHDL-AST deletion takes the value-layer language with it — dv-* goes dark until rebuilt on VAMS attributes
 
 T21's Phase-5 batch worker found a gap MD-44/`design.md` didn't account for:
-`piperine-lang/src/parse/ast.rs` is not only "PHDL's Verilog-AMS dialect" —
+`piperine-language/src/parse/ast.rs` is not only "PHDL's Verilog-AMS dialect" —
 it also carries a full Rust-like value-layer language with no VAMS Annex A
 counterpart: generics (`TypeParam`, const/type params), the capability
 system (`CapabilityDecl`/`ImplDecl`), `BundleDecl`, `EnumDecl`,
@@ -729,7 +729,7 @@ none of it — there is no production to lower from. Twelve files outside
 `dv-tester`, `dv-gradients`, `host-library`.
 
 **Decision (user, 2026-08-12): gut it now, rebuild later.** T21 deletes
-`piperine-lang/src/parse/` in full, including this value-layer machinery —
+`piperine-language/src/parse/` in full, including this value-layer machinery —
 no minimal parallel AST kept alive. `dv-tester`/`dv-gradients`/
 `host-library`'s capability/generics/bundle/enum/constraint-block-dependent
 surface goes dark (fails to compile or loses functionality) from T21 until
@@ -752,7 +752,7 @@ open item tracking the debt.
 
 **Status:** Locked (user, 2026-08-12 — resolves the T21 batch-worker
 blocker; supersedes the "mechanical retarget" framing in `design.md` F1/F2
-for the value-layer subset of `piperine-lang/src/parse/ast.rs`). The
+for the value-layer subset of `piperine-language/src/parse/ast.rs`). The
 constraint-block open item is **closed for the require core** by MD-49
 (2026-08-17); `var`/`target`/`cover`/distributions remain open follow-ups.
 
@@ -796,7 +796,7 @@ of Scope row, amended in the same commit as this entry).
 `verilog-ams-support` (Phase 1–10, T1–T57) replaced Piperine's own PHDL
 language with standard Verilog-AMS (LRM 2.4) as the sole frontend — not a
 dual-frontend period, not an opt-in alternative. `piperine-vams` (LRM
-Annex A grammar only, C7) parses; `piperine-lang` elaborates the parsed
+Annex A grammar only, C7) parses; `piperine-language` elaborates the parsed
 AST straight into the POM. Zero `.phdl` sources remain in the tree
 (`tests/suite_hygiene.rs::phdl_corpus_does_not_grow` is the regression
 guard). This decision has two concrete effects on the project's earlier
@@ -812,7 +812,7 @@ locked decisions:
    declaration" was PHDL's `extern type`/`fn`/`task`/`operator`/
    `attribute`/`impl` mechanism — a PHDL-syntax-only construct with no
    Verilog-AMS Annex A production, deleted in full (not retargeted) along
-   with `piperine-lang/src/parse/` (MD-45). What survives of MD-24's
+   with `piperine-language/src/parse/` (MD-45). What survives of MD-24's
    *principle* ("no silent fallback into a Rust-native registry for
    something that should be declared") is narrower now: only
    `@device`/`@port`, re-anchored on LRM Annex D + `(* ... *)` attribute
@@ -837,7 +837,7 @@ design.md §9's plan to record it once the design was approved). Recorded
 
 `piperine-vams` (the Verilog-AMS lexer/preprocessor/parser, MD-42) has an
 empty `[dependencies]` — no `thiserror`, no `miette`, no filesystem I/O.
-`` `include`` resolution is injected via a trait `piperine-lang`
+`` `include`` resolution is injected via a trait `piperine-language`
 implements (`IncludeResolver`), keeping the parse crate pure while
 `` `include`` still works, reusing the existing `SourceMap` search-path
 logic. Its own errors are a hand-written typed enum carrying every
@@ -860,35 +860,35 @@ decision locked in was dissolved the same day, on the user's explicit
 call ("Certeza que o purity pode ser obsoleto!"). Kept here as the record
 of why the split existed in the first place; MD-47 is the current state.
 
-### MD-47: `piperine-vams` merged into `piperine-lang`; the purity gate is retired
+### MD-47: `piperine-vams` merged into `piperine-language`; the purity gate is retired
 
 User decision, post-Phase-10 close: MD-43's parser/elaborator crate split
 was a real architectural cost — an external-crate seam between "text ->
-AST" (`piperine-vams`) and "AST -> POM" (`piperine-lang`) that nothing
+AST" (`piperine-vams`) and "AST -> POM" (`piperine-language`) that nothing
 downstream ever depended on independently; every consumer reached both
 crates together, always in that order. The purity gate it protected
 (`crates/piperine-vams/tests/purity.rs`, zero-dependency + banned-token +
 provenance scan) is dropped outright — not weakened, deleted.
 
 **Mechanics:** `piperine-vams`'s `ast`/`grammar`/`lexer`/`preprocessor`/
-`parser`/`error`/`fmt`/`keywords` modules and `piperine-lang`'s `elab`/
+`parser`/`error`/`fmt`/`keywords` modules and `piperine-language`'s `elab`/
 `pom`/`eval`/`annex_e`/`value`/`source_map`/`math`/`vams_include` modules
 now live in one crate. The physical merge landed inside the (then)
 `piperine-vams` directory — its own `[dependencies]` already carried
 everything the elaborator needs (`thiserror`, `miette`, `serde`,
-`serde_json`, `num-complex`) — and the crate was renamed `piperine-lang`
-afterward, so every downstream `piperine_lang::…` path and every
-`piperine-lang = { path = "../piperine-lang" }` Cargo dependency line
+`serde_json`, `num-complex`) — and the crate was renamed `piperine-language`
+afterward, so every downstream `piperine_language::…` path and every
+`piperine-language = { path = "../piperine-language" }` Cargo dependency line
 kept working unchanged; only the five crates that depended on **both**
 crates (`piperine-codegen`, `piperine-lang-server`, `piperine-api`,
 `piperine-cli`, `piperine-python`) needed their now-redundant
 `piperine-vams` dependency line removed and `piperine_vams::` call sites
-repointed at `piperine_lang::`.
+repointed at `piperine_language::`.
 
 **Verification (not self-assessed — A/B'd against the pre-merge tree via
 `git stash`):** every test target that compiled before the merge compiles
 after it; every test that passed before passes after; the two crates'
-pre-existing failure sets (`piperine-lang`'s 22 dead-PHDL-AST-debt targets
+pre-existing failure sets (`piperine-language`'s 22 dead-PHDL-AST-debt targets
 — `elab.rs`/`parse_elab.rs`/`extern_grammar.rs`/etc — and
 `piperine-codegen`'s 6, e.g. `digital_jit`/`param_diff`) are byte-identical
 pre- and post-merge, confirmed target-by-target, not just in aggregate
@@ -916,7 +916,7 @@ file-identity is known must not share a name with the resolved,
 render-ready type** — a bare offset must never be presentable to a
 diagnostic/LSP boundary as if it were already real. `SourceProvenance` is
 deliberately named to avoid colliding with the existing
-`piperine_lang::SourceMap` (namespace → `` `include `` search-path
+`piperine_language::SourceMap` (namespace → `` `include `` search-path
 resolver, `source_map.rs`) — a different, unrelated concept.
 
 **Status:** Locked (implemented and Verifier-PASSed 2026-08-16, 17
@@ -1073,7 +1073,7 @@ Three rules travel with it (spec §0):
 ### MD-54: the MSL POM is an arena model built once; only lowering creates nodes
 
 `msl-pom` design decision (2026-11-13). The Piperine Object Model of the MSL
-frontend is `piperine_lang::pom`: one owning, immutable `Design` holding arenas
+frontend is `piperine_language::pom`: one owning, immutable `Design` holding arenas
 addressed by typed ids (`DeclId`, `ExprId`, `StmtId`, `PatId`, `TypeId`,
 `PathId`, `FileId`); the public face is `Copy` handles `(design, id)` in the
 style of Java reflection. It is the concrete form of the navigability rule for
@@ -1094,7 +1094,7 @@ Trade-off: a second tree beside the AST (lowering plus the reverse conversion)
 instead of an `Rc` object graph or AST-valued bodies with span-keyed tables;
 chosen for `Send + Sync`, plain serde and stable ids for the type checker.
 
-**Scope:** `piperine-lang` and every consumer of the frontend (type checker,
+**Scope:** `piperine-language` and every consumer of the frontend (type checker,
 elaborator, codegen, LSP, host API).
 **Status:** Locked (msl-pom spec approved 2026-11-13).
 (rule 3 is already the user's decision).
@@ -1103,7 +1103,7 @@ elaborator, codegen, LSP, host API).
 
 User decision (2026-11-13: "Regras do Rust no disco"). `mod b;` loads `b.msl`
 or `b/mod.msl` relative to the declaring file, exactly as rustc resolves
-`b.rs` / `b/mod.rs`; the loader lives in `piperine-lang` (`pom::source`) behind
+`b.rs` / `b/mod.rs`; the loader lives in `piperine-language` (`pom::source`) behind
 a `SourceProvider` with a disk and an in-memory implementation, so one rule
 set serves files, tests and unsaved editor buffers. A `mod` that cannot be
 loaded (no file, two candidates, a cycle) is `E0161` (§3.4). `#[path]` has no
@@ -1111,10 +1111,10 @@ meaning: it is not an attribute of the language (Appendix B.1).
 
 The extension `.msl` is the planner's default: `docs/spec/` names none.
 
-Trade-off: `piperine-lang` reads the filesystem, instead of the host
+Trade-off: `piperine-language` reads the filesystem, instead of the host
 registering each source under a namespace path.
 
-**Scope:** `piperine-lang`, `piperine-project`, the CLI and the LSP.
+**Scope:** `piperine-language`, `piperine-project`, the CLI and the LSP.
 **Status:** Locked (user, 2026-11-13); the extension is open to correction.
 
 ### MD-56: the MSL audit's language decisions (D1 to D17)
@@ -1167,7 +1167,7 @@ Trade-off: the language is narrower than "Rust minus a few things" on paper
 grammar and a library surface a type checker and a conformance suite can be
 written against.
 
-**Scope:** `docs/spec/`, `piperine-lang` (`msl`, `pom`), `docs/pom/`, and every
+**Scope:** `docs/spec/`, `piperine-language` (`msl`, `pom`), `docs/pom/`, and every
 later consumer of the frontend.
 **Status:** Locked (user, 2026-11-14). D4 open until `msl-stdlib`.
 
@@ -1177,7 +1177,7 @@ later consumer of the frontend.
 read by tests, so the specification leads and every commit stays green:
 
 1. Prose, rules, `Resolution` notes and elaboration-phase error rows are
-   written first, each with a test in `crates/piperine-lang/tests/spec_text.rs`
+   written first, each with a test in `crates/piperine-language/tests/spec_text.rs`
    that asserts the decided fact (a row, a code, a short phrase; never a
    sentence).
 2. Three kinds of edit travel with their implementation, because an existing
@@ -1197,15 +1197,15 @@ makes every task span four layers.
 
 `msl-packages` design decision (2026-11-14).
 
-A crate reaches another only through a dependency named in `Piperine.toml` (user, 2026-11-14: "faremos modelo RUST 100%"); there is no search path. A local name that equals a dependency name wins in an ordinary path and is an ambiguity error (`E0163`) in a `use` path (user, U6). `piperine-lang` takes a `CrateGraph` (names, root files, named edges, acyclic by construction) and never reads a manifest or a repository; `piperine-project` owns `Piperine.toml`, path and git resolution and `Piperine.lock`, and nothing else. One `Design` holds every crate as its own tree (navigability rule); a dependency name resolves to the root namespace of the other crate. Trade-off: no include path, ever, and a `Design` whose serialized form carries crates. Scope: `docs/spec` §3.5 and §3.6, `piperine-lang`, `piperine-project`, and every host.
+A crate reaches another only through a dependency named in `Piperine.toml` (user, 2026-11-14: "faremos modelo RUST 100%"); there is no search path. A local name that equals a dependency name wins in an ordinary path and is an ambiguity error (`E0163`) in a `use` path (user, U6). `piperine-language` takes a `CrateGraph` (names, root files, named edges, acyclic by construction) and never reads a manifest or a repository; `piperine-project` owns `Piperine.toml`, path and git resolution and `Piperine.lock`, and nothing else. One `Design` holds every crate as its own tree (navigability rule); a dependency name resolves to the root namespace of the other crate. Trade-off: no include path, ever, and a `Design` whose serialized form carries crates. Scope: `docs/spec` §3.5 and §3.6, `piperine-language`, `piperine-project`, and every host.
 
 **Status:** Locked (msl-packages approved 2026-11-14).
 
-### MD-59: `std` is a crate embedded in `piperine-lang`; the prelude is `std::prelude`
+### MD-59: `std` is a crate embedded in `piperine-language`; the prelude is `std::prelude`
 
 `msl-packages` design decision (2026-11-14).
 
-(user, 2026-11-14: "std fica embutida o binário"). Its sources are `crates/piperine-lang/std/*.msl`, compiled in with `include_str!`; every crate depends on it implicitly; the builder's prelude sources are gone (`std_source` replaces the library in tests). Supersedes the "prelude sources" of MD-54's builder and closes the open half of MD-55 (the extension `.msl` is now in §3.6). Scope: `piperine-lang`, `msl-stdlib`.
+(user, 2026-11-14: "std fica embutida o binário"). Its sources are `crates/piperine-language/std/*.msl`, compiled in with `include_str!`; every crate depends on it implicitly; the builder's prelude sources are gone (`std_source` replaces the library in tests). Supersedes the "prelude sources" of MD-54's builder and closes the open half of MD-55 (the extension `.msl` is now in §3.6). Scope: `piperine-language`, `msl-stdlib`.
 
 **Status:** Locked (msl-packages approved 2026-11-14).
 
@@ -1245,7 +1245,7 @@ nor each other, and no in-tree crate sits under any of them.
 7. **Unit tests only for now.** User: "por enquanto vamos ter que nos
    contentar com unitários pois integrado só vai existir depois que
    conectarmos o solver ao lang." The hygiene guard moves into
-   `piperine-lang` tests ("Move guard, delete py").
+   `piperine-language` tests ("Move guard, delete py").
 
 **Scope:** `crates/piperine-solver`, `piperine-analog-solver`,
 `piperine-digital-solver`, the workspace manifests and the instruction files.
@@ -1336,7 +1336,7 @@ backends give the solver the same pins, read order, partial order and affine fla
    analysis or a `set` (C7, MD-18). A missing compiler fails the build and leaves the
    interpreter usable.
 
-**Scope:** `crates/piperine-plan`, `crates/piperine-transpile`, `crates/piperine-interp`,
+**Scope:** `crates/piperine-plan`, `crates/piperine-transpile`, `crates/piperine-interpreter`,
 `CLAUDE.md`, `AGENTS.md`.
 **Status:** Accepted (2026-11-15), under the user's standing delegation "Pode ir rodando os
 grandes passos" (`.specs/features/codegen/context.md`, R4) and the approved
@@ -1361,7 +1361,7 @@ and three choices fix how.
    its texts with `Body::record_site(reaction, statement)`, keyed by the commit observation's
    reaction and statement (abi.md C5).
 
-**Scope:** `crates/piperine-lang` (`types/`, `elab/`), `crates/piperine-ir`, `crates/piperine-plan`,
+**Scope:** `crates/piperine-language` (`types/`, `elab/`), `crates/piperine-ir`, `crates/piperine-plan`,
 `crates/piperine-transpile`, `CLAUDE.md`, `AGENTS.md`.
 **Status:** Accepted (2026-11-16), under the user's standing delegation and the approved
 `.specs/features/msl-digital/design.md` ("Tech Decisions").
@@ -1393,7 +1393,7 @@ and three choices fix how.
    build.
 
 **Scope:** `crates/piperine-api`, `crates/piperine-cli`, `crates/piperine-project`,
-`crates/piperine-lang` (`msl/{comments,format,print}.rs`), `docs/spec/`, `docs/book/`, `examples/rc`,
+`crates/piperine-language` (`msl/{comments,format,print}.rs`), `docs/spec/`, `docs/book/`, `examples/rc`,
 `examples/buck`, `CLAUDE.md`, `AGENTS.md`.
 **Status:** Accepted (2026-11-17), from the approved `.specs/features/msl-cli/design.md`
 ("Tech Decisions") and the user's eight answers of 2026-11-15.
@@ -1450,8 +1450,8 @@ It extends MD-65 item 1 and supersedes nothing.
 
 It supersedes nothing and extends MD-64 (the IR's value forms).
 
-**Scope:** `crates/piperine-lang` (`types/`, `elab/`), `crates/piperine-ir`, `crates/piperine-plan`,
-`crates/piperine-transpile` (`rt/`, `print/`), `crates/piperine-interp` (refusals only),
+**Scope:** `crates/piperine-language` (`types/`, `elab/`), `crates/piperine-ir`, `crates/piperine-plan`,
+`crates/piperine-transpile` (`rt/`, `print/`), `crates/piperine-interpreter` (refusals only),
 `crates/piperine-analog-solver` (`device/watch.rs`), `crates/piperine-solver` (`analyses/dc.rs`,
 `ac.rs`, `noise.rs`), `crates/piperine-api` and `crates/piperine-cli` (the run's end and
 `fatal`), `crates/piperine-parity` (`source_*`), `docs/book`.
@@ -1558,7 +1558,7 @@ writes), `crates/piperine-cli`, `docs/book`.
 It supersedes nothing and extends MD-62 (the one device contract) and MD-64 (the IR's value
 forms and unknown-ness as an elaboration analysis).
 
-**Scope:** `crates/piperine-lang` (`elab/`, `types/`), `crates/piperine-ir`,
+**Scope:** `crates/piperine-language` (`elab/`, `types/`), `crates/piperine-ir`,
 `crates/piperine-plan`, `crates/piperine-transpile` (`rt/`, `print/`), `crates/piperine-abi`,
 `crates/piperine-digital-solver`, `crates/piperine-api`, `crates/piperine-cli`, `docs/spec`.
 **Status:** Accepted (2026-11-19), from the approved `.specs/features/unknown-semantics/design.md`.
@@ -1595,7 +1595,7 @@ Part III §8.3 are built on. The note on the number: `host-ii` and `solver-hygie
 It supersedes nothing and extends MD-64 (hoisting) and MD-69 (derived params).
 
 **Scope:** `crates/piperine-ir`, `crates/piperine-plan`, `crates/piperine-transpile`,
-`crates/piperine-lang` (`types/`, `elab/`), `crates/piperine-analog-solver` (the `CAP` watch),
+`crates/piperine-language` (`types/`, `elab/`), `crates/piperine-analog-solver` (the `CAP` watch),
 `crates/piperine-digital-solver`, `crates/piperine-solver`, `crates/piperine-api`.
 **Status:** Accepted (2026-11-18), from the approved `.specs/features/analog-structure/design.md`.
 
@@ -1680,7 +1680,7 @@ merge renumbers.
 `params-and-io` (2026-11-20, batches B1 to B4; B5 and B6, 2026-11-23, on `composite-values` A to B and `explicit-unknowns` A). The
 number follows MD-74 (`unknown-semantics-events`, merged first).
 
-1. **Every code of the spec is raised or owned.** `crates/piperine-lang/tests/spec_codes.rs` lists every
+1. **Every code of the spec is raised or owned.** `crates/piperine-language/tests/spec_codes.rs` lists every
    code of every error table under `docs/spec/`, and fails for one that no non-test source spells and
    no row of `tests/support/code_owners.tsv` (owner feature and construct) holds, and for a row whose
    code a source now raises; a type mismatch is `E0180`, no source spells `P0002`.
@@ -1707,7 +1707,7 @@ number follows MD-74 (`unknown-semantics-events`, merged first).
    on `rt::TableModel` (`E0705` outside the table under extrapolation `E`, the host keeping the code).
    The IR is appended last (D17); the interpreter refuses it by name.
 
-**Scope:** `crates/piperine-lang` (`types/`, `elab/`), `crates/piperine-api`, `crates/piperine-cli`,
+**Scope:** `crates/piperine-language` (`types/`, `elab/`), `crates/piperine-api`, `crates/piperine-cli`,
 `crates/piperine-parity`, `docs/spec`, `GAPS.md`.
 **Status:** Accepted (2026-11-20), from the approved `.specs/features/params-and-io/design.md`; delivered, B1 to B6 (2026-11-23).
 
@@ -1722,7 +1722,7 @@ number follows MD-74 (`unknown-semantics-events`, merged first).
 5. **The IR has no slice** (`Expr::SliceOf`, `ValueType::Slice` deleted); `Local::mutable` says the body assigns the local.
 6. **Defaults taken while the user was away:** the parser reports a removed form and reads on as the plain form (one use, one diagnostic); a slice type `[T]` is E0900 at the type; the lifetime after a `&` is one `E0905` and no token; the per-task Full gate was replaced by one full root run at the end of the batch (user, 2026-11-21).
 
-**Scope:** `crates/piperine-lang`, `piperine-ir`, `piperine-interp`, `piperine-transpile`, `std`, `examples`, the Book, `GAPS.md` S7 (closed).
+**Scope:** `crates/piperine-language`, `piperine-ir`, `piperine-interpreter`, `piperine-transpile`, `std`, `examples`, the Book, `GAPS.md` S7 (closed).
 **Status:** Delivered (2026-11-21).
 
 ### MD-77: the buck runs on demand; the integrated suite is the gate
@@ -1738,7 +1738,7 @@ The feature's spec and design call this decision MD-76 (D16) and are renumbered 
    names and every historical `**Run**` line stay valid: `cargo test -p <crate> --test <name>` selects a
    `test = false` target. No `#[ignore]`, no `cfg`, no feature.
 2. **`test = false` cannot hide a test** (D2): `ON_DEMAND_TARGETS` in
-   `crates/piperine-lang/tests/suite_hygiene.rs` registers every flagged target; the guard fails for an
+   `crates/piperine-language/tests/suite_hygiene.rs` registers every flagged target; the guard fails for an
    unregistered one, for a registered one that is gone or runs by default, and for one that
    `examples/buck/README.md`'s "On demand" block does not name as `--test <name>`.
 3. **When the buck runs** (D11): once at a feature's close, before its merge, for a feature that changes
@@ -1777,7 +1777,7 @@ integrated; cargo test -p piperine-parity --test source_commits --test source_re
 | `unknown-semantics-events` B5 | lines 37, 48, 88 (B5 = T24 to T31) | the three common rows; T5's done-when citing `the_buck_block_is_what_the_binary_prints` under `clibook` is done and historical (the test now runs under `--test book_buck`) |
 
 
-**Scope:** `Cargo.toml` manifests, `crates/piperine-lang/tests/suite_hygiene.rs`, `crates/piperine-parity`,
+**Scope:** `Cargo.toml` manifests, `crates/piperine-language/tests/suite_hygiene.rs`, `crates/piperine-parity`,
 `crates/piperine-cli`, `tests/`, `examples/buck/README.md`, `CLAUDE.md`, `AGENTS.md`.
 **Status:** Accepted (2026-11-21), from the approved `.specs/features/integrated-tests/design.md`.
 
@@ -1826,7 +1826,7 @@ It supersedes MD-70 whole and MD-64 in its analysis of unknown-ness; it moves MD
 6. **Phase C (arrays of carriers, 2026-11-23).** An array of discrete carriers is one sparse array net; a child binds a window of it; an array of nodes is one node per element. The ABI's array pin (`Pin.count`, `Cell.element` as `Function.elements`/`Reaction.elements`, `ArrayView`, `Host.commit_element`, `Host` 24 bytes) was added in place at `MINOR` 0 (MD-78; QC1, approved by the user 2026-11-23, supersedes EU-16 AC 2). An array of carriers is `Ty::Array` over a `Carrier`/`Node`; a definition of one element writes a window-bound scalar pin; an index that must fold and does not is `E0180` (`P0002` is no code a source may spell).
 
 7. **Phase D (number widths, 2026-11-23).** Number widths: `f32` is Rust's `f32`; `f16`, `f128` and integers wider than 64 bits are the leaf crate `piperine-numbers`, embedded verbatim as runtime source (MD-63 item 1 holds); `f16` and `f128` are correctly rounded in every operation and H.2 method; no ABI leaf was added: the IR type is the metadata. A `Logic<N>` of more than 64 levels runs (its planes are wide integers).
-**Scope:** `crates/piperine-ir`, `piperine-plan`, `piperine-transpile`, `piperine-lang`, `piperine-api`,
+**Scope:** `crates/piperine-ir`, `piperine-plan`, `piperine-transpile`, `piperine-language`, `piperine-api`,
 `piperine-cli`, `piperine-parity`, `docs/spec`, the Book, `GAPS.md`.
 **Status:** phases A, B (2026-11-21), C (arrays of carriers, 2026-11-23) and D (number widths, 2026-11-23) delivered.
 
@@ -1991,6 +1991,11 @@ rules once the feature has landed, from the approved `.specs/features/code-clari
 
 ## Handoff Snapshot
 
+### Feature - `code-clarity` (2026-12-05)
+
+T1 to T155 are committed on `feature/code-clarity-p24`; the full suite ran once at T155, the Verifier and `check_proofs.py` are the orchestrator's next step, then the user's review and merge (MD-85).
+State: see `.specs/features/code-clarity/tasks.md` `## Handoff`.
+
 ### Feature - `solver-abi-integration` (2026-11-15)
 
 The Element contract and the two-phase digital engine are gone (MD-62); every
@@ -2001,7 +2006,7 @@ State: see `.specs/features/solver-abi-integration/tasks.md` `## Handoff`.
 ### Feature - `solver-restructure` (2026-11-14)
 
 Structure-only split of the solver into three crates (MD-60), five crates and
-the VAMS end-to-end surface removed, hygiene guard moved into `piperine-lang`.
+the VAMS end-to-end surface removed, hygiene guard moved into `piperine-language`.
 State: see `.specs/features/solver-restructure/tasks.md` `## Handoff`.
 
 ### Feature — `lrm-conformance-wave3` — CLOSED (2026-08-30)
@@ -2601,7 +2606,7 @@ Makes the reflective ABI bridge (delivered by `element-abi-maturity`)
 with small composable atomic attributes (`@model`/`@name`/`@unit`/
 `@description`/`@kind`, MD-26) instead of codegen-derived defaults. The five
 schemas ship as a textual `extern attribute` prelude header
-(`crates/piperine-lang/headers/introspection.phdl`, MD-24 — LSP go-to-def
+(`crates/piperine-language/headers/introspection.phdl`, MD-24 — LSP go-to-def
 inherited). `Design::introspection_meta` resolves them into an
 `IntrospectionMeta` sidecar (validated strings, not solver enums — lang's
 library is solver-independent), threaded through `CircuitCompiler` →
@@ -2692,7 +2697,7 @@ functions, resolved by argument type via T9's new overload resolution
 mechanism.
 
 Permanent regression guard at
-`crates/piperine-lang/tests/extern_coverage_guard.rs` (T27) — iterates
+`crates/piperine-language/tests/extern_coverage_guard.rs` (T27) — iterates
 every native table and asserts a matching `extern` declaration exists, so
 the mechanism can't silently regress back into "magic" after a future
 change. Discrimination sensor verified by hand: deleting `extern fn cos`

@@ -4,13 +4,13 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-piperine-lang = { path = "../piperine-lang" }
+piperine-language = { path = "../piperine-language" }
 piperine-project = { path = "../piperine-project" }
 piperine-ir = { path = "../piperine-ir" }
 piperine-numbers = { path = "../piperine-numbers" }
 piperine-abi = { path = "../piperine-abi" }
 piperine-plan = { path = "../piperine-plan" }
-piperine-interp = { path = "../piperine-interp" }
+piperine-interpreter = { path = "../piperine-interpreter" }
 piperine-transpile = { path = "../piperine-transpile" }
 piperine-solver = { path = "../piperine-solver" }
 piperine-digital-solver = { path = "../piperine-digital-solver" }
@@ -19,6 +19,7 @@ toml = "1.1.2"
 [dev-dependencies]
 ndarray.workspace = true
 piperine-parity = { path = "../piperine-parity" }
+piperine-heap-fixtures = { path = "../piperine-heap-fixtures" }
 tempfile.workspace = true
 num-complex.workspace = true
 serde_json = "1"
@@ -28,3 +29,6 @@ serde_json = "1"
 name = "buck_long"
 path = "tests/buck_long.rs"
 test = false
+
+[lints]
+workspace = true

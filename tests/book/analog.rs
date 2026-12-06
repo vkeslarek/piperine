@@ -1,24 +1,13 @@
-//! Scope: chapter 8 of the Book, "Analog behavior" (feature `root-e2e`, RE-02 and RE-03): the capacitor
+//! Scope: chapter 8 of the Book, "Analog behavior": the capacitor
 //! and the inductor, the Nullor and the coupled inductors, the clipper (its `limexp` and its `settle`
 //! run since `unknown-semantics-events`; its numbers are held on the Book's own text), the traced diode,
 //! the switch and the noise source (refused),
 //! the `ac_stim` source, and each mistake of the chapter's table, run through `piperine::`. Each test
 //! opens with the inventory ids it holds, from `tests/book/inventory.tsv`.
 
-#[allow(dead_code)] // the support modules are shared by every Book target; this one uses part of each
-#[path = "support"]
-mod support {
-    pub mod book;
-    pub mod chapter;
-    pub mod faulty;
-    pub mod inventory;
-    pub mod model;
-    pub mod printed;
-    pub mod records;
-    pub mod refusal;
-}
+use crate::support;
 
-use piperine::{Cell, Overrides};
+use piperine::{TableCell, RequestOverrides};
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::model::{Model, Ran};
@@ -43,24 +32,24 @@ struct Commands;
 
 impl Commands {
     /// An operating point of the top `Top`.
-    fn operating_point() -> Overrides {
+    fn operating_point() -> RequestOverrides {
         Faulty::operating_point_of("Top")
     }
 
     /// `--analysis transient --stop <stop>` of the top `Top`.
-    fn transient(stop: f64) -> Overrides {
+    fn transient(stop: f64) -> RequestOverrides {
         Faulty::transient_of_top(stop, None)
     }
 
     /// `piperine run clipper.msl --analysis transient --stop 2e-3 --print vin --print vout --stream clip`,
     /// the run of the Run it box (its `--plot` is a file the library does not write).
-    fn clipper() -> Overrides {
-        Overrides { analysis: Some("transient".to_string()), stop: Some(2e-3), print: vec!["vin".to_string(), "vout".to_string()], streams: vec!["clip".to_string()], ..Overrides::default() }
+    fn clipper() -> RequestOverrides {
+        RequestOverrides { analysis: Some("transient".to_string()), stop: Some(2e-3), print: vec!["vin".to_string(), "vout".to_string()], streams: vec!["clip".to_string()], ..RequestOverrides::default() }
     }
 
     /// An AC sweep over one decade, from 1 kHz to 10 kHz, of the top `Top`.
-    fn small_signal() -> Overrides {
-        Overrides { analysis: Some("ac".to_string()), top: Some("Top".to_string()), from: Some(1e3), to: Some(1e4), per_decade: Some(1), ..Overrides::default() }
+    fn small_signal() -> RequestOverrides {
+        RequestOverrides { analysis: Some("ac".to_string()), top: Some("Top".to_string()), from: Some(1e3), to: Some(1e4), per_decade: Some(1), ..RequestOverrides::default() }
     }
 }
 
@@ -170,7 +159,7 @@ fn the_temperature_listings_run_with_the_ambient_fallback() {
     let unset = Model::written("temperature.msl", source).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
     // the operating point stops Newton within `reltol * |x| + vntol` of the value (0.3 K at 300 K)
     assert!((unset.signal("Top.a") - 300.15).abs() < 0.5, "no `temp`: 27 C, ngspice's default: {}", unset.signal("Top.a"));
-    let hot = Model::written("temperature.msl", source).run(Overrides { temp: Some(75.0), ..Faulty::operating_point_of("Top") }).unwrap_or_else(|failure| panic!("{failure}"));
+    let hot = Model::written("temperature.msl", source).run(RequestOverrides { temp: Some(75.0), ..Faulty::operating_point_of("Top") }).unwrap_or_else(|failure| panic!("{failure}"));
     assert!((hot.signal("Top.a") - 348.15).abs() < 0.5, "`temp` 75: 348.15 K: {}", hot.signal("Top.a"));
 }
 
@@ -187,8 +176,8 @@ fn the_thermal_voltage_is_about_25_9_millivolts_at_the_default_temperature() {
 
 #[test]
 fn the_diode_with_a_trace_runs() {
-    // analog#7 (runs since analog-operators T37): the Diode with `emit!("newton", ..)` in its `analog` block is a
-    // trace, written at every evaluation (analog~139c67b5 "This emit! runs when the code around it runs, and
+    // analog#7 (runs since analog-operators T37): the Diode with `emit("newton", ..)` in its `analog` block is a
+    // trace, written at every evaluation (analog~bc430e16 "This emit runs when the code around it runs, and
     // analog runs at every evaluation"); the operating point runs and reads the same 0.4 to 0.7 V as without it
     let chapter = Chapter::read();
     let before = "module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\nmodule Diode(a: Electrical, k: Electrical) { is: f64 = 1e-14 where is > 0.0; n: f64 = 1.0 where n > 0.0; }\n";
@@ -225,10 +214,10 @@ fn the_nullor_drives_its_output_to_a_virtual_short_and_coupled_inductors_couple(
     assert!((ran.signal("Top.vout") - 1.0).abs() < 1e-9, "the Nullor's gain of 2 on 0.5 V: {:e}", ran.signal("Top.vout"));
     assert!((ran.signal("Top.fb") - 0.5).abs() < 1e-9, "the nullor holds v(inp, inn) at zero");
     let secondary = |model: &Model| {
-        let sweep = Overrides { print: vec!["p2".to_string()], from: Some(1e5), to: Some(1e6), ..Commands::small_signal() };
+        let sweep = RequestOverrides { print: vec!["p2".to_string()], from: Some(1e5), to: Some(1e6), ..Commands::small_signal() };
         let ran = model.run(sweep).unwrap_or_else(|failure| panic!("{failure}"));
         match ran.cell(0, "mag(Top.p2)") {
-            Cell::Real(magnitude) => *magnitude,
+            TableCell::Real(magnitude) => *magnitude,
             other => panic!("a magnitude: {other:?}"),
         }
     };
@@ -249,7 +238,7 @@ fn the_noise_source_runs_and_reads_as_zero_outside_a_noise_sweep() {
     let point = model.run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
     for row in &point.table.rows {
         for cell in row.iter().skip(1) {
-            if let Cell::Real(volts) = cell {
+            if let TableCell::Real(volts) = cell {
                 assert!(volts.abs() <= 1e-12, "a noise source carries no current at the operating point: {row:?}");
             }
         }
@@ -285,7 +274,7 @@ fn the_sampling_time_constant_of_a_switch_is_a_tenth_of_a_nanosecond() {
     let after = "module Top(in clk: Bit = false) { signal a: Electrical; signal b: Electrical; let s = ScIntegrator(a, b, clk); }\n";
     let ran = chapter.wrapped("sc.msl", capacitor, "modules#9", after).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
     let param = |path: &str| match ran.metadata.params.iter().find(|param| param.path == path).unwrap_or_else(|| panic!("no param {path}")).value {
-        Cell::Real(value) => value,
+        TableCell::Real(value) => value,
         ref other => panic!("{path}: a real number, found {other:?}"),
     };
     let tau = param("Top.s.s1.ron") * param("Top.s.cs");

@@ -6,7 +6,7 @@ Gostaria que na stdlib tenha os models iguais ao ngspice para podermos entrar f√
 
 ## Idea
 
-The MSL standard library (`crates/piperine-lang/std/`) ships the ngspice device models, written
+The MSL standard library (`crates/piperine-language/std/`) ships the ngspice device models, written
 in MSL, so a SPICE user can move a netlist to Piperine without writing a model:
 
 - the same model names and the same parameter names, defaults and units as ngspice

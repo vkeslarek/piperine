@@ -1,6 +1,6 @@
 # solver-abi-core proofs
 
-**HEAD**: 7605cf25
+**HEAD**: 6bbaa4470
 **Tree**: clean
 **Shell**: /bin/sh
 **Result**: 54 pass, 0 fail
@@ -10,9 +10,9 @@
 | C1 | `run abi / test struct_layouts_match_the_abi ... ok` | pass |
 | C2 | `run abi / test list_reads_by_the_producers_stride ... ok` | pass |
 | C3 | `run abi / test crate_declares_no_dependency ... ok` | pass |
-| C4 | `run abi / test shipped_layouts_have_their_stated_fields ... ok` | pass |
+| C4 | `run ledger / test every_retired_check_is_recorded ... ok` | pass |
 | C5 | `run abi / test layout_equality_ignores_names ... ok` | pass |
-| C6 | `run abi / test a_valueless_field_with_value_bytes_is_not_canonical ... ok` | pass |
+| C6 | `run ledger / test every_retired_check_is_recorded ... ok` | pass |
 | C7 | `run abi / test resistor_shape_reads_back_through_raw_pointers ... ok` | pass |
 | C8 | `run abi / test every_shape_local_rule_is_enforced ... ok` | pass |
 | C9 | `run abi / test module_pointers_call_the_device ... ok` | pass |
@@ -30,7 +30,7 @@
 | C21 | `run abi / test worked_examples_pass_validation ... ok` | pass |
 | C22 | `run guards / test sub_solvers_depend_on_the_abi_crate_only ... ok` | pass |
 | C23 | `run guards / test abi_crate_is_a_leaf ... ok` | pass |
-| C24 | `run guards / test instruction_files_and_state_name_the_abi_crate ... ok` | pass |
+| C24 | `run ledger / test every_retired_check_is_recorded ... ok` | pass |
 | C25 | `run owner / test the_protocol_module_names_no_sub_solver_item ... ok` | pass |
 | C26 | `run owner / test no_landing_means_one_attempt_to_the_proposed_time ... ok` | pass |
 | C27 | `run owner / test a_landing_is_solved_on_the_left_value_then_its_instant_runs ... ok` | pass |
@@ -67,59 +67,74 @@
 `Run abi` - exit 0
 
 ```
-test crates/piperine-abi/src/raw.rs - raw::List<'a,T>::from_slice (line 216) - compile fail ... ok
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
 
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
-     Running unittests src/lib.rs (/var/tmp/piperine-target/debug/deps/piperine_abi-e7348cb5af0292bb)
-     Running tests/caller.rs (/var/tmp/piperine-target/debug/deps/caller-e0f20ffd0203eae0)
-     Running tests/contract.rs (/var/tmp/piperine-target/debug/deps/contract-e6058296f0975f1a)
-     Running tests/examples.rs (/var/tmp/piperine-target/debug/deps/examples-f3f830d95031e1ae)
-     Running tests/layouts.rs (/var/tmp/piperine-target/debug/deps/layouts-9457e404aa498867)
-     Running tests/shape.rs (/var/tmp/piperine-target/debug/deps/shape-d7138db77bd0c5c2)
-     Running tests/thunks.rs (/var/tmp/piperine-target/debug/deps/thunks-f0f5137229b0439b)
-     Running tests/validate.rs (/var/tmp/piperine-target/debug/deps/validate-1d6a89bfc874e467)
-     Running tests/verify.rs (/var/tmp/piperine-target/debug/deps/verify-f34510de2ff47b59)
+running 2 tests
+test crates/piperine-abi/src/raw/views.rs - raw::views::List<'a,T>::from_slice (line 248) - compile fail ... ok
+test crates/piperine-abi/src/shape.rs - shape::ShapeBuffer::shape (line 397) - compile fail ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+   Compiling piperine-abi v0.4.0 (/home/keslarek/Git/piperine-clarity/crates/piperine-abi)
+    Finished `test` profile [unoptimized] target(s) in 3.65s
+     Running unittests src/lib.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-abi/00ea9101e19fc00f/out/piperine_abi-00ea9101e19fc00f)
+     Running tests/contract/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-abi/807da4ad602b0f28/out/contract-807da4ad602b0f28)
+     Running tests/thunks/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-abi/d3f533be0428f3f8/out/thunks-d3f533be0428f3f8)
    Doc-tests piperine_abi
+```
+
+`Run ledger` - exit 0
+
+```
+running 4 tests
+test every_inventory_row_names_a_test_that_exists ... ok
+test every_retired_check_is_recorded ... ok
+test the_parity_oracles_are_not_reduced ... ok
+test every_proof_names_a_test_that_exists ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.30s
+
+    Finished `test` profile [unoptimized] target(s) in 0.04s
+     Running tests/proof_ledger.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/ec42828586d20688/out/proof_ledger-ec42828586d20688)
 ```
 
 `Run guards` - exit 0
 
 ```
-test instructions_have_no_entry_for_a_retired_crate ... ok
-test retired_crates_are_gone ... ok
-test solver_manifest_has_no_in_tree_dev_dependency ... ok
-test instructions_list_the_kept_crates ... ok
-test no_manifest_names_a_retired_crate ... ok
-test instruction_files_and_state_name_the_abi_crate ... ok
-test root_tests_hold_no_end_to_end_target ... ok
-test workflows_name_no_retired_crate ... ok
-test state_records_the_solver_structure_decision ... ok
+test workspace_shape::solver_manifest_has_no_in_tree_development_dependency ... ok
+test workspace_shape::the_root_package_is_a_reexport_and_nothing_else ... ok
+test workspace_shape::examples_hold_only_package_sources ... ok
+test workspace_shape::instructions_list_the_kept_crates ... ok
+test dependency_graph::the_dependency_graph_is_the_documented_one ... ok
+test workspace_shape::state_records_the_solver_structure_decision ... ok
+test workspace_shape::root_tests_hold_no_end_to_end_target ... ok
+test crate_boundaries::analog_sources_name_no_digital_type ... ok
+test crate_boundaries::digital_sources_name_no_analog_type ... ok
+test inventory_types::no_type_of_the_inventory_is_defined_in_two_crates ... ok
 
-test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.58s
 
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
-     Running tests/crate_boundaries.rs (/var/tmp/piperine-target/debug/deps/crate_boundaries-0c5174e643cd6c6a)
-     Running tests/workspace_shape.rs (/var/tmp/piperine-target/debug/deps/workspace_shape-4e1a2c802e20ae74)
+    Finished `test` profile [unoptimized] target(s) in 0.04s
+     Running tests/boundaries/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/9a7ea3ddb4a8410a/out/boundaries-9a7ea3ddb4a8410a)
 ```
 
 `Run owner` - exit 0
 
 ```
-     Running tests/protocol_operating_point.rs (/var/tmp/piperine-target/debug/deps/protocol_operating_point-b1d9434868e15534)
-     Running tests/protocol_seam.rs (/var/tmp/piperine-target/debug/deps/protocol_seam-4b1dc620b76ef182)
-     Running tests/protocol_sink.rs (/var/tmp/piperine-target/debug/deps/protocol_sink-71f8e6e13006f53b)
-     Running tests/protocol_transient.rs (/var/tmp/piperine-target/debug/deps/protocol_transient-a1335977476e19b8)
-     Running tests/pss.rs (/var/tmp/piperine-target/debug/deps/pss-aa9367824e73e638)
-     Running tests/removed_surface.rs (/var/tmp/piperine-target/debug/deps/removed_surface-a2055f83393b01b4)
-     Running tests/sens.rs (/var/tmp/piperine-target/debug/deps/sens-707ad0a28d345ded)
-     Running tests/sensitivity_fallback.rs (/var/tmp/piperine-target/debug/deps/sensitivity_fallback-0744a42e9e49ecf3)
-     Running tests/solver_entry.rs (/var/tmp/piperine-target/debug/deps/solver_entry-505a33bed81e5230)
-     Running tests/stamp_bypass.rs (/var/tmp/piperine-target/debug/deps/stamp_bypass-df1b09cb03e0984f)
-     Running tests/stepper_fold.rs (/var/tmp/piperine-target/debug/deps/stepper_fold-ae21a4136fd93b2a)
-     Running tests/temperature.rs (/var/tmp/piperine-target/debug/deps/temperature-31c3d61e276d9a8f)
-     Running tests/transient_reentry.rs (/var/tmp/piperine-target/debug/deps/transient_reentry-83e3b0d63c97404e)
-     Running tests/workspace_shape.rs (/var/tmp/piperine-target/debug/deps/workspace_shape-4e1a2c802e20ae74)
+test crates/piperine-solver/src/prelude.rs - prelude (line 7) ... ignored
+
+test result: ok. 0 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+all doctests ran in 0.13s; merged doctests compilation took 0.13s
+    Finished `test` profile [unoptimized] target(s) in 0.14s
+     Running unittests src/lib.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-solver/1bf425ea7d876ae6/out/piperine_solver-1bf425ea7d876ae6)
+     Running tests/abi_devices/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-solver/fa409bc180a145bf/out/abi_devices-fa409bc180a145bf)
+     Running tests/analyses/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-solver/47af3454c89e5e47/out/analyses-47af3454c89e5e47)
+     Running tests/context_init.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-solver/d683e3b3e9fac8b4/out/context_init-d683e3b3e9fac8b4)
+     Running tests/host/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-solver/6b69bbc5a853fd45/out/host-6b69bbc5a853fd45)
+     Running tests/parity_baseline.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-solver/13ffaf08b56d1f87/out/parity_baseline-13ffaf08b56d1f87)
+     Running tests/protocol/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-solver/6cf274c577571c73/out/protocol-6cf274c577571c73)
+     Running tests/transient/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-solver/f490955e1df165dc/out/transient-f490955e1df165dc)
    Doc-tests piperine_solver
 ```

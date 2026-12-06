@@ -29,12 +29,12 @@ These are excluded by design. Each has no construct in the language (Appendix B.
 | indirect contributions | the row of an internal node (§11, `Nullor`) |
 | heap types | arrays and carriers fixed at elaboration (§1 rule 2) |
 | references, borrows, moves, mutability markers | values, copied where they are used (§1.4.6); hardware named by identity (§1.4.7); G.71 |
-| reading files during a run | `include_str!` into a `const` (§20) |
+| reading files during a run | `include_str` into a `const` (§20) |
 | implicit converters | `D2A`, `A2D`, `Bidir` placed explicitly (§6.1, §22.4) |
 | global nets other than `gnd` | ports (§6 rule 1) |
 | physical units in the type system | units are labels (§4 rule 3) |
 | charge-storage strengths on nets (`trireg` sizes) | an analog model of the charge |
-| macros and format strings | functions over `emit!`; typed record fields (§19, §22.6) |
+| macros and format strings | functions over `emit`; typed record fields (§19, §22.6) |
 | named parallel branches | an internal node (§6 rule 3) |
 | optional ports | a second module for the variant |
 | inheritance between natures | a second nature (§4 rule 5) |
@@ -71,7 +71,7 @@ These are excluded by design. Each has no construct in the language (Appendix B.
 | G.24 | Frequency-domain post-processing | Provisional |
 | G.30 | Small-signal response of sampled blocks | Implementation |
 | G.32 | Delayed logic where time does not advance | Provisional |
-| G.33 | `analysis(Static)` in an analysis without time at a transient's last instant | Open |
+| G.33 | `is_static()` in an analysis without time at a transient's last instant | Open |
 | G.34 | Commits made during such an analysis | Open |
 | G.35 | Continuing after `finish` | Open |
 | G.36 | Flags of a periodic analysis | Open |
@@ -232,22 +232,22 @@ That analysis is defined and not yet implemented (Appendix C.2, G.37).
 Logic that must follow a sweep says so, in one of two ways:
 
 ```rust,fragment
-q = e after if analysis(Transient) { tpd } else { 0.0 };     // §8.2.5 allows it
+q = e after if analysis(Analysis::Transient) { tpd } else { 0.0 };     // §8.2.5 allows it
 q = inertial(e, tpd);                                    // follows its input in an operating point (§22.5.8)
 ```
 
-### G.33 `analysis(Static)` in an analysis without time at a transient's last instant
+### G.33 `is_static()` in an analysis without time at a transient's last instant
 
 **Status: Open.**
-A `Dc`, `Ac` or `Noise` analysis run at a transient's last instant is one more instant of that transient (§16.4.2). It has equilibrium solves, so `analysis(Static)` is true there (§11.1).
-Reactions guarded by `analysis(Static)` therefore run. §16.4 does not say whether they should.
+A `Dc`, `Ac` or `Noise` analysis run at a transient's last instant is one more instant of that transient (§16.4.2). It has equilibrium solves, so `is_static()` is true there (§11.1).
+Reactions guarded by `is_static()` therefore run. §16.4 does not say whether they should.
 
 | Item affected | What happens under the rules as written |
 | --- | --- |
-| `zi_nd` (§22.2.12) | `on settle && analysis(Static)` runs and commits a steady-state history over the sampled one |
+| `zi_nd` (§22.2.12) | `on settle() && is_static()` runs and commits a steady-state history over the sampled one |
 | `idt` with `ic` (§22.2.8) | held at `ic` in those solves, not at its integrated value |
 | `transition`, `inertial` (§22.2.11, §22.5.8) | follow their input directly if it changes in that instant |
-| `CapIc` (§16) | unaffected in `Dc`: its guard also requires `analysis(Transient)` |
+| `CapIc` (§16) | unaffected in `Dc`: its guard also requires `analysis(Analysis::Transient)` |
 
 What is to be decided: whether `Static` is true there, and if so whether seeding reactions may overwrite state the transient built.
 G.34 decides whether those commits survive.
@@ -289,13 +289,13 @@ A traced example is wanted so that the definition is exercised. `SampleHold` (§
 ### G.38 Nothing has been compiled
 
 **Status: Closed.**
-The standard library is source: `crates/piperine-lang/std/*.msl` compile with zero diagnostics in the POM, and Part VII's fences are excerpts of them (§22). Two guards keep that true. `std_excerpts` ties each Part VII fence to its `std` file and each `std` item to a fence. `std_galleries` builds the 20 gallery fences of Appendices D, E and F against the embedded library and requires no diagnostic, a sound design and no unresolved member.
+The standard library is source: `crates/piperine-language/std/*.msl` compile with zero diagnostics in the POM, and Part VII's fences are excerpts of them (§22). Two guards keep that true. `std_excerpts` ties each Part VII fence to its `std` file and each `std` item to a fence. `std_galleries` builds the 20 gallery fences of Appendices D, E and F against the embedded library and requires no diagnostic, a sound design and no unresolved member.
 What the gates prove is a front end: the library and the galleries are parsed and resolved, and nothing is type-checked, elaborated or executed. The conformance set for the first compiler pass is in Appendix C.2.3: `transition`, `zi_nd`, `inertial`, relaxation of `Tran` on nets of a `Resolve<Driven>` nature, and the trace of §15.1. Of these, `Tran` on nets of a `Resolve<Driven>` nature runs: the compiler elaborates it and the digital engine relaxes its loops (`source_nets` in `piperine-parity`).
 
 ### G.39 Size of the addition
 
 **Status: Open.** No action is planned.
-The language has 60 mixed-signal constructs beside its value language (Appendix B.1), for 11 concepts (§0). No further construct has been found that can be removed without a model paying for it.
+The language has 58 mixed-signal constructs beside its value language (Appendix B.1), for 11 concepts (§0). No further construct has been found that can be removed without a model paying for it.
 
 ## Flagged resolutions
 
@@ -313,7 +313,7 @@ Each item is in force through the `Resolution` note cited, which refers back her
 | Item | Resolved in | In force | Against the design |
 | --- | --- | --- | --- |
 | G.49 | §4 rule 13 | compatible continuous natures also need equal flow names when both declare `flow` | §4 rule 5 tests potential names only; a `Servo` node (§11) no longer meets an `Electrical` one |
-| G.50 | §13 rule 11 | the argument of `at` is a discrete expression: no probe, `now()`, `freq()`, `gmin()`, `source_scale()` or `analysis(Static)` | the design says only that `now()` is not an input |
+| G.50 | §13 rule 11 | the argument of `at` is a discrete expression: no probe, `now()`, `freq()`, `gmin()`, `source_scale()` or `is_static()` | the design says only that `now()` is not an input |
 | G.51 | §8.2.21 | an undelayed definition forbids an initial value on the levels it defines | a new static error; no model of this specification is hit |
 | G.52 | §13 rule 16, §5.3.11 | `p.changed()` never fires at `(0, 0)`; a `set` made before the run binds the param | the design commits such a `set` at `(0, 0)` like an initial value |
 | G.53 | §8.4.4 | a placement through a template value takes no param block | removes `cell(c) { m: 2.0 }` |
@@ -431,8 +431,8 @@ For review: that no primitive numeric type implements `Default`, which differs f
 | G.43 | A hold that agrees with a potential contribution on the same node | always an error: a hold is a potential source, and a loop of potential contributions is singular whether or not the values agree | §16 |
 | G.44 | Host actions between two runs of a continued transient; the old stop time | a host `set` or drive is a commit collected at the resume instant. The old stop time remains a time point. | §16.4.1 |
 | D1 | Which forms a reader of Rust would expect are not in the language | Appendix B.3.6 is the complete list of what is removed: type aliases, associated types, `static` items, trait-bound `where`, `impl Trait`, qualified paths, restricted `pub(..)`, loop labels, pattern parameters, references and the markers `mut`, `ref` and `move` (V1, V2). In: function-pointer types `fn(T) -> U` and a negative literal as a const generic argument. | B.3.6, §1 rule 2, A.1 |
-| D2 | Which library names exist without a declaration | a closed catalogue: numeric methods of floats and integers, `Option` combinators, arrays, ranges, ten iterator adaptors, derivable traits. Everything else is `E0161`. | Appendix H, §3.4.2 |
-| D3 | `gnd`, `Nature` and `str` | core names, in the built-in table, that no declaration can define. | §6 rule 11, §3.4.2, A.1 rule 8 |
+| D2 | Which library names exist | a closed catalogue, every item of it declared in the standard library (§22.7 to §22.12): numeric methods of floats and integers, `Option` combinators, arrays, ranges, ten iterator adaptors, derivable traits. Everything else is `E0161`. (Superseded as "without a declaration" by S4 to S6, index.md §0.11: the names are `std` declarations since the method catalogue was declared.) | Appendix H, §3.4.2 |
+| D3 | `gnd`, `Nature` and `str` | core names, in the built-in table, that no declaration can define. | §6 rule 11, §3.4.2, A.1 rule 7 |
 | D5 | Duplicate names, colliding imports, ambiguous globs | `E0162`, with these rules: one name per table per namespace; an item or an explicit `use` beats a glob; two globs are an error only when the name is used. | §3.4.7, §3.4.8, §3.4.9 |
 | D6 | Generic names of a behavior block | the block repeats the module's generic names in the same order and introduces none of its own. | §10 rule 6, B.3.3 item 14 |
 | D7 | `&` in argument position | superseded by V1: no position takes a borrow, an argument is the value, and `E0102` is retired. | §1 rule 2, §3.2 |
@@ -442,7 +442,7 @@ For review: that no primitive numeric type implements `Default`, which differs f
 | D11 | Structural checks the elaborator reports | `E0320`, `E0140`, `E0370`, `E0201` and `E0263` are reported under the specification's codes, at name resolution. | §8.5.7, §3.2.9, §8.4, §4, B.3.3 |
 | D12 | Out-of-range literals | `E0909`: an SI-suffixed float literal whose nearest `f64` is infinite, an unsuffixed one whose nearest value of its own type is infinite (checked per format); an integer literal past its suffix type, or past 128 bits without a suffix. | A.2 rule 8, A.6, §1 rule 7 |
 | D13 | Where items may sit | at namespace scope, in a file or an inline `mod`; a hardware module and its blocks are in one file, any namespace of it. | §3.4.3, B.2 |
-| D14 | Codes of misplaced statements | `E0404` for `<-`, `+>`, `on`, `bound_step` and `signal` in any block or body that is not theirs, a module body included; `E0121` for a `fn` body, where it wins. | §10 rule 8, §3 rule 6, A.6 |
+| D14 | Codes of misplaced statements | `E0404` for `<-`, `+>`, `on` and `signal` in any block or body that is not theirs, a module body included; `E0121` for a `fn` body, where it wins. `bound_step` out of `analog` is refused by the class of its namespace (`E0450`). | §10 rule 8, §3 rule 6, A.6 |
 | D15 | Raw identifiers (G.15) | `r#name` is accepted for the seven added keywords and for no other word. | A.1 rule 6, G.15 |
 | D16 | Field-init shorthand (G.14) | `{ r }` is accepted in param blocks and templates as in a struct expression (§1.3.3), and the tree keeps the authored form. | B.3.2, G.14 |
 | D17 | `(s)` as a place | a place is a path with indexes and fields; parentheses are rejected in a definition and in a commit (`E0900`). | B.3.2 note 4 |
@@ -455,7 +455,7 @@ For review: that no primitive numeric type implements `Default`, which differs f
 | S1 | How `std` declares an item the engine implements | `extern "intrinsic" fn`, a second ABI string accepted only in the crate `std`: no body, any types, no `#[derivative]`. | §3 rule 10, §22 rule 4 |
 | S2 | Which items of `std` are written in MSL | every item the language can express has a body; the five that read the characters of a `str` (`matches_bits`, `logic`, `table_model`, `parse_table`, `parse_hex`) stay `extern "intrinsic"`. | §22 |
 | S3 | The analysis kind and the pass switch share a name | the analysis kind is `Transient`; the module `Tran` of §22.3.7 keeps its name. | §11.1.1, §22.3.7 |
-| S4 | The namespaces of `std` | `std::constants`, `std::carriers`, `std::values`, `std::analog`, `std::nets`, `std::convert`, `std::monitor`, `std::io`, all re-exported by `std::prelude`. | §22 |
+| S4 | The namespaces of `std` | `std::constants`, `std::carriers`, `std::values`, `std::analog`, `std::nets`, `std::convert`, `std::monitor`, `std::io`, `std::records`, all re-exported by `std::prelude`. | §22 |
 | S5 | Where the prelude constants live | `Q`, `K_B`, `EPS0`, `PI`, `E` and `inf` are `pub const` items of `std::constants`; `inf` is `1.0 / 0.0`. | §1 rule 3 |
 | V1 | Whether data are passed by value or by reference | by value, always: there is no reference, borrow or pointer, and no lifetime. `&` is the bitwise operator only. | §1 rule 2, §1.2.6, §1.4.6 |
 | V2 | Which locals may be assigned | every one: `mut` is gone, with `ref` and `move`; the three are reserved words (`E0903`). A parameter, `self` included, is not a place. | §1.5.12, §1.7.7, A.1 |

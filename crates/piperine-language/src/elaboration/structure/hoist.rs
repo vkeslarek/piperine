@@ -1,0 +1,473 @@
+//! Hoisting a module with a result or a value input (part III §8.3.12, Appendix C.1.1).
+//! A placement of a module that declares `-> T` or takes a value input gets no body and no
+//! instance: its carriers, drives, events, reactions, nodes and `analog` blocks join the body of
+//! the module that places it, under the placement's name (`gate.x` for `let gate = transition(..)`, else `<module>$<k>`, `k` counting
+//! that module's placements in source order), and each read of it lowers the callee's result
+//! expression where the read stands. The POM keeps the placement as written: hoisting is a view
+//! of the IR, never a rewrite of the authored tree.
+//! Each placement is a [`Frame`]: the callee module, the frame of its caller, its params bound
+//! to constants, and its value inputs bound to the caller's expressions. A name read in a frame
+//! resolves there: a carrier to its hoisted carrier, a param to its constant, a value input to the
+//! caller's expression lowered in the caller's frame (§8.3.8, §8.3.13), a node port to the
+//! caller's terminal for its argument, a node `signal` to a node the body gained, a module-body
+//! `let` to its value lowered in place. The `analog` blocks of every frame are lowered after the
+//! body's own, in frame order (§8.3.16: the callee's rows read what its inputs probe in the
+//! caller). A discrete `in` value input (`in x: Bit<f64>`) is a carrier of the
+//! frame driven by the caller's expression, an anonymous definition. `cross` and `at` are core:
+//! a placement of one is an event of the enclosing body, not a frame.
+
+use super::StructureLowering;
+use piperine_ir::{TypeConstant, Drive, ExpressionId as LoweredExpr, Hoisted, NodeRole, StatementId as LoweredStmt};
+
+use crate::elaboration::digital::carriers::CarrierFrame;
+use crate::elaboration::constants::Bindings;
+use super::generation::Iteration;
+use crate::elaboration::elaborator::ElaboratorScope;
+use super::reach::placement_params::PlacementSite;
+use crate::refusal::forms::StructureForm;
+use crate::msl::Diagnostic;
+use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, BodyPatternKind, PortArguments, StructClass};
+use crate::types::Callee;
+
+/// A hoisted placement as the frame that writes it knows it: the call, and the ordinals of the iteration of the generation
+/// `for`s around it, outermost first (§8.2.23): each iteration of a placement written in generation is a frame of its own.
+/// Empty outside generation.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(in crate::elaboration) struct PlacementKey {
+    /// The placement as written.
+    pub(in crate::elaboration) call: BodyExpressionId,
+    /// The ordinals of its iteration.
+    pub(in crate::elaboration) iteration: Vec<u64>,
+}
+
+impl PlacementKey {
+    /// The subscripts of the iteration, appended to the placement's name: `[1]`, `[0][2]`; empty outside generation.
+    pub(in crate::elaboration) fn subscripts(&self) -> String {
+        self.iteration.iter().map(|ordinal| format!("[{ordinal}]")).collect()
+    }
+}
+
+/// The frame a hoisted placement opens, as its contents are lowered: the call, the frame's index, the module it places and the name
+/// of the frame, the ports of the module and the arguments the placement binds to them.
+struct OpenedFrame<'a> {
+    /// The placement as written.
+    call: BodyExpressionId,
+    /// The index of the frame it opens.
+    index: usize,
+    /// The module the placement places.
+    module: DeclarationId,
+    /// The name of the frame under the caller's.
+    name: &'a str,
+    /// The ports of `module`.
+    ports: &'a [DeclarationId],
+    /// The arguments of the placement, by port.
+    bound: &'a PortArguments<'a>,
+}
+
+impl StructureLowering<'_, '_, '_> {
+    /// The key of the placement `call` read or hoisted in `scope`: the iteration of the generation `for`s around it that the
+    /// code being lowered sits in.
+    pub(super) fn placement_key(&self, scope: &ElaboratorScope, call: BodyExpressionId) -> PlacementKey {
+        let iteration = self.implicit_ordinals(self.state.design.expression_node(call).owner, &scope.digital.ordinals);
+        PlacementKey { call, iteration }
+    }
+
+    /// The module with a result that `call` places, if it places one. A call through a callable param reads the template the param
+    /// holds in the frame being lowered (a hoisted module's own `s: C` holds what its placement bound).
+    pub(in crate::elaboration) fn result_callee(&self, call: BodyExpressionId) -> Option<DeclarationId> {
+        self.placed_module(call, self.state.constants.frame_params()).filter(|m| matches!(&self.state.design.declaration_data(*m).kind, DeclarationKind::Module(d) if d.return_type.is_some()))
+    }
+
+    /// Whether `decl` is a carrier port declared `out`.
+    fn is_out_port(&self, decl: DeclarationId) -> bool {
+        matches!(&self.state.design.declaration_data(decl).kind, DeclarationKind::Port(p) if self.state.types.carrier(decl).is_some() && p.direction == Some(crate::pom::Direction::Out))
+    }
+
+    /// The placements, outermost first, that open the frame `frame`: the calls that lead from the
+    /// body's own module to it. Empty for the body's own module.
+    pub(in crate::elaboration) fn placement_chain(&self, frame: usize) -> Vec<BodyExpressionId> {
+        let mut chain = Vec::new();
+        let mut at = frame;
+        while let Some(call) = self.state.structure.frames[at].call {
+            chain.push(call);
+            match self.state.structure.frames[at].parent {
+                Some(parent) => at = parent,
+                None => break,
+            }
+        }
+        chain.reverse();
+        chain
+    }
+
+    /// Hoist every placement of a hoisted module that the module of the frame `scope.frame`
+    /// writes, in source order.
+    pub(super) fn hoist_placements(&mut self, scope: &ElaboratorScope) {
+        let module = self.state.structure.frames[scope.values.frame].module;
+        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return };
+        // A placement in a loop is hoisted by the unrolling of the loop, once per iteration.
+        let looped = self.analog().looped_placements(module);
+        for call in data.instances.clone() {
+            if self.hoisted_callee(call).is_none() || looped.contains(&call) {
+                continue;
+            }
+            // a placement written in generation is hoisted once for each iteration that elaborates it (§8.2.23)
+            let owner = self.state.design.expression_node(call).owner;
+            let iterations = match self.state.structure.generated.of(owner) {
+                Some(iterations) => iterations.clone(),
+                None => vec![Iteration::default()],
+            };
+            for iteration in &iterations {
+                let mut inner = ElaboratorScope::sub_scope(scope);
+                for (variable, value) in &iteration.values {
+                    inner.values.unrolled.bind(*variable, TypeConstant::Integer(*value));
+                }
+                inner.digital.ordinals = iteration.ordinals.clone();
+                self.frame_of(&inner, call);
+            }
+        }
+    }
+
+    /// The frame of the placement `call`, written in the frame `scope.frame`; hoisted the first
+    /// time it is asked for. `None` after a diagnostic.
+    pub(in crate::elaboration) fn frame_of(&mut self, scope: &ElaboratorScope, call: BodyExpressionId) -> Option<usize> {
+        let key = self.placement_key(scope, call);
+        if let Some(frame) = self.state.structure.frames[scope.values.frame].placements.get(&key) {
+            return Some(*frame);
+        }
+        // A placement that failed has said why once; its reads stay silent.
+        if self.state.structure.frames[scope.values.frame].failed.contains(&key) {
+            return None;
+        }
+        let frame = self.hoist(scope, &key);
+        if frame.is_none() {
+            self.state.structure.frames[scope.values.frame].failed.insert(key);
+        }
+        frame
+    }
+
+    /// `call`'s result, lowered where it is read: the callee's result expression in its frame.
+    pub(in crate::elaboration) fn lower_result(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId) -> Option<LoweredExpr> {
+        let frame = self.frame_of(scope, call)?;
+        let module = self.state.structure.frames[frame].module;
+        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return None };
+        let result = data.result?;
+        let entry = self.enter_frame(scope, frame);
+        let lowered = self.values().lower_expression(scope, result);
+        self.leave_frame(scope, entry);
+        lowered
+    }
+
+    /// `call`'s result of `Option` type as the pair of its two halves, lowered where it is read: the callee's result expression in its
+    /// frame (the `Option` form of [`StructureLowering::lower_result`]).
+    pub(in crate::elaboration) fn lower_result_pair(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId) -> Option<crate::elaboration::value::compound::Pair> {
+        let frame = self.frame_of(scope, call)?;
+        let module = self.state.structure.frames[frame].module;
+        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return None };
+        let result = data.result?;
+        let entry = self.enter_frame(scope, frame);
+        let pair = self.values().lower_option(scope, result);
+        self.leave_frame(scope, entry);
+        pair
+    }
+
+    /// A read of the value input `decl` of the frame `scope.frame`: the caller's expression,
+    /// lowered in the caller's frame. `None` when the frame has no such input (the read is not one).
+    pub(in crate::elaboration) fn input_of(&self, scope: &ElaboratorScope, decl: DeclarationId) -> Option<Option<BodyExpressionId>> {
+        self.state.structure.frames.get(scope.values.frame).and_then(|f| f.inputs.get(&decl)).copied()
+    }
+
+    /// Lower `expr`, the caller's expression of an input of the frame `scope.frame`, in the
+    /// caller's frame, with `lower`.
+    pub(in crate::elaboration) fn in_caller<T>(&mut self, scope: &mut ElaboratorScope, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<T>) -> Option<T> {
+        let parent = self.state.structure.frames[scope.values.frame].parent?;
+        // the caller's expression reads the loop variables it was written under (`unroll.rs`)
+        let seen = self.state.structure.frames[scope.values.frame].unrolled.clone();
+        let iteration = self.state.structure.frames[scope.values.frame].ordinals.clone();
+        let entry = self.enter_frame(scope, parent);
+        let outer_unrolled = std::mem::replace(&mut scope.values.unrolled, seen);
+        let outer_ordinals = std::mem::replace(&mut scope.digital.ordinals, iteration);
+        let lowered = lower(self, scope);
+        self.leave_frame(scope, entry);
+        scope.values.unrolled = outer_unrolled;
+        scope.digital.ordinals = outer_ordinals;
+        lowered
+    }
+
+    /// A read of a module-body `let`: the result of the placement it binds, else its value
+    /// lowered where the read stands (Appendix C.1.1: inlined at each read).
+    pub(in crate::elaboration) fn lower_body_let(&mut self, scope: &mut ElaboratorScope, value: BodyExpressionId) -> Option<LoweredExpr> {
+        let value = self.peel_parentheses(value);
+        if matches!(self.state.design.expression_node(value).kind, BodyExpressionKind::Call { .. }) && self.result_callee(value).is_some() {
+            return self.lower_result(scope, value);
+        }
+        self.values().lower_expression(scope, value)
+    }
+
+    /// The name of the placement `call` of `module` in the frame `parent`: the `let` it
+    /// initializes, else `<module>$<k>`.
+    fn hoisted_name(&mut self, parent: usize, call: BodyExpressionId, module: DeclarationId) -> String {
+        let owner = self.state.design.expression_node(call).owner;
+        if let DeclarationKind::Let(l) = &self.state.design.declaration_data(owner).kind
+            && self.peel_parentheses(l.value) == call
+            && let BodyPatternKind::Identifier { name, sub: None, .. } = &self.state.design.pattern_node(l.pattern).kind
+        {
+            return name.text.clone();
+        }
+        let caller = self.state.structure.frames[parent].module;
+        let looped = self.analog().looped_placements(caller);
+        let same = |c: &BodyExpressionId| self.result_callee(*c) == Some(module);
+        let outside: Vec<BodyExpressionId> = match &self.state.design.declaration_data(caller).kind {
+            DeclarationKind::Module(m) => m.instances.iter().copied().filter(|c| same(c) && !looped.contains(c)).collect(),
+            _ => Vec::new(),
+        };
+        let name = self.state.design.declaration_data(module).name.as_ref().map_or("", |n| n.text.as_str());
+        // A placement in an unrolled loop is numbered after the ones outside any loop, in unrolled
+        // order (`unroll.rs`, D16); the others count the placements before them in source order.
+        let earlier = if looped.contains(&call) {
+            let next = self.state.structure.unrolled_names.entry((parent, module)).or_insert(0);
+            *next += 1;
+            outside.len() + *next as usize - 1
+        } else {
+            outside.iter().take_while(|c| **c != call).count()
+        };
+        format!("{name}${earlier}")
+    }
+
+    /// Open the frame of `call`, placed in the frame `scope.frame`, and hoist what the callee
+    /// holds into the body: its carriers, the drives of its discrete inputs and its definitions,
+    /// its own placements, its reactions. `None` after a diagnostic.
+    fn hoist(&mut self, scope: &ElaboratorScope, key: &PlacementKey) -> Option<usize> {
+        let call = key.call;
+        let module = self.hoisted_callee(call)?;
+        let parent = scope.values.frame;
+        let node = self.state.design.expression_node(call).clone();
+        let file = self.state.design.declaration_data(node.owner).file;
+        let mut chain = Some(parent);
+        while let Some(k) = chain {
+            if self.state.structure.frames[k].module == module {
+                let name = self.state.design.declaration_data(module).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
+                self.report(file, Diagnostic::new("E0341", format!("module `{name}` places itself through a hoisted placement"), node.span, "recursive placement"));
+                return None;
+            }
+            chain = self.state.structure.frames[k].parent;
+        }
+        let BodyExpressionKind::Call { callee, arguments: args, params, class } = &node.kind else { return None };
+        if !self.hoistable(module, file, node.span) {
+            return None;
+        }
+        let fields: Vec<BodyFieldInitializer> = match &self.state.design.expression_node(*callee).kind {
+            BodyExpressionKind::Struct { fields, class: StructClass::Template(m), .. } if *m == module => fields.clone(),
+            _ => params.clone().unwrap_or_default(),
+        };
+        // a generic module places an instance: its arguments folded under the caller's, its `where` discharged
+        let instance = if self.is_generic_module(module) { Some(self.module_instance(call, module)?) } else { None };
+        let substitution = instance.as_ref().map_or_else(|| self.state.constants.substitution().clone(), |instance| self.instance_substitution(instance.item, &instance.arguments));
+        let outer = self.state.constants.set_substitution(substitution.clone());
+        let caller_values = self.frame_bindings(parent).overlaid(&scope.values.unrolled);
+        // a placement written through a template value (`t(x)`, `fs[k](x)`) takes the params the template folds to (§8.4.4)
+        let through = match self.template_through(scope, call, class) {
+            Ok(through) => through,
+            Err(()) => {
+                self.state.constants.set_substitution(outer);
+                return None;
+            }
+        };
+        let site = PlacementSite { fields: &fields, template: through.as_ref(), caller: &caller_values, caller_substitution: &outer };
+        let bound = self.placement_params(module, &site, file, node.span);
+        self.state.constants.set_substitution(outer);
+        let bound = bound?;
+        // a placement written in generation is named by its iteration too: `y[1]`, `idt$0[1]`
+        let name = format!("{}{}", self.hoisted_name(parent, call, module), key.subscripts());
+        let prefix = format!("{}{name}.", self.state.structure.frames[parent].prefix);
+        let ports: Vec<DeclarationId> = self.state.design.declaration_data(module).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Port(_))).collect();
+        let mut frame = CarrierFrame::root(module);
+        frame.parent = Some(parent);
+        frame.call = Some(call);
+        frame.prefix = prefix;
+        frame.params = bound;
+        frame.unrolled = scope.values.unrolled.clone();
+        frame.ordinals = scope.digital.ordinals.clone();
+        frame.substitution = substitution.clone();
+        let mut node_ports = Vec::new();
+        let mut out_ports = Vec::new();
+        let bound = PortArguments::bind(self.state.design, module, args);
+        for (k, port) in ports.iter().enumerate() {
+            if self.is_value_input(*port) {
+                frame.inputs.insert(*port, bound.at(k).map(|a| a.value));
+            } else if self.state.types.carrier(*port).is_none() {
+                node_ports.push((*port, bound.at(k).map(|a| a.value)));
+            } else if self.is_out_port(*port) {
+                out_ports.push((*port, bound.at(k).map(|a| a.value)));
+            }
+        }
+        // An `out` carrier port is the caller's own carrier for its argument: what the callee commits, the caller's carrier holds.
+        for (port, arg) in out_ports {
+            let (carrier, window) = self.lower_carrier_argument(scope, &name, port, arg?)?;
+            if window.is_some() {
+                self.refuse(file, node.span, StructureForm::WindowOfArrayOfCarriersAtOut);
+                return None;
+            }
+            frame.carriers.insert(port, carrier);
+        }
+        // A node port is the caller's terminal for its argument, read in the caller's frame.
+        for (port, arg) in node_ports {
+            let terminal = self.analog().lower_terminal(scope, arg?)?;
+            frame.nodes.insert(port, terminal);
+        }
+        self.state.structure.frames.push(frame);
+        let index = self.state.structure.frames.len() - 1;
+        self.state.structure.frames[parent].placements.insert(key.clone(), index);
+        let outer = self.state.constants.set_substitution(substitution);
+        let hoisted = self.hoist_frame(scope, OpenedFrame { call, index, module, name: &name, ports: &ports, bound: &bound });
+        self.state.constants.set_substitution(outer);
+        hoisted
+    }
+
+    /// The contents of the frame `index` of the placement `call`, lowered under the substitution of its instance.
+    fn hoist_frame(&mut self, scope: &ElaboratorScope, opened: OpenedFrame) -> Option<usize> {
+        let OpenedFrame { index, module, .. } = opened;
+        let caller = self.state.structure.frames[self.state.structure.frames[index].parent.unwrap_or(0)].substitution.clone();
+        // the generation of the callee's body unrolls under the frame's params; the caller's is parked while the frame is lowered
+        let parent = self.state.structure.frames[index].parent.unwrap_or(0);
+        self.state.structure.frames[parent].generated = std::mem::take(&mut self.state.structure.generated);
+        let keys = self.frame_bindings(index);
+        let outer_keys = std::mem::replace(&mut self.state.structure.body_keys, keys.clone());
+        let outer_params = self.state.constants.set_frame_params(keys);
+        self.expand_generation_of(module, index);
+        self.state.constants.set_frame_params(outer_params);
+        let lowered = self.hoist_contents(scope, &opened, &caller);
+        self.state.structure.body_keys = outer_keys;
+        self.state.structure.frames[index].generated = std::mem::take(&mut self.state.structure.generated);
+        self.state.structure.generated = std::mem::take(&mut self.state.structure.frames[parent].generated);
+        lowered
+    }
+
+    /// What the frame `index` holds: its nodes, carriers, drives, definitions, placements and reactions.
+    fn hoist_contents(&mut self, scope: &ElaboratorScope, opened: &OpenedFrame, caller: &crate::types::Substitution) -> Option<usize> {
+        let OpenedFrame { call, index, module, name, ports, bound } = *opened;
+        let caller = caller.clone();
+        let gained = self.hoist_nodes(index, module);
+        self.record_hoisted(index, module, name, call, gained);
+        self.digital().lower_carriers(index, module);
+        // A discrete `in` value input: the hoisted carrier, driven by the caller's expression.
+        for (position, port) in ports.iter().enumerate() {
+            let Some(arg) = bound.at(position) else { continue };
+            // an `out` port is the caller's carrier itself, driven by the callee alone
+            if self.is_out_port(*port) {
+                continue;
+            }
+            let Some(carrier) = self.state.structure.frames[index].carriers.get(port).copied() else { continue };
+            let origin = self.expression_origin(arg.value);
+            let wanted = self.state.digital.structure.carriers.get(carrier as usize).map(|c| c.value_type.clone());
+            // the caller's expression reads the caller's generic names, not the callee's
+            let callee = self.state.constants.set_substitution(caller.clone());
+            let value = self.digital().lower_drive_value(scope, arg.value, None, wanted.as_ref());
+            self.state.constants.set_substitution(callee);
+            if let Some((value, _)) = value {
+                self.state.digital.structure.drives.push(Drive { carrier, value, after: None, origin, element: None, path: vec![] });
+            }
+        }
+        let mut inner = ElaboratorScope::sub_scope(scope);
+        inner.values.frame = index;
+        let outer_params = self.elaboration.state.constants.set_frame_params(self.frame_bindings(index));
+        self.digital().lower_definitions(&inner);
+        self.hoist_placements(&inner);
+        self.digital().lower_digital(&mut inner, module);
+        self.state.constants.set_frame_params(outer_params);
+        Some(index)
+    }
+
+    /// The node `signal`s of `module` as nodes of the body, named under the frame `frame`: its
+    /// terminals are the frame's own. How many nodes the body gained.
+    fn hoist_nodes(&mut self, frame: usize, module: DeclarationId) -> usize {
+        let mut children = self.state.design.declaration_data(module).children.clone();
+        // the nodes declared in generation are arrays, one element per iteration (`generation.rs`)
+        children.extend(self.state.structure.generated.elaborated().filter(|item| matches!(self.state.design.declaration_data(*item).kind, DeclarationKind::Signal(_))));
+        let signals: Vec<DeclarationId> = children.into_iter().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Signal(_)) && (self.state.types.carrier(*c).is_none() || self.state.types.node_array(*c).is_some())).collect();
+        let prefix = self.state.structure.frames[frame].prefix.clone();
+        let mut gained = 0;
+        for signal in signals {
+            if self.state.types.node_array(signal).is_some() {
+                // an array of nodes: one node of the body per element, its shape kept for `w[k]` (`carrier_arrays.rs`)
+                if let Some((shape, first)) = self.digital().add_node_array(signal, NodeRole::Signal, &prefix, frame) {
+                    self.state.structure.frames[frame].nodes.insert(signal, first);
+                    self.state.structure.frames[frame].node_shapes.insert(signal, shape);
+                    gained += 1;
+                }
+            } else if let Some(terminal) = self.add_node(signal, NodeRole::Signal, &prefix, frame) {
+                self.state.structure.frames[frame].nodes.insert(signal, terminal);
+                gained += 1;
+            }
+        }
+        gained
+    }
+
+    /// Records the frame `frame` of `module`, placed by `call` under `name`, in `BodyData::hoisted`
+    /// when it adds a node or an `analog` statement to the body (the interpreter refuses it by
+    /// name, and a reader of the IR sees what was placed where).
+    fn record_hoisted(&mut self, frame: usize, module: DeclarationId, name: &str, call: BodyExpressionId, gained_nodes: usize) {
+        let has_analog = matches!(&self.state.design.declaration_data(module).kind, DeclarationKind::Module(m) if m.behaviors.iter().any(|b| matches!(&self.state.design.declaration_data(*b).kind, DeclarationKind::Behavior(bd) if bd.kind == BehaviorKind::Analog)));
+        if gained_nodes == 0 && !has_analog {
+            return;
+        }
+        let node = self.state.design.expression_node(call);
+        let origin = self.state.locator.origin(self.state.design.declaration_data(node.owner).file, node.span);
+        let module_name = self.state.design.declaration_data(self.state.structure.frames[frame].module).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        self.state.digital.structure.hoisted.push(Hoisted { name: name.to_string(), module: module_name, origin });
+    }
+
+    /// The `analog` blocks of every hoisted frame, lowered in frame order after the body's own
+    /// (§8.3.16); `None` when no frame has a statement.
+    pub(super) fn lower_hoisted_analog(&mut self, scope: &mut ElaboratorScope) -> Option<Vec<LoweredStmt>> {
+        let mut stmts: Option<Vec<LoweredStmt>> = None;
+        // A frame the lowering of an earlier frame hoists lazily joins the walk.
+        let mut frame = 1;
+        while frame < self.state.structure.frames.len() {
+            // A reach frame (`reach/fields.rs`) names a placed child, whose `analog` block is its own body's.
+            if self.state.structure.frames[frame].is_reached() {
+                frame += 1;
+                continue;
+            }
+            let module = self.state.structure.frames[frame].module;
+            let entry = self.enter_frame(scope, frame);
+            let lowered = self.analog().lower_analog(scope, module);
+            self.leave_frame(scope, entry);
+            if let Some(lowered) = lowered {
+                stmts.get_or_insert_with(Vec::new).extend(lowered);
+            }
+            frame += 1;
+        }
+        stmts
+    }
+
+    /// Whether `module` holds only what a hoisted module can hold: no placement of a module that is
+    /// not hoisted (it would need a body inside a frame). `P0001` naming the first
+    /// form that is not, at the placement.
+    fn hoistable(&mut self, module: DeclarationId, file: crate::pom::FileId, span: crate::msl::Span) -> bool {
+        let data = self.state.design.declaration_data(module).clone();
+        let DeclarationKind::Module(m) = &data.kind else { return false };
+        let refuse = |this: &mut Self, what: &str| {
+            this.state.structure.refused_modules.insert(module);
+            this.refuse_with(file, span, StructureForm::HoistedModuleThatHolds, [what.to_string()]);
+            false
+        };
+        if m.instances.iter().any(|c| matches!(self.state.types.callee(*c), Some(Callee::Module(_))) && self.hoisted_callee(*c).is_none()) {
+            return refuse(self, "a placement of a module that is not hoisted");
+        }
+        true
+    }
+
+    /// The constant a param value `expr` folds to over `read`, as for a placement that keeps its body: a composite (an array of
+    /// coefficients, a table) is a constant of the IR's arena, bound taken apart by `bind_param` (`frame_bindings`); an array of
+    /// templates is the aggregate of their numbers, held as a key of the frame (§8.4.6).
+    /// A value the placement gives is written in the caller, so it folds under the caller's generic arguments (`caller`).
+    pub(super) fn param_constant(&mut self, expr: BodyExpressionId, read: &Bindings, caller: Option<&crate::types::Substitution>) -> Result<TypeConstant, crate::elaboration::constants::ConstFault> {
+        let callee = caller.map(|substitution| self.state.constants.set_substitution(substitution.clone()));
+        // the fold of a placement that keeps its body (`fold_param_value`): a template or an array of them is the number(s) it interns
+        let folded = self.fold_param_value(expr, read);
+        if let Some(callee) = callee {
+            self.state.constants.set_substitution(callee);
+        }
+        folded
+    }
+}

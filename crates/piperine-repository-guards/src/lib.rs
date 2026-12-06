@@ -12,10 +12,15 @@
 //!   folder read and checked against the tests that exist;
 //! - `allowance`, `ownership_rules`, `structure_rules`: the ratchet guards, their allowance files
 //!   and the rules they judge;
-//! - `naming_rules`, `documentation_rules`: the glossary, the dictionary and the doc-comment rules;
+//! - `naming_rules`, `rename_map`, `documentation_rules`: the glossary, the dictionary, the map of names to rename
+//!   and the doc-comment rules;
+//! - `renamed_names`: a source file cut into code, comments and literals, and the retired names a comment still spells;
+//! - `member_paths`: the members each workspace type declares, and the `Type::member` paths of comments that name none;
 //! - `suite_census`, `worklist`, `worklist_rules`, `unnamed_tests`: the census of the suite and the
 //!   inventories that tasks give verdicts to;
 //! - `repoint`: the rewrite that keeps those proofs true while tests move, merge and are removed.
+//!
+//! Data path: `SourceTree` → `ItemScan` → a rule's `Findings` → the allowance's verdict (`AllowanceVerdict`).
 #![deny(missing_docs)]
 
 mod allowance;
@@ -23,10 +28,13 @@ mod cargo_command;
 mod documentation_rules;
 mod feature_file;
 mod item_scan;
+mod member_paths;
 mod module_declaration;
 mod naming_rules;
 mod ownership_rules;
 mod proof_ledger;
+mod renamed_names;
+mod rename_map;
 mod repoint;
 mod scan_visitor;
 mod source_tree;
@@ -37,6 +45,7 @@ mod unnamed_tests;
 mod worklist;
 mod worklist_rules;
 
+pub use member_paths::DeclaredMembers;
 pub use item_scan::{FreeFunctionPermit, ScannedKind, ItemScan, CodeOrigin, ScannedItem};
 pub use module_declaration::ModuleDeclaration;
 pub use source_tree::{RustSource, SourceTree};
@@ -50,6 +59,8 @@ pub use ownership_rules::OwnershipRules;
 pub use structure_rules::StructureRules;
 pub use documentation_rules::DocumentationRules;
 pub use naming_rules::{Dictionary, Glossary, NameWords, NamingRules};
+pub use rename_map::{RenameMap, RenameRow};
+pub use renamed_names::{RenamedNames, SegmentKind, SourceSegment, SourceSegments};
 pub use suite_census::{CrateCensus, SuiteCensus};
 pub use worklist::Worklist;
 pub use worklist_rules::WorklistRules;

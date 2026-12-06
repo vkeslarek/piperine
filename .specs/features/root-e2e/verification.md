@@ -6,9 +6,9 @@
 
 Read: `spec.md`, `design.md`, `contract.md`, `tasks.md` (`## Checks`), `divergences.md`, `proofs.md`,
 `GAPS.md`, `git diff origin/main...HEAD` (merge base `1a3d69dc`). Re-run at HEAD by the Verifier:
-`cargo test -p piperine-lang` (45 targets, 0 failed), `cargo test -p piperine-api --test digital_only
+`cargo test -p piperine-language` (45 targets, 0 failed), `cargo test -p piperine-api --test digital_only
 --test records` (15 passed), `cargo test --test book_inventory --test book_claims` (23 passed). Own
-examples: a throwaway binary in the scratchpad over `piperine-lang` (nothing committed, tree clean).
+examples: a throwaway binary in the scratchpad over `piperine-language` (nothing committed, tree clean).
 
 ## Checks
 
@@ -29,7 +29,7 @@ examples: a throwaway binary in the scratchpad over `piperine-lang` (nothing com
 | C13 | `crates/piperine-parity/tests/parity_corpus.rs` `every_twin_has_its_files_in_one_scenario_directory` | yes - planted trees in `the_layout_guards_report_planted_trees` |
 | C14 | `crates/piperine-parity/tests/parity_corpus.rs` `tests_ngspice_holds_no_twin` | yes |
 | C15 | `crates/piperine-cli/tests/twins.rs` `every_twin_prints_the_bytes_it_printed_before_the_move` | yes - exact bytes after the header per backend; the seven old goldens moved with 0-line diffs, `.cir` byte-identical, the 16 `.msl` differ in their first comment line only |
-| C16 | `env -u PIPERINE_NGSPICE cargo test -p piperine-parity --test 'parity_*'` | yes |
+| C16 | `env -u PIPERINE_NGSPICE cargo test -p piperine-parity --test parity` | yes |
 | C17 | `git diff --quiet <merge-base> -- contract.rs parity_{op,dc,ac,tran,tf,pz,sens,pss,temp}.rs` | yes - no tolerance edited; `tests/scenarios.rs` writes values only through `ToleranceContract` (the 1e-9-of-a-step grid match and the `tran_floor` 1 us window copy `parity_tran.rs`) |
 | C18 | `tests/scenarios.rs` `every_twin_has_a_scenario_test` | yes |
 | C19 | `tests/scenarios.rs` `divider` | yes - `DC_VOLTAGE` on `vin`, `mid`; `Check::report` fails when ngspice ran and nothing was compared |
@@ -41,8 +41,8 @@ examples: a throwaway binary in the scratchpad over `piperine-lang` (nothing com
 | C25 | `crates/piperine-parity/tests/parity_corpus.rs` `a_scenario_with_benches_holds_a_manifest` | yes |
 | C26 | `tests/book/inventory_guard.rs` `no_block_row_is_pending` | yes - real tree plus a planted pending row |
 | C27 | `tests/book/claims_guard.rs` `no_claim_row_is_pending` | yes - planted pending rows in `the_claim_guard_names_a_sentence_without_a_row` |
-| C28 | `crates/piperine-lang/tests/suite_hygiene.rs` `the_root_manifest_names_its_test_targets` | yes - planted manifest, a `[[bin]]` path ignored |
-| C29 | `crates/piperine-lang/tests/suite_hygiene.rs` `root_targets_match_the_naming_rule` | yes - the two exemptions carry their reason |
+| C28 | `crates/piperine-language/tests/suite_hygiene.rs` `the_root_manifest_names_its_test_targets` | yes - planted manifest, a `[[bin]]` path ignored |
+| C29 | `crates/piperine-language/tests/suite_hygiene.rs` `root_targets_match_the_naming_rule` | yes - the two exemptions carry their reason |
 | C30 | `crates/piperine-cli/tests/docs.rs` `gaps_drops_what_root_e2e_closed` | yes - spot-checked: `E0503`-`E0508` are `RunCode` variants raised in `piperine-analog-solver`/`piperine-solver`, `E0804`-`E0806` in `piperine-api/src/host.rs`, `E0803` in `session.rs`; the 64 codes left in §10 have no raise site |
 | C31 | `crates/piperine-cli/tests/docs.rs` `the_roadmap_and_state_record_root_e2e` | yes |
 | C32 | `crates/piperine-parity/src/corpus.rs` `corpus::tests::a_name_in_two_scenarios_is_refused` | yes |

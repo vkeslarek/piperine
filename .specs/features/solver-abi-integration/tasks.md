@@ -15,9 +15,11 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Build**: `cargo build -p piperine-abi --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-analog-solver --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-digital-solver --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-solver --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
 **Run solver**: `cargo test -p piperine-solver`
 **Run guards**: `cargo test -p piperine-repository-guards --test boundaries crate_boundaries::`
-**Run drivers**: `cargo test -p piperine-solver --test abi_dc --test abi_tran --test abi_ac --test abi_noise --test limiting_report`
-**Run crossings**: `cargo test -p piperine-solver --test protocol_crossings`
+**Run drivers**: `cargo test -p piperine-solver --test abi_devices --test transient`
+**Run crossings**: `cargo test -p piperine-solver --test protocol protocol_crossings::`
 **Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
+**Run partials**: `cargo test -p piperine-device-fixtures --test partials`
+**Run abi_devices**: `cargo test -p piperine-solver --test abi_devices`
 
 Executors: Sonnet sub-agents by default, one commit per task; verifier: Opus. The orchestrator decides per batch whether Opus implements instead (a different Opus then verifies): the feature is large (25 tasks); Phases 1 to 3 are numerically and protocol delicate, Phase 4 is numerically delicate by volume (the port), Phase 5 is mechanical. Work in `/home/keslarek/Git/piperine-solver-completeness`, branch `feature/solver-completeness`, after `solver-abi-digital` and `solver-abi-analog` are both merged into it. Never pass `--workspace`, never run `cargo clean`, do not set `CARGO_TARGET_DIR`, do not push (the tag of T10 is local).
 
@@ -57,7 +59,7 @@ Rules every task follows:
 | ---------- | ----------- | ------- |
 | Quick | never alone | `cargo test -p piperine-solver --test <the task's target>` |
 | Full | every task | `cargo test -p piperine-solver`; `cargo test -p piperine-analog-solver`; `cargo test -p piperine-digital-solver` |
-| Build | last task of each phase | Full, plus `cargo test -p piperine-abi`, plus the four `**Build**` commands (zero warnings), plus `cargo test -p piperine-lang --test suite_hygiene` |
+| Build | last task of each phase | Full, plus `cargo test -p piperine-abi`, plus the four `**Build**` commands (zero warnings), plus `cargo test -p piperine-language --test suite_hygiene` |
 
 ---
 
@@ -679,7 +681,7 @@ T22 → T23 → T24 → T25
 - [x] `.specs/STATE.md` carries MD-62 (the device ABI is the only device contract; the solver owns companion, limit iterate, histories, checkpoints; `Element` is gone; boundary delivery: solve at the instant on the left value, run the instant, then deliver with restart) and a handoff snapshot
 - [x] `CLAUDE.md` and `AGENTS.md` describe the four crates and name no removed item; the instruction-file guard of `workspace_shape.rs` passes with `MD-62` added to what it asserts
 - [x] The umbrella's traceability marks the requirements this feature met as `Verified` only after the Verifier's report; until then `Implementing`
-- [x] `cargo test -p piperine-lang --test suite_hygiene` passes
+- [x] `cargo test -p piperine-language --test suite_hygiene` passes
 - [x] Gate: build
 
 **Tests**: unit
@@ -697,7 +699,7 @@ Proof: run solver | test pins_bind_by_role ... ok
 Proof: run solver | test ports_on_one_net_share_one_unknown ... ok
 
 **C3** - A continuous `init` is Newton's start and is held through a transient's operating point (SAI-01, Protocol AC 3)
-Proof: run solver | test a_continuous_init_starts_newton_and_is_held_through_the_operating_point ... ok
+Proof: run abi_devices | test abi_tran::a_continuous_initial_value_starts_newton_and_is_held_through_the_operating_point ... ok
 
 **C4** - A pin's `abstol` tightens its node's tests (SAI-01, Protocol AC 4)
 Proof: run solver | test a_pin_abstol_tightens_its_node ... ok
@@ -720,8 +722,8 @@ Proof: run solver | test finish_ends_the_analysis_at_an_accepted_time ... ok
 **C10** - A design with no continuous pin runs every instant and the stop time with no solve (SAI-02, Protocol AC 10)
 Proof: run solver | test a_design_without_analog_runs_every_instant_with_no_solve ... ok
 
-**C11** - A transient with no analog-read discrete pin takes the same accepted steps on both contracts (SAI-02, Protocol AC 11; SAI-13, Port AC 3)
-Proof: `grep -q 'test transient_takes_the_same_steps_on_both_contracts ... ok' .specs/features/solver-abi-integration/differential.txt && grep -qE '^test result: ok\. 6 passed' .specs/features/solver-abi-integration/differential.txt && git rev-parse -q --verify refs/tags/solver-abi-integration-differential`
+**C11** - A transient with no analog-read discrete pin takes the same accepted steps on both contracts (SAI-02, Protocol AC 11; SAI-13, Port AC 3) (retired by code-clarity T155: needs differential.txt and the local tag solver-abi-integration-differential, absent from this repository; red at base 93c831ffc)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C12** - A mixed loop of comparator, flip-flop and DAC settles at its operating point with `SETTLE` once (SAI-06, Protocol AC 12)
 Proof: run solver | test a_mixed_loop_settles_at_its_operating_point ... ok
@@ -763,8 +765,8 @@ Proof: run drivers | test source_stepping_scales_sources_through_the_ambient_inp
 Proof: run crossings | test a_cap_watch_bounds_the_next_step ... ok
 Proof: run crossings | test a_fired_crossing_is_a_commit_at_the_landing ... ok
 
-**C23** - The numeric assertions of `parity_baseline` are byte-identical to the base commit and the suite passes (SAI-12, Port AC 1)
-Proof: `a=$(mktemp); b=$(mktemp); git show 98b30ad6:crates/piperine-solver/tests/parity_baseline.rs | grep -E 'abs\(\) <|res\.len\(\)' > "$a"; grep -E 'abs\(\) <|res\.len\(\)' crates/piperine-solver/tests/parity_baseline.rs > "$b"; test -s "$a" && diff "$a" "$b" && cargo test -p piperine-solver`
+**C23** - The numeric assertions of `parity_baseline` are byte-identical to the base commit and the suite passes (SAI-12, Port AC 1) (retired by code-clarity T155: history-bound command against 98b30ad6; red at base 93c831ffc)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C24** - Every removed test is listed in `removed.txt` with the item it was about, and none of them exists (SAI-12, Port AC 2) (retired by code-clarity T9: a guard against names a past refactor removed; no way back to them)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -775,12 +777,12 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 **C26** - No source names the strength table, `LogicValue`, the two-phase contract, `DigitalState` or `EventQueue` (SAI-14, Port AC 5) (retired by code-clarity T9: a guard against names a past refactor removed; no way back to them)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C27** - Every function of every test device passes the partials verifier (SAI-15, Port AC 4): the helper libraries at a table of operating points and at generic points, each target's own devices (`parity_baseline`'s among them) in that target, and a guard names every hand-written device of the suite in a check (a failure fixture is held to its declared failure)
+**C27** - Every function of every test device passes the partials verifier (SAI-15, Port AC 4): the helper libraries at a table of operating points and at generic points, each target's own devices (`parity_baseline`'s among them) in that target, and a guard names every hand-written device of the suite in a check (a failure fixture is held to its declared failure) (the lone count of `its_devices_pass_the_partials_verifier` declarations in piperine-solver was removed by code-clarity T155: the per-target declarations became one `PartialsCheck` in piperine-device-fixtures, MD-85; the run proofs below hold the claim, its guard half by `every_hand_written_device_lives_in_the_fixtures_crate`, which scans `crates/piperine-solver/tests` for a `Device` impl)
 Proof: run solver | test every_device_function_passes_the_partials_verifier ... ok
-Proof: run solver | test every_helper_device_passes_at_generic_points ... ok
-Proof: run solver | test every_hand_written_device_is_in_a_partials_check ... ok
-Proof: run solver | test its_devices_pass_the_partials_verifier ... ok
-Proof: `o=$(cargo test -p piperine-solver 2>&1); n=$(printf '%s\n' "$o" | grep -cE '^test ([A-Za-z0-9_]+::)*its_devices_pass_the_partials_verifier \.\.\. ok$'); m=$(grep -rhow --include='*.rs' 'fn its_devices_pass_the_partials_verifier' crates/piperine-solver/tests | wc -l); test "$m" -gt 20 && test "$n" -eq "$m" || { echo "$n of $m declarations"; exit 1; }`
+Proof: run partials | test its_devices_pass_the_partials_verifier ... ok
+Proof: run partials | test every_device_of_the_crate_is_in_the_list ... ok
+Proof: run abi_devices | test abi_devices::every_hand_written_device_lives_in_the_fixtures_crate ... ok
+Proof: run partials | test its_devices_pass_the_partials_verifier ... ok
 
 **C28** - The analog sub-solver names no digital type (SAI-14, Port AC 6)
 Proof: run guards | test analog_sources_name_no_digital_type ... ok

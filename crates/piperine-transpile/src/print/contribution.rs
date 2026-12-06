@@ -12,13 +12,13 @@
 
 use std::collections::{BTreeSet, HashSet};
 
-use piperine_ir::{Body, BranchKind, Expr, ExprId, Ir, Operator, Origin, QuantityRole, StmtId, Terminal};
+use piperine_ir::{Body, BranchKind, Expression, ExpressionId, Ir, Operator, IrOrigin, QuantityRole, StatementId, Terminal};
 
-use crate::print::{Text, ValuePrinter};
+use crate::print::{Text, ExpressionPrinter};
 
 /// What a branch receives in the `analog` block.
 #[derive(Clone, Copy, Debug, Default)]
-struct Received {
+struct ContributionReceived {
     /// A contribution to the branch's potential is written.
     potential: bool,
     /// A contribution to the branch's flow is written.
@@ -35,7 +35,7 @@ struct Received {
 #[derive(Clone, Debug)]
 pub struct ContributionSums {
     /// Per body branch: its kind and what it receives.
-    branches: Vec<(BranchKind, Received)>,
+    branches: Vec<(BranchKind, ContributionReceived)>,
     /// Per body branch: how its `v(a, b)` and its `i(a, b)` read in a comment.
     access: Vec<(String, String)>,
 }
@@ -44,13 +44,13 @@ impl ContributionSums {
     /// Whether `body` prints in the structured form: a contribution that is not a top-level
     /// statement of the `analog` block, or a switch branch.
     pub fn needed(body: Body<'_>) -> bool {
-        let top: HashSet<StmtId> = body.analog().unwrap_or(&[]).iter().copied().collect();
-        body.branches().iter().any(|b| b.kind == BranchKind::Switch) || body.contributions().iter().any(|c| !top.contains(&c.stmt))
+        let top: HashSet<StatementId> = body.analog().unwrap_or(&[]).iter().copied().collect();
+        body.branches().iter().any(|b| b.kind == BranchKind::Switch) || body.contributions().iter().any(|c| !top.contains(&c.statement))
     }
 
     /// The accumulators of `body`'s branches, from the contributions its block holds.
     pub fn of(body: Body<'_>) -> ContributionSums {
-        let mut branches: Vec<(BranchKind, Received)> = body.branches().iter().map(|b| (b.kind, Received::default())).collect();
+        let mut branches: Vec<(BranchKind, ContributionReceived)> = body.branches().iter().map(|b| (b.kind, ContributionReceived::default())).collect();
         for contribution in body.contributions() {
             let Some((_, received)) = branches.get_mut(contribution.branch as usize) else { continue };
             match contribution.quantity {
@@ -97,31 +97,31 @@ impl ContributionSums {
     }
 
     /// The top-level statements of `body`'s `analog` block that are, or hold, a contribution.
-    pub fn holders(body: Body<'_>) -> BTreeSet<StmtId> {
+    pub fn holders(body: Body<'_>) -> BTreeSet<StatementId> {
         let ir = body.ir();
-        let contributed: HashSet<StmtId> = body.contributions().iter().map(|c| c.stmt).collect();
+        let contributed: HashSet<StatementId> = body.contributions().iter().map(|c| c.statement).collect();
         body.analog().unwrap_or(&[]).iter().copied().filter(|id| Self::holds(ir, *id, &contributed)).collect()
     }
 
     /// Whether statement `root` is a contribution of `contributed` or holds one in an expression.
-    fn holds(ir: &Ir, root: StmtId, contributed: &HashSet<StmtId>) -> bool {
+    fn holds(ir: &Ir, root: StatementId, contributed: &HashSet<StatementId>) -> bool {
         let mut stmts = vec![root];
-        let mut seen: HashSet<ExprId> = HashSet::new();
+        let mut seen: HashSet<ExpressionId> = HashSet::new();
         while let Some(s) = stmts.pop() {
             if contributed.contains(&s) {
                 return true;
             }
-            let mut exprs = ir.stmt(s).operands();
+            let mut exprs = ir.statement(s).operands();
             while let Some(e) = exprs.pop() {
                 if !seen.insert(e) {
                     continue;
                 }
-                match ir.expr(e) {
-                    Expr::Block { stmts: inner, value } => {
+                match ir.expression(e) {
+                    Expression::Block { statements: inner, value } => {
                         stmts.extend(inner);
                         exprs.extend(value);
                     }
-                    other => ValuePrinter::children(ir, other, &mut exprs),
+                    other => ExpressionPrinter::children(ir, other, &mut exprs),
                 }
             }
         }
@@ -157,10 +157,10 @@ impl ContributionSums {
     }
 
     /// `// contribution to v(a), branch b0 @ file:line:col`, over a contribution at `at`.
-    pub fn comment(&self, branch: u32, quantity: QuantityRole, at: &Origin) -> String {
+    pub fn comment(&self, branch: u32, quantity: QuantityRole, at: &IrOrigin) -> String {
         let (potential, flow) = self.access.get(branch as usize).cloned().unwrap_or_default();
         let access = if quantity == QuantityRole::Potential { potential } else { flow };
-        format!("// contribution to {access}, branch b{branch} @ {}:{}:{}", at.file, at.line, at.col)
+        format!("// contribution to {access}, branch b{branch} @ {}:{}:{}", at.file, at.line, at.column)
     }
 
     /// The `let mut` lines that start every accumulator at zero and every flag of a switch branch
@@ -243,7 +243,7 @@ impl ContributionSums {
 
 #[cfg(test)]
 mod tests {
-    use piperine_ir::{BodySpec, Branch, BranchKind, InstanceSpec, IrBuilder, Origin, QuantityRole, Terminal};
+    use piperine_ir::{BodySpec, Branch, BranchKind, InstanceSpec, IrBuilder, IrOrigin, QuantityRole, Terminal};
 
     use super::ContributionSums;
 
@@ -251,7 +251,7 @@ mod tests {
     /// where the label used to panic.
     #[test]
     fn a_branch_on_an_own_terminal_is_labelled_not_a_panic() {
-        let origin = Origin { file: "own.msl".into(), line: 1, col: 1 };
+        let origin = IrOrigin { file: "own.msl".into(), line: 1, column: 1 };
         let mut builder = IrBuilder::new();
         let body = builder.body(BodySpec {
             name: "Top".into(),
@@ -260,7 +260,7 @@ mod tests {
             nodes: vec![],
             branches: vec![Branch { plus: Terminal::Own(0), minus: Terminal::Ground, kind: BranchKind::Flow }],
             limits: vec![],
-            stims: vec![],
+            stimuli: vec![],
             locals: vec![],
             analog: None,
             children: vec![],

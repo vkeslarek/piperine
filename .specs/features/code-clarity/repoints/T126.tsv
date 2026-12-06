@@ -1,0 +1,8 @@
+# T126: the four tests of piperine-ir whose names carried an abbreviation take it spelled out (the rename map, `renames.tsv`).
+replace piperine-ir/model::aggregates::derives_imply_what_h8_says piperine-ir/model::aggregates::derives_imply_what_derivable_says
+replace piperine-ir/model::digital::the_m1_prints_are_unchanged piperine-ir/model::digital::the_core_prints_are_unchanged
+replace piperine-ir/model::model::limit_and_stim_sites_are_indexed piperine-ir/model::model::limit_and_stimulus_sites_are_indexed
+replace piperine-ir/model::model::the_node_table_names_nature_declarer_and_init piperine-ir/model::model::the_node_table_names_nature_declarer_and_initial_value
+replace piperine-language/pom::reflect::a_nature_field_that_names_no_quantity_is_an_err_not_a_panic piperine-language/pom::reflect::a_nature_field_that_names_no_quantity_is_an_error_not_a_panic
+replace piperine-parity/source_structure::modules::feedback_through_integ_decays_exponentially piperine-parity/source_structure::modules::feedback_through_the_integrator_decays_exponentially
+replace piperine-language/types_values::operators::two_impls_for_one_type_and_one_rhs_are_e0187 piperine-language/types_values::operators::two_impls_for_one_type_and_one_right_operand_are_e0187

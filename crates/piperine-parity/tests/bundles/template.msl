@@ -16,7 +16,7 @@ module Ready(rx: flip Link) { rx.ack = true; }
 
 /// Records the data at each rising edge.
 module Tap(in clk: Bit, in s: Link) { }
-digital for Tap { on clk.rise() { emit!("link", data = s.data); } }
+digital for Tap { on clk.rise() { emit("link", data: s.data); } }
 
 /// A bank placing a producer template of the bundle, and the consumer that answers it.
 module FromProducer<P: Fn(Link)>(in clk: Bit) {

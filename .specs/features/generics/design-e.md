@@ -73,10 +73,10 @@ every proof of the feature at `HEAD`.
 
 | Component | Location | How to Use |
 | --------- | -------- | ---------- |
-| `ModelCheck` | `crates/piperine-lang/src/types/model.rs` | `std` joins the seed list (D2 retired) |
+| `ModelCheck` | `crates/piperine-language/src/types/model.rs` | `std` joins the seed list (D2 retired) |
 | `Callee::Intrinsic`, `Builtin` stand-ins | `types/table.rs`, `types/intrinsic.rs` | every one standing for an L58 item leaves (`cast` and `same` already left in T55) |
 | Phase A to D machinery | `types/`, `elab/` | unchanged |
-| `std_library.rs`, `std_excerpts.rs`, `std_galleries.rs` | `crates/piperine-lang/tests/` | the stdlib's own check and the gallery fences |
+| `std_library.rs`, `std_excerpts.rs`, `std_galleries.rs` | `crates/piperine-language/tests/` | the stdlib's own check and the gallery fences |
 | `source_explicit.rs`-style source harness | `crates/piperine-parity/tests/` | one source test per item |
 
 ### Integration Points
@@ -96,7 +96,7 @@ every proof of the feature at `HEAD`.
 - **`types/table.rs`** (existing): the remaining stand-ins for library items leave (T105).
 - **`crates/piperine-parity/tests/source_stdlib_generic.rs`** (new target): one test per item, models in
   `tests/stdlib_generic/*.msl` (T106 to T112).
-- **`crates/piperine-lang/tests/std_library.rs`** (existing): no generics group item refused because generic (T113).
+- **`crates/piperine-language/tests/std_library.rs`** (existing): no generics group item refused because generic (T113).
 - **`.specs/features/generics/checks.md`** (new): the feature's checks for `check_proofs.py` (T115).
 
 ---
@@ -128,7 +128,7 @@ target's assertions; the transpile goldens move only as phase D's DD1 already mo
 
 | Concern | Location (file:line) | Impact | Mitigation |
 | ------- | -------------------- | ------ | ---------- |
-| `std` joining the model check surfaces errors in library items no test reached | `crates/piperine-lang/std/*.msl` | T104 grows | T104 fixes each in `std/` with the spec as the authority; a fix that changes a §22 behaviour stops the task and is reported |
+| `std` joining the model check surfaces errors in library items no test reached | `crates/piperine-language/std/*.msl` | T104 grows | T104 fixes each in `std/` with the spec as the authority; a fix that changes a §22 behaviour stops the task and is reported |
 | `analog-operators` not merged when phase E is due | ROADMAP item 4 | `zi_*` and `noise_table` cannot run | T103 checks it and stops (DE1); the user may choose the refusal path instead |
 | `laplace_*` and `zi_*` use node arrays and param arrays | composite-values C | a gap there blocks them | T110 and T111 report a composite-values gap as its own `GAPS.md` row with that feature as owner |
 

@@ -32,7 +32,7 @@ digital for Detect {
     on a.rise() || b.rise() {
         let up = a.rise();
         let dn = b.rise();
-        emit!("edges", t = now(), a = up, b = dn);
+        emit("edges", t: now(), a: up, b: dn);
     }
 }
 
@@ -48,7 +48,7 @@ module Elsewhere(in a: Bit, in b: Bit) {}
 digital for Elsewhere {
     on a.rise() {
         let other = b.rise();
-        emit!("elsewhere", t = now(), b = other);
+        emit("elsewhere", t: now(), b: other);
     }
 }
 
@@ -76,10 +76,10 @@ module CommitBench() {
 /// is true (§15, Resolution: in the settle phase only `settle` has fired).
 module Either(in clk: Bit) {}
 digital for Either {
-    on settle || clk.rise() {
-        let tick = settle;
+    on settle() || clk.rise() {
+        let tick = settle();
         let edge = clk.rise();
-        emit!("either", t = now(), settle = tick, edge = edge);
+        emit("either", t: now(), settle: tick, edge: edge);
     }
 }
 
@@ -111,7 +111,7 @@ digital for Hold {
 /// "Data changed while enable held still": a guard that reads an event (§13 rule 9).
 module Held(in d: Bit, in en: Bit) {}
 digital for Held {
-    on d.changed() && en && !en.changed() { emit!("held", t = now()); }
+    on d.changed() && en && !en.changed() { emit("held", t: now()); }
 }
 
 /// The four combinations of `d` and `en` and the guard that reads them.
@@ -137,7 +137,7 @@ digital for Pair {
 /// microstep of the head).
 module Joint(in x: Bit, in y: Bit) {}
 digital for Joint {
-    on x.changed() && y.rise() { emit!("joint", t = now()); }
+    on x.changed() && y.rise() { emit("joint", t: now()); }
 }
 
 /// The pair and the joint reader.

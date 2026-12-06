@@ -25,7 +25,7 @@
 | --- | --- | --- | --- |
 | AC1: api crate contains the six moved files; root keeps none | moved, not copied | `ls crates/piperine-api/src/` → `error.rs hooks.rs lib.rs prelude.rs results.rs session.rs waveform.rs`; `ls src/` → `lib.rs` only. Diffstat shows `{src => crates/piperine-api/src}/…` renames (0-line deltas for error/hooks/results/session/waveform; prelude.rs 2-line doc edit). | ✅ PASS |
 | AC2: `use piperine_api::{SimSession, SolverConfig}` compiles and runs analyses | op solves as before | `crates/piperine-api/tests/smoke.rs:5` `use piperine_api::{NetRef, SimSession, SolverConfig};`; `:45` `assert!((mid - 5.0).abs() < 1e-9)` — test green in the full gate. | ✅ PASS |
-| AC3: api deps exactly {lang, codegen, solver} | no python/cli/project | `cargo tree -p piperine-api --prefix none -e normal` (run by verifier): piperine entries are exactly `piperine-codegen v0.1.1`, `piperine-lang v0.1.1`, `piperine-solver v0.1.1`; no python/cli/project/plugin. Asserted in-repo at `crates/piperine-api/tests/smoke.rs:51-65` (`dependency_set_is_lang_codegen_solver_only`, forbidden list includes `piperine-plugin`). | ✅ PASS |
+| AC3: api deps exactly {lang, codegen, solver} | no python/cli/project | `cargo tree -p piperine-api --prefix none -e normal` (run by verifier): piperine entries are exactly `piperine-codegen v0.1.1`, `piperine-language v0.1.1`, `piperine-solver v0.1.1`; no python/cli/project/plugin. Asserted in-repo at `crates/piperine-api/tests/smoke.rs:51-65` (`dependency_set_is_lang_codegen_solver_only`, forbidden list includes `piperine-plugin`). | ✅ PASS |
 
 ### P1: Root is a thin re-export shell
 

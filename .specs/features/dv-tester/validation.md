@@ -65,7 +65,7 @@ All 37 tasks spot-checked across every phase against real code/tests (not just t
 | T29 | ✅ Done | `tests/host_parity.rs` — real symbol enumeration both sides, self-test proving detection fires |
 | T30 | ✅ Done | `tests/host_capability_parity.rs` — 4 twinned devices, value-equal |
 | T31 | ✅ Done | `crates/piperine-api/tests/monitor_composition.rs` — settled-only, hierarchy, array/param composition |
-| T32 | ✅ Done | `piperine-lang/src/elab/lower/constraint.rs` — elaboration cap refusal, exact message |
+| T32 | ✅ Done | `piperine-language/src/elab/lower/constraint.rs` — elaboration cap refusal, exact message |
 | T33 | ✅ Done | `crates/piperine-codegen/tests/cover_bin_mapping.rs` — count-based off-posture proof |
 | T34 | ✅ Done | `crates/piperine-api/tests/coverage_merge.rs` — merge + empty-bin naming |
 | T35 | ✅ Done | `docs/spec/part_vii_solver.md` — includes explicit `SPEC_DEVIATION` on subscriber-vs-broadcast |

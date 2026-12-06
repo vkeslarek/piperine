@@ -199,7 +199,7 @@ already compares natures; a project nature makes the comparison reachable.
 | One-driver checks | `types/module.rs` (`E0220`, `E0310`), `types/definition.rs` (`E0339`), `types/reaction.rs` (`E0221`) | the rule reads the nature kind: a resolved carrier skips `E0220`, inverts `E0310`, keeps `E0221` |
 | `Structure`, `Frame` | `elab/carriers.rs`, `elab/drives.rs` | a resolved carrier is added as a carrier of role `Resolved`; its definition is a `Drive` of the body |
 | Placement and nets | `elab/place.rs` | drive nets and others nets are added beside the value net; the resolver instance is placed after the walk |
-| `Instantiations` (`generics` phase A) | `crates/piperine-lang/src/elab/instances.rs` (on `generics`) | `resolve::<k>` per count |
+| `Instantiations` (`generics` phase A) | `crates/piperine-language/src/elab/instances.rs` (on `generics`) | `resolve::<k>` per count |
 | `CarrierLayout` | `piperine-plan/src/digital.rs` | `DriveLayout::of(value)` composes on it |
 | `relax`, `Step::Relax` | `piperine-digital-solver/src/run.rs`, `dag.rs` | unchanged; `Unsettled` grouped per step |
 | `Streams`, `Record` | `piperine-api/src/record.rs`, `recorder.rs` | the unsettled-loop record joins the `log` stream |
@@ -309,7 +309,7 @@ Metadata, `--print` and tables list the value net only (D5).
 | Book natures#3 with natures~e99c1920 and natures~91c3bffe (`tests/book/natures.rs::the_open_drain_line_is_refused_until_a_nature_can_implement_resolve`) | T34 | replaced by the run tests of RN-09 AC 1 to 3; the sentence natures~e99c1920 leaves the Book; `inventory.tsv` rows edited in place |
 | Book digital#16 to digital#20 (`tests/book/digital.rs::the_irq_line_and_the_four_nets_are_refused_until_a_nature_can_implement_resolve`), core-std#6 (`tests/book/core_std.rs::the_resolved_line_is_refused_until_a_nature_can_implement_resolve`) | T35 | replaced by the run tests of RN-09 AC 4 and AC 5 |
 | Book natures#2 (`tests/book/natures.rs::signals_of_every_family_are_refused_for_the_arrays_the_option_the_logic_and_the_net`) | T39 | replaced by the test of RN-09 AC 6 |
-| `crates/piperine-lang/tests/pom_bundles.rs` fixtures that use the library's `Wire` (`one_driver_fields_carry_a_direction_and_no_other_field_does`, `a_misplaced_or_missing_field_direction_is_e0261`) | T16, unless `explicit-unknowns` T23 moved them first (T11 records which) | the `Wire` field becomes a field of a nature the test declares with `impl Resolve<bool>`; the assertion is unchanged |
+| `crates/piperine-language/tests/pom_bundles.rs` fixtures that use the library's `Wire` (`one_driver_fields_carry_a_direction_and_no_other_field_does`, `a_misplaced_or_missing_field_direction_is_e0261`) | T16, unless `explicit-unknowns` T23 moved them first (T11 records which) | the `Wire` field becomes a field of a nature the test declares with `impl Resolve<bool>`; the assertion is unchanged |
 | `relax.rs` `an_absent_drive_is_left_out_and_an_unknown_one_is_passed`; `protocol_transient.rs` `an_unsettled_loop_reaches_the_owner_once_per_step` | T11 | where `explicit-unknowns` T37 replaced them, C31 and C62 name the successor; where it did not, the unknown drive becomes a present drive of a value and the observation the `E0511` fault (both names in the commit body) |
 | `GAPS.md` L21, L22, L23, the resolved-net group of L58, the §11 rows above | T10, T35 | removed in the commit that closes them |
 | `code_owners.tsv` rows `E0203`, `E0225` (`E0224`, `E0242`, `E0413` deleted in B2) | T16, T38 | deleted when the code is raised (D16) |

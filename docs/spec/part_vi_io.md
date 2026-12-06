@@ -4,7 +4,7 @@ A model writes records, reads files at elaboration, and exposes metadata. None o
 feeds back into the simulation: no construct of the language reads a record, a run never
 reads a file, and metadata is fixed before the first solve.
 
-**Terms defined here:** record, stream, site (of an `emit!`), trace, check, reduction,
+**Terms defined here:** record, stream, site (of an `emit`), trace, check, reduction,
 reserved stream, metadata, path, gradient param.
 
 **Error codes.** This part owns `E06xx`.
@@ -13,39 +13,46 @@ reserved stream, metadata, path, gradient param.
 
 ## 19. Streams and checks
 
-There is one output statement: `emit!("name", field = value, …)` writes a typed record to the
-stream `name`. Every other output is a stdlib function that calls it (§22.6), checks and
-`finish()` included.
+There is one output function: `emit("name", field: value, …)` writes a typed record to the
+stream `name`. It is declared in `std` (§22.9) as a function with a named variadic (§3.2.11),
+and follows every rule of a call. Every other output is a stdlib function over it (§22.6); the
+two reserved streams are written by `finish` and `check` alone (rule 4).
 
-A **record** is a set of named, typed fields written by one execution of one `emit!`. A
+A **record** is a set of named, typed fields written by one execution of one `emit`. A
 **stream** is the ordered sequence of records written under one name. A **site** is one
-`emit!` in the elaborated design: one statement in one instance.
+`emit` in the elaborated design: one statement in one instance.
 
 **Syntax**
 
 ```
-emit           ::= 'emit' '!' '(' STRING ( ',' IDENT '=' expr )* ','? ')'       // an expression of type ()
+pub extern "intrinsic" fn emit<F: RecordFields>(stream: str, ..fields: F);   // §22.9
 ```
 
-`emit!` is one of the two built-in `!` forms (Appendix A.1); there is no macro definition. The
-`STRING` is the stream name, relative to the instance (rule 2). Each `IDENT = expr` is one
-named field.
+`emit` is a call (§3.2): its first argument is the stream name, relative to the instance (rule
+2), a `str` known at elaboration; each field `name: value` is one named field. There is no macro
+definition and no `!` form (Appendix A.1 rule 4).
 
-> **Resolution.** The stream name is a string literal, because metadata lists every site with
-> its stream (§21).
+> **Resolution.** The stream name is a text known at elaboration, because metadata lists every
+> site with its stream (§21).
 
 **Static semantics.**
 
-10. `emit!` is allowed in a reaction and in `analog` (`E0601`). A `fn` that calls it is
-    callable only where `emit!` is (§3, Appendix B.2).
-11. A field expression has a value type (§1). Field names are distinct within one `emit!`.
+10. `emit` is allowed in a reaction and in `analog` (`E0601`). A `fn` that calls it is
+    callable only where `emit` is (§3, Appendix B.2). `emit("s");` among the items of a module
+    body is an expression statement there, `E0404` (§10 rule 8).
+11. Each field's type implements `RecordValue` (§3.2.13). Field names are distinct within one
+    `emit`.
 12. Within one stream, fields of the same name have the same type at every site.
 13. The types and field names of every site are metadata (§21).
 14. A site reached from `analog` that writes `sim` or `checks` is `E0603` (rule 4). The check
     follows calls: `require(…)` in `analog`, or in a `fn` called from `analog`, is that error.
-15. On the reserved streams, a field the host interprets has the type the stdlib gives it
-    (§22.6): on `sim`, `finish: bool`, `failed: bool`, `msg: str`; on `checks`, `kind: str`,
-    `name: str`, `pass: bool`, `margin: f64`. Other fields are free.
+    An `emit` whose stream is `sim` or `checks` is `E0603` wherever it is written: those two
+    streams are written by `finish` and `check` alone (§22.6).
+15. The fields of the reserved streams are the parameters of their writers (§22.6). `finish`
+    writes `finish: true` and the `failed: bool` and `msg: str` it is given; `check` writes
+    `kind: str`, `name: str` and the `pass: bool` and `margin: f64` it is given. A parameter
+    left out writes no field, and an argument of another type is an error of the call (§3).
+    The fields of every other stream are free.
 
 > **Resolution.** Rules 12 and 15 are stated here.
 
@@ -55,20 +62,21 @@ named field.
    its site, the analysis, the instant `(t, n)` and, inside `analog`, the Newton iteration. A
    record is its declared fields and that context, and nothing else (§3.3.1): control takes a
    `bool` (§3.3.5), so a site is reached or it is not.
-2. **Names.** Stream names are relative to the instance: `emit!("conv", …)` in `top.adc`
+2. **Names.** Stream names are relative to the instance: `emit("conv", …)` in `top.adc`
    writes `top.adc.conv`. Two names are a **reserved stream** each, and global: `sim` and
    `checks`. The simulator's own records go to the `log` stream of the instance concerned,
    the one the stdlib `log()` writes (§22.6). Those records are: a loop that does not settle
    (§8.2.3) and a host `force` (§23.1.3).
 3. **When.** An output runs when the code around it runs: once per firing in a reaction; once
-   per time point in `on settle`; at every evaluation in `analog`. The last includes
+   per time point in `on settle()`; at every evaluation in `analog`. The last includes
    iterations and steps that are later rejected, which is how non-convergence is debugged.
 4. **Only reactions decide.** A record written from `analog` depends on the path Newton took.
-   It is a **trace** and nothing more. `sim` and `checks` take records from reactions only.
+   It is a **trace** and nothing more. `sim` and `checks` take records from reactions only, and
+   only through `finish` and `check`.
 5. **`finish`.** A record on `sim` with `finish = true` ends the analysis at its instant,
    which is the last time point (§17.2.2).
-6. **Per analysis.** `emit!` in `analog` runs in equilibrium solves, transient steps and jump
-   solves, and does not run in a small-signal sweep (§16.2). `emit!` in a reaction runs
+6. **Per analysis.** `emit` in `analog` runs in equilibrium solves, transient steps and jump
+   solves, and does not run in a small-signal sweep (§16.2). `emit` in a reaction runs
    wherever the reaction does (§16.2, second table).
 7. **Rejection.** A record written by a reaction in a step that is later rejected does not
    exist (§17.2.3). A record written by `analog` in such a step stays (rule 3).
@@ -88,7 +96,7 @@ named field.
 
 > **Resolution.** Rules 7 and 8 are stated here. A record from the settle phase carries the
 > time point's `t` and the index of its last microstep. Inside `analog`, a `fn` that calls
-> `emit!` writes under the path of the instance whose block called it.
+> `emit` writes under the path of the instance whose block called it.
 
 Continuing a transient that ended on a `finish` record is open (G.35).
 
@@ -105,12 +113,12 @@ so a reduction reports the value it computed, not the one it stored.
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0601` | `emit!` written outside a reaction, `analog` or a `fn`. A call of an emitting `fn` in a wrong position is `E0122` (§3). | elaboration |
-| `E0602` | The first argument of `emit!` is not a string literal, or a field is not `IDENT = expr`. | parse |
-| `E0603` | A site reached from `analog` writes `sim` or `checks`. | elaboration |
-| `E0604` | A field name is repeated in one `emit!`. | elaboration |
-| `E0605` | A field's type conflicts with another site of the same stream, or with a reserved stream's field (rule 15). | elaboration |
-| `E0606` | A field expression is not of a value type. | elaboration |
+| `E0601` | `emit` written outside a reaction, `analog` or a `fn`. A call of an emitting `fn` in a wrong position is `E0122` (§3); `emit("s");` as a statement of a module body is `E0404` (§10 rule 8). | elaboration |
+| `E0602` | The stream of an `emit` is not a text known at elaboration, reported when the call is elaborated. | elaboration |
+| `E0603` | A site reached from `analog` writes `sim` or `checks`, or an `emit` names either. | elaboration |
+| `E0604` | A field name is repeated in one `emit`, or in one call of a function that declares a named variadic (§3.2.12), forwarded fields included. | elaboration |
+| `E0605` | A field's type conflicts with another site of the same stream (rule 12). | elaboration |
+| `E0606` | A field's type does not implement `RecordValue` (§3.2.13). | elaboration |
 
 **Example**
 
@@ -122,7 +130,7 @@ module Dut(p: Electrical, n: Electrical, vo: Electrical, vi: Electrical, tj: The
 }
 
 digital for Dut {
-    on settle {
+    on settle() {
         require("head_hi", v(p, n) <= hi);
         require("head_lo", v(p, n) >= lo);
         target("gain_db", db20(v(vo) / v(vi)) - 40.0);       // a margin: met at or above zero
@@ -134,7 +142,7 @@ digital for Dut {
 }
 ```
 
-A message with values in it is a record: `emit!("log", msg = "overrange", vin = v(inp));`.
+A message with values in it is a record: `emit("log", msg: "overrange", vin: v(inp));`.
 Fields are typed and formatting them is the host's business. There is no format-string syntax.
 
 ---
@@ -143,21 +151,22 @@ Fields are typed and formatting them is the host's business. There is no format-
 
 Files are read at elaboration into `const`s; a run never reads a file.
 
-`include_str!(path)` is the text of a file, of type `str`. The stdlib parsers are
+`include_str(path)` is the text of a file, of type `str`. The stdlib parsers are
 `const fn`s over that text (§22.6).
 
 **Syntax**
 
 ```
-include_str    ::= 'include_str' '!' '(' STRING ')'                            // a const expression of type str
+pub const extern "intrinsic" fn include_str(path: str) -> str;   // §22.6.4
 ```
 
-`include_str!` is the second built-in `!` form (Appendix A.1).
+`include_str` is a call of a `std` function (§3.2) whose argument is a string literal; there is no
+`!` form (Appendix A.1 rule 4).
 
 **Static semantics.**
 
-1. `include_str!` is a `const` expression, allowed in `const` items only (§14).
-2. The path is relative to the source file that contains the `include_str!`.
+1. `include_str` is a `const` expression, allowed in `const` items only (§14).
+2. The path is relative to the source file that contains the `include_str`.
 3. The file is read once, at elaboration. Its content is part of the elaborated design. A
    later change to the file has no effect until the host re-elaborates.
 4. The file **MUST** be valid UTF-8.
@@ -175,8 +184,8 @@ during a run. Data that changes between runs is a param, set by the host (§23).
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0610` | `include_str!` used outside a `const` item. | elaboration |
-| `E0611` | The argument of `include_str!` is not a string literal. | parse |
+| `E0610` | `include_str` used outside a `const` item. | elaboration |
+| `E0611` | The argument of `include_str` is not a string literal. | elaboration |
 | `E0612` | The file cannot be read. The report names the resolved path. | elaboration |
 | `E0613` | The file is not valid UTF-8. | elaboration |
 | `E0614` | A parsed array does not fit the `const`'s type (rule 5). The report names the file and the row. | elaboration |
@@ -185,8 +194,8 @@ during a run. Data that changes between runs is a param, set by the host (§23).
 **Example**
 
 ```rust
-const IV:  [(f64, f64); 64] = parse_table(include_str!("diode_iv.tbl"));   // whitespace columns
-const ROM: [u32; 1024]      = parse_hex(include_str!("boot.hex"));         // $readmemh format
+const IV:  [(f64, f64); 64] = parse_table(include_str("diode_iv.tbl"));   // whitespace columns
+const ROM: [u32; 1024]      = parse_hex(include_str("boot.hex"));         // $readmemh format
 
 module MeasuredDiode(a: Electrical, k: Electrical) {}
 analog for MeasuredDiode { i(a, k) +> table_model(v(a, k), IV, "3E"); }   // cubic, error outside
@@ -231,7 +240,7 @@ A **path** is the hierarchical name of an item of the elaborated design:
 | public items | `pub` | `list`, probe |
 | every node, branch, carrier, drive and instance | the elaborated netlist | probe and record by path, read-only |
 | operating-point variables | every named `let` of `analog` (§11 rule 6); an OSDI model's opvars (§8.5) | `get` after an analysis |
-| streams and checks | every `emit!` site, with field names and types (§19) | `list`, subscribe before the run |
+| streams and checks | every `emit` site, with field names and types (§19) | `list`, subscribe before the run |
 | gradients | every gradient param | `∂(record)/∂p` after an analysis (§23.3) |
 
 6. The host reads an operating-point variable (§11 rule 6) by path after an analysis. Its

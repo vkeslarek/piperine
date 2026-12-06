@@ -7,7 +7,7 @@ module Monitor(a: Electrical) {
 
 digital for Monitor {
     on cross(v(a) - level) {
-        emit!("trip", v = v(a));
+        emit("trip", v: v(a));
         require("crossed_upward", v(a) >= level);
     }
 }

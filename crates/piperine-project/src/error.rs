@@ -2,14 +2,17 @@
 
 use std::path::PathBuf;
 
-use piperine_lang::msl::{Diagnostic, render};
+use piperine_language::msl::Diagnostic;
 
 /// A diagnostic of the `package` phase: the file it is about, the text its span indexes
 /// (empty when the file could not be read) and the diagnostic itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PackageError {
+    /// The file to which the diagnostic refers.
     pub file: PathBuf,
+    /// The file text indexed by the diagnostic span, or empty if unreadable.
     pub text: String,
+    /// The coded diagnostic and its location in the text.
     pub diagnostic: Diagnostic,
 }
 
@@ -22,7 +25,7 @@ impl PackageError {
     /// A `miette` graphical report, named by the file's own name.
     pub fn render(&self) -> String {
         let name = self.file.file_name().map_or_else(|| self.file.display().to_string(), |n| n.to_string_lossy().into_owned());
-        render(&self.diagnostic, &name, &self.text)
+        self.diagnostic.render(&name, &self.text)
     }
 }
 

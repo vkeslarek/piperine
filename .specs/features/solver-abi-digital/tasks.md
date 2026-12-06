@@ -14,6 +14,8 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Status**: Done
 **Build**: `cargo build -p piperine-digital-solver --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-solver --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
 **Run digital**: `cargo test -p piperine-digital-solver`
+**Run engine**: `cargo test -p piperine-digital-solver --test engine`
+**Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 
 Executors: Sonnet sub-agents by default, one commit per task; verifier: Opus. The orchestrator may have Opus implement instead (a different Opus then verifies): the feature is protocol-delicate (ordering, transport, look-ahead), not numerically delicate, 13 tasks. Work in `/home/keslarek/Git/piperine-solver-completeness`, branch `feature/solver-completeness`. Never pass `--workspace`, never run `cargo clean`, do not set `CARGO_TARGET_DIR`, do not push. Starts after `solver-abi-core` is done (the crate `piperine-abi`, MD-61 and the `DiscreteSide` trait exist). Runs in parallel with `solver-abi-analog`, in its own worktree branched from the last commit of `solver-abi-core`: **no file outside `crates/piperine-digital-solver` is edited**, so the two branches merge without conflict.
 
@@ -51,7 +53,7 @@ Rules every task follows:
 | ---------- | ----------- | ------- |
 | Quick | never alone | `cargo test -p piperine-digital-solver --test <the task's target>` |
 | Full | every task | `cargo test -p piperine-digital-solver` (27 old tests plus the new ones) |
-| Build | last task of each phase | Full, plus `cargo test -p piperine-solver` unedited (the owner still runs on the old engine: nothing may move), plus the two `**Build**` commands, plus `cargo test -p piperine-lang --test suite_hygiene` |
+| Build | last task of each phase | Full, plus `cargo test -p piperine-solver` unedited (the owner still runs on the old engine: nothing may move), plus the two `**Build**` commands, plus `cargo test -p piperine-language --test suite_hygiene` |
 
 ---
 
@@ -434,8 +436,8 @@ Proof: run digital | test replace_removes_every_pending_commit_of_the_statement 
 **C16** - A `RELAX` cycle starts at zero bytes and settles within (nets + 1) passes (SAD-07, AC 3)
 Proof: run digital | test a_relax_group_settles_within_its_bound ... ok
 
-**C17** - A still-moving field with a known byte is zeroed and observed; one without fails (SAD-07, AC 4 and 5)
-Proof: run digital | test a_moving_known_field_is_zeroed_and_observed ... ok
+**C17** - A still-moving field with a known byte is zeroed and observed; one without fails (SAD-07, AC 4 and 5) (retired by code-clarity T155: a pin holds the bytes of its type, no known byte (explicit-unknowns (MD-78: no value carries a flag), commit 173dea8f2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C18** - `LATER` is dropped at bind when `min_after` is under one tick (SAD-10, AC 14)
 Proof: run digital | test later_is_dropped_when_its_bound_is_under_one_tick ... ok
@@ -468,10 +470,10 @@ Proof: run digital | test finish_marks_the_instant_final ... ok
 Proof: run digital | test a_quiet_commit_does_not_start_a_microstep ... ok
 
 **C28** - A start zeroes the store, commits every `init` at `(0, 0)` and fires `START` (SAD-12, AC 17)
-Proof: run digital | test start_commits_inits_and_fires_start ... ok
+Proof: run engine | test instant::start_commits_initializers_and_fires_start ... ok
 
-**C29** - A settle commit with no advancing delay is refused as unsupported (SAD-12, AC 18)
-Proof: run digital | test a_settle_commit_with_no_delay_is_refused ... ok
+**C29** - A settle commit with no advancing delay is refused as unsupported (SAD-12, AC 18) (retired by code-clarity T155: a settle commit with no delay is held for the next time point, not refused (MD-74, commit b847252a9))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C30** - Restore returns store, queue and observations byte for byte with no device call (SAD-14, AC 1)
 Proof: run digital | test restore_returns_store_queue_and_observations_byte_for_byte ... ok
@@ -517,8 +519,8 @@ Proof: run digital | test reshape_on_the_shadow_names_the_instance_and_changes_n
 **C44** - The digital crate depends on `piperine-abi` only and its new modules name no analog or owner item (SAD-01, AC 1)
 Proof: run digital | test abi_modules_name_no_analog_or_owner_item ... ok
 
-**C45** - The old engine's unit tests pass unchanged (SAD-21)
-Proof: `cargo test -p piperine-digital-solver --lib 2>&1 | grep -E '^test result: ok\. 27 passed'`
+**C45** - The old engine's unit tests pass unchanged (SAD-21) (retired by code-clarity T155: the old engine unit tests were removed with the two-phase engine (MD-62, commit 3bdbc5fca); the crate has 2 unit tests; red at base 93c831ffc)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C46** - `HORIZON` is bounded by the commits other reactions make in the same microstep, whatever the call order (SAD-23, AC 11; round-1 finding 1)
 Proof: run digital | test horizon_counts_the_commits_other_reactions_make_in_the_same_microstep ... ok

@@ -32,14 +32,14 @@ in the foreground; stop when `df /` passes 92 %. Where worktrees share the targe
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md`, `crates/piperine-lang/tests/suite_hygiene.rs`, `crates/piperine-solver/tests/workspace_shape.rs`, `.specs/STATE.md` MD-13, MD-28, MD-38, MD-72.
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md`, `crates/piperine-language/tests/suite_hygiene.rs`, `crates/piperine-solver/tests/workspace_shape.rs`, `.specs/STATE.md` MD-13, MD-28, MD-38, MD-72.
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
 | Harness library (`piperine-parity/src/scenario/*.rs`) | unit | every method 1:1 to BS-02's criteria on hand-built tables; every panic and `None` path; a batch with a failing run | inline `#[cfg(test)] mod tests` in each file | `cargo test -p piperine-parity --lib scenario::` |
 | Scenario package and root target (`tests/e2e/buck/`, `tests/buck_scenarios.rs`) | integration | one test per criterion of BS-01, BS-03 to BS-08, each printing the value it measured; every family's S10 | `tests/buck_scenarios.rs` | `cargo test -p piperine --test buck_scenarios -- --nocapture` |
 | The buck model (`examples/buck/src/*.msl`) | integration | the fixed behaviour counted against SPEC, not against a model of the code | `crates/piperine-parity/tests/buck_*.rs` | `cargo test -p piperine-parity --test buck_supervisor` |
-| Pinned prints (`crates/piperine-lang/tests/fixtures/elab/buck.txt`) | integration | the pin moves only by the intended line | `crates/piperine-lang/tests/elab_buck.rs` | `cargo test -p piperine-lang --test elab_buck` |
+| Pinned prints (`crates/piperine-language/tests/fixtures/elab/buck.txt`) | integration | the pin moves only by the intended line | `crates/piperine-language/tests/elab_buck.rs` | `cargo test -p piperine-language --test elab_buck` |
 | Records (`examples/buck/SPEC.md`, `README.md`, `GAPS.md`) | integration | each record claim read as text | `crates/piperine-cli/tests/docs.rs` | `cargo test -p piperine-cli --test docs` |
 | `examples/buck/Piperine.toml` (unchanged) | integration | its two runs stay | `crates/piperine-cli/tests/buck.rs` | `cargo test -p piperine-cli --test buck the_buck_has_its_bench_and_two_runs` |
 
@@ -257,7 +257,7 @@ T13 → T15
 
 ### T7: The hiccup lasts 1000 samples
 
-**What**: `examples/buck/src/supervisor.msl` enters `Hiccup` with `retry <- HICCUP_SAMPLES - 1`, so `SoftStart` comes at the 1000th sample after the entry (SPEC §8.5, design "Risks"); the reference model in `crates/piperine-parity/tests/buck_supervisor.rs` sets `hiccup_left = 999` with a comment citing §8.5; the new test `each_hiccup_lasts_1000_samples` counts, in the observed run, the samples from each entry into `Hiccup` to the next `SoftStart` and asserts 1000 against SPEC's number, not against the model; the pinned print `crates/piperine-lang/tests/fixtures/elab/buck.txt` changes by that one constant.
+**What**: `examples/buck/src/supervisor.msl` enters `Hiccup` with `retry <- HICCUP_SAMPLES - 1`, so `SoftStart` comes at the 1000th sample after the entry (SPEC §8.5, design "Risks"); the reference model in `crates/piperine-parity/tests/buck_supervisor.rs` sets `hiccup_left = 999` with a comment citing §8.5; the new test `each_hiccup_lasts_1000_samples` counts, in the observed run, the samples from each entry into `Hiccup` to the next `SoftStart` and asserts 1000 against SPEC's number, not against the model; the pinned print `crates/piperine-language/tests/fixtures/elab/buck.txt` changes by that one constant.
 **Where**: `examples/buck/src/supervisor.msl`
 **Depends on**: None
 **Reuses**: `buck_supervisor.rs` (its script reaches two hiccups)
@@ -267,7 +267,7 @@ T13 → T15
 
 - [x] `each_hiccup_lasts_1000_samples` fails before the model change and passes after it (run once each way, both outcomes in the handoff)
 - [x] `the_supervisor_follows_its_state_table` passes with the reference model at 999
-- [x] `cargo test -p piperine-lang --test elab_buck` passes with the pin's one line changed (`git diff --stat` shows one line in `buck.txt`)
+- [x] `cargo test -p piperine-language --test elab_buck` passes with the pin's one line changed (`git diff --stat` shows one line in `buck.txt`)
 - [x] `cargo test -p piperine-parity --test buck_closed_loop --test buck_whole` pass
 - [x] Gate check passes: `Run supervisor` and the Build line
 - [x] Test count: 1 new test
@@ -473,7 +473,7 @@ T13 → T15
 Proof: run scenarios | test the_package_declares_the_five_scenario_runs ... ok
 
 **C2** - Every run has top `Bench`, `max_step` and `print_step` 1e-8, `streams = ["checks"]`, `max_steps` 15000000 and the thirteen print entries. (BS-01, AC 2; T6)
-Proof: run scenarios | test every_run_samples_the_thirteen_signals_on_a_10_ns_grid ... ok
+Proof: run scenarios | test every_run_samples_the_thirteen_signals_on_a_10_nanoseconds_grid ... ok
 
 **C3** - Every run accepts a drive of the five ports at 0 and a timed set of `buck.vin_nom`, `buck.r_load`, `buck.r_step`. (BS-01, AC 3; T6)
 Proof: run scenarios | test every_run_accepts_the_five_ports_and_three_params ... ok
@@ -515,34 +515,34 @@ Proof: run harness | test scenario::discrete::tests::holds_names_the_first_row_t
 Proof: run harness | test scenario::stimulus::tests::a_ramp_sets_once_per_equal_step_and_ends_on_its_target ... ok
 
 **C16** - At 1.25 ms the `setpoint` run is in `Regulate` with `pgood` high and `vout` within 3.3 V ± 1 %. (BS-03, AC 1; T9)
-Proof: run scenarios | test setpoint_regulates_at_3_3_v_with_pgood_before_its_first_stimulus ... ok
+Proof: run scenarios | test setpoint_regulates_at_3_3_volts_with_pgood_before_its_first_stimulus ... ok
 
 **C17** - After the write of 168 the reference first reads 800 codes 0.544 ms ± 2 µs later. (BS-03, AC 2; T9)
-Proof: run scenarios | test s2_reference_reaches_800_codes_0_544_ms_after_the_write ... ok
+Proof: run scenarios | test scenario_2_reference_reaches_800_codes_0_544_milliseconds_after_the_write ... ok
 
 **C18** - `vout` settles into 5.0 V ± 1 % at 0.54 ms ± 0.05 ms after the write. (BS-03, AC 3; T9)
-Proof: run scenarios | test s2_vout_settles_into_5_v_within_1_percent_at_0_54_ms ... ok
+Proof: run scenarios | test scenario_2_vout_settles_into_5_volts_within_1_percent_at_0_54_milliseconds ... ok
 
 **C19** - `vout` stays at most 15 mV above 5.0 V from 1.25 ms to 2.00 ms. (BS-03, AC 4; T9)
-Proof: run scenarios | test s2_overshoot_is_at_most_15_mv ... ok
+Proof: run scenarios | test scenario_2_overshoot_is_at_most_15_millivolts ... ok
 
 **C20** - `pgood` is high in every row from 1.25 ms to 2.00 ms. (BS-03, AC 5; T9)
-Proof: run scenarios | test s2_pgood_stays_high ... ok
+Proof: run scenarios | test scenario_2_pgood_stays_high ... ok
 
 **C21** - After the write of 8 the reference first reads 160 codes 1.28 ms ± 2 µs later. (BS-03, AC 6; T9)
-Proof: run scenarios | test s2b_reference_reaches_160_codes_1_28_ms_after_the_write ... ok
+Proof: run scenarios | test scenario_2_variant_reference_reaches_160_codes_1_28_milliseconds_after_the_write ... ok
 
 **C22** - `vout` settles into 1.0 V ± 1 % at 1.38 ms ± 0.05 ms after the write. (BS-03, AC 7; T9)
-Proof: run scenarios | test s2b_vout_settles_into_1_v_within_1_percent_at_1_38_ms ... ok
+Proof: run scenarios | test scenario_2_variant_vout_settles_into_one_volt_within_1_percent_at_1_38_milliseconds ... ok
 
 **C23** - The inductor current goes below 0 A during S2b, its minimum printed. (BS-03, AC 8; T9)
-Proof: run scenarios | test s2b_inductor_current_goes_negative ... ok
+Proof: run scenarios | test scenario_2_variant_inductor_current_goes_negative ... ok
 
 **C24** - `buck.sink_oc` is low in every row of S2b. (BS-03, AC 9; T9)
-Proof: run scenarios | test s2b_sink_limit_never_trips ... ok
+Proof: run scenarios | test scenario_2_variant_sink_limit_never_trips ... ok
 
 **C25** - `fault` is `Clear` and `mode` is `Regulate` in every row of S2b. (BS-03, AC 10; T9)
-Proof: run scenarios | test s2b_no_over_voltage_fault ... ok
+Proof: run scenarios | test scenario_2_variant_no_over_voltage_fault ... ok
 
 **C26** - The `setpoint` run's `checks` hold records and none failed. (BS-08, AC 4; T9)
 Proof: run scenarios | test setpoint_passes_every_check ... ok
@@ -557,130 +557,130 @@ Proof: run scenarios | test every_family_reports_its_wall_time_and_rows ... ok
 Proof: run harness | test scenario::run::tests::a_failed_run_is_kept_as_its_message_and_the_others_still_run ... ok
 
 **C30** - At 1.25 ms the `load_line` run is in `Regulate` with `pgood` high and `vout` within 3.3 V ± 1 %. (BS-03, AC 1; T10)
-Proof: run scenarios | test load_line_regulates_at_3_3_v_with_pgood_before_its_first_stimulus ... ok
+Proof: run scenarios | test load_line_regulates_at_3_3_volts_with_pgood_before_its_first_stimulus ... ok
 
 **C31** - After the load step up `vout` stays within 165 mV of 3.3 V until 1.55 ms. (BS-04, AC 1; T10)
-Proof: run scenarios | test s3_load_step_up_stays_within_165_mv ... ok
+Proof: run scenarios | test scenario_3_load_step_up_stays_within_165_millivolts ... ok
 
 **C32** - After the load step down `vout` stays within 165 mV of 3.3 V until 1.85 ms. (BS-04, AC 2; T10)
-Proof: run scenarios | test s3_load_step_down_stays_within_165_mv ... ok
+Proof: run scenarios | test scenario_3_load_step_down_stays_within_165_millivolts ... ok
 
 **C33** - After the load step up `vout` settles into 3.3 V ± 1 % within 200 µs. (BS-04, AC 3; T10)
-Proof: run scenarios | test s3_load_step_up_recovers_within_200_us ... ok
+Proof: run scenarios | test scenario_3_load_step_up_recovers_within_200_microseconds ... ok
 
 **C34** - After the load step down `vout` settles into 3.3 V ± 1 % within 200 µs. (BS-04, AC 4; T10)
-Proof: run scenarios | test s3_load_step_down_recovers_within_200_us ... ok
+Proof: run scenarios | test scenario_3_load_step_down_recovers_within_200_microseconds ... ok
 
 **C35** - `pgood` is high in every row from 1.25 ms to 1.85 ms. (BS-04, AC 5; T10)
-Proof: run scenarios | test s3_pgood_stays_high ... ok
+Proof: run scenarios | test scenario_3_pgood_stays_high ... ok
 
 **C36** - `buck.oc` is low in every row from 1.25 ms to 1.85 ms. (BS-04, AC 6; T10)
-Proof: run scenarios | test s3_no_current_limit ... ok
+Proof: run scenarios | test scenario_3_no_current_limit ... ok
 
 **C37** - After the line step up `vout` stays within 165 mV of 3.3 V until 2.35 ms. (BS-04, AC 7; T10)
-Proof: run scenarios | test s4_line_step_up_stays_within_165_mv ... ok
+Proof: run scenarios | test scenario_4_line_step_up_stays_within_165_millivolts ... ok
 
 **C38** - After the line step down `vout` stays within 165 mV of 3.3 V until 2.65 ms. (BS-04, AC 8; T10)
-Proof: run scenarios | test s4_line_step_down_stays_within_165_mv ... ok
+Proof: run scenarios | test scenario_4_line_step_down_stays_within_165_millivolts ... ok
 
 **C39** - After the line step up `vout` settles into 3.3 V ± 1 % within 200 µs of the step's start. (BS-04, AC 9; T10)
-Proof: run scenarios | test s4_line_step_up_recovers_within_200_us ... ok
+Proof: run scenarios | test scenario_4_line_step_up_recovers_within_200_microseconds ... ok
 
 **C40** - After the line step down `vout` settles into 3.3 V ± 1 % within 200 µs of the step's start. (BS-04, AC 10; T10)
-Proof: run scenarios | test s4_line_step_down_recovers_within_200_us ... ok
+Proof: run scenarios | test scenario_4_line_step_down_recovers_within_200_microseconds ... ok
 
 **C41** - `fault` is `Clear` and `mode` is `Regulate` in every row from 2.05 ms to 2.65 ms. (BS-04, AC 11; T10)
-Proof: run scenarios | test s4_no_fault ... ok
+Proof: run scenarios | test scenario_4_no_fault ... ok
 
 **C42** - After `en` falls at 2.80 ms `mode` first reads `Off` within 2.02 µs. (BS-06, AC 6; T10)
-Proof: run scenarios | test s8_off_at_the_sample_after_en_falls ... ok
+Proof: run scenarios | test scenario_8_off_at_the_sample_after_enable_falls ... ok
 
 **C43** - Both gate commands are low in every row from one grid row after the entry into `Off` to the end. (BS-06, AC 7; T10)
-Proof: run scenarios | test s8_both_switches_stay_off ... ok
+Proof: run scenarios | test scenario_8_both_switches_stay_off ... ok
 
 **C44** - `pgood` is low from the entry into `Off` on. (BS-06, AC 8; T10)
-Proof: run scenarios | test s8_pgood_low_from_off ... ok
+Proof: run scenarios | test scenario_8_pgood_low_from_off ... ok
 
 **C45** - From 10 µs after the entry into `Off`, `vout` decreases in every row with a time constant within 1.452 ms ± 2 %. (BS-06, AC 9; T10)
-Proof: run scenarios | test s8_vout_decays_with_the_load_time_constant ... ok
+Proof: run scenarios | test scenario_8_vout_decays_with_the_load_time_constant ... ok
 
 **C46** - The `load_line` run's `checks` hold records and none failed. (BS-08, AC 4; T10)
 Proof: run scenarios | test load_line_passes_every_check ... ok
 
 **C47** - At 1.25 ms the `faults` run is in `Regulate` with `pgood` high and `vout` within 3.3 V ± 1 %. (BS-03, AC 1; T11)
-Proof: run scenarios | test faults_regulates_at_3_3_v_with_pgood_before_its_first_stimulus ... ok
+Proof: run scenarios | test faults_regulates_at_3_3_volts_with_pgood_before_its_first_stimulus ... ok
 
 **C48** - From the first rise of `buck.ctl.cut` to the entry into `Hiccup`, `cut` is high in every row. (BS-05, AC 1; T11)
-Proof: run scenarios | test s5_every_period_is_cut_until_hiccup ... ok
+Proof: run scenarios | test scenario_5_every_period_is_cut_until_hiccup ... ok
 
 **C49** - The inductor current stays at or below 7.6 A while current-limited. (BS-05, AC 2; T11)
-Proof: run scenarios | test s5_inductor_current_stays_at_or_below_7_6_a ... ok
+Proof: run scenarios | test scenario_5_inductor_current_stays_at_or_below_7_6_amperes ... ok
 
 **C50** - `Hiccup` with `OverCurrent` first appears 26.5 µs to 30.5 µs after the load step. (BS-05, AC 3; T11)
-Proof: run scenarios | test s5_hiccup_with_over_current_26_5_to_30_5_us_after_the_step ... ok
+Proof: run scenarios | test scenario_5_hiccup_with_over_current_26_5_to_30_5_microseconds_after_the_step ... ok
 
 **C51** - `pgood` is low no later than 8 µs after the first ADC code outside `reference ± reference/16`. (BS-05, AC 4; T11)
-Proof: run scenarios | test s5_pgood_falls_within_8_us_of_the_deviation ... ok
+Proof: run scenarios | test scenario_5_pgood_falls_within_8_microseconds_of_the_deviation ... ok
 
 **C52** - Both gate commands are low in every row of the hiccup. (BS-05, AC 5; T11)
-Proof: run scenarios | test s5_both_switches_stay_off_in_hiccup ... ok
+Proof: run scenarios | test scenario_5_both_switches_stay_off_in_hiccup ... ok
 
 **C53** - `SoftStart` first appears 2.000 ms after the entry into `Hiccup`, within one grid row, with `load_step` still high. (BS-05, AC 6; T11)
-Proof: run scenarios | test s5_retry_comes_2_ms_after_the_hiccup_with_the_overload_on ... ok
+Proof: run scenarios | test scenario_5_retry_comes_2_milliseconds_after_the_hiccup_with_the_overload_on ... ok
 
 **C54** - With the overload removed during the retry, `mode` reaches `Regulate` and `fault` reads `Clear` from that row on. (BS-05, AC 7; T11)
-Proof: run scenarios | test s5_retry_without_the_overload_regulates_and_clears_the_fault ... ok
+Proof: run scenarios | test scenario_5_retry_without_the_overload_regulates_and_clears_the_fault ... ok
 
 **C55** - `buck.sink_oc` rises at least once between `inject`'s edge and the entry into `Hiccup`. (BS-05, AC 8; T11)
-Proof: run scenarios | test s6_sink_limit_trips ... ok
+Proof: run scenarios | test scenario_6_sink_limit_trips ... ok
 
 **C56** - The minimum inductor current during the back-drive is within −3.0 A ± 0.1 A. (BS-05, AC 9; T11)
-Proof: run scenarios | test s6_inductor_current_is_held_at_minus_3_a ... ok
+Proof: run scenarios | test scenario_6_inductor_current_is_held_at_minus_3_amperes ... ok
 
 **C57** - `Hiccup` with `OverVoltage` first appears no earlier than the first row of `vout` above 3.81 V and no later than 4.52 µs after it. (BS-05, AC 10; T11)
-Proof: run scenarios | test s6_over_voltage_within_two_samples_of_3_81_v ... ok
+Proof: run scenarios | test scenario_6_over_voltage_within_two_samples_of_3_81_volts ... ok
 
 **C58** - The time from `inject`'s edge to the OVP entry and the rise rate of `vout` are printed. (BS-05, AC 11; T11)
-Proof: run scenarios | test s6_reports_its_timing_and_rise_rate ... ok
+Proof: run scenarios | test scenario_6_reports_its_timing_and_rise_rate ... ok
 
 **C59** - Both gate commands are low in every row from one grid row after the OVP entry to the end. (BS-05, AC 12; T11)
-Proof: run scenarios | test s6_both_switches_stay_off_after_over_voltage ... ok
+Proof: run scenarios | test scenario_6_both_switches_stay_off_after_over_voltage ... ok
 
 **C60** - The `faults` run's `checks` hold records and none failed. (BS-08, AC 4; T11)
 Proof: run scenarios | test faults_passes_every_check ... ok
 
 **C61** - At 1.25 ms the `brownout` run is in `Regulate` with `pgood` high and `vout` within 3.3 V ± 1 %. (BS-03, AC 1; T12)
-Proof: run scenarios | test brownout_regulates_at_3_3_v_with_pgood_before_its_first_stimulus ... ok
+Proof: run scenarios | test brownout_regulates_at_3_3_volts_with_pgood_before_its_first_stimulus ... ok
 
 **C62** - `mode` first reads `Off` within 2.02 µs after `buck.vin` falls through 8.0 V, and not before. (BS-06, AC 1; T12)
-Proof: run scenarios | test s7_off_at_the_sample_after_vin_falls_through_8_v ... ok
+Proof: run scenarios | test scenario_7_off_at_the_sample_after_vin_falls_through_8_volts ... ok
 
 **C63** - Both gate commands are low in every `Off` row from one grid row after its entry. (BS-06, AC 2; T12)
-Proof: run scenarios | test s7_both_switches_off_while_off ... ok
+Proof: run scenarios | test scenario_7_both_switches_off_while_off ... ok
 
 **C64** - `pgood` is low in every `Off` row. (BS-06, AC 3; T12)
-Proof: run scenarios | test s7_pgood_low_while_off ... ok
+Proof: run scenarios | test scenario_7_pgood_low_while_off ... ok
 
 **C65** - `fault` keeps its pre-brown-out value (`Clear`) in every `Off` row. (BS-06, AC 4; T12)
-Proof: run scenarios | test s7_fault_unchanged_while_off ... ok
+Proof: run scenarios | test scenario_7_fault_unchanged_while_off ... ok
 
 **C66** - `mode` first reads `SoftStart` within 2.02 µs after `buck.vin` rises through 8.5 V, and reads `Off` until that crossing. (BS-06, AC 5; T12)
-Proof: run scenarios | test s7_soft_start_at_the_sample_after_vin_rises_through_8_5_v ... ok
+Proof: run scenarios | test scenario_7_soft_start_at_the_sample_after_vin_rises_through_8_5_volts ... ok
 
 **C67** - The `brownout` run's `checks` hold records and none failed. (BS-08, AC 4; T12)
 Proof: run scenarios | test brownout_passes_every_check ... ok
 
 **C68** - The mean of `vout` in each corner's window is within ± 6.5, ± 14.7 or ± 20 mV of 0.8, 3.3 or 5.0 V. (BS-07, AC 1; T13)
-Proof: run scenarios | test s9_dc_error_within_section_4_3_at_every_corner ... ok
+Proof: run scenarios | test scenario_9_dc_error_within_section_4_3_at_every_corner ... ok
 
 **C69** - The peak-to-peak of `vout` in each corner's window is at most 10 mV. (BS-07, AC 2; T13)
-Proof: run scenarios | test s9_ripple_at_most_10_mv_at_every_corner ... ok
+Proof: run scenarios | test scenario_9_ripple_at_most_10_millivolts_at_every_corner ... ok
 
 **C70** - The peak-to-peak of `buck.code` in each corner's window is at most 1 code. (BS-07, AC 3; T13)
-Proof: run scenarios | test s9_no_idle_tone_above_1_code_at_every_corner ... ok
+Proof: run scenarios | test scenario_9_no_idle_tone_above_1_code_at_every_corner ... ok
 
 **C71** - The means of each window's two halves differ by at most 6.25 mV; an unsettled corner fails named as such. (BS-07, AC 4; T13)
-Proof: run scenarios | test s9_every_corner_is_settled ... ok
+Proof: run scenarios | test scenario_9_every_corner_is_settled ... ok
 
 **C72** - The `steady_state` run's `checks` hold records and none failed. (BS-08, AC 4; T13)
 Proof: run scenarios | test steady_state_passes_every_check ... ok

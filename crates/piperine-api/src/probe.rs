@@ -1,4 +1,4 @@
-//! `Probe`: a thing a table column shows (CLI-05 AC 3 to 6). A node's potential, a discrete
+//! `Probe`: a thing a table column shows. A node's potential, a discrete
 //! net's value, or `i(<instance>)`, the flow of the instance's first potential branch. An entry
 //! is written in full or relative to the top; one that names nothing is `E0801`, before any
 //! analysis runs.
@@ -8,52 +8,121 @@ use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance
 
 use crate::composite::CellShape;
 use crate::failure::Failure;
-use crate::table::Cell;
-use crate::held::Held;
+use crate::table::TableCell;
+use crate::held::ApiHeld;
 
 /// A column's signal, with its full path and what the solver knows it by.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Probe {
     /// The potential of the node at `path`.
-    Node { path: String, id: NodeIdentifier },
+    Node {
+        /// Full node path.
+        path: String,
+        /// Node identifier used by the solver.
+        id: NodeIdentifier,
+    },
     /// The value of the discrete net at `path`, of type `ty`.
-    Net { path: String, ty: ValueType },
+    Net {
+        /// Full net path.
+        path: String,
+        /// Type used to decode the net's value.
+        value_type: ValueType,
+    },
     /// The value of the discrete net at `path` when it holds an enum, a tuple, an array, a struct or an
     /// `Option`, read by `shape`; with `leaf`, the one leaf of it the entry named (`Top.st.n`,
     /// `Top.v[2]`), which a column shows alone; with `written`, the name the entry wrote for that leaf when it is not the
     /// net's path and leaf (`Top.lanes[1].a`, a field of an element of an array of bundles, is the leaf `[1]` of the net
     /// `Top.lanes.a`), which the column is named by.
-    Shaped { path: String, shape: CellShape, leaf: Option<String>, written: Option<String> },
+    Shaped {
+        /// Full path of the net holding the value.
+        path: String,
+        /// Shape used to decode the value.
+        shape: CellShape,
+        /// Selected leaf, or none for the whole value.
+        leaf: Option<String>,
+        /// Original leaf name when it differs from the net path and leaf.
+        written: Option<String>,
+    },
     /// The flow of the instance at `instance`: its first potential branch's.
-    Flow { instance: String, branch: BranchIdentifier },
+    Flow {
+        /// Full path of the instance.
+        instance: String,
+        /// Its first potential branch, as identified by the solver.
+        branch: BranchIdentifier,
+    },
     /// The value of the param `path` (`<instance>.<param>`), of type `ty`, as the run uses it:
     /// the elaborated value, or the one a `set` gave. Every row shows the same value.
-    Param { path: String, ty: ValueType },
+    Param {
+        /// Full parameter path.
+        path: String,
+        /// Type used to decode the parameter.
+        value_type: ValueType,
+    },
     /// The one flow contribution `term` of the instance `instance`, which has no potential
     /// branch: its value at each solution.
-    Term { instance: String, term: String },
+    Term {
+        /// Full path of the instance.
+        instance: String,
+        /// Name of its flow contribution.
+        term: String,
+    },
     /// An array declared with no element (`signal none: [Bit<u8>; 0]`): no net holds it, and it reads `[]` at every
-    /// row (composite-values CV-28).
-    Empty { path: String },
+    /// row.
+    Empty {
+        /// Full path of the empty array.
+        path: String,
+    },
 }
 
 /// Where a probe's value sits in a run, found before the run starts.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Column {
     /// The index of a node or a flow in the analog solution.
-    Unknown { index: usize },
+    Unknown {
+        /// Index in the analog solution.
+        index: usize,
+    },
     /// A discrete net, by its id in the digital plan, with its type.
-    Net { id: u32, ty: ValueType },
+    Net {
+        /// Net identifier in the digital plan.
+        id: u32,
+        /// Type used to decode the value.
+        value_type: ValueType,
+    },
     /// A discrete net holding a composite or an enum, by its id in the digital plan and its path (the
     /// net's own, whatever leaf the column shows), and how to read it.
-    Shaped { id: u32, path: String, shape: CellShape, leaf: Option<String> },
+    Shaped {
+        /// Net identifier in the digital plan.
+        id: u32,
+        /// Full path of the net holding the value.
+        path: String,
+        /// Shape used to decode the value.
+        shape: CellShape,
+        /// Selected leaf, or none for the whole value.
+        leaf: Option<String>,
+    },
     /// A net of an array of carriers, by its id in the digital plan: read at every step as the bytes of its elements one after
-    /// another, since a change of one element names no element to a recorder (composite-values CV-28).
-    Array { id: u32, shape: CellShape, leaf: Option<String> },
+    /// another, since a change of one element names no element to a recorder.
+    Array {
+        /// Net identifier in the digital plan.
+        id: u32,
+        /// Shape used to decode the array.
+        shape: CellShape,
+        /// Selected leaf, or none for the whole array.
+        leaf: Option<String>,
+    },
     /// A param, by the id of its net in the digital plan, with its type: the value only.
-    Param { id: u32, ty: ValueType },
+    Param {
+        /// Parameter net identifier in the digital plan.
+        id: u32,
+        /// Type used to decode the value.
+        value_type: ValueType,
+    },
     /// A param no net holds, read from the host's table over the run.
-    Held { held: Held },
+    Held {
+        /// Value held in the host's table over the run.
+        held: ApiHeld,
+    },
     /// The array of no element: the same empty array at every step.
     Empty,
 }
@@ -118,7 +187,7 @@ impl Probe {
             for path in full(instance) {
                 let Some(found) = ir.instance_at(&path) else { continue };
                 if let Some(declared) = found.body().params().iter().find(|p| p.name == param) {
-                    return Ok(Probe::Param { path: format!("{}.{param}", found.path()), ty: declared.ty.clone() });
+                    return Ok(Probe::Param { path: format!("{}.{param}", found.path()), value_type: declared.value_type.clone() });
                 }
             }
         }
@@ -150,7 +219,7 @@ impl Probe {
     }
 
     /// The probes `entry` names: one, or for the name of an array of nodes (`Top.bl`) one per node, `Top.bl[0]` to
-    /// `Top.bl[K-1]`, each its own column (composite-values CV-28).
+    /// `Top.bl[K-1]`, each its own column.
     pub fn resolve_all(ir: &Ir, top: &str, entry: &str) -> Result<Vec<Probe>, Failure> {
         for path in [entry.to_string(), format!("{top}.{entry}")] {
             // the name may hold dots of its own (a hoisted placement's array is `p.none` in the body of `Top`), so every
@@ -171,35 +240,35 @@ impl Probe {
 
     /// Whether `net` is the net of a carrier the elaborator made for its own use (`CarrierRole::Internal`): a host never
     /// names it.
-    fn is_internal(net: &piperine_ir::Net<'_>) -> bool {
+    fn is_internal(net: &piperine_ir::NetHandle<'_>) -> bool {
         let declared = net.declared_by();
         declared.body().carriers().iter().enumerate().any(|(c, carrier)| carrier.role == piperine_ir::CarrierRole::Internal && declared.net(c).is_some_and(|n| n.path() == net.path()))
     }
 
     /// The type a net holds as a host reads it: its carrier's type, and for the net of an array of carriers the array of
-    /// them, every element in order (composite-values CV-28: `Top.lines` is `[false, true, ..]`, `Top.lines[3]` its leaf).
-    fn net_type(net: &piperine_ir::Net<'_>) -> ValueType {
+    /// them, every element in order (`Top.lines` is `[false, true, ..]`, `Top.lines[3]` its leaf).
+    fn net_type(net: &piperine_ir::NetHandle<'_>) -> ValueType {
         let declared = net.declared_by();
         let count = declared.body().carriers().iter().enumerate().find(|(c, _)| declared.net(*c).is_some_and(|n| n.path() == net.path())).and_then(|(_, carrier)| carrier.count);
         match count {
-            Some(count) => ValueType::Array(Box::new(net.ty().clone()), count),
-            None => net.ty().clone(),
+            Some(count) => ValueType::Array(Box::new(net.value_type().clone()), count),
+            None => net.value_type().clone(),
         }
     }
 
     /// The probe of the discrete net `path` of type `ty`: a plain one for a scalar, a shaped one for an
     /// enum, a tuple, an array, a struct or an `Option`, which reads its parts and an enum's variant name.
     fn of_net(ir: &Ir, ty: &ValueType, path: String, leaf: Option<String>) -> Probe {
-        let scalar = matches!(ty, ValueType::Bool | ValueType::F64 | ValueType::UInt(_) | ValueType::Int(_));
+        let scalar = matches!(ty, ValueType::Bool | ValueType::F64 | ValueType::UnsignedInteger(_) | ValueType::Integer(_));
         match CellShape::of(ir, ty) {
             Some(shape) if !scalar => Probe::Shaped { path, shape, leaf, written: None },
-            _ => Probe::Net { ty: ir.carried(ty), path },
+            _ => Probe::Net { value_type: ir.carried(ty), path },
         }
     }
 
     /// The net a path names with a leaf after it: `Top.st.n` is the leaf `n` of the net `Top.st`,
     /// `Top.v[2]` the leaf `[2]` of `Top.v`. The longest net path wins.
-    fn leaf_of<'ir>(ir: &'ir Ir, entry: &str) -> Option<(piperine_ir::Net<'ir>, String)> {
+    fn leaf_of<'ir>(ir: &'ir Ir, entry: &str) -> Option<(piperine_ir::NetHandle<'ir>, String)> {
         let (base, tail) = match entry.find('[') {
             Some(at) => entry.split_at(at),
             None => (entry, ""),
@@ -221,19 +290,19 @@ impl Probe {
     }
 
     /// The cell of an array of no element: `[]` at every row.
-    pub(crate) fn empty_array() -> Cell {
-        Cell::Composite(Box::new(crate::composite::CompositeCell::Array(Vec::new())))
+    pub(crate) fn empty_array() -> TableCell {
+        TableCell::Composite(Box::new(crate::composite::CompositeCell::Array(Vec::new())))
     }
 
     /// The value a shaped probe shows from the bytes of its net: the whole value, or the one leaf.
-    pub(crate) fn shown(shape: &CellShape, leaf: Option<&str>, bytes: &[u8]) -> Result<Cell, Failure> {
+    pub(crate) fn shown(shape: &CellShape, leaf: Option<&str>, bytes: &[u8]) -> Result<TableCell, Failure> {
         let value = shape.decode(bytes)?;
         match (leaf, value) {
             (None, value) => Ok(value),
             // a leaf of a variant the value does not hold, or the `value` of an absent `Option`, is the absent cell at this row
-            (Some(leaf), Cell::Composite(whole)) => match whole.leaf(leaf) {
+            (Some(leaf), TableCell::Composite(whole)) => match whole.leaf(leaf) {
                 Some(cell) => Ok(cell),
-                None if shape.can_hold_leaf(leaf) => Ok(Cell::Absent),
+                None if shape.can_hold_leaf(leaf) => Ok(TableCell::Absent),
                 None => Err(Failure::Backend(format!("the value has no leaf `{leaf}`"))),
             },
             (Some(leaf), other) => (leaf.is_empty()).then_some(other).ok_or_else(|| Failure::Backend(format!("the value has no leaf `{leaf}`"))),
@@ -245,10 +314,10 @@ impl Probe {
     pub fn defaults(ir: &Ir, top: &str) -> Vec<Probe> {
         let Some(instance) = ir.instance_at(top) else { return Vec::new() };
         let body = instance.body();
-        let mut declared: Vec<(&piperine_ir::Origin, &str)> = body.nodes().iter().map(|n| (&n.origin, n.name.as_str())).collect();
+        let mut declared: Vec<(&piperine_ir::IrOrigin, &str)> = body.nodes().iter().map(|n| (&n.origin, n.name.as_str())).collect();
         // a carrier the elaborator made for its own use is no name of the source (`CarrierRole::Internal`)
         declared.extend(body.carriers().iter().filter(|c| c.role != piperine_ir::CarrierRole::Internal).map(|c| (&c.origin, c.name.as_str())));
-        declared.sort_by_key(|(o, _)| (o.file.clone(), o.line, o.col));
+        declared.sort_by_key(|(o, _)| (o.file.clone(), o.line, o.column));
         declared.into_iter().filter_map(|(_, name)| Probe::resolve(ir, top, name).ok()).collect()
     }
 
@@ -285,16 +354,16 @@ impl Probe {
                 }
                 Ok(Column::Shaped { id: at, path: path.clone(), shape: shape.clone(), leaf: leaf.clone() })
             }
-            Probe::Net { path, ty } | Probe::Param { path, ty } => {
+            Probe::Net { path, value_type: ty } | Probe::Param { path, value_type: ty } => {
                 let bound = circuit.bound();
                 let at = bound.digital.plan().nets.iter().position(|n| n.name == *path).ok_or_else(|| none("no net of the digital plan has that path"))? as u32;
-                Ok(if matches!(self, Probe::Param { .. }) { Column::Param { id: at, ty: ty.clone() } } else { Column::Net { id: at, ty: ty.clone() } })
+                Ok(if matches!(self, Probe::Param { .. }) { Column::Param { id: at, value_type: ty.clone() } } else { Column::Net { id: at, value_type: ty.clone() } })
             }
         }
     }
 
-    /// [`Probe::column`], a param the circuit has no net for read from `held` (HII-09 AC 1).
-    pub fn column_with(&self, circuit: &CircuitInstance, held: &[Held]) -> Result<Column, Failure> {
+    /// [`Probe::column`], a param the circuit has no net for read from `held`.
+    pub fn column_with(&self, circuit: &CircuitInstance, held: &[ApiHeld]) -> Result<Column, Failure> {
         match self {
             Probe::Param { path, .. } => match held.iter().find(|h| h.path == *path) {
                 Some(found) => Ok(Column::Held { held: found.clone() }),
@@ -304,10 +373,12 @@ impl Probe {
         }
     }
 
+    /// Resolves an analog variable to its circuit unknown column, if present.
     fn unknown(circuit: &CircuitInstance, variable: AnalogVariable) -> Option<Column> {
-        circuit.netlist().reference_for(&variable)?.idx().map(|index| Column::Unknown { index })
+        circuit.netlist().reference_for(&variable)?.index().map(|index| Column::Unknown { index })
     }
 
+    /// Reports why a requested probe cannot be resolved.
     fn nothing(entry: &str, why: &str) -> Failure {
         Failure::Host { code: "E0801", message: format!("`{entry}` names nothing in the design: {why}") }
     }

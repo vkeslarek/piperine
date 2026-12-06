@@ -8,6 +8,10 @@
 //! - [`commands`]: one struct per command.
 //! - [`exit`]: the three exit codes.
 //! - [`render`]: the text a user reads: tables, numbers, record lines and failures.
+//!
+//! Data path: `Cli` → `Invocation` → a command of `commands` → `CliExit`.
+
+#![deny(missing_docs)]
 
 pub mod cli;
 pub mod commands;
@@ -15,4 +19,4 @@ pub mod exit;
 pub mod render;
 
 pub use cli::{Cli, Invocation};
-pub use exit::Exit;
+pub use exit::CliExit;

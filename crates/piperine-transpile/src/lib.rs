@@ -2,40 +2,39 @@
 //! source text, built by `rustc` into a `cdylib` that exports `piperine_abi_1`, cached by hash
 //! and loaded into the solver. Each body is planned by `piperine-plan`, the plan the interpreter
 //! runs, so both backends give the solver the same shapes. Module `transpiler` holds the
-//! [`Transpiler`]: planning, printing and compiling a design.
+//! [`Transpiler`]: planning, printing and compiling a design. Module `linker` checks that the host
+//! can link a `cdylib`, and module `toolchain` downloads the pinned Rust compiler on first use.
+//!
+//! - `transpiler`, `print`, `runtime`, `abi_source`: the design printed as Rust, with the runtime and the ABI sources it links;
+//! - `rustc`, `toolchain`, `linker`, `settings`: finding or downloading the compiler, linking, and the environment it reads;
+//! - `cache`, `load`, `shape_check`, `error`: the cache of built libraries, loading one and holding it to the plan's shape, and
+//!   every way it fails.
+//!
+//! Data path: `Ir` → `BodyPlan` → `Transpiler` → `Compiled` (cached in a `Cache`, loaded as `Loaded`).
+
+#![deny(missing_docs)]
 
 mod abi_source;
 mod cache;
 mod compiled;
 mod error;
+mod linker;
 mod load;
 pub mod print;
-pub mod rt;
+pub mod runtime;
 mod rustc;
 mod shape_check;
 mod settings;
 mod transpiler;
+mod toolchain;
 
 pub use abi_source::AbiSource;
-pub use cache::{Cache, Entry, Key, Manifest};
-pub use compiled::{Compiled, Report};
-pub use error::Error;
+pub use cache::{Cache, CacheEntry, Key, CacheManifest};
+pub use compiled::{Compiled, CompiledReport};
+pub use error::TranspileError;
 pub use load::Loaded;
-pub use rustc::Rustc;
-pub use settings::Settings;
+pub use linker::Linker;
+pub use rustc::{CompilerSearch, Rustc};
+pub use settings::{Mirror, Settings};
+pub use toolchain::{Component, Toolchain};
 pub use transpiler::Transpiler;
-
-#[cfg(test)]
-#[allow(dead_code)]
-#[path = "../../piperine-ir/tests/support/devices.rs"]
-mod devices;
-
-#[cfg(test)]
-#[allow(dead_code)]
-#[path = "../../piperine-ir/tests/support/digital.rs"]
-mod digital;
-
-#[cfg(test)]
-#[allow(dead_code)]
-#[path = "../tests/support/alone.rs"]
-mod alone;

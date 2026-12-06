@@ -66,4 +66,4 @@ Two rows the design lacked: a contribution under an `if` is refused before a `li
 - Facts 1 and 2 (before-run `CHANGED`/`PREVIOUS`): T33, reported to the orchestrator before phase 5.
 - Fact 8: T21, plus its `reject.rs` rewrite.
 - `Frame` and `no_locals` live in `carriers.rs`, `compound.rs` and `drives.rs`: T20, T27, T30 read those files.
-- `Terminal::Own` needs one arm in `piperine-lang/src/elab/place.rs:124` as well as `piperine-plan`, `piperine-transpile` and `piperine-interp` (T2).
+- `Terminal::Own` needs one arm in `piperine-language/src/elab/place.rs:124` as well as `piperine-plan`, `piperine-transpile` and `piperine-interpreter` (T2).

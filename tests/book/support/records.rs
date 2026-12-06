@@ -1,7 +1,8 @@
 //! `KeptRecords`: the sink a Book test hands to a run, so the records the run emits can be read
 //! afterwards in the order the solver delivered them.
 
-use piperine::{Cell, CompositeCell, Field, Record, RecordSink};
+use piperine::{TableCell, CompositeCell, ApiRecordField, Record, RecordSink};
+use piperine_parity::table_columns::TableColumns;
 
 /// A `RecordSink` that keeps every record it is handed.
 #[derive(Default)]
@@ -28,14 +29,14 @@ pub struct Fields;
 
 impl Fields {
     /// The value of the field `name` of `record`. Panics naming the field when there is none.
-    pub fn of<'a>(record: &'a Record, name: &str) -> &'a Field {
+    pub fn of<'a>(record: &'a Record, name: &str) -> &'a ApiRecordField {
         &record.fields.iter().find(|(field, _)| field == name).unwrap_or_else(|| panic!("no field `{name}` in {:?}", record.fields)).1
     }
 
     /// The real number of the field `name` of `record`. Panics when the field is not a real number.
     pub fn real(record: &Record, name: &str) -> f64 {
         match Self::of(record, name) {
-            Field::Real(value) => *value,
+            ApiRecordField::Real(value) => *value,
             other => panic!("field `{name}`: a real number, found {other:?}"),
         }
     }
@@ -46,12 +47,12 @@ pub struct Rows;
 
 impl Rows {
     /// The text of a field: a variant by its name, a flag as `true` or `false`, a number as itself.
-    fn text(field: &Field) -> String {
+    fn text(field: &ApiRecordField) -> String {
         match field {
-            Field::Variant(name) | Field::Text(name) => name.clone(),
-            Field::Bool(flag) => flag.to_string(),
-            Field::Int(number) => number.to_string(),
-            Field::Real(number) => format!("{number:e}"),
+            ApiRecordField::Variant(name) | ApiRecordField::Text(name) => name.clone(),
+            ApiRecordField::Bool(flag) => flag.to_string(),
+            ApiRecordField::Integer(number) => number.to_string(),
+            ApiRecordField::Real(number) => format!("{number:e}"),
             other => format!("{other:?}"),
         }
     }
@@ -75,18 +76,18 @@ pub struct DrivenCells;
 impl DrivenCells {
     /// The level and the strength of a `Driven` cell, `1 Pull`: the text of `v`, a space, the name of `s`'s variant. Panics
     /// naming the cell when it is no `Driven`.
-    pub fn text(cell: &Cell) -> String {
-        let Cell::Composite(composite) = cell else { panic!("a `Driven` cell, found {cell:?}") };
+    pub fn text(cell: &TableCell) -> String {
+        let TableCell::Composite(composite) = cell else { panic!("a `Driven` cell, found {cell:?}") };
         let CompositeCell::Struct { name, fields, .. } = composite.as_ref() else { panic!("a `Driven` cell, found {cell:?}") };
         match (name.as_str(), fields.as_slice()) {
-            ("Driven", [(_, CompositeCell::Scalar(Cell::Text(level))), (_, CompositeCell::Variant { variant, .. })]) => format!("{level} {variant}"),
+            ("Driven", [(_, CompositeCell::Scalar(TableCell::Text(level))), (_, CompositeCell::Variant { variant, .. })]) => format!("{level} {variant}"),
             _ => panic!("a `Driven` cell, found {cell:?}"),
         }
     }
 
     /// The cells of the column `column` of `table`, one text each, in row order.
     pub fn column(table: &piperine::Table, column: &str) -> Vec<String> {
-        let at = table.columns.iter().position(|name| name == column).unwrap_or_else(|| panic!("no column `{column}` in {:?}", table.columns));
+        let at = TableColumns::position(table, column);
         table.rows.iter().map(|row| Self::text(&row[at])).collect()
     }
 }

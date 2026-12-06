@@ -18,7 +18,7 @@ module HoldBench() {
     let osc = Osc(clk) { f: 10G };
     let hold = Hold(clk, d, q, ready, 2.0);
 }
-digital for HoldBench { on clk.rise() { emit!("seen", value = q.unwrap_or(0u8), some = q.is_some(), ready = ready); } }
+digital for HoldBench { on clk.rise() { emit("seen", value: q.unwrap_or(0u8), some: q.is_some(), ready: ready); } }
 
 // A bank writes every element of its `out` array at the first edge.
 module Bank<const ROWS: usize>(in clk: Bit, out word: [Bit; ROWS] = [false; ROWS]) {}
@@ -38,7 +38,7 @@ module WindowBench() {
 }
 digital for WindowBench {
     on clk.rise() {
-        emit!("seen", w0 = whole[0], w1 = whole[1], w2 = whole[2], w3 = whole[3],
-              a0 = grid[0][0], a1 = grid[0][1], a2 = grid[0][2], b0 = grid[1][0], b1 = grid[1][1], b2 = grid[1][2]);
+        emit("seen", w0: whole[0], w1: whole[1], w2: whole[2], w3: whole[3],
+              a0: grid[0][0], a1: grid[0][1], a2: grid[0][2], b0: grid[1][0], b1: grid[1][1], b2: grid[1][2]);
     }
 }

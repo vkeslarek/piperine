@@ -1,22 +1,22 @@
 //! The transpiler of a checked `Ir`: each body that runs is planned, and the design is printed as Rust and
 //! compiled: print, key, look in the cache, build on a miss (the ABI `rlib` once, then the design's `cdylib`),
-//! load (design "Architecture Overview"; RS-01 to RS-04, RS-08). Nothing in `compile` runs during an analysis: a
+//! load (design "Architecture Overview"). Nothing in `compile` runs during an analysis: a
 //! design is compiled once, before the first one.
 
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
-use piperine_ir::{Body, BodyId, Broken, Expr, Ir, ValueType};
+use piperine_ir::{Body, BodyId, Broken, Expression, Ir, ValueType};
 use piperine_plan::BodyPlan;
 
 use crate::abi_source::AbiSource;
-use crate::cache::{Cache, Entry, Key};
-use crate::compiled::{Compiled, Report};
-use crate::error::Error;
+use crate::cache::{Cache, CacheEntry, Key};
+use crate::compiled::{Compiled, CompiledReport};
+use crate::error::TranspileError;
 use crate::load::Loaded;
 use crate::print::{self, LibraryPrinter};
-use crate::rt::{Runtime, RuntimeForms};
+use crate::runtime::{Runtime, RuntimeForms};
 use crate::rustc::Rustc;
 use crate::settings::Settings;
 
@@ -32,20 +32,20 @@ impl Transpiler {
     /// Accepts an `Ir` whose `check()` is empty, by the interpreter's rule; otherwise returns
     /// `Error::Rejected` with the entries. A body runs when it has an `analog` block, a node
     /// with an initial potential or a digital form.
-    pub fn new(ir: Arc<Ir>) -> Result<Transpiler, Error> {
+    pub fn new(ir: Arc<Ir>) -> Result<Transpiler, TranspileError> {
         let entries = ir.check();
         if !entries.is_empty() {
-            return Err(Error::Rejected(entries));
+            return Err(TranspileError::Rejected(entries));
         }
         let mut plans = Vec::new();
         for body in ir.bodies() {
-            let runs = body.analog().is_some() || body.nodes().iter().any(|n| n.init.is_some()) || Transpiler::has_digital_form(body);
+            let runs = body.analog().is_some() || body.nodes().iter().any(|n| n.initial_value.is_some()) || Transpiler::has_digital_form(body);
             if !runs {
                 plans.push(None);
                 continue;
             }
             let plan = BodyPlan::build(body).map_err(|refused| {
-                Error::Rejected(vec![Broken { item: format!("body {}", body.name()), origin: body.origin().clone(), what: refused.to_string() }])
+                TranspileError::Rejected(vec![Broken { item: format!("body {}", body.name()), origin: body.origin().clone(), what: refused.to_string() }])
             })?;
             plans.push(Some(plan));
         }
@@ -73,60 +73,60 @@ impl Transpiler {
     }
 
     /// Whether the design holds a digital form in any body, so its runtime is the three files
-    /// of `rt` and not `real.rs` alone.
+    /// of `runtime` and not `real.rs` alone.
     pub fn digital(&self) -> bool {
         self.ir.bodies().any(Transpiler::has_digital_form)
     }
 
     /// Whether the design holds a loop or a recursive function, whose printed forms count with
-    /// `rt::Trips` and `rt::Depth` (`rt/control.rs`): its runtime is the files of `rt` and not
+    /// `runtime::Trips` and `runtime::ControlDepth` (`runtime/control.rs`): its runtime is the files of `runtime` and not
     /// `real.rs` alone.
     pub fn loops(&self) -> bool {
-        self.ir.expressions().any(|e| matches!(e, Expr::Loop { .. } | Expr::While { .. } | Expr::ForRange { .. }))
-            || self.ir.functions().any(|f| print::ValuePrinter::is_recursive(&self.ir, f.id()))
+        self.ir.expressions().any(|e| matches!(e, Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. }))
+            || self.ir.functions().any(|f| print::ExpressionPrinter::is_recursive(&self.ir, f.id()))
     }
 
     /// Whether a param of the design holds a type the pin carries beyond `f64` and `bool`: an
-    /// integer, an enum or an `Option` (PI-01 to PI-03). Its generated reads spell `rt::UInt` and
-    /// `rt::Carried`, so its runtime is the files of `rt` and not `real.rs` alone.
+    /// integer, an enum or an `Option`. Its generated reads spell `runtime::UnsignedInteger` and
+    /// `runtime::Carried`, so its runtime is the files of `runtime` and not `real.rs` alone.
     pub fn carried_params(&self) -> bool {
-        self.ir.bodies().any(|body| body.params().iter().any(|param| !matches!(param.ty, ValueType::F64 | ValueType::Bool)))
+        self.ir.bodies().any(|body| body.params().iter().any(|param| !matches!(param.value_type, ValueType::F64 | ValueType::Bool)))
     }
 
-    /// Whether the design holds an integer value: a constant, a cast or an operation of `rt::UInt` or `rt::Int`, which
-    /// an analog term spells too (`k as f64` of a loop variable), so its runtime is the files of `rt` and not
+    /// Whether the design holds an integer value: a constant, a cast or an operation of `runtime::UnsignedInteger` or `runtime::Integer`, which
+    /// an analog term spells too (`k as f64` of a loop variable), so its runtime is the files of `runtime` and not
     /// `real.rs` alone.
     pub fn integers(&self) -> bool {
-        self.ir.expression_types().any(|ty| matches!(ty, ValueType::Int(_) | ValueType::UInt(_)))
+        self.ir.expression_types().any(|ty| matches!(ty, ValueType::Integer(_) | ValueType::UnsignedInteger(_)))
     }
 
     /// Whether the design reads a session parameter or writes a trace: a trace's record is written by
-    /// `rt::Carried`, and a session parameter's pin holds an `Option<f64>` the design reads as one, so
-    /// its runtime is the files of `rt` and not `real.rs` alone.
+    /// `runtime::Carried`, and a session parameter's pin holds an `Option<f64>` the design reads as one, so
+    /// its runtime is the files of `runtime` and not `real.rs` alone.
     pub fn carried_sites(&self) -> bool {
         self.ir.bodies().any(|body| !body.session_parameters().is_empty() || !body.traces().is_empty())
     }
 
-    /// Whether the design derives a param from another: its derive functions read pins through `rt::Carried`.
+    /// Whether the design derives a param from another: its derive functions read pins through `runtime::Carried`.
     pub fn derives(&self) -> bool {
         !piperine_plan::DerivePlan::of(&self.ir).bindings().is_empty()
     }
 
     /// Whether the design uses a number width (`f32`, `f16`, `f128`, an integer wider than 64 bits), whose
-    /// generated code compiles the embedded numeric library (`rt/numbers/*.rs`) and `rt/widths.rs`: `f32` computes
+    /// generated code compiles the embedded numeric library (`runtime/numbers/*.rs`) and `runtime/widths.rs`: `f32` computes
     /// as Rust's own `f32`, but its pin bytes (`Carried`) and its `as` (`Convert`) live in that runtime.
     pub fn number_widths(&self) -> bool {
-        crate::print::widths::NumberTypes::used_by(&self.ir)
+        crate::print::expression::widths::NumberTypes::used_by(&self.ir)
     }
 
-    /// Whether the design holds a `table_model`, whose generated code builds an `rt::TableModel`.
+    /// Whether the design holds a `table_model`, whose generated code builds an `runtime::TableModel`.
     pub fn tables(&self) -> bool {
-        self.ir.expressions().any(|e| matches!(e, Expr::Table { .. } | Expr::TableSlope { .. }))
+        self.ir.expressions().any(|e| matches!(e, Expression::Table { .. } | Expression::TableSlope { .. }))
     }
 
     /// The design as one Rust source text (`design.rs`); a form with no lowering is
     /// `Error::Unsupported` and gives no text. The same `Ir` always gives the same bytes.
-    pub fn source(&self) -> Result<String, Error> {
+    pub fn source(&self) -> Result<String, TranspileError> {
         LibraryPrinter::design(&self.ir, &self.plans)
     }
 
@@ -134,21 +134,21 @@ impl Transpiler {
     /// `settings.cache`, and loads it.
     ///
     /// The cache key is the SHA-256 of the generated source, the runtime source, the embedded
-    /// ABI sources, the output of `rustc -vV` and the flags (RS-Q3). A hit invokes the compiler
+    /// ABI sources, the output of `rustc -vV` and the flags. A hit invokes the compiler
     /// zero times. A cached library whose bytes fail the manifest hash is removed and rebuilt
     /// once; a second failure is the load error. A compiler error is `Error::CompileFailed`
     /// with the compiler's standard error, and the generated source stays on disk where the
     /// error names it.
-    pub fn compile(&self, settings: &Settings) -> Result<Compiled, Error> {
+    pub fn compile(&self, settings: &Settings) -> Result<Compiled, TranspileError> {
         self.compile_announced(settings, &mut || {})
     }
 
     /// [`Transpiler::compile`], calling `building` once, before the compiler builds anything,
     /// when the cache does not hold the design: a host announces a compile while it runs.
-    pub fn compile_announced(&self, settings: &Settings, building: &mut dyn FnMut()) -> Result<Compiled, Error> {
+    pub fn compile_announced(&self, settings: &Settings, building: &mut dyn FnMut()) -> Result<Compiled, TranspileError> {
         let started = Instant::now();
         let source = self.source()?;
-        let mut report = Report { transpile: started.elapsed(), ..Report::default() };
+        let mut report = CompiledReport { transpile: started.elapsed(), ..CompiledReport::default() };
 
         let rustc = Rustc::locate(settings)?;
         let cache = Cache::at(&settings.cache)?;
@@ -160,7 +160,7 @@ impl Transpiler {
         // is removed and rebuilt. Only what was there at this look is removed: an entry is placed
         // complete in one rename, so a build that found nothing must not delete the entry a
         // concurrent build of the same design has placed since (RS-04 AC 4).
-        let present = cache.rust_dir().join(key.as_str()).exists();
+        let present = cache.rust_directory().join(key.as_str()).exists();
         let hit = cache.entry(&key).and_then(|entry| {
             let at = Instant::now();
             let opened = Loaded::open(&entry);
@@ -184,7 +184,7 @@ impl Transpiler {
         Compiled::bind(self.ir.clone(), &self.plans, entry, loaded, report)
     }
 
-    /// The cache keys of a design: its own, then the ABI library's (RS-Q3). A design's key is the SHA-256 of
+    /// The cache keys of a design: its own, then the ABI library's. A design's key is the SHA-256 of
     /// the generated `source`, the `runtime` files, the compiler's `version_text`, the flags and the `abi_files`
     /// (the name and text of each file of the ABI crate); the library's own key leaves out the first two. The ABI
     /// contract is edited in place and stays major 1, so its text is in the key: an entry built against an earlier
@@ -202,6 +202,7 @@ impl Transpiler {
         (Key::of(&parts), Key::of(&abi_parts))
     }
 
+    /// Builds the ABI and design through the cache, opens the library, and records build and load costs.
     fn build_and_open(
         &self,
         cache: &Cache,
@@ -210,8 +211,8 @@ impl Transpiler {
         rustc: &Rustc,
         source: &str,
         runtime: &[(&str, &str)],
-        report: &mut Report,
-    ) -> Result<(Entry, Loaded), Error> {
+        report: &mut CompiledReport,
+    ) -> Result<(CacheEntry, Loaded), TranspileError> {
         let at = Instant::now();
         let abi = cache.abi(abi_key, |staging| {
             let src = staging.join("src");
@@ -220,13 +221,13 @@ impl Transpiler {
         })?;
         let mut warnings = String::new();
         let entry = cache.build(key, rustc.version_text(), Rustc::FLAGS, |staging| {
-            let entry = Entry::at(staging);
+            let entry = CacheEntry::at(staging);
             Self::write(&entry.source(), source)?;
             for (path, text) in runtime {
                 let file = staging.join(path);
                 if let Some(dir) = file.parent() {
                     std::fs::create_dir_all(dir)
-                        .map_err(|e| Error::Cache { dir: dir.to_path_buf(), cause: e.to_string() })?;
+                        .map_err(|e| TranspileError::Cache { directory: dir.to_path_buf(), cause: e.to_string() })?;
                 }
                 Self::write(&file, text)?;
             }
@@ -241,8 +242,9 @@ impl Transpiler {
         Ok((entry, loaded))
     }
 
-    fn write(path: &Path, text: &str) -> Result<(), Error> {
+    /// Writes generated source to the cache, naming its directory on failure.
+    fn write(path: &Path, text: &str) -> Result<(), TranspileError> {
         std::fs::write(path, text)
-            .map_err(|e| Error::Cache { dir: path.parent().unwrap_or(path).to_path_buf(), cause: e.to_string() })
+            .map_err(|e| TranspileError::Cache { directory: path.parent().unwrap_or(path).to_path_buf(), cause: e.to_string() })
     }
 }

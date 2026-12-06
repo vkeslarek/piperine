@@ -1,9 +1,8 @@
-//! `JsonRecord`: an `emit!` record as one JSON object, one line of a JSON Lines file (CLI-12
-//! AC 3 and 5). Written by hand: five value kinds and one string escape need no JSON crate.
+//! `JsonRecord`: an `emit` record as one JSON object, one line of a JSON Lines file. Written by hand: five value kinds and one string escape need no JSON crate.
 
 use std::io::{self, Write};
 
-use piperine_api::{Cell, Field, Record};
+use piperine_api::{TableCell, ApiRecordField, Record};
 
 /// A record laid out for a file a script reads.
 pub struct JsonRecord;
@@ -20,13 +19,13 @@ impl JsonRecord {
                 write!(out, ",")?;
             }
             let value = match field {
-                Field::Real(v) => JsonRecord::real(*v),
-                Field::Bool(v) => v.to_string(),
-                Field::Int(v) => v.to_string(),
-                Field::Float(v) => JsonRecord::float(v),
-                Field::Wide(v) => v.text(),
-                Field::Text(v) | Field::Variant(v) => JsonRecord::string(v),
-                Field::Composite(v) => v.json(&JsonRecord::scalar, &JsonRecord::string),
+                ApiRecordField::Real(v) => JsonRecord::real(*v),
+                ApiRecordField::Bool(v) => v.to_string(),
+                ApiRecordField::Integer(v) => v.to_string(),
+                ApiRecordField::Float(v) => JsonRecord::float(v),
+                ApiRecordField::Wide(v) => v.text(),
+                ApiRecordField::Text(v) | ApiRecordField::Variant(v) => JsonRecord::string(v),
+                ApiRecordField::Composite(v) => v.json(&JsonRecord::scalar, &JsonRecord::string),
             };
             write!(out, "{}:{value}", JsonRecord::string(name))?;
         }
@@ -34,15 +33,15 @@ impl JsonRecord {
     }
 
     /// A scalar part of a composite value as JSON: a number, a boolean, a string or `null`.
-    fn scalar(cell: &Cell) -> String {
+    fn scalar(cell: &TableCell) -> String {
         match cell {
-            Cell::Real(v) => JsonRecord::real(*v),
-            Cell::Bool(v) => v.to_string(),
-            Cell::Int(v) => v.to_string(),
-            Cell::Float(v) => JsonRecord::float(v),
-            Cell::Wide(v) => v.text(),
-            Cell::Text(v) => JsonRecord::string(v),
-            Cell::Composite(_) | Cell::Absent => "null".to_string(),
+            TableCell::Real(v) => JsonRecord::real(*v),
+            TableCell::Bool(v) => v.to_string(),
+            TableCell::Integer(v) => v.to_string(),
+            TableCell::Float(v) => JsonRecord::float(v),
+            TableCell::Wide(v) => v.text(),
+            TableCell::Text(v) => JsonRecord::string(v),
+            TableCell::Composite(_) | TableCell::Absent => "null".to_string(),
         }
     }
 
@@ -56,6 +55,7 @@ impl JsonRecord {
         JsonRecord::real(nearest)
     }
 
+    /// Encodes a real as a JSON number, or a string for a non-finite value.
     fn real(value: f64) -> String {
         if value.is_nan() {
             "\"NaN\"".into()
@@ -91,17 +91,22 @@ mod tests {
     use super::*;
     use piperine_api::CompositeCell;
 
-    fn line(record: &Record) -> String {
-        let mut out = Vec::new();
-        JsonRecord::write(record, &mut out).expect("a vector takes writes");
-        String::from_utf8(out).expect("text")
+    /// A record as the JSON line a script reads.
+    struct RecordedLine;
+
+    impl RecordedLine {
+        fn line(record: &Record) -> String {
+            let mut out = Vec::new();
+            JsonRecord::write(record, &mut out).expect("a vector takes writes");
+            String::from_utf8(out).expect("text")
+        }
     }
 
     #[test]
     fn the_absent_cell_is_null() {
         // part VIII: a leaf a value does not hold (the payload of a `None`) is `null` in JSON, as an empty field in
         // text and CSV: the same cell, three spellings, never a value in its place
-        assert_eq!(JsonRecord::scalar(&Cell::Absent), "null");
+        assert_eq!(JsonRecord::scalar(&TableCell::Absent), "null");
     }
 
     #[test]
@@ -113,35 +118,35 @@ mod tests {
             instance: "Step.mon".into(),
             stream: "trip".into(),
             fields: vec![
-                ("v".into(), Field::Real(0.5)),
-                ("ok".into(), Field::Bool(true)),
-                ("n".into(), Field::Int(-7)),
-                ("big".into(), Field::Int(u64::MAX as i128)),
-                ("kind".into(), Field::Text("require".into())),
-                ("absent".into(), Field::Composite(Box::new(CompositeCell::Option(None)))),
+                ("v".into(), ApiRecordField::Real(0.5)),
+                ("ok".into(), ApiRecordField::Bool(true)),
+                ("n".into(), ApiRecordField::Integer(-7)),
+                ("big".into(), ApiRecordField::Integer(u64::MAX as i128)),
+                ("kind".into(), ApiRecordField::Text("require".into())),
+                ("absent".into(), ApiRecordField::Composite(Box::new(CompositeCell::Option(None)))),
             ],
             iteration: None,
             analysis: None,
         };
         assert_eq!(
-            line(&record),
+            RecordedLine::line(&record),
             "{\"time\":1e-6,\"instance\":\"Step.mon\",\"stream\":\"trip\",\"fields\":{\"v\":0.5,\"ok\":true,\"n\":-7,\"big\":18446744073709551615,\"kind\":\"require\",\"absent\":null}}\n"
         );
         // a record with no field has an empty object
         let bare = Record { time: 0.0, instance: "T".into(), stream: "s".into(), fields: vec![], iteration: None, analysis: None };
-        assert_eq!(line(&bare), "{\"time\":0.0,\"instance\":\"T\",\"stream\":\"s\",\"fields\":{}}\n");
+        assert_eq!(RecordedLine::line(&bare), "{\"time\":0.0,\"instance\":\"T\",\"stream\":\"s\",\"fields\":{}}\n");
         // string escaping: a quote, a backslash, a line break and a control character
-        let text = Record { time: 0.0, instance: "T".into(), stream: "s".into(), fields: vec![("m".into(), Field::Text("a\"b\\c\nd\u{1}".into()))], iteration: None, analysis: None };
-        assert_eq!(line(&text), "{\"time\":0.0,\"instance\":\"T\",\"stream\":\"s\",\"fields\":{\"m\":\"a\\\"b\\\\c\\nd\\u0001\"}}\n");
+        let text = Record { time: 0.0, instance: "T".into(), stream: "s".into(), fields: vec![("m".into(), ApiRecordField::Text("a\"b\\c\nd\u{1}".into()))], iteration: None, analysis: None };
+        assert_eq!(RecordedLine::line(&text), "{\"time\":0.0,\"instance\":\"T\",\"stream\":\"s\",\"fields\":{\"m\":\"a\\\"b\\\\c\\nd\\u0001\"}}\n");
         // a real reads back as the same f64: the shortest form is exact
         for v in [0.1, 6.931075e-7, 1.0 / 3.0, 1e300, -2.5e-300, f64::MIN_POSITIVE] {
             let record = Record { time: v, instance: "T".into(), stream: "s".into(), fields: vec![], iteration: None, analysis: None };
-            let text = line(&record);
+            let text = RecordedLine::line(&record);
             let number = text.strip_prefix("{\"time\":").and_then(|t| t.split(',').next()).expect("a time");
             assert_eq!(number.parse::<f64>().expect("a number"), v, "{text}");
         }
         // a value JSON has no number for is a string, never a bare `NaN`
-        let nan = Record { time: 0.0, instance: "T".into(), stream: "s".into(), fields: vec![("x".into(), Field::Real(f64::NAN)), ("y".into(), Field::Real(f64::NEG_INFINITY))], iteration: None, analysis: None };
-        assert!(line(&nan).contains("\"x\":\"NaN\",\"y\":\"-inf\""), "{}", line(&nan));
+        let nan = Record { time: 0.0, instance: "T".into(), stream: "s".into(), fields: vec![("x".into(), ApiRecordField::Real(f64::NAN)), ("y".into(), ApiRecordField::Real(f64::NEG_INFINITY))], iteration: None, analysis: None };
+        assert!(RecordedLine::line(&nan).contains("\"x\":\"NaN\",\"y\":\"-inf\""), "{}", RecordedLine::line(&nan));
     }
 }

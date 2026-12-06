@@ -1,12 +1,12 @@
-//! The package itself (IT-03): it declares the runs, checks clean, every design compiles with no
+//! The package itself: it declares the runs, checks clean, every design compiles with no
 //! warning and valid shapes, opening leaves only its sources, the runs execute at once in build
 //! directories of their own, and the batch reports what it measured.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use crate::mixed::Built;
-use piperine_parity::project::Project as ParityProject;
+use piperine_parity::mixed_design::BuiltDesign;
+use piperine_parity::project::ParityProject as ParityProject;
 
 use crate::suite::{IntegratedPackage, Suite};
 
@@ -17,27 +17,27 @@ impl Designs {
     /// The top of the run `run`, from the package's manifest.
     fn top_of(run: &str) -> String {
         let project = IntegratedPackage::project();
-        let spec = project.request(Some(run), &piperine::Overrides::default()).unwrap_or_else(|failure| panic!("{run}: {failure}"));
+        let spec = project.request(Some(run), &piperine::RequestOverrides::default()).unwrap_or_else(|failure| panic!("{run}: {failure}"));
         spec.top.unwrap_or_else(|| panic!("the run `{run}` names a top"))
     }
 
     /// `top` of the package's root crate, elaborated and compiled once.
-    fn build(top: &str) -> Built {
-        let root = IntegratedPackage::dir().join("src/lib.msl");
+    fn build(top: &str) -> BuiltDesign {
+        let root = IntegratedPackage::directory().join("src/lib.msl");
         let ir = ParityProject::new(&root).elaborate(top).unwrap_or_else(|rejection| panic!("{rejection}"));
-        Built::new(ir)
+        BuiltDesign::new(ir)
     }
 
     /// How many bodies of `built` run and have a shape `piperine_abi::validate` accepts; panics on one that is not.
-    fn valid_shapes(built: &Built) -> usize {
+    fn valid_shapes(built: &BuiltDesign) -> usize {
         let mut shapes = 0;
         for body in built.ir.bodies() {
-            let runs = body.analog().is_some() || body.nodes().iter().any(|node| node.init.is_some()) || !body.carriers().is_empty();
+            let runs = body.analog().is_some() || body.nodes().iter().any(|node| node.initial_value.is_some()) || !body.carriers().is_empty();
             if !runs {
                 continue;
             }
             let plan = piperine_plan::BodyPlan::build(body).expect("the body plans");
-            assert_eq!(piperine_abi::validate::validate(plan.shape().shape()), Ok(()), "the shape of `{}`", body.name());
+            assert_eq!(piperine_abi::validate::Validator::validate(plan.shape().shape()), Ok(()), "the shape of `{}`", body.name());
             shapes += 1;
         }
         shapes
@@ -56,7 +56,7 @@ fn the_package_declares_its_runs_and_checks_clean() {
 
 #[test]
 fn every_run_compiles_with_no_warning_and_valid_shapes() {
-    // IT-03 AC 2: `Built::new` compiles the generated source and asserts `rustc` printed no warning;
+    // IT-03 AC 2: `BuiltDesign::new` compiles the generated source and asserts `rustc` printed no warning;
     // every body that runs has a shape `piperine_abi::validate` accepts; the circuit binds
     for run in IntegratedPackage::RUNS {
         let built = Designs::build(&Designs::top_of(run));
@@ -73,7 +73,7 @@ fn opening_every_run_leaves_only_the_package_sources() {
     let sessions: Vec<_> = IntegratedPackage::RUNS.iter().map(|run| IntegratedPackage::open(run, cache.path())).collect();
     let mut expected: BTreeSet<PathBuf> = ["Piperine.toml", "src/lib.msl"].map(PathBuf::from).into();
     expected.extend(IntegratedPackage::RUNS.iter().map(|run| PathBuf::from(format!("src/{run}.msl"))));
-    assert_eq!(IntegratedPackage::files(&IntegratedPackage::dir()), expected);
+    assert_eq!(IntegratedPackage::files(&IntegratedPackage::directory()), expected);
     drop(sessions);
 }
 

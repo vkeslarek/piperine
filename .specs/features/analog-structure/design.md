@@ -45,7 +45,7 @@ flowchart LR
     B --> C["piperine-ir: Switch branches, nested Contribute,<br/>Derivative sites, guarded sites, Own,<br/>Hoisted, Merge, Reach, Inflow, param events"]
     C --> D["piperine-plan: switch Eq term, derivative pins and terms,<br/>abstol pins, limit enable, cap when, param pins"]
     D --> E["piperine-transpile: structured terms block,<br/>E0418, derivative states, guarded site functions"]
-    D --> F["piperine-interp: refuses each form by name"]
+    D --> F["piperine-interpreter: refuses each form by name"]
     E --> G["solver: unchanged but one condition<br/>(a CAP watch of +inf caps nothing)"]
     B -. "before-run bindings of key params" .- H["piperine-api Session::open"]
 ```
@@ -173,15 +173,15 @@ Appendix C.1.1: value inputs, results and named expressions are inlined at each 
 
 | Component | Location | How to Use |
 | --------- | -------- | ---------- |
-| `Frame`, `frame_of`, `in_caller`, `hoisted_params` | `crates/piperine-lang/src/elab/hoist.rs`, `carriers.rs` | Extend: node map, analog lowering per frame, derivative memo; value inputs and params as today |
-| `Scope::no_locals`, `Subject::Reread` | `crates/piperine-lang/src/elab/lower.rs`, `compound.rs` | The standalone lowering of a site's inputs reuses the drive mode and adds block-local `let` inlining |
-| `Variants` (functions per flag pattern) | `crates/piperine-lang/src/elab/variants.rs` | Pattern for body variants: ids handed out at first request, `~` naming, lowered in id order |
-| `ConstEval`, `Bindings` | `crates/piperine-lang/src/elab/consts.rs` | Fold params-only selectors and initial values per variant; follow a body `let` (L37) |
+| `Frame`, `frame_of`, `in_caller`, `hoisted_params` | `crates/piperine-language/src/elab/hoist.rs`, `carriers.rs` | Extend: node map, analog lowering per frame, derivative memo; value inputs and params as today |
+| `Scope::no_locals`, `Subject::Reread` | `crates/piperine-language/src/elab/lower.rs`, `compound.rs` | The standalone lowering of a site's inputs reuses the drive mode and adds block-local `let` inlining |
+| `Variants` (functions per flag pattern) | `crates/piperine-language/src/elab/variants.rs` | Pattern for body variants: ids handed out at first request, `~` naming, lowered in id order |
+| `ConstEval`, `Bindings` | `crates/piperine-language/src/elab/consts.rs` | Fold params-only selectors and initial values per variant; follow a body `let` (L37) |
 | `ChildValue::Expr` | `crates/piperine-ir/src/model.rs`, `elab/children.rs` | A body `let` as a param value lowers to it, so `host-ii`'s derive plan recomputes it (AS-12 AC 4) |
 | `Mode::Ttol`/`Etol` and their pins | `crates/piperine-plan/src/plan.rs`, `digital.rs` | Pattern for the derivative `abstol` pins and functions |
 | `Expr::Flow` and the potential branch's private pin | `elab/analog.rs:75`, `plan.rs` | Switch branches and the `inflow()` ammeter read the same pin |
 | `ValuePrinter` block and `if` printing | `crates/piperine-transpile/src/print/value.rs:985` | Prints the structured analog block; gains the contribution sums |
-| `Interpreter::amended_forms` | `crates/piperine-interp/src/lib.rs:96` | One row per new form (R1) |
+| `Interpreter::amended_forms` | `crates/piperine-interpreter/src/lib.rs:96` | One row per new form (R1) |
 | `Bench::load_file_on`, `Ngspice::run`, `Project` | `crates/piperine-parity/src/bench.rs`, `ngspice.rs`, `project.rs` | Run the rewritten capacitor against the `tran_rc` and `ac_rc` references; run every fixture from source on the Rust backend |
 
 ### Integration Points
@@ -238,7 +238,7 @@ Appendix C.1.1: value inputs, results and named expressions are inlined at each 
 - **Dependencies**: C2.
 - **Reuses**: `ValuePrinter` block and `if` printing, `slice`, `Self::terms_block::<Dual<N>>` naming (msl-fixes C7).
 
-### C4. Front end (`piperine-lang`)
+### C4. Front end (`piperine-language`)
 
 - **Purpose**: type, lower and check every form.
 - **Location**: `types/`: `result.rs` (feedback, `E0353`), `module.rs` and `carrier.rs` (initial values over params), `call.rs` (`inflow`, `changed`, `prev` on a param), a new `types/reach.rs` (`inst.name`, `E0343`, `E0222`), `definition.rs` (`E0336` through a value input). `elab/`: a new `elab/selectors.rs` (contribution records, `E0414`, branch kinds, `E0415`, merges), a new `elab/structural.rs` (key params, variants, overrides), a new `elab/derivatives.rs` (sites, whole-addend uses, standalone lowering), `analog.rs` (guarded sites), `contribute.rs`, `hoist.rs` and `carriers.rs` (frame nodes and analog), a new `elab/reach.rs`, a new `elab/inflow.rs`, `children.rs` (`Own`), `place.rs` (variants, merges, reaches), `consts.rs` (body `let`), `events.rs` (param events), `unlowered.rs` (rows lifted).
@@ -248,10 +248,10 @@ Appendix C.1.1: value inputs, results and named expressions are inlined at each 
 - **Dependencies**: C1.
 - **Reuses**: everything listed under Code Reuse.
 
-### C5. Interpreter (`piperine-interp`)
+### C5. Interpreter (`piperine-interpreter`)
 
 - **Purpose**: refuse every new form by name (R1, AS-17).
-- **Location**: `crates/piperine-interp/src/lib.rs` (`amended_forms`).
+- **Location**: `crates/piperine-interpreter/src/lib.rs` (`amended_forms`).
 - **Rows**: "a contribution under a selector", "a switch branch", "a module placed in an expression with a node or an analog block" (`hoisted`), "a ddt off a whole addend or with abstol" (`derivatives`), "a reached node or carrier (inst.name)" (`reaches`), "inflow()" (`inflows`), "changed() or prev() on a param", "a guarded limit" and "a bound_step under a selector".
 
 ### C6. Host and solver touches (cross-lane)
@@ -292,7 +292,7 @@ pub enum Stmt { /* … */ BoundStep { site: u32, value: ExprId, when: Option<Exp
 `BodyData` gains `derivatives`, `hoisted`, `merges`, `reaches`, `inflows`. New enum variants are appended last, as msl-fixes did for `Env` (`Deps::env` order) and plan targets, so no existing order moves.
 
 ```rust
-// piperine-lang/src/elab (internal)
+// piperine-language/src/elab (internal)
 /// One contribution as lowered: its branch, quantity, enclosing conditions and origin.
 struct ContributionRecord { branch: u32, quantity: QuantityRole, conditions: Vec<ArmCondition>, unselected: bool, zero: bool, origin: Origin }
 /// An enclosing condition, kept as source so a site's inputs can be lowered standalone.
@@ -377,8 +377,8 @@ struct BodyKey { module: DeclId, keys: Vec<Constant> }
 | `piperine-ir` | `model.rs`, `check.rs`, `deps.rs`, `print.rs`, `build.rs`, `handle.rs`; new target `tests/structure.rs` |
 | `piperine-plan` | `plan.rs`, `digital.rs`; new target `tests/structure_shape.rs` |
 | `piperine-transpile` | `print/analog.rs`, `print/value.rs`, `print/limit.rs`, `print/site.rs`, `print/digital.rs`, new `print/contribution.rs`, `print/derivative.rs`; new target `tests/structure.rs` |
-| `piperine-interp` | refusal rows; `tests/frozen.rs` gains tests |
-| `piperine-lang` | `types/`: `result.rs`, `module.rs`, `carrier.rs`, `call.rs`, `definition.rs`, new `reach.rs`; `elab/`: new `selectors.rs`, `structural.rs`, `derivatives.rs`, `reach.rs`, `inflow.rs`, and `analog.rs`, `contribute.rs`, `lower.rs`, `compound.rs`, `hoist.rs`, `carriers.rs`, `body.rs`, `children.rs`, `place.rs`, `consts.rs`, `events.rs`, `elaborator.rs`, `unlowered.rs`; new targets `tests/types_structure.rs`, `tests/elab_structure.rs`; rewritten rows of `elab_unlowered.rs`, `types_subset.rs` |
+| `piperine-interpreter` | refusal rows; `tests/frozen.rs` gains tests |
+| `piperine-language` | `types/`: `result.rs`, `module.rs`, `carrier.rs`, `call.rs`, `definition.rs`, new `reach.rs`; `elab/`: new `selectors.rs`, `structural.rs`, `derivatives.rs`, `reach.rs`, `inflow.rs`, and `analog.rs`, `contribute.rs`, `lower.rs`, `compound.rs`, `hoist.rs`, `carriers.rs`, `body.rs`, `children.rs`, `place.rs`, `consts.rs`, `events.rs`, `elaborator.rs`, `unlowered.rs`; new targets `tests/types_structure.rs`, `tests/elab_structure.rs`; rewritten rows of `elab_unlowered.rs`, `types_subset.rs` |
 | `piperine-parity` | new twins `tests/ngspice/uic_rc.msl`, `diode_rs.msl` and `diode_rs.cir`; new targets `tests/source_switch.rs`, `source_derivative.rs`, `source_modules.rs`, `source_reach.rs`, `source_params.rs` with fixtures under `tests/structure/`; `parity_tran.rs`, `parity_op.rs`, `parity_ac.rs` gain the new functions; `parity_corpus.rs` and `contract.rs` unedited |
 | `piperine-api` (cross-lane) | `session.rs`: before-run bindings to the elaborator; new target `tests/bindings.rs` |
 | `piperine-analog-solver` (cross-lane) | `device/watch.rs`: `+∞` in a `CAP` watch; `tests/assembly_watch.rs` gains a test |

@@ -1,15 +1,15 @@
 //! The commits a reaction makes in the settle phase with no delay that advances time (`docs/spec`
 //! part V §15 S1, S6, S7): held until the owner lands them at the next time point or drops them.
 
-use crate::net::NetId;
+use crate::net::DigitalNetId;
 use crate::queue::{Pending, Queue};
 use crate::store::Store;
-use crate::tick::Tick;
+use crate::tick::DigitalTick;
 
 /// One held commit: the commit as the queue will take it, and whether it replaces its statement's
 /// pending commits (abi.md C3) when it lands.
 #[derive(Clone, Debug, PartialEq)]
-struct Held {
+struct SettleHeld {
     /// The commit; its `due` is the instant it was made at until it lands.
     pending: Pending,
     /// The statement is `REPLACE`.
@@ -22,13 +22,13 @@ struct Held {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SettleCommits {
     /// Each held commit, in the order the reactions made them (§12.1.2).
-    held: Vec<Held>,
+    held: Vec<SettleHeld>,
 }
 
 impl SettleCommits {
     /// Holds `pending`, a commit made in the settle phase with no advancing delay (§15 S1).
     pub(crate) fn hold(&mut self, pending: Pending, replace: bool) {
-        self.held.push(Held { pending, replace });
+        self.held.push(SettleHeld { pending, replace });
     }
 
     /// Whether a commit is held.
@@ -39,7 +39,7 @@ impl SettleCommits {
     /// Makes every held commit due at microstep 0 of `tick`, the next time point (§15 S1; §15 S6
     /// where time does not advance, the next sweep point). They go to `queue` in the order they
     /// were made, so the winner of a net under §12.1.2 is the one the reactions made last.
-    pub(crate) fn land(&mut self, tick: Tick, queue: &mut Queue) {
+    pub(crate) fn land(&mut self, tick: DigitalTick, queue: &mut Queue) {
         for held in self.held.drain(..) {
             let mut pending = held.pending;
             pending.due = (tick, 0);
@@ -55,8 +55,8 @@ impl SettleCommits {
     /// The nets the analog side reads and the bytes the held commits will give them, in the order
     /// of each net's first commit: what the solve that arrives at the next time point reads (§15 S2).
     /// `store` holds the nets as the settle phase left them.
-    pub(crate) fn boundary(&self, specs: &[crate::net::NetSpec], store: &Store) -> Vec<(NetId, Vec<u8>)> {
-        let mut nets: Vec<(NetId, Vec<u8>)> = Vec::new();
+    pub(crate) fn boundary(&self, specs: &[crate::net::DigitalNetSpec], store: &Store) -> Vec<(DigitalNetId, Vec<u8>)> {
+        let mut nets: Vec<(DigitalNetId, Vec<u8>)> = Vec::new();
         for held in &self.held {
             let net = held.pending.net;
             if !specs[net.0 as usize].analog_reads {

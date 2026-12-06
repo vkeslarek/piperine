@@ -62,15 +62,15 @@ All others trusted from the Progress Log's own evidence (commit hash present, pe
 
 | # | Criterion (WHEN X THEN Y) | Spec-defined outcome | `file:line` + assertion | Result |
 |---|---|---|---|---|
-| 1 | `nature`+`discipline` → POM `Nature`/discipline entries | POM `Nature` w/ 5 named standard attrs, discipline binds potential/flow | `crates/piperine-lang/tests/pom_nature.rs` (9 tests, live green) + `crates/piperine-lang/tests/vams_lower_analog.rs::*nature*` — `Nature{abstol,access,units,idt_nature,ddt_nature}` as named fields | ✅ PASS |
+| 1 | `nature`+`discipline` → POM `Nature`/discipline entries | POM `Nature` w/ 5 named standard attrs, discipline binds potential/flow | `crates/piperine-language/tests/pom_nature.rs` (9 tests, live green) + `crates/piperine-language/tests/vams_lower_analog.rs::*nature*` — `Nature{abstol,access,units,idt_nature,ddt_nature}` as named fields | ✅ PASS |
 | 2 | analog block + `V(p,n) <+ expr` → same POM contribution shape as PHDL's `<+` | reaches `resolve::pom::LoweredBody` unchanged downstream | `tests/vams_vertical_slice.rs:104-157` (`vams_rc_step_response_matches_the_closed_form_solution`) — full contribution chain (`ddt`, `I(p,n)<+`) exercised end-to-end through `CircuitCompiler`/`TrBdf2`, live green | ✅ PASS |
 | 3 | digital `always @(...)` → `BehaviorKind::Digital`, digital kernel path | reuses existing digital kernel | `tests/vams_vertical_slice.rs:218-299` (`vams_digital_counter_register_increments_on_posedge`) — `always @(posedge clk) count <= count + 1;` drives a real compiled digital device, `SUPPORTS_ROLLBACK` capability asserted, delta count asserted exactly `+5` for 5 forced posedges, live green | ✅ PASS |
-| 4 | hierarchical instantiation (named/ordered, param overrides) → navigable instance tree | POM-navigability UNBREAKABLE RULE holds for VAMS source | `crates/piperine-lang/tests/vams_lower_structure.rs:142` (`hierarchy_is_navigable_and_never_flattened`), plus `:77` (ordered), `:104` (named), `:124` (param override) — all live green | ✅ PASS |
-| 5 | lexical/syntax/elaboration error → fail-loud, source-location-anchored diagnostic | never silent drop/approximate | `crates/piperine-lang/tests/vams_annex_c.rs` + `crates/piperine-lang/tests/errors_lrm.rs::every_e4xxx_variant_carries_a_span_field` — every E4xxx variant asserted to carry a span, descriptive label (not `"here"`), help text, LRM clause; live green | ✅ PASS |
+| 4 | hierarchical instantiation (named/ordered, param overrides) → navigable instance tree | POM-navigability UNBREAKABLE RULE holds for VAMS source | `crates/piperine-language/tests/vams_lower_structure.rs:142` (`hierarchy_is_navigable_and_never_flattened`), plus `:77` (ordered), `:104` (named), `:124` (param override) — all live green | ✅ PASS |
+| 5 | lexical/syntax/elaboration error → fail-loud, source-location-anchored diagnostic | never silent drop/approximate | `crates/piperine-language/tests/vams_annex_c.rs` + `crates/piperine-language/tests/errors_lrm.rs::every_e4xxx_variant_carries_a_span_field` — every E4xxx variant asserted to carry a span, descriptive label (not `"here"`), help text, LRM clause; live green | ✅ PASS |
 | 6 | RC+counter `.vams` example simulates on the native solver, matches PHDL-equivalent tolerance | same numeric result within `ToleranceContract`-class bound | `tests/vams_vertical_slice.rs` all 3 tests, live green — **⚠️ Spec-precision gap**: uses `piperine_solver` directly + an analytic closed-form golden + a locally-restated tolerance constant, not literally `piperine-api`/`tests/support/ngspice.rs::ToleranceContract` as spec's exact wording says (SPEC_DEVIATION explicitly disclosed in the test file's own doc comment, justified by MD-44 point 5 and the still-broken `piperine-api` build at the time T33 landed). `piperine-api` was retargeted at T34, but the test was never revisited to use the real harness after that — a residual, disclosed but unclosed loop. | ⚠️ PASS with disclosed spec-precision gap |
 | 7 | ch.2 lexical forms + ch.4 expressions/math/time-domain fns parse+evaluate | LRM-defined semantics | `crates/piperine-vams/tests/lexical.rs` (29/29 live), `crates/piperine-vams/tests/expressions.rs` (21/21 live) — both re-run in this session | ✅ PASS |
 | 8 | parser/elaborator suite checked against Annex A/B, ongoing gate | every production/keyword accounted for | `crates/piperine-vams/tests/annex_a_grammar.rs` (3/3 live), `annex_b_keywords.rs` (5/5 live) — both re-derive ground truth from the in-repo LRM text at test time, not a frozen copy | ✅ PASS |
-| 9 | construct outside Annex C's analog subset → fail loud citing Annex C | first enforced for P1's constructs | `crates/piperine-lang/tests/vams_annex_c.rs` (5/5 live) — non-blocking assign, `@(posedge)`, `casex` inside `analog` all rejected citing "Annex C" | ✅ PASS |
+| 9 | construct outside Annex C's analog subset → fail loud citing Annex C | first enforced for P1's constructs | `crates/piperine-language/tests/vams_annex_c.rs` (5/5 live) — non-blocking assign, `@(posedge)`, `casex` inside `analog` all rejected citing "Annex C" | ✅ PASS |
 
 **Status**: 8/9 clean PASS, 1/9 PASS with a disclosed spec-precision gap (AC6's harness substitution). No AC is a silent gap — every one has live, re-run test evidence.
 
@@ -80,7 +80,7 @@ All others trusted from the Progress Log's own evidence (commit hash present, pe
 
 | Mutation | File:line | Description | Killed? |
 |---|---|---|---|
-| 1 | `crates/piperine-lang/src/pom/branch.rs:151` | `Branch::record_contribution`'s potential/flow-conflict arm `_ => true` flipped to `_ => false` (disables the LRM §5.4.2 conflict check entirely) | ✅ Killed — `pom_branch` 3 tests failed (`flow_then_potential_conflicts_symmetrically`, `potential_then_flow_conflicts_loud_with_e4001_citing_lrm_5_4_2`, `unnamed_branch_label_synthesizes_pair_form`) |
+| 1 | `crates/piperine-language/src/pom/branch.rs:151` | `Branch::record_contribution`'s potential/flow-conflict arm `_ => true` flipped to `_ => false` (disables the LRM §5.4.2 conflict check entirely) | ✅ Killed — `pom_branch` 3 tests failed (`flow_then_potential_conflicts_symmetrically`, `potential_then_flow_conflicts_loud_with_e4001_citing_lrm_5_4_2`, `unnamed_branch_label_synthesizes_pair_form`) |
 | 2 | `crates/piperine-codegen/src/kernel/digital/gates.rs:74` | `GatePrimitive::Nand`'s `eval_n` changed from `negate(and2(...))` to plain `and2(...)` (Nand silently behaves as And) | ✅ Killed — `vams_gates::and_nand_or_nor_xor_xnor_truth_tables` failed |
 | 3 | `crates/piperine-solver/src/digital/regions.rs:97` | `RegionEvent::cmp` sort key order swapped from `(region, seq)` to `(seq, region)` (breaks LRM §8.3 region-priority ordering, falls back to submission order) | ✅ Killed — `vams_stratified_regions` both tests failed, plus 2 in-module unit tests |
 
@@ -93,7 +93,7 @@ All three mutations reverted with `git checkout --` immediately after confirming
 
 ## Code Quality
 
-Spot-checked: `crates/piperine-lang/src/elab/lower/disciplines.rs` (T26), `crates/piperine-lang/src/elab/lower/connect.rs` (T52), `crates/piperine-solver/src/digital/regions.rs` (T51).
+Spot-checked: `crates/piperine-language/src/elab/lower/disciplines.rs` (T26), `crates/piperine-language/src/elab/lower/connect.rs` (T52), `crates/piperine-solver/src/digital/regions.rs` (T51).
 
 | Principle | Status |
 |---|---|
@@ -141,7 +141,7 @@ cargo test --test spice_smoke
 
 **Result**: all mandated gate targets pass or fail exactly as documented pre-existing debt. 0 new regressions found in the mandated gate set.
 
-**⚠️ Caveat (see Gap #2)**: `cargo test --workspace` (the literal command tasks.md's own "full" gate level names, and the command T29/T33/T44/T51/T52/T56 all cite as their nominal gate) **does not compile** as of HEAD — `piperine-lang`'s `elab.rs` test target alone has 25 compile errors, plus `piperine-codegen`'s previously-documented 6-file compile-failure list. This was never claimed fixed by any task after T32/T21 first disclosed it, and T58's own closing entry explicitly avoids claiming it — so this is a known, disclosed-in-spirit limitation, not a contradicted claim, but it means "the whole test suite is green" cannot be asserted about this branch as delivered.
+**⚠️ Caveat (see Gap #2)**: `cargo test --workspace` (the literal command tasks.md's own "full" gate level names, and the command T29/T33/T44/T51/T52/T56 all cite as their nominal gate) **does not compile** as of HEAD — `piperine-language`'s `elab.rs` test target alone has 25 compile errors, plus `piperine-codegen`'s previously-documented 6-file compile-failure list. This was never claimed fixed by any task after T32/T21 first disclosed it, and T58's own closing entry explicitly avoids claiming it — so this is a known, disclosed-in-spirit limitation, not a contradicted claim, but it means "the whole test suite is green" cannot be asserted about this branch as delivered.
 
 ---
 
@@ -155,7 +155,7 @@ cargo test --test spice_smoke
 
 ### Gap 2 (Minor — process, not functional): `cargo test --workspace` still doesn't compile at feature close
 
-Confirmed live: the bare command fails to compile `piperine-lang`'s `elab.rs` test target (25 errors) before even reaching `piperine-codegen`'s known 6-file list. This was disclosed piecemeal across T21/T28-T33 as an accepted "dark middle" but was never revisited to closure, and no task in Phase 7-10 explicitly re-attempted or re-scoped it. T58's closing entry correctly avoids overclaiming this, deferring explicitly to the Verifier — which is why this is Minor rather than a finding of dishonesty, but it does mean the literal "full" gate level tasks.md itself defines was never actually achieved by feature close.
+Confirmed live: the bare command fails to compile `piperine-language`'s `elab.rs` test target (25 errors) before even reaching `piperine-codegen`'s known 6-file list. This was disclosed piecemeal across T21/T28-T33 as an accepted "dark middle" but was never revisited to closure, and no task in Phase 7-10 explicitly re-attempted or re-scoped it. T58's closing entry correctly avoids overclaiming this, deferring explicitly to the Verifier — which is why this is Minor rather than a finding of dishonesty, but it does mean the literal "full" gate level tasks.md itself defines was never actually achieved by feature close.
 
 **Fix task**: either (a) migrate/delete the remaining PHDL-fixture-string test files (`elab.rs` and the `piperine-codegen` 6+3=9 files) to VAMS syntax, matching the precedent Phase 8 already set for the production corpus, or (b) explicitly record a new decision (MD-4x) stating which test files are permanently retired/out of scope and why, so `cargo test --workspace` becomes a meaningful gate again.
 

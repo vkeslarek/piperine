@@ -6,116 +6,113 @@ row, and so does every Rust item MSL inherits. Read a row left to right: the **c
 **source form**, the **storage node** it becomes (see [Model](model.md)), the **handle** you read
 it through and the **query** that reaches it (see [Reflection](reflection.md)).
 
-Everywhere below `design` is a `Design`, `m` a `Module`, and `Decl::children()` is the authored
+Everywhere below `design` is a `Design`, `m` a `Module`, and `Declaration::children()` is the authored
 tree one level at a time.
 
 ## Productions of the grammar's additions
 
 | Construct | Source form | Storage node | Handle | Query |
 | --- | --- | --- | --- | --- |
-| `crate` | a package of the build: the root crate, a named dependency, or `std` | `CrateData` in `Design::crates`, linked from `SourceFileData::krate`, with `DependencyData` edges | `Crate` | `design.krate(name)`, `design.crates()`, `Crate::dependencies`, `Crate::dependency(name)`, `Reflect::krate` |
-| `item` | one top-level item of a file | `DeclKind` under the file's `NamespaceData` | `Decl` | `design.root().children()` |
-| `nature_decl` | `pub nature Electrical<..> { .. }` | `NatureData`, with `QuantityData` children | `Nature` | `design.nature("Electrical")` |
-| `nature_field` | `potential: Voltage { access: v, .. }`, `value: T` | `NatureFieldNode` (`Quantity`, `Value`) | `Quantity` | `Nature::quantities`, `value_type` |
-| `struct_field` | `pub in name: Type` in a struct | `FieldData` | `Field` | `Struct::fields`, `Field::dir` |
-| `impl_block` | `impl<..> Trait for Type { .. }` | `ImplData` | `Impl` | `Nature::impls`, `Impl::trait_path`, `self_ty` |
-| `impl_item` | `pub fn ..` or `pub const ..` inside an `impl` | `FnData`, `ConstData` (children of the impl) | `Function`, `Const` | `Impl::items` |
-| `fn_decl` | `const? extern "C"? fn name<..>(..) -> T where c { .. }` | `FnData` | `Function` | `design.functions()`, `Function::params`, `ret`, `body` |
-| `fn_param` | `self` or `name: Type` | `FnParamData` | `FnParam` | `Function::params`, `FnParam::is_self` |
-| `call` | `f(a, name: b)` | `ExprKind::Call` with `CallClass::Function` | `Expr` | `Expr::kind` |
-| `method_call` | `recv.m::<G>(a)` | `ExprKind::MethodCall` | `Expr` | `Expr::kind` (`res` holds the member) |
-| `instance` | `Callee(a, b) { p: v }` | `ExprKind::Call` with `CallClass::Instance` | `Instance` | `Module::instances`, `Module::instance(name)` |
-| `callee` | the called path, call or `(expr)` | `ExprKind::Call::callee` | `Instance` | `Instance::callee` |
-| `template` | `Path { f: v }` naming a module | `ExprKind::Struct` with `StructClass::Template` | `Expr` | `Instance::via`, `Instance::via_template` |
-| `module_decl` | `pub extern "abi"? module M<..>(ports) -> T where c { .. }` | `ModuleData` | `Module` | `design.module("M")` |
-| `port` | `in a: Bit = false` | `PortData` | `Port` | `Module::ports`, `Module::port(name)` |
-| `dir` | `in` / `out` | `Dir` | `Port`, `Field` | `Port::direction` |
-| `sigtype` | `flip Bit`, `[Bit; 4]` | `TypeKind` (`Path`, `Array`, `Flip`) | `Type` | `Port::ty`, `Signal::ty`, `Signal::nature` |
-| `module_item` | a param, signal, `let`, definition or generation in a body | `DeclKind` under the `ModuleData` | `Decl` | `Module::items` |
-| `param` | `r: f64 = 1k where r > 0.0;` | `ParamData` | `Param` | `Module::params`, `Module::param(name)` |
-| `signal_decl` | `signal s: Bit = false;` | `SignalData` | `Signal` | `Module::signals`, `Module::signal(name)` |
-| `behavior_block` | `analog for M { .. }`, `digital for M { .. }` | `BehaviorData` | `Behavior` | `Module::behaviors`, `analog_blocks`, `digital_blocks` |
+| `crate` | a package of the build: the root crate, a named dependency, or `std` | `CrateData` in `Design::crates`, linked from `SourceFileData::crate_id`, with `DependencyData` edges | `Crate` | `design.crate_named(name)`, `design.crates()`, `Crate::dependencies`, `Crate::dependency(name)`, `Reflect::owning_crate` |
+| `item` | one top-level item of a file | `DeclarationKind` under the file's `NamespaceData` | `Declaration` | `design.root().children()` |
+| `nature_decl` | `pub nature Electrical<..> { .. }` | `DeclaredNatureData`, with `QuantityData` children | `ReflectedNature` | `design.nature("Electrical")` |
+| `nature_field` | `potential: Voltage { access: v, .. }`, `value: T` | `NatureFieldNode` (`Quantity`, `Value`) | `ReflectedQuantity` | `ReflectedNature::quantities`, `value_type` |
+| `struct_field` | `pub in name: Type` in a struct | `FieldData` | `ReflectedField` | `Struct::fields`, `ReflectedField::direction` |
+| `impl_block` | `impl<..> Trait for Type { .. }` | `ImplData` | `Impl` | `ReflectedNature::impls`, `Impl::trait_path`, `self_ty` |
+| `impl_item` | `pub fn ..` or `pub const ..` inside an `impl` | `FnData`, `ConstData` (children of the impl) | `ReflectedFunction`, `Const` | `Impl::items` |
+| `fn_decl` | `const? extern "C"? fn name<..>(..) -> T where c { .. }` | `FnData` | `ReflectedFunction` | `design.functions()`, `ReflectedFunction::params`, `ret`, `body` |
+| `fn_param` | `self`, `name: Type` or the named variadic `..name: Type` | `FnParamData` | `ReflectedFnParam` | `ReflectedFunction::params`, `ReflectedFnParam::is_self` |
+| `call` | `f(a, name: b)` | `BodyExpressionKind::Call` with `CallClass::Function` | `ReflectedExpression` | `ReflectedExpression::kind` |
+| `argument` | `a`, `name: b` or the forwarded `..name` | `BodyArgument` (`name`, `forward`) | `ReflectedArgument` | `ReflectedArgument::name`, `ReflectedExpression::arguments` |
+| `method_call` | `recv.m::<G>(a)` | `BodyExpressionKind::MethodCall` | `ReflectedExpression` | `ReflectedExpression::kind` (`res` holds the member) |
+| `instance` | `Callee(a, b) { p: v }` | `BodyExpressionKind::Call` with `CallClass::Instance` | `ReflectedInstance` | `ReflectedModule::instances`, `ReflectedModule::instance(name)` |
+| `callee` | the called path, call or `(expr)` | `BodyExpressionKind::Call::callee` | `ReflectedInstance` | `ReflectedInstance::callee` |
+| `template` | `Path { f: v }` naming a module | `BodyExpressionKind::Struct` with `StructClass::Template` | `ReflectedExpression` | `ReflectedInstance::via`, `ReflectedInstance::via_template` |
+| `module_decl` | `pub extern "abi"? module M<..>(ports) -> T where c { .. }` | `ModuleData` | `ReflectedModule` | `design.module("M")` |
+| `port` | `in a: Bit = false` | `PortData` | `ReflectedPort` | `ReflectedModule::ports`, `ReflectedModule::port(name)` |
+| `dir` | `in` / `out` | `Direction` | `ReflectedPort`, `ReflectedField` | `ReflectedPort::direction` |
+| `sigtype` | `flip Bit`, `[Bit; 4]` | `BodyTypeKind` (`Path`, `Array`, `Flip`) | `ReflectedType` | `ReflectedPort::value_type`, `Signal::value_type`, `Signal::nature` |
+| `module_item` | a param, signal, `let`, definition or generation in a body | `DeclarationKind` under the `ModuleData` | `Declaration` | `ReflectedModule::items` |
+| `param` | `r: f64 = 1k where r > 0.0;` | `ParamData` | `ReflectedParam` | `ReflectedModule::params`, `ReflectedModule::param(name)` |
+| `signal_decl` | `signal s: Bit = false;` | `SignalData` | `Signal` | `ReflectedModule::signals`, `ReflectedModule::signal(name)` |
+| `behavior_block` | `analog for M { .. }`, `digital for M { .. }` | `BehaviorData` | `Behavior` | `ReflectedModule::behaviors`, `analog_blocks`, `digital_blocks` |
 | `names` | the `<N, M>` of `analog<N, M> for ..` | `BehaviorData::names` | `Behavior` | `Behavior::names` |
-| `digital_item` | a reaction or a generation in a `digital` block | `ReactionData`, `GenerationData` | `Reaction`, `Generation` | `Behavior::reactions`, `Behavior::generations` |
-| `gen<X>` | `for pat in e { .. }`, `if c { .. } else ..` over items | `GenerationData` | `Generation` | `Module::generations`, `Generation::arms` |
-| `reaction` | `on event { .. }` | `ReactionData` | `Reaction` | `Behavior::reactions` |
-| `contribution` | `i(p, n) +> expr;` | `StmtKind::Contribution` | `Contribution` | `Behavior::contributions` |
-| `commit` | `q <- v after d;` | `StmtKind::Commit` | `Commit` | `Reaction::commits` |
-| `place` | `s`, `s[i]`, `s.f` as the target of `=` or `<-`; a parenthesized place is `E0900` (B.3.2 note 4) | `ExprKind` (`Path`, `Index`, `Field`) | `Expr` | `Definition::place`, `Commit::place` |
-| `emit` | `emit!("stream", f = e)` | `ExprKind::Emit` | `Expr` | `Expr::kind` |
-| `include_str` | `include_str!("file")` | `ExprKind::IncludeStr` | `Expr` | `Expr::kind` |
-| `attr_derivative` | `#[derivative(f, g)]` | `AttrNode` | `Attr` | `Reflect::attr("derivative")`, `Attr::paths` |
-| `attr_derive` | `#[derive(Repr)]` | `AttrNode` | `Attr` | `Reflect::attr("derive")`, `Attr::paths` |
-| `attr_link` | `#[link("x.osdi", model = "m")]` | `AttrNode` | `Attr` | `Reflect::attr("link")`, `Attr::positional`, `Attr::named` |
+| `digital_item` | a reaction or a generation in a `digital` block | `ReactionData`, `GenerationData` | `ReflectedReaction`, `Generation` | `Behavior::reactions`, `Behavior::generations` |
+| `gen<X>` | `for pat in e { .. }`, `if c { .. } else ..` over items | `GenerationData` | `Generation` | `ReflectedModule::generations`, `Generation::arms` |
+| `reaction` | `on event { .. }` | `ReactionData` | `ReflectedReaction` | `Behavior::reactions` |
+| `contribution` | `i(p, n) +> expr;` | `BodyStatementKind::Contribution` | `ReflectedContribution` | `Behavior::contributions` |
+| `commit` | `q <- v after d;` | `BodyStatementKind::Commit` | `ReflectedCommit` | `ReflectedReaction::commits` |
+| `place` | `s`, `s[i]`, `s.f` as the target of `=` or `<-`; a parenthesized place is `E0900` (B.3.2 note 4) | `BodyExpressionKind` (`Path`, `Index`, `Field`) | `ReflectedExpression` | `Definition::place`, `ReflectedCommit::place` |
+| `attr_derivative` | `#[derivative(f, g)]` | `AttributeNode` | `ReflectedAttribute` | `Reflect::attribute("derivative")`, `ReflectedAttribute::paths` |
+| `attr_derive` | `#[derive(Repr)]` | `AttributeNode` | `ReflectedAttribute` | `Reflect::attribute("derive")`, `ReflectedAttribute::paths` |
+| `attr_link` | `#[link("x.osdi", model = "m")]` | `AttributeNode` | `ReflectedAttribute` | `Reflect::attribute("link")`, `ReflectedAttribute::positional`, `ReflectedAttribute::named` |
 
 ## Constructs of B.1
 
-The 60 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added to Rust, one row each, numbered as there, with the POM type or method that represents it. A construct that is a name (a core module, a core `fn`, a type or a carrier method) has no storage of its own: it is a row of the built-in table (see [Resolution](resolution.md)), and the call, instance or access that uses it carries a `Resolution::Builtin`. `crates/piperine-lang/tests/pom_docs.rs` (`every_b1_construct_is_mapped`) reads the numbers and spellings of B.1.2 and fails when a construct has no row here.
+The 58 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added to Rust, one row each, numbered as there, with the POM type or method that represents it. A construct that is a name (a core module, a core `fn`, a type or a carrier method) has no storage of its own: it is a row of the built-in table (see [Resolution](resolution.md)), and the call, instance or access that uses it carries a `PomResolution::Builtin`. `crates/piperine-language/tests/pom_docs.rs` (`every_construct_is_mapped`) reads the numbers and spellings of B.1.2 and fails when a construct has no row here.
 
 | # | Construct | POM |
 | --- | --- | --- |
 | 1 | `module` | `ModuleData`, `Module`; `design.module(name)` |
-| 2 | `nature` | `NatureData`, `Nature`; `design.nature(name)` |
-| 3 | `signal` | `SignalData`, `Signal`; `Module::signals`, `Module::signal` |
+| 2 | `nature` | `DeclaredNatureData`, `Nature`; `design.nature(name)` |
+| 3 | `signal` | `SignalData`, `Signal`; `ReflectedModule::signals`, `ReflectedModule::signal` |
 | 4 | `on` | `ReactionData`, `Reaction`; `Behavior::reactions` |
-| 5 | `out` | `Dir` (`Dir::Out`); `Port::direction`, `Field::dir` |
-| 6 | `flip` | `TypeKind::Flip`; `Type::kind` |
-| 7 | `after` | `DefinitionData::after`, `StmtKind::Commit`; `Definition::after`, `Commit::after` |
-| 8 | `in` (new use) | `Dir` (`Dir::In`); `Port::direction`, `Field::dir` |
-| 9 | `extern` (new use) | `ModuleData::abi`; `Module::abi` |
-| 10 | `analog` | `BehaviorKind::Analog`, `BehaviorData`; `Behavior::kind`, `Module::analog_blocks` |
-| 11 | `digital` | `BehaviorKind::Digital`, `BehaviorData`; `Behavior::kind`, `Module::digital_blocks` |
-| 12 | `potential` | `NatureFieldNode::Quantity`, `QuantityRole`; `Nature::quantities`, `Quantity::role` |
-| 13 | `flow` | `NatureFieldNode::Quantity`, `QuantityRole`; `Nature::quantities`, `Quantity::role` |
-| 14 | `value` | `NatureFieldNode::Value`; `Nature::value_type` |
-| 15 | `+>` | `StmtKind::Contribution`; `Contribution`, `Behavior::contributions` |
-| 16 | `<-` | `StmtKind::Commit`; `Commit`, `Reaction::commits` |
-| 17 | optional trailing `Option` parameters | `PortData::default`; `Port::default`, `Instance::connection` (none for a left-out argument) |
-| 18 | named arguments | `Arg::name`; `Argument::name`, `Expr::args` |
-| 19 | SI suffixes | `LitKind::Float`; `Lit::suffix` |
+| 5 | `out` | `Direction` (`Direction::Out`); `ReflectedPort::direction`, `ReflectedField::direction` |
+| 6 | `flip` | `BodyTypeKind::Flip`; `ReflectedType::kind` |
+| 7 | `after` | `DefinitionData::after`, `BodyStatementKind::Commit`; `Definition::after`, `ReflectedCommit::after` |
+| 8 | `in` (new use) | `Direction` (`Direction::In`); `ReflectedPort::direction`, `ReflectedField::direction` |
+| 9 | `extern` (new use) | `ModuleData::abi`; `ReflectedModule::abi` |
+| 10 | `analog` | `BehaviorKind::Analog`, `BehaviorData`; `Behavior::kind`, `ReflectedModule::analog_blocks` |
+| 11 | `digital` | `BehaviorKind::Digital`, `BehaviorData`; `Behavior::kind`, `ReflectedModule::digital_blocks` |
+| 12 | `potential` | `NatureFieldNode::Quantity`, `QuantityRole`; `ReflectedNature::quantities`, `ReflectedQuantity::role` |
+| 13 | `flow` | `NatureFieldNode::Quantity`, `QuantityRole`; `ReflectedNature::quantities`, `ReflectedQuantity::role` |
+| 14 | `value` | `NatureFieldNode::Value`; `ReflectedNature::value_type` |
+| 15 | `+>` | `BodyStatementKind::Contribution`; `Contribution`, `Behavior::contributions` |
+| 16 | `<-` | `BodyStatementKind::Commit`; `Commit`, `ReflectedReaction::commits` |
+| 17 | optional trailing `Option` parameters | `PortData::default`; `ReflectedPort::default`, `ReflectedInstance::connection` (none for a left-out argument) |
+| 18 | named arguments | `BodyArgument::name`; `ReflectedArgument::name`, `ReflectedExpression::arguments` |
+| 19 | SI suffixes | `LiteralKind::Float`; `Literal::suffix` |
 | 20 | `Event` | `BuiltinKind::Type`; `builtin`, `BuiltinId::info` |
 | 21 | `Analysis` | `BuiltinKind::Type`; `builtin`, `BuiltinId::info` |
 | 22 | `uN` / `iN` / `fN` | `BuiltinKind::Type`; `BuiltinId::width` |
 | 23 | `Repr` | `BuiltinKind::Trait`; `builtin`, `BuiltinId::info` |
 | 24 | `Nature` | `BuiltinKind::Trait`; `builtin`, `BuiltinId::info` |
-| 25 | `changed` | `BuiltinKind::Method`; `builtin_method`, `Expr::resolution` |
-| 26 | `prev` | `BuiltinKind::Method`; `builtin_method`, `Expr::resolution` |
-| 27 | `others` | `BuiltinKind::Method`; `builtin_method`, `Expr::resolution` |
-| 28 | `inflow` | `BuiltinKind::Method`; `builtin_method`, `Expr::resolution` |
-| 29 | `at` | `BuiltinKind::Module`; `Instance::builtin` |
-| 30 | `cross` | `BuiltinKind::Module`; `Instance::builtin` |
-| 31 | `settle` | `BuiltinKind::Event`; `builtin`, `Expr::resolution` |
-| 32 | `ddt` | `BuiltinKind::Module`; `Instance::builtin` |
-| 33 | `delay` | `BuiltinKind::Module`; `Instance::builtin` |
-| 34 | `ddx` | `BuiltinKind::Fn`, `CallClass::Function`; `Expr::resolution` |
-| 35 | `limit` | `BuiltinKind::Module`; `Instance::builtin` |
-| 36 | `noise` | `BuiltinKind::Module`; `Instance::builtin` |
-| 37 | `ac_stim` | `BuiltinKind::Fn`, `CallClass::Function`; `Expr::resolution` |
-| 38 | `bound_step` | `BuiltinKind::Statement`; `builtin`, `Expr::resolution` |
-| 39 | `now` | `BuiltinKind::Fn`; `Expr::resolution` |
-| 40 | `freq` | `BuiltinKind::Fn`; `Expr::resolution` |
-| 41 | `temperature` | `BuiltinKind::Fn`; `Expr::resolution` |
-| 42 | `simparam` | `BuiltinKind::Fn`; `Expr::resolution` |
-| 43 | `analysis` | `BuiltinKind::Fn`; `Expr::resolution` |
-| 44 | `emit!` | `ExprKind::Emit`; `Expr::fields` |
-| 45 | `include_str!` | `ExprKind::IncludeStr` |
-| 46 | `#[derivative(f, …)]` | `AttrNode`; `Attr`, `Reflect::attr`, `Attr::paths` |
-| 47 | `#[derive(Repr)]` | `AttrNode`; `Attr`, `Reflect::attr`, `Attr::paths` |
-| 48 | `#[link(…)]` on an extern module | `AttrNode`; `Attr`, `Reflect::attr`, `Attr::named` |
-| 49 | `gnd` | `BuiltinKind::Node`; `builtin` |
-| 50 | `"osdi"` | `ModuleData::abi`; `Module::abi` |
-| 51 | `"cosim"` | `ModuleData::abi`; `Module::abi` |
-| 52 | `sim` | `ExprKind::Emit::stream`; `Expr::kind` |
-| 53 | `checks` | `ExprKind::Emit::stream`; `Expr::kind` |
-| 54 | bundle | `StructData::bundle`; `Struct::is_bundle`, `PortKind::Bundle` |
-| 55 | template | `StructClass::Template`, `CallClass::Instance`; `Instance::via_template`, `Instance::via` |
-| 56 | `Fn(P)` bound on modules | `GenericArgsNode::Paren`; `Path::segments` |
-| 57 | value inputs and a result | `PortKind::ValueInput`, `ModuleData::result`; `Module::result`, `Port::kind` |
-| 58 | `impl` on a nature or bundle | `ImplData`; `Impl`, `Nature::impls`, `Struct::impls` |
-| 59 | `pub` on body items | `DeclData::public`; `Reflect::is_pub` |
-| 60 | `where` over const generics | `FnData::where_`, `ModuleData::where_`; `Function::where_clause`, `Module::where_clause` |
+| 25 | `changed` | `BuiltinKind::Method`; `builtin_method`, `ReflectedExpression::resolution` |
+| 26 | `prev` | `BuiltinKind::Method`; `builtin_method`, `ReflectedExpression::resolution` |
+| 27 | `others` | `BuiltinKind::Method`; `builtin_method`, `ReflectedExpression::resolution` |
+| 28 | `inflow` | `BuiltinKind::Method`; `builtin_method`, `ReflectedExpression::resolution` |
+| 29 | `at` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `at`; `ReflectedInstance::module` |
+| 30 | `cross` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `cross`; `ReflectedInstance::module` |
+| 31 | `settle` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `settle`; `ReflectedExpression::kind` |
+| 32 | `ddt` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `ddt`; `ReflectedInstance::module` |
+| 33 | `delay` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `delay`; `ReflectedInstance::module` |
+| 34 | `ddx` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `ddx`; `ReflectedExpression::kind` |
+| 35 | `limit` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `limit`; `ReflectedInstance::module` |
+| 36 | `noise` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `noise`; `ReflectedInstance::module` |
+| 37 | `ac_stim` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `ac_stim`; `ReflectedExpression::kind` |
+| 38 | `bound_step` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `bound_step`; `ReflectedExpression::kind` |
+| 39 | `now` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `now`; `ReflectedExpression::kind` |
+| 40 | `freq` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `freq`; `ReflectedExpression::kind` |
+| 41 | `temperature` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `temperature`; `ReflectedExpression::kind` |
+| 42 | `simparam` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `simparam`; `ReflectedExpression::kind` |
+| 43 | `analysis` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `analysis`; `ReflectedExpression::kind` |
+| 44 | `#[derivative(f, …)]` | `AttributeNode`; `ReflectedAttribute`, `Reflect::attribute`, `ReflectedAttribute::paths` |
+| 45 | `#[derive(Repr)]` | `AttributeNode`; `ReflectedAttribute`, `Reflect::attribute`, `ReflectedAttribute::paths` |
+| 46 | `#[link(…)]` on an extern module | `AttributeNode`; `ReflectedAttribute`, `Reflect::attribute`, `ReflectedAttribute::named` |
+| 47 | `gnd` | `BuiltinKind::Node`; `builtin` |
+| 48 | `"osdi"` | `ModuleData::abi`; `ReflectedModule::abi` |
+| 49 | `"cosim"` | `ModuleData::abi`; `ReflectedModule::abi` |
+| 50 | `sim` | `BodyExpressionKind::Call` of the `std` function `finish`; `ReflectedExpression::kind` |
+| 51 | `checks` | `BodyExpressionKind::Call` of the `std` function `check`; `ReflectedExpression::kind` |
+| 52 | bundle | `StructData::bundle`; `Struct::is_bundle`, `PortKind::Bundle` |
+| 53 | template | `StructClass::Template`, `CallClass::Instance`; `ReflectedInstance::via_template`, `ReflectedInstance::via` |
+| 54 | `Fn(P)` bound on modules | `GenericArgumentsNode::Parenthesized`; `ReflectedPath::segments` |
+| 55 | value inputs and a result | `PortKind::ValueInput`, `ModuleData::result`; `ReflectedModule::result`, `ReflectedPort::kind` |
+| 56 | `impl` on a nature or bundle | `ImplData`; `Impl`, `ReflectedNature::impls`, `Struct::impls` |
+| 57 | `pub` on body items | `DeclarationData::public`; `Reflect::is_pub` |
+| 58 | `where` over const generics | `FnData::where_`, `ModuleData::where_`; `ReflectedFunction::where_clause`, `ReflectedModule::where_clause` |
 
-The specification's B.1.2 no longer lists the contextual keyword `resolve`, the literal `Unknown` and the method `level` (explicit-unknowns, D7). The literal `Unknown` and the `level` builtin are gone from the code (`Unknown` is an ordinary name that resolves to nothing, `level` a method no type has); the implementation still has `NatureFieldNode::Resolve` until `resolved-nets` T16 removes it (the trait `Resolve` replaces the field). `docs/pom/reflection.md` and `model.md` still describe the `resolve` field for the same reason; `pom_docs::the_pom_docs_that_wait_for_the_code_stay_honest` lists each statement and fails when its form leaves the code.
+The specification's B.1.2 no longer lists the contextual keyword `resolve`, the literal `Unknown` and the method `level` (explicit-unknowns, D7). The literal `Unknown` and the `level` builtin are gone from the code (`Unknown` is an ordinary name that resolves to nothing, `level` a method no type has); the nature field `resolve` went with `resolved-nets` T16 (the trait `Resolve` replaces it). `pom_docs::the_pom_docs_that_wait_for_the_code_stay_honest` lists each statement of these pages that waits for the code and fails when its form leaves the code.
 
 ## Rust items MSL keeps
 
@@ -124,20 +121,20 @@ The specification's B.1.2 no longer lists the contextual keyword `resolve`, the 
 | file | one source text | `SourceFileData` and its root `NamespaceData` | `SourceFile`, `Namespace` | `design.files()`, `SourceFile::to_ast` |
 | `mod` | `mod a { .. }` or `mod a;` | `NamespaceData` with a `NamespaceOrigin` | `Namespace` | `design.namespaces()`, `Namespace::origin`, `source_file` |
 | `use` | `use a::{b, c as d, e::*};` | `UseData` (the tree and its `Import` leaves) | `Use` | `Use::tree`, `Use::imports` |
-| `const` | `const K: T = v;` | `ConstData` | `Const` | `Decl::as_const` |
+| `const` | `const K: T = v;` | `ConstData` | `Const` | `Declaration::as_const` |
 | `struct` | `struct S<..> { f: T }` | `StructData`, `FieldData` children | `Struct` | `design.structs()`, `Struct::fields`, `is_bundle` |
-| `enum` | `enum E { A = 1, B(T), C { f: T } }` | `EnumData`, `VariantData` children | `Enum` | `Decl::as_enum`, `Enum::variants` |
-| `trait` | `trait T: Super { fn f(self); }` | `TraitData` | `Trait` | `Decl::as_trait`, `Trait::items` |
-| generic parameter | `<T: Bound = D>`, `<const N: u32 = 4>` | `GenericParamData` | `GenericParam` | `Function::generics`, `Module::generics`, ... |
-| body `let` | `let pat = expr;` in a module body | `LetData` with `BindingData` children | `Let`, `Binding` | `Module::lets`, `Module::named(name)` |
-| block `let` | `let pat: T = e else { .. };` | `StmtKind::Let` with `BindingData` declarations | `Stmt`, `Binding` | `Stmt::kind` |
-| expression | every other expression | `ExprKind` | `Expr` | `Expr::kind`, `Expr::text`, `Expr::as_path`, `Expr::target` |
-| pattern | `(a, b)`, `S { x, .. }`, `a \| b` | `PatKind` | `Pat` | `Let::pattern` |
-| type | `[T; N]`, `(A, B)`, `flip T` | `TypeKind` | `Type` | `Port::ty`, `Field::ty` |
-| path | `a::b<T>::c` | `PathNode` with `PathSegment`s | `Path` | `Path::segments`, `Path::target` (the declaration it names) |
-| doc comment | `/// text`, `//! text` | `Doc` in `Meta` (`inner`, `file`) | `Reflect` | `Reflect::docs` |
-| attribute | `#[a(b)]` | `AttrNode` in `Meta` | `Attr` | `Reflect::attrs`, `Reflect::attr(name)` |
-| malformed item or expression | any text the parser rejected | `DeclKind::Error`, `ExprKind::Error` | `Decl`, `Expr` | `Decl::kind` |
+| `enum` | `enum E { A = 1, B(T), C { f: T } }` | `EnumData`, `DeclaredVariantData` children | `Enum` | `Declaration::as_enum`, `Enum::variants` |
+| `trait` | `trait T: Super { fn f(self); }` | `TraitData` | `ReflectedTrait` | `Declaration::as_trait`, `ReflectedTrait::items` |
+| generic parameter | `<T: Bound = D>`, `<const N: u32 = 4>` | `GenericParamData` | `ReflectedGenericParam` | `ReflectedFunction::generics`, `ReflectedModule::generics`, ... |
+| body `let` | `let pat = expr;` in a module body | `LetData` with `BindingData` children | `Let`, `ReflectedBinding` | `ReflectedModule::lets`, `ReflectedModule::named(name)` |
+| block `let` | `let pat: T = e else { .. };` | `BodyStatementKind::Let` with `BindingData` declarations | `ReflectedStatement`, `ReflectedBinding` | `ReflectedStatement::kind` |
+| expression | every other expression | `BodyExpressionKind` | `ReflectedExpression` | `ReflectedExpression::kind`, `ReflectedExpression::text`, `ReflectedExpression::as_path`, `ReflectedExpression::target` |
+| pattern | `(a, b)`, `S { x, .. }`, `a \| b` | `BodyPatternKind` | `ReflectedPattern` | `Let::pattern` |
+| type | `[T; N]`, `(A, B)`, `flip T` | `BodyTypeKind` | `ReflectedType` | `ReflectedPort::value_type`, `ReflectedField::value_type` |
+| path | `a::b<T>::c` | `PathNode` with `PathSegment`s | `ReflectedPath` | `ReflectedPath::segments`, `ReflectedPath::target` (the declaration it names) |
+| doc comment | `/// text`, `//! text` | `PomDoc` in `PomMetadata` (`inner`, `file`) | `Reflect` | `Reflect::docs` |
+| attribute | `#[a(b)]` | `AttributeNode` in `PomMetadata` | `ReflectedAttribute` | `Reflect::attributes`, `Reflect::attribute(name)` |
+| malformed item or expression | any text the parser rejected | `DeclarationKind::Error`, `BodyExpressionKind::Error` | `Declaration`, `ReflectedExpression` | `Declaration::kind` |
 
 ## Worked examples
 
@@ -153,7 +150,7 @@ pub nature Electrical {
 ```
 
 ```rust
-use piperine_lang::pom::{Design, NatureKind, Reflect};
+use piperine_language::pom::{Design, NatureKind, Reflect};
 
 let src = r#"
 pub nature Electrical {
@@ -166,7 +163,7 @@ let e = design.nature("Electrical").unwrap();
 assert_eq!(e.kind(), NatureKind::Conservative);          // potential + flow
 assert!(e.is_pub());
 // Each quantity is its own declaration, a child of the nature, with its access name.
-let names: Vec<_> = e.decl().children().iter().filter_map(|c| c.name()).collect();
+let names: Vec<_> = e.declaration().children().iter().filter_map(|c| c.name()).collect();
 assert_eq!(names, ["Voltage", "Current"]);
 assert_eq!(e.potential().unwrap().access().unwrap().text(), "v");
 ```
@@ -180,7 +177,7 @@ module Vco(in vctl: Electrical, out clk: Bit, f0: f64 = 1M, kvco: f64 = 1M) {
 ```
 
 ```rust
-use piperine_lang::pom::{Design, Dir, PortKind, Reflect};
+use piperine_language::pom::{Design, Direction, PortKind, Reflect};
 
 let src = r#"
 nature Electrical { potential: V { access: v, units: "V", abstol: 1u }, flow: I { access: i, units: "A", abstol: 1p } }
@@ -193,7 +190,7 @@ let design = Design::builder().source("top.msl", src).build();
 let vco = design.module("Vco").unwrap();
 // The three first are ports (carriers); `f0` and `kvco` are value ports: parameters.
 assert_eq!(vco.ports().len(), 4);
-assert_eq!(vco.port("vctl").unwrap().direction(), Some(Dir::In));
+assert_eq!(vco.port("vctl").unwrap().direction(), Some(Direction::In));
 assert_eq!(vco.port("vctl").unwrap().kind(), PortKind::Carrier);
 assert_eq!(vco.port("f0").unwrap().kind(), PortKind::ValueInput);
 assert_eq!(vco.port("f0").unwrap().default().unwrap().text(), "1M");
@@ -211,7 +208,7 @@ module Osc() {
 ```
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
 nature Bit { value: bool }
@@ -226,10 +223,10 @@ let osc = design.module("Osc").unwrap();
 let gain = osc.param("gain").unwrap();
 assert_eq!(gain.default().unwrap().text(), "2.0");
 assert_eq!(gain.where_clause().unwrap().text(), "gain > 0.0");
-assert_eq!(osc.signal("s").unwrap().init().unwrap().text(), "false");
-assert_eq!(osc.signal("bus").unwrap().ty().text(), "[Bit; 4]");
+assert_eq!(osc.signal("s").unwrap().initial_value().unwrap().text(), "false");
+assert_eq!(osc.signal("bus").unwrap().value_type().text(), "[Bit; 4]");
 // Both signals are in module `Osc`, nowhere else.
-assert!(osc.signals().iter().all(|s| s.declared_in().unwrap() == osc.decl()));
+assert!(osc.signals().iter().all(|s| s.declared_in().unwrap() == osc.declaration()));
 ```
 
 ### A definition, a `let` and an instance
@@ -243,7 +240,7 @@ module Top(a: Bit, y: Bit) {
 ```
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
 nature Bit { value: bool }
@@ -278,7 +275,7 @@ module Chain(a: Bit) {
 ```
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
 nature Bit { value: bool }
@@ -305,7 +302,7 @@ analog for Res { i(p, n) +> v(p, n) / r; }
 ```
 
 ```rust
-use piperine_lang::pom::{BehaviorKind, Design, Reflect};
+use piperine_language::pom::{BehaviorKind, Design, Reflect};
 
 let src = r#"
 nature Electrical { potential: V { access: v, units: "V", abstol: 1u }, flow: I { access: i, units: "A", abstol: 1p } }
@@ -313,13 +310,13 @@ module Res(p: Electrical, n: Electrical) { r: f64 = 1k; }
 analog for Res { i(p, n) +> v(p, n) / r; }
 "#;
 let design = Design::builder().source("top.msl", src).build();
-let res = design.module("Res").unwrap();
-let block = &res.analog_blocks()[0];
+let resolution = design.module("Res").unwrap();
+let block = &resolution.analog_blocks()[0];
 assert_eq!(block.kind(), BehaviorKind::Analog);
-assert_eq!(block.module(), Some(res));            // the block is linked to its module
+assert_eq!(block.module(), Some(resolution));            // the block is linked to its module
 let c = block.contributions()[0];
-assert_eq!(c.lhs().text(), "i(p, n)");
-assert_eq!(c.rhs().text(), "v(p, n) / r");
+assert_eq!(c.left().text(), "i(p, n)");
+assert_eq!(c.right().text(), "v(p, n) / r");
 ```
 
 ### Digital behavior
@@ -330,7 +327,7 @@ digital for Reg { on clk.rise() { q <- d after 1n; } }
 ```
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
 nature Bit { value: bool }
@@ -356,7 +353,7 @@ struct Stream { valid: Bit, in ready: Bit, data: [Bit; 8] }
 ```
 
 ```rust
-use piperine_lang::pom::{Design, Dir, Reflect};
+use piperine_language::pom::{Design, Direction, Reflect};
 
 let src = r#"
 nature Bit { value: bool }
@@ -366,7 +363,7 @@ struct Plain { x: f64 }
 let design = Design::builder().source("top.msl", src).build();
 let stream = design.structs()[0];
 assert!(stream.is_bundle());                       // it has carrier fields
-assert_eq!(stream.fields()[1].dir(), Some(Dir::In));
+assert_eq!(stream.fields()[1].direction(), Some(Direction::In));
 assert!(!design.structs()[1].is_bundle());         // only values
 ```
 
@@ -380,7 +377,7 @@ use analog_lib::Cell;
 ```
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
 nature Electrical { potential: V { access: v, units: "V", abstol: 1u }, flow: I { access: i, units: "A", abstol: 1p } }
@@ -404,7 +401,7 @@ extern "osdi" module Nmos(d: Electrical, g: Electrical, s: Electrical, b: Electr
 ```
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
 /// A transistor model.
@@ -414,7 +411,7 @@ extern "osdi" module Nmos() {}
 let design = Design::builder().source("top.msl", src).build();
 let nmos = design.module("Nmos").unwrap();
 assert_eq!(nmos.docs()[0].text.trim(), "A transistor model.");
-let link = nmos.attr("link").unwrap();
+let link = nmos.attribute("link").unwrap();
 assert_eq!(link.positional().len(), 1);
 assert!(link.named("model").is_some());
 assert_eq!(nmos.abi(), Some("osdi"));

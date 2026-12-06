@@ -50,7 +50,7 @@ module ProductAcBench() {
 module Watcher(a: Electrical) {
     let dv = ddt(v(a));
 }
-digital for Watcher { on at(1m) { emit!("d", x = dv); } }
+digital for Watcher { on at(1m) { emit("d", x: dv); } }
 
 module EventBench() {
     signal a: Electrical;

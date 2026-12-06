@@ -1,55 +1,58 @@
-//! `InfoCommand`: `piperine info [<run>]` (HII-11). Elaborates the run's top, prints its name
+//! `InfoCommand`: `piperine info [<run>]`. Elaborates the run's top, prints its name
 //! and backend, then the tables `params`, `ports` and `streams`; nothing is built or simulated.
 //! A design that does not elaborate gets the diagnostics `piperine check` prints, exit 1.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use piperine_api::{Cell, Failure, Metadata, Overrides, Project, Session, Table};
+use piperine_api::{TableCell, Failure, Metadata, RequestOverrides, ApiProject, Session, Table};
 use piperine_transpile::Settings;
 
 use crate::cli::Out;
-use crate::commands::run::{RunCommand, Stop};
+use crate::commands::run::{RunCommand, CommandRunStop};
 use crate::commands::Locate;
-use crate::exit::Exit;
-use crate::render::diagnostic::Report;
+use crate::exit::CliExit;
+use crate::render::diagnostic::DiagnosticReport;
 use crate::render::table::TextTable;
 
 /// `piperine info`: the project and the run to describe (or a lone `.msl` file).
 pub struct InfoCommand {
+    /// Package directory, or discover one upward from the current directory.
     pub project: Option<PathBuf>,
+    /// Run name or source file, when supplied.
     pub target: Option<String>,
 }
 
 impl InfoCommand {
     /// Exit 0 with the header and the three tables, 1 for a design that does not elaborate, 2
     /// for a run that cannot be chosen.
-    pub fn execute(&self, out: &Out, err: &mut dyn Write) -> Exit {
+    pub fn execute(&self, out: &Out, err: &mut dyn Write) -> CliExit {
         match self.attempt(out) {
-            Ok(()) => Exit::Done,
-            Err(Stop::Failed(failure)) => {
-                let _ = Report::write(&failure, err);
-                Exit::Failed
+            Ok(()) => CliExit::Done,
+            Err(CommandRunStop::Failed(failure)) => {
+                let _ = DiagnosticReport::write(&failure, err);
+                CliExit::Failed
             }
-            Err(Stop::Usage(failure)) => {
-                let _ = Report::write(&failure, err);
-                Exit::Usage
+            Err(CommandRunStop::Usage(failure)) => {
+                let _ = DiagnosticReport::write(&failure, err);
+                CliExit::Usage
             }
-            Err(Stop::Closed(error)) => {
+            Err(CommandRunStop::Closed(error)) => {
                 let _ = writeln!(err, "error: cannot write to standard output: {error}");
-                Exit::Failed
+                CliExit::Failed
             }
         }
     }
 
-    fn attempt(&self, out: &Out) -> Result<(), Stop> {
+    /// Describes the selected design and writes its metadata tables or returns the failure.
+    fn attempt(&self, out: &Out) -> Result<(), CommandRunStop> {
         let lone = self.target.as_deref().map(Path::new).filter(|p| p.extension().is_some_and(|e| e == "msl"));
         let project = match lone {
-            Some(file) => Project::file(file)?,
+            Some(file) => ApiProject::file(file)?,
             None => Locate::package(self.project.as_deref())?,
         };
         // a lone file has no run table: an operating point names the top as the run would
-        let overrides = if lone.is_some() { Overrides { analysis: Some("op".into()), ..Overrides::default() } } else { Overrides::default() };
+        let overrides = if lone.is_some() { RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() } } else { RequestOverrides::default() };
         // with no run named, the first run of the manifest: the runs of a package share a design
         let first = project.runs().first().map(|run| run.name.clone());
         let name = if lone.is_some() { None } else { self.target.clone().or(first) };
@@ -67,26 +70,30 @@ impl InfoCommand {
         Ok(())
     }
 
-    fn text(value: &str) -> Cell {
-        Cell::Text(if value.is_empty() { "-".to_string() } else { value.to_string() })
+    /// Makes a text cell, using a dash for an empty value.
+    fn text(value: &str) -> TableCell {
+        TableCell::Text(if value.is_empty() { "-".to_string() } else { value.to_string() })
     }
 
+    /// Builds the parameter table, including values, constraints and structural status.
     fn params(metadata: &Metadata) -> Table {
         let columns = ["path", "type", "value", "where", "structural"].map(String::from).to_vec();
         let rows = metadata
             .params
             .iter()
-            .map(|p| vec![Cell::Text(p.path.clone()), Cell::Text(p.ty.clone()), p.value.clone(), Self::text(p.check.as_deref().unwrap_or("")), Cell::Bool(p.structural)])
+            .map(|p| vec![TableCell::Text(p.path.clone()), TableCell::Text(p.value_type.clone()), p.value.clone(), Self::text(p.check.as_deref().unwrap_or("")), TableCell::Bool(p.structural)])
             .collect();
         Table { columns, rows }
     }
 
+    /// Builds the table of port names, directions and types.
     fn ports(metadata: &Metadata) -> Table {
         let columns = ["name", "direction", "type"].map(String::from).to_vec();
-        let rows = metadata.ports.iter().map(|p| vec![Cell::Text(p.name.clone()), Cell::Text(p.direction.into()), Cell::Text(p.ty.clone())]).collect();
+        let rows = metadata.ports.iter().map(|p| vec![TableCell::Text(p.name.clone()), TableCell::Text(p.direction.into()), TableCell::Text(p.value_type.clone())]).collect();
         Table { columns, rows }
     }
 
+    /// Builds the table of record stream paths and their fields.
     fn streams(metadata: &Metadata) -> Table {
         let columns = ["stream", "fields"].map(String::from).to_vec();
         let rows = metadata
@@ -94,7 +101,7 @@ impl InfoCommand {
             .iter()
             .map(|s| {
                 let fields: Vec<String> = s.fields.iter().map(|(name, ty)| format!("{name}: {ty}")).collect();
-                vec![Cell::Text(s.path.clone()), Self::text(&fields.join(", "))]
+                vec![TableCell::Text(s.path.clone()), Self::text(&fields.join(", "))]
             })
             .collect();
         Table { columns, rows }

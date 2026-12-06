@@ -36,7 +36,7 @@ If B7 has committed T42 or T43 before it pauses, T12 removes what they added; if
 | IR locals | `piperine_ir::Local::mutable`: "the source wrote `let mut`" | the same field, set from `Checker::assigned`: "the body assigns it". The printer's rule is unchanged (`let mut` in the generated Rust exactly for a `mutable` local), so no golden moves and rustc reports no `unused_mut` |
 | Pattern-bound locals that are assigned | not possible (`mut x` in a pattern was not lowered) | the elaborator copies the binding into a fresh assignable local at the head of the arm or of the loop body (`elab/patterns.rs`); the loop's own counter is never touched |
 | `str` | `Ty::Ref` of `Ty::Str`; `&str` in `std/io.msl`, `values.msl`, `analog.msl` | `Ty::Str`, a value type without `Repr`; intrinsic signatures in `types/intrinsic.rs` and `elab/intrinsics.rs` match on `str` |
-| Range index | `Expr::SliceOf` in the IR, `ValueType::Slice`; the checker's slice rules in `types/aggregate.rs` | `types/lengths.rs` folds the bounds and gives `[T; b - a]`; the elaborator will lower it as the array of its elements (`composite-values` T51'); `SliceOf` and `Slice` leave `piperine-ir` (`model.rs`, `check/aggregates.rs`, `print.rs`, `deps.rs`, `build.rs`), `piperine-interp`'s refusal list and `piperine-transpile/src/print/aggregate.rs` |
+| Range index | `Expr::SliceOf` in the IR, `ValueType::Slice`; the checker's slice rules in `types/aggregate.rs` | `types/lengths.rs` folds the bounds and gives `[T; b - a]`; the elaborator will lower it as the array of its elements (`composite-values` T51'); `SliceOf` and `Slice` leave `piperine-ir` (`model.rs`, `check/aggregates.rs`, `print.rs`, `deps.rs`, `build.rs`), `piperine-interpreter`'s refusal list and `piperine-transpile/src/print/aggregate.rs` |
 | `Clone`, `Copy` | rows of `pom/builtin.rs`; nothing reads them but name resolution | rows deleted; `pom/resolve` reports `E0161` for the name as for any other, and `msl/diag` adds the help when the unresolved name is `Clone` or `Copy` |
 | Generated Rust | values are Rust values; every generated struct and enum derives `Clone, Copy` in `print/derive.rs` | unchanged: every MSL value type is plain data, so the Rust type is always `Copy`. This is why "every value copies" costs the backend nothing |
 | `resolve` | `fn(&[T]) -> T` in `std/nets.msl`; a resolved nature is `P0001` (L21) | `fn wired<const N: usize>(d: [Logic; N])`, `tri`, `sum` alike. Still `P0001`: running it is `resolved-nets` |
@@ -75,23 +75,23 @@ Every new type and method carries a `///` comment; no free function; names are w
 
 | Component | File | Purpose |
 | --------- | ---- | ------- |
-| `Places` (replaces the `mutable` set) | `crates/piperine-lang/src/types/assign.rs` | decides whether a target is a place and names it when it is not (`E0183`); records `assigned` |
-| `Checker::range_index` | `crates/piperine-lang/src/types/lengths.rs` | folds the bounds of `e[a..b]`, gives the array type, `E0188` for a bound that is not const, the out-of-range refusal |
-| `Ty::Str` | `crates/piperine-lang/src/types/ty.rs` | the string value type |
-| `RemovedForm` rows | `crates/piperine-lang/src/msl/parser/entry.rs` | the data table of removed forms: gains the reference row and the three markers, loses `&self`, `mut` parameters and double borrows as rows of their own |
-| `PatternLocal` | `crates/piperine-lang/src/elab/patterns.rs` | a pattern-bound name the body assigns, lowered as a copy into an assignable local |
-| `UnknownName` help | `crates/piperine-lang/src/pom/resolve/` (the unit that builds `E0161`) | the help line for `Clone`, `Copy` and `clone` |
+| `Places` (replaces the `mutable` set) | `crates/piperine-language/src/types/assign.rs` | decides whether a target is a place and names it when it is not (`E0183`); records `assigned` |
+| `Checker::range_index` | `crates/piperine-language/src/types/lengths.rs` | folds the bounds of `e[a..b]`, gives the array type, `E0188` for a bound that is not const, the out-of-range refusal |
+| `Ty::Str` | `crates/piperine-language/src/types/ty.rs` | the string value type |
+| `RemovedForm` rows | `crates/piperine-language/src/msl/parser/entry.rs` | the data table of removed forms: gains the reference row and the three markers, loses `&self`, `mut` parameters and double borrows as rows of their own |
+| `PatternLocal` | `crates/piperine-language/src/elab/patterns.rs` | a pattern-bound name the body assigns, lowered as a copy into an assignable local |
+| `UnknownName` help | `crates/piperine-language/src/pom/resolve/` (the unit that builds `E0161`) | the help line for `Clone`, `Copy` and `clone` |
 
 ## Tests: where each criterion is proven
 
 | Layer | Target | New or existing |
 | ----- | ------ | --------------- |
-| Parser diagnostics | `crates/piperine-lang/tests/msl_errors.rs` | existing; fixtures replaced, the three "ahead" lists deleted |
-| Checker | `crates/piperine-lang/tests/types_value_semantics.rs` | new |
+| Parser diagnostics | `crates/piperine-language/tests/msl_errors.rs` | existing; fixtures replaced, the three "ahead" lists deleted |
+| Checker | `crates/piperine-language/tests/types_value_semantics.rs` | new |
 | Runs from source | `crates/piperine-parity/tests/source_value_semantics.rs`, models in `tests/value_semantics/*.msl` | new |
 | IR | `crates/piperine-ir/tests/aggregates.rs`, `control.rs` | existing, amended |
 | Standard library | `std_excerpts.rs`, `std_library.rs`, `std_galleries.rs` | existing |
-| Tree hygiene | `crates/piperine-lang/tests/suite_hygiene.rs` (a walk for removed forms in `.msl` files) | existing, one test added |
+| Tree hygiene | `crates/piperine-language/tests/suite_hygiene.rs` (a walk for removed forms in `.msl` files) | existing, one test added |
 | Records | `spec_text.rs`, `crates/piperine-cli/tests/docs.rs`, `pom_resolve.rs` | existing |
 | Book | `tests/book/language.rs`, `types.rs`, `generics.rs`, `modules.rs`, `inventory.tsv` | existing |
 

@@ -292,7 +292,7 @@ IR-05 of the first draft (the IR is a side artifact of the POM) is now `msl-elab
 - `.specs/features/codegen/context.md` C1 to C7, S1, S4, S6, S7 - the decisions.
 - `tests/ngspice/*.msl` - the constructs the node set must hold.
 - `.specs/features/device-abi/abi.md` §4, §8 - what a backend must declare, hence IR-09.
-- `crates/piperine-lang/src/pom/` (`ids.rs`, `body.rs`, `design.rs`) - the style carried over.
+- `crates/piperine-language/src/pom/` (`ids.rs`, `body.rs`, `design.rs`) - the style carried over.
 
 ---
 

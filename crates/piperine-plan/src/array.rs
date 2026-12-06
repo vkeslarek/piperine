@@ -1,12 +1,12 @@
-//! The array pin (composite-values CV-23, CV-25, CV-27; abi.md §3): what an array of discrete carriers is in the
+//! The array pin (abi.md §3): what an array of discrete carriers is in the
 //! shape. An array carrier (`Carrier::count`) is **one** `DISCRETE` pin with a `count` and the layout of one element;
 //! its pin's `init` is one element (`[x; K]`) or every element (`[a, b, c]`). A read of the whole array or of a
-//! run-time element is a `WHOLE` cell (`Source::Whole`, a reaction's), a read of a constant element a cell naming the
-//! element (`Source::Element`). A commit names an element at run time (`Host.commit_element`); its statement declares
+//! run-time element is a `WHOLE` cell (`PlanSource::Whole`, a reaction's), a read of a constant element a cell naming the
+//! element (`PlanSource::Element`). A commit names an element at run time (`Host.commit_element`); its statement declares
 //! the byte range inside one element, which is the whole element or the levels of a field or of a value array's element
 //! (`Statement.offset`, `Statement.len`).
 
-use piperine_ir::{Carrier, Constant, Expr, Ir, Projection, TypeKind, ValueType};
+use piperine_ir::{Carrier, TypeConstant, Expression, Ir, Projection, ModelTypeKind, ValueType};
 
 use crate::pin::PinLayout;
 
@@ -16,12 +16,12 @@ pub struct ArrayPin;
 impl ArrayPin {
     /// The bytes of the initial value of array carrier `carrier` (`init` is `Some`): one element's, or every element's
     /// when the constant is an aggregate of the array type `[T; count]`. `None` when it is a value of neither.
-    pub fn init(ir: &Ir, carrier: &Carrier, init: Constant) -> Option<Vec<u8>> {
+    pub fn initial_value(ir: &Ir, carrier: &Carrier, init: TypeConstant) -> Option<Vec<u8>> {
         let count = carrier.count?;
-        let every = ValueType::Array(Box::new(carrier.ty.clone()), count);
+        let every = ValueType::Array(Box::new(carrier.value_type.clone()), count);
         match init {
-            Constant::Aggregate(id) if ir.aggregate(id).ty == every => PinLayout::bytes_in(ir, &every, init),
-            _ => PinLayout::bytes_in(ir, &carrier.ty, init),
+            TypeConstant::Aggregate(id) if ir.aggregate(id).value_type == every => PinLayout::bytes_in(ir, &every, init),
+            _ => PinLayout::bytes_in(ir, &carrier.value_type, init),
         }
     }
 
@@ -44,11 +44,11 @@ impl ArrayPin {
         match (step, ty) {
             (Projection::Field(k), ValueType::Tuple(parts)) => Self::field(ir, parts.iter().cloned().collect(), *k),
             (Projection::Field(k), ValueType::Struct(id)) => {
-                let TypeKind::Struct { fields, .. } = &ir.type_data(*id).kind else { return None };
+                let ModelTypeKind::Struct { fields, .. } = &ir.type_data(*id).kind else { return None };
                 Self::field(ir, fields.iter().map(|(_, ty)| ty.clone()).collect(), *k)
             }
             (Projection::Index(index), ValueType::Array(element, _)) => {
-                let Expr::Int(n) = ir.expr(*index) else { return None };
+                let Expression::Integer(n) = ir.expression(*index) else { return None };
                 let width = PinLayout::in_ir(ir, element)?.size();
                 Some(((**element).clone(), u32::try_from(*n).ok()?.checked_mul(width)?))
             }

@@ -1,5 +1,5 @@
 //! Suite hygiene: the invariants that keep the test suite honest, enforced by
-//! the suite itself (P6/CLN-05, CLN-08).
+//! the suite itself (P6).
 //!
 //! P6 found 38 tests in two files that had been switched off with
 //! `#![cfg(any())]` — one of them named in `CLAUDE.md` as a test of record —
@@ -9,7 +9,7 @@
 //! Each walks the repository's own sources (never a hardcoded list of test
 //! names) so it cannot pass stale, and every failure names `file:line`.
 //!
-//! ## The root test-naming rule (MD-28 · CLA-13)
+//! ## The root test-naming rule (MD-28)
 //!
 //! The root package is a thin re-export shell (MD-20), so root `tests/` is for
 //! the shell's own proofs — nothing else. Two shapes, and only two:
@@ -65,61 +65,12 @@ impl SourceLines {
         line.trim_start().starts_with("#![allow(")
     }
 
-    /// The exemption marker (design D8). It sits **inside** the `mod.rs` it
+    /// The exemption marker (design D8). It sits **inside** the file it
     /// excuses, carrying the reason where the debt is, so a reader who opens the
     /// oversized file learns why before they wonder. The scan counts exemptions and
     /// the registry below names them: debt stays visible instead of dissolving.
     fn is_hygiene_exemption(line: &str) -> bool {
         line.trim_start().starts_with("// hygiene-exempt:")
-    }
-}
-
-/// The `mod.rs` files of the library sources and the registered exceptions to their size limit.
-struct ModRsFiles;
-
-impl ModRsFiles {
-    /// Every `mod.rs` under a crate's `src` tree, as `(path, line count)`.
-    fn mod_rs_files() -> Vec<(String, usize, String)> {
-        let files: Vec<(String, usize, String)> = SourceWalk::library_sources()
-            .into_iter()
-            .filter(|(path, _)| path.ends_with("/mod.rs"))
-            .map(|(path, text)| {
-                let lines = text.lines().count();
-                (path, lines, text)
-            })
-            .collect();
-        // msl-cli T4 deleted the old `piperine-api` (five `mod.rs`), so the floor is 10; the walk
-        // must also reach the three registered oversized files, which a blind walk would miss.
-        assert!(
-            files.len() > 10,
-            "the walk found only {} `mod.rs` files — the layout moved and this guard is blind",
-            files.len()
-        );
-        for known in ["crates/piperine-lang/src/pom/resolve/mod.rs", "crates/piperine-lang/src/pom/reflect/mod.rs", "crates/piperine-lang/src/pom/lower/mod.rs"] {
-            assert!(files.iter().any(|(path, _, _)| path == known), "the walk does not reach {known}: this guard is blind");
-        }
-        files
-    }
-
-    /// The registry of `mod.rs` files allowed to exceed the ceiling: path → why the
-    /// split is not this feature's work. Registry + exhaustiveness (the
-    /// `capabilities_contract.rs` shape used by the other guards here): a new
-    /// exemption fails until it is recorded, and an exemption that becomes
-    /// unnecessary fails just as loudly, so the list cannot rot into a blanket.
-    ///
-    /// Two remain — the parse-tree entries left with the PHDL parser (the
-    /// gate was dark from T21 until T37 and could not prune them), and the
-    /// VAMS-era splits (catalog, ast) shrank their `mod.rs` back under the
-    /// ceiling. The in-file `// hygiene-exempt:` line carries the per-file
-    /// reason for the ones that remain.
-    fn registered_oversized_mod_rs(path: &str) -> Option<&'static str> {
-        Some(match path {
-            // Follow-up (ROADMAP.md, `code-clarity`): refactor these three into named modules.
-            "crates/piperine-lang/src/pom/resolve/mod.rs" => "name-resolution stages; split pending",
-            "crates/piperine-lang/src/pom/reflect/mod.rs" => "POM reflection surface; split pending",
-            "crates/piperine-lang/src/pom/lower/mod.rs" => "lowering driver; split pending",
-            _ => return None,
-        })
     }
 }
 
@@ -178,8 +129,7 @@ impl RootTargetRules {
     }
 }
 
-/// The library-source walk reaches the three solver crates and `piperine-lang`
-/// (feature `solver-restructure`, SR-07): a guard that cannot see a crate
+/// The library-source walk reaches the three solver crates and `piperine-language`: a guard that cannot see a crate
 /// enforces nothing over it.
 #[test]
 fn the_walk_covers_the_three_solver_crates() {
@@ -188,7 +138,7 @@ fn the_walk_covers_the_three_solver_crates() {
         "crates/piperine-solver/src",
         "crates/piperine-analog-solver/src",
         "crates/piperine-digital-solver/src",
-        "crates/piperine-lang/src",
+        "crates/piperine-language/src",
     ] {
         assert!(
             sources.iter().any(|(path, _)| path.starts_with(dir)),
@@ -251,15 +201,15 @@ fn the_detectors_recognise_what_they_forbid() {
         assert!(!RootTargetRules::proves_host_surface(not_reaching), "must not count as host surface: {not_reaching:?}");
     }
 
-    // `piperine_lang_server` contains `piperine_lang`: matching on `<ident>::`
+    // `piperine_lang_server` contains `piperine_language`: matching on `<ident>::`
     // is what keeps one import from counting as two crates.
     assert_eq!(
         RootTargetRules::workspace_crates_used("use piperine_lang_server::state::DocumentState;"),
         vec!["piperine_lang_server"]
     );
     assert_eq!(
-        RootTargetRules::workspace_crates_used("use piperine_lang;\nuse piperine_solver::prelude::*;"),
-        vec!["piperine_lang", "piperine_solver"]
+        RootTargetRules::workspace_crates_used("use piperine_language;\nuse piperine_solver::prelude::*;"),
+        vec!["piperine_language", "piperine_solver"]
     );
     assert!(RootTargetRules::workspace_crates_used("use std::fs;").is_empty());
 
@@ -334,7 +284,7 @@ impl IgnoredDocExamples {
                 "crates/piperine-solver/src/analyses/ac.rs" => {
                 "illustrative sweep snippet: needs a built circuit the doc does not construct"
             }
-            "crates/piperine-solver/src/core/builder.rs" => {
+            "crates/piperine-solver/src/circuit/builder.rs" => {
                 "illustrative builder sketch over an Element the doc does not define"
             }
             "crates/piperine-solver/src/prelude.rs" => {
@@ -374,7 +324,7 @@ fn every_ignored_doc_example_is_registered() {
 
 // ─── 4. Every integration target states its scope ─────────────────────────────
 
-/// MD-28 rule 2: integration tests are grouped **by functionality**. A target
+/// Rule 2: integration tests are grouped **by functionality**. A target
 /// that cannot say in one `//!` line what it covers is not grouped — it is a
 /// pile. This is the mechanical half of that rule (the semantic half is the
 /// P6 allocation audit).
@@ -524,12 +474,23 @@ impl OnDemandRegistry<'_> {
     /// carries the entry's `-p <package>` (both as whole words: `--test buck` is not `--test
     /// buck_whole`, and one crate's `book_buck` line is not the other's).
     fn undocumented(&self, readme: &str) -> Vec<String> {
-        let block = Self::on_demand_block(readme);
+        self.missing_from(&Self::on_demand_block(readme), "")
+    }
+
+    /// Every entry the block's `--no-run` lines do not compile: `cargo build --all-targets` skips a
+    /// `test = false` target, so these lines are what keeps a renamed item from breaking one unseen.
+    fn not_compiled(&self, readme: &str) -> Vec<String> {
+        let block: String = Self::on_demand_block(readme).lines().filter(|line| line.split_whitespace().any(|word| word == "--no-run")).map(|line| format!("{line}\n")).collect();
+        self.missing_from(&block, " (with `--no-run`)")
+    }
+
+    /// The entries `block` does not name on one line, the message saying where it was looked for.
+    fn missing_from(&self, block: &str, qualifier: &str) -> Vec<String> {
         self.entries
             .iter()
             .filter(|(dir, target, _)| !block.lines().any(|line| Self::names_target(line, Self::package_of(dir), target)))
             .map(|(dir, target, _)| {
-                format!("{dir}: target `{target}` is not named as `-p {} --test {target}` on one line of the README's \"On demand\" block", Self::package_of(dir))
+                format!("{dir}: target `{target}` is not named as `-p {} --test {target}`{qualifier} on one line of the README's \"On demand\" block", Self::package_of(dir))
             })
             .collect()
     }
@@ -656,6 +617,24 @@ fn the_buck_readme_names_every_on_demand_target() {
     assert!(offences.is_empty(), "on-demand targets the buck README does not name:\n  {}", offences.join("\n  "));
 }
 
+/// The README's "On demand" block carries a compile-only line for each registered target, and
+/// `CLAUDE.md`'s build commands send the reader to it: a rename that breaks a `test = false` target
+/// is then caught by the documented build, never silently.
+#[test]
+fn the_on_demand_targets_are_compiled_by_a_documented_command() {
+    let planted = [("crates/x", "slow", "why")];
+    let offences = OnDemandRegistry { entries: &planted }.not_compiled("## On demand\n\ncargo test -p x --test slow\n");
+    assert_eq!(offences.len(), 1, "a run line is not a compile line: {offences:?}");
+    let offences = OnDemandRegistry { entries: &planted }.not_compiled("## On demand\n\ncargo test -p x --test slow --no-run\n");
+    assert!(offences.is_empty(), "{offences:?}");
+
+    let readme = fs::read_to_string(SourceTree::workspace_root().join("examples/buck/README.md")).expect("the buck README is readable");
+    let offences = OnDemandRegistry { entries: &ON_DEMAND_TARGETS }.not_compiled(&readme);
+    assert!(offences.is_empty(), "on-demand targets no `--no-run` line of the buck README compiles:\n  {}", offences.join("\n  "));
+    let instructions = fs::read_to_string(SourceTree::workspace_root().join("CLAUDE.md")).expect("CLAUDE.md is readable");
+    assert!(instructions.contains("--no-run") && instructions.contains("examples/buck/README.md"), "CLAUDE.md's build commands must send the reader to the README's `--no-run` lines");
+}
+
 // ─── 5. No file-scope lint suppression (MD-33) ────────────────────────────────
 
 #[test]
@@ -676,55 +655,6 @@ fn no_file_scope_lint_suppression() {
     );
 }
 
-// ─── 7. `mod.rs` declares, never implements (MD-34) ───────────────────────────
-
-/// MD-13 rule 4's golden rule: a file is named after what it holds. `mod.rs` is
-/// named after nothing — it is the module's table of contents, so it may hold
-/// declarations, re-exports and the layer's `//!` contract, and nothing else.
-/// P6 found four in `piperine-codegen` holding 1237/864/861/555 lines of
-/// implementation: `AnalogInstance`, `AnalogKernel`, `CompiledModule` +
-/// `PiperineDevice`, and `LoweredBody` all lived in a file whose name a reader
-/// cannot grep for.
-///
-/// The ceiling is a line count because that is what a scan can check; sixty
-/// lines is enough for a declaration list and a real contract, and too few for
-/// a type with an implementation.
-const MOD_RS_MAX_LINES: usize = 60;
-
-#[test]
-fn mod_rs_declares_only() {
-    let mut offences = Vec::new();
-    let mut exempted = Vec::new();
-    for (path, lines, text) in ModRsFiles::mod_rs_files() {
-        if lines <= MOD_RS_MAX_LINES {
-            assert!(
-                ModRsFiles::registered_oversized_mod_rs(&path).is_none(),
-                "{path} is {lines} lines — within the {MOD_RS_MAX_LINES}-line ceiling, so its \
-                 exemption is stale. Remove the `// hygiene-exempt:` line and its registry entry."
-            );
-            continue;
-        }
-        if text.lines().any(SourceLines::is_hygiene_exemption) && ModRsFiles::registered_oversized_mod_rs(&path).is_some() {
-            exempted.push(format!("{path} ({lines} lines)"));
-        } else {
-            offences.push(format!("{path}: {lines} lines (ceiling {MOD_RS_MAX_LINES})"));
-        }
-    }
-    assert!(
-        offences.is_empty(),
-        "`mod.rs` files holding implementation (MD-34 — a `mod.rs` declares its \
-         modules, re-exports their surface and states the layer's contract; move \
-         the types into files named after them, or add a `// hygiene-exempt: \
-         <reason>` line and register the file in this test):\n  {}",
-        offences.join("\n  ")
-    );
-    assert_eq!(
-        exempted.len(),
-        3,
-        "the exempted set changed — update the registry and the count: {exempted:?}"
-    );
-}
-
 // ─── 8. The root test-naming rule (MD-28 · CLA-13) ────────────────────────────
 
 /// A root target claiming to prove the host surface says so in its name.
@@ -732,12 +662,12 @@ const HOST_TARGET_PREFIX: &str = "host_";
 
 /// Every non-root workspace crate, spelled as Rust source spells it. Order does
 /// not matter — [`workspace_crates_used`] matches on `<ident>::`, so
-/// `piperine_lang_server::` never counts as `piperine_lang`.
+/// `piperine_lang_server::` never counts as `piperine_language`.
 const WORKSPACE_CRATE_IDENTS: [&str; 10] = [
     "piperine_api",
     "piperine_cli",
     "piperine_codegen",
-    "piperine_lang",
+    "piperine_language",
     "piperine_lang_server",
     "piperine_plugin",
     "piperine_plugin_macros",
@@ -751,36 +681,21 @@ const WORKSPACE_CRATE_IDENTS: [&str; 10] = [
 /// exhaustiveness (the shape the guards above use): an unregistered offender
 /// fails, and a registered entry that vanishes or stops needing its exemption
 /// fails just as loudly.
-///
-/// Registered now: `book/claims_guard.rs`, the Book claim guard (feature `root-e2e`, RE-03), the same text-only
-/// policy proof over the Book's sentences; `book/inventory_guard.rs`, which is the Book inventory guard (feature `root-e2e`, RE-01):
-/// the Book's blocks against `tests/book/inventory.tsv`, a text-only policy proof. Registered before it: `ngspice_parity_matrix.rs` is the ngspice model × domain
-/// coverage registry (NGP-15/MD-31): a repo-policy proof in the
+/// None registered now (the Book target's root names `piperine::`, so it satisfies the rule). Registered before: `ngspice_parity_matrix.rs` is the ngspice model × domain
+/// coverage registry (MD-31): a repo-policy proof in the
 /// `capabilities_contract.rs` shape — a data table plus a filesystem walk of
 /// `tests/e2e/twins/` and the golden targets — so it links no workspace crate,
 /// the same standing this file has (skipped as [`SELF`]).
 /// `lrm_conformance_matrix.rs` is the lrm-conformance-closure LRMC-ID
-/// registry (MD-31, T9): a data table plus `include_str!`-parsing of
+/// registry: a data table plus `include_str!`-parsing of
 /// `.specs/features/lrm-conformance-closure/spec.md` and a filesystem read
 /// of each closing test's file — same repo-policy-proof standing, no
-/// workspace crate linked. `lrm_section_coverage.rs` (T4/T5,
-/// lrm-conformance-wave2) is the same shape one wave over: a `VAMS-LRM-2-4.md`
+/// workspace crate linked. `lrm_section_coverage.rs` is the same shape one wave over: a `VAMS-LRM-2-4.md`
 /// heading parse + `coverage_exclusions.toml` read + `//! LRM-COVERS:`
 /// source scrape, no workspace crate linked either. An entry added here must move the expected
 /// set in [`root_targets_match_the_naming_rule`] with it, so the exemption
 /// cannot be granted quietly.
-const ROOT_TARGET_EXEMPTIONS: [(&str, &str); 2] = [
-    (
-        "book/inventory_guard.rs",
-        "the Book inventory guard (root-e2e T12): a repo-policy proof over `docs/book/content.html` and \
-         `tests/book/inventory.tsv`, so it links no workspace crate",
-    ),
-    (
-        "book/claims_guard.rs",
-        "the Book claim guard (root-e2e T14): a repo-policy proof over the sentences of \
-         `docs/book/content.html` and `tests/book/inventory.tsv`, so it links no workspace crate",
-    ),
-];
+const ROOT_TARGET_EXEMPTIONS: [(&str, &str); 0] = [];
 
 #[test]
 fn root_targets_match_the_naming_rule() {
@@ -949,7 +864,7 @@ fn the_removed_form_walk_fails_on_a_planted_line() {
     }
 }
 
-/// The explicit model of unknowns (explicit-unknowns, EU-20): which `.msl` sources may still spell a removed name,
+/// The explicit model of unknowns: which `.msl` sources may still spell a removed name,
 /// and which test replaced each test that pinned an unknown behavior.
 struct RemovedUnknownForms;
 
@@ -961,7 +876,7 @@ impl RemovedUnknownForms {
     fn sources() -> Vec<(String, String)> {
         let root = SourceTree::workspace_root();
         let mut found = Vec::new();
-        for base in ["crates/piperine-lang/std", "examples", "tests", "crates"] {
+        for base in ["crates/piperine-language/std", "examples", "tests", "crates"] {
             Self::collect(&root.join(base), &root, &mut found);
         }
         // the README shows code and teaches the model: it is held to the same walk
@@ -1118,7 +1033,7 @@ impl RemovedUnknownForms {
         ("an_e0150_carries_a_help_line_naming_the_flag_reads", "an_analog_read_of_a_carrier_is_the_value", None),
         ("known_resolves_into_std_values", "bit_rise_resolves_into_std_values", None),
         ("the_flag_reads_are_typed", "the_flag_methods_do_not_resolve", None),
-        ("the_stdlib_d2a_reads_its_match_scrutinee_at_each_test", "the_stdlib_d2a_gives_transition_the_level_of_its_input", None),
+        ("the_stdlib_d2a_reads_its_match_scrutinee_at_each_test", "the_standard_library_digital_to_analog_gives_transition_the_level_of_its_input", None),
         ("unknown_as_value_ok_as_name_e0908", "unknown_is_an_ordinary_name", None),
         ("the_unknown_nodes_are_refused_by_name", "the_level_nodes_are_refused_by_name", None),
         ("analog_reads_a_carrier_through_level_and_same_only", "no_value_type_is_flagged", None),

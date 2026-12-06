@@ -12,20 +12,20 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/msl-ir/design.md`
 **Status**: Done - T1 to T8 delivered; Verifier rounds 1 and 2; **Verdict**: PASS after fixes (round-2 findings closed by 626bd373, 75f2885b, 7c63ce64, 336ff9e9, 94b14b89; see `verification.md`)
-**Build**: `cargo build -p piperine-solver --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-lang --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `test ! -d crates/piperine-ir || cargo build -p piperine-ir --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
-**Run model**: `cargo test -p piperine-ir --test model`
-**Run serde**: `cargo test -p piperine-ir --test serde`
-**Run print**: `cargo test -p piperine-ir --test print`
-**Run check**: `cargo test -p piperine-ir --test check`
-**Run deps**: `cargo test -p piperine-ir --test deps`
+**Build**: `cargo build -p piperine-solver --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-language --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `test ! -d crates/piperine-ir || cargo build -p piperine-ir --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
+**Run model**: `cargo test -p piperine-ir --test model model::`
+**Run serde**: `cargo test -p piperine-ir --test text serialization::`
+**Run print**: `cargo test -p piperine-ir --test text print::`
+**Run check**: `cargo test -p piperine-ir --test model check::`
+**Run deps**: `cargo test -p piperine-ir --test model dependencies::`
 
 Executors: Sonnet implements T1 to T7, Opus implements T8 (the dependency analysis decides the Jacobian pattern of every backend); Opus verifies the feature. The worktree and branch are told at dispatch. This feature has no dependency on another M1 feature: it runs in wave 1.
 
 Rules every task follows:
 
-- **The crate is a leaf.** `piperine-ir` depends on `serde` (workspace) only; `serde_json` is a dev-dependency. Nothing is imported from `piperine-lang`: its patterns are copied (`pom/ids.rs`, `pom/reflect/mod.rs`, `pom/check.rs`).
+- **The crate is a leaf.** `piperine-ir` depends on `serde` (workspace) only; `serde_json` is a dev-dependency. Nothing is imported from `piperine-language`: its patterns are copied (`pom/ids.rs`, `pom/reflect/mod.rs`, `pom/check.rs`).
 - **The data model of `design.md` is the contract.** Field and variant names are those of its Data Models section; `msl-elab` and `ir-interp` are written against them in parallel. A change you believe necessary: stop and report.
-- **The hand-built fixtures are shared.** `crates/piperine-ir/tests/support/devices.rs` is `#[path]`-included by `piperine-interp`'s tests, and the golden texts of T6, in the structural form of IR-11 (`tests/golden/*.txt`), are what `msl-elab` must reproduce; the full text is pinned under `tests/golden/full/`. Build each body exactly as `tests/ngspice/devices.msl` reads, in source order.
+- **The hand-built fixtures are shared.** `crates/piperine-ir/tests/support/devices.rs` is `#[path]`-included by `piperine-interpreter`'s tests, and the golden texts of T6, in the structural form of IR-11 (`tests/golden/*.txt`), are what `msl-elab` must reproduce; the full text is pinned under `tests/golden/full/`. Build each body exactly as `tests/ngspice/devices.msl` reads, in source order.
 - Ids are `u32` newtypes written out by hand, one per arena. Reals are stored and compared by bit pattern.
 - **Fail loud.** A form the code does not handle is a diagnostic, a `Fault` or an entry of `check()`, never a silent default.
 - **AGENTS.md idiom rules bind**: no loose function (every `fn` is a method of a struct or a trait), no macro of your own (`macro_rules!`, proc-macros; derives are fine), modules named after what they do, no `unwrap()`/`expect()` on a user-input path.
@@ -39,7 +39,7 @@ Rules every task follows:
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `CLAUDE.md` and `AGENTS.md` (zero warnings; fail loud; the five Rust idiom rules of MD-13; test placement MD-28; every target opens with a `//!` scope header), `crates/piperine-lang/tests/suite_hygiene.rs` (no `#[ignore]`, no file-scope lint suppression), `.specs/features/codegen/context.md` (S1 to S10; ngspice parity is the proof of M1).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `CLAUDE.md` and `AGENTS.md` (zero warnings; fail loud; the five Rust idiom rules of MD-13; test placement MD-28; every target opens with a `//!` scope header), `crates/piperine-language/tests/suite_hygiene.rs` (no `#[ignore]`, no file-scope lint suppression), `.specs/features/codegen/context.md` (S1 to S10; ngspice parity is the proof of M1).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
@@ -58,7 +58,7 @@ Rules every task follows:
 | ---------- | ----------- | ------- |
 | Quick | a task that touches one target | `cargo test -p piperine-ir --test <the task's target>` |
 | Full | every task from T2 on | `cargo test -p piperine-ir` |
-| Build | T1 and the last task of each phase | `cargo test -p piperine-ir`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries` |
+| Build | T1 and the last task of each phase | `cargo test -p piperine-ir`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries` |
 
 ---
 
@@ -101,20 +101,20 @@ T8
 **What**: The crate `piperine-ir` with `ids.rs` (one `u32` newtype per arena: `NatureId`, `BodyId`, `FunctionId`, `ExprId`, `StmtId`, `InstanceId`, `NodeId`) and `model.rs` (every struct and enum of design "Data Models", fields crate-private), joined to the workspace.
 **Where**: `crates/piperine-ir/` (the new crate)
 **Depends on**: None
-**Reuses**: `crates/piperine-lang/src/pom/ids.rs` (the id pattern), design "Data Models"
+**Reuses**: `crates/piperine-language/src/pom/ids.rs` (the id pattern), design "Data Models"
 **Requirement**: IR-01
 **Executor**: Sonnet
 
 **Done when**:
 
 - [x] The crate has `Cargo.toml`, `src/lib.rs`, `src/ids.rs` and `src/model.rs`, and the root manifest lists it in `members` and `default-members`
-- [x] `crates/piperine-solver/tests/workspace_shape.rs`: `RETIRED_CRATES` drops `piperine-ir` and `DEFAULT_MEMBERS` gains `crates/piperine-ir` (Q6, decided); the stale note in `crates/piperine-lang/tests/suite_hygiene.rs` about the name is updated
+- [x] `crates/piperine-solver/tests/workspace_shape.rs`: `RETIRED_CRATES` drops `piperine-ir` and `DEFAULT_MEMBERS` gains `crates/piperine-ir` (Q6, decided); the stale note in `crates/piperine-language/tests/suite_hygiene.rs` about the name is updated
 - [x] Every type of design "Data Models" exists with `Debug, Clone, PartialEq`; ids also `Copy, Eq, Hash, PartialOrd, Ord`
 - [x] `Constant::Real` and `Expr::Real` compare by bit pattern
 - [x] `cargo tree -p piperine-ir` lists no in-tree crate
 - [x] `workspace_shape` and `suite_hygiene` are green
 - [x] Tests with exactly these names pass in `cargo test -p piperine-ir --test model`: `ids_are_u32_newtypes_one_per_arena`, `ir_is_send_and_sync`
-- [x] Gate check passes: `cargo test -p piperine-ir`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Gate check passes: `cargo test -p piperine-ir`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -153,7 +153,7 @@ T8
 **What**: Builder entry points for every node of IR-07, and the test support that builds `Resistor`, `Capacitor`, `Vsource`, `Isource` and `Diode` (with the functions `vt` and `pnjlim`) exactly as `tests/ngspice/devices.msl` reads.
 **Where**: `crates/piperine-ir/tests/support/devices.rs`
 **Depends on**: T2
-**Reuses**: `tests/ngspice/devices.msl`, `crates/piperine-lang/std/analog.msl` (`vt`, `pnjlim`), `std/constants.msl` (`K_B`, `Q` folded to reals)
+**Reuses**: `tests/ngspice/devices.msl`, `crates/piperine-language/std/analog.msl` (`vt`, `pnjlim`), `std/constants.msl` (`K_B`, `Q` folded to reals)
 **Requirement**: IR-07
 **Executor**: Sonnet
 
@@ -178,7 +178,7 @@ T8
 **What**: `Copy` handles `Body`, `Function`, `Instance`, `Node`, `Nature` with the methods of design "Handles", `Ir::instance_at`, `Ir::node_at`, and a hand-built `Divider` design (top, `v1`, `r1`, `r2`, nodes `vin`, `mid`) in the test support.
 **Where**: `crates/piperine-ir/src/handle.rs`
 **Depends on**: T3
-**Reuses**: `crates/piperine-lang/src/pom/reflect/mod.rs` (the handle pattern); T3 fixtures
+**Reuses**: `crates/piperine-language/src/pom/reflect/mod.rs` (the handle pattern); T3 fixtures
 **Requirement**: IR-02, IR-08
 **Executor**: Sonnet
 
@@ -187,7 +187,7 @@ T8
 - [ ] `Devices::divider(&mut IrBuilder) -> InstanceId` builds the twin `tests/ngspice/divider.msl` with paths `Divider`, `Divider.v1`, `Divider.r1`, `Divider.r2`, `Divider.vin`, `Divider.mid`
 - [ ] `Node::instances()` lists the instances bound to a node
 - [ ] Tests with exactly these names pass in `cargo test -p piperine-ir --test model`: `handles_are_copy`, `contained_items_come_in_declaration_order`, `an_instance_reaches_its_parent_and_body`, `path_lookup_finds_instances_and_nodes`, `one_body_serves_every_instance_of_it`, `instances_are_stored_in_pre_order`, `the_node_table_names_nature_declarer_and_init`, `the_authored_tree_is_walkable`
-- [ ] Gate check passes: `cargo test -p piperine-ir`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [ ] Gate check passes: `cargo test -p piperine-ir`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [ ] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -228,7 +228,7 @@ T8
 **What**: `impl Display for Ir` in the form of design "Printed form", and one golden file per device body plus one for the divider.
 **Where**: `crates/piperine-ir/src/print.rs`
 **Depends on**: T5
-**Reuses**: `Design::dump` (`pom/design.rs`) as the style; golden-file pattern of `crates/piperine-lang/tests/msl_print.rs`
+**Reuses**: `Design::dump` (`pom/design.rs`) as the style; golden-file pattern of `crates/piperine-language/tests/msl_print.rs`
 **Requirement**: IR-04
 **Executor**: Sonnet
 
@@ -253,7 +253,7 @@ T8
 **What**: `Ir::check(&self) -> Vec<Broken>` covering every invariant of IR-06 and the duplicated-path edge case; it never panics.
 **Where**: `crates/piperine-ir/src/check.rs`
 **Depends on**: T6
-**Reuses**: `crates/piperine-lang/src/pom/check.rs` (a list of broken invariants)
+**Reuses**: `crates/piperine-language/src/pom/check.rs` (a list of broken invariants)
 **Requirement**: IR-06
 **Executor**: Sonnet
 
@@ -262,7 +262,7 @@ T8
 - [ ] Each test corrupts a serialized fixture (JSON edit) and reads the entry that names the item and its origin
 - [ ] A site or a contribution under an `if`, in a function or in a closure is an entry
 - [ ] Tests with exactly these names pass in `cargo test -p piperine-ir --test check`: `a_built_ir_checks_clean`, `an_out_of_range_id_is_named`, `an_instance_with_wrong_arity_is_named`, `a_misplaced_or_duplicated_site_is_named`, `a_wrong_type_in_an_analog_position_is_named`, `a_top_alone_prints_and_checks`, `a_duplicated_path_is_named`
-- [ ] Gate check passes: `cargo test -p piperine-ir`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [ ] Gate check passes: `cargo test -p piperine-ir`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [ ] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -284,7 +284,7 @@ T8
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `CLAUDE.md` and `AGENTS.md` (zero warnings; fail loud; the five Rust idiom rules of MD-13; test placement MD-28; every target opens with a `//!` scope header), `crates/piperine-lang/tests/suite_hygiene.rs` (no `#[ignore]`, no file-scope lint suppression), `.specs/features/codegen/context.md` (S1 to S10; ngspice parity is the proof of M1).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `CLAUDE.md` and `AGENTS.md` (zero warnings; fail loud; the five Rust idiom rules of MD-13; test placement MD-28; every target opens with a `//!` scope header), `crates/piperine-language/tests/suite_hygiene.rs` (no `#[ignore]`, no file-scope lint suppression), `.specs/features/codegen/context.md` (S1 to S10; ngspice parity is the proof of M1).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
@@ -303,7 +303,7 @@ T8
 | ---------- | ----------- | ------- |
 | Quick | a task that touches one target | `cargo test -p piperine-ir --test <the task's target>` |
 | Full | every task from T2 on | `cargo test -p piperine-ir` |
-| Build | T1 and the last task of each phase | `cargo test -p piperine-ir`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries` |
+| Build | T1 and the last task of each phase | `cargo test -p piperine-ir`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries` |
 
 ---
 
@@ -346,20 +346,20 @@ T8
 **What**: The crate `piperine-ir` with `ids.rs` (one `u32` newtype per arena: `NatureId`, `BodyId`, `FunctionId`, `ExprId`, `StmtId`, `InstanceId`, `NodeId`) and `model.rs` (every struct and enum of design "Data Models", fields crate-private), joined to the workspace.
 **Where**: `crates/piperine-ir/` (the new crate)
 **Depends on**: None
-**Reuses**: `crates/piperine-lang/src/pom/ids.rs` (the id pattern), design "Data Models"
+**Reuses**: `crates/piperine-language/src/pom/ids.rs` (the id pattern), design "Data Models"
 **Requirement**: IR-01
 **Executor**: Sonnet
 
 **Done when**:
 
 - [x] The crate has `Cargo.toml`, `src/lib.rs`, `src/ids.rs` and `src/model.rs`, and the root manifest lists it in `members` and `default-members`
-- [x] `crates/piperine-solver/tests/workspace_shape.rs`: `RETIRED_CRATES` drops `piperine-ir` and `DEFAULT_MEMBERS` gains `crates/piperine-ir` (Q6, decided); the stale note in `crates/piperine-lang/tests/suite_hygiene.rs` about the name is updated
+- [x] `crates/piperine-solver/tests/workspace_shape.rs`: `RETIRED_CRATES` drops `piperine-ir` and `DEFAULT_MEMBERS` gains `crates/piperine-ir` (Q6, decided); the stale note in `crates/piperine-language/tests/suite_hygiene.rs` about the name is updated
 - [x] Every type of design "Data Models" exists with `Debug, Clone, PartialEq`; ids also `Copy, Eq, Hash, PartialOrd, Ord`
 - [x] `Constant::Real` and `Expr::Real` compare by bit pattern
 - [x] `cargo tree -p piperine-ir` lists no in-tree crate
 - [x] `workspace_shape` and `suite_hygiene` are green
 - [x] Tests with exactly these names pass in `cargo test -p piperine-ir --test model`: `ids_are_u32_newtypes_one_per_arena`, `ir_is_send_and_sync`
-- [x] Gate check passes: `cargo test -p piperine-ir`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Gate check passes: `cargo test -p piperine-ir`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -398,7 +398,7 @@ T8
 **What**: Builder entry points for every node of IR-07, and the test support that builds `Resistor`, `Capacitor`, `Vsource`, `Isource` and `Diode` (with the functions `vt` and `pnjlim`) exactly as `tests/ngspice/devices.msl` reads.
 **Where**: `crates/piperine-ir/tests/support/devices.rs`
 **Depends on**: T2
-**Reuses**: `tests/ngspice/devices.msl`, `crates/piperine-lang/std/analog.msl` (`vt`, `pnjlim`), `std/constants.msl` (`K_B`, `Q` folded to reals)
+**Reuses**: `tests/ngspice/devices.msl`, `crates/piperine-language/std/analog.msl` (`vt`, `pnjlim`), `std/constants.msl` (`K_B`, `Q` folded to reals)
 **Requirement**: IR-07
 **Executor**: Sonnet
 
@@ -423,7 +423,7 @@ T8
 **What**: `Copy` handles `Body`, `Function`, `Instance`, `Node`, `Nature` with the methods of design "Handles", `Ir::instance_at`, `Ir::node_at`, and a hand-built `Divider` design (top, `v1`, `r1`, `r2`, nodes `vin`, `mid`) in the test support.
 **Where**: `crates/piperine-ir/src/handle.rs`
 **Depends on**: T3
-**Reuses**: `crates/piperine-lang/src/pom/reflect/mod.rs` (the handle pattern); T3 fixtures
+**Reuses**: `crates/piperine-language/src/pom/reflect/mod.rs` (the handle pattern); T3 fixtures
 **Requirement**: IR-02, IR-08
 **Executor**: Sonnet
 
@@ -432,7 +432,7 @@ T8
 - [ ] `Devices::divider(&mut IrBuilder) -> InstanceId` builds the twin `tests/ngspice/divider.msl` with paths `Divider`, `Divider.v1`, `Divider.r1`, `Divider.r2`, `Divider.vin`, `Divider.mid`
 - [ ] `Node::instances()` lists the instances bound to a node
 - [ ] Tests with exactly these names pass in `cargo test -p piperine-ir --test model`: `handles_are_copy`, `contained_items_come_in_declaration_order`, `an_instance_reaches_its_parent_and_body`, `path_lookup_finds_instances_and_nodes`, `one_body_serves_every_instance_of_it`, `instances_are_stored_in_pre_order`, `the_node_table_names_nature_declarer_and_init`, `the_authored_tree_is_walkable`
-- [ ] Gate check passes: `cargo test -p piperine-ir`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [ ] Gate check passes: `cargo test -p piperine-ir`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [ ] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -473,7 +473,7 @@ T8
 **What**: `impl Display for Ir` in the form of design "Printed form", and one golden file per device body plus one for the divider.
 **Where**: `crates/piperine-ir/src/print.rs`
 **Depends on**: T5
-**Reuses**: `Design::dump` (`pom/design.rs`) as the style; golden-file pattern of `crates/piperine-lang/tests/msl_print.rs`
+**Reuses**: `Design::dump` (`pom/design.rs`) as the style; golden-file pattern of `crates/piperine-language/tests/msl_print.rs`
 **Requirement**: IR-04
 **Executor**: Sonnet
 
@@ -498,7 +498,7 @@ T8
 **What**: `Ir::check(&self) -> Vec<Broken>` covering every invariant of IR-06 and the duplicated-path edge case; it never panics.
 **Where**: `crates/piperine-ir/src/check.rs`
 **Depends on**: T6
-**Reuses**: `crates/piperine-lang/src/pom/check.rs` (a list of broken invariants)
+**Reuses**: `crates/piperine-language/src/pom/check.rs` (a list of broken invariants)
 **Requirement**: IR-06
 **Executor**: Sonnet
 
@@ -507,7 +507,7 @@ T8
 - [ ] Each test corrupts a serialized fixture (JSON edit) and reads the entry that names the item and its origin
 - [ ] A site or a contribution under an `if`, in a function or in a closure is an entry
 - [ ] Tests with exactly these names pass in `cargo test -p piperine-ir --test check`: `a_built_ir_checks_clean`, `an_out_of_range_id_is_named`, `an_instance_with_wrong_arity_is_named`, `a_misplaced_or_duplicated_site_is_named`, `a_wrong_type_in_an_analog_position_is_named`, `a_top_alone_prints_and_checks`, `a_duplicated_path_is_named`
-- [ ] Gate check passes: `cargo test -p piperine-ir`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [ ] Gate check passes: `cargo test -p piperine-ir`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [ ] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -536,7 +536,7 @@ T8
 - [ ] A callee's own reads (`vt` reads `Temperature`) reach the caller's set
 - [ ] One test row per operator: `+`, `-`, unary `-`, `*` and `/` by a constant, `*` by a probe, a call, an `if` on a constant and on a probe
 - [ ] Tests with exactly these names pass in `cargo test -p piperine-ir --test deps`: `dependencies_follow_locals_and_calls`, `dependency_sets_have_a_fixed_order`, `affine_means_probes_meet_only_linear_operators`
-- [ ] Gate check passes: `cargo test -p piperine-ir`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [ ] Gate check passes: `cargo test -p piperine-ir`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [ ] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -587,7 +587,7 @@ Proof: run model | test a_probe_spans_two_terminals ... ok
 Proof: run model | test environment_reads_are_nodes ... ok
 
 **C13** - The system SHALL represent a `limit` site with its input, its function and its optional seed, and an `ac_stim` site with its magnitude and optional phase, each with an index unique in its body. (IR-07, AC 5; T3)
-Proof: run model | test limit_and_stim_sites_are_indexed ... ok
+Proof: run model | test model::limit_and_stimulus_sites_are_indexed ... ok
 
 **C14** - The system SHALL represent a contribution as a branch, the quantity contributed (flow or potential) and a list of addends, each a value expression that is either direct or under `ddt`, with its sign. (IR-07, AC 6; T3)
 Proof: run model | test a_contribution_is_addends_direct_or_ddt ... ok
@@ -605,7 +605,7 @@ Proof: run model | test one_body_serves_every_instance_of_it ... ok
 Proof: run model | test instances_are_stored_in_pre_order ... ok
 
 **C19** - The system SHALL store every node of the elaborated design in one table, each with its path, its nature, the instance that declares it and its initial potential when it has one. (IR-08, AC 3; T4)
-Proof: run model | test the_node_table_names_nature_declarer_and_init ... ok
+Proof: run model | test model::the_node_table_names_nature_declarer_and_initial_value ... ok
 
 **C20** - The system SHALL keep the authored tree walkable: from the top instance through children to every leaf. (IR-08, AC 4; T4)
 Proof: run model | test the_authored_tree_is_walkable ... ok

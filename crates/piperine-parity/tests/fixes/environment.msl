@@ -152,10 +152,10 @@ module FreqFnReactionBench() {
 /// One node per analysis kind, held at 1 V where that kind is the analysis in use, else 0 V.
 module Kinds(d: Electrical, t: Electrical, a: Electrical, n: Electrical) {}
 analog for Kinds {
-    v(d, gnd) +> if analysis(Dc) { 1.0 } else { 0.0 };
-    v(t, gnd) +> if analysis(Transient) { 1.0 } else { 0.0 };
-    v(a, gnd) +> if analysis(Ac) { 1.0 } else { 0.0 };
-    v(n, gnd) +> if analysis(Noise) { 1.0 } else { 0.0 };
+    v(d, gnd) +> if analysis(Analysis::Dc) { 1.0 } else { 0.0 };
+    v(t, gnd) +> if analysis(Analysis::Transient) { 1.0 } else { 0.0 };
+    v(a, gnd) +> if analysis(Analysis::Ac) { 1.0 } else { 0.0 };
+    v(n, gnd) +> if analysis(Analysis::Noise) { 1.0 } else { 0.0 };
 }
 
 module KindsBench() {
@@ -174,7 +174,7 @@ module KindsBench() {
 /// 3m in a DC operating point, 1m under AC and 2m otherwise.
 module KindLoad(p: Electrical) {}
 analog for KindLoad {
-    let c = if analysis(Dc) { 3.0m } else if analysis(Ac) { 1.0m } else { 2.0m };
+    let c = if analysis(Analysis::Dc) { 3.0m } else if analysis(Analysis::Ac) { 1.0m } else { 2.0m };
     i(p, gnd) +> c * v(p, gnd) * v(p, gnd) + 1.0m * v(p, gnd);
 }
 
@@ -191,10 +191,10 @@ module AcKindBench() {
 module KindReaction(out dc: Bit = false, out tr: Bit = false, out ac: Bit = false, out noise: Bit = false) {}
 digital for KindReaction {
     on at(1n) {
-        dc <- analysis(Dc);
-        tr <- analysis(Transient);
-        ac <- analysis(Ac);
-        noise <- analysis(Noise);
+        dc <- analysis(Analysis::Dc);
+        tr <- analysis(Analysis::Transient);
+        ac <- analysis(Analysis::Ac);
+        noise <- analysis(Analysis::Noise);
     }
 }
 

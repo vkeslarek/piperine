@@ -6,21 +6,26 @@ use piperine_repository_guards::SourceTree;
 
 /// Each crate and the in-tree crates its `[dependencies]` table names. The leaves (`piperine-abi`,
 /// `piperine-ir`, `piperine-numbers`) name none; the sub-solvers name only `piperine-abi`; the owner
-/// names both sub-solvers; the guards crate names nothing and nothing names it.
-const DOCUMENTED_ARROWS: [(&str, &[&str]); 16] = [
+/// names both sub-solvers; the guards crate names nothing, and no `[dependencies]` table names it (a crate's tests may, through `[dev-dependencies]`).
+const DOCUMENTED_ARROWS: [(&str, &[&str]); 21] = [
     ("piperine", &["piperine-api"]),
     ("piperine-abi", &[]),
     ("piperine-analog-solver", &["piperine-abi"]),
-    ("piperine-api", &["piperine-abi", "piperine-digital-solver", "piperine-interp", "piperine-ir", "piperine-lang", "piperine-numbers", "piperine-plan", "piperine-project", "piperine-solver", "piperine-transpile"]),
-    ("piperine-cli", &["piperine-api", "piperine-lang", "piperine-transpile"]),
+    ("piperine-api", &["piperine-abi", "piperine-digital-solver", "piperine-interpreter", "piperine-ir", "piperine-language", "piperine-numbers", "piperine-plan", "piperine-project", "piperine-solver", "piperine-transpile"]),
+    ("piperine-cli", &["piperine-api", "piperine-language", "piperine-transpile"]),
+    ("piperine-device-fixtures", &["piperine-abi", "piperine-analog-solver", "piperine-digital-solver", "piperine-solver"]),
     ("piperine-digital-solver", &["piperine-abi"]),
-    ("piperine-interp", &["piperine-abi", "piperine-ir", "piperine-plan", "piperine-solver"]),
+    ("piperine-heap-fixtures", &[]),
+    ("piperine-interpreter", &["piperine-abi", "piperine-ir", "piperine-plan", "piperine-solver"]),
     ("piperine-ir", &[]),
-    ("piperine-lang", &["piperine-ir", "piperine-numbers"]),
+    ("piperine-ir-fixtures", &["piperine-ir"]),
+    ("piperine-language-fixtures", &["piperine-ir", "piperine-language"]),
+    ("piperine-language", &["piperine-ir", "piperine-numbers"]),
     ("piperine-numbers", &[]),
-    ("piperine-parity", &["piperine-api", "piperine-interp", "piperine-ir", "piperine-lang", "piperine-solver", "piperine-transpile"]),
+    ("piperine-numbers-fixtures", &["piperine-numbers"]),
+    ("piperine-parity", &["piperine-abi", "piperine-api", "piperine-interpreter", "piperine-ir", "piperine-language", "piperine-plan", "piperine-solver", "piperine-transpile"]),
     ("piperine-plan", &["piperine-abi", "piperine-ir", "piperine-solver"]),
-    ("piperine-project", &["piperine-lang"]),
+    ("piperine-project", &["piperine-language"]),
     ("piperine-repository-guards", &[]),
     ("piperine-solver", &["piperine-abi", "piperine-analog-solver", "piperine-digital-solver"]),
     ("piperine-transpile", &["piperine-abi", "piperine-ir", "piperine-plan", "piperine-solver"]),
@@ -65,9 +70,11 @@ fn every_crate_of_the_tree_has_a_documented_row() {
 }
 
 #[test]
-fn the_leaves_and_the_sub_solvers_keep_their_dev_dependencies_out_of_the_tree() {
+fn the_leaves_and_the_sub_solvers_keep_their_development_dependencies_out_of_the_tree() {
     for name in ["piperine-abi", "piperine-ir", "piperine-numbers", "piperine-analog-solver", "piperine-digital-solver", "piperine-repository-guards"] {
         let dev = SourceTree::manifest_section(&ManifestArrows::manifest_of(name), "dev-dependencies");
-        assert!(!dev.lines().any(|line| line.trim().starts_with("piperine-")), "{name} has an in-tree dev-dependency:\n{dev}");
+        let own_fixtures = format!("{name}-fixtures");
+        let held = dev.lines().filter(|line| line.trim().starts_with("piperine-") && !line.trim().starts_with("piperine-device-fixtures") && !line.trim().starts_with(own_fixtures.as_str()));
+        assert!(held.count() == 0, "{name} has an in-tree dev-dependency other than a fixtures crate:\n{dev}");
     }
 }

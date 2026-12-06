@@ -1,0 +1,24 @@
+//! One model writing its records with the function `emit` (part VI §19): a text, a number, a flag and an `Option` on one
+//! stream, and the library's `log` over `emit` on another.
+
+/// A free-running oscillator, its first change at half a period.
+pub module Osc(out clk: Bit = false) { f: f64 = 200M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+/// Counts the rising edges and writes a record of each, with a text, a number, a flag and an `Option`.
+module Logger(in clk: Bit) {
+    signal n: Bit<u8> = 0;
+}
+digital for Logger {
+    on clk.rise() {
+        n <- n + 1;
+        emit("edges", tag: "rise", count: n, odd: n % 2 == 1, half: if n > 1 { Some(n / 2) } else { None });
+        log(Severity::Info, "edge");
+    }
+}
+
+module Bench() {
+    signal clk: Bit;
+    let osc = Osc(clk) { f: 1G };
+    let logger = Logger(clk);
+}

@@ -1,5 +1,4 @@
-//! The supervisor of the buck package runs from MSL source (feature `msl-digital`, T55; checks
-//! C147 and C148, DIG-15 AC 4 and 5). `Script` of `tests/buck/supervisor.msl` walks 2400
+//! The supervisor of the buck package runs from MSL source (checks C147 and C148). `Script` of `tests/buck/supervisor.msl` walks 2400
 //! samples: enable, soft-start to the target, power-good in and out of its window, a lone
 //! over-voltage sample, seven and then eight cut periods, the hiccup count and its retry, two
 //! over-voltage samples, a brown-out during the second hiccup, and a disable from `Regulate`.
@@ -9,57 +8,118 @@
 //! are compared with the values the solver committed at every sample.
 #![cfg(unix)]
 
-use piperine_parity::project::Project;
-use piperine_solver::protocol::{AnalysisKind, ObservationKind};
+use piperine_parity::project::ParityProject;
+use piperine_solver::protocol::{SideAnalysisKind, ObservationKind};
 
-#[allow(dead_code)]
-#[path = "../../piperine-ir/tests/support/digital.rs"]
-mod digital;
-#[allow(dead_code)]
-#[path = "../../piperine-transpile/tests/support/mixed.rs"]
-mod mixed;
-#[allow(dead_code)]
-#[path = "buck/support.rs"]
-mod support;
+use piperine_parity::mixed_design;
+use piperine_ir_fixtures::mixed_design::TopDesign;
 
-use mixed::{Seen, rise};
-use support::{build, decode, series, value_at, with_buck};
+use mixed_design::Seen;
+use piperine_parity::buck_fixture::{BuckProject, ByteInteger, NetChanges};
+use piperine_parity::mixed_design::BuiltDesign;
 
 /// The samples: one per rising edge of the oscillator.
 const SAMPLES: i64 = 2400;
 
-fn project() -> Project {
-    with_buck("supervisor.msl")
+/// The `supervisor.msl` bench of the buck tests, loaded and run.
+struct BuckSupervisorModels;
+
+impl BuckSupervisorModels {
+    fn project() -> ParityProject {
+        BuckProject::with_buck("supervisor.msl")
+    }
+
+    /// The bench compiled and run over 2400 rising edges at 5 ns.
+    fn run() -> (mixed_design::BuiltDesign, Seen) {
+        let built = BuiltDesign::of(&BuckSupervisorModels::project(), "SupervisorBench");
+        let seen = built.run(TopDesign::rising_edge(SAMPLES) as f64 * 1e-15 + 1e-9, 1e-8);
+        (built, seen)
+    }
+}
+
+/// The state table of the supervisor and the input script that drives it.
+struct SupervisorReference;
+
+impl SupervisorReference {
+    fn script(s: i64) -> Inputs {
+        let meas = if (120..123).contains(&s) || (130..134).contains(&s) {
+            100
+        } else if s == 220 || s == 1298 || s == 1299 {
+            170
+        } else {
+            128
+        };
+        Inputs {
+            enable: !(s < 5 || (2300..2305).contains(&s)),
+            vin_ok: !(1500..1505).contains(&s),
+            cut: (230..237).contains(&s) || (250..258).contains(&s),
+            measurement: meas,
+            reference: 128,
+            at_target: s >= 20 && !(1500..1520).contains(&s),
+        }
+    }
+
+    fn model() -> Vec<Shown> {
+        let mut r = Reference::new();
+        (0..SAMPLES).map(|s| r.step(SupervisorReference::script(s))).collect()
+    }
+}
+
+/// The shown state of the supervisor read back from a run and the inputs it was driven with.
+struct SupervisorReading;
+
+impl SupervisorReading {
+    /// What the solver committed, read at each sample's rising edge.
+    fn observed(seen: &Seen) -> Vec<Shown> {
+        let (mode, fault, run, pgood) = (
+            NetChanges::series(seen, "SupervisorBench.mode"),
+            NetChanges::series(seen, "SupervisorBench.fault"),
+            NetChanges::series(seen, "SupervisorBench.run"),
+            NetChanges::series(seen, "SupervisorBench.pgood"),
+        );
+        (0..SAMPLES)
+            .map(|s| {
+                let at = TopDesign::rising_edge(s + 1);
+                Shown {
+                    mode: ByteInteger::decode(NetChanges::value_at(&mode, at), 1, false),
+                    fault: ByteInteger::decode(NetChanges::value_at(&fault, at), 1, false),
+                    run: ByteInteger::decode(NetChanges::value_at(&run, at), 1, false) != 0,
+                    pgood: ByteInteger::decode(NetChanges::value_at(&pgood, at), 1, false) != 0,
+                }
+            })
+            .collect()
+    }
+
+    /// The script in MSL and its Rust twin give the same inputs at every sample.
+    fn assert_inputs(seen: &Seen) {
+        let read = |name: &str| NetChanges::series(seen, &format!("SupervisorBench.{name}"));
+        let (en, vin_ok, cut, meas, reference, at_target) =
+            (read("en"), read("vin_ok"), read("cut"), read("meas"), read("reference"), read("at_target"));
+        for s in 0..SAMPLES {
+            let at = TopDesign::rising_edge(s + 1) - 1;
+            let got = Inputs {
+                enable: ByteInteger::decode(NetChanges::value_at(&en, at), 1, false) != 0,
+                vin_ok: ByteInteger::decode(NetChanges::value_at(&vin_ok, at), 1, false) != 0,
+                cut: ByteInteger::decode(NetChanges::value_at(&cut, at), 1, false) != 0,
+                measurement: ByteInteger::decode(NetChanges::value_at(&meas, at), 2, false),
+                reference: ByteInteger::decode(NetChanges::value_at(&reference, at), 2, false),
+                at_target: ByteInteger::decode(NetChanges::value_at(&at_target, at), 1, false) != 0,
+            };
+            assert_eq!(got, SupervisorReference::script(s), "the inputs of sample {s}");
+        }
+    }
 }
 
 /// The inputs of one sample, as `Script` of `tests/buck/supervisor.msl` computes them from its
 /// counter; the test asserts the two agree before it judges the supervisor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Inputs {
-    en: bool,
+    enable: bool,
     vin_ok: bool,
     cut: bool,
-    meas: i32,
+    measurement: i32,
     reference: i32,
     at_target: bool,
-}
-
-fn script(s: i64) -> Inputs {
-    let meas = if (120..123).contains(&s) || (130..134).contains(&s) {
-        100
-    } else if s == 220 || s == 1298 || s == 1299 {
-        170
-    } else {
-        128
-    };
-    Inputs {
-        en: !(s < 5 || (2300..2305).contains(&s)),
-        vin_ok: !(1500..1505).contains(&s),
-        cut: (230..237).contains(&s) || (250..258).contains(&s),
-        meas,
-        reference: 128,
-        at_target: s >= 20 && !(1500..1520).contains(&s),
-    }
 }
 
 /// SPEC §8: the modes, by the tag a `Bit<Mode>` carries (declaration order).
@@ -104,12 +164,12 @@ impl Reference {
 
     fn step(&mut self, i: Inputs) -> Shown {
         // §8.1: UVLO and enable together are "the enabled state"
-        let enabled = i.en && i.vin_ok;
+        let enabled = i.enable && i.vin_ok;
         // §8.2: 8 consecutive cut periods are a hard overcurrent
         self.cut_run = if i.cut { (self.cut_run + 1).min(8) } else { 0 };
         // §8.4: 2 consecutive samples above ref + ref / 8 + 16
         let threshold = i.reference + i.reference / 8 + 16;
-        self.over_run = if i.meas > threshold { (self.over_run + 1).min(2) } else { 0 };
+        self.over_run = if i.measurement > threshold { (self.over_run + 1).min(2) } else { 0 };
         let fault_now = if self.cut_run >= 8 {
             Some(OVER_CURRENT)
         } else if self.over_run >= 2 {
@@ -156,7 +216,7 @@ impl Reference {
         // `Regulate`
         let regulating = was == REGULATE && enabled && fault_now.is_none();
         let half = i.reference / 16;
-        let inside = i.meas >= i.reference - half && i.meas <= i.reference + half;
+        let inside = i.measurement >= i.reference - half && i.measurement <= i.reference + half;
         self.inside_run = if regulating && inside { (self.inside_run + 1).min(64) } else { 0 };
         self.outside_run = if regulating && !inside { (self.outside_run + 1).min(4) } else { 0 };
         if !regulating {
@@ -171,61 +231,9 @@ impl Reference {
     }
 }
 
-fn model() -> Vec<Shown> {
-    let mut r = Reference::new();
-    (0..SAMPLES).map(|s| r.step(script(s))).collect()
-}
-
-/// The bench compiled and run over 2400 rising edges at 5 ns.
-fn run() -> (mixed::Built, Seen) {
-    let built = build(&project(), "SupervisorBench");
-    let seen = built.run(rise(SAMPLES) as f64 * 1e-15 + 1e-9, 1e-8);
-    (built, seen)
-}
-
-/// What the solver committed, read at each sample's rising edge.
-fn observed(seen: &Seen) -> Vec<Shown> {
-    let (mode, fault, run, pgood) = (
-        series(seen, "SupervisorBench.mode"),
-        series(seen, "SupervisorBench.fault"),
-        series(seen, "SupervisorBench.run"),
-        series(seen, "SupervisorBench.pgood"),
-    );
-    (0..SAMPLES)
-        .map(|s| {
-            let at = rise(s + 1);
-            Shown {
-                mode: decode(value_at(&mode, at), 1, false),
-                fault: decode(value_at(&fault, at), 1, false),
-                run: decode(value_at(&run, at), 1, false) != 0,
-                pgood: decode(value_at(&pgood, at), 1, false) != 0,
-            }
-        })
-        .collect()
-}
-
-/// The script in MSL and its Rust twin give the same inputs at every sample.
-fn assert_inputs(seen: &Seen) {
-    let read = |name: &str| series(seen, &format!("SupervisorBench.{name}"));
-    let (en, vin_ok, cut, meas, reference, at_target) =
-        (read("en"), read("vin_ok"), read("cut"), read("meas"), read("reference"), read("at_target"));
-    for s in 0..SAMPLES {
-        let at = rise(s + 1) - 1;
-        let got = Inputs {
-            en: decode(value_at(&en, at), 1, false) != 0,
-            vin_ok: decode(value_at(&vin_ok, at), 1, false) != 0,
-            cut: decode(value_at(&cut, at), 1, false) != 0,
-            meas: decode(value_at(&meas, at), 2, false),
-            reference: decode(value_at(&reference, at), 2, false),
-            at_target: decode(value_at(&at_target, at), 1, false) != 0,
-        };
-        assert_eq!(got, script(s), "the inputs of sample {s}");
-    }
-}
-
 #[test]
 fn the_supervisor_follows_its_state_table() {
-    let expected = model();
+    let expected = SupervisorReference::model();
     // the script reaches every row of the table, so a supervisor that did nothing could not match
     let modes = |m: i32| expected.iter().filter(|x| x.mode == m).count();
     assert!(modes(OFF) > 0 && modes(SOFT_START) > 0 && modes(REGULATE) > 0 && modes(HICCUP) > 1000);
@@ -233,9 +241,9 @@ fn the_supervisor_follows_its_state_table() {
     // a brown-out during the second hiccup leaves the fault code latched in `Off` (§8.1)
     assert!(expected.iter().any(|x| x.mode == OFF && x.fault == OVER_VOLTAGE));
 
-    let (built, seen) = run();
-    assert_inputs(&seen);
-    for (sample, (want, got)) in expected.iter().zip(&observed(&seen)).enumerate() {
+    let (built, seen) = BuckSupervisorModels::run();
+    SupervisorReading::assert_inputs(&seen);
+    for (sample, (want, got)) in expected.iter().zip(&SupervisorReading::observed(&seen)).enumerate() {
         assert_eq!(want, got, "sample {sample}");
     }
 
@@ -243,13 +251,13 @@ fn the_supervisor_follows_its_state_table() {
     // the reaction and the statement the record carries give its site (`Ir::record_at`)
     let entries: Vec<i64> = (0..SAMPLES as usize)
         .filter(|&s| expected[s].mode == HICCUP && (s == 0 || expected[s - 1].mode != HICCUP))
-        .map(|s| rise(s as i64 + 1))
+        .map(|s| TopDesign::rising_edge(s as i64 + 1))
         .collect();
     assert_eq!(entries.len(), 2, "the script enters `Hiccup` twice");
     let all = seen.all();
     let decoded: Vec<(i64, Vec<u8>, Vec<(String, String)>)> = all
         .iter()
-        .filter(|o| o.analysis == AnalysisKind::Transient && o.path == "SupervisorBench.sup.log")
+        .filter(|o| o.analysis == SideAnalysisKind::Transient && o.path == "SupervisorBench.sup.log")
         .filter_map(|o| match &o.kind {
             ObservationKind::Record { site, bytes } => {
                 let (reaction, statement) = site.expect("a record of an emit names its site");
@@ -271,7 +279,7 @@ fn the_supervisor_follows_its_state_table() {
 
 #[test]
 fn power_good_asserts_after_64_and_drops_after_4() {
-    let expected = model();
+    let expected = SupervisorReference::model();
     // `Regulate` is first in force at sample 21 (entered at 20, when `at_target` rises): the 64th
     // consecutive in-window sample is 84 (§8.6)
     let rises: Vec<usize> = (1..SAMPLES as usize).filter(|&s| expected[s].pgood && !expected[s - 1].pgood).collect();
@@ -285,9 +293,9 @@ fn power_good_asserts_after_64_and_drops_after_4() {
     // it drops at once on leaving `Regulate`: the overcurrent entry at 257
     assert_eq!(falls.get(1), Some(&257));
 
-    let (_, seen) = run();
-    let pgood = series(&seen, "SupervisorBench.pgood");
-    let at = |s: usize| decode(value_at(&pgood, rise(s as i64 + 1)), 1, false) != 0;
+    let (_, seen) = BuckSupervisorModels::run();
+    let pgood = NetChanges::series(&seen, "SupervisorBench.pgood");
+    let at = |s: usize| ByteInteger::decode(NetChanges::value_at(&pgood, TopDesign::rising_edge(s as i64 + 1)), 1, false) != 0;
     for s in [83, 84, 122, 132, 133, 196, 197, 256, 257] {
         assert_eq!(at(s), expected[s].pgood, "pgood at sample {s}");
     }
@@ -303,8 +311,8 @@ fn each_hiccup_lasts_1000_samples() {
     // supervisor's own observed run against SPEC's number, not against `Reference`, which
     // carried the same off-by-one as the model (a hiccup of 1001 samples) and so could not
     // see it.
-    let (_, seen) = run();
-    let shown = observed(&seen);
+    let (_, seen) = BuckSupervisorModels::run();
+    let shown = SupervisorReading::observed(&seen);
     let entries: Vec<usize> = (1..shown.len()).filter(|&s| shown[s].mode == HICCUP && shown[s - 1].mode != HICCUP).collect();
     assert_eq!(entries.len(), 2, "the script enters `Hiccup` twice");
     // a hiccup ends in `SoftStart`, or is cut short by a brown-out into `Off` (the second one is,

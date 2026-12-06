@@ -12,14 +12,15 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Status**: Done
 **Approved**: 2026-11-15 - user: "Pode ir rodando os grandes passos" (standing delegation)
 **Build**: `cargo build --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
-**Run digital**: `cargo test -p piperine-digital-solver --test instant`
-**Run analog**: `cargo test -p piperine-analog-solver --test assembly_watch`
-**Run solver**: `cargo test -p piperine-solver --test settled_value --test protocol_crossings --test crossing_rules`
+**Run digital**: `cargo test -p piperine-digital-solver --test engine instant::`
+**Run analog**: `cargo test -p piperine-analog-solver --test assembly assembly_watch::`
+**Run solver**: `cargo test -p piperine-solver --test transient --test protocol`
 **Run parity**: `cargo test -p piperine-solver --test parity_baseline`
-**Run abi**: `cargo test -p piperine-abi --test validate`
-**Run env**: `cargo test -p piperine-digital-solver --test functions`
-**Run solverenv**: `cargo test -p piperine-solver --test environment`
+**Run abi**: `cargo test -p piperine-abi --test contract validate::`
+**Run env**: `cargo test -p piperine-digital-solver --test engine functions::`
+**Run solverenv**: `cargo test -p piperine-solver --test transient environment::`
 
+**Run solverenv_settled_value**: `cargo test -p piperine-solver --test transient settled_value::`
 Implementer: Opus, inline (11 tasks; Phase 4 was added mid-build at the coordinator's request); verifier: a different Opus, dispatched by the orchestrator. Worktree `/home/keslarek/Git/piperine-solver-crossings`, branch `feature/solver-crossings`; no push, no merge. Cargo runs with `CARGO_TARGET_DIR=/var/tmp/piperine-target`, plain `cargo test` at the root (default members), never `--workspace`.
 
 Rules every task follows:
@@ -347,7 +348,7 @@ Proof: run solver | test steps_of_a_few_ticks_grow_back ... ok
 Proof: run solverenv | test analog_and_reactions_read_one_gmin_at_the_transient_start ... ok
 
 **C4** - On the solver, `x <- HIGH; x <- LOW;` on `x = LOW` fires `x.changed()` once in the run, at the initial value (DSV-01, AC 4)
-Proof: run solver | test x_changed_does_not_fire_when_the_settled_value_is_unchanged ... ok
+Proof: run solverenv_settled_value | test settled_value::unknown_changed_does_not_fire_when_the_settled_value_is_unchanged ... ok
 
 **C5** - A 1 kV/s ramp through 0.5 V, with `etol` out of play, lands no later than 0.5 ms plus `ttol` plus one tick and not before it, for initial steps of 10, 7 and 3 µs (SCX-01, AC 1)
 Proof: run solver | test a_ramp_lands_within_ttol_plus_one_tick ... ok

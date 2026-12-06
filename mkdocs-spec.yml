@@ -5,7 +5,7 @@ site_description: Piperine mixed-signal language specification
 # Change this field when the language specification evolves.
 # Independent of the Rust simulator codebase version.
 extra:
-  spec_version: "0.4.0"
+  spec_version: "0.4.1"
 # ===================================
 theme:
   name: material
@@ -17,7 +17,7 @@ plugins:
       output_path: pdf/piperine-spec.pdf
       cover_title: "Piperine Mixed-Signal Language"
       cover_subtitle: "Complete Specification"
-      cover_version: "v0.4.0" # Update here as well to reflect on the PDF cover
+      cover_version: "v0.4.1" # Update here as well to reflect on the PDF cover
 
 nav:
   - Specification:

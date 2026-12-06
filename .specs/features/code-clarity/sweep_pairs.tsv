@@ -1,0 +1,136 @@
+# P21: every comment pair of the rename sweep whose old name has two or more new names in renames.tsv (134 pairs). Columns: old, new, file, line, where the new name is declared, checked, verdict. Regenerated in fix round 4.
+# checked: read = the line was read in context in round 4 and the verdict is that reader's; mechanical = the line writes `New::member` and every_member_path_of_a_comment_names_a_member_of_its_type (crates/piperine-repository-guards/tests/naming.rs) proves the member is New's (a field, variant, method, associated fn, const or type of it); it proves the member exists on the named type, not that the type is the one the prose means. No row is checked by crate only any more.
+Eval	DeviceEval	crates/piperine-abi/src/device.rs	2	same crate	read	ok: names `DeviceEval`, the item the line talks about
+React	DeviceReact	crates/piperine-abi/src/device.rs	2	same crate	read	ok: names `DeviceReact`, the item the line talks about
+Shape	RawShape	crates/piperine-abi/src/device.rs	3	same crate	mechanical	the member resolves on `RawShape` (member check)
+Shape	RawShape	crates/piperine-abi/src/device.rs	115	same crate	mechanical	the member resolves on `RawShape` (member check)
+Eval	CallEval	crates/piperine-abi/src/thunk.rs	306	same crate	read	ok: names `CallEval`, the item the line talks about
+React	CallReact	crates/piperine-abi/src/thunk.rs	352	same crate	read	ok: names `CallReact`, the item the line talks about
+InstancePlan	DeviceInstancePlan	crates/piperine-analog-solver/src/device/plan.rs	99	same crate	mechanical	the member resolves on `DeviceInstancePlan` (member check)
+Netlist	AnalogNetlist	crates/piperine-analog-solver/src/netlist.rs	1	same crate	read	ok: names `AnalogNetlist`, the item the line talks about
+Project	ApiProject	crates/piperine-api/src/project.rs	1	same crate	read	ok: names `ApiProject`, the item the line talks about
+Project	ApiProject	crates/piperine-api/src/project.rs	23	same crate	mechanical	the member resolves on `ApiProject` (member check)
+Project	ApiProject	crates/piperine-api/src/project.rs	50	same crate	mechanical	the member resolves on `ApiProject` (member check)
+Overrides	RequestOverrides	crates/piperine-api/src/request.rs	83	same crate	mechanical	the member resolves on `RequestOverrides` (member check)
+Analysis	RequestAnalysis	crates/piperine-api/src/request/rules.rs	2	same crate	read	ok: names `RequestAnalysis`, the item the line talks about
+Project	ApiProject	crates/piperine-api/src/session.rs	626	same crate	mechanical	the member resolves on `ApiProject` (member check)
+Overrides	RequestOverrides	crates/piperine-api/tests/root_surface/host_ii.rs	4	same crate	read	ok: names `RequestOverrides`, the item the line talks about; the same line's stale `Cell` now reads `TableCell`
+Project	ApiProject	crates/piperine-api/tests/session/main.rs	1	same crate	read	ok: names `ApiProject`, the item the line talks about
+Project	ApiProject	crates/piperine-api/tests/session/project.rs	1	same crate	read	ok: names `ApiProject`, the item the line talks about
+Project	ApiProject	crates/piperine-api/tests/session/project.rs	200	same crate	mechanical	the member resolves on `ApiProject` (member check)
+Observation	ObserveObservation	crates/piperine-digital-solver/src/run.rs	324	same crate	mechanical	the member resolves on `ObserveObservation` (member check)
+NetId	DigitalNetId	crates/piperine-digital-solver/tests/boundary/boundary.rs	6	same crate	read	ok: names `DigitalNetId`, the item the line talks about
+Netlist	PlanNetlist	crates/piperine-interpreter/src/interpreter.rs	205	dependency piperine-plan	mechanical	the member resolves on `PlanNetlist` (member check)
+Dual	InterpreterDual	crates/piperine-interpreter/src/walk.rs	1	same crate	read	ok: names `InterpreterDual`, the item the line talks about; the stale `Walk::analog` on line 3 now reads `InterpreterWalk::analog`
+Frame	WalkFrame	crates/piperine-interpreter/src/walk.rs	3	same crate	read	ok: names `WalkFrame`, the item the line talks about; the stale `Walk::analog` on line 3 now reads `InterpreterWalk::analog`
+Value	WalkValue	crates/piperine-interpreter/src/walk.rs	9	same crate	mechanical	the member resolves on `WalkValue` (member check)
+Walk	InterpreterWalk	crates/piperine-interpreter/src/walk.rs	33	same crate	mechanical	the member resolves on `InterpreterWalk` (member check)
+Expr	Expression	crates/piperine-ir-fixtures/src/devices.rs	548	dependency piperine-ir/piperine-language	read	ok: names `Expression`, the item the line talks about
+Stmt	Statement	crates/piperine-ir-fixtures/src/devices.rs	548	dependency piperine-ir	read	ok: names `Statement`, the item the line talks about
+Site	AnalogSite	crates/piperine-ir-fixtures/src/devices.rs	548	dependency piperine-ir	read	ok: names `AnalogSite`, the item the line talks about
+Walk	DependencyWalk	crates/piperine-ir/src/dependencies/walk/control.rs	2	same crate	read	ok: names `DependencyWalk`, the item the line talks about
+Scope	ElaboratorScope	crates/piperine-language/src/elaboration/analog/derivatives.rs	14	same crate	read	wrong in the sweep: `ElaboratorScope` has no `let_sources` (it holds `values`, `analog` and `digital`); round 4 names the owner, `ValueScope::let_sources`
+Scope	ElaboratorScope	crates/piperine-language/src/elaboration/analog/selectors.rs	6	same crate	read	wrong in the sweep: `ElaboratorScope` has no `conditions` (it holds `values`, `analog` and `digital`); round 4 names the owner, `AnalogScope::conditions`
+Scope	ElaboratorScope	crates/piperine-language/src/elaboration/analog/symbolic.rs	5	same crate	read	wrong in the sweep: `ElaboratorScope::values` is its `ValueScope`, not the environment of the `fn` being expanded the line means (this one passes a member check: the name exists on the wrong type); round 4 names the owner, `AnalogScope::values`
+Scope	ElaboratorScope	crates/piperine-language/src/elaboration/analog/unroll.rs	7	same crate	read	wrong in the sweep: `ElaboratorScope` has no `unrolled` (it holds `values`, `analog` and `digital`); round 4 names the owner, `ValueScope::unrolled`
+Scope	ElaboratorScope	crates/piperine-language/src/elaboration/analog/unroll.rs	72	same crate	read	wrong in the sweep: `ElaboratorScope` has no `decisions` (it holds `values`, `analog` and `digital`); round 4 names the owner, `ValueScope::decisions`
+Exit	FaultExit	crates/piperine-language/src/elaboration/constants/faults.rs	1	same crate	read	ok: names `FaultExit`, the item the line talks about
+Stmt	Statement	crates/piperine-language/src/elaboration/digital/carriers.rs	62	dependency piperine-ir	mechanical	the member resolves on `Statement` (member check)
+Stmt	Statement	crates/piperine-language/src/elaboration/digital/element_commits.rs	3	dependency piperine-ir	mechanical	the member resolves on `Statement` (member check)
+Scope	ElaboratorScope	crates/piperine-language/src/elaboration/digital/elements.rs	221	same crate	read	wrong in the sweep: `ElaboratorScope` has no `in_analog_block` (it holds `values`, `analog` and `digital`); round 4 names the owner, `AnalogScope::in_analog_block`
+Stmt	Statement	crates/piperine-language/src/elaboration/digital/records.rs	2	dependency piperine-ir	mechanical	the member resolves on `Statement` (member check)
+Overrides	StructuralOverrides	crates/piperine-language/src/elaboration/elaborator.rs	58	same crate	read	ok: names `StructuralOverrides`, the item the line talks about
+Scope	ElaboratorScope	crates/piperine-language/src/elaboration/elaborator/scope.rs	1	same crate	read	ok: names `ElaboratorScope` itself, the scope the line talks about
+Scope	ElaboratorScope	crates/piperine-language/src/elaboration/functions/handles.rs	4	same crate	read	wrong in the sweep: `ElaboratorScope` has no `handles` (it holds `values`, `analog` and `digital`); round 4 names the owner, `DigitalScope::handles`
+Scope	ElaboratorScope	crates/piperine-language/src/elaboration/structure/structural.rs	16	same crate	read	wrong in the sweep: `ElaboratorScope` has no `keys` (it holds `values`, `analog` and `digital`); round 4 names the owner, `ValueScope::keys`
+Stmt	Statement	crates/piperine-language/src/elaboration/value/control.rs	5	dependency piperine-ir	mechanical	the member resolves on `Statement` (member check)
+Scope	ElaboratorScope	crates/piperine-language/src/elaboration/value/control.rs	15	same crate	read	wrong in the sweep: `ElaboratorScope` has no `loops` (it holds `values`, `analog` and `digital`); round 4 names the owner, `ValueScope::loops`
+Stmt	Statement	crates/piperine-language/src/elaboration/value/exits.rs	38	dependency piperine-ir	mechanical	the member resolves on `Statement` (member check)
+Expr	Expression	crates/piperine-language/src/elaboration/value/exits.rs	38	same crate	read	ok: names `Expression`, the item the line talks about
+Scope	ElaboratorScope	crates/piperine-language/src/elaboration/value/expressions.rs	3	same crate	read	ok: names `ElaboratorScope` itself, the scope the line talks about
+Scope	ElaboratorScope	crates/piperine-language/src/elaboration/value/returns.rs	215	same crate	read	wrong in the sweep: `ElaboratorScope` has no `pending` (it holds `values`, `analog` and `digital`); round 4 names the owner, `ValueScope::pending`
+Scope	ElaboratorScope	crates/piperine-language/src/elaboration/value/returns.rs	367	same crate	read	wrong in the sweep: `ElaboratorScope` has no `pending` (it holds `values`, `analog` and `digital`); round 4 names the owner, `ValueScope::pending`
+Scope	ElaboratorScope	crates/piperine-language/src/elaboration/value/returns.rs	373	same crate	read	wrong in the sweep: `ElaboratorScope` has no `pending` (it holds `values`, `analog` and `digital`); round 4 names the owner, `ValueScope::pending`
+Field	SyntaxField	crates/piperine-language/src/msl/ast.rs	16	same crate	read	ok: names `SyntaxField`, the item the line talks about
+Type	SyntaxType	crates/piperine-language/src/msl/ast.rs	16	same crate	read	ok: names `SyntaxType`, the item the line talks about
+FnParam	SyntaxFnParam	crates/piperine-language/src/msl/ast.rs	18	same crate	read	ok: names `SyntaxFnParam`, the item the line talks about
+Port	SyntaxPort	crates/piperine-language/src/msl/ast.rs	21	same crate	read	ok: names `SyntaxPort`, the item the line talks about
+Type	SyntaxType	crates/piperine-language/src/msl/ast.rs	22	same crate	read	ok: names `SyntaxType`, the item the line talks about
+TypeKind	SyntaxTypeKind	crates/piperine-language/src/msl/ast.rs	22	same crate	mechanical	the member resolves on `SyntaxTypeKind` (member check)
+TypeKind	SyntaxTypeKind	crates/piperine-language/src/msl/ast.rs	22	same crate	mechanical	the member resolves on `SyntaxTypeKind` (member check)
+Reaction	SyntaxReaction	crates/piperine-language/src/msl/ast.rs	25	same crate	read	ok: names `SyntaxReaction`, the item the line talks about
+Type	SyntaxType	crates/piperine-language/src/msl/ast.rs	30	same crate	read	ok: names `SyntaxType`, the item the line talks about
+Block	SyntaxBlock	crates/piperine-language/src/msl/ast.rs	30	same crate	read	ok: names `SyntaxBlock`, the item the line talks about
+Path	SyntaxPath	crates/piperine-language/src/msl/ast.rs	30	same crate	read	ok: names `SyntaxPath`, the item the line talks about
+Printer	SyntaxPrinter	crates/piperine-language/src/msl/print.rs	16	same crate	read	ok: names `SyntaxPrinter`, the item the line talks about
+Printer	SyntaxPrinter	crates/piperine-language/src/msl/print.rs	21	same crate	mechanical	the member resolves on `SyntaxPrinter` (member check)
+Printer	SyntaxPrinter	crates/piperine-language/src/msl/print.rs	60	same crate	mechanical	the member resolves on `SyntaxPrinter` (member check)
+Printer	SyntaxPrinter	crates/piperine-language/src/msl/print.rs	73	same crate	mechanical	the member resolves on `SyntaxPrinter` (member check)
+Printer	SyntaxPrinter	crates/piperine-language/src/msl/print.rs	116	same crate	mechanical	the member resolves on `SyntaxPrinter` (member check)
+ExprId	BodyExpressionId	crates/piperine-language/src/pom.rs	10	same crate	read	ok: names `BodyExpressionId`, the item the line talks about
+Module	ReflectedModule	crates/piperine-language/src/pom.rs	12	same crate	read	ok: names `ReflectedModule`, the item the line talks about
+Port	ReflectedPort	crates/piperine-language/src/pom.rs	12	same crate	read	ok: names `ReflectedPort`, the item the line talks about
+Instance	ReflectedInstance	crates/piperine-language/src/pom.rs	13	same crate	read	ok: names `ReflectedInstance`, the item the line talks about
+Index	PomIndex	crates/piperine-language/src/pom/reflect/index.rs	1	same crate	read	ok: names `PomIndex`, the item the line talks about
+TypeKind	BodyTypeKind	crates/piperine-language/tests/pom/body.rs	480	same crate	mechanical	the member resolves on `BodyTypeKind` (member check)
+Project	ParityProject	crates/piperine-parity/src/project.rs	1	same crate	read	ok: names `ParityProject`, the item the line talks about
+Project	ParityProject	crates/piperine-parity/tests/boundary/project.rs	1	same crate	read	ok: names `ParityProject`, the item the line talks about
+Netlist	PlanNetlist	crates/piperine-plan/src/netlist.rs	1	same crate	mechanical	the member resolves on `PlanNetlist` (member check)
+AnalysisKind	ValueAnalysisKind	crates/piperine-plan/src/plan.rs	361	dependency piperine-ir	read	ok: names `ValueAnalysisKind`, the item the line talks about
+AnalysisKind	ValueAnalysisKind	crates/piperine-plan/src/plan.rs	893	dependency piperine-ir	read	ok: names `ValueAnalysisKind`, the item the line talks about
+Netlist	PlanNetlist	crates/piperine-plan/tests/circuit/main.rs	1	same crate	mechanical	the member resolves on `PlanNetlist` (member check)
+Netlist	PlanNetlist	crates/piperine-plan/tests/circuit/shared.rs	3	same crate	mechanical	the member resolves on `PlanNetlist` (member check)
+Context	AnalysisContext	crates/piperine-solver/src/analyses/ac.rs	7	same crate	read	ok: names `AnalysisContext`, the item the line talks about
+Context	AnalysisContext	crates/piperine-solver/src/analyses/ac.rs	7	same crate	read	ok: names `AnalysisContext`, the item the line talks about
+sens	finite_difference_sensitivity	crates/piperine-solver/src/analyses/adjoint.rs	40	same crate	read	ok: names `finite_difference_sensitivity`, the item the line talks about
+sens	finite_difference_sensitivity	crates/piperine-solver/src/analyses/adjoint.rs	68	same crate	read	ok: names `finite_difference_sensitivity`, the item the line talks about
+Context	AnalysisContext	crates/piperine-solver/src/analyses/noise.rs	9	same crate	read	ok: names `AnalysisContext`, the item the line talks about
+Context	AnalysisContext	crates/piperine-solver/src/analyses/noise.rs	9	same crate	read	ok: names `AnalysisContext`, the item the line talks about
+Context	AnalysisContext	crates/piperine-solver/src/analyses/solver.rs	73	same crate	mechanical	the member resolves on `AnalysisContext` (member check)
+Context	AnalysisContext	crates/piperine-solver/src/analyses/tf.rs	8	same crate	read	ok: names `AnalysisContext`, the item the line talks about
+Context	AnalysisContext	crates/piperine-solver/src/analyses/tf.rs	8	same crate	read	ok: names `AnalysisContext`, the item the line talks about
+Context	AnalysisContext	crates/piperine-solver/src/analyses/transient.rs	9	same crate	read	ok: names `AnalysisContext`, the item the line talks about
+Context	AnalysisContext	crates/piperine-solver/src/analyses/transient.rs	9	same crate	read	ok: names `AnalysisContext`, the item the line talks about
+Digital	EngineDigital	crates/piperine-solver/src/circuit/bind.rs	7	dependency piperine-digital-solver	read	ok: names `EngineDigital`, the item the line talks about
+NetSpec	DigitalNetSpec	crates/piperine-solver/src/circuit/bind.rs	237	dependency piperine-digital-solver	mechanical	the member resolves on `DigitalNetSpec` (member check)
+Netlist	AnalogNetlist	crates/piperine-solver/src/circuit/builder.rs	1	dependency piperine-analog-solver	read	ok: names `AnalogNetlist`, the item the line talks about
+Netlist	AnalogNetlist	crates/piperine-solver/src/circuit/builder.rs	16	dependency piperine-analog-solver	read	ok: names `AnalogNetlist`, the item the line talks about
+Netlist	AnalogNetlist	crates/piperine-solver/src/circuit/builder.rs	17	dependency piperine-analog-solver	mechanical	the member resolves on `AnalogNetlist` (member check)
+Context	AnalysisContext	crates/piperine-solver/src/circuit/instance.rs	29	same crate	read	ok: names `AnalysisContext`, the item the line talks about
+Value	IntrospectValue	crates/piperine-solver/src/circuit/introspect.rs	1	same crate	read	ok: names `IntrospectValue`, the item the line talks about
+Value	IntrospectValue	crates/piperine-solver/src/circuit/introspect.rs	41	same crate	read	ok: names `IntrospectValue`, the item the line talks about
+NetKind	CircuitNetKind	crates/piperine-solver/src/circuit/net.rs	7	same crate	read	ok: names `CircuitNetKind`, the item the line talks about
+Net	CircuitNet	crates/piperine-solver/src/circuit/net.rs	18	same crate	read	ok: names `CircuitNet`, the item the line talks about
+NetKind	CircuitNetKind	crates/piperine-solver/src/circuit/net.rs	32	same crate	read	ok: names `CircuitNetKind`, the item the line talks about
+Net	CircuitNet	crates/piperine-solver/src/circuit/net.rs	49	same crate	read	ok: names `CircuitNet`, the item the line talks about
+Net	CircuitNet	crates/piperine-solver/src/circuit/net.rs	162	same crate	read	ok: names `CircuitNet`, the item the line talks about
+Net	CircuitNet	crates/piperine-solver/src/circuit/net.rs	164	same crate	mechanical	the member resolves on `CircuitNet` (member check)
+Net	CircuitNet	crates/piperine-solver/src/circuit/result.rs	88	same crate	read	ok: names `CircuitNet`, the item the line talks about
+Net	CircuitNet	crates/piperine-solver/src/circuit/result.rs	351	same crate	read	ok: names `CircuitNet`, the item the line talks about
+Net	CircuitNet	crates/piperine-solver/src/circuit/result.rs	407	same crate	read	ok: names `CircuitNet`, the item the line talks about
+Net	CircuitNet	crates/piperine-solver/src/circuit/result.rs	481	same crate	read	ok: names `CircuitNet`, the item the line talks about
+Context	AnalysisContext	crates/piperine-solver/tests/context_init.rs	1	same crate	mechanical	the member resolves on `AnalysisContext` (member check)
+Context	AnalysisContext	crates/piperine-solver/tests/context_init.rs	3	same crate	mechanical	the member resolves on `AnalysisContext` (member check)
+Context	AnalysisContext	crates/piperine-solver/tests/context_init.rs	14	same crate	mechanical	the member resolves on `AnalysisContext` (member check)
+Entry	CacheEntry	crates/piperine-transpile/src/cache.rs	177	same crate	mechanical	the member resolves on `CacheEntry` (member check)
+Netlist	PlanNetlist	crates/piperine-transpile/src/compiled.rs	85	dependency piperine-plan	mechanical	the member resolves on `PlanNetlist` (member check)
+Eval	DeviceEval	crates/piperine-transpile/src/print/digital.rs	4	dependency piperine-abi	read	ok: names `DeviceEval`, the item the line talks about
+Env	ValueEnvironment	crates/piperine-transpile/src/print/expression.rs	496	dependency piperine-ir	read	ok: names `ValueEnvironment`, the item the line talks about
+React	DeviceReact	crates/piperine-transpile/src/print/reaction.rs	1	dependency piperine-abi	read	ok: names `DeviceReact`, the item the line talks about
+React	DeviceReact	crates/piperine-transpile/src/print/reaction.rs	57	dependency piperine-abi	read	ok: names `DeviceReact`, the item the line talks about
+Stmt	Statement	crates/piperine-transpile/src/print/trace.rs	3	dependency piperine-ir	mechanical	the member resolves on `Statement` (member check)
+React	DeviceReact	crates/piperine-transpile/src/runtime/commits.rs	3	dependency piperine-abi	read	ok: names `DeviceReact`, the item the line talks about
+React	DeviceReact	crates/piperine-transpile/src/runtime/commits.rs	169	dependency piperine-abi	read	ok: names `DeviceReact`, the item the line talks about
+Depth	ControlDepth	crates/piperine-transpile/src/runtime/control.rs	1	same crate	read	ok: names `ControlDepth`, the item the line talks about; the stale `Index` on line 1 now reads `ControlIndex`
+Depth	ControlDepth	crates/piperine-transpile/src/runtime/control.rs	6	same crate	read	ok: names `ControlDepth`, the item the line talks about; the stale `Index` on line 1 now reads `ControlIndex`
+Depth	ControlDepth	crates/piperine-transpile/src/runtime/control.rs	64	same crate	mechanical	the member resolves on `ControlDepth` (member check)
+Field	PinField	crates/piperine-transpile/src/runtime/pin.rs	187	same crate	mechanical	the member resolves on `PinField` (member check)
+Real	RuntimeReal	crates/piperine-transpile/src/runtime/real.rs	1	same crate	read	ok: names `RuntimeReal`, the item the line talks about
+Dual	RealDual	crates/piperine-transpile/src/runtime/real.rs	1	same crate	read	ok: names `RealDual`, the item the line talks about
+Real	RuntimeReal	crates/piperine-transpile/src/runtime/real.rs	2	same crate	read	ok: names `RuntimeReal`, the item the line talks about
+Dual	RealDual	crates/piperine-transpile/src/runtime/real.rs	2	same crate	read	ok: names `RealDual`, the item the line talks about
+Project	ApiProject	tests/book/errors.rs	2	dependency piperine-api	read	ok: names `ApiProject`, the item the line talks about
+Project	ApiProject	tests/book/main.rs	2	dependency piperine-api	read	ok: names `ApiProject`, the item the line talks about
+Project	ApiProject	tests/book/support/model.rs	2	dependency piperine-api	read	ok: names `ApiProject`, the item the line talks about
+Project	ApiProject	tests/book/welcome.rs	3	dependency piperine-api	read	ok: names `ApiProject`, the item the line talks about
+Project	ApiProject	tests/scenarios.rs	3	dependency piperine-api	read	ok: names `ApiProject`, the item the line talks about

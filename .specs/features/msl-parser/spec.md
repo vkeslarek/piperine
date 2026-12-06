@@ -18,7 +18,7 @@
 | ----------- | -------------- |
 | Name resolution, type checking, elaboration, any error of phase `elaboration`/`run`/`host` | "apenas o parser"; next features |
 | Lowering MSL to the POM, codegen, solver | later feature |
-| Removing or changing the VAMS lexer/parser/elaborator | MSL lives beside it in `piperine-lang` for now |
+| Removing or changing the VAMS lexer/parser/elaborator | MSL lives beside it in `piperine-language` for now |
 | Resolving `include_str!` or reading other files | parse records the call; reading files is elaboration |
 | CLI (`piperine check`/`fmt`) and LSP wiring | separate integration feature |
 | Formatter style options (width, wrapping) | the printer emits one canonical form |
@@ -30,8 +30,8 @@
 
 | Assumption / decision | Chosen default | Rationale | Confirmed? |
 | --------------------- | --------------- | --------- | ---------- |
-| Where the parser lives | new module `piperine_lang::msl` (`lexer`, `ast`, `parser`, `print`, `diag`) | user: "Dentro do piperine-lang" | y |
-| Parsing technique | `logos` lexer + `chumsky` (0.10) parser combinators with Pratt expressions and error recovery; diagnostics rendered through `miette` (already a `piperine-lang` dependency) | user: "O que for mais completo, exibir mensagens completas e profissionais. Não precisa ser na mão" (user delegated the library) | y - user delegated |
+| Where the parser lives | new module `piperine_language::msl` (`lexer`, `ast`, `parser`, `print`, `diag`) | user: "Dentro do piperine-language" | y |
+| Parsing technique | `logos` lexer + `chumsky` (0.10) parser combinators with Pratt expressions and error recovery; diagnostics rendered through `miette` (already a `piperine-language` dependency) | user: "O que for mais completo, exibir mensagens completas e profissionais. Não precisa ser na mão" (user delegated the library) | y - user delegated |
 | Error behavior | recover at `;`, `}` and item boundaries; report every error in the file | user: "Recupera e lista vários" | y |
 | Scope | lexer + AST + parse-phase errors + canonical pretty-printer with round-trip | user: "… + pretty-printer" | y |
 | Grammar authority | `docs/spec/appendix_b_grammar.md` B.3 for the additions; Rust 2024 reference for the inherited value grammar, minus the forms `docs/spec` excludes (§1 rule 2, App. A dropped token classes) | spec index §0.4 | y - settled by the spec |

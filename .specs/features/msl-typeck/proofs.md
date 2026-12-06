@@ -1,16 +1,16 @@
 # msl-typeck proofs
 
-**HEAD**: f0ad60ed
+**HEAD**: 6bbaa4470
 **Tree**: clean
 **Shell**: /bin/sh
 **Result**: 44 pass, 0 fail
 
 | Check | Proof | Result |
 | --- | --- | --- |
-| C1 | `run entry / test the_reachable_set_of_a_twin_is_typed ... ok` | pass |
-| C2 | `run entry / test the_design_is_unchanged_by_the_check ... ok` | pass |
+| C1 | `run entry_entry_points / test entry_points::the_reachable_set_of_a_twin_is_typed ... ok` | pass |
+| C2 | `run entry_entry_points / test entry_points::the_design_is_unchanged_by_the_check ... ok` | pass |
 | C3 | `run values / test a_deferred_method_is_resolved ... ok` | pass |
-| C4 | `run entry / test checking_twice_gives_equal_tables ... ok` | pass |
+| C4 | `run entry_entry_points / test entry_points::checking_twice_gives_equal_tables ... ok` | pass |
 | C5 | `run values / test literals_are_f64_or_bool ... ok` | pass |
 | C6 | `run values / test operators_type_as_rust_types_them ... ok` | pass |
 | C7 | `run values / test if_and_block_take_their_value_type ... ok` | pass |
@@ -23,7 +23,7 @@
 | C14 | `run modules / test a_default_of_the_wrong_type_is_rejected ... ok` | pass |
 | C15 | `run modules / test a_where_that_is_not_bool_is_e0318 ... ok` | pass |
 | C16 | `run modules / test ports_and_signals_are_nodes_and_gnd_fits_any ... ok` | pass |
-| C17 | `run modules / test a_node_init_that_is_not_f64_is_e0210 ... ok` | pass |
+| C17 | `run modules / test modules::a_node_initial_value_that_is_not_f64_is_e0210 ... ok` | pass |
 | C18 | `run modules / test a_placement_checks_nodes_count_and_params ... ok` | pass |
 | C19 | `run modules / test a_node_of_another_nature_is_e0251 ... ok` | pass |
 | C20 | `run analog / test potential_probes_are_f64 ... ok` | pass |
@@ -36,116 +36,128 @@
 | C27 | `run subset / test a_construct_outside_the_subset_is_p0001 ... ok` | pass |
 | C28 | `run subset / test p0001_names_the_construct ... ok` | pass |
 | C29 | `run subset / test unreached_items_are_not_reported ... ok` | pass |
-| C30 | `run entry / test a_design_with_diagnostics_gives_them_back ... ok` | pass |
-| C31 | `run entry / test an_unknown_top_is_one_diagnostic ... ok` | pass |
+| C30 | `run entry_entry_points / test entry_points::a_design_with_diagnostics_gives_them_back ... ok` | pass |
+| C31 | `run entry_entry_points / test entry_points::an_unknown_top_is_one_diagnostic ... ok` | pass |
 | C32 | `run values / test diagnostics_come_in_source_order_one_per_expression ... ok` | pass |
-| C33 | `run entry / test every_diagnostic_has_a_span_and_a_code ... ok` | pass |
+| C33 | `run entry_entry_points / test entry_points::every_diagnostic_has_a_span_and_a_code ... ok` | pass |
 | C34 | `run values / test a_recursive_function_is_typed_from_its_signature ... ok` | pass |
-| C35 | `run values / test a_let_without_type_or_value_is_p0001 ... ok` | pass |
-| C36 | `run entry / test a_const_is_typed_once_by_its_declared_type ... ok` | pass |
-| C37 | `run values / test a_closure_outside_an_argument_is_p0001 ... ok` | pass |
+| C35 | `run ledger / test every_retired_check_is_recorded ... ok` | pass |
+| C36 | `run entry_entry_points / test entry_points::a_const_is_typed_once_by_its_declared_type ... ok` | pass |
+| C37 | `run ledger / test every_retired_check_is_recorded ... ok` | pass |
 | C38 | `run modules / test a_where_on_a_module_or_fn_is_bool ... ok` | pass |
 | C39 | `run modules / test a_core_primitive_is_checked_where_it_is_written ... ok` | pass |
 | C40 | `run modules / test an_environment_function_in_a_const_context_is_e0323 ... ok` | pass |
-| C41 | `run values / test a_function_is_a_value_only_as_an_argument ... ok` | pass |
+| C41 | `run ledger / test every_retired_check_is_recorded ... ok` | pass |
 | C42 | `run values / test an_unsupported_form_does_not_hide_an_independent_error ... ok` | pass |
 | C43 | `run subset / test std_types_outside_the_subset_are_p0001 ... ok` | pass |
-| Build | `cargo build -p piperine-lang --all-targets 2>&1 / tee /dev/stderr / (! grep -qE '^(warning/error)')` | pass |
+| Build | `cargo build -p piperine-language --all-targets 2>&1 / tee /dev/stderr / (! grep -qE '^(warning/error)')` | pass |
 
 ## Output
 
-`Run entry` - exit 0
+`Run entry_entry_points` - exit 0
 
 ```
 running 7 tests
-test checking_twice_gives_equal_tables ... ok
-test a_design_with_diagnostics_gives_them_back ... ok
-test an_unknown_top_is_one_diagnostic ... ok
-test a_const_is_typed_once_by_its_declared_type ... ok
-test every_diagnostic_has_a_span_and_a_code ... ok
-test the_design_is_unchanged_by_the_check ... ok
-test the_reachable_set_of_a_twin_is_typed ... ok
+test entry_points::an_unknown_top_is_one_diagnostic ... ok
+test entry_points::checking_twice_gives_equal_tables ... ok
+test entry_points::a_design_with_diagnostics_gives_them_back ... ok
+test entry_points::a_const_is_typed_once_by_its_declared_type ... ok
+test entry_points::every_diagnostic_has_a_span_and_a_code ... ok
+test entry_points::the_design_is_unchanged_by_the_check ... ok
+test entry_points::the_reachable_set_of_a_twin_is_typed ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.07s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 65 filtered out; finished in 2.16s
 
-    Blocking waiting for file lock on build directory
-   Compiling piperine-lang v0.2.0 (/home/keslarek/Git/piperine-msl-typeck/crates/piperine-lang)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 27.64s
-     Running tests/types_entry.rs (/var/tmp/piperine-target/debug/deps/types_entry-7c107df262610793)
+    Finished `test` profile [unoptimized] target(s) in 0.08s
+     Running tests/types_modules/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/848233e966cfd0c2/out/types_modules-848233e966cfd0c2)
 ```
 
 `Run values` - exit 0
 
 ```
-test if_and_block_take_their_value_type ... ok
-test diagnostics_come_in_source_order_one_per_expression ... ok
-test a_recursive_function_is_typed_from_its_signature ... ok
-test an_unsupported_form_does_not_hide_an_independent_error ... ok
-test operators_type_as_rust_types_them ... ok
-test a_function_is_a_value_only_as_an_argument ... ok
-test a_closure_takes_its_types_from_the_parameter ... ok
-test a_call_takes_its_declared_result ... ok
-test the_std_pnjlim_checks_clean ... ok
+test values::diagnostics_come_in_source_order_one_per_expression ... ok
+test values::literals_are_f64_or_bool ... ok
+test values::catalogue_methods_on_f64_are_f64 ... ok
+test values::an_option_before_a_required_parameter_is_positional_only ... ok
+test values::the_std_pnjlim_checks_clean ... ok
+test values::comparing_an_enum_without_partial_ord_is_e0180 ... ok
+test values::a_named_emitting_fn_where_emit_is_not_allowed_is_e0122 ... ok
+test values::include_str_in_a_const_is_a_str ... ok
+test values::operators_type_as_rust_types_them ... ok
+test values::include_str_outside_a_const_is_e0610 ... ok
 
-test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 57 filtered out; finished in 2.43s
 
-   Compiling piperine-lang v0.2.0 (/home/keslarek/Git/piperine-msl-typeck/crates/piperine-lang)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.37s
-     Running tests/types_values.rs (/var/tmp/piperine-target/debug/deps/types_values-f8763260a09ed093)
+    Finished `test` profile [unoptimized] target(s) in 0.09s
+     Running tests/types_values/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/e54f3167f144e5d2/out/types_values-e54f3167f144e5d2)
 ```
 
 `Run modules` - exit 0
 
 ```
-test a_node_of_another_nature_is_e0251 ... ok
-test a_default_of_the_wrong_type_is_rejected ... ok
-test a_node_init_that_is_not_f64_is_e0210 ... ok
-test an_environment_function_in_a_const_context_is_e0323 ... ok
-test a_where_on_a_module_or_fn_is_bool ... ok
-test a_placement_checks_nodes_count_and_params ... ok
-test params_are_f64_or_bool ... ok
-test ports_and_signals_are_nodes_and_gnd_fits_any ... ok
-test a_core_primitive_is_checked_where_it_is_written ... ok
+test modules::a_named_connection_that_is_no_trailing_option_input_is_e0140 ... ok
+test modules::a_where_on_a_module_or_fn_is_bool ... ok
+test modules::a_where_that_reads_a_later_param_is_e0318 ... ok
+test modules::an_expression_on_a_carrier_port_that_is_not_in_is_e0315 ... ok
+test modules::a_trailing_option_value_input_passed_by_name_binds_it ... ok
+test modules::an_environment_function_in_a_const_context_is_e0323 ... ok
+test modules::params_are_f64_or_bool ... ok
+test modules::a_placement_checks_nodes_count_and_params ... ok
+test modules::a_core_primitive_is_checked_where_it_is_written ... ok
+test modules::ports_and_signals_are_nodes_and_gnd_fits_any ... ok
 
-test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 51 filtered out; finished in 1.02s
 
-   Compiling piperine-lang v0.2.0 (/home/keslarek/Git/piperine-msl-typeck/crates/piperine-lang)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.36s
-     Running tests/types_modules.rs (/var/tmp/piperine-target/debug/deps/types_modules-248adbc18878d535)
+    Finished `test` profile [unoptimized] target(s) in 0.09s
+     Running tests/types_modules/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/848233e966cfd0c2/out/types_modules-848233e966cfd0c2)
 ```
 
 `Run analog` - exit 0
 
 ```
-running 8 tests
-test a_contribution_that_is_not_f64_is_e0417 ... ok
-test probe_nodes_of_two_natures_are_e0240 ... ok
-test a_contribution_target_that_is_no_probe_is_e0410 ... ok
-test potential_probes_are_f64 ... ok
-test limit_checks_its_input_function_and_seed ... ok
-test a_core_primitive_in_a_fn_is_e0450 ... ok
-test ddt_ac_stim_and_environment_are_f64 ... ok
-test the_std_vt_checks_clean ... ok
+test analog::a_contribution_that_is_not_f64_is_e0417 ... ok
+test analog::a_contribution_target_that_is_no_probe_is_e0410 ... ok
+test analog::potential_probes_are_f64 ... ok
+test analog::limexp_checks_with_its_closure_bindings ... ok
+test analog::a_core_primitive_in_a_fn_is_e0450 ... ok
+test analog::the_std_vt_checks_clean ... ok
+test analog::limit_checks_its_input_function_and_seed ... ok
+test analog::ddt_ac_stim_and_environment_are_f64 ... ok
+test analog::bound_step_out_of_analog_is_refused_by_its_class_e0450 ... ok
+test analog::frequency_analysis_kinds_and_bound_step_type ... ok
 
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 60 filtered out; finished in 1.31s
 
-   Compiling piperine-lang v0.2.0 (/home/keslarek/Git/piperine-msl-typeck/crates/piperine-lang)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.39s
-     Running tests/types_analog.rs (/var/tmp/piperine-target/debug/deps/types_analog-560800edb3a3438e)
+    Finished `test` profile [unoptimized] target(s) in 0.10s
+     Running tests/types_analog/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/05d0cfe41110113e/out/types_analog-05d0cfe41110113e)
 ```
 
 `Run subset` - exit 0
 
 ```
 running 4 tests
-test unreached_items_are_not_reported ... ok
-test p0001_names_the_construct ... ok
-test a_construct_outside_the_subset_is_p0001 ... ok
-test std_types_outside_the_subset_are_p0001 ... ok
+test subset::unreached_items_are_not_reported ... ok
+test subset::std_types_outside_the_subset_are_p0001 ... ok
+test subset::p0001_names_the_construct ... ok
+test subset::a_construct_outside_the_subset_is_p0001 ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 68 filtered out; finished in 0.43s
 
-   Compiling piperine-lang v0.2.0 (/home/keslarek/Git/piperine-msl-typeck/crates/piperine-lang)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.38s
-     Running tests/types_subset.rs (/var/tmp/piperine-target/debug/deps/types_subset-010120436d0f2935)
+    Finished `test` profile [unoptimized] target(s) in 0.09s
+     Running tests/types_modules/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/848233e966cfd0c2/out/types_modules-848233e966cfd0c2)
+```
+
+`Run ledger` - exit 0
+
+```
+running 4 tests
+test every_inventory_row_names_a_test_that_exists ... ok
+test every_retired_check_is_recorded ... ok
+test the_parity_oracles_are_not_reduced ... ok
+test every_proof_names_a_test_that_exists ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.36s
+
+    Finished `test` profile [unoptimized] target(s) in 0.05s
+     Running tests/proof_ledger.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/ec42828586d20688/out/proof_ledger-ec42828586d20688)
 ```

@@ -1,7 +1,7 @@
-//! `CleanCommand`: `piperine clean` (CLI-18). Removes `<project>/target`, and with `--cache`
+//! `CleanCommand`: `piperine clean`. Removes `<project>/target`, and with `--cache`
 //! the entries of the cache of compiled designs that the transpiler's settings name: only what
 //! the transpiler's layout writes under `<cache>/rust`, and only from a directory that holds no
-//! project, working directory or home directory (CLI-18 AC 5). Nothing else.
+//! project, working directory or home directory. Nothing else.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -10,39 +10,42 @@ use piperine_transpile::{Cache, Settings};
 
 use crate::cli::Out;
 use crate::commands::Locate;
-use crate::exit::Exit;
-use crate::render::diagnostic::Report;
+use crate::exit::CliExit;
+use crate::render::diagnostic::DiagnosticReport;
 
 /// What a project's build writes, under the package directory.
 const TARGET: &str = "target";
 
 /// `piperine clean`: the project, and whether the shared cache goes too.
 pub struct CleanCommand {
+    /// Package directory, or discover one upward from the current directory.
     pub project: Option<PathBuf>,
+    /// Also remove owned compiled design cache entries.
     pub cache: bool,
 }
 
 impl CleanCommand {
     /// Exit 0 with `removed target` (and, for the cache, a line on standard error), or
     /// `nothing to remove` when there was nothing; exit 1 when a directory cannot be removed.
-    pub fn execute(&self, out: &Out, err: &mut dyn Write) -> Exit {
+    pub fn execute(&self, out: &Out, err: &mut dyn Write) -> CliExit {
         let project = match Locate::package(self.project.as_deref()) {
             Ok(project) => project,
             Err(failure) => {
                 // a closed standard error leaves nothing to tell; the command fails either way
-                let _ = Report::write(&failure, err);
-                return Exit::Failed;
+                let _ = DiagnosticReport::write(&failure, err);
+                return CliExit::Failed;
             }
         };
-        match self.attempt(project.dir(), out, err) {
-            Ok(()) => Exit::Done,
+        match self.attempt(project.directory(), out, err) {
+            Ok(()) => CliExit::Done,
             Err(message) => {
                 let _ = writeln!(err, "error: {message}");
-                Exit::Failed
+                CliExit::Failed
             }
         }
     }
 
+    /// Removes the target and requested cache entries, reporting what was removed or an error.
     fn attempt(&self, dir: &Path, out: &Out, err: &mut dyn Write) -> Result<(), String> {
         // the cache is judged before anything is removed: a refusal removes nothing
         let cache = if self.cache { Self::owned_cache(dir)? } else { None };

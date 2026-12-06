@@ -1,4 +1,4 @@
-//! Time and timers from source (T51): the stdlib `every`, `now()` and `analysis(Static)` read in
+//! Time and timers from source (T51): the stdlib `every`, `now()` and `is_static()` read in
 //! reactions, and the edges `rise()` and `fall()` over transitions.
 
 /// The clock: a free-running oscillator, its first change at half a period.
@@ -11,9 +11,9 @@ digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
 module Timer(out hit: Bit = false) {}
 digital for Timer { on every(1u, 2u) { hit <- !hit; } }
 
-/// A reaction that commits `now()` and `analysis(Static)`.
+/// A reaction that commits `now()` and `is_static()`.
 module Stamp(in clk: Bit, out t: Bit<f64> = 0.0, out s: Bit = false) {}
-digital for Stamp { on clk.changed() { t <- now(); s <- analysis(Static); } }
+digital for Stamp { on clk.changed() { t <- now(); s <- is_static(); } }
 
 /// Six commits to one `Bit`, one per rising edge: false, true, false, true, false, true.
 module Walk(in clk: Bit, out q: Bit = false) {

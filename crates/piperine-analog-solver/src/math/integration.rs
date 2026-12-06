@@ -3,28 +3,11 @@
 //!
 //! The companion coefficients `(c0, c1, c2)` a kernel stamps into the
 //! reactive form `i_C = c0·Q_n + c1·Q_{n-1} + c2·Q_{n-2}` come from
-//! [`TrBdf2::phase_coeffs`] / [`TrBdf2::stage_coeffs`], so the codegen
+//! [`TrBdf2::phase_coefficients`] / [`TrBdf2::stage_coefficients`], so the codegen
 //! kernel does not need to know the integration formula family. (Breakpoint
 //! landing belongs to the owner protocol, not to a separate trait.)
 
 use crate::tolerances::Tolerances;
-
-/// BDF2 (non-uniform) coefficients for `dQ/dt ≈ c0·Q_n + c1·Q_{n-1} + c2·Q_{n-2}`.
-///
-/// `dt0 = t_n − t_{n-1}` is the current step; `dt1 = t_{n-1} − t_{n-2}` is the
-/// previous step. With `dt1 = 0` (first step), the formula collapses to
-/// backward-Euler to avoid division by zero.
-fn bdf2_coeffs(dt0: f64, dt1: f64) -> (f64, f64, f64) {
-    if dt1 <= 0.0 || !dt1.is_finite() {
-        // First step (no history) — fall back to backward-Euler.
-        return (1.0 / dt0, -1.0 / dt0, 0.0);
-    }
-    let sum = dt0 + dt1;
-    let c0 = (2.0 * dt0 + dt1) / (dt0 * sum);
-    let c1 = -sum / (dt0 * dt1);
-    let c2 = dt0 / (dt1 * sum);
-    (c0, c1, c2)
-}
 
 // ── TR-BDF2 (sole transient integration scheme) ────────────────────────────
 //
@@ -50,9 +33,9 @@ pub enum TrBdf2Phase {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DdtState {
     /// The state at `t_n`, `t_{n+γ}` and `t_{n+1}`.
-    pub q: [f64; 3],
+    pub charge: [f64; 3],
     /// The companion current (the state's derivative) at `t_n` and `t_{n+1}`.
-    pub i: [f64; 2],
+    pub current: [f64; 2],
     /// The instance's own `abstol` (§14, §17.2 Resolution), when it gave one: it replaces the
     /// run's flow `abstol` for this state.
     pub abstol: Option<f64>,
@@ -63,6 +46,23 @@ pub struct DdtState {
 pub struct TrBdf2;
 
 impl TrBdf2 {
+    /// BDF2 (non-uniform) coefficients for `dQ/dt ≈ c0·Q_n + c1·Q_{n-1} + c2·Q_{n-2}`.
+    ///
+    /// `dt0 = t_n − t_{n-1}` is the current step; `dt1 = t_{n-1} − t_{n-2}` is the
+    /// previous step. With `dt1 = 0` (first step), the formula collapses to
+    /// backward-Euler to avoid division by zero.
+    fn bdf2_coefficients(dt0: f64, dt1: f64) -> (f64, f64, f64) {
+        if dt1 <= 0.0 || !dt1.is_finite() {
+            // First step (no history) — fall back to backward-Euler.
+            return (1.0 / dt0, -1.0 / dt0, 0.0);
+        }
+        let sum = dt0 + dt1;
+        let c0 = (2.0 * dt0 + dt1) / (dt0 * sum);
+        let c1 = -sum / (dt0 * dt1);
+        let c2 = dt0 / (dt1 * sum);
+        (c0, c1, c2)
+    }
+
     /// The damping parameter γ = 2 − √2 (Hosea & Shampine). With this value
     /// both stages share equal weight and the method is L-stable. Pre-computed
     /// because `f64::sqrt` is not `const` on stable Rust.
@@ -76,7 +76,7 @@ impl TrBdf2 {
     /// - [`Bdf2`](TrBdf2Phase::Bdf2) over the sub-step `(1−γ)h`: the non-uniform
     ///   BDF2 coefficients with previous sub-step `γh` — the unknown is
     ///   `Q_{n+1}`, history is `Q_{n+γ}` then `Q_n`.
-    pub fn phase_coeffs(phase: TrBdf2Phase, h: f64) -> (f64, f64, f64) {
+    pub fn phase_coefficients(phase: TrBdf2Phase, h: f64) -> (f64, f64, f64) {
         match phase {
             TrBdf2Phase::Trapezoidal => {
                 let sub = Self::GAMMA * h;
@@ -84,11 +84,11 @@ impl TrBdf2 {
             }
             // The BDF2 stage reuses the existing non-uniform formula with the
             // current sub-step `(1−γ)h` and the previous sub-step `γh`.
-            TrBdf2Phase::Bdf2 => bdf2_coeffs((1.0 - Self::GAMMA) * h, Self::GAMMA * h),
+            TrBdf2Phase::Bdf2 => Self::bdf2_coefficients((1.0 - Self::GAMMA) * h, Self::GAMMA * h),
         }
     }
 
-    /// [`phase_coeffs`](Self::phase_coeffs) with the restart convention
+    /// [`phase_coefficients`](Self::phase_coefficients) with the restart convention
     /// applied — the form device companions stamp.
     ///
     /// The trapezoidal companion `i_{n+γ} = (2/(γh))(Q_{n+γ} − Q_n) − i_n`
@@ -101,12 +101,12 @@ impl TrBdf2 {
     /// first TR stage to backward Euler over the `γh` sub-step:
     /// `(1/(γh), −1/(γh), 0)`, no previous-derivative term. The BDF2 stage
     /// only spans the current step and is unaffected.
-    pub fn stage_coeffs(phase: TrBdf2Phase, h: f64, prev_h: f64) -> (f64, f64, f64) {
+    pub fn stage_coefficients(phase: TrBdf2Phase, h: f64, prev_h: f64) -> (f64, f64, f64) {
         if matches!(phase, TrBdf2Phase::Trapezoidal) && prev_h <= 0.0 {
             let sub = Self::GAMMA * h;
             return (1.0 / sub, -1.0 / sub, 0.0);
         }
-        Self::phase_coeffs(phase, h)
+        Self::phase_coefficients(phase, h)
     }
 
     /// The coefficients of a stage of the step that reads a jump (§15.2.6): the step is first
@@ -114,9 +114,9 @@ impl TrBdf2 {
     /// `(1/(γh), −1/(γh), 0)`; the second stage is backward Euler over the whole step from the
     /// step's start, `(1/h, 0, −1/h)` on `(Q_{n+1}, Q_{n+γ}, Q_n)`, so the derivative the step
     /// ends with is its secant `(Q_{n+1} − Q_n)/h` and has the sign of the change.
-    pub fn jump_coeffs(phase: TrBdf2Phase, h: f64) -> (f64, f64, f64) {
+    pub fn jump_coefficients(phase: TrBdf2Phase, h: f64) -> (f64, f64, f64) {
         match phase {
-            TrBdf2Phase::Trapezoidal => Self::stage_coeffs(phase, h, 0.0),
+            TrBdf2Phase::Trapezoidal => Self::stage_coefficients(phase, h, 0.0),
             TrBdf2Phase::Bdf2 => (1.0 / h, 0.0, -1.0 / h),
         }
     }
@@ -128,7 +128,7 @@ impl TrBdf2 {
     pub fn state_lte(states: &[DdtState], tol: &Tolerances, h: f64) -> f64 {
         let slope_scale = (1.0 - Self::GAMMA) / Self::GAMMA;
         Self::worst_ratio(states, tol, h, |state| {
-            let [q_n, q_gamma, q_n1] = state.q;
+            let [q_n, q_gamma, q_n1] = state.charge;
             (q_n1 - (q_gamma + slope_scale * (q_gamma - q_n))).abs()
         })
     }
@@ -141,7 +141,7 @@ impl TrBdf2 {
     /// before the jump, so the jump itself is not measured. A run with no state returns `0.0`.
     pub fn jump_lte(states: &[DdtState], tol: &Tolerances, h: f64) -> f64 {
         Self::worst_ratio(states, tol, h, |state| {
-            let [q_n, q_gamma, q_n1] = state.q;
+            let [q_n, q_gamma, q_n1] = state.charge;
             let secant_gamma = (q_gamma - q_n) / (Self::GAMMA * h);
             let secant_whole = (q_n1 - q_n) / h;
             h * (secant_whole - secant_gamma).abs() / (1.0 - Self::GAMMA)
@@ -153,8 +153,8 @@ impl TrBdf2 {
     /// `reltol·max(|q_n|, |q_{n+1}|, chgtol)`. The state's own `abstol` replaces the run's.
     fn state_bound(state: &DdtState, tol: &Tolerances, h: f64) -> f64 {
         let abstol = state.abstol.unwrap_or(tol.abstol);
-        let by_current = h * (abstol + tol.reltol * state.i[0].abs().max(state.i[1].abs()));
-        let by_charge = tol.reltol * state.q[0].abs().max(state.q[2].abs()).max(tol.chgtol);
+        let by_current = h * (abstol + tol.reltol * state.current[0].abs().max(state.current[1].abs()));
+        let by_charge = tol.reltol * state.charge[0].abs().max(state.charge[2].abs()).max(tol.chgtol);
         by_current.max(by_charge)
     }
 
@@ -253,12 +253,12 @@ mod tests {
         assert_eq!(Integrator::trapezoid(&[0.0, 1.0, 2.0], &[1.0, 1.0]), 1.0);
     }
 
-    // ── bdf2_coeffs (the helper behind `TrBdf2::phase_coeffs` BDF2) ───────
+    // ── bdf2_coeffs (the helper behind `TrBdf2::phase_coefficients` BDF2) ───────
 
     #[test]
     fn bdf2_uniform_collapses_to_canonical_form() {
         let dt = 1e-3_f64;
-        let (c0, c1, c2) = bdf2_coeffs(dt, dt);
+        let (c0, c1, c2) = TrBdf2::bdf2_coefficients(dt, dt);
         // Uniform-step BDF2: c0 = 3/(2·dt), c1 = −2/dt, c2 = 1/(2·dt).
         assert!((c0 - 1500.0).abs() < 1e-9, "c0 = {c0}");
         assert!((c1 + 2000.0).abs() < 1e-9, "c1 = {c1}");
@@ -268,7 +268,7 @@ mod tests {
     #[test]
     fn bdf2_first_step_falls_back_to_backward_euler() {
         // dt1 = 0 → no history → backward-Euler.
-        let (c0, c1, c2) = bdf2_coeffs(1e-3, 0.0);
+        let (c0, c1, c2) = TrBdf2::bdf2_coefficients(1e-3, 0.0);
         assert!((c0 - 1000.0).abs() < 1e-9);
         assert!((c1 + 1000.0).abs() < 1e-9);
         assert_eq!(c2, 0.0);
@@ -278,7 +278,7 @@ mod tests {
     fn bdf2_non_uniform_uses_three_point_formula() {
         let dt0 = 1e-3;
         let dt1 = 2e-3;
-        let (c0, c1, c2) = bdf2_coeffs(dt0, dt1);
+        let (c0, c1, c2) = TrBdf2::bdf2_coefficients(dt0, dt1);
         // Hand-computed from the non-uniform formula with dt0=1e-3, dt1=2e-3.
         let sum = dt0 + dt1;
         assert!((c0 - (2.0 * dt0 + dt1) / (dt0 * sum)).abs() < 1e-9);
@@ -288,9 +288,14 @@ mod tests {
 
     // ── TR-BDF2 ───────────────────────────────────────────────────────────
 
-    /// Tolerances with `chgtol` as given and every other value as the run's default.
-    fn with_chgtol(chgtol: f64) -> Tolerances {
-        Tolerances { chgtol, ..Tolerances::default() }
+    /// Tolerances with a charge tolerance varied.
+    struct ChargeTolerance;
+
+    impl ChargeTolerance {
+        /// Tolerances with `chgtol` as given and every other value as the run's default.
+        fn with_chgtol(chgtol: f64) -> Tolerances {
+            Tolerances { chgtol, ..Tolerances::default() }
+        }
     }
 
     #[test]
@@ -298,11 +303,11 @@ mod tests {
         // q = [0, 1e-16, 3e-16] C, no current, abstol 0: Milne's difference is
         // 3e-16 − (1e-16 + 0.7071…·1e-16) = 1.2929e-16 C. With chgtol 1e-14 the bound is
         // reltol·chgtol = 1e-17 C → 12.929; with chgtol 1e-16 it is reltol·3e-16 = 3e-19 C → 430.97.
-        let state = DdtState { q: [0.0, 1e-16, 3e-16], i: [0.0, 0.0], abstol: Some(0.0) };
+        let state = DdtState { charge: [0.0, 1e-16, 3e-16], current: [0.0, 0.0], abstol: Some(0.0) };
         let slope_scale = (1.0 - TrBdf2::GAMMA) / TrBdf2::GAMMA;
         let error = 3e-16 - (1e-16 + slope_scale * 1e-16);
-        let under = TrBdf2::state_lte(&[state], &with_chgtol(1e-14), 1e-9);
-        let above = TrBdf2::state_lte(&[state], &with_chgtol(1e-16), 1e-9);
+        let under = TrBdf2::state_lte(&[state], &ChargeTolerance::with_chgtol(1e-14), 1e-9);
+        let above = TrBdf2::state_lte(&[state], &ChargeTolerance::with_chgtol(1e-16), 1e-9);
         assert!((under - error / 1e-17).abs() < 1e-6 * under, "chgtol above the charge: {under}");
         assert!((above - error / 3e-19).abs() < 1e-6 * above, "chgtol below the charge: {above}");
         assert!(above > 10.0 * under);
@@ -313,7 +318,7 @@ mod tests {
         // q(t) = 2e-9·t is exact for the linear predictor at t = 0, γh, h.
         let h = 1e-6;
         let q = |fraction: f64| 2e-9 * fraction * h;
-        let state = DdtState { q: [q(0.0), q(TrBdf2::GAMMA), q(1.0)], i: [2e-9, 2e-9], abstol: None };
+        let state = DdtState { charge: [q(0.0), q(TrBdf2::GAMMA), q(1.0)], current: [2e-9, 2e-9], abstol: None };
         assert!(TrBdf2::state_lte(&[state], &Tolerances::default(), h) < 1e-9);
         assert_eq!(TrBdf2::state_lte(&[], &Tolerances::default(), h), 0.0, "no state, nothing limits the step");
     }
@@ -322,7 +327,7 @@ mod tests {
     fn the_jump_estimate_is_zero_for_a_state_linear_in_time() {
         let h = 1e-6;
         let q = |fraction: f64| 2e-9 * fraction * h;
-        let state = DdtState { q: [q(0.0), q(TrBdf2::GAMMA), q(1.0)], i: [2e-9, 2e-9], abstol: None };
+        let state = DdtState { charge: [q(0.0), q(TrBdf2::GAMMA), q(1.0)], current: [2e-9, 2e-9], abstol: None };
         assert!(TrBdf2::jump_lte(&[state], &Tolerances::default(), h) < 1e-9);
     }
 
@@ -334,7 +339,7 @@ mod tests {
         let h = 1e-3;
         let tol = Tolerances::default();
         let q = |fraction: f64| (fraction * h).powi(2);
-        let state = DdtState { q: [q(0.0), q(TrBdf2::GAMMA), q(1.0)], i: [0.0, 0.0], abstol: Some(0.0) };
+        let state = DdtState { charge: [q(0.0), q(TrBdf2::GAMMA), q(1.0)], current: [0.0, 0.0], abstol: Some(0.0) };
         let ratio = TrBdf2::jump_lte(&[state], &tol, h);
         let expected = 1.0 / tol.reltol;
         assert!((ratio - expected).abs() < 0.01 * expected, "ratio {ratio}, expected {expected}");
@@ -351,7 +356,7 @@ mod tests {
         // ratio of the results is the ratio of the errors.
         let h = 1e-6;
         let tol = Tolerances::default();
-        let state = DdtState { q: [0.0, 1e-10, 4e-10], i: [0.0, 1e-4], abstol: None };
+        let state = DdtState { charge: [0.0, 1e-10, 4e-10], current: [0.0, 1e-4], abstol: None };
         let milne = (4e-10 - (1e-10 + (1.0 - TrBdf2::GAMMA) / TrBdf2::GAMMA * 1e-10_f64)).abs();
         let secants = h * (4e-10 / h - 1e-10 / (TrBdf2::GAMMA * h)).abs() / (1.0 - TrBdf2::GAMMA);
         let ratio = TrBdf2::jump_lte(&[state], &tol, h) / TrBdf2::state_lte(&[state], &tol, h);
@@ -363,7 +368,7 @@ mod tests {
         // Flat over γh, a rise of 1e-9 C over the rest: the old node estimate skipped it (the
         // asymmetric differences), the state estimate measures 1e-9 / (reltol·1e-9) = 1000.
         let tol = Tolerances::default();
-        let state = DdtState { q: [0.0, 0.0, 1e-9], i: [0.0, 1e-3], abstol: None };
+        let state = DdtState { charge: [0.0, 0.0, 1e-9], current: [0.0, 1e-3], abstol: None };
         let error = TrBdf2::state_lte(&[state], &tol, 1e-6);
         assert!(error > tol.trtol, "error {error} against trtol {}", tol.trtol);
     }
@@ -380,40 +385,40 @@ mod tests {
     }
 
     #[test]
-    fn trbdf2_trapezoidal_phase_coeffs_match_formula() {
+    fn trbdf2_trapezoidal_phase_coefficients_match_formula() {
         // TR phase over γh: i_C = (2/(γh))·Q_{n+γ} − (2/(γh))·Q_n, c2 = 0.
         let h = 1e-3;
         let sub = TrBdf2::GAMMA * h;
-        let (c0, c1, c2) = TrBdf2::phase_coeffs(TrBdf2Phase::Trapezoidal, h);
+        let (c0, c1, c2) = TrBdf2::phase_coefficients(TrBdf2Phase::Trapezoidal, h);
         assert!((c0 - 2.0 / sub).abs() < 1e-6 * (2.0 / sub).abs(), "c0 = {c0}");
         assert!((c1 + 2.0 / sub).abs() < 1e-6 * (2.0 / sub).abs(), "c1 = {c1}");
         assert_eq!(c2, 0.0);
     }
 
     #[test]
-    fn trbdf2_bdf2_phase_coeffs_match_nonuniform_formula() {
+    fn trbdf2_bdf2_phase_coefficients_match_nonuniform_formula() {
         // BDF2 phase over (1−γ)h with previous sub-step γh must equal the
         // existing non-uniform bdf2_coeffs(dt0=(1−γ)h, dt1=γh) — the kernel
         // delegates to that single source of truth.
         let h = 1e-3;
         let dt0 = (1.0 - TrBdf2::GAMMA) * h;
         let dt1 = TrBdf2::GAMMA * h;
-        let expected = bdf2_coeffs(dt0, dt1);
-        let got = TrBdf2::phase_coeffs(TrBdf2Phase::Bdf2, h);
+        let expected = TrBdf2::bdf2_coefficients(dt0, dt1);
+        let got = TrBdf2::phase_coefficients(TrBdf2Phase::Bdf2, h);
         assert!((got.0 - expected.0).abs() < 1e-6 * expected.0.abs(), "c0 {} vs {}", got.0, expected.0);
         assert!((got.1 - expected.1).abs() < 1e-6 * expected.1.abs(), "c1 {} vs {}", got.1, expected.1);
         assert!((got.2 - expected.2).abs() < 1e-6 * expected.2.abs(), "c2 {} vs {}", got.2, expected.2);
     }
 
     #[test]
-    fn trbdf2_bdf2_phase_coeffs_hand_computed() {
+    fn trbdf2_bdf2_phase_coefficients_hand_computed() {
         // Hand-computed for h = 1e-3, γ = 2−√2 ≈ 0.5857864:
         //   dt0 = (1−γ)h ≈ 4.14214e-4, dt1 = γh ≈ 5.85786e-4, sum = h = 1e-3
         //   c0 = (2·dt0+dt1)/(dt0·sum) ≈ 3414.21
         //   c1 = −sum/(dt0·dt1)        ≈ −4121.32
         //   c2 = dt0/(dt1·sum)         ≈ 707.107
         let h = 1e-3;
-        let (c0, c1, c2) = TrBdf2::phase_coeffs(TrBdf2Phase::Bdf2, h);
+        let (c0, c1, c2) = TrBdf2::phase_coefficients(TrBdf2Phase::Bdf2, h);
         let dt0 = (1.0 - TrBdf2::GAMMA) * h;
         let dt1 = TrBdf2::GAMMA * h;
         let sum = dt0 + dt1;
@@ -423,32 +428,32 @@ mod tests {
     }
 
     #[test]
-    fn trbdf2_stage_coeffs_degrade_to_backward_euler_on_restart() {
+    fn trbdf2_stage_coefficients_degrade_to_backward_euler_on_restart() {
         // Restart convention (prev_h = 0): the TR stage cannot trust a
         // previous derivative, so it must stamp backward Euler over the γh
         // sub-step — (1/(γh), −1/(γh), 0) — NOT the trapezoid's 2/(γh),
         // which doubles the first-step derivative after a discontinuity.
         let h = 1e-3;
         let sub = TrBdf2::GAMMA * h;
-        let (c0, c1, c2) = TrBdf2::stage_coeffs(TrBdf2Phase::Trapezoidal, h, 0.0);
+        let (c0, c1, c2) = TrBdf2::stage_coefficients(TrBdf2Phase::Trapezoidal, h, 0.0);
         assert!((c0 - 1.0 / sub).abs() < 1e-6 * (1.0 / sub).abs(), "c0 = {c0}");
         assert!((c1 + 1.0 / sub).abs() < 1e-6 * (1.0 / sub).abs(), "c1 = {c1}");
         assert_eq!(c2, 0.0);
         // The BDF2 stage only spans the current step — unaffected by restart.
         assert_eq!(
-            TrBdf2::stage_coeffs(TrBdf2Phase::Bdf2, h, 0.0),
-            TrBdf2::phase_coeffs(TrBdf2Phase::Bdf2, h)
+            TrBdf2::stage_coefficients(TrBdf2Phase::Bdf2, h, 0.0),
+            TrBdf2::phase_coefficients(TrBdf2Phase::Bdf2, h)
         );
     }
 
     #[test]
-    fn trbdf2_stage_coeffs_pass_through_with_history() {
+    fn trbdf2_stage_coefficients_pass_through_with_history() {
         // With real history (prev_h > 0) the TR stage keeps the full
         // trapezoid weights from phase_coeffs.
         let h = 1e-3;
         assert_eq!(
-            TrBdf2::stage_coeffs(TrBdf2Phase::Trapezoidal, h, 2e-4),
-            TrBdf2::phase_coeffs(TrBdf2Phase::Trapezoidal, h)
+            TrBdf2::stage_coefficients(TrBdf2Phase::Trapezoidal, h, 2e-4),
+            TrBdf2::phase_coefficients(TrBdf2Phase::Trapezoidal, h)
         );
     }
 }

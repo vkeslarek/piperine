@@ -11,7 +11,7 @@
 
 | Area | Today | Where |
 | ---- | ----- | ----- |
-| `settle` in the checker | a `Resolution::Builtin` with no type: `P0001` "built-in `settle`" | `crates/piperine-lang/src/types/expr.rs:553` (the `Resolution::Builtin(id)` arm), `pom/builtin.rs:104` (`row("settle", BuiltinKind::Event, "§14.9")`) |
+| `settle` in the checker | a `Resolution::Builtin` with no type: `P0001` "built-in `settle`" | `crates/piperine-language/src/types/expr.rs:553` (the `Resolution::Builtin(id)` arm), `pom/builtin.rs:104` (`row("settle", BuiltinKind::Event, "§14.9")`) |
 | An event read as a `bool` | `P0001` "an event read as a `bool`" in a reaction body and in a guard; `E0441` when committed (`q <- up`), because the checker treats a commit's value as "committed" (`self.committing`) | `types/event.rs` (`event_out_of_place`, `negated_event`) |
 | `fired(e)` | already in the IR: `Expr::Fired(u32)`, the `CHANGED` byte of event `e`'s pin, built for a split head (`(fired(e₁) && c₁) \|\| ..`); planned (`Source::Fired`) and printed (`event{k}_fired`) | `piperine-ir/src/model.rs:449`, `elab/events.rs:130`, `piperine-plan/src/plan.rs:137,786`, `piperine-transpile/src/print/value.rs:644` |
 | Event sources | `Changed`, `Cross`, `At`, `ParamChanged`; no `Settle` | `piperine-ir/src/model.rs:227` |
@@ -19,7 +19,7 @@
 | The settle phase | `Mode::settle` fires the `SETTLE` nets at `(at, n + 1)` and runs reactions; it does **not** run the discrete functions after firing, so an event function reading `SETTLE` never runs; a record of the phase is stamped `n + 1` | `piperine-digital-solver/src/instant.rs:234` |
 | Settle commits | a commit with no advancing delay from a reaction whose head pin is a `SETTLE` net is refused: `DigitalError::Unsupported { what: "settle commit" }` | `piperine-digital-solver/src/run.rs:577` |
 | The owner | runs the settle phase at every time point of a transient (`InstantMode { settle }`) and once at the operating point, and already delivers the operating point's settle boundary to the analog side (`Restart::None`) | `piperine-solver/src/protocol/{transient.rs:348,operating_point.rs:61}` |
-| `limexp` | `pub module limexp(x: f64) -> f64 { limit(x, \|new, old\| deltalim(new, old, 1.0)).exp() }`; the closure's two parameters are `DeclKind::Binding` children of the module, and the module item walk refuses every unlisted child kind: `P0001` "binding inside a module" | `crates/piperine-lang/std/analog.msl:19`, `types/check.rs:558` |
+| `limexp` | `pub module limexp(x: f64) -> f64 { limit(x, \|new, old\| deltalim(new, old, 1.0)).exp() }`; the closure's two parameters are `DeclKind::Binding` children of the module, and the module item walk refuses every unlisted child kind: `P0001` "binding inside a module" | `crates/piperine-language/std/analog.msl:19`, `types/check.rs:558` |
 | Functions returning `Event` | no function takes a carrier (L8); `handshake(req, ack)` is `P0001` "method `rise` on this receiver" | `types/event.rs:126` |
 | The Book | `analog#3` (clipper), `mixed#10` (buck check), `cheatsheet#5` print the `settle` refusal; `digital#6`, `mixed#6`, `mixed#15` the bool read; `values#2` the event function | `tests/book/inventory.tsv`, `tests/book/{analog,mixed,digital,values,cheatsheet,welcome}.rs`, `crates/piperine-cli/tests/book.rs:530` |
 
@@ -138,12 +138,12 @@ guard or body read (D14).
 | System | Integration Method |
 | ------ | ------------------ |
 | `piperine-ir` | `EventSource::Settle` appended last (msl-digital convention); `Ir::check` and the printer take it |
-| `piperine-interp` | refuses `EventSource::Settle` by name (codegen context R1) |
+| `piperine-interpreter` | refuses `EventSource::Settle` by name (codegen context R1) |
 | `piperine-plan` | `Digital::settle_pin`, `Source::Settle` |
 | `piperine-transpile` | `print/digital.rs` event function |
 | `piperine-digital-solver` | `instant.rs` settle phase; new `settle.rs` (`SettleCommits`); `run.rs` drops the refusal |
 | `piperine-solver` | `protocol/transient.rs`, `protocol/operating_point.rs` land and drop |
-| `piperine-lang` | `types/event.rs`, `types/check.rs`, `elab/events.rs` |
+| `piperine-language` | `types/event.rs`, `types/check.rs`, `elab/events.rs` |
 
 ---
 
@@ -179,11 +179,11 @@ guard or body read (D14).
 
 ### C7. Checker
 - **Purpose**: `settle` typed `Event`; an event read as `bool` in a reaction body and a guard; `-> Event` functions (B5).
-- **Location**: `crates/piperine-lang/src/types/event.rs` (all new methods there), dispatch arm in `types/expr.rs`; closure bindings skipped in `types/check.rs`.
+- **Location**: `crates/piperine-language/src/types/event.rs` (all new methods there), dispatch arm in `types/expr.rs`; closure bindings skipped in `types/check.rs`.
 
 ### C8. Elaborator
 - **Purpose**: `EventSource::Settle`; `Expr::Fired` for an event read; the inlined `Event` function (B5).
-- **Location**: `crates/piperine-lang/src/elab/events.rs`; a new `elab/event_reads.rs` (`EventReads`, the lookup of an event read's index and the append of a new event) when `events.rs` would pass 600 lines.
+- **Location**: `crates/piperine-language/src/elab/events.rs`; a new `elab/event_reads.rs` (`EventReads`, the lookup of an event read's index and the append of a new event) when `events.rs` would pass 600 lines.
 
 ---
 
@@ -234,7 +234,7 @@ of the criterion that supersedes it, and the commit body names both and the spec
 | `tests/book/analog.rs::the_clipper_is_refused_for_limexp_and_settle` and the clipper listing | T6 (settle half), T21 (runs) | L52, then `limexp` |
 | `crates/piperine-cli/tests/book.rs::the_clipper_refusal_no_longer_names_sin` | T6 (no `settle`), T21 (runs) | the refusal shrinks, then goes |
 | `tests/book/mixed.rs` mixed#10, mixed~a6b3f8ed, the buck listing | T6 | the check runs |
-| `crates/piperine-lang/tests/elab_digital.rs::a_head_the_ir_cannot_hold_is_p0001` | T14 | rule 2 (replaced by `an_event_read_as_a_bool_in_a_body_lowers_to_fired`) |
+| `crates/piperine-language/tests/elab_digital.rs::a_head_the_ir_cannot_hold_is_p0001` | T14 | rule 2 (replaced by `an_event_read_as_a_bool_in_a_body_lowers_to_fired`) |
 | `tests/book/mixed.rs` mixed#6, mixed#15 | T16 | rule 2, D2 |
 | `tests/book/digital.rs` digital#6 | T16 (only `let mut` left, D15), T26 (runs) | |
 | `tests/book/values.rs` values#2, values~c389077a | T30 | L53 |

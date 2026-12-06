@@ -146,7 +146,7 @@ User's words: "lang-server é bom ficar... cli também mas ambos vão ter sua pr
 
 | Topic | Decision |
 | ----- | -------- |
-| Crates kept | `piperine-lang`, `piperine-project`, solver crates, `piperine-api` (reduced to a solver-backed surface: `Session` over Rust-built circuits, results, waveform, units), `piperine-cli` and `piperine-lang-server` (stay in the tree; each gets its own later feature) |
+| Crates kept | `piperine-language`, `piperine-project`, solver crates, `piperine-api` (reduced to a solver-backed surface: `Session` over Rust-built circuits, results, waveform, units), `piperine-cli` and `piperine-lang-server` (stay in the tree; each gets its own later feature) |
 | Crates removed | `piperine-ir`, `piperine-codegen`, `piperine-python`, `piperine-plugin`, `piperine-plugin-macros`; the root package's VAMS e2e tests and `examples/*.vams` |
 | Q8 | a digital event cuts an analog step only when it crosses the boundary (changes something analog reads); purely digital activity never forces an analog solve |
 | Q7 / Q9 | the solver's present discontinuity algorithm and tolerance mapping stay; spec Appendix C.2 and §17.1.2 are amended to describe them |
@@ -158,7 +158,7 @@ User's words: "lang-server é bom ficar... cli também mas ambos vão ter sua pr
 | Topic | User's choice | Effect |
 | ----- | ------------- | ------ |
 | solver-restructure approval | "Approve and run (Recommended)" | approved; Sonnet implements, Opus verifies; merge + push at the end |
-| `tests/suite_hygiene.rs`, `examples/*.py` + plots | "Move guard, delete py (Recommended)" | the hygiene guard moves into a crate that builds (piperine-lang tests) and keeps enforcing; `examples/*.py` and plots are deleted |
+| `tests/suite_hygiene.rs`, `examples/*.py` + plots | "Move guard, delete py (Recommended)" | the hygiene guard moves into a crate that builds (piperine-language tests) and keeps enforcing; `examples/*.py` and plots are deleted |
 | §15.2 instantaneous jump vs the kept algorithm | "Amend §15.2 to the solver (Recommended)" | the logic feature amends §15.2 (with C.2 and §17.1.2) to describe the kept algorithm |
 
 ## User answers (2026-11-15, through the coordinator)

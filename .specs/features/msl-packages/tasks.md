@@ -12,20 +12,20 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/msl-packages/design.md`
 **Status**: Done
-**Build**: `cargo build -p piperine-lang --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^warning')`
-**Run errors**: `cargo test -p piperine-lang --test msl_errors`
-**Run crates**: `cargo test -p piperine-lang --test pom_crates`
-**Run docs**: `cargo test -p piperine-lang --test pom_docs`
-**Run manifest**: `cargo test -p piperine-project --test manifest`
-**Run paths**: `cargo test -p piperine-project --test paths`
-**Run git**: `cargo test -p piperine-project --test git`
-**Run lock**: `cargo test -p piperine-project --test lock`
-**Run project**: `cargo test -p piperine-project --test project`
+**Build**: `cargo build -p piperine-language --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^warning')`
+**Run errors**: `cargo test -p piperine-language --test msl errors::`
+**Run crates**: `cargo test -p piperine-language --test pom crates::`
+**Run docs**: `cargo test -p piperine-language --test pom docs::`
+**Run manifest**: `cargo test -p piperine-project --test project manifest::`
+**Run paths**: `cargo test -p piperine-project --test project paths::`
+**Run git**: `cargo test -p piperine-project --test project git::`
+**Run lock**: `cargo test -p piperine-project --test project lock::`
+**Run project**: `cargo test -p piperine-project --test project project::`
 **Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 
-Executors: Sonnet sub-agents, one commit per task. Verifier: Opus. Work in `/home/keslarek/Git/piperine-msl-spec`, branch `feature/msl-packages`. Do not set `CARGO_TARGET_DIR` (the environment provides it). Never run `cargo clean`. Never pass `--workspace`: only `-p piperine-lang` and `-p piperine-project`; the other crates do not build and stay that way. `CLAUDE.md` still describes the retired Verilog-AMS pipeline; for this feature the facts are in `spec.md` and `design.md`.
+Executors: Sonnet sub-agents, one commit per task. Verifier: Opus. Work in `/home/keslarek/Git/piperine-msl-spec`, branch `feature/msl-packages`. Do not set `CARGO_TARGET_DIR` (the environment provides it). Never run `cargo clean`. Never pass `--workspace`: only `-p piperine-language` and `-p piperine-project`; the other crates do not build and stay that way. `CLAUDE.md` still describes the retired Verilog-AMS pipeline; for this feature the facts are in `spec.md` and `design.md`.
 
-`piperine-project` does not build when this feature starts (it imports the deleted `piperine_lang::SourceMap`), so the `**Build**` line covers `piperine-lang` only. From T15 on, every task also runs `cargo build -p piperine-project --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')` before its commit; C117 holds the feature to it at `HEAD`.
+`piperine-project` does not build when this feature starts (it imports the deleted `piperine_language::SourceMap`), so the `**Build**` line covers `piperine-language` only. From T15 on, every task also runs `cargo build -p piperine-project --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')` before its commit; C117 holds the feature to it at `HEAD`.
 
 Rules every task follows:
 
@@ -38,26 +38,26 @@ Rules every task follows:
 - A public POM type gets its `### ` heading and a public reflection method its row in `docs/pom/` in the task that adds it (`pom_docs` enforces both).
 - No macro is written (`macro_rules!`, proc-macros): data and plain functions. Derives are fine. Storage types of the POM keep `Debug, Clone, PartialEq, Serialize, Deserialize`.
 - Only lowering creates POM nodes; resolution writes slots and side tables (MD-54). No declaration of one crate is a child of another crate's (navigability rule). No POM function panics on any input.
-- `piperine-lang` gains no dependency. No test contacts the network.
+- `piperine-language` gains no dependency. No test contacts the network.
 - Zero warnings in both crates at every commit that touches them.
 
 ---
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `CLAUDE.md` ("Where the tests are": a target lives in the crate it exercises, one concern per target, a `//!` header; "Build and test": zero warnings), `tests/suite_hygiene.rs` (no `#[ignore]`, no file-scope `allow`; it cannot run today because the root crate does not build, so its rules are applied by hand), `.specs/STATE.md` MD-57 (spec edits and their guards), the fifteen existing targets of `crates/piperine-lang/tests/` (integration tests over source text and over `docs/spec/`).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `CLAUDE.md` ("Where the tests are": a target lives in the crate it exercises, one concern per target, a `//!` header; "Build and test": zero warnings), `tests/suite_hygiene.rs` (no `#[ignore]`, no file-scope `allow`; it cannot run today because the root crate does not build, so its rules are applied by hand), `.specs/STATE.md` MD-57 (spec edits and their guards), the fifteen existing targets of `crates/piperine-language/tests/` (integration tests over source text and over `docs/spec/`).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
-| Specification text (`docs/spec/*.md`) | integration | one assertion per decided wording: PKG-01 AC 1 to 8 and 10, PKG-02 | `crates/piperine-lang/tests/spec_text.rs` | run spec |
-| Parser, removed forms (`msl/parser/item.rs`, `base.rs`) | integration | PKG-01 AC 9: code, message, help, one diagnostic | `crates/piperine-lang/tests/msl_errors.rs` | run errors |
-| Crate graph (`pom/crates.rs`) | integration | PKG-03: every `GraphError`, each with the graph unchanged | `crates/piperine-lang/tests/pom_crates.rs` | run crates |
-| Std and the prelude (`pom/stdlib.rs`, `std/*.msl`) | integration | PKG-06: each rule with its positive and its negative case | `crates/piperine-lang/tests/pom_crates.rs` | run crates |
-| Crates in the design, lowering per crate (`pom/design.rs`, `pom/lower/`) | integration | PKG-04, PKG-07 AC 1 and 2: memory and disk, an unreadable root, the authored tree of every crate | `crates/piperine-lang/tests/pom_crates.rs` | run crates |
-| Resolution across crates (`pom/resolve/`) | integration | PKG-05: all sixteen cases, each `E0161` and `E0163` counted | `crates/piperine-lang/tests/pom_crates.rs` | run crates |
-| Reflection (`pom/reflect/`) | integration | PKG-07 AC 3 to 7 | `crates/piperine-lang/tests/pom_crates.rs` | run crates |
-| Serialization (`pom/check.rs`) | integration | PKG-08: the round trip and each broken link | `crates/piperine-lang/tests/pom_crates.rs` | run crates |
-| Reference docs (`docs/pom/`) | integration | PKG-09; the existing heading, method, fence and nav guards | `crates/piperine-lang/tests/pom_docs.rs`, doctests of `pom::guide` | run docs |
+| Specification text (`docs/spec/*.md`) | integration | one assertion per decided wording: PKG-01 AC 1 to 8 and 10, PKG-02 | `crates/piperine-language/tests/spec_text.rs` | run spec |
+| Parser, removed forms (`msl/parser/item.rs`, `base.rs`) | integration | PKG-01 AC 9: code, message, help, one diagnostic | `crates/piperine-language/tests/msl_errors.rs` | run errors |
+| Crate graph (`pom/crates.rs`) | integration | PKG-03: every `GraphError`, each with the graph unchanged | `crates/piperine-language/tests/pom_crates.rs` | run crates |
+| Std and the prelude (`pom/stdlib.rs`, `std/*.msl`) | integration | PKG-06: each rule with its positive and its negative case | `crates/piperine-language/tests/pom_crates.rs` | run crates |
+| Crates in the design, lowering per crate (`pom/design.rs`, `pom/lower/`) | integration | PKG-04, PKG-07 AC 1 and 2: memory and disk, an unreadable root, the authored tree of every crate | `crates/piperine-language/tests/pom_crates.rs` | run crates |
+| Resolution across crates (`pom/resolve/`) | integration | PKG-05: all sixteen cases, each `E0161` and `E0163` counted | `crates/piperine-language/tests/pom_crates.rs` | run crates |
+| Reflection (`pom/reflect/`) | integration | PKG-07 AC 3 to 7 | `crates/piperine-language/tests/pom_crates.rs` | run crates |
+| Serialization (`pom/check.rs`) | integration | PKG-08: the round trip and each broken link | `crates/piperine-language/tests/pom_crates.rs` | run crates |
+| Reference docs (`docs/pom/`) | integration | PKG-09; the existing heading, method, fence and nav guards | `crates/piperine-language/tests/pom_docs.rs`, doctests of `pom::guide` | run docs |
 | Manifest reader (`piperine-project` `error.rs`, `manifest.rs`) | integration | PKG-10: every key, every fault with its span, the rendered report | `crates/piperine-project/tests/manifest.rs` | run manifest |
 | Resolver (`resolver.rs`) | integration | PKG-11: relative paths at depth, shared packages, each of `E0172` to `E0175`, the eight requirement rows on both sides | `crates/piperine-project/tests/paths.rs` | run paths |
 | Git dependencies (`git.rs`, `resolver.rs`) | integration | PKG-12: default branch, branch, tag, rev, failures, one and two commits; local repositories only | `crates/piperine-project/tests/git.rs` | run git |
@@ -71,8 +71,8 @@ Rules every task follows:
 
 | Gate Level | When to Use | Command |
 | ---------- | ----------- | ------- |
-| Quick | after a task that touches one layer and cannot move another target (spec text, the crate graph) | the task's `Run <name>` line(s); a task that edits `docs/spec/` adds `cargo test -p piperine-lang --test msl_corpus --test pom_corpus --test pom_docs --test msl_errors` |
-| Full | after a task that changes the POM, the parser or `piperine-project` | `cargo test -p piperine-lang` (T4, T7 to T14); `cargo test -p piperine-project` (T15 to T25) |
+| Quick | after a task that touches one layer and cannot move another target (spec text, the crate graph) | the task's `Run <name>` line(s); a task that edits `docs/spec/` adds `cargo test -p piperine-language --test msl_corpus --test pom_corpus --test pom_docs --test msl_errors` |
+| Full | after a task that changes the POM, the parser or `piperine-project` | `cargo test -p piperine-language` (T4, T7 to T14); `cargo test -p piperine-project` (T15 to T25) |
 | Build | every task, before its commit | the `**Build**` line above; from T15 on also `cargo build -p piperine-project --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')` |
 
 ---
@@ -118,7 +118,7 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 ### T1: §3.5 Crates
 
 **What**: A new section `### 3.5 Crates` in Part I with the eleven rules, the two `Resolution` notes, the error table (the defining row of `E0163` and the section-keyed rows) and a short example fence of `design.md` ("Specification text"); the lead of §3.4 points at §3.5 and §3.6; §3.4.2 defines the prelude as the `pub` items of `std::prelude`; the `E0161` row names a first segment that is no dependency; "Terms defined here" of Part I gains crate, crate root, dependency name. MD-58 and MD-59 are appended to `.specs/STATE.md` from `design.md`.
-**Where**: `docs/spec/part_i_values.md` (+ `crates/piperine-lang/tests/spec_text.rs`, `.specs/STATE.md`)
+**Where**: `docs/spec/part_i_values.md` (+ `crates/piperine-language/tests/spec_text.rs`, `.specs/STATE.md`)
 **Depends on**: None
 **Reuses**: `spec_text.rs` helpers `spec`, `section`, `table_rows`, `one_line`, `s34`
 **Requirement**: PKG-01
@@ -137,7 +137,7 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 - [x] Any `rust` fence added parses today (`use util::cells::Cell;` is plain Rust path syntax); no fence uses `extern crate`
 - [x] `E0163` is the one new defining row, of phase `elaboration`; the `E0161` row is reworded in place
 - [x] MD-58 and MD-59 are in `.specs/STATE.md` with the text of `design.md`
-- [x] Gate passes: run spec; `cargo test -p piperine-lang --test msl_corpus --test pom_corpus --test pom_docs --test msl_errors`; no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: run spec; `cargo test -p piperine-language --test msl_corpus --test pom_corpus --test pom_docs --test msl_errors`; no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -149,7 +149,7 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 ### T2: The `package` phase; §3.6 layout and manifest keys
 
 **What**: §0.3 lists the phase `package` (five phases; rule 3 rejects on it). A new section `### 3.6 Packages` with rules 1 to 5 of `design.md`: the manifest file, the crate root `src/lib.msl`, the extension `.msl`, the `mod` layout, the closed key table, the name rule and the version form; a `toml` example fence.
-**Where**: `docs/spec/part_i_values.md` (+ `docs/spec/index.md`, `crates/piperine-lang/tests/spec_text.rs`)
+**Where**: `docs/spec/part_i_values.md` (+ `docs/spec/index.md`, `crates/piperine-language/tests/spec_text.rs`)
 **Depends on**: T1
 **Reuses**: T1 helpers; the key table of `design.md`
 **Requirement**: PKG-02
@@ -162,7 +162,7 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 - [x] Test `s36_names_are_identifiers` passes in `spec_text.rs` (C14: PKG-02 AC 4)
 - [x] The example manifest is a `toml` fence (the corpus targets read `rust` fences only)
 - [x] "Terms defined here" gains package and manifest
-- [x] Gate passes: run spec; `cargo test -p piperine-lang --test msl_corpus --test pom_corpus --test pom_docs --test msl_errors`; no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: run spec; `cargo test -p piperine-language --test msl_corpus --test pom_corpus --test pom_docs --test msl_errors`; no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -174,7 +174,7 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 ### T3: §3.6 dependencies, requirements, lockfile, error table
 
 **What**: §3.6 rules 6 to 14 of `design.md`: the two sources, the three git references, `package`, the `version` requirement table, one crate per located package, no cycle, no other way to find a crate, the lockfile and its format; the error table `E0170` to `E0176` of phase `package`.
-**Where**: `docs/spec/part_i_values.md` (+ `crates/piperine-lang/tests/spec_text.rs`)
+**Where**: `docs/spec/part_i_values.md` (+ `crates/piperine-language/tests/spec_text.rs`)
 **Depends on**: T2
 **Reuses**: T1 helpers; `every_error_code_is_defined_exactly_once` (stays green: each code has one defining row)
 **Requirement**: PKG-02
@@ -189,7 +189,7 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 - [x] Every row of the error table ends in `| package |`; none ends in `| parse |`
 - [x] "Terms defined here" gains dependency and lockfile
 - [x] §3.5's section-keyed row for `E0174` now has its defining row
-- [x] Gate passes: run spec; `cargo test -p piperine-lang --test msl_corpus --test pom_corpus --test pom_docs --test msl_errors`; no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: run spec; `cargo test -p piperine-language --test msl_corpus --test pom_corpus --test pom_docs --test msl_errors`; no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -201,7 +201,7 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 ### T4: `extern crate` is a removed form
 
 **What**: A row `extern crate` items in the removed-forms table of B.3.6 (`E0900`; write instead: name the dependency under `[dependencies]`), the matching `RemovedForm` row, and a parser arm that reports it once at `extern` and skips to the `;`.
-**Where**: `crates/piperine-lang/src/msl/parser/item.rs` (+ `src/msl/parser/base.rs`, `docs/spec/appendix_b_grammar.md`, `tests/spec_text.rs`, `tests/msl_errors.rs`)
+**Where**: `crates/piperine-language/src/msl/parser/item.rs` (+ `src/msl/parser/base.rs`, `docs/spec/appendix_b_grammar.md`, `tests/spec_text.rs`, `tests/msl_errors.rs`)
 **Depends on**: T3
 **Reuses**: `skipped(first, row)` and `removed(row, span)` in `item.rs` / `base.rs`; the removed-form fixtures of `msl_errors.rs`
 **Requirement**: PKG-01
@@ -213,7 +213,7 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 - [x] Test `extern_crate_is_a_removed_form` passes in `msl_errors.rs` (C9: PKG-01 AC 9)
 - [x] `extern "C" fn` items and `extern "abi" module` still parse; an `extern` block still reports its own row
 - [x] The item is kept as `ItemKind::Error`: one fault, one diagnostic
-- [x] Gate passes: `cargo test -p piperine-lang`; no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language`; no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -225,7 +225,7 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 ### T5: Appendix G, glossary and file map
 
 **What**: G.0 gains the rows for source search paths and a package registry; the closed table gains P1 to P6 (`design.md`) and its closing paragraph says what P numbers; §0.9 gains crate, crate root, dependency, package, manifest and lockfile; the Part I row of §0.8 names crates and packages.
-**Where**: `docs/spec/appendix_g_scope.md` (+ `docs/spec/index.md`, `crates/piperine-lang/tests/spec_text.rs`)
+**Where**: `docs/spec/appendix_g_scope.md` (+ `docs/spec/index.md`, `crates/piperine-language/tests/spec_text.rs`)
 **Depends on**: T4
 **Reuses**: `g_entry`, `table_rows`; `appendix_g_records_the_decisions` as the pattern
 **Requirement**: PKG-02
@@ -236,7 +236,7 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 - [x] Test `glossary_and_file_map_name_crates_and_packages` passes in `spec_text.rs` (C21: PKG-02 AC 11)
 - [x] Each glossary row links to the defining section (§3.5 or §3.6); `prelude` still points at §3.4
 - [x] G.38 is untouched (the library as a source is `msl-stdlib`)
-- [x] Gate passes: run spec; `cargo test -p piperine-lang --test msl_corpus --test pom_corpus --test pom_docs --test msl_errors`; no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: run spec; `cargo test -p piperine-language --test msl_corpus --test pom_corpus --test pom_docs --test msl_errors`; no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -248,7 +248,7 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 ### T6: `CrateGraph`: the crate graph as data
 
 **What**: `CrateId`, `CrateGraph`, `CrateNode`, `DependencyData`, `GraphError` and `is_crate_name`, as in `design.md` ("Data Models"); a new test target `pom_crates`.
-**Where**: `crates/piperine-lang/src/pom/crates.rs` (+ `src/pom/ids.rs`, `src/pom/mod.rs`, `tests/pom_crates.rs`, `docs/pom/model.md`)
+**Where**: `crates/piperine-language/src/pom/crates.rs` (+ `src/pom/ids.rs`, `src/pom/mod.rs`, `tests/pom_crates.rs`, `docs/pom/model.md`)
 **Depends on**: T5
 **Reuses**: the id pattern of `ids.rs`; `msl::lexer::lex` for `is_crate_name`
 **Requirement**: PKG-03
@@ -276,8 +276,8 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 
 ### T7: The standard library is a source tree; the prelude is `std::prelude`
 
-**What**: `crates/piperine-lang/std/lib.msl` (`pub mod prelude;`) and `std/prelude.msl` (empty but for its doc comment), embedded by `include_str!` in `src/pom/stdlib.rs` and lowered after the project's files in every build. `DesignBuilder::std_source(path, text)` replaces the embedded files. The implicit names are the `pub` items of the namespace `prelude` of that tree's root. `DesignBuilder::prelude` is removed.
-**Where**: `crates/piperine-lang/src/pom/stdlib.rs` (+ `std/lib.msl`, `std/prelude.msl`, `src/pom/design.rs`, `src/pom/resolve/mod.rs`, `src/pom/resolve/imports.rs`, `tests/pom_crates.rs`, the tests and `docs/pom/` fences named below)
+**What**: `crates/piperine-language/std/lib.msl` (`pub mod prelude;`) and `std/prelude.msl` (empty but for its doc comment), embedded by `include_str!` in `src/pom/stdlib.rs` and lowered after the project's files in every build. `DesignBuilder::std_source(path, text)` replaces the embedded files. The implicit names are the `pub` items of the namespace `prelude` of that tree's root. `DesignBuilder::prelude` is removed.
+**Where**: `crates/piperine-language/src/pom/stdlib.rs` (+ `std/lib.msl`, `std/prelude.msl`, `src/pom/design.rs`, `src/pom/resolve/mod.rs`, `src/pom/resolve/imports.rs`, `tests/pom_crates.rs`, the tests and `docs/pom/` fences named below)
 **Depends on**: T6
 **Reuses**: `MemorySources`, `Design::add_file`, `Ctx::ns_item`; the `prelude: bool` of `SourceFileData` still marks the library's files until T8
 **Requirement**: PKG-06
@@ -295,8 +295,8 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 - [x] `std/lib.msl` and `std/prelude.msl` hold no item: the content is `msl-stdlib`
 - [x] A design built with no `std_source` and no project source has zero diagnostics
 - [x] The lookup order is unchanged but for its third step: namespace items and imports, the `pub` items of `std::prelude`, the built-in table
-- [x] No doctest of `docs/pom/` is removed; `cargo test -p piperine-lang --doc` passes
-- [x] Gate passes: `cargo test -p piperine-lang`; no test removed (the count of passing tests in each target does not drop)
+- [x] No doctest of `docs/pom/` is removed; `cargo test -p piperine-language --doc` passes
+- [x] Gate passes: `cargo test -p piperine-language`; no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -308,7 +308,7 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 ### T8: Crates in the `Design`
 
 **What**: `CrateData` storage, `Design::{crates, root_crate, std_crate}` fields, `SourceFileData::krate` in place of `prelude`; every build holds the root crate (named by the stem of its root file) and `std`. The handle `Crate` with `id`, `name`, `root`, `files`, `is_root`, `is_std`; `Design::crates`, `root_crate`, `std_crate`; `SourceFile::krate`; `Reflect::krate`. `SourceFile::is_prelude` and `Design::prelude_files` are removed.
-**Where**: `crates/piperine-lang/src/pom/design.rs` (+ `src/pom/reflect/crates.rs`, `src/pom/reflect/body.rs`, `src/pom/reflect/mod.rs`, `src/pom/lower/files.rs`, `src/pom/check.rs`, `tests/pom_crates.rs`, `docs/pom/model.md`, `docs/pom/reflection.md`)
+**Where**: `crates/piperine-language/src/pom/design.rs` (+ `src/pom/reflect/crates.rs`, `src/pom/reflect/body.rs`, `src/pom/reflect/mod.rs`, `src/pom/lower/files.rs`, `src/pom/check.rs`, `tests/pom_crates.rs`, `docs/pom/model.md`, `docs/pom/reflection.md`)
 **Depends on**: T7
 **Reuses**: the handle pattern of `reflect/body.rs` (`SourceFile`); `Design::authored`, `first_named`
 **Requirement**: PKG-04, PKG-07
@@ -323,7 +323,7 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 - [x] A root file with no stem that is an identifier (`9.msl`, `a-b.msl`) gives the crate name with every other character replaced by `_` and a leading `_` before a digit
 - [x] `Design::root()` is `root_crate().root()`; `SourceFileRepr` carries `krate`
 - [x] Every new public type has its `### ` heading and every new method its row in `docs/pom/` (`pom_docs`)
-- [x] Gate passes: `cargo test -p piperine-lang`; no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language`; no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -335,7 +335,7 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 ### T9: The builder takes a crate graph
 
 **What**: `DesignBuilder::crates(graph)` and `Design::load_crates(graph)`: one `CrateData` per crate of the graph in graph order (the first is the root crate), each lowered from its own root file with its own `mod` chain, then `std`. Root paths are read from the virtual sources when any was given, else from disk.
-**Where**: `crates/piperine-lang/src/pom/design.rs` (+ `src/pom/lower/mod.rs`, `tests/pom_crates.rs`, `docs/pom/reflection.md`)
+**Where**: `crates/piperine-language/src/pom/design.rs` (+ `src/pom/lower/mod.rs`, `tests/pom_crates.rs`, `docs/pom/reflection.md`)
 **Depends on**: T8
 **Reuses**: `Design::add_file` (called once per crate root with `is_root = true`), `Lowerer::load_mod`, `DiskSources`, `MemorySources`
 **Requirement**: PKG-04
@@ -350,7 +350,7 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 - [x] An empty graph is treated as no graph
 - [x] Resolution of dependency names is not part of this task: a path into another crate is still `E0161` here
 - [x] The `E0161` of an unreadable crate root has the message form of today's unreadable root file
-- [x] Gate passes: `cargo test -p piperine-lang`; no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language`; no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -362,7 +362,7 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 ### T10: Dependency names start a path; `crate` is per crate
 
 **What**: `scope_lookup` gains the dependency step between the namespace and the prelude: a dependency name of the crate that contains the path, `std` among them, resolves to the root namespace of that crate. `walk` resolves `crate` to the root of the containing crate. In a `use` path a first segment that names both a dependency and an item or import of the enclosing namespace is `E0163` (U6); in any other path the item or import wins. The prelude lookup of T7 now reads the `std` crate.
-**Where**: `crates/piperine-lang/src/pom/resolve/imports.rs` (+ `src/pom/resolve/mod.rs`, `tests/pom_crates.rs`, `docs/pom/resolution.md`)
+**Where**: `crates/piperine-language/src/pom/resolve/imports.rs` (+ `src/pom/resolve/mod.rs`, `tests/pom_crates.rs`, `docs/pom/resolution.md`)
 **Depends on**: T9
 **Reuses**: `Ctx::walk`, `scope_lookup`, `ns_item`, `parent_namespace`
 **Requirement**: PKG-05
@@ -385,7 +385,7 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 - [x] A dependency name against a prelude item is no clash: the dependency wins silently (C of PKG-05 AC 10)
 - [x] The Diagnostics table of `docs/pom/resolution.md` gains the `E0163` row, defined in `§3.5` (`pom_docs::every_code_the_pom_reports_is_documented`)
 - [x] `use util::*;`, `use util::{a, b};` and `use util as u;` resolve like any other import
-- [x] Gate passes: `cargo test -p piperine-lang`; no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language`; no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -397,7 +397,7 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 ### T11: Visibility and diagnostics across crates
 
 **What**: The six cases of PKG-05 AC 11 to 16, each proven by a test written first. The one new behaviour is the help line of `E0161` when the missing first segment is the name of a crate of the design that is no dependency of the containing crate; the others hold by `within` and `ns_item` and are fixed here if a test shows otherwise.
-**Where**: `crates/piperine-lang/src/pom/resolve/imports.rs` (+ `tests/pom_crates.rs`, `docs/pom/resolution.md`)
+**Where**: `crates/piperine-language/src/pom/resolve/imports.rs` (+ `tests/pom_crates.rs`, `docs/pom/resolution.md`)
 **Depends on**: T10
 **Reuses**: `path_diagnostic`, `WalkError`, `within`
 **Requirement**: PKG-05
@@ -413,7 +413,7 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 - [x] Each fault is one diagnostic: no `E0161` is doubled by the import and by its use
 - [x] The help text is `name it under [dependencies] in Piperine.toml` and appears only for a first segment
 - [x] The `E0161` row of the Diagnostics table of `docs/pom/resolution.md` names the crate case
-- [x] Gate passes: `cargo test -p piperine-lang`; no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language`; no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -425,7 +425,7 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 ### T12: Reflection over crates
 
 **What**: `Design::krate(name)`; `Crate::dependencies`, `dependency`, `decls`, `modules`, `module`, `find`. The typed collections of `Design` list the root crate; the by-name lookups prefer the root crate, then crate order.
-**Where**: `crates/piperine-lang/src/pom/reflect/crates.rs` (+ `src/pom/reflect/mod.rs`, `tests/pom_crates.rs`, `docs/pom/reflection.md`)
+**Where**: `crates/piperine-language/src/pom/reflect/crates.rs` (+ `src/pom/reflect/mod.rs`, `tests/pom_crates.rs`, `docs/pom/reflection.md`)
 **Depends on**: T11
 **Reuses**: `Design::authored`, `first_named`, `Design::find`, `Reflect::qualified_name`
 **Requirement**: PKG-07
@@ -440,7 +440,7 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 - [x] Test `crate_find_inverts_qualified_name` passes in `pom_crates.rs` (C64: PKG-07 AC 7)
 - [x] `qualified_name()` is unchanged: relative to the declaration's own crate
 - [x] Every new method has its row in `docs/pom/reflection.md` (`pom_docs`)
-- [x] Gate passes: `cargo test -p piperine-lang`; no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language`; no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -452,7 +452,7 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 ### T13: Serialization and `Design::check` over crates
 
 **What**: `Design::check` verifies the crate invariants: every crate link in range, each crate's root declaration is the root namespace of its own root file, each file tagged with an existing crate, no dependency cycle. `Design::from_json` returns them as `Err`.
-**Where**: `crates/piperine-lang/src/pom/check.rs` (+ `tests/pom_crates.rs`)
+**Where**: `crates/piperine-language/src/pom/check.rs` (+ `tests/pom_crates.rs`)
 **Depends on**: T12
 **Reuses**: `Design::check`, `Design::from_json`; the JSON-editing pattern of `pom_reflect.rs` (`serde_json::Value`)
 **Requirement**: PKG-08
@@ -465,7 +465,7 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 - [x] Test `from_json_rejects_a_crate_whose_root_is_not_its_own` passes in `pom_crates.rs` (C68: PKG-08 AC 4)
 - [x] No function panics on any JSON: the tests feed each broken link through `from_json`
 - [x] The cycle check walks stored edges with a visited set
-- [x] Gate passes: `cargo test -p piperine-lang`; no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language`; no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -477,7 +477,7 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 ### T14: `docs/pom`: crates
 
 **What**: `resolution.md`: the scope order with the dependency names and the `std` prelude, a section `### Crates and the standard library` with a two-crate doctest in place of `Imports and the prelude`. `mapping.md`: a `crate` row. `index.md` and `model.md`: the build line of the overview, a `## Crates` storage section. No page mentions prelude sources.
-**Where**: `docs/pom/resolution.md` (+ `docs/pom/mapping.md`, `docs/pom/index.md`, `docs/pom/model.md`, `docs/pom/reflection.md`, `crates/piperine-lang/tests/pom_docs.rs`)
+**Where**: `docs/pom/resolution.md` (+ `docs/pom/mapping.md`, `docs/pom/index.md`, `docs/pom/model.md`, `docs/pom/reflection.md`, `crates/piperine-language/tests/pom_docs.rs`)
 **Depends on**: T13
 **Reuses**: `pom_docs.rs` helpers `page_of`, `section_rows`, `pom_docs`
 **Requirement**: PKG-09
@@ -486,10 +486,10 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 
 - [x] Test `docs_describe_crates_and_no_prelude_sources` passes in `pom_docs.rs` (C69: PKG-09 AC 1)
 - [x] Test `mapping_has_a_crate_row` passes in `pom_docs.rs` (C70: PKG-09 AC 2)
-- [x] `cargo test -p piperine-lang --doc` exits 0 (C71: PKG-09 AC 3)
+- [x] `cargo test -p piperine-language --doc` exits 0 (C71: PKG-09 AC 3)
 - [x] `every_public_pom_type_has_a_heading`, `every_reflection_method_is_documented`, `msl_fences_parse_clean` and `mkdocs_nav_lists_every_pom_page` pass unchanged
 - [x] The two-crate doctest builds a `CrateGraph` with virtual sources and asserts zero diagnostics
-- [x] Gate passes: `cargo test -p piperine-lang`; no test removed (the count of passing tests in each target does not drop)
+- [x] Gate passes: `cargo test -p piperine-language`; no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -526,7 +526,7 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 
 ### T16: `PackageError`; a manifest that cannot be read
 
-**What**: `PackageError { file, text, diagnostic }` with `code()` and `render()` (the `miette` report of `piperine_lang::msl::render`, named by the file name). `Manifest::load(dir)` and `Manifest::parse(text)` up to a valid TOML table: `E0170` for a missing file, for text that is not UTF-8 and for a TOML syntax error at the span `toml` reports. A new test target `manifest`.
+**What**: `PackageError { file, text, diagnostic }` with `code()` and `render()` (the `miette` report of `piperine_language::msl::render`, named by the file name). `Manifest::load(dir)` and `Manifest::parse(text)` up to a valid TOML table: `E0170` for a missing file, for text that is not UTF-8 and for a TOML syntax error at the span `toml` reports. A new test target `manifest`.
 **Where**: `crates/piperine-project/src/error.rs` (+ `src/manifest.rs`, `src/lib.rs`, `tests/manifest.rs`)
 **Depends on**: T15
 **Reuses**: `msl::Diagnostic`, `msl::render`, `toml::de::DeTable::parse`, `toml::de::Error::span`
@@ -553,7 +553,7 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 **What**: `Manifest`, `Package`, `Version`: a hand walk over the spanned table. `name` and `version` required, `authors` and `description` optional; any other table or key, a missing key, a wrong type, a bad name (`pom::is_crate_name`) and a bad version are each one `E0171` at their span; every fault is reported, in source order.
 **Where**: `crates/piperine-project/src/manifest.rs` (+ `tests/manifest.rs`)
 **Depends on**: T16
-**Reuses**: `piperine_lang::pom::is_crate_name`; the spans of `DeTable`
+**Reuses**: `piperine_language::pom::is_crate_name`; the spans of `DeTable`
 **Requirement**: PKG-10
 
 **Done when**:
@@ -775,8 +775,8 @@ T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25
 - [x] `cargo build -p piperine-project --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')` exits 0 (C117: PKG-15 AC 3)
 - [x] The crate's public surface is `Manifest`, `Package`, `Version`, `Requirement`, `Dependency`, `Source`, `GitRef`, `Options`, `PackageGraph`, `ResolvedPackage`, `Lockfile`, `LockedPackage`, `PackageError`, `resolve`, `load_project`, `find_project_root`
 - [x] `cargo build -p piperine-project --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')` exits 0 (C117)
-- [x] `cargo test -p piperine-lang` and `cargo test -p piperine-project` both pass
-- [x] Gate passes: `cargo test -p piperine-project`; `cargo test -p piperine-lang`; no test removed (the count of passing tests in each target does not drop)
+- [x] `cargo test -p piperine-language` and `cargo test -p piperine-project` both pass
+- [x] Gate passes: `cargo test -p piperine-project`; `cargo test -p piperine-language`; no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
 **Tests**: integration
@@ -867,7 +867,7 @@ Proof: run crates | test graph_rejects_a_repeated_dependency_name ... ok
 **C26** - an id past the end is `UnknownCrate` as source and as target (PKG-03, AC 5)
 Proof: run crates | test graph_rejects_a_foreign_id ... ok
 
-**C27** - `crates/piperine-lang/Cargo.toml` names none of `toml`, `git2`, `piperine-project` (PKG-03, AC 6)
+**C27** - `crates/piperine-language/Cargo.toml` names none of `toml`, `git2`, `piperine-project` (PKG-03, AC 6)
 Proof: run crates | test piperine_lang_takes_the_graph_as_data ... ok
 
 **C28** - `top.msl` alone gives a root crate `top` whose root file is `FileId(0)` (PKG-04, AC 1)
@@ -937,7 +937,7 @@ Proof: run crates | test super_at_a_crate_root_is_e0161 ... ok
 Proof: run crates | test a_glob_of_a_dependency_brings_only_pub_items ... ok
 
 **C50** - `util` has `pub use base::Res;`: `util::Res` resolves from the root crate to `base`'s `Res` (PKG-05, AC 16)
-Proof: run crates | test a_pub_use_re_exports_across_crates ... ok
+Proof: run crates | test crates::a_pub_use_reexports_across_crates ... ok
 
 **C51** - a design of an empty source has zero diagnostics and `std`'s root holds `pub mod prelude` (PKG-06, AC 1)
 Proof: run crates | test embedded_std_builds_clean_and_has_a_prelude ... ok
@@ -1000,7 +1000,7 @@ Proof: run docs | test docs_describe_crates_and_no_prelude_sources ... ok
 Proof: run docs | test mapping_has_a_crate_row ... ok
 
 **C71** - every `docs/pom` example runs (PKG-09, AC 3)
-Proof: `cargo test -p piperine-lang --doc`
+Proof: `cargo test -p piperine-language --doc`
 
 **C72** - an empty directory gives one `E0170` with `<dir>/Piperine.toml` in the message (PKG-10, AC 1)
 Proof: run manifest | test a_missing_manifest_is_e0170 ... ok
@@ -1169,7 +1169,7 @@ Execution is strictly sequential. 25 tasks pack into 4 batches of whole phases, 
 | Batch | Phases | Tasks | Layer |
 | ----- | ------ | ----- | ----- |
 | 1 | 1: Specification: crates and packages | T1 to T5 (5) | `docs/spec/`, `src/msl/` (one row) |
-| 2 | 2: Front end: a design over a crate graph | T6 to T11 (6) | `piperine-lang` `src/pom/` |
+| 2 | 2: Front end: a design over a crate graph | T6 to T11 (6) | `piperine-language` `src/pom/` |
 | 3 | 3, 4: Front end: reflection, serialization, docs; Project: cut down, manifest | T12 to T18 (7) | `src/pom/`, `docs/pom/`; `piperine-project` |
 | 4 | 5: Project: resolution, git, lockfile, entry point | T19 to T25 (7) | `piperine-project` |
 

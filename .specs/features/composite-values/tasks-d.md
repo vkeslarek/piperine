@@ -12,26 +12,27 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/composite-values/design-d.md`
 **Status**: Draft (awaiting the user's approval; QD1 to QD8 are defaults the user may overrule)
-**Build**: `cargo build -p piperine-numbers -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
-**Run purity**: `cargo test -p piperine-numbers --test purity`
-**Run integers**: `cargo test -p piperine-numbers --test integers`
-**Run formats**: `cargo test -p piperine-numbers --test formats`
-**Run half**: `cargo test -p piperine-numbers --test half`
-**Run quad**: `cargo test -p piperine-numbers --test quad`
-**Run conversions**: `cargo test -p piperine-numbers --test conversions`
-**Run precision**: `cargo test -p piperine-numbers --test precision`
-**Run transcendental**: `cargo test -p piperine-numbers --release --test transcendental`
-**Run irw**: `cargo test -p piperine-ir --test number_widths`
-**Run interp**: `cargo test -p piperine-interp --test frozen`
-**Run planw**: `cargo test -p piperine-plan --test number_widths`
+**Build**: `cargo build -p piperine-numbers -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Run purity**: `cargo test -p piperine-numbers --test integers purity::`
+**Run integers**: `cargo test -p piperine-numbers --test integers integers::`
+**Run formats**: `cargo test -p piperine-numbers --test floats formats::`
+**Run half**: `cargo test -p piperine-numbers --test floats half::`
+**Run quad**: `cargo test -p piperine-numbers --test floats quad::`
+**Run conversions**: `cargo test -p piperine-numbers --test floats conversions::`
+**Run precision**: `cargo test -p piperine-numbers --test floats precision::`
+**Run transcendental**: `cargo test -p piperine-numbers --release --test floats transcendental::`
+**Run irw**: `cargo test -p piperine-ir --test model number_widths::`
+**Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
+**Run planw**: `cargo test -p piperine-plan --test shape number_widths::`
 **Run rtw**: `cargo test -p piperine-transpile --lib rt::widths`
-**Run tw**: `cargo test -p piperine-transpile --test number_widths`
-**Run typesw**: `cargo test -p piperine-lang --test types_number_widths`
-**Run elabw**: `cargo test -p piperine-lang --test elab_number_widths`
-**Run srcw**: `cargo test -p piperine-parity --release --test source_number_widths`
-**Run apiw**: `cargo test -p piperine-api --test number_widths`
-**Run clirun**: `cargo test -p piperine-cli --test run`
-**Run book**: `cargo test -p piperine --test book_language --test book_inventory`
+**Run rtw_runtime**: `cargo test -p piperine-transpile --lib runtime::`
+**Run tw**: `cargo test -p piperine-transpile --test print number_widths::`
+**Run typesw**: `cargo test -p piperine-language --test types_values number_widths::`
+**Run elabw**: `cargo test -p piperine-language --test elab_values number_widths::`
+**Run srcw**: `cargo test -p piperine-parity --release --test source_values number_widths::`
+**Run apiw**: `cargo test -p piperine-api --test host number_widths::`
+**Run clirun**: `cargo test -p piperine-cli --test commands run::`
+**Run book**: `cargo test -p piperine --test book`
 **Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 Buck targets: `cargo test -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_supervisor --test buck_boundary --test buck_closed_loop --test buck_power`
 
@@ -60,18 +61,18 @@ Rules every task follows:
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md` (MD-13 idiom rules, "Build and verify"), `CLAUDE.md` ("Where the tests are", MD-28 amended by MD-72), `crates/piperine-lang/tests/suite_hygiene.rs`, `.specs/STATE.md` MD-63, MD-78, MD-79; the phase A–B matrix of `tasks.md` and phase C's of `tasks-c.md`.
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md` (MD-13 idiom rules, "Build and verify"), `CLAUDE.md` ("Where the tests are", MD-28 amended by MD-72), `crates/piperine-language/tests/suite_hygiene.rs`, `.specs/STATE.md` MD-63, MD-78, MD-79; the phase A–B matrix of `tasks.md` and phase C's of `tasks-c.md`.
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
 | Numeric library (`piperine-numbers`) | integration | every operation of every type bit for bit against its oracle: special values (±0, ±inf, NaN, subnormals, the extremes), ties, overflow, underflow, and the deterministic random sets each test names; every unary `f16` operation over all 65 536 inputs | `crates/piperine-numbers/tests/*.rs` | the `purity`, `integers`, `formats`, `half`, `quad`, `conversions`, `precision`, `transcendental` Run lines |
 | IR (`piperine-ir`) | integration | each new type and constant built, typed, checked (valid and refused), printed, serialized | `crates/piperine-ir/tests/number_widths.rs` | `cargo test -p piperine-ir --test number_widths` |
-| Interpreter refusals | integration | each new type refused by name | `crates/piperine-interp/tests/frozen.rs` | `cargo test -p piperine-interp --test frozen` |
+| Interpreter refusals | integration | each new type refused by name | `crates/piperine-interpreter/tests/frozen.rs` | `cargo test -p piperine-interpreter --test frozen` |
 | Plan (`piperine-plan`) | integration | the leaf, `count`, size and bytes of each new scalar, alone and inside a composite; equal layouts for one type | `crates/piperine-plan/tests/number_widths.rs` | `cargo test -p piperine-plan --test number_widths` |
 | Runtime (`rt/widths.rs`) | unit | the panics, `Carried` bytes and levels round trip, conversions to the existing `rt` types | inline `#[cfg(test)] mod tests` of `rt/widths.rs` | `cargo test -p piperine-transpile --lib rt::widths` |
 | Printer (`print/widths.rs`) | integration | each type, literal, operator, `as` and method compiled by `rustc` from hand-built IR and run; runtime files unchanged without the new types | `crates/piperine-transpile/tests/number_widths.rs` | `cargo test -p piperine-transpile --test number_widths` |
-| Checker (`types/widths.rs`) | integration | every checker-decided AC with its code, span and name: widths, `E0103`, `E0909`, mismatches, method rows | `crates/piperine-lang/tests/types_number_widths.rs` | `cargo test -p piperine-lang --test types_number_widths` |
-| Elaborator and const evaluator | integration | lowering, literals in their format, const contexts of every width, a const panic named | `crates/piperine-lang/tests/elab_number_widths.rs` | `cargo test -p piperine-lang --test elab_number_widths` |
+| Checker (`types/widths.rs`) | integration | every checker-decided AC with its code, span and name: widths, `E0103`, `E0909`, mismatches, method rows | `crates/piperine-language/tests/types_number_widths.rs` | `cargo test -p piperine-language --test types_number_widths` |
+| Elaborator and const evaluator | integration | lowering, literals in their format, const contexts of every width, a const panic named | `crates/piperine-language/tests/elab_number_widths.rs` | `cargo test -p piperine-language --test elab_number_widths` |
 | Source-level runs | integration | one test per run-time AC on the Rust backend, the tables of the Independent Test | `crates/piperine-parity/tests/source_number_widths.rs`, models in `tests/number_widths/` | `cargo test -p piperine-parity --release --test source_number_widths` |
 | Host library | integration | each new cell decoded from a carrier, a param and a record, its text and JSON, `--param` read | `crates/piperine-api/tests/number_widths.rs` | `cargo test -p piperine-api --test number_widths` |
 | Command line | integration | each output format with each new type | `crates/piperine-cli/tests/run.rs` | `cargo test -p piperine-cli --test run` |
@@ -567,7 +568,7 @@ T122 → T123 → T124 → T125 → T126
 
 ### T111: IR: the new float types, wide widths and their constants
 
-**What**: `ValueType::{F32, F16, F128}` and `Constant::{FloatBits(u128), Wide(WideId)}` appended; `WideData { limbs }` and `Ir.wides` (`#[serde(default)]`) with an `IrBuilder` method; `check/widths.rs`: an integer width in `1..=2^32 − 1` (RS-Q6's 1..=64 superseded, VD3), a `FloatBits` constant only at a non-`f64` float type and holding no bit past its width, a `Wide` constant only at an integer type over 64 bits with `ceil(N/64)` limbs in canonical form; typing of operators, `as` and `Method`/`MathFn` for every float and integer width; `print.rs` spells `1.5f32`, `f16(0x3c00)`, `f128(0x3fff…)`, `wide(0x…)`. The interpreter refuses each new type by name in `crates/piperine-interp/src/widths.rs` (`NumberWidths`: `a value of type f32`, `… f16`, `… f128`, `… u200`) before `CompositeForms` (R1, CV-34 AC 1). Create `crates/piperine-ir/tests/number_widths.rs`.
+**What**: `ValueType::{F32, F16, F128}` and `Constant::{FloatBits(u128), Wide(WideId)}` appended; `WideData { limbs }` and `Ir.wides` (`#[serde(default)]`) with an `IrBuilder` method; `check/widths.rs`: an integer width in `1..=2^32 − 1` (RS-Q6's 1..=64 superseded, VD3), a `FloatBits` constant only at a non-`f64` float type and holding no bit past its width, a `Wide` constant only at an integer type over 64 bits with `ceil(N/64)` limbs in canonical form; typing of operators, `as` and `Method`/`MathFn` for every float and integer width; `print.rs` spells `1.5f32`, `f16(0x3c00)`, `f128(0x3fff…)`, `wide(0x…)`. The interpreter refuses each new type by name in `crates/piperine-interpreter/src/widths.rs` (`NumberWidths`: `a value of type f32`, `… f16`, `… f128`, `… u200`) before `CompositeForms` (R1, CV-34 AC 1). Create `crates/piperine-ir/tests/number_widths.rs`.
 **Where**: `crates/piperine-ir/src/check/widths.rs`
 **Depends on**: T110
 **Reuses**: `check/aggregates.rs` rule style, `CompositeForms`
@@ -578,8 +579,8 @@ T122 → T123 → T124 → T125 → T126
 
 - [x] `number_width_types_and_constants_are_checked_printed_and_serialized` passes under `**Run irw**`
 - [x] `each_number_width_is_refused_by_name` passes under `**Run interp**`
-- [x] Every existing `piperine-ir` and `piperine-interp` target passes (an IR without the new forms prints and serializes byte-identical)
-- [x] Gate check passes: Task (`piperine-ir`, `piperine-interp`)
+- [x] Every existing `piperine-ir` and `piperine-interpreter` target passes (an IR without the new forms prints and serializes byte-identical)
+- [x] Gate check passes: Task (`piperine-ir`, `piperine-interpreter`)
 
 **Tests**: integration
 **Gate**: task
@@ -633,8 +634,8 @@ T122 → T123 → T124 → T125 → T126
 
 ### T114: Checker: integer widths as `u32`
 
-**What**: `Ty::UInt(u8)`/`Ty::Int(u8)` become `Ty::UInt(u32)`/`Ty::Int(u32)` across `crates/piperine-lang/src/types/` and `elab/` with no behaviour change (widths over 64 stay `P0001` until T115), so T115 is a change of rules only.
-**Where**: `crates/piperine-lang/src/types/ty.rs`
+**What**: `Ty::UInt(u8)`/`Ty::Int(u8)` become `Ty::UInt(u32)`/`Ty::Int(u32)` across `crates/piperine-language/src/types/` and `elab/` with no behaviour change (widths over 64 stay `P0001` until T115), so T115 is a change of rules only.
+**Where**: `crates/piperine-language/src/types/ty.rs`
 **Depends on**: T113
 **Reuses**: none
 **Requirement**: CV-32
@@ -642,8 +643,8 @@ T122 → T123 → T124 → T125 → T126
 
 **Done when**:
 
-- [x] Every existing `piperine-lang` target passes unchanged
-- [x] Gate check passes: Task (`piperine-lang`)
+- [x] Every existing `piperine-language` target passes unchanged
+- [x] Gate check passes: Task (`piperine-language`)
 
 **Tests**: none
 **Gate**: task
@@ -654,8 +655,8 @@ T122 → T123 → T124 → T125 → T126
 
 ### T115: Checker: every width of §1 rule 5
 
-**What**: `types/widths.rs` (`impl Checker`): `Ty::{F32, F16, F128}`; `Float<N>`/`fN` for `N` in {16, 32, 64, 128}; `UInt<N>`/`Int<N>`/`uN`/`iN` for any width `1..=2^32 − 1`, the width any const expression folded as an array length folds (VD1); `E0103` for a width below 1 or not const, a float width outside {16, 32, 64, 128} and an integer width past Appendix C.2's limit (QD1; C.2 and `E0103`'s row amended in the same task); a float literal typed by its position (§1.4.2) and `E0909` when its nearest value in its format is infinite (QD5); an integer literal `E0909` when it does not fit its type (CV-32 AC 3); the `as` pairs of §1.4.5 for every width; `catalogue.rs` keys H.2 rows on every float type and H.1 rows on every integer type; an `f32` where an `f64` is required is the existing mismatch (CV-29 AC 3). `types_aggregates.rs::phase_c_and_d_forms_stay_p0001_by_name` leaves (design-d.md "may move"). Create `crates/piperine-lang/tests/types_number_widths.rs`.
-**Where**: `crates/piperine-lang/src/types/widths.rs`
+**What**: `types/widths.rs` (`impl Checker`): `Ty::{F32, F16, F128}`; `Float<N>`/`fN` for `N` in {16, 32, 64, 128}; `UInt<N>`/`Int<N>`/`uN`/`iN` for any width `1..=2^32 − 1`, the width any const expression folded as an array length folds (VD1); `E0103` for a width below 1 or not const, a float width outside {16, 32, 64, 128} and an integer width past Appendix C.2's limit (QD1; C.2 and `E0103`'s row amended in the same task); a float literal typed by its position (§1.4.2) and `E0909` when its nearest value in its format is infinite (QD5); an integer literal `E0909` when it does not fit its type (CV-32 AC 3); the `as` pairs of §1.4.5 for every width; `catalogue.rs` keys H.2 rows on every float type and H.1 rows on every integer type; an `f32` where an `f64` is required is the existing mismatch (CV-29 AC 3). `types_aggregates.rs::phase_c_and_d_forms_stay_p0001_by_name` leaves (design-d.md "may move"). Create `crates/piperine-language/tests/types_number_widths.rs`.
+**Where**: `crates/piperine-language/src/types/widths.rs`
 **Depends on**: T114
 **Reuses**: `float_type`/`integer_type`, `fold_length`, `catalogue.rs`
 **Requirement**: CV-29, CV-30, CV-31, CV-32, CV-33
@@ -667,7 +668,7 @@ T122 → T123 → T124 → T125 → T126
 - [x] `a_width_outside_the_rules_is_e0103` passes under `**Run typesw**`
 - [x] `a_literal_out_of_its_type_is_e0909` passes under `**Run typesw**`
 - [x] `an_f32_where_an_f64_is_required_is_a_mismatch` passes under `**Run typesw**`
-- [x] Gate check passes: Task (`piperine-lang`), then the Batch gate
+- [x] Gate check passes: Task (`piperine-language`), then the Batch gate
 
 **Tests**: integration
 **Gate**: batch
@@ -700,8 +701,8 @@ T122 → T123 → T124 → T125 → T126
 
 ### T117: Elaborator: lowering the new widths
 
-**What**: `elab/widths.rs` (`impl Elaboration`): the checker's types to `ValueType`; a float literal read from its raw text into its position's format by `DecimalText::nearest` (A.8 rule 8, never through `f64`); an integer literal of a wide type to a `Wide` constant; `as` and methods lowered with their operand types; carriers, params and record fields of the new types; their default values (`0`, `0.0`). Create `crates/piperine-lang/tests/elab_number_widths.rs`.
-**Where**: `crates/piperine-lang/src/elab/widths.rs`
+**What**: `elab/widths.rs` (`impl Elaboration`): the checker's types to `ValueType`; a float literal read from its raw text into its position's format by `DecimalText::nearest` (A.8 rule 8, never through `f64`); an integer literal of a wide type to a `Wide` constant; `as` and methods lowered with their operand types; carriers, params and record fields of the new types; their default values (`0`, `0.0`). Create `crates/piperine-language/tests/elab_number_widths.rs`.
+**Where**: `crates/piperine-language/src/elab/widths.rs`
 **Depends on**: T116
 **Reuses**: `DecimalText`, the scalar lowering of `elab/`
 **Requirement**: CV-29, CV-30, CV-31, CV-32
@@ -710,7 +711,7 @@ T122 → T123 → T124 → T125 → T126
 **Done when**:
 
 - [x] `number_widths_lower_to_their_ir_types_and_constants` passes under `**Run elabw**` (`0.1f32`, `0.1` as `f16` and as `f128` carry the bits Rust's `0.1f32` and the exact rational nearest give; a double-rounding literal is read right)
-- [x] Gate check passes: Task (`piperine-lang`)
+- [x] Gate check passes: Task (`piperine-language`)
 
 **Tests**: integration
 **Gate**: task
@@ -722,7 +723,7 @@ T122 → T123 → T124 → T125 → T126
 ### T118: Const evaluation over every width
 
 **What**: `elab/number_consts.rs` (`NumberValue`): the const evaluator's values of `f32` (Rust's `f32`), `f16`, `f128` and integers over 64 bits (`piperine-numbers`), dispatched from `consts.rs` by one arm; every operator, `as` and H.1/H.2 method in a const context gives the value it has at run time (CV-36 AC 1); integers over 64 bits use `WideUInt`/`WideInt`, fixing the `1i128 << bits` wrap (VD2); a panic (a zero divisor, `clamp` bounds) is an elaboration error naming the expression (CV-36 AC 2).
-**Where**: `crates/piperine-lang/src/elab/number_consts.rs`
+**Where**: `crates/piperine-language/src/elab/number_consts.rs`
 **Depends on**: T117
 **Reuses**: `ConstEval`, `piperine-numbers`
 **Requirement**: CV-36, CV-31, CV-32
@@ -732,7 +733,7 @@ T122 → T123 → T124 → T125 → T126
 
 - [x] `const_contexts_compute_every_width_as_the_run_does` passes under `**Run elabw**` (a `const`, a `const fn`, a param default and an array length over each width, compared with the same expression run by the generated code of T116 and with the oracles)
 - [x] `a_const_panic_of_a_new_width_names_the_expression` passes under `**Run elabw**`
-- [x] Gate check passes: Task (`piperine-lang`)
+- [x] Gate check passes: Task (`piperine-language`)
 
 **Tests**: integration
 **Gate**: task
@@ -943,7 +944,7 @@ Proof: run srcw | test f128_is_ieee_binary128_bit_for_bit_in_every_operation_and
 Proof: run quad | test f128_arithmetic_and_square_root_are_correctly_rounded ... ok
 
 **C155** - The exact H.2 methods and predicates on `f128` follow H.2 rules 1 to 5, 8 to 10. (CV-31, AC 1; T96)
-Proof: run quad | test f128_exact_methods_follow_h2 ... ok
+Proof: run quad | test quad::f128_exact_methods_follow_the_value_method_of_the_methods_appendix ... ok
 
 **C156** - Every `as` conversion among every float and integer width follows §1.4.5, rounded once. (CV-30 AC 1, CV-31 AC 1, CV-32 AC 1; T97)
 Proof: run conversions | test every_as_conversion_follows_the_table_of_1_4_5 ... ok
@@ -967,13 +968,13 @@ Proof: run transcendental | test hyperbolic_functions_match_the_reference_vector
 Proof: run transcendental | test the_reference_vectors_are_complete_and_well_formed ... ok
 
 **C163** - `UInt<N>`/`Int<N>` with `N` over 64 wrap modulo `2^N` in every operation and implement the H.1 methods, from source. (CV-32, AC 1; T122)
-Proof: run srcw | test wide_integers_wrap_modulo_two_to_the_n_in_every_operation ... ok
+Proof: run srcw | test number_widths::wide_integers_wrap_modulo_two_to_the_width_in_every_operation ... ok
 
 **C164** - Wide integers of 65 to 128 bits agree with `u128`/`i128` arithmetic masked to `N` bits. (CV-32, AC 1, the library half; T93)
 Proof: run integers | test wide_integers_up_to_128_bits_agree_with_u128_and_i128 ... ok
 
 **C165** - Wide integers above 128 bits agree with big-integer arithmetic modulo `2^N`. (CV-32, AC 1, the library half; T93)
-Proof: run integers | test wide_integers_above_128_bits_agree_with_big_integers_modulo_two_to_the_n ... ok
+Proof: run integers | test integers::wide_integers_above_128_bits_agree_with_big_integers_modulo_two_to_the_width ... ok
 
 **C166** - A literal that does not fit its type is `E0909`, for every width. (CV-32, AC 3; T115)
 Proof: run typesw | test a_literal_out_of_its_type_is_e0909 ... ok
@@ -1052,10 +1053,10 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: `cargo test -p piperine-cli --test twins`
 
 **C192** - The runtime raises §1 rule 11's panics for wide integers and `clamp`, and carries every new width's bytes and levels (§2). (CV-32 AC 1, CV-29 AC 2, the runtime half; T113)
-Proof: run rtw | test widths::tests::the_runtime_raises_msl_panics_and_carries_every_width ... ok
+Proof: run rtw_runtime | test runtime::widths::tests::the_runtime_raises_msl_panics_and_carries_every_width ... ok
 
 **C191** - The build has no warning. (CV-35, AC 2; T126)
-Proof: `cargo build -p piperine-numbers -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
+Proof: `cargo build -p piperine-numbers -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
 
 ---
 
@@ -1066,12 +1067,12 @@ The feature's live state, written as it happens - a compaction gives no warning.
 **Settled mid-build:** Planning (2026-11-23): Q4 answered by the user directly (integers (a), `f16` (a), `f128` (a) complete, recorded in spec.md). design-d.md QD1 to QD8 are the planner's defaults, pending the user's approval of these tasks. D1 to D3 (T91 to T109) may run beside phase C; T110 waits for phase C's merge.
 **Defaults and findings (D1 to D3, numeric crate):**
 - D4 gate (T110 to T115, 2026-11-23): Build line green with zero warnings; cargo test of piperine-ir, -interp, -plan, -transpile, -api, -lang (--no-fail-fast, full) green; parity targets parity_corpus, source_aggregates, source_carrier_arrays and buck_whole green (release). Commits: 062811d3 T110, 0b44e6a8 T111 (carries the plan sources T112 needed to build), d6fade4e T112, 768bf054 T113, 317a987d T114, 80461e8f T115. Open for D5 (T116 on): the printer refuses an Expr::FloatBits/Wide literal and prints no operator, as or method of the new types yet (rt::WideUInt spelled, rt::Float16/Float128 embedded); rust_type already spells every new type; integer_path still refuses a width over 64; the elaborator (T117) still lowers a float literal typed f32/f16/f128 as Constant::Real and has no wide Constant; --param of f32/f16/f128/wide integers is refused by name in override_text.rs (T123). L13 note: explicit-unknowns refuses Logic<N> for N > 64 citing L13: T126 must make Logic<100> run or re-own the refusal.
-- T115: Ty gains F32, F16, F128 (is_float, is_other_float, is_numeric, Ty::float(width)); types/widths.rs holds FloatText (the float suffix of an integer-spelled literal such as 2f32), the bare float literal test and the E0909 check of a float literal in its own format through piperine-numbers' DecimalText (piperine-lang now depends on piperine-numbers). An unsuffixed float literal takes the expected float type, a literal operand is typed after the other operand (literal_last), arithmetic and unary minus pass an expected non-f64 float down. integer_type accepts 1..=2^32-1 and E0103 names Appendix C.2's limit; Float<N> maps 16/32/64/128; the H.2 rows key every float, the H.1 rows every integer. Exhaustiveness over 126-bit types is Opaque (cover.rs, patterns.rs shifted 1i128 << n). A width that is a const expression (UInt<{ A + 1 }>) already folded through const_term, so VD1 needed no change. The types_aggregates, types_integers, types_subset and types_values rows that asserted f32/u128/Float<N> are P0001 left (the design's 'may move' row) and are rows of every_float_and_integer_width_type_checks; --param text for f32/f16/f128 and wide integers is refused by name until T123. docs: E0103's row and Appendix C.2 name the 2^32-1 limit. Default per spec: a carrier of f32 with no initial value is E0187 (no number has a Default, H.8).
-- T114: Ty::UInt and Ty::Int hold u32 (a pure widening: the lexer's 1..=128 suffixes and the checker's 1..=64 widths are unchanged in this commit, so no behaviour moved; the whole piperine-lang suite passes on it: see the batch run at the end of D4). Checked alone on the T111 to T113 tree by cargo build -p piperine-lang.
+- T115: Ty gains F32, F16, F128 (is_float, is_other_float, is_numeric, Ty::float(width)); types/widths.rs holds FloatText (the float suffix of an integer-spelled literal such as 2f32), the bare float literal test and the E0909 check of a float literal in its own format through piperine-numbers' DecimalText (piperine-language now depends on piperine-numbers). An unsuffixed float literal takes the expected float type, a literal operand is typed after the other operand (literal_last), arithmetic and unary minus pass an expected non-f64 float down. integer_type accepts 1..=2^32-1 and E0103 names Appendix C.2's limit; Float<N> maps 16/32/64/128; the H.2 rows key every float, the H.1 rows every integer. Exhaustiveness over 126-bit types is Opaque (cover.rs, patterns.rs shifted 1i128 << n). A width that is a const expression (UInt<{ A + 1 }>) already folded through const_term, so VD1 needed no change. The types_aggregates, types_integers, types_subset and types_values rows that asserted f32/u128/Float<N> are P0001 left (the design's 'may move' row) and are rows of every_float_and_integer_width_type_checks; --param text for f32/f16/f128 and wide integers is refused by name until T123. docs: E0103's row and Appendix C.2 name the 2^32-1 limit. Default per spec: a carrier of f32 with no initial value is E0187 (no number has a Default, H.8).
+- T114: Ty::UInt and Ty::Int hold u32 (a pure widening: the lexer's 1..=128 suffixes and the checker's 1..=64 widths are unchanged in this commit, so no behaviour moved; the whole piperine-language suite passes on it: see the batch run at the end of D4). Checked alone on the T111 to T113 tree by cargo build -p piperine-language.
 - T113: rt/numbers.rs compiles the leaf crate's own files into piperine-transpile through #[path] (no second copy), and rt::NUMBER_FILES embeds the same files with include_str! as rt/numbers/<file>.rs; Runtime::files_for(RuntimeForms { digital, numbers }) adds rt/numbers.rs, the files and rt/widths.rs only when Transpiler::number_widths() (f16, f128 or an integer over 64 bits anywhere in the IR) holds, so Runtime::files(bool) and every golden/cache key stay as they were. rt/widths.rs: Div/Rem/clamp/rem_euclid of the wide integers and clamp of Float16/Float128 raise rt::Panic, Carried for f32/Float16/Float128/WideUInt/WideInt (bytes of the plan's layout, levels of the §2 table), Default impls, and Convert (float_to_float, integer_to_float, float_to_integer, integer_to_integer over the FloatRepr and IntegerRepr traits, each over NumberConversion). The in-crate test a_type_rust_lacks_is_refused_by_name now keeps only the width-0 rows (its UInt<65> rows are the design's 'type prints' move; the printed forms are T116's test).
 - T112: plan/src/widths.rs (NumberLayout) holds the leaf, count and size of each new scalar and the constant bytes of FloatBits and Wide; f32 is the F32 leaf (static layout), f16 the existing U16 layout, f128 a static {v: U64 x2} (size 16, align 8); an integer over 64 bits has no static layout (CarrierLayout::of is None) and is one composite leaf of count ceil(N/64), so CompositeLeaf gained a count field. abi.md P3 states that the IR type is the metadata. Source landed with T111's commit because interp needs plan to build; this commit holds the test and abi.md.
 - T111: IR gains ValueType::{F32, F16, F128}, Constant::{FloatBits(u128), Wide(WideId)}, Expr::{FloatBits, Wide} (a literal of a non-f64 float / a wide integer; the design named only Constant, an expression literal needs a form), WideData and Ir.wides (serde default, skipped when empty), IrBuilder::wide; check/widths.rs validates them (a FloatBits holds no bit past the width, a Wide holds ceil(N/64) limbs canonical, Int<N> sign-extended); the width rule is 1..=2^32-1 and a width of 0 reads 'type u0 has a width outside 1..=4294967295' (tests/digital.rs's u65 row moved to u0, the design's 'may move' row). Typing: every float width takes the H.2 rows and every integer width the H.1 rows. The interpreter's NumberWidths (interp/src/widths.rs) names each type held in a param, local, carrier, stream field, reaction local or any reached expression, through aggregates and struct fields. Transpile, lang and api got fail-loud stubs where a match is exhaustive (the printer's FloatBits/Wide literal is Unsupported until T116).
-- T110: phase C's merge d734d458 is an ancestor of the branch head (origin/main merged at eeeb0624; Build line green, zero warnings, 2026-11-23). Anchors re-read: `ValueType` is model.rs:990 (F64, Bool, Unit, Fn, UInt(u32), Int(u32), Tuple, Array, Struct, Enum, Option; widths already u32) and `Constant` model.rs:1118 (Real, Bool, Int(i128), Aggregate); phase C added `piperine-transpile/src/rt/array.rs`, `print/carrier_array.rs`, `piperine-plan/src/array.rs`, `piperine-ir/src/check/{aggregates,carrier_array}.rs`; the interpreter's refusal file is `piperine-interp/src/composite.rs`. Design-d.md anchors otherwise stand.
+- T110: phase C's merge d734d458 is an ancestor of the branch head (origin/main merged at eeeb0624; Build line green, zero warnings, 2026-11-23). Anchors re-read: `ValueType` is model.rs:990 (F64, Bool, Unit, Fn, UInt(u32), Int(u32), Tuple, Array, Struct, Enum, Option; widths already u32) and `Constant` model.rs:1118 (Real, Bool, Int(i128), Aggregate); phase C added `piperine-transpile/src/rt/array.rs`, `print/carrier_array.rs`, `piperine-plan/src/array.rs`, `piperine-ir/src/check/{aggregates,carrier_array}.rs`; the interpreter's refusal file is `piperine-interpreter/src/composite.rs`. Design-d.md anchors otherwise stand.
 - T109: every f16 transcendental is Rust's f64 method rounded once to f16 (powi as powf of the integer, since llvm's powi accumulates error): all 65 536 inputs of each of the 13 one-argument methods, powi with exponents -4 to 4 over all inputs, and atan2/powf over every pair of 32 special values plus 2^20 deterministic (splitmix64) pairs each match the f128 library rounded to f16, with no input flagged ambiguous (an f128 result within one f128 unit of an f16 midpoint fails by name; the one exception is an exact x^y, found with ExactPower, whose f128 value is exact so a tie is a true tie). The test uses the f128 library as its oracle (already proven by T104 to T108) and runs on all cores (std::thread::scope): about 3 minutes wall in release. D3 (T105 to T109) closed; per the gate policy no workspace suite was run, only the Build line and cargo test -p piperine-numbers.
 - T108: sinh/cosh use their Taylor series up to |x| = 2 (relatively accurate for a tiny x, no cancellation) and (e^x -+ e^-x)/2 beyond; tanh is sinh/cosh; sinh and cosh give infinity and tanh +-1 past |x| = 12 000 (the Ziv loop decides everything between, including the overflow at about 11 357 and the saturation to 1 near 40). Every row of sinh, cosh, tanh matched at the first attempt.
 - T107: asin = 2 atan(x / (1 + sqrt((1-x)(1+x)))), acos = 2 atan(sqrt((1-x)/(1+x))) (stable at +-1: the factors 1-x and 1+x are exact), asin(+-1) = +-pi/2 and acos(-1) = pi from the pi interval, atan of an infinity is +-pi/2; atan2 follows C's table (signed zero y with a negative or -0 x gives +-pi, y infinite gives +-pi/4, +-3pi/4 or +-pi/2) and otherwise adds pi to atan(|y|/|x|) when x is negative. Every row of asin, acos, atan, atan2 and exact.tsv matched at the first attempt.

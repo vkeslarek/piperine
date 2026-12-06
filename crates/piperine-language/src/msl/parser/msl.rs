@@ -1,0 +1,520 @@
+//! The language's own productions (Appendix B.3): natures, signals, modules,
+//! behavior blocks. Each is a function over the shared [`Handles`], used by
+//! [`item::build`] for the item level.
+//!
+//! `potential`, `flow`, `value`, `resolve`, `analog` and `digital` are
+//! contextual keywords: plain identifiers that mean something only at the
+//! position a production names, so [`word`] matches them by text.
+
+use super::*;
+
+/// The grammar of the language's own productions (Appendix B.3): natures, signals, modules, behavior blocks. Each production is a method that returns its parser.
+pub struct ModuleGrammar;
+
+impl ModuleGrammar {
+    /// Parse `src` as one item of a module body.
+    pub fn parse(src: &str) -> Parsed<ModuleItem> {
+        let (tokens, diags) = SourceParser::tokenize_limited(src);
+        let input = TokenInput::over(&tokens, src.len());
+        let h = Handles::declare();
+        ParseDiagnostics::finish(crate::stack::Stack::deep(|| ModuleGrammar::module_item(&h).then_ignore(end()).parse(input).into_output_errors()), diags, &tokens)
+    }
+
+    /// A contextual keyword: the identifier `word`.
+    pub(crate) fn word<'a, I: In<'a>>(word: &'static str) -> impl Parser<'a, I, (), Extra<'a>> + Clone {
+        select! { Token::Identifier(s) if s == word => () }
+    }
+
+    // ---- natures ----------------------------------------------------------------------------------
+
+    /// `nature Name<G> { potential: V { access: v }, flow: I, value: T, resolve: f }`
+    pub(crate) fn nature_declaration<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, ItemKind> {
+        let attr = TokenInput::identifier()
+            .then_ignore(TokenInput::punctuation(Punctuation::Colon))
+            .then(h.expression.clone())
+            .map_with(|(name, value), e| SyntaxFieldInitializer { name, value, shorthand: false, span: Location(e.span()) });
+        let attr_block = attr
+            .separated_by(TokenInput::punctuation(Punctuation::Comma))
+            .allow_trailing()
+            .collect::<Vec<_>>()
+            .delimited_by(TokenInput::punctuation(Punctuation::LeftBrace), TokenInput::punctuation(Punctuation::RightBrace));
+        let quantity = choice((
+            ModuleGrammar::word("potential").to(SyntaxQuantity::Potential),
+            ModuleGrammar::word("flow").to(SyntaxQuantity::Flow),
+        ))
+        .then_ignore(TokenInput::punctuation(Punctuation::Colon))
+        .then(TokenInput::identifier())
+        .then(attr_block.or_not())
+        .map(|((which, name), attrs)| NatureFieldKind::Quantity {
+            which,
+            name,
+            attributes: attrs.unwrap_or_default(),
+        });
+        let value = ModuleGrammar::word("value")
+            .ignore_then(TokenInput::punctuation(Punctuation::Colon))
+            .ignore_then(h.value_type.clone())
+            .map(NatureFieldKind::Value);
+        let field = ItemGrammar::meta(h)
+            .then(TokenInput::first_of(vec![quantity.boxed(), value.boxed()]))
+            .map_with(|(meta, kind), e| NatureField { meta, kind, span: Location(e.span()) })
+            .labelled("nature field");
+        TokenInput::keyword(Keyword::Nature)
+            .ignore_then(TokenInput::identifier())
+            .then(GenericsGrammar::parameters(h).or_not())
+            .then(
+                field
+                    .separated_by(TokenInput::punctuation(Punctuation::Comma))
+                    .at_least(1)
+                    .allow_trailing()
+                    .collect::<Vec<_>>()
+                    .delimited_by(TokenInput::punctuation(Punctuation::LeftBrace), TokenInput::punctuation(Punctuation::RightBrace)),
+            )
+            .map(|((name, generics), fields)| ItemKind::Nature(NatureDeclaration { name, generics, fields }))
+            .boxed()
+    }
+
+    // ---- module items -----------------------------------------------------------------------------
+
+    /// `signal name: sigtype = init;`
+    fn signal_declaration<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, ModuleItemKind> {
+        TokenInput::keyword(Keyword::Signal)
+            .ignore_then(TokenInput::identifier())
+            .then_ignore(TokenInput::punctuation(Punctuation::Colon))
+            .then(TypeGrammar::signal_type(h))
+            .then(TokenInput::punctuation(Punctuation::Eq).ignore_then(h.expression.clone()).or_not())
+            .then_ignore(TokenInput::punctuation(Punctuation::Semi))
+            .map(|((name, ty), init)| ModuleItemKind::Signal { name, value_type: ty, initial_value: init })
+            .boxed()
+    }
+
+    /// A `place`: a path followed by `[expr]` and `.name` steps. It names a
+    /// carrier, an element of one or a field of one.
+    fn place<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, SyntaxExpression> {
+        /// An index or field selection appended to a place during parsing.
+        #[derive(Clone)]
+        enum SyntaxPlaceStep {
+            Index(SyntaxExpression),
+            Field(Identifier),
+        }
+        let step = TokenInput::first_of(vec![
+            h.expression
+                .clone()
+                .delimited_by(TokenInput::punctuation(Punctuation::LeftBracket), TokenInput::punctuation(Punctuation::RightBracket))
+                .map(SyntaxPlaceStep::Index)
+                .boxed(),
+            TokenInput::punctuation(Punctuation::Dot).ignore_then(TokenInput::identifier()).map(SyntaxPlaceStep::Field).boxed(),
+        ]);
+        // A parenthesized place is parsed so that its one diagnostic names it.
+        let paren = h
+            .expression
+            .clone()
+            .delimited_by(TokenInput::punctuation(Punctuation::LeftParenthesis), TokenInput::punctuation(Punctuation::RightParenthesis))
+            .validate(|inner, e, emitter| {
+                let span = e.span();
+                emitter.emit(Rich::custom(span, ParseDiagnostics::not_a_place()));
+                SyntaxExpression { span: Location(span), kind: SyntaxExpressionKind::Parenthesized(Box::new(inner)) }
+            });
+        let head = TokenInput::first_of(vec![
+            TypeGrammar::path(h, true).map_with(|path, e| SyntaxExpression { span: Location(e.span()), kind: SyntaxExpressionKind::Path(path) }).boxed(),
+            paren.boxed(),
+        ]);
+        head
+            .foldl_with(step.repeated(), |lhs, step, e| {
+                let kind = match step {
+                    SyntaxPlaceStep::Index(i) => SyntaxExpressionKind::Index { expression: Box::new(lhs), index: Box::new(i) },
+                    SyntaxPlaceStep::Field(name) => SyntaxExpressionKind::Field { expression: Box::new(lhs), name },
+                };
+                SyntaxExpression { kind, span: Location(e.span()) }
+            })
+            .boxed()
+    }
+
+    /// `gen<X>`: generation `for` and `if` over params, repeating the production
+    /// `leaf`. The result parses `X` itself: a leaf, or a generation wrapped by
+    /// `wrap` into an `X`.
+    fn generation_of<'a, I: In<'a>, X: Clone + 'a>(
+        h: &Handles<'a, I>,
+        leaf: P<'a, I, X>,
+        late: Option<P<'a, I, X>>,
+        wrap: fn(SyntaxGeneration<X>, SyntaxMetadata) -> X,
+    ) -> P<'a, I, X> {
+        // A generation takes outer docs and attributes like any item.
+        let meta = ItemGrammar::meta(h);
+        // `late` is tried after a generation: a bare statement that `E0434`
+        // names, inside a generation's list too (`else { y = 2; }`).
+        let with_late = |mut alts: Vec<P<'a, I, X>>| {
+            alts.extend(late.clone());
+            TokenInput::first_of(alts)
+        };
+        let generation = recursive(|generation: Recursive<chumsky::recursive::Direct<'a, 'a, I, SyntaxGeneration<X>, Extra<'a>>>| {
+            let item = with_late(vec![
+                leaf.clone(),
+                meta.clone().then(generation.clone()).map(move |(m, g)| wrap(g, m)).boxed(),
+            ]);
+            let list = item
+                .repeated()
+                .collect::<Vec<_>>()
+                .delimited_by(TokenInput::punctuation(Punctuation::LeftBrace), TokenInput::punctuation(Punctuation::RightBrace))
+                .boxed();
+            let for_ = TokenInput::keyword(Keyword::For)
+                .ignore_then(PatternGrammar::binding(h))
+                .then_ignore(TokenInput::keyword(Keyword::In))
+                .then(h.expression_namespace.clone())
+                .then(list.clone())
+                .map_with(|((pat, iter), body), e| SyntaxGeneration {
+                    kind: GenerationKind::For { pattern: pat, iter, body },
+                    span: Location(e.span()),
+                });
+            let else_ = TokenInput::keyword(Keyword::Else).ignore_then(TokenInput::first_of(vec![
+                list.clone().map(GenerationElse::Block).boxed(),
+                generation.clone().map(GenerationElse::If).boxed(),
+            ]));
+            let if_ = TokenInput::keyword(Keyword::If)
+                .ignore_then(h.expression_namespace.clone())
+                .then(list)
+                .then(else_.or_not())
+                .map_with(|((cond, then), else_), e| SyntaxGeneration {
+                    kind: GenerationKind::If { condition: cond, then, else_: else_.map(Box::new) },
+                    span: Location(e.span()),
+                });
+            TokenInput::first_of(vec![for_.boxed(), if_.boxed()])
+        });
+        with_late(vec![leaf, meta.then(generation).map(move |(m, g)| wrap(g, m)).boxed()])
+    }
+
+    /// Looks ahead, without consuming, for a statement that holds `+>` or `<-` at
+    /// its own level before its `;`. It reads tokens only, so a failure is
+    /// positioned at the item's start and never outweighs another alternative's.
+    fn statement_with_arrow<'a, I: In<'a>>() -> impl Parser<'a, I, (), Extra<'a>> + Clone {
+        custom(|inp| {
+            let marker = inp.save();
+            let start = inp.cursor();
+            let (mut depth, mut found) = (0usize, false);
+            while let Some(t) = inp.next() {
+                match t {
+                    Token::Punctuation(Punctuation::LeftParenthesis | Punctuation::LeftBracket | Punctuation::LeftBrace) => depth += 1,
+                    Token::Punctuation(Punctuation::RightParenthesis | Punctuation::RightBracket | Punctuation::RightBrace) => match depth.checked_sub(1) {
+                        Some(d) => depth = d,
+                        None => break,
+                    },
+                    Token::Punctuation(Punctuation::PlusGreaterThan | Punctuation::LessThanMinus) if depth == 0 => {
+                        found = true;
+                        break;
+                    }
+                    Token::Punctuation(Punctuation::Semi) if depth == 0 => break,
+                    _ => {}
+                }
+            }
+            let span = inp.span_since(&start);
+            inp.rewind(marker);
+            if found {
+                Ok(())
+            } else {
+                // Expects nothing, so it adds nothing to the message of the alternatives beside it.
+                Err(<Err<'a> as chumsky::label::LabelError<'a, I, chumsky::DefaultExpected<'a, Token>>>::expected_found(
+                    std::iter::empty(),
+                    None,
+                    span,
+                ))
+            }
+        })
+    }
+
+    /// One item of a module body, with error recovery.
+    pub(crate) fn module_item<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, ModuleItem> {
+        ModuleGrammar::recover_item(h, None)
+    }
+
+    /// Returns a module-item parser that recovers from errors unless the supplied parser matches.
+    fn recover_item<'a, I: In<'a>>(h: &Handles<'a, I>, unless: Option<P<'a, I, ()>>) -> P<'a, I, ModuleItem> {
+        // `name: type = default where cond;`
+        let param = TokenInput::identifier()
+            .then_ignore(TokenInput::punctuation(Punctuation::Colon))
+            .then(h.value_type.clone())
+            .then(TokenInput::punctuation(Punctuation::Eq).ignore_then(h.expression.clone()).or_not())
+            .then(TokenInput::keyword(Keyword::Where).ignore_then(h.expression.clone()).or_not())
+            .then_ignore(TokenInput::punctuation(Punctuation::Semi))
+            .map(|(((name, ty), default), where_)| ModuleItemKind::Param { name, value_type: ty, default, where_ })
+            .boxed();
+        // `let pat = expr;`: a body `let` takes no type annotation.
+        let annotation = TokenInput::punctuation(Punctuation::Colon).ignore_then(h.value_type.clone()).map_with(|_, e| e.span()).or_not();
+        let let_item = TokenInput::keyword(Keyword::Let)
+            .ignore_then(PatternGrammar::binding(h))
+            .then(annotation)
+            .then_ignore(TokenInput::punctuation(Punctuation::Eq))
+            .then(h.expression.clone())
+            .then_ignore(TokenInput::punctuation(Punctuation::Semi))
+            .validate(|((pat, annotation), value), _, emitter| {
+                if let Some(span) = annotation {
+                    emitter.emit(Rich::custom(
+                        span,
+                        Custom {
+                            code: "E0900",
+                            message: "a body `let` takes no type annotation".into(),
+                            help: Some("its type is that of its expression: write `let y = 1.0;`".into()),
+                        },
+                    ));
+                }
+                ModuleItemKind::Let { pattern: pat, value }
+            })
+            .boxed();
+        // `place = expr [after expr];`
+        let def = ModuleGrammar::place(h)
+            .then_ignore(TokenInput::punctuation(Punctuation::Eq))
+            .then(h.expression.clone())
+            .then(TokenInput::keyword(Keyword::After).ignore_then(h.expression.clone()).or_not())
+            .then_ignore(TokenInput::punctuation(Punctuation::Semi))
+            .map(|((place, value), after)| ModuleItemKind::Definition { place, value, after })
+            .boxed();
+        // E0303: a module declaration is not a module item.
+        let nested = any()
+            .filter(|t: &Token| matches!(t, Token::Keyword(Keyword::Module | Keyword::Extern)))
+            .rewind()
+            .ignore_then(h.item.clone())
+            .validate(|item, _, emitter| {
+                emitter.emit(Rich::custom(
+                    item.span.0,
+                    Custom {
+                        code: "E0303",
+                        message: "a module declaration inside a module body".into(),
+                        help: Some("modules are declared at file scope; instantiate the inner one instead".into()),
+                    },
+                ));
+                ModuleItemKind::Error
+            })
+            .boxed();
+        let declared = TokenInput::first_of(vec![ModuleGrammar::signal_declaration(h), param, let_item, nested]);
+        let leaf = ItemGrammar::meta(h)
+            .then(TokenInput::visibility().or_not())
+            .then(declared)
+            .map_with(|((meta, public), kind), e| ModuleItem {
+                meta,
+                public: public.is_some(),
+                kind,
+                span: Location(e.span()),
+            })
+            .boxed();
+        let def = ItemGrammar::meta(h)
+            .then(def)
+            .map_with(|(meta, kind), e| ModuleItem { meta, public: false, kind, span: Location(e.span()) })
+            .boxed();
+        let wrap = |g: SyntaxGeneration<ModuleItem>, meta: SyntaxMetadata| ModuleItem {
+            span: g.span,
+            meta,
+            public: false,
+            kind: ModuleItemKind::Generation(g),
+        };
+        // A commit, a contribution, a reaction or an expression statement (a call: `bound_step(dt);`) written where only
+        // items go: parsed as the statement it is, so one diagnostic names it (E0404).
+        let starts_behavior = TokenInput::first_of(vec![
+            any().filter(|t: &Token| matches!(t, Token::Keyword(Keyword::On))).rewind().ignored().boxed(),
+            ModuleGrammar::statement_with_arrow().boxed(),
+            h.expression.clone().then(TokenInput::punctuation(Punctuation::Semi)).rewind().ignored().boxed(),
+            TokenInput::macro_head().boxed(),
+        ]);
+        let stray = starts_behavior
+            .ignore_then(ExpressionGrammar::statement(h))
+            .validate(|s, e, emitter| {
+                if matches!(&s.kind, SyntaxStatementKind::Expression { expression: expr, .. } if matches!(expr.kind, SyntaxExpressionKind::Error)) {
+                    // a `name!(..)` parsed as the statement it is: its `E0901` is already reported
+                    return ModuleItem { meta: SyntaxMetadata::default(), public: false, kind: ModuleItemKind::Error, span: Location(e.span()) };
+                }
+                let what = match &s.kind {
+                    SyntaxStatementKind::Commit { .. } => "a commit (`<-`)",
+                    SyntaxStatementKind::Contribution { .. } => "a contribution (`+>`)",
+                    SyntaxStatementKind::Reaction(_) => "`on`",
+                    _ => "an expression statement",
+                };
+                let d = ParseCheck::misplaced(
+                    check::ParseCheckContext::Module,
+                    what,
+                    s.span.0,
+                    "",
+                    "a commit belongs in a reaction (`on event { .. }`) of a `digital` block, a contribution or a call statement (`bound_step(dt);`) in an `analog` block; a module body holds declarations and definitions",
+                );
+                emitter.emit(Rich::custom(
+                    s.span.0,
+                    Custom { code: "E0404", message: d.message.clone(), help: d.help.clone() },
+                ));
+                ModuleItem { meta: SyntaxMetadata::default(), public: false, kind: ModuleItemKind::Error, span: Location(e.span()) }
+            })
+            .boxed();
+        let item = ModuleGrammar::generation_of(h, TokenInput::first_of(vec![leaf, def]), Some(stray), wrap).labelled("module item").boxed();
+        Recovery::recover_unless(
+            item,
+            true,
+            |span| ModuleItem { meta: SyntaxMetadata::default(), public: false, kind: ModuleItemKind::Error, span: Location(span) },
+            unless,
+        )
+    }
+
+    // ---- modules ----------------------------------------------------------------------------------
+
+    /// `[extern "abi"] module Name<G>(ports) [-> T] [where cond] { items [result] }`
+    pub(crate) fn module_declaration<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, ItemKind> {
+        let port = ItemGrammar::meta(h)
+            .then(ItemGrammar::direction().or_not())
+            .then(TokenInput::identifier())
+            .then_ignore(TokenInput::punctuation(Punctuation::Colon))
+            .then(h.value_type.clone())
+            .then(TokenInput::punctuation(Punctuation::Eq).ignore_then(h.expression.clone()).or_not())
+            .map_with(|((((meta, dir), name), ty), default), e| SyntaxPort {
+                meta,
+                direction: dir,
+                name,
+                value_type: ty,
+                default,
+                span: Location(e.span()),
+            });
+        // A port that fails to parse is skipped to the next `,` or the closing
+        // `)` and dropped: the module keeps its other ports and its body.
+        let bad_port = any()
+            .filter(|t: &Token| !matches!(t, Token::Punctuation(Punctuation::Comma | Punctuation::RightParenthesis | Punctuation::RightBracket | Punctuation::RightBrace)))
+            .ignore_then(
+                choice((
+                    any().filter(|t: &Token| matches!(t, Token::Punctuation(Punctuation::LeftParenthesis | Punctuation::LeftBracket | Punctuation::LeftBrace))).rewind().ignore_then(Recovery::skip_group()),
+                    any().filter(|t: &Token| !matches!(t, Token::Punctuation(Punctuation::Comma | Punctuation::RightParenthesis | Punctuation::RightBracket | Punctuation::RightBrace))).ignored(),
+                ))
+                .repeated(),
+            )
+            .to(None);
+        let ports = port
+            .map(Some)
+            .recover_with(via_parser(bad_port))
+            .separated_by(TokenInput::punctuation(Punctuation::Comma))
+            .allow_trailing()
+            .collect::<Vec<_>>()
+            .map(|ports| ports.into_iter().flatten().collect::<Vec<SyntaxPort>>())
+            .delimited_by(TokenInput::punctuation(Punctuation::LeftParenthesis), TokenInput::punctuation(Punctuation::RightParenthesis));
+        // The body's last expression is the result, not an item to skip.
+        let result_ahead = h
+            .expression
+            .clone()
+            .then(just(Token::Punctuation(Punctuation::RightBrace)))
+            .rewind()
+            .ignored()
+            .boxed();
+        let body = ModuleGrammar::recover_item(h, Some(result_ahead))
+            .repeated()
+            .collect::<Vec<_>>()
+            .then(h.expression.clone().or_not())
+            .delimited_by(TokenInput::punctuation(Punctuation::LeftBrace), TokenInput::punctuation(Punctuation::RightBrace));
+        TokenInput::keyword(Keyword::Extern)
+            .ignore_then(TokenInput::string_literal())
+            .or_not()
+            .then_ignore(TokenInput::keyword(Keyword::Module))
+            .then(TokenInput::identifier())
+            .then(GenericsGrammar::parameters(h).or_not())
+            .then(ports)
+            .then(TokenInput::punctuation(Punctuation::Arrow).ignore_then(h.value_type.clone()).or_not())
+            .then(ItemGrammar::where_clause(h))
+            .then(body)
+            .map(|((((((abi, name), generics), ports), ret), where_), (body, result))| {
+                ItemKind::Module(SyntaxModuleDeclaration { abi, name, generics, ports, return_type: ret, where_, body, result })
+            })
+            .validate(|kind, _, emitter| {
+                // E0302: a result expression needs the `-> T` head (§8 rule 3).
+                if let ItemKind::Module(m) = &kind {
+                    if let (None, Some(result)) = (&m.return_type, &m.result) {
+                        emitter.emit(Rich::custom(
+                            result.span.0,
+                            Custom {
+                                code: "E0302",
+                                message: "a module without `-> T` cannot end with an expression".into(),
+                                help: Some("declare the result type: `module M(..) -> T { .. }`".into()),
+                            },
+                        ));
+                    }
+                }
+                kind
+            })
+            .boxed()
+    }
+
+    // ---- behavior blocks --------------------------------------------------------------------------
+
+    /// `on event { stmts and commits }`; the event is an expression that does
+    /// not take a struct literal, so the `{` opens the body.
+    fn reaction<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, SyntaxReaction> {
+        TokenInput::keyword(Keyword::On)
+            .ignore_then(h.expression_namespace.clone())
+            .then(h.block.clone())
+            .map(|(event, body)| SyntaxReaction { event, body })
+            .boxed()
+    }
+
+    /// One item of a `digital` block: a reaction or a generation over reactions.
+    /// A bare statement is parsed so that `E0434` can name it.
+    fn digital_item<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, DigitalItem> {
+        let reaction = ItemGrammar::meta(h)
+            .then(ModuleGrammar::reaction(h))
+            .map_with(|(meta, r), e| DigitalItem { meta, kind: DigitalItemKind::Reaction(r), span: Location(e.span()) })
+            .boxed();
+        let wrap = |g: SyntaxGeneration<DigitalItem>, meta: SyntaxMetadata| DigitalItem { span: g.span, meta, kind: DigitalItemKind::Generation(g) };
+        let stray = ExpressionGrammar::statement(h)
+            .validate(|_, e, emitter| {
+                emitter.emit(Rich::custom(
+                    e.span(),
+                    Custom {
+                        code: "E0434",
+                        message: "a statement outside a reaction in a `digital` block".into(),
+                        help: Some("a `digital` block holds reactions: `on event { .. }`".into()),
+                    },
+                ));
+                DigitalItem { meta: SyntaxMetadata::default(), kind: DigitalItemKind::Error, span: Location(e.span()) }
+            })
+            .boxed();
+        let item = ModuleGrammar::generation_of(h, reaction, Some(stray), wrap).labelled("reaction").boxed();
+        Recovery::recover(item, true, |span| DigitalItem { meta: SyntaxMetadata::default(), kind: DigitalItemKind::Error, span: Location(span) })
+    }
+
+    /// `analog [<names>] for Path { stmts }` or `digital [<names>] for Path { reactions }`.
+    pub(crate) fn behavior_block<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, ItemKind> {
+        let names = TokenInput::identifier()
+            .separated_by(TokenInput::punctuation(Punctuation::Comma))
+            .at_least(1)
+            .allow_trailing()
+            .collect::<Vec<_>>()
+            .delimited_by(TokenInput::punctuation(Punctuation::LessThan), TokenInput::punctuation(Punctuation::GreaterThan));
+        // `analog` and `digital` are keywords only in front of `for` or `<`.
+        let head = |name: &'static str| {
+            ModuleGrammar::word(name)
+                .ignore_then(names.clone().or_not())
+                .then_ignore(TokenInput::keyword(Keyword::For))
+                .then(TypeGrammar::path(h, false))
+        };
+        let analog = head("analog")
+            .then(
+                ExpressionGrammar::statement(h)
+                    .repeated()
+                    .collect::<Vec<_>>()
+                    .delimited_by(TokenInput::punctuation(Punctuation::LeftBrace), TokenInput::punctuation(Punctuation::RightBrace)),
+            )
+            .map(|((names, target), stmts)| {
+                ItemKind::Behavior(BehaviorBlock {
+                    kind: BehaviorKind::Analog,
+                    names: names.unwrap_or_default(),
+                    target,
+                    body: BehaviorBody::Analog(stmts),
+                })
+            })
+            .boxed();
+        let digital = head("digital")
+            .then(
+                ModuleGrammar::digital_item(h)
+                    .repeated()
+                    .collect::<Vec<_>>()
+                    .delimited_by(TokenInput::punctuation(Punctuation::LeftBrace), TokenInput::punctuation(Punctuation::RightBrace)),
+            )
+            .map(|((names, target), items)| {
+                ItemKind::Behavior(BehaviorBlock {
+                    kind: BehaviorKind::Digital,
+                    names: names.unwrap_or_default(),
+                    target,
+                    body: BehaviorBody::Digital(items),
+                })
+            })
+            .boxed();
+        TokenInput::first_of(vec![analog, digital])
+    }
+}

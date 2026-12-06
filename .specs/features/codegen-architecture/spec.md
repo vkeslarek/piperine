@@ -56,7 +56,7 @@ binding Rust-idiom rules (STATE.md MD-13). Concrete smells (evidence):
 | Any behavior/functional change | This is a pure readability/architecture refactor; outputs must be identical. |
 | New codegen features (gap fills, new operators) | Tracked elsewhere (ROADMAP); mixing them in would obscure the refactor diff. |
 | Performance optimization | Not a goal; only accept a change if it is behavior-neutral. Perf work is separate. |
-| `piperine-solver`/`piperine-lang` internals | Refactor is scoped to `piperine-codegen`; cross-crate call-site fixups only as forced by removing the `ir` alias / moving public items. |
+| `piperine-solver`/`piperine-language` internals | Refactor is scoped to `piperine-codegen`; cross-crate call-site fixups only as forced by removing the `ir` alias / moving public items. |
 | A two-tier `prelude`/`abi` surface (MD-17 style) | **Resolved (user):** codegen has one deliverable → a single tidy `lib.rs` façade, not the solver's two-tier split. |
 | New `Element` facets / capability trait objects across the ABI | Capability traits are **internal** to codegen (kernel/instance); the solver `Element` object stays flat (MD-01). |
 

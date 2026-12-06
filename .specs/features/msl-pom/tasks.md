@@ -11,15 +11,16 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/msl-pom/design.md`
 **Status**: Done
 **Approved**: 2026-11-13 - user: "Coloca o Fable para planejar essa feature, depois roda ela usando Sonnet impl) e Opus (verifier)"
-**Build**: `cargo build -p piperine-lang --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^warning')`
-**Run design**: `cargo test -p piperine-lang --test pom_design`
-**Run tree**: `cargo test -p piperine-lang --test pom_tree`
-**Run body**: `cargo test -p piperine-lang --test pom_body`
-**Run corpus**: `cargo test -p piperine-lang --test pom_corpus`
-**Run resolve**: `cargo test -p piperine-lang --test pom_resolve`
-**Run classify**: `cargo test -p piperine-lang --test pom_classify`
-**Run reflect**: `cargo test -p piperine-lang --test pom_reflect`
-**Run docs**: `cargo test -p piperine-lang --test pom_docs`
+**Build**: `cargo build -p piperine-language --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^warning')`
+**Run design**: `cargo test -p piperine-language --test pom design::`
+**Run tree**: `cargo test -p piperine-language --test pom tree::`
+**Run body**: `cargo test -p piperine-language --test pom body::`
+**Run corpus**: `cargo test -p piperine-language --test pom corpus::`
+**Run resolve**: `cargo test -p piperine-language --test pom resolve::`
+**Run classify**: `cargo test -p piperine-language --test pom classify::`
+**Run reflect**: `cargo test -p piperine-language --test pom reflect::`
+**Run docs**: `cargo test -p piperine-language --test pom docs::`
+**Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 
 Executors: Sonnet sub-agents, one commit per task. Verifier: Opus. Work in `/home/keslarek/Git/piperine-msl-spec`, branch `feature/msl-pom`. Do not set `CARGO_TARGET_DIR` (the environment provides it). Never pass `--workspace`: the other crates do not build and are out of scope. `CLAUDE.md` still describes the retired Verilog-AMS pipeline; for this feature the facts are in `spec.md` and `design.md`.
 
@@ -36,18 +37,18 @@ Rules every task follows:
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `CLAUDE.md` ("Where the tests are": a target lives in the crate it exercises, one concern per target, `//!` header), `tests/suite_hygiene.rs` (no `#[ignore]`, no file-scope `allow`; it cannot run today because the root crate does not build, so its rules are applied by hand), the existing `crates/piperine-lang/tests/msl_*.rs` targets (integration tests over source text, corpus from `docs/spec/`).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `CLAUDE.md` ("Where the tests are": a target lives in the crate it exercises, one concern per target, `//!` header), `tests/suite_hygiene.rs` (no `#[ignore]`, no file-scope `allow`; it cannot run today because the root crate does not build, so its rules are applied by hand), the existing `crates/piperine-language/tests/msl_*.rs` targets (integration tests over source text, corpus from `docs/spec/`).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
-| Design, builder, sources, loader (`pom/design.rs`, `pom/source.rs`) | integration | POM-01 ACs 1:1; empty source; disk trees in temp dirs | `crates/piperine-lang/tests/pom_design.rs` | run design |
-| Declaration lowering and its handles (`pom/decl.rs`, `lower/items.rs`, `lower/hardware.rs`, `meta.rs`) | integration | POM-02..05 and POM-07 ACs 1:1; every declaration kind has a fixture | `crates/piperine-lang/tests/pom_tree.rs` | run tree |
-| Body lowering and `to_ast` (`lower/body.rs`, `to_ast.rs`) | integration | every expression, statement, pattern and type form; error nodes; depth 256 | `crates/piperine-lang/tests/pom_body.rs` | run body |
-| Whole-corpus properties | integration | every ```` ```rust* ```` fence of `docs/spec/*.md`: round trip, no panic, invariants | `crates/piperine-lang/tests/pom_corpus.rs` | run corpus |
-| Scopes, imports, names (`resolve/scopes.rs`, `imports.rs`, `names.rs`, `builtin.rs`) | integration | POM-08 ACs 1:1; every lookup level of the scope order; each diagnostic code with its span | `crates/piperine-lang/tests/pom_resolve.rs` | run resolve |
-| Behavior binding, classification, members (`resolve/behaviors.rs`, `classify.rs`, `members.rs`) | integration | POM-09, POM-10, POM-12 ACs 1:1; each class and each `Deferred` case | `crates/piperine-lang/tests/pom_classify.rs` | run classify |
-| Reflection queries, reverse index, serialization (`reflect/`, `index.rs`, serde derives) | integration | POM-11 and POM-15 ACs 1:1; galleries of Appendices D, E, F; JSON round trip | `crates/piperine-lang/tests/pom_reflect.rs` | run reflect |
-| Reference docs (`docs/pom/`, `mkdocs.yml`) | integration + doctest | POM-13 ACs 1:1: type, method and production coverage; `msl` fences; `rust` fences executed | `crates/piperine-lang/tests/pom_docs.rs`, doctests of `pom::guide` | run docs; C84's command |
+| Design, builder, sources, loader (`pom/design.rs`, `pom/source.rs`) | integration | POM-01 ACs 1:1; empty source; disk trees in temp dirs | `crates/piperine-language/tests/pom_design.rs` | run design |
+| Declaration lowering and its handles (`pom/decl.rs`, `lower/items.rs`, `lower/hardware.rs`, `meta.rs`) | integration | POM-02..05 and POM-07 ACs 1:1; every declaration kind has a fixture | `crates/piperine-language/tests/pom_tree.rs` | run tree |
+| Body lowering and `to_ast` (`lower/body.rs`, `to_ast.rs`) | integration | every expression, statement, pattern and type form; error nodes; depth 256 | `crates/piperine-language/tests/pom_body.rs` | run body |
+| Whole-corpus properties | integration | every ```` ```rust* ```` fence of `docs/spec/*.md`: round trip, no panic, invariants | `crates/piperine-language/tests/pom_corpus.rs` | run corpus |
+| Scopes, imports, names (`resolve/scopes.rs`, `imports.rs`, `names.rs`, `builtin.rs`) | integration | POM-08 ACs 1:1; every lookup level of the scope order; each diagnostic code with its span | `crates/piperine-language/tests/pom_resolve.rs` | run resolve |
+| Behavior binding, classification, members (`resolve/behaviors.rs`, `classify.rs`, `members.rs`) | integration | POM-09, POM-10, POM-12 ACs 1:1; each class and each `Deferred` case | `crates/piperine-language/tests/pom_classify.rs` | run classify |
+| Reflection queries, reverse index, serialization (`reflect/`, `index.rs`, serde derives) | integration | POM-11 and POM-15 ACs 1:1; galleries of Appendices D, E, F; JSON round trip | `crates/piperine-language/tests/pom_reflect.rs` | run reflect |
+| Reference docs (`docs/pom/`, `mkdocs.yml`) | integration + doctest | POM-13 ACs 1:1: type, method and production coverage; `msl` fences; `rust` fences executed | `crates/piperine-language/tests/pom_docs.rs`, doctests of `pom::guide` | run docs; C84's command |
 | Data-only definitions (ids, node enums, resolution enums) | none | build gate only | - | build |
 
 ## Gate Check Commands
@@ -57,7 +58,7 @@ Rules every task follows:
 | Gate Level | When to Use | Command |
 | ---------- | ----------- | ------- |
 | Quick | after a task that touches one target | that task's `Run <name>` line(s) |
-| Full | after a task that changes lowering or the resolver (earlier targets may move) | `cargo test -p piperine-lang` |
+| Full | after a task that changes lowering or the resolver (earlier targets may move) | `cargo test -p piperine-language` |
 | Build | every task, before its commit | the `**Build**` line above |
 
 ---
@@ -121,7 +122,7 @@ T37 → T38 → T39 → T40 → T41
 ### T1: Ids, `Design`, `SourceFile`, builder
 
 **What**: The seven id types, the owning `Design` with its (still empty) arenas, `DesignBuilder::source/build` (one in-memory root), `SourceFile` (`name`, `path`, `text`, `ast`), `DesignDiagnostic`, parse diagnostics copied in; `pub mod pom;` in `lib.rs`; `serde` as a dependency (`serde_json`, `tempfile` as dev-dependencies), `Diagnostic.code` as `Cow<'static, str>`, serde derives on `Diagnostic`, `Span`, `Loc` and the reused AST leaf enums, `SourceFileRepr` (the AST is rebuilt from text). Shared test helper `tests/support/pom.rs` (`build(src)`, `codes(&design)`).
-**Where**: `crates/piperine-lang/src/pom/design.rs` (+ `ids.rs`, `mod.rs`, one line in `src/lib.rs`, `Cargo.toml`, derive lines in `msl/diag.rs`, `msl/span.rs`, `msl/ast.rs`, `tests/support/pom.rs`, `tests/pom_design.rs`)
+**Where**: `crates/piperine-language/src/pom/design.rs` (+ `ids.rs`, `mod.rs`, one line in `src/lib.rs`, `Cargo.toml`, derive lines in `msl/diag.rs`, `msl/span.rs`, `msl/ast.rs`, `tests/support/pom.rs`, `tests/pom_design.rs`)
 **Depends on**: None
 **Reuses**: `msl::parser::parse`, `msl::Diagnostic`, `msl::Span`
 **Requirement**: POM-01
@@ -134,7 +135,7 @@ T37 → T38 → T39 → T40 → T41
 - [x] `Design` has no public `&mut self` method and no `Cell`/`RefCell`/`Rc` field
 - [x] Ids are hand-written newtypes over `u32`: no macro
 - [x] From this task on, every storage type derives `Debug, Clone, PartialEq, Serialize, Deserialize`, and side tables are `BTreeMap` or `Vec`
-- [x] The five existing `msl_*` targets still pass after the `Diagnostic.code` change (`cargo test -p piperine-lang`)
+- [x] The five existing `msl_*` targets still pass after the `Diagnostic.code` change (`cargo test -p piperine-language`)
 - [x] Gate passes: run design; no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
@@ -147,7 +148,7 @@ T37 → T38 → T39 → T40 → T41
 ### T2: Declaration tree core
 
 **What**: `DeclData`, `Name`, `DeclKind` with every variant of the design (payload structs start empty; later tasks add their fields), the root `Namespace` per file, one child declaration per `ast::Item` with kind, name, span and `public` (inline `mod` recursively), the generic handle `Decl`, the trait `Reflect` (`name`, `span`, `file`, `text`, `is_pub`, `declared_in`), `Design::root`, `find`, `dump`, `check`.
-**Where**: `crates/piperine-lang/src/pom/decl.rs` (+ `lower/mod.rs`, `reflect/mod.rs`, `tests/pom_tree.rs`)
+**Where**: `crates/piperine-language/src/pom/decl.rs` (+ `lower/mod.rs`, `reflect/mod.rs`, `tests/pom_tree.rs`)
 **Depends on**: T1
 **Reuses**: T1 arenas
 **Requirement**: POM-01, POM-02
@@ -172,7 +173,7 @@ T37 → T38 → T39 → T40 → T41
 ### T3: Body node types
 
 **What**: Data only: `ExprNode`/`ExprKind` (33 variants), `StmtNode`/`StmtKind`, `PatNode`/`PatKind`, `TypeNode`/`TypeKind`, `PathNode`/`PathSegment`, `GenericArgsNode`, `Arg`, `FieldInit`, `Arm`, `ClosureParam`, `Block`, and `resolution.rs` (`Resolution`, `DeferReason`, `CallClass`, `StructClass`, `PortKind`, `NatureKind`); re-export of `ast::{UnOp, BinOp, Lit, LitKind, Dir, Quantity, BehaviorKind}`.
-**Where**: `crates/piperine-lang/src/pom/body.rs` (+ `resolution.rs`)
+**Where**: `crates/piperine-language/src/pom/body.rs` (+ `resolution.rs`)
 **Depends on**: T2
 **Reuses**: `msl/ast.rs` as the variant list
 **Requirement**: POM-06
@@ -192,7 +193,7 @@ T37 → T38 → T39 → T40 → T41
 ### T4: Body lowering and `const` items
 
 **What**: Lowering of paths, types, generic arguments, patterns (one `Binding` declaration per bound identifier), expressions and statements into the arenas, each node with its span and owner; `Const` payload (`ty`, `value`) as the first consumer; handles `Expr`, `Stmt`, `Pat`, `Type`, `Path` (`kind`, `span`, `text`, `enclosing`) and `Const`.
-**Where**: `crates/piperine-lang/src/pom/lower/body.rs` (+ `reflect/body.rs`, `reflect/items.rs`, `tests/pom_body.rs`)
+**Where**: `crates/piperine-language/src/pom/lower/body.rs` (+ `reflect/body.rs`, `reflect/items.rs`, `tests/pom_body.rs`)
 **Depends on**: T3
 **Reuses**: T3 node types
 **Requirement**: POM-04, POM-06
@@ -216,7 +217,7 @@ T37 → T38 → T39 → T40 → T41
 ### T5: Functions, generics, items in bodies
 
 **What**: `Fn` payload (`is_const`, `abi`, `ret`, `where_`, `body`), `FnParam` and `GenericParam` declarations, items written inside a block (`StmtKind::Item`) parented to the enclosing declaration; handles `Function`, `FnParam`, `GenericParam`.
-**Where**: `crates/piperine-lang/src/pom/lower/items.rs` (+ `reflect/items.rs`)
+**Where**: `crates/piperine-language/src/pom/lower/items.rs` (+ `reflect/items.rs`)
 **Depends on**: T4
 **Reuses**: T4 body lowering
 **Requirement**: POM-02, POM-04
@@ -238,7 +239,7 @@ T37 → T38 → T39 → T40 → T41
 ### T6: Docs and attributes
 
 **What**: `Meta`, `Doc`, `AttrNode`, `AttrInputNode` lowered for every declaration through one helper; file `//!` docs on the root namespace; `Reflect::docs`, `attrs`, `attr(name)`.
-**Where**: `crates/piperine-lang/src/pom/meta.rs` (+ `reflect/mod.rs`)
+**Where**: `crates/piperine-language/src/pom/meta.rs` (+ `reflect/mod.rs`)
 **Depends on**: T5
 **Reuses**: T4 expression lowering (for `#[doc = expr]`)
 **Requirement**: POM-07
@@ -261,7 +262,7 @@ T37 → T38 → T39 → T40 → T41
 ### T7: Structs and enums
 
 **What**: `Struct`, `Field`, `Enum`, `Variant` payloads and declarations (named, tuple and unit forms; `dir`, `pub`, discriminant); handles `Struct`, `Field`, `Enum`, `Variant`.
-**Where**: `crates/piperine-lang/src/pom/lower/items.rs` (modify; + `reflect/items.rs`)
+**Where**: `crates/piperine-language/src/pom/lower/items.rs` (modify; + `reflect/items.rs`)
 **Depends on**: T6
 **Reuses**: T5 generics helper, T6 meta helper
 **Requirement**: POM-04
@@ -282,7 +283,7 @@ T37 → T38 → T39 → T40 → T41
 ### T8: Traits and impls
 
 **What**: `Trait` (supertraits, items) and `Impl` (generics, trait path, self type, items) payloads; handles `Trait`, `Impl`.
-**Where**: `crates/piperine-lang/src/pom/lower/items.rs` (modify; + `reflect/items.rs`)
+**Where**: `crates/piperine-language/src/pom/lower/items.rs` (modify; + `reflect/items.rs`)
 **Depends on**: T7
 **Reuses**: T5 function lowering
 **Requirement**: POM-04
@@ -302,7 +303,7 @@ T37 → T38 → T39 → T40 → T41
 ### T9: `use` items
 
 **What**: `Use` payload: the tree as written (`UseTreeNode`) and the flattened `imports` (path, alias, glob); handle `Use` with `imports()`.
-**Where**: `crates/piperine-lang/src/pom/lower/items.rs` (modify; + `reflect/items.rs`)
+**Where**: `crates/piperine-language/src/pom/lower/items.rs` (modify; + `reflect/items.rs`)
 **Depends on**: T8
 **Reuses**: T4 path lowering
 **Requirement**: POM-04
@@ -322,7 +323,7 @@ T37 → T38 → T39 → T40 → T41
 ### T10: `mod` files in memory, prelude sources
 
 **What**: `source.rs`: `SourceProvider`, `MemorySources`, `mod_candidates` (Rust's layout with `.msl` and `mod.msl`); `DesignBuilder::source(path, text)` for further virtual files and `prelude(name, text)`; stage 0 follows every `mod b;` (also inside inline modules), loads the one readable candidate under an `External` namespace, or keeps it empty with `E0161` (none, both); `Namespace.origin`; handle `Namespace` (`items`, `submodules`, `origin`, `source_file`); `SourceFile::path`.
-**Where**: `crates/piperine-lang/src/pom/source.rs` (+ `design.rs`, `lower/mod.rs`, `reflect/items.rs`)
+**Where**: `crates/piperine-language/src/pom/source.rs` (+ `design.rs`, `lower/mod.rs`, `reflect/items.rs`)
 **Depends on**: T9
 **Reuses**: T2 namespace lowering
 **Requirement**: POM-01
@@ -348,7 +349,7 @@ T37 → T38 → T39 → T40 → T41
 ### T11: Loading from disk
 
 **What**: `DiskSources`, `DesignBuilder::root_file(path)`, `Design::load(path)`; the chain of canonical paths being loaded and the cycle error; an unreadable root as an empty root with `E0161`; invalid UTF-8 through `parse_bytes`.
-**Where**: `crates/piperine-lang/src/pom/source.rs` (modify; + `design.rs`)
+**Where**: `crates/piperine-language/src/pom/source.rs` (modify; + `design.rs`)
 **Depends on**: T10
 **Reuses**: T10 provider and candidates, `tempfile`
 **Requirement**: POM-01
@@ -372,7 +373,7 @@ T37 → T38 → T39 → T40 → T41
 ### T12: Natures
 
 **What**: `Nature` payload (fields in source order, `kind` computed from the declared fields), `Quantity` declarations with their attribute list; handles `Nature` (`kind`, `quantities`, `potential`, `flow`, `value_type`, `resolve_fn`) and `Quantity` (`role`, `access`, `units`, `abstol`).
-**Where**: `crates/piperine-lang/src/pom/lower/hardware.rs` (+ `reflect/hardware.rs`)
+**Where**: `crates/piperine-language/src/pom/lower/hardware.rs` (+ `reflect/hardware.rs`)
 **Depends on**: T11
 **Reuses**: T5 generics helper
 **Requirement**: POM-04
@@ -393,7 +394,7 @@ T37 → T38 → T39 → T40 → T41
 ### T13: Module heads
 
 **What**: `Module` payload (`abi`, `ret`, `where_`, `result`), `Port` declarations (`dir`, `ty`, `default`); handles `Module` (`generics`, `ports`, `port`, `result`, `result_type`, `where_clause`, `is_extern`, `abi`) and `Port` (`index`, `direction`, `ty`, `default`).
-**Where**: `crates/piperine-lang/src/pom/lower/hardware.rs` (modify; + `reflect/hardware.rs`)
+**Where**: `crates/piperine-language/src/pom/lower/hardware.rs` (modify; + `reflect/hardware.rs`)
 **Depends on**: T12
 **Reuses**: T5 generics helper, T6 meta helper
 **Requirement**: POM-03
@@ -417,7 +418,7 @@ T37 → T38 → T39 → T40 → T41
 ### T14: Module body items
 
 **What**: `Param`, `Signal`, `Let` (+ its `Binding` children, origin `BodyLet`) and `Definition` declarations; handles `Param`, `Signal`, `Let`, `Binding`, `Definition`; `Module::{params, param, signals, signal, lets, named, definitions, items, member}`; `Reflect::module()`.
-**Where**: `crates/piperine-lang/src/pom/lower/hardware.rs` (modify; + `reflect/hardware.rs`)
+**Where**: `crates/piperine-language/src/pom/lower/hardware.rs` (modify; + `reflect/hardware.rs`)
 **Depends on**: T13
 **Reuses**: T4 pattern bindings
 **Requirement**: POM-02, POM-03
@@ -443,7 +444,7 @@ T37 → T38 → T39 → T40 → T41
 ### T15: Generation in module bodies
 
 **What**: `Generation` declarations for `gen<module_item>` (`For` with its pattern bindings, `If` with `then`/`else` arms, nested generation); handles `Generation` and `GenArm`; `Module::generations`; `signals()`, `lets()`, `definitions()` become deep; `Signal::generation()`.
-**Where**: `crates/piperine-lang/src/pom/lower/hardware.rs` (modify; + `reflect/hardware.rs`)
+**Where**: `crates/piperine-language/src/pom/lower/hardware.rs` (modify; + `reflect/hardware.rs`)
 **Depends on**: T14
 **Reuses**: T14 item lowering
 **Requirement**: POM-02
@@ -465,7 +466,7 @@ T37 → T38 → T39 → T40 → T41
 ### T16: Analog behavior blocks
 
 **What**: `Behavior` declarations at file scope for `analog` (kind, `names`, `target` path, `body` statements); handles `Behavior` (`kind`, `names`, `target`, `statements`, `contributions`) and `Contribution` (`lhs`, `rhs`, `stmt`).
-**Where**: `crates/piperine-lang/src/pom/lower/hardware.rs` (modify; + `reflect/hardware.rs`, `reflect/body.rs`)
+**Where**: `crates/piperine-language/src/pom/lower/hardware.rs` (modify; + `reflect/hardware.rs`, `reflect/body.rs`)
 **Depends on**: T15
 **Reuses**: T4 statement lowering
 **Requirement**: POM-05
@@ -489,7 +490,7 @@ T37 → T38 → T39 → T40 → T41
 ### T17: Digital behavior blocks
 
 **What**: `Behavior` for `digital`, `Reaction` declarations (also for `StmtKind::Reaction`), `Generation` for `gen<digital_item>`; handles `Reaction` (`event`, `body`, `commits`) and `Commit` (`place`, `value`, `after`, `stmt`); `Behavior::{reactions, generations}`.
-**Where**: `crates/piperine-lang/src/pom/lower/hardware.rs` (modify; + `reflect/hardware.rs`, `reflect/body.rs`)
+**Where**: `crates/piperine-language/src/pom/lower/hardware.rs` (modify; + `reflect/hardware.rs`, `reflect/body.rs`)
 **Depends on**: T16
 **Reuses**: T15 generation lowering, T16 behavior lowering
 **Requirement**: POM-05
@@ -511,7 +512,7 @@ T37 → T38 → T39 → T40 → T41
 ### T18: Error nodes, spans, depth
 
 **What**: `Error` nodes for every AST error variant (`ItemKind::Error`, `ModuleItemKind::Error`, `DigitalItemKind::Error`, `FnParam::Error`, `ExprKind::Error`); span and `enclosing()` audit of every body node kind; the 256-level case.
-**Where**: `crates/piperine-lang/tests/pom_body.rs` (modify; + fixes in `crates/piperine-lang/src/pom/lower/`)
+**Where**: `crates/piperine-language/tests/pom_body.rs` (modify; + fixes in `crates/piperine-language/src/pom/lower/`)
 **Depends on**: T17
 **Reuses**: T4-T17 lowering
 **Requirement**: POM-06, POM-14
@@ -534,7 +535,7 @@ T37 → T38 → T39 → T40 → T41
 ### T19: `to_ast` for bodies, `const` and `fn`
 
 **What**: `SourceFile::to_ast()` rebuilding `ast::File` from the arenas only: paths, types, patterns, expressions, statements, metas, `const`, `fn`.
-**Where**: `crates/piperine-lang/src/pom/to_ast.rs`
+**Where**: `crates/piperine-language/src/pom/to_ast.rs`
 **Depends on**: T18
 **Reuses**: T3 node types
 **Requirement**: POM-06
@@ -556,7 +557,7 @@ T37 → T38 → T39 → T40 → T41
 ### T20: `to_ast` for every item, and the corpus round trip
 
 **What**: `to_ast` for structs, enums, traits, impls, `use`, `mod`, natures, modules, generation, behavior blocks and error items; the corpus target.
-**Where**: `crates/piperine-lang/src/pom/to_ast.rs` (modify; + `tests/pom_corpus.rs`)
+**Where**: `crates/piperine-language/src/pom/to_ast.rs` (modify; + `tests/pom_corpus.rs`)
 **Depends on**: T19
 **Reuses**: `tests/support/spec_corpus.rs`
 **Requirement**: POM-06
@@ -578,7 +579,7 @@ T37 → T38 → T39 → T40 → T41
 ### T21: Invariants over the corpus
 
 **What**: `Design::check()` complete: parent/child symmetry, every id in range, every owner valid, every `Resolution::Decl` in range, no declaration reachable twice; run over every fence class.
-**Where**: `crates/piperine-lang/src/pom/design.rs` (modify; + `tests/pom_corpus.rs`)
+**Where**: `crates/piperine-language/src/pom/design.rs` (modify; + `tests/pom_corpus.rs`)
 **Depends on**: T20
 **Reuses**: T20 corpus target
 **Requirement**: POM-14
@@ -599,7 +600,7 @@ T37 → T38 → T39 → T40 → T41
 ### T22: Built-in table
 
 **What**: `BuiltinInfo`, `BuiltinKind`, `BuiltinId`, `BUILTINS` (plain rows: primitive types, `Some`/`None`, bounds, prelude constants of §1, every row of the §14 table), `builtin(name)` with the `uN`/`iN`/`fN` helper.
-**Where**: `crates/piperine-lang/src/pom/builtin.rs` (+ `tests/pom_resolve.rs`)
+**Where**: `crates/piperine-language/src/pom/builtin.rs` (+ `tests/pom_resolve.rs`)
 **Depends on**: T21
 **Reuses**: `docs/spec/part_iv_behavior.md` §14, `part_i_values.md` §1
 **Requirement**: POM-08
@@ -621,7 +622,7 @@ T37 → T38 → T39 → T40 → T41
 ### T23: Namespace and module scopes
 
 **What**: Stage 2: per-namespace type and value tables, per-module member table; `E0457` for a namespace item named like a core primitive, `E0330` for a repeated member name.
-**Where**: `crates/piperine-lang/src/pom/resolve/scopes.rs` (+ `resolve/mod.rs`)
+**Where**: `crates/piperine-language/src/pom/resolve/scopes.rs` (+ `resolve/mod.rs`)
 **Depends on**: T22
 **Reuses**: T22 table
 **Requirement**: POM-08
@@ -644,7 +645,7 @@ T37 → T38 → T39 → T40 → T41
 ### T24: Imports, qualified paths, prelude
 
 **What**: Stage 3: `use` to a fixpoint (simple, alias, group, glob), `self`/`super`/`crate`, visibility (`E0161` private), prelude sources visible everywhere; the fixture prelude `tests/fixtures/pom/prelude.msl` (natures `Bit`, `Wire`, `Electrical`, `Thermal`, `VSignal`, `impl Bit` with `rise`/`fall`, modules `idt`, `above`, `transition`, copied from Part VII and §4).
-**Where**: `crates/piperine-lang/src/pom/resolve/imports.rs` (+ `tests/fixtures/pom/prelude.msl`)
+**Where**: `crates/piperine-language/src/pom/resolve/imports.rs` (+ `tests/fixtures/pom/prelude.msl`)
 **Depends on**: T23
 **Reuses**: T23 tables, T10 prelude sources
 **Requirement**: POM-08
@@ -668,7 +669,7 @@ T37 → T38 → T39 → T40 → T41
 ### T25: Names in types and signatures
 
 **What**: Stage 5, part 1: the scope stack; resolution of every type path, bound, supertrait, impl trait and self type; generics in scope of their declaration; `Self`; built-ins as the last lookup.
-**Where**: `crates/piperine-lang/src/pom/resolve/names.rs`
+**Where**: `crates/piperine-language/src/pom/resolve/names.rs`
 **Depends on**: T24
 **Reuses**: T24 imports
 **Requirement**: POM-08
@@ -691,7 +692,7 @@ T37 → T38 → T39 → T40 → T41
 ### T26: Names in bodies
 
 **What**: Stage 5, part 2: block locals (sequential, shadowing), binders (closure, arm, `for`, `if let`/`while let`, fn params), items of function bodies, expression and pattern paths; `E0161` for an unresolved path; diagnostics sorted by file, offset, code.
-**Where**: `crates/piperine-lang/src/pom/resolve/names.rs` (modify)
+**Where**: `crates/piperine-language/src/pom/resolve/names.rs` (modify)
 **Depends on**: T25
 **Reuses**: T25 scope stack
 **Requirement**: POM-08
@@ -715,7 +716,7 @@ T37 → T38 → T39 → T40 → T41
 ### T27: Module scope and behavior binding
 
 **What**: Stage 4 and its use in stage 5: behavior target resolved to a module of the same file (`E0401`, `E0402`), `names` checked against the generics (`E0403`), `Behavior.module` and `Module.behaviors` filled; module members visible in the whole body, in generation arms and in the module's blocks; `Behavior::module`, `Module::{behaviors, analog_blocks, digital_blocks}`.
-**Where**: `crates/piperine-lang/src/pom/resolve/behaviors.rs` (+ `resolve/names.rs`, `reflect/hardware.rs`, `tests/pom_classify.rs`)
+**Where**: `crates/piperine-language/src/pom/resolve/behaviors.rs` (+ `resolve/names.rs`, `reflect/hardware.rs`, `tests/pom_classify.rs`)
 **Depends on**: T26
 **Reuses**: T23 member tables, T26 walk
 **Requirement**: POM-05, POM-08, POM-09
@@ -743,7 +744,7 @@ T37 → T38 → T39 → T40 → T41
 ### T28: Associated paths
 
 **What**: `Type::name`: enum variants, associated consts and fns of the `impl`s of the type, `Self::name`.
-**Where**: `crates/piperine-lang/src/pom/resolve/names.rs` (modify)
+**Where**: `crates/piperine-language/src/pom/resolve/names.rs` (modify)
 **Depends on**: T27
 **Reuses**: T27 resolver
 **Requirement**: POM-08
@@ -765,7 +766,7 @@ T37 → T38 → T39 → T40 → T41
 ### T29: Declared types, port kinds, bundles
 
 **What**: Stage 6, part 1: `declared_type`, `nature_of` (through arrays and `flip`), `PortKind`, `Struct.bundle` (memoized, cycle-safe); `Port::{kind, nature}`, `Signal::nature`, `Struct::is_bundle`, `Nature::impls`.
-**Where**: `crates/piperine-lang/src/pom/resolve/classify.rs` (+ `reflect/hardware.rs`, `tests/pom_reflect.rs`)
+**Where**: `crates/piperine-language/src/pom/resolve/classify.rs` (+ `reflect/hardware.rs`, `tests/pom_reflect.rs`)
 **Depends on**: T28
 **Reuses**: T25 type resolution
 **Requirement**: POM-09, POM-11
@@ -789,7 +790,7 @@ T37 → T38 → T39 → T40 → T41
 ### T30: Instances, templates, literals
 
 **What**: Stage 6, part 2: `CallClass` (module callee, template-typed param or value input, `Fn(..)`-bounded generic, fn returning a module type, built-in modules), `StructClass`, names of `Arg` and `FieldInit` linked to ports, params and fields, `Module.instances`, `E0130`; handle `Instance`; `Module::{instances, instance}`, `Binding::instance`, `Expr::as_instance`.
-**Where**: `crates/piperine-lang/src/pom/resolve/classify.rs` (modify; + `reflect/hardware.rs`)
+**Where**: `crates/piperine-language/src/pom/resolve/classify.rs` (modify; + `reflect/hardware.rs`)
 **Depends on**: T29
 **Reuses**: T29 declared types
 **Requirement**: POM-09, POM-12
@@ -818,7 +819,7 @@ T37 → T38 → T39 → T40 → T41
 ### T31: Access aliases
 
 **What**: Probe calls: a callee that is the `access` name of a quantity resolves by the nature of the first argument; one candidate in the whole design resolves directly; otherwise `Deferred(AmbiguousAccess)`; `CallClass::Probe`.
-**Where**: `crates/piperine-lang/src/pom/resolve/classify.rs` (modify)
+**Where**: `crates/piperine-language/src/pom/resolve/classify.rs` (modify)
 **Depends on**: T30
 **Reuses**: T29 `nature_of`
 **Requirement**: POM-09
@@ -839,7 +840,7 @@ T37 → T38 → T39 → T40 → T41
 ### T32: Field members
 
 **What**: Stage 7, part 1: `e.name` on an instance (`pub` items; `E0343`), on a bundle carrier, on a value of a declared struct type; `Deferred(ReceiverTypeUnknown)` otherwise.
-**Where**: `crates/piperine-lang/src/pom/resolve/members.rs`
+**Where**: `crates/piperine-language/src/pom/resolve/members.rs`
 **Depends on**: T31
 **Reuses**: T29 declared types, T30 instances
 **Requirement**: POM-10
@@ -863,7 +864,7 @@ T37 → T38 → T39 → T40 → T41
 ### T33: Method members
 
 **What**: Stage 7, part 2: `e.m()` in the order of §3.1.7: carrier built-ins, the `impl`s of the nature or bundle, the `impl`s of the value type.
-**Where**: `crates/piperine-lang/src/pom/resolve/members.rs` (modify)
+**Where**: `crates/piperine-language/src/pom/resolve/members.rs` (modify)
 **Depends on**: T32
 **Reuses**: T32 receiver typing, T22 table
 **Requirement**: POM-10
@@ -883,7 +884,7 @@ T37 → T38 → T39 → T40 → T41
 ### T34: Lookups, names, casts
 
 **What**: `Design::{modules, module, natures, nature, functions, structs, namespaces}`, `Reflect::qualified_name`, every `Decl::as_*` cast, handle equality, `Instance::{connections, connection, param_bindings}`.
-**Where**: `crates/piperine-lang/src/pom/reflect/mod.rs` (modify; + `reflect/hardware.rs`)
+**Where**: `crates/piperine-language/src/pom/reflect/mod.rs` (modify; + `reflect/hardware.rs`)
 **Depends on**: T33
 **Reuses**: T2 `find`
 **Requirement**: POM-11
@@ -908,7 +909,7 @@ T37 → T38 → T39 → T40 → T41
 ### T35: Reverse index
 
 **What**: Stage 8: `references`, `writers`, `instantiated_by` tables; `Reflect::references`, `Signal::writers`, `Port::writers`, `Module::instantiated_by`.
-**Where**: `crates/piperine-lang/src/pom/index.rs` (+ `reflect/`)
+**Where**: `crates/piperine-language/src/pom/index.rs` (+ `reflect/`)
 **Depends on**: T34
 **Reuses**: T30 instances, T32 members
 **Requirement**: POM-11
@@ -931,7 +932,7 @@ T37 → T38 → T39 → T40 → T41
 ### T36: Node-count invariant and galleries
 
 **What**: The with/without-prelude comparison; reflection over Appendices D, E and F: every signal of every gallery module is declared in its module; `SarAdc` (F.1) instances name their modules.
-**Where**: `crates/piperine-lang/tests/pom_reflect.rs` (modify)
+**Where**: `crates/piperine-language/tests/pom_reflect.rs` (modify)
 **Depends on**: T35
 **Reuses**: `tests/support/spec_corpus.rs`, the fixture prelude
 **Requirement**: POM-12, POM-11
@@ -954,7 +955,7 @@ T37 → T38 → T39 → T40 → T41
 ### T37: Serde round trip
 
 **What**: The compile-time assertion that `Design` and each storage type are `Serialize + DeserializeOwned`; the `SarAdc` gallery design through `serde_json` and back; determinism of the JSON; any derive or `BTreeMap` fix the tests force.
-**Where**: `crates/piperine-lang/tests/pom_reflect.rs` (modify; + derive fixes under `crates/piperine-lang/src/pom/`)
+**Where**: `crates/piperine-language/tests/pom_reflect.rs` (modify; + derive fixes under `crates/piperine-language/src/pom/`)
 **Depends on**: T36
 **Reuses**: T36 gallery fixture, `serde_json`
 **Requirement**: POM-15
@@ -977,7 +978,7 @@ T37 → T38 → T39 → T40 → T41
 ### T38: `docs/pom/index.md` and `model.md`
 
 **What**: The overview (what the POM is, the unbreakable rule, the build call, a quick tour on `Front`, what it does not do) and the storage reference: one ``### `Name` `` heading with a field table for every public struct, enum and trait of `src/pom/`; the coverage test.
-**Where**: `docs/pom/model.md` (+ `docs/pom/index.md`, `crates/piperine-lang/tests/pom_docs.rs`)
+**Where**: `docs/pom/model.md` (+ `docs/pom/index.md`, `crates/piperine-language/tests/pom_docs.rs`)
 **Depends on**: T37
 **Reuses**: the rustdoc comments of `src/pom/`
 **Requirement**: POM-13
@@ -999,7 +1000,7 @@ T37 → T38 → T39 → T40 → T41
 ### T39: `docs/pom/reflection.md` and doctests
 
 **What**: Every handle and every method: signature, result, example; `pom::guide` including each `docs/pom/*.md` through `#[doc = include_str!(..)]` so the `rust` fences run.
-**Where**: `docs/pom/reflection.md` (+ `crates/piperine-lang/src/pom/guide.rs`, `crates/piperine-lang/tests/pom_docs.rs`)
+**Where**: `docs/pom/reflection.md` (+ `crates/piperine-language/src/pom/guide.rs`, `crates/piperine-language/tests/pom_docs.rs`)
 **Depends on**: T38
 **Reuses**: T38 test scaffolding
 **Requirement**: POM-13
@@ -1008,7 +1009,7 @@ T37 → T38 → T39 → T40 → T41
 
 - [x] Test `every_reflection_method_is_documented` passes in `pom_docs.rs` (C81: POM-13 AC 2)
 - [x] C84 holds: its command exits 0 (POM-13 AC 5)
-- [x] Each `rust` example is complete (its own `use piperine_lang::pom::Design;`, its own source string, its own `assert`s): no hidden `#` lines, they would show in mkdocs
+- [x] Each `rust` example is complete (its own `use piperine_language::pom::Design;`, its own source string, its own `assert`s): no hidden `#` lines, they would show in mkdocs
 - [x] Gate passes: run docs; no test removed (the count of passing tests in each target does not drop)
 - [x] Build line passes with no warning
 
@@ -1021,7 +1022,7 @@ T37 → T38 → T39 → T40 → T41
 ### T40: `docs/pom/mapping.md` and `resolution.md`
 
 **What**: The construct → POM table (one row per B.3.2 production and per inherited Rust item: source form, node, handle, query) with worked `msl` + `rust` pairs; the resolution reference (scope order, built-in table, B.3.3 classes, `Deferred`, every diagnostic code).
-**Where**: `docs/pom/mapping.md` (+ `docs/pom/resolution.md`, `crates/piperine-lang/tests/pom_docs.rs`)
+**Where**: `docs/pom/mapping.md` (+ `docs/pom/resolution.md`, `crates/piperine-language/tests/pom_docs.rs`)
 **Depends on**: T39
 **Reuses**: `docs/spec/appendix_b_grammar.md` B.3.2
 **Requirement**: POM-13
@@ -1043,7 +1044,7 @@ T37 → T38 → T39 → T40 → T41
 ### T41: Navigation and crate docs
 
 **What**: An "Object model" section in the `nav` of `mkdocs.yml` listing every `docs/pom/*.md`; the crate doc of `src/lib.rs` and the module doc of `src/pom/mod.rs` rewritten to describe the POM.
-**Where**: `mkdocs.yml` (+ `crates/piperine-lang/src/lib.rs`, `crates/piperine-lang/src/pom/mod.rs`, `crates/piperine-lang/tests/pom_docs.rs`)
+**Where**: `mkdocs.yml` (+ `crates/piperine-language/src/lib.rs`, `crates/piperine-language/src/pom/mod.rs`, `crates/piperine-language/tests/pom_docs.rs`)
 **Depends on**: T40
 **Reuses**: the existing nav
 **Requirement**: POM-13
@@ -1105,7 +1106,7 @@ Proof: run tree | test ports_in_order_with_direction_type_default ... ok
 Proof: run tree | test params_type_default_where_required ... ok
 
 **C15** - `pub signal sn: Electrical = 0.0;` exposes `is_pub()`, its type and its initial value (POM-03, AC 3)
-Proof: run tree | test signal_pub_type_init ... ok
+Proof: run tree | test tree::signal_pub_type_initial_value ... ok
 
 **C16** - `let (r, f) = (a, b);` exposes two named expressions sharing one `Let` item whose `value()` is the tuple (POM-03, AC 4)
 Proof: run tree | test body_let_pattern_names_each_component ... ok
@@ -1129,7 +1130,7 @@ Proof: run tree | test nature_quantities_and_kind ... ok
 Proof: run tree | test struct_fields_and_enum_variants ... ok
 
 **C23** - `extern "C" fn f(x: f64) -> f64;` exposes `abi() == "C"`, one param, the return type and no body; a method's first param is `self` (POM-04, AC 3)
-Proof: run tree | test fn_abi_params_ret_body ... ok
+Proof: run tree | test tree::fn_abi_params_return_type_body ... ok
 
 **C24** - each `impl` exposes its self type, its trait and its items; a trait exposes its supertraits and items (POM-04, AC 4)
 Proof: run tree | test impl_and_trait_parts ... ok
@@ -1159,7 +1160,7 @@ Proof: run tree | test behavior_generic_names ... ok
 Proof: run corpus | test every_spec_block_round_trips_to_its_ast ... ok
 
 **C33** - each body node's `text()` is the authored text of that node and its `enclosing()` is the nearest declaration (POM-06, AC 2)
-Proof: run body | test node_text_is_authored_text_and_enclosing_is_nearest_decl ... ok
+Proof: run body | test body::node_text_is_authored_text_and_enclosing_is_nearest_declaration ... ok
 
 **C34** - each of the 31 expression forms yields one node of the matching `ExprKind` (POM-06, AC 3)
 Proof: run body | test every_expression_form_has_its_kind ... ok
@@ -1207,7 +1208,7 @@ Proof: run resolve | test associated_paths_resolve_to_variant_const_fn ... ok
 Proof: run resolve | test self_type_resolves ... ok
 
 **C49** - a namespace-level item named like a §14 core primitive reports `E0457` at its name (POM-08, AC 13)
-Proof: run resolve | test core_name_redefined_is_e0457 ... ok
+Proof: run resolve | test resolve::a_model_item_named_like_a_core_primitive_of_std_shadows_it ... ok
 
 **C50** - two equal member names in one module report `E0330` at the second with a secondary label at the first (POM-08, AC 14)
 Proof: run resolve | test duplicate_member_name_is_e0330 ... ok
@@ -1245,8 +1246,8 @@ Proof: run classify | test behavior_names_mismatch_is_e0403 ... ok
 **C61** - `v(p, n)` resolves `v` to the quantity with `access: v` of `p`'s nature; with an undeterminable first argument and two candidate natures the callee is `Deferred` (POM-09, AC 10)
 Proof: run classify | test access_alias_resolves_by_first_argument ... ok
 
-**C62** - an `impl` whose self type resolves to a module reports `E0130` (POM-09, AC 11)
-Proof: run classify | test impl_on_module_is_e0130 ... ok
+**C62** - an `impl` whose self type resolves to a module reports `E0130` (POM-09, AC 11) (retired by code-clarity T155: an impl on a module type is accepted, E0130 is gone (generics phase D, templates are values, user decision 2026-11-22, commit cd9af339d))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C63** - `r1.x` resolves to the `pub` item `x` of the instance's module (POM-10, AC 1)
 Proof: run classify | test instance_pub_member_resolves ... ok
@@ -1306,16 +1307,16 @@ Proof: run docs | test every_public_pom_type_has_a_heading ... ok
 Proof: run docs | test every_reflection_method_is_documented ... ok
 
 **C82** - every production name of Appendix B.3.2 is in a row of the mapping table of `docs/pom/mapping.md` that names a POM type (POM-13, AC 3)
-Proof: run docs | test every_b3_production_is_mapped ... ok
+Proof: run docs | test docs::every_production_is_mapped ... ok
 
 **C83** - every `msl` fence of `docs/pom/*.md` builds with no parse diagnostic (POM-13, AC 4)
 Proof: run docs | test msl_fences_parse_clean ... ok
 
-**C84** - the `rust` fences of `docs/pom/*.md` pass as doctests of `piperine-lang`, and at least 10 run (POM-13, AC 5)
-Proof: `cargo test -p piperine-lang --doc pom::guide 2>&1 | tee /dev/stderr | grep -qE 'test result: ok\. [1-9][0-9]+ passed'`
+**C84** - the `rust` fences of `docs/pom/*.md` pass as doctests of `piperine-language`, and at least 10 run (POM-13, AC 5)
+Proof: `cargo test -p piperine-language --doc pom::guide 2>&1 | tee /dev/stderr | grep -qE 'test result: ok\. [1-9][0-9]+ passed'`
 
 **C85** - `mkdocs.yml` lists every `docs/pom/*.md` file in its `nav` (POM-13, AC 6)
-Proof: run docs | test mkdocs_nav_lists_every_pom_page ... ok
+Proof: run docs | test docs::mkdocs_navigation_lists_every_pom_page ... ok
 
 **C86** - every `rust`, `rust,fragment` and `rust,compile_fail` fence of `docs/spec/*.md` builds, and `check()` reports no broken invariant (POM-14, AC 1)
 Proof: run corpus | test every_spec_block_builds_with_consistent_invariants ... ok
@@ -1336,7 +1337,7 @@ Proof: run design | test nested_mod_files_follow_rust_layout ... ok
 Proof: run design | test mod_cycle_is_e0161_and_not_reloaded ... ok
 
 **C92** - `Design::load(path)` on a temp directory gives the same `dump()` as the in-memory build of the same files; an unreadable root gives an empty root and one `E0161` naming the path (POM-01, AC 10)
-Proof: `cargo test -p piperine-lang --test pom_design 2>&1 | tee /dev/stderr | grep -cE 'test (load_from_disk_equals_in_memory_build|unreadable_root_is_an_empty_root_with_e0161) \.\.\. ok' | grep -qx 2`
+Proof: `cargo test -p piperine-language --test pom design:: 2>&1 | tee /dev/stderr | grep -cE 'test design::(load_from_disk_equals_in_memory_build|unreadable_root_is_an_empty_root_with_e0161) \.\.\. ok' | grep -qx 2`
 
 **C93** - `Design` and every public storage type of `pom` implement `Serialize` and `Deserialize` (POM-15, AC 1)
 Proof: run reflect | test design_and_storage_types_implement_serde ... ok
@@ -1365,7 +1366,7 @@ Proof: run classify | test generic_carrier_follows_the_resolved_bound ... ok
 Proof: run reflect | test qualified_names_are_unambiguous_and_findable ... ok
 
 **C101** - a named connection, param binding, field or argument the callee lacks is one `E0161` at the name (POM-08, AC 9)
-Proof: run classify | test named_binding_without_a_target_is_e0161 ... ok
+Proof: run classify | test classify::named_binding_without_a_target_reports_the_spec_code ... ok
 
 **C102** - a missing member of an instance of a known module is `E0343` at the member name (§8.4.8)
 Proof: run classify | test missing_instance_member_is_e0343 ... ok

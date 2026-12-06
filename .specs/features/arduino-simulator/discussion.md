@@ -1,5 +1,7 @@
 # Arduino simulator — discussion before planning
 
+> **Refine before execution (user, 2026-11-29).** Written before `code-clarity` (renamed crates and types, no language special cases, `std` declarations), before `device-abi-simplification` and the other features queued ahead of it; re-read it against the code of the day and amend it before planning tasks. V1 position: 13 in the order of `ROADMAP.md`.
+
 Status: **postponed, much later** (user, 2026-11-24: "coloca lá para depois, bem depois"). Depends on `device-plugins` (`.specs/features/device-plugins/idea.md`). Open for discussion when it comes back. No spec yet. When the questions
 below are settled, Fable writes `spec.md`, `design.md` and `tasks.md` from this file.
 

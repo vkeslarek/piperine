@@ -1,10 +1,10 @@
-//! The pins of a resolved net (resolved-nets RN-03, abi.md §9 D1): a carrier of a resolved nature is the value pin
+//! The pins of a resolved net (abi.md §9 D1): a carrier of a resolved nature is the value pin
 //! (the nature's `V`, read), one drive pin (`<carrier>.drive`, the driven type `X` followed by a plain `driving: BOOL`
 //! byte, `RELAX`, written) and, when the body calls `others()`, one others pin (`<carrier>.others`, `V`, read). A
 //! resolver body reads each drive net through a pin of the same drive layout, so the nets of a resolved carrier have
 //! equal layouts on every pin (abi.md P4).
 
-use piperine_abi::raw::{Field, Layout, List, Str, leaf};
+use piperine_abi::raw::{ShapeField, ShapeLayout, List, Str, leaf};
 use piperine_ir::{Ir, ValueType};
 
 use crate::pin::PinLayout;
@@ -31,7 +31,7 @@ impl DriveLayout {
 
     /// The bytes of a drive net that holds `value` of the driven type `driven` as a present drive: the value's bytes,
     /// then `driving` 1; `None` for a value no pin holds.
-    pub fn init_bytes(&self, ir: &Ir, driven: &ValueType, value: piperine_ir::Constant) -> Option<Vec<u8>> {
+    pub fn initial_value_bytes(&self, ir: &Ir, driven: &ValueType, value: piperine_ir::TypeConstant) -> Option<Vec<u8>> {
         let mut bytes = PinLayout::bytes_in(ir, driven, value)?;
         bytes.resize(self.driving_at as usize, 0);
         bytes.push(1);
@@ -55,14 +55,14 @@ impl DriveLayout {
     }
 
     /// The ABI fields: those of the value, then `driving`.
-    pub fn fields(&self) -> Vec<Field<'_>> {
+    pub fn fields(&self) -> Vec<ShapeField<'_>> {
         let mut fields = self.value.fields();
-        fields.push(Field { name: Str::from_static(Self::DRIVING), leaf: leaf::BOOL, offset: self.driving_at, count: 1 });
+        fields.push(ShapeField { name: Str::from_static(Self::DRIVING), leaf: leaf::BOOL, offset: self.driving_at, count: 1 });
         fields
     }
 
     /// The ABI layout over `fields` (`fields`).
-    pub fn layout<'a>(&self, fields: &'a [Field<'a>]) -> Layout<'a> {
-        Layout { size: self.size(), align: self.align(), fields: List::from_slice(fields) }
+    pub fn layout<'a>(&self, fields: &'a [ShapeField<'a>]) -> ShapeLayout<'a> {
+        ShapeLayout { size: self.size(), align: self.align(), fields: List::from_slice(fields) }
     }
 }

@@ -4,37 +4,51 @@
 use std::collections::BTreeMap;
 
 use crate::journal::Journal;
-use crate::net::NetId;
-use crate::tick::Tick;
+use crate::net::DigitalNetId;
+use crate::tick::DigitalTick;
 
 /// An instant: a tick and a microstep inside it.
-pub type Instant = (Tick, u32);
+pub type Instant = (DigitalTick, u32);
 
 /// Who made a commit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Writer {
+pub enum QueueWriter {
+    /// A commit supplied by the host.
     Host,
-    Reaction { instance: u32, reaction: u32 },
+    /// A commit made by a reaction of an instance.
+    Reaction {
+        /// The instance index in the plan.
+        instance: u32,
+        /// The reaction index in the instance's shape.
+        reaction: u32,
+    },
 }
 
 /// One commit waiting for its instant.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pending {
-    pub net: NetId,
+    /// The destination net.
+    pub net: DigitalNetId,
     /// The element of an array net the commit is to; `None` for a net of one carrier.
     pub element: Option<u64>,
+    /// The byte offset within the destination net or element.
     pub offset: u32,
+    /// The bytes to write at the destination.
     pub bytes: Vec<u8>,
-    pub writer: Writer,
+    /// The host or reaction that made the commit.
+    pub writer: QueueWriter,
     /// The statement's index in the calling reaction's `writes`.
     pub statement: u32,
+    /// The instant at which the commit was made.
     pub made: Instant,
     /// The order of the call within the microstep that made it.
     pub call: u32,
+    /// The instant at which the commit is applied.
     pub due: Instant,
 }
 
 impl Pending {
+    /// Whether both commits come from the same writer and statement for the same net element.
     fn same_statement(&self, other: &Pending) -> bool {
         self.writer == other.writer && self.statement == other.statement && self.net == other.net && self.element == other.element
     }
@@ -56,7 +70,7 @@ impl Pending {
     }
 }
 
-/// One change of the queue, kept to undo it (HYG-14).
+/// One change of the queue, kept to undo it.
 #[derive(Debug)]
 enum Undo {
     /// A commit was appended to the list due at this instant.
@@ -81,6 +95,7 @@ pub struct Queue {
 }
 
 impl Queue {
+    /// An empty queue with no open marks.
     pub fn new() -> Queue {
         Queue::default()
     }
@@ -89,7 +104,7 @@ impl Queue {
     /// due at or after this one (every one of the statement when `replace`),
     /// then inserts it. A host commit is never transported.
     pub fn push(&mut self, pending: Pending, replace: bool) {
-        if pending.writer != Writer::Host {
+        if pending.writer != QueueWriter::Host {
             let journaling = self.journal.is_open();
             for (due, list) in self.by_due.iter_mut() {
                 let (mut index, mut gone) = (0usize, Vec::new());
@@ -155,7 +170,7 @@ impl Queue {
     /// A `REPLACE` commit that never comes due: removes every pending commit of its statement and
     /// inserts nothing (abi.md §6 C3). A host commit removes nothing.
     pub fn cancel(&mut self, pending: &Pending) {
-        if pending.writer == Writer::Host {
+        if pending.writer == QueueWriter::Host {
             return;
         }
         let journaling = self.journal.is_open();
@@ -202,6 +217,7 @@ impl Queue {
         self.by_due.values().map(Vec::len).sum()
     }
 
+    /// Whether there are no pending commits.
     pub fn is_empty(&self) -> bool {
         self.by_due.is_empty()
     }

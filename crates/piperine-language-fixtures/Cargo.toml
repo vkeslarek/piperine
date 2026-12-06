@@ -1,0 +1,13 @@
+[package]
+name = "piperine-language-fixtures"
+version.workspace = true
+edition.workspace = true
+description = "The source texts, designs and readers the test suites of the Verilog-AMS front end share (dev-only)"
+publish = false
+
+[dependencies]
+piperine-language = { path = "../piperine-language" }
+piperine-ir = { path = "../piperine-ir" }
+
+[lints]
+workspace = true

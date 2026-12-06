@@ -1,0 +1,4 @@
+# T109 renamed two tests whose subject changed: a core name `std::core` declares shadows like any prelude name, and only
+# `gnd`, `Nature` and `str` stay `E0457`.
+replace piperine-language/pom::resolve::core_name_redefined_is_e0457 piperine-language/pom::resolve::a_model_item_named_like_a_core_primitive_of_std_shadows_it
+replace piperine-language/pom::resolve::continuation_variable_redefined_is_e0457 piperine-language/pom::resolve::a_continuation_variable_of_a_model_shadows_the_core_one
