@@ -1,7 +1,7 @@
 # solver-restructure proofs
 
-**HEAD**: a8e9bdbb7
-**Tree**: dirty - crates/piperine-repository-guards/allowances/proof_ledger.tsv
+**HEAD**: 6bbaa4470
+**Tree**: clean
 **Shell**: /bin/sh
 **Result**: 46 pass, 0 fail
 
@@ -59,20 +59,20 @@
 `Run boundaries` - exit 0
 
 ```
-test dependency_graph::every_crate_of_the_tree_has_a_documented_row ... ok
-test workspace_shape::solver_manifest_has_no_in_tree_development_dependency ... ok
-test workspace_shape::instructions_list_the_kept_crates ... ok
 test workspace_shape::the_root_package_is_a_reexport_and_nothing_else ... ok
-test dependency_graph::the_dependency_graph_is_the_documented_one ... ok
+test workspace_shape::default_members_are_the_green_crates ... ok
+test workspace_shape::instructions_list_the_kept_crates ... ok
 test workspace_shape::state_records_the_solver_structure_decision ... ok
+test dependency_graph::the_dependency_graph_is_the_documented_one ... ok
 test workspace_shape::root_tests_hold_no_end_to_end_target ... ok
-test crate_boundaries::analog_sources_name_no_digital_type ... ok
 test crate_boundaries::digital_sources_name_no_analog_type ... ok
+test crate_boundaries::analog_sources_name_no_digital_type ... ok
+test workspace_shape::examples_hold_only_package_sources ... ok
 test inventory_types::no_type_of_the_inventory_is_defined_in_two_crates ... ok
 
-test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.96s
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.56s
 
-    Finished `test` profile [unoptimized] target(s) in 0.03s
+    Finished `test` profile [unoptimized] target(s) in 0.04s
      Running tests/boundaries/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/9a7ea3ddb4a8410a/out/boundaries-9a7ea3ddb4a8410a)
 ```
 
@@ -83,8 +83,8 @@ test crates/piperine-solver/src/prelude.rs - prelude (line 7) ... ignored
 
 test result: ok. 0 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-all doctests ran in 0.09s; merged doctests compilation took 0.09s
-    Finished `test` profile [unoptimized] target(s) in 0.05s
+all doctests ran in 0.13s; merged doctests compilation took 0.12s
+    Finished `test` profile [unoptimized] target(s) in 0.06s
      Running unittests src/lib.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-solver/1bf425ea7d876ae6/out/piperine_solver-1bf425ea7d876ae6)
      Running tests/abi_devices/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-solver/fa409bc180a145bf/out/abi_devices-fa409bc180a145bf)
      Running tests/analyses/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-solver/47af3454c89e5e47/out/analyses-47af3454c89e5e47)
@@ -105,25 +105,25 @@ test every_retired_check_is_recorded ... ok
 test the_parity_oracles_are_not_reduced ... ok
 test every_proof_names_a_test_that_exists ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.21s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.98s
 
-    Finished `test` profile [unoptimized] target(s) in 0.03s
+    Finished `test` profile [unoptimized] target(s) in 0.04s
      Running tests/proof_ledger.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/ec42828586d20688/out/proof_ledger-ec42828586d20688)
 ```
 
 `Run analog` - exit 0
 
 ```
-test noise_numerics::the_power_law_integral_tracks_a_two_pole_sum_against_a_fine_trapezoid ... ok
-
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
 
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-    Finished `test` profile [unoptimized] target(s) in 0.05s
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Finished `test` profile [unoptimized] target(s) in 0.10s
      Running unittests src/lib.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-analog-solver/e1d6486236bf838f/out/piperine_analog_solver-e1d6486236bf838f)
      Running tests/assembly/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-analog-solver/231e2a4c72d92ef4/out/assembly-231e2a4c72d92ef4)
      Running tests/boundary/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-analog-solver/3c711cd354e91113/out/boundary-3c711cd354e91113)
@@ -134,20 +134,20 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 `Run hygiene` - exit 0
 
 ```
+test suite_hygiene::no_msl_file_uses_a_removed_form ... ok
 test suite_hygiene::the_walk_covers_the_three_solver_crates ... ok
 test suite_hygiene::every_integration_target_declares_its_scope ... ok
-test suite_hygiene::no_msl_file_uses_a_removed_form ... ok
 test suite_hygiene::root_targets_match_the_naming_rule ... ok
 test suite_hygiene::every_ignored_doc_example_is_registered ... ok
-test suite_hygiene::no_ignored_tests ... ok
 test suite_hygiene::no_file_scope_lint_suppression ... ok
+test suite_hygiene::no_ignored_tests ... ok
 test suite_hygiene::retired_unknown_codes_are_raised_nowhere ... ok
 test suite_hygiene::no_disabled_test_code ... ok
 test suite_hygiene::every_unknown_test_has_a_successor ... ok
 
-test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 2.06s
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 3.20s
 
-    Finished `test` profile [unoptimized] target(s) in 0.03s
+    Finished `test` profile [unoptimized] target(s) in 0.04s
      Running tests/suite/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/eb794a6cccd908e9/out/suite-eb794a6cccd908e9)
 ```
 
@@ -158,8 +158,8 @@ test crates/piperine-solver/src/prelude.rs - prelude (line 7) ... ignored
 
 test result: ok. 0 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-all doctests ran in 0.09s; merged doctests compilation took 0.09s
-    Finished `test` profile [unoptimized] target(s) in 0.05s
+all doctests ran in 0.13s; merged doctests compilation took 0.12s
+    Finished `test` profile [unoptimized] target(s) in 0.06s
      Running unittests src/lib.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-solver/1bf425ea7d876ae6/out/piperine_solver-1bf425ea7d876ae6)
      Running tests/abi_devices/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-solver/fa409bc180a145bf/out/abi_devices-fa409bc180a145bf)
      Running tests/analyses/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-solver/47af3454c89e5e47/out/analyses-47af3454c89e5e47)
@@ -198,20 +198,20 @@ all doctests ran in 0.09s; merged doctests compilation took 0.09s
 `cargo test -p piperine-repository-guards --test suite suite_hygiene::` - exit 0
 
 ```
+test suite_hygiene::no_msl_file_uses_a_removed_form ... ok
 test suite_hygiene::the_walk_covers_the_three_solver_crates ... ok
 test suite_hygiene::every_integration_target_declares_its_scope ... ok
-test suite_hygiene::no_msl_file_uses_a_removed_form ... ok
 test suite_hygiene::root_targets_match_the_naming_rule ... ok
 test suite_hygiene::every_ignored_doc_example_is_registered ... ok
-test suite_hygiene::no_ignored_tests ... ok
 test suite_hygiene::no_file_scope_lint_suppression ... ok
+test suite_hygiene::no_ignored_tests ... ok
 test suite_hygiene::retired_unknown_codes_are_raised_nowhere ... ok
 test suite_hygiene::no_disabled_test_code ... ok
 test suite_hygiene::every_unknown_test_has_a_successor ... ok
 
-test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 2.06s
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 3.20s
 
-    Finished `test` profile [unoptimized] target(s) in 0.03s
+    Finished `test` profile [unoptimized] target(s) in 0.04s
      Running tests/suite/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/eb794a6cccd908e9/out/suite-eb794a6cccd908e9)
 ```
 

@@ -1,7 +1,7 @@
 # msl-parser proofs
 
-**HEAD**: a8e9bdbb7
-**Tree**: dirty - crates/piperine-repository-guards/allowances/proof_ledger.tsv
+**HEAD**: 6bbaa4470
+**Tree**: clean
 **Shell**: /bin/sh
 **Result**: 30 pass, 0 fail
 
@@ -43,40 +43,40 @@
 `Run lexer` - exit 0
 
 ```
-test lexer::integer_literal_out_of_range_is_e0909 ... ok
-test lexer::invalid_string_escape_is_e0900 ... ok
 test lexer::non_utf8_one_diagnostic ... ok
+test lexer::doc_comments_are_tokens ... ok
+test lexer::integer_literal_out_of_range_is_e0909 ... ok
+test lexer::si_literal_scaled_value_and_raw_text ... ok
+test lexer::invalid_string_escape_is_e0900 ... ok
+test lexer::unterminated_comment_and_string_one_diagnostic ... ok
 test lexer::inherited_lexical_forms_tokenize ... ok
 test lexer::malformed_si_literal_reports_e0902 ... ok
-test lexer::raw_identifier_of_an_added_keyword_is_an_identifier ... ok
-test lexer::keywords_reserved_versus_contextual ... ok
-test lexer::si_literal_scaled_value_and_raw_text ... ok
-test lexer::unterminated_comment_and_string_one_diagnostic ... ok
+test lexer::float_literal_out_of_range_is_e0909 ... ok
 test lexer::literal_accessors_return_cooked_values ... ok
 
-test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 100 filtered out; finished in 0.01s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 100 filtered out; finished in 0.04s
 
-    Finished `test` profile [unoptimized] target(s) in 0.06s
+    Finished `test` profile [unoptimized] target(s) in 0.43s
      Running tests/msl/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/b0812aff9957e082/out/msl-b0812aff9957e082)
 ```
 
 `Run parser` - exit 0
 
 ```
-test parser::docs_and_attributes_attach_to_hardware_items ... ok
-test parser::contextual_keywords_are_identifiers_outside_nature ... ok
-test parser::function_pointer_types_parse ... ok
+test parser::param_block_and_template_shorthand_keep_their_form ... ok
+test parser::nested_tuple_index ... ok
 test parser::negative_literal_is_a_const_generic_argument ... ok
-test parser::contribution_commit_at_any_depth ... ok
+test parser::function_pointer_types_parse ... ok
 test parser::unknown_is_an_ordinary_name ... ok
-test parser::inherited_rust_forms_parse_items ... ok
+test parser::contextual_keywords_are_identifiers_outside_nature ... ok
 test parser::inherited_rust_forms_parse ... ok
 test parser::inherited_rust_forms_parse_expressions ... ok
+test parser::inherited_rust_forms_parse_items ... ok
 test parser::every_production_parses_with_span ... ok
 
-test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 97 filtered out; finished in 0.04s
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 97 filtered out; finished in 0.30s
 
-    Finished `test` profile [unoptimized] target(s) in 0.06s
+    Finished `test` profile [unoptimized] target(s) in 0.13s
      Running tests/msl/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/b0812aff9957e082/out/msl-b0812aff9957e082)
 ```
 
@@ -87,9 +87,9 @@ running 2 tests
 test corpus::every_compile_fail_block_diagnoses ... ok
 test corpus::every_valid_spec_block_parses_clean ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 112 filtered out; finished in 0.23s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 112 filtered out; finished in 1.51s
 
-    Finished `test` profile [unoptimized] target(s) in 0.06s
+    Finished `test` profile [unoptimized] target(s) in 0.13s
      Running tests/msl/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/b0812aff9957e082/out/msl-b0812aff9957e082)
 ```
 
@@ -100,36 +100,36 @@ test errors::unexpected_token_names_found_and_expected ... ok
 test errors::parse_phase_rows_report_their_codes ... ok
 test errors::removed_rust_forms_report_targeted_messages ... ok
 test errors::nesting_without_delimiters_is_also_bounded ... ok
-test errors::depth_over_256_is_diagnostic_not_overflow ... ok
 test errors::depth_limit_fits_8mib_stack_in_debug ... ok
+test errors::depth_over_256_is_diagnostic_not_overflow ... ok
 test errors::flat_chain_past_4096_links_is_e0910 ... ok
 test errors::comparison_lists_are_not_nesting ... ok
-test errors::flat_chains_up_to_4096_links_are_not_nesting ... ok
 test errors::flat_chains_survive_a_default_2_mib_thread ... ok
+test errors::flat_chains_up_to_4096_links_are_not_nesting ... ok
 
-test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 63 filtered out; finished in 2.25s
+test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 63 filtered out; finished in 6.56s
 
-    Finished `test` profile [unoptimized] target(s) in 0.06s
+    Finished `test` profile [unoptimized] target(s) in 0.19s
      Running tests/msl/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/b0812aff9957e082/out/msl-b0812aff9957e082)
 ```
 
 `Run print` - exit 0
 
 ```
-test print::raw_identifiers_print_with_their_prefix ... ok
+test print::block_doc_comments_are_kept ... ok
 test print::raw_strings_print_as_written ... ok
-test print::string_literals_are_printed_verbatim ... ok
 test print::field_shorthand_prints_as_written ... ok
 test print::statement_and_hardware_docs_round_trip ... ok
-test print::the_printer_and_the_object_model_hold_no_removed_form ... ok
+test print::string_literals_are_printed_verbatim ... ok
 test print::printer_preserves_docs_and_attributes ... ok
-test print::roundtrip_ast_equal_over_corpus ... ok
 test print::print_is_idempotent_over_corpus ... ok
+test print::the_printer_and_the_object_model_hold_no_removed_form ... ok
+test print::roundtrip_ast_equal_over_corpus ... ok
 test print::long_chains_print_without_overflow ... ok
 
-test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 102 filtered out; finished in 1.18s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 102 filtered out; finished in 2.29s
 
-    Finished `test` profile [unoptimized] target(s) in 0.07s
+    Finished `test` profile [unoptimized] target(s) in 0.11s
      Running tests/msl/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/b0812aff9957e082/out/msl-b0812aff9957e082)
 ```
 
@@ -142,8 +142,8 @@ test every_retired_check_is_recorded ... ok
 test the_parity_oracles_are_not_reduced ... ok
 test every_proof_names_a_test_that_exists ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.26s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.81s
 
-    Finished `test` profile [unoptimized] target(s) in 0.03s
+    Finished `test` profile [unoptimized] target(s) in 0.06s
      Running tests/proof_ledger.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/ec42828586d20688/out/proof_ledger-ec42828586d20688)
 ```

@@ -1,7 +1,7 @@
 # msl-stdlib proofs
 
-**HEAD**: a8e9bdbb7
-**Tree**: dirty - crates/piperine-repository-guards/allowances/proof_ledger.tsv
+**HEAD**: 6bbaa4470
+**Tree**: clean
 **Shell**: /bin/sh
 **Result**: 114 pass, 0 fail
 
@@ -133,49 +133,49 @@ test every_retired_check_is_recorded ... ok
 test the_parity_oracles_are_not_reduced ... ok
 test every_proof_names_a_test_that_exists ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.26s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.40s
 
-    Finished `test` profile [unoptimized] target(s) in 0.03s
+    Finished `test` profile [unoptimized] target(s) in 0.06s
      Running tests/proof_ledger.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/ec42828586d20688/out/proof_ledger-ec42828586d20688)
 ```
 
 `Run resolve` - exit 0
 
 ```
-test resolve::use_self_with_alias_and_nesting ... ok
-test resolve::boltzmann_constant_resolves_to_std_constants ... ok
-test resolve::unknown_repr_member_is_e0161 ... ok
+test resolve::self_assoc_resolves_through_repr_supertrait ... ok
 test resolve::two_visible_blankets_keep_declaration_order ... ok
+test resolve::a_model_constant_hides_the_prelude_constant ... ok
+test resolve::unknown_repr_member_is_e0161 ... ok
+test resolve::boltzmann_constant_resolves_to_std_constants ... ok
 test resolve::embedded_std_declares_no_core_name ... ok
 test resolve::self_assoc_missing_everywhere_is_e0161 ... ok
 test resolve::a_blanket_trait_out_of_scope_never_links ... ok
-test resolve::embedded_std_builds_clean ... ok
-test resolve::prelude_source_items_are_visible_everywhere ... ok
 test resolve::catalogue_traits_and_types_resolve ... ok
+test resolve::prelude_source_items_are_visible_everywhere ... ok
 
-test result: ok. 71 passed; 0 failed; 0 ignored; 0 measured; 224 filtered out; finished in 0.80s
+test result: ok. 71 passed; 0 failed; 0 ignored; 0 measured; 224 filtered out; finished in 1.10s
 
-    Finished `test` profile [unoptimized] target(s) in 0.06s
+    Finished `test` profile [unoptimized] target(s) in 0.10s
      Running tests/pom/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/2736e58bc5f53e0b/out/pom-2736e58bc5f53e0b)
 ```
 
 `Run std` - exit 0
 
 ```
-test library::pure_bodies_name_no_primitive ... ok
-test library::root_params_carry_a_where ... ok
-test library::std_root_comment_names_the_namespaces ... ok
-test library::std_root_declares_its_namespaces ... ok
-test library::std_declares_no_core_name ... ok
+test library::prelude_exports_equal_the_index ... ok
+test library::prelude_reexports_every_namespace ... ok
 test library::std_has_no_unresolved_member ... ok
+test library::std_root_declares_its_namespaces ... ok
 test library::tgate_places_two_tran ... ok
+test library::pure_bodies_name_no_primitive ... ok
+test library::std_root_comment_names_the_namespaces ... ok
 test library::the_index_lists_stay_honest ... ok
 test library::transient_is_the_kind_and_tran_the_module ... ok
 test library::no_generics_group_item_is_refused_because_generic ... ok
 
-test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 29 filtered out; finished in 5.38s
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 29 filtered out; finished in 7.51s
 
-    Finished `test` profile [unoptimized] target(s) in 0.09s
+    Finished `test` profile [unoptimized] target(s) in 0.12s
      Running tests/std/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/9622a44f275d9fbd/out/std-9622a44f275d9fbd)
 ```
 
@@ -183,19 +183,19 @@ test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 29 filtered out; fi
 
 ```
 test excerpts::part_seven_examples_are_fragments ... ok
-test excerpts::a_missing_item_is_named ... ok
 test excerpts::the_reverse_guard_counts_only_valid_fences_by_whole_line ... ok
+test excerpts::a_missing_item_is_named ... ok
 test excerpts::the_forward_guard_covers_part_seven ... ok
 test excerpts::every_part_seven_fence_is_in_its_file ... ok
 test excerpts::prelude_items_outside_part_seven_are_shown_pub ... ok
-test excerpts::every_std_behavior_block_is_in_a_fence ... ok
-test excerpts::the_reverse_guard_covers_std ... ok
 test excerpts::every_std_item_is_in_a_fence ... ok
+test excerpts::the_reverse_guard_covers_std ... ok
+test excerpts::every_std_behavior_block_is_in_a_fence ... ok
 test excerpts::the_ahead_lists_hold_only_what_still_differs ... ok
 
-test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 59 filtered out; finished in 0.18s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 59 filtered out; finished in 0.44s
 
-    Finished `test` profile [unoptimized] target(s) in 0.07s
+    Finished `test` profile [unoptimized] target(s) in 0.13s
      Running tests/std/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/9622a44f275d9fbd/out/std-9622a44f275d9fbd)
 ```
 
@@ -207,15 +207,15 @@ test galleries::a_dirty_gallery_is_reported_by_fence ... ok
 test galleries::the_fences_composite_values_lifted_are_checked ... ok
 test galleries::the_fences_generics_lifted_are_checked ... ok
 test galleries::the_generic_module_fences_are_checked ... ok
-test galleries::no_gallery_has_an_unresolved_member ... ok
 test galleries::every_gallery_builds_with_no_diagnostics ... ok
 test galleries::every_gallery_references_its_std_items ... ok
-test galleries::every_gallery_passes_check ... ok
 test galleries::the_gate_builds_20_fences ... ok
+test galleries::no_gallery_has_an_unresolved_member ... ok
+test galleries::every_gallery_passes_check ... ok
 
-test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 54 filtered out; finished in 7.97s
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 54 filtered out; finished in 11.59s
 
-    Finished `test` profile [unoptimized] target(s) in 0.07s
+    Finished `test` profile [unoptimized] target(s) in 0.10s
      Running tests/std/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/9622a44f275d9fbd/out/std-9622a44f275d9fbd)
 ```
 
@@ -226,16 +226,16 @@ test docs::the_pom_docs_that_wait_for_the_code_stay_honest ... ok
 test docs::docs_describe_crates_and_no_prelude_sources ... ok
 test docs::the_builtin_table_doc_has_no_const_row ... ok
 test docs::every_production_is_mapped ... ok
-test docs::every_code_the_pom_reports_is_documented ... ok
 test docs::every_public_pom_type_has_a_heading ... ok
 test docs::every_construct_is_mapped ... ok
+test docs::every_code_the_pom_reports_is_documented ... ok
 test docs::msl_fences_parse_clean ... ok
 test docs::every_reflection_method_is_documented ... ok
 test docs::every_rust_looking_name_of_the_docs_is_declared ... ok
 
-test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 278 filtered out; finished in 0.34s
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 278 filtered out; finished in 0.49s
 
-    Finished `test` profile [unoptimized] target(s) in 0.06s
+    Finished `test` profile [unoptimized] target(s) in 0.39s
      Running tests/pom/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/2736e58bc5f53e0b/out/pom-2736e58bc5f53e0b)
 ```
 
@@ -245,36 +245,36 @@ test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 278 filtered out; f
 test book::the_book_teaches_the_language_on_its_own_terms ... ok
 /home/keslarek/Git/piperine-clarity/docs/book/index.html 888432
 test book::build_python_writes_an_ignored_index ... ok
-test book::the_chapter_names_every_core_name ... ok
-test book::the_chapter_has_a_part_per_namespace ... ok
 test book::packages_and_cheatsheet_name_std ... ok
+test book::the_chapter_names_every_core_name ... ok
+test book::every_msl_block_parses ... ok
 test book::the_chapter_explains_the_prelude_and_the_engine_items ... ok
 test book::the_chapter_names_every_prelude_export ... ok
-test book::every_msl_block_parses ... ok
+test book::the_chapter_has_a_part_per_namespace ... ok
 test book::chapter_blocks_build_against_std ... ok
 
-test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 1.92s
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 2.63s
 
-    Finished `test` profile [unoptimized] target(s) in 0.06s
+    Finished `test` profile [unoptimized] target(s) in 0.08s
      Running tests/spec_structure/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/d156e94471890845/out/spec_structure-d156e94471890845)
 ```
 
 `cargo test -p piperine-language --doc` - exit 0
 
 ```
-test crates/piperine-language/src/pom/guide.rs - pom::guide::reflection (line 93) ... ok
-test crates/piperine-language/src/pom/guide.rs - pom::guide::reflection (line 931) ... ok
 test crates/piperine-language/src/pom/guide.rs - pom::guide::reflection (line 958) ... ok
+test crates/piperine-language/src/pom/guide.rs - pom::guide::reflection (line 931) ... ok
 test crates/piperine-language/src/pom/guide.rs - pom::guide::resolution (line 111) ... ok
 test crates/piperine-language/src/pom/guide.rs - pom::guide::resolution (line 230) ... ok
-test crates/piperine-language/src/pom/guide.rs - pom::guide::resolution (line 286) ... ok
 test crates/piperine-language/src/pom/guide.rs - pom::guide::resolution (line 179) ... ok
+test crates/piperine-language/src/pom/guide.rs - pom::guide::reflection (line 93) ... ok
 test crates/piperine-language/src/pom/guide.rs - pom::guide::resolution (line 393) ... ok
+test crates/piperine-language/src/pom/guide.rs - pom::guide::resolution (line 286) ... ok
 test crates/piperine-language/src/pom/guide.rs - pom::guide::resolution (line 368) ... ok
 
-test result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.21s
+test result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.40s
 
-all doctests ran in 4.80s; merged doctests compilation took 0.58s
-    Finished `test` profile [unoptimized] target(s) in 0.06s
+all doctests ran in 6.43s; merged doctests compilation took 1.02s
+    Finished `test` profile [unoptimized] target(s) in 0.08s
    Doc-tests piperine_language
 ```

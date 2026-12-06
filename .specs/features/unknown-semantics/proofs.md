@@ -1,7 +1,7 @@
 # unknown-semantics proofs
 
-**HEAD**: a8e9bdbb7
-**Tree**: dirty - crates/piperine-repository-guards/allowances/proof_ledger.tsv
+**HEAD**: 6bbaa4470
+**Tree**: clean
 **Shell**: /bin/sh
 **Result**: 62 pass, 0 fail
 
@@ -81,9 +81,9 @@ test every_retired_check_is_recorded ... ok
 test the_parity_oracles_are_not_reduced ... ok
 test every_proof_names_a_test_that_exists ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.27s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.63s
 
-    Finished `test` profile [unoptimized] target(s) in 0.03s
+    Finished `test` profile [unoptimized] target(s) in 0.28s
      Running tests/proof_ledger.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/ec42828586d20688/out/proof_ledger-ec42828586d20688)
 ```
 
@@ -91,15 +91,15 @@ test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 ```
 running 5 tests
-test explicit::known_values_fold_by_the_level_rules ... ok
-test explicit::width_is_the_level_count_of_each_repr_type ... ok
 test explicit::analog_has_no_refusal_of_a_flag ... ok
+test explicit::known_values_fold_by_the_level_rules ... ok
 test explicit::unknown_decides_no_structure_because_it_is_no_value ... ok
+test explicit::width_is_the_level_count_of_each_repr_type ... ok
 test explicit::a_known_real_goes_through_each_analog_form ... ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 72 filtered out; finished in 0.89s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 72 filtered out; finished in 0.97s
 
-    Finished `test` profile [unoptimized] target(s) in 0.08s
+    Finished `test` profile [unoptimized] target(s) in 0.34s
      Running tests/elab_values/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/3190945ab4cb3444/out/elab_values-3190945ab4cb3444)
 ```
 
@@ -107,18 +107,18 @@ test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 72 filtered out; fin
 
 ```
 test the_chapter_shows_fmt_and_says_comments_stay ... ok
-test blinky_runs_to_its_stop_in_the_book ... ok
+test the_chapter_shows_the_rc_project_file_for_file ... ok
 test the_chapter_shows_the_session_options ... ok
-test the_cycle_counter_prints_three_pulses ... ok
-test a_plot_draws_a_curve_and_a_legend_per_real_signal_and_a_lane_per_digital_one ... ok
-test the_plot_in_the_chapter_is_the_file_the_binary_writes ... ok
+test the_chapter_stands_alone ... ok
 test the_clipper_runs_as_the_book_prints ... ok
-test the_chapter_runs_each_new_analysis ... ok
+test the_cycle_counter_prints_three_pulses ... ok
+test the_plot_in_the_chapter_is_the_file_the_binary_writes ... ok
 test the_rc_output_blocks_are_what_the_binary_prints ... ok
+test the_welcome_chapter_shows_the_rc_project_file_for_file ... ok
 test every_cli_listing_of_the_book_is_what_the_binary_prints ... ok
 
-test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 36.50s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 35.27s
 
-    Finished `test` profile [unoptimized] target(s) in 0.07s
+    Finished `test` profile [unoptimized] target(s) in 0.13s
      Running tests/book.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-cli/b72cda00a511f29c/out/book-b72cda00a511f29c)
 ```

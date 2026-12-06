@@ -1,7 +1,7 @@
 # solver-abi-digital proofs
 
-**HEAD**: a8e9bdbb7
-**Tree**: dirty - crates/piperine-repository-guards/allowances/proof_ledger.tsv
+**HEAD**: 6bbaa4470
+**Tree**: clean
 **Shell**: /bin/sh
 **Result**: 47 pass, 0 fail
 
@@ -60,7 +60,6 @@
 `Run digital` - exit 0
 
 ```
-test array_nets::a_sparse_array_stores_only_written_elements_and_rewinds ... ok
 
 test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
@@ -69,7 +68,8 @@ running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-    Finished `test` profile [unoptimized] target(s) in 0.05s
+   Compiling piperine-digital-solver v0.4.0 (/home/keslarek/Git/piperine-clarity/crates/piperine-digital-solver)
+    Finished `test` profile [unoptimized] target(s) in 0.78s
      Running unittests src/lib.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-digital-solver/a509ef8afa57066e/out/piperine_digital_solver-a509ef8afa57066e)
      Running tests/boundary/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-digital-solver/66fca9e1178759e0/out/boundary-66fca9e1178759e0)
      Running tests/engine/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-digital-solver/c1f276f3c77f4177/out/engine-c1f276f3c77f4177)
@@ -86,25 +86,25 @@ test every_retired_check_is_recorded ... ok
 test the_parity_oracles_are_not_reduced ... ok
 test every_proof_names_a_test_that_exists ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.22s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.60s
 
-    Finished `test` profile [unoptimized] target(s) in 0.03s
+    Finished `test` profile [unoptimized] target(s) in 0.04s
      Running tests/proof_ledger.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/ec42828586d20688/out/proof_ledger-ec42828586d20688)
 ```
 
 `Run engine` - exit 0
 
 ```
-test relax::a_drive_pin_ends_with_a_plain_driving_byte ... ok
+test relax::a_released_loop_keeps_no_earlier_level ... ok
 test round1::a_host_write_outside_its_net_fails_loud_and_changes_nothing ... ok
-test relax::an_unsettled_loop_is_e0511_naming_its_drives ... ok
 test round1::a_settled_relax_group_leaves_nothing_due_after_its_instant ... ok
+test relax::an_unsettled_loop_is_e0511_naming_its_drives ... ok
+test relax::a_relaxing_cycle_starts_absent_and_stops_within_drives_plus_one_passes ... ok
 test relax::an_absent_drive_is_left_out_and_a_present_one_is_passed_whatever_its_value ... ok
 test round1::replace_with_an_infinite_delay_removes_the_pending_commits ... ok
 test round1::horizon_counts_the_commits_other_reactions_make_in_the_same_microstep ... ok
-test checkpoint::a_rewind_equals_the_checkpoint_taken_at_the_mark ... ok
-test advance::a_free_running_clock_does_not_stop_advance ... ok
 test instant::an_instant_that_never_goes_quiet_is_e0501_naming_the_nets ... ok
+test advance::a_free_running_clock_does_not_stop_advance ... ok
 
 test result: ok. 118 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 

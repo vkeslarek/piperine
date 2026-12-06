@@ -1,13 +1,14 @@
 # retire-vams-frontend proofs
 
-**HEAD**: a8e9bdbb7
-**Tree**: dirty - crates/piperine-repository-guards/allowances/proof_ledger.tsv
+**HEAD**: 6bbaa4470
+**Tree**: clean
 **Shell**: /bin/sh
-**Result**: 6 pass, 0 fail
+**Result**: 7 pass, 0 fail
 
 | Check | Proof | Result |
 | --- | --- | --- |
 | C1 | `run ledger / test every_retired_check_is_recorded ... ok` | pass |
+| C1 | `cd crates/piperine-language && for p in src/ast src/grammar src/elab src/eval src/value src/lexer.rs src/parse` | pass |
 | C2 | `run ledger / test every_retired_check_is_recorded ... ok` | pass |
 | C3 | `cargo build -p piperine-language --all-targets 2>&1 / (! grep -qE '^(warning/error)')` | pass |
 | C4 | `run ledger / test every_retired_check_is_recorded ... ok` | pass |
@@ -25,10 +26,16 @@ test every_retired_check_is_recorded ... ok
 test the_parity_oracles_are_not_reduced ... ok
 test every_proof_names_a_test_that_exists ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.22s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.40s
 
     Finished `test` profile [unoptimized] target(s) in 0.03s
      Running tests/proof_ledger.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/ec42828586d20688/out/proof_ledger-ec42828586d20688)
+```
+
+`cd crates/piperine-language && for p in src/ast src/grammar src/elab src/eval src/value src/lexer.rs src/parse` - exit 0
+
+```
+(no output)
 ```
 
 `cargo build -p piperine-language --all-targets 2>&1 / (! grep -qE '^(warning/error)')` - exit 0
