@@ -44,7 +44,7 @@ reader who holds the nine kinds is oriented and can place anything else by looki
 | --- | --- | --- |
 | [`index.md`](index.md) | this page | |
 | [`part_i_packaging.md`](part_i_packaging.md) | 1 Conventions, 2 Library and device type, 3 The shape | normative |
-| `part_ii_tables.md` | 4 Pins, 5 Linkage, 6 The analog tables | normative |
+| [`part_ii_tables.md`](part_ii_tables.md) | 4 Pins, 5 Linkage, 6 The analog tables | normative |
 | `part_iii_code.md` | 7 Code, reads, writes and aspects, 8 Entry points, 9 Execution rules | normative |
 | `part_iv_conformance.md` | 10 Validation, 11 Versioning, 12 Threading, 13 Error reporting | normative |
 | `annex_a_concepts.md` | the twelve contracts, the three merges by judgement, "where does X go?" | informative |
