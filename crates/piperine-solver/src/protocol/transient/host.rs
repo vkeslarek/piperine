@@ -74,7 +74,7 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
                 discrete.host_commit(net, offset, bytes, at)?;
                 SetOutcome::Committed
             }
-            SideShadow::Refused { check } => SetOutcome::Refused { reason: format!("check {check} is false") },
+            SideShadow::Refused { check } => SetOutcome::Refused { reason: format!("where condition {check} is false") },
             SideShadow::Reshape { instance } if in_transient => {
                 SetOutcome::Refused { reason: format!("instance {instance} would need another shape inside a transient") }
             }

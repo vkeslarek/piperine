@@ -26,6 +26,14 @@ fn a_false_check_refuses_a_set() {
 }
 
 #[test]
+fn a_refused_host_write_names_the_instance_and_the_where_condition() {
+    let (mut circuit, _mid) = DividerSession::divider(CheckedResistor::module());
+    let err = circuit.set("x", "r", ParamValue::Real(-5.0)).expect_err("r > 0 is false").to_string();
+    assert!(err.contains("`x.r`"), "the instance and the parameter are named: {err}");
+    assert!(err.contains("where condition x.ok"), "the where condition is named as one: {err}");
+}
+
+#[test]
 fn reshape_is_refused_in_a_transient_and_rebinds_between_analyses() {
     let (mut circuit, mid) = DividerSession::divider(Collapsible::module());
     circuit.set("r1", "r", ParamValue::Real(3.0e3)).expect("a plain write");

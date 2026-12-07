@@ -236,7 +236,7 @@ impl CircuitInstance {
             EngineShadow::Refused { check } => {
                 return Err(AnalogError::simple(
                     SolverDomain::Device,
-                    format!("`{path}.{param}`: the write is refused, check {check} is false"),
+                    format!("`{path}.{param}`: the write is refused, where condition {check} is false"),
                 ));
             }
             EngineShadow::Accept if !structural => {
@@ -276,7 +276,7 @@ impl CircuitInstance {
         match bound.digital.shadow(net, 0, &bytes).map_err(|e| AnalogError::simple(SolverDomain::Digital, e.to_string()))? {
             EngineShadow::Accept => Ok(()),
             EngineShadow::Refused { check } => {
-                Err(AnalogError::simple(SolverDomain::Device, format!("`{path}.{param}`: the write is refused, check {check} is false")))
+                Err(AnalogError::simple(SolverDomain::Device, format!("`{path}.{param}`: the write is refused, where condition {check} is false")))
             }
             EngineShadow::Reshape { instance } => Err(AnalogError::simple(
                 SolverDomain::Device,
@@ -316,7 +316,7 @@ impl CircuitInstance {
                 Ok(())
             }
             EngineShadow::Refused { check } => {
-                Err(AnalogError::simple(SolverDomain::Device, format!("`{net}`: the write is refused, check {check} is false")))
+                Err(AnalogError::simple(SolverDomain::Device, format!("`{net}`: the write is refused, where condition {check} is false")))
             }
             EngineShadow::Reshape { instance } => Err(AnalogError::simple(
                 SolverDomain::Device,

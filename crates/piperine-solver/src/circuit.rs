@@ -9,4 +9,5 @@ pub mod instance;
 pub mod ground;
 pub mod introspect;
 pub mod net;
+pub(crate) mod bind_pins;
 pub mod result;

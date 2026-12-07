@@ -2,7 +2,7 @@
 //! order (`dag`, `plan`), the instant (`instant`, `run`) and the time advance (`advance`, `tick`) of the engine (`engine`),
 //! the commits of the settle phase (`settle`), why a look-ahead stops (`landing`), what the engine observes (`observe`), its
 //! caps (`limits`) and its loud failures (`error`). The `journal` of changes behind `mark`/`rewind` and the values an instant
-//! passes through (`passing`) are private. It names no analog concept and depends on no crate of the workspace but
+//! passes through (`passing`) and the reading of a device shape through the view (`reading`) are private. It names no analog concept and depends on no crate of the workspace but
 //! `piperine-abi`.
 //!
 //! Data path: `DigitalPlan` → `EngineDigital` (the instants and ticks it runs) → `ObservationBuffer`, whose failures are a
@@ -23,7 +23,7 @@ pub mod observe;
 pub(crate) mod passing;
 pub mod plan;
 pub mod queue;
-mod reading;
+pub(crate) mod reading;
 pub mod run;
 pub mod settle;
 pub mod store;

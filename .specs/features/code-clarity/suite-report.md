@@ -70,7 +70,7 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | `piperine-plan` | 2 | 63 | 6 | 1 | 3188 | 0 |
 | `piperine-project` | 1 | 53 | 0 | 0 | 1358 | 0 |
 | `piperine-repository-guards` | 9 | 96 | 83 | 1 | 3002 | 27 |
-| `piperine-solver` | 7 | 299 | 38 | 1 | 9915 | 1 |
+| `piperine-solver` | 7 | 300 | 38 | 1 | 9923 | 1 |
 | `piperine-transpile` | 5 | 117 | 62 | 0 | 8578 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
 | **total** | **81** | **4015** | **588** | **6** | **124124** | **1377** |
@@ -101,7 +101,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-plan` | -7 | +2 | +0 |
 | `piperine-project` | -4 | +0 | +0 |
 | `piperine-repository-guards` | +9 | +96 | +27 |
-| `piperine-solver` | -49 | -45 | -2 |
+| `piperine-solver` | -49 | -44 | -2 |
 | `piperine-transpile` | -24 | +0 | -85 |
 | `piperine-python` | +0 | +0 | +0 |
 | **total** | **-301** | **-113** | **-825** |
