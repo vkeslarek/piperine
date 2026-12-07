@@ -18,6 +18,7 @@ impl AbiSource {
         ("device.rs", include_str!("../../piperine-abi/src/device.rs")),
         ("function_kind.rs", include_str!("../../piperine-abi/src/function_kind.rs")),
         ("layout.rs", include_str!("../../piperine-abi/src/layout.rs")),
+        ("lens.rs", include_str!("../../piperine-abi/src/lens.rs")),
         ("lib.rs", include_str!("../../piperine-abi/src/lib.rs")),
         ("raw.rs", include_str!("../../piperine-abi/src/raw.rs")),
         ("raw/calls.rs", include_str!("../../piperine-abi/src/raw/calls.rs")),

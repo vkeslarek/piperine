@@ -8,7 +8,10 @@ use std::ops::Deref;
 
 pub use crate::raw::PlainOldData;
 use crate::raw::{ArrayView, RawShape, status};
+use crate::lens::{FunctionFrameLens, ReactionFrameLens};
 use crate::shape::ShapeRef;
+use crate::shape::builder::SharedShape;
+use crate::shape::index::{DiscretePinIndex, FunctionIndex, ReactionIndex};
 pub use crate::validate::Access;
 
 /// A device written in Rust. `module::<D>` turns it into the C entry points.
@@ -67,6 +70,11 @@ impl Fault {
     /// A `FAULT` with a device-chosen code.
     pub fn new(code: u32, message: impl Into<String>) -> Fault {
         Fault { code, message: message.into(), reshape: false }
+    }
+
+    /// A `RESHAPE`: these parameter values need another shape.
+    pub fn needs_another_shape(message: impl Into<String>) -> Fault {
+        Self::reshape(message)
     }
 
     /// A `RESHAPE`: these param values need another shape.
@@ -203,6 +211,11 @@ impl<'a> DeviceEval<'a> {
         }
     }
 
+    /// The number of writes of the call.
+    pub fn writes(&self) -> usize {
+        self.output.len()
+    }
+
     /// The buffer of write `j`, pre-filled with its current bytes.
     pub fn out_bytes(&mut self, j: usize) -> &mut [u8] {
         self.out_cell(j)
@@ -311,6 +324,68 @@ impl<'a> Deref for DeviceReact<'a> {
     type Target = DeviceReads<'a>;
     fn deref(&self) -> &DeviceReads<'a> {
         &self.reads
+    }
+}
+
+/// A device written in Rust against the authoring surface: the shape is built with `ShapeBuilder`, and the code
+/// is run through copying lenses. Written beside [`Device`] until the thunks move to it.
+pub trait DeviceImplementation: Sized + Send + 'static {
+    /// The shape at default values.
+    fn default_shape() -> &'static RawShape<'static>;
+    /// An instance and its shape for these parameter values.
+    fn create(values: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault>;
+    /// Runs function `function`.
+    fn evaluate(&self, function: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault>;
+    /// Runs reaction `reaction`. A device with no reaction needs not write this: the default continues.
+    fn react(&self, _reaction: ReactionIndex, _frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
+        Ok(ReactionOutcome::Continue)
+    }
+}
+
+/// A device whose library carries data: `create` reads a value in place of a type, so one Rust type serves many
+/// device types. The counterpart of [`Factory`] for the authoring surface.
+pub trait DeviceFactory: Sized + Send + Sync + 'static {
+    /// What `create` makes; `destroy` drops it.
+    type Instance: Send + 'static;
+    /// The shape at default values.
+    fn default_shape(&self) -> &RawShape<'_>;
+    /// An instance and its shape for these parameter values.
+    fn create(&self, values: &ParameterValues<'_>) -> Result<(Self::Instance, SharedShape), Fault>;
+    /// Runs function `function` of `instance`.
+    fn evaluate(instance: &Self::Instance, function: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault>;
+    /// Runs reaction `reaction` of `instance`.
+    fn react(instance: &Self::Instance, reaction: ReactionIndex, frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault>;
+}
+
+/// What a reaction asks of the analysis.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReactionOutcome {
+    /// Continue the analysis after this reaction.
+    Continue,
+    /// End the analysis after this instant.
+    Finish,
+}
+
+/// The initial values of the parameters `create` receives, by the discrete pin that is the parameter.
+#[derive(Clone, Debug, Default)]
+pub struct ParameterValues<'a> {
+    entries: Vec<(DiscretePinIndex, &'a [u8])>,
+}
+
+impl<'a> ParameterValues<'a> {
+    /// The values given, each with the discrete pin it belongs to.
+    pub fn new(entries: Vec<(DiscretePinIndex, &'a [u8])>) -> Self {
+        Self { entries }
+    }
+
+    /// The bytes given for `pin`, if any.
+    pub fn get(&self, pin: DiscretePinIndex) -> Option<&'a [u8]> {
+        self.entries.iter().find(|(entry, _)| *entry == pin).map(|(_, bytes)| *bytes)
+    }
+
+    /// The `f64` at byte 0 of the bytes given for `pin`, if any.
+    pub fn real(&self, pin: DiscretePinIndex) -> Option<f64> {
+        f64::copy_from_bytes(self.get(pin)?)
     }
 }
 

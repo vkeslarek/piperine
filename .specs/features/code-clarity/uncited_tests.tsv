@@ -445,3 +445,12 @@ piperine-abi	(unit tests) shape/specification.rs	the_trace_record_aspect_has_its
 piperine-abi	(unit tests) function_kind.rs	a_function_that_only_reads_is_neither	kept: cited by the device-abi-simplification proof ledger at T87
 piperine-abi	(unit tests) function_kind.rs	a_function_whose_only_write_is_a_trace_is_analog	kept: cited by the device-abi-simplification proof ledger at T87
 piperine-abi	(unit tests) function_kind.rs	the_analog_writes_decide_when_both_sorts_are_written	kept: cited by the device-abi-simplification proof ledger at T87
+piperine-abi	(unit tests) lens.rs	a_commit_site_commits_a_copy_or_fires	kept: cited by the device-abi-simplification proof ledger at T87
+piperine-abi	(unit tests) lens.rs	a_read_that_does_not_exist_or_does_not_fit_is_a_fault	kept: cited by the device-abi-simplification proof ledger at T87
+piperine-abi	(unit tests) lens.rs	a_refused_commit_is_a_fault_with_the_status	kept: cited by the device-abi-simplification proof ledger at T87
+piperine-abi	(unit tests) lens.rs	a_whole_array_read_gives_an_array_view_or_a_fault	kept: cited by the device-abi-simplification proof ledger at T87
+piperine-abi	(unit tests) lens.rs	a_write_after_a_stimulus_strength_lands_one_cell_later	kept: cited by the device-abi-simplification proof ledger at T87
+piperine-abi	(unit tests) lens.rs	no_method_of_a_lens_returns_a_reference_to_a_typed_value	kept: cited by the device-abi-simplification proof ledger at T87
+piperine-abi	(unit tests) lens.rs	partials_are_given_in_declared_order_and_wanted_by_seed	kept: cited by the device-abi-simplification proof ledger at T87
+piperine-abi	(unit tests) lens.rs	write_starts_skip_the_imaginary_cell_of_a_stimulus	kept: cited by the device-abi-simplification proof ledger at T87
+piperine-abi	(unit tests) shape/specification.rs	a_whole_array_read_records_the_length_of_an_array_view	kept: cited by the device-abi-simplification proof ledger at T87

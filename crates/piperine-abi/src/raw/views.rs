@@ -342,6 +342,16 @@ pub unsafe trait PlainOldData: Copy + 'static {
         Some(unsafe { &mut *bytes.as_mut_ptr().cast::<Self>() })
     }
 
+    /// A copy of the first `size_of::<Self>()` bytes of `bytes`, whatever their address: `None` when they are too few.
+    fn copy_from_bytes(bytes: &[u8]) -> Option<Self> {
+        if bytes.len() < size_of::<Self>() {
+            return None;
+        }
+        // SAFETY: `Self` is `PlainOldData`, so every bit pattern is a value; the bytes are enough (checked above)
+        // and `read_unaligned` asks for no alignment.
+        Some(unsafe { bytes.as_ptr().cast::<Self>().read_unaligned() })
+    }
+
     /// The bytes of a `PlainOldData` value.
     fn as_bytes(&self) -> &[u8] {
         // SAFETY: abi.md §12: a `PlainOldData` has no padding, so all `size_of::<Self>()`

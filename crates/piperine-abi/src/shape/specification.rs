@@ -3,7 +3,7 @@
 //! enums in qualified variants that convert to their constants. No bare number
 //! names a kind or a flag in authored code.
 
-use crate::raw::{PlainOldData, ShapeLayout};
+use crate::raw::{ArrayView, PlainOldData, ShapeLayout};
 use crate::shape::index::{
     CommitSiteIndex, ContinuousPinIndex, CrossingIndex, DiscretePinIndex, EventPinIndex, LimitIndex, OperatingPointVariableIndex, ReadPosition,
     SmallSignalSourceIndex, TermIndex, TraceIndex, WritePosition,
@@ -966,7 +966,18 @@ impl<'a> FunctionSpecification<'a> {
 
     /// Adds a read of the type `T`, whose byte length the read records.
     pub fn read<T: PlainOldData>(&mut self, read: Read) -> ReadPosition {
-        self.reads.push(TypedRead { read, byte_length: size_of::<T>() as u32 });
+        self.record_read(read, size_of::<T>() as u32)
+    }
+
+    /// Adds a read of a whole array pin, which the reader sees as an array view of the length of
+    /// `ArrayView` (ABI §7.1). The read is made a whole-array read here.
+    pub fn read_array(&mut self, read: Read) -> ReadPosition {
+        self.record_read(read.whole_array(), size_of::<ArrayView>() as u32)
+    }
+
+    /// Records a read with the byte length of its type and gives its position.
+    fn record_read(&mut self, read: Read, byte_length: u32) -> ReadPosition {
+        self.reads.push(TypedRead { read, byte_length });
         ReadPosition::at(self.reads.len() as u32 - 1)
     }
 
@@ -1065,7 +1076,17 @@ impl<'a> ReactionSpecification<'a> {
 
     /// Adds a read of the type `T`, whose byte length the read records.
     pub fn read<T: PlainOldData>(&mut self, read: Read) -> ReadPosition {
-        self.reads.push(TypedRead { read, byte_length: size_of::<T>() as u32 });
+        self.record_read(read, size_of::<T>() as u32)
+    }
+
+    /// Adds a read of a whole array pin, which the reader sees as an array view (ABI §7.1).
+    pub fn read_array(&mut self, read: Read) -> ReadPosition {
+        self.record_read(read.whole_array(), size_of::<ArrayView>() as u32)
+    }
+
+    /// Records a read with the byte length of its type and gives its position.
+    fn record_read(&mut self, read: Read, byte_length: u32) -> ReadPosition {
+        self.reads.push(TypedRead { read, byte_length });
         ReadPosition::at(self.reads.len() as u32 - 1)
     }
 
@@ -1595,5 +1616,17 @@ mod tests {
         let site = CommitSiteSpecification::event_pin(EventPinIndex::at(0));
         assert_eq!(site.minimum_delay, 0.0);
         assert_eq!(site.minimum_delay(1e-9).minimum_delay, 1e-9);
+    }
+
+    #[test]
+    fn a_whole_array_read_records_the_length_of_an_array_view() {
+        let mut function = FunctionSpecification::new("f");
+        let position = function.read_array(Read::discrete_pin_value(DiscretePinIndex::at(2)));
+        assert_eq!(position.position(), 0);
+        assert_eq!(function.reads[0].byte_length as usize, size_of::<ArrayView>());
+        assert_eq!(function.reads[0].read.element_number(), u64::MAX);
+        let mut reaction = ReactionSpecification::new("r");
+        reaction.read_array(Read::discrete_pin_value(DiscretePinIndex::at(2)));
+        assert_eq!((reaction.reads[0].byte_length as usize, reaction.reads[0].read.element_number()), (size_of::<ArrayView>(), u64::MAX));
     }
 }

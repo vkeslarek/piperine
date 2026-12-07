@@ -1287,9 +1287,9 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] `a_value_is_read_and_written_through_an_unaligned_pointer` passes with a buffer at an odd address
-- [ ] no method of a lens returns a reference to a typed value
-- [ ] Gate check passes: Quick (`cargo test -p piperine-abi`)
+- [x] `a_value_is_read_and_written_through_an_unaligned_pointer` passes with a buffer at an odd address
+- [x] no method of a lens returns a reference to a typed value
+- [x] Gate check passes: Quick (`cargo test -p piperine-abi`)
 
 **Tests**: unit
 **Gate**: quick

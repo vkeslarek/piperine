@@ -1,0 +1,310 @@
+//! The lenses over a call's frame (ABI §8): what a device sees when it runs a function or a reaction. A lens
+//! hands out copies only: a typed value is read by copy through a pointer of any alignment (ABI §8.1.3) and
+//! written by copy, so no method returns a reference to a typed value. A lens speaks in the positions the author
+//! was given by the specification, and translates them to the cells of the present frame.
+
+use std::cell::RefCell;
+
+use crate::device::{DeviceEval, DeviceReact, DeviceReads, Fault};
+use crate::raw::{ArrayView, PlainOldData, ShapeFunction, part, status};
+use crate::shape::index::{CommitSiteIndex, ReadPosition, WritePosition};
+
+/// Where each authored write of one function starts among the cells of the present frame. A stimulus strength is
+/// the two cells `RE` and `IM`, so every write after it is one cell later than its position.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WriteStarts {
+    starts: Vec<u32>,
+}
+
+impl WriteStarts {
+    /// The starts of the writes of a present function: a cell opens a write unless it is an `IM` cell.
+    pub fn of(function: &ShapeFunction<'_>) -> Self {
+        let starts = function.writes.iter().enumerate().filter(|(_, cell)| cell.part != part::IM).map(|(at, _)| at as u32).collect();
+        Self { starts }
+    }
+
+    /// The present cells of an authored write, among `total` cells; `None` for a write that does not exist.
+    fn cells(&self, position: WritePosition, total: usize) -> Option<std::ops::Range<usize>> {
+        let first = *self.starts.get(position.position() as usize)? as usize;
+        let end = self.starts.get(position.position() as usize + 1).map_or(total, |next| *next as usize);
+        Some(first..end)
+    }
+
+    /// The number of authored writes.
+    pub fn len(&self) -> usize {
+        self.starts.len()
+    }
+
+    /// Whether the function writes nothing.
+    pub fn is_empty(&self) -> bool {
+        self.starts.is_empty()
+    }
+}
+
+/// Copies of typed values out of the cells of a frame.
+struct FrameReading;
+
+impl FrameReading {
+    /// A copy of the type `T` from the read at `position`.
+    fn value<T: PlainOldData>(reads: &DeviceReads<'_>, position: ReadPosition) -> Result<T, Fault> {
+        let bytes = Self::cell(reads, position)?;
+        T::copy_from_bytes(bytes)
+            .ok_or_else(|| Fault::new(status::FAULT, format!("read {} holds {} bytes, too few for {} bytes", position.position(), bytes.len(), size_of::<T>())))
+    }
+
+    /// The bytes of the read at `position`.
+    fn cell<'a>(reads: &DeviceReads<'a>, position: ReadPosition) -> Result<&'a [u8], Fault> {
+        let at = position.position() as usize;
+        if at >= reads.reads() {
+            return Err(Fault::new(status::FAULT, format!("read {at} does not exist: the call has {} reads", reads.reads())));
+        }
+        Ok(reads.bytes(at))
+    }
+}
+
+/// The lens of a function: its reads, its writes, its partials.
+#[derive(Debug)]
+pub struct FunctionFrameLens<'a> {
+    frame: DeviceEval<'a>,
+    starts: &'a WriteStarts,
+}
+
+impl<'a> FunctionFrameLens<'a> {
+    /// A lens over a frame already cut to the cells of the function, with the starts of its writes.
+    pub fn new(frame: DeviceEval<'a>, starts: &'a WriteStarts) -> Self {
+        Self { frame, starts }
+    }
+
+    /// A copy of the type `T` from the read at `position`.
+    pub fn read<T: PlainOldData>(&self, position: ReadPosition) -> Result<T, Fault> {
+        FrameReading::value(&self.frame, position)
+    }
+
+    /// The array a whole-array read holds, as the view the call lends (ABI §8.6).
+    pub fn array(&self, position: ReadPosition) -> Result<ArrayView, Fault> {
+        let bytes = FrameReading::cell(&self.frame, position)?;
+        ArrayView::from_bytes(bytes)
+            .ok_or_else(|| Fault::new(status::FAULT, format!("read {} holds {} bytes, too few for an array view", position.position(), bytes.len())))
+    }
+
+    /// Writes a copy of `value` to the write at `position`. A strength of two cells is written across both.
+    pub fn write<T: PlainOldData>(&mut self, position: WritePosition, value: &T) -> Result<(), Fault> {
+        let bytes = value.as_bytes();
+        let Some(cells) = self.starts.cells(position, self.frame.writes()) else {
+            return Err(Fault::new(status::FAULT, format!("write {} does not exist: the function has {}", position.position(), self.starts.len())));
+        };
+        let held: usize = cells.clone().map(|cell| self.frame.out_bytes(cell).len()).sum();
+        if held != bytes.len() {
+            return Err(Fault::new(status::FAULT, format!("write {} holds {held} bytes, not {}", position.position(), bytes.len())));
+        }
+        let mut copied = 0;
+        for cell in cells {
+            let target = self.frame.out_bytes(cell);
+            let length = target.len();
+            target.copy_from_slice(&bytes[copied..copied + length]);
+            copied += length;
+        }
+        Ok(())
+    }
+
+    /// Gives the values of the partials, one per declared partial, in the order they were declared.
+    pub fn partials(&mut self, values: &[f64]) -> Result<(), Fault> {
+        let jacobian = self.frame.jacobian();
+        if jacobian.len() != values.len() {
+            return Err(Fault::new(status::FAULT, format!("{} partials given, {} declared", values.len(), jacobian.len())));
+        }
+        jacobian.copy_from_slice(values);
+        Ok(())
+    }
+
+    /// Whether the caller wants the partial declared `partial`th.
+    pub fn wanted(&self, partial: usize) -> bool {
+        self.frame.wanted(partial)
+    }
+}
+
+/// The lens of a reaction: its reads and its commit sites.
+pub struct ReactionFrameLens<'a> {
+    frame: RefCell<DeviceReact<'a>>,
+}
+
+impl<'a> ReactionFrameLens<'a> {
+    /// A lens over a frame already cut to the cells of the reaction.
+    pub fn new(frame: DeviceReact<'a>) -> Self {
+        Self { frame: RefCell::new(frame) }
+    }
+
+    /// A copy of the type `T` from the read at `position`.
+    pub fn read<T: PlainOldData>(&self, position: ReadPosition) -> Result<T, Fault> {
+        let frame = self.frame.borrow();
+        FrameReading::value(&frame, position)
+    }
+
+    /// The commit site `site` of the reaction, to commit through.
+    pub fn commit_site(&self, site: CommitSiteIndex) -> CommitSiteHandle<'_, 'a> {
+        CommitSiteHandle { frame: &self.frame, statement: site.position() }
+    }
+}
+
+/// A commit site of the running reaction: the one place a reaction commits through.
+pub struct CommitSiteHandle<'l, 'a> {
+    frame: &'l RefCell<DeviceReact<'a>>,
+    statement: u32,
+}
+
+impl<'l, 'a> CommitSiteHandle<'l, 'a> {
+    /// Commits a copy of `value`, due `after` seconds later.
+    pub fn commit<T: PlainOldData>(&self, value: &T, after: f64) -> Result<(), Fault> {
+        self.frame_for_commit()?.commit(self.statement, value.as_bytes(), after)
+    }
+
+    /// Commits a copy of `value` to the element `element` of an array pin, due `after` seconds later.
+    pub fn commit_element<T: PlainOldData>(&self, element: u64, value: &T, after: f64) -> Result<(), Fault> {
+        self.frame_for_commit()?.commit_element(self.statement, element, value.as_bytes(), after)
+    }
+
+    /// Fires an event pin, due `after` seconds later.
+    pub fn fire(&self, after: f64) -> Result<(), Fault> {
+        self.frame_for_commit()?.commit(self.statement, &[], after)
+    }
+
+    /// The frame, borrowed for one commit.
+    fn frame_for_commit(&self) -> Result<std::cell::RefMut<'l, DeviceReact<'a>>, Fault> {
+        self.frame.try_borrow_mut().map_err(|_| Fault::new(status::FAULT, "a commit was made while another was running".to_string()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::device::DeviceEval;
+    use crate::shape::builder::ShapeBuilder;
+    use crate::shape::specification::{
+        FunctionSpecification, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, Write,
+    };
+
+    /// A buffer of `bytes` shifted one byte from an aligned start, so that it is at an odd address.
+    #[repr(C, align(8))]
+    struct OddAddressBuffer([u8; 17]);
+
+    #[test]
+    fn a_value_is_read_and_written_through_an_unaligned_pointer() {
+        let mut buffer = OddAddressBuffer([0; 17]);
+        buffer.0[1..9].copy_from_slice(&2.5f64.to_le_bytes());
+        assert_eq!(buffer.0[1..].as_ptr() as usize % 8, 1);
+        let mut output = OddAddressBuffer([0; 17]);
+        let starts = WriteStarts { starts: vec![0] };
+        let mut jacobian = [];
+        let frame = DeviceEval::new(vec![&buffer.0[1..9]], vec![&mut output.0[1..9]], &[], &mut jacobian);
+        let mut lens = FunctionFrameLens::new(frame, &starts);
+        assert_eq!(lens.read::<f64>(ReadPosition::at(0)), Ok(2.5));
+        lens.write(WritePosition::at(0), &4.0f64).expect("the write fits");
+        drop(lens);
+        assert_eq!(f64::from_le_bytes(output.0[1..9].try_into().expect("8 bytes")), 4.0);
+    }
+
+    #[test]
+    fn a_read_that_does_not_exist_or_does_not_fit_is_a_fault() {
+        let small = [0u8; 4];
+        let starts = WriteStarts { starts: vec![] };
+        let mut jacobian = [];
+        let lens = FunctionFrameLens::new(DeviceEval::new(vec![&small], vec![], &[], &mut jacobian), &starts);
+        assert!(lens.read::<f64>(ReadPosition::at(0)).is_err());
+        assert!(lens.read::<u8>(ReadPosition::at(1)).is_err());
+        assert_eq!(lens.read::<u32>(ReadPosition::at(0)), Ok(0));
+    }
+
+    #[test]
+    fn a_write_after_a_stimulus_strength_lands_one_cell_later() {
+        let mut real = [0u8; 8];
+        let mut imaginary = [0u8; 8];
+        let mut after = [0u8; 8];
+        let starts = WriteStarts { starts: vec![0, 2] };
+        let mut jacobian = [];
+        let frame = DeviceEval::new(vec![], vec![&mut real, &mut imaginary, &mut after], &[], &mut jacobian);
+        let mut lens = FunctionFrameLens::new(frame, &starts);
+        lens.write(WritePosition::at(0), &[1.0f64, 2.0f64]).expect("the strength spans two cells");
+        lens.write(WritePosition::at(1), &3.0f64).expect("the next write is the third cell");
+        assert!(lens.write(WritePosition::at(1), &[1.0f64, 2.0f64]).is_err(), "sixteen bytes do not fit one cell");
+        assert!(lens.write(WritePosition::at(2), &1.0f64).is_err(), "a write that does not exist");
+        drop(lens);
+        assert_eq!((f64::from_le_bytes(real), f64::from_le_bytes(imaginary), f64::from_le_bytes(after)), (1.0, 2.0, 3.0));
+    }
+
+    #[test]
+    fn partials_are_given_in_declared_order_and_wanted_by_seed() {
+        let starts = WriteStarts { starts: vec![] };
+        let seed = [1u8, 0];
+        let mut jacobian = [0.0; 2];
+        let mut lens = FunctionFrameLens::new(DeviceEval::new(vec![], vec![], &seed, &mut jacobian), &starts);
+        assert!(lens.wanted(0) && !lens.wanted(1) && !lens.wanted(2));
+        assert!(lens.partials(&[1.0]).is_err(), "one value for two partials");
+        lens.partials(&[1.5, -1.5]).expect("two values for two partials");
+        drop(lens);
+        assert_eq!(jacobian, [1.5, -1.5]);
+    }
+
+    #[test]
+    fn a_whole_array_read_gives_an_array_view_or_a_fault() {
+        let starts = WriteStarts { starts: vec![] };
+        let short = [0u8; 4];
+        let mut jacobian = [];
+        let lens = FunctionFrameLens::new(DeviceEval::new(vec![&short], vec![], &[], &mut jacobian), &starts);
+        assert!(lens.array(ReadPosition::at(0)).is_err(), "four bytes hold no view");
+        assert!(lens.array(ReadPosition::at(1)).is_err(), "a read that does not exist");
+    }
+
+    #[test]
+    fn write_starts_skip_the_imaginary_cell_of_a_stimulus() {
+        let mut builder = ShapeBuilder::new();
+        let stimulus = builder.small_signal_source(SmallSignalSourceSpecification::new("drive", SmallSignalSourceKind::Stimulus));
+        let term = builder.term(TermSpecification::new("t", TermOperator::Direct, TermEnd::Ground, TermEnd::Ground));
+        let mut function = FunctionSpecification::new("f");
+        function.write::<[f64; 2]>(Write::small_signal_source_strength(stimulus));
+        function.write::<f64>(Write::term_value(term));
+        builder.function(function);
+        let shared = builder.freeze().expect("the shape freezes");
+        let function = shared.raw().functions.get(0).expect("one function");
+        assert_eq!(function.writes.len(), 3, "the strength is two cells");
+        assert_eq!(WriteStarts::of(function), WriteStarts { starts: vec![0, 2] });
+    }
+
+    /// The commits a reaction frame saw.
+    struct CommitLog {
+        seen: Vec<(u32, u32, Vec<u8>, f64)>,
+    }
+
+    #[test]
+    fn a_commit_site_commits_a_copy_or_fires() {
+        let mut log = CommitLog { seen: Vec::new() };
+        let data = [7u8];
+        let mut sink = |statement: u32, offset: u32, bytes: &[u8], after: f64| {
+            log.seen.push((statement, offset, bytes.to_vec(), after));
+            status::OK
+        };
+        let lens = ReactionFrameLens::new(DeviceReact::new(vec![&data], &mut sink));
+        assert_eq!(lens.read::<u8>(ReadPosition::at(0)), Ok(7));
+        assert!(lens.read::<u8>(ReadPosition::at(1)).is_err());
+        lens.commit_site(CommitSiteIndex::at(1)).commit(&0x0102u16, 0.5).expect("the commit is queued");
+        lens.commit_site(CommitSiteIndex::at(0)).fire(1e-9).expect("the event fires");
+        assert!(lens.commit_site(CommitSiteIndex::at(0)).commit_element(3, &1u8, 0.0).is_err(), "the host has no element commits");
+        drop(lens);
+        assert_eq!(log.seen, vec![(1, 0, vec![2, 1], 0.5), (0, 0, vec![], 1e-9)]);
+    }
+
+    #[test]
+    fn a_refused_commit_is_a_fault_with_the_status() {
+        let mut sink = |_: u32, _: u32, _: &[u8], _: f64| status::FAULT;
+        let lens = ReactionFrameLens::new(DeviceReact::new(vec![], &mut sink));
+        assert_eq!(lens.commit_site(CommitSiteIndex::at(0)).fire(0.0).expect_err("refused").code, status::FAULT);
+    }
+
+    #[test]
+    fn no_method_of_a_lens_returns_a_reference_to_a_typed_value() {
+        let source = include_str!("lens.rs");
+        let production = &source[..source.find("#[cfg(test)]").expect("the tests follow")];
+        let returning_references: Vec<&str> =
+            production.lines().filter(|line| line.contains("pub fn") && (line.contains("-> &") || line.contains("<&"))).collect();
+        assert!(returning_references.is_empty(), "{returning_references:?}");
+    }
+}
