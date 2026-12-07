@@ -21,18 +21,18 @@ use piperine_abi::shape::specification::{
 };
 use piperine_abi::thunk::Thunk;
 
-/// A device on the authoring surface: two parameters whose table order is not the order of their names, a term,
-/// a stimulus, and reactions that commit and fire.
+/// A device on the authoring surface: two parameters declared after a private discrete pin, so that a parameter's
+/// present pin is not its row of the discrete table, a term, a stimulus, and reactions that commit and fire.
 struct Tap {
     gain: f64,
     bias: f64,
 }
 
 impl Tap {
-    /// The discrete pin of the parameter `gain`, the first row of its table and the second parameter by name.
-    const GAIN: DiscretePinIndex = DiscretePinIndex::at(0);
-    /// The discrete pin of the parameter `bias`.
-    const BIAS: DiscretePinIndex = DiscretePinIndex::at(1);
+    /// The discrete pin of the parameter `gain`: the second row of its table, and present pin 0.
+    const GAIN: DiscretePinIndex = DiscretePinIndex::at(1);
+    /// The discrete pin of the parameter `bias`: the third row of its table, and present pin 1.
+    const BIAS: DiscretePinIndex = DiscretePinIndex::at(2);
     /// The value of `gain` that makes `create` panic.
     const PANICKING_GAIN: f64 = 13.0;
     /// The value of `gain` for which `create` asks for another shape.
@@ -46,12 +46,12 @@ impl Tap {
     /// The shape every tap shares.
     fn shape() -> SharedShape {
         let mut builder = ShapeBuilder::new();
+        let q = builder.discrete_pin(DiscretePinSpecification::new("q", &BIT, Linkage::private()));
         builder.discrete_pin(DiscretePinSpecification::new("gain", &F64, Linkage::parameter()).initial_value(&Self::GAIN_DEFAULT));
         builder.discrete_pin(DiscretePinSpecification::new("bias", &F64, Linkage::parameter()).initial_value(&Self::BIAS_DEFAULT));
         let p = builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
         let n = builder.continuous_pin(ContinuousPinSpecification::new("n", Linkage::port(1)));
         let clock = builder.event_pin(EventPinSpecification::new("clock", Linkage::port(2)));
-        let q = builder.discrete_pin(DiscretePinSpecification::new("q", &BIT, Linkage::private()));
         let memory = builder.discrete_pin(DiscretePinSpecification::new("memory", &BYTE, Linkage::private()).element_count(4));
         let done = builder.event_pin(EventPinSpecification::new("done", Linkage::private()));
         let term = builder.term(TermSpecification::new("i", TermOperator::Direct, TermEnd::Pin(p), TermEnd::Pin(n)));
@@ -205,8 +205,8 @@ fn a_device_on_the_new_traits_is_created_evaluated_and_runs_its_reactions_throug
     let device_type = Tap::device_type();
     assert_eq!(device_type.name().as_str(), "tap");
     let names: Vec<&str> = device_type.prototype().pins.iter().map(|pin| pin.name.as_str()).collect();
-    assert_eq!(names, ["bias", "gain", "p", "n", "clock", "q", "memory", "done"], "parameters by name, then ports, then the rest");
-    let handle = Handle::create(device_type, &[(1, &5.0f64.to_le_bytes()), (0, &7.0f64.to_le_bytes())]).expect("the tap is created");
+    assert_eq!(names, ["gain", "bias", "p", "n", "clock", "q", "memory", "done"], "parameters as declared, then ports, then the rest");
+    let handle = Handle::create(device_type, &[(0, &5.0f64.to_le_bytes()), (1, &7.0f64.to_le_bytes())]).expect("the tap is created");
     let (written, partials) = TapCalls::current(&handle, 2.0, 0.5, 5.0);
     assert_eq!(written, [5.0, 7.0, 7.5], "RE and IM of the stimulus, then the term one cell later");
     assert_eq!(partials, [5.0, -5.0]);
@@ -234,7 +234,7 @@ fn a_parameter_left_out_keeps_its_default_and_a_value_for_no_discrete_pin_is_ref
 
 #[test]
 fn a_panic_in_each_entry_returns_fault_with_its_text() {
-    let refused = Handle::create(Tap::device_type(), &[(1, &Tap::PANICKING_GAIN.to_le_bytes())]).err().expect("create panics");
+    let refused = Handle::create(Tap::device_type(), &[(0, &Tap::PANICKING_GAIN.to_le_bytes())]).err().expect("create panics");
     assert_eq!(refused.status, status::FAULT);
     assert!(refused.message.contains("gain 13 panicked on purpose"), "{}", refused.message);
     let mut handle = Handle::create(Tap::device_type(), &[]).expect("the tap is created");
@@ -254,7 +254,7 @@ fn another_shape_is_reshape_from_evaluate_only() {
     let reacted = handle.react(2, &[], &mut |_: CallerCommit<'_>| status::OK).expect_err("react asks for another shape");
     assert_eq!(reacted.status, status::FAULT);
     assert!(reacted.message.contains("react asked for another shape, which only evaluate may"), "{}", reacted.message);
-    let created = Handle::create(Tap::device_type(), &[(1, &Tap::RESHAPING_GAIN.to_le_bytes())]).err().expect("create asks for another shape");
+    let created = Handle::create(Tap::device_type(), &[(0, &Tap::RESHAPING_GAIN.to_le_bytes())]).err().expect("create asks for another shape");
     assert_eq!(created.status, status::FAULT);
     assert!(created.message.contains("create asked for another shape, which only evaluate may"), "{}", created.message);
 }
@@ -264,7 +264,7 @@ fn made_by_carries_the_factory_as_the_data_of_its_device_type() {
     static FACTORY: TapFactory = TapFactory { scale: 10.0 };
     let device_type: &'static CallModule = Box::leak(Box::new(DeviceType::made_by("scaled tap", &FACTORY)));
     assert_eq!(device_type.data(), (&FACTORY as *const TapFactory).cast());
-    let handle = Handle::create(device_type, &[(0, &2.0f64.to_le_bytes())]).expect("the factory makes a tap");
+    let handle = Handle::create(device_type, &[(1, &2.0f64.to_le_bytes())]).expect("the factory makes a tap");
     assert_eq!(TapCalls::current(&handle, 1.0, 0.0, 3.0).0, [3.0, 20.0, 3.0], "bias 2 scaled by the factory's 10");
     assert_eq!(TapCalls::call(&handle, 1).expect_err("evaluate panics").status, status::FAULT);
 }

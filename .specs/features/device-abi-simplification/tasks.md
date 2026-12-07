@@ -1329,7 +1329,7 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] six comparisons pass, each naming the entry on a difference
+- [x] six comparisons pass, each naming the entry on a difference
 - [x] Gate check passes: Quick (`cargo test -p piperine-abi`, `cargo test -p piperine-device-fixtures`)
 
 **Tests**: integration

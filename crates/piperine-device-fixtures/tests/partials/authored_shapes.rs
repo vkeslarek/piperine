@@ -1,7 +1,6 @@
 //! The six worked examples of abi.md §11 on the authoring surface against the present fixtures of the same
 //! name: each lowers to a raw shape equal, entry by entry, to the present one's, and answers the same bytes, the
-//! same partials and the same commits to the same reads. The diode is the one pair whose shapes differ, and the
-//! test of it names where: the authoring surface orders parameters by name, the present fixture by declaration.
+//! same partials and the same commits to the same reads.
 
 use std::sync::OnceLock;
 
@@ -154,11 +153,9 @@ fn the_dac_lowers_to_the_present_shape_and_answers_the_same_bytes() {
 }
 
 #[test]
-fn the_diode_answers_the_same_bytes_and_differs_from_the_present_shape_in_the_order_of_its_parameters() {
+fn the_diode_lowers_to_the_present_shape_and_answers_the_same_bytes() {
     let pair = ExampleTwins::diode();
-    let difference = pair.shape_difference().expect("the parameters are ordered by name, the present diode's by declaration");
-    assert!(difference.starts_with("pin 0: expected `is`"), "{difference}");
-    assert!(difference.contains("found `cj0`"), "{difference}");
+    assert_eq!(pair.shape_difference(), None);
     let junction = |extra: &[f64]| ExampleTwins::reals(extra);
     let limit = [ExampleTwins::reals(&[0.8, 0.0, 1e-14, 1.0, 300.0, 0.6]), vec![vec![1], vec![0]]].concat();
     pair.assert_same_answer(0, &limit);

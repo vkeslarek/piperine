@@ -1,8 +1,8 @@
 //! The lowering of step A of the migration (proposal §7.2): what a
 //! [`ShapeBuilder`] holds, written as the present raw `Shape`, item by item.
 //! The three pin tables become one list of pins (the parameters in the order
-//! of their names, then the ports in the order of their positions, then every
-//! other pin); a linkage becomes a role and a global; the analog tables become
+//! they were declared, then the ports in the order of their positions, then
+//! every other pin); a linkage becomes a role and a global; the analog tables become
 //! inputs and watches; a step bound becomes a `CAP` watch; a stimulus
 //! strength becomes the two cells `RE` and `IM`. Written to be deleted when
 //! the raw layout flips (step D).
@@ -104,13 +104,15 @@ impl<'b, 'a> Lowering<'b, 'a> {
 
     // ─── Pins ───────────────────────────────────────────────────────────────
 
-    /// The rows of the three pin tables in present order: parameters by name, ports by position, then the rest.
+    /// The rows of the three pin tables in present order: parameters in the order they were declared (their order
+    /// in their table, the tables in the order of the rest), ports by position, then the rest. A parameter is
+    /// linked and written by its name (ABI §5.2), so two of one name are refused.
     fn pin_order(&self) -> Result<Vec<TablePin>, ShapeRefused> {
         let every = self.every_pin();
-        let mut parameters: Vec<&(TablePin, Linkage, &str)> = every.iter().filter(|row| row.1.kind() == LinkageKind::Parameter).collect();
-        parameters.sort_by_key(|row| row.2);
-        if let Some(pair) = parameters.windows(2).find(|pair| pair[0].2 == pair[1].2) {
-            return Err(ShapeRefused::ParameterNamedTwice { name: pair[0].2.to_string() });
+        let parameters: Vec<&(TablePin, Linkage, &str)> = every.iter().filter(|row| row.1.kind() == LinkageKind::Parameter).collect();
+        let repeated = parameters.iter().enumerate().find(|(at, row)| parameters[..*at].iter().any(|earlier| earlier.2 == row.2));
+        if let Some((_, row)) = repeated {
+            return Err(ShapeRefused::ParameterNamedTwice { name: row.2.to_string() });
         }
         let mut ports: Vec<&(TablePin, Linkage, &str)> = every.iter().filter(|row| row.1.kind() == LinkageKind::Port).collect();
         let positions: Vec<u32> = ports.iter().map(|row| row.1.port_position()).collect();
@@ -285,8 +287,10 @@ impl<'b, 'a> Lowering<'b, 'a> {
             let (ttol, etol) = (self.tolerance(crossing.time_tolerance, &entry)?, self.tolerance(crossing.value_tolerance, &entry)?);
             self.buffer.watch(WatchSpec { event, ttol, etol, ..Self::watch_of(crossing.name, crossing.origin, watch::CROSS, &F64) });
         }
+        // Only a `CROSS` watch reads `event`. A `VAR` writes 0 there, as the worked example of the previous contract
+        // (abi.md §11.2, the present diode) does; `TRACE` and `CAP` write `DEFAULT`, as the plan does.
         for variable in &self.builder.operating_point_variables {
-            self.buffer.watch(Self::watch_of(variable.name, variable.origin, watch::VAR, variable.layout));
+            self.buffer.watch(WatchSpec { event: 0, ..Self::watch_of(variable.name, variable.origin, watch::VAR, variable.layout) });
         }
         for trace in &self.builder.traces {
             self.buffer.watch(Self::watch_of(trace.name, trace.origin, watch::TRACE, trace.layout));
@@ -505,7 +509,7 @@ mod tests {
     }
 
     #[test]
-    fn the_three_pin_tables_lower_to_parameters_by_name_then_ports_by_position_then_the_rest() {
+    fn the_three_pin_tables_lower_to_parameters_in_declared_order_then_ports_by_position_then_the_rest() {
         let mut builder = ShapeBuilder::new();
         builder.continuous_pin(ContinuousPinSpecification::new("inner", Linkage::private()));
         builder.continuous_pin(ContinuousPinSpecification::new("second", Linkage::port(1)));
@@ -515,7 +519,7 @@ mod tests {
         builder.discrete_pin(DiscretePinSpecification::new("state", &BYTE, Linkage::private()));
         builder.event_pin(EventPinSpecification::new("third", Linkage::port(2)));
         builder.event_pin(EventPinSpecification::new("tick", Linkage::private()));
-        assert_eq!(Lowered::of(&builder).pin_names(), ["alpha", "zeta", "first", "second", "third", "inner", "state", "tick"]);
+        assert_eq!(Lowered::of(&builder).pin_names(), ["zeta", "alpha", "first", "second", "third", "inner", "state", "tick"]);
     }
 
     #[test]
@@ -647,7 +651,7 @@ mod tests {
             .collect();
         assert_eq!(watches, [
             ("above", watch::CROSS, 8, 1, 0, DEFAULT),
-            ("gm", watch::VAR, 8, DEFAULT, DEFAULT, DEFAULT),
+            ("gm", watch::VAR, 8, 0, DEFAULT, DEFAULT),
             ("record", watch::TRACE, 1, DEFAULT, DEFAULT, DEFAULT),
         ]);
     }
@@ -753,7 +757,7 @@ mod tests {
     }
 
     #[test]
-    fn a_parameter_lowers_to_the_pin_a_value_names_in_the_order_of_its_name() {
+    fn a_parameter_lowers_to_the_pin_a_value_names_in_the_order_it_was_declared() {
         let mut builder = ShapeBuilder::new();
         builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
         let resistance = builder.discrete_pin(DiscretePinSpecification::new("r", &F64, Linkage::parameter()).initial_value(&[0; 8]));
@@ -763,10 +767,10 @@ mod tests {
         function.read::<f64>(Read::discrete_pin_value(gain));
         builder.function(function);
         let lowered = Lowered::of(&builder);
-        assert_eq!((lowered.pin(0).name.as_str(), lowered.pin(0).role), ("gain", role::PARAM));
-        assert_eq!((lowered.pin(1).name.as_str(), lowered.pin(1).role), ("r", role::PARAM));
+        assert_eq!((lowered.pin(0).name.as_str(), lowered.pin(0).role), ("r", role::PARAM));
+        assert_eq!((lowered.pin(1).name.as_str(), lowered.pin(1).role), ("gain", role::PARAM));
         let reads: Vec<u32> = lowered.shape().functions.get(0).expect("a function").reads.iter().map(|read| read.index).collect();
-        assert_eq!(reads, [1, 0]);
+        assert_eq!(reads, [0, 1]);
     }
 
     #[test]
