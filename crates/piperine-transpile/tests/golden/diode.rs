@@ -4,8 +4,11 @@ pub mod runtime;
 
 use piperine_abi::device::{Device, DeviceEval, DeviceFlow, DeviceReact, DeviceValues, Fault};
 use piperine_abi::layout::{BIT, F64, HIGH, LOW};
-use piperine_abi::raw::{CallModule, DEFAULT, Library, Partial, RawShape, ShapeCell, ambient, cell, global, input, op, part, pin_flag, role};
-use piperine_abi::shape::{InputSpec, PinSpec, ShapeBuffer, ShapeFunctionSpec, ShapeRef, TermSpec};
+use piperine_abi::raw::{CallModule, Library, RawShape};
+use piperine_abi::shape::ShapeRef;
+use piperine_abi::shape::builder::ShapeBuilder;
+use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, LimitIndex, ReadPosition, TermIndex, WritePosition};
+use piperine_abi::shape::specification::{ContinuousPinSpecification, DiscretePinFlag, DiscretePinSpecification, FunctionSpecification, LimitSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification, Write};
 use piperine_abi::thunk::{library, module};
 use runtime::{RealDual, RuntimeReal};
 use std::sync::{Arc, OnceLock};
@@ -55,121 +58,89 @@ pub mod diode {
         fn shape() -> &'static ShapeRef {
             static SHAPE: OnceLock<ShapeRef> = OnceLock::new();
             SHAPE.get_or_init(|| {
-                let mut s = ShapeBuffer::new();
+                let mut s = ShapeBuilder::new();
                 // pin 0 `is` @ devices.msl:32:5
-                s.pin(PinSpec { origin: "devices.msl:32:5", flags: pin_flag::HAS_INIT | pin_flag::HAS_CHECK, initial_value: &f64::to_le_bytes(1e-14), check: 7, ..PinSpec::discrete("is", role::PARAM, &F64) });
+                s.discrete_pin(DiscretePinSpecification::new("is", &F64, Linkage::parameter()).origin("devices.msl:32:5").initial_value(&f64::to_le_bytes(1e-14)));
                 // pin 1 `n` @ devices.msl:33:5
-                s.pin(PinSpec { origin: "devices.msl:33:5", flags: pin_flag::HAS_INIT | pin_flag::HAS_CHECK, initial_value: &f64::to_le_bytes(1.0), check: 8, ..PinSpec::discrete("n", role::PARAM, &F64) });
+                s.discrete_pin(DiscretePinSpecification::new("n", &F64, Linkage::parameter()).origin("devices.msl:33:5").initial_value(&f64::to_le_bytes(1.0)));
                 // pin 2 `cj0` @ devices.msl:34:5
-                s.pin(PinSpec { origin: "devices.msl:34:5", flags: pin_flag::HAS_INIT | pin_flag::HAS_CHECK, initial_value: &f64::to_le_bytes(0.0), check: 9, ..PinSpec::discrete("cj0", role::PARAM, &F64) });
+                s.discrete_pin(DiscretePinSpecification::new("cj0", &F64, Linkage::parameter()).origin("devices.msl:34:5").initial_value(&f64::to_le_bytes(0.0)));
                 // pin 3 `a` @ devices.msl:31:18
-                s.pin(PinSpec { origin: "devices.msl:31:18", abstol: [1e-6, 1e-12], ..PinSpec::continuous("a", role::PORT) });
+                s.continuous_pin(ContinuousPinSpecification::new("a", Linkage::port(0)).origin("devices.msl:31:18").potential_tolerance(1e-6).flow_tolerance(1e-12));
                 // pin 4 `k` @ devices.msl:31:33
-                s.pin(PinSpec { origin: "devices.msl:31:33", abstol: [1e-6, 1e-12], ..PinSpec::continuous("k", role::PORT) });
+                s.continuous_pin(ContinuousPinSpecification::new("k", Linkage::port(1)).origin("devices.msl:31:33").potential_tolerance(1e-6).flow_tolerance(1e-12));
                 // pin 5 `temperature` @ devices.msl:31:1
-                s.pin(PinSpec { origin: "devices.msl:31:1", global: global::TEMPERATURE, ..PinSpec::discrete("temperature", role::GLOBAL, &F64) });
+                s.discrete_pin(DiscretePinSpecification::new("temperature", &F64, Linkage::temperature()).origin("devices.msl:31:1"));
                 // pin 6 `temperature_given` @ devices.msl:31:1
-                s.pin(PinSpec { origin: "devices.msl:31:1", global: global::TEMPERATURE_GIVEN, ..PinSpec::discrete("temperature_given", role::GLOBAL, &BIT) });
+                s.discrete_pin(DiscretePinSpecification::new("temperature_given", &BIT, Linkage::temperature_given()).origin("devices.msl:31:1"));
                 // pin 7 `check:is` @ devices.msl:32:5
-                s.pin(PinSpec { origin: "devices.msl:32:5", ..PinSpec::discrete("check:is", role::PRIVATE, &BIT) });
+                s.discrete_pin(DiscretePinSpecification::new("check:is", &BIT, Linkage::private()).origin("devices.msl:32:5").flag(DiscretePinFlag::WhereCondition));
                 // pin 8 `check:n` @ devices.msl:33:5
-                s.pin(PinSpec { origin: "devices.msl:33:5", ..PinSpec::discrete("check:n", role::PRIVATE, &BIT) });
+                s.discrete_pin(DiscretePinSpecification::new("check:n", &BIT, Linkage::private()).origin("devices.msl:33:5").flag(DiscretePinFlag::WhereCondition));
                 // pin 9 `check:cj0` @ devices.msl:34:5
-                s.pin(PinSpec { origin: "devices.msl:34:5", ..PinSpec::discrete("check:cj0", role::PRIVATE, &BIT) });
+                s.discrete_pin(DiscretePinSpecification::new("check:cj0", &BIT, Linkage::private()).origin("devices.msl:34:5").flag(DiscretePinFlag::WhereCondition));
                 // term 0 `b0.flow` @ devices.msl:41:17
-                s.term(TermSpec { name: "b0.flow", origin: "devices.msl:41:17", op: op::FLOW, plus: 3, minus: 4, abstol: DEFAULT, max: DEFAULT });
+                s.term(TermSpecification::new("b0.flow", TermOperator::Direct, TermEnd::Pin(ContinuousPinIndex::at(0)), TermEnd::Pin(ContinuousPinIndex::at(1))).origin("devices.msl:41:17"));
                 // term 1 `b0.charge` @ devices.msl:41:17
-                s.term(TermSpec { name: "b0.charge", origin: "devices.msl:41:17", op: op::DDT, plus: 3, minus: 4, abstol: DEFAULT, max: DEFAULT });
-                // input 0 `vd` @ devices.msl:39:17
-                s.input(InputSpec { name: "vd", origin: "devices.msl:39:17", kind: input::LIMIT });
+                s.term(TermSpecification::new("b0.charge", TermOperator::TimeDerivative, TermEnd::Pin(ContinuousPinIndex::at(0)), TermEnd::Pin(ContinuousPinIndex::at(1))).origin("devices.msl:41:17"));
+                // limit 0 `vd` @ devices.msl:39:17
+                s.limit(LimitSpecification::new("vd").origin("devices.msl:39:17"));
                 // function 0 `limit:vd` @ devices.msl:39:17
-                s.function(ShapeFunctionSpec {
-                    name: "limit:vd",
-                    origin: "devices.msl:39:17",
-                    reads: vec![
-                        ShapeCell { kind: cell::PIN, index: 3, part: part::VALUE }, // a
-                        ShapeCell { kind: cell::PIN, index: 4, part: part::VALUE }, // k
-                        ShapeCell { kind: cell::PIN, index: 0, part: part::VALUE }, // is
-                        ShapeCell { kind: cell::PIN, index: 1, part: part::VALUE }, // n
-                        ShapeCell { kind: cell::PIN, index: 5, part: part::VALUE }, // temperature
-                        ShapeCell { kind: cell::PIN, index: 6, part: part::VALUE }, // temperature_given
-                        ShapeCell { kind: cell::INPUT, index: 0, part: part::LAST }, // vd.LAST
-                        ShapeCell { kind: cell::INPUT, index: 0, part: part::AGE }, // vd.AGE
-                        ShapeCell { kind: cell::AMBIENT, index: ambient::STATIC, part: part::VALUE }, // STATIC
-                    ],
-                    writes: vec![
-                        ShapeCell { kind: cell::INPUT, index: 0, part: part::PROPOSED }, // vd.PROPOSED
-                        ShapeCell { kind: cell::INPUT, index: 0, part: part::LIMITED }, // vd.LIMITED
-                    ],
-                    partials: vec![
-                        Partial { write: 0, to: 0, read: 0, at: 0 }, // d vd.PROPOSED / d a
-                        Partial { write: 0, to: 0, read: 1, at: 0 }, // d vd.PROPOSED / d k
-                    ],
-                    ..ShapeFunctionSpec::default()
+                s.function({
+                    let mut function = FunctionSpecification::new("limit:vd").origin("devices.msl:39:17");
+                    function.read_bytes(Read::continuous_pin_value(ContinuousPinIndex::at(0)), 8); // a
+                    function.read_bytes(Read::continuous_pin_value(ContinuousPinIndex::at(1)), 8); // k
+                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(0)), 8); // is
+                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(1)), 8); // n
+                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(3)), 8); // temperature
+                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(4)), 1); // temperature_given
+                    function.read_bytes(Read::limit_previous(LimitIndex::at(0)), 8); // vd.previous
+                    function.read_bytes(Read::limit_age(LimitIndex::at(0)), 1); // vd.age
+                    function.read_bytes(Read::equilibrium(), 1); // equilibrium
+                    function.write_bytes(Write::limit_proposed(LimitIndex::at(0)), 8); // vd.proposed
+                    function.write_bytes(Write::limit_value(LimitIndex::at(0)), 8); // vd
+                    function.partial_at(WritePosition::at(0), 0, ReadPosition::at(0), 0); // d vd.proposed / d a
+                    function.partial_at(WritePosition::at(0), 0, ReadPosition::at(1), 0); // d vd.proposed / d k
+                    function
                 });
                 // function 1 `terms` @ devices.msl:31:1
-                s.function(ShapeFunctionSpec {
-                    name: "terms",
-                    origin: "devices.msl:31:1",
-                    reads: vec![
-                        ShapeCell { kind: cell::INPUT, index: 0, part: part::VALUE }, // vd
-                        ShapeCell { kind: cell::PIN, index: 0, part: part::VALUE }, // is
-                        ShapeCell { kind: cell::PIN, index: 1, part: part::VALUE }, // n
-                        ShapeCell { kind: cell::PIN, index: 2, part: part::VALUE }, // cj0
-                        ShapeCell { kind: cell::PIN, index: 5, part: part::VALUE }, // temperature
-                        ShapeCell { kind: cell::PIN, index: 6, part: part::VALUE }, // temperature_given
-                        ShapeCell { kind: cell::AMBIENT, index: ambient::GMIN, part: part::VALUE }, // GMIN
-                    ],
-                    writes: vec![
-                        ShapeCell { kind: cell::TERM, index: 0, part: part::VALUE }, // b0.flow
-                        ShapeCell { kind: cell::TERM, index: 1, part: part::VALUE }, // b0.charge
-                    ],
-                    partials: vec![
-                        Partial { write: 0, to: 0, read: 0, at: 0 }, // d b0.flow / d vd
-                        Partial { write: 1, to: 0, read: 0, at: 0 }, // d b0.charge / d vd
-                    ],
-                    ..ShapeFunctionSpec::default()
+                s.function({
+                    let mut function = FunctionSpecification::new("terms").origin("devices.msl:31:1");
+                    function.read_bytes(Read::limit_value(LimitIndex::at(0)), 8); // vd
+                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(0)), 8); // is
+                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(1)), 8); // n
+                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(2)), 8); // cj0
+                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(3)), 8); // temperature
+                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(4)), 1); // temperature_given
+                    function.read_bytes(Read::minimum_conductance(), 8); // minimum_conductance
+                    function.write_bytes(Write::term_value(TermIndex::at(0)), 8); // b0.flow
+                    function.write_bytes(Write::term_value(TermIndex::at(1)), 8); // b0.charge
+                    function.partial_at(WritePosition::at(0), 0, ReadPosition::at(0), 0); // d b0.flow / d vd
+                    function.partial_at(WritePosition::at(1), 0, ReadPosition::at(0), 0); // d b0.charge / d vd
+                    function
                 });
                 // function 2 `check:is` @ devices.msl:32:5
-                s.function(ShapeFunctionSpec {
-                    name: "check:is",
-                    origin: "devices.msl:32:5",
-                    reads: vec![
-                        ShapeCell { kind: cell::PIN, index: 0, part: part::VALUE }, // is
-                    ],
-                    writes: vec![
-                        ShapeCell { kind: cell::PIN, index: 7, part: part::VALUE }, // check:is
-                    ],
-                    partials: vec![],
-                    ..ShapeFunctionSpec::default()
+                s.function({
+                    let mut function = FunctionSpecification::new("check:is").origin("devices.msl:32:5");
+                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(0)), 8); // is
+                    function.write_bytes(Write::discrete_pin_value(DiscretePinIndex::at(5)), 1); // check:is
+                    function
                 });
                 // function 3 `check:n` @ devices.msl:33:5
-                s.function(ShapeFunctionSpec {
-                    name: "check:n",
-                    origin: "devices.msl:33:5",
-                    reads: vec![
-                        ShapeCell { kind: cell::PIN, index: 1, part: part::VALUE }, // n
-                    ],
-                    writes: vec![
-                        ShapeCell { kind: cell::PIN, index: 8, part: part::VALUE }, // check:n
-                    ],
-                    partials: vec![],
-                    ..ShapeFunctionSpec::default()
+                s.function({
+                    let mut function = FunctionSpecification::new("check:n").origin("devices.msl:33:5");
+                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(1)), 8); // n
+                    function.write_bytes(Write::discrete_pin_value(DiscretePinIndex::at(6)), 1); // check:n
+                    function
                 });
                 // function 4 `check:cj0` @ devices.msl:34:5
-                s.function(ShapeFunctionSpec {
-                    name: "check:cj0",
-                    origin: "devices.msl:34:5",
-                    reads: vec![
-                        ShapeCell { kind: cell::PIN, index: 2, part: part::VALUE }, // cj0
-                    ],
-                    writes: vec![
-                        ShapeCell { kind: cell::PIN, index: 9, part: part::VALUE }, // check:cj0
-                    ],
-                    partials: vec![],
-                    ..ShapeFunctionSpec::default()
+                s.function({
+                    let mut function = FunctionSpecification::new("check:cj0").origin("devices.msl:34:5");
+                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(2)), 8); // cj0
+                    function.write_bytes(Write::discrete_pin_value(DiscretePinIndex::at(7)), 1); // check:cj0
+                    function
                 });
-                s.freeze()
+                s.freeze().unwrap_or_else(|refused| panic!("the shape the plan froze is refused: {refused}")).present().clone()
             })
         }
 

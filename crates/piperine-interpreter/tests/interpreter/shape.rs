@@ -391,10 +391,12 @@ fn a_where_declares_a_check_pin_and_function() {
     let view = View { shape: resistor };
     assert_eq!(view.pin_names(), ["r", "p", "n", "check:r"]);
     let r = resistor.pins.get(0).copied().unwrap();
-    assert_eq!(r.flags & pin_flag::HAS_CHECK, pin_flag::HAS_CHECK);
-    assert_eq!(r.check, 3, "the param's check is the check pin");
+    assert_eq!((r.flags & pin_flag::HAS_CHECK, r.check), (0, 0), "the param names no check");
     let check = resistor.pins.get(3).copied().unwrap();
     assert_eq!((check.kind, check.role, check.layout.size), (kind::DISCRETE, role::PRIVATE, 1), "a private BIT");
+    // the check pin is a where condition (`DiscretePinFlag::WhereCondition`), which the lowering writes as `HAS_CHECK`
+    // on the check pin itself
+    assert_eq!((check.flags & pin_flag::HAS_CHECK, check.check), (pin_flag::HAS_CHECK, 3), "the check pin is its own check");
     // `check:r` reads the param alone and writes the check pin
     let (reads, writes, partials) = view.function("check:r");
     assert_eq!(reads, [Cells::pin(0)]);

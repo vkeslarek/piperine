@@ -161,7 +161,7 @@ fn a_shape_that_differs_from_its_plan_is_refused() {
     let script = "#!/bin/sh\nREAL=$(command -v rustc)\n\
         if [ \"$1\" = \"-vV\" ]; then exec \"$REAL\" -vV; fi\n\
         for a in \"$@\"; do shift; case \"$a\" in\n\
-          *design.rs) sed 's/PinSpec::continuous(\"p\", /PinSpec::continuous(\"pp\", /' \"$a\" > \"$(dirname \"$a\")/mutated.rs\"\n\
+          *design.rs) sed 's/ContinuousPinSpecification::new(\"p\", /ContinuousPinSpecification::new(\"pp\", /' \"$a\" > \"$(dirname \"$a\")/mutated.rs\"\n\
                       set -- \"$@\" \"$(dirname \"$a\")/mutated.rs\";;\n\
           *) set -- \"$@\" \"$a\";; esac; done\nexec \"$REAL\" \"$@\"\n";
     std::fs::write(&wrapper, script).unwrap();

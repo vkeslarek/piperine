@@ -531,7 +531,7 @@ fn bound_step_is_a_cap_watch_and_cross_tolerances_are_pins() {
     // C9, C11: the `CROSS` watch names both pins; one `CAP` watch per `bound_step` site, after the
     // `CROSS` watches, firing no event (abi.md: only a `CROSS` watch has an event).
     let watches: Vec<(&str, u32, u32, u32)> = shape.watches.iter().map(|w| (w.name.as_str(), w.kind, w.ttol, w.etol)).collect();
-    assert_eq!(watches, [("cross:0", watch::CROSS, ttol, etol), ("cap:0", watch::CAP, DEFAULT, DEFAULT)]);
+    assert_eq!(watches, [("cross:0", watch::CROSS, ttol, etol), ("step_bound:cap:0:0", watch::CAP, DEFAULT, DEFAULT)]);
 
     // The tolerances are written by discrete functions reading the params they name; the cap by
     // an analog function reading the probe, writing the watch's `VALUE`.

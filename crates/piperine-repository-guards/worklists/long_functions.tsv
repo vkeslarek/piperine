@@ -66,7 +66,6 @@ crates/piperine-transpile/src/print/library.rs::LibraryPrinter::body	-
 crates/piperine-transpile/src/print/library.rs::LibraryPrinter::closure	-
 crates/piperine-transpile/src/print/library.rs::LibraryPrinter::design	-
 crates/piperine-transpile/src/print/analog/limit.rs::AnalogPrinter::limit	-
-crates/piperine-transpile/src/print/shape.rs::ShapePrinter::prototype	-
 crates/piperine-transpile/src/print/analog/site.rs::AnalogPrinter::cap	-
 crates/piperine-transpile/src/print/analog/site.rs::AnalogPrinter::stimulus	-
 crates/piperine-transpile/src/print/types.rs::TypeItems::enum_carried	-

@@ -20,7 +20,7 @@ use crate::shape::ShapeBuffer;
 use crate::shape::specification::{
     Aspect, ContinuousPinSpecification, CrossingSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification,
     LimitSpecification, OperatingPointVariableSpecification, Read, ReactionSpecification, SmallSignalSourceSpecification, TermSpecification,
-    TraceSpecification, TypedRead, TypedWrite,
+    TraceSpecification, TypedRead, TypedWrite, Write,
 };
 use crate::shape::ShapeRef;
 use crate::validate::{ShapeError, Validator};
@@ -127,14 +127,87 @@ impl ShapeBuilder {
         ReactionIndex::at(Self::next_position(self.reactions.len() - 1))
     }
 
+    /// The byte length a read of `read` has (ABI §7.1); `None` when the row it names does not exist.
+    pub fn read_length(&self, read: Read) -> Option<u32> {
+        AspectLengths { builder: self }.of(read.aspect(), read.index(), read.element_number())
+    }
+
+    /// The byte length a write of `write` has (ABI §7.1); `None` when the row it names does not exist.
+    pub fn write_length(&self, write: Write) -> Option<u32> {
+        AspectLengths { builder: self }.of(write.aspect(), write.index(), 0)
+    }
+
+    /// The pins, in the order of the calls that added them, each with its index.
+    pub fn pins(&self) -> Vec<AuthoredPin<'_>> {
+        self.pin_calls
+            .iter()
+            .map(|pin| match *pin {
+                TablePin::Continuous(row) => AuthoredPin::Continuous(ContinuousPinIndex::at(row as u32), self.continuous_pins[row].view()),
+                TablePin::Discrete(row) => AuthoredPin::Discrete(DiscretePinIndex::at(row as u32), self.discrete_pins[row].view()),
+                TablePin::Event(row) => AuthoredPin::Event(EventPinIndex::at(row as u32), self.event_pins[row].view()),
+            })
+            .collect()
+    }
+
+    /// The terms, in table order.
+    pub fn terms(&self) -> Vec<TermSpecification<'_>> {
+        self.terms.iter().map(KeptTerm::view).collect()
+    }
+
+    /// The limits, in table order.
+    pub fn limits(&self) -> Vec<LimitSpecification<'_>> {
+        self.limits.iter().map(KeptLimit::view).collect()
+    }
+
+    /// The small-signal sources, in table order.
+    pub fn small_signal_sources(&self) -> Vec<SmallSignalSourceSpecification<'_>> {
+        self.small_signal_sources.iter().map(KeptSmallSignalSource::view).collect()
+    }
+
+    /// The crossings, in table order.
+    pub fn crossings(&self) -> Vec<CrossingSpecification<'_>> {
+        self.crossings.iter().map(KeptCrossing::view).collect()
+    }
+
+    /// The operating-point variables, in table order.
+    pub fn operating_point_variables(&self) -> Vec<OperatingPointVariableSpecification<'_>> {
+        self.operating_point_variables.iter().map(KeptLayoutRow::variable_view).collect()
+    }
+
+    /// The traces, in table order.
+    pub fn traces(&self) -> Vec<TraceSpecification<'_>> {
+        self.traces.iter().map(KeptLayoutRow::trace_view).collect()
+    }
+
+    /// The functions, in table order.
+    pub fn functions(&self) -> Vec<FunctionSpecification<'_>> {
+        self.functions.iter().map(KeptFunction::view).collect()
+    }
+
+    /// The reactions, in table order.
+    pub fn reactions(&self) -> Vec<ReactionSpecification<'_>> {
+        self.reactions.iter().map(KeptReaction::view).collect()
+    }
+
     /// Checks the shape and shares it: the rows are lowered to the present layout and validated, and every typed
     /// read and write must have the byte length its aspect gives (ABI §7.1).
-    pub fn freeze(self) -> Result<SharedShape, ShapeRefused> {
-        let lowered = Lowering::of(&self)?;
+    pub fn freeze(&self) -> Result<SharedShape, ShapeRefused> {
+        let lowered = Lowering::of(self)?;
         Validator::validate(lowered.buffer.shape()).map_err(ShapeRefused::Validation)?;
-        AspectLengths { builder: &self }.check()?;
+        AspectLengths { builder: self }.check()?;
         Ok(SharedShape { present: lowered.buffer.freeze(), pins: Arc::new(lowered.pins) })
     }
+}
+
+/// One pin of a builder, with its index in its table: what a printer of the builder's calls reads.
+#[derive(Clone, Debug)]
+pub enum AuthoredPin<'a> {
+    /// A row of the continuous pin table.
+    Continuous(ContinuousPinIndex, ContinuousPinSpecification<'a>),
+    /// A row of the discrete pin table.
+    Discrete(DiscretePinIndex, DiscretePinSpecification<'a>),
+    /// A row of the event pin table.
+    Event(EventPinIndex, EventPinSpecification<'a>),
 }
 
 /// The byte lengths the aspects of one shape give (ABI §7.1), and the check of every typed read and write against

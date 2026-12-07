@@ -46,7 +46,14 @@ const RESERVED: &[&str] = &[
     "Str", "ambient", "cell", "field_flag", "fn_flag", "global", "input", "kind", "leaf", "op", "part", "pin_flag",
     "reaction_flag", "role", "statement_flag", "watch",
     // piperine_abi::shape
-    "ShapeFunctionSpec", "InputSpec", "PinSpec", "ReactionSpec", "ShapeBuffer", "ShapeRef", "TermSpec", "WatchSpec",
+    "ShapeRef",
+    // piperine_abi::shape::builder, index and specification
+    "ShapeBuilder", "ContinuousPinIndex", "DiscretePinIndex", "EventPinIndex", "TermIndex", "LimitIndex", "SmallSignalSourceIndex",
+    "CrossingIndex", "OperatingPointVariableIndex", "TraceIndex", "ReadPosition", "WritePosition", "ContinuousPinSpecification",
+    "DiscretePinSpecification", "DiscretePinFlag", "EventPinSpecification", "Linkage", "TermSpecification", "TermOperator", "TermEnd",
+    "ToleranceSource", "LimitSpecification", "SmallSignalSourceSpecification", "SmallSignalSourceKind", "CrossingSpecification",
+    "OperatingPointVariableSpecification", "TraceSpecification", "FunctionSpecification", "ReactionSpecification", "CommitSiteSpecification",
+    "Read", "Write",
     // std::sync
     "Arc", "OnceLock",
 ];

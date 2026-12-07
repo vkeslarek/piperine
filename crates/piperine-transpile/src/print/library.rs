@@ -217,7 +217,7 @@ impl LibraryPrinter {
         if !body.session_parameters().is_empty() || !body.traces().is_empty() {
             uses.insert("runtime::Carried");
         }
-        let shape = shapes.prototype(plan.shape().shape());
+        let shape = shapes.prototype(plan.builder());
 
         let mut t = Text::new();
         t.comment(&format!("body {name}"), at);

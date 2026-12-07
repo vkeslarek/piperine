@@ -1,0 +1,272 @@
+//! `PlanShape`: the shape builder of one body, with the present index of every pin and watch it adds. The plan
+//! calls the builder in the order the present shape lists its entries (parameters, then every other pin with the
+//! ports in position order; the crossings, then one step-bound watch per `bound_step` site, then the traces), so
+//! the present index of an entry is the count of entries added before it, and the lowering writes the shape the plan
+//! wrote before the authoring surface. The present indices stay what `PlanPins` holds and what the interpreter and
+//! the printed code number reads by; the typed indices are what the specifications name.
+
+use piperine_abi::raw::{DEFAULT, GROUND, ShapeCell, ambient, cell, part};
+use piperine_abi::shape::builder::ShapeBuilder;
+use piperine_abi::shape::index::{
+    ContinuousPinIndex, CrossingIndex, DiscretePinIndex, EventPinIndex, LimitIndex, SmallSignalSourceIndex, TermIndex, TraceIndex,
+};
+use piperine_abi::shape::specification::{
+    ContinuousPinSpecification, CrossingSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage,
+    LimitSpecification, Read, ReactionSpecification, SmallSignalSourceSpecification, TermEnd, TermSpecification, ToleranceSource, TraceSpecification,
+    Write,
+};
+
+/// The row a present pin index names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PlanPin {
+    /// A continuous pin.
+    Continuous(ContinuousPinIndex),
+    /// A discrete pin.
+    Discrete(DiscretePinIndex),
+    /// An event pin.
+    Event(EventPinIndex),
+}
+
+/// The row a present watch index names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PlanWatch {
+    /// A crossing.
+    Crossing(CrossingIndex),
+    /// The watch a step-bound write adds.
+    StepBound,
+    /// A trace.
+    Trace(TraceIndex),
+}
+
+/// The shape of one body being built, and the present numbering of its pins and watches.
+#[derive(Debug, Default)]
+pub(crate) struct PlanShape {
+    builder: ShapeBuilder,
+    pins: Vec<PlanPin>,
+    ports: u32,
+    watches: Vec<PlanWatch>,
+    limits: u32,
+}
+
+impl PlanShape {
+    /// An empty shape.
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    /// The builder, taken.
+    pub(crate) fn into_builder(self) -> ShapeBuilder {
+        self.builder
+    }
+
+    /// The linkage of the next port: ports are added in position order.
+    pub(crate) fn next_port(&mut self) -> Linkage {
+        self.ports += 1;
+        Linkage::port(self.ports - 1)
+    }
+
+    /// The present index the next pin gets.
+    pub(crate) fn next_pin(&self) -> u32 {
+        self.pins.len() as u32
+    }
+
+    /// Adds a continuous pin; returns its present index.
+    pub(crate) fn continuous_pin(&mut self, pin: ContinuousPinSpecification<'_>) -> u32 {
+        let present = self.next_pin();
+        let index = self.builder.continuous_pin(pin);
+        self.pins.push(PlanPin::Continuous(index));
+        present
+    }
+
+    /// Adds a discrete pin; returns its present index.
+    pub(crate) fn discrete_pin(&mut self, pin: DiscretePinSpecification<'_>) -> u32 {
+        let present = self.next_pin();
+        let index = self.builder.discrete_pin(pin);
+        self.pins.push(PlanPin::Discrete(index));
+        present
+    }
+
+    /// Adds an event pin; returns its present index.
+    pub(crate) fn event_pin(&mut self, pin: EventPinSpecification<'_>) -> u32 {
+        let present = self.next_pin();
+        let index = self.builder.event_pin(pin);
+        self.pins.push(PlanPin::Event(index));
+        present
+    }
+
+    /// The row of present pin `present`; `None` past the last pin (a missing pin of the plan, which the caller names).
+    pub(crate) fn pin(&self, present: u32) -> Option<PlanPin> {
+        self.pins.get(present as usize).copied()
+    }
+
+    /// The continuous pin at present index `present`.
+    pub(crate) fn continuous(&self, present: u32) -> Option<ContinuousPinIndex> {
+        match self.pin(present)? {
+            PlanPin::Continuous(index) => Some(index),
+            _ => None,
+        }
+    }
+
+    /// The discrete pin at present index `present`.
+    pub(crate) fn discrete(&self, present: u32) -> Option<DiscretePinIndex> {
+        match self.pin(present)? {
+            PlanPin::Discrete(index) => Some(index),
+            _ => None,
+        }
+    }
+
+    /// The event pin at present index `present`.
+    pub(crate) fn event(&self, present: u32) -> Option<EventPinIndex> {
+        match self.pin(present)? {
+            PlanPin::Event(index) => Some(index),
+            _ => None,
+        }
+    }
+
+    /// Adds a term; its index is its present index.
+    pub(crate) fn term(&mut self, term: TermSpecification<'_>) -> TermIndex {
+        self.builder.term(term)
+    }
+
+    /// Adds a limit; its index is its present input index.
+    pub(crate) fn limit(&mut self, limit: LimitSpecification<'_>) -> LimitIndex {
+        self.limits += 1;
+        self.builder.limit(limit)
+    }
+
+    /// Adds a small-signal source; the stimuli come before the noise sources, after the limits.
+    pub(crate) fn small_signal_source(&mut self, source: SmallSignalSourceSpecification<'_>) -> SmallSignalSourceIndex {
+        self.builder.small_signal_source(source)
+    }
+
+    /// Adds a crossing; returns its present watch index.
+    pub(crate) fn crossing(&mut self, crossing: CrossingSpecification<'_>) -> u32 {
+        let index = self.builder.crossing(crossing);
+        self.watches.push(PlanWatch::Crossing(index));
+        self.watches.len() as u32 - 1
+    }
+
+    /// Counts the step-bound watch the write of a `bound_step` function adds, after the crossings; returns its
+    /// present watch index.
+    pub(crate) fn step_bound_watch(&mut self) -> u32 {
+        self.watches.push(PlanWatch::StepBound);
+        self.watches.len() as u32 - 1
+    }
+
+    /// Adds a trace, after the step-bound watches; returns its present watch index.
+    pub(crate) fn trace(&mut self, trace: TraceSpecification<'_>) -> u32 {
+        let index = self.builder.trace(trace);
+        self.watches.push(PlanWatch::Trace(index));
+        self.watches.len() as u32 - 1
+    }
+
+    /// The row of present watch `present`.
+    pub(crate) fn watch(&self, present: u32) -> Option<PlanWatch> {
+        self.watches.get(present as usize).copied()
+    }
+
+    /// The byte length of a read of `read`.
+    pub(crate) fn read_length(&self, read: Read) -> u32 {
+        self.builder.read_length(read).unwrap_or(0)
+    }
+
+    /// The byte length of a write of `write`.
+    pub(crate) fn write_length(&self, write: Write) -> u32 {
+        self.builder.write_length(write).unwrap_or(0)
+    }
+
+    /// Adds a function.
+    pub(crate) fn function(&mut self, function: FunctionSpecification<'_>) {
+        self.builder.function(function);
+    }
+
+    /// Adds a reaction.
+    pub(crate) fn reaction(&mut self, reaction: ReactionSpecification<'_>) {
+        self.builder.reaction(reaction);
+    }
+
+    /// A pin past every table: a read or write of it names no row, and `freeze` refuses it naming the function.
+    const MISSING: u32 = u32::MAX;
+
+    /// The read a present cell names, of `element` of an array (0 for a single value).
+    pub(crate) fn read_of(&self, at: ShapeCell, element: u64) -> Read {
+        let read = match at.kind {
+            cell::PIN => self.pin_read(at.index, at.part),
+            cell::INPUT => self.input_read(at.index, at.part),
+            cell::AMBIENT => Self::ambient_read(at.index),
+            _ => Read::discrete_pin_value(DiscretePinIndex::at(Self::MISSING)),
+        };
+        if element == 0 { read } else { read.element(element) }
+    }
+
+    /// The read of a part of a present pin.
+    fn pin_read(&self, present: u32, at: u32) -> Read {
+        match (self.pin(present), at) {
+            (Some(PlanPin::Continuous(index)), _) => Read::continuous_pin_value(index),
+            (Some(PlanPin::Event(index)), _) => Read::event_pin_fired(index),
+            (Some(PlanPin::Discrete(index)), part::PREVIOUS) => Read::discrete_pin_previous(index),
+            (Some(PlanPin::Discrete(index)), part::CHANGED) => Read::discrete_pin_changed(index),
+            (Some(PlanPin::Discrete(index)), _) => Read::discrete_pin_value(index),
+            (None, _) => Read::discrete_pin_value(DiscretePinIndex::at(Self::MISSING)),
+        }
+    }
+
+    /// The read of a part of a present input: the limits, then the small-signal sources.
+    fn input_read(&self, index: u32, at: u32) -> Read {
+        match at {
+            part::LAST => Read::limit_previous(LimitIndex::at(index)),
+            part::AGE => Read::limit_age(LimitIndex::at(index)),
+            _ if index < self.limits => Read::limit_value(LimitIndex::at(index)),
+            _ => Read::small_signal_source_value(SmallSignalSourceIndex::at(index - self.limits)),
+        }
+    }
+
+    /// The read of an aspect of the call.
+    fn ambient_read(index: u32) -> Read {
+        match index {
+            ambient::TIME => Read::time(),
+            ambient::FREQ => Read::frequency(),
+            ambient::STATIC => Read::equilibrium(),
+            ambient::GMIN => Read::minimum_conductance(),
+            ambient::SOURCE_SCALE => Read::source_scale(),
+            ambient::TICK => Read::tick(),
+            _ => Read::horizon(),
+        }
+    }
+
+    /// The write a present cell names; the imaginary half of a stimulus strength names the same write as its real
+    /// half.
+    pub(crate) fn write_of(&self, at: ShapeCell) -> Write {
+        match (at.kind, at.part) {
+            (cell::PIN, part::CHANGED) => Write::event_pin_fired(self.event(at.index).unwrap_or(EventPinIndex::at(Self::MISSING))),
+            (cell::PIN, _) => Write::discrete_pin_value(self.discrete(at.index).unwrap_or(DiscretePinIndex::at(Self::MISSING))),
+            (cell::TERM, part::TIME) => Write::term_delay(TermIndex::at(at.index)),
+            (cell::TERM, _) => Write::term_value(TermIndex::at(at.index)),
+            (cell::INPUT, part::PROPOSED) => Write::limit_proposed(LimitIndex::at(at.index)),
+            (cell::INPUT, part::LIMITED) => Write::limit_value(LimitIndex::at(at.index)),
+            (cell::INPUT, _) => Write::small_signal_source_strength(SmallSignalSourceIndex::at(at.index.wrapping_sub(self.limits))),
+            (cell::WATCH, _) => match self.watch(at.index) {
+                Some(PlanWatch::Crossing(index)) => Write::crossing_value(index),
+                Some(PlanWatch::Trace(index)) => Write::trace_record(index),
+                _ => Write::step_bound(),
+            },
+            _ => Write::discrete_pin_value(DiscretePinIndex::at(Self::MISSING)),
+        }
+    }
+
+    /// The end of a term at present pin `present`: the reference node for `GROUND`.
+    pub(crate) fn term_end(&self, present: u32) -> TermEnd {
+        if present == GROUND {
+            return TermEnd::Ground;
+        }
+        TermEnd::Pin(self.continuous(present).unwrap_or(ContinuousPinIndex::at(Self::MISSING)))
+    }
+
+    /// The tolerance or bound present pin `present` gives: the session's own for `DEFAULT`.
+    pub(crate) fn tolerance(&self, present: u32) -> ToleranceSource {
+        if present == DEFAULT {
+            return ToleranceSource::SessionDefault;
+        }
+        ToleranceSource::Pin(self.discrete(present).unwrap_or(DiscretePinIndex::at(Self::MISSING)))
+    }
+}

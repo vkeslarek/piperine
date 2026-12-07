@@ -125,7 +125,19 @@ impl PrintedLine {
             Some("mod")
         } else if t.starts_with("fn ") || t.starts_with("pub fn ") || t.starts_with("pub extern \"C\" fn ") {
             Some("fn")
-        } else if ["s.pin(", "s.term(", "s.input(", "s.watch(", "s.function(", "s.reaction("].iter().any(|c| t.starts_with(c)) {
+        } else if [
+            "s.continuous_pin(",
+            "s.discrete_pin(",
+            "s.event_pin(",
+            "s.term(",
+            "s.limit(",
+            "s.small_signal_source(",
+            "s.crossing(",
+            "s.operating_point_variable(",
+            "s.trace(",
+            "s.function(",
+            "s.reaction(",
+        ].iter().any(|c| t.starts_with(c)) {
             Some("shape entry")
         } else if t.split_once(" => Self::").is_some_and(|(k, _)| k.parse::<u32>().is_ok()) {
             Some("function arm")
@@ -215,9 +227,9 @@ fn a_keyword_identifier_is_raw_and_the_abi_name_is_not() {
     assert!(text.contains("fn terms_block<R: RuntimeReal>(r#fn: R, r#in: R, r#type: R) -> [R; 1] {"), "{text}");
     assert!(text.contains("let b0_flow_ = (r#fn - r#in) / r#type;"), "{text}");
     // in the ABI: the MSL names as written (edge case 4)
-    assert!(text.contains("PinSpec::discrete(\"type\", role::PARAM, &F64)"), "{text}");
-    assert!(text.contains("PinSpec::continuous(\"fn\", role::PORT)"), "{text}");
-    assert!(text.contains("PinSpec::continuous(\"in\", role::PORT)"), "{text}");
+    assert!(text.contains("DiscretePinSpecification::new(\"type\", &F64, Linkage::parameter())"), "{text}");
+    assert!(text.contains("ContinuousPinSpecification::new(\"fn\", Linkage::port(0))"), "{text}");
+    assert!(text.contains("ContinuousPinSpecification::new(\"in\", Linkage::port(1))"), "{text}");
     assert!(text.contains("module::<r#loop::Loop>(\"loop\"),"), "{text}");
 }
 

@@ -983,7 +983,19 @@ impl<'a> FunctionSpecification<'a> {
 
     /// Adds a write of the type `T`, whose byte length the write records.
     pub fn write<T: PlainOldData>(&mut self, write: Write) -> WritePosition {
-        self.writes.push(TypedWrite { write, byte_length: size_of::<T>() as u32 });
+        self.write_bytes(write, size_of::<T>() as u32)
+    }
+
+    /// Adds a read of `byte_length` bytes, for a producer that knows the length of what it reads but no Rust type of
+    /// it (a compiler's plan, the code it prints).
+    pub fn read_bytes(&mut self, read: Read, byte_length: u32) -> ReadPosition {
+        self.record_read(read, byte_length)
+    }
+
+    /// Adds a write of `byte_length` bytes, for a producer that knows the length of what it writes but no Rust type
+    /// of it.
+    pub fn write_bytes(&mut self, write: Write, byte_length: u32) -> WritePosition {
+        self.writes.push(TypedWrite { write, byte_length });
         WritePosition::at(self.writes.len() as u32 - 1)
     }
 
@@ -1082,6 +1094,12 @@ impl<'a> ReactionSpecification<'a> {
     /// Adds a read of a whole array pin, which the reader sees as an array view (ABI §7.1).
     pub fn read_array(&mut self, read: Read) -> ReadPosition {
         self.record_read(read.whole_array(), size_of::<ArrayView>() as u32)
+    }
+
+    /// Adds a read of `byte_length` bytes, for a producer that knows the length of what it reads but no Rust type of
+    /// it.
+    pub fn read_bytes(&mut self, read: Read, byte_length: u32) -> ReadPosition {
+        self.record_read(read, byte_length)
     }
 
     /// Records a read with the byte length of its type and gives its position.
