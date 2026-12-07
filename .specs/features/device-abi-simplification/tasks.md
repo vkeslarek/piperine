@@ -1637,6 +1637,8 @@ T84 → T85 → T86 → T87
 
 **Commit**: `refactor(solver): the inline test devices on the new surface`
 
+**Handoff**: the check "nothing outside `piperine-abi` names the present authoring surface" holds only for the devices this phase moved. These items keep the present raw surface on purpose until step D, and T53's Done when checks each: the deliberately malformed devices `BadLimit` (`crates/piperine-device-fixtures/src/analog.rs`), `Rogue` (`crates/piperine-device-fixtures/src/digital.rs`) and `BrokenGain` (`crates/piperine-abi/tests/thunks/factory.rs`); the raw modules of `crates/piperine-abi/tests/thunks/eval_allocation.rs` and `crates/piperine-analog-solver/tests/numerics/allocation.rs`; the shape and validator tests of `crates/piperine-abi/tests/contract/` and `crates/piperine-digital-solver/tests/plan/bind.rs`; the `HolderDevice` and `ResolverDevice` stubs of `crates/piperine-plan/tests/shape/digital_shape.rs`; and the raw producers left in `piperine-plan` (`BodyPlan::shape`, the present `ShapeRef` it hands the transpiler and the interpreter) and `piperine-transpile` (`shape_check.rs`, the `DeviceReact` frames of the tests of `runtime/commits.rs`, and the present names reserved in `print/text.rs`).
+
 ---
 
 ### Phase 6: Attributes II: code and the twins
@@ -2028,9 +2030,10 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] no crate other than `piperine-abi` and the transpiler's file table is in the diff
-- [ ] every crate's tests pass unedited; the goldens move by identifiers only
+- [ ] no crate other than `piperine-abi`, the transpiler's file table and the items named on T34's Handoff is in the diff
+- [ ] every crate's tests pass unedited, but for the items named on T34's Handoff, which move with the flip; the goldens move by identifiers only
 - [ ] `cargo test --workspace --no-run` builds
+- [ ] every item named on T34's Handoff is gone or speaks only the raw layout of the specification, and a search for the present authoring surface's names (`Device`, `Factory`, `DeviceEval`, `DeviceReact`, `DeviceValues`, `Thunk::module_with`, `module::<`) outside `crates/piperine-abi` finds nothing
 - [ ] Gate check passes: Golden and Solvers
 
 **Tests**: integration
