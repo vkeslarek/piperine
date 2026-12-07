@@ -481,6 +481,7 @@ piperine-abi	(unit tests) shape/present_numbering.rs	a_pin_is_the_row_of_its_pla
 piperine-abi	(unit tests) shape/view.rs	a_cell_no_aspect_names_is_refused_by_the_function_that_reads_it	kept: cited by the device-abi-simplification proof ledger at T87
 piperine-abi	(unit tests) shape/view.rs	a_digital_function_and_a_reaction_read_back_with_their_elements_and_commit_sites	kept: cited by the device-abi-simplification proof ledger at T87
 piperine-abi	(unit tests) shape/view.rs	a_where_condition_on_another_pin_is_refused_by_the_pin	kept: cited by the device-abi-simplification proof ledger at T87
+piperine-abi	(unit tests) shape/view.rs	an_event_pin_with_an_option_is_refused_by_the_pin_and_an_optional_one_is_read	kept: cited by the device-abi-simplification proof ledger at T87
 piperine-abi	(unit tests) shape/view.rs	an_analog_function_reads_back_with_one_strength_for_the_two_cells_of_a_stimulus_and_its_partials_moved_back	kept: cited by the device-abi-simplification proof ledger at T87
 piperine-abi	(unit tests) shape/view.rs	every_linkage_and_every_field_of_the_three_pin_tables_read_back	kept: cited by the device-abi-simplification proof ledger at T87
 piperine-abi	(unit tests) shape/view.rs	the_analog_tables_read_back_from_the_terms_the_inputs_and_the_watches	kept: cited by the device-abi-simplification proof ledger at T87

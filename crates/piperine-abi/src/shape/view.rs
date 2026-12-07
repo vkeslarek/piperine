@@ -258,7 +258,7 @@ impl<'a> ShapeView<'a> {
             match pin.kind {
                 kind::CONTINUOUS => self.tables.continuous_pins.push(Self::continuous_pin(pin, linkage, &entry)?),
                 kind::DISCRETE => self.tables.discrete_pins.push(Self::discrete_pin(pin, linkage, present as u32, &entry)?),
-                kind::EVENT => self.tables.event_pins.push(EventPinSpecification::new(pin.name.as_str(), linkage).origin(pin.origin.as_str())),
+                kind::EVENT => self.tables.event_pins.push(Self::event_pin(pin, linkage, &entry)?),
                 other => return Err(UnreadableShape::of(&entry, format!("pin kind {other} is no pin table"))),
             }
         }
@@ -282,6 +282,16 @@ impl<'a> ShapeView<'a> {
             other => return Err(UnreadableShape::of(entry, format!("role {other} is no linkage"))),
         };
         Ok(if pin.flags & pin_flag::OPTIONAL != 0 { linkage.optional() } else { linkage })
+    }
+
+    /// An event pin: a name, an origin and a linkage. It has no options (ABI §4.3), so any pin flag but `OPTIONAL`,
+    /// which is part of its linkage, is refused.
+    fn event_pin(pin: &'a Pin<'a>, linkage: Linkage, entry: &str) -> Result<EventPinSpecification<'a>, UnreadableShape> {
+        let options = pin.flags & !pin_flag::OPTIONAL;
+        if options != 0 {
+            return Err(UnreadableShape::of(entry, format!("an event pin has no options, but it sets the pin flags {options:#x}")));
+        }
+        Ok(EventPinSpecification::new(pin.name.as_str(), linkage).origin(pin.origin.as_str()))
     }
 
     /// A continuous pin: `HAS_INIT` is its hold potential, a tolerance of 0.0 is one not given.
@@ -775,6 +785,20 @@ mod tests {
         assert_eq!(view.functions().map(|(index, function)| (index.position(), function.name)).collect::<Vec<_>>(), [(0, "analog")]);
         assert_eq!((view.discrete_pins().count(), view.reactions().count()), (0, 0));
         assert_eq!(view.numbering().row(view.raw().pins.len() as u32 - 1), Some(PinRow::Event(EventPinIndex::at(0))));
+    }
+
+    #[test]
+    fn an_event_pin_with_an_option_is_refused_by_the_pin_and_an_optional_one_is_read() {
+        for option in [pin_flag::STRUCTURAL, pin_flag::QUIET, pin_flag::RECORD, pin_flag::RELAX, pin_flag::HAS_INIT, pin_flag::HAS_CHECK] {
+            let mut buffer = ShapeBuffer::new();
+            buffer.pin(PinSpec { flags: option | pin_flag::OPTIONAL, ..PinSpec::event("tick", role::PRIVATE) });
+            let refused = ShapeView::of(buffer.shape()).expect_err("an event pin has no options");
+            assert_eq!(refused.to_string(), format!("pin tick: an event pin has no options, but it sets the pin flags {option:#x}"));
+        }
+        let mut buffer = ShapeBuffer::new();
+        buffer.pin(PinSpec { flags: pin_flag::OPTIONAL, ..PinSpec::event("tick", role::PORT) });
+        let view = ShapeView::of(buffer.shape()).expect("an optional event pin is read");
+        assert_eq!(view.tables().event_pins, [EventPinSpecification::new("tick", Linkage::port(0).optional())]);
     }
 
     #[test]
