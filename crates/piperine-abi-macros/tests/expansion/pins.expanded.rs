@@ -16,6 +16,7 @@ impl GateTables {
                         "input",
                         ::piperine_abi::shape::specification::Linkage::port(0),
                     )
+                    .origin(::core::concat!(::core::file!(), ":", "6", ":", "13"))
                     .unit("V")
                     .potential_tolerance(1.0e-6),
             );
@@ -27,6 +28,7 @@ impl GateTables {
                         ::piperine_abi::shape::specification::Linkage::parameter()
                             .optional(),
                     )
+                    .origin(::core::concat!(::core::file!(), ":", "8", ":", "13"))
                     .initial_value(
                         ::piperine_abi::raw::PlainOldData::as_bytes(&const { 1.0e3_f64 }),
                     )
@@ -37,9 +39,10 @@ impl GateTables {
         let trigger = shape
             .event_pin(
                 ::piperine_abi::shape::specification::EventPinSpecification::new(
-                    "clock",
-                    ::piperine_abi::shape::specification::Linkage::start(),
-                ),
+                        "clock",
+                        ::piperine_abi::shape::specification::Linkage::start(),
+                    )
+                    .origin(::core::concat!(::core::file!(), ":", "10", ":", "13")),
             );
         Self { input, threshold, trigger }
     }

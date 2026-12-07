@@ -1,6 +1,7 @@
 //! `#[shape_tables]`: on a struct whose fields are typed table indices, adds `declare`, which adds each field's
 //! entry to a shape builder in field order and returns the struct of the indices it got back. Each field carries
-//! one table attribute (`#[continuous_pin(...)]`, `#[discrete_pin(...)]`, `#[event_pin(...)]`); the field's name is
+//! one table attribute (the three pins, `#[term]`, `#[limit]`, `#[small_signal_source]`, `#[crossing]`,
+//! `#[operating_point_variable]`, `#[trace]`); the field's name is
 //! the entry's name unless `name = "…"` overrides it, and `linkage = …` is the `Linkage` constructor of the same
 //! name. The expansion is the author's struct without the table attributes, and one inherent `impl` holding
 //! `declare`; every path it writes starts at `::piperine_abi` or `::core`.
@@ -10,13 +11,14 @@
 //! its `declare`.
 
 use proc_macro2::{Span, TokenStream};
-use quote::{quote, quote_spanned};
+use quote::{format_ident, quote, quote_spanned};
 use syn::ext::IdentExt;
 use syn::spanned::Spanned;
 use syn::{Attribute, Expr, Fields, Ident, ItemStruct, LitStr, Meta};
 
 use crate::arguments::{Argument, ArgumentValue, AttributeArguments, AttributeName};
 use crate::authoring_error::AuthoringError;
+use crate::origin::OriginStamp;
 
 /// The tables a field of a `#[shape_tables]` struct may be an entry of, in the order of the catalogue.
 const TABLE_ATTRIBUTES: [AttributeName; 9] = [
@@ -56,11 +58,12 @@ impl ShapeTablesExpansion {
         let Fields::Named(fields) = &mut item.fields else {
             return Err(syn::Error::new(item.ident.span(), "#[shape_tables] is on a struct with named fields: each field is one entry"));
         };
+        let names = fields.named.iter().map(|field| field.ident.clone().ok_or_else(|| syn::Error::new(field.span(), "a field of #[shape_tables] has a name"))).collect::<syn::Result<Vec<Ident>>>()?;
         let mut entries = Vec::new();
-        for field in fields.named.iter_mut() {
-            let name = field.ident.clone().ok_or_else(|| syn::Error::new(field.span(), "a field of #[shape_tables] has a name"))?;
-            let (attribute, arguments) = Self::table_attribute(&name, &mut field.attrs)?;
-            entries.push(TableEntry::read(name, &attribute, arguments)?);
+        for (position, field) in fields.named.iter_mut().enumerate() {
+            let scope = FieldScope { names: &names, position };
+            let (attribute, arguments) = Self::table_attribute(&names[position], &mut field.attrs)?;
+            entries.push(TableEntry::read(names[position].clone(), &attribute, arguments, &scope)?);
         }
         Ok(Self { item, entries })
     }
@@ -129,6 +132,62 @@ impl ShapeTablesExpansion {
     }
 }
 
+/// Where a field is among the fields of the struct: a key that names another field refers to one above it.
+struct FieldScope<'a> {
+    names: &'a [Ident],
+    position: usize,
+}
+
+impl FieldScope<'_> {
+    /// The field the expression `written` names, which is declared above this one. A field below is refused at
+    /// the key, since the index it holds is not there yet; a name that is no field of the struct is refused too.
+    fn reference(&self, key: &Ident, written: &Expr) -> syn::Result<Ident> {
+        let Some(name) = Self::single_identifier(written) else {
+            return Err(syn::Error::new(written.span(), format!("`{key}` names a field of the struct, declared above this one")));
+        };
+        match self.names.iter().position(|field| *field == name) {
+            Some(position) if position < self.position => Ok(name),
+            Some(_) => Err(syn::Error::new(key.span(), format!("`{key}` names `{name}`, which is declared below this field; name a field above it"))),
+            None => Err(syn::Error::new(key.span(), format!("`{key}` names `{name}`, which is no field of the struct"))),
+        }
+    }
+
+    /// The identifier an expression is, if it is nothing else.
+    fn single_identifier(written: &Expr) -> Option<Ident> {
+        match written {
+            Expr::Path(path) if path.qself.is_none() => path.path.get_ident().cloned(),
+            _ => None,
+        }
+    }
+}
+
+/// The builder call that adds one entry: its specification, the keys that refine it, and where it was declared.
+struct EntryStatement<'a> {
+    field: &'a Ident,
+    table: &'a str,
+    specification: &'a str,
+    constructor: TokenStream,
+    calls: Vec<TokenStream>,
+}
+
+impl EntryStatement<'_> {
+    /// `let field = shape.table(<specification>::new(…).origin(…) …calls);` for the table of the entry.
+    fn tokens(&self) -> TokenStream {
+        let field = self.field;
+        let shape = TableEntry::builder();
+        let table = format_ident!("{}", self.table);
+        let specification = format_ident!("{}", self.specification);
+        let constructor = &self.constructor;
+        let origin = OriginStamp::of(self.field.span()).expression();
+        let calls = &self.calls;
+        quote! {
+            let #field = #shape.#table(
+                ::piperine_abi::shape::specification::#specification::new(#constructor).origin(#origin) #(#calls)*
+            );
+        }
+    }
+}
+
 impl TableEntry {
     /// The builder `declare` takes, named so that no field of the author's can shadow it.
     fn builder() -> Ident {
@@ -136,14 +195,18 @@ impl TableEntry {
     }
 
     /// The entry of the field `field` under the table attribute `attribute`.
-    fn read(field: Ident, attribute: &Attribute, arguments: AttributeArguments) -> syn::Result<Self> {
+    fn read(field: Ident, attribute: &Attribute, arguments: AttributeArguments, scope: &FieldScope<'_>) -> syn::Result<Self> {
         let declaration = match arguments.attribute() {
             AttributeName::ContinuousPin => Self::continuous_pin(&field, attribute, &arguments)?,
             AttributeName::DiscretePin => Self::discrete_pin(&field, attribute, &arguments)?,
             AttributeName::EventPin => Self::event_pin(&field, attribute, &arguments)?,
-            other => {
-                return Err(syn::Error::new(attribute.span(), format!("#[shape_tables] does not declare a #[{}] field yet", other.name())));
-            }
+            AttributeName::Term => Self::term(&field, attribute, &arguments, scope)?,
+            AttributeName::Limit => Self::limit(&field, &arguments),
+            AttributeName::SmallSignalSource => Self::small_signal_source(&field, attribute, &arguments)?,
+            AttributeName::Crossing => Self::crossing(&field, attribute, &arguments, scope)?,
+            AttributeName::OperatingPointVariable => Self::layout_entry(&field, attribute, &arguments, "operating_point_variable", "OperatingPointVariableSpecification")?,
+            AttributeName::Trace => Self::layout_entry(&field, attribute, &arguments, "trace", "TraceSpecification")?,
+            other => return Err(syn::Error::new(attribute.span(), format!("#[{}] is no table of #[shape_tables]", other.name()))),
         };
         Ok(Self { field, declaration })
     }
@@ -153,38 +216,115 @@ impl TableEntry {
         let name = Self::entry_name(field, arguments);
         let linkage = Self::linkage(attribute, arguments)?;
         let calls = Self::builder_calls(arguments);
-        let shape = Self::builder();
-        Ok(quote! {
-            let #field = #shape.continuous_pin(
-                ::piperine_abi::shape::specification::ContinuousPinSpecification::new(#name, #linkage) #(#calls)*
-            );
-        })
+        Ok(EntryStatement { field, table: "continuous_pin", specification: "ContinuousPinSpecification", constructor: quote!(#name, #linkage), calls }.tokens())
     }
 
     /// `let field = shape.discrete_pin(DiscretePinSpecification::new(name, &layout, linkage) …);`
     fn discrete_pin(field: &Ident, attribute: &Attribute, arguments: &AttributeArguments) -> syn::Result<TokenStream> {
         let name = Self::entry_name(field, arguments);
         let linkage = Self::linkage(attribute, arguments)?;
-        let layout = arguments
-            .field("layout")
-            .ok_or_else(|| syn::Error::new(attribute.span(), "a discrete pin names the layout of its net: #[discrete_pin(layout = ...)]"))?;
+        let layout = Self::required(attribute, arguments, "layout", "a discrete pin names the layout of its net: #[discrete_pin(layout = ...)]")?;
         let calls = Self::builder_calls(arguments);
-        let shape = Self::builder();
-        Ok(quote! {
-            let #field = #shape.discrete_pin(
-                ::piperine_abi::shape::specification::DiscretePinSpecification::new(#name, &#layout, #linkage) #(#calls)*
-            );
-        })
+        Ok(EntryStatement { field, table: "discrete_pin", specification: "DiscretePinSpecification", constructor: quote!(#name, &#layout, #linkage), calls }.tokens())
     }
 
     /// `let field = shape.event_pin(EventPinSpecification::new(name, linkage));`
     fn event_pin(field: &Ident, attribute: &Attribute, arguments: &AttributeArguments) -> syn::Result<TokenStream> {
         let name = Self::entry_name(field, arguments);
         let linkage = Self::linkage(attribute, arguments)?;
-        let shape = Self::builder();
-        Ok(quote! {
-            let #field = #shape.event_pin(::piperine_abi::shape::specification::EventPinSpecification::new(#name, #linkage));
-        })
+        Ok(EntryStatement { field, table: "event_pin", specification: "EventPinSpecification", constructor: quote!(#name, #linkage), calls: Vec::new() }.tokens())
+    }
+
+    /// `let field = shape.term(TermSpecification::new(name, operator, positive, negative) …);`
+    fn term(field: &Ident, attribute: &Attribute, arguments: &AttributeArguments, scope: &FieldScope<'_>) -> syn::Result<TokenStream> {
+        let name = Self::entry_name(field, arguments);
+        let operator = Self::required(attribute, arguments, "operator", "a term names its operator: #[term(operator = ...)]")?;
+        let operator = Self::variant("TermOperator", operator)?;
+        let positive = Self::term_end(attribute, arguments, scope, "positive")?;
+        let negative = Self::term_end(attribute, arguments, scope, "negative")?;
+        let calls = Self::tolerance_calls(arguments, scope, &["state_tolerance", "maximum_delay"])?;
+        Ok(EntryStatement { field, table: "term", specification: "TermSpecification", constructor: quote!(#name, #operator, #positive, #negative), calls }.tokens())
+    }
+
+    /// `let field = shape.limit(LimitSpecification::new(name));`
+    fn limit(field: &Ident, arguments: &AttributeArguments) -> TokenStream {
+        let name = Self::entry_name(field, arguments);
+        EntryStatement { field, table: "limit", specification: "LimitSpecification", constructor: quote!(#name), calls: Vec::new() }.tokens()
+    }
+
+    /// `let field = shape.small_signal_source(SmallSignalSourceSpecification::new(name, kind));`
+    fn small_signal_source(field: &Ident, attribute: &Attribute, arguments: &AttributeArguments) -> syn::Result<TokenStream> {
+        let name = Self::entry_name(field, arguments);
+        let kind = Self::required(attribute, arguments, "kind", "a small-signal source names its kind: #[small_signal_source(kind = ...)]")?;
+        let kind = Self::variant("SmallSignalSourceKind", kind)?;
+        Ok(EntryStatement { field, table: "small_signal_source", specification: "SmallSignalSourceSpecification", constructor: quote!(#name, #kind), calls: Vec::new() }.tokens())
+    }
+
+    /// `let field = shape.crossing(CrossingSpecification::new(name, event_pin) …);`
+    fn crossing(field: &Ident, attribute: &Attribute, arguments: &AttributeArguments, scope: &FieldScope<'_>) -> syn::Result<TokenStream> {
+        let name = Self::entry_name(field, arguments);
+        let written = Self::required(attribute, arguments, "event_pin", "a crossing names its event pin: #[crossing(event_pin = ...)]")?;
+        let event_pin = scope.reference(&Self::key_of(arguments, "event_pin"), written)?;
+        let calls = Self::tolerance_calls(arguments, scope, &["time_tolerance", "value_tolerance"])?;
+        Ok(EntryStatement { field, table: "crossing", specification: "CrossingSpecification", constructor: quote!(#name, #event_pin), calls }.tokens())
+    }
+
+    /// `let field = shape.<table>(<Specification>::new(name, &layout));` for an operating-point variable or a trace.
+    fn layout_entry(field: &Ident, attribute: &Attribute, arguments: &AttributeArguments, table: &str, specification: &str) -> syn::Result<TokenStream> {
+        let name = Self::entry_name(field, arguments);
+        let message = format!("#[{table}] names the layout of its value: #[{table}(layout = ...)]");
+        let layout = Self::required(attribute, arguments, "layout", &message)?;
+        Ok(EntryStatement { field, table, specification, constructor: quote!(#name, &#layout), calls: Vec::new() }.tokens())
+    }
+
+    /// The expression of the key `key`, or the refusal `message` at the attribute.
+    fn required<'a>(attribute: &Attribute, arguments: &'a AttributeArguments, key: &str, message: &str) -> syn::Result<&'a Expr> {
+        arguments.field(key).ok_or_else(|| syn::Error::new(attribute.span(), message))
+    }
+
+    /// The key `key` as the author wrote it, for the span of an error.
+    fn key_of(arguments: &AttributeArguments, key: &str) -> Ident {
+        arguments.get(key).map(|argument| argument.key.clone()).unwrap_or_else(|| Ident::new(key, Span::call_site()))
+    }
+
+    /// The variant of `enumeration` that a word written in snake case names: `time_derivative` is
+    /// `TermOperator::TimeDerivative`. The macro keeps no list of the variants: a word that is none is `rustc`'s
+    /// error at the author's token.
+    fn variant(enumeration: &str, written: &Expr) -> syn::Result<TokenStream> {
+        let Some(word) = FieldScope::single_identifier(written) else {
+            return Err(syn::Error::new(written.span(), format!("a {enumeration} is one word, as in `time_derivative`")));
+        };
+        let enumeration = format_ident!("{}", enumeration);
+        let variant = Ident::new(&SnakeCase::to_camel_case(&word.to_string()), word.span());
+        Ok(quote_spanned!(word.span()=> ::piperine_abi::shape::specification::#enumeration::#variant))
+    }
+
+    /// One end of a term: `GROUND`, or a continuous pin declared above.
+    fn term_end(attribute: &Attribute, arguments: &AttributeArguments, scope: &FieldScope<'_>, key: &str) -> syn::Result<TokenStream> {
+        let message = format!("a term names its {key} end: #[term({key} = ...)]");
+        let written = Self::required(attribute, arguments, key, &message)?;
+        if FieldScope::single_identifier(written).is_some_and(|word| word == "GROUND") {
+            return Ok(quote_spanned!(written.span()=> ::piperine_abi::shape::specification::TermEnd::Ground));
+        }
+        let pin = scope.reference(&Self::key_of(arguments, key), written)?;
+        Ok(quote!(::piperine_abi::shape::specification::TermEnd::Pin(#pin)))
+    }
+
+    /// One builder call per written tolerance key among `keys`: `SESSION_DEFAULT`, or a discrete pin declared above.
+    fn tolerance_calls(arguments: &AttributeArguments, scope: &FieldScope<'_>, keys: &[&str]) -> syn::Result<Vec<TokenStream>> {
+        let mut calls = Vec::new();
+        for key in keys {
+            let Some(written) = arguments.field(key) else { continue };
+            let method = Self::key_of(arguments, key);
+            let source = if FieldScope::single_identifier(written).is_some_and(|word| word == "SESSION_DEFAULT") {
+                quote_spanned!(written.span()=> ::piperine_abi::shape::specification::ToleranceSource::SessionDefault)
+            } else {
+                let pin = scope.reference(&method, written)?;
+                quote!(::piperine_abi::shape::specification::ToleranceSource::Pin(#pin))
+            };
+            calls.push(quote_spanned!(method.span()=> .#method(#source)));
+        }
+        Ok(calls)
     }
 
     /// The entry's name: `name = …` when written, else the field's own name.
@@ -385,10 +525,63 @@ mod tests {
         assert_eq!(keyed.to_string(), "unknown key `tables`; `shape_tables` takes: no arguments");
     }
 
+    /// Every analog table, one field each; the keys name fields above them.
+    const ANALOG: &str = r#"
+        pub struct AnalogTables {
+            #[continuous_pin(linkage = port(0))]
+            input: ContinuousPinIndex,
+            #[continuous_pin(linkage = port(1))]
+            output: ContinuousPinIndex,
+            #[discrete_pin(linkage = parameter, layout = F64)]
+            tolerance: DiscretePinIndex,
+            #[event_pin(linkage = start)]
+            tick: EventPinIndex,
+            #[term(operator = time_derivative, positive = input, negative = GROUND, state_tolerance = tolerance, maximum_delay = SESSION_DEFAULT)]
+            charge: TermIndex,
+            #[limit(name = "junction")]
+            voltage_limit: LimitIndex,
+            #[small_signal_source(kind = noise)]
+            thermal: SmallSignalSourceIndex,
+            #[crossing(event_pin = tick, time_tolerance = tolerance)]
+            zero: CrossingIndex,
+            #[operating_point_variable(layout = F64)]
+            bias: OperatingPointVariableIndex,
+            #[trace(layout = F64)]
+            history: TraceIndex,
+        }
+    "#;
+
     #[test]
-    fn a_table_the_expansion_does_not_declare_yet_is_refused_by_name() {
-        let refused = Written::refusal("struct Tables { #[limit] l: LimitIndex }");
-        assert_eq!(refused.to_string(), "#[shape_tables] does not declare a #[limit] field yet");
+    fn the_expansion_of_every_analog_table_equals_its_golden_and_passes_the_audit() {
+        let expansion = Written::expansion(ANALOG);
+        assert_eq!(ExpansionGolden::of_the_crate().compare("analog", &expansion), Ok(()));
+        let audit = ExpansionAudit::of(&Written::tokens(ANALOG)).expect("the author's struct");
+        assert_eq!(audit.violations(&expansion), Ok(Vec::new()));
+    }
+
+    #[test]
+    fn a_key_that_names_a_field_below_it_is_refused_at_the_key() {
+        let refused = Written::refusal("struct Tables { #[term(operator = direct, positive = later, negative = GROUND)] t: TermIndex, #[continuous_pin(linkage = port(0))] later: ContinuousPinIndex }");
+        assert_eq!(refused.to_string(), "`positive` names `later`, which is declared below this field; name a field above it");
+        assert_eq!(Written::covered_text(&refused), "positive");
+    }
+
+    #[test]
+    fn a_key_that_names_no_field_and_a_table_missing_its_key_are_refused() {
+        let unknown = Written::refusal("struct Tables { #[crossing(event_pin = nowhere)] c: CrossingIndex }");
+        assert_eq!(unknown.to_string(), "`event_pin` names `nowhere`, which is no field of the struct");
+        let no_operator = Written::refusal("struct Tables { #[term(positive = GROUND, negative = GROUND)] t: TermIndex }");
+        assert_eq!(no_operator.to_string(), "a term names its operator: #[term(operator = ...)]");
+        let no_kind = Written::refusal("struct Tables { #[small_signal_source] s: SmallSignalSourceIndex }");
+        assert!(no_kind.to_string().starts_with("a small-signal source names its kind"), "{no_kind}");
+        let no_layout = Written::refusal("struct Tables { #[trace] t: TraceIndex }");
+        assert_eq!(no_layout.to_string(), "#[trace] names the layout of its value: #[trace(layout = ...)]");
+    }
+
+    #[test]
+    fn every_entry_is_stamped_with_the_place_of_its_field() {
+        let text = Written::expansion("struct Tables {\n    #[limit]\n    l: LimitIndex,\n}").to_string();
+        assert!(text.contains("\"3\" , \":\" , \"5\""), "{text}");
     }
 
     #[test]

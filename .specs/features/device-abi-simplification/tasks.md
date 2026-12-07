@@ -1454,9 +1454,9 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] one golden file with every analog table
-- [ ] a key that names a field declared below it is an error at the key
-- [ ] Gate check passes: Quick (`cargo test -p piperine-abi-macros`)
+- [x] one golden file with every analog table
+- [x] a key that names a field declared below it is an error at the key
+- [x] Gate check passes: Quick (`cargo test -p piperine-abi-macros`)
 
 **Tests**: unit
 **Gate**: quick
@@ -2943,6 +2943,7 @@ The feature's live state, written as it happens - a compaction gives no warning.
 - T66 renames the adapter `DigitalSide` to `DigitalSolverAdapter` before `DiscreteSide` becomes `DigitalSide`; T69 renames `BindSite` (code-clarity's `Site`) to `BoundNet`, `Ground` variant included.
 - `capabilities.tsv` marks the rows whose tests are the nearest ones with `approximate: <what is missing>` in its sixth column; C98's fall back to 1.0 is left for the Verifier unless Phase 2 has room for a focused test.
 - T59 to T65 (the chapter-18 Book tasks): `docs/book/content.html` around line 10187 still names `commit_element` on a commit site. On the new surface a commit site has one `commit`: `element(n)` before `commit` targets one element of an array pin, and `fire` fires an event pin. The chapter says so, and a listing that holds it runs.
+- The macro crate's lib builds with dead-code warnings for T23/T24 items until the expanders use them; the last expander task (T35-T39) leaves zero warnings, and every macro task's gate includes a plain `cargo build -p piperine-abi-macros`.
 **Dispatched:** none
 **Walked:** none
 
