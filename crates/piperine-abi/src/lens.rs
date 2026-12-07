@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 
 use crate::device::{DeviceEval, DeviceReact, DeviceReads, Fault};
-use crate::raw::{ArrayView, PlainOldData, RawShape, ShapeFunction, ShapeReaction, kind, part, status};
+use crate::raw::{ArrayView, PlainOldData, RawReaction, RawShape, aspect, status};
 use crate::shape::index::{CommitSiteIndex, ReadPosition, WritePosition};
 
 /// Where each authored write of one function starts among the cells of the present frame. A stimulus strength is
@@ -17,9 +17,8 @@ pub struct WriteStarts {
 }
 
 impl WriteStarts {
-    /// The starts of the writes of a present function: a cell opens a write unless it is an `IM` cell.
-    pub fn of(function: &ShapeFunction<'_>) -> Self {
-        let starts = function.writes.iter().enumerate().filter(|(_, cell)| cell.part != part::IM).map(|(at, _)| at as u32).collect();
+    /// The starts of the writes of a function, as the present frame map gives them.
+    pub fn of(starts: Vec<u32>) -> Self {
         Self { starts }
     }
 
@@ -198,15 +197,16 @@ impl CommitTargets {
         Self { targets }
     }
 
-    /// The targets of the commit sites of a present reaction: the pin each statement names. A statement whose pin
-    /// does not exist has no target, and a commit through it is a fault.
-    pub fn of(shape: &RawShape<'_>, reaction: &ShapeReaction<'_>) -> Self {
+    /// The targets of the commit sites of a reaction: an event pin, or the discrete pin each site names with its
+    /// element count. A site whose discrete pin does not exist has a single value as its target.
+    pub fn of(shape: &RawShape<'_>, reaction: &RawReaction<'_>) -> Self {
         let targets = reaction
-            .writes
+            .commit_sites
             .iter()
-            .map(|statement| shape.pins.get(statement.pin as usize).map_or(CommitSiteTarget { event: false, element_count: 0 }, |pin| {
-                CommitSiteTarget { event: pin.kind == kind::EVENT, element_count: pin.count }
-            }))
+            .map(|site| match site.target.aspect {
+                aspect::EVENT_PIN_FIRED => CommitSiteTarget { event: true, element_count: 0 },
+                _ => CommitSiteTarget { event: false, element_count: shape.discrete_pins.get(site.target.index as usize).map_or(0, |pin| pin.element_count) },
+            })
             .collect();
         Self { targets }
     }
@@ -440,9 +440,11 @@ mod tests {
         function.write::<f64>(Write::term_value(term));
         builder.function(function);
         let shared = builder.freeze().expect("the shape freezes");
-        let function = shared.raw().functions.get(0).expect("one function");
-        assert_eq!(function.writes.len(), 3, "the strength is two cells");
-        assert_eq!(WriteStarts::of(function), WriteStarts { starts: vec![0, 2] });
+        let view = crate::shape::view::ShapeView::of(shared.raw()).expect("the view reads the shape");
+        let map = crate::shape::present_frames::PresentFrameMap::of(&view);
+        let function = crate::shape::index::FunctionIndex::at(0);
+        assert_eq!(map.write_lengths(function).map(<[usize]>::len), Some(3), "the strength is two cells");
+        assert_eq!(map.write_starts(function).map(WriteStarts::of), Some(WriteStarts { starts: vec![0, 2] }));
     }
 
     /// The commits a reaction frame saw, and the targets of the sites the tests commit through.

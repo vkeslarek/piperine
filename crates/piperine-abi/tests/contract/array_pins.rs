@@ -1,66 +1,65 @@
-//! Array pins (abi.md §3.1, arrays of carriers): `count` 0 keeps every existing shape as it
-//! was, an array pin validates its count and its `init` length, and a read names its element or `WHOLE`.
+//! Array pins (ABI §4.2, §7.1): a discrete pin with no element count is one value, an array pin validates its count
+//! and its initial value's length, and a read names its element or `WHOLE_ARRAY`.
 
-use piperine_abi::layout::{BIT, F64, HIGH, LOW};
-use piperine_abi::raw::{ArrayView, ShapeCell, ShapeStatement, WHOLE, cell, part, pin_flag, role};
-use piperine_abi::shape::{PinSpec, ReactionSpec, ShapeBuffer, ShapeRef};
-use piperine_abi::validate::{Rule, Validator};
+use piperine_abi::layout::{BIT, HIGH, LOW};
+use piperine_abi::raw::{ArrayView, part};
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::specification::{CommitSiteSpecification, DiscretePinSpecification, EventPinSpecification, Linkage, Read, ReactionSpecification};
+use piperine_abi::validate::{ValidationRefusal, Rule, Validator};
 
 /// Builds the shapes this target validates: one `Bit` array pin, one reaction that reads it.
 struct ArrayShapes;
 
 impl ArrayShapes {
-    /// A `count`-element array pin of `Bit` carrying `init` as its `HAS_INIT` bytes, and a reaction that reads
-    /// `elements` of it (one `VALUE` read per entry) and writes one statement on it.
-    fn shape(count: u64, init: &'static [u8], elements: Vec<u64>) -> ShapeRef {
-        let mut buffer = ShapeBuffer::new();
-        let flags = if init.is_empty() { 0 } else { pin_flag::HAS_INIT };
-        buffer.pin(PinSpec { origin: "ram.msl:1:5", flags, initial_value: init, count, ..PinSpec::discrete("mem", role::PORT, &BIT) });
-        buffer.pin(PinSpec { origin: "ram.msl:2:5", ..PinSpec::event("tick", role::PRIVATE) });
-        buffer.reaction(ReactionSpec {
-            name: "write",
-            origin: "ram.msl:3:5",
-            on: vec![1],
-            reads: elements.iter().map(|_| ShapeCell { kind: cell::PIN, index: 0, part: part::VALUE }).collect(),
-            writes: vec![ShapeStatement { pin: 0, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
-            elements,
-            ..ReactionSpec::default()
-        });
-        buffer.freeze()
+    /// A `count`-element array pin of `Bit` (no element count for 0) carrying `init` as its initial value, and a
+    /// reaction that reads `elements` of it (one value read per entry) and commits one byte of it; written without
+    /// the checks of `freeze`, so the validator alone judges it.
+    fn shape(count: u64, init: &'static [u8], elements: Vec<u64>) -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let mut pin = DiscretePinSpecification::new("mem", &BIT, Linkage::port(0)).origin("ram.msl:1:5");
+        if count > 0 {
+            pin = pin.element_count(count);
+        }
+        if !init.is_empty() {
+            pin = pin.initial_value(init);
+        }
+        let mem = builder.discrete_pin(pin);
+        let tick = builder.event_pin(EventPinSpecification::new("tick", Linkage::private()).origin("ram.msl:2:5"));
+        let mut write = ReactionSpecification::new("write").origin("ram.msl:3:5");
+        write.triggered_by(tick);
+        for element in elements {
+            write.read_bytes(Read::discrete_pin_value(mem).element(element), 1);
+        }
+        write.commit_site(CommitSiteSpecification::discrete_pin(mem, 0, 1));
+        builder.reaction(write);
+        builder.written_unchecked()
+    }
+
+    /// The validator's answer for a shape.
+    fn check(shape: &SharedShape) -> Result<(), ValidationRefusal> {
+        Validator::check(shape.raw())
     }
 }
 
 #[test]
 fn array_pins_validate_their_count_and_initial_value() {
-    // `count` 0 is one carrier: the shapes before arrays of carriers stay valid.
-    let one = Validator::validate(ArrayShapes::shape(0, &[], vec![]).shape());
-    assert!(one.is_ok(), "count 0 is one carrier: {one:?}");
-    // §3.1: an init of one element (`[x; K]`) or of `count` elements (`[a, b, c]`).
+    // No element count is one value: the shapes before arrays of carriers stay valid.
+    let one = ArrayShapes::check(&ArrayShapes::shape(0, &[], vec![]));
+    assert!(one.is_ok(), "no element count is one value: {one:?}");
+    // An initial value of one element (`[x; K]`) or of every element (`[a, b, c]`).
     static ONE: [u8; 1] = [1];
     static EACH: [u8; 3] = [0, 1, 1];
-    assert!(Validator::validate(ArrayShapes::shape(3, &ONE, vec![]).shape()).is_ok(), "one element repeats");
-    assert!(Validator::validate(ArrayShapes::shape(3, &EACH, vec![]).shape()).is_ok(), "every element is given");
-    let wrong = Validator::validate(ArrayShapes::shape(3, &EACH[..2], vec![]).shape()).expect_err("two bytes for three elements");
-    assert_eq!(wrong.rule, Rule::ArrayInitialValueLength);
-    // an array pin is DISCRETE: `count` on a continuous pin is refused by name.
-    let mut buffer = ShapeBuffer::new();
-    buffer.pin(PinSpec { origin: "a.msl:1:1", count: 4, ..PinSpec::continuous("v", role::PORT) });
-    let continuous = Validator::validate(buffer.freeze().shape()).expect_err("a continuous array pin");
-    assert_eq!((continuous.rule, continuous.entry.as_str()), (Rule::ArrayNotDiscrete, "pin v"));
-    // a read names an element below `count`, or WHOLE; one at `count` is refused.
-    assert!(Validator::validate(ArrayShapes::shape(4, &[], vec![0, 3, WHOLE]).shape()).is_ok());
-    let past = Validator::validate(ArrayShapes::shape(4, &[], vec![4]).shape()).expect_err("element 4 of 4");
-    assert_eq!((past.rule, past.entry.as_str()), (Rule::ElementOutOfRange, "reaction write"));
-    // WHOLE on a pin that is no array is refused too.
-    let scalar = Validator::validate(ArrayShapes::shape(0, &[], vec![WHOLE]).shape()).expect_err("WHOLE of one carrier");
-    assert_eq!(scalar.rule, Rule::ElementOutOfRange);
-    // an `elements` list of another length than `reads` is refused.
-    let mut buffer = ShapeBuffer::new();
-    buffer.pin(PinSpec { count: 4, ..PinSpec::discrete("mem", role::PORT, &F64) });
-    buffer.pin(PinSpec::event("tick", role::PRIVATE));
-    buffer.reaction(ReactionSpec { name: "r", on: vec![1], elements: vec![0], ..ReactionSpec::default() });
-    let lengths = Validator::validate(buffer.freeze().shape()).expect_err("one element for no read");
-    assert_eq!(lengths.rule, Rule::ElementOutOfRange);
+    assert!(ArrayShapes::check(&ArrayShapes::shape(3, &ONE, vec![])).is_ok(), "one element repeats");
+    assert!(ArrayShapes::check(&ArrayShapes::shape(3, &EACH, vec![])).is_ok(), "every element is given");
+    let wrong = ArrayShapes::check(&ArrayShapes::shape(3, &EACH[..2], vec![])).expect_err("two bytes for three elements");
+    assert_eq!((wrong.rule, wrong.table, wrong.name.as_str()), (Rule::ValueNotAsRequired, "discrete_pins", "mem"));
+    // A read names an element below the count, or WHOLE_ARRAY; one at the count is refused.
+    assert!(ArrayShapes::check(&ArrayShapes::shape(4, &[], vec![0, 3, Read::WHOLE_ARRAY])).is_ok());
+    let past = ArrayShapes::check(&ArrayShapes::shape(4, &[], vec![4])).expect_err("element 4 of 4");
+    assert_eq!((past.rule, past.table, past.name.as_str()), (Rule::IndexOutOfRange, "reactions", "write"));
+    // WHOLE_ARRAY on a pin that is no array is refused too.
+    let scalar = ArrayShapes::check(&ArrayShapes::shape(0, &[], vec![Read::WHOLE_ARRAY])).expect_err("WHOLE_ARRAY of one value");
+    assert_eq!(scalar.rule, Rule::IndexOutOfRange);
     assert_eq!(HIGH.len(), LOW.len(), "a BIT is one byte");
 }
 

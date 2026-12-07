@@ -557,8 +557,12 @@ fn the_inductor_functions_pass_verify_partials() {
         // the flow read is a differentiable read: the terms function of a body that reads it
         // declares a partial against the flow pin for every term that reads it
         let terms = handle.shape().functions.iter().find(|f| f.name.as_str() == "terms").expect("a terms function");
-        let flow_pin = handle.shape().pins.iter().position(|p| p.name.as_str() == "b0.flow").expect("the flow pin") as u32;
-        let slot = terms.reads.iter().position(|c| c.index == flow_pin).expect("terms reads the flow pin") as u32;
+        let flow_pin = handle.shape().continuous_pins.iter().position(|p| p.name.as_str() == "b0.flow").expect("the flow pin") as u32;
+        let slot = terms
+            .reads
+            .iter()
+            .position(|c| c.aspect == piperine_abi::raw::aspect::CONTINUOUS_PIN_VALUE && c.index == flow_pin)
+            .expect("terms reads the flow pin") as u32;
         let against: Vec<u32> = terms.partials.iter().filter(|p| p.read == slot).map(|p| p.write).collect();
         let expected: &[u32] = match name {
             // KCL (b0.flow) and the charge `l·f` (b0.charge)

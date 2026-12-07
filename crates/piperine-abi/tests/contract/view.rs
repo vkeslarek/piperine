@@ -1,13 +1,11 @@
 //! The reading view over the shapes of the fixtures: the view of each worked example's frozen shape lists the
-//! tables its builder was given, and the two numberings of pins translate one into the other and back on every
-//! fixture's shape, and the present frame map reaches every present cell, input and watch once.
+//! tables its builder was given, and the present frame map reaches every present cell, input and watch once.
 
 use piperine_abi::raw::RawShape;
 use piperine_abi::shape::builder::ShapeBuilder;
-use piperine_abi::shape::present_numbering::{FrameCell, PinRow, PresentFrameMap, PresentNumbering};
+use piperine_abi::shape::present_frames::{FrameCell, PresentFrameMap};
 use piperine_abi::shape::index::{
-    ContinuousPinIndex, CrossingIndex, DiscretePinIndex, EventPinIndex, FunctionIndex, LimitIndex, OperatingPointVariableIndex, ReadPosition,
-    SmallSignalSourceIndex, TraceIndex, WritePosition,
+    CrossingIndex, LimitIndex, OperatingPointVariableIndex, ReadPosition, SmallSignalSourceIndex, TraceIndex, WritePosition,
 };
 use piperine_abi::shape::view::ShapeView;
 use piperine_device_fixtures::analog::FixtureModules;
@@ -31,32 +29,6 @@ impl WorkedExamples {
             ("converter", DigitalToAnalog::builder()),
         ]
     }
-
-    /// Every pin of `shape` translates to its row and back, every row of the three tables to its pin and back, and
-    /// the tables together hold as many rows as the shape holds pins.
-    fn assert_bijection(name: &str, shape: &RawShape<'_>) {
-        let numbering = PresentNumbering::of(shape);
-        for present in 0..shape.pins.len() as u32 {
-            let row = numbering.row(present).unwrap_or_else(|| panic!("{name}: pin {present} is a row of a table"));
-            assert_eq!(numbering.present(row), Some(present), "{name}: {row:?}");
-        }
-        assert_eq!(numbering.row(shape.pins.len() as u32), None, "{name}: no row past the last pin");
-        let tables: [fn(u32) -> PinRow; 3] = [
-            |row| PinRow::Continuous(ContinuousPinIndex::at(row)),
-            |row| PinRow::Discrete(DiscretePinIndex::at(row)),
-            |row| PinRow::Event(EventPinIndex::at(row)),
-        ];
-        let mut rows = 0;
-        for table in tables {
-            let mut next = 0;
-            while let Some(present) = numbering.present(table(next)) {
-                assert_eq!(numbering.row(present), Some(table(next)), "{name}: pin {present}");
-                next += 1;
-            }
-            rows += next as usize;
-        }
-        assert_eq!(rows, shape.pins.len(), "{name}: every pin is in one table");
-    }
 }
 
 #[test]
@@ -70,17 +42,6 @@ fn the_view_of_each_worked_example_lists_what_its_builder_was_given() {
     }
 }
 
-#[test]
-fn the_numbering_of_pins_is_a_bijection_on_every_fixture_shape() {
-    for module in FixtureModules::all().each() {
-        WorkedExamples::assert_bijection(module.name().as_str(), module.prototype());
-    }
-    for (name, builder) in WorkedExamples::each() {
-        let shape = builder.freeze().unwrap_or_else(|refused| panic!("{name} freezes: {refused}"));
-        WorkedExamples::assert_bijection(name, shape.raw());
-    }
-}
-
 /// The checks the present frame map of one shape is held to.
 struct FrameMapCheck;
 
@@ -90,41 +51,44 @@ impl FrameMapCheck {
         (0..).map_while(present).collect()
     }
 
-    /// The map of `shape` covers every present read, write cell, partial, input and watch exactly once, and each
-    /// raw partial, moved to its write and back, is itself; returns how many two-cell writes and step bounds it saw.
+    /// The map of `shape` gives each function's reads, write cells and partials the present cells 0, 1, … in order,
+    /// each limit and small-signal source one input and each crossing, step bound, operating-point variable and trace
+    /// one watch; returns how many two-cell writes and step bounds it saw.
     fn assert_bijection(name: &str, shape: &RawShape<'_>) -> (usize, usize) {
-        let map = PresentFrameMap::of(shape);
-        let (mut strengths, mut bounds) = (0, 0);
-        for (position, function) in shape.functions.iter().enumerate() {
-            let index = FunctionIndex::at(position as u32);
+        let view = ShapeView::of(shape).unwrap_or_else(|refused| panic!("the view reads the {name}: {refused}"));
+        let map = PresentFrameMap::of(&view);
+        let (mut strengths, mut bounds, mut step_watches) = (0, 0, Vec::new());
+        for (index, function) in view.functions() {
+            let position = index.position();
             let reads = Self::rows(|read| map.read_cell(index, ReadPosition::at(read)));
             assert_eq!(reads, (0..function.reads.len() as u32).collect::<Vec<_>>(), "{name}: reads of function {position}");
             let seeds = Self::rows(|partial| map.partial_seed(index, partial));
             assert_eq!(seeds, (0..function.partials.len() as u32).collect::<Vec<_>>(), "{name}: partials of function {position}");
             let writes: Vec<Vec<FrameCell>> = (0..).map_while(|write| map.write_cells(index, WritePosition::at(write)).map(<[FrameCell]>::to_vec)).collect();
+            assert_eq!(writes.len(), function.writes.len(), "{name}: writes of function {position}");
             let cells: Vec<u32> = writes.iter().flatten().map(|frame_cell| frame_cell.cell).collect();
-            assert_eq!(cells, (0..function.writes.len() as u32).collect::<Vec<_>>(), "{name}: write cells of function {position}");
-            strengths += writes.iter().filter(|write| write.len() == 2).count();
-            bounds += (0..writes.len() as u32).filter(|write| map.step_bound_watch(index, WritePosition::at(*write)).is_some()).count();
-            for partial in function.partials.iter() {
-                let (write, offset) = map.write_at_cell(index, partial.write).unwrap_or_else(|| panic!("{name}: a partial's cell is a write"));
+            assert_eq!(cells, (0..cells.len() as u32).collect::<Vec<_>>(), "{name}: write cells of function {position}");
+            for cell in cells {
+                let (write, offset) = map.write_at_cell(index, cell).unwrap_or_else(|| panic!("{name}: cell {cell} is a write"));
                 let back = map.write_cells(index, write).and_then(|frame| frame.iter().find(|frame_cell| frame_cell.byte_offset == offset));
-                assert_eq!(back.map(|frame_cell| frame_cell.cell), Some(partial.write), "{name}: function {position}");
+                assert_eq!(back.map(|frame_cell| frame_cell.cell), Some(cell), "{name}: function {position}");
             }
+            strengths += writes.iter().filter(|write| write.len() == 2).count();
+            let function_bounds: Vec<u32> = (0..writes.len() as u32).filter_map(|write| map.step_bound_watch(index, WritePosition::at(write))).collect();
+            bounds += function_bounds.len();
+            step_watches.extend(function_bounds);
         }
         let mut inputs = Self::rows(|row| map.limit_input(LimitIndex::at(row)));
         inputs.extend(Self::rows(|row| map.small_signal_source_input(SmallSignalSourceIndex::at(row))));
         inputs.sort_unstable();
-        assert_eq!(inputs, (0..shape.inputs.len() as u32).collect::<Vec<_>>(), "{name}: inputs");
+        assert_eq!(inputs, (0..(shape.limits.len() + shape.small_signal_sources.len()) as u32).collect::<Vec<_>>(), "{name}: inputs");
         let mut watches = Self::rows(|row| map.crossing_watch(CrossingIndex::at(row)));
         watches.extend(Self::rows(|row| map.operating_point_variable_watch(OperatingPointVariableIndex::at(row))));
         watches.extend(Self::rows(|row| map.trace_watch(TraceIndex::at(row))));
-        for (position, function) in shape.functions.iter().enumerate() {
-            let index = FunctionIndex::at(position as u32);
-            watches.extend((0..function.writes.len() as u32).filter_map(|write| map.step_bound_watch(index, WritePosition::at(write))));
-        }
+        watches.extend(step_watches.iter().copied());
         watches.sort_unstable();
-        assert_eq!(watches, (0..shape.watches.len() as u32).collect::<Vec<_>>(), "{name}: watches");
+        let expected = shape.crossings.len() + step_watches.len() + shape.operating_point_variables.len() + shape.traces.len();
+        assert_eq!(watches, (0..expected as u32).collect::<Vec<_>>(), "{name}: watches");
         (strengths, bounds)
     }
 }
@@ -141,21 +105,4 @@ fn the_frame_map_is_a_bijection_onto_the_present_cells_of_every_fixture_shape() 
         FrameMapCheck::assert_bijection(name, shape.raw());
     }
     assert!(strengths > 0 && bounds > 0, "a stimulus strength ({strengths}) and a step bound ({bounds}) are among the shapes");
-}
-
-#[test]
-fn a_partial_of_the_view_reaches_the_present_partial_through_the_frame_map() {
-    for module in FixtureModules::all().each() {
-        let shape = module.prototype();
-        let Ok(view) = ShapeView::of(shape) else { continue };
-        let map = PresentFrameMap::of(shape);
-        for ((index, function), present) in view.functions().zip(shape.functions.iter()) {
-            for (specification, partial) in function.partials.iter().zip(present.partials.iter()) {
-                let frame = map.write_cells(index, specification.write).expect("the write has cells");
-                let reached = frame.iter().rev().find(|frame_cell| frame_cell.byte_offset <= specification.write_offset).expect("a cell starts the write");
-                assert_eq!((reached.cell, specification.write_offset - reached.byte_offset), (partial.write, partial.to), "{}", module.name().as_str());
-                assert_eq!(map.read_cell(index, specification.read), Some(partial.read));
-            }
-        }
-    }
 }

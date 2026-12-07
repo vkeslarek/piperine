@@ -83,7 +83,7 @@ impl<'a> DigitalPrinter<'a> {
 
     /// The comment over a function: its index and name in the shape, its reads and writes.
     pub(crate) fn header(&self, t: &mut Text, k: usize, f: &FunctionPlan) {
-        let name = self.plan.shape().shape().functions.get(k).map_or("", |x| x.name.as_str());
+        let name = self.plan.shape().functions.get(k).map_or("", |x| x.name.as_str());
         let reads: Vec<String> = f.reads.iter().map(|s| self.names.read_name(*s)).collect();
         let writes: Vec<String> = f.writes.iter().map(|w| self.names.write_name(*w)).collect();
         t.line(&format!(
@@ -334,7 +334,6 @@ mod tests {
             let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
             let printer = DigitalPrinter::new(ir.body(body), &plan);
             let k = plan
-                .shape()
                 .shape()
                 .functions
                 .iter()

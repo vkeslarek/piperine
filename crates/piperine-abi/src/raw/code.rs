@@ -1,12 +1,11 @@
 //! The code tables of ABI §7: reads, writes, partials, functions, reactions and commit sites, in the layout of the
-//! specification. Nothing reads them yet: they stand beside the present `ShapeCell`, `ShapeFunction` and
-//! `ShapeReaction` until the raw layout flips.
+//! specification.
 
 use super::{List, Str};
 
 /// One read of a function or a reaction: one facet of one entry of one table (ABI §7.1).
 #[repr(C)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RawRead {
     /// An `aspect::*` constant.
     pub aspect: u32,
@@ -18,7 +17,7 @@ pub struct RawRead {
 
 /// One write of a function, or the target of a commit site.
 #[repr(C)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RawWrite {
     /// An `aspect::*` constant.
     pub aspect: u32,
@@ -28,7 +27,7 @@ pub struct RawWrite {
 
 /// A declared partial: the derivative of a write's byte against a read's byte (ABI §7.4).
 #[repr(C)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RawPartial {
     /// The position of the write differentiated.
     pub write: u32,

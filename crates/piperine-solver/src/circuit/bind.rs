@@ -841,8 +841,7 @@ impl Bind<'_> {
         let path = spec.path.as_str();
         let mut input = InstanceInput { path, ports: &spec.ports, taken: 0, seeds: HashMap::new(), shared_pins: HashMap::new() };
         let values = self.given_values(spec, &mut input)?;
-        // `create` names a value by the prototype's pin; the `PARAM` pins come first of all its pins (P5), and only the
-        // discrete table holds one, so a parameter's row in that table is the pin `create` names.
+        // `create` names a value by the parameter's row in the prototype's discrete pin table.
         let given: Vec<(u32, &[u8])> = values.iter().map(|(p, b)| (p.position(), b.as_slice())).collect();
         let analog = DeviceHandle::create(spec.module, &given).map_err(|e| Bind::error(path, format!("create: {e}")))?;
         // One `create` per placement: both sides call the same instance (an external

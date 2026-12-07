@@ -511,7 +511,7 @@ impl DigitalPlan {
     fn read_shapes(inputs: &[ShapeInput<'_>]) -> Result<Vec<InstanceReading>, DigitalError> {
         let mut readings = Vec::with_capacity(inputs.len());
         for input in inputs {
-            Validator::validate(input.shape).map_err(|e| Self::bind_error("validate", vec![format!("{}: {e}", input.path)]))?;
+            Validator::check(input.shape).map_err(|e| Self::bind_error("validate", vec![format!("{}: {e}", input.path)]))?;
             let reading = InstanceReading::of(input.shape).map_err(|e| Self::bind_error("validate", vec![format!("{}: {e}", input.path)]))?;
             if !input.pins.has_the_rows_of(&reading.pins) {
                 let rows = |tables: (usize, usize, usize)| format!("{} continuous, {} discrete and {} event", tables.0, tables.1, tables.2);

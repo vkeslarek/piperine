@@ -13,7 +13,7 @@ use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, Reactio
 use piperine_abi::layout::{BIT, BYTE, F64, HIGH, LOW};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
 use piperine_abi::raw::{
-    CallInstance, CallModule, CallValue, Created, CallEval as RawEval, CallReact as RawReact, List, Note, ShapeField, ShapeLayout, Str, leaf, role, status,
+    CallInstance, CallModule, CallValue, Created, CallEval as RawEval, CallReact as RawReact, List, Note, ShapeField, ShapeLayout, Str, leaf, status,
 };
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{CommitSiteIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
@@ -21,7 +21,6 @@ use piperine_abi::shape::specification::{
     CommitSiteSpecification, ContinuousPinSpecification, DiscretePinFlag, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage,
     Read, ReactionSpecification, Write,
 };
-use piperine_abi::shape::{PinSpec, ReactionSpec, ShapeBuffer, ShapeRef};
 
 use crate::examples::ShapeParts;
 
@@ -924,28 +923,32 @@ impl DeviceImplementation for Odd {
 /// its commits (the Rust `Device` path refuses a commit longer than its statement before the host
 /// sees it). Its commits break the statement's range.
 ///
-/// pins: out=0 (PORT BIT); go0=1, go1=2 (PORT event)
-/// reaction 0 on [go0] commits three bytes through S0 {out, 2 bytes}
-/// reaction 1 on [go1] commits through statement 9, which does not exist
+/// discrete pins: out=0 (port 0, BIT); event pins: go0=0, go1=1 (ports 1 and 2)
+/// reaction 0 on [go0] commits three bytes through site 0 {out, 1 byte}
+/// reaction 1 on [go1] commits through site 9, which does not exist
 pub struct Rogue;
-static ROGUE_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
+static ROGUE_SHAPE: OnceLock<SharedShape> = OnceLock::new();
 static ROGUE: OnceLock<CallModule> = OnceLock::new();
 
 impl Rogue {
     /// The shape of the device.
-    fn shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        let out = s.pin(PinSpec::discrete("out", role::PORT, &BIT));
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let out = builder.discrete_pin(DiscretePinSpecification::new("out", &BIT, Linkage::port(0)));
         for k in 0..2 {
-            let go = s.pin(PinSpec::event(&format!("go{k}"), role::PORT));
-            s.reaction(ReactionSpec { name: "rogue", on: vec![go], writes: vec![DeviceParts::statement(out, 1, 0)], ..ReactionSpec::default() });
+            let name = format!("go{k}");
+            let go = builder.event_pin(EventPinSpecification::new(&name, Linkage::port(k + 1)));
+            let mut rogue = ReactionSpecification::new("rogue");
+            rogue.triggered_by(go);
+            rogue.commit_site(CommitSiteSpecification::discrete_pin(out, 0, 1));
+            builder.reaction(rogue);
         }
-        s.freeze()
+        builder.freeze().expect("the shape of the rogue device is valid: only its commits break it")
     }
 
     /// `create`: the shape and a never-dereferenced instance.
     unsafe extern "C" fn create(_: *const CallModule, _: List<CallValue>, _: *mut Note) -> Created {
-        let shape = DeviceParts::shared(&ROGUE_SHAPE, Rogue::shape).as_raw();
+        let shape = ROGUE_SHAPE.get_or_init(Rogue::shape).as_raw();
         Created { status: status::OK, instance: std::ptr::NonNull::<CallInstance>::dangling().as_ptr(), shape }
     }
 
@@ -975,7 +978,7 @@ impl Rogue {
             unsafe {
                 CallModule::from_raw_parts(
                     Str::from_static("rogue"),
-                    DeviceParts::shared(&ROGUE_SHAPE, Rogue::shape).as_raw(),
+                    ROGUE_SHAPE.get_or_init(Rogue::shape).as_raw(),
                     std::ptr::null(),
                     Rogue::create,
                     Rogue::destroy,
@@ -1484,20 +1487,10 @@ impl CallCounts {
         CALLS.with(|c| c.borrow_mut().clear());
     }
 }
-/// The bytes and checks every digital fixture is built from, and the raw shape `Rogue` is built with.
+/// The bytes and checks every digital fixture is built from.
 pub struct DeviceParts;
 
 impl DeviceParts {
-    /// The statement that writes `len` bytes of pin `pin` with `flags` and no minimum delay (raw: `Rogue` only).
-    fn statement(pin: u32, len: u32, flags: u32) -> piperine_abi::raw::ShapeStatement {
-        piperine_abi::raw::ShapeStatement { pin, offset: 0, len, flags, min_after: 0.0 }
-    }
-
-    /// A raw shape built once and shared by every instance (`Rogue` only).
-    fn shared(slot: &'static OnceLock<ShapeRef>, build: fn() -> ShapeRef) -> &'static ShapeRef {
-        slot.get_or_init(build)
-    }
-
     /// A static `CallModule` per device type.
     fn module_of<D: DeviceImplementation>(slot: &'static OnceLock<CallModule>, name: &'static str) -> &'static CallModule {
         ShapeParts::module_of::<D>(slot, name)

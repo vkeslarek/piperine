@@ -2,10 +2,13 @@
 //! IR", A1 to A7): the ambient reads `now()` and `is_static()`, timers, record pins, the
 //! flow of a potential branch, and the previous value of a carrier. Each test builds a small body
 //! by hand and reads its shape entry by entry; every expected entry is written from abi.md (the
-//! section cited at its assertion), and every shape passes `piperine_abi::validate`.
+//! section cited at its assertion), and every shape passes the validator.
 
 use super::shape_entry::ShapeEntry;
-use piperine_abi::raw::{ShapeCell, DEFAULT, ambient, watch, cell, global, kind, leaf, part, pin_flag, role, statement_flag};
+use piperine_abi::raw::{
+    RawRead, RawWrite, aspect, commit_site_flag, discrete_pin_flag, leaf, linkage_kind, term_operator,
+};
+use piperine_abi::validate::Validator;
 use piperine_ir::{
     Addend, ValueAnalysisKind, BodyId, BodyNode, BodySpec, Branch, BranchKind, CarrierRole, EmitField, ValueEnvironment, Event, EventSource, Expression, InstanceSpec, Ir,
     IrBuilder, NodeRole, Operator, IrOrigin, QuantityRole, Statement, Stream, StreamField, Terminal, ValueType,
@@ -47,14 +50,34 @@ impl Alone {
 struct AmendedShapeProbe;
 
 impl AmendedShapeProbe {
-    /// A cell of a pin.
-    fn pin(index: u32, part: u32) -> ShapeCell {
-        ShapeCell { kind: cell::PIN, index, part }
+    /// The read of a continuous pin's value.
+    fn continuous(index: u32) -> RawRead {
+        ShapeEntry::read(aspect::CONTINUOUS_PIN_VALUE, index)
     }
 
-    /// An ambient cell (abi.md §4.2: no shape entry, named by its constant).
-    fn ambient(index: u32) -> ShapeCell {
-        ShapeCell { kind: cell::AMBIENT, index, part: part::VALUE }
+    /// The read of `aspect` of a discrete pin.
+    fn discrete(index: u32, aspect: u32) -> RawRead {
+        ShapeEntry::read(aspect, index)
+    }
+
+    /// The read of whether an event pin fired.
+    fn fired(index: u32) -> RawRead {
+        ShapeEntry::read(aspect::EVENT_PIN_FIRED, index)
+    }
+
+    /// The firing of an event pin, as a function writes it.
+    fn fire(index: u32) -> RawWrite {
+        ShapeEntry::write(aspect::EVENT_PIN_FIRED, index)
+    }
+
+    /// A read of the call (ABI §6: no table, named by its aspect alone).
+    fn ambient(aspect: u32) -> RawRead {
+        ShapeEntry::read(aspect, 0)
+    }
+
+    /// A commit site on the value of a discrete pin, as `ShapeEntry::reaction` lists it.
+    fn commit(index: u32, length: u32) -> (RawWrite, u32, u32, u32, f64) {
+        (ShapeEntry::write(aspect::DISCRETE_PIN_VALUE, index), 0, length, 0, 0.0)
     }
 
     /// Two `Electrical` ports `p`, `n` of a body declared at line 1.
@@ -139,15 +162,15 @@ fn time_and_static_are_ambient_reads() {
         body
     });
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
-    let (p, n) = (ShapeEntry::pin(shape, "p"), ShapeEntry::pin(shape, "n"));
-    let (time, stat) = (AmendedShapeProbe::ambient(ambient::TIME), AmendedShapeProbe::ambient(ambient::STATIC));
+    let shape = plan.shape();
+    let (p, n) = (ShapeEntry::continuous_pin(shape, "p"), ShapeEntry::continuous_pin(shape, "n"));
+    let (time, stat) = (AmendedShapeProbe::ambient(aspect::TIME), AmendedShapeProbe::ambient(aspect::EQUILIBRIUM));
 
-    // abi.md §4.2: `TIME` and `STATIC` are ambient inputs an analog function reads by constant;
+    // ABI §6: `TIME` and `EQUILIBRIUM` are aspects of the call an analog function reads by aspect;
     // they are no differentiable read, so `terms` declares its partials against p and n only
     let (reads, writes, partials) = ShapeEntry::function(shape, "terms");
-    assert_eq!(reads, [AmendedShapeProbe::pin(p, part::VALUE), AmendedShapeProbe::pin(n, part::VALUE), stat, time]);
-    assert_eq!(writes, [ShapeCell { kind: cell::TERM, index: 0, part: part::VALUE }]);
+    assert_eq!(reads, [AmendedShapeProbe::continuous(p), AmendedShapeProbe::continuous(n), stat, time]);
+    assert_eq!(writes, [ShapeEntry::write(aspect::TERM_VALUE, 0)]);
     assert_eq!(partials, [(0, 0), (0, 1)], "no partial against TIME or STATIC");
     let terms = plan.functions().iter().find(|f| f.mode == PlanMode::Terms).expect("terms");
     assert_eq!(terms.reads, [PlanSource::Node(0), PlanSource::Node(1), PlanSource::Static, PlanSource::Time]);
@@ -156,17 +179,17 @@ fn time_and_static_are_ambient_reads() {
     // the `cross:0` function is analog too: it reads TIME beside the pins, differentiated
     // against the pins only
     let (reads, writes, partials) = ShapeEntry::function(shape, "cross:0");
-    assert_eq!(reads, [AmendedShapeProbe::pin(p, part::VALUE), AmendedShapeProbe::pin(n, part::VALUE), time]);
-    assert_eq!(writes, [ShapeCell { kind: cell::WATCH, index: 0, part: part::VALUE }]);
+    assert_eq!(reads, [AmendedShapeProbe::continuous(p), AmendedShapeProbe::continuous(n), time]);
+    assert_eq!(writes, [ShapeEntry::write(aspect::CROSSING_VALUE, 0)]);
     assert_eq!(partials, [(0, 0), (0, 1)]);
 
-    // abi.md §4.1: "A reaction reads PIN cells and the ambient inputs TIME, STATIC, TICK,
-    // HORIZON": the reaction reads both, and commits t then s
-    let (t, s, event) = (ShapeEntry::pin(shape, "t"), ShapeEntry::pin(shape, "s"), ShapeEntry::pin(shape, "event:0"));
-    assert_eq!(ShapeEntry::reaction(shape, "reaction:0"), (vec![event], vec![stat, time], vec![(t, 0, 8, 0, 0.0), (s, 0, 1, 0, 0.0)]));
+    // ABI §7.2: a reaction reads pins and the aspects TIME, EQUILIBRIUM, TICK and HORIZON of the call: the
+    // reaction reads both, and commits t then s
+    let (t, s, event) = (ShapeEntry::discrete_pin(shape, "t"), ShapeEntry::discrete_pin(shape, "s"), ShapeEntry::event_pin(shape, "event:0"));
+    assert_eq!(ShapeEntry::reaction(shape, "reaction:0"), (vec![event], vec![stat, time], vec![AmendedShapeProbe::commit(t, 8), AmendedShapeProbe::commit(s, 1)]));
     assert_eq!(plan.reactions()[0].reads, [PlanSource::Static, PlanSource::Time]);
 
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    assert_eq!(Validator::check(shape), Ok(()));
 }
 
 #[test]
@@ -207,48 +230,53 @@ fn an_at_event_is_a_pin_an_arming_reaction_and_a_replace_statement() {
         body
     });
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
-    let (t0, dt, fired) = (ShapeEntry::pin(shape, "t0"), ShapeEntry::pin(shape, "dt"), ShapeEntry::pin(shape, "fired"));
-    let (event0, event1) = (ShapeEntry::pin(shape, "event:0"), ShapeEntry::pin(shape, "event:1"));
-    let (timer1, start) = (ShapeEntry::pin(shape, "at:1"), ShapeEntry::pin(shape, "start"));
-    let (rearm_t0, rearm_dt, rearm1_dt) = (ShapeEntry::pin(shape, "at:0.t0"), ShapeEntry::pin(shape, "at:0.dt"), ShapeEntry::pin(shape, "at:1.dt"));
-    let kind_role = |p: u32| shape.pins.get(p as usize).map(|x| (x.kind, x.role, x.global));
+    let shape = plan.shape();
+    let (t0, dt, fired) = (ShapeEntry::discrete_pin(shape, "t0"), ShapeEntry::discrete_pin(shape, "dt"), ShapeEntry::discrete_pin(shape, "fired"));
+    let (event0, event1) = (ShapeEntry::event_pin(shape, "event:0"), ShapeEntry::event_pin(shape, "event:1"));
+    let (timer1, start) = (ShapeEntry::event_pin(shape, "at:1"), ShapeEntry::event_pin(shape, "start"));
+    let (rearm_t0, rearm_dt, rearm1_dt) = (ShapeEntry::event_pin(shape, "at:0.t0"), ShapeEntry::event_pin(shape, "at:0.dt"), ShapeEntry::event_pin(shape, "at:1.dt"));
+    let linkage = |p: u32| shape.event_pins.get(p as usize).map(|x| x.linkage.linkage_kind);
 
-    // abi.md R1: "a timer is a delayed commit to an event pin" and "START is a global event pin":
-    // each event has its PRIVATE event pin; a guarded one's timer fires a PRIVATE pin of its own,
-    // which the event function gates as a guarded `cross` is gated
+    // a timer is a delayed commit to an event pin, and START is an event pin linked to the start of an analysis:
+    // each event has its private event pin; a guarded one's timer fires a private pin of its own, which the event
+    // function gates as a guarded `cross` is gated
     for p in [event0, event1, timer1, rearm_t0, rearm_dt, rearm1_dt] {
-        assert_eq!(kind_role(p), Some((kind::EVENT, role::PRIVATE, 0)), "{}", shape.pins.get(p as usize).map_or("", |x| x.name.as_str()));
+        assert_eq!(linkage(p), Some(linkage_kind::PRIVATE), "{}", shape.event_pins.get(p as usize).map_or("", |x| x.name.as_str()));
     }
-    assert_eq!(kind_role(start), Some((kind::EVENT, role::GLOBAL, global::START)), "the START pin (abi.md §3, `global`)");
+    assert_eq!(linkage(start), Some(linkage_kind::START), "the START pin (ABI §4.1, linkage START)");
 
-    // the `changed` event function of each carrier a time reads: CHANGED in (abi.md §4.1: only a
-    // function that writes event pins only may read CHANGED), its event pin out
+    // the `changed` event function of each carrier a time reads: its changed byte in (ABI §7.1: only a function
+    // that writes event pins only may read it), its event pin out
     for (name, carrier, out) in [("at:0.t0", t0, rearm_t0), ("at:0.dt", dt, rearm_dt), ("at:1.dt", dt, rearm1_dt)] {
-        assert_eq!(ShapeEntry::function(shape, name), (vec![AmendedShapeProbe::pin(carrier, part::CHANGED)], vec![AmendedShapeProbe::pin(out, part::CHANGED)], vec![]), "{name}");
+        assert_eq!(
+            ShapeEntry::function(shape, name),
+            (vec![AmendedShapeProbe::discrete(carrier, aspect::DISCRETE_PIN_CHANGED)], vec![AmendedShapeProbe::fire(out)], vec![]),
+            "{name}"
+        );
     }
-    // the guarded timer's event function: the guard's carrier and the timer pin's CHANGED
-    assert_eq!(ShapeEntry::function(shape, "event:1"), (vec![AmendedShapeProbe::pin(dt, part::VALUE), AmendedShapeProbe::pin(timer1, part::CHANGED)], vec![AmendedShapeProbe::pin(event1, part::CHANGED)], vec![]));
+    // the guarded timer's event function: the guard's carrier and whether the timer pin fired
+    assert_eq!(
+        ShapeEntry::function(shape, "event:1"),
+        (vec![AmendedShapeProbe::discrete(dt, aspect::DISCRETE_PIN_VALUE), AmendedShapeProbe::fired(timer1)], vec![AmendedShapeProbe::fire(event1)], vec![])
+    );
     assert!(shape.functions.iter().all(|f| f.name.as_str() != "event:0"), "an unguarded timer fires its event pin itself");
     assert_eq!(plan.functions().iter().filter(|f| matches!(f.mode, PlanMode::Rearm { .. })).count(), 3);
 
     // the arming reactions: on START and the re-arming pins; they read what the time reads and
-    // TIME (abi.md §4.1: a reaction reads TIME); one REPLACE statement on the pin the timer fires,
-    // `len` 0 (C4: a statement on an event pin), no LATER bound (a delay of 0 is legal, C1)
-    let time = AmendedShapeProbe::ambient(ambient::TIME);
-    let replace = statement_flag::REPLACE;
-    assert_eq!(
-        ShapeEntry::reaction(shape, "at:0"),
-        (vec![start, rearm_t0, rearm_dt], vec![AmendedShapeProbe::pin(t0, part::VALUE), AmendedShapeProbe::pin(dt, part::VALUE), time], vec![(event0, 0, 0, replace, 0.0)])
-    );
-    assert_eq!(ShapeEntry::reaction(shape, "at:1"), (vec![start, rearm1_dt], vec![AmendedShapeProbe::pin(dt, part::VALUE), time], vec![(timer1, 0, 0, replace, 0.0)]));
+    // TIME (ABI §7.2: a reaction reads TIME); one commit site that replaces what is pending on the pin the timer
+    // fires, length 0 (a commit site on an event pin), no minimum delay (a delay of 0 is legal)
+    let time = AmendedShapeProbe::ambient(aspect::TIME);
+    let rearm = |pin: u32| (AmendedShapeProbe::fire(pin), 0, 0, commit_site_flag::REPLACES_PENDING, 0.0);
+    let value = |pin: u32| AmendedShapeProbe::discrete(pin, aspect::DISCRETE_PIN_VALUE);
+    assert_eq!(ShapeEntry::reaction(shape, "at:0"), (vec![start, rearm_t0, rearm_dt], vec![value(t0), value(dt), time], vec![rearm(event0)]));
+    assert_eq!(ShapeEntry::reaction(shape, "at:1"), (vec![start, rearm1_dt], vec![value(dt), time], vec![rearm(timer1)]));
     // the body's own reactions listen to the event pins and commit `fired`
-    assert_eq!(ShapeEntry::reaction(shape, "reaction:0"), (vec![event0], vec![], vec![(fired, 0, 1, 0, 0.0)]));
-    assert_eq!(ShapeEntry::reaction(shape, "reaction:1"), (vec![event1], vec![], vec![(fired, 0, 1, 0, 0.0)]));
+    assert_eq!(ShapeEntry::reaction(shape, "reaction:0"), (vec![event0], vec![], vec![AmendedShapeProbe::commit(fired, 1)]));
+    assert_eq!(ShapeEntry::reaction(shape, "reaction:1"), (vec![event1], vec![], vec![AmendedShapeProbe::commit(fired, 1)]));
     let names: Vec<&str> = shape.reactions.iter().map(|r| r.name.as_str()).collect();
     assert_eq!(names, ["reaction:0", "reaction:1", "at:0", "at:1"], "the arming reactions follow the body's");
 
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    assert_eq!(Validator::check(shape), Ok(()));
 }
 
 #[test]
@@ -293,13 +321,12 @@ fn a_stream_is_a_record_pin_with_one_field_per_value() {
         body
     });
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
-    let (trace, x, event) = (ShapeEntry::pin(shape, "trace"), ShapeEntry::pin(shape, "x"), ShapeEntry::pin(shape, "event:0"));
-    let p = shape.pins.get(trace as usize).expect("the record pin");
+    let shape = plan.shape();
+    let (trace, x, event) = (ShapeEntry::discrete_pin(shape, "trace"), ShapeEntry::discrete_pin(shape, "x"), ShapeEntry::event_pin(shape, "event:0"));
+    let p = shape.discrete_pins.get(trace as usize).expect("the record pin");
 
-    // abi.md P7, C5: a stream is one PRIVATE discrete pin per instance, flagged RECORD, named by
-    // the stream
-    assert_eq!((p.kind, p.role, p.flags), (kind::DISCRETE, role::PRIVATE, pin_flag::RECORD));
+    // ABI §4.2: a stream is one private discrete pin per instance, flagged RECORD_STREAM, named by the stream
+    assert_eq!((p.linkage.linkage_kind, p.flags), (linkage_kind::PRIVATE, discrete_pin_flag::RECORD_STREAM));
     // one field per value field, its value bytes (P3), laid out as a carrier of its type:
     // `code` a `BYTE` at 0, `level` an `F64` at the next multiple of 8, `ok` a `BIT` at 16; 17
     // bytes rounded up to the alignment 8. The text `note` is no field: text never crosses the
@@ -308,18 +335,18 @@ fn a_stream_is_a_record_pin_with_one_field_per_value() {
     assert_eq!(fields, [("code".into(), leaf::U8, 0, 1), ("level".into(), leaf::F64, 8, 1), ("ok".into(), leaf::BOOL, 16, 1)]);
     assert_eq!((p.layout.size, p.layout.align), (24, 8));
 
-    // the two sites share the pin: each is a statement over its whole layout, in the order of
-    // the reaction's commits (C5: a record is a commit to a RECORD pin); a site writes the
+    // the two sites share the pin: each is a commit site over its whole layout, in the order of
+    // the reaction's commits (a record is a commit to a RECORD_STREAM pin); a site writes the
     // fields it leaves out all zero, which the layout makes room for
     let (on, reads, statements) = ShapeEntry::reaction(shape, "reaction:0");
     assert_eq!((on, reads), (vec![event], vec![]));
-    assert_eq!(statements, [(trace, 0, 24, 0, 0.0), (x, 0, 1, 0, 0.0), (trace, 0, 24, 0, 0.0)]);
+    assert_eq!(statements, [AmendedShapeProbe::commit(trace, 24), AmendedShapeProbe::commit(x, 1), AmendedShapeProbe::commit(trace, 24)]);
     assert_eq!(plan.reactions()[0].statements.iter().map(|s| s.target).collect::<Vec<_>>(), [PlanTarget::Record(0), PlanTarget::Carrier(1), PlanTarget::Record(0)]);
-    // nothing reads the pin (P7: RECORD implies QUIET)
-    let read = |c: &ShapeCell| c.kind == cell::PIN && c.index == trace;
+    // nothing reads the pin (a record stream is never read)
+    let read = |c: &RawRead| matches!(c.aspect, aspect::DISCRETE_PIN_VALUE | aspect::DISCRETE_PIN_PREVIOUS | aspect::DISCRETE_PIN_CHANGED) && c.index == trace;
     assert!(shape.functions.iter().all(|f| !f.reads.iter().any(read)) && shape.reactions.iter().all(|r| !r.reads.iter().any(read)));
 
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    assert_eq!(Validator::check(shape), Ok(()));
 }
 
 #[test]
@@ -327,19 +354,19 @@ fn a_flow_read_is_the_branch_pin_and_a_potential_ddt_is_a_ddt_term() {
     // the inductor of the power stage: `v(p, n) +> ddt(l * i(p, n))`
     let (ir, body) = Alone::design(|b| AmendedShapeProbe::reads_its_flow(b, "Inductor", "l", Operator::Ddt));
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
-    let (l, p, n, f) = (ShapeEntry::pin(shape, "l"), ShapeEntry::pin(shape, "p"), ShapeEntry::pin(shape, "n"), ShapeEntry::pin(shape, "b0.flow"));
+    let shape = plan.shape();
+    let (l, p, n, f) = (ShapeEntry::discrete_pin(shape, "l"), ShapeEntry::continuous_pin(shape, "p"), ShapeEntry::continuous_pin(shape, "n"), ShapeEntry::continuous_pin(shape, "b0.flow"));
     // abi.md A1: a potential branch is its private flow pin `f`, the term `FLOW {p, n}` that
     // carries it into KCL, and its equation row `FLOW {f, GROUND}`; a `ddt` addend of a
     // potential contribution is a `DDT {f, GROUND}` term on that same row (abi.md §11.6, the
     // DAC's `eq` row, with the charge as its own term)
-    let terms: Vec<(String, u32, u32, u32)> = shape.terms.iter().map(|t| (t.name.as_str().to_string(), t.op, t.plus, t.minus)).collect();
-    let (flow, ddt, ground) = (piperine_abi::raw::op::FLOW, piperine_abi::raw::op::DDT, piperine_abi::raw::GROUND);
+    let terms: Vec<(String, u32, u32, u32)> = shape.terms.iter().map(|t| (t.name.as_str().to_string(), t.operator, t.positive, t.negative)).collect();
+    let (flow, ddt, ground) = (term_operator::DIRECT, term_operator::TIME_DERIVATIVE, piperine_abi::raw::GROUND);
     assert_eq!(terms, [("b0.flow".into(), flow, p, n), ("b0.eq".into(), flow, f, ground), ("b0.charge".into(), ddt, f, ground)]);
     // `i(p, n)` is a read of the flow pin, differentiable like a node (a tangent slot of its
     // own, after the nodes): `terms` reads p, n, f, then l
     let (reads, _, partials) = ShapeEntry::function(shape, "terms");
-    assert_eq!(reads, [AmendedShapeProbe::pin(p, part::VALUE), AmendedShapeProbe::pin(n, part::VALUE), AmendedShapeProbe::pin(f, part::VALUE), AmendedShapeProbe::pin(l, part::VALUE)]);
+    assert_eq!(reads, [AmendedShapeProbe::continuous(p), AmendedShapeProbe::continuous(n), AmendedShapeProbe::continuous(f), AmendedShapeProbe::discrete(l, aspect::DISCRETE_PIN_VALUE)]);
     let terms_plan = plan.functions().iter().find(|x| x.mode == PlanMode::Terms).expect("terms");
     assert_eq!(terms_plan.reads, [PlanSource::Node(0), PlanSource::Node(1), PlanSource::BranchFlow(0), PlanSource::Param(0)]);
     assert_eq!(terms_plan.slots, 3);
@@ -348,18 +375,18 @@ fn a_flow_read_is_the_branch_pin_and_a_potential_ddt_is_a_ddt_term() {
     assert_eq!(partials, [(0, 2), (1, 0), (1, 1), (2, 2)]);
     // INT-12: the row and the KCL term are affine in the pins, a charge never is
     assert_eq!(terms_plan.affine, [true, true, false]);
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    assert_eq!(Validator::check(shape), Ok(()));
 
     // the same read in a direct addend (`v(p, n) +> r * i(p, n)`: a resistor written as a
     // potential): the row `v(p, n) - r·f` reads f, and stays affine in the pins
     let (ir, body) = Alone::design(|b| AmendedShapeProbe::reads_its_flow(b, "FlowResistor", "r", Operator::Direct));
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
+    let shape = plan.shape();
     let (_, _, partials) = ShapeEntry::function(shape, "terms");
     assert_eq!(partials, [(0, 2), (1, 0), (1, 1), (1, 2)], "the row against p, n and f");
     let terms_plan = plan.functions().iter().find(|x| x.mode == PlanMode::Terms).expect("terms");
     assert_eq!(terms_plan.affine, [true, true]);
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    assert_eq!(Validator::check(shape), Ok(()));
 }
 
 #[test]
@@ -399,29 +426,36 @@ fn a_previous_value_is_the_previous_part_of_the_pin() {
         body
     });
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
-    let (clk, d, q, event) = (ShapeEntry::pin(shape, "clk"), ShapeEntry::pin(shape, "d"), ShapeEntry::pin(shape, "q"), ShapeEntry::pin(shape, "event:0"));
+    let shape = plan.shape();
+    let (clk, d, q, event) = (ShapeEntry::discrete_pin(shape, "clk"), ShapeEntry::discrete_pin(shape, "d"), ShapeEntry::discrete_pin(shape, "q"), ShapeEntry::event_pin(shape, "event:0"));
 
-    // abi.md §11.4: fn "rise" reads [clk.VALUE, clk.PREVIOUS, clk.CHANGED] and writes [rise]
+    // ABI Annex E, the flip-flop: fn "rise" reads [clk value, clk previous, clk changed] and fires [rise]
     let (reads, writes, _) = ShapeEntry::function(shape, "event:0");
-    assert_eq!(reads, [AmendedShapeProbe::pin(clk, part::VALUE), AmendedShapeProbe::pin(clk, part::PREVIOUS), AmendedShapeProbe::pin(clk, part::CHANGED)]);
-    assert_eq!(writes, [AmendedShapeProbe::pin(event, part::CHANGED)]);
+    assert_eq!(
+        reads,
+        [
+            AmendedShapeProbe::discrete(clk, aspect::DISCRETE_PIN_VALUE),
+            AmendedShapeProbe::discrete(clk, aspect::DISCRETE_PIN_PREVIOUS),
+            AmendedShapeProbe::discrete(clk, aspect::DISCRETE_PIN_CHANGED)
+        ]
+    );
+    assert_eq!(writes, [AmendedShapeProbe::fire(event)]);
     assert_eq!(plan.functions().iter().find(|f| f.mode == PlanMode::Event(0)).map(|f| f.reads.clone()), Some(vec![
         PlanSource::Carrier(0),
         PlanSource::CarrierPrevious(0),
         PlanSource::CarrierChanged(0),
     ]));
-    // abi.md §4.1: "PREVIOUS ... changes exactly when VALUE does, so any function or reaction may
-    // read it": the reaction reads d's PREVIOUS (not its VALUE) and commits q
+    // the previous value changes exactly when the value does, so any function or reaction may read it: the
+    // reaction reads d's previous value (not its value) and commits q
     let (_, reads, statements) = ShapeEntry::reaction(shape, "reaction:1");
-    assert_eq!(reads, [AmendedShapeProbe::pin(d, part::PREVIOUS)]);
-    assert_eq!(statements, [(q, 0, 1, 0, 0.0)]);
-    // P7: a QUIET pin keeps no PREVIOUS, so a carrier whose previous value is read is not QUIET
+    assert_eq!(reads, [AmendedShapeProbe::discrete(d, aspect::DISCRETE_PIN_PREVIOUS)]);
+    assert_eq!(statements, [AmendedShapeProbe::commit(q, 1)]);
+    // an UNTRACKED pin keeps no previous value, so a carrier whose previous value is read is not UNTRACKED
     for p in [clk, d] {
-        assert_eq!(shape.pins.get(p as usize).map(|x| x.flags & pin_flag::QUIET), Some(0));
+        assert_eq!(shape.discrete_pins.get(p as usize).map(|x| x.flags & discrete_pin_flag::UNTRACKED), Some(0));
     }
 
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    assert_eq!(Validator::check(shape), Ok(()));
 }
 
 #[test]
@@ -456,25 +490,33 @@ fn frequency_reads_the_ambient_and_analysis_reads_its_global_pin() {
         })
     });
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
-    let (p, n) = (ShapeEntry::pin(shape, "p"), ShapeEntry::pin(shape, "n"));
+    let shape = plan.shape();
+    let (p, n) = (ShapeEntry::continuous_pin(shape, "p"), ShapeEntry::continuous_pin(shape, "n"));
 
-    // abi.md §3: a `GLOBAL` pin names its global; `DC`, `TRAN`, `AC` and `NOISE` are flags the
-    // host sets to 1 during the analysis. One pin per kind read, in kind order (`dc` before `ac`),
-    // each a `BIT`; a kind the body does not read has none.
-    let (dc, ac) = (ShapeEntry::pin(shape, "analysis:dc"), ShapeEntry::pin(shape, "analysis:ac"));
+    // ABI §4.2: a discrete pin linked to an analysis names it; the host sets it to 1 during the analysis. One pin
+    // per kind read, in kind order (`dc` before `ac`), each a `BIT`; a kind the body does not read has none.
+    let (dc, ac) = (ShapeEntry::discrete_pin(shape, "analysis:dc"), ShapeEntry::discrete_pin(shape, "analysis:ac"));
     assert!(dc < ac, "the pins follow the order of the kinds");
-    let global_of = |pin: u32| shape.pins.get(pin as usize).map(|x| (x.kind, x.role, x.global));
-    assert_eq!(global_of(dc), Some((kind::DISCRETE, role::GLOBAL, global::DC)));
-    assert_eq!(global_of(ac), Some((kind::DISCRETE, role::GLOBAL, global::AC)));
+    let linkage_of = |pin: u32| shape.discrete_pins.get(pin as usize).map(|x| x.linkage.linkage_kind);
+    assert_eq!(linkage_of(dc), Some(linkage_kind::ANALYSIS_DC));
+    assert_eq!(linkage_of(ac), Some(linkage_kind::ANALYSIS_AC));
     for name in ["analysis:tran", "analysis:noise"] {
-        assert!(shape.pins.iter().all(|x| x.name.as_str() != name), "{name} is declared only when read");
+        assert!(shape.discrete_pins.iter().all(|x| x.name.as_str() != name), "{name} is declared only when read");
     }
 
-    // abi.md §4.2: `FREQ` is an ambient, read by constant and never differentiated; a global
-    // pins are read as any pin is, after the continuous reads and before the ambients.
+    // ABI §6: `FREQUENCY` is an aspect of the call, read by aspect and never differentiated; the analysis pins
+    // are read as any pin is, after the continuous reads and the aspects of the call.
     let (reads, _, partials) = ShapeEntry::function(shape, "terms");
-    assert_eq!(reads, [AmendedShapeProbe::pin(p, part::VALUE), AmendedShapeProbe::pin(n, part::VALUE), AmendedShapeProbe::ambient(ambient::FREQ), AmendedShapeProbe::pin(dc, part::VALUE), AmendedShapeProbe::pin(ac, part::VALUE)]);
+    assert_eq!(
+        reads,
+        [
+            AmendedShapeProbe::continuous(p),
+            AmendedShapeProbe::continuous(n),
+            AmendedShapeProbe::ambient(aspect::FREQUENCY),
+            AmendedShapeProbe::discrete(dc, aspect::DISCRETE_PIN_VALUE),
+            AmendedShapeProbe::discrete(ac, aspect::DISCRETE_PIN_VALUE)
+        ]
+    );
     assert_eq!(partials, [(0, 0), (0, 1)], "no partial against FREQ or a global");
     let terms = plan.functions().iter().find(|f| f.mode == PlanMode::Terms).expect("terms");
     assert_eq!(
@@ -482,7 +524,7 @@ fn frequency_reads_the_ambient_and_analysis_reads_its_global_pin() {
         [PlanSource::Node(0), PlanSource::Node(1), PlanSource::Frequency, PlanSource::Analysis(ValueAnalysisKind::Dc), PlanSource::Analysis(ValueAnalysisKind::Ac)]
     );
     assert_eq!(terms.slots, 2, "two tangent slots: p and n");
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    assert_eq!(Validator::check(shape), Ok(()));
 }
 
 #[test]
@@ -519,29 +561,37 @@ fn bound_step_is_a_cap_watch_and_cross_tolerances_are_pins() {
         body
     });
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
-    let (p, n, tt, et) = (ShapeEntry::pin(shape, "p"), ShapeEntry::pin(shape, "n"), ShapeEntry::pin(shape, "tt"), ShapeEntry::pin(shape, "et"));
-    let (ttol, etol) = (ShapeEntry::pin(shape, "ttol:0"), ShapeEntry::pin(shape, "etol:0"));
+    let shape = plan.shape();
+    let (p, n) = (ShapeEntry::continuous_pin(shape, "p"), ShapeEntry::continuous_pin(shape, "n"));
+    let (tt, et) = (ShapeEntry::discrete_pin(shape, "tt"), ShapeEntry::discrete_pin(shape, "et"));
+    let (ttol, etol) = (ShapeEntry::discrete_pin(shape, "ttol:0"), ShapeEntry::discrete_pin(shape, "etol:0"));
 
-    // C11: a `PRIVATE` discrete pin per tolerance, no pin for a tolerance not given.
-    let kind_role = |pin: u32| shape.pins.get(pin as usize).map(|x| (x.kind, x.role));
-    assert_eq!(kind_role(ttol), Some((kind::DISCRETE, role::PRIVATE)));
-    assert_eq!(kind_role(etol), Some((kind::DISCRETE, role::PRIVATE)));
+    // C11: a private discrete pin per tolerance, no pin for a tolerance not given.
+    let linkage = |pin: u32| shape.discrete_pins.get(pin as usize).map(|x| x.linkage.linkage_kind);
+    assert_eq!(linkage(ttol), Some(linkage_kind::PRIVATE));
+    assert_eq!(linkage(etol), Some(linkage_kind::PRIVATE));
 
-    // C9, C11: the `CROSS` watch names both pins; one `CAP` watch per `bound_step` site, after the
-    // `CROSS` watches, firing no event (abi.md: only a `CROSS` watch has an event).
-    let watches: Vec<(&str, u32, u32, u32)> = shape.watches.iter().map(|w| (w.name.as_str(), w.kind, w.ttol, w.etol)).collect();
-    assert_eq!(watches, [("cross:0", watch::CROSS, ttol, etol), ("step_bound:cap:0:0", watch::CAP, DEFAULT, DEFAULT)]);
+    // C9, C11: the crossing names both pins and its event pin; a `bound_step` site is a step bound its function
+    // writes, which fires no event (only a crossing has an event).
+    // an unguarded crossing fires its event's own pin
+    let event = ShapeEntry::event_pin(shape, "event:0");
+    let crossings: Vec<(&str, u32, u32, u32)> = shape.crossings.iter().map(|w| (w.name.as_str(), w.event_pin, w.time_tolerance, w.value_tolerance)).collect();
+    assert_eq!(crossings, [("cross:0", event, ttol, etol)]);
+    assert!(shape.operating_point_variables.is_empty() && shape.traces.is_empty(), "no other watch");
 
-    // The tolerances are written by discrete functions reading the params they name; the cap by
-    // an analog function reading the probe, writing the watch's `VALUE`.
-    let value = |k: u32, index: u32| ShapeCell { kind: k, index, part: part::VALUE };
-    assert_eq!(ShapeEntry::function(shape, "ttol:0"), (vec![AmendedShapeProbe::pin(tt, part::VALUE)], vec![AmendedShapeProbe::pin(ttol, part::VALUE)], vec![]));
-    assert_eq!(ShapeEntry::function(shape, "etol:0"), (vec![AmendedShapeProbe::pin(et, part::VALUE)], vec![AmendedShapeProbe::pin(etol, part::VALUE)], vec![]));
-    assert_eq!(ShapeEntry::function(shape, "cap:0"), (vec![AmendedShapeProbe::pin(p, part::VALUE), AmendedShapeProbe::pin(n, part::VALUE)], vec![value(cell::WATCH, 1)], vec![]));
+    // The tolerances are written by discrete functions reading the params they name; the step bound by an
+    // analog function reading the probe.
+    let value = |pin: u32| AmendedShapeProbe::discrete(pin, aspect::DISCRETE_PIN_VALUE);
+    let set = |pin: u32| ShapeEntry::write(aspect::DISCRETE_PIN_VALUE, pin);
+    assert_eq!(ShapeEntry::function(shape, "ttol:0"), (vec![value(tt)], vec![set(ttol)], vec![]));
+    assert_eq!(ShapeEntry::function(shape, "etol:0"), (vec![value(et)], vec![set(etol)], vec![]));
+    assert_eq!(
+        ShapeEntry::function(shape, "cap:0"),
+        (vec![AmendedShapeProbe::continuous(p), AmendedShapeProbe::continuous(n)], vec![ShapeEntry::write(aspect::STEP_BOUND, 0)], vec![])
+    );
     let modes: Vec<PlanMode> = plan.functions().iter().map(|f| f.mode).collect();
     assert!(modes.contains(&PlanMode::Cap(0)) && modes.contains(&PlanMode::Ttol(0)) && modes.contains(&PlanMode::Etol(0)), "{modes:?}");
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    assert_eq!(Validator::check(shape), Ok(()));
 }
 
 #[test]
@@ -568,12 +618,12 @@ fn a_fired_read_names_the_event_pin() {
         body
     });
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
-    let (event0, event1, q) = (ShapeEntry::pin(shape, "event:0"), ShapeEntry::pin(shape, "event:1"), ShapeEntry::pin(shape, "q"));
+    let shape = plan.shape();
+    let (event0, event1, q) = (ShapeEntry::event_pin(shape, "event:0"), ShapeEntry::event_pin(shape, "event:1"), ShapeEntry::discrete_pin(shape, "q"));
 
-    // abi.md §4.1: a reaction reads the `CHANGED` byte of an event pin: here event 0's, and
-    // nothing of event 1 (which the reaction only waits on).
-    assert_eq!(ShapeEntry::reaction(shape, "reaction:0"), (vec![event0, event1], vec![AmendedShapeProbe::pin(event0, part::CHANGED)], vec![(q, 0, 1, 0, 0.0)]));
+    // ABI §7.2: a reaction reads whether an event pin fired: here event 0's, and nothing of event 1 (which the
+    // reaction only waits on).
+    assert_eq!(ShapeEntry::reaction(shape, "reaction:0"), (vec![event0, event1], vec![AmendedShapeProbe::fired(event0)], vec![AmendedShapeProbe::commit(q, 1)]));
     assert_eq!(plan.reactions()[0].reads, [PlanSource::Fired(0)]);
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    assert_eq!(Validator::check(shape), Ok(()));
 }

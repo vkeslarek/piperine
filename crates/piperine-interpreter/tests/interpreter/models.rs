@@ -112,7 +112,11 @@ impl Models {
     /// write is an `F64` (terms, `PROPOSED`/`LIMITED`, `RE`/`IM`).
     pub fn eval(h: &DeviceHandle, k: u32, input: &[In], seed: Option<&[u8]>) -> Result<Out, CallError> {
         let f = h.shape().functions.get(k as usize).unwrap_or_else(|| panic!("no function {k}"));
-        let (writes, partials) = (f.writes.len(), f.partials.len());
+        let view = piperine_abi::shape::view::ShapeView::of(h.shape()).unwrap_or_else(|refused| panic!("{refused}"));
+        let frames = piperine_abi::shape::present_frames::PresentFrameMap::of(&view);
+        let cells = frames.write_lengths(piperine_abi::shape::index::FunctionIndex::at(k)).expect("the function has write cells");
+        assert!(cells.iter().all(|length| *length == 8), "every write cell of these bodies is one f64");
+        let (writes, partials) = (cells.len(), f.partials.len());
         let bytes: Vec<Vec<u8>> = input
             .iter()
             .map(|x| match x {

@@ -4,7 +4,9 @@
 use std::sync::Arc;
 
 use piperine_abi::caller::{CallError, DeviceHandle};
-use piperine_abi::device::Access;
+use piperine_abi::shape::index::FunctionIndex;
+use piperine_abi::shape::present_frames::PresentFrameMap;
+use piperine_abi::shape::view::ShapeView;
 use piperine_ir::{BodyId, Ir};
 use piperine_plan::Modules;
 use piperine_transpile::{Settings, Transpiler};
@@ -47,7 +49,8 @@ impl CompiledDevice {
         let shape = self.handle.shape();
         let k = shape.functions.iter().position(|f| f.name.as_str() == name).unwrap_or_else(|| panic!("no function `{name}`"));
         let f = shape.functions.get(k).expect("the function");
-        let lens = shape.cell_lens(&f.writes, Access::FunctionWrite).expect("write lens");
+        let view = ShapeView::of(shape).expect("a readable shape");
+        let lens = PresentFrameMap::of(&view).write_lengths(FunctionIndex::at(k as u32)).expect("write lens").to_vec();
         let mut cells: Vec<Vec<u8>> = lens.iter().map(|len| vec![0u8; *len]).collect();
         let mut writes: Vec<&mut [u8]> = cells.iter_mut().map(Vec::as_mut_slice).collect();
         let seed = vec![1u8; f.partials.len()];

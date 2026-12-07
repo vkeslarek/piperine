@@ -431,7 +431,7 @@ fn the_terms_function_reads_the_limit_value_untouched() {
     let d = all.instance("Diode");
     let k = TermsLaboratory::terms(&all, "Diode");
     let (reads, _, partials) = View { shape: all.module("Diode").prototype() }.function("terms");
-    assert_eq!(reads[0].kind, piperine_abi::raw::cell::INPUT);
+    assert_eq!(reads[0].aspect, piperine_abi::raw::aspect::LIMIT_VALUE);
     assert!(partials.iter().all(|p| p.read == 0), "every partial is against the VALUE");
     let flow = |vd: f64| Models::eval(&d, k, &TermsLaboratory::diode_reads(vd, 1e-14, 1.0, 0.0, 300.0, 0.0), None).expect("terms").values[0];
     assert!(TermsLaboratory::close(flow(0.55), 1e-14 * ((0.55 / (K_B * 300.0 / Q)).exp() - 1.0), 1e-12));

@@ -1,11 +1,12 @@
 //! The shape of each `analog-structure` form: switch branches and conditional contributions, derivative sites and their `abstol` pins, guarded `limit` and
 //! `bound_step` sites, param events and reached carriers. Each test builds
 //! a small body by hand and reads its shape entry by entry; every expected entry is written from
-//! the design (mechanisms 1 to 3) and abi.md, and every shape passes `piperine_abi::validate`. A body `check()` refuses is a
+//! the design (mechanisms 1 to 3) and the ABI, and every shape passes the validator. A body `check()` refuses is a
 //! plan error, not a panic.
 
 use super::shape_entry::ShapeEntry;
-use piperine_abi::raw::{ShapeCell, DEFAULT, GROUND, RawShape, cell, kind, op, part, role};
+use piperine_abi::raw::{GROUND, RawRead, RawShape, SESSION_DEFAULT, aspect, linkage_kind, term_operator};
+use piperine_abi::validate::Validator;
 use piperine_ir::{
     BodySpec, BranchKind, Carrier, CarrierRole, Child, Expression, InstanceSpec, Ir, IrBuilder, BuildNetSpec, Operator, IrOrigin, QuantityRole, Reach, ReachedItem, AnalogSite, Statement,
     ValueType,
@@ -25,19 +26,24 @@ impl Find {
         BodyPlan::build(ir.bodies().next().expect("a body")).expect("the body plans")
     }
 
-    /// The cell of a pin's value.
-    fn value(pin: u32) -> ShapeCell {
-        ShapeCell { kind: cell::PIN, index: pin, part: part::VALUE }
+    /// The read of a continuous pin's value.
+    fn continuous(pin: u32) -> RawRead {
+        ShapeEntry::read(aspect::CONTINUOUS_PIN_VALUE, pin)
     }
 
-    /// The terms of a shape as `(name, op, plus, minus)`.
+    /// The read of a discrete pin's value.
+    fn discrete(pin: u32) -> RawRead {
+        ShapeEntry::read(aspect::DISCRETE_PIN_VALUE, pin)
+    }
+
+    /// The terms of a shape as `(name, operator, positive, negative)`.
     fn terms(shape: &RawShape<'_>) -> Vec<(String, u32, u32, u32)> {
-        shape.terms.iter().map(|t| (t.name.as_str().to_string(), t.op, t.plus, t.minus)).collect()
+        shape.terms.iter().map(|t| (t.name.as_str().to_string(), t.operator, t.positive, t.negative)).collect()
     }
 
-    /// The names of the pins of a shape, in order.
-    fn pin_names<'s>(shape: &'s RawShape<'_>) -> Vec<&'s str> {
-        shape.pins.iter().map(|p| p.name.as_str()).collect()
+    /// The names of the continuous pins and of the discrete pins of a shape, each in table order.
+    fn pin_names<'s>(shape: &'s RawShape<'_>) -> (Vec<&'s str>, Vec<&'s str>) {
+        (shape.continuous_pins.iter().map(|p| p.name.as_str()).collect(), shape.discrete_pins.iter().map(|p| p.name.as_str()).collect())
     }
 
     /// The plan of the `terms` function.
@@ -49,18 +55,18 @@ impl Find {
 #[test]
 fn a_switch_branch_has_a_flow_pin_and_an_equation_term() {
     // Design mechanism 2: a switch branch has the shape of a potential branch: the private flow
-    // pin `b0.flow`, the term `b0.flow` = FLOW {a, gnd}, and the term `b0.eq` = FLOW {b0.flow, gnd}.
+    // pin `b0.flow`, the term `b0.flow` = DIRECT {a, gnd}, and the term `b0.eq` = DIRECT {b0.flow, gnd}.
     let ir = Switching::ir(BranchKind::Switch, Switching::on_the_carrier);
     let plan = Find::plan(&ir);
-    let shape = plan.shape().shape();
-    let flow = ShapeEntry::pin(shape, "b0.flow");
-    let a = ShapeEntry::pin(shape, "a");
-    let pin = shape.pins.get(flow as usize).expect("the pin");
-    assert_eq!((pin.kind, pin.role), (kind::CONTINUOUS, role::PRIVATE));
-    assert_eq!(Find::terms(shape), [("b0.flow".into(), op::FLOW, a, GROUND), ("b0.eq".into(), op::FLOW, flow, GROUND)]);
+    let shape = plan.shape();
+    let flow = ShapeEntry::continuous_pin(shape, "b0.flow");
+    let a = ShapeEntry::continuous_pin(shape, "a");
+    let pin = shape.continuous_pins.get(flow as usize).expect("the pin");
+    assert_eq!(pin.linkage.linkage_kind, linkage_kind::PRIVATE, "a private continuous pin");
+    assert_eq!(Find::terms(shape), [("b0.flow".into(), term_operator::DIRECT, a, GROUND), ("b0.eq".into(), term_operator::DIRECT, flow, GROUND)]);
     let terms = Find::terms_plan(&plan);
     assert_eq!(terms.writes, [PlanTarget::Term(PlanTerm::Current(0)), PlanTarget::Term(PlanTerm::Eq(0))]);
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    assert_eq!(Validator::check(shape), Ok(()));
 }
 
 #[test]
@@ -73,12 +79,12 @@ fn a_conditional_flow_contribution_reads_its_condition() {
         SwitchingWrites { analog: vec![Switching::branch_on(b, cond, vec![taken], vec![])], ..SwitchingWrites::default() }
     });
     let plan = Find::plan(&ir);
-    let shape = plan.shape().shape();
-    assert_eq!(Find::terms(shape), [("b0.flow".into(), op::FLOW, ShapeEntry::pin(shape, "a"), GROUND)]);
+    let shape = plan.shape();
+    assert_eq!(Find::terms(shape), [("b0.flow".into(), term_operator::DIRECT, ShapeEntry::continuous_pin(shape, "a"), GROUND)]);
     let terms = Find::terms_plan(&plan);
     assert_eq!(terms.reads, [PlanSource::Node(0), PlanSource::Carrier(0)], "the node it probes, then the carrier its condition reads");
     assert_eq!(terms.slots, 1, "only the node is a differentiable read");
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    assert_eq!(Validator::check(shape), Ok(()));
 }
 
 #[test]
@@ -102,16 +108,15 @@ fn a_body_without_new_forms_keeps_its_shape() {
         SwitchingWrites { analog: vec![potential, charge], ..SwitchingWrites::default() }
     });
     let plan = Find::plan(&ir);
-    let shape = plan.shape().shape();
-    let (a, flow) = (ShapeEntry::pin(shape, "a"), ShapeEntry::pin(shape, "b0.flow"));
-    let names: Vec<&str> = shape.pins.iter().map(|p| p.name.as_str()).collect();
-    assert_eq!(names, ["tol", "a", "b0.flow", "en"]);
+    let shape = plan.shape();
+    let (a, flow) = (ShapeEntry::continuous_pin(shape, "a"), ShapeEntry::continuous_pin(shape, "b0.flow"));
+    assert_eq!(Find::pin_names(shape), (vec!["a", "b0.flow"], vec!["tol", "en"]));
     assert_eq!(
         Find::terms(shape),
-        [("b0.flow".into(), op::FLOW, a, GROUND), ("b0.eq".into(), op::FLOW, flow, GROUND), ("b0.charge".into(), op::DDT, flow, GROUND)]
+        [("b0.flow".into(), term_operator::DIRECT, a, GROUND), ("b0.eq".into(), term_operator::DIRECT, flow, GROUND), ("b0.charge".into(), term_operator::TIME_DERIVATIVE, flow, GROUND)]
     );
     assert_eq!(Find::terms_plan(&plan).affine, [true, true, false]);
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    assert_eq!(Validator::check(shape), Ok(()));
 }
 
 #[test]
@@ -123,25 +128,25 @@ fn a_derivative_site_has_a_rate_pin_and_two_terms() {
         SwitchingWrites { analog: vec![Switching::contribute_twice_the_rate(b, QuantityRole::Potential, 0)], derivatives: vec![site], ..SwitchingWrites::default() }
     });
     let plan = Find::plan(&ir);
-    let shape = plan.shape().shape();
-    assert_eq!(Find::pin_names(shape), ["tol", "a", "b0.flow", "d0.rate", "en"]);
-    let (a, flow, rate) = (ShapeEntry::pin(shape, "a"), ShapeEntry::pin(shape, "b0.flow"), ShapeEntry::pin(shape, "d0.rate"));
-    let pin = shape.pins.get(rate as usize).expect("the rate pin");
-    assert_eq!((pin.kind, pin.role), (kind::CONTINUOUS, role::PRIVATE));
+    let shape = plan.shape();
+    assert_eq!(Find::pin_names(shape), (vec!["a", "b0.flow", "d0.rate"], vec!["tol", "en"]));
+    let (a, flow, rate) = (ShapeEntry::continuous_pin(shape, "a"), ShapeEntry::continuous_pin(shape, "b0.flow"), ShapeEntry::continuous_pin(shape, "d0.rate"));
+    let pin = shape.continuous_pins.get(rate as usize).expect("the rate pin");
+    assert_eq!(pin.linkage.linkage_kind, linkage_kind::PRIVATE, "a private continuous pin");
     assert_eq!(
         Find::terms(shape),
         [
-            ("b0.flow".into(), op::FLOW, a, GROUND),
-            ("b0.eq".into(), op::FLOW, flow, GROUND),
-            ("d0.rate".into(), op::FLOW, rate, GROUND),
-            ("d0.state".into(), op::DDT, rate, GROUND),
+            ("b0.flow".into(), term_operator::DIRECT, a, GROUND),
+            ("b0.eq".into(), term_operator::DIRECT, flow, GROUND),
+            ("d0.rate".into(), term_operator::DIRECT, rate, GROUND),
+            ("d0.state".into(), term_operator::TIME_DERIVATIVE, rate, GROUND),
         ]
     );
-    assert_eq!(shape.terms.iter().map(|t| t.abstol).collect::<Vec<_>>(), [DEFAULT; 4], "no site tolerance: every term has the default");
+    assert_eq!(shape.terms.iter().map(|t| t.state_tolerance).collect::<Vec<_>>(), [SESSION_DEFAULT; 4], "no site tolerance: every term has the default");
     let terms = Find::terms_plan(&plan);
     assert_eq!(terms.writes[2..], [PlanTarget::Term(PlanTerm::DerivativeRate(0)), PlanTarget::Term(PlanTerm::DerivativeState(0))]);
     assert_eq!(terms.affine, [true, true, true, false], "the rate term is linear in its pin, the state term is a charge");
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    assert_eq!(Validator::check(shape), Ok(()));
 }
 
 #[test]
@@ -154,20 +159,25 @@ fn a_derivative_abstol_names_its_pin() {
         SwitchingWrites { analog: vec![Switching::contribute_twice_the_rate(b, QuantityRole::Flow, 0)], derivatives: vec![site], ..SwitchingWrites::default() }
     });
     let plan = Find::plan(&ir);
-    let shape = plan.shape().shape();
-    assert_eq!(Find::pin_names(shape), ["tol", "a", "d0.rate", "en", "d0.abstol"]);
-    let abstol = ShapeEntry::pin(shape, "d0.abstol");
-    let pin = shape.pins.get(abstol as usize).expect("the abstol pin");
-    assert_eq!((pin.kind, pin.role), (kind::DISCRETE, role::PRIVATE));
+    let shape = plan.shape();
+    assert_eq!(Find::pin_names(shape), (vec!["a", "d0.rate"], vec!["tol", "en", "d0.abstol"]));
+    let abstol = ShapeEntry::discrete_pin(shape, "d0.abstol");
+    let pin = shape.discrete_pins.get(abstol as usize).expect("the abstol pin");
+    assert_eq!(pin.linkage.linkage_kind, linkage_kind::PRIVATE, "a private discrete pin");
     let state = shape.terms.iter().find(|t| t.name.as_str() == "d0.state").expect("the state term");
-    assert_eq!(state.abstol, abstol, "the DDT term names the pin");
+    assert_eq!(state.state_tolerance, abstol, "the time-derivative term names the pin");
     let rate = shape.terms.iter().find(|t| t.name.as_str() == "d0.rate").expect("the rate term");
-    assert_eq!(rate.abstol, DEFAULT, "only the DDT term has a tolerance");
+    assert_eq!(rate.state_tolerance, SESSION_DEFAULT, "only the time-derivative term has a tolerance");
     let (reads, writes, partials) = ShapeEntry::function(shape, "d0.abstol");
-    assert_eq!((reads, writes, partials), (vec![Find::value(0)], vec![Find::value(abstol)], vec![]), "it reads the param `tol` alone and has no partial");
+    let tol = ShapeEntry::discrete_pin(shape, "tol");
+    assert_eq!(
+        (reads, writes, partials),
+        (vec![Find::discrete(tol)], vec![ShapeEntry::write(aspect::DISCRETE_PIN_VALUE, abstol)], vec![]),
+        "it reads the param `tol` alone and has no partial"
+    );
     let function = plan.functions().iter().find(|f| f.mode == PlanMode::DerivativeAbstol(0)).expect("the abstol function");
     assert_eq!((function.reads.clone(), function.writes.clone()), (vec![PlanSource::Param(0)], vec![PlanTarget::DerivativeAbstol(0)]));
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    assert_eq!(Validator::check(shape), Ok(()));
 }
 
 #[test]
@@ -180,7 +190,7 @@ fn a_derivative_read_is_a_differentiable_pin_read() {
         SwitchingWrites { analog: vec![Switching::contribute_twice_the_rate(b, QuantityRole::Flow, 0)], derivatives: vec![site], ..SwitchingWrites::default() }
     });
     let plan = Find::plan(&ir);
-    let shape = plan.shape().shape();
+    let shape = plan.shape();
     assert!(PlanSource::Derivative(0).is_differentiable() && PlanSource::Derivative(0).is_pin());
     let terms = Find::terms_plan(&plan);
     assert_eq!(terms.reads, [PlanSource::Node(0), PlanSource::Derivative(0)]);
@@ -189,9 +199,9 @@ fn a_derivative_read_is_a_differentiable_pin_read() {
     // rate term is the rate itself, the state term reads the node the site differentiates.
     assert_eq!(terms.partials, [(0, 1), (1, 1), (2, 0)]);
     let (reads, _, partials) = ShapeEntry::function(shape, "terms");
-    assert_eq!(reads, [Find::value(ShapeEntry::pin(shape, "a")), Find::value(ShapeEntry::pin(shape, "d0.rate"))]);
+    assert_eq!(reads, [Find::continuous(ShapeEntry::continuous_pin(shape, "a")), Find::continuous(ShapeEntry::continuous_pin(shape, "d0.rate"))]);
     assert_eq!(partials, [(0, 1), (1, 1), (2, 0)]);
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    assert_eq!(Validator::check(shape), Ok(()));
 }
 
 #[test]
@@ -206,45 +216,45 @@ fn a_guarded_limit_reads_its_enabled_sources() {
         SwitchingWrites { analog: vec![Switching::branch_on(b, cond, vec![taken], vec![])], limits: vec![site], ..SwitchingWrites::default() }
     });
     let plan = Find::plan(&ir);
-    let shape = plan.shape().shape();
+    let shape = plan.shape();
     let function = plan.functions().iter().find(|f| f.mode == PlanMode::Limit(0)).expect("the limit function");
     assert_eq!(function.reads, [PlanSource::Node(0), PlanSource::Carrier(0), PlanSource::LimitLast(0), PlanSource::LimitAge(0), PlanSource::Static]);
     let (reads, _, _) = ShapeEntry::function(shape, "limit:lim");
-    assert_eq!(reads[1], Find::value(ShapeEntry::pin(shape, "en")), "the carrier's pin value");
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    assert_eq!(reads[1], Find::discrete(ShapeEntry::discrete_pin(shape, "en")), "the carrier's pin value");
+    assert_eq!(Validator::check(shape), Ok(()));
 }
 
 #[test]
 fn a_guarded_cap_reads_its_when_sources() {
-    // `bound_step(1n) when en.high();`: the `CAP` watch's function `cap:0` reads the carrier.
+    // `bound_step(1n) when en.high();`: the step bound's function `cap:0` reads the carrier.
     let ir = Switching::ir(BranchKind::Flow, |b| {
         let (step, when) = (Switching::expression_builder(b).real(1e-9), Switching::carrier_high(b));
         let cap = b.statement(Statement::BoundStep { site: 0, value: step, when: Some(when) });
         SwitchingWrites { analog: vec![cap, Switching::contribute(b, QuantityRole::Flow, 1.0)], ..SwitchingWrites::default() }
     });
     let plan = Find::plan(&ir);
-    let shape = plan.shape().shape();
+    let shape = plan.shape();
     let function = plan.functions().iter().find(|f| f.mode == PlanMode::Cap(0)).expect("the cap function");
     assert_eq!((function.reads.clone(), function.writes.clone()), (vec![PlanSource::Carrier(0)], vec![PlanTarget::Cap(0)]));
     let (reads, _, _) = ShapeEntry::function(shape, "cap:0");
-    assert_eq!(reads, [Find::value(ShapeEntry::pin(shape, "en"))]);
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    assert_eq!(reads, [Find::discrete(ShapeEntry::discrete_pin(shape, "en"))]);
+    assert_eq!(Validator::check(shape), Ok(()));
 }
 
 #[test]
 fn a_param_changed_event_reads_the_params_changed_byte() {
     // `on tol.changed() { seen <- fired(E0); }`: the event function `event:0` reads the param's
-    // value and its `CHANGED` byte (abi.md §4.1) and writes the event pin's `CHANGED`.
+    // value and its changed byte (ABI §7.1) and fires the event pin.
     let ir = ParamEvents::ir(ValueType::Bool, |b| b.expression(Expression::Fired(0), ValueType::Bool, ParamEvents::at()));
     let plan = Find::plan(&ir);
-    let shape = plan.shape().shape();
+    let shape = plan.shape();
     let function = plan.functions().iter().find(|f| f.mode == PlanMode::Event(0)).expect("the event function");
     assert_eq!((function.reads.clone(), function.writes.clone()), (vec![PlanSource::Param(0), PlanSource::ParamChanged(0)], vec![PlanTarget::EventPin(0)]));
     let (reads, writes, _) = ShapeEntry::function(shape, "event:0");
-    let event = ShapeEntry::pin(shape, "event:0");
-    assert_eq!(reads, [Find::value(0), ShapeCell { kind: cell::PIN, index: 0, part: part::CHANGED }]);
-    assert_eq!(writes, [ShapeCell { kind: cell::PIN, index: event, part: part::CHANGED }]);
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    let (event, tol) = (ShapeEntry::event_pin(shape, "event:0"), ShapeEntry::discrete_pin(shape, "tol"));
+    assert_eq!(reads, [Find::discrete(tol), ShapeEntry::read(aspect::DISCRETE_PIN_CHANGED, tol)]);
+    assert_eq!(writes, [ShapeEntry::write(aspect::EVENT_PIN_FIRED, event)]);
+    assert_eq!(Validator::check(shape), Ok(()));
 }
 
 #[test]
@@ -252,18 +262,18 @@ fn a_param_previous_reads_its_previous_part() {
     // `on tol.changed() { seen <- tol.prev(); }`: the reaction reads the `PREVIOUS` of the pin.
     let ir = ParamEvents::ir(ValueType::F64, |b| b.expression(Expression::ParamPrevious(0), ValueType::F64, ParamEvents::at()));
     let plan = Find::plan(&ir);
-    let shape = plan.shape().shape();
+    let shape = plan.shape();
     assert_eq!(plan.reactions()[0].reads, [PlanSource::ParamPrevious(0)]);
     let reaction = shape.reactions.iter().find(|r| r.name.as_str() == "reaction:0").expect("the reaction");
-    let reads: Vec<ShapeCell> = reaction.reads.iter().copied().collect();
-    assert_eq!(reads, [ShapeCell { kind: cell::PIN, index: 0, part: part::PREVIOUS }]);
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    let reads: Vec<RawRead> = reaction.reads.iter().copied().collect();
+    assert_eq!(reads, [ShapeEntry::read(aspect::DISCRETE_PIN_PREVIOUS, ShapeEntry::discrete_pin(shape, "tol"))]);
+    assert_eq!(Validator::check(shape), Ok(()));
 }
 
 #[test]
 fn a_reached_carrier_is_a_port_pin() {
     // `Top` reads the `signal q` of its child `leaf` as `seen` (a reached carrier, read only like
-    // an `in` port): a `PORT` discrete pin the netlist binds to the child's net.
+    // an `in` port): a port discrete pin the netlist binds to the child's net.
     let at = |line| IrOrigin { file: "reach.msl".into(), line, column: 1 };
     let mut b = IrBuilder::new();
     let spec = |name: &str, children| BodySpec { name: name.into(), origin: at(1), params: vec![], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children };
@@ -285,11 +295,11 @@ fn a_reached_carrier_is_a_port_pin() {
     assert_eq!(ir.check(), vec![], "{ir}");
     let top_body = ir.top().body();
     let plan = BodyPlan::build(top_body).expect("the body plans");
-    let shape = plan.shape().shape();
-    let pin = shape.pins.get(ShapeEntry::pin(shape, "seen") as usize).expect("the pin");
-    assert_eq!((pin.kind, pin.role), (kind::DISCRETE, role::PORT));
+    let shape = plan.shape();
+    let pin = shape.discrete_pins.get(ShapeEntry::discrete_pin(shape, "seen") as usize).expect("the pin");
+    assert_eq!(pin.linkage.linkage_kind, linkage_kind::PORT);
     assert!(BodyPlan::carrier_is_port(top_body, seen));
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    assert_eq!(Validator::check(shape), Ok(()));
 }
 
 /// A body that `Ir::check` refuses, planned without being checked: the plan's error names the body, where the plan used to panic.

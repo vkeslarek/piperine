@@ -95,7 +95,9 @@ impl Written {
     pub fn eval(h: &DeviceHandle, k: u32, input: &[Vec<u8>], seed: Option<&[u8]>) -> Result<Written, CallError> {
         let shape = h.shape();
         let f = shape.functions.get(k as usize).unwrap_or_else(|| panic!("no function {k}"));
-        let lens = shape.cell_lens(&f.writes, piperine_abi::device::Access::FunctionWrite).expect("write lens");
+        let view = piperine_abi::shape::view::ShapeView::of(shape).unwrap_or_else(|refused| panic!("{refused}"));
+        let frames = piperine_abi::shape::present_frames::PresentFrameMap::of(&view);
+        let lens = frames.write_lengths(piperine_abi::shape::index::FunctionIndex::at(k)).expect("write lens").to_vec();
         let n = f.partials.len();
         let reads: Vec<&[u8]> = input.iter().map(Vec::as_slice).collect();
         let mut cells: Vec<Vec<u8>> = lens.iter().map(|len| vec![0u8; *len]).collect();

@@ -7,13 +7,12 @@
 
 use std::cell::{Cell as StdCell, RefCell};
 use std::ffi::c_void;
-use std::sync::{Arc, OnceLock, Weak};
+use std::sync::OnceLock;
 
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BIT, F64, HIGH, LOW};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
 use piperine_abi::raw::{self, Bytes, CallModule, CallValue, Created, DeviceType, Host, List, MINOR, NOTE_TEXT, Note, RawShape, status};
-use piperine_abi::shape::ShapeBuffer;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{CommitSiteIndex, DiscretePinIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
 use piperine_abi::shape::specification::{
@@ -26,7 +25,7 @@ use piperine_device_fixtures::examples::ShapeParts;
 thread_local! {
     static EVALS: StdCell<usize> = const { StdCell::new(0) };
     static DROPS: StdCell<usize> = const { StdCell::new(0) };
-    static LAST_SHAPE: RefCell<Weak<ShapeBuffer>> = const { RefCell::new(Weak::new()) };
+    static LAST_SHAPE: RefCell<Option<SharedShape>> = const { RefCell::new(None) };
 }
 
 const GAIN_DEFAULT: [u8; 8] = [0, 0, 0, 0, 0, 0, 0, 0x40];
@@ -53,7 +52,7 @@ impl DeviceImplementation for Probe {
             panic!("negative gain {gain}");
         }
         let shape = ProbeCalls::probe_shape();
-        LAST_SHAPE.with(|w| *w.borrow_mut() = Arc::downgrade(shape.present()));
+        LAST_SHAPE.with(|w| *w.borrow_mut() = Some(shape.clone()));
         Ok((Probe { gain }, shape))
     }
 
@@ -147,13 +146,12 @@ fn destroy_drops_the_device_and_releases_the_shape() {
     let drops = DROPS.with(StdCell::get);
     let inst = ProbeCalls::create_with(&m, &[], &mut note);
     assert_eq!(inst.status, status::OK);
-    let shape = LAST_SHAPE.with(|w| w.borrow().clone());
-    assert_eq!(shape.strong_count(), 1, "the instance holds its shape");
-    assert_eq!(shape.upgrade().map(|s| s.as_raw()), Some(inst.shape));
+    let shape = LAST_SHAPE.with(|w| w.borrow_mut().take()).expect("the probe kept its shape");
+    assert_eq!(shape.holders(), 2, "the instance holds its shape, and so does the test");
+    assert_eq!(shape.as_raw(), inst.shape);
     ProbeCalls::destroy(&m, &inst);
     assert_eq!(DROPS.with(StdCell::get), drops + 1, "destroy drops the device");
-    assert_eq!(shape.strong_count(), 0, "and releases the shape");
-    assert!(shape.upgrade().is_none());
+    assert_eq!(shape.holders(), 1, "and releases the shape: only the test holds it");
 }
 
 #[test]

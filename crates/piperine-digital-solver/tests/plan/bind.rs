@@ -1,12 +1,13 @@
 //! The discrete half of bind (abi.md §3.1 P1 and P4, §6 C1, §9): one writer per net, equal
-//! layouts, an unbound global, `LATER` against the resolution and shape
+//! layouts, an unbound session pin, a minimum delay against the resolution and shape
 //! validation. Fixtures are bare shapes: no device stands behind them.
 
 use piperine_abi::layout::{BIT, F64};
-use piperine_abi::raw::{
-    ShapeCell, ShapeStatement, cell, global, kind, part, pin_flag, role, statement_flag,
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::DiscretePinIndex;
+use piperine_abi::shape::specification::{
+    CommitSiteSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage, Read, ReactionSpecification, Write,
 };
-use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ReactionSpec, ShapeBuffer, ShapeRef};
 use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
 use piperine_digital_solver::pin_tables::PinTables;
 use piperine_digital_solver::plan::{PlanAnalysis, DigitalBinding, NetWriter, DigitalPlan, ShapeInput};
@@ -24,7 +25,7 @@ fn two_writers_of_one_net_are_refused_naming_both() {
     assert!(text.contains("u1.y") && text.contains("u2.y"), "both pins named: {text}");
 
     // function against statement
-    let (f, st) = (BindDesigns::inverter(), BindDesigns::setter(0, 0.0));
+    let (f, st) = (BindDesigns::inverter(), BindDesigns::setter(0.0));
     let mut specs = BindReading::nets(3);
     specs.push(DigitalNetSpec::event("trig"));
     let r = BindReading::analyze_of(&specs, &[("inv", &f, vec![BindReading::net(0), BindReading::net(2)]), ("ff", &st, vec![BindReading::net(1), BindReading::net(2), BindReading::net(3)])], TickResolution::default());
@@ -37,17 +38,16 @@ fn two_writers_of_one_net_are_refused_naming_both() {
 #[test]
 fn one_instance_writing_a_net_twice_is_one_writer() {
     // two statements of one instance naming one pin are one writer
-    let mut s = ShapeBuffer::new();
-    let q = s.pin(PinSpec::discrete("q", role::PORT, &BIT));
-    let t = s.pin(PinSpec::event("t", role::PRIVATE));
+    let mut builder = ShapeBuilder::new();
+    let q = builder.discrete_pin(DiscretePinSpecification::new("q", &BIT, Linkage::port(0)));
+    let t = builder.event_pin(EventPinSpecification::new("t", Linkage::private()));
     for _ in 0..2 {
-        s.reaction(ReactionSpec {
-            on: vec![t],
-            writes: vec![ShapeStatement { pin: q, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
-            ..ReactionSpec::default()
-        });
+        let mut reaction = ReactionSpecification::new("");
+        reaction.triggered_by(t);
+        reaction.commit_site(CommitSiteSpecification::discrete_pin(q, 0, 1));
+        builder.reaction(reaction);
     }
-    let s = s.freeze();
+    let s = builder.freeze().expect("the shape freezes");
     let mut specs = BindReading::nets(1);
     specs.push(DigitalNetSpec::event("t"));
     let a = BindReading::analyze_of(&specs, &[("u", &s, vec![BindReading::net(0), BindReading::net(1)])], TickResolution::default()).expect("one writer");
@@ -57,7 +57,7 @@ fn one_instance_writing_a_net_twice_is_one_writer() {
 #[test]
 fn unequal_layouts_on_one_net_are_refused() {
     // C9, P4: a BIT pin and an F64 pin on one net
-    let (a, b) = (BindDesigns::inverter(), BindDesigns::reader_of_global(0));
+    let (a, b) = (BindDesigns::inverter(), BindDesigns::reader_of_global(false));
     let r = BindReading::analyze_of(
         &BindReading::nets(3),
         &[("u1", &a, vec![BindReading::net(0), BindReading::net(1)]), ("u2", &b, vec![BindReading::net(1), BindReading::net(2)])],
@@ -79,13 +79,13 @@ fn equal_layouts_with_other_names_are_accepted() {
 
 #[test]
 fn an_unbound_global_is_refused_unless_optional() {
-    let required = BindDesigns::reader_of_global(0);
+    let required = BindDesigns::reader_of_global(false);
     let r = BindReading::analyze_of(&BindReading::nets(1), &[("u", &required, vec![DigitalBinding::Absent, BindReading::net(0)])], TickResolution::default());
     let (rule, what) = BindReading::bind_error(r);
     assert_eq!(rule, "unbound");
     assert!(what.join(" ").contains("u.temperature"), "the pin is named: {what:?}");
 
-    let optional = BindDesigns::reader_of_global(pin_flag::OPTIONAL);
+    let optional = BindDesigns::reader_of_global(true);
     let a = BindReading::analyze_of(&BindReading::nets(1), &[("u", &optional, vec![DigitalBinding::Absent, BindReading::net(0)])], TickResolution::default())
         .expect("an OPTIONAL pin may be unbound");
     assert_eq!(a.writer(DigitalNetId(0)), NetWriter::Function { instance: 0, function_index: 0 });
@@ -96,8 +96,8 @@ fn an_unbound_global_is_refused_unless_optional() {
 
 #[test]
 fn later_is_dropped_when_its_bound_is_under_one_tick() {
-    // C18: a delay bound of 1 ps
-    let s = BindDesigns::setter(statement_flag::LATER, 1e-12);
+    // C18: a minimum delay of 1 ps
+    let s = BindDesigns::setter(1e-12);
     let pins = vec![BindReading::net(0), BindReading::net(1), DigitalBinding::Net(DigitalNetId(2))];
     let mut specs = BindReading::nets(2);
     specs.push(DigitalNetSpec::event("trig"));
@@ -110,8 +110,8 @@ fn later_is_dropped_when_its_bound_is_under_one_tick() {
     let a = BindReading::analyze_of(&specs, &[("u", &s, pins.clone())], ns).expect("no error when the flag is lost");
     assert!(!a.later(0, 0, 0), "1 ps is under 1 ns: the flag is dropped");
 
-    // a statement without the flag stays without it
-    let plain = BindDesigns::setter(0, 1e-12);
+    // a commit site without a minimum delay is never `LATER`
+    let plain = BindDesigns::setter(0.0);
     let a = BindReading::analyze_of(&specs, &[("u", &plain, pins)], fs).expect("binds");
     assert!(!a.later(0, 0, 0));
 }
@@ -119,15 +119,13 @@ fn later_is_dropped_when_its_bound_is_under_one_tick() {
 #[test]
 fn a_shape_that_fails_validation_fails_bind() {
     // a function that reads a pin the shape does not have
-    let mut s = ShapeBuffer::new();
-    let y = s.pin(PinSpec::discrete("y", role::PORT, &BIT));
-    s.function(ShapeFunctionSpec {
-        name: "bad",
-        reads: vec![BindDesigns::pin(7, part::VALUE)],
-        writes: vec![BindDesigns::pin(y, part::VALUE)],
-        ..ShapeFunctionSpec::default()
-    });
-    let s = s.freeze();
+    let mut builder = ShapeBuilder::new();
+    let y = builder.discrete_pin(DiscretePinSpecification::new("y", &BIT, Linkage::port(0)));
+    let mut bad = FunctionSpecification::new("bad");
+    bad.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(7)), 1);
+    bad.write_bytes(Write::discrete_pin_value(y), 1);
+    builder.function(bad);
+    let s = builder.written_unchecked();
     let (rule, what) = BindReading::bind_error(BindReading::analyze_of(&BindReading::nets(1), &[("u", &s, vec![BindReading::net(0)])], TickResolution::default()));
     assert_eq!(rule, "validate");
     assert!(what.join(" ").contains("bad"), "the function is named: {what:?}");
@@ -154,61 +152,49 @@ fn a_pin_bound_to_a_net_of_the_wrong_size_or_kind_is_refused() {
     assert_eq!(rule, "P4", "a discrete pin on an event net");
 }
 
-/// The designs the bind tests place: an inverter, a setter and a reader of a global.
+/// The designs the bind tests place: an inverter, a setter and a reader of the session temperature.
 struct BindDesigns;
 
 impl BindDesigns {
-    /// The pin helper `pin`.
-    fn pin(index: u32, part: u32) -> ShapeCell {
-        ShapeCell { kind: cell::PIN, index, part }
+    /// discrete pins: a, y (port BIT); fn 0 reads a, writes y.
+    fn inverter() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let a = builder.discrete_pin(DiscretePinSpecification::new("a", &BIT, Linkage::port(0)));
+        let y = builder.discrete_pin(DiscretePinSpecification::new("y", &BIT, Linkage::port(1)));
+        let mut inverse = FunctionSpecification::new("inv");
+        inverse.read_bytes(Read::discrete_pin_value(a), 1);
+        inverse.write_bytes(Write::discrete_pin_value(y), 1);
+        builder.function(inverse);
+        builder.freeze().expect("the inverter freezes")
     }
 
-    /// pins: a, y (PORT BIT); fn 0 reads a, writes y.
-    fn inverter() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        let a = s.pin(PinSpec::discrete("a", role::PORT, &BIT));
-        let y = s.pin(PinSpec::discrete("y", role::PORT, &BIT));
-        s.function(ShapeFunctionSpec {
-            name: "inv",
-            reads: vec![BindDesigns::pin(a, part::VALUE)],
-            writes: vec![BindDesigns::pin(y, part::VALUE)],
-            ..ShapeFunctionSpec::default()
-        });
-        s.freeze()
+    /// discrete pins: d, q (port BIT); event pins: trig (private); reaction 0 on trig reads d, commits q no sooner than
+    /// `minimum_delay` seconds later.
+    fn setter(minimum_delay: f64) -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let d = builder.discrete_pin(DiscretePinSpecification::new("d", &BIT, Linkage::port(0)));
+        let q = builder.discrete_pin(DiscretePinSpecification::new("q", &BIT, Linkage::port(1)));
+        let trig = builder.event_pin(EventPinSpecification::new("trig", Linkage::private()));
+        let mut set = ReactionSpecification::new("set");
+        set.triggered_by(trig);
+        set.read_bytes(Read::discrete_pin_value(d), 1);
+        set.commit_site(CommitSiteSpecification::discrete_pin(q, 0, 1).minimum_delay(minimum_delay));
+        builder.reaction(set);
+        builder.freeze().expect("the setter freezes")
     }
 
-    /// pins: d, q (PORT BIT), trig (PRIVATE event); reaction 0 on trig reads d, S0 {q}.
-    fn setter(flags: u32, min_after: f64) -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        let d = s.pin(PinSpec::discrete("d", role::PORT, &BIT));
-        let q = s.pin(PinSpec::discrete("q", role::PORT, &BIT));
-        let trig = s.pin(PinSpec::event("trig", role::PRIVATE));
-        s.reaction(ReactionSpec {
-            name: "set",
-            on: vec![trig],
-            reads: vec![BindDesigns::pin(d, part::VALUE)],
-            writes: vec![ShapeStatement { pin: q, offset: 0, len: 1, flags, min_after }],
-            ..ReactionSpec::default()
-        });
-        s.freeze()
-    }
-
-    /// pins: g (GLOBAL TEMPERATURE F64, flags); fn 0 reads g, writes nothing a net names but y.
-    fn reader_of_global(flags: u32) -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        let g = s.pin(PinSpec {
-            global: global::TEMPERATURE,
-            flags,
-            ..PinSpec::discrete("temperature", role::GLOBAL, &F64)
-        });
-        let y = s.pin(PinSpec::discrete("y", role::PORT, &BIT));
-        s.function(ShapeFunctionSpec {
-            name: "f",
-            reads: vec![BindDesigns::pin(g, part::VALUE)],
-            writes: vec![BindDesigns::pin(y, part::VALUE)],
-            ..ShapeFunctionSpec::default()
-        });
-        s.freeze()
+    /// discrete pins: temperature (the session temperature, F64, optional when `optional`), y (port BIT); fn 0 reads the
+    /// temperature, writes y.
+    fn reader_of_global(optional: bool) -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let linkage = if optional { Linkage::temperature().optional() } else { Linkage::temperature() };
+        let temperature = builder.discrete_pin(DiscretePinSpecification::new("temperature", &F64, linkage));
+        let y = builder.discrete_pin(DiscretePinSpecification::new("y", &BIT, Linkage::port(0)));
+        let mut read = FunctionSpecification::new("f");
+        read.read::<f64>(Read::discrete_pin_value(temperature));
+        read.write_bytes(Write::discrete_pin_value(y), 1);
+        builder.function(read);
+        builder.freeze().expect("the reader freezes")
     }
 }
 
@@ -228,24 +214,22 @@ impl BindReading {
 
     /// The bind rules over `inputs`, each a path, a raw shape and its bindings in the order of its raw pins, which are
     /// put in the table of each pin's kind.
-    fn analyze_of(specs: &[DigitalNetSpec], inputs: &[(&str, &ShapeRef, Vec<DigitalBinding>)], r: TickResolution) -> Result<PlanAnalysis, DigitalError> {
+    fn analyze_of(specs: &[DigitalNetSpec], inputs: &[(&str, &SharedShape, Vec<DigitalBinding>)], r: TickResolution) -> Result<PlanAnalysis, DigitalError> {
         let tables: Vec<PinTables<DigitalBinding>> = inputs.iter().map(|(_, shape, pins)| BindReading::by_table(shape, pins)).collect();
         let inputs: Vec<ShapeInput<'_>> =
-            inputs.iter().zip(&tables).map(|((path, shape, _), pins)| ShapeInput { path, shape: shape.shape(), pins }).collect();
+            inputs.iter().zip(&tables).map(|((path, shape, _), pins)| ShapeInput { path, shape: shape.raw(), pins }).collect();
         DigitalPlan::analyze(specs, &inputs, r)
     }
 
-    /// The bindings `pins`, listed in the order of the raw pins of `shape`, put in the table of each pin's kind.
-    fn by_table(shape: &ShapeRef, pins: &[DigitalBinding]) -> PinTables<DigitalBinding> {
-        let mut tables = PinTables::default();
-        for (pin, binding) in shape.shape().pins.iter().zip(pins) {
-            match pin.kind {
-                kind::CONTINUOUS => tables.continuous.push(*binding),
-                kind::DISCRETE => tables.discrete.push(*binding),
-                _ => tables.event.push(*binding),
-            }
+    /// The bindings `pins`, listed table by table (continuous, discrete, then event pins), put in the table of each.
+    fn by_table(shape: &SharedShape, pins: &[DigitalBinding]) -> PinTables<DigitalBinding> {
+        let raw = shape.raw();
+        let (continuous, discrete) = (raw.continuous_pins.len(), raw.discrete_pins.len());
+        PinTables {
+            continuous: pins[..continuous].to_vec(),
+            discrete: pins[continuous..continuous + discrete].to_vec(),
+            event: pins[continuous + discrete..].to_vec(),
         }
-        tables
     }
 
     /// The bind error helper `bind_error`.

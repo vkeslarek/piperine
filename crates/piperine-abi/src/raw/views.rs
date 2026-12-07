@@ -8,7 +8,7 @@ use core::mem::{align_of, size_of};
 // The three views below and `Module` keep their pointer fields private, and
 // each view carries the lifetime `'a` of what it points to (a zero-sized
 // `PhantomData`, so the C layout is unchanged): a view built in safe code
-// (`from_static`, `from_slice`, `empty`, a `ShapeBuffer`, `module::<D>`) borrows
+// (`from_static`, `from_slice`, `empty`, a written shape, `module::<D>`) borrows
 // its memory for `'a` and cannot outlive it; one built from foreign memory
 // goes through an `unsafe` constructor whose caller promises `'a`, or an
 // `unsafe` dereference of the producer's pointer. That is the trust boundary,
@@ -260,8 +260,8 @@ impl<'a, T> List<'a, T> {
         List { pointer: items.as_ptr(), len: items.len(), stride: size_of::<T>(), life: PhantomData }
     }
 
-    /// A list over storage the crate keeps alive by other means (a `ShapeBuffer`
-    /// owns its boxes until its last `ShapeRef` is dropped); the `'static` is
+    /// A list over storage the crate keeps alive by other means (a written shape
+    /// owns its boxes until the last clone of its `SharedShape` is dropped); the `'static` is
     /// that owner's promise, never handed out but as a borrow of it.
     pub(crate) fn detached(items: &[T]) -> List<'static, T> {
         if items.is_empty() {

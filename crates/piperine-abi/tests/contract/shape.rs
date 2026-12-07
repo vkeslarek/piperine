@@ -1,12 +1,13 @@
-//! The owned shape builder: a shape built
-//! with `ShapeBuffer` reads back through its raw pointers, its lists stay valid
-//! until the last `ShapeRef` is dropped, and a `ShapeRef` may cross threads.
-
-use std::sync::Arc;
+//! The written shape: a shape frozen from the builder reads back through its raw pointers in the layout of the
+//! specification, its lists stay valid until the last clone of its `SharedShape` is dropped, and a `SharedShape` may
+//! cross threads.
 
 use piperine_abi::layout;
-use piperine_abi::raw::{ShapeCell, ShapeLayout, Partial, RawShape, cell, kind, op, part, pin_flag, role};
-use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ShapeBuffer, ShapeRef, TermSpec};
+use piperine_abi::raw::{RawPartial, RawRead, RawShape, RawWrite, ShapeLayout, aspect, linkage_kind, term_operator};
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::specification::{
+    ContinuousPinSpecification, DiscretePinSpecification, FunctionSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification, Write,
+};
 
 #[test]
 fn resistor_shape_reads_back_through_raw_pointers() {
@@ -14,126 +15,101 @@ fn resistor_shape_reads_back_through_raw_pointers() {
     let shape = ShapeReading::through_raw(&frozen);
     assert_eq!(shape.size as usize, size_of::<RawShape>());
 
-    let pins: Vec<(&str, &str, u32, u32)> =
-        shape.pins.iter().map(|p| (p.name.as_str(), p.origin.as_str(), p.kind, p.role)).collect();
-    assert_eq!(pins, [
-        ("r", "resistor.msl:2:5", kind::DISCRETE, role::PARAM),
-        ("p", "resistor.msl:1:17", kind::CONTINUOUS, role::PORT),
-        ("n", "resistor.msl:1:20", kind::CONTINUOUS, role::PORT),
-    ]);
-    let r = shape.pins.get(0).unwrap();
+    let continuous: Vec<(&str, &str, u32, u32)> = shape
+        .continuous_pins
+        .iter()
+        .map(|p| (p.name.as_str(), p.origin.as_str(), p.linkage.linkage_kind, p.linkage.port_position))
+        .collect();
+    assert_eq!(continuous, [("p", "resistor.msl:1:17", linkage_kind::PORT, 0), ("n", "resistor.msl:1:20", linkage_kind::PORT, 1)]);
+    let discrete: Vec<(&str, &str, u32)> = shape.discrete_pins.iter().map(|p| (p.name.as_str(), p.origin.as_str(), p.linkage.linkage_kind)).collect();
+    assert_eq!(discrete, [("r", "resistor.msl:2:5", linkage_kind::PARAMETER)]);
+    let r = shape.discrete_pins.get(0).unwrap();
     assert_eq!(r.initial_value.as_slice(), 1e3f64.to_le_bytes());
-    assert_eq!(r.flags, pin_flag::HAS_INIT);
+    assert_eq!(r.present, 1, "the initial value is present");
     assert_eq!(r.unit.as_str(), "Ohm");
     assert!(ShapeLayout::equals(&r.layout, &layout::F64));
     assert_eq!(r.layout.fields.get(0).unwrap().name.as_str(), "v", "the layout's names are copied");
-    let p = shape.pins.get(1).unwrap();
-    assert!(ShapeLayout::equals(&p.layout, &layout::F64), "a continuous pin is one F64");
 
     assert_eq!(shape.terms.len(), 1);
     let t0 = shape.terms.get(0).unwrap();
-    assert_eq!((t0.name.as_str(), t0.origin.as_str(), t0.op, t0.plus, t0.minus), ("i", "resistor.msl:3:5", op::FLOW, 1, 2));
+    assert_eq!((t0.name.as_str(), t0.origin.as_str(), t0.operator, t0.positive, t0.negative), ("i", "resistor.msl:3:5", term_operator::DIRECT, 0, 1));
 
     assert_eq!(shape.functions.len(), 1);
     let f = shape.functions.get(0).unwrap();
     assert_eq!((f.name.as_str(), f.origin.as_str(), f.flags), ("i", "resistor.msl:3:5", 0));
-    let reads: Vec<ShapeCell> = f.reads.iter().copied().collect();
-    assert_eq!(reads, [ShapeReading::pin_value(1), ShapeReading::pin_value(2), ShapeReading::pin_value(0)]);
-    let writes: Vec<ShapeCell> = f.writes.iter().copied().collect();
-    assert_eq!(writes, [ShapeCell { kind: cell::TERM, index: 0, part: part::VALUE }]);
-    let partials: Vec<Partial> = f.partials.iter().copied().collect();
-    assert_eq!(partials, [
-        Partial { write: 0, to: 0, read: 0, at: 0 },
-        Partial { write: 0, to: 0, read: 1, at: 0 },
-        Partial { write: 0, to: 0, read: 2, at: 0 },
-    ]);
+    let reads: Vec<RawRead> = f.reads.iter().copied().collect();
+    let pin = |aspect: u32, index: u32| RawRead { aspect, index, element: 0 };
+    assert_eq!(reads, [pin(aspect::CONTINUOUS_PIN_VALUE, 0), pin(aspect::CONTINUOUS_PIN_VALUE, 1), pin(aspect::DISCRETE_PIN_VALUE, 0)]);
+    let writes: Vec<RawWrite> = f.writes.iter().copied().collect();
+    assert_eq!(writes, [RawWrite { aspect: aspect::TERM_VALUE, index: 0 }]);
+    let partials: Vec<RawPartial> = f.partials.iter().copied().collect();
+    assert_eq!(partials, (0..3).map(|read| RawPartial { write: 0, write_offset: 0, read, read_offset: 0 }).collect::<Vec<_>>());
 
-    assert!(shape.inputs.is_empty() && shape.watches.is_empty() && shape.reactions.is_empty());
-    assert!(!shape.inputs.as_pointer().is_null() && !shape.reactions.as_pointer().is_null(), "empty lists are non-null");
+    assert!(shape.event_pins.is_empty() && shape.limits.is_empty() && shape.crossings.is_empty() && shape.reactions.is_empty());
+    assert!(!shape.limits.as_pointer().is_null() && !shape.reactions.as_pointer().is_null(), "empty lists are non-null");
 }
 
 #[test]
 fn shape_outlives_its_builder_scope() {
     let (kept, raw) = {
         let first = ShapeReading::resistor();
-        let clones: Vec<ShapeRef> = (0..4).map(|_| Arc::clone(&first)).collect();
+        let clones: Vec<SharedShape> = (0..4).map(|_| first.clone()).collect();
         let raw = first.as_raw();
-        let kept = Arc::clone(&clones[2]);
+        let kept = clones[2].clone();
         drop(clones);
         drop(first);
         (kept, raw)
     };
-    assert_eq!(Arc::strong_count(&kept), 1, "every other ShapeRef is dropped");
     assert_eq!(kept.as_raw(), raw, "the shape did not move");
-    // SAFETY: SAC-07 AC 7: one `ShapeRef` (`kept`) still lives, so the pointer
-    // taken from a dropped clone still points to the same live shape.
+    // SAFETY: one clone (`kept`) still lives, so the pointer taken from a dropped clone still points to the same
+    // live shape.
     let shape = unsafe { &*raw };
-    let names: Vec<&str> = shape.pins.iter().map(|p| p.name.as_str()).collect();
-    assert_eq!(names, ["r", "p", "n"]);
+    let names: Vec<&str> = shape.continuous_pins.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["p", "n"]);
     let f = shape.functions.get(0).unwrap();
     assert_eq!(f.reads.len(), 3);
     assert_eq!(f.partials.get(2).unwrap().read, 2);
 }
 
 #[test]
-fn shape_ref_is_send_and_sync() {
-    ShapeReading::assert_send_sync::<ShapeRef>();
+fn shared_shape_is_send_and_sync() {
+    ShapeReading::assert_send_sync::<SharedShape>();
     let shape = ShapeReading::resistor();
-    let names = std::thread::spawn(move || shape.shape().pins.iter().map(|p| p.name.as_str().to_string()).collect::<Vec<_>>())
+    let names = std::thread::spawn(move || shape.raw().continuous_pins.iter().map(|p| p.name.as_str().to_string()).collect::<Vec<_>>())
         .join()
         .unwrap();
-    assert_eq!(names, ["r", "p", "n"]);
+    assert_eq!(names, ["p", "n"]);
 }
 
 /// The shapes the shape tests read back.
 pub struct ShapeReading;
 
 impl ShapeReading {
-    /// The pin value helper `pin_value`.
-    fn pin_value(index: u32) -> ShapeCell {
-        ShapeCell { kind: cell::PIN, index, part: part::VALUE }
+    /// The resistor of ABI Annex E, the parameter declared first: the parameter `r` (F64, default 1e3), the ports
+    /// `p`, `n`; the term `i` DIRECT {p, n}; function `i`: reads [p, n, r] writes [i], partials of `i` against each read.
+    fn resistor() -> SharedShape {
+        static DEFAULT: [u8; 8] = 1e3f64.to_le_bytes();
+        let mut builder = ShapeBuilder::new();
+        let r = builder.discrete_pin(
+            DiscretePinSpecification::new("r", &layout::F64, Linkage::parameter()).origin("resistor.msl:2:5").unit("Ohm").initial_value(&DEFAULT),
+        );
+        let p = builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)).origin("resistor.msl:1:17"));
+        let n = builder.continuous_pin(ContinuousPinSpecification::new("n", Linkage::port(1)).origin("resistor.msl:1:20"));
+        let i = builder.term(TermSpecification::new("i", TermOperator::Direct, TermEnd::Pin(p), TermEnd::Pin(n)).origin("resistor.msl:3:5"));
+        let mut function = FunctionSpecification::new("i").origin("resistor.msl:3:5");
+        let reads = [Read::continuous_pin_value(p), Read::continuous_pin_value(n), Read::discrete_pin_value(r)].map(|read| function.read::<f64>(read));
+        let current = function.write::<f64>(Write::term_value(i));
+        for read in reads {
+            function.partial(current, read);
+        }
+        builder.function(function);
+        builder.freeze().expect("the resistor freezes")
     }
 
-    /// abi.md §11.1, with the `PARAM` pin first (P5):
-    /// pins `r` (PARAM F64, default 1e3), `p`, `n` (PORT continuous);
-    /// term T0 FLOW {p, n} "i"; fn 0 "i": reads [p, n, r] writes [T0]
-    /// partials (0←0) (0←1) (0←2).
-    fn resistor() -> ShapeRef {
-        let default = 1e3f64.to_le_bytes();
-        let mut s = ShapeBuffer::new();
-        let r = s.pin(PinSpec {
-            origin: "resistor.msl:2:5",
-            flags: pin_flag::HAS_INIT,
-            initial_value: &default,
-            unit: "Ohm",
-            ..PinSpec::discrete("r", role::PARAM, &layout::F64)
-        });
-        let p = s.pin(PinSpec { origin: "resistor.msl:1:17", ..PinSpec::continuous("p", role::PORT) });
-        let n = s.pin(PinSpec { origin: "resistor.msl:1:20", ..PinSpec::continuous("n", role::PORT) });
-        let t0 = s.term(TermSpec {
-            name: "i",
-            origin: "resistor.msl:3:5",
-            op: op::FLOW,
-            plus: p,
-            minus: n,
-            abstol: piperine_abi::raw::DEFAULT,
-            max: piperine_abi::raw::DEFAULT,
-        });
-        s.function(ShapeFunctionSpec {
-            name: "i",
-            origin: "resistor.msl:3:5",
-            reads: vec![ShapeReading::pin_value(p), ShapeReading::pin_value(n), ShapeReading::pin_value(r)],
-            writes: vec![ShapeCell { kind: cell::TERM, index: t0, part: part::VALUE }],
-            partials: (0..3).map(|read| Partial { write: 0, to: 0, read, at: 0 }).collect(),
-            ..ShapeFunctionSpec::default()
-        });
-        s.freeze()
-    }
-
-    /// Reads a shape through the raw pointer `ShapeBuffer::as_raw` returns.
-    fn through_raw(shape: &ShapeRef) -> &RawShape<'_> {
-        // SAFETY: SAC-07 AC 7, the property under test: the pointer stays valid
-        // while `shape` (a `ShapeRef`) lives, which outlives the returned borrow.
+    /// Reads a shape through the raw pointer `SharedShape::as_raw` returns.
+    fn through_raw(shape: &SharedShape) -> &RawShape<'_> {
+        // SAFETY: the property under test: the pointer stays valid while `shape` lives, which outlives the returned
+        // borrow.
         unsafe { &*shape.as_raw() }
     }
 

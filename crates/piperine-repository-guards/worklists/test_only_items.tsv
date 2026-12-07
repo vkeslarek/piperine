@@ -99,6 +99,8 @@ crates/piperine-abi/src/raw/calls.rs::CallModule::implemented_by	kept: the devic
 crates/piperine-abi/src/raw/calls.rs::CallModule::made_by	kept: the device types of the producers of step B that carry data (the interpreter, T28) are made with it
 crates/piperine-abi/src/thunk.rs::Thunk::module_with	kept: the thunk of the present `Factory`, which the hand-written test devices of `piperine-device-fixtures` and the solver suites still use; T53 deletes it with the present authoring surface
 crates/piperine-abi/src/caller.rs::CallError::call_status	kept: the status a consumer matches on (T43); the digital solver's reshape and the owner's fault read it when they move to the view (T45, T46)
-crates/piperine-abi/src/shape/present_numbering.rs::PresentFrameMap::write_at_cell	kept: the frame map of step C: the solvers reach their present call cells, inputs and watches through it in T44 to T46; deleted with PresentNumbering at the flip
+crates/piperine-abi/src/shape/builder.rs::ShapeBuilder::written_unchecked	kept: a producer outside the authoring surface that hands out a shape the validator has not checked; the malformed fixture devices are written with it
+crates/piperine-abi/src/shape/present_frames.rs::PresentFrameMap::read_cell	kept: the frame map until the flip of the frames: a read's present cell, which the frame-map bijection test walks; deleted with PresentFrameMap
+crates/piperine-abi/src/shape/present_frames.rs::PresentFrameMap::write_at_cell	kept: the frame map until the flip of the frames: the write a present cell belongs to; deleted with PresentFrameMap
 crates/piperine-digital-solver/src/plan.rs::DigitalPlan::analyze	kept: the host that runs the bind rules over shapes alone (the bind tests)
 crates/piperine-abi/src/raw/specified.rs::SpecifiedConstants::named_values	kept: the layout test that holds GROUND, SESSION_DEFAULT and WHOLE_ARRAY to the specification

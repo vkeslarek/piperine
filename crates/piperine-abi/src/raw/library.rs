@@ -3,7 +3,7 @@
 
 use core::ffi::c_void;
 
-use super::{Bytes, List, RawShapeTables, Str};
+use super::{Bytes, List, RawShape, Str};
 use super::frames::{CreateFunction, DestroyFunction, EvaluateFunction, ReactFunction};
 
 /// What the symbol `piperine_abi_1` returns (ABI §2).
@@ -31,7 +31,7 @@ pub struct RawDeviceType {
     /// The device type's name.
     pub name: Str<'static>,
     /// The shape of an instance created with an empty list of values.
-    pub(crate) default_shape: *const RawShapeTables<'static>,
+    pub(crate) default_shape: *const RawShape<'static>,
     /// The producer's own data, not interpreted by the solver.
     pub(crate) data: *const c_void,
     /// Builds an instance.
@@ -63,7 +63,7 @@ pub struct RawCreated {
     /// The instance, non-null on `OK`.
     pub instance: *mut RawInstance,
     /// The shape that fits the values, valid on `OK`.
-    pub shape: *const RawShapeTables<'static>,
+    pub shape: *const RawShape<'static>,
 }
 
 /// An instance, which only its producer opens.

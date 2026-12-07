@@ -41,6 +41,28 @@ pub enum LinkageKind {
 }
 
 impl LinkageKind {
+    /// Every kind, in the order of their constants.
+    pub(crate) const ALL: [LinkageKind; 13] = [
+        LinkageKind::Private,
+        LinkageKind::Port,
+        LinkageKind::Parameter,
+        LinkageKind::Temperature,
+        LinkageKind::TemperatureGiven,
+        LinkageKind::Resolution,
+        LinkageKind::AnalysisDc,
+        LinkageKind::AnalysisTransient,
+        LinkageKind::AnalysisAc,
+        LinkageKind::AnalysisNoise,
+        LinkageKind::Start,
+        LinkageKind::Settle,
+        LinkageKind::SessionParameter
+    ];
+
+    /// The kind whose constant is `value`; `None` for a value the contract does not have.
+    pub(crate) fn of(value: u32) -> Option<LinkageKind> {
+        Self::ALL.into_iter().find(|kind| kind.value() == value)
+    }
+
     /// The contract's `linkage_kind::*` constant.
     pub const fn value(self) -> u32 {
         match self {
@@ -101,6 +123,11 @@ impl Linkage {
     /// A linkage of the given kind, not optional, with no port position.
     const fn of(kind: LinkageKind) -> Self {
         Self { kind, port_position: 0, optional: false }
+    }
+
+    /// The linkage a shape holds: its kind, its port position and whether it is optional.
+    pub(crate) const fn held(kind: LinkageKind, port_position: u32, optional: bool) -> Self {
+        Self { kind, port_position, optional }
     }
 
     /// A net of the instance's own.
@@ -353,6 +380,14 @@ pub enum TermOperator {
 }
 
 impl TermOperator {
+    /// Every operator, in the order of their constants.
+    const ALL: [TermOperator; 3] = [TermOperator::Direct, TermOperator::TimeDerivative, TermOperator::Delay];
+
+    /// The operator whose constant is `value`; `None` for a value the contract does not have.
+    pub(crate) fn of(value: u32) -> Option<TermOperator> {
+        Self::ALL.into_iter().find(|operator| operator.value() == value)
+    }
+
     /// The contract's `term_operator::*` constant.
     pub const fn value(self) -> u32 {
         match self {
@@ -491,6 +526,14 @@ pub enum SmallSignalSourceKind {
 }
 
 impl SmallSignalSourceKind {
+    /// Every kind, in the order of their constants.
+    const ALL: [SmallSignalSourceKind; 2] = [SmallSignalSourceKind::Noise, SmallSignalSourceKind::Stimulus];
+
+    /// The kind whose constant is `value`; `None` for a value the contract does not have.
+    pub(crate) fn of(value: u32) -> Option<SmallSignalSourceKind> {
+        Self::ALL.into_iter().find(|kind| kind.value() == value)
+    }
+
     /// The contract's `small_signal_source_kind::*` constant.
     pub const fn value(self) -> u32 {
         match self {
@@ -694,6 +737,39 @@ pub enum Aspect {
 }
 
 impl Aspect {
+    /// Every aspect, in the order of their constants.
+    const ALL: [Aspect; 24] = [
+        Aspect::ContinuousPinValue,
+        Aspect::DiscretePinValue,
+        Aspect::DiscretePinPrevious,
+        Aspect::DiscretePinChanged,
+        Aspect::EventPinFired,
+        Aspect::TermValue,
+        Aspect::TermDelay,
+        Aspect::LimitValue,
+        Aspect::LimitPrevious,
+        Aspect::LimitAge,
+        Aspect::LimitProposed,
+        Aspect::SmallSignalSourceValue,
+        Aspect::SmallSignalSourceStrength,
+        Aspect::CrossingValue,
+        Aspect::OperatingPointVariableValue,
+        Aspect::TraceRecord,
+        Aspect::Time,
+        Aspect::Frequency,
+        Aspect::Equilibrium,
+        Aspect::MinimumConductance,
+        Aspect::SourceScale,
+        Aspect::Tick,
+        Aspect::Horizon,
+        Aspect::StepBound
+    ];
+
+    /// The aspect whose constant is `value`; `None` for a value the contract does not have.
+    pub(crate) fn of(value: u32) -> Option<Aspect> {
+        Self::ALL.into_iter().find(|aspect| aspect.value() == value)
+    }
+
     /// The contract's `aspect::*` constant.
     pub const fn value(self) -> u32 {
         match self {

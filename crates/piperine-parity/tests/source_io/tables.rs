@@ -179,8 +179,10 @@ fn the_table_diode_passes_the_partials_verifier() {
     // rows, `parse_table`) and a boot image (`boot.hex`, `parse_hex`); every function of its device passes `verify_partials`
     // at three bias points, the declared partial being the derivative of the cubic spline through the table.
     use piperine_abi::caller::DeviceHandle;
-    use piperine_abi::device::Access;
-    use piperine_abi::raw::{RawShape, ambient, cell, part, role};
+    use piperine_abi::raw::{RawShape, aspect, linkage_kind};
+    use piperine_abi::shape::index::FunctionIndex;
+    use piperine_abi::shape::present_frames::PresentFrameMap;
+    use piperine_abi::shape::view::ShapeView;
     use piperine_abi::verify::VerifyVerdict;
     use piperine_plan::Modules;
 
@@ -189,25 +191,30 @@ fn the_table_diode_passes_the_partials_verifier() {
     let module = Modules::module(diode.compiled(), body).expect("the diode has a compiled module");
     let handle = DeviceHandle::create(module, &[]).unwrap_or_else(|error| panic!("create the diode: {error}"));
     let shape: &RawShape<'_> = handle.shape();
+    let frames = PresentFrameMap::of(&ShapeView::of(shape).expect("the view reads the diode"));
+    let first_port = shape.continuous_pins.iter().find(|pin| pin.linkage.linkage_kind == linkage_kind::PORT).map_or("", |pin| pin.name.as_str());
     let mut verified = 0;
     for (k, function) in shape.functions.iter().enumerate() {
         for (first, second) in [(0.2503, 0.0), (0.4107, 0.0), (0.5611, 0.0)] {
-            let lens = shape.cell_lens(&function.reads, Access::FunctionRead).expect("read lens");
+            let lens = frames.read_lengths(FunctionIndex::at(k as u32)).expect("read lens");
             let input: Vec<Vec<u8>> = function
                 .reads
                 .iter()
-                .zip(&lens)
+                .zip(lens)
                 .map(|(read, len)| {
-                    let value: f64 = match read.kind {
-                        cell::PIN => match shape.pins.get(read.index as usize).map(|pin| (pin.role, pin.name.as_str())) {
-                            Some((role::GLOBAL, _)) => 300.15,
-                            Some((role::PORT, name)) => if name == shape.pins.iter().find(|pin| pin.role == role::PORT).map_or("", |pin| pin.name.as_str()) { first } else { second },
+                    let value: f64 = match read.aspect {
+                        aspect::CONTINUOUS_PIN_VALUE => match shape.continuous_pins.get(read.index as usize).map(|pin| (pin.linkage.linkage_kind, pin.name.as_str())) {
+                            Some((linkage_kind::PORT, name)) => if name == first_port { first } else { second },
                             _ => 0.002,
                         },
-                        cell::INPUT if read.part == part::LAST => first - second,
-                        cell::INPUT => first - second,
-                        cell::AMBIENT if read.index == ambient::GMIN => 1e-12,
-                        cell::AMBIENT if read.index == ambient::SOURCE_SCALE => 1.0,
+                        aspect::DISCRETE_PIN_VALUE => match shape.discrete_pins.get(read.index as usize).map(|pin| pin.linkage.linkage_kind) {
+                            Some(linkage_kind::TEMPERATURE) => 300.15,
+                            _ => 0.002,
+                        },
+                        aspect::LIMIT_PREVIOUS => first - second,
+                        aspect::LIMIT_VALUE | aspect::LIMIT_PROPOSED => first - second,
+                        aspect::MINIMUM_CONDUCTANCE => 1e-12,
+                        aspect::SOURCE_SCALE => 1.0,
                         _ => 0.0,
                     };
                     assert_eq!(*len, 8, "every read of the diode is an `f64`");

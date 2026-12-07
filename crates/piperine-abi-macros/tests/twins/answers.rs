@@ -2,7 +2,9 @@
 //! commits and flow of each reaction.
 
 use piperine_abi::caller::DeviceHandle;
-use piperine_abi::validate::Access;
+use piperine_abi::shape::index::{FunctionIndex, ReactionIndex};
+use piperine_abi::shape::present_frames::PresentFrameMap;
+use piperine_abi::shape::view::ShapeView;
 
 /// The answers of one instance over a fixed set of read points.
 pub struct TwinAnswers;
@@ -34,10 +36,12 @@ impl TwinAnswers {
     /// One line per function and point: the bytes of each write and the bits of each partial.
     fn functions(handle: &DeviceHandle) -> Vec<String> {
         let shape = handle.shape();
+        let frames = Self::frames(handle);
         let mut lines = Vec::new();
         for (k, function) in shape.functions.iter().enumerate() {
-            let reads = shape.cell_lens(&function.reads, Access::FunctionRead).expect("the reads of a function are cells of the shape");
-            let writes = shape.cell_lens(&function.writes, Access::FunctionWrite).expect("the writes of a function are cells of the shape");
+            let index = FunctionIndex::at(k as u32);
+            let reads = frames.read_lengths(index).expect("the function has read cells").to_vec();
+            let writes = frames.write_lengths(index).expect("the function has write cells").to_vec();
             let partials = function.partials.len();
             for point in 0..Self::POINTS {
                 let input = Self::point(&reads, point);
@@ -53,16 +57,18 @@ impl TwinAnswers {
         lines
     }
 
+    /// The present frame map of the instance's shape: the length of each cell a call passes.
+    fn frames(handle: &DeviceHandle) -> PresentFrameMap {
+        let view = ShapeView::of(handle.shape()).expect("the view reads the shape of an instance");
+        PresentFrameMap::of(&view)
+    }
+
     /// One line per reaction and point: the commits it made in order and what it asked of the analysis.
     fn reactions(handle: &mut DeviceHandle) -> Vec<String> {
         let reactions = handle.shape().reactions.len();
         let mut lines = Vec::new();
         for k in 0..reactions {
-            let reads = {
-                let shape = handle.shape();
-                let reaction = shape.reactions.iter().nth(k).expect("the reaction is in the shape");
-                shape.cell_lens_of(&reaction.reads, &reaction.elements, Access::ReactionRead).expect("the reads of a reaction are cells of the shape")
-            };
+            let reads = Self::frames(handle).reaction_read_lengths(ReactionIndex::at(k as u32)).expect("the reaction has read cells").to_vec();
             for point in 0..Self::POINTS {
                 let input = Self::point(&reads, point);
                 let slices: Vec<&[u8]> = input.iter().map(Vec::as_slice).collect();

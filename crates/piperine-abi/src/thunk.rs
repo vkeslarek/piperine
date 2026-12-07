@@ -18,16 +18,18 @@ use crate::device::{
     Device, DeviceEval, DeviceFactory, DeviceImplementation, Factory, DeviceFlow, Fault, DeviceReact, DeviceValues, ReactionOutcome,
 };
 use crate::lens::{CommitTargets, FunctionFrameLens, ReactionFrameLens, WriteStarts};
-use crate::raw::{self, Created, CallInstance, Library, List, CallModule, NOTE_TEXT, Note, RawShape, Str, CallValue, role, status};
-use crate::shape::ShapeRef;
+use crate::raw::{self, Created, CallInstance, Library, List, CallModule, NOTE_TEXT, Note, RawShape, Str, CallValue, linkage_kind, status};
 use crate::shape::builder::SharedShape;
 use crate::shape::index::{FunctionIndex, ReactionIndex};
-use crate::validate::{Access, Validator};
+use crate::shape::present_frames::PresentFrameMap;
+use crate::shape::view::ShapeView;
+use crate::validate::Validator;
 
-/// An instance as the thunks see it: the device and the hold on its shape.
+/// An instance as the thunks see it: the device, the hold on its shape, and the present cells of its frames.
 struct ThunkInstance<D> {
     device: D,
-    shape: ShapeRef,
+    shape: SharedShape,
+    frames: PresentFrameMap,
 }
 
 /// The `Module` of device `D`: its prototype and its four entry points.
@@ -38,7 +40,7 @@ struct ThunkInstance<D> {
 pub fn module<D: Device>(name: &'static str) -> CallModule {
     CallModule {
         name: Str::from_static(name),
-        prototype: D::prototype(),
+        prototype: D::prototype().as_raw(),
         data: core::ptr::null(),
         create: create::<D>,
         destroy: destroy::<D>,
@@ -173,7 +175,9 @@ impl<T> AuthoredInstance<T> {
     fn of(device: T, shape: &SharedShape) -> Self {
         let raw = shape.raw();
         let targets = raw.reactions.iter().map(|reaction| CommitTargets::of(raw, reaction)).collect();
-        Self { device, starts: raw.functions.iter().map(WriteStarts::of).collect(), targets }
+        let frames = ShapeView::of(raw).map(|view| PresentFrameMap::of(&view)).unwrap_or_default();
+        let starts = (0..raw.functions.len() as u32).filter_map(|function| frames.write_starts(FunctionIndex::at(function))).map(WriteStarts::of).collect();
+        Self { device, starts, targets }
     }
 
     /// Runs function `k` through a lens over `frame`.
@@ -220,7 +224,7 @@ impl<F: Factory> Thunk<F> {
     pub fn module_with(name: &'static str, factory: &'static F) -> CallModule {
         CallModule {
             name: Str::from_static(name),
-            prototype: factory.prototype(),
+            prototype: factory.prototype().as_raw(),
             data: (factory as *const F).cast::<c_void>(),
             create: create_with::<F>,
             destroy: destroy_with::<F>,
@@ -235,7 +239,7 @@ impl<D: DeviceImplementation> Thunk<D> {
     pub fn implemented(name: &'static str) -> CallModule {
         CallModule {
             name: Str::from_static(name),
-            prototype: D::default_shape().present().as_raw(),
+            prototype: D::default_shape().as_raw(),
             data: core::ptr::null(),
             create: create_implemented::<D>,
             destroy: destroy_authored::<D>,
@@ -245,10 +249,10 @@ impl<D: DeviceImplementation> Thunk<D> {
     }
 
     /// The body of `create_implemented`: the values by discrete pin, the device, and where its writes start.
-    fn create_instance(values: &DeviceValues<'_>) -> Result<(AuthoredInstance<D>, ShapeRef), Fault> {
+    fn create_instance(values: &DeviceValues<'_>) -> Result<(AuthoredInstance<D>, SharedShape), Fault> {
         let parameters = values.by_discrete_pin(D::default_shape())?;
         let (device, shape) = D::create(&parameters).map_err(|fault| Self::without_reshape(fault, "create"))?;
-        Ok((AuthoredInstance::of(device, &shape), shape.present().clone()))
+        Ok((AuthoredInstance::of(device, &shape), shape))
     }
 }
 
@@ -258,7 +262,7 @@ impl<F: DeviceFactory> Thunk<F> {
     pub fn made(name: &'static str, factory: &'static F) -> CallModule {
         CallModule {
             name: Str::from_static(name),
-            prototype: factory.default_shape().present().as_raw(),
+            prototype: factory.default_shape().as_raw(),
             data: (factory as *const F).cast::<c_void>(),
             create: create_made::<F>,
             destroy: destroy_authored::<F::Instance>,
@@ -269,10 +273,10 @@ impl<F: DeviceFactory> Thunk<F> {
 
     /// The body of `create_made`: the values by discrete pin, the instance the factory makes, and where its
     /// writes start.
-    fn make_instance(factory: &F, values: &DeviceValues<'_>) -> Result<(AuthoredInstance<F::Instance>, ShapeRef), Fault> {
+    fn make_instance(factory: &F, values: &DeviceValues<'_>) -> Result<(AuthoredInstance<F::Instance>, SharedShape), Fault> {
         let parameters = values.by_discrete_pin(factory.default_shape())?;
         let (instance, shape) = factory.create(&parameters).map_err(|fault| Self::without_reshape(fault, "create"))?;
-        Ok((AuthoredInstance::of(instance, &shape), shape.present().clone()))
+        Ok((AuthoredInstance::of(instance, &shape), shape))
     }
 }
 
@@ -387,7 +391,7 @@ impl<T> Thunk<T> {
         module: *const CallModule,
         values: List<CallValue>,
         note: *mut Note,
-        make: impl FnOnce(&DeviceValues<'_>) -> Result<(T, ShapeRef), Fault>,
+        make: impl FnOnce(&DeviceValues<'_>) -> Result<(T, SharedShape), Fault>,
     ) -> Created {
         let failed = Created { status: status::FAULT, instance: core::ptr::null_mut(), shape: core::ptr::null() };
         let mut made = None;
@@ -404,9 +408,9 @@ impl<T> Thunk<T> {
             }
             let mut given = Vec::with_capacity(values.len());
             for v in values.iter() {
-                let pin = proto.pins.get(v.pin as usize).filter(|p| p.role == role::PARAM);
+                let pin = proto.discrete_pins.get(v.pin as usize).filter(|p| p.linkage.linkage_kind == linkage_kind::PARAMETER);
                 let Some(pin) = pin else {
-                    return Err(Fault::new(0, format!("value for pin {}, which is not a PARAM pin of the prototype", v.pin)));
+                    return Err(Fault::new(0, format!("value for pin {}, which is not a PARAMETER discrete pin of the prototype", v.pin)));
                 };
                 let bytes = v.bytes.as_slice();
                 if bytes.len() != pin.layout.size as usize {
@@ -421,8 +425,10 @@ impl<T> Thunk<T> {
                 given.push((v.pin, bytes));
             }
             let (device, shape) = make(&DeviceValues::new(given))?;
-            Validator::validate(shape.shape()).map_err(|e| Fault::new(0, format!("the created shape is invalid: {e}")))?;
-            made = Some(Box::new(ThunkInstance { device, shape }));
+            Validator::check(shape.raw()).map_err(|e| Fault::new(0, format!("the created shape is invalid: {e}")))?;
+            let view = ShapeView::of(shape.raw()).map_err(|e| Fault::new(0, format!("the created shape is unreadable: {e}")))?;
+            let frames = PresentFrameMap::of(&view);
+            made = Some(Box::new(ThunkInstance { device, shape, frames }));
             Ok(status::OK)
         });
         match made {
@@ -472,19 +478,18 @@ impl<T> Thunk<T> {
             let inst = unsafe { &*instance.cast::<ThunkInstance<T>>() };
             // SAFETY: as above, `frame` is one valid `raw::CallEval`.
             let frame = unsafe { &*frame };
-            let shape = inst.shape.shape();
+            let shape = inst.shape.raw();
             let Some(f) = shape.functions.get(k as usize) else {
                 return Err(Fault::new(0, format!("function {k} does not exist")));
             };
-            let reads = shape.cell_lens_of(&f.reads, &f.elements, Access::FunctionRead);
-            let writes = shape.cell_lens(&f.writes, Access::FunctionWrite);
-            let (Some(reads), Some(writes)) = (reads, writes) else {
+            let function = FunctionIndex::at(k);
+            let (Some(reads), Some(writes)) = (inst.frames.read_lengths(function), inst.frames.write_lengths(function)) else {
                 return Err(Fault::new(0, format!("function {k} names a cell its shape does not have")));
             };
             let n = f.partials.len();
             // SAFETY: abi.md §3 Eval: `input`/`output` hold one pointer per read
             // and write cell, each with the cell's length (computed from the shape).
-            let (input, output) = unsafe { (Self::cut(frame.input, &reads), Self::cut_mut(frame.output, &writes)) };
+            let (input, output) = unsafe { (Self::cut(frame.input, reads), Self::cut_mut(frame.output, writes)) };
             let (seed, jac): (&[u8], &mut [f64]) = if n == 0 {
                 (&[], &mut [])
             } else {
@@ -516,15 +521,15 @@ impl<T> Thunk<T> {
             let inst = unsafe { &*instance.cast::<ThunkInstance<T>>() };
             // SAFETY: `frame` is one valid `raw::CallReact`.
             let frame = unsafe { &*frame };
-            let shape = inst.shape.shape();
+            let shape = inst.shape.raw();
             let Some(r) = shape.reactions.get(k as usize) else {
                 return Err(Fault::new(0, format!("reaction {k} does not exist")));
             };
-            let Some(reads) = shape.cell_lens_of(&r.reads, &r.elements, Access::ReactionRead) else {
+            let Some(reads) = inst.frames.reaction_read_lengths(ReactionIndex::at(k)) else {
                 return Err(Fault::new(0, format!("reaction {k} names a cell its shape does not have")));
             };
             // SAFETY: abi.md §3 React: `input` holds one pointer per read cell.
-            let input = unsafe { Self::cut(frame.input, &reads) };
+            let input = unsafe { Self::cut(frame.input, reads) };
             // SAFETY: abi.md §3 React: `host` is the solver's `Host` for this call.
             let commit = unsafe { (*frame.host).commit };
             // SAFETY: as above; a host whose `size` reaches `commit_element` has it (abi.md §3, `Host.size`).
@@ -533,10 +538,10 @@ impl<T> Thunk<T> {
                 (host.size as usize >= size_of::<raw::Host>()).then_some(host.commit_element)
             };
             let host_data = frame.host_data;
-            let statements = r.writes;
+            let statements = r.commit_sites;
             let mut sink = |statement: u32, offset: u32, bytes: &[u8], after: f64| -> u32 {
                 let Some(declared) = statements.get(statement as usize) else { return status::FAULT };
-                if offset as u64 + bytes.len() as u64 > declared.len as u64 {
+                if offset as u64 + bytes.len() as u64 > declared.length as u64 {
                     return status::FAULT;
                 }
                 // SAFETY: abi.md §2 entry 6 and §12 "`commit` is called only inside
@@ -546,7 +551,7 @@ impl<T> Thunk<T> {
             let mut element_sink = |statement: u32, element: u64, offset: u32, bytes: &[u8], after: f64| -> u32 {
                 let Some(declared) = statements.get(statement as usize) else { return status::FAULT };
                 let Some(commit_element) = commit_element else { return status::FAULT };
-                if offset as u64 + bytes.len() as u64 > declared.len as u64 {
+                if offset as u64 + bytes.len() as u64 > declared.length as u64 {
                     return status::FAULT;
                 }
                 // SAFETY: as for `commit` above.

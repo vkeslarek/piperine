@@ -3,8 +3,8 @@
 
 use super::aspect_facts::{AspectFacts, AspectTable};
 use super::entries::{AspectUse, Entry};
-use super::{RawRefusal, RawRule, RawValidator};
-use crate::raw::{RawFunction, RawShapeTables, aspect, discrete_pin_flag, term_operator};
+use super::{ValidationRefusal, Rule, Validator};
+use crate::raw::{RawFunction, RawShape, aspect, discrete_pin_flag, term_operator};
 
 /// Who uses an aspect: the three columns of the table of ABI §7.3.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -161,18 +161,18 @@ impl WriteSort {
 #[derive(Debug)]
 pub(super) struct AccessCheck<'s> {
     /// The shape every check reads.
-    shape: &'s RawShapeTables<'s>,
+    shape: &'s RawShape<'s>,
 }
 
 impl<'s> AccessCheck<'s> {
     /// The pass over `shape`.
-    pub(super) fn over(shape: &'s RawShapeTables<'s>) -> AccessCheck<'s> {
+    pub(super) fn over(shape: &'s RawShape<'s>) -> AccessCheck<'s> {
         AccessCheck { shape }
     }
 
     /// V8: every read, write and commit target is in the table of ABI §7.3 and meets its three conditions, and no
     /// function writes both a pin and an analog table.
-    pub(super) fn run(&self) -> Result<(), RawRefusal> {
+    pub(super) fn run(&self) -> Result<(), ValidationRefusal> {
         for entry in Entry::all(self.shape) {
             let detail = match entry {
                 Entry::Function(function) => self.function_access_wrong(function, &entry),
@@ -180,7 +180,7 @@ impl<'s> AccessCheck<'s> {
                 _ => None,
             };
             if let Some(detail) = detail {
-                return Err(entry.refuse(RawRule::AccessNotAllowed, detail));
+                return Err(entry.refuse(Rule::AccessNotAllowed, detail));
             }
         }
         Ok(())
@@ -231,7 +231,7 @@ impl<'s> AccessCheck<'s> {
         }
         uses.iter().filter(|used| used.mode == AccessMode::Read && AspectFacts::table(used.aspect) == Some(AspectTable::DiscretePins)).find_map(|used| {
             let pin = self.shape.discrete_pins.get(used.index as usize)?;
-            RawValidator::element_count(pin).map(|_| format!("{} reads the array pin {} in analog code (condition 3)", used.what, pin.name.as_str()))
+            Validator::element_count(pin).map(|_| format!("{} reads the array pin {} in analog code (condition 3)", used.what, pin.name.as_str()))
         })
     }
 

@@ -32,7 +32,7 @@ fn every_fixture_shape_is_valid() {
         ("clockwatch", ClockWatch::handle()),
     ];
     for (name, handle) in &all {
-        Validator::validate(handle.shape()).unwrap_or_else(|e| panic!("{name}: {e}"));
+        Validator::check(handle.shape()).unwrap_or_else(|e| panic!("{name}: {e}"));
     }
 }
 

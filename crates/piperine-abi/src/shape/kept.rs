@@ -1,12 +1,12 @@
 //! The rows a [`ShapeBuilder`](crate::shape::builder::ShapeBuilder) keeps: each specification an author lends it,
 //! copied at the call. A specification borrows its name, origin, unit, initial value and layout; the kept row owns
-//! a copy of each (the text in its own boxes, a layout in the builder's `ShapeBuffer`), and lends them back as a
+//! a copy of each (the text in its own boxes, a layout in the builder's `ShapeStorage`), and lends them back as a
 //! specification borrowed from the builder (`view`). The specification a row keeps beside its text has its
 //! borrowed fields empty: `view` always puts the copies in their place.
 
 use crate::layout::NONE;
 use crate::raw::ShapeLayout;
-use crate::shape::ShapeBuffer;
+use crate::shape::written::ShapeStorage;
 use crate::shape::specification::{
     ContinuousPinSpecification, CrossingSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification,
     LimitSpecification, OperatingPointVariableSpecification, ReactionSpecification, SmallSignalSourceSpecification, TermSpecification,
@@ -58,7 +58,7 @@ impl KeptContinuousPin {
     }
 }
 
-/// A row of the discrete pin table; its layout lives in the builder's `ShapeBuffer`.
+/// A row of the discrete pin table; its layout lives in the builder's `ShapeStorage`.
 #[derive(Debug)]
 pub(crate) struct KeptDiscretePin {
     text: KeptText,
@@ -70,7 +70,7 @@ pub(crate) struct KeptDiscretePin {
 
 impl KeptDiscretePin {
     /// A copy of `pin`, its layout copied into `storage`.
-    pub(crate) fn keep(pin: &DiscretePinSpecification<'_>, storage: &mut ShapeBuffer) -> Self {
+    pub(crate) fn keep(pin: &DiscretePinSpecification<'_>, storage: &mut ShapeStorage) -> Self {
         let specification = DiscretePinSpecification {
             name: "",
             origin: "",
@@ -215,7 +215,7 @@ impl KeptCrossing {
 }
 
 /// A row of the operating-point variable table or of the trace table: a name, an origin and a layout in the
-/// builder's `ShapeBuffer`.
+/// builder's `ShapeStorage`.
 #[derive(Debug)]
 pub(crate) struct KeptLayoutRow {
     text: KeptText,
@@ -224,17 +224,17 @@ pub(crate) struct KeptLayoutRow {
 
 impl KeptLayoutRow {
     /// A copy of a name, an origin and a layout, the layout copied into `storage`.
-    fn keep(name: &str, origin: &str, layout: &ShapeLayout<'_>, storage: &mut ShapeBuffer) -> Self {
+    fn keep(name: &str, origin: &str, layout: &ShapeLayout<'_>, storage: &mut ShapeStorage) -> Self {
         Self { text: KeptText::of(name, origin), layout: storage.layout(layout) }
     }
 
     /// A copy of `variable`.
-    pub(crate) fn variable(variable: &OperatingPointVariableSpecification<'_>, storage: &mut ShapeBuffer) -> Self {
+    pub(crate) fn variable(variable: &OperatingPointVariableSpecification<'_>, storage: &mut ShapeStorage) -> Self {
         Self::keep(variable.name, variable.origin, variable.layout, storage)
     }
 
     /// A copy of `trace`.
-    pub(crate) fn trace(trace: &TraceSpecification<'_>, storage: &mut ShapeBuffer) -> Self {
+    pub(crate) fn trace(trace: &TraceSpecification<'_>, storage: &mut ShapeStorage) -> Self {
         Self::keep(trace.name, trace.origin, trace.layout, storage)
     }
 
@@ -303,4 +303,15 @@ impl KeptReaction {
     pub(crate) fn view(&self) -> ReactionSpecification<'_> {
         ReactionSpecification { name: &self.text.name, origin: &self.text.origin, ..self.specification.clone() }
     }
+}
+
+/// One row of one of the three pin tables, as the builder records the order of its pin calls.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TablePin {
+    /// A row of the continuous pin table.
+    Continuous(usize),
+    /// A row of the discrete pin table.
+    Discrete(usize),
+    /// A row of the event pin table.
+    Event(usize),
 }

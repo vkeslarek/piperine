@@ -187,7 +187,7 @@ fn a_ledger_that_misses_a_row_or_a_test_is_refused_and_a_complete_one_is_clean()
     assert!(violating.identifier_faults().contains(&"C99 is not a capability of the proposal".to_string()));
     assert_eq!(violating.rows_without_a_test(), ["C1".to_string(), "C99".to_string()]);
     assert_eq!(violating.unresolved_tests(), ["C1: piperine-abi/contract::validate::no_such_test".to_string()]);
-    let clean = CapabilityLedger::parse("C1\tc\tm\tpiperine-abi/contract::validate::every_shape_local_rule_is_enforced\t-\n");
+    let clean = CapabilityLedger::parse("C1\tc\tm\tpiperine-abi/contract::validate::every_case_of_every_rule_is_refused_with_its_rule_entry_and_origin\t-\n");
     assert!(clean.rows_without_a_test().is_empty() && clean.unresolved_tests().is_empty());
     let rows: Vec<String> = CapabilityLedger::expected_identifiers().iter().map(|id| format!("{id}\tc\tm\ttest\t-")).collect();
     assert!(CapabilityLedger::parse(&rows.join("\n")).identifier_faults().is_empty());

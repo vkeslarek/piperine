@@ -63,7 +63,7 @@ impl<'a> DigitalPrinter<'a> {
         if values.uses(freq) {
             binds.push(format!("let {freq} = 0.0;"));
         }
-        let name = self.plan.shape().shape().reactions.get(k).map_or("", |r| r.name.as_str());
+        let name = self.plan.shape().reactions.get(k).map_or("", |r| r.name.as_str());
         let mut t = Text::new();
         t.line(&self.reaction_header(k, plan, &committed));
         t.line(&format!("fn {}(cx_: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {{", self.reaction_name(plan)));
@@ -181,13 +181,17 @@ impl<'a> DigitalPrinter<'a> {
 
     /// The comment line above the `fn`: the reaction's head, reads and commits.
     fn reaction_header(&self, k: usize, plan: &ReactionPlan, committed: &[StatementPlan]) -> String {
-        let shape = self.plan.shape().shape();
+        let shape = self.plan.shape();
         let reaction = shape.reactions.get(k);
         let name = reaction.map_or("", |r| r.name.as_str());
         let on: Vec<String> = plan
             .on
             .iter()
-            .map(|p| shape.pins.get(*p as usize).map_or_else(|| format!("pin {p}"), |x| x.name.as_str().to_string()))
+            .enumerate()
+            .map(|(at, p)| {
+                let event = reaction.and_then(|r| r.triggering_events.get(at)).and_then(|event| shape.event_pins.get(*event as usize));
+                event.map_or_else(|| format!("pin {p}"), |x| x.name.as_str().to_string())
+            })
             .collect();
         let reads: Vec<String> = plan.reads.iter().map(|s| self.names.read_name(*s)).collect();
         let writes: Vec<String> = committed.iter().map(|s| self.names.write_name(s.target)).collect();

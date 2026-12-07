@@ -1,7 +1,7 @@
 //! What ABI §7.1 says of each aspect: whether it is defined, which table it indexes, whether it takes an element,
 //! and the bytes it carries.
 
-use crate::raw::{RawShapeTables, ShapeField, ShapeLayout, aspect, leaf, small_signal_source_kind};
+use crate::raw::{RawShape, ShapeField, ShapeLayout, aspect, leaf, small_signal_source_kind};
 
 /// The ten tables an aspect can index.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,7 +28,7 @@ pub(crate) enum AspectTable {
 
 impl AspectTable {
     /// The number of rows the table has in `shape`.
-    pub(crate) fn length(self, shape: &RawShapeTables<'_>) -> usize {
+    pub(crate) fn length(self, shape: &RawShape<'_>) -> usize {
         match self {
             AspectTable::ContinuousPins => shape.continuous_pins.len(),
             AspectTable::DiscretePins => shape.discrete_pins.len(),
@@ -111,7 +111,7 @@ impl AspectFacts {
 
     /// The bytes the aspect carries for entry `index` of its table, which the caller has checked is in range; a
     /// `WHOLE_ARRAY` read carries a view.
-    pub(crate) fn bytes<'s>(shape: &'s RawShapeTables<'s>, value: u32, index: u32, whole_array: bool) -> AspectBytes<'s> {
+    pub(crate) fn bytes<'s>(shape: &'s RawShape<'s>, value: u32, index: u32, whole_array: bool) -> AspectBytes<'s> {
         match value {
             aspect::DISCRETE_PIN_VALUE | aspect::DISCRETE_PIN_PREVIOUS => Self::discrete_bytes(shape, index, whole_array),
             aspect::OPERATING_POINT_VARIABLE_VALUE => {
@@ -124,7 +124,7 @@ impl AspectFacts {
     }
 
     /// The bytes of a discrete pin's value or previous value.
-    fn discrete_bytes<'s>(shape: &'s RawShapeTables<'s>, index: u32, whole_array: bool) -> AspectBytes<'s> {
+    fn discrete_bytes<'s>(shape: &'s RawShape<'s>, index: u32, whole_array: bool) -> AspectBytes<'s> {
         match shape.discrete_pins.get(index as usize) {
             Some(pin) if !whole_array => AspectBytes::Layout(&pin.layout),
             _ => AspectBytes::NoReal,
@@ -132,7 +132,7 @@ impl AspectFacts {
     }
 
     /// The bytes of a small-signal source's strength: a real for noise, two for a stimulus.
-    fn strength_bytes<'s>(shape: &'s RawShapeTables<'s>, index: u32) -> AspectBytes<'s> {
+    fn strength_bytes<'s>(shape: &'s RawShape<'s>, index: u32) -> AspectBytes<'s> {
         match shape.small_signal_sources.get(index as usize).map(|row| row.small_signal_source_kind) {
             Some(small_signal_source_kind::STIMULUS) => AspectBytes::TwoReals,
             Some(_) => AspectBytes::Real,

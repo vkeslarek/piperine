@@ -18,7 +18,7 @@ use std::collections::{HashMap, HashSet};
 
 use piperine_abi::raw::leaf;
 use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, EventPinIndex, FunctionIndex};
-use piperine_abi::shape::present_numbering::PresentFrameMap;
+use piperine_abi::shape::present_frames::PresentFrameMap;
 use piperine_digital_solver::pin_tables::{PinPlace, PinTables};
 use piperine_abi::shape::specification::{Aspect, DiscretePinFlag, FunctionSpecification};
 use piperine_abi::shape::view::ShapeView;
@@ -323,7 +323,7 @@ impl<'a> ParamStampCollector<'a> {
         inst.handle
             .evaluate(function_index, &input, &mut output, &seed, &mut jac)
             .map_err(|e| sens(format!("instance `{}`: function `{}`: {e}", inst.path, f.name)))?;
-        let map = PresentFrameMap::of(shape);
+        let map = PresentFrameMap::of(&view);
         let function = FunctionIndex::at(function_index);
         let mut edges = Vec::new();
         for (position, p) in f.partials.iter().enumerate() {

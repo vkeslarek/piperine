@@ -4,9 +4,10 @@
 //! never carries a valid kind. Beside it, the one typed view of a cell's
 //! bytes (`PlainOldData`, with `from_bytes`, `from_bytes_mut` and `as_bytes`) the lenses use.
 //!
-//! One file per section of the contract: `views`, `calls`, `shape`, `constants`; every path is re-exported here. Beside them, until the
-//! raw layout flips, stand the structs and constants of the specification (`library`, `pins`, `analog_tables`, `code`, `frames`,
-//! and the groups at the end of `constants`) and `specified`, which measures each of them.
+//! One file per section of the contract: `views`, `shape`, `pins`, `analog_tables`, `code`, `constants`, and `specified`,
+//! which measures each struct of the specification; every path is re-exported here. Beside them, until the call frames
+//! flip, stand the present calls (`calls`), the structs of the specification that nothing calls yet (`library`,
+//! `frames`), and the present constant groups the calls still use.
 
 mod analog_tables;
 mod calls;
@@ -62,10 +63,10 @@ mod tests {
             ("ptr", offset_of!(Bytes, pointer), 0),
             ("len", offset_of!(Bytes, len), 8),
         ]);
-        LayoutChecks::check("List", (size_of::<List<Pin>>(), 24), (align_of::<List<Pin>>(), 8), &[
-            ("ptr", offset_of!(List<Pin>, pointer), 0),
-            ("len", offset_of!(List<Pin>, len), 8),
-            ("stride", offset_of!(List<Pin>, stride), 16),
+        LayoutChecks::check("List", (size_of::<List<ShapeField>>(), 24), (align_of::<List<ShapeField>>(), 8), &[
+            ("ptr", offset_of!(List<ShapeField>, pointer), 0),
+            ("len", offset_of!(List<ShapeField>, len), 8),
+            ("stride", offset_of!(List<ShapeField>, stride), 16),
         ]);
         LayoutChecks::check("Library", (size_of::<Library>(), 64), (align_of::<Library>(), 8), &[
             ("size", offset_of!(Library, size), 0),
@@ -98,29 +99,6 @@ mod tests {
             ("len", offset_of!(Note, len), 4),
             ("text", offset_of!(Note, text), 8),
         ]);
-        LayoutChecks::check("Shape", (size_of::<RawShape>(), 152), (align_of::<RawShape>(), 8), &[
-            ("size", offset_of!(RawShape, size), 0),
-            ("pins", offset_of!(RawShape, pins), 8),
-            ("terms", offset_of!(RawShape, terms), 32),
-            ("inputs", offset_of!(RawShape, inputs), 56),
-            ("watches", offset_of!(RawShape, watches), 80),
-            ("functions", offset_of!(RawShape, functions), 104),
-            ("reactions", offset_of!(RawShape, reactions), 128),
-        ]);
-        LayoutChecks::check("Pin", (size_of::<Pin>(), 144), (align_of::<Pin>(), 8), &[
-            ("name", offset_of!(Pin, name), 0),
-            ("origin", offset_of!(Pin, origin), 16),
-            ("kind", offset_of!(Pin, kind), 32),
-            ("role", offset_of!(Pin, role), 36),
-            ("global", offset_of!(Pin, global), 40),
-            ("flags", offset_of!(Pin, flags), 44),
-            ("layout", offset_of!(Pin, layout), 48),
-            ("unit", offset_of!(Pin, unit), 80),
-            ("init", offset_of!(Pin, initial_value), 96),
-            ("check", offset_of!(Pin, check), 112),
-            ("abstol", offset_of!(Pin, abstol), 120),
-            ("count", offset_of!(Pin, count), 136),
-        ]);
         LayoutChecks::check("Layout", (size_of::<ShapeLayout>(), 32), (align_of::<ShapeLayout>(), 8), &[
             ("size", offset_of!(ShapeLayout, size), 0),
             ("align", offset_of!(ShapeLayout, align), 4),
@@ -131,65 +109,6 @@ mod tests {
             ("leaf", offset_of!(ShapeField, leaf), 16),
             ("offset", offset_of!(ShapeField, offset), 20),
             ("count", offset_of!(ShapeField, count), 24),
-        ]);
-        LayoutChecks::check("Term", (size_of::<ShapeTerm>(), 56), (align_of::<ShapeTerm>(), 8), &[
-            ("name", offset_of!(ShapeTerm, name), 0),
-            ("origin", offset_of!(ShapeTerm, origin), 16),
-            ("op", offset_of!(ShapeTerm, op), 32),
-            ("plus", offset_of!(ShapeTerm, plus), 36),
-            ("minus", offset_of!(ShapeTerm, minus), 40),
-            ("abstol", offset_of!(ShapeTerm, abstol), 44),
-            ("max", offset_of!(ShapeTerm, max), 48),
-        ]);
-        LayoutChecks::check("Input", (size_of::<Input>(), 40), (align_of::<Input>(), 8), &[
-            ("name", offset_of!(Input, name), 0),
-            ("origin", offset_of!(Input, origin), 16),
-            ("kind", offset_of!(Input, kind), 32),
-        ]);
-        LayoutChecks::check("Watch", (size_of::<Watch>(), 88), (align_of::<Watch>(), 8), &[
-            ("name", offset_of!(Watch, name), 0),
-            ("origin", offset_of!(Watch, origin), 16),
-            ("kind", offset_of!(Watch, kind), 32),
-            ("layout", offset_of!(Watch, layout), 40),
-            ("event", offset_of!(Watch, event), 72),
-            ("ttol", offset_of!(Watch, ttol), 76),
-            ("etol", offset_of!(Watch, etol), 80),
-        ]);
-        LayoutChecks::check("Cell", (size_of::<ShapeCell>(), 12), (align_of::<ShapeCell>(), 4), &[
-            ("kind", offset_of!(ShapeCell, kind), 0),
-            ("index", offset_of!(ShapeCell, index), 4),
-            ("part", offset_of!(ShapeCell, part), 8),
-        ]);
-        LayoutChecks::check("Partial", (size_of::<Partial>(), 16), (align_of::<Partial>(), 4), &[
-            ("write", offset_of!(Partial, write), 0),
-            ("to", offset_of!(Partial, to), 4),
-            ("read", offset_of!(Partial, read), 8),
-            ("at", offset_of!(Partial, at), 12),
-        ]);
-        LayoutChecks::check("Function", (size_of::<ShapeFunction>(), 136), (align_of::<ShapeFunction>(), 8), &[
-            ("name", offset_of!(ShapeFunction, name), 0),
-            ("origin", offset_of!(ShapeFunction, origin), 16),
-            ("flags", offset_of!(ShapeFunction, flags), 32),
-            ("reads", offset_of!(ShapeFunction, reads), 40),
-            ("writes", offset_of!(ShapeFunction, writes), 64),
-            ("partials", offset_of!(ShapeFunction, partials), 88),
-            ("elements", offset_of!(ShapeFunction, elements), 112),
-        ]);
-        LayoutChecks::check("Reaction", (size_of::<ShapeReaction>(), 136), (align_of::<ShapeReaction>(), 8), &[
-            ("name", offset_of!(ShapeReaction, name), 0),
-            ("origin", offset_of!(ShapeReaction, origin), 16),
-            ("flags", offset_of!(ShapeReaction, flags), 32),
-            ("on", offset_of!(ShapeReaction, on), 40),
-            ("reads", offset_of!(ShapeReaction, reads), 64),
-            ("writes", offset_of!(ShapeReaction, writes), 88),
-            ("elements", offset_of!(ShapeReaction, elements), 112),
-        ]);
-        LayoutChecks::check("Statement", (size_of::<ShapeStatement>(), 24), (align_of::<ShapeStatement>(), 8), &[
-            ("pin", offset_of!(ShapeStatement, pin), 0),
-            ("offset", offset_of!(ShapeStatement, offset), 4),
-            ("len", offset_of!(ShapeStatement, len), 8),
-            ("flags", offset_of!(ShapeStatement, flags), 12),
-            ("min_after", offset_of!(ShapeStatement, min_after), 16),
         ]);
         LayoutChecks::check("Eval", (size_of::<CallEval>(), 48), (align_of::<CallEval>(), 8), &[
             ("size", offset_of!(CallEval, size), 0),

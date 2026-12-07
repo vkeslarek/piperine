@@ -11,8 +11,11 @@ use std::sync::OnceLock;
 
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::layout::F64;
-use piperine_abi::raw::{ShapeCell, Created, DEFAULT, CallEval, GROUND, CallInstance, List, CallModule, Note, Partial, CallReact, Str, CallValue, cell, op, part, role, status};
-use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ShapeBuffer, ShapeRef, TermSpec};
+use piperine_abi::raw::{Created, CallEval, CallInstance, List, CallModule, Note, CallReact, Str, CallValue, status};
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::specification::{
+    ContinuousPinSpecification, DiscretePinSpecification, FunctionSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification, Write,
+};
 
 thread_local! {
     static ALLOCATIONS: StdCell<usize> = const { StdCell::new(0) };
@@ -39,37 +42,36 @@ static COUNTING: Counting = Counting;
 
 /// The hand-written `gain` module of this target.
 ///
-/// pins: g=0 (PARAM F64), x=1 (PORT continuous); term T0 FLOW {x, GROUND};
+/// discrete pins: g=0 (parameter F64); continuous pins: x=0 (port); term T0 DIRECT {x, GROUND};
 /// fn 0 "out": reads [x, g] writes [T0] partials (0<-0) (0<-1).
 struct Gain;
 
 impl Gain {
     /// The shape of the module.
-    fn shape() -> ShapeRef {
-        let mut shape = ShapeBuffer::new();
-        let g = shape.pin(PinSpec::discrete("g", role::PARAM, &F64));
-        let x = shape.pin(PinSpec::continuous("x", role::PORT));
-        let t0 = shape.term(TermSpec { name: "out", origin: "", op: op::FLOW, plus: x, minus: GROUND, abstol: DEFAULT, max: DEFAULT });
-        let pin = |index| ShapeCell { kind: cell::PIN, index, part: part::VALUE };
-        shape.function(ShapeFunctionSpec {
-            name: "out",
-            reads: vec![pin(x), pin(g)],
-            writes: vec![ShapeCell { kind: cell::TERM, index: t0, part: part::VALUE }],
-            partials: vec![Partial { write: 0, to: 0, read: 0, at: 0 }, Partial { write: 0, to: 0, read: 1, at: 0 }],
-            ..ShapeFunctionSpec::default()
-        });
-        shape.freeze()
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let g = builder.discrete_pin(DiscretePinSpecification::new("g", &F64, Linkage::parameter()));
+        let x = builder.continuous_pin(ContinuousPinSpecification::new("x", Linkage::port(0)));
+        let out = builder.term(TermSpecification::new("out", TermOperator::Direct, TermEnd::Pin(x), TermEnd::Ground));
+        let mut code = FunctionSpecification::new("out");
+        let read_x = code.read::<f64>(Read::continuous_pin_value(x));
+        let read_g = code.read::<f64>(Read::discrete_pin_value(g));
+        let write = code.write::<f64>(Write::term_value(out));
+        code.partial(write, read_x);
+        code.partial(write, read_g);
+        builder.function(code);
+        builder.freeze().expect("the gain shape freezes")
     }
 
     /// The shape every instance of the module has, built once.
-    fn prototype() -> &'static ShapeRef {
-        static PROTOTYPE: OnceLock<ShapeRef> = OnceLock::new();
+    fn prototype() -> &'static SharedShape {
+        static PROTOTYPE: OnceLock<SharedShape> = OnceLock::new();
         PROTOTYPE.get_or_init(Gain::shape)
     }
 
     /// `create` of a module that has nothing but a shape: the instance is a marker no call reads.
     unsafe extern "C" fn create(_module: *const CallModule, _values: List<'_, CallValue<'_>>, _note: *mut Note) -> Created {
-        Created { status: status::OK, instance: std::ptr::NonNull::<CallInstance>::dangling().as_ptr(), shape: Gain::prototype().shape() }
+        Created { status: status::OK, instance: std::ptr::NonNull::<CallInstance>::dangling().as_ptr(), shape: Gain::prototype().as_raw() }
     }
 
     /// `destroy` of the marker instance: nothing to free.
@@ -92,7 +94,7 @@ impl Gain {
         MODULE.get_or_init(|| {
             // SAFETY: the prototype is a static shape, and the four functions keep the contracts of
             // abi.md §2 for the process: they read nothing and the instance is never dereferenced.
-            unsafe { CallModule::from_raw_parts(Str::from_static("gain"), Gain::prototype().shape(), std::ptr::null(), Gain::create, Gain::destroy, Gain::eval, Gain::react) }
+            unsafe { CallModule::from_raw_parts(Str::from_static("gain"), Gain::prototype().as_raw(), std::ptr::null(), Gain::create, Gain::destroy, Gain::eval, Gain::react) }
         })
     }
 }

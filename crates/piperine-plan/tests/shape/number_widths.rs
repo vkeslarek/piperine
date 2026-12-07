@@ -3,7 +3,7 @@
 //! first, alone, in a struct, in an array and in a record field. The oracle is the spec's §2 table
 //! (the IEEE 754 bit pattern; two's complement) written out by hand in each expectation.
 
-use piperine_abi::raw::{ShapeLayout, Pin, RawShape, kind, leaf};
+use piperine_abi::raw::{RawDiscretePin, RawShape, ShapeLayout, leaf};
 use piperine_ir::{AggregateData, BodyId, BodySpec, Carrier, CarrierRole, TypeConstant, Derives, TypeFieldsForm, InstanceSpec, Ir, IrBuilder, IrNetId, BuildNetSpec, IrOrigin, TypeData, ModelTypeKind, ValueType, WideData};
 use piperine_plan::{BodyPlan, CarrierLayout, CompositeLayout, NumberLayout, PinLayout};
 
@@ -64,9 +64,9 @@ impl NumberDesign {
 struct PinReading;
 
 impl PinReading {
-    /// A pin of `shape` by name.
-    fn pin<'a, 's>(shape: &'a RawShape<'s>, name: &str) -> &'a Pin<'s> {
-        shape.pins.iter().find(|p| p.name.as_str() == name).unwrap_or_else(|| panic!("no pin `{name}`"))
+    /// A discrete pin of `shape` by name: a carrier is a discrete pin.
+    fn pin<'a, 's>(shape: &'a RawShape<'s>, name: &str) -> &'a RawDiscretePin<'s> {
+        shape.discrete_pins.iter().find(|p| p.name.as_str() == name).unwrap_or_else(|| panic!("no discrete pin `{name}`"))
     }
 
     /// The fields of a layout as `(leaf, offset, count)`.
@@ -139,11 +139,11 @@ fn a_new_scalar_inside_a_composite_is_one_leaf_with_its_count() {
         &[("wide", ValueType::UnsignedInteger(200)), ("minus", ValueType::Integer(70)), ("single", ValueType::F32), ("half", ValueType::F16), ("quad", ValueType::F128), ("pair", pair.clone()), ("row", ValueType::F128), ("halves", triple)],
     );
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()), "a U64 field of count > 1 and an f32 pin validate (abi.md §3.1 P3)");
+    let shape = plan.shape();
+    assert_eq!(piperine_abi::validate::Validator::check(shape), Ok(()), "a U64 field of count > 1 and an f32 pin validate (abi.md §3.1 P3)");
 
     let wide = PinReading::pin(shape, "wide");
-    assert_eq!((wide.kind, wide.layout.size, PinReading::fields(&wide.layout)), (kind::DISCRETE, 32, vec![(leaf::U64, 0, 4)]));
+    assert_eq!((wide.layout.size, PinReading::fields(&wide.layout)), (32, vec![(leaf::U64, 0, 4)]), "a discrete pin");
     let mut expected = vec![0u8; 32];
     expected[0] = 3;
     expected[8] = 1;
@@ -169,7 +169,7 @@ fn a_new_scalar_inside_a_composite_is_one_leaf_with_its_count() {
 
     // an array of an f128 carrier is an array pin of elements of one layout; an array value is one leaf per element
     let row = PinReading::pin(shape, "row");
-    assert_eq!((row.count, row.layout.size, PinReading::fields(&row.layout)), (3, 16, vec![(leaf::U64, 0, 2)]));
+    assert_eq!((row.element_count, row.layout.size, PinReading::fields(&row.layout)), (3, 16, vec![(leaf::U64, 0, 2)]));
     let halves = PinReading::pin(shape, "halves");
     assert_eq!(PinReading::fields(&halves.layout), vec![(leaf::U16, 0, 1), (leaf::U16, 2, 1), (leaf::U16, 4, 1)]);
 

@@ -1,7 +1,7 @@
 //! The analog side's own fixture devices, each built for one rule of the analog assembly. The worked
 //! examples they sit beside live in `examples`. Every shape lists its `PARAM` pins first (P5). The devices are
-//! written on the authoring surface, except `BadLimit`, which breaks an ABI rule on purpose and so builds its
-//! shape with the raw layout the validator reads.
+//! written on the authoring surface, except `BadLimit`, which breaks an ABI rule on purpose and so writes its
+//! shape without the checks of `freeze`.
 
 use std::ptr::NonNull;
 use std::sync::{Mutex, OnceLock};
@@ -10,8 +10,7 @@ use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, Reactio
 use piperine_abi::layout::F64;
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
 use piperine_abi::raw::{
-    CallInstance, CallEval as RawEval, CallModule, CallReact as RawReact, CallValue, Created, List, Note, ShapeField, ShapeLayout, Str, op, role, status,
-    input, part,
+    CallInstance, CallEval as RawEval, CallModule, CallReact as RawReact, CallValue, Created, List, Note, ShapeField, ShapeLayout, Str, status,
 };
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{
@@ -23,7 +22,6 @@ use piperine_abi::shape::specification::{
     TraceSpecification, Write,
 };
 use piperine_abi::shape::specification::Aspect;
-use piperine_abi::shape::{InputSpec, PinSpec, ShapeBuffer, ShapeFunctionSpec, ShapeRef};
 
 use crate::circuit::{Capacitor, Resistor, VoltageSource};
 use crate::digital::DataFlipFlop;
@@ -244,27 +242,27 @@ impl DeviceImplementation for Cubic {
 
 /// A shape that breaks ABI §6.2: one function writes a limit and a term
 /// without `OWNS_CORRECTION`.
-/// pins: a=0, k=1 (PORT continuous)   inputs: I0 LIMIT "vd"   terms: T0 FLOW {a, k} "i"
-/// fn 0 "both": reads [a, k] writes [I0.PROPOSED, I0.LIMITED, T0]
+/// continuous pins: a=0, k=1 (port)   limits: L0 "vd"   terms: T0 DIRECT {a, k} "i"
+/// fn 0 "both": reads [a, k] writes [L0 proposed, L0 value, T0]
 pub struct BadLimit;
-static BAD_LIMIT: OnceLock<ShapeRef> = OnceLock::new();
+static BAD_LIMIT: OnceLock<SharedShape> = OnceLock::new();
 
 impl BadLimit {
-    /// The shape that breaks the rule.
-    pub fn shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        let a = s.pin(PinSpec::continuous("a", role::PORT));
-        let k = s.pin(PinSpec::continuous("k", role::PORT));
-        let i0 = s.input(InputSpec { name: "vd", origin: "fixture:bad_limit", kind: input::LIMIT });
-        let t0 = s.term(ShapeParts::flow("i", op::FLOW, a, k));
-        s.function(ShapeFunctionSpec {
-            name: "both",
-            origin: "fixture:bad_limit:fn0",
-            reads: vec![ShapeParts::pin(a), ShapeParts::pin(k)],
-            writes: vec![ShapeParts::input_cell(i0, part::PROPOSED), ShapeParts::input_cell(i0, part::LIMITED), ShapeParts::term(t0)],
-            ..ShapeFunctionSpec::default()
-        });
-        s.freeze()
+    /// The shape that breaks the rule, written without the checks of `freeze`.
+    pub fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let a = builder.continuous_pin(ContinuousPinSpecification::new("a", Linkage::port(0)));
+        let k = builder.continuous_pin(ContinuousPinSpecification::new("k", Linkage::port(1)));
+        let vd = builder.limit(LimitSpecification::new("vd").origin("fixture:bad_limit"));
+        let i = builder.term(ShapeParts::flow_between("i", a, k));
+        let mut both = FunctionSpecification::new("both").origin("fixture:bad_limit:fn0");
+        both.read::<f64>(Read::continuous_pin_value(a));
+        both.read::<f64>(Read::continuous_pin_value(k));
+        both.write::<f64>(Write::limit_proposed(vd));
+        both.write::<f64>(Write::limit_value(vd));
+        both.write::<f64>(Write::term_value(i));
+        builder.function(both);
+        builder.written_unchecked()
     }
 
     /// A foreign module whose `create` hands out the shape unchecked, as a C
@@ -278,7 +276,7 @@ impl BadLimit {
         unsafe {
             CallModule::from_raw_parts(
                 Str::from_static("BadLimit"),
-                ShapeParts::shared(&BAD_LIMIT, BadLimit::shape).as_raw(),
+                BAD_LIMIT.get_or_init(BadLimit::shape).as_raw(),
                 std::ptr::null(),
                 BadLimit::create,
                 BadLimit::destroy,
@@ -290,7 +288,7 @@ impl BadLimit {
 
     /// `create`: hands out the unchecked shape and a never-dereferenced instance.
     extern "C" fn create(_: *const CallModule, _: List<CallValue>, _: *mut Note) -> Created {
-        let shape = ShapeParts::shared(&BAD_LIMIT, BadLimit::shape).as_raw();
+        let shape = BAD_LIMIT.get_or_init(BadLimit::shape).as_raw();
         Created { status: status::OK, instance: NonNull::dangling().as_ptr(), shape }
     }
 

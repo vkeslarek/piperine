@@ -45,11 +45,9 @@ const RESERVED: &[&str] = &[
     // piperine_abi::layout
     "BIT", "BYTE", "F64", "HIGH", "LOW", "NONE", "REAL",
     // piperine_abi::raw
-    "ShapeCell", "DEFAULT", "ShapeField", "GROUND", "ShapeLayout", "Library", "List", "CallModule", "Partial", "RawShape", "ShapeStatement",
+    "DEFAULT", "ShapeField", "GROUND", "ShapeLayout", "Library", "List", "CallModule", "Partial", "RawShape",
     "Str", "ambient", "cell", "field_flag", "fn_flag", "global", "input", "kind", "leaf", "op", "part", "pin_flag",
     "reaction_flag", "role", "statement_flag", "watch",
-    // piperine_abi::shape
-    "ShapeRef",
     // piperine_abi::shape::builder, index and specification
     "ShapeBuilder", "SharedShape", "FunctionIndex", "ReactionIndex", "ContinuousPinIndex", "DiscretePinIndex", "EventPinIndex", "TermIndex", "LimitIndex", "SmallSignalSourceIndex",
     "CrossingIndex", "OperatingPointVariableIndex", "TraceIndex", "ReadPosition", "WritePosition", "ContinuousPinSpecification",

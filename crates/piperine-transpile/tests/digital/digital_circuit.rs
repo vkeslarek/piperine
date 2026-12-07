@@ -243,10 +243,10 @@ fn a_parent_signal_reaches_its_childrens_ports() {
     // bound by the netlist)
     let ir = CircuitDesigns::parent_clocked(true, Some(false));
     let plan = piperine_plan::BodyPlan::build(ir.top().body()).expect("the body plans");
-    let shape = plan.shape().shape();
-    let clk = shape.pins.iter().find(|p| p.name.as_str() == "clk").expect("the signal's pin");
-    assert_eq!(clk.role, piperine_abi::raw::role::PORT);
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    let shape = plan.shape();
+    let clk = shape.discrete_pins.iter().find(|p| p.name.as_str() == "clk").expect("the signal's pin");
+    assert_eq!(clk.linkage.linkage_kind, piperine_abi::raw::linkage_kind::PORT);
+    assert_eq!(piperine_abi::validate::Validator::check(shape), Ok(()));
 }
 
 #[test]

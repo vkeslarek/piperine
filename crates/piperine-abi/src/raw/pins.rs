@@ -1,9 +1,6 @@
-//! The three pin tables and the linkage of ABI §4 and §5, and the shape that holds all the tables (ABI §3), in the
-//! layout of the specification. Nothing reads them yet: they stand beside the present `Pin` and `RawShape` until
-//! the raw layout flips.
+//! The three pin tables and the linkage of ABI §4 and §5.
 
-use super::{Bytes, List, ShapeLayout, Str};
-use super::{RawCrossing, RawFunction, RawLimit, RawOperatingPointVariable, RawReaction, RawSmallSignalSource, RawTerm, RawTrace};
+use super::{Bytes, ShapeLayout, Str};
 
 /// The net a pin is on (ABI §5).
 #[repr(C)]
@@ -74,35 +71,3 @@ pub struct RawEventPin<'a> {
     /// The net the pin is on.
     pub linkage: RawLinkage,
 }
-
-/// The complete, immutable description of an instance, in the layout of ABI §3. It takes the name `Shape` has in the
-/// specification when the raw layout flips and the present `RawShape` goes.
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-pub struct RawShapeTables<'a> {
-    /// The size of this descriptor in bytes.
-    pub size: u32,
-    /// The continuous pin table.
-    pub continuous_pins: List<'a, RawContinuousPin<'a>>,
-    /// The discrete pin table.
-    pub discrete_pins: List<'a, RawDiscretePin<'a>>,
-    /// The event pin table.
-    pub event_pins: List<'a, RawEventPin<'a>>,
-    /// The term table.
-    pub terms: List<'a, RawTerm<'a>>,
-    /// The limit table.
-    pub limits: List<'a, RawLimit<'a>>,
-    /// The small-signal source table.
-    pub small_signal_sources: List<'a, RawSmallSignalSource<'a>>,
-    /// The crossing table.
-    pub crossings: List<'a, RawCrossing<'a>>,
-    /// The operating-point variable table.
-    pub operating_point_variables: List<'a, RawOperatingPointVariable<'a>>,
-    /// The trace table.
-    pub traces: List<'a, RawTrace<'a>>,
-    /// The function table.
-    pub functions: List<'a, RawFunction<'a>>,
-    /// The reaction table.
-    pub reactions: List<'a, RawReaction<'a>>,
-}
-

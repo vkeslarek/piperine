@@ -25,13 +25,9 @@ use std::collections::BTreeSet;
 
 use crate::digital::{PlanDigital, ReactionPlan};
 use crate::error::PlanError;
-use piperine_abi::raw::{ShapeCell, DEFAULT, ShapeField, GROUND, ShapeLayout, List, Str, WHOLE, ambient, cell, leaf, part};
-use piperine_abi::shape::ShapeRef;
+use piperine_abi::raw::{RawShape, DEFAULT, ShapeField, GROUND, ShapeLayout, List, Str, WHOLE, ambient, leaf, part};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
-use piperine_abi::shape::specification::{
-    ContinuousPinSpecification, DiscretePinSpecification, FunctionSpecification, Linkage, SmallSignalSourceKind, SmallSignalSourceSpecification,
-    TermEnd, TermOperator, TermSpecification,
-};
+use piperine_abi::shape::specification::{ContinuousPinSpecification, DiscretePinSpecification, FunctionSpecification, Linkage, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, Write};
 use piperine_abi::shape::index::WritePosition;
 use piperine_ir::{ValueAnalysisKind, Body, Branch, BranchKind, Dependencies, ValueEnvironment, Operator, IrOrigin, Statement, DependencyTarget as Query, Terminal};
 
@@ -779,7 +775,7 @@ impl BodyPlan {
             .reads
             .iter()
             .map(|r| {
-                let read = s.read_of(Self::read(pins, limits, stims, *r), r.element());
+                let read = Self::read(s, pins, limits, stims, *r).element(r.element());
                 function.read_bytes(read, s.read_length(read))
             })
             .collect();
@@ -789,7 +785,7 @@ impl BodyPlan {
                 // the imaginary half is the second eight bytes of the real half's write
                 PlanTarget::StimulusImaginary(_) if !writes.is_empty() => writes.push(writes[writes.len() - 1]),
                 _ => {
-                    let write = s.write_of(Self::write(pins, terms, limits, stims, *target));
+                    let write = Self::write(s, pins, terms, limits, stims, *target);
                     writes.push(function.write_bytes(write, s.write_length(write)));
                 }
             }
@@ -800,78 +796,74 @@ impl BodyPlan {
         s.function(function);
     }
 
-    /// The cell a write names.
-    fn write(pins: &PlanPins, terms: &[PlanTerm], limits: u32, stims: u32, w: PlanTarget) -> ShapeCell {
-        let at = |kind: u32, index: u32, part: u32| ShapeCell { kind, index, part };
-        let value = |kind: u32, index: u32| at(kind, index, part::VALUE);
+    /// The write a target names, in the authoring surface's terms.
+    fn write(s: &PlanShape, pins: &PlanPins, terms: &[PlanTerm], limits: u32, stims: u32, w: PlanTarget) -> Write {
         match w {
-            PlanTarget::Term(t) => value(cell::TERM, terms.iter().position(|x| *x == t).unwrap_or(usize::MAX) as u32),
-            PlanTarget::Proposed(k) => at(cell::INPUT, k, part::PROPOSED),
-            PlanTarget::Limited(k) => at(cell::INPUT, k, part::LIMITED),
-            PlanTarget::StimulusReal(k) => at(cell::INPUT, limits + k, part::RE),
-            PlanTarget::StimulusImaginary(k) => at(cell::INPUT, limits + k, part::IM),
-            PlanTarget::Check(p) => value(cell::PIN, pins.checks.get(p as usize).copied().flatten().unwrap_or(GROUND)),
-            PlanTarget::Carrier(c) => value(cell::PIN, pins.carrier(c)),
-            PlanTarget::ResolvedDrive(c) => value(cell::PIN, pins.resolved_drive(c)),
+            PlanTarget::Term(t) => s.term_write(terms.iter().position(|x| *x == t).unwrap_or(usize::MAX) as u32, part::VALUE),
+            PlanTarget::Proposed(k) => s.input_write(k, part::PROPOSED),
+            PlanTarget::Limited(k) => s.input_write(k, part::LIMITED),
+            PlanTarget::StimulusReal(k) => s.input_write(limits + k, part::RE),
+            PlanTarget::StimulusImaginary(k) => s.input_write(limits + k, part::IM),
+            PlanTarget::Check(p) => s.pin_write(pins.checks.get(p as usize).copied().flatten().unwrap_or(GROUND), part::VALUE),
+            PlanTarget::Carrier(c) => s.pin_write(pins.carrier(c), part::VALUE),
+            PlanTarget::ResolvedDrive(c) => s.pin_write(pins.resolved_drive(c), part::VALUE),
             // abi.md §4.1: an event pin is written through its `CHANGED` byte (nonzero fires it).
-            PlanTarget::EventPin(k) => at(cell::PIN, pins.events.get(k as usize).copied().unwrap_or(GROUND), part::CHANGED),
-            PlanTarget::Delayed(k) => value(cell::PIN, pins.delayed(k).map_or(GROUND, |d| d.value)),
-            PlanTarget::ElementDrive(k) => value(cell::PIN, pins.element_drive(k)),
-            PlanTarget::DelayedEventPin(k) => at(cell::PIN, pins.delayed(k).map_or(GROUND, |d| d.event), part::CHANGED),
-            PlanTarget::Watch(k) => value(cell::WATCH, pins.watches.get(k as usize).copied().flatten().unwrap_or(GROUND)),
-            PlanTarget::Timer(k) => at(cell::PIN, pins.timer(k), part::CHANGED),
-            PlanTarget::Rearm { event, carrier } => at(cell::PIN, pins.rearm(event, carrier), part::CHANGED),
-            PlanTarget::Record(stream) => value(cell::PIN, pins.record(stream)),
-            PlanTarget::Cap(site) => value(cell::WATCH, pins.cap(site)),
-            PlanTarget::Ttol(k) => value(cell::PIN, pins.ttol(k)),
-            PlanTarget::Etol(k) => value(cell::PIN, pins.etol(k)),
-            PlanTarget::DerivativeAbstol(k) => value(cell::PIN, pins.derivative_abstol(k)),
-            PlanTarget::Trace(k) => value(cell::WATCH, pins.trace(k)),
-            PlanTarget::NoiseDensity(k) => at(cell::INPUT, limits + stims + k, part::PSD),
-            PlanTarget::DelayTime(k) => at(cell::TERM, terms.iter().position(|x| *x == PlanTerm::DelayHistory(k)).unwrap_or(usize::MAX) as u32, part::TIME),
-            PlanTarget::DelayMaximum(k) => value(cell::PIN, pins.delay_maximum(k)),
+            PlanTarget::EventPin(k) => s.pin_write(pins.events.get(k as usize).copied().unwrap_or(GROUND), part::CHANGED),
+            PlanTarget::Delayed(k) => s.pin_write(pins.delayed(k).map_or(GROUND, |d| d.value), part::VALUE),
+            PlanTarget::ElementDrive(k) => s.pin_write(pins.element_drive(k), part::VALUE),
+            PlanTarget::DelayedEventPin(k) => s.pin_write(pins.delayed(k).map_or(GROUND, |d| d.event), part::CHANGED),
+            PlanTarget::Watch(k) => s.watch_write(pins.watches.get(k as usize).copied().flatten().unwrap_or(GROUND)),
+            PlanTarget::Timer(k) => s.pin_write(pins.timer(k), part::CHANGED),
+            PlanTarget::Rearm { event, carrier } => s.pin_write(pins.rearm(event, carrier), part::CHANGED),
+            PlanTarget::Record(stream) => s.pin_write(pins.record(stream), part::VALUE),
+            PlanTarget::Cap(site) => s.watch_write(pins.cap(site)),
+            PlanTarget::Ttol(k) => s.pin_write(pins.ttol(k), part::VALUE),
+            PlanTarget::Etol(k) => s.pin_write(pins.etol(k), part::VALUE),
+            PlanTarget::DerivativeAbstol(k) => s.pin_write(pins.derivative_abstol(k), part::VALUE),
+            PlanTarget::Trace(k) => s.watch_write(pins.trace(k)),
+            PlanTarget::NoiseDensity(k) => s.input_write(limits + stims + k, part::PSD),
+            PlanTarget::DelayTime(k) => s.term_write(terms.iter().position(|x| *x == PlanTerm::DelayHistory(k)).unwrap_or(usize::MAX) as u32, part::TIME),
+            PlanTarget::DelayMaximum(k) => s.pin_write(pins.delay_maximum(k), part::VALUE),
         }
     }
 
-    /// The cell a read names; `limits` is the body's count of `limit` sites (the `STIM` inputs
-    /// follow them) and `stims` its count of `ac_stim` sites (the `NOISE` inputs follow those).
-    pub(crate) fn read(pins: &PlanPins, limits: u32, stims: u32, r: PlanSource) -> ShapeCell {
-        let at = |kind: u32, index: u32, part: u32| ShapeCell { kind, index, part };
-        let value = |kind: u32, index: u32| at(kind, index, part::VALUE);
+    /// The read a source names, in the authoring surface's terms; `limits` is the body's count of `limit` sites (the
+    /// `STIM` inputs follow them) and `stims` its count of `ac_stim` sites (the `NOISE` inputs follow those).
+    pub(crate) fn read(s: &PlanShape, pins: &PlanPins, limits: u32, stims: u32, r: PlanSource) -> Read {
         match r {
-            PlanSource::Node(i) => value(cell::PIN, pins.node(i)),
-            PlanSource::BranchFlow(b) => value(cell::PIN, pins.branches[b as usize].unwrap_or(GROUND)),
-            PlanSource::Derivative(k) => value(cell::PIN, pins.derivative(k)),
-            PlanSource::Delay(k) => value(cell::PIN, pins.delay(k)),
-            PlanSource::LimitValue(k) => value(cell::INPUT, k),
-            PlanSource::StimulusValue(k) => value(cell::INPUT, limits + k),
-            PlanSource::NoiseValue(k) => value(cell::INPUT, limits + stims + k),
-            PlanSource::Param(i) => value(cell::PIN, i),
-            PlanSource::ParamPrevious(i) => at(cell::PIN, i, part::PREVIOUS),
-            PlanSource::ParamChanged(i) => at(cell::PIN, i, part::CHANGED),
-            PlanSource::Carrier(c) => value(cell::PIN, pins.carrier(c)),
-            PlanSource::Others(c) => value(cell::PIN, pins.others(c)),
-            PlanSource::CarrierPrevious(c) => at(cell::PIN, pins.carrier(c), part::PREVIOUS),
-            PlanSource::CarrierChanged(c) => at(cell::PIN, pins.carrier(c), part::CHANGED),
-            PlanSource::Delayed(k) => value(cell::PIN, pins.delayed(k).map_or(GROUND, |d| d.value)),
-            PlanSource::DelayedChanged(k) => at(cell::PIN, pins.delayed(k).map_or(GROUND, |d| d.value), part::CHANGED),
-            PlanSource::Crossed(k) => at(cell::PIN, pins.crossed.get(k as usize).copied().flatten().unwrap_or(GROUND), part::CHANGED),
-            PlanSource::Timer(k) => at(cell::PIN, pins.timer(k), part::CHANGED),
-            PlanSource::Temperature => value(cell::PIN, pins.temperature.unwrap_or(GROUND)),
-            PlanSource::TemperatureGiven => value(cell::PIN, pins.temperature_given.unwrap_or(GROUND)),
-            PlanSource::Gmin => value(cell::AMBIENT, ambient::GMIN),
-            PlanSource::SourceScale => value(cell::AMBIENT, ambient::SOURCE_SCALE),
-            PlanSource::LimitLast(k) => at(cell::INPUT, k, part::LAST),
-            PlanSource::LimitAge(k) => at(cell::INPUT, k, part::AGE),
-            PlanSource::Static => value(cell::AMBIENT, ambient::STATIC),
-            PlanSource::Time => value(cell::AMBIENT, ambient::TIME),
-            PlanSource::Frequency => value(cell::AMBIENT, ambient::FREQ),
-            PlanSource::Analysis(kind) => value(cell::PIN, pins.analysis.iter().find(|(k, _)| *k == kind).map_or(GROUND, |(_, pin)| *pin)),
-            PlanSource::Fired(k) => at(cell::PIN, pins.events.get(k as usize).copied().unwrap_or(GROUND), part::CHANGED),
-            PlanSource::Settle => at(cell::PIN, pins.settle.unwrap_or(GROUND), part::CHANGED),
-            PlanSource::SessionParameter(k) => value(cell::PIN, pins.session_parameter(k)),
-            PlanSource::Whole(c) => value(cell::PIN, pins.carrier(c)),
-            PlanSource::Element(c, _, part) => at(cell::PIN, pins.carrier(c), part),
+            PlanSource::Node(i) => s.pin_read(pins.node(i), part::VALUE),
+            PlanSource::BranchFlow(b) => s.pin_read(pins.branches[b as usize].unwrap_or(GROUND), part::VALUE),
+            PlanSource::Derivative(k) => s.pin_read(pins.derivative(k), part::VALUE),
+            PlanSource::Delay(k) => s.pin_read(pins.delay(k), part::VALUE),
+            PlanSource::LimitValue(k) => s.input_read(k, part::VALUE),
+            PlanSource::StimulusValue(k) => s.input_read(limits + k, part::VALUE),
+            PlanSource::NoiseValue(k) => s.input_read(limits + stims + k, part::VALUE),
+            PlanSource::Param(i) => s.pin_read(i, part::VALUE),
+            PlanSource::ParamPrevious(i) => s.pin_read(i, part::PREVIOUS),
+            PlanSource::ParamChanged(i) => s.pin_read(i, part::CHANGED),
+            PlanSource::Carrier(c) => s.pin_read(pins.carrier(c), part::VALUE),
+            PlanSource::Others(c) => s.pin_read(pins.others(c), part::VALUE),
+            PlanSource::CarrierPrevious(c) => s.pin_read(pins.carrier(c), part::PREVIOUS),
+            PlanSource::CarrierChanged(c) => s.pin_read(pins.carrier(c), part::CHANGED),
+            PlanSource::Delayed(k) => s.pin_read(pins.delayed(k).map_or(GROUND, |d| d.value), part::VALUE),
+            PlanSource::DelayedChanged(k) => s.pin_read(pins.delayed(k).map_or(GROUND, |d| d.value), part::CHANGED),
+            PlanSource::Crossed(k) => s.pin_read(pins.crossed.get(k as usize).copied().flatten().unwrap_or(GROUND), part::CHANGED),
+            PlanSource::Timer(k) => s.pin_read(pins.timer(k), part::CHANGED),
+            PlanSource::Temperature => s.pin_read(pins.temperature.unwrap_or(GROUND), part::VALUE),
+            PlanSource::TemperatureGiven => s.pin_read(pins.temperature_given.unwrap_or(GROUND), part::VALUE),
+            PlanSource::Gmin => PlanShape::ambient_read(ambient::GMIN),
+            PlanSource::SourceScale => PlanShape::ambient_read(ambient::SOURCE_SCALE),
+            PlanSource::LimitLast(k) => s.input_read(k, part::LAST),
+            PlanSource::LimitAge(k) => s.input_read(k, part::AGE),
+            PlanSource::Static => PlanShape::ambient_read(ambient::STATIC),
+            PlanSource::Time => PlanShape::ambient_read(ambient::TIME),
+            PlanSource::Frequency => PlanShape::ambient_read(ambient::FREQ),
+            PlanSource::Analysis(kind) => s.pin_read(pins.analysis.iter().find(|(k, _)| *k == kind).map_or(GROUND, |(_, pin)| *pin), part::VALUE),
+            PlanSource::Fired(k) => s.pin_read(pins.events.get(k as usize).copied().unwrap_or(GROUND), part::CHANGED),
+            PlanSource::Settle => s.pin_read(pins.settle.unwrap_or(GROUND), part::CHANGED),
+            PlanSource::SessionParameter(k) => s.pin_read(pins.session_parameter(k), part::VALUE),
+            PlanSource::Whole(c) => s.pin_read(pins.carrier(c), part::VALUE),
+            PlanSource::Element(c, _, part) => s.pin_read(pins.carrier(c), part),
         }
     }
 
@@ -991,8 +983,8 @@ impl BodyPlan {
     }
 
     /// The shape every instance of this body gets.
-    pub fn shape(&self) -> &ShapeRef {
-        self.shape.present()
+    pub fn shape(&self) -> &RawShape<'_> {
+        self.shape.raw()
     }
 
     /// The frozen shape every instance of this body gets, as a device of the authoring surface returns it.

@@ -204,9 +204,12 @@ impl TapCalls {
 fn a_device_on_the_new_traits_is_created_evaluated_and_runs_its_reactions_through_the_present_handle() {
     let device_type = Tap::device_type();
     assert_eq!(device_type.name().as_str(), "tap");
-    let names: Vec<&str> = device_type.prototype().pins.iter().map(|pin| pin.name.as_str()).collect();
-    assert_eq!(names, ["gain", "bias", "q", "p", "n", "clock", "memory", "done"], "parameters as declared, then the rest in call order, ports by position");
-    let handle = DeviceHandle::create(device_type, &[(0, &5.0f64.to_le_bytes()), (1, &7.0f64.to_le_bytes())]).expect("the tap is created");
+    let prototype = device_type.prototype();
+    let continuous: Vec<&str> = prototype.continuous_pins.iter().map(|pin| pin.name.as_str()).collect();
+    let discrete: Vec<&str> = prototype.discrete_pins.iter().map(|pin| pin.name.as_str()).collect();
+    let event: Vec<&str> = prototype.event_pins.iter().map(|pin| pin.name.as_str()).collect();
+    assert_eq!((continuous, discrete, event), (vec!["p", "n"], vec!["q", "gain", "bias", "memory"], vec!["clock", "done"]), "each table in call order");
+    let handle = DeviceHandle::create(device_type, &[(1, &5.0f64.to_le_bytes()), (2, &7.0f64.to_le_bytes())]).expect("the tap is created");
     let (written, partials) = TapCalls::current(&handle, 2.0, 0.5, 5.0);
     assert_eq!(written, [5.0, 7.0, 7.5], "RE and IM of the stimulus, then the term one cell later");
     assert_eq!(partials, [5.0, -5.0]);
@@ -228,13 +231,13 @@ fn a_device_on_the_new_traits_is_created_evaluated_and_runs_its_reactions_throug
 fn a_parameter_left_out_keeps_its_default_and_a_value_for_no_discrete_pin_is_refused() {
     let handle = DeviceHandle::create(Tap::device_type(), &[]).expect("the tap is created at defaults");
     assert_eq!(TapCalls::current(&handle, 1.0, 0.0, 3.0).0, [3.0, 1.0, 3.0]);
-    let refused = DeviceHandle::create(Tap::device_type(), &[(2, &1.0f64.to_le_bytes())]).err().expect("pin 2 is no parameter");
+    let refused = DeviceHandle::create(Tap::device_type(), &[(0, &1.0f64.to_le_bytes())]).err().expect("the discrete pin 0, q, is no parameter");
     assert_eq!(refused.status, status::FAULT);
 }
 
 #[test]
 fn a_panic_in_each_entry_returns_fault_with_its_text() {
-    let refused = DeviceHandle::create(Tap::device_type(), &[(0, &Tap::PANICKING_GAIN.to_le_bytes())]).err().expect("create panics");
+    let refused = DeviceHandle::create(Tap::device_type(), &[(1, &Tap::PANICKING_GAIN.to_le_bytes())]).err().expect("create panics");
     assert_eq!(refused.status, status::FAULT);
     assert!(refused.message.contains("gain 13 panicked on purpose"), "{}", refused.message);
     let mut handle = DeviceHandle::create(Tap::device_type(), &[]).expect("the tap is created");
@@ -254,7 +257,7 @@ fn another_shape_is_reshape_from_evaluate_only() {
     let reacted = handle.react(2, &[], &mut |_: CallerCommit<'_>| status::OK).expect_err("react asks for another shape");
     assert_eq!(reacted.status, status::FAULT);
     assert!(reacted.message.contains("react asked for another shape, which only evaluate may"), "{}", reacted.message);
-    let created = DeviceHandle::create(Tap::device_type(), &[(0, &Tap::RESHAPING_GAIN.to_le_bytes())]).err().expect("create asks for another shape");
+    let created = DeviceHandle::create(Tap::device_type(), &[(1, &Tap::RESHAPING_GAIN.to_le_bytes())]).err().expect("create asks for another shape");
     assert_eq!(created.status, status::FAULT);
     assert!(created.message.contains("create asked for another shape, which only evaluate may"), "{}", created.message);
 }
@@ -264,7 +267,7 @@ fn made_by_carries_the_factory_as_the_data_of_its_device_type() {
     static FACTORY: TapFactory = TapFactory { scale: 10.0 };
     let device_type: &'static CallModule = Box::leak(Box::new(DeviceType::made_by("scaled tap", &FACTORY)));
     assert_eq!(device_type.data(), (&FACTORY as *const TapFactory).cast());
-    let handle = DeviceHandle::create(device_type, &[(1, &2.0f64.to_le_bytes())]).expect("the factory makes a tap");
+    let handle = DeviceHandle::create(device_type, &[(2, &2.0f64.to_le_bytes())]).expect("the factory makes a tap");
     assert_eq!(TapCalls::current(&handle, 1.0, 0.0, 3.0).0, [3.0, 20.0, 3.0], "bias 2 scaled by the factory's 10");
     assert_eq!(TapCalls::call(&handle, 1).expect_err("evaluate panics").status, status::FAULT);
 }

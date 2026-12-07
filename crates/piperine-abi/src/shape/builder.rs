@@ -1,7 +1,6 @@
 //! The shape builder (ABI §3 to §7): an author adds one specification per row
-//! of a table and gets back the typed index of the row; `freeze` checks the
-//! shape and shares it. Until the raw layout flips (step D of the migration),
-//! a frozen shape is the present raw `Shape`, written by [`Lowering`].
+//! of a table and gets back the typed index of the row; `freeze` writes the
+//! raw shape of the specification, checks it and shares it.
 
 use std::fmt;
 use std::sync::Arc;
@@ -13,20 +12,18 @@ use crate::shape::index::{
 };
 use crate::shape::kept::{
     KeptContinuousPin, KeptCrossing, KeptDiscretePin, KeptEventPin, KeptFunction, KeptLayoutRow, KeptLimit, KeptReaction, KeptSmallSignalSource,
-    KeptTerm,
+    KeptTerm, TablePin,
 };
-use crate::shape::lowering::{LoweredPins, Lowering, TablePin};
-use crate::shape::ShapeBuffer;
+use crate::shape::written::{ShapeStorage, WrittenShape};
 use crate::shape::specification::{
     Aspect, ContinuousPinSpecification, CrossingSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification,
     LimitSpecification, OperatingPointVariableSpecification, Read, ReactionSpecification, ShapeTables, SmallSignalSourceKind, SmallSignalSourceSpecification, TermSpecification,
     TraceSpecification, TypedRead, TypedWrite, Write,
 };
-use crate::shape::ShapeRef;
-use crate::validate::{ShapeError, Validator};
+use crate::validate::{ValidationRefusal, Validator};
 
 /// The rows of every table of a shape, each copied from the specification the author lent at the call. The
-/// layouts live in `storage`, the owned buffer of the present layout; the typed indices are the only thing new.
+/// layouts live in `storage`; the typed indices are the only thing new.
 #[derive(Debug, Default)]
 pub struct ShapeBuilder {
     pub(super) continuous_pins: Vec<KeptContinuousPin>,
@@ -44,7 +41,7 @@ pub struct ShapeBuilder {
     /// neither parameters nor ports.
     pub(super) pin_calls: Vec<TablePin>,
     /// Where the copied layouts live.
-    storage: ShapeBuffer,
+    storage: ShapeStorage,
 }
 
 impl ShapeBuilder {
@@ -206,13 +203,19 @@ impl ShapeBuilder {
         }
     }
 
-    /// Checks the shape and shares it: the rows are lowered to the present layout and validated, and every typed
-    /// read and write must have the byte length its aspect gives (ABI §7.1).
+    /// The shape written as it is, without the checks of `freeze`: what a foreign producer could hand out. A device
+    /// of the authoring surface never returns it; a test of what the consumers refuse does.
+    pub fn written_unchecked(&self) -> SharedShape {
+        SharedShape { written: Arc::new(WrittenShape::of(self)) }
+    }
+
+    /// Checks the shape and shares it: the rows are written in the raw layout and validated (ABI §10), and every
+    /// typed read and write must have the byte length its aspect gives (ABI §7.1).
     pub fn freeze(&self) -> Result<SharedShape, ShapeRefused> {
-        let lowered = Lowering::of(self)?;
-        Validator::validate(lowered.buffer.shape()).map_err(ShapeRefused::Validation)?;
+        let written = WrittenShape::of(self);
+        Validator::check(written.raw()).map_err(ShapeRefused::Validation)?;
         AspectLengths { builder: self }.check()?;
-        Ok(SharedShape { present: lowered.buffer.freeze(), pins: Arc::new(lowered.pins) })
+        Ok(SharedShape { written: Arc::new(written) })
     }
 }
 
@@ -355,37 +358,8 @@ impl ByteLengthMismatch {
 pub enum ShapeRefused {
     /// A typed read or write whose byte length is not its aspect's (ABI §7.1).
     ByteLength(ByteLengthMismatch),
-    /// A typed index past the end of its table.
-    IndexOutOfRange {
-        /// The row that holds the index, by kind and name.
-        entry: String,
-        /// The table the index names.
-        table: &'static str,
-        /// The index.
-        position: u32,
-    },
-    /// Port positions that are not each of `0` to one less than the number of ports, once (ABI §5.1).
-    PortPositions {
-        /// The positions, in the order of the pin tables.
-        positions: Vec<u32>,
-    },
-    /// Two parameters of one name (ABI §5.2).
-    ParameterNamedTwice {
-        /// The name.
-        name: String,
-    },
-    /// A read or a write of an aspect the entry may not use that way, or a commit site on another target (ABI §7.3,
-    /// §7.5).
-    AspectNotAllowed {
-        /// The row that holds it, by kind and name.
-        entry: String,
-        /// The aspect.
-        aspect: Aspect,
-        /// `read`, `write` or `commit target`.
-        access: &'static str,
-    },
-    /// A rule of the present layout's validator.
-    Validation(ShapeError),
+    /// A rule of the validator (ABI §10).
+    Validation(ValidationRefusal),
 }
 
 impl fmt::Display for ShapeRefused {
@@ -402,10 +376,6 @@ impl fmt::Display for ShapeRefused {
                 mismatch.given,
                 mismatch.expected.map_or("names no row".to_string(), |expected| format!("has {expected}"))
             ),
-            ShapeRefused::IndexOutOfRange { entry, table, position } => write!(formatter, "{entry}: index {position} is past the end of {table}"),
-            ShapeRefused::PortPositions { positions } => write!(formatter, "port positions {positions:?} are not 0 to {} once each", positions.len()),
-            ShapeRefused::ParameterNamedTwice { name } => write!(formatter, "two parameters are named {name}"),
-            ShapeRefused::AspectNotAllowed { entry, aspect, access } => write!(formatter, "{entry}: {aspect:?} is not allowed as a {access}"),
             ShapeRefused::Validation(error) => write!(formatter, "{error}"),
         }
     }
@@ -413,29 +383,43 @@ impl fmt::Display for ShapeRefused {
 
 impl std::error::Error for ShapeRefused {}
 
-/// A frozen shape, shared by every instance of equal structure. Until the raw layout flips it holds the present raw
-/// shape that [`Lowering`] wrote, and the numbering of its pins: the present list alone does not say which row of
-/// its table a pin was, and the thunks need that to hand a parameter's value to the device by its discrete pin.
+/// A frozen shape, shared by every instance of equal structure: the raw shape of the specification its builder
+/// wrote, and the storage it points into.
 #[derive(Clone, Debug)]
 pub struct SharedShape {
-    present: ShapeRef,
-    pins: Arc<LoweredPins>,
+    written: Arc<WrittenShape>,
 }
 
 impl SharedShape {
-    /// The present shape, as the present `Device` and `Factory` return it.
-    pub fn present(&self) -> &ShapeRef {
-        &self.present
-    }
-
     /// The raw shape.
+    ///
+    /// A copy of it cannot outlive the last clone of the shared shape:
+    ///
+    /// ```compile_fail,E0597
+    /// use piperine_abi::shape::builder::ShapeBuilder;
+    /// let shape = {
+    ///     let frozen = ShapeBuilder::new().freeze().expect("an empty shape freezes");
+    ///     *frozen.raw() // `frozen` does not live long enough
+    /// };
+    /// let _ = shape.functions.len();
+    /// ```
     pub fn raw(&self) -> &RawShape<'_> {
-        self.present.shape()
+        self.written.raw()
     }
 
-    /// The discrete pin that lowered to the present pin `present`; `None` for a pin of another table, or none.
-    pub fn discrete_pin_at(&self, present: u32) -> Option<DiscretePinIndex> {
-        self.pins.discrete_pin_at(present)
+    /// The raw shape as the pointer `create` and a device type hand out: valid until the last clone is dropped.
+    pub fn as_raw(&self) -> *const RawShape<'static> {
+        self.written.as_raw()
+    }
+
+    /// Whether `self` and `other` share one written shape.
+    pub fn is(&self, other: &SharedShape) -> bool {
+        Arc::ptr_eq(&self.written, &other.written)
+    }
+
+    /// How many clones hold the written shape, this one included: an instance that holds its shape counts once.
+    pub fn holders(&self) -> usize {
+        Arc::strong_count(&self.written)
     }
 }
 
@@ -482,11 +466,12 @@ mod tests {
     }
 
     #[test]
-    fn freeze_shares_the_present_shape_of_a_valid_builder() {
+    fn freeze_shares_the_raw_shape_of_a_valid_builder() {
         let shared = Resistor::shape(CurrentFunction::Matching).freeze().expect("the resistor freezes");
-        let names: Vec<&str> = shared.raw().pins.iter().map(|pin| pin.name.as_str()).collect();
-        assert_eq!(names, ["r", "p", "n"]);
-        assert_eq!(shared.present().shape().functions.len(), 1);
+        let names: Vec<&str> = shared.raw().continuous_pins.iter().map(|pin| pin.name.as_str()).collect();
+        assert_eq!(names, ["p", "n"]);
+        assert_eq!(shared.raw().discrete_pins.iter().map(|pin| pin.name.as_str()).collect::<Vec<_>>(), ["r"]);
+        assert_eq!(shared.raw().functions.len(), 1);
     }
 
     #[test]
@@ -533,10 +518,10 @@ mod tests {
     }
 
     #[test]
-    fn freeze_refuses_what_the_present_validator_refuses() {
+    fn freeze_refuses_what_the_validator_refuses() {
         let mut builder = ShapeBuilder::new();
         builder.discrete_pin(DiscretePinSpecification::new("condition", &F64, Linkage::private()).flag(crate::shape::specification::DiscretePinFlag::WhereCondition));
         let Some(ShapeRefused::Validation(error)) = builder.freeze().err() else { panic!("a where condition that is no boolean is refused") };
-        assert_eq!(error.rule, crate::validate::Rule::CheckNotBool);
+        assert_eq!(error.rule, crate::validate::Rule::ValueNotAsRequired);
     }
 }

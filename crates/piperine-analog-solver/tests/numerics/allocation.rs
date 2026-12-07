@@ -11,8 +11,12 @@ use std::sync::OnceLock;
 
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::layout::F64;
-use piperine_abi::raw::{ShapeCell, Created, DEFAULT, CallEval, GROUND, CallInstance, List, CallModule, Note, Partial, CallReact, Str, CallValue, cell, op, part, role, status};
-use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ShapeBuffer, ShapeRef, TermSpec};
+use piperine_abi::raw::{Created, CallEval, CallInstance, List, CallModule, Note, CallReact, Str, CallValue, status};
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::specification::{
+    ContinuousPinSpecification, DiscretePinSpecification, FunctionSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification,
+    ToleranceSource, Write,
+};
 use piperine_analog_solver::device::AnalogBinding::{Discrete, Unknown};
 use piperine_analog_solver::device::{AssemblyAmbient, AnalogInstance, AnalogPlan, Assembly, JumpPosition, DdtStage};
 use piperine_analog_solver::math::integration::TrBdf2Phase;
@@ -43,48 +47,41 @@ static COUNTING: Counting = Counting;
 
 /// The hand-written module of this target: one term of each operator the transient stage stamps.
 ///
-/// pins: g=0, max=1 (PARAM F64); x=2, y=3, z=4 (PORT continuous);
-/// terms: T0 FLOW {x, GROUND}, T1 DDT {y, GROUND}, T2 DELAY {z, GROUND} bounded by `max`;
-/// fn 0 "out": reads [x, y, z, g] writes [T0, T1, T2, T2.TIME] partials (0<-0) (1<-1) (2<-2) (0<-3).
+/// discrete pins: g=0, max=1 (parameter F64); continuous pins: x=0, y=1, z=2 (port);
+/// terms: T0 DIRECT {x, GROUND}, T1 TIME_DERIVATIVE {y, GROUND}, T2 DELAY {z, GROUND} bounded by `max`;
+/// fn 0 "out": reads [x, y, z, g] writes [T0, T1, T2, T2 delay] partials (0<-0) (1<-1) (2<-2) (0<-3).
 struct Terms;
 
 impl Terms {
     /// The shape of the module.
-    fn shape() -> ShapeRef {
-        let mut shape = ShapeBuffer::new();
-        let g = shape.pin(PinSpec::discrete("g", role::PARAM, &F64));
-        let max = shape.pin(PinSpec::discrete("max", role::PARAM, &F64));
-        let [x, y, z] = ["x", "y", "z"].map(|name| shape.pin(PinSpec::continuous(name, role::PORT)));
-        let term = |name, op, plus, max| TermSpec { name, origin: "", op, plus, minus: GROUND, abstol: DEFAULT, max };
-        let t0 = shape.term(term("out", op::FLOW, x, DEFAULT));
-        let t1 = shape.term(term("charge", op::DDT, y, DEFAULT));
-        let t2 = shape.term(term("late", op::DELAY, z, max));
-        let pin = |index| ShapeCell { kind: cell::PIN, index, part: part::VALUE };
-        let value = |index| ShapeCell { kind: cell::TERM, index, part: part::VALUE };
-        shape.function(ShapeFunctionSpec {
-            name: "out",
-            reads: vec![pin(x), pin(y), pin(z), pin(g)],
-            writes: vec![value(t0), value(t1), value(t2), ShapeCell { kind: cell::TERM, index: t2, part: part::TIME }],
-            partials: vec![
-                Partial { write: 0, to: 0, read: 0, at: 0 },
-                Partial { write: 1, to: 0, read: 1, at: 0 },
-                Partial { write: 2, to: 0, read: 2, at: 0 },
-                Partial { write: 0, to: 0, read: 3, at: 0 },
-            ],
-            ..ShapeFunctionSpec::default()
-        });
-        shape.freeze()
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let g = builder.discrete_pin(DiscretePinSpecification::new("g", &F64, Linkage::parameter()));
+        let max = builder.discrete_pin(DiscretePinSpecification::new("max", &F64, Linkage::parameter()));
+        let [x, y, z] = [("x", 0), ("y", 1), ("z", 2)].map(|(name, port)| builder.continuous_pin(ContinuousPinSpecification::new(name, Linkage::port(port))));
+        let out = builder.term(TermSpecification::new("out", TermOperator::Direct, TermEnd::Pin(x), TermEnd::Ground));
+        let charge = builder.term(TermSpecification::new("charge", TermOperator::TimeDerivative, TermEnd::Pin(y), TermEnd::Ground));
+        let late = builder.term(TermSpecification::new("late", TermOperator::Delay, TermEnd::Pin(z), TermEnd::Ground).maximum_delay(ToleranceSource::Pin(max)));
+        let mut code = FunctionSpecification::new("out");
+        let reads = [Read::continuous_pin_value(x), Read::continuous_pin_value(y), Read::continuous_pin_value(z), Read::discrete_pin_value(g)].map(|read| code.read::<f64>(read));
+        let writes = [Write::term_value(out), Write::term_value(charge), Write::term_value(late), Write::term_delay(late)].map(|write| code.write::<f64>(write));
+        code.partial(writes[0], reads[0]);
+        code.partial(writes[1], reads[1]);
+        code.partial(writes[2], reads[2]);
+        code.partial(writes[0], reads[3]);
+        builder.function(code);
+        builder.freeze().expect("the terms shape freezes")
     }
 
     /// The shape every instance has, built once.
-    fn prototype() -> &'static ShapeRef {
-        static PROTOTYPE: OnceLock<ShapeRef> = OnceLock::new();
+    fn prototype() -> &'static SharedShape {
+        static PROTOTYPE: OnceLock<SharedShape> = OnceLock::new();
         PROTOTYPE.get_or_init(Terms::shape)
     }
 
     /// `create` of a module that has nothing but a shape: the instance is a marker no call reads.
     unsafe extern "C" fn create(_module: *const CallModule, _values: List<'_, CallValue<'_>>, _note: *mut Note) -> Created {
-        Created { status: status::OK, instance: std::ptr::NonNull::<CallInstance>::dangling().as_ptr(), shape: Terms::prototype().shape() }
+        Created { status: status::OK, instance: std::ptr::NonNull::<CallInstance>::dangling().as_ptr(), shape: Terms::prototype().as_raw() }
     }
 
     /// `destroy` of the marker instance: nothing to free.
@@ -106,7 +103,7 @@ impl Terms {
         MODULE.get_or_init(|| {
             // SAFETY: the prototype is a static shape, and the four functions keep the contracts of
             // abi.md §2 for the process: they read nothing and the instance is never dereferenced.
-            unsafe { CallModule::from_raw_parts(Str::from_static("terms"), Terms::prototype().shape(), std::ptr::null(), Terms::create, Terms::destroy, Terms::eval, Terms::react) }
+            unsafe { CallModule::from_raw_parts(Str::from_static("terms"), Terms::prototype().as_raw(), std::ptr::null(), Terms::create, Terms::destroy, Terms::eval, Terms::react) }
         })
     }
 

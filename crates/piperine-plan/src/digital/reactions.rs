@@ -308,7 +308,7 @@ impl PlanDigital {
             reaction.triggered_by(s.event(*on).unwrap_or(EventPinIndex::at(u32::MAX)));
         }
         for r in &plan.reads {
-            let read = s.read_of(BodyPlan::read(pins, limits, stims, *r), r.element());
+            let read = BodyPlan::read(s, pins, limits, stims, *r).element(r.element());
             reaction.read_bytes(read, s.read_length(read));
         }
         for statement in &plan.statements {

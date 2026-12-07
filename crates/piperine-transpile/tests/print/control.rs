@@ -13,7 +13,7 @@ use std::sync::{Mutex, OnceLock};
 use single_body::Alone;
 use digital::{Buck, DigitalExpressionBuilder, ValueAliases};
 use piperine_abi::caller::{CallerCommit, DeviceHandle};
-use piperine_abi::raw::{CallModule, cell, status};
+use piperine_abi::raw::{CallModule, aspect, status};
 use piperine_ir::{BinaryOp, BodyId, CarrierRole, Expression, ExpressionId, FunctionId, BuildFunctionSpec, Ir, IrBuilder, Local, IrOrigin, Place, Statement, StatementId, ValueType};
 use piperine_plan::Modules;
 use piperine_transpile::print::ExpressionPrinter;
@@ -498,8 +498,8 @@ impl LooperReaction {
         let reaction = *shape.reactions.get(0).expect("one reaction");
         let mut input: Vec<Vec<u8>> = Vec::new();
         for c in (0..reaction.reads.len()).map(|i| *reaction.reads.get(i).expect("a read")) {
-            assert_eq!(c.kind, cell::PIN, "a reaction of this body reads pins");
-            let name = shape.pins.get(c.index as usize).expect("a pin").name.as_str().to_string();
+            assert_eq!(c.aspect, aspect::DISCRETE_PIN_VALUE, "a reaction of this body reads discrete pins");
+            let name = shape.discrete_pins.get(c.index as usize).expect("a pin").name.as_str().to_string();
             input.push(match name.as_str() {
                 "clk" => LooperReaction::pin(1),
                 "stop" => LooperReaction::pin(stop),

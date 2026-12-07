@@ -1,0 +1,3 @@
+# T53 replaced the present validator by the validator of the specification: its tests state the same rules over the new tables.
+replace piperine-abi/contract::validate::every_shape_local_rule_is_enforced piperine-abi/contract::validate::every_case_of_every_rule_is_refused_with_its_rule_entry_and_origin
+replace piperine-abi/contract::validate::a_reaction_may_read_gmin_and_source_scale piperine-abi/contract::validate::every_cell_outside_the_access_table_of_the_specification_is_refused

@@ -11,7 +11,7 @@ use std::collections::HashSet;
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::{RawShape, input, op, watch};
 use piperine_abi::shape::index::{ContinuousPinIndex, CrossingIndex, DiscretePinIndex, EventPinIndex, FunctionIndex, LimitIndex, OperatingPointVariableIndex, SmallSignalSourceIndex, TraceIndex, WritePosition};
-use piperine_abi::shape::present_numbering::PresentFrameMap;
+use piperine_abi::shape::present_frames::PresentFrameMap;
 use piperine_abi::function_kind::FunctionKind;
 use piperine_abi::shape::specification::{Aspect, FunctionSpecification, Read, SmallSignalSourceKind, TermEnd, TermOperator, ToleranceSource, Write};
 use piperine_abi::shape::view::ShapeView;
@@ -316,7 +316,7 @@ impl<'v, 'a> ShapeReading<'v, 'a> {
         Ok(Self {
             path,
             view,
-            map: PresentFrameMap::of(view.raw()),
+            map: PresentFrameMap::of(view),
             continuous: table(&instance.continuous_pins, continuous, PinTable::Continuous)?,
             discrete: table(&instance.discrete_pins, discrete, PinTable::Discrete)?,
             event: table(&instance.event_pins, event, PinTable::Event)?,
@@ -449,7 +449,7 @@ impl AnalogPlan {
         samples: &mut Vec<Option<usize>>,
     ) -> Result<DeviceInstancePlan, AnalogError> {
         let shape = inst.handle.shape();
-        Validator::validate(shape).map_err(|e| AnalogError::device(format!("instance `{}`: {e}", inst.path)))?;
+        Validator::check(shape).map_err(|e| AnalogError::device(format!("instance `{}`: {e}", inst.path)))?;
         let view = ShapeView::of(shape).map_err(|e| AnalogError::device(format!("instance `{}`: {e}", inst.path)))?;
         let reading = ShapeReading::of(&inst, &view)?;
         // Terms first, so a target bound to a discrete net is named by its term.
@@ -608,13 +608,10 @@ impl AnalogPlan {
                 if typed.write.aspect() == Aspect::StepBound {
                     let write = WritePosition::at(position as u32);
                     let present = reading.watch(function, write, typed.write)?.unwrap_or_default();
-                    // A step bound is no row of a table and the view names it by nothing: its present watch still
-                    // carries the name and origin the author gave, which E0509 reports.
-                    let (name, origin) = match reading.view.raw().watches.get(present) {
-                        Some(raw) => (raw.name.as_str(), raw.origin.as_str()),
-                        None => (specification.name, specification.origin),
-                    };
-                    placed.push((present, Self::plain_watch(name, origin, watch::CAP)));
+                    // A step bound is no row of a table: its present watch is named by its function and its write
+                    // position, at the function's origin, which E0509 reports.
+                    let name = format!("step_bound:{}:{position}", specification.name);
+                    placed.push((present, Self::plain_watch(&name, specification.origin, watch::CAP)));
                 }
             }
         }

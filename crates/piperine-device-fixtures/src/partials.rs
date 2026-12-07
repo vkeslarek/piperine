@@ -5,7 +5,9 @@
 //! (the test of this crate, `its_devices_pass_the_partials_verifier`, holds every device to it).
 
 use piperine_abi::caller::DeviceHandle;
-use piperine_abi::device::Access;
+use piperine_abi::shape::index::FunctionIndex;
+use piperine_abi::shape::present_frames::PresentFrameMap;
+use piperine_abi::shape::view::ShapeView;
 use piperine_abi::raw::CallModule;
 use piperine_abi::verify::VerifyVerdict;
 
@@ -69,11 +71,10 @@ impl PartialsCheck {
             return;
         }
         let handle = DeviceHandle::create(module, &[]).unwrap_or_else(|e| panic!("create {name}: {e}"));
-        let shape = handle.shape();
-        for (k, f) in shape.functions.iter().enumerate() {
-            let k = k as u32;
-            let lens = shape.cell_lens(&f.reads, Access::FunctionRead)
-                .unwrap_or_else(|| panic!("{name} fn {k}: a read cell breaks a shape rule"));
+        let view = ShapeView::of(handle.shape()).unwrap_or_else(|refused| panic!("{name}: {refused}"));
+        let map = PresentFrameMap::of(&view);
+        for k in 0..view.functions().count() as u32 {
+            let lens = map.read_lengths(FunctionIndex::at(k)).unwrap_or_else(|| panic!("{name} fn {k}: no such function")).to_vec();
             let fixture = fixtures.iter().find(|(f, _)| *f == k).map(|(_, x)| *x);
             let mut exact = false;
             for (i, mut point) in PartialsCheck::points(&lens).into_iter().enumerate() {

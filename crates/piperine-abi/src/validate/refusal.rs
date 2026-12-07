@@ -4,7 +4,7 @@ use core::fmt;
 
 /// One rule of ABI §10, in the order the rules are checked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum RawRule {
+pub enum Rule {
     /// V1: a list's stride is under the element's size, breaks its alignment, or its pointer is misaligned.
     UnreadableList,
     /// V2: a constant is outside the group its field allows, or a flag or presence bit is not defined.
@@ -27,37 +27,37 @@ pub enum RawRule {
     LimitCorrection,
 }
 
-impl RawRule {
+impl Rule {
     /// Every rule, V1 to V9.
-    pub const ALL: [RawRule; 9] = [
-        RawRule::UnreadableList,
-        RawRule::UnrecognizedConstant,
-        RawRule::IndexOutOfRange,
-        RawRule::NotApplicable,
-        RawRule::LinkageNotAllowed,
-        RawRule::LinkageRepeated,
-        RawRule::ValueNotAsRequired,
-        RawRule::AccessNotAllowed,
-        RawRule::LimitCorrection,
+    pub const ALL: [Rule; 9] = [
+        Rule::UnreadableList,
+        Rule::UnrecognizedConstant,
+        Rule::IndexOutOfRange,
+        Rule::NotApplicable,
+        Rule::LinkageNotAllowed,
+        Rule::LinkageRepeated,
+        Rule::ValueNotAsRequired,
+        Rule::AccessNotAllowed,
+        Rule::LimitCorrection,
     ];
 
     /// The rule's number in ABI §10, such as `V3`.
     pub fn number(self) -> &'static str {
         match self {
-            RawRule::UnreadableList => "V1",
-            RawRule::UnrecognizedConstant => "V2",
-            RawRule::IndexOutOfRange => "V3",
-            RawRule::NotApplicable => "V4",
-            RawRule::LinkageNotAllowed => "V5",
-            RawRule::LinkageRepeated => "V6",
-            RawRule::ValueNotAsRequired => "V7",
-            RawRule::AccessNotAllowed => "V8",
-            RawRule::LimitCorrection => "V9",
+            Rule::UnreadableList => "V1",
+            Rule::UnrecognizedConstant => "V2",
+            Rule::IndexOutOfRange => "V3",
+            Rule::NotApplicable => "V4",
+            Rule::LinkageNotAllowed => "V5",
+            Rule::LinkageRepeated => "V6",
+            Rule::ValueNotAsRequired => "V7",
+            Rule::AccessNotAllowed => "V8",
+            Rule::LimitCorrection => "V9",
         }
     }
 }
 
-impl fmt::Display for RawRule {
+impl fmt::Display for Rule {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "{} {:?}", self.number(), self)
     }
@@ -65,9 +65,9 @@ impl fmt::Display for RawRule {
 
 /// A shape refused: which rule, in which table, at which entry, and what is wrong.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RawRefusal {
+pub struct ValidationRefusal {
     /// The rule broken.
-    pub rule: RawRule,
+    pub rule: Rule,
     /// The table of the entry, such as `discrete_pins`; `shape` for a list of the shape itself.
     pub table: &'static str,
     /// The entry's name; for a list of the shape itself, the list's.
@@ -78,10 +78,10 @@ pub struct RawRefusal {
     pub detail: String,
 }
 
-impl fmt::Display for RawRefusal {
+impl fmt::Display for ValidationRefusal {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "{}: {} `{}` ({}): {}", self.origin, self.table, self.name, self.rule, self.detail)
     }
 }
 
-impl std::error::Error for RawRefusal {}
+impl std::error::Error for ValidationRefusal {}

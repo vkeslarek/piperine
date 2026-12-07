@@ -105,11 +105,11 @@ impl LayoutReading {
 
     /// The result of validating a pin whose layout is `layout`: the abi crate's own shape rules.
     fn validate_layout(layout: &ShapeLayout<'_>) -> Result<(), String> {
-        use piperine_abi::raw::role;
-        use piperine_abi::shape::{PinSpec, ShapeBuffer};
-        let mut shape = ShapeBuffer::new();
-        shape.pin(PinSpec::discrete("o", role::PORT, layout));
-        let frozen = shape.freeze();
-        Validator::validate(frozen.shape()).map_err(|e| e.to_string())
+        use piperine_abi::shape::builder::ShapeBuilder;
+        use piperine_abi::shape::specification::{DiscretePinSpecification, Linkage};
+        let mut shape = ShapeBuilder::new();
+        shape.discrete_pin(DiscretePinSpecification::new("o", layout, Linkage::port(0)));
+        let written = shape.written_unchecked();
+        Validator::check(written.raw()).map_err(|e| e.to_string())
     }
 }

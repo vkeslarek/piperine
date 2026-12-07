@@ -169,7 +169,7 @@ impl<'a> AnalogPrinter<'a> {
 
     /// `file:line:col` of function `k` of the shape.
     pub(crate) fn function_origin(&self, k: usize) -> String {
-        self.plan.shape().shape().functions.get(k).map_or_else(String::new, |f| f.origin.as_str().to_string())
+        self.plan.shape().functions.get(k).map_or_else(String::new, |f| f.origin.as_str().to_string())
     }
 
     /// The name of term `t` in the shape: `b0.flow`, `b0.eq`, `b0.charge`.

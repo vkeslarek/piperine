@@ -13,14 +13,13 @@ use piperine_abi::caller::{CallerCommit, DeviceHandle};
 use piperine_abi::device::{DeviceEval, DeviceFactory, DeviceFlow, DeviceReact, DeviceValues, Factory, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BIT, F64, HIGH};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
-use piperine_abi::raw::{CallModule, DEFAULT, DeviceType, GROUND, Partial, RawShape, ShapeCell, ShapeStatement, cell, op, part, pin_flag, role, status};
+use piperine_abi::raw::{CallModule, DeviceType, RawShape, linkage_kind, status};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
-use piperine_abi::shape::index::{CommitSiteIndex, DiscretePinIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
+use piperine_abi::shape::index::{CommitSiteIndex, ContinuousPinIndex, DiscretePinIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
 use piperine_abi::shape::specification::{
     CommitSiteSpecification, ContinuousPinSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage, Read,
     ReactionSpecification, TermEnd, TermOperator, TermSpecification, Write,
 };
-use piperine_abi::shape::{PinSpec, ShapeBuffer, ShapeFunctionSpec, ShapeRef, TermSpec};
 use piperine_abi::thunk::Thunk;
 
 thread_local! {
@@ -91,20 +90,20 @@ impl DeviceFactory for Gain {
     }
 }
 
-/// A factory whose created shape is malformed (a term whose plus end is a pin that does not exist): authored on the
-/// present surface on purpose, because the authoring surface refuses to build such a shape (kept raw until step D).
+/// A factory whose created shape is malformed (a term whose positive end is a pin that does not exist): written
+/// without the checks of `freeze`, because the builder refuses to freeze such a shape.
 struct BrokenGain {
-    prototype: ShapeRef,
+    prototype: SharedShape,
 }
 
 impl Factory for BrokenGain {
     type Instance = Scaled;
 
-    fn prototype(&self) -> &RawShape<'_> {
-        self.prototype.shape()
+    fn prototype(&self) -> &SharedShape {
+        &self.prototype
     }
 
-    fn create(&self, _: &DeviceValues<'_>) -> Result<(Scaled, ShapeRef), Fault> {
+    fn create(&self, _: &DeviceValues<'_>) -> Result<(Scaled, SharedShape), Fault> {
         Ok((Scaled { factor: 3.0, scale: 1.0 }, GainFactory::broken_shape()))
     }
 
@@ -128,8 +127,9 @@ fn module_with_carries_the_factory() {
     assert_eq!(m5.prototype_pointer(), g5.default_shape().raw() as *const RawShape<'_> as *const RawShape<'static>);
     assert_eq!(m2.name().as_str(), "gain2");
     assert_eq!(m5.name().as_str(), "gain5");
-    assert_eq!(m2.prototype().pins.len(), 4);
-    assert_eq!(m2.prototype().pins.get(0).map(|p| p.role), Some(role::PARAM));
+    let prototype = m2.prototype();
+    assert_eq!((prototype.continuous_pins.len(), prototype.discrete_pins.len(), prototype.event_pins.len()), (1, 2, 1));
+    assert_eq!(prototype.discrete_pins.get(0).map(|p| p.linkage.linkage_kind), Some(linkage_kind::PARAMETER));
 }
 
 #[test]
@@ -145,7 +145,7 @@ fn create_goes_through_the_factory_and_validates() {
     // The value checks of `module::<D>`.
     let err = DeviceHandle::create(m, &[(1, &[0u8; 8])]).expect_err("a value for a port");
     assert_eq!(err.status, status::FAULT);
-    assert!(err.message.contains("not a PARAM pin"), "{}", err.message);
+    assert!(err.message.contains("not a PARAMETER discrete pin"), "{}", err.message);
     let err = DeviceHandle::create(m, &[(0, &[0u8; 4])]).expect_err("a value of the wrong length");
     assert_eq!(err.status, status::FAULT);
     assert!(err.message.contains("has 4 bytes, its layout 8"), "{}", err.message);
@@ -234,24 +234,26 @@ impl GainFactory {
         builder.freeze().expect("the gain shape freezes")
     }
 
-    /// The gain shape with a term whose plus end is the pin 99, which does not exist: an invalid shape.
-    fn broken_shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        let scale = s.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &ONE, ..PinSpec::discrete("scale", role::PARAM, &F64) });
-        let x = s.pin(PinSpec::continuous("x", role::PORT));
-        s.pin(PinSpec::discrete("q", role::PORT, &BIT));
-        let e = s.pin(PinSpec::event("e", role::PRIVATE));
-        let t0 = s.term(TermSpec { name: "out", origin: "", op: op::FLOW, plus: 99, minus: GROUND, abstol: DEFAULT, max: DEFAULT });
-        let pin = |index| ShapeCell { kind: cell::PIN, index, part: part::VALUE };
-        s.function(ShapeFunctionSpec {
-            name: "out",
-            reads: vec![pin(x), pin(scale)],
-            writes: vec![ShapeCell { kind: cell::TERM, index: t0, part: part::VALUE }],
-            partials: vec![Partial { write: 0, to: 0, read: 0, at: 0 }, Partial { write: 0, to: 0, read: 1, at: 0 }],
-            ..ShapeFunctionSpec::default()
-        });
-        s.reaction(piperine_abi::shape::ReactionSpec { name: "drive", on: vec![e], writes: vec![ShapeStatement { pin: 2, offset: 0, len: 1, flags: 0, min_after: 0.0 }], ..Default::default() });
-        s.freeze()
+    /// The gain shape with a term whose positive end is the continuous pin 99, which does not exist: an invalid shape.
+    fn broken_shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let scale = builder.discrete_pin(DiscretePinSpecification::new("scale", &F64, Linkage::parameter()).initial_value(&ONE));
+        let x = builder.continuous_pin(ContinuousPinSpecification::new("x", Linkage::port(0)));
+        let q = builder.discrete_pin(DiscretePinSpecification::new("q", &BIT, Linkage::port(1)));
+        let e = builder.event_pin(EventPinSpecification::new("e", Linkage::private()));
+        let out = builder.term(TermSpecification::new("out", TermOperator::Direct, TermEnd::Pin(ContinuousPinIndex::at(99)), TermEnd::Ground));
+        let mut code = FunctionSpecification::new("out");
+        let read_x = code.read::<f64>(Read::continuous_pin_value(x));
+        let read_scale = code.read::<f64>(Read::discrete_pin_value(scale));
+        let write = code.write::<f64>(Write::term_value(out));
+        code.partial(write, read_x);
+        code.partial(write, read_scale);
+        builder.function(code);
+        let mut drive = ReactionSpecification::new("drive");
+        drive.triggered_by(e);
+        drive.commit_site(CommitSiteSpecification::discrete_pin(q, 0, 1));
+        builder.reaction(drive);
+        builder.written_unchecked()
     }
 
     /// Runs function 0 at `x` with the given scale read; returns (output, jac).

@@ -8,8 +8,11 @@ use std::ffi::c_void;
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 
-use crate::device::{Access, DeviceFlow};
+use crate::device::DeviceFlow;
 use crate::raw::{self, Host, CallInstance, List, CallModule, NOTE_TEXT, Note, RawShape, CallValue, status};
+use crate::shape::index::{FunctionIndex, ReactionIndex};
+use crate::shape::present_frames::PresentFrameMap;
+use crate::shape::view::ShapeView;
 
 /// A call that did not return `OK` (or `FINISH` from a reaction).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -160,29 +163,13 @@ struct Inner {
     module: &'static CallModule,
     instance: *mut CallInstance,
     shape: *const RawShape<'static>,
-    /// The cell lengths of each function, computed once at `create`.
-    frames: Vec<FunctionFrame>,
+    /// The cell lengths of each function and reaction, computed once at `create`; `None` when the view cannot read
+    /// the shape, and every call reports it.
+    frames: Option<PresentFrameMap>,
     /// Calls on one instance never overlap (abi.md §12 "Threads"): shares of a
     /// handle take this for the length of each `evaluate` and `react`. It holds the pointer lists
     /// an `evaluate` builds, so a call after the first allocates nothing.
     calls: std::sync::Mutex<EvalBuffers>,
-}
-
-/// The byte length of every cell a function reads and writes, from the shape, computed once.
-/// `None` when a cell breaks a rule `validate` checks; the first `evaluate` of the function
-/// reports it, as it always has.
-#[derive(Debug)]
-struct FunctionFrame {
-    cells: Option<(Box<[usize]>, Box<[usize]>)>,
-}
-
-impl FunctionFrame {
-    /// The frame of function `f` of `shape`.
-    fn of(shape: &RawShape<'_>, f: &raw::ShapeFunction<'_>) -> Self {
-        let reads = shape.cell_lens_of(&f.reads, &f.elements, Access::FunctionRead);
-        let writes = shape.cell_lens(&f.writes, Access::FunctionWrite);
-        Self { cells: reads.zip(writes).map(|(reads, writes)| (reads.into(), writes.into())) }
-    }
 }
 
 /// The pointer lists of one `evaluate` frame, kept between calls so that building them allocates
@@ -267,7 +254,7 @@ unsafe extern "C" fn element_trampoline(
 }
 
 impl DeviceHandle {
-    /// Creates an instance with initial values `(PARAM pin, bytes)`.
+    /// Creates an instance with initial values `(discrete pin of a parameter, bytes)`.
     pub fn create(module: &'static CallModule, values: &[(u32, &[u8])]) -> Result<DeviceHandle, CallError> {
         let values: Vec<CallValue> = values
             .iter()
@@ -282,7 +269,7 @@ impl DeviceHandle {
         }
         // SAFETY: abi.md §9: the shape lives until the last instance created with it is destroyed.
         let shape: &RawShape<'_> = unsafe { &*made.shape };
-        let frames = shape.functions.iter().map(|f| FunctionFrame::of(shape, f)).collect();
+        let frames = ShapeView::of(shape).ok().map(|view| PresentFrameMap::of(&view));
         Ok(DeviceHandle {
             inner: std::sync::Arc::new(Inner {
                 module,
@@ -316,7 +303,7 @@ impl DeviceHandle {
     /// Runs function `k`. `input` holds the bytes of each read cell, `output`
     /// a buffer per written cell pre-filled with its current bytes, `seed` and
     /// `jac` one entry per declared partial (`jac` pre-zeroed). Each buffer is
-    /// at least its cell's length (`RawShape::cell_lens`).
+    /// at least its cell's length (`PresentFrameMap::read_lengths` and `write_lengths`).
     pub fn evaluate(
         &self,
         k: u32,
@@ -368,10 +355,12 @@ impl DeviceHandle {
 
     /// The lengths of the cells function `k` reads and writes.
     fn cells(&self, k: u32) -> Result<(&[usize], &[usize]), CallError> {
-        let Some(frame) = self.inner.frames.get(k as usize) else {
+        if k as usize >= self.shape().functions.len() {
             return Err(CallError::frame(format!("function {k} does not exist")));
-        };
-        match &frame.cells {
+        }
+        let function = FunctionIndex::at(k);
+        let frames = self.inner.frames.as_ref();
+        match frames.and_then(|map| map.read_lengths(function).zip(map.write_lengths(function))) {
             Some((reads, writes)) => Ok((reads, writes)),
             None => Err(CallError::frame(format!("function {k} names a cell its shape does not have"))),
         }
@@ -413,14 +402,13 @@ impl DeviceHandle {
         input: &[&[u8]],
         commit: &mut dyn FnMut(CallerCommit<'_>) -> u32,
     ) -> Result<DeviceFlow, CallError> {
-        let shape = self.shape();
-        let Some(r) = shape.reactions.get(k as usize) else {
+        if k as usize >= self.shape().reactions.len() {
             return Err(CallError::frame(format!("reaction {k} does not exist")));
-        };
-        let Some(reads) = shape.cell_lens_of(&r.reads, &r.elements, Access::ReactionRead) else {
+        }
+        let Some(reads) = self.inner.frames.as_ref().and_then(|map| map.reaction_read_lengths(ReactionIndex::at(k))) else {
             return Err(CallError::frame(format!("reaction {k} names a cell its shape does not have")));
         };
-        Self::check_cells("read", input.iter().map(|b| b.len()), &reads)?;
+        Self::check_cells("read", input.iter().map(|b| b.len()), reads)?;
         let input: Vec<*const u8> = input.iter().map(|b| b.as_ptr()).collect();
         let host = Host { size: size_of::<Host>() as u32, commit: trampoline, commit_element: element_trampoline };
         let mut data = Trampoline { commit, panic: None };

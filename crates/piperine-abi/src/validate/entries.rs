@@ -3,9 +3,9 @@
 
 use crate::raw::{
     RawLinkage, ShapeLayout, RawContinuousPin, RawCrossing, RawDiscretePin, RawEventPin, RawFunction, RawLimit, RawOperatingPointVariable, RawReaction,
-    RawShapeTables, RawSmallSignalSource, RawTerm, RawTrace,
+    RawShape, RawSmallSignalSource, RawTerm, RawTrace,
 };
-use super::{AccessMode, RawRefusal, RawRule};
+use super::{AccessMode, ValidationRefusal, Rule};
 
 /// One entry of one table of a shape.
 #[derive(Clone, Copy, Debug)]
@@ -36,7 +36,7 @@ pub(crate) enum Entry<'s> {
 
 impl<'s> Entry<'s> {
     /// Every entry of `shape`, table by table, in the order of the tables of ABI §3.
-    pub(crate) fn all(shape: &'s RawShapeTables<'s>) -> Vec<Entry<'s>> {
+    pub(crate) fn all(shape: &'s RawShape<'s>) -> Vec<Entry<'s>> {
         let mut all = Vec::new();
         all.extend(shape.continuous_pins.iter().map(Entry::Continuous));
         all.extend(shape.discrete_pins.iter().map(Entry::Discrete));
@@ -104,8 +104,8 @@ impl<'s> Entry<'s> {
     }
 
     /// The refusal of this entry under `rule`.
-    pub(crate) fn refuse(&self, rule: RawRule, detail: String) -> RawRefusal {
-        RawRefusal { rule, table: self.table(), name: self.name().to_string(), origin: self.origin().to_string(), detail }
+    pub(crate) fn refuse(&self, rule: Rule, detail: String) -> ValidationRefusal {
+        ValidationRefusal { rule, table: self.table(), name: self.name().to_string(), origin: self.origin().to_string(), detail }
     }
 }
 

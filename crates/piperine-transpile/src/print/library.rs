@@ -185,7 +185,7 @@ impl LibraryPrinter {
             }
             functions.push(text);
             fn_names.push(call.clone());
-            let shape = plan.shape().shape();
+            let shape = plan.shape();
             let entry = shape.functions.get(k);
             let (fname, origin) = entry.map_or(("", ""), |e| (e.name.as_str(), e.origin.as_str()));
             arms.push(format!("// function {k} `{fname}` @ {origin}\n{k} => Self::{call}(cx),"));
@@ -194,7 +194,7 @@ impl LibraryPrinter {
             let call = digital.reaction_name(r);
             functions.push(digital.reaction(k)?);
             fn_names.push(call.clone());
-            let shape = plan.shape().shape();
+            let shape = plan.shape();
             let (rname, origin) = shape.reactions.get(k).map_or(("", ""), |x| (x.name.as_str(), x.origin.as_str()));
             reaction_arms.push(format!("// reaction {k} `{rname}` @ {origin}\n{k} => Self::{call}(cx),"));
         }

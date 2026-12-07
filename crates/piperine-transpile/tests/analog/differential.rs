@@ -12,8 +12,10 @@
 #![cfg(unix)]
 
 use piperine_abi::caller::DeviceHandle;
-use piperine_abi::device::Access;
-use piperine_abi::raw::{ShapeCell, RawShape, ambient, cell, part, role};
+use piperine_abi::raw::{RawRead, RawShape, aspect, linkage_kind};
+use piperine_abi::shape::index::FunctionIndex;
+use piperine_abi::shape::present_frames::PresentFrameMap;
+use piperine_abi::shape::view::ShapeView;
 use piperine_abi::verify::VerifyVerdict;
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, TypeConstant, ValueEnvironment, FunctionId, BuildFunctionSpec, IrBuilder,
@@ -114,42 +116,44 @@ impl Bias {
     }
 
     /// The bytes of read `c` of a function of `shape`, `len` long, for a limit at `age` and `is_static`.
-    fn bytes(&self, shape: &RawShape<'_>, c: &ShapeCell, len: usize, age: u8, is_static: bool) -> Vec<u8> {
+    fn bytes(&self, shape: &RawShape<'_>, c: &RawRead, len: usize, age: u8, is_static: bool) -> Vec<u8> {
         let vd = self.first - self.second;
-        if c.kind == cell::AMBIENT && c.index == ambient::STATIC {
+        if c.aspect == aspect::EQUILIBRIUM {
             return vec![u8::from(is_static)];
         }
-        if c.kind == cell::INPUT && c.part == part::AGE {
+        if c.aspect == aspect::LIMIT_AGE {
             return vec![age];
         }
-        if c.kind == cell::PIN && shape.pins.get(c.index as usize).is_some_and(|pin| pin.name.as_str() == "temperature_given") {
+        if c.aspect == aspect::DISCRETE_PIN_VALUE && shape.discrete_pins.get(c.index as usize).is_some_and(|pin| pin.name.as_str() == "temperature_given") {
             // the run set its temperature: the flag is one byte, not an `f64`
             return vec![1];
         }
-        let value = match c.kind {
-            cell::PIN => {
-                let pin = shape.pins.get(c.index as usize).expect("a pin of the shape");
-                match pin.role {
-                    role::PARAM => Self::param(pin.name.as_str()),
-                    role::GLOBAL => 300.15,
-                    role::PORT => {
-                        let ports = shape.pins.iter().filter(|p| p.role == role::PORT);
+        let value = match c.aspect {
+            aspect::CONTINUOUS_PIN_VALUE => {
+                let pin = shape.continuous_pins.get(c.index as usize).expect("a continuous pin of the shape");
+                match pin.linkage.linkage_kind {
+                    linkage_kind::PORT => {
+                        let ports = shape.continuous_pins.iter().filter(|p| p.linkage.linkage_kind == linkage_kind::PORT);
                         let at = ports.take_while(|p| p.name.as_str() != pin.name.as_str()).count();
                         if at == 0 { self.first } else { self.second }
                     }
                     _ => 0.002,
                 }
             }
-            cell::INPUT => match c.part {
-                part::LAST => self.last,
-                _ => vd,
-            },
-            cell::AMBIENT => match c.index {
-                ambient::GMIN => 1e-12,
-                ambient::SOURCE_SCALE => 1.0,
-                _ => 0.0,
-            },
-            other => panic!("a read of kind {other}"),
+            aspect::DISCRETE_PIN_VALUE => {
+                let pin = shape.discrete_pins.get(c.index as usize).expect("a discrete pin of the shape");
+                match pin.linkage.linkage_kind {
+                    linkage_kind::PARAMETER => Self::param(pin.name.as_str()),
+                    linkage_kind::PRIVATE | linkage_kind::PORT => 0.002,
+                    _ => 300.15,
+                }
+            }
+            aspect::LIMIT_PREVIOUS => self.last,
+            aspect::LIMIT_VALUE | aspect::LIMIT_PROPOSED | aspect::SMALL_SIGNAL_SOURCE_VALUE => vd,
+            aspect::MINIMUM_CONDUCTANCE => 1e-12,
+            aspect::SOURCE_SCALE => 1.0,
+            aspect::TIME | aspect::FREQUENCY | aspect::TICK | aspect::HORIZON => 0.0,
+            other => panic!("a read of aspect {other}"),
         };
         match len {
             8 => value.to_le_bytes().to_vec(),
@@ -160,7 +164,9 @@ impl Bias {
     /// The input of a function: one byte buffer per read.
     fn input(&self, shape: &RawShape<'_>, k: usize, age: u8, is_static: bool) -> Vec<Vec<u8>> {
         let f = shape.functions.get(k).expect("a function");
-        let lens = shape.cell_lens(&f.reads, Access::FunctionRead).expect("read lens");
+        let view = ShapeView::of(shape).unwrap_or_else(|refused| panic!("{refused}"));
+        let frames = PresentFrameMap::of(&view);
+        let lens = frames.read_lengths(FunctionIndex::at(k as u32)).expect("read lens").to_vec();
         f.reads.iter().zip(&lens).map(|(c, len)| self.bytes(shape, c, *len, age, is_static)).collect()
     }
 }
@@ -175,7 +181,7 @@ impl BackendComparison {
     /// The cases a function is run over: the six when it reads `AGE` or `STATIC`, else one.
     fn cases(shape: &RawShape<'_>, k: usize) -> Vec<(u8, bool)> {
         let f = shape.functions.get(k).expect("a function");
-        let limited = f.reads.iter().any(|c| (c.kind == cell::INPUT && c.part == part::AGE) || (c.kind == cell::AMBIENT && c.index == ambient::STATIC));
+        let limited = f.reads.iter().any(|c| c.aspect == aspect::LIMIT_AGE || c.aspect == aspect::EQUILIBRIUM);
         if limited { LIMIT_CASES.to_vec() } else { vec![(2, false)] }
     }
 

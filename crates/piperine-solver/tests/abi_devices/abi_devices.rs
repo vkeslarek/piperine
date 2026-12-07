@@ -26,9 +26,9 @@ fn every_device_function_passes_the_partials_verifier() {
 #[test]
 fn every_device_shape_is_valid() {
     for (name, module, _, _) in DeviceCalls::table() {
-        Validator::validate(module.prototype()).unwrap_or_else(|e| panic!("{name} prototype: {e}"));
+        Validator::check(module.prototype()).unwrap_or_else(|e| panic!("{name} prototype: {e}"));
         let handle = DeviceHandle::create(module, &[]).unwrap_or_else(|e| panic!("create {name}: {e}"));
-        Validator::validate(handle.shape()).unwrap_or_else(|e| panic!("{name} instance: {e}"));
+        Validator::check(handle.shape()).unwrap_or_else(|e| panic!("{name} instance: {e}"));
     }
 }
 

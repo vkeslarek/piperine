@@ -6,7 +6,7 @@
 //! the printed code number reads by; the typed indices are what the specifications name.
 
 use piperine_abi::function_kind::FunctionKind;
-use piperine_abi::raw::{DEFAULT, GROUND, ShapeCell, ambient, cell, part};
+use piperine_abi::raw::{DEFAULT, GROUND, ambient, part};
 use piperine_abi::shape::builder::{AuthoredPin, ShapeBuilder};
 use piperine_abi::shape::index::{
     ContinuousPinIndex, CrossingIndex, DiscretePinIndex, EventPinIndex, LimitIndex, SmallSignalSourceIndex, TermIndex, TraceIndex,
@@ -219,19 +219,8 @@ impl PlanShape {
     /// A pin past every table: a read or write of it names no row, and `freeze` refuses it naming the function.
     const MISSING: u32 = u32::MAX;
 
-    /// The read a present cell names, of `element` of an array (0 for a single value).
-    pub(crate) fn read_of(&self, at: ShapeCell, element: u64) -> Read {
-        let read = match at.kind {
-            cell::PIN => self.pin_read(at.index, at.part),
-            cell::INPUT => self.input_read(at.index, at.part),
-            cell::AMBIENT => Self::ambient_read(at.index),
-            _ => Read::discrete_pin_value(DiscretePinIndex::at(Self::MISSING)),
-        };
-        if element == 0 { read } else { read.element(element) }
-    }
-
     /// The read of a part of a present pin.
-    fn pin_read(&self, present: u32, at: u32) -> Read {
+    pub(crate) fn pin_read(&self, present: u32, at: u32) -> Read {
         match (self.pin(present), at) {
             (Some(PlanPin::Continuous(index)), _) => Read::continuous_pin_value(index),
             (Some(PlanPin::Event(index)), _) => Read::event_pin_fired(index),
@@ -243,7 +232,7 @@ impl PlanShape {
     }
 
     /// The read of a part of a present input: the limits, then the small-signal sources.
-    fn input_read(&self, index: u32, at: u32) -> Read {
+    pub(crate) fn input_read(&self, index: u32, at: u32) -> Read {
         match at {
             part::LAST => Read::limit_previous(LimitIndex::at(index)),
             part::AGE => Read::limit_age(LimitIndex::at(index)),
@@ -253,7 +242,7 @@ impl PlanShape {
     }
 
     /// The read of an aspect of the call.
-    fn ambient_read(index: u32) -> Read {
+    pub(crate) fn ambient_read(index: u32) -> Read {
         match index {
             ambient::TIME => Read::time(),
             ambient::FREQ => Read::frequency(),
@@ -265,23 +254,38 @@ impl PlanShape {
         }
     }
 
-    /// The write a present cell names; the imaginary half of a stimulus strength names the same write as its real
-    /// half.
-    pub(crate) fn write_of(&self, at: ShapeCell) -> Write {
-        match (at.kind, at.part) {
-            (cell::PIN, part::CHANGED) => Write::event_pin_fired(self.event(at.index).unwrap_or(EventPinIndex::at(Self::MISSING))),
-            (cell::PIN, _) => Write::discrete_pin_value(self.discrete(at.index).unwrap_or(DiscretePinIndex::at(Self::MISSING))),
-            (cell::TERM, part::TIME) => Write::term_delay(TermIndex::at(at.index)),
-            (cell::TERM, _) => Write::term_value(TermIndex::at(at.index)),
-            (cell::INPUT, part::PROPOSED) => Write::limit_proposed(LimitIndex::at(at.index)),
-            (cell::INPUT, part::LIMITED) => Write::limit_value(LimitIndex::at(at.index)),
-            (cell::INPUT, _) => Write::small_signal_source_strength(SmallSignalSourceIndex::at(at.index.wrapping_sub(self.limits))),
-            (cell::WATCH, _) => match self.watch(at.index) {
-                Some(PlanWatch::Crossing(index)) => Write::crossing_value(index),
-                Some(PlanWatch::Trace(index)) => Write::trace_record(index),
-                _ => Write::step_bound(),
-            },
-            _ => Write::discrete_pin_value(DiscretePinIndex::at(Self::MISSING)),
+    /// The write of a part of a present pin: an event pin fires through its `CHANGED` part.
+    pub(crate) fn pin_write(&self, present: u32, at: u32) -> Write {
+        match at {
+            part::CHANGED => Write::event_pin_fired(self.event(present).unwrap_or(EventPinIndex::at(Self::MISSING))),
+            _ => Write::discrete_pin_value(self.discrete(present).unwrap_or(DiscretePinIndex::at(Self::MISSING))),
+        }
+    }
+
+    /// The write of a part of a term: its delay for `TIME`, else its value.
+    pub(crate) fn term_write(&self, index: u32, at: u32) -> Write {
+        match at {
+            part::TIME => Write::term_delay(TermIndex::at(index)),
+            _ => Write::term_value(TermIndex::at(index)),
+        }
+    }
+
+    /// The write of a part of a present input: a limit's proposed or limited value, else the strength of a
+    /// small-signal source (the imaginary half of a stimulus strength names the same write as its real half).
+    pub(crate) fn input_write(&self, index: u32, at: u32) -> Write {
+        match at {
+            part::PROPOSED => Write::limit_proposed(LimitIndex::at(index)),
+            part::LIMITED => Write::limit_value(LimitIndex::at(index)),
+            _ => Write::small_signal_source_strength(SmallSignalSourceIndex::at(index.wrapping_sub(self.limits))),
+        }
+    }
+
+    /// The write of a present watch: a crossing's value, a trace's record, or a step bound.
+    pub(crate) fn watch_write(&self, index: u32) -> Write {
+        match self.watch(index) {
+            Some(PlanWatch::Crossing(index)) => Write::crossing_value(index),
+            Some(PlanWatch::Trace(index)) => Write::trace_record(index),
+            _ => Write::step_bound(),
         }
     }
 

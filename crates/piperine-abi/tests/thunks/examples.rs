@@ -1,7 +1,7 @@
 //! The worked examples of abi.md §11.1 to §11.6 as fixtures: each device, called through
 //! `module::<D>` and `caller::DeviceHandle`, produces the values and partials its
 //! text states at one hand-computed point, the flip-flop and the comparator
-//! commit what they state, every shape passes `validate`, and every function
+//! commit what they state, every shape passes the validator, and every function
 //! with a partial passes the finite-difference verifier.
 
 use std::sync::OnceLock;
@@ -11,9 +11,12 @@ use piperine_device_fixtures::digital::DataFlipFlop;
 use piperine_device_fixtures::examples::{DigitalToAnalog, LimitingDiode, ShapeParts};
 use piperine_device_fixtures::mixed_design::Comparator;
 use piperine_abi::caller::{CallerCommit, DeviceHandle};
-use piperine_abi::device::{Access, DeviceFlow};
+use piperine_abi::device::DeviceFlow;
 use piperine_abi::layout::{HIGH, LOW};
 use piperine_abi::raw::{CallModule, status};
+use piperine_abi::shape::index::FunctionIndex;
+use piperine_abi::shape::present_frames::PresentFrameMap;
+use piperine_abi::shape::view::ShapeView;
 use piperine_abi::validate::Validator;
 use piperine_abi::verify::VerifyVerdict;
 
@@ -110,9 +113,9 @@ fn worked_examples_produce_their_stated_values() {
 fn worked_examples_pass_validation() {
     for m in ExampleChecks::modules() {
         let proto = m.prototype();
-        assert_eq!(Validator::validate(proto), Ok(()), "prototype of {}", m.name().as_str());
+        assert_eq!(Validator::check(proto), Ok(()), "prototype of {}", m.name().as_str());
         let h = DeviceHandle::create(m, &[]).unwrap_or_else(|e| panic!("create {}: {e}", m.name().as_str()));
-        assert_eq!(Validator::validate(h.shape()), Ok(()), "shape of {}", m.name().as_str());
+        assert_eq!(Validator::check(h.shape()), Ok(()), "shape of {}", m.name().as_str());
     }
 }
 
@@ -162,7 +165,9 @@ impl ExampleChecks {
     /// Calls function `k` with every partial seeded; returns each write's bytes and `jac`.
     fn eval(h: &DeviceHandle, k: u32, reads: &[Vec<u8>]) -> (Vec<Vec<u8>>, Vec<f64>) {
         let func = *h.shape().functions.get(k as usize).expect("the function exists");
-        let lens = h.shape().cell_lens(&func.writes, Access::FunctionWrite).expect("valid writes");
+        let view = ShapeView::of(h.shape()).expect("the view reads the shape");
+        let frames = PresentFrameMap::of(&view);
+        let lens = frames.write_lengths(FunctionIndex::at(k)).expect("the function has write cells");
         let mut out: Vec<Vec<u8>> = lens.iter().map(|n| vec![0u8; *n]).collect();
         let n = func.partials.len();
         let mut jac = vec![0.0; n];

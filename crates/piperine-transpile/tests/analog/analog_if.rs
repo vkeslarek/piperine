@@ -10,7 +10,7 @@
 #![cfg(unix)]
 
 use piperine_abi::caller::DeviceHandle;
-use piperine_abi::raw::{ShapeCell, List, cell};
+use piperine_abi::raw::{List, RawRead, aspect};
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Carrier, CarrierRole, TypeConstant, IrBuilder, NodeRole, Operator, QuantityRole, Statement, Terminal,
     ValueType,
@@ -68,9 +68,13 @@ impl GateBody {
         let function = ListedItems::items(&shape.functions)[k];
         let reads: Vec<Vec<u8>> = ListedItems::items(&function.reads)
             .iter()
-            .map(|c: &ShapeCell| {
-                assert_eq!(c.kind, cell::PIN, "a gate reads pins");
-                let value = match ListedItems::items(&shape.pins)[c.index as usize].name.as_str() {
+            .map(|c: &RawRead| {
+                let name = match c.aspect {
+                    aspect::CONTINUOUS_PIN_VALUE => ListedItems::items(&shape.continuous_pins)[c.index as usize].name,
+                    aspect::DISCRETE_PIN_VALUE => ListedItems::items(&shape.discrete_pins)[c.index as usize].name,
+                    other => panic!("a gate reads pins, not the aspect {other}"),
+                };
+                let value = match name.as_str() {
                     "p" => 2.0,
                     "n" => 0.0,
                     "a" => a,

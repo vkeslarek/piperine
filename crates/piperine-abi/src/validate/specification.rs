@@ -1,4 +1,4 @@
-//! The validator of the specification (ABI §10): rules V1 to V7 and V9 over a [`RawShapeTables`], each rule one pass
+//! The validator of the specification (ABI §10): rules V1 to V7 and V9 over a [`RawShape`], each rule one pass
 //! over every entry, the passes in the order of the rules, so that no list is walked before it is known to be
 //! readable and no constant is interpreted before it is known. V8, the access table, is the pass of `access.rs`, which
 //! runs between V7 and V9.
@@ -8,23 +8,23 @@ use std::collections::HashSet;
 use super::access::AccessCheck;
 use super::aspect_facts::{AspectBytes, AspectFacts};
 use super::entries::{AspectUse, Entry};
-use super::{RawRefusal, RawRule};
+use super::{ValidationRefusal, Rule};
 use crate::raw::{
-    RawLinkage, RawShapeTables, SESSION_DEFAULT, ShapeField, ShapeLayout, WHOLE_ARRAY, GROUND, commit_site_flag, discrete_pin_flag, function_flag,
+    RawLinkage, RawShape, SESSION_DEFAULT, ShapeField, ShapeLayout, WHOLE_ARRAY, GROUND, commit_site_flag, discrete_pin_flag, function_flag,
     leaf, linkage_flag, linkage_kind, reaction_flag, small_signal_source_kind, term_operator,
 };
 
 /// The validator: checks one shape against every rule of ABI §10 that needs no net.
 #[derive(Debug)]
-pub struct RawValidator<'s> {
+pub struct Validator<'s> {
     /// The shape every pass reads.
-    pub(super) shape: &'s RawShapeTables<'s>,
+    pub(super) shape: &'s RawShape<'s>,
 }
 
-impl<'s> RawValidator<'s> {
+impl<'s> Validator<'s> {
     /// Checks `shape` against V1 to V9 in order; the first rule broken is the refusal.
-    pub fn check(shape: &'s RawShapeTables<'s>) -> Result<(), RawRefusal> {
-        let validator = RawValidator { shape };
+    pub fn check(shape: &'s RawShape<'s>) -> Result<(), ValidationRefusal> {
+        let validator = Validator { shape };
         validator.unreadable_lists()?;
         validator.undefined_constants()?;
         validator.indices_out_of_range()?;
@@ -42,8 +42,8 @@ impl<'s> RawValidator<'s> {
     }
 
     /// The refusal of a list of the shape itself.
-    fn refuse_list(rule: RawRule, list: &'static str, detail: String) -> RawRefusal {
-        RawRefusal { rule, table: "shape", name: list.to_string(), origin: String::new(), detail }
+    fn refuse_list(rule: Rule, list: &'static str, detail: String) -> ValidationRefusal {
+        ValidationRefusal { rule, table: "shape", name: list.to_string(), origin: String::new(), detail }
     }
 
     /// The number of elements of a discrete pin: none for a single value.
@@ -54,7 +54,7 @@ impl<'s> RawValidator<'s> {
     // ─── V1 ────────────────────────────────────────────────────────────────
 
     /// V1: every list of the shape can be read.
-    fn unreadable_lists(&self) -> Result<(), RawRefusal> {
+    fn unreadable_lists(&self) -> Result<(), ValidationRefusal> {
         let shape = self.shape;
         let tables = [
             ("continuous_pins", shape.continuous_pins.is_readable()),
@@ -70,11 +70,11 @@ impl<'s> RawValidator<'s> {
             ("reactions", shape.reactions.is_readable()),
         ];
         if let Some((name, _)) = tables.iter().find(|(_, readable)| !readable) {
-            return Err(Self::refuse_list(RawRule::UnreadableList, name, "its stride or pointer does not fit its element".into()));
+            return Err(Self::refuse_list(Rule::UnreadableList, name, "its stride or pointer does not fit its element".into()));
         }
         for entry in self.entries() {
             if let Some(list) = entry.unreadable_list() {
-                return Err(entry.refuse(RawRule::UnreadableList, format!("the list `{list}` has a stride or pointer that does not fit its element")));
+                return Err(entry.refuse(Rule::UnreadableList, format!("the list `{list}` has a stride or pointer that does not fit its element")));
             }
         }
         Ok(())
@@ -83,10 +83,10 @@ impl<'s> RawValidator<'s> {
     // ─── V2 ────────────────────────────────────────────────────────────────
 
     /// V2: every constant is in its group, every flag and presence bit is defined.
-    fn undefined_constants(&self) -> Result<(), RawRefusal> {
+    fn undefined_constants(&self) -> Result<(), ValidationRefusal> {
         for entry in self.entries() {
             if let Some(detail) = self.undefined_in(&entry) {
-                return Err(entry.refuse(RawRule::UnrecognizedConstant, detail));
+                return Err(entry.refuse(Rule::UnrecognizedConstant, detail));
             }
         }
         Ok(())
@@ -163,10 +163,10 @@ impl<'s> RawValidator<'s> {
     // ─── V3 ────────────────────────────────────────────────────────────────
 
     /// V3: every index is inside what it indexes.
-    fn indices_out_of_range(&self) -> Result<(), RawRefusal> {
+    fn indices_out_of_range(&self) -> Result<(), ValidationRefusal> {
         for entry in self.entries() {
             if let Some(detail) = self.out_of_range_in(&entry) {
-                return Err(entry.refuse(RawRule::IndexOutOfRange, detail));
+                return Err(entry.refuse(Rule::IndexOutOfRange, detail));
             }
         }
         Ok(())
@@ -277,10 +277,10 @@ impl<'s> RawValidator<'s> {
     // ─── V4 ────────────────────────────────────────────────────────────────
 
     /// V4: everything the listings say MUST be zero is zero.
-    fn fields_that_must_be_zero(&self) -> Result<(), RawRefusal> {
+    fn fields_that_must_be_zero(&self) -> Result<(), ValidationRefusal> {
         for entry in self.entries() {
             if let Some(detail) = Self::set_where_zero_is_required(&entry) {
-                return Err(entry.refuse(RawRule::NotApplicable, detail));
+                return Err(entry.refuse(Rule::NotApplicable, detail));
             }
         }
         Ok(())
@@ -332,11 +332,11 @@ impl<'s> RawValidator<'s> {
     // ─── V5 ────────────────────────────────────────────────────────────────
 
     /// V5: every linkage kind is used only in the tables that ABI §5 gives it.
-    fn linkage_not_allowed(&self) -> Result<(), RawRefusal> {
+    fn linkage_not_allowed(&self) -> Result<(), ValidationRefusal> {
         for entry in self.entries() {
             let Some(linkage) = entry.linkage() else { continue };
             if !Self::allowed_in(&entry, linkage.linkage_kind) {
-                return Err(entry.refuse(RawRule::LinkageNotAllowed, format!("linkage kind {} is not allowed in {}", linkage.linkage_kind, entry.table())));
+                return Err(entry.refuse(Rule::LinkageNotAllowed, format!("linkage kind {} is not allowed in {}", linkage.linkage_kind, entry.table())));
             }
         }
         Ok(())
@@ -355,7 +355,7 @@ impl<'s> RawValidator<'s> {
     // ─── V6 ────────────────────────────────────────────────────────────────
 
     /// V6: the ports are numbered from 0, each once, and no two parameters share a name.
-    fn linkage_repeated(&self) -> Result<(), RawRefusal> {
+    fn linkage_repeated(&self) -> Result<(), ValidationRefusal> {
         self.port_positions_repeated()?;
         self.parameter_names_repeated()
     }
@@ -367,25 +367,25 @@ impl<'s> RawValidator<'s> {
     }
 
     /// The positions of the ports are exactly 0 to one less than their number.
-    fn port_positions_repeated(&self) -> Result<(), RawRefusal> {
+    fn port_positions_repeated(&self) -> Result<(), ValidationRefusal> {
         let ports = self.pins_linked(linkage_kind::PORT);
         let mut seen = vec![false; ports.len()];
         for (entry, position) in &ports {
             let slot = seen.get_mut(*position as usize);
             match slot {
                 Some(taken) if !*taken => *taken = true,
-                _ => return Err(entry.refuse(RawRule::LinkageRepeated, format!("port position {position} is out of the 0 to {} or is repeated", ports.len().saturating_sub(1)))),
+                _ => return Err(entry.refuse(Rule::LinkageRepeated, format!("port position {position} is out of the 0 to {} or is repeated", ports.len().saturating_sub(1)))),
             }
         }
         Ok(())
     }
 
     /// No two parameters have the same name.
-    fn parameter_names_repeated(&self) -> Result<(), RawRefusal> {
+    fn parameter_names_repeated(&self) -> Result<(), ValidationRefusal> {
         let mut names = HashSet::new();
         for (entry, _) in self.pins_linked(linkage_kind::PARAMETER) {
             if !names.insert(entry.name()) {
-                return Err(entry.refuse(RawRule::LinkageRepeated, "another parameter has this name".into()));
+                return Err(entry.refuse(Rule::LinkageRepeated, "another parameter has this name".into()));
             }
         }
         Ok(())
@@ -394,10 +394,10 @@ impl<'s> RawValidator<'s> {
     // ─── V7 ────────────────────────────────────────────────────────────────
 
     /// V7: bytes have the form their use requires.
-    fn values_not_as_required(&self) -> Result<(), RawRefusal> {
+    fn values_not_as_required(&self) -> Result<(), ValidationRefusal> {
         for entry in self.entries() {
             if let Some(detail) = self.value_not_as_required_in(&entry) {
-                return Err(entry.refuse(RawRule::ValueNotAsRequired, detail));
+                return Err(entry.refuse(Rule::ValueNotAsRequired, detail));
             }
         }
         Ok(())
@@ -464,11 +464,11 @@ impl<'s> RawValidator<'s> {
     // ─── V9 ────────────────────────────────────────────────────────────────
 
     /// V9: a function that writes a limit and a term owns the correction.
-    fn limit_correction_check(&self) -> Result<(), RawRefusal> {
+    fn limit_correction_check(&self) -> Result<(), ValidationRefusal> {
         for entry in self.entries() {
             let Entry::Function(function) = entry else { continue };
             if let Some(detail) = Self::limit_correction_wrong(function) {
-                return Err(entry.refuse(RawRule::LimitCorrection, detail));
+                return Err(entry.refuse(Rule::LimitCorrection, detail));
             }
         }
         Ok(())

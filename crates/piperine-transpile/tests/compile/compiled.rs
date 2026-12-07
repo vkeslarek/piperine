@@ -9,7 +9,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::sync::{Arc, Mutex};
 
 use piperine_abi::caller::DeviceHandle;
-use piperine_abi::raw::{ShapeCell, List, CallModule, RawShape, status};
+use piperine_abi::raw::{CallModule, List, RawRead, RawShape, RawWrite, status};
 use piperine_interpreter::Interpreter;
 use piperine_ir::{Ir, IrBuilder, NodeRef};
 use piperine_plan::{BodyPlan, Modules};
@@ -88,8 +88,12 @@ fn modules_come_through_the_symbol_and_bind_like_the_interpreter() {
         running += 1;
         assert_eq!(ours.name().as_str(), body.name());
         assert!(std::ptr::eq(ours, compiled.loaded().module(body.name()).expect("in the library")), "through the symbol");
-        let pins = |m: &CallModule| -> Vec<(String, u32, u32)> {
-            LoadedItems::items(&m.prototype().pins).iter().map(|p| (p.name.as_str().to_string(), p.kind, p.role)).collect()
+        let pins = |m: &CallModule| -> Vec<(String, &str, u32)> {
+            let shape = m.prototype();
+            let continuous = LoadedItems::items(&shape.continuous_pins).into_iter().map(|p| (p.name.as_str().to_string(), "continuous", p.linkage.linkage_kind));
+            let discrete = LoadedItems::items(&shape.discrete_pins).into_iter().map(|p| (p.name.as_str().to_string(), "discrete", p.linkage.linkage_kind));
+            let event = LoadedItems::items(&shape.event_pins).into_iter().map(|p| (p.name.as_str().to_string(), "event", p.linkage.linkage_kind));
+            continuous.chain(discrete).chain(event).collect()
         };
         assert_eq!(pins(ours), pins(theirs), "{}: the same pins in the same order", body.name());
     }
@@ -104,28 +108,46 @@ struct Entries;
 impl Entries {
     fn of(shape: &RawShape<'_>) -> Vec<String> {
         let mut out = Vec::new();
-        for p in LoadedItems::items(&shape.pins) {
+        for p in LoadedItems::items(&shape.continuous_pins) {
             out.push(format!(
-                "pin {} {} kind {} role {} global {} flags {} size {} init {:?} check {} abstol {:?}",
-                p.name.as_str(), p.origin.as_str(), p.kind, p.role, p.global, p.flags, p.layout.size,
-                p.initial_value.as_slice(), p.check, p.abstol
+                "continuous pin {} {} unit {} linkage {:?} present {} hold {:?} tolerances {:?}",
+                p.name.as_str(), p.origin.as_str(), p.unit.as_str(), (p.linkage.linkage_kind, p.linkage.port_position, p.linkage.flags), p.present,
+                p.hold_potential, (p.potential_tolerance, p.flow_tolerance)
             ));
+        }
+        for p in LoadedItems::items(&shape.discrete_pins) {
+            out.push(format!(
+                "discrete pin {} {} unit {} linkage {:?} present {} flags {} size {} init {:?} elements {}",
+                p.name.as_str(), p.origin.as_str(), p.unit.as_str(), (p.linkage.linkage_kind, p.linkage.port_position, p.linkage.flags), p.present,
+                p.flags, p.layout.size, p.initial_value.as_slice(), p.element_count
+            ));
+        }
+        for p in LoadedItems::items(&shape.event_pins) {
+            out.push(format!("event pin {} {} linkage {:?}", p.name.as_str(), p.origin.as_str(), (p.linkage.linkage_kind, p.linkage.port_position, p.linkage.flags)));
         }
         for t in LoadedItems::items(&shape.terms) {
-            out.push(format!("term {} {} op {} {} {}", t.name.as_str(), t.origin.as_str(), t.op, t.plus, t.minus));
-        }
-        for i in LoadedItems::items(&shape.inputs) {
-            out.push(format!("input {} {} kind {}", i.name.as_str(), i.origin.as_str(), i.kind));
-        }
-        for f in LoadedItems::items(&shape.functions) {
-            let cells = |l: &List<'_, ShapeCell>| LoadedItems::items(l).iter().map(|c| (c.kind, c.index, c.part)).collect::<Vec<_>>();
-            let partials: Vec<_> = LoadedItems::items(&f.partials).iter().map(|p| (p.write, p.to, p.read, p.at)).collect();
             out.push(format!(
-                "function {} {} flags {} reads {:?} writes {:?} partials {:?}",
-                f.name.as_str(), f.origin.as_str(), f.flags, cells(&f.reads), cells(&f.writes), partials
+                "term {} {} operator {} {} {} tolerance {} delay {}",
+                t.name.as_str(), t.origin.as_str(), t.operator, t.positive, t.negative, t.state_tolerance, t.maximum_delay
             ));
         }
-        out.push(format!("watches {} reactions {}", shape.watches.len(), shape.reactions.len()));
+        for limit in LoadedItems::items(&shape.limits) {
+            out.push(format!("limit {} {}", limit.name.as_str(), limit.origin.as_str()));
+        }
+        for source in LoadedItems::items(&shape.small_signal_sources) {
+            out.push(format!("small-signal source {} {} kind {}", source.name.as_str(), source.origin.as_str(), source.small_signal_source_kind));
+        }
+        for f in LoadedItems::items(&shape.functions) {
+            let reads = |l: &List<'_, RawRead>| LoadedItems::items(l).iter().map(|c| (c.aspect, c.index, c.element)).collect::<Vec<_>>();
+            let writes = |l: &List<'_, RawWrite>| LoadedItems::items(l).iter().map(|c| (c.aspect, c.index)).collect::<Vec<_>>();
+            let partials: Vec<_> = LoadedItems::items(&f.partials).iter().map(|p| (p.write, p.write_offset, p.read, p.read_offset)).collect();
+            out.push(format!(
+                "function {} {} flags {} reads {:?} writes {:?} partials {:?}",
+                f.name.as_str(), f.origin.as_str(), f.flags, reads(&f.reads), writes(&f.writes), partials
+            ));
+        }
+        let watches = shape.crossings.len() + shape.operating_point_variables.len() + shape.traces.len();
+        out.push(format!("watches {} reactions {}", watches, shape.reactions.len()));
         out
     }
 }
@@ -142,7 +164,7 @@ fn loaded_shapes_equal_the_plans_entry_by_entry() {
     for body in ir.bodies() {
         let module = Modules::module(&compiled, body.id()).unwrap_or_else(|| panic!("{} has a module", body.name()));
         let plan = BodyPlan::build(body).expect("the body plans");
-        let (want, got) = (Entries::of(plan.shape().shape()), Entries::of(module.prototype()));
+        let (want, got) = (Entries::of(plan.shape()), Entries::of(module.prototype()));
         assert!(want.len() > 3, "{}: a shape with entries", body.name());
         assert_eq!(got, want, "{}", body.name());
         checked += 1;

@@ -66,7 +66,7 @@ impl Compiled {
             let module = loaded
                 .module(body.name())
                 .ok_or_else(|| mismatch(format!("a module named `{}` (the library has {:?})", body.name(), loaded.names())))?;
-            if let Some(difference) = ShapeCheck::first_difference(plan.shape().shape(), module.prototype()) {
+            if let Some(difference) = ShapeCheck::first_difference(plan.shape(), module.prototype()) {
                 return Err(mismatch(difference));
             }
             modules.push(Some(module));

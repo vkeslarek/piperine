@@ -106,7 +106,7 @@ mod tests {
         let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
         let printer = DigitalPrinter::new(ir.body(body), &plan);
         let print = |name: &str| {
-            let k = plan.shape().shape().functions.iter().position(|f| f.name.as_str() == name).unwrap_or_else(|| panic!("no `{name}`"));
+            let k = plan.shape().functions.iter().position(|f| f.name.as_str() == name).unwrap_or_else(|| panic!("no `{name}`"));
             assert!(matches!(plan.functions()[k].mode, PlanMode::Cross { .. }));
             printer.cross(k).unwrap_or_else(|e| panic!("{e}"))
         };

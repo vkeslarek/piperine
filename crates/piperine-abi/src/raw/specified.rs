@@ -11,7 +11,7 @@ use super::{GROUND, SESSION_DEFAULT, WHOLE_ARRAY};
 use super::{
     RawArrayView, RawCommitQueue, RawCommitSite, RawContinuousPin, RawCreated, RawCrossing, RawDeviceType, RawDiscretePin, RawEventPin, RawFailureMessage,
     RawFunction, RawFunctionFrame, RawInstance, RawLibrary, RawLimit, RawLinkage, RawOperatingPointVariable, RawParameterValue, RawPartial, RawRead,
-    RawReaction, RawReactionFrame, RawShapeTables, RawSmallSignalSource, RawTerm, RawTrace, RawWrite,
+    RawReaction, RawReactionFrame, RawShape, RawSmallSignalSource, RawTerm, RawTrace, RawWrite,
 };
 
 /// One struct of the specification as the Rust type that stands for it measures.
@@ -119,21 +119,21 @@ impl SpecifiedStructs {
     /// The shape, the pins and the linkage (ABI §3 to §5).
     fn pins() -> Vec<SpecifiedStruct> {
         vec![
-            SpecifiedStruct::of::<RawShapeTables<'static>>(
+            SpecifiedStruct::of::<RawShape<'static>>(
                 "Shape",
                 vec![
-                    ("size", offset_of!(RawShapeTables, size)),
-                    ("continuous_pins", offset_of!(RawShapeTables, continuous_pins)),
-                    ("discrete_pins", offset_of!(RawShapeTables, discrete_pins)),
-                    ("event_pins", offset_of!(RawShapeTables, event_pins)),
-                    ("terms", offset_of!(RawShapeTables, terms)),
-                    ("limits", offset_of!(RawShapeTables, limits)),
-                    ("small_signal_sources", offset_of!(RawShapeTables, small_signal_sources)),
-                    ("crossings", offset_of!(RawShapeTables, crossings)),
-                    ("operating_point_variables", offset_of!(RawShapeTables, operating_point_variables)),
-                    ("traces", offset_of!(RawShapeTables, traces)),
-                    ("functions", offset_of!(RawShapeTables, functions)),
-                    ("reactions", offset_of!(RawShapeTables, reactions)),
+                    ("size", offset_of!(RawShape, size)),
+                    ("continuous_pins", offset_of!(RawShape, continuous_pins)),
+                    ("discrete_pins", offset_of!(RawShape, discrete_pins)),
+                    ("event_pins", offset_of!(RawShape, event_pins)),
+                    ("terms", offset_of!(RawShape, terms)),
+                    ("limits", offset_of!(RawShape, limits)),
+                    ("small_signal_sources", offset_of!(RawShape, small_signal_sources)),
+                    ("crossings", offset_of!(RawShape, crossings)),
+                    ("operating_point_variables", offset_of!(RawShape, operating_point_variables)),
+                    ("traces", offset_of!(RawShape, traces)),
+                    ("functions", offset_of!(RawShape, functions)),
+                    ("reactions", offset_of!(RawShape, reactions)),
                 ],
             ),
             SpecifiedStruct::of::<RawContinuousPin<'static>>(

@@ -232,6 +232,7 @@ Enumerations of the binary contract are `u32` constants (ABI §1.2). The authori
 - **Interfaces**:
   - `Lowering::of(&ShapeBuilder) -> PresentShape`: the table of proposal §7.2, item by item: the three pin tables as one list (parameters in the order they were declared, which is the order of their builder calls, then every other pin in the order of the builder calls across the three tables, the ports among them filling the places of the ports sorted by position, which keeps a producer's present interleaving of private pins and ports; a parameter is linked and written by its name, and two of one name are refused); the linkage as `role` and `global`; the presence bits as `HAS_INIT`; `WHERE_CONDITION` as `HAS_CHECK` with `check` pointing at the pin itself; `limits` and `small_signal_sources` as `inputs`; `crossings`, then one `CAP` watch per `STEP_BOUND` write (named `step_bound:<function>:<write>`, in function and write order), then `operating_point_variables` and `traces`, as `watches`; a stimulus strength as the two cells `RE` and `IM`, with every later write index of that function and every `Partial.write` moved by one
   - `PresentNumbering::of(&RawShape)`: both numberings of pins, the index of a pin in its table and the present pin index it lowers to, with the translation each way
+  - T53 deletes `Lowering` and `PresentNumbering` with the present shape: `PresentFrameMap` (`shape/present_frames.rs`) is then computed from the new shape through the view, and gives a call its present cells until T88 replaces the frames
 - **Dependencies**: the present raw layout.
 - **Reuses**: nothing; written to be deleted. T58's guard proves it is gone.
 
@@ -239,7 +240,7 @@ Enumerations of the binary contract are `u32` constants (ABI §1.2). The authori
 
 - **Purpose**: the nine rules of ABI §10, in order.
 - **Location**: `crates/piperine-abi/src/validate.rs`
-- **Interfaces**: `Validator::check(&RawShape) -> Result<(), Refusal>`; `Refusal { rule: Rule, table, name, origin, detail }`; `Rule::UnreadableList` … `Rule::LimitCorrection`; `AccessTable`, the table of ABI §7.3 as data (rows of aspect × {analog function, digital function, reaction} × {read, write, commit target} and the three conditions)
+- **Interfaces**: `Validator::check(&RawShape) -> Result<(), ValidationRefusal>`; `ValidationRefusal { rule: Rule, table, name, origin, detail }`; `Rule::UnreadableList` … `Rule::LimitCorrection`; `AccessTable`, the table of ABI §7.3 as data (rows of aspect × {analog function, digital function, reaction} × {read, write, commit target} and the three conditions)
 - **Dependencies**: `raw`, `FunctionKind`.
 - **Reuses**: the present `Validator`'s walk. The test of V8 takes the allowed cells from the specification's table and tries every cell, so `AccessTable` and ABI §7.3 cannot differ.
 
@@ -555,7 +556,7 @@ pub struct WritePosition(u32);
 pub enum FunctionKind { Analog, Digital, Neither }
 
 /// Why a shape was refused (ABI §10, §13).
-pub struct Refusal { pub rule: Rule, pub table: &'static str, pub name: String, pub origin: String, pub detail: String }
+pub struct ValidationRefusal { pub rule: Rule, pub table: &'static str, pub name: String, pub origin: String, pub detail: String }
 ```
 
 **Relationships**: a typed index is produced by `ShapeBuilder` and consumed by a `Read`, a `Write`, a specification of another entry, or `ShapeView`. `ReadPosition` and `WritePosition` are produced by a specification and consumed by `partial` and by the lens.

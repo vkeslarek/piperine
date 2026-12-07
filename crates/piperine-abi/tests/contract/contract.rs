@@ -76,11 +76,11 @@ fn the_host_has_one_commit() {
     assert_eq!(MINOR, 0);
 }
 
-/// A `Pin` as a newer producer compiled it: 16 more bytes after the fields
+/// A continuous pin as a newer producer compiled it: 16 more bytes after the fields
 /// this version knows.
 #[repr(C)]
 struct WiderPin {
-    pin: Pin<'static>,
+    pin: RawContinuousPin<'static>,
     appended: [u8; 16],
 }
 
@@ -91,27 +91,27 @@ fn list_reads_by_the_producers_stride() {
         WiderPin { pin: ContractReading::pin_named("n"), appended: [0xBB; 16] },
         WiderPin { pin: ContractReading::pin_named("f"), appended: [0xCC; 16] },
     ];
-    assert_eq!(size_of::<WiderPin>(), size_of::<Pin>() + 16);
-    // SAFETY: `wide` holds three elements `size_of::<Pin>() + 16` bytes apart
+    assert_eq!(size_of::<WiderPin>(), size_of::<RawContinuousPin>() + 16);
+    // SAFETY: `wide` holds three elements `size_of::<RawContinuousPin>() + 16` bytes apart
     // and outlives `list`.
-    let list: List<Pin> = unsafe { List::from_raw_parts(wide.as_ptr().cast::<Pin>(), wide.len(), size_of::<Pin>() + 16) };
+    let list: List<RawContinuousPin> = unsafe { List::from_raw_parts(wide.as_ptr().cast::<RawContinuousPin>(), wide.len(), size_of::<RawContinuousPin>() + 16) };
     let names: Vec<&str> = list.iter().map(|p| p.name.as_str()).collect();
     assert_eq!(names, ["p", "n", "f"]);
     assert_eq!(list.get(1).map(|p| p.name.as_str()), Some("n"));
-    assert_eq!(list.get(2).map(|p| p.kind), Some(kind::CONTINUOUS));
+    assert_eq!(list.get(2).map(|p| p.linkage.linkage_kind), Some(linkage_kind::PORT));
     assert!(list.get(3).is_none(), "an index past the end is None");
 }
 
 #[test]
 fn empty_list_yields_nothing() {
-    let list: List<Pin> = List::empty();
+    let list: List<RawContinuousPin> = List::empty();
     assert!(!list.as_pointer().is_null(), "an empty list's pointer is non-null");
-    assert_eq!(list.as_pointer() as usize % align_of::<Pin>(), 0, "and aligned");
+    assert_eq!(list.as_pointer() as usize % align_of::<RawContinuousPin>(), 0, "and aligned");
     assert_eq!(list.len(), 0);
     assert!(list.get(0).is_none());
     assert_eq!(list.iter().count(), 0);
 
-    let from_empty: List<ShapeCell> = List::from_slice(&[]);
+    let from_empty: List<RawRead> = List::from_slice(&[]);
     assert!(!from_empty.as_pointer().is_null());
     assert_eq!(from_empty.iter().count(), 0);
     assert_eq!(Str::EMPTY.as_str(), "");
@@ -152,17 +152,17 @@ fn a_list_whose_stride_is_below_its_element_is_refused() {
     // A stride that breaks the element's alignment is refused too.
     let pins = [ContractReading::pin_named("p"), ContractReading::pin_named("n")];
     // SAFETY: one element at `pins`, which outlives the list.
-    let odd: List<Pin> = unsafe { List::from_raw_parts(pins.as_ptr(), 1, size_of::<Pin>() + 1) };
+    let odd: List<RawContinuousPin> = unsafe { List::from_raw_parts(pins.as_ptr(), 1, size_of::<RawContinuousPin>() + 1) };
     assert!(!odd.is_readable() && odd.get(0).is_none());
     // A misaligned pointer is refused.
     // SAFETY: the pointer lies inside `pins`; the list is never read (it is refused).
-    let skewed: List<Pin> =
-        unsafe { List::from_raw_parts(pins.as_ptr().cast::<u8>().wrapping_add(4).cast::<Pin>(), 1, size_of::<Pin>()) };
+    let skewed: List<RawContinuousPin> =
+        unsafe { List::from_raw_parts(pins.as_ptr().cast::<u8>().wrapping_add(4).cast::<RawContinuousPin>(), 1, size_of::<RawContinuousPin>()) };
     assert!(!skewed.is_readable() && skewed.get(0).is_none());
     // The producer's own stride, and a larger one, are read.
     assert!(List::from_slice(&pins).is_readable());
     assert_eq!(List::from_slice(&pins).get(1).map(|p| p.name.as_str()), Some("n"));
-    assert!(List::<Pin>::empty().is_readable());
+    assert!(List::<RawContinuousPin>::empty().is_readable());
 }
 
 #[test]
@@ -244,20 +244,16 @@ impl ContractReading {
     }
 
     /// The pin named helper `pin_named`.
-    fn pin_named(name: &'static str) -> Pin<'static> {
-        Pin {
+    fn pin_named(name: &'static str) -> RawContinuousPin<'static> {
+        RawContinuousPin {
             name: Str::from_static(name),
             origin: Str::from_static("t.msl:1:1"),
-            kind: kind::CONTINUOUS,
-            role: role::PORT,
-            global: 0,
-            flags: 0,
-            layout: ShapeLayout { size: 8, align: 8, fields: List::empty() },
             unit: Str::EMPTY,
-            initial_value: Bytes::EMPTY,
-            check: 0,
-            abstol: [0.0, 0.0],
-            count: 0,
+            linkage: RawLinkage { linkage_kind: linkage_kind::PORT, port_position: 0, flags: 0 },
+            present: 0,
+            hold_potential: 0.0,
+            potential_tolerance: 0.0,
+            flow_tolerance: 0.0,
         }
     }
 

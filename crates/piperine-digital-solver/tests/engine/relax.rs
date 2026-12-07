@@ -2,7 +2,7 @@
 //! every drive absent, stops within the drive count plus one passes, keeps no level of an earlier
 //! microstep once released, leaves an absent drive out of what `resolve` receives and passes a
 //! present one of any value, ends with a plain `driving` byte; a loop that never settles is `E0511`
-//! naming its drives. The devices are stubs built on `ShapeBuffer`: a driver writes the value and
+//! naming its drives. The devices are stubs built on `ShapeBuilder`: a driver writes the value and
 //! `driving`, a resolver reads `driving` per drive and folds the present ones.
 
 use piperine_device_fixtures::binding::{Placed, PlanBinding};

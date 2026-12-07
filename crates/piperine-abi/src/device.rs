@@ -1,25 +1,22 @@
 //! The Rust side of abi.md §7: the `Device` trait and the borrow-checked
 //! lenses `DeviceEval` and `DeviceReact` over a call's frame. The lenses hold slices the
-//! thunk has already cut to each cell's length (`RawShape::cell_lens`, computed from the
-//! shape entry), so nothing here is `unsafe`.
+//! thunk has already cut to each cell's length (the present frame map's cell lengths), so nothing here is `unsafe`.
 
 use std::fmt;
 use std::ops::Deref;
 
 pub use crate::raw::PlainOldData;
-use crate::raw::{ArrayView, RawShape, status};
+use crate::raw::{ArrayView, status};
 use crate::lens::{FunctionFrameLens, ReactionFrameLens};
-use crate::shape::ShapeRef;
 use crate::shape::builder::SharedShape;
 use crate::shape::index::{DiscretePinIndex, FunctionIndex, ReactionIndex};
-pub use crate::validate::Access;
 
 /// A device written in Rust. `module::<D>` turns it into the C entry points.
 pub trait Device: Sized + Send + 'static {
     /// The shape at default values (abi.md §2, `Module.prototype`).
-    fn prototype() -> &'static RawShape<'static>;
+    fn prototype() -> &'static SharedShape;
     /// An instance and its shape for these param values.
-    fn create(values: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault>;
+    fn create(values: &DeviceValues<'_>) -> Result<(Self, SharedShape), Fault>;
     /// Runs function `k`.
     fn eval(&self, k: u32, cx: &mut DeviceEval<'_>) -> Result<(), Fault>;
     /// Runs reaction `k`. A device with no reaction needs not write this: the default continues.
@@ -36,9 +33,9 @@ pub trait Factory: Sized + Send + Sync + 'static {
     /// What `create` makes; `destroy` drops it.
     type Instance: Send + 'static;
     /// The shape at default values (abi.md §2, `Module.prototype`).
-    fn prototype(&self) -> &RawShape<'_>;
+    fn prototype(&self) -> &SharedShape;
     /// An instance and its shape for these param values.
-    fn create(&self, values: &DeviceValues<'_>) -> Result<(Self::Instance, ShapeRef), Fault>;
+    fn create(&self, values: &DeviceValues<'_>) -> Result<(Self::Instance, SharedShape), Fault>;
     /// Runs function `k` of `instance`.
     fn eval(instance: &Self::Instance, k: u32, cx: &mut DeviceEval<'_>) -> Result<(), Fault>;
     /// Runs reaction `k` of `instance`.
@@ -120,15 +117,15 @@ impl<'a> DeviceValues<'a> {
         self.entries.iter().find(|(p, _)| *p == pin).map(|(_, b)| *b)
     }
 
-    /// The same values, each by the discrete pin of `shape` its present pin lowered from. A value whose pin is no
-    /// discrete pin of the shape is a fault.
+    /// The same values, each by the discrete pin of `shape` its index names. A value whose index is no discrete pin
+    /// of the shape is a fault.
     pub fn by_discrete_pin(&self, shape: &SharedShape) -> Result<ParameterValues<'a>, Fault> {
         let mut entries = Vec::with_capacity(self.entries.len());
         for (pin, bytes) in &self.entries {
-            let Some(discrete) = shape.discrete_pin_at(*pin) else {
+            if *pin as usize >= shape.raw().discrete_pins.len() {
                 return Err(Fault::new(0, format!("value for pin {pin}, which is no discrete pin of the default shape")));
-            };
-            entries.push((discrete, *bytes));
+            }
+            entries.push((DiscretePinIndex::at(*pin), *bytes));
         }
         Ok(ParameterValues::new(entries))
     }

@@ -1,10 +1,12 @@
 //! Every function of every M1 body against the partials verifier: at three bias points, with `rel_tol` 1e-6, each declared partial agrees with its
-//! central difference; the diode's limit is probed where `LIMITED = PROPOSED`, `LAST` held at
+//! central difference; the diode's limit is probed where its value equals its proposed value, its previous value held at
 //! the proposed value so `pnjlim` returns it.
 
 use piperine_abi::caller::DeviceHandle;
-use piperine_abi::device::Access;
-use piperine_abi::raw::{ShapeCell, RawShape, ambient, cell, part, role};
+use piperine_abi::raw::{RawRead, RawShape, aspect, linkage_kind};
+use piperine_abi::shape::index::FunctionIndex;
+use piperine_abi::shape::present_frames::PresentFrameMap;
+use piperine_abi::shape::view::ShapeView;
 use piperine_abi::verify::VerifyVerdict;
 
 use crate::models;
@@ -34,35 +36,37 @@ impl Bias {
         }
     }
 
-    /// The bytes of read `c` of a function of `shape`, `len` long.
-    fn bytes(&self, shape: &RawShape<'_>, c: &ShapeCell, len: usize) -> Vec<u8> {
+    /// The bytes of read `read` of a function of `shape`, `len` long.
+    fn bytes(&self, shape: &RawShape<'_>, read: &RawRead, len: usize) -> Vec<u8> {
         let real = |v: f64| v.to_le_bytes().to_vec();
         let vd = self.first - self.second;
-        let value = match c.kind {
-            cell::PIN => {
-                let pin = shape.pins.get(c.index as usize).expect("a pin of the shape");
-                match pin.role {
-                    role::PARAM => Self::param(pin.name.as_str()),
-                    role::GLOBAL => 300.15,
-                    role::PORT => {
-                        let ports = shape.pins.iter().filter(|p| p.role == role::PORT);
+        let value = match read.aspect {
+            aspect::CONTINUOUS_PIN_VALUE => {
+                let pin = shape.continuous_pins.get(read.index as usize).expect("a continuous pin of the shape");
+                match pin.linkage.linkage_kind {
+                    linkage_kind::PORT => {
+                        let ports = shape.continuous_pins.iter().filter(|p| p.linkage.linkage_kind == linkage_kind::PORT);
                         let at = ports.take_while(|p| p.name.as_str() != pin.name.as_str()).count();
                         if at == 0 { self.first } else { self.second }
                     }
                     _ => 0.002,
                 }
             }
-            cell::INPUT => match c.part {
-                part::LAST => vd,
-                part::AGE => 2.0,
-                _ => vd,
-            },
-            cell::AMBIENT => match c.index {
-                ambient::GMIN => 1e-12,
-                ambient::SOURCE_SCALE => 1.0,
-                _ => 0.0,
-            },
-            other => panic!("a read of kind {other}"),
+            aspect::DISCRETE_PIN_VALUE => {
+                let pin = shape.discrete_pins.get(read.index as usize).expect("a discrete pin of the shape");
+                match pin.linkage.linkage_kind {
+                    linkage_kind::PARAMETER => Self::param(pin.name.as_str()),
+                    linkage_kind::PRIVATE | linkage_kind::PORT => 0.002,
+                    _ => 300.15,
+                }
+            }
+            aspect::LIMIT_PREVIOUS => vd,
+            aspect::LIMIT_AGE => 2.0,
+            aspect::LIMIT_VALUE | aspect::LIMIT_PROPOSED | aspect::SMALL_SIGNAL_SOURCE_VALUE => vd,
+            aspect::MINIMUM_CONDUCTANCE => 1e-12,
+            aspect::SOURCE_SCALE => 1.0,
+            aspect::TIME | aspect::FREQUENCY | aspect::EQUILIBRIUM | aspect::TICK | aspect::HORIZON => 0.0,
+            other => panic!("a read of aspect {other}"),
         };
         match len {
             8 => real(value),
@@ -79,8 +83,10 @@ fn every_core_function_passes_verify_partials() {
     for body in ["Resistor", "Capacitor", "Vsource", "Isource", "Diode"] {
         let handle = DeviceHandle::create(m.module(body), &[]).unwrap_or_else(|e| panic!("create {body}: {e}"));
         let shape = handle.shape();
+        let view = ShapeView::of(shape).unwrap_or_else(|refused| panic!("{body}: {refused}"));
+        let frames = PresentFrameMap::of(&view);
         for (k, f) in shape.functions.iter().enumerate() {
-            let lens = shape.cell_lens(&f.reads, Access::FunctionRead).expect("lens");
+            let lens = frames.read_lengths(FunctionIndex::at(k as u32)).expect("the function has read cells").to_vec();
             let mut exact = 0;
             for (i, bias) in Bias::POINTS.iter().enumerate() {
                 let point: Vec<Vec<u8>> = f.reads.iter().zip(&lens).map(|(c, len)| bias.bytes(shape, c, *len)).collect();

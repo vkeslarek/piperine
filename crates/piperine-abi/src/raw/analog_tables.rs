@@ -1,5 +1,4 @@
-//! The six analog tables of ABI §6, in the layout of the specification. Nothing reads them yet: they stand beside the
-//! present `ShapeTerm`, `Input` and `Watch` until the raw layout flips.
+//! The six analog tables of ABI §6, in the layout of the specification.
 
 use super::{ShapeLayout, Str};
 

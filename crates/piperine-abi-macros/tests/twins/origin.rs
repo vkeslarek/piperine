@@ -6,7 +6,7 @@ use piperine_abi::raw::RawShape;
 
 /// One entry's origin read back: what kind of entry it is, and the identifier its `file:line:column` points at.
 pub struct OriginReading {
-    /// The kind and position of the entry, as `pin 0`.
+    /// The kind and position of the entry, as `continuous pin 0`.
     pub entry: String,
     /// The path the origin names.
     pub file: String,
@@ -19,13 +19,17 @@ pub struct OriginReading {
 }
 
 impl OriginReading {
-    /// The origin of every pin, term, watch, function and reaction of `shape`, each read in the source `source` of the twin.
+    /// The origin of every pin, term, crossing, operating-point variable, trace, function and reaction of `shape`, each read in the source `source` of the twin.
     pub fn of_the_entries(shape: &RawShape<'_>, source: &str) -> Vec<OriginReading> {
         let text = Self::source_text(source);
         let mut origins: Vec<(String, &str)> = Vec::new();
-        origins.extend(shape.pins.iter().enumerate().map(|(at, pin)| (format!("pin {at}"), pin.origin.as_str())));
+        origins.extend(shape.continuous_pins.iter().enumerate().map(|(at, pin)| (format!("continuous pin {at}"), pin.origin.as_str())));
+        origins.extend(shape.discrete_pins.iter().enumerate().map(|(at, pin)| (format!("discrete pin {at}"), pin.origin.as_str())));
+        origins.extend(shape.event_pins.iter().enumerate().map(|(at, pin)| (format!("event pin {at}"), pin.origin.as_str())));
         origins.extend(shape.terms.iter().enumerate().map(|(at, term)| (format!("term {at}"), term.origin.as_str())));
-        origins.extend(shape.watches.iter().enumerate().map(|(at, watch)| (format!("watch {at}"), watch.origin.as_str())));
+        origins.extend(shape.crossings.iter().enumerate().map(|(at, crossing)| (format!("crossing {at}"), crossing.origin.as_str())));
+        origins.extend(shape.operating_point_variables.iter().enumerate().map(|(at, variable)| (format!("operating-point variable {at}"), variable.origin.as_str())));
+        origins.extend(shape.traces.iter().enumerate().map(|(at, trace)| (format!("trace {at}"), trace.origin.as_str())));
         origins.extend(shape.functions.iter().enumerate().map(|(at, function)| (format!("function {at}"), function.origin.as_str())));
         origins.extend(shape.reactions.iter().enumerate().map(|(at, reaction)| (format!("reaction {at}"), reaction.origin.as_str())));
         origins.into_iter().map(|(entry, origin)| Self::read(entry, origin, &text)).collect()

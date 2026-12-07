@@ -8,7 +8,7 @@
 //! finite-difference verifier of declared partials (`verify`). The
 //! crate depends on no other crate; `unsafe` lives only in `raw`, `thunk` and `caller`.
 //!
-//! Data path: `ShapeBuffer` → `Validator` → `Thunk` → `CallInstance`: a device is described by a shape, checked, exported by
+//! Data path: `ShapeBuilder` → `Validator` → `Thunk` → `CallInstance`: a device is described by a shape, checked, exported by
 //! the thunks generic over its `Device`, and called from the solver's side.
 
 #![deny(missing_docs)]
