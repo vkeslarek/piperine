@@ -196,6 +196,7 @@ of 10 000 flops costs 1.9 s. "Big" is exactly where it breaks.
 6. The engine SHALL look up a net's layout in constant time at run time, and SHALL find the net of a host write by its name in constant time. *(refined, R4: no commit looks a layout up today; the remaining callers are host writes)*
 7. The engine SHALL name an observation by its net id at run time, with no scan of net names.
 8. The engine SHALL settle the K commits due at one microstep, each on its net, in time O(K). *(added by the refinement, R5)*
+9. WHEN one device of a design reads the `HORIZON` aspect (a run-ahead device: an MCU emulator of `arduino-simulator` or `esp32-simulator` behind `device-plugins`, or the hand-written run-ahead counter of the Book's "Writing a device") THEN the `HORIZON` fixed point SHALL re-call only the reactions that read `HORIZON`, and the bench SHALL print a ns-per-flop-update for `flops10000` with one such device added at most 1.2x that of `flops10000` without it. *(added 2026-12-07 at the user's request, R11)*
 
 **Independent Test**: the three `flops` cases and the two large `pipeline` cases in one bench run; the
 ratio lines pass and every probe matches its expected value.
@@ -386,8 +387,9 @@ tracking is cheaper for it, so that datapaths and sparse control logic are both 
 | DP-32 | P1: DP-P2 the commits due at a microstep settle in O(K) (AC 8) | - | Refined, no task |
 | DP-33 | P1: DP-P3 the device side of a call allocates nothing (AC 7) | - | Refined, no task |
 | DP-34 | P2: DP-P4 per-instant work independent of the design's size (AC 5) | - | Refined, no task |
+| DP-35 | P1: DP-P2 one `HORIZON` reader costs only its own re-calls (AC 9) | - | Refined, no task |
 
-**Coverage:** 34 total, 0 mapped to tasks (no task planned yet).
+**Coverage:** 35 total, 0 mapped to tasks (no task planned yet).
 
 ## Refinement record (2026-12-07)
 
@@ -406,6 +408,7 @@ What changed against the approved text of 2026-11-22, and the evidence. Sections
 | R8 | DP-P4 AC 5 added (DP-34) | Each look-ahead instant copies the dirty set and scans it once more; `sparse10000` cannot stay within 1.2x of `counter64` otherwise | §6, N3 |
 | R9 | No text changed: the bench of record must be rewritten before it can print a gate | The harness of 2026-11-22 does not compile against `main` (renamed host types, three free functions, `known_or`) and lacks `sparse10000` and the 100 000-flop case | §8, N4 to N6 |
 | R10 | Figures labelled "measured 2026-11-22, to re-measure" | Nothing was run for this refinement, and the machine changed (OQ3) | §8, N7 |
+| R11 | DP-P2 AC 9 added (DP-35) | `HORIZON` exists for run-ahead devices, chiefly the MCU emulators of `arduino-simulator` and `esp32-simulator` (through `device-plugins`), which run their firmware ahead to the horizon. No MSL design reads it today, so without this criterion the fixed point's cost with one such device in a large design would go unmeasured, and a design with one MCU would fall back to today's cost. The bench case adds one hand-written `HORIZON`-reading device (a fixture, like the Book's run-ahead counter) to `flops10000`. The known `HORIZON` run-ahead defect (abi.md R5: the horizon is the end of the tentative step, also with a `cross`) stays owned by `device-plugins` | user, 2026-12-07; `.specs/features/arduino-simulator/discussion.md`; `.specs/features/device-plugins/idea.md` |
 
 ## Sources
 

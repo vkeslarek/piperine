@@ -104,7 +104,7 @@ order is kept; `RecordDelivery` and the parity sinks read nothing else.
 | Host write by name (§4.3) | A name index and a layout per net, built at bind | `NetNames`, `DigitalPlan::layouts` |
 
 Measured: `flops100`, `flops1000`, `flops10000`, `flops100000`, `pipeline100`, `pipeline1000`; lines
-`GATE DP-P2.1 flops10000 ns/flop <= 1.5 * flops100`, likewise `.2` and `.3`.
+`GATE DP-P2.1 flops10000 ns/flop <= 1.5 * flops100`, likewise `.2` and `.3`. For AC 9, a case `flops10000_horizon` adds one hand-written fixture device that reads `HORIZON` (a run-ahead counter, the stand-in for an MCU emulator of `arduino-simulator`/`esp32-simulator`): `GATE DP-P2.9 flops10000_horizon ns/flop <= 1.2 * flops10000`.
 
 Risk: the order of same-due commits. `take_due` sorts by `(made, statement, call)`; the index changes
 which commits are visited, not the list a due instant holds.
