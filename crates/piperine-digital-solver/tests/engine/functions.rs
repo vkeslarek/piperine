@@ -2,7 +2,7 @@
 //! in the levelized order, relaxation of cycles through `RELAX` nets, and a
 //! device fault carried with its code, tick and instance.
 
-use piperine_device_fixtures::digital::{And2, CallCounts, DataFlipFlop, BitFaulty, Inverter, DriveDisjunction, Successor};
+use piperine_device_fixtures::digital::{And2, CallCounts, CheckedParameter, DataFlipFlop, BitFaulty, Inverter, DriveDisjunction, Successor};
 use piperine_device_fixtures::binding::{Placed, PlanBinding};
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{F64, HIGH, LOW};
@@ -218,6 +218,34 @@ fn a_function_fault_carries_code_tick_and_instance() {
             assert!(message.contains("another shape"), "{message}");
         }
         other => panic!("expected a fault, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_reshape_outside_the_cone_or_off_the_shadow_is_a_fault_naming_the_function() {
+    // ABI §9.3: RESHAPE is legal for a function of the parameter cone on the shadow store, and a fault that names the
+    // function in every other call: BitFaulty is outside any cone; CheckedParameter is in the cone, called off the shadow.
+    let mut outside = FunctionEnvironment::new(FunctionDesigns::plan(vec![
+        ("front", Inverter::handle(), vec![("a", "x"), ("y", "m")]),
+        ("f", BitFaulty::handle(), vec![("a", "m"), ("y", "out")]),
+    ]))
+    .all_dirty();
+    outside.write("x", &HIGH);
+    match outside.run() {
+        Err(DigitalError::Fault { instance, message, .. }) => {
+            assert_eq!(instance, "f");
+            assert!(message.contains("function `f.fail`") && message.contains("RESHAPE"), "{message}");
+        }
+        other => panic!("expected a fault naming the function, got {other:?}"),
+    }
+    let mut off_the_shadow = FunctionEnvironment::new(FunctionDesigns::plan(vec![("c", CheckedParameter::handle(), vec![])])).all_dirty();
+    off_the_shadow.write("c.r", &500.0f64.to_le_bytes());
+    match off_the_shadow.run() {
+        Err(DigitalError::Fault { instance, message, .. }) => {
+            assert_eq!(instance, "c");
+            assert!(message.contains("function `c.setup`") && message.contains("RESHAPE"), "{message}");
+        }
+        other => panic!("expected a fault naming the function, got {other:?}"),
     }
 }
 

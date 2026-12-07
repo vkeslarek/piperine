@@ -64,6 +64,33 @@ fn a_cycle_through_no_relax_net_is_refused_naming_its_functions() {
 }
 
 #[test]
+fn a_loop_through_an_event_net_is_refused() {
+    // ABI §9.1, refusal 2: a loop is legal only through nets flagged RELAXED_LOOP_ALLOWED, and an event net has no flag.
+    // Net 0 is a discrete net, net 1 an event net: `fire` writes the event that `answer` reads.
+    let mut nets = DagDesigns::nets(1, &[]);
+    nets.push(DigitalNetSpec::event("e"));
+    let looped = vec![DagDesigns::function("fire", 0, 0, &[0], &[1]), DagDesigns::function("answer", 1, 0, &[1], &[0])];
+    match Dag::build(&looped, &nets) {
+        Err(DigitalError::Bind { rule, what }) => {
+            let text = what.join(" ");
+            assert_eq!(rule, "event loop");
+            assert!(text.contains("fire") && text.contains("answer") && text.contains("`e`"), "{text}");
+        }
+        other => panic!("expected the event loop to be refused, got {other:?}"),
+    }
+    // flagging the discrete net of the loop RELAX does not make the loop legal: it still passes through the event net
+    nets[0].relax = true;
+    match Dag::build(&looped, &nets) {
+        Err(DigitalError::Bind { rule, .. }) => assert_eq!(rule, "event loop"),
+        other => panic!("a relax net beside the event net is no way out, got {other:?}"),
+    }
+    // a chain through an event net, with no loop, is legal
+    let chain = vec![DagDesigns::function("fire", 0, 0, &[0], &[1]), DagDesigns::function("answer", 1, 0, &[1], &[2])];
+    nets.push(DigitalNetSpec::discrete("n2", 1, 1));
+    assert!(Dag::build(&chain, &nets).is_ok());
+}
+
+#[test]
 fn a_cycle_through_relax_nets_is_one_relax_step() {
     // a resolver loop: drive -> value -> drive, value flagged RELAX
     let fns = vec![

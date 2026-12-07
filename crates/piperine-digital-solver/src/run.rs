@@ -5,7 +5,7 @@
 //! Both read and write through `Store` and call devices only through
 //! `piperine_abi::caller::DeviceHandle`.
 
-use piperine_abi::caller::{ElementSource, RequestedCommit, ViewHandle};
+use piperine_abi::caller::{CallError, ElementSource, RequestedCommit, ViewHandle};
 use piperine_abi::device::ReactionOutcome;
 use piperine_abi::raw::{WHOLE_ARRAY, aspect, status};
 use piperine_abi::shape::specification::Aspect;
@@ -424,7 +424,7 @@ impl<'a> FunctionRun<'a> {
             if e.status == status::RESHAPE && cone {
                 return Err(RunStop::Reshape(inst.path.clone()));
             }
-            return Err(RunStop::Error(DigitalError::device_fault(e, at.0, &inst.path)));
+            return Err(RunStop::Error(Self::evaluate_fault(e, at, &inst.path, &node.name)));
         }
         let mut out = Vec::new();
         for (c, buf) in func.writes.iter().zip(&outputs) {
@@ -439,6 +439,17 @@ impl<'a> FunctionRun<'a> {
             out.push(Out { net, element, event, bytes });
         }
         Ok(out)
+    }
+
+    /// The fault of function `function` of the instance at `instance` answering `error`; a `RESHAPE` here is outside
+    /// the parameter cone or off the shadow store (ABI §9.3), and the fault names the function.
+    fn evaluate_fault(error: CallError, at: Instant, instance: &str, function: &str) -> DigitalError {
+        let reshape = error.status == status::RESHAPE;
+        let mut fault = DigitalError::device_fault(error, at.0, instance);
+        if let (true, DigitalError::Fault { message, .. }) = (reshape, &mut fault) {
+            *message = format!("function `{function}` answered RESHAPE outside the parameter cone or off the shadow store: {message}");
+        }
+        fault
     }
 
     /// Applies a function's outputs the way a microstep sees them.

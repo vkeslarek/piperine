@@ -293,6 +293,79 @@ fn element_commits_keep_the_last_write_per_level_and_transport_per_element() {
     assert_eq!([engine.read_element(mem, 0)[0], engine.read_element(mem, 1)[0]], [1, 1], "C3 per element");
 }
 
+/// On `go`, one reaction commits through three sites with the one `commit` entry: a value (`bit`), an element of an
+/// array (`mem[2]`) and an event (`done`).
+struct Trio;
+static TRIO: OnceLock<RawDeviceType> = OnceLock::new();
+
+impl DeviceImplementation for Trio {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, Trio::shape)
+    }
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((Trio, Self::default_shape().clone()))
+    }
+
+    fn evaluate(&self, _: FunctionIndex, _: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        Ok(())
+    }
+
+    fn react(&self, _: ReactionIndex, frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
+        frame.commit_site(CommitSiteIndex::at(0)).commit(&1u8, 0.0)?;
+        frame.commit_site(CommitSiteIndex::at(1)).element(2).commit(&1u8, 0.0)?;
+        frame.commit_site(CommitSiteIndex::at(2)).fire(0.0)?;
+        Ok(ReactionOutcome::Continue)
+    }
+}
+
+impl Trio {
+    /// pins: `bit` (0, `BIT`), `mem` (1, `BIT`, 4 elements), `done` (2, event), `go` (private event).
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let bit = builder.discrete_pin(DiscretePinSpecification::new("bit", &BIT, Linkage::port(0)));
+        let mem = builder.discrete_pin(DiscretePinSpecification::new("mem", &BIT, Linkage::port(1)).element_count(4));
+        let done = builder.event_pin(EventPinSpecification::new("done", Linkage::port(2)));
+        let go = builder.event_pin(EventPinSpecification::new("go", Linkage::private()));
+        let mut all = ReactionSpecification::new("all");
+        all.triggered_by(go);
+        all.commit_site(CommitSiteSpecification::discrete_pin(bit, 0, 1));
+        all.commit_site(CommitSiteSpecification::discrete_pin(mem, 0, 1));
+        all.commit_site(CommitSiteSpecification::event_pin(done));
+        builder.reaction(all);
+        builder.freeze().expect("the trio freezes")
+    }
+}
+
+#[test]
+fn one_commit_entry_serves_a_value_an_element_and_an_event() {
+    // ABI §8.6: `commit` is the one entry; the element is 0 for a single value and an event, below the count for an array.
+    let nets = vec![DigitalNetSpec::discrete("bit", 1, 1), DigitalNetSpec::array("mem", 1, 1, 4), DigitalNetSpec::event("done"), DigitalNetSpec::event("go")];
+    let (bit, mem) = (DigitalNetId(0), DigitalNetId(1));
+    let discrete = vec![DigitalBinding::Net(bit), DigitalBinding::Net(mem)];
+    let events = vec![DigitalBinding::Net(DigitalNetId(2)), DigitalBinding::Net(DigitalNetId(3))];
+    let mut engine = Kit::engine(nets, vec![Kit::instance::<Trio>("trio", &TRIO, "trio", discrete, events)]);
+    Kit::instant(&mut engine, DigitalTick(0));
+    engine.fire(DigitalNetId(3), DigitalTick(1)).expect("go is an event net");
+    engine.drain_observations();
+    Kit::instant(&mut engine, DigitalTick(1));
+    assert_eq!(engine.read(bit), [1], "the value site committed the value");
+    assert_eq!(engine.read_element(mem, 2), [1], "the element site committed element 2");
+    for element in [0, 1, 3] {
+        assert_eq!(engine.read_element(mem, element), [0], "no other element changed (element {element})");
+    }
+    let fired: Vec<String> = engine
+        .drain_observations()
+        .into_iter()
+        .filter_map(|observation| match observation {
+            ObserveObservation::Fire { net, .. } => Some(net),
+            _ => None,
+        })
+        .collect();
+    assert!(fired.contains(&"done".to_string()), "the event site fired its net: {fired:?}");
+}
+
 /// Always writes `1` to its scalar pin `bit`: a function, so bound to one element of an array net it is that element's writer.
 struct Holder;
 static HOLDER: OnceLock<RawDeviceType> = OnceLock::new();
