@@ -72,29 +72,54 @@ fn every_rust_listing_is_a_region_of_a_compiled_file() {
 
 #[test]
 fn the_worked_examples_give_the_values_the_chapter_states() {
-    // device-authoring#1 device-authoring#2 device-authoring#6 device-authoring#7 device-authoring#8 device-authoring#9:
-    // the whole resistor, placed twice under a 3 V source; device-authoring~ba2a245e (holds): the divider of 3 V, 1 kOhm and
-    // 2 kOhm; device-authoring~a73d5e7e (holds): "the node between the resistors is at 2 V"
-    let middle = crate::listings::resistor_by_hand::Divider::middle_node(3.0, 1.0e3, 2.0e3);
-    assert!((middle - 2.0).abs() < 1.0e-9, "3 V across 1 kOhm and 2 kOhm: {middle}");
-    let skewed = Divider::middle_node(3.0, 2.0e3, 1.0e3);
-    assert!((skewed - 1.0).abs() < 1.0e-9, "the other way round: {skewed}");
+    // device-authoring#11 device-authoring#12: the diode, in series with 1 V and 1 kOhm: the junction solves the
+    // diode equation, and the noise at the middle node is the shot noise of the current times the square of the
+    // parallel resistance of the resistor and the junction (listings::diode::)
+    let mut diode = crate::listings::diode::DiodeCircuit::new();
+    let voltage = diode.junction_voltage();
+    let current = diode.current();
+    let (is, thermal_voltage) = (1.0e-14, 0.025_865);
+    assert!((current - is * ((voltage / thermal_voltage).exp() - 1.0)).abs() < 1.0e-9, "the resistor and the junction carry the same current: {current}");
+    assert!((voltage - 0.629).abs() < 5.0e-4 && (current * 1.0e3 - 0.371).abs() < 5.0e-4, "0.629 V and 0.371 mA: {voltage} V, {current} A");
+    let conductance = is * (voltage / thermal_voltage).exp() / thermal_voltage;
+    let shot = 2.0 * 1.602_176_634e-19 * current;
+    let parallel = 1.0 / (1.0 / crate::listings::diode::DiodeCircuit::RESISTANCE + conductance);
+    assert!((shot / 1.19e-22 - 1.0).abs() < 0.005 && (1.0 / conductance - 69.8).abs() < 0.05 && (parallel - 65.2).abs() < 0.05, "{shot:e} A2/Hz, {} ohm, {parallel} ohm", 1.0 / conductance);
+    let (density, sources) = diode.noise_at_the_middle_node();
+    assert!((density / (shot * parallel * parallel) - 1.0).abs() < 1.0e-4, "the density at the middle node: {density:e} V2/Hz");
+    assert!((density / 5.05e-19 - 1.0).abs() < 0.005 && (density.sqrt() * 1.0e9 - 0.71).abs() < 0.005, "5.05e-19 V2/Hz, 0.71 nV: {density:e}");
+    assert_eq!(sources, [("diode".to_string(), "shot_noise".to_string())], "one source contributes, the diode's shot noise");
 
-    // device-authoring#17 device-authoring#18 device-authoring#19 device-authoring#20 device-authoring#21 device-authoring#22 device-authoring#23 device-authoring#24 device-authoring#25: the flip-flop, by hand and with the attributes, clocked by a net that
-    // rises at 1 us and given data that rose at 0.9 us: low before the edge, high after it
-    for (name, device_type) in [
-        ("by hand", crate::listings::flip_flop_by_hand::FlipFlop::device_type()),
-        ("with the attributes", crate::listings::flip_flop_with_attributes::FlipFlop::device_type()),
-    ] {
-        assert_eq!(crate::listings::flip_flop_by_hand::Clocked::output_at(device_type, 0.95e-6), 0, "{name}: q before the edge");
-        assert_eq!(crate::listings::flip_flop_by_hand::Clocked::output_at(device_type, 1.5e-6), 1, "{name}: q after the edge");
+    // device-authoring~8de44000 device-authoring#13: the comparator is high while plus is above minus (listings::comparator::)
+    assert_eq!(crate::listings::comparator::ComparatorRun::output(1.0, 0.5), 1, "plus above minus: high");
+    assert_eq!(crate::listings::comparator::ComparatorRun::output(0.5, 1.0), 0, "plus below minus: low");
+
+    // device-authoring~51700acd device-authoring~48d693a1 device-authoring~ac56c84b device-authoring#14 device-authoring#15 device-authoring#16 device-authoring#17 device-authoring#18: the counter
+    // (listings::counter::): out starts low, toggles at 10 us with the first period of ten counts, then every six
+    // counts (100 mV a count, 0.5 V: five), whether or not the solver rejects steps beside it
+    for with_rejections in [false, true] {
+        let run = crate::listings::counter::CounterRun { with_rejections, reset_half_period: None };
+        let outputs: Vec<u8> = [5.0e-6, 12.0e-6, 18.0e-6, 24.0e-6].iter().map(|stop| run.until(*stop).out).collect();
+        assert_eq!(outputs, [0, 1, 0, 1], "out at 5, 12, 18 and 24 us, with rejections {with_rejections}");
+        if with_rejections {
+            assert!(run.until(12.0e-6).rejected_steps > 0, "the analog circuit beside the counter makes the solver reject steps");
+        }
+        // a reset that rises at 8 us restarts the count: the wake time of the old count is gone, so the wrap that
+        // was due at 10 us does not happen, and the new one comes at 18 us
+        let reset = crate::listings::counter::CounterRun { with_rejections, reset_half_period: Some(8.0e-6) };
+        let outputs: Vec<u8> = [12.0e-6, 20.0e-6].iter().map(|stop| reset.until(*stop).out).collect();
+        assert_eq!(outputs, [0, 1], "out at 12 and 20 us after a reset at 8 us, with rejections {with_rejections}");
     }
 }
 
 #[test]
 fn the_resistor_writes_its_current_and_its_three_partials() {
-    // device-authoring#3 device-authoring#4 device-authoring#5: the function reads p, n and r, writes the current, and
-    // hands over the gradient in the order the partials were declared
+    // device-authoring~8c51fda4 device-authoring#1 device-authoring#2 device-authoring#3 device-authoring#4 device-authoring#5 device-authoring#6
+    // device-authoring#23 (listings::resistor_by_hand::): the function reads p, n and r, writes the current, and
+    // hands over the gradient in the order the partials were declared; with 3 V across 1 kOhm and 2 kOhm in series the
+    // node between the resistors is at 2 V
+    let middle = Divider::middle_node(3.0, 1.0e3, 2.0e3);
+    assert!((middle - 2.0).abs() < 1.0e-9, "3 V across 1 kOhm and 2 kOhm: {middle}");
     let handle = DeviceHandle::create(crate::listings::resistor_by_hand::Resistor::device_type(), &[]).unwrap_or_else(|error| panic!("{error}"));
     let (p, n, r) = (3.0_f64, 1.0_f64, 2.0e3_f64);
     let (p_bytes, n_bytes, r_bytes) = (p.to_le_bytes(), n.to_le_bytes(), r.to_le_bytes());
@@ -109,7 +134,7 @@ fn the_resistor_writes_its_current_and_its_three_partials() {
 
 #[test]
 fn a_read_of_the_wrong_size_is_refused_when_the_shape_is_frozen() {
-    // device-authoring~f892b685 (holds): `freeze` refuses a read of a potential as an `f32`
+    // device-authoring~5e7b4fe2 device-authoring~f0a27d4d: `freeze` refuses a read of a potential as an `f32`
     let mut builder = ShapeBuilder::new();
     let p = builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
     let mut specification = FunctionSpecification::new("probe");
@@ -118,6 +143,16 @@ fn a_read_of_the_wrong_size_is_refused_when_the_shape_is_frozen() {
     match builder.freeze() {
         Err(ShapeRefused::ByteLength(mismatch)) => assert_eq!((mismatch.given, mismatch.expected), (4, Some(8)), "an `f32` is 4 bytes, a potential 8"),
         other => panic!("the freeze should refuse a read of the wrong size: {other:?}"),
+    }
+
+    // device-authoring~9bf4907c: two ports at position 0 are refused with the rule LinkageRepeated and the name of
+    // the second pin
+    let mut builder = ShapeBuilder::new();
+    builder.continuous_pin(ContinuousPinSpecification::new("first", Linkage::port(0)));
+    builder.continuous_pin(ContinuousPinSpecification::new("second", Linkage::port(0)));
+    match builder.freeze() {
+        Err(ShapeRefused::Validation(refusal)) => assert_eq!((refusal.rule, refusal.name.as_str()), (piperine_abi::validate::Rule::LinkageRepeated, "second")),
+        other => panic!("the freeze should refuse two ports at one position: {other:?}"),
     }
 }
 
@@ -177,7 +212,9 @@ impl DeviceText {
 
 #[test]
 fn the_two_forms_of_a_device_are_one_device() {
-    // device-authoring#10 device-authoring#11 device-authoring#12: the resistor with the attributes, and the one by hand
+    // device-authoring#7 device-authoring#8 device-authoring#9 device-authoring#10 (listings::resistor_with_attributes::
+    // listings::flip_flop_with_attributes:: listings::flip_flop_by_hand::): the resistor with the attributes, and the one
+    // by hand
     assert!(DeviceText::same_tables(Resistor::device_type(), crate::listings::resistor_with_attributes::Resistor::device_type()), "equal shapes, entry by entry");
     for (positive, negative, resistance) in [(3.0, 1.0, 2.0e3), (0.7, -0.2, 47.0), (-5.0, 5.0, 1.0e6)] {
         let (hand_current, hand_partials) = DeviceText::answer(Resistor::device_type(), positive, negative, resistance);
@@ -195,20 +232,50 @@ fn the_two_forms_of_a_device_are_one_device() {
         assert_eq!(commits.len(), 2, "one commit and the outcome: {commits:?}");
         assert_eq!(commits, DeviceText::commits(with_attributes, data), "equal commits for the data {data}");
     }
+    // clocked by a net that rises at 1 us, with data that rose at 0.9 us: q is low before the edge and high after it
+    for device_type in [by_hand, with_attributes] {
+        assert_eq!(crate::listings::flip_flop_by_hand::Clocked::output_at(device_type, 0.95e-6), 0, "q before the edge");
+        assert_eq!(crate::listings::flip_flop_by_hand::Clocked::output_at(device_type, 1.5e-6), 1, "q after the edge");
+    }
+}
+
+/// The messages of the ten compile errors, as the attribute crate writes them, with the names it fills in left out.
+struct AuthoringMessages;
+
+impl AuthoringMessages {
+    /// One fragment of each message, the same words the chapter's table prints.
+    const FRAGMENTS: [&'static str; 12] = [
+        "is neither read nor written: add #[read(...)], #[write(...)], #[partials(...)] or #[commit_site(...)]",
+        "has two ABI attributes; a parameter is one entry of one list",
+        "is not a {} parameter of",
+        "reads and its type holds",
+        "a write is a `&mut T`: the function fills it",
+        "a read is taken by value: the frame gives no alignment (ABI §8.1)",
+        "a function writes, a reaction commits (ABI §7)",
+        "a reaction names the event pins that trigger it: #[reaction(triggering_events(...))]",
+        "a function returns Result<(), Fault>",
+        "a reaction returns Result<ReactionOutcome, Fault>",
+        "an ABI function is a plain method taking &self",
+        "unknown key `{key}`; `{attribute}` takes: {allowed}",
+    ];
 }
 
 #[test]
-fn the_expansion_the_chapter_prints_is_the_file_of_the_attribute_crate() {
-    // device-authoring#13 device-authoring#14 device-authoring#15 device-authoring#16: the four blocks of the expansion
-    // are consecutive lines of the golden file, in the order of the file
+fn the_compile_errors_the_chapter_prints_are_the_messages_of_the_attribute_crate() {
+    // device-authoring~84a50083 device-authoring~d77011d1 device-authoring#19 device-authoring#20 device-authoring#21
+    // device-authoring#22: the four blocks are lines of
+    // one file, and the message of the first is the one the attribute crate gives a parameter with no attribute
     let book = Book::read();
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut lines = Vec::new();
-    for id in ["device-authoring#13", "device-authoring#14", "device-authoring#15", "device-authoring#16"] {
+    for id in ["device-authoring#19", "device-authoring#20", "device-authoring#21", "device-authoring#22"] {
         let block = book.blocks().iter().find(|block| block.id().to_string() == id).unwrap_or_else(|| panic!("{id} is a block of the Book"));
         let path = block.attribute("data-held").unwrap_or_else(|| panic!("{id} names its file"));
-        assert_eq!(path, "crates/piperine-abi-macros/tests/expansion/twin_resistor.expanded.rs");
+        assert_eq!(path, "tests/book/listings/compile_errors.txt");
         lines.push(HeldText::read_line_in(root, path, block.text()).unwrap_or_else(|message| panic!("{id}: {message}")));
     }
-    assert_eq!(lines, [11, 79, 120, 137], "the lines of the golden file at which each block starts");
+    let source = std::fs::read_to_string(root.join("crates/piperine-abi-macros/src/authoring_error.rs")).expect("the attribute crate's errors");
+    for message in AuthoringMessages::FRAGMENTS {
+        assert!(source.contains(message), "the attribute crate says `{message}`");
+    }
 }

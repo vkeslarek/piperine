@@ -92,3 +92,46 @@ fn the_chapters_use_no_condescending_phrase() {
     assert_eq!(found, vec!["demo: the sentence \"Its level is, of course, a method.\" says \"of course\"", "demo: the sentence \"Obviously.\" says \"obviously\"", "demo#2: the block says \"as in rust\""]);
     assert_eq!(ListingGuard::PHRASES.len(), 9, "the nine phrases of ABI-20");
 }
+
+/// A chapter of the Book that teaches the device ABI, with the heading at which each of its four parts begins.
+struct ManualOrder {
+    /// The id of the chapter.
+    chapter: &'static str,
+    /// The headings of the concepts, the examples, the structures and the reference, in the order a chapter gives them.
+    parts: [&'static str; 4],
+}
+
+impl ManualOrder {
+    /// The chapters that teach the device ABI.
+    const CHAPTERS: [ManualOrder; 2] = [
+        ManualOrder { chapter: "abi", parts: ["What a device is", "Two devices to keep in mind", "The data types", "Reference"] },
+        ManualOrder { chapter: "device-authoring", parts: ["Three ideas before any code", "A resistor by hand", "The builder", "The seventeen attributes"] },
+    ];
+
+    /// The positions of the four headings in the text of the chapter, or the heading that is not there.
+    fn positions(&self, chapter_text: &str) -> Result<Vec<usize>, String> {
+        self.parts.iter().map(|heading| chapter_text.find(&format!(">{heading}</h")).ok_or_else(|| format!("{}: the heading `{heading}` is missing", self.chapter))).collect()
+    }
+}
+
+#[test]
+fn the_chapters_follow_the_manual_order() {
+    // ABI-17 AC 1: the chapters `abi` and `device-authoring` follow each other in the Book, and each gives concepts,
+    // then examples, then structures, then the reference
+    let book = Book::read();
+    let chapters = book.chapters();
+    let first = chapters.iter().position(|id| id == "abi").expect("the chapter abi");
+    assert_eq!(chapters[first + 1], "device-authoring", "the chapter after `abi`");
+    let html = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/book/content.html")).expect("the Book's text");
+    for order in ManualOrder::CHAPTERS {
+        let start = html.find(&format!("<section id=\"{}\"", order.chapter)).unwrap_or_else(|| panic!("the section of {}", order.chapter));
+        let end = start + html[start + 1..].find("<section id=\"").map_or(html.len() - start - 1, |next| next + 1);
+        let positions = order.positions(&html[start..end]).unwrap_or_else(|message| panic!("{message}"));
+        assert!(positions.windows(2).all(|pair| pair[0] < pair[1]), "{}: concepts, examples, structures, reference in this order: {positions:?}", order.chapter);
+    }
+    // a chapter that gives the reference before the examples is refused
+    let misordered = ManualOrder { chapter: "demo", parts: ["One", "Three", "Two", "Four"] };
+    let positions = misordered.positions("<h3>One</h3><h3>Two</h3><h3>Three</h3><h3>Four</h3>").expect("every heading is there");
+    assert!(!positions.windows(2).all(|pair| pair[0] < pair[1]), "the misordered chapter is found");
+    assert_eq!(misordered.positions("<h3>One</h3>"), Err("demo: the heading `Three` is missing".to_string()));
+}

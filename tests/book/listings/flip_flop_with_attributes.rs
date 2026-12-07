@@ -1,64 +1,55 @@
-//! The D flip-flop of the Book's chapter "Writing a device", written again with the attributes: the same device as
-//! `flip_flop_by_hand`, held to it by the test `the_two_forms_of_a_device_are_one_device`.
-
-// listing imports
-use piperine_abi::device::{Fault, ReactionOutcome};
-use piperine_abi::layout::{BIT, LOW};
-use piperine_abi::lens::CommitSiteHandle;
-use piperine_abi::shape::index::{DiscretePinIndex, EventPinIndex};
-use piperine_abi_macros::{device_code, shape_tables};
-// end listing
+//! The D flip-flop of the Book's chapter "Writing a device", written with the attributes.
 
 use std::sync::OnceLock;
 
-use piperine_abi::device::{DeviceImplementation, ParameterValues};
-use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
+use piperine_abi::layout::{BIT, LOW};
+use piperine_abi::lens::{CommitSiteHandle, FunctionFrameLens, ReactionFrameLens};
 use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
-use piperine_abi::shape::index::{FunctionIndex, ReactionIndex};
+use piperine_abi::shape::index::{DiscretePinIndex, EventPinIndex, FunctionIndex, ReactionIndex};
+use piperine_abi_macros::{device_code, shape_tables};
 
-// listing tables
-/// A D flip-flop. Its stored bit is the pin `q`, so it keeps nothing itself.
+// listing code
+/// A D flip-flop. Its stored bit is the pin `q`.
 pub struct FlipFlop;
 
 /// Where each entry of a flip-flop's shape is.
 #[shape_tables]
 pub struct FlipFlopTables {
-    #[discrete_pin(name = "clk", linkage = port(0), layout = BIT)]
-    clock: DiscretePinIndex,
-    #[discrete_pin(name = "d", linkage = port(1), layout = BIT)]
-    data: DiscretePinIndex,
-    #[discrete_pin(name = "q", linkage = port(2), layout = BIT, initial_value = LOW)]
-    stored: DiscretePinIndex,
+    #[discrete_pin(linkage = port(0), layout = BIT)]
+    clk: DiscretePinIndex,
+    #[discrete_pin(linkage = port(1), layout = BIT)]
+    d: DiscretePinIndex,
+    #[discrete_pin(linkage = port(2), layout = BIT, initial_value = LOW)]
+    q: DiscretePinIndex,
     #[event_pin(linkage = private)]
     rise: EventPinIndex,
 }
-// end listing
 
-// listing code
 #[device_code(tables = FlipFlopTables)]
 impl FlipFlop {
-    /// Fires `rise` when the clock goes from low to high.
-    #[function(name = "rise")]
-    fn sense_edge(
+    /// Fires `rise` in the microstep in which the clock goes from low to high.
+    #[function]
+    fn rising_edge(
         &self,
-        #[read(discrete_pin_value(tables.clock))] now: u8,
-        #[read(discrete_pin_previous(tables.clock))] previous: u8,
-        #[read(discrete_pin_changed(tables.clock))] changed: u8,
+        #[read(discrete_pin_value(tables.clk))] now: u8,
+        #[read(discrete_pin_previous(tables.clk))] before: u8,
+        #[read(discrete_pin_changed(tables.clk))] changed: u8,
         #[write(event_pin_fired(tables.rise))] fired: &mut u8,
     ) -> Result<(), Fault> {
-        *fired = u8::from(changed == 1 && now == 1 && previous == 0);
+        *fired = u8::from(changed == 1 && now == 1 && before == 0);
         Ok(())
     }
 
-    /// Stores the data on the rising edge, with no delay.
+    /// At a rising edge, asks for `q` to take the value of `d`.
     #[reaction(triggering_events(tables.rise))]
-    fn sample(
+    fn capture(
         &self,
-        #[read(discrete_pin_value(tables.data))] data: u8,
-        #[commit_site(discrete_pin_value(tables.stored), length = 1)] stored: CommitSiteHandle<'_, '_>,
+        #[read(discrete_pin_value(tables.d))] d: u8,
+        #[commit_site(discrete_pin_value(tables.q), length = 1)] q: CommitSiteHandle<'_, '_>,
     ) -> Result<ReactionOutcome, Fault> {
-        stored.commit(&data, 0.0)?;
+        q.commit(&d, 0.0)?;
         Ok(ReactionOutcome::Continue)
     }
 }

@@ -2273,9 +2273,9 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] the stated current and noise density are asserted by the test
-- [ ] the listing shows the gradient array and the struct read; if the compiled region carries a reasoned `#[expect]`, the chapter prints it and says in one sentence why
-- [ ] Gate check passes: Book
+- [x] the stated current and noise density are asserted by the test
+- [x] the listing shows the gradient array and the struct read; if the compiled region carries a reasoned `#[expect]`, the chapter prints it and says in one sentence why
+- [x] Gate check passes: Book
 
 **Tests**: integration
 **Gate**: book
@@ -2294,8 +2294,8 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] the counter's value after a stated time is asserted, with and without a rejected step in between
-- [ ] Gate check passes: Book
+- [x] the counter's value after a stated time is asserted, with and without a rejected step in between
+- [x] Gate check passes: Book
 
 **Tests**: integration
 **Gate**: book
@@ -2314,9 +2314,9 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] `the_chapters_follow_the_manual_order` passes for the chapter
-- [ ] `every_rust_listing_is_a_region_of_a_compiled_file`, `the_worked_examples_give_the_values_the_chapter_states`
-- [ ] Gate check passes: Book
+- [x] `the_chapters_follow_the_manual_order` passes for the chapter
+- [x] `every_rust_listing_is_a_region_of_a_compiled_file`, `the_worked_examples_give_the_values_the_chapter_states`
+- [x] Gate check passes: Book
 
 **Tests**: integration
 **Gate**: book
