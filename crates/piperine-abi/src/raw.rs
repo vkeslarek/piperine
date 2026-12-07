@@ -4,16 +4,30 @@
 //! never carries a valid kind. Beside it, the one typed view of a cell's
 //! bytes (`PlainOldData`, with `from_bytes`, `from_bytes_mut` and `as_bytes`) the lenses use.
 //!
-//! One file per section of the contract: `views`, `calls`, `shape`, `constants`; every path is re-exported here.
+//! One file per section of the contract: `views`, `calls`, `shape`, `constants`; every path is re-exported here. Beside them, until the
+//! raw layout flips, stand the structs and constants of the specification (`library`, `pins`, `analog_tables`, `code`, `frames`,
+//! and the groups at the end of `constants`) and `specified`, which measures each of them.
 
+mod analog_tables;
 mod calls;
+mod code;
 mod constants;
+mod frames;
+mod library;
+mod pins;
 mod shape;
+mod specified;
 mod views;
 
+pub use analog_tables::*;
 pub use calls::*;
+pub use code::*;
 pub use constants::*;
+pub use frames::*;
+pub use library::*;
+pub use pins::*;
 pub use shape::*;
+pub use specified::*;
 pub use views::*;
 
 #[cfg(test)]

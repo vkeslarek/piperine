@@ -6,7 +6,9 @@
 
 mod array_pins;
 mod contract;
+mod layout;
 mod layouts;
 mod shape;
+mod specification_tables;
 mod validate;
 mod view;

@@ -228,3 +228,145 @@ pub mod status {
     pub const FINISH: u32 = 4;
 }
 
+
+// ─── The constants of the specification (ABI Parts I to III) ────────────────
+//
+// Beside the present groups until the raw layout flips: the groups the specification names that the present
+// contract has no equal of, and the three named values of its own spelling.
+
+/// `WHOLE_ARRAY`: the `element` of a read that holds every element of an array as an array view (ABI §7.1).
+pub const WHOLE_ARRAY: u64 = u64::MAX;
+/// `SESSION_DEFAULT`: the index that stands for the session's own tolerance or bound (ABI §6).
+pub const SESSION_DEFAULT: u32 = u32::MAX - 1;
+
+/// `discrete_pin_flag::*` (ABI §4.2).
+pub mod discrete_pin_flag {
+    /// The store keeps no previous value and no change for the net.
+    pub const UNTRACKED: u32 = 1;
+    /// Every commit to the net is delivered to the host as a record.
+    pub const RECORD_STREAM: u32 = 2;
+    /// A dependency loop among digital functions may pass through the net.
+    pub const RELAXED_LOOP_ALLOWED: u32 = 4;
+    /// The net refuses a host write during a run.
+    pub const STRUCTURAL: u32 = 8;
+    /// The pin is a where condition.
+    pub const WHERE_CONDITION: u32 = 16;
+}
+
+/// `linkage_kind::*` (ABI §5).
+pub mod linkage_kind {
+    /// A net of the instance's own.
+    pub const PRIVATE: u32 = 1;
+    /// The net of the netlist's connection number `port_position`.
+    pub const PORT: u32 = 2;
+    /// A net the host writes under the pin's name.
+    pub const PARAMETER: u32 = 3;
+    /// The run's temperature.
+    pub const TEMPERATURE: u32 = 4;
+    /// Whether the run set its temperature.
+    pub const TEMPERATURE_GIVEN: u32 = 5;
+    /// The time resolution, in seconds.
+    pub const RESOLUTION: u32 = 6;
+    /// The analysis in course is a DC analysis.
+    pub const ANALYSIS_DC: u32 = 7;
+    /// The analysis in course is a transient.
+    pub const ANALYSIS_TRANSIENT: u32 = 8;
+    /// The analysis in course is an AC analysis.
+    pub const ANALYSIS_AC: u32 = 9;
+    /// The analysis in course is a noise analysis.
+    pub const ANALYSIS_NOISE: u32 = 10;
+    /// Fires once when an analysis starts from initial values.
+    pub const START: u32 = 11;
+    /// Fires in the settle phase of a time point.
+    pub const SETTLE: u32 = 12;
+    /// The session parameter whose name is the pin's name.
+    pub const SESSION_PARAMETER: u32 = 13;
+}
+
+/// `linkage_flag::*` (ABI §5.4).
+pub mod linkage_flag {
+    /// The pin is absent, and reads as zero bytes, when nothing provides its net.
+    pub const OPTIONAL: u32 = 1;
+}
+
+/// `term_operator::*` (ABI §6.1).
+pub mod term_operator {
+    /// Adds the value.
+    pub const DIRECT: u32 = 1;
+    /// Differentiates the value in time.
+    pub const TIME_DERIVATIVE: u32 = 2;
+    /// Uses the value as it was a delay earlier.
+    pub const DELAY: u32 = 3;
+}
+
+/// `small_signal_source_kind::*` (ABI §6.3).
+pub mod small_signal_source_kind {
+    /// A spectral density.
+    pub const NOISE: u32 = 1;
+    /// The real and imaginary part of a phasor.
+    pub const STIMULUS: u32 = 2;
+}
+
+/// `aspect::*` (ABI §7.1).
+pub mod aspect {
+    /// The iterate of a continuous pin.
+    pub const CONTINUOUS_PIN_VALUE: u32 = 1;
+    /// The bytes of a discrete pin.
+    pub const DISCRETE_PIN_VALUE: u32 = 2;
+    /// The bytes of a discrete pin before its latest change.
+    pub const DISCRETE_PIN_PREVIOUS: u32 = 3;
+    /// Whether a discrete pin changed in this microstep.
+    pub const DISCRETE_PIN_CHANGED: u32 = 4;
+    /// Whether an event pin fired in this microstep.
+    pub const EVENT_PIN_FIRED: u32 = 5;
+    /// The value of a term.
+    pub const TERM_VALUE: u32 = 6;
+    /// The delay of a `DELAY` term.
+    pub const TERM_DELAY: u32 = 7;
+    /// The value held for the present iteration of a limit.
+    pub const LIMIT_VALUE: u32 = 8;
+    /// The value a limit held before this iteration.
+    pub const LIMIT_PREVIOUS: u32 = 9;
+    /// How old the value a limit holds is.
+    pub const LIMIT_AGE: u32 = 10;
+    /// The value a limit's device proposes.
+    pub const LIMIT_PROPOSED: u32 = 11;
+    /// The value of a small-signal source, which reads as zero.
+    pub const SMALL_SIGNAL_SOURCE_VALUE: u32 = 12;
+    /// The strength of a small-signal source.
+    pub const SMALL_SIGNAL_SOURCE_STRENGTH: u32 = 13;
+    /// The value of a crossing.
+    pub const CROSSING_VALUE: u32 = 14;
+    /// The value of an operating-point variable.
+    pub const OPERATING_POINT_VARIABLE_VALUE: u32 = 15;
+    /// The record of a trace.
+    pub const TRACE_RECORD: u32 = 16;
+    /// The time of the solve or instant.
+    pub const TIME: u32 = 17;
+    /// The frequency of the sweep point.
+    pub const FREQUENCY: u32 = 18;
+    /// Whether the solve is an equilibrium solve.
+    pub const EQUILIBRIUM: u32 = 19;
+    /// The continuation conductance.
+    pub const MINIMUM_CONDUCTANCE: u32 = 20;
+    /// The continuation scale of the independent sources.
+    pub const SOURCE_SCALE: u32 = 21;
+    /// The last tick not after the instant.
+    pub const TICK: u32 = 22;
+    /// The last tick through which nothing a reaction reads can change.
+    pub const HORIZON: u32 = 23;
+    /// A bound on the next transient step.
+    pub const STEP_BOUND: u32 = 24;
+}
+
+/// `function_flag::*` (ABI §7).
+pub mod function_flag {
+    /// The function writes a limit and the terms that depend on it in one call.
+    pub const OWNS_LIMIT_CORRECTION: u32 = 1;
+}
+
+/// `commit_site_flag::*` (ABI §7).
+pub mod commit_site_flag {
+    /// Each commit through the site removes every pending commit of the site.
+    pub const REPLACES_PENDING: u32 = 1;
+}
