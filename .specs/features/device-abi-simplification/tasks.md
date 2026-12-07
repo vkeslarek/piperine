@@ -2570,9 +2570,9 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] each row's MSL listing compiles and its shape holds the entry the row names
-- [ ] every block of the section has an inventory row `run` or `held`; every sentence that states a value has a claim row
-- [ ] Gate check passes: Book
+- [x] each row's MSL listing compiles and its shape holds the entry the row names
+- [x] every block of the section has an inventory row `run` or `held`; every sentence that states a value has a claim row
+- [x] Gate check passes: Book
 
 **Tests**: integration
 **Gate**: book

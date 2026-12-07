@@ -1,11 +1,10 @@
 //! Scope: chapter 18 of the Book, "The device ABI": the resistor and
 //! the D flip-flop the chapter shows in MSL, compiled and run through `piperine::`, with the values the
 //! chapter states about them (a divider of 1 kOhm and 2 kOhm across 3 V holds 2 V, the flip-flop's output
-//! starts low and takes its input at the rising edge). The chapter and chapter 19, "Writing a device",
-//! teach the device ABI that the feature `device-abi-simplification` implements: their `rust` and `text`
-//! listings are `shown` rows and their other sentences `prose` rows under the gap X10 of `GAPS.md`, which
-//! that feature closes by compiling and running each one. Each test opens with the inventory ids it
-//! holds, from `tests/book/inventory.tsv`.
+//! starts low and takes its input at the rising edge), the devices it follows through every phase, and the guards of
+//! its outline, its vocabulary and its order. Its `rust` listings are regions of `piperine-abi` (`abi_structures`),
+//! its tables are held in `abi_reference` and the table "What your MSL becomes" in `abi_msl_rows`. Each test opens
+//! with the inventory ids it holds, from `tests/book/inventory.tsv`.
 
 use crate::support;
 

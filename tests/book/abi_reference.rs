@@ -20,7 +20,7 @@ use support::chapter::Chapter;
 use support::rust_listing::HeldText;
 
 /// The tables of the section "Reference", read from the Book's text.
-struct ReferenceTables {
+pub(crate) struct ReferenceTables {
     /// The HTML of the section, from its heading to the next section of the chapter.
     html: String,
 }
@@ -28,6 +28,18 @@ struct ReferenceTables {
 impl ReferenceTables {
     /// The headings of the tables of the section: what each names of the specification follows `(ABI`.
     const HEADINGS: [&'static str; 7] = ["The nine kinds", "The eleven tables", "The thirteen linkages", "The twenty-four aspects", "Who may use an aspect", "The entry points", "The nine rules"];
+
+    /// The tables of the text `html`, which starts at a heading.
+    pub(crate) fn of(html: &str) -> ReferenceTables {
+        ReferenceTables { html: html.to_string() }
+    }
+
+    /// The rows of the first table of the text, each a list of the cells' HTML.
+    pub(crate) fn table_rows(&self) -> Vec<Vec<String>> {
+        let body = &self.html[self.html.find("<tbody>").expect("a table") + 7..];
+        let body = &body[..body.find("</tbody>").expect("a table closes")];
+        body.split("<tr>").skip(1).map(|row| row.split("<td>").skip(1).map(|cell| cell[..cell.find("</td>").unwrap_or(cell.len())].to_string()).collect()).collect()
+    }
 
     /// The section of the Book.
     fn read() -> ReferenceTables {
@@ -38,13 +50,13 @@ impl ReferenceTables {
     }
 
     /// The text of a cell: no tags, the entities of the Book decoded.
-    fn plain(cell: &str) -> String {
+    pub(crate) fn plain(cell: &str) -> String {
         let mut text = String::new();
         let mut inside = false;
         for character in cell.chars() {
             match character {
                 '<' => inside = true,
-                '>' => inside = false,
+                '>' if inside => inside = false,
                 _ if !inside => text.push(character),
                 _ => {}
             }

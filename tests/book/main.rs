@@ -28,6 +28,7 @@ mod support {
 }
 
 mod abi;
+mod abi_msl_rows;
 mod abi_reference;
 mod abi_structures;
 mod analog;
