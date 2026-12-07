@@ -1,8 +1,8 @@
 //! The lowering of step A of the migration (proposal §7.2): what a
 //! [`ShapeBuilder`] holds, written as the present raw `Shape`, item by item.
 //! The three pin tables become one list of pins (the parameters in the order
-//! they were declared, then the ports in the order of their positions, then
-//! every other pin in the order of the builder calls, across the tables); a linkage becomes a role and a global; the analog tables become
+//! they were declared, then every other pin in the order of the builder calls,
+//! across the tables, the ports among them sorted by position); a linkage becomes a role and a global; the analog tables become
 //! inputs and watches; a step bound becomes a `CAP` watch; a stimulus
 //! strength becomes the two cells `RE` and `IM`. Written to be deleted when
 //! the raw layout flips (step D).
@@ -81,6 +81,18 @@ pub struct Lowering<'b> {
     buffer: ShapeBuffer,
     /// The present index of every pin.
     pins: LoweredPins,
+    /// The `CAP` watches, one per step-bound write: where the next one the writes name is, and how many there are.
+    caps: CapWatches,
+}
+
+/// The `CAP` watches of a shape: written after the crossings, one per step-bound write in function and write order,
+/// and handed out in that order as the writes are lowered.
+#[derive(Clone, Copy, Debug, Default)]
+struct CapWatches {
+    /// The present index of the next `CAP` watch a step-bound write names.
+    next: u32,
+    /// How many there are.
+    count: usize,
 }
 
 impl<'b> Lowering<'b> {
@@ -89,7 +101,7 @@ impl<'b> Lowering<'b> {
 
     /// Writes what `builder` holds as a present raw shape, every table in the order of proposal §7.2.
     pub fn of(builder: &'b ShapeBuilder) -> Result<PresentShape, ShapeRefused> {
-        let mut lowering = Lowering { builder, buffer: ShapeBuffer::new(), pins: LoweredPins::default() };
+        let mut lowering = Lowering { builder, buffer: ShapeBuffer::new(), pins: LoweredPins::default(), caps: CapWatches::default() };
         lowering.lower_pins()?;
         lowering.lower_terms()?;
         lowering.lower_inputs();
@@ -105,9 +117,10 @@ impl<'b> Lowering<'b> {
 
     // ─── Pins ───────────────────────────────────────────────────────────────
 
-    /// The rows of the three pin tables in present order: parameters in the order they were declared, ports by
-    /// position, then the rest in the order of the builder calls, across the three tables. A parameter is
-    /// linked and written by its name (ABI §5.2), so two of one name are refused.
+    /// The rows of the three pin tables in present order: the parameters in the order they were declared, then every
+    /// other pin in the order of the builder calls, across the three tables, the ports among them filling the places
+    /// of the ports sorted by position. A producer that calls its ports in position order keeps its present order. A
+    /// parameter is linked and written by its name (ABI §5.2), so two of one name are refused.
     fn pin_order(&self) -> Result<Vec<TablePin>, ShapeRefused> {
         let every = self.every_pin();
         let parameters: Vec<&(TablePin, Linkage, &str)> = every.iter().filter(|row| row.1.kind() == LinkageKind::Parameter).collect();
@@ -121,8 +134,12 @@ impl<'b> Lowering<'b> {
         if ports.iter().enumerate().any(|(rank, row)| row.1.port_position() as usize != rank) {
             return Err(ShapeRefused::PortPositions { positions });
         }
-        let rest = every.iter().filter(|row| !matches!(row.1.kind(), LinkageKind::Port | LinkageKind::Parameter));
-        Ok(parameters.into_iter().chain(ports).chain(rest).map(|row| row.0).collect())
+        let mut sorted_ports = ports.into_iter();
+        let rest = every.iter().filter(|row| row.1.kind() != LinkageKind::Parameter).map(|row| match row.1.kind() {
+            LinkageKind::Port => sorted_ports.next().map_or(row.0, |port| port.0),
+            _ => row.0,
+        });
+        Ok(parameters.into_iter().map(|row| row.0).chain(rest.collect::<Vec<_>>()).collect())
     }
 
     /// Every row of the three pin tables with its linkage and name, in the order of the builder calls that added
@@ -287,7 +304,8 @@ impl<'b> Lowering<'b> {
         WatchSpec { name, origin, kind, layout, event: DEFAULT, ttol: DEFAULT, etol: DEFAULT }
     }
 
-    /// The crossings, then the operating-point variables, then the traces, as one list of watches.
+    /// The crossings, then one `CAP` watch per step-bound write, then the operating-point variables, then the traces,
+    /// as one list of watches: the `CAP` watches sit where the plan put them before the authoring surface.
     fn lower_watches(&mut self) -> Result<(), ShapeRefused> {
         let builder = self.builder;
         for crossing in builder.crossings.iter().map(KeptCrossing::view) {
@@ -295,6 +313,14 @@ impl<'b> Lowering<'b> {
             let event = LoweredPins::of(&self.pins.event, "event_pins", &entry, crossing.event_pin.position())?;
             let (ttol, etol) = (self.tolerance(crossing.time_tolerance, &entry)?, self.tolerance(crossing.value_tolerance, &entry)?);
             self.buffer.watch(WatchSpec { event, ttol, etol, ..Self::watch_of(crossing.name, crossing.origin, watch::CROSS, &F64) });
+        }
+        self.caps = CapWatches { next: builder.crossings.len() as u32, count: 0 };
+        for function in builder.functions.iter().map(KeptFunction::view) {
+            for (position, _) in function.writes.iter().enumerate().filter(|(_, typed)| typed.write.aspect() == Aspect::StepBound) {
+                let name = format!("step_bound:{}:{position}", function.name);
+                self.buffer.watch(Self::watch_of(&name, function.origin, watch::CAP, &F64));
+                self.caps.count += 1;
+            }
         }
         // Only a `CROSS` watch reads `event`. A `VAR` writes 0 there, as the worked example of the previous contract
         // (abi.md §11.2, the present diode) does; `TRACE` and `CAP` write `DEFAULT`, as the plan does.
@@ -372,12 +398,13 @@ impl<'b> Lowering<'b> {
         Ok((cells, elements))
     }
 
-    /// The present cells one write names: one, or the two of a stimulus strength. A step bound adds its `CAP` watch,
-    /// named for the function and the write.
-    fn write_cells(&mut self, write: &Write, entry: &str, function: &FunctionSpecification<'_>, position: usize) -> Result<Vec<ShapeCell>, ShapeRefused> {
+    /// The present cells one write names: one, or the two of a stimulus strength. A step bound names the next of the
+    /// `CAP` watches `lower_watches` wrote, one per step-bound write, named for the function and the write.
+    fn write_cells(&mut self, write: &Write, entry: &str) -> Result<Vec<ShapeCell>, ShapeRefused> {
         let index = write.index();
         let at = |kind: u32, index: u32, part: u32| vec![ShapeCell { kind, index, part }];
         let watches = (self.builder.crossings.len(), self.builder.operating_point_variables.len(), self.builder.traces.len());
+        let before_variables = watches.0 + self.caps.count;
         match write.aspect() {
             Aspect::DiscretePinValue => Ok(at(cell::PIN, LoweredPins::of(&self.pins.discrete, "discrete_pins", entry, index)?, part::VALUE)),
             Aspect::EventPinFired => Ok(at(cell::PIN, LoweredPins::of(&self.pins.event, "event_pins", entry, index)?, part::CHANGED)),
@@ -388,12 +415,13 @@ impl<'b> Lowering<'b> {
             Aspect::SmallSignalSourceStrength => self.strength_cells(entry, index),
             Aspect::CrossingValue => Ok(at(cell::WATCH, Self::row(entry, "crossings", watches.0, index, 0)?, part::VALUE)),
             Aspect::OperatingPointVariableValue => {
-                Ok(at(cell::WATCH, Self::row(entry, "operating_point_variables", watches.1, index, watches.0)?, part::VALUE))
+                Ok(at(cell::WATCH, Self::row(entry, "operating_point_variables", watches.1, index, before_variables)?, part::VALUE))
             }
-            Aspect::TraceRecord => Ok(at(cell::WATCH, Self::row(entry, "traces", watches.2, index, watches.0 + watches.1)?, part::VALUE)),
+            Aspect::TraceRecord => Ok(at(cell::WATCH, Self::row(entry, "traces", watches.2, index, before_variables + watches.1)?, part::VALUE)),
             Aspect::StepBound => {
-                let name = format!("step_bound:{}:{position}", function.name);
-                Ok(at(cell::WATCH, self.buffer.watch(Self::watch_of(&name, function.origin, watch::CAP, &F64)), part::VALUE))
+                let watch = self.caps.next;
+                self.caps.next += 1;
+                Ok(at(cell::WATCH, watch, part::VALUE))
             }
             aspect => Err(ShapeRefused::AspectNotAllowed { entry: entry.to_string(), aspect, access: "write" }),
         }
@@ -412,8 +440,8 @@ impl<'b> Lowering<'b> {
     /// The writes of a function as cells, and where each write starts among them.
     fn lower_writes(&mut self, function: &FunctionSpecification<'_>, entry: &str) -> Result<LoweredWrites, ShapeRefused> {
         let mut lowered = LoweredWrites { cells: Vec::new(), starts: Vec::new() };
-        for (position, typed) in function.writes.iter().enumerate() {
-            let cells = self.write_cells(&typed.write, entry, function, position)?;
+        for typed in &function.writes {
+            let cells = self.write_cells(&typed.write, entry)?;
             lowered.starts.push((lowered.cells.len() as u32, cells.len() == 2));
             lowered.cells.extend(cells);
         }
@@ -518,7 +546,7 @@ mod tests {
     }
 
     #[test]
-    fn the_three_pin_tables_lower_to_parameters_in_declared_order_then_ports_by_position_then_the_rest() {
+    fn the_three_pin_tables_lower_to_parameters_in_declared_order_then_the_rest_in_call_order_with_the_ports_by_position() {
         let mut builder = ShapeBuilder::new();
         builder.continuous_pin(ContinuousPinSpecification::new("inner", Linkage::private()));
         builder.continuous_pin(ContinuousPinSpecification::new("second", Linkage::port(1)));
@@ -528,11 +556,11 @@ mod tests {
         builder.discrete_pin(DiscretePinSpecification::new("state", &BYTE, Linkage::private()));
         builder.event_pin(EventPinSpecification::new("third", Linkage::port(2)));
         builder.event_pin(EventPinSpecification::new("tick", Linkage::private()));
-        assert_eq!(Lowered::of(&builder).pin_names(), ["zeta", "alpha", "first", "second", "third", "inner", "state", "tick"]);
+        assert_eq!(Lowered::of(&builder).pin_names(), ["zeta", "alpha", "inner", "first", "second", "state", "third", "tick"]);
     }
 
     #[test]
-    fn the_pins_that_are_neither_parameters_nor_ports_keep_the_order_of_the_builder_calls_across_the_tables() {
+    fn the_pins_that_are_not_parameters_keep_the_order_of_the_builder_calls_across_the_tables() {
         let mut builder = ShapeBuilder::new();
         builder.discrete_pin(DiscretePinSpecification::new("carrier", &BYTE, Linkage::private()));
         builder.event_pin(EventPinSpecification::new("changed", Linkage::private()));
@@ -540,7 +568,7 @@ mod tests {
         builder.discrete_pin(DiscretePinSpecification::new("record", &F64, Linkage::private()));
         builder.event_pin(EventPinSpecification::new("start", Linkage::start()));
         builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
-        assert_eq!(Lowered::of(&builder).pin_names(), ["p", "carrier", "changed", "flow", "record", "start"]);
+        assert_eq!(Lowered::of(&builder).pin_names(), ["carrier", "changed", "flow", "record", "start", "p"]);
     }
 
     #[test]
@@ -614,8 +642,8 @@ mod tests {
     #[test]
     fn a_session_default_lowers_to_default_and_a_tolerance_pin_to_its_present_index() {
         let mut builder = ShapeBuilder::new();
-        let tolerance = builder.discrete_pin(DiscretePinSpecification::new("tolerance", &F64, Linkage::private()));
         let node = builder.continuous_pin(ContinuousPinSpecification::new("node", Linkage::port(0)));
+        let tolerance = builder.discrete_pin(DiscretePinSpecification::new("tolerance", &F64, Linkage::private()));
         let derivative = TermSpecification::new("charge", TermOperator::TimeDerivative, TermEnd::Pin(node), TermEnd::Ground)
             .state_tolerance(ToleranceSource::Pin(tolerance));
         builder.term(derivative);
@@ -678,7 +706,7 @@ mod tests {
     }
 
     #[test]
-    fn each_step_bound_write_lowers_to_a_cap_watch_after_the_others_and_a_write_to_it() {
+    fn each_step_bound_write_lowers_to_a_cap_watch_after_the_crossings_and_before_the_traces_and_a_write_to_it() {
         let mut builder = ShapeBuilder::new();
         builder.trace(TraceSpecification::new("record", &F64));
         let mut function = FunctionSpecification::new("bounds").origin("a.msl:1:1");
@@ -688,11 +716,11 @@ mod tests {
         builder.function(function);
         let lowered = Lowered::of(&builder);
         let watches: Vec<(&str, u32, &str)> = lowered.shape().watches.iter().map(|watch| (watch.name.as_str(), watch.kind, watch.origin.as_str())).collect();
-        assert_eq!(watches, [("record", watch::TRACE, ""), ("step_bound:bounds:0", watch::CAP, "a.msl:1:1"), ("step_bound:bounds:2", watch::CAP, "a.msl:1:1")]);
+        assert_eq!(watches, [("step_bound:bounds:0", watch::CAP, "a.msl:1:1"), ("step_bound:bounds:2", watch::CAP, "a.msl:1:1"), ("record", watch::TRACE, "")]);
         assert_eq!(lowered.function_writes(0), [
-            Lowered::cell(cell::WATCH, 1, part::VALUE),
             Lowered::cell(cell::WATCH, 0, part::VALUE),
             Lowered::cell(cell::WATCH, 2, part::VALUE),
+            Lowered::cell(cell::WATCH, 1, part::VALUE),
         ]);
     }
 

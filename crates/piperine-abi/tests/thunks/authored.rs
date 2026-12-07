@@ -205,7 +205,7 @@ fn a_device_on_the_new_traits_is_created_evaluated_and_runs_its_reactions_throug
     let device_type = Tap::device_type();
     assert_eq!(device_type.name().as_str(), "tap");
     let names: Vec<&str> = device_type.prototype().pins.iter().map(|pin| pin.name.as_str()).collect();
-    assert_eq!(names, ["gain", "bias", "p", "n", "clock", "q", "memory", "done"], "parameters as declared, then ports, then the rest");
+    assert_eq!(names, ["gain", "bias", "q", "p", "n", "clock", "memory", "done"], "parameters as declared, then the rest in call order, ports by position");
     let handle = Handle::create(device_type, &[(0, &5.0f64.to_le_bytes()), (1, &7.0f64.to_le_bytes())]).expect("the tap is created");
     let (written, partials) = TapCalls::current(&handle, 2.0, 0.5, 5.0);
     assert_eq!(written, [5.0, 7.0, 7.5], "RE and IM of the stimulus, then the term one cell later");
