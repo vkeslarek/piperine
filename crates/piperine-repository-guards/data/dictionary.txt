@@ -1783,6 +1783,7 @@ missing
 mistake
 mistyped
 misuse
+misuses
 mix
 mixed
 mixing

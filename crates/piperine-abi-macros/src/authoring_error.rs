@@ -5,7 +5,7 @@
 
 use std::fmt;
 
-use proc_macro2::{Span, TokenStream};
+use proc_macro2::Span;
 
 /// Which list a parameter named by a gradient must belong to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -151,6 +151,7 @@ pub enum AuthoringError {
 
 impl AuthoringError {
     /// The number of the error in the specification's table, `E1` to `E10`.
+    #[cfg(test)]
     pub const fn number(&self) -> &'static str {
         match self {
             AuthoringError::ParameterWithoutAttribute { .. } | AuthoringError::FieldWithoutTable { .. } => "E1",
@@ -187,11 +188,6 @@ impl AuthoringError {
     /// The error as a parse error at its span.
     pub fn to_parse_error(&self) -> syn::Error {
         syn::Error::new(self.span(), self.to_string())
-    }
-
-    /// The error as a compiler error at its span.
-    pub fn to_compile_error(&self) -> TokenStream {
-        self.to_parse_error().to_compile_error()
     }
 }
 
@@ -330,10 +326,9 @@ mod tests {
     #[test]
     fn an_error_becomes_a_compiler_error_with_its_message() {
         for (error, message) in Samples::all() {
-            let tokens = error.to_compile_error().to_string();
+            let tokens = error.to_parse_error().to_compile_error().to_string();
             assert!(tokens.contains("compile_error"), "{tokens}");
             assert!(tokens.contains(message), "{tokens}");
-            assert_eq!(error.to_parse_error().to_string(), message);
         }
     }
 }

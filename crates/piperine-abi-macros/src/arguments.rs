@@ -138,6 +138,7 @@ impl AttributeName {
     }
 
     /// Whether the attribute is one of the four macros, not a helper that sits beside the author's declarations.
+    #[cfg(test)]
     pub const fn is_macro(self) -> bool {
         matches!(self, AttributeName::ShapeTables | AttributeName::DeviceCode | AttributeName::Function | AttributeName::Reaction)
     }
