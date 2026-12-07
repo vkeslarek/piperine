@@ -59,3 +59,16 @@ with a socket, and its cost per sync.
 3. Firmware input: an ELF/bin built by ESP-IDF or arduino-cli; do we accept only that?
 4. Renode first, or keep QEMU as the first target if Renode's ESP32 models turn out too partial?
 5. Electrical fidelity of a pin (ideal logic vs an output stage with resistance, pull-ups, 3.3 V).
+
+## Direction: next I/O point, `HORIZON` only a hint (user, 2026-12-07)
+
+The arduino-simulator discussion gives the same rule, "Direction: run to the next I/O point,
+rollback only under an armed interrupt". It is the pull-on-read scheme above, made independent of
+`HORIZON`:
+- Writes are commits at their virtual time.
+- Reads are meeting points: a wake at the read's time, then the solver catches up.
+- `HORIZON` is only a hint to skip work.
+
+Renode's state save/load is costly. So under an armed input interrupt, the core speculates at most a
+short bounded window: the quantum shrinks while an interrupt is armed. Rollback is used only if that
+proves too coarse.
