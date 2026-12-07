@@ -2,7 +2,9 @@
 //! run through `ApiProject` and `Session`, a model the Book shows refused is asserted refused with the codes and messages
 //! the tool gives, and the two guards read the Book's text itself: `inventory_guard` (every block has one row of
 //! `tests/book/inventory.tsv`) and `claims_guard` (every sentence that states a value or an outcome has a row).
-//! One module per chapter; the support modules the chapters share are declared once, here.
+//! One module per chapter; the support modules the chapters share are declared once, here. The files under
+//! `tests/book/listings/` are the Rust listings of the Book: each is a module of this target, so a listing the Book
+//! prints is a region of a file that compiled (`listing_guard` holds the two to each other).
 
 #[path = "support"]
 mod support {
@@ -16,6 +18,7 @@ mod support {
     pub mod printed;
     pub mod records;
     pub mod refusal;
+    pub mod rust_listing;
     pub mod standard_library;
     pub mod value_file;
 }
@@ -27,12 +30,14 @@ mod claims_guard;
 mod cli;
 mod compiler;
 mod core_std;
+mod device_authoring;
 mod digital;
 mod errors;
 mod generics;
 mod host;
 mod inventory_guard;
 mod language;
+mod listing_guard;
 mod mixed_design;
 mod modules;
 mod natures;

@@ -2190,8 +2190,8 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] each guard has a test of a violating chapter text
-- [ ] Gate check passes: Book
+- [x] each guard has a test of a violating chapter text
+- [x] Gate check passes: Book
 
 **Tests**: integration
 **Gate**: book

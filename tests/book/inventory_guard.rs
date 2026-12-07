@@ -85,7 +85,8 @@ impl Guard<'_> {
         offences
     }
 
-    /// The test of a `run` row names the row and runs the model.
+    /// The test of a `run` row of an `msl` block names the row and runs the model. A `rust` block that runs is a
+    /// region of a compiled file, and `listing_guard` holds its test to the module of that file.
     fn run_tests_that_do_not_run(&self) -> Vec<String> {
         self.rows_whose_test_lacks(Verdict::Run, ".run(", "run the model with `.run(`")
     }
@@ -95,12 +96,16 @@ impl Guard<'_> {
         self.rows_whose_test_lacks(Verdict::Refused, "Refusal::expect(", "assert the refusal with `Refusal::expect(`")
     }
 
-    /// The rows of `verdict` whose covering test does not name the row's id or does not contain
+    /// The rows of `verdict` over `msl` blocks whose covering test does not name the row's id or does not contain
     /// `call`; `what` says what the test must do.
     fn rows_whose_test_lacks(&self, verdict: Verdict, call: &str, what: &str) -> Vec<String> {
         let mut offences = Vec::new();
         for row in self.inventory.blocks().into_iter().filter(|row| row.verdict == verdict) {
+            let block = BlockId::parse(&row.id).and_then(|id| self.book.blocks().iter().find(|block| *block.id() == id));
             let Ok(test) = self.coverage.resolve(&row.covered_by) else { continue };
+            if block.is_some_and(|block| block.language() != "msl") {
+                continue;
+            }
             if !test.body().contains(&row.id) {
                 offences.push(format!("{}: its test `{}` never names the row", row.id, row.covered_by));
             }

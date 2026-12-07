@@ -1365,6 +1365,7 @@ version = "0.4.0"
 dependencies = [
  "num-complex",
  "piperine-abi",
+ "piperine-abi-macros",
  "piperine-api",
  "piperine-cli",
  "piperine-ir",

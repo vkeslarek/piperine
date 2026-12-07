@@ -95,16 +95,20 @@ impl Verdict {
 
     /// Whether a block row may carry this verdict: `msl` blocks run, are refused or are a
     /// fragment; a listing (`data-cli-output`, or `data-host-run` and `data-host-output` of the host chapter) is held; a `diag` block holds, diverges, is
-    /// unraised or disputed; `sh`, `toml`, other `text` and `rust` blocks are shown; any block may
-    /// be pending.
+    /// unraised or disputed; a `rust` block that prints a region of a compiled file (`data-listing`) runs; a block
+    /// that prints lines of a file another test pins (`data-held`) is held; other `sh`, `toml`, `text` and `rust`
+    /// blocks are shown; any block may be pending.
     pub fn fits(&self, block: &Block) -> bool {
         let listing = ["data-cli-output", "data-host-run", "data-host-output"].iter().any(|name| block.attribute(name).is_some());
+        let region = block.language() == "rust" && block.attribute("data-listing").is_some();
+        let pinned = block.attribute("data-held").is_some();
         match self {
             Verdict::Pending => true,
-            Verdict::Held => listing,
-            Verdict::Run | Verdict::Refused | Verdict::Fragment => block.language() == "msl" && !listing,
+            Verdict::Held => listing || pinned,
+            Verdict::Run => (block.language() == "msl" && !listing) || region,
+            Verdict::Refused | Verdict::Fragment => block.language() == "msl" && !listing,
             Verdict::Holds | Verdict::Diverges | Verdict::Unraised | Verdict::Disputed => block.language() == "diag",
-            Verdict::Shown => !listing && matches!(block.language(), "sh" | "toml" | "text" | "rust"),
+            Verdict::Shown => !listing && !region && !pinned && matches!(block.language(), "sh" | "toml" | "text" | "rust"),
             Verdict::Binary | Verdict::Prose => false,
         }
     }
@@ -132,11 +136,13 @@ impl Row {
     }
 
     /// The row a block gets before any chapter task settles it: a listing is held by the CLI test
-    /// that holds every listing, a `sh`, `toml`, `text` or `rust` block is shown, any other is pending.
+    /// that holds every listing, a `sh`, `toml`, `text` or `rust` block is shown, any other is pending, and so is a
+    /// block that prints a region of a compiled file or lines another test pins, until a test of its own holds it.
     pub fn first_of(block: &Block) -> Row {
+        let marked = block.attribute("data-listing").is_some() || block.attribute("data-held").is_some();
         let (verdict, covered_by) = match (block.attribute("data-cli-output"), block.language()) {
             (Some(_), _) => (Verdict::Held, "piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints"),
-            (None, "sh" | "toml" | "text" | "rust") => (Verdict::Shown, "-"),
+            (None, "sh" | "toml" | "text" | "rust") if !marked => (Verdict::Shown, "-"),
             (None, _) => (Verdict::Pending, "-"),
         };
         let text = block.attribute("data-cli-output").unwrap_or("-").to_string();

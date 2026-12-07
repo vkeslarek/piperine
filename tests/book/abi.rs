@@ -10,8 +10,12 @@
 use crate::support;
 
 use piperine::TableCell;
+use support::book::Book;
 use support::chapter::Chapter;
 use support::faulty::Faulty;
+use support::inventory::{Row, Verdict};
+
+use crate::listing_guard::{ListingGuard, Planted, Tree};
 
 #[test]
 fn two_resistors_of_one_shape_divide_a_source_by_their_values() {
@@ -51,4 +55,40 @@ fn the_abi_chapter_describes_the_unreleased_contract() {
     for gone in ["known byte", "commit_with", "HAS_KNOWN", "known: 1"] {
         assert!(!chapter.contains(gone), "the ABI chapter still says {gone}");
     }
+}
+
+#[test]
+fn no_listing_of_the_abi_chapters_is_only_shown() {
+    // ABI-18 AC 4: every block of the two chapters runs or is held; none is shown, pending or refused
+    ListingGuard::expect_none("no listing of the ABI chapters is only shown", Tree::read().guard().listings_only_shown());
+
+    // a planted chapter: its command is `shown`, and a region whose row falls back to `shown` or `pending` is found
+    let planted = Planted::clean();
+    assert_eq!(planted.judged(&planted.rows, &|guard| guard.listings_only_shown()), vec!["demo#4: the `sh` block is `shown`; a listing of this chapter runs or is held"]);
+    let mut waiting = planted.rows.clone();
+    waiting[1].verdict = Verdict::Pending;
+    waiting.pop();
+    let found = planted.judged(&waiting, &|guard| guard.listings_only_shown());
+    assert_eq!(found, vec!["demo#2: the `rust` block is `pending`; a listing of this chapter runs or is held", "demo#4: the block has no row"]);
+    // the verdicts fit: a region runs and is never only shown, a pinned block is held, a plain `rust` block is shown
+    let (region, pinned) = (&planted.book.blocks()[0], &planted.book.blocks()[2]);
+    assert!(Verdict::Run.fits(region) && !Verdict::Shown.fits(region) && !Verdict::Held.fits(region), "a region runs");
+    assert!(Verdict::Held.fits(pinned) && !Verdict::Shown.fits(pinned) && !Verdict::Run.fits(pinned), "a pinned block is held");
+    assert_eq!(Row::first_of(region).verdict, Verdict::Pending, "a region waits for its test");
+    let plain = Book::from_html("<section id=\"demo\" class=\"chapter\"><pre data-lang=\"rust\">let x = 1;</pre></section>".to_string());
+    assert!(Verdict::Shown.fits(&plain.blocks()[0]) && !Verdict::Run.fits(&plain.blocks()[0]) && !Verdict::Held.fits(&plain.blocks()[0]), "a plain block is shown");
+}
+
+#[test]
+fn the_chapters_use_no_condescending_phrase() {
+    // ABI-20: none of the nine phrases, in a sentence or in a block, whatever its case
+    ListingGuard::expect_none("the chapters use no condescending phrase", Tree::read().guard().condescending_phrases());
+
+    let planted = Planted::clean();
+    assert!(planted.judged(&planted.rows, &|guard| guard.condescending_phrases()).is_empty(), "the planted chapter talks down to nobody");
+    let chapter = Planted::CHAPTER.replace("Its level is a method.", "Its level is, of course, a method. Obviously.").replace("/// The level.", "/// The level, as in Rust.");
+    let rude = Planted::with_chapter(&chapter);
+    let found = rude.judged(&rude.rows, &|guard| guard.condescending_phrases());
+    assert_eq!(found, vec!["demo: the sentence \"Its level is, of course, a method.\" says \"of course\"", "demo: the sentence \"Obviously.\" says \"obviously\"", "demo#2: the block says \"as in rust\""]);
+    assert_eq!(ListingGuard::PHRASES.len(), 9, "the nine phrases of ABI-20");
 }
