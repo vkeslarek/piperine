@@ -10,7 +10,16 @@ use piperine_device_fixtures::assembly::{Circuits, AssemblySolves};
 use std::collections::HashSet;
 
 use piperine_abi::caller::DeviceHandle;
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
+use piperine_abi::lens::FunctionFrameLens;
 use piperine_abi::raw::RawDeviceType;
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::FunctionIndex;
+use piperine_abi::shape::specification::{
+    ContinuousPinSpecification, FunctionSpecification, Linkage, SmallSignalSourceKind, SmallSignalSourceSpecification, Write,
+};
+use piperine_device_fixtures::examples::ShapeParts;
+use std::sync::OnceLock;
 use piperine_abi::validate::{Rule, Validator};
 use piperine_abi::verify::VerifyVerdict;
 use piperine_analog_solver::device::AnalogBinding::{Discrete, Ground};
@@ -217,5 +226,50 @@ impl PlanCircuits {
     /// The f helper `f`.
     fn real_bytes(v: f64) -> Vec<u8> {
         v.to_le_bytes().to_vec()
+    }
+}
+
+/// A device whose two analog functions both write the strength of its one stimulus source.
+struct DoubleWriter;
+
+impl DoubleWriter {
+    /// A pin, the source `drive`, and the functions `first` and `second`, each writing the strength of `drive`.
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
+        let drive = builder.small_signal_source(SmallSignalSourceSpecification::new("drive", SmallSignalSourceKind::Stimulus));
+        for name in ["first", "second"] {
+            let mut function = FunctionSpecification::new(name);
+            function.write_bytes(Write::small_signal_source_strength(drive), 16);
+            builder.function(function);
+        }
+        builder.freeze().expect("the double writer's shape is valid")
+    }
+}
+
+impl DeviceImplementation for DoubleWriter {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, DoubleWriter::shape)
+    }
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((DoubleWriter, Self::default_shape().clone()))
+    }
+
+    fn evaluate(&self, _: FunctionIndex, _: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_strength_written_by_two_functions_is_refused_naming_both() {
+    static MODULE: OnceLock<RawDeviceType> = OnceLock::new();
+    let module = ShapeParts::module_of::<DoubleWriter>(&MODULE, "double_writer");
+    let (net, n) = Circuits::netlist(1, &[]);
+    let instance = Circuits::instance("top.double", module, vec![Circuits::at(&n[0])], vec![]);
+    let err = AnalogPlan::bind(vec![instance], &net).expect_err("one writer per strength").to_string();
+    for part in ["top.double", "small-signal source `drive`", "`first`", "`second`", "written by two functions"] {
+        assert!(err.contains(part), "`{err}` does not name {part}");
     }
 }

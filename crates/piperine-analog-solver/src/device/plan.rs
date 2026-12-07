@@ -548,12 +548,13 @@ impl AnalogPlan {
             step_bounds: Self::bind_step_bounds(&reading),
             variables: reading.view.operating_point_variables().map(|(_, v)| WatchPlan::unwritten(v.name, v.origin)).collect(),
             traces: reading.view.traces().map(|(_, t)| WatchPlan::unwritten(t.name, t.origin)).collect(),
+            function_names: Vec::new(),
         };
         let functions = Self::bind_functions(&mut tables, &reading)?;
         if functions.is_empty() {
             tables = InstanceTables::default();
         }
-        let InstanceTables { terms, limits, sources, crossings, step_bounds, variables, traces } = tables;
+        let InstanceTables { terms, limits, sources, crossings, step_bounds, variables, traces, .. } = tables;
         let AnalogInstance { path, handle, .. } = inst;
         Ok(DeviceInstancePlan { path, handle, functions, terms, limits, sources, crossings, step_bounds, variables, traces })
     }
@@ -810,12 +811,15 @@ struct InstanceTables {
     variables: Vec<WatchPlan>,
     /// One plan per trace of the shape.
     traces: Vec<WatchPlan>,
+    /// The name of each analog function taken so far, in order: what an error names a function by.
+    function_names: Vec<String>,
 }
 
 impl InstanceTables {
     /// Records that function `function` (the `fi`th analog one) writes what `specification` lists: each write, by
     /// its position, fills the row of the table it names; a term's value written by two functions is an error.
     fn claim_writes(&mut self, reading: &ShapeReading<'_, '_>, function: FunctionIndex, specification: &FunctionSpecification<'_>, fi: usize) -> Result<(), AnalogError> {
+        self.function_names.push(specification.name.to_string());
         for (position, typed) in specification.writes.iter().enumerate() {
             let at = Some((fi, position));
             let index = typed.write.index();
@@ -823,7 +827,7 @@ impl InstanceTables {
             match typed.write.aspect() {
                 Aspect::LimitProposed => self.limits[reading.limit(index)?].proposed = at,
                 Aspect::LimitValue => self.limits[reading.limit(index)?].limited = at,
-                Aspect::SmallSignalSourceStrength => self.sources[reading.source(index)?].strength = at,
+                Aspect::SmallSignalSourceStrength => self.claim_strength(reading, specification, index, at)?,
                 Aspect::TermDelay => self.terms.get_mut(index as usize).ok_or_else(|| outside("term"))?.delay = at,
                 Aspect::TermValue => {
                     let term = self.terms.get_mut(index as usize).ok_or_else(|| outside("term"))?;
@@ -838,6 +842,18 @@ impl InstanceTables {
                 _ => {}
             }
         }
+        Ok(())
+    }
+
+    /// Records that `specification` writes the strength of the small-signal source `index` at `at`; a second function
+    /// writing it is refused, naming the source and both functions (ABI §10, one writer per strength).
+    fn claim_strength(&mut self, reading: &ShapeReading<'_, '_>, specification: &FunctionSpecification<'_>, index: u32, at: Option<(usize, usize)>) -> Result<(), AnalogError> {
+        let source = &mut self.sources[reading.source(index)?];
+        if let Some((first, _)) = source.strength {
+            let detail = format!("its strength is written by two functions, `{}` and `{}`", self.function_names[first], specification.name);
+            return Err(AnalogError::device_entry(reading.path, "small-signal source", &source.name, &source.origin, detail));
+        }
+        source.strength = at;
         Ok(())
     }
 

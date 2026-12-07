@@ -141,8 +141,8 @@ impl<'a> Watches<'a> {
             // positive.
             if !(v.is_finite() && v > 0.0) {
                 return Err(AnalogError::device(format!(
-                    "E0509: instance `{}`: step cap watch `{}` ({}) is {v}, neither finite and positive nor +inf (§17.2)",
-                    inst.path, w.name, w.origin
+                    "E0509: instance `{}`: step cap watch `{}` of function `{}` ({}) is {v}, neither finite and positive nor +inf (§17.2)",
+                    inst.path, w.name, inst.functions[fi].name, w.origin
                 )));
             }
             acc.cap = acc.cap.min(v);

@@ -169,6 +169,21 @@ fn accept_fails_with_e0509_on_an_invalid_cap() {
 }
 
 #[test]
+fn a_step_bound_that_is_not_finite_and_positive_fails_naming_its_function() {
+    // ABI §13: E0509 names the instance, the function that wrote the bound and its origin.
+    let m = FixtureModules::all();
+    let (net, n) = Circuits::netlist(1, &[]);
+    let c = Circuits::instance("top.cap", m.cap_watch_device, vec![Circuits::at(&n[0])], vec![Discrete(0), Discrete(1)]);
+    let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &net).expect("bind"));
+    assembly.set_discrete(0, &Circuits::real_bytes(2e-6));
+    assembly.set_discrete(1, &Circuits::real_bytes(-1e-9));
+    let err = assembly.accept(&[0.5], AssemblySolves::at_rest()).expect_err("a negative cap").to_string();
+    for part in ["E0509", "top.cap", "function `caps`", "fixture:"] {
+        assert!(err.contains(part), "`{err}` does not name {part}");
+    }
+}
+
+#[test]
 fn a_cap_of_infinity_caps_nothing() {
     // abi.md, the `CAP` row: a watch of `+∞` is a `bound_step` not executed at this solution, so it
     // caps nothing and fails nothing. The capper's watches are W0 = a·(1 + v) and W1 = b (pins 0
