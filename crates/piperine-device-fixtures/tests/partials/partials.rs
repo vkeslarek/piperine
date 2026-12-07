@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use piperine_abi::device::Device;
+use piperine_abi::device::{Device, DeviceImplementation};
 use piperine_abi::raw::{CallModule, RawShape};
 use piperine_device_fixtures::analog;
 use piperine_device_fixtures::analog::FixtureModules;
@@ -53,6 +53,15 @@ impl ListedDevice {
         assert!(std::ptr::eq(module.prototype_pointer(), own), "the row of {label} holds the module of another device");
         ListedDevice { label, module, check }
     }
+
+    /// The row of the device `Type` written on the authoring surface, held to the same rule as [`ListedDevice::of`].
+    fn of_implemented<Type: DeviceImplementation>(module: &'static CallModule, check: Check) -> ListedDevice {
+        let path = std::any::type_name::<Type>();
+        let label = path.split_once("::").map_or(path, |(_, inside)| inside).to_string();
+        let own = Type::default_shape().raw() as *const RawShape<'static>;
+        assert!(std::ptr::eq(module.prototype_pointer(), own), "the row of {label} holds the module of another device");
+        ListedDevice { label, module, check }
+    }
 }
 
 /// The sources of the crate, read to find every `impl Device`. The scan reaches only devices written as
@@ -82,9 +91,15 @@ impl DeviceScan {
             let text = std::fs::read_to_string(&path).expect("read a source");
             let relative = path.strip_prefix(&sources).expect("under src").with_extension("");
             let module = relative.components().map(|part| part.as_os_str().to_string_lossy().to_string()).collect::<Vec<_>>().join("::");
-            for (at, _) in text.match_indices("impl Device for ") {
-                let name: String = text[at + "impl Device for ".len()..].chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
-                labels.insert(format!("{module}::{name}"));
+            // the `authored` twins are held to the devices they copy by `authored_shapes`, until step B ends
+            if module == "authored" {
+                continue;
+            }
+            for header in ["impl Device for ", "impl DeviceImplementation for "] {
+                for (at, _) in text.match_indices(header) {
+                    let name: String = text[at + header.len()..].chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+                    labels.insert(format!("{module}::{name}"));
+                }
             }
         }
         labels
@@ -98,27 +113,27 @@ impl EveryDevice {
     /// The devices of `analog`.
     fn analog(modules: &FixtureModules) -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<analog::AcVoltageSource>(modules.ac_voltage_source, Check::Generic),
-            ListedDevice::of::<analog::CapWatch>(modules.cap_watch_device, Check::Generic),
-            ListedDevice::of::<analog::ChargeDiode>(modules.charge_diode, Check::Exempt("its exponential overflows at the generic points; its tests set their own")),
-            ListedDevice::of::<analog::Clamp>(modules.clamp, Check::Exempt("a limit it owns: the partials against the limit input are meaningful only at the held iterate its tests set")),
-            ListedDevice::of::<analog::CorrectionOwner>(modules.owner, Check::Exempt("a limit it owns: the partials against the limit input are meaningful only at the held iterate its tests set")),
-            ListedDevice::of::<analog::CountedResistor>(modules.counted, Check::Generic),
-            ListedDevice::of::<analog::Cubic>(modules.cubic, Check::Generic),
-            ListedDevice::of::<analog::CurrentSource>(modules.source, Check::Generic),
-            ListedDevice::of::<analog::DelayLine>(modules.delay_line, Check::Generic),
-            ListedDevice::of::<analog::FixedTemperatureNoisyResistor>(modules.noisy, Check::Generic),
-            ListedDevice::of::<analog::Flicker>(modules.flicker, Check::Generic),
-            ListedDevice::of::<analog::LimitReader>(modules.reader, Check::Generic),
-            ListedDevice::of::<analog::ModeFaulty>(modules.faulty, Check::Generic),
-            ListedDevice::of::<analog::PlainDiode>(modules.plain_diode, Check::Generic),
-            ListedDevice::of::<analog::RecordingConductance>(modules.probe, Check::Generic),
-            ListedDevice::of::<analog::SampleHold>(modules.sample_hold, Check::Generic),
-            ListedDevice::of::<analog::Split>(modules.split, Check::Generic),
-            ListedDevice::of::<analog::ThresholdTracer>(modules.tracer, Check::Generic),
-            ListedDevice::of::<analog::TightCapacitor>(modules.tight_capacitor, Check::Generic),
-            ListedDevice::of::<analog::Tracker>(modules.tracker, Check::Generic),
-            ListedDevice::of::<analog::Trio>(modules.trio, Check::Generic),
+            ListedDevice::of_implemented::<analog::AcVoltageSource>(modules.ac_voltage_source, Check::Generic),
+            ListedDevice::of_implemented::<analog::CapWatch>(modules.cap_watch_device, Check::Generic),
+            ListedDevice::of_implemented::<analog::ChargeDiode>(modules.charge_diode, Check::Exempt("its exponential overflows at the generic points; its tests set their own")),
+            ListedDevice::of_implemented::<analog::Clamp>(modules.clamp, Check::Exempt("a limit it owns: the partials against the limit input are meaningful only at the held iterate its tests set")),
+            ListedDevice::of_implemented::<analog::CorrectionOwner>(modules.owner, Check::Exempt("a limit it owns: the partials against the limit input are meaningful only at the held iterate its tests set")),
+            ListedDevice::of_implemented::<analog::CountedResistor>(modules.counted, Check::Generic),
+            ListedDevice::of_implemented::<analog::Cubic>(modules.cubic, Check::Generic),
+            ListedDevice::of_implemented::<analog::CurrentSource>(modules.source, Check::Generic),
+            ListedDevice::of_implemented::<analog::DelayLine>(modules.delay_line, Check::Generic),
+            ListedDevice::of_implemented::<analog::FixedTemperatureNoisyResistor>(modules.noisy, Check::Generic),
+            ListedDevice::of_implemented::<analog::Flicker>(modules.flicker, Check::Generic),
+            ListedDevice::of_implemented::<analog::LimitReader>(modules.reader, Check::Generic),
+            ListedDevice::of_implemented::<analog::ModeFaulty>(modules.faulty, Check::Generic),
+            ListedDevice::of_implemented::<analog::PlainDiode>(modules.plain_diode, Check::Generic),
+            ListedDevice::of_implemented::<analog::RecordingConductance>(modules.probe, Check::Generic),
+            ListedDevice::of_implemented::<analog::SampleHold>(modules.sample_hold, Check::Generic),
+            ListedDevice::of_implemented::<analog::Split>(modules.split, Check::Generic),
+            ListedDevice::of_implemented::<analog::ThresholdTracer>(modules.tracer, Check::Generic),
+            ListedDevice::of_implemented::<analog::TightCapacitor>(modules.tight_capacitor, Check::Generic),
+            ListedDevice::of_implemented::<analog::Tracker>(modules.tracker, Check::Generic),
+            ListedDevice::of_implemented::<analog::Trio>(modules.trio, Check::Generic),
         ]
     }
 
@@ -134,17 +149,17 @@ impl EveryDevice {
     /// The devices of `circuit`.
     fn circuit() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<circuit::AcCurrentSource>(circuit::AcCurrentSource::module(), Check::Generic),
-            ListedDevice::of::<circuit::Capacitor>(circuit::Capacitor::module(), Check::Generic),
-            ListedDevice::of::<circuit::Diode>(circuit::Diode::module(), Check::Generic),
-            ListedDevice::of::<circuit::Inductor>(circuit::Inductor::module(), Check::Generic),
-            ListedDevice::of::<circuit::NoisePair>(circuit::NoisePair::module(), Check::Generic),
-            ListedDevice::of::<circuit::NoisyResistor>(circuit::NoisyResistor::module(), Check::Generic),
-            ListedDevice::of::<circuit::OptionalResistor>(circuit::OptionalResistor::module(), Check::Generic),
-            ListedDevice::of::<circuit::RampSource>(circuit::RampSource::module(), Check::Generic),
-            ListedDevice::of::<circuit::Resistor>(circuit::Resistor::module(), Check::Generic),
-            ListedDevice::of::<circuit::SineSource>(circuit::SineSource::module(), Check::Generic),
-            ListedDevice::of::<circuit::VoltageSource>(circuit::VoltageSource::module(), Check::Generic),
+            ListedDevice::of_implemented::<circuit::AcCurrentSource>(circuit::AcCurrentSource::module(), Check::Generic),
+            ListedDevice::of_implemented::<circuit::Capacitor>(circuit::Capacitor::module(), Check::Generic),
+            ListedDevice::of_implemented::<circuit::Diode>(circuit::Diode::module(), Check::Generic),
+            ListedDevice::of_implemented::<circuit::Inductor>(circuit::Inductor::module(), Check::Generic),
+            ListedDevice::of_implemented::<circuit::NoisePair>(circuit::NoisePair::module(), Check::Generic),
+            ListedDevice::of_implemented::<circuit::NoisyResistor>(circuit::NoisyResistor::module(), Check::Generic),
+            ListedDevice::of_implemented::<circuit::OptionalResistor>(circuit::OptionalResistor::module(), Check::Generic),
+            ListedDevice::of_implemented::<circuit::RampSource>(circuit::RampSource::module(), Check::Generic),
+            ListedDevice::of_implemented::<circuit::Resistor>(circuit::Resistor::module(), Check::Generic),
+            ListedDevice::of_implemented::<circuit::SineSource>(circuit::SineSource::module(), Check::Generic),
+            ListedDevice::of_implemented::<circuit::VoltageSource>(circuit::VoltageSource::module(), Check::Generic),
         ]
     }
 
@@ -180,8 +195,8 @@ impl EveryDevice {
     /// The devices of `examples`.
     fn examples(modules: &FixtureModules) -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<examples::DigitalToAnalog>(modules.digital_to_analog, Check::Generic),
-            ListedDevice::of::<examples::LimitingDiode>(modules.diode, Check::Exempt("its exponential overflows at the generic points; its tests set their own")),
+            ListedDevice::of_implemented::<examples::DigitalToAnalog>(modules.digital_to_analog, Check::Generic),
+            ListedDevice::of_implemented::<examples::LimitingDiode>(modules.diode, Check::Exempt("its exponential overflows at the generic points; its tests set their own")),
         ]
     }
 
@@ -510,12 +525,12 @@ fn every_device_of_the_crate_is_in_the_list() {
 #[test]
 #[should_panic(expected = "holds the module of another device")]
 fn a_check_of_another_module_does_not_count() {
-    ListedDevice::of::<circuit::Resistor>(circuit::Capacitor::module(), Check::Generic);
+    ListedDevice::of_implemented::<circuit::Resistor>(circuit::Capacitor::module(), Check::Generic);
 }
 
 /// The row of a device built from its own module carries the device's own path as its label.
 #[test]
 fn a_row_takes_its_label_from_its_type() {
-    let row = ListedDevice::of::<circuit::Resistor>(circuit::Resistor::module(), Check::Generic);
+    let row = ListedDevice::of_implemented::<circuit::Resistor>(circuit::Resistor::module(), Check::Generic);
     assert_eq!(row.label, "circuit::Resistor");
 }

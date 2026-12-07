@@ -1543,9 +1543,9 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] the fixtures crate's tests and every dependant crate's tests pass unedited
-- [ ] no numeric expectation moves
-- [ ] Gate check passes: Quick over the fixtures crate and its dependants
+- [x] the fixtures crate's tests and every dependant crate's tests pass unedited
+- [x] no numeric expectation moves
+- [x] Gate check passes: Quick over the fixtures crate and its dependants
 
 **Tests**: integration
 **Gate**: quick
@@ -2968,6 +2968,9 @@ The feature's live state, written as it happens - a compaction gives no warning.
 - `capabilities.tsv` marks the rows whose tests are the nearest ones with `approximate: <what is missing>` in its sixth column; C98's fall back to 1.0 is left for the Verifier unless Phase 2 has room for a focused test.
 - T59 to T65 (the chapter-18 Book tasks): `docs/book/content.html` around line 10187 still names `commit_element` on a commit site. On the new surface a commit site has one `commit`: `element(n)` before `commit` targets one element of an array pin, and `fire` fires an event pin. The chapter says so, and a listing that holds it runs.
 - The macro crate's lib builds with dead-code warnings for T23/T24 items until the expanders use them; the last expander task (T35-T39) leaves zero warnings, and every macro task's gate includes a plain `cargo build -p piperine-abi-macros`.
+- Malformed-shape devices stay on the present (raw) surface until step D, in the fixtures crate as in T33: `BadLimit` (`analog.rs`) and `Rogue` build raw modules on purpose through `from_raw_parts`. T34's "nothing outside `piperine-abi` names the present authoring surface" search excludes them by name.
+- T30 to T32 keep `ShapeParts::present_module_of::<D: Device>` and `ListedDevice::of` for the devices not yet moved; T32 deletes both once every fixture has moved (the raw helpers `ShapeParts::pin`, `flow`, `param`, `shared` stay for the malformed devices), and T32 deletes the `Authored*` twins (`authored.rs`) and `authored_shapes.rs` with their uncited and worklist rows.
+- T30: the step-bound watches of `CapWatch` are named by the lowering (`step_bound:caps:1`), not by the author, so `assembly_watch.rs` expects that name in its E0509 text.
 **Dispatched:** none
 **Walked:** none
 

@@ -148,8 +148,8 @@ impl ExampleChecks {
             ShapeParts::module_of::<Resistor>(&M_RESISTOR, "Resistor"),
             ShapeParts::module_of::<LimitingDiode>(&M_DIODE, "Diode"),
             ShapeParts::module_of::<Capacitor>(&M_CAPACITOR, "Capacitor"),
-            ShapeParts::module_of::<DataFlipFlop>(&M_FLIP_FLOP, "FlipFlop"),
-            ShapeParts::module_of::<Comparator>(&M_COMPARATOR, "Comparator"),
+            ShapeParts::present_module_of::<DataFlipFlop>(&M_FLIP_FLOP, "FlipFlop"),
+            ShapeParts::present_module_of::<Comparator>(&M_COMPARATOR, "Comparator"),
             ShapeParts::module_of::<DigitalToAnalog>(&M_DAC, "Dac"),
         ]
     }

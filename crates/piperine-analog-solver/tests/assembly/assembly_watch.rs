@@ -151,7 +151,7 @@ fn accept_fails_with_e0509_on_an_invalid_cap() {
         assembly.set_discrete(0, &Circuits::real_bytes(2e-6));
         assembly.set_discrete(1, &Circuits::real_bytes(bad));
         let err = assembly.accept(&[0.5], AssemblySolves::at_rest()).expect_err("an invalid cap").to_string();
-        assert!(err.contains("E0509") && err.contains("top.cap") && err.contains("`b`"), "cap {bad}: {err}");
+        assert!(err.contains("E0509") && err.contains("top.cap") && err.contains("`step_bound:caps:1`"), "cap {bad}: {err}");
     }
     // the smallest positive cap still bounds the step
     let c = Circuits::instance("top.cap", m.cap_watch_device, vec![Discrete(0), Discrete(1), Circuits::at(&n[0])]);
@@ -190,7 +190,7 @@ fn a_cap_of_minus_infinity_or_nan_is_e0509() {
         assembly.set_discrete(0, &Circuits::real_bytes(2e-6));
         assembly.set_discrete(1, &Circuits::real_bytes(bad));
         let err = assembly.accept(&[0.5], AssemblySolves::at_rest()).expect_err("an invalid cap").to_string();
-        assert!(err.contains("E0509") && err.contains("top.cap") && err.contains("`b`"), "cap {bad}: {err}");
+        assert!(err.contains("E0509") && err.contains("top.cap") && err.contains("`step_bound:caps:1`"), "cap {bad}: {err}");
     }
 }
 
