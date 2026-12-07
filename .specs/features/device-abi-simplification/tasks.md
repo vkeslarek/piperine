@@ -1653,9 +1653,9 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] a golden file of a function with three reads
-- [ ] each error asserted by message, line and column
-- [ ] Gate check passes: Quick (`cargo test -p piperine-abi-macros`)
+- [x] a golden file of a function with three reads
+- [x] each error asserted by message, line and column
+- [x] Gate check passes: Quick (`cargo test -p piperine-abi-macros`)
 
 **Tests**: unit
 **Gate**: quick
