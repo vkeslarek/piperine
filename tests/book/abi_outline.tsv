@@ -19,3 +19,25 @@ phase	A DC solve	-	section
 phase	A transient step	-	section
 phase	AC and noise	-	section
 phase	Host writes and where conditions	-	section
+pin	continuous pin	-	strong
+pin	discrete pin	-	strong
+pin	event pin	-	strong
+linkage	PRIVATE	1	row
+linkage	PORT	2	row
+linkage	PARAMETER	3	row
+linkage	TEMPERATURE	4	row
+linkage	TEMPERATURE_GIVEN	5	row
+linkage	RESOLUTION	6	row
+linkage	ANALYSIS_DC	7	row
+linkage	ANALYSIS_TRANSIENT	8	row
+linkage	ANALYSIS_AC	9	row
+linkage	ANALYSIS_NOISE	10	row
+linkage	START	11	row
+linkage	SETTLE	12	row
+linkage	SESSION_PARAMETER	13	row
+table	term	-	strong
+table	limit	-	strong
+table	small-signal source	-	strong
+table	crossing	-	strong
+table	operating-point variable	-	strong
+table	trace	-	strong

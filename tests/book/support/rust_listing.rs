@@ -1,15 +1,17 @@
 //! `RustListing` and `HeldText`: what a `rust` block of the Book is compared with. A block marked
 //! `data-listing="<file>#<id>"` prints a region of a file under `tests/book/listings/`, the lines between
 //! `// listing <id>` and `// end listing`; the file is a module of the `book` target, so the code the Book prints is
-//! code that compiled. A block marked `data-held="<path>"` prints lines of a file another test pins (a golden
+//! code that compiled. A block whose file starts with `crates/` prints a region of a crate's own source instead, relative
+//! to the repository root: the code of the device ABI, compiled by definition. A block marked `data-held="<path>"` prints lines of a file another test pins (a golden
 //! expansion), and `HeldText` finds them there.
 
 use std::path::Path;
 
-/// A region of a source file under `tests/book/listings/`: the text a `rust` block of the Book prints.
+/// A region of a source file under `tests/book/listings/`, or of a crate's source: the text a `rust` block of the
+/// Book prints.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RustListing {
-    /// The file, relative to `tests/book/listings/`.
+    /// The file, relative to `tests/book/listings/`, or, when it starts with `crates/`, to the repository root.
     file: String,
     /// The name of the region in the file.
     id: String,
@@ -24,6 +26,8 @@ impl RustListing {
     const CLOSE: &'static str = "// end listing";
     /// The directory of the listing files, relative to the repository root.
     pub const DIRECTORY: &'static str = "tests/book/listings";
+    /// What a file name starts with when the file is a crate's own source.
+    pub const CRATES: &'static str = "crates/";
 
     /// The file and the region a block's `data-listing` names, written `<file>#<id>`.
     pub fn parse_name(name: &str) -> Option<(&str, &str)> {
@@ -54,7 +58,7 @@ impl RustListing {
     /// The listing `name` (`<file>#<id>`) of the repository at `root`.
     pub fn read(root: &Path, name: &str) -> Result<RustListing, String> {
         let (file, id) = Self::parse_name(name).ok_or_else(|| format!("`{name}` is not `<file>.rs#<region>`"))?;
-        let path = root.join(Self::DIRECTORY).join(file);
+        let path = if file.starts_with(Self::CRATES) { root.join(file) } else { root.join(Self::DIRECTORY).join(file) };
         let source = std::fs::read_to_string(&path).map_err(|error| format!("{} is unreadable: {error}", path.display()))?;
         let text = Self::region(&source, id).map_err(|message| format!("{}: {message}", path.display()))?;
         Ok(RustListing { file: file.to_string(), id: id.to_string(), text })
@@ -63,6 +67,21 @@ impl RustListing {
     /// The text of the region.
     pub fn text(&self) -> &str {
         &self.text
+    }
+
+    /// Whether the file is a crate's own source, not a module of the `book` target.
+    pub fn is_crate_source(&self) -> bool {
+        self.file.starts_with(Self::CRATES)
+    }
+
+    /// What a test that holds a crate's region names: the crate and the directory of the file as a path
+    /// (`crates/piperine-abi/src/raw/pins.rs` is `piperine_abi::raw::`), or the file's own module when it sits in `src`.
+    pub fn crate_path(&self) -> String {
+        let inside = self.file.trim_start_matches(Self::CRATES);
+        let (crate_name, rest) = inside.split_once("/src/").unwrap_or((inside, ""));
+        let module = rest.trim_end_matches(".rs");
+        let directory = module.rsplit_once('/').map_or(module, |(directory, _)| directory);
+        format!("{}::{}::", crate_name.replace('-', "_"), directory.replace('/', "::"))
     }
 
     /// The module the file is in the `book` target: its path under the listings directory, `/` read as `::`.

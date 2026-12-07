@@ -256,12 +256,12 @@ impl AbiOutline {
 #[test]
 fn every_kind_and_catalogue_entry_is_defined() {
     // ABI-17 AC 2: the chapter defines the nine kinds and the entries of the four catalogues, each where the outline
-    // says; the outline holds the nine kinds and the sections of the phases now, and gains the catalogues with the sections that define them.
+    // says; the outline holds the nine kinds, the sections of the phases, the three pins, the thirteen linkages and the six analog tables; the aspects come with the reference.
     // abi~ff1e7b28: nine kinds, and anything else is an entry of one of the four catalogues
     let outline = AbiOutline::read();
     let offences = outline.undefined(&AbiChapter::html());
     assert!(offences.is_empty(), "the chapter leaves entries undefined:\n  {}", offences.join("\n  "));
-    assert_eq!(outline.counts(), BTreeMap::from([("kind", 9), ("phase", 6)]), "the entries of the outline by group");
+    assert_eq!(outline.counts(), BTreeMap::from([("kind", 9), ("linkage", 13), ("phase", 6), ("pin", 3), ("table", 6)]), "the entries of the outline by group");
 
     // an entry the chapter lacks is found, and so is a line that is no entry
     let planted = AbiOutline::parse("kind\tShape\t3\theading\nkind\tPin\t5\theading\ncatalogue\tPORT\t2\trow\ncatalogue\tterm\t-\tstrong\nphase\tLoad\t-\tsection\nphase\tBind\t-\tsection\n").expect("a planted outline");
@@ -478,7 +478,7 @@ fn one_device_is_followed_through_every_phase() {
     // ABI-17 AC 3 (the resistor and the flip-flop through load, create and bind, a DC solve, a transient step, a
     // small-signal analysis and a host write). abi~a1bb998a: the divider of a 3 V source, 1 kOhm and 2 kOhm; abi~a6ae0d72:
     // the function computes (p - n) / r and its derivatives into the buffers of the frame; abi~f4c47309: the middle
-    // node sits at 2 V and each resistor carries 1 mA (support::followed::)
+    // node sits at 2 V and each resistor carries 1 mA (support::followed::); abi~c00c545d abi~bb1f7e6c: the digital side stops before a landing, and a replayed edge gives the same answer; abi~3b0d0540: the small-signal sweep starts from the operating point; abi~4e767069 abi~b9cccc3c abi~d89a0261: a false where condition and a write of a structural parameter during a run are refused
     let _session = CallLog::session();
     FollowedThrough::assert_load();
     FollowedThrough::assert_create();

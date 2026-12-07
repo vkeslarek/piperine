@@ -2527,9 +2527,9 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] the outline gains the 3 pins, the 13 linkages and the 6 analog tables
-- [ ] every block of the section has an inventory row `run` or `held`; every sentence that states a value has a claim row
-- [ ] Gate check passes: Book
+- [x] the outline gains the 3 pins, the 13 linkages and the 6 analog tables
+- [x] every block of the section has an inventory row `run` or `held`; every sentence that states a value has a claim row
+- [x] Gate check passes: Book
 
 **Tests**: integration
 **Gate**: book

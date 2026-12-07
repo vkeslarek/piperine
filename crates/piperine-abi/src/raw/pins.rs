@@ -2,18 +2,7 @@
 
 use super::{Bytes, ShapeLayout, Str};
 
-/// The net a pin is on (ABI §5).
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-pub struct RawLinkage {
-    /// A `linkage_kind::*` constant.
-    pub linkage_kind: u32,
-    /// The connection number of a `PORT`; 0 under every other kind.
-    pub port_position: u32,
-    /// `linkage_flag::*` bits.
-    pub flags: u32,
-}
-
+// listing pins
 /// A continuous pin: one unknown of the circuit (ABI §4.1).
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -71,3 +60,16 @@ pub struct RawEventPin<'a> {
     /// The net the pin is on.
     pub linkage: RawLinkage,
 }
+
+/// The net a pin is on (ABI §5).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawLinkage {
+    /// A `linkage_kind::*` constant.
+    pub linkage_kind: u32,
+    /// The connection number of a `PORT`; 0 under every other kind.
+    pub port_position: u32,
+    /// `linkage_flag::*` bits.
+    pub flags: u32,
+}
+// end listing

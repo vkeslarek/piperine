@@ -28,6 +28,7 @@ mod support {
 }
 
 mod abi;
+mod abi_structures;
 mod analog;
 mod cheat_sheet;
 mod claims_guard;

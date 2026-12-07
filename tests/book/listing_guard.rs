@@ -24,7 +24,7 @@ pub struct ListingGuard<'a> {
 
 impl ListingGuard<'_> {
     /// The chapters that teach the device ABI: a chapter joins the list in the task that settles its listings.
-    pub const CHAPTERS: [&'static str; 1] = ["device-authoring"];
+    pub const CHAPTERS: [&'static str; 2] = ["abi", "device-authoring"];
 
     /// The phrases the chapters never use, in lower case.
     pub const PHRASES: [&'static str; 9] = ["for dummies", "dummies", "obviously", "of course", "trivial", "as you know", "same as rust", "as in rust", "like rust"];
@@ -81,6 +81,7 @@ impl ListingGuard<'_> {
                 match RustListing::read(self.root, name) {
                     Err(message) => offences.push(format!("{}: {message}", block.id())),
                     Ok(listing) if listing.text() != block.text() => offences.push(format!("{}: the block is not the region `{}`: {}", block.id(), listing.name(), Self::first_difference(listing.text(), block.text()))),
+                    Ok(listing) if listing.is_crate_source() => {}
                     Ok(listing) if !target.contains(&format!("pub mod {};", listing.module())) => offences.push(format!("{}: `{}` is no module of the `book` target: `tests/book/listings.rs` has no `pub mod {};`", block.id(), listing.name(), listing.module())),
                     Ok(_) => {}
                 }
@@ -108,6 +109,7 @@ impl ListingGuard<'_> {
             let id = block.id().to_string();
             let Some(row) = self.inventory.row(&id) else { continue };
             let wanted = match (row.verdict, block.attribute("data-listing").and_then(RustListing::parse_name), block.attribute("data-held")) {
+                (Verdict::Run, Some((file, _)), _) if file.starts_with(RustListing::CRATES) => (RustListing::read(self.root, block.attribute("data-listing").unwrap_or_default()).map(|listing| listing.crate_path()).unwrap_or_default(), "use the crate its listing is a region of"),
                 (Verdict::Run, Some((file, _)), _) => (format!("listings::{}::", file.trim_end_matches(".rs").replace('/', "::")), "use the module its listing is a region of"),
                 (Verdict::Held, _, Some(_)) => ("HeldText::".to_string(), "compare the block with its file through `HeldText`"),
                 _ => continue,

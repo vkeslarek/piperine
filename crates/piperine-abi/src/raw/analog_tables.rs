@@ -2,6 +2,7 @@
 
 use super::{ShapeLayout, Str};
 
+// listing analog_tables
 /// A term: a value added to the equation of one unknown and subtracted from another's (ABI §6.1).
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -83,3 +84,4 @@ pub struct RawTrace<'a> {
     /// The layout of a record.
     pub layout: ShapeLayout<'a>,
 }
+// end listing

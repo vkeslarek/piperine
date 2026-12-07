@@ -9636,7 +9636,7 @@ assert_eq!(front.port("q").unwrap().writers().len(), 1); // the commit `q <- d;`
 
 <div class="callout status">
   <p class="callout-label">Status</p>
-  <p>This chapter describes the device ABI as the feature <code>device-abi-simplification</code> is building it: the design is approved and the implementation is on its way. Until that feature lands, the listings marked <em>rust</em> in this chapter do not compile against the crate <code>piperine-abi</code> of the tree, whose names are older; the listings of chapter 19 are compiled and run by the test suite. The MSL listings are not affected and run today. The symbol stays <code>piperine_abi_1</code> and the version stays 1.0: the contract has not been released, so it is corrected in place.</p>
+  <p>This chapter describes the device ABI of the feature <code>device-abi-simplification</code>. The listings marked <em>rust</em> in this chapter are regions of the source of the crate <code>piperine-abi</code> (the directory <code>src/raw</code>), so they compile with it; the listings of chapter 19 are compiled and run by the test suite. The MSL listings run too. The symbol stays <code>piperine_abi_1</code> and the version stays 1.0: the contract has not been released, so it is corrected in place.</p>
 </div>
 
 <h3>What a device is</h3>
@@ -9925,14 +9925,14 @@ flowchart TB
 
 <h3>The data types</h3>
 
-<p>This section goes through the data of the interface, table by table. Every structure is fixed in memory: fields in the listed order, at the listed offsets, the same whatever language produced them. The marker <code>#[repr(C)]</code> on each listing is how that promise is spelled in Rust: it tells the compiler to lay the fields out in the order written, with the layout rules of the C language, which every systems language can reproduce. The comment after each field is its offset in bytes on a 64-bit machine.</p>
+<p>This section goes through the data of the interface, table by table. Every structure is fixed in memory: fields in the listed order, at the listed offsets, the same whatever language produced them. The marker <code>#[repr(C)]</code> on each listing is how that promise is spelled in Rust: it tells the compiler to lay the fields out in the order written, with the layout rules of the C language, which every systems language can reproduce. Each field starts after the one before it, with the padding its type's alignment needs and the first at offset 0, as the C language lays out a structure on a 64-bit machine; the specification gives the offset of every field and the size of every structure. The doc comment above each field says what it holds. In the crate each structure has the prefix <code>Raw</code> in its name (<code>RawShape</code> for the shape), which tells it from the safe types that build it.</p>
 
 <h4>Conventions</h4>
 
 <p>Four small conventions hold everywhere, and knowing them makes every listing easier to read.</p>
 
 <ul>
-<li><strong>Text and lists are views.</strong> <code>Str</code> is a pointer and a length over text; <code>Bytes</code> is the same over bytes; <code>List&lt;T&gt;</code> is a pointer, a length and a stride over elements, where the stride is the distance from one element to the next.</li>
+<li><strong>Text and lists are views.</strong> <code>Str</code> is a pointer and a length over text; <code>Bytes</code> is the same over bytes; <code>List&lt;T&gt;</code> is a pointer, a length and a stride over elements, where the stride is the distance from one element to the next. In the listings a view carries a lifetime, written <code>'a</code> or <code>'static</code>: Rust's name for how long the memory the view points to stays valid, which the compiler checks.</li>
 <li><strong>An index is a position in a named table of the same shape,</strong> counted from 0 and stored as a 32-bit unsigned number. When the term <code>i</code> names its positive pin, it stores the position of <code>p</code> in the table of continuous pins.</li>
 <li><strong>An enumeration is a 32-bit number with named constants, and the first constant is always 1.</strong> A zero where an enumeration is expected is never valid, so a forgotten field is caught.</li>
 <li><strong>Every entry of every table begins with a name and an origin.</strong> The origin is the position in the source, as <code>file:line:column</code>, that the entry came from. An error about an entry can therefore point at the line of the model that made it.</li>
@@ -9957,87 +9957,155 @@ flowchart TB
 
 <h4>The library and the device type</h4>
 
-<pre data-lang="rust">#[repr(C)] pub struct Library {
-    pub size: u32,                          // @0
-    pub minor: u32,                         // @4
-    pub name: Str,                          // @8
-    pub build: Str,                         // @24
-    pub device_types: List<DeviceType>,     // @40      size 64
+<pre data-lang="rust" data-listing="crates/piperine-abi/src/raw/library.rs#library">/// What the symbol `piperine_abi_1` returns (ABI §2).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawLibrary {
+    /// The size of this descriptor in bytes.
+    pub size: u32,
+    /// The minor version the library implements.
+    pub minor: u32,
+    /// The library's name.
+    pub name: Str&lt;'static&gt;,
+    /// The library's build identifier.
+    pub build: Str&lt;'static&gt;,
+    /// The device types the library exports.
+    pub device_types: List&lt;'static, RawDeviceType&gt;,
 }
 
-#[repr(C)] pub struct DeviceType {
-    pub name: Str,                          // @0
-    pub default_shape: *const Shape,        // @16
-    pub data: *const c_void,                // @24
-    pub create: CreateFunction,             // @32
-    pub destroy: DestroyFunction,           // @40
-    pub evaluate: EvaluateFunction,         // @48
-    pub react: ReactFunction,               // @56      size 64
+/// A device type: a default shape and the four entries that build and run its instances (ABI §2). Its fields are
+/// crate-visible only: safe code builds a device type through the authoring surface
+/// ([`implemented_by`](Self::implemented_by), [`made_by`](Self::made_by)), and foreign parts go through the
+/// `unsafe` [`from_raw_parts`](Self::from_raw_parts).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawDeviceType {
+    /// The device type's name, the key a host looks it up by.
+    pub(crate) name: Str&lt;'static&gt;,
+    /// The shape of an instance created with an empty list of values.
+    pub(crate) default_shape: *const RawShape&lt;'static&gt;,
+    /// The producer's own data, not interpreted by the solver.
+    pub(crate) data: *const c_void,
+    /// Builds an instance.
+    pub(crate) create: CreateFunction,
+    /// Frees an instance.
+    pub(crate) destroy: DestroyFunction,
+    /// Runs a function.
+    pub(crate) evaluate: EvaluateFunction,
+    /// Runs a reaction.
+    pub(crate) react: ReactFunction,
 }</pre>
 
 <p><strong>A library</strong> is what the function <code>piperine_abi_1</code> hands over. <code>size</code> is the size of the structure as the library was built, and <code>minor</code> its minor version; a loader refuses a library that is shorter than it expects or newer than it knows. The major version is the <code>1</code> in the symbol's name. <code>name</code> and <code>build</code> identify the library to a person, and <code>device_types</code> is the list of what it offers.</p>
 
-<p><strong>A device type</strong> is a name, a pointer to its default shape, and the four entry points as pointers to code. A pointer written <code>*const Shape</code> is an address of a <code>Shape</code> that the holder may read and may not change. <code>data</code> is the producer's own: the solver passes it along and never interprets it. None of the four entry points may be missing; a device type with no reaction points <code>react</code> at code that answers <code>FAULT</code>.</p>
+<p><strong>A device type</strong> is a name, a pointer to its default shape, and the four entry points as pointers to code. A pointer written <code>*const RawShape&lt;'static&gt;</code> is an address of a shape that the holder may read and may not change. <code>data</code> is the producer's own: the solver passes it along and never interprets it. None of the four entry points may be missing; a device type with no reaction points <code>react</code> at code that answers <code>FAULT</code>.</p>
 
 <h4>The shape</h4>
 
 <p>The shape is the eleven tables, each a list, in three groups. Its first field is its own size in bytes, so that a reader built for an older, shorter shape knows where to stop.</p>
 
-<pre data-lang="rust">#[repr(C)] pub struct Shape {
-    pub size: u32,                                                   // @0
-    // pins
-    pub continuous_pins: List<ContinuousPin>,                        // @8
-    pub discrete_pins: List<DiscretePin>,                            // @32
-    pub event_pins: List<EventPin>,                                  // @56
-    // the analog tables
-    pub terms: List<Term>,                                           // @80
-    pub limits: List<Limit>,                                         // @104
-    pub small_signal_sources: List<SmallSignalSource>,               // @128
-    pub crossings: List<Crossing>,                                   // @152
-    pub operating_point_variables: List<OperatingPointVariable>,     // @176
-    pub traces: List<Trace>,                                         // @200
-    // code
-    pub functions: List<Function>,                                   // @224
-    pub reactions: List<Reaction>,                                   // @248      size 272
+<pre data-lang="rust" data-listing="crates/piperine-abi/src/raw/shape.rs#shape">/// The complete, immutable description of an instance (ABI §3): the specification's `Shape`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawShape&lt;'a&gt; {
+    /// The size of this descriptor in bytes.
+    pub size: u32,
+    /// The continuous pin table.
+    pub continuous_pins: List&lt;'a, RawContinuousPin&lt;'a&gt;&gt;,
+    /// The discrete pin table.
+    pub discrete_pins: List&lt;'a, RawDiscretePin&lt;'a&gt;&gt;,
+    /// The event pin table.
+    pub event_pins: List&lt;'a, RawEventPin&lt;'a&gt;&gt;,
+    /// The term table.
+    pub terms: List&lt;'a, RawTerm&lt;'a&gt;&gt;,
+    /// The limit table.
+    pub limits: List&lt;'a, RawLimit&lt;'a&gt;&gt;,
+    /// The small-signal source table.
+    pub small_signal_sources: List&lt;'a, RawSmallSignalSource&lt;'a&gt;&gt;,
+    /// The crossing table.
+    pub crossings: List&lt;'a, RawCrossing&lt;'a&gt;&gt;,
+    /// The operating-point variable table.
+    pub operating_point_variables: List&lt;'a, RawOperatingPointVariable&lt;'a&gt;&gt;,
+    /// The trace table.
+    pub traces: List&lt;'a, RawTrace&lt;'a&gt;&gt;,
+    /// The function table.
+    pub functions: List&lt;'a, RawFunction&lt;'a&gt;&gt;,
+    /// The reaction table.
+    pub reactions: List&lt;'a, RawReaction&lt;'a&gt;&gt;,
 }</pre>
 
 <p>A shape must be complete: how many bytes every read and write has, and whether every index is valid, can be decided from the shape alone, without calling the device. That is what lets the solver check a shape before it trusts it.</p>
 
 <h4>The three pins and the linkage</h4>
 
-<pre data-lang="rust">#[repr(C)] pub struct ContinuousPin {
-    pub name: Str,                  // @0
-    pub origin: Str,                // @16
-    pub unit: Str,                  // @32
-    pub linkage: Linkage,           // @48
-    pub present: u32,               // @60
-    pub hold_potential: f64,        // @64   optional 0
-    pub potential_tolerance: f64,   // @72   optional 1
-    pub flow_tolerance: f64,        // @80   optional 2      size 88
+<pre data-lang="rust" data-listing="crates/piperine-abi/src/raw/pins.rs#pins">/// A continuous pin: one unknown of the circuit (ABI §4.1).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawContinuousPin&lt;'a&gt; {
+    /// The pin's name.
+    pub name: Str&lt;'a&gt;,
+    /// The source position.
+    pub origin: Str&lt;'a&gt;,
+    /// The unit of the pin.
+    pub unit: Str&lt;'a&gt;,
+    /// The net the pin is on.
+    pub linkage: RawLinkage,
+    /// Bit n set: optional field n holds a value.
+    pub present: u32,
+    /// Optional 0: where Newton starts, and the hold of an operating point.
+    pub hold_potential: f64,
+    /// Optional 1: the absolute tolerance on a node.
+    pub potential_tolerance: f64,
+    /// Optional 2: the absolute tolerance on a branch unknown.
+    pub flow_tolerance: f64,
 }
 
-#[repr(C)] pub struct DiscretePin {
-    pub name: Str,                  // @0
-    pub origin: Str,                // @16
-    pub unit: Str,                  // @32
-    pub layout: Layout,             // @48
-    pub linkage: Linkage,           // @80
-    pub present: u32,               // @92
-    pub flags: u32,                 // @96   discrete_pin_flag::*
-    pub initial_value: Bytes,       // @104  optional 0
-    pub element_count: u64,         // @120  optional 1      size 128
+/// A discrete pin: a net of bytes that change only at a microstep (ABI §4.2).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawDiscretePin&lt;'a&gt; {
+    /// The pin's name.
+    pub name: Str&lt;'a&gt;,
+    /// The source position.
+    pub origin: Str&lt;'a&gt;,
+    /// The unit of the pin.
+    pub unit: Str&lt;'a&gt;,
+    /// The layout of the bytes the net holds.
+    pub layout: ShapeLayout&lt;'a&gt;,
+    /// The net the pin is on.
+    pub linkage: RawLinkage,
+    /// Bit n set: optional field n holds a value.
+    pub present: u32,
+    /// `discrete_pin_flag::*` bits.
+    pub flags: u32,
+    /// Optional 0: what the net holds when an analysis starts from initial values.
+    pub initial_value: Bytes&lt;'a&gt;,
+    /// Optional 1: the pin is an array of this many elements.
+    pub element_count: u64,
 }
 
-#[repr(C)] pub struct EventPin {
-    pub name: Str,                  // @0
-    pub origin: Str,                // @16
-    pub linkage: Linkage,           // @32      size 48
+/// An event pin: a net that holds no bytes and fires (ABI §4.3).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawEventPin&lt;'a&gt; {
+    /// The pin's name.
+    pub name: Str&lt;'a&gt;,
+    /// The source position.
+    pub origin: Str&lt;'a&gt;,
+    /// The net the pin is on.
+    pub linkage: RawLinkage,
 }
 
-#[repr(C)] pub struct Linkage {
-    pub linkage_kind: u32,      // @0   linkage_kind::*
-    pub port_position: u32,     // @4   PORT only
-    pub flags: u32,             // @8   linkage_flag::OPTIONAL 1      size 12
+/// The net a pin is on (ABI §5).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawLinkage {
+    /// A `linkage_kind::*` constant.
+    pub linkage_kind: u32,
+    /// The connection number of a `PORT`; 0 under every other kind.
+    pub port_position: u32,
+    /// `linkage_flag::*` bits.
+    pub flags: u32,
 }</pre>
 
 <p><strong>A continuous pin</strong> has three optional values beside its name, unit and linkage. <code>hold_potential</code> is the value an MSL node is given with <code>= value</code>: it is where Newton's method starts, and during the operating point of a transient the node is tied to that potential, which is how an initial condition is imposed. <code>potential_tolerance</code> and <code>flow_tolerance</code> are the absolute tolerances of the pin's nature; each can tighten the session's tolerance and never loosens it.</p>
@@ -10058,37 +10126,87 @@ flowchart TB
 
 <h4>The six analog tables</h4>
 
-<pre data-lang="rust">#[repr(C)] pub struct Term {
-    pub name: Str,              // @0
-    pub origin: Str,            // @16
-    pub operator: u32,          // @32  term_operator::DIRECT 1 | TIME_DERIVATIVE 2 | DELAY 3
-    pub positive: u32,          // @36  a continuous pin, or GROUND
-    pub negative: u32,          // @40  a continuous pin, or GROUND
-    pub state_tolerance: u32,   // @44  a discrete pin holding a real at byte 0, or SESSION_DEFAULT
-    pub maximum_delay: u32,     // @48  a discrete pin holding a real at byte 0, or SESSION_DEFAULT      size 56
+<pre data-lang="rust" data-listing="crates/piperine-abi/src/raw/analog_tables.rs#analog_tables">/// A term: a value added to the equation of one unknown and subtracted from another's (ABI §6.1).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawTerm&lt;'a&gt; {
+    /// The term's name.
+    pub name: Str&lt;'a&gt;,
+    /// The source position.
+    pub origin: Str&lt;'a&gt;,
+    /// A `term_operator::*` constant.
+    pub operator: u32,
+    /// A continuous pin, or `GROUND`.
+    pub positive: u32,
+    /// A continuous pin, or `GROUND`.
+    pub negative: u32,
+    /// A discrete pin holding a real at byte 0, or `SESSION_DEFAULT`.
+    pub state_tolerance: u32,
+    /// A discrete pin holding a real at byte 0, or `SESSION_DEFAULT`.
+    pub maximum_delay: u32,
 }
 
-#[repr(C)] pub struct Limit { pub name: Str /* @0 */, pub origin: Str /* @16 */ }   // size 32
-
-#[repr(C)] pub struct SmallSignalSource {
-    pub name: Str,                      // @0
-    pub origin: Str,                    // @16
-    pub small_signal_source_kind: u32,  // @32  small_signal_source_kind::NOISE 1 | STIMULUS 2      size 40
+/// A limit: a value held between Newton iterations (ABI §6.2).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawLimit&lt;'a&gt; {
+    /// The limit's name.
+    pub name: Str&lt;'a&gt;,
+    /// The source position.
+    pub origin: Str&lt;'a&gt;,
 }
 
-#[repr(C)] pub struct Crossing {
-    pub name: Str,              // @0
-    pub origin: Str,            // @16
-    pub event_pin: u32,         // @32  index into event_pins
-    pub time_tolerance: u32,    // @36  a discrete pin holding a real at byte 0, or SESSION_DEFAULT
-    pub value_tolerance: u32,   // @40  a discrete pin holding a real at byte 0, or SESSION_DEFAULT      size 48
+/// A small-signal source: read as zero in every solve, injected by its own analysis (ABI §6.3).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawSmallSignalSource&lt;'a&gt; {
+    /// The source's name.
+    pub name: Str&lt;'a&gt;,
+    /// The source position.
+    pub origin: Str&lt;'a&gt;,
+    /// A `small_signal_source_kind::*` constant.
+    pub small_signal_source_kind: u32,
 }
 
-#[repr(C)] pub struct OperatingPointVariable {
-    pub name: Str /* @0 */, pub origin: Str /* @16 */, pub layout: Layout /* @32 */ }   // size 64
+/// A crossing: a real value whose rise through zero fires an event (ABI §6.4).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawCrossing&lt;'a&gt; {
+    /// The crossing's name.
+    pub name: Str&lt;'a&gt;,
+    /// The source position.
+    pub origin: Str&lt;'a&gt;,
+    /// An index into `event_pins`.
+    pub event_pin: u32,
+    /// A discrete pin holding a real at byte 0, or `SESSION_DEFAULT`.
+    pub time_tolerance: u32,
+    /// A discrete pin holding a real at byte 0, or `SESSION_DEFAULT`.
+    pub value_tolerance: u32,
+}
 
-#[repr(C)] pub struct Trace {
-    pub name: Str /* @0 */, pub origin: Str /* @16 */, pub layout: Layout /* @32 */ }   // size 64</pre>
+/// An operating-point variable: a value the host reads by name at each accepted solution (ABI §6.5).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawOperatingPointVariable&lt;'a&gt; {
+    /// The variable's name.
+    pub name: Str&lt;'a&gt;,
+    /// The source position.
+    pub origin: Str&lt;'a&gt;,
+    /// The layout of the value.
+    pub layout: ShapeLayout&lt;'a&gt;,
+}
+
+/// A trace: records of evaluations, not of solutions (ABI §6.6).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawTrace&lt;'a&gt; {
+    /// The trace's name.
+    pub name: Str&lt;'a&gt;,
+    /// The source position.
+    pub origin: Str&lt;'a&gt;,
+    /// The layout of a record.
+    pub layout: ShapeLayout&lt;'a&gt;,
+}</pre>
 
 <p><strong>A term</strong> names the two pins whose equations it enters. <code>positive</code> is the pin whose equation the value is added to and <code>negative</code> the one it is subtracted from; either may be <code>GROUND</code>. Written out, the equation the solver keeps for an unknown is the sum of its direct terms, plus the time derivative of the sum of its time-derivative terms, plus the sum of its delay terms, equal to zero. The last two fields are each used by one operator only. <code>state_tolerance</code> is the tolerance against which a time-derivative term is tested for a step that was too long. <code>maximum_delay</code> is how far back a delay term may look, so that the solver knows how much history to keep. Each is not a number but an <em>index of a discrete pin</em> that holds the number, because a tolerance is usually computed from parameters, and a discrete pin computed by a digital function is how the interface says "computed from parameters".</p>
 
@@ -10102,34 +10220,92 @@ flowchart TB
 
 <h4>Code: functions, reactions and what they touch</h4>
 
-<pre data-lang="rust">#[repr(C)] pub struct Read    { pub aspect: u32 /* @0 */, pub index: u32 /* @4 */, pub element: u64 /* @8 */ }  // size 16
-#[repr(C)] pub struct Write   { pub aspect: u32 /* @0 */, pub index: u32 /* @4 */ }                              // size 8
-#[repr(C)] pub struct Partial { pub write: u32, pub write_offset: u32, pub read: u32, pub read_offset: u32 }     // size 16
-
-#[repr(C)] pub struct Function {
-    pub name: Str,              // @0
-    pub origin: Str,            // @16
-    pub flags: u32,             // @32  function_flag::OWNS_LIMIT_CORRECTION 1
-    pub reads: List<Read>,      // @40
-    pub writes: List<Write>,    // @64
-    pub partials: List<Partial>,// @88      size 112
+<pre data-lang="rust" data-listing="crates/piperine-abi/src/raw/code.rs#code">/// One read of a function or a reaction: one facet of one entry of one table (ABI §7.1).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RawRead {
+    /// An `aspect::*` constant.
+    pub aspect: u32,
+    /// The index in the aspect's table; 0 for an aspect with no table.
+    pub index: u32,
+    /// The element of an array, or `WHOLE_ARRAY`; 0 where the aspect takes none.
+    pub element: u64,
 }
 
-#[repr(C)] pub struct Reaction {
-    pub name: Str,                      // @0
-    pub origin: Str,                    // @16
-    pub flags: u32,                     // @32  reaction_flag::IRREVERSIBLE 1
-    pub triggering_events: List<u32>,   // @40  indices into event_pins
-    pub reads: List<Read>,              // @64
-    pub commit_sites: List<CommitSite>, // @88      size 112
+/// One write of a function, or the target of a commit site.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RawWrite {
+    /// An `aspect::*` constant.
+    pub aspect: u32,
+    /// The index in the aspect's table; 0 for an aspect with no table.
+    pub index: u32,
 }
 
-#[repr(C)] pub struct CommitSite {
-    pub target: Write,          // @0   aspect DISCRETE_PIN_VALUE or EVENT_PIN_FIRED
-    pub offset: u32,            // @8   the first byte commits through the site may write
-    pub length: u32,            // @12  the number of such bytes; an event pin has none
-    pub flags: u32,             // @16  commit_site_flag::REPLACES_PENDING 1
-    pub minimum_delay: f64,     // @24  seconds      size 32
+/// A declared partial: the derivative of a write's byte against a read's byte (ABI §7.4).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RawPartial {
+    /// The position of the write differentiated.
+    pub write: u32,
+    /// The byte of the write, the start of a real.
+    pub write_offset: u32,
+    /// The position of the read it is differentiated against.
+    pub read: u32,
+    /// The byte of the read, the start of a real.
+    pub read_offset: u32,
+}
+
+/// A function of the shape (ABI §7).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawFunction&lt;'a&gt; {
+    /// The function's name.
+    pub name: Str&lt;'a&gt;,
+    /// The source position.
+    pub origin: Str&lt;'a&gt;,
+    /// `function_flag::*` bits.
+    pub flags: u32,
+    /// What it reads.
+    pub reads: List&lt;'a, RawRead&gt;,
+    /// What it writes.
+    pub writes: List&lt;'a, RawWrite&gt;,
+    /// The derivatives it declares.
+    pub partials: List&lt;'a, RawPartial&gt;,
+}
+
+/// A reaction of the shape (ABI §7).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawReaction&lt;'a&gt; {
+    /// The reaction's name.
+    pub name: Str&lt;'a&gt;,
+    /// The source position.
+    pub origin: Str&lt;'a&gt;,
+    /// `reaction_flag::*` bits.
+    pub flags: u32,
+    /// The indices into `event_pins` of the events that trigger it.
+    pub triggering_events: List&lt;'a, u32&gt;,
+    /// What it reads.
+    pub reads: List&lt;'a, RawRead&gt;,
+    /// The sites it commits through.
+    pub commit_sites: List&lt;'a, RawCommitSite&gt;,
+}
+
+/// A place a reaction commits through (ABI §7.5).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawCommitSite {
+    /// The pin written: aspect `DISCRETE_PIN_VALUE` or `EVENT_PIN_FIRED`.
+    pub target: RawWrite,
+    /// The first byte commits through the site may write.
+    pub offset: u32,
+    /// The number of such bytes; an event pin has none.
+    pub length: u32,
+    /// `commit_site_flag::*` bits.
+    pub flags: u32,
+    /// The least delay of every commit through the site, in seconds.
+    pub minimum_delay: f64,
 }</pre>
 
 <p><strong>A read</strong> is an aspect and an index: "the value of continuous pin 0". Its third field, <code>element</code>, picks one element when the pin is an array and is 0 otherwise. <strong>A write</strong> is an aspect and an index.</p>
@@ -10146,35 +10322,57 @@ flowchart TB
 
 <p>A frame is what one call receives. It is built by the solver for the duration of the call and is gone after it.</p>
 
-<pre data-lang="rust">#[repr(C)] pub struct FunctionFrame {
-    pub size: u32,                      // @0
-    pub reads: *const *const u8,        // @8   one pointer per read
-    pub writes: *const *mut u8,         // @16  one pointer per write
-    pub wanted: *const u8,              // @24  one byte per partial: 1 when the caller wants it
-    pub partials: *mut f64,             // @32  one real per partial, zeroed
-    pub message: *mut FailureMessage,   // @40      size 48
+<pre data-lang="rust" data-listing="crates/piperine-abi/src/raw/frames.rs#frames">/// What `evaluate` receives (ABI §8).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawFunctionFrame {
+    /// The size of this frame in bytes.
+    pub size: u32,
+    /// One pointer per read.
+    pub reads: *const *const u8,
+    /// One pointer per write.
+    pub writes: *const *mut u8,
+    /// One byte per partial: 1 when the caller wants it.
+    pub wanted: *const u8,
+    /// One real per partial, zeroed.
+    pub partials: *mut f64,
+    /// Where a fault leaves its text.
+    pub message: *mut RawFailureMessage,
 }
 
-#[repr(C)] pub struct ReactionFrame {
-    pub size: u32,                          // @0
-    pub reads: *const *const u8,            // @8
-    pub commit_queue: *const CommitQueue,   // @16
-    pub commit_queue_context: *mut c_void,  // @24
-    pub message: *mut FailureMessage,       // @32      size 40
+/// What `react` receives (ABI §8).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawReactionFrame {
+    /// The size of this frame in bytes.
+    pub size: u32,
+    /// One pointer per read.
+    pub reads: *const *const u8,
+    /// Where the reaction's commits go.
+    pub commit_queue: *const RawCommitQueue,
+    /// The context `commit` receives.
+    pub commit_queue_context: *mut c_void,
+    /// Where a fault leaves its text.
+    pub message: *mut RawFailureMessage,
 }
 
-#[repr(C)] pub struct CommitQueue {
-    pub size: u32,                      // @0
-    pub commit: CommitFunction,         // @8       size 16
+/// The reaction's handle on the commit queue (ABI §8, annex C).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawCommitQueue {
+    /// The size of this struct in bytes.
+    pub size: u32,
+    /// Asks for a commit.
+    pub commit: CommitFunction,
 }</pre>
 
 <p><strong>A function frame</strong> has one pointer per read, each to a buffer the solver filled, and one pointer per write, each to a buffer the function fills. <code>wanted</code> has one byte per declared partial, 1 when this call needs that derivative, and <code>partials</code> has one real per declared partial for the answers. A function may compute an unwanted partial anyway; the solver ignores it.</p>
 
 <p>The read and write buffers have exactly the length the shape gives their aspect, and one property that matters in any language: <em>they carry no alignment</em>. A real may start at an odd address. A device therefore copies the bytes out of a read buffer into a variable of its own and copies results back, and never treats a buffer as if it were a variable in place.</p>
 
-<p><strong>A reaction frame</strong> has the reads and, in place of writes, the <code>CommitQueue</code>: the solver's side of the conversation, holding the one call <code>commit</code>. A reaction passes it the number of one of its commit sites, the bytes, and a delay in seconds. With no delay the commit is due at the next microstep; with a delay it is due at the tick nearest to the present time plus the delay.</p>
+<p><strong>A reaction frame</strong> has the reads and, in place of writes, the <code>RawCommitQueue</code>: the solver's side of the conversation, holding the one call <code>commit</code>. A reaction passes it the context it was given, the number of one of its commit sites, the element of an array pin (0 otherwise), the offset and the length of the bytes within the value, the bytes, and a delay in seconds. With no delay the commit is due at the next microstep; with a delay it is due at the tick nearest to the present time plus the delay.</p>
 
-<p>One more small structure appears when code reads an array pin whole, not one fixed element of it. The read buffer then holds an <code>ArrayView</code>: the number of elements, the size of one, and a call through which the code asks the solver for the bytes of the element it wants. An array of a million elements costs nothing to pass this way.</p>
+<p>One more small structure appears when code reads an array pin whole, not one fixed element of it. The read buffer then holds a <code>RawArrayView</code>: the number of elements, the size of one, and a call through which the code asks the solver for the bytes of the element it wants. An array of a million elements costs nothing to pass this way.</p>
 
 <p>Both frames end with <code>message</code>, a small buffer in which a device that fails writes a code of its own choosing and a line of text. Every call returns a <strong>status</strong>: <code>OK</code>; <code>FAULT</code>, with the message filled in; <code>RESHAPE</code>, only from a digital function that is trying out a parameter value; or <code>FINISH</code>, only from a reaction, which ends the analysis after the present instant. No error of the device's language may travel across the call: a failure is a status, never an exception.</p>
 

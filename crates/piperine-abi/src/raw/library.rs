@@ -7,6 +7,7 @@ use core::mem::size_of;
 use super::{Bytes, List, MINOR, RawShape, Str};
 use super::frames::{CreateFunction, DestroyFunction, EvaluateFunction, ReactFunction};
 
+// listing library
 /// What the symbol `piperine_abi_1` returns (ABI §2).
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -21,19 +22,6 @@ pub struct RawLibrary {
     pub build: Str<'static>,
     /// The device types the library exports.
     pub device_types: List<'static, RawDeviceType>,
-}
-
-impl RawLibrary {
-    /// The value `piperine_abi_1` returns, over device types built once (for example behind a `OnceLock`).
-    pub fn of(name: &'static str, build: &'static str, device_types: &'static [RawDeviceType]) -> RawLibrary {
-        RawLibrary {
-            size: size_of::<RawLibrary>() as u32,
-            minor: MINOR,
-            name: Str::from_static(name),
-            build: Str::from_static(build),
-            device_types: List::from_slice(device_types),
-        }
-    }
 }
 
 /// A device type: a default shape and the four entries that build and run its instances (ABI §2). Its fields are
@@ -57,6 +45,20 @@ pub struct RawDeviceType {
     pub(crate) evaluate: EvaluateFunction,
     /// Runs a reaction.
     pub(crate) react: ReactFunction,
+}
+// end listing
+
+impl RawLibrary {
+    /// The value `piperine_abi_1` returns, over device types built once (for example behind a `OnceLock`).
+    pub fn of(name: &'static str, build: &'static str, device_types: &'static [RawDeviceType]) -> RawLibrary {
+        RawLibrary {
+            size: size_of::<RawLibrary>() as u32,
+            minor: MINOR,
+            name: Str::from_static(name),
+            build: Str::from_static(build),
+            device_types: List::from_slice(device_types),
+        }
+    }
 }
 
 impl RawDeviceType {

@@ -3,6 +3,7 @@
 
 use super::{List, Str};
 
+// listing code
 /// One read of a function or a reaction: one facet of one entry of one table (ABI §7.1).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,3 +91,4 @@ pub struct RawCommitSite {
     /// The least delay of every commit through the site, in seconds.
     pub minimum_delay: f64,
 }
+// end listing

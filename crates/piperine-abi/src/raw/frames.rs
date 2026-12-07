@@ -6,6 +6,7 @@ use core::mem::size_of;
 
 use super::{List, RawDeviceType, RawCreated, RawFailureMessage, RawInstance, RawParameterValue, aspect};
 
+// listing frames
 /// What `evaluate` receives (ABI §8).
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -49,6 +50,7 @@ pub struct RawCommitQueue {
     /// Asks for a commit.
     pub commit: CommitFunction,
 }
+// end listing
 
 /// The elements of an array pin as a read holds them (ABI §8.6).
 #[repr(C)]

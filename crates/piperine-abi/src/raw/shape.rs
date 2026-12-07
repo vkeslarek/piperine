@@ -6,6 +6,7 @@ use super::{
     RawSmallSignalSource, RawTerm, RawTrace,
 };
 
+// listing shape
 /// The complete, immutable description of an instance (ABI §3): the specification's `Shape`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -35,6 +36,7 @@ pub struct RawShape<'a> {
     /// The reaction table.
     pub reactions: List<'a, RawReaction<'a>>,
 }
+// end listing
 
 impl RawShape<'_> {
     /// A shape with every table empty.
