@@ -14,8 +14,8 @@ use piperine_analog_solver::device::{AssemblyAmbient, AnalogPlan, Assembly};
 fn a_clean_function_is_not_called() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(1, &[]);
-    let src = Circuits::tagged("i1", m.source, 101, vec![Discrete(0), Discrete(0), Circuits::at(&n[0]), Ground]);
-    let res = Circuits::tagged("r1", m.counted, 102, vec![Discrete(1), Discrete(2), Circuits::at(&n[0]), Ground]);
+    let src = Circuits::tagged("i1", m.source, 101, vec![Circuits::at(&n[0]), Ground], vec![Discrete(0), Discrete(0)]);
+    let res = Circuits::tagged("r1", m.counted, 102, vec![Circuits::at(&n[0]), Ground], vec![Discrete(1), Discrete(2)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![src, res], &net).expect("bind"));
     assembly.set_discrete(1, &Circuits::real_bytes(1e-3));
     assembly.set_discrete(2, &Circuits::real_bytes(1e3));
@@ -39,8 +39,8 @@ fn a_clean_function_is_not_called() {
 fn setting_a_discrete_slot_makes_its_readers_dirty() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(1, &[]);
-    let src = Circuits::tagged("i1", m.source, 201, vec![Discrete(0), Discrete(0), Circuits::at(&n[0]), Ground]);
-    let res = Circuits::tagged("r1", m.counted, 202, vec![Discrete(1), Discrete(2), Circuits::at(&n[0]), Ground]);
+    let src = Circuits::tagged("i1", m.source, 201, vec![Circuits::at(&n[0]), Ground], vec![Discrete(0), Discrete(0)]);
+    let res = Circuits::tagged("r1", m.counted, 202, vec![Circuits::at(&n[0]), Ground], vec![Discrete(1), Discrete(2)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![src, res], &net).expect("bind"));
     assembly.set_discrete(0, &Circuits::real_bytes(1e-3));
     assembly.set_discrete(2, &Circuits::real_bytes(1e3));
@@ -65,7 +65,7 @@ fn a_non_finite_value_names_instance_cell_and_origin() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(2, &[]);
     let run = |mode: f64| {
-        let f = Circuits::instance("top.x1", m.faulty, vec![Discrete(0), Circuits::at(&n[0]), Circuits::at(&n[1])]);
+        let f = Circuits::instance("top.x1", m.faulty, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0)]);
         let mut assembly = Assembly::new(AnalogPlan::bind(vec![f], &net).expect("bind"));
         assembly.set_discrete(0, &Circuits::real_bytes(mode));
         assembly.evaluate(&[0.3, 0.1], EvalCircuits::dc()).map_err(|e| e.to_string())
@@ -87,7 +87,7 @@ fn a_non_finite_value_names_instance_cell_and_origin() {
 fn a_device_fault_names_the_instance() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(2, &[]);
-    let f = Circuits::instance("top.x2", m.faulty, vec![Discrete(0), Circuits::at(&n[0]), Circuits::at(&n[1])]);
+    let f = Circuits::instance("top.x2", m.faulty, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![f], &net).expect("bind"));
     assembly.set_discrete(0, &Circuits::real_bytes(4.0));
     let err = assembly.evaluate(&[0.3, 0.1], EvalCircuits::dc()).expect_err("a fault").to_string();
@@ -100,7 +100,7 @@ fn a_device_fault_names_the_instance() {
 fn ambient_inputs_carry_the_solve_coordinates() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(1, &[]);
-    let p = Circuits::tagged("p1", m.probe, 301, vec![Discrete(0), Circuits::at(&n[0])]);
+    let p = Circuits::tagged("p1", m.probe, 301, vec![Circuits::at(&n[0])], vec![Discrete(0)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![p], &net).expect("bind"));
     let x = [0.2];
 
@@ -127,8 +127,8 @@ fn ambient_inputs_carry_the_solve_coordinates() {
 fn params_are_not_seeded_in_a_newton_solve() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(1, &[]);
-    let src = Circuits::tagged("i1", m.source, 401, vec![Discrete(0), Discrete(1), Circuits::at(&n[0]), Ground]);
-    let res = Circuits::tagged("r1", m.counted, 402, vec![Discrete(0), Discrete(2), Circuits::at(&n[0]), Ground]);
+    let src = Circuits::tagged("i1", m.source, 401, vec![Circuits::at(&n[0]), Ground], vec![Discrete(0), Discrete(1)]);
+    let res = Circuits::tagged("r1", m.counted, 402, vec![Circuits::at(&n[0]), Ground], vec![Discrete(0), Discrete(2)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![src, res], &net).expect("bind"));
     assembly.set_discrete(2, &Circuits::real_bytes(1e3));
     assembly.evaluate(&[0.5], EvalCircuits::dc()).expect("evaluate");

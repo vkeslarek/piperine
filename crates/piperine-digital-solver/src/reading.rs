@@ -1,14 +1,16 @@
 //! What the digital half reads of a device's shape, once at bind: `ShapeView` gives the pins, the functions and
-//! the reactions in the vocabulary of the specification, and `PresentNumbering` gives each pin the present index
-//! the owner's bindings and the call frames use. The engine never reads the raw shape again: the plan, the
-//! function and reaction runs, the landing and the shadow take what they need from an `InstanceReading`.
+//! the reactions in the vocabulary of the specification, and each pin is named by its place in its table, as the
+//! owner's bindings are. The engine never reads the raw shape again: the plan, the function and reaction runs, the
+//! landing and the shadow take what they need from an `InstanceReading`.
 
 use piperine_abi::raw::{RawShape, WHOLE, part};
-use piperine_abi::shape::present_numbering::PinRow;
+use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, EventPinIndex};
 use piperine_abi::shape::specification::{Aspect, DiscretePinFlag, FunctionSpecification, Linkage, LinkageKind, TypedRead, TypedWrite, Write};
 use piperine_abi::shape::view::ShapeView;
 
-/// Which pin table a present pin is a row of.
+use crate::pin_tables::{PinPlace, PinTables};
+
+/// Which pin table a pin is a row of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PinKind {
     /// A continuous pin.
@@ -19,7 +21,7 @@ pub(crate) enum PinKind {
     Event,
 }
 
-/// One present pin as the digital half needs it.
+/// One pin as the digital half needs it.
 #[derive(Clone, Debug)]
 pub(crate) struct PinReading {
     /// The pin's name.
@@ -65,10 +67,10 @@ impl PinReading {
 /// What a read or a write of a call frame names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CellSource {
-    /// A part (`part::VALUE`, `PREVIOUS` or `CHANGED`) of the pin at a present index.
+    /// A part (`part::VALUE`, `PREVIOUS` or `CHANGED`) of a pin.
     Pin {
-        /// The present pin.
-        pin: u32,
+        /// The pin's place.
+        pin: PinPlace,
         /// The `part::*` constant.
         part: u32,
     },
@@ -88,8 +90,8 @@ pub(crate) struct CellReading {
 }
 
 impl CellReading {
-    /// The present pin of the cell, when it names one.
-    pub fn pin(&self) -> Option<u32> {
+    /// The pin of the cell, when it names one.
+    pub fn pin(&self) -> Option<PinPlace> {
         match self.source {
             CellSource::Pin { pin, .. } => Some(pin),
             _ => None,
@@ -105,8 +107,8 @@ impl CellReading {
 /// One commit site of a reaction, as the engine checks the commits that go through it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct StatementReading {
-    /// The present pin it commits to.
-    pub pin: u32,
+    /// The pin it commits to.
+    pub pin: PinPlace,
     /// The first byte a commit may write.
     pub offset: u32,
     /// The number of bytes a commit may write.
@@ -122,8 +124,8 @@ pub(crate) struct StatementReading {
 pub(crate) struct ReactionReading {
     /// The reaction's name.
     pub name: String,
-    /// The event pins that trigger it, as present indices.
-    pub on: Vec<u32>,
+    /// The event pins that trigger it.
+    pub on: Vec<PinPlace>,
     /// What it reads, in frame order.
     pub reads: Vec<CellReading>,
     /// The byte length of each read.
@@ -136,8 +138,8 @@ pub(crate) struct ReactionReading {
 
 impl ReactionReading {
     /// Whether it reads a continuous pin.
-    pub fn reads_a_continuous_pin(&self, pins: &[PinReading]) -> bool {
-        self.reads.iter().filter_map(CellReading::pin).any(|pin| pins[pin as usize].kind == PinKind::Continuous)
+    pub fn reads_a_continuous_pin(&self) -> bool {
+        self.reads.iter().filter_map(CellReading::pin).any(|pin| matches!(pin, PinPlace::Continuous(_)))
     }
 }
 
@@ -163,8 +165,8 @@ pub(crate) struct FunctionReading {
 /// A device's shape as the digital half reads it.
 #[derive(Clone, Debug)]
 pub(crate) struct InstanceReading {
-    /// The pins, by present index.
-    pub pins: Vec<PinReading>,
+    /// The pins, by table.
+    pub pins: PinTables<PinReading>,
     /// The functions, in shape order.
     pub functions: Vec<FunctionReading>,
     /// The reactions, in shape order.
@@ -175,16 +177,16 @@ impl InstanceReading {
     /// Reads `shape`; the refusal names the entry the vocabulary has no word for.
     pub fn of(shape: &RawShape<'_>) -> Result<Self, String> {
         let view = ShapeView::of(shape).map_err(|refused| refused.to_string())?;
-        let pins = Self::pins(&view)?;
+        let pins = Self::pins(&view);
         let mut functions = Vec::new();
         for (_, specification) in view.functions() {
-            functions.push(Self::function(&view, specification)?);
+            functions.push(Self::function(specification));
         }
         let mut reactions = Vec::new();
         for (_, reaction) in view.reactions() {
-            let on = reaction.triggering_events.iter().map(|event| Self::present(&view, PinRow::Event(*event))).collect::<Result<Vec<_>, _>>()?;
-            let reads = Self::cells(&view, &reaction.reads)?;
-            let statements = reaction.commit_sites.iter().map(|site| Self::statement(&view, site)).collect::<Result<Vec<_>, _>>()?;
+            let on = reaction.triggering_events.iter().map(|event| PinPlace::Event(*event)).collect();
+            let reads = Self::cells(&reaction.reads);
+            let statements = reaction.commit_sites.iter().map(Self::statement).collect::<Result<Vec<_>, _>>()?;
             reactions.push(ReactionReading {
                 name: reaction.name.into(),
                 on,
@@ -194,63 +196,62 @@ impl InstanceReading {
                 irreversible: reaction.irreversible,
             });
         }
-        Ok(Self { pins, functions, reactions })
+        let reading = Self { pins, functions, reactions };
+        reading.check_places()?;
+        Ok(reading)
     }
 
-    /// The present index of a pin row.
-    fn present(view: &ShapeView<'_>, row: PinRow) -> Result<u32, String> {
-        view.numbering().present(row).ok_or_else(|| format!("{row:?} is outside its table"))
-    }
-
-    /// The pins in present order.
-    fn pins(view: &ShapeView<'_>) -> Result<Vec<PinReading>, String> {
-        let continuous: Vec<_> = view.continuous_pins().map(|(_, pin)| pin).collect();
-        let discrete: Vec<_> = view.discrete_pins().map(|(_, pin)| pin).collect();
-        let event: Vec<_> = view.event_pins().map(|(_, pin)| pin).collect();
-        let mut pins = Vec::new();
-        for present in 0..(continuous.len() + discrete.len() + event.len()) as u32 {
-            let row = view.numbering().row(present).ok_or_else(|| format!("pin {present} is outside its shape"))?;
-            pins.push(match row {
-                PinRow::Continuous(pin) => {
-                    let pin = continuous[pin.position() as usize];
-                    PinReading { name: pin.name.into(), kind: PinKind::Continuous, linkage: pin.linkage, count: 0, size: 8, align: 8, fields: Vec::new(), where_condition: false }
-                }
-                PinRow::Discrete(pin) => {
-                    let pin = discrete[pin.position() as usize];
-                    let fields = pin.layout.fields.iter().map(|field| (field.leaf, field.offset, field.count)).collect();
-                    PinReading {
-                        name: pin.name.into(),
-                        kind: PinKind::Discrete,
-                        linkage: pin.linkage,
-                        count: pin.element_count.unwrap_or(0),
-                        size: pin.layout.size,
-                        align: pin.layout.align,
-                        fields,
-                        where_condition: pin.flags & DiscretePinFlag::WhereCondition.bit() != 0,
-                    }
-                }
-                PinRow::Event(pin) => {
-                    let pin = event[pin.position() as usize];
-                    PinReading { name: pin.name.into(), kind: PinKind::Event, linkage: pin.linkage, count: 0, size: 0, align: 1, fields: Vec::new(), where_condition: false }
-                }
-            });
+    /// Every pin a read, a write, a trigger or a commit site names is a row of its table; the refusal names the
+    /// first that is not.
+    fn check_places(&self) -> Result<(), String> {
+        let cells = self.functions.iter().flat_map(|function| function.reads.iter().chain(&function.writes)).chain(self.reactions.iter().flat_map(|reaction| &reaction.reads));
+        let triggers = self.reactions.iter().flat_map(|reaction| reaction.on.iter().copied());
+        let sites = self.reactions.iter().flat_map(|reaction| reaction.statements.iter().map(|statement| statement.pin));
+        match cells.filter_map(CellReading::pin).chain(triggers).chain(sites).find(|place| self.pins.get(*place).is_none()) {
+            Some(place) => Err(format!("{place:?} is outside its table")),
+            None => Ok(()),
         }
-        Ok(pins)
+    }
+
+    /// The pins, by table.
+    fn pins(view: &ShapeView<'_>) -> PinTables<PinReading> {
+        let continuous = view
+            .continuous_pins()
+            .map(|(_, pin)| PinReading { name: pin.name.into(), kind: PinKind::Continuous, linkage: pin.linkage, count: 0, size: 8, align: 8, fields: Vec::new(), where_condition: false })
+            .collect();
+        let discrete = view
+            .discrete_pins()
+            .map(|(_, pin)| PinReading {
+                name: pin.name.into(),
+                kind: PinKind::Discrete,
+                linkage: pin.linkage,
+                count: pin.element_count.unwrap_or(0),
+                size: pin.layout.size,
+                align: pin.layout.align,
+                fields: pin.layout.fields.iter().map(|field| (field.leaf, field.offset, field.count)).collect(),
+                where_condition: pin.flags & DiscretePinFlag::WhereCondition.bit() != 0,
+            })
+            .collect();
+        let event = view
+            .event_pins()
+            .map(|(_, pin)| PinReading { name: pin.name.into(), kind: PinKind::Event, linkage: pin.linkage, count: 0, size: 0, align: 1, fields: Vec::new(), where_condition: false })
+            .collect();
+        PinTables { continuous, discrete, event }
     }
 
     /// One function: its reads and writes as cells.
-    fn function(view: &ShapeView<'_>, specification: &FunctionSpecification<'_>) -> Result<FunctionReading, String> {
-        let writes = specification.writes.iter().map(|typed| Self::written(view, typed)).collect::<Result<Vec<_>, _>>()?;
+    fn function(specification: &FunctionSpecification<'_>) -> FunctionReading {
+        let writes = specification.writes.iter().map(Self::written).collect();
         let discrete = !specification.writes.is_empty() && specification.writes.iter().all(|typed| Self::writes_a_pin(typed.write));
-        Ok(FunctionReading {
+        FunctionReading {
             name: specification.name.into(),
             discrete,
-            reads: Self::cells(view, &specification.reads)?,
+            reads: Self::cells(&specification.reads),
             read_lengths: specification.reads.iter().map(|read| read.byte_length as usize).collect(),
             writes,
             write_lengths: specification.writes.iter().map(|write| write.byte_length as usize).collect(),
             partials: specification.partials.len(),
-        })
+        }
     }
 
     /// Whether a write is a pin's.
@@ -259,43 +260,41 @@ impl InstanceReading {
     }
 
     /// The cell a write names: a pin's value, or the firing of an event pin.
-    fn written(view: &ShapeView<'_>, typed: &TypedWrite) -> Result<CellReading, String> {
+    fn written(typed: &TypedWrite) -> CellReading {
         let (aspect, index) = (typed.write.aspect(), typed.write.index());
         let source = match aspect {
-            Aspect::DiscretePinValue => CellSource::Pin { pin: Self::present(view, PinRow::Discrete(piperine_abi::shape::index::DiscretePinIndex::at(index)))?, part: part::VALUE },
-            Aspect::EventPinFired => CellSource::Pin { pin: Self::present(view, PinRow::Event(piperine_abi::shape::index::EventPinIndex::at(index)))?, part: part::CHANGED },
+            Aspect::DiscretePinValue => CellSource::Pin { pin: PinPlace::Discrete(DiscretePinIndex::at(index)), part: part::VALUE },
+            Aspect::EventPinFired => CellSource::Pin { pin: PinPlace::Event(EventPinIndex::at(index)), part: part::CHANGED },
             _ => CellSource::Nothing,
         };
-        Ok(CellReading { source, element: 0 })
+        CellReading { source, element: 0 }
     }
 
     /// The cells a list of reads names.
-    fn cells(view: &ShapeView<'_>, reads: &[TypedRead]) -> Result<Vec<CellReading>, String> {
-        use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, EventPinIndex};
+    fn cells(reads: &[TypedRead]) -> Vec<CellReading> {
         let mut cells = Vec::with_capacity(reads.len());
         for typed in reads {
             let (aspect, index) = (typed.read.aspect(), typed.read.index());
-            let pin = |row: PinRow, part: u32| Self::present(view, row).map(|pin| CellSource::Pin { pin, part });
+            let pin = |pin: PinPlace, part: u32| CellSource::Pin { pin, part };
             let source = match aspect {
-                Aspect::ContinuousPinValue => pin(PinRow::Continuous(ContinuousPinIndex::at(index)), part::VALUE)?,
-                Aspect::DiscretePinValue => pin(PinRow::Discrete(DiscretePinIndex::at(index)), part::VALUE)?,
-                Aspect::DiscretePinPrevious => pin(PinRow::Discrete(DiscretePinIndex::at(index)), part::PREVIOUS)?,
-                Aspect::DiscretePinChanged => pin(PinRow::Discrete(DiscretePinIndex::at(index)), part::CHANGED)?,
-                Aspect::EventPinFired => pin(PinRow::Event(EventPinIndex::at(index)), part::CHANGED)?,
+                Aspect::ContinuousPinValue => pin(PinPlace::Continuous(ContinuousPinIndex::at(index)), part::VALUE),
+                Aspect::DiscretePinValue => pin(PinPlace::Discrete(DiscretePinIndex::at(index)), part::VALUE),
+                Aspect::DiscretePinPrevious => pin(PinPlace::Discrete(DiscretePinIndex::at(index)), part::PREVIOUS),
+                Aspect::DiscretePinChanged => pin(PinPlace::Discrete(DiscretePinIndex::at(index)), part::CHANGED),
+                Aspect::EventPinFired => pin(PinPlace::Event(EventPinIndex::at(index)), part::CHANGED),
                 other => ShapeView::ambient_constant(other).map_or(CellSource::Nothing, CellSource::Ambient),
             };
             cells.push(CellReading { source, element: typed.read.element_number() });
         }
-        Ok(cells)
+        cells
     }
 
     /// One commit site as the engine checks it.
-    fn statement(view: &ShapeView<'_>, site: &piperine_abi::shape::specification::CommitSiteSpecification) -> Result<StatementReading, String> {
-        use piperine_abi::shape::index::{DiscretePinIndex, EventPinIndex};
+    fn statement(site: &piperine_abi::shape::specification::CommitSiteSpecification) -> Result<StatementReading, String> {
         let index = site.target.index();
         let pin = match site.target.aspect() {
-            Aspect::DiscretePinValue => Self::present(view, PinRow::Discrete(DiscretePinIndex::at(index)))?,
-            Aspect::EventPinFired => Self::present(view, PinRow::Event(EventPinIndex::at(index)))?,
+            Aspect::DiscretePinValue => PinPlace::Discrete(DiscretePinIndex::at(index)),
+            Aspect::EventPinFired => PinPlace::Event(EventPinIndex::at(index)),
             other => return Err(format!("a commit site on {other:?} is no pin")),
         };
         Ok(StatementReading { pin, offset: site.offset, length: site.length, replaces_pending: site.replaces_pending, minimum_delay: site.minimum_delay.max(0.0) })

@@ -18,7 +18,8 @@ use std::collections::{HashMap, HashSet};
 
 use piperine_abi::raw::leaf;
 use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, EventPinIndex, FunctionIndex};
-use piperine_abi::shape::present_numbering::{PinRow, PresentFrameMap};
+use piperine_abi::shape::present_numbering::PresentFrameMap;
+use piperine_digital_solver::pin_tables::{PinPlace, PinTables};
 use piperine_abi::shape::specification::{Aspect, DiscretePinFlag, FunctionSpecification};
 use piperine_abi::shape::view::ShapeView;
 use piperine_analog_solver::device::AssemblyAmbient;
@@ -225,11 +226,12 @@ impl<'a> ParamStampCollector<'a> {
         let derivs = Self::net_derivatives(bound, net)?;
         let mut stamps = Vec::new();
         for j in 0..bound.names.instances.len() {
-            let wrt: Vec<(u32, f64)> = bound.names.pins[j]
+            let wrt: Vec<(DiscretePinIndex, f64)> = bound.names.pins[j]
+                .discrete
                 .iter()
                 .enumerate()
-                .filter_map(|(pi, site)| match site {
-                    BindSite::Net(n) => derivs.get(n).map(|d| (pi as u32, *d)),
+                .filter_map(|(row, site)| match site {
+                    BindSite::Net(n) => derivs.get(n).map(|d| (DiscretePinIndex::at(row as u32), *d)),
                     _ => None,
                 })
                 .collect();
@@ -266,29 +268,29 @@ impl<'a> ParamStampCollector<'a> {
         Ok(derivs)
     }
 
-    /// The net a pin of `view` is bound to through `sites`: the pin the read or write of `aspect` at table row `index`
+    /// The net a pin is bound to through `sites`: the pin the read or write of `aspect` at table row `index`
     /// names, when it names one on a net.
-    fn site_net(view: &ShapeView<'_>, sites: &[BindSite], aspect: Aspect, index: u32) -> Option<DigitalNetId> {
-        let row = match aspect {
-            Aspect::DiscretePinValue | Aspect::DiscretePinPrevious | Aspect::DiscretePinChanged => PinRow::Discrete(DiscretePinIndex::at(index)),
-            Aspect::EventPinFired => PinRow::Event(EventPinIndex::at(index)),
-            Aspect::ContinuousPinValue => PinRow::Continuous(ContinuousPinIndex::at(index)),
+    fn site_net(sites: &PinTables<BindSite>, aspect: Aspect, index: u32) -> Option<DigitalNetId> {
+        let place = match aspect {
+            Aspect::DiscretePinValue | Aspect::DiscretePinPrevious | Aspect::DiscretePinChanged => PinPlace::Discrete(DiscretePinIndex::at(index)),
+            Aspect::EventPinFired => PinPlace::Event(EventPinIndex::at(index)),
+            Aspect::ContinuousPinValue => PinPlace::Continuous(ContinuousPinIndex::at(index)),
             _ => return None,
         };
-        match sites.get(view.numbering().present(row)? as usize) {
+        match sites.get(place) {
             Some(BindSite::Net(n)) => Some(*n),
             _ => None,
         }
     }
 
     /// The input bytes of function `f`: each `DiscretePinValue` read the engine's present bytes of its net, zero for any other.
-    fn function_inputs(bound: &BindBound, view: &ShapeView<'_>, sites: &[BindSite], f: &FunctionSpecification<'_>) -> Vec<Vec<u8>> {
+    fn function_inputs(bound: &BindBound, sites: &PinTables<BindSite>, f: &FunctionSpecification<'_>) -> Vec<Vec<u8>> {
         f.reads
             .iter()
             .map(|typed| {
                 let len = typed.byte_length as usize;
                 let (aspect, index) = (typed.read.aspect(), typed.read.index());
-                match Self::site_net(view, sites, aspect, index).filter(|_| aspect == Aspect::DiscretePinValue) {
+                match Self::site_net(sites, aspect, index).filter(|_| aspect == Aspect::DiscretePinValue) {
                     Some(n) => {
                         let mut bytes = bound.digital.read(n).to_vec();
                         bytes.resize(len, 0);
@@ -312,7 +314,7 @@ impl<'a> ParamStampCollector<'a> {
             return Ok(Vec::new());
         }
         let sites = &bound.names.pins[instance];
-        let inputs = Self::function_inputs(bound, &view, sites, f);
+        let inputs = Self::function_inputs(bound, sites, f);
         let input: Vec<&[u8]> = inputs.iter().map(Vec::as_slice).collect();
         let mut out: Vec<Vec<u8>> = f.writes.iter().map(|typed| vec![0; typed.byte_length as usize]).collect();
         let mut output: Vec<&mut [u8]> = out.iter_mut().map(Vec::as_mut_slice).collect();
@@ -327,8 +329,8 @@ impl<'a> ParamStampCollector<'a> {
         for (position, p) in f.partials.iter().enumerate() {
             let (Some(r), Some(w)) = (f.reads.get(p.read.position() as usize), f.writes.get(p.write.position() as usize)) else { continue };
             let Some(slot) = map.partial_seed(function, position as u32) else { continue };
-            let reads = Self::site_net(&view, sites, r.read.aspect(), r.read.index());
-            let writes = Self::site_net(&view, sites, w.write.aspect(), w.write.index());
+            let reads = Self::site_net(sites, r.read.aspect(), r.read.index());
+            let writes = Self::site_net(sites, w.write.aspect(), w.write.index());
             if let (Some(rn), Some(wn)) = (reads, writes) {
                 edges.push((rn, wn, jac[slot as usize]));
             }

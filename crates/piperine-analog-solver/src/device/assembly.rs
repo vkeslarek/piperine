@@ -7,6 +7,7 @@
 //! solve reads fails it, naming instance, cell and origin (A4).
 
 use piperine_abi::raw::{ambient, op, watch};
+use piperine_abi::shape::index::DiscretePinIndex;
 
 use super::cell::RealCell;
 use super::ddt::{DdtStamp, History, DdtStage};
@@ -615,7 +616,7 @@ impl Assembly {
     pub fn param_stamps(
         &mut self,
         instance: usize,
-        wrt: &[(u32, f64)],
+        wrt: &[(DiscretePinIndex, f64)],
         x: &[f64],
         amb: AssemblyAmbient,
     ) -> Result<Vec<Stamp<AnalogReference, f64>>, AnalogError> {
@@ -670,12 +671,12 @@ impl Assembly {
 /// param.
 struct ParamPins<'a> {
     /// Each such pin with `d`.
-    listed: &'a [(u32, f64)],
+    listed: &'a [(DiscretePinIndex, f64)],
 }
 
 impl ParamPins<'_> {
     /// The entry of `listed` for the discrete pin a read reads, when it is one of them.
-    fn derivative(&self, read: Option<u32>) -> Option<&(u32, f64)> {
+    fn derivative(&self, read: Option<DiscretePinIndex>) -> Option<&(DiscretePinIndex, f64)> {
         let pin = read?;
         self.listed.iter().find(|(q, _)| *q == pin)
     }

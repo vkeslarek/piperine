@@ -32,8 +32,8 @@ fn a_window_binds_a_pin_to_elements_of_an_array_net() {
     let mut circuit = b.build().expect("the windows bind");
     let bound = circuit.bound_mut();
     let lines = bound.names.nets["net:lines"];
-    assert_eq!(bound.names.pins[0][0], BindSite::ArrayElement { net: lines, element: 5 }, "a scalar pin on one element");
-    assert_eq!(bound.names.pins[1][0], BindSite::ArrayWindow { net: lines, first: 4, length: 4 }, "an array pin on a run");
+    assert_eq!(bound.names.pins[0].discrete[0], BindSite::ArrayElement { net: lines, element: 5 }, "a scalar pin on one element");
+    assert_eq!(bound.names.pins[1].discrete[0], BindSite::ArrayWindow { net: lines, first: 4, length: 4 }, "an array pin on a run");
     let net = |bound: &piperine_solver::abi::BindBound, name: &str| {
         DigitalNetId(bound.digital.plan().nets.iter().position(|n| n.name == name).unwrap_or_else(|| panic!("no net {name}")) as u32)
     };

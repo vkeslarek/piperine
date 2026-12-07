@@ -13,7 +13,7 @@ use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::CallModule;
 use piperine_abi::validate::{Rule, Validator};
 use piperine_abi::verify::VerifyVerdict;
-use piperine_analog_solver::device::AnalogBinding::{Absent, Discrete, Ground};
+use piperine_analog_solver::device::AnalogBinding::{Discrete, Ground};
 use piperine_analog_solver::device::{AnalogPlan, Assembly};
 use piperine_analog_solver::netlist::AnalogReference;
 
@@ -25,7 +25,8 @@ fn the_pattern_is_terms_times_partials() {
     let diode = Circuits::instance(
         "d1",
         m.diode,
-        vec![Discrete(0), Discrete(1), Discrete(2), Circuits::at(&n[0]), Circuits::at(&n[1]), Discrete(3)],
+        vec![Circuits::at(&n[0]), Circuits::at(&n[1])],
+        vec![Discrete(0), Discrete(1), Discrete(2), Discrete(3)],
     );
     let plan = AnalogPlan::bind(vec![diode], &net).expect("bind");
     let (a, k) = (PlanCircuits::index(&n[0]), PlanCircuits::index(&n[1]));
@@ -43,7 +44,7 @@ fn the_pattern_is_terms_times_partials() {
 
     // The cubic's partials vanish at zero bias; its positions are declared,
     // and an equilibrium solve stamps every one of them at any bias.
-    let cubic = Circuits::instance("c1", m.cubic, vec![Discrete(0), Circuits::at(&n[2]), Circuits::at(&n[3])]);
+    let cubic = Circuits::instance("c1", m.cubic, vec![Circuits::at(&n[2]), Circuits::at(&n[3])], vec![Discrete(0)]);
     let plan = AnalogPlan::bind(vec![cubic], &net).expect("bind");
     let (p, q) = (PlanCircuits::index(&n[2]), PlanCircuits::index(&n[3]));
     let want = HashSet::from([(p, p), (p, q), (q, p), (q, q)]);
@@ -62,9 +63,9 @@ fn the_pattern_is_terms_times_partials() {
 fn a_discrete_function_is_not_taken() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(2, &[]);
-    let ff = Circuits::instance("ff", m.flip_flop, vec![Discrete(0), Discrete(1), Discrete(2), Absent]);
-    let cmp = Circuits::instance("cmp", m.comparator, vec![Circuits::at(&n[0]), Circuits::at(&n[1]), Discrete(2), Absent, Absent]);
-    let diode = Circuits::instance("d1", m.diode, vec![Discrete(3), Discrete(4), Discrete(5), Circuits::at(&n[0]), Ground, Discrete(6)]);
+    let ff = Circuits::instance("ff", m.flip_flop, vec![], vec![Discrete(0), Discrete(1), Discrete(2)]);
+    let cmp = Circuits::instance("cmp", m.comparator, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(2)]);
+    let diode = Circuits::instance("d1", m.diode, vec![Circuits::at(&n[0]), Ground], vec![Discrete(3), Discrete(4), Discrete(5), Discrete(6)]);
     let plan = AnalogPlan::bind(vec![ff, cmp, diode], &net).expect("bind");
     assert_eq!(plan.instances(), 3);
     assert_eq!(plan.path(0), "ff");
@@ -79,13 +80,13 @@ fn a_term_to_ground_has_one_row() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(1, &["dac.f"]);
     let (out, f) = (PlanCircuits::index(&n[0]), PlanCircuits::index(&n[1]));
-    let dac = Circuits::instance("dac", m.digital_to_analog, vec![Discrete(0), Discrete(1), Circuits::at(&n[0]), Circuits::at(&n[1])]);
+    let dac = Circuits::instance("dac", m.digital_to_analog, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0), Discrete(1)]);
     let plan = AnalogPlan::bind(vec![dac], &net).expect("bind");
     // T0 FLOW {out, GROUND} ← f;  T1 FLOW {f, GROUND} ← out (and ← vref, a param).
     assert_eq!(PlanCircuits::positions(&plan), HashSet::from([(out, f), (f, out)]));
 
     // A resistor to ground: its rows are the anode's alone.
-    let r = Circuits::instance("r1", m.resistor, vec![Discrete(0), Circuits::at(&n[0]), Ground]);
+    let r = Circuits::instance("r1", m.resistor, vec![Circuits::at(&n[0]), Ground], vec![Discrete(0)]);
     let plan = AnalogPlan::bind(vec![r], &net).expect("bind");
     assert_eq!(PlanCircuits::positions(&plan), HashSet::from([(out, out)]));
 }
@@ -95,14 +96,14 @@ fn an_analog_bind_error_names_its_entry() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(1, &[]);
     // A term target bound to a discrete net.
-    let r = Circuits::instance("top.r1", m.resistor, vec![Discrete(0), Discrete(1), Circuits::at(&n[0])]);
+    let r = Circuits::instance("top.r1", m.resistor, vec![Discrete(1), Circuits::at(&n[0])], vec![Discrete(0)]);
     let err = AnalogPlan::bind(vec![r], &net).expect_err("p is continuous").to_string();
     for part in ["top.r1", "term `i`", "ABI §11", "plus is pin `p`", "Discrete(1)"] {
         assert!(err.contains(part), "`{err}` does not name {part}");
     }
 
     // A limit written with a term and no OWNS_CORRECTION (abi.md A3).
-    let bad = Circuits::instance("top.bad", m.bad_limit, vec![Circuits::at(&n[0]), Ground]);
+    let bad = Circuits::instance("top.bad", m.bad_limit, vec![Circuits::at(&n[0]), Ground], vec![]);
     let err = AnalogPlan::bind(vec![bad], &net).expect_err("A3").to_string();
     for part in ["top.bad", "function both", "fixture:bad_limit:fn0", "OWNS_CORRECTION"] {
         assert!(err.contains(part), "`{err}` does not name {part}");

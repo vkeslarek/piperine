@@ -69,7 +69,7 @@ fn owns_correction_gets_no_correction_and_keeps_the_veto() {
     let (net, n) = Circuits::netlist(2, &[]);
     let (xa, xk) = (0.9, 0.2);
     for (off, vetoed) in [(0.0, false), (0.5, true)] {
-        let o = Circuits::instance("own", m.owner, vec![Discrete(0), Circuits::at(&n[0]), Circuits::at(&n[1])]);
+        let o = Circuits::instance("own", m.owner, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0)]);
         let mut assembly = Assembly::new(AnalogPlan::bind(vec![o], &net).expect("bind"));
         assembly.set_discrete(0, &Circuits::real_bytes(off));
         let stamps = assembly.assemble_dc(&[xa, xk], AssemblySolves::at_rest()).expect("assemble");
@@ -93,12 +93,12 @@ fn a_limited_diode_reaches_the_unlimited_operating_point() {
     // n·k·T/q = VT: the limited diode and the plain one share one equation.
     let t = VT * Q / K_B;
     let solve = |limited: bool, start: f64| {
-        let v = Circuits::instance("v1", m.voltage_source, vec![Discrete(0), Circuits::at(top), Ground, Circuits::at(f)]);
-        let r1 = Circuits::instance("r1", m.resistor, vec![Discrete(1), Circuits::at(top), Circuits::at(mid)]);
+        let v = Circuits::instance("v1", m.voltage_source, vec![Circuits::at(top), Ground, Circuits::at(f)], vec![Discrete(0)]);
+        let r1 = Circuits::instance("r1", m.resistor, vec![Circuits::at(top), Circuits::at(mid)], vec![Discrete(1)]);
         let d1 = if limited {
-            Circuits::instance("d1", m.diode, vec![Discrete(2), Discrete(3), Discrete(4), Circuits::at(mid), Ground, Discrete(5)])
+            Circuits::instance("d1", m.diode, vec![Circuits::at(mid), Ground], vec![Discrete(2), Discrete(3), Discrete(4), Discrete(5)])
         } else {
-            Circuits::instance("d1", m.plain_diode, vec![Discrete(2), Circuits::at(mid), Ground])
+            Circuits::instance("d1", m.plain_diode, vec![Circuits::at(mid), Ground], vec![Discrete(2)])
         };
         let mut assembly = Assembly::new(AnalogPlan::bind(vec![v, r1, d1], &net).expect("bind"));
         // The plain diode binds slots 0 to 2 only; n, cj0 and T are the limited one's.
@@ -127,7 +127,7 @@ fn a_limited_diode_reaches_the_unlimited_operating_point() {
 fn age_and_last_follow_the_table_of_the_abi() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(2, &[]);
-    let tr = Circuits::tagged("tr", m.tracker, 501, vec![Discrete(0), Circuits::at(&n[0]), Circuits::at(&n[1])]);
+    let tr = Circuits::tagged("tr", m.tracker, 501, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![tr], &net).expect("bind"));
     let held = |c: &RecordedCall| (Circuits::real_of(&c.reads[2]), c.reads[3][0]);
 
@@ -147,7 +147,7 @@ fn age_and_last_follow_the_table_of_the_abi() {
     let t = VT * Q / K_B;
     let nvt = K_B * t / Q;
     let vcrit = nvt * (nvt / (std::f64::consts::SQRT_2 * 1e-14)).ln();
-    let d = Circuits::instance("d1", m.diode, vec![Discrete(0), Discrete(1), Discrete(2), Circuits::at(&n[0]), Ground, Discrete(3)]);
+    let d = Circuits::instance("d1", m.diode, vec![Circuits::at(&n[0]), Ground], vec![Discrete(0), Discrete(1), Discrete(2), Discrete(3)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![d], &net).expect("bind"));
     for (slot, value) in [(0, 1e-14), (1, 1.0), (2, 0.0), (3, t)] {
         assembly.set_discrete(slot, &Circuits::real_bytes(value));
@@ -165,7 +165,7 @@ fn age_and_last_follow_the_table_of_the_abi() {
 fn an_unevaluated_limit_answers_last() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(1, &[]);
-    let r = Circuits::tagged("rd", m.reader, 601, vec![Discrete(0), Circuits::at(&n[0])]);
+    let r = Circuits::tagged("rd", m.reader, 601, vec![Circuits::at(&n[0])], vec![Discrete(0)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![r], &net).expect("bind"));
     let stamps = assembly.assemble_dc(&[0.8], AssemblySolves::at_rest()).expect("assemble");
     assert!(assembly.limiting_active().is_empty(), "LIMITED = PROPOSED: no veto");
@@ -186,7 +186,7 @@ impl LimitCircuits {
     fn clamp(off: f64) -> Assembly {
         let m = FixtureModules::all();
         let (net, n) = Circuits::netlist(2, &[]);
-        let c = Circuits::instance("top.lim", m.clamp, vec![Discrete(0), Circuits::at(&n[0]), Circuits::at(&n[1])]);
+        let c = Circuits::instance("top.lim", m.clamp, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0)]);
         let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &net).expect("bind"));
         assembly.set_discrete(0, &Circuits::real_bytes(off));
         assembly

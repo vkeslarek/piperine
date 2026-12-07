@@ -563,8 +563,8 @@ impl EngineDigital {
             return Ok(EngineShadow::Reshape { instance });
         }
         for (inst, reading) in self.plan.instances.iter().zip(&self.plan.readings) {
-            for (index, pin) in reading.pins.iter().enumerate().filter(|(_, pin)| pin.where_condition) {
-                if let DigitalBinding::Net(c) = inst.pins[index]
+            for (place, pin) in reading.pins.iter().filter(|(_, pin)| pin.where_condition) {
+                if let DigitalBinding::Net(c) = inst.pins[place]
                     && store.value(c).first() == Some(&0)
                 {
                     return Ok(EngineShadow::Refused { check: format!("{}.{}", inst.path, pin.name) });

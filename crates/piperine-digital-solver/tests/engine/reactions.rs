@@ -85,7 +85,7 @@ fn a_reaction_runs_once_when_its_event_fired() {
     CallCounts::reset();
     let mut e = ReactionEnvironment::new(vec![("t", Timer::handle(), vec![("out", "clk")])]);
     e.set("t.half", &1e-8f64.to_le_bytes());
-    e.fire("global:7");
+    e.fire("global:11");
     e.fire("t.tick");
     e.react().unwrap();
     assert_eq!(CallCounts::of("timer").1, 1, "start and tick fired together: one run");

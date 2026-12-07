@@ -11,7 +11,7 @@ use std::collections::HashSet;
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::{RawShape, input, op, watch};
 use piperine_abi::shape::index::{ContinuousPinIndex, CrossingIndex, DiscretePinIndex, EventPinIndex, FunctionIndex, LimitIndex, OperatingPointVariableIndex, SmallSignalSourceIndex, TraceIndex, WritePosition};
-use piperine_abi::shape::present_numbering::{PinRow, PresentFrameMap};
+use piperine_abi::shape::present_numbering::PresentFrameMap;
 use piperine_abi::shape::specification::{Aspect, FunctionSpecification, Read, SmallSignalSourceKind, TermEnd, TermOperator, ToleranceSource, Write};
 use piperine_abi::shape::view::ShapeView;
 use piperine_abi::validate::Validator;
@@ -33,15 +33,19 @@ pub enum AnalogBinding {
     Absent,
 }
 
-/// One instance handed to bind: its path, its handle and one binding per pin.
+/// One instance handed to bind: its path, its handle and one binding per pin, one vector per pin table.
 #[derive(Debug)]
 pub struct AnalogInstance {
     /// Instance path used to identify the device and report errors.
     pub path: String,
     /// Device handle supplying the shape and analog functions.
     pub handle: DeviceHandle,
-    /// Pin bindings in the device shape's pin order.
-    pub pins: Vec<AnalogBinding>,
+    /// The binding of each continuous pin, by `ContinuousPinIndex`.
+    pub continuous_pins: Vec<AnalogBinding>,
+    /// The binding of each discrete pin, by `DiscretePinIndex`.
+    pub discrete_pins: Vec<AnalogBinding>,
+    /// The binding of each event pin, by `EventPinIndex`.
+    pub event_pins: Vec<AnalogBinding>,
 }
 
 /// Where the bytes of one read cell come from in a solve.
@@ -91,8 +95,8 @@ pub(crate) struct FnPlan {
     pub watch: bool,
     /// `(write slot, watch)` of each `TRACE` watch it writes.
     pub traces: Vec<(usize, usize)>,
-    /// For each read, the present index of the discrete pin it reads, in any part; `None` for any other read.
-    pub discrete_reads: Vec<Option<u32>>,
+    /// For each read, the discrete pin it reads, in any part; `None` for any other read.
+    pub discrete_reads: Vec<Option<DiscretePinIndex>>,
     /// For each partial, the position of the read it differentiates against.
     pub partial_reads: Vec<usize>,
     /// For each partial, the term whose value it differentiates; `None` for a partial of any other write.
@@ -161,7 +165,7 @@ pub(crate) struct WatchPlan {
     /// `VAR`, `CROSS`, `CAP` or `TRACE`.
     pub kind: u32,
     /// A `CROSS` watch's event pin.
-    pub event: u32,
+    pub event: EventPinIndex,
     /// The discrete slots of a `CROSS` watch's `ttol` and `etol` pins; `None`: `DEFAULT`.
     pub ttol: Option<usize>,
     pub etol: Option<usize>,
@@ -240,8 +244,11 @@ impl AnalogPlan {
     }
 }
 
-/// What the view says of one present pin: enough to bind it and to name it in an error.
-struct PinFacts {
+/// One pin as bind reads it: the owner's binding of it, and what the view says of it, enough to bind it and to name
+/// it in an error.
+struct BoundPin<'v> {
+    /// What the owner bound the pin to.
+    binding: &'v AnalogBinding,
     /// The pin's name.
     name: String,
     /// The pin's origin.
@@ -252,7 +259,7 @@ struct PinFacts {
     size: usize,
 }
 
-/// The pin table a present pin is a row of.
+/// The pin table a pin is a row of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PinTable {
     /// The continuous pins.
@@ -263,8 +270,19 @@ enum PinTable {
     Event,
 }
 
+impl PinTable {
+    /// The table's name in an error.
+    fn name(self) -> &'static str {
+        match self {
+            PinTable::Continuous => "continuous",
+            PinTable::Discrete => "discrete",
+            PinTable::Event => "event",
+        }
+    }
+}
+
 /// One instance's shape as the plan reads it: the view for what the shape says, the frame map for the cells of
-/// the call, and the owner's bindings by present pin.
+/// the call, and each pin table's rows with the owner's bindings.
 struct ShapeReading<'v, 'a> {
     /// The instance path, for errors.
     path: &'v str,
@@ -272,54 +290,56 @@ struct ShapeReading<'v, 'a> {
     view: &'v ShapeView<'a>,
     /// The present call cells, inputs and watches of the view's rows.
     map: PresentFrameMap,
-    /// One binding per present pin.
-    pins: &'v [AnalogBinding],
-    /// What the view says of each present pin.
-    facts: Vec<PinFacts>,
+    /// The continuous pins, by `ContinuousPinIndex`.
+    continuous: Vec<BoundPin<'v>>,
+    /// The discrete pins, by `DiscretePinIndex`.
+    discrete: Vec<BoundPin<'v>>,
+    /// The event pins, by `EventPinIndex`.
+    event: Vec<BoundPin<'v>>,
 }
 
 impl<'v, 'a> ShapeReading<'v, 'a> {
-    /// Reads the shape `view` of the instance at `path`, whose pins are bound as `pins`.
-    fn of(path: &'v str, view: &'v ShapeView<'a>, pins: &'v [AnalogBinding]) -> Result<Self, AnalogError> {
-        let continuous: Vec<_> = view.continuous_pins().map(|(_, pin)| pin).collect();
-        let discrete: Vec<_> = view.discrete_pins().map(|(_, pin)| pin).collect();
-        let event: Vec<_> = view.event_pins().map(|(_, pin)| pin).collect();
-        let total = continuous.len() + discrete.len() + event.len();
-        let mut facts = Vec::with_capacity(total);
-        for present in 0..total as u32 {
-            let missing = || AnalogError::device(format!("instance `{path}`: pin {present} is outside its shape"));
-            let fact = match view.numbering().row(present).ok_or_else(missing)? {
-                PinRow::Continuous(pin) => {
-                    let pin = continuous[pin.position() as usize];
-                    PinFacts { name: pin.name.into(), origin: pin.origin.into(), table: PinTable::Continuous, size: 0 }
-                }
-                PinRow::Discrete(pin) => {
-                    let pin = discrete[pin.position() as usize];
-                    PinFacts { name: pin.name.into(), origin: pin.origin.into(), table: PinTable::Discrete, size: pin.layout.size as usize }
-                }
-                PinRow::Event(pin) => {
-                    let pin = event[pin.position() as usize];
-                    PinFacts { name: pin.name.into(), origin: pin.origin.into(), table: PinTable::Event, size: 0 }
-                }
-            };
-            facts.push(fact);
-        }
-        Ok(Self { path, view, map: PresentFrameMap::of(view.raw()), pins, facts })
+    /// Reads the shape `view` of `instance`, whose bindings must give one binding per row of each pin table.
+    fn of(instance: &'v AnalogInstance, view: &'v ShapeView<'a>) -> Result<Self, AnalogError> {
+        let path = instance.path.as_str();
+        let table = |bindings: &'v [AnalogBinding], facts: Vec<(&str, &str, usize)>, table: PinTable| {
+            if bindings.len() != facts.len() {
+                return Err(AnalogError::device(format!("instance `{path}`: {} bindings for {} {} pins", bindings.len(), facts.len(), table.name())));
+            }
+            let pins = bindings.iter().zip(facts).map(|(binding, (name, origin, size))| BoundPin { binding, name: name.into(), origin: origin.into(), table, size });
+            Ok(pins.collect::<Vec<_>>())
+        };
+        let continuous = view.continuous_pins().map(|(_, pin)| (pin.name, pin.origin, 0)).collect();
+        let discrete = view.discrete_pins().map(|(_, pin)| (pin.name, pin.origin, pin.layout.size as usize)).collect();
+        let event = view.event_pins().map(|(_, pin)| (pin.name, pin.origin, 0)).collect();
+        Ok(Self {
+            path,
+            view,
+            map: PresentFrameMap::of(view.raw()),
+            continuous: table(&instance.continuous_pins, continuous, PinTable::Continuous)?,
+            discrete: table(&instance.discrete_pins, discrete, PinTable::Discrete)?,
+            event: table(&instance.event_pins, event, PinTable::Event)?,
+        })
     }
 
-    /// The present index of a continuous pin.
-    fn continuous(&self, pin: ContinuousPinIndex) -> Result<u32, AnalogError> {
-        self.present(PinRow::Continuous(pin), "continuous pin", pin.position())
+    /// The continuous pin at `pin`.
+    fn continuous(&self, pin: ContinuousPinIndex) -> Result<&BoundPin<'v>, AnalogError> {
+        self.continuous.get(pin.position() as usize).ok_or_else(|| self.outside("continuous pin", pin.position()))
     }
 
-    /// The present index of a discrete pin.
-    fn discrete(&self, pin: DiscretePinIndex) -> Result<u32, AnalogError> {
-        self.present(PinRow::Discrete(pin), "discrete pin", pin.position())
+    /// The discrete pin at `pin`.
+    fn discrete(&self, pin: DiscretePinIndex) -> Result<&BoundPin<'v>, AnalogError> {
+        self.discrete.get(pin.position() as usize).ok_or_else(|| self.outside("discrete pin", pin.position()))
     }
 
-    /// The present index of a row of a pin table, or the error that it is outside the shape.
-    fn present(&self, row: PinRow, what: &str, index: u32) -> Result<u32, AnalogError> {
-        self.view.numbering().present(row).ok_or_else(|| self.outside(what, index))
+    /// The event pin at `pin`.
+    fn event(&self, pin: EventPinIndex) -> Result<&BoundPin<'v>, AnalogError> {
+        self.event.get(pin.position() as usize).ok_or_else(|| self.outside("event pin", pin.position()))
+    }
+
+    /// Every pin: the continuous table, then the discrete, then the event table.
+    fn pins(&self) -> impl Iterator<Item = &BoundPin<'v>> {
+        self.continuous.iter().chain(&self.discrete).chain(&self.event)
     }
 
     /// The error of an entry past its table.
@@ -330,9 +350,8 @@ impl<'v, 'a> ShapeReading<'v, 'a> {
     /// The slot a tolerance or bound names: the binding of its discrete pin; `None` for the session's own.
     fn slot(&self, source: ToleranceSource) -> Result<Option<usize>, AnalogError> {
         let ToleranceSource::Pin(pin) = source else { return Ok(None) };
-        let present = self.discrete(pin)? as usize;
-        Ok(match self.pins.get(present) {
-            Some(AnalogBinding::Discrete(slot)) => Some(*slot as usize),
+        Ok(match self.discrete(pin)?.binding {
+            AnalogBinding::Discrete(slot) => Some(*slot as usize),
             _ => None,
         })
     }
@@ -381,8 +400,7 @@ impl AnalogPlan {
         if read.aspect() != Aspect::ContinuousPinValue {
             return Ok(None);
         }
-        let present = reading.continuous(ContinuousPinIndex::at(read.index()))? as usize;
-        Ok(match &reading.pins[present] {
+        Ok(match reading.continuous(ContinuousPinIndex::at(read.index()))?.binding {
             AnalogBinding::Unknown(r) if r.index().is_some() => Some(r.clone()),
             _ => None,
         })
@@ -394,7 +412,7 @@ impl AnalogPlan {
         let pin = match aspect {
             Aspect::ContinuousPinValue => reading.continuous(ContinuousPinIndex::at(index))?,
             Aspect::DiscretePinValue | Aspect::DiscretePinPrevious | Aspect::DiscretePinChanged => reading.discrete(DiscretePinIndex::at(index))?,
-            Aspect::EventPinFired => reading.present(PinRow::Event(EventPinIndex::at(index)), "event pin", index)?,
+            Aspect::EventPinFired => reading.event(EventPinIndex::at(index))?,
             Aspect::LimitPrevious => return Ok(DevicePlanSource::Last(reading.input(aspect, index)?)),
             Aspect::LimitAge => return Ok(DevicePlanSource::Age(reading.input(aspect, index)?)),
             Aspect::LimitValue | Aspect::LimitProposed | Aspect::SmallSignalSourceValue => {
@@ -407,17 +425,17 @@ impl AnalogPlan {
                 return Ok(DevicePlanSource::Ambient(constant));
             }
         };
-        let slot = match &reading.pins[pin as usize] {
+        let slot = match pin.binding {
             AnalogBinding::Discrete(s) => *s as usize,
             AnalogBinding::Unknown(r) => return Ok(r.index().map_or(DevicePlanSource::Zero, DevicePlanSource::Unknown)),
             AnalogBinding::Ground => return Ok(DevicePlanSource::Zero),
-            AnalogBinding::Absent if reading.facts[pin as usize].table == PinTable::Continuous => {
+            AnalogBinding::Absent if pin.table == PinTable::Continuous => {
                 return Err(AnalogError::device_entry(
                     reading.path,
                     "function",
                     specification.name,
                     specification.origin,
-                    format!("reads continuous pin `{}`, which is bound to no unknown", reading.facts[pin as usize].name),
+                    format!("reads continuous pin `{}`, which is bound to no unknown", pin.name),
                 ));
             }
             AnalogBinding::Absent => return Ok(DevicePlanSource::Zero),
@@ -433,14 +451,10 @@ impl AnalogPlan {
         slots: &mut Vec<Option<usize>>,
         samples: &mut Vec<Option<usize>>,
     ) -> Result<DeviceInstancePlan, AnalogError> {
-        let AnalogInstance { path, handle, pins } = inst;
-        let shape = handle.shape();
-        Validator::validate(shape).map_err(|e| AnalogError::device(format!("instance `{path}`: {e}")))?;
-        let view = ShapeView::of(shape).map_err(|e| AnalogError::device(format!("instance `{path}`: {e}")))?;
-        let reading = ShapeReading::of(&path, &view, &pins)?;
-        if pins.len() != reading.facts.len() {
-            return Err(AnalogError::device(format!("instance `{path}`: {} bindings for {} pins", pins.len(), reading.facts.len())));
-        }
+        let shape = inst.handle.shape();
+        Validator::validate(shape).map_err(|e| AnalogError::device(format!("instance `{}`: {e}", inst.path)))?;
+        let view = ShapeView::of(shape).map_err(|e| AnalogError::device(format!("instance `{}`: {e}", inst.path)))?;
+        let reading = ShapeReading::of(&inst, &view)?;
         // Terms first, so a target bound to a discrete net is named by its term.
         let terms = Self::bind_terms(&reading)?;
         Self::bind_pins(&reading, netlist, slots)?;
@@ -453,6 +467,7 @@ impl AnalogPlan {
             inputs.clear();
             watches.clear();
         }
+        let AnalogInstance { path, handle, .. } = inst;
         Ok(DeviceInstancePlan { path, handle, functions, terms, inputs, watches })
     }
 
@@ -462,8 +477,8 @@ impl AnalogPlan {
         for (_, t) in reading.view.terms() {
             let side = |which: &str, end: TermEnd| -> Result<Option<AnalogReference>, AnalogError> {
                 let TermEnd::Pin(pin) = end else { return Ok(None) };
-                let present = reading.continuous(pin)? as usize;
-                match &reading.pins[present] {
+                let pin = reading.continuous(pin)?;
+                match pin.binding {
                     AnalogBinding::Unknown(r) if r.index().is_some() => Ok(Some(r.clone())),
                     AnalogBinding::Unknown(_) | AnalogBinding::Ground => Ok(None),
                     b => Err(AnalogError::device_entry(
@@ -471,7 +486,7 @@ impl AnalogPlan {
                         "term",
                         t.name,
                         t.origin,
-                        format!("{which} is pin `{}`, bound to {b:?}: a term targets an unknown", reading.facts[present].name),
+                        format!("{which} is pin `{}`, bound to {b:?}: a term targets an unknown", pin.name),
                     )),
                 }
             };
@@ -502,8 +517,8 @@ impl AnalogPlan {
     /// slot has one size across every pin that binds it.
     fn bind_pins(reading: &ShapeReading<'_, '_>, netlist: &AnalogNetlist, slots: &mut Vec<Option<usize>>) -> Result<(), AnalogError> {
         let path = reading.path;
-        for (i, b) in reading.pins.iter().enumerate() {
-            let pin = &reading.facts[i];
+        for pin in reading.pins() {
+            let b = pin.binding;
             let fits = match b {
                 AnalogBinding::Unknown(r) => {
                     if r.index().is_some() && netlist.variable_for(r).is_none() {
@@ -555,8 +570,7 @@ impl AnalogPlan {
                 if typed.read.aspect() != Aspect::ContinuousPinValue {
                     continue;
                 }
-                let present = reading.continuous(ContinuousPinIndex::at(typed.read.index()))? as usize;
-                samples.push(match &reading.pins[present] {
+                samples.push(match reading.continuous(ContinuousPinIndex::at(typed.read.index()))?.binding {
                     AnalogBinding::Unknown(r) => r.index(),
                     _ => None,
                 });
@@ -572,7 +586,7 @@ impl AnalogPlan {
         let mut placed: Vec<(usize, WatchPlan)> = Vec::new();
         for (crossing, c) in reading.view.crossings() {
             let present = reading.map.crossing_watch(crossing).ok_or_else(|| reading.outside("crossing", crossing.position()))? as usize;
-            let event = reading.present(PinRow::Event(c.event_pin), "event pin", c.event_pin.position())?;
+            let event = reading.event(c.event_pin).map(|_| c.event_pin)?;
             let plan = WatchPlan {
                 name: c.name.into(),
                 origin: c.origin.into(),
@@ -617,7 +631,7 @@ impl AnalogPlan {
 
     /// A watch with no tolerance pins and no event.
     fn plain_watch(name: &str, origin: &str, kind: u32) -> WatchPlan {
-        WatchPlan { name: name.into(), origin: origin.into(), kind, event: 0, ttol: None, etol: None, value: None }
+        WatchPlan { name: name.into(), origin: origin.into(), kind, event: EventPinIndex::at(0), ttol: None, etol: None, value: None }
     }
 
     /// The held inputs: one plan per input of the shape, by present index, its cells filled in by the functions.
@@ -680,7 +694,8 @@ impl AnalogPlan {
             reads.push((Self::source(reading, specification, typed.read)?, typed.byte_length as usize));
             let aspect = typed.read.aspect();
             let discrete = matches!(aspect, Aspect::DiscretePinValue | Aspect::DiscretePinPrevious | Aspect::DiscretePinChanged);
-            discrete_reads.push(if discrete { Some(reading.discrete(DiscretePinIndex::at(typed.read.index()))?) } else { None });
+            let pin = DiscretePinIndex::at(typed.read.index());
+            discrete_reads.push(if discrete { reading.discrete(pin).map(|_| Some(pin))? } else { None });
         }
         let mut seed = Vec::with_capacity(specification.partials.len());
         let mut partial_reads = Vec::with_capacity(specification.partials.len());

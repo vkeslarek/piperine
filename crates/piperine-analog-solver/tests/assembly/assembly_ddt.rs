@@ -89,9 +89,9 @@ fn an_rc_step_reads_one_minus_exp() {
     let (top, out, f) = (&n[0], &n[1], &n[2]);
     let (r, c) = (1.0e3, 1.0e-6);
     let tau = r * c;
-    let v = Circuits::instance("v1", m.voltage_source, vec![Discrete(0), Circuits::at(top), Ground, Circuits::at(f)]);
-    let r1 = Circuits::instance("r1", m.resistor, vec![Discrete(1), Circuits::at(top), Circuits::at(out)]);
-    let c1 = Circuits::instance("c1", m.capacitor, vec![Discrete(2), Circuits::at(out), Ground]);
+    let v = Circuits::instance("v1", m.voltage_source, vec![Circuits::at(top), Ground, Circuits::at(f)], vec![Discrete(0)]);
+    let r1 = Circuits::instance("r1", m.resistor, vec![Circuits::at(top), Circuits::at(out)], vec![Discrete(1)]);
+    let c1 = Circuits::instance("c1", m.capacitor, vec![Circuits::at(out), Ground], vec![Discrete(2)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![v, r1, c1], &net).expect("bind"));
     assembly.set_discrete(0, &Circuits::real_bytes(1.0));
     assembly.set_discrete(1, &Circuits::real_bytes(r));
@@ -150,7 +150,7 @@ fn a_restore_returns_histories_and_limit_state() {
     // The limit half: LAST and AGE come back to their values at the snapshot.
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(2, &[]);
-    let tr = Circuits::tagged("tr", m.tracker, 502, vec![Discrete(0), Circuits::at(&n[0]), Circuits::at(&n[1])]);
+    let tr = Circuits::tagged("tr", m.tracker, 502, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![tr], &net).expect("bind"));
     assembly.accept(&[0.75, 0.25], AssemblySolves::at_rest()).expect("accept");
     let snap = assembly.snapshot();
@@ -201,7 +201,7 @@ fn the_ddt_history_holds_the_charge_at_the_solution() {
     let stage = DdtStage { phase: TrBdf2Phase::Trapezoidal, time_step: 1e-7, prev_time_step: 0.0, jump: JumpPosition::None };
     let diode = || {
         let (net, n) = Circuits::netlist(1, &[]);
-        let d1 = Circuits::instance("d1", m.charge_diode, vec![Discrete(0), Discrete(1), Discrete(2), Circuits::at(&n[0]), Ground, Discrete(3)]);
+        let d1 = Circuits::instance("d1", m.charge_diode, vec![Circuits::at(&n[0]), Ground], vec![Discrete(0), Discrete(1), Discrete(2), Discrete(3)]);
         let mut assembly = Assembly::new(AnalogPlan::bind(vec![d1], &net).expect("bind"));
         for (slot, value) in [(0, 1e-14), (1, 1.0), (2, 1e-6), (3, VT * Q / K_B)] {
             assembly.set_discrete(slot, &Circuits::real_bytes(value));
@@ -273,7 +273,7 @@ impl DdtCircuits {
     fn capacitor() -> Assembly {
         let m = FixtureModules::all();
         let (net, n) = Circuits::netlist(2, &[]);
-        let c = Circuits::instance("c1", m.capacitor, vec![Discrete(0), Circuits::at(&n[0]), Circuits::at(&n[1])]);
+        let c = Circuits::instance("c1", m.capacitor, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0)]);
         let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &net).expect("bind"));
         assembly.set_discrete(0, &Circuits::real_bytes(C));
         assembly
@@ -285,9 +285,9 @@ impl DdtCircuits {
         let m = FixtureModules::all();
         let (net, n) = Circuits::netlist(2, &["v1.f"]);
         let (top, a, f) = (&n[0], &n[1], &n[2]);
-        let v = Circuits::instance("v1", m.voltage_source, vec![Discrete(0), Circuits::at(top), Ground, Circuits::at(f)]);
-        let r1 = Circuits::instance("r1", m.resistor, vec![Discrete(1), Circuits::at(top), Circuits::at(a)]);
-        let d1 = Circuits::instance("d1", m.charge_diode, vec![Discrete(2), Discrete(3), Discrete(4), Circuits::at(a), Ground, Discrete(5)]);
+        let v = Circuits::instance("v1", m.voltage_source, vec![Circuits::at(top), Ground, Circuits::at(f)], vec![Discrete(0)]);
+        let r1 = Circuits::instance("r1", m.resistor, vec![Circuits::at(top), Circuits::at(a)], vec![Discrete(1)]);
+        let d1 = Circuits::instance("d1", m.charge_diode, vec![Circuits::at(a), Ground], vec![Discrete(2), Discrete(3), Discrete(4), Discrete(5)]);
         let mut assembly = Assembly::new(AnalogPlan::bind(vec![v, r1, d1], &net).expect("bind"));
         for (slot, value) in [(0, 1.0), (1, 1e3), (2, 1e-14), (3, 1.0), (4, 1e-6), (5, VT * Q / K_B)] {
             assembly.set_discrete(slot, &Circuits::real_bytes(value));
@@ -299,7 +299,7 @@ impl DdtCircuits {
     fn tight_capacitor() -> Assembly {
         let m = FixtureModules::all();
         let (net, n) = Circuits::netlist(2, &[]);
-        let c = Circuits::instance("c1", m.tight_capacitor, vec![Discrete(0), Discrete(1), Circuits::at(&n[0]), Circuits::at(&n[1])]);
+        let c = Circuits::instance("c1", m.tight_capacitor, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0), Discrete(1)]);
         let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &net).expect("bind"));
         assembly.set_discrete(0, &Circuits::real_bytes(C));
         assembly.set_discrete(1, &Circuits::real_bytes(2e-12));

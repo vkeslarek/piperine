@@ -14,6 +14,7 @@ use crate::dag::DagStep;
 use crate::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
 use crate::observe::{ObservationBuffer, ObserveObservation};
 use crate::plan::{PlanAnalysis, DigitalBinding, DigitalPlan, DigitalInstancePlan};
+use crate::pin_tables::PinTables;
 use crate::queue::{Instant, Pending, Queue, QueueWriter};
 use crate::settle::SettleCommits;
 use crate::store::{Aligned, Store};
@@ -148,18 +149,18 @@ struct WholeReads;
 impl WholeReads {
     /// The windows of reaction `reaction`'s `WHOLE` reads, in the order the reads are listed: each is the array net an
     /// array pin is bound to, or the run of elements of it (R2: the store is the microstep's snapshot).
-    fn windows<'s>(store: &'s Store, reading: &InstanceReading, reaction: usize, pins: &[DigitalBinding]) -> Vec<WindowView<'s>> {
+    fn windows<'s>(store: &'s Store, reading: &InstanceReading, reaction: usize, pins: &PinTables<DigitalBinding>) -> Vec<WindowView<'s>> {
         let Some(reaction) = reading.reactions.get(reaction) else { return Vec::new() };
         Self::windows_of(store, reading, &reaction.reads, pins)
     }
 
     /// The windows of the `WHOLE` reads among `reads`, in their order.
-    fn windows_of<'s>(store: &'s Store, reading: &InstanceReading, reads: &[CellReading], pins: &[DigitalBinding]) -> Vec<WindowView<'s>> {
+    fn windows_of<'s>(store: &'s Store, reading: &InstanceReading, reads: &[CellReading], pins: &PinTables<DigitalBinding>) -> Vec<WindowView<'s>> {
         let mut windows = Vec::new();
         for c in reads.iter().filter(|c| c.is_whole()) {
             let Some(pin) = c.pin() else { continue };
-            let size = reading.pins.get(pin as usize).map_or(0, |pin| pin.size);
-            match pins[pin as usize] {
+            let size = reading.pins.get(pin).map_or(0, |pin| pin.size);
+            match pins[pin] {
                 DigitalBinding::Net(net) => {
                     let length = store.array(net).map_or(0, |array| array.count());
                     windows.push(WindowView { store, net, first: 0, length, size });
@@ -175,7 +176,7 @@ impl WholeReads {
 /// What one call reads: the pins' bindings, the store's bytes, the ambient values and the analog samples.
 struct CellReader<'r> {
     /// The bindings of the instance's pins.
-    pins: &'r [DigitalBinding],
+    pins: &'r PinTables<DigitalBinding>,
     /// The microstep's snapshot.
     store: &'r Store,
     /// The ambient values (time, horizon, `STATIC`).
@@ -194,7 +195,7 @@ impl CellReader<'_> {
             buf.bytes_mut()[..n].copy_from_slice(&src[..n]);
         };
         match c.source {
-            CellSource::Pin { pin, part } => match self.pins[pin as usize] {
+            CellSource::Pin { pin, part } => match self.pins[pin] {
                 DigitalBinding::Net(id) if store.array(id).is_none() => match part {
                     part::VALUE => fill(&mut buf, store.value(id)),
                     part::PREVIOUS => fill(&mut buf, store.previous(id)),
@@ -428,7 +429,7 @@ impl<'a> FunctionRun<'a> {
         let mut out = Vec::new();
         for (c, buf) in func.writes.iter().zip(&outputs) {
             let Some(pin) = c.pin() else { continue };
-            let (net, element) = match inst.pins[pin as usize] {
+            let (net, element) = match inst.pins[pin] {
                 DigitalBinding::Net(net) => (net, None),
                 DigitalBinding::ArrayElement { net, element } => (net, Some(element)),
                 _ => continue,
@@ -552,7 +553,7 @@ impl Firing {
         let mut out = Vec::new();
         for (i, (inst, reading)) in instances.iter().zip(readings).enumerate() {
             for (r, reaction) in reading.reactions.iter().enumerate() {
-                let fired = reaction.on.iter().any(|p| matches!(inst.pins[*p as usize], DigitalBinding::Net(id) if store.fired(id)));
+                let fired = reaction.on.iter().any(|p| matches!(inst.pins[*p], DigitalBinding::Net(id) if store.fired(id)));
                 if fired {
                     out.push(Firing { instance: i, reaction: r, on_settle: phase == Phase::Settle });
                 }
@@ -654,11 +655,11 @@ struct CommitCheck<'c> {
     /// The instance's path, for the faults.
     path: &'c str,
     /// The bindings of the instance's pins.
-    pins: &'c [DigitalBinding],
+    pins: &'c PinTables<DigitalBinding>,
     /// The statements the reaction declares.
     statements: Vec<StatementReading>,
-    /// The names of the instance's pins, in pin order.
-    pin_names: Vec<String>,
+    /// The names of the instance's pins, by table.
+    pin_names: PinTables<String>,
     /// Every net's spec.
     nets: &'c [DigitalNetSpec],
     /// The analyzed plan: which nets have writers.
@@ -701,7 +702,7 @@ impl CommitCheck<'_> {
         let (net, element) = self.target(c, s)?;
         let record = net
             .filter(|n| self.nets[n.0 as usize].record)
-            .map(|_| format!("{}.{}", self.path, self.pin_names[s.pin as usize]));
+            .map(|_| format!("{}.{}", self.path, self.pin_names[s.pin]));
         // a record is observed where it is made, `(t, n)` (§19 rules 7, 8): it is no settle commit,
         // which is a change of state due at the next time point (§15 S1); a commit with an advancing
         // delay is an ordinary one (S7)
@@ -757,7 +758,7 @@ impl CommitCheck<'_> {
     /// element the pin has, and not one a function writes.
     fn target(&self, c: &CallerCommit<'_>, s: &StatementReading) -> Result<(Option<DigitalNetId>, Option<u64>), DigitalError> {
         let nets = self.nets;
-        let (net, element) = match (self.pins[s.pin as usize], c.element) {
+        let (net, element) = match (self.pins[s.pin], c.element) {
             (DigitalBinding::Net(n), None) if nets[n.0 as usize].count == 0 => (Some(n), None),
             (DigitalBinding::Net(n), Some(e)) if e < nets[n.0 as usize].count => (Some(n), Some(e)),
             (DigitalBinding::ArrayElement { net, element }, None) => (Some(net), Some(element)),
@@ -766,7 +767,7 @@ impl CommitCheck<'_> {
             (binding, element) => {
                 return Err(self.reject(format!(
                     "reaction {} statement {} committed to pin {} ({binding:?}) with element {element:?}, which is not an element it has",
-                    self.job.reaction, c.statement, self.pin_names[s.pin as usize]
+                    self.job.reaction, c.statement, self.pin_names[s.pin]
                 )));
             }
         };
@@ -898,7 +899,7 @@ impl ReactionRun<'_> {
             let reader = CellReader { pins: &pins, store, ambient: &ambient, samples: self.samples };
             (
                 reaction.statements.clone(),
-                reading.pins.iter().map(|p| p.name.clone()).collect::<Vec<String>>(),
+                reading.pins.map(|p| p.name.clone()),
                 reader.inputs(&reaction.reads, &reaction.read_lengths, &handles),
             )
         };

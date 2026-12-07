@@ -4,10 +4,11 @@
 
 use piperine_abi::layout::{BIT, F64};
 use piperine_abi::raw::{
-    ShapeCell, ShapeStatement, cell, global, part, pin_flag, role, statement_flag,
+    ShapeCell, ShapeStatement, cell, global, kind, part, pin_flag, role, statement_flag,
 };
 use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ReactionSpec, ShapeBuffer, ShapeRef};
 use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
+use piperine_digital_solver::pin_tables::PinTables;
 use piperine_digital_solver::plan::{PlanAnalysis, DigitalBinding, NetWriter, DigitalPlan, ShapeInput};
 use piperine_digital_solver::tick::TickResolution;
 use piperine_digital_solver::error::DigitalError;
@@ -225,11 +226,26 @@ impl BindReading {
         DigitalBinding::Net(DigitalNetId(i))
     }
 
-    /// The analyze of helper `analyze_of`.
+    /// The bind rules over `inputs`, each a path, a raw shape and its bindings in the order of its raw pins, which are
+    /// put in the table of each pin's kind.
     fn analyze_of(specs: &[DigitalNetSpec], inputs: &[(&str, &ShapeRef, Vec<DigitalBinding>)], r: TickResolution) -> Result<PlanAnalysis, DigitalError> {
+        let tables: Vec<PinTables<DigitalBinding>> = inputs.iter().map(|(_, shape, pins)| BindReading::by_table(shape, pins)).collect();
         let inputs: Vec<ShapeInput<'_>> =
-            inputs.iter().map(|(path, shape, pins)| ShapeInput { path, shape: shape.shape(), pins }).collect();
+            inputs.iter().zip(&tables).map(|((path, shape, _), pins)| ShapeInput { path, shape: shape.shape(), pins }).collect();
         DigitalPlan::analyze(specs, &inputs, r)
+    }
+
+    /// The bindings `pins`, listed in the order of the raw pins of `shape`, put in the table of each pin's kind.
+    fn by_table(shape: &ShapeRef, pins: &[DigitalBinding]) -> PinTables<DigitalBinding> {
+        let mut tables = PinTables::default();
+        for (pin, binding) in shape.shape().pins.iter().zip(pins) {
+            match pin.kind {
+                kind::CONTINUOUS => tables.continuous.push(*binding),
+                kind::DISCRETE => tables.discrete.push(*binding),
+                _ => tables.event.push(*binding),
+            }
+        }
+        tables
     }
 
     /// The bind error helper `bind_error`.

@@ -1210,7 +1210,7 @@ fn a_resolved_net_binds_drives_value_and_others() {
     let names = &circuit.bound().names;
     let net_of = |instance: &str, pin: &str| -> String {
         let i = names.instances.iter().position(|p| p == instance).unwrap_or_else(|| panic!("no instance {instance}"));
-        let k = names.pin_names[i].iter().position(|n| n == pin).unwrap_or_else(|| panic!("no pin {pin} on {instance}"));
+        let k = names.pin_names[i].iter().find(|(_, n)| *n == pin).map(|(place, _)| place).unwrap_or_else(|| panic!("no pin {pin} on {instance}"));
         // a site is a net when it prints as `Net(<id>)`; the design-wide net of that name is the one it prints as
         let site = format!("{:?}", names.pins[i][k]);
         names.nets.iter().find(|(_, id)| format!("Net({id:?})") == site).map(|(name, _)| name.trim_start_matches("net:").to_string()).unwrap_or(site)

@@ -14,7 +14,6 @@ use std::collections::HashMap;
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::{ShapeLayout, CallModule, global, leaf};
 use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, EventPinIndex};
-use piperine_abi::shape::present_numbering::PinRow;
 use piperine_abi::shape::specification::{Aspect, DiscretePinFlag, LinkageKind, ToleranceSource};
 use piperine_abi::shape::view::ShapeView;
 
@@ -26,6 +25,7 @@ use piperine_analog_solver::tolerances::Tolerances;
 use piperine_digital_solver::landing::TimePointRule;
 use piperine_digital_solver::engine::EngineDigital;
 use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
+use piperine_digital_solver::pin_tables::{PinPlace, PinTables};
 use piperine_digital_solver::plan::{DigitalBinding, DigitalPlan, DigitalInstancePlan};
 use piperine_digital_solver::tick::TickResolution;
 use piperine_digital_solver::limits::DigitalLimits;
@@ -179,10 +179,10 @@ pub enum BindSite {
 pub struct NameMap {
     /// Instance paths, in the order the plans hold them.
     pub instances: Vec<String>,
-    /// `[instance][pin]`.
-    pub pins: Vec<Vec<BindSite>>,
-    /// `[instance][pin]`: each pin's name in its module's shape.
-    pub pin_names: Vec<Vec<String>>,
+    /// `[instance]`: the site of each pin, by table.
+    pub pins: Vec<PinTables<BindSite>>,
+    /// `[instance]`: each pin's name in its module's shape, by table.
+    pub pin_names: Vec<PinTables<String>>,
     /// Design-wide net by name (named ports, globals, shared params).
     pub nets: HashMap<String, DigitalNetId>,
     /// The net of `(instance path, PARAM pin name)`.
@@ -199,12 +199,12 @@ pub struct NameMap {
 
 impl NameMap {
     /// The net of an instance's event pin (a `CROSS` watch's), as bind placed it.
-    pub(crate) fn event_net(&self, instance: usize, pin: u32) -> Result<u32> {
-        match self.pins.get(instance).and_then(|p| p.get(pin as usize)) {
+    pub(crate) fn event_net(&self, instance: usize, pin: EventPinIndex) -> Result<u32> {
+        match self.pins.get(instance).and_then(|p| p.get(PinPlace::Event(pin))) {
             Some(BindSite::Net(n)) => Ok(n.0),
             _ => Err(AnalogError::simple(
                 SolverDomain::Device,
-                format!("instance `{}`: crossing event pin {pin} is bound to no net", self.instances[instance]),
+                format!("instance `{}`: crossing event pin {} is bound to no net", self.instances[instance], pin.position()),
             )),
         }
     }
@@ -282,7 +282,7 @@ impl NameMap {
     pub fn describe(&self, unknown: usize) -> Option<String> {
         let mut nodes: Vec<(&str, Vec<&str>)> = Vec::new();
         for (instance, sites) in self.pins.iter().enumerate() {
-            for (pin, site) in sites.iter().enumerate() {
+            for (pin, site) in sites.iter() {
                 let BindSite::Unknown(reference) = site else { continue };
                 if reference.index() != Some(unknown) {
                     continue;
@@ -609,10 +609,10 @@ struct InstanceBinding {
     analog: DeviceHandle,
     /// The digital share of the placement.
     digital: DeviceHandle,
-    /// The site of each pin, in shape order.
-    sites: Vec<BindSite>,
-    /// The net index of each discrete or event pin.
-    nets: Vec<Option<usize>>,
+    /// The site of each pin, by table.
+    sites: PinTables<BindSite>,
+    /// The net index of each discrete or event pin, by table (`None` for a continuous pin).
+    nets: PinTables<Option<usize>>,
 }
 
 impl InstanceBinding {
@@ -623,13 +623,11 @@ impl InstanceBinding {
 
     /// The pins of the instance's shape an analog function reads, a term's or crossing's tolerance names: the
     /// discrete pins the analog copy holds.
-    fn analog_pins(&self) -> Result<Vec<bool>> {
+    fn analog_pins(&self) -> Result<PinTables<bool>> {
         let view = self.view()?;
-        let mut read = vec![false; self.sites.len()];
-        let mut mark = |row: PinRow| {
-            if let Some(present) = view.numbering().present(row)
-                && let Some(r) = read.get_mut(present as usize)
-            {
+        let mut read = self.sites.map(|_| false);
+        let mut mark = |place: PinPlace| {
+            if let Some(r) = read.get_mut(place) {
                 *r = true;
             }
         };
@@ -644,14 +642,14 @@ impl InstanceBinding {
         for (_, term) in view.terms() {
             for source in [term.maximum_delay, term.state_tolerance] {
                 if let ToleranceSource::Pin(pin) = source {
-                    mark(PinRow::Discrete(pin));
+                    mark(PinPlace::Discrete(pin));
                 }
             }
         }
         for (_, crossing) in view.crossings() {
             for source in [crossing.time_tolerance, crossing.value_tolerance] {
                 if let ToleranceSource::Pin(pin) = source {
-                    mark(PinRow::Discrete(pin));
+                    mark(PinPlace::Discrete(pin));
                 }
             }
         }
@@ -659,11 +657,11 @@ impl InstanceBinding {
     }
 
     /// Marks the pin a read of `aspect` at table row `index` names, when it names one.
-    fn mark_read_pin(aspect: Aspect, index: u32, mark: &mut impl FnMut(PinRow)) {
+    fn mark_read_pin(aspect: Aspect, index: u32, mark: &mut impl FnMut(PinPlace)) {
         match aspect {
-            Aspect::ContinuousPinValue => mark(PinRow::Continuous(ContinuousPinIndex::at(index))),
-            Aspect::DiscretePinValue | Aspect::DiscretePinPrevious | Aspect::DiscretePinChanged => mark(PinRow::Discrete(DiscretePinIndex::at(index))),
-            Aspect::EventPinFired => mark(PinRow::Event(EventPinIndex::at(index))),
+            Aspect::ContinuousPinValue => mark(PinPlace::Continuous(ContinuousPinIndex::at(index))),
+            Aspect::DiscretePinValue | Aspect::DiscretePinPrevious | Aspect::DiscretePinChanged => mark(PinPlace::Discrete(DiscretePinIndex::at(index))),
+            Aspect::EventPinFired => mark(PinPlace::Event(EventPinIndex::at(index))),
             _ => {}
         }
     }
@@ -690,45 +688,50 @@ impl InstanceBinding {
     }
 
     /// The instance's analog and digital halves, the `index`-th of the design: `read` is its analog pins, `sample_of`
-    /// the sample of each continuous pin a reaction reads; `names` records its path, pins and slots.
-    fn into_plans(self, index: usize, read: &[bool], sample_of: &HashMap<(usize, usize), u32>, names: &mut NameMap) -> Result<(AnalogInstance, DigitalInstancePlan)> {
+    /// the sample of each continuous pin a reaction reads; `names` records its path, pins and slots. Each half takes one
+    /// binding vector per pin table.
+    fn into_plans(self, index: usize, read: &PinTables<bool>, sample_of: &HashMap<(usize, ContinuousPinIndex), u32>, names: &mut NameMap) -> Result<(AnalogInstance, DigitalInstancePlan)> {
         let facts = BindShapePins::of(self.analog.shape()).map_err(|e| Bind::error(&self.path, format!("shape: {e}")))?;
-        let mut analog_bindings = Vec::with_capacity(self.sites.len());
-        let mut digital_bindings = Vec::with_capacity(self.sites.len());
-        for (pi, site) in self.sites.iter().enumerate() {
-            let pin = facts.pins().get(pi).ok_or_else(|| Bind::error(&self.path, format!("no pin for site {pi}")))?;
-            let sample = sample_of.get(&(index, pi)).copied().unwrap_or(u32::MAX);
-            let (analog, digital) = Self::site_bindings(site, pin, read[pi], sample, names);
-            analog_bindings.push(analog);
-            digital_bindings.push(digital);
+        let mut analog = PinTables::default();
+        let mut digital = PinTables::default();
+        for (place, site) in self.sites.iter() {
+            let pin = facts.pins().get(place).ok_or_else(|| Bind::error(&self.path, format!("no pin for site {place:?}")))?;
+            let sample = match place {
+                PinPlace::Continuous(row) => sample_of.get(&(index, row)).copied().unwrap_or(u32::MAX),
+                _ => u32::MAX,
+            };
+            let (analog_binding, digital_binding) = Self::site_bindings(site, pin, read.get(place).copied().unwrap_or(false), sample, names);
+            analog.table_mut(place).push(analog_binding);
+            digital.table_mut(place).push(digital_binding);
         }
         names.instances.push(self.path.clone());
-        names.pin_names.push(facts.pins().iter().map(|p| p.name.to_string()).collect());
+        names.pin_names.push(facts.pins().map(|p| p.name.to_string()));
         names.pins.push(self.sites);
-        let analog = AnalogInstance { path: self.path.clone(), handle: self.analog, pins: analog_bindings };
-        Ok((analog, DigitalInstancePlan { path: self.path, handle: self.digital, pins: digital_bindings }))
+        let PinTables { continuous, discrete, event } = analog;
+        let analog = AnalogInstance { path: self.path.clone(), handle: self.analog, continuous_pins: continuous, discrete_pins: discrete, event_pins: event };
+        Ok((analog, DigitalInstancePlan { path: self.path, handle: self.digital, pins: digital }))
     }
 }
 
-/// What one instance hands its pins while they are bound: its path, its `PORT` connections in order (and how many
-/// a pin took), and the bytes and shared nets of the `PARAM` values given, by prototype pin.
+/// What one instance hands its pins while they are bound: its path, its `PORT` connections in position order (and
+/// how many a pin took), and the bytes and shared nets of the `PARAM` values given, by prototype pin.
 struct InstanceInput<'s> {
     /// The instance's path.
     path: &'s str,
-    /// The `PORT` connections not yet taken.
-    ports: std::slice::Iter<'s, BindPort>,
+    /// The `PORT` connections, by port position.
+    ports: &'s [BindPort],
     /// How many of `ports` a `PORT` pin took.
     taken: usize,
     /// The bytes of each `PARAM` value given.
-    seeds: HashMap<u32, Vec<u8>>,
+    seeds: HashMap<DiscretePinIndex, Vec<u8>>,
     /// The shared param net each `PARAM` pin given one is bound to.
-    shared_pins: HashMap<u32, String>,
+    shared_pins: HashMap<DiscretePinIndex, String>,
 }
 
 impl InstanceInput<'_> {
-    /// The next `PORT` connection, or `Port::Open` when the netlist gave no more.
-    fn next_port(&mut self) -> BindPort {
-        match self.ports.next() {
+    /// The `PORT` connection of the port at `position`, or `Port::Open` when the netlist gave none that far.
+    fn port(&mut self, position: u32) -> BindPort {
+        match self.ports.get(position as usize) {
             Some(p) => {
                 self.taken += 1;
                 p.clone()
@@ -810,10 +813,10 @@ impl Bind<'_> {
 
     /// The values `spec` gives, by prototype pin (P5: `Value.pin` means the same pin in every shape), in the order
     /// given: their bytes, recorded with the shared nets they name in `input`.
-    fn given_values(&self, spec: &DeviceSpec, input: &mut InstanceInput<'_>) -> Result<Vec<(u32, Vec<u8>)>> {
+    fn given_values(&self, spec: &DeviceSpec, input: &mut InstanceInput<'_>) -> Result<Vec<(DiscretePinIndex, Vec<u8>)>> {
         let path = input.path;
         let proto = BindShapePins::of(spec.module.prototype()).map_err(|e| Bind::error(path, format!("prototype: {e}")))?;
-        let mut values: Vec<(u32, Vec<u8>)> = Vec::new();
+        let mut values: Vec<(DiscretePinIndex, Vec<u8>)> = Vec::new();
         for (name, value) in &spec.values {
             let Some((pi, pin)) = proto.parameter(name) else {
                 return Err(Bind::error(path, format!("no PARAM pin `{name}`")));
@@ -821,14 +824,14 @@ impl Bind<'_> {
             let resolved = match value {
                 ParamValue::Shared(net) => {
                     let seed = self.shared.get(net).ok_or_else(|| Bind::error(path, format!("`{name}`: no shared param net `{net}`")))?;
-                    input.shared_pins.insert(pi as u32, net.clone());
+                    input.shared_pins.insert(pi, net.clone());
                     seed.clone()
                 }
                 v => v.clone(),
             };
             let bytes = resolved.encode(pin.layout).map_err(|e| Bind::error(path, format!("`{name}`: {e}")))?;
-            input.seeds.insert(pi as u32, bytes.clone());
-            values.push((pi as u32, bytes));
+            input.seeds.insert(pi, bytes.clone());
+            values.push((pi, bytes));
         }
         Ok(values)
     }
@@ -836,9 +839,11 @@ impl Bind<'_> {
     /// Creates the instance `spec` places and binds each of its pins.
     fn instance(&mut self, spec: &DeviceSpec) -> Result<InstanceBinding> {
         let path = spec.path.as_str();
-        let mut input = InstanceInput { path, ports: spec.ports.iter(), taken: 0, seeds: HashMap::new(), shared_pins: HashMap::new() };
+        let mut input = InstanceInput { path, ports: &spec.ports, taken: 0, seeds: HashMap::new(), shared_pins: HashMap::new() };
         let values = self.given_values(spec, &mut input)?;
-        let given: Vec<(u32, &[u8])> = values.iter().map(|(p, b)| (*p, b.as_slice())).collect();
+        // `create` names a value by the prototype's pin; the `PARAM` pins come first of all its pins (P5), and only the
+        // discrete table holds one, so a parameter's row in that table is the pin `create` names.
+        let given: Vec<(u32, &[u8])> = values.iter().map(|(p, b)| (p.position(), b.as_slice())).collect();
         let analog = DeviceHandle::create(spec.module, &given).map_err(|e| Bind::error(path, format!("create: {e}")))?;
         // One `create` per placement: both sides call the same instance (an external
         // device holds state; two copies would diverge). The assembly's evals and the
@@ -846,15 +851,16 @@ impl Bind<'_> {
         // lock serializes them anyway.
         let digital = analog.share();
         let facts = BindShapePins::of(analog.shape()).map_err(|e| Bind::error(path, format!("shape: {e}")))?;
-        let mut sites = Vec::with_capacity(facts.pins().len());
-        let mut pin_nets = Vec::with_capacity(facts.pins().len());
-        for (pi, pin) in facts.pins().iter().enumerate() {
-            let (site, net) = match pin.table {
-                BindPinTable::Continuous => (self.continuous_pin(&mut input, pin)?, None),
-                BindPinTable::Discrete | BindPinTable::Event => self.discrete_pin(&mut input, pi as u32, pin)?,
+        let mut sites = PinTables::default();
+        let mut pin_nets = PinTables::default();
+        for (place, pin) in facts.pins().iter() {
+            let (site, net) = match place {
+                PinPlace::Continuous(_) => (self.continuous_pin(&mut input, pin)?, None),
+                PinPlace::Discrete(row) => self.discrete_pin(&mut input, Some(row), pin)?,
+                PinPlace::Event(_) => self.discrete_pin(&mut input, None, pin)?,
             };
-            sites.push(site);
-            pin_nets.push(net);
+            sites.table_mut(place).push(site);
+            pin_nets.table_mut(place).push(net);
         }
         if input.taken < spec.ports.len() {
             return Err(Bind::error(path, format!("{} ports given for {} PORT pins", spec.ports.len(), input.taken)));
@@ -867,7 +873,7 @@ impl Bind<'_> {
     fn continuous_pin(&mut self, input: &mut InstanceInput<'_>, pin: &BindPin<'_>) -> Result<BindSite> {
         let (path, pname) = (input.path, pin.name);
         let site = match pin.linkage.kind() {
-            LinkageKind::Port => match input.next_port() {
+            LinkageKind::Port => match input.port(pin.linkage.port_position()) {
                 BindPort::Node(r) if r.variable().is_ground() => BindSite::Ground,
                 BindPort::Node(r) => BindSite::Unknown(r),
                 BindPort::Open => BindSite::Unknown(self.netlist.connect_branch(BranchIdentifier::new(path, pname))),
@@ -904,11 +910,15 @@ impl Bind<'_> {
         }
     }
 
-    /// A discrete or event pin, by role: its site and its net (none for an absent pin).
-    fn discrete_pin(&mut self, input: &mut InstanceInput<'_>, pi: u32, pin: &BindPin<'_>) -> Result<(BindSite, Option<usize>)> {
+    /// A discrete or event pin, by role: its site and its net (none for an absent pin). `row` is a discrete pin's row in
+    /// its table, `None` for an event pin, which is no parameter.
+    fn discrete_pin(&mut self, input: &mut InstanceInput<'_>, row: Option<DiscretePinIndex>, pin: &BindPin<'_>) -> Result<(BindSite, Option<usize>)> {
         let (net, window) = match pin.linkage.kind() {
             LinkageKind::Port => self.discrete_port(input, pin)?,
-            LinkageKind::Parameter => (Some(self.parameter_pin(input, pi, pin)), None),
+            LinkageKind::Parameter => {
+                let row = row.ok_or_else(|| Bind::error(input.path, format!("event pin `{}` is a parameter", pin.name)))?;
+                (Some(self.parameter_pin(input, row, pin)), None)
+            }
             LinkageKind::Private => (Some(self.nets.add(&format!("{}.{}", input.path, pin.name), pin)), None),
             _ => (self.global_pin(input.path, pin)?, None),
         };
@@ -928,7 +938,7 @@ impl Bind<'_> {
     /// when open, nothing when open and `OPTIONAL`. The window is `(first, length)` for a window.
     fn discrete_port(&mut self, input: &mut InstanceInput<'_>, pin: &BindPin<'_>) -> Result<(Option<usize>, Option<(u64, u64)>)> {
         let (path, pname) = (input.path, pin.name);
-        match input.next_port() {
+        match input.port(pin.linkage.port_position()) {
             BindPort::Net(n) => match self.arrays.iter().find(|decl| decl.name == n) {
                 Some(decl) if pin.element_count == decl.count => Ok((Some(self.nets.get_or_add_array(&format!("net:{n}"), decl, pin)), None)),
                 Some(decl) => Err(Bind::error(path, format!("pin `{pname}` of {} elements bound to array net `{n}` of {} elements", pin.element_count, decl.count))),
@@ -954,7 +964,7 @@ impl Bind<'_> {
 
     /// A `PARAM` pin: the shared param net it is given or a net of its own, seeded with the value given or the pin's
     /// `init`.
-    fn parameter_pin(&mut self, input: &InstanceInput<'_>, pi: u32, pin: &BindPin<'_>) -> usize {
+    fn parameter_pin(&mut self, input: &InstanceInput<'_>, pi: DiscretePinIndex, pin: &BindPin<'_>) -> usize {
         let (path, pname) = (input.path, pin.name);
         let seed = input.seeds.get(&pi).cloned().or_else(|| pin.initial_value.map(<[u8]>::to_vec));
         let n = match input.shared_pins.get(&pi) {
@@ -1017,23 +1027,20 @@ impl Bind<'_> {
     }
 
     /// Marks the nets the analog side reads and the crossing nets: the analog pins of each instance, in order.
-    fn mark_analog_reads(&mut self, instances: &[InstanceBinding]) -> Result<Vec<Vec<bool>>> {
-        let mut analog_read: Vec<Vec<bool>> = Vec::with_capacity(instances.len());
+    fn mark_analog_reads(&mut self, instances: &[InstanceBinding]) -> Result<Vec<PinTables<bool>>> {
+        let mut analog_read: Vec<PinTables<bool>> = Vec::with_capacity(instances.len());
         for b in instances {
-            let facts = BindShapePins::of(b.analog.shape()).map_err(|e| Bind::error(&b.path, format!("shape: {e}")))?;
             let view = b.view()?;
             let read = b.analog_pins()?;
-            for (pi, pin) in facts.pins().iter().enumerate() {
-                if let Some(n) = b.nets[pi]
-                    && pin.table == BindPinTable::Discrete
-                    && read[pi]
+            for (net, read) in b.nets.discrete.iter().zip(&read.discrete) {
+                if let Some(n) = net
+                    && *read
                 {
-                    self.nets.specs[n].analog_reads = true;
+                    self.nets.specs[*n].analog_reads = true;
                 }
             }
             for (_, crossing) in view.crossings() {
-                let present = view.numbering().present(PinRow::Event(crossing.event_pin));
-                if let Some(Some(n)) = present.and_then(|present| b.nets.get(present as usize)) {
+                if let Some(Some(n)) = b.nets.get(PinPlace::Event(crossing.event_pin)) {
                     self.nets.specs[*n].crossing = true;
                 }
             }
@@ -1044,9 +1051,9 @@ impl Bind<'_> {
 
     /// The samples analog and digital agree on: by instance, reaction and read order, the number of each continuous
     /// pin a reaction reads.
-    fn sample_numbers(instances: &[InstanceBinding]) -> Result<HashMap<(usize, usize), u32>> {
+    fn sample_numbers(instances: &[InstanceBinding]) -> Result<HashMap<(usize, ContinuousPinIndex), u32>> {
         let mut sample_count = 0u32;
-        let mut sample_of: HashMap<(usize, usize), u32> = HashMap::new();
+        let mut sample_of: HashMap<(usize, ContinuousPinIndex), u32> = HashMap::new();
         for (i, b) in instances.iter().enumerate() {
             let view = b.view()?;
             for (_, reaction) in view.reactions() {
@@ -1054,9 +1061,9 @@ impl Bind<'_> {
                     if typed.read.aspect() != Aspect::ContinuousPinValue {
                         continue;
                     }
-                    let row = PinRow::Continuous(ContinuousPinIndex::at(typed.read.index()));
-                    if let Some(present) = view.numbering().present(row) {
-                        sample_of.entry((i, present as usize)).or_insert(sample_count);
+                    let row = ContinuousPinIndex::at(typed.read.index());
+                    if b.sites.get(PinPlace::Continuous(row)).is_some() {
+                        sample_of.entry((i, row)).or_insert(sample_count);
                         sample_count += 1;
                     }
                 }

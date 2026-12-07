@@ -98,6 +98,7 @@ use piperine_digital_solver::engine::{EngineDigital, EngineHorizon, EngineMode};
 use piperine_digital_solver::landing::TimePointRule;
 use piperine_digital_solver::limits::DigitalLimits;
 use piperine_digital_solver::observe::ObserveObservation;
+use piperine_digital_solver::pin_tables::PinTables;
 use piperine_digital_solver::plan::{DigitalBinding, DigitalPlan, DigitalInstancePlan};
 use piperine_digital_solver::tick::{TickResolution, DigitalTick};
 
@@ -105,14 +106,16 @@ use piperine_digital_solver::tick::{TickResolution, DigitalTick};
 struct Kit;
 
 impl Kit {
-    /// An instance of `D` named `path` whose pins are bound as `pins`.
-    fn instance<D: DeviceImplementation>(path: &str, library: &'static OnceLock<CallModule>, name: &'static str, pins: Vec<DigitalBinding>) -> DigitalInstancePlan {
-        let module = ShapeParts::module_of::<D>(library, name);
-        DigitalInstancePlan { path: path.to_string(), handle: DeviceHandle::create(module, &[]).expect("a fixture device creates"), pins }
+    /// An instance of `D` named `path` whose discrete and event pins are bound as `discrete` and `event`, by row; it has no
+    /// continuous pin.
+    fn instance<D: DeviceImplementation>(path: &str, library: &'static OnceLock<CallModule>, name: &'static str, discrete: Vec<DigitalBinding>, event: Vec<DigitalBinding>) -> DigitalInstancePlan {
+        Kit::placed(path, ShapeParts::module_of::<D>(library, name), discrete, event)
     }
 
-    /// An instance named `path` of the compiled `module` whose pins are bound as `pins`.
-    fn placed(path: &str, module: &'static CallModule, pins: Vec<DigitalBinding>) -> DigitalInstancePlan {
+    /// An instance named `path` of the compiled `module` whose discrete and event pins are bound as `discrete` and `event`,
+    /// by row; it has no continuous pin.
+    fn placed(path: &str, module: &'static CallModule, discrete: Vec<DigitalBinding>, event: Vec<DigitalBinding>) -> DigitalInstancePlan {
+        let pins = PinTables { continuous: Vec::new(), discrete, event };
         DigitalInstancePlan { path: path.to_string(), handle: DeviceHandle::create(module, &[]).expect("a fixture device creates"), pins }
     }
 
@@ -229,10 +232,10 @@ fn an_element_window_reads_and_writes_one_element() {
     ];
     let lines = DigitalNetId(0);
     let instances = vec![
-        Kit::placed("poker", Poker::module(), vec![DigitalBinding::ArrayElement { net: lines, element: 5 }, DigitalBinding::Net(DigitalNetId(1))]),
+        Kit::placed("poker", Poker::module(), vec![DigitalBinding::ArrayElement { net: lines, element: 5 }], vec![DigitalBinding::Net(DigitalNetId(1))]),
         // `Summer` declares 8 elements: `all` sums elements 0..8 of the net, `high` elements 6..14
-        Kit::instance::<Summer>("all", &SUMMER, "summer", vec![DigitalBinding::ArrayWindow { net: lines, first: 0, length: 8 }, DigitalBinding::Net(DigitalNetId(2)), DigitalBinding::Net(DigitalNetId(4))]),
-        Kit::instance::<Summer>("high", &SUMMER, "summer", vec![DigitalBinding::ArrayWindow { net: lines, first: 6, length: 8 }, DigitalBinding::Net(DigitalNetId(3)), DigitalBinding::Net(DigitalNetId(5))]),
+        Kit::instance::<Summer>("all", &SUMMER, "summer", vec![DigitalBinding::ArrayWindow { net: lines, first: 0, length: 8 }, DigitalBinding::Net(DigitalNetId(4))], vec![DigitalBinding::Net(DigitalNetId(2))]),
+        Kit::instance::<Summer>("high", &SUMMER, "summer", vec![DigitalBinding::ArrayWindow { net: lines, first: 6, length: 8 }, DigitalBinding::Net(DigitalNetId(5))], vec![DigitalBinding::Net(DigitalNetId(3))]),
     ];
     let mut engine = Kit::engine(nets, instances);
     Kit::instant(&mut engine, DigitalTick(0));
@@ -267,7 +270,7 @@ fn element_commits_keep_the_last_write_per_level_and_transport_per_element() {
     // to element 0 does not remove the pending commit of the same statement to element 1.
     let nets = vec![DigitalNetSpec::array("mem", 1, 1, 4), DigitalNetSpec::event("go")];
     let mem = DigitalNetId(0);
-    let instances = vec![Kit::instance::<Banker>("bank", &BANKER, "banker", vec![DigitalBinding::Net(mem), DigitalBinding::Net(DigitalNetId(1))])];
+    let instances = vec![Kit::instance::<Banker>("bank", &BANKER, "banker", vec![DigitalBinding::Net(mem)], vec![DigitalBinding::Net(DigitalNetId(1))])];
     let mut engine = Kit::engine(nets, instances);
     Kit::instant(&mut engine, DigitalTick(0));
     engine.fire(DigitalNetId(1), DigitalTick(1)).expect("go is an event net");
@@ -329,8 +332,8 @@ fn a_reaction_committing_an_element_a_function_writes_is_a_fault() {
     let build = |held: u64| {
         let nets = vec![DigitalNetSpec::array("lines", 1, 1, 8), DigitalNetSpec::event("go")];
         let instances = vec![
-            Kit::instance::<Holder>("holder", &HOLDER, "holder", vec![DigitalBinding::ArrayElement { net: DigitalNetId(0), element: held }]),
-            Kit::instance::<Banker>("bank", &BANKER, "banker", vec![DigitalBinding::ArrayWindow { net: DigitalNetId(0), first: 0, length: 4 }, DigitalBinding::Net(DigitalNetId(1))]),
+            Kit::instance::<Holder>("holder", &HOLDER, "holder", vec![DigitalBinding::ArrayElement { net: DigitalNetId(0), element: held }], vec![]),
+            Kit::instance::<Banker>("bank", &BANKER, "banker", vec![DigitalBinding::ArrayWindow { net: DigitalNetId(0), first: 0, length: 4 }], vec![DigitalBinding::Net(DigitalNetId(1))]),
         ];
         let plan = DigitalPlan::bind(nets, instances, TickResolution::default()).expect("the pair binds: no static rule proves the element");
         let mut engine = EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default());

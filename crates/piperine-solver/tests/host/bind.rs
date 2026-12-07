@@ -33,12 +33,12 @@ fn pins_bind_by_role() {
     let (names, plan) = (&bound.names, bound.digital.plan());
 
     // PORT pins bind by position: the continuous ones to the nodes, the discrete ones to named nets.
-    assert_eq!(names.pins[0][1], BindSite::Unknown(n1));
-    assert_eq!(names.pins[0][2], BindSite::Unknown(n2.clone()));
-    assert_eq!(names.pins[1][1], BindSite::Unknown(n2));
-    assert_eq!(names.pins[1][2], BindSite::Ground);
-    assert_eq!(names.pins[0][3], names.pins[1][3], "ports of one name share a net");
-    assert_ne!(names.pins[0][4], names.pins[1][4]);
+    assert_eq!(names.pins[0].continuous[0], BindSite::Unknown(n1));
+    assert_eq!(names.pins[0].continuous[1], BindSite::Unknown(n2.clone()));
+    assert_eq!(names.pins[1].continuous[0], BindSite::Unknown(n2));
+    assert_eq!(names.pins[1].continuous[1], BindSite::Ground);
+    assert_eq!(names.pins[0].discrete[1], names.pins[1].discrete[1], "ports of one name share a net");
+    assert_ne!(names.pins[0].discrete[2], names.pins[1].discrete[2]);
 
     // The circuit keeps the values each instance was created with, by name, and no others.
     assert_eq!(circuit.given("x1"), Some(&[("r".to_string(), ParamValue::Real(2.0e3))][..]));
@@ -51,15 +51,15 @@ fn pins_bind_by_role() {
     assert_eq!(seed("x2"), 1.0e3);
 
     // A GLOBAL binds by constant to one design-wide net, a NAMED one by name.
-    assert_eq!(names.pins[0][5], names.pins[1][5]);
-    let BindSite::Net(temp) = names.pins[0][5] else { panic!("temp is a net") };
+    assert_eq!(names.pins[0].discrete[3], names.pins[1].discrete[3]);
+    let BindSite::Net(temp) = names.pins[0].discrete[3] else { panic!("temp is a net") };
     assert_eq!(BoundProbe::real(&plan.nets[temp.0 as usize].initial_value), Tolerances::default().temperature);
-    let BindSite::Net(k) = names.pins[0][6] else { panic!("k is a net") };
-    assert_eq!(names.pins[1][6], BindSite::Net(k));
+    let BindSite::Net(k) = names.pins[0].discrete[4] else { panic!("k is a net") };
+    assert_eq!(names.pins[1].discrete[4], BindSite::Net(k));
     assert_eq!(BoundProbe::real(&plan.nets[k.0 as usize].initial_value), 7.0);
 
     // A PRIVATE pin is allocated: a branch unknown of its own per instance.
-    let (BindSite::Unknown(i1), BindSite::Unknown(i2)) = (&names.pins[0][7], &names.pins[1][7]) else {
+    let (BindSite::Unknown(i1), BindSite::Unknown(i2)) = (&names.pins[0].continuous[2], &names.pins[1].continuous[2]) else {
         panic!("i is an unknown");
     };
     assert!(i1.is_branch() && i2.is_branch() && i1 != i2);
@@ -105,19 +105,19 @@ fn ports_on_one_net_share_one_unknown() {
     let names = &circuit.bound().names;
 
     let unknown = |inst: usize, pin: usize| -> AnalogReference {
-        match &names.pins[inst][pin] {
+        match &names.pins[inst].continuous[pin] {
             BindSite::Unknown(r) => r.clone(),
-            other => panic!("pin {pin} of instance {inst} is {other:?}"),
+            other => panic!("continuous pin {pin} of instance {inst} is {other:?}"),
         }
     };
+    assert_eq!(unknown(0, 0), unknown(1, 0));
     assert_eq!(unknown(0, 1), unknown(1, 1));
-    assert_eq!(unknown(0, 2), unknown(1, 2));
     // Each private continuous pin is an unknown of its own, allocated in instance order.
-    let (p1, p2) = (unknown(0, 7), unknown(1, 7));
+    let (p1, p2) = (unknown(0, 2), unknown(1, 2));
     assert!(p1.is_branch() && p2.is_branch());
     assert_ne!(p1, p2);
     assert!(p1.index() < p2.index());
-    assert!(p1.index() > unknown(0, 2).index(), "private pins come after the nodes");
+    assert!(p1.index() > unknown(0, 1).index(), "private pins come after the nodes");
 }
 
 #[test]

@@ -1909,14 +1909,16 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] the three crates build and pass together
-- [ ] `PresentNumbering` has no use outside `piperine-abi`
-- [ ] Gate check passes: Solvers
+- [x] the three crates build and pass together
+- [x] `PresentNumbering` has no use outside `piperine-abi`
+- [x] Gate check passes: Solvers
 
 **Tests**: integration
 **Gate**: solvers
 
 **Commit**: `refactor(solver,analog-solver,digital-solver): bindings by pin table`
+
+**Handoff**: a pin is named by its place, `PinPlace` (its table and its typed index), and what bind made of the pins is `PinTables<T>`, one vector per table; both are in `piperine-digital-solver/src/pin_tables.rs`, and the owner holds its sites, nets and pin names in them (`NameMap::pins`, `NameMap::pin_names`). `AnalogInstance` takes `continuous_pins`, `discrete_pins` and `event_pins`; `DigitalInstancePlan::pins` and `ShapeInput::pins` are a `PinTables<DigitalBinding>`; a crossing fires `(instance, EventPinIndex)` and `Assembly::param_stamps` takes `(DiscretePinIndex, f64)`. Bind visits the continuous table, then the discrete, then the event table, and gives a `PORT` pin the connection at its linkage's port position; within a table the order is the old one, so no number moves (the integrated tests, the twins, the Book and the buck targets hold it). `create` still names a parameter by its present pin: a parameter's row in the discrete table is that pin, since the `PARAM` pins come first of all pins (P5) and only the discrete table holds one. `PresentFrameMap` stays until the flip: the cells of a call are still the present ones. The test fixtures bind by table too (`Circuits::instance` takes the continuous and the discrete bindings; `PlanBinding` reads the view, and names a global's net `global:<linkage kind constant>`); the raw-shape tests of `crates/piperine-digital-solver/tests/plan/bind.rs` (T34's Handoff) put their bindings in tables by raw pin kind.
 
 ---
 

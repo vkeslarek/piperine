@@ -9,6 +9,7 @@
 //! restore.
 
 use piperine_abi::raw::watch;
+use piperine_abi::shape::index::EventPinIndex;
 
 use crate::error::AnalogError;
 
@@ -20,7 +21,7 @@ use super::plan::{FnPlan, DeviceInstancePlan, WatchPlan};
 #[derive(Clone, Debug, PartialEq)]
 pub struct WatchAccepted {
     /// `(instance, event pin)` of each `CROSS` watch that fired here.
-    pub fired: Vec<(usize, u32)>,
+    pub fired: Vec<(usize, EventPinIndex)>,
     /// The smallest `CAP` value evaluated here; infinite when there is none.
     pub cap: f64,
 }

@@ -43,7 +43,7 @@ fn replace_with_an_infinite_delay_removes_the_pending_commits() {
     RearmingTimer::instant(&mut d, DigitalTick(0));
     assert_eq!(d.next_due(), Some(DigitalTick(10 * NS)), "the start armed the edge and the tick");
     d.host_commit(EngineBinding::net(&d, "clock.half"), 0, &f64::INFINITY.to_le_bytes(), DigitalTick(5)).unwrap();
-    d.fire(EngineBinding::net(&d, "global:7"), DigitalTick(5)).unwrap();
+    d.fire(EngineBinding::net(&d, "global:11"), DigitalTick(5)).unwrap();
     RearmingTimer::instant(&mut d, DigitalTick(5));
     d.drain_observations();
     d.advance(DigitalTick(11 * NS)).unwrap();

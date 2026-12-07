@@ -9,7 +9,7 @@ use piperine_device_fixtures::assembly::Circuits;
 use piperine_device_fixtures::assembly::{Solver, AssemblySolves, Tran};
 use std::path::{Path, PathBuf};
 
-use piperine_analog_solver::device::AnalogBinding::{Absent, Discrete, Ground};
+use piperine_analog_solver::device::AnalogBinding::{Discrete, Ground};
 use piperine_analog_solver::device::{AnalogPlan, Assembly, JumpPosition, DdtStage};
 use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
 use piperine_analog_solver::math::initial_value::InitialValue;
@@ -122,10 +122,10 @@ impl BoundaryCircuits {
         let (net, n) = Circuits::netlist(2, &["dac.f"]);
         let (out, rc, f) = (&n[0], &n[1], &n[2]);
         let (r, c) = (1.0e3, 1.0e-6);
-        let dac = Circuits::instance("dac", m.digital_to_analog, vec![Discrete(0), Discrete(1), Circuits::at(out), Circuits::at(f)]);
-        let r1 = Circuits::instance("r1", m.resistor, vec![Discrete(2), Circuits::at(out), Circuits::at(rc)]);
-        let c1 = Circuits::instance("c1", m.capacitor, vec![Discrete(3), Circuits::at(rc), Ground]);
-        let sh = Circuits::instance("sh", m.sample_hold, vec![Circuits::at(rc), Absent, Discrete(4)]);
+        let dac = Circuits::instance("dac", m.digital_to_analog, vec![Circuits::at(out), Circuits::at(f)], vec![Discrete(0), Discrete(1)]);
+        let r1 = Circuits::instance("r1", m.resistor, vec![Circuits::at(out), Circuits::at(rc)], vec![Discrete(2)]);
+        let c1 = Circuits::instance("c1", m.capacitor, vec![Circuits::at(rc), Ground], vec![Discrete(3)]);
+        let sh = Circuits::instance("sh", m.sample_hold, vec![Circuits::at(rc)], vec![Discrete(4)]);
         let mut assembly = Assembly::new(AnalogPlan::bind(vec![dac, r1, c1, sh], &net).expect("bind"));
         assembly.set_discrete(0, &Circuits::real_bytes(1.0));
         assembly.set_discrete(2, &Circuits::real_bytes(r));

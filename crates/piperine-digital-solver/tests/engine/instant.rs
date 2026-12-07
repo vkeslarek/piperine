@@ -40,7 +40,7 @@ fn start_commits_initializers_and_fires_start() {
     assert_eq!(d.read(EngineBinding::net(&d, "q")), LOW, "q's init");
     assert_eq!(d.read(EngineBinding::net(&d, "clk")), LOW, "the timer's out init");
     assert_eq!(d.read(EngineBinding::net(&d, "clock.half")), 1e-8f64.to_le_bytes(), "the param's default");
-    assert!(out.fired.contains(&EngineBinding::net(&d, "global:7")), "START fired");
+    assert!(out.fired.contains(&EngineBinding::net(&d, "global:11")), "START fired");
     assert_eq!(d.read(EngineBinding::net(&d, "d")), [0], "the dropped commit never applied");
     // the timer reacted to START: its edge and its tick are due at 10 ns
     assert_eq!(d.next_due(), Some(DigitalTick(10 * NS)));
@@ -59,7 +59,7 @@ fn start_at_commits_initial_value_at_its_tick() {
     assert_eq!(d.next_due(), Some(start), "inits and START are due at the start tick");
     let out = EngineBinding::instant(&mut d, start);
     assert_eq!(d.read(EngineBinding::net(&d, "q")), LOW, "q's init");
-    assert!(out.fired.contains(&EngineBinding::net(&d, "global:7")), "START fired");
+    assert!(out.fired.contains(&EngineBinding::net(&d, "global:11")), "START fired");
     assert_eq!(d.next_due(), Some(DigitalTick(15 * NS)), "the timer commits at start plus its half period");
 }
 
@@ -292,7 +292,7 @@ fn settle_records_carry_the_last_microstep_index() {
     assert_eq!(out.microsteps, 2, "the loop ran microsteps 0 and 1");
     let seen = d.drain_observations();
     let at = (DigitalTick(2), 1);
-    assert!(seen.contains(&ObserveObservation::Fire { net: "global:8".into(), at }), "SETTLE fires at (t, n): {seen:?}");
+    assert!(seen.contains(&ObserveObservation::Fire { net: "global:12".into(), at }), "SETTLE fires at (t, n): {seen:?}");
     assert!(seen.contains(&ObserveObservation::Fire { net: "s.seen".into(), at }), "the settle event fires at (t, n): {seen:?}");
     assert!(
         seen.iter().any(|o| matches!(o, ObserveObservation::Commit { instance, made, .. } if instance == "s" && *made == at)),
@@ -666,7 +666,11 @@ fn a_pulse_of_an_element_of_an_array_net_is_passing_as_its_windows() {
         let pulser = piperine_digital_solver::plan::DigitalInstancePlan {
             path: "p".into(),
             handle: PulseGenerator::handle(),
-            pins: vec![piperine_digital_solver::plan::DigitalBinding::Net(go), piperine_digital_solver::plan::DigitalBinding::ArrayElement { net: lines, element: 1 }, piperine_digital_solver::plan::DigitalBinding::Net(rise)],
+            pins: piperine_digital_solver::pin_tables::PinTables {
+                continuous: Vec::new(),
+                discrete: vec![piperine_digital_solver::plan::DigitalBinding::ArrayElement { net: lines, element: 1 }],
+                event: vec![piperine_digital_solver::plan::DigitalBinding::Net(go), piperine_digital_solver::plan::DigitalBinding::Net(rise)],
+            },
         };
         let plan = piperine_digital_solver::plan::DigitalPlan::bind(nets, vec![pulser], TickResolution::default()).expect("binds");
         let mut d = EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default());

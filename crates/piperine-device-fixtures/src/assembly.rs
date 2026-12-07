@@ -6,6 +6,7 @@
 use ndarray::Array1;
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::CallModule;
+use piperine_abi::shape::view::ShapeView;
 use piperine_analog_solver::convergence::NoDamping;
 use piperine_analog_solver::device::{AnalogBinding, AnalogInstance, AssemblyAmbient, Assembly, DdtStage};
 use piperine_analog_solver::error::Result;
@@ -94,10 +95,17 @@ impl Circuits {
         (net, refs)
     }
 
-    /// An instance of `module` at `path` with these bindings.
-    pub fn instance(path: &str, module: &'static CallModule, pins: Vec<AnalogBinding>) -> AnalogInstance {
+    /// An instance of `module` at `path` with these bindings of its continuous and its discrete pins, each by row of its
+    /// table; its event pins, which the analog side never reads, are bound to nothing.
+    pub fn instance(path: &str, module: &'static CallModule, continuous: Vec<AnalogBinding>, discrete: Vec<AnalogBinding>) -> AnalogInstance {
         let handle = DeviceHandle::create(module, &[]).unwrap_or_else(|e| panic!("create {path}: {e}"));
-        AnalogInstance { path: path.into(), handle, pins }
+        Circuits::bound(path, handle, continuous, discrete)
+    }
+
+    /// The instance `handle` at `path` with these bindings of its continuous and discrete pins, its event pins bound to nothing.
+    fn bound(path: &str, handle: DeviceHandle, continuous_pins: Vec<AnalogBinding>, discrete_pins: Vec<AnalogBinding>) -> AnalogInstance {
+        let events = ShapeView::of(handle.shape()).unwrap_or_else(|refused| panic!("{path}: {refused}")).event_pins().count();
+        AnalogInstance { path: path.into(), handle, continuous_pins, discrete_pins, event_pins: vec![AnalogBinding::Absent; events] }
     }
 
     /// `Unknown(r)`.
@@ -105,11 +113,11 @@ impl Circuits {
         AnalogBinding::Unknown(r.clone())
     }
 
-    /// An instance whose `tag` param (pin 0) is `tag`, for the recording fixtures.
-    pub fn tagged(path: &str, module: &'static CallModule, tag: u64, pins: Vec<AnalogBinding>) -> AnalogInstance {
+    /// An instance whose `tag` param (pin 0) is `tag`, for the recording fixtures, with these bindings as `instance` takes them.
+    pub fn tagged(path: &str, module: &'static CallModule, tag: u64, continuous: Vec<AnalogBinding>, discrete: Vec<AnalogBinding>) -> AnalogInstance {
         let bytes = (tag as f64).to_le_bytes();
         let handle = DeviceHandle::create(module, &[(0, &bytes)]).unwrap_or_else(|e| panic!("create {path}: {e}"));
-        AnalogInstance { path: path.into(), handle, pins }
+        Circuits::bound(path, handle, continuous, discrete)
     }
 
     /// The eight bytes of an `F64`.

@@ -52,7 +52,7 @@ fn fixtures_bind_into_a_plan() {
     assert_eq!(a.writer(PlanBinding::net_named(&plan, "clk")), NetWriter::Statements { instance: 0 });
     assert_eq!(a.writer(PlanBinding::net_named(&plan, "q")), NetWriter::Statements { instance: 1 });
     assert_eq!(a.writer(PlanBinding::net_named(&plan, "dn")), NetWriter::Function { instance: 2, function_index: 0 });
-    assert_eq!(a.writer(PlanBinding::net_named(&plan, "global:7")), NetWriter::Host, "the START net is written by the owner");
+    assert_eq!(a.writer(PlanBinding::net_named(&plan, "global:11")), NetWriter::Host, "the START net is written by the owner");
     assert_eq!(plan.dag().order().len(), 2, "the flip-flop's edge detector and the inverter");
     assert!(plan.dag().order().iter().all(|s| matches!(s, DagStep::Run(_))));
     assert!(!plan.analysis().later(0, 0, 0), "the timer promises no LATER");
