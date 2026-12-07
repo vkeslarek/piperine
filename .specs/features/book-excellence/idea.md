@@ -8,7 +8,7 @@ tooling exist, so the Book is reviewed against the finished set and not against 
 ## What the user wants
 
 The Book (`docs/book/content.html`, 22 chapters) is good, but the user wants it rated
-**excellent**. His reading on 2026-12-07:
+**excellent**. The user's reading on 2026-12-07:
 
 - **Didactic and precise at once.** Today some parts read dry. Teaching must not cost precision,
   and precision must not cost teaching.
