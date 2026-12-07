@@ -83,7 +83,8 @@ code (user, 2026-11-18 and 2026-11-21).
 11. `foreign-models`
 12. `python-host` (delivered 2026-12-06)
 13. `lang-server`
-14. `arduino-simulator`, then `esp32-simulator`
+14. `book-excellence` — the whole Book reviewed until it earns "excellent": didactic and precise, an internal arc (each chapter knows where it comes from and where it goes), organised around what one does with the language and not only the language itself; idea in `.specs/features/book-excellence/idea.md` (user, 2026-12-07)
+15. `arduino-simulator`, then `esp32-simulator`
 
 Not in v1: `periodic-small-signal`, `surrogate-models`, real-time streams / GUI (after the core and plugins).
 
@@ -107,6 +108,7 @@ Not in v1: `periodic-small-signal`, `surrogate-models`, real-time streams / GUI 
 | `arduino-simulator` | An Arduino / AVR firmware co-simulated with the circuit: our own Rust AVR core (based on avr8js, MIT; per-core facts distilled from datasheets and simavr), pins through the device ABI, ADC/UART/interrupts | discussion + proof of concept in `.specs/features/arduino-simulator/discussion.md`; **depends on `device-plugins`**; **much later** (user, 2026-11-24: "coloca lá para depois, bem depois") |
 | `esp32-simulator` | An ESP32 firmware co-simulated with the circuit through Renode (MIT, to confirm; QEMU fork as the alternative) behind a device plugin: GPIO, LEDC, ADC, DAC, UART; pull-on-read sync with validity windows | idea in `.specs/features/esp32-simulator/idea.md`; **depends on `device-plugins`**; **much later** (user, 2026-11-24) |
 | `python-host` | The Python host over the current host library: `piperine` package, `piperine py init`, typed tables and failures, a mapping gate to the Rust host. `host-iii` capabilities (force/release, waits, `run_until`, continuations) stay deferred | delivered on `feature/python-host` for the current host (B4 current-host part); the `host-iii` Python counterpart follows `host-iii` (PYH-16) |
+| `book-excellence` | The whole Book reviewed by Fable against a rubric for "excellent": didactic and precise, a coherent arc, task-first (what one does with Piperine) with the language taught along the way; every listing still held by a test | idea in `.specs/features/book-excellence/idea.md`; after `lang-server` (user, 2026-12-07) |
 | `lang-server` | The language server, rebuilt on the POM's reflection (the old crate and the VS Code extension were removed by `code-clarity`) | last (user) |
 
 ---
