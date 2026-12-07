@@ -4,11 +4,16 @@ use piperine_abi::caller::Handle;
 use piperine_abi::device::DeviceImplementation;
 use piperine_abi::raw::{CallModule, DeviceType};
 use piperine_device_fixtures::circuit::{Capacitor, Diode, Resistor};
+use piperine_device_fixtures::digital::DataFlipFlop;
+use piperine_device_fixtures::mixed_design::{BitDigitalToAnalog, Comparator};
 use piperine_device_fixtures::partials::PartialsCheck;
 
 use crate::answers::TwinAnswers;
 use crate::capacitor::CapacitorTwin;
+use crate::comparator::ComparatorTwin;
+use crate::converter::ConverterTwin;
 use crate::diode::DiodeTwin;
+use crate::flip_flop::FlipFlopTwin;
 use crate::projection::ShapeProjection;
 use crate::resistor::ResistorTwin;
 
@@ -64,12 +69,15 @@ impl TwinPair {
 pub struct TwinCatalogue;
 
 impl TwinCatalogue {
-    /// Every twin, the analog ones first.
+    /// Every twin: the three analog devices, then the digital and mixed ones.
     pub fn all() -> Vec<TwinPair> {
         vec![
             TwinPair::of::<ResistorTwin>("R", Resistor::module()),
             TwinPair::of::<CapacitorTwin>("C", Capacitor::module()),
             TwinPair::of::<DiodeTwin>("D", Diode::module()),
+            TwinPair::of::<FlipFlopTwin>("dff", DataFlipFlop::module()),
+            TwinPair::of::<ComparatorTwin>("Comparator", Comparator::module()),
+            TwinPair::of::<ConverterTwin>("Dac", BitDigitalToAnalog::module()),
         ]
     }
 }

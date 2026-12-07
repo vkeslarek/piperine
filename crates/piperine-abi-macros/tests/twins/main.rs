@@ -7,7 +7,10 @@
 
 mod answers;
 mod capacitor;
+mod comparator;
+mod converter;
 mod diode;
+mod flip_flop;
 mod projection;
 mod resistor;
 mod twin_pair;
