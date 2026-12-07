@@ -1628,9 +1628,9 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] `cargo test -p piperine-solver` passes with no assertion edited
-- [ ] a search for the present builder's names outside `crates/piperine-abi` finds nothing
-- [ ] Gate check passes: Solvers
+- [x] `cargo test -p piperine-solver` passes with no assertion edited
+- [x] a search for the present builder's names outside `crates/piperine-abi` finds nothing
+- [x] Gate check passes: Solvers
 
 **Tests**: integration
 **Gate**: solvers

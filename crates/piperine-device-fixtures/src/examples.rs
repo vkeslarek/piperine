@@ -8,14 +8,14 @@ use std::sync::OnceLock;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::layout::{BYTE, F64};
 use piperine_abi::lens::FunctionFrameLens;
-use piperine_abi::raw::{CallModule, DeviceType, ShapeCell, DEFAULT, Partial, cell, part, role};
+use piperine_abi::raw::{CallModule, DeviceType, ShapeCell, DEFAULT, cell, part};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, FunctionIndex, LimitIndex, ReadPosition, WritePosition};
 use piperine_abi::shape::specification::{
     ContinuousPinSpecification, DiscretePinSpecification, FunctionSpecification, LimitSpecification, Linkage, OperatingPointVariableSpecification,
     Read, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, Write,
 };
-use piperine_abi::shape::{PinSpec, ShapeRef, TermSpec};
+use piperine_abi::shape::{ShapeRef, TermSpec};
 
 /// Boltzmann's constant, in joules per kelvin.
 pub const K_B: f64 = 1.380649e-23;
@@ -328,11 +328,6 @@ impl ShapeParts {
         ShapeCell { kind: cell::PIN, index, part: part::VALUE }
     }
 
-    /// One part (previous, changed, ...) of a pin.
-    pub fn pin_part(index: u32, part: u32) -> ShapeCell {
-        ShapeCell { kind: cell::PIN, index, part }
-    }
-
     /// The value of a term.
     pub fn term(index: u32) -> ShapeCell {
         ShapeCell { kind: cell::TERM, index, part: part::VALUE }
@@ -343,24 +338,9 @@ impl ShapeParts {
         ShapeCell { kind: cell::INPUT, index, part }
     }
 
-    /// An ambient cell (frequency, static, ...).
-    pub fn ambient(index: u32) -> ShapeCell {
-        ShapeCell { kind: cell::AMBIENT, index, part: part::VALUE }
-    }
-
-    /// A partial derivative of write `write` with respect to read `read`.
-    pub fn partial(write: u32, read: u32) -> Partial {
-        Partial { write, to: 0, read, at: 0 }
-    }
-
     /// A term of operator `op` between `plus` and `minus`, as ABI Annex E writes it.
     pub fn flow(name: &'static str, op: u32, plus: u32, minus: u32) -> TermSpec<'static> {
         TermSpec { name, origin: "ABI §11", op, plus, minus, abstol: DEFAULT, max: DEFAULT }
-    }
-
-    /// An `F64` `PARAM` pin.
-    pub fn param(name: &'static str) -> PinSpec<'static> {
-        PinSpec::discrete(name, role::PARAM, &F64)
     }
 
     /// A shape built once and shared by every instance.
