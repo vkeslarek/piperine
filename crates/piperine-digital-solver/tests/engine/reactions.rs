@@ -10,7 +10,7 @@ use piperine_digital_solver::observe::{ObservationBuffer, ObserveObservation};
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_digital_solver::queue::Queue;
 use piperine_digital_solver::settle::SettleCommits;
-use piperine_digital_solver::run::{RunAmbient, DirtySet, Fired, FunctionRun, Phase, ReactionRun};
+use piperine_digital_solver::run::{InstantEnvironment, DirtySet, Fired, FunctionRun, Phase, ReactionRun};
 use piperine_digital_solver::store::Store;
 use piperine_digital_solver::tick::{TickResolution, DigitalTick};
 use piperine_digital_solver::error::DigitalError;
@@ -50,7 +50,7 @@ impl ReactionEnvironment {
     }
 
     fn react(&mut self) -> Result<Fired, DigitalError> {
-        let amb = RunAmbient::at(AT.0, 1e-15);
+        let amb = InstantEnvironment::at(AT.0, 1e-15);
         let r = ReactionRun { plan: &mut self.plan, store: &self.store, samples: &[], ambient: &amb, at: AT, queue: &mut self.queue, observer: &mut self.observation, call: &mut self.calls, settle_commits: &mut SettleCommits::default() }.run(Phase::Microstep);
         self.observation.flush();
         r
@@ -191,7 +191,7 @@ fn a_later_commit_below_its_bound_is_a_fault() {
     let mut plan = plan;
     let id = PlanBinding::net_named(&plan, "o.e0");
     FunctionRun::new(&plan, &mut store, &mut dirty, &mut obs).fire_net(id, AT);
-    let amb = RunAmbient::at(AT.0, 1e-6);
+    let amb = InstantEnvironment::at(AT.0, 1e-6);
     ReactionRun { plan: &mut plan, store: &store, samples: &[], ambient: &amb, at: AT, queue: &mut queue, observer: &mut obs, call: &mut calls, settle_commits: &mut SettleCommits::default() }.run(Phase::Microstep).expect("no LATER, no bound");
 }
 

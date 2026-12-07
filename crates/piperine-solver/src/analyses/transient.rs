@@ -32,7 +32,7 @@ use piperine_analog_solver::math::integration::TrBdf2Phase;
 use piperine_analog_solver::math::initial_value::InitialValue;
 use piperine_analog_solver::math::linear::AsIndex;
 use piperine_analog_solver::math::newton_raphson::NewtonRaphsonSolver;
-use piperine_analog_solver::device::AssemblyAmbient;
+use piperine_analog_solver::device::SolveEnvironment;
 use crate::prelude::{TransientAnalysisResult, TransientStep};
 use std::collections::HashMap;
 
@@ -244,7 +244,7 @@ impl<'a> TransientSolver<'a> {
     fn push_initial(&mut self, ivs: Vec<InitialValue<AnalogReference, f64>>) -> crate::circuit::result::Result<()> {
         self.solver.push_initial_conditions(ivs);
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
-        let amb = AssemblyAmbient { time: self.options.start_time, is_static: true, ..self.system.ambient() };
+        let amb = SolveEnvironment { time: self.options.start_time, is_static: true, ..self.system.ambient() };
         let bound = &mut self.system.circuit.abi;
         bound.analog.push_stage(&x, amb)?;
         Ok(())

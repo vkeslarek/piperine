@@ -13,7 +13,7 @@ use piperine_device_fixtures::assembly::Circuits;
 use piperine_device_fixtures::assembly::{AssemblySolves};
 use piperine_device_fixtures::examples::{K_B, LimitingDiode, Q};
 use piperine_analog_solver::device::AnalogBinding::{Discrete, Ground};
-use piperine_analog_solver::device::{AssemblyAmbient, AnalogPlan, Assembly};
+use piperine_analog_solver::device::{SolveEnvironment, AnalogPlan, Assembly};
 
 #[test]
 fn a_limit_reader_is_linearized_at_the_held_iterate() {
@@ -153,7 +153,7 @@ fn age_and_last_follow_the_table_of_the_abi() {
         assembly.set_discrete(slot, &Circuits::real_bytes(value));
     }
     assembly.accept(&[0.3, 0.0], AssemblySolves::at_rest()).expect("accept at 0.3 V");
-    let held = |assembly: &mut Assembly, ambient: AssemblyAmbient| {
+    let held = |assembly: &mut Assembly, ambient: SolveEnvironment| {
         assembly.evaluate(&[1.5, 0.0], ambient).expect("evaluate");
         assembly.limiting_active()[0].limited
     };

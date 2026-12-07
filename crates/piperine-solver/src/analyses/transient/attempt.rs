@@ -1,6 +1,6 @@
 //! The analog side of a transient of devices, as the owner protocol calls it: the operating point, re-entry, each attempt, its acceptance and the delivery of the discrete side's boundary.
 
-use piperine_analog_solver::device::{AssemblyAmbient, AssemblySnapshot, JumpPosition, Rising};
+use piperine_analog_solver::device::{SolveEnvironment, AssemblySnapshot, JumpPosition, Rising};
 use piperine_analog_solver::netlist::AnalogReference;
 use crate::analyses::dc::DcSolver;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
@@ -186,7 +186,7 @@ impl TransientSolver<'_> {
     pub(crate) fn device_op_round(
         &mut self,
         run: &mut DeviceRun,
-    ) -> crate::circuit::result::Result<(ndarray::Array1<f64>, AssemblyAmbient)> {
+    ) -> crate::circuit::result::Result<(ndarray::Array1<f64>, SolveEnvironment)> {
         let uic_clamps: Vec<UicClamp> = self
             .initial_seeds()
             .into_iter()
@@ -217,7 +217,7 @@ impl TransientSolver<'_> {
         };
         self.system.uic_clamps = uic_clamps;
         run.op = Some(x.clone());
-        let amb = AssemblyAmbient { time: self.options.start_time, is_static: true, ..self.system.ambient() };
+        let amb = SolveEnvironment { time: self.options.start_time, is_static: true, ..self.system.ambient() };
         Ok((x, amb))
     }
 
@@ -526,7 +526,7 @@ impl TransientSolver<'_> {
         st.min_time_step_seen = st.min_time_step_seen.min(dt_actual);
         st.max_time_step_seen = st.max_time_step_seen.max(dt_actual);
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
-        let amb = AssemblyAmbient { time: run.time_loop.origin + t_next, ..self.system.ambient() };
+        let amb = SolveEnvironment { time: run.time_loop.origin + t_next, ..self.system.ambient() };
         let (accepted, cap) = self.device_bound().accepted(&x, amb)?;
         run.cap = cap;
         let st = &mut run.time_loop;
@@ -601,7 +601,7 @@ impl TransientSolver<'_> {
         let snapshot = self.snapshot(time);
         self.record_step(&mut run.steps, time, snapshot);
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
-        let amb = AssemblyAmbient { time, ..self.system.ambient() };
+        let amb = SolveEnvironment { time, ..self.system.ambient() };
         let (accepted, cap) = self.device_bound().accepted(&x, amb)?;
         run.cap = cap;
         run.time_loop.sets_just_applied = true;

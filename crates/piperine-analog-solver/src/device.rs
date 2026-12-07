@@ -14,7 +14,7 @@ mod small_signal;
 mod watch;
 pub mod plan;
 
-pub use assembly::{AssemblyAmbient, Assembly, AssemblySnapshot, Rising};
+pub use assembly::{SolveEnvironment, Assembly, AssemblySnapshot, Rising};
 pub use ddt::{JumpPosition, DdtStage};
 pub use limit::LimitState;
 pub use small_signal::{ComplexStamps, NoiseColumn, StimulusColumn, TermLinearization};

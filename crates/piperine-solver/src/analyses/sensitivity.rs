@@ -21,9 +21,9 @@ use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, EventPinI
 use piperine_digital_solver::pin_tables::{PinPlace, PinTables};
 use piperine_abi::shape::specification::{Aspect, DiscretePinFlag, FunctionSpecification};
 use piperine_abi::shape::view::ShapeView;
-use piperine_analog_solver::device::AssemblyAmbient;
+use piperine_analog_solver::device::SolveEnvironment;
 use piperine_digital_solver::net::DigitalNetId;
-use crate::circuit::bind::{BindBound, BindSite};
+use crate::circuit::bind::{BindBound, BoundNet};
 use crate::circuit::bind_pins::BindShapePins;
 
 use crate::analyses::context::AnalysisContext;
@@ -221,7 +221,7 @@ impl<'a> ParamStampCollector<'a> {
 
     /// The analytic derivative: the declared partials chained from the param's net to every pin it reaches, handed to
     /// each instance's `param_stamps`. Empty when no declared path reaches a term.
-    fn analytic_stamps(bound: &mut BindBound, net: DigitalNetId, op: &[f64], amb: AssemblyAmbient) -> Result<Vec<Stamp<AnalogReference, f64>>> {
+    fn analytic_stamps(bound: &mut BindBound, net: DigitalNetId, op: &[f64], amb: SolveEnvironment) -> Result<Vec<Stamp<AnalogReference, f64>>> {
         let derivs = Self::net_derivatives(bound, net)?;
         let mut stamps = Vec::new();
         for j in 0..bound.names.instances.len() {
@@ -230,7 +230,7 @@ impl<'a> ParamStampCollector<'a> {
                 .iter()
                 .enumerate()
                 .filter_map(|(row, site)| match site {
-                    BindSite::Net(n) => derivs.get(n).map(|d| (DiscretePinIndex::at(row as u32), *d)),
+                    BoundNet::Net(n) => derivs.get(n).map(|d| (DiscretePinIndex::at(row as u32), *d)),
                     _ => None,
                 })
                 .collect();
@@ -269,7 +269,7 @@ impl<'a> ParamStampCollector<'a> {
 
     /// The net a pin is bound to through `sites`: the pin the read or write of `aspect` at table row `index`
     /// names, when it names one on a net.
-    fn site_net(sites: &PinTables<BindSite>, aspect: Aspect, index: u32) -> Option<DigitalNetId> {
+    fn site_net(sites: &PinTables<BoundNet>, aspect: Aspect, index: u32) -> Option<DigitalNetId> {
         let place = match aspect {
             Aspect::DiscretePinValue | Aspect::DiscretePinPrevious | Aspect::DiscretePinChanged => PinPlace::Discrete(DiscretePinIndex::at(index)),
             Aspect::EventPinFired => PinPlace::Event(EventPinIndex::at(index)),
@@ -277,13 +277,13 @@ impl<'a> ParamStampCollector<'a> {
             _ => return None,
         };
         match sites.get(place) {
-            Some(BindSite::Net(n)) => Some(*n),
+            Some(BoundNet::Net(n)) => Some(*n),
             _ => None,
         }
     }
 
     /// The input bytes of function `f`: each `DiscretePinValue` read the engine's present bytes of its net, zero for any other.
-    fn function_inputs(bound: &BindBound, sites: &PinTables<BindSite>, f: &FunctionSpecification<'_>) -> Vec<Vec<u8>> {
+    fn function_inputs(bound: &BindBound, sites: &PinTables<BoundNet>, f: &FunctionSpecification<'_>) -> Vec<Vec<u8>> {
         f.reads
             .iter()
             .map(|typed| {
@@ -370,7 +370,7 @@ impl<'a> ParamStampCollector<'a> {
         let ref_map = Self::index_refs(self.circuit.netlist().all_references());
         let bound = &mut self.circuit.abi;
         let net = Self::requested_net(bound, req)?;
-        let amb = AssemblyAmbient { time: 0.0, frequency: 0.0, is_static: true, gmin: tolerances.gmin, source_scale: 1.0 };
+        let amb = SolveEnvironment { time: 0.0, frequency: 0.0, is_static: true, gmin: tolerances.gmin, source_scale: 1.0 };
 
         if !self.force_fallback {
             let stamps = Self::analytic_stamps(bound, net, op, amb)?;

@@ -8,7 +8,7 @@
 use piperine_device_fixtures::analog::{RecordedCall, FixtureModules};
 use piperine_device_fixtures::assembly::Circuits;
 use piperine_analog_solver::device::AnalogBinding::{Discrete, Ground};
-use piperine_analog_solver::device::{AssemblyAmbient, AnalogPlan, Assembly};
+use piperine_analog_solver::device::{SolveEnvironment, AnalogPlan, Assembly};
 
 #[test]
 fn a_clean_function_is_not_called() {
@@ -104,10 +104,10 @@ fn ambient_inputs_carry_the_solve_coordinates() {
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![p], &net).expect("bind"));
     let x = [0.2];
 
-    let stepping = AssemblyAmbient { time: 0.0, frequency: 0.0, is_static: true, gmin: 1e-6, source_scale: 0.25 };
-    let at_rest = AssemblyAmbient { gmin: 1e-12, source_scale: 1.0, ..stepping };
-    let tran = AssemblyAmbient { time: 2.5e-6, frequency: 0.0, is_static: false, gmin: 1e-12, source_scale: 1.0 };
-    let sweep = AssemblyAmbient { time: 0.0, frequency: 1.0e3, is_static: false, gmin: 1e-12, source_scale: 1.0 };
+    let stepping = SolveEnvironment { time: 0.0, frequency: 0.0, is_static: true, gmin: 1e-6, source_scale: 0.25 };
+    let at_rest = SolveEnvironment { gmin: 1e-12, source_scale: 1.0, ..stepping };
+    let tran = SolveEnvironment { time: 2.5e-6, frequency: 0.0, is_static: false, gmin: 1e-12, source_scale: 1.0 };
+    let sweep = SolveEnvironment { time: 0.0, frequency: 1.0e3, is_static: false, gmin: 1e-12, source_scale: 1.0 };
     for ambient in [stepping, at_rest, tran, sweep] {
         assembly.evaluate(&x, ambient).expect("evaluate");
     }
@@ -141,7 +141,7 @@ pub struct EvalCircuits;
 
 impl EvalCircuits {
     /// The dc helper `dc`.
-    fn dc() -> AssemblyAmbient {
-        AssemblyAmbient { time: 0.0, frequency: 0.0, is_static: true, gmin: 1e-12, source_scale: 1.0 }
+    fn dc() -> SolveEnvironment {
+        SolveEnvironment { time: 0.0, frequency: 0.0, is_static: true, gmin: 1e-12, source_scale: 1.0 }
     }
 }

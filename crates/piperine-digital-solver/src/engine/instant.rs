@@ -11,7 +11,7 @@ use crate::landing::{DigitalLandingCause, LandingTest};
 use crate::net::{DigitalNetId, DigitalNetKind};
 use crate::passing::PassingValues;
 use crate::queue::{Instant, QueueWriter};
-use crate::run::{RunAmbient, Firing, FunctionRun, Phase, ReactionRun};
+use crate::run::{InstantEnvironment, Firing, FunctionRun, Phase, ReactionRun};
 use crate::tick::DigitalTick;
 use crate::error::DigitalError;
 
@@ -61,7 +61,7 @@ impl EngineDigital {
     }
 
     /// The reactions of the engine's microstep `here`, reading `samples` and `ambient`.
-    fn reaction_run<'a>(&'a mut self, samples: &'a [f64], ambient: &'a RunAmbient, here: Instant) -> ReactionRun<'a> {
+    fn reaction_run<'a>(&'a mut self, samples: &'a [f64], ambient: &'a InstantEnvironment, here: Instant) -> ReactionRun<'a> {
         ReactionRun {
             plan: &mut self.plan,
             store: &self.store,
@@ -201,7 +201,7 @@ impl EngineDigital {
 
     /// Opens the microstep `here`: the commits due at it apply (a write to a host param is noted in `out`), the
     /// reaction counter starts again, and the ambient values (the horizons bounded by `limit`) are read.
-    fn begin_microstep(&mut self, here: (DigitalTick, u32), limit: EngineHorizon, mode: EngineMode, out: &mut EngineOutcome) -> RunAmbient {
+    fn begin_microstep(&mut self, here: (DigitalTick, u32), limit: EngineHorizon, mode: EngineMode, out: &mut EngineOutcome) -> InstantEnvironment {
         let at = here.0;
         self.store.begin_microstep();
         self.call = 0;

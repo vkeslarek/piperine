@@ -25,7 +25,7 @@ use crate::netlist::AnalogReference;
 
 /// The coordinates of one solve (abi.md §4.2, ambient inputs).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct AssemblyAmbient {
+pub struct SolveEnvironment {
     /// The time of the solve; 0 where time does not exist.
     pub time: f64,
     /// The sweep point's frequency, else 0.
@@ -299,12 +299,12 @@ impl Assembly {
     /// last call: the functions writing limits first, then, with each
     /// limit's `x̂` taken from them, the rest. Then checks every value and
     /// seeded partial the solve reads.
-    pub fn evaluate(&mut self, x: &[f64], amb: AssemblyAmbient) -> Result<(), AnalogError> {
+    pub fn evaluate(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<(), AnalogError> {
         self.evaluate_for(x, amb, Need::NEWTON)
     }
 
     /// [`evaluate`](Self::evaluate) for the outputs `need` names.
-    pub(crate) fn evaluate_for(&mut self, x: &[f64], amb: AssemblyAmbient, need: Need) -> Result<(), AnalogError> {
+    pub(crate) fn evaluate_for(&mut self, x: &[f64], amb: SolveEnvironment, need: Need) -> Result<(), AnalogError> {
         for (inst, st) in self.plan.instances.iter().zip(self.state.iter_mut()) {
             for pass in [true, false] {
                 for (fi, f) in inst.functions.iter().enumerate() {
@@ -349,7 +349,7 @@ impl Assembly {
     /// functions writing `VAR`, `CROSS` and `CAP` watches; every written
     /// limit's `LAST` becomes its `x̂` with `AGE = 1`; every `DELAY` term's
     /// history gains its value; the watches report (see `watch`).
-    pub fn accept(&mut self, x: &[f64], amb: AssemblyAmbient) -> Result<WatchAccepted, AnalogError> {
+    pub fn accept(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<WatchAccepted, AnalogError> {
         self.evaluate_for(x, amb, Need::ACCEPT)?;
         self.iteration = 0;
         let mut acc = WatchAccepted { fired: Vec::new(), cap: f64::INFINITY };
@@ -376,7 +376,7 @@ impl Assembly {
     /// evaluated as `accept` evaluates them, with nothing accepted: no watch, limit or history
     /// moves (docs/spec §17.3: the locator reads a step before it is accepted). A tolerance pin
     /// that is not finite and positive is `E0510`.
-    pub fn rising(&mut self, x: &[f64], amb: AssemblyAmbient) -> Result<Vec<Rising>, AnalogError> {
+    pub fn rising(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<Vec<Rising>, AnalogError> {
         self.evaluate_for(x, amb, Need::ACCEPT)?;
         let mut out = Vec::new();
         let slots = SlotView { bytes: &self.slots, written: &self.written };
@@ -443,7 +443,7 @@ impl Assembly {
     /// The stamps of an equilibrium solve at iterate `x`: every `FLOW` and
     /// `DELAY` term in its Norton form; a `DDT` term adds nothing (its
     /// positions carry 0).
-    pub fn assemble_dc(&mut self, x: &[f64], amb: AssemblyAmbient) -> Result<Vec<Stamp<AnalogReference, f64>>, AnalogError> {
+    pub fn assemble_dc(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<Vec<Stamp<AnalogReference, f64>>, AnalogError> {
         let mut out = Vec::new();
         self.assemble(x, amb, None, &mut out)?;
         Ok(out)
@@ -456,7 +456,7 @@ impl Assembly {
     pub fn assemble_tran(
         &mut self,
         x: &[f64],
-        amb: AssemblyAmbient,
+        amb: SolveEnvironment,
         stage: DdtStage,
     ) -> Result<Vec<Stamp<AnalogReference, f64>>, AnalogError> {
         let mut out = Vec::new();
@@ -469,7 +469,7 @@ impl Assembly {
     pub fn assemble_tran_into(
         &mut self,
         x: &[f64],
-        amb: AssemblyAmbient,
+        amb: SolveEnvironment,
         stage: DdtStage,
         out: &mut Vec<Stamp<AnalogReference, f64>>,
     ) -> Result<(), AnalogError> {
@@ -481,7 +481,7 @@ impl Assembly {
     fn assemble(
         &mut self,
         x: &[f64],
-        amb: AssemblyAmbient,
+        amb: SolveEnvironment,
         stage: Option<DdtStage>,
         out: &mut Vec<Stamp<AnalogReference, f64>>,
     ) -> Result<(), AnalogError> {
@@ -518,7 +518,7 @@ impl Assembly {
     /// The small-signal system at operating point `op` and sweep frequency
     /// `amb.freq`: the matrix `Σ resp(ω)·∂v` and the stimulus right side
     /// `−Σ w·g·(RE + j·IM)`. Every limit holds `x̂ = x`.
-    pub fn assemble_ac(&mut self, op: &[f64], amb: AssemblyAmbient) -> Result<(ComplexStamps, ComplexStamps), AnalogError> {
+    pub fn assemble_ac(&mut self, op: &[f64], amb: SolveEnvironment) -> Result<(ComplexStamps, ComplexStamps), AnalogError> {
         self.evaluate_for(op, amb, Need::AC)?;
         let omega = 2.0 * std::f64::consts::PI * amb.frequency;
         let (mut matrix, mut rhs) = (Vec::new(), Vec::new());
@@ -535,7 +535,7 @@ impl Assembly {
     /// `amb.freq`: one column per `NOISE` input, through every term that
     /// reads it, with its density `PSD` (abi.md §10 "Noise"). Densities are
     /// evaluated here only (A4).
-    pub fn noise_sources(&mut self, op: &[f64], amb: AssemblyAmbient) -> Result<Vec<NoiseColumn>, AnalogError> {
+    pub fn noise_sources(&mut self, op: &[f64], amb: SolveEnvironment) -> Result<Vec<NoiseColumn>, AnalogError> {
         self.evaluate_for(op, amb, Need::NOISE)?;
         let omega = 2.0 * std::f64::consts::PI * amb.frequency;
         let mut out = Vec::new();
@@ -549,7 +549,7 @@ impl Assembly {
     /// frequency `ambient.freq`: one column per `STIM` input, through every term that reads it, with
     /// the phase of its phasor. The input-referred noise reads the transfer from them (design
     /// D11). An `instance` that is not in the plan is an error naming it.
-    pub fn stimulus_columns(&mut self, operating_point: &[f64], ambient: AssemblyAmbient, instance: &str) -> Result<Vec<StimulusColumn>, AnalogError> {
+    pub fn stimulus_columns(&mut self, operating_point: &[f64], ambient: SolveEnvironment, instance: &str) -> Result<Vec<StimulusColumn>, AnalogError> {
         let index = self.instance_index(instance)?;
         self.evaluate_for(operating_point, ambient, Need::AC)?;
         let omega = 2.0 * std::f64::consts::PI * ambient.frequency;
@@ -564,7 +564,7 @@ impl Assembly {
     pub fn term_linearization(
         &mut self,
         operating_point: &[f64],
-        ambient: AssemblyAmbient,
+        ambient: SolveEnvironment,
         instance: &str,
         term: &str,
     ) -> Result<TermLinearization, AnalogError> {
@@ -594,7 +594,7 @@ impl Assembly {
     /// nonlinear `q` and a held `x̂` far from `x` is not `q(x)` at all. Called once per converged solve, where the
     /// Newton state buffer gains its row (a stage, an operating point, an
     /// initial-condition row), so the two stay aligned.
-    pub fn push_stage(&mut self, x: &[f64], amb: AssemblyAmbient) -> Result<(), AnalogError> {
+    pub fn push_stage(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<(), AnalogError> {
         self.evaluate_for(x, amb, Need { small_signal: true, ..Need::NEWTON })?;
         self.iteration = 0;
         let stage = self.stage.take();
@@ -645,7 +645,7 @@ impl Assembly {
         instance: usize,
         wrt: &[(DiscretePinIndex, f64)],
         x: &[f64],
-        amb: AssemblyAmbient,
+        amb: SolveEnvironment,
     ) -> Result<Vec<Stamp<AnalogReference, f64>>, AnalogError> {
         let inst = &self.plan.instances[instance];
         let st = &self.state[instance];
@@ -767,7 +767,7 @@ impl Need {
 /// Everything a read cell's bytes come from.
 pub(crate) struct AssemblyReads<'a> {
     pub solution: &'a [f64],
-    pub ambient: AssemblyAmbient,
+    pub ambient: SolveEnvironment,
     pub slots: &'a [Vec<u8>],
     pub previous: &'a [Vec<u8>],
     pub held: &'a [AssemblyHeld],

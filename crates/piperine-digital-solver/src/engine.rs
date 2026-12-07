@@ -11,7 +11,7 @@ use crate::passing::PassingValues;
 
 use crate::plan::{DigitalBinding, DigitalPlan, NetWriter};
 use crate::queue::{Pending, Queue, QueueMark, QueueWriter};
-use crate::run::{RunAmbient, DirtySet, FunctionRun};
+use crate::run::{InstantEnvironment, DirtySet, FunctionRun};
 use crate::settle::SettleCommits;
 use crate::store::{Store, StoreMark};
 use crate::tick::DigitalTick;
@@ -218,10 +218,10 @@ impl EngineDigital {
         self.continuation = (gmin, source_scale);
     }
 
-    /// The ambient of an instant at `tick` (see `Ambient::at`), with the continuation values.
-    pub(crate) fn ambient(&self, tick: DigitalTick) -> RunAmbient {
+    /// The ambient of an instant at `tick` (see `InstantEnvironment::at`), with the continuation values.
+    pub(crate) fn ambient(&self, tick: DigitalTick) -> InstantEnvironment {
         let (gmin, source_scale) = self.continuation;
-        RunAmbient { gmin, source_scale, ..RunAmbient::at(tick, self.plan.resolution.seconds_per_tick) }
+        InstantEnvironment { gmin, source_scale, ..InstantEnvironment::at(tick, self.plan.resolution.seconds_per_tick) }
     }
 
     /// An analysis from initial values (abi.md §9): zero the store, drop the queue, commit every

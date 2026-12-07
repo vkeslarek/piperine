@@ -7,7 +7,7 @@
 use piperine_device_fixtures::solver_devices::bind::{BoundValuesProbe, CREATES, CreateCounter};
 
 use piperine_abi::raw::RawDeviceType;
-use piperine_solver::abi::{ParamValue, BindPort, BindSite};
+use piperine_solver::abi::{ParamValue, BindPort, BoundNet};
 use piperine_solver::prelude::{AnalogReference, CircuitBuilder, Tolerances};
 
 #[test]
@@ -33,10 +33,10 @@ fn pins_bind_by_role() {
     let (names, plan) = (&bound.names, bound.digital.plan());
 
     // PORT pins bind by position: the continuous ones to the nodes, the discrete ones to named nets.
-    assert_eq!(names.pins[0].continuous[0], BindSite::Unknown(n1));
-    assert_eq!(names.pins[0].continuous[1], BindSite::Unknown(n2.clone()));
-    assert_eq!(names.pins[1].continuous[0], BindSite::Unknown(n2));
-    assert_eq!(names.pins[1].continuous[1], BindSite::Ground);
+    assert_eq!(names.pins[0].continuous[0], BoundNet::Unknown(n1));
+    assert_eq!(names.pins[0].continuous[1], BoundNet::Unknown(n2.clone()));
+    assert_eq!(names.pins[1].continuous[0], BoundNet::Unknown(n2));
+    assert_eq!(names.pins[1].continuous[1], BoundNet::Ground);
     assert_eq!(names.pins[0].discrete[1], names.pins[1].discrete[1], "ports of one name share a net");
     assert_ne!(names.pins[0].discrete[2], names.pins[1].discrete[2]);
 
@@ -52,14 +52,14 @@ fn pins_bind_by_role() {
 
     // A GLOBAL binds by constant to one design-wide net, a NAMED one by name.
     assert_eq!(names.pins[0].discrete[3], names.pins[1].discrete[3]);
-    let BindSite::Net(temp) = names.pins[0].discrete[3] else { panic!("temp is a net") };
+    let BoundNet::Net(temp) = names.pins[0].discrete[3] else { panic!("temp is a net") };
     assert_eq!(BoundProbe::real(&plan.nets[temp.0 as usize].initial_value), Tolerances::default().temperature);
-    let BindSite::Net(k) = names.pins[0].discrete[4] else { panic!("k is a net") };
-    assert_eq!(names.pins[1].discrete[4], BindSite::Net(k));
+    let BoundNet::Net(k) = names.pins[0].discrete[4] else { panic!("k is a net") };
+    assert_eq!(names.pins[1].discrete[4], BoundNet::Net(k));
     assert_eq!(BoundProbe::real(&plan.nets[k.0 as usize].initial_value), 7.0);
 
     // A PRIVATE pin is allocated: a branch unknown of its own per instance.
-    let (BindSite::Unknown(i1), BindSite::Unknown(i2)) = (&names.pins[0].continuous[2], &names.pins[1].continuous[2]) else {
+    let (BoundNet::Unknown(i1), BoundNet::Unknown(i2)) = (&names.pins[0].continuous[2], &names.pins[1].continuous[2]) else {
         panic!("i is an unknown");
     };
     assert!(i1.is_branch() && i2.is_branch() && i1 != i2);
@@ -106,7 +106,7 @@ fn ports_on_one_net_share_one_unknown() {
 
     let unknown = |inst: usize, pin: usize| -> AnalogReference {
         match &names.pins[inst].continuous[pin] {
-            BindSite::Unknown(r) => r.clone(),
+            BoundNet::Unknown(r) => r.clone(),
             other => panic!("continuous pin {pin} of instance {inst} is {other:?}"),
         }
     };

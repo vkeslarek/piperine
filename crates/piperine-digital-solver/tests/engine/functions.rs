@@ -16,7 +16,7 @@ use piperine_device_fixtures::examples::ShapeParts;
 use piperine_digital_solver::net::DigitalNetId;
 use piperine_digital_solver::observe::{ObservationBuffer, ObserveObservation};
 use piperine_digital_solver::plan::DigitalPlan;
-use piperine_digital_solver::run::{RunAmbient, DirtySet, FunctionRun};
+use piperine_digital_solver::run::{InstantEnvironment, DirtySet, FunctionRun};
 use piperine_digital_solver::store::Store;
 use piperine_digital_solver::tick::{TickResolution, DigitalTick};
 use piperine_digital_solver::error::DigitalError;
@@ -53,7 +53,7 @@ impl FunctionEnvironment {
     }
 
     fn run(&mut self) -> Result<(), DigitalError> {
-        let amb = RunAmbient::at(DigitalTick(5), 1e-15);
+        let amb = InstantEnvironment::at(DigitalTick(5), 1e-15);
         FunctionRun::new(&self.plan, &mut self.store, &mut self.dirty, &mut self.observation).run((DigitalTick(5), self.step), &amb)?;
         self.observation.flush();
         Ok(())

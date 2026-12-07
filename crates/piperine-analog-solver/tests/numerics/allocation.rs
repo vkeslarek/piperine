@@ -18,7 +18,7 @@ use piperine_abi::shape::specification::{
     ToleranceSource, Write,
 };
 use piperine_analog_solver::device::AnalogBinding::{Discrete, Unknown};
-use piperine_analog_solver::device::{AssemblyAmbient, AnalogInstance, AnalogPlan, Assembly, JumpPosition, DdtStage};
+use piperine_analog_solver::device::{SolveEnvironment, AnalogInstance, AnalogPlan, Assembly, JumpPosition, DdtStage};
 use piperine_analog_solver::math::integration::TrBdf2Phase;
 use piperine_analog_solver::netlist::{AnalogNetlist, NodeIdentifier};
 
@@ -123,8 +123,8 @@ struct Probe;
 
 impl Probe {
     /// The ambient of every evaluation.
-    fn ambient() -> AssemblyAmbient {
-        AssemblyAmbient { time: 0.0, frequency: 0.0, is_static: false, gmin: 1e-12, source_scale: 1.0 }
+    fn ambient() -> SolveEnvironment {
+        SolveEnvironment { time: 0.0, frequency: 0.0, is_static: false, gmin: 1e-12, source_scale: 1.0 }
     }
 
     /// The allocations the calling thread makes while `work` runs.
@@ -151,9 +151,9 @@ fn the_second_evaluation_at_a_changed_iterate_allocates_nothing() {
 fn the_second_stamping_of_each_stage_into_a_kept_buffer_allocates_nothing() {
     for phase in [TrBdf2Phase::Trapezoidal, TrBdf2Phase::Bdf2] {
         let mut assembly = Terms::assembly();
-        assembly.push_stage(&[0.25; 3], AssemblyAmbient { time: 0.0, ..Probe::ambient() }).expect("a row of history");
+        assembly.push_stage(&[0.25; 3], SolveEnvironment { time: 0.0, ..Probe::ambient() }).expect("a row of history");
         let stage = DdtStage { phase, time_step: 1e-6, prev_time_step: 1e-6, jump: JumpPosition::None };
-        let ambient = AssemblyAmbient { time: 1e-6, ..Probe::ambient() };
+        let ambient = SolveEnvironment { time: 1e-6, ..Probe::ambient() };
         let mut stamps = Vec::new();
         assembly.assemble_tran_into(&[0.5; 3], ambient, stage, &mut stamps).expect("the first stamping");
         let first = stamps.len();

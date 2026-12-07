@@ -2,7 +2,7 @@
 //! the device assembly, with gmin/source-stepping homotopy escalation, and the
 //! operating point of a mixed design through the owner protocol.
 use piperine_abi::shape::specification::LinkageKind;
-use piperine_analog_solver::device::{AssemblyAmbient, AssemblySnapshot};
+use piperine_analog_solver::device::{SolveEnvironment, AssemblySnapshot};
 use piperine_analog_solver::netlist::AnalogReference;
 use piperine_analog_solver::convergence::{ConvergencePlan, HomotopyDriver};
 use crate::analyses::AnalysisContext;
@@ -112,8 +112,8 @@ impl DcSystem<'_> {
 
     /// The coordinates of an equilibrium solve (abi.md §4.2): `STATIC`, with
     /// the homotopy's continuation values as `GMIN` and `SOURCE_SCALE`.
-    pub(crate) fn ambient(&self) -> AssemblyAmbient {
-        AssemblyAmbient {
+    pub(crate) fn ambient(&self) -> SolveEnvironment {
+        SolveEnvironment {
             time: self.time,
             frequency: 0.0,
             is_static: true,

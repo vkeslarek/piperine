@@ -25,7 +25,7 @@ use crate::error::DigitalError;
 /// The values a call reads that are not pins: time, `STATIC`, `TICK`, `HORIZON`, and the
 /// continuation values `GMIN` and `SOURCE_SCALE` (abi.md §4.2).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct RunAmbient {
+pub struct InstantEnvironment {
     /// The current evaluation tick.
     pub tick: DigitalTick,
     /// Seconds: the tick times the resolution.
@@ -42,11 +42,11 @@ pub struct RunAmbient {
     pub source_scale: f64,
 }
 
-impl RunAmbient {
+impl InstantEnvironment {
     /// The ambient of an instant at `tick`, with `HORIZON` the tick itself, `GMIN` 0 and
     /// `SOURCE_SCALE` 1.
-    pub fn at(tick: DigitalTick, seconds_per_tick: f64) -> RunAmbient {
-        RunAmbient {
+    pub fn at(tick: DigitalTick, seconds_per_tick: f64) -> InstantEnvironment {
+        InstantEnvironment {
             tick,
             time: tick.0 as f64 * seconds_per_tick,
             is_static: false,
@@ -180,7 +180,7 @@ struct CellReader<'r> {
     /// The microstep's snapshot.
     store: &'r Store,
     /// The ambient values (time, horizon, `STATIC`).
-    ambient: &'r RunAmbient,
+    ambient: &'r InstantEnvironment,
     /// The continuous values the analog side sampled.
     samples: &'r [f64],
 }
@@ -355,7 +355,7 @@ impl<'a> FunctionRun<'a> {
     /// D: runs the dirty functions in the dag's order, relaxing the cycles through `RELAX` nets,
     /// until the order is done (abi.md §3.1 P2, §9 D1). A fault, or a `RESHAPE` (which a committed
     /// store never produces, P6), is a `Fault`.
-    pub fn run(&mut self, at: Instant, ambient: &RunAmbient) -> Result<(), DigitalError> {
+    pub fn run(&mut self, at: Instant, ambient: &InstantEnvironment) -> Result<(), DigitalError> {
         match self.walk(at, ambient, None) {
             Ok(()) => Ok(()),
             Err(RunStop::Error(e)) => Err(e),
@@ -365,7 +365,7 @@ impl<'a> FunctionRun<'a> {
 
     /// D restricted to the parameter cone, for a shadow of the store (abi.md P6): the path of the instance
     /// whose function returned `RESHAPE`, if one did.
-    pub fn run_cone(&mut self, at: Instant, ambient: &RunAmbient) -> Result<Option<String>, DigitalError> {
+    pub fn run_cone(&mut self, at: Instant, ambient: &InstantEnvironment) -> Result<Option<String>, DigitalError> {
         let plan = self.plan;
         match self.walk(at, ambient, Some(plan.cone())) {
             Ok(()) => Ok(None),
@@ -376,7 +376,7 @@ impl<'a> FunctionRun<'a> {
 
     /// Runs the dirty functions the dag orders, those of `cone` only when it is given: a `RESHAPE` is a `Stop::Reshape`
     /// inside a cone and a fault outside it.
-    fn walk(&mut self, at: Instant, ambient: &RunAmbient, cone: Option<&[bool]>) -> Result<(), RunStop> {
+    fn walk(&mut self, at: Instant, ambient: &InstantEnvironment, cone: Option<&[bool]>) -> Result<(), RunStop> {
         let allowed = |f: usize| cone.is_none_or(|c| c[f]);
         let plan = self.plan;
         for step in plan.dag().order() {
@@ -404,7 +404,7 @@ impl<'a> FunctionRun<'a> {
     }
 
     /// Calls function `f` of the dag on the store's current bytes and returns what it wrote.
-    fn call_function(&self, at: Instant, ambient: &RunAmbient, f: usize, cone: bool) -> Result<Vec<Out>, RunStop> {
+    fn call_function(&self, at: Instant, ambient: &InstantEnvironment, f: usize, cone: bool) -> Result<Vec<Out>, RunStop> {
         let node = self.plan.dag().function(f);
         let inst = &self.plan.instances[node.instance as usize];
         let reading = &self.plan.readings[node.instance as usize];
@@ -473,7 +473,7 @@ impl<'a> FunctionRun<'a> {
     /// drives in name order (spec §8.2.3 step 4). Each pass runs first the functions that write no `RELAX` net (the
     /// resolvers and what derives from them), then the drives, so the first pass of a loop reads what `resolve` of the
     /// absent drives gives and not what an earlier relaxation left on those nets (§8.2.3 steps 1 and 2).
-    fn relax(&mut self, at: Instant, ambient: &RunAmbient, fns: &[usize], nets: &[DigitalNetId], cone: bool) -> Result<(), RunStop> {
+    fn relax(&mut self, at: Instant, ambient: &InstantEnvironment, fns: &[usize], nets: &[DigitalNetId], cone: bool) -> Result<(), RunStop> {
         let group = RelaxGroup::new(self.plan, fns, nets);
         let saved: Vec<_> = group.written.iter().map(|n| self.store.save_net(*n)).collect();
         for n in nets {
@@ -497,7 +497,7 @@ impl<'a> FunctionRun<'a> {
     }
 
     /// The passes of `group`, unobserved, until no written byte changes, at most `nets.len() + 1` of them.
-    fn relax_passes(&mut self, group: &RelaxGroup<'_>, at: Instant, ambient: &RunAmbient, cone: bool) -> Result<SettledCycle, RunStop> {
+    fn relax_passes(&mut self, group: &RelaxGroup<'_>, at: Instant, ambient: &InstantEnvironment, cone: bool) -> Result<SettledCycle, RunStop> {
         let mut fires: Vec<DigitalNetId> = Vec::new();
         for _ in 0..group.nets.len() + 1 {
             let before = group.snapshot(self.store);
@@ -815,7 +815,7 @@ pub struct ReactionRun<'a> {
     /// The continuous values the analog side sampled.
     pub samples: &'a [f64],
     /// The microstep's ambient values.
-    pub ambient: &'a RunAmbient,
+    pub ambient: &'a InstantEnvironment,
     /// The instant of the microstep.
     pub at: Instant,
     /// Where the commits are queued.
@@ -905,7 +905,7 @@ impl ReactionRun<'_> {
     /// Calls reaction `job` once with `HORIZON` `horizon`, checking each commit it makes (`CommitCheck`).
     /// Nothing of the engine changes.
     fn call_reaction(&mut self, job: &Job, horizon: DigitalTick) -> Result<Ran, DigitalError> {
-        let ambient = RunAmbient { horizon, ..*self.ambient };
+        let ambient = InstantEnvironment { horizon, ..*self.ambient };
         let (store, at) = (self.store, self.at);
         let DigitalPlan { nets, instances, resolution, analysis, readings, .. } = &mut *self.plan;
         let inst = &mut instances[job.instance];

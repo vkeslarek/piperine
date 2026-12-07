@@ -22,7 +22,7 @@ use piperine_digital_solver::error::DigitalError;
 use piperine_digital_solver::net::DigitalNetId;
 use piperine_digital_solver::observe::ObservationBuffer;
 use piperine_digital_solver::plan::DigitalPlan;
-use piperine_digital_solver::run::{RunAmbient, DirtySet, FunctionRun};
+use piperine_digital_solver::run::{InstantEnvironment, DirtySet, FunctionRun};
 use piperine_digital_solver::store::Store;
 use piperine_digital_solver::tick::{TickResolution, DigitalTick};
 
@@ -325,7 +325,7 @@ impl Loop {
 
     /// Runs the dirty functions of the current microstep.
     fn run(&mut self) -> Result<(), DigitalError> {
-        let ambient = RunAmbient::at(DigitalTick(5), 1e-15);
+        let ambient = InstantEnvironment::at(DigitalTick(5), 1e-15);
         FunctionRun::new(&self.plan, &mut self.store, &mut self.dirty, &mut self.observation).run((DigitalTick(5), self.step), &ambient)?;
         self.observation.flush();
         Ok(())

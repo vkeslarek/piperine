@@ -19,7 +19,7 @@ use piperine_abi::shape::specification::{Aspect, DiscretePinFlag, LinkageKind, T
 use piperine_abi::shape::view::ShapeView;
 
 use crate::circuit::bind_pins::{BindPin, BindPinTable, BindShapePins};
-use piperine_analog_solver::device::{AssemblyAmbient, AnalogBinding, AnalogInstance, AnalogPlan, Assembly};
+use piperine_analog_solver::device::{SolveEnvironment, AnalogBinding, AnalogInstance, AnalogPlan, Assembly};
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, AnalogNetlist, NodeIdentifier};
 use piperine_analog_solver::tolerances::Tolerances;
@@ -149,7 +149,7 @@ pub(crate) struct DeviceSpec {
 
 /// What the owner bound one pin to.
 #[derive(Clone, Debug, PartialEq)]
-pub enum BindSite {
+pub enum BoundNet {
     /// A continuous pin on this unknown.
     Unknown(AnalogReference),
     /// A continuous pin on the reference node.
@@ -182,7 +182,7 @@ pub struct NameMap {
     /// Instance paths, in the order the plans hold them.
     pub instances: Vec<String>,
     /// `[instance]`: the site of each pin, by table.
-    pub pins: Vec<PinTables<BindSite>>,
+    pub pins: Vec<PinTables<BoundNet>>,
     /// `[instance]`: each pin's name in its module's shape, by table.
     pub pin_names: Vec<PinTables<String>>,
     /// Design-wide net by name (named ports, globals, shared params).
@@ -203,7 +203,7 @@ impl NameMap {
     /// The net of an instance's event pin (a `CROSS` watch's), as bind placed it.
     pub(crate) fn event_net(&self, instance: usize, pin: EventPinIndex) -> Result<EventNetId> {
         match self.pins.get(instance).and_then(|p| p.get(PinPlace::Event(pin))) {
-            Some(BindSite::Net(n)) => Ok(EventNetId(n.0)),
+            Some(BoundNet::Net(n)) => Ok(EventNetId(n.0)),
             _ => Err(AnalogError::simple(
                 SolverDomain::Device,
                 format!("instance `{}`: crossing event pin {} is bound to no net", self.instances[instance], pin.position()),
@@ -285,7 +285,7 @@ impl NameMap {
         let mut nodes: Vec<(&str, Vec<&str>)> = Vec::new();
         for (instance, sites) in self.pins.iter().enumerate() {
             for (pin, site) in sites.iter() {
-                let BindSite::Unknown(reference) = site else { continue };
+                let BoundNet::Unknown(reference) = site else { continue };
                 if reference.index() != Some(unknown) {
                     continue;
                 }
@@ -365,7 +365,7 @@ pub(crate) struct Recipe {
 
 impl BindBound {
     /// An accepted solution of the assembly, as the discrete side reads it.
-    pub(crate) fn accepted(&mut self, x: &[f64], amb: AssemblyAmbient) -> Result<(AcceptedSolution, f64)> {
+    pub(crate) fn accepted(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<(AcceptedSolution, f64)> {
         let acc = self.analog.accept(x, amb)?;
         let fired = acc.fired.iter().map(|(i, p)| self.names.event_net(*i, *p)).collect::<Result<Vec<EventNetId>>>()?;
         Ok((AcceptedSolution { fired, samples: self.analog.samples(x) }, acc.cap))
@@ -607,7 +607,7 @@ struct InstanceBinding {
     /// The digital share of the placement.
     digital: DeviceHandle,
     /// The site of each pin, by table.
-    sites: PinTables<BindSite>,
+    sites: PinTables<BoundNet>,
     /// The net index of each discrete or event pin, by table (`None` for a continuous pin).
     nets: PinTables<Option<usize>>,
 }
@@ -664,22 +664,22 @@ impl InstanceBinding {
 
     /// The analog and the digital binding of the pin `pin` at `site`: `read` says the analog copy holds it, `sample`
     /// is the sample a continuous pin is read through, and `names` takes the analog slot of a discrete pin.
-    fn site_bindings(site: &BindSite, pin: &BindPin<'_>, read: bool, sample: SampleIndex, names: &mut NameMap) -> (AnalogBinding, DigitalBinding) {
+    fn site_bindings(site: &BoundNet, pin: &BindPin<'_>, read: bool, sample: SampleIndex, names: &mut NameMap) -> (AnalogBinding, DigitalBinding) {
         let held = pin.table == BindPinTable::Discrete && read;
         match site {
-            BindSite::Unknown(r) => (AnalogBinding::Unknown(r.clone()), DigitalBinding::Sample(sample.0)),
-            BindSite::Ground => (AnalogBinding::Ground, DigitalBinding::Sample(sample.0)),
-            BindSite::Net(id) if held => (AnalogBinding::Discrete(names.slot_of(*id, None).0), DigitalBinding::Net(*id)),
-            BindSite::Net(id) => (AnalogBinding::Absent, DigitalBinding::Net(*id)),
-            BindSite::ArrayElement { net, element } => {
+            BoundNet::Unknown(r) => (AnalogBinding::Unknown(r.clone()), DigitalBinding::Sample(sample.0)),
+            BoundNet::Ground => (AnalogBinding::Ground, DigitalBinding::Sample(sample.0)),
+            BoundNet::Net(id) if held => (AnalogBinding::Discrete(names.slot_of(*id, None).0), DigitalBinding::Net(*id)),
+            BoundNet::Net(id) => (AnalogBinding::Absent, DigitalBinding::Net(*id)),
+            BoundNet::ArrayElement { net, element } => {
                 let analog = if held { AnalogBinding::Discrete(names.slot_of(*net, Some((*element as u32, 1))).0) } else { AnalogBinding::Absent };
                 (analog, DigitalBinding::ArrayElement { net: *net, element: *element })
             }
-            BindSite::ArrayWindow { net, first, length } => {
+            BoundNet::ArrayWindow { net, first, length } => {
                 let analog = if held { AnalogBinding::Discrete(names.slot_of(*net, Some((*first as u32, *length as u32))).0) } else { AnalogBinding::Absent };
                 (analog, DigitalBinding::ArrayWindow { net: *net, first: *first, length: *length })
             }
-            BindSite::Absent => (AnalogBinding::Absent, DigitalBinding::Absent),
+            BoundNet::Absent => (AnalogBinding::Absent, DigitalBinding::Absent),
         }
     }
 
@@ -865,21 +865,21 @@ impl Bind<'_> {
 
     /// A continuous pin: a `PORT` on the node it is given (its own branch when open), a `PRIVATE` on a branch of its
     /// own; its `init` is a hold and its `abstol` tightens its unknown's tolerance.
-    fn continuous_pin(&mut self, input: &mut InstanceInput<'_>, pin: &BindPin<'_>) -> Result<BindSite> {
+    fn continuous_pin(&mut self, input: &mut InstanceInput<'_>, pin: &BindPin<'_>) -> Result<BoundNet> {
         let (path, pname) = (input.path, pin.name);
         let site = match pin.linkage.kind() {
             LinkageKind::Port => match input.port(pin.linkage.port_position()) {
-                BindPort::Node(r) if r.variable().is_ground() => BindSite::Ground,
-                BindPort::Node(r) => BindSite::Unknown(r),
-                BindPort::Open => BindSite::Unknown(self.netlist.connect_branch(BranchIdentifier::new(path, pname))),
+                BindPort::Node(r) if r.variable().is_ground() => BoundNet::Ground,
+                BindPort::Node(r) => BoundNet::Unknown(r),
+                BindPort::Open => BoundNet::Unknown(self.netlist.connect_branch(BranchIdentifier::new(path, pname))),
                 BindPort::Net(n) | BindPort::Window { net: n, .. } => {
                     return Err(Bind::error(path, format!("continuous pin `{pname}` bound to net `{n}`")));
                 }
             },
-            LinkageKind::Private => BindSite::Unknown(self.netlist.connect_branch(BranchIdentifier::new(path, pname))),
+            LinkageKind::Private => BoundNet::Unknown(self.netlist.connect_branch(BranchIdentifier::new(path, pname))),
             _ => return Err(Bind::error(path, format!("continuous pin `{pname}` is neither PORT nor PRIVATE"))),
         };
-        if let BindSite::Unknown(r) = &site {
+        if let BoundNet::Unknown(r) = &site {
             self.hold_and_tolerance(pin, r);
         }
         Ok(site)
@@ -907,7 +907,7 @@ impl Bind<'_> {
 
     /// A discrete or event pin, by role: its site and its net (none for an absent pin). `row` is a discrete pin's row in
     /// its table, `None` for an event pin, which is no parameter.
-    fn discrete_pin(&mut self, input: &mut InstanceInput<'_>, row: Option<DiscretePinIndex>, pin: &BindPin<'_>) -> Result<(BindSite, Option<usize>)> {
+    fn discrete_pin(&mut self, input: &mut InstanceInput<'_>, row: Option<DiscretePinIndex>, pin: &BindPin<'_>) -> Result<(BoundNet, Option<usize>)> {
         let (net, window) = match pin.linkage.kind() {
             LinkageKind::Port => self.discrete_port(input, pin)?,
             LinkageKind::Parameter => {
@@ -921,10 +921,10 @@ impl Bind<'_> {
             self.nets.merge(n, pin);
         }
         let site = match (net, window) {
-            (None, _) => BindSite::Absent,
-            (Some(n), None) => BindSite::Net(DigitalNetId(n as u32)),
-            (Some(n), Some((element, 1))) if pin.element_count == 0 => BindSite::ArrayElement { net: DigitalNetId(n as u32), element },
-            (Some(n), Some((first, length))) => BindSite::ArrayWindow { net: DigitalNetId(n as u32), first, length },
+            (None, _) => BoundNet::Absent,
+            (Some(n), None) => BoundNet::Net(DigitalNetId(n as u32)),
+            (Some(n), Some((element, 1))) if pin.element_count == 0 => BoundNet::ArrayElement { net: DigitalNetId(n as u32), element },
+            (Some(n), Some((first, length))) => BoundNet::ArrayWindow { net: DigitalNetId(n as u32), first, length },
         };
         Ok((site, net))
     }
