@@ -50,7 +50,7 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 
 | Crate | Integration targets | Tests in them | Unit tests (in `src/`) | Targets with 3 tests or fewer | Test lines (`tests/`) | Run s |
 |---|---|---|---|---|---|---|
-| `piperine` | 4 | 440 | 0 | 1 | 14637 | 135 |
+| `piperine` | 4 | 445 | 0 | 1 | 15126 | 135 |
 | `piperine-abi` | 2 | 71 | 100 | 0 | 3664 | 0 |
 | `piperine-abi-macros` | 1 | 4 | 73 | 0 | 2724 | 0 |
 | `piperine-analog-solver` | 3 | 69 | 45 | 0 | 2338 | 0 |
@@ -81,7 +81,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 
 | Crate | Integration targets | Tests in them | Run s |
 |---|---|---|---|
-| `piperine` | -22 | +18 | -136 |
+| `piperine` | -22 | +23 | -136 |
 | `piperine-abi` | -9 | +19 | +0 |
 | `piperine-abi-macros` | +0 | +0 | +0 |
 | `piperine-analog-solver` | -10 | +3 | +0 |

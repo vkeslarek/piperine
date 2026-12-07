@@ -3318,3 +3318,8 @@ cathode
 conduct
 kilohm
 manual
+outline
+vocabulary
+spy
+spies
+spied

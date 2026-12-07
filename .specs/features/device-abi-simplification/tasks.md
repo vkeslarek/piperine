@@ -2461,10 +2461,10 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] the outline holds the nine kinds; the two guards pass and each has a test of a violating text
-- [ ] no sentence carries over the previous vocabulary (cell, input, watch, module, prototype)
-- [ ] every block of the section has an inventory row `run` or `held`; every sentence that states a value has a claim row
-- [ ] Gate check passes: Book
+- [x] the outline holds the nine kinds; the two guards pass and each has a test of a violating text
+- [x] no sentence carries over the previous vocabulary (cell, input, watch, module, prototype)
+- [x] every block of the section has an inventory row `run` or `held`; every sentence that states a value has a claim row
+- [x] Gate check passes: Book
 
 **Tests**: integration
 **Gate**: book

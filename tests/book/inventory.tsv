@@ -225,9 +225,9 @@ block	pom#1	e6a2cd05f83340b4	shown	-	-	-
 block	pom#2	b7ce5fba7e2d63f3	run	piperine/book::pom::front_runs_with_its_analog_and_digital_events	-	-
 block	pom#3	349bd80a32a83f03	shown	-	-	-
 block	abi#1	30c3504b382a7487	run	piperine/book::abi::two_resistors_of_one_shape_divide_a_source_by_their_values	-	-
-block	abi#2	b5b4dc3f29a0829c	shown	-	X10	-
+block	abi#2	b5b4dc3f29a0829c	held	piperine/book::abi::the_shapes_the_chapter_prints_are_the_shapes_of_two_devices	-	-
 block	abi#3	7f56c990874e7013	run	piperine/book::abi::the_flip_flop_starts_low_and_takes_its_input_at_the_rising_edge	-	-
-block	abi#4	38512091ef50417b	shown	-	X10	-
+block	abi#4	38512091ef50417b	held	piperine/book::abi::the_shapes_the_chapter_prints_are_the_shapes_of_two_devices	-	-
 block	abi#5	012edc6cfd4117c6	shown	-	X10	-
 block	abi#6	093b8f0068ce9c10	shown	-	X10	-
 block	abi#7	f9633c4c3eaf9f0f	shown	-	X10	-
@@ -606,20 +606,20 @@ claim	pom~27751c3c	27751c3c3fa969ac	holds	piperine/book::pom::building_always_gi
 claim	pom~806e9e4f	806e9e4f3ddce5e9	holds	piperine/book::pom::building_always_gives_a_design_and_a_syntax_error_goes_to_its_diagnostics	-	It always returns a Design.
 claim	pom~dfd54aa0	dfd54aa057b9f194	holds	piperine/book::pom::building_always_gives_a_design_and_a_syntax_error_goes_to_its_diagnostics	-	Check diagnostics() before you trust the answers.
 claim	pom~20d38737	20d38737f0fea9cc	holds	piperine/book::pom::a_type_error_is_not_the_object_models_to_report	-	An E0432 or E0417 comes from a later stage.
-claim	abi~3934b681	3934b681f17d356c	prose	-	X10	To simulate a circuit it needs, from each component, the answers to two questions.
-claim	abi~0bedc5c4	0bedc5c40737a30d	prose	-	X10	A device answers the first question with data and the second with code, and that is all a device is:
-claim	abi~ef605a63	ef605a63735ce605	prose	-	X10	The answers are the same, so no harm is done.
-claim	abi~e88aeb7f	e88aeb7fdbc717d6	prose	-	X10	A capacitor says "this is a charge"; what an equilibrium does with a charge, how it is integrated in time, how it answers at a frequency and what happens to its history when a step is undone are the solver's business.
+claim	abi~3934b681	3934b681f17d356c	prose	-	-	To simulate a circuit it needs, from each component, the answers to two questions.
+claim	abi~0bedc5c4	0bedc5c40737a30d	prose	-	-	A device answers the first question with data and the second with code, and that is all a device is:
+claim	abi~ef605a63	ef605a63735ce605	holds	piperine/book::abi::a_device_keeps_nothing_between_two_calls	-	The answers are the same, so no harm is done.
+claim	abi~e88aeb7f	e88aeb7fdbc717d6	prose	-	-	A capacitor says "this is a charge"; what an equilibrium does with a charge, how it is integrated in time, how it answers at a frequency and what happens to its history when a step is undone are the solver's business.
 claim	abi~5164e3a6	5164e3a6aa772e48	prose	-	X10	what the model printed from inside a solve; kept even when the step is undone, because their purpose is to show what the solver tried
-claim	abi~2c5bd48c	2c5bd48c385da4e6	prose	-	X10	In words: the resistor touches two nodes that the circuit connects, takes one parameter with a default of 1 kΩ, produces one current that leaves p and enters n, and has one piece of code that computes that current from the two potentials and the resistance, with its three derivatives.
-claim	abi~ff1e7b28	ff1e7b2868310e62	prose	-	X10	Hold these nine and you are oriented: anything else you meet is an entry of one of four short, closed lists, which the next section gives.
-claim	abi~65e6b19b	65e6b19b56be43d1	prose	-	X10	Each kind is introduced here with the question it answers and where it shows in the two devices above.
-claim	abi~1083117c	1083117ce6d74e85	prose	-	X10	The resistance has the layout F64, one 64-bit real number.
-claim	abi~90a4bdd5	90a4bdd59b8bec27	prose	-	X10	The linkage is the field of a pin that answers.
-claim	abi~dbaa5fd7	dbaa5fd7cabd9640	prose	-	X10	The flip-flop's rise has the linkage PRIVATE: its net belongs to the instance and nothing else reaches it.
-claim	abi~93a9af82	93a9af822370dbc0	prose	-	X10	So everything analog code produces needs another place to go, and the six analog tables are those places.
-claim	abi~5924b229	5924b22991c69632	prose	-	X10	The others hold the remaining things that analog code produces: a limit, a small-signal source, a crossing, an operating-point variable and a trace.
-claim	abi~b0443210	b0443210079baba5	prose	-	X10	Reading an aspect gives the facet's present state, and writing it sets that state.
+claim	abi~2c5bd48c	2c5bd48c385da4e6	holds	piperine/book::abi::the_shapes_the_chapter_prints_are_the_shapes_of_two_devices	-	In words: the resistor touches two nodes that the circuit connects, takes one parameter with a default of 1 kΩ, produces one current that leaves p and enters n, and has one piece of code that computes that current from the two potentials and the resistance, with its three derivatives.
+claim	abi~ff1e7b28	ff1e7b2868310e62	holds	piperine/book::abi::every_kind_and_catalogue_entry_is_defined	-	Hold these nine and you are oriented: anything else you meet is an entry of one of four short, closed lists, which the next section gives.
+claim	abi~65e6b19b	65e6b19b56be43d1	prose	-	-	Each kind is introduced here with the question it answers and where it shows in the two devices above.
+claim	abi~1083117c	1083117ce6d74e85	holds	piperine/book::abi::the_shapes_the_chapter_prints_are_the_shapes_of_two_devices	-	The resistance has the layout F64, one 64-bit real number.
+claim	abi~90a4bdd5	90a4bdd59b8bec27	prose	-	-	The linkage is the field of a pin that answers.
+claim	abi~dbaa5fd7	dbaa5fd7cabd9640	holds	piperine/book::abi::the_shapes_the_chapter_prints_are_the_shapes_of_two_devices	-	The flip-flop's rise has the linkage PRIVATE: its net belongs to the instance and nothing else reaches it.
+claim	abi~93a9af82	93a9af822370dbc0	holds	piperine/book::abi::the_table_of_places_has_a_place_for_everything	-	So everything analog code produces needs another place to go, and the six analog tables are those places.
+claim	abi~5924b229	5924b22991c69632	holds	piperine/book::abi::the_table_of_places_has_a_place_for_everything	-	The others hold the remaining things that analog code produces: a limit, a small-signal source, a crossing, an operating-point variable and a trace.
+claim	abi~b0443210	b0443210079baba5	prose	-	-	Reading an aspect gives the facet's present state, and writing it sets that state.
 claim	abi~a781e68d	a781e68d9e38c60e	prose	-	X10	The ten are the temperature; whether the run set a temperature; the time resolution; four that say which analysis is running (DC, transient, AC, noise); the event START, which fires once when an analysis begins from initial values; the event SETTLE, which fires at the end of each time point; and a named session parameter, a value the host gives to the whole run under a name.
 claim	abi~d8540a37	d8540a37d5570bef	prose	-	X10	It is how a threshold detected in analog reaches digital code.
 claim	abi~a1bb998a	a1bb998a82a4e8db	prose	-	X10	Take a divider: a source of 3 V, a first resistor of 1 kΩ from the source to a node mid, and a second of 2 kΩ from mid to ground.

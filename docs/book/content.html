@@ -9697,7 +9697,7 @@ analog for Resistor { i(p, n) +> v(p, n) / r; }</pre>
 
 <p>The compiler turns it into a device with this shape. Read it as a form with five sections; the sections that a resistor leaves empty are not shown.</p>
 
-<pre data-lang="text">continuous_pins   p         linkage PORT, position 0
+<pre data-lang="text" data-held="tests/book/listings/device_shapes.txt">continuous_pins   p         linkage PORT, position 0
                   n         linkage PORT, position 1
 discrete_pins     r         linkage PARAMETER   layout F64   initial value 1000.0
 terms             i         operator DIRECT     positive p   negative n
@@ -9714,7 +9714,7 @@ functions         current   reads     p (CONTINUOUS_PIN_VALUE)
 <pre data-lang="msl">module Dff(in clk: Bit, in d: Bit, out q: Bit = false) {}
 digital for Dff { on clk.rise() { q <- d; } }</pre>
 
-<pre data-lang="text">discrete_pins     clk       linkage PORT, position 0   layout BIT
+<pre data-lang="text" data-held="tests/book/listings/device_shapes.txt">discrete_pins     clk       linkage PORT, position 0   layout BIT
                   d         linkage PORT, position 1   layout BIT
                   q         linkage PORT, position 2   layout BIT   initial value false
 event_pins        rise      linkage PRIVATE

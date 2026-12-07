@@ -19,6 +19,7 @@ mod support {
     pub mod records;
     pub mod refusal;
     pub mod rust_listing;
+    pub mod shape_text;
     pub mod standard_library;
     pub mod value_file;
 }
