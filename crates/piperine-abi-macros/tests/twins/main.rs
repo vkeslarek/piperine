@@ -11,6 +11,7 @@ mod comparator;
 mod converter;
 mod diode;
 mod flip_flop;
+mod origin;
 mod projection;
 mod resistor;
 mod twin_pair;
@@ -39,5 +40,23 @@ fn every_twin_answers_as_its_hand_written_form() {
 fn every_twin_passes_the_partials_verifier() {
     for pair in TwinCatalogue::all() {
         pair.verify_partials();
+    }
+}
+
+#[test]
+fn an_entry_declared_by_attribute_has_the_origin_of_its_declaration() {
+    for pair in TwinCatalogue::all() {
+        let readings = pair.twin_origins();
+        assert!(readings.len() >= 5, "{} has entries", pair.name);
+        for reading in readings {
+            let place = format!("{} {} at `{}`", pair.name, reading.entry, reading.identifier);
+            assert!(reading.file.ends_with(&format!("tests/twins/{}.rs", pair.source)), "{place}: the origin names its own file, not `{}`", reading.file);
+            assert!(!reading.identifier.is_empty(), "{place}: the origin points at a name");
+            if reading.entry.starts_with("function") || reading.entry.starts_with("reaction") {
+                assert_eq!((reading.before.as_str(), reading.next), ("fn", '('), "{place}: a function or a reaction is declared at its method");
+            } else {
+                assert_eq!(reading.next, ':', "{place}: a pin, term or crossing is declared at its field");
+            }
+        }
     }
 }

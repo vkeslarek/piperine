@@ -4,7 +4,7 @@
 //! inherent constants and methods to the author's type and nothing else; the author's item is emitted unchanged.
 //!
 //! Module map: this file holds the four entries, one line each; `arguments` the closed key set of each attribute
-//! (`AttributeArguments`); `authoring_error` the ten errors (`AuthoringError`); `shape_tables` the expansion of `#[shape_tables]` (`ShapeTablesExpansion`); `function` the expansion of `#[function]` (`FunctionExpansion`); `reaction` the expansion of `#[reaction]` (`ReactionExpansion`); `device_code` the expansion of `#[device_code]` (`DeviceCodeExpansion`); `tables` the `tables: &T` parameter of a specification (`TablesParameter`); `signature` the checks of a method's signature (`MethodSignature`); `origin` the `file:line:column` of a declaration (`OriginStamp`); `expansion_golden` (tests only) the golden files and the audit of an expansion (`ExpansionGolden`, `ExpansionAudit`).
+//! (`AttributeArguments`); `authoring_error` the ten errors (`AuthoringError`); `shape_tables` the expansion of `#[shape_tables]` (`ShapeTablesExpansion`); `function` the expansion of `#[function]` (`FunctionExpansion`); `reaction` the expansion of `#[reaction]` (`ReactionExpansion`); `device_code` the expansion of `#[device_code]` (`DeviceCodeExpansion`); `tables` the `tables: &T` parameter of a specification (`TablesParameter`); `signature` the checks of a method's signature (`MethodSignature`); `origin` the `file:line:column` of a declaration (`OriginStamp`); `expansion_golden` (tests only) the golden files and the audit of an expansion (`ExpansionGolden`, `ExpansionAudit`); `twin_expansion` (tests only) the expansion of the six twins of `tests/twins`.
 //!
 //! Data path: the attribute and the item it is on → its expander, over `proc_macro2` so a unit test calls it
 //! without a compiler (`ShapeTablesExpansion` for `#[shape_tables]`, `FunctionExpansion` for `#[function]`,
@@ -26,6 +26,8 @@ mod tables;
 mod device_code;
 #[cfg(test)]
 mod expansion_golden;
+#[cfg(test)]
+mod twin_expansion;
 
 use proc_macro::TokenStream;
 

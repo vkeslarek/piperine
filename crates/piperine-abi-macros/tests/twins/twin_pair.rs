@@ -14,6 +14,7 @@ use crate::comparator::ComparatorTwin;
 use crate::converter::ConverterTwin;
 use crate::diode::DiodeTwin;
 use crate::flip_flop::FlipFlopTwin;
+use crate::origin::OriginReading;
 use crate::projection::ShapeProjection;
 use crate::resistor::ResistorTwin;
 
@@ -25,13 +26,15 @@ pub struct TwinPair {
     twin: &'static CallModule,
     /// The hand-written fixture.
     fixture: &'static CallModule,
+    /// The file of the twin in `tests/twins`, without the extension.
+    pub source: &'static str,
 }
 
 impl TwinPair {
     /// The pair of the device type `D` written with the attributes and the hand-written `fixture`.
-    pub fn of<D: DeviceImplementation>(name: &'static str, fixture: &'static CallModule) -> Self {
+    pub fn of<D: DeviceImplementation>(name: &'static str, source: &'static str, fixture: &'static CallModule) -> Self {
         let twin: &'static CallModule = Box::leak(Box::new(DeviceType::implemented_by::<D>(name)));
-        Self { name, twin, fixture }
+        Self { name, twin, fixture, source }
     }
 
     /// An instance of `module` at its default values.
@@ -47,6 +50,11 @@ impl TwinPair {
     /// The projection of the fixture's shape.
     pub fn fixture_shape(&self) -> Vec<String> {
         ShapeProjection::of(Self::instance(self.fixture, self.name).shape())
+    }
+
+    /// The origin of each entry of the twin's shape, read against the twin's source.
+    pub fn twin_origins(&self) -> Vec<OriginReading> {
+        OriginReading::of_the_entries(Self::instance(self.twin, self.name).shape(), self.source)
     }
 
     /// What the twin answers.
@@ -72,12 +80,12 @@ impl TwinCatalogue {
     /// Every twin: the three analog devices, then the digital and mixed ones.
     pub fn all() -> Vec<TwinPair> {
         vec![
-            TwinPair::of::<ResistorTwin>("R", Resistor::module()),
-            TwinPair::of::<CapacitorTwin>("C", Capacitor::module()),
-            TwinPair::of::<DiodeTwin>("D", Diode::module()),
-            TwinPair::of::<FlipFlopTwin>("dff", DataFlipFlop::module()),
-            TwinPair::of::<ComparatorTwin>("Comparator", Comparator::module()),
-            TwinPair::of::<ConverterTwin>("Dac", BitDigitalToAnalog::module()),
+            TwinPair::of::<ResistorTwin>("R", "resistor", Resistor::module()),
+            TwinPair::of::<CapacitorTwin>("C", "capacitor", Capacitor::module()),
+            TwinPair::of::<DiodeTwin>("D", "diode", Diode::module()),
+            TwinPair::of::<FlipFlopTwin>("dff", "flip_flop", DataFlipFlop::module()),
+            TwinPair::of::<ComparatorTwin>("Comparator", "comparator", Comparator::module()),
+            TwinPair::of::<ConverterTwin>("Dac", "converter", BitDigitalToAnalog::module()),
         ]
     }
 }
