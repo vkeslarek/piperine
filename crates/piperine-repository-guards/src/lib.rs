@@ -15,6 +15,7 @@
 //! - `naming_rules`, `rename_map`, `documentation_rules`: the glossary, the dictionary, the map of names to rename
 //!   and the doc-comment rules;
 //! - `renamed_names`: a source file cut into code, comments and literals, and the retired names a comment still spells;
+//! - `seam_rules`: the retired names of the owner-to-sub-solver seam and the integers its traits no longer take;
 //! - `member_paths`: the members each workspace type declares, and the `Type::member` paths of comments that name none;
 //! - `suite_census`, `worklist`, `worklist_rules`, `unnamed_tests`: the census of the suite and the
 //!   inventories that tasks give verdicts to;
@@ -37,6 +38,7 @@ mod renamed_names;
 mod rename_map;
 mod repoint;
 mod scan_visitor;
+mod seam_rules;
 mod source_tree;
 mod suite_census;
 mod structure_rules;
@@ -56,6 +58,7 @@ pub use repoint::{RepointMap, RepointRow, Repointer, RetiredRow, TestReference};
 pub use test_targets::{PackageTests, TestTarget, TestTargets};
 pub use allowance::{Allowance, Findings, AllowanceVerdict};
 pub use ownership_rules::OwnershipRules;
+pub use seam_rules::SeamRules;
 pub use structure_rules::StructureRules;
 pub use documentation_rules::DocumentationRules;
 pub use naming_rules::{Dictionary, Glossary, NameWords, NamingRules};
