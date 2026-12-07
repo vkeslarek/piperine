@@ -442,3 +442,6 @@ piperine-abi	(unit tests) shape/specification.rs	the_term_value_aspect_has_its_c
 piperine-abi	(unit tests) shape/specification.rs	the_tick_aspect_has_its_constant_and_its_constructor	kept: cited by the device-abi-simplification proof ledger at T87
 piperine-abi	(unit tests) shape/specification.rs	the_time_aspect_has_its_constant_and_its_constructor	kept: cited by the device-abi-simplification proof ledger at T87
 piperine-abi	(unit tests) shape/specification.rs	the_trace_record_aspect_has_its_constant_and_its_constructor	kept: cited by the device-abi-simplification proof ledger at T87
+piperine-abi	(unit tests) function_kind.rs	a_function_that_only_reads_is_neither	kept: cited by the device-abi-simplification proof ledger at T87
+piperine-abi	(unit tests) function_kind.rs	a_function_whose_only_write_is_a_trace_is_analog	kept: cited by the device-abi-simplification proof ledger at T87
+piperine-abi	(unit tests) function_kind.rs	the_analog_writes_decide_when_both_sorts_are_written	kept: cited by the device-abi-simplification proof ledger at T87

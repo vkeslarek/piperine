@@ -2,7 +2,8 @@
 //! `#[repr(C)]` contract a device links against (`raw`), the shipped layouts
 //! with their byte rules (`layout`), the owned shape builder (`shape`), the
 //! shape-local checks of abi.md §9 (`validate`) and the Rust side of §7: the
-//! `Device` trait and its lenses (`device`) and the generic `extern "C"`
+//! `Device` trait and its lenses (`device`), the kind of a function by what it writes
+//! (`function_kind`) and the generic `extern "C"`
 //! thunks over it (`thunk`), the solver-side call path (`caller`) and the
 //! finite-difference verifier of declared partials (`verify`). The
 //! crate depends on no other crate; `unsafe` lives only in `raw`, `thunk` and `caller`.
@@ -14,6 +15,7 @@
 
 pub mod caller;
 pub mod device;
+pub mod function_kind;
 pub mod layout;
 pub mod raw;
 pub mod shape;

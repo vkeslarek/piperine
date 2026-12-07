@@ -1267,8 +1267,8 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] `a_function_is_analog_digital_or_neither_by_what_it_writes` covers each writable aspect and the trace-only function
-- [ ] Gate check passes: Quick (`cargo test -p piperine-abi`)
+- [x] `a_function_is_analog_digital_or_neither_by_what_it_writes` covers each writable aspect and the trace-only function
+- [x] Gate check passes: Quick (`cargo test -p piperine-abi`)
 
 **Tests**: unit
 **Gate**: quick
