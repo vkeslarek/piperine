@@ -22,12 +22,13 @@ use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
 use syn::ext::IdentExt;
 use syn::spanned::Spanned;
-use syn::{FnArg, Ident, ImplItemFn, LitStr};
+use syn::{FnArg, Ident, ImplItemFn, LitStr, Type};
 
 use crate::arguments::{AttributeArguments, AttributeName};
 use crate::authoring_error::ReturnKind;
 use crate::origin::OriginStamp;
 use crate::signature::MethodSignature;
+use crate::tables::TablesParameter;
 use parameter::FunctionParameter;
 
 /// A `#[function]` method, read: the author's method without its parameter attributes, the function's name and
@@ -38,6 +39,7 @@ pub struct FunctionExpansion {
     name: String,
     declared_at: Span,
     owns_limit_correction: bool,
+    tables: Option<Type>,
     parameters: Vec<FunctionParameter>,
 }
 
@@ -48,6 +50,12 @@ impl FunctionExpansion {
     /// whose length is not the number of reads it lists (E4), a read taken by reference or a write that is not a
     /// `&mut` (E5), and a commit site (E6) are refused at the offending token.
     pub fn parse(attribute: TokenStream, item: TokenStream) -> syn::Result<Self> {
+        Self::parse_in(attribute, item, None)
+    }
+
+    /// As [`parse`](Self::parse), for a method of an `impl` under `#[device_code(tables = T)]`: the specification
+    /// takes the `tables: &T` its index expressions are written against.
+    pub fn parse_in(attribute: TokenStream, item: TokenStream, tables: Option<Type>) -> syn::Result<Self> {
         let arguments = AttributeArguments::parse(AttributeName::Function, attribute)?;
         let mut item: ImplItemFn =
             syn::parse2(item).map_err(|error| syn::Error::new(error.span(), "#[function] is on a method of the device"))?;
@@ -65,7 +73,7 @@ impl FunctionExpansion {
             }
         }
         let declared_at = item.sig.ident.span();
-        let expansion = Self { item, name, declared_at, owns_limit_correction: arguments.has_flag("owns_limit_correction"), parameters };
+        let expansion = Self { item, name, declared_at, owns_limit_correction: arguments.has_flag("owns_limit_correction"), tables, parameters };
         expansion.check_each_gradient()?;
         Ok(expansion)
     }
@@ -120,9 +128,10 @@ impl FunctionExpansion {
         let documentation = format!(" What `{}` reads, writes and differentiates.", method.unraw());
         let correction = self.owns_limit_correction.then(|| quote!(#specification.owns_limit_correction();));
         let function = format_ident!("{}_specification", method.unraw());
+        let tables = TablesParameter::of(self.tables.as_ref());
         quote! {
             #[doc = #documentation]
-            #visibility fn #function() -> ::piperine_abi::shape::specification::FunctionSpecification<'static> {
+            #visibility fn #function(#tables) -> ::piperine_abi::shape::specification::FunctionSpecification<'static> {
                 let mut #specification = ::piperine_abi::shape::specification::FunctionSpecification::new(#name).origin(#origin);
                 #(#entries)*
                 #(#partials)*

@@ -77,6 +77,17 @@ impl Fault {
         Self::reshape(message)
     }
 
+    /// The fault of a call at a function index that the shape does not have: the device's dispatch refuses it
+    /// instead of panicking.
+    pub fn unknown_function(function: FunctionIndex) -> Fault {
+        Fault::new(status::FAULT, format!("the device has no function at position {}", function.position()))
+    }
+
+    /// The fault of a call at a reaction index that the shape does not have.
+    pub fn unknown_reaction(reaction: ReactionIndex) -> Fault {
+        Fault::new(status::FAULT, format!("the device has no reaction at position {}", reaction.position()))
+    }
+
     /// A `RESHAPE`: these param values need another shape.
     pub fn reshape(message: impl Into<String>) -> Fault {
         Fault { code: 0, message: message.into(), reshape: true }
@@ -407,6 +418,14 @@ impl<'a> ParameterValues<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_index_that_names_no_code_is_a_fault_naming_its_position() {
+        let function = Fault::unknown_function(FunctionIndex::at(7));
+        assert_eq!((function.code, function.reshape, function.message.as_str()), (status::FAULT, false, "the device has no function at position 7"));
+        let reaction = Fault::unknown_reaction(ReactionIndex::at(2));
+        assert_eq!((reaction.code, reaction.message.as_str()), (status::FAULT, "the device has no reaction at position 2"));
+    }
 
     /// Eight bytes aligned for a `u64`, as abi.md §12 promises a buffer of a cell.
     #[repr(C, align(8))]

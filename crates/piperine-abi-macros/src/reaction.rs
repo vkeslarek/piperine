@@ -16,12 +16,13 @@ mod parameter;
 use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
 use syn::ext::IdentExt;
-use syn::{Expr, FnArg, Ident, ImplItemFn};
+use syn::{Expr, FnArg, Ident, ImplItemFn, Type};
 
 use crate::arguments::{AttributeArguments, AttributeName};
 use crate::authoring_error::{AuthoringError, ReturnKind};
 use crate::origin::OriginStamp;
 use crate::signature::MethodSignature;
+use crate::tables::TablesParameter;
 use parameter::ReactionParameter;
 
 /// A `#[reaction]` method, read: the author's method without its parameter attributes, the reaction's name and
@@ -33,6 +34,7 @@ pub struct ReactionExpansion {
     declared_at: Span,
     irreversible: bool,
     triggering_events: Vec<Expr>,
+    tables: Option<Type>,
     parameters: Vec<ReactionParameter>,
 }
 
@@ -42,6 +44,12 @@ impl ReactionExpansion {
     /// `triggering_events` (E7), a parameter with no ABI attribute (E1) or two (E2), a read taken by reference
     /// (E5), and a write or a gradient (E6) are refused at the offending token.
     pub fn parse(attribute: TokenStream, item: TokenStream) -> syn::Result<Self> {
+        Self::parse_in(attribute, item, None)
+    }
+
+    /// As [`parse`](Self::parse), for a method of an `impl` under `#[device_code(tables = T)]`: the specification
+    /// takes the `tables: &T` its index expressions are written against.
+    pub fn parse_in(attribute: TokenStream, item: TokenStream, tables: Option<Type>) -> syn::Result<Self> {
         let first_token = attribute.clone().into_iter().next().map(|token| token.span());
         let arguments = AttributeArguments::parse(AttributeName::Reaction, attribute)?;
         let mut item: ImplItemFn =
@@ -59,7 +67,7 @@ impl ReactionExpansion {
             }
         }
         let name = item.sig.ident.unraw().to_string();
-        Ok(Self { item, name, declared_at, irreversible: arguments.has_flag("irreversible"), triggering_events, parameters })
+        Ok(Self { item, name, declared_at, irreversible: arguments.has_flag("irreversible"), triggering_events, tables, parameters })
     }
 
     /// The tokens of an attribute call: the expansion, or the error with the author's method.
@@ -101,9 +109,10 @@ impl ReactionExpansion {
         });
         let documentation = format!(" What `{}` is triggered by, reads and commits to.", method.unraw());
         let function = format_ident!("{}_specification", method.unraw());
+        let tables = TablesParameter::of(self.tables.as_ref());
         quote! {
             #[doc = #documentation]
-            #visibility fn #function() -> ::piperine_abi::shape::specification::ReactionSpecification<'static> {
+            #visibility fn #function(#tables) -> ::piperine_abi::shape::specification::ReactionSpecification<'static> {
                 let mut #specification = ::piperine_abi::shape::specification::ReactionSpecification::new(#name).origin(#origin);
                 #(#events)*
                 #irreversible

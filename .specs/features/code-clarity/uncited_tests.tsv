@@ -475,3 +475,4 @@ piperine-abi	(unit tests) shape/lowering.rs	the_pins_that_are_not_parameters_kee
 piperine-abi	(unit tests) lens.rs	a_partial_is_given_alone_and_one_not_declared_is_a_fault	kept: cited by the device-abi-simplification proof ledger at T87
 piperine-abi	(unit tests) lens.rs	bytes_are_lent_to_a_decoder_and_an_encoder_of_one_cell	kept: cited by the device-abi-simplification proof ledger at T87
 piperine-plan	shape	an_analog_function_that_reads_an_array_is_refused_by_name	kept: cited by the device-abi-simplification proof ledger at T87
+piperine-abi	(unit tests) device.rs	an_index_that_names_no_code_is_a_fault_naming_its_position	kept: asserts the fault message "the device has no function at position 7"; its nearest test in the file, react_lens_reads_and_commits, asserts 'cx.bytes(0), [1, 1]'.
