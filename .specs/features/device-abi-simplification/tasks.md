@@ -2417,14 +2417,16 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] the three solver crates' tests pass with only names edited
-- [ ] Gate check passes: Solvers
+- [x] the three solver crates' tests pass with only names edited
+- [x] Gate check passes: Solvers
 
 **Tests**: integration
 **Gate**: solvers
 
 **Commit**: `refactor(solver): the device author's module says what it is`
 
+
+**Handoff**: the condition "`analyses/adapters.rs` moves to `protocol/` if `code-clarity` left it" was not met on purpose: `protocol_seam::the_protocol_module_names_no_sub_solver_item` holds `src/protocol/` to name no item of either sub-solver crate and the adapters are the code that names them, so the file stays in `analyses/` and the test is unweakened (the coordinator accepted this).
 ---
 
 #### T71: The seam's guards

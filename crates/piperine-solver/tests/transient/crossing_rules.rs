@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use piperine_abi::layout::{HIGH, LOW};
 use piperine_abi::raw::RawDeviceType;
-use piperine_solver::abi::{ParamValue, BindPort};
+use piperine_solver::device_authoring::{ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, Solver, TransientAnalysisOptions};
 use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
 
@@ -140,7 +140,7 @@ impl RiserCircuit {
     }
 
     /// A transient of the 1 V 1 kHz sine with `add` placed on it; the error text.
-    fn failing(add: impl FnOnce(&mut CircuitBuilder, piperine_solver::abi::AnalogReference)) -> String {
+    fn failing(add: impl FnOnce(&mut CircuitBuilder, piperine_solver::device_authoring::AnalogReference)) -> String {
         let mut b = CircuitBuilder::new("failing");
         let gnd = b.ground();
         let top = b.node("top");

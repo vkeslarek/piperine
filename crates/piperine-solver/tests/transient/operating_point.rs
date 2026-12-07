@@ -7,7 +7,7 @@ use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::digital;
 use piperine_abi::layout::{HIGH, LOW};
-use piperine_solver::abi::{AnalogReference, BindBound, ParamValue, BindPort};
+use piperine_solver::device_authoring::{AnalogReference, BindBound, ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, AnalysisContext};
 
 #[test]
@@ -64,7 +64,7 @@ fn globals_hold_the_session_values() {
         let bytes = bound.analog.var("probe", name).unwrap_or_else(|| panic!("VAR {name}"));
         f64::from_le_bytes(bytes[..8].try_into().unwrap())
     };
-    let temperature = piperine_solver::abi::Tolerances::default().temperature;
+    let temperature = piperine_solver::device_authoring::Tolerances::default().temperature;
     assert_eq!(read("temp"), temperature, "TEMPERATURE");
     assert_eq!(read("res"), 1e-12, "RESOLUTION");
     assert_eq!(read("dc"), 1.0, "DC holds HIGH in an operating point");

@@ -19,7 +19,7 @@ use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
 use piperine_language::types::Types;
 use piperine_plan::{PlanNetlist, DeriveParamReads};
-use piperine_solver::abi::InitialValue;
+use piperine_solver::device_authoring::InitialValue;
 use piperine_solver::prelude::{
     AnalogVariable, BranchIdentifier, CircuitInstance, AnalysisContext, Keep, CircuitNet, NodeIdentifier, ParamValue,
     TransientAnalysisOptions,

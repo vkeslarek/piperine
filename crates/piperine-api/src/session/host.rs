@@ -6,7 +6,7 @@
 //! time (`TransientSolver::schedule_set` and `schedule_write`).
 
 use piperine_ir::{CarrierRole, ValueType};
-use piperine_solver::abi::IntrospectValue;
+use piperine_solver::device_authoring::IntrospectValue;
 use piperine_solver::prelude::ParamValue;
 
 use piperine_solver::prelude::CircuitInstance;

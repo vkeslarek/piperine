@@ -7,7 +7,7 @@ use piperine_device_fixtures::solver_devices::array_windows::{Poker, Summer};
 use piperine_digital_solver::engine::{EngineHorizon, EngineMode};
 use piperine_digital_solver::net::DigitalNetId;
 use piperine_digital_solver::tick::DigitalTick;
-use piperine_solver::abi::{BindPort, BoundNet};
+use piperine_solver::device_authoring::{BindPort, BoundNet};
 use piperine_solver::prelude::CircuitBuilder;
 
 #[test]
@@ -34,14 +34,14 @@ fn a_window_binds_a_pin_to_elements_of_an_array_net() {
     let lines = bound.names.nets["net:lines"];
     assert_eq!(bound.names.pins[0].discrete[0], BoundNet::ArrayElement { net: lines, element: 5 }, "a scalar pin on one element");
     assert_eq!(bound.names.pins[1].discrete[0], BoundNet::ArrayWindow { net: lines, first: 4, length: 4 }, "an array pin on a run");
-    let net = |bound: &piperine_solver::abi::BindBound, name: &str| {
+    let net = |bound: &piperine_solver::device_authoring::BindBound, name: &str| {
         DigitalNetId(bound.digital.plan().nets.iter().position(|n| n.name == name).unwrap_or_else(|| panic!("no net {name}")) as u32)
     };
     let (go_poker, go_high, go_low) = (net(bound, "poker.go"), net(bound, "high.go"), net(bound, "low.go"));
     let (high, low) = (bound.names.nets["net:high"], bound.names.nets["net:low"]);
 
     bound.digital.start().expect("start");
-    let run = |bound: &mut piperine_solver::abi::BindBound, at: i64| {
+    let run = |bound: &mut piperine_solver::device_authoring::BindBound, at: i64| {
         bound.digital.run_instant(DigitalTick(at), &[], EngineHorizon::uniform(DigitalTick(i64::MAX)), EngineMode::default()).expect("the instant runs");
     };
     run(bound, 0);

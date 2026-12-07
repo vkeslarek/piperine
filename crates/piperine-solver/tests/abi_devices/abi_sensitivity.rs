@@ -11,7 +11,7 @@ use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_abi::raw::RawDeviceType;
 use piperine_digital_solver::engine::{EngineHorizon, EngineMode};
 use piperine_digital_solver::tick::DigitalTick;
-use piperine_solver::abi::{AnalogReference, ParamValue, BindPort};
+use piperine_solver::device_authoring::{AnalogReference, ParamValue, BindPort};
 use piperine_solver::prelude::{AdjointOptions, CircuitBuilder, CircuitInstance, AnalysisContext, CircuitNet};
 
 // ---------------------------------------------------------------------------

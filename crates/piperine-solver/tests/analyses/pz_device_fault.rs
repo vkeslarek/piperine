@@ -6,7 +6,7 @@ use piperine_device_fixtures::solver_devices::pz_device_fault::{AcFault};
 
 use piperine_abi::raw::RawDeviceType;
 use piperine_analog_solver::netlist::{AnalogVariable, BranchIdentifier, NodeIdentifier};
-use piperine_solver::abi::BindPort;
+use piperine_solver::device_authoring::BindPort;
 use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, PoleZeroOptions};
 
 #[test]

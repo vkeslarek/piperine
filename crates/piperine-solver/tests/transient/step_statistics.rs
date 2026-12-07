@@ -10,7 +10,7 @@ use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::scripted::ScriptedAnalog;
 use piperine_device_fixtures::scripted::ScriptedDiscrete;
 use piperine_device_fixtures::scripted::ScriptedLog;
-use piperine_solver::abi::{ParamValue, BindPort};
+use piperine_solver::device_authoring::{ParamValue, BindPort};
 use piperine_solver::prelude::{
     CircuitBuilder, AnalysisContext, SolverStats, TransientAnalysisOptions, TransientAnalysisResult,
 };

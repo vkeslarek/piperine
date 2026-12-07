@@ -19,7 +19,7 @@ use piperine_device_fixtures::scripted::ScriptedLog;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_solver::abi::BindPort;
+use piperine_solver::device_authoring::BindPort;
 use piperine_solver::prelude::{CircuitBuilder, Solver, TransientAnalysisOptions};
 
 use piperine_solver::protocol::{

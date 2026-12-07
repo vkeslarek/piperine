@@ -8,7 +8,7 @@ use piperine_device_fixtures::solver_devices::abi_noise::{AbiNoisyResistor};
 use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::circuits::CircuitBuilding;
 
-use piperine_solver::abi::{ParamValue, BindPort};
+use piperine_solver::device_authoring::{ParamValue, BindPort};
 use piperine_solver::prelude::{
     AcSweepAnalysisOptions, CircuitBuilder, AnalysisContext, NodeIdentifier, NoiseAnalysisOptions, NoiseKind, Tolerances,
 };

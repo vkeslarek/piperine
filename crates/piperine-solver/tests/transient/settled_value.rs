@@ -6,7 +6,7 @@ use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::solver_devices::settled_value::{FIRED, SettledWatch, TwoWrites};
 
 use piperine_abi::layout::LOW;
-use piperine_solver::abi::{ParamValue, BindPort};
+use piperine_solver::device_authoring::{ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, Solver, TransientAnalysisOptions};
 
 #[test]

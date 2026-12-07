@@ -5,7 +5,7 @@
 use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::digital;
 use piperine_digital_solver::net::DigitalNetId;
-use piperine_solver::abi::{ParamValue, BindPort};
+use piperine_solver::device_authoring::{ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, AnalysisContext, TransientAnalysisOptions};
 
 #[test]

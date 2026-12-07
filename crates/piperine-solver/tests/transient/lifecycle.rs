@@ -11,7 +11,7 @@
 use piperine_device_fixtures::solver_devices::lifecycle::{CREATES, Counted, DESTROYS, FAIL_CREATES, Failing};
 use std::sync::atomic::Ordering;
 
-use piperine_solver::abi::BindPort;
+use piperine_solver::device_authoring::BindPort;
 use piperine_solver::prelude::{CircuitBuilder, AnalysisContext};
 
 #[test]

@@ -3,7 +3,7 @@
 
 use piperine_abi::raw::RawDeviceType;
 use piperine_ir::{BodyId, CarrierRole, TypeConstant, Holder, Ir, NodeRef};
-use piperine_solver::abi::{AnalogError, SolverDomain};
+use piperine_solver::device_authoring::{AnalogError, SolverDomain};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, ParamValue, BindPort, Result, TimePointRule};
 
 use crate::BodyPlan;

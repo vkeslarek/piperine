@@ -8,7 +8,7 @@
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::solver_devices::sensitivity_fallback::{AnalyticConductance, FallbackConductance};
 
-use piperine_solver::abi::{AnalogReference, ParamValue, BindPort, Stamp};
+use piperine_solver::device_authoring::{AnalogReference, ParamValue, BindPort, Stamp};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, AnalysisContext};
 use piperine_solver::prelude::{ParamRequest, ParamStampCollector, SensitivityEngine};
 

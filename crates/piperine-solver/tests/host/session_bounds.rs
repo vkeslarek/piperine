@@ -6,7 +6,7 @@
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::digital;
-use piperine_solver::abi::{AnalogReference, ParamValue, BindPort};
+use piperine_solver::device_authoring::{AnalogReference, ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, AnalysisContext};
 
 #[test]

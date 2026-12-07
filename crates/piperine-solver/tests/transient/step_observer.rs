@@ -16,7 +16,7 @@ use std::rc::Rc;
 use piperine_solver::protocol::{
     SideAnalysisKind, AttemptOutcome, SideObservation, ObservationKind, Protocol, ProtocolOptions, Sink, StepObserver, StepView,
 };
-use piperine_solver::abi::{AnalogReference, ParamValue, BindPort};
+use piperine_solver::device_authoring::{AnalogReference, ParamValue, BindPort};
 use piperine_solver::prelude::{
     CircuitBuilder, CircuitInstance, AnalysisContext, Keep, ProbeSelection, Solver, TransientAnalysisOptions, TransientAnalysisResult, TransientStep,
 };

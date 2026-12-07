@@ -14,7 +14,7 @@ use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::solver_devices::failure_rules::{JumpOscillator, LateOscillator, LateSource, NanSource, OpenAboveDc, Oscillator};
 use piperine_device_fixtures::digital;
 
-use piperine_solver::abi::{AnalogError, BindPort, SolverDomain};
+use piperine_solver::device_authoring::{AnalogError, BindPort, SolverDomain};
 use piperine_analog_solver::error::RunCode;
 use piperine_solver::prelude::*;
 
@@ -334,7 +334,7 @@ impl FailureCircuit {
             .all_references()
             .into_iter()
             .find_map(|r| match r.variable().as_ref() {
-                piperine_solver::abi::AnalogVariable::Node(id) if *id != NodeIdentifier::Gnd => Some(id.clone()),
+                piperine_solver::device_authoring::AnalogVariable::Node(id) if *id != NodeIdentifier::Gnd => Some(id.clone()),
                 _ => None,
             })
             .expect("the node")

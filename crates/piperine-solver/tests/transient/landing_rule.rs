@@ -12,7 +12,7 @@ use piperine_device_fixtures::digital;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_solver::abi::{ParamValue, BindPort};
+use piperine_solver::device_authoring::{ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, Solver, TimePointRule, TransientAnalysisOptions, TransientAnalysisResult};
 use piperine_solver::protocol::{SideObservation, ObservationKind, Sink, StepEnd, StepStatistics};
 

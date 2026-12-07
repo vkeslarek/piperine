@@ -13,8 +13,8 @@ use piperine_device_fixtures::digital;
 use std::sync::Arc;
 
 use piperine_abi::raw::RawDeviceType;
-use piperine_solver::abi::{ParamValue, BindPort};
-use piperine_solver::abi::InitialValue;
+use piperine_solver::device_authoring::{ParamValue, BindPort};
+use piperine_solver::device_authoring::InitialValue;
 use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, TransientAnalysisOptions};
 
 /// One tick of the session's default resolution, 1 fs.

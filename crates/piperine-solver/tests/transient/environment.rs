@@ -8,7 +8,7 @@ use piperine_device_fixtures::solver_devices::environment::{EnvironmentProbeDevi
 use piperine_device_fixtures::mixed_design;
 
 use piperine_abi::raw::RawDeviceType;
-use piperine_solver::abi::{ParamValue, BindPort};
+use piperine_solver::device_authoring::{ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, Solver, TransientAnalysisOptions};
 
 /// The host's temperature and the session's `gmin` of every test here.

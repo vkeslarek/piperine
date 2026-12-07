@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use piperine_solver::abi::{AnalogReference, AnalogVariable, NodeIdentifier, ParamValue, BindPort};
+use piperine_solver::device_authoring::{AnalogReference, AnalogVariable, NodeIdentifier, ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, CircuitNet};
 
 use crate::circuit::{Capacitor, Diode, OptionalResistor, Resistor, VoltageSource};

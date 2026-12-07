@@ -14,7 +14,7 @@ use piperine_device_fixtures::digital;
 
 use piperine_abi::layout::HIGH;
 use piperine_digital_solver::tick::DigitalTick;
-use piperine_solver::abi::{AnalogReference, BindBound, ParamValue, BindPort};
+use piperine_solver::device_authoring::{AnalogReference, BindBound, ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, AnalysisContext, TransientAnalysisOptions, TransientAnalysisResult};
 
 #[test]

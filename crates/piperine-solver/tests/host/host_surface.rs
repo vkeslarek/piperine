@@ -11,7 +11,7 @@ use std::cell::{Cell as StdCell, RefCell};
 use std::rc::Rc;
 
 use piperine_abi::layout::{HIGH, LOW};
-use piperine_solver::abi::{AnalogReference, BindBound, ParamValue, BindPort};
+use piperine_solver::device_authoring::{AnalogReference, BindBound, ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, Solver, TransientAnalysisOptions, TransientAnalysisResult};
 use piperine_solver::protocol::{NetId, SideAnalysisKind, SideObservation, ObservationKind, Sink};
 
