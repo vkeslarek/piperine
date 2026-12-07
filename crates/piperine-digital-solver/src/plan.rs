@@ -6,13 +6,16 @@
 //! `DigitalPlan::bind` adds the live instances.
 
 use piperine_abi::caller::DeviceHandle;
-use piperine_abi::raw::{ShapeLayout, RawShape, cell, global, kind, pin_flag, role, statement_flag};
+use piperine_abi::raw::{ShapeLayout, RawShape};
+use piperine_abi::shape::specification::LinkageKind;
+use piperine_abi::shape::view::ShapeView;
 use piperine_abi::validate::Validator;
 
 use crate::dag::Dag;
 use crate::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
 use crate::tick::TickResolution;
 use crate::error::DigitalError;
+use crate::reading::{CellReading, InstanceReading, PinKind};
 
 /// What one pin of an instance is bound to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,18 +75,29 @@ pub struct ShapeInput<'a> {
     pub pins: &'a [DigitalBinding],
 }
 
-impl ShapeInput<'_> {
+/// An instance as the bind rules read it: its path, its bindings and what the view says of its shape.
+#[derive(Clone, Copy)]
+pub(crate) struct BoundShape<'a> {
+    /// The instance path used to identify pins in diagnostics.
+    pub path: &'a str,
+    /// The binding of each pin in present order.
+    pub pins: &'a [DigitalBinding],
+    /// What the view says of the instance's shape.
+    pub reading: &'a InstanceReading,
+}
+
+impl BoundShape<'_> {
     /// The text naming pin `i` of an instance.
     pub(crate) fn pin_name(&self, i: usize) -> String {
-        let name = self.shape.pins.get(i).map(|p| p.name.as_str()).unwrap_or("?");
+        let name = self.reading.pins.get(i).map(|p| p.name.as_str()).unwrap_or("?");
         format!("{}.{}", self.path, name)
     }
 
     /// The nets a list of cells names, each once, in first-use order.
-    pub(crate) fn nets_of<'a>(&self, cells: impl Iterator<Item = &'a piperine_abi::raw::ShapeCell>) -> Vec<DigitalNetId> {
+    pub(crate) fn nets_of(&self, cells: &[CellReading]) -> Vec<DigitalNetId> {
         let mut out = Vec::new();
-        for c in cells.filter(|c| c.kind == cell::PIN) {
-            if let Some(id) = self.pins.get(c.index as usize).and_then(DigitalBinding::net)
+        for pin in cells.iter().filter_map(CellReading::pin) {
+            if let Some(id) = self.pins.get(pin as usize).and_then(DigitalBinding::net)
                 && !out.contains(&id)
             {
                 out.push(id);
@@ -146,15 +160,15 @@ impl NetPart {
             }
     }
 
-    /// The parts of their nets the `PIN` cells `cells` of `input` name; `elements` is the element each cell reads
-    /// (`Function.elements`, `WHOLE` for a whole array; empty when every read is at element 0), `None` for the writes,
-    /// whose cells name a whole net or a pin bound to its element or window.
-    fn of<'a>(input: &ShapeInput<'_>, nets: &[DigitalNetSpec], cells: impl Iterator<Item = &'a piperine_abi::raw::ShapeCell>, elements: Option<&[u64]>) -> Vec<NetPart> {
+    /// The parts of their nets the pins `cells` of `input` name; `with_elements` reads the element each cell names (`WHOLE`
+    /// for a whole array; 0 when none is written), `false` for the writes, whose cells name a whole net or a pin bound to its
+    /// element or window.
+    fn of(input: &BoundShape<'_>, nets: &[DigitalNetSpec], cells: &[CellReading], with_elements: bool) -> Vec<NetPart> {
         let mut out = Vec::new();
-        for (i, c) in cells.enumerate().filter(|(_, c)| c.kind == cell::PIN) {
-            // an empty list is every read at element 0 (abi.md §3: the list is written only when an element is not 0)
-            let element = elements.map(|list| list.get(i).copied().unwrap_or(0)).filter(|e| *e != piperine_abi::raw::WHOLE);
-            let part = match input.pins.get(c.index as usize) {
+        for cell in cells {
+            let Some(pin) = cell.pin() else { continue };
+            let element = with_elements.then_some(cell.element).filter(|e| *e != piperine_abi::raw::WHOLE);
+            let part = match input.pins.get(pin as usize) {
                 Some(DigitalBinding::Net(net)) if nets.get(net.0 as usize).is_some_and(|n| n.count >= 1) => NetPart { net: *net, elements: element.map(|e| (e, 1)) },
                 Some(DigitalBinding::Net(net)) => NetPart::whole(*net),
                 Some(DigitalBinding::ArrayElement { net, element: at }) => NetPart { net: *net, elements: Some((*at, 1)) },
@@ -277,7 +291,7 @@ struct Reachability<'a> {
     /// The design's nets.
     nets: &'a [DigitalNetSpec],
     /// The instances' shapes and bindings.
-    inputs: &'a [ShapeInput<'a>],
+    inputs: &'a [BoundShape<'a>],
     /// The discrete functions.
     functions: &'a [FnNode],
 }
@@ -291,8 +305,8 @@ impl Reachability<'_> {
     pub(crate) fn probes(&self, later: &[Vec<Vec<bool>>], samples: &[Vec<bool>]) -> Vec<Vec<bool>> {
         let Self { nets, inputs, functions } = *self;
         let mut reach: Vec<bool> = nets.iter().map(|n| n.analog_reads).collect();
-        let mut probes: Vec<Vec<bool>> = inputs.iter().map(|i| vec![false; i.shape.reactions.len()]).collect();
-        let net_of = |input: &ShapeInput<'_>, pin: u32| input.pins.get(pin as usize).and_then(DigitalBinding::net);
+        let mut probes: Vec<Vec<bool>> = inputs.iter().map(|i| vec![false; i.reading.reactions.len()]).collect();
+        let net_of = |input: &BoundShape<'_>, pin: u32| input.pins.get(pin as usize).and_then(DigitalBinding::net);
         loop {
             let mut changed = false;
             for f in functions {
@@ -306,8 +320,8 @@ impl Reachability<'_> {
                 }
             }
             for (i, input) in inputs.iter().enumerate() {
-                for (r, reaction) in input.shape.reactions.iter().enumerate() {
-                    let writes_reaching = reaction.writes.iter().enumerate().any(|(s, st)| {
+                for (r, reaction) in input.reading.reactions.iter().enumerate() {
+                    let writes_reaching = reaction.statements.iter().enumerate().any(|(s, st)| {
                         !later[i][r][s] && net_of(input, st.pin).is_some_and(|n| reach[n.0 as usize])
                     });
                     if !(samples[i][r] || writes_reaching) {
@@ -315,7 +329,7 @@ impl Reachability<'_> {
                     }
                     probes[i][r] = true;
                     let listened = reaction.on.iter().copied();
-                    let read = reaction.reads.iter().filter(|c| c.kind == cell::PIN).map(|c| c.index);
+                    let read = reaction.reads.iter().filter_map(CellReading::pin);
                     for pin in listened.chain(read) {
                         if let Some(n) = net_of(input, pin)
                             && !reach[n.0 as usize]
@@ -338,8 +352,8 @@ impl Reachability<'_> {
     pub(crate) fn crossing(&self) -> Vec<Vec<bool>> {
         let Self { nets, inputs, functions } = *self;
         let mut reached: Vec<bool> = nets.iter().map(|n| n.crossing).collect();
-        let mut out: Vec<Vec<bool>> = inputs.iter().map(|i| vec![false; i.shape.reactions.len()]).collect();
-        let net_of = |input: &ShapeInput<'_>, pin: u32| input.pins.get(pin as usize).and_then(DigitalBinding::net);
+        let mut out: Vec<Vec<bool>> = inputs.iter().map(|i| vec![false; i.reading.reactions.len()]).collect();
+        let net_of = |input: &BoundShape<'_>, pin: u32| input.pins.get(pin as usize).and_then(DigitalBinding::net);
         loop {
             let mut changed = false;
             for f in functions {
@@ -353,14 +367,14 @@ impl Reachability<'_> {
                 }
             }
             for (i, input) in inputs.iter().enumerate() {
-                for (r, reaction) in input.shape.reactions.iter().enumerate() {
+                for (r, reaction) in input.reading.reactions.iter().enumerate() {
                     let listened = reaction.on.iter().copied();
-                    let read = reaction.reads.iter().filter(|c| c.kind == cell::PIN).map(|c| c.index);
+                    let read = reaction.reads.iter().filter_map(CellReading::pin);
                     if !listened.chain(read).any(|p| net_of(input, p).is_some_and(|n| reached[n.0 as usize])) {
                         continue;
                     }
                     out[i][r] = true;
-                    for st in reaction.writes.iter() {
+                    for st in reaction.statements.iter() {
                         if let Some(n) = net_of(input, st.pin)
                             && !reached[n.0 as usize]
                         {
@@ -431,20 +445,21 @@ pub struct DigitalPlan {
     pub resolution: TickResolution,
     pub(crate) analysis: PlanAnalysis,
     pub(crate) dag: Dag,
+    /// What the view says of each instance's shape, in instance order.
+    pub(crate) readings: Vec<InstanceReading>,
     cone: Vec<bool>,
 }
 
 impl DigitalPlan {
     /// Checks and binds `instances` over `nets`.
     pub fn bind(nets: Vec<DigitalNetSpec>, instances: Vec<DigitalInstancePlan>, resolution: TickResolution) -> Result<DigitalPlan, DigitalError> {
-        let analysis = {
-            let inputs: Vec<ShapeInput<'_>> =
-                instances.iter().map(|i| ShapeInput { path: &i.path, shape: i.handle.shape(), pins: &i.pins }).collect();
-            Self::analyze(&nets, &inputs, resolution)?
-        };
+        let inputs: Vec<ShapeInput<'_>> =
+            instances.iter().map(|i| ShapeInput { path: &i.path, shape: i.handle.shape(), pins: &i.pins }).collect();
+        let readings = Self::read_shapes(&inputs)?;
+        let analysis = Self::analyze_readings(&nets, &inputs, &readings, resolution)?;
         let dag = Dag::build(analysis.functions(), &nets)?;
-        let cone = Self::parameter_cone(&nets, &instances, &analysis, &dag);
-        Ok(DigitalPlan { nets, instances, resolution, analysis, dag, cone })
+        let cone = Self::parameter_cone(&nets, &instances, &readings, &analysis, &dag);
+        Ok(DigitalPlan { nets, instances, resolution, analysis, dag, readings, cone })
     }
 
     /// The layout of the pins on `net` (P4 made them equal): the first pin's.
@@ -452,7 +467,12 @@ impl DigitalPlan {
         self.instances.iter().find_map(|inst| {
             inst.pins.iter().enumerate().find_map(|(i, b)| match b {
                 DigitalBinding::Net(id) | DigitalBinding::ArrayElement { net: id, .. } | DigitalBinding::ArrayWindow { net: id, .. } if *id == net => {
-                    inst.handle.shape().pins.get(i).map(|p| &p.layout)
+                    let view = ShapeView::of(inst.handle.shape()).ok()?;
+                    let row = view.numbering().row(i as u32)?;
+                    match row {
+                        piperine_abi::shape::present_numbering::PinRow::Discrete(pin) => view.discrete_pins().nth(pin.position() as usize).map(|(_, spec)| spec.layout),
+                        _ => Some(&piperine_abi::layout::NONE),
+                    }
                 }
                 _ => None,
             })
@@ -486,14 +506,34 @@ impl DigitalPlan {
     /// themselves, P4 and P1, and reads off the function list and the surviving
     /// `LATER` flags.
     pub fn analyze(nets: &[DigitalNetSpec], inputs: &[ShapeInput<'_>], resolution: TickResolution) -> Result<PlanAnalysis, DigitalError> {
-        Self::check_shapes(inputs)?;
-        Self::check_bindings(nets, inputs)?;
-        Self::check_layouts(nets, inputs)?;
-        let (writers, function_runs) = Self::find_writers(nets, inputs)?;
-        let functions = Self::function_nodes(nets, inputs);
-        let later = Self::deferred_flags(inputs, resolution);
-        let samples = Self::sample_reads(inputs);
-        let reachability = Reachability { nets, inputs, functions: &functions };
+        let readings = Self::read_shapes(inputs)?;
+        Self::analyze_readings(nets, inputs, &readings, resolution)
+    }
+
+    /// Validates every shape and reads it through the view: the reading of each instance, in order.
+    fn read_shapes(inputs: &[ShapeInput<'_>]) -> Result<Vec<InstanceReading>, DigitalError> {
+        let mut readings = Vec::with_capacity(inputs.len());
+        for input in inputs {
+            Validator::validate(input.shape).map_err(|e| Self::bind_error("validate", vec![format!("{}: {e}", input.path)]))?;
+            let reading = InstanceReading::of(input.shape).map_err(|e| Self::bind_error("validate", vec![format!("{}: {e}", input.path)]))?;
+            if input.pins.len() != reading.pins.len() {
+                return Err(Self::bind_error("bindings", vec![format!("{} has {} pins and {} bindings", input.path, reading.pins.len(), input.pins.len())]));
+            }
+            readings.push(reading);
+        }
+        Ok(readings)
+    }
+
+    /// The bind rules over shapes already read.
+    fn analyze_readings(nets: &[DigitalNetSpec], inputs: &[ShapeInput<'_>], readings: &[InstanceReading], resolution: TickResolution) -> Result<PlanAnalysis, DigitalError> {
+        let bound: Vec<BoundShape<'_>> = inputs.iter().zip(readings).map(|(input, reading)| BoundShape { path: input.path, pins: input.pins, reading }).collect();
+        Self::check_bindings(nets, &bound)?;
+        Self::check_layouts(nets, &bound)?;
+        let (writers, function_runs) = Self::find_writers(nets, &bound)?;
+        let functions = Self::function_nodes(nets, &bound);
+        let later = Self::deferred_flags(&bound, resolution);
+        let samples = Self::sample_reads(&bound);
+        let reachability = Reachability { nets, inputs: &bound, functions: &functions };
         let probes = reachability.probes(&later, &samples);
         let crossing = reachability.crossing();
         Ok(PlanAnalysis {
@@ -501,44 +541,29 @@ impl DigitalPlan {
             function_runs,
             functions,
             later,
-            start_nets: Self::global_nets(inputs, global::START),
-            settle_nets: Self::global_nets(inputs, global::SETTLE),
-            param_nets: Self::param_nets(nets, inputs),
+            start_nets: Self::global_nets(&bound, LinkageKind::Start),
+            settle_nets: Self::global_nets(&bound, LinkageKind::Settle),
+            param_nets: Self::param_nets(nets, &bound),
             probes,
             samples,
             crossing,
         })
     }
 
-    /// Every shape validates and has one binding per pin.
-    fn check_shapes(inputs: &[ShapeInput<'_>]) -> Result<(), DigitalError> {
-        for input in inputs {
-            Validator::validate(input.shape).map_err(|e| Self::bind_error("validate", vec![format!("{}: {e}", input.path)]))?;
-            if input.pins.len() != input.shape.pins.len() {
-                return Err(Self::bind_error(
-                    "bindings",
-                    vec![format!("{} has {} pins and {} bindings", input.path, input.shape.pins.len(), input.pins.len())],
-                ));
-            }
-        }
-        Ok(())
-    }
-
     /// The discrete functions of `inputs` (those that write only pins), in (instance, function) order.
-    fn function_nodes(nets: &[DigitalNetSpec], inputs: &[ShapeInput<'_>]) -> Vec<FnNode> {
+    fn function_nodes(nets: &[DigitalNetSpec], inputs: &[BoundShape<'_>]) -> Vec<FnNode> {
         let mut functions = Vec::new();
         for (n, input) in inputs.iter().enumerate() {
-            for (k, f) in input.shape.functions.iter().enumerate() {
-                let discrete = f.writes.len() > 0 && f.writes.iter().all(|c| c.kind == cell::PIN);
-                if discrete {
+            for (k, f) in input.reading.functions.iter().enumerate() {
+                if f.discrete {
                     functions.push(FnNode {
-                        name: format!("{}.{}", input.path, f.name.as_str()),
+                        name: format!("{}.{}", input.path, f.name),
                         instance: n as u32,
                         function_index: k as u32,
-                        reads: input.nets_of(f.reads.iter()),
-                        writes: input.nets_of(f.writes.iter()),
-                        read_parts: NetPart::of(input, nets, f.reads.iter(), Some(&f.elements.iter().copied().collect::<Vec<u64>>())),
-                        write_parts: NetPart::of(input, nets, f.writes.iter(), None),
+                        reads: input.nets_of(&f.reads),
+                        writes: input.nets_of(&f.writes),
+                        read_parts: NetPart::of(input, nets, &f.reads, true),
+                        write_parts: NetPart::of(input, nets, &f.writes, false),
                     });
                 }
             }
@@ -547,32 +572,27 @@ impl DigitalPlan {
     }
 
     /// `[instance][reaction][statement]`: whether the statement still carries `LATER` at this resolution.
-    fn deferred_flags(inputs: &[ShapeInput<'_>], resolution: TickResolution) -> Vec<Vec<Vec<bool>>> {
+    fn deferred_flags(inputs: &[BoundShape<'_>], resolution: TickResolution) -> Vec<Vec<Vec<bool>>> {
         inputs
             .iter()
             .map(|input| {
                 input
-                    .shape
+                    .reading
                     .reactions
                     .iter()
-                    .map(|r| {
-                        r.writes
-                            .iter()
-                            .map(|s| s.flags & statement_flag::LATER != 0 && s.min_after >= resolution.seconds_per_tick)
-                            .collect()
-                    })
+                    .map(|r| r.statements.iter().map(|s| s.minimum_delay > 0.0 && s.minimum_delay >= resolution.seconds_per_tick).collect())
                     .collect()
             })
             .collect()
     }
 
     /// The nets of the global event `which`, each once.
-    fn global_nets(inputs: &[ShapeInput<'_>], which: u32) -> Vec<DigitalNetId> {
+    fn global_nets(inputs: &[BoundShape<'_>], which: LinkageKind) -> Vec<DigitalNetId> {
         let mut found: Vec<DigitalNetId> = Vec::new();
         for input in inputs {
-            for (i, pin) in input.shape.pins.iter().enumerate() {
-                if let (role::GLOBAL, Some(id)) = (pin.role, input.pins[i].net())
-                    && pin.global == which
+            for (i, pin) in input.reading.pins.iter().enumerate() {
+                if let Some(id) = input.pins[i].net()
+                    && pin.linkage.kind() == which
                     && !found.contains(&id)
                 {
                     found.push(id);
@@ -583,12 +603,12 @@ impl DigitalPlan {
     }
 
     /// Per net: some pin on it has role `PARAM` or `GLOBAL`.
-    fn param_nets(nets: &[DigitalNetSpec], inputs: &[ShapeInput<'_>]) -> Vec<bool> {
+    fn param_nets(nets: &[DigitalNetSpec], inputs: &[BoundShape<'_>]) -> Vec<bool> {
         let mut param_nets = vec![false; nets.len()];
         for input in inputs {
-            for (i, pin) in input.shape.pins.iter().enumerate() {
+            for (i, pin) in input.reading.pins.iter().enumerate() {
                 if let Some(id) = input.pins[i].net()
-                    && (pin.role == role::PARAM || pin.role == role::GLOBAL)
+                    && pin.is_parameter_or_global()
                 {
                     param_nets[id.0 as usize] = true;
                 }
@@ -598,23 +618,8 @@ impl DigitalPlan {
     }
 
     /// `[instance][reaction]`: the reaction reads a continuous pin itself.
-    fn sample_reads(inputs: &[ShapeInput<'_>]) -> Vec<Vec<bool>> {
-        inputs
-            .iter()
-            .map(|input| {
-                input
-                    .shape
-                    .reactions
-                    .iter()
-                    .map(|reaction| {
-                        reaction.reads.iter().any(|c| {
-                            c.kind == cell::PIN
-                                && input.shape.pins.get(c.index as usize).is_some_and(|p| p.kind == kind::CONTINUOUS)
-                        })
-                    })
-                    .collect()
-            })
-            .collect()
+    fn sample_reads(inputs: &[BoundShape<'_>]) -> Vec<Vec<bool>> {
+        inputs.iter().map(|input| input.reading.reactions.iter().map(|reaction| reaction.reads_a_continuous_pin(&input.reading.pins)).collect()).collect()
     }
 
     /// The bind error of `rule` naming `what`.
@@ -632,22 +637,22 @@ impl DigitalPlan {
     }
 
     /// Every pin is bound as its kind allows, to a net that exists and has its kind.
-    fn check_bindings(nets: &[DigitalNetSpec], inputs: &[ShapeInput<'_>]) -> Result<(), DigitalError> {
+    fn check_bindings(nets: &[DigitalNetSpec], inputs: &[BoundShape<'_>]) -> Result<(), DigitalError> {
         for input in inputs {
-            for (i, pin) in input.shape.pins.iter().enumerate() {
+            for (i, pin) in input.reading.pins.iter().enumerate() {
                 let name = input.pin_name(i);
                 match (input.pins[i], pin.kind) {
-                    (DigitalBinding::Absent, _) if pin.flags & pin_flag::OPTIONAL != 0 => {}
+                    (DigitalBinding::Absent, _) if pin.linkage.is_optional() => {}
                     (DigitalBinding::Absent, _) => {
-                        let what = if pin.role == role::GLOBAL { "a global with no net and not OPTIONAL" } else { "no net" };
+                        let what = if pin.is_global() { "a global with no net and not OPTIONAL" } else { "no net" };
                         return Err(Self::bind_error("unbound", vec![format!("{name}: {what}")]));
                     }
-                    (DigitalBinding::Sample(_), kind::CONTINUOUS) => {}
-                    (DigitalBinding::Net(id), kind::DISCRETE | kind::EVENT) => {
+                    (DigitalBinding::Sample(_), PinKind::Continuous) => {}
+                    (DigitalBinding::Net(id), PinKind::Discrete | PinKind::Event) => {
                         let Some(spec) = nets.get(id.0 as usize) else {
                             return Err(Self::bind_error("net", vec![format!("{name}: net {} does not exist", id.0)]));
                         };
-                        let want = if pin.kind == kind::EVENT { DigitalNetKind::Event } else { DigitalNetKind::Discrete };
+                        let want = if pin.kind == PinKind::Event { DigitalNetKind::Event } else { DigitalNetKind::Discrete };
                         if spec.kind != want {
                             return Err(Self::bind_error("P4", vec![format!("{name}: bound to net `{}` of another kind", spec.name)]));
                         }
@@ -659,7 +664,7 @@ impl DigitalPlan {
                             ));
                         }
                     }
-                    (DigitalBinding::ArrayElement { net, element }, kind::DISCRETE) => {
+                    (DigitalBinding::ArrayElement { net, element }, PinKind::Discrete) => {
                         let spec = Self::array_net(nets, net, &name)?;
                         if pin.count != 0 || element >= spec.count {
                             return Err(Self::bind_error(
@@ -668,7 +673,7 @@ impl DigitalPlan {
                             ));
                         }
                     }
-                    (DigitalBinding::ArrayWindow { net, first, length }, kind::DISCRETE) => {
+                    (DigitalBinding::ArrayWindow { net, first, length }, PinKind::Discrete) => {
                         let spec = Self::array_net(nets, net, &name)?;
                         if pin.count != length || length == 0 || first.checked_add(length).is_none_or(|end| end > spec.count) {
                             return Err(Self::bind_error(
@@ -688,16 +693,16 @@ impl DigitalPlan {
     }
 
     /// P4: the pins on one net have equal layouts, and the net holds what they say.
-    fn check_layouts(nets: &[DigitalNetSpec], inputs: &[ShapeInput<'_>]) -> Result<(), DigitalError> {
+    fn check_layouts(nets: &[DigitalNetSpec], inputs: &[BoundShape<'_>]) -> Result<(), DigitalError> {
         let mut first: Vec<Option<(usize, usize)>> = vec![None; nets.len()];
         for (n, input) in inputs.iter().enumerate() {
-            for (i, pin) in input.shape.pins.iter().enumerate() {
+            for (i, pin) in input.reading.pins.iter().enumerate() {
                 let Some(id) = input.pins[i].net() else { continue };
                 match first[id.0 as usize] {
                     None => first[id.0 as usize] = Some((n, i)),
                     Some((m, j)) => {
-                        let other = inputs[m].shape.pins.get(j).expect("recorded from this shape");
-                        if !ShapeLayout::equals(&other.layout, &pin.layout) {
+                        let other = inputs[m].reading.pins.get(j).expect("recorded from this shape");
+                        if !other.same_layout(pin) {
                             return Err(Self::bind_error(
                                 "P4",
                                 vec![format!(
@@ -713,17 +718,17 @@ impl DigitalPlan {
             }
         }
         for (n, input) in inputs.iter().enumerate() {
-            for (i, pin) in input.shape.pins.iter().enumerate() {
+            for (i, pin) in input.reading.pins.iter().enumerate() {
                 let Some(id) = input.pins[i].net() else { continue };
                 let spec = &nets[id.0 as usize];
-                if pin.layout.size != spec.size || pin.layout.align != spec.align {
+                if pin.size != spec.size || pin.align != spec.align {
                     return Err(Self::bind_error(
                         "P4",
                         vec![format!(
                             "{} has a layout of {} bytes aligned to {}; net `{}` holds {} aligned to {}",
                             inputs[n].pin_name(i),
-                            pin.layout.size,
-                            pin.layout.align,
+                            pin.size,
+                            pin.align,
                             spec.name,
                             spec.size,
                             spec.align
@@ -736,7 +741,7 @@ impl DigitalPlan {
     }
 
     /// P1: one writer per net (per element of an array net), derived from the shapes; the host when none.
-    fn find_writers(nets: &[DigitalNetSpec], inputs: &[ShapeInput<'_>]) -> Result<(Vec<NetWriter>, Vec<Vec<(u64, u64)>>), DigitalError> {
+    fn find_writers(nets: &[DigitalNetSpec], inputs: &[BoundShape<'_>]) -> Result<(Vec<NetWriter>, Vec<Vec<(u64, u64)>>), DigitalError> {
         let mut found: Vec<Vec<WriterEntry>> = (0..nets.len()).map(|_| Vec::new()).collect();
         let mut note = |binding: DigitalBinding, writer: NetWriter, who: String| {
             let Some(net) = binding.net() else { return };
@@ -748,18 +753,18 @@ impl DigitalPlan {
         };
         for (n, input) in inputs.iter().enumerate() {
             let instance = n as u32;
-            for (k, f) in input.shape.functions.iter().enumerate() {
-                for c in f.writes.iter().filter(|c| c.kind == cell::PIN) {
-                    if let Some(binding) = input.pins.get(c.index as usize) {
-                        let who = format!("{} (function {})", input.pin_name(c.index as usize), f.name.as_str());
+            for (k, f) in input.reading.functions.iter().enumerate() {
+                for pin in f.writes.iter().filter_map(CellReading::pin) {
+                    if let Some(binding) = input.pins.get(pin as usize) {
+                        let who = format!("{} (function {})", input.pin_name(pin as usize), f.name);
                         note(*binding, NetWriter::Function { instance, function_index: k as u32 }, who);
                     }
                 }
             }
-            for r in input.shape.reactions.iter() {
-                for s in r.writes.iter() {
+            for r in input.reading.reactions.iter() {
+                for s in r.statements.iter() {
                     if let Some(binding) = input.pins.get(s.pin as usize) {
-                        let who = format!("{} (statement of reaction {})", input.pin_name(s.pin as usize), r.name.as_str());
+                        let who = format!("{} (statement of reaction {})", input.pin_name(s.pin as usize), r.name);
                         note(*binding, NetWriter::Statements { instance }, who);
                     }
                 }
@@ -788,15 +793,15 @@ impl DigitalPlan {
     /// P6: the discrete functions all of whose inputs derive, through functions only, from nets the host
     /// writes that carry a `PARAM` or `GLOBAL` pin and no `PORT` pin. A function fed by a reaction's
     /// statement, or by a port, is outside it. Least fixed point over the dag's functions.
-    fn parameter_cone(nets: &[DigitalNetSpec], instances: &[DigitalInstancePlan], analysis: &PlanAnalysis, dag: &Dag) -> Vec<bool> {
+    fn parameter_cone(nets: &[DigitalNetSpec], instances: &[DigitalInstancePlan], readings: &[InstanceReading], analysis: &PlanAnalysis, dag: &Dag) -> Vec<bool> {
         let mut derived = vec![false; nets.len()];
         let mut param = vec![false; nets.len()];
         let mut port = vec![false; nets.len()];
-        for inst in instances {
-            for (i, pin) in inst.handle.shape().pins.iter().enumerate() {
+        for (inst, reading) in instances.iter().zip(readings) {
+            for (i, pin) in reading.pins.iter().enumerate() {
                 if let Some(id) = inst.pins[i].net() {
-                    param[id.0 as usize] |= pin.role == role::PARAM || pin.role == role::GLOBAL;
-                    port[id.0 as usize] |= pin.role == role::PORT;
+                    param[id.0 as usize] |= pin.is_parameter_or_global();
+                    port[id.0 as usize] |= pin.is_port();
                 }
             }
         }

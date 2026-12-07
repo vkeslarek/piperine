@@ -23,6 +23,7 @@ pub mod observe;
 pub(crate) mod passing;
 pub mod plan;
 pub mod queue;
+mod reading;
 pub mod run;
 pub mod settle;
 pub mod store;

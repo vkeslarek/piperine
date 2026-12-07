@@ -249,7 +249,7 @@ impl EngineDigital {
         if !lookahead {
             return None;
         }
-        let firing = Firing::fired(&self.plan.instances, Phase::Microstep, &self.store);
+        let firing = Firing::fired_in(&self.plan.instances, &self.plan.readings, Phase::Microstep, &self.store);
         LandingTest::new(self.rule, &self.plan, &self.waited).after_functions(&self.store, &firing, analog_now)
     }
 

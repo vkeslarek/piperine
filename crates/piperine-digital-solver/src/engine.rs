@@ -8,7 +8,6 @@ pub mod instant;
 use crate::net::{DigitalNetId, DigitalNetKind};
 use crate::observe::{ObservationBuffer, ObserveObservation};
 use crate::passing::PassingValues;
-use piperine_abi::raw::pin_flag;
 
 use crate::plan::{DigitalBinding, DigitalPlan, NetWriter};
 use crate::queue::{Pending, Queue, QueueMark, QueueWriter};
@@ -563,17 +562,12 @@ impl EngineDigital {
         if let Some(instance) = FunctionRun::new(&self.plan, &mut store, &mut dirty, &mut obs).run_cone(here, &ambient)? {
             return Ok(EngineShadow::Reshape { instance });
         }
-        for inst in &self.plan.instances {
-            let shape = inst.handle.shape();
-            for pin in shape.pins.iter() {
-                if pin.flags & pin_flag::HAS_CHECK == 0 {
-                    continue;
-                }
-                let Some(check) = shape.pins.get(pin.check as usize) else { continue };
-                if let DigitalBinding::Net(c) = inst.pins[pin.check as usize]
+        for (inst, reading) in self.plan.instances.iter().zip(&self.plan.readings) {
+            for (index, pin) in reading.pins.iter().enumerate().filter(|(_, pin)| pin.where_condition) {
+                if let DigitalBinding::Net(c) = inst.pins[index]
                     && store.value(c).first() == Some(&0)
                 {
-                    return Ok(EngineShadow::Refused { check: format!("{}.{}", inst.path, check.name.as_str()) });
+                    return Ok(EngineShadow::Refused { check: format!("{}.{}", inst.path, pin.name) });
                 }
             }
         }

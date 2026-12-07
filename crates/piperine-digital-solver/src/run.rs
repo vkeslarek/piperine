@@ -6,8 +6,9 @@
 //! `piperine_abi::caller::DeviceHandle`.
 
 use piperine_abi::caller::{CallerCommit, ElementSource, ViewHandle};
-use piperine_abi::device::{Access, DeviceFlow};
-use piperine_abi::raw::{ArrayView, ShapeCell, List, RawShape, ShapeStatement, WHOLE, cell, part, reaction_flag, statement_flag, status};
+use piperine_abi::device::DeviceFlow;
+use piperine_abi::raw::{ArrayView, part, status};
+use crate::reading::{CellReading, CellSource, InstanceReading, ReactionReading, StatementReading};
 
 use crate::dag::DagStep;
 use crate::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
@@ -147,20 +148,18 @@ struct WholeReads;
 impl WholeReads {
     /// The windows of reaction `reaction`'s `WHOLE` reads, in the order the reads are listed: each is the array net an
     /// array pin is bound to, or the run of elements of it (R2: the store is the microstep's snapshot).
-    fn windows<'s>(store: &'s Store, shape: &RawShape, reaction: usize, pins: &[DigitalBinding]) -> Vec<WindowView<'s>> {
-        let Some(reaction) = shape.reactions.get(reaction) else { return Vec::new() };
-        Self::windows_of(store, shape, &reaction.reads, &reaction.elements, pins)
+    fn windows<'s>(store: &'s Store, reading: &InstanceReading, reaction: usize, pins: &[DigitalBinding]) -> Vec<WindowView<'s>> {
+        let Some(reaction) = reading.reactions.get(reaction) else { return Vec::new() };
+        Self::windows_of(store, reading, &reaction.reads, pins)
     }
 
-    /// The windows of the `WHOLE` reads among `reads` (`elements` one entry per read, or empty), in their order.
-    fn windows_of<'s>(store: &'s Store, shape: &RawShape, reads: &List<'_, ShapeCell>, elements: &List<'_, u64>, pins: &[DigitalBinding]) -> Vec<WindowView<'s>> {
+    /// The windows of the `WHOLE` reads among `reads`, in their order.
+    fn windows_of<'s>(store: &'s Store, reading: &InstanceReading, reads: &[CellReading], pins: &[DigitalBinding]) -> Vec<WindowView<'s>> {
         let mut windows = Vec::new();
-        for (i, c) in reads.iter().enumerate() {
-            if elements.get(i).copied() != Some(WHOLE) {
-                continue;
-            }
-            let size = shape.pins.get(c.index as usize).map_or(0, |pin| pin.layout.size);
-            match pins[c.index as usize] {
+        for c in reads.iter().filter(|c| c.is_whole()) {
+            let Some(pin) = c.pin() else { continue };
+            let size = reading.pins.get(pin as usize).map_or(0, |pin| pin.size);
+            match pins[pin as usize] {
                 DigitalBinding::Net(net) => {
                     let length = store.array(net).map_or(0, |array| array.count());
                     windows.push(WindowView { store, net, first: 0, length, size });
@@ -187,29 +186,29 @@ struct CellReader<'r> {
 
 impl CellReader<'_> {
     /// One input or output buffer of `len` bytes, filled with what `c` names.
-    fn bytes(&self, c: &ShapeCell, element: u64, len: usize) -> Aligned {
+    fn bytes(&self, c: &CellReading, element: u64, len: usize) -> Aligned {
         let (store, ambient) = (self.store, self.ambient);
         let mut buf = Aligned::zeroed(len);
         let fill = |buf: &mut Aligned, src: &[u8]| {
             let n = src.len().min(len);
             buf.bytes_mut()[..n].copy_from_slice(&src[..n]);
         };
-        match c.kind {
-            cell::PIN => match self.pins[c.index as usize] {
-                DigitalBinding::Net(id) if store.array(id).is_none() => match c.part {
+        match c.source {
+            CellSource::Pin { pin, part } => match self.pins[pin as usize] {
+                DigitalBinding::Net(id) if store.array(id).is_none() => match part {
                     part::VALUE => fill(&mut buf, store.value(id)),
                     part::PREVIOUS => fill(&mut buf, store.previous(id)),
                     part::CHANGED => fill(&mut buf, &[store.changed(id) as u8]),
                     _ => {}
                 },
                 // an array pin read at a constant element, or a scalar pin on one element of an array net (a window)
-                DigitalBinding::Net(id) => RunElementPart::fill(store, id, element, c.part, |bytes| fill(&mut buf, bytes)),
-                DigitalBinding::ArrayElement { net, element: first } => RunElementPart::fill(store, net, first, c.part, |bytes| fill(&mut buf, bytes)),
-                DigitalBinding::ArrayWindow { net, first, .. } => RunElementPart::fill(store, net, first + element, c.part, |bytes| fill(&mut buf, bytes)),
+                DigitalBinding::Net(id) => RunElementPart::fill(store, id, element, part, |bytes| fill(&mut buf, bytes)),
+                DigitalBinding::ArrayElement { net, element: first } => RunElementPart::fill(store, net, first, part, |bytes| fill(&mut buf, bytes)),
+                DigitalBinding::ArrayWindow { net, first, .. } => RunElementPart::fill(store, net, first + element, part, |bytes| fill(&mut buf, bytes)),
                 DigitalBinding::Sample(i) => fill(&mut buf, &self.samples.get(i as usize).copied().unwrap_or(0.0).to_le_bytes()),
                 DigitalBinding::Absent => {}
             },
-            cell::AMBIENT => match c.index {
+            CellSource::Ambient(constant) => match constant {
                 piperine_abi::raw::ambient::TIME => fill(&mut buf, &ambient.time.to_le_bytes()),
                 piperine_abi::raw::ambient::STATIC => fill(&mut buf, &[ambient.is_static as u8]),
                 piperine_abi::raw::ambient::TICK => fill(&mut buf, &ambient.tick.0.to_le_bytes()),
@@ -218,21 +217,20 @@ impl CellReader<'_> {
                 piperine_abi::raw::ambient::SOURCE_SCALE => fill(&mut buf, &ambient.source_scale.to_le_bytes()),
                 _ => {}
             },
-            _ => {}
+            CellSource::Nothing => {}
         }
         buf
     }
 
-    /// The input buffers of `reads` (`elements` one entry per read, or empty; `lens` their sizes): a `WHOLE` read
+    /// The input buffers of `reads` (`lens` their sizes): a `WHOLE` read
     /// takes the next of `views`, any other read its cell's bytes.
-    fn inputs(&self, reads: &List<'_, ShapeCell>, elements: &List<'_, u64>, lens: &[usize], views: &[ViewHandle<'_>]) -> Vec<Aligned> {
+    fn inputs(&self, reads: &[CellReading], lens: &[usize], views: &[ViewHandle<'_>]) -> Vec<Aligned> {
         let mut whole = views.iter();
         reads
             .iter()
             .zip(lens)
-            .enumerate()
-            .map(|(i, (c, len))| match elements.get(i).copied().unwrap_or(0) {
-                WHOLE => {
+            .map(|(c, len)| match c.element {
+                piperine_abi::raw::WHOLE => {
                     let view = whole.next().expect("one view per WHOLE read").view();
                     let mut buffer = Aligned::zeroed(*len);
                     buffer.bytes_mut().copy_from_slice(&ArrayView::as_bytes(&view)[..*len]);
@@ -408,19 +406,17 @@ impl<'a> FunctionRun<'a> {
     fn call_function(&self, at: Instant, ambient: &RunAmbient, f: usize, cone: bool) -> Result<Vec<Out>, RunStop> {
         let node = self.plan.dag().function(f);
         let inst = &self.plan.instances[node.instance as usize];
-        let shape = inst.handle.shape();
-        let func = shape.functions.get(node.function_index as usize).expect("bind took this function from the shape");
-        let reads = shape.cell_lens_of(&func.reads, &func.elements, Access::FunctionRead).expect("bind validated the shape");
-        let writes = shape.cell_lens_of(&func.writes, &List::empty(), Access::FunctionWrite).expect("bind validated the shape");
+        let reading = &self.plan.readings[node.instance as usize];
+        let func = reading.functions.get(node.function_index as usize).expect("bind took this function from the shape");
         // a function reads an array at a run-time element through its view (R2), as a reaction does
-        let windows = WholeReads::windows_of(self.store, shape, &func.reads, &func.elements, &inst.pins);
+        let windows = WholeReads::windows_of(self.store, reading, &func.reads, &inst.pins);
         let handles: Vec<ViewHandle<'_>> = windows.iter().map(|window| ViewHandle::new(window)).collect();
         let reader = CellReader { pins: &inst.pins, store: self.store, ambient, samples: &[] };
-        let inputs = reader.inputs(&func.reads, &func.elements, &reads, &handles);
-        let mut outputs: Vec<Aligned> = func.writes.iter().zip(&writes).map(|(c, len)| reader.bytes(c, 0, *len)).collect();
+        let inputs = reader.inputs(&func.reads, &func.read_lengths, &handles);
+        let mut outputs: Vec<Aligned> = func.writes.iter().zip(&func.write_lengths).map(|(c, len)| reader.bytes(c, 0, *len)).collect();
         let input_refs: Vec<&[u8]> = inputs.iter().map(|b| b.bytes()).collect();
         let mut output_refs: Vec<&mut [u8]> = outputs.iter_mut().map(|b| b.bytes_mut()).collect();
-        let partials = func.partials.len();
+        let partials = func.partials;
         let seed = vec![0u8; partials];
         let mut jac = vec![0.0f64; partials];
         if let Err(e) = inst.handle.evaluate(node.function_index, &input_refs, &mut output_refs, &seed, &mut jac) {
@@ -431,7 +427,8 @@ impl<'a> FunctionRun<'a> {
         }
         let mut out = Vec::new();
         for (c, buf) in func.writes.iter().zip(&outputs) {
-            let (net, element) = match inst.pins[c.index as usize] {
+            let Some(pin) = c.pin() else { continue };
+            let (net, element) = match inst.pins[pin as usize] {
                 DigitalBinding::Net(net) => (net, None),
                 DigitalBinding::ArrayElement { net, element } => (net, Some(element)),
                 _ => continue,
@@ -546,18 +543,17 @@ pub struct Firing {
 impl Firing {
     /// R1: the reactions with an event pin in `on` that fired in this microstep, in (instance, reaction) order.
     pub fn fired(instances: &[DigitalInstancePlan], phase: Phase, store: &Store) -> Vec<Firing> {
+        let readings: Vec<InstanceReading> = instances.iter().filter_map(|inst| InstanceReading::of(inst.handle.shape()).ok()).collect();
+        Self::fired_in(instances, &readings, phase, store)
+    }
+
+    /// `fired` over the readings the plan took of its instances at bind (one per instance, in order).
+    pub(crate) fn fired_in(instances: &[DigitalInstancePlan], readings: &[InstanceReading], phase: Phase, store: &Store) -> Vec<Firing> {
         let mut out = Vec::new();
-        for (i, inst) in instances.iter().enumerate() {
-            for (r, reaction) in inst.handle.shape().reactions.iter().enumerate() {
-                let on: Vec<DigitalNetId> = reaction
-                    .on
-                    .iter()
-                    .filter_map(|p| match inst.pins[*p as usize] {
-                        DigitalBinding::Net(id) if store.fired(id) => Some(id),
-                        _ => None,
-                    })
-                    .collect();
-                if !on.is_empty() {
+        for (i, (inst, reading)) in instances.iter().zip(readings).enumerate() {
+            for (r, reaction) in reading.reactions.iter().enumerate() {
+                let fired = reaction.on.iter().any(|p| matches!(inst.pins[*p as usize], DigitalBinding::Net(id) if store.fired(id)));
+                if fired {
                     out.push(Firing { instance: i, reaction: r, on_settle: phase == Phase::Settle });
                 }
             }
@@ -634,19 +630,14 @@ impl Job {
     /// The reactions of `plan` that fired in `phase` on `store`, each with its reach of a `CROSS` watch and its
     /// `IRREVERSIBLE` flag.
     fn list(plan: &DigitalPlan, phase: Phase, store: &Store) -> Vec<Job> {
-        Firing::fired(&plan.instances, phase, store)
+        Firing::fired_in(&plan.instances, &plan.readings, phase, store)
             .into_iter()
             .map(|f| Job {
                 instance: f.instance,
                 reaction: f.reaction,
                 on_settle: f.on_settle,
                 crossing: plan.analysis().crossing_reach(f.instance as u32, f.reaction as u32),
-                irreversible: plan.instances[f.instance]
-                    .handle
-                    .shape()
-                    .reactions
-                    .get(f.reaction)
-                    .is_some_and(|r| r.flags & reaction_flag::IRREVERSIBLE != 0),
+                irreversible: plan.readings[f.instance].reactions.get(f.reaction).is_some_and(|r| r.irreversible),
             })
             .collect()
     }
@@ -665,7 +656,7 @@ struct CommitCheck<'c> {
     /// The bindings of the instance's pins.
     pins: &'c [DigitalBinding],
     /// The statements the reaction declares.
-    statements: Vec<ShapeStatement>,
+    statements: Vec<StatementReading>,
     /// The names of the instance's pins, in pin order.
     pin_names: Vec<String>,
     /// Every net's spec.
@@ -722,32 +713,32 @@ impl CommitCheck<'_> {
             Due::At(t) => Some((t, 0)),
             Due::Never => None,
         };
-        let replace = s.flags & statement_flag::REPLACE != 0;
+        let replace = s.replaces_pending;
         Ok(Planned { statement: c.statement, offset: c.offset, bytes: c.bytes.to_vec(), net, element, due, replace, record, settle })
     }
 
     /// The statement `c` commits through, which must exist, hold the committed bytes, and keep a `LATER` bound.
-    fn statement(&self, c: &CallerCommit<'_>) -> Result<&ShapeStatement, DigitalError> {
+    fn statement(&self, c: &CallerCommit<'_>) -> Result<&StatementReading, DigitalError> {
         let reaction = self.job.reaction;
         let Some(s) = self.statements.get(c.statement as usize) else {
             return Err(self.reject(format!("reaction {reaction} committed through statement {}, which it does not have", c.statement)));
         };
         let end = c.offset as u64 + c.bytes.len() as u64;
-        if c.offset < s.offset || end > s.offset as u64 + s.len as u64 {
+        if c.offset < s.offset || end > s.offset as u64 + s.length as u64 {
             return Err(self.reject(format!(
                 "reaction {reaction} statement {} committed bytes {}..{} outside its declared range {}..{}",
                 c.statement,
                 c.offset,
                 end,
                 s.offset,
-                s.offset as u64 + s.len as u64
+                s.offset as u64 + s.length as u64
             )));
         }
         let later = self.analysis.later(self.job.instance as u32, reaction as u32, c.statement);
-        if later && c.after < s.min_after {
+        if later && c.after < s.minimum_delay {
             return Err(self.reject(format!(
                 "reaction {reaction} statement {} is LATER with a bound of {} s and committed after {} s",
-                c.statement, s.min_after, c.after
+                c.statement, s.minimum_delay, c.after
             )));
         }
         Ok(s)
@@ -764,7 +755,7 @@ impl CommitCheck<'_> {
 
     /// The net and element `c` lands on through statement `s`'s pin (none for a sample or an absent pin): an
     /// element the pin has, and not one a function writes.
-    fn target(&self, c: &CallerCommit<'_>, s: &ShapeStatement) -> Result<(Option<DigitalNetId>, Option<u64>), DigitalError> {
+    fn target(&self, c: &CallerCommit<'_>, s: &StatementReading) -> Result<(Option<DigitalNetId>, Option<u64>), DigitalError> {
         let nets = self.nets;
         let (net, element) = match (self.pins[s.pin as usize], c.element) {
             (DigitalBinding::Net(n), None) if nets[n.0 as usize].count == 0 => (Some(n), None),
@@ -895,21 +886,20 @@ impl ReactionRun<'_> {
     fn call_reaction(&mut self, job: &Job, horizon: DigitalTick) -> Result<Ran, DigitalError> {
         let ambient = RunAmbient { horizon, ..*self.ambient };
         let (store, at) = (self.store, self.at);
-        let DigitalPlan { nets, instances, resolution, analysis, .. } = &mut *self.plan;
+        let DigitalPlan { nets, instances, resolution, analysis, readings, .. } = &mut *self.plan;
         let inst = &mut instances[job.instance];
+        let reading = &readings[job.instance];
         let path = inst.path.clone();
         let pins = inst.pins.clone();
-        let windows = WholeReads::windows(store, inst.handle.shape(), job.reaction, &pins);
+        let windows = WholeReads::windows(store, reading, job.reaction, &pins);
         let handles: Vec<ViewHandle<'_>> = windows.iter().map(|window| ViewHandle::new(window)).collect();
         let (statements, pin_names, inputs) = {
-            let shape = inst.handle.shape();
-            let reaction = shape.reactions.get(job.reaction).expect("listed from this shape");
-            let lens = shape.cell_lens_of(&reaction.reads, &reaction.elements, Access::ReactionRead).expect("bind validated the shape");
+            let reaction: &ReactionReading = reading.reactions.get(job.reaction).expect("listed from this shape");
             let reader = CellReader { pins: &pins, store, ambient: &ambient, samples: self.samples };
             (
-                reaction.writes.iter().copied().collect::<Vec<ShapeStatement>>(),
-                shape.pins.iter().map(|p| p.name.as_str().to_string()).collect::<Vec<String>>(),
-                reader.inputs(&reaction.reads, &reaction.elements, &lens, &handles),
+                reaction.statements.clone(),
+                reading.pins.iter().map(|p| p.name.clone()).collect::<Vec<String>>(),
+                reader.inputs(&reaction.reads, &reaction.read_lengths, &handles),
             )
         };
         let refs: Vec<&[u8]> = inputs.iter().map(|b| b.bytes()).collect();

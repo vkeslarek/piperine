@@ -4,7 +4,6 @@ use crate::net::DigitalNetId;
 use crate::plan::DigitalPlan;
 use crate::run::Firing;
 use crate::store::Store;
-use piperine_abi::raw::reaction_flag;
 
 /// Why the look-ahead stopped before an instant: the instant is a landing, untouched, and the
 /// analog step must end on its time.
@@ -86,7 +85,6 @@ impl<'a> LandingTest<'a> {
 
     /// Whether the firing reaction is flagged `IRREVERSIBLE` (R6).
     fn is_irreversible(&self, firing: &Firing) -> bool {
-        let shape = self.plan.instances[firing.instance].handle.shape();
-        shape.reactions.get(firing.reaction).is_some_and(|r| r.flags & reaction_flag::IRREVERSIBLE != 0)
+        self.plan.readings[firing.instance].reactions.get(firing.reaction).is_some_and(|r| r.irreversible)
     }
 }
