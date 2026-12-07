@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "crates/piperine-abi",
+    "crates/piperine-abi-macros",
     "crates/piperine-analog-solver",
     "crates/piperine-api",
     "crates/piperine-cli",

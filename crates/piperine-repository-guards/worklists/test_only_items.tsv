@@ -121,3 +121,4 @@ crates/piperine-abi/src/shape/specification.rs::Write::term_delay	kept: the auth
 crates/piperine-abi/src/device.rs::Fault::needs_another_shape	kept: a device of the authoring surface returns it from evaluate; the producers of step B (T28 onwards) call it
 crates/piperine-abi/src/raw/calls.rs::CallModule::implemented_by	kept: the device types of the worked examples of T21 and of the libraries the transpiler prints from T28 are made with it
 crates/piperine-abi/src/raw/calls.rs::CallModule::made_by	kept: the device types of the producers of step B that carry data (the interpreter, T28) are made with it
+crates/piperine-abi-macros/src/lib.rs::::shape_tables	kept: a proc-macro entry that the compiler calls where an attribute is written; the expansion tests of T26 write it

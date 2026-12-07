@@ -1351,9 +1351,9 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] `#![deny(missing_docs)]`; no `#[allow]` and no `#[expect]` in the crate's sources
-- [ ] both guards pass; `only_the_abi_authoring_crate_defines_a_macro` still passes
-- [ ] Gate check passes: Quick (`cargo test -p piperine-abi-macros`, `cargo test -p piperine-repository-guards`)
+- [x] `#![deny(missing_docs)]`; no `#[allow]` and no `#[expect]` in the crate's sources
+- [x] both guards pass; `only_the_abi_authoring_crate_defines_a_macro` still passes
+- [x] Gate check passes: Quick (`cargo test -p piperine-abi-macros`, `cargo test -p piperine-repository-guards`)
 
 **Tests**: integration
 **Gate**: quick

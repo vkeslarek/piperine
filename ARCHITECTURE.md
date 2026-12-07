@@ -31,6 +31,7 @@ The owner of `.msl` is the syntax tree of one file; of the POM, the `Design`. `E
 | --- | --- |
 | `piperine` | Root package: re-exports `piperine-api` unchanged. |
 | `piperine-abi` | The device ABI; a leaf crate. |
+| `piperine-abi-macros` | The attributes that write the bookkeeping of a device; the one crate that may define macros. |
 | `piperine-analog-solver` | The continuous side: MNA, Newton, TR-BDF2, crossings. |
 | `piperine-api` | The host library; every rule of what a run prints or judges. |
 | `piperine-cli` | The `piperine` binary, a shell over the api. |
