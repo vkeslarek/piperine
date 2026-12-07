@@ -15,6 +15,8 @@ impl AbiSource {
     /// Every file of `crates/piperine-abi/src`, a path relative to it, as (path, text); `lib.rs` is the crate root.
     pub const FILES: &'static [(&'static str, &'static str)] = &[
         ("caller.rs", include_str!("../../piperine-abi/src/caller.rs")),
+        ("caller/created_shape.rs", include_str!("../../piperine-abi/src/caller/created_shape.rs")),
+        ("caller/status_rule.rs", include_str!("../../piperine-abi/src/caller/status_rule.rs")),
         ("device.rs", include_str!("../../piperine-abi/src/device.rs")),
         ("function_kind.rs", include_str!("../../piperine-abi/src/function_kind.rs")),
         ("layout.rs", include_str!("../../piperine-abi/src/layout.rs")),

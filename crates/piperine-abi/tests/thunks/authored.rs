@@ -66,7 +66,9 @@ impl Tap {
         current.partial(written, read_n);
         builder.function(current);
         builder.function(FunctionSpecification::new("broken"));
-        builder.function(FunctionSpecification::new("reshaping"));
+        let mut reshaping = FunctionSpecification::new("reshaping");
+        reshaping.write::<u8>(Write::discrete_pin_value(q));
+        builder.function(reshaping);
         let mut edge = ReactionSpecification::new("edge");
         edge.triggered_by(clock);
         edge.read::<u8>(Read::event_pin_fired(clock));
@@ -256,7 +258,7 @@ fn a_panic_in_each_entry_returns_fault_with_its_text() {
 #[test]
 fn another_shape_is_reshape_from_evaluate_only() {
     let mut handle = DeviceHandle::create(Tap::device_type(), &[]).expect("the tap is created");
-    let evaluated = TapCalls::call(&handle, 2).expect_err("evaluate asks for another shape");
+    let evaluated = handle.evaluate(2, &[], &mut [&mut [0u8]], &[], &mut []).expect_err("a digital function asks for another shape");
     assert_eq!((evaluated.status, evaluated.message.as_str()), (status::RESHAPE, "function reshaping needs another shape"));
     let reacted = handle.react(2, &[], &mut |_: RequestedCommit<'_>| status::OK).expect_err("react asks for another shape");
     assert_eq!(reacted.status, status::FAULT);

@@ -12,9 +12,16 @@ use crate::raw::{
     self, List, RawArrayView, RawCommitQueue, RawDeviceType, RawFailureMessage, RawFunctionFrame, RawInstance, RawParameterValue,
     RawReactionFrame, RawShape, status,
 };
+use crate::function_kind::FunctionKind;
 use crate::shape::frame_lengths::FrameLengths;
 use crate::shape::index::{FunctionIndex, ReactionIndex};
 use crate::shape::view::ShapeView;
+
+mod created_shape;
+mod status_rule;
+
+use created_shape::CreatedShape;
+use status_rule::StatusRule;
 
 /// A call that did not return `OK` (or `FINISH` from a reaction).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -74,6 +81,16 @@ pub enum CallStatus {
 impl CallStatus {
     /// Every status, in the order of their constants.
     const ALL: [CallStatus; 4] = [CallStatus::Ok, CallStatus::Fault, CallStatus::Reshape, CallStatus::Finish];
+
+    /// The status's name in a message.
+    pub const fn name(self) -> &'static str {
+        match self {
+            CallStatus::Ok => "OK",
+            CallStatus::Fault => "FAULT",
+            CallStatus::Reshape => "RESHAPE",
+            CallStatus::Finish => "FINISH",
+        }
+    }
 
     /// The contract's `status::*` constant.
     pub const fn value(self) -> u32 {
@@ -167,6 +184,8 @@ struct Inner {
     /// The buffer lengths of each function and reaction, computed once at `create`; `None` when the view cannot read
     /// the shape, and every call reports it.
     lengths: Option<FrameLengths>,
+    /// The kind of each function, computed once at `create`; empty when the view cannot read the shape.
+    function_kinds: Vec<FunctionKind>,
     /// Calls on one instance never overlap (ABI §19): shares of a handle take this for the length of each `evaluate`
     /// and `react`. It holds the pointer lists an `evaluate` builds, so a call after the first allocates nothing.
     calls: std::sync::Mutex<EvaluateBuffers>,
@@ -230,20 +249,37 @@ impl DeviceHandle {
         let mut message = RawFailureMessage::EMPTY;
         // SAFETY: ABI §15.2: `device_type` is a live device type; `values` and `message` live for the call.
         let made = unsafe { (device_type.create)(device_type, List::from_slice(&values), &mut message) };
+        if let Some(refusal) = StatusRule::create(device_type.name().as_str()).refusal(made.status) {
+            return Err(refusal);
+        }
         if made.status != status::OK || made.instance.is_null() || made.shape.is_null() {
             return Err(CallError::from_message(made.status, &message));
         }
         // SAFETY: ABI §15.3: the shape lives until the instance created with it is destroyed.
         let shape: &RawShape<'_> = unsafe { &*made.shape };
-        let lengths = ShapeView::of(shape).ok().map(|view| FrameLengths::of(&view));
-        Ok(DeviceHandle {
+        let view = ShapeView::of(shape).ok();
+        let lengths = view.as_ref().map(FrameLengths::of);
+        let function_kinds = view.as_ref().map(|view| view.functions().filter_map(|(index, _)| view.function_kind(index)).collect()).unwrap_or_default();
+        let handle = DeviceHandle {
             inner: std::sync::Arc::new(Inner {
                 device_type,
                 instance: made.instance,
                 shape: made.shape,
                 lengths,
+                function_kinds,
                 calls: std::sync::Mutex::new(EvaluateBuffers::default()),
             }),
+        };
+        handle.check_created_shape()?;
+        Ok(handle)
+    }
+
+    /// The caller's checks of ABI §8.2 on the shape `create` returned: it is valid, and it keeps ABI §3.3 against
+    /// the default shape. A refusal drops the handle, which destroys the instance.
+    fn check_created_shape(&self) -> Result<(), CallError> {
+        let default: &RawShape<'_> = self.inner.device_type.default_shape();
+        CreatedShape::of(self.shape(), default).check().map_err(|detail| {
+            CallError::frame(format!("instance of device type `{}`: {detail}", self.inner.device_type.name().as_str()))
         })
     }
 
@@ -343,9 +379,14 @@ impl DeviceHandle {
         };
         // SAFETY: ABI §15.4: the caller checked the buffers against the function's lengths, and the buffers are
         // locked for the call.
-        match unsafe { (self.inner.device_type.evaluate)(self.inner.instance, function, &frame) } {
+        let returned = unsafe { (self.inner.device_type.evaluate)(self.inner.instance, function, &frame) };
+        let digital = self.inner.function_kinds.get(function as usize) == Some(&FunctionKind::Digital);
+        if let Some(refusal) = StatusRule::evaluate(self.inner.device_type.name().as_str(), function, digital).refusal(returned) {
+            return Err(refusal);
+        }
+        match returned {
             status::OK => Ok(()),
-            returned => Err(CallError::from_message(returned, &message)),
+            _ => Err(CallError::from_message(returned, &message)),
         }
     }
 
@@ -379,6 +420,9 @@ impl DeviceHandle {
         };
         if let Some(payload) = context.panic.take() {
             resume_unwind(payload);
+        }
+        if let Some(refusal) = StatusRule::react(self.inner.device_type.name().as_str(), reaction).refusal(returned) {
+            return Err(refusal);
         }
         match returned {
             status::OK => Ok(ReactionOutcome::Continue),

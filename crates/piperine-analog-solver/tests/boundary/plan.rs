@@ -102,10 +102,10 @@ fn an_analog_bind_error_names_its_entry() {
         assert!(err.contains(part), "`{err}` does not name {part}");
     }
 
-    // A limit written with a term and no OWNS_LIMIT_CORRECTION (ABI §10, V9).
-    let bad = Circuits::instance("top.bad", m.bad_limit, vec![Circuits::at(&n[0]), Ground], vec![]);
-    let err = AnalogPlan::bind(vec![bad], &net).expect_err("V9").to_string();
-    for part in ["top.bad", "functions `both`", "fixture:bad_limit:fn0", "OWNS_LIMIT_CORRECTION"] {
+    // A limit written with a term and no OWNS_LIMIT_CORRECTION (ABI §10, V9): the caller refuses the shape `create` returns
+    // (ABI §8.2), so no instance of it reaches the bind.
+    let err = DeviceHandle::create(m.bad_limit, &[]).expect_err("V9").to_string();
+    for part in ["BadLimit", "functions `both`", "fixture:bad_limit:fn0", "OWNS_LIMIT_CORRECTION"] {
         assert!(err.contains(part), "`{err}` does not name {part}");
     }
 }
@@ -117,8 +117,7 @@ fn every_fixture_shape_is_valid() {
         let h = DeviceHandle::create(module, &[]).unwrap_or_else(|e| panic!("create {name}: {e}"));
         Validator::check(h.shape()).unwrap_or_else(|e| panic!("{name}: {e}"));
     }
-    let h = DeviceHandle::create(m.bad_limit, &[]).expect("create");
-    assert_eq!(Validator::check(h.shape()).expect_err("A3").rule, Rule::LimitCorrection);
+    assert_eq!(Validator::check(m.bad_limit.default_shape()).expect_err("A3").rule, Rule::LimitCorrection);
 }
 
 #[test]
