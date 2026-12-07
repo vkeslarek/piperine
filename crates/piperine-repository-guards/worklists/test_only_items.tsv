@@ -6,12 +6,9 @@ crates/piperine-analog-solver/src/device/assembly.rs::Assembly::assemble_tran	ke
 crates/piperine-analog-solver/src/device/plan.rs::AnalogPlan::analog_functions	kept: a host that lists the analog functions
 crates/piperine-analog-solver/src/error.rs::AnalogError::with_code	kept: a host that tags errors with a code
 crates/piperine-analog-solver/src/netlist.rs::BranchIdentifier::from_component	kept: a host naming a branch from a component
-crates/piperine-api/src/session/host.rs::Session::drive_pattern	kept: the Rust host of `piperine-api`
-crates/piperine-api/src/session/host.rs::Session::set_text	kept: the Rust host of `piperine-api`
 crates/piperine-api/src/session.rs::Session::noise_probe	kept: the Rust host of `piperine-api`
 crates/piperine-api/src/session/source.rs::NodeSource::with_ac	kept: the Rust host of `piperine-api`
 crates/piperine-api/src/session/source.rs::NodeSource::with_corners	kept: the Rust host of `piperine-api`
-crates/piperine-api/src/session/source.rs::Session::source_at	kept: the Rust host of `piperine-api`
 crates/piperine-digital-solver/src/array.rs::SparseArray::written_len	kept: a host reading array nets
 crates/piperine-digital-solver/src/engine.rs::EngineDigital::holds_settle_commits	kept: a solver reading the settle state
 crates/piperine-digital-solver/src/engine.rs::EngineDigital::host_commit_element	kept: a host writing array nets
@@ -94,8 +91,6 @@ crates/piperine-solver/src/circuit/result.rs::TransientStep::digital_net	kept: a
 crates/piperine-solver/src/circuit/result.rs::TransientStep::digital_nets	kept: a host reading discrete nets
 crates/piperine-solver/src/circuit/result.rs::TransientStep::with_digital	kept: a host re-entering a transient
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::instants_for	kept: the Rust host of `piperine-api`
-crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::instants_run	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::sampling_share	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::zero_width_for	kept: the Rust host of `piperine-api`
-crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::zero_width_solves	kept: the Rust host of `piperine-api`
 crates/piperine-transpile/src/runtime/commits.rs::Commits::commit_range	kept: the generated runtime

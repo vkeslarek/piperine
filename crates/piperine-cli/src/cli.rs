@@ -18,6 +18,7 @@ use crate::commands::clean::CleanCommand;
 use crate::commands::fmt::FmtCommand;
 use crate::commands::info::InfoCommand;
 use crate::commands::new::NewCommand;
+use crate::commands::py::PyInitCommand;
 use crate::commands::run::RunCommand;
 use crate::commands::test::TestCommand;
 use crate::exit::CliExit;
@@ -42,6 +43,8 @@ enum ArgumentKind {
     Switch,
     /// `--<id> <value>`, one text; `value` names the placeholder of the usage line.
     Text { value: &'static str },
+    /// `--<id> <value>`, one text that is not empty.
+    Named { value: &'static str },
     /// `--<id> <value>`, a path.
     Path { value: &'static str },
     /// `--<id> <value>`, a real number.
@@ -66,6 +69,11 @@ impl CliValues {
     /// A real number.
     fn real(text: &str) -> Result<f64, String> {
         text.parse::<f64>().map_err(|_| format!("`{text}` is not a number"))
+    }
+
+    /// A text that is not empty.
+    fn named(text: &str) -> Result<String, String> {
+        if text.is_empty() { Err("the value is empty".to_string()) } else { Ok(text.to_string()) }
     }
 
     /// A whole number.
@@ -203,6 +211,16 @@ const COMMANDS: &[CommandRow] = &[
     },
 ];
 
+/// The arguments of `piperine py init`, in the order its `--help` lists them.
+const PY_INIT: &[ArgumentRow] = &[
+    ArgumentRow { id: "dir", kind: ArgumentKind::Positional { required: false, many: false }, help: "the project directory; the current directory when none is named" },
+    ArgumentRow { id: "source", kind: ArgumentKind::Path { value: "DIR" }, help: "the piperine-python source to install; PIPERINE_PYTHON_SOURCE, else the checkout found upward" },
+    ArgumentRow { id: "python", kind: ArgumentKind::Named { value: "PYTHON" }, help: "the interpreter that creates the venv; PYTHON, else python3 or python" },
+    ArgumentRow { id: "venv", kind: ArgumentKind::Path { value: "DIR" }, help: "the virtual environment to create or reuse; <dir>/.venv when none is named" },
+    ArgumentRow { id: "run", kind: ArgumentKind::Named { value: "RUN" }, help: "the run the generated test runs; the test only opens the project when none is named" },
+    ArgumentRow { id: "force", kind: ArgumentKind::Switch, help: "replace an existing tests/test_piperine.py" },
+];
+
 /// The flag every command but `new` takes: the package directory, searched nowhere else.
 const PROJECT: &str = "project";
 
@@ -249,6 +267,21 @@ pub enum Invocation {
         /// Package name and directory to create.
         name: String,
     },
+    /// Create the Python environment and the starting test of a project (`piperine py init`).
+    PyInit {
+        /// The project directory; the current directory when none is named.
+        directory: Option<PathBuf>,
+        /// The `piperine-python` source to install.
+        source: Option<PathBuf>,
+        /// The interpreter that creates the venv.
+        python: Option<String>,
+        /// The virtual environment; `<dir>/.venv` when none is named.
+        venv: Option<PathBuf>,
+        /// The run the generated test runs.
+        run: Option<String>,
+        /// Replace an existing starting test.
+        force: bool,
+    },
     /// Remove project build output and optionally the compiled design cache.
     Clean {
         /// Package directory, or discover one upward from the current directory.
@@ -283,6 +316,7 @@ impl Invocation {
             Invocation::Run { .. } => "run",
             Invocation::Test { .. } => "test",
             Invocation::New { .. } => "new",
+            Invocation::PyInit { .. } => "py",
             Invocation::Clean { .. } => "clean",
             Invocation::Fmt { .. } => "fmt",
             Invocation::Info { .. } => "info",
@@ -294,11 +328,11 @@ impl Invocation {
 pub struct Cli;
 
 impl Cli {
-    /// The command tree: `piperine` with the eight commands of [`COMMANDS`].
+    /// The command tree: `piperine` with the commands of [`COMMANDS`] and `py`.
     pub fn command() -> Command {
         let mut root = Command::new("piperine")
             .version(env!("CARGO_PKG_VERSION"))
-            .about("Run MSL projects: check, build, run, test, new, clean, fmt and info")
+            .about("Run MSL projects: check, build, run, test, new, clean, fmt, info and py")
             .subcommand_required(true)
             .arg_required_else_help(true)
             .disable_help_subcommand(true);
@@ -312,7 +346,16 @@ impl Cli {
             }
             root = root.subcommand(command);
         }
-        root
+        root.subcommand(Cli::py_command())
+    }
+
+    /// `piperine py`: the Python setup submenu. With no subcommand it prints its help.
+    fn py_command() -> Command {
+        let mut init = Command::new("init").about("Create the project's Python environment and a starting pytest script");
+        for arg in PY_INIT {
+            init = init.arg(Cli::argument(arg));
+        }
+        Command::new("py").about("Set up the Python host: init").subcommand_required(true).arg_required_else_help(true).disable_help_subcommand(true).subcommand(init)
     }
 
     /// Builds the clap argument and value parser described by a command row.
@@ -325,6 +368,7 @@ impl Cli {
             }
             ArgumentKind::Switch => arg.long(row.id).action(ArgAction::SetTrue),
             ArgumentKind::Text { value } => arg.long(row.id).value_name(value).action(ArgAction::Set),
+            ArgumentKind::Named { value } => arg.long(row.id).value_name(value).value_parser(CliValues::named).action(ArgAction::Set),
             ArgumentKind::Path { value } => arg.long(row.id).value_name(value).value_parser(PathBufValueParser::new()).action(ArgAction::Set),
             ArgumentKind::Real { value } => arg.long(row.id).value_name(value).value_parser(CliValues::real).allow_negative_numbers(true).action(ArgAction::Set),
             ArgumentKind::Count { value } => arg.long(row.id).value_name(value).value_parser(CliValues::count).action(ArgAction::Set),
@@ -426,6 +470,19 @@ impl Cli {
         let texts = |id: &str| -> Vec<String> { m.get_many::<String>(id).map(|v| v.cloned().collect()).unwrap_or_default() };
         let paths = |id: &str| texts(id).into_iter().map(PathBuf::from).collect();
         let flag = |id: &str| m.get_flag(id);
+        if name == "py" {
+            let Some(("init", m)) = m.subcommand() else {
+                return Err(Cli::command().error(clap::error::ErrorKind::MissingSubcommand, "`py` needs a subcommand: init"));
+            };
+            return Ok(Invocation::PyInit {
+                directory: m.get_one::<String>("dir").map(PathBuf::from),
+                source: m.get_one::<PathBuf>("source").cloned(),
+                python: m.get_one::<String>("python").cloned(),
+                venv: m.get_one::<PathBuf>("venv").cloned(),
+                run: m.get_one::<String>("run").cloned(),
+                force: m.get_flag("force"),
+            });
+        }
         Ok(match name {
             "check" => Invocation::Check { project: project(), target: text("target").map(PathBuf::from) },
             "build" => Invocation::Build { project: project(), runs: texts("runs"), verbose: flag("verbose") },
@@ -443,6 +500,9 @@ impl Cli {
     pub fn execute(invocation: &Invocation, out: &Out, err: &mut dyn Write) -> CliExit {
         match invocation {
             Invocation::Build { project, runs, verbose } => BuildCommand { project: project.clone(), runs: runs.clone(), verbose: *verbose }.execute(out, err),
+            Invocation::PyInit { directory, source, python, venv, run, force } => {
+                PyInitCommand { directory: directory.clone(), source: source.clone(), python: python.clone(), venv: venv.clone(), run: run.clone(), force: *force }.execute(out, err)
+            }
             Invocation::Clean { project, cache } => CleanCommand { project: project.clone(), cache: *cache }.execute(out, err),
             Invocation::Check { project, target } => CheckCommand { project: project.clone(), target: target.clone() }.execute(out, err),
             Invocation::New { name } => NewCommand { name: name.clone() }.execute(out, err),

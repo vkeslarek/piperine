@@ -292,6 +292,18 @@ fn a_bad_backend_exits_2_for_the_flag_and_1_otherwise() {
 }
 
 #[test]
+fn a_named_compiler_that_cannot_run_is_a_backend_error() {
+    // T5/PYH-14: `PIPERINE_RUSTC` is used or refused, never passed over for another compiler or
+    // the interpreter; the failure names the setting and the compiler it looked for.
+    let cache = tempfile::tempdir().expect("tmp");
+    let out = PiperineProcess::piperine_with(&ProjectDirectory::rc(), cache.path(), Some("/no/such/rustc"), &["run", "op"]);
+    let err = PiperineProcess::failed(&out, 1);
+    assert!(err.contains("/no/such/rustc"), "the named compiler:\n{err}");
+    assert!(err.contains("PIPERINE_RUSTC"), "the setting:\n{err}");
+    assert!(out.stdout.is_empty(), "no table:\n{}", PiperineProcess::text(&out.stdout));
+}
+
+#[test]
 fn a_solver_failure_prints_no_table_and_exits_1() {
     // CLI-05 AC 9: the solver's error and the analysis on standard error, no table. Two ideal
     // sources of 1 V and 2 V across the same node (`two_sources`) have no operating point.

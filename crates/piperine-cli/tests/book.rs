@@ -417,14 +417,14 @@ fn every_listing_selects_lines_inside_its_block() {
 
 #[test]
 fn every_cli_listing_of_the_book_is_what_the_binary_prints() {
-    // Book claims held here: welcome~72129ad3, welcome~a4895da4, welcome~df325c6f, welcome~6e662db9, language~b8b3f31f, types~a1ff299b, values~4938c15f, solver~1cdf59b8, values~4f830aa0, values~9a0ece05, cli~2745b4e8, natures~1197ebef
+    // Book claims held here: welcome~72129ad3, welcome~a4895da4, welcome~df325c6f, welcome~6e662db9, language~b8b3f31f, types~a1ff299b, values~4938c15f, solver~1cdf59b8, values~4f830aa0, values~9a0ece05, cli~2745b4e8, natures~1197ebef, errors~272e5a91
     // verification F6: every listing of the whole Book that claims to be the binary's output, in
     // every chapter and of any project, is the binary's whole output; `data-cli-lines` only
     // selects the lines the page shows, so a line it leaves out is held all the same
     let all: Vec<&Checked> = HeldListings::checked().iter().collect();
     let commands = HeldListings::hold(&all);
-    // the Book shows 56 listings of the binary; the buck's moved to `book_buck` (MD-77), so exactly 55 are held here
-    assert_eq!(commands.len(), 56, "the Book shows {} listings: {commands:?}", commands.len());
+    // the Book shows 61 listings of the binary (four of them stand beside the Python and Rust run examples of PYH-15.2, in the chapters that teach each thing); the buck's moved to `book_buck` (MD-77), so exactly 60 are held here
+    assert_eq!(commands.len(), 60, "the Book shows {} listings: {commands:?}", commands.len());
     let html = BookHtml::content();
     let (from, to) = BookHtml::span_of(&html, "cli");
     assert!(all.iter().any(|c| c.at >= from && c.at < to) && all.iter().any(|c| c.at < from), "listings of chapter `cli` and of the other chapters are held");

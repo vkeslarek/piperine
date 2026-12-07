@@ -57,6 +57,9 @@ pub enum FreeFunctionPermit {
     ForeignAbi,
     /// It carries `#[test]`.
     TestAttribute,
+    /// It is a Python extension module export (`#[pymodule]`), approved only in `piperine-python`
+    /// (MD-87); the module initializer is the language's ABI entry point.
+    PythonModule,
 }
 
 /// One scanned item, with where it is and how big it is.
@@ -177,6 +180,11 @@ mod tests {
         assert_eq!(Scenario::find(&scan, ScannedKind::FreeFunction, "hook").permit, Some(FreeFunctionPermit::ForeignAbi));
         assert_eq!(Scenario::find(&scan, ScannedKind::FreeFunction, "works").permit, Some(FreeFunctionPermit::TestAttribute));
         assert_eq!(Scenario::find(&scan, ScannedKind::FreeFunction, "works").origin, CodeOrigin::Test);
+        // MD-87: the `#[pymodule]` export is permitted in `piperine-python` only
+        let scan = Scenario::scan_files(&[("crates/piperine-python/src/lib.rs", "#[pymodule]\nfn _piperine() {}\n")]);
+        assert_eq!(Scenario::find(&scan, ScannedKind::FreeFunction, "_piperine").permit, Some(FreeFunctionPermit::PythonModule));
+        let scan = Scenario::scan("#[pymodule]\nfn _elsewhere() {}\n");
+        assert_eq!(Scenario::find(&scan, ScannedKind::FreeFunction, "_elsewhere").permit, None);
     }
 
     #[test]

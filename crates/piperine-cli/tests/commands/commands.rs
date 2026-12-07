@@ -111,6 +111,20 @@ fn check_renders_every_diagnostic_and_exits_1() {
 }
 
 #[test]
+fn check_writes_the_host_report_byte_for_byte() {
+    // T4/PYH-06.2: `piperine check` writes the host library's one report; the one-error
+    // `type_error` fixture is the oracle, so the CLI bytes and `Failure::report` must be equal.
+    let project = ProjectDirectory::fixture("type_error");
+    let failures = piperine_api::ApiProject::at(&project).expect("the fixture opens").check().expect_err("the fixture has one error");
+    assert_eq!(failures.len(), 1, "one error");
+    let expected = failures[0].report();
+    let out = PiperineProcess::piperine_shared(&project, &["check"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(PiperineProcess::text(&out.stdout), "");
+    assert_eq!(PiperineProcess::text(&out.stderr), expected);
+}
+
+#[test]
 fn check_without_a_run_types_the_whole_package() {
     // GN-08 AC 2 (S3; CLI-14 AC 4 moved): a project with no run is type-checked whole, so the line
     // no longer says type checking needs a run

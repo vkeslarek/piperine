@@ -49,7 +49,12 @@ impl<'a> ScanVisitor<'a> {
 
     /// Whether an attribute list holds `#[test]` or a path ending in `test`.
     fn has_test_attribute(attributes: &[Attribute]) -> bool {
-        attributes.iter().any(|attribute| attribute.path().segments.last().is_some_and(|segment| segment.ident == "test"))
+        Self::has_attribute(attributes, "test")
+    }
+
+    /// Whether an attribute list holds an attribute whose last path segment is `name`.
+    fn has_attribute(attributes: &[Attribute], name: &str) -> bool {
+        attributes.iter().any(|attribute| attribute.path().segments.last().is_some_and(|segment| segment.ident == name))
     }
 
     /// Test when the file, an enclosing module or the attributes say so, product otherwise.
@@ -122,6 +127,8 @@ impl<'a> ScanVisitor<'a> {
                 Some(FreeFunctionPermit::ForeignAbi)
             } else if Self::has_test_attribute(attributes) {
                 Some(FreeFunctionPermit::TestAttribute)
+            } else if Self::has_attribute(attributes, "pymodule") && self.file.crate_name() == "piperine-python" {
+                Some(FreeFunctionPermit::PythonModule)
             } else {
                 None
             };

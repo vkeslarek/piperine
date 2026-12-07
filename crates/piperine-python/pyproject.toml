@@ -1,0 +1,26 @@
+[build-system]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "piperine"
+description = "The Python host of the Piperine simulator"
+requires-python = ">=3.11"
+dependencies = ["numpy"]
+dynamic = ["version"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Rust",
+]
+
+[project.optional-dependencies]
+plot = ["matplotlib"]
+pandas = ["pandas"]
+polars = ["polars"]
+all = ["matplotlib", "pandas", "polars"]
+
+[tool.maturin]
+python-source = "python"
+module-name = "piperine._piperine"
+features = ["python"]

@@ -406,7 +406,7 @@ impl NetBench {
         Rows::of(&ran.stream(stream), fields)
     }
 
-    /// The bench of digital#16: a watched copy of the board, one with no pull-up, the listing's own `Board`, and the stimulus.
+    /// The bench of digital#21: a watched copy of the board, one with no pull-up, the listing's own `Board`, and the stimulus.
     const IRQ_BENCH: &'static str = "\
 module IrqLook(irq_n: IrqLine) {}
 digital for IrqLook { on irq_n.changed() { emit(\"line\", level: irq_n.v, strength: irq_n.s); } }
@@ -452,7 +452,7 @@ digital for Top {
 }
 ";
 
-    /// The bench of digital#17: a watched copy of the board, a net nobody drives, the listing's `Board`, and the stimulus.
+    /// The bench of digital#22: a watched copy of the board, a net nobody drives, the listing's `Board`, and the stimulus.
     const AND_WIRE_BENCH: &'static str = "\
 module AndLook(irq_n: AndWire) {}
 digital for AndLook { on irq_n.changed() { emit(\"net\", value: irq_n); } }
@@ -475,7 +475,7 @@ module Top() {
 digital for Top { on at(1u) { a <- true; } on at(2u) { b <- true; } on at(3u) { a <- false; b <- false; } }
 ";
 
-    /// The bench of digital#18: a watched copy of the bus, one with no pull-up, the listing's `I2cBus`, and the stimulus.
+    /// The bench of digital#23: a watched copy of the bus, one with no pull-up, the listing's `I2cBus`, and the stimulus.
     const SDA_BENCH: &'static str = "\
 module SdaLook(sda: Sda) {}
 digital for SdaLook { on sda.changed() { emit(\"net\", level: sda.v, strength: sda.s); } }
@@ -504,7 +504,7 @@ module Top() {
 digital for Top { on at(1u) { m <- true; } on at(2u) { s <- true; } on at(3u) { m <- false; s <- false; } }
 ";
 
-    /// The bench of digital#19: a watched copy of the bus, the listing's `Bus`, and the stimulus.
+    /// The bench of digital#24: a watched copy of the bus, the listing's `Bus`, and the stimulus.
     const BUS_BENCH: &'static str = "\
 module BusLook(line: TriBus) {}
 digital for BusLook { on line.changed() { emit(\"net\", level: line.v, strength: line.s, x: line.v.is_x(), bit: line.v.to_bit()); } }
@@ -534,7 +534,7 @@ digital for Top {
 }
 ";
 
-    /// The bench of digital#20: two drivers of the typed bus, a reader and the stimulus.
+    /// The bench of digital#25: two drivers of the typed bus, a reader and the stimulus.
     const DATA_BENCH: &'static str = "\
 module Put(w: DataBus, in v: Bit<Option<u8>> = None) { w = v; }
 module Look(w: DataBus) {}
@@ -567,11 +567,11 @@ digital for Top { on at(1u) { a <- Some(5); } on at(2u) { b <- Some(7); } on at(
 
 #[test]
 fn the_irq_line_runs_on_its_resolved_nature() {
-    // digital#16 (run; Appendix E.7): `IrqSource`, `IrqController` and `Board` over `IrqLine`, a nature the model declares with
+    // digital#21 (run; Appendix E.7): `IrqSource`, `IrqController` and `Board` over `IrqLine`, a nature the model declares with
     // `impl Resolve<Driven>`. Idle the pull-up wins (1 at Pull); a request drives strong 0; a second request changes nothing;
     // the controller samples the settled line at a clock edge; with every source released the line is high again. The same
     // sources and controller on a line with no pull-up read Z while released, and `pending` stays low
-    let ran = NetBench::model("digital#16", NetBench::IRQ_BENCH).run(Commands::transient_of("Top", 6e-6)).unwrap_or_else(|failure| panic!("digital#16: {failure}"));
+    let ran = NetBench::model("digital#21", NetBench::IRQ_BENCH).run(Commands::transient_of("Top", 6e-6)).unwrap_or_else(|failure| panic!("digital#21: {failure}"));
     assert_eq!(NetBench::rows(&ran, "line", &NetBench::DRIVEN), NetBench::table(&["0 1 Pull", "1000 0 Strong", "4000 1 Pull"]), "idle, a request, the second request changes nothing, released");
     assert_eq!(NetBench::rows(&ran, "pending", &["v"]), NetBench::table(&["0 false", "3000 true", "5000 false"]), "sampled at the edges that follow the request and its release");
     assert_eq!(NetBench::rows(&ran, "listed", &["v"]), NetBench::table(&["0 false", "3000 true", "5000 false"]), "the listing's own `Board` gives what its watched copy does");
@@ -581,41 +581,41 @@ fn the_irq_line_runs_on_its_resolved_nature() {
 
 #[test]
 fn the_four_worked_nets_give_the_tables_of_function_4() {
-    // digital#17, digital#18, digital#19 and digital#20 (run; Appendix F.4.1 to F.4.4): each net's table of outcomes, one bench per listing
+    // digital#22, digital#23, digital#24 and digital#25 (run; Appendix F.4.1 to F.4.4): each net's table of outcomes, one bench per listing
     // F.4.1: a plain bool into a wired-AND net
-    let ran = NetBench::model("digital#17", NetBench::AND_WIRE_BENCH).run(Commands::transient_of("Top", 4e-6)).unwrap_or_else(|failure| panic!("digital#17: {failure}"));
+    let ran = NetBench::model("digital#22", NetBench::AND_WIRE_BENCH).run(Commands::transient_of("Top", 4e-6)).unwrap_or_else(|failure| panic!("digital#22: {failure}"));
     assert_eq!(NetBench::rows(&ran, "net", &["value"]), NetBench::table(&["0 true", "1000 false", "3000 true"]), "(false, false) high; (true, false) and (true, true) low");
     assert_eq!(NetBench::rows(&ran, "alone", &["value"]), NetBench::table(&["0 true"]), "no `IrqSource`: `resolve` of an empty array is high");
     // the listing's own `Board` resolves the same table on its own net `irq_n`, read at every microsecond of the stimulus
-    let listed = NetBench::model("digital#17", NetBench::AND_WIRE_BENCH).run(NetBench::sampled("board.irq_n", 4e-6)).unwrap_or_else(|failure| panic!("digital#17: {failure}"));
+    let listed = NetBench::model("digital#22", NetBench::AND_WIRE_BENCH).run(NetBench::sampled("board.irq_n", 4e-6)).unwrap_or_else(|failure| panic!("digital#22: {failure}"));
     let level = |row: usize| Table::text(&listed, row, "Top.board.irq_n");
     assert_eq!((0..=4).map(level).collect::<Vec<_>>(), ["true", "false", "false", "true", "true"].map(|flag| format!("Bool({flag})")), "(false, false) high; (true, false) and (true, true) low; released, high");
     // a drive of another type picks no `impl`: E0180 naming the nature and the type (digital~4b2beb4c)
-    let wrong = format!("{}module Wrong(irq_n: AndWire) {{ irq_n = logic(\"1\"); }}\nmodule Top() {{ signal n: AndWire; let w = Wrong(n); }}\n", Chapter::read().text("digital#17"));
-    let refused = Refusal::of(Model::written("net.msl", &wrong).run(Commands::transient_of("Top", 1e-6)), "digital#17");
+    let wrong = format!("{}module Wrong(irq_n: AndWire) {{ irq_n = logic(\"1\"); }}\nmodule Top() {{ signal n: AndWire; let w = Wrong(n); }}\n", Chapter::read().text("digital#22"));
+    let refused = Refusal::of(Model::written("net.msl", &wrong).run(Commands::transient_of("Top", 1e-6)), "digital#22");
     assert!(refused.iter().any(|(code, message)| code == "E0180" && message.contains("AndWire") && message.contains("Logic")), "{refused:?}");
     // F.4.2: an open-drain line with a pull-up
-    let ran = NetBench::model("digital#18", NetBench::SDA_BENCH).run(Commands::transient_of("Top", 4e-6)).unwrap_or_else(|failure| panic!("digital#18: {failure}"));
+    let ran = NetBench::model("digital#23", NetBench::SDA_BENCH).run(Commands::transient_of("Top", 4e-6)).unwrap_or_else(|failure| panic!("digital#23: {failure}"));
     assert_eq!(NetBench::rows(&ran, "net", &NetBench::DRIVEN), NetBench::table(&["0 1 Pull", "1000 0 Strong", "3000 1 Pull"]), "Z and Z: 1 at Pull; strong 0: 0 at Strong; two strong 0: still 0 at Strong");
     assert_eq!(NetBench::rows(&ran, "bare", &["level", "strength", "z"]), NetBench::table(&["0 z HighZ true", "1000 0 Strong false", "3000 z HighZ true"]), "no `Pullup`: `Driven::Z`, `sda.v.is_z()`");
-    let listed = NetBench::model("digital#18", NetBench::SDA_BENCH).run(NetBench::sampled("bus.sda", 4e-6)).unwrap_or_else(|failure| panic!("digital#18: {failure}"));
+    let listed = NetBench::model("digital#23", NetBench::SDA_BENCH).run(NetBench::sampled("bus.sda", 4e-6)).unwrap_or_else(|failure| panic!("digital#23: {failure}"));
     assert_eq!(DrivenCells::column(&listed.table, "Top.bus.sda"), NetBench::table(&["1 Pull", "0 Strong", "0 Strong", "1 Pull", "1 Pull"]), "the listing's own `I2cBus`, every microsecond");
     // F.4.3 and F.4.4: a tri-state bus with two drivers and a keeper, and a conflict of equal strengths
-    let ran = NetBench::model("digital#19", NetBench::BUS_BENCH).run(Commands::transient_of("Top", 8e-6)).unwrap_or_else(|failure| panic!("digital#19: {failure}"));
+    let ran = NetBench::model("digital#24", NetBench::BUS_BENCH).run(Commands::transient_of("Top", 8e-6)).unwrap_or_else(|failure| panic!("digital#24: {failure}"));
     let held = NetBench::rows(&ran, "net", &["level", "strength", "x"]);
     assert_eq!(
         held,
         NetBench::table(&["0 x Weak true", "1000 1 Strong false", "2000 1 Weak false", "3000 0 Strong false", "4000 0 Weak false", "5000 x Strong true", "6000 1 Strong false", "7000 1 Weak false"]),
         "before any drive X at Weak; `d0` at Strong; the keeper's last level at Weak; `d1` at Strong; the conflict X at Strong; agreement 1 at Strong; the keeper remembers the 1"
     );
-    let listed = NetBench::model("digital#19", NetBench::BUS_BENCH).run(NetBench::sampled("bus.line", 8e-6)).unwrap_or_else(|failure| panic!("digital#19: {failure}"));
+    let listed = NetBench::model("digital#24", NetBench::BUS_BENCH).run(NetBench::sampled("bus.line", 8e-6)).unwrap_or_else(|failure| panic!("digital#24: {failure}"));
     assert_eq!(
         DrivenCells::column(&listed.table, "Top.bus.line"),
         NetBench::table(&["x Weak", "1 Strong", "1 Weak", "0 Strong", "0 Weak", "x Strong", "1 Strong", "1 Weak", "1 Weak"]),
         "the listing's own `Bus`, every microsecond"
     );
     // F.4.4's typed bus: the driven type is `Option<u8>`, the value a reader sees `Data`
-    let ran = NetBench::model("digital#20", NetBench::DATA_BENCH).run(Commands::transient_of("Top", 4e-6)).unwrap_or_else(|failure| panic!("digital#20: {failure}"));
+    let ran = NetBench::model("digital#25", NetBench::DATA_BENCH).run(Commands::transient_of("Top", 4e-6)).unwrap_or_else(|failure| panic!("digital#25: {failure}"));
     assert_eq!(
         NetBench::rows(&ran, "net", &["free", "five", "seven", "contended"]),
         NetBench::table(&["0 true false false false", "1000 false true false false", "2000 false false false true", "3000 false false true false"]),
@@ -625,15 +625,15 @@ fn the_four_worked_nets_give_the_tables_of_function_4() {
 
 #[test]
 fn the_flip_flop_runs_for_a_type_with_a_default() {
-    // digital#21 (run): `Dff<T: Repr + Default>` at `Option<u8>`, a type with a `Default` of its own (§3.3.4); `q` starts at
+    // digital#26 (run): `Dff<T: Repr + Default>` at `Option<u8>`, a type with a `Default` of its own (§3.3.4); `q` starts at
     // `None`, the clock of chapter 5 rises at 0.5 us and commits `d` = `Some(42)`, and a reset that is held high never
     // fires. The records are written where `q` changes: at the start (`changed()` fires at (0, 0)), where `unwrap_or(7)` of
     // `None` is 7, and at the first edge, where it is 42
     let chapter = Chapter::read();
     let after = "module Top() { signal clk: Bit; signal r: Bit = true; signal d: Bit<Option<u8>> = Some(42); signal q: Bit<Option<u8>>; let o = Osc(clk) { f: 1M }; let f = Dff(clk, r, d, q) { reset: None }; }\n\
                  digital for Top { on q.changed() { emit(\"q\", v: q.unwrap_or(7u8), some: q.is_some()); } }\n";
-    let model = chapter.wrapped("dff.msl", &Oscillator::text(&chapter), "digital#21", after);
-    let ran = model.run(Commands::transient_of("Top", 2e-6)).unwrap_or_else(|failure| panic!("{:?}", Refusal::of(Err(failure), "digital#21")));
+    let model = chapter.wrapped("dff.msl", &Oscillator::text(&chapter), "digital#26", after);
+    let ran = model.run(Commands::transient_of("Top", 2e-6)).unwrap_or_else(|failure| panic!("{:?}", Refusal::of(Err(failure), "digital#26")));
     let seen: Vec<ApiRecordField> = ran.stream("q").iter().map(|record| Fields::of(record, "v").clone()).collect();
     let flags: Vec<ApiRecordField> = ran.stream("q").iter().map(|record| Fields::of(record, "some").clone()).collect();
     assert_eq!(flags, [ApiRecordField::Bool(false), ApiRecordField::Bool(true)], "`q.is_some()` is false at the start and true once `d` is committed: a record as large as `q` is no change of `q`");
@@ -644,12 +644,12 @@ fn the_flip_flop_runs_for_a_type_with_a_default() {
 
 #[test]
 fn e0187_the_flip_flop_at_u8_has_no_default() {
-    // digital#21 (§3.3.4, MD-78): `u8` has no `Default`, so `Dff::<u8>` is `E0187` naming `u8` and `Default`: the
+    // digital#26 (§3.3.4, MD-78): `u8` has no `Default`, so `Dff::<u8>` is `E0187` naming `u8` and `Default`: the
     // type is refused, the model is not wrong
     let chapter = Chapter::read();
     let after = "module Top() { signal clk: Bit; signal r: Bit = true; signal d: Bit<u8> = 0; signal q: Bit<u8>; let o = Osc(clk) { f: 1M }; let f = Dff::<u8>(clk, r, d, q) { reset: 0 }; }\n";
-    let model = chapter.wrapped("dff.msl", &Oscillator::text(&chapter), "digital#21", after);
-    let given = Refusal::of(model.run(Commands::transient_of("Top", 2e-6)), "digital#21");
+    let model = chapter.wrapped("dff.msl", &Oscillator::text(&chapter), "digital#26", after);
+    let given = Refusal::of(model.run(Commands::transient_of("Top", 2e-6)), "digital#26");
     // the placement fails its bound and is reported once: `q`, handed to its `out` port, is not judged again as a carrier nothing drives
     let wanted = ["`u8` does not satisfy the bound `Default` of `T` in `Dff` (§3.8.7)"];
     assert_eq!(given, wanted.map(|message| ("E0187".to_string(), message.to_string())), "the bound, once");
@@ -665,7 +665,7 @@ impl Pipeline {
     /// The model of the Book's pipeline, its three stage lines in the order the Book writes them
     /// (`reversed` false) or the other way round.
     fn model(chapter: &Chapter, reversed: bool) -> Model {
-        let text = chapter.text("digital#22");
+        let text = chapter.text("digital#27");
         let text = if reversed { Self::reversed(&text) } else { text };
         Model::written("mac.msl", &format!("{}\n{text}\n{}", Oscillator::text(chapter), Self::BENCH))
     }
@@ -692,14 +692,14 @@ impl Pipeline {
 
 #[test]
 fn a_pipeline_in_one_reaction_reads_every_register_before_the_edge() {
-    // digital#22 (run): `MacPipe`: "Pipelines fall out of 'reads see the past'. One reaction can describe all
+    // digital#27 (run): `MacPipe`: "Pipelines fall out of 'reads see the past'. One reaction can describe all
     // three stages of a multiply-accumulate pipeline, in any statement order, because every right-hand side
     // reads the registers as they were before the edge". Inputs 3 and -4: the first product reaches `acc`
     // at the third edge (2.5 us), then -12 more at each edge; written in the opposite statement order the
     // trace is the same
     let chapter = Chapter::read();
     let ran_book = Pipeline::model(&chapter, false);
-    chapter.wrapped("mac.msl", &format!("{}\n", Oscillator::text(&chapter)), "digital#22", Pipeline::BENCH).run(Commands::transient_of("Top", 7e-6)).unwrap_or_else(|failure| panic!("{failure}"));
+    chapter.wrapped("mac.msl", &format!("{}\n", Oscillator::text(&chapter)), "digital#27", Pipeline::BENCH).run(Commands::transient_of("Top", 7e-6)).unwrap_or_else(|failure| panic!("{failure}"));
     let trace = Pipeline::trace(&ran_book);
     let accumulators: Vec<i128> = trace.iter().map(|(acc, _)| *acc).collect();
     assert_eq!(accumulators, [0, 0, 0, -12, -24, -36, -48, -60], "three stages of latency, then -12 per edge");

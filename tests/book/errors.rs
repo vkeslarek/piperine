@@ -58,6 +58,15 @@ fn the_worked_sample_hold_is_refused_with_its_three_codes() {
 }
 
 #[test]
+fn the_broken_file_of_the_program_section_is_refused_with_e0312() {
+    // errors#5: the Book's `broken.msl`, "a file with one mistake from the table of chapter 1, a port left
+    // unconnected": the type check refuses it with E0312 and the message the two host listings print
+    let chapter = Chapter::read();
+    let model = chapter.marked("broken.msl", "errors#5");
+    Refusal::expect(model.run(Faulty::operating_point_of("Broken")), "errors#5", "E0312", "`Resistor` has 2 port(s), found 1 connection(s)");
+}
+
+#[test]
 fn the_mismatched_type_diagnostic_has_the_parts_the_book_shows() {
     // errors#1 (the rendering of E0210, replaces `the_discrete_read_diagnostic_has_the_parts_the_book_shows`
     // for E0150): a code, a message, and the primary label on the integer literal `0`

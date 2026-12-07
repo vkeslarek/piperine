@@ -1,0 +1,110 @@
+//! The uncoloured report of a [`Failure`]: every diagnostic with its code, file, line and source
+//! excerpt, then one `error:` line naming the stage. It is the host library's one rendering of a
+//! failure, so the command line and the Python host show the same bytes; the library prints
+//! nothing itself.
+
+use std::fmt::Write;
+
+use crate::failure::Failure;
+
+impl Failure {
+    /// The report a host writes for this failure: the package errors or the language and request
+    /// diagnostics in their own order, each as the language renders it (never coloured), then
+    /// `error: <the failure's own message>`. A failure with no structured detail (a `NoRun`, a
+    /// `Host`, a `Backend`, a `Solver` or an `Io`) is that last line alone. The report ends with a
+    /// newline. This is the text `piperine check` writes to standard error.
+    pub fn report(&self) -> String {
+        let mut text = String::new();
+        match self {
+            Failure::Package(errors) => {
+                for error in errors {
+                    // a `String` takes every write
+                    let _ = writeln!(text, "{}", error.render());
+                }
+            }
+            Failure::Diagnostics { design, found, .. } => {
+                let files = design.files();
+                for d in found {
+                    match files.get(d.file.index()) {
+                        Some(file) => {
+                            let _ = writeln!(text, "{}", d.diagnostic.render(file.name(), file.text()));
+                        }
+                        None => {
+                            let _ = writeln!(text, "error[{}]: {}", d.diagnostic.code, d.diagnostic.message);
+                        }
+                    }
+                }
+            }
+            Failure::Request { diagnostic, file, text: source } => {
+                let name = file.file_name().map_or_else(|| file.display().to_string(), |n| n.to_string_lossy().into_owned());
+                let _ = writeln!(text, "{}", diagnostic.render(&name, source));
+            }
+            Failure::NoRun { .. } | Failure::Host { .. } | Failure::Backend(_) | Failure::Solver { .. } | Failure::Io { .. } => {}
+        }
+        // a `String` takes every write
+        let _ = writeln!(text, "error: {self}");
+        text
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use piperine_language::msl::{Diagnostic, Span};
+    use piperine_language::pom::Design;
+    use piperine_project::PackageError;
+
+    use crate::failure::Failure;
+
+    /// A failure turned into the report a host writes.
+    struct Reported;
+
+    impl Reported {
+        fn of(failure: &Failure) -> String {
+            failure.report()
+        }
+    }
+
+    #[test]
+    fn a_language_diagnostic_has_its_code_file_line_excerpt_and_stage() {
+        let design = Design::builder().source("top.msl", "struct Ok {}\nanalog for Nope { }\n").build();
+        let found = design.diagnostics().to_vec();
+        assert_eq!(found.len(), 1, "{found:?}");
+        let report = Reported::of(&Failure::Diagnostics { stage: "parse", design: Box::new(design), found });
+        assert!(report.contains("E0401"), "the code:\n{report}");
+        assert!(report.contains("top.msl:2:12"), "the file, line and column:\n{report}");
+        assert!(report.contains("analog for Nope { }"), "the excerpt:\n{report}");
+        assert!(report.ends_with("error: parse failed with 1 diagnostic(s)\n"), "the stage line:\n{report}");
+        assert!(!report.contains('\u{1b}'), "no color escape:\n{report}");
+    }
+
+    #[test]
+    fn a_package_error_renders_against_its_manifest() {
+        let error = PackageError {
+            file: PathBuf::from("/tmp/pkg/Piperine.toml"),
+            text: "name = 1\n".into(),
+            diagnostic: Diagnostic::new("E0170", "`name` must be a string", Span::new(7, 8), "expected a string"),
+        };
+        let report = Reported::of(&Failure::Package(vec![error]));
+        assert!(report.contains("E0170"), "the code:\n{report}");
+        assert!(report.contains("Piperine.toml"), "the manifest:\n{report}");
+        assert!(report.ends_with("error: the package failed with 1 error(s): E0170\n"), "the package line:\n{report}");
+    }
+
+    #[test]
+    fn a_request_error_renders_at_its_span_in_the_manifest() {
+        let diagnostic = Diagnostic::new("P0010", "unknown key `stop_time`", Span::new(0, 9), "not a key of a run");
+        let failure = Failure::Request { diagnostic, file: PathBuf::from("/tmp/pkg/Piperine.toml"), text: "[run.main]\nstop_time = 1\n".into() };
+        let report = Reported::of(&failure);
+        assert!(report.contains("P0010"), "the code:\n{report}");
+        assert!(report.contains("Piperine.toml"), "the manifest:\n{report}");
+        assert!(report.contains("stop_time = 1"), "the excerpt:\n{report}");
+        assert!(report.ends_with("error: P0010: unknown key `stop_time` (/tmp/pkg/Piperine.toml)\n"), "the request line:\n{report}");
+    }
+
+    #[test]
+    fn a_failure_with_no_structured_detail_is_the_error_line_alone() {
+        assert_eq!(Reported::of(&Failure::Host { code: "P0011", message: "no top".into() }), "error: P0011: no top\n");
+    }
+}

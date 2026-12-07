@@ -57,6 +57,7 @@ in the IR or in a separate side table, never in the authored module/instance tre
 | `piperine-solver` | Owner: analyses (op/dc/ac/tran/noise/…), owner protocol, device binding, `CircuitNet` naming. |
 | `piperine-analog-solver` | MNA + linear algebra, `ConvergencePlan` (gmin/source stepping, Newton), `TrBdf2` + LTE, device assembly. |
 | `piperine-digital-solver` | Byte-net event engine: commit queue, levelized order, instants, time advance. |
+| `piperine-python` | The Python host (`piperine` on PyPI-style wheels): PyO3/maturin abi3-py311 extension plus a pure-Python facade over `piperine-api`; outside `default-members`, built by `maturin` with the `python` feature. Tested by installed-package `pytest`; held to the Rust host by `host_surface.tsv`. |
 | `piperine-api` | The host library: `ApiProject`, `Session`, `Params`, `Probe`, `Record`, `ApiVerdict`, `Failure`. Every rule of what a run prints or judges lives here. Root package `piperine` re-exports it. |
 | `piperine-cli` | The `piperine` binary, a thin shell over `piperine-api`. |
 | `piperine-project` | `Piperine.toml`, dependencies, lockfile. |
