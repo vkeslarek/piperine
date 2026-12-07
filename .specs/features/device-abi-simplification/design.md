@@ -443,7 +443,7 @@ fn capture_specification(tables: &FlipFlopTables) -> ReactionSpecification {
     let mut specification = ReactionSpecification::new("capture");
     specification.triggered_by(tables.rise);
     specification.read::<bool>(Read::discrete_pin_value(tables.d));
-    specification.commit_site(CommitSiteSpecification::new(Write::discrete_pin_value(tables.q)));
+    specification.commit_site(CommitSiteSpecification::new(Write::discrete_pin_value(tables.q), 0, 1));
     specification
 }
 fn capture_from_frame(&self, frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
@@ -457,10 +457,10 @@ fn capture_from_frame(&self, frame: &mut ReactionFrameLens<'_>) -> Result<Reacti
 fn capture(
     &self,
     #[read(discrete_pin_value(tables.d))] d: bool,
-    #[commit_site(discrete_pin_value(tables.q))] q: CommitSiteHandle<'_>,
+    #[commit_site(discrete_pin_value(tables.q), length = 1)] q: CommitSiteHandle<'_, '_>,
 ) -> Result<ReactionOutcome, Fault> {
     q.commit(&d, 0.0)?;
-    Ok(ReactionOutcome::ContinueAnalysis)
+    Ok(ReactionOutcome::Continue)
 }
 ```
 
@@ -472,7 +472,7 @@ fn capture(
 | an element of an array | `element = n`, or `whole_array` with the parameter type `ArrayView` |
 | a write | `#[write(aspect(index))]` on a `&mut T` parameter |
 | a partial derivative | `#[partials(of = w, against(r1, …))]` on a `&mut [f64; N]`: the gradient of one write against N reads, N entries of `partials` in that order. Entries the caller did not want may be written; the caller ignores them (ABI §8.4) |
-| a commit site | `#[commit_site(aspect(index), …)]` on a `CommitSiteHandle` parameter; the reaction commits by calling `commit` (after `element(n)` for an array target) or `fire` on it |
+| a commit site | `#[commit_site(aspect(index), …)]` on a `CommitSiteHandle` parameter; the reaction commits by calling `commit` (after `element(n)` for an array target) or `fire` on it. A site on a `discrete_pin_value` writes `length = n`, the bytes it commits (`CommitSiteSpecification::new(target, offset, length)`); `offset` defaults to 0 |
 | the events that trigger a reaction | `triggering_events(…)` of `#[reaction]` |
 | flags | bare keys: `owns_limit_correction`, `irreversible`, `replaces_pending`, the five of a discrete pin, `optional` inside a linkage (`linkage = optional(port(2))`) |
 

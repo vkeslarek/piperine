@@ -20,7 +20,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile**: `cargo test -p piperine-transpile`
 **Run macros**: `cargo test -p piperine-abi-macros --lib`
 **Run twins**: `cargo test -p piperine-abi-macros --test twins`
-**Run expansion**: `cargo test -p piperine-abi-macros --test expansion`
+**Run expansion**: `cargo test -p piperine-abi-macros --lib twin_expansion` (the expansion tests are inline: a proc-macro crate exports no function, so no integration target can call its expanders)
 **Run macrodoc**: `cargo test -p piperine-abi-macros --doc`
 **Run book**: `cargo test -p piperine --test book`
 **Run suite**: `cargo test -p piperine-repository-guards --test suite`
@@ -66,7 +66,7 @@ Rules every task follows (repeated so a worker needs no other file):
 | A migration of producers or consumers (steps B, C, E) | integration | the touched crates' existing targets, unedited; the goldens where the Golden gate applies | `crates/<crate>/tests/**` | `cargo test -p <crate>` |
 | Bind checks of the sub-solvers | integration | each refusal with the names it reports | `crates/piperine-{analog,digital}-solver/tests/boundary/**` | `cargo test -p <crate> --test boundary` |
 | The expanders (`piperine-abi-macros/src`) | unit | every attribute and key; each of the ten errors by message, line and column; a golden file per expansion | `crates/piperine-abi-macros/src/**` (inline) | `cargo test -p piperine-abi-macros --lib` |
-| The attributes in use | integration | six twins: shape and answers against the hand-written form; the audit of every expansion | `crates/piperine-abi-macros/tests/{twins,expansion}/**` | `cargo test -p piperine-abi-macros` |
+| The attributes in use | integration | six twins: shape and answers against the hand-written form; the audit of every expansion | `crates/piperine-abi-macros/tests/twins/**`; the expansion tests inline in `src/twin_expansion.rs`, their goldens in `tests/expansion/` | `cargo test -p piperine-abi-macros` |
 | Repository guards | integration | one test per guard, each with a unit test of a violating and a clean input | `crates/piperine-repository-guards/tests/**` | `cargo test -p piperine-repository-guards` |
 | The specification's text (`docs/abi/`) | integration | the structure guards; the layout and constant tests that read it; the page builds | `crates/piperine-repository-guards/tests/documentation.rs` | `cargo test -p piperine-repository-guards --test documentation` |
 | The Book (`docs/book/`, `tests/book/`) | integration | every block of the two chapters `run` or `held`; every stated value asserted; the outline and phrase guards | `tests/book/{abi,device_authoring}.rs`, `tests/book/listings/**` | `cargo test -p piperine --test book` |
@@ -1793,7 +1793,7 @@ T84 → T85 → T86 → T87
 #### T42: The golden expansion of each twin
 
 **What**: Pin the expansion of each of the six twins as a golden file and run the audit over all of them; `an_entry_declared_by_attribute_has_the_origin_of_its_declaration` reads the origins of a twin's shape.
-**Where**: `crates/piperine-abi-macros/tests/expansion`
+**Where**: `crates/piperine-abi-macros/src/twin_expansion.rs` (inline), the goldens in `crates/piperine-abi-macros/tests/expansion`
 **Depends on**: T41
 **Reuses**: T25
 **Requirement**: ABI-24, ABI-26
@@ -2928,16 +2928,16 @@ Proof: run twins | test every_twin_has_the_shape_of_its_hand_written_form ... ok
 Proof: run twins | test every_twin_answers_as_its_hand_written_form ... ok
 
 **C55** - An expansion holds only the author's items and inherent items on the author's type: no `unsafe`, `static`, trait implementation, new type, macro or foreign path. (ABI-24, AC 7)
-Proof: run expansion | test an_expansion_holds_only_inherent_items_of_the_authors_type ... ok
+Proof: run expansion | test twin_expansion::an_expansion_holds_only_inherent_items_of_the_authors_type ... ok
 
 **C56** - The expansion of each twin equals its golden file. (ABI-24, AC 8)
-Proof: run expansion | test every_twin_expands_to_its_golden_file ... ok
+Proof: run expansion | test twin_expansion::every_twin_expands_to_its_golden_file ... ok
 
 **C57** - Each of the ten misuses stops the build with its message at the offending token. (ABI-25, AC 9)
 Proof: run macros | test authoring_error::each_of_the_ten_misuses_stops_with_its_message_at_its_token ... ok
 
 **C58** - An entry declared by attribute has the `file:line:column` of its declaration as origin. (ABI-26, AC 10)
-Proof: run expansion | test an_entry_declared_by_attribute_has_the_origin_of_its_declaration ... ok
+Proof: run twins | test an_entry_declared_by_attribute_has_the_origin_of_its_declaration ... ok
 
 **C59** - An index of another table in an attribute is a type error at that expression. (ABI-27, AC 11)
 Proof: run macrodoc | compile fail ... ok
@@ -2965,7 +2965,7 @@ The feature's live state, written as it happens - a compaction gives no warning.
 **Settled mid-build:**
 - `proof_ledger` is not a per-task gate. It must be green at T87, when every test exists, with at most C60's 7 added allowance rows.
 - The code-clarity suite report pins the guards crate's census (`.specs/features/code-clarity/suite-report.md`, rows After and Difference): every task that adds a guard test or lines re-pins it exactly in its own commit. This live pin taxes every later feature; to raise with the user.
-- `target_plan.tsv` is raised in the task that creates each target (the guards crate's `authoring`; a `piperine-abi-macros` row with `twins` and `expansion`), and the commit says the plan was raised by the approved design.
+- `target_plan.tsv` is raised in the task that creates each target (the guards crate's `authoring`; a `piperine-abi-macros` row with `twins`; the expansion tests are inline, so no `expansion` target exists), and the commit says the plan was raised by the approved design.
 - T84's `AGENTS.md` part is satisfied by `CLAUDE.md` (`AGENTS.md` is a pointer); T84's commit says so.
 - T66 renames the adapter `DigitalSide` to `DigitalSolverAdapter` before `DiscreteSide` becomes `DigitalSide`; T69 renames `BindSite` (code-clarity's `Site`) to `BoundNet`, `Ground` variant included.
 - `capabilities.tsv` marks the rows whose tests are the nearest ones with `approximate: <what is missing>` in its sixth column; C98's fall back to 1.0 is left for the Verifier unless Phase 2 has room for a focused test.
