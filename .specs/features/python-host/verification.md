@@ -1,13 +1,33 @@
 # Python Host verification
 
-**Round**: 2
-**Verdict**: FAIL - every round-1 finding (F1-F15) is closed and its test now fails when the claim is false; two new Low findings (R1, R2) are open, and `proofs.md` (12613a62c) predates HEAD b3abcd893, so the gate cannot pass until `check_proofs.py` runs again
-**Proofs**: round 1 at 31a763506; round 2 at 12613a62c (`proofs.md`, 168 pass); HEAD b3abcd893
+**Round**: final (after the merge of main, HEAD 7eadc1cf0)
+**Verdict**: PASS - every finding (F1-F15, R1, R2) is closed; the proofs are 169/0 at 3e4ffa506 (the merged code; 7eadc1cf0 changes only `proofs.md`); every check's test exercises its criterion
+**Proofs**: round 1 at 31a763506; round 2 at 12613a62c (168 pass); final at 3e4ffa506 (169 pass, 0 fail), HEAD 7eadc1cf0
 **Verifier**: independent sub-agent (author != verifier), round 1 and round 2 on 2026-12-05
 
 Round 1: the binding behaved as the spec says in every probe except the two `py init` edge cases
 (F2, F3); the verdict failed on a red guard (F1), those edge cases and checks looser than their
-criteria. Round 2 is below, before `## Round 2 (HEAD b3abcd893)
+criteria. Round 2 is below, before `## Final verification (HEAD 7eadc1cf0)
+
+Main was merged in at 35367bd94; that merge brought in b612dab69 (code-clarity). The worklist fixes are 7f7942686
+and 87749463e. Read since round 2: the closures of R1 and R2, the code diff from 6ce2fea32 to HEAD under
+`crates/piperine-python`, `piperine-api/src` and `piperine-cli/src`, and `proofs.md`.
+
+| Item | Judgement |
+| --- | --- |
+| R1 (afa0301fb) | closed - `test_book.py` no longer imports Matplotlib. The plot claim host~e526b25f moved to `test_plot.py::test_a_plot_is_the_axes_of_every_numeric_column_against_the_first`. That module skips without the extra, and the test asserts one line per numeric column after the first. It is cited by C33 and green in `proofs.md` |
+| R2 (9adf149dc) | closed - the evidence is now stated correctly in `contract.md`: the regulated rows are inside SPEC §2 and the soft-start rows have no reference. The user approved the Book on 2026-12-05 ("Eu revisei o book, gostei batante", `tasks.md` Handoff). The repin was part of that review; the approval is general and does not mention the repin by name |
+| The merge of main | It renames and moves the `piperine-api` sources (`host.rs` and `source.rs` move under `session/`). The parity gate reads `rglob("*.rs")`, and `test_request_keys.py` reads `request/overrides.rs`, which still exists. Both are green in the Python lane at 3e4ffa506. The `piperine-python` sources change only in doc text and `lib.rs` lines (2 lines each) |
+| `proofs.md` | All 35 checks have rows, every row passes, every `Run` group and the five `**Build**` commands exit 0, and C33's new R1 proof is present. 7eadc1cf0 differs from 3e4ffa506 only in `proofs.md` |
+| `cargo test -p piperine-repository-guards` at 7eadc1cf0 | exit 0: every target passes, including `worklists`, over the final `proofs.md` (run through `/var/tmp/piperine-lowmem.sh 2500M`) |
+| Every check exercises its criterion | yes - the `## Checks` table above, with the round-2 updates to C2, C4, C5, C7, C10, C17, C18, C21, C28, C30, C34 and C35, and C33's new test |
+| long-run C47 `grid::a_skipped_reference_still_runs_the_twin` (70/1) | agreed: not python-host's. Python-host changes nothing in `piperine-parity` except a comment in `source_carriers/nets.rs`. The failure is how the line is printed, not the test's verdict. A likely cause: `piperine-lowmem.sh` sets `RUST_TEST_THREADS=1`, and on one thread libtest prints `test … ` before the body runs, so the test's own SKIP line always lands inside `... ok` under `--nocapture`. It is for main to fix |
+
+Gate note: `validate_verification.py` compares the `**HEAD**` of `proofs.md` with HEAD. It refuses 7eadc1cf0, and it will
+refuse this verification commit too, until `check_proofs.py` runs once more at the final HEAD. Those commits change
+only `.specs/`.
+
+## Round 2 (HEAD b3abcd893)
 
 Each closing commit was read, and each changed test was judged on whether it would fail if its
 claim were false. Runs and probes at HEAD:
