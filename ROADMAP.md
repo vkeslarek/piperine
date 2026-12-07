@@ -81,7 +81,7 @@ code (user, 2026-11-18 and 2026-11-21).
 9. `device-plugins` + `cli-packages` (packages extend the tooling, as in Rust)
 10. `foreign-models`
 11. host improvements: `host-iii`, `host-analyses`, `sweeps-montecarlo-optimization`, `gradients`, `live-param-defaults`
-12. `python-host`
+12. `python-host` (delivered 2026-12-06)
 13. `lang-server`
 14. `arduino-simulator`, then `esp32-simulator`
 
