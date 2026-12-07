@@ -13,3 +13,9 @@ kind	Linkage	6	heading
 kind	Analog table	7	heading
 kind	Code	8	heading
 kind	Aspect	9	heading
+phase	Load	-	section
+phase	Create and bind	-	section
+phase	A DC solve	-	section
+phase	A transient step	-	section
+phase	AC and noise	-	section
+phase	Host writes and where conditions	-	section

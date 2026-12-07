@@ -228,12 +228,13 @@ block	abi#1	30c3504b382a7487	run	piperine/book::abi::two_resistors_of_one_shape_
 block	abi#2	b5b4dc3f29a0829c	held	piperine/book::abi::the_shapes_the_chapter_prints_are_the_shapes_of_two_devices	-	-
 block	abi#3	7f56c990874e7013	run	piperine/book::abi::the_flip_flop_starts_low_and_takes_its_input_at_the_rising_edge	-	-
 block	abi#4	38512091ef50417b	held	piperine/book::abi::the_shapes_the_chapter_prints_are_the_shapes_of_two_devices	-	-
-block	abi#5	012edc6cfd4117c6	shown	-	X10	-
-block	abi#6	093b8f0068ce9c10	shown	-	X10	-
-block	abi#7	f9633c4c3eaf9f0f	shown	-	X10	-
-block	abi#8	1b64986843677c11	shown	-	X10	-
-block	abi#9	5fc3e887480cda5f	shown	-	X10	-
-block	abi#10	bf321e1f12fa334b	shown	-	X10	-
+block	abi#5	5c5099ed39126bf2	held	piperine/book::abi::a_refused_host_write_is_shown_with_its_message	-	-
+block	abi#6	012edc6cfd4117c6	shown	-	X10	-
+block	abi#7	093b8f0068ce9c10	shown	-	X10	-
+block	abi#8	f9633c4c3eaf9f0f	shown	-	X10	-
+block	abi#9	1b64986843677c11	shown	-	X10	-
+block	abi#10	5fc3e887480cda5f	shown	-	X10	-
+block	abi#11	bf321e1f12fa334b	shown	-	X10	-
 block	device-authoring#1	f4a359b81df0514f	run	piperine/book::device_authoring::the_resistor_writes_its_current_and_its_three_partials	-	-
 block	device-authoring#2	ccf646acc770211d	run	piperine/book::device_authoring::the_resistor_writes_its_current_and_its_three_partials	-	-
 block	device-authoring#3	7e801e61ac0a9b63	run	piperine/book::device_authoring::the_resistor_writes_its_current_and_its_three_partials	-	-
@@ -622,8 +623,8 @@ claim	abi~5924b229	5924b22991c69632	holds	piperine/book::abi::the_table_of_place
 claim	abi~b0443210	b0443210079baba5	prose	-	-	Reading an aspect gives the facet's present state, and writing it sets that state.
 claim	abi~a781e68d	a781e68d9e38c60e	prose	-	X10	The ten are the temperature; whether the run set a temperature; the time resolution; four that say which analysis is running (DC, transient, AC, noise); the event START, which fires once when an analysis begins from initial values; the event SETTLE, which fires at the end of each time point; and a named session parameter, a value the host gives to the whole run under a name.
 claim	abi~d8540a37	d8540a37d5570bef	prose	-	X10	It is how a threshold detected in analog reaches digital code.
-claim	abi~a1bb998a	a1bb998a82a4e8db	prose	-	X10	Take a divider: a source of 3 V, a first resistor of 1 kΩ from the source to a node mid, and a second of 2 kΩ from mid to ground.
-claim	abi~a6ae0d72	a6ae0d722554e463	prose	-	X10	The function computes (p − n) / r and its derivatives, fills the buffers and returns.
+claim	abi~a1bb998a	a1bb998a82a4e8db	holds	piperine/book::abi::one_device_is_followed_through_every_phase	-	Take a divider: a source of 3 V, a first resistor of 1 kΩ from the source to a node mid, and a second of 2 kΩ from mid to ground.
+claim	abi~a6ae0d72	a6ae0d722554e463	holds	piperine/book::abi::one_device_is_followed_through_every_phase	-	The function computes (p − n) / r and its derivatives, fills the buffers and returns.
 claim	abi~f4c47309	f4c47309a525672f	holds	piperine/book::abi::two_resistors_of_one_shape_divide_a_source_by_their_values	-	Run the operating point and the middle node sits at 2 V: the first resistor carries (3 − 2) / 1 kΩ = 1 mA into it and the second carries 2 / 2 kΩ = 1 mA out of it.
 claim	abi~c00c545d	c00c545d3f95063f	prose	-	X10	The digital solver runs the instants that are due before the end of the proposed step, and stops before a landing: an instant whose effect the analog side must see, or that needs to see the analog side.
 claim	abi~a5680dbb	a5680dbbbe3a0e4c	holds	piperine/book::abi::the_flip_flop_starts_low_and_takes_its_input_at_the_rising_edge	-	Hold d high and raise the clock at 1 µs: q starts low, and after the edge it is high.

@@ -1,0 +1,1 @@
+Device: `x.r`: the write is refused, where condition x.ok is false

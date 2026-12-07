@@ -24,6 +24,8 @@ use piperine_abi::shape::view::ShapeView;
 use support::book::Book;
 use support::chapter::Chapter;
 use support::faulty::Faulty;
+use support::followed::FollowedThrough;
+use support::spies::CallLog;
 use support::inventory::{Row, Verdict};
 use support::rust_listing::HeldText;
 use support::shape_text::ShapeText;
@@ -170,7 +172,7 @@ struct OutlineEntry {
     name: String,
     /// The entry's number: its place among the kinds, or its constant.
     value: String,
-    /// How the chapter defines it: `heading`, `strong` or `row`.
+    /// How the chapter defines it: `heading`, `section`, `strong` or `row`.
     how: String,
 }
 
@@ -183,7 +185,7 @@ struct AbiOutline {
 
 impl AbiOutline {
     /// The ways a definition can be made.
-    const HOWS: [&'static str; 3] = ["heading", "strong", "row"];
+    const HOWS: [&'static str; 4] = ["heading", "section", "strong", "row"];
 
     /// The outline of this repository.
     fn read() -> AbiOutline {
@@ -222,6 +224,7 @@ impl AbiOutline {
         for entry in &self.entries {
             let defined = match entry.how.as_str() {
                 "heading" => Self::has_heading(chapter, entry),
+                "section" => chapter.contains(&format!("<h4>{}</h4>", entry.name)),
                 "strong" => Self::has_strong(chapter, &entry.name),
                 _ => Self::has_row(chapter, entry),
             };
@@ -253,19 +256,19 @@ impl AbiOutline {
 #[test]
 fn every_kind_and_catalogue_entry_is_defined() {
     // ABI-17 AC 2: the chapter defines the nine kinds and the entries of the four catalogues, each where the outline
-    // says; the outline holds nine kinds now and gains the catalogues with the sections that define them.
+    // says; the outline holds the nine kinds and the sections of the phases now, and gains the catalogues with the sections that define them.
     // abi~ff1e7b28: nine kinds, and anything else is an entry of one of the four catalogues
     let outline = AbiOutline::read();
     let offences = outline.undefined(&AbiChapter::html());
     assert!(offences.is_empty(), "the chapter leaves entries undefined:\n  {}", offences.join("\n  "));
-    assert_eq!(outline.counts(), BTreeMap::from([("kind", 9)]), "the entries of the outline by group");
+    assert_eq!(outline.counts(), BTreeMap::from([("kind", 9), ("phase", 6)]), "the entries of the outline by group");
 
     // an entry the chapter lacks is found, and so is a line that is no entry
-    let planted = AbiOutline::parse("kind\tShape\t3\theading\nkind\tPin\t5\theading\ncatalogue\tPORT\t2\trow\ncatalogue\tterm\t-\tstrong\n").expect("a planted outline");
-    let chapter = "<h4>3. Shape</h4>\n\n<p><em>What?</em></p><h4>5. Pin</h4>\n\n<p>No question.</p><table><tr><td><code>PORT</code></td><td>3</td></tr></table><strong>A Term</strong>";
+    let planted = AbiOutline::parse("kind\tShape\t3\theading\nkind\tPin\t5\theading\ncatalogue\tPORT\t2\trow\ncatalogue\tterm\t-\tstrong\nphase\tLoad\t-\tsection\nphase\tBind\t-\tsection\n").expect("a planted outline");
+    let chapter = "<h4>3. Shape</h4>\n\n<p><em>What?</em></p><h4>5. Pin</h4>\n\n<p>No question.</p><table><tr><td><code>PORT</code></td><td>3</td></tr></table><strong>A Term</strong><h4>Load</h4>";
     assert_eq!(
         planted.undefined(chapter),
-        vec!["kind `Pin` (5): the chapter does not define it by a heading", "catalogue `PORT` (2): the chapter does not define it by a row"]
+        vec!["kind `Pin` (5): the chapter does not define it by a heading", "catalogue `PORT` (2): the chapter does not define it by a row", "phase `Bind` (-): the chapter does not define it by a section"]
     );
     assert_eq!(AbiOutline::parse("kind\tShape\t3\n"), Err("line 1: 3 columns, expected 4".to_string()));
     assert_eq!(AbiOutline::parse("kind\tShape\t3\tglance\n"), Err("line 1: `glance` is no way to define an entry".to_string()));
@@ -468,4 +471,34 @@ fn the_table_of_places_has_a_place_for_everything() {
     assert!(tables.discrete_pins[0].has_flag(DiscretePinFlag::Structural) && tables.discrete_pins[1].has_flag(DiscretePinFlag::WhereCondition));
     assert_eq!(tables.discrete_pins[6].element_count, Some(16), "an array is a discrete pin with an element count");
     assert_eq!(tables.reactions[0].commit_sites[2].minimum_delay, 1.0e-9, "a timer is a commit with a delay to a private event pin");
+}
+
+#[test]
+fn one_device_is_followed_through_every_phase() {
+    // ABI-17 AC 3 (the resistor and the flip-flop through load, create and bind, a DC solve, a transient step, a
+    // small-signal analysis and a host write). abi~a1bb998a: the divider of a 3 V source, 1 kOhm and 2 kOhm; abi~a6ae0d72:
+    // the function computes (p - n) / r and its derivatives into the buffers of the frame; abi~f4c47309: the middle
+    // node sits at 2 V and each resistor carries 1 mA (support::followed::)
+    let _session = CallLog::session();
+    FollowedThrough::assert_load();
+    FollowedThrough::assert_create();
+    let mut circuit = FollowedThrough::divider();
+    FollowedThrough::assert_bind(&circuit);
+    FollowedThrough::assert_dc_solve(&mut circuit);
+    FollowedThrough::assert_flip_flop_operating_point();
+    FollowedThrough::assert_transient_step();
+    FollowedThrough::assert_landing_of_a_reaction_that_reads_a_potential();
+    FollowedThrough::assert_small_signal();
+    FollowedThrough::assert_host_write();
+}
+
+#[test]
+fn a_refused_host_write_is_shown_with_its_message() {
+    // abi#5 (held): the refusal of a write of -5 to the resistance of a resistor declared `where r > 0.0`, as the
+    // solver words it for an instance `x`; the file the block is pinned to holds the same line
+    let chapter = Chapter::read();
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let printed = chapter.text("abi#5");
+    HeldText::read_line_in(root, "tests/book/listings/host_write_refusal.txt", &printed).unwrap_or_else(|message| panic!("{message}"));
+    assert_eq!(printed, FollowedThrough::refusal_of_a_negative_resistance(), "the block is what the solver says");
 }

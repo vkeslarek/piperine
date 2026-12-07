@@ -11,6 +11,7 @@ mod support {
     pub mod book;
     pub mod chapter;
     pub mod faulty;
+    pub mod followed;
     pub mod gaps;
     pub mod inventory;
     pub mod manifests;
@@ -19,7 +20,9 @@ mod support {
     pub mod records;
     pub mod refusal;
     pub mod rust_listing;
+    pub mod sampler;
     pub mod shape_text;
+    pub mod spies;
     pub mod standard_library;
     pub mod value_file;
 }

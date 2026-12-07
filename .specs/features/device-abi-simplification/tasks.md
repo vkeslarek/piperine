@@ -2483,10 +2483,10 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] the outline gains the three phase sections
-- [ ] the values the sections state are asserted by `one_device_is_followed_through_every_phase`
-- [ ] every block of the section has an inventory row `run` or `held`; every sentence that states a value has a claim row
-- [ ] Gate check passes: Book
+- [x] the outline gains the three phase sections
+- [x] the values the sections state are asserted by `one_device_is_followed_through_every_phase`
+- [x] every block of the section has an inventory row `run` or `held`; every sentence that states a value has a claim row
+- [x] Gate check passes: Book
 
 **Tests**: integration
 **Gate**: book
@@ -2505,10 +2505,10 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] the outline gains the three phase sections
-- [ ] a refused host write is shown with its message, `held`
-- [ ] every block of the section has an inventory row `run` or `held`; every sentence that states a value has a claim row
-- [ ] Gate check passes: Book
+- [x] the outline gains the three phase sections
+- [x] a refused host write is shown with its message, `held`
+- [x] every block of the section has an inventory row `run` or `held`; every sentence that states a value has a claim row
+- [x] Gate check passes: Book
 
 **Tests**: integration
 **Gate**: book
