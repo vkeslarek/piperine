@@ -20,7 +20,7 @@ before it is known. Each rule is one sort of defect, and the right column lists 
 | V8 | `AccessNotAllowed` | a read, a write or a commit target is outside the table and the three conditions of 7.3; or a function writes both a pin and an analog table (7.2) |
 | V9 | `LimitCorrection` | a function writes a limit and a term (a) without `OWNS_LIMIT_CORRECTION`, or (b) with it and a partial against that limit |
 
-That is nine rules. Eight of them have twenty-two cases between them, counting the three of V1 and the
+That is nine rules. Eight of them have twenty-three cases between them, counting the three of V1 and the
 three of V2; the ninth, V8, is the table of 7.3, of thirteen rows and three conditions, and one
 sentence of 7.2.
 
