@@ -5,7 +5,7 @@
 //! The rules need shapes, not devices, so `DigitalPlan::analyze` takes bare shapes;
 //! `DigitalPlan::bind` adds the live instances.
 
-use piperine_abi::caller::Handle;
+use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::{ShapeLayout, RawShape, cell, global, kind, pin_flag, role, statement_flag};
 use piperine_abi::validate::Validator;
 
@@ -415,7 +415,7 @@ pub struct DigitalInstancePlan {
     /// The instance path used in observations and diagnostics.
     pub path: String,
     /// The live device instance.
-    pub handle: Handle,
+    pub handle: DeviceHandle,
     /// The binding of each pin in shape order.
     pub pins: Vec<DigitalBinding>,
 }

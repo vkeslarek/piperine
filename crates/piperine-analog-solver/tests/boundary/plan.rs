@@ -9,7 +9,7 @@ use piperine_device_fixtures::analog::{FixtureModules};
 use piperine_device_fixtures::assembly::{Circuits, AssemblySolves};
 use std::collections::HashSet;
 
-use piperine_abi::caller::Handle;
+use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::CallModule;
 use piperine_abi::validate::{Rule, Validator};
 use piperine_abi::verify::VerifyVerdict;
@@ -113,10 +113,10 @@ fn an_analog_bind_error_names_its_entry() {
 fn every_fixture_shape_is_valid() {
     let m = FixtureModules::all();
     for (name, module) in PlanCircuits::valid(&m) {
-        let h = Handle::create(module, &[]).unwrap_or_else(|e| panic!("create {name}: {e}"));
+        let h = DeviceHandle::create(module, &[]).unwrap_or_else(|e| panic!("create {name}: {e}"));
         Validator::validate(h.shape()).unwrap_or_else(|e| panic!("{name}: {e}"));
     }
-    let h = Handle::create(m.bad_limit, &[]).expect("create");
+    let h = DeviceHandle::create(m.bad_limit, &[]).expect("create");
     assert_eq!(Validator::validate(h.shape()).expect_err("A3").rule, Rule::LimitCorrection);
 }
 
@@ -159,7 +159,7 @@ fn every_fixture_function_passes_the_partials_verifier() {
         ("tracer", m.tracer, 0, vec![PlanCircuits::real_bytes(0.7)]),
     ];
     for (name, module, k, input) in points {
-        let h = Handle::create(module, &[]).expect("create");
+        let h = DeviceHandle::create(module, &[]).expect("create");
         let verdict = VerifyVerdict::of_partials(&h, k, &input, 1e-6).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(verdict, VerifyVerdict::Exact, "{name}");
     }

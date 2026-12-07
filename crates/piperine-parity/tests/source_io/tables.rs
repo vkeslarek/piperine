@@ -178,7 +178,7 @@ fn the_table_diode_passes_the_partials_verifier() {
     // PI-10 AC 8 (the spec's Independent Test): the diode of `tests/tables/diode.msl` reads a measured table (`diode_iv.tbl`, 64
     // rows, `parse_table`) and a boot image (`boot.hex`, `parse_hex`); every function of its device passes `verify_partials`
     // at three bias points, the declared partial being the derivative of the cubic spline through the table.
-    use piperine_abi::caller::Handle;
+    use piperine_abi::caller::DeviceHandle;
     use piperine_abi::device::Access;
     use piperine_abi::raw::{RawShape, ambient, cell, part, role};
     use piperine_abi::verify::VerifyVerdict;
@@ -187,7 +187,7 @@ fn the_table_diode_passes_the_partials_verifier() {
     let diode = ParityProject::new(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/tables/diode.msl")).compile("TableDiodeBench").unwrap_or_else(|rejection| panic!("{rejection}"));
     let body = diode.ir.bodies().find(|body| body.name() == "TableDiode").expect("the diode body").id();
     let module = Modules::module(diode.compiled(), body).expect("the diode has a compiled module");
-    let handle = Handle::create(module, &[]).unwrap_or_else(|error| panic!("create the diode: {error}"));
+    let handle = DeviceHandle::create(module, &[]).unwrap_or_else(|error| panic!("create the diode: {error}"));
     let shape: &RawShape<'_> = handle.shape();
     let mut verified = 0;
     for (k, function) in shape.functions.iter().enumerate() {

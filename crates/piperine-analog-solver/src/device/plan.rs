@@ -8,7 +8,7 @@
 
 use std::collections::HashSet;
 
-use piperine_abi::caller::Handle;
+use piperine_abi::caller::DeviceHandle;
 use piperine_abi::device::Access;
 use piperine_abi::raw::{ShapeCell, DEFAULT, ShapeFunction, GROUND, RawShape, cell, input, kind, part, watch};
 use piperine_abi::validate::Validator;
@@ -36,7 +36,7 @@ pub struct AnalogInstance {
     /// Instance path used to identify the device and report errors.
     pub path: String,
     /// Device handle supplying the shape and analog functions.
-    pub handle: Handle,
+    pub handle: DeviceHandle,
     /// Pin bindings in the device shape's pin order.
     pub pins: Vec<AnalogBinding>,
 }
@@ -137,7 +137,7 @@ pub(crate) struct InputPlan {
 #[derive(Debug)]
 pub(crate) struct DeviceInstancePlan {
     pub path: String,
-    pub handle: Handle,
+    pub handle: DeviceHandle,
     pub functions: Vec<FnPlan>,
     pub terms: Vec<TermPlan>,
     pub inputs: Vec<InputPlan>,

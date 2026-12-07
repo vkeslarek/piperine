@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use piperine_abi::caller::Handle;
+use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::{kind, pin_flag, role};
 use piperine_digital_solver::error::DigitalError;
 use piperine_digital_solver::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
@@ -11,7 +11,7 @@ use piperine_digital_solver::plan::{DigitalBinding, DigitalPlan, DigitalInstance
 use piperine_digital_solver::tick::TickResolution;
 
 /// One device to place: its path, the live instance and `(pin name, net name)` wires.
-pub type Placed<'a> = (&'a str, Handle, Vec<(&'a str, &'a str)>);
+pub type Placed<'a> = (&'a str, DeviceHandle, Vec<(&'a str, &'a str)>);
 
 /// Binds placed devices into a digital plan by net name.
 pub struct PlanBinding;

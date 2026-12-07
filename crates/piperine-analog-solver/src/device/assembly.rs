@@ -86,7 +86,7 @@ impl FnState {
         }
         self.jacobian.fill(0.0);
         self.valid = false;
-        inst.handle.eval_packed(f.function_index, scratch, &mut self.out, &f.seed, &mut self.jacobian).map_err(|e| {
+        inst.handle.evaluate_packed(f.function_index, scratch, &mut self.out, &f.seed, &mut self.jacobian).map_err(|e| {
             AnalogError::device(format!("instance `{}`: function `{}` ({}): {e}", inst.path, f.name, f.origin))
         })?;
         self.read.clear();
@@ -712,7 +712,7 @@ impl ParamPins<'_> {
         let mut out: Vec<Vec<u8>> = f.write_lens.iter().map(|n| vec![0; *n]).collect();
         let mut output: Vec<&mut [u8]> = out.iter_mut().map(Vec::as_mut_slice).collect();
         let mut jac = vec![0.0; seed.len()];
-        inst.handle.eval(f.function_index, &input, &mut output, &seed, &mut jac).map_err(|e| {
+        inst.handle.evaluate(f.function_index, &input, &mut output, &seed, &mut jac).map_err(|e| {
             AnalogError::device(format!("instance `{}`: function `{}` ({}): {e}", inst.path, f.name, f.origin))
         })?;
         for (pi, p) in sf.partials.iter().enumerate() {

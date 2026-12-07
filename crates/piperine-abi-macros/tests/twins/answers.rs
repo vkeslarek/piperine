@@ -1,7 +1,7 @@
 //! `TwinAnswers`: what a device answers to the same read bytes, as text: the bytes and partials of each function and the
 //! commits and flow of each reaction.
 
-use piperine_abi::caller::Handle;
+use piperine_abi::caller::DeviceHandle;
 use piperine_abi::validate::Access;
 
 /// The answers of one instance over a fixed set of read points.
@@ -25,14 +25,14 @@ impl TwinAnswers {
     }
 
     /// The answers of every function and reaction of `handle`, one line per point.
-    pub fn of(handle: &mut Handle) -> Vec<String> {
+    pub fn of(handle: &mut DeviceHandle) -> Vec<String> {
         let mut lines = Self::functions(handle);
         lines.extend(Self::reactions(handle));
         lines
     }
 
     /// One line per function and point: the bytes of each write and the bits of each partial.
-    fn functions(handle: &Handle) -> Vec<String> {
+    fn functions(handle: &DeviceHandle) -> Vec<String> {
         let shape = handle.shape();
         let mut lines = Vec::new();
         for (k, function) in shape.functions.iter().enumerate() {
@@ -45,7 +45,7 @@ impl TwinAnswers {
                 let mut jacobian = vec![0.0; partials];
                 let slices: Vec<&[u8]> = input.iter().map(Vec::as_slice).collect();
                 let mut buffers: Vec<&mut [u8]> = output.iter_mut().map(Vec::as_mut_slice).collect();
-                let result = handle.eval(k as u32, &slices, &mut buffers, &vec![1u8; partials], &mut jacobian);
+                let result = handle.evaluate(k as u32, &slices, &mut buffers, &vec![1u8; partials], &mut jacobian);
                 let bits: Vec<u64> = jacobian.iter().map(|partial| partial.to_bits()).collect();
                 lines.push(format!("function {k} point {point}: {:?} writes={output:?} partials={bits:?}", result.map_err(|error| error.message)));
             }
@@ -54,7 +54,7 @@ impl TwinAnswers {
     }
 
     /// One line per reaction and point: the commits it made in order and what it asked of the analysis.
-    fn reactions(handle: &mut Handle) -> Vec<String> {
+    fn reactions(handle: &mut DeviceHandle) -> Vec<String> {
         let reactions = handle.shape().reactions.len();
         let mut lines = Vec::new();
         for k in 0..reactions {

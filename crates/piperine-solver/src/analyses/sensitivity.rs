@@ -276,7 +276,7 @@ impl<'a> ParamStampCollector<'a> {
             let mut jac = vec![0.0; f.partials.len()];
             let seed = vec![1u8; f.partials.len()];
             inst.handle
-                .eval(node.function_index, &input, &mut output, &seed, &mut jac)
+                .evaluate(node.function_index, &input, &mut output, &seed, &mut jac)
                 .map_err(|e| sens(format!("instance `{}`: function `{}`: {e}", inst.path, f.name.as_str())))?;
             for (pi, p) in f.partials.iter().enumerate() {
                 let (Some(r), Some(w)) = (f.reads.get(p.read as usize), f.writes.get(p.write as usize)) else { continue };

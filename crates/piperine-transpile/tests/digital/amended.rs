@@ -511,7 +511,7 @@ fn an_emit_commits_one_record_and_adds_no_microstep() {
 
 #[test]
 fn the_inductor_functions_pass_verify_partials() {
-    use piperine_abi::caller::Handle;
+    use piperine_abi::caller::DeviceHandle;
     use piperine_abi::verify::VerifyVerdict;
     use piperine_plan::Modules;
 
@@ -542,7 +542,7 @@ fn the_inductor_functions_pass_verify_partials() {
     let mut checked = 0;
     for (name, body) in [("Inductor", inductor), ("Vcvs", vcvs), ("FlowResistor", resistor)] {
         let module = Modules::module(&built.compiled, body).unwrap_or_else(|| panic!("{name} has a module"));
-        let handle = Handle::create(module, &[]).unwrap_or_else(|e| panic!("create {name}: {e}"));
+        let handle = DeviceHandle::create(module, &[]).unwrap_or_else(|e| panic!("create {name}: {e}"));
         for (k, f) in handle.shape().functions.iter().enumerate() {
             for point in &points {
                 let input: Vec<Vec<u8>> = (0..f.reads.len()).map(|i| point[i % point.len()].to_le_bytes().to_vec()).collect();

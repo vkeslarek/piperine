@@ -9,7 +9,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell as StdCell;
 use std::sync::OnceLock;
 
-use piperine_abi::caller::Handle;
+use piperine_abi::caller::DeviceHandle;
 use piperine_abi::layout::F64;
 use piperine_abi::raw::{ShapeCell, Created, DEFAULT, CallEval, GROUND, CallInstance, List, CallModule, Note, Partial, CallReact, Str, CallValue, cell, op, part, role, status};
 use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ShapeBuffer, ShapeRef, TermSpec};
@@ -114,7 +114,7 @@ impl Terms {
     fn assembly() -> Assembly {
         let mut netlist = AnalogNetlist::new();
         let nodes: Vec<_> = (0..3).map(|index| netlist.connect_node(NodeIdentifier::Anonymous(index))).collect();
-        let handle = Handle::create(Terms::module(), &[]).expect("create terms");
+        let handle = DeviceHandle::create(Terms::module(), &[]).expect("create terms");
         let pins = [Discrete(0), Discrete(1)].into_iter().chain(nodes.into_iter().map(Unknown)).collect();
         let instance = AnalogInstance { path: "terms".into(), handle, pins };
         Assembly::new(AnalogPlan::bind(vec![instance], &netlist).expect("bind"))

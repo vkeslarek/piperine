@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use piperine_abi::caller::{CallError, Handle};
+use piperine_abi::caller::{CallError, DeviceHandle};
 use piperine_abi::raw::CallModule;
 use piperine_interpreter::Interpreter;
 use piperine_ir::{Ir, IrBuilder};
@@ -84,15 +84,15 @@ impl Both {
     }
 
     /// An instance of each backend's module of `name`, at the defaults: `(interpreted, compiled)`.
-    pub fn instances(&self, name: &str) -> (Handle, Handle) {
-        let make = |m: &'static CallModule, what: &str| Handle::create(m, &[]).unwrap_or_else(|e| panic!("create {what} `{name}`: {e}"));
+    pub fn instances(&self, name: &str) -> (DeviceHandle, DeviceHandle) {
+        let make = |m: &'static CallModule, what: &str| DeviceHandle::create(m, &[]).unwrap_or_else(|e| panic!("create {what} `{name}`: {e}"));
         (make(self.interpreter_module(name), "interpreted"), make(self.compiled_module(name), "compiled"))
     }
 }
 
 impl Written {
     /// Runs function `k` of `h` on `input`; every partial is seeded unless `seed` says otherwise.
-    pub fn eval(h: &Handle, k: u32, input: &[Vec<u8>], seed: Option<&[u8]>) -> Result<Written, CallError> {
+    pub fn eval(h: &DeviceHandle, k: u32, input: &[Vec<u8>], seed: Option<&[u8]>) -> Result<Written, CallError> {
         let shape = h.shape();
         let f = shape.functions.get(k as usize).unwrap_or_else(|| panic!("no function {k}"));
         let lens = shape.cell_lens(&f.writes, piperine_abi::device::Access::FunctionWrite).expect("write lens");
@@ -102,7 +102,7 @@ impl Written {
         let mut writes: Vec<&mut [u8]> = cells.iter_mut().map(Vec::as_mut_slice).collect();
         let all = vec![1u8; n];
         let mut jac = vec![0.0; n];
-        h.eval(k, &reads, &mut writes, seed.unwrap_or(&all), &mut jac)?;
+        h.evaluate(k, &reads, &mut writes, seed.unwrap_or(&all), &mut jac)?;
         Ok(Written { cells, jacobian: jac })
     }
 }

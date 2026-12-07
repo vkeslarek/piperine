@@ -1,5 +1,5 @@
 //! Compiled reactions and drives, called through the ABI (checks C40, C71, C73, C74; and C109, the environment read by a reaction and a drive, planned and compiled): each test compiles small hand-built bodies, the one
-//! design shared by the five, and calls a reaction (or a drive) through `caller::Handle`,
+//! design shared by the five, and calls a reaction (or a drive) through `caller::DeviceHandle`,
 //! recording each commit the reaction makes as the solver would receive it. Expected commits are
 //! written from the source forms the bodies transcribe and from abi.md §5 and §6, never from
 //! the printer's text.
@@ -7,7 +7,7 @@
 
 use std::sync::{Arc, Mutex, OnceLock};
 
-use piperine_abi::caller::{CallError, CallerCommit, Handle};
+use piperine_abi::caller::{CallError, CallerCommit, DeviceHandle};
 use piperine_abi::device::Access;
 use piperine_abi::raw::{ShapeCell, List, CallModule, ShapeStatement, cell, status, statement_flag};
 use piperine_abi::raw::{ambient, part};
@@ -247,7 +247,7 @@ impl ReactionRun {
     /// Runs reaction `k` of `handle` with each read cell given by the name of its pin; returns what
     /// it committed in order, or the call's error. The reads a reaction declares are found in the
     /// shape, so the test does not depend on their order.
-    fn react(handle: &mut Handle, k: u32, given: &[(&str, Vec<u8>)]) -> (Result<(), CallError>, Vec<Made>) {
+    fn react(handle: &mut DeviceHandle, k: u32, given: &[(&str, Vec<u8>)]) -> (Result<(), CallError>, Vec<Made>) {
         let shape = handle.shape();
         let reaction = ReactionRun::items(&shape.reactions)[k as usize];
         let mut input: Vec<Vec<u8>> = Vec::new();
@@ -268,14 +268,14 @@ impl ReactionRun {
         (result, made)
     }
 
-    fn instance(name: &str) -> Handle {
-        Handle::create(ReactionRun::module(name), &[]).unwrap_or_else(|e| panic!("create {name}: {e}"))
+    fn instance(name: &str) -> DeviceHandle {
+        DeviceHandle::create(ReactionRun::module(name), &[]).unwrap_or_else(|e| panic!("create {name}: {e}"))
     }
 
     /// Runs the event function `name` of `handle`, each cell it reads given by the name of its pin and
     /// its part (`CHANGED` is one `bool` byte, a carrier's `VALUE` its pin bytes); returns the
     /// `CHANGED` byte of the event pin it writes.
-    fn run_event(handle: &Handle, name: &str, given: &[(&str, u32, Vec<u8>)]) -> u8 {
+    fn run_event(handle: &DeviceHandle, name: &str, given: &[(&str, u32, Vec<u8>)]) -> u8 {
         let shape = handle.shape();
         let k = ReactionRun::items(&shape.functions).iter().position(|f| f.name.as_str() == name).unwrap_or_else(|| panic!("no function `{name}`"));
         let function = ReactionRun::items(&shape.functions)[k];
@@ -292,7 +292,7 @@ impl ReactionRun {
         let lens = shape.cell_lens(&function.writes, Access::FunctionWrite).expect("write lens");
         let mut cells: Vec<Vec<u8>> = lens.iter().map(|len| vec![0u8; *len]).collect();
         let mut writes: Vec<&mut [u8]> = cells.iter_mut().map(Vec::as_mut_slice).collect();
-        handle.eval(k as u32, &reads, &mut writes, &[], &mut []).unwrap_or_else(|e| panic!("{e}"));
+        handle.evaluate(k as u32, &reads, &mut writes, &[], &mut []).unwrap_or_else(|e| panic!("{e}"));
         cells[0][0]
     }
 }
@@ -398,7 +398,7 @@ fn a_panic_in_compiled_code_is_a_fault_and_the_instance_survives() {
         let reads: Vec<&[u8]> = reads.iter().map(Vec::as_slice).collect();
         let mut out = vec![vec![0u8; lens[0]]];
         let mut writes: Vec<&mut [u8]> = out.iter_mut().map(Vec::as_mut_slice).collect();
-        h.eval(0, &reads, &mut writes, &[], &mut [])?;
+        h.evaluate(0, &reads, &mut writes, &[], &mut [])?;
         Ok(out.remove(0))
     };
     let error = call(8, 0).expect_err("a division by zero is a fault");

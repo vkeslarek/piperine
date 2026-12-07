@@ -83,7 +83,7 @@ fn an_unwritten_element_reads_its_initial_value_and_previous() {
 
 use std::sync::OnceLock;
 
-use piperine_abi::caller::Handle;
+use piperine_abi::caller::DeviceHandle;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BIT, BYTE};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
@@ -108,12 +108,12 @@ impl Kit {
     /// An instance of `D` named `path` whose pins are bound as `pins`.
     fn instance<D: DeviceImplementation>(path: &str, library: &'static OnceLock<CallModule>, name: &'static str, pins: Vec<DigitalBinding>) -> DigitalInstancePlan {
         let module = ShapeParts::module_of::<D>(library, name);
-        DigitalInstancePlan { path: path.to_string(), handle: Handle::create(module, &[]).expect("a fixture device creates"), pins }
+        DigitalInstancePlan { path: path.to_string(), handle: DeviceHandle::create(module, &[]).expect("a fixture device creates"), pins }
     }
 
     /// An instance named `path` of the compiled `module` whose pins are bound as `pins`.
     fn placed(path: &str, module: &'static CallModule, pins: Vec<DigitalBinding>) -> DigitalInstancePlan {
-        DigitalInstancePlan { path: path.to_string(), handle: Handle::create(module, &[]).expect("a fixture device creates"), pins }
+        DigitalInstancePlan { path: path.to_string(), handle: DeviceHandle::create(module, &[]).expect("a fixture device creates"), pins }
     }
 
     /// An engine over `nets` and `instances`, started.

@@ -1,5 +1,5 @@
 //! The worked examples of abi.md §11.1 to §11.6 as fixtures: each device, called through
-//! `module::<D>` and `caller::Handle`, produces the values and partials its
+//! `module::<D>` and `caller::DeviceHandle`, produces the values and partials its
 //! text states at one hand-computed point, the flip-flop and the comparator
 //! commit what they state, every shape passes `validate`, and every function
 //! with a partial passes the finite-difference verifier.
@@ -10,7 +10,7 @@ use piperine_device_fixtures::circuit::{Capacitor, Resistor};
 use piperine_device_fixtures::digital::DataFlipFlop;
 use piperine_device_fixtures::examples::{DigitalToAnalog, LimitingDiode, ShapeParts};
 use piperine_device_fixtures::mixed_design::Comparator;
-use piperine_abi::caller::{CallerCommit, Handle};
+use piperine_abi::caller::{CallerCommit, DeviceHandle};
 use piperine_abi::device::{Access, DeviceFlow};
 use piperine_abi::layout::{HIGH, LOW};
 use piperine_abi::raw::{CallModule, status};
@@ -39,14 +39,14 @@ fn worked_examples_produce_their_stated_values() {
     let [m_r, m_d, m_c, m_ff, m_cmp, m_dac] = ExampleChecks::modules();
 
     // 11.1: i = v / r at v = 1.5 V, r = 1 kΩ.
-    let r = Handle::create(m_r, &[]).unwrap();
+    let r = DeviceHandle::create(m_r, &[]).unwrap();
     let (out, jac) = ExampleChecks::eval(&r, 0, &[ExampleChecks::real_bytes(1.2), ExampleChecks::real_bytes(-0.3), ExampleChecks::real_bytes(1e3)]);
     ExampleChecks::close(ExampleChecks::as_real(&out[0]), 1.5e-3, "resistor i");
     assert_eq!(jac, [1e-3, -1e-3, -1.5e-6]);
 
     // 11.2 fn 0: v = 0.8 above vcrit, LAST = 0.6 held (AGE 1, not STATIC): limited to
     // 0.6 + nvt·ln(1 + 0.2/nvt) = 0.6560340016200957.
-    let d = Handle::create(m_d, &[]).unwrap();
+    let d = DeviceHandle::create(m_d, &[]).unwrap();
     let (out, jac) = ExampleChecks::eval(&d, 0, &[ExampleChecks::real_bytes(0.8), ExampleChecks::real_bytes(0.0), ExampleChecks::real_bytes(IS), ExampleChecks::real_bytes(1.0), ExampleChecks::real_bytes(T), ExampleChecks::real_bytes(0.6), vec![1], vec![0]]);
     ExampleChecks::close(ExampleChecks::as_real(&out[0]), 0.8, "diode PROPOSED");
     ExampleChecks::close(ExampleChecks::as_real(&out[1]), 0.6560340016200957, "diode LIMITED");
@@ -70,14 +70,14 @@ fn worked_examples_produce_their_stated_values() {
     ExampleChecks::close(ExampleChecks::as_real(&out[0]), 0.03213847445616335, "diode W0 gd");
 
     // 11.3: q = c·v at c = 2 nF, v = 0.6 V.
-    let c = Handle::create(m_c, &[]).unwrap();
+    let c = DeviceHandle::create(m_c, &[]).unwrap();
     let (out, jac) = ExampleChecks::eval(&c, 0, &[ExampleChecks::real_bytes(0.7), ExampleChecks::real_bytes(0.1), ExampleChecks::real_bytes(2e-9)]);
     ExampleChecks::close(ExampleChecks::as_real(&out[0]), 1.2e-9, "capacitor q");
     ExampleChecks::close(jac[2], 0.6, "capacitor dq/dc");
     assert_eq!(&jac[..2], [2e-9, -2e-9]);
 
     // 11.4: a rising, changed clock fires `rise`; anything else does not.
-    let mut ff = Handle::create(m_ff, &[]).unwrap();
+    let mut ff = DeviceHandle::create(m_ff, &[]).unwrap();
     let (out, _) = ExampleChecks::eval(&ff, 0, &[HIGH.to_vec(), LOW.to_vec(), vec![1]]);
     assert_eq!(out[0], [1]);
     for (now, prev, changed) in [(HIGH, LOW, 0u8), (LOW, HIGH, 1), (HIGH, HIGH, 1)] {
@@ -89,7 +89,7 @@ fn worked_examples_produce_their_stated_values() {
     assert_eq!(ExampleChecks::react(&mut ff, 0, &[LOW.to_vec()]), (DeviceFlow::Continue, vec![(0, 0, LOW.to_vec(), 0.0)]));
 
     // 11.5: W0 = inp − inn, W1 = −W0; `up` commits HIGH, `down` LOW.
-    let mut cmp = Handle::create(m_cmp, &[]).unwrap();
+    let mut cmp = DeviceHandle::create(m_cmp, &[]).unwrap();
     let (out, jac) = ExampleChecks::eval(&cmp, 0, &[ExampleChecks::real_bytes(0.3), ExampleChecks::real_bytes(0.1)]);
     ExampleChecks::close(ExampleChecks::as_real(&out[0]), 0.2, "comparator W0");
     ExampleChecks::close(ExampleChecks::as_real(&out[1]), -0.2, "comparator W1");
@@ -98,7 +98,7 @@ fn worked_examples_produce_their_stated_values() {
     assert_eq!(ExampleChecks::react(&mut cmp, 1, &[]), (DeviceFlow::Continue, vec![(0, 0, LOW.to_vec(), 0.0)]));
 
     // 11.6: code 128 of 255 against vref 2 V: T0 = f, T1 = v(out) − k·vref.
-    let dac = Handle::create(m_dac, &[]).unwrap();
+    let dac = DeviceHandle::create(m_dac, &[]).unwrap();
     let k = 128.0 / 255.0;
     let (out, jac) = ExampleChecks::eval(&dac, 0, &[vec![128], ExampleChecks::real_bytes(0.4), ExampleChecks::real_bytes(1e-3), ExampleChecks::real_bytes(2.0)]);
     ExampleChecks::close(ExampleChecks::as_real(&out[0]), 1e-3, "dac T0");
@@ -111,7 +111,7 @@ fn worked_examples_pass_validation() {
     for m in ExampleChecks::modules() {
         let proto = m.prototype();
         assert_eq!(Validator::validate(proto), Ok(()), "prototype of {}", m.name().as_str());
-        let h = Handle::create(m, &[]).unwrap_or_else(|e| panic!("create {}: {e}", m.name().as_str()));
+        let h = DeviceHandle::create(m, &[]).unwrap_or_else(|e| panic!("create {}: {e}", m.name().as_str()));
         assert_eq!(Validator::validate(h.shape()), Ok(()), "shape of {}", m.name().as_str());
     }
 }
@@ -129,11 +129,11 @@ fn worked_examples_pass_the_partials_verifier() {
         (m_dac, 0, vec![vec![128], ExampleChecks::real_bytes(0.4), ExampleChecks::real_bytes(1e-3), ExampleChecks::real_bytes(2.0)]),
     ];
     for (m, k, point) in cases {
-        let h = Handle::create(m, &[]).unwrap();
+        let h = DeviceHandle::create(m, &[]).unwrap();
         assert_eq!(VerifyVerdict::of_partials(&h, k, &point, 1e-6), Ok(VerifyVerdict::Exact), "{} fn {k}", m.name().as_str());
     }
     // The diode's limiter at an active point is skipped, not compared.
-    let d = Handle::create(m_d, &[]).unwrap();
+    let d = DeviceHandle::create(m_d, &[]).unwrap();
     let active = vec![ExampleChecks::real_bytes(0.8), ExampleChecks::real_bytes(0.0), ExampleChecks::real_bytes(IS), ExampleChecks::real_bytes(1.0), ExampleChecks::real_bytes(T), ExampleChecks::real_bytes(0.6), vec![1], vec![0]];
     assert_eq!(VerifyVerdict::of_partials(&d, 0, &active, 1e-6), Ok(VerifyVerdict::Skipped { limit: 0 }));
 }
@@ -160,7 +160,7 @@ impl ExampleChecks {
     }
 
     /// Calls function `k` with every partial seeded; returns each write's bytes and `jac`.
-    fn eval(h: &Handle, k: u32, reads: &[Vec<u8>]) -> (Vec<Vec<u8>>, Vec<f64>) {
+    fn eval(h: &DeviceHandle, k: u32, reads: &[Vec<u8>]) -> (Vec<Vec<u8>>, Vec<f64>) {
         let func = *h.shape().functions.get(k as usize).expect("the function exists");
         let lens = h.shape().cell_lens(&func.writes, Access::FunctionWrite).expect("valid writes");
         let mut out: Vec<Vec<u8>> = lens.iter().map(|n| vec![0u8; *n]).collect();
@@ -168,7 +168,7 @@ impl ExampleChecks {
         let mut jac = vec![0.0; n];
         let input: Vec<&[u8]> = reads.iter().map(Vec::as_slice).collect();
         let mut outs: Vec<&mut [u8]> = out.iter_mut().map(Vec::as_mut_slice).collect();
-        h.eval(k, &input, &mut outs, &vec![1; n], &mut jac).expect("eval");
+        h.evaluate(k, &input, &mut outs, &vec![1; n], &mut jac).expect("eval");
         (out, jac)
     }
 
@@ -183,7 +183,7 @@ impl ExampleChecks {
     }
 
     /// Runs reaction `k`; returns its flow and its commits.
-    fn react(h: &mut Handle, k: u32, reads: &[Vec<u8>]) -> (DeviceFlow, Commits) {
+    fn react(h: &mut DeviceHandle, k: u32, reads: &[Vec<u8>]) -> (DeviceFlow, Commits) {
         let mut seen = Vec::new();
         let mut sink = |c: CallerCommit<'_>| {
             seen.push((c.statement, c.offset, c.bytes.to_vec(), c.after));

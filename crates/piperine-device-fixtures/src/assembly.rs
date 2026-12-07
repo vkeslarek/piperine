@@ -4,7 +4,7 @@
 //! for comparing stamps against hand-computed values.
 
 use ndarray::Array1;
-use piperine_abi::caller::Handle;
+use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::CallModule;
 use piperine_analog_solver::convergence::NoDamping;
 use piperine_analog_solver::device::{AnalogBinding, AnalogInstance, AssemblyAmbient, Assembly, DdtStage};
@@ -96,7 +96,7 @@ impl Circuits {
 
     /// An instance of `module` at `path` with these bindings.
     pub fn instance(path: &str, module: &'static CallModule, pins: Vec<AnalogBinding>) -> AnalogInstance {
-        let handle = Handle::create(module, &[]).unwrap_or_else(|e| panic!("create {path}: {e}"));
+        let handle = DeviceHandle::create(module, &[]).unwrap_or_else(|e| panic!("create {path}: {e}"));
         AnalogInstance { path: path.into(), handle, pins }
     }
 
@@ -108,7 +108,7 @@ impl Circuits {
     /// An instance whose `tag` param (pin 0) is `tag`, for the recording fixtures.
     pub fn tagged(path: &str, module: &'static CallModule, tag: u64, pins: Vec<AnalogBinding>) -> AnalogInstance {
         let bytes = (tag as f64).to_le_bytes();
-        let handle = Handle::create(module, &[(0, &bytes)]).unwrap_or_else(|e| panic!("create {path}: {e}"));
+        let handle = DeviceHandle::create(module, &[(0, &bytes)]).unwrap_or_else(|e| panic!("create {path}: {e}"));
         AnalogInstance { path: path.into(), handle, pins }
     }
 

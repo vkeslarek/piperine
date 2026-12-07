@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use piperine_abi::caller::{CallError, Handle};
+use piperine_abi::caller::{CallError, DeviceHandle};
 use piperine_abi::raw::CallModule;
 use piperine_interpreter::Interpreter;
 use piperine_ir::{
@@ -89,8 +89,8 @@ impl Models {
     }
 
     /// An instance of `name` at its defaults.
-    pub fn instance(&self, name: &str) -> Handle {
-        Handle::create(self.module(name), &[]).unwrap_or_else(|e| panic!("create `{name}`: {e}"))
+    pub fn instance(&self, name: &str) -> DeviceHandle {
+        DeviceHandle::create(self.module(name), &[]).unwrap_or_else(|e| panic!("create `{name}`: {e}"))
     }
 }
 
@@ -110,7 +110,7 @@ pub enum In {
 impl Models {
     /// Runs function `k` of `h` on `input`, every partial seeded unless `seed` is given. Every
     /// write is an `F64` (terms, `PROPOSED`/`LIMITED`, `RE`/`IM`).
-    pub fn eval(h: &Handle, k: u32, input: &[In], seed: Option<&[u8]>) -> Result<Out, CallError> {
+    pub fn eval(h: &DeviceHandle, k: u32, input: &[In], seed: Option<&[u8]>) -> Result<Out, CallError> {
         let f = h.shape().functions.get(k as usize).unwrap_or_else(|| panic!("no function {k}"));
         let (writes, partials) = (f.writes.len(), f.partials.len());
         let bytes: Vec<Vec<u8>> = input
@@ -126,7 +126,7 @@ impl Models {
         let all = vec![1u8; partials];
         let seed = seed.unwrap_or(&all);
         let mut jac = vec![0.0; partials];
-        h.eval(k, &input, &mut output, seed, &mut jac)?;
+        h.evaluate(k, &input, &mut output, seed, &mut jac)?;
         Ok(Out { values: out.iter().map(|b| f64::from_le_bytes(*b)).collect(), jacobian: jac })
     }
 

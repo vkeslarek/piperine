@@ -9,7 +9,7 @@ use piperine_device_fixtures::binding::{Placed, PlanBinding};
 use std::cell::RefCell;
 use std::sync::OnceLock;
 
-use piperine_abi::caller::Handle;
+use piperine_abi::caller::DeviceHandle;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::layout::{BIT, HIGH, LOW};
 use piperine_abi::lens::FunctionFrameLens;
@@ -107,8 +107,8 @@ impl Driver {
     }
 
     /// A live instance.
-    fn handle() -> Handle {
-        Handle::create(ShapeParts::module_of::<Driver>(&DRIVER, "driver"), &[]).expect("a stub creates")
+    fn handle() -> DeviceHandle {
+        DeviceHandle::create(ShapeParts::module_of::<Driver>(&DRIVER, "driver"), &[]).expect("a stub creates")
     }
 }
 
@@ -149,8 +149,8 @@ impl Keeper {
     }
 
     /// A live instance.
-    fn handle() -> Handle {
-        Handle::create(ShapeParts::module_of::<Keeper>(&KEEPER, "keeper"), &[]).expect("a stub creates")
+    fn handle() -> DeviceHandle {
+        DeviceHandle::create(ShapeParts::module_of::<Keeper>(&KEEPER, "keeper"), &[]).expect("a stub creates")
     }
 }
 
@@ -194,8 +194,8 @@ impl Resolver {
     }
 
     /// A live instance.
-    fn handle() -> Handle {
-        Handle::create(ShapeParts::module_of::<Resolver>(&RESOLVER, "resolver"), &[]).expect("a stub creates")
+    fn handle() -> DeviceHandle {
+        DeviceHandle::create(ShapeParts::module_of::<Resolver>(&RESOLVER, "resolver"), &[]).expect("a stub creates")
     }
 
     /// The fold over the present drives' values, as a `BIT`.
@@ -249,8 +249,8 @@ impl Oscillator {
     }
 
     /// A live instance.
-    fn handle() -> Handle {
-        Handle::create(ShapeParts::module_of::<Oscillator>(&OSCILLATOR, "oscillator"), &[]).expect("a stub creates")
+    fn handle() -> DeviceHandle {
+        DeviceHandle::create(ShapeParts::module_of::<Oscillator>(&OSCILLATOR, "oscillator"), &[]).expect("a stub creates")
     }
 }
 

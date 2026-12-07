@@ -1,5 +1,5 @@
 //! The compiled functions against the interpreter's (and the edge case on MSL names the printer generates; checks C33, C35, C41, C104): every function
-//! of the five M1 bodies is evaluated through `caller::Handle` on the interpreter's module and on
+//! of the five M1 bodies is evaluated through `caller::DeviceHandle` on the interpreter's module and on
 //! the compiled one with the same input bytes, at three bias points and over a seeded sweep of
 //! 300 more (wide and negative biases, `LAST` on both sides of 0 and of the diode's `vcrit`, every
 //! arm of `pnjlim` reached), the six `AGE`/`STATIC` cases of a `limit` included, with every
@@ -11,7 +11,7 @@
 //! give the interpreter's bytes the same way.
 #![cfg(unix)]
 
-use piperine_abi::caller::Handle;
+use piperine_abi::caller::DeviceHandle;
 use piperine_abi::device::Access;
 use piperine_abi::raw::{ShapeCell, RawShape, ambient, cell, part, role};
 use piperine_abi::verify::VerifyVerdict;
@@ -246,7 +246,7 @@ fn every_compiled_function_passes_verify_partials() {
     let both = Both::five();
     let mut checked = 0;
     for body in both.bodies() {
-        let handle = Handle::create(both.compiled_module(&body), &[]).unwrap_or_else(|e| panic!("create {body}: {e}"));
+        let handle = DeviceHandle::create(both.compiled_module(&body), &[]).unwrap_or_else(|e| panic!("create {body}: {e}"));
         let shape = handle.shape();
         for (k, f) in shape.functions.iter().enumerate() {
             let mut exact = 0;

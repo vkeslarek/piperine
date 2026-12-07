@@ -6,7 +6,7 @@
 
 use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::mixed_design;
-use piperine_abi::caller::Handle;
+use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::CallModule;
 use piperine_abi::validate::Validator;
 use piperine_abi::verify::VerifyVerdict;
@@ -14,7 +14,7 @@ use piperine_abi::verify::VerifyVerdict;
 #[test]
 fn every_device_function_passes_the_partials_verifier() {
     for (name, module, k, points) in DeviceCalls::table() {
-        let handle = Handle::create(module, &[]).unwrap_or_else(|e| panic!("create {name}: {e}"));
+        let handle = DeviceHandle::create(module, &[]).unwrap_or_else(|e| panic!("create {name}: {e}"));
         for (i, point) in points.iter().enumerate() {
             let verdict = VerifyVerdict::of_partials(&handle, k, point, 1.0e-6)
                 .unwrap_or_else(|e| panic!("{name} point {i}: the function faulted: {e}"));
@@ -27,7 +27,7 @@ fn every_device_function_passes_the_partials_verifier() {
 fn every_device_shape_is_valid() {
     for (name, module, _, _) in DeviceCalls::table() {
         Validator::validate(module.prototype()).unwrap_or_else(|e| panic!("{name} prototype: {e}"));
-        let handle = Handle::create(module, &[]).unwrap_or_else(|e| panic!("create {name}: {e}"));
+        let handle = DeviceHandle::create(module, &[]).unwrap_or_else(|e| panic!("create {name}: {e}"));
         Validator::validate(handle.shape()).unwrap_or_else(|e| panic!("{name} instance: {e}"));
     }
 }

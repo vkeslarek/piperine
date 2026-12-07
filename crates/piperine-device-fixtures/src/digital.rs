@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use piperine_abi::caller::Handle;
+use piperine_abi::caller::DeviceHandle;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BIT, BYTE, F64, HIGH, LOW};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
@@ -68,7 +68,7 @@ impl Inverter {
     }
 
     /// An instance of the device.
-    pub fn handle() -> Handle {
+    pub fn handle() -> DeviceHandle {
         DeviceParts::make::<Inverter>(&INVERTER, "inverter")
     }
 }
@@ -121,7 +121,7 @@ impl And2 {
     }
 
     /// An instance of the device.
-    pub fn handle() -> Handle {
+    pub fn handle() -> DeviceHandle {
         DeviceParts::make::<And2>(&AND2, "and2")
     }
 }
@@ -174,7 +174,7 @@ impl Or2 {
     }
 
     /// An instance of the device.
-    pub fn handle() -> Handle {
+    pub fn handle() -> DeviceHandle {
         DeviceParts::make::<Or2>(&OR2, "or2")
     }
 }
@@ -241,7 +241,7 @@ impl DataFlipFlop {
     }
 
     /// An instance of the device.
-    pub fn handle() -> Handle {
+    pub fn handle() -> DeviceHandle {
         DeviceParts::make::<DataFlipFlop>(&DFF, "dff")
     }
 }
@@ -310,7 +310,7 @@ impl Timer {
     }
 
     /// An instance of the device.
-    pub fn handle() -> Handle {
+    pub fn handle() -> DeviceHandle {
         DeviceParts::make::<Timer>(&TIMER, "timer")
     }
 }
@@ -376,7 +376,7 @@ impl Counter {
     }
 
     /// An instance of the device.
-    pub fn handle() -> Handle {
+    pub fn handle() -> DeviceHandle {
         DeviceParts::make::<Counter>(&COUNTER, "counter")
     }
 }
@@ -435,7 +435,7 @@ impl DriveDisjunction {
     }
 
     /// An instance of the device.
-    pub fn handle() -> Handle {
+    pub fn handle() -> DeviceHandle {
         DeviceParts::make::<DriveDisjunction>(&DRIVE_DISJUNCTION, "resolver")
     }
 }
@@ -489,7 +489,7 @@ impl Successor {
     }
 
     /// An instance of the device.
-    pub fn handle() -> Handle {
+    pub fn handle() -> DeviceHandle {
         DeviceParts::make::<Successor>(&SUCC, "succ")
     }
 }
@@ -543,7 +543,7 @@ impl MultiRecorder {
     }
 
     /// An instance of the device.
-    pub fn handle() -> Handle {
+    pub fn handle() -> DeviceHandle {
         DeviceParts::make::<MultiRecorder>(&RECORDER, "recorder")
     }
 }
@@ -599,7 +599,7 @@ impl SettleRecorder {
     }
 
     /// An instance of the device.
-    pub fn handle() -> Handle {
+    pub fn handle() -> DeviceHandle {
         DeviceParts::make::<SettleRecorder>(&SETTLE_RECORDER, "settle_recorder")
     }
 }
@@ -655,7 +655,7 @@ impl CheckedParameter {
     }
 
     /// An instance of the device.
-    pub fn handle() -> Handle {
+    pub fn handle() -> DeviceHandle {
         DeviceParts::make::<CheckedParameter>(&CHECKED, "checked")
     }
 }
@@ -712,7 +712,7 @@ impl BitFaulty {
     }
 
     /// An instance of the device.
-    pub fn handle() -> Handle {
+    pub fn handle() -> DeviceHandle {
         DeviceParts::make::<BitFaulty>(&FAULTY, "faulty")
     }
 }
@@ -771,7 +771,7 @@ impl Sampler {
     }
 
     /// An instance of the device.
-    pub fn handle() -> Handle {
+    pub fn handle() -> DeviceHandle {
         DeviceParts::make::<Sampler>(&SAMPLER, "sampler")
     }
 }
@@ -827,7 +827,7 @@ impl Stub {
     }
 
     /// An instance of the device.
-    pub fn handle() -> Handle {
+    pub fn handle() -> DeviceHandle {
         DeviceParts::make::<Stub>(&STUB, "stub")
     }
 }
@@ -888,7 +888,7 @@ impl Odd {
     }
 
     /// An instance of the device.
-    pub fn handle() -> Handle {
+    pub fn handle() -> DeviceHandle {
         DeviceParts::make::<Odd>(&ODD, "odd")
     }
 }
@@ -968,7 +968,7 @@ impl Rogue {
     }
 
     /// An instance of the device.
-    pub fn handle() -> Handle {
+    pub fn handle() -> DeviceHandle {
         let module = ROGUE.get_or_init(|| {
             // SAFETY: `Rogue::shape` is a valid shape that lives for the process (a `OnceLock` static), and the four
             // functions above keep the contracts of ABI §2.
@@ -984,7 +984,7 @@ impl Rogue {
                 )
             }
         });
-        Handle::create(module, &[]).expect("a fixture device creates")
+        DeviceHandle::create(module, &[]).expect("a fixture device creates")
     }
 }
 
@@ -1016,7 +1016,7 @@ impl Setter {
     }
 
     /// An instance of the device.
-    pub fn handle() -> Handle {
+    pub fn handle() -> DeviceHandle {
         DeviceParts::make::<Setter>(&SETTER, "setter")
     }
 }
@@ -1084,7 +1084,7 @@ impl PulseGenerator {
     }
 
     /// An instance of the device.
-    pub fn handle() -> Handle {
+    pub fn handle() -> DeviceHandle {
         DeviceParts::make::<PulseGenerator>(&PULSER, "pulser")
     }
 }
@@ -1143,7 +1143,7 @@ impl Settler {
     }
 
     /// An instance of the device.
-    pub fn handle() -> Handle {
+    pub fn handle() -> DeviceHandle {
         DeviceParts::make::<Settler>(&SETTLER, "settler")
     }
 }
@@ -1211,7 +1211,7 @@ impl SettleEvent {
     }
 
     /// An instance of the device.
-    pub fn handle() -> Handle {
+    pub fn handle() -> DeviceHandle {
         DeviceParts::make::<SettleEvent>(&SETTLE_EVENT, "settle_event")
     }
 }
@@ -1268,7 +1268,7 @@ impl LaterDelayed {
     }
 
     /// An instance of the device.
-    pub fn handle() -> Handle {
+    pub fn handle() -> DeviceHandle {
         DeviceParts::make::<LaterDelayed>(&DELAYED, "delayed")
     }
 }
@@ -1323,7 +1323,7 @@ impl Lagged {
     }
 
     /// An instance of the device.
-    pub fn handle() -> Handle {
+    pub fn handle() -> DeviceHandle {
         DeviceParts::make::<Lagged>(&LAGGED, "lagged")
     }
 }
@@ -1379,7 +1379,7 @@ impl ClockWatch {
     }
 
     /// An instance of the device.
-    pub fn handle() -> Handle {
+    pub fn handle() -> DeviceHandle {
         DeviceParts::make::<ClockWatch>(&CLOCKWATCH, "clockwatch")
     }
 }
@@ -1435,7 +1435,7 @@ impl Rearm {
     }
 
     /// An instance of the device.
-    pub fn handle() -> Handle {
+    pub fn handle() -> DeviceHandle {
         DeviceParts::make::<Rearm>(&REARM, "rearm")
     }
 }
@@ -1504,8 +1504,8 @@ impl DeviceParts {
     }
 
     /// An instance of `D` with no param values.
-    fn make<D: DeviceImplementation>(slot: &'static OnceLock<CallModule>, name: &'static str) -> Handle {
-        Handle::create(DeviceParts::module_of::<D>(slot, name), &[]).expect("a fixture device creates")
+    fn make<D: DeviceImplementation>(slot: &'static OnceLock<CallModule>, name: &'static str) -> DeviceHandle {
+        DeviceHandle::create(DeviceParts::module_of::<D>(slot, name), &[]).expect("a fixture device creates")
     }
 
     /// The edge test of a rising-edge function's frame: value, previous, changed.

@@ -9,7 +9,7 @@
 use std::cell::Cell as StdCell;
 use std::ffi::c_void;
 
-use piperine_abi::caller::{CallerCommit, Handle};
+use piperine_abi::caller::{CallerCommit, DeviceHandle};
 use piperine_abi::device::{DeviceEval, DeviceFactory, DeviceFlow, DeviceReact, DeviceValues, Factory, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BIT, F64, HIGH};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
@@ -137,23 +137,23 @@ fn create_goes_through_the_factory_and_validates() {
     let (_, m) = Gain::module("gain3", 3.0);
 
     // The values reach the factory's `create`: scale 4 instead of the default 1.
-    let h = Handle::create(m, &[(0, &4.0f64.to_le_bytes())]).expect("create with a value");
+    let h = DeviceHandle::create(m, &[(0, &4.0f64.to_le_bytes())]).expect("create with a value");
     assert_eq!(GainFactory::out(&h, 0.5, 4.0), (6.0, [12.0, 1.5]), "k·scale·x with k = 3, scale = 4");
-    let d = Handle::create(m, &[]).expect("create at defaults");
+    let d = DeviceHandle::create(m, &[]).expect("create at defaults");
     assert_eq!(GainFactory::out(&d, 0.5, 1.0), (1.5, [3.0, 1.5]), "k·scale·x with the default scale 1");
 
     // The value checks of `module::<D>`.
-    let err = Handle::create(m, &[(1, &[0u8; 8])]).expect_err("a value for a port");
+    let err = DeviceHandle::create(m, &[(1, &[0u8; 8])]).expect_err("a value for a port");
     assert_eq!(err.status, status::FAULT);
     assert!(err.message.contains("not a PARAM pin"), "{}", err.message);
-    let err = Handle::create(m, &[(0, &[0u8; 4])]).expect_err("a value of the wrong length");
+    let err = DeviceHandle::create(m, &[(0, &[0u8; 4])]).expect_err("a value of the wrong length");
     assert_eq!(err.status, status::FAULT);
     assert!(err.message.contains("has 4 bytes, its layout 8"), "{}", err.message);
 
     // The created shape is validated.
     let broken: &'static BrokenGain = Box::leak(Box::new(BrokenGain { prototype: GainFactory::broken_shape() }));
     let m = Box::leak(Box::new(Thunk::module_with("broken", broken)));
-    let err = Handle::create(m, &[]).expect_err("an invalid created shape");
+    let err = DeviceHandle::create(m, &[]).expect_err("an invalid created shape");
     assert_eq!(err.status, status::FAULT);
     assert!(err.message.starts_with("the created shape is invalid"), "{}", err.message);
 }
@@ -164,18 +164,18 @@ fn eval_and_react_run_the_created_instance() {
     let (_, m5) = Gain::module("gain5", 5.0);
     let before = DROPS.with(|d| d.get());
     {
-        let a = Handle::create(m2, &[]).expect("create");
-        let mut b = Handle::create(m5, &[]).expect("create");
+        let a = DeviceHandle::create(m2, &[]).expect("create");
+        let mut b = DeviceHandle::create(m5, &[]).expect("create");
 
         // One device type, two results: each module evaluates with its own k.
         assert_eq!(GainFactory::out(&a, 1.5, 1.0), (3.0, [2.0, 3.0]));
         assert_eq!(GainFactory::out(&b, 1.5, 1.0), (7.5, [5.0, 7.5]));
 
         // A panic in the factory's eval is a FAULT with its message; nothing unwinds.
-        let err = a.eval(1, &[], &mut [], &[], &mut []).expect_err("a panic");
+        let err = a.evaluate(1, &[], &mut [], &[], &mut []).expect_err("a panic");
         assert_eq!(err.status, status::FAULT);
         assert_eq!(err.message, "panic: gain 2 panicked on purpose");
-        let err = b.eval(2, &[], &mut [], &[], &mut []).expect_err("a fault");
+        let err = b.evaluate(2, &[], &mut [], &[], &mut []).expect_err("a fault");
         assert_eq!((err.status, err.code, err.message.as_str()), (status::FAULT, 17, "gain 5 faulted"));
         assert_eq!(GainFactory::out(&b, 1.0, 1.0), (5.0, [5.0, 5.0]), "the instance survives the panic and the fault");
 
@@ -255,11 +255,11 @@ impl GainFactory {
     }
 
     /// Runs function 0 at `x` with the given scale read; returns (output, jac).
-    fn out(h: &Handle, x: f64, scale: f64) -> (f64, [f64; 2]) {
+    fn out(h: &DeviceHandle, x: f64, scale: f64) -> (f64, [f64; 2]) {
         let (xb, sb) = (x.to_le_bytes(), scale.to_le_bytes());
         let mut o = [0u8; 8];
         let mut jac = [0.0; 2];
-        h.eval(0, &[&xb, &sb], &mut [&mut o], &[1, 1], &mut jac).expect("function 0 runs");
+        h.evaluate(0, &[&xb, &sb], &mut [&mut o], &[1, 1], &mut jac).expect("function 0 runs");
         (f64::from_le_bytes(o), jac)
     }
 }

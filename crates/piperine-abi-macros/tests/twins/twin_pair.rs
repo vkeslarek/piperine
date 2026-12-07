@@ -1,6 +1,6 @@
 //! `TwinPair` and `TwinCatalogue`: a macro-authored device beside its hand-written fixture, and the six of them.
 
-use piperine_abi::caller::Handle;
+use piperine_abi::caller::DeviceHandle;
 use piperine_abi::device::DeviceImplementation;
 use piperine_abi::raw::{CallModule, DeviceType};
 use piperine_device_fixtures::circuit::{Capacitor, Diode, Resistor};
@@ -38,8 +38,8 @@ impl TwinPair {
     }
 
     /// An instance of `module` at its default values.
-    fn instance(module: &'static CallModule, name: &str) -> Handle {
-        Handle::create(module, &[]).unwrap_or_else(|error| panic!("create {name}: {error}"))
+    fn instance(module: &'static CallModule, name: &str) -> DeviceHandle {
+        DeviceHandle::create(module, &[]).unwrap_or_else(|error| panic!("create {name}: {error}"))
     }
 
     /// The projection of the twin's shape.

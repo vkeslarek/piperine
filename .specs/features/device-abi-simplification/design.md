@@ -200,7 +200,7 @@ Rules of the text:
 | `device.rs` | `DeviceImplementation`, `DeviceFactory`, `Fault`, `ReactionOutcome`, `ParameterValues` |
 | `lens.rs` | `FunctionFrameLens`, `ReactionFrameLens`, `CommitSiteHandle` |
 | `thunk.rs` | `Thunk<D>`: the generated C entries |
-| `caller.rs` | `InstanceHandle`, `RequestedCommit` |
+| `caller.rs` | `DeviceHandle`, `RequestedCommit` |
 | `verify.rs` | the partials verifier |
 
 `unsafe` stays in `raw`, `thunk` and `caller`.
@@ -219,7 +219,7 @@ Rules of the text:
   - `DeviceType::implemented_by::<D>(name) -> DeviceType`, `DeviceType::made_by(name, &'static F) -> DeviceType`, `Library::of(name, build, device_types) -> Library`
   - `FunctionKind::of(&Function) -> FunctionKind` with the variants `FunctionKind::Analog`, `FunctionKind::Digital`, `FunctionKind::Neither`
   - `ShapeView::of(&Shape) -> Result<ShapeView, UnreadableShape>`: the eleven tables as iterators (and together as `ShapeTables`, what `ShapeBuilder::tables` also gives), `function_kind(FunctionIndex)`, the byte length of any read and write. Until the flip the view reads the present layout, which can hold what the builder cannot write (a cell no aspect names, a where condition on another pin); such an entry is refused by name, never read as something else
-  - `InstanceHandle::create(...)` (which makes the caller's checks of ABI §8.2), `.evaluate(...)`, `.react(...)`
+  - `DeviceHandle::create(...)` (which makes the caller's checks of ABI §8.2), `.evaluate(...)`, `.react(...)`
 - **Dependencies**: none.
 - **Reuses**: the present builder's storage, thunks, caller, validator, verifier.
 

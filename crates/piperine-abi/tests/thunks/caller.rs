@@ -1,13 +1,13 @@
-//! The solver-side caller: `Handle`
+//! The solver-side caller: `DeviceHandle`
 //! builds the frames of ABI §3, passes them to the module's pointers and
 //! returns the status as a `Result`; `FAULT` and `RESHAPE` are errors with
-//! code and message; dropping a handle destroys its instance; `Handle` is
+//! code and message; dropping a handle destroys its instance; `DeviceHandle` is
 //! `Send`.
 
 use std::cell::Cell as StdCell;
 use std::sync::OnceLock;
 
-use piperine_abi::caller::{CallStatus, CallerCommit, Handle};
+use piperine_abi::caller::{CallStatus, CallerCommit, DeviceHandle};
 use piperine_abi::device::{DeviceFlow, DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BIT, F64, HIGH};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
@@ -74,14 +74,14 @@ impl DeviceImplementation for Amplifier {
 #[test]
 fn handle_builds_the_frames_and_returns_results() {
     let g = 4.0f64.to_le_bytes();
-    let mut h = Handle::create(AmplifierDevice::amplifier_module(), &[(0, &g)]).expect("create");
+    let mut h = DeviceHandle::create(AmplifierDevice::amplifier_module(), &[(0, &g)]).expect("create");
     assert_eq!(h.shape().functions.len(), 3);
     assert_eq!(h.module().name().as_str(), "amp");
 
     let x = 1.5f64.to_le_bytes();
     let mut out = [0u8; 8];
     let mut jac = [0.0; 2];
-    h.eval(0, &[&x, &g], &mut [&mut out], &[1, 0], &mut jac).expect("eval");
+    h.evaluate(0, &[&x, &g], &mut [&mut out], &[1, 0], &mut jac).expect("eval");
     assert_eq!(f64::from_le_bytes(out), 6.0);
     assert_eq!(jac, [4.0, 0.0], "only the seeded partial is written");
 
@@ -95,24 +95,24 @@ fn handle_builds_the_frames_and_returns_results() {
     assert_eq!(seen, [(0, 0, HIGH.to_vec(), 2e-9)]);
 
     // A frame that does not match the function is refused before any call.
-    let err = h.eval(0, &[&x], &mut [&mut out], &[1, 1], &mut jac).expect_err("one read missing");
+    let err = h.evaluate(0, &[&x], &mut [&mut out], &[1, 1], &mut jac).expect_err("one read missing");
     assert_eq!(err.status, status::FAULT);
     let short = [0u8; 4];
-    assert!(h.eval(0, &[&short, &g], &mut [&mut out], &[1, 1], &mut jac).is_err(), "a read shorter than its cell");
-    assert!(h.eval(9, &[], &mut [], &[], &mut []).is_err(), "no function 9");
+    assert!(h.evaluate(0, &[&short, &g], &mut [&mut out], &[1, 1], &mut jac).is_err(), "a read shorter than its cell");
+    assert!(h.evaluate(9, &[], &mut [], &[], &mut []).is_err(), "no function 9");
 }
 
 #[test]
 fn handle_reports_fault_and_reshape_as_errors() {
-    let h = Handle::create(AmplifierDevice::amplifier_module(), &[]).expect("create");
-    let reshape = h.eval(1, &[], &mut [], &[], &mut []).expect_err("RESHAPE");
+    let h = DeviceHandle::create(AmplifierDevice::amplifier_module(), &[]).expect("create");
+    let reshape = h.evaluate(1, &[], &mut [], &[], &mut []).expect_err("RESHAPE");
     assert_eq!(reshape.status, status::RESHAPE);
     assert_eq!(reshape.message, "needs another shape");
-    let fault = h.eval(2, &[], &mut [], &[], &mut []).expect_err("FAULT");
+    let fault = h.evaluate(2, &[], &mut [], &[], &mut []).expect_err("FAULT");
     assert_eq!((fault.status, fault.code, fault.message.as_str()), (status::FAULT, 41, "out of range"));
     assert_eq!((reshape.call_status(), fault.call_status()), (Some(CallStatus::Reshape), Some(CallStatus::Fault)));
 
-    let err = Handle::create(AmplifierDevice::amplifier_module(), &[(1, &[0u8; 8])]).expect_err("a value for a port");
+    let err = DeviceHandle::create(AmplifierDevice::amplifier_module(), &[(1, &[0u8; 8])]).expect_err("a value for a port");
     assert_eq!(err.status, status::FAULT);
     assert!(err.message.contains("pin 1"), "{}", err.message);
 }
@@ -120,7 +120,7 @@ fn handle_reports_fault_and_reshape_as_errors() {
 #[test]
 fn dropping_a_handle_destroys_the_instance() {
     let before = DROPS.with(StdCell::get);
-    let h = Handle::create(AmplifierDevice::amplifier_module(), &[]).expect("create");
+    let h = DeviceHandle::create(AmplifierDevice::amplifier_module(), &[]).expect("create");
     assert_eq!(DROPS.with(StdCell::get), before);
     drop(h);
     assert_eq!(DROPS.with(StdCell::get), before + 1);
@@ -128,8 +128,8 @@ fn dropping_a_handle_destroys_the_instance() {
 
 #[test]
 fn handle_is_send() {
-    AmplifierDevice::assert_send::<Handle>();
-    let h = Handle::create(AmplifierDevice::amplifier_module(), &[]).expect("create");
+    AmplifierDevice::assert_send::<DeviceHandle>();
+    let h = DeviceHandle::create(AmplifierDevice::amplifier_module(), &[]).expect("create");
     let functions = std::thread::spawn(move || h.shape().functions.len()).join().unwrap();
     assert_eq!(functions, 3);
 }
@@ -160,7 +160,7 @@ fn a_shared_handle_is_one_instance_destroyed_with_its_last_share() {
     }
     static MODULE: OnceLock<CallModule> = OnceLock::new();
     let module = ShapeParts::module_of::<Counted>(&MODULE, "counted");
-    let a = Handle::create(module, &[]).expect("create");
+    let a = DeviceHandle::create(module, &[]).expect("create");
     let b = a.share();
     assert_eq!(CREATES.load(Ordering::SeqCst), 1, "sharing creates nothing");
     drop(a);
@@ -173,7 +173,7 @@ fn a_shared_handle_is_one_instance_destroyed_with_its_last_share() {
 fn a_commit_reaches_the_owner() {
     // ABI §2 entry 6: `commit` reaches the owner's closure with the statement, the bytes and
     // the delay; it is the host's one entry
-    let mut h = Handle::create(AmplifierDevice::amplifier_module(), &[]).expect("create");
+    let mut h = DeviceHandle::create(AmplifierDevice::amplifier_module(), &[]).expect("create");
     let x = 1.5f64.to_le_bytes();
     let mut seen: Vec<(u32, Vec<u8>, f64)> = Vec::new();
     let mut sink = |c: CallerCommit<'_>| {

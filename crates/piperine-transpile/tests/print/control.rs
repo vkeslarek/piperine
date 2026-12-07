@@ -12,7 +12,7 @@ use std::sync::{Mutex, OnceLock};
 
 use single_body::Alone;
 use digital::{Buck, DigitalExpressionBuilder, ValueAliases};
-use piperine_abi::caller::{CallerCommit, Handle};
+use piperine_abi::caller::{CallerCommit, DeviceHandle};
 use piperine_abi::raw::{CallModule, cell, status};
 use piperine_ir::{BinaryOp, BodyId, CarrierRole, Expression, ExpressionId, FunctionId, BuildFunctionSpec, Ir, IrBuilder, Local, IrOrigin, Place, Statement, StatementId, ValueType};
 use piperine_plan::Modules;
@@ -493,7 +493,7 @@ impl LooperReaction {
 
     /// Runs the reaction with `stop` and returns what it committed: statement, bytes, delay.
     fn run_reaction(stop: u8) -> Vec<(u32, Vec<u8>, f64)> {
-        let mut handle = Handle::create(Design::module(), &[]).expect("an instance");
+        let mut handle = DeviceHandle::create(Design::module(), &[]).expect("an instance");
         let shape = handle.shape();
         let reaction = *shape.reactions.get(0).expect("one reaction");
         let mut input: Vec<Vec<u8>> = Vec::new();

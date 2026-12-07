@@ -11,7 +11,7 @@
 
 use std::collections::HashMap;
 
-use piperine_abi::caller::Handle;
+use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::{
     ShapeCell, DEFAULT, ShapeLayout, CallModule, Pin, cell, global, kind, leaf, pin_flag, role, watch,
 };
@@ -582,9 +582,9 @@ struct InstanceBinding {
     /// The instance's path.
     path: String,
     /// The analog share of the placement.
-    analog: Handle,
+    analog: DeviceHandle,
     /// The digital share of the placement.
-    digital: Handle,
+    digital: DeviceHandle,
     /// The site of each pin, in shape order.
     sites: Vec<BindSite>,
     /// The net index of each discrete or event pin.
@@ -796,7 +796,7 @@ impl Bind<'_> {
         let mut input = InstanceInput { path, ports: spec.ports.iter(), taken: 0, seeds: HashMap::new(), shared_pins: HashMap::new() };
         let values = self.given_values(spec, &mut input)?;
         let given: Vec<(u32, &[u8])> = values.iter().map(|(p, b)| (*p, b.as_slice())).collect();
-        let analog = Handle::create(spec.module, &given).map_err(|e| Bind::error(path, format!("create: {e}")))?;
+        let analog = DeviceHandle::create(spec.module, &given).map_err(|e| Bind::error(path, format!("create: {e}")))?;
         // One `create` per placement: both sides call the same instance (an external
         // device holds state; two copies would diverge). The assembly's evals and the
         // engine's reactions never run concurrently in this owner, and the handle's

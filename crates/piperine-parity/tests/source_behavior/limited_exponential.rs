@@ -9,7 +9,7 @@
 
 use std::path::{Path, PathBuf};
 
-use piperine_abi::caller::Handle;
+use piperine_abi::caller::DeviceHandle;
 use piperine_abi::device::Access;
 use piperine_parity::backend::{Backend, BackendSelection};
 use piperine_parity::bench::Bench;
@@ -90,7 +90,7 @@ fn the_limexp_diode_series_twin_agrees_with_ngspice() {
 /// project is kept so the loaded library outlives the handle.
 struct CompiledDiode {
     /// The instance the functions are called on.
-    handle: Handle,
+    handle: DeviceHandle,
     _running: Running,
 }
 
@@ -115,7 +115,7 @@ impl CompiledDiode {
     fn compile() -> CompiledDiode {
         let running = ParityProject::new(&SeriesModel { file: "series_limexp.msl" }.path()).compile("DiodeSeries").unwrap_or_else(|rejection| panic!("{rejection}"));
         let module = running.compiled().loaded().module("DiodeLimexp").expect("the compiled library holds DiodeLimexp");
-        let handle = Handle::create(module, &[]).unwrap_or_else(|error| panic!("create: {error}"));
+        let handle = DeviceHandle::create(module, &[]).unwrap_or_else(|error| panic!("create: {error}"));
         CompiledDiode { handle, _running: running }
     }
 
@@ -134,7 +134,7 @@ impl CompiledDiode {
         let mut writes: Vec<&mut [u8]> = cells.iter_mut().map(Vec::as_mut_slice).collect();
         let wanted = vec![1u8; function.partials.len()];
         let mut partials = vec![0.0; function.partials.len()];
-        self.handle.eval(k as u32, reads, &mut writes, &wanted, &mut partials).unwrap_or_else(|error| panic!("{name}: {error}"));
+        self.handle.evaluate(k as u32, reads, &mut writes, &wanted, &mut partials).unwrap_or_else(|error| panic!("{name}: {error}"));
         Call { writes: cells.iter().map(|cell| f64::from_le_bytes(cell[..8].try_into().expect("an f64 cell"))).collect(), partials }
     }
 

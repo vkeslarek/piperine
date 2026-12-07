@@ -4,7 +4,7 @@
 
 use std::sync::OnceLock;
 
-use piperine_abi::caller::Handle;
+use piperine_abi::caller::DeviceHandle;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::layout::F64;
 use piperine_abi::lens::FunctionFrameLens;
@@ -96,8 +96,8 @@ impl DeviceImplementation for Limiter {
 
 #[test]
 fn exact_partials_verify() {
-    let r = Handle::create(CheckedDevices::leaked::<Resistor>("r"), &[]).unwrap();
-    let c = Handle::create(CheckedDevices::leaked::<Capacitor>("c"), &[]).unwrap();
+    let r = DeviceHandle::create(CheckedDevices::leaked::<Resistor>("r"), &[]).unwrap();
+    let c = DeviceHandle::create(CheckedDevices::leaked::<Capacitor>("c"), &[]).unwrap();
     for at in [[1.2, -0.3, 1e3], [0.0, 0.0, 47.0], [-5.0, 2.0, 0.5]] {
         assert_eq!(VerifyVerdict::of_partials(&r, 0, &CheckedDevices::point(&at), 1e-6), Ok(VerifyVerdict::Exact), "resistor at {at:?}");
     }
@@ -108,7 +108,7 @@ fn exact_partials_verify() {
 
 #[test]
 fn a_wrong_partial_is_reported_with_its_index() {
-    let c = Handle::create(CheckedDevices::leaked::<SkewedCapacitor>("c_skew"), &[]).unwrap();
+    let c = DeviceHandle::create(CheckedDevices::leaked::<SkewedCapacitor>("c_skew"), &[]).unwrap();
     let cap = 2e-9;
     let verdict = VerifyVerdict::of_partials(&c, 0, &CheckedDevices::point(&[0.7, 0.1, cap]), 1e-3).unwrap();
     let VerifyVerdict::Mismatch(found) = verdict else { panic!("a 1 % error is not found: {verdict:?}") };
@@ -121,7 +121,7 @@ fn a_wrong_partial_is_reported_with_its_index() {
 
 #[test]
 fn a_point_where_the_limit_is_active_is_skipped() {
-    let h = Handle::create(CheckedDevices::leaked::<Limiter>("lim"), &[]).unwrap();
+    let h = DeviceHandle::create(CheckedDevices::leaked::<Limiter>("lim"), &[]).unwrap();
     // v = 0.9 against LAST = 0.5: clamped to 0.6, so LIMITED != PROPOSED.
     assert_eq!(VerifyVerdict::of_partials(&h, 0, &CheckedDevices::point(&[1.0, 0.1, 0.5]), 1e-6), Ok(VerifyVerdict::Skipped { limit: 0 }));
     // v = 0.55 against LAST = 0.5: inside the band, the partials are compared.
@@ -168,7 +168,7 @@ impl DeviceImplementation for WrongLog {
 
 #[test]
 fn a_non_finite_partial_is_a_mismatch() {
-    let h = Handle::create(CheckedDevices::leaked::<NanJacobian>("nan"), &[]).unwrap();
+    let h = DeviceHandle::create(CheckedDevices::leaked::<NanJacobian>("nan"), &[]).unwrap();
     let verdict = VerifyVerdict::of_partials(&h, 0, &CheckedDevices::point(&[2.0]), 1e-6).unwrap();
     let VerifyVerdict::Mismatch(found) = verdict else { panic!("a NaN partial verified: {verdict:?}") };
     assert_eq!(found.len(), 1);
@@ -177,7 +177,7 @@ fn a_non_finite_partial_is_a_mismatch() {
     assert!((found[0].finite - 4.0).abs() < 1e-6, "the finite difference is 2x = 4: {}", found[0].finite);
 
     // x − h < 0: the finite difference is NaN, which is not a pass either.
-    let h = Handle::create(CheckedDevices::leaked::<WrongLog>("log"), &[]).unwrap();
+    let h = DeviceHandle::create(CheckedDevices::leaked::<WrongLog>("log"), &[]).unwrap();
     let verdict = VerifyVerdict::of_partials(&h, 0, &CheckedDevices::point(&[1e-7]), 1e-6).unwrap();
     let VerifyVerdict::Mismatch(found) = verdict else { panic!("a NaN finite difference verified: {verdict:?}") };
     assert_eq!(found[0].partial, 0);

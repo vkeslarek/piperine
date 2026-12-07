@@ -3,7 +3,7 @@
 //! of one microstep on one snapshot with the commit path (R).
 //!
 //! Both read and write through `Store` and call devices only through
-//! `piperine_abi::caller::Handle`.
+//! `piperine_abi::caller::DeviceHandle`.
 
 use piperine_abi::caller::{CallerCommit, ElementSource, ViewHandle};
 use piperine_abi::device::{Access, DeviceFlow};
@@ -423,7 +423,7 @@ impl<'a> FunctionRun<'a> {
         let partials = func.partials.len();
         let seed = vec![0u8; partials];
         let mut jac = vec![0.0f64; partials];
-        if let Err(e) = inst.handle.eval(node.function_index, &input_refs, &mut output_refs, &seed, &mut jac) {
+        if let Err(e) = inst.handle.evaluate(node.function_index, &input_refs, &mut output_refs, &seed, &mut jac) {
             if e.status == status::RESHAPE && cone {
                 return Err(RunStop::Reshape(inst.path.clone()));
             }

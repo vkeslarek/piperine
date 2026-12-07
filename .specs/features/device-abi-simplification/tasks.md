@@ -1815,7 +1815,7 @@ T84 → T85 → T86 → T87
 
 #### T43: `ShapeView` and the two numberings (Opus)
 
-**What**: Add `ShapeView`, a read-only accessor in the new vocabulary over the present raw shape: the eleven tables as iterators, the kind of each function, the aspects and statuses a consumer matches on, the byte length of any read and write, `InstanceHandle::evaluate`; and `PresentNumbering`, the translation between a pin's index in its table and the present pin index. Every new file goes into `AbiSource::FILES`.
+**What**: Add `ShapeView`, a read-only accessor in the new vocabulary over the present raw shape: the eleven tables as iterators, the kind of each function, the aspects and statuses a consumer matches on, the byte length of any read and write, `DeviceHandle::evaluate`; and `PresentNumbering`, the translation between a pin's index in its table and the present pin index. Every new file goes into `AbiSource::FILES`.
 **Where**: `crates/piperine-abi/src/shape/view.rs`
 **Depends on**: T34
 **Reuses**: proposal §7.2 step C
@@ -1830,7 +1830,7 @@ T84 → T85 → T86 → T87
 **Tests**: unit
 **Gate**: quick
 
-**Handoff**: `ShapeView::of` returns `Result<ShapeView, UnreadableShape>`, not `ShapeView` (design.md amended): until the flip the view reads the present layout, which can hold what the builder cannot write (a cell no aspect names, a where condition on another pin, an unknown kind), and such an entry is refused by name rather than read as something else. A pin's row in its table is its rank among the present pins of its kind; it is the builder's row whenever each table gives its parameters first and its ports in position order, which every producer of the tree does (the six examples are held to it). `ShapeTables` (the eleven tables as lists, with equality) is what both `ShapeBuilder::tables` and `ShapeView::tables` give; the statuses are `CallStatus` (`CallError::call_status`). **Open**: `InstanceHandle::evaluate` is not in this commit. The rename of `caller::Handle` to `InstanceHandle` breaks the naming guard: `piperine-ir` already declares `InstanceHandle` (`model/reading.rs`, from the code-clarity rename map `Instance -> InstanceHandle`), and no bare type name may be declared twice. Which of the two takes another name is the coordinator's call; the rename itself is mechanical (46 imports in 41 files, `eval` -> `evaluate`, `eval_packed` -> `evaluate_packed`).
+**Handoff**: `ShapeView::of` returns `Result<ShapeView, UnreadableShape>`, not `ShapeView` (design.md amended): until the flip the view reads the present layout, which can hold what the builder cannot write (a cell no aspect names, a where condition on another pin, an unknown kind), and such an entry is refused by name rather than read as something else. A pin's row in its table is its rank among the present pins of its kind; it is the builder's row whenever each table gives its parameters first and its ports in position order, which every producer of the tree does (the six examples are held to it). `ShapeTables` (the eleven tables as lists, with equality) is what both `ShapeBuilder::tables` and `ShapeView::tables` give; the statuses are `CallStatus` (`CallError::call_status`). The caller's handle is `DeviceHandle` (`create`, `evaluate`, `evaluate_packed`, `react`), not `InstanceHandle`: `piperine-ir` declares `InstanceHandle` (code-clarity), and the naming guard allows one declaration of a type name; the ABI side took the new name in the commit after T43's.
 
 **Commit**: `feat(abi): a reading view of a shape in the new vocabulary`
 
@@ -2024,7 +2024,7 @@ T84 → T85 → T86 → T87
 
 #### T53: The flip (Opus)
 
-**What**: In `piperine-abi`, one commit: the builder writes the new raw structs and the view reads them; `Thunk`, `InstanceHandle` and the verifier use the new frames, the one `commit` entry and a 16-byte stimulus strength; `Lowering`, `PresentNumbering`, the present raw structs, the present authoring surface and the present validator with its tests are deleted; `AbiSource::FILES` follows. No other crate changes.
+**What**: In `piperine-abi`, one commit: the builder writes the new raw structs and the view reads them; `Thunk`, `DeviceHandle` and the verifier use the new frames, the one `commit` entry and a 16-byte stimulus strength; `Lowering`, `PresentNumbering`, the present raw structs, the present authoring surface and the present validator with its tests are deleted; `AbiSource::FILES` follows. No other crate changes.
 **Where**: `crates/piperine-abi/src`
 **Depends on**: T52
 **Reuses**: T50 to T52; proposal §7.2 step D
@@ -2047,7 +2047,7 @@ T84 → T85 → T86 → T87
 
 #### T54: The caller's checks at `create`, and statuses per entry
 
-**What**: `InstanceHandle::create` validates the returned shape and checks its parameters against the default shape before any other call; a status the entry or the context does not allow is a fault naming the instance, the entry and the status.
+**What**: `DeviceHandle::create` validates the returned shape and checks its parameters against the default shape before any other call; a status the entry or the context does not allow is a fault naming the instance, the entry and the status.
 **Where**: `crates/piperine-abi/src/caller.rs`
 **Depends on**: T53
 **Reuses**: ABI §8.2, §3.3
@@ -2137,6 +2137,7 @@ T84 → T85 → T86 → T87
 **Done when**:
 
 - [ ] each guard has a unit test of a violating source
+- [ ] `PresentNumbering` is gone with the present layout, so its caveat (a pin's row is its place among the present pins of its kind, the builder's row only when parameters come first and ports in position order) does not outlive it: after the flip a row is the builder's row by construction
 - [ ] Gate check passes: Quick (`cargo test -p piperine-repository-guards --test suite`)
 
 **Tests**: integration

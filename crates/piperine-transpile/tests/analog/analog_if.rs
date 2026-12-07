@@ -9,7 +9,7 @@
 //! ```
 #![cfg(unix)]
 
-use piperine_abi::caller::Handle;
+use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::{ShapeCell, List, cell};
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Carrier, CarrierRole, TypeConstant, IrBuilder, NodeRole, Operator, QuantityRole, Statement, Terminal,
@@ -62,7 +62,7 @@ impl GateBody {
         let compiled = Transpiler::new(std::sync::Arc::new(ir)).unwrap_or_else(|e| panic!("{e}")).compile(&settings).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(compiled.report().warnings, "", "the generated source compiles with no warning");
         let module = Modules::module(&compiled, body).expect("the gate's module");
-        let handle = Handle::create(module, &[]).unwrap_or_else(|e| panic!("create: {e}"));
+        let handle = DeviceHandle::create(module, &[]).unwrap_or_else(|e| panic!("create: {e}"));
         let shape = handle.shape();
         let k = ListedItems::items(&shape.functions).iter().position(|f| f.name.as_str() == "terms").expect("terms");
         let function = ListedItems::items(&shape.functions)[k];
@@ -84,7 +84,7 @@ impl GateBody {
         let partials = function.partials.len();
         let mut out = [0u8; 8];
         let mut jac = vec![0.0; partials];
-        handle.eval(k as u32, &reads, &mut [&mut out[..]], &vec![1; partials], &mut jac).unwrap_or_else(|e| panic!("{e}"));
+        handle.evaluate(k as u32, &reads, &mut [&mut out[..]], &vec![1; partials], &mut jac).unwrap_or_else(|e| panic!("{e}"));
         f64::from_le_bytes(out)
     }
 }

@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use piperine_abi::caller::{CallError, Handle};
+use piperine_abi::caller::{CallError, DeviceHandle};
 use piperine_abi::device::Access;
 use piperine_ir::{BodyId, Ir};
 use piperine_plan::Modules;
@@ -12,7 +12,7 @@ use piperine_transpile::{Settings, Transpiler};
 /// One body of a design compiled and instantiated at its defaults. The cache directory lives as
 /// long as this does.
 pub struct CompiledDevice {
-    handle: Handle,
+    handle: DeviceHandle,
     _cache: tempfile::TempDir,
 }
 
@@ -25,7 +25,7 @@ impl CompiledDevice {
         let body: BodyId = ir.bodies().find(|b| b.name() == name).unwrap_or_else(|| panic!("no body {name}")).id();
         let compiled = Transpiler::new(ir).unwrap_or_else(|e| panic!("{e}")).compile(&settings).unwrap_or_else(|e| panic!("{e}"));
         let module = Modules::module(&compiled, body).unwrap_or_else(|| panic!("{name} has a module"));
-        let handle = Handle::create(module, &[]).unwrap_or_else(|e| panic!("create: {e}"));
+        let handle = DeviceHandle::create(module, &[]).unwrap_or_else(|e| panic!("create: {e}"));
         CompiledDevice { handle, _cache: cache }
     }
 
@@ -52,7 +52,7 @@ impl CompiledDevice {
         let mut writes: Vec<&mut [u8]> = cells.iter_mut().map(Vec::as_mut_slice).collect();
         let seed = vec![1u8; f.partials.len()];
         let mut jac = vec![0.0; f.partials.len()];
-        self.handle.eval(k as u32, reads, &mut writes, &seed, &mut jac)?;
+        self.handle.evaluate(k as u32, reads, &mut writes, &seed, &mut jac)?;
         Ok((cells, jac))
     }
 }

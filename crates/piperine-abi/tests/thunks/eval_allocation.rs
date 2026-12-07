@@ -1,15 +1,15 @@
-//! The cost of a function call: a `Handle` computes
+//! The cost of a function call: a `DeviceHandle` computes
 //! the cell lengths of each function once, at `create`, and keeps the pointer lists of a frame
 //! between calls, so the second `eval` of a function allocates nothing, and a buffer shorter than
 //! its cell is still refused with the text it always had. The module is hand-written with an
-//! `eval` that does nothing, so a count is the `Handle`'s own. The allocator is counted per
+//! `eval` that does nothing, so a count is the `DeviceHandle`'s own. The allocator is counted per
 //! thread, so the other tests' threads never add to a count.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell as StdCell;
 use std::sync::OnceLock;
 
-use piperine_abi::caller::Handle;
+use piperine_abi::caller::DeviceHandle;
 use piperine_abi::layout::F64;
 use piperine_abi::raw::{ShapeCell, Created, DEFAULT, CallEval, GROUND, CallInstance, List, CallModule, Note, Partial, CallReact, Str, CallValue, cell, op, part, role, status};
 use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ShapeBuffer, ShapeRef, TermSpec};
@@ -75,7 +75,7 @@ impl Gain {
     /// `destroy` of the marker instance: nothing to free.
     unsafe extern "C" fn destroy(_instance: *mut CallInstance) {}
 
-    /// `eval` that does nothing and allocates nothing, so a count is the `Handle`'s own. The in-tree
+    /// `eval` that does nothing and allocates nothing, so a count is the `DeviceHandle`'s own. The in-tree
     /// device thunk cuts its own frame (generated side, not part of).
     unsafe extern "C" fn eval(_instance: *mut CallInstance, _function: u32, _frame: *const CallEval) -> u32 {
         status::OK
@@ -112,14 +112,14 @@ impl Probe {
 #[test]
 fn the_second_eval_of_a_function_allocates_nothing() {
     let g = 4.0f64.to_le_bytes();
-    let handle = Handle::create(Gain::module(), &[(0, &g)]).expect("create");
+    let handle = DeviceHandle::create(Gain::module(), &[(0, &g)]).expect("create");
     let x = 1.5f64.to_le_bytes();
     let mut out = [0u8; 8];
     let mut jac = [0.0; 2];
-    handle.eval(0, &[&x, &g], &mut [&mut out], &[1, 0], &mut jac).expect("the first eval");
+    handle.evaluate(0, &[&x, &g], &mut [&mut out], &[1, 0], &mut jac).expect("the first eval");
 
     let allocations = Probe::allocations_during(|| {
-        handle.eval(0, &[&x, &g], &mut [&mut out], &[1, 0], &mut jac).expect("the second eval");
+        handle.evaluate(0, &[&x, &g], &mut [&mut out], &[1, 0], &mut jac).expect("the second eval");
     });
 
     assert_eq!(allocations, 0, "the second eval allocated");
@@ -128,13 +128,13 @@ fn the_second_eval_of_a_function_allocates_nothing() {
 #[test]
 fn a_buffer_shorter_than_its_cell_is_refused_with_the_text_it_always_had() {
     let g = 4.0f64.to_le_bytes();
-    let handle = Handle::create(Gain::module(), &[(0, &g)]).expect("create");
+    let handle = DeviceHandle::create(Gain::module(), &[(0, &g)]).expect("create");
     let mut out = [0u8; 8];
     let mut jac = [0.0; 2];
     let short = [0u8; 4];
 
-    let shorter = handle.eval(0, &[&short, &g], &mut [&mut out], &[1, 1], &mut jac).expect_err("a short read");
-    let fewer = handle.eval(0, &[&g], &mut [&mut out], &[1, 1], &mut jac).expect_err("a missing read");
+    let shorter = handle.evaluate(0, &[&short, &g], &mut [&mut out], &[1, 1], &mut jac).expect_err("a short read");
+    let fewer = handle.evaluate(0, &[&g], &mut [&mut out], &[1, 1], &mut jac).expect_err("a missing read");
 
     assert_eq!(shorter.message, "read 0 has 4 bytes, its cell 8");
     assert_eq!(fewer.message, "1 read buffers for 2 read cells");

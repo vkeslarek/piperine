@@ -2,7 +2,7 @@
 //! central difference; the diode's limit is probed where `LIMITED = PROPOSED`, `LAST` held at
 //! the proposed value so `pnjlim` returns it.
 
-use piperine_abi::caller::Handle;
+use piperine_abi::caller::DeviceHandle;
 use piperine_abi::device::Access;
 use piperine_abi::raw::{ShapeCell, RawShape, ambient, cell, part, role};
 use piperine_abi::verify::VerifyVerdict;
@@ -77,7 +77,7 @@ fn every_core_function_passes_verify_partials() {
     let m = Models::all();
     let mut checked = 0;
     for body in ["Resistor", "Capacitor", "Vsource", "Isource", "Diode"] {
-        let handle = Handle::create(m.module(body), &[]).unwrap_or_else(|e| panic!("create {body}: {e}"));
+        let handle = DeviceHandle::create(m.module(body), &[]).unwrap_or_else(|e| panic!("create {body}: {e}"));
         let shape = handle.shape();
         for (k, f) in shape.functions.iter().enumerate() {
             let lens = shape.cell_lens(&f.reads, Access::FunctionRead).expect("lens");

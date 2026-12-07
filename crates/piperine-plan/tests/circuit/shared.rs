@@ -6,7 +6,7 @@
 use std::any::TypeId;
 use std::sync::Arc;
 
-use piperine_abi::caller::Handle;
+use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::CallModule;
 use piperine_interpreter::Interpreter;
 use piperine_ir::{BodyId, Ir};
@@ -30,7 +30,7 @@ fn the_interpreter_and_the_plan_crate_share_one_body_plan() {
     for body in interp.ir().bodies() {
         let Some(module) = interp.module(body.id()) else { continue };
         let plan = BodyPlan::build(body).expect("the body plans");
-        let handle = Handle::create(module, &[]).unwrap_or_else(|e| panic!("create `{}`: {e}", body.name()));
+        let handle = DeviceHandle::create(module, &[]).unwrap_or_else(|e| panic!("create `{}`: {e}", body.name()));
         let (served, planned) = (View { shape: handle.shape() }, View { shape: plan.shape().shape() });
         let name = body.name();
         assert_eq!(served.pin_names(), planned.pin_names(), "{name}: pins");

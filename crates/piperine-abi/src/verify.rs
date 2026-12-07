@@ -1,9 +1,9 @@
 //! The finite-difference verifier of declared partials (abi.md §8): purity
 //! (F1) lets a function be re-run at perturbed inputs, so each declared
 //! partial is compared with a central difference. It calls nothing but
-//! `Handle::eval`.
+//! `DeviceHandle::evaluate`.
 
-use crate::caller::{CallError, Handle};
+use crate::caller::{CallError, DeviceHandle};
 use crate::device::Access;
 use crate::raw::{cell, part};
 
@@ -48,7 +48,7 @@ impl VerifyVerdict {
     /// finite difference is a mismatch, never a pass.
     /// A function that faults at the point returns its `CallError`.
     /// Kept for the parity host that verifies a device's declared partials (`piperine-parity` `tests/source_tables.rs`).
-    pub fn of_partials(handle: &Handle, k: u32, input: &[Vec<u8>], rel_tol: f64) -> Result<VerifyVerdict, CallError> {
+    pub fn of_partials(handle: &DeviceHandle, k: u32, input: &[Vec<u8>], rel_tol: f64) -> Result<VerifyVerdict, CallError> {
         let shape = handle.shape();
         let f = shape.functions.get(k as usize).ok_or_else(|| CallError {
             status: crate::raw::status::FAULT,
@@ -64,7 +64,7 @@ impl VerifyVerdict {
             let mut jac = vec![0.0; n];
             let reads: Vec<&[u8]> = input.iter().map(Vec::as_slice).collect();
             let mut outs: Vec<&mut [u8]> = out.iter_mut().map(Vec::as_mut_slice).collect();
-            handle.eval(k, &reads, &mut outs, seed, &mut jac)?;
+            handle.evaluate(k, &reads, &mut outs, seed, &mut jac)?;
             Ok((out, jac))
         };
         let (out, jac) = run(input, &vec![1u8; n])?;

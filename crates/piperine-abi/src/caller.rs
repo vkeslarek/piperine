@@ -1,4 +1,4 @@
-//! The solver side of a call (abi.md §2, §3, §7 "One path"): a `Handle` owns
+//! The solver side of a call (abi.md §2, §3, §7 "One path"): a `DeviceHandle` owns
 //! one instance of a `Module` and calls it through the module's pointers,
 //! building the frames of abi.md §3 from checked slices. Both sub-solvers call
 //! every device through it, whatever produced the `Module`.
@@ -145,12 +145,12 @@ impl<'a> ViewHandle<'a> {
 
 /// One live instance of a module.
 ///
-/// `Handle` is `Send`: calls on different instances may run on different
+/// `DeviceHandle` is `Send`: calls on different instances may run on different
 /// threads (abi.md §12). No two calls on one instance may overlap (abi.md §12
-/// "Threads"): [`share`](Handle::share)d handles of one instance take a lock
+/// "Threads"): [`share`](DeviceHandle::share)d handles of one instance take a lock
 /// for the length of each call, so they are `Sync` too.
 #[derive(Debug)]
-pub struct Handle {
+pub struct DeviceHandle {
     inner: std::sync::Arc<Inner>,
 }
 
@@ -163,13 +163,13 @@ struct Inner {
     /// The cell lengths of each function, computed once at `create`.
     frames: Vec<FunctionFrame>,
     /// Calls on one instance never overlap (abi.md §12 "Threads"): shares of a
-    /// handle take this for the length of each `eval` and `react`. It holds the pointer lists
-    /// an `eval` builds, so a call after the first allocates nothing.
+    /// handle take this for the length of each `evaluate` and `react`. It holds the pointer lists
+    /// an `evaluate` builds, so a call after the first allocates nothing.
     calls: std::sync::Mutex<EvalBuffers>,
 }
 
 /// The byte length of every cell a function reads and writes, from the shape, computed once.
-/// `None` when a cell breaks a rule `validate` checks; the first `eval` of the function
+/// `None` when a cell breaks a rule `validate` checks; the first `evaluate` of the function
 /// reports it, as it always has.
 #[derive(Debug)]
 struct FunctionFrame {
@@ -185,7 +185,7 @@ impl FunctionFrame {
     }
 }
 
-/// The pointer lists of one `eval` frame, kept between calls so that building them allocates
+/// The pointer lists of one `evaluate` frame, kept between calls so that building them allocates
 /// only while they grow.
 #[derive(Debug, Default)]
 struct EvalBuffers {
@@ -223,7 +223,7 @@ impl Trampoline<'_> {
         bytes: *const u8,
         after: f64,
     ) -> u32 {
-        // SAFETY: abi.md §3 React: `host_data` is what `Handle::react` passed, a
+        // SAFETY: abi.md §3 React: `host_data` is what `DeviceHandle::react` passed, a
         // live `Trampoline` for this call.
         let t = unsafe { &mut *data.cast::<Trampoline<'_>>() };
         if t.panic.is_some() {
@@ -266,9 +266,9 @@ unsafe extern "C" fn element_trampoline(
     unsafe { Trampoline::deliver(data, statement, Some(element), offset, len, bytes, after) }
 }
 
-impl Handle {
+impl DeviceHandle {
     /// Creates an instance with initial values `(PARAM pin, bytes)`.
-    pub fn create(module: &'static CallModule, values: &[(u32, &[u8])]) -> Result<Handle, CallError> {
+    pub fn create(module: &'static CallModule, values: &[(u32, &[u8])]) -> Result<DeviceHandle, CallError> {
         let values: Vec<CallValue> = values
             .iter()
             .map(|(pin, b)| CallValue { pin: *pin, bytes: raw::Bytes::from_slice(b) })
@@ -283,7 +283,7 @@ impl Handle {
         // SAFETY: abi.md §9: the shape lives until the last instance created with it is destroyed.
         let shape: &RawShape<'_> = unsafe { &*made.shape };
         let frames = shape.functions.iter().map(|f| FunctionFrame::of(shape, f)).collect();
-        Ok(Handle {
+        Ok(DeviceHandle {
             inner: std::sync::Arc::new(Inner {
                 module,
                 instance: made.instance,
@@ -297,8 +297,8 @@ impl Handle {
     /// Another handle on the same instance (one `create`, several callers: the
     /// two sub-solvers of one placement). The instance is destroyed when the
     /// last share is dropped; calls through any share are serialized.
-    pub fn share(&self) -> Handle {
-        Handle { inner: std::sync::Arc::clone(&self.inner) }
+    pub fn share(&self) -> DeviceHandle {
+        DeviceHandle { inner: std::sync::Arc::clone(&self.inner) }
     }
 
     /// The module this instance came from.
@@ -317,7 +317,7 @@ impl Handle {
     /// a buffer per written cell pre-filled with its current bytes, `seed` and
     /// `jac` one entry per declared partial (`jac` pre-zeroed). Each buffer is
     /// at least its cell's length (`RawShape::cell_lens`).
-    pub fn eval(
+    pub fn evaluate(
         &self,
         k: u32,
         input: &[&[u8]],
@@ -336,11 +336,11 @@ impl Handle {
         self.invoke(k, &buffers, seed, jac)
     }
 
-    /// [`eval`](Self::eval) over cells kept the way a caller that calls the same function every
+    /// [`evaluate`](Self::evaluate) over cells kept the way a caller that calls the same function every
     /// iteration keeps them: `input` is the bytes of every read cell one after the other, each
     /// as long as its cell, and `output` is one buffer per written cell. Nothing is allocated
     /// once the handle has made a call.
-    pub fn eval_packed(
+    pub fn evaluate_packed(
         &self,
         k: u32,
         input: &[u8],

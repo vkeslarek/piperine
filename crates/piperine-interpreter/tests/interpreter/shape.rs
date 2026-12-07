@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use piperine_abi::caller::Handle;
+use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::{ShapeCell, Partial, RawShape, ambient, cell, global, input, kind, op, part, pin_flag, role};
 use piperine_abi::validate::Validator;
 use piperine_interpreter::Interpreter;
@@ -161,12 +161,12 @@ fn sites_declare_limit_and_stimulus_inputs() {
 #[test]
 fn a_value_of_the_wrong_layout_faults_naming_the_param() {
     let m = Models::all();
-    let err = Handle::create(m.module("Resistor"), &[(0, &[0u8; 4][..])]).expect_err("4 bytes for an F64 param");
+    let err = DeviceHandle::create(m.module("Resistor"), &[(0, &[0u8; 4][..])]).expect_err("4 bytes for an F64 param");
     assert!(err.message.contains("(r)"), "the fault names the param: {}", err.message);
-    let err = Handle::create(m.module("Diode"), &[(2, &[0u8; 4][..])]).expect_err("4 bytes for an F64 param");
+    let err = DeviceHandle::create(m.module("Diode"), &[(2, &[0u8; 4][..])]).expect_err("4 bytes for an F64 param");
     assert!(err.message.contains("(cj0)"), "the fault names the param: {}", err.message);
     // the right layout binds
-    assert!(Handle::create(m.module("Resistor"), &[(0, &1e3f64.to_le_bytes()[..])]).is_ok());
+    assert!(DeviceHandle::create(m.module("Resistor"), &[(0, &1e3f64.to_le_bytes()[..])]).is_ok());
 }
 
 #[test]
@@ -175,7 +175,7 @@ fn a_block_without_contributions_gives_no_term() {
     let module = quiet.module("Quiet");
     let shape = module.prototype();
     assert_eq!((shape.terms.len(), shape.functions.len(), shape.inputs.len()), (0, 0, 0));
-    assert!(Handle::create(module, &[]).is_ok(), "the instance binds");
+    assert!(DeviceHandle::create(module, &[]).is_ok(), "the instance binds");
 }
 
 #[test]
@@ -419,7 +419,7 @@ fn a_where_declares_a_check_pin_and_function() {
     for (r, want) in [(1000.0, [1u8]), (-1.0, [0]), (0.0, [0])] {
         let bytes = Check::bytes(r);
         let mut out = [0u8; 1];
-        h.eval(k, &[&bytes[..]], &mut [&mut out[..]], &[], &mut []).expect("check");
+        h.evaluate(k, &[&bytes[..]], &mut [&mut out[..]], &[], &mut []).expect("check");
         assert_eq!(out, want, "r = {r}");
     }
 }

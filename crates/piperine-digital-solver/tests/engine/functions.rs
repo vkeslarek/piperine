@@ -282,7 +282,7 @@ fn reactions_and_functions_read_the_continuation_values() {
     use piperine_digital_solver::landing::TimePointRule;
     use piperine_digital_solver::limits::DigitalLimits;
     let read = |set: Option<(f64, f64)>| {
-        let handle = piperine_abi::caller::Handle::create(ShapeParts::module_of::<Environment>(&ENV_MODULE, "Environment"), &[]).expect("creates");
+        let handle = piperine_abi::caller::DeviceHandle::create(ShapeParts::module_of::<Environment>(&ENV_MODULE, "Environment"), &[]).expect("creates");
         let plan = PlanBinding::bind_by_name(vec![("env", handle, vec![])], TickResolution::default()).expect("binds");
         let mut d = EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default());
         if let Some((g, s)) = set {

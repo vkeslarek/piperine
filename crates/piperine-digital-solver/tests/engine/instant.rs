@@ -460,7 +460,7 @@ impl DeviceImplementation for Previous {
 fn previous_is_the_value_before_the_microstep() {
     // DSV-01 AC 3 (§8.2.3): x holds 1.0; 2.0 then 3.0 in one microstep settle to 3.0, and
     // PREVIOUS reads 1.0, the value before the microstep, not 2.0, the commit before the last
-    let handle = piperine_abi::caller::Handle::create(ShapeParts::module_of::<Previous>(&PREVIOUS_MODULE, "Previous"), &[]).expect("creates");
+    let handle = piperine_abi::caller::DeviceHandle::create(ShapeParts::module_of::<Previous>(&PREVIOUS_MODULE, "Previous"), &[]).expect("creates");
     let mut d = EngineBinding::engine(vec![("pv", handle, vec![("x", "x"), ("p", "p")])]);
     d.start().unwrap();
     EngineBinding::instant(&mut d, DigitalTick(0));
@@ -491,12 +491,12 @@ struct Driver {
 
 impl Driver {
     /// A driver of `commits` to a `BIT`, leaked so its module can borrow it.
-    fn handle(commits: &[[u8; 1]]) -> piperine_abi::caller::Handle {
+    fn handle(commits: &[[u8; 1]]) -> piperine_abi::caller::DeviceHandle {
         Driver::on(&BIT, commits.iter().map(|value| value.to_vec()).collect())
     }
 
     /// A driver of `commits` to a pin of `layout`.
-    fn on(layout: &'static ShapeLayout<'static>, commits: Vec<Vec<u8>>) -> piperine_abi::caller::Handle {
+    fn on(layout: &'static ShapeLayout<'static>, commits: Vec<Vec<u8>>) -> piperine_abi::caller::DeviceHandle {
         let mut builder = ShapeBuilder::new();
         let go = builder.event_pin(EventPinSpecification::new("go", Linkage::port(0)));
         let out = builder.discrete_pin(DiscretePinSpecification::new("out", layout, Linkage::port(1)));
@@ -508,7 +508,7 @@ impl Driver {
         builder.reaction(drive);
         let driver: &'static Driver = Box::leak(Box::new(Driver { commits, shape: builder.freeze().expect("the driver freezes") }));
         let module: &'static piperine_abi::raw::CallModule = Box::leak(Box::new(DeviceType::made_by("Driver", driver)));
-        piperine_abi::caller::Handle::create(module, &[]).expect("creates")
+        piperine_abi::caller::DeviceHandle::create(module, &[]).expect("creates")
     }
 }
 

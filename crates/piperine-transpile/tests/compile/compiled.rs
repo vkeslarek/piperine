@@ -8,7 +8,7 @@
 use std::os::unix::fs::PermissionsExt;
 use std::sync::{Arc, Mutex};
 
-use piperine_abi::caller::Handle;
+use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::{ShapeCell, List, CallModule, RawShape, status};
 use piperine_interpreter::Interpreter;
 use piperine_ir::{Ir, IrBuilder, NodeRef};
@@ -210,7 +210,7 @@ fn a_panic_in_compiled_code_is_a_fault_and_the_instance_survives() {
     let ir = b.finish(top);
     let compiled = CompileTarget::compile(&ir, &settings);
     let module = Modules::module(&compiled, body).expect("the resistor's module");
-    let handle = Handle::create(module, &[]).unwrap_or_else(|e| panic!("create: {e}"));
+    let handle = DeviceHandle::create(module, &[]).unwrap_or_else(|e| panic!("create: {e}"));
     let k = handle.shape().functions.iter().position(|f| f.name.as_str() == "terms").expect("terms") as u32;
     // terms reads [p, n, r] and writes b0.flow, with two partials
     let run = |p: f64| {
@@ -218,7 +218,7 @@ fn a_panic_in_compiled_code_is_a_fault_and_the_instance_survives() {
         let reads: Vec<&[u8]> = input.iter().map(|b| b.as_slice()).collect();
         let mut out = [0u8; 8];
         let mut jac = [0.0; 2];
-        handle.eval(k, &reads, &mut [&mut out[..]], &[1, 1], &mut jac).map(|()| f64::from_le_bytes(out))
+        handle.evaluate(k, &reads, &mut [&mut out[..]], &[1, 1], &mut jac).map(|()| f64::from_le_bytes(out))
     };
 
     let fault = run(200.0).expect_err("the injected panic fires above 100 V");

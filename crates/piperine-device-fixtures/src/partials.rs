@@ -4,7 +4,7 @@
 //! defines its own devices calls `verify_every_function` for each of them
 //! (the test of this crate, `its_devices_pass_the_partials_verifier`, holds every device to it).
 
-use piperine_abi::caller::Handle;
+use piperine_abi::caller::DeviceHandle;
 use piperine_abi::device::Access;
 use piperine_abi::raw::CallModule;
 use piperine_abi::verify::VerifyVerdict;
@@ -68,7 +68,7 @@ impl PartialsCheck {
         if module.prototype().functions.is_empty() {
             return;
         }
-        let handle = Handle::create(module, &[]).unwrap_or_else(|e| panic!("create {name}: {e}"));
+        let handle = DeviceHandle::create(module, &[]).unwrap_or_else(|e| panic!("create {name}: {e}"));
         let shape = handle.shape();
         for (k, f) in shape.functions.iter().enumerate() {
             let k = k as u32;
