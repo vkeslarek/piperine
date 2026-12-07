@@ -7,7 +7,7 @@ use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::digital;
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell as StdCell, RefCell};
 use std::rc::Rc;
 
 use piperine_abi::layout::{HIGH, LOW};
@@ -133,7 +133,7 @@ fn a_host_waiter_is_called_once_and_its_write_is_due_next_microstep() {
     let circuit = b.build().expect("build");
     let h = circuit.bound().names.nets["net:h"].0;
     let (mut solver, seen) = SurfaceReading::with_sink(circuit, 1.0e-3, 1.0e-5);
-    let calls = Rc::new(Cell::new(0u32));
+    let calls = Rc::new(StdCell::new(0u32));
     let times = Rc::new(RefCell::new(Vec::new()));
     let (c, t) = (Rc::clone(&calls), Rc::clone(&times));
     solver.on_event(

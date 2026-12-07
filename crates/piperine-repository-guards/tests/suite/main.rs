@@ -5,6 +5,7 @@
 //! `ROADMAP.md`, `CLAUDE.md` and the buck's README.
 
 mod macro_exception;
+mod previous_contract;
 mod repository_records;
 mod suite_hygiene;
 mod suite_report;

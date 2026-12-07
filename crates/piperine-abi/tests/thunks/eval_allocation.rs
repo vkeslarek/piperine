@@ -27,7 +27,7 @@ thread_local! {
 struct Counting;
 
 // SAFETY: every call is forwarded to `System`, which upholds the `GlobalAlloc` contract; the
-// counter is a thread-local `Cell` that never allocates.
+// counter is a thread-local `StdCell` that never allocates.
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         ALLOCATIONS.with(|count| count.set(count.get() + 1));

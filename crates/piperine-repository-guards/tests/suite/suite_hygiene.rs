@@ -28,7 +28,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 // The walkers every guard below shares live in `suite_hygiene/sources.rs`, a module of this file.
-mod sources;
+pub(crate) mod sources;
 use piperine_repository_guards::SourceTree;
 use sources::{RootManifest, SourceWalk};
 

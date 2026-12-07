@@ -1757,6 +1757,7 @@ mid
 middle
 midpoint
 midpoints
+migration
 milliampere
 milliamperes
 million
@@ -2515,6 +2516,7 @@ saw
 sawtooth
 say
 says
+scaffold
 scalar
 scale
 scaled

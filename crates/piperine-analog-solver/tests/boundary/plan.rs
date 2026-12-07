@@ -273,3 +273,18 @@ fn a_strength_written_by_two_functions_is_refused_naming_both() {
         assert!(err.contains(part), "`{err}` does not name {part}");
     }
 }
+
+#[test]
+fn a_step_bound_that_is_not_finite_and_positive_fails_naming_its_function() {
+    // ABI §13: E0509 names the instance, the function that wrote the bound and its origin.
+    let m = FixtureModules::all();
+    let (net, n) = Circuits::netlist(1, &[]);
+    let c = Circuits::instance("top.cap", m.cap_watch_device, vec![Circuits::at(&n[0])], vec![Discrete(0), Discrete(1)]);
+    let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &net).expect("bind"));
+    assembly.set_discrete(0, &Circuits::real_bytes(2e-6));
+    assembly.set_discrete(1, &Circuits::real_bytes(-1e-9));
+    let err = assembly.accept(&[0.5], AssemblySolves::at_rest()).expect_err("a negative cap").to_string();
+    for part in ["E0509", "top.cap", "function `caps`", "fixture:"] {
+        assert!(err.contains(part), "`{err}` does not name {part}");
+    }
+}

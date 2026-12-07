@@ -5,7 +5,7 @@
 //! An exhausted list answers with the neutral value (`Reached`, no boundary,
 //! an empty `Outcome`, `Accept`, `Converged`, the stop time).
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell as StdCell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
 
@@ -131,7 +131,7 @@ pub struct ScriptedDiscrete {
     /// The net names behind boundary slots; an unnamed slot reads `slot <n>`.
     pub names: Vec<(u32, String)>,
     buffer: Vec<SideObservation>,
-    marks: Cell<u32>,
+    marks: StdCell<u32>,
 }
 
 impl ScriptedDiscrete {
@@ -147,7 +147,7 @@ impl ScriptedDiscrete {
             next: None,
             names: Vec::new(),
             buffer: Vec::new(),
-            marks: Cell::new(0),
+            marks: StdCell::new(0),
         }
     }
 
@@ -238,7 +238,7 @@ pub struct ScriptedAnalog {
     pub traces: VecDeque<Vec<SideObservation>>,
     last_bound: ProposalBound,
     buffer: Vec<SideObservation>,
-    marks: Cell<u32>,
+    marks: StdCell<u32>,
 }
 
 impl ScriptedAnalog {
@@ -256,7 +256,7 @@ impl ScriptedAnalog {
             equilibria: VecDeque::new(),
             traces: VecDeque::new(),
             buffer: Vec::new(),
-            marks: Cell::new(0),
+            marks: StdCell::new(0),
         }
     }
 
