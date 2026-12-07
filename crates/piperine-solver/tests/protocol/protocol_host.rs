@@ -16,7 +16,7 @@ use piperine_device_fixtures::scripted::ScriptedLog;
 use std::rc::Rc;
 
 use piperine_solver::protocol::{
-    SideAdvance, SideLandingCause, Attempt, Ended, InstantMode, SideOutcome, Protocol, ProtocolOptions, SetOutcome, SideShadow,
+    EventNetId, NetId, SideAdvance, SideLandingCause, Attempt, Ended, InstantMode, SideOutcome, Protocol, ProtocolOptions, SetOutcome, SideShadow,
 };
 
 const SPT: f64 = 0.5;
@@ -111,7 +111,7 @@ fn a_waiter_is_never_called_during_advance() {
 fn a_write_is_committed_only_after_the_shadow_accepts() {
     let (log, d, a) = HostInstants::sides();
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
-    assert_eq!(p.set(3, 8, &[0, 0, 0, 0, 0, 0, 0xF0, 0x3F], None).unwrap(), SetOutcome::Committed);
+    assert_eq!(p.set(NetId(3), 8, &[0, 0, 0, 0, 0, 0, 0xF0, 0x3F], None).unwrap(), SetOutcome::Committed);
     assert_eq!(
         ScriptedLog::calls(&log, |c| matches!(c, Call::Shadow(..) | Call::HostCommit { .. })),
         [
@@ -126,7 +126,7 @@ fn a_false_check_refuses_and_commits_nothing() {
     let (log, d, a) = HostInstants::sides();
     d.shadows.borrow_mut().push_back(SideShadow::Refused { check: "top.r1.r_ok".into() });
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
-    let outcome = p.set(3, 0, &[1], None).unwrap();
+    let outcome = p.set(NetId(3), 0, &[1], None).unwrap();
     let SetOutcome::Refused { reason } = outcome else { panic!("not refused: {outcome:?}") };
     assert!(reason.contains("top.r1.r_ok"), "{reason}");
     assert!(HostInstants::commits(&log).is_empty(), "nothing is committed");
@@ -139,7 +139,7 @@ fn reshape_is_refused_in_a_transient_and_reported_outside_one() {
     let (log, d, a) = HostInstants::sides();
     d.shadows.borrow_mut().push_back(SideShadow::Reshape { instance: "top.m1".into() });
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
-    assert_eq!(p.set(5, 0, &[2], None).unwrap(), SetOutcome::Reshape { instance: "top.m1".into() });
+    assert_eq!(p.set(NetId(5), 0, &[2], None).unwrap(), SetOutcome::Reshape { instance: "top.m1".into() });
     assert!(HostInstants::commits(&log).is_empty());
 
     // Inside a transient (a waiter's write): refused.
@@ -154,14 +154,14 @@ fn reshape_is_refused_in_a_transient_and_reported_outside_one() {
     assert!(HostInstants::commits(&log).is_empty(), "nothing is committed inside the transient");
     // After the transient the same write is reported again, not refused.
     p.discrete().shadows.borrow_mut().push_back(SideShadow::Reshape { instance: "top.m1".into() });
-    assert_eq!(p.set(5, 0, &[2], None).unwrap(), SetOutcome::Reshape { instance: "top.m1".into() });
+    assert_eq!(p.set(NetId(5), 0, &[2], None).unwrap(), SetOutcome::Reshape { instance: "top.m1".into() });
 }
 
 #[test]
 fn a_scheduled_write_is_a_host_commit_at_its_tick() {
     let (log, d, a) = HostInstants::sides();
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
-    assert_eq!(p.set(7, 0, &[1], Some(2.5)).unwrap(), SetOutcome::Committed);
+    assert_eq!(p.set(NetId(7), 0, &[1], Some(2.5)).unwrap(), SetOutcome::Committed);
     assert_eq!(HostInstants::commits(&log), [Call::HostCommit { net: 7, offset: 0, bytes: vec![1], at: 5 }]);
 }
 
@@ -220,15 +220,15 @@ impl HostInstants {
     /// logs `Waiter(4)` and writes `[1]` to net 9.
     fn waited(log: &Log, mut d: ScriptedDiscrete, mut a: ScriptedAnalog) -> (Protocol<ScriptedDiscrete, ScriptedAnalog>, Rc<std::cell::RefCell<Vec<SetOutcome>>>) {
         d.advances.push_back(SideAdvance::Landing { tick: 2, cause: SideLandingCause::Irreversible });
-        d.instants.push_back(SideOutcome { host_events: vec![4], ..SideOutcome::default() });
+        d.instants.push_back(SideOutcome { host_events: vec![EventNetId(4)], ..SideOutcome::default() });
         a.proposals.extend([2.0, 2.0]);
         let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
         let results = Rc::new(std::cell::RefCell::new(Vec::new()));
         let (log, out) = (Rc::clone(log), Rc::clone(&results));
-        p.on_event(4, Box::new(move |cx| {
-            log.borrow_mut().push(Call::Waiter(cx.event()));
+        p.on_event(EventNetId(4), Box::new(move |cx| {
+            log.borrow_mut().push(Call::Waiter(cx.event().0));
             assert_eq!(cx.time(), 1.0);
-            out.borrow_mut().push(cx.set(9, 0, &[1]).unwrap());
+            out.borrow_mut().push(cx.set(NetId(9), 0, &[1]).unwrap());
         }));
         (p, results)
     }

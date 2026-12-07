@@ -126,7 +126,7 @@ impl StepObserver for Reader {
         let mut seen = self.seen.borrow_mut();
         seen.times.push(step.time());
         seen.solutions.push((0..).map_while(|i| step.unknown(i)).collect());
-        seen.nets.push((0..self.net_count).map(|id| step.net(id).expect("a net of the plan").to_vec()).collect());
+        seen.nets.push((0..self.net_count).map(|id| step.net(piperine_solver::protocol::NetId(id)).expect("a net of the plan").to_vec()).collect());
     }
 }
 

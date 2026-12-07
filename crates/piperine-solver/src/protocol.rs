@@ -15,6 +15,7 @@ mod transient;
 pub use sides::{
     SideAccepted, SideAdvance, AnalogSide, SideAnalysisKind, Attempt, SideBoundary, DigitalSide, SideHorizon, InstantMode, SideLandingCause,
     SideObservation, ObservationKind, SideOrigin, SideOutcome, ProposalBound, Restart, SideShadow, Tick,
+    AnalogCopySlot, EventNetId, NetId, SampleIndex,
 };
 pub use transient::host::{HostContext, SetOutcome, Waiter};
 pub use sink::Sink;

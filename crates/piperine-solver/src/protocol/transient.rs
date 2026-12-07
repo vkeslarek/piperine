@@ -33,7 +33,7 @@ use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 use host::Waiter;
 use retake::JumpRetake;
 use super::sides::{
-    SideAccepted, SideAdvance, AnalogSide, SideAnalysisKind, Attempt, DigitalSide, SideHorizon, InstantMode, SideOrigin, SideOutcome, ProposalBound, Restart, Tick,
+    EventNetId, SideAccepted, SideAdvance, AnalogSide, SideAnalysisKind, Attempt, DigitalSide, SideHorizon, InstantMode, SideOrigin, SideOutcome, ProposalBound, Restart, Tick,
 };
 use super::statistics::{InstantCause, StepEnd, StepStatistics};
 use super::sink::{SinkDelivery, Sink};
@@ -93,7 +93,7 @@ pub struct Protocol<D: DigitalSide, A: AnalogSide> {
     /// The continuous values reactions read, at the last accepted solution.
     pub(super) samples: Vec<f64>,
     /// Host waiters by event net (abi.md R7).
-    pub(super) waiters: Vec<(u32, Waiter)>,
+    pub(super) waiters: Vec<(EventNetId, Waiter)>,
     /// The host's observer of accepted steps.
     pub(super) observer: Option<Box<dyn StepObserver>>,
     /// A settle commit was delivered to the analog side: the step that arrives at the next time
@@ -564,7 +564,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
         &mut self,
         step: &StepInstant,
         samples: &[f64],
-        crossings: Vec<u32>,
+        crossings: Vec<EventNetId>,
         jump: &mut JumpRetake,
         analog_mark: &A::Mark,
     ) -> Result<SideOutcome> {

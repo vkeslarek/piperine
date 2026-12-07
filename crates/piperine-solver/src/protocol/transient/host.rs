@@ -7,7 +7,7 @@
 
 use piperine_analog_solver::error::Result;
 
-use super::super::sides::{AnalogSide, SideAnalysisKind, DigitalSide, SideHorizon, InstantMode, SideOutcome, Restart, SideShadow, Tick};
+use super::super::sides::{EventNetId, NetId, AnalogSide, SideAnalysisKind, DigitalSide, SideHorizon, InstantMode, SideOutcome, Restart, SideShadow, Tick};
 use super::Protocol;
 
 /// What became of a host write.
@@ -29,12 +29,12 @@ pub enum SetOutcome {
 }
 
 /// A host write `(net, offset, bytes)` as the protocol performs it.
-type Write<'a> = dyn FnMut(u32, u32, &[u8]) -> Result<SetOutcome> + 'a;
+type Write<'a> = dyn FnMut(NetId, u32, &[u8]) -> Result<SetOutcome> + 'a;
 
 /// What a waiter sees: the instant, the event that fired, and a way to write.
 pub struct HostContext<'a> {
     time: f64,
-    event: u32,
+    event: EventNetId,
     write: &'a mut Write<'a>,
 }
 
@@ -45,12 +45,12 @@ impl HostContext<'_> {
     }
 
     /// The event net that fired.
-    pub fn event(&self) -> u32 {
+    pub fn event(&self) -> EventNetId {
         self.event
     }
 
     /// Writes `bytes` at `offset` of `net`, due at the next microstep.
-    pub fn set(&mut self, net: u32, offset: u32, bytes: &[u8]) -> Result<SetOutcome> {
+    pub fn set(&mut self, net: NetId, offset: u32, bytes: &[u8]) -> Result<SetOutcome> {
         (self.write)(net, offset, bytes)
     }
 }
@@ -64,7 +64,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
     pub(super) fn host_write(
         discrete: &mut D,
         in_transient: bool,
-        net: u32,
+        net: NetId,
         offset: u32,
         bytes: &[u8],
         at: Tick,
@@ -93,7 +93,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
     /// what it changed reaches the analog side with the restart the next step
     /// starts from (the small one after a param write). The next transient
     /// then steps forward, never zero-length.
-    pub fn set(&mut self, net: u32, offset: u32, bytes: &[u8], at: Option<f64>) -> Result<SetOutcome> {
+    pub fn set(&mut self, net: NetId, offset: u32, bytes: &[u8], at: Option<f64>) -> Result<SetOutcome> {
         let now_tick = self.now_tick;
         let tick = at.map_or(now_tick, |t| self.tick(t)).max(now_tick);
         let outcome = Self::host_write(&mut self.discrete, self.in_transient, net, offset, bytes, tick)?;
@@ -118,7 +118,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
     }
 
     /// Calls `waiter` once each time event net `net` fires at an accepted instant.
-    pub fn on_event(&mut self, net: u32, waiter: Waiter) {
+    pub fn on_event(&mut self, net: EventNetId, waiter: Waiter) {
         self.discrete.wait(net);
         self.waiters.push((net, waiter));
     }
@@ -143,7 +143,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
             let Protocol { discrete, waiters, .. } = self;
             for event in part.host_events {
                 for (net, waiter) in waiters.iter_mut().filter(|(net, _)| *net == event) {
-                    let mut write = |n: u32, offset: u32, bytes: &[u8]| Self::host_write(discrete, in_transient, n, offset, bytes, at);
+                    let mut write = |n: NetId, offset: u32, bytes: &[u8]| Self::host_write(discrete, in_transient, n, offset, bytes, at);
                     waiter(&mut HostContext { time, event: *net, write: &mut write });
                 }
             }

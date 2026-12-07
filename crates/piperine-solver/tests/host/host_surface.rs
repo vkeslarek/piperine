@@ -13,7 +13,7 @@ use std::rc::Rc;
 use piperine_abi::layout::{HIGH, LOW};
 use piperine_solver::abi::{AnalogReference, BindBound, ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, Solver, TransientAnalysisOptions, TransientAnalysisResult};
-use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
+use piperine_solver::protocol::{NetId, SideAnalysisKind, SideObservation, ObservationKind, Sink};
 
 /// A sink that keeps what it sees.
 struct Collect(Rc<RefCell<Vec<SideObservation>>>);
@@ -141,7 +141,7 @@ fn a_host_waiter_is_called_once_and_its_write_is_due_next_microstep() {
         Box::new(move |cx| {
             c.set(c.get() + 1);
             t.borrow_mut().push(cx.time());
-            cx.set(h, 0, &HIGH).expect("the host write");
+            cx.set(NetId(h), 0, &HIGH).expect("the host write");
         }),
     );
     let result = SurfaceCircuit::tran(&mut solver);

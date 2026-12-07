@@ -17,7 +17,7 @@
 
 use piperine_analog_solver::error::{AnalogError, Result, RunCode, SolverDomain};
 
-use super::super::sides::{SideAccepted, AnalogSide, SideAnalysisKind, Attempt, SideBoundary, DigitalSide, SideHorizon, InstantMode, SideOutcome, Restart, Tick};
+use super::super::sides::{EventNetId, SideAccepted, AnalogSide, SideAnalysisKind, Attempt, SideBoundary, DigitalSide, SideHorizon, InstantMode, SideOutcome, Restart, Tick};
 use super::super::statistics::ZeroWidthCause;
 use super::Protocol;
 
@@ -50,13 +50,13 @@ impl JumpRetake {
     /// Whether the instant after the accepted step that made the crossings `fired` may have to
     /// retake it: the step read a jump and a crossing of its own fired. The owner then defers the
     /// settle phase of the instant until the retakes are over.
-    pub(super) fn possible(&self, fired: &[u32]) -> bool {
+    pub(super) fn possible(&self, fired: &[EventNetId]) -> bool {
         self.reads_jump && !fired.is_empty()
     }
 
     /// Whether the instant after the accepted step `fired` crossings must retake that step: it
     /// read a jump, a crossing of its own fired, and the instant changed what `analog` reads.
-    pub(super) fn wanted(&self, fired: &[u32], outcome: &SideOutcome) -> bool {
+    pub(super) fn wanted(&self, fired: &[EventNetId], outcome: &SideOutcome) -> bool {
         self.possible(fired) && !outcome.boundary.is_empty()
     }
 }
@@ -78,7 +78,7 @@ struct Round {
     /// The values passed through (`SideOutcome::passing`).
     passing: Vec<SideBoundary>,
     /// The crossings the solve before the round made.
-    made: Vec<u32>,
+    made: Vec<EventNetId>,
 }
 
 /// The readings of one instant so far.
@@ -133,7 +133,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
         &mut self,
         mark: &A::Mark,
         tick: Tick,
-        mut fired: Vec<u32>,
+        mut fired: Vec<EventNetId>,
         first: SideOutcome,
         reads_jump: bool,
         limit: SideHorizon,
@@ -149,7 +149,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
                 return Err(self.too_many_retakes(self.time(tick), &readings.changed));
             }
             let accepted = self.read_round(mark, tick, reading, &mut readings, &mut round)?;
-            let made: Vec<u32> = accepted.fired.iter().copied().filter(|net| !fired.contains(net)).collect();
+            let made: Vec<EventNetId> = accepted.fired.iter().copied().filter(|net| !fired.contains(net)).collect();
             self.samples = accepted.samples;
             if made.is_empty() {
                 break;

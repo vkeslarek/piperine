@@ -8,7 +8,7 @@ use piperine_device_fixtures::scripted::Log;
 use piperine_device_fixtures::scripted::ScriptedAnalog;
 use piperine_device_fixtures::scripted::ScriptedDiscrete;
 use piperine_device_fixtures::scripted::ScriptedLog;
-use piperine_solver::protocol::{SideAccepted, SideBoundary, Ended, InstantMode, SideOutcome, Protocol, ProtocolOptions, Restart};
+use piperine_solver::protocol::{AnalogCopySlot, EventNetId, SideAccepted, SideBoundary, Ended, InstantMode, SideOutcome, Protocol, ProtocolOptions, Restart};
 
 const QUIET: InstantMode = InstantMode { is_static: true, settle: false };
 const SETTLE: InstantMode = InstantMode { is_static: true, settle: true };
@@ -20,7 +20,7 @@ fn the_operating_point_follows_the_call_sequence() {
     let mut a = ScriptedAnalog::new(&log);
     d.instants.push_back(OperatingPointSequences::changing());
     a.equilibria.push_back(SideAccepted { fired: vec![], samples: vec![0.5] });
-    a.equilibria.push_back(SideAccepted { fired: vec![9], samples: vec![0.75] });
+    a.equilibria.push_back(SideAccepted { fired: vec![EventNetId(9)], samples: vec![0.75] });
     let mut p = Protocol::new(d, a, ProtocolOptions::new(1e-12));
     p.operating_point().unwrap();
     assert_eq!(
@@ -29,7 +29,7 @@ fn the_operating_point_follows_the_call_sequence() {
             Call::Start,
             Call::Equilibrium,
             Call::RunInstant { at: 0, samples: vec![0.5], limit: ScriptedLog::horizon(0, 0), mode: QUIET },
-            Call::Deliver(vec![SideBoundary { slot: 7, bytes: vec![1] }], Restart::None),
+            Call::Deliver(vec![SideBoundary { slot: AnalogCopySlot(7), bytes: vec![1] }], Restart::None),
             Call::Equilibrium,
             // A crossing between rounds is due at the next microstep.
             Call::Fire(9, 0),
@@ -113,7 +113,7 @@ fn a_settle_commit_of_a_dc_point_lands_at_the_next_point() {
     let log = ScriptedLog::new();
     let mut d = ScriptedDiscrete::new(&log);
     let a = ScriptedAnalog::new(&log);
-    d.instants.extend([SideOutcome::default(), SideOutcome { settle_boundary: vec![SideBoundary { slot: 4, bytes: vec![1] }], ..SideOutcome::default() }]);
+    d.instants.extend([SideOutcome::default(), SideOutcome { settle_boundary: vec![SideBoundary { slot: AnalogCopySlot(4), bytes: vec![1] }], ..SideOutcome::default() }]);
     let mut p = Protocol::new(d, a, ProtocolOptions::new(1e-12));
     p.operating_point().unwrap();
     p.operating_point().unwrap();
@@ -124,7 +124,7 @@ fn a_settle_commit_of_a_dc_point_lands_at_the_next_point() {
             Call::Start,
             Call::LandSettleCommits(0),
             settle(0),
-            Call::Deliver(vec![SideBoundary { slot: 4, bytes: vec![1] }], Restart::Integrator),
+            Call::Deliver(vec![SideBoundary { slot: AnalogCopySlot(4), bytes: vec![1] }], Restart::Integrator),
             Call::Start,
             Call::LandSettleCommits(0),
             settle(0),
@@ -139,7 +139,7 @@ fn a_settle_commit_of_the_last_point_is_dropped() {
     let log = ScriptedLog::new();
     let mut d = ScriptedDiscrete::new(&log);
     let a = ScriptedAnalog::new(&log);
-    d.instants.push_back(SideOutcome { settle_boundary: vec![SideBoundary { slot: 4, bytes: vec![1] }], ..SideOutcome::default() });
+    d.instants.push_back(SideOutcome { settle_boundary: vec![SideBoundary { slot: AnalogCopySlot(4), bytes: vec![1] }], ..SideOutcome::default() });
     let mut p = Protocol::new(d, a, ProtocolOptions::new(1e-12));
     p.operating_point().unwrap();
     p.end_sweep();
@@ -153,7 +153,7 @@ struct OperatingPointSequences;
 impl OperatingPointSequences {
     /// The changing helper `changing`.
     fn changing() -> SideOutcome {
-        SideOutcome { boundary: vec![SideBoundary { slot: 7, bytes: vec![1] }], ..SideOutcome::default() }
+        SideOutcome { boundary: vec![SideBoundary { slot: AnalogCopySlot(7), bytes: vec![1] }], ..SideOutcome::default() }
     }
 
     /// The sequence helper `sequence`.

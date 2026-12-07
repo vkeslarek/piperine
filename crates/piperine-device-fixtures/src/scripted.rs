@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use piperine_analog_solver::error::Result;
 use piperine_solver::protocol::{
-    SideAccepted, SideAdvance, AnalogSide, Attempt, SideBoundary, DigitalSide, SideHorizon, InstantMode, SideObservation, SideOrigin, SideOutcome,
+    AnalogCopySlot, EventNetId, NetId, SideAccepted, SideAdvance, AnalogSide, Attempt, SideBoundary, DigitalSide, SideHorizon, InstantMode, SideObservation, SideOrigin, SideOutcome,
     ProposalBound, Restart, SideShadow, Tick,
 };
 
@@ -171,8 +171,8 @@ impl DigitalSide for ScriptedDiscrete {
         self.buffer.extend(self.advance_observations.pop_front().unwrap_or_default());
         Ok(self.advances.pop_front().unwrap_or(SideAdvance::Reached))
     }
-    fn fire(&mut self, net: u32, at: Tick) -> Result<()> {
-        self.record(Call::Fire(net, at));
+    fn fire(&mut self, net: EventNetId, at: Tick) -> Result<()> {
+        self.record(Call::Fire(net.0, at));
         Ok(())
     }
     fn run_instant(&mut self, at: Tick, samples: &[f64], limit: SideHorizon, mode: InstantMode) -> Result<SideOutcome> {
@@ -196,19 +196,19 @@ impl DigitalSide for ScriptedDiscrete {
         self.record(Call::DiscreteRestore(*mark));
         self.buffer.clear();
     }
-    fn shadow(&self, net: u32, _offset: u32, bytes: &[u8]) -> Result<SideShadow> {
-        self.record(Call::Shadow(net, bytes.to_vec()));
+    fn shadow(&self, net: NetId, _offset: u32, bytes: &[u8]) -> Result<SideShadow> {
+        self.record(Call::Shadow(net.0, bytes.to_vec()));
         Ok(self.shadows.borrow_mut().pop_front().unwrap_or(SideShadow::Accept))
     }
-    fn host_commit(&mut self, net: u32, offset: u32, bytes: &[u8], at: Tick) -> Result<()> {
-        self.record(Call::HostCommit { net, offset, bytes: bytes.to_vec(), at });
+    fn host_commit(&mut self, net: NetId, offset: u32, bytes: &[u8], at: Tick) -> Result<()> {
+        self.record(Call::HostCommit { net: net.0, offset, bytes: bytes.to_vec(), at });
         Ok(())
     }
-    fn net_name(&self, slot: u32) -> String {
-        self.names.iter().find(|(s, _)| *s == slot).map(|(_, n)| n.clone()).unwrap_or_else(|| format!("slot {slot}"))
+    fn net_name(&self, slot: AnalogCopySlot) -> String {
+        self.names.iter().find(|(s, _)| *s == slot.0).map(|(_, n)| n.clone()).unwrap_or_else(|| format!("slot {}", slot.0))
     }
-    fn wait(&mut self, net: u32) {
-        self.record(Call::Wait(net));
+    fn wait(&mut self, net: EventNetId) {
+        self.record(Call::Wait(net.0));
     }
     fn drain(&mut self, out: &mut Vec<SideObservation>) {
         self.record(Call::Drain);

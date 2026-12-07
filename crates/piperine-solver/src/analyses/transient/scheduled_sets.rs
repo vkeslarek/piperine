@@ -5,7 +5,7 @@ use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use crate::circuit::bind::ParamValue;
 use crate::circuit::introspect::IntrospectValue;
 use crate::circuit::result::Result;
-use crate::protocol::SetOutcome;
+use crate::protocol::{NetId, SetOutcome};
 
 use super::{TransientProtocol, TransientSolver};
 
@@ -85,11 +85,11 @@ impl TransientSolver<'_> {
         let mut commits = Vec::with_capacity(later.len() + later_nets.len());
         for (t, path, param, value) in &later {
             let (net, bytes) = bound.param_bytes(path, param, value)?;
-            commits.push(HostCommit { time: *t, what: format!("{path}.{param}"), net: net.0, bytes });
+            commits.push(HostCommit { time: *t, what: format!("{path}.{param}"), net: NetId(net.0), bytes });
         }
         for write in &later_nets {
             let (net, bytes) = bound.net_bytes(&write.net, &write.value)?;
-            commits.push(HostCommit { time: write.time, what: write.net.clone(), net: net.0, bytes });
+            commits.push(HostCommit { time: write.time, what: write.net.clone(), net: NetId(net.0), bytes });
         }
         Ok(HostCommits(commits))
     }
@@ -103,7 +103,7 @@ pub(super) struct HostCommit {
     /// The param or net the host wrote, for the faults.
     what: String,
     /// The net written.
-    net: u32,
+    net: NetId,
     /// The bytes written.
     bytes: Vec<u8>,
 }

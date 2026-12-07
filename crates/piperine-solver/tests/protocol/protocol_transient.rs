@@ -23,7 +23,7 @@ use piperine_solver::abi::BindPort;
 use piperine_solver::prelude::{CircuitBuilder, Solver, TransientAnalysisOptions};
 
 use piperine_solver::protocol::{
-    SideAccepted, SideAdvance, SideLandingCause, SideAnalysisKind, Attempt, SideBoundary, Ended, InstantMode, SideObservation, ObservationKind, SideOutcome,
+    AnalogCopySlot, EventNetId, NetId, SideAccepted, SideAdvance, SideLandingCause, SideAnalysisKind, Attempt, SideBoundary, Ended, InstantMode, SideObservation, ObservationKind, SideOutcome,
     Protocol, ProtocolOptions, Restart, SetOutcome, Sink, ZeroWidthCause,
 };
 
@@ -172,7 +172,7 @@ fn an_earlier_landing_restores_and_replays() {
 fn acceptance_fires_crossings_runs_the_instant_and_asks_for_restart() {
     let (log, mut d, mut a) = TransientAttempts::sides();
     a.proposals.extend([1.0, 2.0]);
-    a.accepts.push_back(SideAccepted { fired: vec![5], samples: vec![0.25] });
+    a.accepts.push_back(SideAccepted { fired: vec![EventNetId(5)], samples: vec![0.25] });
     d.instants.push_back(SideOutcome { boundary: vec![TransientAttempts::boundary()], ..SideOutcome::default() });
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
     p.transient(2.0).unwrap();
@@ -205,7 +205,7 @@ fn a_host_param_write_asks_for_the_small_restart() {
         p.operating_point().unwrap();
         p.transient(1.0).unwrap();
         let before = log.borrow().len();
-        assert_eq!(p.set(5, 0, &[2], None).unwrap(), SetOutcome::Committed);
+        assert_eq!(p.set(NetId(5), 0, &[2], None).unwrap(), SetOutcome::Committed);
         p.transient(2.0).unwrap();
         let seq: Vec<Call> = log.borrow()[before..]
             .iter()
@@ -431,7 +431,7 @@ fn a_resumed_transient_continues_from_its_time_without_an_operating_point() {
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
     p.resume(2.0, vec![0.25]);
     assert_eq!(p.now(), 2.0);
-    assert_eq!(p.set(7, 0, &[1], None).unwrap(), SetOutcome::Committed);
+    assert_eq!(p.set(NetId(7), 0, &[1], None).unwrap(), SetOutcome::Committed);
     let instants: Vec<(i64, Vec<f64>)> = ScriptedLog::calls(&log, |c| matches!(c, Call::RunInstant { .. }))
         .into_iter()
         .map(|c| match c {
@@ -477,7 +477,7 @@ fn a_resume_off_the_grid_steps_on_from_its_tick() {
     let (log, d, a) = TransientAttempts::sides();
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
     p.resume_at_tick(1.95, 4, vec![0.25]);
-    assert_eq!(p.set(7, 0, &[1], None).unwrap(), SetOutcome::Committed);
+    assert_eq!(p.set(NetId(7), 0, &[1], None).unwrap(), SetOutcome::Committed);
     let at: Vec<i64> = ScriptedLog::calls(&log, |c| matches!(c, Call::RunInstant { .. }))
         .into_iter()
         .map(|c| match c {
@@ -644,9 +644,9 @@ fn a_value_passed_within_an_instant_is_read_by_a_zero_width_solve_and_settle_fol
     // the settle phase runs once after it, and the first step after 1 s reads what the instant
     // left: slot 3 back low
     let (log, mut d, mut a) = TransientAttempts::sides();
-    let kept = SideBoundary { slot: 4, bytes: vec![2] };
-    let high = SideBoundary { slot: 3, bytes: vec![1] };
-    let low = SideBoundary { slot: 3, bytes: vec![0] };
+    let kept = SideBoundary { slot: AnalogCopySlot(4), bytes: vec![2] };
+    let high = SideBoundary { slot: AnalogCopySlot(3), bytes: vec![1] };
+    let low = SideBoundary { slot: AnalogCopySlot(3), bytes: vec![0] };
     d.advances.push_back(SideAdvance::Landing { tick: 2, cause: SideLandingCause::AnalogReadChanged });
     d.instants.push_back(SideOutcome {
         boundary: vec![kept.clone(), low.clone()],
@@ -692,10 +692,10 @@ fn a_crossing_the_zero_width_solve_makes_is_read_by_another() {
     // zero-width solve (never by a retake of the step, which would undo the first), and the
     // first step after 1 s reads every change of the instant
     let (log, mut d, mut a) = TransientAttempts::sides();
-    let kept = SideBoundary { slot: 4, bytes: vec![2] };
-    let high = SideBoundary { slot: 3, bytes: vec![1] };
-    let low = SideBoundary { slot: 3, bytes: vec![0] };
-    let made = SideBoundary { slot: 5, bytes: vec![1] };
+    let kept = SideBoundary { slot: AnalogCopySlot(4), bytes: vec![2] };
+    let high = SideBoundary { slot: AnalogCopySlot(3), bytes: vec![1] };
+    let low = SideBoundary { slot: AnalogCopySlot(3), bytes: vec![0] };
+    let made = SideBoundary { slot: AnalogCopySlot(5), bytes: vec![1] };
     d.advances.push_back(SideAdvance::Landing { tick: 2, cause: SideLandingCause::AnalogReadChanged });
     d.instants.push_back(SideOutcome {
         boundary: vec![kept.clone(), low.clone()],
@@ -705,8 +705,8 @@ fn a_crossing_the_zero_width_solve_makes_is_read_by_another() {
     d.instants.push_back(SideOutcome { boundary: vec![made.clone()], ..SideOutcome::default() });
     a.accepts.extend([
         SideAccepted { fired: vec![], samples: vec![0.5] },
-        SideAccepted { fired: vec![7], samples: vec![0.25] },
-        SideAccepted { fired: vec![7], samples: vec![0.125] },
+        SideAccepted { fired: vec![EventNetId(7)], samples: vec![0.25] },
+        SideAccepted { fired: vec![EventNetId(7)], samples: vec![0.125] },
     ]);
     a.proposals.extend([3.0, 3.0]);
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
@@ -744,11 +744,11 @@ fn a_pulse_across_a_host_suspension_is_read_once_with_one_settle_phase() {
     // each part reports what the whole instant passed through so far, so the owner reads the last
     // part's record (not the parts joined), and the settle phase runs once, after the reading
     let (log, mut d, mut a) = TransientAttempts::sides();
-    let kept = SideBoundary { slot: 4, bytes: vec![2] };
-    let high = SideBoundary { slot: 3, bytes: vec![1] };
-    let low = SideBoundary { slot: 3, bytes: vec![0] };
+    let kept = SideBoundary { slot: AnalogCopySlot(4), bytes: vec![2] };
+    let high = SideBoundary { slot: AnalogCopySlot(3), bytes: vec![1] };
+    let low = SideBoundary { slot: AnalogCopySlot(3), bytes: vec![0] };
     d.advances.push_back(SideAdvance::Landing { tick: 2, cause: SideLandingCause::AnalogReadChanged });
-    d.instants.push_back(SideOutcome { host_events: vec![5], passing: vec![high.clone()], ..SideOutcome::default() });
+    d.instants.push_back(SideOutcome { host_events: vec![EventNetId(5)], passing: vec![high.clone()], ..SideOutcome::default() });
     d.instants.push_back(SideOutcome {
         boundary: vec![kept.clone(), low.clone()],
         passing: vec![high.clone(), kept.clone()],
@@ -757,7 +757,7 @@ fn a_pulse_across_a_host_suspension_is_read_once_with_one_settle_phase() {
     a.accepts.extend([SideAccepted { fired: vec![], samples: vec![0.5] }, SideAccepted { fired: vec![], samples: vec![0.25] }]);
     a.proposals.extend([3.0, 3.0]);
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
-    p.on_event(5, Box::new(|_| {}));
+    p.on_event(EventNetId(5), Box::new(|_| {}));
     p.transient(3.0).unwrap();
     let delivered = ScriptedLog::calls(&log, |c| matches!(c, Call::Deliver(..)));
     assert_eq!(
@@ -794,7 +794,7 @@ impl TransientAttempts {
 
     /// The boundary helper `boundary`.
     fn boundary() -> SideBoundary {
-        SideBoundary { slot: 3, bytes: vec![1] }
+        SideBoundary { slot: AnalogCopySlot(3), bytes: vec![1] }
     }
 
     /// The (attempted time, instant tick) pairs of a run, in order.

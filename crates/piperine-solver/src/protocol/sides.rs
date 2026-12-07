@@ -9,13 +9,42 @@ use piperine_analog_solver::error::Result;
 /// A discrete instant's time in session ticks.
 pub type Tick = i64;
 
+/// A discrete net as the seam names it: its index in the digital side's plan.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct NetId(pub u32);
+
+/// A slot of the analog side's own copy of the discrete values its functions read (abi.md §10).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct AnalogCopySlot(pub u32);
+
+impl AnalogCopySlot {
+    /// The slot as a position in the vectors that hold the copy.
+    pub fn position(self) -> usize {
+        self.0 as usize
+    }
+}
+
+/// An event net as the seam names it: the net a firing is committed to, a host waiter listens on
+/// and a `CROSS` watch fires (abi.md C6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct EventNetId(pub u32);
+
+/// The place of a continuous value in the samples the analog side hands the digital side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct SampleIndex(pub u32);
+
+impl SampleIndex {
+    /// The place of a pin no reaction reads: no sample holds it.
+    pub const UNREAD: SampleIndex = SampleIndex(u32::MAX);
+}
+
 /// A discrete value the analog side reads, changed: `slot` indexes the analog
 /// side's own copy of the discrete pins its functions read (abi.md §10
 /// "its own copy, updated only by boundary events").
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SideBoundary {
     /// Index of the discrete value in the analog side's copy.
-    pub slot: u32,
+    pub slot: AnalogCopySlot,
     /// Updated value in the discrete pin's layout.
     pub bytes: Vec<u8>,
 }
@@ -99,7 +128,7 @@ pub struct SideOutcome {
     /// last microstep. When not empty the instant is suspended: the owner calls
     /// the waiters, queues their writes at this tick (the next microstep) and
     /// calls `run_instant` again at the same tick to continue it (abi.md R7).
-    pub host_events: Vec<u32>,
+    pub host_events: Vec<EventNetId>,
     /// The values the analog side reads that the settle commits held by the instant will give: the
     /// solve that arrives at the next time point reads them (§15 S2). Not yet applied on the
     /// discrete side, so no `boundary` entry repeats them.
@@ -176,7 +205,7 @@ pub enum Restart {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SideAccepted {
     /// The event pins of the `CROSS` watches that fired (abi.md §4.3, C6).
-    pub fired: Vec<u32>,
+    pub fired: Vec<EventNetId>,
     /// The continuous values reactions read, in the discrete side's order.
     pub samples: Vec<f64>,
 }
@@ -275,7 +304,7 @@ pub trait DigitalSide {
     /// Runs the due instants strictly before `to`, stopping before a landing (abi.md §5 step 2).
     fn advance(&mut self, to: Tick) -> Result<SideAdvance>;
     /// Commits a firing of event pin `net` due at microstep 0 of `at` (C6).
-    fn fire(&mut self, net: u32, at: Tick) -> Result<()>;
+    fn fire(&mut self, net: EventNetId, at: Tick) -> Result<()>;
     /// Reopens the instant `at` that `run_instant` just ran to its end, so the next `run_instant(at)`
     /// and a `fire` made before it continue its microstep numbering: at the microstep after its last
     /// one (`next_microstep`) or at its last one (the settle phase after the rounds, §19 Resolution).
@@ -309,25 +338,25 @@ pub trait DigitalSide {
     /// Ends a mark. Marks are released newest first; a side that copies its state needs nothing.
     fn release(&mut self, _mark: Self::Mark) {}
     /// Runs the parameter cone downstream of a host write on a shadow (P6).
-    fn shadow(&self, net: u32, offset: u32, bytes: &[u8]) -> Result<SideShadow>;
+    fn shadow(&self, net: NetId, offset: u32, bytes: &[u8]) -> Result<SideShadow>;
     /// Queues a host commit due at `at` (the next microstep when `at` is the
     /// current instant).
-    fn host_commit(&mut self, net: u32, offset: u32, bytes: &[u8], at: Tick) -> Result<()>;
+    fn host_commit(&mut self, net: NetId, offset: u32, bytes: &[u8], at: Tick) -> Result<()>;
     /// The name of the net behind boundary slot `slot`, as the user reads it
     /// (the instance path and pin name), for error reports such as `E0506`.
-    fn net_name(&self, slot: u32) -> String;
+    fn net_name(&self, slot: AnalogCopySlot) -> String;
     /// Registers a host waiter on event net `net`: an `IRREVERSIBLE` reaction (R7).
-    fn wait(&mut self, net: u32);
+    fn wait(&mut self, net: EventNetId);
     /// Moves the observations made since the last drain into `out`, in instant order.
     fn drain(&mut self, out: &mut Vec<SideObservation>);
     /// A discrete net's bytes as it stands (`None`: the side does not expose its nets). The
     /// host's step observer reads nets through it.
-    fn net(&self, _id: u32) -> Option<&[u8]> {
+    fn net(&self, _id: NetId) -> Option<&[u8]> {
         None
     }
     /// A discrete net's bytes as the host prints them: [`net`](DigitalSide::net), or for an array net the bytes of
     /// every element one after another (an element never committed is its initial value), built per call.
-    fn net_bytes(&self, id: u32) -> Option<std::borrow::Cow<'_, [u8]>> {
+    fn net_bytes(&self, id: NetId) -> Option<std::borrow::Cow<'_, [u8]>> {
         self.net(id).map(std::borrow::Cow::Borrowed)
     }
 }

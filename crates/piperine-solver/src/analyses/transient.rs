@@ -40,7 +40,7 @@ use piperine_analog_solver::error::{AnalogError, SolverDomain};
 
 use crate::analyses::adapters::{DigitalSolverAdapter, Settled, TransientSide};
 use crate::circuit::result::{ReentryState, Result};
-use crate::protocol::{Ended, Protocol, ProtocolOptions, StepStatistics};
+use crate::protocol::{Ended, NetId, Protocol, ProtocolOptions, StepStatistics};
 
 use scheduled_sets::{HostCommits, ScheduledWrite};
 use step_control::TimeLoop;
@@ -399,7 +399,7 @@ struct RunStart {
     /// The captured step and the state of the instances it carries, or nothing.
     resume: Option<(TransientStep, std::sync::Arc<ReentryState>)>,
     /// The `(net, bytes)` of each host write the captured state does not hold.
-    rewrites: Vec<(u32, Vec<u8>)>,
+    rewrites: Vec<(NetId, Vec<u8>)>,
 }
 
 impl RunStart {
@@ -518,11 +518,11 @@ impl TransientSolver<'_> {
         let mut rewrites = Vec::new();
         if let Some((_, state)) = &resume {
             for (slot, bytes) in side.resume(&state.digital, state.nets.bytes())? {
-                bound.analog.set_discrete(slot, &bytes);
+                bound.analog.set_discrete(slot.0, &bytes);
             }
             for (net, bytes) in &bound.host_writes {
                 if state.nets.get(net.0 as usize) != Some(bytes.as_slice()) {
-                    rewrites.push((net.0, bytes.clone()));
+                    rewrites.push((NetId(net.0), bytes.clone()));
                 }
             }
         }

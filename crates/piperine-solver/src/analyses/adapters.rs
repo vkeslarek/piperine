@@ -28,6 +28,7 @@ use piperine_digital_solver::limits::DigitalLimits;
 use crate::protocol::{
     SideAccepted, SideAdvance, AnalogSide, Attempt, SideBoundary, DigitalSide, SideHorizon, HostContext, InstantMode, SideLandingCause,
     SideObservation, ObservationKind, SideOrigin, SideOutcome, ProposalBound, Protocol, Restart, SideShadow, Sink, StepObserver, StepView, Tick, Waiter,
+    AnalogCopySlot, EventNetId, NetId,
 };
 use crate::analyses::dc::DcSolver;
 use crate::analyses::transient::{DeviceMark, DeviceRun, TransientSolver};
@@ -59,7 +60,7 @@ pub(crate) type Settled = Rc<RefCell<Option<(EngineCheckpoint, Vec<Vec<u8>>)>>>;
 pub(crate) struct DigitalSolverAdapter {
     digital: EngineDigital,
     /// The analog copy's slots of each net an analog function reads (an array net's windows have one each).
-    net_slots: HashMap<DigitalNetId, Vec<u32>>,
+    net_slots: HashMap<DigitalNetId, Vec<AnalogCopySlot>>,
     /// The net behind each slot.
     slot_nets: Vec<DigitalNetId>,
     /// The elements `(first, length)` of its array net each slot holds; `None` for a whole net.
@@ -129,9 +130,9 @@ impl DigitalSolverAdapter {
                 NameMap::window_bytes(&spec.name, names.slot_windows[slot], &whole, spec.size)
             })
             .collect::<Result<Vec<_>>>()?;
-        let mut net_slots: HashMap<DigitalNetId, Vec<u32>> = HashMap::new();
+        let mut net_slots: HashMap<DigitalNetId, Vec<AnalogCopySlot>> = HashMap::new();
         for (slot, net) in names.slot_nets.iter().enumerate() {
-            net_slots.entry(*net).or_default().push(slot as u32);
+            net_slots.entry(*net).or_default().push(AnalogCopySlot(slot as u32));
         }
         let on_start = bound
             .analyses
@@ -146,7 +147,7 @@ impl DigitalSolverAdapter {
             let mut base = 0usize;
             for (slot, _, length) in names.array_slots(DigitalNetId(net as u32), spec.count) {
                 let bytes = length as usize * spec.size as usize;
-                slot_ranges[slot as usize] = Some(base..base + bytes);
+                slot_ranges[slot.position()] = Some(base..base + bytes);
                 base += bytes;
             }
         }
@@ -187,13 +188,13 @@ impl DigitalSolverAdapter {
 
     /// Puts the engine back to a captured checkpoint whose nets hold `nets`;
     /// the analog copy then holds what they hold: returns each slot's bytes.
-    pub(crate) fn resume(&mut self, checkpoint: &EngineCheckpoint, nets: &[Vec<u8>]) -> Result<Vec<(u32, Vec<u8>)>> {
+    pub(crate) fn resume(&mut self, checkpoint: &EngineCheckpoint, nets: &[Vec<u8>]) -> Result<Vec<(AnalogCopySlot, Vec<u8>)>> {
         self.digital.restore(checkpoint);
         let mut slots = Vec::with_capacity(self.slot_nets.len());
         for slot in 0..self.slot_nets.len() {
             let bytes = self.slot_of_bytes(slot, &nets[self.slot_nets[slot].0 as usize])?;
             self.copy[slot].clone_from(&bytes);
-            slots.push((slot as u32, bytes));
+            slots.push((AnalogCopySlot(slot as u32), bytes));
         }
         Ok(slots)
     }
@@ -204,9 +205,9 @@ impl DigitalSolverAdapter {
         let mut boundary = Vec::new();
         for (net, whole) in nets {
             for slot in self.net_slots[&net].clone() {
-                let bytes = self.slot_of_bytes(slot as usize, &whole)?;
-                if self.copy[slot as usize] != bytes {
-                    self.copy[slot as usize].clone_from(&bytes);
+                let bytes = self.slot_of_bytes(slot.position(), &whole)?;
+                if self.copy[slot.position()] != bytes {
+                    self.copy[slot.position()].clone_from(&bytes);
                     boundary.push(SideBoundary { slot, bytes });
                 }
             }
@@ -221,7 +222,7 @@ impl DigitalSolverAdapter {
         let mut passing = Vec::new();
         for (net, whole) in nets {
             for slot in &self.net_slots[&net] {
-                passing.push(SideBoundary { slot: *slot, bytes: self.slot_of_bytes(*slot as usize, &whole)? });
+                passing.push(SideBoundary { slot: *slot, bytes: self.slot_of_bytes(slot.position(), &whole)? });
             }
         }
         Ok(passing)
@@ -231,7 +232,7 @@ impl DigitalSolverAdapter {
     /// where it began (a pulse): after the zero-width solve, the analog side takes the copy's bytes back.
     fn restore_passed(&self, passing: &[SideBoundary], boundary: &mut Vec<SideBoundary>) {
         for passed in passing {
-            let kept = &self.copy[passed.slot as usize];
+            let kept = &self.copy[passed.slot.position()];
             if passed.bytes != *kept && !boundary.iter().any(|b| b.slot == passed.slot) {
                 boundary.push(SideBoundary { slot: passed.slot, bytes: kept.clone() });
             }
@@ -275,8 +276,8 @@ impl DigitalSide for DigitalSolverAdapter {
         })
     }
 
-    fn fire(&mut self, net: u32, at: Tick) -> Result<()> {
-        self.digital.fire(DigitalNetId(net), DigitalTick(at)).map_err(DigitalSolverAdapter::digital_error)
+    fn fire(&mut self, net: EventNetId, at: Tick) -> Result<()> {
+        self.digital.fire(DigitalNetId(net.0), DigitalTick(at)).map_err(DigitalSolverAdapter::digital_error)
     }
 
     fn reopen(&mut self, at: Tick, next_microstep: bool) {
@@ -300,7 +301,7 @@ impl DigitalSide for DigitalSolverAdapter {
         let passing = self.passing_slots(out.passing)?;
         let mut boundary = self.changed_slots(out.boundary)?;
         self.restore_passed(&passing, &mut boundary);
-        let host_events = out.host_events.iter().map(|n| n.0).collect();
+        let host_events = out.host_events.iter().map(|n| EventNetId(n.0)).collect();
         let settle_boundary = self.changed_slots(out.settle_boundary)?;
         Ok(SideOutcome { boundary, host_param_write: out.host_param_write, finish: out.finish, host_events, settle_boundary, passing })
     }
@@ -337,41 +338,41 @@ impl DigitalSide for DigitalSolverAdapter {
         self.digital.release(mark);
     }
 
-    fn shadow(&self, net: u32, offset: u32, bytes: &[u8]) -> Result<SideShadow> {
-        Ok(match self.digital.shadow(DigitalNetId(net), offset, bytes).map_err(DigitalSolverAdapter::digital_error)? {
+    fn shadow(&self, net: NetId, offset: u32, bytes: &[u8]) -> Result<SideShadow> {
+        Ok(match self.digital.shadow(DigitalNetId(net.0), offset, bytes).map_err(DigitalSolverAdapter::digital_error)? {
             DigitalShadow::Accept => SideShadow::Accept,
             DigitalShadow::Refused { check } => SideShadow::Refused { check },
             DigitalShadow::Reshape { instance } => SideShadow::Reshape { instance },
         })
     }
 
-    fn host_commit(&mut self, net: u32, offset: u32, bytes: &[u8], at: Tick) -> Result<()> {
-        self.digital.host_commit(DigitalNetId(net), offset, bytes, DigitalTick(at)).map_err(DigitalSolverAdapter::digital_error)
+    fn host_commit(&mut self, net: NetId, offset: u32, bytes: &[u8], at: Tick) -> Result<()> {
+        self.digital.host_commit(DigitalNetId(net.0), offset, bytes, DigitalTick(at)).map_err(DigitalSolverAdapter::digital_error)
     }
 
-    fn net(&self, id: u32) -> Option<&[u8]> {
-        ((id as usize) < self.digital.plan().nets.len()).then(|| self.digital.read(DigitalNetId(id)))
+    fn net(&self, id: NetId) -> Option<&[u8]> {
+        ((id.0 as usize) < self.digital.plan().nets.len()).then(|| self.digital.read(DigitalNetId(id.0)))
     }
 
-    fn net_bytes(&self, id: u32) -> Option<std::borrow::Cow<'_, [u8]>> {
-        let spec = self.digital.plan().nets.get(id as usize)?;
+    fn net_bytes(&self, id: NetId) -> Option<std::borrow::Cow<'_, [u8]>> {
+        let spec = self.digital.plan().nets.get(id.0 as usize)?;
         if spec.count == 0 {
             return self.net(id).map(std::borrow::Cow::Borrowed);
         }
         // an array net: every element, an element never committed at its initial value
         let mut bytes = Vec::with_capacity(spec.count as usize * spec.size as usize);
         for element in 0..spec.count {
-            bytes.extend_from_slice(self.digital.read_element(DigitalNetId(id), element));
+            bytes.extend_from_slice(self.digital.read_element(DigitalNetId(id.0), element));
         }
         Some(std::borrow::Cow::Owned(bytes))
     }
 
-    fn net_name(&self, slot: u32) -> String {
-        self.digital.net_name(self.slot_nets[slot as usize])
+    fn net_name(&self, slot: AnalogCopySlot) -> String {
+        self.digital.net_name(self.slot_nets[slot.position()])
     }
 
-    fn wait(&mut self, net: u32) {
-        self.digital.wait(DigitalNetId(net));
+    fn wait(&mut self, net: EventNetId) {
+        self.digital.wait(DigitalNetId(net.0));
     }
 
     fn drain(&mut self, out: &mut Vec<SideObservation>) {
@@ -428,7 +429,7 @@ impl AnalogSide for EquilibriumSide<'_, '_> {
     fn deliver(&mut self, boundary: &[SideBoundary], _restart: Restart) {
         let bound = self.bound();
         for b in boundary {
-            bound.analog.set_discrete(b.slot, &b.bytes);
+            bound.analog.set_discrete(b.slot.0, &b.bytes);
         }
     }
 
@@ -596,11 +597,11 @@ impl StepObserver for SharedObserver {
 
 impl HostHooks {
     /// The net of each waiter, by name.
-    pub(crate) fn nets(&self, bound: &BindBound) -> Result<Vec<u32>> {
+    pub(crate) fn nets(&self, bound: &BindBound) -> Result<Vec<EventNetId>> {
         self.waiters
             .iter()
             .map(|(name, _)| {
-                bound.names.nets.get(&format!("net:{name}")).map(|n| n.0).ok_or_else(|| {
+                bound.names.nets.get(&format!("net:{name}")).map(|n| EventNetId(n.0)).ok_or_else(|| {
                     AnalogError::simple(SolverDomain::Digital, format!("a host waiter names no event net `{name}`"))
                 })
             })
@@ -608,7 +609,7 @@ impl HostHooks {
     }
 
     /// Installs the sink and the waiters (on `nets`, from `nets`) on a run's protocol.
-    pub(crate) fn install<D: DigitalSide, A: AnalogSide>(&self, mut p: Protocol<D, A>, nets: &[u32]) -> Protocol<D, A> {
+    pub(crate) fn install<D: DigitalSide, A: AnalogSide>(&self, mut p: Protocol<D, A>, nets: &[EventNetId]) -> Protocol<D, A> {
         if let Some(sink) = &self.sink {
             p = p.with_sink(Box::new(SharedSink(Rc::clone(sink))));
         }

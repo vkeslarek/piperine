@@ -32,7 +32,7 @@ use piperine_digital_solver::tick::TickResolution;
 use piperine_digital_solver::limits::DigitalLimits;
 
 use crate::circuit::result::Result;
-use crate::protocol::{SideAccepted, SideObservation, ObservationKind};
+use crate::protocol::{AnalogCopySlot, EventNetId, SampleIndex, SideAccepted, SideObservation, ObservationKind};
 
 /// What a netlist hands to one `PORT` pin.
 #[derive(Clone, Debug, PartialEq)]
@@ -201,9 +201,9 @@ pub struct NameMap {
 
 impl NameMap {
     /// The net of an instance's event pin (a `CROSS` watch's), as bind placed it.
-    pub(crate) fn event_net(&self, instance: usize, pin: EventPinIndex) -> Result<u32> {
+    pub(crate) fn event_net(&self, instance: usize, pin: EventPinIndex) -> Result<EventNetId> {
         match self.pins.get(instance).and_then(|p| p.get(PinPlace::Event(pin))) {
-            Some(BindSite::Net(n)) => Ok(n.0),
+            Some(BindSite::Net(n)) => Ok(EventNetId(n.0)),
             _ => Err(AnalogError::simple(
                 SolverDomain::Device,
                 format!("instance `{}`: crossing event pin {} is bound to no net", self.instances[instance], pin.position()),
@@ -212,13 +212,13 @@ impl NameMap {
     }
 
     /// The slot of `net` (the whole net, or a window of an array net) and its bytes within the net's own, created on first use.
-    fn slot_of(&mut self, net: DigitalNetId, window: Option<(u32, u32)>) -> u32 {
+    fn slot_of(&mut self, net: DigitalNetId, window: Option<(u32, u32)>) -> AnalogCopySlot {
         let slot = match window {
             None => self.slots.get(&net).copied(),
             Some((first, length)) => self.window_slots.get(&(net, first, length)).copied(),
         };
         if let Some(slot) = slot {
-            return slot;
+            return AnalogCopySlot(slot);
         }
         let slot = self.slot_nets.len() as u32;
         self.slot_nets.push(net);
@@ -227,7 +227,7 @@ impl NameMap {
             None => self.slots.insert(net, slot),
             Some((first, length)) => self.window_slots.insert((net, first, length), slot),
         };
-        slot
+        AnalogCopySlot(slot)
     }
 
     /// The bytes slot `slot` holds of `net_bytes`, the bytes of its whole net (`size` bytes an element) as the seed gives them. `net` names
@@ -260,14 +260,14 @@ impl NameMap {
     /// The windows of the array net `net` of `count` elements that the analog copy holds, as `(slot, first, length)` in the order of the
     /// slots: a slot that holds the whole net holds all its elements. The engine hands the analog side these windows' bytes one after
     /// the other (`DigitalNetSpec::analog_windows`), so a slot's bytes are a range of them.
-    pub fn array_slots(&self, net: DigitalNetId, count: u64) -> Vec<(u32, u64, u64)> {
+    pub fn array_slots(&self, net: DigitalNetId, count: u64) -> Vec<(AnalogCopySlot, u64, u64)> {
         self.slot_nets
             .iter()
             .enumerate()
             .filter(|(_, slot_net)| **slot_net == net)
             .map(|(slot, _)| match self.slot_windows[slot] {
-                Some((first, length)) => (slot as u32, u64::from(first), u64::from(length)),
-                None => (slot as u32, 0, count),
+                Some((first, length)) => (AnalogCopySlot(slot as u32), u64::from(first), u64::from(length)),
+                None => (AnalogCopySlot(slot as u32), 0, count),
             })
             .collect()
     }
@@ -367,7 +367,7 @@ impl BindBound {
     /// An accepted solution of the assembly, as the discrete side reads it.
     pub(crate) fn accepted(&mut self, x: &[f64], amb: AssemblyAmbient) -> Result<(SideAccepted, f64)> {
         let acc = self.analog.accept(x, amb)?;
-        let fired = acc.fired.iter().map(|(i, p)| self.names.event_net(*i, *p)).collect::<Result<Vec<u32>>>()?;
+        let fired = acc.fired.iter().map(|(i, p)| self.names.event_net(*i, *p)).collect::<Result<Vec<EventNetId>>>()?;
         Ok((SideAccepted { fired, samples: self.analog.samples(x) }, acc.cap))
     }
 
@@ -664,19 +664,19 @@ impl InstanceBinding {
 
     /// The analog and the digital binding of the pin `pin` at `site`: `read` says the analog copy holds it, `sample`
     /// is the sample a continuous pin is read through, and `names` takes the analog slot of a discrete pin.
-    fn site_bindings(site: &BindSite, pin: &BindPin<'_>, read: bool, sample: u32, names: &mut NameMap) -> (AnalogBinding, DigitalBinding) {
+    fn site_bindings(site: &BindSite, pin: &BindPin<'_>, read: bool, sample: SampleIndex, names: &mut NameMap) -> (AnalogBinding, DigitalBinding) {
         let held = pin.table == BindPinTable::Discrete && read;
         match site {
-            BindSite::Unknown(r) => (AnalogBinding::Unknown(r.clone()), DigitalBinding::Sample(sample)),
-            BindSite::Ground => (AnalogBinding::Ground, DigitalBinding::Sample(sample)),
-            BindSite::Net(id) if held => (AnalogBinding::Discrete(names.slot_of(*id, None)), DigitalBinding::Net(*id)),
+            BindSite::Unknown(r) => (AnalogBinding::Unknown(r.clone()), DigitalBinding::Sample(sample.0)),
+            BindSite::Ground => (AnalogBinding::Ground, DigitalBinding::Sample(sample.0)),
+            BindSite::Net(id) if held => (AnalogBinding::Discrete(names.slot_of(*id, None).0), DigitalBinding::Net(*id)),
             BindSite::Net(id) => (AnalogBinding::Absent, DigitalBinding::Net(*id)),
             BindSite::ArrayElement { net, element } => {
-                let analog = if held { AnalogBinding::Discrete(names.slot_of(*net, Some((*element as u32, 1)))) } else { AnalogBinding::Absent };
+                let analog = if held { AnalogBinding::Discrete(names.slot_of(*net, Some((*element as u32, 1))).0) } else { AnalogBinding::Absent };
                 (analog, DigitalBinding::ArrayElement { net: *net, element: *element })
             }
             BindSite::ArrayWindow { net, first, length } => {
-                let analog = if held { AnalogBinding::Discrete(names.slot_of(*net, Some((*first as u32, *length as u32)))) } else { AnalogBinding::Absent };
+                let analog = if held { AnalogBinding::Discrete(names.slot_of(*net, Some((*first as u32, *length as u32))).0) } else { AnalogBinding::Absent };
                 (analog, DigitalBinding::ArrayWindow { net: *net, first: *first, length: *length })
             }
             BindSite::Absent => (AnalogBinding::Absent, DigitalBinding::Absent),
@@ -686,15 +686,15 @@ impl InstanceBinding {
     /// The instance's analog and digital halves, the `index`-th of the design: `read` is its analog pins, `sample_of`
     /// the sample of each continuous pin a reaction reads; `names` records its path, pins and slots. Each half takes one
     /// binding vector per pin table.
-    fn into_plans(self, index: usize, read: &PinTables<bool>, sample_of: &HashMap<(usize, ContinuousPinIndex), u32>, names: &mut NameMap) -> Result<(AnalogInstance, DigitalInstancePlan)> {
+    fn into_plans(self, index: usize, read: &PinTables<bool>, sample_of: &HashMap<(usize, ContinuousPinIndex), SampleIndex>, names: &mut NameMap) -> Result<(AnalogInstance, DigitalInstancePlan)> {
         let facts = BindShapePins::of(self.analog.shape()).map_err(|e| Bind::error(&self.path, format!("shape: {e}")))?;
         let mut analog = PinTables::default();
         let mut digital = PinTables::default();
         for (place, site) in self.sites.iter() {
             let pin = facts.pins().get(place).ok_or_else(|| Bind::error(&self.path, format!("no pin for site {place:?}")))?;
             let sample = match place {
-                PinPlace::Continuous(row) => sample_of.get(&(index, row)).copied().unwrap_or(u32::MAX),
-                _ => u32::MAX,
+                PinPlace::Continuous(row) => sample_of.get(&(index, row)).copied().unwrap_or(SampleIndex::UNREAD),
+                _ => SampleIndex::UNREAD,
             };
             let (analog_binding, digital_binding) = Self::site_bindings(site, pin, read.get(place).copied().unwrap_or(false), sample, names);
             analog.table_mut(place).push(analog_binding);
@@ -1046,9 +1046,9 @@ impl Bind<'_> {
 
     /// The samples analog and digital agree on: by instance, reaction and read order, the number of each continuous
     /// pin a reaction reads.
-    fn sample_numbers(instances: &[InstanceBinding]) -> Result<HashMap<(usize, ContinuousPinIndex), u32>> {
+    fn sample_numbers(instances: &[InstanceBinding]) -> Result<HashMap<(usize, ContinuousPinIndex), SampleIndex>> {
         let mut sample_count = 0u32;
-        let mut sample_of: HashMap<(usize, ContinuousPinIndex), u32> = HashMap::new();
+        let mut sample_of: HashMap<(usize, ContinuousPinIndex), SampleIndex> = HashMap::new();
         for (i, b) in instances.iter().enumerate() {
             let view = b.view()?;
             for (_, reaction) in view.reactions() {
@@ -1058,7 +1058,7 @@ impl Bind<'_> {
                     }
                     let row = ContinuousPinIndex::at(typed.read.index());
                     if b.sites.get(PinPlace::Continuous(row)).is_some() {
-                        sample_of.entry((i, row)).or_insert(sample_count);
+                        sample_of.entry((i, row)).or_insert(SampleIndex(sample_count));
                         sample_count += 1;
                     }
                 }

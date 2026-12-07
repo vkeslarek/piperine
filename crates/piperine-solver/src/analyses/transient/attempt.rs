@@ -624,13 +624,13 @@ impl TransientSolver<'_> {
         use crate::protocol::Restart;
         let bound = &mut self.system.circuit.abi;
         for b in boundary {
-            bound.analog.set_discrete(b.slot, &b.bytes);
+            bound.analog.set_discrete(b.slot.0, &b.bytes);
         }
         run.delivered = match restart {
             Restart::None => Vec::new(),
             Restart::Integrator | Restart::IntegratorSmall => boundary
                 .iter()
-                .filter_map(|b| bound.names.slot_nets.get(b.slot as usize))
+                .filter_map(|b| bound.names.slot_nets.get(b.slot.position()))
                 .filter_map(|net| run.net_names.get(net.0 as usize).cloned())
                 .collect(),
         };

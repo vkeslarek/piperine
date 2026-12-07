@@ -7,7 +7,7 @@
 //! view is by reference: a time, the analog solution and a reader of the discrete nets, nothing
 //! allocated per step and nothing of probes, grids or tables.
 
-use super::sides::{AnalogSide, DigitalSide};
+use super::sides::{AnalogSide, DigitalSide, NetId};
 
 /// What a host receives for each accepted step.
 pub trait StepObserver {
@@ -19,20 +19,20 @@ pub trait StepObserver {
 /// which a host names without parameters; `DigitalSide` has an associated `Mark` and is not object safe.
 pub(super) trait NetRead {
     /// The current bytes of a discrete net, if the side knows its identifier.
-    fn net(&self, id: u32) -> Option<&[u8]>;
+    fn net(&self, id: NetId) -> Option<&[u8]>;
     /// The net's bytes as printed (`DigitalSide::net_bytes`).
-    fn net_bytes(&self, id: u32) -> Option<std::borrow::Cow<'_, [u8]>>;
+    fn net_bytes(&self, id: NetId) -> Option<std::borrow::Cow<'_, [u8]>>;
 }
 
 /// Adapts a discrete side to the type-erased step net reader.
 pub(super) struct StepNets<'a, D: DigitalSide>(pub(super) &'a D);
 
 impl<D: DigitalSide> NetRead for StepNets<'_, D> {
-    fn net(&self, id: u32) -> Option<&[u8]> {
+    fn net(&self, id: NetId) -> Option<&[u8]> {
         self.0.net(id)
     }
 
-    fn net_bytes(&self, id: u32) -> Option<std::borrow::Cow<'_, [u8]>> {
+    fn net_bytes(&self, id: NetId) -> Option<std::borrow::Cow<'_, [u8]>> {
         self.0.net_bytes(id)
     }
 }
@@ -75,13 +75,13 @@ impl<'a> StepView<'a> {
     }
 
     /// A discrete net's bytes after the step's instant; `None` for a net the side does not know.
-    pub fn net(&self, id: u32) -> Option<&[u8]> {
+    pub fn net(&self, id: NetId) -> Option<&[u8]> {
         self.nets.net(id)
     }
 
     /// A discrete net's bytes as a host prints them: [`net`](StepView::net), and for an array net the bytes of every
     /// element one after another, built per call.
-    pub fn net_bytes(&self, id: u32) -> Option<std::borrow::Cow<'_, [u8]>> {
+    pub fn net_bytes(&self, id: NetId) -> Option<std::borrow::Cow<'_, [u8]>> {
         self.nets.net_bytes(id)
     }
 }
