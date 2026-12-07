@@ -1493,6 +1493,7 @@ T84 → T85 → T86 → T87
 #### T28a: B1b: the printed device and the interpreter on the new traits and lenses (Opus)
 
 **What**: Move the device `piperine-transpile` prints and the device of `piperine-interpreter` from the present `Device`/`Factory` and `DeviceEval`/`DeviceReact` to `DeviceImplementation`/`DeviceFactory` and `FunctionFrameLens`/`ReactionFrameLens`: a read is `frame.read::<T>(position)?`, a write `frame.write(position, &value)?`, the partials one `frame.partials(&values)?`, a commit `frame.commit_site(site).commit(&value, after)?`. Regenerate the transpile goldens. Needed before T53 deletes the present authoring surface.
+**As done**: a partial is given alone, `frame.partial(p, value)?` under `if frame.wanted(p)`, so a function computes only the partials the caller wants, as before; a value with no Rust layout (a carrier's pin, a record, a session parameter) is read with `frame.with_bytes(position, decode)?` and written with `frame.with_write_bytes(position, encode)?`; `Commits::flush` commits through `commit_site(site).commit_bytes_at(offset, bytes, after)?` and fires an arming with `fire(after)?`. These lens methods were added to `piperine-abi` in this task.
 **Where**: `crates/piperine-transpile/src/print`, `crates/piperine-interpreter/src`
 **Depends on**: B1, the task above (the validator reads only numeric task ids, so the id is not written here)
 **Reuses**: T19's lenses, T20's thunks

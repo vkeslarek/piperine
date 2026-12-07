@@ -43,8 +43,7 @@ impl<'a> BodyPlanBuilder<'a> {
         let functions = self.functions(&pins, &terms);
         let reactions = PlanDigital::reactions(&mut self.shape, &pins, self.body);
         let builder = self.shape.into_builder();
-        let shared = builder.freeze().map_err(|refused| PlanError::new(self.body.name(), format!("the shape is refused: {refused}")))?;
-        let shape = shared.present().clone();
+        let shape = builder.freeze().map_err(|refused| PlanError::new(self.body.name(), format!("the shape is refused: {refused}")))?;
         Ok(BodyPlan { shape, builder, functions, reactions })
     }
 

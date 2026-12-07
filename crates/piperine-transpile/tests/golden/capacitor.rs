@@ -2,16 +2,16 @@
 // design Capacitor: the runtime types `RuntimeReal` and `RealDual` (runtime.rs) @ devices.msl:11:1
 pub mod runtime;
 
-use piperine_abi::device::{Device, DeviceEval, DeviceFlow, DeviceReact, DeviceValues, Fault};
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BIT, F64, HIGH, LOW};
-use piperine_abi::raw::{CallModule, Library, RawShape};
-use piperine_abi::shape::ShapeRef;
-use piperine_abi::shape::builder::ShapeBuilder;
-use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, ReadPosition, TermIndex, WritePosition};
+use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
+use piperine_abi::raw::{CallModule, Library};
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, FunctionIndex, ReactionIndex, ReadPosition, TermIndex, WritePosition};
 use piperine_abi::shape::specification::{ContinuousPinSpecification, DiscretePinFlag, DiscretePinSpecification, FunctionSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification, Write};
-use piperine_abi::thunk::{library, module};
+use piperine_abi::thunk::{Thunk, library};
 use runtime::{RealDual, RuntimeReal};
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
 // body Capacitor @ devices.msl:11:1
 pub mod capacitor {
@@ -21,8 +21,8 @@ pub mod capacitor {
 
     impl Capacitor {
         // body Capacitor: the shape every instance gets, built once @ devices.msl:11:1
-        fn shape() -> &'static ShapeRef {
-            static SHAPE: OnceLock<ShapeRef> = OnceLock::new();
+        fn shape() -> &'static SharedShape {
+            static SHAPE: OnceLock<SharedShape> = OnceLock::new();
             SHAPE.get_or_init(|| {
                 let mut s = ShapeBuilder::new();
                 // pin 0 `c` @ devices.msl:12:5
@@ -53,7 +53,7 @@ pub mod capacitor {
                     function.write_bytes(Write::discrete_pin_value(DiscretePinIndex::at(1)), 1); // check:c
                     function
                 });
-                s.freeze().unwrap_or_else(|refused| panic!("the shape the plan froze is refused: {refused}")).present().clone()
+                s.freeze().unwrap_or_else(|refused| panic!("the shape the plan froze is refused: {refused}"))
             })
         }
 
@@ -65,21 +65,21 @@ pub mod capacitor {
         }
 
         // function 0 `terms`: reads p, n, c; writes b0.charge @ devices.msl:11:1
-        fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
-            let p = cx_.f64(0);
-            let n = cx_.f64(1);
-            let c = cx_.f64(2);
+        fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+            let p = cx_.read::<f64>(ReadPosition::at(0))?;
+            let n = cx_.read::<f64>(ReadPosition::at(1))?;
+            let c = cx_.read::<f64>(ReadPosition::at(2))?;
             // the evaluation at the iterate
             let at_iterate_ = Self::terms_block(RealDual::<2>::seeded(p, 0), RealDual::<2>::seeded(n, 1), RealDual::<2>::constant(c));
             // term 0 `b0.charge`: its value at the iterate
-            cx_.set(0, at_iterate_[0].value);
+            cx_.write(WritePosition::at(0), &at_iterate_[0].value)?;
             // partial 0: d b0.charge / d p
             if cx_.wanted(0) {
-                cx_.jacobian()[0] = at_iterate_[0].derivatives[0];
+                cx_.partial(0, at_iterate_[0].derivatives[0])?;
             }
             // partial 1: d b0.charge / d n
             if cx_.wanted(1) {
-                cx_.jacobian()[1] = at_iterate_[0].derivatives[1];
+                cx_.partial(1, at_iterate_[0].derivatives[1])?;
             }
             Ok(())
         }
@@ -90,39 +90,39 @@ pub mod capacitor {
         }
 
         // function 1 `check:c`: reads c; writes check:c @ devices.msl:12:5
-        fn c_check(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
-            let c = cx_.f64(0);
+        fn c_check(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+            let c = cx_.read::<f64>(ReadPosition::at(0))?;
             let ok_ = Self::c_check_block::<f64>(c);
-            cx_.set(0, if ok_ { HIGH } else { LOW });
+            cx_.write(WritePosition::at(0), &(if ok_ { HIGH } else { LOW }))?;
             Ok(())
         }
     }
 
-    impl Device for Capacitor {
+    impl DeviceImplementation for Capacitor {
         // body Capacitor: the shape at default values @ devices.msl:11:1
-        fn prototype() -> &'static RawShape<'static> {
-            Self::shape().shape()
+        fn default_shape() -> &'static SharedShape {
+            Self::shape()
         }
 
         // body Capacitor: every instance gets the one shape; no param is structural @ devices.msl:11:1
-        fn create(_values: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-            Ok((Capacitor, Arc::clone(Self::shape())))
+        fn create(_values: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+            Ok((Capacitor, Self::shape().clone()))
         }
 
         // body Capacitor: function `k` of the shape @ devices.msl:11:1
-        fn eval(&self, k: u32, cx: &mut DeviceEval<'_>) -> Result<(), Fault> {
-            match k {
+        fn evaluate(&self, function: FunctionIndex, cx: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+            match function.position() {
                 // function 0 `terms` @ devices.msl:11:1
                 0 => Self::terms(cx),
                 // function 1 `check:c` @ devices.msl:12:5
                 1 => Self::c_check(cx),
-                _ => Err(Fault::new(2, format!("Capacitor: function {k} does not exist"))),
+                k => Err(Fault::new(2, format!("Capacitor: function {k} does not exist"))),
             }
         }
 
         // body Capacitor: it has no reaction @ devices.msl:11:1
-        fn react(&self, k: u32, _cx: &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault> {
-            Err(Fault::new(2, format!("Capacitor: reaction {k} does not exist")))
+        fn react(&self, reaction: ReactionIndex, _cx: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
+            Err(Fault::new(2, format!("Capacitor: reaction {} does not exist", reaction.position())))
         }
     }
 }
@@ -134,7 +134,7 @@ pub extern "C" fn piperine_abi_1() -> *const Library {
     static LIBRARY: OnceLock<Library> = OnceLock::new();
     let modules = MODULES.get_or_init(|| {
         [
-            module::<capacitor::Capacitor>("Capacitor"),
+            Thunk::<capacitor::Capacitor>::implemented("Capacitor"),
         ]
     });
     LIBRARY.get_or_init(|| library("Capacitor", "piperine-transpile", modules))

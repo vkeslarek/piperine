@@ -131,7 +131,7 @@ impl ShapePrinter {
     }
 
     /// The calls of `builder` as the statements that make them again: `let mut s = ShapeBuilder::new();`, one call
-    /// per row under its comment, and the present shape of `s.freeze()` as the value.
+    /// per row under its comment, and the frozen shape `s.freeze()` as the value.
     pub fn prototype(&mut self, builder: &ShapeBuilder) -> String {
         self.uses.insert("piperine_abi::shape::builder::ShapeBuilder");
         let names = RowNames::of(builder);
@@ -148,7 +148,7 @@ impl ShapePrinter {
             t.line(&format!("// reaction {i} `{}` @ {}", reaction.name, reaction.origin));
             self.reaction(&mut t, &names, reaction);
         }
-        t.line("s.freeze().unwrap_or_else(|refused| panic!(\"the shape the plan froze is refused: {refused}\")).present().clone()");
+        t.line("s.freeze().unwrap_or_else(|refused| panic!(\"the shape the plan froze is refused: {refused}\"))");
         let mut text = t.finish();
         text.pop();
         text

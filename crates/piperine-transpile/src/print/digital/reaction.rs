@@ -1,4 +1,4 @@
-//! `DigitalPrinter::reaction`: a reaction of a body's shape as one Rust `fn` over `DeviceReact` (design "Phase B: generated digital code"; spec ; abi.md §5, §6).
+//! `DigitalPrinter::reaction`: a reaction of a body's shape as one Rust `fn` over `ReactionFrameLens` (design "Phase B: generated digital code"; spec ; abi.md §5, §6).
 //! The function binds the reads its statements use (a carrier's pin decoded into its `T`, a
 //! param, a probed node as a plain `f64`), collects every commit in an
 //! `runtime::Commits` and hands them to the lens only after the last statement has run. So a fault
@@ -9,7 +9,7 @@
 //! `else`, `piperine-plan`'s `Commits`); the printer numbers each commit by the order it prints
 //! them, which is the same walk, and refuses the reaction when the carriers it numbered are
 //! not the plan's (a transpiler defect, never a commit through the wrong statement).
-//! A `finish` is told to `Commits::finish`, and the reaction returns `Commits::flow`.
+//! A `finish` is told to `Commits::finish`, and the reaction returns `Commits::outcome`.
 //! The reaction of a drive with an `after` commits the undelayed value its `.now`
 //! pin holds to the carrier after the delay.
 //! The arming reaction of an `at(t)` event (msl-digital A3) evaluates `t` and hands it to
@@ -48,7 +48,7 @@ impl<'a> DigitalPrinter<'a> {
         }
     }
 
-    /// Reaction `k` of the plan as one Rust `fn` over `DeviceReact`.
+    /// Reaction `k` of the plan as one Rust `fn` over `ReactionFrameLens`.
     pub fn reaction(&self, k: usize) -> Result<String, TranspileError> {
         let Some(plan) = self.plan.reactions().get(k) else {
             return Err(self.reaction_unsupported(&format!("reaction {k}")));
@@ -66,7 +66,7 @@ impl<'a> DigitalPrinter<'a> {
         let name = self.plan.shape().shape().reactions.get(k).map_or("", |r| r.name.as_str());
         let mut t = Text::new();
         t.line(&self.reaction_header(k, plan, &committed));
-        t.line(&format!("fn {}(cx_: &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault> {{", self.reaction_name(plan)));
+        t.line(&format!("fn {}(cx_: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {{", self.reaction_name(plan)));
         t.indented(|t| {
             for line in &binds {
                 t.line(line);
@@ -79,10 +79,10 @@ impl<'a> DigitalPrinter<'a> {
                 t.line(line);
             }
             if values.records().finishes() {
-                t.line("let flow_ = commits_.flow();");
+                t.line("let outcome_ = commits_.outcome();");
             }
             t.line("commits_.flush(cx_)?;");
-            t.line(if values.records().finishes() { "Ok(flow_)" } else { "Ok(DeviceFlow::Continue)" });
+            t.line(if values.records().finishes() { "Ok(outcome_)" } else { "Ok(ReactionOutcome::Continue)" });
         });
         t.line("}");
         let mut text = t.finish();

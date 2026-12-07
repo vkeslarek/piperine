@@ -204,18 +204,18 @@ fn each_function_is_a_generic_fn_and_each_body_a_device_mod() {
         let prefix = format!("fn {}<R: RuntimeReal>(", f.name());
         assert!(fns.iter().any(|l| l.starts_with(&prefix)), "no `{prefix}…` in {fns:?}");
     }
-    // one module per running body, each with its type and its Device impl
+    // one module per running body, each with its type and its DeviceImplementation impl
     let mods: Vec<&str> = text.lines().filter(|l| l.starts_with("pub mod ") && l.ends_with('{')).collect();
     assert_eq!(mods, ["pub mod diode {"]);
-    assert!(text.contains("    pub struct Diode;\n") && text.contains("    impl Device for Diode {\n"), "{text}");
+    assert!(text.contains("    pub struct Diode;\n") && text.contains("    impl DeviceImplementation for Diode {\n"), "{text}");
 
     // a design of several bodies: one mod each, in body order, each registered by its MSL name
     let text = PrintedSource::source(HandCircuits::diode());
     let mods: Vec<&str> = text.lines().filter(|l| l.starts_with("pub mod ") && l.ends_with('{')).collect();
     assert_eq!(mods, ["pub mod vsource {", "pub mod resistor {", "pub mod diode {"]);
     for (module, ty, abi) in [("vsource", "Vsource", "Vsource"), ("resistor", "Resistor", "Resistor"), ("diode", "Diode", "Diode")] {
-        assert!(text.contains(&format!("impl Device for {ty} {{")), "{ty}");
-        assert!(text.contains(&format!("module::<{module}::{ty}>({abi:?}),")), "{ty}");
+        assert!(text.contains(&format!("impl DeviceImplementation for {ty} {{")), "{ty}");
+        assert!(text.contains(&format!("Thunk::<{module}::{ty}>::implemented({abi:?}),")), "{ty}");
     }
 }
 
@@ -230,7 +230,7 @@ fn a_keyword_identifier_is_raw_and_the_abi_name_is_not() {
     assert!(text.contains("DiscretePinSpecification::new(\"type\", &F64, Linkage::parameter())"), "{text}");
     assert!(text.contains("ContinuousPinSpecification::new(\"fn\", Linkage::port(0))"), "{text}");
     assert!(text.contains("ContinuousPinSpecification::new(\"in\", Linkage::port(1))"), "{text}");
-    assert!(text.contains("module::<r#loop::Loop>(\"loop\"),"), "{text}");
+    assert!(text.contains("Thunk::<r#loop::Loop>::implemented(\"loop\"),"), "{text}");
 }
 
 #[test]
@@ -290,9 +290,9 @@ fn a_body_without_analog_prints_no_terms_function() {
     let held = &held[..end];
     assert!(!held.contains("fn terms"), "{held}");
     assert!(!held.contains(" => Self::"), "{held}");
-    assert!(held.contains("impl Device for RcHeld {"), "{held}");
-    assert!(held.contains("fn eval(&self, k: u32, _cx: &mut DeviceEval<'_>) -> Result<(), Fault> {"), "{held}");
+    assert!(held.contains("impl DeviceImplementation for RcHeld {"), "{held}");
+    assert!(held.contains("fn evaluate(&self, function: FunctionIndex, _cx: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {"), "{held}");
     assert!(held.contains("// pin 1 `out` @ "), "{held}");
     // the bodies that have one keep their terms function
-    assert_eq!(text.matches("fn terms(cx_: &mut DeviceEval<'_>)").count(), 3, "Vsource, Resistor, Capacitor");
+    assert_eq!(text.matches("fn terms(cx_: &mut FunctionFrameLens<'_>)").count(), 3, "Vsource, Resistor, Capacitor");
 }

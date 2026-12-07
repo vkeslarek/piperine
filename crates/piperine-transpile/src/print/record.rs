@@ -28,7 +28,7 @@ pub struct RecordPrinter {
     /// of the reaction's statements in the shape.
     committed: RefCell<Vec<StatementPlan>>,
     /// Whether the code printed so far holds an `emit` on the stream `sim` that sets `finish`:
-    /// the reaction then asks its `Commits` for the flow (`Commits::finish`, `Commits::flow`, §19 Resolution).
+    /// the reaction then asks its `Commits` for the outcome (`Commits::finish`, `Commits::outcome`, §19 Resolution).
     finishes: Cell<bool>,
 }
 

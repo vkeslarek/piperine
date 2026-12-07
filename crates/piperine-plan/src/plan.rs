@@ -27,7 +27,7 @@ use crate::digital::{PlanDigital, ReactionPlan};
 use crate::error::PlanError;
 use piperine_abi::raw::{ShapeCell, DEFAULT, ShapeField, GROUND, ShapeLayout, List, Str, WHOLE, ambient, cell, leaf, part};
 use piperine_abi::shape::ShapeRef;
-use piperine_abi::shape::builder::ShapeBuilder;
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::specification::{
     ContinuousPinSpecification, DiscretePinSpecification, FunctionSpecification, Linkage, SmallSignalSourceKind, SmallSignalSourceSpecification,
     TermEnd, TermOperator, TermSpecification,
@@ -572,8 +572,8 @@ impl PlanPins {
 /// Everything computed once per body: the shape and what each of its entries means.
 #[derive(Debug)]
 pub struct BodyPlan {
-    /// The shape in the present layout, which the generated code and the interpreter run by.
-    shape: ShapeRef,
+    /// The frozen shape: the present layout, and which row of its table each present pin was.
+    shape: SharedShape,
     /// The builder calls the shape was made of, which the printer prints.
     builder: ShapeBuilder,
     /// What each function of the shape computes, in the shape's order.
@@ -992,6 +992,11 @@ impl BodyPlan {
 
     /// The shape every instance of this body gets.
     pub fn shape(&self) -> &ShapeRef {
+        self.shape.present()
+    }
+
+    /// The frozen shape every instance of this body gets, as a device of the authoring surface returns it.
+    pub fn shared_shape(&self) -> &SharedShape {
         &self.shape
     }
 

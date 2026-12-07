@@ -2,16 +2,16 @@
 // design Diode: the runtime types `RuntimeReal` and `RealDual` (runtime.rs) @ devices.msl:31:1
 pub mod runtime;
 
-use piperine_abi::device::{Device, DeviceEval, DeviceFlow, DeviceReact, DeviceValues, Fault};
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BIT, F64, HIGH, LOW};
-use piperine_abi::raw::{CallModule, Library, RawShape};
-use piperine_abi::shape::ShapeRef;
-use piperine_abi::shape::builder::ShapeBuilder;
-use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, LimitIndex, ReadPosition, TermIndex, WritePosition};
+use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
+use piperine_abi::raw::{CallModule, Library};
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, FunctionIndex, LimitIndex, ReactionIndex, ReadPosition, TermIndex, WritePosition};
 use piperine_abi::shape::specification::{ContinuousPinSpecification, DiscretePinFlag, DiscretePinSpecification, FunctionSpecification, LimitSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification, Write};
-use piperine_abi::thunk::{library, module};
+use piperine_abi::thunk::{Thunk, library};
 use runtime::{RealDual, RuntimeReal};
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
 // fn vt @ analog.msl:10:1
 fn vt<R: RuntimeReal>(t: R) -> R {
@@ -55,8 +55,8 @@ pub mod diode {
 
     impl Diode {
         // body Diode: the shape every instance gets, built once @ devices.msl:31:1
-        fn shape() -> &'static ShapeRef {
-            static SHAPE: OnceLock<ShapeRef> = OnceLock::new();
+        fn shape() -> &'static SharedShape {
+            static SHAPE: OnceLock<SharedShape> = OnceLock::new();
             SHAPE.get_or_init(|| {
                 let mut s = ShapeBuilder::new();
                 // pin 0 `is` @ devices.msl:32:5
@@ -140,7 +140,7 @@ pub mod diode {
                     function.write_bytes(Write::discrete_pin_value(DiscretePinIndex::at(7)), 1); // check:cj0
                     function
                 });
-                s.freeze().unwrap_or_else(|refused| panic!("the shape the plan froze is refused: {refused}")).present().clone()
+                s.freeze().unwrap_or_else(|refused| panic!("the shape the plan froze is refused: {refused}"))
             })
         }
 
@@ -156,16 +156,16 @@ pub mod diode {
         }
 
         // function 0 `limit:vd`: reads a, k, is, n, temperature_, temperature_given_, vd_last_, vd_age_, is_static_; writes vd.PROPOSED, vd.LIMITED @ devices.msl:39:17
-        fn vd_limit(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
-            let a = cx_.f64(0);
-            let k = cx_.f64(1);
-            let is = cx_.f64(2);
-            let n = cx_.f64(3);
-            let temperature_ = cx_.f64(4);
-            let temperature_given_ = cx_.bool(5);
-            let vd_last_ = cx_.f64(6);
-            let vd_age_ = cx_.u8(7);
-            let is_static_ = cx_.bool(8);
+        fn vd_limit(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+            let a = cx_.read::<f64>(ReadPosition::at(0))?;
+            let k = cx_.read::<f64>(ReadPosition::at(1))?;
+            let is = cx_.read::<f64>(ReadPosition::at(2))?;
+            let n = cx_.read::<f64>(ReadPosition::at(3))?;
+            let temperature_ = cx_.read::<f64>(ReadPosition::at(4))?;
+            let temperature_given_ = cx_.read::<u8>(ReadPosition::at(5))? != 0;
+            let vd_last_ = cx_.read::<f64>(ReadPosition::at(6))?;
+            let vd_age_ = cx_.read::<u8>(ReadPosition::at(7))?;
+            let is_static_ = cx_.read::<u8>(ReadPosition::at(8))? != 0;
             // PROPOSED: the input x and its partials, at the iterate
             let (proposed_, _, _) = Self::vd_limit_block(RealDual::<2>::seeded(a, 0), RealDual::<2>::seeded(k, 1), RealDual::<2>::constant(is), RealDual::<2>::constant(n), RealDual::<2>::constant(temperature_), temperature_given_);
             // the function and the seed, over plain f64
@@ -177,15 +177,15 @@ pub mod diode {
             let limited_ = f_(proposed_.value, old_);
             // rule `the seed kept`: starting from the seed, a limited value below it is raised to it
             let limited_ = if from_seed_ && limited_ < seed_ { seed_ } else { limited_ };
-            cx_.set(0, proposed_.value);
-            cx_.set(1, limited_);
+            cx_.write(WritePosition::at(0), &proposed_.value)?;
+            cx_.write(WritePosition::at(1), &limited_)?;
             // partial 0: d vd.PROPOSED / d a
             if cx_.wanted(0) {
-                cx_.jacobian()[0] = proposed_.derivatives[0];
+                cx_.partial(0, proposed_.derivatives[0])?;
             }
             // partial 1: d vd.PROPOSED / d k
             if cx_.wanted(1) {
-                cx_.jacobian()[1] = proposed_.derivatives[1];
+                cx_.partial(1, proposed_.derivatives[1])?;
             }
             Ok(())
         }
@@ -206,27 +206,27 @@ pub mod diode {
         }
 
         // function 1 `terms`: reads vd_limit_, is, n, cj0, temperature_, temperature_given_, gmin_; writes b0.flow, b0.charge @ devices.msl:31:1
-        fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
-            let vd_limit_ = cx_.f64(0);
-            let is = cx_.f64(1);
-            let n = cx_.f64(2);
-            let cj0 = cx_.f64(3);
-            let temperature_ = cx_.f64(4);
-            let temperature_given_ = cx_.bool(5);
-            let gmin_ = cx_.f64(6);
+        fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+            let vd_limit_ = cx_.read::<f64>(ReadPosition::at(0))?;
+            let is = cx_.read::<f64>(ReadPosition::at(1))?;
+            let n = cx_.read::<f64>(ReadPosition::at(2))?;
+            let cj0 = cx_.read::<f64>(ReadPosition::at(3))?;
+            let temperature_ = cx_.read::<f64>(ReadPosition::at(4))?;
+            let temperature_given_ = cx_.read::<u8>(ReadPosition::at(5))? != 0;
+            let gmin_ = cx_.read::<f64>(ReadPosition::at(6))?;
             // the evaluation at the iterate
             let at_iterate_ = Self::terms_block(RealDual::<1>::seeded(vd_limit_, 0), RealDual::<1>::constant(is), RealDual::<1>::constant(n), RealDual::<1>::constant(cj0), RealDual::<1>::constant(temperature_), temperature_given_, RealDual::<1>::constant(gmin_));
             // term 0 `b0.flow`: its value at the iterate
-            cx_.set(0, at_iterate_[0].value);
+            cx_.write(WritePosition::at(0), &at_iterate_[0].value)?;
             // term 1 `b0.charge`: its value at the iterate
-            cx_.set(1, at_iterate_[1].value);
+            cx_.write(WritePosition::at(1), &at_iterate_[1].value)?;
             // partial 0: d b0.flow / d vd_limit_
             if cx_.wanted(0) {
-                cx_.jacobian()[0] = at_iterate_[0].derivatives[0];
+                cx_.partial(0, at_iterate_[0].derivatives[0])?;
             }
             // partial 1: d b0.charge / d vd_limit_
             if cx_.wanted(1) {
-                cx_.jacobian()[1] = at_iterate_[1].derivatives[0];
+                cx_.partial(1, at_iterate_[1].derivatives[0])?;
             }
             Ok(())
         }
@@ -237,10 +237,10 @@ pub mod diode {
         }
 
         // function 2 `check:is`: reads is; writes check:is @ devices.msl:32:5
-        fn is_check(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
-            let is = cx_.f64(0);
+        fn is_check(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+            let is = cx_.read::<f64>(ReadPosition::at(0))?;
             let ok_ = Self::is_check_block::<f64>(is);
-            cx_.set(0, if ok_ { HIGH } else { LOW });
+            cx_.write(WritePosition::at(0), &(if ok_ { HIGH } else { LOW }))?;
             Ok(())
         }
 
@@ -250,10 +250,10 @@ pub mod diode {
         }
 
         // function 3 `check:n`: reads n; writes check:n @ devices.msl:33:5
-        fn n_check(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
-            let n = cx_.f64(0);
+        fn n_check(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+            let n = cx_.read::<f64>(ReadPosition::at(0))?;
             let ok_ = Self::n_check_block::<f64>(n);
-            cx_.set(0, if ok_ { HIGH } else { LOW });
+            cx_.write(WritePosition::at(0), &(if ok_ { HIGH } else { LOW }))?;
             Ok(())
         }
 
@@ -263,28 +263,28 @@ pub mod diode {
         }
 
         // function 4 `check:cj0`: reads cj0; writes check:cj0 @ devices.msl:34:5
-        fn cj0_check(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
-            let cj0 = cx_.f64(0);
+        fn cj0_check(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+            let cj0 = cx_.read::<f64>(ReadPosition::at(0))?;
             let ok_ = Self::cj0_check_block::<f64>(cj0);
-            cx_.set(0, if ok_ { HIGH } else { LOW });
+            cx_.write(WritePosition::at(0), &(if ok_ { HIGH } else { LOW }))?;
             Ok(())
         }
     }
 
-    impl Device for Diode {
+    impl DeviceImplementation for Diode {
         // body Diode: the shape at default values @ devices.msl:31:1
-        fn prototype() -> &'static RawShape<'static> {
-            Self::shape().shape()
+        fn default_shape() -> &'static SharedShape {
+            Self::shape()
         }
 
         // body Diode: every instance gets the one shape; no param is structural @ devices.msl:31:1
-        fn create(_values: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-            Ok((Diode, Arc::clone(Self::shape())))
+        fn create(_values: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+            Ok((Diode, Self::shape().clone()))
         }
 
         // body Diode: function `k` of the shape @ devices.msl:31:1
-        fn eval(&self, k: u32, cx: &mut DeviceEval<'_>) -> Result<(), Fault> {
-            match k {
+        fn evaluate(&self, function: FunctionIndex, cx: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+            match function.position() {
                 // function 0 `limit:vd` @ devices.msl:39:17
                 0 => Self::vd_limit(cx),
                 // function 1 `terms` @ devices.msl:31:1
@@ -295,13 +295,13 @@ pub mod diode {
                 3 => Self::n_check(cx),
                 // function 4 `check:cj0` @ devices.msl:34:5
                 4 => Self::cj0_check(cx),
-                _ => Err(Fault::new(2, format!("Diode: function {k} does not exist"))),
+                k => Err(Fault::new(2, format!("Diode: function {k} does not exist"))),
             }
         }
 
         // body Diode: it has no reaction @ devices.msl:31:1
-        fn react(&self, k: u32, _cx: &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault> {
-            Err(Fault::new(2, format!("Diode: reaction {k} does not exist")))
+        fn react(&self, reaction: ReactionIndex, _cx: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
+            Err(Fault::new(2, format!("Diode: reaction {} does not exist", reaction.position())))
         }
     }
 }
@@ -313,7 +313,7 @@ pub extern "C" fn piperine_abi_1() -> *const Library {
     static LIBRARY: OnceLock<Library> = OnceLock::new();
     let modules = MODULES.get_or_init(|| {
         [
-            module::<diode::Diode>("Diode"),
+            Thunk::<diode::Diode>::implemented("Diode"),
         ]
     });
     LIBRARY.get_or_init(|| library("Diode", "piperine-transpile", modules))

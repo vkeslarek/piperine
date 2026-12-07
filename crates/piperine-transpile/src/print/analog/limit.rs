@@ -19,6 +19,7 @@
 use piperine_ir::{Expression, ExpressionId};
 use piperine_plan::{PlanMode, PlanSource, PlanTarget};
 
+use crate::print::frame::FrameAccess;
 use crate::TranspileError;
 use crate::print::site::Guard;
 use crate::print::{AnalogPrinter, Text, ExpressionPrinter};
@@ -38,13 +39,13 @@ impl<'a> AnalogPrinter<'a> {
         let mut lines = Vec::new();
         for (j, w) in f.writes.iter().enumerate() {
             match w {
-                PlanTarget::Proposed(_) | PlanTarget::Limited(_) => lines.push(format!("cx_.set({j}, {last});")),
+                PlanTarget::Proposed(_) | PlanTarget::Limited(_) => lines.push(FrameAccess::write(j, last)),
                 other => return Err(self.unsupported(&format!("the write {other:?} of a disabled limit"))),
             }
         }
         for (p, (w, slot)) in f.partials.iter().enumerate() {
             lines.push(format!("// partial {p}: d {} / d {}, 0 for a limit that did not run", self.write_name(f.writes[*w]), names[*slot]));
-            lines.push(format!("if cx_.wanted({p}) {{\n    cx_.jacobian()[{p}] = 0.0;\n}}"));
+            lines.push(FrameAccess::partial(p, "0.0"));
         }
         lines.push("return Ok(());".to_string());
         Ok(lines)
@@ -139,7 +140,7 @@ impl<'a> AnalogPrinter<'a> {
             writes.join(", "),
             self.function_origin(k)
         ));
-        t.line(&format!("fn {name}_limit(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {{"));
+        t.line(&format!("fn {name}_limit(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
         let mut body = Vec::new();
         // every read either block uses, in the plan's order
         let mut bound: Vec<(usize, PlanSource)> = reads.iter().chain(&enabled_reads).copied().collect();
@@ -147,9 +148,9 @@ impl<'a> AnalogPrinter<'a> {
         bound.dedup_by_key(|(i, _)| *i);
         body.extend(self.bind_reads(&bound)?);
         let (last, age, is_static) = (&names[last], &names[age], &names[is_static]);
-        body.push(format!("let {last} = cx_.f64({});", at(PlanSource::LimitLast(site_index)).unwrap_or_default()));
-        body.push(format!("let {age} = cx_.u8({});", at(PlanSource::LimitAge(site_index)).unwrap_or_default()));
-        body.push(format!("let {is_static} = cx_.bool({});", at(PlanSource::Static).unwrap_or_default()));
+        body.push(format!("let {last} = {};", FrameAccess::real("cx_", at(PlanSource::LimitLast(site_index)).unwrap_or_default())));
+        body.push(format!("let {age} = {};", FrameAccess::byte("cx_", at(PlanSource::LimitAge(site_index)).unwrap_or_default())));
+        body.push(format!("let {is_static} = {};", FrameAccess::flag("cx_", at(PlanSource::Static).unwrap_or_default())));
         if enabled.is_some() {
             let args: Vec<String> = enabled_reads.iter().map(|(i, _)| names[*i].clone()).collect();
             body.push("// §14.7.4: a `limit` whose condition does not hold does not run: PROPOSED = LIMITED = LAST".to_string());
@@ -199,14 +200,14 @@ impl<'a> AnalogPrinter<'a> {
         }
         for (j, w) in f.writes.iter().enumerate() {
             match w {
-                PlanTarget::Proposed(_) => body.push(format!("cx_.set({j}, proposed_.value);")),
-                PlanTarget::Limited(_) => body.push(format!("cx_.set({j}, limited_);")),
+                PlanTarget::Proposed(_) => body.push(FrameAccess::write(j, "proposed_.value")),
+                PlanTarget::Limited(_) => body.push(FrameAccess::write(j, "limited_")),
                 other => return Err(self.unsupported(&format!("the write {other:?} of limit {name}"))),
             }
         }
         for (p, (w, slot)) in f.partials.iter().enumerate() {
             body.push(format!("// partial {p}: d {} / d {}", writes[*w], names[*slot]));
-            body.push(format!("if cx_.wanted({p}) {{\n    cx_.jacobian()[{p}] = proposed_.derivatives[{slot}];\n}}"));
+            body.push(FrameAccess::partial(p, &format!("proposed_.derivatives[{slot}]")));
         }
         body.push("Ok(())".to_string());
         t.indented(|t| {
@@ -310,16 +311,16 @@ fn vd_limit_block<R: RuntimeReal>(a: R, k: R, is: R, n: R, temperature_: R, temp
 }
 
 // function 0 `limit:vd`: reads a, k, is, n, temperature_, temperature_given_, vd_last_, vd_age_, is_static_; writes vd.PROPOSED, vd.LIMITED @ devices.msl:39:17
-fn vd_limit(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
-    let a = cx_.f64(0);
-    let k = cx_.f64(1);
-    let is = cx_.f64(2);
-    let n = cx_.f64(3);
-    let temperature_ = cx_.f64(4);
-    let temperature_given_ = cx_.bool(5);
-    let vd_last_ = cx_.f64(6);
-    let vd_age_ = cx_.u8(7);
-    let is_static_ = cx_.bool(8);
+fn vd_limit(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+    let a = cx_.read::<f64>(ReadPosition::at(0))?;
+    let k = cx_.read::<f64>(ReadPosition::at(1))?;
+    let is = cx_.read::<f64>(ReadPosition::at(2))?;
+    let n = cx_.read::<f64>(ReadPosition::at(3))?;
+    let temperature_ = cx_.read::<f64>(ReadPosition::at(4))?;
+    let temperature_given_ = cx_.read::<u8>(ReadPosition::at(5))? != 0;
+    let vd_last_ = cx_.read::<f64>(ReadPosition::at(6))?;
+    let vd_age_ = cx_.read::<u8>(ReadPosition::at(7))?;
+    let is_static_ = cx_.read::<u8>(ReadPosition::at(8))? != 0;
     // PROPOSED: the input x and its partials, at the iterate
     let (proposed_, _, _) = Self::vd_limit_block(RealDual::<2>::seeded(a, 0), RealDual::<2>::seeded(k, 1), RealDual::<2>::constant(is), RealDual::<2>::constant(n), RealDual::<2>::constant(temperature_), temperature_given_);
     // the function and the seed, over plain f64
@@ -331,15 +332,15 @@ fn vd_limit(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let limited_ = f_(proposed_.value, old_);
     // rule `the seed kept`: starting from the seed, a limited value below it is raised to it
     let limited_ = if from_seed_ && limited_ < seed_ { seed_ } else { limited_ };
-    cx_.set(0, proposed_.value);
-    cx_.set(1, limited_);
+    cx_.write(WritePosition::at(0), &proposed_.value)?;
+    cx_.write(WritePosition::at(1), &limited_)?;
     // partial 0: d vd.PROPOSED / d a
     if cx_.wanted(0) {
-        cx_.jacobian()[0] = proposed_.derivatives[0];
+        cx_.partial(0, proposed_.derivatives[0])?;
     }
     // partial 1: d vd.PROPOSED / d k
     if cx_.wanted(1) {
-        cx_.jacobian()[1] = proposed_.derivatives[1];
+        cx_.partial(1, proposed_.derivatives[1])?;
     }
     Ok(())
 }";
@@ -352,7 +353,7 @@ fn vd_limit(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
         assert!(text.contains("fn y_limit_block<R: RuntimeReal>(p: R, n: R) -> (R, impl Fn(R, R) -> R) {"), "{text}");
         assert!(text.contains("    (p - n, move |_, old| old)\n"), "{text}");
         assert!(text.contains("let old_ = if from_seed_ { proposed_.value } else { y_last_ };"), "{text}");
-        assert!(text.contains("let y_last_ = cx_.f64(2);\n    let y_age_ = cx_.u8(3);\n    let is_static_ = cx_.bool(4);"), "{text}");
+        assert!(text.contains("let y_last_ = cx_.read::<f64>(ReadPosition::at(2))?;\n    let y_age_ = cx_.read::<u8>(ReadPosition::at(3))?;\n    let is_static_ = cx_.read::<u8>(ReadPosition::at(4))? != 0;"), "{text}");
         assert!(!text.contains("limited_ < seed_"), "{text}");
         for rule in ["rule `old`", "rule `the seed start`", "rule `the seed kept`"] {
             assert!(text.contains(rule), "{rule}: {text}");
@@ -369,8 +370,8 @@ fn vd_limit(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
         // v(a, k), its function or its seed; those are the limit function's
         let terms = LimitPrint::printed(&ir, d, |m| m == PlanMode::Terms);
         assert!(terms.contains("let vd = vd_limit_;"), "{terms}");
-        assert!(terms.contains("let vd_limit_ = cx_.f64(0);"), "{terms}");
-        for absent in ["a - k", "cx_.f64(7)", "pnjlim", "vcrit", "LAST", "_last", "_age", "is_static_"] {
+        assert!(terms.contains("let vd_limit_ = cx_.read::<f64>(ReadPosition::at(0))?;"), "{terms}");
+        for absent in ["a - k", "cx_.read::<f64>(ReadPosition::at(7))?", "pnjlim", "vcrit", "LAST", "_last", "_age", "is_static_"] {
             assert!(!terms.contains(absent), "`{absent}` in the terms function:\n{terms}");
         }
         let limit = LimitPrint::printed(&ir, d, |m| matches!(m, PlanMode::Limit(_)));

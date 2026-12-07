@@ -79,7 +79,7 @@ impl Interpreter {
             let factory = BodyFactory { ir: Arc::clone(&ir), body: body.id(), plan: Arc::new(plan) };
             let factory: &'static BodyFactory = Box::leak(Box::new(factory));
             let name: &'static str = Box::leak(body.name().to_string().into_boxed_str());
-            let module: &'static CallModule = Box::leak(Box::new(Thunk::module_with(name, factory)));
+            let module: &'static CallModule = Box::leak(Box::new(Thunk::made(name, factory)));
             modules.push(Some(module));
         }
         Ok(Interpreter { ir, modules })

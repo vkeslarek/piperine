@@ -97,4 +97,5 @@ crates/piperine-transpile/src/runtime/commits.rs::Commits::commit_range	kept: th
 crates/piperine-abi/src/device.rs::Fault::needs_another_shape	kept: a device of the authoring surface returns it from evaluate; the producers of step B (T28 onwards) call it
 crates/piperine-abi/src/raw/calls.rs::CallModule::implemented_by	kept: the device types of the worked examples of T21 and of the libraries the transpiler prints from T28 are made with it
 crates/piperine-abi/src/raw/calls.rs::CallModule::made_by	kept: the device types of the producers of step B that carry data (the interpreter, T28) are made with it
+crates/piperine-abi/src/thunk.rs::Thunk::module_with	kept: the thunk of the present `Factory`, which the hand-written test devices of `piperine-device-fixtures` and the solver suites still use; T53 deletes it with the present authoring surface
 crates/piperine-abi-macros/src/arguments.rs::AttributeName::is_macro	kept: the catalogue the expanders of T26 to T41 consult to tell an entry from a helper

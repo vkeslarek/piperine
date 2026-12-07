@@ -85,6 +85,7 @@ impl<T: Carried> CarrierArray<T> {
 #[cfg(test)]
 mod tests {
     use piperine_abi::caller::{ElementSource, ViewHandle};
+    use piperine_abi::lens::CommitSiteTarget;
     use piperine_abi::raw::part;
 
     use super::{CarrierArray, ElementIndex};
@@ -135,7 +136,9 @@ mod tests {
     #[test]
     fn element_commits_reach_the_host_with_their_element() {
         // CV-25: `mem[i] <- v` is a commit of element `i`; the same bound check applies before the host sees it.
-        let made = ElementsMade::flushed(|commits: &mut Commits| {
+        // site 0 commits a single value, site 1 an element of an array of 4
+        let targets = vec![CommitSiteTarget::new(false, 0), CommitSiteTarget::new(false, 4)];
+        let made = ElementsMade::flushed(targets, |commits: &mut Commits| {
             commits.commit_element(1, 2, 4, "Top.mem", true, 0.0);
             commits.commit_element(1, 0, 4, "Top.mem", false, 1e-9);
             commits.commit_range(0, 3, UnsignedInteger::<8>::new(7), 0.0);

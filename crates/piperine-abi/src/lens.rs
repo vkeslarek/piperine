@@ -52,6 +52,19 @@ impl FrameReading {
             .ok_or_else(|| Fault::new(status::FAULT, format!("read {} holds {} bytes, too few for {} bytes", position.position(), bytes.len(), size_of::<T>())))
     }
 
+    /// What `read` makes of the bytes of the read at `position`, for a value whose layout no Rust type has (a
+    /// carrier's pin, a record); the bytes are lent for the call of `read` alone.
+    fn with_bytes<R>(reads: &DeviceReads<'_>, position: ReadPosition, read: impl FnOnce(&[u8]) -> R) -> Result<R, Fault> {
+        Ok(read(Self::cell(reads, position)?))
+    }
+
+    /// The array a whole-array read holds, as the view the call lends (ABI §8.6).
+    fn array(reads: &DeviceReads<'_>, position: ReadPosition) -> Result<ArrayView, Fault> {
+        let bytes = Self::cell(reads, position)?;
+        ArrayView::from_bytes(bytes)
+            .ok_or_else(|| Fault::new(status::FAULT, format!("read {} holds {} bytes, too few for an array view", position.position(), bytes.len())))
+    }
+
     /// The bytes of the read at `position`.
     fn cell<'a>(reads: &DeviceReads<'a>, position: ReadPosition) -> Result<&'a [u8], Fault> {
         let at = position.position() as usize;
@@ -82,17 +95,38 @@ impl<'a> FunctionFrameLens<'a> {
 
     /// The array a whole-array read holds, as the view the call lends (ABI §8.6).
     pub fn array(&self, position: ReadPosition) -> Result<ArrayView, Fault> {
-        let bytes = FrameReading::cell(&self.frame, position)?;
-        ArrayView::from_bytes(bytes)
-            .ok_or_else(|| Fault::new(status::FAULT, format!("read {} holds {} bytes, too few for an array view", position.position(), bytes.len())))
+        FrameReading::array(&self.frame, position)
+    }
+
+    /// What `read` makes of the bytes of the read at `position`: for a value whose layout no Rust type has (a
+    /// carrier's pin, a composite, a session parameter), decoded by the code that knows the layout. The bytes are
+    /// lent for the call of `read` alone.
+    pub fn with_bytes<R>(&self, position: ReadPosition, read: impl FnOnce(&[u8]) -> R) -> Result<R, Fault> {
+        FrameReading::with_bytes(&self.frame, position, read)
+    }
+
+    /// Lends the bytes of the write at `position` to `write`, to encode a value whose layout no Rust type has (a
+    /// carrier's pin, a trace record). A write of more than one cell (a stimulus strength) is written with
+    /// [`write`](Self::write).
+    pub fn with_write_bytes<R>(&mut self, position: WritePosition, write: impl FnOnce(&mut [u8]) -> R) -> Result<R, Fault> {
+        let cells = self.cells(position)?;
+        if cells.len() != 1 {
+            return Err(Fault::new(status::FAULT, format!("write {} spans {} cells, not one", position.position(), cells.len())));
+        }
+        Ok(write(self.frame.out_bytes(cells.start)))
+    }
+
+    /// The present cells of the write at `position`.
+    fn cells(&self, position: WritePosition) -> Result<std::ops::Range<usize>, Fault> {
+        self.starts
+            .cells(position, self.frame.writes())
+            .ok_or_else(|| Fault::new(status::FAULT, format!("write {} does not exist: the function has {}", position.position(), self.starts.len())))
     }
 
     /// Writes a copy of `value` to the write at `position`. A strength of two cells is written across both.
     pub fn write<T: PlainOldData>(&mut self, position: WritePosition, value: &T) -> Result<(), Fault> {
         let bytes = value.as_bytes();
-        let Some(cells) = self.starts.cells(position, self.frame.writes()) else {
-            return Err(Fault::new(status::FAULT, format!("write {} does not exist: the function has {}", position.position(), self.starts.len())));
-        };
+        let cells = self.cells(position)?;
         let held: usize = cells.clone().map(|cell| self.frame.out_bytes(cell).len()).sum();
         if held != bytes.len() {
             return Err(Fault::new(status::FAULT, format!("write {} holds {held} bytes, not {}", position.position(), bytes.len())));
@@ -117,6 +151,18 @@ impl<'a> FunctionFrameLens<'a> {
         Ok(())
     }
 
+    /// Gives the value of the partial declared `partial`th alone, so a function computes only the partials the caller
+    /// wants ([`wanted`](Self::wanted)).
+    pub fn partial(&mut self, partial: usize, value: f64) -> Result<(), Fault> {
+        let jacobian = self.frame.jacobian();
+        let declared = jacobian.len();
+        let Some(slot) = jacobian.get_mut(partial) else {
+            return Err(Fault::new(status::FAULT, format!("partial {partial} does not exist: {declared} are declared")));
+        };
+        *slot = value;
+        Ok(())
+    }
+
     /// Whether the caller wants the partial declared `partial`th.
     pub fn wanted(&self, partial: usize) -> bool {
         self.frame.wanted(partial)
@@ -131,6 +177,14 @@ pub struct CommitSiteTarget {
     element_count: u64,
 }
 
+impl CommitSiteTarget {
+    /// The target of a commit site: an event pin when `event`, otherwise a discrete pin of `element_count` elements
+    /// (0 for a single value).
+    pub const fn new(event: bool, element_count: u64) -> Self {
+        Self { event, element_count }
+    }
+}
+
 /// The targets of the commit sites of one reaction, in site order, taken once from its shape.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CommitTargets {
@@ -138,6 +192,12 @@ pub struct CommitTargets {
 }
 
 impl CommitTargets {
+    /// The targets of a reaction's commit sites, in site order, as a reaction run without a shape (a test of the
+    /// code a reaction runs) names them.
+    pub fn new(targets: Vec<CommitSiteTarget>) -> Self {
+        Self { targets }
+    }
+
     /// The targets of the commit sites of a present reaction: the pin each statement names. A statement whose pin
     /// does not exist has no target, and a commit through it is a fault.
     pub fn of(shape: &RawShape<'_>, reaction: &ShapeReaction<'_>) -> Self {
@@ -170,6 +230,19 @@ impl<'a> ReactionFrameLens<'a> {
         FrameReading::value(&frame, position)
     }
 
+    /// The array a whole-array read holds, as the view the call lends (ABI §8.6).
+    pub fn array(&self, position: ReadPosition) -> Result<ArrayView, Fault> {
+        let frame = self.frame.borrow();
+        FrameReading::array(&frame, position)
+    }
+
+    /// What `read` makes of the bytes of the read at `position`, for a value whose layout no Rust type has; the
+    /// bytes are lent for the call of `read` alone.
+    pub fn with_bytes<R>(&self, position: ReadPosition, read: impl FnOnce(&[u8]) -> R) -> Result<R, Fault> {
+        let frame = self.frame.borrow();
+        FrameReading::with_bytes(&frame, position, read)
+    }
+
     /// The commit site `site` of the reaction, to commit through.
     pub fn commit_site(&self, site: CommitSiteIndex) -> CommitSiteHandle<'_, 'a> {
         let target = self.targets.targets.get(site.position() as usize).copied();
@@ -197,15 +270,21 @@ impl<'l, 'a> CommitSiteHandle<'l, 'a> {
     /// named. An element for a single value, none or one past the count for an array, or an event target, is a
     /// fault.
     pub fn commit<T: PlainOldData>(&self, value: &T, after: f64) -> Result<(), Fault> {
+        self.commit_bytes_at(0, value.as_bytes(), after)
+    }
+
+    /// Commits `bytes` at `offset` inside the site's byte range, due `after` seconds later: for a value whose layout
+    /// no Rust type has (a carrier's pin, a record), or one level of a composite. Routed as [`commit`](Self::commit).
+    pub fn commit_bytes_at(&self, offset: u32, bytes: &[u8], after: f64) -> Result<(), Fault> {
         let target = self.target()?;
         if target.event {
             return Err(self.refused("targets an event pin, which is fired, not committed to"));
         }
         match (target.element_count, self.element) {
-            (0, None) => self.frame_for_commit()?.commit(self.statement, value.as_bytes(), after),
+            (0, None) => self.frame_for_commit()?.commit_at(self.statement, offset, bytes, after),
             (0, Some(element)) => Err(self.refused(&format!("targets a single value, and element {element} was given"))),
             (count, Some(element)) if element < count => {
-                self.frame_for_commit()?.commit_element(self.statement, element, value.as_bytes(), after)
+                self.frame_for_commit()?.commit_element_at(self.statement, element, offset, bytes, after)
             }
             (count, Some(element)) => Err(self.refused(&format!("targets an array of {count} elements, and element {element} was given"))),
             (count, None) => Err(self.refused(&format!("targets an array of {count} elements, and no element was given"))),
@@ -309,6 +388,36 @@ mod tests {
         lens.partials(&[1.5, -1.5]).expect("two values for two partials");
         drop(lens);
         assert_eq!(jacobian, [1.5, -1.5]);
+    }
+
+    #[test]
+    fn a_partial_is_given_alone_and_one_not_declared_is_a_fault() {
+        let starts = WriteStarts { starts: vec![] };
+        let seed = [0u8, 1];
+        let mut jacobian = [0.0; 2];
+        let mut lens = FunctionFrameLens::new(DeviceEval::new(vec![], vec![], &seed, &mut jacobian), &starts);
+        lens.partial(1, 2.5).expect("partial 1 is declared");
+        assert!(lens.partial(2, 1.0).is_err(), "two partials are declared");
+        drop(lens);
+        assert_eq!(jacobian, [0.0, 2.5], "partial 0 is left as it was");
+    }
+
+    #[test]
+    fn bytes_are_lent_to_a_decoder_and_an_encoder_of_one_cell() {
+        let pin = [7u8, 1];
+        let mut record = [0u8; 2];
+        let mut real = [0u8; 8];
+        let mut imaginary = [0u8; 8];
+        let starts = WriteStarts { starts: vec![0, 1] };
+        let mut jacobian = [];
+        let frame = DeviceEval::new(vec![&pin], vec![&mut record, &mut real, &mut imaginary], &[], &mut jacobian);
+        let mut lens = FunctionFrameLens::new(frame, &starts);
+        assert_eq!(lens.with_bytes(ReadPosition::at(0), |bytes| bytes.to_vec()), Ok(vec![7, 1]));
+        assert!(lens.with_bytes(ReadPosition::at(1), |bytes| bytes.len()).is_err(), "a read that does not exist");
+        lens.with_write_bytes(WritePosition::at(0), |out| out.copy_from_slice(&[3, 4])).expect("one cell");
+        assert!(lens.with_write_bytes(WritePosition::at(1), |out| out.len()).is_err(), "a strength spans two cells");
+        drop(lens);
+        assert_eq!(record, [3, 4]);
     }
 
     #[test]

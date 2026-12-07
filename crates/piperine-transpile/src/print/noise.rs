@@ -10,6 +10,7 @@
 
 use piperine_plan::{PlanMode, PlanSource, PlanTarget};
 
+use crate::print::frame::FrameAccess;
 use crate::TranspileError;
 use crate::print::{AnalogPrinter, Text};
 
@@ -61,7 +62,7 @@ impl<'p, 'a> NoisePrinter<'p, 'a> {
         let names: Vec<String> = f.reads.iter().map(|s| printer.read_name(*s)).collect();
         let writes: Vec<String> = f.writes.iter().map(|w| printer.write_name(*w)).collect();
         t.line(&format!("// function {k} `noise:{source}`: reads {}; writes {} @ {}", names.join(", "), writes.join(", "), printer.function_origin(k)));
-        t.line(&format!("fn {name}(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {{"));
+        t.line(&format!("fn {name}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
         let mut body = printer.bind_reads(&reads)?;
         body.push(format!("let value_ = Self::{name}_density_block::<f64>({});", printer.block_arguments(&block_reads)));
         // the frequency the density was read at, when it reads one
@@ -73,7 +74,7 @@ impl<'p, 'a> NoisePrinter<'p, 'a> {
         body.push(format!("if !(value_ >= 0.0 && value_.is_finite()) {{ return Err(Fault::new(454, format!(\"E0454: noise source {label} has the density {{}}{at}))); }}"));
         for (j, w) in f.writes.iter().enumerate() {
             match w {
-                PlanTarget::NoiseDensity(_) => body.push(format!("cx_.set({j}, value_);")),
+                PlanTarget::NoiseDensity(_) => body.push(FrameAccess::write(j, "value_")),
                 other => return Err(printer.unsupported(&format!("the write {other:?} of the density of noise source {source}"))),
             }
         }

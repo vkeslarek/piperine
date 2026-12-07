@@ -30,15 +30,18 @@ const UNRAWABLE: &[&str] = &["crate", "self", "Self", "super"];
 /// parameter `R`, and the prelude's names a generated line spells. An MSL name among them
 /// prints with a trailing `_`, so it never shadows one of them.
 const RESERVED: &[&str] = &[
-    // crates, the runtime module, the export and the two thunks
-    "std", "core", "alloc", "piperine_abi", "runtime", "piperine_abi_1", "piperine_derive_3", "library", "module",
+    // crates, the runtime module, the export and the thunks
+    "std", "core", "alloc", "piperine_abi", "runtime", "piperine_abi_1", "piperine_derive_3", "library", "module", "Thunk",
     // the prelude and the primitive types generated code spells
     "Ok", "Err", "Some", "None", "Result", "Option", "Fn", "Box", "Vec", "String", "f64", "u8", "u32", "bool",
     "str", "R",
     // rt
     "RuntimeReal", "RealDual",
     // piperine_abi::device
-    "Device", "DeviceEval", "Fault", "DeviceFlow", "DeviceReact", "DeviceValues",
+    "Device", "DeviceEval", "Fault", "DeviceFlow", "DeviceReact", "DeviceValues", "DeviceImplementation", "ParameterValues",
+    "ReactionOutcome",
+    // piperine_abi::lens
+    "FunctionFrameLens", "ReactionFrameLens",
     // piperine_abi::layout
     "BIT", "BYTE", "F64", "HIGH", "LOW", "NONE", "REAL",
     // piperine_abi::raw
@@ -48,7 +51,7 @@ const RESERVED: &[&str] = &[
     // piperine_abi::shape
     "ShapeRef",
     // piperine_abi::shape::builder, index and specification
-    "ShapeBuilder", "ContinuousPinIndex", "DiscretePinIndex", "EventPinIndex", "TermIndex", "LimitIndex", "SmallSignalSourceIndex",
+    "ShapeBuilder", "SharedShape", "FunctionIndex", "ReactionIndex", "ContinuousPinIndex", "DiscretePinIndex", "EventPinIndex", "TermIndex", "LimitIndex", "SmallSignalSourceIndex",
     "CrossingIndex", "OperatingPointVariableIndex", "TraceIndex", "ReadPosition", "WritePosition", "ContinuousPinSpecification",
     "DiscretePinSpecification", "DiscretePinFlag", "EventPinSpecification", "Linkage", "TermSpecification", "TermOperator", "TermEnd",
     "ToleranceSource", "LimitSpecification", "SmallSignalSourceSpecification", "SmallSignalSourceKind", "CrossingSpecification",

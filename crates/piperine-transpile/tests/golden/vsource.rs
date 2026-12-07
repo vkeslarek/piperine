@@ -2,16 +2,16 @@
 // design Vsource: the runtime types `RuntimeReal` and `RealDual` (runtime.rs) @ devices.msl:17:1
 pub mod runtime;
 
-use piperine_abi::device::{Device, DeviceEval, DeviceFlow, DeviceReact, DeviceValues, Fault};
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::F64;
-use piperine_abi::raw::{CallModule, Library, RawShape};
-use piperine_abi::shape::ShapeRef;
-use piperine_abi::shape::builder::ShapeBuilder;
-use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, ReadPosition, SmallSignalSourceIndex, TermIndex, WritePosition};
+use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
+use piperine_abi::raw::{CallModule, Library};
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, FunctionIndex, ReactionIndex, ReadPosition, SmallSignalSourceIndex, TermIndex, WritePosition};
 use piperine_abi::shape::specification::{ContinuousPinSpecification, DiscretePinSpecification, FunctionSpecification, Linkage, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, Write};
-use piperine_abi::thunk::{library, module};
+use piperine_abi::thunk::{Thunk, library};
 use runtime::{RealDual, RuntimeReal};
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
 // body Vsource @ devices.msl:17:1
 pub mod vsource {
@@ -21,8 +21,8 @@ pub mod vsource {
 
     impl Vsource {
         // body Vsource: the shape every instance gets, built once @ devices.msl:17:1
-        fn shape() -> &'static ShapeRef {
-            static SHAPE: OnceLock<ShapeRef> = OnceLock::new();
+        fn shape() -> &'static SharedShape {
+            static SHAPE: OnceLock<SharedShape> = OnceLock::new();
             SHAPE.get_or_init(|| {
                 let mut s = ShapeBuilder::new();
                 // pin 0 `dc` @ devices.msl:18:5
@@ -66,7 +66,7 @@ pub mod vsource {
                     function.partial_at(WritePosition::at(1), 0, ReadPosition::at(3), 0); // d b0.eq / d ac
                     function
                 });
-                s.freeze().unwrap_or_else(|refused| panic!("the shape the plan froze is refused: {refused}")).present().clone()
+                s.freeze().unwrap_or_else(|refused| panic!("the shape the plan froze is refused: {refused}"))
             })
         }
 
@@ -76,12 +76,11 @@ pub mod vsource {
         }
 
         // function 0 `stim:0`: reads ac; writes ac.RE, ac.IM @ devices.msl:21:62
-        fn ac_stim(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
-            let ac = cx_.f64(0);
+        fn ac_stim(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+            let ac = cx_.read::<f64>(ReadPosition::at(0))?;
             let mag_ = Self::ac_stim_block::<f64>(ac);
             // no phase: RE is the magnitude, IM is 0
-            cx_.set(0, mag_);
-            cx_.set(1, 0.0);
+            cx_.write(WritePosition::at(0), &[mag_, 0.0])?;
             Ok(())
         }
 
@@ -93,66 +92,66 @@ pub mod vsource {
         }
 
         // function 1 `terms`: reads p, n, b0_flow_, ac_stim_, dc, ac, source_scale_; writes b0.flow, b0.eq @ devices.msl:17:1
-        fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
-            let p = cx_.f64(0);
-            let n = cx_.f64(1);
-            let b0_flow_ = cx_.f64(2);
-            let ac_stim_ = cx_.f64(3);
-            let dc = cx_.f64(4);
-            let source_scale_ = cx_.f64(6);
+        fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+            let p = cx_.read::<f64>(ReadPosition::at(0))?;
+            let n = cx_.read::<f64>(ReadPosition::at(1))?;
+            let b0_flow_ = cx_.read::<f64>(ReadPosition::at(2))?;
+            let ac_stim_ = cx_.read::<f64>(ReadPosition::at(3))?;
+            let dc = cx_.read::<f64>(ReadPosition::at(4))?;
+            let source_scale_ = cx_.read::<f64>(ReadPosition::at(6))?;
             // the evaluation at the iterate
             let at_iterate_ = Self::terms_block(RealDual::<4>::seeded(p, 0), RealDual::<4>::seeded(n, 1), RealDual::<4>::seeded(b0_flow_, 2), RealDual::<4>::seeded(ac_stim_, 3), RealDual::<4>::constant(dc), RealDual::<4>::constant(source_scale_));
             // the evaluation with every continuous pin read as 0 (the affine rule)
             let at_zero_ = Self::terms_block(RealDual::<4>::seeded(0.0, 0), RealDual::<4>::seeded(0.0, 1), RealDual::<4>::seeded(0.0, 2), RealDual::<4>::seeded(ac_stim_, 3), RealDual::<4>::constant(dc), RealDual::<4>::constant(source_scale_));
             // term 0 `b0.flow`: affine, c + Σ g·x from the evaluation at 0, folded from 0.0
-            cx_.set(0, at_zero_[0].value + (0.0 + at_zero_[0].derivatives[2] * b0_flow_));
+            cx_.write(WritePosition::at(0), &(at_zero_[0].value + (0.0 + at_zero_[0].derivatives[2] * b0_flow_)))?;
             // term 1 `b0.eq`: affine, c + Σ g·x from the evaluation at 0, folded from 0.0
-            cx_.set(1, at_zero_[1].value + (0.0 + at_zero_[1].derivatives[0] * p + at_zero_[1].derivatives[1] * n));
+            cx_.write(WritePosition::at(1), &(at_zero_[1].value + (0.0 + at_zero_[1].derivatives[0] * p + at_zero_[1].derivatives[1] * n)))?;
             // partial 0: d b0.flow / d b0_flow_
             if cx_.wanted(0) {
-                cx_.jacobian()[0] = at_zero_[0].derivatives[2];
+                cx_.partial(0, at_zero_[0].derivatives[2])?;
             }
             // partial 1: d b0.eq / d p
             if cx_.wanted(1) {
-                cx_.jacobian()[1] = at_zero_[1].derivatives[0];
+                cx_.partial(1, at_zero_[1].derivatives[0])?;
             }
             // partial 2: d b0.eq / d n
             if cx_.wanted(2) {
-                cx_.jacobian()[2] = at_zero_[1].derivatives[1];
+                cx_.partial(2, at_zero_[1].derivatives[1])?;
             }
             // partial 3: d b0.eq / d ac_stim_
             if cx_.wanted(3) {
-                cx_.jacobian()[3] = at_iterate_[1].derivatives[3];
+                cx_.partial(3, at_iterate_[1].derivatives[3])?;
             }
             Ok(())
         }
     }
 
-    impl Device for Vsource {
+    impl DeviceImplementation for Vsource {
         // body Vsource: the shape at default values @ devices.msl:17:1
-        fn prototype() -> &'static RawShape<'static> {
-            Self::shape().shape()
+        fn default_shape() -> &'static SharedShape {
+            Self::shape()
         }
 
         // body Vsource: every instance gets the one shape; no param is structural @ devices.msl:17:1
-        fn create(_values: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-            Ok((Vsource, Arc::clone(Self::shape())))
+        fn create(_values: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+            Ok((Vsource, Self::shape().clone()))
         }
 
         // body Vsource: function `k` of the shape @ devices.msl:17:1
-        fn eval(&self, k: u32, cx: &mut DeviceEval<'_>) -> Result<(), Fault> {
-            match k {
+        fn evaluate(&self, function: FunctionIndex, cx: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+            match function.position() {
                 // function 0 `stim:0` @ devices.msl:21:62
                 0 => Self::ac_stim(cx),
                 // function 1 `terms` @ devices.msl:17:1
                 1 => Self::terms(cx),
-                _ => Err(Fault::new(2, format!("Vsource: function {k} does not exist"))),
+                k => Err(Fault::new(2, format!("Vsource: function {k} does not exist"))),
             }
         }
 
         // body Vsource: it has no reaction @ devices.msl:17:1
-        fn react(&self, k: u32, _cx: &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault> {
-            Err(Fault::new(2, format!("Vsource: reaction {k} does not exist")))
+        fn react(&self, reaction: ReactionIndex, _cx: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
+            Err(Fault::new(2, format!("Vsource: reaction {} does not exist", reaction.position())))
         }
     }
 }
@@ -164,7 +163,7 @@ pub extern "C" fn piperine_abi_1() -> *const Library {
     static LIBRARY: OnceLock<Library> = OnceLock::new();
     let modules = MODULES.get_or_init(|| {
         [
-            module::<vsource::Vsource>("Vsource"),
+            Thunk::<vsource::Vsource>::implemented("Vsource"),
         ]
     });
     LIBRARY.get_or_init(|| library("Vsource", "piperine-transpile", modules))

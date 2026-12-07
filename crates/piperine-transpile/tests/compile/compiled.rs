@@ -189,7 +189,7 @@ fn a_panic_in_compiled_code_is_a_fault_and_the_instance_survives() {
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let work = tempfile::tempdir().unwrap();
     let inject = work.path().join("inject.sed");
-    std::fs::write(&inject, "s/let p = cx_.f64(0);/let p = cx_.f64(0); if p > 100.0 { panic!(\"boom at {p}\"); }/\n").unwrap();
+    std::fs::write(&inject, "s/let p = cx_.read::<f64>(ReadPosition::at(0))?;/let p = cx_.read::<f64>(ReadPosition::at(0))?; if p > 100.0 { panic!(\"boom at {p}\"); }/\n").unwrap();
     let wrapper = work.path().join("rustc");
     let script = format!(
         "#!/bin/sh\nREAL=$(command -v rustc)\n\
