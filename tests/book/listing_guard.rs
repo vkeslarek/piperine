@@ -24,7 +24,7 @@ pub struct ListingGuard<'a> {
 
 impl ListingGuard<'_> {
     /// The chapters that teach the device ABI: a chapter joins the list in the task that settles its listings.
-    pub const CHAPTERS: [&'static str; 0] = [];
+    pub const CHAPTERS: [&'static str; 1] = ["device-authoring"];
 
     /// The phrases the chapters never use, in lower case.
     pub const PHRASES: [&'static str; 9] = ["for dummies", "dummies", "obviously", "of course", "trivial", "as you know", "same as rust", "as in rust", "like rust"];
@@ -75,13 +75,13 @@ impl ListingGuard<'_> {
                 offences.push(format!("{}: the `rust` block names no region (`data-listing`) and no pinned file (`data-held`)", block.id()));
             }
         }
-        let target = std::fs::read_to_string(self.root.join("tests/book/main.rs")).unwrap_or_default();
+        let target = std::fs::read_to_string(self.root.join("tests/book/listings.rs")).unwrap_or_default();
         for block in self.book.blocks() {
             if let Some(name) = block.attribute("data-listing") {
                 match RustListing::read(self.root, name) {
                     Err(message) => offences.push(format!("{}: {message}", block.id())),
                     Ok(listing) if listing.text() != block.text() => offences.push(format!("{}: the block is not the region `{}`: {}", block.id(), listing.name(), Self::first_difference(listing.text(), block.text()))),
-                    Ok(listing) if !target.contains(&format!("pub mod {};", listing.module())) => offences.push(format!("{}: `{}` is no module of the `book` target: `tests/book/main.rs` has no `pub mod {};`", block.id(), listing.name(), listing.module())),
+                    Ok(listing) if !target.contains(&format!("pub mod {};", listing.module())) => offences.push(format!("{}: `{}` is no module of the `book` target: `tests/book/listings.rs` has no `pub mod {};`", block.id(), listing.name(), listing.module())),
                     Ok(_) => {}
                 }
             }
@@ -180,7 +180,8 @@ impl Planted {
             std::fs::write(path, text).expect("a planted file");
         };
         write("Cargo.toml", "[package]\nname = \"demo\"\n\n[[test]]\nname = \"book\"\npath = \"tests/book/main.rs\"\n");
-        write("tests/book/main.rs", "#[path = \"listings\"]\nmod listings {\n    pub mod gate;\n}\nmod demo;\n");
+        write("tests/book/main.rs", "mod demo;\nmod listings;\n");
+        write("tests/book/listings.rs", "pub mod gate;\n");
         write("tests/book/listings/gate.rs", Self::LISTING);
         write("golden/gate.expanded.rs", "impl Gate {\n    const LEVEL: u32 = 0;\n    fn declare() {}\n}\n");
         write(

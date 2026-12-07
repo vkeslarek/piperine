@@ -2210,10 +2210,10 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] every `rust` and `msl` block has an inventory row `run`
-- [ ] the divider's middle node is 2 V in the chapter and in the test
-- [ ] the chapter joins the two guards' list
-- [ ] Gate check passes: Book
+- [x] every `rust` and `msl` block has an inventory row `run`
+- [x] the divider's middle node is 2 V in the chapter and in the test
+- [x] the chapter joins the two guards' list
+- [x] Gate check passes: Book
 
 **Tests**: integration
 **Gate**: book

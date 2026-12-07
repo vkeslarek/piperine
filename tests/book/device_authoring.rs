@@ -4,7 +4,12 @@
 //! the device of a listing, runs it and asserts the value the chapter states about it. Each test opens with the
 //! inventory ids it holds, from `tests/book/inventory.tsv`. The tests arrive with the sections of the chapter.
 
+use piperine_abi::caller::DeviceHandle;
+use piperine_abi::shape::builder::{ShapeBuilder, ShapeRefused};
+use piperine_abi::shape::specification::{ContinuousPinSpecification, FunctionSpecification, Linkage, Read};
+
 use crate::listing_guard::{ListingGuard, Planted, Tree};
+use crate::listings::resistor_by_hand::{Divider, Resistor};
 use crate::support;
 
 use support::rust_listing::{HeldText, RustListing};
@@ -36,7 +41,7 @@ fn every_rust_listing_is_a_region_of_a_compiled_file() {
     assert!(found[1].starts_with("demo#1: ") && found[1].ends_with("gate.rs: no line `// listing kind`"), "{}", found[1]);
     assert_eq!(found[2], "demo#2: the block is not the region `gate.rs#level`: line 3: the file has \"    0.5\", the Book has \"    0.75\"");
     assert_eq!(found[3], "demo#4: the pinned file `golden/none.rs` does not exist");
-    assert_eq!(found[4], "demo#5: `lone.rs#all` is no module of the `book` target: `tests/book/main.rs` has no `pub mod lone;`");
+    assert_eq!(found[4], "demo#5: `lone.rs#all` is no module of the `book` target: `tests/book/listings.rs` has no `pub mod lone;`");
     // a test that never names the row, and one that does not use the module or compare the lines
     let mut misheld = planted.rows.clone();
     misheld[1].covered_by = "piperine/book::demo::says_nothing".to_string();
@@ -61,4 +66,45 @@ fn every_rust_listing_is_a_region_of_a_compiled_file() {
     assert_eq!(HeldText::line_in("impl Gate {\n    const LEVEL: u32 = 0;\n    fn declare() {}\n}\n", "const LEVEL: u32 = 0;\nfn declare() {}"), Some(2));
     assert_eq!(HeldText::line_in("impl Gate {\n    const LEVEL: u32 = 0;\n\n    fn declare() {}\n}\n", "const LEVEL: u32 = 0;\nfn declare() {}"), None);
     assert_eq!(HeldText::read_line_in(planted.root.path(), "golden/gate.expanded.rs", planted.book.blocks()[2].text()), Ok(2));
+}
+
+#[test]
+fn the_worked_examples_give_the_values_the_chapter_states() {
+    // device-authoring#1 device-authoring#2 device-authoring#6 device-authoring#7 device-authoring#8 device-authoring#9:
+    // the whole resistor, placed twice under a 3 V source; device-authoring~ba2a245e (holds): the divider of 3 V, 1 kOhm and
+    // 2 kOhm; device-authoring~a73d5e7e (holds): "the node between the resistors is at 2 V"
+    let middle = crate::listings::resistor_by_hand::Divider::middle_node(3.0, 1.0e3, 2.0e3);
+    assert!((middle - 2.0).abs() < 1.0e-9, "3 V across 1 kOhm and 2 kOhm: {middle}");
+    let skewed = Divider::middle_node(3.0, 2.0e3, 1.0e3);
+    assert!((skewed - 1.0).abs() < 1.0e-9, "the other way round: {skewed}");
+}
+
+#[test]
+fn the_resistor_writes_its_current_and_its_three_partials() {
+    // device-authoring#3 device-authoring#4 device-authoring#5: the function reads p, n and r, writes the current, and
+    // hands over the gradient in the order the partials were declared
+    let handle = DeviceHandle::create(crate::listings::resistor_by_hand::Resistor::device_type(), &[]).unwrap_or_else(|error| panic!("{error}"));
+    let (p, n, r) = (3.0_f64, 1.0_f64, 2.0e3_f64);
+    let (p_bytes, n_bytes, r_bytes) = (p.to_le_bytes(), n.to_le_bytes(), r.to_le_bytes());
+    let mut current = [0u8; 8];
+    let mut partials = [0.0_f64; 3];
+    handle.evaluate(0, &[&p_bytes, &n_bytes, &r_bytes], &mut [&mut current], &[1, 1, 1], &mut partials).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(f64::from_le_bytes(current), (p - n) / r);
+    assert_eq!(partials, [1.0 / r, -1.0 / r, -(p - n) / (r * r)]);
+    let device_type = Resistor::device_type();
+    assert_eq!(device_type.name().as_str(), "Resistor");
+}
+
+#[test]
+fn a_read_of_the_wrong_size_is_refused_when_the_shape_is_frozen() {
+    // device-authoring~f892b685 (holds): `freeze` refuses a read of a potential as an `f32`
+    let mut builder = ShapeBuilder::new();
+    let p = builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
+    let mut specification = FunctionSpecification::new("probe");
+    specification.read::<f32>(Read::continuous_pin_value(p));
+    builder.function(specification);
+    match builder.freeze() {
+        Err(ShapeRefused::ByteLength(mismatch)) => assert_eq!((mismatch.given, mismatch.expected), (4, Some(8)), "an `f32` is 4 bytes, a potential 8"),
+        other => panic!("the freeze should refuse a read of the wrong size: {other:?}"),
+    }
 }

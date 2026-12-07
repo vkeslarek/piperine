@@ -234,29 +234,15 @@ block	abi#7	f9633c4c3eaf9f0f	shown	-	X10	-
 block	abi#8	1b64986843677c11	shown	-	X10	-
 block	abi#9	5fc3e887480cda5f	shown	-	X10	-
 block	abi#10	bf321e1f12fa334b	shown	-	X10	-
-block	device-authoring#1	0278e90c3d7155f4	shown	-	X10	-
-block	device-authoring#2	d66c008bf3d0bd4c	shown	-	X10	-
-block	device-authoring#3	7e801e61ac0a9b63	shown	-	X10	-
-block	device-authoring#4	ec72e61692278a51	shown	-	X10	-
-block	device-authoring#5	7cc00206238f8c08	shown	-	X10	-
-block	device-authoring#6	2140ec3f00045c57	shown	-	X10	-
-block	device-authoring#7	6ebcca0ac8cb1abe	shown	-	X10	-
-block	device-authoring#8	68afbf080913ff79	shown	-	X10	-
-block	device-authoring#9	9ef7eb4d5a9414db	shown	-	X10	-
-block	device-authoring#10	1007830dbb3546d4	shown	-	X10	-
-block	device-authoring#11	781b500508a9f690	shown	-	X10	-
-block	device-authoring#12	2b175041f47ccddb	shown	-	X10	-
-block	device-authoring#13	cf33dafd95b614f6	shown	-	X10	-
-block	device-authoring#14	c96e290c16f93892	shown	-	X10	-
-block	device-authoring#15	575e3898f93e1dbb	shown	-	X10	-
-block	device-authoring#16	19a2747144aece2f	shown	-	X10	-
-block	device-authoring#17	f8c8ea09a129bf12	shown	-	X10	-
-block	device-authoring#18	3f3205e7815bb13d	shown	-	X10	-
-block	device-authoring#19	df172988c3c1b839	shown	-	X10	-
-block	device-authoring#20	da5358e5fe90e106	shown	-	X10	-
-block	device-authoring#21	969ff1c55b1aae71	shown	-	X10	-
-block	device-authoring#22	0860209d51f09cd3	shown	-	X10	-
-block	device-authoring#23	6cc0cff950863f6f	shown	-	X10	-
+block	device-authoring#1	20fde5f4bcbbf932	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
+block	device-authoring#2	c9cc771f659b78f2	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
+block	device-authoring#3	9f684a29bf1e96e4	run	piperine/book::device_authoring::the_resistor_writes_its_current_and_its_three_partials	-	-
+block	device-authoring#4	849715cab9a93b2b	run	piperine/book::device_authoring::the_resistor_writes_its_current_and_its_three_partials	-	-
+block	device-authoring#5	0d1d5e693db4f29e	run	piperine/book::device_authoring::the_resistor_writes_its_current_and_its_three_partials	-	-
+block	device-authoring#6	63909f1205066ef4	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
+block	device-authoring#7	e28bb51b2a007657	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
+block	device-authoring#8	e080b189de7bb8f5	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
+block	device-authoring#9	6b3b0feecea8b391	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
 block	compiler#1	07f51b3645a3ebce	run	piperine/book::compiler::the_divider_puts_mid_at_7_5_volts_and_ngspice_prints_the_same	-	-
 block	compiler#2	dd1f1631781e10eb	run	piperine/book::compiler::the_diode_with_a_limited_junction_settles_where_the_junction_equation_says	-	-
 block	compiler#3	e88283df3f033b4c	shown	-	-	-
@@ -646,34 +632,15 @@ claim	abi~531e4327	531e4327e3fc3140	prose	-	X10	Both frames end with message, a 
 claim	abi~743f9dc1	743f9dc145dc15d7	prose	-	X10	Every call returns a status: OK; FAULT, with the message filled in; RESHAPE, only from a digital function that is trying out a parameter value; or FINISH, only from a reaction, which ends the analysis after the present instant.
 claim	abi~1a2e91e3	1a2e91e35db0e7b7	prose	-	X10	a net of the instance's own, which no other instance and no host write reaches
 claim	abi~e2ef8291	e2ef8291ceb96dc7	prose	-	X10	Before the solver uses a shape it validates it against nine rules, in this order, and refuses the shape at the first one it breaks.
-claim	device-authoring~fc128c4f	fc128c4f927b18f4	prose	-	X10	ContinuousPinSpecification::new("p").linkage(Linkage::port(0)) A specification is the description of one entry before it is added.
-claim	device-authoring~f0a27d4d	f0a27d4d29e7177e	prose	-	X10	The builder remembers its size, and when the shape is frozen it checks that the size is the one the aspect has, so a read of a potential as a 32-bit number is refused before the device ever runs.
-claim	device-authoring~a4767d93	a4767d93b22f81b9	prose	-	X10	The return type Result<(), Fault> says that the method either succeeds with nothing more to hand back, which is written Ok(()), or fails with a Fault: a code and a message that the solver reports with the name of the instance.
-claim	device-authoring~5953c939	5953c9399b744d54	prose	-	X10	const declares a value fixed when the program is compiled. match compares function with each case in turn and runs the first that fits; the last case, which gives the value the name other, catches everything else.
-claim	device-authoring~d943f78b	d943f78b78e9047f	prose	-	X10	shape() is the three lines that every device has: make a builder, declare the tables, declare the code, freeze. freeze validates the whole against the nine rules of chapter 18 and checks the size of every typed read and write; it gives either a SharedShape, which is a shape that many instances can hold at once, or a ShapeRefused that names the rule and the entry.
-claim	device-authoring~b437006d	b437006db68acb9c	prose	-	X10	The trait supplies a version that fails with a fault, for devices that have none, so the resistor does not write it.
-claim	device-authoring~db0f4435	db0f44352f991698	prose	-	X10	DeviceType::implemented_by::<Resistor>("Resistor") makes a device type out of your type: it produces the four entry points in the binary form the solver calls, which unpack the raw frame into a lens, call your trait's methods, and turn a Fault into the status FAULT with its message.
-claim	device-authoring~8c51fda4	8c51fda4f7f4a763	prose	-	X10	Place two of these in a divider across 3 V, with 1 kΩ on top and 2 kΩ below, and the solver calls create twice and evaluate on each at every iteration, as chapter 18 followed.
-claim	device-authoring~e4d155d5	e4d155d5c9060592	prose	-	X10	A test of the attribute crate keeps a copy of that expansion as plain source and fails if the two ever differ, so you can always read what was added.
-claim	device-authoring~93959977	939599776874b868	prose	-	X10	The parameter q is one: #[commit_site(discrete_pin_value(tables.q))] declares that this reaction may commit to the value of the pin q, and gives the method a CommitSiteHandle, which is a handle on that one site.
-claim	device-authoring~82a523eb	82a523eb9a389628	prose	-	X10	A reaction returns Result<ReactionOutcome, Fault>.
-claim	device-authoring~8de44000	8de44000693f01fc	prose	-	X10	A comparator looks at two analog voltages and produces a digital bit.
-claim	device-authoring~243e0fab	243e0fab156961df	prose	-	X10	It is the smallest device that crosses from the analog side to the digital side, and the thing that carries it across is a crossing.
-claim	device-authoring~df853643	df8536439a92bf5a	prose	-	X10	At the instant the solver reports the crossing, the difference is very close to zero and can be on either side of it.
-claim	device-authoring~2c603a93	2c603a9354b59b3c	prose	-	X10	A small device shows both answers: a counter in the style of a microcontroller's timer.
-claim	device-authoring~51700acd	51700acd1e99739a	prose	-	X10	And it is programmable: each time it wraps, it samples an analog control voltage and takes its next top from it, one count per 100 mV.
-claim	device-authoring~996be5ea	996be5ea3c55a1e4	prose	-	X10	It stops at its first visible action.
-claim	device-authoring~48d693a1	48d693a13c496adc	prose	-	X10	When the count wraps, the output toggles, and something else in the design may act on that.
-claim	device-authoring~9f0f18dc	9f0f18dc6ea09ca1	prose	-	X10	So the loop stops there.
-claim	device-authoring~ac56c84b	ac56c84bed5d66ed	prose	-	X10	When a reset arrives in between, the method runs, sets a new wake time, and the old one is gone.
-claim	device-authoring~da585192	da5851928544a807	prose	-	X10	The solver then never runs that reaction ahead of the accepted analog time, gives it an exact horizon, and calls it once per instant.
-claim	device-authoring~1e331d51	1e331d51e6fe37f7	prose	-	X10	When an attribute is used in a way that cannot be turned into a device, the build stops with a message at the exact word that is wrong.
-claim	device-authoring~0a8196d4	0a8196d491c8b9e7	prose	-	X10	a write is a `&mut T`: the function fills it; a read is taken by value: the frame gives no alignment
-claim	device-authoring~84a50083	84a50083d52e452b	prose	-	X10	a function returns Result<(), Fault>; a reaction returns Result<ReactionOutcome, Fault>
-claim	device-authoring~5e7b4fe2	5e7b4fe2ecca524a	prose	-	X10	A read whose type has another size than its aspect, a potential read as a 32-bit number for example, is refused by freeze with the name of the function and the read.
-claim	device-authoring~431b576f	431b576fcaf69497	prose	-	X10	The mark #[test] is an attribute of the language itself: it makes a function a test. .expect("…") stops the test with that text if the call failed. current_at is a small function declared in place, between two bars, for use in this test only.
-claim	device-authoring~9bf4907c	9bf4907c2284d6fc	prose	-	X10	Give two ports the position 0, for example, and freeze refuses with the rule LinkageRepeated and the name of the second pin.
-claim	device-authoring~a797fd80	a797fd80b7cbe3dc	prose	-	X10	A wrong partial makes the simulation give wrong answers.
+claim	device-authoring~1314ac67	1314ac673a01f541	prose	-	-	Its linkage is a parameter, and its initial value, the constant DEFAULT_RESISTANCE, is the parameter's default. as_bytes gives the bytes of a value, which is what the builder stores.
+claim	device-authoring~87cd5f16	87cd5f16511513a5	prose	-	-	const declares a value fixed when the program is compiled. match compares function with each case in turn and runs the first that fits; the last case, which gives the value the name other, catches everything else and answers it with a fault that names the position.
+claim	device-authoring~92c0f1b8	92c0f1b88ad2bc23	prose	-	-	shape() is the three lines that every device has: make a builder, declare the tables, declare the code, freeze. freeze validates the whole against the rules of chapter 18 and checks the size of every typed read and write; it gives either a SharedShape, which is a shape that many instances can hold at once, or a ShapeRefused that names the rule and the entry.
+claim	device-authoring~a4767d93	a4767d93b22f81b9	prose	-	-	The return type Result<(), Fault> says that the method either succeeds with nothing more to hand back, which is written Ok(()), or fails with a Fault: a code and a message that the solver reports with the name of the instance.
+claim	device-authoring~a73d5e7e	a73d5e7e74c4a535	holds	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	With 3 V across 1 kΩ and 2 kΩ, the node between the resistors is at 2 V: the current is 3 V over 3 kΩ, which is 1 mA, and 1 mA across 2 kΩ is 2 V.
+claim	device-authoring~ba2a245e	ba2a245e8b8a38cb	holds	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	The divider of chapter 18 has a source of 3 V, a resistor of 1 kΩ from the source to a node, and a resistor of 2 kΩ from that node to ground.
+claim	device-authoring~e2c74c70	e2c74c703778f026	prose	-	-	RawDeviceType::implemented_by::<Resistor>("Resistor") makes a device type out of your type: it produces the entry points in the binary form the solver calls, which unpack the raw frame into a lens, call your trait's methods, and turn a Fault into the status FAULT with its message.
+claim	device-authoring~f892b685	f892b6858c30d557	holds	piperine/book::device_authoring::a_read_of_the_wrong_size_is_refused_when_the_shape_is_frozen	-	The builder remembers its size, and when the shape is frozen it checks that the size is the one the aspect has, so freeze refuses a read of a potential as an f32 before the device ever runs.
+claim	device-authoring~fa34f4f7	fa34f4f7f90a36e2	prose	-	-	ContinuousPinSpecification::new("p", Linkage::port(0)) A specification is the description of one entry before it is added.
 block	solver#1	83b122f0b6d179ca	run	piperine/book::solver::the_filter_runs_under_every_analysis_a_run_table_names	-	-
 block	solver#2	d031dd18f89b18af	shown	-	-	-
 block	solver#3	2cf86fa5c5e0f33c	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis op

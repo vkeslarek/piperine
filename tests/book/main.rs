@@ -38,6 +38,7 @@ mod host;
 mod inventory_guard;
 mod language;
 mod listing_guard;
+mod listings;
 mod mixed_design;
 mod modules;
 mod natures;

@@ -55,6 +55,7 @@ piperine-plan = { path = "crates/piperine-plan" }
 piperine-abi = { path = "crates/piperine-abi" }
 # The Book's chapter "Writing a device" writes each device by hand and with the attributes (`tests/book/listings/`).
 piperine-abi-macros = { path = "crates/piperine-abi-macros" }
+piperine-device-fixtures = { path = "crates/piperine-device-fixtures" }
 tempfile = { workspace = true }
 num-complex = { workspace = true }
 

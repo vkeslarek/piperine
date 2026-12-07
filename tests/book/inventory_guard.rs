@@ -231,11 +231,11 @@ impl Tree {
 
 #[test]
 fn the_book_reads_every_block() {
-    // RE-01 AC 1: the Book has 23 chapters and 369 code blocks (the run examples of PYH-15.2 stand in the chapters that teach each thing, bash, Python and Rust, and the host chapter, 23, keeps two scenarios: 55 blocks in all, where the first host chapter had 25; the foreign-models examples left the Book, three blocks; 280 before explicit-unknowns added the four nets of "Driving with strength", 287 before the swappable MOSFET of generics phase D added two; 314 since the device ABI became two chapters, `abi` rewritten and `device-authoring` new, ahead of `device-abi-simplification`) (a mermaid diagram is not one), 122 of
+    // RE-01 AC 1: the Book has 23 chapters and 355 code blocks (the run examples of PYH-15.2 stand in the chapters that teach each thing, bash, Python and Rust, and the host chapter, 23, keeps two scenarios: 55 blocks in all, where the first host chapter had 25; the foreign-models examples left the Book, three blocks; 280 before explicit-unknowns added the four nets of "Driving with strength", 287 before the swappable MOSFET of generics phase D added two; 314 since the device ABI became two chapters, `abi` rewritten and `device-authoring` new, ahead of `device-abi-simplification`; 355 since "Writing a device" prints only compiled regions, one block per listing) (a mermaid diagram is not one), 122 of
     // them `msl`; every block has a distinct id that reads back, and every chapter has prose
     let book = Book::read();
     assert_eq!(book.chapters().len(), 23, "the chapters of the Book: {:?}", book.chapters());
-    assert_eq!(book.blocks().len(), 369, "the code blocks of the Book");
+    assert_eq!(book.blocks().len(), 355, "the code blocks of the Book");
     assert_eq!(book.blocks().iter().filter(|block| block.language() == "msl").count(), 128, "the `msl` blocks of the Book");
     let mut seen = Vec::new();
     for block in book.blocks() {
