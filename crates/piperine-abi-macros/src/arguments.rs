@@ -9,6 +9,8 @@ use syn::parse::{ParseStream, Parser};
 use syn::punctuated::Punctuated;
 use syn::{Expr, Ident, Token};
 
+use crate::authoring_error::AuthoringError;
+
 /// The seventeen attributes: four entries and thirteen helpers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AttributeName {
@@ -358,7 +360,7 @@ impl AttributeArguments {
             let index: Expr = content.parse()?;
             return Ok(Argument { value: ArgumentValue::Aspect { aspect: key.clone(), index }, key });
         }
-        Err(syn::Error::new(key.span(), format!("unknown key `{key}`; `{}` takes: {}", attribute.name(), attribute.allowed_keys())))
+        Err(AuthoringError::UnknownKey { key: key.to_string(), attribute: attribute.name(), allowed: attribute.allowed_keys(), span: key.span() }.to_parse_error())
     }
 }
 

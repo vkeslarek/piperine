@@ -1393,8 +1393,8 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] each message equals the spec's table
-- [ ] Gate check passes: Quick (`cargo test -p piperine-abi-macros --lib`)
+- [x] each message equals the spec's table
+- [x] Gate check passes: Quick (`cargo test -p piperine-abi-macros --lib`)
 
 **Tests**: unit
 **Gate**: quick
