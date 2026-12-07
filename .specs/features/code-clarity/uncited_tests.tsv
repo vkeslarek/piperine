@@ -488,3 +488,6 @@ piperine-abi	(unit tests) shape/view.rs	the_tables_iterate_each_row_with_its_ind
 piperine-abi	contract	the_numbering_of_pins_is_a_bijection_on_every_fixture_shape	kept: cited by the device-abi-simplification proof ledger at T87
 piperine-abi	contract	the_view_of_each_worked_example_lists_what_its_builder_was_given	kept: cited by the device-abi-simplification proof ledger at T87
 piperine-abi	thunks	each_call_status_is_its_constant_and_no_other_value_is_a_status	kept: cited by the device-abi-simplification proof ledger at T87
+piperine-abi	(unit tests) shape/present_numbering.rs	a_stimulus_strength_is_two_cells_and_a_step_bound_its_cap_watch_in_the_frame_map	kept: cited by the device-abi-simplification proof ledger at T87
+piperine-abi	contract	a_partial_of_the_view_reaches_the_present_partial_through_the_frame_map	kept: cited by the device-abi-simplification proof ledger at T87
+piperine-abi	contract	the_frame_map_is_a_bijection_onto_the_present_cells_of_every_fixture_shape	kept: cited by the device-abi-simplification proof ledger at T87

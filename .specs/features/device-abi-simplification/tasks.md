@@ -1852,6 +1852,8 @@ T84 → T85 → T86 → T87
 **Tests**: integration
 **Gate**: solvers
 
+**Handoff**: solvers read semantics through ShapeView and reach raw call cells only through the PresentNumbering frame map (`PresentFrameMap` in `shape/present_numbering.rs`: a read, write or partial position of a function to its present cell or cells, the `RE` and `IM` cells of a stimulus strength with their byte offsets, a step bound to its `CAP` watch, a row of an analog table to its present input or watch); T47 (C4) and the flip remove it.
+
 **Commit**: `refactor(analog-solver): read shapes through the view`
 
 ---
@@ -2128,7 +2130,7 @@ T84 → T85 → T86 → T87
 
 #### T58: Nothing of the migration survives
 
-**What**: Add to `suite`: `no_migration_scaffold_survives` (`Lowering`, `PresentNumbering`, `PresentShape`) and `no_identifier_of_the_previous_contract_survives` (`Cell`, `Statement`, `InputSpec`, `WatchSpec`, `ShapeBuf`, `pin_flag`, `role::`, `ambient::`, `statement_flag`), over sources, doc comments and the transpiler's printed text.
+**What**: Add to `suite`: `no_migration_scaffold_survives` (`Lowering`, `PresentNumbering`, `PresentFrameMap`, `PresentShape`) and `no_identifier_of_the_previous_contract_survives` (`Cell`, `Statement`, `InputSpec`, `WatchSpec`, `ShapeBuf`, `pin_flag`, `role::`, `ambient::`, `statement_flag`), over sources, doc comments and the transpiler's printed text.
 **Where**: `crates/piperine-repository-guards/tests/suite`
 **Depends on**: T57
 **Reuses**: the dead-identifier guard of `suite_hygiene`
@@ -2137,7 +2139,7 @@ T84 → T85 → T86 → T87
 **Done when**:
 
 - [ ] each guard has a unit test of a violating source
-- [ ] `PresentNumbering` is gone with the present layout, so its caveat (a pin's row is its place among the present pins of its kind, the builder's row only when parameters come first and ports in position order) does not outlive it: after the flip a row is the builder's row by construction
+- [ ] `PresentNumbering` and `PresentFrameMap` are gone with the present layout, so the numbering's caveat (a pin's row is its place among the present pins of its kind, the builder's row only when parameters come first and ports in position order) does not outlive it: after the flip a row is the builder's row by construction
 - [ ] Gate check passes: Quick (`cargo test -p piperine-repository-guards --test suite`)
 
 **Tests**: integration
