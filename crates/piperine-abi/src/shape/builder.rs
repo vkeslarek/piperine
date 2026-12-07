@@ -11,7 +11,7 @@ use crate::shape::index::{
     ContinuousPinIndex, CrossingIndex, DiscretePinIndex, EventPinIndex, FunctionIndex, LimitIndex, OperatingPointVariableIndex, ReactionIndex,
     SmallSignalSourceIndex, TermIndex, TraceIndex,
 };
-use crate::shape::lowering::{LoweredPins, Lowering};
+use crate::shape::lowering::{LoweredPins, Lowering, TablePin};
 use crate::shape::specification::{
     Aspect, ContinuousPinSpecification, CrossingSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification,
     LimitSpecification, OperatingPointVariableSpecification, Read, ReactionSpecification, SmallSignalSourceSpecification, TermSpecification,
@@ -34,6 +34,9 @@ pub struct ShapeBuilder<'a> {
     pub(super) traces: Vec<TraceSpecification<'a>>,
     pub(super) functions: Vec<FunctionSpecification<'a>>,
     pub(super) reactions: Vec<ReactionSpecification<'a>>,
+    /// The row each pin call added, in call order across the three pin tables: the order of the pins that are
+    /// neither parameters nor ports.
+    pub(super) pin_calls: Vec<TablePin>,
 }
 
 impl<'a> ShapeBuilder<'a> {
@@ -50,18 +53,21 @@ impl<'a> ShapeBuilder<'a> {
     /// Adds a continuous pin; returns its index.
     pub fn continuous_pin(&mut self, pin: ContinuousPinSpecification<'a>) -> ContinuousPinIndex {
         self.continuous_pins.push(pin);
+        self.pin_calls.push(TablePin::Continuous(self.continuous_pins.len() - 1));
         ContinuousPinIndex::at(Self::next_position(self.continuous_pins.len() - 1))
     }
 
     /// Adds a discrete pin; returns its index.
     pub fn discrete_pin(&mut self, pin: DiscretePinSpecification<'a>) -> DiscretePinIndex {
         self.discrete_pins.push(pin);
+        self.pin_calls.push(TablePin::Discrete(self.discrete_pins.len() - 1));
         DiscretePinIndex::at(Self::next_position(self.discrete_pins.len() - 1))
     }
 
     /// Adds an event pin; returns its index.
     pub fn event_pin(&mut self, pin: EventPinSpecification<'a>) -> EventPinIndex {
         self.event_pins.push(pin);
+        self.pin_calls.push(TablePin::Event(self.event_pins.len() - 1));
         EventPinIndex::at(Self::next_position(self.event_pins.len() - 1))
     }
 

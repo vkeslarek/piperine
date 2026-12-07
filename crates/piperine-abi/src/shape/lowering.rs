@@ -2,7 +2,7 @@
 //! [`ShapeBuilder`] holds, written as the present raw `Shape`, item by item.
 //! The three pin tables become one list of pins (the parameters in the order
 //! they were declared, then the ports in the order of their positions, then
-//! every other pin); a linkage becomes a role and a global; the analog tables become
+//! every other pin in the order of the builder calls, across the tables); a linkage becomes a role and a global; the analog tables become
 //! inputs and watches; a step bound becomes a `CAP` watch; a stimulus
 //! strength becomes the two cells `RE` and `IM`. Written to be deleted when
 //! the raw layout flips (step D).
@@ -23,7 +23,7 @@ use crate::shape::{InputSpec, PinSpec, ReactionSpec, ShapeBuffer, ShapeFunctionS
 
 /// One row of one of the three pin tables.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum TablePin {
+pub(crate) enum TablePin {
     /// A row of the continuous pin table.
     Continuous(usize),
     /// A row of the discrete pin table.
@@ -104,8 +104,8 @@ impl<'b, 'a> Lowering<'b, 'a> {
 
     // ─── Pins ───────────────────────────────────────────────────────────────
 
-    /// The rows of the three pin tables in present order: parameters in the order they were declared (their order
-    /// in their table, the tables in the order of the rest), ports by position, then the rest. A parameter is
+    /// The rows of the three pin tables in present order: parameters in the order they were declared, ports by
+    /// position, then the rest in the order of the builder calls, across the three tables. A parameter is
     /// linked and written by its name (ABI §5.2), so two of one name are refused.
     fn pin_order(&self) -> Result<Vec<TablePin>, ShapeRefused> {
         let every = self.every_pin();
@@ -124,14 +124,19 @@ impl<'b, 'a> Lowering<'b, 'a> {
         Ok(parameters.into_iter().chain(ports).chain(rest).map(|row| row.0).collect())
     }
 
-    /// Every row of the three pin tables with its linkage and name: continuous, discrete, then event, each in table
-    /// order.
+    /// Every row of the three pin tables with its linkage and name, in the order of the builder calls that added
+    /// them, across the three tables.
     fn every_pin(&self) -> Vec<(TablePin, Linkage, &'a str)> {
         let builder = self.builder;
-        let continuous = builder.continuous_pins.iter().enumerate().map(|(row, pin)| (TablePin::Continuous(row), pin.linkage, pin.name));
-        let discrete = builder.discrete_pins.iter().enumerate().map(|(row, pin)| (TablePin::Discrete(row), pin.linkage, pin.name));
-        let event = builder.event_pins.iter().enumerate().map(|(row, pin)| (TablePin::Event(row), pin.linkage, pin.name));
-        continuous.chain(discrete).chain(event).collect()
+        builder
+            .pin_calls
+            .iter()
+            .map(|pin| match *pin {
+                TablePin::Continuous(row) => (*pin, builder.continuous_pins[row].linkage, builder.continuous_pins[row].name),
+                TablePin::Discrete(row) => (*pin, builder.discrete_pins[row].linkage, builder.discrete_pins[row].name),
+                TablePin::Event(row) => (*pin, builder.event_pins[row].linkage, builder.event_pins[row].name),
+            })
+            .collect()
     }
 
     /// Adds every pin in present order, after numbering them all, so a where condition can name itself.
@@ -520,6 +525,18 @@ mod tests {
         builder.event_pin(EventPinSpecification::new("third", Linkage::port(2)));
         builder.event_pin(EventPinSpecification::new("tick", Linkage::private()));
         assert_eq!(Lowered::of(&builder).pin_names(), ["zeta", "alpha", "first", "second", "third", "inner", "state", "tick"]);
+    }
+
+    #[test]
+    fn the_pins_that_are_neither_parameters_nor_ports_keep_the_order_of_the_builder_calls_across_the_tables() {
+        let mut builder = ShapeBuilder::new();
+        builder.discrete_pin(DiscretePinSpecification::new("carrier", &BYTE, Linkage::private()));
+        builder.event_pin(EventPinSpecification::new("changed", Linkage::private()));
+        builder.continuous_pin(ContinuousPinSpecification::new("flow", Linkage::private()));
+        builder.discrete_pin(DiscretePinSpecification::new("record", &F64, Linkage::private()));
+        builder.event_pin(EventPinSpecification::new("start", Linkage::start()));
+        builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
+        assert_eq!(Lowered::of(&builder).pin_names(), ["p", "carrier", "changed", "flow", "record", "start"]);
     }
 
     #[test]
