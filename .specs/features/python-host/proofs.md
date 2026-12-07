@@ -1,6 +1,6 @@
 # python-host proofs
 
-**HEAD**: 3e4ffa506
+**HEAD**: 1aed301b0
 **Tree**: clean
 **Shell**: /bin/sh
 **Result**: 169 pass, 0 fail
@@ -191,7 +191,7 @@
 ../../home/keslarek/Git/piperine-python-host/crates/piperine-python/tests/test_verdict.py::test_a_verdict_before_a_completed_run_refuses PASSED [ 99%]
 ../../home/keslarek/Git/piperine-python-host/crates/piperine-python/tests/test_verdict.py::test_a_failed_run_has_no_verdict PASSED [100%]
 
-============================= 158 passed in 42.82s =============================
+============================= 158 passed in 42.72s =============================
 🍹 Building a mixed python/rust project
 🐍 Found CPython 3.13 at /var/tmp/piperine-python-venv/bin/python3
 🔗 Found pyo3 bindings with abi3-py3.11 support
@@ -212,7 +212,7 @@ collecting ... collected 3 items
 ../../home/keslarek/Git/piperine-python-host/crates/piperine-python/tests/test_setup.py::test_the_generated_test_passes_in_that_environment PASSED [ 66%]
 ../../home/keslarek/Git/piperine-python-host/crates/piperine-python/tests/test_setup.py::test_init_leaves_the_manifest_unchanged PASSED [100%]
 
-======================== 3 passed in 273.39s (0:04:33) =========================
+======================== 3 passed in 223.46s (0:03:43) =========================
 ```
 
 `Run guards` - exit 0
@@ -221,7 +221,7 @@ collecting ... collected 3 items
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-    Finished `test` profile [unoptimized] target(s) in 0.05s
+    Finished `test` profile [unoptimized] target(s) in 0.09s
      Running unittests src/lib.rs (/var/tmp/piperine-python-host-target/debug/build/piperine-repository-guards/3bf5115dffcd88e1/out/piperine_repository_guards-3bf5115dffcd88e1)
      Running unittests src/bin/repoint.rs (/var/tmp/piperine-python-host-target/debug/build/piperine-repository-guards/34027a16528d0fd4/out/repoint-34027a16528d0fd4)
      Running tests/boundaries/main.rs (/var/tmp/piperine-python-host-target/debug/build/piperine-repository-guards/9a7ea3ddb4a8410a/out/boundaries-9a7ea3ddb4a8410a)
@@ -238,40 +238,40 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 `Run api` - exit 0
 
 ```
-test verdict::tests::a_negative_margin_does_not_fail ... ok
+test verdict::tests::a_finish_record_does_not_fail_the_verdict ... ok
 test verdict::tests::a_record_of_another_stream_never_decides ... ok
-test request::tests::option_keys_are_read_for_every_analysis ... ok
+test verdict::tests::a_negative_margin_does_not_fail ... ok
 test verdict::tests::a_verdict_counts_checks_and_keeps_only_the_failed_as_they_arrive ... ok
-test verdict::tests::the_last_record_of_each_target_is_kept_in_first_seen_order ... ok
 test verdict::tests::only_a_false_pass_fails_a_check ... ok
+test verdict::tests::the_last_record_of_each_target_is_kept_in_first_seen_order ... ok
 test request::tests::tolerance_keys_must_be_positive ... ok
-test request::tests::temp_must_be_above_absolute_zero ... ok
+test request::tests::option_keys_are_read_for_every_analysis ... ok
 test failure::report::tests::a_language_diagnostic_has_its_code_file_line_excerpt_and_stage ... ok
 test session::tests::set_at_refuses_a_structural_param_after_the_start_before_the_run ... ok
 
 test result: ok. 88 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
 
-    Finished `test` profile [unoptimized] target(s) in 0.21s
+    Finished `test` profile [unoptimized] target(s) in 0.20s
      Running unittests src/lib.rs (/var/tmp/piperine-python-host-target/debug/build/piperine-api/70504ba1e17960f1/out/piperine_api-70504ba1e17960f1)
 ```
 
 `Run cli` - exit 0
 
 ```
-test run::records_stay_when_the_analysis_fails ... ok
+test run::run_prints_header_records_blank_line_and_table ... ok
+test run::run_of_a_top_with_a_node_port_is_e0810 ... ok
 test run::the_project_flag_uses_that_directory_and_never_searches ... ok
 test run::an_option_cell_prints_none_or_the_value ... ok
-test run::run_of_a_top_with_a_node_port_is_e0810 ... ok
 test run::an_array_of_carriers_prints_by_element_and_whole_in_every_format ... ok
 test run::number_widths_print_exactly_in_every_format ... ok
-test integrated::pi_loop_prints_no_failed_check_and_records_every_passing_one ... ok
 test integrated::piperine_test_passes_pi_loop_and_threshold ... ok
+test integrated::pi_loop_prints_no_failed_check_and_records_every_passing_one ... ok
 test run::param_of_an_integer_from_the_command_line_reads_from_the_start ... ok
 test run::stdout_is_the_same_from_two_caches_and_two_directories ... ok
 
-test result: ok. 118 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 32.62s
+test result: ok. 118 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 32.71s
 
-    Finished `test` profile [unoptimized] target(s) in 0.08s
+    Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/commands/main.rs (/var/tmp/piperine-python-host-target/debug/build/piperine-cli/60593dd0dc3615a3/out/commands-60593dd0dc3615a3)
 ```
 
@@ -281,12 +281,12 @@ test result: ok. 118 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fi
 running 6 tests
 test host::the_python_only_claims_are_held_by_the_installed_package_test ... ok
 test host::the_python_outcome_claims_are_held_by_the_installed_package_test ... ok
-test host::the_python_listings_are_the_ones_the_installed_package_tests_run ... ok
 test host::every_host_listing_selects_lines_inside_its_block ... ok
+test host::the_python_listings_are_the_ones_the_installed_package_tests_run ... ok
 test host::the_library_refuses_and_fails_as_the_chapter_says ... ok
 test host::the_rust_listings_build_and_print_what_the_book_shows ... ok
 
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 13.24s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 13.38s
 
     Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/book/main.rs (/var/tmp/piperine-python-host-target/debug/build/piperine/f972e9453a55b7d1/out/book-f972e9453a55b7d1)
@@ -296,17 +296,17 @@ test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; fi
 
 ```
 test the_chapter_shows_fmt_and_says_comments_stay ... ok
-test the_chapter_shows_the_session_options ... ok
 test a_plot_draws_a_curve_and_a_legend_per_real_signal_and_a_lane_per_digital_one ... ok
-test the_clipper_runs_as_the_book_prints ... ok
-test blinky_runs_to_its_stop_in_the_book ... ok
+test the_chapter_shows_the_session_options ... ok
 test the_cycle_counter_prints_three_pulses ... ok
 test the_plot_in_the_chapter_is_the_file_the_binary_writes ... ok
+test blinky_runs_to_its_stop_in_the_book ... ok
+test the_clipper_runs_as_the_book_prints ... ok
 test the_chapter_runs_each_new_analysis ... ok
 test the_rc_output_blocks_are_what_the_binary_prints ... ok
 test every_cli_listing_of_the_book_is_what_the_binary_prints ... ok
 
-test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 36.19s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 36.44s
 
     Finished `test` profile [unoptimized] target(s) in 0.07s
      Running tests/book.rs (/var/tmp/piperine-python-host-target/debug/build/piperine-cli/b72cda00a511f29c/out/book-b72cda00a511f29c)
