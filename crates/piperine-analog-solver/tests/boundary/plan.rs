@@ -97,7 +97,7 @@ fn an_analog_bind_error_names_its_entry() {
     // A term target bound to a discrete net.
     let r = Circuits::instance("top.r1", m.resistor, vec![Discrete(0), Discrete(1), Circuits::at(&n[0])]);
     let err = AnalogPlan::bind(vec![r], &net).expect_err("p is continuous").to_string();
-    for part in ["top.r1", "term `i`", "abi.md:11", "plus is pin `p`", "Discrete(1)"] {
+    for part in ["top.r1", "term `i`", "ABI §11", "plus is pin `p`", "Discrete(1)"] {
         assert!(err.contains(part), "`{err}` does not name {part}");
     }
 

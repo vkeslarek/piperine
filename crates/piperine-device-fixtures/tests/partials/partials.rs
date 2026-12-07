@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use piperine_abi::device::{Device, DeviceImplementation};
+use piperine_abi::device::DeviceImplementation;
 use piperine_abi::raw::{CallModule, RawShape};
 use piperine_device_fixtures::analog;
 use piperine_device_fixtures::analog::FixtureModules;
@@ -44,17 +44,7 @@ struct ListedDevice {
 }
 
 impl ListedDevice {
-    /// The row of the device `Type`: its label is the type's path, and `module` must be the module built
-    /// from `Type`'s own prototype, or this panics.
-    fn of<Type: Device>(module: &'static CallModule, check: Check) -> ListedDevice {
-        let path = std::any::type_name::<Type>();
-        let label = path.split_once("::").map_or(path, |(_, inside)| inside).to_string();
-        let own = Type::prototype() as *const RawShape<'static>;
-        assert!(std::ptr::eq(module.prototype_pointer(), own), "the row of {label} holds the module of another device");
-        ListedDevice { label, module, check }
-    }
-
-    /// The row of the device `Type` written on the authoring surface, held to the same rule as [`ListedDevice::of`].
+    /// The row of the device `Type` (its label is the type's path): `module` must be the module built from `Type`'s own default shape, or this panics.
     fn of_implemented<Type: DeviceImplementation>(module: &'static CallModule, check: Check) -> ListedDevice {
         let path = std::any::type_name::<Type>();
         let label = path.split_once("::").map_or(path, |(_, inside)| inside).to_string();
@@ -91,10 +81,6 @@ impl DeviceScan {
             let text = std::fs::read_to_string(&path).expect("read a source");
             let relative = path.strip_prefix(&sources).expect("under src").with_extension("");
             let module = relative.components().map(|part| part.as_os_str().to_string_lossy().to_string()).collect::<Vec<_>>().join("::");
-            // the `authored` twins are held to the devices they copy by `authored_shapes`, until step B ends
-            if module == "authored" {
-                continue;
-            }
             for header in ["impl Device for ", "impl DeviceImplementation for "] {
                 for (at, _) in text.match_indices(header) {
                     let name: String = text[at + header.len()..].chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
@@ -140,9 +126,9 @@ impl EveryDevice {
     /// The devices of `analyses`.
     fn analyses() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<analyses::Bias>(analyses::Bias::module(), Check::Generic),
-            ListedDevice::of::<analyses::Quadratic>(analyses::Quadratic::module(), Check::Generic),
-            ListedDevice::of::<analyses::Wire>(analyses::Wire::module(), Check::Generic),
+            ListedDevice::of_implemented::<analyses::Bias>(analyses::Bias::module(), Check::Generic),
+            ListedDevice::of_implemented::<analyses::Quadratic>(analyses::Quadratic::module(), Check::Generic),
+            ListedDevice::of_implemented::<analyses::Wire>(analyses::Wire::module(), Check::Generic),
         ]
     }
 
@@ -203,248 +189,248 @@ impl EveryDevice {
     /// The devices of `mixed`.
     fn mixed() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<mixed_design::BitDigitalToAnalog>(mixed_design::BitDigitalToAnalog::module(), Check::Generic),
-            ListedDevice::of::<mixed_design::Capped>(mixed_design::Capped::module(), Check::Generic),
-            ListedDevice::of::<mixed_design::ClockSource>(mixed_design::ClockSource::module(), Check::Generic),
-            ListedDevice::of::<mixed_design::Comparator>(mixed_design::Comparator::module(), Check::Generic),
-            ListedDevice::of::<mixed_design::ConductanceTracer>(mixed_design::ConductanceTracer::module(), Check::Generic),
-            ListedDevice::of::<mixed_design::Delay>(mixed_design::Delay::module(), Check::Generic),
-            ListedDevice::of::<mixed_design::Finisher>(mixed_design::Finisher::module(), Check::Generic),
-            ListedDevice::of::<mixed_design::FlakyConductance>(mixed_design::FlakyConductance::module(), Check::Generic),
-            ListedDevice::of::<mixed_design::Globals>(mixed_design::Globals::module(), Check::Generic),
-            ListedDevice::of::<mixed_design::SettleCount>(mixed_design::SettleCount::module(), Check::Generic),
-            ListedDevice::of::<mixed_design::SettleTime>(mixed_design::SettleTime::module(), Check::Generic),
-            ListedDevice::of::<mixed_design::ToggleFlipFlop>(mixed_design::ToggleFlipFlop::module(), Check::Generic),
+            ListedDevice::of_implemented::<mixed_design::BitDigitalToAnalog>(mixed_design::BitDigitalToAnalog::module(), Check::Generic),
+            ListedDevice::of_implemented::<mixed_design::Capped>(mixed_design::Capped::module(), Check::Generic),
+            ListedDevice::of_implemented::<mixed_design::ClockSource>(mixed_design::ClockSource::module(), Check::Generic),
+            ListedDevice::of_implemented::<mixed_design::Comparator>(mixed_design::Comparator::module(), Check::Generic),
+            ListedDevice::of_implemented::<mixed_design::ConductanceTracer>(mixed_design::ConductanceTracer::module(), Check::Generic),
+            ListedDevice::of_implemented::<mixed_design::Delay>(mixed_design::Delay::module(), Check::Generic),
+            ListedDevice::of_implemented::<mixed_design::Finisher>(mixed_design::Finisher::module(), Check::Generic),
+            ListedDevice::of_implemented::<mixed_design::FlakyConductance>(mixed_design::FlakyConductance::module(), Check::Generic),
+            ListedDevice::of_implemented::<mixed_design::Globals>(mixed_design::Globals::module(), Check::Generic),
+            ListedDevice::of_implemented::<mixed_design::SettleCount>(mixed_design::SettleCount::module(), Check::Generic),
+            ListedDevice::of_implemented::<mixed_design::SettleTime>(mixed_design::SettleTime::module(), Check::Generic),
+            ListedDevice::of_implemented::<mixed_design::ToggleFlipFlop>(mixed_design::ToggleFlipFlop::module(), Check::Generic),
         ]
     }
 
     /// The devices of `solver_devices::abi_ac`.
     fn solver_devices_abi_ac() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::abi_ac::Spy>(solver_devices::abi_ac::Spy::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::abi_ac::Spy>(solver_devices::abi_ac::Spy::module(), Check::Generic),
         ]
     }
 
     /// The devices of `solver_devices::abi_dc`.
     fn solver_devices_abi_dc() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::abi_dc::GminProbe>(solver_devices::abi_dc::GminProbe::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::abi_dc::GminProbe>(solver_devices::abi_dc::GminProbe::module(), Check::Generic),
         ]
     }
 
     /// The devices of `solver_devices::abi_noise`.
     fn solver_devices_abi_noise() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::abi_noise::AbiNoisyResistor>(solver_devices::abi_noise::AbiNoisyResistor::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::abi_noise::AbiNoisyResistor>(solver_devices::abi_noise::AbiNoisyResistor::module(), Check::Generic),
         ]
     }
 
     /// The devices of `solver_devices::abi_sensitivity`.
     fn solver_devices_abi_sensitivity() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::abi_sensitivity::DiscreteConductance>(solver_devices::abi_sensitivity::DiscreteConductance::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::abi_sensitivity::DiscreteConductance>(solver_devices::abi_sensitivity::DiscreteConductance::module(), Check::Generic),
         ]
     }
 
     /// The devices of `solver_devices::abi_tran`.
     fn solver_devices_abi_tran() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::abi_tran::ChargedCapacitor>(solver_devices::abi_tran::ChargedCapacitor::module(), Check::Generic),
-            ListedDevice::of::<solver_devices::abi_tran::FlakyCapacitor>(solver_devices::abi_tran::FlakyCapacitor::module(), Check::Holding(&[(0, 3, 0.0)])),
+            ListedDevice::of_implemented::<solver_devices::abi_tran::ChargedCapacitor>(solver_devices::abi_tran::ChargedCapacitor::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::abi_tran::FlakyCapacitor>(solver_devices::abi_tran::FlakyCapacitor::module(), Check::Holding(&[(0, 3, 0.0)])),
         ]
     }
 
     /// The devices of `solver_devices::array_windows`.
     fn solver_devices_array_windows() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::array_windows::Poker>(solver_devices::array_windows::Poker::module(), Check::Generic),
-            ListedDevice::of::<solver_devices::array_windows::Summer>(solver_devices::array_windows::Summer::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::array_windows::Poker>(solver_devices::array_windows::Poker::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::array_windows::Summer>(solver_devices::array_windows::Summer::module(), Check::Generic),
         ]
     }
 
     /// The devices of `solver_devices::bind`.
     fn solver_devices_bind() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::bind::BoundValuesProbe>(solver_devices::bind::BoundValuesProbe::module(), Check::Generic),
-            ListedDevice::of::<solver_devices::bind::CreateCounter>(solver_devices::bind::CreateCounter::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::bind::BoundValuesProbe>(solver_devices::bind::BoundValuesProbe::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::bind::CreateCounter>(solver_devices::bind::CreateCounter::module(), Check::Generic),
         ]
     }
 
     /// The devices of `solver_devices::checkpoint_restore`.
     fn solver_devices_checkpoint_restore() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::checkpoint_restore::AgedDiode>(solver_devices::checkpoint_restore::AgedDiode::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::checkpoint_restore::AgedDiode>(solver_devices::checkpoint_restore::AgedDiode::module(), Check::Generic),
         ]
     }
 
     /// The devices of `solver_devices::crossing_rules`.
     fn solver_devices_crossing_rules() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::crossing_rules::Riser>(solver_devices::crossing_rules::Riser::module(), Check::Generic),
-            ListedDevice::of::<solver_devices::crossing_rules::ToleranceWatch>(solver_devices::crossing_rules::ToleranceWatch::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::crossing_rules::Riser>(solver_devices::crossing_rules::Riser::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::crossing_rules::ToleranceWatch>(solver_devices::crossing_rules::ToleranceWatch::module(), Check::Generic),
         ]
     }
 
     /// The devices of `solver_devices::digital_settle_subscriber`.
     fn solver_devices_digital_settle_subscriber() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::digital_settle_subscriber::InitialLowSetter>(solver_devices::digital_settle_subscriber::InitialLowSetter::module(), Check::Generic),
-            ListedDevice::of::<solver_devices::digital_settle_subscriber::LagInverter>(solver_devices::digital_settle_subscriber::LagInverter::module(), Check::Generic),
-            ListedDevice::of::<solver_devices::digital_settle_subscriber::Subscriber>(solver_devices::digital_settle_subscriber::Subscriber::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::digital_settle_subscriber::InitialLowSetter>(solver_devices::digital_settle_subscriber::InitialLowSetter::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::digital_settle_subscriber::LagInverter>(solver_devices::digital_settle_subscriber::LagInverter::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::digital_settle_subscriber::Subscriber>(solver_devices::digital_settle_subscriber::Subscriber::module(), Check::Generic),
         ]
     }
 
     /// The devices of `solver_devices::environment`.
     fn solver_devices_environment() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::environment::EnvironmentProbeDevice>(solver_devices::environment::EnvironmentProbeDevice::module(), Check::Generic),
-            ListedDevice::of::<solver_devices::environment::FlagProbe>(solver_devices::environment::FlagProbe::module(), Check::Generic),
-            ListedDevice::of::<solver_devices::environment::GminLoad>(solver_devices::environment::GminLoad::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::environment::EnvironmentProbeDevice>(solver_devices::environment::EnvironmentProbeDevice::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::environment::FlagProbe>(solver_devices::environment::FlagProbe::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::environment::GminLoad>(solver_devices::environment::GminLoad::module(), Check::Generic),
         ]
     }
 
     /// The devices of `solver_devices::failure_rules`.
     fn solver_devices_failure_rules() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::failure_rules::JumpOscillator>(solver_devices::failure_rules::JumpOscillator::module(), Check::Holding(&[(0, 3, 0.0)])),
-            ListedDevice::of::<solver_devices::failure_rules::LateOscillator>(solver_devices::failure_rules::LateOscillator::module(), Check::Holding(&[(0, 2, 0.0)])),
-            ListedDevice::of::<solver_devices::failure_rules::LateSource>(solver_devices::failure_rules::LateSource::module(), Check::Holding(&[(0, 3, 0.0)])),
-            ListedDevice::of::<solver_devices::failure_rules::NanSource>(solver_devices::failure_rules::NanSource::module(), Check::Fixtures(&[(0, Fixture::NonFinite)])),
-            ListedDevice::of::<solver_devices::failure_rules::OpenAboveDc>(solver_devices::failure_rules::OpenAboveDc::module(), Check::Holding(&[(0, 2, 0.0)])),
-            ListedDevice::of::<solver_devices::failure_rules::Oscillator>(solver_devices::failure_rules::Oscillator::module(), Check::Fixtures(&[(0, Fixture::Impure)])),
+            ListedDevice::of_implemented::<solver_devices::failure_rules::JumpOscillator>(solver_devices::failure_rules::JumpOscillator::module(), Check::Holding(&[(0, 3, 0.0)])),
+            ListedDevice::of_implemented::<solver_devices::failure_rules::LateOscillator>(solver_devices::failure_rules::LateOscillator::module(), Check::Holding(&[(0, 2, 0.0)])),
+            ListedDevice::of_implemented::<solver_devices::failure_rules::LateSource>(solver_devices::failure_rules::LateSource::module(), Check::Holding(&[(0, 3, 0.0)])),
+            ListedDevice::of_implemented::<solver_devices::failure_rules::NanSource>(solver_devices::failure_rules::NanSource::module(), Check::Fixtures(&[(0, Fixture::NonFinite)])),
+            ListedDevice::of_implemented::<solver_devices::failure_rules::OpenAboveDc>(solver_devices::failure_rules::OpenAboveDc::module(), Check::Holding(&[(0, 2, 0.0)])),
+            ListedDevice::of_implemented::<solver_devices::failure_rules::Oscillator>(solver_devices::failure_rules::Oscillator::module(), Check::Fixtures(&[(0, Fixture::Impure)])),
         ]
     }
 
     /// The devices of `solver_devices::host_set`.
     fn solver_devices_host_set() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::host_set::CheckedResistor>(solver_devices::host_set::CheckedResistor::module(), Check::Generic),
-            ListedDevice::of::<solver_devices::host_set::Collapsible>(solver_devices::host_set::Collapsible::module(), Check::Holding(&[(0, 0, 1.0e3)])),
+            ListedDevice::of_implemented::<solver_devices::host_set::CheckedResistor>(solver_devices::host_set::CheckedResistor::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::host_set::Collapsible>(solver_devices::host_set::Collapsible::module(), Check::Holding(&[(0, 0, 1.0e3)])),
         ]
     }
 
     /// The devices of `solver_devices::jump_retake`.
     fn solver_devices_jump_retake() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::jump_retake::Gate>(solver_devices::jump_retake::Gate::module(), Check::Generic),
-            ListedDevice::of::<solver_devices::jump_retake::SettleMirror>(solver_devices::jump_retake::SettleMirror::module(), Check::Generic),
-            ListedDevice::of::<solver_devices::jump_retake::SettleSetter>(solver_devices::jump_retake::SettleSetter::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::jump_retake::Gate>(solver_devices::jump_retake::Gate::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::jump_retake::SettleMirror>(solver_devices::jump_retake::SettleMirror::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::jump_retake::SettleSetter>(solver_devices::jump_retake::SettleSetter::module(), Check::Generic),
         ]
     }
 
     /// The devices of `solver_devices::lifecycle`.
     fn solver_devices_lifecycle() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::lifecycle::Counted>(solver_devices::lifecycle::Counted::module(), Check::Generic),
-            ListedDevice::of::<solver_devices::lifecycle::Failing>(solver_devices::lifecycle::Failing::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::lifecycle::Counted>(solver_devices::lifecycle::Counted::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::lifecycle::Failing>(solver_devices::lifecycle::Failing::module(), Check::Generic),
         ]
     }
 
     /// The devices of `solver_devices::limiting_report`.
     fn solver_devices_limiting_report() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::limiting_report::AlwaysLimited>(solver_devices::limiting_report::AlwaysLimited::module(), Check::Fixtures(&[(0, Fixture::AlwaysLimited)])),
-            ListedDevice::of::<solver_devices::limiting_report::LimitedDiode>(solver_devices::limiting_report::LimitedDiode::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::limiting_report::AlwaysLimited>(solver_devices::limiting_report::AlwaysLimited::module(), Check::Fixtures(&[(0, Fixture::AlwaysLimited)])),
+            ListedDevice::of_implemented::<solver_devices::limiting_report::LimitedDiode>(solver_devices::limiting_report::LimitedDiode::module(), Check::Generic),
         ]
     }
 
     /// The devices of `solver_devices::live_params`.
     fn solver_devices_live_params() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::live_params::Mute>(solver_devices::live_params::Mute::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::live_params::Mute>(solver_devices::live_params::Mute::module(), Check::Generic),
         ]
     }
 
     /// The devices of `solver_devices::noise_report`.
     fn solver_devices_noise_report() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::noise_report::TwinFlicker>(solver_devices::noise_report::TwinFlicker::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::noise_report::TwinFlicker>(solver_devices::noise_report::TwinFlicker::module(), Check::Generic),
         ]
     }
 
     /// The devices of `solver_devices::parity_baseline`.
     fn solver_devices_parity_baseline() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::parity_baseline::DigitalSource>(solver_devices::parity_baseline::DigitalSource::module(), Check::Generic),
-            ListedDevice::of::<solver_devices::parity_baseline::FixedDiode>(solver_devices::parity_baseline::FixedDiode::module(), Check::Generic),
-            ListedDevice::of::<solver_devices::parity_baseline::GatedCurrentSink>(solver_devices::parity_baseline::GatedCurrentSink::module(), Check::Generic),
-            ListedDevice::of::<solver_devices::parity_baseline::SineVoltageSource>(solver_devices::parity_baseline::SineVoltageSource::module(), Check::Generic),
-            ListedDevice::of::<solver_devices::parity_baseline::ThresholdComparator>(solver_devices::parity_baseline::ThresholdComparator::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::parity_baseline::DigitalSource>(solver_devices::parity_baseline::DigitalSource::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::parity_baseline::FixedDiode>(solver_devices::parity_baseline::FixedDiode::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::parity_baseline::GatedCurrentSink>(solver_devices::parity_baseline::GatedCurrentSink::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::parity_baseline::SineVoltageSource>(solver_devices::parity_baseline::SineVoltageSource::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::parity_baseline::ThresholdComparator>(solver_devices::parity_baseline::ThresholdComparator::module(), Check::Generic),
         ]
     }
 
     /// The devices of `solver_devices::probe_selection`.
     fn solver_devices_probe_selection() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::probe_selection::StateAndVariableProbe>(solver_devices::probe_selection::StateAndVariableProbe::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::probe_selection::StateAndVariableProbe>(solver_devices::probe_selection::StateAndVariableProbe::module(), Check::Generic),
         ]
     }
 
     /// The devices of `solver_devices::protocol_crossings`.
     fn solver_devices_protocol_crossings() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::protocol_crossings::Saturating>(solver_devices::protocol_crossings::Saturating::module(), Check::Generic),
-            ListedDevice::of::<solver_devices::protocol_crossings::ToleranceComparator>(solver_devices::protocol_crossings::ToleranceComparator::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::protocol_crossings::Saturating>(solver_devices::protocol_crossings::Saturating::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::protocol_crossings::ToleranceComparator>(solver_devices::protocol_crossings::ToleranceComparator::module(), Check::Generic),
         ]
     }
 
     /// The devices of `solver_devices::protocol_real`.
     fn solver_devices_protocol_real() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::protocol_real::ProtocolFlakyConductance>(solver_devices::protocol_real::ProtocolFlakyConductance::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::protocol_real::ProtocolFlakyConductance>(solver_devices::protocol_real::ProtocolFlakyConductance::module(), Check::Generic),
         ]
     }
 
     /// The devices of `solver_devices::protocol_transient`.
     fn solver_devices_protocol_transient() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::protocol_transient::Flipper>(solver_devices::protocol_transient::Flipper::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::protocol_transient::Flipper>(solver_devices::protocol_transient::Flipper::module(), Check::Generic),
         ]
     }
 
     /// The devices of `solver_devices::pz_device_fault`.
     fn solver_devices_pz_device_fault() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::pz_device_fault::AcFault>(solver_devices::pz_device_fault::AcFault::module(), Check::Holding(&[(0, 1, 0.0)])),
+            ListedDevice::of_implemented::<solver_devices::pz_device_fault::AcFault>(solver_devices::pz_device_fault::AcFault::module(), Check::Holding(&[(0, 1, 0.0)])),
         ]
     }
 
     /// The devices of `solver_devices::sensitivity_fallback`.
     fn solver_devices_sensitivity_fallback() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::sensitivity_fallback::AnalyticConductance>(solver_devices::sensitivity_fallback::AnalyticConductance::module(), Check::Generic),
-            ListedDevice::of::<solver_devices::sensitivity_fallback::FallbackConductance>(solver_devices::sensitivity_fallback::FallbackConductance::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::sensitivity_fallback::AnalyticConductance>(solver_devices::sensitivity_fallback::AnalyticConductance::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::sensitivity_fallback::FallbackConductance>(solver_devices::sensitivity_fallback::FallbackConductance::module(), Check::Generic),
         ]
     }
 
     /// The devices of `solver_devices::settled_value`.
     fn solver_devices_settled_value() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::settled_value::SettledWatch>(solver_devices::settled_value::SettledWatch::module(), Check::Generic),
-            ListedDevice::of::<solver_devices::settled_value::TwoWrites>(solver_devices::settled_value::TwoWrites::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::settled_value::SettledWatch>(solver_devices::settled_value::SettledWatch::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::settled_value::TwoWrites>(solver_devices::settled_value::TwoWrites::module(), Check::Generic),
         ]
     }
 
     /// The devices of `solver_devices::solver_entry`.
     fn solver_devices_solver_entry() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::solver_entry::BadElement>(solver_devices::solver_entry::BadElement::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::solver_entry::BadElement>(solver_devices::solver_entry::BadElement::module(), Check::Generic),
         ]
     }
 
     /// The devices of `solver_devices::temperature`.
     fn solver_devices_temperature() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::temperature::Thermal>(solver_devices::temperature::Thermal::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::temperature::Thermal>(solver_devices::temperature::Thermal::module(), Check::Generic),
         ]
     }
 
     /// The devices of `solver_devices::truncation`.
     fn solver_devices_truncation() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::truncation::CubicCapacitor>(solver_devices::truncation::CubicCapacitor::module(), Check::Generic),
-            ListedDevice::of::<solver_devices::truncation::FaultOnce>(solver_devices::truncation::FaultOnce::module(), Check::Holding(&[(0, 2, 0.0)])),
-            ListedDevice::of::<solver_devices::truncation::StepSource>(solver_devices::truncation::StepSource::module(), Check::Holding(&[(0, 5, 0.0)])),
+            ListedDevice::of_implemented::<solver_devices::truncation::CubicCapacitor>(solver_devices::truncation::CubicCapacitor::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::truncation::FaultOnce>(solver_devices::truncation::FaultOnce::module(), Check::Holding(&[(0, 2, 0.0)])),
+            ListedDevice::of_implemented::<solver_devices::truncation::StepSource>(solver_devices::truncation::StepSource::module(), Check::Holding(&[(0, 5, 0.0)])),
         ]
     }
 

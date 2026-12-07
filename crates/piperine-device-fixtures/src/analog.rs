@@ -120,7 +120,7 @@ impl TightCapacitor {
         let c = AnalogShapes::parameter(&mut builder, "c");
         let tolerance = AnalogShapes::parameter(&mut builder, "tol");
         let ends = AnalogShapes::ports(&mut builder, "p", "n");
-        let term = TermSpecification::new("q", TermOperator::TimeDerivative, TermEnd::Pin(ends.0), TermEnd::Pin(ends.1)).origin("abi.md:11").state_tolerance(ToleranceSource::Pin(tolerance));
+        let term = TermSpecification::new("q", TermOperator::TimeDerivative, TermEnd::Pin(ends.0), TermEnd::Pin(ends.1)).origin("ABI §11").state_tolerance(ToleranceSource::Pin(tolerance));
         let q = builder.term(term);
         AnalogShapes::through(&mut builder, "q", q, ends, c);
         builder.freeze().expect("the tight capacitor freezes")
@@ -1243,7 +1243,7 @@ impl ChargeDiode {
         let tt = AnalogShapes::parameter(&mut builder, "tt");
         let ends = AnalogShapes::ports(&mut builder, "a", "k");
         let temperature = builder.discrete_pin(DiscretePinSpecification::new("temperature", &F64, Linkage::temperature()));
-        let vd = builder.limit(LimitSpecification::new("vd").origin("abi.md:11.2"));
+        let vd = builder.limit(LimitSpecification::new("vd").origin("ABI §11.2"));
         let id = AnalogShapes::flow(&mut builder, "id", ends.0, ends.1);
         let q = builder.term(ShapeParts::term_between("q", TermOperator::TimeDerivative, TermEnd::Pin(ends.0), TermEnd::Pin(ends.1)));
         let mut limiting = FunctionSpecification::new("limit");

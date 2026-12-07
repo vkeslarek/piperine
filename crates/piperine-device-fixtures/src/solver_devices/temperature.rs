@@ -1,11 +1,18 @@
 //! The devices of the solver target `temperature`, one type per device.
 
-use std::sync::{Arc, OnceLock};
-use piperine_abi::device::{Device, DeviceEval, Fault, DeviceValues};
-use piperine_abi::raw::{ShapeCell, DEFAULT, CallModule, RawShape, cell, global, op, part, role};
+use std::sync::OnceLock;
+
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::layout::F64;
-use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ShapeBuffer, ShapeRef, TermSpec};
-use piperine_abi::thunk::module;
+use piperine_abi::lens::FunctionFrameLens;
+use piperine_abi::raw::CallModule;
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::{FunctionIndex, WritePosition};
+use piperine_abi::shape::specification::{
+    ContinuousPinSpecification, DiscretePinSpecification, FunctionSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification, Write,
+};
+
+use crate::examples::ShapeParts;
 
 const ORIGIN: &str = "temperature.rs";
 
@@ -14,26 +21,28 @@ const ORIGIN: &str = "temperature.rs";
 /// pins: t=0 (GLOBAL TEMPERATURE F64); p=1, n=2 (PORT)
 /// terms: T0 FLOW{p, n}; fn 0: reads [t] writes [T0], no partial (constant in the unknowns)
 pub struct Thermal;
-static THERMO_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 static THERMO: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for Thermal {
-    fn prototype() -> &'static RawShape<'static> {
-        THERMO_SHAPE.get_or_init(TemperatureShapes::thermal_shape).shape()
+impl DeviceImplementation for Thermal {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, TemperatureShapes::thermal_shape)
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((Thermal, Arc::clone(THERMO_SHAPE.get_or_init(TemperatureShapes::thermal_shape))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((Thermal, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
-        let t = cx.f64(0);
-        cx.set(0, -t * 1.0e-6);
-        Ok(())
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let t = ShapeParts::real(frame, 0)?;
+        frame.write(WritePosition::at(0), &(-t * 1.0e-6))
     }
 }
+
 impl Thermal {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        THERMO.get_or_init(|| module::<Thermal>("Thermo"))
+        ShapeParts::module_of::<Thermal>(&THERMO, "Thermo")
     }
 }
 
@@ -42,19 +51,16 @@ pub struct TemperatureShapes;
 
 impl TemperatureShapes {
     /// The shape of `Thermal`, built once and shared by every instance.
-    pub fn thermal_shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        s.pin(PinSpec { global: global::TEMPERATURE, ..PinSpec::discrete("t", role::GLOBAL, &F64) });
-        let p = s.pin(PinSpec::continuous("p", role::PORT));
-        let n = s.pin(PinSpec::continuous("n", role::PORT));
-        let t0 = s.term(TermSpec { name: "i", origin: ORIGIN, op: op::FLOW, plus: p, minus: n, abstol: DEFAULT, max: DEFAULT });
-        s.function(ShapeFunctionSpec {
-            name: "i",
-            origin: ORIGIN,
-            reads: vec![ShapeCell { kind: cell::PIN, index: 0, part: part::VALUE }],
-            writes: vec![ShapeCell { kind: cell::TERM, index: t0, part: part::VALUE }],
-            ..ShapeFunctionSpec::default()
-        });
-        s.freeze()
+    pub fn thermal_shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let t = builder.discrete_pin(DiscretePinSpecification::new("t", &F64, Linkage::temperature()));
+        let p = builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
+        let n = builder.continuous_pin(ContinuousPinSpecification::new("n", Linkage::port(1)));
+        let current = builder.term(TermSpecification::new("i", TermOperator::Direct, TermEnd::Pin(p), TermEnd::Pin(n)).origin(ORIGIN));
+        let mut code = FunctionSpecification::new("i").origin(ORIGIN);
+        code.read::<f64>(Read::discrete_pin_value(t));
+        code.write::<f64>(Write::term_value(current));
+        builder.function(code);
+        builder.freeze().expect("the thermal device freezes")
     }
 }

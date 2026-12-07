@@ -5,7 +5,7 @@
 
 use std::sync::OnceLock;
 
-use piperine_abi::device::{Device, DeviceImplementation, Fault, ParameterValues};
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::layout::{BYTE, F64};
 use piperine_abi::lens::FunctionFrameLens;
 use piperine_abi::raw::{CallModule, DeviceType, ShapeCell, DEFAULT, Partial, cell, part, role};
@@ -16,7 +16,6 @@ use piperine_abi::shape::specification::{
     Read, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, Write,
 };
 use piperine_abi::shape::{PinSpec, ShapeRef, TermSpec};
-use piperine_abi::thunk::module;
 
 /// Boltzmann's constant, in joules per kelvin.
 pub const K_B: f64 = 1.380649e-23;
@@ -54,7 +53,7 @@ struct JunctionParts {
 
 impl LimitingDiode {
     /// The origin of the limit, the sources and the operating-point variable.
-    const ORIGIN: &'static str = "abi.md:11.2";
+    const ORIGIN: &'static str = "ABI §11.2";
 
     /// The shape every instance of this device shares.
     pub fn shape() -> SharedShape {
@@ -288,7 +287,7 @@ pub struct ShapeParts;
 
 impl ShapeParts {
     /// The origin the circuit fixtures give their terms.
-    const CIRCUIT_ORIGIN: &'static str = "abi.md:11";
+    const CIRCUIT_ORIGIN: &'static str = "ABI §11";
 
     /// A term of `operator` between `plus` and `minus`, as ABI Annex E writes it.
     pub fn term_between(name: &'static str, operator: TermOperator, plus: TermEnd, minus: TermEnd) -> TermSpecification<'static> {
@@ -324,11 +323,6 @@ impl ShapeParts {
         slot.get_or_init(|| DeviceType::implemented_by::<D>(name))
     }
 
-    /// A static `CallModule` per device type still on the present surface.
-    pub fn present_module_of<D: Device>(slot: &'static OnceLock<CallModule>, name: &'static str) -> &'static CallModule {
-        slot.get_or_init(|| module::<D>(name))
-    }
-
     /// The value of a pin.
     pub fn pin(index: u32) -> ShapeCell {
         ShapeCell { kind: cell::PIN, index, part: part::VALUE }
@@ -361,7 +355,7 @@ impl ShapeParts {
 
     /// A term of operator `op` between `plus` and `minus`, as ABI Annex E writes it.
     pub fn flow(name: &'static str, op: u32, plus: u32, minus: u32) -> TermSpec<'static> {
-        TermSpec { name, origin: "abi.md:11", op, plus, minus, abstol: DEFAULT, max: DEFAULT }
+        TermSpec { name, origin: "ABI §11", op, plus, minus, abstol: DEFAULT, max: DEFAULT }
     }
 
     /// An `F64` `PARAM` pin.

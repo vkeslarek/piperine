@@ -106,14 +106,14 @@ fn an_invalid_ttol_or_etol_fails_the_analysis_with_e0510() {
 fn an_invalid_step_cap_fails_the_analysis_with_e0509() {
     // SCX-03 AC 9 (§17.2 rule 5 and its resolution): a step cap the watch holds that is not
     // finite and positive. At the solver `+∞` is the internal encoding of a `bound_step` not
-    // executed at this solution and caps nothing (abi.md, the `CAP` row); an executed
+    // executed at this solution and caps nothing (ABI §6.6, the step bound); an executed
     // `bound_step(inf)` never reaches the watch, the generated code faults it as E0509 first
     // (`source_environment::a_non_positive_bound_step_is_e0509`).
     for bad in [0.0, -1.0e-9, f64::NAN, f64::NEG_INFINITY] {
         let err = RiserCircuit::failing(|b, top| {
             b.device(mixed_design::Capped::module(), "cc", &[("cap", ParamValue::Real(bad))], &[BindPort::Node(top)]);
         });
-        assert!(err.contains("E0509") && err.contains("`cc`") && err.contains("watch `cap`"), "cap {bad}: {err:?}");
+        assert!(err.contains("E0509") && err.contains("`cc`") && err.contains("watch `step_bound:cap:0`"), "cap {bad}: {err:?}");
     }
     let ok = RiserCircuit::failing(|b, top| {
         b.device(mixed_design::Capped::module(), "cc", &[("cap", ParamValue::Real(1.0e-6))], &[BindPort::Node(top)]);

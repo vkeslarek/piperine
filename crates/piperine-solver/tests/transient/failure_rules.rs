@@ -65,7 +65,7 @@ fn section_12_unresolvable_noise_reference_node_is_an_analysis_error() {
 /// non-finite check moved from `math/newton_raphson.rs`'s post-solve guard
 /// (which only sees the assembled solution vector, with no way back to
 /// which device produced a bad entry) to `analyses::non_finite_stamp_error`
-/// — checked per-device, right where `NanSource::eval`'s own stamps are
+/// — checked per-device, right where `NanSource::evaluate`'s own stamps are
 /// collected (`analyses/dc.rs`'s `assemble`), before they are summed into
 /// the shared matrix/RHS alongside every other device. The instance path
 /// ("nan") is what makes the branch nameable.

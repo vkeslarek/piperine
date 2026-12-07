@@ -954,11 +954,11 @@ impl Rogue {
 
     /// `react`: commits through a range the shape does not declare.
     unsafe extern "C" fn react(_: *mut CallInstance, k: u32, frame: *const RawReact) -> u32 {
-        // SAFETY: abi.md §3 React: `frame` and its `host` are valid for this call.
+        // SAFETY: ABI §3 React: `frame` and its `host` are valid for this call.
         let (host, data) = unsafe { (&*(*frame).host, (*frame).host_data) };
         let bytes = [1u8, 1, 1];
         let (statement, len) = if k == 0 { (0, 3) } else { (9, 2) };
-        // SAFETY: abi.md §2 entry 6: `commit` is called inside `react` with the frame's own `host_data`.
+        // SAFETY: ABI §2 entry 6: `commit` is called inside `react` with the frame's own `host_data`.
         unsafe { (host.commit)(data, statement, 0, len, bytes.as_ptr(), 0.0) }
     }
 
@@ -966,7 +966,7 @@ impl Rogue {
     pub fn handle() -> Handle {
         let module = ROGUE.get_or_init(|| {
             // SAFETY: `Rogue::shape` is a valid shape that lives for the process (a `OnceLock` static), and the four
-            // functions above keep the contracts of abi.md §2.
+            // functions above keep the contracts of ABI §2.
             unsafe {
                 CallModule::from_raw_parts(
                     Str::from_static("rogue"),

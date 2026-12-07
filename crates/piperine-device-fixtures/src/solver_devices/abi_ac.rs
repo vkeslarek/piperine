@@ -1,12 +1,17 @@
 //! The devices of the solver target `abi_ac`, one type per device.
 
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, OnceLock};
-use piperine_abi::device::{Device, DeviceEval, Fault, DeviceFlow, DeviceReact, DeviceValues};
-use piperine_abi::raw::{CallModule, RawShape, ShapeStatement, global, role};
-use piperine_abi::shape::{PinSpec, ReactionSpec, ShapeBuffer, ShapeRef};
+
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::BYTE;
-use piperine_abi::thunk::module;
+use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
+use piperine_abi::raw::CallModule;
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::{CommitSiteIndex, FunctionIndex, ReactionIndex};
+use piperine_abi::shape::specification::{CommitSiteSpecification, DiscretePinSpecification, EventPinSpecification, Linkage, ReactionSpecification};
+
+use crate::examples::ShapeParts;
 
 /// The reactions `Spy` has run in this process.
 pub static REACTIONS: AtomicUsize = AtomicUsize::new(0);
@@ -14,29 +19,33 @@ pub static REACTIONS: AtomicUsize = AtomicUsize::new(0);
 /// A device with a reaction on `START` that counts its runs: pins start=0 (GLOBAL START),
 /// log=1 (PRIVATE BYTE); reaction 0 on [start] writes [S0 {log}].
 pub struct Spy;
-static SPY_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 static SPY_MODULE: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for Spy {
-    fn prototype() -> &'static RawShape<'static> {
-        SPY_SHAPE.get_or_init(AbiAcShapes::spy_shape).shape()
+impl DeviceImplementation for Spy {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, AbiAcShapes::spy_shape)
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((Spy, Arc::clone(SPY_SHAPE.get_or_init(AbiAcShapes::spy_shape))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((Spy, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, _cx: &mut DeviceEval) -> Result<(), Fault> {
+
+    fn evaluate(&self, _: FunctionIndex, _: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
         Ok(())
     }
-    fn react(&self, _k: u32, cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
+
+    fn react(&self, _: ReactionIndex, frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
         REACTIONS.fetch_add(1, Ordering::SeqCst);
-        cx.commit(0, &[1], 0.0)?;
-        Ok(DeviceFlow::Continue)
+        frame.commit_site(CommitSiteIndex::at(0)).commit(&1u8, 0.0)?;
+        Ok(ReactionOutcome::Continue)
     }
 }
+
 impl Spy {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        SPY_MODULE.get_or_init(|| module::<Spy>("Spy"))
+        ShapeParts::module_of::<Spy>(&SPY_MODULE, "Spy")
     }
 }
 
@@ -45,17 +54,14 @@ pub struct AbiAcShapes;
 
 impl AbiAcShapes {
     /// The shape of `Spy`, built once and shared by every instance.
-    pub fn spy_shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        let start = s.pin(PinSpec { global: global::START, ..PinSpec::event("start", role::GLOBAL) });
-        let log = s.pin(PinSpec::discrete("log", role::PRIVATE, &BYTE));
-        s.reaction(ReactionSpec {
-            name: "run",
-            origin: "abi_ac.rs",
-            on: vec![start],
-            writes: vec![ShapeStatement { pin: log, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
-            ..ReactionSpec::default()
-        });
-        s.freeze()
+    pub fn spy_shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let start = builder.event_pin(EventPinSpecification::new("start", Linkage::start()));
+        let log = builder.discrete_pin(DiscretePinSpecification::new("log", &BYTE, Linkage::private()));
+        let mut run = ReactionSpecification::new("run").origin("abi_ac.rs");
+        run.triggered_by(start);
+        run.commit_site(CommitSiteSpecification::discrete_pin(log, 0, 1));
+        builder.reaction(run);
+        builder.freeze().expect("the spy freezes")
     }
 }

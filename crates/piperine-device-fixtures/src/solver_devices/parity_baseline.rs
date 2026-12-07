@@ -1,13 +1,19 @@
 //! The devices of the solver target `parity_baseline`, one type per device.
 
-use std::sync::{Arc, OnceLock};
-use piperine_abi::device::{Device, DeviceEval, Fault, DeviceFlow, DeviceReact, DeviceValues};
-use piperine_abi::layout::{BIT, F64, HIGH, LOW};
-use piperine_abi::raw::{
-    ShapeCell, DEFAULT, GROUND, CallModule, Partial, RawShape, ShapeStatement, ambient, cell, global, op, part, pin_flag, role, watch,
+use std::sync::OnceLock;
+
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
+use piperine_abi::layout::{BIT, HIGH, LOW};
+use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
+use piperine_abi::raw::CallModule;
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::{CommitSiteIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
+use piperine_abi::shape::specification::{
+    CommitSiteSpecification, ContinuousPinSpecification, CrossingSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage,
+    Read, ReactionSpecification, TermEnd, TermOperator, TermSpecification, Write,
 };
-use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ReactionSpec, ShapeBuffer, ShapeRef, TermSpec, WatchSpec};
-use piperine_abi::thunk::module;
+
+use crate::examples::ShapeParts;
 
 const ORIGIN: &str = "parity_baseline.rs";
 const ONE_VOLT: [u8; 8] = 1.0_f64.to_le_bytes();
@@ -21,24 +27,25 @@ const ONE_MS: [u8; 8] = 1e-3_f64.to_le_bytes();
 /// Shockley diode `i = is·(exp(v/vt) − 1)` between `p` and `n`, `vt = 0.025_852`.
 /// pins: p=0, n=1 (PORT); terms T0 FLOW{p, n}; fn 0: reads [p, n] writes [T0] partials (0<-0) (0<-1)
 pub struct FixedDiode;
-static DIODE_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 const IS: f64 = 1e-14;
 const VT: f64 = 0.025_852;
 
-impl Device for FixedDiode {
-    fn prototype() -> &'static RawShape<'static> {
-        ParityBaselineShapes::shared(&DIODE_SHAPE, ParityBaselineShapes::diode_shape).shape()
+impl DeviceImplementation for FixedDiode {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, ParityBaselineShapes::diode_shape)
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((FixedDiode, Arc::clone(ParityBaselineShapes::shared(&DIODE_SHAPE, ParityBaselineShapes::diode_shape))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((FixedDiode, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
-        let vd = cx.f64(0) - cx.f64(1);
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let vd = ShapeParts::real(frame, 0)? - ShapeParts::real(frame, 1)?;
         let ex = (vd / VT).exp();
         let gd = IS / VT * ex;
-        cx.set(0, IS * (ex - 1.0));
-        cx.jacobian().copy_from_slice(&[gd, -gd]);
-        Ok(())
+        frame.write(WritePosition::at(0), &(IS * (ex - 1.0)))?;
+        frame.partials(&[gd, -gd])
     }
 }
 
@@ -47,23 +54,25 @@ impl Device for FixedDiode {
 /// pins: p=0, n=1 (PORT); f=2 (PRIVATE); terms T0 FLOW{p, n}, T1 FLOW{f, GROUND}
 /// fn 0: reads [p, n, f, TIME] writes [T0, T1] partials (0<-f) (1<-p) (1<-n)
 pub struct SineVoltageSource;
-static SINE_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 const AMP: f64 = 1.0;
 const FREQ: f64 = 1000.0;
 
-impl Device for SineVoltageSource {
-    fn prototype() -> &'static RawShape<'static> {
-        ParityBaselineShapes::shared(&SINE_SHAPE, ParityBaselineShapes::sine_shape).shape()
+impl DeviceImplementation for SineVoltageSource {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, ParityBaselineShapes::sine_shape)
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((SineVoltageSource, Arc::clone(ParityBaselineShapes::shared(&SINE_SHAPE, ParityBaselineShapes::sine_shape))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((SineVoltageSource, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
-        let v = AMP * (2.0 * std::f64::consts::PI * FREQ * cx.f64(3)).sin();
-        cx.set(0, cx.f64(2));
-        cx.set(1, cx.f64(0) - cx.f64(1) - v);
-        cx.jacobian().copy_from_slice(&[1.0, 1.0, -1.0]);
-        Ok(())
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let v = AMP * (2.0 * std::f64::consts::PI * FREQ * ShapeParts::real(frame, 3)?).sin();
+        let (p, n, f) = (ShapeParts::real(frame, 0)?, ShapeParts::real(frame, 1)?, ShapeParts::real(frame, 2)?);
+        frame.write(WritePosition::at(0), &f)?;
+        frame.write(WritePosition::at(1), &(p - n - v))?;
+        frame.partials(&[1.0, 1.0, -1.0])
     }
 }
 
@@ -77,31 +86,33 @@ static SINE: OnceLock<CallModule> = OnceLock::new();
 /// `out = v ≥ threshold`.
 /// pins: threshold=0 (PARAM F64, default 1.0); sense=1 (PORT continuous); out=2 (PORT BIT);
 ///       up=3, down=4 (PRIVATE event); start=5 (GLOBAL START)
-/// watches: W0 CROSS -> up (v − threshold), W1 CROSS -> down (threshold − v)
+/// crossings: W0 -> up (v − threshold), W1 -> down (threshold − v)
 /// fn 0: reads [sense, threshold] writes [W0, W1] partials (0<-0) (1<-0)
 /// reaction 0: on [start, up, down] reads [sense, threshold] writes [S0 {out}]
 pub struct ThresholdComparator;
-static CMP_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 static CMP: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for ThresholdComparator {
-    fn prototype() -> &'static RawShape<'static> {
-        ParityBaselineShapes::shared(&CMP_SHAPE, ParityBaselineShapes::cmp_shape).shape()
+impl DeviceImplementation for ThresholdComparator {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, ParityBaselineShapes::cmp_shape)
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((ThresholdComparator, Arc::clone(ParityBaselineShapes::shared(&CMP_SHAPE, ParityBaselineShapes::cmp_shape))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((ThresholdComparator, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
-        let e = cx.f64(0) - cx.f64(1);
-        cx.set(0, e);
-        cx.set(1, -e);
-        cx.jacobian().copy_from_slice(&[1.0, -1.0]);
-        Ok(())
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let error = ShapeParts::real(frame, 0)? - ShapeParts::real(frame, 1)?;
+        frame.write(WritePosition::at(0), &error)?;
+        frame.write(WritePosition::at(1), &-error)?;
+        frame.partials(&[1.0, -1.0])
     }
-    fn react(&self, _k: u32, cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
-        let level = if cx.f64(0) >= cx.f64(1) { HIGH } else { LOW };
-        cx.commit(0, &level, 0.0)?;
-        Ok(DeviceFlow::Continue)
+
+    fn react(&self, _: ReactionIndex, frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
+        let level = if frame.read::<f64>(ReadPosition::at(0))? >= frame.read::<f64>(ReadPosition::at(1))? { HIGH } else { LOW };
+        frame.commit_site(CommitSiteIndex::at(0)).commit(&level, 0.0)?;
+        Ok(ReactionOutcome::Continue)
     }
 }
 
@@ -110,21 +121,23 @@ impl Device for ThresholdComparator {
 /// pins: g=0 (PARAM F64, default 1 mS); ctrl=1 (PORT BIT); node=2 (PORT continuous)
 /// terms: T0 FLOW{node, GROUND}; fn 0: reads [ctrl, node, g] writes [T0] partials (0<-1)
 pub struct GatedCurrentSink;
-static SINK_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 static SINK: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for GatedCurrentSink {
-    fn prototype() -> &'static RawShape<'static> {
-        ParityBaselineShapes::shared(&SINK_SHAPE, ParityBaselineShapes::sink_shape).shape()
+impl DeviceImplementation for GatedCurrentSink {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, ParityBaselineShapes::sink_shape)
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((GatedCurrentSink, Arc::clone(ParityBaselineShapes::shared(&SINK_SHAPE, ParityBaselineShapes::sink_shape))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((GatedCurrentSink, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
-        let g = if cx.bytes(0) == HIGH { cx.f64(2) } else { 0.0 };
-        cx.set(0, g * cx.f64(1));
-        cx.jacobian().copy_from_slice(&[g]);
-        Ok(())
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let g = if frame.read::<u8>(ReadPosition::at(0))? == HIGH[0] { ShapeParts::real(frame, 2)? } else { 0.0 };
+        let node = ShapeParts::real(frame, 1)?;
+        frame.write(WritePosition::at(0), &(g * node))?;
+        frame.partials(&[g])
     }
 }
 
@@ -133,52 +146,55 @@ impl Device for GatedCurrentSink {
 /// Constant digital source: `out` is HIGH from power-on (its `init`).
 /// pins: out=0 (PORT BIT, init HIGH)
 pub struct DigitalSource;
-static SRC_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 static SRC: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for DigitalSource {
-    fn prototype() -> &'static RawShape<'static> {
-        ParityBaselineShapes::shared(&SRC_SHAPE, ParityBaselineShapes::source_shape).shape()
+impl DeviceImplementation for DigitalSource {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, ParityBaselineShapes::source_shape)
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((DigitalSource, Arc::clone(ParityBaselineShapes::shared(&SRC_SHAPE, ParityBaselineShapes::source_shape))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((DigitalSource, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, _cx: &mut DeviceEval) -> Result<(), Fault> {
+
+    fn evaluate(&self, _: FunctionIndex, _: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
         Ok(())
     }
 }
+
 impl ThresholdComparator {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        CMP.get_or_init(|| module::<ThresholdComparator>("Comparator"))
+        ShapeParts::module_of::<ThresholdComparator>(&CMP, "Comparator")
     }
 }
 
 impl DigitalSource {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        SRC.get_or_init(|| module::<DigitalSource>("DigitalSource"))
+        ShapeParts::module_of::<DigitalSource>(&SRC, "DigitalSource")
     }
 }
 
 impl FixedDiode {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        DIODE.get_or_init(|| module::<FixedDiode>("Diode"))
+        ShapeParts::module_of::<FixedDiode>(&DIODE, "Diode")
     }
 }
 
 impl GatedCurrentSink {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        SINK.get_or_init(|| module::<GatedCurrentSink>("GatedISink"))
+        ShapeParts::module_of::<GatedCurrentSink>(&SINK, "GatedISink")
     }
 }
 
 impl SineVoltageSource {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        SINE.get_or_init(|| module::<SineVoltageSource>("SineVsrc"))
+        ShapeParts::module_of::<SineVoltageSource>(&SINE, "SineVsrc")
     }
 }
 
@@ -186,121 +202,100 @@ impl SineVoltageSource {
 pub struct ParityBaselineShapes;
 
 impl ParityBaselineShapes {
-    /// The cell of the value of pin `index`.
-    pub fn pin(index: u32) -> ShapeCell {
-        ShapeCell { kind: cell::PIN, index, part: part::VALUE }
-    }
-
-    /// The cell of the value of term `index`.
-    pub fn term(index: u32) -> ShapeCell {
-        ShapeCell { kind: cell::TERM, index, part: part::VALUE }
-    }
-
-    /// The partial of write `write` against read `read`: the first seed, against nothing else.
-    pub fn partial(write: u32, read: u32) -> Partial {
-        Partial { write, to: 0, read, at: 0 }
-    }
-
-    /// The term spec named `name` of operator `operator`, between pins `plus` and `minus`.
-    pub fn flow(name: &'static str, plus: u32, minus: u32) -> TermSpec<'static> {
-        TermSpec { name, origin: ORIGIN, op: op::FLOW, plus, minus, abstol: DEFAULT, max: DEFAULT }
-    }
-
-    /// The shape `build` makes, built the first time and kept in `slot` so every instance shares it.
-    pub fn shared(slot: &'static OnceLock<ShapeRef>, build: fn() -> ShapeRef) -> &'static ShapeRef {
-        slot.get_or_init(build)
+    /// The `FLOW` term `name` between two term ends.
+    fn flow(name: &'static str, plus: TermEnd, minus: TermEnd) -> TermSpecification<'static> {
+        TermSpecification::new(name, TermOperator::Direct, plus, minus).origin(ORIGIN)
     }
 
     /// The shape of `FixedDiode`, built once and shared by every instance.
-    pub fn diode_shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        let p = s.pin(PinSpec::continuous("p", role::PORT));
-        let n = s.pin(PinSpec::continuous("n", role::PORT));
-        let t0 = s.term(ParityBaselineShapes::flow("i", p, n));
-        s.function(ShapeFunctionSpec {
-            name: "i",
-            origin: ORIGIN,
-            reads: vec![ParityBaselineShapes::pin(p), ParityBaselineShapes::pin(n)],
-            writes: vec![ParityBaselineShapes::term(t0)],
-            partials: vec![ParityBaselineShapes::partial(0, 0), ParityBaselineShapes::partial(0, 1)],
-            ..ShapeFunctionSpec::default()
-        });
-        s.freeze()
+    pub fn diode_shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let p = builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
+        let n = builder.continuous_pin(ContinuousPinSpecification::new("n", Linkage::port(1)));
+        let current = builder.term(ParityBaselineShapes::flow("i", TermEnd::Pin(p), TermEnd::Pin(n)));
+        let mut code = FunctionSpecification::new("i").origin(ORIGIN);
+        let read_p = code.read::<f64>(Read::continuous_pin_value(p));
+        let read_n = code.read::<f64>(Read::continuous_pin_value(n));
+        let write = code.write::<f64>(Write::term_value(current));
+        code.partial(write, read_p);
+        code.partial(write, read_n);
+        builder.function(code);
+        builder.freeze().expect("the fixed diode freezes")
     }
 
     /// The shape of `SineVoltageSource`, built once and shared by every instance.
-    pub fn sine_shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        let p = s.pin(PinSpec::continuous("p", role::PORT));
-        let n = s.pin(PinSpec::continuous("n", role::PORT));
-        let f = s.pin(PinSpec::continuous("f", role::PRIVATE));
-        let t0 = s.term(ParityBaselineShapes::flow("i", p, n));
-        let t1 = s.term(ParityBaselineShapes::flow("eq", f, GROUND));
-        s.function(ShapeFunctionSpec {
-            name: "v",
-            origin: ORIGIN,
-            reads: vec![ParityBaselineShapes::pin(p), ParityBaselineShapes::pin(n), ParityBaselineShapes::pin(f), ShapeCell { kind: cell::AMBIENT, index: ambient::TIME, part: part::VALUE }],
-            writes: vec![ParityBaselineShapes::term(t0), ParityBaselineShapes::term(t1)],
-            partials: vec![ParityBaselineShapes::partial(0, 2), ParityBaselineShapes::partial(1, 0), ParityBaselineShapes::partial(1, 1)],
-            ..ShapeFunctionSpec::default()
-        });
-        s.freeze()
+    pub fn sine_shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let p = builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
+        let n = builder.continuous_pin(ContinuousPinSpecification::new("n", Linkage::port(1)));
+        let f = builder.continuous_pin(ContinuousPinSpecification::new("f", Linkage::private()));
+        let current = builder.term(ParityBaselineShapes::flow("i", TermEnd::Pin(p), TermEnd::Pin(n)));
+        let equation = builder.term(ParityBaselineShapes::flow("eq", TermEnd::Pin(f), TermEnd::Ground));
+        let mut code = FunctionSpecification::new("v").origin(ORIGIN);
+        let read_p = code.read::<f64>(Read::continuous_pin_value(p));
+        let read_n = code.read::<f64>(Read::continuous_pin_value(n));
+        let read_f = code.read::<f64>(Read::continuous_pin_value(f));
+        code.read::<f64>(Read::time());
+        let write_current = code.write::<f64>(Write::term_value(current));
+        let write_equation = code.write::<f64>(Write::term_value(equation));
+        code.partial(write_current, read_f);
+        code.partial(write_equation, read_p);
+        code.partial(write_equation, read_n);
+        builder.function(code);
+        builder.freeze().expect("the sine source freezes")
     }
 
     /// The shape of `ThresholdComparator`, built once and shared by every instance.
-    pub fn cmp_shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        let th = s.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &ONE_VOLT, ..PinSpec::discrete("threshold", role::PARAM, &F64) });
-        let sense = s.pin(PinSpec::continuous("sense", role::PORT));
-        let out = s.pin(PinSpec::discrete("out", role::PORT, &BIT));
-        let up = s.pin(PinSpec::event("up", role::PRIVATE));
-        let down = s.pin(PinSpec::event("down", role::PRIVATE));
-        let start = s.pin(PinSpec { global: global::START, ..PinSpec::event("start", role::GLOBAL) });
-        let w = |name, event| WatchSpec { name, origin: ORIGIN, kind: watch::CROSS, layout: &F64, event, ttol: DEFAULT, etol: DEFAULT };
-        let w0 = s.watch(w("rise", up));
-        let w1 = s.watch(w("fall", down));
-        let wc = |index| ShapeCell { kind: cell::WATCH, index, part: part::VALUE };
-        s.function(ShapeFunctionSpec {
-            name: "e",
-            origin: ORIGIN,
-            reads: vec![ParityBaselineShapes::pin(sense), ParityBaselineShapes::pin(th)],
-            writes: vec![wc(w0), wc(w1)],
-            partials: vec![ParityBaselineShapes::partial(0, 0), ParityBaselineShapes::partial(1, 0)],
-            ..ShapeFunctionSpec::default()
-        });
-        s.reaction(ReactionSpec {
-            name: "sample",
-            origin: ORIGIN,
-            on: vec![start, up, down],
-            reads: vec![ParityBaselineShapes::pin(sense), ParityBaselineShapes::pin(th)],
-            writes: vec![ShapeStatement { pin: out, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
-            ..ReactionSpec::default()
-        });
-        s.freeze()
+    pub fn cmp_shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let threshold = ShapeParts::real_parameter(&mut builder, "threshold", Some(&ONE_VOLT));
+        let sense = builder.continuous_pin(ContinuousPinSpecification::new("sense", Linkage::port(0)));
+        let out = builder.discrete_pin(DiscretePinSpecification::new("out", &BIT, Linkage::port(1)));
+        let up = builder.event_pin(EventPinSpecification::new("up", Linkage::private()));
+        let down = builder.event_pin(EventPinSpecification::new("down", Linkage::private()));
+        let start = builder.event_pin(EventPinSpecification::new("start", Linkage::start()));
+        let rise = builder.crossing(CrossingSpecification::new("rise", up).origin(ORIGIN));
+        let fall = builder.crossing(CrossingSpecification::new("fall", down).origin(ORIGIN));
+        let mut error = FunctionSpecification::new("e").origin(ORIGIN);
+        let read_sense = error.read::<f64>(Read::continuous_pin_value(sense));
+        error.read::<f64>(Read::discrete_pin_value(threshold));
+        let write_rise = error.write::<f64>(Write::crossing_value(rise));
+        let write_fall = error.write::<f64>(Write::crossing_value(fall));
+        error.partial(write_rise, read_sense);
+        error.partial(write_fall, read_sense);
+        builder.function(error);
+        let mut sample = ReactionSpecification::new("sample").origin(ORIGIN);
+        sample.triggered_by(start);
+        sample.triggered_by(up);
+        sample.triggered_by(down);
+        sample.read::<f64>(Read::continuous_pin_value(sense));
+        sample.read::<f64>(Read::discrete_pin_value(threshold));
+        sample.commit_site(CommitSiteSpecification::discrete_pin(out, 0, 1));
+        builder.reaction(sample);
+        builder.freeze().expect("the threshold comparator freezes")
     }
 
     /// The shape of `GatedCurrentSink`, built once and shared by every instance.
-    pub fn sink_shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        let g = s.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &ONE_MS, ..PinSpec::discrete("g", role::PARAM, &F64) });
-        let ctrl = s.pin(PinSpec::discrete("ctrl", role::PORT, &BIT));
-        let node = s.pin(PinSpec::continuous("node", role::PORT));
-        let t0 = s.term(ParityBaselineShapes::flow("i", node, GROUND));
-        s.function(ShapeFunctionSpec {
-            name: "i",
-            origin: ORIGIN,
-            reads: vec![ParityBaselineShapes::pin(ctrl), ParityBaselineShapes::pin(node), ParityBaselineShapes::pin(g)],
-            writes: vec![ParityBaselineShapes::term(t0)],
-            partials: vec![ParityBaselineShapes::partial(0, 1)],
-            ..ShapeFunctionSpec::default()
-        });
-        s.freeze()
+    pub fn sink_shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let g = ShapeParts::real_parameter(&mut builder, "g", Some(&ONE_MS));
+        let ctrl = builder.discrete_pin(DiscretePinSpecification::new("ctrl", &BIT, Linkage::port(0)));
+        let node = builder.continuous_pin(ContinuousPinSpecification::new("node", Linkage::port(1)));
+        let current = builder.term(ParityBaselineShapes::flow("i", TermEnd::Pin(node), TermEnd::Ground));
+        let mut code = FunctionSpecification::new("i").origin(ORIGIN);
+        code.read::<u8>(Read::discrete_pin_value(ctrl));
+        let read_node = code.read::<f64>(Read::continuous_pin_value(node));
+        code.read::<f64>(Read::discrete_pin_value(g));
+        let write = code.write::<f64>(Write::term_value(current));
+        code.partial(write, read_node);
+        builder.function(code);
+        builder.freeze().expect("the gated current sink freezes")
     }
 
     /// The shape of `DigitalSource`, built once and shared by every instance.
-    pub fn source_shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        s.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &HIGH, ..PinSpec::discrete("out", role::PORT, &BIT) });
-        s.freeze()
+    pub fn source_shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        builder.discrete_pin(DiscretePinSpecification::new("out", &BIT, Linkage::port(0)).initial_value(&HIGH));
+        builder.freeze().expect("the digital source freezes")
     }
 }

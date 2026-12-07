@@ -1,33 +1,40 @@
 //! The devices of the solver target `failure_rules`, one type per device.
 
-use std::result::Result;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
-use piperine_abi::device::{Device, DeviceEval, Fault, DeviceValues};
+
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::layout::BIT;
-use piperine_abi::raw::{ShapeCell, DEFAULT, CallModule, Partial, RawShape, ambient, cell, op, part, role};
-use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ShapeBuffer, ShapeRef, TermSpec};
-use piperine_abi::thunk::module;
+use piperine_abi::lens::FunctionFrameLens;
+use piperine_abi::raw::CallModule;
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::{FunctionIndex, ReadPosition, WritePosition};
+use piperine_abi::shape::specification::{
+    ContinuousPinSpecification, DiscretePinSpecification, FunctionSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification, Write,
+};
+
+use crate::examples::ShapeParts;
 
 const ORIGIN: &str = "failure_rules.rs";
 const LATE_SOURCE_AT: f64 = 2.0e-7;
 
 /// The §15 trigger: a contribution that is not finite.
 pub struct NanSource;
-static NAN_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 static NAN: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for NanSource {
-    fn prototype() -> &'static RawShape<'static> {
-        NAN_SHAPE.get_or_init(FailureRulesShapes::two_port_shape).shape()
+impl DeviceImplementation for NanSource {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, FailureRulesShapes::two_port_shape)
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((NanSource, Arc::clone(NAN_SHAPE.get_or_init(FailureRulesShapes::two_port_shape))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((NanSource, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
-        cx.set(0, f64::NAN);
-        cx.jacobian().copy_from_slice(&[1.0, -1.0]);
-        Ok(())
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        frame.write(WritePosition::at(0), &f64::NAN)?;
+        frame.partials(&[1.0, -1.0])
     }
 }
 
@@ -38,24 +45,25 @@ impl Device for NanSource {
 pub struct Oscillator {
     flip: AtomicBool,
 }
-static OSC_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 static OSC: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for Oscillator {
-    fn prototype() -> &'static RawShape<'static> {
-        OSC_SHAPE.get_or_init(FailureRulesShapes::two_port_shape).shape()
+impl DeviceImplementation for Oscillator {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, FailureRulesShapes::two_port_shape)
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((Oscillator { flip: AtomicBool::new(false) }, Arc::clone(OSC_SHAPE.get_or_init(FailureRulesShapes::two_port_shape))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((Oscillator { flip: AtomicBool::new(false) }, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
         let flip = !self.flip.fetch_xor(true, Ordering::SeqCst);
         let g = if flip { 1e-3 } else { 1e3 };
         let rhs = if flip { 1.0 } else { -1.0 };
-        let v = cx.f64(0) - cx.f64(1);
-        cx.set(0, g * v - rhs);
-        cx.jacobian().copy_from_slice(&[g, -g]);
-        Ok(())
+        let v = ShapeParts::real(frame, 0)? - ShapeParts::real(frame, 1)?;
+        frame.write(WritePosition::at(0), &(g * v - rhs))?;
+        frame.partials(&[g, -g])
     }
 }
 
@@ -67,42 +75,45 @@ impl Device for Oscillator {
 pub struct LateOscillator {
     flip: AtomicBool,
 }
+
 /// A resistor that turns into the oscillator while its `go` pin is HIGH in a run: the jump-time twin of
 /// `LateOscillator`.
 pub struct JumpOscillator {
     flip: AtomicBool,
 }
-static LATE_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 static LATE: OnceLock<CallModule> = OnceLock::new();
-static JUMP_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 static JUMP: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for LateOscillator {
-    fn prototype() -> &'static RawShape<'static> {
-        LATE_SHAPE.get_or_init(|| FailureRulesShapes::tripping_shape(false)).shape()
+impl DeviceImplementation for LateOscillator {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, || FailureRulesShapes::tripping_shape(false))
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((LateOscillator { flip: AtomicBool::new(false) }, Arc::clone(LATE_SHAPE.get_or_init(|| FailureRulesShapes::tripping_shape(false)))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((LateOscillator { flip: AtomicBool::new(false) }, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
-        let trips = cx.f64(2) > 2.0e-7;
-        FailureRulesShapes::tripping_current(&self.flip, trips, cx);
-        Ok(())
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let trips = ShapeParts::real(frame, 2)? > 2.0e-7;
+        FailureRulesShapes::tripping_current(&self.flip, trips, frame)
     }
 }
 
-impl Device for JumpOscillator {
-    fn prototype() -> &'static RawShape<'static> {
-        JUMP_SHAPE.get_or_init(|| FailureRulesShapes::tripping_shape(true)).shape()
+impl DeviceImplementation for JumpOscillator {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, || FailureRulesShapes::tripping_shape(true))
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((JumpOscillator { flip: AtomicBool::new(false) }, Arc::clone(JUMP_SHAPE.get_or_init(|| FailureRulesShapes::tripping_shape(true)))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((JumpOscillator { flip: AtomicBool::new(false) }, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
         // `go` HIGH once the run is under way (the operating point is at time 0).
-        let trips = cx.bytes(2)[0] != 0 && cx.f64(3) > 0.0;
-        FailureRulesShapes::tripping_current(&self.flip, trips, cx);
-        Ok(())
+        let trips = frame.read::<u8>(ReadPosition::at(2))? != 0 && ShapeParts::real(frame, 3)? > 0.0;
+        FailureRulesShapes::tripping_current(&self.flip, trips, frame)
     }
 }
 
@@ -113,27 +124,28 @@ impl Device for JumpOscillator {
 /// terms: T0 FLOW{p, n} "i" = f, T1 FLOW{f, ground} "eq"
 /// fn 0 "v": reads [p, n, f, TIME] writes [T0, T1] partials (0<-f) (1<-p) (1<-n) (1<-f)
 pub struct LateSource;
-static LATE_SOURCE_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 static LATE_SOURCE: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for LateSource {
-    fn prototype() -> &'static RawShape<'static> {
-        LATE_SOURCE_SHAPE.get_or_init(FailureRulesShapes::late_source_shape).shape()
+impl DeviceImplementation for LateSource {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, FailureRulesShapes::late_source_shape)
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((LateSource, Arc::clone(LATE_SOURCE_SHAPE.get_or_init(FailureRulesShapes::late_source_shape))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((LateSource, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
-        let (vp, vn, f, t) = (cx.f64(0), cx.f64(1), cx.f64(2), cx.f64(3));
-        cx.set(0, f);
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let (vp, vn, f, t) = (ShapeParts::real(frame, 0)?, ShapeParts::real(frame, 1)?, ShapeParts::real(frame, 2)?, ShapeParts::real(frame, 3)?);
+        frame.write(WritePosition::at(0), &f)?;
         if t > LATE_SOURCE_AT {
-            cx.set(1, vp - vn - 1.0);
-            cx.jacobian().copy_from_slice(&[1.0, 1.0, -1.0, 0.0]);
+            frame.write(WritePosition::at(1), &(vp - vn - 1.0))?;
+            frame.partials(&[1.0, 1.0, -1.0, 0.0])
         } else {
-            cx.set(1, f);
-            cx.jacobian().copy_from_slice(&[1.0, 0.0, 0.0, 1.0]);
+            frame.write(WritePosition::at(1), &f)?;
+            frame.partials(&[1.0, 0.0, 0.0, 1.0])
         }
-        Ok(())
     }
 }
 
@@ -141,62 +153,65 @@ impl Device for LateSource {
 /// operating point and has a zero row in the small-signal system.
 /// pins: p=0, n=1 (PORT); fn 0 "i": reads [p, n, FREQ] writes [T0] partials (0<-p) (0<-n)
 pub struct OpenAboveDc;
-static OPEN_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 static OPEN: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for OpenAboveDc {
-    fn prototype() -> &'static RawShape<'static> {
-        OPEN_SHAPE.get_or_init(FailureRulesShapes::open_shape).shape()
+impl DeviceImplementation for OpenAboveDc {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, FailureRulesShapes::open_shape)
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((OpenAboveDc, Arc::clone(OPEN_SHAPE.get_or_init(FailureRulesShapes::open_shape))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((OpenAboveDc, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
-        let g = if cx.f64(2) > 0.0 { 0.0 } else { 1.0e-3 };
-        cx.set(0, g * (cx.f64(0) - cx.f64(1)));
-        cx.jacobian().copy_from_slice(&[g, -g]);
-        Ok(())
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let g = if ShapeParts::real(frame, 2)? > 0.0 { 0.0 } else { 1.0e-3 };
+        let (p, n) = (ShapeParts::real(frame, 0)?, ShapeParts::real(frame, 1)?);
+        frame.write(WritePosition::at(0), &(g * (p - n)))?;
+        frame.partials(&[g, -g])
     }
 }
+
 impl JumpOscillator {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        JUMP.get_or_init(|| module::<JumpOscillator>("JumpOscillator"))
+        ShapeParts::module_of::<JumpOscillator>(&JUMP, "JumpOscillator")
     }
 }
 
 impl LateOscillator {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        LATE.get_or_init(|| module::<LateOscillator>("LateOscillator"))
+        ShapeParts::module_of::<LateOscillator>(&LATE, "LateOscillator")
     }
 }
 
 impl LateSource {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        LATE_SOURCE.get_or_init(|| module::<LateSource>("LateSource"))
+        ShapeParts::module_of::<LateSource>(&LATE_SOURCE, "LateSource")
     }
 }
 
 impl NanSource {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        NAN.get_or_init(|| module::<NanSource>("NanSource"))
+        ShapeParts::module_of::<NanSource>(&NAN, "NanSource")
     }
 }
 
 impl OpenAboveDc {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        OPEN.get_or_init(|| module::<OpenAboveDc>("OpenAboveDc"))
+        ShapeParts::module_of::<OpenAboveDc>(&OPEN, "OpenAboveDc")
     }
 }
 
 impl Oscillator {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        OSC.get_or_init(|| module::<Oscillator>("Oscillator"))
+        ShapeParts::module_of::<Oscillator>(&OSC, "Oscillator")
     }
 }
 
@@ -204,107 +219,100 @@ impl Oscillator {
 pub struct FailureRulesShapes;
 
 impl FailureRulesShapes {
-    /// The cell of kind `kind` and index `index`.
-    pub fn cell_of(kind: u32, index: u32) -> ShapeCell {
-        ShapeCell { kind, index, part: part::VALUE }
+    /// The term `i`, a `FLOW` from `p` to `n`.
+    fn flow(name: &'static str, plus: TermEnd, minus: TermEnd) -> TermSpecification<'static> {
+        TermSpecification::new(name, TermOperator::Direct, plus, minus).origin(ORIGIN)
     }
 
     /// The shape of a two-port device `I(p, n) = f(V(p, n))`: one `FLOW` term and
     /// the partials against both ports.
-    pub fn two_port_shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        let p = s.pin(PinSpec::continuous("p", role::PORT));
-        let n = s.pin(PinSpec::continuous("n", role::PORT));
-        let t0 = s.term(TermSpec { name: "i", origin: ORIGIN, op: op::FLOW, plus: p, minus: n, abstol: DEFAULT, max: DEFAULT });
-        s.function(ShapeFunctionSpec {
-            name: "i",
-            origin: ORIGIN,
-            reads: vec![FailureRulesShapes::cell_of(cell::PIN, p), FailureRulesShapes::cell_of(cell::PIN, n)],
-            writes: vec![FailureRulesShapes::cell_of(cell::TERM, t0)],
-            partials: vec![Partial { write: 0, to: 0, read: 0, at: 0 }, Partial { write: 0, to: 0, read: 1, at: 0 }],
-            ..ShapeFunctionSpec::default()
-        });
-        s.freeze()
+    pub fn two_port_shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let p = builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
+        let n = builder.continuous_pin(ContinuousPinSpecification::new("n", Linkage::port(1)));
+        let current = builder.term(FailureRulesShapes::flow("i", TermEnd::Pin(p), TermEnd::Pin(n)));
+        let mut code = FunctionSpecification::new("i").origin(ORIGIN);
+        let read_p = code.read::<f64>(Read::continuous_pin_value(p));
+        let read_n = code.read::<f64>(Read::continuous_pin_value(n));
+        let write = code.write::<f64>(Write::term_value(current));
+        code.partial(write, read_p);
+        code.partial(write, read_n);
+        builder.function(code);
+        builder.freeze().expect("the two-port device freezes")
     }
 
     /// pins: p, n (PORT continuous), go (PORT BIT, jump variant only); one FLOW term.
     /// The function reads [p, n, TIME] or [p, n, go, TIME].
-    pub fn tripping_shape(reads_go: bool) -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        let p = s.pin(PinSpec::continuous("p", role::PORT));
-        let n = s.pin(PinSpec::continuous("n", role::PORT));
-        let time = ShapeCell { kind: cell::AMBIENT, index: ambient::TIME, part: part::VALUE };
-        let mut extra = Vec::new();
-        if reads_go {
-            let go = s.pin(PinSpec::discrete("go", role::PORT, &BIT));
-            extra.push(FailureRulesShapes::cell_of(cell::PIN, go));
+    pub fn tripping_shape(reads_go: bool) -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let p = builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
+        let n = builder.continuous_pin(ContinuousPinSpecification::new("n", Linkage::port(1)));
+        let go = reads_go.then(|| builder.discrete_pin(DiscretePinSpecification::new("go", &BIT, Linkage::port(2))));
+        let current = builder.term(FailureRulesShapes::flow("i", TermEnd::Pin(p), TermEnd::Pin(n)));
+        let mut code = FunctionSpecification::new("i").origin(ORIGIN);
+        let read_p = code.read::<f64>(Read::continuous_pin_value(p));
+        let read_n = code.read::<f64>(Read::continuous_pin_value(n));
+        if let Some(go) = go {
+            code.read::<u8>(Read::discrete_pin_value(go));
         }
-        extra.push(time);
-        let t0 = s.term(TermSpec { name: "i", origin: ORIGIN, op: op::FLOW, plus: p, minus: n, abstol: DEFAULT, max: DEFAULT });
-        s.function(ShapeFunctionSpec {
-            name: "i",
-            origin: ORIGIN,
-            reads: [vec![FailureRulesShapes::cell_of(cell::PIN, p), FailureRulesShapes::cell_of(cell::PIN, n)], extra].concat(),
-            writes: vec![FailureRulesShapes::cell_of(cell::TERM, t0)],
-            partials: vec![Partial { write: 0, to: 0, read: 0, at: 0 }, Partial { write: 0, to: 0, read: 1, at: 0 }],
-            ..ShapeFunctionSpec::default()
-        });
-        s.freeze()
+        code.read::<f64>(Read::time());
+        let write = code.write::<f64>(Write::term_value(current));
+        code.partial(write, read_p);
+        code.partial(write, read_n);
+        builder.function(code);
+        builder.freeze().expect("the tripping resistor freezes")
     }
 
     /// The current of a resistor of 1 kOhm, or of the oscillator when `trips`.
-    pub fn tripping_current(flip: &AtomicBool, trips: bool, cx: &mut DeviceEval) {
-        let v = cx.f64(0) - cx.f64(1);
+    pub fn tripping_current(flip: &AtomicBool, trips: bool, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let v = ShapeParts::real(frame, 0)? - ShapeParts::real(frame, 1)?;
         let (g, rhs) = if trips {
             let flipped = !flip.fetch_xor(true, Ordering::SeqCst);
             if flipped { (1e-3, 1.0) } else { (1e3, -1.0) }
         } else {
             (1e-3, 0.0)
         };
-        cx.set(0, g * v - rhs);
-        cx.jacobian().copy_from_slice(&[g, -g]);
+        frame.write(WritePosition::at(0), &(g * v - rhs))?;
+        frame.partials(&[g, -g])
     }
 
     /// The shape of `LateSource`, built once and shared by every instance.
-    pub fn late_source_shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        let p = s.pin(PinSpec::continuous("p", role::PORT));
-        let n = s.pin(PinSpec::continuous("n", role::PORT));
-        let f = s.pin(PinSpec::continuous("f", role::PRIVATE));
-        let t0 = s.term(TermSpec { name: "i", origin: ORIGIN, op: op::FLOW, plus: p, minus: n, abstol: DEFAULT, max: DEFAULT });
-        let t1 = s.term(TermSpec { name: "eq", origin: ORIGIN, op: op::FLOW, plus: f, minus: piperine_abi::raw::GROUND, abstol: DEFAULT, max: DEFAULT });
-        let time = ShapeCell { kind: cell::AMBIENT, index: ambient::TIME, part: part::VALUE };
-        s.function(ShapeFunctionSpec {
-            name: "v",
-            origin: ORIGIN,
-            reads: vec![FailureRulesShapes::cell_of(cell::PIN, p), FailureRulesShapes::cell_of(cell::PIN, n), FailureRulesShapes::cell_of(cell::PIN, f), time],
-            writes: vec![FailureRulesShapes::cell_of(cell::TERM, t0), FailureRulesShapes::cell_of(cell::TERM, t1)],
-            partials: vec![
-                Partial { write: 0, to: 0, read: 2, at: 0 },
-                Partial { write: 1, to: 0, read: 0, at: 0 },
-                Partial { write: 1, to: 0, read: 1, at: 0 },
-                Partial { write: 1, to: 0, read: 2, at: 0 },
-            ],
-            ..ShapeFunctionSpec::default()
-        });
-        s.freeze()
+    pub fn late_source_shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let p = builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
+        let n = builder.continuous_pin(ContinuousPinSpecification::new("n", Linkage::port(1)));
+        let f = builder.continuous_pin(ContinuousPinSpecification::new("f", Linkage::private()));
+        let current = builder.term(FailureRulesShapes::flow("i", TermEnd::Pin(p), TermEnd::Pin(n)));
+        let equation = builder.term(FailureRulesShapes::flow("eq", TermEnd::Pin(f), TermEnd::Ground));
+        let mut code = FunctionSpecification::new("v").origin(ORIGIN);
+        let read_p = code.read::<f64>(Read::continuous_pin_value(p));
+        let read_n = code.read::<f64>(Read::continuous_pin_value(n));
+        let read_f = code.read::<f64>(Read::continuous_pin_value(f));
+        code.read::<f64>(Read::time());
+        let write_current = code.write::<f64>(Write::term_value(current));
+        let write_equation = code.write::<f64>(Write::term_value(equation));
+        code.partial(write_current, read_f);
+        code.partial(write_equation, read_p);
+        code.partial(write_equation, read_n);
+        code.partial(write_equation, read_f);
+        builder.function(code);
+        builder.freeze().expect("the late source freezes")
     }
 
     /// The shape of `OpenAboveDc`, built once and shared by every instance.
-    pub fn open_shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        let p = s.pin(PinSpec::continuous("p", role::PORT));
-        let n = s.pin(PinSpec::continuous("n", role::PORT));
-        let t0 = s.term(TermSpec { name: "i", origin: ORIGIN, op: op::FLOW, plus: p, minus: n, abstol: DEFAULT, max: DEFAULT });
-        let frequency = ShapeCell { kind: cell::AMBIENT, index: ambient::FREQ, part: part::VALUE };
-        s.function(ShapeFunctionSpec {
-            name: "i",
-            origin: ORIGIN,
-            reads: vec![FailureRulesShapes::cell_of(cell::PIN, p), FailureRulesShapes::cell_of(cell::PIN, n), frequency],
-            writes: vec![FailureRulesShapes::cell_of(cell::TERM, t0)],
-            partials: vec![Partial { write: 0, to: 0, read: 0, at: 0 }, Partial { write: 0, to: 0, read: 1, at: 0 }],
-            ..ShapeFunctionSpec::default()
-        });
-        s.freeze()
+    pub fn open_shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let p = builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
+        let n = builder.continuous_pin(ContinuousPinSpecification::new("n", Linkage::port(1)));
+        let current = builder.term(FailureRulesShapes::flow("i", TermEnd::Pin(p), TermEnd::Pin(n)));
+        let mut code = FunctionSpecification::new("i").origin(ORIGIN);
+        let read_p = code.read::<f64>(Read::continuous_pin_value(p));
+        let read_n = code.read::<f64>(Read::continuous_pin_value(n));
+        code.read::<f64>(Read::frequency());
+        let write = code.write::<f64>(Write::term_value(current));
+        code.partial(write, read_p);
+        code.partial(write, read_n);
+        builder.function(code);
+        builder.freeze().expect("the open-above-dc device freezes")
     }
 }

@@ -1,53 +1,57 @@
 //! The devices of the solver target `protocol_transient`, one type per device.
 
-use std::sync::{Arc, OnceLock};
-use piperine_abi::device::{Device, DeviceEval, Fault, DeviceValues};
+use std::sync::OnceLock;
+
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::layout::BIT;
-use piperine_abi::raw::{ShapeCell, CallModule, RawShape, cell, part, pin_flag, role};
-use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ShapeBuffer, ShapeRef};
-use piperine_abi::thunk::module;
+use piperine_abi::lens::FunctionFrameLens;
+use piperine_abi::raw::CallModule;
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::{FunctionIndex, ReadPosition, WritePosition};
+use piperine_abi::shape::specification::{DiscretePinFlag, DiscretePinSpecification, FunctionSpecification, Linkage, Read, Write};
+
+use crate::examples::ShapeParts;
 
 /// A function that never settles on its own net: it writes the inverse of the level it reads.
 /// Bound with `a` and `y` on one `RELAX` net it relaxes forever.
 ///
 /// pins: a=0 (PORT BIT); y=1 (PORT BIT, RELAX).  fn 0 "flip": reads [a] writes [y]
 pub struct Flipper;
-static FLIPPER_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 static FLIPPER: OnceLock<CallModule> = OnceLock::new();
 
 impl Flipper {
     /// The shape every `Flipper` shares.
-    fn shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        let a = s.pin(PinSpec::discrete("a", role::PORT, &BIT));
-        let y = s.pin(PinSpec { flags: pin_flag::RELAX, ..PinSpec::discrete("y", role::PORT, &BIT) });
-        s.function(ShapeFunctionSpec {
-            name: "flip",
-            origin: "protocol_transient.rs",
-            reads: vec![ShapeCell { kind: cell::PIN, index: a, part: part::VALUE }],
-            writes: vec![ShapeCell { kind: cell::PIN, index: y, part: part::VALUE }],
-            ..ShapeFunctionSpec::default()
-        });
-        s.freeze()
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let a = builder.discrete_pin(DiscretePinSpecification::new("a", &BIT, Linkage::port(0)));
+        let y = builder.discrete_pin(DiscretePinSpecification::new("y", &BIT, Linkage::port(1)).flag(DiscretePinFlag::RelaxedLoopAllowed));
+        let mut flip = FunctionSpecification::new("flip").origin("protocol_transient.rs");
+        flip.read::<u8>(Read::discrete_pin_value(a));
+        flip.write::<u8>(Write::discrete_pin_value(y));
+        builder.function(flip);
+        builder.freeze().expect("the flipper freezes")
     }
 }
 
-impl Device for Flipper {
-    fn prototype() -> &'static RawShape<'static> {
-        FLIPPER_SHAPE.get_or_init(Flipper::shape).shape()
+impl DeviceImplementation for Flipper {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, Flipper::shape)
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((Flipper, Arc::clone(FLIPPER_SHAPE.get_or_init(Flipper::shape))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((Flipper, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
-        let level = cx.bytes(0)[0] == 0;
-        cx.out_bytes(0).copy_from_slice(&[level as u8]);
-        Ok(())
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let level = frame.read::<u8>(ReadPosition::at(0))? == 0;
+        frame.write(WritePosition::at(0), &(level as u8))
     }
 }
+
 impl Flipper {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        FLIPPER.get_or_init(|| module::<Flipper>("Flipper"))
+        ShapeParts::module_of::<Flipper>(&FLIPPER, "Flipper")
     }
 }

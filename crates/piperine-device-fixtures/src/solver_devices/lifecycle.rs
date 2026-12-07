@@ -1,16 +1,19 @@
 //! The devices of the solver target `lifecycle`, one type per device.
 
-use std::result::Result;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, OnceLock};
-use piperine_abi::device::{Device, DeviceEval, Fault, DeviceValues};
-use piperine_abi::raw::{CallModule, RawShape, role};
-use piperine_abi::shape::{PinSpec, ShapeBuffer, ShapeRef};
-use piperine_abi::thunk::module;
+
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
+use piperine_abi::lens::FunctionFrameLens;
+use piperine_abi::raw::CallModule;
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::FunctionIndex;
+use piperine_abi::shape::specification::{ContinuousPinSpecification, Linkage};
+
+use crate::examples::ShapeParts;
 
 /// The shape of `Counted` and `Failing`: one port and no param.
-pub static SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-
+pub static SHAPE: OnceLock<SharedShape> = OnceLock::new();
 /// The creations `Counted` has seen in this process.
 pub static CREATES: AtomicUsize = AtomicUsize::new(0);
 /// The destructions `Counted` has seen in this process.
@@ -26,15 +29,17 @@ impl Drop for Counted {
     }
 }
 
-impl Device for Counted {
-    fn prototype() -> &'static RawShape<'static> {
-        LifecycleShapes::shared().shape()
+impl DeviceImplementation for Counted {
+    fn default_shape() -> &'static SharedShape {
+        LifecycleShapes::shared()
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
         CREATES.fetch_add(1, Ordering::SeqCst);
-        Ok((Counted, Arc::clone(LifecycleShapes::shared())))
+        Ok((Counted, LifecycleShapes::shared().clone()))
     }
-    fn eval(&self, _k: u32, _cx: &mut DeviceEval) -> Result<(), Fault> {
+
+    fn evaluate(&self, _: FunctionIndex, _: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
         Ok(())
     }
 }
@@ -46,29 +51,32 @@ static FAILING: OnceLock<CallModule> = OnceLock::new();
 /// Fails at creation.
 pub struct Failing;
 
-impl Device for Failing {
-    fn prototype() -> &'static RawShape<'static> {
-        LifecycleShapes::shared().shape()
+impl DeviceImplementation for Failing {
+    fn default_shape() -> &'static SharedShape {
+        LifecycleShapes::shared()
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
         FAIL_CREATES.fetch_add(1, Ordering::SeqCst);
         Err(Fault::new(1, "test setup error"))
     }
-    fn eval(&self, _k: u32, _cx: &mut DeviceEval) -> Result<(), Fault> {
+
+    fn evaluate(&self, _: FunctionIndex, _: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
         Ok(())
     }
 }
+
 impl Counted {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        COUNTED.get_or_init(|| module::<Counted>("Counted"))
+        ShapeParts::module_of::<Counted>(&COUNTED, "Counted")
     }
 }
 
 impl Failing {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        FAILING.get_or_init(|| module::<Failing>("Failing"))
+        ShapeParts::module_of::<Failing>(&FAILING, "Failing")
     }
 }
 
@@ -77,14 +85,14 @@ pub struct LifecycleShapes;
 
 impl LifecycleShapes {
     /// The shape of the shape fixture, built once and shared by every instance.
-    pub fn shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        s.pin(PinSpec::continuous("p", role::PORT));
-        s.freeze()
+    pub fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
+        builder.freeze().expect("the lifecycle shape freezes")
     }
 
     /// The shape `build` makes, built the first time and kept in `slot` so every instance shares it.
-    pub fn shared() -> &'static ShapeRef {
-        SHAPE.get_or_init(LifecycleShapes::shape)
+    pub fn shared() -> &'static SharedShape {
+        ShapeParts::shape_of(&SHAPE, LifecycleShapes::shape)
     }
 }

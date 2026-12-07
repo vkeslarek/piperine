@@ -1,33 +1,39 @@
 //! The devices of the solver target `solver_entry`, one type per device.
 
-use std::result::Result;
-use std::sync::{Arc, OnceLock};
-use piperine_abi::device::{Device, DeviceEval, Fault, DeviceValues};
-use piperine_abi::raw::{CallModule, RawShape, role};
-use piperine_abi::shape::{PinSpec, ShapeBuffer, ShapeRef};
-use piperine_abi::thunk::module;
+use std::sync::OnceLock;
+
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
+use piperine_abi::lens::FunctionFrameLens;
+use piperine_abi::raw::CallModule;
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::FunctionIndex;
+use piperine_abi::shape::specification::{ContinuousPinSpecification, Linkage};
+
+use crate::examples::ShapeParts;
 
 /// A device whose creation fails: the error reaches the host at build.
 pub struct BadElement;
-static BAD_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 static BAD: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for BadElement {
-    fn prototype() -> &'static RawShape<'static> {
-        BAD_SHAPE.get_or_init(SolverEntryShapes::bad_shape).shape()
+impl DeviceImplementation for BadElement {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, SolverEntryShapes::bad_shape)
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        let _ = Arc::clone(BAD_SHAPE.get_or_init(SolverEntryShapes::bad_shape));
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
         Err(Fault::new(1, "setup error"))
     }
-    fn eval(&self, _k: u32, _cx: &mut DeviceEval) -> Result<(), Fault> {
+
+    fn evaluate(&self, _: FunctionIndex, _: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
         Ok(())
     }
 }
+
 impl BadElement {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        BAD.get_or_init(|| module::<BadElement>("BadElement"))
+        ShapeParts::module_of::<BadElement>(&BAD, "BadElement")
     }
 }
 
@@ -36,9 +42,9 @@ pub struct SolverEntryShapes;
 
 impl SolverEntryShapes {
     /// The shape of `BadElement`, built once and shared by every instance.
-    pub fn bad_shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        s.pin(PinSpec::continuous("p", role::PORT));
-        s.freeze()
+    pub fn bad_shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
+        builder.freeze().expect("the bad element freezes")
     }
 }

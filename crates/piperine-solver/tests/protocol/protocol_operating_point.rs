@@ -1,4 +1,4 @@
-//! The operating point of the protocol (abi.md §10): on scripted stubs it starts the discrete side,
+//! The operating point of the protocol (ABI §10): on scripted stubs it starts the discrete side,
 //! solves the equilibrium, runs the instant, solves again while the instant
 //! changes a value the analog side reads, then settles once; rounds beyond the
 //! bound fail with `E0506` naming the nets; with no unknown only the instant runs.

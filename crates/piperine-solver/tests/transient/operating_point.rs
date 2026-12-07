@@ -1,4 +1,4 @@
-//! The operating point of a circuit of devices through the protocol (abi.md §10): a comparator, a flip-flop and a DAC closed in a loop
+//! The operating point of a circuit of devices through the protocol (ABI §10): a comparator, a flip-flop and a DAC closed in a loop
 //! settle at the consistent point with `SETTLE` fired once; the same loop
 //! wired as an oscillator fails with `E0506` naming its nets; the session
 //! globals hold the session's values inside a device.

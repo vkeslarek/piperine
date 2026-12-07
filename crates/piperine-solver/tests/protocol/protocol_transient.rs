@@ -1,4 +1,4 @@
-//! The transient protocol (abi.md §5): on scripted stubs, a step with no landing is one attempt to the
+//! The transient protocol (ABI §5): on scripted stubs, a step with no landing is one attempt to the
 //! proposed time; a landing is solved on the value before its instant (a landing),
 //! then the instant runs and what it changed is delivered with a restart (the
 //! user's order, superseding the boundary preview of AC 3); a rejected
@@ -616,7 +616,7 @@ fn a_settle_commit_at_the_stop_time_is_dropped() {
 
 #[test]
 fn an_unsettled_loop_is_e0511_naming_its_drives() {
-    // abi.md §9 D1: a loop that still moves after the bounded passes stops the run with `E0511`,
+    // ABI §9 D1: a loop that still moves after the bounded passes stops the run with `E0511`,
     // naming the loop's drives; the bytes of a layout hold only values, so there is nothing to
     // zero
     let mut builder = CircuitBuilder::new("unsettled");

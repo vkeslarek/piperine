@@ -56,7 +56,7 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | `piperine-analog-solver` | 3 | 66 | 45 | 0 | 2202 | 0 |
 | `piperine-api` | 6 | 232 | 88 | 1 | 6577 | 172 |
 | `piperine-cli` | 3 | 142 | 14 | 0 | 3819 | 87 |
-| `piperine-device-fixtures` | 1 | 10 | 0 | 0 | 707 | 0 |
+| `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 526 | 0 |
 | `piperine-digital-solver` | 3 | 159 | 2 | 0 | 4681 | 0 |
 | `piperine-heap-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
 | `piperine-interpreter` | 1 | 57 | 15 | 0 | 2711 | 0 |
@@ -87,7 +87,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-analog-solver` | -10 | +0 | +0 |
 | `piperine-api` | -20 | +4 | -211 |
 | `piperine-cli` | -7 | -53 | -72 |
-| `piperine-device-fixtures` | +1 | +10 | +0 |
+| `piperine-device-fixtures` | +1 | +4 | +0 |
 | `piperine-digital-solver` | -13 | -5 | +0 |
 | `piperine-heap-fixtures` | +0 | +0 | +0 |
 | `piperine-interpreter` | -6 | +0 | +0 |

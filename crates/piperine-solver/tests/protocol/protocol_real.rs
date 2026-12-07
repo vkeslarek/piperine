@@ -1,5 +1,5 @@
 //! The transient loop of a circuit of devices through the protocol over the
-//! real sub-solvers (abi.md §5): a clock nothing
+//! real sub-solvers (ABI §5): a clock nothing
 //! analog reads adds no step; a boundary change is solved on the left value
 //! at its landing and delivered after the instant, restarting the next step;
 //! a rejected step leaves no trace and replays its instants; a design with no

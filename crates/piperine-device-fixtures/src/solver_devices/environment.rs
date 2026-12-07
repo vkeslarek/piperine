@@ -1,12 +1,20 @@
 //! The devices of the solver target `environment`, one type per device.
 
 use std::cell::RefCell;
-use std::sync::{Arc, OnceLock};
-use piperine_abi::device::{Device, DeviceEval, Fault, DeviceFlow, DeviceReact, DeviceValues};
-use piperine_abi::layout::F64;
-use piperine_abi::raw::{ShapeCell, DEFAULT, GROUND, CallModule, RawShape, ShapeStatement, ambient, cell, global, op, part, role};
-use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ReactionSpec, ShapeBuffer, ShapeRef, TermSpec};
-use piperine_abi::thunk::module;
+use std::sync::OnceLock;
+
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
+use piperine_abi::layout::{BIT, F64};
+use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
+use piperine_abi::raw::CallModule;
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::{CommitSiteIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
+use piperine_abi::shape::specification::{
+    CommitSiteSpecification, ContinuousPinSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage, Read,
+    ReactionSpecification, TermEnd, TermOperator, TermSpecification, Write,
+};
+
+use crate::examples::ShapeParts;
 
 const ORIGIN: &str = "environment.rs";
 
@@ -21,49 +29,52 @@ thread_local! {
 /// fn 0 "env": reads [GMIN, SOURCE_SCALE] writes [fg, fs]
 /// reaction 0 "env": on [start, go] reads [t, GMIN, SOURCE_SCALE] writes [S0 {rt}, S1 {rg}, S2 {rs}]
 pub struct EnvironmentProbeDevice;
-static PROBE_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 static PROBE: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for EnvironmentProbeDevice {
-    fn prototype() -> &'static RawShape<'static> {
-        PROBE_SHAPE.get_or_init(EnvironmentShapes::probe_shape).shape()
+impl DeviceImplementation for EnvironmentProbeDevice {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, EnvironmentShapes::probe_shape)
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((EnvironmentProbeDevice, Arc::clone(PROBE_SHAPE.get_or_init(EnvironmentShapes::probe_shape))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((EnvironmentProbeDevice, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
-        let (g, s) = (cx.f64(0), cx.f64(1));
-        cx.set(0, g);
-        cx.set(1, s);
-        Ok(())
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let (g, s) = (ShapeParts::real(frame, 0)?, ShapeParts::real(frame, 1)?);
+        frame.write(WritePosition::at(0), &g)?;
+        frame.write(WritePosition::at(1), &s)
     }
-    fn react(&self, _k: u32, cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
-        let read = [cx.f64(0), cx.f64(1), cx.f64(2)];
-        READ.with(|r| r.borrow_mut().push(read));
-        for (k, v) in read.into_iter().enumerate() {
-            cx.commit(k as u32, &v.to_le_bytes(), 0.0)?;
+
+    fn react(&self, _: ReactionIndex, frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
+        let read = [frame.read::<f64>(ReadPosition::at(0))?, frame.read::<f64>(ReadPosition::at(1))?, frame.read::<f64>(ReadPosition::at(2))?];
+        READ.with(|reads| reads.borrow_mut().push(read));
+        for (site, value) in read.into_iter().enumerate() {
+            frame.commit_site(CommitSiteIndex::at(site as u32)).commit(&value, 0.0)?;
         }
-        Ok(DeviceFlow::Continue)
+        Ok(ReactionOutcome::Continue)
     }
 }
 
 /// Draws `gmin · 1e9` amperes out of `p`, `gmin` its ambient `GMIN`: into 1 kΩ, v(p) = gmin · 1e12.
 /// pins: p=0 (PORT continuous);  terms: T0 FLOW{p, GROUND} "i";  fn 0: reads [p, GMIN] writes [T0]
 pub struct GminLoad;
-static LOAD_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 static LOAD: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for GminLoad {
-    fn prototype() -> &'static RawShape<'static> {
-        LOAD_SHAPE.get_or_init(EnvironmentShapes::load_shape).shape()
+impl DeviceImplementation for GminLoad {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, EnvironmentShapes::load_shape)
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((GminLoad, Arc::clone(LOAD_SHAPE.get_or_init(EnvironmentShapes::load_shape))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((GminLoad, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
-        let gmin = cx.f64(1);
-        cx.set(0, -gmin * 1.0e9);
-        Ok(())
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let gmin = ShapeParts::real(frame, 1)?;
+        frame.write(WritePosition::at(0), &(-gmin * 1.0e9))
     }
 }
 
@@ -78,43 +89,50 @@ thread_local! {
 /// pins: dc=0, tran=1, ac=2, noise=3 (GLOBAL BIT); start=4 (GLOBAL START)
 /// reaction 0 "flags": on [start] reads [dc, tran, ac, noise]
 pub struct FlagProbe;
-static FLAG_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 static FLAG_PROBE: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for FlagProbe {
-    fn prototype() -> &'static RawShape<'static> {
-        FLAG_SHAPE.get_or_init(EnvironmentShapes::flag_shape).shape()
+impl DeviceImplementation for FlagProbe {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, EnvironmentShapes::flag_shape)
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((FlagProbe, Arc::clone(FLAG_SHAPE.get_or_init(EnvironmentShapes::flag_shape))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((FlagProbe, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, _cx: &mut DeviceEval) -> Result<(), Fault> {
+
+    fn evaluate(&self, _: FunctionIndex, _: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
         Ok(())
     }
-    fn react(&self, _k: u32, cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
-        let read = [0, 1, 2, 3].map(|i| cx.bytes(i) == [1]);
-        FLAGS.with(|f| f.borrow_mut().push(read));
-        Ok(DeviceFlow::Continue)
+
+    fn react(&self, _: ReactionIndex, frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
+        let mut read = [false; 4];
+        for (position, flag) in read.iter_mut().enumerate() {
+            *flag = frame.read::<u8>(ReadPosition::at(position as u32))? == 1;
+        }
+        FLAGS.with(|flags| flags.borrow_mut().push(read));
+        Ok(ReactionOutcome::Continue)
     }
 }
+
 impl EnvironmentProbeDevice {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        PROBE.get_or_init(|| module::<EnvironmentProbeDevice>("EnvProbe"))
+        ShapeParts::module_of::<EnvironmentProbeDevice>(&PROBE, "EnvProbe")
     }
 }
 
 impl FlagProbe {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        FLAG_PROBE.get_or_init(|| module::<FlagProbe>("FlagProbe"))
+        ShapeParts::module_of::<FlagProbe>(&FLAG_PROBE, "FlagProbe")
     }
 }
 
 impl GminLoad {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        LOAD.get_or_init(|| module::<GminLoad>("GminLoad"))
+        ShapeParts::module_of::<GminLoad>(&LOAD, "GminLoad")
     }
 }
 
@@ -123,56 +141,57 @@ pub struct EnvironmentShapes;
 
 impl EnvironmentShapes {
     /// The shape of `EnvironmentProbeDevice`, built once and shared by every instance.
-    pub fn probe_shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        let t = s.pin(PinSpec { global: global::TEMPERATURE, ..PinSpec::discrete("t", role::GLOBAL, &F64) });
-        let [fg, fs, rt, rg, rs] = ["fg", "fs", "rt", "rg", "rs"].map(|n| s.pin(PinSpec::discrete(n, role::PORT, &F64)));
-        let start = s.pin(PinSpec { global: global::START, ..PinSpec::event("start", role::GLOBAL) });
-        let go = s.pin(PinSpec::event("go", role::PORT));
-        let amb = |index| ShapeCell { kind: cell::AMBIENT, index, part: part::VALUE };
-        let pin = |index| ShapeCell { kind: cell::PIN, index, part: part::VALUE };
-        s.function(ShapeFunctionSpec {
-            name: "env",
-            origin: ORIGIN,
-            reads: vec![amb(ambient::GMIN), amb(ambient::SOURCE_SCALE)],
-            writes: vec![pin(fg), pin(fs)],
-            ..ShapeFunctionSpec::default()
-        });
-        let st = |pin| ShapeStatement { pin, offset: 0, len: 8, flags: 0, min_after: 0.0 };
-        s.reaction(ReactionSpec {
-            name: "env",
-            origin: ORIGIN,
-            on: vec![start, go],
-            reads: vec![pin(t), amb(ambient::GMIN), amb(ambient::SOURCE_SCALE)],
-            writes: vec![st(rt), st(rg), st(rs)],
-            ..ReactionSpec::default()
-        });
-        s.freeze()
+    pub fn probe_shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let t = builder.discrete_pin(DiscretePinSpecification::new("t", &F64, Linkage::temperature()));
+        let [fg, fs, rt, rg, rs] = [("fg", 0), ("fs", 1), ("rt", 2), ("rg", 3), ("rs", 4)]
+            .map(|(name, position)| builder.discrete_pin(DiscretePinSpecification::new(name, &F64, Linkage::port(position))));
+        let start = builder.event_pin(EventPinSpecification::new("start", Linkage::start()));
+        let go = builder.event_pin(EventPinSpecification::new("go", Linkage::port(5)));
+        let mut env = FunctionSpecification::new("env").origin(ORIGIN);
+        env.read::<f64>(Read::minimum_conductance());
+        env.read::<f64>(Read::source_scale());
+        env.write::<f64>(Write::discrete_pin_value(fg));
+        env.write::<f64>(Write::discrete_pin_value(fs));
+        builder.function(env);
+        let mut reaction = ReactionSpecification::new("env").origin(ORIGIN);
+        reaction.triggered_by(start);
+        reaction.triggered_by(go);
+        reaction.read::<f64>(Read::discrete_pin_value(t));
+        reaction.read::<f64>(Read::minimum_conductance());
+        reaction.read::<f64>(Read::source_scale());
+        for pin in [rt, rg, rs] {
+            reaction.commit_site(CommitSiteSpecification::discrete_pin(pin, 0, 8));
+        }
+        builder.reaction(reaction);
+        builder.freeze().expect("the environment probe freezes")
     }
 
     /// The shape of `GminLoad`, built once and shared by every instance.
-    pub fn load_shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        let p = s.pin(PinSpec::continuous("p", role::PORT));
-        let t0 = s.term(TermSpec { name: "i", origin: ORIGIN, op: op::FLOW, plus: p, minus: GROUND, abstol: DEFAULT, max: DEFAULT });
-        s.function(ShapeFunctionSpec {
-            name: "i",
-            origin: ORIGIN,
-            reads: vec![ShapeCell { kind: cell::PIN, index: p, part: part::VALUE }, ShapeCell { kind: cell::AMBIENT, index: ambient::GMIN, part: part::VALUE }],
-            writes: vec![ShapeCell { kind: cell::TERM, index: t0, part: part::VALUE }],
-            ..ShapeFunctionSpec::default()
-        });
-        s.freeze()
+    pub fn load_shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let p = builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
+        let current = builder.term(TermSpecification::new("i", TermOperator::Direct, TermEnd::Pin(p), TermEnd::Ground).origin(ORIGIN));
+        let mut code = FunctionSpecification::new("i").origin(ORIGIN);
+        code.read::<f64>(Read::continuous_pin_value(p));
+        code.read::<f64>(Read::minimum_conductance());
+        code.write::<f64>(Write::term_value(current));
+        builder.function(code);
+        builder.freeze().expect("the gmin load freezes")
     }
 
     /// The shape of `FlagProbe`, built once and shared by every instance.
-    pub fn flag_shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        let flags = [("dc", global::DC), ("tran", global::TRAN), ("ac", global::AC), ("noise", global::NOISE)]
-            .map(|(name, kind)| s.pin(PinSpec { global: kind, ..PinSpec::discrete(name, role::GLOBAL, &piperine_abi::layout::BIT) }));
-        let start = s.pin(PinSpec { global: global::START, ..PinSpec::event("start", role::GLOBAL) });
-        let pin = |index| ShapeCell { kind: cell::PIN, index, part: part::VALUE };
-        s.reaction(ReactionSpec { name: "flags", origin: ORIGIN, on: vec![start], reads: flags.map(pin).to_vec(), ..ReactionSpec::default() });
-        s.freeze()
+    pub fn flag_shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let flags = [("dc", Linkage::analysis_dc()), ("tran", Linkage::analysis_transient()), ("ac", Linkage::analysis_ac()), ("noise", Linkage::analysis_noise())]
+            .map(|(name, linkage)| builder.discrete_pin(DiscretePinSpecification::new(name, &BIT, linkage)));
+        let start = builder.event_pin(EventPinSpecification::new("start", Linkage::start()));
+        let mut report = ReactionSpecification::new("flags").origin(ORIGIN);
+        report.triggered_by(start);
+        for pin in flags {
+            report.read::<u8>(Read::discrete_pin_value(pin));
+        }
+        builder.reaction(report);
+        builder.freeze().expect("the flag probe freezes")
     }
 }

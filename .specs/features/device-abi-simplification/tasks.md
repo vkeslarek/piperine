@@ -1587,9 +1587,9 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] the fixtures crate's tests and every dependant crate's tests pass unedited
-- [ ] no numeric expectation moves
-- [ ] Gate check passes: Quick over the fixtures crate and its dependants
+- [x] the fixtures crate's tests and every dependant crate's tests pass unedited
+- [x] no numeric expectation moves
+- [x] Gate check passes: Quick over the fixtures crate and its dependants
 
 **Tests**: integration
 **Gate**: quick

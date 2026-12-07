@@ -24,7 +24,7 @@ const THERMAL_VOLTAGE: f64 = 0.02585;
 const PI_LITERAL: f64 = 3.14159265358979;
 
 /// The origin every term and function of this module reports: the worked examples of ABI Annex E.
-const ORIGIN: &str = "abi.md:11";
+const ORIGIN: &str = "ABI §11";
 
 /// The pins of a two-terminal device (`p`, `n`) and the shared parts of the shapes built over them.
 struct Terminals {
