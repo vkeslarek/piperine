@@ -7,7 +7,7 @@
 
 use piperine_analog_solver::error::Result;
 
-use super::super::sides::{AnalogSide, SideAnalysisKind, DiscreteSide, SideHorizon, InstantMode, SideOutcome, Restart, SideShadow, Tick};
+use super::super::sides::{AnalogSide, SideAnalysisKind, DigitalSide, SideHorizon, InstantMode, SideOutcome, Restart, SideShadow, Tick};
 use super::Protocol;
 
 /// What became of a host write.
@@ -59,7 +59,7 @@ impl HostContext<'_> {
 pub type Waiter = Box<dyn FnMut(&mut HostContext<'_>)>;
 
 
-impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
+impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
     /// Checks a host write on the shadow, then commits it at `at`.
     pub(super) fn host_write(
         discrete: &mut D,

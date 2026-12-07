@@ -7,7 +7,7 @@
 //! view is by reference: a time, the analog solution and a reader of the discrete nets, nothing
 //! allocated per step and nothing of probes, grids or tables.
 
-use super::sides::{AnalogSide, DiscreteSide};
+use super::sides::{AnalogSide, DigitalSide};
 
 /// What a host receives for each accepted step.
 pub trait StepObserver {
@@ -15,19 +15,19 @@ pub trait StepObserver {
     fn step(&mut self, step: &StepView<'_>);
 }
 
-/// A reader of discrete nets by id, over a `DiscreteSide`. Kept: it erases the side's type behind `StepView`,
-/// which a host names without parameters; `DiscreteSide` has an associated `Mark` and is not object safe.
+/// A reader of discrete nets by id, over a `DigitalSide`. Kept: it erases the side's type behind `StepView`,
+/// which a host names without parameters; `DigitalSide` has an associated `Mark` and is not object safe.
 pub(super) trait NetRead {
     /// The current bytes of a discrete net, if the side knows its identifier.
     fn net(&self, id: u32) -> Option<&[u8]>;
-    /// The net's bytes as printed (`DiscreteSide::net_bytes`).
+    /// The net's bytes as printed (`DigitalSide::net_bytes`).
     fn net_bytes(&self, id: u32) -> Option<std::borrow::Cow<'_, [u8]>>;
 }
 
 /// Adapts a discrete side to the type-erased step net reader.
-pub(super) struct StepNets<'a, D: DiscreteSide>(pub(super) &'a D);
+pub(super) struct StepNets<'a, D: DigitalSide>(pub(super) &'a D);
 
-impl<D: DiscreteSide> NetRead for StepNets<'_, D> {
+impl<D: DigitalSide> NetRead for StepNets<'_, D> {
     fn net(&self, id: u32) -> Option<&[u8]> {
         self.0.net(id)
     }
@@ -46,7 +46,7 @@ pub struct StepView<'a> {
 
 impl<'a> StepView<'a> {
     /// The call both sites make: the observer, if any, sees the sides at `time` (the owner's).
-    pub(super) fn observe<D: DiscreteSide, A: AnalogSide>(
+    pub(super) fn observe<D: DigitalSide, A: AnalogSide>(
         observer: &mut Option<Box<dyn StepObserver>>,
         time: f64,
         discrete: &D,

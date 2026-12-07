@@ -1,5 +1,5 @@
 //! The owner's synchronization protocol (abi.md §5, §10), written once over
-//! two traits: `DiscreteSide` and `AnalogSide` (`sides`). `transient` holds
+//! two traits: `DigitalSide` and `AnalogSide` (`sides`). `transient` holds
 //! `Protocol` and the transient loop, `operating_point` the operating point,
 //! `sink` the delivery of observations, `host` the host's waiters and writes, `retake` what the
 //! analog side reads at a time point after its step: a retake, or a zero-width solve (§15.2 rule 4). It
@@ -13,7 +13,7 @@ mod step;
 mod transient;
 
 pub use sides::{
-    SideAccepted, SideAdvance, AnalogSide, SideAnalysisKind, Attempt, SideBoundary, DiscreteSide, SideHorizon, InstantMode, SideLandingCause,
+    SideAccepted, SideAdvance, AnalogSide, SideAnalysisKind, Attempt, SideBoundary, DigitalSide, SideHorizon, InstantMode, SideLandingCause,
     SideObservation, ObservationKind, SideOrigin, SideOutcome, ProposalBound, Restart, SideShadow, Tick,
 };
 pub use transient::host::{HostContext, SetOutcome, Waiter};

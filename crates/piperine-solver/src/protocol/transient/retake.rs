@@ -17,7 +17,7 @@
 
 use piperine_analog_solver::error::{AnalogError, Result, RunCode, SolverDomain};
 
-use super::super::sides::{SideAccepted, AnalogSide, SideAnalysisKind, Attempt, SideBoundary, DiscreteSide, SideHorizon, InstantMode, SideOutcome, Restart, Tick};
+use super::super::sides::{SideAccepted, AnalogSide, SideAnalysisKind, Attempt, SideBoundary, DigitalSide, SideHorizon, InstantMode, SideOutcome, Restart, Tick};
 use super::super::statistics::ZeroWidthCause;
 use super::Protocol;
 
@@ -122,7 +122,7 @@ impl Readings {
     }
 }
 
-impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
+impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
     /// Reads at `tick` what the instant run after the accepted step changed or passed through,
     /// round by round (rule 4). `mark` is the analog checkpoint of the step, `fired` the crossing
     /// nets of its solution, `first` the outcome of the instant, `reads_jump` whether the step read

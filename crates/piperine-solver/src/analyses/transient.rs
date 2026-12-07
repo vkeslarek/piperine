@@ -38,7 +38,7 @@ use std::collections::HashMap;
 
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 
-use crate::analyses::adapters::{DigitalSide, Settled, TransientSide};
+use crate::analyses::adapters::{DigitalSolverAdapter, Settled, TransientSide};
 use crate::circuit::result::{ReentryState, Result};
 use crate::protocol::{Ended, Protocol, ProtocolOptions, StepStatistics};
 
@@ -390,7 +390,7 @@ impl<'a> TransientSolver<'a> {
 }
 
 /// The protocol a transient of devices runs: the discrete side and this solver's analog side.
-type TransientProtocol<'s, 'a> = Protocol<DigitalSide, TransientSide<'s, 'a>>;
+type TransientProtocol<'s, 'a> = Protocol<DigitalSolverAdapter, TransientSide<'s, 'a>>;
 
 /// Where a run starts: a captured step and the state of the instances it carries (a re-entry), or
 /// nothing (an operating point at the start time); and the host writes made since the capture,
@@ -501,15 +501,15 @@ impl TransientSolver<'_> {
     /// The two sides of the protocol: the digital engine taken out of the circuit for the run (at
     /// rest, at the captured state on a re-entry), and the analog side's run state; with where the
     /// run starts.
-    fn sides(&mut self, resume: Option<(TransientStep, std::sync::Arc<ReentryState>)>) -> Result<(DigitalSide, DeviceRun, Settled, RunStart)> {
+    fn sides(&mut self, resume: Option<(TransientStep, std::sync::Arc<ReentryState>)>) -> Result<(DigitalSolverAdapter, DeviceRun, Settled, RunStart)> {
         let bound = &mut self.system.circuit.abi;
         let spt = bound.digital.plan().resolution.seconds_per_tick;
-        let mut digital = std::mem::replace(&mut bound.digital, DigitalSide::empty_digital(spt)?);
+        let mut digital = std::mem::replace(&mut bound.digital, DigitalSolverAdapter::empty_digital(spt)?);
         // Reactions and discrete functions read the continuation values at rest: every
         // instant runs after the last solve of its sequence (abi.md §4.2).
         digital.set_continuation(self.system.context.tolerances.gmin, 1.0);
         let net_names: std::sync::Arc<[String]> = digital.plan().nets.iter().map(|n| n.name.clone()).collect();
-        let mut side = DigitalSide::new(digital, bound, piperine_abi::shape::specification::LinkageKind::AnalysisTransient)?;
+        let mut side = DigitalSolverAdapter::new(digital, bound, piperine_abi::shape::specification::LinkageKind::AnalysisTransient)?;
         let settled = Settled::default();
         if self.options.reenters_every_step() {
             side.record_settled(settled.clone());
@@ -533,7 +533,7 @@ impl TransientSolver<'_> {
 
     /// Runs the protocol from `start` to the stop time, the scheduled `commits` committed after the
     /// start; the digital engine comes back to the circuit whatever the outcome.
-    fn run_protocol(&mut self, side: DigitalSide, analog: TransientRun, start: &RunStart, commits: &HostCommits) -> RunEnd {
+    fn run_protocol(&mut self, side: DigitalSolverAdapter, analog: TransientRun, start: &RunStart, commits: &HostCommits) -> RunEnd {
         let (begin, stop) = (self.options.start_time, self.options.stop_time);
         let hooks = self.host.clone();
         let nets = hooks.nets(&self.system.circuit.abi);

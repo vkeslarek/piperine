@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use piperine_analog_solver::error::Result;
 use piperine_solver::protocol::{
-    SideAccepted, SideAdvance, AnalogSide, Attempt, SideBoundary, DiscreteSide, SideHorizon, InstantMode, SideObservation, SideOrigin, SideOutcome,
+    SideAccepted, SideAdvance, AnalogSide, Attempt, SideBoundary, DigitalSide, SideHorizon, InstantMode, SideObservation, SideOrigin, SideOutcome,
     ProposalBound, Restart, SideShadow, Tick,
 };
 
@@ -156,7 +156,7 @@ impl ScriptedDiscrete {
     }
 }
 
-impl DiscreteSide for ScriptedDiscrete {
+impl DigitalSide for ScriptedDiscrete {
     type Mark = u32;
 
     fn start(&mut self, _at: Tick) -> Result<()> {

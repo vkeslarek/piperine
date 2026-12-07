@@ -35,6 +35,7 @@ active
 acts
 actual
 adapt
+adapter
 adapters
 adaptor
 adaptors

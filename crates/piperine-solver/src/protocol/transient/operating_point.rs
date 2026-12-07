@@ -5,11 +5,11 @@
 
 use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 
-use super::super::sides::{AnalogSide, SideAnalysisKind, DiscreteSide, SideHorizon, InstantMode, Restart, Tick};
+use super::super::sides::{AnalogSide, SideAnalysisKind, DigitalSide, SideHorizon, InstantMode, Restart, Tick};
 use super::{Ended, Protocol};
 
 
-impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
+impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
     /// The `E0506` error: the rounds of an operating point exceeded `max`;
     /// `nets` names the nets still changing.
     fn too_many_rounds(max: u32, nets: &[String]) -> AnalogError {

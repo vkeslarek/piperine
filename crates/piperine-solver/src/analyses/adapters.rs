@@ -1,6 +1,6 @@
 //! The two adapters that let `Protocol` drive the real sub-solvers
 //! (`solver-abi-integration`, design "The two adapters"). Each converts and
-//! forwards: `DigitalSide` is the discrete side over
+//! forwards: `DigitalSolverAdapter` is the digital side over
 //! `piperine_digital_solver::engine::Digital`, `EquilibriumSide` the
 //! analog side of an operating point over the DC driver and the device
 //! assembly. Neither holds a rule of its own.
@@ -26,7 +26,7 @@ use piperine_digital_solver::error::DigitalError;
 use piperine_digital_solver::limits::DigitalLimits;
 
 use crate::protocol::{
-    SideAccepted, SideAdvance, AnalogSide, Attempt, SideBoundary, DiscreteSide, SideHorizon, HostContext, InstantMode, SideLandingCause,
+    SideAccepted, SideAdvance, AnalogSide, Attempt, SideBoundary, DigitalSide, SideHorizon, HostContext, InstantMode, SideLandingCause,
     SideObservation, ObservationKind, SideOrigin, SideOutcome, ProposalBound, Protocol, Restart, SideShadow, Sink, StepObserver, StepView, Tick, Waiter,
 };
 use crate::analyses::dc::DcSolver;
@@ -56,7 +56,7 @@ impl From<DigitalLandingCause> for SideLandingCause {
 pub(crate) type Settled = Rc<RefCell<Option<(EngineCheckpoint, Vec<Vec<u8>>)>>>;
 
 /// The discrete side: the digital engine, with the slot map of bind.
-pub(crate) struct DigitalSide {
+pub(crate) struct DigitalSolverAdapter {
     digital: EngineDigital,
     /// The analog copy's slots of each net an analog function reads (an array net's windows have one each).
     net_slots: HashMap<DigitalNetId, Vec<u32>>,
@@ -82,13 +82,13 @@ pub(crate) struct DigitalSide {
     microsteps: usize,
 }
 
-impl DigitalSide {
+impl DigitalSolverAdapter {
     /// An instant that does not go quiet (`E0501`) as the owner reports it, naming
     /// the bound it ran into: the engine's own text names the nets and the tick, not the bound.
     pub(crate) fn instant_error(e: DigitalError, microsteps: usize) -> AnalogError {
         match e {
             DigitalError::NotQuiet { .. } => AnalogError::simple(SolverDomain::Digital, format!("{e} (the bound is {microsteps} microsteps)")),
-            other => DigitalSide::digital_error(other),
+            other => DigitalSolverAdapter::digital_error(other),
         }
     }
 
@@ -102,13 +102,13 @@ impl DigitalSide {
 
     /// A `Digital` over an empty plan: what `Bound` holds while a run owns the real one.
     pub(crate) fn empty_digital(seconds_per_tick: f64) -> Result<EngineDigital> {
-        let plan = DigitalPlan::bind(Vec::new(), Vec::new(), TickResolution { seconds_per_tick }).map_err(DigitalSide::digital_error)?;
+        let plan = DigitalPlan::bind(Vec::new(), Vec::new(), TickResolution { seconds_per_tick }).map_err(DigitalSolverAdapter::digital_error)?;
         Ok(EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default()))
     }
 
     /// The discrete side of `digital` for the analysis whose linkage is `analysis` (`AnalysisDc`,
     /// `AnalysisTransient`, `AnalysisAc` or `AnalysisNoise`).
-    pub(crate) fn new(digital: EngineDigital, bound: &BindBound, analysis: LinkageKind) -> Result<DigitalSide> {
+    pub(crate) fn new(digital: EngineDigital, bound: &BindBound, analysis: LinkageKind) -> Result<DigitalSolverAdapter> {
         let names: &NameMap = &bound.names;
         let written = |net: DigitalNetId| {
             bound
@@ -150,7 +150,7 @@ impl DigitalSide {
                 base += bytes;
             }
         }
-        Ok(DigitalSide { digital, net_slots, slot_nets: names.slot_nets.clone(), slot_windows: names.slot_windows.clone(), slot_ranges, copy, on_start, settled: None, rewound: false, microsteps: bound.microsteps })
+        Ok(DigitalSolverAdapter { digital, net_slots, slot_nets: names.slot_nets.clone(), slot_windows: names.slot_windows.clone(), slot_ranges, copy, on_start, settled: None, rewound: false, microsteps: bound.microsteps })
     }
 
     /// Each mark also leaves the settled state in `settled`.
@@ -244,11 +244,11 @@ impl DigitalSide {
     }
 }
 
-impl DiscreteSide for DigitalSide {
+impl DigitalSide for DigitalSolverAdapter {
     type Mark = DigitalMark;
 
     fn start(&mut self, at: Tick) -> Result<()> {
-        self.digital.start_at(DigitalTick(at)).map_err(DigitalSide::digital_error)?;
+        self.digital.start_at(DigitalTick(at)).map_err(DigitalSolverAdapter::digital_error)?;
         for (net, bytes) in &self.on_start {
             // A param bound before the run holds that value from the start: it is no change (§5.3.1).
             if self.digital.plan().nets[net.0 as usize].param {
@@ -256,7 +256,7 @@ impl DiscreteSide for DigitalSide {
             } else {
                 // a value the host gave before the run is the carrier's initial value (§5.3, D8)
                 self.digital.expect_initial(*net);
-                self.digital.host_commit(*net, 0, bytes, DigitalTick(at)).map_err(DigitalSide::digital_error)?;
+                self.digital.host_commit(*net, 0, bytes, DigitalTick(at)).map_err(DigitalSolverAdapter::digital_error)?;
             }
         }
         Ok(())
@@ -268,7 +268,7 @@ impl DiscreteSide for DigitalSide {
 
     fn advance(&mut self, to: Tick) -> Result<SideAdvance> {
         let microsteps = self.microsteps;
-        Ok(match self.digital.advance(DigitalTick(to)).map_err(|e| DigitalSide::instant_error(e, microsteps))? {
+        Ok(match self.digital.advance(DigitalTick(to)).map_err(|e| DigitalSolverAdapter::instant_error(e, microsteps))? {
             DigitalAdvance::Reached => SideAdvance::Reached,
             DigitalAdvance::Landing { tick, cause } => SideAdvance::Landing { tick: tick.0, cause: cause.into() },
             DigitalAdvance::Final(tick) => SideAdvance::Final(tick.0),
@@ -276,7 +276,7 @@ impl DiscreteSide for DigitalSide {
     }
 
     fn fire(&mut self, net: u32, at: Tick) -> Result<()> {
-        self.digital.fire(DigitalNetId(net), DigitalTick(at)).map_err(DigitalSide::digital_error)
+        self.digital.fire(DigitalNetId(net), DigitalTick(at)).map_err(DigitalSolverAdapter::digital_error)
     }
 
     fn reopen(&mut self, at: Tick, next_microstep: bool) {
@@ -295,7 +295,7 @@ impl DiscreteSide for DigitalSide {
         let limit = DigitalHorizon { stop: DigitalTick(limit.stop), crossing: DigitalTick(limit.crossing) };
         let mode = EngineMode { is_static: mode.is_static, settle: mode.settle };
         let microsteps = self.microsteps;
-        let out = self.digital.run_instant(DigitalTick(at), samples, limit, mode).map_err(|e| DigitalSide::instant_error(e, microsteps))?;
+        let out = self.digital.run_instant(DigitalTick(at), samples, limit, mode).map_err(|e| DigitalSolverAdapter::instant_error(e, microsteps))?;
         // read against the copy as it stood before the instant, so it is taken first
         let passing = self.passing_slots(out.passing)?;
         let mut boundary = self.changed_slots(out.boundary)?;
@@ -338,7 +338,7 @@ impl DiscreteSide for DigitalSide {
     }
 
     fn shadow(&self, net: u32, offset: u32, bytes: &[u8]) -> Result<SideShadow> {
-        Ok(match self.digital.shadow(DigitalNetId(net), offset, bytes).map_err(DigitalSide::digital_error)? {
+        Ok(match self.digital.shadow(DigitalNetId(net), offset, bytes).map_err(DigitalSolverAdapter::digital_error)? {
             DigitalShadow::Accept => SideShadow::Accept,
             DigitalShadow::Refused { check } => SideShadow::Refused { check },
             DigitalShadow::Reshape { instance } => SideShadow::Reshape { instance },
@@ -346,7 +346,7 @@ impl DiscreteSide for DigitalSide {
     }
 
     fn host_commit(&mut self, net: u32, offset: u32, bytes: &[u8], at: Tick) -> Result<()> {
-        self.digital.host_commit(DigitalNetId(net), offset, bytes, DigitalTick(at)).map_err(DigitalSide::digital_error)
+        self.digital.host_commit(DigitalNetId(net), offset, bytes, DigitalTick(at)).map_err(DigitalSolverAdapter::digital_error)
     }
 
     fn net(&self, id: u32) -> Option<&[u8]> {
@@ -608,7 +608,7 @@ impl HostHooks {
     }
 
     /// Installs the sink and the waiters (on `nets`, from `nets`) on a run's protocol.
-    pub(crate) fn install<D: DiscreteSide, A: AnalogSide>(&self, mut p: Protocol<D, A>, nets: &[u32]) -> Protocol<D, A> {
+    pub(crate) fn install<D: DigitalSide, A: AnalogSide>(&self, mut p: Protocol<D, A>, nets: &[u32]) -> Protocol<D, A> {
         if let Some(sink) = &self.sink {
             p = p.with_sink(Box::new(SharedSink(Rc::clone(sink))));
         }

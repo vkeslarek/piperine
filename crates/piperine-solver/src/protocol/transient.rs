@@ -33,7 +33,7 @@ use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 use host::Waiter;
 use retake::JumpRetake;
 use super::sides::{
-    SideAccepted, SideAdvance, AnalogSide, SideAnalysisKind, Attempt, DiscreteSide, SideHorizon, InstantMode, SideOrigin, SideOutcome, ProposalBound, Restart, Tick,
+    SideAccepted, SideAdvance, AnalogSide, SideAnalysisKind, Attempt, DigitalSide, SideHorizon, InstantMode, SideOrigin, SideOutcome, ProposalBound, Restart, Tick,
 };
 use super::statistics::{InstantCause, StepEnd, StepStatistics};
 use super::sink::{SinkDelivery, Sink};
@@ -71,7 +71,7 @@ pub enum Ended {
 }
 
 /// The owner's protocol over a discrete and an analog side.
-pub struct Protocol<D: DiscreteSide, A: AnalogSide> {
+pub struct Protocol<D: DigitalSide, A: AnalogSide> {
     pub(super) discrete: D,
     pub(super) analog: A,
     pub(super) options: ProtocolOptions,
@@ -147,7 +147,7 @@ struct TransientCheckpoint<D, A> {
     sink: usize,
 }
 
-impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
+impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
     /// Starts a protocol at time zero with the given sides and resolution.
     pub fn new(discrete: D, analog: A, options: ProtocolOptions) -> Protocol<D, A> {
         Protocol {
@@ -425,7 +425,7 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
     }
 }
 
-impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
+impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
     /// The tick the run ends on. Every step ends on the tick grid, so the instant run at a step's end is that tick's own
     /// (an instant runs only at its own tick). The stop takes the steps' own rounding: rounded up, a stop off the grid
     /// lies a tick past the step that reaches it, and the loop would run once more.

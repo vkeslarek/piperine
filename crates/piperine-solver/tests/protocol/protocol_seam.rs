@@ -1,5 +1,5 @@
 //! The seam of the owner's protocol: the
-//! module `src/protocol/` reaches the sub-solvers through `DiscreteSide` and
+//! module `src/protocol/` reaches the sub-solvers through `DigitalSide` and
 //! `AnalogSide` only and names no item of either sub-solver crate (the
 //! analog crate's `error::` aside, the owner's `Result`); the scripted stubs
 //! the other protocol targets use replay their script and record every call.
@@ -11,7 +11,7 @@ use piperine_device_fixtures::scripted::ScriptedLog;
 use std::path::PathBuf;
 
 use piperine_solver::protocol::{
-    SideAccepted, SideAdvance, SideLandingCause, AnalogSide, Attempt, SideBoundary, DiscreteSide, InstantMode, SideOutcome, Restart, SideShadow,
+    SideAccepted, SideAdvance, SideLandingCause, AnalogSide, Attempt, SideBoundary, DigitalSide, InstantMode, SideOutcome, Restart, SideShadow,
 };
 
 #[test]

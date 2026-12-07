@@ -1,5 +1,5 @@
 //! The seam between the owner and its two sub-solvers (abi.md §5, §10): the
-//! traits `DiscreteSide` and `AnalogSide` and the plain data they exchange.
+//! traits `DigitalSide` and `AnalogSide` and the plain data they exchange.
 //! Every type in a signature is a number, bytes, a `String` or defined here, so
 //! neither sub-solver depends on the owner; `solver-abi-integration` writes one
 //! thin adapter per side.
@@ -44,7 +44,7 @@ impl SideLandingCause {
     }
 }
 
-/// How far `DiscreteSide::advance` got (abi.md §5 step 2).
+/// How far `DigitalSide::advance` got (abi.md §5 step 2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SideAdvance {
     /// Every due instant strictly before the target ran; none was a landing.
@@ -95,7 +95,7 @@ pub struct SideOutcome {
     pub host_param_write: bool,
     /// A reaction returned `FINISH`.
     pub finish: bool,
-    /// Event nets with a host waiter (`DiscreteSide::wait`) that fired in the
+    /// Event nets with a host waiter (`DigitalSide::wait`) that fired in the
     /// last microstep. When not empty the instant is suspended: the owner calls
     /// the waiters, queues their writes at this tick (the next microstep) and
     /// calls `run_instant` again at the same tick to continue it (abi.md R7).
@@ -264,7 +264,7 @@ pub enum ObservationKind {
 }
 
 /// The discrete sub-solver as the owner drives it.
-pub trait DiscreteSide {
+pub trait DigitalSide {
     /// A checkpoint of the discrete store, the queue and the side's buffers.
     type Mark;
     /// From initial values at tick `at` (0, or a later start time): zero, commit every `init` and
@@ -325,7 +325,7 @@ pub trait DiscreteSide {
     fn net(&self, _id: u32) -> Option<&[u8]> {
         None
     }
-    /// A discrete net's bytes as the host prints them: [`net`](DiscreteSide::net), or for an array net the bytes of
+    /// A discrete net's bytes as the host prints them: [`net`](DigitalSide::net), or for an array net the bytes of
     /// every element one after another (an element never committed is its initial value), built per call.
     fn net_bytes(&self, id: u32) -> Option<std::borrow::Cow<'_, [u8]>> {
         self.net(id).map(std::borrow::Cow::Borrowed)
