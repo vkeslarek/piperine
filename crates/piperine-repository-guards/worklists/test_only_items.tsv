@@ -99,27 +99,24 @@ crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::sampling_shar
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::zero_width_for	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::zero_width_solves	kept: the Rust host of `piperine-api`
 crates/piperine-transpile/src/runtime/commits.rs::Commits::commit_range	kept: the generated runtime
-crates/piperine-abi/src/shape/specification.rs::DiscretePinSpecification::has_flag	kept: used by ShapeBuilder in T17
-crates/piperine-abi/src/shape/specification.rs::Linkage::analysis_ac	kept: used by ShapeBuilder in T17
-crates/piperine-abi/src/shape/specification.rs::Linkage::analysis_dc	kept: used by ShapeBuilder in T17
-crates/piperine-abi/src/shape/specification.rs::Linkage::analysis_noise	kept: used by ShapeBuilder in T17
-crates/piperine-abi/src/shape/specification.rs::Linkage::analysis_transient	kept: used by ShapeBuilder in T17
-crates/piperine-abi/src/shape/specification.rs::Linkage::is_optional	kept: used by ShapeBuilder in T17
-crates/piperine-abi/src/shape/specification.rs::ReactionSpecification::commit_site	kept: used by ShapeBuilder in T17
-crates/piperine-abi/src/shape/specification.rs::ReactionSpecification::triggered_by	kept: used by ShapeBuilder in T17
-crates/piperine-abi/src/shape/specification.rs::Read::continuous_pin_value	kept: used by ShapeBuilder in T17
-crates/piperine-abi/src/shape/specification.rs::Read::discrete_pin_changed	kept: used by ShapeBuilder in T17
-crates/piperine-abi/src/shape/specification.rs::Read::discrete_pin_previous	kept: used by ShapeBuilder in T17
-crates/piperine-abi/src/shape/specification.rs::Read::element_number	kept: used by ShapeBuilder in T17
-crates/piperine-abi/src/shape/specification.rs::Read::limit_age	kept: used by ShapeBuilder in T17
-crates/piperine-abi/src/shape/specification.rs::Read::limit_previous	kept: used by ShapeBuilder in T17
-crates/piperine-abi/src/shape/specification.rs::Read::minimum_conductance	kept: used by ShapeBuilder in T17
-crates/piperine-abi/src/shape/specification.rs::Read::small_signal_source_value	kept: used by ShapeBuilder in T17
-crates/piperine-abi/src/shape/specification.rs::Read::whole_array	kept: used by ShapeBuilder in T17
-crates/piperine-abi/src/shape/specification.rs::SmallSignalSourceKind::strength_bytes	kept: used by ShapeBuilder in T17
-crates/piperine-abi/src/shape/specification.rs::Write::crossing_value	kept: used by ShapeBuilder in T17
-crates/piperine-abi/src/shape/specification.rs::Write::limit_proposed	kept: used by ShapeBuilder in T17
-crates/piperine-abi/src/shape/specification.rs::Write::operating_point_variable_value	kept: used by ShapeBuilder in T17
-crates/piperine-abi/src/shape/specification.rs::Write::small_signal_source_strength	kept: used by ShapeBuilder in T17
-crates/piperine-abi/src/shape/specification.rs::Write::step_bound	kept: used by ShapeBuilder in T17
-crates/piperine-abi/src/shape/specification.rs::Write::term_delay	kept: used by ShapeBuilder in T17
+crates/piperine-abi/src/shape/builder.rs::ShapeBuilder::operating_point_variable	kept: the authoring surface a device calls; the worked examples of T21 and the producers of step B (T28 onwards) call it
+crates/piperine-abi/src/shape/builder.rs::ShapeBuilder::small_signal_source	kept: the authoring surface a device calls; the worked examples of T21 and the producers of step B (T28 onwards) call it
+crates/piperine-abi/src/shape/specification.rs::Linkage::analysis_ac	kept: the authoring surface a device calls; the worked examples of T21 and the producers of step B (T28 onwards) call it
+crates/piperine-abi/src/shape/specification.rs::Linkage::analysis_dc	kept: the authoring surface a device calls; the worked examples of T21 and the producers of step B (T28 onwards) call it
+crates/piperine-abi/src/shape/specification.rs::Linkage::analysis_noise	kept: the authoring surface a device calls; the worked examples of T21 and the producers of step B (T28 onwards) call it
+crates/piperine-abi/src/shape/specification.rs::Linkage::analysis_transient	kept: the authoring surface a device calls; the worked examples of T21 and the producers of step B (T28 onwards) call it
+crates/piperine-abi/src/shape/specification.rs::ReactionSpecification::commit_site	kept: the authoring surface a device calls; the worked examples of T21 and the producers of step B (T28 onwards) call it
+crates/piperine-abi/src/shape/specification.rs::ReactionSpecification::triggered_by	kept: the authoring surface a device calls; the worked examples of T21 and the producers of step B (T28 onwards) call it
+crates/piperine-abi/src/shape/specification.rs::Read::continuous_pin_value	kept: the authoring surface a device calls; the worked examples of T21 and the producers of step B (T28 onwards) call it
+crates/piperine-abi/src/shape/specification.rs::Read::discrete_pin_changed	kept: the authoring surface a device calls; the worked examples of T21 and the producers of step B (T28 onwards) call it
+crates/piperine-abi/src/shape/specification.rs::Read::discrete_pin_previous	kept: the authoring surface a device calls; the worked examples of T21 and the producers of step B (T28 onwards) call it
+crates/piperine-abi/src/shape/specification.rs::Read::limit_age	kept: the authoring surface a device calls; the worked examples of T21 and the producers of step B (T28 onwards) call it
+crates/piperine-abi/src/shape/specification.rs::Read::limit_previous	kept: the authoring surface a device calls; the worked examples of T21 and the producers of step B (T28 onwards) call it
+crates/piperine-abi/src/shape/specification.rs::Read::minimum_conductance	kept: the authoring surface a device calls; the worked examples of T21 and the producers of step B (T28 onwards) call it
+crates/piperine-abi/src/shape/specification.rs::Read::small_signal_source_value	kept: the authoring surface a device calls; the worked examples of T21 and the producers of step B (T28 onwards) call it
+crates/piperine-abi/src/shape/specification.rs::Read::whole_array	kept: the authoring surface a device calls; the worked examples of T21 and the producers of step B (T28 onwards) call it
+crates/piperine-abi/src/shape/specification.rs::Write::crossing_value	kept: the authoring surface a device calls; the worked examples of T21 and the producers of step B (T28 onwards) call it
+crates/piperine-abi/src/shape/specification.rs::Write::limit_proposed	kept: the authoring surface a device calls; the worked examples of T21 and the producers of step B (T28 onwards) call it
+crates/piperine-abi/src/shape/specification.rs::Write::operating_point_variable_value	kept: the authoring surface a device calls; the worked examples of T21 and the producers of step B (T28 onwards) call it
+crates/piperine-abi/src/shape/specification.rs::Write::small_signal_source_strength	kept: the authoring surface a device calls; the worked examples of T21 and the producers of step B (T28 onwards) call it
+crates/piperine-abi/src/shape/specification.rs::Write::term_delay	kept: the authoring surface a device calls; the worked examples of T21 and the producers of step B (T28 onwards) call it

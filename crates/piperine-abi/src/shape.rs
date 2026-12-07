@@ -5,7 +5,9 @@
 //! view is valid at every moment; once frozen into a `ShapeRef` nothing is
 //! added and nothing moves until the last clone is dropped.
 
+pub mod builder;
 pub mod index;
+pub mod lowering;
 pub mod specification;
 
 use std::marker::PhantomData;

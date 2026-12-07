@@ -51,7 +51,7 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | Crate | Integration targets | Tests in them | Unit tests (in `src/`) | Targets with 3 tests or fewer | Test lines (`tests/`) | Run s |
 |---|---|---|---|---|---|---|
 | `piperine` | 4 | 421 | 0 | 1 | 12518 | 135 |
-| `piperine-abi` | 2 | 53 | 72 | 0 | 2558 | 0 |
+| `piperine-abi` | 2 | 53 | 95 | 0 | 2558 | 0 |
 | `piperine-analog-solver` | 3 | 66 | 45 | 0 | 2202 | 0 |
 | `piperine-api` | 6 | 231 | 79 | 1 | 6487 | 172 |
 | `piperine-cli` | 3 | 130 | 14 | 0 | 3557 | 87 |
@@ -71,7 +71,7 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | `piperine-repository-guards` | 8 | 92 | 83 | 0 | 2911 | 27 |
 | `piperine-solver` | 7 | 299 | 38 | 1 | 9915 | 1 |
 | `piperine-transpile` | 5 | 117 | 62 | 0 | 8639 | 60 |
-| **total** | **80** | **3958** | **400** | **6** | **122035** | **1377** |
+| **total** | **80** | **3958** | **423** | **6** | **122035** | **1377** |
 
 ## Difference
 

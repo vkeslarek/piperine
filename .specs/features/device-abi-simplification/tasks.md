@@ -1245,10 +1245,10 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] one test per row of the lowering table (14)
-- [ ] a function with a write after a stimulus strength and a partial that names it lowers to the right indices
-- [ ] the present authoring surface is untouched
-- [ ] Gate check passes: Quick (`cargo test -p piperine-abi`)
+- [x] one test per row of the lowering table (14)
+- [x] a function with a write after a stimulus strength and a partial that names it lowers to the right indices
+- [x] the present authoring surface is untouched
+- [x] Gate check passes: Quick (`cargo test -p piperine-abi`)
 
 **Tests**: unit
 **Gate**: quick
