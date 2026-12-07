@@ -3,8 +3,8 @@
 //! `reaction`) and thirteen helper attributes that sit beside the author's own declarations. An attribute adds
 //! inherent constants and methods to the author's type and nothing else; the author's item is emitted unchanged.
 //!
-//! Module map: this file holds the four entries, one line each; the expanders and the closed key sets of the
-//! helpers follow in the modules the tasks of the feature add.
+//! Module map: this file holds the four entries, one line each; `arguments` the closed key set of each attribute
+//! (`AttributeArguments`); the expanders follow in the modules the tasks of the feature add.
 //!
 //! Data path: the attribute and the item it is on → `ItemPassThrough` (and, as the tasks of the feature add
 //! them, one expander per attribute, over `proc_macro2` so a unit test calls it without a compiler) → the item
@@ -14,6 +14,8 @@
 //! never depends on it and never re-exports it.
 
 #![deny(missing_docs)]
+
+pub mod arguments;
 
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as Tokens;

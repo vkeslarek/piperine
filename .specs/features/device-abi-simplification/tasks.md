@@ -1372,9 +1372,9 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] `the_catalogue_is_four_macros_and_thirteen_helpers` lists the names and their keys
-- [ ] an unknown key is error E10 with the allowed keys
-- [ ] Gate check passes: Quick (`cargo test -p piperine-abi-macros --lib`)
+- [x] `the_catalogue_is_four_macros_and_thirteen_helpers` lists the names and their keys
+- [x] an unknown key is error E10 with the allowed keys
+- [x] Gate check passes: Quick (`cargo test -p piperine-abi-macros --lib`)
 
 **Tests**: unit
 **Gate**: quick

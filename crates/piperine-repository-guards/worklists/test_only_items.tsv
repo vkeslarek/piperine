@@ -99,8 +99,6 @@ crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::sampling_shar
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::zero_width_for	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::zero_width_solves	kept: the Rust host of `piperine-api`
 crates/piperine-transpile/src/runtime/commits.rs::Commits::commit_range	kept: the generated runtime
-crates/piperine-abi/src/shape/builder.rs::ShapeBuilder::operating_point_variable	kept: the authoring surface a device calls; the worked examples of T21 and the producers of step B (T28 onwards) call it
-crates/piperine-abi/src/shape/builder.rs::ShapeBuilder::small_signal_source	kept: the authoring surface a device calls; the worked examples of T21 and the producers of step B (T28 onwards) call it
 crates/piperine-abi/src/shape/specification.rs::Linkage::analysis_ac	kept: the authoring surface a device calls; the worked examples of T21 and the producers of step B (T28 onwards) call it
 crates/piperine-abi/src/shape/specification.rs::Linkage::analysis_dc	kept: the authoring surface a device calls; the worked examples of T21 and the producers of step B (T28 onwards) call it
 crates/piperine-abi/src/shape/specification.rs::Linkage::analysis_noise	kept: the authoring surface a device calls; the worked examples of T21 and the producers of step B (T28 onwards) call it
@@ -121,4 +119,4 @@ crates/piperine-abi/src/shape/specification.rs::Write::term_delay	kept: the auth
 crates/piperine-abi/src/device.rs::Fault::needs_another_shape	kept: a device of the authoring surface returns it from evaluate; the producers of step B (T28 onwards) call it
 crates/piperine-abi/src/raw/calls.rs::CallModule::implemented_by	kept: the device types of the worked examples of T21 and of the libraries the transpiler prints from T28 are made with it
 crates/piperine-abi/src/raw/calls.rs::CallModule::made_by	kept: the device types of the producers of step B that carry data (the interpreter, T28) are made with it
-crates/piperine-abi-macros/src/lib.rs::::shape_tables	kept: a proc-macro entry that the compiler calls where an attribute is written; the expansion tests of T26 write it
+crates/piperine-abi-macros/src/arguments.rs::AttributeName::is_macro	kept: the catalogue the expanders of T26 to T41 consult to tell an entry from a helper

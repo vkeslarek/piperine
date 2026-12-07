@@ -52,7 +52,7 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 |---|---|---|---|---|---|---|
 | `piperine` | 4 | 421 | 0 | 1 | 12518 | 135 |
 | `piperine-abi` | 2 | 60 | 110 | 0 | 2852 | 0 |
-| `piperine-abi-macros` | 0 | 0 | 2 | 0 | 0 | 0 |
+| `piperine-abi-macros` | 0 | 0 | 13 | 0 | 0 | 0 |
 | `piperine-analog-solver` | 3 | 66 | 45 | 0 | 2202 | 0 |
 | `piperine-api` | 6 | 231 | 79 | 1 | 6487 | 172 |
 | `piperine-cli` | 3 | 130 | 14 | 0 | 3557 | 87 |
