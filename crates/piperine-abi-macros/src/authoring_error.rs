@@ -1,5 +1,5 @@
 //! The ten ways an attribute can be misused that `rustc` cannot judge (errors E1 to E10 of the
-//! specification), each with its message and the span of the offending token. The macro checks the shape of a
+//! specification, and the counterparts of E1 and E2 for the fields of a `#[shape_tables]` struct), each with its message and the span of the offending token. The macro checks the shape of a
 //! declaration and nothing else: an aspect that does not exist, or an index of the wrong table, is `rustc`'s own
 //! error on the author's token.
 
@@ -54,9 +54,23 @@ pub enum AuthoringError {
         /// Its span.
         span: Span,
     },
+    /// E1's counterpart for fields: a field of a `#[shape_tables]` struct with no table attribute.
+    FieldWithoutTable {
+        /// The field.
+        name: String,
+        /// Its span.
+        span: Span,
+    },
     /// E2: two ABI attributes on one parameter.
     ParameterWithTwoAttributes {
         /// The parameter.
+        name: String,
+        /// The second attribute's span.
+        span: Span,
+    },
+    /// E2's counterpart for fields: two table attributes on one field of a `#[shape_tables]` struct.
+    FieldWithTwoTables {
+        /// The field.
         name: String,
         /// The second attribute's span.
         span: Span,
@@ -129,8 +143,8 @@ impl AuthoringError {
     /// The number of the error in the specification's table, `E1` to `E10`.
     pub const fn number(&self) -> &'static str {
         match self {
-            AuthoringError::ParameterWithoutAttribute { .. } => "E1",
-            AuthoringError::ParameterWithTwoAttributes { .. } => "E2",
+            AuthoringError::ParameterWithoutAttribute { .. } | AuthoringError::FieldWithoutTable { .. } => "E1",
+            AuthoringError::ParameterWithTwoAttributes { .. } | AuthoringError::FieldWithTwoTables { .. } => "E2",
             AuthoringError::UnknownGradientTarget { .. } => "E3",
             AuthoringError::GradientLengthMismatch { .. } => "E4",
             AuthoringError::WrongParameterMode { .. } => "E5",
@@ -146,7 +160,9 @@ impl AuthoringError {
     pub fn span(&self) -> Span {
         match self {
             AuthoringError::ParameterWithoutAttribute { span, .. }
+            | AuthoringError::FieldWithoutTable { span, .. }
             | AuthoringError::ParameterWithTwoAttributes { span, .. }
+            | AuthoringError::FieldWithTwoTables { span, .. }
             | AuthoringError::UnknownGradientTarget { span, .. }
             | AuthoringError::GradientLengthMismatch { span, .. }
             | AuthoringError::WrongParameterMode { span, .. }
@@ -175,8 +191,16 @@ impl fmt::Display for AuthoringError {
             AuthoringError::ParameterWithoutAttribute { name, .. } => {
                 write!(formatter, "`{name}` is neither read nor written: add #[read(...)], #[write(...)], #[partials(...)] or #[commit_site(...)]")
             }
+            AuthoringError::FieldWithoutTable { name, .. } => write!(
+                formatter,
+                "`{name}` is in no table: add #[continuous_pin(...)], #[discrete_pin(...)], #[event_pin(...)], #[term(...)], #[limit], \
+                 #[small_signal_source(...)], #[crossing(...)], #[operating_point_variable(...)] or #[trace(...)]"
+            ),
             AuthoringError::ParameterWithTwoAttributes { name, .. } => {
                 write!(formatter, "`{name}` has two ABI attributes; a parameter is one entry of one list")
+            }
+            AuthoringError::FieldWithTwoTables { name, .. } => {
+                write!(formatter, "`{name}` has two table attributes; a field is one entry of one table")
             }
             AuthoringError::UnknownGradientTarget { name, function, list, .. } => {
                 write!(formatter, "`{name}` is not a {} parameter of `{function}`", list.attribute())
@@ -228,8 +252,17 @@ mod tests {
                     "`vd` is neither read nor written: add #[read(...)], #[write(...)], #[partials(...)] or #[commit_site(...)]",
                 ),
                 (
+                    AuthoringError::FieldWithoutTable { name: "p".into(), span },
+                    "`p` is in no table: add #[continuous_pin(...)], #[discrete_pin(...)], #[event_pin(...)], #[term(...)], #[limit], \
+                     #[small_signal_source(...)], #[crossing(...)], #[operating_point_variable(...)] or #[trace(...)]",
+                ),
+                (
                     AuthoringError::ParameterWithTwoAttributes { name: "vd".into(), span },
                     "`vd` has two ABI attributes; a parameter is one entry of one list",
+                ),
+                (
+                    AuthoringError::FieldWithTwoTables { name: "p".into(), span },
+                    "`p` has two table attributes; a field is one entry of one table",
                 ),
                 (
                     AuthoringError::UnknownGradientTarget { name: "x".into(), function: "current".into(), list: GradientList::Write, span },

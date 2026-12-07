@@ -4,19 +4,20 @@
 //! inherent constants and methods to the author's type and nothing else; the author's item is emitted unchanged.
 //!
 //! Module map: this file holds the four entries, one line each; `arguments` the closed key set of each attribute
-//! (`AttributeArguments`); `authoring_error` the ten errors (`AuthoringError`); `expansion_golden` (tests only) the golden files and the audit of an expansion (`ExpansionGolden`, `ExpansionAudit`); the expanders follow in the modules the tasks of the feature add.
+//! (`AttributeArguments`); `authoring_error` the ten errors (`AuthoringError`); `shape_tables` the expansion of `#[shape_tables]` (`ShapeTablesExpansion`); `expansion_golden` (tests only) the golden files and the audit of an expansion (`ExpansionGolden`, `ExpansionAudit`); the expanders follow in the modules the tasks of the feature add.
 //!
-//! Data path: the attribute and the item it is on → `ItemPassThrough` (and, as the tasks of the feature add
-//! them, one expander per attribute, over `proc_macro2` so a unit test calls it without a compiler) → the item
-//! with its inherent additions.
+//! Data path: the attribute and the item it is on → its expander, over `proc_macro2` so a unit test calls it
+//! without a compiler (`ShapeTablesExpansion` for `#[shape_tables]`; `ItemPassThrough` for the other three until
+//! the tasks of the feature add theirs) → the item with its inherent additions.
 //!
 //! No crate of the tree depends on this one except as a dev-dependency of its own tests; the device ABI crate
 //! never depends on it and never re-exports it.
 
 #![deny(missing_docs)]
 
-pub mod arguments;
-pub mod authoring_error;
+mod arguments;
+mod authoring_error;
+mod shape_tables;
 #[cfg(test)]
 mod expansion_golden;
 
@@ -39,8 +40,8 @@ impl ItemPassThrough {
 
 /// On a struct whose fields are typed table indices: adds `declare`, which adds each field's entry to a shape.
 #[proc_macro_attribute]
-pub fn shape_tables(_attribute: TokenStream, item: TokenStream) -> TokenStream {
-    ItemPassThrough::expand(item.into()).into()
+pub fn shape_tables(attribute: TokenStream, item: TokenStream) -> TokenStream {
+    shape_tables::ShapeTablesExpansion::expand_or_refuse(attribute.into(), item.into()).into()
 }
 
 /// On an inherent `impl` block: adds the index constants and the dispatch of its functions and reactions.

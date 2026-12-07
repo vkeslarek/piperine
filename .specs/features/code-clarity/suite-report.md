@@ -52,7 +52,7 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 |---|---|---|---|---|---|---|
 | `piperine` | 4 | 421 | 0 | 1 | 12518 | 135 |
 | `piperine-abi` | 2 | 60 | 110 | 0 | 2852 | 0 |
-| `piperine-abi-macros` | 0 | 0 | 27 | 0 | 3 | 0 |
+| `piperine-abi-macros` | 0 | 0 | 37 | 0 | 49 | 0 |
 | `piperine-analog-solver` | 3 | 66 | 45 | 0 | 2202 | 0 |
 | `piperine-api` | 6 | 231 | 79 | 1 | 6487 | 172 |
 | `piperine-cli` | 3 | 130 | 14 | 0 | 3557 | 87 |
@@ -72,7 +72,7 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | `piperine-repository-guards` | 9 | 94 | 83 | 1 | 2962 | 27 |
 | `piperine-solver` | 7 | 299 | 38 | 1 | 9915 | 1 |
 | `piperine-transpile` | 5 | 117 | 62 | 0 | 8639 | 60 |
-| **total** | **80** | **3971** | **438** | **6** | **122500** | **1377** |
+| **total** | **80** | **3971** | **448** | **6** | **122546** | **1377** |
 
 ## Difference
 

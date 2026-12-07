@@ -1433,9 +1433,9 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] the expansion of a struct of three pins equals its golden file and passes the audit
-- [ ] a field with no table attribute is error E1's counterpart for fields, at the field
-- [ ] Gate check passes: Quick (`cargo test -p piperine-abi-macros`)
+- [x] the expansion of a struct of three pins equals its golden file and passes the audit
+- [x] a field with no table attribute is error E1's counterpart for fields, at the field
+- [x] Gate check passes: Quick (`cargo test -p piperine-abi-macros`)
 
 **Tests**: unit
 **Gate**: quick
