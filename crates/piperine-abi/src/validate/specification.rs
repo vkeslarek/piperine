@@ -1,10 +1,11 @@
 //! The validator of the specification (ABI §10): rules V1 to V7 and V9 over a [`RawShapeTables`], each rule one pass
 //! over every entry, the passes in the order of the rules, so that no list is walked before it is known to be
-//! readable and no constant is interpreted before it is known. V8, the access table, is a pass of its own
-//! (`access.rs`) that runs between V7 and V9.
+//! readable and no constant is interpreted before it is known. V8, the access table, is the pass of `access.rs`, which
+//! runs between V7 and V9.
 
 use std::collections::HashSet;
 
+use super::access::AccessCheck;
 use super::aspect_facts::{AspectBytes, AspectFacts};
 use super::entries::{AspectUse, Entry};
 use super::{RawRefusal, RawRule};
@@ -17,7 +18,7 @@ use crate::raw::{
 #[derive(Debug)]
 pub struct RawValidator<'s> {
     /// The shape every pass reads.
-    shape: &'s RawShapeTables<'s>,
+    pub(super) shape: &'s RawShapeTables<'s>,
 }
 
 impl<'s> RawValidator<'s> {
@@ -31,12 +32,12 @@ impl<'s> RawValidator<'s> {
         validator.linkage_not_allowed()?;
         validator.linkage_repeated()?;
         validator.values_not_as_required()?;
-        validator.access_not_allowed()?;
+        AccessCheck::over(shape).run()?;
         validator.limit_correction_check()
     }
 
     /// Every entry of the shape, in table order.
-    fn entries(&self) -> Vec<Entry<'s>> {
+    pub(super) fn entries(&self) -> Vec<Entry<'s>> {
         Entry::all(self.shape)
     }
 
@@ -46,7 +47,7 @@ impl<'s> RawValidator<'s> {
     }
 
     /// The number of elements of a discrete pin: none for a single value.
-    fn element_count(pin: &crate::raw::RawDiscretePin<'_>) -> Option<u64> {
+    pub(super) fn element_count(pin: &crate::raw::RawDiscretePin<'_>) -> Option<u64> {
         (pin.present & 2 != 0).then_some(pin.element_count)
     }
 
@@ -488,12 +489,5 @@ impl<'s> RawValidator<'s> {
             function.reads.get(partial.read as usize).is_some_and(|read| AspectFacts::is_of_limit(read.aspect) && limits.contains(&read.index))
         });
         against.then(|| "OWNS_LIMIT_CORRECTION with a partial against the limit it writes".into())
-    }
-}
-
-impl RawValidator<'_> {
-    /// V8: the pass is added by the access table (`access.rs`); until it is, nothing is refused here.
-    fn access_not_allowed(&self) -> Result<(), RawRefusal> {
-        Ok(())
     }
 }

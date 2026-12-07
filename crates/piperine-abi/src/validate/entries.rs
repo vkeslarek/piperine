@@ -5,7 +5,7 @@ use crate::raw::{
     RawLinkage, ShapeLayout, RawContinuousPin, RawCrossing, RawDiscretePin, RawEventPin, RawFunction, RawLimit, RawOperatingPointVariable, RawReaction,
     RawShapeTables, RawSmallSignalSource, RawTerm, RawTrace,
 };
-use super::{RawRefusal, RawRule};
+use super::{AccessMode, RawRefusal, RawRule};
 
 /// One entry of one table of a shape.
 #[derive(Clone, Copy, Debug)]
@@ -120,22 +120,24 @@ pub(crate) struct AspectUse {
     pub index: u32,
     /// The element of an array; 0 where the use has none.
     pub element: u64,
+    /// Whether the use reads, writes or commits.
+    pub mode: AccessMode,
 }
 
 impl AspectUse {
     /// The use that read `position` of an entry makes.
     fn read(position: usize, read: &crate::raw::RawRead) -> AspectUse {
-        AspectUse { what: format!("read {position}"), aspect: read.aspect, index: read.index, element: read.element }
+        AspectUse { what: format!("read {position}"), aspect: read.aspect, index: read.index, element: read.element, mode: AccessMode::Read }
     }
 
     /// The use that write `position` of a function makes.
     fn write(position: usize, write: &crate::raw::RawWrite) -> AspectUse {
-        AspectUse { what: format!("write {position}"), aspect: write.aspect, index: write.index, element: 0 }
+        AspectUse { what: format!("write {position}"), aspect: write.aspect, index: write.index, element: 0, mode: AccessMode::Write }
     }
 
     /// The use that the target of commit site `position` makes.
     fn commit_target(position: usize, write: &crate::raw::RawWrite) -> AspectUse {
-        AspectUse { what: format!("commit site {position}"), aspect: write.aspect, index: write.index, element: 0 }
+        AspectUse { what: format!("commit site {position}"), aspect: write.aspect, index: write.index, element: 0, mode: AccessMode::CommitTarget }
     }
 }
 

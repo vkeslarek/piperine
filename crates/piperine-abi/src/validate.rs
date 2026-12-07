@@ -7,11 +7,13 @@
 
 use std::fmt;
 
+mod access;
 mod aspect_facts;
 mod entries;
 mod refusal;
 mod specification;
 
+pub use access::{AccessUser, AccessMode, AccessCell, AccessRow, AccessTable};
 pub use refusal::{RawRefusal, RawRule};
 pub use specification::RawValidator;
 

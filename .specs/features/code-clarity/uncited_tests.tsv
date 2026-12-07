@@ -494,3 +494,4 @@ piperine-abi	(unit tests) shape/present_numbering.rs	a_stimulus_strength_is_two_
 piperine-abi	contract	a_partial_of_the_view_reaches_the_present_partial_through_the_frame_map	kept: cited by the device-abi-simplification proof ledger at T87
 piperine-abi	contract	the_frame_map_is_a_bijection_onto_the_present_cells_of_every_fixture_shape	kept: cited by the device-abi-simplification proof ledger at T87
 piperine-abi	contract	an_empty_shape_and_the_empty_layout_are_valid	kept: the validator passes a shape of 11 empty tables, which no other case builds
+piperine-abi	contract	the_conditions_of_the_access_table_and_the_two_kinds_of_function_are_enforced	kept: the three conditions of 7.3, the delay of a term and the mixed function, which the cell-by-cell test does not reach

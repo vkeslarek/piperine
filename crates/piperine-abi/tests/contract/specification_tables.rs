@@ -15,6 +15,22 @@ pub struct ListedStruct {
     pub size: Option<usize>,
 }
 
+/// One row of the table of ABI §7.3 as the specification gives it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListedAccess {
+    /// The names of the aspect_names of the row.
+    pub aspect_names: Vec<String>,
+    /// The text of the cells of the analog function, the digital function and the reaction.
+    pub cells: [String; 3],
+}
+
+impl ListedAccess {
+    /// Whether the cell of column `column` says the actor may `word` (`read`, `write` or `commit target`).
+    pub fn says(&self, column: usize, word: &str) -> bool {
+        self.cells[column].contains(word)
+    }
+}
+
 /// The structs and the constants of Parts I to III.
 #[derive(Debug)]
 pub struct SpecificationTables {
@@ -24,6 +40,8 @@ pub struct SpecificationTables {
     pub groups: BTreeMap<String, BTreeMap<String, u64>>,
     /// The named values that stand where an index or an element is expected.
     pub named_values: BTreeMap<String, u64>,
+    /// The rows of the table of ABI §7.3.
+    pub access_rows: Vec<ListedAccess>,
     /// The text of Part I, for the statement about the symbol.
     pub part_one: String,
     /// The text of Part IV, for the statement about the version.
@@ -45,7 +63,7 @@ impl SpecificationTables {
     /// Reads Parts I, II and III.
     pub fn read() -> Self {
         let parts = [Self::part("part_i_packaging.md"), Self::part("part_ii_tables.md"), Self::part("part_iii_code.md")];
-        let mut tables = SpecificationTables { structs: Vec::new(), groups: BTreeMap::new(), named_values: BTreeMap::new(), part_one: parts[0].clone(), part_four: Self::part("part_iv_conformance.md") };
+        let mut tables = SpecificationTables { structs: Vec::new(), groups: BTreeMap::new(), named_values: BTreeMap::new(), access_rows: AccessReader::rows(&parts[2]), part_one: parts[0].clone(), part_four: Self::part("part_iv_conformance.md") };
         for text in &parts {
             tables.structs.extend(ListingReader::structs(text));
             tables.structs.extend(ListingReader::view_rows(text));
@@ -241,5 +259,28 @@ impl ConstantReader {
             other => panic!("an expression of {other} is not one the reader knows"),
         };
         maximum - minus
+    }
+}
+
+/// Reads the table of ABI §7.3.
+struct AccessReader;
+
+impl AccessReader {
+    /// The rows of the table that follows the header `| Aspect | Analog function |`.
+    fn rows(text: &str) -> Vec<ListedAccess> {
+        let mut lines = text.lines().skip_while(|line| !line.starts_with("| Aspect | Analog function |"));
+        lines.next();
+        lines.next();
+        lines.take_while(|line| line.starts_with('|')).filter_map(Self::row).collect()
+    }
+
+    /// One row: the backticked names of the first cell, and the three cells after it.
+    fn row(line: &str) -> Option<ListedAccess> {
+        let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+        if cells.len() != 6 {
+            return None;
+        }
+        let aspect_names = cells[1].split('`').skip(1).step_by(2).map(|name| name.to_string()).collect();
+        Some(ListedAccess { aspect_names, cells: [cells[2].to_string(), cells[3].to_string(), cells[4].to_string()] })
     }
 }

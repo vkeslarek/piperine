@@ -16,7 +16,9 @@ use piperine_abi::raw::{
     RawRead, RawReaction, RawCommitSite, RawShapeTables, RawSmallSignalSource, RawTerm, RawTrace, RawWrite, SESSION_DEFAULT, ShapeField, ShapeLayout, Str,
     WHOLE_ARRAY, aspect, discrete_pin_flag, function_flag, leaf, linkage_kind, small_signal_source_kind, term_operator,
 };
-use piperine_abi::validate::{RawRefusal, RawRule, RawValidator};
+use piperine_abi::validate::{AccessUser, AccessMode, AccessTable, RawRefusal, RawRule, RawValidator};
+
+use crate::specification_tables::SpecificationTables;
 
 /// The specs of a shape, mutable before it is built.
 #[derive(Clone, Default)]
@@ -815,7 +817,9 @@ fn an_element_on_a_read_that_takes_none_is_refused() {
         assert_eq!((refusal.rule, refusal.table, refusal.name.as_str()), (RawRule::NotApplicable, "functions", "f"), "aspect {aspect}");
     }
     let taken = SpecifiedShape::valid().with_extra_read(RawRead { aspect: aspect::DISCRETE_PIN_PREVIOUS, index: 2, element: 2 });
-    assert_eq!(taken.refusal(), None, "an element of an array is taken by the three aspects of a discrete pin");
+    assert_eq!(taken.refusal().map(|refusal| refusal.rule), Some(RawRule::AccessNotAllowed), "V4 lets an element of an array through, and V8 refuses it in analog code");
+    let reaction = Cases::changed(|s| s.reactions[0].reads = Leaked::list(vec![RawRead { aspect: aspect::DISCRETE_PIN_PREVIOUS, index: 2, element: 2 }]));
+    assert_eq!(reaction.refusal(), None, "an element of an array is taken by the three aspects of a discrete pin");
 }
 
 #[test]
@@ -836,4 +840,142 @@ fn an_empty_shape_and_the_empty_layout_are_valid() {
     };
     assert_eq!(RawValidator::check(&empty), Ok(()));
     assert_eq!(NONE.size, 0);
+}
+
+
+// ─── Rule V8: the access table of ABI §7.3 ──────────────────────────────────────────────────────────────────────────
+
+/// One use of an aspect, as a shape that holds only it.
+struct AccessUse {
+    user: AccessUser,
+    mode: AccessMode,
+    aspect: u32,
+}
+
+impl AccessUse {
+    /// The valid shape with one more function or reaction that makes this use; none where the definition of a kind of
+    /// function makes the cell impossible to build: an analog function does not write a pin.
+    fn shape(&self) -> Option<SpecifiedShape> {
+        let mut shape = SpecifiedShape::valid();
+        shape.terms[0].operator = term_operator::DELAY;
+        let read = RawRead { aspect: self.aspect, index: 0, element: 0 };
+        let write = RawWrite { aspect: self.aspect, index: 0 };
+        let pins = matches!(self.aspect, aspect::DISCRETE_PIN_VALUE | aspect::EVENT_PIN_FIRED);
+        let firing = Rows::write(aspect::EVENT_PIN_FIRED, 0);
+        match (self.user, self.mode) {
+            (AccessUser::AnalogFunction, AccessMode::Read) => shape.functions.push(Rows::function("cell", "t.msl:20:1", vec![read], vec![Rows::write(aspect::TERM_VALUE, 0)], vec![])),
+            (AccessUser::DigitalFunction, AccessMode::Read) => shape.functions.push(Rows::function("cell", "t.msl:20:1", vec![read], vec![firing], vec![])),
+            (AccessUser::AnalogFunction, AccessMode::Write) if !pins => shape.functions.push(Rows::function("cell", "t.msl:20:1", vec![], vec![write], vec![])),
+            (AccessUser::DigitalFunction, AccessMode::Write) => shape.functions.push(Rows::function("cell", "t.msl:20:1", vec![], vec![firing, write], vec![])),
+            (AccessUser::Reaction, AccessMode::Read) => shape.reactions.push(Self::reaction(vec![read], vec![])),
+            (AccessUser::Reaction, AccessMode::CommitTarget) => shape.reactions.push(Self::reaction(vec![], vec![RawCommitSite { target: write, offset: 0, length: 0, flags: 0, minimum_delay: 0.0 }])),
+            _ => return None,
+        }
+        Some(shape)
+    }
+
+    /// A reaction that listens to the clock.
+    fn reaction(reads: Vec<RawRead>, sites: Vec<RawCommitSite>) -> RawReaction<'static> {
+        RawReaction {
+            name: Str::from_static("cell"),
+            origin: Str::from_static("t.msl:20:1"),
+            flags: 0,
+            triggering_events: Leaked::list(vec![0]),
+            reads: Leaked::list(reads),
+            commit_sites: Leaked::list(sites),
+        }
+    }
+}
+
+/// The three cells of ABI §7.3, by column.
+struct Columns;
+
+impl Columns {
+    /// The users in the order of the columns of the table.
+    const USERS: [AccessUser; 3] = [AccessUser::AnalogFunction, AccessUser::DigitalFunction, AccessUser::Reaction];
+
+    /// The modes and the word that the table uses for each.
+    const MODES: [(AccessMode, &'static str); 3] = [(AccessMode::Read, "read"), (AccessMode::Write, "write"), (AccessMode::CommitTarget, "commit target")];
+
+    /// The number of the aspect the specification calls `name`.
+    fn aspect_number(name: &str) -> u32 {
+        let groups = piperine_abi::raw::SpecifiedConstants::groups();
+        let group = groups.iter().find(|group| group.name == "aspect").expect("the aspect group");
+        group.constants.iter().find(|(constant, _)| *constant == name).map(|(_, value)| *value as u32).unwrap_or_else(|| panic!("no aspect {name}"))
+    }
+}
+
+#[test]
+fn every_cell_outside_the_access_table_of_the_specification_is_refused() {
+    let specification = SpecificationTables::read();
+    assert_eq!(specification.access_rows.len(), 13, "the table of 7.3 has thirteen rows");
+    assert_eq!(AccessTable::ROWS.len(), 13);
+    let mut tried = 0;
+    let mut refused = 0;
+    for row in &specification.access_rows {
+        for name in &row.aspect_names {
+            let number = Columns::aspect_number(name);
+            for (column, user) in Columns::USERS.into_iter().enumerate() {
+                for (mode, word) in Columns::MODES {
+                    let allowed = row.says(column, word);
+                    assert_eq!(AccessTable::allows(user, number, mode), allowed, "{name} {user:?} {word}: the data and the specification differ");
+                    let Some(shape) = (AccessUse { user, mode, aspect: number }).shape() else { continue };
+                    let refusal = shape.refusal();
+                    tried += 1;
+                    refused += usize::from(!allowed);
+                    match (allowed, refusal) {
+                        (true, None) | (false, Some(RawRefusal { rule: RawRule::AccessNotAllowed, .. })) => {}
+                        (allowed, other) => panic!("{name} {user:?} {word}: allowed {allowed}, validated as {other:?}"),
+                    }
+                }
+            }
+        }
+    }
+    assert!(tried >= 100 && refused > 50, "the cells were tried: {tried}, of which {refused} refused");
+    let named: usize = specification.access_rows.iter().map(|row| row.aspect_names.len()).sum();
+    assert_eq!(named, 24, "every aspect is in a row of the table");
+}
+
+#[test]
+fn an_analog_function_that_reads_an_array_is_refused() {
+    let read_array = |element| SpecifiedShape::valid().with_extra_read(RawRead { aspect: aspect::DISCRETE_PIN_VALUE, index: 2, element });
+    for element in [0, 1, WHOLE_ARRAY] {
+        let refusal = read_array(element).refusal().unwrap_or_else(|| panic!("element {element} of an array read by an analog function"));
+        assert_eq!((refusal.rule, refusal.table, refusal.name.as_str()), (RawRule::AccessNotAllowed, "functions", "f"), "element {element}");
+    }
+    let mut mirror = SpecifiedShape::valid();
+    mirror.discrete_pins[2].present = 0;
+    mirror.discrete_pins[2].element_count = 0;
+    let single = mirror.with_extra_read(RawRead { aspect: aspect::DISCRETE_PIN_VALUE, index: 2, element: 0 });
+    assert_eq!(single.refusal(), None, "the single-valued mirror of an element is read instead");
+    let reaction = Cases::changed(|s| s.reactions[0].reads = Leaked::list(vec![RawRead { aspect: aspect::DISCRETE_PIN_VALUE, index: 2, element: WHOLE_ARRAY }]));
+    assert_eq!(reaction.refusal(), None, "a reaction reads an array");
+}
+
+#[test]
+fn the_conditions_of_the_access_table_and_the_two_kinds_of_function_are_enforced() {
+    let access = |shape: SpecifiedShape| shape.refusal().map(|refusal| refusal.rule);
+    let digital = |reads: Vec<RawRead>, writes: Vec<RawWrite>| Rows::function("d", "t.msl:21:1", reads, writes, vec![]);
+    let with = |function: RawFunction<'static>| {
+        let mut shape = SpecifiedShape::valid();
+        shape.functions.push(function);
+        shape
+    };
+    let changed = Rows::read(aspect::DISCRETE_PIN_CHANGED, 1);
+    assert_eq!(access(with(digital(vec![changed], vec![Rows::write(aspect::EVENT_PIN_FIRED, 0)]))), None, "condition 1 allows a firing");
+    assert_eq!(access(with(digital(vec![changed], vec![Rows::write(aspect::DISCRETE_PIN_VALUE, 1)]))), Some(RawRule::AccessNotAllowed), "condition 1");
+    let mut untracked = with(digital(vec![Rows::read(aspect::DISCRETE_PIN_VALUE, 1)], vec![Rows::write(aspect::EVENT_PIN_FIRED, 0)]));
+    untracked.discrete_pins[1].flags = discrete_pin_flag::UNTRACKED;
+    assert_eq!(access(untracked.clone()), Some(RawRule::AccessNotAllowed), "condition 2 for a function");
+    untracked.functions.pop();
+    assert_eq!(access(untracked.clone()), None, "a reaction reads the value of an untracked pin");
+    untracked.reactions[0].reads = Leaked::list(vec![Rows::read(aspect::DISCRETE_PIN_PREVIOUS, 1)]);
+    assert_eq!(access(untracked), Some(RawRule::AccessNotAllowed), "and only its value");
+    let both = with(digital(vec![], vec![Rows::write(aspect::DISCRETE_PIN_VALUE, 1), Rows::write(aspect::TERM_VALUE, 0)]));
+    assert_eq!(access(both), Some(RawRule::AccessNotAllowed), "a function writes pins or analog tables, not both");
+    let delayed = SpecifiedShape::valid().with_extra_write(Rows::write(aspect::TERM_DELAY, 0));
+    assert_eq!(access(delayed.clone()), Some(RawRule::AccessNotAllowed), "the delay of a term that is not a DELAY");
+    let mut delay_term = delayed;
+    delay_term.terms[0].operator = term_operator::DELAY;
+    assert_eq!(access(delay_term), None);
 }
