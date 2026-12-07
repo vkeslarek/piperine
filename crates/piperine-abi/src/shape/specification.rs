@@ -1031,6 +1031,12 @@ pub struct CommitSiteSpecification {
 }
 
 impl CommitSiteSpecification {
+    /// A site on `target`, committing `length` bytes from `offset`: the form the attributes write, which name the
+    /// target by its aspect.
+    pub const fn new(target: Write, offset: u32, length: u32) -> Self {
+        Self { target, offset, length, replaces_pending: false, minimum_delay: 0.0 }
+    }
+
     /// A site that commits `length` bytes from `offset` of a discrete pin.
     pub const fn discrete_pin(pin: DiscretePinIndex, offset: u32, length: u32) -> Self {
         Self { target: Write::discrete_pin_value(pin), offset, length, replaces_pending: false, minimum_delay: 0.0 }

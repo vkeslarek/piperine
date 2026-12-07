@@ -14,7 +14,7 @@
 //! parameter, each gradient's names checked against the reads and writes) → `FunctionExpansion::expand` → the
 //! method and its two companions.
 
-mod parameter;
+pub(crate) mod parameter;
 
 use std::collections::BTreeSet;
 
@@ -22,11 +22,12 @@ use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
 use syn::ext::IdentExt;
 use syn::spanned::Spanned;
-use syn::{FnArg, GenericArgument, Ident, ImplItemFn, LitStr, PathArguments, ReturnType, Type};
+use syn::{FnArg, Ident, ImplItemFn, LitStr};
 
 use crate::arguments::{AttributeArguments, AttributeName};
-use crate::authoring_error::{AuthoringError, ReturnKind};
+use crate::authoring_error::ReturnKind;
 use crate::origin::OriginStamp;
+use crate::signature::MethodSignature;
 use parameter::FunctionParameter;
 
 /// A `#[function]` method, read: the author's method without its parameter attributes, the function's name and
@@ -50,7 +51,7 @@ impl FunctionExpansion {
         let arguments = AttributeArguments::parse(AttributeName::Function, attribute)?;
         let mut item: ImplItemFn =
             syn::parse2(item).map_err(|error| syn::Error::new(error.span(), "#[function] is on a method of the device"))?;
-        FunctionSignature::check(&item)?;
+        MethodSignature::check(&item, ReturnKind::Function)?;
         let name = match arguments.field("name") {
             Some(written) => syn::parse2::<LitStr>(quote!(#written))
                 .map_err(|_| syn::Error::new(written.span(), "`name` is a string literal: name = \"…\""))?
@@ -224,72 +225,6 @@ impl FunctionExpansion {
     /// The specification being built, named so that no parameter of the author's can shadow it.
     fn specification_variable() -> Ident {
         Ident::new("specification", Span::mixed_site())
-    }
-}
-
-/// The checks of a method's signature that `rustc` cannot make for the attribute.
-struct FunctionSignature;
-
-impl FunctionSignature {
-    /// A plain method (E9) that returns `Result<(), Fault>` (E8).
-    fn check(item: &ImplItemFn) -> syn::Result<()> {
-        Self::plain(item)?;
-        Self::returns_unit_result(&item.sig.output, item.sig.paren_token.span.close())
-    }
-
-    /// No `async`, no `unsafe`, no generic and a `&self` receiver: else E9, at the offending token.
-    fn plain(item: &ImplItemFn) -> syn::Result<()> {
-        let signature = &item.sig;
-        let refused = |span: Span| AuthoringError::NotAPlainMethod { span }.to_parse_error();
-        if let Some(token) = &signature.asyncness {
-            return Err(refused(token.span));
-        }
-        if let Some(token) = &signature.unsafety {
-            return Err(refused(token.span));
-        }
-        if !signature.generics.params.is_empty() || signature.generics.where_clause.is_some() {
-            return Err(refused(signature.generics.span()));
-        }
-        match signature.receiver() {
-            Some(receiver) if receiver.reference.is_some() && receiver.mutability.is_none() && receiver.colon_token.is_none() => Ok(()),
-            Some(receiver) => Err(refused(receiver.span())),
-            None => Err(refused(signature.ident.span())),
-        }
-    }
-
-    /// The return type `Result<(), Fault>`, written with any path to either: else E8, at the return type (or, when
-    /// none is written, just after the parameters).
-    fn returns_unit_result(output: &ReturnType, after_parameters: Span) -> syn::Result<()> {
-        let refused = |span: Span| AuthoringError::WrongReturnType { kind: ReturnKind::Function, span }.to_parse_error();
-        let ReturnType::Type(_, written) = output else {
-            return Err(refused(after_parameters));
-        };
-        match Self::result_arguments(written) {
-            Some([Type::Tuple(unit), fault]) if unit.elems.is_empty() && Self::last_segment_is(&fault, "Fault") => Ok(()),
-            _ => Err(refused(written.span())),
-        }
-    }
-
-    /// The two type arguments of a `Result<A, B>`, if `written` is one.
-    fn result_arguments(written: &Type) -> Option<[Type; 2]> {
-        let Type::Path(path) = written else { return None };
-        let last = path.path.segments.last()?;
-        let PathArguments::AngleBracketed(arguments) = &last.arguments else { return None };
-        let types: Vec<Type> = arguments
-            .args
-            .iter()
-            .filter_map(|argument| match argument {
-                GenericArgument::Type(value) => Some(value.clone()),
-                _ => None,
-            })
-            .collect();
-        (last.ident == "Result").then_some(())?;
-        types.try_into().ok()
-    }
-
-    /// Whether `written` is a path whose last segment is `name`.
-    fn last_segment_is(written: &Type, name: &str) -> bool {
-        matches!(written, Type::Path(path) if path.path.segments.last().is_some_and(|segment| segment.ident == name))
     }
 }
 

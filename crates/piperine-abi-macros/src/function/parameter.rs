@@ -63,9 +63,10 @@ struct GradientEntry {
 }
 
 /// The one ABI attribute of a parameter, taken out of its attributes.
-struct ParameterAttribute {
+pub(crate) struct ParameterAttribute {
     attribute: Attribute,
-    role: AttributeName,
+    /// Which attribute it is.
+    pub(crate) role: AttributeName,
 }
 
 impl FunctionParameter {
@@ -102,7 +103,7 @@ impl FunctionParameter {
     }
 
     /// The name of a parameter's pattern, which must be a plain name.
-    fn name_of(pattern: &Pat) -> syn::Result<Ident> {
+    pub(crate) fn name_of(pattern: &Pat) -> syn::Result<Ident> {
         match pattern {
             Pat::Ident(pattern) => Ok(pattern.ident.clone()),
             other => Err(syn::Error::new(other.span(), "a parameter of an ABI function is a name")),
@@ -121,7 +122,7 @@ impl FunctionParameter {
 impl ParameterAttribute {
     /// Takes the one ABI attribute out of the parameter's attributes; the other attributes stay. No ABI attribute
     /// is E1, at the parameter's name; two are E2, at the second.
-    fn take(parameter: &mut PatType) -> syn::Result<Self> {
+    pub(crate) fn take(parameter: &mut PatType) -> syn::Result<Self> {
         let (abi, others): (Vec<Attribute>, Vec<Attribute>) = parameter.attrs.drain(..).partition(|attribute| Self::role_of(attribute).is_some());
         parameter.attrs = others;
         let name = FunctionParameter::name_text(&parameter.pat);
@@ -136,13 +137,13 @@ impl ParameterAttribute {
     }
 
     /// The ABI attribute an attribute is, if it is one of the four of a parameter.
-    fn role_of(attribute: &Attribute) -> Option<AttributeName> {
+    pub(crate) fn role_of(attribute: &Attribute) -> Option<AttributeName> {
         let named = AttributeName::named(&attribute.path().get_ident()?.to_string())?;
         PARAMETER_ATTRIBUTES.contains(&named).then_some(named)
     }
 
     /// The arguments of the attribute: none when it is bare, the tokens inside its parentheses otherwise.
-    fn arguments(&self) -> syn::Result<AttributeArguments> {
+    pub(crate) fn arguments(&self) -> syn::Result<AttributeArguments> {
         let tokens = match &self.attribute.meta {
             Meta::Path(_) => TokenStream::new(),
             Meta::List(list) => list.tokens.clone(),
@@ -155,7 +156,7 @@ impl ParameterAttribute {
     }
 
     /// The span of the attribute.
-    fn span(&self) -> Span {
+    pub(crate) fn span(&self) -> Span {
         self.attribute.span()
     }
 
@@ -170,7 +171,7 @@ impl ParameterAttribute {
 
 impl ReadParameter {
     /// The read a `#[read(<aspect>(<index>), element = n | whole_array)]` parameter declares; a reference is E5.
-    fn of(pattern: &Pat, value_type: &Type, attribute: &ParameterAttribute) -> syn::Result<Self> {
+    pub(crate) fn of(pattern: &Pat, value_type: &Type, attribute: &ParameterAttribute) -> syn::Result<Self> {
         if let Type::Reference(reference) = value_type {
             return Err(AuthoringError::WrongParameterMode { mode: ParameterMode::ReadIsReference, span: reference.span() }.to_parse_error());
         }

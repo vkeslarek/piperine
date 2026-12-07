@@ -44,6 +44,16 @@ pub enum ReturnKind {
     Reaction,
 }
 
+impl ReturnKind {
+    /// Whether `written` is the success type of a method of this kind: `()` or `ReactionOutcome`.
+    pub fn is_success(self, written: &syn::Type) -> bool {
+        match self {
+            ReturnKind::Function => matches!(written, syn::Type::Tuple(unit) if unit.elems.is_empty()),
+            ReturnKind::Reaction => crate::signature::MethodSignature::last_segment_is(written, "ReactionOutcome"),
+        }
+    }
+}
+
 /// An attribute misused in one of the ten ways, with the span of the offending token.
 #[derive(Clone, Debug)]
 pub enum AuthoringError {

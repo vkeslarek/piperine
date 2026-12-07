@@ -4,11 +4,11 @@
 //! inherent constants and methods to the author's type and nothing else; the author's item is emitted unchanged.
 //!
 //! Module map: this file holds the four entries, one line each; `arguments` the closed key set of each attribute
-//! (`AttributeArguments`); `authoring_error` the ten errors (`AuthoringError`); `shape_tables` the expansion of `#[shape_tables]` (`ShapeTablesExpansion`); `function` the expansion of `#[function]` (`FunctionExpansion`); `origin` the `file:line:column` of a declaration (`OriginStamp`); `expansion_golden` (tests only) the golden files and the audit of an expansion (`ExpansionGolden`, `ExpansionAudit`); the expanders follow in the modules the tasks of the feature add.
+//! (`AttributeArguments`); `authoring_error` the ten errors (`AuthoringError`); `shape_tables` the expansion of `#[shape_tables]` (`ShapeTablesExpansion`); `function` the expansion of `#[function]` (`FunctionExpansion`); `reaction` the expansion of `#[reaction]` (`ReactionExpansion`); `signature` the checks of a method's signature (`MethodSignature`); `origin` the `file:line:column` of a declaration (`OriginStamp`); `expansion_golden` (tests only) the golden files and the audit of an expansion (`ExpansionGolden`, `ExpansionAudit`); the expanders follow in the modules the tasks of the feature add.
 //!
 //! Data path: the attribute and the item it is on → its expander, over `proc_macro2` so a unit test calls it
-//! without a compiler (`ShapeTablesExpansion` for `#[shape_tables]`, `FunctionExpansion` for `#[function]`;
-//! `ItemPassThrough` for the other two until the tasks of the feature add theirs) → the item with its inherent additions.
+//! without a compiler (`ShapeTablesExpansion` for `#[shape_tables]`, `FunctionExpansion` for `#[function]`,
+//! `ReactionExpansion` for `#[reaction]`; `ItemPassThrough` for `#[device_code]` until the tasks of the feature add theirs) → the item with its inherent additions.
 //!
 //! No crate of the tree depends on this one except as a dev-dependency of its own tests; the device ABI crate
 //! never depends on it and never re-exports it.
@@ -19,7 +19,9 @@ mod arguments;
 mod origin;
 mod authoring_error;
 mod function;
+mod reaction;
 mod shape_tables;
+mod signature;
 #[cfg(test)]
 mod expansion_golden;
 
@@ -60,8 +62,8 @@ pub fn function(attribute: TokenStream, item: TokenStream) -> TokenStream {
 
 /// On a method: adds the specification of the reaction it is and the unpacking of its frame.
 #[proc_macro_attribute]
-pub fn reaction(_attribute: TokenStream, item: TokenStream) -> TokenStream {
-    ItemPassThrough::expand(item.into()).into()
+pub fn reaction(attribute: TokenStream, item: TokenStream) -> TokenStream {
+    reaction::ReactionExpansion::expand_or_refuse(attribute.into(), item.into()).into()
 }
 
 #[cfg(test)]

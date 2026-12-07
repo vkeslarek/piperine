@@ -1695,8 +1695,8 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] the golden file of the flip-flop's `capture`
-- [ ] Gate check passes: Quick (`cargo test -p piperine-abi-macros`)
+- [x] the golden file of the flip-flop's `capture`
+- [x] Gate check passes: Quick (`cargo test -p piperine-abi-macros`)
 
 **Tests**: unit
 **Gate**: quick
