@@ -37,7 +37,7 @@ impl Gate {
         specification.owns_limit_correction();
         specification
     }
-    /// Unpacks the frame of `sense` and calls it.
+    /// Unpacks the frame of `sense`, calls it and stores its results.
     fn sense_from_frame(
         &self,
         frame: &mut ::piperine_abi::lens::FunctionFrameLens<'_>,

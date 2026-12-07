@@ -1674,9 +1674,9 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] the golden file of the resistor's `current` equals the hand-written form of design.md
-- [ ] an attribute the author wrote on the method (a doc comment, a reasoned `#[expect]`) stays on it unchanged; the generated methods carry none
-- [ ] Gate check passes: Quick (`cargo test -p piperine-abi-macros`)
+- [x] the golden file of the resistor's `current` equals the hand-written form of design.md
+- [x] an attribute the author wrote on the method (a doc comment, a reasoned `#[expect]`) stays on it unchanged; the generated methods carry none
+- [x] Gate check passes: Quick (`cargo test -p piperine-abi-macros`)
 
 **Tests**: unit
 **Gate**: quick
