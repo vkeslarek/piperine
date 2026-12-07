@@ -235,6 +235,7 @@ block	abi#8	52d88434e9aadf8a	run	piperine/book::abi_structures::the_blocks_print
 block	abi#9	f284090f2f3be96b	run	piperine/book::abi_structures::the_blocks_print_the_structures_of_the_crate_as_the_specification_measures_them	-	-
 block	abi#10	64c0a056f4f94a8b	run	piperine/book::abi_structures::the_blocks_print_the_structures_of_the_crate_as_the_specification_measures_them	-	-
 block	abi#11	19172d335f7ad511	run	piperine/book::abi_structures::the_blocks_print_the_structures_of_the_crate_as_the_specification_measures_them	-	-
+block	abi#12	eb5a62edd1d2f682	held	piperine/book::abi_reference::each_of_the_nine_rules_refuses_the_example_under_the_table	-	-
 block	device-authoring#1	f4a359b81df0514f	run	piperine/book::device_authoring::the_resistor_writes_its_current_and_its_three_partials	-	-
 block	device-authoring#2	ccf646acc770211d	run	piperine/book::device_authoring::the_resistor_writes_its_current_and_its_three_partials	-	-
 block	device-authoring#3	7e801e61ac0a9b63	run	piperine/book::device_authoring::the_resistor_writes_its_current_and_its_three_partials	-	-
@@ -646,7 +647,7 @@ claim	abi~389343fe	389343fe12a7ae5d	holds	piperine/book::abi_structures::a_libra
 claim	abi~531e4327	531e4327e3fc3140	holds	piperine/book::abi_structures::a_library_carries_its_size_and_minor_and_a_frame_is_what_the_chapter_says	-	Both frames end with message, a small buffer in which a device that fails writes a code of its own choosing and a line of text.
 claim	abi~743f9dc1	743f9dc145dc15d7	holds	piperine/book::abi_structures::a_library_carries_its_size_and_minor_and_a_frame_is_what_the_chapter_says	-	Every call returns a status: OK; FAULT, with the message filled in; RESHAPE, only from a digital function that is trying out a parameter value; or FINISH, only from a reaction, which ends the analysis after the present instant.
 claim	abi~1a2e91e3	1a2e91e35db0e7b7	prose	-	-	a net of the instance's own, which no other instance and no host write reaches
-claim	abi~e2ef8291	e2ef8291ceb96dc7	prose	-	X10	Before the solver uses a shape it validates it against nine rules, in this order, and refuses the shape at the first one it breaks.
+claim	abi~e2ef8291	e2ef8291ceb96dc7	holds	piperine/book::abi_reference::each_of_the_nine_rules_refuses_the_example_under_the_table	-	Before the solver uses a shape it validates it against nine rules, in this order, and refuses the shape at the first one it breaks.
 claim	device-authoring~1e331d51	1e331d51e6fe37f7	prose	-	-	When an attribute is used in a way that cannot be turned into a device, the build stops with a message at the exact word that is wrong.
 claim	device-authoring~243e0fab	243e0fab156961df	prose	-	-	It is the smallest device that crosses from the analog side to the digital side, and the thing that carries it across is a crossing.
 claim	device-authoring~2c603a93	2c603a9354b59b3c	prose	-	-	A small device shows both answers: a counter in the style of a microcontroller's timer.

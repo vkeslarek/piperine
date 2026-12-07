@@ -10380,7 +10380,7 @@ pub struct RawCommitQueue {
 
 <p>The tables below collect what the chapter introduced. The normative text, with the size of every structure and the exact rule behind every row, is the specification <em>The Piperine Device ABI</em>, which the same feature publishes beside the language specification.</p>
 
-<h4>The nine kinds</h4>
+<h4>The nine kinds (ABI §2 to §7)</h4>
 
 <div class="table-wrap"><table>
 <thead><tr><th>#</th><th>Kind</th><th>What it is</th></tr></thead>
@@ -10396,7 +10396,7 @@ pub struct RawCommitQueue {
 <tr><td>9</td><td>Aspect</td><td>The one notation by which code names what it reads and writes: a facet of a table, and an index.</td></tr>
 </tbody></table></div>
 
-<h4>The eleven tables and what the solver promises for each</h4>
+<h4>The eleven tables and what the solver promises for each (ABI §3.4)</h4>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Table</th><th>For each entry, the solver must</th></tr></thead>
@@ -10415,7 +10415,7 @@ pub struct RawCommitQueue {
 <tr><td><code>reactions</code></td><td>Call the code when an event that triggers it fires, and queue its commits.</td></tr>
 </tbody></table></div>
 
-<h4>The thirteen linkages</h4>
+<h4>The thirteen linkages (ABI §5)</h4>
 
 <div class="table-wrap"><table>
 <thead><tr><th><code>linkage_kind</code></th><th>Value</th><th>The net</th><th>Allowed on</th></tr></thead>
@@ -10435,7 +10435,7 @@ pub struct RawCommitQueue {
 <tr><td><code>SESSION_PARAMETER</code></td><td>13</td><td>the session parameter whose name is the pin's name</td><td>a discrete pin</td></tr>
 </tbody></table></div>
 
-<h4>The twenty-four aspects</h4>
+<h4>The twenty-four aspects (ABI §7.1)</h4>
 
 <p>The column <em>Bytes</em> is the length of the buffer a read or a write of the aspect has. A dash means the aspect cannot be read, or cannot be written.</p>
 
@@ -10470,7 +10470,7 @@ pub struct RawCommitQueue {
 
 <p>In MSL the first five of the call environment are <code>now()</code>, <code>freq()</code>, <code>analysis(Static)</code>, <code>gmin()</code> and <code>source_scale()</code>, and the step bound is <code>bound_step(dt)</code>.</p>
 
-<h4>Who may use an aspect</h4>
+<h4>Who may use an aspect (ABI §7.3)</h4>
 
 <p>Not every kind of code may use every aspect. An analog function may not look at an event, because analog code runs between instants, where events do not exist. A digital function may not read a potential, because it would then depend on something that moves continuously. A shape that breaks this table is refused before it is used.</p>
 
@@ -10494,7 +10494,7 @@ pub struct RawCommitQueue {
 
 <p>Three conditions complete the table. A digital function that reads a changed mark or a fired mark may write nothing but events: a change is visible for one microstep only, so a value computed from it would outlive what it was computed from. No function reads a discrete pin marked <code>UNTRACKED</code> or <code>RECORD_STREAM</code>. And an analog function does not read a discrete pin that is an array.</p>
 
-<h4>The entry points and the statuses</h4>
+<h4>The entry points and the statuses (ABI §8)</h4>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Entry</th><th>Provided by</th><th>What it does</th><th>Statuses</th></tr></thead>
@@ -10510,7 +10510,7 @@ pub struct RawCommitQueue {
 
 <p>The four statuses are numbered <code>OK</code> 1, <code>FAULT</code> 2, <code>RESHAPE</code> 3 and <code>FINISH</code> 4.</p>
 
-<h4>The nine rules a shape must pass</h4>
+<h4>The nine rules a shape must pass (ABI §10)</h4>
 
 <p>Before the solver uses a shape it validates it against nine rules, in this order, and refuses the shape at the first one it breaks. A refusal names the rule, the table and the name of the entry, its origin and a detail, so the author of the device is told exactly which entry is wrong.</p>
 
@@ -10527,6 +10527,18 @@ pub struct RawCommitQueue {
 <tr><td><code>AccessNotAllowed</code></td><td>a read, a write or a commit target is outside the table of who may use an aspect; or one function writes both a pin and an analog table</td></tr>
 <tr><td><code>LimitCorrection</code></td><td>a function writes a limit and a term without saying it owns the correction, or says so and still declares a partial against that limit</td></tr>
 </tbody></table></div>
+
+<p>Each rule is shown with the refusal of a small shape that breaks it and nothing else, in the order of the table:</p>
+
+<pre data-lang="text" data-held="tests/book/listings/validation_refusals.txt">: shape `terms` (V1 UnreadableList): its stride or pointer does not fit its element
+book.msl:7:1: terms `i` (V2 UnrecognizedConstant): operator 9
+book.msl:7:1: terms `i` (V3 IndexOutOfRange): positive 7 of 2
+book.msl:1:1: continuous_pins `p` (V4 NotApplicable): hold_potential is set and its presence bit is clear
+book.msl:1:1: continuous_pins `p` (V5 LinkageNotAllowed): linkage kind 3 is not allowed in continuous_pins
+book.msl:4:1: discrete_pins `r` (V6 LinkageRepeated): another parameter has this name
+book.msl:9:1: functions `current` (V7 ValueNotAsRequired): partial 0 write byte 4 is not the start of a real
+book.msl:9:1: functions `current` (V8 AccessNotAllowed): read 2 of aspect 4 is not allowed to AnalogFunction
+book.msl:9:1: functions `current` (V9 LimitCorrection): writes a limit and a term without OWNS_LIMIT_CORRECTION</pre>
 
 <p>Some checks need more than one shape and are made at bind: that each net has one writer, that the pins on one net agree on its layout, that a loop of digital functions passes only through nets that allow it.</p>
 

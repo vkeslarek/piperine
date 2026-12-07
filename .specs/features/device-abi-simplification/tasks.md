@@ -2548,10 +2548,10 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] the outline gains the 24 aspects; `every_kind_and_catalogue_entry_is_defined` now covers 9 kinds and 46 entries
-- [ ] each reference table names its `ABI §`
-- [ ] every block of the section has an inventory row `run` or `held`; every sentence that states a value has a claim row
-- [ ] Gate check passes: Book
+- [x] the outline gains the 24 aspects; `every_kind_and_catalogue_entry_is_defined` now covers 9 kinds and 46 entries
+- [x] each reference table names its `ABI §`
+- [x] every block of the section has an inventory row `run` or `held`; every sentence that states a value has a claim row
+- [x] Gate check passes: Book
 
 **Tests**: integration
 **Gate**: book
