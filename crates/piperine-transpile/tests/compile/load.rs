@@ -161,6 +161,25 @@ fn a_library_smaller_than_the_host_reads_is_refused() {
     LoadError::must_name(&Loaded::open(&short).expect_err("a Library smaller than the host reads"), &short, "Library.size");
 }
 
+// ABI-07 AC 16 / ABI §11: a library of a smaller `Library.size` or of a newer `Library.minor` than the host's is refused
+// before anything else of it is read, and neither changes `MAJOR`, `MINOR` or the symbol: the host's own values load.
+#[test]
+fn a_library_of_a_smaller_size_or_a_newer_minor_is_refused() {
+    let shop = Workshop::new();
+    let own = shop.library("both-now", &LibrarySource::library_setting("library.size = std::mem::size_of::<RawLibrary>() as _; library.minor = piperine_abi::raw::MINOR;"));
+    Loaded::open(&own).expect("the host's own size and minor load");
+    let cases = [
+        ("both-smaller", "library.size = (std::mem::size_of::<RawLibrary>() - 8) as _;", "Library.size"),
+        ("both-newer", "library.minor = piperine_abi::raw::MINOR + 1;", "minor"),
+        ("both-at-once", "library.size = (std::mem::size_of::<RawLibrary>() - 8) as _; library.minor = piperine_abi::raw::MINOR + 1;", "Library"),
+    ];
+    for (key, statement, named) in cases {
+        let entry = shop.library(key, &LibrarySource::library_setting(statement));
+        LoadError::must_name(&Loaded::open(&entry).expect_err("a library the host does not read"), &entry, named);
+    }
+    assert_eq!((piperine_abi::raw::MAJOR, piperine_abi::raw::MINOR), (1, 0), "the version stays what it was");
+}
+
 // RS-04 AC 5: bytes that do not match the recorded hash are not loaded. The changed file is a
 // library that would load (trailing bytes do not stop a shared object), so a refusal can only be
 // the hash check, made before the open.
