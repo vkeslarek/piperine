@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BIT, HIGH, LOW};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{CommitSiteIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
 use piperine_abi::shape::specification::{
@@ -25,7 +25,7 @@ thread_local! {
 /// Drives `a` from `LOW` to `HIGH` when `go` fires.
 /// pins: a=0 (PORT BIT, init LOW); go=1 (PORT event); reaction 0: on [go] writes [S0 {a}]
 pub struct InitialLowSetter;
-static SETTER: OnceLock<CallModule> = OnceLock::new();
+static SETTER: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for InitialLowSetter {
     fn default_shape() -> &'static SharedShape {
@@ -54,7 +54,7 @@ impl DeviceImplementation for InitialLowSetter {
 /// fn 0 "edge": reads [a.CHANGED] writes [flip.CHANGED]
 /// reaction 0: on [flip] reads [a] writes [S0 {y}]
 pub struct LagInverter;
-static LAG: OnceLock<CallModule> = OnceLock::new();
+static LAG: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for LagInverter {
     fn default_shape() -> &'static SharedShape {
@@ -83,7 +83,7 @@ impl DeviceImplementation for LagInverter {
 /// pins: settle=0 (GLOBAL SETTLE event); c=1 (PORT BIT)
 /// reaction 0 "settled": on [settle] reads [TIME, c]
 pub struct Subscriber;
-static SUB: OnceLock<CallModule> = OnceLock::new();
+static SUB: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for Subscriber {
     fn default_shape() -> &'static SharedShape {
@@ -109,21 +109,21 @@ impl DeviceImplementation for Subscriber {
 
 impl LagInverter {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<LagInverter>(&LAG, "LagInverter")
     }
 }
 
 impl InitialLowSetter {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<InitialLowSetter>(&SETTER, "Setter")
     }
 }
 
 impl Subscriber {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<Subscriber>(&SUB, "Subscriber")
     }
 }

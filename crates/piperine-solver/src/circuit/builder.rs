@@ -105,20 +105,20 @@ impl CircuitBuilder {
         r
     }
 
-    /// Adds an instance of `module` at `path`: its `PORT` pins bind by
+    /// Adds an instance of `device_type` at `path`: its `PORT` pins bind by
     /// position to `ports`, its `PARAM` pins by name to `values` (a pin
     /// without one keeps the prototype's default), its `GLOBAL` pins to the
     /// session and its `PRIVATE` pins to nets the solver allocates (abi.md
     /// §3.1). Bind runs in [`build`](Self::build).
     pub fn device(
         &mut self,
-        module: &'static piperine_abi::raw::CallModule,
+        device_type: &'static piperine_abi::raw::RawDeviceType,
         path: &str,
         values: &[(&str, ParamValue)],
         ports: &[BindPort],
     ) -> &mut Self {
         self.devices.push(DeviceSpec {
-            module,
+            device_type,
             path: path.to_string(),
             values: values.iter().map(|(n, v)| (n.to_string(), v.clone())).collect(),
             ports: ports.to_vec(),

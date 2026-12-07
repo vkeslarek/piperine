@@ -1,6 +1,7 @@
 //! DC operating point (`.op`): the Newton driver (`DcSystem`/`DcSolver`) over
 //! the device assembly, with gmin/source-stepping homotopy escalation, and the
 //! operating point of a mixed design through the owner protocol.
+use piperine_abi::shape::specification::LinkageKind;
 use piperine_analog_solver::device::{AssemblyAmbient, AssemblySnapshot};
 use piperine_analog_solver::netlist::AnalogReference;
 use piperine_analog_solver::convergence::{ConvergencePlan, HomotopyDriver};
@@ -168,9 +169,9 @@ pub struct DcSolver<'a> {
     homotopy_strategy: Option<&'static str>,
     /// The host's sink and waiters, for a circuit of devices.
     pub(crate) host: crate::analyses::adapters::HostHooks,
-    /// The analysis global (`global::DC`, `TRAN`, `AC` or `NOISE`) the operating point's
-    /// digital side carries: the analysis the operating point is for.
-    analysis: u32,
+    /// The analysis linkage (`AnalysisDc`, `AnalysisTransient`, `AnalysisAc` or `AnalysisNoise`) the operating
+    /// point's digital side carries: the analysis the operating point is for.
+    analysis: LinkageKind,
     /// Another point of a sweep follows this one, so the settle commits it holds are kept for it
     /// (§15 S6); otherwise `solve` drops them.
     more_points: bool,
@@ -210,7 +211,7 @@ impl<'a> DcSolver<'a> {
             plan: std::sync::Arc::new(ConvergencePlan::default()),
             homotopy_strategy: None,
             host: Default::default(),
-            analysis: piperine_abi::raw::global::DC,
+            analysis: LinkageKind::AnalysisDc,
             more_points: false,
         };
         // every analysis that takes an operating point of its own builds this solver, so the
@@ -233,9 +234,9 @@ impl<'a> DcSolver<'a> {
         start
     }
 
-    /// The operating point of another analysis (`global::AC` or `global::NOISE`): the same solve,
+    /// The operating point of another analysis (`AnalysisAc` or `AnalysisNoise`): the same solve,
     /// its digital side carrying the caller's analysis global instead of `DC` (§11.1.1).
-    pub fn under(circuit: &'a mut CircuitInstance, context: AnalysisContext, analysis: u32) -> crate::circuit::result::Result<Self> {
+    pub fn under(circuit: &'a mut CircuitInstance, context: AnalysisContext, analysis: LinkageKind) -> crate::circuit::result::Result<Self> {
         let mut dc = Self::new(circuit, context)?;
         dc.analysis = analysis;
         Ok(dc)

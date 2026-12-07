@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::lens::FunctionFrameLens;
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{FunctionIndex, WritePosition};
 use piperine_abi::shape::specification::{
@@ -28,7 +28,7 @@ const FAULT_WINDOW: (f64, f64) = (3.0e-4, 4.0e-4);
 
 /// pins: p=0, n=1 (PORT); fn 0: reads [p, n, TIME] writes [T0] partials (0<-0) (0<-1); g = 1 mS
 pub struct ProtocolFlakyConductance;
-static FLAKY_MODULE: OnceLock<CallModule> = OnceLock::new();
+static FLAKY_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for ProtocolFlakyConductance {
     fn default_shape() -> &'static SharedShape {
@@ -54,7 +54,7 @@ impl DeviceImplementation for ProtocolFlakyConductance {
 
 impl ProtocolFlakyConductance {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<ProtocolFlakyConductance>(&FLAKY_MODULE, "FlakyG")
     }
 }

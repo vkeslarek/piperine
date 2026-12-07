@@ -6,7 +6,7 @@
 #![cfg(unix)]
 
 use piperine_abi::raw::status;
-use piperine_abi::caller::{CallerCommit, DeviceHandle};
+use piperine_abi::caller::{DeviceHandle, RequestedCommit};
 use piperine_ir::{BinaryOp, IrOrigin, Carrier, CarrierRole, TypeConstant, ValueEnvironment, Event, EventSource, Expression, Ir, NoiseSource, DigitalReaction, Statement, ValueType};
 use piperine_plan::Modules;
 use piperine_transpile::{Settings, Transpiler};
@@ -164,7 +164,7 @@ fn a_reaction_reads_noise_as_zero() {
     let reaction = *handle.shape().reactions.get(0).expect("one reaction");
     assert_eq!(reaction.reads.len(), 0, "the reaction reads no cell, so no input");
     let mut made = Vec::new();
-    handle.react(0, &[], &mut |c: CallerCommit<'_>| {
+    handle.react(0, &[], &mut |c: RequestedCommit<'_>| {
         made.push(c.bytes.to_vec());
         status::OK
     }).expect("the reaction runs");

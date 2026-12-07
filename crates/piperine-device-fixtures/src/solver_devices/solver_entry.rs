@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::lens::FunctionFrameLens;
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::FunctionIndex;
 use piperine_abi::shape::specification::{ContinuousPinSpecification, Linkage};
@@ -13,7 +13,7 @@ use crate::examples::ShapeParts;
 
 /// A device whose creation fails: the error reaches the host at build.
 pub struct BadElement;
-static BAD: OnceLock<CallModule> = OnceLock::new();
+static BAD: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for BadElement {
     fn default_shape() -> &'static SharedShape {
@@ -32,7 +32,7 @@ impl DeviceImplementation for BadElement {
 
 impl BadElement {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<BadElement>(&BAD, "BadElement")
     }
 }

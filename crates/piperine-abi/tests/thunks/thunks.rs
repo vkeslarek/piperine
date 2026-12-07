@@ -1,8 +1,8 @@
-//! The generic `extern "C"` thunks over a Rust `Device`: the pointers of `module::<D>`
+//! The generic `extern "C"` thunks over a `DeviceImplementation`: the entries of `RawDeviceType::implemented_by::<D>`
 //! call the device, `destroy` drops it and releases its shape, a panic or a
-//! `Fault` is a `FAULT` with its message in the note and no unwinding,
-//! `cx.commit` reaches `Host.commit` once, `Flow::Finish` is `FINISH`, a value
-//! for a non-param pin is refused, and `library` fills its header. The
+//! `Fault` is a `FAULT` with its message in the failure message and no unwinding,
+//! a commit reaches `CommitQueue.commit` once, `ReactionOutcome::Finish` is `FINISH`, a value
+//! for a non-parameter pin is refused, and `RawLibrary::of` fills its header. The
 //! raw-pointer calls here stand in for a solver.
 
 use std::cell::{Cell as StdCell, RefCell};
@@ -12,14 +12,15 @@ use std::sync::OnceLock;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BIT, F64, HIGH, LOW};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
-use piperine_abi::raw::{self, Bytes, CallModule, CallValue, Created, DeviceType, Host, List, MINOR, NOTE_TEXT, Note, RawShape, status};
+use piperine_abi::raw::{
+    self, Bytes, List, MINOR, RawCommitQueue, RawCreated, RawDeviceType, RawFailureMessage, RawLibrary, RawParameterValue, RawShape, status,
+};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{CommitSiteIndex, DiscretePinIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
 use piperine_abi::shape::specification::{
     CommitSiteSpecification, ContinuousPinSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage, Read,
     ReactionSpecification, TermEnd, TermOperator, TermSpecification, Write,
 };
-use piperine_abi::thunk::library;
 use piperine_device_fixtures::examples::ShapeParts;
 
 thread_local! {
@@ -86,7 +87,7 @@ impl DeviceImplementation for Probe {
     }
 }
 
-/// What the recording host saw: (statement, offset, len, bytes, after).
+/// What the recording commit queue saw: (commit site, offset, length, bytes, after).
 type Seen = Vec<(u32, u32, u32, Vec<u8>, f64)>;
 
 struct Recorder {
@@ -94,17 +95,17 @@ struct Recorder {
     answer: u32,
 }
 
-unsafe extern "C" fn record(data: *mut c_void, statement: u32, offset: u32, len: u32, bytes: *const u8, after: f64) -> u32 {
-    // SAFETY: `data` is the `Recorder` passed as `host_data` by `react_with`.
+unsafe extern "C" fn record(data: *mut c_void, commit_site: u32, element: u64, offset: u32, len: u32, bytes: *const u8, after: f64) -> u32 {
+    // SAFETY: `data` is the `Recorder` passed as `commit_queue_context` by `react_with`.
     let rec = unsafe { &mut *data.cast::<Recorder>() };
-    // SAFETY: ABI §2 entry 6: `bytes` holds `len` bytes.
+    if element != 0 {
+        // Every target of the probe is a single value or an event pin, whose element is 0 (ABI §15.6).
+        return status::FAULT;
+    }
+    // SAFETY: ABI §15.6: `bytes` holds `len` bytes.
     let b = if len == 0 { Vec::new() } else { unsafe { std::slice::from_raw_parts(bytes, len as usize) }.to_vec() };
-    rec.seen.push((statement, offset, len, b, after));
+    rec.seen.push((commit_site, offset, len, b, after));
     rec.answer
-}
-
-unsafe extern "C" fn refuse_element(_: *mut c_void, _: u32, _: u64, _: u32, _: u32, _: *const u8, _: f64) -> u32 {
-    status::FAULT
 }
 
 static GAIN_3: [u8; 8] = [0, 0, 0, 0, 0, 0, 0x08, 0x40]; // 3.0f64
@@ -113,9 +114,9 @@ static GAIN_NEG: [u8; 8] = [0, 0, 0, 0, 0, 0, 0xF0, 0xBF]; // -1.0f64
 #[test]
 fn module_pointers_call_the_device() {
     assert_eq!(f64::from_le_bytes(GAIN_3), 3.0);
-    let m = DeviceType::implemented_by::<Probe>("probe");
+    let m = RawDeviceType::implemented_by::<Probe>("probe");
     assert_eq!(m.name().as_str(), "probe");
-    assert_eq!(m.prototype_pointer(), Probe::default_shape().raw() as *const RawShape);
+    assert_eq!(m.default_shape_pointer(), Probe::default_shape().raw() as *const RawShape);
     assert!(m.data().is_null());
 
     let mut note = ProbeCalls::empty_note();
@@ -141,7 +142,7 @@ fn module_pointers_call_the_device() {
 
 #[test]
 fn destroy_drops_the_device_and_releases_the_shape() {
-    let m = DeviceType::implemented_by::<Probe>("probe");
+    let m = RawDeviceType::implemented_by::<Probe>("probe");
     let mut note = ProbeCalls::empty_note();
     let drops = DROPS.with(StdCell::get);
     let inst = ProbeCalls::create_with(&m, &[], &mut note);
@@ -156,7 +157,7 @@ fn destroy_drops_the_device_and_releases_the_shape() {
 
 #[test]
 fn a_panic_is_a_fault_with_its_message() {
-    let m = DeviceType::implemented_by::<Probe>("probe");
+    let m = RawDeviceType::implemented_by::<Probe>("probe");
     let mut note = ProbeCalls::empty_note();
     let inst = ProbeCalls::create_with(&m, &[], &mut note);
     let (s, _, _) = ProbeCalls::eval_with(&m, &inst, 1, &[], &mut note);
@@ -174,7 +175,7 @@ fn a_panic_is_a_fault_with_its_message() {
 
 #[test]
 fn a_fault_carries_its_code_and_a_cut_message() {
-    let m = DeviceType::implemented_by::<Probe>("probe");
+    let m = RawDeviceType::implemented_by::<Probe>("probe");
     let mut note = ProbeCalls::empty_note();
     let inst = ProbeCalls::create_with(&m, &[], &mut note);
     let msg = ProbeCalls::long_message();
@@ -183,14 +184,14 @@ fn a_fault_carries_its_code_and_a_cut_message() {
     let (s, _, _) = ProbeCalls::eval_with(&m, &inst, 2, &[], &mut note);
     assert_eq!(s, status::FAULT);
     assert_eq!(note.code, 77);
-    assert_eq!(note.len, 247, "cut back to the character boundary below 248");
+    assert_eq!(note.length, 247, "cut back to the character boundary below 248");
     assert_eq!(ProbeCalls::note_text(&note), "a".repeat(247));
     ProbeCalls::destroy(&m, &inst);
 }
 
 #[test]
 fn commit_reaches_the_host_once() {
-    let m = DeviceType::implemented_by::<Probe>("probe");
+    let m = RawDeviceType::implemented_by::<Probe>("probe");
     let mut note = ProbeCalls::empty_note();
     let inst = ProbeCalls::create_with(&m, &[], &mut note);
     let x = 0.5f64.to_le_bytes();
@@ -202,7 +203,7 @@ fn commit_reaches_the_host_once() {
 
 #[test]
 fn an_event_statement_commits_zero_bytes() {
-    let m = DeviceType::implemented_by::<Probe>("probe");
+    let m = RawDeviceType::implemented_by::<Probe>("probe");
     let mut note = ProbeCalls::empty_note();
     let inst = ProbeCalls::create_with(&m, &[], &mut note);
     let (s, seen) = ProbeCalls::react_with(&m, &inst, 1, &[], status::OK, &mut note);
@@ -213,7 +214,7 @@ fn an_event_statement_commits_zero_bytes() {
 
 #[test]
 fn a_refused_commit_is_an_error() {
-    let m = DeviceType::implemented_by::<Probe>("probe");
+    let m = RawDeviceType::implemented_by::<Probe>("probe");
     let mut note = ProbeCalls::empty_note();
     let inst = ProbeCalls::create_with(&m, &[], &mut note);
     let x = (-1.0f64).to_le_bytes();
@@ -227,7 +228,7 @@ fn a_refused_commit_is_an_error() {
 
 #[test]
 fn finish_is_a_status() {
-    let m = DeviceType::implemented_by::<Probe>("probe");
+    let m = RawDeviceType::implemented_by::<Probe>("probe");
     let mut note = ProbeCalls::empty_note();
     let inst = ProbeCalls::create_with(&m, &[], &mut note);
     let (s, seen) = ProbeCalls::react_with(&m, &inst, 2, &[], status::OK, &mut note);
@@ -238,10 +239,10 @@ fn finish_is_a_status() {
 
 #[test]
 fn a_value_for_a_non_param_pin_is_refused() {
-    let m = DeviceType::implemented_by::<Probe>("probe");
+    let m = RawDeviceType::implemented_by::<Probe>("probe");
     for pin in [1u32, 99] {
         let mut note = ProbeCalls::empty_note();
-        let value = CallValue { pin, bytes: Bytes::from_static(&GAIN_3) };
+        let value = RawParameterValue { discrete_pin: pin, bytes: Bytes::from_static(&GAIN_3) };
         let created = ProbeCalls::create_with(&m, &[value], &mut note);
         assert_eq!(created.status, status::FAULT);
         assert!(created.instance.is_null());
@@ -251,24 +252,24 @@ fn a_value_for_a_non_param_pin_is_refused() {
 
 #[test]
 fn library_fills_its_header() {
-    static MODULES: OnceLock<[CallModule; 1]> = OnceLock::new();
-    let modules = MODULES.get_or_init(|| [DeviceType::implemented_by::<Probe>("probe")]);
-    let lib = library("probes", "test", modules);
-    assert_eq!(lib.size as usize, size_of::<piperine_abi::raw::Library>());
+    static DEVICE_TYPES: OnceLock<[RawDeviceType; 1]> = OnceLock::new();
+    let modules = DEVICE_TYPES.get_or_init(|| [RawDeviceType::implemented_by::<Probe>("probe")]);
+    let lib = RawLibrary::of("probes", "test", modules);
+    assert_eq!(lib.size as usize, size_of::<RawLibrary>());
     assert_eq!(lib.minor, MINOR);
     assert_eq!((lib.name.as_str(), lib.build.as_str()), ("probes", "test"));
-    assert_eq!(lib.modules.iter().map(|m| m.name().as_str()).collect::<Vec<_>>(), ["probe"]);
+    assert_eq!(lib.device_types.iter().map(|m| m.name().as_str()).collect::<Vec<_>>(), ["probe"]);
 }
 
 #[test]
 fn an_unreadable_value_list_is_a_fault() {
-    let m = DeviceType::implemented_by::<Probe>("probe");
+    let m = RawDeviceType::implemented_by::<Probe>("probe");
     let values = [ProbeCalls::gain_value(&GAIN_3)];
-    // An older host compiled `Value` smaller: its stride is below this one's.
+    // An older host compiled `ParameterValue` smaller: its stride is below this one's.
     // SAFETY: the pointer is live for the call; the list is refused, never read.
     let short = unsafe { List::from_raw_parts(values.as_ptr(), 1, 8) };
     let mut note = ProbeCalls::empty_note();
-    // SAFETY: `m` comes from `module::<Probe>`; `note` lives for the call.
+    // SAFETY: `m` comes from `implemented_by::<Probe>`; `note` lives for the call.
     let created = unsafe { (m.create())(&m, short, &mut note) };
     assert_eq!(created.status, status::FAULT, "never created on its defaults with OK");
     assert!(created.instance.is_null());
@@ -307,7 +308,7 @@ impl DeviceImplementation for EvalOnly {
 
 #[test]
 fn a_device_that_only_evaluates_reacts_and_continues() {
-    let m = DeviceType::implemented_by::<EvalOnly>("eval_only");
+    let m = RawDeviceType::implemented_by::<EvalOnly>("eval_only");
     let mut note = ProbeCalls::empty_note();
     let inst = ProbeCalls::create_with(&m, &[], &mut note);
     assert_eq!(inst.status, status::OK, "{}", ProbeCalls::note_text(&note));
@@ -366,66 +367,66 @@ impl ProbeCalls {
     }
 
     /// The empty note helper `empty_note`.
-    fn empty_note() -> Note {
-        Note { code: 0, len: 0, text: [0; NOTE_TEXT] }
+    fn empty_note() -> RawFailureMessage {
+        RawFailureMessage::EMPTY
     }
 
     /// The note text helper `note_text`.
-    fn note_text(note: &Note) -> &str {
-        std::str::from_utf8(&note.text[..note.len as usize]).expect("the note is UTF-8")
+    fn note_text(note: &RawFailureMessage) -> &str {
+        std::str::from_utf8(&note.text[..note.length as usize]).expect("the note is UTF-8")
     }
 
     /// The create with helper `create_with`.
-    fn create_with(m: &CallModule, values: &[CallValue], note: &mut Note) -> Created {
-        // SAFETY: `m` comes from `module::<Probe>`, `values` and `note` live for the call.
+    fn create_with(m: &RawDeviceType, values: &[RawParameterValue], note: &mut RawFailureMessage) -> RawCreated {
+        // SAFETY: `m` comes from `implemented_by::<Probe>`, `values` and `note` live for the call.
         unsafe { (m.create())(m, List::from_slice(values), note) }
     }
 
     /// Calls function `k` with the given reads; returns (status, output, jac).
-    fn eval_with(m: &CallModule, inst: &Created, k: u32, reads: &[&[u8]], note: &mut Note) -> (u32, [u8; 8], [f64; 2]) {
+    fn eval_with(m: &RawDeviceType, inst: &RawCreated, k: u32, reads: &[&[u8]], note: &mut RawFailureMessage) -> (u32, [u8; 8], [f64; 2]) {
         let input: Vec<*const u8> = reads.iter().map(|r| r.as_ptr()).collect();
         let mut out = [0u8; 8];
         let output = [out.as_mut_ptr()];
         let seed = [1u8, 1];
         let mut jac = [0.0f64; 2];
-        let frame = raw::CallEval {
-            size: size_of::<raw::CallEval>() as u32,
-            input: input.as_ptr(),
-            output: output.as_ptr(),
-            seed: seed.as_ptr(),
-            jacobian: jac.as_mut_ptr(),
-            note,
+        let frame = raw::RawFunctionFrame {
+            size: size_of::<raw::RawFunctionFrame>() as u32,
+            reads: input.as_ptr(),
+            writes: output.as_ptr(),
+            wanted: seed.as_ptr(),
+            partials: jac.as_mut_ptr(),
+            message: note,
         };
-        // SAFETY: the frame holds one pointer per read and write of function `k`, each to its cell's bytes.
-        let s = unsafe { (m.eval())(inst.instance, k, &frame) };
+        // SAFETY: the frame holds one pointer per read and write of function `k`, each to a buffer of its length.
+        let s = unsafe { (m.evaluate())(inst.instance, k, &frame) };
         (s, out, jac)
     }
 
     /// The react with helper `react_with`.
-    fn react_with(m: &CallModule, inst: &Created, k: u32, reads: &[&[u8]], answer: u32, note: &mut Note) -> (u32, Seen) {
+    fn react_with(m: &RawDeviceType, inst: &RawCreated, k: u32, reads: &[&[u8]], answer: u32, note: &mut RawFailureMessage) -> (u32, Seen) {
         let input: Vec<*const u8> = reads.iter().map(|r| r.as_ptr()).collect();
-        let host = Host { size: size_of::<Host>() as u32, commit: record, commit_element: refuse_element };
+        let queue = RawCommitQueue { size: size_of::<RawCommitQueue>() as u32, commit: record };
         let mut rec = Recorder { seen: Vec::new(), answer };
-        let frame = raw::CallReact {
-            size: size_of::<raw::CallReact>() as u32,
-            input: input.as_ptr(),
-            host: &host,
-            host_data: (&mut rec as *mut Recorder).cast::<c_void>(),
-            note,
+        let frame = raw::RawReactionFrame {
+            size: size_of::<raw::RawReactionFrame>() as u32,
+            reads: input.as_ptr(),
+            commit_queue: &queue,
+            commit_queue_context: (&mut rec as *mut Recorder).cast::<c_void>(),
+            message: note,
         };
-        // SAFETY: the frame holds one pointer per read of reaction `k`; `host` and `rec` outlive the call.
+        // SAFETY: the frame holds one pointer per read of reaction `k`; `queue` and `rec` outlive the call.
         let s = unsafe { (m.react())(inst.instance, k, &frame) };
         (s, rec.seen)
     }
 
     /// The destroy helper `destroy`.
-    fn destroy(m: &CallModule, inst: &Created) {
+    fn destroy(m: &RawDeviceType, inst: &RawCreated) {
         // SAFETY: `inst` came from `m.create` and is destroyed once.
         unsafe { (m.destroy())(inst.instance) }
     }
 
     /// The gain value helper `gain_value`.
-    fn gain_value(bytes: &'static [u8; 8]) -> CallValue<'static> {
-        CallValue { pin: 0, bytes: Bytes::from_static(bytes) }
+    fn gain_value(bytes: &'static [u8; 8]) -> RawParameterValue<'static> {
+        RawParameterValue { discrete_pin: 0, bytes: Bytes::from_static(bytes) }
     }
 }

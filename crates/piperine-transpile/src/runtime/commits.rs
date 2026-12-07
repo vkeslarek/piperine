@@ -123,7 +123,7 @@ impl Commits {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use piperine_abi::device::{DeviceReact, ReactionOutcome};
+    use piperine_abi::device::ReactionOutcome;
     use piperine_abi::layout::LOW;
     use piperine_abi::lens::{CommitSiteTarget, CommitTargets, ReactionFrameLens};
     use piperine_abi::raw::status;
@@ -135,52 +135,49 @@ pub(crate) mod tests {
     pub struct RecordedReaction;
 
     impl RecordedReaction {
-        /// A reaction frame over commit sites of `targets`, whose commits are recorded, as `(statement, bytes,
-        /// after)`; a commit with flags is not one of them (see `flushed`).
+        /// A reaction frame over commit sites of `targets`, whose commits are recorded, as `(commit site, bytes,
+        /// after)`; the element and the offset are not (see `flushed`).
         pub(crate) fn react_with(targets: Vec<CommitSiteTarget>, f: impl FnOnce(&mut ReactionFrameLens<'_>)) -> Vec<(u32, Vec<u8>, f64)> {
             let mut made = Vec::new();
             let targets = CommitTargets::new(targets);
             {
-                let mut sink = |statement: u32, _offset: u32, bytes: &[u8], after: f64| {
-                    made.push((statement, bytes.to_vec(), after));
+                let mut sink = |site: u32, _element: u64, _offset: u32, bytes: &[u8], after: f64| {
+                    made.push((site, bytes.to_vec(), after));
                     status::OK
                 };
-                let mut cx = ReactionFrameLens::new(DeviceReact::new(vec![], &mut sink), &targets);
+                let mut cx = ReactionFrameLens::new(vec![], &mut sink, &targets);
                 f(&mut cx);
             }
             made
         }
     }
 
-    /// Commits flushed to a host that records element commits: `(statement, element, offset, bytes, after)`.
+    /// Commits flushed to a commit queue that records every commit: `(commit site, element, offset, bytes, after)`.
     pub(crate) struct ElementsMade;
 
     impl ElementsMade {
-        /// What `f` made through commit sites of `targets`, as the host saw it, element commits and plain ones alike.
-        pub(crate) fn flushed(targets: Vec<CommitSiteTarget>, f: impl FnOnce(&mut Commits)) -> Vec<(u32, Option<u64>, u32, Vec<u8>, f64)> {
-            let made = std::cell::RefCell::new(Vec::new());
+        /// What `f` made through commit sites of `targets`, as the commit queue saw it: element 0 for a single value,
+        /// the element named for an array.
+        pub(crate) fn flushed(targets: Vec<CommitSiteTarget>, f: impl FnOnce(&mut Commits)) -> Vec<(u32, u64, u32, Vec<u8>, f64)> {
+            let mut made = Vec::new();
             let targets = CommitTargets::new(targets);
             {
-                let mut plain = |statement: u32, offset: u32, bytes: &[u8], after: f64| {
-                    made.borrow_mut().push((statement, None, offset, bytes.to_vec(), after));
+                let mut queue = |site: u32, element: u64, offset: u32, bytes: &[u8], after: f64| {
+                    made.push((site, element, offset, bytes.to_vec(), after));
                     status::OK
                 };
-                let mut element = |statement: u32, element: u64, offset: u32, bytes: &[u8], after: f64| {
-                    made.borrow_mut().push((statement, Some(element), offset, bytes.to_vec(), after));
-                    status::OK
-                };
-                let cx = ReactionFrameLens::new(DeviceReact::with_elements(vec![], &mut plain, &mut element), &targets);
+                let cx = ReactionFrameLens::new(vec![], &mut queue, &targets);
                 let mut commits = Commits::new();
                 f(&mut commits);
                 commits.flush(&cx).expect("every commit accepted");
             }
-            made.into_inner()
+            made
         }
     }
 
     #[test]
     fn every_commit_reaches_the_host_in_the_order_made() {
-        // nothing reaches `DeviceReact` before `flush`; a record goes through its own statement as made
+        // nothing reaches the commit queue before `flush`; a record goes through its own commit site as made
         let single = CommitSiteTarget::new(false, 0);
         let made = RecordedReaction::react_with(vec![single; 5], |cx| {
             let mut commits = Commits::new();

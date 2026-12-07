@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BIT, HIGH, LOW};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{CommitSiteIndex, FunctionIndex, ReactionIndex, WritePosition};
 use piperine_abi::shape::specification::{
@@ -26,7 +26,7 @@ const VTH: [u8; 8] = 0.999f64.to_le_bytes();
 /// crossings: W0 "rise" -> up, tolerances from pins 0 and 1
 /// fn 0: reads [inp, inn] writes [W0] partials (0<-0) (0<-1);  reaction 0: on [up] out <- HIGH
 pub struct ToleranceComparator;
-static TOL: OnceLock<CallModule> = OnceLock::new();
+static TOL: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for ToleranceComparator {
     fn default_shape() -> &'static SharedShape {
@@ -55,7 +55,7 @@ impl DeviceImplementation for ToleranceComparator {
 /// pins: tau=0, vth=1 (PARAM F64); up=2 (PRIVATE event)
 /// crossings: W0 "rise" -> up;  fn 0: reads [TIME, tau, vth] writes [W0]
 pub struct Saturating;
-static SAT: OnceLock<CallModule> = OnceLock::new();
+static SAT: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for Saturating {
     fn default_shape() -> &'static SharedShape {
@@ -75,14 +75,14 @@ impl DeviceImplementation for Saturating {
 
 impl Saturating {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<Saturating>(&SAT, "Saturating")
     }
 }
 
 impl ToleranceComparator {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<ToleranceComparator>(&TOL, "TolComparator")
     }
 }

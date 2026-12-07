@@ -492,7 +492,7 @@ Proof: run abi | test a_panic_is_a_fault_with_its_message ... ok
 Proof: run abi | test a_fault_carries_its_code_and_a_cut_message ... ok
 
 **C13** - A typed access that does not fit its cell is `None` (SAC-06, AC 6)
-Proof: run abi | test typed_access_that_does_not_fit_is_none ... ok
+Proof: run abi | test typed_access_that_does_not_fit_is_a_fault ... ok
 
 **C14** - `cx.commit` calls `Host.commit` once with the statement, offset 0, the length and `after` (SAC-06, AC 5)
 Proof: run abi | test commit_reaches_the_host_once ... ok

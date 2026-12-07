@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::lens::FunctionFrameLens;
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{FunctionIndex, WritePosition};
 use piperine_abi::shape::specification::{ContinuousPinSpecification, FunctionSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification, Write};
@@ -19,7 +19,7 @@ use crate::examples::ShapeParts;
 /// pins: a=0 (PORT); terms: T0 FLOW{a, GROUND} "i" = -GMIN
 /// fn 0: reads [GMIN] writes [T0] (no partial: the term reads no unknown)
 pub struct GminProbe;
-static GMIN_PROBE: OnceLock<CallModule> = OnceLock::new();
+static GMIN_PROBE: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for GminProbe {
     fn default_shape() -> &'static SharedShape {
@@ -39,7 +39,7 @@ impl DeviceImplementation for GminProbe {
 
 impl GminProbe {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<GminProbe>(&GMIN_PROBE, "GminProbe")
     }
 }

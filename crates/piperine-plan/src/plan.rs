@@ -25,7 +25,7 @@ use std::collections::BTreeSet;
 
 use crate::digital::{PlanDigital, ReactionPlan};
 use crate::error::PlanError;
-use piperine_abi::raw::{RawShape, DEFAULT, ShapeField, GROUND, ShapeLayout, List, Str, WHOLE, ambient, leaf, part};
+use piperine_abi::raw::{RawShape, SESSION_DEFAULT, ShapeField, GROUND, ShapeLayout, List, Str, WHOLE_ARRAY, aspect, leaf};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::specification::{ContinuousPinSpecification, DiscretePinSpecification, FunctionSpecification, Linkage, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, Write};
 use piperine_abi::shape::index::WritePosition;
@@ -194,20 +194,20 @@ pub enum PlanSource {
     SessionParameter(u32),
     /// An array carrier read whole, or at a run-time element, whatever the part (`x`, `x[i]`, `x[i].prev()`,
     /// `x[i].changed()`): the `ArrayView` over the pin, which serves every part of every element. A reaction's read, or
-    /// a discrete function's (a definition `q = mem[at]`, abi.md §3); the cell names the pin with `element` `WHOLE`. The
+    /// a discrete function's (a definition `q = mem[at]`, abi.md §3); the read names the pin with `element` `WHOLE_ARRAY`. The
     /// `analog` block reads constant elements only (the elaborator spells a run-time one out).
     Whole(u32),
-    /// One constant element of an array carrier: `(carrier, element, part)`, a cell naming the
-    /// element (`Function.elements`, `Reaction.elements`).
+    /// One constant element of an array carrier: `(carrier, element, aspect)`, the aspect one of
+    /// `aspect::DISCRETE_PIN_VALUE`, `DISCRETE_PIN_PREVIOUS` or `DISCRETE_PIN_CHANGED`: a read naming the element.
     Element(u32, u64, u32),
 }
 
 impl PlanSource {
-    /// The element a cell of this read names: `WHOLE` for a whole array read, the element for a
+    /// The element this read names: `WHOLE_ARRAY` for a whole array read, the element for a
     /// constant element read, 0 for every other read (abi.md §3).
     pub fn element(self) -> u64 {
         match self {
-            PlanSource::Whole(..) => WHOLE,
+            PlanSource::Whole(..) => WHOLE_ARRAY,
             PlanSource::Element(_, element, _) => element,
             _ => 0,
         }
@@ -349,9 +349,9 @@ impl ReadSet {
         set.0.extend(body.others_reads(target).into_iter().map(PlanSource::Others));
         set.0.extend(body.previous_reads(target).into_iter().map(|c| carrier(c, PlanSource::CarrierPrevious(c))));
         set.0.extend(body.whole_changed_reads(target).into_iter().map(PlanSource::Whole));
-        set.0.extend(body.element_reads(target).into_iter().map(|(c, k)| PlanSource::Element(c, k, part::VALUE)));
-        set.0.extend(body.element_previous_reads(target).into_iter().map(|(c, k)| PlanSource::Element(c, k, part::PREVIOUS)));
-        set.0.extend(body.element_changed_reads(target).into_iter().map(|(c, k)| PlanSource::Element(c, k, part::CHANGED)));
+        set.0.extend(body.element_reads(target).into_iter().map(|(c, k)| PlanSource::Element(c, k, aspect::DISCRETE_PIN_VALUE)));
+        set.0.extend(body.element_previous_reads(target).into_iter().map(|(c, k)| PlanSource::Element(c, k, aspect::DISCRETE_PIN_PREVIOUS)));
+        set.0.extend(body.element_changed_reads(target).into_iter().map(|(c, k)| PlanSource::Element(c, k, aspect::DISCRETE_PIN_CHANGED)));
         set.0.extend(body.fired_reads(target).into_iter().map(PlanSource::Fired));
         set.0.extend(body.derivative_reads(target).into_iter().map(PlanSource::Derivative));
         set.0.extend(body.delay_reads(target).into_iter().map(PlanSource::Delay));
@@ -525,9 +525,9 @@ impl PlanPins {
         self.delays.get(k as usize).copied().unwrap_or(GROUND)
     }
 
-    /// The `max` pin of delay site `k`; `DEFAULT` for a site the body does not have.
+    /// The `max` pin of delay site `k`; `SESSION_DEFAULT` for a site the body does not have.
     pub fn delay_maximum(&self, k: u32) -> u32 {
-        self.delay_maxima.get(k as usize).copied().unwrap_or(DEFAULT)
+        self.delay_maxima.get(k as usize).copied().unwrap_or(SESSION_DEFAULT)
     }
 
     /// The pin drive `k` of one element writes; `GROUND` for a drive of a whole carrier.
@@ -535,9 +535,9 @@ impl PlanPins {
         self.element_drives.get(k as usize).copied().flatten().unwrap_or(GROUND)
     }
 
-    /// The `abstol` pin of derivative site `k`; `DEFAULT` when it has none.
+    /// The `abstol` pin of derivative site `k`; `SESSION_DEFAULT` when it has none.
     pub fn derivative_abstol(&self, k: u32) -> u32 {
-        self.derivative_abstols.get(k as usize).copied().flatten().unwrap_or(DEFAULT)
+        self.derivative_abstols.get(k as usize).copied().flatten().unwrap_or(SESSION_DEFAULT)
     }
 
     /// The `ttol` pin of `cross` event `k`; `GROUND` when it has none.
@@ -799,31 +799,31 @@ impl BodyPlan {
     /// The write a target names, in the authoring surface's terms.
     fn write(s: &PlanShape, pins: &PlanPins, terms: &[PlanTerm], limits: u32, stims: u32, w: PlanTarget) -> Write {
         match w {
-            PlanTarget::Term(t) => s.term_write(terms.iter().position(|x| *x == t).unwrap_or(usize::MAX) as u32, part::VALUE),
-            PlanTarget::Proposed(k) => s.input_write(k, part::PROPOSED),
-            PlanTarget::Limited(k) => s.input_write(k, part::LIMITED),
-            PlanTarget::StimulusReal(k) => s.input_write(limits + k, part::RE),
-            PlanTarget::StimulusImaginary(k) => s.input_write(limits + k, part::IM),
-            PlanTarget::Check(p) => s.pin_write(pins.checks.get(p as usize).copied().flatten().unwrap_or(GROUND), part::VALUE),
-            PlanTarget::Carrier(c) => s.pin_write(pins.carrier(c), part::VALUE),
-            PlanTarget::ResolvedDrive(c) => s.pin_write(pins.resolved_drive(c), part::VALUE),
+            PlanTarget::Term(t) => s.term_write(terms.iter().position(|x| *x == t).unwrap_or(usize::MAX) as u32, aspect::TERM_VALUE),
+            PlanTarget::Proposed(k) => s.input_write(k, aspect::LIMIT_PROPOSED),
+            PlanTarget::Limited(k) => s.input_write(k, aspect::LIMIT_VALUE),
+            PlanTarget::StimulusReal(k) => s.input_write(limits + k, aspect::SMALL_SIGNAL_SOURCE_STRENGTH),
+            PlanTarget::StimulusImaginary(k) => s.input_write(limits + k, aspect::SMALL_SIGNAL_SOURCE_STRENGTH),
+            PlanTarget::Check(p) => s.pin_write(pins.checks.get(p as usize).copied().flatten().unwrap_or(GROUND), aspect::DISCRETE_PIN_VALUE),
+            PlanTarget::Carrier(c) => s.pin_write(pins.carrier(c), aspect::DISCRETE_PIN_VALUE),
+            PlanTarget::ResolvedDrive(c) => s.pin_write(pins.resolved_drive(c), aspect::DISCRETE_PIN_VALUE),
             // abi.md §4.1: an event pin is written through its `CHANGED` byte (nonzero fires it).
-            PlanTarget::EventPin(k) => s.pin_write(pins.events.get(k as usize).copied().unwrap_or(GROUND), part::CHANGED),
-            PlanTarget::Delayed(k) => s.pin_write(pins.delayed(k).map_or(GROUND, |d| d.value), part::VALUE),
-            PlanTarget::ElementDrive(k) => s.pin_write(pins.element_drive(k), part::VALUE),
-            PlanTarget::DelayedEventPin(k) => s.pin_write(pins.delayed(k).map_or(GROUND, |d| d.event), part::CHANGED),
+            PlanTarget::EventPin(k) => s.pin_write(pins.events.get(k as usize).copied().unwrap_or(GROUND), aspect::EVENT_PIN_FIRED),
+            PlanTarget::Delayed(k) => s.pin_write(pins.delayed(k).map_or(GROUND, |d| d.value), aspect::DISCRETE_PIN_VALUE),
+            PlanTarget::ElementDrive(k) => s.pin_write(pins.element_drive(k), aspect::DISCRETE_PIN_VALUE),
+            PlanTarget::DelayedEventPin(k) => s.pin_write(pins.delayed(k).map_or(GROUND, |d| d.event), aspect::EVENT_PIN_FIRED),
             PlanTarget::Watch(k) => s.watch_write(pins.watches.get(k as usize).copied().flatten().unwrap_or(GROUND)),
-            PlanTarget::Timer(k) => s.pin_write(pins.timer(k), part::CHANGED),
-            PlanTarget::Rearm { event, carrier } => s.pin_write(pins.rearm(event, carrier), part::CHANGED),
-            PlanTarget::Record(stream) => s.pin_write(pins.record(stream), part::VALUE),
+            PlanTarget::Timer(k) => s.pin_write(pins.timer(k), aspect::EVENT_PIN_FIRED),
+            PlanTarget::Rearm { event, carrier } => s.pin_write(pins.rearm(event, carrier), aspect::EVENT_PIN_FIRED),
+            PlanTarget::Record(stream) => s.pin_write(pins.record(stream), aspect::DISCRETE_PIN_VALUE),
             PlanTarget::Cap(site) => s.watch_write(pins.cap(site)),
-            PlanTarget::Ttol(k) => s.pin_write(pins.ttol(k), part::VALUE),
-            PlanTarget::Etol(k) => s.pin_write(pins.etol(k), part::VALUE),
-            PlanTarget::DerivativeAbstol(k) => s.pin_write(pins.derivative_abstol(k), part::VALUE),
+            PlanTarget::Ttol(k) => s.pin_write(pins.ttol(k), aspect::DISCRETE_PIN_VALUE),
+            PlanTarget::Etol(k) => s.pin_write(pins.etol(k), aspect::DISCRETE_PIN_VALUE),
+            PlanTarget::DerivativeAbstol(k) => s.pin_write(pins.derivative_abstol(k), aspect::DISCRETE_PIN_VALUE),
             PlanTarget::Trace(k) => s.watch_write(pins.trace(k)),
-            PlanTarget::NoiseDensity(k) => s.input_write(limits + stims + k, part::PSD),
-            PlanTarget::DelayTime(k) => s.term_write(terms.iter().position(|x| *x == PlanTerm::DelayHistory(k)).unwrap_or(usize::MAX) as u32, part::TIME),
-            PlanTarget::DelayMaximum(k) => s.pin_write(pins.delay_maximum(k), part::VALUE),
+            PlanTarget::NoiseDensity(k) => s.input_write(limits + stims + k, aspect::SMALL_SIGNAL_SOURCE_STRENGTH),
+            PlanTarget::DelayTime(k) => s.term_write(terms.iter().position(|x| *x == PlanTerm::DelayHistory(k)).unwrap_or(usize::MAX) as u32, aspect::TERM_DELAY),
+            PlanTarget::DelayMaximum(k) => s.pin_write(pins.delay_maximum(k), aspect::DISCRETE_PIN_VALUE),
         }
     }
 
@@ -831,38 +831,38 @@ impl BodyPlan {
     /// `STIM` inputs follow them) and `stims` its count of `ac_stim` sites (the `NOISE` inputs follow those).
     pub(crate) fn read(s: &PlanShape, pins: &PlanPins, limits: u32, stims: u32, r: PlanSource) -> Read {
         match r {
-            PlanSource::Node(i) => s.pin_read(pins.node(i), part::VALUE),
-            PlanSource::BranchFlow(b) => s.pin_read(pins.branches[b as usize].unwrap_or(GROUND), part::VALUE),
-            PlanSource::Derivative(k) => s.pin_read(pins.derivative(k), part::VALUE),
-            PlanSource::Delay(k) => s.pin_read(pins.delay(k), part::VALUE),
-            PlanSource::LimitValue(k) => s.input_read(k, part::VALUE),
-            PlanSource::StimulusValue(k) => s.input_read(limits + k, part::VALUE),
-            PlanSource::NoiseValue(k) => s.input_read(limits + stims + k, part::VALUE),
-            PlanSource::Param(i) => s.pin_read(i, part::VALUE),
-            PlanSource::ParamPrevious(i) => s.pin_read(i, part::PREVIOUS),
-            PlanSource::ParamChanged(i) => s.pin_read(i, part::CHANGED),
-            PlanSource::Carrier(c) => s.pin_read(pins.carrier(c), part::VALUE),
-            PlanSource::Others(c) => s.pin_read(pins.others(c), part::VALUE),
-            PlanSource::CarrierPrevious(c) => s.pin_read(pins.carrier(c), part::PREVIOUS),
-            PlanSource::CarrierChanged(c) => s.pin_read(pins.carrier(c), part::CHANGED),
-            PlanSource::Delayed(k) => s.pin_read(pins.delayed(k).map_or(GROUND, |d| d.value), part::VALUE),
-            PlanSource::DelayedChanged(k) => s.pin_read(pins.delayed(k).map_or(GROUND, |d| d.value), part::CHANGED),
-            PlanSource::Crossed(k) => s.pin_read(pins.crossed.get(k as usize).copied().flatten().unwrap_or(GROUND), part::CHANGED),
-            PlanSource::Timer(k) => s.pin_read(pins.timer(k), part::CHANGED),
-            PlanSource::Temperature => s.pin_read(pins.temperature.unwrap_or(GROUND), part::VALUE),
-            PlanSource::TemperatureGiven => s.pin_read(pins.temperature_given.unwrap_or(GROUND), part::VALUE),
-            PlanSource::Gmin => PlanShape::ambient_read(ambient::GMIN),
-            PlanSource::SourceScale => PlanShape::ambient_read(ambient::SOURCE_SCALE),
-            PlanSource::LimitLast(k) => s.input_read(k, part::LAST),
-            PlanSource::LimitAge(k) => s.input_read(k, part::AGE),
-            PlanSource::Static => PlanShape::ambient_read(ambient::STATIC),
-            PlanSource::Time => PlanShape::ambient_read(ambient::TIME),
-            PlanSource::Frequency => PlanShape::ambient_read(ambient::FREQ),
-            PlanSource::Analysis(kind) => s.pin_read(pins.analysis.iter().find(|(k, _)| *k == kind).map_or(GROUND, |(_, pin)| *pin), part::VALUE),
-            PlanSource::Fired(k) => s.pin_read(pins.events.get(k as usize).copied().unwrap_or(GROUND), part::CHANGED),
-            PlanSource::Settle => s.pin_read(pins.settle.unwrap_or(GROUND), part::CHANGED),
-            PlanSource::SessionParameter(k) => s.pin_read(pins.session_parameter(k), part::VALUE),
-            PlanSource::Whole(c) => s.pin_read(pins.carrier(c), part::VALUE),
+            PlanSource::Node(i) => s.pin_read(pins.node(i), aspect::DISCRETE_PIN_VALUE),
+            PlanSource::BranchFlow(b) => s.pin_read(pins.branches[b as usize].unwrap_or(GROUND), aspect::DISCRETE_PIN_VALUE),
+            PlanSource::Derivative(k) => s.pin_read(pins.derivative(k), aspect::DISCRETE_PIN_VALUE),
+            PlanSource::Delay(k) => s.pin_read(pins.delay(k), aspect::DISCRETE_PIN_VALUE),
+            PlanSource::LimitValue(k) => s.input_read(k, aspect::LIMIT_VALUE),
+            PlanSource::StimulusValue(k) => s.input_read(limits + k, aspect::LIMIT_VALUE),
+            PlanSource::NoiseValue(k) => s.input_read(limits + stims + k, aspect::LIMIT_VALUE),
+            PlanSource::Param(i) => s.pin_read(i, aspect::DISCRETE_PIN_VALUE),
+            PlanSource::ParamPrevious(i) => s.pin_read(i, aspect::DISCRETE_PIN_PREVIOUS),
+            PlanSource::ParamChanged(i) => s.pin_read(i, aspect::DISCRETE_PIN_CHANGED),
+            PlanSource::Carrier(c) => s.pin_read(pins.carrier(c), aspect::DISCRETE_PIN_VALUE),
+            PlanSource::Others(c) => s.pin_read(pins.others(c), aspect::DISCRETE_PIN_VALUE),
+            PlanSource::CarrierPrevious(c) => s.pin_read(pins.carrier(c), aspect::DISCRETE_PIN_PREVIOUS),
+            PlanSource::CarrierChanged(c) => s.pin_read(pins.carrier(c), aspect::DISCRETE_PIN_CHANGED),
+            PlanSource::Delayed(k) => s.pin_read(pins.delayed(k).map_or(GROUND, |d| d.value), aspect::DISCRETE_PIN_VALUE),
+            PlanSource::DelayedChanged(k) => s.pin_read(pins.delayed(k).map_or(GROUND, |d| d.value), aspect::DISCRETE_PIN_CHANGED),
+            PlanSource::Crossed(k) => s.pin_read(pins.crossed.get(k as usize).copied().flatten().unwrap_or(GROUND), aspect::DISCRETE_PIN_CHANGED),
+            PlanSource::Timer(k) => s.pin_read(pins.timer(k), aspect::DISCRETE_PIN_CHANGED),
+            PlanSource::Temperature => s.pin_read(pins.temperature.unwrap_or(GROUND), aspect::DISCRETE_PIN_VALUE),
+            PlanSource::TemperatureGiven => s.pin_read(pins.temperature_given.unwrap_or(GROUND), aspect::DISCRETE_PIN_VALUE),
+            PlanSource::Gmin => Read::minimum_conductance(),
+            PlanSource::SourceScale => Read::source_scale(),
+            PlanSource::LimitLast(k) => s.input_read(k, aspect::LIMIT_PREVIOUS),
+            PlanSource::LimitAge(k) => s.input_read(k, aspect::LIMIT_AGE),
+            PlanSource::Static => Read::equilibrium(),
+            PlanSource::Time => Read::time(),
+            PlanSource::Frequency => Read::frequency(),
+            PlanSource::Analysis(kind) => s.pin_read(pins.analysis.iter().find(|(k, _)| *k == kind).map_or(GROUND, |(_, pin)| *pin), aspect::DISCRETE_PIN_VALUE),
+            PlanSource::Fired(k) => s.pin_read(pins.events.get(k as usize).copied().unwrap_or(GROUND), aspect::DISCRETE_PIN_CHANGED),
+            PlanSource::Settle => s.pin_read(pins.settle.unwrap_or(GROUND), aspect::DISCRETE_PIN_CHANGED),
+            PlanSource::SessionParameter(k) => s.pin_read(pins.session_parameter(k), aspect::DISCRETE_PIN_VALUE),
+            PlanSource::Whole(c) => s.pin_read(pins.carrier(c), aspect::DISCRETE_PIN_VALUE),
             PlanSource::Element(c, _, part) => s.pin_read(pins.carrier(c), part),
         }
     }

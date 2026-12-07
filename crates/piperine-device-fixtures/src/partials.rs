@@ -1,14 +1,14 @@
 //! The partials verifier over every function of a hand-written device (Port AC 4): each function of the instance's shape is run at
-//! generic points built from the byte length of each read cell, and every
+//! generic points built from the byte length of each read, and every
 //! declared partial must agree with its central difference. A target that
 //! defines its own devices calls `verify_every_function` for each of them
 //! (the test of this crate, `its_devices_pass_the_partials_verifier`, holds every device to it).
 
 use piperine_abi::caller::DeviceHandle;
+use piperine_abi::shape::frame_lengths::FrameLengths;
 use piperine_abi::shape::index::FunctionIndex;
-use piperine_abi::shape::present_frames::PresentFrameMap;
 use piperine_abi::shape::view::ShapeView;
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::verify::VerifyVerdict;
 
 /// A function that is a fixture of a failure path: what it does at every point.
@@ -26,7 +26,7 @@ pub enum Fixture {
 pub struct PartialsCheck;
 
 impl PartialsCheck {
-    /// One read cell's bytes at a point: an `F64` (8 bytes) is `real`; a byte (a `BIT`, a `CHANGED`,
+    /// One read's bytes at a point: an `F64` (8 bytes) is `real`; a byte (a `BIT`, a `CHANGED`,
     /// a flag, an age) is `bit`; any other layout is zero bytes.
     fn read_bytes(len: usize, real: f64, bit: u8) -> Vec<u8> {
         match len {
@@ -47,34 +47,34 @@ impl PartialsCheck {
     /// Every function of `module` (created with its defaults) passes the partials
     /// verifier at both generic points: no mismatch, no fault, and at least one
     /// point where every limit it writes is inactive (`Exact`). A module whose
-    /// prototype has no function has nothing to verify and is not created.
-    pub fn verify_every_function(name: &str, module: &'static CallModule) {
+    /// default shape has no function has nothing to verify and is not created.
+    pub fn verify_every_function(name: &str, module: &'static RawDeviceType) {
         PartialsCheck::run(name, module, &[], &[]);
     }
 
     /// As `verify_every_function`, with read `read` of function `k` held at
     /// `value` at both points (`(k, read, value)`): a read the fixture guards
     /// (a time window, a threshold) stays on the side the circuit uses.
-    pub fn verify_every_function_with(name: &str, module: &'static CallModule, fixed: &[(u32, usize, f64)]) {
+    pub fn verify_every_function_with(name: &str, module: &'static RawDeviceType, fixed: &[(u32, usize, f64)]) {
         PartialsCheck::run(name, module, fixed, &[]);
     }
 
     /// As `verify_every_function`, but the functions in `fixtures` are fixtures
     /// of a failure path and must behave as declared at both points.
-    pub fn verify_every_function_except(name: &str, module: &'static CallModule, fixtures: &[(u32, Fixture)]) {
+    pub fn verify_every_function_except(name: &str, module: &'static RawDeviceType, fixtures: &[(u32, Fixture)]) {
         PartialsCheck::run(name, module, &[], fixtures);
     }
 
     /// Runs every function of `module` at the generic points, holding the reads in `fixed` and treating the functions in `fixtures` as fixtures of a failure path.
-    fn run(name: &str, module: &'static CallModule, fixed: &[(u32, usize, f64)], fixtures: &[(u32, Fixture)]) {
-        if module.prototype().functions.is_empty() {
+    fn run(name: &str, module: &'static RawDeviceType, fixed: &[(u32, usize, f64)], fixtures: &[(u32, Fixture)]) {
+        if module.default_shape().functions.is_empty() {
             return;
         }
         let handle = DeviceHandle::create(module, &[]).unwrap_or_else(|e| panic!("create {name}: {e}"));
         let view = ShapeView::of(handle.shape()).unwrap_or_else(|refused| panic!("{name}: {refused}"));
-        let map = PresentFrameMap::of(&view);
+        let lengths = FrameLengths::of(&view);
         for k in 0..view.functions().count() as u32 {
-            let lens = map.read_lengths(FunctionIndex::at(k)).unwrap_or_else(|| panic!("{name} fn {k}: no such function")).to_vec();
+            let lens = lengths.read_lengths_of(FunctionIndex::at(k)).unwrap_or_else(|| panic!("{name} fn {k}: no such function")).to_vec();
             let fixture = fixtures.iter().find(|(f, _)| *f == k).map(|(_, x)| *x);
             let mut exact = false;
             for (i, mut point) in PartialsCheck::points(&lens).into_iter().enumerate() {

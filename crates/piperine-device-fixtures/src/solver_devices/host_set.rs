@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::layout::{BIT, HIGH, LOW};
 use piperine_abi::lens::FunctionFrameLens;
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, FunctionIndex, WritePosition};
 use piperine_abi::shape::specification::{
@@ -26,7 +26,7 @@ const KILOHM: [u8; 8] = 1.0e3_f64.to_le_bytes();
 /// fn 0 "where": reads [r] writes [ok]; ok = r > 0
 /// fn 1 "i": reads [p, n, r] writes [T0] partials (0<-0) (0<-1); g = 1/r
 pub struct CheckedResistor;
-static CHECKED: OnceLock<CallModule> = OnceLock::new();
+static CHECKED: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for CheckedResistor {
     fn default_shape() -> &'static SharedShape {
@@ -72,7 +72,7 @@ pub struct Collapsible {
 pub static SPLIT_SHAPE: OnceLock<SharedShape> = OnceLock::new();
 /// The shape `Collapsible` takes when `r` is below its threshold: one resistor with no middle node.
 pub static WHOLE_SHAPE: OnceLock<SharedShape> = OnceLock::new();
-static COLLAPSIBLE: OnceLock<CallModule> = OnceLock::new();
+static COLLAPSIBLE: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for Collapsible {
     fn default_shape() -> &'static SharedShape {
@@ -109,14 +109,14 @@ impl DeviceImplementation for Collapsible {
 
 impl CheckedResistor {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<CheckedResistor>(&CHECKED, "CheckedR")
     }
 }
 
 impl Collapsible {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<Collapsible>(&COLLAPSIBLE, "Collapsible")
     }
 }

@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::BYTE;
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{CommitSiteIndex, FunctionIndex, ReactionIndex};
 use piperine_abi::shape::specification::{CommitSiteSpecification, DiscretePinSpecification, EventPinSpecification, Linkage, ReactionSpecification};
@@ -19,7 +19,7 @@ pub static REACTIONS: AtomicUsize = AtomicUsize::new(0);
 /// A device with a reaction on `START` that counts its runs: pins start=0 (GLOBAL START),
 /// log=1 (PRIVATE BYTE); reaction 0 on [start] writes [S0 {log}].
 pub struct Spy;
-static SPY_MODULE: OnceLock<CallModule> = OnceLock::new();
+static SPY_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for Spy {
     fn default_shape() -> &'static SharedShape {
@@ -44,7 +44,7 @@ impl DeviceImplementation for Spy {
 
 impl Spy {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<Spy>(&SPY_MODULE, "Spy")
     }
 }

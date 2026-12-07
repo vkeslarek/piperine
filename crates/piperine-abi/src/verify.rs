@@ -4,8 +4,8 @@
 //! `DeviceHandle::evaluate`.
 
 use crate::caller::{CallError, DeviceHandle};
-use crate::shape::index::{FunctionIndex, WritePosition};
-use crate::shape::present_frames::PresentFrameMap;
+use crate::shape::frame_lengths::FrameLengths;
+use crate::shape::index::FunctionIndex;
 use crate::shape::specification::{Aspect, FunctionSpecification, PartialSpecification};
 use crate::shape::view::ShapeView;
 
@@ -25,10 +25,10 @@ pub struct Mismatch {
 pub enum VerifyVerdict {
     /// Every declared partial agrees with its finite difference.
     Exact,
-    /// The function writes limit input `limit` and its `LIMITED` differs from
-    /// `PROPOSED` here: the point is skipped and nothing is compared (§8).
+    /// The function writes limit `limit` and its `LIMIT_VALUE` differs from its
+    /// `LIMIT_PROPOSED` here: the point is skipped and nothing is compared (§8).
     Skipped {
-        /// Index of the limit input whose proposed and limited values differ.
+        /// Index of the limit whose proposed and limited values differ.
         limit: u32,
     },
     /// Declared partials that do not agree with their finite differences.
@@ -43,7 +43,7 @@ impl VerifyVerdict {
     }
 
     /// Verifies every declared partial of function `k` of `handle` at the point
-    /// `input` (the bytes of each read cell). A partial passes when
+    /// `input` (the bytes of each read). A partial passes when
     /// `|declared − finite| ≤ rel_tol · max(|declared|, |finite|)` plus the
     /// central difference's own round-off, `4 ε · max(|f(x+h)|, |f(x−h)|) / 2h`.
     /// The step is `h = 1e-6 · max(1, |x|)`. A non-finite declared value or
@@ -53,7 +53,7 @@ impl VerifyVerdict {
     pub fn of_partials(handle: &DeviceHandle, k: u32, input: &[Vec<u8>], rel_tol: f64) -> Result<VerifyVerdict, CallError> {
         let view = ShapeView::of(handle.shape()).map_err(|refused| FunctionCall::fault(format!("the shape is unreadable: {refused}")))?;
         let specification = view.tables().functions.get(k as usize).ok_or_else(|| FunctionCall::fault(format!("function {k} does not exist")))?;
-        let call = FunctionCall { handle, function: FunctionIndex::at(k), frames: PresentFrameMap::of(&view), partials: specification.partials.len() };
+        let call = FunctionCall { handle, function: FunctionIndex::at(k), lengths: FrameLengths::of(&view), partials: specification.partials.len() };
         let (out, jacobian) = call.run(input, &vec![1u8; call.partials])?;
         if let Some(limit) = call.active_limit(specification, &out) {
             return Ok(VerifyVerdict::Skipped { limit });
@@ -86,14 +86,14 @@ struct FiniteDifference {
     rounding_error: f64,
 }
 
-/// One function of an instance called at points around the verified one, through its present frames.
+/// One function of an instance called at points around the verified one.
 struct FunctionCall<'a> {
     /// The instance.
     handle: &'a DeviceHandle,
     /// The function verified.
     function: FunctionIndex,
-    /// The present cells of the instance's shape.
-    frames: PresentFrameMap,
+    /// The buffer lengths of the instance's frames.
+    lengths: FrameLengths,
     /// How many partials the function declares.
     partials: usize,
 }
@@ -104,20 +104,15 @@ impl FunctionCall<'_> {
         CallError { status: crate::raw::status::FAULT, code: 0, message }
     }
 
-    /// The function at `input` with the partials `seed` asks for: the bytes of each write cell and the partials.
-    fn run(&self, input: &[Vec<u8>], seed: &[u8]) -> Result<(Vec<Vec<u8>>, Vec<f64>), CallError> {
-        let lengths = self.frames.write_lengths(self.function).unwrap_or_default();
+    /// The function at `input` with the partials `wanted` asks for: the bytes of each write and the partials.
+    fn run(&self, input: &[Vec<u8>], wanted: &[u8]) -> Result<(Vec<Vec<u8>>, Vec<f64>), CallError> {
+        let lengths = self.lengths.write_lengths_of(self.function).unwrap_or_default();
         let mut out: Vec<Vec<u8>> = lengths.iter().map(|length| vec![0u8; *length]).collect();
         let mut jacobian = vec![0.0; self.partials];
         let reads: Vec<&[u8]> = input.iter().map(Vec::as_slice).collect();
         let mut outs: Vec<&mut [u8]> = out.iter_mut().map(Vec::as_mut_slice).collect();
-        self.handle.evaluate(self.function.position(), &reads, &mut outs, seed, &mut jacobian)?;
+        self.handle.evaluate(self.function.position(), &reads, &mut outs, wanted, &mut jacobian)?;
         Ok((out, jacobian))
-    }
-
-    /// The present cell where write `write` starts.
-    fn first_cell(&self, write: usize) -> usize {
-        self.frames.write_cells(self.function, WritePosition::at(write as u32)).map_or(usize::MAX, |cells| cells[0].cell as usize)
     }
 
     /// ABI §8: the first limit the function writes whose value differs from its proposed value in `out`, if any.
@@ -125,7 +120,7 @@ impl FunctionCall<'_> {
         let writes = &specification.writes;
         writes.iter().enumerate().filter(|(_, proposed)| proposed.write.aspect() == Aspect::LimitProposed).find_map(|(proposed_at, proposed)| {
             let value_at = writes.iter().position(|w| w.write.aspect() == Aspect::LimitValue && w.write.index() == proposed.write.index())?;
-            let differs = VerifyVerdict::f64_at(&out[self.first_cell(proposed_at)], 0) != VerifyVerdict::f64_at(&out[self.first_cell(value_at)], 0);
+            let differs = VerifyVerdict::f64_at(&out[proposed_at], 0) != VerifyVerdict::f64_at(&out[value_at], 0);
             differs.then(|| proposed.write.index())
         })
     }
@@ -141,14 +136,12 @@ impl FunctionCall<'_> {
             moved[read][at..at + 8].copy_from_slice(&value.to_le_bytes());
             moved
         };
-        let cells = self.frames.write_cells(self.function, partial.write).unwrap_or_default();
-        let written = cells.iter().rev().find(|cell| cell.byte_offset <= partial.write_offset).copied().unwrap_or_default();
-        let (cell, offset) = (written.cell as usize, partial.write_offset - written.byte_offset);
-        let zero_seed = vec![0u8; self.partials];
+        let (write, offset) = (partial.write.position() as usize, partial.write_offset);
+        let none_wanted = vec![0u8; self.partials];
         let (xp, xm) = (x + h, x - h);
-        let (plus, _) = self.run(&moved(xp), &zero_seed)?;
-        let (minus, _) = self.run(&moved(xm), &zero_seed)?;
-        let (fp, fm) = (VerifyVerdict::f64_at(&plus[cell], offset), VerifyVerdict::f64_at(&minus[cell], offset));
+        let (plus, _) = self.run(&moved(xp), &none_wanted)?;
+        let (minus, _) = self.run(&moved(xm), &none_wanted)?;
+        let (fp, fm) = (VerifyVerdict::f64_at(&plus[write], offset), VerifyVerdict::f64_at(&minus[write], offset));
         Ok(FiniteDifference { value: (fp - fm) / (xp - xm), rounding_error: 4.0 * f64::EPSILON * fp.abs().max(fm.abs()) / (xp - xm) })
     }
 }

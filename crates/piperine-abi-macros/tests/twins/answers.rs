@@ -3,7 +3,7 @@
 
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::shape::index::{FunctionIndex, ReactionIndex};
-use piperine_abi::shape::present_frames::PresentFrameMap;
+use piperine_abi::shape::frame_lengths::FrameLengths;
 use piperine_abi::shape::view::ShapeView;
 
 /// The answers of one instance over a fixed set of read points.
@@ -40,8 +40,8 @@ impl TwinAnswers {
         let mut lines = Vec::new();
         for (k, function) in shape.functions.iter().enumerate() {
             let index = FunctionIndex::at(k as u32);
-            let reads = frames.read_lengths(index).expect("the function has read cells").to_vec();
-            let writes = frames.write_lengths(index).expect("the function has write cells").to_vec();
+            let reads = frames.read_lengths_of(index).expect("the function has read buffers").to_vec();
+            let writes = frames.write_lengths_of(index).expect("the function has write buffers").to_vec();
             let partials = function.partials.len();
             for point in 0..Self::POINTS {
                 let input = Self::point(&reads, point);
@@ -57,10 +57,10 @@ impl TwinAnswers {
         lines
     }
 
-    /// The present frame map of the instance's shape: the length of each cell a call passes.
-    fn frames(handle: &DeviceHandle) -> PresentFrameMap {
+    /// The frame lengths of the instance's shape: the length of each buffer a call passes.
+    fn frames(handle: &DeviceHandle) -> FrameLengths {
         let view = ShapeView::of(handle.shape()).expect("the view reads the shape of an instance");
-        PresentFrameMap::of(&view)
+        FrameLengths::of(&view)
     }
 
     /// One line per reaction and point: the commits it made in order and what it asked of the analysis.
@@ -68,7 +68,7 @@ impl TwinAnswers {
         let reactions = handle.shape().reactions.len();
         let mut lines = Vec::new();
         for k in 0..reactions {
-            let reads = Self::frames(handle).reaction_read_lengths(ReactionIndex::at(k as u32)).expect("the reaction has read cells").to_vec();
+            let reads = Self::frames(handle).reaction_read_lengths_of(ReactionIndex::at(k as u32)).expect("the reaction has read buffers").to_vec();
             for point in 0..Self::POINTS {
                 let input = Self::point(&reads, point);
                 let slices: Vec<&[u8]> = input.iter().map(Vec::as_slice).collect();

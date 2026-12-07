@@ -17,8 +17,7 @@
 use std::collections::{HashMap, HashSet};
 
 use piperine_abi::raw::leaf;
-use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, EventPinIndex, FunctionIndex};
-use piperine_abi::shape::present_frames::PresentFrameMap;
+use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, EventPinIndex};
 use piperine_digital_solver::pin_tables::{PinPlace, PinTables};
 use piperine_abi::shape::specification::{Aspect, DiscretePinFlag, FunctionSpecification};
 use piperine_abi::shape::view::ShapeView;
@@ -304,6 +303,8 @@ impl<'a> ParamStampCollector<'a> {
 
     /// The edges of function `function_index` of instance `instance`: `(read net, written net, partial)` for each declared
     /// partial between two nets, the function evaluated at the engine's present net values with every partial seeded.
+    /// The frame is indexed by position: one buffer per read and per write, and a partial's value at its own
+    /// position.
     fn function_edges(bound: &BindBound, instance: usize, function_index: u32) -> Result<Vec<(DigitalNetId, DigitalNetId, f64)>> {
         let sens = |detail: String| AnalogError::simple(SolverDomain::Sensitivity, detail);
         let inst = &bound.digital.plan().instances[instance];
@@ -323,16 +324,13 @@ impl<'a> ParamStampCollector<'a> {
         inst.handle
             .evaluate(function_index, &input, &mut output, &seed, &mut jac)
             .map_err(|e| sens(format!("instance `{}`: function `{}`: {e}", inst.path, f.name)))?;
-        let map = PresentFrameMap::of(&view);
-        let function = FunctionIndex::at(function_index);
         let mut edges = Vec::new();
         for (position, p) in f.partials.iter().enumerate() {
             let (Some(r), Some(w)) = (f.reads.get(p.read.position() as usize), f.writes.get(p.write.position() as usize)) else { continue };
-            let Some(slot) = map.partial_seed(function, position as u32) else { continue };
             let reads = Self::site_net(sites, r.read.aspect(), r.read.index());
             let writes = Self::site_net(sites, w.write.aspect(), w.write.index());
             if let (Some(rn), Some(wn)) = (reads, writes) {
-                edges.push((rn, wn, jac[slot as usize]));
+                edges.push((rn, wn, jac[position]));
             }
         }
         Ok(edges)

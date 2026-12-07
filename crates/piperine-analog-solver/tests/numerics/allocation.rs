@@ -1,7 +1,7 @@
 //! The cost of an assembly: once an `Assembly` has
 //! evaluated a circuit, evaluating it again at another iterate allocates nothing, and stamping a
 //! transient stage into a buffer that already holds the stage's shape allocates nothing, in both stages of a step. The circuit is one instance of a hand-written module with a
-//! `FLOW`, a `DDT` and a `DELAY` term whose `eval` does nothing, so a count is the assembly's own
+//! `FLOW`, a `DDT` and a `DELAY` term whose `evaluate` does nothing, so a count is the assembly's own
 //! (the in-tree device thunk cuts its own frame). The allocator is counted per
 //! thread, so the other tests' threads never add to a count.
 
@@ -11,7 +11,7 @@ use std::sync::OnceLock;
 
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::layout::F64;
-use piperine_abi::raw::{Created, CallEval, CallInstance, List, CallModule, Note, CallReact, Str, CallValue, status};
+use piperine_abi::raw::{List, RawCreated, RawDeviceType, RawFailureMessage, RawFunctionFrame, RawInstance, RawParameterValue, RawReactionFrame, Str, status};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::specification::{
     ContinuousPinSpecification, DiscretePinSpecification, FunctionSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification,
@@ -80,30 +80,30 @@ impl Terms {
     }
 
     /// `create` of a module that has nothing but a shape: the instance is a marker no call reads.
-    unsafe extern "C" fn create(_module: *const CallModule, _values: List<'_, CallValue<'_>>, _note: *mut Note) -> Created {
-        Created { status: status::OK, instance: std::ptr::NonNull::<CallInstance>::dangling().as_ptr(), shape: Terms::prototype().as_raw() }
+    unsafe extern "C" fn create(_device_type: *const RawDeviceType, _values: List<'_, RawParameterValue<'_>>, _message: *mut RawFailureMessage) -> RawCreated {
+        RawCreated { status: status::OK, instance: std::ptr::NonNull::<RawInstance>::dangling().as_ptr(), shape: Terms::prototype().as_raw() }
     }
 
     /// `destroy` of the marker instance: nothing to free.
-    unsafe extern "C" fn destroy(_instance: *mut CallInstance) {}
+    unsafe extern "C" fn destroy(_instance: *mut RawInstance) {}
 
-    /// `eval` that does nothing and allocates nothing: every written cell keeps its zero bytes.
-    unsafe extern "C" fn eval(_instance: *mut CallInstance, _function: u32, _frame: *const CallEval) -> u32 {
+    /// `evaluate` that does nothing and allocates nothing: every write keeps its zero bytes.
+    unsafe extern "C" fn evaluate(_instance: *mut RawInstance, _function: u32, _frame: *const RawFunctionFrame) -> u32 {
         status::OK
     }
 
     /// `react` of a module with no reactions.
-    unsafe extern "C" fn react(_instance: *mut CallInstance, _reaction: u32, _frame: *const CallReact) -> u32 {
+    unsafe extern "C" fn react(_instance: *mut RawInstance, _reaction: u32, _frame: *const RawReactionFrame) -> u32 {
         status::OK
     }
 
-    /// The module.
-    fn module() -> &'static CallModule {
-        static MODULE: OnceLock<CallModule> = OnceLock::new();
+    /// The device type.
+    fn module() -> &'static RawDeviceType {
+        static MODULE: OnceLock<RawDeviceType> = OnceLock::new();
         MODULE.get_or_init(|| {
             // SAFETY: the prototype is a static shape, and the four functions keep the contracts of
             // abi.md §2 for the process: they read nothing and the instance is never dereferenced.
-            unsafe { CallModule::from_raw_parts(Str::from_static("terms"), Terms::prototype().as_raw(), std::ptr::null(), Terms::create, Terms::destroy, Terms::eval, Terms::react) }
+            unsafe { RawDeviceType::from_raw_parts(Str::from_static("terms"), Terms::prototype().as_raw(), std::ptr::null(), Terms::create, Terms::destroy, Terms::evaluate, Terms::react) }
         })
     }
 

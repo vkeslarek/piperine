@@ -5,10 +5,11 @@
 //! Both read and write through `Store` and call devices only through
 //! `piperine_abi::caller::DeviceHandle`.
 
-use piperine_abi::caller::{CallerCommit, ElementSource, ViewHandle};
-use piperine_abi::device::DeviceFlow;
-use piperine_abi::raw::{ArrayView, part, status};
-use crate::reading::{CellReading, CellSource, InstanceReading, ReactionReading, StatementReading};
+use piperine_abi::caller::{ElementSource, RequestedCommit, ViewHandle};
+use piperine_abi::device::ReactionOutcome;
+use piperine_abi::raw::{WHOLE_ARRAY, aspect, status};
+use piperine_abi::shape::specification::Aspect;
+use crate::reading::{CellReading, CellSource, InstanceReading, PinAspect, ReactionReading, StatementReading};
 
 use crate::dag::DagStep;
 use crate::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
@@ -102,18 +103,17 @@ impl From<DigitalError> for RunStop {
 struct RunElementPart;
 
 impl RunElementPart {
-    /// Hands `fill` the bytes of `part` of `element` of array net `net` as of the microstep the store is in.
-    fn fill(store: &Store, net: DigitalNetId, element: u64, part: u32, fill: impl FnOnce(&[u8])) {
-        match part {
-            part::VALUE => fill(store.element_value(net, element)),
-            part::PREVIOUS => fill(store.element_previous(net, element)),
-            part::CHANGED => fill(&[store.element_changed(net, element) as u8]),
-            _ => {}
+    /// Hands `fill` the bytes of `aspect` of `element` of array net `net` as of the microstep the store is in.
+    fn fill(store: &Store, net: DigitalNetId, element: u64, aspect: PinAspect, fill: impl FnOnce(&[u8])) {
+        match aspect {
+            PinAspect::Value => fill(store.element_value(net, element)),
+            PinAspect::Previous => fill(store.element_previous(net, element)),
+            PinAspect::Changed => fill(&[store.element_changed(net, element) as u8]),
         }
     }
 }
 
-/// An array pin's elements as a reaction's `WHOLE` read sees them: a window of an array net at the snapshot (R2).
+/// An array pin's elements as a reaction's `WHOLE_ARRAY` read sees them: a window of an array net at the snapshot (R2).
 struct WindowView<'a> {
     store: &'a Store,
     net: DigitalNetId,
@@ -124,19 +124,19 @@ struct WindowView<'a> {
 }
 
 impl ElementSource for WindowView<'_> {
-    fn count(&self) -> u64 {
+    fn element_count(&self) -> u64 {
         self.length
     }
 
-    fn size(&self) -> u32 {
+    fn element_size(&self) -> u32 {
         self.size
     }
 
-    fn element(&self, element: u64, part: u32) -> &[u8] {
+    fn element(&self, element: u64, aspect: u32) -> &[u8] {
         let at = self.first + element;
-        match part {
-            part::VALUE => self.store.element_value(self.net, at),
-            part::PREVIOUS => self.store.element_previous(self.net, at),
+        match aspect {
+            aspect::DISCRETE_PIN_VALUE => self.store.element_value(self.net, at),
+            aspect::DISCRETE_PIN_PREVIOUS => self.store.element_previous(self.net, at),
             _ if self.store.element_changed(self.net, at) => &[1],
             _ => &[0],
         }
@@ -195,27 +195,27 @@ impl CellReader<'_> {
             buf.bytes_mut()[..n].copy_from_slice(&src[..n]);
         };
         match c.source {
-            CellSource::Pin { pin, part } => match self.pins[pin] {
-                DigitalBinding::Net(id) if store.array(id).is_none() => match part {
-                    part::VALUE => fill(&mut buf, store.value(id)),
-                    part::PREVIOUS => fill(&mut buf, store.previous(id)),
-                    part::CHANGED => fill(&mut buf, &[store.changed(id) as u8]),
-                    _ => {}
+            CellSource::Pin { pin, aspect } => match self.pins[pin] {
+                DigitalBinding::Net(id) if store.array(id).is_none() => match aspect {
+                    PinAspect::Value => fill(&mut buf, store.value(id)),
+                    PinAspect::Previous => fill(&mut buf, store.previous(id)),
+                    PinAspect::Changed => fill(&mut buf, &[store.changed(id) as u8]),
                 },
                 // an array pin read at a constant element, or a scalar pin on one element of an array net (a window)
-                DigitalBinding::Net(id) => RunElementPart::fill(store, id, element, part, |bytes| fill(&mut buf, bytes)),
-                DigitalBinding::ArrayElement { net, element: first } => RunElementPart::fill(store, net, first, part, |bytes| fill(&mut buf, bytes)),
-                DigitalBinding::ArrayWindow { net, first, .. } => RunElementPart::fill(store, net, first + element, part, |bytes| fill(&mut buf, bytes)),
+                DigitalBinding::Net(id) => RunElementPart::fill(store, id, element, aspect, |bytes| fill(&mut buf, bytes)),
+                DigitalBinding::ArrayElement { net, element: first } => RunElementPart::fill(store, net, first, aspect, |bytes| fill(&mut buf, bytes)),
+                DigitalBinding::ArrayWindow { net, first, .. } => RunElementPart::fill(store, net, first + element, aspect, |bytes| fill(&mut buf, bytes)),
                 DigitalBinding::Sample(i) => fill(&mut buf, &self.samples.get(i as usize).copied().unwrap_or(0.0).to_le_bytes()),
                 DigitalBinding::Absent => {}
             },
-            CellSource::Ambient(constant) => match constant {
-                piperine_abi::raw::ambient::TIME => fill(&mut buf, &ambient.time.to_le_bytes()),
-                piperine_abi::raw::ambient::STATIC => fill(&mut buf, &[ambient.is_static as u8]),
-                piperine_abi::raw::ambient::TICK => fill(&mut buf, &ambient.tick.0.to_le_bytes()),
-                piperine_abi::raw::ambient::HORIZON => fill(&mut buf, &ambient.horizon.0.to_le_bytes()),
-                piperine_abi::raw::ambient::GMIN => fill(&mut buf, &ambient.gmin.to_le_bytes()),
-                piperine_abi::raw::ambient::SOURCE_SCALE => fill(&mut buf, &ambient.source_scale.to_le_bytes()),
+            CellSource::Ambient(read) => match read {
+                Aspect::Time => fill(&mut buf, &ambient.time.to_le_bytes()),
+                Aspect::Equilibrium => fill(&mut buf, &[ambient.is_static as u8]),
+                Aspect::Tick => fill(&mut buf, &ambient.tick.0.to_le_bytes()),
+                Aspect::Horizon => fill(&mut buf, &ambient.horizon.0.to_le_bytes()),
+                Aspect::MinimumConductance => fill(&mut buf, &ambient.gmin.to_le_bytes()),
+                Aspect::SourceScale => fill(&mut buf, &ambient.source_scale.to_le_bytes()),
+                // No sweep runs on the digital side: the frequency it reads is zero.
                 _ => {}
             },
             CellSource::Nothing => {}
@@ -223,7 +223,7 @@ impl CellReader<'_> {
         buf
     }
 
-    /// The input buffers of `reads` (`lens` their sizes): a `WHOLE` read
+    /// The input buffers of `reads` (`lens` their sizes): a `WHOLE_ARRAY` read
     /// takes the next of `views`, any other read its cell's bytes.
     fn inputs(&self, reads: &[CellReading], lens: &[usize], views: &[ViewHandle<'_>]) -> Vec<Aligned> {
         let mut whole = views.iter();
@@ -231,10 +231,10 @@ impl CellReader<'_> {
             .iter()
             .zip(lens)
             .map(|(c, len)| match c.element {
-                piperine_abi::raw::WHOLE => {
-                    let view = whole.next().expect("one view per WHOLE read").view();
+                WHOLE_ARRAY => {
+                    let view = whole.next().expect("one view per WHOLE_ARRAY read").view();
                     let mut buffer = Aligned::zeroed(*len);
-                    buffer.bytes_mut().copy_from_slice(&ArrayView::as_bytes(&view)[..*len]);
+                    buffer.bytes_mut().copy_from_slice(&view.as_bytes()[..*len]);
                     buffer
                 }
                 element => self.bytes(c, element, *len),
@@ -660,6 +660,8 @@ struct CommitCheck<'c> {
     statements: Vec<StatementReading>,
     /// The names of the instance's pins, by table.
     pin_names: PinTables<String>,
+    /// The number of elements of each of the instance's pins, by table: 0 for a single value or an event pin.
+    pin_elements: PinTables<u64>,
     /// Every net's spec.
     nets: &'c [DigitalNetSpec],
     /// The analyzed plan: which nets have writers.
@@ -674,7 +676,7 @@ struct CommitCheck<'c> {
 
 impl CommitCheck<'_> {
     /// The status the call's commit callback returns for `commit`: `OK` when it is kept, `FAULT` when refused.
-    fn accept(&mut self, commit: CallerCommit<'_>) -> u32 {
+    fn accept(&mut self, commit: RequestedCommit<'_>) -> u32 {
         if self.failure.is_some() {
             return status::FAULT;
         }
@@ -696,7 +698,7 @@ impl CommitCheck<'_> {
     }
 
     /// `commit` checked and planned: its due instant, its net and element, its record stream, whether it settles.
-    fn plan_commit(&self, c: &CallerCommit<'_>) -> Result<Planned, DigitalError> {
+    fn plan_commit(&self, c: &RequestedCommit<'_>) -> Result<Planned, DigitalError> {
         let s = self.statement(c)?;
         let due = self.due(c)?;
         let (net, element) = self.target(c, s)?;
@@ -715,50 +717,57 @@ impl CommitCheck<'_> {
             Due::Never => None,
         };
         let replace = s.replaces_pending;
-        Ok(Planned { statement: c.statement, offset: c.offset, bytes: c.bytes.to_vec(), net, element, due, replace, record, settle })
+        Ok(Planned { statement: c.commit_site, offset: c.offset, bytes: c.bytes.to_vec(), net, element, due, replace, record, settle })
     }
 
     /// The statement `c` commits through, which must exist, hold the committed bytes, and keep a `LATER` bound.
-    fn statement(&self, c: &CallerCommit<'_>) -> Result<&StatementReading, DigitalError> {
+    fn statement(&self, c: &RequestedCommit<'_>) -> Result<&StatementReading, DigitalError> {
         let reaction = self.job.reaction;
-        let Some(s) = self.statements.get(c.statement as usize) else {
-            return Err(self.reject(format!("reaction {reaction} committed through statement {}, which it does not have", c.statement)));
+        let Some(s) = self.statements.get(c.commit_site as usize) else {
+            return Err(self.reject(format!("reaction {reaction} committed through statement {}, which it does not have", c.commit_site)));
         };
         let end = c.offset as u64 + c.bytes.len() as u64;
         if c.offset < s.offset || end > s.offset as u64 + s.length as u64 {
             return Err(self.reject(format!(
                 "reaction {reaction} statement {} committed bytes {}..{} outside its declared range {}..{}",
-                c.statement,
+                c.commit_site,
                 c.offset,
                 end,
                 s.offset,
                 s.offset as u64 + s.length as u64
             )));
         }
-        let later = self.analysis.later(self.job.instance as u32, reaction as u32, c.statement);
+        let later = self.analysis.later(self.job.instance as u32, reaction as u32, c.commit_site);
         if later && c.after < s.minimum_delay {
             return Err(self.reject(format!(
                 "reaction {reaction} statement {} is LATER with a bound of {} s and committed after {} s",
-                c.statement, s.minimum_delay, c.after
+                c.commit_site, s.minimum_delay, c.after
             )));
         }
         Ok(s)
     }
 
     /// When `c` is due, a NaN delay naming the instance and statement.
-    fn due(&self, c: &CallerCommit<'_>) -> Result<Due, DigitalError> {
+    fn due(&self, c: &RequestedCommit<'_>) -> Result<Due, DigitalError> {
         match self.resolution.due(self.at.0, c.after) {
             Ok(d) => Ok(d),
-            Err(DigitalError::NanDelay { code, .. }) => Err(DigitalError::NanDelay { code, instance: self.path.to_string(), statement: c.statement }),
+            Err(DigitalError::NanDelay { code, .. }) => Err(DigitalError::NanDelay { code, instance: self.path.to_string(), statement: c.commit_site }),
             Err(e) => Err(e),
         }
     }
 
+    /// The element a commit names: the element index for an array pin; `None` for a single value or an event pin,
+    /// whose commits name element 0, so that any other element is one the pin does not have.
+    fn element(&self, c: &RequestedCommit<'_>, s: &StatementReading) -> Option<u64> {
+        let is_array = self.pin_elements[s.pin] > 0;
+        (is_array || c.element != 0).then_some(c.element)
+    }
+
     /// The net and element `c` lands on through statement `s`'s pin (none for a sample or an absent pin): an
     /// element the pin has, and not one a function writes.
-    fn target(&self, c: &CallerCommit<'_>, s: &StatementReading) -> Result<(Option<DigitalNetId>, Option<u64>), DigitalError> {
+    fn target(&self, c: &RequestedCommit<'_>, s: &StatementReading) -> Result<(Option<DigitalNetId>, Option<u64>), DigitalError> {
         let nets = self.nets;
-        let (net, element) = match (self.pins[s.pin], c.element) {
+        let (net, element) = match (self.pins[s.pin], self.element(c, s)) {
             (DigitalBinding::Net(n), None) if nets[n.0 as usize].count == 0 => (Some(n), None),
             (DigitalBinding::Net(n), Some(e)) if e < nets[n.0 as usize].count => (Some(n), Some(e)),
             (DigitalBinding::ArrayElement { net, element }, None) => (Some(net), Some(element)),
@@ -767,7 +776,7 @@ impl CommitCheck<'_> {
             (binding, element) => {
                 return Err(self.reject(format!(
                     "reaction {} statement {} committed to pin {} ({binding:?}) with element {element:?}, which is not an element it has",
-                    self.job.reaction, c.statement, self.pin_names[s.pin]
+                    self.job.reaction, c.commit_site, self.pin_names[s.pin]
                 )));
             }
         };
@@ -777,7 +786,7 @@ impl CommitCheck<'_> {
         {
             return Err(self.reject(format!(
                 "reaction {} statement {} committed element {e} of array net `{}`, which a function writes (P1: one writer per element)",
-                self.job.reaction, c.statement, nets[n.0 as usize].name
+                self.job.reaction, c.commit_site, nets[n.0 as usize].name
             )));
         }
         Ok((net, element))
@@ -894,21 +903,22 @@ impl ReactionRun<'_> {
         let pins = inst.pins.clone();
         let windows = WholeReads::windows(store, reading, job.reaction, &pins);
         let handles: Vec<ViewHandle<'_>> = windows.iter().map(|window| ViewHandle::new(window)).collect();
-        let (statements, pin_names, inputs) = {
+        let (statements, pin_names, pin_elements, inputs) = {
             let reaction: &ReactionReading = reading.reactions.get(job.reaction).expect("listed from this shape");
             let reader = CellReader { pins: &pins, store, ambient: &ambient, samples: self.samples };
             (
                 reaction.statements.clone(),
                 reading.pins.map(|p| p.name.clone()),
+                reading.pins.map(|p| p.count),
                 reader.inputs(&reaction.reads, &reaction.read_lengths, &handles),
             )
         };
         let refs: Vec<&[u8]> = inputs.iter().map(|b| b.bytes()).collect();
-        let mut check = CommitCheck { job, at, path: &path, pins: &pins, statements, pin_names, nets, analysis, resolution, made: Vec::new(), failure: None };
+        let mut check = CommitCheck { job, at, path: &path, pins: &pins, statements, pin_names, pin_elements, nets, analysis, resolution, made: Vec::new(), failure: None };
         let result = inst.handle.react(job.reaction as u32, &refs, &mut |commit| check.accept(commit));
         let finish = match result {
-            Ok(DeviceFlow::Finish) => true,
-            Ok(DeviceFlow::Continue) => false,
+            Ok(ReactionOutcome::Finish) => true,
+            Ok(ReactionOutcome::Continue) => false,
             Err(e) => return Err(check.failure.take().unwrap_or_else(|| DigitalError::device_fault(e, at.0, &path))),
         };
         if let Some(e) = check.failure.take() {

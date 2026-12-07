@@ -10,7 +10,7 @@ use piperine_device_fixtures::assembly::{Circuits, AssemblySolves};
 use std::collections::HashSet;
 
 use piperine_abi::caller::DeviceHandle;
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::validate::{Rule, Validator};
 use piperine_abi::verify::VerifyVerdict;
 use piperine_analog_solver::device::AnalogBinding::{Discrete, Ground};
@@ -126,7 +126,7 @@ fn every_fixture_function_passes_the_partials_verifier() {
     let m = FixtureModules::all();
     let t = 300.15;
     // (fixture, function, the bytes of each read cell): points where no limit is active.
-    let points: Vec<(&str, &'static CallModule, u32, Vec<Vec<u8>>)> = vec![
+    let points: Vec<(&str, &'static RawDeviceType, u32, Vec<Vec<u8>>)> = vec![
         ("resistor", m.resistor, 0, vec![PlanCircuits::real_bytes(1.2), PlanCircuits::real_bytes(0.3), PlanCircuits::real_bytes(1e3)]),
         ("diode limit", m.diode, 0, vec![PlanCircuits::real_bytes(0.6), PlanCircuits::real_bytes(0.0), PlanCircuits::real_bytes(1e-14), PlanCircuits::real_bytes(1.0), PlanCircuits::real_bytes(t), PlanCircuits::real_bytes(0.0), vec![0], vec![1]]),
         ("diode current", m.diode, 1, vec![PlanCircuits::real_bytes(0.6), PlanCircuits::real_bytes(1e-14), PlanCircuits::real_bytes(1.0), PlanCircuits::real_bytes(1e-12), PlanCircuits::real_bytes(t), PlanCircuits::real_bytes(0.0), PlanCircuits::real_bytes(0.0)]),
@@ -184,7 +184,7 @@ impl PlanCircuits {
     }
 
     /// The fixtures that must pass every rule (all but `bad_limit`).
-    fn valid(m: &FixtureModules) -> [(&'static str, &'static CallModule); 26] {
+    fn valid(m: &FixtureModules) -> [(&'static str, &'static RawDeviceType); 26] {
         [
             ("resistor", m.resistor),
             ("diode", m.diode),

@@ -1,5 +1,5 @@
 //! The worked examples of abi.md §11.1 to §11.6 as fixtures: each device, called through
-//! `module::<D>` and `caller::DeviceHandle`, produces the values and partials its
+//! `RawDeviceType::implemented_by::<D>` and `caller::DeviceHandle`, produces the values and partials its
 //! text states at one hand-computed point, the flip-flop and the comparator
 //! commit what they state, every shape passes the validator, and every function
 //! with a partial passes the finite-difference verifier.
@@ -10,24 +10,24 @@ use piperine_device_fixtures::circuit::{Capacitor, Resistor};
 use piperine_device_fixtures::digital::DataFlipFlop;
 use piperine_device_fixtures::examples::{DigitalToAnalog, LimitingDiode, ShapeParts};
 use piperine_device_fixtures::mixed_design::Comparator;
-use piperine_abi::caller::{CallerCommit, DeviceHandle};
-use piperine_abi::device::DeviceFlow;
+use piperine_abi::caller::{RequestedCommit, DeviceHandle};
+use piperine_abi::device::ReactionOutcome;
 use piperine_abi::layout::{HIGH, LOW};
-use piperine_abi::raw::{CallModule, status};
+use piperine_abi::raw::{RawDeviceType, status};
+use piperine_abi::shape::frame_lengths::FrameLengths;
 use piperine_abi::shape::index::FunctionIndex;
-use piperine_abi::shape::present_frames::PresentFrameMap;
 use piperine_abi::shape::view::ShapeView;
 use piperine_abi::validate::Validator;
 use piperine_abi::verify::VerifyVerdict;
 
-static M_RESISTOR: OnceLock<CallModule> = OnceLock::new();
-static M_DIODE: OnceLock<CallModule> = OnceLock::new();
-static M_CAPACITOR: OnceLock<CallModule> = OnceLock::new();
-static M_FLIP_FLOP: OnceLock<CallModule> = OnceLock::new();
-static M_COMPARATOR: OnceLock<CallModule> = OnceLock::new();
-static M_DAC: OnceLock<CallModule> = OnceLock::new();
+static M_RESISTOR: OnceLock<RawDeviceType> = OnceLock::new();
+static M_DIODE: OnceLock<RawDeviceType> = OnceLock::new();
+static M_CAPACITOR: OnceLock<RawDeviceType> = OnceLock::new();
+static M_FLIP_FLOP: OnceLock<RawDeviceType> = OnceLock::new();
+static M_COMPARATOR: OnceLock<RawDeviceType> = OnceLock::new();
+static M_DAC: OnceLock<RawDeviceType> = OnceLock::new();
 
-/// The commits a reaction made: (statement, offset, bytes, after).
+/// The commits a reaction made: (commit site, offset, bytes, after).
 type Commits = Vec<(u32, u32, Vec<u8>, f64)>;
 
 // Diode point: is = 1e-14, n = 1, cj0 = 1e-12, T = 300 K, so nvt = 0.025851999786435535 V
@@ -88,8 +88,8 @@ fn worked_examples_produce_their_stated_values() {
         assert_eq!(out[0], [0], "{now:?} after {prev:?}, changed {changed}");
     }
     // q <- d at the next microstep.
-    assert_eq!(ExampleChecks::react(&mut ff, 0, &[HIGH.to_vec()]), (DeviceFlow::Continue, vec![(0, 0, HIGH.to_vec(), 0.0)]));
-    assert_eq!(ExampleChecks::react(&mut ff, 0, &[LOW.to_vec()]), (DeviceFlow::Continue, vec![(0, 0, LOW.to_vec(), 0.0)]));
+    assert_eq!(ExampleChecks::react(&mut ff, 0, &[HIGH.to_vec()]), (ReactionOutcome::Continue, vec![(0, 0, HIGH.to_vec(), 0.0)]));
+    assert_eq!(ExampleChecks::react(&mut ff, 0, &[LOW.to_vec()]), (ReactionOutcome::Continue, vec![(0, 0, LOW.to_vec(), 0.0)]));
 
     // 11.5: W0 = inp − inn, W1 = −W0; `up` commits HIGH, `down` LOW.
     let mut cmp = DeviceHandle::create(m_cmp, &[]).unwrap();
@@ -97,8 +97,8 @@ fn worked_examples_produce_their_stated_values() {
     ExampleChecks::close(ExampleChecks::as_real(&out[0]), 0.2, "comparator W0");
     ExampleChecks::close(ExampleChecks::as_real(&out[1]), -0.2, "comparator W1");
     assert_eq!(jac, [1.0, -1.0, -1.0, 1.0]);
-    assert_eq!(ExampleChecks::react(&mut cmp, 0, &[]), (DeviceFlow::Continue, vec![(0, 0, HIGH.to_vec(), 0.0)]));
-    assert_eq!(ExampleChecks::react(&mut cmp, 1, &[]), (DeviceFlow::Continue, vec![(0, 0, LOW.to_vec(), 0.0)]));
+    assert_eq!(ExampleChecks::react(&mut cmp, 0, &[]), (ReactionOutcome::Continue, vec![(0, 0, HIGH.to_vec(), 0.0)]));
+    assert_eq!(ExampleChecks::react(&mut cmp, 1, &[]), (ReactionOutcome::Continue, vec![(0, 0, LOW.to_vec(), 0.0)]));
 
     // 11.6: code 128 of 255 against vref 2 V: T0 = f, T1 = v(out) − k·vref.
     let dac = DeviceHandle::create(m_dac, &[]).unwrap();
@@ -112,7 +112,7 @@ fn worked_examples_produce_their_stated_values() {
 #[test]
 fn worked_examples_pass_validation() {
     for m in ExampleChecks::modules() {
-        let proto = m.prototype();
+        let proto = m.default_shape();
         assert_eq!(Validator::check(proto), Ok(()), "prototype of {}", m.name().as_str());
         let h = DeviceHandle::create(m, &[]).unwrap_or_else(|e| panic!("create {}: {e}", m.name().as_str()));
         assert_eq!(Validator::check(h.shape()), Ok(()), "shape of {}", m.name().as_str());
@@ -122,7 +122,7 @@ fn worked_examples_pass_validation() {
 #[test]
 fn worked_examples_pass_the_partials_verifier() {
     let [m_r, m_d, m_c, _, m_cmp, m_dac] = ExampleChecks::modules();
-    let cases: [(&'static CallModule, u32, Vec<Vec<u8>>); 6] = [
+    let cases: [(&'static RawDeviceType, u32, Vec<Vec<u8>>); 6] = [
         (m_r, 0, vec![ExampleChecks::real_bytes(1.2), ExampleChecks::real_bytes(-0.3), ExampleChecks::real_bytes(1e3)]),
         // fn 0 where no limit is active: 0.62 against LAST 0.6 is within 2·nvt.
         (m_d, 0, vec![ExampleChecks::real_bytes(0.62), ExampleChecks::real_bytes(0.0), ExampleChecks::real_bytes(IS), ExampleChecks::real_bytes(1.0), ExampleChecks::real_bytes(T), ExampleChecks::real_bytes(0.6), vec![1], vec![0]]),
@@ -146,7 +146,7 @@ pub struct ExampleChecks;
 
 impl ExampleChecks {
     /// The modules helper `modules`.
-    fn modules() -> [&'static CallModule; 6] {
+    fn modules() -> [&'static RawDeviceType; 6] {
         [
             ShapeParts::module_of::<Resistor>(&M_RESISTOR, "Resistor"),
             ShapeParts::module_of::<LimitingDiode>(&M_DIODE, "Diode"),
@@ -157,7 +157,7 @@ impl ExampleChecks {
         ]
     }
 
-    /// The bytes of one read cell.
+    /// The bytes of one read.
     fn real_bytes(v: f64) -> Vec<u8> {
         v.to_le_bytes().to_vec()
     }
@@ -166,8 +166,8 @@ impl ExampleChecks {
     fn eval(h: &DeviceHandle, k: u32, reads: &[Vec<u8>]) -> (Vec<Vec<u8>>, Vec<f64>) {
         let func = *h.shape().functions.get(k as usize).expect("the function exists");
         let view = ShapeView::of(h.shape()).expect("the view reads the shape");
-        let frames = PresentFrameMap::of(&view);
-        let lens = frames.write_lengths(FunctionIndex::at(k)).expect("the function has write cells");
+        let lengths = FrameLengths::of(&view);
+        let lens = lengths.write_lengths_of(FunctionIndex::at(k)).expect("the function has writes");
         let mut out: Vec<Vec<u8>> = lens.iter().map(|n| vec![0u8; *n]).collect();
         let n = func.partials.len();
         let mut jac = vec![0.0; n];
@@ -188,10 +188,10 @@ impl ExampleChecks {
     }
 
     /// Runs reaction `k`; returns its flow and its commits.
-    fn react(h: &mut DeviceHandle, k: u32, reads: &[Vec<u8>]) -> (DeviceFlow, Commits) {
+    fn react(h: &mut DeviceHandle, k: u32, reads: &[Vec<u8>]) -> (ReactionOutcome, Commits) {
         let mut seen = Vec::new();
-        let mut sink = |c: CallerCommit<'_>| {
-            seen.push((c.statement, c.offset, c.bytes.to_vec(), c.after));
+        let mut sink = |c: RequestedCommit<'_>| {
+            seen.push((c.commit_site, c.offset, c.bytes.to_vec(), c.after));
             status::OK
         };
         let input: Vec<&[u8]> = reads.iter().map(Vec::as_slice).collect();

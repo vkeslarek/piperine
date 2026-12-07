@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use piperine_abi::device::DeviceImplementation;
-use piperine_abi::raw::{CallModule, RawShape};
+use piperine_abi::raw::{RawDeviceType, RawShape};
 use piperine_device_fixtures::analog;
 use piperine_device_fixtures::analog::FixtureModules;
 use piperine_device_fixtures::analyses;
@@ -38,18 +38,18 @@ struct ListedDevice {
     /// `module::Type`, the path of the device inside the crate, taken from the type itself.
     label: String,
     /// The module the device builds.
-    module: &'static CallModule,
+    module: &'static RawDeviceType,
     /// How the partials of the device are checked.
     check: Check,
 }
 
 impl ListedDevice {
     /// The row of the device `Type` (its label is the type's path): `module` must be the module built from `Type`'s own default shape, or this panics.
-    fn of_implemented<Type: DeviceImplementation>(module: &'static CallModule, check: Check) -> ListedDevice {
+    fn of_implemented<Type: DeviceImplementation>(module: &'static RawDeviceType, check: Check) -> ListedDevice {
         let path = std::any::type_name::<Type>();
         let label = path.split_once("::").map_or(path, |(_, inside)| inside).to_string();
         let own = Type::default_shape().raw() as *const RawShape<'static>;
-        assert!(std::ptr::eq(module.prototype_pointer(), own), "the row of {label} holds the module of another device");
+        assert!(std::ptr::eq(module.default_shape_pointer(), own), "the row of {label} holds the module of another device");
         ListedDevice { label, module, check }
     }
 }
@@ -73,7 +73,7 @@ impl DeviceScan {
         found
     }
 
-    /// The label (`module::Type`) of every `impl Device for Type` of the crate's sources.
+    /// The label (`module::Type`) of every `impl DeviceImplementation for Type` of the crate's sources.
     fn labels() -> BTreeSet<String> {
         let sources = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut labels = BTreeSet::new();
@@ -81,11 +81,10 @@ impl DeviceScan {
             let text = std::fs::read_to_string(&path).expect("read a source");
             let relative = path.strip_prefix(&sources).expect("under src").with_extension("");
             let module = relative.components().map(|part| part.as_os_str().to_string_lossy().to_string()).collect::<Vec<_>>().join("::");
-            for header in ["impl Device for ", "impl DeviceImplementation for "] {
-                for (at, _) in text.match_indices(header) {
-                    let name: String = text[at + header.len()..].chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
-                    labels.insert(format!("{module}::{name}"));
-                }
+            let header = "impl DeviceImplementation for ";
+            for (at, _) in text.match_indices(header) {
+                let name: String = text[at + header.len()..].chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+                labels.insert(format!("{module}::{name}"));
             }
         }
         labels

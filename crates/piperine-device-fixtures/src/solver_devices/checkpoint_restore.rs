@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::lens::FunctionFrameLens;
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{FunctionIndex, ReadPosition, WritePosition};
 use piperine_abi::shape::specification::{
@@ -38,7 +38,7 @@ thread_local! {
 ///               partials (0<-0)=1 (0<-1)=-1
 /// fn 1 "i": reads [L0, is] writes [T0] partials (0<-0)=gd (0<-1)
 pub struct AgedDiode;
-static AGED: OnceLock<CallModule> = OnceLock::new();
+static AGED: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for AgedDiode {
     fn default_shape() -> &'static SharedShape {
@@ -72,7 +72,7 @@ impl DeviceImplementation for AgedDiode {
 
 impl AgedDiode {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<AgedDiode>(&AGED, "AgedDiode")
     }
 }

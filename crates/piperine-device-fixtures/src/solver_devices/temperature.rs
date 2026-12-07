@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::layout::F64;
 use piperine_abi::lens::FunctionFrameLens;
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{FunctionIndex, WritePosition};
 use piperine_abi::shape::specification::{
@@ -21,7 +21,7 @@ const ORIGIN: &str = "temperature.rs";
 /// pins: t=0 (GLOBAL TEMPERATURE F64); p=1, n=2 (PORT)
 /// terms: T0 FLOW{p, n}; fn 0: reads [t] writes [T0], no partial (constant in the unknowns)
 pub struct Thermal;
-static THERMO: OnceLock<CallModule> = OnceLock::new();
+static THERMO: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for Thermal {
     fn default_shape() -> &'static SharedShape {
@@ -41,7 +41,7 @@ impl DeviceImplementation for Thermal {
 
 impl Thermal {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<Thermal>(&THERMO, "Thermo")
     }
 }

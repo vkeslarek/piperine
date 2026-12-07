@@ -30,24 +30,21 @@ const UNRAWABLE: &[&str] = &["crate", "self", "Self", "super"];
 /// parameter `R`, and the prelude's names a generated line spells. An MSL name among them
 /// prints with a trailing `_`, so it never shadows one of them.
 const RESERVED: &[&str] = &[
-    // crates, the runtime module, the export and the thunks
-    "std", "core", "alloc", "piperine_abi", "runtime", "piperine_abi_1", "piperine_derive_3", "library", "module", "Thunk",
+    // crates, the runtime module, the exports and the thunks
+    "std", "core", "alloc", "piperine_abi", "runtime", "piperine_abi_1", "piperine_derive_3", "Thunk",
     // the prelude and the primitive types generated code spells
     "Ok", "Err", "Some", "None", "Result", "Option", "Fn", "Box", "Vec", "String", "f64", "u8", "u32", "bool",
     "str", "R",
     // rt
     "RuntimeReal", "RealDual",
     // piperine_abi::device
-    "Device", "DeviceEval", "Fault", "DeviceFlow", "DeviceReact", "DeviceValues", "DeviceImplementation", "ParameterValues",
-    "ReactionOutcome",
+    "DeviceImplementation", "Fault", "ParameterValues", "ReactionOutcome",
     // piperine_abi::lens
     "FunctionFrameLens", "ReactionFrameLens",
     // piperine_abi::layout
     "BIT", "BYTE", "F64", "HIGH", "LOW", "NONE", "REAL",
     // piperine_abi::raw
-    "DEFAULT", "ShapeField", "GROUND", "ShapeLayout", "Library", "List", "CallModule", "Partial", "RawShape",
-    "Str", "ambient", "cell", "field_flag", "fn_flag", "global", "input", "kind", "leaf", "op", "part", "pin_flag",
-    "reaction_flag", "role", "statement_flag", "watch",
+    "BytesMut", "List", "RawDeviceType", "RawLibrary", "ShapeField", "ShapeLayout", "Str", "leaf",
     // piperine_abi::shape::builder, index and specification
     "ShapeBuilder", "SharedShape", "FunctionIndex", "ReactionIndex", "ContinuousPinIndex", "DiscretePinIndex", "EventPinIndex", "TermIndex", "LimitIndex", "SmallSignalSourceIndex",
     "CrossingIndex", "OperatingPointVariableIndex", "TraceIndex", "ReadPosition", "WritePosition", "ContinuousPinSpecification",
@@ -336,8 +333,8 @@ mod tests {
             ("f64", "f64_"),
             ("RuntimeReal", "RuntimeReal_"),
             ("runtime", "runtime_"),
-            ("module", "module_"),
-            ("library", "library_"),
+            ("RawDeviceType", "RawDeviceType_"),
+            ("RawLibrary", "RawLibrary_"),
             ("_new", "_new"),
         ] {
             assert_eq!(Text::identifier(msl), rust, "{msl}");

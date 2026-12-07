@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
 
+use piperine_abi::shape::specification::LinkageKind;
 use piperine_analog_solver::device::AssemblySnapshot;
 use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 use piperine_digital_solver::advance::DigitalAdvance as DigitalAdvance;
@@ -105,9 +106,9 @@ impl DigitalSide {
         Ok(EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default()))
     }
 
-    /// The discrete side of `digital` for an analysis whose kind is the global
-    /// constant `analysis` (`DC`, `TRAN`, `AC` or `NOISE`).
-    pub(crate) fn new(digital: EngineDigital, bound: &BindBound, analysis: u32) -> Result<DigitalSide> {
+    /// The discrete side of `digital` for the analysis whose linkage is `analysis` (`AnalysisDc`,
+    /// `AnalysisTransient`, `AnalysisAc` or `AnalysisNoise`).
+    pub(crate) fn new(digital: EngineDigital, bound: &BindBound, analysis: LinkageKind) -> Result<DigitalSide> {
         let names: &NameMap = &bound.names;
         let written = |net: DigitalNetId| {
             bound

@@ -7,10 +7,10 @@
 
 use std::sync::{Arc, Mutex, OnceLock};
 
-use piperine_abi::caller::{CallError, CallerCommit, DeviceHandle};
-use piperine_abi::raw::{CallModule, List, RawCommitSite, RawRead, RawShape, aspect, status};
+use piperine_abi::caller::{CallError, DeviceHandle, RequestedCommit};
+use piperine_abi::raw::{List, RawCommitSite, RawDeviceType, RawRead, RawShape, aspect, status};
 use piperine_abi::shape::index::FunctionIndex;
-use piperine_abi::shape::present_frames::PresentFrameMap;
+use piperine_abi::shape::frame_lengths::FrameLengths;
 use piperine_abi::shape::view::ShapeView;
 use piperine_ir::{BinaryOp, BodyId, CarrierRole, Drive, ValueEnvironment, Event, EventSource, Expression, Ir, IrBuilder, MathFn, IrOrigin, ValueType};
 use piperine_plan::{PlanMode, Modules, PlanSource};
@@ -235,7 +235,7 @@ impl ReactionRun {
     }
 
     /// The module of body `name`.
-    fn module(name: &str) -> &'static CallModule {
+    fn module(name: &str) -> &'static RawDeviceType {
         let design = ReactionRun::design().lock().unwrap_or_else(|e| e.into_inner());
         let body = design.ir.bodies().find(|b| b.name() == name).unwrap_or_else(|| panic!("no body {name}")).id();
         Modules::module(&design.compiled, body).unwrap_or_else(|| panic!("`{name}` has no module"))
@@ -272,8 +272,8 @@ impl ReactionRun {
         let reads: Vec<&[u8]> = input.iter().map(Vec::as_slice).collect();
         let mut made: Vec<Made> = Vec::new();
         let result = handle
-            .react(k, &reads, &mut |c: CallerCommit<'_>| {
-                made.push((c.statement, c.bytes.to_vec(), c.after));
+            .react(k, &reads, &mut |c: RequestedCommit<'_>| {
+                made.push((c.commit_site, c.bytes.to_vec(), c.after));
                 status::OK
             })
             .map(|_| ());
@@ -301,8 +301,8 @@ impl ReactionRun {
             .collect();
         let reads: Vec<&[u8]> = input.iter().map(Vec::as_slice).collect();
         let view = ShapeView::of(shape).unwrap_or_else(|refused| panic!("{refused}"));
-        let frames = PresentFrameMap::of(&view);
-        let lens = frames.write_lengths(FunctionIndex::at(k as u32)).expect("write lens").to_vec();
+        let frames = FrameLengths::of(&view);
+        let lens = frames.write_lengths_of(FunctionIndex::at(k as u32)).expect("write lens").to_vec();
         let mut cells: Vec<Vec<u8>> = lens.iter().map(|len| vec![0u8; *len]).collect();
         let mut writes: Vec<&mut [u8]> = cells.iter_mut().map(Vec::as_mut_slice).collect();
         handle.evaluate(k as u32, &reads, &mut writes, &[], &mut []).unwrap_or_else(|e| panic!("{e}"));

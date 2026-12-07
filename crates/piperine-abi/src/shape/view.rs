@@ -10,7 +10,7 @@ use std::fmt;
 use crate::function_kind::FunctionKind;
 use crate::raw::{
     List, RawCommitSite, RawContinuousPin, RawCrossing, RawDiscretePin, RawEventPin, RawFunction, RawLinkage, RawPartial, RawRead, RawReaction,
-    RawShape, RawTerm, RawWrite, SESSION_DEFAULT, ambient, commit_site_flag, function_flag, linkage_flag, reaction_flag,
+    RawShape, RawTerm, RawWrite, SESSION_DEFAULT, commit_site_flag, function_flag, linkage_flag, reaction_flag,
 };
 use crate::shape::builder::{AspectLengths, SizedRows};
 use crate::shape::index::{
@@ -59,17 +59,6 @@ pub struct ShapeView<'a> {
 }
 
 impl<'a> ShapeView<'a> {
-    /// The aspect of the call environment each present `ambient::*` constant is.
-    const ENVIRONMENT: [(u32, Aspect); 7] = [
-        (ambient::TIME, Aspect::Time),
-        (ambient::FREQ, Aspect::Frequency),
-        (ambient::STATIC, Aspect::Equilibrium),
-        (ambient::GMIN, Aspect::MinimumConductance),
-        (ambient::SOURCE_SCALE, Aspect::SourceScale),
-        (ambient::TICK, Aspect::Tick),
-        (ambient::HORIZON, Aspect::Horizon),
-    ];
-
     /// The bit of `RawContinuousPin.present` for each of its optional fields, in field order.
     const CONTINUOUS_PRESENT: [u32; 3] = [1 << 0, 1 << 1, 1 << 2];
 
@@ -108,12 +97,6 @@ impl<'a> ShapeView<'a> {
     }
 
     // ─── What a consumer reads ──────────────────────────────────────────────
-
-    /// The present `ambient::*` constant of a call-environment aspect; `None` for an aspect that is no part of the
-    /// environment. A solver that fills a frame cell from its own state reaches the cell's constant through it.
-    pub fn ambient_constant(aspect: Aspect) -> Option<u32> {
-        Self::ENVIRONMENT.iter().find(|(_, environment)| *environment == aspect).map(|(constant, _)| *constant)
-    }
 
     /// The raw shape the view reads.
     pub fn raw(&self) -> &'a RawShape<'a> {
@@ -387,7 +370,7 @@ impl SizedRows for ShapeView<'_> {
 mod tests {
     use super::*;
     use crate::layout::{BIT, BYTE, F64, HIGH};
-    use crate::raw::ArrayView;
+    use crate::raw::RawArrayView;
     use crate::shape::builder::ShapeBuilder;
     use crate::raw::{RawRead, aspect};
     use crate::shape::written::WrittenShape;
@@ -558,7 +541,7 @@ mod tests {
         let written = Written::of(&builder);
         let view = written.view();
         assert_eq!(view.function_kind(FunctionIndex::at(0)), Some(FunctionKind::Digital));
-        assert_eq!(view.read_length(Read::discrete_pin_value(bank).whole_array()), Some(size_of::<ArrayView>() as u32));
+        assert_eq!(view.read_length(Read::discrete_pin_value(bank).whole_array()), Some(size_of::<RawArrayView>() as u32));
         assert_eq!(view.read_length(Read::discrete_pin_value(DiscretePinIndex::at(3))), None);
     }
 

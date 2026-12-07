@@ -7,7 +7,7 @@ use piperine_device_fixtures::binding::{Placed, PlanBinding};
 use piperine_abi::device::{DeviceFactory, DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BIT, F64, HIGH, LOW};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
-use piperine_abi::raw::{DeviceType, ShapeLayout};
+use piperine_abi::raw::{RawDeviceType, ShapeLayout};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{CommitSiteIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
 use piperine_abi::shape::specification::{
@@ -438,7 +438,7 @@ fn a_settled_change_is_one_observation() {
 /// Copies the `PREVIOUS` of its input `x` to `p`.
 /// pins: x=0, p=1 (PORT F64);  fn 0 "prev": reads [x.VALUE, x.PREVIOUS] writes [p]
 struct Previous;
-static PREVIOUS_MODULE: std::sync::OnceLock<piperine_abi::raw::CallModule> = std::sync::OnceLock::new();
+static PREVIOUS_MODULE: std::sync::OnceLock<piperine_abi::raw::RawDeviceType> = std::sync::OnceLock::new();
 
 impl DeviceImplementation for Previous {
     fn default_shape() -> &'static SharedShape {
@@ -507,7 +507,7 @@ impl Driver {
         }
         builder.reaction(drive);
         let driver: &'static Driver = Box::leak(Box::new(Driver { commits, shape: builder.freeze().expect("the driver freezes") }));
-        let module: &'static piperine_abi::raw::CallModule = Box::leak(Box::new(DeviceType::made_by("Driver", driver)));
+        let module: &'static piperine_abi::raw::RawDeviceType = Box::leak(Box::new(RawDeviceType::made_by("Driver", driver)));
         piperine_abi::caller::DeviceHandle::create(module, &[]).expect("creates")
     }
 }

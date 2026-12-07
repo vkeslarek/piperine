@@ -70,13 +70,13 @@ impl LibrarySource {
     /// A library with no module whose `Library` is changed by `statement` before it is exported.
     fn library_setting(statement: &str) -> String {
         format!(
-            r#"use piperine_abi::raw::Library;
+            r#"use piperine_abi::raw::RawLibrary;
     use std::sync::OnceLock;
     #[unsafe(no_mangle)]
-    pub extern "C" fn piperine_abi_1() -> *const Library {{
-        static LIBRARY: OnceLock<Library> = OnceLock::new();
+    pub extern "C" fn piperine_abi_1() -> *const RawLibrary {{
+        static LIBRARY: OnceLock<RawLibrary> = OnceLock::new();
         LIBRARY.get_or_init(|| {{
-            let mut library = piperine_abi::thunk::library("test", "load.rs", &[]);
+            let mut library = RawLibrary::of("test", "load.rs", &[]);
             {statement}
             library
         }})
@@ -154,10 +154,10 @@ fn a_library_of_a_newer_minor_is_refused() {
 #[test]
 fn a_library_smaller_than_the_host_reads_is_refused() {
     let shop = Workshop::new();
-    let exact = shop.library("size-now", &LibrarySource::library_setting("library.size = std::mem::size_of::<Library>() as _;"));
+    let exact = shop.library("size-now", &LibrarySource::library_setting("library.size = std::mem::size_of::<RawLibrary>() as _;"));
     Loaded::open(&exact).expect("the host's own size loads");
 
-    let short = shop.library("size-short", &LibrarySource::library_setting("library.size = (std::mem::size_of::<Library>() - 1) as _;"));
+    let short = shop.library("size-short", &LibrarySource::library_setting("library.size = (std::mem::size_of::<RawLibrary>() - 1) as _;"));
     LoadError::must_name(&Loaded::open(&short).expect_err("a Library smaller than the host reads"), &short, "Library.size");
 }
 

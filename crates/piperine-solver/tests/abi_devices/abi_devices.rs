@@ -7,7 +7,7 @@
 use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::mixed_design;
 use piperine_abi::caller::DeviceHandle;
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::validate::Validator;
 use piperine_abi::verify::VerifyVerdict;
 
@@ -26,7 +26,7 @@ fn every_device_function_passes_the_partials_verifier() {
 #[test]
 fn every_device_shape_is_valid() {
     for (name, module, _, _) in DeviceCalls::table() {
-        Validator::check(module.prototype()).unwrap_or_else(|e| panic!("{name} prototype: {e}"));
+        Validator::check(module.default_shape()).unwrap_or_else(|e| panic!("{name} prototype: {e}"));
         let handle = DeviceHandle::create(module, &[]).unwrap_or_else(|e| panic!("create {name}: {e}"));
         Validator::check(handle.shape()).unwrap_or_else(|e| panic!("{name} instance: {e}"));
     }
@@ -64,13 +64,15 @@ impl DeviceSources {
         found
     }
 
-    /// The names of the devices `text` implements `Device` for.
+    /// The names of the devices `text` implements `DeviceImplementation` or `DeviceFactory` for.
     fn device_impls(text: &str) -> Vec<String> {
         let mut names = Vec::new();
         for line in text.lines().map(str::trim_start) {
             let Some(rest) = line.strip_prefix("impl") else { continue };
             let rest = if rest.starts_with('<') { rest.split_once('>').map_or("", |(_, r)| r) } else { rest };
-            if let Some(name) = rest.trim_start().strip_prefix("Device for ") {
+            let rest = rest.trim_start();
+            let named = rest.strip_prefix("DeviceImplementation for ").or_else(|| rest.strip_prefix("DeviceFactory for "));
+            if let Some(name) = named {
                 let name: String = name.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
                 names.push(name);
             }
@@ -104,7 +106,7 @@ impl DeviceCalls {
     }
 
     /// (name, module, function, operating points): reads in the order the shape lists them.
-    fn table() -> Vec<(&'static str, &'static CallModule, u32, Vec<Vec<Vec<u8>>>)> {
+    fn table() -> Vec<(&'static str, &'static RawDeviceType, u32, Vec<Vec<Vec<u8>>>)> {
         vec![
             ("R", circuit::Resistor::module(), 0, vec![DeviceCalls::reals(&[0.7, 0.2, 2.0e3]), DeviceCalls::reals(&[-1.0, 3.0, 1.0e3]), DeviceCalls::reals(&[5.0, 0.0, 47.0])]),
             (

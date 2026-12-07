@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::lens::FunctionFrameLens;
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{FunctionIndex, WritePosition};
 use piperine_abi::shape::specification::{
@@ -21,7 +21,7 @@ const ZERO: [u8; 8] = [0; 8];
 /// pins: c0=0, c1=1 (PARAM F64); p=2, n=3 (PORT)      terms: T0 DDT{p, n} "q"
 /// fn 0 "q": reads [p, n, c0, c1]  writes [T0]  partials (0←0) (0←1)
 pub struct CubicCapacitor;
-static CUBIC_MODULE: OnceLock<CallModule> = OnceLock::new();
+static CUBIC_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for CubicCapacitor {
     fn default_shape() -> &'static SharedShape {
@@ -46,7 +46,7 @@ impl DeviceImplementation for CubicCapacitor {
 /// Pins: at=0, width=1 (PARAM F64); p=2, n=3 (PORT); f=4 (PRIVATE).
 /// fn 0: reads [p, n, f, at, width, TIME] writes [T0, T1] partials (0←f) (1←p) (1←n)
 pub struct StepSource;
-static STEP_MODULE: OnceLock<CallModule> = OnceLock::new();
+static STEP_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for StepSource {
     fn default_shape() -> &'static SharedShape {
@@ -72,7 +72,7 @@ impl DeviceImplementation for StepSource {
 /// Newton failure, at whatever step reaches it first. `FAULTED` says it happened.
 /// pins: p=0, n=1 (PORT); fn 0: reads [p, n, TIME] writes [T0] partials (0<-0) (0<-1)
 pub struct FaultOnce;
-static FAULT_MODULE: OnceLock<CallModule> = OnceLock::new();
+static FAULT_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 const FAULT_AFTER: f64 = 5.0e-7;
 
 thread_local! {
@@ -103,21 +103,21 @@ impl DeviceImplementation for FaultOnce {
 
 impl CubicCapacitor {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<CubicCapacitor>(&CUBIC_MODULE, "CubicCapacitor")
     }
 }
 
 impl FaultOnce {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<FaultOnce>(&FAULT_MODULE, "FaultOnce")
     }
 }
 
 impl StepSource {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<StepSource>(&STEP_MODULE, "StepSource")
     }
 }

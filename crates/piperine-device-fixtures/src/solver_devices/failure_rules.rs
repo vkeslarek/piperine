@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::layout::BIT;
 use piperine_abi::lens::FunctionFrameLens;
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{FunctionIndex, ReadPosition, WritePosition};
 use piperine_abi::shape::specification::{
@@ -20,7 +20,7 @@ const LATE_SOURCE_AT: f64 = 2.0e-7;
 
 /// The §15 trigger: a contribution that is not finite.
 pub struct NanSource;
-static NAN: OnceLock<CallModule> = OnceLock::new();
+static NAN: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for NanSource {
     fn default_shape() -> &'static SharedShape {
@@ -45,7 +45,7 @@ impl DeviceImplementation for NanSource {
 pub struct Oscillator {
     flip: AtomicBool,
 }
-static OSC: OnceLock<CallModule> = OnceLock::new();
+static OSC: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for Oscillator {
     fn default_shape() -> &'static SharedShape {
@@ -81,8 +81,8 @@ pub struct LateOscillator {
 pub struct JumpOscillator {
     flip: AtomicBool,
 }
-static LATE: OnceLock<CallModule> = OnceLock::new();
-static JUMP: OnceLock<CallModule> = OnceLock::new();
+static LATE: OnceLock<RawDeviceType> = OnceLock::new();
+static JUMP: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for LateOscillator {
     fn default_shape() -> &'static SharedShape {
@@ -124,7 +124,7 @@ impl DeviceImplementation for JumpOscillator {
 /// terms: T0 FLOW{p, n} "i" = f, T1 FLOW{f, ground} "eq"
 /// fn 0 "v": reads [p, n, f, TIME] writes [T0, T1] partials (0<-f) (1<-p) (1<-n) (1<-f)
 pub struct LateSource;
-static LATE_SOURCE: OnceLock<CallModule> = OnceLock::new();
+static LATE_SOURCE: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for LateSource {
     fn default_shape() -> &'static SharedShape {
@@ -153,7 +153,7 @@ impl DeviceImplementation for LateSource {
 /// operating point and has a zero row in the small-signal system.
 /// pins: p=0, n=1 (PORT); fn 0 "i": reads [p, n, FREQ] writes [T0] partials (0<-p) (0<-n)
 pub struct OpenAboveDc;
-static OPEN: OnceLock<CallModule> = OnceLock::new();
+static OPEN: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for OpenAboveDc {
     fn default_shape() -> &'static SharedShape {
@@ -175,42 +175,42 @@ impl DeviceImplementation for OpenAboveDc {
 
 impl JumpOscillator {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<JumpOscillator>(&JUMP, "JumpOscillator")
     }
 }
 
 impl LateOscillator {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<LateOscillator>(&LATE, "LateOscillator")
     }
 }
 
 impl LateSource {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<LateSource>(&LATE_SOURCE, "LateSource")
     }
 }
 
 impl NanSource {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<NanSource>(&NAN, "NanSource")
     }
 }
 
 impl OpenAboveDc {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<OpenAboveDc>(&OPEN, "OpenAboveDc")
     }
 }
 
 impl Oscillator {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<Oscillator>(&OSC, "Oscillator")
     }
 }

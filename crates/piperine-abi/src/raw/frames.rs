@@ -1,10 +1,10 @@
 //! The frames, the commit queue and the array view of ABI §8, with the six function types, in the layout of the
-//! specification. Nothing calls them yet: they stand beside the present `CallEval` and `CallReact` until the raw
-//! layout flips.
+//! specification: what `evaluate` and `react` receive, and how a reaction commits and reads an array.
 
 use core::ffi::c_void;
+use core::mem::size_of;
 
-use super::{List, RawDeviceType, RawCreated, RawFailureMessage, RawInstance, RawParameterValue};
+use super::{List, RawDeviceType, RawCreated, RawFailureMessage, RawInstance, RawParameterValue, aspect};
 
 /// What `evaluate` receives (ABI §8).
 #[repr(C)]
@@ -62,6 +62,39 @@ pub struct RawArrayView {
     pub element_size: u32,
     /// Reads one element.
     pub read: ArrayReadFunction,
+}
+
+impl RawArrayView {
+    /// The view a whole-array read holds in its bytes; `None` when they are too few.
+    pub fn from_bytes(bytes: &[u8]) -> Option<RawArrayView> {
+        if bytes.len() < size_of::<RawArrayView>() {
+            return None;
+        }
+        // SAFETY: `RawArrayView` is `repr(C)` plain data (pointers, integers); the bytes are enough (checked above)
+        // and `read_unaligned` needs no alignment. The caller wrote a real view into this read (ABI §14.1).
+        Some(unsafe { core::ptr::read_unaligned(bytes.as_ptr().cast::<RawArrayView>()) })
+    }
+
+    /// The bytes of this view, to hand as the bytes of a whole-array read.
+    pub fn as_bytes(&self) -> &[u8] {
+        // SAFETY: a `repr(C)` struct is readable as its own `size_of` bytes for the length of the borrow.
+        unsafe { core::slice::from_raw_parts((self as *const RawArrayView).cast::<u8>(), size_of::<RawArrayView>()) }
+    }
+
+    /// The bytes of `element` for `aspect` (`DISCRETE_PIN_VALUE`, `DISCRETE_PIN_PREVIOUS`, or
+    /// `DISCRETE_PIN_CHANGED`, one byte); `None` at or past the element count.
+    pub fn element(&self, element: u64, aspect: u32) -> Option<&[u8]> {
+        if element >= self.element_count {
+            return None;
+        }
+        let length = if aspect == aspect::DISCRETE_PIN_CHANGED { 1 } else { self.element_size as usize };
+        if length == 0 {
+            return Some(&[]);
+        }
+        // SAFETY: ABI §15.6: `read` is the caller's reader for `context` and returns `length` bytes that stay valid
+        // and unchanged until the call that holds the view returns, which outlives this borrow of the view.
+        Some(unsafe { core::slice::from_raw_parts((self.read)(self.context, element, aspect), length) })
+    }
 }
 
 /// `create`: builds an instance for the values given.

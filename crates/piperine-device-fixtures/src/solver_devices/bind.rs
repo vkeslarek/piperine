@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::layout::{BYTE, F64};
 use piperine_abi::lens::FunctionFrameLens;
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{FunctionIndex, WritePosition};
 use piperine_abi::shape::specification::{
@@ -23,7 +23,7 @@ const R_DEFAULT: [u8; 8] = 1.0e3_f64.to_le_bytes();
 /// terms: T0 FLOW{a, b}
 /// fn 0 "i": reads [a, b, r, code, temp, k, i] writes [T0]   (`other` is read by no function)
 pub struct BoundValuesProbe;
-static MODULE: OnceLock<CallModule> = OnceLock::new();
+static MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for BoundValuesProbe {
     fn default_shape() -> &'static SharedShape {
@@ -49,7 +49,7 @@ pub static CREATES: AtomicUsize = AtomicUsize::new(0);
 
 /// pins: a=0 (PORT continuous), nothing else; counts its `create` calls.
 pub struct CreateCounter;
-static COUNTING_MODULE: OnceLock<CallModule> = OnceLock::new();
+static COUNTING_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for CreateCounter {
     fn default_shape() -> &'static SharedShape {
@@ -69,14 +69,14 @@ impl DeviceImplementation for CreateCounter {
 
 impl CreateCounter {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<CreateCounter>(&COUNTING_MODULE, "counting")
     }
 }
 
 impl BoundValuesProbe {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<BoundValuesProbe>(&MODULE, "probe")
     }
 }

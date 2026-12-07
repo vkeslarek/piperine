@@ -6,7 +6,7 @@ use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::solver_devices::truncation::{CubicCapacitor, FAULTED, FaultOnce, StepSource};
 use std::f64::consts::PI;
 
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_analog_solver::netlist::BranchIdentifier;
 use piperine_solver::abi::{ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, TransientAnalysisOptions};
@@ -123,7 +123,7 @@ struct TruncationRuns;
 impl TruncationRuns {
 
     /// The cubic capacitor helper `cubic_capacitor`.
-    fn cubic_capacitor() -> &'static CallModule {
+    fn cubic_capacitor() -> &'static RawDeviceType {
         CubicCapacitor::module()
     }
 
@@ -147,7 +147,7 @@ impl TruncationRuns {
     }
 
     /// The step source helper `step_source`.
-    fn step_source() -> &'static CallModule {
+    fn step_source() -> &'static RawDeviceType {
         StepSource::module()
     }
 

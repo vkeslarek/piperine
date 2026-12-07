@@ -1,12 +1,10 @@
 //! The reading view over the shapes of the fixtures: the view of each worked example's frozen shape lists the
-//! tables its builder was given, and the present frame map reaches every present cell, input and watch once.
+//! tables its builder was given, and the frame lengths give one buffer per read and per write of every fixture shape.
 
 use piperine_abi::raw::RawShape;
 use piperine_abi::shape::builder::ShapeBuilder;
-use piperine_abi::shape::present_frames::{FrameCell, PresentFrameMap};
-use piperine_abi::shape::index::{
-    CrossingIndex, LimitIndex, OperatingPointVariableIndex, ReadPosition, SmallSignalSourceIndex, TraceIndex, WritePosition,
-};
+use piperine_abi::shape::frame_lengths::FrameLengths;
+use piperine_abi::shape::specification::Aspect;
 use piperine_abi::shape::view::ShapeView;
 use piperine_device_fixtures::analog::FixtureModules;
 use piperine_device_fixtures::circuit::{Capacitor, Resistor};
@@ -42,67 +40,45 @@ fn the_view_of_each_worked_example_lists_what_its_builder_was_given() {
     }
 }
 
-/// The checks the present frame map of one shape is held to.
-struct FrameMapCheck;
+/// The checks the frame lengths of one shape are held to.
+struct FrameLengthsCheck;
 
-impl FrameMapCheck {
-    /// The indices `present` gives for rows 0, 1, … until the first row past its table.
-    fn rows(present: impl Fn(u32) -> Option<u32>) -> Vec<u32> {
-        (0..).map_while(present).collect()
-    }
-
-    /// The map of `shape` gives each function's reads, write cells and partials the present cells 0, 1, … in order,
-    /// each limit and small-signal source one input and each crossing, step bound, operating-point variable and trace
-    /// one watch; returns how many two-cell writes and step bounds it saw.
-    fn assert_bijection(name: &str, shape: &RawShape<'_>) -> (usize, usize) {
+impl FrameLengthsCheck {
+    /// The frame lengths of `shape` give each function one buffer per read and one per write, in the shape's own
+    /// order, each of the length the view gives its aspect, and each reaction one buffer per read; returns how many
+    /// stimulus strengths (one write of 16 bytes) and step bounds it saw.
+    fn assert_one_buffer_per_entry(name: &str, shape: &RawShape<'_>) -> (usize, usize) {
         let view = ShapeView::of(shape).unwrap_or_else(|refused| panic!("the view reads the {name}: {refused}"));
-        let map = PresentFrameMap::of(&view);
-        let (mut strengths, mut bounds, mut step_watches) = (0, 0, Vec::new());
+        let lengths = FrameLengths::of(&view);
+        let (mut strengths, mut bounds) = (0, 0);
         for (index, function) in view.functions() {
             let position = index.position();
-            let reads = Self::rows(|read| map.read_cell(index, ReadPosition::at(read)));
-            assert_eq!(reads, (0..function.reads.len() as u32).collect::<Vec<_>>(), "{name}: reads of function {position}");
-            let seeds = Self::rows(|partial| map.partial_seed(index, partial));
-            assert_eq!(seeds, (0..function.partials.len() as u32).collect::<Vec<_>>(), "{name}: partials of function {position}");
-            let writes: Vec<Vec<FrameCell>> = (0..).map_while(|write| map.write_cells(index, WritePosition::at(write)).map(<[FrameCell]>::to_vec)).collect();
-            assert_eq!(writes.len(), function.writes.len(), "{name}: writes of function {position}");
-            let cells: Vec<u32> = writes.iter().flatten().map(|frame_cell| frame_cell.cell).collect();
-            assert_eq!(cells, (0..cells.len() as u32).collect::<Vec<_>>(), "{name}: write cells of function {position}");
-            for cell in cells {
-                let (write, offset) = map.write_at_cell(index, cell).unwrap_or_else(|| panic!("{name}: cell {cell} is a write"));
-                let back = map.write_cells(index, write).and_then(|frame| frame.iter().find(|frame_cell| frame_cell.byte_offset == offset));
-                assert_eq!(back.map(|frame_cell| frame_cell.cell), Some(cell), "{name}: function {position}");
-            }
-            strengths += writes.iter().filter(|write| write.len() == 2).count();
-            let function_bounds: Vec<u32> = (0..writes.len() as u32).filter_map(|write| map.step_bound_watch(index, WritePosition::at(write))).collect();
-            bounds += function_bounds.len();
-            step_watches.extend(function_bounds);
+            let reads: Vec<usize> = function.reads.iter().map(|typed| view.read_length(typed.read).expect("a read's row exists") as usize).collect();
+            assert_eq!(lengths.read_lengths_of(index), Some(reads.as_slice()), "{name}: reads of function {position}");
+            let writes: Vec<usize> = function.writes.iter().map(|typed| view.write_length(typed.write).expect("a write's row exists") as usize).collect();
+            assert_eq!(lengths.write_lengths_of(index), Some(writes.as_slice()), "{name}: writes of function {position}");
+            assert_eq!(lengths.partials_of(index), Some(function.partials.len()), "{name}: partials of function {position}");
+            strengths += function.writes.iter().zip(&writes).filter(|(typed, length)| typed.write.aspect() == Aspect::SmallSignalSourceStrength && **length == 16).count();
+            bounds += function.writes.iter().filter(|typed| typed.write.aspect() == Aspect::StepBound).count();
         }
-        let mut inputs = Self::rows(|row| map.limit_input(LimitIndex::at(row)));
-        inputs.extend(Self::rows(|row| map.small_signal_source_input(SmallSignalSourceIndex::at(row))));
-        inputs.sort_unstable();
-        assert_eq!(inputs, (0..(shape.limits.len() + shape.small_signal_sources.len()) as u32).collect::<Vec<_>>(), "{name}: inputs");
-        let mut watches = Self::rows(|row| map.crossing_watch(CrossingIndex::at(row)));
-        watches.extend(Self::rows(|row| map.operating_point_variable_watch(OperatingPointVariableIndex::at(row))));
-        watches.extend(Self::rows(|row| map.trace_watch(TraceIndex::at(row))));
-        watches.extend(step_watches.iter().copied());
-        watches.sort_unstable();
-        let expected = shape.crossings.len() + step_watches.len() + shape.operating_point_variables.len() + shape.traces.len();
-        assert_eq!(watches, (0..expected as u32).collect::<Vec<_>>(), "{name}: watches");
+        for (index, reaction) in view.reactions() {
+            let reads: Vec<usize> = reaction.reads.iter().map(|typed| view.read_length(typed.read).expect("a read's row exists") as usize).collect();
+            assert_eq!(lengths.reaction_read_lengths_of(index), Some(reads.as_slice()), "{name}: reads of reaction {}", index.position());
+        }
         (strengths, bounds)
     }
 }
 
 #[test]
-fn the_frame_map_is_a_bijection_onto_the_present_cells_of_every_fixture_shape() {
+fn the_frame_lengths_give_one_buffer_per_read_and_write_of_every_fixture_shape() {
     let (mut strengths, mut bounds) = (0, 0);
-    for module in FixtureModules::all().each() {
-        let (two_cells, step_bounds) = FrameMapCheck::assert_bijection(module.name().as_str(), module.prototype());
-        (strengths, bounds) = (strengths + two_cells, bounds + step_bounds);
+    for device_type in FixtureModules::all().each() {
+        let (sixteen_bytes, step_bounds) = FrameLengthsCheck::assert_one_buffer_per_entry(device_type.name().as_str(), device_type.default_shape());
+        (strengths, bounds) = (strengths + sixteen_bytes, bounds + step_bounds);
     }
     for (name, builder) in WorkedExamples::each() {
         let shape = builder.freeze().unwrap_or_else(|refused| panic!("{name} freezes: {refused}"));
-        FrameMapCheck::assert_bijection(name, shape.raw());
+        FrameLengthsCheck::assert_one_buffer_per_entry(name, shape.raw());
     }
     assert!(strengths > 0 && bounds > 0, "a stimulus strength ({strengths}) and a step bound ({bounds}) are among the shapes");
 }

@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BIT, HIGH, LOW};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{CommitSiteIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
 use piperine_abi::shape::specification::{
@@ -22,7 +22,7 @@ const ONE_VOLT: [u8; 8] = 1.0_f64.to_le_bytes();
 /// pins: vref=0 (PARAM F64, 1); code=1, m1=2, m2=3, m3=4 (PORT BIT); out=5 (PORT); f=6 (PRIVATE)
 /// terms: T0 FLOW{out, GROUND} "i", T1 FLOW{f, GROUND} "eq"
 pub struct Gate;
-static GATE: OnceLock<CallModule> = OnceLock::new();
+static GATE: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl Gate {
     fn shape() -> SharedShape {
@@ -55,7 +55,7 @@ impl Gate {
     }
 
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<Gate>(&GATE, "Gate")
     }
 }
@@ -84,7 +84,7 @@ impl DeviceImplementation for Gate {
 /// step that arrives at the next time point.
 /// pins: settle=0 (GLOBAL SETTLE event); out=1 (PORT BIT, init LOW)   reaction 0: on [settle] writes [S0 {out}]
 pub struct SettleSetter;
-static SETTLE_SETTER: OnceLock<CallModule> = OnceLock::new();
+static SETTLE_SETTER: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl SettleSetter {
     fn shape() -> SharedShape {
@@ -99,7 +99,7 @@ impl SettleSetter {
     }
 
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<SettleSetter>(&SETTLE_SETTER, "SettleSetter")
     }
 }
@@ -129,7 +129,7 @@ impl DeviceImplementation for SettleSetter {
 /// pins: settle=0 (GLOBAL SETTLE event); src=1 (PORT BIT); dst=2 (PORT BIT, init LOW)
 /// reaction 0: on [settle] reads [src] writes [S0 {dst}]
 pub struct SettleMirror;
-static SETTLE_MIRROR: OnceLock<CallModule> = OnceLock::new();
+static SETTLE_MIRROR: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl SettleMirror {
     fn shape() -> SharedShape {
@@ -146,7 +146,7 @@ impl SettleMirror {
     }
 
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<SettleMirror>(&SETTLE_MIRROR, "SettleMirror")
     }
 }

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::shape::index::FunctionIndex;
-use piperine_abi::shape::present_frames::PresentFrameMap;
+use piperine_abi::shape::frame_lengths::FrameLengths;
 use piperine_abi::shape::view::ShapeView;
 use piperine_parity::backend::{Backend, BackendSelection};
 use piperine_parity::bench::Bench;
@@ -126,13 +126,13 @@ impl CompiledDiode {
         Self::BOLTZMANN * Self::TEMPERATURE / Self::CHARGE
     }
 
-    /// Runs the function `name` on `reads`, one byte string per read cell.
+    /// Runs the function `name` on `reads`, one byte string per read.
     fn call(&self, name: &str, reads: &[&[u8]]) -> Call {
         let shape = self.handle.shape();
         let k = shape.functions.iter().position(|f| f.name.as_str() == name).unwrap_or_else(|| panic!("no function `{name}`"));
         let function = shape.functions.get(k).expect("the function");
-        let frames = PresentFrameMap::of(&ShapeView::of(shape).expect("the view reads the diode"));
-        let lens = frames.write_lengths(FunctionIndex::at(k as u32)).expect("write lens");
+        let frames = FrameLengths::of(&ShapeView::of(shape).expect("the view reads the diode"));
+        let lens = frames.write_lengths_of(FunctionIndex::at(k as u32)).expect("write lens");
         let mut cells: Vec<Vec<u8>> = lens.iter().map(|len| vec![0u8; *len]).collect();
         let mut writes: Vec<&mut [u8]> = cells.iter_mut().map(Vec::as_mut_slice).collect();
         let wanted = vec![1u8; function.partials.len()];

@@ -13,7 +13,8 @@ use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, Reactio
 use piperine_abi::layout::{BIT, BYTE, F64, HIGH, LOW};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
 use piperine_abi::raw::{
-    CallInstance, CallModule, CallValue, Created, CallEval as RawEval, CallReact as RawReact, List, Note, ShapeField, ShapeLayout, Str, leaf, status,
+    List, RawCreated, RawDeviceType, RawFailureMessage, RawFunctionFrame, RawInstance, RawParameterValue, RawReactionFrame,
+    ShapeField, ShapeLayout, Str, leaf, status,
 };
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{CommitSiteIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
@@ -46,7 +47,7 @@ pub static TICKS: ShapeLayout = ShapeLayout { size: 16, align: 8, fields: List::
 
 /// pins: a=0, y=1 (PORT BIT).  fn 0 "inv": reads [a] writes [y]; y is the negation of a.
 pub struct Inverter;
-static INVERTER: OnceLock<CallModule> = OnceLock::new();
+static INVERTER: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl Inverter {
     /// The shape of `Inverter`, built once and shared by every instance.
@@ -62,7 +63,7 @@ impl Inverter {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         DeviceParts::module_of::<Inverter>(&INVERTER, "inverter")
     }
 
@@ -97,7 +98,7 @@ impl DeviceImplementation for Inverter {
 
 /// pins: a=0, b=1, y=2 (PORT BIT).  fn 0 "and": reads [a, b] writes [y].
 pub struct And2;
-static AND2: OnceLock<CallModule> = OnceLock::new();
+static AND2: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl And2 {
     /// The shape of `And2`, built once and shared by every instance.
@@ -115,7 +116,7 @@ impl And2 {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         DeviceParts::module_of::<And2>(&AND2, "and2")
     }
 
@@ -150,7 +151,7 @@ impl DeviceImplementation for And2 {
 
 /// pins: a=0, b=1, y=2 (PORT BIT).  fn 0 "or": reads [a, b] writes [y].
 pub struct Or2;
-static OR2: OnceLock<CallModule> = OnceLock::new();
+static OR2: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl Or2 {
     /// The shape of `Or2`, built once and shared by every instance.
@@ -168,7 +169,7 @@ impl Or2 {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         DeviceParts::module_of::<Or2>(&OR2, "or2")
     }
 
@@ -205,7 +206,7 @@ impl DeviceImplementation for Or2 {
 /// fn 0 "rise":  reads [clk.VALUE, clk.PREVIOUS, clk.CHANGED]   writes [rise]
 /// reaction 0:   on [rise]   reads [d]   writes [S0 {q}]; q <- d, no delay
 pub struct DataFlipFlop;
-static DFF: OnceLock<CallModule> = OnceLock::new();
+static DFF: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DataFlipFlop {
     /// The builder of the shape of `DataFlipFlop`, every row given: what the reading view of the shape is held to.
@@ -235,7 +236,7 @@ impl DataFlipFlop {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         DeviceParts::module_of::<DataFlipFlop>(&DFF, "dff")
     }
 
@@ -281,7 +282,7 @@ impl DeviceImplementation for DataFlipFlop {
 ///   commits out <- not out and a `tick` event, both after `half`. A `half` of zero or less
 ///   re-arms at the next microstep forever: the engine's `E0501` case.
 pub struct Timer;
-static TIMER: OnceLock<CallModule> = OnceLock::new();
+static TIMER: OnceLock<RawDeviceType> = OnceLock::new();
 const TEN_NS: [u8; 8] = 1e-8f64.to_le_bytes();
 
 impl Timer {
@@ -304,7 +305,7 @@ impl Timer {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         DeviceParts::module_of::<Timer>(&TIMER, "timer")
     }
 
@@ -346,7 +347,7 @@ impl DeviceImplementation for Timer {
 /// fn 0 "rise": as the flip-flop's, writes [inc]
 /// reaction 0:  on [inc]  reads [n]  writes [S0 {n}]; n <- n + 1, no delay
 pub struct Counter;
-static COUNTER: OnceLock<CallModule> = OnceLock::new();
+static COUNTER: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl Counter {
     /// The shape of `Counter`, built once and shared by every instance.
@@ -370,7 +371,7 @@ impl Counter {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         DeviceParts::module_of::<Counter>(&COUNTER, "counter")
     }
 
@@ -411,7 +412,7 @@ impl DeviceImplementation for Counter {
 /// pins: d0=0 (PORT BIT, RELAX); d1=1 (PORT BIT, RELAX, OPTIONAL: unbound it reads as zero); v=2 (PORT BIT)
 /// fn 0 "resolve": reads [d0, d1] writes [v]
 pub struct DriveDisjunction;
-static DRIVE_DISJUNCTION: OnceLock<CallModule> = OnceLock::new();
+static DRIVE_DISJUNCTION: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DriveDisjunction {
     /// The shape of `DriveDisjunction`, built once and shared by every instance.
@@ -429,7 +430,7 @@ impl DriveDisjunction {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         DeviceParts::module_of::<DriveDisjunction>(&DRIVE_DISJUNCTION, "resolver")
     }
 
@@ -467,7 +468,7 @@ impl DeviceImplementation for DriveDisjunction {
 ///
 /// pins: a=0 (PORT COUNT); y=1 (PORT COUNT, RELAX)    fn 0 "succ": reads [a] writes [y]
 pub struct Successor;
-static SUCC: OnceLock<CallModule> = OnceLock::new();
+static SUCC: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl Successor {
     /// The shape of `Successor`, built once and shared by every instance.
@@ -483,7 +484,7 @@ impl Successor {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         DeviceParts::module_of::<Successor>(&SUCC, "succ")
     }
 
@@ -521,7 +522,7 @@ impl DeviceImplementation for Successor {
 /// pins: go=0 (PORT event); log=1 (PORT BYTE, RECORD)
 /// reaction 0: on [go]  writes [S0 {log}]; commits `[i]` for i = 1 to 8, no delay
 pub struct MultiRecorder;
-static RECORDER: OnceLock<CallModule> = OnceLock::new();
+static RECORDER: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl MultiRecorder {
     /// The shape of `MultiRecorder`, built once and shared by every instance.
@@ -537,7 +538,7 @@ impl MultiRecorder {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         DeviceParts::module_of::<MultiRecorder>(&RECORDER, "recorder")
     }
 
@@ -577,7 +578,7 @@ impl DeviceImplementation for MultiRecorder {
 /// pins: log=0 (PORT BYTE, RECORD); settle=1 (GLOBAL SETTLE event)
 /// reaction 0: on [settle] writes [S0 {log}]; commits `[7]`, no delay
 pub struct SettleRecorder;
-static SETTLE_RECORDER: OnceLock<CallModule> = OnceLock::new();
+static SETTLE_RECORDER: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl SettleRecorder {
     /// The shape of `SettleRecorder`, built once and shared by every instance.
@@ -593,7 +594,7 @@ impl SettleRecorder {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         DeviceParts::module_of::<SettleRecorder>(&SETTLE_RECORDER, "settle_recorder")
     }
 
@@ -632,7 +633,7 @@ impl DeviceImplementation for SettleRecorder {
 /// pins: r=0 (PARAM F64, default 1.0); ok=1 (PRIVATE BIT, WHERE_CONDITION)
 /// fn 0 "setup": reads [r] writes [ok]; `RESHAPE` when r > 100
 pub struct CheckedParameter;
-static CHECKED: OnceLock<CallModule> = OnceLock::new();
+static CHECKED: OnceLock<RawDeviceType> = OnceLock::new();
 const ONE: [u8; 8] = 1.0f64.to_le_bytes();
 
 impl CheckedParameter {
@@ -649,7 +650,7 @@ impl CheckedParameter {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         DeviceParts::module_of::<CheckedParameter>(&CHECKED, "checked")
     }
 
@@ -690,7 +691,7 @@ impl DeviceImplementation for CheckedParameter {
 ///
 /// pins: a=0, y=1 (PORT BIT)   fn 0 "fail": reads [a] writes [y]
 pub struct BitFaulty;
-static FAULTY: OnceLock<CallModule> = OnceLock::new();
+static FAULTY: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl BitFaulty {
     /// The shape of `BitFaulty`, built once and shared by every instance.
@@ -706,7 +707,7 @@ impl BitFaulty {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         DeviceParts::module_of::<BitFaulty>(&FAULTY, "faulty")
     }
 
@@ -747,7 +748,7 @@ impl DeviceImplementation for BitFaulty {
 /// pins: v=0 (PORT continuous); go=1 (PORT event); s=2 (PORT F64)
 /// reaction 0: on [go]  reads [v]  writes [S0 {s}]; s <- the sample, no delay
 pub struct Sampler;
-static SAMPLER: OnceLock<CallModule> = OnceLock::new();
+static SAMPLER: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl Sampler {
     /// The shape of `Sampler`, built once and shared by every instance.
@@ -765,7 +766,7 @@ impl Sampler {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         DeviceParts::module_of::<Sampler>(&SAMPLER, "sampler")
     }
 
@@ -804,7 +805,7 @@ impl DeviceImplementation for Sampler {
 /// pins: go=0 (PORT event); out=1 (PORT BIT, init LOW)
 /// reaction 0 "run" (IRREVERSIBLE): on [go]  writes [S0 {out}]; out <- HIGH, no delay
 pub struct Stub;
-static STUB: OnceLock<CallModule> = OnceLock::new();
+static STUB: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl Stub {
     /// The shape of `Stub`, built once and shared by every instance.
@@ -821,7 +822,7 @@ impl Stub {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         DeviceParts::module_of::<Stub>(&STUB, "stub")
     }
 
@@ -862,7 +863,7 @@ impl DeviceImplementation for Stub {
 ///   1  returns FINISH
 ///   2  returns a FAULT, code 9, "bang"
 pub struct Odd;
-static ODD: OnceLock<CallModule> = OnceLock::new();
+static ODD: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl Odd {
     /// The shape of `Odd`, built once and shared by every instance.
@@ -882,7 +883,7 @@ impl Odd {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         DeviceParts::module_of::<Odd>(&ODD, "odd")
     }
 
@@ -920,15 +921,15 @@ impl DeviceImplementation for Odd {
 // ─── Rogue (a foreign device) ───────────────────────────────────────────────
 
 /// A device written against the C contract directly, so nothing between it and the engine checks
-/// its commits (the Rust `Device` path refuses a commit longer than its statement before the host
-/// sees it). Its commits break the statement's range.
+/// its commits (the authoring surface refuses a commit longer than its commit site before the solver
+/// sees it). Its commits break the commit site's range.
 ///
 /// discrete pins: out=0 (port 0, BIT); event pins: go0=0, go1=1 (ports 1 and 2)
 /// reaction 0 on [go0] commits three bytes through site 0 {out, 1 byte}
 /// reaction 1 on [go1] commits through site 9, which does not exist
 pub struct Rogue;
 static ROGUE_SHAPE: OnceLock<SharedShape> = OnceLock::new();
-static ROGUE: OnceLock<CallModule> = OnceLock::new();
+static ROGUE: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl Rogue {
     /// The shape of the device.
@@ -947,42 +948,43 @@ impl Rogue {
     }
 
     /// `create`: the shape and a never-dereferenced instance.
-    unsafe extern "C" fn create(_: *const CallModule, _: List<CallValue>, _: *mut Note) -> Created {
+    unsafe extern "C" fn create(_: *const RawDeviceType, _: List<RawParameterValue>, _: *mut RawFailureMessage) -> RawCreated {
         let shape = ROGUE_SHAPE.get_or_init(Rogue::shape).as_raw();
-        Created { status: status::OK, instance: std::ptr::NonNull::<CallInstance>::dangling().as_ptr(), shape }
+        RawCreated { status: status::OK, instance: std::ptr::NonNull::<RawInstance>::dangling().as_ptr(), shape }
     }
 
     /// `destroy`: frees nothing.
-    unsafe extern "C" fn destroy(_: *mut CallInstance) {}
+    unsafe extern "C" fn destroy(_: *mut RawInstance) {}
 
-    /// `eval`: no function.
-    unsafe extern "C" fn eval(_: *mut CallInstance, _: u32, _: *const RawEval) -> u32 {
+    /// `evaluate`: no function.
+    unsafe extern "C" fn evaluate(_: *mut RawInstance, _: u32, _: *const RawFunctionFrame) -> u32 {
         status::OK
     }
 
     /// `react`: commits through a range the shape does not declare.
-    unsafe extern "C" fn react(_: *mut CallInstance, k: u32, frame: *const RawReact) -> u32 {
-        // SAFETY: ABI §3 React: `frame` and its `host` are valid for this call.
-        let (host, data) = unsafe { (&*(*frame).host, (*frame).host_data) };
+    unsafe extern "C" fn react(_: *mut RawInstance, k: u32, frame: *const RawReactionFrame) -> u32 {
+        // SAFETY: ABI §15.5: `frame`, its `commit_queue` and its context are valid for this call.
+        let (queue, context) = unsafe { (&*(*frame).commit_queue, (*frame).commit_queue_context) };
         let bytes = [1u8, 1, 1];
-        let (statement, len) = if k == 0 { (0, 3) } else { (9, 2) };
-        // SAFETY: ABI §2 entry 6: `commit` is called inside `react` with the frame's own `host_data`.
-        unsafe { (host.commit)(data, statement, 0, len, bytes.as_ptr(), 0.0) }
+        let (commit_site, len) = if k == 0 { (0, 3) } else { (9, 2) };
+        // SAFETY: ABI §15.6: `commit` is called inside `react` with the frame's own context; the target is a single
+        // value, so the element is 0.
+        unsafe { (queue.commit)(context, commit_site, 0, 0, len, bytes.as_ptr(), 0.0) }
     }
 
     /// An instance of the device.
     pub fn handle() -> DeviceHandle {
         let module = ROGUE.get_or_init(|| {
             // SAFETY: `Rogue::shape` is a valid shape that lives for the process (a `OnceLock` static), and the four
-            // functions above keep the contracts of ABI §2.
+            // entries above keep the contracts of ABI §15.
             unsafe {
-                CallModule::from_raw_parts(
+                RawDeviceType::from_raw_parts(
                     Str::from_static("rogue"),
                     ROGUE_SHAPE.get_or_init(Rogue::shape).as_raw(),
                     std::ptr::null(),
                     Rogue::create,
                     Rogue::destroy,
-                    Rogue::eval,
+                    Rogue::evaluate,
                     Rogue::react,
                 )
             }
@@ -998,7 +1000,7 @@ impl Rogue {
 ///
 /// pins: up=0 (PORT event); out=1 (PORT BIT)   reaction 0: on [up] writes [S0 {out}]; out <- HIGH, no delay
 pub struct Setter;
-static SETTER: OnceLock<CallModule> = OnceLock::new();
+static SETTER: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl Setter {
     /// The shape of `Setter`, built once and shared by every instance.
@@ -1014,7 +1016,7 @@ impl Setter {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         DeviceParts::module_of::<Setter>(&SETTER, "setter")
     }
 
@@ -1055,7 +1057,7 @@ impl DeviceImplementation for Setter {
 /// reaction 0 "raise": on [up] writes [S0 {out}]; out <- HIGH, no delay
 /// reaction 1 "lower": on [rise] writes [S0 {out}]; out <- LOW, no delay
 pub struct PulseGenerator;
-static PULSER: OnceLock<CallModule> = OnceLock::new();
+static PULSER: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl PulseGenerator {
     /// The shape of `PulseGenerator`, built once and shared by every instance.
@@ -1082,7 +1084,7 @@ impl PulseGenerator {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         DeviceParts::module_of::<PulseGenerator>(&PULSER, "pulser")
     }
 
@@ -1123,7 +1125,7 @@ impl DeviceImplementation for PulseGenerator {
 /// pins: delay=0 (PARAM F64, default 0); out=1 (PORT BIT); settle=2 (GLOBAL SETTLE event)
 /// reaction 0: on [settle] reads [delay] writes [S0 {out}]; out <- HIGH after delay
 pub struct Settler;
-static SETTLER: OnceLock<CallModule> = OnceLock::new();
+static SETTLER: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl Settler {
     /// The shape of `Settler`, built once and shared by every instance.
@@ -1141,7 +1143,7 @@ impl Settler {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         DeviceParts::module_of::<Settler>(&SETTLER, "settler")
     }
 
@@ -1184,7 +1186,7 @@ impl DeviceImplementation for Settler {
 /// fn 0 "settle_event": reads [en.VALUE, settle.CHANGED] writes [seen]; fires when both hold
 /// reaction 0: on [seen] reads [delay] writes [S0 {out}]; out <- HIGH after delay
 pub struct SettleEvent;
-static SETTLE_EVENT: OnceLock<CallModule> = OnceLock::new();
+static SETTLE_EVENT: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl SettleEvent {
     /// The shape of `SettleEvent`, built once and shared by every instance.
@@ -1209,7 +1211,7 @@ impl SettleEvent {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         DeviceParts::module_of::<SettleEvent>(&SETTLE_EVENT, "settle_event")
     }
 
@@ -1250,7 +1252,7 @@ impl DeviceImplementation for SettleEvent {
 /// pins: go=0 (PORT event); out=1 (PORT BIT)
 /// reaction 0: on [go] writes [S0 {out, min_after 1 ns}]; out <- HIGH after 2 ns
 pub struct LaterDelayed;
-static DELAYED: OnceLock<CallModule> = OnceLock::new();
+static DELAYED: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl LaterDelayed {
     /// The shape of `LaterDelayed`, built once and shared by every instance.
@@ -1266,7 +1268,7 @@ impl LaterDelayed {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         DeviceParts::module_of::<LaterDelayed>(&DELAYED, "delayed")
     }
 
@@ -1305,7 +1307,7 @@ impl DeviceImplementation for LaterDelayed {
 /// pins: go=0 (PORT event); out=1 (PORT BIT)
 /// reaction 0: on [go] writes [S0 {out}]; out <- HIGH after 2 ns
 pub struct Lagged;
-static LAGGED: OnceLock<CallModule> = OnceLock::new();
+static LAGGED: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl Lagged {
     /// The shape of `Lagged`, built once and shared by every instance.
@@ -1321,7 +1323,7 @@ impl Lagged {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         DeviceParts::module_of::<Lagged>(&LAGGED, "lagged")
     }
 
@@ -1359,7 +1361,7 @@ impl DeviceImplementation for Lagged {
 /// pins: go=0 (PORT event); seen=1 (PORT TICKS)
 /// reaction 0: on [go] reads [TICK, HORIZON] writes [S0 {seen}]; seen <- (tick, horizon), no delay
 pub struct ClockWatch;
-static CLOCKWATCH: OnceLock<CallModule> = OnceLock::new();
+static CLOCKWATCH: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl ClockWatch {
     /// The shape of `ClockWatch`, built once and shared by every instance.
@@ -1377,7 +1379,7 @@ impl ClockWatch {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         DeviceParts::module_of::<ClockWatch>(&CLOCKWATCH, "clockwatch")
     }
 
@@ -1417,7 +1419,7 @@ impl DeviceImplementation for ClockWatch {
 ///
 /// pins: a=0 (PORT event)   reaction 0 (IRREVERSIBLE): on [a] writes [S0 {a}]; fires `a` after 5 fs
 pub struct Rearm;
-static REARM: OnceLock<CallModule> = OnceLock::new();
+static REARM: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl Rearm {
     /// The shape of `Rearm`, built once and shared by every instance.
@@ -1433,7 +1435,7 @@ impl Rearm {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         DeviceParts::module_of::<Rearm>(&REARM, "rearm")
     }
 
@@ -1491,13 +1493,13 @@ impl CallCounts {
 pub struct DeviceParts;
 
 impl DeviceParts {
-    /// A static `CallModule` per device type.
-    fn module_of<D: DeviceImplementation>(slot: &'static OnceLock<CallModule>, name: &'static str) -> &'static CallModule {
+    /// A static `RawDeviceType` per device type.
+    fn module_of<D: DeviceImplementation>(slot: &'static OnceLock<RawDeviceType>, name: &'static str) -> &'static RawDeviceType {
         ShapeParts::module_of::<D>(slot, name)
     }
 
     /// An instance of `D` with no param values.
-    fn make<D: DeviceImplementation>(slot: &'static OnceLock<CallModule>, name: &'static str) -> DeviceHandle {
+    fn make<D: DeviceImplementation>(slot: &'static OnceLock<RawDeviceType>, name: &'static str) -> DeviceHandle {
         DeviceHandle::create(DeviceParts::module_of::<D>(slot, name), &[]).expect("a fixture device creates")
     }
 

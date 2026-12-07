@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use piperine_abi::caller::{CallError, DeviceHandle};
+use piperine_abi::shape::frame_lengths::FrameLengths;
 use piperine_abi::shape::index::FunctionIndex;
-use piperine_abi::shape::present_frames::PresentFrameMap;
 use piperine_abi::shape::view::ShapeView;
 use piperine_ir::{BodyId, Ir};
 use piperine_plan::Modules;
@@ -31,8 +31,8 @@ impl CompiledDevice {
         CompiledDevice { handle, _cache: cache }
     }
 
-    /// Runs function `name` on `reads`, one byte string per read cell, and returns each write as
-    /// an `f64` (the first eight bytes of its cell).
+    /// Runs function `name` on `reads`, one byte string per read, and returns each write as
+    /// an `f64` (its first eight bytes).
     pub fn run(&self, name: &str, reads: &[&[u8]]) -> Result<Vec<f64>, CallError> {
         let (cells, _) = self.run_cells(name, reads)?;
         Ok(cells.iter().map(|c| f64::from_le_bytes(c[..8].try_into().expect("an f64 cell"))).collect())
@@ -44,13 +44,14 @@ impl CompiledDevice {
         Ok((cells.iter().map(|c| f64::from_le_bytes(c[..8].try_into().expect("an f64 cell"))).collect(), jac))
     }
 
-    /// `run`, with each write as the bytes of its cell, and the partials the function declares.
+    /// `run`, with each write as its bytes (one buffer per write, in the shape's order), and the partials the
+    /// function declares.
     pub fn run_cells(&self, name: &str, reads: &[&[u8]]) -> Result<(Vec<Vec<u8>>, Vec<f64>), CallError> {
         let shape = self.handle.shape();
         let k = shape.functions.iter().position(|f| f.name.as_str() == name).unwrap_or_else(|| panic!("no function `{name}`"));
         let f = shape.functions.get(k).expect("the function");
         let view = ShapeView::of(shape).expect("a readable shape");
-        let lens = PresentFrameMap::of(&view).write_lengths(FunctionIndex::at(k as u32)).expect("write lens").to_vec();
+        let lens = FrameLengths::of(&view).write_lengths_of(FunctionIndex::at(k as u32)).expect("write lens").to_vec();
         let mut cells: Vec<Vec<u8>> = lens.iter().map(|len| vec![0u8; *len]).collect();
         let mut writes: Vec<&mut [u8]> = cells.iter_mut().map(Vec::as_mut_slice).collect();
         let seed = vec![1u8; f.partials.len()];

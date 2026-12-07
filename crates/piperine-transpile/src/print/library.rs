@@ -5,7 +5,7 @@
 //! nothing more, every IR function a running body reaches (`ExpressionPrinter::function`), one `pub
 //! mod` per body that runs, and `piperine_abi_1`. A body's module holds one unit struct; its
 //! `impl` holds the shape (the plan's, printed by `ShapePrinter`, built once) and one Rust
-//! function per function of the shape (`AnalogPrinter`); its `Device` impl gives every instance
+//! function per function of the shape (`AnalogPrinter`); its `DeviceImplementation` impl gives every instance
 //! that shape (no M1 param is structural), runs function `k` through a `match` with one commented
 //! arm per function and reaction `k` through another per reaction of the shape (a body with none
 //! answers every `k` with a `Fault`). `piperine_abi_1` returns the library of the modules,
@@ -76,7 +76,7 @@ impl LibraryPrinter {
             modules.push((body.name(), module, strukt, text));
         }
         uses.extend(shapes.uses().iter().copied());
-        for path in ["piperine_abi::raw::Library", "piperine_abi::raw::CallModule", "piperine_abi::thunk::library", "std::sync::OnceLock"] {
+        for path in ["piperine_abi::raw::RawLibrary", "piperine_abi::raw::RawDeviceType", "std::sync::OnceLock"] {
             uses.insert(path);
         }
         if !modules.is_empty() {
@@ -110,10 +110,10 @@ impl LibraryPrinter {
         t.line("");
         t.comment(&format!("design {design}: the library, one module per body that runs, in body order"), &at);
         t.line("#[unsafe(no_mangle)]");
-        t.line("pub extern \"C\" fn piperine_abi_1() -> *const Library {");
+        t.line("pub extern \"C\" fn piperine_abi_1() -> *const RawLibrary {");
         t.indented(|t| {
-            t.line(&format!("static MODULES: OnceLock<[CallModule; {}]> = OnceLock::new();", modules.len()));
-            t.line("static LIBRARY: OnceLock<Library> = OnceLock::new();");
+            t.line(&format!("static MODULES: OnceLock<[RawDeviceType; {}]> = OnceLock::new();", modules.len()));
+            t.line("static LIBRARY: OnceLock<RawLibrary> = OnceLock::new();");
             if modules.is_empty() {
                 t.line("let modules = MODULES.get_or_init(|| []);");
             } else {
@@ -129,7 +129,7 @@ impl LibraryPrinter {
                 });
                 t.line("});");
             }
-            t.line(&format!("LIBRARY.get_or_init(|| library({design:?}, \"piperine-transpile\", modules))"));
+            t.line(&format!("LIBRARY.get_or_init(|| RawLibrary::of({design:?}, \"piperine-transpile\", modules))"));
         });
         t.line("}");
         if let Some(derive) = DerivePrinter::text(ir, &derived)? {

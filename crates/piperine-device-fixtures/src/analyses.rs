@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::lens::FunctionFrameLens;
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{ContinuousPinIndex, FunctionIndex, ReadPosition, WritePosition};
 use piperine_abi::shape::specification::{ContinuousPinSpecification, FunctionSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification, Write};
@@ -17,11 +17,11 @@ use crate::examples::ShapeParts;
 
 /// A 1 nS conductance to ground that exists at DC only.
 pub struct Bias;
-static BIAS_MODULE: OnceLock<CallModule> = OnceLock::new();
+static BIAS_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl Bias {
     /// The module of a 1 nS conductance to ground that exists at DC only.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<Bias>(&BIAS_MODULE, "Bias")
     }
 
@@ -62,11 +62,11 @@ impl DeviceImplementation for Bias {
 
 /// An ideal wire between two nodes.
 pub struct Wire;
-static WIRE_MODULE: OnceLock<CallModule> = OnceLock::new();
+static WIRE_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl Wire {
     /// The module of an ideal wire between two nodes.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<Wire>(&WIRE_MODULE, "Wire")
     }
 
@@ -115,11 +115,11 @@ impl DeviceImplementation for Wire {
 
 /// A device whose AC stamp is `jω²k`, not affine in `jω`.
 pub struct Quadratic;
-static QUAD_MODULE: OnceLock<CallModule> = OnceLock::new();
+static QUAD_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl Quadratic {
     /// The module of a device whose AC stamp is `jω²k`, not affine in `jω`.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<Quadratic>(&QUAD_MODULE, "Quadratic")
     }
 

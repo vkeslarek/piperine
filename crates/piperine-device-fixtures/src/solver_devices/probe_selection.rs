@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::layout::F64;
 use piperine_abi::lens::FunctionFrameLens;
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{FunctionIndex, WritePosition};
 use piperine_abi::shape::specification::{
@@ -22,7 +22,7 @@ const ORIGIN: &str = "probe_selection.rs";
 /// pins: p=0 (PORT); terms: T0 FLOW{p, GROUND} "state[0]"; variables: V0 "var[0]"
 /// fn 0 "i": reads [p] writes [T0] partials (0<-0); fn 1 "show": reads [p] writes [V0]
 pub struct StateAndVariableProbe;
-static STUB: OnceLock<CallModule> = OnceLock::new();
+static STUB: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for StateAndVariableProbe {
     fn default_shape() -> &'static SharedShape {
@@ -47,7 +47,7 @@ impl DeviceImplementation for StateAndVariableProbe {
 
 impl StateAndVariableProbe {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<StateAndVariableProbe>(&STUB, "Stub")
     }
 }

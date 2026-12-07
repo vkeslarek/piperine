@@ -1,5 +1,5 @@
-//! The generic device: one `BodyFactory` per body, leaked once and turned into a `Module` by
-//! `Thunk::made`; each instance it creates (`Interpreted`) runs the body's functions through the lens of
+//! The generic device: one `BodyFactory` per body, leaked once and turned into a `RawDeviceType` by
+//! `RawDeviceType::made_by`; each instance it creates (`Interpreted`) runs the body's functions through the lens of
 //! the authoring surface by walking its `analog` block.
 
 use std::sync::Arc;

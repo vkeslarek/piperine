@@ -9,11 +9,12 @@
 use std::collections::HashSet;
 
 use piperine_abi::caller::DeviceHandle;
-use piperine_abi::raw::{RawShape, input, op, watch};
-use piperine_abi::shape::index::{ContinuousPinIndex, CrossingIndex, DiscretePinIndex, EventPinIndex, FunctionIndex, LimitIndex, OperatingPointVariableIndex, SmallSignalSourceIndex, TraceIndex, WritePosition};
-use piperine_abi::shape::present_frames::PresentFrameMap;
+use piperine_abi::raw::RawShape;
+use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, EventPinIndex, FunctionIndex, WritePosition};
 use piperine_abi::function_kind::FunctionKind;
-use piperine_abi::shape::specification::{Aspect, FunctionSpecification, Read, SmallSignalSourceKind, TermEnd, TermOperator, ToleranceSource, Write};
+use piperine_abi::shape::specification::{
+    Aspect, FunctionSpecification, LimitSpecification, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, ToleranceSource,
+};
 use piperine_abi::shape::view::ShapeView;
 use piperine_abi::validate::Validator;
 
@@ -49,25 +50,63 @@ pub struct AnalogInstance {
     pub event_pins: Vec<AnalogBinding>,
 }
 
-/// Where the bytes of one read cell come from in a solve.
+/// Where the bytes of one read come from in a solve.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum DevicePlanSource {
     /// The unknown at this index of the iterate.
     Unknown(usize),
-    /// Ground, or an unbound discrete pin: all zero (P3).
+    /// Ground, an unbound discrete pin or a small-signal source's value: all zero (P3).
     Zero,
     /// A discrete slot's bytes.
     Slot(usize),
     /// A discrete slot's bytes before its most recent change.
     Previous(usize),
-    /// A held input's `VALUE` (ABI §4.2).
-    Held(usize),
-    /// A `LIMIT` input's `LAST`.
-    Last(usize),
-    /// A `LIMIT` input's `AGE`.
-    Age(usize),
-    /// An ambient input, by its constant.
-    Ambient(u32),
+    /// The value a limit holds for the present iteration, by the limit's index.
+    LimitValue(usize),
+    /// The value a limit held before this iteration, by the limit's index.
+    LimitPrevious(usize),
+    /// How old the value a limit holds is, by the limit's index.
+    LimitAge(usize),
+    /// A coordinate of the solve.
+    Ambient(AmbientRead),
+}
+
+/// A coordinate of the solve a function reads (ABI §7.1, the call's own aspects).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AmbientRead {
+    /// The time of the solve.
+    Time,
+    /// The frequency of the sweep point.
+    Frequency,
+    /// Whether the solve is an equilibrium solve: one byte.
+    Equilibrium,
+    /// The continuation conductance.
+    MinimumConductance,
+    /// The continuation scale of the independent sources.
+    SourceScale,
+}
+
+impl AmbientRead {
+    /// The coordinate an aspect reads; `None` for an aspect that is no coordinate a solve supplies.
+    fn of(aspect: Aspect) -> Option<AmbientRead> {
+        match aspect {
+            Aspect::Time => Some(AmbientRead::Time),
+            Aspect::Frequency => Some(AmbientRead::Frequency),
+            Aspect::Equilibrium => Some(AmbientRead::Equilibrium),
+            Aspect::MinimumConductance => Some(AmbientRead::MinimumConductance),
+            Aspect::SourceScale => Some(AmbientRead::SourceScale),
+            _ => None,
+        }
+    }
+}
+
+/// The held value a partial of a term differentiates against.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum HeldRead {
+    /// The value of the limit at this index.
+    Limit(usize),
+    /// The value of the small-signal source at this index.
+    Source(usize),
 }
 
 /// One analog function taken from a shape.
@@ -75,28 +114,30 @@ pub(crate) enum DevicePlanSource {
 pub(crate) struct FnPlan {
     /// Its index in the shape's `functions`.
     pub function_index: u32,
+    /// The function's name.
     pub name: String,
+    /// The function's origin.
     pub origin: String,
-    /// The source and byte length of each read cell.
+    /// The source and byte length of each read, by read position.
     pub reads: Vec<(DevicePlanSource, usize)>,
-    /// The byte length of each written cell.
-    pub write_lens: Vec<usize>,
+    /// The byte length of each write, by write position.
+    pub write_lengths: Vec<usize>,
     /// One byte per partial: 1 when a Newton solve seeds it (against a
-    /// continuous pin or a held input; never against a param).
+    /// continuous pin or a held value; never against a param).
     pub seed: Vec<u8>,
     /// Writes a term or a limit: needed by every Newton solve.
     pub rows: bool,
-    /// Writes a limit's `PROPOSED` or `LIMITED`: runs before the readers.
+    /// Writes a limit's proposed or held value: runs before the readers.
     pub limits: bool,
-    /// Writes a `STIM` input's `RE` or `IM`: needed by a small-signal sweep.
+    /// Writes a stimulus strength: needed by a small-signal sweep.
     pub stimulus: bool,
-    /// Writes a `NOISE` input's `PSD`: needed by a noise sweep only.
+    /// Writes a noise strength: needed by a noise sweep only.
     pub noise: bool,
-    /// Writes a `VAR`, `CROSS` or `CAP` watch: needed at an accepted solution.
+    /// Writes a crossing, a step bound or an operating-point variable: needed at an accepted solution.
     pub watch: bool,
-    /// `(write slot, watch)` of each `TRACE` watch it writes.
+    /// `(write position, trace index)` of each trace it writes.
     pub traces: Vec<(usize, usize)>,
-    /// For each read, the discrete pin it reads, in any part; `None` for any other read.
+    /// For each read, the discrete pin it reads, in any aspect; `None` for any other read.
     pub discrete_reads: Vec<Option<DiscretePinIndex>>,
     /// For each partial, the position of the read it differentiates against.
     pub partial_reads: Vec<usize>,
@@ -107,16 +148,19 @@ pub(crate) struct FnPlan {
 /// One term: its rows and the columns its partials reach.
 #[derive(Debug)]
 pub(crate) struct TermPlan {
+    /// The term's name.
     pub name: String,
+    /// The term's origin.
     pub origin: String,
-    /// `FLOW`, `DDT` or `DELAY`.
-    pub op: u32,
+    /// What the term adds to its rows.
+    pub operator: TermOperator,
+    /// The row of the positive end; `None` for ground.
     pub plus: Option<AnalogReference>,
+    /// The row of the negative end; `None` for ground.
     pub minus: Option<AnalogReference>,
-    /// The function (index into `DeviceInstancePlan::functions`) and write slot of
-    /// its `VALUE`.
+    /// The function (index into `DeviceInstancePlan::functions`) and write position of its value.
     pub value: Option<(usize, usize)>,
-    /// The function and write slot of a `DELAY` term's `TIME` (its `td`).
+    /// The function and write position of a `DELAY` term's delay (its `td`).
     pub delay: Option<(usize, usize)>,
     /// The discrete slot of a `DELAY` term's `max`; `None`: unbounded.
     pub max: Option<usize>,
@@ -124,54 +168,103 @@ pub(crate) struct TermPlan {
     pub abstol: Option<usize>,
     /// `(partial, column)`: partials of the value against a continuous pin.
     pub direct: Vec<(usize, AnalogReference)>,
-    /// `(partial, input)`: partials of the value against a held input's `VALUE`.
-    pub via: Vec<(usize, usize)>,
+    /// `(partial, held value)`: partials of the value against a limit's or a small-signal source's value.
+    pub via: Vec<(usize, HeldRead)>,
 }
 
-/// One held input.
+/// One limit (ABI §6.2), by its index in the limit table.
 #[derive(Debug)]
-pub(crate) struct InputPlan {
+pub(crate) struct LimitPlan {
+    /// The limit's name.
     pub name: String,
+    /// The limit's origin.
     pub origin: String,
-    pub kind: u32,
-    /// The function and write slot of `PROPOSED` and of `LIMITED`.
+    /// The function and write position of its proposed value.
     pub proposed: Option<(usize, usize)>,
+    /// The function and write position of its held value.
     pub limited: Option<(usize, usize)>,
-    /// The function and write slot of a `STIM` input's `RE` and `IM`.
-    pub real: Option<(usize, usize)>,
-    pub imaginary: Option<(usize, usize)>,
-    /// The function and write slot of a `NOISE` input's `PSD`.
-    pub psd: Option<(usize, usize)>,
-    /// `(partial, column)`: partials of `PROPOSED` (a `LIMIT`) against a
-    /// continuous pin, in the function that writes it.
+    /// `(partial, column)`: partials of the proposed value against a continuous pin, in the function that writes
+    /// it.
     pub partial: Vec<(usize, AnalogReference)>,
+}
+
+/// One small-signal source (ABI §6.3), by its index in the small-signal source table.
+#[derive(Debug)]
+pub(crate) struct SourcePlan {
+    /// The source's name.
+    pub name: String,
+    /// The source's origin.
+    pub origin: String,
+    /// A noise density or a stimulus phasor.
+    pub kind: SmallSignalSourceKind,
+    /// The function and write position of its strength: the density at byte 0 for a noise source, the real part
+    /// at byte 0 and the imaginary part at byte 8 for a stimulus.
+    pub strength: Option<(usize, usize)>,
+}
+
+/// One crossing (ABI §6.4), by its index in the crossing table.
+#[derive(Debug)]
+pub(crate) struct CrossingPlan {
+    /// The crossing's name.
+    pub name: String,
+    /// The crossing's origin.
+    pub origin: String,
+    /// The event pin the crossing fires.
+    pub event: EventPinIndex,
+    /// The discrete slot of its time tolerance; `None`: the session's own.
+    pub ttol: Option<usize>,
+    /// The discrete slot of its value tolerance; `None`: the session's own.
+    pub etol: Option<usize>,
+    /// The function and write position of its value.
+    pub value: Option<(usize, usize)>,
+}
+
+/// One value a function writes for the accept step or the host: a step bound, an operating-point variable or a
+/// trace.
+#[derive(Debug)]
+pub(crate) struct WatchPlan {
+    /// The value's name.
+    pub name: String,
+    /// The value's origin.
+    pub origin: String,
+    /// The function and write position of its value.
+    pub value: Option<(usize, usize)>,
+}
+
+/// One step bound: the write of one function that bounds the next transient step (ABI §7.1, `STEP_BOUND`).
+#[derive(Debug)]
+pub(crate) struct StepBoundPlan {
+    /// The function that writes it, in the shape's `functions`.
+    pub function: FunctionIndex,
+    /// Its position among the function's writes.
+    pub write: WritePosition,
+    /// Its name and value, as the accept step reports it.
+    pub watch: WatchPlan,
 }
 
 /// One bound instance.
 #[derive(Debug)]
 pub(crate) struct DeviceInstancePlan {
+    /// The instance path.
     pub path: String,
+    /// The handle that calls the instance.
     pub handle: DeviceHandle,
+    /// The analog functions the solve calls.
     pub functions: Vec<FnPlan>,
+    /// One plan per term, by term index.
     pub terms: Vec<TermPlan>,
-    pub inputs: Vec<InputPlan>,
-    pub watches: Vec<WatchPlan>,
-}
-
-/// One watch (ABI §4.3).
-#[derive(Debug)]
-pub(crate) struct WatchPlan {
-    pub name: String,
-    pub origin: String,
-    /// `VAR`, `CROSS`, `CAP` or `TRACE`.
-    pub kind: u32,
-    /// A `CROSS` watch's event pin.
-    pub event: EventPinIndex,
-    /// The discrete slots of a `CROSS` watch's `ttol` and `etol` pins; `None`: `DEFAULT`.
-    pub ttol: Option<usize>,
-    pub etol: Option<usize>,
-    /// The function and write slot of its `VALUE`.
-    pub value: Option<(usize, usize)>,
+    /// One plan per limit, by limit index.
+    pub limits: Vec<LimitPlan>,
+    /// One plan per small-signal source, by source index.
+    pub sources: Vec<SourcePlan>,
+    /// One plan per crossing, by crossing index.
+    pub crossings: Vec<CrossingPlan>,
+    /// One plan per step-bound write, in function and write order.
+    pub step_bounds: Vec<StepBoundPlan>,
+    /// One plan per operating-point variable, by variable index.
+    pub variables: Vec<WatchPlan>,
+    /// One plan per trace, by trace index.
+    pub traces: Vec<WatchPlan>,
 }
 
 /// The analog half of bind: every instance's analog functions, their cells'
@@ -202,9 +295,11 @@ impl AnalogPlan {
         let mut pattern = Vec::new();
         for inst in &bound {
             for t in &inst.terms {
-                let limits = t.via.iter().filter(|(_, i)| inst.inputs[*i].kind == input::LIMIT);
-                let cols =
-                    t.direct.iter().map(|(_, c)| c).chain(limits.flat_map(|(_, i)| inst.inputs[*i].partial.iter().map(|(_, c)| c)));
+                let limits = t.via.iter().filter_map(|(_, held)| match held {
+                    HeldRead::Limit(limit) => Some(&inst.limits[*limit]),
+                    HeldRead::Source(_) => None,
+                });
+                let cols = t.direct.iter().map(|(_, c)| c).chain(limits.flat_map(|limit| limit.partial.iter().map(|(_, c)| c)));
                 for col in cols {
                     for row in [&t.plus, &t.minus].into_iter().flatten() {
                         if seen.insert((row.index(), col.index())) {
@@ -282,15 +377,13 @@ impl PinTable {
     }
 }
 
-/// One instance's shape as the plan reads it: the view for what the shape says, the frame map for the cells of
-/// the call, and each pin table's rows with the owner's bindings.
+/// One instance's shape as the plan reads it: the view for what the shape says and each pin table's rows with the
+/// owner's bindings. A frame is indexed by position, and every other table by its own index.
 struct ShapeReading<'v, 'a> {
     /// The instance path, for errors.
     path: &'v str,
     /// The shape in the vocabulary of the specification.
     view: &'v ShapeView<'a>,
-    /// The present call cells, inputs and watches of the view's rows.
-    map: PresentFrameMap,
     /// The continuous pins, by `ContinuousPinIndex`.
     continuous: Vec<BoundPin<'v>>,
     /// The discrete pins, by `DiscretePinIndex`.
@@ -316,7 +409,6 @@ impl<'v, 'a> ShapeReading<'v, 'a> {
         Ok(Self {
             path,
             view,
-            map: PresentFrameMap::of(view),
             continuous: table(&instance.continuous_pins, continuous, PinTable::Continuous)?,
             discrete: table(&instance.discrete_pins, discrete, PinTable::Discrete)?,
             event: table(&instance.event_pins, event, PinTable::Event)?,
@@ -357,31 +449,25 @@ impl<'v, 'a> ShapeReading<'v, 'a> {
         })
     }
 
-    /// The present input of a read or a write of a limit or of a small-signal source.
-    fn input(&self, aspect: Aspect, index: u32) -> Result<usize, AnalogError> {
-        let found = match aspect {
-            Aspect::LimitValue | Aspect::LimitPrevious | Aspect::LimitAge | Aspect::LimitProposed => self.map.limit_input(LimitIndex::at(index)),
-            _ => self.map.small_signal_source_input(SmallSignalSourceIndex::at(index)),
-        };
-        found.map(|present| present as usize).ok_or_else(|| self.outside("input", index))
+    /// The index of a limit a read or a write names, checked against the limit table.
+    fn limit(&self, index: u32) -> Result<usize, AnalogError> {
+        let length = self.view.tables().limits.len();
+        ((index as usize) < length).then_some(index as usize).ok_or_else(|| self.outside("limit", index))
     }
 
-    /// The present watch a write of a watch aspect names, or `None` for any other write.
-    fn watch(&self, function: FunctionIndex, position: WritePosition, write: Write) -> Result<Option<usize>, AnalogError> {
-        let found = match write.aspect() {
-            Aspect::CrossingValue => self.map.crossing_watch(CrossingIndex::at(write.index())),
-            Aspect::OperatingPointVariableValue => self.map.operating_point_variable_watch(OperatingPointVariableIndex::at(write.index())),
-            Aspect::TraceRecord => self.map.trace_watch(TraceIndex::at(write.index())),
-            Aspect::StepBound => self.map.step_bound_watch(function, position),
-            _ => return Ok(None),
-        };
-        found.map(|present| Some(present as usize)).ok_or_else(|| self.outside("watch", write.index()))
+    /// The index of a small-signal source a read or a write names, checked against its table.
+    fn source(&self, index: u32) -> Result<usize, AnalogError> {
+        let length = self.view.tables().small_signal_sources.len();
+        ((index as usize) < length).then_some(index as usize).ok_or_else(|| self.outside("small-signal source", index))
     }
 
-    /// The first present cell of a write: the slot the plan keeps for it.
-    fn cell(&self, function: FunctionIndex, position: WritePosition) -> Result<usize, AnalogError> {
-        let cells = self.map.write_cells(function, position).ok_or_else(|| self.outside("write of function", function.position()))?;
-        cells.first().map(|first| first.cell as usize).ok_or_else(|| self.outside("write of function", function.position()))
+    /// The held value a read of a limit's or a small-signal source's value names; `None` for any other read.
+    fn held(&self, read: Read) -> Result<Option<HeldRead>, AnalogError> {
+        Ok(match read.aspect() {
+            Aspect::LimitValue => Some(HeldRead::Limit(self.limit(read.index())?)),
+            Aspect::SmallSignalSourceValue => Some(HeldRead::Source(self.source(read.index())?)),
+            _ => None,
+        })
     }
 }
 
@@ -410,16 +496,15 @@ impl AnalogPlan {
             Aspect::ContinuousPinValue => reading.continuous(ContinuousPinIndex::at(index))?,
             Aspect::DiscretePinValue | Aspect::DiscretePinPrevious | Aspect::DiscretePinChanged => reading.discrete(DiscretePinIndex::at(index))?,
             Aspect::EventPinFired => reading.event(EventPinIndex::at(index))?,
-            Aspect::LimitPrevious => return Ok(DevicePlanSource::Last(reading.input(aspect, index)?)),
-            Aspect::LimitAge => return Ok(DevicePlanSource::Age(reading.input(aspect, index)?)),
-            Aspect::LimitValue | Aspect::LimitProposed | Aspect::SmallSignalSourceValue => {
-                return Ok(DevicePlanSource::Held(reading.input(aspect, index)?));
-            }
+            Aspect::LimitPrevious => return Ok(DevicePlanSource::LimitPrevious(reading.limit(index)?)),
+            Aspect::LimitAge => return Ok(DevicePlanSource::LimitAge(reading.limit(index)?)),
+            Aspect::LimitValue | Aspect::LimitProposed => return Ok(DevicePlanSource::LimitValue(reading.limit(index)?)),
+            Aspect::SmallSignalSourceValue => return reading.source(index).map(|_| DevicePlanSource::Zero),
             other => {
-                let constant = ShapeView::ambient_constant(other).ok_or_else(|| {
+                let ambient = AmbientRead::of(other).ok_or_else(|| {
                     AnalogError::device_entry(reading.path, "function", specification.name, specification.origin, format!("reads {other:?}, which no solve supplies"))
                 })?;
-                return Ok(DevicePlanSource::Ambient(constant));
+                return Ok(DevicePlanSource::Ambient(ambient));
             }
         };
         let slot = match pin.binding {
@@ -440,8 +525,7 @@ impl AnalogPlan {
         if aspect == Aspect::DiscretePinPrevious { Ok(DevicePlanSource::Previous(slot)) } else { Ok(DevicePlanSource::Slot(slot)) }
     }
 
-    /// Binds one instance: validates its shape, resolves its terms, pins, watches and inputs, and takes
-    /// its analog functions.
+    /// Binds one instance: validates its shape, resolves its terms, pins, analog tables and functions.
     fn bind_instance(
         inst: AnalogInstance,
         netlist: &AnalogNetlist,
@@ -456,16 +540,22 @@ impl AnalogPlan {
         let terms = Self::bind_terms(&reading)?;
         Self::bind_pins(&reading, netlist, slots)?;
         Self::sample_reactions(&reading, samples)?;
-        let mut tables = InstanceTables { terms, inputs: Self::bind_inputs(&reading)?, watches: Self::bind_watches(&reading)? };
+        let mut tables = InstanceTables {
+            terms,
+            limits: Self::bind_limits(&reading),
+            sources: Self::bind_sources(&reading),
+            crossings: Self::bind_crossings(&reading)?,
+            step_bounds: Self::bind_step_bounds(&reading),
+            variables: reading.view.operating_point_variables().map(|(_, v)| WatchPlan::unwritten(v.name, v.origin)).collect(),
+            traces: reading.view.traces().map(|(_, t)| WatchPlan::unwritten(t.name, t.origin)).collect(),
+        };
         let functions = Self::bind_functions(&mut tables, &reading)?;
-        let InstanceTables { mut terms, mut inputs, mut watches } = tables;
         if functions.is_empty() {
-            terms.clear();
-            inputs.clear();
-            watches.clear();
+            tables = InstanceTables::default();
         }
+        let InstanceTables { terms, limits, sources, crossings, step_bounds, variables, traces } = tables;
         let AnalogInstance { path, handle, .. } = inst;
-        Ok(DeviceInstancePlan { path, handle, functions, terms, inputs, watches })
+        Ok(DeviceInstancePlan { path, handle, functions, terms, limits, sources, crossings, step_bounds, variables, traces })
     }
 
     /// The terminals: one plan per term of the shape, its two targets resolved to rows.
@@ -492,11 +582,7 @@ impl AnalogPlan {
             terms.push(TermPlan {
                 name: t.name.into(),
                 origin: t.origin.into(),
-                op: match t.operator {
-                    TermOperator::Direct => op::FLOW,
-                    TermOperator::TimeDerivative => op::DDT,
-                    TermOperator::Delay => op::DELAY,
-                },
+                operator: t.operator,
                 plus,
                 minus,
                 value: None,
@@ -576,77 +662,50 @@ impl AnalogPlan {
         Ok(())
     }
 
-    /// The watches: one plan per watch of the shape, by present index, its `CROSS` tolerances resolved to slots.
-    /// A `CAP` watch is no row of a table: the function that writes it is its only mention, and an unwritten one
-    /// is a placeholder no function fills.
-    fn bind_watches(reading: &ShapeReading<'_, '_>) -> Result<Vec<WatchPlan>, AnalogError> {
-        let mut placed: Vec<(usize, WatchPlan)> = Vec::new();
-        for (crossing, c) in reading.view.crossings() {
-            let present = reading.map.crossing_watch(crossing).ok_or_else(|| reading.outside("crossing", crossing.position()))? as usize;
+    /// The crossings: one plan per crossing of the shape, by crossing index, its tolerances resolved to slots.
+    fn bind_crossings(reading: &ShapeReading<'_, '_>) -> Result<Vec<CrossingPlan>, AnalogError> {
+        let mut crossings = Vec::new();
+        for (_, c) in reading.view.crossings() {
             let event = reading.event(c.event_pin).map(|_| c.event_pin)?;
-            let plan = WatchPlan {
+            crossings.push(CrossingPlan {
                 name: c.name.into(),
                 origin: c.origin.into(),
-                kind: watch::CROSS,
                 event,
                 ttol: reading.slot(c.time_tolerance)?,
                 etol: reading.slot(c.value_tolerance)?,
                 value: None,
-            };
-            placed.push((present, plan));
+            });
         }
-        for (variable, v) in reading.view.operating_point_variables() {
-            let present = reading.map.operating_point_variable_watch(variable).ok_or_else(|| reading.outside("variable", variable.position()))? as usize;
-            placed.push((present, Self::plain_watch(v.name, v.origin, watch::VAR)));
-        }
-        for (trace, t) in reading.view.traces() {
-            let present = reading.map.trace_watch(trace).ok_or_else(|| reading.outside("trace", trace.position()))? as usize;
-            placed.push((present, Self::plain_watch(t.name, t.origin, watch::TRACE)));
-        }
+        Ok(crossings)
+    }
+
+    /// The step bounds: one per `STEP_BOUND` write, in function and write order. A step bound is no row of a table:
+    /// it is named by its function and its write position, at the function's origin, which E0509 reports.
+    fn bind_step_bounds(reading: &ShapeReading<'_, '_>) -> Vec<StepBoundPlan> {
+        let mut step_bounds = Vec::new();
         for (function, specification) in reading.view.functions() {
             for (position, typed) in specification.writes.iter().enumerate() {
                 if typed.write.aspect() == Aspect::StepBound {
-                    let write = WritePosition::at(position as u32);
-                    let present = reading.watch(function, write, typed.write)?.unwrap_or_default();
-                    // A step bound is no row of a table: its present watch is named by its function and its write
-                    // position, at the function's origin, which E0509 reports.
                     let name = format!("step_bound:{}:{position}", specification.name);
-                    placed.push((present, Self::plain_watch(&name, specification.origin, watch::CAP)));
+                    let watch = WatchPlan::unwritten(&name, specification.origin);
+                    step_bounds.push(StepBoundPlan { function, write: WritePosition::at(position as u32), watch });
                 }
             }
         }
-        let length = placed.iter().map(|(present, _)| present + 1).max().unwrap_or(0);
-        let mut watches: Vec<Option<WatchPlan>> = (0..length).map(|_| None).collect();
-        for (present, plan) in placed {
-            watches[present] = Some(plan);
-        }
-        Ok(watches.into_iter().map(|plan| plan.unwrap_or_else(|| Self::plain_watch("", "", watch::CAP))).collect())
+        step_bounds
     }
 
-    /// A watch with no tolerance pins and no event.
-    fn plain_watch(name: &str, origin: &str, kind: u32) -> WatchPlan {
-        WatchPlan { name: name.into(), origin: origin.into(), kind, event: EventPinIndex::at(0), ttol: None, etol: None, value: None }
+    /// The limits: one plan per limit of the shape, by limit index, its writes filled in by the functions.
+    fn bind_limits(reading: &ShapeReading<'_, '_>) -> Vec<LimitPlan> {
+        let plan = |l: &LimitSpecification<'_>| LimitPlan { name: l.name.into(), origin: l.origin.into(), proposed: None, limited: None, partial: Vec::new() };
+        reading.view.limits().map(|(_, l)| plan(l)).collect()
     }
 
-    /// The held inputs: one plan per input of the shape, by present index, its cells filled in by the functions.
-    fn bind_inputs(reading: &ShapeReading<'_, '_>) -> Result<Vec<InputPlan>, AnalogError> {
-        let mut placed: Vec<(usize, InputPlan)> = Vec::new();
-        for (limit, l) in reading.view.limits() {
-            let present = reading.map.limit_input(limit).ok_or_else(|| reading.outside("limit", limit.position()))? as usize;
-            placed.push((present, Self::plain_input(l.name, l.origin, input::LIMIT)));
-        }
-        for (source, s) in reading.view.small_signal_sources() {
-            let present = reading.map.small_signal_source_input(source).ok_or_else(|| reading.outside("source", source.position()))? as usize;
-            let kind = if s.kind == SmallSignalSourceKind::Noise { input::NOISE } else { input::STIM };
-            placed.push((present, Self::plain_input(s.name, s.origin, kind)));
-        }
-        placed.sort_by_key(|(present, _)| *present);
-        Ok(placed.into_iter().map(|(_, plan)| plan).collect())
-    }
-
-    /// An input no function has written yet.
-    fn plain_input(name: &str, origin: &str, kind: u32) -> InputPlan {
-        InputPlan { name: name.into(), origin: origin.into(), kind, proposed: None, limited: None, real: None, imaginary: None, psd: None, partial: Vec::new() }
+    /// The small-signal sources: one plan per source of the shape, by source index, its strength filled in by the
+    /// functions.
+    fn bind_sources(reading: &ShapeReading<'_, '_>) -> Vec<SourcePlan> {
+        let plan = |s: &SmallSignalSourceSpecification<'_>| SourcePlan { name: s.name.into(), origin: s.origin.into(), kind: s.kind, strength: None };
+        reading.view.small_signal_sources().map(|(_, s)| plan(s)).collect()
     }
 
     /// The analog functions of the shape, in order; each one also records in `tables` what it writes
@@ -658,28 +717,13 @@ impl AnalogPlan {
                 continue;
             }
             tables.claim_writes(reading, function, specification, functions.len())?;
-            tables.link_partials(reading, function, specification)?;
+            tables.link_partials(reading, specification)?;
             functions.push(Self::bind_function(reading, function, specification)?);
         }
         Ok(functions)
     }
 
-    /// The byte length of each present cell a function writes: a write's length, split in two for a stimulus
-    /// strength.
-    fn cell_lengths(reading: &ShapeReading<'_, '_>, function: FunctionIndex, specification: &FunctionSpecification<'_>) -> Result<Vec<usize>, AnalogError> {
-        let mut lengths = Vec::new();
-        for (position, typed) in specification.writes.iter().enumerate() {
-            let cells = reading.map.write_cells(function, WritePosition::at(position as u32)).ok_or_else(|| reading.outside("write of function", function.position()))?;
-            if cells.len() == 1 {
-                lengths.push(typed.byte_length as usize);
-            } else {
-                lengths.extend(cells.iter().map(|_| typed.byte_length as usize / cells.len()));
-            }
-        }
-        Ok(lengths)
-    }
-
-    /// The plan of analog function `function`: where each read comes from, how long each cell is, which
+    /// The plan of analog function `function`: where each read comes from, how long each write is, which
     /// partials a Newton solve seeds, and what the function is needed for.
     fn bind_function(reading: &ShapeReading<'_, '_>, function: FunctionIndex, specification: &FunctionSpecification<'_>) -> Result<FnPlan, AnalogError> {
         let mut reads = Vec::with_capacity(specification.reads.len());
@@ -694,11 +738,10 @@ impl AnalogPlan {
         let mut seed = Vec::with_capacity(specification.partials.len());
         let mut partial_reads = Vec::with_capacity(specification.partials.len());
         let mut term_partials = Vec::with_capacity(specification.partials.len());
-        for (position, partial) in specification.partials.iter().enumerate() {
+        for partial in &specification.partials {
             let missing = || reading.outside("partial of function", function.position());
             let read = specification.reads.get(partial.read.position() as usize).ok_or_else(missing)?.read;
             let write = specification.writes.get(partial.write.position() as usize).ok_or_else(missing)?.write;
-            reading.map.partial_seed(function, position as u32).ok_or_else(missing)?;
             let wanted = matches!(read.aspect(), Aspect::ContinuousPinValue | Aspect::LimitValue | Aspect::SmallSignalSourceValue);
             seed.push(u8::from(wanted));
             partial_reads.push(partial.read.position() as usize);
@@ -709,15 +752,17 @@ impl AnalogPlan {
         let source_writes = |kind: SmallSignalSourceKind| {
             specification.writes.iter().any(|typed| {
                 typed.write.aspect() == Aspect::SmallSignalSourceStrength
-                    && reading.view.small_signal_sources().any(|(source, s)| source.position() == typed.write.index() && s.kind == kind)
+                    && reading.view.tables().small_signal_sources.get(typed.write.index() as usize).is_some_and(|source| source.kind == kind)
             })
         };
         let mut traces = Vec::new();
         for (position, typed) in specification.writes.iter().enumerate() {
             if typed.write.aspect() == Aspect::TraceRecord {
-                let write = WritePosition::at(position as u32);
-                let watch = reading.watch(function, write, typed.write)?.unwrap_or_default();
-                traces.push((reading.cell(function, write)?, watch));
+                let trace = typed.write.index();
+                if trace as usize >= reading.view.tables().traces.len() {
+                    return Err(reading.outside("trace", trace));
+                }
+                traces.push((position, trace as usize));
             }
         }
         Ok(FnPlan {
@@ -725,7 +770,7 @@ impl AnalogPlan {
             name: specification.name.into(),
             origin: specification.origin.into(),
             reads,
-            write_lens: Self::cell_lengths(reading, function, specification)?,
+            write_lengths: specification.writes.iter().map(|typed| typed.byte_length as usize).collect(),
             seed,
             rows: limits || writes(&[Aspect::TermValue]),
             limits,
@@ -740,82 +785,91 @@ impl AnalogPlan {
     }
 }
 
-/// The terms, inputs and watches of one instance while its functions are taken: each function
-/// records in them the cells it writes and the partials it declares.
+impl WatchPlan {
+    /// A value no function has written yet.
+    fn unwritten(name: &str, origin: &str) -> WatchPlan {
+        WatchPlan { name: name.into(), origin: origin.into(), value: None }
+    }
+}
+
+/// The analog tables of one instance while its functions are taken: each function records in them the writes it
+/// makes and the partials it declares.
+#[derive(Default)]
 struct InstanceTables {
     /// One plan per term of the shape.
     terms: Vec<TermPlan>,
-    /// One plan per input of the shape.
-    inputs: Vec<InputPlan>,
-    /// One plan per watch of the shape.
-    watches: Vec<WatchPlan>,
+    /// One plan per limit of the shape.
+    limits: Vec<LimitPlan>,
+    /// One plan per small-signal source of the shape.
+    sources: Vec<SourcePlan>,
+    /// One plan per crossing of the shape.
+    crossings: Vec<CrossingPlan>,
+    /// One plan per step-bound write of the shape.
+    step_bounds: Vec<StepBoundPlan>,
+    /// One plan per operating-point variable of the shape.
+    variables: Vec<WatchPlan>,
+    /// One plan per trace of the shape.
+    traces: Vec<WatchPlan>,
 }
 
 impl InstanceTables {
-    /// Records that function `function` (the `fi`th analog one) writes what `specification` lists: each write fills its
-    /// term, input or watch; a term's `VALUE` written by two functions is an error.
+    /// Records that function `function` (the `fi`th analog one) writes what `specification` lists: each write, by
+    /// its position, fills the row of the table it names; a term's value written by two functions is an error.
     fn claim_writes(&mut self, reading: &ShapeReading<'_, '_>, function: FunctionIndex, specification: &FunctionSpecification<'_>, fi: usize) -> Result<(), AnalogError> {
         for (position, typed) in specification.writes.iter().enumerate() {
-            let write = WritePosition::at(position as u32);
-            let (aspect, index) = (typed.write.aspect(), typed.write.index());
-            let cells = reading.map.write_cells(function, write).ok_or_else(|| reading.outside("write of function", function.position()))?;
-            let slot = |at: usize| cells.get(at).map(|cell| (fi, cell.cell as usize));
-            match aspect {
-                Aspect::LimitProposed => self.inputs[reading.input(aspect, index)?].proposed = slot(0),
-                Aspect::LimitValue => self.inputs[reading.input(aspect, index)?].limited = slot(0),
-                Aspect::SmallSignalSourceStrength => {
-                    let present = reading.input(aspect, index)?;
-                    if self.inputs[present].kind == input::STIM {
-                        self.inputs[present].real = slot(0);
-                        self.inputs[present].imaginary = slot(1);
-                    } else {
-                        self.inputs[present].psd = slot(0);
-                    }
-                }
-                Aspect::TermDelay => self.terms[index as usize].delay = slot(0),
+            let at = Some((fi, position));
+            let index = typed.write.index();
+            let outside = |what: &str| reading.outside(what, index);
+            match typed.write.aspect() {
+                Aspect::LimitProposed => self.limits[reading.limit(index)?].proposed = at,
+                Aspect::LimitValue => self.limits[reading.limit(index)?].limited = at,
+                Aspect::SmallSignalSourceStrength => self.sources[reading.source(index)?].strength = at,
+                Aspect::TermDelay => self.terms.get_mut(index as usize).ok_or_else(|| outside("term"))?.delay = at,
                 Aspect::TermValue => {
-                    let term = &mut self.terms[index as usize];
+                    let term = self.terms.get_mut(index as usize).ok_or_else(|| outside("term"))?;
                     if term.value.is_some() {
                         return Err(AnalogError::device_entry(reading.path, "term", &term.name, &term.origin, "written by two functions".into()));
                     }
-                    term.value = slot(0);
+                    term.value = at;
                 }
-                _ => {
-                    if let Some(present) = reading.watch(function, write, typed.write)? {
-                        self.watches[present].value = slot(0);
-                    }
-                }
+                Aspect::CrossingValue => self.crossings.get_mut(index as usize).ok_or_else(|| outside("crossing"))?.value = at,
+                Aspect::OperatingPointVariableValue => self.variables.get_mut(index as usize).ok_or_else(|| outside("variable"))?.value = at,
+                Aspect::StepBound => self.claim_step_bound(function, WritePosition::at(position as u32), at),
+                _ => {}
             }
         }
         Ok(())
     }
 
-    /// Records the partials of function `function`: a partial of a term's `VALUE` against a continuous pin is
-    /// a direct column, against a held input a `via`; a partial of a `PROPOSED` is one of its columns.
-    fn link_partials(&mut self, reading: &ShapeReading<'_, '_>, function: FunctionIndex, specification: &FunctionSpecification<'_>) -> Result<(), AnalogError> {
-        for (position, partial) in specification.partials.iter().enumerate() {
-            let seed = reading.map.partial_seed(function, position as u32).ok_or_else(|| reading.outside("partial of function", function.position()))? as usize;
-            let missing = || reading.outside("partial of function", function.position());
+    /// Records the function and write position of the step bound that function `function` writes at `write`.
+    fn claim_step_bound(&mut self, function: FunctionIndex, write: WritePosition, at: Option<(usize, usize)>) {
+        if let Some(step_bound) = self.step_bounds.iter_mut().find(|step_bound| (step_bound.function, step_bound.write) == (function, write)) {
+            step_bound.watch.value = at;
+        }
+    }
+
+    /// Records the partials of a function: a partial of a term's value against a continuous pin is a direct column,
+    /// against a limit's or a small-signal source's value a `via`; a partial of a limit's proposed value is one of
+    /// its columns. A partial is addressed by its position.
+    fn link_partials(&mut self, reading: &ShapeReading<'_, '_>, specification: &FunctionSpecification<'_>) -> Result<(), AnalogError> {
+        for (seed, partial) in specification.partials.iter().enumerate() {
+            let missing = || reading.outside("partial of function", seed as u32);
             let read = specification.reads.get(partial.read.position() as usize).ok_or_else(missing)?.read;
             let write = specification.writes.get(partial.write.position() as usize).ok_or_else(missing)?.write;
             let column = AnalogPlan::column(reading, read)?;
-            let held = match read.aspect() {
-                Aspect::LimitValue | Aspect::SmallSignalSourceValue => Some(reading.input(read.aspect(), read.index())?),
-                _ => None,
-            };
+            let held = reading.held(read)?;
             match write.aspect() {
                 Aspect::TermValue => {
                     let term = &mut self.terms[write.index() as usize];
                     if let Some(column) = column {
                         term.direct.push((seed, column));
-                    } else if let Some(input) = held {
-                        term.via.push((seed, input));
+                    } else if let Some(held) = held {
+                        term.via.push((seed, held));
                     }
                 }
                 Aspect::LimitProposed => {
                     if let Some(column) = column {
-                        let present = reading.input(write.aspect(), write.index())?;
-                        self.inputs[present].partial.push((seed, column));
+                        self.limits[reading.limit(write.index())?].partial.push((seed, column));
                     }
                 }
                 _ => {}

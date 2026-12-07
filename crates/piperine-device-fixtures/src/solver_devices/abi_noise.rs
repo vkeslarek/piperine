@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::lens::FunctionFrameLens;
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{FunctionIndex, WritePosition};
 use piperine_abi::shape::specification::{
@@ -24,7 +24,7 @@ const R_DEFAULT: [u8; 8] = 1.0e3_f64.to_le_bytes();
 /// fn 0 "i": reads [p, n, r, I0, I1] writes [T0] partials against all five
 /// fn 1 "thermal": reads [r] writes [I0 strength]; fn 2 "flicker": reads [] writes [I1 strength]
 pub struct AbiNoisyResistor;
-static NOISY: OnceLock<CallModule> = OnceLock::new();
+static NOISY: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for AbiNoisyResistor {
     fn default_shape() -> &'static SharedShape {
@@ -56,7 +56,7 @@ impl DeviceImplementation for AbiNoisyResistor {
 
 impl AbiNoisyResistor {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<AbiNoisyResistor>(&NOISY, "NoisyR")
     }
 }

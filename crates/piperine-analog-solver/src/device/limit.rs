@@ -1,4 +1,4 @@
-//! `LIMIT` inputs (abi.md §4.2, §4.3, A2, A3; design `LIMIT`). Per limit the
+//! Limits (abi.md §4.2, §4.3, A2, A3; design `LIMIT`). Per limit the
 //! assembly holds the iterate `x̂` (`VALUE`), the proposed `x`, `LAST` and
 //! `AGE`. In each evaluation the functions writing limits run first, from
 //! `LAST` and `AGE`; `x̂` becomes the `LIMITED` they wrote and `x` the
@@ -11,11 +11,9 @@
 //! partial against the limits it writes, so its terms are stamped as written
 //! and only the veto applies.
 
-use piperine_abi::raw::input;
-
 use super::assembly::{AssemblyHeld, InstanceState};
 use super::flow::Linear;
-use super::plan::{DeviceInstancePlan, TermPlan};
+use super::plan::{DeviceInstancePlan, HeldRead, TermPlan};
 
 /// The limiting tolerance: absolute part.
 const LIMIT_ABSTOL: f64 = 1e-6;
@@ -60,10 +58,7 @@ impl<'a> Limits<'a> {
     /// or to `LAST` for a limit no function writes (A3). In a small-signal sweep
     /// `x̂ = x` (abi.md §4.3).
     pub fn take_iterates(&self, st: &mut InstanceState, small_signal: bool) {
-        for (i, x) in self.instance.inputs.iter().enumerate() {
-            if x.kind != input::LIMIT {
-                continue;
-            }
+        for (i, x) in self.instance.limits.iter().enumerate() {
             let last = st.held[i].last;
             let read = |at: Option<(usize, usize)>| at.map_or(last, |(f, w)| st.functions[f].f64(w));
             let (limited, proposed) = (read(x.limited), read(x.proposed));
@@ -82,13 +77,10 @@ impl<'a> Limits<'a> {
     {
         let Some((fi, w)) = t.value else { return Linear::none() };
         let mut v = st.functions[fi].f64(w);
-        for (p, i) in &t.via {
-            let x = &self.instance.inputs[*i];
-            if x.kind != input::LIMIT {
-                continue;
-            }
+        for (p, held) in &t.via {
+            let HeldRead::Limit(i) = *held else { continue };
             let g = st.functions[fi].jacobian[*p];
-            let AssemblyHeld { value, proposed, .. } = st.held[*i];
+            let AssemblyHeld { value, proposed, .. } = st.held[i];
             v += g * (proposed - value);
         }
         Linear::of(v, t, self.instance, st)
@@ -96,8 +88,8 @@ impl<'a> Limits<'a> {
 
     /// The limits of the instance that veto convergence.
     pub fn vetoes(&self, st: &InstanceState, out: &mut Vec<LimitState>) {
-        for (x, h) in self.instance.inputs.iter().zip(&st.held) {
-            if x.kind == input::LIMIT && LimitState::is_active(h.value, h.proposed) {
+        for (x, h) in self.instance.limits.iter().zip(&st.held) {
+            if LimitState::is_active(h.value, h.proposed) {
                 out.push(LimitState {
                     instance: self.instance.path.clone(),
                     input: x.name.clone(),
@@ -110,8 +102,8 @@ impl<'a> Limits<'a> {
 
     /// Advances every written limit's `LAST` to its `x̂` with `AGE = age`.
     pub fn advance(&self, st: &mut InstanceState, age: u8) {
-        for (x, h) in self.instance.inputs.iter().zip(st.held.iter_mut()) {
-            if x.kind == input::LIMIT && x.limited.is_some() {
+        for (x, h) in self.instance.limits.iter().zip(st.held.iter_mut()) {
+            if x.limited.is_some() {
                 h.last = h.value;
                 h.age = age;
             }

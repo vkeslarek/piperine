@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::lens::FunctionFrameLens;
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{FunctionIndex, ReadPosition, WritePosition};
 use piperine_abi::shape::specification::{
@@ -25,7 +25,7 @@ const THERMAL_VOLTAGE: f64 = 0.02585;
 /// fn 0 "limit": reads [a, off] writes [L0.PROPOSED = v, L0.LIMITED = v + off] partial (0<-0)=1
 /// fn 1 "i": reads [L0] writes [T0] partial (0<-0)=1e-3
 pub struct AlwaysLimited;
-static ALWAYS: OnceLock<CallModule> = OnceLock::new();
+static ALWAYS: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for AlwaysLimited {
     fn default_shape() -> &'static SharedShape {
@@ -58,7 +58,7 @@ impl DeviceImplementation for AlwaysLimited {
 ///               partials (0<-0)=1 (0<-1)=-1
 /// fn 1 "i": reads [L0, is] writes [T0] partials (0<-0)=gd (0<-1)
 pub struct LimitedDiode;
-static LD: OnceLock<CallModule> = OnceLock::new();
+static LD: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for LimitedDiode {
     fn default_shape() -> &'static SharedShape {
@@ -91,14 +91,14 @@ impl DeviceImplementation for LimitedDiode {
 
 impl AlwaysLimited {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<AlwaysLimited>(&ALWAYS, "AlwaysLimited")
     }
 }
 
 impl LimitedDiode {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<LimitedDiode>(&LD, "LimitedDiode")
     }
 }

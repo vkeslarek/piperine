@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::layout::F64;
 use piperine_abi::lens::FunctionFrameLens;
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{EventPinIndex, FunctionIndex, ReadPosition, WritePosition};
 use piperine_abi::shape::specification::{
@@ -207,7 +207,7 @@ fn a_cap_of_minus_infinity_or_nan_is_e0509() {
 /// fn 0: reads [inp, inn] writes [W0] partials (0←0) (0←1)
 struct ToleranceWatchComparator;
 static TOL_COMPARATOR: OnceLock<SharedShape> = OnceLock::new();
-static TOL_MODULE: OnceLock<CallModule> = OnceLock::new();
+static TOL_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for ToleranceWatchComparator {
     fn default_shape() -> &'static SharedShape {
@@ -362,7 +362,7 @@ impl WatchCircuits {
     }
 
     /// The tol comparator helper `tolerance_comparator`.
-    fn tolerance_comparator() -> &'static CallModule {
+    fn tolerance_comparator() -> &'static RawDeviceType {
         ShapeParts::module_of::<ToleranceWatchComparator>(&TOL_MODULE, "TolComparator")
     }
 }
@@ -372,7 +372,7 @@ impl WatchCircuits {
 /// fn 0 "g": reads [p] writes [T0]    fn 1 "only_trace": reads [p] writes [seen]
 struct TraceOnlyFunction;
 static TRACE_ONLY_SHAPE: OnceLock<SharedShape> = OnceLock::new();
-static TRACE_ONLY_MODULE: OnceLock<CallModule> = OnceLock::new();
+static TRACE_ONLY_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 /// How often the function that writes only a trace was called.
 static TRACE_ONLY_CALLS: AtomicUsize = AtomicUsize::new(0);
 

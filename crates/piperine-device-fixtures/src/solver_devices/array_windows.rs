@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BIT, BYTE};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
-use piperine_abi::raw::{CallModule, part};
+use piperine_abi::raw::{RawDeviceType, aspect};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{CommitSiteIndex, FunctionIndex, ReactionIndex, ReadPosition};
 use piperine_abi::shape::specification::{CommitSiteSpecification, DiscretePinSpecification, EventPinSpecification, Linkage, Read, ReactionSpecification};
@@ -14,7 +14,7 @@ use crate::examples::ShapeParts;
 
 /// Writes `1` to its scalar pin `bit` when `go` fires; the digital engine's `array_nets` target binds it to one element of an array net.
 pub struct Poker;
-static POKER: OnceLock<CallModule> = OnceLock::new();
+static POKER: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl Poker {
     /// pins: `bit` (0, `BIT`), `go` (1, event); reaction 0 on `go` writes statement 0 on `bit`.
@@ -30,7 +30,7 @@ impl Poker {
     }
 
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<Poker>(&POKER, "poker")
     }
 }
@@ -57,7 +57,7 @@ impl DeviceImplementation for Poker {
 
 /// On `go`, counts the elements of its array pin `mem` (four elements, read whole) that are `1` into `sum`.
 pub struct Summer;
-static SUMMER: OnceLock<CallModule> = OnceLock::new();
+static SUMMER: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl Summer {
     /// pins: `mem` (0, `BIT`, 4 elements), `go` (1, event), `sum` (2, `BYTE`).
@@ -75,7 +75,7 @@ impl Summer {
     }
 
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<Summer>(&SUMMER, "summer")
     }
 }
@@ -96,7 +96,7 @@ impl DeviceImplementation for Summer {
 
     fn react(&self, _: ReactionIndex, frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
         let view = frame.array(ReadPosition::at(0))?;
-        let ones = (0..view.count).filter(|element| view.element(*element, part::VALUE) == Some(&[1][..])).count();
+        let ones = (0..view.element_count).filter(|element| view.element(*element, aspect::DISCRETE_PIN_VALUE) == Some(&[1][..])).count();
         frame.commit_site(CommitSiteIndex::at(0)).commit(&(ones as u8), 0.0)?;
         Ok(ReactionOutcome::Continue)
     }

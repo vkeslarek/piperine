@@ -13,7 +13,7 @@ use piperine_abi::caller::DeviceHandle;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::layout::{BIT, HIGH, LOW};
 use piperine_abi::lens::FunctionFrameLens;
-use piperine_abi::raw::{CallModule, List, ShapeField, ShapeLayout, Str, leaf};
+use piperine_abi::raw::{RawDeviceType, List, ShapeField, ShapeLayout, Str, leaf};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{FunctionIndex, ReadPosition, WritePosition};
 use piperine_abi::shape::specification::{DiscretePinFlag, DiscretePinSpecification, FunctionSpecification, Linkage, Read, Write};
@@ -89,7 +89,7 @@ impl Received {
 /// pins: en=0, a=1 (PORT BIT); y=2 (PORT DRIVE, RELAX).  fn 0 "drive": reads [en, a] writes [y]
 struct Driver;
 static DRIVER_SHAPE: OnceLock<SharedShape> = OnceLock::new();
-static DRIVER: OnceLock<CallModule> = OnceLock::new();
+static DRIVER: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl Driver {
     /// The shape every `Driver` shares.
@@ -133,7 +133,7 @@ impl DeviceImplementation for Driver {
 /// pins: a=0 (PORT BIT); y=1 (PORT DRIVE, RELAX).  fn 0 "keep": reads [a] writes [y]
 struct Keeper;
 static KEEPER_SHAPE: OnceLock<SharedShape> = OnceLock::new();
-static KEEPER: OnceLock<CallModule> = OnceLock::new();
+static KEEPER: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl Keeper {
     /// The shape every `Keeper` shares.
@@ -176,7 +176,7 @@ impl DeviceImplementation for Keeper {
 /// pins: d0=0, d1=1 (PORT DRIVE, RELAX); v=2 (PORT BIT).  fn 0 "resolve": reads [d0, d1] writes [v]
 struct Resolver;
 static RESOLVER_SHAPE: OnceLock<SharedShape> = OnceLock::new();
-static RESOLVER: OnceLock<CallModule> = OnceLock::new();
+static RESOLVER: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl Resolver {
     /// The shape every `Resolver` shares.
@@ -233,7 +233,7 @@ impl DeviceImplementation for Resolver {
 /// pins: a=0 (PORT BIT); y=1 (PORT DRIVE, RELAX).  fn 0 "flip": reads [a] writes [y]
 struct Oscillator;
 static OSCILLATOR_SHAPE: OnceLock<SharedShape> = OnceLock::new();
-static OSCILLATOR: OnceLock<CallModule> = OnceLock::new();
+static OSCILLATOR: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl Oscillator {
     /// The shape every `Oscillator` shares.

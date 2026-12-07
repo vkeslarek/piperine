@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::layout::F64;
 use piperine_abi::lens::FunctionFrameLens;
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, FunctionIndex, TermIndex, WritePosition};
 use piperine_abi::shape::specification::{
@@ -122,7 +122,7 @@ impl SourceBranch {
 /// `(V_p − V_n)/r`, it carries a last-bit residue every solve, which the
 /// step controller turns into diverging step times (the differential oracle).
 pub struct Resistor;
-static R_MODULE: OnceLock<CallModule> = OnceLock::new();
+static R_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 const R_DEFAULT: [u8; 8] = 1.0e3_f64.to_le_bytes();
 
 impl Resistor {
@@ -142,7 +142,7 @@ impl Resistor {
     }
 
     /// The module of `Resistor`, built once from its shape.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<Resistor>(&R_MODULE, "R")
     }
 }
@@ -190,7 +190,7 @@ impl DeviceImplementation for Resistor {
 pub struct OptionalResistor;
 /// The default of `ROpt`'s `w`: 1 mS, as little-endian bytes.
 static W_DEFAULT: [u8; 8] = 1.0e-3f64.to_le_bytes();
-static ROPT_MODULE: OnceLock<CallModule> = OnceLock::new();
+static ROPT_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl OptionalResistor {
     /// The shape of `OptionalResistor`, built once and shared by every instance.
@@ -211,7 +211,7 @@ impl OptionalResistor {
     }
 
     /// The module of `OptionalResistor`, built once from its shape.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<OptionalResistor>(&ROPT_MODULE, "ROpt")
     }
 }
@@ -249,7 +249,7 @@ impl DeviceImplementation for OptionalResistor {
 /// terms: T0 DDT{p, n} "q"
 /// fn 0 "q": reads [p, n, c] writes [T0] partials (0<-0) (0<-1) (0<-2)
 pub struct Capacitor;
-static C_MODULE: OnceLock<CallModule> = OnceLock::new();
+static C_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 const C_DEFAULT: [u8; 8] = 1.0e-6_f64.to_le_bytes();
 
 impl Capacitor {
@@ -269,7 +269,7 @@ impl Capacitor {
     }
 
     /// The module of `Capacitor`, built once from its shape.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<Capacitor>(&C_MODULE, "C")
     }
 }
@@ -305,7 +305,7 @@ impl DeviceImplementation for Capacitor {
 /// terms: T0 FLOW{p, n} "i"
 /// fn 0 "i": reads [p, n, is_sat] writes [T0] partials (0<-0) (0<-1) (0<-2)
 pub struct Diode;
-static D_MODULE: OnceLock<CallModule> = OnceLock::new();
+static D_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 const D_DEFAULT: [u8; 8] = 1.0e-14_f64.to_le_bytes();
 
 impl Diode {
@@ -320,7 +320,7 @@ impl Diode {
     }
 
     /// The module of `Diode`, built once from its shape.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<Diode>(&D_MODULE, "D")
     }
 }
@@ -364,7 +364,7 @@ impl DeviceImplementation for Diode {
 /// fn 0: reads [p, n, f, dc, SOURCE_SCALE] writes [T0, T1]
 ///       partials (0<-f) (1<-p) (1<-n) (1<-dc)
 pub struct VoltageSource;
-static VSRC_MODULE: OnceLock<CallModule> = OnceLock::new();
+static VSRC_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 const VSRC_DEFAULT: [u8; 8] = 10.0_f64.to_le_bytes();
 
 impl VoltageSource {
@@ -378,7 +378,7 @@ impl VoltageSource {
     }
 
     /// The module of `VoltageSource`, built once from its shape.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<VoltageSource>(&VSRC_MODULE, "Vsrc")
     }
 }
@@ -419,7 +419,7 @@ impl DeviceImplementation for VoltageSource {
 /// fn 0: reads [p, n, f, amp, freq, TIME] writes [T0, T1]
 ///       partials (0<-f) (1<-p) (1<-n) (1<-amp) (1<-freq)
 pub struct SineSource;
-static VSINE_MODULE: OnceLock<CallModule> = OnceLock::new();
+static VSINE_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 const VSINE_AMP: [u8; 8] = 5.0_f64.to_le_bytes();
 const VSINE_FREQ: [u8; 8] = 1.0e3_f64.to_le_bytes();
 
@@ -435,7 +435,7 @@ impl SineSource {
     }
 
     /// The module of `SineSource`, built once from its shape.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<SineSource>(&VSINE_MODULE, "Vsine")
     }
 }
@@ -474,7 +474,7 @@ impl DeviceImplementation for SineSource {
 /// pins: p=0, n=1 (PORT); f=2 (PRIVATE)
 /// fn 0: reads [p, n, f, TIME] writes [T0, T1] partials (0<-f) (1<-p) (1<-n)
 pub struct RampSource;
-static VRAMP_MODULE: OnceLock<CallModule> = OnceLock::new();
+static VRAMP_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl RampSource {
     /// The shape of `RampSource`, built once and shared by every instance.
@@ -486,7 +486,7 @@ impl RampSource {
     }
 
     /// The module of `RampSource`, built once from its shape.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<RampSource>(&VRAMP_MODULE, "Vramp")
     }
 }
@@ -515,7 +515,7 @@ impl DeviceImplementation for RampSource {
 /// fn 0 "stim": reads [i] writes [stim strength]
 /// fn 1 "load": reads [stim.VALUE] writes [T0] partials (0<-0) = -1
 pub struct AcCurrentSource;
-static IAC_MODULE: OnceLock<CallModule> = OnceLock::new();
+static IAC_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 const IAC_DEFAULT: [u8; 8] = 1.0_f64.to_le_bytes();
 
 impl AcCurrentSource {
@@ -539,7 +539,7 @@ impl AcCurrentSource {
     }
 
     /// The module of `AcCurrentSource`, built once from its shape.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<AcCurrentSource>(&IAC_MODULE, "Iac")
     }
 }
@@ -572,7 +572,7 @@ impl DeviceImplementation for AcCurrentSource {
 /// fn 0: reads [p, n, f, l] writes [T0, T1, T2]
 ///       partials (0<-f) (1<-p) (1<-n) (2<-f) (2<-l)
 pub struct Inductor;
-static L_MODULE: OnceLock<CallModule> = OnceLock::new();
+static L_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 const L_DEFAULT: [u8; 8] = 1.0e-3_f64.to_le_bytes();
 
 impl Inductor {
@@ -601,7 +601,7 @@ impl Inductor {
     }
 
     /// The module of `Inductor`, built once from its shape.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<Inductor>(&L_MODULE, "L")
     }
 }
@@ -638,7 +638,7 @@ pub const K_B: f64 = 1.380649e-23;
 /// fn 0 "i": reads [p, n, r, thermal.VALUE] writes [T0] partials (0<-p) (0<-n) (0<-r) (0<-thermal) = 1
 /// fn 1 "thermal": reads [r, temp] writes [thermal.PSD]
 pub struct NoisyResistor;
-static RN_MODULE: OnceLock<CallModule> = OnceLock::new();
+static RN_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl NoisyResistor {
     /// The shape of `NoisyResistor`, built once and shared by every instance.
@@ -670,7 +670,7 @@ impl NoisyResistor {
     }
 
     /// The module of `NoisyResistor`, built once from its shape.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<NoisyResistor>(&RN_MODULE, "Rn")
     }
 }
@@ -706,7 +706,7 @@ impl DeviceImplementation for NoisyResistor {
 /// fn 1 "b": reads [n.VALUE, k] writes [T1] partials (0<-0) = k
 /// fn 2 "psd": reads [] writes [n.PSD] = 1e-18
 pub struct NoisePair;
-static PAIR_MODULE: OnceLock<CallModule> = OnceLock::new();
+static PAIR_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 const PAIR_DEFAULT: [u8; 8] = (-1.0_f64).to_le_bytes();
 
 impl NoisePair {
@@ -736,7 +736,7 @@ impl NoisePair {
     }
 
     /// The module of `NoisePair`, built once from its shape.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<NoisePair>(&PAIR_MODULE, "Pair")
     }
 }

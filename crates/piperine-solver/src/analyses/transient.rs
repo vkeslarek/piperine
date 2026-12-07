@@ -509,7 +509,7 @@ impl TransientSolver<'_> {
         // instant runs after the last solve of its sequence (abi.md §4.2).
         digital.set_continuation(self.system.context.tolerances.gmin, 1.0);
         let net_names: std::sync::Arc<[String]> = digital.plan().nets.iter().map(|n| n.name.clone()).collect();
-        let mut side = DigitalSide::new(digital, bound, piperine_abi::raw::global::TRAN)?;
+        let mut side = DigitalSide::new(digital, bound, piperine_abi::shape::specification::LinkageKind::AnalysisTransient)?;
         let settled = Settled::default();
         if self.options.reenters_every_step() {
             side.record_settled(settled.clone());

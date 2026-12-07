@@ -5,7 +5,7 @@
 
 use ndarray::Array1;
 use piperine_abi::caller::DeviceHandle;
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::view::ShapeView;
 use piperine_analog_solver::convergence::NoDamping;
 use piperine_analog_solver::device::{AnalogBinding, AnalogInstance, AssemblyAmbient, Assembly, DdtStage};
@@ -97,7 +97,7 @@ impl Circuits {
 
     /// An instance of `module` at `path` with these bindings of its continuous and its discrete pins, each by row of its
     /// table; its event pins, which the analog side never reads, are bound to nothing.
-    pub fn instance(path: &str, module: &'static CallModule, continuous: Vec<AnalogBinding>, discrete: Vec<AnalogBinding>) -> AnalogInstance {
+    pub fn instance(path: &str, module: &'static RawDeviceType, continuous: Vec<AnalogBinding>, discrete: Vec<AnalogBinding>) -> AnalogInstance {
         let handle = DeviceHandle::create(module, &[]).unwrap_or_else(|e| panic!("create {path}: {e}"));
         Circuits::bound(path, handle, continuous, discrete)
     }
@@ -114,7 +114,7 @@ impl Circuits {
     }
 
     /// An instance whose `tag` param (pin 0) is `tag`, for the recording fixtures, with these bindings as `instance` takes them.
-    pub fn tagged(path: &str, module: &'static CallModule, tag: u64, continuous: Vec<AnalogBinding>, discrete: Vec<AnalogBinding>) -> AnalogInstance {
+    pub fn tagged(path: &str, module: &'static RawDeviceType, tag: u64, continuous: Vec<AnalogBinding>, discrete: Vec<AnalogBinding>) -> AnalogInstance {
         let bytes = (tag as f64).to_le_bytes();
         let handle = DeviceHandle::create(module, &[(0, &bytes)]).unwrap_or_else(|e| panic!("create {path}: {e}"));
         Circuits::bound(path, handle, continuous, discrete)

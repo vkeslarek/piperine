@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BIT, HIGH, LOW};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{CommitSiteIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
 use piperine_abi::shape::specification::{
@@ -28,7 +28,7 @@ const ONE_PS: [u8; 8] = 1.0e-12f64.to_le_bytes();
 /// fn 0: reads [p, f, hi] writes [T0, T1] partials (0<-f) (1<-p)
 /// reaction 0: on [start] writes [S0 {hi}]; hi <- HIGH, no delay
 pub struct Riser;
-static RISER: OnceLock<CallModule> = OnceLock::new();
+static RISER: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for Riser {
     fn default_shape() -> &'static SharedShape {
@@ -59,7 +59,7 @@ impl DeviceImplementation for Riser {
 /// crossings: W0 "rise" -> up, tolerances from pins 0 and 1
 /// fn 0: reads [inp, inn] writes [W0] partials (0<-0) (0<-1)
 pub struct ToleranceWatch;
-static TOL: OnceLock<CallModule> = OnceLock::new();
+static TOL: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for ToleranceWatch {
     fn default_shape() -> &'static SharedShape {
@@ -80,14 +80,14 @@ impl DeviceImplementation for ToleranceWatch {
 
 impl Riser {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<Riser>(&RISER, "Riser")
     }
 }
 
 impl ToleranceWatch {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<ToleranceWatch>(&TOL, "TolComparator")
     }
 }

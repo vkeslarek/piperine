@@ -2070,6 +2070,8 @@ T84 → T85 → T86 → T87
 
 **Handoff**: `Session::write_composite` (`crates/piperine-api/src/session.rs`) tells a false `where` (E0317) from another refusal by the solver's text ("is refused, where condition"); if this task touches that path it matches a typed kind or error code instead, else the coupling stays for the Verifier to see.
 
+**Handoff**: the trait `Device` is gone. The guard's step table, `ARCHITECTURE.md` (the ABI row and the paragraph under the table) and the Book's "How Piperine is organized" name `DeviceImplementation` instead, in the same sentences. `the_architecture_document_names_every_step_and_owner` (`piperine-repository-guards` `structure`) is red on one message, "CLAUDE.md does not name `DeviceImplementation`, the owner of ABI", awaiting the user's approval of the CLAUDE.md line. T84 keeps the full rewrite of those documents. The word `Device` that stays outside `crates/piperine-abi` is `CLAUDE.md` and names that are not the trait (`SolverDomain::Device`, the test type `Device` of `piperine-language` `elab_structure`).
+
 **Commit**: `feat(abi)!: the frames of the specification`
 
 ---

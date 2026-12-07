@@ -4,13 +4,10 @@
 //! never carries a valid kind. Beside it, the one typed view of a cell's
 //! bytes (`PlainOldData`, with `from_bytes`, `from_bytes_mut` and `as_bytes`) the lenses use.
 //!
-//! One file per section of the contract: `views`, `shape`, `pins`, `analog_tables`, `code`, `constants`, and `specified`,
-//! which measures each struct of the specification; every path is re-exported here. Beside them, until the call frames
-//! flip, stand the present calls (`calls`), the structs of the specification that nothing calls yet (`library`,
-//! `frames`), and the present constant groups the calls still use.
+//! One file per section of the contract: `views`, `library`, `shape`, `pins`, `analog_tables`, `code`, `frames`,
+//! `constants`, and `specified`, which measures each struct of the specification; every path is re-exported here.
 
 mod analog_tables;
-mod calls;
 mod code;
 mod constants;
 mod frames;
@@ -21,7 +18,6 @@ mod specified;
 mod views;
 
 pub use analog_tables::*;
-pub use calls::*;
 pub use code::*;
 pub use constants::*;
 pub use frames::*;
@@ -68,36 +64,36 @@ mod tests {
             ("len", offset_of!(List<ShapeField>, len), 8),
             ("stride", offset_of!(List<ShapeField>, stride), 16),
         ]);
-        LayoutChecks::check("Library", (size_of::<Library>(), 64), (align_of::<Library>(), 8), &[
-            ("size", offset_of!(Library, size), 0),
-            ("minor", offset_of!(Library, minor), 4),
-            ("name", offset_of!(Library, name), 8),
-            ("build", offset_of!(Library, build), 24),
-            ("modules", offset_of!(Library, modules), 40),
+        LayoutChecks::check("Library", (size_of::<RawLibrary>(), 64), (align_of::<RawLibrary>(), 8), &[
+            ("size", offset_of!(RawLibrary, size), 0),
+            ("minor", offset_of!(RawLibrary, minor), 4),
+            ("name", offset_of!(RawLibrary, name), 8),
+            ("build", offset_of!(RawLibrary, build), 24),
+            ("device_types", offset_of!(RawLibrary, device_types), 40),
         ]);
-        LayoutChecks::check("Module", (size_of::<CallModule>(), 64), (align_of::<CallModule>(), 8), &[
-            ("name", offset_of!(CallModule, name), 0),
-            ("prototype", offset_of!(CallModule, prototype), 16),
-            ("data", offset_of!(CallModule, data), 24),
-            ("create", offset_of!(CallModule, create), 32),
-            ("destroy", offset_of!(CallModule, destroy), 40),
-            ("eval", offset_of!(CallModule, eval), 48),
-            ("react", offset_of!(CallModule, react), 56),
+        LayoutChecks::check("DeviceType", (size_of::<RawDeviceType>(), 64), (align_of::<RawDeviceType>(), 8), &[
+            ("name", offset_of!(RawDeviceType, name), 0),
+            ("default_shape", offset_of!(RawDeviceType, default_shape), 16),
+            ("data", offset_of!(RawDeviceType, data), 24),
+            ("create", offset_of!(RawDeviceType, create), 32),
+            ("destroy", offset_of!(RawDeviceType, destroy), 40),
+            ("evaluate", offset_of!(RawDeviceType, evaluate), 48),
+            ("react", offset_of!(RawDeviceType, react), 56),
         ]);
-        LayoutChecks::check("Value", (size_of::<CallValue>(), 24), (align_of::<CallValue>(), 8), &[
-            ("pin", offset_of!(CallValue, pin), 0),
-            ("bytes", offset_of!(CallValue, bytes), 8),
+        LayoutChecks::check("ParameterValue", (size_of::<RawParameterValue>(), 24), (align_of::<RawParameterValue>(), 8), &[
+            ("discrete_pin", offset_of!(RawParameterValue, discrete_pin), 0),
+            ("bytes", offset_of!(RawParameterValue, bytes), 8),
         ]);
-        LayoutChecks::check("Created", (size_of::<Created>(), 24), (align_of::<Created>(), 8), &[
-            ("status", offset_of!(Created, status), 0),
-            ("instance", offset_of!(Created, instance), 8),
-            ("shape", offset_of!(Created, shape), 16),
+        LayoutChecks::check("Created", (size_of::<RawCreated>(), 24), (align_of::<RawCreated>(), 8), &[
+            ("status", offset_of!(RawCreated, status), 0),
+            ("instance", offset_of!(RawCreated, instance), 8),
+            ("shape", offset_of!(RawCreated, shape), 16),
         ]);
-        LayoutChecks::check("Instance", (size_of::<CallInstance>(), 0), (align_of::<CallInstance>(), 1), &[]);
-        LayoutChecks::check("Note", (size_of::<Note>(), 256), (align_of::<Note>(), 4), &[
-            ("code", offset_of!(Note, code), 0),
-            ("len", offset_of!(Note, len), 4),
-            ("text", offset_of!(Note, text), 8),
+        LayoutChecks::check("Instance", (size_of::<RawInstance>(), 0), (align_of::<RawInstance>(), 1), &[]);
+        LayoutChecks::check("FailureMessage", (size_of::<RawFailureMessage>(), 256), (align_of::<RawFailureMessage>(), 4), &[
+            ("code", offset_of!(RawFailureMessage, code), 0),
+            ("length", offset_of!(RawFailureMessage, length), 4),
+            ("text", offset_of!(RawFailureMessage, text), 8),
         ]);
         LayoutChecks::check("Layout", (size_of::<ShapeLayout>(), 32), (align_of::<ShapeLayout>(), 8), &[
             ("size", offset_of!(ShapeLayout, size), 0),
@@ -110,31 +106,30 @@ mod tests {
             ("offset", offset_of!(ShapeField, offset), 20),
             ("count", offset_of!(ShapeField, count), 24),
         ]);
-        LayoutChecks::check("Eval", (size_of::<CallEval>(), 48), (align_of::<CallEval>(), 8), &[
-            ("size", offset_of!(CallEval, size), 0),
-            ("input", offset_of!(CallEval, input), 8),
-            ("output", offset_of!(CallEval, output), 16),
-            ("seed", offset_of!(CallEval, seed), 24),
-            ("jac", offset_of!(CallEval, jacobian), 32),
-            ("note", offset_of!(CallEval, note), 40),
+        LayoutChecks::check("FunctionFrame", (size_of::<RawFunctionFrame>(), 48), (align_of::<RawFunctionFrame>(), 8), &[
+            ("size", offset_of!(RawFunctionFrame, size), 0),
+            ("reads", offset_of!(RawFunctionFrame, reads), 8),
+            ("writes", offset_of!(RawFunctionFrame, writes), 16),
+            ("wanted", offset_of!(RawFunctionFrame, wanted), 24),
+            ("partials", offset_of!(RawFunctionFrame, partials), 32),
+            ("message", offset_of!(RawFunctionFrame, message), 40),
         ]);
-        LayoutChecks::check("React", (size_of::<CallReact>(), 40), (align_of::<CallReact>(), 8), &[
-            ("size", offset_of!(CallReact, size), 0),
-            ("input", offset_of!(CallReact, input), 8),
-            ("host", offset_of!(CallReact, host), 16),
-            ("host_data", offset_of!(CallReact, host_data), 24),
-            ("note", offset_of!(CallReact, note), 32),
+        LayoutChecks::check("ReactionFrame", (size_of::<RawReactionFrame>(), 40), (align_of::<RawReactionFrame>(), 8), &[
+            ("size", offset_of!(RawReactionFrame, size), 0),
+            ("reads", offset_of!(RawReactionFrame, reads), 8),
+            ("commit_queue", offset_of!(RawReactionFrame, commit_queue), 16),
+            ("commit_queue_context", offset_of!(RawReactionFrame, commit_queue_context), 24),
+            ("message", offset_of!(RawReactionFrame, message), 32),
         ]);
-        LayoutChecks::check("Host", (size_of::<Host>(), 24), (align_of::<Host>(), 8), &[
-            ("size", offset_of!(Host, size), 0),
-            ("commit", offset_of!(Host, commit), 8),
-            ("commit_element", offset_of!(Host, commit_element), 16),
+        LayoutChecks::check("CommitQueue", (size_of::<RawCommitQueue>(), 16), (align_of::<RawCommitQueue>(), 8), &[
+            ("size", offset_of!(RawCommitQueue, size), 0),
+            ("commit", offset_of!(RawCommitQueue, commit), 8),
         ]);
-        LayoutChecks::check("ArrayView", (size_of::<ArrayView>(), 32), (align_of::<ArrayView>(), 8), &[
-            ("context", offset_of!(ArrayView, context), 0),
-            ("count", offset_of!(ArrayView, count), 8),
-            ("size", offset_of!(ArrayView, size), 16),
-            ("read", offset_of!(ArrayView, read), 24),
+        LayoutChecks::check("ArrayView", (size_of::<RawArrayView>(), 32), (align_of::<RawArrayView>(), 8), &[
+            ("context", offset_of!(RawArrayView, context), 0),
+            ("element_count", offset_of!(RawArrayView, element_count), 8),
+            ("element_size", offset_of!(RawArrayView, element_size), 16),
+            ("read", offset_of!(RawArrayView, read), 24),
         ]);
     }
 }

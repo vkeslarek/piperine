@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BIT, F64};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{CommitSiteIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
 use piperine_abi::shape::specification::{
@@ -29,7 +29,7 @@ thread_local! {
 /// fn 0 "env": reads [GMIN, SOURCE_SCALE] writes [fg, fs]
 /// reaction 0 "env": on [start, go] reads [t, GMIN, SOURCE_SCALE] writes [S0 {rt}, S1 {rg}, S2 {rs}]
 pub struct EnvironmentProbeDevice;
-static PROBE: OnceLock<CallModule> = OnceLock::new();
+static PROBE: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for EnvironmentProbeDevice {
     fn default_shape() -> &'static SharedShape {
@@ -60,7 +60,7 @@ impl DeviceImplementation for EnvironmentProbeDevice {
 /// Draws `gmin · 1e9` amperes out of `p`, `gmin` its ambient `GMIN`: into 1 kΩ, v(p) = gmin · 1e12.
 /// pins: p=0 (PORT continuous);  terms: T0 FLOW{p, GROUND} "i";  fn 0: reads [p, GMIN] writes [T0]
 pub struct GminLoad;
-static LOAD: OnceLock<CallModule> = OnceLock::new();
+static LOAD: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for GminLoad {
     fn default_shape() -> &'static SharedShape {
@@ -89,7 +89,7 @@ thread_local! {
 /// pins: dc=0, tran=1, ac=2, noise=3 (GLOBAL BIT); start=4 (GLOBAL START)
 /// reaction 0 "flags": on [start] reads [dc, tran, ac, noise]
 pub struct FlagProbe;
-static FLAG_PROBE: OnceLock<CallModule> = OnceLock::new();
+static FLAG_PROBE: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for FlagProbe {
     fn default_shape() -> &'static SharedShape {
@@ -117,21 +117,21 @@ impl DeviceImplementation for FlagProbe {
 
 impl EnvironmentProbeDevice {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<EnvironmentProbeDevice>(&PROBE, "EnvProbe")
     }
 }
 
 impl FlagProbe {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<FlagProbe>(&FLAG_PROBE, "FlagProbe")
     }
 }
 
 impl GminLoad {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<GminLoad>(&LOAD, "GminLoad")
     }
 }

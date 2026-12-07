@@ -3,7 +3,7 @@
 //! enums in qualified variants that convert to their constants. No bare number
 //! names a kind or a flag in authored code.
 
-use crate::raw::{ArrayView, PlainOldData, ShapeLayout};
+use crate::raw::{RawArrayView, PlainOldData, ShapeLayout};
 use crate::shape::index::{
     CommitSiteIndex, ContinuousPinIndex, CrossingIndex, DiscretePinIndex, EventPinIndex, LimitIndex, OperatingPointVariableIndex, ReadPosition,
     SmallSignalSourceIndex, TermIndex, TraceIndex, WritePosition,
@@ -1069,9 +1069,9 @@ impl<'a> FunctionSpecification<'a> {
     }
 
     /// Adds a read of a whole array pin, which the reader sees as an array view of the length of
-    /// `ArrayView` (ABI §7.1). The read is made a whole-array read here.
+    /// `RawArrayView` (ABI §7.1). The read is made a whole-array read here.
     pub fn read_array(&mut self, read: Read) -> ReadPosition {
-        self.record_read(read.whole_array(), size_of::<ArrayView>() as u32)
+        self.record_read(read.whole_array(), size_of::<RawArrayView>() as u32)
     }
 
     /// Records a read with the byte length of its type and gives its position.
@@ -1198,7 +1198,7 @@ impl<'a> ReactionSpecification<'a> {
 
     /// Adds a read of a whole array pin, which the reader sees as an array view (ABI §7.1).
     pub fn read_array(&mut self, read: Read) -> ReadPosition {
-        self.record_read(read.whole_array(), size_of::<ArrayView>() as u32)
+        self.record_read(read.whole_array(), size_of::<RawArrayView>() as u32)
     }
 
     /// Adds a read of `byte_length` bytes, for a producer that knows the length of what it reads but no Rust type of
@@ -1774,10 +1774,10 @@ mod tests {
         let mut function = FunctionSpecification::new("f");
         let position = function.read_array(Read::discrete_pin_value(DiscretePinIndex::at(2)));
         assert_eq!(position.position(), 0);
-        assert_eq!(function.reads[0].byte_length as usize, size_of::<ArrayView>());
+        assert_eq!(function.reads[0].byte_length as usize, size_of::<RawArrayView>());
         assert_eq!(function.reads[0].read.element_number(), u64::MAX);
         let mut reaction = ReactionSpecification::new("r");
         reaction.read_array(Read::discrete_pin_value(DiscretePinIndex::at(2)));
-        assert_eq!((reaction.reads[0].byte_length as usize, reaction.reads[0].read.element_number()), (size_of::<ArrayView>(), u64::MAX));
+        assert_eq!((reaction.reads[0].byte_length as usize, reaction.reads[0].read.element_number()), (size_of::<RawArrayView>(), u64::MAX));
     }
 }

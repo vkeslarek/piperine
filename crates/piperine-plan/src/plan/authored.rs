@@ -6,7 +6,7 @@
 //! the printed code number reads by; the typed indices are what the specifications name.
 
 use piperine_abi::function_kind::FunctionKind;
-use piperine_abi::raw::{DEFAULT, GROUND, ambient, part};
+use piperine_abi::raw::{GROUND, SESSION_DEFAULT, aspect};
 use piperine_abi::shape::builder::{AuthoredPin, ShapeBuilder};
 use piperine_abi::shape::index::{
     ContinuousPinIndex, CrossingIndex, DiscretePinIndex, EventPinIndex, LimitIndex, SmallSignalSourceIndex, TermIndex, TraceIndex,
@@ -219,63 +219,51 @@ impl PlanShape {
     /// A pin past every table: a read or write of it names no row, and `freeze` refuses it naming the function.
     const MISSING: u32 = u32::MAX;
 
-    /// The read of a part of a present pin.
+    /// The read of an aspect (`aspect::DISCRETE_PIN_*`) of a present pin: a continuous pin's value, an event pin's
+    /// firing, or the aspect of a discrete pin.
     pub(crate) fn pin_read(&self, present: u32, at: u32) -> Read {
         match (self.pin(present), at) {
             (Some(PlanPin::Continuous(index)), _) => Read::continuous_pin_value(index),
             (Some(PlanPin::Event(index)), _) => Read::event_pin_fired(index),
-            (Some(PlanPin::Discrete(index)), part::PREVIOUS) => Read::discrete_pin_previous(index),
-            (Some(PlanPin::Discrete(index)), part::CHANGED) => Read::discrete_pin_changed(index),
+            (Some(PlanPin::Discrete(index)), aspect::DISCRETE_PIN_PREVIOUS) => Read::discrete_pin_previous(index),
+            (Some(PlanPin::Discrete(index)), aspect::DISCRETE_PIN_CHANGED) => Read::discrete_pin_changed(index),
             (Some(PlanPin::Discrete(index)), _) => Read::discrete_pin_value(index),
             (None, _) => Read::discrete_pin_value(DiscretePinIndex::at(Self::MISSING)),
         }
     }
 
-    /// The read of a part of a present input: the limits, then the small-signal sources.
+    /// The read of an aspect (`aspect::LIMIT_*`) of a present input: the limits, then the small-signal sources.
     pub(crate) fn input_read(&self, index: u32, at: u32) -> Read {
         match at {
-            part::LAST => Read::limit_previous(LimitIndex::at(index)),
-            part::AGE => Read::limit_age(LimitIndex::at(index)),
+            aspect::LIMIT_PREVIOUS => Read::limit_previous(LimitIndex::at(index)),
+            aspect::LIMIT_AGE => Read::limit_age(LimitIndex::at(index)),
             _ if index < self.limits => Read::limit_value(LimitIndex::at(index)),
             _ => Read::small_signal_source_value(SmallSignalSourceIndex::at(index - self.limits)),
         }
     }
 
-    /// The read of an aspect of the call.
-    pub(crate) fn ambient_read(index: u32) -> Read {
-        match index {
-            ambient::TIME => Read::time(),
-            ambient::FREQ => Read::frequency(),
-            ambient::STATIC => Read::equilibrium(),
-            ambient::GMIN => Read::minimum_conductance(),
-            ambient::SOURCE_SCALE => Read::source_scale(),
-            ambient::TICK => Read::tick(),
-            _ => Read::horizon(),
-        }
-    }
-
-    /// The write of a part of a present pin: an event pin fires through its `CHANGED` part.
+    /// The write of an aspect of a present pin: an event pin fires through `EVENT_PIN_FIRED`.
     pub(crate) fn pin_write(&self, present: u32, at: u32) -> Write {
         match at {
-            part::CHANGED => Write::event_pin_fired(self.event(present).unwrap_or(EventPinIndex::at(Self::MISSING))),
+            aspect::EVENT_PIN_FIRED => Write::event_pin_fired(self.event(present).unwrap_or(EventPinIndex::at(Self::MISSING))),
             _ => Write::discrete_pin_value(self.discrete(present).unwrap_or(DiscretePinIndex::at(Self::MISSING))),
         }
     }
 
-    /// The write of a part of a term: its delay for `TIME`, else its value.
+    /// The write of an aspect of a term: its delay for `TERM_DELAY`, else its value.
     pub(crate) fn term_write(&self, index: u32, at: u32) -> Write {
         match at {
-            part::TIME => Write::term_delay(TermIndex::at(index)),
+            aspect::TERM_DELAY => Write::term_delay(TermIndex::at(index)),
             _ => Write::term_value(TermIndex::at(index)),
         }
     }
 
-    /// The write of a part of a present input: a limit's proposed or limited value, else the strength of a
-    /// small-signal source (the imaginary half of a stimulus strength names the same write as its real half).
+    /// The write of an aspect of a present input: a limit's proposed or held value, else the strength of a
+    /// small-signal source (one write: a stimulus's real and imaginary parts are its two halves).
     pub(crate) fn input_write(&self, index: u32, at: u32) -> Write {
         match at {
-            part::PROPOSED => Write::limit_proposed(LimitIndex::at(index)),
-            part::LIMITED => Write::limit_value(LimitIndex::at(index)),
+            aspect::LIMIT_PROPOSED => Write::limit_proposed(LimitIndex::at(index)),
+            aspect::LIMIT_VALUE => Write::limit_value(LimitIndex::at(index)),
             _ => Write::small_signal_source_strength(SmallSignalSourceIndex::at(index.wrapping_sub(self.limits))),
         }
     }
@@ -297,9 +285,9 @@ impl PlanShape {
         TermEnd::Pin(self.continuous(present).unwrap_or(ContinuousPinIndex::at(Self::MISSING)))
     }
 
-    /// The tolerance or bound present pin `present` gives: the session's own for `DEFAULT`.
+    /// The tolerance or bound present pin `present` gives: the session's own for `SESSION_DEFAULT`.
     pub(crate) fn tolerance(&self, present: u32) -> ToleranceSource {
-        if present == DEFAULT {
+        if present == SESSION_DEFAULT {
             return ToleranceSource::SessionDefault;
         }
         ToleranceSource::Pin(self.discrete(present).unwrap_or(DiscretePinIndex::at(Self::MISSING)))

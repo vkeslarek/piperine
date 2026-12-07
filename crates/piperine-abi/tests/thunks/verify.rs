@@ -8,7 +8,7 @@ use piperine_abi::caller::DeviceHandle;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::layout::F64;
 use piperine_abi::lens::FunctionFrameLens;
-use piperine_abi::raw::{CallModule, DeviceType};
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{FunctionIndex, WritePosition};
 use piperine_abi::shape::specification::{
@@ -243,8 +243,8 @@ impl CheckedDevices {
     }
 
     /// The leaked helper `leaked`.
-    fn leaked<D: DeviceImplementation>(name: &'static str) -> &'static CallModule {
-        Box::leak(Box::new(DeviceType::implemented_by::<D>(name)))
+    fn leaked<D: DeviceImplementation>(name: &'static str) -> &'static RawDeviceType {
+        Box::leak(Box::new(RawDeviceType::implemented_by::<D>(name)))
     }
 
     /// The point helper `point`.

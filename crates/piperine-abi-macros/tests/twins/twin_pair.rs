@@ -2,7 +2,7 @@
 
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::device::DeviceImplementation;
-use piperine_abi::raw::{CallModule, DeviceType};
+use piperine_abi::raw::RawDeviceType;
 use piperine_device_fixtures::circuit::{Capacitor, Diode, Resistor};
 use piperine_device_fixtures::digital::DataFlipFlop;
 use piperine_device_fixtures::mixed_design::{BitDigitalToAnalog, Comparator};
@@ -23,22 +23,22 @@ pub struct TwinPair {
     /// The name of the device in the corpus.
     pub name: &'static str,
     /// The device written with the attributes.
-    twin: &'static CallModule,
+    twin: &'static RawDeviceType,
     /// The hand-written fixture.
-    fixture: &'static CallModule,
+    fixture: &'static RawDeviceType,
     /// The file of the twin in `tests/twins`, without the extension.
     pub source: &'static str,
 }
 
 impl TwinPair {
     /// The pair of the device type `D` written with the attributes and the hand-written `fixture`.
-    pub fn of<D: DeviceImplementation>(name: &'static str, source: &'static str, fixture: &'static CallModule) -> Self {
-        let twin: &'static CallModule = Box::leak(Box::new(DeviceType::implemented_by::<D>(name)));
+    pub fn of<D: DeviceImplementation>(name: &'static str, source: &'static str, fixture: &'static RawDeviceType) -> Self {
+        let twin: &'static RawDeviceType = Box::leak(Box::new(RawDeviceType::implemented_by::<D>(name)));
         Self { name, twin, fixture, source }
     }
 
     /// An instance of `module` at its default values.
-    fn instance(module: &'static CallModule, name: &str) -> DeviceHandle {
+    fn instance(module: &'static RawDeviceType, name: &str) -> DeviceHandle {
         DeviceHandle::create(module, &[]).unwrap_or_else(|error| panic!("create {name}: {error}"))
     }
 

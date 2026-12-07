@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::lens::FunctionFrameLens;
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::FunctionIndex;
 use piperine_abi::shape::specification::{ContinuousPinSpecification, Linkage};
@@ -18,7 +18,7 @@ pub static SHAPE: OnceLock<SharedShape> = OnceLock::new();
 pub static CREATES: AtomicUsize = AtomicUsize::new(0);
 /// The destructions `Counted` has seen in this process.
 pub static DESTROYS: AtomicUsize = AtomicUsize::new(0);
-static COUNTED: OnceLock<CallModule> = OnceLock::new();
+static COUNTED: OnceLock<RawDeviceType> = OnceLock::new();
 
 /// Counts its creations and its destruction.
 pub struct Counted;
@@ -46,7 +46,7 @@ impl DeviceImplementation for Counted {
 
 /// The creations `Failing` has been asked for in this process.
 pub static FAIL_CREATES: AtomicUsize = AtomicUsize::new(0);
-static FAILING: OnceLock<CallModule> = OnceLock::new();
+static FAILING: OnceLock<RawDeviceType> = OnceLock::new();
 
 /// Fails at creation.
 pub struct Failing;
@@ -68,14 +68,14 @@ impl DeviceImplementation for Failing {
 
 impl Counted {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<Counted>(&COUNTED, "Counted")
     }
 }
 
 impl Failing {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<Failing>(&FAILING, "Failing")
     }
 }

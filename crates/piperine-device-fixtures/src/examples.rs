@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::layout::{BYTE, F64};
 use piperine_abi::lens::FunctionFrameLens;
-use piperine_abi::raw::{CallModule, DeviceType};
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, FunctionIndex, LimitIndex, ReadPosition, WritePosition};
 use piperine_abi::shape::specification::{
@@ -327,9 +327,9 @@ impl ShapeParts {
         frame.read::<f64>(ReadPosition::at(position))
     }
 
-    /// A static `CallModule` per device type written on the authoring surface.
-    pub fn module_of<D: DeviceImplementation>(slot: &'static OnceLock<CallModule>, name: &'static str) -> &'static CallModule {
-        slot.get_or_init(|| DeviceType::implemented_by::<D>(name))
+    /// A static `RawDeviceType` per device type written on the authoring surface.
+    pub fn module_of<D: DeviceImplementation>(slot: &'static OnceLock<RawDeviceType>, name: &'static str) -> &'static RawDeviceType {
+        slot.get_or_init(|| RawDeviceType::implemented_by::<D>(name))
     }
 
 

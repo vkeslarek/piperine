@@ -10,7 +10,8 @@ use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, Reactio
 use piperine_abi::layout::F64;
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
 use piperine_abi::raw::{
-    CallInstance, CallEval as RawEval, CallModule, CallReact as RawReact, CallValue, Created, List, Note, ShapeField, ShapeLayout, Str, status,
+    List, RawCreated, RawDeviceType, RawFailureMessage, RawFunctionFrame, RawInstance, RawParameterValue, RawReactionFrame, ShapeField, ShapeLayout,
+    Str, status,
 };
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{
@@ -146,63 +147,63 @@ impl DeviceImplementation for TightCapacitor {
 #[derive(Clone, Copy)]
 pub struct FixtureModules {
     /// The module of the resistor fixture.
-    pub resistor: &'static CallModule,
+    pub resistor: &'static RawDeviceType,
     /// The module of the diode fixture.
-    pub diode: &'static CallModule,
+    pub diode: &'static RawDeviceType,
     /// The module of the capacitor fixture.
-    pub capacitor: &'static CallModule,
+    pub capacitor: &'static RawDeviceType,
     /// The module of the flip flop fixture.
-    pub flip_flop: &'static CallModule,
+    pub flip_flop: &'static RawDeviceType,
     /// The module of the comparator fixture.
-    pub comparator: &'static CallModule,
+    pub comparator: &'static RawDeviceType,
     /// The module of the dac fixture.
-    pub digital_to_analog: &'static CallModule,
+    pub digital_to_analog: &'static RawDeviceType,
     /// The module of the cubic fixture.
-    pub cubic: &'static CallModule,
+    pub cubic: &'static RawDeviceType,
     /// The module of the bad limit fixture.
-    pub bad_limit: &'static CallModule,
+    pub bad_limit: &'static RawDeviceType,
     /// The module of the source fixture.
-    pub source: &'static CallModule,
+    pub source: &'static RawDeviceType,
     /// The module of the counted fixture.
-    pub counted: &'static CallModule,
+    pub counted: &'static RawDeviceType,
     /// The module of the probe fixture.
-    pub probe: &'static CallModule,
+    pub probe: &'static RawDeviceType,
     /// The module of the faulty fixture.
-    pub faulty: &'static CallModule,
+    pub faulty: &'static RawDeviceType,
     /// The module of the plain diode fixture.
-    pub plain_diode: &'static CallModule,
+    pub plain_diode: &'static RawDeviceType,
     /// The module of the vsource fixture.
-    pub voltage_source: &'static CallModule,
+    pub voltage_source: &'static RawDeviceType,
     /// The module of the clamp fixture.
-    pub clamp: &'static CallModule,
+    pub clamp: &'static RawDeviceType,
     /// The module of the owner fixture.
-    pub owner: &'static CallModule,
+    pub owner: &'static RawDeviceType,
     /// The module of the reader fixture.
-    pub reader: &'static CallModule,
+    pub reader: &'static RawDeviceType,
     /// The module of the tracker fixture.
-    pub tracker: &'static CallModule,
+    pub tracker: &'static RawDeviceType,
     /// The module of the delay line fixture.
-    pub delay_line: &'static CallModule,
+    pub delay_line: &'static RawDeviceType,
     /// The module of the trio fixture.
-    pub trio: &'static CallModule,
+    pub trio: &'static RawDeviceType,
     /// The module of the ac vsource fixture.
-    pub ac_voltage_source: &'static CallModule,
+    pub ac_voltage_source: &'static RawDeviceType,
     /// The module of the noisy fixture.
-    pub noisy: &'static CallModule,
+    pub noisy: &'static RawDeviceType,
     /// The module of the split fixture.
-    pub split: &'static CallModule,
+    pub split: &'static RawDeviceType,
     /// The module of the flicker fixture.
-    pub flicker: &'static CallModule,
+    pub flicker: &'static RawDeviceType,
     /// The module of the capper fixture.
-    pub cap_watch_device: &'static CallModule,
+    pub cap_watch_device: &'static RawDeviceType,
     /// The module of the tracer fixture.
-    pub tracer: &'static CallModule,
+    pub tracer: &'static RawDeviceType,
     /// The module of the sample hold fixture.
-    pub sample_hold: &'static CallModule,
+    pub sample_hold: &'static RawDeviceType,
     /// The module of the charge diode fixture.
-    pub charge_diode: &'static CallModule,
+    pub charge_diode: &'static RawDeviceType,
     /// The module of the tight capacitor fixture.
-    pub tight_capacitor: &'static CallModule,
+    pub tight_capacitor: &'static RawDeviceType,
 }
 
 /// pins: k=0 (PARAM F64); p=1, n=2 (PORT continuous)
@@ -265,43 +266,43 @@ impl BadLimit {
         builder.written_unchecked()
     }
 
-    /// A foreign module whose `create` hands out the shape unchecked, as a C
+    /// A foreign device type whose `create` hands out the shape unchecked, as a C
     /// library could: the thunks of `piperine_abi::thunk` validate before they
-    /// return a shape, so only a hand-written module reaches bind with one that
+    /// return a shape, so only a hand-written device type reaches bind with one that
     /// breaks a rule. Its instance is never called.
-    pub fn module() -> CallModule {
-        // SAFETY: the prototype is a frozen static shape that lives for the
+    pub fn module() -> RawDeviceType {
+        // SAFETY: the default shape is a static shape that lives for the
         // process; `create` hands out that shape and a never-dereferenced
-        // instance, `destroy` frees nothing, and `eval`/`react` read nothing.
+        // instance, `destroy` frees nothing, and `evaluate`/`react` read nothing.
         unsafe {
-            CallModule::from_raw_parts(
+            RawDeviceType::from_raw_parts(
                 Str::from_static("BadLimit"),
                 BAD_LIMIT.get_or_init(BadLimit::shape).as_raw(),
                 std::ptr::null(),
                 BadLimit::create,
                 BadLimit::destroy,
-                BadLimit::eval,
+                BadLimit::evaluate,
                 BadLimit::react,
             )
         }
     }
 
     /// `create`: hands out the unchecked shape and a never-dereferenced instance.
-    extern "C" fn create(_: *const CallModule, _: List<CallValue>, _: *mut Note) -> Created {
+    extern "C" fn create(_: *const RawDeviceType, _: List<RawParameterValue>, _: *mut RawFailureMessage) -> RawCreated {
         let shape = BAD_LIMIT.get_or_init(BadLimit::shape).as_raw();
-        Created { status: status::OK, instance: NonNull::dangling().as_ptr(), shape }
+        RawCreated { status: status::OK, instance: NonNull::dangling().as_ptr(), shape }
     }
 
     /// `destroy`: frees nothing.
-    extern "C" fn destroy(_: *mut CallInstance) {}
+    extern "C" fn destroy(_: *mut RawInstance) {}
 
-    /// `eval`: reads nothing and faults.
-    extern "C" fn eval(_: *mut CallInstance, _: u32, _: *const RawEval) -> u32 {
+    /// `evaluate`: reads nothing and faults.
+    extern "C" fn evaluate(_: *mut RawInstance, _: u32, _: *const RawFunctionFrame) -> u32 {
         status::FAULT
     }
 
     /// `react`: reads nothing and faults.
-    extern "C" fn react(_: *mut CallInstance, _: u32, _: *const RawReact) -> u32 {
+    extern "C" fn react(_: *mut RawInstance, _: u32, _: *const RawReactionFrame) -> u32 {
         status::FAULT
     }
 }
@@ -1305,7 +1306,7 @@ impl DeviceImplementation for ChargeDiode {
 
 impl FixtureModules {
     /// Every module, in the order of the fields.
-    pub fn each(&self) -> [&'static CallModule; 29] {
+    pub fn each(&self) -> [&'static RawDeviceType; 29] {
         [
             self.resistor,
             self.diode,
@@ -1341,7 +1342,7 @@ impl FixtureModules {
 
     /// One module per fixture type, built once.
     pub fn all() -> FixtureModules {
-        static M: [OnceLock<CallModule>; 29] = [const { OnceLock::new() }; 29];
+        static M: [OnceLock<RawDeviceType>; 29] = [const { OnceLock::new() }; 29];
         FixtureModules {
             resistor: Resistor::module(),
             diode: ShapeParts::module_of::<LimitingDiode>(&M[1], "Diode"),

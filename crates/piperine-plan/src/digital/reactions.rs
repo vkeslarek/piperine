@@ -1,6 +1,6 @@
 //! Reactions and the functions of the discrete half: what a reaction runs, its statements, and the `drive:*`, `event:*` and `at:*` functions.
 
-use piperine_abi::raw::{GROUND, part};
+use piperine_abi::raw::{GROUND, aspect};
 use piperine_abi::shape::index::{DiscretePinIndex, EventPinIndex};
 use piperine_abi::shape::specification::{CommitSiteSpecification, ReactionSpecification};
 use piperine_ir::{Body, EventSource, Expression, ExpressionId, Ir, IrOrigin, Projection, Statement, DependencyTarget as Query, ValueType};
@@ -196,7 +196,7 @@ impl PlanDigital {
                 }
                 // `lines[k].changed()` (§13 rule 9): the element's value and `CHANGED` byte, gated by the guard
                 EventSource::ElementChanged { carrier, element } => {
-                    set.0.extend([PlanSource::Element(carrier, element, part::VALUE), PlanSource::Element(carrier, element, part::CHANGED)]);
+                    set.0.extend([PlanSource::Element(carrier, element, aspect::DISCRETE_PIN_VALUE), PlanSource::Element(carrier, element, aspect::DISCRETE_PIN_CHANGED)]);
                 }
             }
             let plan = BodyPlan::function(PlanMode::Event(k), &set, vec![(PlanTarget::EventPin(k), None)]);

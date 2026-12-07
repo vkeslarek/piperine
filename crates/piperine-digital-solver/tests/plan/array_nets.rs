@@ -87,7 +87,7 @@ use piperine_abi::caller::DeviceHandle;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BIT, BYTE};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
-use piperine_abi::raw::{CallModule, part};
+use piperine_abi::raw::{RawDeviceType, aspect};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{CommitSiteIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
 use piperine_abi::shape::specification::{
@@ -108,13 +108,13 @@ struct Kit;
 impl Kit {
     /// An instance of `D` named `path` whose discrete and event pins are bound as `discrete` and `event`, by row; it has no
     /// continuous pin.
-    fn instance<D: DeviceImplementation>(path: &str, library: &'static OnceLock<CallModule>, name: &'static str, discrete: Vec<DigitalBinding>, event: Vec<DigitalBinding>) -> DigitalInstancePlan {
+    fn instance<D: DeviceImplementation>(path: &str, library: &'static OnceLock<RawDeviceType>, name: &'static str, discrete: Vec<DigitalBinding>, event: Vec<DigitalBinding>) -> DigitalInstancePlan {
         Kit::placed(path, ShapeParts::module_of::<D>(library, name), discrete, event)
     }
 
     /// An instance named `path` of the compiled `module` whose discrete and event pins are bound as `discrete` and `event`,
     /// by row; it has no continuous pin.
-    fn placed(path: &str, module: &'static CallModule, discrete: Vec<DigitalBinding>, event: Vec<DigitalBinding>) -> DigitalInstancePlan {
+    fn placed(path: &str, module: &'static RawDeviceType, discrete: Vec<DigitalBinding>, event: Vec<DigitalBinding>) -> DigitalInstancePlan {
         let pins = PinTables { continuous: Vec::new(), discrete, event };
         DigitalInstancePlan { path: path.to_string(), handle: DeviceHandle::create(module, &[]).expect("a fixture device creates"), pins }
     }
@@ -136,7 +136,7 @@ impl Kit {
 /// On `go`, commits to elements of its array pin `mem` of four elements: element 2 twice in one microstep (`1` then
 /// `0`), element 3 once, and elements 1 and 0 each once, `1 ns` later.
 struct Banker;
-static BANKER: OnceLock<CallModule> = OnceLock::new();
+static BANKER: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for Banker {
     fn default_shape() -> &'static SharedShape {
@@ -178,7 +178,7 @@ impl Banker {
 
 /// On `go`, reads its whole array pin `mem` and commits to `sum` how many elements are `1`.
 struct Summer;
-static SUMMER: OnceLock<CallModule> = OnceLock::new();
+static SUMMER: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for Summer {
     fn default_shape() -> &'static SharedShape {
@@ -196,7 +196,7 @@ impl DeviceImplementation for Summer {
 
     fn react(&self, _: ReactionIndex, frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
         let view = frame.array(ReadPosition::at(0))?;
-        let ones = (0..view.count).filter(|element| view.element(*element, part::VALUE) == Some(&[1][..])).count();
+        let ones = (0..view.element_count).filter(|element| view.element(*element, aspect::DISCRETE_PIN_VALUE) == Some(&[1][..])).count();
         frame.commit_site(CommitSiteIndex::at(0)).commit(&(ones as u8), 0.0)?;
         Ok(ReactionOutcome::Continue)
     }
@@ -295,7 +295,7 @@ fn element_commits_keep_the_last_write_per_level_and_transport_per_element() {
 
 /// Always writes `1` to its scalar pin `bit`: a function, so bound to one element of an array net it is that element's writer.
 struct Holder;
-static HOLDER: OnceLock<CallModule> = OnceLock::new();
+static HOLDER: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for Holder {
     fn default_shape() -> &'static SharedShape {

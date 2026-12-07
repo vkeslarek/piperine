@@ -181,7 +181,7 @@ impl<'a> AcSolver<'a> {
         AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;
 
-        let mut dc_solver = DcSolver::under(circuit, context.clone(), piperine_abi::raw::global::AC)?;
+        let mut dc_solver = DcSolver::under(circuit, context.clone(), piperine_abi::shape::specification::LinkageKind::AnalysisAc)?;
         dc_solver.host = host;
         let dc_point = dc_solver.solve()?;
 

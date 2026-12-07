@@ -13,7 +13,7 @@ use std::collections::HashMap;
 
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::function_kind::FunctionKind;
-use piperine_abi::raw::{ShapeLayout, CallModule, global, leaf};
+use piperine_abi::raw::{RawDeviceType, ShapeLayout, leaf};
 use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, EventPinIndex};
 use piperine_abi::shape::specification::{Aspect, DiscretePinFlag, LinkageKind, ToleranceSource};
 use piperine_abi::shape::view::ShapeView;
@@ -140,7 +140,8 @@ impl ParamValue {
 /// One instance as the builder collects it.
 #[derive(Clone, Debug)]
 pub(crate) struct DeviceSpec {
-    pub module: &'static CallModule,
+    /// The device type the instance is created from.
+    pub device_type: &'static RawDeviceType,
     pub path: String,
     pub values: Vec<(String, ParamValue)>,
     pub ports: Vec<BindPort>,
@@ -332,9 +333,9 @@ pub struct BindBound {
     pub vntol: HashMap<NodeIdentifier, f64>,
     /// The flow `abstol` of the pins of each branch unknown that has one.
     pub branch_abstol: HashMap<BranchIdentifier, f64>,
-    /// The analysis-kind globals some pin reads (`DC`, `TRAN`, `AC`, `NOISE`):
-    /// the constant, its net and the bytes that mean "this analysis runs".
-    pub analyses: Vec<(u32, DigitalNetId, Vec<u8>)>,
+    /// The analysis-kind globals some pin reads (`ANALYSIS_DC`, `ANALYSIS_TRANSIENT`, `ANALYSIS_AC`,
+    /// `ANALYSIS_NOISE`): the linkage, its net and the bytes that mean "this analysis runs".
+    pub analyses: Vec<(LinkageKind, DigitalNetId, Vec<u8>)>,
     /// The host's writes to param nets between analyses: committed at the
     /// start of every analysis after the `init`s (abi.md §10 "the host's
     /// initial writes").
@@ -507,19 +508,14 @@ pub(crate) struct BindInput<'a> {
     pub temperature: f64,
 }
 
-/// The analysis a global pin's linkage names, as the contract's `global::*` constant.
+/// The analysis a global pin's linkage names.
 struct BindGlobals;
 
 impl BindGlobals {
-    /// The `global::DC`, `TRAN`, `AC` or `NOISE` constant of an analysis linkage; `None` for any other.
-    fn analysis(kind: LinkageKind) -> Option<u32> {
-        match kind {
-            LinkageKind::AnalysisDc => Some(global::DC),
-            LinkageKind::AnalysisTransient => Some(global::TRAN),
-            LinkageKind::AnalysisAc => Some(global::AC),
-            LinkageKind::AnalysisNoise => Some(global::NOISE),
-            _ => None,
-        }
+    /// The linkage itself when it is one of the four analysis kinds; `None` for any other.
+    fn analysis(kind: LinkageKind) -> Option<LinkageKind> {
+        matches!(kind, LinkageKind::AnalysisDc | LinkageKind::AnalysisTransient | LinkageKind::AnalysisAc | LinkageKind::AnalysisNoise)
+            .then_some(kind)
     }
 }
 
@@ -767,8 +763,8 @@ pub(crate) struct Bind<'a> {
     branch_abstol: HashMap<BranchIdentifier, f64>,
     /// The net of `(instance path, PARAM pin name)`.
     params: HashMap<(String, String), DigitalNetId>,
-    /// The analysis-kind globals some pin reads: the constant, its net and the bytes that mean "this analysis runs".
-    analyses: Vec<(u32, DigitalNetId, Vec<u8>)>,
+    /// The analysis-kind globals some pin reads: the linkage, its net and the bytes that mean "this analysis runs".
+    analyses: Vec<(LinkageKind, DigitalNetId, Vec<u8>)>,
 }
 
 impl Bind<'_> {
@@ -815,7 +811,7 @@ impl Bind<'_> {
     /// given: their bytes, recorded with the shared nets they name in `input`.
     fn given_values(&self, spec: &DeviceSpec, input: &mut InstanceInput<'_>) -> Result<Vec<(DiscretePinIndex, Vec<u8>)>> {
         let path = input.path;
-        let proto = BindShapePins::of(spec.module.prototype()).map_err(|e| Bind::error(path, format!("prototype: {e}")))?;
+        let proto = BindShapePins::of(spec.device_type.default_shape()).map_err(|e| Bind::error(path, format!("prototype: {e}")))?;
         let mut values: Vec<(DiscretePinIndex, Vec<u8>)> = Vec::new();
         for (name, value) in &spec.values {
             let Some((pi, pin)) = proto.parameter(name) else {
@@ -843,7 +839,7 @@ impl Bind<'_> {
         let values = self.given_values(spec, &mut input)?;
         // `create` names a value by the parameter's row in the prototype's discrete pin table.
         let given: Vec<(u32, &[u8])> = values.iter().map(|(p, b)| (p.position(), b.as_slice())).collect();
-        let analog = DeviceHandle::create(spec.module, &given).map_err(|e| Bind::error(path, format!("create: {e}")))?;
+        let analog = DeviceHandle::create(spec.device_type, &given).map_err(|e| Bind::error(path, format!("create: {e}")))?;
         // One `create` per placement: both sides call the same instance (an external
         // device holds state; two copies would diverge). The assembly's evals and the
         // engine's reactions never run concurrently in this owner, and the handle's

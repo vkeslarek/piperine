@@ -14,7 +14,7 @@
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::{RawRead, RawShape, aspect, linkage_kind};
 use piperine_abi::shape::index::FunctionIndex;
-use piperine_abi::shape::present_frames::PresentFrameMap;
+use piperine_abi::shape::frame_lengths::FrameLengths;
 use piperine_abi::shape::view::ShapeView;
 use piperine_abi::verify::VerifyVerdict;
 use piperine_ir::{
@@ -165,8 +165,8 @@ impl Bias {
     fn input(&self, shape: &RawShape<'_>, k: usize, age: u8, is_static: bool) -> Vec<Vec<u8>> {
         let f = shape.functions.get(k).expect("a function");
         let view = ShapeView::of(shape).unwrap_or_else(|refused| panic!("{refused}"));
-        let frames = PresentFrameMap::of(&view);
-        let lens = frames.read_lengths(FunctionIndex::at(k as u32)).expect("read lens").to_vec();
+        let frames = FrameLengths::of(&view);
+        let lens = frames.read_lengths_of(FunctionIndex::at(k as u32)).expect("read lens").to_vec();
         f.reads.iter().zip(&lens).map(|(c, len)| self.bytes(shape, c, *len, age, is_static)).collect()
     }
 }

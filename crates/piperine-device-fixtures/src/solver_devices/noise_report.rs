@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::lens::FunctionFrameLens;
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{FunctionIndex, WritePosition};
 use piperine_abi::shape::specification::{
@@ -29,7 +29,7 @@ const SECOND: f64 = 3.0e-24;
 /// fn 0 "i": reads [p, n, r, I0, I1] writes [T0] partials against all five
 /// fn 1 "first": reads [FREQ] writes [I0 strength]; fn 2 "second": reads [FREQ] writes [I1 strength]
 pub struct TwinFlicker;
-static TWIN: OnceLock<CallModule> = OnceLock::new();
+static TWIN: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl TwinFlicker {
     fn shape() -> SharedShape {
@@ -63,7 +63,7 @@ impl TwinFlicker {
     }
 
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<TwinFlicker>(&TWIN, "TwinFlicker")
     }
 }

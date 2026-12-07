@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BIT, HIGH, LOW};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{CommitSiteIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
 use piperine_abi::shape::specification::{
@@ -76,8 +76,8 @@ impl DeviceImplementation for SineVoltageSource {
     }
 }
 
-static DIODE: OnceLock<CallModule> = OnceLock::new();
-static SINE: OnceLock<CallModule> = OnceLock::new();
+static DIODE: OnceLock<RawDeviceType> = OnceLock::new();
+static SINE: OnceLock<RawDeviceType> = OnceLock::new();
 
 // ────────────────────── T2 mixed-signal / digital baselines ──────────────────
 
@@ -90,7 +90,7 @@ static SINE: OnceLock<CallModule> = OnceLock::new();
 /// fn 0: reads [sense, threshold] writes [W0, W1] partials (0<-0) (1<-0)
 /// reaction 0: on [start, up, down] reads [sense, threshold] writes [S0 {out}]
 pub struct ThresholdComparator;
-static CMP: OnceLock<CallModule> = OnceLock::new();
+static CMP: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for ThresholdComparator {
     fn default_shape() -> &'static SharedShape {
@@ -121,7 +121,7 @@ impl DeviceImplementation for ThresholdComparator {
 /// pins: g=0 (PARAM F64, default 1 mS); ctrl=1 (PORT BIT); node=2 (PORT continuous)
 /// terms: T0 FLOW{node, GROUND}; fn 0: reads [ctrl, node, g] writes [T0] partials (0<-1)
 pub struct GatedCurrentSink;
-static SINK: OnceLock<CallModule> = OnceLock::new();
+static SINK: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for GatedCurrentSink {
     fn default_shape() -> &'static SharedShape {
@@ -146,7 +146,7 @@ impl DeviceImplementation for GatedCurrentSink {
 /// Constant digital source: `out` is HIGH from power-on (its `init`).
 /// pins: out=0 (PORT BIT, init HIGH)
 pub struct DigitalSource;
-static SRC: OnceLock<CallModule> = OnceLock::new();
+static SRC: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for DigitalSource {
     fn default_shape() -> &'static SharedShape {
@@ -165,35 +165,35 @@ impl DeviceImplementation for DigitalSource {
 
 impl ThresholdComparator {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<ThresholdComparator>(&CMP, "Comparator")
     }
 }
 
 impl DigitalSource {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<DigitalSource>(&SRC, "DigitalSource")
     }
 }
 
 impl FixedDiode {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<FixedDiode>(&DIODE, "Diode")
     }
 }
 
 impl GatedCurrentSink {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<GatedCurrentSink>(&SINK, "GatedISink")
     }
 }
 
 impl SineVoltageSource {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<SineVoltageSource>(&SINE, "SineVsrc")
     }
 }

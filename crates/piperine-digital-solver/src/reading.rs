@@ -4,7 +4,7 @@
 //! landing and the shadow take what they need from an `InstanceReading`.
 
 use piperine_abi::function_kind::FunctionKind;
-use piperine_abi::raw::{RawShape, WHOLE, part};
+use piperine_abi::raw::{RawShape, WHOLE_ARRAY};
 use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, EventPinIndex};
 use piperine_abi::shape::specification::{Aspect, DiscretePinFlag, FunctionSpecification, Linkage, LinkageKind, TypedRead, TypedWrite};
 use piperine_abi::shape::view::ShapeView;
@@ -65,18 +65,29 @@ impl PinReading {
     }
 }
 
+/// Which of a pin's bytes a read or a write names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PinAspect {
+    /// The pin's value.
+    Value,
+    /// A discrete pin's value before its latest change.
+    Previous,
+    /// Whether a discrete pin changed, or an event pin fired, in this microstep: one byte.
+    Changed,
+}
+
 /// What a read or a write of a call frame names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CellSource {
-    /// A part (`part::VALUE`, `PREVIOUS` or `CHANGED`) of a pin.
+    /// An aspect of a pin.
     Pin {
         /// The pin's place.
         pin: PinPlace,
-        /// The `part::*` constant.
-        part: u32,
+        /// Which of its bytes.
+        aspect: PinAspect,
     },
-    /// An environment value, by its `ambient::*` constant.
-    Ambient(u32),
+    /// A coordinate of the call (`TIME`, `EQUILIBRIUM`, `TICK`, `HORIZON`, the continuation values), by its aspect.
+    Ambient(Aspect),
     /// Nothing the digital side supplies: its bytes are zero.
     Nothing,
 }
@@ -86,7 +97,7 @@ pub(crate) enum CellSource {
 pub(crate) struct CellReading {
     /// What it names.
     pub source: CellSource,
-    /// The element of an array pin; 0 for a single value, `WHOLE` for all of it.
+    /// The element of an array pin; 0 for a single value, `WHOLE_ARRAY` for all of it.
     pub element: u64,
 }
 
@@ -101,7 +112,7 @@ impl CellReading {
 
     /// Whether the cell is the whole of an array pin.
     pub fn is_whole(&self) -> bool {
-        self.element == WHOLE
+        self.element == WHOLE_ARRAY
     }
 }
 
@@ -259,8 +270,8 @@ impl InstanceReading {
     fn written(typed: &TypedWrite) -> CellReading {
         let (aspect, index) = (typed.write.aspect(), typed.write.index());
         let source = match aspect {
-            Aspect::DiscretePinValue => CellSource::Pin { pin: PinPlace::Discrete(DiscretePinIndex::at(index)), part: part::VALUE },
-            Aspect::EventPinFired => CellSource::Pin { pin: PinPlace::Event(EventPinIndex::at(index)), part: part::CHANGED },
+            Aspect::DiscretePinValue => CellSource::Pin { pin: PinPlace::Discrete(DiscretePinIndex::at(index)), aspect: PinAspect::Value },
+            Aspect::EventPinFired => CellSource::Pin { pin: PinPlace::Event(EventPinIndex::at(index)), aspect: PinAspect::Changed },
             _ => CellSource::Nothing,
         };
         CellReading { source, element: 0 }
@@ -271,14 +282,17 @@ impl InstanceReading {
         let mut cells = Vec::with_capacity(reads.len());
         for typed in reads {
             let (aspect, index) = (typed.read.aspect(), typed.read.index());
-            let pin = |pin: PinPlace, part: u32| CellSource::Pin { pin, part };
+            let pin = |pin: PinPlace, aspect: PinAspect| CellSource::Pin { pin, aspect };
             let source = match aspect {
-                Aspect::ContinuousPinValue => pin(PinPlace::Continuous(ContinuousPinIndex::at(index)), part::VALUE),
-                Aspect::DiscretePinValue => pin(PinPlace::Discrete(DiscretePinIndex::at(index)), part::VALUE),
-                Aspect::DiscretePinPrevious => pin(PinPlace::Discrete(DiscretePinIndex::at(index)), part::PREVIOUS),
-                Aspect::DiscretePinChanged => pin(PinPlace::Discrete(DiscretePinIndex::at(index)), part::CHANGED),
-                Aspect::EventPinFired => pin(PinPlace::Event(EventPinIndex::at(index)), part::CHANGED),
-                other => ShapeView::ambient_constant(other).map_or(CellSource::Nothing, CellSource::Ambient),
+                Aspect::ContinuousPinValue => pin(PinPlace::Continuous(ContinuousPinIndex::at(index)), PinAspect::Value),
+                Aspect::DiscretePinValue => pin(PinPlace::Discrete(DiscretePinIndex::at(index)), PinAspect::Value),
+                Aspect::DiscretePinPrevious => pin(PinPlace::Discrete(DiscretePinIndex::at(index)), PinAspect::Previous),
+                Aspect::DiscretePinChanged => pin(PinPlace::Discrete(DiscretePinIndex::at(index)), PinAspect::Changed),
+                Aspect::EventPinFired => pin(PinPlace::Event(EventPinIndex::at(index)), PinAspect::Changed),
+                Aspect::Time | Aspect::Frequency | Aspect::Equilibrium | Aspect::MinimumConductance | Aspect::SourceScale | Aspect::Tick | Aspect::Horizon => {
+                    CellSource::Ambient(aspect)
+                }
+                _ => CellSource::Nothing,
             };
             cells.push(CellReading { source, element: typed.read.element_number() });
         }

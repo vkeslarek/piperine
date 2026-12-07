@@ -5,11 +5,11 @@ pub mod runtime;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BIT, F64, HIGH, LOW};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
-use piperine_abi::raw::{CallModule, Library};
+use piperine_abi::raw::{RawDeviceType, RawLibrary};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, FunctionIndex, ReactionIndex, ReadPosition, TermIndex, WritePosition};
 use piperine_abi::shape::specification::{ContinuousPinSpecification, DiscretePinFlag, DiscretePinSpecification, FunctionSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification, Write};
-use piperine_abi::thunk::{Thunk, library};
+use piperine_abi::thunk::Thunk;
 use runtime::{RealDual, RuntimeReal};
 use std::sync::OnceLock;
 
@@ -129,13 +129,13 @@ pub mod capacitor {
 
 // design Capacitor: the library, one module per body that runs, in body order @ devices.msl:11:1
 #[unsafe(no_mangle)]
-pub extern "C" fn piperine_abi_1() -> *const Library {
-    static MODULES: OnceLock<[CallModule; 1]> = OnceLock::new();
-    static LIBRARY: OnceLock<Library> = OnceLock::new();
+pub extern "C" fn piperine_abi_1() -> *const RawLibrary {
+    static MODULES: OnceLock<[RawDeviceType; 1]> = OnceLock::new();
+    static LIBRARY: OnceLock<RawLibrary> = OnceLock::new();
     let modules = MODULES.get_or_init(|| {
         [
             Thunk::<capacitor::Capacitor>::implemented("Capacitor"),
         ]
     });
-    LIBRARY.get_or_init(|| library("Capacitor", "piperine-transpile", modules))
+    LIBRARY.get_or_init(|| RawLibrary::of("Capacitor", "piperine-transpile", modules))
 }

@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::layout::F64;
 use piperine_abi::lens::FunctionFrameLens;
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{FunctionIndex, WritePosition};
 use piperine_abi::shape::specification::{
@@ -19,7 +19,7 @@ const G_DEFAULT: [u8; 8] = 1.0e-3_f64.to_le_bytes();
 
 /// A conductance that declares its partial against the param `g`: the sensitivity takes the analytic path.
 pub struct AnalyticConductance;
-static GAN_MODULE: OnceLock<CallModule> = OnceLock::new();
+static GAN_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for AnalyticConductance {
     fn default_shape() -> &'static SharedShape {
@@ -38,7 +38,7 @@ impl DeviceImplementation for AnalyticConductance {
 
 /// A conductance that declares no partial against the param `g`: the sensitivity falls back to a finite difference.
 pub struct FallbackConductance;
-static GFB_MODULE: OnceLock<CallModule> = OnceLock::new();
+static GFB_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for FallbackConductance {
     fn default_shape() -> &'static SharedShape {
@@ -57,14 +57,14 @@ impl DeviceImplementation for FallbackConductance {
 
 impl AnalyticConductance {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<AnalyticConductance>(&GAN_MODULE, "Gan")
     }
 }
 
 impl FallbackConductance {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<FallbackConductance>(&GFB_MODULE, "Gfb")
     }
 }

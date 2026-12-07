@@ -161,14 +161,14 @@ impl NetPart {
             }
     }
 
-    /// The parts of their nets the pins `cells` of `input` name; `with_elements` reads the element each cell names (`WHOLE`
+    /// The parts of their nets the pins `cells` of `input` name; `with_elements` reads the element each cell names (`WHOLE_ARRAY`
     /// for a whole array; 0 when none is written), `false` for the writes, whose cells name a whole net or a pin bound to its
     /// element or window.
     fn of(input: &BoundShape<'_>, nets: &[DigitalNetSpec], cells: &[CellReading], with_elements: bool) -> Vec<NetPart> {
         let mut out = Vec::new();
         for cell in cells {
             let Some(pin) = cell.pin() else { continue };
-            let element = with_elements.then_some(cell.element).filter(|e| *e != piperine_abi::raw::WHOLE);
+            let element = with_elements.then_some(cell.element).filter(|e| *e != piperine_abi::raw::WHOLE_ARRAY);
             let part = match input.pins.get(pin) {
                 Some(DigitalBinding::Net(net)) if nets.get(net.0 as usize).is_some_and(|n| n.count >= 1) => NetPart { net: *net, elements: element.map(|e| (e, 1)) },
                 Some(DigitalBinding::Net(net)) => NetPart::whole(*net),

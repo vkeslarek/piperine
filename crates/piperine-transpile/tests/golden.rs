@@ -2,7 +2,7 @@
 //! design alone, print as the pinned files of `tests/golden/` (`PIPERINE_UPDATE_GOLDEN=1` rewrites them); a second transpilation gives the
 //! same bytes; every module, function, shape entry and function arm sits under a comment with its
 //! IR path and `file:line:col`; each IR function is a generic `fn` and each running body a `mod`
-//! with a `Device` impl; a keyword name is raw in Rust and unchanged as an ABI name; a design
+//! with a `DeviceImplementation` impl; a keyword name is raw in Rust and unchanged as an ABI name; a design
 //! with nothing to run has no module, builds a library of 0 modules and gives a circuit with no
 //! device, and a body with no `analog` block no `terms` function.
 
@@ -264,7 +264,7 @@ fn a_design_with_nothing_to_run_has_no_module() {
     let mods: Vec<&str> = text.lines().filter(|l| l.trim_start().starts_with("pub mod ")).collect();
     assert_eq!(mods, ["pub mod runtime;"], "{text}");
     assert!(!text.contains("impl Device"), "{text}");
-    assert!(text.contains("static MODULES: OnceLock<[CallModule; 0]> = OnceLock::new();"), "{text}");
+    assert!(text.contains("static MODULES: OnceLock<[RawDeviceType; 0]> = OnceLock::new();"), "{text}");
     assert!(text.contains("let modules = MODULES.get_or_init(|| []);"), "{text}");
 
     // verification F8: the library is built and loads with 0 modules, and the circuit made from

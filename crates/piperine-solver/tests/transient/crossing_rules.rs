@@ -10,7 +10,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use piperine_abi::layout::{HIGH, LOW};
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_solver::abi::{ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, Solver, TransientAnalysisOptions};
 use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
@@ -135,7 +135,7 @@ impl RiserCircuit {
     }
 
     /// The riser helper `riser`.
-    fn riser() -> &'static CallModule {
+    fn riser() -> &'static RawDeviceType {
         Riser::module()
     }
 
@@ -163,7 +163,7 @@ struct ToleranceComparison;
 
 impl ToleranceComparison {
     /// The tol comparator helper `tolerance_comparator`.
-    fn tolerance_comparator() -> &'static CallModule {
+    fn tolerance_comparator() -> &'static RawDeviceType {
         ToleranceWatch::module()
     }
 

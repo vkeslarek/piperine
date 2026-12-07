@@ -181,7 +181,7 @@ fn the_table_diode_passes_the_partials_verifier() {
     use piperine_abi::caller::DeviceHandle;
     use piperine_abi::raw::{RawShape, aspect, linkage_kind};
     use piperine_abi::shape::index::FunctionIndex;
-    use piperine_abi::shape::present_frames::PresentFrameMap;
+    use piperine_abi::shape::frame_lengths::FrameLengths;
     use piperine_abi::shape::view::ShapeView;
     use piperine_abi::verify::VerifyVerdict;
     use piperine_plan::Modules;
@@ -191,12 +191,12 @@ fn the_table_diode_passes_the_partials_verifier() {
     let module = Modules::module(diode.compiled(), body).expect("the diode has a compiled module");
     let handle = DeviceHandle::create(module, &[]).unwrap_or_else(|error| panic!("create the diode: {error}"));
     let shape: &RawShape<'_> = handle.shape();
-    let frames = PresentFrameMap::of(&ShapeView::of(shape).expect("the view reads the diode"));
+    let frames = FrameLengths::of(&ShapeView::of(shape).expect("the view reads the diode"));
     let first_port = shape.continuous_pins.iter().find(|pin| pin.linkage.linkage_kind == linkage_kind::PORT).map_or("", |pin| pin.name.as_str());
     let mut verified = 0;
     for (k, function) in shape.functions.iter().enumerate() {
         for (first, second) in [(0.2503, 0.0), (0.4107, 0.0), (0.5611, 0.0)] {
-            let lens = frames.read_lengths(FunctionIndex::at(k as u32)).expect("read lens");
+            let lens = frames.read_lengths_of(FunctionIndex::at(k as u32)).expect("read lens");
             let input: Vec<Vec<u8>> = function
                 .reads
                 .iter()

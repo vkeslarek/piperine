@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::lens::FunctionFrameLens;
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{FunctionIndex, WritePosition};
 use piperine_abi::shape::specification::{
@@ -25,7 +25,7 @@ const FLAKY_AFTER: f64 = 8.0e-6;
 /// pins: c=0 (PARAM F64, 1e-6); p=1 (PORT, init 3.0); n=2 (PORT)
 /// terms: T0 DDT{p, n}; fn 0: reads [p, n, c] writes [T0]
 pub struct ChargedCapacitor;
-static CHARGED_MODULE: OnceLock<CallModule> = OnceLock::new();
+static CHARGED_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for ChargedCapacitor {
     fn default_shape() -> &'static SharedShape {
@@ -53,7 +53,7 @@ impl DeviceImplementation for ChargedCapacitor {
 /// converged and pushed a row of every history.
 /// fn 0: reads [p, n, c, TIME] writes [T0]
 pub struct FlakyCapacitor;
-static FLAKY_MODULE: OnceLock<CallModule> = OnceLock::new();
+static FLAKY_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for FlakyCapacitor {
     fn default_shape() -> &'static SharedShape {
@@ -77,14 +77,14 @@ impl DeviceImplementation for FlakyCapacitor {
 
 impl ChargedCapacitor {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<ChargedCapacitor>(&CHARGED_MODULE, "ChargedC")
     }
 }
 
 impl FlakyCapacitor {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<FlakyCapacitor>(&FLAKY_MODULE, "FlakyC")
     }
 }

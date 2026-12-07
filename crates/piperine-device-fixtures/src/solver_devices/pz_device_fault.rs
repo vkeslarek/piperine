@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::lens::FunctionFrameLens;
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{FunctionIndex, WritePosition};
 use piperine_abi::shape::specification::{
@@ -15,7 +15,7 @@ use crate::examples::ShapeParts;
 
 /// A conductance to ground that faults once `FREQ` is non-zero (an AC probe).
 pub struct AcFault;
-static MODULE: OnceLock<CallModule> = OnceLock::new();
+static MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for AcFault {
     fn default_shape() -> &'static SharedShape {
@@ -39,7 +39,7 @@ impl DeviceImplementation for AcFault {
 
 impl AcFault {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<AcFault>(&MODULE, "AcFault")
     }
 }

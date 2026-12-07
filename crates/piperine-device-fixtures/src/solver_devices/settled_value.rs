@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BIT, HIGH, LOW};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{CommitSiteIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
 use piperine_abi::shape::specification::{
@@ -25,7 +25,7 @@ thread_local! {
 /// pins: x=0 (PORT BIT, init LOW); go=1 (PORT event)
 /// reaction 0: on [go] writes [S0 {x}, S1 {x}]; x <- HIGH; x <- LOW, no delay
 pub struct TwoWrites;
-static TW: OnceLock<CallModule> = OnceLock::new();
+static TW: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for TwoWrites {
     fn default_shape() -> &'static SharedShape {
@@ -51,7 +51,7 @@ impl DeviceImplementation for TwoWrites {
 /// pins: x=0 (PORT BIT); flip=1 (PRIVATE event)
 /// fn 0: reads [x.CHANGED] writes [flip.CHANGED];  reaction 0: on [flip] counts
 pub struct SettledWatch;
-static W: OnceLock<CallModule> = OnceLock::new();
+static W: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for SettledWatch {
     fn default_shape() -> &'static SharedShape {
@@ -76,14 +76,14 @@ impl DeviceImplementation for SettledWatch {
 
 impl TwoWrites {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<TwoWrites>(&TW, "TwoWrites")
     }
 }
 
 impl SettledWatch {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<SettledWatch>(&W, "Watch")
     }
 }

@@ -11,7 +11,7 @@ use std::sync::OnceLock;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BIT, BYTE, F64, HIGH, LOW};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{CommitSiteIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
 use piperine_abi::shape::specification::{
@@ -31,7 +31,7 @@ const ORIGIN: &str = "abi_mixed.rs";
 /// fn 0: reads [inp, inn] writes [W0, W1] partials (0<-0) (0<-1) (1<-0) (1<-1)
 /// reaction 0: on [up] writes [S0 {out}]; out <- HIGH.   reaction 1: on [down] writes [S0 {out}]; out <- LOW
 pub struct Comparator;
-static COMPARATOR: OnceLock<CallModule> = OnceLock::new();
+static COMPARATOR: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl Comparator {
     /// The builder of the shape of `Comparator`, every row given: what the reading view of the shape is held to.
@@ -66,7 +66,7 @@ impl Comparator {
     }
 
     /// The module of `Comparator`, built once from its shape.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<Comparator>(&COMPARATOR, "Comparator")
     }
 }
@@ -106,7 +106,7 @@ impl DeviceImplementation for Comparator {
 /// terms: T0 FLOW{out, GROUND} "i", T1 FLOW{f, GROUND} "eq"
 /// fn 0: reads [code, out, f, vref] writes [T0, T1] partials (0<-f) (1<-out) (1<-vref)
 pub struct BitDigitalToAnalog;
-static DAC: OnceLock<CallModule> = OnceLock::new();
+static DAC: OnceLock<RawDeviceType> = OnceLock::new();
 const ONE_VOLT: [u8; 8] = 1.0_f64.to_le_bytes();
 
 impl BitDigitalToAnalog {
@@ -134,7 +134,7 @@ impl BitDigitalToAnalog {
     }
 
     /// The module of `BitDigitalToAnalog`, built once from its shape.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<BitDigitalToAnalog>(&DAC, "Dac")
     }
 }
@@ -167,7 +167,7 @@ impl DeviceImplementation for BitDigitalToAnalog {
 /// Counts the `SETTLE` firings it sees (`reactions("settle")`).
 /// pins: settle=0 (GLOBAL SETTLE event)   reaction 0: on [settle]
 pub struct SettleCount;
-static SETTLE: OnceLock<CallModule> = OnceLock::new();
+static SETTLE: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl SettleCount {
     /// The shape of `SettleCount`, built once and shared by every instance.
@@ -181,7 +181,7 @@ impl SettleCount {
     }
 
     /// The module of `SettleCount`, built once from its shape.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<SettleCount>(&SETTLE, "SettleCount")
     }
 }
@@ -214,7 +214,7 @@ impl DeviceImplementation for SettleCount {
 /// watches: VAR temp, res, dc (1.0 when the flag is HIGH), vdd
 /// fn 0: reads [temp, res, dc, vdd] writes [W0..W3]
 pub struct Globals;
-static GLOBALS: OnceLock<CallModule> = OnceLock::new();
+static GLOBALS: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl Globals {
     /// The shape of `Globals`, built once and shared by every instance.
@@ -238,7 +238,7 @@ impl Globals {
     }
 
     /// The module of `Globals`, built once from its shape.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<Globals>(&GLOBALS, "Globals")
     }
 }
@@ -273,7 +273,7 @@ impl DeviceImplementation for Globals {
 /// pins: settle=0 (GLOBAL SETTLE event)
 /// reaction 0: on [settle] reads [TIME]
 pub struct SettleTime;
-static SETTLE_TIME: OnceLock<CallModule> = OnceLock::new();
+static SETTLE_TIME: OnceLock<RawDeviceType> = OnceLock::new();
 thread_local! {
     static SETTLES: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
 }
@@ -296,7 +296,7 @@ impl SettleTime {
     }
 
     /// The module of `SettleTime`, built once from its shape.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<SettleTime>(&SETTLE_TIME, "SettleTime")
     }
 }
@@ -329,7 +329,7 @@ impl DeviceImplementation for SettleTime {
 /// pins: at=0 (PARAM F64, default 1 µs); start=1 (GLOBAL START event); out=2 (PORT event)
 /// reaction 0: on [start] reads [at] writes [S0 {out}]; fires `out` after `at`
 pub struct Delay;
-static DELAY: OnceLock<CallModule> = OnceLock::new();
+static DELAY: OnceLock<RawDeviceType> = OnceLock::new();
 const ONE_US: [u8; 8] = 1e-6f64.to_le_bytes();
 
 impl Delay {
@@ -348,7 +348,7 @@ impl Delay {
     }
 
     /// The module of `Delay`, built once from its shape.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<Delay>(&DELAY, "Delay")
     }
 }
@@ -380,7 +380,7 @@ impl DeviceImplementation for Delay {
 /// Ends the analysis when `go` fires.
 /// pins: go=0 (PORT event)   reaction 0: on [go]; returns FINISH
 pub struct Finisher;
-static FINISHER: OnceLock<CallModule> = OnceLock::new();
+static FINISHER: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl Finisher {
     /// The shape of `Finisher`, built once and shared by every instance.
@@ -394,7 +394,7 @@ impl Finisher {
     }
 
     /// The module of `Finisher`, built once from its shape.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<Finisher>(&FINISHER, "Finisher")
     }
 }
@@ -425,7 +425,7 @@ impl DeviceImplementation for Finisher {
 /// pins: p=0 (PORT continuous)   terms: T0 FLOW{p, GROUND}   traces: W0 (BYTE)
 /// fn 0: reads [p] writes [T0, W0] partials (0<-0); W0 <- [1]
 pub struct ConductanceTracer;
-static TRACER: OnceLock<CallModule> = OnceLock::new();
+static TRACER: OnceLock<RawDeviceType> = OnceLock::new();
 const TRACER_G: f64 = 1.0e-3;
 
 impl ConductanceTracer {
@@ -445,7 +445,7 @@ impl ConductanceTracer {
     }
 
     /// The module of `ConductanceTracer`, built once from its shape.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<ConductanceTracer>(&TRACER, "ConductanceTracer")
     }
 }
@@ -478,7 +478,7 @@ impl DeviceImplementation for ConductanceTracer {
 /// pins: p=0, n=1 (PORT)   terms: T0 FLOW{p, n}
 /// fn 0: reads [p, n, TIME] writes [T0] partials (0<-0) (0<-1)
 pub struct FlakyConductance;
-static FLAKY: OnceLock<CallModule> = OnceLock::new();
+static FLAKY: OnceLock<RawDeviceType> = OnceLock::new();
 thread_local! {
     static FAULT_WINDOW: std::cell::Cell<Option<(f64, f64)>> = const { std::cell::Cell::new(None) };
     static FAULTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -514,7 +514,7 @@ impl FlakyConductance {
     }
 
     /// The module of `FlakyConductance`, built once from its shape.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<FlakyConductance>(&FLAKY, "FlakyG")
     }
 }
@@ -552,7 +552,7 @@ impl DeviceImplementation for FlakyConductance {
 /// pins: cap=0 (PARAM F64, default 1 ns); p=1 (PORT continuous)
 /// watches: W0 CAP;  fn 0: reads [p, cap] writes [W0]; W0 <- cap
 pub struct Capped;
-static CAPPED: OnceLock<CallModule> = OnceLock::new();
+static CAPPED: OnceLock<RawDeviceType> = OnceLock::new();
 const ONE_NS: [u8; 8] = 1e-9f64.to_le_bytes();
 
 impl Capped {
@@ -570,7 +570,7 @@ impl Capped {
     }
 
     /// The module of `Capped`, built once from its shape.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<Capped>(&CAPPED, "Capped")
     }
 }
@@ -620,7 +620,7 @@ impl DeviceImplementation for Capped {
 /// reaction 1 "edge": on [tick] reads [hi, period] writes [S0 {hi}, S1 {tick, REPLACE}];
 ///   hi <- not hi, no delay; tick after period/2
 pub struct ClockSource;
-static CLOCK: OnceLock<CallModule> = OnceLock::new();
+static CLOCK: OnceLock<RawDeviceType> = OnceLock::new();
 const ONE_MS: [u8; 8] = 1e-3f64.to_le_bytes();
 
 impl ClockSource {
@@ -663,7 +663,7 @@ impl ClockSource {
     }
 
     /// The module of `ClockSource`, built once from its shape.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<ClockSource>(&CLOCK, "ClockSrc")
     }
 }
@@ -715,7 +715,7 @@ impl DeviceImplementation for ClockSource {
 /// fn 0 "rise": as the flip-flop's, writes [rise]
 /// reaction 0: on [rise] reads [q] writes [S0 {q}]; q <- not q, no delay
 pub struct ToggleFlipFlop;
-static TOGGLE: OnceLock<CallModule> = OnceLock::new();
+static TOGGLE: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl ToggleFlipFlop {
     /// The shape of `ToggleFlipFlop`, built once and shared by every instance.
@@ -739,7 +739,7 @@ impl ToggleFlipFlop {
     }
 
     /// The module of `ToggleFlipFlop`, built once from its shape.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<ToggleFlipFlop>(&TOGGLE, "ToggleDff")
     }
 }

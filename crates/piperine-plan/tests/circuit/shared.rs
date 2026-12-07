@@ -7,7 +7,7 @@ use std::any::TypeId;
 use std::sync::Arc;
 
 use piperine_abi::caller::DeviceHandle;
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_interpreter::Interpreter;
 use piperine_ir::{BodyId, Ir};
 use piperine_plan::{BodyPlan, Modules, PlanNetlist};
@@ -59,7 +59,7 @@ struct Supplier {
 }
 
 impl Modules for Supplier {
-    fn module(&self, body: BodyId) -> Option<&'static CallModule> {
+    fn module(&self, body: BodyId) -> Option<&'static RawDeviceType> {
         let name = self.from.ir().body(body).name();
         if self.withheld.contains(&name) { None } else { self.from.module(body) }
     }

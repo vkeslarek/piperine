@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::lens::FunctionFrameLens;
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::FunctionIndex;
 use piperine_abi::shape::specification::{ContinuousPinSpecification, Linkage};
@@ -13,7 +13,7 @@ use crate::examples::ShapeParts;
 
 /// A device whose shape declares no param: one port and nothing else.
 pub struct Mute;
-static MUTE: OnceLock<CallModule> = OnceLock::new();
+static MUTE: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl DeviceImplementation for Mute {
     fn default_shape() -> &'static SharedShape {
@@ -32,7 +32,7 @@ impl DeviceImplementation for Mute {
 
 impl Mute {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<Mute>(&MUTE, "Mute")
     }
 }

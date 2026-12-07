@@ -11,41 +11,12 @@ use piperine_abi::raw::*;
 #[test]
 fn every_constant_has_its_pinned_value() {
     let groups: &[(&str, &[(u32, u32)])] = &[
-        ("kind", &[(kind::CONTINUOUS, 1), (kind::DISCRETE, 2), (kind::EVENT, 3)]),
-        ("role", &[(role::PORT, 1), (role::PARAM, 2), (role::GLOBAL, 3), (role::PRIVATE, 4)]),
-        ("global", &[
-            (global::TEMPERATURE, 1), (global::RESOLUTION, 2), (global::DC, 3), (global::TRAN, 4),
-            (global::AC, 5), (global::NOISE, 6), (global::START, 7), (global::SETTLE, 8),
-            (global::NAMED, 9), (global::TEMPERATURE_GIVEN, 10),
-        ]),
-        ("pin_flag", &[
-            (pin_flag::STRUCTURAL, 1), (pin_flag::OPTIONAL, 2), (pin_flag::HAS_INIT, 4),
-            (pin_flag::HAS_CHECK, 8), (pin_flag::QUIET, 16), (pin_flag::RECORD, 32),
-            (pin_flag::RELAX, 64),
-        ]),
         ("leaf", &[
             (leaf::BOOL, 1), (leaf::U8, 2), (leaf::U16, 3), (leaf::U32, 4), (leaf::U64, 5),
             (leaf::I8, 6), (leaf::I16, 7), (leaf::I32, 8), (leaf::I64, 9), (leaf::F32, 10),
             (leaf::F64, 11),
         ]),
-        ("op", &[(op::FLOW, 1), (op::DDT, 2), (op::DELAY, 3)]),
-        ("input", &[(input::LIMIT, 1), (input::NOISE, 2), (input::STIM, 3)]),
-        ("watch", &[(watch::VAR, 1), (watch::CROSS, 2), (watch::CAP, 3), (watch::TRACE, 4)]),
-        ("cell", &[
-            (cell::PIN, 1), (cell::TERM, 2), (cell::INPUT, 3), (cell::WATCH, 4), (cell::AMBIENT, 5),
-        ]),
-        ("part", &[
-            (part::VALUE, 1), (part::PREVIOUS, 2), (part::CHANGED, 3), (part::TIME, 4),
-            (part::LAST, 5), (part::AGE, 6), (part::PROPOSED, 7), (part::LIMITED, 8),
-            (part::PSD, 9), (part::RE, 10), (part::IM, 11),
-        ]),
-        ("ambient", &[
-            (ambient::TIME, 1), (ambient::FREQ, 2), (ambient::STATIC, 3), (ambient::GMIN, 4),
-            (ambient::SOURCE_SCALE, 5), (ambient::TICK, 6), (ambient::HORIZON, 7),
-        ]),
-        ("fn_flag", &[(fn_flag::OWNS_CORRECTION, 1)]),
         ("reaction_flag", &[(reaction_flag::IRREVERSIBLE, 1)]),
-        ("statement_flag", &[(statement_flag::LATER, 1), (statement_flag::REPLACE, 2)]),
         ("status", &[(status::OK, 1), (status::FAULT, 2), (status::RESHAPE, 3), (status::FINISH, 4)]),
     ];
     for (name, pairs) in groups {
@@ -56,23 +27,23 @@ fn every_constant_has_its_pinned_value() {
         ContractReading::assert_group(name, &values);
     }
     assert_eq!(GROUND, u32::MAX);
-    assert_eq!(DEFAULT, u32::MAX - 1);
-    assert_ne!(GROUND, DEFAULT);
+    assert_eq!(SESSION_DEFAULT, u32::MAX - 1);
+    assert_ne!(GROUND, SESSION_DEFAULT);
     assert_eq!(MAJOR, 1);
     // the contract is unreleased: major 1, edited in place, minor 0 (abi.md §3)
     assert_eq!(MINOR, 0);
     assert_eq!(SYMBOL, "piperine_abi_1");
-    assert_eq!(NOTE_TEXT, 248);
+    assert_eq!(RawFailureMessage::TEXT_CAPACITY, 248);
 }
 
 #[test]
-fn the_host_has_one_commit() {
-    // EU-16 AC 2 (abi.md §2 entry 6): the solver's `Host` is its `size`, `commit` and, since arrays of carriers
-    // (CV-27, QC1: appended in place at minor 0), `commit_element`: no `commit_with`, no commit flags, so it is 24
-    // bytes and the contract is minor 0. Superseded here: it read "16 bytes, the one commit".
-    assert_eq!(size_of::<Host>(), 24);
-    assert_eq!(core::mem::offset_of!(Host, commit), 8);
-    assert_eq!(core::mem::offset_of!(Host, commit_element), 16);
+fn the_commit_queue_has_one_commit() {
+    // ABI §15: the reaction's handle on the commit queue is its `size` and its one `commit` entry, which names the
+    // element of its target (0 for a single value and for an event pin): no second entry for arrays, so it is 16
+    // bytes and the contract is minor 0. Superseded here: the present `Host` was 24 bytes, `commit` and
+    // `commit_element`.
+    assert_eq!(size_of::<RawCommitQueue>(), 16);
+    assert_eq!(core::mem::offset_of!(RawCommitQueue, commit), 8);
     assert_eq!(MINOR, 0);
 }
 
@@ -169,14 +140,14 @@ fn a_list_whose_stride_is_below_its_element_is_refused() {
 fn raw_views_have_no_public_pointer_field() {
     let raw = ContractReading::raw_sources();
     for field in [
-        "pub ptr:", "pub len: usize", "pub stride:", "pub prototype:", "pub data:", "pub create:", "pub destroy:",
-        "pub eval:", "pub react:",
+        "pub ptr:", "pub len: usize", "pub stride:", "pub default_shape:", "pub data:", "pub create:", "pub destroy:",
+        "pub evaluate:", "pub react:",
     ] {
         let found: Vec<&str> = raw.lines().filter(|l| l.trim_start().starts_with(field)).collect();
         assert!(found.is_empty(), "raw.rs exposes `{field}`: {found:?}");
     }
     let unsafe_constructors = raw.lines().filter(|l| l.contains("pub const unsafe fn from_raw_parts")).count();
-    assert_eq!(unsafe_constructors, 4, "Str, Bytes, List and Module each have one unsafe constructor");
+    assert_eq!(unsafe_constructors, 4, "Str, Bytes, List and RawDeviceType each have one unsafe constructor");
     // Safe code builds only valid views.
     let s = Str::from_static("abc");
     assert_eq!((s.as_str(), s.len()), ("abc", 3));

@@ -1,5 +1,5 @@
 //! The compiled design as modules and a circuit (checks C26, C27, C28, C29, C105): each running body is bound to the module the library gives
-//! under its name, as the interpreter binds its own; every loaded prototype equals the plan's
+//! under its name, as the interpreter binds its own; every loaded default shape equals the plan's
 //! shape entry by entry; a library whose shape differs from its plan is refused naming the entry;
 //! a panic in compiled code comes back as a fault with its message and the instance answers the
 //! next call; and the compiled divider solves to the divider ratio, as the interpreter's does.
@@ -9,7 +9,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::sync::{Arc, Mutex};
 
 use piperine_abi::caller::DeviceHandle;
-use piperine_abi::raw::{CallModule, List, RawRead, RawShape, RawWrite, status};
+use piperine_abi::raw::{List, RawDeviceType, RawRead, RawShape, RawWrite, status};
 use piperine_interpreter::Interpreter;
 use piperine_ir::{Ir, IrBuilder, NodeRef};
 use piperine_plan::{BodyPlan, Modules};
@@ -88,8 +88,8 @@ fn modules_come_through_the_symbol_and_bind_like_the_interpreter() {
         running += 1;
         assert_eq!(ours.name().as_str(), body.name());
         assert!(std::ptr::eq(ours, compiled.loaded().module(body.name()).expect("in the library")), "through the symbol");
-        let pins = |m: &CallModule| -> Vec<(String, &str, u32)> {
-            let shape = m.prototype();
+        let pins = |m: &RawDeviceType| -> Vec<(String, &str, u32)> {
+            let shape = m.default_shape();
             let continuous = LoadedItems::items(&shape.continuous_pins).into_iter().map(|p| (p.name.as_str().to_string(), "continuous", p.linkage.linkage_kind));
             let discrete = LoadedItems::items(&shape.discrete_pins).into_iter().map(|p| (p.name.as_str().to_string(), "discrete", p.linkage.linkage_kind));
             let event = LoadedItems::items(&shape.event_pins).into_iter().map(|p| (p.name.as_str().to_string(), "event", p.linkage.linkage_kind));
@@ -164,7 +164,7 @@ fn loaded_shapes_equal_the_plans_entry_by_entry() {
     for body in ir.bodies() {
         let module = Modules::module(&compiled, body.id()).unwrap_or_else(|| panic!("{} has a module", body.name()));
         let plan = BodyPlan::build(body).expect("the body plans");
-        let (want, got) = (Entries::of(plan.shape()), Entries::of(module.prototype()));
+        let (want, got) = (Entries::of(plan.shape()), Entries::of(module.default_shape()));
         assert!(want.len() > 3, "{}: a shape with entries", body.name());
         assert_eq!(got, want, "{}", body.name());
         checked += 1;

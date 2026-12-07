@@ -5,7 +5,7 @@
 use std::fmt;
 use std::sync::Arc;
 
-use crate::raw::{ArrayView, RawShape};
+use crate::raw::{RawArrayView, RawShape};
 use crate::shape::index::{
     ContinuousPinIndex, CrossingIndex, DiscretePinIndex, EventPinIndex, FunctionIndex, LimitIndex, OperatingPointVariableIndex, ReactionIndex,
     SmallSignalSourceIndex, TermIndex, TraceIndex,
@@ -316,7 +316,7 @@ impl AspectLengths<'_> {
     pub(crate) fn length_of(rows: &impl SizedRows, aspect: Aspect, index: u32, element: u64) -> Option<u32> {
         let row = index as usize;
         match aspect {
-            Aspect::DiscretePinValue | Aspect::DiscretePinPrevious if element == Read::WHOLE_ARRAY => Some(size_of::<ArrayView>() as u32),
+            Aspect::DiscretePinValue | Aspect::DiscretePinPrevious if element == Read::WHOLE_ARRAY => Some(size_of::<RawArrayView>() as u32),
             Aspect::DiscretePinValue | Aspect::DiscretePinPrevious => rows.discrete_pin_size(row),
             Aspect::SmallSignalSourceStrength => rows.small_signal_source_kind(row).map(SmallSignalSourceKind::strength_bytes),
             Aspect::OperatingPointVariableValue => rows.operating_point_variable_size(row),
@@ -514,7 +514,7 @@ mod tests {
         reaction.read::<u8>(Read::discrete_pin_value(memory).whole_array());
         builder.reaction(reaction);
         let Some(ShapeRefused::ByteLength(mismatch)) = builder.freeze().err() else { panic!("a whole-array read of one byte is refused") };
-        assert_eq!((mismatch.expected, mismatch.given), (Some(size_of::<ArrayView>() as u32), 1));
+        assert_eq!((mismatch.expected, mismatch.given), (Some(size_of::<RawArrayView>() as u32), 1));
     }
 
     #[test]

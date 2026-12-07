@@ -9,7 +9,7 @@
 pub mod cross;
 pub mod reaction;
 
-use piperine_abi::raw::part;
+use piperine_abi::raw::aspect;
 use piperine_ir::{Body, EventSource, Ir, ValueType};
 use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget};
 
@@ -158,7 +158,7 @@ impl<'a> DigitalPrinter<'a> {
                 None => return Ok(None),
             },
             // a constant element is read like a scalar pin: its bytes, or its `CHANGED` byte
-            PlanSource::Element(c, _, part::CHANGED) if self.body.carriers().get(c as usize).is_some() => format!("let {name} = {};", FrameAccess::flag(cx, i)),
+            PlanSource::Element(c, _, aspect::DISCRETE_PIN_CHANGED) if self.body.carriers().get(c as usize).is_some() => format!("let {name} = {};", FrameAccess::flag(cx, i)),
             PlanSource::Element(c, ..) => match self.body.carriers().get(c as usize) {
                 Some(carrier) => pin(&carrier.value_type)?,
                 None => return Ok(None),
@@ -260,7 +260,7 @@ impl<'a> DigitalPrinter<'a> {
                     EventSource::Settle => (self.names.read_name(PlanSource::Settle), "the settle phase runs".to_string()),
                     // §13 rule 9: the element's own `CHANGED` byte, gated by the guard
                     EventSource::ElementChanged { carrier, element } => (
-                        self.names.read_name(PlanSource::Element(carrier, element, part::CHANGED)),
+                        self.names.read_name(PlanSource::Element(carrier, element, aspect::DISCRETE_PIN_CHANGED)),
                         format!("element {element} of carrier {} changed", self.carrier_name(carrier)),
                     ),
                 };

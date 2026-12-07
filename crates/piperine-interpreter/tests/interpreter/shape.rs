@@ -74,7 +74,7 @@ fn a_held_node_gives_has_initial_value() {
     // `RcHeld.out` is held at 0 V; `Quiet.s` at 0.25 V.
     let held = Interpreter::new(Arc::new(HandCircuits::rc_held())).expect("checked");
     let top = held.ir().top().body().id();
-    let shape = held.module(top).expect("a body with a held node has a module").prototype();
+    let shape = held.module(top).expect("a body with a held node has a module").default_shape();
     let view = View { shape };
     assert_eq!(view.continuous_pin_names(), ["vin", "out"]);
     let (vin, out) = (shape.continuous_pins.get(0).unwrap(), shape.continuous_pins.get(1).unwrap());
@@ -83,7 +83,7 @@ fn a_held_node_gives_has_initial_value() {
     assert_eq!(out.hold_potential.to_le_bytes(), 0.0f64.to_le_bytes());
 
     let quiet = Odd::quiet();
-    let s = quiet.module("Quiet").prototype().continuous_pins.get(0).copied().unwrap();
+    let s = quiet.module("Quiet").default_shape().continuous_pins.get(0).copied().unwrap();
     assert_eq!(s.present & Cells::HOLD, Cells::HOLD);
     assert_eq!(s.hold_potential.to_le_bytes(), 0.25f64.to_le_bytes());
 }
@@ -92,7 +92,7 @@ fn a_held_node_gives_has_initial_value() {
 fn pins_come_in_the_declared_order() {
     let m = Models::all();
     let names = |body: &str| {
-        let view = View { shape: m.module(body).prototype() };
+        let view = View { shape: m.module(body).default_shape() };
         let continuous = view.continuous_pin_names().iter().map(|s| s.to_string()).collect::<Vec<_>>();
         let discrete = view.discrete_pin_names().iter().map(|s| s.to_string()).collect::<Vec<_>>();
         (continuous, discrete)
@@ -104,7 +104,7 @@ fn pins_come_in_the_declared_order() {
     assert_eq!(names("Isource"), pair(&["p", "n"], &["dc", "ac"]));
     assert_eq!(names("Diode"), pair(&["a", "k"], &["is", "n", "cj0", "temperature", "temperature_given", "check:is", "check:n", "check:cj0"]));
 
-    let diode = m.module("Diode").prototype();
+    let diode = m.module("Diode").default_shape();
     let discrete = |i: usize| diode.discrete_pins.get(i).copied().unwrap();
     // params: discrete parameters of F64 with their defaults
     for (i, default) in [(0, 1e-14), (1, 1.0), (2, 0.0)] {
@@ -125,19 +125,19 @@ fn pins_come_in_the_declared_order() {
     assert_eq!((t.linkage.linkage_kind, t.layout.size), (linkage_kind::TEMPERATURE, 8));
 
     // a param with no default has no initial value
-    let r = m.module("Resistor").prototype().discrete_pins.get(0).copied().unwrap();
+    let r = m.module("Resistor").default_shape().discrete_pins.get(0).copied().unwrap();
     assert_eq!((r.linkage.linkage_kind, r.present & Cells::INITIAL), (linkage_kind::PARAMETER, 0));
     assert!(r.initial_value.is_empty());
 
     // the private flow pin of a potential branch
-    let f = m.module("Vsource").prototype().continuous_pins.get(2).copied().unwrap();
+    let f = m.module("Vsource").default_shape().continuous_pins.get(2).copied().unwrap();
     assert_eq!(f.linkage.linkage_kind, linkage_kind::PRIVATE);
 }
 
 #[test]
 fn a_flow_branch_declares_flow_and_ddt_terms() {
     let m = Models::all();
-    let terms = |body: &str| View { shape: m.module(body).prototype() }.terms();
+    let terms = |body: &str| View { shape: m.module(body).default_shape() }.terms();
     let t = |name: &str, o: u32, p: &str, n: &str| (name.to_string(), o, p.to_string(), n.to_string());
     assert_eq!(terms("Resistor"), [t("b0.flow", term_operator::DIRECT, "p", "n")]);
     assert_eq!(terms("Capacitor"), [t("b0.charge", term_operator::TIME_DERIVATIVE, "p", "n")]);
@@ -148,7 +148,7 @@ fn a_flow_branch_declares_flow_and_ddt_terms() {
 #[test]
 fn a_potential_branch_declares_its_pin_and_two_terms() {
     let m = Models::all();
-    let view = View { shape: m.module("Vsource").prototype() };
+    let view = View { shape: m.module("Vsource").default_shape() };
     let t = |name: &str, p: &str, n: &str| (name.to_string(), term_operator::DIRECT, p.to_string(), n.to_string());
     assert_eq!(view.terms(), [t("b0.flow", "p", "n"), t("b0.eq", "b0.flow", "GROUND")]);
 }
@@ -156,8 +156,8 @@ fn a_potential_branch_declares_its_pin_and_two_terms() {
 #[test]
 fn sites_declare_limit_and_stimulus_inputs() {
     let m = Models::all();
-    let limits = |body: &str| View { shape: m.module(body).prototype() }.limit_names().iter().map(|s| s.to_string()).collect::<Vec<_>>();
-    let sources = |body: &str| View { shape: m.module(body).prototype() }.small_signal_sources();
+    let limits = |body: &str| View { shape: m.module(body).default_shape() }.limit_names().iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let sources = |body: &str| View { shape: m.module(body).default_shape() }.small_signal_sources();
     assert_eq!((limits("Diode"), sources("Diode")), (vec!["vd".to_string()], vec![]));
     assert_eq!((limits("Vsource"), sources("Vsource")), (vec![], vec![("ac".to_string(), small_signal_source_kind::STIMULUS)]));
     assert_eq!((limits("Isource"), sources("Isource")), (vec![], vec![("ac".to_string(), small_signal_source_kind::STIMULUS)]));
@@ -180,7 +180,7 @@ fn a_value_of_the_wrong_layout_faults_naming_the_param() {
 fn a_block_without_contributions_gives_no_term() {
     let quiet = Odd::quiet();
     let module = quiet.module("Quiet");
-    let shape = module.prototype();
+    let shape = module.default_shape();
     assert_eq!((shape.terms.len(), shape.functions.len(), shape.limits.len() + shape.small_signal_sources.len()), (0, 0, 0));
     assert!(DeviceHandle::create(module, &[]).is_ok(), "the instance binds");
 }
@@ -190,7 +190,7 @@ fn a_held_node_without_analog_is_ports_only() {
     let held = Interpreter::new(Arc::new(HandCircuits::rc_held())).expect("checked");
     let top = held.ir().top().body();
     assert!(top.analog().is_none());
-    let shape = held.module(top.id()).expect("a held node gives a module").prototype();
+    let shape = held.module(top.id()).expect("a held node gives a module").default_shape();
     assert_eq!((shape.continuous_pins.len(), shape.discrete_pins.len(), shape.event_pins.len()), (2, 0, 0));
     assert!(shape.continuous_pins.iter().all(|p| p.linkage.linkage_kind == linkage_kind::PORT));
     let inputs = shape.limits.len() + shape.small_signal_sources.len();
@@ -247,11 +247,11 @@ impl Cells {
     fn every_shape(m: &Models, quiet: &Models, held: &Interpreter) -> Vec<(String, &'static RawShape<'static>)> {
         let mut shapes: Vec<(String, &'static RawShape<'static>)> = ["Resistor", "Capacitor", "Vsource", "Isource", "Diode"]
             .iter()
-            .map(|n| (n.to_string(), m.module(n).prototype()))
+            .map(|n| (n.to_string(), m.module(n).default_shape()))
             .collect();
-        shapes.push(("Quiet".into(), quiet.module("Quiet").prototype()));
+        shapes.push(("Quiet".into(), quiet.module("Quiet").default_shape()));
         let top = held.ir().top().body().id();
-        shapes.push(("RcHeld".into(), held.module(top).expect("held top").prototype()));
+        shapes.push(("RcHeld".into(), held.module(top).expect("held top").default_shape()));
         shapes
     }
 }
@@ -259,17 +259,17 @@ impl Cells {
 #[test]
 fn one_function_per_site_and_one_for_terms() {
     let m = Models::all();
-    let names = |body: &str| View { shape: m.module(body).prototype() }.function_names().iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let names = |body: &str| View { shape: m.module(body).default_shape() }.function_names().iter().map(|s| s.to_string()).collect::<Vec<_>>();
     assert_eq!(names("Diode"), ["limit:vd", "terms", "check:is", "check:n", "check:cj0"]);
     assert_eq!(names("Vsource"), ["stim:0", "terms"]);
     assert_eq!(names("Isource"), ["stim:0", "terms"]);
     assert_eq!(names("Resistor"), ["terms", "check:r"]);
     assert_eq!(names("Capacitor"), ["terms", "check:c"]);
     // what each writes
-    let diode = View { shape: m.module("Diode").prototype() };
+    let diode = View { shape: m.module("Diode").default_shape() };
     assert_eq!(diode.function("limit:vd").1, [Cells::write(aspect::LIMIT_PROPOSED, 0), Cells::write(aspect::LIMIT_VALUE, 0)]);
     assert_eq!(diode.function("terms").1, [Cells::write(aspect::TERM_VALUE, 0), Cells::write(aspect::TERM_VALUE, 1)]);
-    let vsource = View { shape: m.module("Vsource").prototype() };
+    let vsource = View { shape: m.module("Vsource").default_shape() };
     assert_eq!(vsource.function("stim:0").1, [Cells::write(aspect::SMALL_SIGNAL_SOURCE_STRENGTH, 0)], "the strength, real and imaginary parts");
     assert_eq!(vsource.function("terms").1, [Cells::write(aspect::TERM_VALUE, 0), Cells::write(aspect::TERM_VALUE, 1)]);
 }
@@ -278,7 +278,7 @@ fn one_function_per_site_and_one_for_terms() {
 fn reads_and_partials_are_the_dependency_sets() {
     let m = Models::all();
     // Diode continuous pins: a=0 k=1; discrete pins: is=0 n=1 cj0=2 temperature=3 temperature_given=4; limit vd=0.
-    let diode = View { shape: m.module("Diode").prototype() };
+    let diode = View { shape: m.module("Diode").default_shape() };
     let (reads, _, partials) = diode.function("limit:vd");
     assert_eq!(
         reads,
@@ -311,18 +311,18 @@ fn reads_and_partials_are_the_dependency_sets() {
     assert_eq!(partials, [Cells::partial(0, 0), Cells::partial(1, 0)], "flow and charge against vd");
 
     // Resistor continuous pins: p=0 n=1; discrete pins: r=0. No partial against the param.
-    let (reads, _, partials) = View { shape: m.module("Resistor").prototype() }.function("terms");
+    let (reads, _, partials) = View { shape: m.module("Resistor").default_shape() }.function("terms");
     assert_eq!(reads, [Cells::continuous(0), Cells::continuous(1), Cells::discrete(0)]);
     assert_eq!(partials, [Cells::partial(0, 0), Cells::partial(0, 1)]);
 
     // Capacitor continuous pins: p=0 n=1; discrete pins: c=0.
-    let (reads, _, partials) = View { shape: m.module("Capacitor").prototype() }.function("terms");
+    let (reads, _, partials) = View { shape: m.module("Capacitor").default_shape() }.function("terms");
     assert_eq!(reads, [Cells::continuous(0), Cells::continuous(1), Cells::discrete(0)]);
     assert_eq!(partials, [Cells::partial(0, 0), Cells::partial(0, 1)]);
 
     // Vsource continuous pins: p=0 n=1 b0.flow=2; discrete pins: dc=0 ac=1; source ac=0. The stimulus reads its
     // magnitude.
-    let vsource = View { shape: m.module("Vsource").prototype() };
+    let vsource = View { shape: m.module("Vsource").default_shape() };
     let (reads, _, partials) = vsource.function("stim:0");
     assert_eq!(reads, [Cells::discrete(1)]);
     assert!(partials.is_empty());
@@ -343,7 +343,7 @@ fn reads_and_partials_are_the_dependency_sets() {
     assert_eq!(partials, [Cells::partial(0, 2), Cells::partial(1, 0), Cells::partial(1, 1), Cells::partial(1, 3)]);
 
     // Isource continuous pins: p=0 n=1; discrete pins: dc=0 ac=1: its flow term reads no pin.
-    let (reads, _, partials) = View { shape: m.module("Isource").prototype() }.function("terms");
+    let (reads, _, partials) = View { shape: m.module("Isource").default_shape() }.function("terms");
     assert_eq!(reads, [Cells::read(aspect::SMALL_SIGNAL_SOURCE_VALUE, 0), Cells::discrete(0), Cells::discrete(1), Cells::ambient(aspect::SOURCE_SCALE)]);
     assert_eq!(partials, [Cells::partial(0, 0)]);
 }
@@ -351,7 +351,7 @@ fn reads_and_partials_are_the_dependency_sets() {
 #[test]
 fn every_entry_carries_its_origin() {
     let m = Models::all();
-    let diode = m.module("Diode").prototype();
+    let diode = m.module("Diode").default_shape();
     let continuous: Vec<&str> = diode.continuous_pins.iter().map(|p| p.origin.as_str()).collect();
     assert_eq!(continuous, ["devices.msl:31:18", "devices.msl:31:33"]);
     let discrete: Vec<&str> = diode.discrete_pins.iter().map(|p| p.origin.as_str()).collect();
@@ -366,7 +366,7 @@ fn every_entry_carries_its_origin() {
         "the site, the body, then each param with a where"
     );
 
-    let vsource = m.module("Vsource").prototype();
+    let vsource = m.module("Vsource").default_shape();
     assert_eq!(vsource.continuous_pins.get(2).unwrap().origin.as_str(), "devices.msl:21:30", "the private pin: its contribution");
     assert_eq!(vsource.small_signal_sources.get(0).unwrap().origin.as_str(), "devices.msl:21:62");
     assert_eq!(vsource.functions.get(0).unwrap().origin.as_str(), "devices.msl:21:62");
@@ -420,7 +420,7 @@ fn no_function_writes_a_limit_and_a_term() {
 #[test]
 fn a_where_declares_a_check_pin_and_function() {
     let m = Models::all();
-    let resistor = m.module("Resistor").prototype();
+    let resistor = m.module("Resistor").default_shape();
     let view = View { shape: resistor };
     assert_eq!((view.continuous_pin_names(), view.discrete_pin_names()), (vec!["p", "n"], vec!["r", "check:r"]));
     let r = resistor.discrete_pins.get(0).copied().unwrap();
@@ -435,11 +435,11 @@ fn a_where_declares_a_check_pin_and_function() {
     assert_eq!(writes, [Cells::write(aspect::DISCRETE_PIN_VALUE, 1)]);
     assert!(partials.is_empty());
     // a param with no `where` has neither
-    let vsource = m.module("Vsource").prototype();
+    let vsource = m.module("Vsource").default_shape();
     assert!(vsource.discrete_pins.iter().all(|p| p.flags & discrete_pin_flag::WHERE_CONDITION == 0));
     assert!(View { shape: vsource }.function_names().iter().all(|n| !n.starts_with("check:")));
     // the diode's three
-    let diode = View { shape: m.module("Diode").prototype() };
+    let diode = View { shape: m.module("Diode").default_shape() };
     for p in ["is", "n", "cj0"] {
         let (reads, writes, _) = diode.function(&format!("check:{p}"));
         assert_eq!(reads, [Cells::discrete(diode.discrete_pin_index(p))]);
@@ -466,7 +466,7 @@ impl Check {
 
     /// The index of `check:r` among the resistor's functions.
     fn index(m: &Models) -> u32 {
-        let names: Vec<String> = View { shape: m.module("Resistor").prototype() }.function_names().iter().map(|s| s.to_string()).collect();
+        let names: Vec<String> = View { shape: m.module("Resistor").default_shape() }.function_names().iter().map(|s| s.to_string()).collect();
         names.iter().position(|n| n == "check:r").expect("check:r") as u32
     }
 }

@@ -8,7 +8,7 @@ use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::solver_devices::abi_sensitivity::{DiscreteConductance};
 use piperine_device_fixtures::circuits::CircuitBuilding;
 
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_digital_solver::engine::{EngineHorizon, EngineMode};
 use piperine_digital_solver::tick::DigitalTick;
 use piperine_solver::abi::{AnalogReference, ParamValue, BindPort};
@@ -106,7 +106,7 @@ struct SensitivityDivider;
 impl SensitivityDivider {
 
     /// The gd helper `gd`.
-    fn discrete_conductance() -> &'static CallModule {
+    fn discrete_conductance() -> &'static RawDeviceType {
         DiscreteConductance::module()
     }
 

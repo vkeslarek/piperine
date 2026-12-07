@@ -51,15 +51,15 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | Crate | Integration targets | Tests in them | Unit tests (in `src/`) | Targets with 3 tests or fewer | Test lines (`tests/`) | Run s |
 |---|---|---|---|---|---|---|
 | `piperine` | 4 | 428 | 0 | 1 | 12808 | 135 |
-| `piperine-abi` | 2 | 69 | 102 | 0 | 3541 | 0 |
+| `piperine-abi` | 2 | 69 | 100 | 0 | 3496 | 0 |
 | `piperine-abi-macros` | 1 | 4 | 73 | 0 | 2724 | 0 |
 | `piperine-analog-solver` | 3 | 67 | 45 | 0 | 2270 | 0 |
 | `piperine-api` | 6 | 232 | 88 | 1 | 6577 | 172 |
 | `piperine-cli` | 3 | 142 | 14 | 0 | 3819 | 87 |
-| `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 526 | 0 |
+| `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 525 | 0 |
 | `piperine-digital-solver` | 3 | 159 | 2 | 0 | 4679 | 0 |
 | `piperine-heap-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
-| `piperine-interpreter` | 1 | 57 | 15 | 0 | 2753 | 0 |
+| `piperine-interpreter` | 1 | 57 | 15 | 0 | 2755 | 0 |
 | `piperine-ir` | 2 | 162 | 1 | 0 | 8107 | 0 |
 | `piperine-ir-fixtures` | 1 | 2 | 0 | 1 | 60 | 0 |
 | `piperine-language` | 17 | 1428 | 2 | 0 | 34764 | 249 |
@@ -67,13 +67,13 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | `piperine-numbers` | 2 | 22 | 0 | 0 | 2105 | 174 |
 | `piperine-numbers-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
 | `piperine-parity` | 11 | 608 | 49 | 0 | 16220 | 472 |
-| `piperine-plan` | 2 | 63 | 6 | 1 | 3337 | 0 |
+| `piperine-plan` | 2 | 63 | 6 | 1 | 3331 | 0 |
 | `piperine-project` | 1 | 53 | 0 | 0 | 1358 | 0 |
 | `piperine-repository-guards` | 9 | 97 | 83 | 1 | 3032 | 27 |
-| `piperine-solver` | 7 | 300 | 38 | 1 | 9923 | 1 |
+| `piperine-solver` | 7 | 300 | 38 | 1 | 9925 | 1 |
 | `piperine-transpile` | 5 | 117 | 63 | 0 | 8630 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **81** | **4007** | **566** | **6** | **123971** | **1377** |
+| **total** | **81** | **4007** | **564** | **6** | **123923** | **1377** |
 
 ## Difference
 

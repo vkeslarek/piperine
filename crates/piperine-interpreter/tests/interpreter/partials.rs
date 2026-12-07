@@ -5,7 +5,7 @@
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::{RawRead, RawShape, aspect, linkage_kind};
 use piperine_abi::shape::index::FunctionIndex;
-use piperine_abi::shape::present_frames::PresentFrameMap;
+use piperine_abi::shape::frame_lengths::FrameLengths;
 use piperine_abi::shape::view::ShapeView;
 use piperine_abi::verify::VerifyVerdict;
 
@@ -84,9 +84,9 @@ fn every_core_function_passes_verify_partials() {
         let handle = DeviceHandle::create(m.module(body), &[]).unwrap_or_else(|e| panic!("create {body}: {e}"));
         let shape = handle.shape();
         let view = ShapeView::of(shape).unwrap_or_else(|refused| panic!("{body}: {refused}"));
-        let frames = PresentFrameMap::of(&view);
+        let frames = FrameLengths::of(&view);
         for (k, f) in shape.functions.iter().enumerate() {
-            let lens = frames.read_lengths(FunctionIndex::at(k as u32)).expect("the function has read cells").to_vec();
+            let lens = frames.read_lengths_of(FunctionIndex::at(k as u32)).expect("the function has read cells").to_vec();
             let mut exact = 0;
             for (i, bias) in Bias::POINTS.iter().enumerate() {
                 let point: Vec<Vec<u8>> = f.reads.iter().zip(&lens).map(|(c, len)| bias.bytes(shape, c, *len)).collect();

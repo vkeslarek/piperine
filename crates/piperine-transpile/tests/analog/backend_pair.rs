@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use piperine_abi::caller::{CallError, DeviceHandle};
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_interpreter::Interpreter;
 use piperine_ir::{Ir, IrBuilder};
 use piperine_plan::Modules;
@@ -75,17 +75,17 @@ impl Both {
         self.compiled.ir().bodies().find(|b| b.name() == name).unwrap_or_else(|| panic!("no body `{name}`")).id()
     }
 
-    pub fn compiled_module(&self, name: &str) -> &'static CallModule {
+    pub fn compiled_module(&self, name: &str) -> &'static RawDeviceType {
         Modules::module(&self.compiled, self.body(name)).unwrap_or_else(|| panic!("`{name}` has no compiled module"))
     }
 
-    pub fn interpreter_module(&self, name: &str) -> &'static CallModule {
+    pub fn interpreter_module(&self, name: &str) -> &'static RawDeviceType {
         Modules::module(&self.interpreter, self.body(name)).unwrap_or_else(|| panic!("`{name}` has no interpreted module"))
     }
 
     /// An instance of each backend's module of `name`, at the defaults: `(interpreted, compiled)`.
     pub fn instances(&self, name: &str) -> (DeviceHandle, DeviceHandle) {
-        let make = |m: &'static CallModule, what: &str| DeviceHandle::create(m, &[]).unwrap_or_else(|e| panic!("create {what} `{name}`: {e}"));
+        let make = |m: &'static RawDeviceType, what: &str| DeviceHandle::create(m, &[]).unwrap_or_else(|e| panic!("create {what} `{name}`: {e}"));
         (make(self.interpreter_module(name), "interpreted"), make(self.compiled_module(name), "compiled"))
     }
 }
@@ -96,8 +96,8 @@ impl Written {
         let shape = h.shape();
         let f = shape.functions.get(k as usize).unwrap_or_else(|| panic!("no function {k}"));
         let view = piperine_abi::shape::view::ShapeView::of(shape).unwrap_or_else(|refused| panic!("{refused}"));
-        let frames = piperine_abi::shape::present_frames::PresentFrameMap::of(&view);
-        let lens = frames.write_lengths(piperine_abi::shape::index::FunctionIndex::at(k)).expect("write lens").to_vec();
+        let frames = piperine_abi::shape::frame_lengths::FrameLengths::of(&view);
+        let lens = frames.write_lengths_of(piperine_abi::shape::index::FunctionIndex::at(k)).expect("write lens").to_vec();
         let n = f.partials.len();
         let reads: Vec<&[u8]> = input.iter().map(Vec::as_slice).collect();
         let mut cells: Vec<Vec<u8>> = lens.iter().map(|len| vec![0u8; *len]).collect();

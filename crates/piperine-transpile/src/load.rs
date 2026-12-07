@@ -11,14 +11,14 @@
 //! 3. `Library.size` and `Library.minor` are read, and nothing else is, until both are accepted
 //!    (abi.md §12 "Versioning");
 //! 4. the handle is leaked: abi.md §12 says a library and its prototypes live until the process
-//!    ends, and the solver holds `&'static Module`s into it.
+//!    ends, and the solver holds `&'static RawDeviceType`s into it.
 //!
 //! The hash is checked on a file the cache keeps private (`0700`), so it cannot change between
 //! the check and the open except by the user's own hand.
 
 use std::path::{Path, PathBuf};
 
-use piperine_abi::raw::{self, BytesMut, Library, List, CallModule};
+use piperine_abi::raw::{self, BytesMut, List, RawDeviceType, RawLibrary};
 
 use crate::print::derive::SYMBOL as DERIVE_SYMBOL;
 
@@ -26,7 +26,7 @@ use crate::cache::{CacheEntry, CacheManifest};
 use crate::error::TranspileError;
 
 /// The type of `piperine_abi_1` (abi.md §2 entry 1).
-type Export = extern "C" fn() -> *const Library;
+type Export = extern "C" fn() -> *const RawLibrary;
 
 /// The type of `piperine_derive_3` (the transpiler's contract with its host, `print/derive.rs`):
 /// the function `k` of the design's derive plan over the bytes of the parent's params, writing the
@@ -38,7 +38,7 @@ type DeriveExport = for<'a> extern "C" fn(u32, List<'a, u8>, BytesMut<'a>) -> u3
 #[derive(Debug)]
 pub struct Loaded {
     file: PathBuf,
-    library: &'static Library,
+    library: &'static RawLibrary,
     /// `piperine_derive_3`, which a design that derives no param does not export.
     derive: Option<DeriveExport>,
 }
@@ -70,8 +70,8 @@ impl Loaded {
         // that lives until the process ends. Only the first two fields are read, through the raw
         // pointer, as `Library`'s `#[repr(C)]` layout puts `size` and `minor` first (abi.md §3).
         let (size, minor) = unsafe { ((*library).size, (*library).minor) };
-        if (size as usize) < size_of::<Library>() {
-            return Err(fail(format!("Library.size {size} is smaller than the {} this host reads", size_of::<Library>())));
+        if (size as usize) < size_of::<RawLibrary>() {
+            return Err(fail(format!("Library.size {size} is smaller than the {} this host reads", size_of::<RawLibrary>())));
         }
         if minor > raw::MINOR {
             return Err(fail(format!("Library.minor {minor} is newer than the host's {}", raw::MINOR)));
@@ -79,8 +79,8 @@ impl Loaded {
         // SAFETY: abi.md §12 "The library and its prototypes live until the process ends": the
         // handle was leaked by `export`, so the pointee is valid for `'static`; `size` was just
         // checked to cover every field of this host's `Library`.
-        let library: &'static Library = unsafe { &*library };
-        if !library.modules.is_readable() {
+        let library: &'static RawLibrary = unsafe { &*library };
+        if !library.device_types.is_readable() {
             return Err(fail("its module list is not readable by this host".to_string()));
         }
         Ok(Loaded { file, library, derive })
@@ -131,14 +131,14 @@ impl Loaded {
 
     /// The names of the library's modules, in order.
     pub fn names(&self) -> Vec<&'static str> {
-        (0..self.library.modules.len()).filter_map(|i| self.library.modules.get(i)).map(|m| m.name().as_str()).collect()
+        (0..self.library.device_types.len()).filter_map(|i| self.library.device_types.get(i)).map(|m| m.name().as_str()).collect()
     }
 
     /// The module called `name`. It lives until the process ends (abi.md §12), so it is
     /// `'static` whatever becomes of this `Loaded`.
-    pub fn module(&self, name: &str) -> Option<&'static CallModule> {
-        (0..self.library.modules.len())
-            .filter_map(|i| self.library.modules.get(i))
+    pub fn module(&self, name: &str) -> Option<&'static RawDeviceType> {
+        (0..self.library.device_types.len())
+            .filter_map(|i| self.library.device_types.get(i))
             .find(|m| m.name().as_str() == name)
     }
 }

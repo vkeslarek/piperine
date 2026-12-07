@@ -7,11 +7,11 @@
 use std::cell::Cell as StdCell;
 use std::sync::OnceLock;
 
-use piperine_abi::caller::{CallStatus, CallerCommit, DeviceHandle};
-use piperine_abi::device::{DeviceFlow, DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
+use piperine_abi::caller::{CallStatus, RequestedCommit, DeviceHandle};
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BIT, F64, HIGH};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
-use piperine_abi::raw::{CallModule, status};
+use piperine_abi::raw::{RawDeviceType, status};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{CommitSiteIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
 use piperine_abi::shape::specification::{
@@ -76,7 +76,7 @@ fn handle_builds_the_frames_and_returns_results() {
     let g = 4.0f64.to_le_bytes();
     let mut h = DeviceHandle::create(AmplifierDevice::amplifier_module(), &[(0, &g)]).expect("create");
     assert_eq!(h.shape().functions.len(), 3);
-    assert_eq!(h.module().name().as_str(), "amp");
+    assert_eq!(h.device_type().name().as_str(), "amp");
 
     let x = 1.5f64.to_le_bytes();
     let mut out = [0u8; 8];
@@ -86,12 +86,12 @@ fn handle_builds_the_frames_and_returns_results() {
     assert_eq!(jac, [4.0, 0.0], "only the seeded partial is written");
 
     let mut seen: Vec<(u32, u32, Vec<u8>, f64)> = Vec::new();
-    let mut sink = |c: CallerCommit<'_>| {
-        seen.push((c.statement, c.offset, c.bytes.to_vec(), c.after));
+    let mut sink = |c: RequestedCommit<'_>| {
+        seen.push((c.commit_site, c.offset, c.bytes.to_vec(), c.after));
         status::OK
     };
-    assert_eq!(h.react(0, &[&x], &mut sink), Ok(DeviceFlow::Continue));
-    assert_eq!(h.react(1, &[], &mut sink), Ok(DeviceFlow::Finish));
+    assert_eq!(h.react(0, &[&x], &mut sink), Ok(ReactionOutcome::Continue));
+    assert_eq!(h.react(1, &[], &mut sink), Ok(ReactionOutcome::Finish));
     assert_eq!(seen, [(0, 0, HIGH.to_vec(), 2e-9)]);
 
     // A frame that does not match the function is refused before any call.
@@ -158,7 +158,7 @@ fn a_shared_handle_is_one_instance_destroyed_with_its_last_share() {
             DESTROYS.fetch_add(1, Ordering::SeqCst);
         }
     }
-    static MODULE: OnceLock<CallModule> = OnceLock::new();
+    static MODULE: OnceLock<RawDeviceType> = OnceLock::new();
     let module = ShapeParts::module_of::<Counted>(&MODULE, "counted");
     let a = DeviceHandle::create(module, &[]).expect("create");
     let b = a.share();
@@ -176,11 +176,11 @@ fn a_commit_reaches_the_owner() {
     let mut h = DeviceHandle::create(AmplifierDevice::amplifier_module(), &[]).expect("create");
     let x = 1.5f64.to_le_bytes();
     let mut seen: Vec<(u32, Vec<u8>, f64)> = Vec::new();
-    let mut sink = |c: CallerCommit<'_>| {
-        seen.push((c.statement, c.bytes.to_vec(), c.after));
+    let mut sink = |c: RequestedCommit<'_>| {
+        seen.push((c.commit_site, c.bytes.to_vec(), c.after));
         status::OK
     };
-    assert_eq!(h.react(0, &[&x], &mut sink), Ok(DeviceFlow::Continue));
+    assert_eq!(h.react(0, &[&x], &mut sink), Ok(ReactionOutcome::Continue));
     assert_eq!(seen, [(0, HIGH.to_vec(), 2e-9)]);
 }
 
@@ -222,8 +222,8 @@ impl AmplifierDevice {
     }
 
     /// The amp module helper `amp_module`.
-    fn amplifier_module() -> &'static CallModule {
-        static MODULE: OnceLock<CallModule> = OnceLock::new();
+    fn amplifier_module() -> &'static RawDeviceType {
+        static MODULE: OnceLock<RawDeviceType> = OnceLock::new();
         ShapeParts::module_of::<Amplifier>(&MODULE, "amp")
     }
 

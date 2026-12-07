@@ -6,7 +6,7 @@
 
 use super::shape_entry::ShapeEntry;
 use piperine_abi::raw::{
-    CallModule, GROUND, RawRead, RawShape, RawWrite, SESSION_DEFAULT, aspect, linkage_flag, linkage_kind, small_signal_source_kind, term_operator,
+    RawDeviceType, GROUND, RawRead, RawShape, RawWrite, SESSION_DEFAULT, aspect, linkage_flag, linkage_kind, small_signal_source_kind, term_operator,
 };
 use piperine_abi::validate::Validator;
 use piperine_ir::{BodyId, ValueEnvironment, Expression, Ir, NoiseSource, ValueType};
@@ -209,7 +209,7 @@ fn a_session_parameter_is_a_named_global_optional_pin() {
 struct Nothing;
 
 impl Modules for Nothing {
-    fn module(&self, _: BodyId) -> Option<&'static CallModule> {
+    fn module(&self, _: BodyId) -> Option<&'static RawDeviceType> {
         None
     }
 }

@@ -36,7 +36,7 @@ impl TermsLaboratory {
 
     /// The index of the `terms` function of `body`.
     fn terms(m: &Models, body: &str) -> u32 {
-        let names = View { shape: m.module(body).prototype() }.function_names().iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let names = View { shape: m.module(body).default_shape() }.function_names().iter().map(|s| s.to_string()).collect::<Vec<_>>();
         names.iter().position(|n| n == "terms").expect("a terms function") as u32
     }
 
@@ -412,7 +412,7 @@ fn the_terms_function_reads_the_limit_value_untouched() {
     // writes the held VALUE with partial 1, so `x`, `f` and the seed were not evaluated.
     let m = Models::hold(Some(0.25), true);
     let h = m.instance("Hold");
-    let view = View { shape: m.module("Hold").prototype() };
+    let view = View { shape: m.module("Hold").default_shape() };
     assert_eq!(view.function_names(), ["limit:y", "terms"]);
     let (reads, _, _) = view.function("terms");
     assert_eq!(reads.len(), 1, "terms reads the limit's VALUE alone: {reads:?}");
@@ -430,7 +430,7 @@ fn the_terms_function_reads_the_limit_value_untouched() {
     let all = Models::all();
     let d = all.instance("Diode");
     let k = TermsLaboratory::terms(&all, "Diode");
-    let (reads, _, partials) = View { shape: all.module("Diode").prototype() }.function("terms");
+    let (reads, _, partials) = View { shape: all.module("Diode").default_shape() }.function("terms");
     assert_eq!(reads[0].aspect, piperine_abi::raw::aspect::LIMIT_VALUE);
     assert!(partials.iter().all(|p| p.read == 0), "every partial is against the VALUE");
     let flow = |vd: f64| Models::eval(&d, k, &TermsLaboratory::diode_reads(vd, 1e-14, 1.0, 0.0, 300.0, 0.0), None).expect("terms").values[0];
@@ -443,7 +443,7 @@ fn the_terms_function_reads_the_stimulus_value() {
     // `v(p, n) - Σ`, so its partial against the stim's VALUE is -1; the stim's arguments are not evaluated.
     let m = Models::all();
     let h = m.instance("Vsource");
-    let view = View { shape: m.module("Vsource").prototype() };
+    let view = View { shape: m.module("Vsource").default_shape() };
     assert_eq!(view.function("terms").2.len(), 4, "b0.flow against its pin; b0.eq against p, n and the stim");
     // reads: p, n, b0.flow, stim VALUE, dc, ac, source_scale
     let reads = [0.3, 0.1, 0.0, 0.4, 1.5, 9.0, 0.5].map(In::F64);
@@ -459,7 +459,7 @@ fn an_undeclared_read_never_steers_the_walk() {
     // `if`s over them run no arm, and the flow is v(p, n) with partials 1, -1.
     let m = TermsLaboratory::flag();
     let k = TermsLaboratory::terms(&m, "Flag");
-    let (reads, _, _) = View { shape: m.module("Flag").prototype() }.function("terms");
+    let (reads, _, _) = View { shape: m.module("Flag").default_shape() }.function("terms");
     assert_eq!(reads.len(), 2, "the terms function reads the two pins only: {reads:?}");
     let h = m.instance("Flag");
     for (vp, vn) in [(0.75, -0.25), (-3.0, 2.0), (0.0, 0.0)] {

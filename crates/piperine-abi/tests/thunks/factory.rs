@@ -1,26 +1,25 @@
-//! A module that carries its data:
-//! `Thunk::module_with(name, &'static factory)` returns a `Module` whose
-//! `data` is the factory and whose prototype is the factory's; its `create`
+//! A device type that carries its data:
+//! `RawDeviceType::made_by(name, &'static factory)` returns a device type whose
+//! `data` is the factory and whose default shape is the factory's; its `create`
 //! goes through the factory with the same value checks and shape validation
-//! as `module::<D>`; its `eval`/`react` run the instance the factory made,
+//! as `implemented_by::<D>`; its `evaluate`/`react` run the instance the factory made,
 //! a panic or a `Fault` being a `FAULT` with no unwinding; `destroy` drops the
-//! instance. One factory type, two modules with different data, two results.
+//! instance. One factory type, two device types with different data, two results.
 
 use std::cell::Cell as StdCell;
 use std::ffi::c_void;
 
-use piperine_abi::caller::{CallerCommit, DeviceHandle};
-use piperine_abi::device::{DeviceEval, DeviceFactory, DeviceFlow, DeviceReact, DeviceValues, Factory, Fault, ParameterValues, ReactionOutcome};
+use piperine_abi::caller::{RequestedCommit, DeviceHandle};
+use piperine_abi::device::{DeviceFactory, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BIT, F64, HIGH};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
-use piperine_abi::raw::{CallModule, DeviceType, RawShape, linkage_kind, status};
+use piperine_abi::raw::{RawDeviceType, RawShape, linkage_kind, status};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{CommitSiteIndex, ContinuousPinIndex, DiscretePinIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
 use piperine_abi::shape::specification::{
     CommitSiteSpecification, ContinuousPinSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage, Read,
     ReactionSpecification, TermEnd, TermOperator, TermSpecification, Write,
 };
-use piperine_abi::thunk::Thunk;
 
 thread_local! {
     static DROPS: StdCell<usize> = const { StdCell::new(0) };
@@ -47,9 +46,9 @@ impl Drop for Scaled {
 }
 
 impl Gain {
-    fn module(name: &'static str, k: f64) -> (&'static Gain, &'static CallModule) {
+    fn module(name: &'static str, k: f64) -> (&'static Gain, &'static RawDeviceType) {
         let g: &'static Gain = Box::leak(Box::new(Gain { factor: k, prototype: GainFactory::gain_shape() }));
-        (g, Box::leak(Box::new(DeviceType::made_by(name, g))))
+        (g, Box::leak(Box::new(RawDeviceType::made_by(name, g))))
     }
 }
 
@@ -96,38 +95,38 @@ struct BrokenGain {
     prototype: SharedShape,
 }
 
-impl Factory for BrokenGain {
+impl DeviceFactory for BrokenGain {
     type Instance = Scaled;
 
-    fn prototype(&self) -> &SharedShape {
+    fn default_shape(&self) -> &SharedShape {
         &self.prototype
     }
 
-    fn create(&self, _: &DeviceValues<'_>) -> Result<(Scaled, SharedShape), Fault> {
+    fn create(&self, _: &ParameterValues<'_>) -> Result<(Scaled, SharedShape), Fault> {
         Ok((Scaled { factor: 3.0, scale: 1.0 }, GainFactory::broken_shape()))
     }
 
-    fn eval(_: &Scaled, _: u32, _: &mut DeviceEval<'_>) -> Result<(), Fault> {
+    fn evaluate(_: &Scaled, _: FunctionIndex, _: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
         Ok(())
     }
 
-    fn react(_: &Scaled, _: u32, _: &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault> {
-        Ok(DeviceFlow::Continue)
+    fn react(_: &Scaled, _: ReactionIndex, _: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
+        Ok(ReactionOutcome::Continue)
     }
 }
 
 #[test]
-fn module_with_carries_the_factory() {
+fn made_by_carries_the_factory() {
     let (g2, m2) = Gain::module("gain2", 2.0);
     let (g5, m5) = Gain::module("gain5", 5.0);
     assert_eq!(m2.data(), (g2 as *const Gain).cast::<c_void>(), "data is the factory");
     assert_eq!(m5.data(), (g5 as *const Gain).cast::<c_void>(), "data is the factory");
     assert_ne!(m2.data(), m5.data());
-    assert_eq!(m2.prototype_pointer(), g2.default_shape().raw() as *const RawShape<'_> as *const RawShape<'static>);
-    assert_eq!(m5.prototype_pointer(), g5.default_shape().raw() as *const RawShape<'_> as *const RawShape<'static>);
+    assert_eq!(m2.default_shape_pointer(), g2.default_shape().raw() as *const RawShape<'_> as *const RawShape<'static>);
+    assert_eq!(m5.default_shape_pointer(), g5.default_shape().raw() as *const RawShape<'_> as *const RawShape<'static>);
     assert_eq!(m2.name().as_str(), "gain2");
     assert_eq!(m5.name().as_str(), "gain5");
-    let prototype = m2.prototype();
+    let prototype = m2.default_shape();
     assert_eq!((prototype.continuous_pins.len(), prototype.discrete_pins.len(), prototype.event_pins.len()), (1, 2, 1));
     assert_eq!(prototype.discrete_pins.get(0).map(|p| p.linkage.linkage_kind), Some(linkage_kind::PARAMETER));
 }
@@ -142,7 +141,7 @@ fn create_goes_through_the_factory_and_validates() {
     let d = DeviceHandle::create(m, &[]).expect("create at defaults");
     assert_eq!(GainFactory::out(&d, 0.5, 1.0), (1.5, [3.0, 1.5]), "k·scale·x with the default scale 1");
 
-    // The value checks of `module::<D>`.
+    // The value checks of `implemented_by::<D>`.
     let err = DeviceHandle::create(m, &[(1, &[0u8; 8])]).expect_err("a value for a port");
     assert_eq!(err.status, status::FAULT);
     assert!(err.message.contains("not a PARAMETER discrete pin"), "{}", err.message);
@@ -152,7 +151,7 @@ fn create_goes_through_the_factory_and_validates() {
 
     // The created shape is validated.
     let broken: &'static BrokenGain = Box::leak(Box::new(BrokenGain { prototype: GainFactory::broken_shape() }));
-    let m = Box::leak(Box::new(Thunk::module_with("broken", broken)));
+    let m = Box::leak(Box::new(RawDeviceType::made_by("broken", broken)));
     let err = DeviceHandle::create(m, &[]).expect_err("an invalid created shape");
     assert_eq!(err.status, status::FAULT);
     assert!(err.message.starts_with("the created shape is invalid"), "{}", err.message);
@@ -167,7 +166,7 @@ fn eval_and_react_run_the_created_instance() {
         let a = DeviceHandle::create(m2, &[]).expect("create");
         let mut b = DeviceHandle::create(m5, &[]).expect("create");
 
-        // One device type, two results: each module evaluates with its own k.
+        // One factory type, two results: each device type evaluates with its own k.
         assert_eq!(GainFactory::out(&a, 1.5, 1.0), (3.0, [2.0, 3.0]));
         assert_eq!(GainFactory::out(&b, 1.5, 1.0), (7.5, [5.0, 7.5]));
 
@@ -181,12 +180,12 @@ fn eval_and_react_run_the_created_instance() {
 
         // React runs the created instance: the commit carries its own k.
         let mut seen = Vec::new();
-        let mut host = |c: CallerCommit<'_>| {
-            seen.push((c.statement, c.bytes.to_vec(), c.after));
+        let mut host = |c: RequestedCommit<'_>| {
+            seen.push((c.commit_site, c.bytes.to_vec(), c.after));
             status::OK
         };
-        assert_eq!(b.react(0, &[], &mut host), Ok(DeviceFlow::Continue));
-        assert_eq!(b.react(1, &[], &mut host), Ok(DeviceFlow::Finish));
+        assert_eq!(b.react(0, &[], &mut host), Ok(ReactionOutcome::Continue));
+        assert_eq!(b.react(1, &[], &mut host), Ok(ReactionOutcome::Finish));
         let err = b.react(2, &[], &mut host).expect_err("a panic in react");
         assert_eq!(err.status, status::FAULT);
         assert_eq!(err.message, "panic: reaction of gain 5 panicked on purpose");

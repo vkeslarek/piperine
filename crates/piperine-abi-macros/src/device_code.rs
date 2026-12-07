@@ -309,7 +309,7 @@ mod tests {
 
     #[test]
     fn what_is_not_an_inherent_impl_is_refused_at_what_makes_it_so() {
-        assert_eq!(Written::refused_at("", "impl Device for Gate { }").0, "#[device_code] is on an inherent impl block of the device, not on a trait implementation");
+        assert_eq!(Written::refused_at("", "impl DeviceImplementation for Gate { }").0, "#[device_code] is on an inherent impl block of the device, not on a trait implementation");
         assert_eq!(Written::refused_at("", "struct Gate;").0, "#[device_code] is on an inherent impl block of the device");
         assert_eq!(Written::refused_at("tables = 3", "impl Gate { }").0, "`tables` is a type: tables = ResistorTables");
     }
@@ -323,7 +323,7 @@ mod tests {
 
     #[test]
     fn a_refused_impl_is_emitted_with_its_error() {
-        let refused = DeviceCodeExpansion::expand_or_refuse(TokenStream::new(), Written::tokens("impl Device for Gate { }")).to_string();
-        assert!(refused.contains("compile_error") && refused.contains("impl Device for Gate"), "{refused}");
+        let refused = DeviceCodeExpansion::expand_or_refuse(TokenStream::new(), Written::tokens("impl DeviceImplementation for Gate { }")).to_string();
+        assert!(refused.contains("compile_error") && refused.contains("impl DeviceImplementation for Gate"), "{refused}");
     }
 }

@@ -12,7 +12,7 @@ use piperine_device_fixtures::digital;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_solver::abi::{AnalogReference, ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, Solver, TransientAnalysisOptions};
 use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
@@ -443,7 +443,7 @@ impl SineCrossings {
     }
 
     /// The saturating helper `saturating`.
-    fn saturating() -> &'static CallModule {
+    fn saturating() -> &'static RawDeviceType {
         Saturating::module()
     }
 
@@ -471,7 +471,7 @@ struct ToleranceComparison;
 
 impl ToleranceComparison {
     /// The tol comparator helper `tolerance_comparator`.
-    fn tolerance_comparator() -> &'static CallModule {
+    fn tolerance_comparator() -> &'static RawDeviceType {
         ToleranceComparator::module()
     }
 }

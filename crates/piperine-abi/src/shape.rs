@@ -3,9 +3,9 @@
 //! a consumer reads any shape through.
 
 pub mod builder;
+pub mod frame_lengths;
 pub mod index;
 mod kept;
-pub mod present_frames;
 pub mod specification;
 pub mod view;
 mod written;

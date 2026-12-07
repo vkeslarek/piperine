@@ -7,7 +7,7 @@ use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::solver_devices::environment::{EnvironmentProbeDevice, FLAGS, FlagProbe, GminLoad, READ};
 use piperine_device_fixtures::mixed_design;
 
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_solver::abi::{ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, Solver, TransientAnalysisOptions};
 
@@ -118,7 +118,7 @@ struct EnvironmentProbe;
 impl EnvironmentProbe {
 
     /// The probe helper `probe`.
-    fn probe() -> &'static CallModule {
+    fn probe() -> &'static RawDeviceType {
         EnvironmentProbeDevice::module()
     }
 
@@ -152,12 +152,12 @@ impl EnvironmentProbe {
     }
 
     /// The gmin load helper `gmin_load`.
-    fn gmin_load() -> &'static CallModule {
+    fn gmin_load() -> &'static RawDeviceType {
         GminLoad::module()
     }
 
     /// The flag probe helper `flag_probe`.
-    fn flag_probe() -> &'static CallModule {
+    fn flag_probe() -> &'static RawDeviceType {
         FlagProbe::module()
     }
 

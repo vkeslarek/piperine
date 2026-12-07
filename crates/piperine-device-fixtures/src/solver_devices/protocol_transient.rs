@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::layout::BIT;
 use piperine_abi::lens::FunctionFrameLens;
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{FunctionIndex, ReadPosition, WritePosition};
 use piperine_abi::shape::specification::{DiscretePinFlag, DiscretePinSpecification, FunctionSpecification, Linkage, Read, Write};
@@ -17,7 +17,7 @@ use crate::examples::ShapeParts;
 ///
 /// pins: a=0 (PORT BIT); y=1 (PORT BIT, RELAX).  fn 0 "flip": reads [a] writes [y]
 pub struct Flipper;
-static FLIPPER: OnceLock<CallModule> = OnceLock::new();
+static FLIPPER: OnceLock<RawDeviceType> = OnceLock::new();
 
 impl Flipper {
     /// The shape every `Flipper` shares.
@@ -51,7 +51,7 @@ impl DeviceImplementation for Flipper {
 
 impl Flipper {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
+    pub fn module() -> &'static RawDeviceType {
         ShapeParts::module_of::<Flipper>(&FLIPPER, "Flipper")
     }
 }

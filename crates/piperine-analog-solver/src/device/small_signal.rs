@@ -7,14 +7,15 @@
 //! `DDT` term it picks up `jω` with no further rule).
 
 use num_complex::Complex64;
-use piperine_abi::raw::{input, op};
+use piperine_abi::shape::specification::{SmallSignalSourceKind, TermOperator};
 
 use crate::math::linear::Stamp;
 use crate::netlist::AnalogReference;
 
 use super::assembly::InstanceState;
 use super::limit::Limits;
-use super::plan::{InputPlan, DeviceInstancePlan, TermPlan};
+use super::cell::RealCell;
+use super::plan::{DeviceInstancePlan, HeldRead, SourcePlan, TermPlan};
 
 /// A complex stamp list.
 pub type ComplexStamps = Vec<Stamp<AnalogReference, Complex64>>;
@@ -27,7 +28,7 @@ pub struct NoiseColumn {
     pub name: String,
     /// The path of the instance that declares the input.
     pub instance: String,
-    /// The input's position among the instance's inputs: what tells apart two inputs of one name.
+    /// The source's index in the instance's small-signal source table: what tells apart two sources of one name.
     pub input: usize,
     /// Its density `PSD` at this frequency.
     pub psd: f64,
@@ -56,7 +57,7 @@ pub struct StimulusColumn {
 pub struct TermLinearization {
     /// `w·∂v/∂x_j` for each unknown the term's value depends on.
     pub unknowns: Vec<(AnalogReference, Complex64)>,
-    /// `w·∂v/∂n_k` for each `NOISE` input `k` (its position among the instance's inputs) the
+    /// `w·∂v/∂n_k` for each noise source `k` (its index in the instance's small-signal source table) the
     /// term's value reads directly.
     pub noise: Vec<(usize, Complex64)>,
 }
@@ -80,13 +81,13 @@ impl<'a> SmallSignal<'a> {
 
     /// The response of term `t`'s operator at the angular frequency.
     pub(crate) fn response(&self, t: &TermPlan) -> Complex64 {
-        match t.op {
-            op::DDT => Complex64::new(0.0, self.omega),
-            op::DELAY => {
+        match t.operator {
+            TermOperator::TimeDerivative => Complex64::new(0.0, self.omega),
+            TermOperator::Delay => {
                 let td = t.delay.map_or(0.0, |(f, w)| self.state.functions[f].f64(w));
                 Complex64::from_polar(1.0, -self.omega * td)
             }
-            _ => Complex64::new(1.0, 0.0),
+            TermOperator::Direct => Complex64::new(1.0, 0.0),
         }
     }
 
@@ -125,28 +126,29 @@ impl<'a> SmallSignal<'a> {
     /// The right side term `t` adds through its partials against `STIM` inputs, `w` its response.
     fn stimulus(&self, t: &TermPlan, w: Complex64, out: &mut ComplexStamps) {
         let Some((fi, _)) = t.value else { return };
-        for (p, i) in &t.via {
-            let x = &self.instance.inputs[*i];
-            if x.kind == input::STIM {
+        for (p, held) in &t.via {
+            let HeldRead::Source(source) = *held else { continue };
+            let x = &self.instance.sources[source];
+            if x.kind == SmallSignalSourceKind::Stimulus {
                 let g = self.state.functions[fi].jacobian[*p];
                 Self::stamp_source(t, -(w * g * self.phasor(x)), out);
             }
         }
     }
 
-    /// The `F64` a strength cell holds, 0 when no function writes it.
-    fn strength(&self, at: Option<(usize, usize)>) -> f64 {
-        at.map_or(0.0, |(f, w)| self.state.functions[f].f64(w))
+    /// The `F64` at byte `offset` of a source's strength, 0 when no function writes it.
+    fn strength(&self, x: &SourcePlan, offset: usize) -> f64 {
+        x.strength.map_or(0.0, |(f, w)| RealCell::read(self.state.functions[f].out[w].get(offset..).unwrap_or_default()))
     }
 
-    /// The phasor `RE + j·IM` of a `STIM` input.
-    fn phasor(&self, x: &InputPlan) -> Complex64 {
-        Complex64::new(self.strength(x.real), self.strength(x.imaginary))
+    /// The phasor `RE + j·IM` of a stimulus: its strength's real part at byte 0, its imaginary part at byte 8.
+    fn phasor(&self, x: &SourcePlan) -> Complex64 {
+        Complex64::new(self.strength(x, 0), self.strength(x, RealCell::WIDTH))
     }
 
-    /// The injection of input `input`: per row, the sum over the terms that read it of `±w·g`,
+    /// The injection of small-signal source `source`: per row, the sum over the terms that read it of `±w·g`,
     /// `w` the term's response at the frequency.
-    fn injection_rows(&self, input: usize) -> Vec<(AnalogReference, Complex64)> {
+    fn injection_rows(&self, source: usize) -> Vec<(AnalogReference, Complex64)> {
         let mut rows: Vec<(AnalogReference, Complex64)> = Vec::new();
         let mut add = |row: &Option<AnalogReference>, value: Complex64| {
             let Some(row) = row else { return };
@@ -158,7 +160,7 @@ impl<'a> SmallSignal<'a> {
         for term in &self.instance.terms {
             let Some((function, _)) = term.value else { continue };
             let response = self.response(term);
-            for (partial, _) in term.via.iter().filter(|(_, read)| *read == input) {
+            for (partial, _) in term.via.iter().filter(|(_, read)| *read == HeldRead::Source(source)) {
                 let value = response * self.state.functions[function].jacobian[*partial];
                 add(&term.plus, value);
                 add(&term.minus, -value);
@@ -167,22 +169,22 @@ impl<'a> SmallSignal<'a> {
         rows
     }
 
-    /// Appends one column per `NOISE` input of the instance.
+    /// Appends one column per noise source of the instance.
     pub(crate) fn noise_columns(&self, out: &mut Vec<NoiseColumn>) {
-        for (position, input) in self.instance.inputs.iter().enumerate().filter(|(_, input)| input.kind == input::NOISE) {
+        for (position, input) in self.instance.sources.iter().enumerate().filter(|(_, input)| input.kind == SmallSignalSourceKind::Noise) {
             out.push(NoiseColumn {
                 name: format!("{}.{}", self.instance.path, input.name),
                 instance: self.instance.path.clone(),
                 input: position,
-                psd: self.strength(input.psd),
+                psd: self.strength(input, 0),
                 rows: self.injection_rows(position),
             });
         }
     }
 
-    /// Appends one column per `STIM` input of the instance.
+    /// Appends one column per stimulus of the instance.
     pub(crate) fn stimulus_columns(&self, out: &mut Vec<StimulusColumn>) {
-        for (position, input) in self.instance.inputs.iter().enumerate().filter(|(_, input)| input.kind == input::STIM) {
+        for (position, input) in self.instance.sources.iter().enumerate().filter(|(_, input)| input.kind == SmallSignalSourceKind::Stimulus) {
             let phasor = self.phasor(input);
             out.push(StimulusColumn {
                 name: format!("{}.{}", self.instance.path, input.name),
@@ -200,8 +202,11 @@ impl<'a> SmallSignal<'a> {
             Some((function, _)) => term
                 .via
                 .iter()
-                .filter(|(_, read)| self.instance.inputs[*read].kind == input::NOISE)
-                .map(|(partial, read)| (*read, response * self.state.functions[function].jacobian[*partial]))
+                .filter_map(|(partial, read)| match *read {
+                    HeldRead::Source(source) if self.instance.sources[source].kind == SmallSignalSourceKind::Noise => Some((*partial, source)),
+                    _ => None,
+                })
+                .map(|(partial, source)| (source, response * self.state.functions[function].jacobian[partial]))
                 .collect(),
             None => Vec::new(),
         };

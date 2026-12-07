@@ -12,7 +12,7 @@ use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::digital;
 use std::sync::Arc;
 
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_solver::abi::{ParamValue, BindPort};
 use piperine_solver::abi::InitialValue;
 use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, TransientAnalysisOptions};
@@ -254,12 +254,12 @@ struct ChargedCircuit;
 impl ChargedCircuit {
 
     /// The charged c helper `charged_capacitor`.
-    fn charged_capacitor() -> &'static CallModule {
+    fn charged_capacitor() -> &'static RawDeviceType {
         ChargedCapacitor::module()
     }
 
     /// The flaky c helper `flaky_capacitor`.
-    fn flaky_capacitor() -> &'static CallModule {
+    fn flaky_capacitor() -> &'static RawDeviceType {
         FlakyCapacitor::module()
     }
 
@@ -312,7 +312,7 @@ impl ChargedCircuit {
     /// A capacitor of `module` (seeded to `INITIAL_VOLTAGE`) over a resistor to
     /// ground: `v(out)` decays from its `init`.
     fn discharge_of(
-        module: &'static CallModule,
+        module: &'static RawDeviceType,
     ) -> (piperine_solver::prelude::CircuitInstance, piperine_solver::prelude::AnalogReference) {
         let mut b = CircuitBuilder::new("discharge");
         let gnd = b.ground();

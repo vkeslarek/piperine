@@ -1162,50 +1162,44 @@ struct Stub;
 
 static HOLDER_SHAPE: std::sync::OnceLock<SharedShape> = std::sync::OnceLock::new();
 static RESOLVER_SHAPE: std::sync::OnceLock<SharedShape> = std::sync::OnceLock::new();
-static HOLDER: std::sync::OnceLock<piperine_abi::raw::CallModule> = std::sync::OnceLock::new();
-static RESOLVER: std::sync::OnceLock<piperine_abi::raw::CallModule> = std::sync::OnceLock::new();
+static HOLDER: std::sync::OnceLock<piperine_abi::raw::RawDeviceType> = std::sync::OnceLock::new();
+static RESOLVER: std::sync::OnceLock<piperine_abi::raw::RawDeviceType> = std::sync::OnceLock::new();
 
 /// The stub of the holder body.
 struct HolderDevice;
 /// The stub of the resolver body.
 struct ResolverDevice;
 
-impl piperine_abi::device::Device for HolderDevice {
-    fn prototype() -> &'static SharedShape {
+impl piperine_abi::device::DeviceImplementation for HolderDevice {
+    fn default_shape() -> &'static SharedShape {
         HOLDER_SHAPE.get().expect("the holder plan is set before its module")
     }
-    fn create(_: &piperine_abi::device::DeviceValues<'_>) -> Result<(Self, SharedShape), piperine_abi::device::Fault> {
+    fn create(_: &piperine_abi::device::ParameterValues<'_>) -> Result<(Self, SharedShape), piperine_abi::device::Fault> {
         Ok((HolderDevice, HOLDER_SHAPE.get().expect("set").clone()))
     }
-    fn eval(&self, _: u32, _: &mut piperine_abi::device::DeviceEval<'_>) -> Result<(), piperine_abi::device::Fault> {
+    fn evaluate(&self, _: piperine_abi::shape::index::FunctionIndex, _: &mut piperine_abi::lens::FunctionFrameLens<'_>) -> Result<(), piperine_abi::device::Fault> {
         Ok(())
-    }
-    fn react(&self, _: u32, _: &mut piperine_abi::device::DeviceReact<'_>) -> Result<piperine_abi::device::DeviceFlow, piperine_abi::device::Fault> {
-        Ok(piperine_abi::device::DeviceFlow::Continue)
     }
 }
 
-impl piperine_abi::device::Device for ResolverDevice {
-    fn prototype() -> &'static SharedShape {
+impl piperine_abi::device::DeviceImplementation for ResolverDevice {
+    fn default_shape() -> &'static SharedShape {
         RESOLVER_SHAPE.get().expect("the resolver plan is set before its module")
     }
-    fn create(_: &piperine_abi::device::DeviceValues<'_>) -> Result<(Self, SharedShape), piperine_abi::device::Fault> {
+    fn create(_: &piperine_abi::device::ParameterValues<'_>) -> Result<(Self, SharedShape), piperine_abi::device::Fault> {
         Ok((ResolverDevice, RESOLVER_SHAPE.get().expect("set").clone()))
     }
-    fn eval(&self, _: u32, _: &mut piperine_abi::device::DeviceEval<'_>) -> Result<(), piperine_abi::device::Fault> {
+    fn evaluate(&self, _: piperine_abi::shape::index::FunctionIndex, _: &mut piperine_abi::lens::FunctionFrameLens<'_>) -> Result<(), piperine_abi::device::Fault> {
         Ok(())
-    }
-    fn react(&self, _: u32, _: &mut piperine_abi::device::DeviceReact<'_>) -> Result<piperine_abi::device::DeviceFlow, piperine_abi::device::Fault> {
-        Ok(piperine_abi::device::DeviceFlow::Continue)
     }
 }
 
 impl piperine_plan::Modules for Stub {
-    fn module(&self, body: BodyId) -> Option<&'static piperine_abi::raw::CallModule> {
+    fn module(&self, body: BodyId) -> Option<&'static piperine_abi::raw::RawDeviceType> {
         // body 0 is the resolver and body 1 the holder: the order `Resolved::design` adds them in
         match body.index() {
-            0 => Some(RESOLVER.get_or_init(|| piperine_abi::thunk::module::<ResolverDevice>("resolver"))),
-            1 => Some(HOLDER.get_or_init(|| piperine_abi::thunk::module::<HolderDevice>("holder"))),
+            0 => Some(RESOLVER.get_or_init(|| piperine_abi::raw::RawDeviceType::implemented_by::<ResolverDevice>("resolver"))),
+            1 => Some(HOLDER.get_or_init(|| piperine_abi::raw::RawDeviceType::implemented_by::<HolderDevice>("holder"))),
             _ => None,
         }
     }

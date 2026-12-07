@@ -248,7 +248,7 @@ fn changed_is_zero_one_microstep_later() {
 /// fn 0 "env": reads [GMIN, SOURCE_SCALE] writes [fg, fs]
 /// reaction 0 "env": on [start] reads [GMIN, SOURCE_SCALE] writes [S0 {rg}, S1 {rs}]
 struct Environment;
-static ENV_MODULE: std::sync::OnceLock<piperine_abi::raw::CallModule> = std::sync::OnceLock::new();
+static ENV_MODULE: std::sync::OnceLock<piperine_abi::raw::RawDeviceType> = std::sync::OnceLock::new();
 
 impl DeviceImplementation for Environment {
     fn default_shape() -> &'static SharedShape {
