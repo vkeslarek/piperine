@@ -11,7 +11,7 @@ use piperine_device_fixtures::scripted::ScriptedLog;
 use std::path::PathBuf;
 
 use piperine_solver::protocol::{
-    AnalogCopySlot, EventNetId, NetId, SideAccepted, SideAdvance, SideLandingCause, AnalogSide, Attempt, SideBoundary, DigitalSide, InstantMode, SideOutcome, Restart, SideShadow,
+    AnalogCopySlot, EventNetId, NetId, AcceptedSolution, AdvanceOutcome, SideLandingCause, AnalogSide, AttemptOutcome, DeliveredChange, DigitalSide, InstantMode, InstantOutcome, Restart, ShadowOutcome,
 };
 
 #[test]
@@ -44,34 +44,34 @@ fn the_stubs_replay_their_script_and_record_calls() {
     let log = ScriptedLog::new();
     let mut d = ScriptedDiscrete::new(&log);
     let mut a = ScriptedAnalog::new(&log);
-    d.advances.push_back(SideAdvance::Landing { tick: 7, cause: SideLandingCause::AnalogReadChanged });
-    d.instants.push_back(SideOutcome { finish: true, ..SideOutcome::default() });
-    d.shadows.borrow_mut().push_back(SideShadow::Refused { check: "r > 0".into() });
+    d.advances.push_back(AdvanceOutcome::Landing { tick: 7, cause: SideLandingCause::AnalogReadChanged });
+    d.instants.push_back(InstantOutcome { finish: true, ..InstantOutcome::default() });
+    d.shadows.borrow_mut().push_back(ShadowOutcome::Refused { check: "r > 0".into() });
     a.proposals.push_back(3.0);
-    a.attempts.push_back(Attempt::Rejected);
-    a.accepts.push_back(SideAccepted { fired: vec![EventNetId(4)], samples: vec![0.5] });
+    a.attempts.push_back(AttemptOutcome::Rejected);
+    a.accepts.push_back(AcceptedSolution { fired: vec![EventNetId(4)], samples: vec![0.5] });
 
     let mode = InstantMode { is_static: false, settle: true };
-    assert_eq!(d.advance(10).unwrap(), SideAdvance::Landing { tick: 7, cause: SideLandingCause::AnalogReadChanged });
-    assert_eq!(d.advance(10).unwrap(), SideAdvance::Reached, "an exhausted script answers Reached");
-    a.deliver(&[SideBoundary { slot: AnalogCopySlot(1), bytes: vec![1] }], Restart::Integrator);
+    assert_eq!(d.advance(10).unwrap(), AdvanceOutcome::Landing { tick: 7, cause: SideLandingCause::AnalogReadChanged });
+    assert_eq!(d.advance(10).unwrap(), AdvanceOutcome::Reached, "an exhausted script answers Reached");
+    a.deliver(&[DeliveredChange { slot: AnalogCopySlot(1), bytes: vec![1] }], Restart::Integrator);
     assert!(d.run_instant(7, &[0.5], ScriptedLog::horizon(99, 7), mode).unwrap().finish);
-    assert_eq!(d.shadow(NetId(2), 0, &[9]).unwrap(), SideShadow::Refused { check: "r > 0".into() });
-    assert_eq!(d.shadow(NetId(2), 0, &[9]).unwrap(), SideShadow::Accept);
+    assert_eq!(d.shadow(NetId(2), 0, &[9]).unwrap(), ShadowOutcome::Refused { check: "r > 0".into() });
+    assert_eq!(d.shadow(NetId(2), 0, &[9]).unwrap(), ShadowOutcome::Accept);
     let m = d.mark();
     d.restore(&m);
     assert_eq!(a.propose(0.0, 5.0, None), 3.0);
     assert_eq!(a.propose(3.0, 5.0, None), 5.0, "an exhausted script proposes the stop time");
-    assert_eq!(a.attempt(3.0, false).unwrap(), Attempt::Rejected);
-    assert_eq!(a.attempt(3.0, false).unwrap(), Attempt::Converged);
-    assert_eq!(a.accept().unwrap(), SideAccepted { fired: vec![EventNetId(4)], samples: vec![0.5] });
+    assert_eq!(a.attempt(3.0, false).unwrap(), AttemptOutcome::Rejected);
+    assert_eq!(a.attempt(3.0, false).unwrap(), AttemptOutcome::Converged);
+    assert_eq!(a.accept().unwrap(), AcceptedSolution { fired: vec![EventNetId(4)], samples: vec![0.5] });
     let am = a.mark();
     a.restore(&am);
 
     assert_eq!(*log.borrow(), vec![
         Call::Advance(10),
         Call::Advance(10),
-        Call::Deliver(vec![SideBoundary { slot: AnalogCopySlot(1), bytes: vec![1] }], Restart::Integrator),
+        Call::Deliver(vec![DeliveredChange { slot: AnalogCopySlot(1), bytes: vec![1] }], Restart::Integrator),
         Call::RunInstant { at: 7, samples: vec![0.5], limit: ScriptedLog::horizon(99, 7), mode },
         Call::Shadow(2, vec![9]),
         Call::Shadow(2, vec![9]),

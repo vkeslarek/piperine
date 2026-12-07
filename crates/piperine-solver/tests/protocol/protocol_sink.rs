@@ -14,7 +14,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use piperine_solver::protocol::{
-    SideAdvance, SideAnalysisKind, Attempt, SideObservation, ObservationKind, Protocol, ProtocolOptions, Sink,
+    AdvanceOutcome, SideAnalysisKind, AttemptOutcome, SideObservation, ObservationKind, Protocol, ProtocolOptions, Sink,
 };
 
 const SPT: f64 = 0.5;
@@ -75,9 +75,9 @@ fn an_undone_instant_delivers_nothing() {
     let mut a = ScriptedAnalog::new(&log);
     // Each advance observes one instant; the first two are undone.
     d.advance_observations.extend([vec![SinkObservations::observation("undone.rejected", 1.0)], vec![SinkObservations::observation("undone.earlier", 1.5)], vec![SinkObservations::observation("kept", 0.5)]]);
-    d.advances.extend([SideAdvance::Reached, SideAdvance::Reached, SideAdvance::Reached]);
+    d.advances.extend([AdvanceOutcome::Reached, AdvanceOutcome::Reached, AdvanceOutcome::Reached]);
     a.proposals.extend([2.0, 2.0, 2.0]);
-    a.attempts.extend([Attempt::Rejected, Attempt::LandedEarlier(0.5)]);
+    a.attempts.extend([AttemptOutcome::Rejected, AttemptOutcome::LandedEarlier(0.5)]);
     let (sink, seen) = SinkObservations::collecting(&log);
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT)).with_sink(sink);
     p.transient(1.0).unwrap();
@@ -98,7 +98,7 @@ fn a_trace_of_a_rejected_attempt_is_delivered_with_its_iteration() {
         kind: ObservationKind::Trace { iteration: 3, bytes: vec![0] },
     };
     a.traces.push_back(vec![trace.clone()]);
-    a.attempts.push_back(Attempt::Rejected);
+    a.attempts.push_back(AttemptOutcome::Rejected);
     a.proposals.extend([1.0, 1.0]);
     let (sink, seen) = SinkObservations::collecting(&log);
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT)).with_sink(sink);
@@ -141,7 +141,7 @@ fn traces_reach_the_sink_in_time_order() {
     d.advance_observations.extend([vec![SinkObservations::observation("undone", 1.5)], vec![SinkObservations::observation("before.1", 0.5)], vec![SinkObservations::observation("before.2", 1.5)]]);
     d.instant_observations.extend([vec![SinkObservations::observation("at.1", 1.0)], vec![SinkObservations::observation("at.2", 2.0)]]);
     a.traces.extend([vec![SinkObservations::trace("trace.rejected", 2.0, 1)], vec![SinkObservations::trace("trace.1", 1.0, 2)], vec![SinkObservations::trace("trace.2", 2.0, 3)]]);
-    a.attempts.push_back(Attempt::Rejected);
+    a.attempts.push_back(AttemptOutcome::Rejected);
     a.proposals.extend([2.0, 1.0, 2.0]);
     let (sink, seen) = SinkObservations::collecting(&log);
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT)).with_sink(sink);

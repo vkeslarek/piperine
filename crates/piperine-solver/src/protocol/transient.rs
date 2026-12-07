@@ -33,7 +33,7 @@ use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 use host::Waiter;
 use retake::JumpRetake;
 use super::sides::{
-    EventNetId, SideAccepted, SideAdvance, AnalogSide, SideAnalysisKind, Attempt, DigitalSide, SideHorizon, InstantMode, SideOrigin, SideOutcome, ProposalBound, Restart, Tick,
+    EventNetId, AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, DigitalSide, SideHorizon, InstantMode, SideOrigin, InstantOutcome, ProposalBound, Restart, Tick,
 };
 use super::statistics::{InstantCause, StepEnd, StepStatistics};
 use super::sink::{SinkDelivery, Sink};
@@ -105,10 +105,10 @@ pub struct Protocol<D: DigitalSide, A: AnalogSide> {
 
 /// What one analog attempt of a step came to.
 enum StepAttempt {
-    /// Attempt again to the tick (`Some`), or propose again (`None`), from the restored checkpoint.
+    /// AttemptOutcome again to the tick (`Some`), or propose again (`None`), from the restored checkpoint.
     Retake(Option<Tick>),
     /// The attempt converged and was accepted.
-    Accepted(SideAccepted),
+    Accepted(AcceptedSolution),
 }
 
 /// The step the protocol is about to attempt: where it ends and why.
@@ -122,7 +122,7 @@ struct PlannedStep {
     /// What cut the analog proposal.
     bound: ProposalBound,
     /// What the discrete side found before it.
-    advance: SideAdvance,
+    advance: AdvanceOutcome,
 }
 
 /// The accepted step's end: the instant the protocol runs there.
@@ -382,7 +382,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
             // Steps 3 and 4: one analog attempt to t_c.
             let mut crossings = Vec::new();
             let samples = if unknowns {
-                let landing = !matches!(advanced, SideAdvance::Reached) || self.settle_delivered;
+                let landing = !matches!(advanced, AdvanceOutcome::Reached) || self.settle_delivered;
                 match self.attempt_step(tick_c, t_c, landing, now_tick)? {
                     StepAttempt::Retake(target) => {
                         self.restore(&c);
@@ -473,12 +473,12 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
         let (mut settle, mut final_mark) = (true, false);
         let advanced = self.discrete.advance(tick_c).map_err(|e| Self::at(self.time(tick_c), e))?;
         match advanced {
-            SideAdvance::Reached => {}
-            SideAdvance::Landing { tick, cause } => {
+            AdvanceOutcome::Reached => {}
+            AdvanceOutcome::Landing { tick, cause } => {
                 tick_c = tick;
                 settle = cause.is_time_point();
             }
-            SideAdvance::Final(tick) => {
+            AdvanceOutcome::Final(tick) => {
                 tick_c = tick;
                 final_mark = true;
             }
@@ -509,7 +509,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
 
     /// What the instant changed reaches the analog side: the jump the retake read is recorded, the boundary nets are
     /// delivered with the restart the next step starts from, and the settle commits follow.
-    fn deliver_outcome(&mut self, outcome: &SideOutcome, unknowns: bool, jump: &mut JumpRetake) {
+    fn deliver_outcome(&mut self, outcome: &InstantOutcome, unknowns: bool, jump: &mut JumpRetake) {
         if unknowns {
             jump.delivered(&outcome.boundary, &outcome.settle_boundary);
         }
@@ -529,9 +529,9 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
         self.delivery.keep_traces(SideAnalysisKind::Transient, |out| analog.drain_traces(out));
         // A retry: `Some(tick)` to attempt again (`None`: propose again).
         let retry = match attempt {
-            Attempt::Converged => None,
-            Attempt::Rejected => Some(None),
-            Attempt::LandedEarlier(t) => {
+            AttemptOutcome::Converged => None,
+            AttemptOutcome::Rejected => Some(None),
+            AttemptOutcome::LandedEarlier(t) => {
                 let nearest = self.nearest_offset(t);
                 let shortest = now_tick + 1;
                 if t >= self.offset(tick_c) || tick_c - 1 < shortest {
@@ -567,7 +567,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
         crossings: Vec<EventNetId>,
         jump: &mut JumpRetake,
         analog_mark: &A::Mark,
-    ) -> Result<SideOutcome> {
+    ) -> Result<InstantOutcome> {
         let StepInstant { tick: tick_c, time: t_c, settle, unknowns, stop_tick } = *step;
         let mode = InstantMode { is_static: false, settle };
         let crossing = if unknowns { tick_c } else { stop_tick };
@@ -579,7 +579,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
         let rounds = InstantMode { settle: settle && !deferred, ..mode };
         let mut outcome = if crossings.is_empty() && self.discrete.is_idle_at(tick_c) {
             self.discrete.pass_instant(tick_c);
-            SideOutcome::default()
+            InstantOutcome::default()
         } else {
             self.statistics.record_instant(if crossings.is_empty() { InstantCause::Scheduled } else { InstantCause::Crossing });
             self.run_whole_instant(tick_c, samples, limit, rounds).map_err(|e| Self::at(t_c, e))?
@@ -605,12 +605,12 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
     /// How the accepted step ended: on the landing the discrete side found, on the crossing it was
     /// retaken to, or where the analog side's proposal ended (`bound` says what cut it). A step
     /// that ends on the instant that finishes the analysis ends at the stop.
-    fn step_end(advanced: SideAdvance, retaken: bool, bound: ProposalBound) -> StepEnd {
+    fn step_end(advanced: AdvanceOutcome, retaken: bool, bound: ProposalBound) -> StepEnd {
         match advanced {
-            SideAdvance::Landing { cause, .. } => StepEnd::Landing(cause),
-            SideAdvance::Final(_) => StepEnd::Stop,
-            SideAdvance::Reached if retaken => StepEnd::Crossing,
-            SideAdvance::Reached => match bound {
+            AdvanceOutcome::Landing { cause, .. } => StepEnd::Landing(cause),
+            AdvanceOutcome::Final(_) => StepEnd::Stop,
+            AdvanceOutcome::Reached if retaken => StepEnd::Crossing,
+            AdvanceOutcome::Reached => match bound {
                 ProposalBound::Controller => StepEnd::Proposal,
                 ProposalBound::MaxStep => StepEnd::MaxStep,
                 ProposalBound::Cap => StepEnd::Cap,
@@ -632,7 +632,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
     /// §15 S2 and S3: the settle commits the instant held reach the analog side now, so the solve
     /// that arrives at the next time point reads them; the integrator restarts from them, and that
     /// arriving step reads a jump (`settle_delivered`).
-    pub(super) fn deliver_settle_boundary(&mut self, unknowns: bool, outcome: &SideOutcome) {
+    pub(super) fn deliver_settle_boundary(&mut self, unknowns: bool, outcome: &InstantOutcome) {
         if unknowns && !outcome.settle_boundary.is_empty() {
             self.analog.deliver(&outcome.settle_boundary, Restart::Integrator);
             self.settle_delivered = true;

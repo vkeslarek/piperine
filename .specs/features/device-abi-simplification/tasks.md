@@ -2377,8 +2377,8 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] the three solver crates' tests pass with only names edited
-- [ ] Gate check passes: Solvers
+- [x] the three solver crates' tests pass with only names edited
+- [x] Gate check passes: Solvers
 
 **Tests**: integration
 **Gate**: solvers

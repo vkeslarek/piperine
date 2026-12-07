@@ -42,7 +42,7 @@ impl SampleIndex {
 /// side's own copy of the discrete pins its functions read (abi.md §10
 /// "its own copy, updated only by boundary events").
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SideBoundary {
+pub struct DeliveredChange {
     /// Index of the discrete value in the analog side's copy.
     pub slot: AnalogCopySlot,
     /// Updated value in the discrete pin's layout.
@@ -75,7 +75,7 @@ impl SideLandingCause {
 
 /// How far `DigitalSide::advance` got (abi.md §5 step 2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SideAdvance {
+pub enum AdvanceOutcome {
     /// Every due instant strictly before the target ran; none was a landing.
     Reached,
     /// The first instant at `tick` must be a landing, for `cause`: R4 makes it a time point, or
@@ -115,11 +115,11 @@ pub struct SideHorizon {
 
 /// What running (or resuming) an instant did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct SideOutcome {
+pub struct InstantOutcome {
     /// The values the analog side reads that the instant changed, microstep 0
     /// included: the solve at the instant read the value before it (the left
     /// value), so every change reaches the analog side after that solve.
-    pub boundary: Vec<SideBoundary>,
+    pub boundary: Vec<DeliveredChange>,
     /// One of those changes came from a host write to a `PARAM` or `GLOBAL` net.
     pub host_param_write: bool,
     /// A reaction returned `FINISH`.
@@ -132,20 +132,20 @@ pub struct SideOutcome {
     /// The values the analog side reads that the settle commits held by the instant will give: the
     /// solve that arrives at the next time point reads them (§15 S2). Not yet applied on the
     /// discrete side, so no `boundary` entry repeats them.
-    pub settle_boundary: Vec<SideBoundary>,
+    pub settle_boundary: Vec<DeliveredChange>,
     /// When a value the analog side reads passed within a transient instant, held at the end of
     /// one microstep and lost at a later one (a pulse, docs/spec §15.2 rule 4): the values the
     /// zero-width solve at the instant reads, each one the instant changed at the first value it
     /// passed through, or at its value after the instant. Each part of an instant a host waiter
     /// suspends reports the whole instant so far. The instant's settle phase has not run
     /// then, whatever its mode: the owner runs it after that solve. Empty otherwise.
-    pub passing: Vec<SideBoundary>,
+    pub passing: Vec<DeliveredChange>,
 }
 
-impl SideOutcome {
+impl InstantOutcome {
     /// Joins the outcome `settled` of the settle phase run after the instant's rounds: what the
     /// phase changed and finished is added, and the settle commits it reports are the ones held.
-    pub(super) fn absorb_settle(&mut self, settled: SideOutcome) {
+    pub(super) fn absorb_settle(&mut self, settled: InstantOutcome) {
         self.boundary.extend(settled.boundary);
         self.host_param_write |= settled.host_param_write;
         self.finish |= settled.finish;
@@ -155,7 +155,7 @@ impl SideOutcome {
 
 /// The discrete side's answer to a host write checked on a shadow (abi.md P6).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum SideShadow {
+pub enum ShadowOutcome {
     /// Commit it (also the answer for a net outside the parameter cone).
     Accept,
     /// A `check` pin of the written param came out false.
@@ -172,7 +172,7 @@ pub enum SideShadow {
 
 /// The result of one analog attempt (abi.md §5 step 3).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Attempt {
+pub enum AttemptOutcome {
     /// The analog attempt converged and can be accepted.
     Converged,
     /// The step failed (Newton or truncation): propose again from the last acceptance.
@@ -181,7 +181,7 @@ pub enum Attempt {
     /// instead. The protocol lands on the nearest tick, at least one tick short
     /// of the target; when the time is at or past the target, or rounds to the
     /// end of a one-tick step, it takes the step at its end and calls `accept`,
-    /// which then reports the crossing in `Accepted::fired`. Every retry counts
+    /// which then reports the crossing in `AcceptedSolution::fired`. Every retry counts
     /// toward `ProtocolOptions::max_rejections`.
     LandedEarlier(f64),
 }
@@ -203,7 +203,7 @@ pub enum Restart {
 
 /// An accepted analog solution, as the discrete side needs it.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct SideAccepted {
+pub struct AcceptedSolution {
     /// The event pins of the `CROSS` watches that fired (abi.md §4.3, C6).
     pub fired: Vec<EventNetId>,
     /// The continuous values reactions read, in the discrete side's order.
@@ -302,7 +302,7 @@ pub trait DigitalSide {
     /// The tick of the next queued commit, if any.
     fn next_due(&self) -> Option<Tick>;
     /// Runs the due instants strictly before `to`, stopping before a landing (abi.md §5 step 2).
-    fn advance(&mut self, to: Tick) -> Result<SideAdvance>;
+    fn advance(&mut self, to: Tick) -> Result<AdvanceOutcome>;
     /// Commits a firing of event pin `net` due at microstep 0 of `at` (C6).
     fn fire(&mut self, net: EventNetId, at: Tick) -> Result<()>;
     /// Reopens the instant `at` that `run_instant` just ran to its end, so the next `run_instant(at)`
@@ -324,7 +324,7 @@ pub trait DigitalSide {
     /// reaction's `HORIZON` (R5): `limit.crossing` for one a `CROSS` watch can
     /// reach, `limit.stop` otherwise. An `IRREVERSIBLE` reaction never runs its
     /// own clock past its bound.
-    fn run_instant(&mut self, at: Tick, samples: &[f64], limit: SideHorizon, mode: InstantMode) -> Result<SideOutcome>;
+    fn run_instant(&mut self, at: Tick, samples: &[f64], limit: SideHorizon, mode: InstantMode) -> Result<InstantOutcome>;
     /// Makes the settle commits the last settle phases held due at microstep 0 of `tick`, the next
     /// time point the owner accepted (§15 S1), or the next sweep point (S6).
     fn land_settle_commits(&mut self, tick: Tick);
@@ -338,7 +338,7 @@ pub trait DigitalSide {
     /// Ends a mark. Marks are released newest first; a side that copies its state needs nothing.
     fn release(&mut self, _mark: Self::Mark) {}
     /// Runs the parameter cone downstream of a host write on a shadow (P6).
-    fn shadow(&self, net: NetId, offset: u32, bytes: &[u8]) -> Result<SideShadow>;
+    fn shadow(&self, net: NetId, offset: u32, bytes: &[u8]) -> Result<ShadowOutcome>;
     /// Queues a host commit due at `at` (the next microstep when `at` is the
     /// current instant).
     fn host_commit(&mut self, net: NetId, offset: u32, bytes: &[u8], at: Tick) -> Result<()>;
@@ -393,15 +393,15 @@ pub trait AnalogSide {
     }
     /// Updates the analog copy of discrete values after the accepted solution
     /// at the instant that changed them; `restart` says how the next step starts.
-    fn deliver(&mut self, boundary: &[SideBoundary], restart: Restart);
+    fn deliver(&mut self, boundary: &[DeliveredChange], restart: Restart);
     /// Solves a step to `to` on the current copy of discrete values (the left
     /// value at a scheduled instant); `landing` says the step ends exactly on
     /// `to` (a scheduled instant, as at a breakpoint) and not on this side's own proposal.
-    fn attempt(&mut self, to: f64, landing: bool) -> Result<Attempt>;
+    fn attempt(&mut self, to: f64, landing: bool) -> Result<AttemptOutcome>;
     /// Accepts the last converged attempt.
-    fn accept(&mut self) -> Result<SideAccepted>;
+    fn accept(&mut self) -> Result<AcceptedSolution>;
     /// Solves the equilibrium (`STATIC = 1`) and evaluates watches there.
-    fn equilibrium(&mut self) -> Result<SideAccepted>;
+    fn equilibrium(&mut self) -> Result<AcceptedSolution>;
     /// Captures analog state for a possible rejected step or retake.
     fn mark(&self) -> Self::Mark;
     /// Restores analog state to a previously captured mark.
@@ -412,7 +412,7 @@ pub trait AnalogSide {
     /// far below any tolerance, so no integrand gains area a tolerance sees, and what the delivered
     /// values force takes effect. The solution
     /// replaces the accepted one at that time; the next step reads a jump. `None`: it did not converge.
-    fn zero_width(&mut self) -> Result<Option<SideAccepted>>;
+    fn zero_width(&mut self) -> Result<Option<AcceptedSolution>>;
     /// Takes back the last `accept` and puts the side back as `mark` found it, so the same step
     /// can be attempted again after a delivery (§15.2 rule 4). A side whose `accept` keeps nothing
     /// beyond what `restore` undoes needs no more than the default.

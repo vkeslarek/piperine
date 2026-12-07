@@ -23,7 +23,7 @@ use piperine_solver::abi::BindPort;
 use piperine_solver::prelude::{CircuitBuilder, Solver, TransientAnalysisOptions};
 
 use piperine_solver::protocol::{
-    AnalogCopySlot, EventNetId, NetId, SideAccepted, SideAdvance, SideLandingCause, SideAnalysisKind, Attempt, SideBoundary, Ended, InstantMode, SideObservation, ObservationKind, SideOutcome,
+    AnalogCopySlot, EventNetId, NetId, AcceptedSolution, AdvanceOutcome, SideLandingCause, SideAnalysisKind, AttemptOutcome, DeliveredChange, Ended, InstantMode, SideObservation, ObservationKind, InstantOutcome,
     Protocol, ProtocolOptions, Restart, SetOutcome, Sink, ZeroWidthCause,
 };
 
@@ -76,9 +76,9 @@ fn a_proposal_a_few_ulps_short_of_a_tick_is_that_tick() {
 fn a_landing_is_solved_on_the_left_value_then_its_instant_runs() {
     let (log, mut d, mut a) = TransientAttempts::sides();
     // An R4 landing at 1 s whose instant changes a value the analog side reads.
-    d.advances.push_back(SideAdvance::Landing { tick: 2, cause: SideLandingCause::AnalogReadChanged });
-    d.instants.push_back(SideOutcome { boundary: vec![TransientAttempts::boundary()], ..SideOutcome::default() });
-    a.accepts.push_back(SideAccepted { fired: vec![], samples: vec![0.5] });
+    d.advances.push_back(AdvanceOutcome::Landing { tick: 2, cause: SideLandingCause::AnalogReadChanged });
+    d.instants.push_back(InstantOutcome { boundary: vec![TransientAttempts::boundary()], ..InstantOutcome::default() });
+    a.accepts.push_back(AcceptedSolution { fired: vec![], samples: vec![0.5] });
     a.proposals.extend([3.0, 3.0]);
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
     p.transient(3.0).unwrap();
@@ -114,7 +114,7 @@ fn a_rejected_attempt_restores_both_sides_and_replays() {
     // The first advance observes something; that instant is undone.
     d.advance_observations.push_back(vec![TransientAttempts::change("top.undone", 0.5)]);
     a.proposals.extend([2.0, 1.0]);
-    a.attempts.push_back(Attempt::Rejected);
+    a.attempts.push_back(AttemptOutcome::Rejected);
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT)).with_sink(Box::new(Collect(Rc::clone(&seen))));
     p.transient(2.0).unwrap();
     let mut seq = ScriptedLog::calls(&log, |c| {
@@ -144,7 +144,7 @@ fn a_rejected_attempt_restores_both_sides_and_replays() {
 fn an_earlier_landing_restores_and_replays() {
     let (log, d, mut a) = TransientAttempts::sides();
     a.proposals.extend([3.0, 3.0]);
-    a.attempts.push_back(Attempt::LandedEarlier(1.5));
+    a.attempts.push_back(AttemptOutcome::LandedEarlier(1.5));
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
     p.transient(3.0).unwrap();
     let seq = ScriptedLog::calls(&log, |c| {
@@ -172,8 +172,8 @@ fn an_earlier_landing_restores_and_replays() {
 fn acceptance_fires_crossings_runs_the_instant_and_asks_for_restart() {
     let (log, mut d, mut a) = TransientAttempts::sides();
     a.proposals.extend([1.0, 2.0]);
-    a.accepts.push_back(SideAccepted { fired: vec![EventNetId(5)], samples: vec![0.25] });
-    d.instants.push_back(SideOutcome { boundary: vec![TransientAttempts::boundary()], ..SideOutcome::default() });
+    a.accepts.push_back(AcceptedSolution { fired: vec![EventNetId(5)], samples: vec![0.25] });
+    d.instants.push_back(InstantOutcome { boundary: vec![TransientAttempts::boundary()], ..InstantOutcome::default() });
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
     p.transient(2.0).unwrap();
     let seq = ScriptedLog::calls(&log, |c| matches!(c, Call::Accept | Call::Fire(..) | Call::RunInstant { .. } | Call::Deliver(..)));
@@ -197,9 +197,9 @@ fn a_host_param_write_asks_for_the_small_restart() {
         let (log, mut d, mut a) = TransientAttempts::sides();
         // The operating point (two instants) and one step to 1 s, then the instant
         // a host `set` at 1 s runs: it changes a value the analog side reads.
-        d.instants.extend([SideOutcome::default(), SideOutcome::default(), SideOutcome::default()]);
-        d.instants.push_back(SideOutcome { boundary: vec![TransientAttempts::boundary()], host_param_write: param, ..SideOutcome::default() });
-        a.accepts.push_back(SideAccepted { fired: vec![], samples: vec![0.25] });
+        d.instants.extend([InstantOutcome::default(), InstantOutcome::default(), InstantOutcome::default()]);
+        d.instants.push_back(InstantOutcome { boundary: vec![TransientAttempts::boundary()], host_param_write: param, ..InstantOutcome::default() });
+        a.accepts.push_back(AcceptedSolution { fired: vec![], samples: vec![0.25] });
         a.proposals.extend([1.0, 2.0]);
         let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
         p.operating_point().unwrap();
@@ -236,7 +236,7 @@ fn a_waiter_param_write_asks_for_the_small_restart() {
     let (log, mut d, mut a) = TransientAttempts::sides();
     a.proposals.extend([1.0, 2.0, 3.0]);
     // The instant at 1 s applied a host write to a param net (a waiter's write).
-    d.instants.push_back(SideOutcome { boundary: vec![TransientAttempts::boundary()], host_param_write: true, ..SideOutcome::default() });
+    d.instants.push_back(InstantOutcome { boundary: vec![TransientAttempts::boundary()], host_param_write: true, ..InstantOutcome::default() });
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
     p.transient(3.0).unwrap();
     assert_eq!(ScriptedLog::calls(&log, |c| matches!(c, Call::Deliver(..))), [Call::Deliver(vec![TransientAttempts::boundary()], Restart::IntegratorSmall)]);
@@ -247,9 +247,9 @@ fn no_unknowns_means_no_attempt() {
     let (log, mut d, mut a) = TransientAttempts::sides();
     a.unknowns = false;
     d.advances.extend([
-        SideAdvance::Landing { tick: 2, cause: SideLandingCause::Irreversible },
-        SideAdvance::Landing { tick: 4, cause: SideLandingCause::Irreversible },
-        SideAdvance::Landing { tick: 6, cause: SideLandingCause::Irreversible },
+        AdvanceOutcome::Landing { tick: 2, cause: SideLandingCause::Irreversible },
+        AdvanceOutcome::Landing { tick: 4, cause: SideLandingCause::Irreversible },
+        AdvanceOutcome::Landing { tick: 6, cause: SideLandingCause::Irreversible },
     ]);
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
     assert_eq!(p.transient(5.0).unwrap(), Ended::StopTime);
@@ -273,7 +273,7 @@ fn settle_runs_at_time_points_and_at_the_stop_time_only() {
     let (log, mut d, mut a) = TransientAttempts::sides();
     // An irreversible landing at 1 s (not a time point), an R4 landing at 2 s,
     // an ordinary accepted step at 3 s, the stop time at 4 s.
-    d.advances.extend([SideAdvance::Landing { tick: 2, cause: SideLandingCause::Irreversible }, SideAdvance::Landing { tick: 4, cause: SideLandingCause::AnalogReadChanged }]);
+    d.advances.extend([AdvanceOutcome::Landing { tick: 2, cause: SideLandingCause::Irreversible }, AdvanceOutcome::Landing { tick: 4, cause: SideLandingCause::AnalogReadChanged }]);
     a.proposals.extend([3.0, 3.0, 3.0]);
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
     p.transient(4.0).unwrap();
@@ -335,7 +335,7 @@ fn an_off_grid_step_lands_on_the_tick_grid() {
     // A crossing located off the grid lands on its nearest tick inside the step.
     let (log, d, mut a) = TransientAttempts::sides();
     a.proposals.extend([2.6]);
-    a.attempts.push_back(Attempt::LandedEarlier(1.4));
+    a.attempts.push_back(AttemptOutcome::LandedEarlier(1.4));
     let mut p = Protocol::new(d, a, ProtocolOptions::new(1.0));
     p.transient(2.0).unwrap();
     let seq = TransientAttempts::attempts_and_instants(&log);
@@ -346,7 +346,7 @@ fn an_off_grid_step_lands_on_the_tick_grid() {
 fn consecutive_rejections_beyond_the_cap_fail_loud() {
     for cap in [None, Some(5u32)] {
         let (log, d, mut a) = TransientAttempts::sides();
-        a.attempts.extend((0..20_000).map(|_| Attempt::Rejected));
+        a.attempts.extend((0..20_000).map(|_| AttemptOutcome::Rejected));
         let mut options = ProtocolOptions::new(SPT);
         if let Some(c) = cap {
             options.max_rejections = c;
@@ -361,7 +361,7 @@ fn consecutive_rejections_beyond_the_cap_fail_loud() {
     }
     // An acceptance resets the count.
     let (log, d, mut a) = TransientAttempts::sides();
-    a.attempts.extend([Attempt::Rejected, Attempt::Rejected, Attempt::Converged, Attempt::Rejected, Attempt::Rejected]);
+    a.attempts.extend([AttemptOutcome::Rejected, AttemptOutcome::Rejected, AttemptOutcome::Converged, AttemptOutcome::Rejected, AttemptOutcome::Rejected]);
     a.proposals.extend([1.0, 1.0, 1.0, 2.0, 2.0, 2.0]);
     let mut options = ProtocolOptions::new(SPT);
     options.max_rejections = 3;
@@ -375,7 +375,7 @@ fn a_crossing_within_half_a_tick_of_the_target_does_not_loop() {
     // The analog side locates the same crossing at 0.9 s on every attempt; at
     // 0.5 s per tick it rounds to the target tick 2 (1.0 s).
     let (log, d, mut a) = TransientAttempts::sides();
-    a.attempts.extend((0..5_000).map(|_| Attempt::LandedEarlier(0.9)));
+    a.attempts.extend((0..5_000).map(|_| AttemptOutcome::LandedEarlier(0.9)));
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
     assert_eq!(p.transient(1.0).unwrap(), Ended::StopTime);
     assert_eq!(
@@ -396,7 +396,7 @@ fn a_crossing_within_half_a_tick_of_the_target_does_not_loop() {
 #[test]
 fn a_crossing_at_or_after_the_target_is_taken_at_the_end() {
     let (log, d, mut a) = TransientAttempts::sides();
-    a.attempts.extend((0..5_000).map(|_| Attempt::LandedEarlier(7.0)));
+    a.attempts.extend((0..5_000).map(|_| AttemptOutcome::LandedEarlier(7.0)));
     a.proposals.push_back(1.0);
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
     assert_eq!(p.transient(2.0).unwrap(), Ended::StopTime);
@@ -410,7 +410,7 @@ fn a_crossing_at_or_after_the_target_is_taken_at_the_end() {
 fn crossing_retries_count_toward_the_rejection_cap() {
     // Each attempt to tick n locates a crossing 0.4 tick before it: one tick less each time.
     let (log, d, mut a) = TransientAttempts::sides();
-    a.attempts.extend((0..20).map(|i| Attempt::LandedEarlier(99.6 - i as f64)));
+    a.attempts.extend((0..20).map(|i| AttemptOutcome::LandedEarlier(99.6 - i as f64)));
     a.proposals.push_back(100.0);
     let mut options = ProtocolOptions::new(1.0);
     options.max_rejections = 5;
@@ -568,7 +568,7 @@ fn an_event_time_before_the_next_time_point_reads_the_old_value() {
     let (log, mut d, mut a) = TransientAttempts::sides();
     a.proposals.extend([1.0, 2.0]);
     d.instants.push_back(TransientAttempts::settle_outcome());
-    d.advances.extend([SideAdvance::Reached, SideAdvance::Landing { tick: 3, cause: SideLandingCause::Irreversible }]);
+    d.advances.extend([AdvanceOutcome::Reached, AdvanceOutcome::Landing { tick: 3, cause: SideLandingCause::Irreversible }]);
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
     p.transient(2.0).unwrap();
     let lands = ScriptedLog::calls(&log, |c| matches!(c, Call::LandSettleCommits(_)));
@@ -582,7 +582,7 @@ fn a_rejected_step_moves_the_settle_commit() {
     // the retried step (still a landing) lands it at the time point it finally reaches
     let (log, mut d, mut a) = TransientAttempts::sides();
     a.proposals.extend([1.0, 2.0, 2.0]);
-    a.attempts.extend([Attempt::Converged, Attempt::Rejected, Attempt::Converged]);
+    a.attempts.extend([AttemptOutcome::Converged, AttemptOutcome::Rejected, AttemptOutcome::Converged]);
     d.instants.push_back(TransientAttempts::settle_outcome());
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
     p.transient(2.0).unwrap();
@@ -644,16 +644,16 @@ fn a_value_passed_within_an_instant_is_read_by_a_zero_width_solve_and_settle_fol
     // the settle phase runs once after it, and the first step after 1 s reads what the instant
     // left: slot 3 back low
     let (log, mut d, mut a) = TransientAttempts::sides();
-    let kept = SideBoundary { slot: AnalogCopySlot(4), bytes: vec![2] };
-    let high = SideBoundary { slot: AnalogCopySlot(3), bytes: vec![1] };
-    let low = SideBoundary { slot: AnalogCopySlot(3), bytes: vec![0] };
-    d.advances.push_back(SideAdvance::Landing { tick: 2, cause: SideLandingCause::AnalogReadChanged });
-    d.instants.push_back(SideOutcome {
+    let kept = DeliveredChange { slot: AnalogCopySlot(4), bytes: vec![2] };
+    let high = DeliveredChange { slot: AnalogCopySlot(3), bytes: vec![1] };
+    let low = DeliveredChange { slot: AnalogCopySlot(3), bytes: vec![0] };
+    d.advances.push_back(AdvanceOutcome::Landing { tick: 2, cause: SideLandingCause::AnalogReadChanged });
+    d.instants.push_back(InstantOutcome {
         boundary: vec![kept.clone(), low.clone()],
         passing: vec![high.clone(), kept.clone()],
-        ..SideOutcome::default()
+        ..InstantOutcome::default()
     });
-    a.accepts.extend([SideAccepted { fired: vec![], samples: vec![0.5] }, SideAccepted { fired: vec![], samples: vec![0.25] }]);
+    a.accepts.extend([AcceptedSolution { fired: vec![], samples: vec![0.5] }, AcceptedSolution { fired: vec![], samples: vec![0.25] }]);
     a.proposals.extend([3.0, 3.0]);
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
     p.transient(3.0).unwrap();
@@ -692,21 +692,21 @@ fn a_crossing_the_zero_width_solve_makes_is_read_by_another() {
     // zero-width solve (never by a retake of the step, which would undo the first), and the
     // first step after 1 s reads every change of the instant
     let (log, mut d, mut a) = TransientAttempts::sides();
-    let kept = SideBoundary { slot: AnalogCopySlot(4), bytes: vec![2] };
-    let high = SideBoundary { slot: AnalogCopySlot(3), bytes: vec![1] };
-    let low = SideBoundary { slot: AnalogCopySlot(3), bytes: vec![0] };
-    let made = SideBoundary { slot: AnalogCopySlot(5), bytes: vec![1] };
-    d.advances.push_back(SideAdvance::Landing { tick: 2, cause: SideLandingCause::AnalogReadChanged });
-    d.instants.push_back(SideOutcome {
+    let kept = DeliveredChange { slot: AnalogCopySlot(4), bytes: vec![2] };
+    let high = DeliveredChange { slot: AnalogCopySlot(3), bytes: vec![1] };
+    let low = DeliveredChange { slot: AnalogCopySlot(3), bytes: vec![0] };
+    let made = DeliveredChange { slot: AnalogCopySlot(5), bytes: vec![1] };
+    d.advances.push_back(AdvanceOutcome::Landing { tick: 2, cause: SideLandingCause::AnalogReadChanged });
+    d.instants.push_back(InstantOutcome {
         boundary: vec![kept.clone(), low.clone()],
         passing: vec![high.clone(), kept.clone()],
-        ..SideOutcome::default()
+        ..InstantOutcome::default()
     });
-    d.instants.push_back(SideOutcome { boundary: vec![made.clone()], ..SideOutcome::default() });
+    d.instants.push_back(InstantOutcome { boundary: vec![made.clone()], ..InstantOutcome::default() });
     a.accepts.extend([
-        SideAccepted { fired: vec![], samples: vec![0.5] },
-        SideAccepted { fired: vec![EventNetId(7)], samples: vec![0.25] },
-        SideAccepted { fired: vec![EventNetId(7)], samples: vec![0.125] },
+        AcceptedSolution { fired: vec![], samples: vec![0.5] },
+        AcceptedSolution { fired: vec![EventNetId(7)], samples: vec![0.25] },
+        AcceptedSolution { fired: vec![EventNetId(7)], samples: vec![0.125] },
     ]);
     a.proposals.extend([3.0, 3.0]);
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
@@ -744,17 +744,17 @@ fn a_pulse_across_a_host_suspension_is_read_once_with_one_settle_phase() {
     // each part reports what the whole instant passed through so far, so the owner reads the last
     // part's record (not the parts joined), and the settle phase runs once, after the reading
     let (log, mut d, mut a) = TransientAttempts::sides();
-    let kept = SideBoundary { slot: AnalogCopySlot(4), bytes: vec![2] };
-    let high = SideBoundary { slot: AnalogCopySlot(3), bytes: vec![1] };
-    let low = SideBoundary { slot: AnalogCopySlot(3), bytes: vec![0] };
-    d.advances.push_back(SideAdvance::Landing { tick: 2, cause: SideLandingCause::AnalogReadChanged });
-    d.instants.push_back(SideOutcome { host_events: vec![EventNetId(5)], passing: vec![high.clone()], ..SideOutcome::default() });
-    d.instants.push_back(SideOutcome {
+    let kept = DeliveredChange { slot: AnalogCopySlot(4), bytes: vec![2] };
+    let high = DeliveredChange { slot: AnalogCopySlot(3), bytes: vec![1] };
+    let low = DeliveredChange { slot: AnalogCopySlot(3), bytes: vec![0] };
+    d.advances.push_back(AdvanceOutcome::Landing { tick: 2, cause: SideLandingCause::AnalogReadChanged });
+    d.instants.push_back(InstantOutcome { host_events: vec![EventNetId(5)], passing: vec![high.clone()], ..InstantOutcome::default() });
+    d.instants.push_back(InstantOutcome {
         boundary: vec![kept.clone(), low.clone()],
         passing: vec![high.clone(), kept.clone()],
-        ..SideOutcome::default()
+        ..InstantOutcome::default()
     });
-    a.accepts.extend([SideAccepted { fired: vec![], samples: vec![0.5] }, SideAccepted { fired: vec![], samples: vec![0.25] }]);
+    a.accepts.extend([AcceptedSolution { fired: vec![], samples: vec![0.5] }, AcceptedSolution { fired: vec![], samples: vec![0.25] }]);
     a.proposals.extend([3.0, 3.0]);
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
     p.on_event(EventNetId(5), Box::new(|_| {}));
@@ -793,8 +793,8 @@ impl TransientAttempts {
     }
 
     /// The boundary helper `boundary`.
-    fn boundary() -> SideBoundary {
-        SideBoundary { slot: AnalogCopySlot(3), bytes: vec![1] }
+    fn boundary() -> DeliveredChange {
+        DeliveredChange { slot: AnalogCopySlot(3), bytes: vec![1] }
     }
 
     /// The (attempted time, instant tick) pairs of a run, in order.
@@ -809,8 +809,8 @@ impl TransientAttempts {
     }
 
     /// The settle boundary of the commits an instant held: slot 3 will read `[1]` (§15 S2).
-    fn settle_outcome() -> SideOutcome {
-        SideOutcome { settle_boundary: vec![TransientAttempts::boundary()], ..SideOutcome::default() }
+    fn settle_outcome() -> InstantOutcome {
+        InstantOutcome { settle_boundary: vec![TransientAttempts::boundary()], ..InstantOutcome::default() }
     }
 
     /// The calls of the settle commit protocol and of the instants, in order.

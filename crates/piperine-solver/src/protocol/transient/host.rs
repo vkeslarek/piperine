@@ -7,7 +7,7 @@
 
 use piperine_analog_solver::error::Result;
 
-use super::super::sides::{EventNetId, NetId, AnalogSide, SideAnalysisKind, DigitalSide, SideHorizon, InstantMode, SideOutcome, Restart, SideShadow, Tick};
+use super::super::sides::{EventNetId, NetId, AnalogSide, SideAnalysisKind, DigitalSide, SideHorizon, InstantMode, InstantOutcome, Restart, ShadowOutcome, Tick};
 use super::Protocol;
 
 /// What became of a host write.
@@ -70,15 +70,15 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
         at: Tick,
     ) -> Result<SetOutcome> {
         Ok(match discrete.shadow(net, offset, bytes)? {
-            SideShadow::Accept => {
+            ShadowOutcome::Accept => {
                 discrete.host_commit(net, offset, bytes, at)?;
                 SetOutcome::Committed
             }
-            SideShadow::Refused { check } => SetOutcome::Refused { reason: format!("where condition {check} is false") },
-            SideShadow::Reshape { instance } if in_transient => {
+            ShadowOutcome::Refused { check } => SetOutcome::Refused { reason: format!("where condition {check} is false") },
+            ShadowOutcome::Reshape { instance } if in_transient => {
                 SetOutcome::Refused { reason: format!("instance {instance} would need another shape inside a transient") }
             }
-            SideShadow::Reshape { instance } => SetOutcome::Reshape { instance },
+            ShadowOutcome::Reshape { instance } => SetOutcome::Reshape { instance },
         })
     }
 
@@ -125,8 +125,8 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
 
     /// Runs the instant `at` to its end, calling the waiters of each host event
     /// it fires and queuing their writes at the next microstep.
-    pub(super) fn run_whole_instant(&mut self, at: Tick, samples: &[f64], limit: SideHorizon, mode: InstantMode) -> Result<SideOutcome> {
-        let mut whole = SideOutcome::default();
+    pub(super) fn run_whole_instant(&mut self, at: Tick, samples: &[f64], limit: SideHorizon, mode: InstantMode) -> Result<InstantOutcome> {
+        let mut whole = InstantOutcome::default();
         loop {
             let part = self.discrete.run_instant(at, samples, limit, mode)?;
             whole.boundary.extend(part.boundary);

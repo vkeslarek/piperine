@@ -32,7 +32,7 @@ use piperine_digital_solver::tick::TickResolution;
 use piperine_digital_solver::limits::DigitalLimits;
 
 use crate::circuit::result::Result;
-use crate::protocol::{AnalogCopySlot, EventNetId, SampleIndex, SideAccepted, SideObservation, ObservationKind};
+use crate::protocol::{AnalogCopySlot, EventNetId, SampleIndex, AcceptedSolution, SideObservation, ObservationKind};
 
 /// What a netlist hands to one `PORT` pin.
 #[derive(Clone, Debug, PartialEq)]
@@ -365,10 +365,10 @@ pub(crate) struct Recipe {
 
 impl BindBound {
     /// An accepted solution of the assembly, as the discrete side reads it.
-    pub(crate) fn accepted(&mut self, x: &[f64], amb: AssemblyAmbient) -> Result<(SideAccepted, f64)> {
+    pub(crate) fn accepted(&mut self, x: &[f64], amb: AssemblyAmbient) -> Result<(AcceptedSolution, f64)> {
         let acc = self.analog.accept(x, amb)?;
         let fired = acc.fired.iter().map(|(i, p)| self.names.event_net(*i, *p)).collect::<Result<Vec<EventNetId>>>()?;
-        Ok((SideAccepted { fired, samples: self.analog.samples(x) }, acc.cap))
+        Ok((AcceptedSolution { fired, samples: self.analog.samples(x) }, acc.cap))
     }
 
     /// The trace records of the assembly, as the sink reads them.

@@ -17,7 +17,7 @@
 
 use piperine_analog_solver::error::{AnalogError, Result, RunCode, SolverDomain};
 
-use super::super::sides::{EventNetId, SideAccepted, AnalogSide, SideAnalysisKind, Attempt, SideBoundary, DigitalSide, SideHorizon, InstantMode, SideOutcome, Restart, Tick};
+use super::super::sides::{EventNetId, AcceptedSolution, AnalogSide, SideAnalysisKind, AttemptOutcome, DeliveredChange, DigitalSide, SideHorizon, InstantMode, InstantOutcome, Restart, Tick};
 use super::super::statistics::ZeroWidthCause;
 use super::Protocol;
 
@@ -38,7 +38,7 @@ impl JumpRetake {
     /// Records what the instant just run delivered: the next step reads a jump when the instant
     /// changed something `analog` reads (`boundary`), or its settle phase holds a commit the next
     /// solve reads (`settle_boundary`, §15 S2 and S3: a change due before that solve).
-    pub(super) fn delivered(&mut self, boundary: &[SideBoundary], settle_boundary: &[SideBoundary]) {
+    pub(super) fn delivered(&mut self, boundary: &[DeliveredChange], settle_boundary: &[DeliveredChange]) {
         self.reads_jump = !boundary.is_empty() || !settle_boundary.is_empty();
     }
 
@@ -56,7 +56,7 @@ impl JumpRetake {
 
     /// Whether the instant after the accepted step `fired` crossings must retake that step: it
     /// read a jump, a crossing of its own fired, and the instant changed what `analog` reads.
-    pub(super) fn wanted(&self, fired: &[EventNetId], outcome: &SideOutcome) -> bool {
+    pub(super) fn wanted(&self, fired: &[EventNetId], outcome: &InstantOutcome) -> bool {
         self.possible(fired) && !outcome.boundary.is_empty()
     }
 }
@@ -68,15 +68,15 @@ enum RetakeReading {
     Retake,
     /// Values passed through, or a change made after a zero-width solve: read by a zero-width
     /// solve at `t`, for this cause.
-    ZeroWidth(Vec<SideBoundary>, ZeroWidthCause),
+    ZeroWidth(Vec<DeliveredChange>, ZeroWidthCause),
 }
 
 /// What one round of the instant changed, passed through and fired.
 struct Round {
     /// The changes of what `analog` reads, not read yet.
-    boundary: Vec<SideBoundary>,
-    /// The values passed through (`SideOutcome::passing`).
-    passing: Vec<SideBoundary>,
+    boundary: Vec<DeliveredChange>,
+    /// The values passed through (`InstantOutcome::passing`).
+    passing: Vec<DeliveredChange>,
     /// The crossings the solve before the round made.
     made: Vec<EventNetId>,
 }
@@ -88,17 +88,17 @@ struct Readings {
     /// A zero-width solve replaced the solution at `t`.
     zero_width: bool,
     /// The changes the retaken step reads.
-    retaken: Vec<SideBoundary>,
+    retaken: Vec<DeliveredChange>,
     /// Every change of the instant, in order: what the first step after `t` reads after a
     /// zero-width solve, which leaves the analog copy at the values passed through.
-    changed: Vec<SideBoundary>,
+    changed: Vec<DeliveredChange>,
     /// The solves made at `t` after the first.
     rounds: u32,
 }
 
 impl Readings {
     /// The readings of an instant whose step read a jump or not (`reads_jump`) and changed `boundary`.
-    fn new(reads_jump: bool, boundary: &[SideBoundary]) -> Readings {
+    fn new(reads_jump: bool, boundary: &[DeliveredChange]) -> Readings {
         Readings { reads_jump, zero_width: false, retaken: Vec::new(), changed: boundary.to_vec(), rounds: 0 }
     }
 
@@ -117,7 +117,7 @@ impl Readings {
 
     /// What the first step after `t` reads, the last round left `unread`: every change of the
     /// instant after a zero-width solve, else what no retake read.
-    fn left(self, unread: Vec<SideBoundary>) -> Vec<SideBoundary> {
+    fn left(self, unread: Vec<DeliveredChange>) -> Vec<DeliveredChange> {
         if self.zero_width { self.changed } else { unread }
     }
 }
@@ -134,11 +134,11 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
         mark: &A::Mark,
         tick: Tick,
         mut fired: Vec<EventNetId>,
-        first: SideOutcome,
+        first: InstantOutcome,
         reads_jump: bool,
         limit: SideHorizon,
         mode: InstantMode,
-    ) -> Result<SideOutcome> {
+    ) -> Result<InstantOutcome> {
         let mut whole = first;
         let mut round =
             Round { boundary: std::mem::take(&mut whole.boundary), passing: std::mem::take(&mut whole.passing), made: fired.clone() };
@@ -180,7 +180,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
         reading: RetakeReading,
         readings: &mut Readings,
         round: &mut Round,
-    ) -> Result<SideAccepted> {
+    ) -> Result<AcceptedSolution> {
         let time = self.time(tick);
         let accepted = match reading {
             RetakeReading::Retake => {
@@ -189,7 +189,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
                 self.analog.deliver(&readings.retaken, Restart::Integrator);
                 let attempt = self.analog.attempt(self.offset(tick), true)?;
                 self.keep_analog_traces();
-                if attempt != Attempt::Converged {
+                if attempt != AttemptOutcome::Converged {
                     return Err(self.retake_failed(time, &readings.retaken));
                 }
                 self.analog.accept()?
@@ -214,7 +214,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
     }
 
     /// The `E0504` of an instant whose crossings or passing values retake the step more often than the round bound.
-    fn too_many_retakes(&self, time: f64, delivered: &[SideBoundary]) -> AnalogError {
+    fn too_many_retakes(&self, time: f64, delivered: &[DeliveredChange]) -> AnalogError {
         AnalogError::run(
             RunCode::E0504,
             SolverDomain::Transient,
@@ -228,7 +228,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
     }
 
     /// The `E0504` of a zero-width solve that does not converge.
-    fn zero_width_failed(&self, time: f64, read: &[SideBoundary]) -> AnalogError {
+    fn zero_width_failed(&self, time: f64, read: &[DeliveredChange]) -> AnalogError {
         AnalogError::run(
             RunCode::E0504,
             SolverDomain::Transient,
@@ -238,7 +238,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
     }
 
     /// The `E0504` of a retaken step that does not converge.
-    fn retake_failed(&self, time: f64, delivered: &[SideBoundary]) -> AnalogError {
+    fn retake_failed(&self, time: f64, delivered: &[DeliveredChange]) -> AnalogError {
         AnalogError::run(
             RunCode::E0504,
             SolverDomain::Transient,
@@ -251,7 +251,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
     }
 
     /// The names of the nets `boundary` changed, each once, in order.
-    fn changed_nets(&self, boundary: &[SideBoundary]) -> String {
+    fn changed_nets(&self, boundary: &[DeliveredChange]) -> String {
         let mut names: Vec<String> = Vec::new();
         for change in boundary {
             let name = self.discrete.net_name(change.slot);

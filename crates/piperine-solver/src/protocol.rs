@@ -13,8 +13,8 @@ mod step;
 mod transient;
 
 pub use sides::{
-    SideAccepted, SideAdvance, AnalogSide, SideAnalysisKind, Attempt, SideBoundary, DigitalSide, SideHorizon, InstantMode, SideLandingCause,
-    SideObservation, ObservationKind, SideOrigin, SideOutcome, ProposalBound, Restart, SideShadow, Tick,
+    AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, DeliveredChange, DigitalSide, SideHorizon, InstantMode, SideLandingCause,
+    SideObservation, ObservationKind, SideOrigin, InstantOutcome, ProposalBound, Restart, ShadowOutcome, Tick,
     AnalogCopySlot, EventNetId, NetId, SampleIndex,
 };
 pub use transient::host::{HostContext, SetOutcome, Waiter};

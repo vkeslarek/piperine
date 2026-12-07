@@ -16,7 +16,7 @@ use piperine_device_fixtures::scripted::ScriptedLog;
 use std::rc::Rc;
 
 use piperine_solver::protocol::{
-    EventNetId, NetId, SideAdvance, SideLandingCause, Attempt, Ended, InstantMode, SideOutcome, Protocol, ProtocolOptions, SetOutcome, SideShadow,
+    EventNetId, NetId, AdvanceOutcome, SideLandingCause, AttemptOutcome, Ended, InstantMode, InstantOutcome, Protocol, ProtocolOptions, SetOutcome, ShadowOutcome,
 };
 
 const SPT: f64 = 0.5;
@@ -28,9 +28,9 @@ const FORCED: InstantMode = InstantMode { is_static: false, settle: false };
 fn an_irreversible_landing_runs_once_after_acceptance_and_does_not_settle() {
     let (log, mut d, mut a) = HostInstants::sides();
     // The instant at tick 2 fires an irreversible reaction: a landing that is no time point.
-    d.advances.extend([SideAdvance::Landing { tick: 2, cause: SideLandingCause::Irreversible }, SideAdvance::Landing { tick: 2, cause: SideLandingCause::Irreversible }]);
+    d.advances.extend([AdvanceOutcome::Landing { tick: 2, cause: SideLandingCause::Irreversible }, AdvanceOutcome::Landing { tick: 2, cause: SideLandingCause::Irreversible }]);
     a.proposals.extend([2.0, 2.0, 2.0]);
-    a.attempts.push_back(Attempt::Rejected);
+    a.attempts.push_back(AttemptOutcome::Rejected);
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
     p.transient(2.0).unwrap();
     assert_eq!(HostInstants::instants(&log), [(2, FORCED), (4, STEP)], "tick 2 runs once, with no settle");
@@ -46,9 +46,9 @@ fn an_irreversible_landing_runs_once_after_acceptance_and_does_not_settle() {
 fn finish_ends_after_its_instant_and_is_dropped_on_an_earlier_landing() {
     let (log, mut d, mut a) = HostInstants::sides();
     // A reaction at tick 6 (3 s) returns FINISH; the first step lands earlier at 1 s.
-    d.advances.extend([SideAdvance::Final(6), SideAdvance::Reached, SideAdvance::Final(6)]);
+    d.advances.extend([AdvanceOutcome::Final(6), AdvanceOutcome::Reached, AdvanceOutcome::Final(6)]);
     a.proposals.extend([4.0, 4.0]);
-    a.attempts.push_back(Attempt::LandedEarlier(1.0));
+    a.attempts.push_back(AttemptOutcome::LandedEarlier(1.0));
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
     assert_eq!(p.transient(10.0).unwrap(), Ended::Finish(3.0));
     assert_eq!(p.now(), 3.0);
@@ -57,7 +57,7 @@ fn finish_ends_after_its_instant_and_is_dropped_on_an_earlier_landing() {
 
     // A FINISH returned by the landing instant itself ends the analysis too.
     let (log, mut d, mut a) = HostInstants::sides();
-    d.instants.push_back(SideOutcome { finish: true, ..SideOutcome::default() });
+    d.instants.push_back(InstantOutcome { finish: true, ..InstantOutcome::default() });
     a.proposals.push_back(1.0);
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
     assert_eq!(p.transient(10.0).unwrap(), Ended::Finish(1.0));
@@ -93,8 +93,8 @@ fn a_host_waiter_runs_once_and_its_writes_are_due_next_microstep() {
 fn a_waiter_is_never_called_during_advance() {
     let (log, mut d, mut a) = HostInstants::sides();
     // The landing is rejected once and replayed.
-    d.advances.push_back(SideAdvance::Landing { tick: 2, cause: SideLandingCause::Irreversible });
-    a.attempts.push_back(Attempt::Rejected);
+    d.advances.push_back(AdvanceOutcome::Landing { tick: 2, cause: SideLandingCause::Irreversible });
+    a.attempts.push_back(AttemptOutcome::Rejected);
     a.proposals.push_back(2.0);
     let (mut p, _) = HostInstants::waited(&log, d, a);
     p.transient(2.0).unwrap();
@@ -124,7 +124,7 @@ fn a_write_is_committed_only_after_the_shadow_accepts() {
 #[test]
 fn a_false_check_refuses_and_commits_nothing() {
     let (log, d, a) = HostInstants::sides();
-    d.shadows.borrow_mut().push_back(SideShadow::Refused { check: "top.r1.r_ok".into() });
+    d.shadows.borrow_mut().push_back(ShadowOutcome::Refused { check: "top.r1.r_ok".into() });
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
     let outcome = p.set(NetId(3), 0, &[1], None).unwrap();
     let SetOutcome::Refused { reason } = outcome else { panic!("not refused: {outcome:?}") };
@@ -137,14 +137,14 @@ fn a_false_check_refuses_and_commits_nothing() {
 fn reshape_is_refused_in_a_transient_and_reported_outside_one() {
     // Between analyses: reported, nothing committed.
     let (log, d, a) = HostInstants::sides();
-    d.shadows.borrow_mut().push_back(SideShadow::Reshape { instance: "top.m1".into() });
+    d.shadows.borrow_mut().push_back(ShadowOutcome::Reshape { instance: "top.m1".into() });
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
     assert_eq!(p.set(NetId(5), 0, &[2], None).unwrap(), SetOutcome::Reshape { instance: "top.m1".into() });
     assert!(HostInstants::commits(&log).is_empty());
 
     // Inside a transient (a waiter's write): refused.
     let (log, d, a) = HostInstants::sides();
-    d.shadows.borrow_mut().push_back(SideShadow::Reshape { instance: "top.m1".into() });
+    d.shadows.borrow_mut().push_back(ShadowOutcome::Reshape { instance: "top.m1".into() });
     let (mut p, results) = HostInstants::waited(&log, d, a);
     p.transient(2.0).unwrap();
     let got = results.borrow().clone();
@@ -153,7 +153,7 @@ fn reshape_is_refused_in_a_transient_and_reported_outside_one() {
     assert!(reason.contains("top.m1"), "{reason}");
     assert!(HostInstants::commits(&log).is_empty(), "nothing is committed inside the transient");
     // After the transient the same write is reported again, not refused.
-    p.discrete().shadows.borrow_mut().push_back(SideShadow::Reshape { instance: "top.m1".into() });
+    p.discrete().shadows.borrow_mut().push_back(ShadowOutcome::Reshape { instance: "top.m1".into() });
     assert_eq!(p.set(NetId(5), 0, &[2], None).unwrap(), SetOutcome::Reshape { instance: "top.m1".into() });
 }
 
@@ -170,7 +170,7 @@ fn irreversible_reactions_are_bounded_by_the_current_instant() {
     // With analog unknowns a crossing can fire right after the instant, so a
     // reaction a CROSS watch can reach may not run its clock past it (R5).
     let (log, mut d, mut a) = HostInstants::sides();
-    d.advances.push_back(SideAdvance::Landing { tick: 2, cause: SideLandingCause::Irreversible });
+    d.advances.push_back(AdvanceOutcome::Landing { tick: 2, cause: SideLandingCause::Irreversible });
     a.proposals.extend([3.0, 3.0]);
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
     p.transient(3.0).unwrap();
@@ -186,7 +186,7 @@ fn irreversible_reactions_are_bounded_by_the_current_instant() {
     // With no unknown no crossing exists: the bound is the stop time.
     let (log, mut d, mut a) = HostInstants::sides();
     a.unknowns = false;
-    d.advances.push_back(SideAdvance::Landing { tick: 2, cause: SideLandingCause::Irreversible });
+    d.advances.push_back(AdvanceOutcome::Landing { tick: 2, cause: SideLandingCause::Irreversible });
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
     p.transient(3.0).unwrap();
     let first = ScriptedLog::calls(&log, |c| matches!(c, Call::RunInstant { .. })).remove(0);
@@ -219,8 +219,8 @@ impl HostInstants {
     /// A protocol whose instant at tick 2 fires host event 4, with a waiter that
     /// logs `Waiter(4)` and writes `[1]` to net 9.
     fn waited(log: &Log, mut d: ScriptedDiscrete, mut a: ScriptedAnalog) -> (Protocol<ScriptedDiscrete, ScriptedAnalog>, Rc<std::cell::RefCell<Vec<SetOutcome>>>) {
-        d.advances.push_back(SideAdvance::Landing { tick: 2, cause: SideLandingCause::Irreversible });
-        d.instants.push_back(SideOutcome { host_events: vec![EventNetId(4)], ..SideOutcome::default() });
+        d.advances.push_back(AdvanceOutcome::Landing { tick: 2, cause: SideLandingCause::Irreversible });
+        d.instants.push_back(InstantOutcome { host_events: vec![EventNetId(4)], ..InstantOutcome::default() });
         a.proposals.extend([2.0, 2.0]);
         let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
         let results = Rc::new(std::cell::RefCell::new(Vec::new()));

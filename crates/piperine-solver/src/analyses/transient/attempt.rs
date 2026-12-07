@@ -375,8 +375,8 @@ impl TransientSolver<'_> {
         run: &mut DeviceRun,
         to: f64,
         landing: bool,
-    ) -> crate::circuit::result::Result<crate::protocol::Attempt> {
-        use crate::protocol::Attempt;
+    ) -> crate::circuit::result::Result<crate::protocol::AttemptOutcome> {
+        use crate::protocol::AttemptOutcome;
         if let Some(e) = run.failed.take() {
             return Err(e);
         }
@@ -399,13 +399,13 @@ impl TransientSolver<'_> {
                 if run.locates && !kind.reads_jump()
                     && let Some(landing) = self.device_locate(run, t_next)?
                 {
-                    return Ok(Attempt::LandedEarlier(landing));
+                    return Ok(AttemptOutcome::LandedEarlier(landing));
                 }
-                return Ok(Attempt::Converged);
+                return Ok(AttemptOutcome::Converged);
             }
             self.trace_rejection(run, &prediction, assessment.milne);
             self.cut_after_failure(run, &prediction, StepControlRejection::Truncation);
-            return Ok(Attempt::Rejected);
+            return Ok(AttemptOutcome::Rejected);
         }
         // A Newton failure: ngspice cuts the step to an eighth; one that would fall to the floor is
         // retaken there once, and the attempt at the floor that fails again is "Timestep too small".
@@ -413,7 +413,7 @@ impl TransientSolver<'_> {
         if spent && let Err(e) = outcome {
             run.failed = Some(run.floor_error(e, t_next, prediction.kind.reads_jump()));
         }
-        Ok(Attempt::Rejected)
+        Ok(AttemptOutcome::Rejected)
     }
 
     /// What the step to `t_next` is expected to be, and the jump position the system reads it from. A step that does not
@@ -499,7 +499,7 @@ impl TransientSolver<'_> {
 
     /// Accepts the converged attempt: `accept_step`'s bookkeeping without the
     /// old discrete engine; the restart comes with `device_deliver`.
-    pub(crate) fn device_accept(&mut self, run: &mut DeviceRun) -> crate::circuit::result::Result<crate::protocol::SideAccepted> {
+    pub(crate) fn device_accept(&mut self, run: &mut DeviceRun) -> crate::circuit::result::Result<crate::protocol::AcceptedSolution> {
         let PendingStep { prediction, snapshot, milne, over_error_at_floor } =
             run.pending.take().expect("accept follows a converged attempt");
         run.retaking = false;
@@ -583,7 +583,7 @@ impl TransientSolver<'_> {
     pub(crate) fn device_zero_width(
         &mut self,
         run: &mut DeviceRun,
-    ) -> crate::circuit::result::Result<Option<crate::protocol::SideAccepted>> {
+    ) -> crate::circuit::result::Result<Option<crate::protocol::AcceptedSolution>> {
         let time = run.time_loop.origin + run.time_loop.current_time;
         self.system.phase = TrBdf2Phase::Trapezoidal;
         self.system.time_step = Self::ZERO_WIDTH_TICKS * run.sample_point / TrBdf2::GAMMA;
@@ -618,7 +618,7 @@ impl TransientSolver<'_> {
     pub(crate) fn device_deliver(
         &mut self,
         run: &mut DeviceRun,
-        boundary: &[crate::protocol::SideBoundary],
+        boundary: &[crate::protocol::DeliveredChange],
         restart: crate::protocol::Restart,
     ) {
         use crate::protocol::Restart;
