@@ -214,7 +214,7 @@ Rules of the text:
   - `FunctionSpecification::new(name)`, `.read::<T>(Read) -> ReadPosition`, `.write::<T>(Write) -> WritePosition`, `.partial(WritePosition, ReadPosition)`, `.partial_at(WritePosition, write_offset, ReadPosition, read_offset)`, `.owns_limit_correction()`
   - `ReactionSpecification::new(name)`, `.triggered_by(EventPinIndex)`, `.read::<T>(Read) -> ReadPosition`, `.commit_site(CommitSiteSpecification) -> CommitSiteIndex`, `.irreversible()`
   - `FunctionFrameLens::read::<T: PlainData>(position) -> Result<T, Fault>`, `.write::<T: PlainData>(position, &T) -> Result<(), Fault>`, `.partials(&[f64]) -> Result<(), Fault>`, `.wanted(partial) -> bool`, `.array(position) -> Result<ArrayView, Fault>`
-  - `ReactionFrameLens::read::<T>(position)`, `.commit_site(CommitSiteIndex) -> CommitSiteHandle`; `CommitSiteHandle::commit(&self, &T, after)`, `.commit_element(&self, element, &T, after)`, `.fire(&self, after)`
+  - `ReactionFrameLens::read::<T>(position)`, `.commit_site(CommitSiteIndex) -> CommitSiteHandle`; `CommitSiteHandle::commit(&self, &T, after)`, the one commit, routed by the target's element count (ABI §8.6); `.element(self, element) -> CommitSiteHandle` names the element of an array target, and an element for a single value is a `Fault`; `.fire(&self, after)` for an event target
   - `trait DeviceImplementation { fn default_shape() -> &'static Shape; fn create(&ParameterValues) -> Result<(Self, SharedShape), Fault>; fn evaluate(&self, FunctionIndex, &mut FunctionFrameLens) -> Result<(), Fault>; fn react(&self, ReactionIndex, &mut ReactionFrameLens) -> Result<ReactionOutcome, Fault>; }` (the last with a default body, as `code-clarity` T33 gives `react`)
   - `DeviceType::implemented_by::<D>(name) -> DeviceType`, `DeviceType::made_by(name, &'static F) -> DeviceType`, `Library::of(name, build, device_types) -> Library`
   - `FunctionKind::of(&Function) -> FunctionKind` with the variants `FunctionKind::Analog`, `FunctionKind::Digital`, `FunctionKind::Neither`
@@ -472,7 +472,7 @@ fn capture(
 | an element of an array | `element = n`, or `whole_array` with the parameter type `ArrayView` |
 | a write | `#[write(aspect(index))]` on a `&mut T` parameter |
 | a partial derivative | `#[partials(of = w, against(r1, …))]` on a `&mut [f64; N]`: the gradient of one write against N reads, N entries of `partials` in that order. Entries the caller did not want may be written; the caller ignores them (ABI §8.4) |
-| a commit site | `#[commit_site(aspect(index), …)]` on a `CommitSiteHandle` parameter; the reaction commits by calling `commit`, `commit_element` or `fire` on it |
+| a commit site | `#[commit_site(aspect(index), …)]` on a `CommitSiteHandle` parameter; the reaction commits by calling `commit` (after `element(n)` for an array target) or `fire` on it |
 | the events that trigger a reaction | `triggering_events(…)` of `#[reaction]` |
 | flags | bare keys: `owns_limit_correction`, `irreversible`, `replaces_pending`, the five of a discrete pin, `optional` inside a linkage (`linkage = optional(port(2))`) |
 

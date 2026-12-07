@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 
 use crate::device::{DeviceEval, DeviceReact, DeviceReads, Fault};
-use crate::raw::{ArrayView, PlainOldData, ShapeFunction, part, status};
+use crate::raw::{ArrayView, PlainOldData, RawShape, ShapeFunction, ShapeReaction, kind, part, status};
 use crate::shape::index::{CommitSiteIndex, ReadPosition, WritePosition};
 
 /// Where each authored write of one function starts among the cells of the present frame. A stimulus strength is
@@ -123,15 +123,45 @@ impl<'a> FunctionFrameLens<'a> {
     }
 }
 
+/// What a commit site commits to, as the routing of a commit needs it: whether the target is an event pin, and
+/// the element count of a discrete target (0 for a single value).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CommitSiteTarget {
+    event: bool,
+    element_count: u64,
+}
+
+/// The targets of the commit sites of one reaction, in site order, taken once from its shape.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CommitTargets {
+    targets: Vec<CommitSiteTarget>,
+}
+
+impl CommitTargets {
+    /// The targets of the commit sites of a present reaction: the pin each statement names. A statement whose pin
+    /// does not exist has no target, and a commit through it is a fault.
+    pub fn of(shape: &RawShape<'_>, reaction: &ShapeReaction<'_>) -> Self {
+        let targets = reaction
+            .writes
+            .iter()
+            .map(|statement| shape.pins.get(statement.pin as usize).map_or(CommitSiteTarget { event: false, element_count: 0 }, |pin| {
+                CommitSiteTarget { event: pin.kind == kind::EVENT, element_count: pin.count }
+            }))
+            .collect();
+        Self { targets }
+    }
+}
+
 /// The lens of a reaction: its reads and its commit sites.
 pub struct ReactionFrameLens<'a> {
     frame: RefCell<DeviceReact<'a>>,
+    targets: &'a CommitTargets,
 }
 
 impl<'a> ReactionFrameLens<'a> {
-    /// A lens over a frame already cut to the cells of the reaction.
-    pub fn new(frame: DeviceReact<'a>) -> Self {
-        Self { frame: RefCell::new(frame) }
+    /// A lens over a frame already cut to the cells of the reaction, with the targets of its commit sites.
+    pub fn new(frame: DeviceReact<'a>, targets: &'a CommitTargets) -> Self {
+        Self { frame: RefCell::new(frame), targets }
     }
 
     /// A copy of the type `T` from the read at `position`.
@@ -142,30 +172,67 @@ impl<'a> ReactionFrameLens<'a> {
 
     /// The commit site `site` of the reaction, to commit through.
     pub fn commit_site(&self, site: CommitSiteIndex) -> CommitSiteHandle<'_, 'a> {
-        CommitSiteHandle { frame: &self.frame, statement: site.position() }
+        let target = self.targets.targets.get(site.position() as usize).copied();
+        CommitSiteHandle { frame: &self.frame, statement: site.position(), target, element: None }
     }
 }
 
-/// A commit site of the running reaction: the one place a reaction commits through.
+/// A commit site of the running reaction: the one place a reaction commits through. Its one commit is routed by
+/// the target (ABI §8.6): to the host's `commit` for a single value, to `commit_element` for an element of an
+/// array, named with [`element`](Self::element).
 pub struct CommitSiteHandle<'l, 'a> {
     frame: &'l RefCell<DeviceReact<'a>>,
     statement: u32,
+    target: Option<CommitSiteTarget>,
+    element: Option<u64>,
 }
 
 impl<'l, 'a> CommitSiteHandle<'l, 'a> {
-    /// Commits a copy of `value`, due `after` seconds later.
+    /// The same site, committing to the element `element` of its array target.
+    pub fn element(self, element: u64) -> Self {
+        Self { element: Some(element), ..self }
+    }
+
+    /// Commits a copy of `value`, due `after` seconds later: to the single value of the target, or to the element
+    /// named. An element for a single value, none or one past the count for an array, or an event target, is a
+    /// fault.
     pub fn commit<T: PlainOldData>(&self, value: &T, after: f64) -> Result<(), Fault> {
-        self.frame_for_commit()?.commit(self.statement, value.as_bytes(), after)
+        let target = self.target()?;
+        if target.event {
+            return Err(self.refused("targets an event pin, which is fired, not committed to"));
+        }
+        match (target.element_count, self.element) {
+            (0, None) => self.frame_for_commit()?.commit(self.statement, value.as_bytes(), after),
+            (0, Some(element)) => Err(self.refused(&format!("targets a single value, and element {element} was given"))),
+            (count, Some(element)) if element < count => {
+                self.frame_for_commit()?.commit_element(self.statement, element, value.as_bytes(), after)
+            }
+            (count, Some(element)) => Err(self.refused(&format!("targets an array of {count} elements, and element {element} was given"))),
+            (count, None) => Err(self.refused(&format!("targets an array of {count} elements, and no element was given"))),
+        }
     }
 
-    /// Commits a copy of `value` to the element `element` of an array pin, due `after` seconds later.
-    pub fn commit_element<T: PlainOldData>(&self, element: u64, value: &T, after: f64) -> Result<(), Fault> {
-        self.frame_for_commit()?.commit_element(self.statement, element, value.as_bytes(), after)
-    }
-
-    /// Fires an event pin, due `after` seconds later.
+    /// Fires the event pin the site targets, due `after` seconds later. A site of a discrete target, or an element
+    /// given, is a fault.
     pub fn fire(&self, after: f64) -> Result<(), Fault> {
+        let target = self.target()?;
+        if !target.event {
+            return Err(self.refused("targets a discrete pin, which is committed to, not fired"));
+        }
+        if let Some(element) = self.element {
+            return Err(self.refused(&format!("fires an event pin, and element {element} was given")));
+        }
         self.frame_for_commit()?.commit(self.statement, &[], after)
+    }
+
+    /// The target of the site; a fault for a site the reaction does not have.
+    fn target(&self) -> Result<CommitSiteTarget, Fault> {
+        self.target.ok_or_else(|| self.refused("does not exist"))
+    }
+
+    /// The fault of a commit the site refuses.
+    fn refused(&self, why: &str) -> Fault {
+        Fault::new(status::FAULT, format!("commit site {} {why}", self.statement))
     }
 
     /// The frame, borrowed for one commit.
@@ -269,33 +336,66 @@ mod tests {
         assert_eq!(WriteStarts::of(function), WriteStarts { starts: vec![0, 2] });
     }
 
-    /// The commits a reaction frame saw.
+    /// The commits a reaction frame saw, and the targets of the sites the tests commit through.
     struct CommitLog {
-        seen: Vec<(u32, u32, Vec<u8>, f64)>,
+        seen: Vec<(u32, Option<u64>, Vec<u8>, f64)>,
+    }
+
+    impl CommitLog {
+        /// Site 0 fires an event pin, site 1 commits a single value, site 2 an element of an array of 4.
+        fn targets() -> CommitTargets {
+            let targets = vec![
+                CommitSiteTarget { event: true, element_count: 0 },
+                CommitSiteTarget { event: false, element_count: 0 },
+                CommitSiteTarget { event: false, element_count: 4 },
+            ];
+            CommitTargets { targets }
+        }
     }
 
     #[test]
-    fn a_commit_site_commits_a_copy_or_fires() {
-        let mut log = CommitLog { seen: Vec::new() };
+    fn a_commit_to_a_single_value_goes_to_commit_and_to_an_element_to_commit_element() {
+        let log = RefCell::new(CommitLog { seen: Vec::new() });
         let data = [7u8];
-        let mut sink = |statement: u32, offset: u32, bytes: &[u8], after: f64| {
-            log.seen.push((statement, offset, bytes.to_vec(), after));
+        let mut sink = |statement: u32, _: u32, bytes: &[u8], after: f64| {
+            log.borrow_mut().seen.push((statement, None, bytes.to_vec(), after));
             status::OK
         };
-        let lens = ReactionFrameLens::new(DeviceReact::new(vec![&data], &mut sink));
+        let mut element_sink = |statement: u32, element: u64, _: u32, bytes: &[u8], after: f64| {
+            log.borrow_mut().seen.push((statement, Some(element), bytes.to_vec(), after));
+            status::OK
+        };
+        let targets = CommitLog::targets();
+        let lens = ReactionFrameLens::new(DeviceReact::with_elements(vec![&data], &mut sink, &mut element_sink), &targets);
         assert_eq!(lens.read::<u8>(ReadPosition::at(0)), Ok(7));
         assert!(lens.read::<u8>(ReadPosition::at(1)).is_err());
-        lens.commit_site(CommitSiteIndex::at(1)).commit(&0x0102u16, 0.5).expect("the commit is queued");
+        lens.commit_site(CommitSiteIndex::at(1)).commit(&0x0102u16, 0.5).expect("the single value is committed");
+        lens.commit_site(CommitSiteIndex::at(2)).element(3).commit(&9u8, 0.25).expect("the element is committed");
         lens.commit_site(CommitSiteIndex::at(0)).fire(1e-9).expect("the event fires");
-        assert!(lens.commit_site(CommitSiteIndex::at(0)).commit_element(3, &1u8, 0.0).is_err(), "the host has no element commits");
         drop(lens);
-        assert_eq!(log.seen, vec![(1, 0, vec![2, 1], 0.5), (0, 0, vec![], 1e-9)]);
+        assert_eq!(log.into_inner().seen, vec![(1, None, vec![2, 1], 0.5), (2, Some(3), vec![9], 0.25), (0, None, vec![], 1e-9)]);
+    }
+
+    #[test]
+    fn a_commit_that_does_not_fit_its_target_is_refused_by_name() {
+        let mut sink = |_: u32, _: u32, _: &[u8], _: f64| status::OK;
+        let targets = CommitLog::targets();
+        let lens = ReactionFrameLens::new(DeviceReact::new(vec![], &mut sink), &targets);
+        let refusal = |result: Result<(), Fault>| result.expect_err("refused").message;
+        assert_eq!(refusal(lens.commit_site(CommitSiteIndex::at(1)).element(2).commit(&1u8, 0.0)), "commit site 1 targets a single value, and element 2 was given");
+        assert_eq!(refusal(lens.commit_site(CommitSiteIndex::at(2)).commit(&1u8, 0.0)), "commit site 2 targets an array of 4 elements, and no element was given");
+        assert_eq!(refusal(lens.commit_site(CommitSiteIndex::at(2)).element(4).commit(&1u8, 0.0)), "commit site 2 targets an array of 4 elements, and element 4 was given");
+        assert_eq!(refusal(lens.commit_site(CommitSiteIndex::at(0)).commit(&1u8, 0.0)), "commit site 0 targets an event pin, which is fired, not committed to");
+        assert_eq!(refusal(lens.commit_site(CommitSiteIndex::at(1)).fire(0.0)), "commit site 1 targets a discrete pin, which is committed to, not fired");
+        assert_eq!(refusal(lens.commit_site(CommitSiteIndex::at(0)).element(1).fire(0.0)), "commit site 0 fires an event pin, and element 1 was given");
+        assert_eq!(refusal(lens.commit_site(CommitSiteIndex::at(3)).fire(0.0)), "commit site 3 does not exist");
     }
 
     #[test]
     fn a_refused_commit_is_a_fault_with_the_status() {
         let mut sink = |_: u32, _: u32, _: &[u8], _: f64| status::FAULT;
-        let lens = ReactionFrameLens::new(DeviceReact::new(vec![], &mut sink));
+        let targets = CommitLog::targets();
+        let lens = ReactionFrameLens::new(DeviceReact::new(vec![], &mut sink), &targets);
         assert_eq!(lens.commit_site(CommitSiteIndex::at(0)).fire(0.0).expect_err("refused").code, status::FAULT);
     }
 

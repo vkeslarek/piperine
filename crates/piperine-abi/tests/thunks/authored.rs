@@ -1,14 +1,16 @@
 //! The C entries over the authoring surface: `DeviceType::implemented_by::<D>` and `DeviceType::made_by` fill
 //! today's `Module`, and the present `Handle` creates, evaluates and reacts to the device through them. A
 //! parameter value reaches the device by its discrete pin, a write after a stimulus strength lands past the two
-//! cells `RE` and `IM`, a commit site commits or fires, a panic in each entry is a `FAULT` with its text, and a
-//! request for another shape is a `RESHAPE` from `evaluate` and a `FAULT` from `create` and `react`.
+//! cells `RE` and `IM`, a commit site's one commit goes to the host's `commit` for a single value and to
+//! `commit_element` for an element of an array (an element for a single value is refused by name), a site fires,
+//! a panic in each entry is a `FAULT` with its text, and a request for another shape is a `RESHAPE` from
+//! `evaluate` and a `FAULT` from `create` and `react`.
 
 use std::sync::OnceLock;
 
 use piperine_abi::caller::{CallerCommit, Handle};
 use piperine_abi::device::{DeviceFactory, DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
-use piperine_abi::layout::{BIT, F64, HIGH};
+use piperine_abi::layout::{BIT, BYTE, F64, HIGH};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
 use piperine_abi::raw::{CallModule, DeviceType, Library, MINOR, status};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
@@ -50,6 +52,7 @@ impl Tap {
         let n = builder.continuous_pin(ContinuousPinSpecification::new("n", Linkage::port(1)));
         let clock = builder.event_pin(EventPinSpecification::new("clock", Linkage::port(2)));
         let q = builder.discrete_pin(DiscretePinSpecification::new("q", &BIT, Linkage::private()));
+        let memory = builder.discrete_pin(DiscretePinSpecification::new("memory", &BYTE, Linkage::private()).element_count(4));
         let done = builder.event_pin(EventPinSpecification::new("done", Linkage::private()));
         let term = builder.term(TermSpecification::new("i", TermOperator::Direct, TermEnd::Pin(p), TermEnd::Pin(n)));
         let drive = builder.small_signal_source(SmallSignalSourceSpecification::new("drive", SmallSignalSourceKind::Stimulus));
@@ -69,12 +72,17 @@ impl Tap {
         edge.read::<u8>(Read::event_pin_fired(clock));
         edge.commit_site(CommitSiteSpecification::discrete_pin(q, 0, 1));
         edge.commit_site(CommitSiteSpecification::event_pin(done));
+        edge.commit_site(CommitSiteSpecification::discrete_pin(memory, 0, 1));
         builder.reaction(edge);
         for name in ["broken", "reshaping", "finishing"] {
             let mut reaction = ReactionSpecification::new(name);
             reaction.triggered_by(clock);
             builder.reaction(reaction);
         }
+        let mut misrouted = ReactionSpecification::new("misrouted");
+        misrouted.triggered_by(clock);
+        misrouted.commit_site(CommitSiteSpecification::discrete_pin(q, 0, 1));
+        builder.reaction(misrouted);
         builder.freeze().expect("the tap's shape freezes")
     }
 
@@ -99,11 +107,12 @@ impl Tap {
         frame.partials(&[gain, -gain])
     }
 
-    /// Reaction `edge`: commits a high `q` a nanosecond later and fires `done`.
+    /// Reaction `edge`: commits a high `q` a nanosecond later, fires `done`, and stores 9 in element 3 of `memory`.
     fn edge(frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
         assert_eq!(frame.read::<u8>(ReadPosition::at(0))?, 1, "the clock fired");
         frame.commit_site(CommitSiteIndex::at(0)).commit(&HIGH, 1e-9)?;
         frame.commit_site(CommitSiteIndex::at(1)).fire(0.0)?;
+        frame.commit_site(CommitSiteIndex::at(2)).element(3).commit(&9u8, 0.0)?;
         Ok(ReactionOutcome::Continue)
     }
 
@@ -137,7 +146,11 @@ impl DeviceImplementation for Tap {
             0 => Tap::edge(frame),
             1 => panic!("reaction broken of gain {} panicked on purpose", self.gain),
             2 => Err(Fault::needs_another_shape("reaction reshaping needs another shape")),
-            _ => Ok(ReactionOutcome::Finish),
+            3 => Ok(ReactionOutcome::Finish),
+            _ => {
+                frame.commit_site(CommitSiteIndex::at(0)).element(1).commit(&HIGH, 0.0)?;
+                Ok(ReactionOutcome::Continue)
+            }
         }
     }
 }
@@ -192,7 +205,7 @@ fn a_device_on_the_new_traits_is_created_evaluated_and_runs_its_reactions_throug
     let device_type = Tap::device_type();
     assert_eq!(device_type.name().as_str(), "tap");
     let names: Vec<&str> = device_type.prototype().pins.iter().map(|pin| pin.name.as_str()).collect();
-    assert_eq!(names, ["bias", "gain", "p", "n", "clock", "q", "done"], "parameters by name, then ports, then the rest");
+    assert_eq!(names, ["bias", "gain", "p", "n", "clock", "q", "memory", "done"], "parameters by name, then ports, then the rest");
     let handle = Handle::create(device_type, &[(1, &5.0f64.to_le_bytes()), (0, &7.0f64.to_le_bytes())]).expect("the tap is created");
     let (written, partials) = TapCalls::current(&handle, 2.0, 0.5, 5.0);
     assert_eq!(written, [5.0, 7.0, 7.5], "RE and IM of the stimulus, then the term one cell later");
@@ -206,7 +219,7 @@ fn a_device_on_the_new_traits_is_created_evaluated_and_runs_its_reactions_throug
         })
         .expect("edge reacts");
     assert_eq!(flow, piperine_abi::device::DeviceFlow::Continue);
-    assert_eq!(seen, [(0, None, HIGH.to_vec(), 1e-9), (1, None, vec![], 0.0)]);
+    assert_eq!(seen, [(0, None, HIGH.to_vec(), 1e-9), (1, None, vec![], 0.0), (2, Some(3), vec![9], 0.0)], "a single value to commit, an element to commit_element");
     let finished = handle.react(3, &[], &mut |_: CallerCommit<'_>| status::OK).expect("finishing reacts");
     assert_eq!(finished, piperine_abi::device::DeviceFlow::Finish);
 }
@@ -263,4 +276,18 @@ fn library_of_fills_its_header_over_device_types() {
     let library = Library::of("taps", "build 1", device_types);
     assert_eq!((library.size as usize, library.minor), (size_of::<Library>(), MINOR));
     assert_eq!((library.name.as_str(), library.build.as_str(), library.modules.len()), ("taps", "build 1", 1));
+}
+
+#[test]
+fn an_element_given_for_a_single_value_is_refused_by_name_and_reaches_no_host_entry() {
+    let mut handle = Handle::create(Tap::device_type(), &[]).expect("the tap is created");
+    let mut seen = 0;
+    let refused = handle
+        .react(4, &[], &mut |_: CallerCommit<'_>| {
+            seen += 1;
+            status::OK
+        })
+        .expect_err("the misrouted commit is refused");
+    assert_eq!((refused.status, refused.message.as_str()), (status::FAULT, "commit site 0 targets a single value, and element 1 was given"));
+    assert_eq!(seen, 0, "neither commit nor commit_element was called");
 }

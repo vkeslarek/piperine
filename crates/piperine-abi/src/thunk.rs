@@ -17,7 +17,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use crate::device::{
     Device, DeviceEval, DeviceFactory, DeviceImplementation, Factory, DeviceFlow, Fault, DeviceReact, DeviceValues, ReactionOutcome,
 };
-use crate::lens::{FunctionFrameLens, ReactionFrameLens, WriteStarts};
+use crate::lens::{CommitTargets, FunctionFrameLens, ReactionFrameLens, WriteStarts};
 use crate::raw::{self, Created, CallInstance, Library, List, CallModule, NOTE_TEXT, Note, RawShape, Str, CallValue, role, status};
 use crate::shape::ShapeRef;
 use crate::shape::builder::SharedShape;
@@ -159,17 +159,21 @@ unsafe extern "C" fn react_made<F: DeviceFactory>(instance: *mut CallInstance, k
     unsafe { Thunk::<AuthoredInstance<F::Instance>>::react_on(instance, k, frame, |authored, k, cx| authored.react(k, cx, F::react)) }
 }
 
-/// A device of the authoring surface as the thunks hold it: the device, and where the writes of each of its
-/// functions start among the cells of the present frame, taken once from the shape it was created with.
+/// A device of the authoring surface as the thunks hold it: the device, where the writes of each of its functions
+/// start among the cells of the present frame, and the targets of the commit sites of each of its reactions, by which
+/// a commit is routed to the host's `commit` or `commit_element`; both taken once from the shape it was created with.
 struct AuthoredInstance<T> {
     device: T,
     starts: Vec<WriteStarts>,
+    targets: Vec<CommitTargets>,
 }
 
 impl<T> AuthoredInstance<T> {
     /// The device created with `shape`.
     fn of(device: T, shape: &SharedShape) -> Self {
-        Self { device, starts: shape.raw().functions.iter().map(WriteStarts::of).collect() }
+        let raw = shape.raw();
+        let targets = raw.reactions.iter().map(|reaction| CommitTargets::of(raw, reaction)).collect();
+        Self { device, starts: raw.functions.iter().map(WriteStarts::of).collect(), targets }
     }
 
     /// Runs function `k` through a lens over `frame`.
@@ -186,13 +190,16 @@ impl<T> AuthoredInstance<T> {
     }
 
     /// Runs reaction `k` through a lens over `frame`; a request for another shape is a fault here.
-    fn react(
-        &self,
+    fn react<'call>(
+        &'call self,
         k: u32,
-        frame: DeviceReact<'_>,
+        frame: DeviceReact<'call>,
         run: impl FnOnce(&T, ReactionIndex, &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault>,
     ) -> Result<DeviceFlow, Fault> {
-        let outcome = run(&self.device, ReactionIndex::at(k), &mut ReactionFrameLens::new(frame));
+        let Some(targets) = self.targets.get(k as usize) else {
+            return Err(Fault::new(0, format!("reaction {k} does not exist")));
+        };
+        let outcome = run(&self.device, ReactionIndex::at(k), &mut ReactionFrameLens::new(frame, targets));
         match outcome.map_err(|fault| Thunk::<T>::without_reshape(fault, "react"))? {
             ReactionOutcome::Continue => Ok(DeviceFlow::Continue),
             ReactionOutcome::Finish => Ok(DeviceFlow::Finish),
@@ -500,7 +507,7 @@ impl<T> Thunk<T> {
         instance: *mut CallInstance,
         k: u32,
         frame: *const raw::CallReact,
-        run: impl FnOnce(&T, u32, DeviceReact<'_>) -> Result<DeviceFlow, Fault>,
+        run: impl for<'call> FnOnce(&'call T, u32, DeviceReact<'call>) -> Result<DeviceFlow, Fault>,
     ) -> u32 {
         // SAFETY: abi.md §3 "Every pointer is non-null": `frame` is one `raw::CallReact`.
         let note = unsafe { (*frame).note };
