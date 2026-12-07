@@ -7,6 +7,14 @@
 
 use std::fmt;
 
+mod aspect_facts;
+mod entries;
+mod refusal;
+mod specification;
+
+pub use refusal::{RawRefusal, RawRule};
+pub use specification::RawValidator;
+
 use crate::layout::F64;
 use crate::raw::{
     ShapeCell, List, WHOLE, DEFAULT, ShapeField, ShapeFunction, GROUND, ShapeLayout, Pin, ShapeReaction, RawShape, Str, ambient, cell, fn_flag, global,

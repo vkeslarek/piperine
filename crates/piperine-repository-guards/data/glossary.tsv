@@ -228,3 +228,5 @@ under_src	below the `src` directory of a package
 py	the Python host, and the `piperine py` submenu of the command line
 venv	a Python virtual environment
 init	the setup subcommand of `piperine py`
+unrecognized	the word of ABI 10 rule V2, UnrecognizedConstant
+applicable	the word of ABI 10 rule V4, NotApplicable

@@ -493,3 +493,4 @@ piperine-abi	thunks	each_call_status_is_its_constant_and_no_other_value_is_a_sta
 piperine-abi	(unit tests) shape/present_numbering.rs	a_stimulus_strength_is_two_cells_and_a_step_bound_its_cap_watch_in_the_frame_map	kept: cited by the device-abi-simplification proof ledger at T87
 piperine-abi	contract	a_partial_of_the_view_reaches_the_present_partial_through_the_frame_map	kept: cited by the device-abi-simplification proof ledger at T87
 piperine-abi	contract	the_frame_map_is_a_bijection_onto_the_present_cells_of_every_fixture_shape	kept: cited by the device-abi-simplification proof ledger at T87
+piperine-abi	contract	an_empty_shape_and_the_empty_layout_are_valid	kept: the validator passes a shape of 11 empty tables, which no other case builds

@@ -41,6 +41,10 @@ impl AbiSource {
         ("shape/view.rs", include_str!("../../piperine-abi/src/shape/view.rs")),
         ("thunk.rs", include_str!("../../piperine-abi/src/thunk.rs")),
         ("validate.rs", include_str!("../../piperine-abi/src/validate.rs")),
+        ("validate/aspect_facts.rs", include_str!("../../piperine-abi/src/validate/aspect_facts.rs")),
+        ("validate/entries.rs", include_str!("../../piperine-abi/src/validate/entries.rs")),
+        ("validate/refusal.rs", include_str!("../../piperine-abi/src/validate/refusal.rs")),
+        ("validate/specification.rs", include_str!("../../piperine-abi/src/validate/specification.rs")),
         ("verify.rs", include_str!("../../piperine-abi/src/verify.rs")),
     ];
 
