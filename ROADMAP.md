@@ -68,7 +68,7 @@ code (user, 2026-11-18 and 2026-11-21).
 
 ### After the review
 
-**V1 order after the code-clarity review** (user, 2026-11-29; supersedes the order line of the same day):
+**V1 order after the code-clarity review** (user, 2026-11-29; host improvements moved after `spec-closure` + `conformance` by the user, 2026-12-07: core, performance and completeness first, then the rest; `python-host` went early only as a task off the core):
 
 1. `code-clarity` (delivered: every task T1–T155 done, the `///` tasks included), then the user's review
 2. `resolved-nets-bundles` (required for v1)
@@ -76,11 +76,11 @@ code (user, 2026-11-18 and 2026-11-21).
 4. `digital-performance` ("super importante")
 5. `spice-models` phase 0 (the `alias` amendment) and phase 9 (`convolve`) — the parts that touch the language, ABI and solver
 6. **`spec-closure` + `conformance`** (conformance is "muito importante"; its device twins, U1, are done by `spice-models`' parity) — after this the language and the core are closed
-7. `spice-models`, the rest (library MSL and parity only, no core change)
-8. `design-attributes` — declared, typed attributes on modules, ports and fields, reflected in the POM (device vs convenience modules, schematic symbols and pins, later PCB layout); idea in `.specs/features/design-attributes/idea.md` (user, 2026-11-29)
-9. `device-plugins` + `cli-packages` (packages extend the tooling, as in Rust)
-10. `foreign-models`
-11. host improvements: `host-iii`, `host-analyses`, `sweeps-montecarlo-optimization`, `gradients`, `live-param-defaults`
+7. host improvements: `host-iii`, `host-analyses`, `sweeps-montecarlo-optimization`, `gradients`, `live-param-defaults`
+8. `spice-models`, the rest (library MSL and parity only, no core change)
+9. `design-attributes` — declared, typed attributes on modules, ports and fields, reflected in the POM (device vs convenience modules, schematic symbols and pins, later PCB layout); idea in `.specs/features/design-attributes/idea.md` (user, 2026-11-29)
+10. `device-plugins` + `cli-packages` (packages extend the tooling, as in Rust)
+11. `foreign-models`
 12. `python-host` (delivered 2026-12-06)
 13. `lang-server`
 14. `arduino-simulator`, then `esp32-simulator`
