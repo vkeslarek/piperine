@@ -2063,10 +2063,12 @@ T84 → T85 → T86 → T87
 - [ ] the items of T34's Handoff that this task takes are gone or speak only the raw layout of the specification: the entries of the malformed devices `BadLimit`, `Rogue` and `BrokenGain`; the raw modules of `crates/piperine-abi/tests/thunks/eval_allocation.rs` and `crates/piperine-analog-solver/tests/numerics/allocation.rs`; the `DeviceReact` frames of the tests of the transpiler's `runtime/commits.rs`, and the present names reserved in `print/text.rs`
 - [ ] a search for the present authoring surface's names (`Device`, `Factory`, `DeviceEval`, `DeviceReact`, `DeviceValues`, `Thunk::module_with`, `module::<`) and for `CallModule`, `CallEval`, `CallReact`, `Lowering`, `PresentNumbering` and `PresentFrameMap` outside `crates/piperine-abi` finds nothing
 - [ ] `cargo build --workspace --all-targets` builds with no warning
-- [ ] Gate check passes: Golden and Solvers, and the buck targets one at a time
+- [ ] Gate check passes: Golden and Solvers, the api `host` target (`cargo test -p piperine-api --test host`), and the buck targets one at a time
 
 **Tests**: integration
 **Gate**: golden
+
+**Handoff**: `Session::write_composite` (`crates/piperine-api/src/session.rs`) tells a false `where` (E0317) from another refusal by the solver's text ("is refused, where condition"); if this task touches that path it matches a typed kind or error code instead, else the coupling stays for the Verifier to see.
 
 **Commit**: `feat(abi)!: the frames of the specification`
 
