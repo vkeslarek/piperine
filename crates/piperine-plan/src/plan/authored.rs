@@ -5,13 +5,14 @@
 //! wrote before the authoring surface. The present indices stay what `PlanPins` holds and what the interpreter and
 //! the printed code number reads by; the typed indices are what the specifications name.
 
+use piperine_abi::function_kind::FunctionKind;
 use piperine_abi::raw::{DEFAULT, GROUND, ShapeCell, ambient, cell, part};
-use piperine_abi::shape::builder::ShapeBuilder;
+use piperine_abi::shape::builder::{AuthoredPin, ShapeBuilder};
 use piperine_abi::shape::index::{
     ContinuousPinIndex, CrossingIndex, DiscretePinIndex, EventPinIndex, LimitIndex, SmallSignalSourceIndex, TermIndex, TraceIndex,
 };
 use piperine_abi::shape::specification::{
-    ContinuousPinSpecification, CrossingSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage,
+    Aspect, ContinuousPinSpecification, CrossingSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage,
     LimitSpecification, Read, ReactionSpecification, SmallSignalSourceSpecification, TermEnd, TermSpecification, ToleranceSource, TraceSpecification,
     Write,
 };
@@ -46,6 +47,7 @@ pub(crate) struct PlanShape {
     ports: u32,
     watches: Vec<PlanWatch>,
     limits: u32,
+    refusals: Vec<String>,
 }
 
 impl PlanShape {
@@ -177,7 +179,36 @@ impl PlanShape {
 
     /// Adds a function.
     pub(crate) fn function(&mut self, function: FunctionSpecification<'_>) {
+        if FunctionKind::of(&function) == FunctionKind::Analog {
+            self.note_array_reads(&function);
+        }
         self.builder.function(function);
+    }
+
+    /// The first thing the shape was given that the plan refuses, if any: an analog function that reads an array
+    /// pin (ABI §7.3 condition 3; the elaborator never emits one, a foreign producer had no guard).
+    pub(crate) fn refusal(&self) -> Option<&str> {
+        self.refusals.first().map(String::as_str)
+    }
+
+    /// Notes each read of the analog function `function` that names a discrete pin that is an array.
+    fn note_array_reads(&mut self, function: &FunctionSpecification<'_>) {
+        for typed in &function.reads {
+            if let Some(pin) = self.array_pin_read(typed.read) {
+                self.refusals.push(format!("the analog function {} reads the array pin {pin}; analog code reads no array (ABI 7.3)", function.name));
+            }
+        }
+    }
+
+    /// The name of the array pin a read of a discrete pin aspect names, if it names one.
+    fn array_pin_read(&self, read: Read) -> Option<String> {
+        if !matches!(read.aspect(), Aspect::DiscretePinValue | Aspect::DiscretePinPrevious | Aspect::DiscretePinChanged) {
+            return None;
+        }
+        self.builder.pins().into_iter().find_map(|pin| match pin {
+            AuthoredPin::Discrete(index, specification) if index.position() == read.index() && specification.element_count.is_some() => Some(specification.name.to_string()),
+            _ => None,
+        })
     }
 
     /// Adds a reaction.

@@ -1523,8 +1523,8 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] a planted IR with such a read is refused by name
-- [ ] Gate check passes: Golden
+- [x] a planted IR with such a read is refused by name
+- [x] Gate check passes: Golden
 
 **Tests**: unit
 **Gate**: golden

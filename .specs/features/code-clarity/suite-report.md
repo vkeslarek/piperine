@@ -51,7 +51,7 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | Crate | Integration targets | Tests in them | Unit tests (in `src/`) | Targets with 3 tests or fewer | Test lines (`tests/`) | Run s |
 |---|---|---|---|---|---|---|
 | `piperine` | 4 | 428 | 0 | 1 | 12808 | 135 |
-| `piperine-abi` | 2 | 60 | 111 | 0 | 2852 | 0 |
+| `piperine-abi` | 2 | 60 | 113 | 0 | 2852 | 0 |
 | `piperine-abi-macros` | 0 | 0 | 41 | 0 | 172 | 0 |
 | `piperine-analog-solver` | 3 | 66 | 45 | 0 | 2202 | 0 |
 | `piperine-api` | 6 | 232 | 88 | 1 | 6577 | 172 |
@@ -67,7 +67,7 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | `piperine-numbers` | 2 | 22 | 0 | 0 | 2105 | 174 |
 | `piperine-numbers-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
 | `piperine-parity` | 11 | 608 | 49 | 0 | 16210 | 472 |
-| `piperine-plan` | 2 | 62 | 6 | 1 | 3162 | 0 |
+| `piperine-plan` | 2 | 63 | 6 | 1 | 3188 | 0 |
 | `piperine-project` | 1 | 53 | 0 | 0 | 1358 | 0 |
 | `piperine-repository-guards` | 9 | 96 | 83 | 1 | 3002 | 27 |
 | `piperine-solver` | 7 | 299 | 38 | 1 | 9915 | 1 |
@@ -98,7 +98,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-numbers` | -6 | +0 | -155 |
 | `piperine-numbers-fixtures` | +0 | +0 | +0 |
 | `piperine-parity` | -51 | +12 | -152 |
-| `piperine-plan` | -7 | +1 | +0 |
+| `piperine-plan` | -7 | +2 | +0 |
 | `piperine-project` | -4 | +0 | +0 |
 | `piperine-repository-guards` | +9 | +96 | +27 |
 | `piperine-solver` | -49 | -45 | -2 |

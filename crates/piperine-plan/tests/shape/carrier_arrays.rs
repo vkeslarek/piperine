@@ -8,6 +8,7 @@ use piperine_ir::{
     AggregateData, BodyId, BodySpec, Carrier, CarrierRole, CommitTarget, TypeConstant, Event, EventSource, Expression, InstanceSpec, Ir, IrBuilder, IrNetId, BuildNetSpec, IrOrigin, Projection,
     DigitalReaction, Statement, ValueType,
 };
+use piperine_ir_fixtures::operators::{OperatorWrites, Operators};
 use piperine_plan::BodyPlan;
 
 /// The bodies of the carrier-array tests, each beside the MSL it transcribes, and the design placing one.
@@ -173,4 +174,29 @@ fn a_field_commit_is_a_statement_over_its_levels() {
     let reaction = shape.reactions.iter().find(|r| r.name.as_str() == "reaction:0").expect("the reaction");
     let writes: Vec<(u32, u32, u32)> = reaction.writes.iter().map(|w| (w.pin, w.offset, w.len)).collect();
     assert_eq!(writes, vec![(words, 1, 2), (pair, 3, 1), (words, 0, 3)], "the byte range of each commit");
+}
+
+/// A body whose `analog` block reads an array of carriers, which the elaborator never emits (abi.md §7.3 condition 3).
+struct AnalogArrayRead;
+
+impl AnalogArrayRead {
+    /// `signal mem: [f64; 4];` and `i(a, gnd) +> mem[2];`
+    fn ir() -> Ir {
+        Operators::ir(|b| {
+            let at = Operators::at();
+            let index = b.expression(Expression::Integer(2), ValueType::UnsignedInteger(8), at.clone());
+            let read = b.expression(Expression::CarrierElement { carrier: 0, index }, ValueType::F64, at.clone());
+            let memory = Carrier { name: "mem".into(), value_type: ValueType::F64, role: CarrierRole::Signal, initial_value: None, origin: at, count: Some(4) };
+            OperatorWrites { analog: vec![Operators::contribute(b, read)], carriers: vec![memory], ..OperatorWrites::default() }
+        })
+    }
+}
+
+#[test]
+fn an_analog_function_that_reads_an_array_is_refused_by_name() {
+    // abi.md §7.3 condition 3: the plan refuses a foreign producer's analog read of an array pin
+    let ir = AnalogArrayRead::ir();
+    let refused = BodyPlan::build(ir.bodies().next().expect("a body")).expect_err("the analog read of an array is refused");
+    assert_eq!(refused.body, "Op");
+    assert!(refused.detail.contains("the analog function terms reads the array pin mem"), "{}", refused.detail);
 }

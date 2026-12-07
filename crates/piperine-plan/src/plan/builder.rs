@@ -42,6 +42,9 @@ impl<'a> BodyPlanBuilder<'a> {
         self.inputs();
         let functions = self.functions(&pins, &terms);
         let reactions = PlanDigital::reactions(&mut self.shape, &pins, self.body);
+        if let Some(refused) = self.shape.refusal() {
+            return Err(PlanError::new(self.body.name(), refused.to_string()));
+        }
         let builder = self.shape.into_builder();
         let shape = builder.freeze().map_err(|refused| PlanError::new(self.body.name(), format!("the shape is refused: {refused}")))?;
         Ok(BodyPlan { shape, builder, functions, reactions })
