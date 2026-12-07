@@ -6,7 +6,7 @@
 //! `set_discrete` (abi.md §10). A non-finite value or seeded partial that the
 //! solve reads fails it, naming instance, cell and origin (A4).
 
-use piperine_abi::raw::{ShapeCell, RawShape, ambient, cell, kind, op, part, watch};
+use piperine_abi::raw::{ambient, op, watch};
 
 use super::cell::RealCell;
 use super::ddt::{DdtStamp, History, DdtStage};
@@ -622,7 +622,7 @@ impl Assembly {
         let inst = &self.plan.instances[instance];
         let st = &self.state[instance];
         let ctx = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, held: &st.held };
-        let pins = ParamPins { shape: inst.handle.shape(), listed: wrt };
+        let pins = ParamPins { listed: wrt };
         let mut d = vec![0.0; inst.terms.len()];
         let mut scratch: Vec<u8> = Vec::new();
         for f in inst.functions.iter().filter(|f| f.rows && !f.limits) {
@@ -666,32 +666,25 @@ impl Assembly {
 }
 
 /// The pins of one instance's shape against which a parameter's derivative is known: the
-/// discrete pins `wrt` lists, each with `d`, the derivative of its bytes with respect to the param.
+/// discrete pins `wrt` lists, each with `d`, the derivative of its bytes with respect to the
+/// param.
 struct ParamPins<'a> {
-    /// The instance's shape.
-    shape: &'a RawShape<'a>,
     /// Each such pin with `d`.
     listed: &'a [(u32, f64)],
 }
 
 impl ParamPins<'_> {
-    /// The entry of `listed` for cell `c`, when `c` is one of its discrete pins.
-    fn derivative(&self, c: &ShapeCell) -> Option<&(u32, f64)> {
-        let discrete = self.shape.pins.get(c.index as usize).is_some_and(|p| p.kind == kind::DISCRETE);
-        (c.kind == cell::PIN && discrete).then(|| self.listed.iter().find(|(q, _)| *q == c.index)).flatten()
+    /// The entry of `listed` for the discrete pin a read reads, when it is one of them.
+    fn derivative(&self, read: Option<u32>) -> Option<&(u32, f64)> {
+        let pin = read?;
+        self.listed.iter().find(|(q, _)| *q == pin)
     }
 
     /// Adds to `d`, per term, `g·d` for every partial `g` of function `f` that a pin of `listed` reaches:
     /// evaluates `f` seeding only those partials. A function none of them reach is not called.
     fn add_derivatives(&self, inst: &DeviceInstancePlan, f: &FnPlan, ctx: &AssemblyReads<'_>, scratch: &mut Vec<u8>, d: &mut [f64]) -> Result<(), AnalogError> {
-        let sf = self.shape.functions.get(f.function_index as usize).ok_or_else(|| {
-            AnalogError::device(format!("instance `{}`: function {} is outside its shape", inst.path, f.function_index))
-        })?;
-        let seed: Vec<u8> = sf
-            .partials
-            .iter()
-            .map(|p| u8::from(sf.reads.get(p.read as usize).is_some_and(|c| self.derivative(c).is_some())))
-            .collect();
+        let reads_of_partials = f.partial_reads.iter().map(|read| f.discrete_reads.get(*read).copied().flatten());
+        let seed: Vec<u8> = reads_of_partials.clone().map(|read| u8::from(self.derivative(read).is_some())).collect();
         if seed.iter().all(|s| *s == 0) {
             return Ok(());
         }
@@ -715,12 +708,9 @@ impl ParamPins<'_> {
         inst.handle.evaluate(f.function_index, &input, &mut output, &seed, &mut jac).map_err(|e| {
             AnalogError::device(format!("instance `{}`: function `{}` ({}): {e}", inst.path, f.name, f.origin))
         })?;
-        for (pi, p) in sf.partials.iter().enumerate() {
-            let (Some(r), Some(w)) = (sf.reads.get(p.read as usize), sf.writes.get(p.write as usize)) else { continue };
-            let Some((_, dp)) = self.derivative(r) else { continue };
-            if w.kind == cell::TERM && w.part == part::VALUE {
-                d[w.index as usize] += jac[pi] * dp;
-            }
+        for (pi, read) in reads_of_partials.enumerate() {
+            let (Some((_, dp)), Some(term)) = (self.derivative(read), f.term_partials[pi]) else { continue };
+            d[term] += jac[pi] * dp;
         }
         Ok(())
     }

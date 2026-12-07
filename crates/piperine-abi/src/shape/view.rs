@@ -156,6 +156,12 @@ impl<'a> ShapeView<'a> {
 
     // ─── What a consumer reads ──────────────────────────────────────────────
 
+    /// The present `ambient::*` constant of a call-environment aspect; `None` for an aspect that is no part of the
+    /// environment. A solver that fills a frame cell from its own state reaches the cell's constant through it.
+    pub fn ambient_constant(aspect: Aspect) -> Option<u32> {
+        Self::ENVIRONMENT.iter().find(|(_, environment)| *environment == aspect).map(|(constant, _)| *constant)
+    }
+
     /// The present raw shape the view reads.
     pub fn raw(&self) -> &'a RawShape<'a> {
         self.raw
