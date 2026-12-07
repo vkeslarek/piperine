@@ -2253,8 +2253,8 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] the output is low, then high after the edge, in the chapter and in the test
-- [ ] Gate check passes: Book
+- [x] the output is low, then high after the edge, in the chapter and in the test
+- [x] Gate check passes: Book
 
 **Tests**: integration
 **Gate**: book

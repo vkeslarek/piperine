@@ -10900,6 +10900,268 @@ fn evaluate_function(
 
 <p>The two forms are one device. The test of this chapter builds both, asks each for its shape, and asks each for the same function at the same values: the shapes are equal entry by entry, apart from the origin an attribute stamps, and the current and the three partials are equal to the last bit.</p>
 
+<h3>A D flip-flop</h3>
+
+<p>The resistor was all analog. The flip-flop of chapter 18 is all digital, and it brings the other half of the interface: a function that fires an event, a reaction, and a commit site. Here is what each of them is, in the order the listings meet them.</p>
+
+<ul>
+<li>A <strong>discrete pin</strong> holds bytes in the solver's store, and the code reads and writes them as numbers. A bit is one byte, 0 or 1; its layout is <code>BIT</code>, and <code>LOW</code> is the byte 0.</li>
+<li>An <strong>event pin</strong> holds no bytes. It either fires in a microstep or does not, and a fired event can trigger reactions. The flip-flop's event pin, <code>rise</code>, has the linkage <code>private</code>: it belongs to the instance and nothing else reaches it.</li>
+<li>A <strong>reaction</strong> is code that runs when an event it names fires. Like a function it reads; unlike a function it has no writes. It has <em>commit sites</em> instead, and the only effect a reaction has is to commit through them.</li>
+<li>A <strong>commit site</strong> is one place a reaction may commit to: a range of bytes of a discrete pin, or an event pin.</li>
+</ul>
+
+<p>The imports first. The ones that the resistor already used are still there, and the list adds what the new kinds of entry need:</p>
+
+<pre data-lang="rust" data-listing="flip_flop_by_hand.rs#imports">use std::sync::OnceLock;
+
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, PlainOldData, ReactionOutcome};
+use piperine_abi::layout::{BIT, LOW};
+use piperine_abi::lens::{CommitSiteHandle, FunctionFrameLens, ReactionFrameLens};
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::{CommitSiteIndex, DiscretePinIndex, EventPinIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
+use piperine_abi::shape::specification::{
+    CommitSiteSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage, ReactionSpecification, Read, Write,
+};</pre>
+
+<h4>The tables</h4>
+
+<p>The flip-flop has three bits on ports, the clock <code>clk</code>, the data <code>d</code> and the stored bit <code>q</code>, and the private event pin. Its memory is the pin <code>q</code>: the type <code>FlipFlop</code> has no fields, and the stored bit lives in the solver's store, where the shape says it does.</p>
+
+<pre data-lang="rust" data-listing="flip_flop_by_hand.rs#tables">/// A D flip-flop. Its stored bit is the pin `q`, so it keeps nothing itself.
+pub struct FlipFlop;
+
+/// Where each entry of a flip-flop's shape is.
+pub struct FlipFlopTables {
+    clock: DiscretePinIndex,
+    data: DiscretePinIndex,
+    stored: DiscretePinIndex,
+    rise: EventPinIndex,
+}
+
+impl FlipFlopTables {
+    /// Adds the pins of a flip-flop to `shape`: three bits on ports, and an event pin of its own.
+    fn declare(shape: &amp;mut ShapeBuilder) -&gt; FlipFlopTables {
+        let clock = shape.discrete_pin(DiscretePinSpecification::new("clk", &amp;BIT, Linkage::port(0)));
+        let data = shape.discrete_pin(DiscretePinSpecification::new("d", &amp;BIT, Linkage::port(1)));
+        let stored = shape.discrete_pin(DiscretePinSpecification::new("q", &amp;BIT, Linkage::port(2)).initial_value(LOW.as_bytes()));
+        let rise = shape.event_pin(EventPinSpecification::new("rise", Linkage::private()));
+        FlipFlopTables { clock, data, stored, rise }
+    }
+}</pre>
+
+<h4>The function that fires an event</h4>
+
+<p>The function <code>sense_edge</code> reads three aspects of the same pin: the clock's value, its previous value, and whether it changed in this microstep. It writes the aspect <code>EVENT_PIN_FIRED</code> of the private event pin <code>rise</code>, and a byte of 1 there fires the event. The three parts are the ones of the resistor: the method with the physics, the specification, and the unpacking of the frame.</p>
+
+<pre data-lang="rust" data-listing="flip_flop_by_hand.rs#function">impl FlipFlop {
+    /// Fires `rise` when the clock goes from low to high.
+    fn sense_edge(&amp;self, now: u8, previous: u8, changed: u8, fired: &amp;mut u8) -&gt; Result&lt;(), Fault&gt; {
+        *fired = u8::from(changed == 1 &amp;&amp; now == 1 &amp;&amp; previous == 0);
+        Ok(())
+    }
+
+    /// What `sense_edge` reads and writes.
+    fn sense_edge_specification(tables: &amp;FlipFlopTables) -&gt; FunctionSpecification&lt;'static&gt; {
+        let mut specification = FunctionSpecification::new("rise");
+        specification.read::&lt;u8&gt;(Read::discrete_pin_value(tables.clock));
+        specification.read::&lt;u8&gt;(Read::discrete_pin_previous(tables.clock));
+        specification.read::&lt;u8&gt;(Read::discrete_pin_changed(tables.clock));
+        specification.write::&lt;u8&gt;(Write::event_pin_fired(tables.rise));
+        specification
+    }
+
+    /// Unpacks the frame of `sense_edge`, calls it and stores its result.
+    fn sense_edge_from_frame(&amp;self, frame: &amp;mut FunctionFrameLens&lt;'_&gt;) -&gt; Result&lt;(), Fault&gt; {
+        let now = frame.read::&lt;u8&gt;(ReadPosition::at(0))?;
+        let previous = frame.read::&lt;u8&gt;(ReadPosition::at(1))?;
+        let changed = frame.read::&lt;u8&gt;(ReadPosition::at(2))?;
+        let mut fired = u8::default();
+        self.sense_edge(now, previous, changed, &amp;mut fired)?;
+        frame.write(WritePosition::at(0), &amp;fired)
+    }
+}</pre>
+
+<p>Nothing in the listing says "this function is digital". It writes an event pin, so it is one, and the digital solver calls it whenever the clock changes. Because it reads a changed mark, it may write nothing but events (chapter 18).</p>
+
+<h4>The reaction</h4>
+
+<p>The reaction <code>sample</code> is triggered by the event <code>rise</code>. It reads the data and makes one commit through its one commit site, which targets the stored bit. The method receives the site as a <code>CommitSiteHandle</code>, a handle on that one site.</p>
+
+<pre data-lang="rust" data-listing="flip_flop_by_hand.rs#reaction">impl FlipFlop {
+    /// Stores the data on the rising edge, with no delay.
+    fn sample(&amp;self, data: u8, stored: CommitSiteHandle&lt;'_, '_&gt;) -&gt; Result&lt;ReactionOutcome, Fault&gt; {
+        stored.commit(&amp;data, 0.0)?;
+        Ok(ReactionOutcome::Continue)
+    }
+
+    /// What `sample` is triggered by, reads and commits to.
+    fn sample_specification(tables: &amp;FlipFlopTables) -&gt; ReactionSpecification&lt;'static&gt; {
+        let mut specification = ReactionSpecification::new("sample");
+        specification.triggered_by(tables.rise);
+        specification.read::&lt;u8&gt;(Read::discrete_pin_value(tables.data));
+        specification.commit_site(CommitSiteSpecification::discrete_pin(tables.stored, 0, 1));
+        specification
+    }
+
+    /// Unpacks the frame of `sample` and calls it.
+    fn sample_from_frame(&amp;self, frame: &amp;mut ReactionFrameLens&lt;'_&gt;) -&gt; Result&lt;ReactionOutcome, Fault&gt; {
+        let data = frame.read::&lt;u8&gt;(ReadPosition::at(0))?;
+        let stored = frame.commit_site(CommitSiteIndex::at(0));
+        self.sample(data, stored)
+    }
+}</pre>
+
+<p><code>stored.commit(&amp;data, 0.0)</code> asks: set this pin to the value of <code>data</code>, after a delay of 0 seconds. The solver queues the request. With no delay it is due at once, in the next microstep of the same instant, and until then <code>q</code> keeps its value. The three numbers of <code>CommitSiteSpecification::discrete_pin(tables.stored, 0, 1)</code> are the pin, the first byte a commit through the site may write, and how many bytes: one, the whole bit.</p>
+
+<p>A handle has two more methods. <code>element</code> picks one element of a discrete pin that is an array, and <code>fire</code> is the commit of a site whose target is an event pin: <code>commit</code> on an event, or <code>fire</code> on a discrete pin, is refused with a fault.</p>
+
+<p>A reaction returns <code>Result&lt;ReactionOutcome, Fault&gt;</code>. <code>ReactionOutcome::Continue</code> is the ordinary answer. <code>ReactionOutcome::Finish</code> ends the analysis after the present instant: it is the status <code>FINISH</code>.</p>
+
+<p>The frame of a reaction is seen through a <code>ReactionFrameLens</code>. It reads like the lens of a function, and instead of writes it hands out the commit sites by index: <code>frame.commit_site(CommitSiteIndex::at(0))</code> is the first site the reaction declared.</p>
+
+<h4>Wiring it up</h4>
+
+<p>The wiring has the same pieces as the resistor's, and one more for the reactions: a constant for the position of each function and of each reaction, <code>declare_code</code> adds the function and the reaction to the shape, and the dispatch of a reaction, <code>run_reaction</code>, is the counterpart of <code>evaluate_function</code>. In the trait, <code>react</code> is now written, since this device has a reaction.</p>
+
+<pre data-lang="rust" data-listing="flip_flop_by_hand.rs#wiring">impl FlipFlop {
+    /// The position of `sense_edge` among the functions of the shape.
+    const SENSE_EDGE: FunctionIndex = FunctionIndex::at(0);
+    /// The position of `sample` among the reactions of the shape.
+    const SAMPLE: ReactionIndex = ReactionIndex::at(0);
+
+    /// Adds the code of a flip-flop to `shape`: its function, then its reaction.
+    fn declare_code(shape: &amp;mut ShapeBuilder, tables: &amp;FlipFlopTables) {
+        shape.function(FlipFlop::sense_edge_specification(tables));
+        shape.reaction(FlipFlop::sample_specification(tables));
+    }
+
+    /// Runs the function at `function`.
+    fn evaluate_function(&amp;self, function: FunctionIndex, frame: &amp;mut FunctionFrameLens&lt;'_&gt;) -&gt; Result&lt;(), Fault&gt; {
+        match function {
+            FlipFlop::SENSE_EDGE =&gt; self.sense_edge_from_frame(frame),
+            other =&gt; Err(Fault::unknown_function(other)),
+        }
+    }
+
+    /// Runs the reaction at `reaction`.
+    fn run_reaction(&amp;self, reaction: ReactionIndex, frame: &amp;mut ReactionFrameLens&lt;'_&gt;) -&gt; Result&lt;ReactionOutcome, Fault&gt; {
+        match reaction {
+            FlipFlop::SAMPLE =&gt; self.sample_from_frame(frame),
+            other =&gt; Err(Fault::unknown_reaction(other)),
+        }
+    }
+}
+
+impl FlipFlop {
+    /// The shape every flip-flop shares.
+    fn shape() -&gt; SharedShape {
+        let mut shape = ShapeBuilder::new();
+        let tables = FlipFlopTables::declare(&amp;mut shape);
+        FlipFlop::declare_code(&amp;mut shape, &amp;tables);
+        shape.freeze().expect("the flip-flop's shape follows the rules")
+    }
+}
+
+impl DeviceImplementation for FlipFlop {
+    fn default_shape() -&gt; &amp;'static SharedShape {
+        static SHAPE: OnceLock&lt;SharedShape&gt; = OnceLock::new();
+        SHAPE.get_or_init(FlipFlop::shape)
+    }
+
+    fn create(_values: &amp;ParameterValues&lt;'_&gt;) -&gt; Result&lt;(FlipFlop, SharedShape), Fault&gt; {
+        Ok((FlipFlop, FlipFlop::default_shape().clone()))
+    }
+
+    fn evaluate(&amp;self, function: FunctionIndex, frame: &amp;mut FunctionFrameLens&lt;'_&gt;) -&gt; Result&lt;(), Fault&gt; {
+        self.evaluate_function(function, frame)
+    }
+
+    fn react(&amp;self, reaction: ReactionIndex, frame: &amp;mut ReactionFrameLens&lt;'_&gt;) -&gt; Result&lt;ReactionOutcome, Fault&gt; {
+        self.run_reaction(reaction, frame)
+    }
+}</pre>
+
+<h4>The flip-flop with the attributes</h4>
+
+<p>The same attributes as before write the bookkeeping of a digital device, with two more: <code>#[reaction(triggering_events(tables.rise))]</code> declares a reaction and the event pins that trigger it, and <code>#[commit_site(discrete_pin_value(tables.stored), length = 1)]</code> declares a commit site on the bytes of a pin and gives the method its handle. The tool adds the specification and the unpacking of the reaction, <code>run_reaction</code> beside <code>evaluate_function</code>, and the constants <code>SENSE_EDGE</code> and <code>SAMPLE</code>.</p>
+
+<pre data-lang="rust" data-listing="flip_flop_with_attributes.rs#imports">use piperine_abi::device::{Fault, ReactionOutcome};
+use piperine_abi::layout::{BIT, LOW};
+use piperine_abi::lens::CommitSiteHandle;
+use piperine_abi::shape::index::{DiscretePinIndex, EventPinIndex};
+use piperine_abi_macros::{device_code, shape_tables};</pre>
+
+<pre data-lang="rust" data-listing="flip_flop_with_attributes.rs#tables">/// A D flip-flop. Its stored bit is the pin `q`, so it keeps nothing itself.
+pub struct FlipFlop;
+
+/// Where each entry of a flip-flop's shape is.
+#[shape_tables]
+pub struct FlipFlopTables {
+    #[discrete_pin(name = "clk", linkage = port(0), layout = BIT)]
+    clock: DiscretePinIndex,
+    #[discrete_pin(name = "d", linkage = port(1), layout = BIT)]
+    data: DiscretePinIndex,
+    #[discrete_pin(name = "q", linkage = port(2), layout = BIT, initial_value = LOW)]
+    stored: DiscretePinIndex,
+    #[event_pin(linkage = private)]
+    rise: EventPinIndex,
+}</pre>
+
+<pre data-lang="rust" data-listing="flip_flop_with_attributes.rs#code">#[device_code(tables = FlipFlopTables)]
+impl FlipFlop {
+    /// Fires `rise` when the clock goes from low to high.
+    #[function(name = "rise")]
+    fn sense_edge(
+        &amp;self,
+        #[read(discrete_pin_value(tables.clock))] now: u8,
+        #[read(discrete_pin_previous(tables.clock))] previous: u8,
+        #[read(discrete_pin_changed(tables.clock))] changed: u8,
+        #[write(event_pin_fired(tables.rise))] fired: &amp;mut u8,
+    ) -&gt; Result&lt;(), Fault&gt; {
+        *fired = u8::from(changed == 1 &amp;&amp; now == 1 &amp;&amp; previous == 0);
+        Ok(())
+    }
+
+    /// Stores the data on the rising edge, with no delay.
+    #[reaction(triggering_events(tables.rise))]
+    fn sample(
+        &amp;self,
+        #[read(discrete_pin_value(tables.data))] data: u8,
+        #[commit_site(discrete_pin_value(tables.stored), length = 1)] stored: CommitSiteHandle&lt;'_, '_&gt;,
+    ) -&gt; Result&lt;ReactionOutcome, Fault&gt; {
+        stored.commit(&amp;data, 0.0)?;
+        Ok(ReactionOutcome::Continue)
+    }
+}</pre>
+
+<p>What stays yours is the same as for the resistor: the function <code>shape()</code> and the trait implementation, which is the one of the listing above.</p>
+
+<h4>The flip-flop in a circuit</h4>
+
+<p>Place the flip-flop between a clock and a data input and run it. The listing builds the circuit with the solver's <code>CircuitBuilder</code>, as for the divider, binding the ports to nets by name this time, since a net of bytes is not a node of the analog circuit. The clock and the data come from two <code>Timer</code> devices of the shared test devices, each of which toggles its output every <code>half</code> seconds. The clock's first rising edge is at 1 µs; the data rises at 0.9 µs, before the edge.</p>
+
+<pre data-lang="rust" data-listing="flip_flop_by_hand.rs#clocked">/// A flip-flop between a clock and a data input, run for a while.
+pub struct Clocked;
+
+impl Clocked {
+    /// The value of `q` at `stop` seconds when `flip_flop` is clocked by a net that rises at 1 us and is given data
+    /// that rises at 0.9 us: the two come from timers of the shared test devices, which toggle every `half` seconds.
+    pub fn output_at(flip_flop: &amp;'static RawDeviceType, stop: f64) -&gt; u8 {
+        let mut builder = CircuitBuilder::new("clocked");
+        let net = |name: &amp;str| BindPort::Net(name.to_string());
+        builder.device(Timer::module(), "clock", &amp;[("half", ParamValue::Real(1.0e-6))], &amp;[net("clk")]);
+        builder.device(Timer::module(), "data", &amp;[("half", ParamValue::Real(0.9e-6))], &amp;[net("d")]);
+        builder.device(flip_flop, "flip_flop", &amp;[], &amp;[net("clk"), net("d"), net("q")]);
+        let mut circuit = builder.build().expect("the circuit binds");
+        circuit.transient(TransientAnalysisOptions::new(stop, 1.0e-7), AnalysisContext::default()).expect("the analysis starts").solve().expect("the run solves");
+        let bound = circuit.bound();
+        bound.digital.read(bound.names.nets["net:q"])[0]
+    }
+}</pre>
+
+<p>The output starts low. Stop the run at 0.95 µs, after the data is high and before the edge, and <code>q</code> is still low. Stop it at 1.5 µs, after the edge, and <code>q</code> is high: the clock rose, <code>sense_edge</code> fired <code>rise</code>, <code>sample</code> committed the data, and the commit landed in the next microstep. The flip-flop written with the attributes does the same, to the same instants.</p>
+
 </section>
 
 <!-- ===================================================== 20 -->

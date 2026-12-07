@@ -250,6 +250,15 @@ block	device-authoring#13	892f46cefa95601d	held	piperine/book::device_authoring:
 block	device-authoring#14	6f8191b538fd82da	held	piperine/book::device_authoring::the_expansion_the_chapter_prints_is_the_file_of_the_attribute_crate	-	-
 block	device-authoring#15	14c64e79881dd13e	held	piperine/book::device_authoring::the_expansion_the_chapter_prints_is_the_file_of_the_attribute_crate	-	-
 block	device-authoring#16	1189c72495b5d668	held	piperine/book::device_authoring::the_expansion_the_chapter_prints_is_the_file_of_the_attribute_crate	-	-
+block	device-authoring#17	3f2d532dca04b2c7	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
+block	device-authoring#18	903dfc49be0bd3bc	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
+block	device-authoring#19	cf09e5d4b5970174	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
+block	device-authoring#20	7c3142ea05043901	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
+block	device-authoring#21	639c62439a1b4855	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
+block	device-authoring#22	cc6284901fbf2b71	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
+block	device-authoring#23	c5e1d0607291d8f3	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
+block	device-authoring#24	e3160247a6daa8aa	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
+block	device-authoring#25	828e89177b1a637d	run	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	-
 block	compiler#1	07f51b3645a3ebce	run	piperine/book::compiler::the_divider_puts_mid_at_7_5_volts_and_ngspice_prints_the_same	-	-
 block	compiler#2	dd1f1631781e10eb	run	piperine/book::compiler::the_diode_with_a_limited_junction_settles_where_the_junction_equation_says	-	-
 block	compiler#3	e88283df3f033b4c	shown	-	-	-
@@ -639,14 +648,17 @@ claim	abi~531e4327	531e4327e3fc3140	prose	-	X10	Both frames end with message, a 
 claim	abi~743f9dc1	743f9dc145dc15d7	prose	-	X10	Every call returns a status: OK; FAULT, with the message filled in; RESHAPE, only from a digital function that is trying out a parameter value; or FINISH, only from a reaction, which ends the analysis after the present instant.
 claim	abi~1a2e91e3	1a2e91e35db0e7b7	prose	-	X10	a net of the instance's own, which no other instance and no host write reaches
 claim	abi~e2ef8291	e2ef8291ceb96dc7	prose	-	X10	Before the solver uses a shape it validates it against nine rules, in this order, and refuses the shape at the first one it breaks.
+claim	device-authoring~055bbafd	055bbafdd7ae1e01	prose	-	-	The same attributes as before write the bookkeeping of a digital device, with two more: #[reaction(triggering_events(tables.rise))] declares a reaction and the event pins that trigger it, and #[commit_site(discrete_pin_value(tables.stored), length = 1)] declares a commit site on the bytes of a pin and gives the method its handle.
 claim	device-authoring~1314ac67	1314ac673a01f541	prose	-	-	Its linkage is a parameter, and its initial value, the constant DEFAULT_RESISTANCE, is the parameter's default. as_bytes gives the bytes of a value, which is what the builder stores.
 claim	device-authoring~50b6a86e	50b6a86ec71d5fe4	prose	-	-	A test of that crate keeps a copy of the expansion of each example as plain source and fails if the two ever differ, so you can always read what was added.
+claim	device-authoring~82a523eb	82a523eb9a389628	prose	-	-	A reaction returns Result<ReactionOutcome, Fault>.
 claim	device-authoring~87cd5f16	87cd5f16511513a5	prose	-	-	const declares a value fixed when the program is compiled. match compares function with each case in turn and runs the first that fits; the last case, which gives the value the name other, catches everything else and answers it with a fault that names the position.
 claim	device-authoring~92c0f1b8	92c0f1b88ad2bc23	prose	-	-	shape() is the three lines that every device has: make a builder, declare the tables, declare the code, freeze. freeze validates the whole against the rules of chapter 18 and checks the size of every typed read and write; it gives either a SharedShape, which is a shape that many instances can hold at once, or a ShapeRefused that names the rule and the entry.
 claim	device-authoring~a4767d93	a4767d93b22f81b9	prose	-	-	The return type Result<(), Fault> says that the method either succeeds with nothing more to hand back, which is written Ok(()), or fails with a Fault: a code and a message that the solver reports with the name of the instance.
 claim	device-authoring~a73d5e7e	a73d5e7e74c4a535	holds	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	With 3 V across 1 kΩ and 2 kΩ, the node between the resistors is at 2 V: the current is 3 V over 3 kΩ, which is 1 mA, and 1 mA across 2 kΩ is 2 V.
 claim	device-authoring~ba2a245e	ba2a245e8b8a38cb	holds	piperine/book::device_authoring::the_worked_examples_give_the_values_the_chapter_states	-	The divider of chapter 18 has a source of 3 V, a resistor of 1 kΩ from the source to a node, and a resistor of 2 kΩ from that node to ground.
 claim	device-authoring~e2c74c70	e2c74c703778f026	prose	-	-	RawDeviceType::implemented_by::<Resistor>("Resistor") makes a device type out of your type: it produces the entry points in the binary form the solver calls, which unpack the raw frame into a lens, call your trait's methods, and turn a Fault into the status FAULT with its message.
+claim	device-authoring~f5d9b957	f5d9b95749c4c3c3	prose	-	-	The flip-flop's event pin, rise, has the linkage private: it belongs to the instance and nothing else reaches it.
 claim	device-authoring~f892b685	f892b6858c30d557	holds	piperine/book::device_authoring::a_read_of_the_wrong_size_is_refused_when_the_shape_is_frozen	-	The builder remembers its size, and when the shape is frozen it checks that the size is the one the aspect has, so freeze refuses a read of a potential as an f32 before the device ever runs.
 claim	device-authoring~fa34f4f7	fa34f4f7f90a36e2	prose	-	-	ContinuousPinSpecification::new("p", Linkage::port(0)) A specification is the description of one entry before it is added.
 block	solver#1	83b122f0b6d179ca	run	piperine/book::solver::the_filter_runs_under_every_analysis_a_run_table_names	-	-

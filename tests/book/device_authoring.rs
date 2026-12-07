@@ -79,6 +79,16 @@ fn the_worked_examples_give_the_values_the_chapter_states() {
     assert!((middle - 2.0).abs() < 1.0e-9, "3 V across 1 kOhm and 2 kOhm: {middle}");
     let skewed = Divider::middle_node(3.0, 2.0e3, 1.0e3);
     assert!((skewed - 1.0).abs() < 1.0e-9, "the other way round: {skewed}");
+
+    // device-authoring#17 device-authoring#18 device-authoring#19 device-authoring#20 device-authoring#21 device-authoring#22 device-authoring#23 device-authoring#24 device-authoring#25: the flip-flop, by hand and with the attributes, clocked by a net that
+    // rises at 1 us and given data that rose at 0.9 us: low before the edge, high after it
+    for (name, device_type) in [
+        ("by hand", crate::listings::flip_flop_by_hand::FlipFlop::device_type()),
+        ("with the attributes", crate::listings::flip_flop_with_attributes::FlipFlop::device_type()),
+    ] {
+        assert_eq!(crate::listings::flip_flop_by_hand::Clocked::output_at(device_type, 0.95e-6), 0, "{name}: q before the edge");
+        assert_eq!(crate::listings::flip_flop_by_hand::Clocked::output_at(device_type, 1.5e-6), 1, "{name}: q after the edge");
+    }
 }
 
 #[test]
@@ -140,6 +150,19 @@ impl DeviceText {
         blanked
     }
 
+    /// The commits reaction 0 of a new instance makes when it reads the data `data`, one line each, and what it asks of
+    /// the analysis.
+    fn commits(device_type: &'static piperine_abi::raw::RawDeviceType, data: u8) -> Vec<String> {
+        let mut handle = DeviceHandle::create(device_type, &[]).unwrap_or_else(|error| panic!("{error}"));
+        let mut lines = Vec::new();
+        let outcome = handle.react(0, &[&[data]], &mut |commit| {
+            lines.push(format!("{commit:?}"));
+            piperine_abi::raw::status::OK
+        });
+        lines.push(format!("{:?}", outcome.unwrap_or_else(|error| panic!("{error}"))));
+        lines
+    }
+
     /// What function 0 of a new instance writes and differentiates at the potentials `positive` and `negative` and the
     /// resistance `resistance`: the bytes of the current and the bits of the three partials.
     fn answer(device_type: &'static piperine_abi::raw::RawDeviceType, positive: f64, negative: f64, resistance: f64) -> (Vec<u8>, Vec<u64>) {
@@ -160,6 +183,17 @@ fn the_two_forms_of_a_device_are_one_device() {
         let (hand_current, hand_partials) = DeviceText::answer(Resistor::device_type(), positive, negative, resistance);
         let (attribute_current, attribute_partials) = DeviceText::answer(crate::listings::resistor_with_attributes::Resistor::device_type(), positive, negative, resistance);
         assert_eq!((hand_current, hand_partials), (attribute_current, attribute_partials), "equal answers at {positive}, {negative}, {resistance}");
+    }
+
+    // the flip-flop in its two forms, shape row by row and the commit its
+    // reaction makes for each data bit
+    let (by_hand, with_attributes) =
+        (crate::listings::flip_flop_by_hand::FlipFlop::device_type(), crate::listings::flip_flop_with_attributes::FlipFlop::device_type());
+    assert!(DeviceText::same_tables(by_hand, with_attributes), "equal shapes, entry by entry");
+    for data in [0, 1] {
+        let commits = DeviceText::commits(by_hand, data);
+        assert_eq!(commits.len(), 2, "one commit and the outcome: {commits:?}");
+        assert_eq!(commits, DeviceText::commits(with_attributes, data), "equal commits for the data {data}");
     }
 }
 
