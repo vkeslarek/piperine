@@ -4,3 +4,4 @@
 //! tests of `device_authoring` run the devices.
 
 pub mod resistor_by_hand;
+pub mod resistor_with_attributes;

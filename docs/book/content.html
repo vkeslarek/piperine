@@ -10671,6 +10671,235 @@ impl Divider {
 
 <p>The solver calls <code>create</code> for each of the three instances and <code>evaluate</code> on each of them at every iteration of the solve, as chapter 18 followed. With 3 V across 1 kΩ and 2 kΩ, the node between the resistors is at 2 V: the current is 3 V over 3 kΩ, which is 1 mA, and 1 mA across 2 kΩ is 2 V.</p>
 
+<h3>The same resistor with the attributes</h3>
+
+<p>Steps 2, 4 and 5 are bookkeeping. They contain no decision: once you have written the method of step 3 and said which entry is which read, every line of them follows. They are also where the mistakes are, since three lists and a set of numbered positions must be kept in agreement by hand.</p>
+
+<p>An <strong>attribute</strong> is a note in square brackets, written <code>#[…]</code>, placed just before a declaration. By itself a note does nothing. A tool that runs inside the compiler, a <em>macro</em>, may read it and add code beside the declaration. The attributes of <code>piperine-abi-macros</code> are read by such a tool, and what it adds is exactly the bookkeeping. Here is the whole resistor again, in a file of its own. It needs the imports below, which are fewer than before, since the tool writes the rest by their full paths:</p>
+
+<pre data-lang="rust" data-listing="resistor_with_attributes.rs#imports">use piperine_abi::device::Fault;
+use piperine_abi::layout::F64;
+use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, TermIndex};
+use piperine_abi_macros::{device_code, shape_tables};</pre>
+
+<p>The tables come first. Each field of the structure carries one attribute that says what entry it is; the tool adds the method <code>declare</code> of step 1.</p>
+
+<pre data-lang="rust" data-listing="resistor_with_attributes.rs#tables">/// A resistor. It keeps nothing: its resistance is on a pin.
+pub struct Resistor;
+
+/// Where each entry of a resistor's shape is.
+#[shape_tables]
+pub struct ResistorTables {
+    #[discrete_pin(name = "r", linkage = parameter, layout = F64, initial_value = 1.0e3_f64)]
+    resistance: DiscretePinIndex,
+    #[continuous_pin(name = "p", linkage = port(0))]
+    positive: ContinuousPinIndex,
+    #[continuous_pin(name = "n", linkage = port(1))]
+    negative: ContinuousPinIndex,
+    #[term(name = "i", operator = direct, positive = positive, negative = negative)]
+    current: TermIndex,
+}</pre>
+
+<p>The key <code>name</code> says the name of the entry in the shape, which is <code>"r"</code> for a field called <code>resistance</code>. Leave it out and the name of the field is the name of the entry. The key <code>linkage</code> is the <code>Linkage</code> constructor of the same name: <code>port(0)</code> is <code>Linkage::port(0)</code>. In <code>#[term(…)]</code> the keys <code>positive</code> and <code>negative</code> name two fields above it, the pins the term joins.</p>
+
+<p>The code comes second. The method is the one of step 3; what is new is that each parameter says what it is.</p>
+
+<pre data-lang="rust" data-listing="resistor_with_attributes.rs#code">#[device_code(tables = ResistorTables)]
+impl Resistor {
+    /// The current through the resistor and its gradient against the potentials and the resistance.
+    #[function(name = "i")]
+    fn current(
+        &amp;self,
+        #[read(continuous_pin_value(tables.positive))] positive: f64,
+        #[read(continuous_pin_value(tables.negative))] negative: f64,
+        #[read(discrete_pin_value(tables.resistance))] resistance: f64,
+        #[write(term_value(tables.current))] current: &amp;mut f64,
+        #[partials(of = current, against(positive, negative, resistance))] gradient: &amp;mut [f64; 3],
+    ) -&gt; Result&lt;(), Fault&gt; {
+        let conductance = 1.0 / resistance;
+        *current = conductance * positive - conductance * negative;
+        *gradient = [conductance, -conductance, -(positive - negative) / (resistance * resistance)];
+        Ok(())
+    }
+}</pre>
+
+<p>The body of <code>current</code> is the method of step 3, unchanged. What is new is that each thing is said once, where it is declared:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>The attribute</th><th>On</th><th>Adds, on your own type</th></tr></thead>
+<tbody>
+<tr><td><code>#[shape_tables]</code></td><td>the structure of indices</td><td>the method <code>declare</code> of step 1, with one builder call per field, in the order of the fields</td></tr>
+<tr><td><code>#[continuous_pin(…)]</code>, <code>#[discrete_pin(…)]</code>, <code>#[term(…)]</code></td><td>a field</td><td>the one builder call for that entry</td></tr>
+<tr><td><code>#[function(name = "i")]</code></td><td>a method</td><td><code>current_specification</code> of step 2 and <code>current_from_frame</code> of step 4</td></tr>
+<tr><td><code>#[read(…)]</code></td><td>a parameter taken by value</td><td>one <code>specification.read</code> and one <code>frame.read</code></td></tr>
+<tr><td><code>#[write(…)]</code></td><td>a parameter <code>&amp;mut T</code></td><td>one <code>specification.write</code> and one <code>frame.write</code></td></tr>
+<tr><td><code>#[partials(of = current, against(positive, negative, resistance))]</code></td><td>a parameter <code>&amp;mut [f64; N]</code></td><td>three <code>specification.partial</code> calls, and the storing of the gradient</td></tr>
+<tr><td><code>#[device_code(tables = ResistorTables)]</code></td><td>the <code>impl</code> block</td><td>the constant <code>CURRENT</code>, <code>declare_code</code> and <code>evaluate_function</code> of step 5</td></tr>
+</tbody></table></div>
+
+<p>Inside <code>#[device_code(tables = ResistorTables)]</code>, the word <code>tables</code> in an attribute stands for the <code>ResistorTables</code> that <code>declare</code> handed back. This is the one thing an attribute takes from its surroundings, and it shows in the expansion as the parameter <code>tables: &amp;ResistorTables</code> of step 2.</p>
+
+<h4>What the attributes add</h4>
+
+<p>What the tool adds to this listing is, line for line, what you wrote by hand in steps 1, 2, 4 and 5. The lines below are the expansion itself, read from a file of the attribute crate. A test of that crate keeps a copy of the expansion of each example as plain source and fails if the two ever differ, so you can always read what was added. The listings show it for a resistor whose type is named <code>ResistorTwin</code>, the same device as this one, and leave that name out. Paths in the expansion are written in full (<code>::piperine_abi::shape::builder::ShapeBuilder</code>) so that the tool depends on nothing in your imports.</p>
+
+<p>First, <code>declare</code>, which <code>#[shape_tables]</code> and the field attributes add. Each field became one builder call, in the order of the fields, and the call carries an <code>origin</code>: the file, line and column of the field, which a refusal of the shape names so that you find the line that is wrong.</p>
+
+<pre data-lang="rust" data-held="crates/piperine-abi-macros/tests/expansion/twin_resistor.expanded.rs">/// Adds the entry of each field to `shape`, in field order, and returns where each one is.
+pub fn declare(shape: &amp;mut ::piperine_abi::shape::builder::ShapeBuilder) -&gt; Self {
+    let resistance = shape
+        .discrete_pin(
+            ::piperine_abi::shape::specification::DiscretePinSpecification::new(
+                    "r",
+                    &amp;F64,
+                    ::piperine_abi::shape::specification::Linkage::parameter(),
+                )
+                .origin(::core::concat!(::core::file!(), ":", "16", ":", "5"))
+                .initial_value(
+                    ::piperine_abi::raw::PlainOldData::as_bytes(&amp;const { 1.0e3_f64 }),
+                ),
+        );
+    let positive = shape
+        .continuous_pin(
+            ::piperine_abi::shape::specification::ContinuousPinSpecification::new(
+                    "p",
+                    ::piperine_abi::shape::specification::Linkage::port(0),
+                )
+                .origin(::core::concat!(::core::file!(), ":", "18", ":", "5")),
+        );
+    let negative = shape
+        .continuous_pin(
+            ::piperine_abi::shape::specification::ContinuousPinSpecification::new(
+                    "n",
+                    ::piperine_abi::shape::specification::Linkage::port(1),
+                )
+                .origin(::core::concat!(::core::file!(), ":", "20", ":", "5")),
+        );
+    let current = shape
+        .term(
+            ::piperine_abi::shape::specification::TermSpecification::new(
+                    "i",
+                    ::piperine_abi::shape::specification::TermOperator::Direct,
+                    ::piperine_abi::shape::specification::TermEnd::Pin(positive),
+                    ::piperine_abi::shape::specification::TermEnd::Pin(negative),
+                )
+                .origin(::core::concat!(::core::file!(), ":", "22", ":", "5")),
+        );
+    Self {
+        resistance,
+        positive,
+        negative,
+        current,
+    }
+}</pre>
+
+<p>Then the specification and the unpacking that <code>#[function]</code>, <code>#[read]</code>, <code>#[write]</code> and <code>#[partials]</code> add. The specification is step 2, with one <code>read</code> per <code>#[read]</code> parameter in the order of the parameters; the unpacking is step 4, with the positions numbered from 0.</p>
+
+<pre data-lang="rust" data-held="crates/piperine-abi-macros/tests/expansion/twin_resistor.expanded.rs">/// What `current` reads, writes and differentiates.
+fn current_specification(
+    tables: &amp;ResistorTables,
+) -&gt; ::piperine_abi::shape::specification::FunctionSpecification&lt;'static&gt; {
+    let mut specification = ::piperine_abi::shape::specification::FunctionSpecification::new(
+            "i",
+        )
+        .origin(::core::concat!(::core::file!(), ":", "33", ":", "8"));
+    let positive = specification
+        .read::&lt;
+            f64,
+        &gt;(
+            ::piperine_abi::shape::specification::Read::continuous_pin_value(
+                tables.positive,
+            ),
+        );
+    let negative = specification
+        .read::&lt;
+            f64,
+        &gt;(
+            ::piperine_abi::shape::specification::Read::continuous_pin_value(
+                tables.negative,
+            ),
+        );
+    let resistance = specification
+        .read::&lt;
+            f64,
+        &gt;(
+            ::piperine_abi::shape::specification::Read::discrete_pin_value(
+                tables.resistance,
+            ),
+        );
+    let current = specification
+        .write::&lt;
+            f64,
+        &gt;(::piperine_abi::shape::specification::Write::term_value(tables.current));
+    specification.partial(current, positive);
+    specification.partial(current, negative);
+    specification.partial(current, resistance);
+    specification
+}</pre>
+
+<pre data-lang="rust" data-held="crates/piperine-abi-macros/tests/expansion/twin_resistor.expanded.rs">/// Unpacks the frame of `current`, calls it and stores its results.
+fn current_from_frame(
+    &amp;self,
+    frame: &amp;mut ::piperine_abi::lens::FunctionFrameLens&lt;'_&gt;,
+) -&gt; ::core::result::Result&lt;(), ::piperine_abi::device::Fault&gt; {
+    let positive = frame
+        .read::&lt;f64&gt;(::piperine_abi::shape::index::ReadPosition::at(0u32))?;
+    let negative = frame
+        .read::&lt;f64&gt;(::piperine_abi::shape::index::ReadPosition::at(1u32))?;
+    let resistance = frame
+        .read::&lt;f64&gt;(::piperine_abi::shape::index::ReadPosition::at(2u32))?;
+    let mut current = &lt;f64 as ::core::default::Default&gt;::default();
+    let mut gradient = [0.0_f64; 3];
+    self.current(positive, negative, resistance, &amp;mut current, &amp;mut gradient)?;
+    frame.write(::piperine_abi::shape::index::WritePosition::at(0u32), &amp;current)?;
+    frame.partials(&amp;gradient)
+}</pre>
+
+<p>Last, what <code>#[device_code]</code> adds, which is step 5: the constant that remembers where the function is, the method that adds the code to a shape, and the dispatch from a function index to its method. A call at an index that names nothing is answered with a fault, as in step 5. (The attribute also adds <code>run_reaction</code>, the same dispatch for reactions; the next section uses it.)</p>
+
+<pre data-lang="rust" data-held="crates/piperine-abi-macros/tests/expansion/twin_resistor.expanded.rs">/// The position of `current` in the functions of the shape.
+const CURRENT: ::piperine_abi::shape::index::FunctionIndex = ::piperine_abi::shape::index::FunctionIndex::at(
+    0u32,
+);
+/// Adds the code of the device to `shape`.
+fn declare_code(
+    shape: &amp;mut ::piperine_abi::shape::builder::ShapeBuilder,
+    tables: &amp;ResistorTables,
+) {
+    shape.function(Self::current_specification(tables));
+}
+/// Runs the function at `function`; an index that names none is a fault.
+fn evaluate_function(
+    &amp;self,
+    function: ::piperine_abi::shape::index::FunctionIndex,
+    frame: &amp;mut ::piperine_abi::lens::FunctionFrameLens&lt;'_&gt;,
+) -&gt; ::core::result::Result&lt;(), ::piperine_abi::device::Fault&gt; {
+    match function {
+        Self::CURRENT =&gt; self.current_from_frame(frame),
+        other =&gt; {
+            ::core::result::Result::Err(
+                ::piperine_abi::device::Fault::unknown_function(other),
+            )
+        }
+    }
+}</pre>
+
+<h4>What stays yours</h4>
+
+<p>The last piece of step 5 is identical in both forms: the function <code>shape()</code> and the <code>impl DeviceImplementation for Resistor</code>. The attributes never write them, so the builder and the trait stay in your file, where you can see them. The file of the listing holds them below the code, as the first file did.</p>
+
+<h4>Three rules that keep the attributes plain</h4>
+
+<p>A tool that writes code for you can become hard to trust: something happens and you cannot see where. These attributes are held to three rules so that they stay easy to see through.</p>
+
+<ol class="steps">
+<li><strong>An attribute adds constants and methods to your own type, and nothing else.</strong> It implements no trait, declares no new type, keeps no global value and registers nothing behind you. Your own declaration is left as you wrote it, except that the small attributes on its fields and parameters, which have done their work, are removed.</li>
+<li><strong>The attributes know no list of the interface.</strong> <code>#[read(continuous_pin_value(tables.positive))]</code> becomes <code>Read::continuous_pin_value(tables.positive)</code>. If you name an aspect that does not exist, or give the index of the wrong table, the mistake is found by the Rust compiler itself, on your own text.</li>
+<li><strong>Position is order.</strong> The first <code>#[read]</code> parameter is read 0, the second is read 1. The first field of a kind is entry 0 of its table. The first <code>#[function]</code> method is function 0. There is no other numbering to learn.</li>
+</ol>
+
+<p>The two forms are one device. The test of this chapter builds both, asks each for its shape, and asks each for the same function at the same values: the shapes are equal entry by entry, apart from the origin an attribute stamps, and the current and the three partials are equal to the last bit.</p>
+
 </section>
 
 <!-- ===================================================== 20 -->

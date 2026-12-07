@@ -2232,9 +2232,9 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] the expansion listing is `held` against the golden file
-- [ ] the two forms have equal shapes and equal answers
-- [ ] Gate check passes: Book
+- [x] the expansion listing is `held` against the golden file
+- [x] the two forms have equal shapes and equal answers
+- [x] Gate check passes: Book
 
 **Tests**: integration
 **Gate**: book

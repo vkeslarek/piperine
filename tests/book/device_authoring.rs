@@ -6,12 +6,14 @@
 
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::shape::builder::{ShapeBuilder, ShapeRefused};
-use piperine_abi::shape::specification::{ContinuousPinSpecification, FunctionSpecification, Linkage, Read};
+use piperine_abi::shape::specification::{ContinuousPinSpecification, FunctionSpecification, Linkage, Read, ShapeTables};
+use piperine_abi::shape::view::ShapeView;
 
 use crate::listing_guard::{ListingGuard, Planted, Tree};
 use crate::listings::resistor_by_hand::{Divider, Resistor};
 use crate::support;
 
+use support::book::Book;
 use support::rust_listing::{HeldText, RustListing};
 
 #[test]
@@ -107,4 +109,72 @@ fn a_read_of_the_wrong_size_is_refused_when_the_shape_is_frozen() {
         Err(ShapeRefused::ByteLength(mismatch)) => assert_eq!((mismatch.given, mismatch.expected), (4, Some(8)), "an `f32` is 4 bytes, a potential 8"),
         other => panic!("the freeze should refuse a read of the wrong size: {other:?}"),
     }
+}
+
+/// Two devices read side by side: their shapes and what their function answers.
+struct DeviceText;
+
+impl DeviceText {
+    /// Whether the tables of the shapes of new instances of the two device types are equal, entry by entry. The origin
+    /// an attribute stamps is the one thing the two forms need not share.
+    fn same_tables(first: &'static piperine_abi::raw::RawDeviceType, second: &'static piperine_abi::raw::RawDeviceType) -> bool {
+        let (first, second) = (DeviceHandle::create(first, &[]).unwrap_or_else(|error| panic!("{error}")), DeviceHandle::create(second, &[]).unwrap_or_else(|error| panic!("{error}")));
+        let (first, second) = (ShapeView::of(first.shape()).unwrap_or_else(|error| panic!("{error}")), ShapeView::of(second.shape()).unwrap_or_else(|error| panic!("{error}")));
+        Self::without_origins(first.tables()) == Self::without_origins(second.tables())
+    }
+
+    /// The tables with the origin of every row blanked.
+    fn without_origins<'a>(tables: &ShapeTables<'a>) -> ShapeTables<'a> {
+        let mut blanked = tables.clone();
+        blanked.continuous_pins.iter_mut().for_each(|row| row.origin = "");
+        blanked.discrete_pins.iter_mut().for_each(|row| row.origin = "");
+        blanked.event_pins.iter_mut().for_each(|row| row.origin = "");
+        blanked.terms.iter_mut().for_each(|row| row.origin = "");
+        blanked.limits.iter_mut().for_each(|row| row.origin = "");
+        blanked.small_signal_sources.iter_mut().for_each(|row| row.origin = "");
+        blanked.crossings.iter_mut().for_each(|row| row.origin = "");
+        blanked.operating_point_variables.iter_mut().for_each(|row| row.origin = "");
+        blanked.traces.iter_mut().for_each(|row| row.origin = "");
+        blanked.functions.iter_mut().for_each(|row| row.origin = "");
+        blanked.reactions.iter_mut().for_each(|row| row.origin = "");
+        blanked
+    }
+
+    /// What function 0 of a new instance writes and differentiates at the potentials `positive` and `negative` and the
+    /// resistance `resistance`: the bytes of the current and the bits of the three partials.
+    fn answer(device_type: &'static piperine_abi::raw::RawDeviceType, positive: f64, negative: f64, resistance: f64) -> (Vec<u8>, Vec<u64>) {
+        let handle = DeviceHandle::create(device_type, &[]).unwrap_or_else(|error| panic!("{error}"));
+        let (positive, negative, resistance) = (positive.to_le_bytes(), negative.to_le_bytes(), resistance.to_le_bytes());
+        let mut current = [0u8; 8];
+        let mut partials = [0.0_f64; 3];
+        handle.evaluate(0, &[&positive, &negative, &resistance], &mut [&mut current], &[1, 1, 1], &mut partials).unwrap_or_else(|error| panic!("{error}"));
+        (current.to_vec(), partials.iter().map(|partial| partial.to_bits()).collect())
+    }
+}
+
+#[test]
+fn the_two_forms_of_a_device_are_one_device() {
+    // device-authoring#10 device-authoring#11 device-authoring#12: the resistor with the attributes, and the one by hand
+    assert!(DeviceText::same_tables(Resistor::device_type(), crate::listings::resistor_with_attributes::Resistor::device_type()), "equal shapes, entry by entry");
+    for (positive, negative, resistance) in [(3.0, 1.0, 2.0e3), (0.7, -0.2, 47.0), (-5.0, 5.0, 1.0e6)] {
+        let (hand_current, hand_partials) = DeviceText::answer(Resistor::device_type(), positive, negative, resistance);
+        let (attribute_current, attribute_partials) = DeviceText::answer(crate::listings::resistor_with_attributes::Resistor::device_type(), positive, negative, resistance);
+        assert_eq!((hand_current, hand_partials), (attribute_current, attribute_partials), "equal answers at {positive}, {negative}, {resistance}");
+    }
+}
+
+#[test]
+fn the_expansion_the_chapter_prints_is_the_file_of_the_attribute_crate() {
+    // device-authoring#13 device-authoring#14 device-authoring#15 device-authoring#16: the four blocks of the expansion
+    // are consecutive lines of the golden file, in the order of the file
+    let book = Book::read();
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut lines = Vec::new();
+    for id in ["device-authoring#13", "device-authoring#14", "device-authoring#15", "device-authoring#16"] {
+        let block = book.blocks().iter().find(|block| block.id().to_string() == id).unwrap_or_else(|| panic!("{id} is a block of the Book"));
+        let path = block.attribute("data-held").unwrap_or_else(|| panic!("{id} names its file"));
+        assert_eq!(path, "crates/piperine-abi-macros/tests/expansion/twin_resistor.expanded.rs");
+        lines.push(HeldText::read_line_in(root, path, block.text()).unwrap_or_else(|message| panic!("{id}: {message}")));
+    }
+    assert_eq!(lines, [11, 79, 120, 137], "the lines of the golden file at which each block starts");
 }
