@@ -4,7 +4,7 @@
 //! inherent constants and methods to the author's type and nothing else; the author's item is emitted unchanged.
 //!
 //! Module map: this file holds the four entries, one line each; `arguments` the closed key set of each attribute
-//! (`AttributeArguments`); `authoring_error` the ten errors (`AuthoringError`); the expanders follow in the modules the tasks of the feature add.
+//! (`AttributeArguments`); `authoring_error` the ten errors (`AuthoringError`); `expansion_golden` (tests only) the golden files and the audit of an expansion (`ExpansionGolden`, `ExpansionAudit`); the expanders follow in the modules the tasks of the feature add.
 //!
 //! Data path: the attribute and the item it is on → `ItemPassThrough` (and, as the tasks of the feature add
 //! them, one expander per attribute, over `proc_macro2` so a unit test calls it without a compiler) → the item
@@ -17,6 +17,8 @@
 
 pub mod arguments;
 pub mod authoring_error;
+#[cfg(test)]
+mod expansion_golden;
 
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as Tokens;

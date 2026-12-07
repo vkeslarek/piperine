@@ -1413,8 +1413,8 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] each has a unit test of a clean and a violating token stream
-- [ ] Gate check passes: Quick (`cargo test -p piperine-abi-macros --lib`)
+- [x] each has a unit test of a clean and a violating token stream
+- [x] Gate check passes: Quick (`cargo test -p piperine-abi-macros --lib`)
 
 **Tests**: unit
 **Gate**: quick
