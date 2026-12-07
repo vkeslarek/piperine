@@ -125,7 +125,7 @@ T22 → T23 → T24 → T25 → T26 → T27
 
 ### Phase 5: Step B: producers move
 
-Lane c. After each task both surfaces produce the same raw shape. Wave 2.
+Lane c. After each task both surfaces produce the same raw shape. Wave 2. T28a (the printed device and the interpreter on the new traits) runs between T28 and T29; its id is not numeric, so the diagram leaves it out.
 
 ```
 T28 → T29 → T30 → T31 → T32 → T33 → T34
@@ -311,7 +311,7 @@ T22 → T23 → T24 → T25 → T26 → T27
 
 ### Phase 5: Step B: producers move
 
-Lane c. After each task both surfaces produce the same raw shape. Wave 2.
+Lane c. After each task both surfaces produce the same raw shape. Wave 2. T28a (the printed device and the interpreter on the new traits) runs between T28 and T29; its id is not numeric, so the diagram leaves it out.
 
 ```
 T28 → T29 → T30 → T31 → T32 → T33 → T34
@@ -637,7 +637,7 @@ T22 → T23 → T24 → T25 → T26 → T27
 
 ### Phase 5: Step B: producers move
 
-Lane c. After each task both surfaces produce the same raw shape. Wave 2.
+Lane c. After each task both surfaces produce the same raw shape. Wave 2. T28a (the printed device and the interpreter on the new traits) runs between T28 and T29; its id is not numeric, so the diagram leaves it out.
 
 ```
 T28 → T29 → T30 → T31 → T32 → T33 → T34
@@ -823,7 +823,7 @@ T22 → T23 → T24 → T25 → T26 → T27
 
 ### Phase 5: Step B: producers move
 
-Lane c. After each task both surfaces produce the same raw shape. Wave 2.
+Lane c. After each task both surfaces produce the same raw shape. Wave 2. T28a (the printed device and the interpreter on the new traits) runs between T28 and T29; its id is not numeric, so the diagram leaves it out.
 
 ```
 T28 → T29 → T30 → T31 → T32 → T33 → T34
@@ -1470,6 +1470,7 @@ T84 → T85 → T86 → T87
 #### T28: B1: the plan, the printer and the interpreter (Opus)
 
 **What**: Move `piperine-plan`, the printer of `piperine-transpile` and `piperine-interpreter` to the new builder, traits and lenses, in one commit, because the loader compares the printed shape with the plan's. Regenerate the transpile goldens here, once. `plan`'s two test devices move with it.
+**Note** (ruling of 2026-12-06): T28 moves the shape building only. The printed device and the interpreter keep the present `Device`/`Factory` through `SharedShape::present()`, so the printed model code stays byte-identical; their move to `DeviceImplementation` and the lenses is T28a.
 **Where**: `crates/piperine-plan/src`
 **Depends on**: T21
 **Reuses**: proposal §7.2 B1
@@ -1486,6 +1487,28 @@ T84 → T85 → T86 → T87
 **Gate**: golden
 
 **Commit**: `refactor(plan,transpile,interpreter): build shapes with the new authoring surface`
+
+---
+
+#### T28a: B1b: the printed device and the interpreter on the new traits and lenses (Opus)
+
+**What**: Move the device `piperine-transpile` prints and the device of `piperine-interpreter` from the present `Device`/`Factory` and `DeviceEval`/`DeviceReact` to `DeviceImplementation`/`DeviceFactory` and `FunctionFrameLens`/`ReactionFrameLens`: a read is `frame.read::<T>(position)?`, a write `frame.write(position, &value)?`, the partials one `frame.partials(&values)?`, a commit `frame.commit_site(site).commit(&value, after)?`. Regenerate the transpile goldens. Needed before T53 deletes the present authoring surface.
+**Where**: `crates/piperine-transpile/src/print`, `crates/piperine-interpreter/src`
+**Depends on**: B1, the task above (the validator reads only numeric task ids, so the id is not written here)
+**Reuses**: T19's lenses, T20's thunks
+**Requirement**: ABI-10
+
+**Done when**:
+
+- [ ] the golden diff shows only the unpacking of the frame and the partials rewritten, and the `*_block` model code unchanged
+- [ ] the loader's shape check passes for every compiled body
+- [ ] no numeric expectation of a twin or of the integrated suite moves
+- [ ] Gate check passes: Golden
+
+**Tests**: integration
+**Gate**: golden
+
+**Commit**: `refactor(transpile,interpreter): run devices through the new traits and lenses`
 
 ---
 
